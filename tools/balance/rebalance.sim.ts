@@ -1,7 +1,13 @@
-// Rescale enemy stats so the AI-played reference party at a level wins a usual-sized group of each type
-// (usualCountAt) at that level TARGET_WIN of the time: 50% at D rank, 40% at C, 33% (par) from B on. Health, P.Atk and M.Atk scale
-// together (each enemy's value scales with them); Defense and the rest stay. Solved at the bottom and top of each
-// type's levels, so base stats and growth per level stay a straight line. Writes src/data/enemies.json.
+// Rescale enemy stats so the AI-played reference party at a level scores TARGET_WIN against a usual group of each
+// type (its `group`) at that level (99% at level 1, 70% at 5, 60% at 10, 50% at 20: targets.json). Each type's
+// stats follow two rules:
+//   - Health grows like an adventurer's (C talent: in proportion to 500 + 50 a level), Defense and Resist by an
+//     adventurer's 10 a level; the type's lowest-level Health sets the pace of its fights (the fit's tempo).
+//   - Attack (P.Atk, and M.Atk that deals damage) compounds by a factor a level (growthFactor), solved so the type is
+//     on target at every level of its range and fitted in log space (a straight line), drawn toward the factor of
+//     all types so short ranges don't wander. One basic hit may take at most BURST of the frailest reference
+//     Adventurer's effective Health: where it would, the type gets more Health and less attack.
+// Writes src/data/enemies.json.
 //
 //   npx vitest run --config tools/balance/vitest.config.ts tools/balance/rebalance.sim.ts
 //   (env BALANCE_FIT: a fit from fitfac.py, whose par is used and whose per-type factors multiply each type's power;
@@ -14,21 +20,23 @@ import { GUILD } from '../../src/data/guild';
 import type { EnemyDef } from '../../src/data/types';
 import type { Stats } from '../../src/data/types';
 import { defenseMultiplier } from '../../src/game/battle';
-import { clearEnemyCache, powerRatio, questFighters, referenceParty, usualCountAt } from '../../src/game/power';
+import { enemyLevelStats } from '../../src/game/character';
+import { STAT_CONFIG } from '../../src/data/stats';
+import { clearEnemyCache, powerRatio, questFighters, referenceParty } from '../../src/game/power';
 
-const SCALED = ['health', 'pAtk', 'mAtk'] as const;
-/**
- * How a scale s on an enemy's value is split between Health and attack: Health x s^(2(1 - b)), attack x s^(2b), so
- * the value (sqrt(HP x attack)) moves by s either way. b is 0.5 (even) up to level 5 and 0.75 from level 20: at high
- * levels the party's skills outscale the enemies', so enemies get more of their strength as attack, not Health.
- */
-const attackShare = (L: number) => 0.5 + 0.25 * Math.max(0, Math.min(1, (L - 5) / 15));
 /**
  * The AI party's win rate against a usual group, by level: [level, win rate] knots, linear between them and flat
- * outside. Default D 50%, C 40%, then 33% (par) at the middles of the ranks' levels (3, 8, 13); BALANCE_TARGETS
- * overrides it (tune.py sets it so each rank's average board quest hits its target).
+ * outside: BALANCE_TARGETS, else tools/balance/targets.json (written by tune2.py from the win rate wanted by skulls).
  */
-const TARGET_WIN: [number, number][] = process.env.BALANCE_TARGETS ? JSON.parse(process.env.BALANCE_TARGETS) : [[3, 0.5], [8, 0.4], [13, 0.33]];
+const TARGET_WIN: [number, number][] = process.env.BALANCE_TARGETS
+  ? JSON.parse(process.env.BALANCE_TARGETS)
+  : (() => {
+      try {
+        return JSON.parse(readFileSync('tools/balance/targets.json', 'utf8')).targets;
+      } catch {
+        return [[3, 0.5], [8, 0.4], [13, 0.33]];
+      }
+    })();
 const targetWin = (L: number) => {
   const t = TARGET_WIN;
   if (L <= t[0][0]) return t[0][1];
@@ -37,207 +45,167 @@ const targetWin = (L: number) => {
 };
 /** Most of the frailest reference Adventurer's effective Health one basic hit may take. */
 const BURST = 0.35;
-
-/**
- * Least-squares polynomial (degree 0-2) through (x, y), weighting each point by 1 / y^2 so the error is relative.
- * Returns [constant, linear, square] coefficients.
- */
-function fitCurve(x: number[], y: number[], degree: number): [number, number, number] {
-  const n = degree + 1;
-  const A = Array.from({ length: n }, () => Array(n).fill(0));
-  const v = Array(n).fill(0);
-  x.forEach((xi, i) => {
-    const w = 1 / Math.max(1e-9, y[i] * y[i]);
-    const f = [1, xi, xi * xi].slice(0, n);
-    for (let r = 0; r < n; r++) {
-      v[r] += w * f[r] * y[i];
-      for (let c = 0; c < n; c++) A[r][c] += w * f[r] * f[c];
-    }
-  });
-  // Gaussian elimination.
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const m = A[j][i] / A[i][i];
-      for (let k = i; k < n; k++) A[j][k] -= m * A[i][k];
-      v[j] -= m * v[i];
-    }
-  }
-  const out = Array(n).fill(0);
-  for (let i = n - 1; i >= 0; i--) out[i] = (v[i] - A[i].slice(i + 1).reduce((t, a, k) => t + a * out[i + 1 + k], 0)) / A[i][i];
-  return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0];
-}
+/** How strongly each type's attack factor is drawn toward the factor of types at its levels (in levels' worth of evidence). */
+const PRIOR = 6;
 
 test('rebalance enemies', () => {
   const fit = process.env.BALANCE_FIT ? JSON.parse(readFileSync(process.env.BALANCE_FIT, 'utf8')) as { par: number; a: number; b: number; factors: Record<string, number>; tempo?: Record<string, Record<string, number>>; levelFactors?: Record<string, Record<string, number>> } : null;
-  const par = fit?.par ?? Number(process.env.BALANCE_PAR ?? 0.49);
-  // The power ratio at which the AI party wins p of the time (the fitted curve, else the game's).
+  // The power ratio at which the AI party scores p (the fitted curve, else the game's).
   const curve = fit ?? GUILD.strength.winCurve;
   const ratioFor = (p: number) => Math.exp((Math.log(p / (1 - p)) - curve.a) / curve.b);
-  void par;
   // Damping: each fitted correction is applied as factor^GAIN, so noise from a few dozen battles per cell doesn't
   // swing the stats back and forth between iterations.
   const GAIN = Number(process.env.BALANCE_GAIN ?? 0.6);
   const damp = (f: number) => f ** GAIN;
   const only = process.env.BALANCE_TYPES?.split(',');
-  const origPath = process.env.BALANCE_ORIG ?? 'tools/balance/enemies.orig.json';
-  let origEnemies: Record<string, EnemyDef> | null = null;
-  try {
-    origEnemies = JSON.parse(readFileSync(origPath, 'utf8')).enemies;
-  } catch {
-    origEnemies = null;
-  }
-  const path = 'src/data/enemies.json';
-  let text = readFileSync(path, 'utf8');
-  const lines: string[] = [];
+  const origEnemies: Record<string, EnemyDef> = JSON.parse(readFileSync(process.env.BALANCE_ORIG ?? 'tools/balance/enemies.orig.json', 'utf8')).enemies;
+  // An adventurer's growth (C talent): Health in proportion to this, Defense and Resist + this a level.
+  const advHealth = (L: number) => STAT_CONFIG.base.health + STAT_CONFIG.growthPerLevel.health * (L - 1);
+  const DEF_GROWTH = STAT_CONFIG.growthPerLevel.defense;
+  const RES_GROWTH = STAT_CONFIG.growthPerLevel.resist;
+  const nearest = (t: Record<string, number> | undefined, L: number) => {
+    const keys = Object.keys(t ?? {}).map(Number).sort((a, b) => Math.abs(a - L) - Math.abs(b - L));
+    return keys.length ? t![String(keys[0])] : 1;
+  };
+
+  type Plan = { def: EnemyDef; lo: number; hi: number; mAtkDamage: boolean; mRatio: number; health: number; stats: Stats; att: Record<number, number> };
+  const plans: Plan[] = [];
   for (const def of Object.values(ENEMIES)) {
     if (only && !only.includes(def.id)) continue;
     const [lo, hi] = def.levels;
     if (fit?.factors[def.id]) def.power = Math.round(def.power * damp(fit.factors[def.id]) * 1000) / 1000;
-    const orig = { stats: { ...def.stats }, growth: { ...def.growthPerLevel }, bend: { ...def.growthBend } };
-    const statsAt = (L: number) => {
-      const out = { ...orig.stats } as Stats;
-      for (const k of Object.keys(orig.growth) as (keyof Stats)[]) out[k] = (out[k] ?? 0) + (orig.growth[k] ?? 0) * (L - lo);
-      for (const k of Object.keys(orig.bend) as (keyof Stats)[]) out[k] = (out[k] ?? 0) + (orig.bend[k] ?? 0) * (L - lo) ** 2;
-      return out;
-    };
-    // M.Atk that only heals (a Troll's Regenerate) is part of how long the type lasts, so it goes with Health.
+    const atLo = enemyLevelStats(def.id, lo);
     const skillIds = [...def.skills, ...Object.values(def.skillsByLevel ?? {}).flat(), ...def.loadouts.flatMap((l) => l.skills)];
     const mAtkDamage = skillIds.some((id) => SKILLS[id]?.hits?.some((h) => (h.mAtk ?? 0) > 0));
-    // The type's original Health over attack (tools/balance/enemies.orig.json, BALANCE_ORIG): tempo stays within x0.4-x2.5 of it.
-    const origDef = origEnemies?.[def.id];
-    const atk = (s: Partial<Stats>) => Math.max(s.pAtk ?? 0, mAtkDamage ? (s.mAtk ?? 0) : 0) || 1;
-    const origBalance = (L: number) => {
-      if (!origDef) return null;
-      const steps = L - origDef.levels[0];
-      const h = origDef.stats.health + (origDef.growthPerLevel.health ?? 0) * steps;
-      const a = atk({ pAtk: origDef.stats.pAtk + (origDef.growthPerLevel.pAtk ?? 0) * steps, mAtk: (origDef.stats.mAtk ?? 0) + (origDef.growthPerLevel.mAtk ?? 0) * steps });
-      return h / a;
+    // Tempo: Health / k (and attack x k, which the solve finds) makes fights about k times shorter (fitfac.py). One
+    // Health for the type, so the levels' tempos are averaged (geometric mean).
+    const levels = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+    const t = fit?.tempo?.[def.id];
+    const k = t ? Math.exp(levels.reduce((s, L) => s + Math.log(damp(nearest(t, L))), 0) / levels.length) : 1;
+    plans.push({ def, lo, hi, mAtkDamage, mRatio: mAtkDamage && atLo.pAtk > 0 ? atLo.mAtk / atLo.pAtk : 0, health: atLo.health / k, stats: { ...atLo }, att: {} });
+  }
+
+  /** A type's stats at level L by the rules, with attack `a` (P.Atk; M.Atk that deals damage in proportion). */
+  const statsAt = (p: Plan, L: number, a: number): Stats => {
+    const o = origEnemies[p.def.id];
+    const steps = L - p.lo;
+    return {
+      ...p.stats,
+      health: p.health * advHealth(L) / advHealth(p.lo),
+      defense: p.stats.defense + DEF_GROWTH * steps,
+      resist: p.stats.resist + RES_GROWTH * steps,
+      pAtk: a,
+      // M.Atk that only heals (a Troll's Regenerate) stays at the type's original value.
+      mAtk: p.mAtkDamage ? a * p.mRatio : (o ? (o.stats.mAtk ?? 0) + (o.growthPerLevel.mAtk ?? 0) * (L - o.levels[0]) : p.stats.mAtk),
     };
-    // Tempo: Health / k and attack x k leave the value alone and make fights about k times shorter (fitfac.py).
-    const tempoedK = (L: number) => {
-      let k = tempoAt(L);
-      const ob = origBalance(L);
-      if (ob) {
-        const s = statsAt(L);
-        const now = s.health / atk(s);
-        // After this step Health / attack is now / k^2; keep it within [ob / 4, ob] x... i.e. a total k of 0.4-2.5 (the burst cap below guards the top).
-        const total = Math.sqrt(ob / (now / (k * k)));
-        k *= Math.max(0.4, Math.min(2.5, total)) / total;
-      }
-      return k;
+  };
+  /** The attack at level L that puts a usual group on target. */
+  const solveAttack = (p: Plan, L: number) => {
+    const { def } = p;
+    const want = ratioFor(targetWin(L)) * nearest(fit?.levelFactors?.[def.id], L) ** (2 * GAIN);
+    const ratioWith = (a: number) => {
+      def.stats = statsAt(p, L, a);
+      def.growthPerLevel = {};
+      def.growthFactor = {};
+      clearEnemyCache();
+      return powerRatio(referenceParty(L), questFighters({ stage: L, count: def.group, foes: [def.id] }, { smooth: true }));
     };
-    // M.Atk that only heals stays at the type's original value (a Troll's Regenerate stays small).
-    const origMAtk = (L: number) => (origDef ? (origDef.stats.mAtk ?? 0) + (origDef.growthPerLevel.mAtk ?? 0) * (L - origDef.levels[0]) : statsAt(L).mAtk);
-    const scaleOf = (k: (typeof SCALED)[number], sc: number, L: number) => {
-      const b = attackShare(L);
-      if (k === 'health') return sc ** (2 * (1 - b));
-      if (k === 'mAtk' && !mAtkDamage) return 1;
-      return sc ** (2 * b);
-    };
-    const tempoed = (L: number) => {
-      const s = statsAt(L);
-      const k = tempoedK(L);
-      return { ...s, health: s.health / k, pAtk: s.pAtk * k, mAtk: mAtkDamage ? s.mAtk * k : origMAtk(L) };
-    };
-    // The scale at level L that puts a usual group at par.
-    // Tempo: Health / k and attack x k leave the value alone and make fights about k times shorter (fitfac.py).
-    const tempoAt = (L: number) => {
-      const t = fit?.tempo?.[def.id] ?? {};
-      const near = Object.keys(t).map(Number).sort((a, b) => Math.abs(a - L) - Math.abs(b - L))[0];
-      return near === undefined ? 1 : damp(t[String(near)]);
-    };
-    const scaleAt = (L: number) => {
-      const base = tempoed(L);
-      const ratioWith = (s: number) => {
-        for (const k of SCALED) def.stats[k] = base[k] * scaleOf(k, s, L);
-        def.growthPerLevel = {};
-        def.growthBend = {};
-        // stats are read at levels[0] + growth x steps: with no growth, put L's stats at every level
-        clearEnemyCache();
-        return powerRatio(referenceParty(L), questFighters({ stage: L, count: usualCountAt(L), foes: [def.id] }, { smooth: true }));
-      };
-      // Fix the other stats at L too (Defense etc. as they would be at L).
-      for (const k of Object.keys(base) as (keyof Stats)[]) def.stats[k] = base[k];
-      let a = 0.05, b = 20;
-      for (let i = 0; i < 60; i++) {
-        const m = Math.sqrt(a * b);
-        if (ratioWith(m) > ratioFor(targetWin(L))) a = m;
-        else b = m;
-      }
-      // How much stronger than its type's factor the type turned out at this level: take it out of the stats.
-      const lf = fit?.levelFactors?.[def.id] ?? {};
-      const near = Object.keys(lf).map(Number).sort((x, y) => Math.abs(x - L) - Math.abs(y - L))[0];
-      return Math.sqrt(a * b) / (near === undefined ? 1 : damp(lf[String(near)]));
-    };
-    // Solved at every level of the type's range, then fitted with a straight line plus a bend (growthBend) by least
-    // squares, so the stats follow the party's strength as closely as a curve can.
-    const points = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
-    const sc: Record<number, number> = Object.fromEntries(points.map((L) => [L, scaleAt(L)]));
-    // Burst cap: one basic hit takes at most BURST of the frailest reference Adventurer's Health. Where the tempo knob
-    // would break it, the type keeps more Health and less attack instead (a longer fight beats a one-shot).
-    const burstCut = (L: number, sc: number) => {
-      const t = tempoed(L);
-      const hit = Math.max(t.pAtk, mAtkDamage ? t.mAtk : 0) * scaleOf('pAtk', sc, L);
-      const frail = referenceParty(L).reduce((m, r) => Math.min(m, r.stats.health / defenseMultiplier(r.stats.defense)), Infinity);
-      // Defense of the target cuts the hit: use the frailest's effective Health.
-      const share = hit / frail;
-      return share > BURST ? Math.sqrt(share / BURST) : 1;
-    };
-    const cut: Record<number, number> = Object.fromEntries(points.map((L) => [L, burstCut(L, sc[L])]));
-    const tempoedFinal = (L: number) => {
-      const t = tempoed(L);
-      const c = cut[L] ?? 1;
-      return { ...t, health: t.health * c, pAtk: t.pAtk / c, mAtk: mAtkDamage ? t.mAtk / c : t.mAtk };
-    };
-    const stats: Record<string, number> = { ...orig.stats };
-    const growth: Record<string, number> = { ...orig.growth };
-    const bend: Record<string, number> = {};
-    for (const k of SCALED) {
-      if (!(k in orig.stats) && !(k in orig.growth)) continue;
-      const y = points.map((L) => tempoedFinal(L)[k] * scaleOf(k, sc[L], L));
-      const x = points.map((L) => L - lo);
-      // Least squares in log space (relative error counts the same at every level): y = b + g x + c x^2.
-      const [b0, g, c] = fitCurve(x, y, points.length >= 3 ? 2 : points.length - 1);
-      stats[k] = Math.round(b0);
-      if (points.length > 1 && (k in orig.growth || Math.abs(g) > 0.05)) growth[k] = Math.round(g * 10) / 10;
-      if (Math.abs(c) >= 0.005) bend[k] = Math.round(c * 100) / 100;
+    let a = 1, b = 1e5;
+    for (let i = 0; i < 60; i++) {
+      const m = Math.sqrt(a * b);
+      if (ratioWith(m) > want) a = m;
+      else b = m;
     }
-    def.stats = orig.stats as Stats;
-    def.growthPerLevel = orig.growth;
-    def.growthBend = orig.bend;
-    const ends = [...new Set([lo, hi])];
-    lines.push(`${def.id.padEnd(10)} ${ends.map((L) => `x${sc[L].toFixed(2)} at ${L}`).join(', ')}, tempo ${ends.map((L) => (tempoedK(L) / cut[L]).toFixed(2)).join('/')}, power ${def.power}`);
-    // Rewrite the type's "stats" and "growthPerLevel" blocks in place (keeping the file's layout).
+    return Math.sqrt(a * b);
+  };
+  /** Least squares of ln(attack) on levels, drawn toward slope g: [ln attack at lo, slope]. */
+  const lineFit = (p: Plan, g: number | null) => {
+    const xs = Object.keys(p.att).map(Number).map((L) => L - p.lo);
+    const ys = Object.values(p.att).map(Math.log);
+    const mx = xs.reduce((s, x) => s + x, 0) / xs.length;
+    const my = ys.reduce((s, y) => s + y, 0) / ys.length;
+    const sxy = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0);
+    const sxx = xs.reduce((s, x) => s + (x - mx) ** 2, 0);
+    const slope = g === null ? sxy / Math.max(1e-9, sxx) : (sxy + PRIOR * g) / (sxx + PRIOR);
+    return [my - slope * mx, slope] as const;
+  };
+  const frail = (L: number) => referenceParty(L).reduce((m, r) => Math.min(m, r.stats.health / defenseMultiplier(r.stats.defense)), Infinity);
+
+  const solveAll = (p: Plan) => {
+    for (let L = p.lo; L <= p.hi; L++) p.att[L] = solveAttack(p, L);
+  };
+  for (const p of plans) solveAll(p);
+  // The attack factor types need around a level: each type's own slope against the middle of its levels, fitted
+  // with a line (weighted by how many levels each type spans), so a type is drawn toward its neighbours'.
+  const pts = plans.map((p) => ({ n: p.hi - p.lo + 1, x: (p.lo + p.hi) / 2, y: lineFit(p, null)[1] }));
+  const N = pts.reduce((t, q) => t + q.n, 0);
+  const mx = pts.reduce((t, q) => t + q.n * q.x, 0) / N;
+  const my = pts.reduce((t, q) => t + q.n * q.y, 0) / N;
+  const tilt = pts.reduce((t, q) => t + q.n * (q.x - mx) * (q.y - my), 0) / Math.max(1e-9, pts.reduce((t, q) => t + q.n * (q.x - mx) ** 2, 0));
+  const slopeNear = (L: number) => my + tilt * (L - mx);
+  const lines: string[] = [`attack factor by level: ${[1, 5, 10, 15, 20, 25].map((L) => `L${L} x${Math.exp(slopeNear(L)).toFixed(3)}`).join(', ')}`];
+  const path = 'src/data/enemies.json';
+  let text = readFileSync(path, 'utf8');
+  for (const p of plans) {
+    // Burst cap: raise Health (the attack needed falls about as much) until one basic hit is within BURST.
+    const g = slopeNear((p.lo + p.hi) / 2);
+    let line = lineFit(p, g);
+    for (let i = 0; i < 4; i++) {
+      let worst = 1;
+      for (let L = p.lo; L <= p.hi; L++) worst = Math.max(worst, Math.exp(line[0] + line[1] * (L - p.lo)) * Math.max(1, p.mRatio) / frail(L) / BURST);
+      if (worst <= 1.01) break;
+      p.health *= worst;
+      solveAll(p);
+      line = lineFit(p, g);
+    }
+    const { def } = p;
+    const a0 = Math.exp(line[0]);
+    const r = Math.exp(line[1]);
+    const off = Object.entries(p.att).map(([L, a]) => (Math.exp(line[0] + line[1] * (Number(L) - p.lo)) / a));
+    if (process.env.BALANCE_DEBUG) lines.push(`  ${def.id}: ${Object.entries(p.att).map(([L, a]) => `L${L} ${Math.round(a)}/${Math.round(Math.exp(line[0] + line[1] * (Number(L) - p.lo)))}`).join(" ")}`);
+    lines.push(`${def.id.padEnd(10)} Health ${Math.round(p.health)}, attack ${Math.round(a0)} x${r.toFixed(3)} a level (fit within x${Math.min(...off).toFixed(2)}-x${Math.max(...off).toFixed(2)} of the solve), power ${def.power}`);
+    const o = origEnemies[def.id];
+    const stats: Record<string, number> = {};
+    const s0 = statsAt(p, p.lo, a0);
+    for (const k of Object.keys(p.stats) as (keyof Stats)[]) stats[k] = Math.round(s0[k]);
+    const growth: Record<string, number> = {
+      health: Math.round((p.health * STAT_CONFIG.growthPerLevel.health / advHealth(p.lo)) * 10) / 10,
+      defense: DEF_GROWTH,
+      resist: RES_GROWTH,
+    };
+    if (!p.mAtkDamage && o?.growthPerLevel.mAtk) growth.mAtk = o.growthPerLevel.mAtk;
+    const factor: Record<string, number> = { pAtk: Math.round(r * 1000) / 1000 };
+    if (p.mAtkDamage) factor.mAtk = factor.pAtk;
+    // Rewrite the type's blocks in place (keeping the file's layout).
     const start = text.indexOf(`\n    "${def.id}": {`);
-    const block = (name: string, obj: Record<string, number>, from: number) => {
-      const i = text.indexOf(`"${name}": {`, from);
+    const next = () => { const n = text.indexOf(`\n    "`, start + 5); return n < 0 ? text.length : n; };
+    const block = (name: string, obj: Record<string, number>) => {
+      const i = text.indexOf(`"${name}": {`, start);
       const j = text.indexOf('}', i);
       const indent = '      ';
       const body = Object.entries(obj).map(([k, v]) => `${indent}  "${k}": ${v}`).join(',\n');
       text = `${text.slice(0, i)}"${name}": {\n${body}\n${indent}${text.slice(j)}`;
     };
-    const pi = text.indexOf('"power": ', start);
-    text = `${text.slice(0, pi)}"power": ${def.power}${text.slice(text.indexOf(',', pi))}`;
-    block('stats', stats, start);
-    block('growthPerLevel', growth, start);
-    // growthBend: replace it, add it after growthPerLevel, or drop it when the line is straight.
-    const next = text.indexOf(`\n    "`, start + 5);
-    const bi = text.indexOf('"growthBend": {', start);
-    const has = bi >= 0 && (next < 0 || bi < next);
-    if (Object.keys(bend).length) {
-      if (has) block('growthBend', bend, start);
-      else {
-        const gi = text.indexOf('"growthPerLevel": {', start);
-        const ge = text.indexOf('}', gi) + 1;
-        text = `${text.slice(0, ge)},\n      "growthBend": {}${text.slice(ge)}`;
-        block('growthBend', bend, start);
-      }
-    } else if (has) {
+    const drop = (name: string) => {
+      const bi = text.indexOf(`"${name}": {`, start);
+      if (bi < 0 || bi > next()) return;
       const be = text.indexOf('}', bi) + 1;
       text = `${text.slice(0, text.lastIndexOf(',', bi))}${text.slice(be)}`;
+    };
+    const pi = text.indexOf('"power": ', start);
+    text = `${text.slice(0, pi)}"power": ${def.power}${text.slice(text.indexOf(',', pi))}`;
+    block('stats', stats);
+    block('growthPerLevel', growth);
+    drop('growthBend');
+    const fi = text.indexOf('"growthFactor": {', start);
+    if (fi < 0 || fi > next()) {
+      const gi = text.indexOf('"growthPerLevel": {', start);
+      const ge = text.indexOf('}', gi) + 1;
+      text = `${text.slice(0, ge)},\n      "growthFactor": {}${text.slice(ge)}`;
     }
+    block('growthFactor', factor);
   }
   clearEnemyCache();
   writeFileSync(path, text);
   process.stdout.write(lines.join('\n') + '\n');
-});
+}, 3600000);

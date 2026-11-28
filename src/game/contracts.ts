@@ -72,18 +72,56 @@ export function offerValue(t: CompanionTerms, rank: Rank): number {
 
 /**
  * What a companion wants per week for a term: wageBase + wagePerLevel x level x talent (talentPriceFactor), x greed; short terms cost more,
- * long ones less. On renewal, a good relationship lowers it (up to renewalDiscountAtMax at 100).
+ * long ones less. On renewal, a good relationship lowers it (up to renewalDiscountAtMax at 100). `premium` (renownPremium) adds a share
+ * on top for a party short of the renown they look for.
  */
-export function companionDemand(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1): number {
+export function companionDemand(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0): number {
   const base = (C.wageBase + C.wagePerLevel * level * talent) * greed;
   const term = C.termDemand[String(termWeeks)] ?? 1;
-  return base * term * (1 - C.renewalDiscountAtMax * Math.max(0, Math.min(100, relationship)) / 100);
+  return base * term * (1 - C.renewalDiscountAtMax * Math.max(0, Math.min(100, relationship)) / 100) * (1 + premium);
 }
 
+// ---- hiring: the renown a candidate wants ------------------------------------------------------
+
+const H = GUILD.hiring;
+/** An adventurer's rank by level (as guild.ts adventurerRank). */
+const rankOfLevel = (level: number): Rank => {
+  const r = GUILD.adventurerRanks;
+  return level >= r.S ? 'S' : level >= r.A ? 'A' : level >= r.B ? 'B' : level >= r.C ? 'C' : 'D';
+};
+
+/** The renown a candidate looks for in a party: their own adventurer rank's threshold (D: none). */
+export function renownWanted(level: number): number {
+  const rank = rankOfLevel(level);
+  return rank === 'D' ? 0 : GUILD.ranks.renown[rank];
+}
+
+/** The least renown a party needs to hire them at all (hiring.hardShare of renownWanted, rounded to 5). */
+export const renownRequired = (level: number) => round5(H.hardShare * renownWanted(level));
+
+/**
+ * The extra a candidate asks of a party with `renown`, as a share of their pay (0.4 = +40%): hiring.maxPremium at the
+ * hard line, falling evenly to nothing at renownWanted. Null below the hard line: they won't sign at all.
+ */
+export function renownPremium(level: number, renown: number): number | null {
+  const want = renownWanted(level);
+  const need = renownRequired(level);
+  if (renown >= want) return 0;
+  if (renown < need) return null;
+  return H.maxPremium * (want - renown) / Math.max(1, want - need);
+}
+
+/** How many offers a candidate hears from a party of `rank`: patience, less hiring.patienceAboveRank if their rank is above it (at least 1). */
+export function hirePatience(level: number, rank: Rank): number {
+  const above = RANK_ORDER.indexOf(rankOfLevel(level)) > RANK_ORDER.indexOf(rank);
+  return Math.max(1, C.patience - (above ? H.patienceAboveRank : 0));
+}
+const RANK_ORDER: Rank[] = ['D', 'C', 'B', 'A', 'S'];
+
 /** A reasonable first offer: food and lodging, a small cut, and a little under their asking pay. */
-export function openingTerms(level: number, greed: number, rank: Rank, relationship = 0, talent = 1): CompanionTerms {
+export function openingTerms(level: number, greed: number, rank: Rank, relationship = 0, talent = 1, premium = 0): CompanionTerms {
   const terms: CompanionTerms = { basePay: 0, lootPct: 5, foodLodging: true, termWeeks: 4 };
-  const want = companionDemand(level, greed, terms.termWeeks, relationship, talent);
+  const want = companionDemand(level, greed, terms.termWeeks, relationship, talent, premium);
   terms.basePay = round5(Math.max(0, want * 0.85 - lootValue(terms.lootPct, rank) - foodLodgingWeekly()));
   return terms;
 }
@@ -104,10 +142,10 @@ export interface NegotiationResult {
  * low ones offend (costs 2). Out of patience, they walk away for a week.
  */
 export function evaluateOffer(
-  who: { name: string; level: number; greed: number; relationship?: number; patience: number; talent?: number },
+  who: { name: string; level: number; greed: number; relationship?: number; patience: number; talent?: number; premium?: number },
   terms: CompanionTerms, rank: Rank,
 ): NegotiationResult {
-  const demand = companionDemand(who.level, who.greed, terms.termWeeks, who.relationship ?? 0, who.talent ?? 1);
+  const demand = companionDemand(who.level, who.greed, terms.termWeeks, who.relationship ?? 0, who.talent ?? 1, who.premium ?? 0);
   const value = offerValue(terms, rank);
   const ratio = value / Math.max(1, demand);
   if (ratio >= 1) return { verdict: 'accept', ratio, message: `"You have a deal." ${who.name} signs the contract.` };

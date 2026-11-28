@@ -1,5 +1,5 @@
 // Equipment on a character: what it's wielding and wearing, the stats it gives, and how it's named.
-import { ARMORS, ENEMY_GEAR, NO_ARMOR, QUALITIES, SKILLS, UNARMED, WEAPONS } from '../data/content';
+import { ARMORS, ENEMY_GEAR, NO_ARMOR, QUALITIES, SKILLS, UNARMED, WEAPONS, type GearChances } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import { PEN_PCT_KEYS, STAT_INFO, STAT_KEYS, type ArmorDef, type Character, type Gear, type QualityId, type Stats, type WeaponDef } from '../data/types';
 import type { Rng } from './character';
@@ -84,13 +84,28 @@ export function combinePenPct(a: number, b: number): number {
   return 100 - ((100 - clamp(a)) * (100 - clamp(b))) / 100;
 }
 
+/** The chance of each quality at a level from per-level chances (each "at least" chance at most 100%). */
+export function gearOdds(c: GearChances, level: number): Record<'crude' | 'common' | 'fine' | 'masterwork', number> {
+  const L = Math.max(0, level);
+  const masterwork = Math.min(1, c.masterwork * L);
+  const fine = Math.max(masterwork, Math.min(1, c.fine * L));
+  const common = Math.max(fine, Math.min(1, c.common * L));
+  return { crude: 1 - common, common: common - fine, fine: fine - masterwork, masterwork };
+}
+
 /**
- * Quality of an enemy's gear at `level`: its type's gearQuality, except that crude gear is Common
- * with a chance of enemyGear.commonChancePerLevel per level.
+ * A piece's quality from one roll `x` (0 to 1): below masterwork x level Masterwork, else below fine x level Fine,
+ * else below common x level Common, else Crude (the best it qualifies for).
  */
+export function rollGearQuality(c: GearChances, level: number, x: number): QualityId {
+  const o = gearOdds(c, level);
+  return x < o.masterwork ? 'masterwork' : x < o.masterwork + o.fine ? 'fine' : x < o.masterwork + o.fine + o.common ? 'common' : 'crude';
+}
+
+/** Quality of an enemy's gear at `level`: its type's gearQuality, rolled like adventurers' (enemyGear) when crude. */
 export function enemyGearQuality(base: QualityId, level: number, rng: Rng): QualityId {
   if (base !== 'crude') return base;
-  return rng() < ENEMY_GEAR.commonChancePerLevel * level ? 'common' : 'crude';
+  return rollGearQuality(ENEMY_GEAR.chancePerLevel, level, rng());
 }
 
 /** What a figure is drawn with: the weapon's pose and the armor's outfit ('' = the body model's own clothes). */

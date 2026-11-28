@@ -496,6 +496,11 @@ export interface EnemyDef {
    * speed, how it fights). Fitted by the balance simulations (tools/balance). 1 = its stats alone.
    */
   power: number;
+  /**
+   * Its usual group on a quest, in threat points (4 = 8 rats or 3 bandits). A quest's group is 75% to 133% of it,
+   * whatever its skulls (see board.ts makeQuest).
+   */
+  group: number;
   /** How it fights. */
   ai: EnemyAi;
   /** Name of quests where this type is the main foe ("Wolf Pack"). */
@@ -507,10 +512,11 @@ export interface EnemyDef {
   stats: Stats;
   growthPerLevel: Partial<Stats>;
   /**
-   * A bend in the growth line: added x (levels above the lowest)^2 (balance tuning, tools/balance), so a type's
-   * stats can follow the party's strength across a wide level range. Missing = a straight line.
+   * Compound growth: the stat is multiplied by this for every level above the lowest (1.1 = +10% a level), after
+   * growthPerLevel is added. Attack grows this way (balance tuning, tools/balance), to keep up with an adventurer's
+   * Health stretched by a Defense that grows every level. Missing = 1.
    */
-  growthBend: Partial<Stats>;
+  growthFactor: Partial<Stats>;
   /** First skill = basic attack (for human types with a weapon, the weapon's basic attack comes first). */
   skills: string[];
   skillsByLevel: Record<number, string[]>;
@@ -535,6 +541,8 @@ export interface EnemyLoadout {
   armor?: string;
   /** Extra skills this loadout fights with. */
   skills: string[];
+  /** How often it turns up, relative to the type's other loadouts (default 1). Ranged ones are rarer. */
+  weight: number;
 }
 
 /** Traits an adventurer can have (see traits.ts). */

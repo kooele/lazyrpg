@@ -19,13 +19,13 @@
   },
 
   "enemyGear": {
-    "_comment": "Enemies whose gear quality is crude get Common gear instead with this chance per level (0.03 = 3% per level, so 30% at level 10).",
-    "commonChancePerLevel": 0.03
+    "_comment": "Enemies whose gear quality is crude (humans) roll each piece like adventurers, at these chances per level (half of adventurerGear's).",
+    "chancePerLevel": { "common": 0.05, "fine": 0.02, "masterwork": 0.008 }
   },
 
   "adventurerGear": {
-    "_comment": "Adventurers at the guild hall come with Crude gear; each piece (weapon and armor) is Common instead with this chance per level (0.03 = 3% per level, so 30% at level 10).",
-    "commonChancePerLevel": 0.03
+    "_comment": "Adventurers at the guild hall roll each piece of their gear (weapon and armor) once: below masterwork x level it is Masterwork, else below fine x level Fine, else below common x level Common, else Crude (at most 100% each). At level 10: 16% Masterwork, 40% at least Fine, 100% at least Common. The balance's expected party has the average of this (src/game/power.ts).",
+    "chancePerLevel": { "common": 0.1, "fine": 0.04, "masterwork": 0.016 }
   },
 
   "weapons": {

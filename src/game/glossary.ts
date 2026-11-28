@@ -92,14 +92,16 @@ export function glossaryEntries(): GlossaryEntry[] {
 
   // ---- Quests & ranks ---------------------------------------------------------------------------
   add('Quests & Ranks', 'Skulls (danger)',
-    `A quest's skulls (½ to 10, in halves) rate how hard it is on one fixed scale for the whole game. ½–5 fill white skulls; 5½–10 lay red skulls over them.\n\n`
-    + `Skulls follow the quest's par level: the party level it calls for (see Quest Strength). Half a skull is par for level ${T.skulls.from}, ten for level ${T.skulls.to}, evenly in between, so each skull is about ${Math.round((T.skulls.to - T.skulls.from) / 9.5 * 10) / 10} levels. A bigger group or higher-level enemies both raise it.\n\n`
-    + `Skulls also set the quest's XP (see Quest XP).`);
+    `A quest's skulls (½ to 10, in halves) rate how dangerous its enemies are on one fixed scale for the whole game, whatever their level. ½–5 fill white skulls; 5½–10 lay red skulls over them.\n\n`
+    + `Half a skull is a job three level-1 recruits come out of well (few injuries) nearly every time. Ten skulls is one that five level-20 adventurers come out of well about half the time. More enemies, or stronger ones, add skulls; each skull is the same step up in danger.\n\n`
+    + `Each quest rank posts its own range of skulls: D about ½–3, C 2½–5½, B 5–8, A 7½–10, and S the most dangerous quests of all. Skulls also set the quest's XP (see Quest XP).`);
   add('Quests & Ranks', 'Quest Strength',
-    `A quest's strength is how hard its enemies hit and how much it takes to bring them down, added up over the whole group: twice the enemies is twice the strength.\n\n`
-    + `Its par level is the level at which a typical party of 4 (average B talent, the gear you'd expect at that level) wins about ${pct(T.parWinRate)} of the time when fighting on autopilot. A party that plays well wins far more often; one below par, or short of gear or members, less.\n\n`
-    + `Quests get harder with rank: on autopilot, such a party wins a usual D quest about half the time, a usual C quest 40%, and from B on about a third. The smallest D quests (half a skull) are for a lone adventurer: a level-1 recruit wins about half of them.\n\n`
-    + `Your own party's strength works the same way: levels, talent, gear and numbers all count, and injuries and low Morale take away from it. Group size comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup.`);
+    `A quest's strength is how hard its enemies hit and how much it takes to bring them down, over the whole group: more enemies count for nearly as much as stronger ones.\n\n`
+    + `A party's strength works the same way: levels, talent, gear and numbers all count, and injuries and low Morale take away from it. Quests are tuned against a typical party: three adventurers to start, four by the middle of C rank, five by the middle of B rank, with the gear you'd expect. On autopilot, such a party comes out of the quests that suit its level well about 95% of the time at level 1, 70% by level 5, 60% by level 10 and half the time at level 20. A party that plays well does better.\n\n`
+    + `Group size comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup. A quest's group is between three quarters and a third more than its enemy type's usual one.`);
+  add('Quests & Ranks', 'Journeys',
+    `Every place is a set number of days away, and the card says how long the journey is. Each day beyond the first adds ${pct(G.board.travel.goldShare)} of the quest's gold plus ${G.board.travel.gold} gold, and ${pct(G.board.travel.renownShare)} of its renown plus ${G.board.travel.renown}.\n\n`
+    + `The party can't train while it's away, so each member also gets a day of training XP for every day of the journey. Food is still paid on the road, and companions' wages go on.`);
   add('Quests & Ranks', 'Pay Roll',
     `Gold is proportional to a quest's strength (strength × ${T.goldPerStrength}), and then each quest rolls its pay: ${payLo}–${payHi}× the usual gold. Cards flag Generous pay and Poor pay.\n\n`
     + `Pay works against renown: a poorly paid quest earns more renown, a generous one less (see Renown). Promotion quests always pay the usual rate.`);
@@ -166,6 +168,9 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('Party Members', 'Companion Expectations',
     `A companion candidate wants a total of about ${K.wageBase} + ${K.wagePerLevel} × level × talent gold a week, raised by greed and a little more for short contracts.\n\n`
     + `Everything in your offer counts toward that total: base pay, the loot cut and food & lodging. Food & lodging is worth what their expected food and inn would cost you (${n((food(adventurerQ) + night(adventurerQ)) * 7)} a week), and a loot cut is worth that share of what a party of your rank usually earns. So a loot cut or food & lodging lowers the base pay they need.`);
+  add('Party Members', 'Renown and Hiring',
+    `Companion candidates want a party of standing: the renown at which a party reaches their own rank (${(['C', 'B', 'A', 'S'] as const).map((r) => `${r}-rank adventurers ${G.ranks.renown[r]}`).join(', ')}; D-rank adventurers join anyone). A party short of it pays a renown premium on top of their usual demand, up to +${pct(G.hiring.maxPremium)} at ${pct(G.hiring.hardShare)} of it, falling evenly to nothing at the full amount. Below ${pct(G.hiring.hardShare)} they won't sign at all. An adventurer whose rank is above your party's also hears ${G.hiring.patienceAboveRank} fewer offer${G.hiring.patienceAboveRank === 1 ? '' : 's'}.\n\n`
+    + `Renewals, mercenaries and slaves aren't affected.`);
   add('Party Members', 'Negotiation',
     `An offer close to what a candidate wants gets a counter-offer; a low one offends them. Each rejected offer uses up patience (counters cost 1, insults 2); a companion renewing has 1 more patience for every ${G.companion.patiencePerRelationship} relationship. Once it runs out they walk away and won't talk to you for a week.`);
   add('Party Members', 'Contracts and Renewal',

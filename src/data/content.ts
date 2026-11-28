@@ -13,14 +13,22 @@ import {
   type ArmorDef, type QualityDef, type Stats, type StatusDef, type TagDef, type WeaponDef, type ZoneDef,
 } from './types';
 
+/** Chance per level that a piece of gear is at least Common, at least Fine, and Masterwork. */
+export interface GearChances {
+  common: number;
+  fine: number;
+  masterwork: number;
+}
+
 export interface GameContent {
   weapons: Record<string, WeaponDef>;
   armors: Record<string, ArmorDef>;
   qualities: Record<string, QualityDef>;
   /** Enemy gear: chance per level of Common instead of Crude. */
-  enemyGear: { commonChancePerLevel: number };
+  /** Chance per level that a piece is at least Common / at least Fine / Masterwork (one roll per piece; gear.ts). */
+  enemyGear: { chancePerLevel: GearChances };
   /** Guild hall adventurers' gear: chance per level of Common instead of Crude. */
-  adventurerGear: { commonChancePerLevel: number };
+  adventurerGear: { chancePerLevel: GearChances };
   /** The Smithy: the quality it sells on the spot, the days each orderable quality takes, and how many orders it works on at once. */
   smithy: { buyQuality: string; orderDays: Record<string, number>; workers: number };
   skills: Record<string, SkillDef>;
@@ -381,10 +389,12 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     orderDays,
     workers: Math.max(1, Math.round(W.num(sm.workers ?? 3, 'smithy.workers'))),
   };
-  const eg = W.obj(eroot.enemyGear ?? {}, 'enemyGear');
-  const enemyGear = { commonChancePerLevel: W.num(eg.commonChancePerLevel ?? 0, 'enemyGear.commonChancePerLevel') };
-  const ag = W.obj(eroot.adventurerGear ?? {}, 'adventurerGear');
-  const adventurerGear = { commonChancePerLevel: W.num(ag.commonChancePerLevel ?? 0, 'adventurerGear.commonChancePerLevel') };
+  const chances = (o: unknown, p: string): GearChances => {
+    const c = W.obj(o ?? {}, p);
+    return { common: W.num(c.common ?? 0, `${p}.common`), fine: W.num(c.fine ?? 0, `${p}.fine`), masterwork: W.num(c.masterwork ?? 0, `${p}.masterwork`) };
+  };
+  const enemyGear = { chancePerLevel: chances(W.obj(eroot.enemyGear ?? {}, 'enemyGear').chancePerLevel, 'enemyGear.chancePerLevel') };
+  const adventurerGear = { chancePerLevel: chances(W.obj(eroot.adventurerGear ?? {}, 'adventurerGear').chancePerLevel, 'adventurerGear.chancePerLevel') };
   const gearStats = (o: Record<string, unknown>, p: string) => ({
     base: W.stats(o.base ?? {}, `${p}.base`),
     modifiers: W.stats(o.modifiers ?? {}, `${p}.modifiers`),

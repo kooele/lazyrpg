@@ -4,7 +4,7 @@ import { WEAPONS, WEAPON_TYPES } from '../data/content';
 import { gear, weaponType } from './gear';
 import { GUILD } from '../data/guild';
 import { RANKS, type AdventurerRank, type FreeAdventurer, type GameState, type GuildState, type Quest, type Rank, type RivalMember, type RivalParty } from '../data/types';
-import { postQuests, questDifficulty, questRenown, usualCount } from './board';
+import { postQuests, questDifficulty, questRenown, usualQuest } from './board';
 import { powerRatio, questFighters, rivalFighter, winChance } from './power';
 
 export { questDifficulty };
@@ -142,10 +142,24 @@ function freeAdventurer(level: number, rng: Rng, avoid?: Set<string>): FreeAdven
   };
 }
 
-/** Level of a newcomer to the guild: mostly fresh recruits, now and then a veteran from elsewhere. */
-function newcomerLevel(rng: Rng): number {
-  const r = rng();
-  return r < 0.03 ? randInt(11, 16, rng) : r < 0.15 ? randInt(5, 10, rng) : randInt(1, 3, rng);
+/**
+ * Level of a newcomer to the guild. A share (simulation.freshRecruitShare) are fresh recruits (levels 1-3); the rest
+ * are adventurers from elsewhere at a level drawn from the parties' starting rank spread (partyRankWeights), tilted a
+ * little more toward the higher ranks each year (simulation.arrivalGrowthPerYear: each rank above D counts that much
+ * more per year), so the guild keeps its shape, or slowly grows stronger, without high-ranked parties appearing
+ * from nowhere: newcomers join parties near their level, or form new D-rank ones.
+ */
+export function newcomerLevel(rng: Rng, day = 1): number {
+  if (rng() < SIM.freshRecruitShare) return randInt(1, 3, rng);
+  const w = GUILD.partyRankWeights;
+  const years = Math.max(0, day) / 365;
+  const ranks = [...RANKS].reverse(); // D first
+  const weights = ranks.map((r, i) => w[r] * (1 + SIM.arrivalGrowthPerYear * years) ** i);
+  const total = weights.reduce((a, b) => a + b, 0);
+  let x = rng() * total;
+  const rank = ranks.find((_, i) => (x -= weights[i]) < 0) ?? 'D';
+  const [lo, hi] = LEVELS_BY_RANK[rank];
+  return randInt(lo, hi, rng);
 }
 
 /** A fresh guild: rival parties spread over the ranks (the player fills a D slot), and free adventurers. */
@@ -170,7 +184,8 @@ export function createGuild(rng: Rng, day = 1): GuildState {
       });
     }
   }
-  const pool = Array.from({ length: SIM.poolTarget }, () => freeAdventurer(newcomerLevel(rng), rng, people));
+  // The hall starts with fresh recruits and a few veterans (a new player's first hires).
+  const pool = Array.from({ length: SIM.poolTarget }, () => freeAdventurer(rng() < 0.85 ? randInt(1, 3, rng) : randInt(4, 10, rng), rng, people));
   return { rivals, pool, board: [], news: [] };
 }
 
@@ -193,11 +208,6 @@ export function rivalQuestChance(p: RivalParty, q: Pick<Quest, 'stage' | 'count'
   return Math.max(SIM.minSuccess, Math.min(SIM.maxSuccess, winChance(powerRatio(rivalFighters(p), questFighters(q)))));
 }
 
-/** A usual quest of `rank`: mid-rank enemy level and group size. */
-function usualQuest(rank: Rank): Pick<Quest, 'stage' | 'count'> {
-  const [lo, hi] = GUILD.quests[rank].stages;
-  return { stage: Math.round((lo + hi) / 2), count: usualCount(rank) };
-}
 
 /** How hard a usual quest of `rank` is (its par level): what rival parties weigh when picking a rank. */
 export function rankDifficulty(rank: Rank): number {
@@ -285,7 +295,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
       // With enough renown, a party tries its promotion quest once it's fairly sure of it;
       // otherwise it takes the best deal it can handle from the board (or rests if there's none).
       const up = nextRank(p.rank);
-      const promo = !!up && promotionReady(p.rank, p.renown) && rivalSuccessChance(p, up) >= 0.5;
+      const promo = !!up && promotionReady(p.rank, p.renown) && rivalSuccessChance(p, up) >= SIM.promotionChance;
       const q = promo ? null : rivalPickQuest(p, g.board);
       if (promo || q) {
         if (q) g.board = g.board.filter((x) => x !== q);
@@ -293,7 +303,6 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
         const chance = q ? rivalQuestChance(p, q) : rivalSuccessChance(p, rank);
         const renown = q ? q.renown : questRenown(usualQuest(rank));
         const what = q ? `"${q.title}"` : `${QUEST_WORDS[rank]} promotion quest`;
-        const difficulty = q ? questDifficulty(q) : rankDifficulty(rank);
         p.lastDay = day;
         if (rng() < chance) {
           p.renown += renown * (0.8 + rng() * 0.4);
@@ -314,7 +323,8 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
           }
         } else {
           p.losses += 1;
-          const outmatched = Math.max(0, difficulty - avg(p.members.map((m) => m.level)));
+          // How badly it was outmatched: 0 at an even chance, about a level's worth per 12% below it.
+          const outmatched = Math.max(0, (0.5 - chance) * 8);
           if (rng() < SIM.wipeChanceOnFailure * deathFactor(avg(p.members.map((m) => m.level))) * (1 + outmatched * 0.5)) {
             news(`${p.name} were wiped out on ${what}. (${p.members.map((m) => m.name).join(', ')})`);
             p.members = [];
@@ -362,7 +372,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
   const nudge = Math.max(0.1, Math.min(4, (SIM.targetAdventurers / Math.max(1, total)) ** 4));
   const arrivals = poisson(expected * nudge, rng);
   for (let i = 0; i < arrivals; i++) {
-    const a = freeAdventurer(newcomerLevel(rng), rng, people);
+    const a = freeAdventurer(newcomerLevel(rng, day), rng, people);
     people.add(a.character.name);
     g.pool.push(a);
     if (a.character.level >= 4) news(`${a.character.name}, a level ${a.character.level} veteran, arrived in ${GUILD.city}.`);
