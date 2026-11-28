@@ -51,8 +51,11 @@ export const HUMANOIDS = {
   s1: { bandit: true, female: false, skin: '#e6dcc4', hair: '#e6dcc4', hairStyle: 'bald', skull: true, eyes: '#ff5a3a', outfit: 'leather', bareArms: true, cloth: '#4a4a4e', leather: '#3a3430', accent: '#6a6a6e', legs: '#e6dcc4', boots: '#4a4038' },
   s2: { bandit: true, female: false, skin: '#ddd2b8', hair: '#ddd2b8', hairStyle: 'hood', hood: '#34343a', skull: true, eyes: '#7ad0ff', outfit: 'armor', cloth: '#3a3a40', accent: '#7a7a80', legs: '#ddd2b8', boots: '#3a3430' },
 };
-/** Weapon poses (equipment.json "art"). '' or 'unarmed' = empty fists. */
-export const ART_WEAPONS = ['sword_shield', 'mace_shield', 'greatsword', 'spear', 'bow', 'shortbow', 'staff', 'crystal', 'dagger', 'twin_daggers', 'unarmed'];
+/**
+ * Weapon poses (equipment.json "art"). '' or 'unarmed' = empty fists. 'dagger' wears its hand crossbow tied to the
+ * belt; 'dagger_crossbow' is the same weapon with the crossbow out and aimed (Swap to Hand Bow on, in battle).
+ */
+export const ART_WEAPONS = ['sword_shield', 'mace_shield', 'greatsword', 'spear', 'bow', 'shortbow', 'staff', 'crystal', 'dagger', 'dagger_crossbow', 'twin_daggers', 'unarmed'];
 const METAL = '#b9c3cf';
 const WOOD = '#8a5a34';
 
@@ -105,6 +108,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
     bow: bowHands,
     shortbow: bowHands,
     dagger: { r: [32 - sW - 3, hipY - 1], l: relaxed(1) },
+    dagger_crossbow: { r: [32 - sW - 3, hipY - 1], l: [32 + sW + 4.2, waistY - 0.5] },
     twin_daggers: { r: [32 - sW - 3, hipY - 1], l: [32 + sW + 3, hipY - 1] },
   }[weapon] ?? { r: relaxed(-1), l: relaxed(1) };
 
@@ -619,7 +623,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
     front.push(path(`M${n(cx)} ${n(cy - 6)} L${n(cx + 3.3)} ${n(cy - 0.5)} L${n(cx)} ${n(cy + 4.5)} L${n(cx - 3.3)} ${n(cy - 0.5)} Z`, model.bandit ? paint('#9a6ad0') : paint('#6ab8e8')));
     front.push(path(`M${n(cx)} ${n(cy - 6)} L${n(cx + 3.3)} ${n(cy - 0.5)} L${n(cx)} ${n(cy + 0.4)} Z`, '#ffffff', 'opacity="0.55"'));
     gripOver(rx, ry);
-  } else if (weapon === 'dagger' || weapon === 'twin_daggers') {
+  } else if (weapon === 'dagger' || weapon === 'dagger_crossbow' || weapon === 'twin_daggers') {
     // Short blades held point-up.
     const blade = (hx, hy, s) => {
       const k = 1.8; // dagger size
@@ -634,6 +638,28 @@ export function figureSvg(id, model, weapon, scale = 1) {
     };
     blade(rx, ry, -1);
     if (weapon === 'twin_daggers') blade(lx, ly, 1);
+    const steel = model.bandit ? paint('#6a6a70') : paint('#9aa4b0');
+    const stock = dark(wood, 0.08);
+    if (weapon === 'dagger') {
+      // The hand crossbow hangs from the belt on the left hip, tied by a cord: stock down, prod across.
+      const k = 1.25; // crossbow size
+      const cx = 32 + hipW * 0.62;
+      const top_ = hipY - 1.5;
+      const prodY = top_ + 9.5 * k;
+      front.push(limb([[cx - 1.6, top_ - 0.6], [cx + 0.2, top_ + 2]], 0.8, dark(P.accent, 0.25)));
+      front.push(limb([[cx, top_ + 1], [cx + 0.4, prodY + 1.6 * k]], 2.1 * k, stock));
+      front.push(`<path d="M${n(cx - 4.6 * k)} ${n(prodY - 1.6 * k)} Q${n(cx + 0.2)} ${n(prodY + 2.2 * k)} ${n(cx + 5 * k)} ${n(prodY - 1.6 * k)}" fill="none" stroke="${steel}" stroke-width="${n(1.3 * k)}" stroke-linecap="round"/>`);
+      front.push(limb([[cx - 4.6 * k, prodY - 1.6 * k], [cx + 0.2, prodY - 3.8 * k], [cx + 5 * k, prodY - 1.6 * k]], 0.5, '#efe6d2'));
+      front.push(circle(cx, top_ + 1, 1.1 * k, dark(P.accent, 0.25)));
+    } else if (weapon === 'dagger_crossbow') {
+      // The hand crossbow out in the left hand, aimed sideways: stock out from the grip, the prod across its tip.
+      const tip = lx + 8.5;
+      front.push(limb([[lx - 2.5, ly + 0.8], [tip, ly - 0.6]], 2.3, stock));
+      front.push(`<path d="M${n(tip - 1.2)} ${n(ly - 6.8)} Q${n(tip + 2.6)} ${n(ly - 0.6)} ${n(tip - 1.2)} ${n(ly + 5.6)}" fill="none" stroke="${steel}" stroke-width="1.4" stroke-linecap="round"/>`);
+      front.push(limb([[tip - 1.2, ly - 6.8], [lx + 2.2, ly - 0.2], [tip - 1.2, ly + 5.6]], 0.45, '#efe6d2'));
+      front.push(limb([[lx + 2.2, ly - 1.3], [tip + 2.4, ly - 1.8]], 0.7, '#d6dbe2'));
+      gripOver(lx, ly);
+    }
   } else if (weapon === 'spear') {
     const x0 = rx + 0.5;
     const x1 = rx - 0.8;

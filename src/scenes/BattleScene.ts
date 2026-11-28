@@ -21,7 +21,7 @@ import {
   type StatCell,
 } from '../ui/widgets';
 import { ENCOUNTER, ENEMIES, UNIT_TAGS } from '../data/enemies';
-import { figureKit, weaponName } from '../game/gear';
+import { figureKit, weaponName, type FigureKit } from '../game/gear';
 
 /** Tile size in layout pixels; set per battle so the map fits the 672x500 board area. */
 let TILE = 56;
@@ -64,6 +64,9 @@ interface UnitView {
   container: Phaser.GameObjects.Container;
   hpBar: Phaser.GameObjects.Graphics;
   statusText: Phaser.GameObjects.Text;
+  /** The figure, and the weapon pose it's drawn with (the Hand Bow ready changes it). */
+  fig: Phaser.GameObjects.Container;
+  art: string;
 }
 
 /** The unit on `tile` if the party can see it. */
@@ -322,7 +325,13 @@ export class BattleScene extends Phaser.Scene {
     const def = u.character.enemyType ? ENEMIES[u.character.enemyType] : null;
     if (def && def.art.kind !== 'human') return monsterFigure(this, x, feetY, height, def.art.kind);
     // People are slimmer than monsters, so they're drawn a little taller (heads may overlap the tile above).
-    return figure(this, x, feetY, height * 1.2, u.character.appearance, figureKit(u.character), { enemy: u.team === 'enemy' });
+    return figure(this, x, feetY, height * 1.2, u.character.appearance, this.unitKit(u), { enemy: u.team === 'enemy' });
+  }
+
+  /** What the unit's figure holds and wears: with the Hand Bow ready, the crossbow is out of its belt and in hand. */
+  private unitKit(u: Unit): FigureKit {
+    const kit = figureKit(u.character);
+    return kit.art === 'dagger' && this.battle.weaponSwap(u) ? { ...kit, art: 'dagger_crossbow' } : kit;
   }
 
   private createUnitView(u: Unit): void {
@@ -332,14 +341,25 @@ export class BattleScene extends Phaser.Scene {
     const statusText = text(this, -27 * K, 4 * K, '', { fontSize: '9px', fontStyle: 'bold', color: '#ffb35c', stroke: '#000000', strokeThickness: 3 }).setOrigin(0, 1);
     const hpBar = this.add.graphics();
     const container = this.add.container(c.x, c.y, [fig, statusText, hpBar]);
-    this.views.set(u.uid, { container, hpBar, statusText });
+    this.views.set(u.uid, { container, hpBar, statusText, fig, art: this.unitKit(u).art });
     this.drawHp(u);
+  }
+
+  /** Redraw the figure when its weapon pose changes (the Hand Bow readied or put away). */
+  private refreshFigure(u: Unit, view: UnitView): void {
+    const art = this.unitKit(u).art;
+    if (art === view.art) return;
+    view.fig.destroy();
+    view.fig = this.unitFigure(u, 0, FEET_Y, 52 * K);
+    view.container.addAt(view.fig, 0);
+    view.art = art;
   }
 
   /** HP bar (green/yellow/red) with the shield as a light-blue extension, a mana bar under it (units with mana), plus status tags. */
   private drawHp(u: Unit): void {
     const view = this.views.get(u.uid);
     if (!view) return;
+    this.refreshFigure(u, view);
     const max = u.stats.health;
     const pct = u.hp / max;
     const shield = Math.min(1 - pct, this.battle.shieldOf(u) / max);
@@ -544,7 +564,7 @@ export class BattleScene extends Phaser.Scene {
       const x = MAP_X + 190 + i * 52;
       const ready = mine && !u.acted && u.ap > 0;
       if (u.uid === this.selectedUid) this.topBar.add(this.add.rectangle(x, 36, 44, 56, 0xffd166, 0.18).setStrokeStyle(2, 0xffd166));
-      this.topBar.add(figure(this, x, 58, 46, u.character.appearance, figureKit(u.character)).setAlpha(ready ? 1 : 0.35));
+      this.topBar.add(figure(this, x, 58, 46, u.character.appearance, this.unitKit(u)).setAlpha(ready ? 1 : 0.35));
       const hit = this.add.zone(x, 36, 44, 56).setInteractive({ useHandCursor: true });
       hit.on('pointerup', () => this.selectUnit(u));
       this.topBar.add(hit);

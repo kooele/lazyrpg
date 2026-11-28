@@ -223,7 +223,7 @@ export interface StatusDef {
   zone?: ZoneDef;
   /** Mana each weapon attack's extra hit costs; without it the status switches off. */
   manaPerHit?: number;
-  /** Toggles: the next weapon attack becomes a projectile shot with this range and extra P.Pen % (Hand Crossbow). */
+  /** Toggles: the next weapon attack becomes a projectile shot with this range and extra P.Pen % (Hand Bow: none). */
   weaponSwap?: { range: number; pPenPct: number };
   /** Each move (walk, Dash) and skill the unit uses, toggles aside, fails with this chance (0-1); its AP, mana and cooldown are still spent (Shocked). */
   failChance?: number;
@@ -247,6 +247,8 @@ export interface DamagePart {
   missingHp?: number;
   /** Flat Magical damage (Explosion!: worked out from the mana it spent). */
   flatMagical?: number;
+  /** The hit isn't reduced by the target's Defense (Smite). */
+  ignoreDefense?: boolean;
 }
 
 /**
@@ -371,6 +373,11 @@ export interface SkillDef {
   /** For `basicAttack` skills: damage multiplier for each swing in order (Double Strike: [1, 0.5]). Missing = 1. */
   basicAttackDamage?: number[];
   /**
+   * Set by Battle.skillFor on weapon attacks, not in skills.json: each swing's damage modifier, its P.Atk ratio
+   * against a 100% basic attack (Direct Shot 0.8; Double Strike [1, 0.5]). Weapon on-hit effects scale by it.
+   */
+  swingDamage?: number[];
+  /**
    * Damage multiplier from the target's missing Health (Execute): 1x at full Health, growing smoothly to `max`
    * at `atHealth` of max Health and below. Uses Health before the hit; on-hit effects aren't multiplied.
    */
@@ -395,7 +402,7 @@ export interface SkillDef {
   toggleStatus?: string;
   /** Toggles: the cooldown starts when it switches off, not when it's switched on (Soul Ignition). */
   cooldownAfterOff?: boolean;
-  /** Toggles: no cooldown for switching on or off; it starts when the toggle's effect is used up (Swap to Crossbow). */
+  /** Toggles: no cooldown for switching on or off; it starts when the toggle's effect is used up (Swap to Hand Bow). */
   cooldownWhenSpent?: boolean;
   /** The user gets a stack of this status per unit the skill hit, allies included (Heroic Leap: Heroic Guard). */
   selfStatusPerUnitHit?: { status: string; turns: number };
@@ -403,7 +410,7 @@ export interface SkillDef {
   stealthVision?: number;
   /** For target 'ground' without a zone: the tiles it hits around the aimed tile ('cross' = the tile and its 4 neighbours). */
   shape?: 'cross';
-  /** Damage multiplier against units with a unit tag (Smite: x2 against Evil). */
+  /** Damage multiplier against units with a unit tag (Smite: x1.5 against Evil). */
   bonusVsTag?: { tag: string; mult: number };
   /** Status stacks moved on targets that already have that status (Draft: +1 Burn on burning targets). */
   shiftStatus?: { status: string; stacks: number }[];

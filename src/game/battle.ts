@@ -216,7 +216,12 @@ export function makeUnit(character: Character, team: Team, pos: Point, blessing 
 /** The character's last selected weapon mode (index), or 0 (the default mode). */
 function initialMode(c: Character): number {
   const modes = SKILLS[allSkills(c)[0]]?.modes;
-  return modes && c.weaponMode ? Math.max(0, modes.indexOf(c.weaponMode)) : 0;
+  if (!modes || !c.weaponMode) return 0;
+  const exact = modes.indexOf(c.weaponMode);
+  if (exact >= 0) return exact;
+  // Another bow's mode (the Longbow's Bow Strike on a Shortbow): the mode with the same name.
+  const name = SKILLS[c.weaponMode]?.modeName;
+  return Math.max(0, modes.findIndex((m) => name !== undefined && SKILLS[m].modeName === name));
 }
 
 /** Damage multiplier from Defense: each `defenseScale` points = +100% effective health. */
@@ -275,7 +280,16 @@ export function statText(stat: StatKey, value: number): string {
 /** Damage parts multiplied by `m` (Double Strike's weaker second swing). */
 function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
   if (m === 1) return hits;
-  return hits.map((h) => Object.fromEntries(Object.entries(h).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, v * m])) as DamagePart);
+  return hits.map((h) => Object.fromEntries(Object.entries(h).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'number' ? v * m : v])) as DamagePart);
+}
+
+/**
+ * A weapon swing's damage modifier: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
+ * effects (Arcane Weapon) scale by it. Hits without P.Atk count as a full swing.
+ */
+function swingModifier(hits: DamagePart[] | undefined): number {
+  const sum = (hits ?? []).reduce((s, h) => s + (h.pAtk ?? 0), 0);
+  return sum > 0 ? sum : 1;
 }
 
 /**
@@ -452,9 +466,11 @@ export class Battle {
         // Circle Swing always swings a bow in Melee mode ('basicMode').
         const forced = out.basicMode ? modeWithTag(this.rawBasic(u), out.basicMode) : undefined;
         const basic = forced ? resolveWeaponSkill(forced, weapon) : this.basicAttack(u);
+        const swing = swingModifier(basic.hits);
         out = {
           ...out,
           hits: out.basicAttack ? Array.from({ length: out.basicAttack }, (_, i) => scaleHits(basic.hits ?? [], out!.basicAttackDamage?.[i] ?? 1)).flat() : out.hits,
+          swingDamage: out.basicAttack ? Array.from({ length: out.basicAttack }, (_, i) => swing * (out!.basicAttackDamage?.[i] ?? 1)) : undefined,
           aoeRadius: areaFromWeapon ? basic.range + (out.weaponRangeBonus ?? 0) : out.aoeRadius,
         };
         // A basic attack skill (Double Strike, Execute) engages like the basic attack it swings: an adjacent target
@@ -469,14 +485,14 @@ export class Battle {
     return this.withWeaponSwap(u, s, out);
   }
 
-  /** The unit's weapon swap (Hand Crossbow), if it has one ready. */
+  /** The unit's weapon swap (Hand Bow), if it has one ready. */
   weaponSwap(u: Unit): { range: number; pPenPct: number } | undefined {
     for (const st of u.statuses) if (STATUSES[st.id]?.weaponSwap) return STATUSES[st.id].weaponSwap;
     return undefined;
   }
 
   /**
-   * Hand Crossbow ready: weapon attacks aimed at a unit (the Basic Attack, Weapon skills; `s` as listed) become a shot:
+   * Hand Bow ready: weapon attacks aimed at a unit (the Basic Attack, Weapon skills; `s` as listed) become a shot:
    * the swap's range, line of sight, a projectile, extra P.Pen %, and no engaging. Overwatch follows through the
    * basic attack's range and line.
    */
@@ -636,7 +652,7 @@ export class Battle {
       if (!victim.alive) break;
       events.push(...this.dealHit(attacker, victim, part, 'opportunity'));
     }
-    events.push(...this.weaponProcs(attacker, victim, 'opportunity'));
+    events.push(...this.weaponProcs(attacker, victim, 'opportunity', false, swingModifier(basic.hits)));
     return events;
   }
 
@@ -1129,7 +1145,7 @@ export class Battle {
         if (!mover.alive) break;
         events.push(...this.dealHit(w, mover, part, 'overwatch', ow.projectile));
       }
-      if (ow.weapon) events.push(...this.weaponProcs(w, mover, 'overwatch', ow.projectile));
+      if (ow.weapon) events.push(...this.weaponProcs(w, mover, 'overwatch', ow.projectile, swingModifier(ow.hits)));
       if (ow.interrupt) interrupted = true;
     }
     return { events, interrupted };
@@ -1609,7 +1625,7 @@ export class Battle {
     };
     const cover = projectile ? 1 - this.coverFrom(target) : 1;
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
-      type, amount: Math.max(1, Math.round(raw[type] * this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0) * cover)),
+      type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0)) * cover)),
     }));
     return out.length ? out : [{ type: 'physical', amount: 1 }];
   }
@@ -1660,7 +1676,7 @@ export class Battle {
     return 1 + (b.max - 1) * Math.min(1, Math.max(0, missing / (1 - b.atHealth)));
   }
 
-  /** Execute's missing-Health multiplier times the bonus against the target's tags (Smite: x2 vs Evil). */
+  /** Execute's missing-Health multiplier times the bonus against the target's tags (Smite: x1.5 vs Evil). */
   hitMultiplier(skill: SkillDef, target: Unit): number {
     const tag = skill.bonusVsTag && this.unitTags(target).includes(skill.bonusVsTag.tag) ? skill.bonusVsTag.mult : 1;
     return this.missingHpMultiplier(skill, target) * tag;
@@ -1668,13 +1684,14 @@ export class Battle {
 
   /** Predicted damage of each hit of `skill` on `target` (accounts for missing health growing). */
   previewHits(attacker: Unit, skill: SkillDef, target: Unit): number[] {
-    const swings = this.isWeaponAttack(attacker, skill) ? (this.skillFor(attacker, skill).basicAttack ?? 1) : 0;
+    const weaponAttack = this.isWeaponAttack(attacker, skill);
     skill = this.skillFor(attacker, skill);
+    const swings = weaponAttack ? this.swingDamages(skill) : [];
     // Execute: the multiplier comes from Health before the hit, and leaves on-hit effects alone.
     const mult = this.hitMultiplier(skill, target);
     if (mult !== 1) skill = { ...skill, hits: scaleHits(skill.hits ?? [], mult) };
     // Weapon on-hit effects (Arcane Weapon) the attacker can pay for.
-    if (swings) skill = { ...skill, hits: [...(skill.hits ?? []), ...this.procParts(attacker, swings, skill.mana)] };
+    if (swings.length) skill = { ...skill, hits: [...(skill.hits ?? []), ...this.procParts(attacker, swings, skill.mana)] };
     let hp = target.hp;
     let shield = this.shieldOf(target);
     const out: number[] = [];
@@ -1971,7 +1988,7 @@ export class Battle {
       return events;
     }
     const origin = { x: u.x, y: u.y };
-    // Hand Crossbow: this weapon attack (or Overwatch) is the shot, and puts it away.
+    // Hand Bow: this weapon attack (or Overwatch) is the shot, and puts it away.
     const firesSwap = !!this.weaponSwap(u) && (this.isWeaponAttack(u, skill) || (!!skill.cone && hasTag(skill, 'weapon')));
     // Aim first (Flicker Strike picks its victim before it moves), then resolve.
     const aimed = skill.charge ? this.targetsOf(u, skill, tile) : null;
@@ -2180,8 +2197,9 @@ export class Battle {
    * shields and cleanses, and the target striking back (Tooth for Tooth).
    */
   private strike(u: Unit, skill: SkillDef, used: SkillDef, targets: Unit[], events: BattleEvent[]): void {
-    // Weapon attacks carry on-hit effects (Arcane Weapon): one per swing (Double Strike swings twice).
-    const swings = this.isWeaponAttack(u, skill) ? (used.basicAttack ?? 1) : 0;
+    // Weapon attacks carry on-hit effects (Arcane Weapon): one per swing (Double Strike swings twice), each scaled
+    // by the swing's damage modifier.
+    const swings = this.isWeaponAttack(u, skill) ? this.swingDamages(used) : [];
     for (const t of targets) {
       // Tooth for Tooth answers its opponent only (engaged before this attack).
       const wasEngaged = t !== u && t.engagedWith === u.uid;
@@ -2192,7 +2210,7 @@ export class Battle {
         if (!t.alive) break;
         events.push(...this.dealHit(u, t, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
       }
-      for (let i = 0; i < swings && t.alive; i++) events.push(...this.weaponProcs(u, t, 'skill', isProjectile(used)));
+      for (const mod of swings) if (t.alive) events.push(...this.weaponProcs(u, t, 'skill', isProjectile(used), mod));
       // Life-Risking Strike: the user pays if the target is still standing.
       if (skill.recoilIfSurvives && t.alive && u.alive) {
         events.push(...this.dealHit(u, u, skill.recoilIfSurvives, 'skill'));
@@ -2248,7 +2266,7 @@ export class Battle {
       if (!victim.alive) break;
       events.push(...this.dealHit(attacker, victim, part, 'counter', isProjectile(basic)));
     }
-    events.push(...this.weaponProcs(attacker, victim, 'counter', isProjectile(basic)));
+    events.push(...this.weaponProcs(attacker, victim, 'counter', isProjectile(basic), swingModifier(basic.hits) * 0.5));
     return events;
   }
 
@@ -2448,11 +2466,17 @@ export class Battle {
     return { type: 'toggle', target: u.uid, name: STATUSES[id].name, on: false, ...(reason ? { reason } : {}) };
   }
 
+  /** Each swing's damage modifier of a weapon attack as the unit uses it (see swingModifier): one per swing. */
+  private swingDamages(used: SkillDef): number[] {
+    return used.swingDamage ?? [swingModifier(used.hits)];
+  }
+
   /**
    * A weapon attack landed on `t` (one per swing): each active on-hit effect adds its hit, paying its mana.
-   * Without the mana for it, the effect switches off.
+   * Without the mana for it, the effect switches off. `mod`: the swing's damage modifier (see swingModifier): it
+   * scales the extra hit and the chance to apply the effect's statuses (at most 100%, before Resist).
    */
-  private weaponProcs(u: Unit, t: Unit, cause: DamageCause, projectile = false): BattleEvent[] {
+  private weaponProcs(u: Unit, t: Unit, cause: DamageCause, projectile = false, mod = 1): BattleEvent[] {
     const events: BattleEvent[] = [];
     for (const s of this.weaponOnHits(u)) {
       if (!t.alive || !u.alive) break;
@@ -2463,23 +2487,26 @@ export class Battle {
         continue;
       }
       u.mp -= cost;
-      if (def.weaponOnHit) events.push(...this.dealHit(u, t, def.weaponOnHit, cause, projectile));
-      // Fire Weapon / Ice Weapon: a stack of Burn / Chilled with each hit.
-      for (const a of def.weaponOnHitStatus ?? []) if (t.alive) events.push(...this.applyStatus(u, t, a.status, a.turns, a.stacks ?? 1));
+      if (def.weaponOnHit) events.push(...this.dealHit(u, t, scaleHits([def.weaponOnHit], mod)[0], cause, projectile));
+      // Fire Weapon / Ice Weapon: a stack of Burn / Chilled with each hit, sure on a full swing (rolled below it).
+      for (const a of def.weaponOnHitStatus ?? []) {
+        if (!t.alive || (mod < 1 && this.rng() >= mod)) continue;
+        events.push(...this.applyStatus(u, t, a.status, a.turns, a.stacks ?? 1));
+      }
     }
     return events;
   }
 
-  /** Extra damage each swing of a weapon attack would add on `target` (for previews), as hits. */
-  private procParts(u: Unit, swings: number, reserved = 0): DamagePart[] {
+  /** Extra damage each swing of a weapon attack (its damage modifiers) would add on `target` (for previews), as hits. */
+  private procParts(u: Unit, swings: number[], reserved = 0): DamagePart[] {
     const out: DamagePart[] = [];
     let mp = u.mp - reserved; // the skill's own mana is paid first
-    for (let i = 0; i < swings; i++) {
+    for (const mod of swings) {
       for (const s of this.weaponOnHits(u)) {
         const def = STATUSES[s.id];
         if (mp < (def.manaPerHit ?? 0) || !def.weaponOnHit) continue;
         mp -= def.manaPerHit ?? 0;
-        out.push(def.weaponOnHit);
+        out.push(scaleHits([def.weaponOnHit], mod)[0]);
       }
     }
     return out;

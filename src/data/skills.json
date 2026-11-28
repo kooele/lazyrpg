@@ -7,7 +7,7 @@
     "ap": "Action points. Every unit has 2 AP a turn: a movement AP and an action AP. 0 = free action | 1 = uses the movement AP if it's still unspent (otherwise the action AP); the turn goes on while AP remain | 2 = uses both AP; the turn goes on (free actions are still allowed) | \"end\" (the default) = uses all remaining AP and ends the unit's turn. Free-tagged skills default to 0.",
     "mana": "Mana spent on use (default 0). Mana doesn't come back during a battle.",
     "affects": "enemy | ally | any (friend and foe; for 'unit' skills this includes yourself)",
-    "hits": "list of hits, each { pAtk, mAtk, def, missingHp } as fractions",
+    "hits": "list of hits, each { pAtk, mAtk, def, missingHp } as fractions; ignoreDefense: true = the hit isn't reduced by the target's Defense (Smite)",
     "los": "sight = line of sight (rocks block) | fire = line of fire (rocks AND units block; kept for future skills). Omit for none.",
     "rangeScale": "for 'movement' skills: range in tiles = floor(rangeScale x Movement / movementCosts.grass)",
     "applyStatus": "list of { status, turns, stacks }. Statuses with \"decay\": true (Burn, Chilled) take only stacks: they lose one stack each turn instead of lasting a number of turns.",
@@ -25,7 +25,7 @@
     "basicAttackDamage": "For 'basicAttack' skills: damage multiplier per swing, one per basic attack (Double Strike: [1, 0.5] = full, then half). Omit for full damage.",
     "engageWithin": "Engage the target (as the Engage tag does) only if it is within this many tiles (Basic Attack: 1.5 = adjacent, diagonals included). Don't combine with the engage tag.",
     "selfStatus": "list of { status, turns } applied to the user before the skill resolves (never resisted)",
-    "toggleStatus": "A status with \"toggle\": true. Using the skill switches it on (paying the skill's mana) or, if it's already on, off (free). Toggle statuses can set manaPerTurn (paid at the start of each of the unit's turns), weaponOnHit { pAtk, mAtk } (an extra hit on each target of a weapon attack: basic attacks, Overwatch, opportunity attacks, 'weapon' skills) and manaPerHit (paid per extra hit). Out of mana, the status switches off.",
+    "toggleStatus": "A status with \"toggle\": true. Using the skill switches it on (paying the skill's mana) or, if it's already on, off (free). Toggle statuses can set manaPerTurn (paid at the start of each of the unit's turns), weaponOnHit { pAtk, mAtk } (an extra hit on each target of a weapon attack: basic attacks, Overwatch, opportunity attacks, 'weapon' skills), weaponOnHitStatus and manaPerHit (paid per extra hit). The extra hit and the chance to apply weaponOnHitStatus are scaled by the swing's damage modifier: its P.Atk ratio against a 100% basic attack (Direct Shot 80%, Double Strike's second swing 50%; a chance is capped at 100%). Out of mana, the status switches off.",
     "instantDamagePctMaxHp": "Statuses: applying it deals this share of max Health at once, ignoring Defense and shields, and it isn't kept (Explosion, Burn's overflow).",
     "recoilIfSurvives": "{ pAtk, mAtk, ... } damage the user takes (after its own Defense) if the target survives the hits",
     "optional": "heal { mAtk }, shield { maxHpPct and/or mAtk, turns }, knockback (tiles), cleanse, teleport, charge (with teleport: appear next to the target instead of dashing), aoeRadius (a 'weapon' self skill without one uses the weapon's range), cone { angle, radius, interrupt, los } (radius defaults to the skill's range, so 'weapon' cones reach as far as the weapon; a cone skill without hits attacks with the user's basic attack)",
@@ -41,7 +41,7 @@
     "allMana": "true = the skill spends all the user's remaining mana; \"mana\" is then the least it needs (Explosion!).",
     "hitPerMana": "Zones: extra Magical damage per hit for each point of mana the skill spent (Explosion!: 1.5 per mana).",
     "edgeDamage": "Zones: the hit falls off with distance from the aimed tile, down to this share at the zone's edge (Explosion!: 1/3).",
-    "weaponSwap": "Toggle statuses: { range, pPenPct }: the unit's next weapon attack (Basic Attack, Weapon skills, Overwatch) becomes a projectile shot with this range, line of sight and extra P.Pen %; it switches off once used (Hand Crossbow).",
+    "weaponSwap": "Toggle statuses: { range, pPenPct (optional) }: the unit's next weapon attack (Basic Attack, Weapon skills, Overwatch) becomes a projectile shot with this range, line of sight and extra P.Pen %; it switches off once used (Hand Bow).",
     "cooldownWhenSpent": "Toggles: no cooldown for switching on or off; it starts when the toggle's effect is used up (Swap to Crossbow).",
     "failChance": "Statuses: each move (walk, Dash) and skill the unit uses, toggles aside, fails with this chance; its AP, mana and cooldown are still spent (Shocked).",
     "stealthVision": "Passives: extra Vision (tiles) while the unit is Stealthed (Scout).",
@@ -77,9 +77,9 @@
     "explosion": { "name": "Explosion", "debuff": true, "stacking": false, "tick": "start", "instantDamagePctMaxHp": 0.15, "mitigated": true,
       "zone": { "name": "Burning Ground", "element": "fire", "radius": 0, "turns": 2, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 2 },
       "description": "Burn's 3rd stack: removes Burn and deals 15% of max Health at once (reduced by Defense, absorbed by shields). The ground under it catches fire for 2 turns." },
-    "arcane_weapon": { "name": "Arcane Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.5 }, "description": "Weapon attacks deal an extra 50% M.Atk (Magical) each time they hit, for 10 mana each (Double Strike: twice; Circle Swing: once per target). No cost while it is on and unused. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
-    "fire_weapon": { "name": "Fire Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.2 }, "weaponOnHitStatus": [{ "status": "burn", "stacks": 1 }], "description": "Weapon attacks deal an extra 20% M.Atk (Magical) and add a stack of Burn each time they hit, for 10 mana each. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
-    "ice_weapon": { "name": "Ice Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.2 }, "weaponOnHitStatus": [{ "status": "chilled", "stacks": 1 }], "description": "Weapon attacks deal an extra 20% M.Atk (Magical) and add a stack of Chilled each time they hit, for 10 mana each. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
+    "arcane_weapon": { "name": "Arcane Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.5 }, "description": "Weapon attacks deal an extra 50% M.Atk (Magical) each time they hit, for 10 mana each (Double Strike: twice; Circle Swing: once per target), scaled by the swing's damage (a 50% swing adds 25% M.Atk). No cost while it is on and unused. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
+    "fire_weapon": { "name": "Fire Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.2 }, "weaponOnHitStatus": [{ "status": "burn", "stacks": 1 }], "description": "Weapon attacks deal an extra 20% M.Atk (Magical) and may add a stack of Burn each time they hit, for 10 mana each. Both scale with the swing's damage: a 100% swing always tries to Burn, an 80% one 80% of the time (before Resist). Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
+    "ice_weapon": { "name": "Ice Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.2 }, "weaponOnHitStatus": [{ "status": "chilled", "stacks": 1 }], "description": "Weapon attacks deal an extra 20% M.Atk (Magical) and may add a stack of Chilled each time they hit, for 10 mana each. Both scale with the swing's damage: a 100% swing always tries to Chill, an 80% one 80% of the time (before Resist). Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
     "frenzy": { "name": "Frenzy", "debuff": false, "stacking": false, "tick": "end", "statMods": { "pAtk": 20 }, "description": "+20 P.Atk." },
     "chilled": { "name": "Chilled", "debuff": true, "stacking": true, "decay": true, "maxStacks": 2, "overflow": { "status": "frozen", "turns": 1 }, "tick": "end", "statPct": { "movement": -0.25 }, "description": "-25% Movement; loses a stack at the end of each turn. Each stack is a turn; more stacks last longer but don't slow more. Up to 2 stacks; a 3rd stack Freezes the unit instead." },
     "shocked": { "name": "Shocked", "debuff": true, "stacking": true, "decay": true, "tick": "end", "failChance": 0.25, "description": "Each move or skill (not toggles) has a 25% chance to fail, still spending its AP, mana and cooldown. Loses a stack at the end of each turn." },
@@ -98,7 +98,7 @@
     "heroic_guard": { "name": "Heroic Guard", "debuff": false, "stacking": true, "tick": "start", "statPct": { "defense": 0.2 }, "description": "+20% Defense per stack (one per unit hit by Heroic Leap), until the start of your next turn." },
     "hit_and_run": { "name": "Hit and Run", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "refundIfUnused": true, "description": "The next time you use up your last AP this turn (a turn-ending attack included), you get a free movement action: walk, or use a Movement, Leap or Teleport skill. Engagement still holds you in place. If the turn ends without it (Wait, Overwatch or End Turn), its mana and cooldown are refunded." },
     "in_the_zone": { "name": "In the Zone", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "description": "Your basic attacks cost no AP and ignore their cooldown, one stack per attack." },
-    "hand_crossbow": { "name": "Hand Crossbow", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "weaponSwap": { "range": 4, "pPenPct": 50 }, "description": "Your next weapon attack (Basic Attack, a Weapon skill or Overwatch) is a crossbow shot: 4 tiles of range, +50% P.Pen, needs line of sight. Firing puts the crossbow away." },
+    "hand_crossbow": { "name": "Hand Bow", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "weaponSwap": { "range": 4 }, "description": "Your next weapon attack (Basic Attack, a Weapon skill or Overwatch) is a crossbow shot: 4 tiles of range, needs line of sight. Firing puts the crossbow back on your belt." },
     "poison": { "name": "Poison", "debuff": true, "stacking": true, "tick": "start", "damagePctMaxHpPerStack": 0.03, "description": "Lose 3% of max Health per stack at the start of each turn. Ignores Defense and shields." }
   },
 
@@ -125,23 +125,33 @@
       "name": "Basic Attack", "description": "Attacks based on the bow's mode.",
       "modes": ["direct_shot", "indirect_shot", "bow_strike"]
     },
+    "shortbow_attack": {
+      "name": "Basic Attack", "description": "Attacks based on the bow's mode.",
+      "modes": ["direct_shot", "indirect_shot", "shortbow_strike"]
+    },
     "direct_shot": {
       "name": "Direct Shot", "modeName": "Direct", "description": "Shoot an enemy you can see.",
       "tags": ["projectile", "physical"],
       "target": "unit", "affects": "enemy", "range": 5, "weaponRange": 1, "minRange": 1, "los": "sight", "cooldown": 1,
-      "hits": [{ "pAtk": 1 }]
+      "hits": [{ "pAtk": 0.8 }]
     },
     "indirect_shot": {
       "name": "Indirect Shot", "modeName": "Indirect", "description": "Lob an arrow that arcs over obstacles.",
       "tags": ["indirect", "physical"],
       "target": "unit", "affects": "enemy", "range": 7.5, "weaponRange": 1.5, "minRange": 1, "cooldown": 1,
-      "hits": [{ "pAtk": 0.7 }]
+      "hits": [{ "pAtk": 0.6 }]
     },
     "bow_strike": {
       "name": "Bow Strike", "modeName": "Melee", "description": "Strike an adjacent enemy with the bow. A bow user that is engaged always attacks this way.",
       "tags": ["melee", "engage", "physical"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1,
-      "hits": [{ "pAtk": 0.8 }]
+      "hits": [{ "pAtk": 0.7 }]
+    },
+    "shortbow_strike": {
+      "name": "Bow Strike", "modeName": "Melee", "description": "Strike an adjacent enemy with the shortbow. A bow user that is engaged always attacks this way.",
+      "tags": ["melee", "engage", "physical"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1,
+      "hits": [{ "pAtk": 0.9 }]
     },
     "switch_mode": {
       "name": "Switch Mode", "description": "Cycle the bow's mode: Direct, then Indirect, then Melee, then back to Direct. The bow keeps its mode between battles.",
@@ -321,10 +331,10 @@
       "toggleStatus": "soul_ignition"
     },
     "smite": {
-      "name": "Smite", "description": "Strike a cross of tiles with holy light, allies included. Evil foes take double.",
+      "name": "Smite", "description": "Strike a cross of tiles with holy light that ignores Defense, allies included. Evil foes take more.",
       "tags": ["area", "magical"],
       "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 2, "mana": 60, "level": 5,
-      "shape": "cross", "hits": [{ "mAtk": 1.25 }], "bonusVsTag": { "tag": "evil", "mult": 2 }
+      "shape": "cross", "hits": [{ "mAtk": 0.8, "ignoreDefense": true }], "bonusVsTag": { "tag": "evil", "mult": 1.5 }
     },
     "revelation": {
       "name": "Revelation", "description": "Reveal every enemy within 15 tiles: they show through fog of war and lose Stealth until the end of their next turn.",
@@ -432,7 +442,7 @@
       "hits": [{ "pAtk": 2.5 }], "pPenPct": 25, "recoilIfSurvives": { "pAtk": 1 }
     },
     "swap_crossbow": {
-      "name": "Swap to Crossbow", "description": "Ready the hand crossbow: your next weapon attack is a long-range, armor-piercing shot. Use it again to put it away for free; the cooldown only starts once you fire.",
+      "name": "Swap to Hand Bow", "description": "Ready the hand crossbow from your belt: your next weapon attack is a long-range shot. Use it again to put it away for free; the cooldown only starts once you fire.",
       "tags": ["free", "toggle"],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "cooldownWhenSpent": true,
       "toggleStatus": "hand_crossbow"

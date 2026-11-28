@@ -122,7 +122,11 @@ export function defaultSkillBar(c: Character): string[] {
 export function skillBarLayout(c: Character): (string | null)[] {
   const owned = new Set(barSkills(c));
   const seen = new Set<string>();
-  const bar = (c.skillBar ?? defaultSkillBar(c)).map((id) => {
+  // Another weapon's basic attack (a Longbow's on a Shortbow) keeps its slot for this weapon's.
+  const basic = barSkills(c)[0];
+  const isBasic = (id: string) => id === 'basic_attack' || !!SKILLS[id]?.modes;
+  const bar = (c.skillBar ?? defaultSkillBar(c)).map((raw) => {
+    const id = raw && !owned.has(raw) && isBasic(raw) && basic && isBasic(basic) && !(c.skillBar ?? []).includes(basic) ? basic : raw;
     if (!id || !owned.has(id) || seen.has(id)) return null;
     seen.add(id);
     return id;

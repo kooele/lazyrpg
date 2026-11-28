@@ -53,12 +53,14 @@ function setup(map: BattleMap, specs: { c: Character; team: Team; at: Point }[],
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
 // The battle tests below pin base Defense and Resist to 0 so their damage numbers don't move whenever armor is
-// rebalanced in stats.json (the real values are checked in the first test). Level-1 numbers used below: base Health
+// rebalanced in stats.json (the real values are checked in the first test), and their growth to +10 a level. Level-1 numbers used below: base Health
 // 500, P.Atk 100, M.Atk 100, Defense 0 and Resist 0 (both +10 a level), so level-1 Adventurers take full damage. Sword & Shield: P.Atk 100, M.Atk 80. Where a test needs Defense, it uses a level-6
 // Sword & Shield user (tank()): Health 750, Defense 50 x 1.25 = 63 (x0.613 damage), Resist 50.
 
 STAT_CONFIG.base.defense = 0;
 STAT_CONFIG.base.resist = 0;
+STAT_CONFIG.growthPerLevel.defense = 10;
+STAT_CONFIG.growthPerLevel.resist = 10;
 
 // Gear is pinned the same way: no base stats and no No Armor penalty, and the weapons these tests use keep the
 // multipliers they were written with (Sword and Shield x1.25 Def, Staff x0.6 P.Atk / x1.2 M.Atk / x0.8 Def, Longbow
@@ -72,9 +74,10 @@ WEAPONS.longbow.range = 5;
 
 describe('stats and content files', () => {
   it('loads the base stats from stats.json', () => {
-    expect(parseStatConfig(statsJson).base).toMatchObject({ health: 500, pAtk: 100, mAtk: 100, defense: 20, resist: 20, movement: 16 });
+    expect(parseStatConfig(statsJson).base).toMatchObject({ health: 500, pAtk: 100, mAtk: 100, defense: 25, resist: 25, movement: 16 });
+    expect(parseStatConfig(statsJson).growthPerLevel).toMatchObject({ health: 50, defense: 5, resist: 5 });
     expect(STAT_CONFIG.base).toMatchObject({ health: 500, pAtk: 100, mAtk: 100, defense: 0, resist: 0, movement: 16 }); // pinned above
-    expect(STAT_CONFIG.growthPerLevel).toMatchObject({ health: 50, defense: 10, resist: 10 });
+    expect(STAT_CONFIG.growthPerLevel).toMatchObject({ health: 50, defense: 10, resist: 10 }); // pinned above
   });
 
   it('rejects a broken stats config with a clear message', () => {
@@ -371,7 +374,8 @@ describe('skills', () => {
     ]);
     battle.perform(a, 'barrier', { x: 1, y: 1 }); // 80% of the staff's 120 M.Atk = 96
     battle.endPhase();
-    battle.perform(e, 'bow_attack', { x: 1, y: 1 }); // Direct mode: 100 (Def 0)
+    e.stats.pAtk = 125;
+    battle.perform(e, 'bow_attack', { x: 1, y: 1 }); // Direct mode: 80% of 125 = 100 (Def 0)
     expect(battle.shieldOf(a)).toBe(0); // the 96-point shield takes 96...
     expect(a.hp).toBe(500 - 4); // ...and the rest gets through
   });
@@ -472,7 +476,7 @@ describe('skills', () => {
     const r2 = b2.move(runner, { x: 5, y: 3 });
     expect(r2.interrupted).toBe(false);
     expect(r2.triggers).toHaveLength(1);
-    expect(runner).toMatchObject({ x: 5, y: 3, hp: 500 - 100 }); // Direct Shot: 100 P.Atk, Def 0
+    expect(runner).toMatchObject({ x: 5, y: 3, hp: 500 - 80 }); // Direct Shot: 80% of 100 P.Atk, Def 0
 
     // A spear's watch reaches as far as its Basic Attack (2).
     const { battle, units: [spear] } = setup(openMap(), [
@@ -632,7 +636,7 @@ describe('skills', () => {
 
     // The player's Charge works the same way.
     const charge = watched(hero('sword_shield', ['charge']), 'charge');
-    expect(charge.shot).toBe(100); // Direct Shot: 100 P.Atk on Def 0
+    expect(charge.shot).toBe(80); // Direct Shot: 80% of 100 P.Atk on Def 0
     expect(charge.struck).toBeGreaterThan(0);
 
     // Teleport strikes don't cross the ground in between: no overwatch.
@@ -684,10 +688,10 @@ describe('skills', () => {
       battle.perform(a, 'execute', { x: 2, y: 1 });
       expect(e.hp).toBe(Math.max(0, hp - dmg));
     }
-    // It follows the weapon: an Indirect bow shot is 70%, so at most 140%.
+    // It follows the weapon: an Indirect bow shot is 60%, so at most 120%.
     const bow = duelAt('bow', 100);
     bow.battle.perform(bow.a, 'switch_mode', { x: 1, y: 1 });
-    expect(bow.battle.previewHits(bow.a, SKILLS.execute, bow.e)).toEqual([Math.round(0.7 * bow.battle.stat(bow.a, 'pAtk') * 2)]);
+    expect(bow.battle.previewHits(bow.a, SKILLS.execute, bow.e)).toEqual([Math.round(0.6 * bow.battle.stat(bow.a, 'pAtk') * 2)]);
     // Staff: both parts of Empowered Strike are doubled.
     const staff = duelAt('staff', 100);
     const base = staff.battle.previewHits(staff.a, staff.battle.basicAttack(staff.a), staff.e).reduce((x, y) => x + y, 0);
@@ -1520,7 +1524,7 @@ describe('buffs (War Cry, Howl)', () => {
     const bandit = makeUnit(makeEnemy('bandit', 6, makeRng(8)), 'enemy', { x: 9, y: 0 });
     const battle = new Battle(map(), [a, archer, bandit], makeRng(1));
     battle.endPhase();
-    expect(bestAction(battle, archer)?.id).toBe('bow_attack');
+    expect(bestAction(battle, archer)?.id).toBe('shortbow_attack');
   });
 
   it('War Cry is worth it when a pack is about to charge', () => {
@@ -2142,13 +2146,13 @@ describe('bow modes and damage types', () => {
     expect(battle.skillRange(a, SKILLS.bow_attack)).toBe(7.5); // weapon range 5 x 1.5
     expect(battle.skillLos(a, SKILLS.bow_attack)).toBeUndefined(); // arcs over cover
     battle.perform(a, 'bow_attack', { x: 7, y: 3 });
-    expect(e.hp).toBe(500 - 70); // 70% of 100 P.Atk, Def 0
+    expect(e.hp).toBe(500 - 60); // 60% of 100 P.Atk, Def 0
     battle.endPhase();
     battle.endPhase();
     battle.perform(a, 'switch_mode', { x: 1, y: 3 });
     expect(battle.modeName(a)).toBe('Melee');
     expect(battle.skillRange(a, SKILLS.bow_attack)).toBe(1.5);
-    expect(battle.previewHits(a, SKILLS.bow_attack, e)).toEqual([80]); // 80% of 100, Def 0
+    expect(battle.previewHits(a, SKILLS.bow_attack, e)).toEqual([70]); // the Longbow's Melee: 70% of 100, Def 0
     battle.perform(a, 'switch_mode', { x: 1, y: 3 });
     expect(battle.modeName(a)).toBe('Direct');
     // Switch Mode never keeps a turn open on its own.
@@ -2166,10 +2170,10 @@ describe('bow modes and damage types', () => {
     battle.perform(a, 'switch_mode', { x: 3, y: 3 }); // Indirect
     expect(battle.coneRadius(a, SKILLS.overwatch)).toBe(7.5);
     expect(battle.skillRange(a, SKILLS.execute)).toBe(7.5);
-    // Circle Swing in Indirect mode still uses Melee: 1.5 tiles, 80% P.Atk.
+    // Circle Swing in Indirect mode still uses Melee: 1.5 tiles, 70% P.Atk (Longbow).
     expect(battle.areaTiles(a, SKILLS.circle_swing, a)).toHaveLength(8);
     const events = battle.perform(a, 'circle_swing', { x: 3, y: 3 });
-    expect(events.filter((ev) => ev.type === 'damage')).toEqual([expect.objectContaining({ target: foe.uid, amount: 80, damageType: 'physical' })]);
+    expect(events.filter((ev) => ev.type === 'damage')).toEqual([expect.objectContaining({ target: foe.uid, amount: 70, damageType: 'physical' })]);
     expect(battle.modeName(a)).toBe('Indirect'); // the selected mode is kept
   });
 

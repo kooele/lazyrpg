@@ -53,7 +53,8 @@ describe('the stash', () => {
     expect(main.armor).toBeNull();
     expect(s.inventory.map(itemName)).toEqual(['Crude Leather']);
     expect(unequip(s, main.id, 'armor')).toMatch(/no armor/);
-    expect(deriveStats(main).health).toBe(400); // No Armor: 500 x 0.8
+    expect(deriveStats(main).health).toBe(500); // No Armor only lowers Defense
+    expect(deriveStats(main).defense).toBe(Math.round(deriveStats({ ...main, armor: null }).defense));
   });
 
   it("mercenaries keep their own gear", () => {

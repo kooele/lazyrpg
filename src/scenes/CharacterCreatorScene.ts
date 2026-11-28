@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { penLine, statEffectPct } from '../game/battle';
 import {
-  BASIC_SKILLS, NAME_MAX_LENGTH, PALETTE, isSupport, SKILLS, SKILL_TABS, SKILL_TREES, WEAPONS, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
+  ARMORS, ARMOR_TYPES, BASIC_SKILLS, NAME_MAX_LENGTH, PALETTE, isSupport, SKILLS, SKILL_TABS, SKILL_TREES, WEAPONS, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
 } from '../data/content';
 import { STAT_CONFIG, visibleStatKeys } from '../data/stats';
 import {
@@ -292,8 +292,11 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(figure(this, 475, 300, 200, d.appearance, figureKit(d)));
     L.add(text(this, 342, 74, d.name.trim() || '(no name)', { fontSize: '16px', wordWrap: { width: 266 } }));
     L.add(text(this, 342, 96, `Level ${d.level}${this.mode === 'edit' ? ` · ${d.xp}/${xpToNext(d.level)} XP` : ''}`, { color: COLORS.dim, fontSize: '12px' }));
-    // A new character picks a Crude starting weapon; after that, gear is changed in Manage Party > Equipment.
-    if (this.mode !== 'edit') this.weaponPicker(L, 330, 330);
+    // A new character picks a Crude starting weapon and armor; after that, gear is changed in Manage Party > Equipment.
+    if (this.mode !== 'edit') {
+      this.weaponPicker(L, 330, 324);
+      this.armorPicker(L, 330, 496);
+    }
 
     // Right: stats and talent.
     const bottom = this.mode === 'main' ? 470 : 548;
@@ -307,10 +310,24 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(text(this, x, y, 'Starting Weapon (Crude)', { color: COLORS.dim, fontSize: '13px' }));
     WEAPON_TYPES.forEach((id, i) => {
       const w = WEAPONS[id];
-      L.add(button(this, x + (i % 2) * 147, y + 22 + Math.floor(i / 2) * 32, 143, 28, w.name, () => {
+      L.add(button(this, x + (i % 2) * 147, y + 20 + Math.floor(i / 2) * 30, 143, 27, w.name, () => {
         d.weapon = gear(w.id, d.weapon?.quality);
         this.render();
       }, { selected: d.weapon?.type === w.id, fontSize: 12, ...this.hoverTip(() => gearTooltip('weapon', w.id, 'crude')) }));
+    });
+  }
+
+  /** Starting armor buttons (new characters only): Crude armor of the chosen type. */
+  private armorPicker(L: Phaser.GameObjects.Container, x: number, y: number): void {
+    const d = this.draft;
+    L.add(text(this, x, y, 'Starting Armor (Crude)', { color: COLORS.dim, fontSize: '13px' }));
+    const w = Math.floor((290 - 4 * (ARMOR_TYPES.length - 1)) / ARMOR_TYPES.length);
+    ARMOR_TYPES.forEach((id, i) => {
+      const a = ARMORS[id];
+      L.add(button(this, x + i * (w + 4), y + 20, w, 27, a.name, () => {
+        d.armor = gear(a.id, d.armor?.quality);
+        this.render();
+      }, { selected: d.armor?.type === a.id, fontSize: 12, ...this.hoverTip(() => gearTooltip('armor', a.id, 'crude')) }));
     });
   }
 

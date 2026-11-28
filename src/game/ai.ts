@@ -765,8 +765,9 @@ export function preferredMode(battle: Battle, u: Unit): number | null {
 }
 
 /**
- * The weapon swap (Swap to Crossbow) to switch on this turn, or null. A unit that has one ready to use readies it when
- * its best turn with the swapped weapon (a ranged, armor-piercing shot) beats its best turn without.
+ * The weapon swap (Swap to Hand Bow) to switch on this turn, or null. A unit that has one ready to use readies it when
+ * its best turn with the swapped weapon (a ranged shot) beats its best turn without. A tie (within SWAP_TIE) goes to
+ * the melee weapon: the shot is no stronger, and readying it would only spend its cooldown.
  */
 export function preferredSwap(battle: Battle, u: Unit): string | null {
   if (battle.weaponSwap(u)) return null;
@@ -793,8 +794,11 @@ export function preferredSwap(battle: Battle, u: Unit): string | null {
   } finally {
     u.statuses = u.statuses.filter((s) => s !== trial);
   }
-  return withSwap > without ? id : null;
+  return withSwap > without + SWAP_TIE * Math.max(1, Math.abs(without)) ? id : null;
 }
+
+/** Scores this close (relative) count as a tie in preferredSwap. */
+const SWAP_TIE = 1e-6;
 
 /**
  * Cost of standing on `tile` for a tribal fighter's loose formation: straying more than TRIBE_SPREAD tiles
