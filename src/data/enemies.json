@@ -24,6 +24,7 @@
       "threat": 0.5,
       "power": 0.928,
       "group": 2,
+      "groupGrowth": 1.25,
       "art": {
         "kind": "rat",
         "color": "#8a7a70"
@@ -31,7 +32,7 @@
       "stats": {
         "health": 499,
         "mana": 0,
-        "pAtk": 54,
+        "pAtk": 56,
         "mAtk": 0,
         "defense": 20,
         "resist": 20,
@@ -44,11 +45,12 @@
       },
       "growthPerLevel": {
         "health": 49.9,
-        "defense": 10,
-        "resist": 10
+        "defense": 4,
+        "resist": 4,
+        "pPenPct": 21.7
       },
       "growthFactor": {
-        "pAtk": 1.893
+        "pAtk": 1.25
       },
       "skills": [
         "gnaw"
@@ -64,11 +66,12 @@
       "name": "Green Slime",
       "levels": [
         1,
-        4
+        3
       ],
       "threat": 0.75,
       "power": 0.776,
       "group": 2.25,
+      "groupGrowth": 1.25,
       "art": {
         "kind": "slime",
         "color": "#5fcf6a"
@@ -76,8 +79,8 @@
       "stats": {
         "health": 578,
         "mana": 0,
-        "pAtk": 83,
-        "mAtk": 83,
+        "pAtk": 84,
+        "mAtk": 84,
         "defense": 40,
         "resist": 40,
         "movement": 12,
@@ -89,12 +92,14 @@
       },
       "growthPerLevel": {
         "health": 57.8,
-        "defense": 10,
-        "resist": 10
+        "defense": 8,
+        "resist": 8,
+        "pPenPct": 14.7,
+        "mPenPct": 14.7
       },
       "growthFactor": {
-        "pAtk": 1.836,
-        "mAtk": 1.836
+        "pAtk": 1.25,
+        "mAtk": 1.25
       },
       "skills": [
         "slam"
@@ -115,11 +120,12 @@
       "name": "Grey Wolf",
       "levels": [
         2,
-        6
+        4
       ],
       "threat": 1,
       "power": 0.918,
       "group": 3,
+      "groupGrowth": 1.09,
       "art": {
         "kind": "wolf",
         "color": "#7f8ea3"
@@ -127,7 +133,7 @@
       "stats": {
         "health": 1391,
         "mana": 0,
-        "pAtk": 69,
+        "pAtk": 79,
         "mAtk": 0,
         "defense": 40,
         "resist": 40,
@@ -140,11 +146,12 @@
       },
       "growthPerLevel": {
         "health": 126.5,
-        "defense": 10,
-        "resist": 10
+        "defense": 6.67,
+        "resist": 6.67,
+        "pPenPct": 0.2
       },
       "growthFactor": {
-        "pAtk": 1.511
+        "pAtk": 1.25
       },
       "skills": [
         "bite",
@@ -166,11 +173,12 @@
       "name": "Bandit",
       "levels": [
         3,
-        8
+        5
       ],
       "threat": 1.3,
       "power": 0.985,
       "group": 3.9,
+      "groupGrowth": 1.079,
       "art": {
         "kind": "human",
         "models": [
@@ -227,8 +235,8 @@
       "stats": {
         "health": 1117,
         "mana": 260,
-        "pAtk": 60,
-        "mAtk": 48,
+        "pAtk": 53,
+        "mAtk": 43,
         "defense": 60,
         "resist": 60,
         "movement": 16,
@@ -240,12 +248,14 @@
       },
       "growthPerLevel": {
         "health": 93.1,
-        "defense": 10,
-        "resist": 10
+        "defense": 8.57,
+        "resist": 8.57,
+        "pPenPct": 0.7,
+        "mPenPct": 0.7
       },
       "growthFactor": {
-        "pAtk": 1.496,
-        "mAtk": 1.496
+        "pAtk": 1.25,
+        "mAtk": 1.25
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -262,11 +272,12 @@
       "ai": "tribal",
       "levels": [
         1,
-        7
+        3
       ],
       "threat": 0.6,
       "power": 1.048,
       "group": 3,
+      "groupGrowth": 1.25,
       "art": {
         "kind": "human",
         "models": [
@@ -300,8 +311,8 @@
       "stats": {
         "health": 620,
         "mana": 240,
-        "pAtk": 19,
-        "mAtk": 12,
+        "pAtk": 15,
+        "mAtk": 9,
         "defense": 36,
         "resist": 36,
         "movement": 16,
@@ -313,12 +324,14 @@
       },
       "growthPerLevel": {
         "health": 62,
-        "defense": 10,
-        "resist": 10
+        "defense": 7.2,
+        "resist": 7.2,
+        "pPenPct": 23.7,
+        "mPenPct": 23.7
       },
       "growthFactor": {
-        "pAtk": 1.745,
-        "mAtk": 1.745
+        "pAtk": 1.25,
+        "mAtk": 1.25
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -338,11 +351,12 @@
       "ai": "beast",
       "levels": [
         4,
-        9
+        7
       ],
       "threat": 0.8,
       "power": 1.453,
       "group": 4,
+      "groupGrowth": 1.088,
       "art": {
         "kind": "spider",
         "color": "#5a4a6a"
@@ -350,7 +364,7 @@
       "stats": {
         "health": 1126,
         "mana": 0,
-        "pAtk": 31,
+        "pAtk": 44,
         "mAtk": 0,
         "defense": 42,
         "resist": 42,
@@ -363,11 +377,12 @@
       },
       "growthPerLevel": {
         "health": 86.6,
-        "defense": 10,
-        "resist": 10
+        "defense": 5.25,
+        "resist": 5.25,
+        "pPenPct": 1.2
       },
       "growthFactor": {
-        "pAtk": 1.632
+        "pAtk": 1.247
       },
       "skills": [
         "poison_bite",
@@ -385,11 +400,12 @@
       "tags": ["evil"],
       "levels": [
         5,
-        11
+        8
       ],
       "threat": 0.8,
       "power": 1.015,
       "group": 4.8,
+      "groupGrowth": 1.132,
       "art": {
         "kind": "human",
         "models": [
@@ -421,7 +437,7 @@
       "stats": {
         "health": 1277,
         "mana": 300,
-        "pAtk": 98,
+        "pAtk": 95,
         "mAtk": 70,
         "defense": 52,
         "resist": 52,
@@ -434,12 +450,13 @@
       },
       "growthPerLevel": {
         "health": 91.2,
-        "defense": 10,
-        "resist": 10,
+        "defense": 5.78,
+        "resist": 5.78,
+        "pPenPct": 1.5,
         "mAtk": 5
       },
       "growthFactor": {
-        "pAtk": 1.467
+        "pAtk": 1.224
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -454,7 +471,7 @@
       "ai": "tribal",
       "levels": [
         7,
-        13
+        10
       ],
       "threat": 1.1,
       "power": 0.947,
@@ -486,7 +503,7 @@
       "stats": {
         "health": 2423,
         "mana": 320,
-        "pAtk": 184,
+        "pAtk": 214,
         "mAtk": 96,
         "defense": 72,
         "resist": 72,
@@ -499,12 +516,12 @@
       },
       "growthPerLevel": {
         "health": 151.4,
-        "defense": 10,
-        "resist": 10,
+        "defense": 6.55,
+        "resist": 6.55,
         "mAtk": 6
       },
       "growthFactor": {
-        "pAtk": 1.362
+        "pAtk": 1.228
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -524,11 +541,12 @@
       "ai": "human",
       "levels": [
         8,
-        14
+        12
       ],
       "threat": 1.4,
       "power": 1.018,
       "group": 5.6,
+      "groupGrowth": 1.043,
       "art": {
         "kind": "human"
       },
@@ -580,8 +598,8 @@
       "stats": {
         "health": 1473,
         "mana": 340,
-        "pAtk": 245,
-        "mAtk": 236,
+        "pAtk": 166,
+        "mAtk": 160,
         "defense": 85,
         "resist": 85,
         "movement": 16,
@@ -592,13 +610,15 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 86.7,
-        "defense": 10,
-        "resist": 10
+        "health": 86.6,
+        "defense": 7.08,
+        "resist": 7.08,
+        "pPenPct": 0.7,
+        "mPenPct": 0.7
       },
       "growthFactor": {
-        "pAtk": 1.262,
-        "mAtk": 1.262
+        "pAtk": 1.194,
+        "mAtk": 1.194
       },
       "weaponSkillUse": "all",
       "skills": [],
@@ -609,11 +629,12 @@
       "ai": "beast",
       "levels": [
         9,
-        14
+        13
       ],
       "threat": 1.4,
       "power": 0.841,
       "group": 5.6,
+      "groupGrowth": 1.054,
       "art": {
         "kind": "bear",
         "color": "#7a5a42"
@@ -621,7 +642,7 @@
       "stats": {
         "health": 3429,
         "mana": 0,
-        "pAtk": 443,
+        "pAtk": 374,
         "mAtk": 0,
         "defense": 81,
         "resist": 81,
@@ -634,11 +655,12 @@
       },
       "growthPerLevel": {
         "health": 190.5,
-        "defense": 10,
-        "resist": 10
+        "defense": 6.23,
+        "resist": 6.23,
+        "pPenPct": 0.6
       },
       "growthFactor": {
-        "pAtk": 1.282
+        "pAtk": 1.195
       },
       "skills": [
         "maul",
@@ -661,11 +683,12 @@
       "tags": ["evil"],
       "levels": [
         10,
-        16
+        14
       ],
       "threat": 1.1,
       "power": 1.171,
       "group": 6.6,
+      "groupGrowth": 1.051,
       "art": {
         "kind": "wraith",
         "color": "#6a7a9a"
@@ -673,8 +696,8 @@
       "stats": {
         "health": 2437,
         "mana": 0,
-        "pAtk": 126,
-        "mAtk": 305,
+        "pAtk": 108,
+        "mAtk": 262,
         "defense": 57,
         "resist": 57,
         "movement": 20,
@@ -685,13 +708,15 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 128.2,
-        "defense": 10,
-        "resist": 10
+        "health": 128.3,
+        "defense": 4.07,
+        "resist": 4.07,
+        "pPenPct": 0.4,
+        "mPenPct": 0.4
       },
       "growthFactor": {
-        "pAtk": 1.23,
-        "mAtk": 1.23
+        "pAtk": 1.189,
+        "mAtk": 1.189
       },
       "skills": [
         "spectral_touch",
@@ -709,7 +734,7 @@
       "ai": "tribal",
       "levels": [
         13,
-        20
+        18
       ],
       "threat": 1.6,
       "power": 1.056,
@@ -721,7 +746,7 @@
       "stats": {
         "health": 6323,
         "mana": 0,
-        "pAtk": 702,
+        "pAtk": 493,
         "mAtk": 110,
         "defense": 99,
         "resist": 99,
@@ -734,12 +759,12 @@
       },
       "growthPerLevel": {
         "health": 287.4,
-        "defense": 10,
-        "resist": 10,
+        "defense": 5.82,
+        "resist": 5.82,
         "mAtk": 5
       },
       "growthFactor": {
-        "pAtk": 1.082
+        "pAtk": 1.114
       },
       "skills": [
         "club",
@@ -757,7 +782,7 @@
       "ai": "human",
       "levels": [
         14,
-        25
+        19
       ],
       "threat": 1.8,
       "power": 1.032,
@@ -818,8 +843,8 @@
       "stats": {
         "health": 1994,
         "mana": 460,
-        "pAtk": 797,
-        "mAtk": 797,
+        "pAtk": 429,
+        "mAtk": 429,
         "defense": 115,
         "resist": 115,
         "movement": 16,
@@ -831,12 +856,12 @@
       },
       "growthPerLevel": {
         "health": 86.7,
-        "defense": 10,
-        "resist": 10
+        "defense": 6.39,
+        "resist": 6.39
       },
       "growthFactor": {
-        "pAtk": 1.063,
-        "mAtk": 1.063
+        "pAtk": 1.093,
+        "mAtk": 1.093
       },
       "weaponSkillUse": "all",
       "skills": [],
@@ -847,7 +872,7 @@
       "ai": "beast",
       "levels": [
         15,
-        25
+        20
       ],
       "threat": 1.5,
       "power": 0.943,
@@ -859,7 +884,7 @@
       "stats": {
         "health": 5071,
         "mana": 0,
-        "pAtk": 1087,
+        "pAtk": 729,
         "mAtk": 240,
         "defense": 108,
         "resist": 108,
@@ -872,12 +897,12 @@
       },
       "growthPerLevel": {
         "health": 211.3,
-        "defense": 10,
-        "resist": 10,
+        "defense": 5.68,
+        "resist": 5.68,
         "mAtk": 10
       },
       "growthFactor": {
-        "pAtk": 1.062
+        "pAtk": 1.1
       },
       "skills": [
         "wyvern_bite",
@@ -896,7 +921,7 @@
       "tags": ["evil"],
       "levels": [
         16,
-        25
+        21
       ],
       "threat": 2,
       "power": 1.251,
@@ -908,8 +933,8 @@
       "stats": {
         "health": 4964,
         "mana": 0,
-        "pAtk": 1042,
-        "mAtk": 1010,
+        "pAtk": 654,
+        "mAtk": 634,
         "defense": 125,
         "resist": 125,
         "movement": 20,
@@ -921,12 +946,12 @@
       },
       "growthPerLevel": {
         "health": 198.6,
-        "defense": 10,
-        "resist": 10
+        "defense": 6.25,
+        "resist": 6.25
       },
       "growthFactor": {
-        "pAtk": 1.051,
-        "mAtk": 1.051
+        "pAtk": 1.089,
+        "mAtk": 1.089
       },
       "skills": [
         "demon_claw",
@@ -937,6 +962,361 @@
       "drops": {
         "trophy": "Demon Horn",
         "junk": "Brimstone Shard"
+      }
+    },
+    "hobgoblin": {
+      "name": "Hobgoblin",
+      "ai": "tribal",
+      "levels": [
+        5,
+        8
+      ],
+      "threat": 0.9,
+      "power": 1,
+      "group": 4.5,
+      "groupGrowth": 1.138,
+      "art": {
+        "kind": "human",
+        "models": [
+          "g1",
+          "g2"
+        ]
+      },
+      "stats": {
+        "health": 992,
+        "mana": 300,
+        "pAtk": 50,
+        "mAtk": 19,
+        "defense": 58,
+        "resist": 58,
+        "movement": 16,
+        "vision": 6,
+        "pPen": 0,
+        "pPenPct": 0,
+        "mPen": 0,
+        "mPenPct": 0
+      },
+      "growthPerLevel": {
+        "health": 70.9,
+        "defense": 6.44,
+        "resist": 6.44,
+        "pPenPct": 1.5
+      },
+      "growthFactor": {
+        "pAtk": 1.214
+      },
+      "loadouts": [
+        {
+          "name": "Hobgoblin Warrior",
+          "weight": 3,
+          "weapon": "sword_shield",
+          "armor": "leather",
+          "skills": [
+            "engage"
+          ]
+        },
+        {
+          "name": "Hobgoblin Brute",
+          "weight": 2,
+          "weapon": "greatsword",
+          "armor": "leather",
+          "skills": [
+            "engage",
+            "kick"
+          ]
+        },
+        {
+          "name": "Hobgoblin Archer",
+          "weight": 1,
+          "weapon": "shortbow",
+          "skills": []
+        }
+      ],
+      "weaponSkillUse": "basic",
+      "skills": [],
+      "questTitle": "Hobgoblin Warband",
+      "drops": {
+        "trophy": "Hobgoblin Tusk",
+        "junk": "Hobgoblin {weapon}"
+      }
+    },
+    "dire_wolf": {
+      "name": "Dire Wolf",
+      "ai": "beast",
+      "levels": [
+        6,
+        9
+      ],
+      "threat": 1.1,
+      "power": 1,
+      "group": 4.4,
+      "groupGrowth": 1.074,
+      "art": {
+        "kind": "wolf",
+        "color": "#4a4650"
+      },
+      "stats": {
+        "health": 2226,
+        "mana": 0,
+        "pAtk": 141,
+        "mAtk": 0,
+        "defense": 64,
+        "resist": 64,
+        "movement": 24,
+        "vision": 6,
+        "pPen": 0,
+        "pPenPct": 0,
+        "mPen": 0,
+        "mPenPct": 0
+      },
+      "growthPerLevel": {
+        "health": 148.4,
+        "defense": 6.4,
+        "resist": 6.4,
+        "pPenPct": 0.8
+      },
+      "growthFactor": {
+        "pAtk": 1.225
+      },
+      "skills": [
+        "bite",
+        "pounce"
+      ],
+      "skillsByLevel": {
+        "7": [
+          "howl"
+        ]
+      },
+      "questTitle": "Dire Wolf Pack",
+      "drops": {
+        "trophy": "Dire Wolf Fang",
+        "junk": "Dire Wolf Pelt"
+      }
+    },
+    "death_knight": {
+      "name": "Death Knight",
+      "ai": "evil",
+      "tags": ["evil"],
+      "levels": [
+        19,
+        25
+      ],
+      "threat": 1.5,
+      "power": 1,
+      "group": 9,
+      "art": {
+        "kind": "human",
+        "models": [
+          "s2"
+        ]
+      },
+      "stats": {
+        "health": 1994,
+        "mana": 300,
+        "pAtk": 353,
+        "mAtk": 431,
+        "defense": 115,
+        "resist": 115,
+        "movement": 16,
+        "vision": 6,
+        "pPen": 0,
+        "pPenPct": 0,
+        "mPen": 0,
+        "mPenPct": 0
+      },
+      "growthPerLevel": {
+        "health": 71.2,
+        "defense": 5,
+        "resist": 5
+      },
+      "growthFactor": {
+        "pAtk": 1.063
+      },
+      "loadouts": [
+        {
+          "name": "Death Knight",
+          "weight": 3,
+          "weapon": "mace_shield",
+          "armor": "plate",
+          "skills": [
+            "engage",
+            "kick",
+            "double_strike"
+          ]
+        },
+        {
+          "name": "Dread Champion",
+          "weight": 2,
+          "weapon": "greatsword",
+          "armor": "plate",
+          "skills": [
+            "engage",
+            "kick"
+          ]
+        },
+        {
+          "name": "Grave Lancer",
+          "weight": 2,
+          "weapon": "spear",
+          "armor": "mail",
+          "skills": [
+            "engage",
+            "charge"
+          ]
+        }
+      ],
+      "weaponSkillUse": "all",
+      "skills": [],
+      "questTitle": "The Black Legion",
+      "drops": {
+        "trophy": "Black Sigil",
+        "junk": "Blackened {weapon}"
+      }
+    },
+    "banshee": {
+      "name": "Banshee",
+      "ai": "evil",
+      "tags": ["evil"],
+      "levels": [
+        20,
+        25
+      ],
+      "threat": 1.3,
+      "power": 1,
+      "group": 9.1,
+      "art": {
+        "kind": "wraith",
+        "color": "#9aa6b8"
+      },
+      "stats": {
+        "health": 5361,
+        "mana": 0,
+        "pAtk": 297,
+        "mAtk": 719,
+        "defense": 125,
+        "resist": 125,
+        "movement": 20,
+        "vision": 6,
+        "pPen": 0,
+        "pPenPct": 0,
+        "mPen": 0,
+        "mPenPct": 0
+      },
+      "growthPerLevel": {
+        "health": 184.9,
+        "defense": 5.21,
+        "resist": 5.21
+      },
+      "growthFactor": {
+        "pAtk": 1.061,
+        "mAtk": 1.061
+      },
+      "skills": [
+        "spectral_touch",
+        "chill_touch",
+        "wail"
+      ],
+      "questTitle": "Wailing Dead",
+      "drops": {
+        "trophy": "Banshee Veil",
+        "junk": "Tarnished Locket"
+      }
+    },
+    "fire_drake": {
+      "name": "Fire Drake",
+      "ai": "beast",
+      "levels": [
+        21,
+        25
+      ],
+      "threat": 1.6,
+      "power": 1,
+      "group": 9.6,
+      "art": {
+        "kind": "wyvern",
+        "color": "#9a4030"
+      },
+      "stats": {
+        "health": 7099,
+        "mana": 0,
+        "pAtk": 661,
+        "mAtk": 146,
+        "defense": 151,
+        "resist": 151,
+        "movement": 24,
+        "vision": 6,
+        "pPen": 0,
+        "pPenPct": 0,
+        "mPen": 0,
+        "mPenPct": 0
+      },
+      "growthPerLevel": {
+        "health": 236.6,
+        "defense": 6.04,
+        "resist": 6.04
+      },
+      "growthFactor": {
+        "pAtk": 1.057,
+        "mAtk": 1.057
+      },
+      "skills": [
+        "wyvern_bite",
+        "dive",
+        "hellfire"
+      ],
+      "questTitle": "Drake Nest",
+      "drops": {
+        "trophy": "Drake Heart",
+        "junk": "Drake Scale"
+      }
+    },
+    "pit_fiend": {
+      "name": "Pit Fiend",
+      "ai": "evil",
+      "tags": ["evil"],
+      "levels": [
+        22,
+        25
+      ],
+      "threat": 2,
+      "power": 1,
+      "group": 10,
+      "art": {
+        "kind": "demon",
+        "color": "#5a2a3a"
+      },
+      "stats": {
+        "health": 6950,
+        "mana": 0,
+        "pAtk": 894,
+        "mAtk": 867,
+        "defense": 175,
+        "resist": 175,
+        "movement": 20,
+        "vision": 6,
+        "pPen": 0,
+        "pPenPct": 0,
+        "mPen": 0,
+        "mPenPct": 0
+      },
+      "growthPerLevel": {
+        "health": 224.2,
+        "defense": 6.73,
+        "resist": 6.73
+      },
+      "growthFactor": {
+        "pAtk": 1.052,
+        "mAtk": 1.052
+      },
+      "skills": [
+        "demon_claw",
+        "hellfire",
+        "infernal_leap"
+      ],
+      "questTitle": "Gates of the Pit",
+      "drops": {
+        "trophy": "Fiend Horn",
+        "junk": "Cinder Chain"
       }
     }
   }

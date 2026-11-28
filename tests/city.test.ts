@@ -16,7 +16,7 @@ import {
   companionContract, companionDemand, evaluateOffer, foodLodgingWeekly, joinParty, mercenaryRates, offerValue, openingTerms, punishSlave, slaveContract, bounty, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
-import { ENCOUNTER, ENEMIES } from '../src/data/enemies';
+import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
 import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questStrength, roundSkulls, skullThreat, usualCount } from '../src/game/board';
@@ -223,8 +223,8 @@ describe('ranks and the leaderboard', () => {
       const tier = GUILD.quests[r];
       for (const quest of quests) {
         const main = ENEMIES[quest.foes![0]];
-        expect(quest.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * main.group - 0.03);
-        expect(quest.count).toBeLessThanOrEqual(GROUP_RANGE[1] * main.group + 0.03);
+        expect(quest.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * usualGroup(main.id, quest.stage) - 0.03);
+        expect(quest.count).toBeLessThanOrEqual(GROUP_RANGE[1] * usualGroup(main.id, quest.stage) + 0.03);
         expect(quest.stage).toBeGreaterThanOrEqual(main.levels[0]);
         expect(quest.stage).toBeLessThanOrEqual(main.levels[1]);
         // Within its rank's skulls (a little outside where no type's group can be sized to fit exactly).
@@ -353,8 +353,8 @@ describe('ranks and the leaderboard', () => {
     expect(s.guild.board.length).toBeGreaterThanOrEqual(GUILD.boardSize);
     expect(new Set(s.guild.board.map((q) => q.rank)).size).toBeGreaterThan(2);
     for (const q of s.guild.board) {
-      expect(q.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * ENEMIES[q.foes![0]].group - 0.03);
-      expect(q.count).toBeLessThanOrEqual(GROUP_RANGE[1] * ENEMIES[q.foes![0]].group + 0.03);
+      expect(q.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * usualGroup(q.foes![0], q.stage) - 0.03);
+      expect(q.count).toBeLessThanOrEqual(GROUP_RANGE[1] * usualGroup(q.foes![0], q.stage) + 0.03);
       // Rewards are rounded to 5 gold (at least 5), which moves a small quest's pay ratio a little.
       const r = payRatio(q);
       const slack = 2.5 / fairReward(q) + 0.05;

@@ -112,6 +112,7 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
       threat: num(d.threat ?? 1, `${p}.threat`),
       power: num(d.power ?? 1, `${p}.power`),
       group: num(d.group ?? 4, `${p}.group`),
+      groupGrowth: num(d.groupGrowth ?? 1, `${p}.groupGrowth`),
       questTitle: typeof d.questTitle === 'string' && d.questTitle ? d.questTitle : `${str(d.name, `${p}.name`)} Sighting`,
       ai: (ENEMY_AIS as readonly unknown[]).includes(d.ai) ? (d.ai as EnemyAi) : fail(`${p}.ai`, `must be one of: ${ENEMY_AIS.join(', ')}`),
       art: { kind, color: typeof art.color === 'string' ? art.color : undefined, models },
@@ -147,4 +148,11 @@ export const ENEMIES = parsed.enemies;
 export const ENCOUNTER = parsed.encounter;
 export const LOOT = parsed.loot;
 export const UNIT_TAGS = parsed.unitTags;
+
+/** A type's usual group at a level (threat points): its group, x groupGrowth a level above its lowest (within its range). */
+export function usualGroup(type: string, level: number): number {
+  const d = ENEMIES[type];
+  const steps = Math.max(0, Math.min(level, d.levels[1]) - d.levels[0]);
+  return d.group * d.groupGrowth ** steps;
+}
 for (const t of Object.values(UNIT_TAGS)) UNIT_TAG_NAMES[t.id] = t.name;

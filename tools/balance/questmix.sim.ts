@@ -3,7 +3,7 @@
 //   npx vitest run --config tools/balance/vitest.config.ts tools/balance/questmix.sim.ts
 import { test } from 'vitest';
 import { RANKS } from '../../src/data/types';
-import { ENEMIES } from '../../src/data/enemies';
+import { usualGroup } from '../../src/data/enemies';
 import { dangerRating, enemiesForSkulls, makeQuest, questDifficulty } from '../../src/game/board';
 import { makeRng } from '../../src/game/character';
 
@@ -15,7 +15,7 @@ test('quest mix', () => {
     for (const q of qs) types.set(q.foes![0], (types.get(q.foes![0]) ?? 0) + 1);
     const sk = qs.map((q) => questDifficulty(q));
     const lv = qs.map((q) => q.stage);
-    const ratio = qs.map((q) => q.count / ENEMIES[q.foes![0]].group);
+    const ratio = qs.map((q) => q.count / usualGroup(q.foes![0], q.stage));
     out.push(`${rank}: skulls ${Math.min(...sk).toFixed(1)}-${Math.max(...sk).toFixed(1)} (shown ${Math.min(...qs.map(dangerRating))}-${Math.max(...qs.map(dangerRating))}), levels ${Math.min(...lv)}-${Math.max(...lv)}, group ${Math.min(...ratio).toFixed(2)}-${Math.max(...ratio).toFixed(2)}x usual; types ${[...types].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ${n}`).join(', ')}`);
   }
   for (let s = 0.5; s <= 10; s += 0.5) {

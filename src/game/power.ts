@@ -22,7 +22,7 @@ export const POWER = {
   /** The reference party: build ids (reference.ts), the first referenceSize(level) of them. */
   referenceParty: ['guardian', 'caster', 'archer', 'cleric', 'bruiser'],
   /** How many the reference party has, by level: [from level, members]. 3 to start, 4 by mid C rank, 5 by mid B. */
-  referenceSizes: [[-99, 3], [8, 4], [13, 5]] as [number, number][],
+  referenceSizes: [[-99, 3], [7, 4], [12, 5]] as [number, number][],
   /** Lowest and highest strength the model reports. */
   range: [-5, 40] as [number, number],
 };

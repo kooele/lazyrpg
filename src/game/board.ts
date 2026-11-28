@@ -1,6 +1,6 @@
 // The Adventurer Guild's quest board, shared by the player and the rival parties.
 // Pure logic (no Phaser). Quests are posted daily; rivals take some (see guild.ts), the rest expire.
-import { ENCOUNTER, ENEMIES } from '../data/enemies';
+import { ENCOUNTER, ENEMIES, usualGroup } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { RANKS, type GameState, type Quest, type Rank } from '../data/types';
 import { enemyTypesForStage } from './battle';
@@ -81,21 +81,21 @@ export function expectedEnemies(q: Pick<Quest, 'count' | 'foes'>): number {
 /** How hard a quest is: its skulls, unrounded (for sorting; see dangerRating). */
 export const questDifficulty = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => skullsOfThreat(questPower(q).threat);
 
-/** The top of the skull scale: five white skulls, then five red ones over them. */
-export const MAX_SKULLS = 10;
+/** Skulls per tier on a quest card: white (0.5-5), red laid over them (5.5-10), then black (10.5-15, S rank). */
+export const SKULL_TIER = 5;
 
 /**
- * Danger, shown as skulls: 0.5 to 10 in half steps, from the quest's threat (the power of its enemies, power.ts) on
+ * Danger, shown as skulls: from 0.5 in half steps, from the quest's threat (the power of its enemies, power.ts) on
  * one fixed scale for the whole game: half a skull is a quest three level-1 recruits nearly always come out of well,
- * ten one that five level-20 Adventurers come out of well half the time. Each skull is the same multiple of power.
- * Cards show 0.5-5 as white skulls and 5.5-10 as red skulls laid over them.
+ * ten one that five level-20 Adventurers come out of well half the time. No top: S-rank quests go past ten.
+ * Cards show 0.5-5 as white skulls, 5.5-10 as red skulls laid over them and 10.5-15 as black skulls over those.
  */
 export function dangerRating(q: Pick<Quest, 'stage' | 'count' | 'foes'>): number {
   return roundSkulls(questDifficulty(q));
 }
 
-/** Skulls in half steps, 0.5 to 10. */
-export const roundSkulls = (skulls: number) => Math.max(0.5, Math.min(MAX_SKULLS, Math.round(skulls * 2) / 2));
+/** Skulls in half steps, from 0.5. */
+export const roundSkulls = (skulls: number) => Math.max(0.5, Math.round(skulls * 2) / 2);
 
 /** The threat a number of skulls stands for (power.ts). */
 export const skullThreat = threatOfSkulls;
@@ -122,9 +122,10 @@ export function payRating(q: Quest): 'generous' | 'fair' | 'poor' {
 }
 
 /** "Small group", "" (usual) or "Large band": the group size against its main enemy type's usual group. */
-export function groupLabel(q: Pick<Quest, 'count' | 'foes'>): string {
-  const usual = ENEMIES[q.foes?.[0] ?? '']?.group;
-  if (!usual) return '';
+export function groupLabel(q: Pick<Quest, 'stage' | 'count' | 'foes'>): string {
+  const main = q.foes?.[0] ?? '';
+  if (!ENEMIES[main]) return '';
+  const usual = usualGroup(main, q.stage);
   const r = q.count / usual;
   return r < 0.88 ? 'Small group' : r > 1.15 ? 'Large band' : '';
 }
@@ -138,7 +139,7 @@ function typeThreat(type: string, level: number): number {
   const k = `${type}@${level}`;
   let t = typeThreats.get(k);
   if (t === undefined) {
-    t = questThreat({ stage: level, count: ENEMIES[type].group, foes: [type] });
+    t = questThreat({ stage: level, count: usualGroup(type, level), foes: [type] });
     typeThreats.set(k, t);
   }
   return t;
@@ -155,7 +156,7 @@ function companions(main: string, level: number): string[] {
  * type's usual group. Power grows with size^numbersExponent, so a step or two of log-scaling lands it.
  */
 function countForThreat(level: number, foes: string[], target: number): number {
-  const usual = ENEMIES[foes[0]].group;
+  const usual = usualGroup(foes[0], level);
   const [lo, hi] = GROUP_RANGE.map((r) => r * usual);
   const k = GUILD.strength.numbersExponent;
   let c = usual;
@@ -220,8 +221,8 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false):
   const places = PLACES.filter((p) => Math.abs(p.days - dayRoll) === near);
   const { name: place, days } = places[Math.floor(rng() * places.length)];
   const title = `${ENEMIES[foes[0]].questTitle} at ${place}`;
-  const names = foes.map((t) => `${ENEMIES[t].name}s (Lv ${stage})`);
-  const group = groupLabel({ count, foes });
+  const names = foes.map((t) => `${ENEMIES[t].name.replace(/f$/, 've')}s (Lv ${stage})`);
+  const group = groupLabel({ stage, count, foes });
   const size = group === 'Small group' ? ' A small group.' : group === 'Large band' ? ' A large band: expect many of them.' : '';
   return {
     id: newId('q'),

@@ -952,8 +952,8 @@ describe('enemies', () => {
     for (const stage of [1, 2, 3, 4, 12, 20]) expect(at(stage)).toEqual(want(stage));
     // At least three types at every level of the game (variety).
     for (let stage = 1; stage <= 25; stage++) expect(at(stage).length).toBeGreaterThanOrEqual(3);
-    expect(at(20)).toEqual(['demon:20', 'renegade:20', 'troll:20', 'wyvern:20']);
-    expect(at(30)).toEqual(['demon:25', 'renegade:25', 'wyvern:25']); // past the last range: the toughest types, capped level
+    expect(at(20)).toEqual(['banshee:20', 'death_knight:20', 'demon:20', 'wyvern:20']);
+    expect(at(30)).toEqual(['banshee:25', 'death_knight:25', 'fire_drake:25', 'pit_fiend:25']); // past the last range: the toughest types, capped level
   });
 
   it('every level from 1 to 25 has enemies, and every category shows up in every quest rank', () => {
@@ -1054,7 +1054,7 @@ describe('enemies', () => {
     expect(rats.every((e) => e.enemyType === 'rat' && e.level === 1)).toBe(true);
     const wolves = generateEnemies(4, makeRng(3), 4, ['wolf']);
     expect(wolves).toHaveLength(4);
-    expect(generateEnemies(4, makeRng(3), 4, ['goblin'])).toHaveLength(7); // 0.6 threat each
+    expect(generateEnemies(2, makeRng(3), 4, ['goblin'])).toHaveLength(7); // 0.6 threat each
   });
 
   it("the encounter comes from the quest's difficulty, not the party: an easy bandit quest still brings a gang", () => {

@@ -5,10 +5,14 @@
 //    scores 50% on;
 //  - typical: for each party level, the skulls of the level-L group its reference party scores TARGET(L) on
 //    (99% at level 1, 70% at 5, 60% at 10, 50% at 20). Writes out/skulls.json.
+//  - S rank's skulls: from 9.5 to the most dangerous quest the board can make (the strongest type's largest group,
+//    133% of its usual group, at its top level), past ten on the same curve. Writes quests.S.skulls in guild.json.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { partyFighters, powerRatio, questFighters, questThreat, referenceParty, skullsOfThreat, winChance } from '../../src/game/power';
 import { GUILD } from '../../src/data/guild';
+import { ENEMIES, usualGroup } from '../../src/data/enemies';
+import { GROUP_RANGE } from '../../src/game/board';
 import { buildParty } from './sim';
 
 /** Skull points between the anchors: the typical quest of these party levels shows these skulls. */
@@ -53,10 +57,19 @@ test('skulls', () => {
   const path = 'src/data/guild.json';
   let g = readFileSync(path, 'utf8');
   g = g.replace(/"skulls": \[\[.*?\]\]/, `"skulls": ${JSON.stringify(round(pts))}`);
-  writeFileSync(path, g);
   GUILD.strength.skulls = round(pts);
+  // The top of S rank: the strongest group the board can post.
+  const top = Object.values(ENEMIES).map((d) => {
+    const L = d.levels[1];
+    return { type: d.id, level: L, skulls: skullsOfThreat(questThreat({ stage: L, count: GROUP_RANGE[1] * usualGroup(d.id, L), foes: [d.id] })) };
+  }).sort((a, b) => b.skulls - a.skulls)[0];
+  const sTop = Math.max(10.5, Math.floor(top.skulls * 2) / 2);
+  g = g.replace(/("S": \{ "stages": \[\d+, \d+\], "skulls": \[)[\d.]+, [\d.]+\]/, `$1${GUILD.quests.S.skulls[0]}, ${sTop}]`);
+  GUILD.quests.S.skulls = [GUILD.quests.S.skulls[0], sTop];
+  writeFileSync(path, g);
   const typical = typicalThreat.map((t) => ({ ...t, skulls: skullsOfThreat(t.threat) }));
   writeFileSync('tools/balance/out/skulls.json', JSON.stringify({ half: { count: halfCount, threat: half }, ten: { count: tenCount, threat: ten }, typical }));
   process.stdout.write(`half ${halfCount.toFixed(2)} rat threat points (threat ${half.toFixed(2)}), ten: ${tenCount.toFixed(1)} threat points at level 20 (threat ${ten.toFixed(2)})\n`);
+  process.stdout.write(`S rank: up to ${sTop} skulls (${top.type} at level ${top.level}, largest group)\n`);
   for (const t of typical) process.stdout.write(`L${t.level}: target ${(t.target * 100).toFixed(0)}% -> ${t.count.toFixed(1)} threat points, ${t.skulls.toFixed(2)} skulls\n`);
 });

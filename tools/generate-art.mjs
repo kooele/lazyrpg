@@ -3,7 +3,8 @@
 //
 // People (adventurers and humanoid enemies) aren't pre-generated: the game draws them at runtime with
 // src/art/unitArt.js, for each look or body model, weapon and armor. Monsters (rat, slime, wolf...) are
-// monsters/<kind>.svg on a 96x80 canvas, facing right, feet at y = 76; their colours come from src/data/enemies.json.
+// monsters/<type id>.svg on a 96x80 canvas, facing right, feet at y = 76: the type's art.kind in its art.color
+// (src/data/enemies.json), so tinted types (Dire Wolf) get their own sprite.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,10 @@ const monsterRoot = join(repo, 'public', 'art', 'monsters');
 
 mkdirSync(monsterRoot, { recursive: true });
 const enemies = JSON.parse(readFileSync(join(repo, 'src', 'data', 'enemies.json'), 'utf8')).enemies;
-const kinds = new Map();
-for (const def of Object.values(enemies)) if (def.art?.kind && def.art.kind !== 'human') kinds.set(def.art.kind, def.art.color ?? '#888888');
-for (const [kind, color] of kinds) writeFileSync(join(monsterRoot, `${kind}.svg`), monsterSvg(kind, color));
-console.log(`Wrote ${kinds.size} monster sprites to ${monsterRoot}`);
+let n = 0;
+for (const [id, def] of Object.entries(enemies)) {
+  if (!def.art?.kind || def.art.kind === 'human') continue;
+  writeFileSync(join(monsterRoot, `${id}.svg`), monsterSvg(def.art.kind, def.art.color ?? '#888888'));
+  n++;
+}
+console.log(`Wrote ${n} monster sprites to ${monsterRoot}`);

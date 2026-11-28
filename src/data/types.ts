@@ -508,6 +508,11 @@ export interface EnemyDef {
    * whatever its skulls (see board.ts makeQuest).
    */
   group: number;
+  /**
+   * Its usual group grows by this a level above its lowest (1.1 = 10% more enemies a level; see usualGroup), so it
+   * keeps up through numbers rather than stats. Missing = 1.
+   */
+  groupGrowth: number;
   /** How it fights. */
   ai: EnemyAi;
   /** Name of quests where this type is the main foe ("Wolf Pack"). */

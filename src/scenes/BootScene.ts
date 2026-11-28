@@ -17,8 +17,7 @@ export class BootScene extends Phaser.Scene {
     this.load.on('progress', (p: number) => label.setText(`Loading… ${Math.round(p * 100)}%`));
     const size = { width: Math.round(ART_W * ART_TEXTURE_SCALE * UI_SCALE), height: Math.round(ART_H * ART_TEXTURE_SCALE * UI_SCALE) };
     const monsterSize = { width: Math.round(MONSTER_W * ART_TEXTURE_SCALE * UI_SCALE), height: size.height };
-    const kinds = new Set(Object.values(ENEMIES).map((d) => d.art.kind).filter((k) => k !== 'human'));
-    for (const kind of kinds) this.load.svg(monsterKey(kind), `art/monsters/${kind}.svg`, monsterSize);
+    for (const d of Object.values(ENEMIES)) if (d.art.kind !== 'human') this.load.svg(monsterKey(d.id), `art/monsters/${d.id}.svg`, monsterSize);
     this.load.image(CITY_MAP_KEY, 'art/city/arch-city.webp');
   }
 
