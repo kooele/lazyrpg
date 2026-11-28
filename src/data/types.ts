@@ -524,7 +524,7 @@ export interface EnemyDef {
   ai: EnemyAi;
   /** Name of quests where this type is the main foe ("Wolf Pack"). */
   questTitle: string;
-  /** Monsters: public/art/monsters/<kind>.svg (color is used by tools/generate-art.mjs).
+  /** Monsters: public/art/monsters/<type id>.svg, drawn as `kind` in `color` (tools/generate-art.mjs).
    *  Humans: body models to pick from (default: the adventurer models). */
   art: { kind: MonsterKind; color?: string; models?: UnitModel[] };
   /** Stats at the lowest level. */

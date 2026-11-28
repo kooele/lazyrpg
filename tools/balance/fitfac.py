@@ -52,9 +52,11 @@ for t in types:
 # multiplied by k (same value). k per type and level, aiming at TARGET_ROUNDS on average.
 APPROACH = 3
 # Target rounds (mean): 8 at level 1 (early fights 6-10 rounds), rising to 12 by level 20 (late fights 8-16), so
-# fights almost never pass 20 rounds; Trolls, the grindy enemy, one more.
+# fights almost never pass 20 rounds; Trolls, the grindy enemy, one more; Slimes, a swarm of soft blobs, two more
+# (shorter fights would need each one to hit harder than an Adventurer).
+EXTRA_ROUNDS = {'troll': 1, 'slime': 2}
 def target_rounds(t, stage):
-    return 8 + 4 * max(0, min(1, (stage - 1) / 19)) + (1 if t == 'troll' else 0)
+    return 8 + 4 * max(0, min(1, (stage - 1) / 19)) + EXTRA_ROUNDS.get(t, 0)
 tempo={}
 for n in names:
     d=load(n)
