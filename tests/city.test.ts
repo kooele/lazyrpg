@@ -17,9 +17,10 @@ import {
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
 import { ENCOUNTER, ENEMIES } from '../src/data/enemies';
+import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
-import { GROUP_RANGE, dangerRating, enemiesForSkulls, expectedEnemies, fairReward, payRatio, questRenown, questStrength, roundSkulls, skullThreat, usualCount } from '../src/game/board';
-import { adventurerCount, adventurerRank, deathFactor, leaderboard, promotionReady, questDifficulty, rankDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
+import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questStrength, roundSkulls, skullThreat, usualCount } from '../src/game/board';
+import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rankDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
 
 /** Everyone the party houses lodges at `where`, then `n` days end in the city (what stayAtInn and friends used to do). */
 const nightsAt = (s: GameState, where: Parameters<typeof setLodging>[2], n: number, rng = makeRng(1)): string[] => {
@@ -185,9 +186,12 @@ describe('ranks and the leaderboard', () => {
       const avgLevel = p.members.reduce((a, m) => a + m.level, 0) / p.members.length;
       expect(adventurerRank(Math.round(avgLevel))).toBe(p.rank);
     }
+    // Quests are posted by skulls, so their enemies' level is near the rank's, not bound to it (within a rank).
     for (const r of ['D', 'C', 'B', 'A'] as const) {
-      const q = makeQuest(r, 1, makeRng(5));
-      expect(adventurerRank(q.stage)).toBe(r);
+      for (let i = 0; i < 20; i++) {
+        const q = makeQuest(r, 1, makeRng(i));
+        expect(Math.abs(RANKS.indexOf(adventurerRank(q.stage)) - RANKS.indexOf(r))).toBeLessThanOrEqual(1);
+      }
     }
   });
 
@@ -306,6 +310,35 @@ describe('ranks and the leaderboard', () => {
     expect(mean('C')).toBeLessThan(mean('B'));
     expect(mean('B')).toBeLessThan(mean('A'));
     expect(dangerRating({ stage: 8, count: 6 })).toBeGreaterThanOrEqual(dangerRating({ stage: 8, count: 3 }));
+  });
+
+  it('journeys: places are fixed distances; each day past the first pays 10% gold + 10, 10% renown + 1 and a day of training XP', () => {
+    const t = GUILD.board.travel;
+    for (const r of ['D', 'C', 'B', 'A', 'S'] as const) {
+      for (let i = 0; i < 30; i++) {
+        const q = makeQuest(r, 1, makeRng(i));
+        const place = PLACES.find((p) => q.description.includes(p.name))!;
+        expect(q.days).toBe(place.days);
+        expect(q.days).toBeGreaterThanOrEqual(GUILD.quests[r].days[0]);
+        expect(q.days).toBeLessThanOrEqual(GUILD.quests[r].days[1]);
+      }
+    }
+    const base = { stage: 8, count: 5, foes: ['bandit'] };
+    const gold = fairReward(base);
+    expect(questReward({ ...base, days: 1 })).toBe(Math.max(5, Math.round(gold / 5) * 5));
+    expect(questReward({ ...base, days: 3 })).toBe(Math.max(5, Math.round((gold * (1 + 2 * t.goldShare) + 2 * t.gold) / 5) * 5));
+    const renown = questStrength(base) * GUILD.strength.renownPerStrength;
+    expect(questRenown({ ...base, days: 3 })).toBe(Math.round(renown * (1 + 2 * t.renownShare) + 2 * t.renown));
+    const pool = questXpPool(base);
+    expect(questXpShares({ ...base, days: 3 }, [{ level: 8 }])).toEqual([Math.round(trainingXp(8) * 3 + pool)]);
+  });
+
+  it('newcomers: some fresh recruits, the rest at levels following the starting rank spread, tilting up over the years', () => {
+    const levels = (day: number) => Array.from({ length: 4000 }, (_, i) => newcomerLevel(makeRng(i), day));
+    const fresh = levels(1).filter((l) => l <= 3).length / 4000;
+    expect(fresh).toBeGreaterThan(GUILD.simulation.freshRecruitShare);
+    const high = (day: number) => levels(day).filter((l) => l >= 11).length;
+    expect(high(3650)).toBeGreaterThan(high(1));
   });
 
   it('variety: every half skull from ½ to 10 can draw on at least three enemy types', () => {
@@ -1654,19 +1687,21 @@ describe('negotiation patience and hall gear', () => {
     expect(maxPatience(95)).toBe(base + 3);
   });
 
-  it('guild hall adventurers sometimes bring Common gear, more often at higher levels', async () => {
+  it('guild hall adventurers bring better gear at higher levels (10% / 4% / 1.6% a level for Common / Fine / Masterwork)', async () => {
     const { randomAdventurer } = await import('../src/game/people');
     const rng = makeRng(4);
-    const share = (level: number) => {
-      let common = 0;
+    const share = (level: number, q: (quality: string) => boolean) => {
+      let n = 0;
       for (let i = 0; i < 400; i++) {
         const c = randomAdventurer(level, rng);
-        common += +(c.weapon!.quality === 'common') + +(c.armor!.quality === 'common');
+        n += +q(c.weapon!.quality) + +q(c.armor!.quality);
       }
-      return common / 800;
+      return n / 800;
     };
-    expect(share(1)).toBeLessThan(0.08);
-    expect(Math.abs(share(10) - 0.3)).toBeLessThan(0.07);
+    expect(Math.abs(share(1, (q) => q !== 'crude') - 0.1)).toBeLessThan(0.04);
+    expect(share(10, (q) => q !== 'crude')).toBe(1);
+    expect(Math.abs(share(10, (q) => q === 'masterwork') - 0.16)).toBeLessThan(0.05);
+    expect(Math.abs(share(10, (q) => q === 'fine' || q === 'masterwork') - 0.4)).toBeLessThan(0.06);
   });
 });
 

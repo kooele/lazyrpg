@@ -8,12 +8,13 @@
 //
 // Strength is measured in levels: a group's strength is the level at which the reference party (four Adventurers of
 // the reference builds, src/game/reference.ts, with the gear expected at that level) would be its even match.
-import { ENEMY_GEAR, QUALITIES, SKILLS } from '../data/content';
+import { ADVENTURER_GEAR, ENEMY_GEAR, QUALITIES, SKILLS } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import type { Character, Stats } from '../data/types';
 import { defenseMultiplier, enemyTypesForStage, makeEnemy, makeUnit, penetrate } from './battle';
 import { deriveStats } from './character';
+import { gearOdds } from './gear';
 import { BUILDS, buildCharacter } from './reference';
 
 /** Model settings (calibrated by tools/balance). */
@@ -22,11 +23,6 @@ export const POWER = {
   referenceParty: ['guardian', 'caster', 'archer', 'cleric', 'bruiser'],
   /** How many the reference party has, by level: [from level, members]. 3 to start, 4 by mid C rank, 5 by mid B. */
   referenceSizes: [[-99, 3], [8, 4], [13, 5]] as [number, number][],
-  /**
-   * The reference party's gear: per level, the chance a piece is at least Common, at least Fine, and Masterwork
-   * (10%, 5%, 2% a level, at most 100%); it fights with the average of that (see referenceGearMultiplier).
-   */
-  gearChancePerLevel: { common: 0.1, fine: 0.05, masterwork: 0.02 },
   /** Lowest and highest strength the model reports. */
   range: [-5, 40] as [number, number],
 };
@@ -112,18 +108,12 @@ export function powerRatio(a: Fighter[], b: Fighter[]): number {
 
 // ---- the reference party -------------------------------------------------------------------------------------
 
-/** The chances a reference piece of gear is Crude, Common, Fine or Masterwork at a level (gearChancePerLevel). */
+/** The chances a reference piece of gear is Crude, Common, Fine or Masterwork at a level (as hall adventurers': adventurerGear). */
 export function referenceGearOdds(level: number): Record<'crude' | 'common' | 'fine' | 'masterwork', number> {
-  const g = POWER.gearChancePerLevel;
-  const L = Math.max(0, level);
-  const atLeast = (p: number) => Math.min(1, p * L);
-  const mw = atLeast(g.masterwork);
-  const fine = Math.max(mw, atLeast(g.fine));
-  const common = Math.max(fine, atLeast(g.common));
-  return { crude: 1 - common, common: common - fine, fine: fine - mw, masterwork: mw };
+  return gearOdds(ADVENTURER_GEAR.chancePerLevel, level);
 }
 
-/** The reference gear's average base-stat multiplier at a level (1.3 at level 1, 2.3 at 5, 3.6 at 10, 5.2 at 20). */
+/** The reference gear's average base-stat multiplier at a level (about 1.2 at level 1, 2.1 at 5, 3.3 at 10, 4.6 at 20). */
 export function referenceGearMultiplier(level: number): number {
   const odds = referenceGearOdds(level);
   return (Object.keys(odds) as (keyof typeof odds)[]).reduce((t, q) => t + odds[q] * (QUALITIES[q]?.baseMultiplier ?? 1), 0);
@@ -242,15 +232,23 @@ export function expectedEnemy(type: string, level: number): Fighter[] {
     const before = def.loadouts.slice(0, i).reduce((t, l) => t + l.weight, 0);
     return { mid: (before + def.loadouts[i].weight / 2) / total, share: def.loadouts[i].weight / total };
   };
-  const common = def.gearQuality === 'crude' && def.loadouts.length ? Math.min(1, ENEMY_GEAR.commonChancePerLevel * level) : 0;
+  // Crude-gear types roll each piece (enemyGear); the model takes the four outcomes, both pieces alike, by chance.
+  const odds = def.gearQuality === 'crude' && def.loadouts.length ? gearOdds(ENEMY_GEAR.chancePerLevel, level) : null;
+  const tiers = odds ? (['masterwork', 'fine', 'common', 'crude'] as const).filter((t) => odds[t] > 0) : [null];
   for (let i = 0; i < loadouts; i++) {
-    // makeEnemy picks the loadout from the rng: a stub rng that returns the loadout's slot, then "no upgrade" (0.999).
-    for (const upgraded of common > 0 ? [false, true] : [false]) {
+    const { mid, share } = band(i);
+    for (const tier of tiers) {
+      // makeEnemy draws the loadout, then a roll per piece: a stub rng that lands each in its band.
+      let below = 0;
+      if (tier && odds) for (const t of ['masterwork', 'fine', 'common', 'crude'] as const) {
+        if (t === tier) break;
+        below += odds[t];
+      }
+      const roll = tier && odds ? below + odds[tier] / 2 : 0.999999;
       let calls = 0;
-      const { mid, share } = band(i);
-      const rng = () => (calls++ === 0 ? mid : upgraded ? 0 : 0.999999);
+      const rng = () => (calls++ === 0 ? mid : roll);
       const c = makeEnemy(type, level, rng);
-      out.push({ stats: deriveStats(c), factor, weight: share * (common > 0 ? (upgraded ? common : 1 - common) : 1), ranged: isRanged(c) });
+      out.push({ stats: deriveStats(c), factor, weight: share * (tier && odds ? odds[tier] : 1), ranged: isRanged(c) });
     }
   }
   enemyCache.set(k, out);

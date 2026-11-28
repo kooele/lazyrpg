@@ -8,7 +8,7 @@ import { test } from 'vitest';
 import { xpToNext } from '../../src/data/content';
 import { GUILD, trainingXp } from '../../src/data/guild';
 import { RANKS, type Rank } from '../../src/data/types';
-import { dangerRating, fairReward, makeQuest, questRenown } from '../../src/game/board';
+import { dangerRating, makeQuest, questRenown, questReward } from '../../src/game/board';
 import { makeRng } from '../../src/game/character';
 import { referenceSize } from '../../src/game/power';
 
@@ -23,9 +23,9 @@ test('campaign', () => {
   const stats = Object.fromEntries(RANKS.map((r) => {
     const qs = Array.from({ length: 400 }, (_, i) => makeQuest(r, 1, makeRng(4000 + i)));
     const avg = (f: (q: (typeof qs)[number]) => number) => qs.reduce((t, q) => t + f(q), 0) / qs.length;
-    return [r, { skulls: avg((q) => dangerRating(q)), gold: avg((q) => fairReward(q)), renown: avg((q) => questRenown(q)), list: qs.map((q) => dangerRating(q)) }];
-  })) as Record<Rank, { skulls: number; gold: number; renown: number; list: number[] }>;
-  for (const r of [...RANKS].reverse()) out.push(`${r}: skulls ${stats[r].skulls.toFixed(2)} on average, usual gold ${stats[r].gold.toFixed(0)}, renown ${stats[r].renown.toFixed(1)}`);
+    return [r, { skulls: avg((q) => dangerRating(q)), gold: avg((q) => questReward(q)), renown: avg((q) => questRenown(q)), days: avg((q) => q.days), list: qs.map((q) => ({ skulls: dangerRating(q), days: q.days })) }];
+  })) as Record<Rank, { skulls: number; gold: number; renown: number; days: number; list: { skulls: number; days: number }[] }>;
+  for (const r of [...RANKS].reverse()) out.push(`${r}: skulls ${stats[r].skulls.toFixed(2)} on average, ${stats[r].days.toFixed(1)} days, usual gold ${stats[r].gold.toFixed(0)} (travel included), renown ${stats[r].renown.toFixed(1)}`);
 
   // Walk the campaign with an XP pool; returns the level (fractional) at the end of each rank and the path.
   const walk = (pool: (s: number) => number) => {
@@ -36,8 +36,8 @@ test('campaign', () => {
     const trail: string[] = [];
     for (const rank of PATH) {
       for (let i = 0; i < QUESTS[rank]; i++) {
-        const s = stats[rank].list[(n * 7) % stats[rank].list.length];
-        xp += trainingXp(level) + pool(s) / referenceSize(level);
+        const q = stats[rank].list[(n * 7) % stats[rank].list.length];
+        xp += trainingXp(level) * q.days + pool(q.skulls) / referenceSize(level);
         while (xp >= xpToNext(level) && level < 25) {
           xp -= xpToNext(level);
           level++;

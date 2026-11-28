@@ -1,6 +1,6 @@
 // Random people for Arch City: names, looks, and ready-to-fight adventurers.
 import { ADVENTURER_GEAR, PALETTE, SKILLS, SKILL_TREES, WEAPON_TYPES, skillPointsForLevel, maxBodyRank } from '../data/content';
-import { gear } from './gear';
+import { gear, rollGearQuality } from './gear';
 import {
   FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
   type BodyInvestment, type StatKey, type BodyModel, type Character, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
@@ -150,8 +150,8 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
       body[k] = (body[k] ?? 0) + 1;
     }
   }
-  // Crude gear, each piece Common now and then (more often at higher levels).
-  const quality = () => (rng() < ADVENTURER_GEAR.commonChancePerLevel * level ? 'common' : 'crude');
+  // Each piece rolled once: Masterwork, Fine or Common with chances growing per level, else Crude (adventurerGear).
+  const quality = () => rollGearQuality(ADVENTURER_GEAR.chancePerLevel, level, rng());
   return {
     id: newId(),
     name: opts.name ?? randomName(look.sex, rng, opts.avoidNames),

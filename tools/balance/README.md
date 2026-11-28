@@ -15,8 +15,8 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   party's Health lost (the game's after-battle loss: each member's share of HP at its lowest, all of it for
   falling); 0 to 1 (`sim.ts`).
 - The **expected party** (`src/game/reference.ts`, `POWER` in `power.ts`): Guardian, Caster, Archer, then Cleric
-  (from level 8) and Bruiser (from level 13), talent spreads averaging B, average gear for the level (10% / 5% / 2%
-  a level for at least Common / at least Fine / Masterwork; simulated parties roll each piece).
+  (from level 8) and Bruiser (from level 13), talent spreads averaging B, average gear for the level (as hall adventurers': 10% / 4% / 1.6% a level for at least
+  Common / at least Fine / Masterwork, one roll per piece; simulated parties roll each piece).
 - A quest's **threat** is the log of its expected enemies' power against a four-member reference party of matching
   strength; **skulls** come from threat through `strength.skulls` points: half a skull where random level-1 trios
   score about 90% (the model's 98.5%, `skulls.sim.ts`), ten where the five-member level-20 party scores 50%, and
@@ -59,22 +59,22 @@ Health; corrections are damped (`BALANCE_GAIN`, 0.6). After the loop, copy the l
 
 ## Last calibration
 
-Expected party and Health-weighted scores; group sizes per type (`group`), quests by skulls; 15 enemy types, at
-least three at every level and half skull. Check on 2,304 battles of the expected party against quests at its
-level's typical skulls (`--plan levels`):
+After the gear change (adventurers 10% / 4% / 1.6% a level, enemies half), journeys (training XP per road day) and
+four simulation iterations. The expected party against quests at its level's typical skulls (2,304 battles):
 
 | Level | Score | Target | Rounds (mean, p90) | Over 20 rounds |
 |---|---|---|---|---|
-| 1 | 95% | 99% | 6.0, 7 | 0% |
-| 3 | 83% | 84% | 8.9, 12 | 0% |
-| 5 | 77% | 70% | 9.6, 12 | 0% |
-| 8 | 68% | 64% | 10.6, 15 | 0% |
-| 10 | 66% | 60% | 11.5, 15 | 2% |
-| 13 | 56% | 57% | 12.4, 16 | 4% |
-| 15 | 61% | 55% | 13.8, 19 | 7% |
-| 18 | 56% | 52% | 13.9, 18 | 6% |
-| 20 | 57% | 50% | 14.4, 20 | 8% |
+| 1 | 96% | 99% | 5.3, 6 | 0% |
+| 3 | 84% | 84% | 8.8, 11 | 0% |
+| 5 | 78% | 70% | 9.2, 11 | 0% |
+| 8 | 66% | 64% | 10.8, 14 | 0% |
+| 10 | 66% | 60% | 12.0, 16 | 0% |
+| 13 | 57% | 57% | 12.9, 18 | 1% |
+| 15 | 59% | 55% | 14.1, 20 | 6% |
+| 18 | 58% | 52% | 13.3, 17 | 4% |
+| 20 | 51% | 50% | 15.2, 21 | 12% |
 
-Anchors: half a skull, eight random level-1 trios: 88–92% (all wins); one skull: 78–84%; ten skulls, five
-level-20 Adventurers: 44%. Pace: XP pool 190 × skulls + 180, levels 6 / 11 / 16 / 20 after 5 D, 9 C, 15 B and 20 A
-quests. Win curve: a 0.301, b 2.979.
+Anchors: half a skull, eight random level-1 trios: 89–94% (all wins); one skull: 81–89%; ten skulls, five
+level-20 Adventurers: 43%. Pace: XP pool 120 × skulls + 240 plus a day of training XP per road day; levels 6 / 11 /
+16 / 20 after 5 D, 9 C, 15 B and 20 A quests. Win curve: a 0.451, b 2.675. Rival parties over a year (`rivals`):
+D 6 → 5–6, C 10 → 7–8, B 3 → 5–6, A 1 → 1 (stronger), with 4% level-ups and 40% promotion odds.

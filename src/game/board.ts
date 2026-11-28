@@ -8,9 +8,18 @@ import { newId, type Rng } from './character';
 import { randInt } from './people';
 import { questThreat, skullsOfThreat, strengthOfPower, threatOfSkulls } from './power';
 
-const PLACES = ['the Old Sewers', 'Mill Road', 'Briar Farm', 'the Eastern Woods', "Gallow's Pass", 'the Salt Marsh', 'Kestrel Ford',
-  'the Ruined Chapel', 'Hollow Creek', 'the Quarry', 'Thornfield', 'the North Gate', 'Lantern Hill', 'the Old Watchtower',
-  'Ashford Mine', 'the Sunken Road', 'Raven Hollow', 'the Bone Fields', 'Greywater Bridge', 'the High Moor'];
+/** Where quests are, and how many days' journey each is (there and back, including the fight). */
+export const PLACES: readonly { name: string; days: number }[] = [
+  { name: 'the Old Sewers', days: 1 }, { name: 'Mill Road', days: 1 }, { name: 'Briar Farm', days: 1 }, { name: 'the North Gate', days: 1 },
+  { name: 'Kestrel Ford', days: 1 }, { name: 'the Eastern Woods', days: 2 }, { name: 'Hollow Creek', days: 2 }, { name: 'Thornfield', days: 2 },
+  { name: 'Lantern Hill', days: 2 }, { name: 'the Ruined Chapel', days: 2 }, { name: "Gallow's Pass", days: 3 }, { name: 'the Salt Marsh', days: 3 },
+  { name: 'the Quarry', days: 3 }, { name: 'the Old Watchtower', days: 3 }, { name: 'Greywater Bridge', days: 3 }, { name: 'Ashford Mine', days: 4 },
+  { name: 'the Sunken Road', days: 4 }, { name: 'Raven Hollow', days: 4 }, { name: 'the Bone Fields', days: 5 }, { name: 'the High Moor', days: 5 },
+];
+
+const TRAVEL = GUILD.board.travel;
+/** Days of a quest's journey beyond the first (what the travel bonus pays for). */
+const extraDays = (q: { days?: number }) => Math.max(0, (q.days ?? 1) - 1);
 
 /** Quest rank whose stages contain `stage` (the lowest below them, the highest past them). */
 export function rankForStage(stage: number): Rank {
@@ -50,11 +59,13 @@ export const fairReward = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => questS
 
 /**
  * Renown for completing a quest: its strength x renownPerStrength, then x (1 + renownPayFactor x (1 - pay)), so a
- * quest that pays below the usual rate earns more renown and one that pays above it earns less. `pay` is the quest's
- * pay roll (1 = usual).
+ * quest that pays below the usual rate earns more renown and one that pays above it earns less, then the travel bonus
+ * for each day beyond the first (board.travel). `pay` is the quest's pay roll (1 = usual).
  */
-export function questRenown(q: Pick<Quest, 'stage' | 'count' | 'foes'>, pay = 1): number {
-  return Math.max(1, Math.round(questStrength(q) * S.renownPerStrength * Math.max(0, 1 + S.renownPayFactor * (1 - pay))));
+export function questRenown(q: Pick<Quest, 'stage' | 'count' | 'foes'> & { days?: number }, pay = 1): number {
+  const x = extraDays(q);
+  const base = questStrength(q) * S.renownPerStrength * Math.max(0, 1 + S.renownPayFactor * (1 - pay));
+  return Math.max(1, Math.round(base * (1 + TRAVEL.renownShare * x) + TRAVEL.renown * x));
 }
 
 /**
@@ -94,7 +105,14 @@ const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 
 /** How well a quest pays for its danger: reward / the usual reward for its strength (1 = fair). */
 export function payRatio(q: Quest): number {
-  return q.reward / fairReward(q);
+  const x = extraDays(q);
+  return (q.reward - TRAVEL.gold * x) / (fairReward(q) * (1 + TRAVEL.goldShare * x));
+}
+
+/** A quest's reward: its usual gold x the pay roll, plus the travel bonus (board.travel) for each extra day. */
+export function questReward(q: Pick<Quest, 'stage' | 'count' | 'foes' | 'days'>, pay = 1): number {
+  const x = extraDays(q);
+  return round5(fairReward(q) * pay * (1 + TRAVEL.goldShare * x) + TRAVEL.gold * x);
 }
 
 /** "generous", "fair" or "poor" pay for the danger. */
@@ -196,7 +214,11 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false):
   const skulls = promotion ? lo + rng() * ((hi - lo) / 2) : lo + rng() * (hi - lo);
   const { stage, count, foes } = enemiesForSkulls(skulls, rng);
   const pay = promotion ? 1 : roll(GUILD.board.pay, rng);
-  const place = PLACES[Math.floor(rng() * PLACES.length)];
+  // The journey: a place whose distance is within the rank's days (the nearest distance if none is).
+  const dayRoll = randInt(tier.days[0], tier.days[1], rng);
+  const near = Math.min(...PLACES.map((p) => Math.abs(p.days - dayRoll)));
+  const places = PLACES.filter((p) => Math.abs(p.days - dayRoll) === near);
+  const { name: place, days } = places[Math.floor(rng() * places.length)];
   const title = `${ENEMIES[foes[0]].questTitle} at ${place}`;
   const names = foes.map((t) => `${ENEMIES[t].name}s (Lv ${stage})`);
   const group = groupLabel({ count, foes });
@@ -206,9 +228,9 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false):
     title: promotion ? `Promotion: ${title}` : title,
     rank,
     stage,
-    reward: round5(fairReward({ stage, count, foes }) * pay),
-    renown: questRenown({ stage, count, foes }, pay),
-    days: randInt(tier.days[0], tier.days[1], rng),
+    reward: questReward({ stage, count, foes, days }, pay),
+    renown: questRenown({ stage, count, foes, days }, pay),
+    days,
     expires: day + (promotion ? 365 : randInt(4, 8, rng)),
     description: `${promotion ? `The guild's ${rank}-rank trial. ` : ''}${names.join(' and ')} reported at ${place}.${size}`,
     ...(promotion ? { promotion: true } : {}),

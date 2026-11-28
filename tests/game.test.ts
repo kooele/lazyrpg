@@ -1020,7 +1020,7 @@ describe('enemies', () => {
       const b = makeEnemy('bandit', 5, makeRng(seed));
       const w = WEAPONS[weaponType(b)];
       expect(w && !w.builtIn).toBe(true);
-      expect(b.weapon?.quality).toMatch(/^(crude|common)$/);
+      expect(b.weapon?.quality).toMatch(/^(crude|common|fine|masterwork)$/);
       expect(allSkills(b)[0]).toBe(w.skills[0]);
       expect(allSkills(b)).toContain('kick'); // unlocked at level 5
       expect(b.name).toMatch(/^Bandit /);

@@ -19,12 +19,12 @@ describe('strength model', () => {
     }
   });
 
-  it('reference gear is the average of 10% a level Common, 5% Fine, 2% Masterwork (cumulative chances)', () => {
-    expect(referenceGearMultiplier(1)).toBeCloseTo(1.26, 5); // 90% Crude, 5% Common, 3% Fine, 2% Masterwork
-    expect(referenceGearMultiplier(5)).toBeCloseTo(2.3, 5);
-    expect(referenceGearMultiplier(10)).toBeCloseTo(3.6, 5);
-    expect(referenceGearMultiplier(20)).toBeCloseTo(5.2, 5);
-    expect(referenceGearMultiplier(50)).toBeCloseTo(7, 5); // all Masterwork
+  it("reference gear is the average of hall adventurers' (10% / 4% / 1.6% a level, at least Common / Fine / Masterwork)", () => {
+    expect(referenceGearMultiplier(1)).toBeCloseTo(1.228, 5); // 90% Crude, 6% Common, 2.4% Fine, 1.6% Masterwork
+    expect(referenceGearMultiplier(5)).toBeCloseTo(2.14, 5);
+    expect(referenceGearMultiplier(10)).toBeCloseTo(3.28, 5);
+    expect(referenceGearMultiplier(20)).toBeCloseTo(4.56, 5);
+    expect(referenceGearMultiplier(70)).toBeCloseTo(7, 5); // all Masterwork
   });
 
   it('level, talent, gear and numbers all add strength', () => {

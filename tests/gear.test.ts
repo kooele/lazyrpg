@@ -7,7 +7,8 @@ import type { Character, Gear } from '../src/data/types';
 import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate } from '../src/game/battle';
 import { createCharacter, deriveStats, makeRng, sanitizeLoadout } from '../src/game/character';
 import { newCampaign } from '../src/game/city';
-import { armorName, enemyGearQuality, gear, gearName, weaponName } from '../src/game/gear';
+import { armorName, enemyGearQuality, gear, gearName, gearOdds, rollGearQuality, weaponName } from '../src/game/gear';
+import { ADVENTURER_GEAR } from '../src/data/content';
 import type { BattleMap, Terrain } from '../src/game/grid';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -268,13 +269,20 @@ describe('who gets what gear', () => {
     for (const o of state.market.slaves) expect([o.character.weapon, o.character.armor]).toEqual([null, null]);
   });
 
-  it('human enemies wear Crude gear, Common with 3% per level; goblins, orcs and skeletons their own make', () => {
+  it('gear rolls once per piece and takes the best tier it makes: adventurers 10% / 4% / 1.6% a level, enemies half', () => {
+    const adv = ADVENTURER_GEAR.chancePerLevel;
+    // Level 10: Masterwork below 16%, Fine below 40%, Common below 100%.
+    expect(rollGearQuality(adv, 10, 0.1)).toBe('masterwork');
+    expect(rollGearQuality(adv, 10, 0.3)).toBe('fine');
+    expect(rollGearQuality(adv, 10, 0.8)).toBe('common');
+    expect(rollGearQuality(adv, 5, 0.6)).toBe('crude'); // 50% at least Common at level 5
+    expect(gearOdds(adv, 10)).toEqual({ crude: 0, common: 0.6, fine: expect.closeTo(0.24, 5), masterwork: expect.closeTo(0.16, 5) });
+    // Human enemies: half the chances (level 10: 8% / 20% / 50%).
+    expect(enemyGearQuality('crude', 10, () => 0.07)).toBe('masterwork');
+    expect(enemyGearQuality('crude', 10, () => 0.15)).toBe('fine');
+    expect(enemyGearQuality('crude', 10, () => 0.45)).toBe('common');
+    expect(enemyGearQuality('crude', 10, () => 0.55)).toBe('crude');
     const always = () => 0;
-    const never = () => 0.999;
-    expect(enemyGearQuality('crude', 10, always)).toBe('common');
-    expect(enemyGearQuality('crude', 10, never)).toBe('crude');
-    expect(enemyGearQuality('crude', 10, () => 0.29)).toBe('common'); // 30% at level 10
-    expect(enemyGearQuality('crude', 10, () => 0.31)).toBe('crude');
     expect(enemyGearQuality('goblin', 30, always)).toBe('goblin');
     expect(makeEnemy('goblin', 5, makeRng(1)).weapon?.quality).toBe('goblin');
     expect(makeEnemy('orc', 9, makeRng(1)).weapon?.quality).toBe('orc');

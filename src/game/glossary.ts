@@ -99,6 +99,9 @@ export function glossaryEntries(): GlossaryEntry[] {
     `A quest's strength is how hard its enemies hit and how much it takes to bring them down, over the whole group: more enemies count for nearly as much as stronger ones.\n\n`
     + `A party's strength works the same way: levels, talent, gear and numbers all count, and injuries and low Morale take away from it. Quests are tuned against a typical party: three adventurers to start, four by the middle of C rank, five by the middle of B rank, with the gear you'd expect. On autopilot, such a party comes out of the quests that suit its level well about 95% of the time at level 1, 70% by level 5, 60% by level 10 and half the time at level 20. A party that plays well does better.\n\n`
     + `Group size comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup. A quest's group is between three quarters and a third more than its enemy type's usual one.`);
+  add('Quests & Ranks', 'Journeys',
+    `Every place is a set number of days away, and the card says how long the journey is. Each day beyond the first adds ${pct(G.board.travel.goldShare)} of the quest's gold plus ${G.board.travel.gold} gold, and ${pct(G.board.travel.renownShare)} of its renown plus ${G.board.travel.renown}.\n\n`
+    + `The party can't train while it's away, so each member also gets a day of training XP for every day of the journey. Food is still paid on the road, and companions' wages go on.`);
   add('Quests & Ranks', 'Pay Roll',
     `Gold is proportional to a quest's strength (strength × ${T.goldPerStrength}), and then each quest rolls its pay: ${payLo}–${payHi}× the usual gold. Cards flag Generous pay and Poor pay.\n\n`
     + `Pay works against renown: a poorly paid quest earns more renown, a generous one less (see Renown). Promotion quests always pay the usual rate.`);

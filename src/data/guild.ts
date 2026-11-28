@@ -76,7 +76,13 @@ export interface GuildConfig {
   /** First level of each adventurer rank above D. */
   adventurerRanks: Record<'C' | 'B' | 'A' | 'S', number>;
   boardSize: number;
-  board: { maxPostsPerDay: number; rankWeights: Record<Rank, number>; pay: [number, number] };
+  board: {
+    maxPostsPerDay: number;
+    rankWeights: Record<Rank, number>;
+    pay: [number, number];
+    /** Per day of the journey beyond the first: a share of the quest's gold and renown, plus a flat amount. */
+    travel: { goldShare: number; gold: number; renownShare: number; renown: number };
+  };
   quests: Record<Rank, QuestTier>;
   strength: StrengthConfig;
   food: Record<FoodTier, { name: string; pricePerPerson: number }> & { default: FoodTier; moraleAbovePerStep: number; moraleBelowPerStep: number };
@@ -169,6 +175,12 @@ export interface GuildConfig {
     /** Rival parties' chance to complete a quest is clamped to minSuccess-maxSuccess. */
     minSuccess: number;
     maxSuccess: number;
+    /** A rival party tries its promotion trial once its chance of passing it is at least this. */
+    promotionChance: number;
+    /** Share of newcomers who are fresh recruits (levels 1-3); the rest follow the starting rank spread. */
+    freshRecruitShare: number;
+    /** How much more each rank above D weighs in newcomers' levels per year (0 = the starting spread for good). */
+    arrivalGrowthPerYear: number;
     lossChanceOnSuccess: number;
     lossChanceOnFailure: number;
     wipeChanceOnFailure: number;
@@ -332,6 +344,15 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         maxPostsPerDay: num(b.maxPostsPerDay, 'board.maxPostsPerDay', 1, 60),
         rankWeights: weights(b.rankWeights, 'board.rankWeights'),
         pay: range(b.pay, 'board.pay', 0.1),
+        travel: (() => {
+          const t = obj(b.travel ?? {}, 'board.travel');
+          return {
+            goldShare: num(t.goldShare ?? 0, 'board.travel.goldShare', 0, 10),
+            gold: num(t.gold ?? 0, 'board.travel.gold', 0),
+            renownShare: num(t.renownShare ?? 0, 'board.travel.renownShare', 0, 10),
+            renown: num(t.renown ?? 0, 'board.travel.renown', 0),
+          };
+        })(),
       };
     })(),
     quests,
@@ -409,7 +430,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     })(),
     simulation: {
       ...numbers<Omit<GuildConfig['simulation'], 'partySize'>>(s, 'simulation',
-        ['targetAdventurers', 'targetParties', 'poolTarget', 'questChancePerDay', 'minSuccess', 'maxSuccess', 'lossChanceOnSuccess',
+        ['targetAdventurers', 'targetParties', 'poolTarget', 'questChancePerDay', 'minSuccess', 'maxSuccess', 'promotionChance', 'freshRecruitShare', 'arrivalGrowthPerYear', 'lossChanceOnSuccess',
           'lossChanceOnFailure', 'wipeChanceOnFailure', 'levelUpChanceOnSuccess', 'levelUpFalloff', 'deathLevelFalloff', 'minDeathFactor', 'recruitLevelGap', 'retireChancePerDay', 'maxLevel']),
       partySize: range(s.partySize, 'simulation.partySize', 1),
     },

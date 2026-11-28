@@ -11,7 +11,7 @@ test('rivals', () => {
   for (const seed of [1, 2, 3]) {
     const rng = makeRng(seed);
     const s = newCampaign(createCharacter('Hero'), 'Test', rng);
-    const days = Number(process.env.BALANCE_DAYS ?? 365);
+    const days = Number(process.env.BALANCE_DAYS ?? 730);
     const snap = (label: string) => {
       const g = s.guild;
       const by = RANKS.map((r) => {
