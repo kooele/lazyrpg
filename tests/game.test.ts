@@ -1319,9 +1319,10 @@ describe('progression and enemy behaviour', () => {
         map.tiles[0][x] = 'rock';
         map.tiles[4][x] = 'rock';
       }
+      // Goblins at level 2: from 3 (their top level) War Cry's Frenzy makes even a lone one charge in.
       const { battle, units } = setup(map, [
         { c: hero('bow'), team: 'player', at: { x: 1, y: 2 } },
-        ...Array.from({ length: count }, (_, i) => ({ c: makeEnemy(type, 3, makeRng(i + 1)), team: 'enemy' as Team, at: { x: 12, y: 1 + i } })),
+        ...Array.from({ length: count }, (_, i) => ({ c: makeEnemy(type, type === 'goblin' ? 2 : 3, makeRng(i + 1)), team: 'enemy' as Team, at: { x: 12, y: 1 + i } })),
       ], { ...STAT_CONFIG, vision: { enabled: false } }); // they see the archer's watch
       const archer = units[0];
       const group = units.slice(1);
