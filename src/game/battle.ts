@@ -287,6 +287,13 @@ function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
  * A weapon swing's damage modifier: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
  * effects (Arcane Weapon) scale by it. Hits without P.Atk count as a full swing.
  */
+/**
+ * Rules the balance tools can switch off to measure the game as it was tuned (tools/balance/sim.ts):
+ * scaledProcMana (an on-hit effect's mana scales with the swing, procCost) and overflowGuard (Steeled after a 3rd
+ * stack's effect).
+ */
+export const BATTLE_RULES = { scaledProcMana: true, overflowGuard: true };
+
 function swingModifier(hits: DamagePart[] | undefined): number {
   const sum = (hits ?? []).reduce((s, h) => s + (h.pAtk ?? 0), 0);
   return sum > 0 ? sum : 1;
@@ -297,7 +304,7 @@ function swingModifier(hits: DamagePart[] | undefined): number {
  * modifier, like its hit (a 50% counter pays half, a 150% Power Strike half again), rounded to whole mana.
  */
 export function procCost(manaPerHit: number | undefined, mod: number): number {
-  return Math.round((manaPerHit ?? 0) * mod);
+  return BATTLE_RULES.scaledProcMana ? Math.round((manaPerHit ?? 0) * mod) : manaPerHit ?? 0;
 }
 
 /**
@@ -2366,11 +2373,16 @@ export class Battle {
     const have = existing?.stacks ?? 0;
     if (def.stacking && def.overflow && def.maxStacks !== undefined && have + stacks > def.maxStacks) {
       t.statuses = t.statuses.filter((s) => s.id !== id);
-      return this.applyStatus(source, t, def.overflow.status, def.overflow.turns, 1, true);
+      const events = this.applyStatus(source, t, def.overflow.status, def.overflow.turns, 1, true);
+      // Steeled: more Resist for a while, so the next 3rd stack is harder to land.
+      if (BATTLE_RULES.overflowGuard && t.alive) {
+        for (const [gid, g] of Object.entries(STATUSES)) if (g.overflowGuard) events.push(...this.applyStatus(t, t, gid, g.overflowGuard.turns, 1, true));
+      }
+      return events;
     }
     // Decaying statuses (Burn, Chilled) last until their stacks run out, not a number of turns; Quick Cast until used.
     const lasts = def.decay ? Infinity : turns;
-    if (existing) {
+    if (existing && !def.separate) {
       if (def.stacking) existing.stacks += stacks;
       existing.turns = Math.max(existing.turns, lasts);
     } else {
@@ -2384,7 +2396,7 @@ export class Battle {
     }
     // Revealed: Stealth is gone.
     if (def.reveals) t.statuses = t.statuses.filter((s) => !STATUSES[s.id]?.stealth);
-    const now = t.statuses.find((s) => s.id === id)!;
+    const now = t.statuses.filter((s) => s.id === id).pop()!;
     return [{ type: 'status', source: source.uid, target: t.uid, name: def.stacking ? `${def.name} x${now.stacks}` : def.name }];
   }
 

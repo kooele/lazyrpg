@@ -795,3 +795,37 @@ describe('skill changes: Lightning Strike, Shocked, Explosion!, Draft and Smite 
     expect(skillEffect(s)).toContain('150% of the mana spent');
   });
 });
+
+describe('Steeled (after a 3rd stack)', () => {
+  const twoFoes = () => setup([
+    { c: hero('staff', [], 'M'), team: 'player', at: { x: 2, y: 3 } },
+    { c: hero('sword_shield', [], 'T', 5), team: 'enemy', at: { x: 6, y: 3 } },
+  ], openMap(), NO_FOG);
+  // Statuses land unresisted here (the 6th argument), as if every Resist roll failed.
+  const apply = (b: Battle, src: Unit, t: Unit, id: string) => (b as unknown as { applyStatus(s: Unit, t: Unit, id: string, turns: number, stacks: number, unresisted: boolean): unknown }).applyStatus(src, t, id, 1, 1, true);
+  const steeled = (t: Unit) => t.statuses.filter((s) => s.id === 'steeled');
+
+  it('a 3rd stack (Explosion, Freeze) gives +100 Resist for 2 turns; two in a turn give +200, each running out on its own', () => {
+    const { battle, units: [m, t] } = twoFoes();
+    const base = battle.stat(t, 'resist');
+    for (let i = 0; i < 3; i++) apply(battle, m, t, 'burn'); // the 3rd stack explodes
+    expect(t.statuses.some((s) => s.id === 'burn')).toBe(false);
+    expect(steeled(t)).toHaveLength(1);
+    expect(battle.stat(t, 'resist')).toBe(base + 100);
+    for (let i = 0; i < 3; i++) apply(battle, m, t, 'chilled'); // the 3rd stack freezes
+    expect(t.statuses.some((s) => s.id === 'frozen')).toBe(true);
+    expect(steeled(t)).toHaveLength(2);
+    expect(battle.stat(t, 'resist')).toBe(base + 200);
+    // Not refreshed by a new one: the first runs out first.
+    battle.endPhase(); // the enemy's turn: each loses a turn at its end
+    battle.endPhase();
+    expect(steeled(t).map((s) => s.turns)).toEqual([1, 1]);
+    for (let i = 0; i < 3; i++) apply(battle, m, t, 'burn');
+    expect(steeled(t).map((s) => s.turns)).toEqual([1, 1, 2]);
+    expect(battle.stat(t, 'resist')).toBe(base + 300);
+    battle.endPhase();
+    battle.endPhase();
+    expect(steeled(t).map((s) => s.turns)).toEqual([1]);
+    expect(battle.stat(t, 'resist')).toBe(base + 100);
+  });
+});

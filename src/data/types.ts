@@ -178,6 +178,13 @@ export interface StatusDef {
   maxStacks?: number;
   /** What a stack past `maxStacks` becomes (Chilled -> Frozen), and for how many turns. */
   overflow?: { status: string; turns: number };
+  /**
+   * Gained, for `turns`, whenever a stacking status overflows on the unit (Burn's Explosion, Chilled's Freeze), so
+   * the next one is harder to land (Steeled: +100 Resist).
+   */
+  overflowGuard?: { turns: number };
+  /** Each application is its own entry with its own timer: they add up and run out one by one, never refreshed (Steeled). */
+  separate?: boolean;
   /** Can't move (walk, Dash, Movement skills) and loses its movement AP at the start of its turn. */
   frozen?: boolean;
   /** Loses one stack each time it ticks and ends at 0 stacks (Burn, Chilled), instead of lasting a number of turns. Stacks are turns, not strength. */

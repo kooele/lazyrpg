@@ -2234,7 +2234,10 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     const end = battle.endPhase();
     expect(end.filter((ev) => ev.type === 'zoneHit')).toHaveLength(2);
     expect(battle.isFrozen(e)).toBe(false);
-    expect(e.statuses.find((st) => st.id === 'chilled')?.stacks).toBe(2);
+    // Steeled from the Freeze (+100 Resist): one of the two new Chills is shrugged off.
+    expect(e.statuses.find((st) => st.id === 'steeled')).toBeDefined();
+    expect(end.filter((ev) => ev.type === 'resist')).toHaveLength(1);
+    expect(e.statuses.find((st) => st.id === 'chilled')?.stacks).toBe(1);
     // Next own turn: free to move again, at -25% (2 stacks slow no more than 1; one drops off as it ends).
     battle.endPhase();
     expect(e.ap).toBe(2);
@@ -2248,7 +2251,7 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     const battle = new Battle(openMap(), [m, e], () => 0.99); // never resisted
     e.statuses.push({ id: 'chilled', name: 'Chilled', debuff: true, stacks: 2, amount: 0, turns: Infinity, tick: 'end' });
     battle.perform(m, 'freeze', { x: 4, y: 3 });
-    expect(e.statuses.map((st) => [st.id, st.turns])).toEqual([['frozen', 1]]);
+    expect(e.statuses.map((st) => [st.id, st.turns])).toEqual([['frozen', 1], ['steeled', 2]]); // Steeled: +100 Resist for 2 turns
     battle.endPhase(); // the enemy's turn: Frozen, movement AP gone
     expect(battle.isFrozen(e)).toBe(true);
     expect(e.ap).toBe(1);
