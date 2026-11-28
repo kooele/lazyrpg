@@ -32,15 +32,15 @@ describe('talent', () => {
   it('scales level growth by grade (C = 100%, S = 160%, F = 60%)', () => {
     const def = STAT_CONFIG.base.defense;
     const res = STAT_CONFIG.base.resist;
-    expect(levelStats(5)).toMatchObject({ health: 700, mana: 280, pAtk: 140, defense: def + 40, resist: res + 40 });
+    expect(levelStats(5)).toMatchObject({ health: 700, mana: 280, pAtk: 140, defense: def + 20, resist: res + 20 });
     expect(levelStats(5, all('C'))).toEqual(levelStats(5));
-    expect(levelStats(5, all('S'))).toMatchObject({ health: 820, mana: 328, pAtk: 164, mAtk: 164, defense: def + 64, resist: res + 64, movement: 16 });
-    expect(levelStats(5, all('F'))).toMatchObject({ health: 620, pAtk: 124, defense: def + 24 });
+    expect(levelStats(5, all('S'))).toMatchObject({ health: 820, mana: 328, pAtk: 164, mAtk: 164, defense: def + 32, resist: res + 32, movement: 16 });
+    expect(levelStats(5, all('F'))).toMatchObject({ health: 620, pAtk: 124, defense: def + 12 });
     expect(levelStats(1, all('S'))).toEqual(levelStats(1)); // talent only affects growth
     const c = createCharacter('T', '#3d7be0', 'sword_shield', undefined, { health: 'A', pAtk: 'D' });
     c.level = 3;
-    // Plus the Crude Leather's 75 Health and the Crude Sword and Shield's 15 P.Atk.
-    expect(deriveStats(c)).toMatchObject({ health: 500 + 140 + 75, pAtk: 100 + 16 + 15 });
+    // Plus the Crude Sword and Shield's 15 P.Atk (armor adds no Health).
+    expect(deriveStats(c)).toMatchObject({ health: 500 + 140, pAtk: 100 + 16 + 15 });
   });
 
   it('rolls grades with the configured odds', () => {

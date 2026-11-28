@@ -96,6 +96,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       def: S.optNum(o.def, `${path}.def`),
       missingHp: S.optNum(o.missingHp, `${path}.missingHp`),
       flatMagical: S.optNum(o.flatMagical, `${path}.flatMagical`),
+      ignoreDefense: S.bool(o.ignoreDefense, `${path}.ignoreDefense`) || undefined,
     };
   };
   const statuses: Record<string, StatusDef> = {};
@@ -511,7 +512,7 @@ function damageText(h: DamagePart): string {
     h.def ? `${pct(h.def)} ${STAT_INFO.defense.short}` : '',
     h.missingHp ? `${pct(h.missingHp)} of target's missing HP` : '',
     h.flatMagical ? `${Math.round(h.flatMagical)} Magical` : '',
-  ].filter(Boolean).join(' + ');
+  ].filter(Boolean).join(' + ') + (h.ignoreDefense ? ' (ignores Defense)' : '');
 }
 
 /** What a skill does, with its numbers: "100% M.Atk, Burn x1 (2 turns)". Falls back to the description. */
@@ -609,7 +610,7 @@ export function skillEffect(s: SkillDef): string {
     const onHit = [st.weaponOnHit ? `+${damageText(st.weaponOnHit)}` : '', ...(st.weaponOnHitStatus ?? []).map(statusText)].filter(Boolean).join(' and ');
     const hit = onHit ? `Weapon attacks ${onHit} per hit${st.manaPerHit ? ` (${st.manaPerHit} mana each)` : ''}`
       : st.quickCast ? 'your next Mage spell of 2 AP or Ends Turn costs 1 AP'
-        : st.weaponSwap ? `your next weapon attack is a shot: range ${tiles(st.weaponSwap.range)}, +${st.weaponSwap.pPenPct}% P.Pen, needs line of sight`
+        : st.weaponSwap ? `your next weapon attack is a shot: range ${tiles(st.weaponSwap.range)}${st.weaponSwap.pPenPct ? `, +${st.weaponSwap.pPenPct}% P.Pen` : ''}, needs line of sight`
         : st.statPct ? Object.entries(st.statPct).map(([k, v]) => `${(v ?? 0) > 0 ? '+' : ''}${pct(v ?? 0)} ${STAT_INFO[k as keyof Stats].short}`).join(', ') : st.name;
     if (st.thisTurnOnly) {
       parts.push(`Toggle: ${hit}; use again to cancel for a refund of its mana and cooldown (also refunded if the turn ends unused)`);

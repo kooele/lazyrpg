@@ -434,22 +434,65 @@ describe('Elementalist', () => {
     battle.perform(u, 'arcane_weapon', u);
     expect(u.statuses.filter((s) => s.id.endsWith('_weapon')).map((s) => s.id)).toEqual(['arcane_weapon']);
   });
+
+  it("enchantments scale with each swing's damage modifier: the extra hit, and below 100% the chance to apply", () => {
+    const magical = (events: ReturnType<Battle['perform']>) => events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' ? ev.amount : 0);
+    // Arcane Weapon on a Longbow's Direct Shot (80%): 50% x 0.8 = 40% M.Atk.
+    const bow = setup([
+      { c: hero('longbow', ['arcane_weapon'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
+    ]);
+    const [archer, target] = bow.units;
+    bow.battle.perform(archer, 'arcane_weapon', archer);
+    const mAtk = bow.battle.stat(archer, 'mAtk');
+    expect(bow.battle.previewHits(archer, SKILLS.bow_attack, target)[1]).toBe(Math.round(0.4 * mAtk));
+    expect(magical(bow.battle.perform(archer, 'bow_attack', target))).toEqual([Math.round(0.4 * mAtk)]);
+    // Double Strike swings at 100% then 50%: 50% then 25% M.Atk.
+    const ds = setup([
+      { c: hero('sword_shield', ['arcane_weapon', 'double_strike'], 'D', 3), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+    ]);
+    const [d, foe] = ds.units;
+    ds.battle.perform(d, 'arcane_weapon', d);
+    const dm = ds.battle.stat(d, 'mAtk');
+    expect(magical(ds.battle.perform(d, 'double_strike', foe))).toEqual([Math.round(0.5 * dm), Math.round(0.25 * dm)]);
+    // Fire Weapon on Quick Attack (80%): 16% M.Atk, and Burn only on a roll under 80% (before Resist, which is 0 here).
+    for (const [roll, burns] of [[0.79, true], [0.81, false]] as const) {
+      const u = makeUnit(hero('twin_daggers', ['fire_weapon'], 'F', 3), 'player', { x: 3, y: 3 });
+      const e = makeUnit(hero(), 'enemy', { x: 4, y: 3 });
+      const battle = new Battle(openMap(), [u, e], () => roll);
+      battle.perform(u, 'fire_weapon', u);
+      const events = battle.perform(u, 'quick_attack', e);
+      expect(magical(events), `roll ${roll}`).toEqual([Math.round(0.2 * 0.8 * battle.stat(u, 'mAtk'))]);
+      expect(e.statuses.some((st) => st.id === 'burn'), `roll ${roll}`).toBe(burns);
+    }
+    // A full swing (the Basic Attack) always tries, whatever the roll.
+    const u = makeUnit(hero('twin_daggers', ['fire_weapon'], 'F', 3), 'player', { x: 3, y: 3 });
+    const e = makeUnit(hero(), 'enemy', { x: 4, y: 3 });
+    const battle = new Battle(openMap(), [u, e], () => 0.99);
+    battle.perform(u, 'fire_weapon', u);
+    battle.perform(u, 'basic_attack', e);
+    expect(e.statuses.some((st) => st.id === 'burn')).toBe(true);
+  });
 });
 
 describe('Cleric', () => {
-  it('Smite: a 5-tile cross of 125% M.Atk, doubled against Evil', () => {
+  it('Smite: a 5-tile cross of 80% M.Atk that ignores Defense, x1.5 against Evil', () => {
     const { battle, units: [c, evil, plain] } = setup([
       { c: hero('staff', ['smite'], 'C', 5), team: 'player', at: { x: 1, y: 3 } },
       { c: makeEnemy('skeleton', 6, makeRng(3)), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
     ]);
     expect(battle.unitTags(evil)).toEqual(['evil']);
-    expect(skillEffect(SKILLS.smite)).toBe('5-tile cross, 125% M.Atk, x2 vs Evil');
-    const base = battle.previewHits(c, { ...SKILLS.smite, bonusVsTag: undefined }, evil)[0];
-    expect(battle.previewHits(c, SKILLS.smite, evil)[0]).toBeCloseTo(base * 2, -0.5);
+    expect(skillEffect(SKILLS.smite)).toBe('5-tile cross, 80% M.Atk (ignores Defense), x1.5 vs Evil');
+    plain.stats.defense = 200;
+    evil.stats.defense = 200;
+    const mAtk = battle.stat(c, 'mAtk');
+    expect(battle.previewHits(c, SKILLS.smite, plain)).toEqual([Math.round(0.8 * mAtk)]);
+    expect(battle.previewHits(c, SKILLS.smite, evil)).toEqual([Math.round(0.8 * 1.5 * mAtk)]);
     const events = battle.perform(c, 'smite', { x: 4, y: 3 });
-    expect(damageTo(events, plain)).toBe(Math.round(1.25 * battle.stat(c, 'mAtk')));
-    expect(damageTo(events, evil)).toBeGreaterThan(0);
+    expect(damageTo(events, plain)).toBe(Math.round(0.8 * mAtk));
+    expect(damageTo(events, evil)).toBe(Math.round(0.8 * 1.5 * mAtk));
   });
 });
 
