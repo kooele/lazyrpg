@@ -55,8 +55,10 @@ APPROACH = 3
 # fights almost never pass 20 rounds; Trolls, the grindy enemy, one more; Slimes, a swarm of soft blobs, two more
 # (shorter fights would need each one to hit harder than an Adventurer).
 EXTRA_ROUNDS = {'troll': 1, 'slime': 2}
+# Level 1-2 cells are fought at harder odds than the easy quests a 99% target makes (those run ~3 rounds shorter):
+# two more rounds at level 1, one at 2, so the quests themselves last 6 or more.
 def target_rounds(t, stage):
-    return 8 + 4 * max(0, min(1, (stage - 1) / 19)) + EXTRA_ROUNDS.get(t, 0)
+    return 8 + 4 * max(0, min(1, (stage - 1) / 19)) + EXTRA_ROUNDS.get(t, 0) + max(0, 3 - stage)
 tempo={}
 for n in names:
     d=load(n)
