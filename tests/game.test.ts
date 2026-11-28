@@ -10,7 +10,7 @@ import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
 import { bestAction, holdFirmOdds, caution, holdsFirm, planTurn, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
 import { Battle, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
-import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
+import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
 import { dist, generateMap, hasLineOfSight, passable, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
@@ -976,12 +976,24 @@ describe('enemies', () => {
     const rat1 = makeEnemy('rat', 1, makeRng(1));
     const rat2 = makeEnemy('rat', 2, makeRng(1));
     const r = ENEMIES.rat;
-    const at = (k: 'health' | 'pAtk', steps: number) => Math.round(r.stats[k] + (r.growthPerLevel[k] ?? 0) * steps + (r.growthBend[k] ?? 0) * steps * steps);
+    const at = (k: 'health' | 'pAtk', steps: number) => Math.round((r.stats[k] + (r.growthPerLevel[k] ?? 0) * steps) * (r.growthFactor[k] ?? 1) ** steps);
     expect(deriveStats(rat1)).toMatchObject({ health: r.stats.health, pAtk: r.stats.pAtk, movement: r.stats.movement });
     expect(deriveStats(rat2)).toMatchObject({ health: at('health', 1), pAtk: at('pAtk', 1) });
     expect(allSkills(rat1)).toEqual(['gnaw']);
     expect(allSkills(makeEnemy('slime', 2, makeRng(1)))).toEqual(['slam']);
     expect(allSkills(makeEnemy('slime', 3, makeRng(1)))).toEqual(['slam', 'sticky_spit']);
+  });
+
+  it('enemy stats rise steadily: Health, Defense and attack never fall from one level to the next', () => {
+    for (const [id, def] of Object.entries(ENEMIES)) {
+      for (let L = def.levels[0]; L < def.levels[1]; L++) {
+        const a = enemyLevelStats(id, L);
+        const b = enemyLevelStats(id, L + 1);
+        for (const k of ['health', 'defense', 'resist', 'pAtk', 'mAtk'] as const) expect(b[k], `${id} ${k} at ${L + 1}`).toBeGreaterThanOrEqual(a[k]);
+        // Health grows like an adventurer's: in proportion to 500 + 50 a level.
+        expect(b.health / a.health).toBeLessThan(1.11);
+      }
+    }
   });
 
   it('bandits use their own body models; monsters have monster art', () => {

@@ -74,10 +74,11 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
       if (!(STAT_KEYS as readonly string[]).includes(k)) fail(`${p}.growthPerLevel.${k}`, 'is not a stat');
       growth[k as keyof Stats] = num(v, `${p}.growthPerLevel.${k}`);
     }
-    const bend: Partial<Stats> = {};
-    for (const [k, v] of Object.entries(obj(d.growthBend ?? {}, `${p}.growthBend`))) {
-      if (!(STAT_KEYS as readonly string[]).includes(k)) fail(`${p}.growthBend.${k}`, 'is not a stat');
-      bend[k as keyof Stats] = num(v, `${p}.growthBend.${k}`);
+    const factor: Partial<Stats> = {};
+    for (const [k, v] of Object.entries(obj(d.growthFactor ?? {}, `${p}.growthFactor`))) {
+      if (!(STAT_KEYS as readonly string[]).includes(k)) fail(`${p}.growthFactor.${k}`, 'is not a stat');
+      factor[k as keyof Stats] = num(v, `${p}.growthFactor.${k}`);
+      if (factor[k as keyof Stats]! <= 0) fail(`${p}.growthFactor.${k}`, 'must be positive');
     }
     const art = obj(d.art, `${p}.art`);
     const kind = str(art.kind, `${p}.art.kind`) as MonsterKind;
@@ -116,7 +117,7 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
       art: { kind, color: typeof art.color === 'string' ? art.color : undefined, models },
       stats,
       growthPerLevel: growth,
-      growthBend: bend,
+      growthFactor: factor,
       skills,
       skillsByLevel: byLevel,
       loadouts,

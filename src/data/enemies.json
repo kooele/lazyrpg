@@ -1,5 +1,5 @@
 {
-  "_readme": "Enemy types. Each type always fights within its level range. A quest picks one type whose range contains its level as the main foe; types of the same ai category that fit join in. ai sets how the type fights: beast (acts alone, goes for the nearest target, flees when hurt), tribal (fights as a group in a loose formation, and the whole group may flee), human (fights tactically, flees from danger, surrenders when it can't escape; only humans can be taken prisoner) or evil (spirits and demons: no self-preservation, goes for kills). Past the highest range, the toughest types keep appearing at their top level. stats are at the type's lowest level; growthPerLevel is added per level above that. Resist matches each type's Defense. Stats left out (e.g. mana for monsters) are 0. skills: the first one is the basic attack (also used for opportunity attacks). skillsByLevel adds skills from that level up. Monster art is public/art/monsters/<art.kind>.svg (regenerate it with node tools/generate-art.mjs after changing art.color). Humanoid types pick a body model from art.models (bandits have their own: b1-b4) and one of their loadouts: { name, weapon, armor (optional), skills }. They get the gear's stats like Adventurers do (equipment.json) and the weapon's skills (all of them, or only the basic attack with weaponSkillUse = basic), plus the loadout's skills. gearQuality is the quality of their gear: crude (Common with equipment.json enemyGear.commonChancePerLevel per level) or an enemy-only tier like goblin (Goblin-Made). threat is how much of the encounter budget one unit uses (the budget comes from the quest: guild.json quests.<rank>.encounter x the quest's threat, whatever the size of the party). questTitle names the quests where the type is the main foe.",
+  "_readme": "Enemy types. Each type always fights within its level range. A quest picks one type whose range contains its level as the main foe; types of the same ai category that fit join in. ai sets how the type fights: beast (acts alone, goes for the nearest target, flees when hurt), tribal (fights as a group in a loose formation, and the whole group may flee), human (fights tactically, flees from danger, surrenders when it can't escape; only humans can be taken prisoner) or evil (spirits and demons: no self-preservation, goes for kills). Past the highest range, the toughest types keep appearing at their top level. stats are at the type's lowest level; growthPerLevel is added per level above that, then growthFactor multiplies per level above it (attack compounds: 1.1 = +10% a level). Health grows like an Adventurer's (in proportion to 500 + 50 a level) and Defense and Resist by an Adventurer's 10 a level; attack grows by its factor (tools/balance rebalance). Resist matches each type's Defense. Stats left out (e.g. mana for monsters) are 0. skills: the first one is the basic attack (also used for opportunity attacks). skillsByLevel adds skills from that level up. Monster art is public/art/monsters/<art.kind>.svg (regenerate it with node tools/generate-art.mjs after changing art.color). Humanoid types pick a body model from art.models (bandits have their own: b1-b4) and one of their loadouts: { name, weapon, armor (optional), skills }. They get the gear's stats like Adventurers do (equipment.json) and the weapon's skills (all of them, or only the basic attack with weaponSkillUse = basic), plus the loadout's skills. gearQuality is the quality of their gear: crude (Common with equipment.json enemyGear.commonChancePerLevel per level) or an enemy-only tier like goblin (Goblin-Made). threat is how much of the encounter budget one unit uses (the budget comes from the quest: guild.json quests.<rank>.encounter x the quest's threat, whatever the size of the party). questTitle names the quests where the type is the main foe.",
   "unitTags": {
     "_comment": "Tags an enemy type can carry (its \"tags\" list). Some skills do more against a tag (Smite: double damage vs Evil). Shown on the unit in battle.",
     "evil": { "name": "Evil", "description": "Undead and demons. Holy skills such as Smite deal double damage to them." }
@@ -31,7 +31,7 @@
       "stats": {
         "health": 313,
         "mana": 0,
-        "pAtk": 67,
+        "pAtk": 93,
         "mAtk": 0,
         "defense": 20,
         "resist": 20,
@@ -43,14 +43,12 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 689.4,
-        "pAtk": 15.3,
-        "defense": 3,
-        "resist": 3
+        "health": 31.3,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": -207.6,
-        "pAtk": 16.68
+      "growthFactor": {
+        "pAtk": 1.726
       },
       "skills": [
         "gnaw"
@@ -76,10 +74,10 @@
         "color": "#5fcf6a"
       },
       "stats": {
-        "health": 343,
+        "health": 516,
         "mana": 0,
-        "pAtk": 117,
-        "mAtk": 117,
+        "pAtk": 104,
+        "mAtk": 104,
         "defense": 40,
         "resist": 40,
         "movement": 12,
@@ -90,16 +88,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 322.8,
-        "pAtk": 95.1,
-        "mAtk": 102.7,
-        "defense": 5,
-        "resist": 5
+        "health": 51.6,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": -7.34,
-        "pAtk": -13.23,
-        "mAtk": -13.92
+      "growthFactor": {
+        "pAtk": 1.706,
+        "mAtk": 1.706
       },
       "skills": [
         "slam"
@@ -132,7 +127,7 @@
       "stats": {
         "health": 1194,
         "mana": 0,
-        "pAtk": 84,
+        "pAtk": 83,
         "mAtk": 0,
         "defense": 40,
         "resist": 40,
@@ -144,14 +139,12 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 376.7,
-        "pAtk": 26.2,
-        "defense": 5,
-        "resist": 5
+        "health": 108.5,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": -5.1,
-        "pAtk": 3.5
+      "growthFactor": {
+        "pAtk": 1.439
       },
       "skills": [
         "bite",
@@ -234,8 +227,8 @@
       "stats": {
         "health": 986,
         "mana": 260,
-        "pAtk": 77,
-        "mAtk": 62,
+        "pAtk": 71,
+        "mAtk": 57,
         "defense": 60,
         "resist": 60,
         "movement": 16,
@@ -246,17 +239,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 75.4,
-        "mana": 20,
-        "pAtk": 26.7,
-        "mAtk": 26.8,
-        "defense": 5,
-        "resist": 5
+        "health": 82.2,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": 38.88,
-        "pAtk": 3.28,
-        "mAtk": 2.6
+      "growthFactor": {
+        "pAtk": 1.438,
+        "mAtk": 1.438
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -309,10 +298,10 @@
       ],
       "gearQuality": "goblin",
       "stats": {
-        "health": 264,
+        "health": 306,
         "mana": 240,
-        "pAtk": 38,
-        "mAtk": 27,
+        "pAtk": 56,
+        "mAtk": 39,
         "defense": 36,
         "resist": 36,
         "movement": 16,
@@ -323,17 +312,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 319.3,
-        "pAtk": 19.2,
-        "mAtk": 15.9,
-        "defense": 3,
-        "resist": 3,
-        "mana": 20
+        "health": 30.6,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": -13.93,
-        "pAtk": 2.76,
-        "mAtk": 2.29
+      "growthFactor": {
+        "pAtk": 1.564,
+        "mAtk": 1.564
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -365,7 +350,7 @@
       "stats": {
         "health": 708,
         "mana": 0,
-        "pAtk": 91,
+        "pAtk": 87,
         "mAtk": 0,
         "defense": 42,
         "resist": 42,
@@ -377,14 +362,12 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": -68,
-        "pAtk": 17.8,
-        "defense": 3,
-        "resist": 3
+        "health": 54.5,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": 122.66,
-        "pAtk": 0.68
+      "growthFactor": {
+        "pAtk": 1.371
       },
       "skills": [
         "poison_bite",
@@ -436,9 +419,9 @@
       ],
       "gearQuality": "rusted",
       "stats": {
-        "health": 632,
+        "health": 745,
         "mana": 300,
-        "pAtk": 225,
+        "pAtk": 216,
         "mAtk": 70,
         "defense": 52,
         "resist": 52,
@@ -450,16 +433,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 230.8,
-        "pAtk": 37.8,
-        "mAtk": 5,
-        "defense": 3.5,
-        "resist": 3.5,
-        "mana": 20
+        "health": 53.2,
+        "defense": 10,
+        "resist": 10,
+        "mAtk": 5
       },
-      "growthBend": {
-        "health": 34.59,
-        "pAtk": 3.59
+      "growthFactor": {
+        "pAtk": 1.346
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -504,9 +484,9 @@
       ],
       "gearQuality": "orc",
       "stats": {
-        "health": 1401,
+        "health": 1570,
         "mana": 320,
-        "pAtk": 308,
+        "pAtk": 313,
         "mAtk": 96,
         "defense": 72,
         "resist": 72,
@@ -518,16 +498,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 974.6,
-        "pAtk": 6.3,
-        "mAtk": 6,
-        "defense": 4.5,
-        "resist": 4.5,
-        "mana": 20
+        "health": 98.1,
+        "defense": 10,
+        "resist": 10,
+        "mAtk": 6
       },
-      "growthBend": {
-        "health": -85.52,
-        "pAtk": 14.61
+      "growthFactor": {
+        "pAtk": 1.304
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -603,8 +580,8 @@
       "stats": {
         "health": 1493,
         "mana": 340,
-        "pAtk": 281,
-        "mAtk": 272,
+        "pAtk": 235,
+        "mAtk": 227,
         "defense": 85,
         "resist": 85,
         "movement": 16,
@@ -615,17 +592,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 139,
-        "pAtk": 13.4,
-        "mAtk": 12.8,
-        "defense": 5,
-        "resist": 5,
-        "mana": 20
+        "health": 87.8,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": -9.44,
-        "pAtk": 20.06,
-        "mAtk": 18.64
+      "growthFactor": {
+        "pAtk": 1.257,
+        "mAtk": 1.257
       },
       "weaponSkillUse": "all",
       "skills": [],
@@ -648,7 +621,7 @@
       "stats": {
         "health": 3214,
         "mana": 0,
-        "pAtk": 553,
+        "pAtk": 495,
         "mAtk": 0,
         "defense": 81,
         "resist": 81,
@@ -660,14 +633,12 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 248.7,
-        "pAtk": 63.7,
-        "defense": 4.5,
-        "resist": 4.5
+        "health": 178.6,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": 40.4,
-        "pAtk": 24.03
+      "growthFactor": {
+        "pAtk": 1.255
       },
       "skills": [
         "maul",
@@ -702,8 +673,8 @@
       "stats": {
         "health": 2231,
         "mana": 0,
-        "pAtk": 125,
-        "mAtk": 303,
+        "pAtk": 131,
+        "mAtk": 317,
         "defense": 57,
         "resist": 57,
         "movement": 20,
@@ -714,16 +685,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 325.3,
-        "pAtk": 33.5,
-        "mAtk": 81.3,
-        "defense": 3,
-        "resist": 3
+        "health": 117.4,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": 5.2,
-        "pAtk": 1.36,
-        "mAtk": 3.3
+      "growthFactor": {
+        "pAtk": 1.206,
+        "mAtk": 1.206
       },
       "skills": [
         "spectral_touch",
@@ -753,7 +721,7 @@
       "stats": {
         "health": 7802,
         "mana": 0,
-        "pAtk": 578,
+        "pAtk": 508,
         "mAtk": 110,
         "defense": 99,
         "resist": 99,
@@ -765,15 +733,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": -46.9,
-        "pAtk": 103.3,
-        "mAtk": 5,
-        "defense": 4.5,
-        "resist": 4.5
+        "health": 354.6,
+        "defense": 10,
+        "resist": 10,
+        "mAtk": 5
       },
-      "growthBend": {
-        "health": 16.77,
-        "pAtk": 1.89
+      "growthFactor": {
+        "pAtk": 1.093
       },
       "skills": [
         "club",
@@ -852,8 +818,8 @@
       "stats": {
         "health": 2606,
         "mana": 460,
-        "pAtk": 568,
-        "mAtk": 568,
+        "pAtk": 540,
+        "mAtk": 540,
         "defense": 115,
         "resist": 115,
         "movement": 16,
@@ -864,17 +830,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": -66,
-        "pAtk": 130.8,
-        "mAtk": 130.8,
-        "defense": 5,
-        "resist": 5,
-        "mana": 20
+        "health": 113.3,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": 4.36,
-        "pAtk": 1,
-        "mAtk": 1
+      "growthFactor": {
+        "pAtk": 1.067,
+        "mAtk": 1.067
       },
       "weaponSkillUse": "all",
       "skills": [],
@@ -897,7 +859,7 @@
       "stats": {
         "health": 6081,
         "mana": 0,
-        "pAtk": 786,
+        "pAtk": 794,
         "mAtk": 240,
         "defense": 108,
         "resist": 108,
@@ -909,15 +871,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 292.4,
-        "pAtk": 112.5,
-        "mAtk": 10,
-        "defense": 4.5,
-        "resist": 4.5
+        "health": 253.4,
+        "defense": 10,
+        "resist": 10,
+        "mAtk": 10
       },
-      "growthBend": {
-        "health": -13.19,
-        "pAtk": 2.39
+      "growthFactor": {
+        "pAtk": 1.062
       },
       "skills": [
         "wyvern_bite",
@@ -948,8 +908,8 @@
       "stats": {
         "health": 5668,
         "mana": 0,
-        "pAtk": 818,
-        "mAtk": 792,
+        "pAtk": 832,
+        "mAtk": 806,
         "defense": 125,
         "resist": 125,
         "movement": 20,
@@ -960,16 +920,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 49.1,
-        "pAtk": 141.2,
-        "mAtk": 133.4,
-        "defense": 5,
-        "resist": 5
+        "health": 226.7,
+        "defense": 10,
+        "resist": 10
       },
-      "growthBend": {
-        "health": 2.51,
-        "pAtk": 1.48,
-        "mAtk": 1.53
+      "growthFactor": {
+        "pAtk": 1.059,
+        "mAtk": 1.059
       },
       "skills": [
         "demon_claw",

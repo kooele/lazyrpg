@@ -512,10 +512,11 @@ export interface EnemyDef {
   stats: Stats;
   growthPerLevel: Partial<Stats>;
   /**
-   * A bend in the growth line: added x (levels above the lowest)^2 (balance tuning, tools/balance), so a type's
-   * stats can follow the party's strength across a wide level range. Missing = a straight line.
+   * Compound growth: the stat is multiplied by this for every level above the lowest (1.1 = +10% a level), after
+   * growthPerLevel is added. Attack grows this way (balance tuning, tools/balance), to keep up with an adventurer's
+   * Health stretched by a Defense that grows every level. Missing = 1.
    */
-  growthBend: Partial<Stats>;
+  growthFactor: Partial<Stats>;
   /** First skill = basic attack (for human types with a weapon, the weapon's basic attack comes first). */
   skills: string[];
   skillsByLevel: Record<number, string[]>;

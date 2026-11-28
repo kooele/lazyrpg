@@ -49,13 +49,23 @@ target), `--plan levels` (the expected party of each level against quests at its
 `tools/balance/iterate.sh <first> <iterations> [seeds]` loops: simulate each type alone (`--plan types`), fit the
 curve, a power factor per type and level and a tempo per type and level (`fitfac.py`), then rescale the stats
 (`rebalance.sim.ts`): at every level of each type's range, the expected party should score `targets.json` (99% at
-level 1, 70% at 5, 60% at 10, 50% at 20) against the type's usual group; base stats, `growthPerLevel` and a
-`growthBend` are fitted by least squares. Health is traded against attack (same value) so fights average about 10
-rounds early and 11 late (Trolls 14). Limits: more of the strength goes into attack late (`attackShare`); M.Atk that
-only heals stays at its original value; the tempo stays within ×0.4–×2.5 of each type's original Health-to-attack
-balance (`enemies.orig.json`); one basic hit takes at most 35% of the frailest reference Adventurer's effective
-Health; corrections are damped (`BALANCE_GAIN`, 0.6). After the loop, copy the last fit's `a`, `b` into
-`strength.winCurve`, then run `skulls` and `campaign`.
+level 1, 70% at 5, 60% at 10, 50% at 20) against the type's usual group. Each type's stats follow two rules, so they
+rise steadily:
+
+- **Health** grows like an Adventurer's (C talent: in proportion to 500 + 50 a level), **Defense and Resist** by an
+  Adventurer's 10 a level. The type's lowest-level Health sets how long its fights last: the fit's tempo moves it so
+  fights average about 10 rounds early and 11 late (Trolls 14).
+- **Attack** (P.Atk, and M.Atk that deals damage) compounds by `growthFactor` a level, to keep up with Adventurers'
+  Health stretched by Defense that grows every level. It's solved at every level and fitted as a straight line in
+  log space, drawn toward the factor of types at the same levels (`PRIOR`), so short ranges don't wander. Early
+  types grow faster (about ×1.6 a level at level 1, ×1.3 at 10, ×1.05 at 20): the party's strength grows fastest early.
+
+A smooth curve can't follow two steps in the targets: level 1's 99% (then about 90% at level 2) and the expected
+party growing from 3 to 4 members at level 8 (5 at 13). The fit splits the difference, and quest generation sizes
+groups by modelled power, so a type that's a bit strong at a level just comes in smaller groups. Limits: M.Atk that
+only heals stays at its original value; one basic hit takes at most 35% of the frailest reference Adventurer's
+effective Health (a type over it gets more Health and less attack); corrections are damped (`BALANCE_GAIN`, 0.6).
+After the loop, copy the last fit's `a`, `b` into `strength.winCurve`, then run `skulls` and `campaign`.
 
 ## Last calibration
 
