@@ -131,6 +131,8 @@ export interface GuildConfig {
   schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; oddJobsGold: number; dayOffMorale: number; marketplaceItemsPerDay: number };
   /** Price multiplier from talent: max(min, 1 + weight x (average growth rate - 1)). */
   mercenary: { feePerLevel: number; cutBase: number; cutPerLevel: number };
+  /** Renown companions want before they'll sign (see guild.json hiring). */
+  hiring: { hardShare: number; maxPremium: number; patienceAboveRank: number };
   companion: {
     wageBase: number;
     wagePerLevel: number;
@@ -398,6 +400,14 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
     },
     mercenary: numbers(d.mercenary, 'mercenary', ['feePerLevel', 'cutBase', 'cutPerLevel']),
+    hiring: (() => {
+      const h = obj(d.hiring ?? {}, 'hiring');
+      return {
+        hardShare: num(h.hardShare ?? 0, 'hiring.hardShare', 0, 1),
+        maxPremium: num(h.maxPremium ?? 0, 'hiring.maxPremium', 0, 10),
+        patienceAboveRank: num(h.patienceAboveRank ?? 0, 'hiring.patienceAboveRank', 0, 10),
+      };
+    })(),
     companion: {
       ...numbers<Omit<GuildConfig['companion'], 'terms' | 'termDemand' | 'expectedWeeklyLoot' | 'relationshipUnpaid'>>(c, 'companion',
         ['wageBase', 'wagePerLevel', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),

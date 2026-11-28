@@ -168,6 +168,9 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('Party Members', 'Companion Expectations',
     `A companion candidate wants a total of about ${K.wageBase} + ${K.wagePerLevel} × level × talent gold a week, raised by greed and a little more for short contracts.\n\n`
     + `Everything in your offer counts toward that total: base pay, the loot cut and food & lodging. Food & lodging is worth what their expected food and inn would cost you (${n((food(adventurerQ) + night(adventurerQ)) * 7)} a week), and a loot cut is worth that share of what a party of your rank usually earns. So a loot cut or food & lodging lowers the base pay they need.`);
+  add('Party Members', 'Renown and Hiring',
+    `Companion candidates want a party of standing: the renown at which a party reaches their own rank (${(['C', 'B', 'A', 'S'] as const).map((r) => `${r}-rank adventurers ${G.ranks.renown[r]}`).join(', ')}; D-rank adventurers join anyone). A party short of it pays a renown premium on top of their usual demand, up to +${pct(G.hiring.maxPremium)} at ${pct(G.hiring.hardShare)} of it, falling evenly to nothing at the full amount. Below ${pct(G.hiring.hardShare)} they won't sign at all. An adventurer whose rank is above your party's also hears ${G.hiring.patienceAboveRank} fewer offer${G.hiring.patienceAboveRank === 1 ? '' : 's'}.\n\n`
+    + `Renewals, mercenaries and slaves aren't affected.`);
   add('Party Members', 'Negotiation',
     `An offer close to what a candidate wants gets a counter-offer; a low one offends them. Each rejected offer uses up patience (counters cost 1, insults 2); a companion renewing has 1 more patience for every ${G.companion.patiencePerRelationship} relationship. Once it runs out they walk away and won't talk to you for a week.`);
   add('Party Members', 'Contracts and Renewal',

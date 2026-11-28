@@ -1687,6 +1687,29 @@ describe('negotiation patience and hall gear', () => {
     expect(maxPatience(95)).toBe(base + 3);
   });
 
+  it('candidates want renown: refuse below a quarter of their rank threshold, ask a premium up to it', async () => {
+    const { renownWanted, renownRequired, renownPremium, hirePatience, companionDemand } = await import('../src/game/contracts');
+    // D-rank adventurers join anyone.
+    expect(renownWanted(3)).toBe(0);
+    expect(renownPremium(3, 0)).toBe(0);
+    // A B-rank adventurer (level 11) wants the B threshold; below a quarter of it, no.
+    const want = GUILD.ranks.renown.B;
+    const need = renownRequired(11);
+    expect(renownWanted(11)).toBe(want);
+    expect(need).toBe(Math.round(want * GUILD.hiring.hardShare / 5) * 5);
+    expect(renownPremium(11, need - 1)).toBeNull();
+    expect(renownPremium(11, need)).toBeCloseTo(GUILD.hiring.maxPremium);
+    expect(renownPremium(11, (need + want) / 2)).toBeCloseTo(GUILD.hiring.maxPremium / 2);
+    expect(renownPremium(11, want)).toBe(0);
+    expect(renownPremium(11, want * 3)).toBe(0);
+    // The premium raises the demand.
+    expect(companionDemand(11, 1, 4, 0, 1, 0.5)).toBeCloseTo(companionDemand(11, 1, 4) * 1.5);
+    // One fewer offer for an adventurer above the party's rank.
+    expect(hirePatience(11, 'C')).toBe(GUILD.companion.patience - GUILD.hiring.patienceAboveRank);
+    expect(hirePatience(11, 'B')).toBe(GUILD.companion.patience);
+    expect(hirePatience(3, 'D')).toBe(GUILD.companion.patience);
+  });
+
   it('guild hall adventurers bring better gear at higher levels (10% / 4% / 1.6% a level for Common / Fine / Masterwork)', async () => {
     const { randomAdventurer } = await import('../src/game/people');
     const rng = makeRng(4);

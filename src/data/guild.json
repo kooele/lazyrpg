@@ -145,6 +145,12 @@
     "releaseMinWeeks": 1,
     "releaseShareOfRemaining": 0.5
   },
+  "hiring": {
+    "_comment": "Companions want a party of standing: the renown of their own adventurer rank's threshold (ranks.renown; D adventurers none). A party with less than hardShare of it can't hire them (renewals and mercenaries aren't affected). Between that and the full threshold they ask more: up to maxPremium more (1 = double) at the hard line, falling evenly to nothing at the threshold. An adventurer whose rank is above the party's also hears patienceAboveRank fewer offers (at least 1).",
+    "hardShare": 0.25,
+    "maxPremium": 1,
+    "patienceAboveRank": 1
+  },
   "slave": {
     "priceBase": 500,
     "pricePerLevel": 100,

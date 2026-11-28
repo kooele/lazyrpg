@@ -4,7 +4,7 @@ import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import type { FreeAdventurer, Quest } from '../data/types';
 import { acceptQuest, canTakeQuest, lineupMembers, toggleLineup } from '../game/city';
-import { joinParty, mercenaryRates, rosterFull, talentPriceFactor } from '../game/contracts';
+import { joinParty, mercenaryRates, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { dangerRating, expectedEnemies, payRating } from '../game/board';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
@@ -285,10 +285,13 @@ export class GuildScene extends Phaser.Scene {
     row.add(text(this, 392, 64, 'Fee paid now; a bigger cut is taken from the reward.', { fontSize: '11px', color: COLORS.dim }));
     row.add(text(this, 668, 8, 'Companion (permanent)', { fontSize: '12px', color: COLORS.dim }));
     const sulking = a.refusedUntil > state.day;
-    row.add(button(this, 668, 28, 220, 32, sulking ? `Won't Talk Until Day ${a.refusedUntil}` : 'Negotiate a Contract', () => {
+    const premium = renownPremium(c.level, state.renown);
+    const label = premium === null ? `Needs ${renownRequired(c.level)} Renown` : sulking ? `Won't Talk Until Day ${a.refusedUntil}` : 'Negotiate a Contract';
+    row.add(button(this, 668, 28, 220, 32, label, () => {
       if (rosterFull(state)) return toast(this, `Your party is full (${GUILD.maxRoster}).`, COLORS.bad);
       this.scene.start('Negotiate', { mode: 'hire', id: c.id });
-    }, { fontSize: 12, enabled: !sulking }));
+    }, { fontSize: 12, enabled: !sulking && premium !== null }));
+    if (premium) row.add(text(this, 668, 64, `Asks +${Math.round(premium * 100)}% (low renown for them)`, { fontSize: '11px', color: COLORS.dim }));
     return { obj: row, height: 84 };
   }
 

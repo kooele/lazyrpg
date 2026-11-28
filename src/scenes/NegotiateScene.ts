@@ -6,6 +6,7 @@ import { TALENT_COLORS, talentOf, talentStats } from '../game/talent';
 import { renewContract, toggleLineup } from '../game/city';
 import {
   companionContract, evaluateOffer, talentPriceFactor, foodLodgingWeekly, isCompanion, joinParty, leaveParty, lootValue, maxPatience, openingTerms, patienceCost, rosterFull,
+  hirePatience, renownPremium, renownRequired, renownWanted,
   type CompanionContract,
 } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
@@ -52,8 +53,12 @@ export class NegotiateScene extends Phaser.Scene {
       this.terms = { basePay: k.basePay, lootPct: k.lootPct, foodLodging: k.foodLodging, termWeeks: k.termWeeks };
       this.talk = [`${who.character.name}: "My contract is up. Let's talk about what comes next."`];
     } else {
-      this.terms = openingTerms(who.character.level, who.greed, state.rank, 0, talentPriceFactor(who.character));
+      this.terms = openingTerms(who.character.level, who.greed, state.rank, 0, talentPriceFactor(who.character), this.premium());
       this.talk = [`${who.character.name}: "Looking for a companion, are you? Let's hear your offer."`];
+      if (renownPremium(who.character.level, state.renown) === null) {
+        this.talk = [`${who.character.name}: "Come back when people have heard of you. ${renownRequired(who.character.level)} renown, at least."`];
+        this.done = true;
+      }
     }
   }
 
@@ -71,7 +76,20 @@ export class NegotiateScene extends Phaser.Scene {
 
   private patience(): number {
     const w = this.who();
-    return this.mode === 'hire' ? (w?.free?.patience ?? 0) : this.renewPatience;
+    if (this.mode !== 'hire') return this.renewPatience;
+    return w?.free ? Math.min(w.free.patience, this.maxPatience()) : 0;
+  }
+
+  /** The most offers they'll hear: fewer from a party below their rank when hiring; more with a good relationship on renewal. */
+  private maxPatience(): number {
+    const w = this.who();
+    return this.mode === 'hire' ? hirePatience(w?.character.level ?? 1, requireState().rank) : maxPatience(w?.relationship);
+  }
+
+  /** The renown premium a candidate asks on top (hiring only; renewals are exempt). */
+  private premium(): number {
+    const w = this.who();
+    return this.mode === 'hire' && w ? renownPremium(w.character.level, requireState().renown) ?? 0 : 0;
   }
 
   create(): void {
@@ -125,6 +143,14 @@ export class NegotiateScene extends Phaser.Scene {
       g.fillStyle(0xe05a9b).fillRect(30, 372, 2.72 * who.relationship, 10);
       text(this, 30, 386, `Quests together raise it. A good relationship lowers what they ask on renewal, and gives them 1 more patience per ${GUILD.companion.patiencePerRelationship}.`, { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 272 } });
     }
+    if (this.mode === 'hire') {
+      const pr = this.premium();
+      const want = renownWanted(c.level);
+      text(this, 30, 350, `Renown Premium: ${pr > 0 ? `+${Math.round(pr * 100)}%` : 'None'}`, { fontSize: '14px', color: pr > 0 ? COLORS.bad : COLORS.text });
+      text(this, 30, 372, want > 0
+        ? `They want ${want} renown (you have ${Math.round(state.renown)}); below ${renownRequired(c.level)} they won't sign.${hirePatience(c.level, state.rank) < GUILD.companion.patience ? ' Above your rank, they hear fewer offers.' : ''}`
+        : 'D-rank adventurers join any party at their usual pay.', { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 272 } });
+    }
     text(this, 30, 420, 'How They Value Things', { fontSize: '13px', color: COLORS.dim });
     text(this, 30, 440, [
       `Food & Lodging: ${foodLodgingWeekly()} Gold/Week (common food and an inn, as adventurers expect)`,
@@ -133,7 +159,7 @@ export class NegotiateScene extends Phaser.Scene {
       'Longer terms: they ask a bit less per week.',
     ].join('\n'), { fontSize: '12px', lineSpacing: 3, wordWrap: { width: 272 } });
     const p = this.patience();
-    text(this, 30, 528, `Patience: ${'●'.repeat(Math.max(0, p))}${'○'.repeat(Math.max(0, maxPatience(who.relationship) - p))}`, { fontSize: '16px', color: p > 1 ? COLORS.text : COLORS.bad });
+    text(this, 30, 528, `Patience: ${'●'.repeat(Math.max(0, p))}${'○'.repeat(Math.max(0, this.maxPatience() - p))}`, { fontSize: '16px', color: p > 1 ? COLORS.text : COLORS.bad });
 
     // ---- middle: terms ----
     const X = 332;
@@ -186,7 +212,7 @@ export class NegotiateScene extends Phaser.Scene {
     if (!who || this.done) return;
     const t = this.terms;
     this.talk.push(`You offer ${t.basePay} gold a week, ${t.lootPct}% of rewards, food & lodging ${t.foodLodging ? 'included' : 'not included'}, for ${t.termWeeks} weeks.`);
-    const res = evaluateOffer({ name: who.character.name, level: who.character.level, greed: who.greed, relationship: who.relationship, patience: this.patience(), talent: talentPriceFactor(who.character) }, t, state.rank);
+    const res = evaluateOffer({ name: who.character.name, level: who.character.level, greed: who.greed, relationship: who.relationship, patience: this.patience(), talent: talentPriceFactor(who.character), premium: this.premium() }, t, state.rank);
     this.talk.push(res.message);
     const cost = patienceCost(res);
     if (res.verdict === 'accept') {
@@ -205,7 +231,7 @@ export class NegotiateScene extends Phaser.Scene {
       }
       markDirty();
     } else if (this.mode === 'hire' && who.free) {
-      who.free.patience = Math.max(0, who.free.patience - cost);
+      who.free.patience = Math.max(0, this.patience() - cost);
       if (res.verdict === 'walkout') {
         who.free.patience = 0;
         who.free.refusedUntil = state.day + 7;
