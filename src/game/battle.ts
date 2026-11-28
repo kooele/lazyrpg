@@ -293,6 +293,14 @@ function swingModifier(hits: DamagePart[] | undefined): number {
 }
 
 /**
+ * The mana a weapon on-hit effect (Arcane Weapon) costs for one swing: its manaPerHit scaled by the swing's damage
+ * modifier, like its hit (a 50% counter pays half, a 150% Power Strike half again), rounded to whole mana.
+ */
+export function procCost(manaPerHit: number | undefined, mod: number): number {
+  return Math.round((manaPerHit ?? 0) * mod);
+}
+
+/**
  * How many times a status's effect applies. Stacking statuses (Poison) hit harder per stack; decaying ones
  * (Burn, Chilled) don't: their stacks are turns left and progress toward the 3rd stack.
  */
@@ -2474,14 +2482,15 @@ export class Battle {
   /**
    * A weapon attack landed on `t` (one per swing): each active on-hit effect adds its hit, paying its mana.
    * Without the mana for it, the effect switches off. `mod`: the swing's damage modifier (see swingModifier): it
-   * scales the extra hit and the chance to apply the effect's statuses (at most 100%, before Resist).
+   * scales the extra hit, its mana (procCost) and the chance to apply the effect's statuses (at most 100%, before
+   * Resist).
    */
   private weaponProcs(u: Unit, t: Unit, cause: DamageCause, projectile = false, mod = 1): BattleEvent[] {
     const events: BattleEvent[] = [];
     for (const s of this.weaponOnHits(u)) {
       if (!t.alive || !u.alive) break;
       const def = STATUSES[s.id];
-      const cost = def.manaPerHit ?? 0;
+      const cost = procCost(def.manaPerHit, mod);
       if (u.mp < cost) {
         events.push(this.toggleOff(u, s.id, 'mana'));
         continue;
@@ -2504,8 +2513,9 @@ export class Battle {
     for (const mod of swings) {
       for (const s of this.weaponOnHits(u)) {
         const def = STATUSES[s.id];
-        if (mp < (def.manaPerHit ?? 0) || !def.weaponOnHit) continue;
-        mp -= def.manaPerHit ?? 0;
+        const cost = procCost(def.manaPerHit, mod);
+        if (mp < cost || !def.weaponOnHit) continue;
+        mp -= cost;
         out.push(scaleHits([def.weaponOnHit], mod)[0]);
       }
     }
