@@ -22,16 +22,16 @@
         3
       ],
       "threat": 0.5,
-      "power": 0.936,
+      "power": 0.928,
       "group": 2,
       "art": {
         "kind": "rat",
         "color": "#8a7a70"
       },
       "stats": {
-        "health": 313,
+        "health": 499,
         "mana": 0,
-        "pAtk": 93,
+        "pAtk": 54,
         "mAtk": 0,
         "defense": 20,
         "resist": 20,
@@ -43,12 +43,12 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 31.3,
+        "health": 49.9,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.726
+        "pAtk": 1.893
       },
       "skills": [
         "gnaw"
@@ -67,17 +67,17 @@
         4
       ],
       "threat": 0.75,
-      "power": 0.777,
+      "power": 0.776,
       "group": 2.25,
       "art": {
         "kind": "slime",
         "color": "#5fcf6a"
       },
       "stats": {
-        "health": 516,
+        "health": 578,
         "mana": 0,
-        "pAtk": 104,
-        "mAtk": 104,
+        "pAtk": 83,
+        "mAtk": 83,
         "defense": 40,
         "resist": 40,
         "movement": 12,
@@ -88,13 +88,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 51.6,
+        "health": 57.8,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.706,
-        "mAtk": 1.706
+        "pAtk": 1.836,
+        "mAtk": 1.836
       },
       "skills": [
         "slam"
@@ -118,16 +118,16 @@
         6
       ],
       "threat": 1,
-      "power": 0.936,
+      "power": 0.918,
       "group": 3,
       "art": {
         "kind": "wolf",
         "color": "#7f8ea3"
       },
       "stats": {
-        "health": 1194,
+        "health": 1391,
         "mana": 0,
-        "pAtk": 83,
+        "pAtk": 69,
         "mAtk": 0,
         "defense": 40,
         "resist": 40,
@@ -139,12 +139,12 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 108.5,
+        "health": 126.5,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.439
+        "pAtk": 1.511
       },
       "skills": [
         "bite",
@@ -169,7 +169,7 @@
         8
       ],
       "threat": 1.3,
-      "power": 1.009,
+      "power": 0.985,
       "group": 3.9,
       "art": {
         "kind": "human",
@@ -225,10 +225,10 @@
         }
       ],
       "stats": {
-        "health": 986,
+        "health": 1117,
         "mana": 260,
-        "pAtk": 71,
-        "mAtk": 57,
+        "pAtk": 60,
+        "mAtk": 48,
         "defense": 60,
         "resist": 60,
         "movement": 16,
@@ -239,13 +239,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 82.2,
+        "health": 93.1,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.438,
-        "mAtk": 1.438
+        "pAtk": 1.496,
+        "mAtk": 1.496
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -265,7 +265,7 @@
         7
       ],
       "threat": 0.6,
-      "power": 1.067,
+      "power": 1.048,
       "group": 3,
       "art": {
         "kind": "human",
@@ -298,10 +298,10 @@
       ],
       "gearQuality": "goblin",
       "stats": {
-        "health": 306,
+        "health": 620,
         "mana": 240,
-        "pAtk": 56,
-        "mAtk": 39,
+        "pAtk": 19,
+        "mAtk": 12,
         "defense": 36,
         "resist": 36,
         "movement": 16,
@@ -312,13 +312,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 30.6,
+        "health": 62,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.564,
-        "mAtk": 1.564
+        "pAtk": 1.745,
+        "mAtk": 1.745
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -341,16 +341,16 @@
         9
       ],
       "threat": 0.8,
-      "power": 1.318,
+      "power": 1.453,
       "group": 4,
       "art": {
         "kind": "spider",
         "color": "#5a4a6a"
       },
       "stats": {
-        "health": 708,
+        "health": 1126,
         "mana": 0,
-        "pAtk": 87,
+        "pAtk": 31,
         "mAtk": 0,
         "defense": 42,
         "resist": 42,
@@ -362,12 +362,12 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 54.5,
+        "health": 86.6,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.371
+        "pAtk": 1.632
       },
       "skills": [
         "poison_bite",
@@ -388,7 +388,7 @@
         11
       ],
       "threat": 0.8,
-      "power": 0.981,
+      "power": 1.015,
       "group": 4.8,
       "art": {
         "kind": "human",
@@ -419,9 +419,9 @@
       ],
       "gearQuality": "rusted",
       "stats": {
-        "health": 745,
+        "health": 1277,
         "mana": 300,
-        "pAtk": 216,
+        "pAtk": 98,
         "mAtk": 70,
         "defense": 52,
         "resist": 52,
@@ -433,13 +433,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 53.2,
+        "health": 91.2,
         "defense": 10,
         "resist": 10,
         "mAtk": 5
       },
       "growthFactor": {
-        "pAtk": 1.346
+        "pAtk": 1.467
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -457,7 +457,7 @@
         13
       ],
       "threat": 1.1,
-      "power": 0.938,
+      "power": 0.947,
       "group": 5.5,
       "art": {
         "kind": "human",
@@ -484,9 +484,9 @@
       ],
       "gearQuality": "orc",
       "stats": {
-        "health": 1570,
+        "health": 2423,
         "mana": 320,
-        "pAtk": 313,
+        "pAtk": 184,
         "mAtk": 96,
         "defense": 72,
         "resist": 72,
@@ -498,13 +498,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 98.1,
+        "health": 151.4,
         "defense": 10,
         "resist": 10,
         "mAtk": 6
       },
       "growthFactor": {
-        "pAtk": 1.304
+        "pAtk": 1.362
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -527,7 +527,7 @@
         14
       ],
       "threat": 1.4,
-      "power": 1.01,
+      "power": 1.018,
       "group": 5.6,
       "art": {
         "kind": "human"
@@ -578,10 +578,10 @@
         }
       ],
       "stats": {
-        "health": 1493,
+        "health": 1473,
         "mana": 340,
-        "pAtk": 235,
-        "mAtk": 227,
+        "pAtk": 245,
+        "mAtk": 236,
         "defense": 85,
         "resist": 85,
         "movement": 16,
@@ -592,13 +592,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 87.8,
+        "health": 86.7,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.257,
-        "mAtk": 1.257
+        "pAtk": 1.262,
+        "mAtk": 1.262
       },
       "weaponSkillUse": "all",
       "skills": [],
@@ -612,16 +612,16 @@
         14
       ],
       "threat": 1.4,
-      "power": 0.822,
+      "power": 0.841,
       "group": 5.6,
       "art": {
         "kind": "bear",
         "color": "#7a5a42"
       },
       "stats": {
-        "health": 3214,
+        "health": 3429,
         "mana": 0,
-        "pAtk": 495,
+        "pAtk": 443,
         "mAtk": 0,
         "defense": 81,
         "resist": 81,
@@ -633,12 +633,12 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 178.6,
+        "health": 190.5,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.255
+        "pAtk": 1.282
       },
       "skills": [
         "maul",
@@ -664,17 +664,17 @@
         16
       ],
       "threat": 1.1,
-      "power": 1.204,
+      "power": 1.171,
       "group": 6.6,
       "art": {
         "kind": "wraith",
         "color": "#6a7a9a"
       },
       "stats": {
-        "health": 2231,
+        "health": 2437,
         "mana": 0,
-        "pAtk": 131,
-        "mAtk": 317,
+        "pAtk": 126,
+        "mAtk": 305,
         "defense": 57,
         "resist": 57,
         "movement": 20,
@@ -685,13 +685,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 117.4,
+        "health": 128.2,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.206,
-        "mAtk": 1.206
+        "pAtk": 1.23,
+        "mAtk": 1.23
       },
       "skills": [
         "spectral_touch",
@@ -712,16 +712,16 @@
         20
       ],
       "threat": 1.6,
-      "power": 1.067,
+      "power": 1.056,
       "group": 6.4,
       "art": {
         "kind": "troll",
         "color": "#6a8a6a"
       },
       "stats": {
-        "health": 7802,
+        "health": 6323,
         "mana": 0,
-        "pAtk": 508,
+        "pAtk": 702,
         "mAtk": 110,
         "defense": 99,
         "resist": 99,
@@ -733,13 +733,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 354.6,
+        "health": 287.4,
         "defense": 10,
         "resist": 10,
         "mAtk": 5
       },
       "growthFactor": {
-        "pAtk": 1.093
+        "pAtk": 1.082
       },
       "skills": [
         "club",
@@ -760,7 +760,7 @@
         25
       ],
       "threat": 1.8,
-      "power": 1.056,
+      "power": 1.032,
       "group": 7.2,
       "art": {
         "kind": "human"
@@ -816,10 +816,10 @@
         }
       ],
       "stats": {
-        "health": 2606,
+        "health": 1994,
         "mana": 460,
-        "pAtk": 540,
-        "mAtk": 540,
+        "pAtk": 797,
+        "mAtk": 797,
         "defense": 115,
         "resist": 115,
         "movement": 16,
@@ -830,13 +830,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 113.3,
+        "health": 86.7,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.067,
-        "mAtk": 1.067
+        "pAtk": 1.063,
+        "mAtk": 1.063
       },
       "weaponSkillUse": "all",
       "skills": [],
@@ -850,16 +850,16 @@
         25
       ],
       "threat": 1.5,
-      "power": 0.984,
+      "power": 0.943,
       "group": 7.5,
       "art": {
         "kind": "wyvern",
         "color": "#4f7a6a"
       },
       "stats": {
-        "health": 6081,
+        "health": 5071,
         "mana": 0,
-        "pAtk": 794,
+        "pAtk": 1087,
         "mAtk": 240,
         "defense": 108,
         "resist": 108,
@@ -871,7 +871,7 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 253.4,
+        "health": 211.3,
         "defense": 10,
         "resist": 10,
         "mAtk": 10
@@ -899,17 +899,17 @@
         25
       ],
       "threat": 2,
-      "power": 1.248,
+      "power": 1.251,
       "group": 8,
       "art": {
         "kind": "demon",
         "color": "#a83a32"
       },
       "stats": {
-        "health": 5668,
+        "health": 4964,
         "mana": 0,
-        "pAtk": 832,
-        "mAtk": 806,
+        "pAtk": 1042,
+        "mAtk": 1010,
         "defense": 125,
         "resist": 125,
         "movement": 20,
@@ -920,13 +920,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 226.7,
+        "health": 198.6,
         "defense": 10,
         "resist": 10
       },
       "growthFactor": {
-        "pAtk": 1.059,
-        "mAtk": 1.059
+        "pAtk": 1.051,
+        "mAtk": 1.051
       },
       "skills": [
         "demon_claw",
