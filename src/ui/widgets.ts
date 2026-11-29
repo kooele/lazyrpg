@@ -746,19 +746,20 @@ export class ScrollList {
 
 /** Monster art is a wider 96x80 SVG canvas (feet at y = 76), drawn facing right. */
 export const MONSTER_W = 96;
-export const monsterKey = (kind: string) => `monster-${kind}`;
+/** Each monster type has its own sprite (public/art/monsters/<type id>.svg): its art.kind in its own colors. */
+export const monsterKey = (type: string) => `monster-${type}`;
 
 /**
  * A monster enemy (rat, slime, wolf) on a red-rimmed enemy base, facing left.
  * `height` is the same full art height human units use.
  */
-export function monsterFigure(scene: Phaser.Scene, x: number, feetY: number, height: number, kind: string): Phaser.GameObjects.Container {
+export function monsterFigure(scene: Phaser.Scene, x: number, feetY: number, height: number, type: string): Phaser.GameObjects.Container {
   const kb = height / ART_H;
   const parts: Phaser.GameObjects.GameObject[] = [baseImage(scene, {
     color: hex('#c0392b'), rim: 0x2a0a0a, w: 34 * kb, h: 12 * kb,
     shadowW: 36 * kb, shadowH: 14 * kb, shadowDy: 1.5 * kb, line: Math.max(1.5, 2 * kb),
   })];
-  const key = monsterKey(kind);
+  const key = monsterKey(type);
   if (scene.textures.exists(key)) {
     // Creatures only use the lower part of the canvas, so they're drawn a little larger than people.
     const h = height * 1.25;

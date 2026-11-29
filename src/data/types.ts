@@ -178,6 +178,13 @@ export interface StatusDef {
   maxStacks?: number;
   /** What a stack past `maxStacks` becomes (Chilled -> Frozen), and for how many turns. */
   overflow?: { status: string; turns: number };
+  /**
+   * Gained, for `turns`, whenever a stacking status overflows on the unit (Burn's Explosion, Chilled's Freeze), so
+   * the next one is harder to land (Steeled: +100 Resist).
+   */
+  overflowGuard?: { turns: number };
+  /** Each application is its own entry with its own timer: they add up and run out one by one, never refreshed (Steeled). */
+  separate?: boolean;
   /** Can't move (walk, Dash, Movement skills) and loses its movement AP at the start of its turn. */
   frozen?: boolean;
   /** Loses one stack each time it ticks and ends at 0 stacks (Burn, Chilled), instead of lasting a number of turns. Stacks are turns, not strength. */
@@ -508,11 +515,16 @@ export interface EnemyDef {
    * whatever its skulls (see board.ts makeQuest).
    */
   group: number;
+  /**
+   * Its usual group grows by this a level above its lowest (1.1 = 10% more enemies a level; see usualGroup), so it
+   * keeps up through numbers rather than stats. Missing = 1.
+   */
+  groupGrowth: number;
   /** How it fights. */
   ai: EnemyAi;
   /** Name of quests where this type is the main foe ("Wolf Pack"). */
   questTitle: string;
-  /** Monsters: public/art/monsters/<kind>.svg (color is used by tools/generate-art.mjs).
+  /** Monsters: public/art/monsters/<type id>.svg, drawn as `kind` in `color` (tools/generate-art.mjs).
    *  Humans: body models to pick from (default: the adventurer models). */
   art: { kind: MonsterKind; color?: string; models?: UnitModel[] };
   /** Stats at the lowest level. */

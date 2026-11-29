@@ -207,7 +207,7 @@ export function acceptQuest(state: GameState, questId: string): string | null {
   return null;
 }
 
-/** A quest's XP pool from its danger D in skulls (dangerRating, 0.5-10): xp.pool a x D^2 + b x D + c (300 at half a skull, 1440 at ten). */
+/** A quest's XP pool from its danger D in skulls (dangerRating, from 0.5; S rank goes past 10): xp.pool a x D^2 + b x D + c (340 at half a skull, 1480 at ten). */
 export function questXpPool(q: Pick<Quest, 'stage' | 'count'>): number {
   const { a, b, c } = GUILD.xp.pool;
   const d = dangerRating(q);

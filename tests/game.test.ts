@@ -952,8 +952,8 @@ describe('enemies', () => {
     for (const stage of [1, 2, 3, 4, 12, 20]) expect(at(stage)).toEqual(want(stage));
     // At least three types at every level of the game (variety).
     for (let stage = 1; stage <= 25; stage++) expect(at(stage).length).toBeGreaterThanOrEqual(3);
-    expect(at(20)).toEqual(['demon:20', 'renegade:20', 'troll:20', 'wyvern:20']);
-    expect(at(30)).toEqual(['demon:25', 'renegade:25', 'wyvern:25']); // past the last range: the toughest types, capped level
+    expect(at(20)).toEqual(['banshee:20', 'death_knight:20', 'demon:20', 'wyvern:20']);
+    expect(at(30)).toEqual(['banshee:25', 'death_knight:25', 'fire_drake:25', 'pit_fiend:25']); // past the last range: the toughest types, capped level
   });
 
   it('every level from 1 to 25 has enemies, and every category shows up in every quest rank', () => {
@@ -1054,7 +1054,7 @@ describe('enemies', () => {
     expect(rats.every((e) => e.enemyType === 'rat' && e.level === 1)).toBe(true);
     const wolves = generateEnemies(4, makeRng(3), 4, ['wolf']);
     expect(wolves).toHaveLength(4);
-    expect(generateEnemies(4, makeRng(3), 4, ['goblin'])).toHaveLength(7); // 0.6 threat each
+    expect(generateEnemies(2, makeRng(3), 4, ['goblin'])).toHaveLength(7); // 0.6 threat each
   });
 
   it("the encounter comes from the quest's difficulty, not the party: an easy bandit quest still brings a gang", () => {
@@ -1319,9 +1319,10 @@ describe('progression and enemy behaviour', () => {
         map.tiles[0][x] = 'rock';
         map.tiles[4][x] = 'rock';
       }
+      // Goblins at level 2: from 3 (their top level) War Cry's Frenzy makes even a lone one charge in.
       const { battle, units } = setup(map, [
         { c: hero('bow'), team: 'player', at: { x: 1, y: 2 } },
-        ...Array.from({ length: count }, (_, i) => ({ c: makeEnemy(type, 3, makeRng(i + 1)), team: 'enemy' as Team, at: { x: 12, y: 1 + i } })),
+        ...Array.from({ length: count }, (_, i) => ({ c: makeEnemy(type, type === 'goblin' ? 2 : 3, makeRng(i + 1)), team: 'enemy' as Team, at: { x: 12, y: 1 + i } })),
       ], { ...STAT_CONFIG, vision: { enabled: false } }); // they see the archer's watch
       const archer = units[0];
       const group = units.slice(1);
@@ -1456,21 +1457,22 @@ describe('progression and enemy behaviour', () => {
   });
 
   it("doesn't break away when it can't get away (Frozen or boxed in): that only gives a free attack, then it re-engages", () => {
-    const slime = makeUnit(makeEnemy('slime', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
+    // A wolf: enough Health that the free hit for breaking away wouldn't kill it.
+    const wolf = makeUnit(makeEnemy('wolf', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
-    const battle = new Battle(openMap(), [a, slime], makeRng(1));
+    const battle = new Battle(openMap(), [a, wolf], makeRng(1));
     battle.perform(a, 'basic_attack', { x: 5, y: 3 });
     battle.endPhase();
-    slime.hp = Math.round(slime.stats.health * 0.3);
-    expect(wantsToFlee(battle, slime)).toBe(true);
-    expect(shouldDisengage(battle, slime)).toBe(true);
+    wolf.hp = Math.round(wolf.stats.health * 0.3);
+    expect(wantsToFlee(battle, wolf)).toBe(true);
+    expect(shouldDisengage(battle, wolf)).toBe(true);
     // Frozen: it can't move, so it stays and fights.
-    slime.statuses.push({ id: 'frozen', name: 'Frozen', debuff: true, stacks: 1, turns: 2 } as never);
-    expect(shouldDisengage(battle, slime)).toBe(false);
-    const hp = slime.hp;
-    runAiTurn(battle, slime);
-    expect(slime.hp).toBe(hp); // no opportunity attack taken
-    expect(battle.opponentOf(slime)).toBe(a);
+    wolf.statuses.push({ id: 'frozen', name: 'Frozen', debuff: true, stacks: 1, turns: 2 } as never);
+    expect(shouldDisengage(battle, wolf)).toBe(false);
+    const hp = wolf.hp;
+    runAiTurn(battle, wolf);
+    expect(wolf.hp).toBe(hp); // no opportunity attack taken
+    expect(battle.opponentOf(wolf)).toBe(a);
   });
 
   it("doesn't break away when its best turn would stay next to its opponent anyway", () => {
@@ -2234,7 +2236,10 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     const end = battle.endPhase();
     expect(end.filter((ev) => ev.type === 'zoneHit')).toHaveLength(2);
     expect(battle.isFrozen(e)).toBe(false);
-    expect(e.statuses.find((st) => st.id === 'chilled')?.stacks).toBe(2);
+    // Steeled from the Freeze (+100 Resist): one of the two new Chills is shrugged off.
+    expect(e.statuses.find((st) => st.id === 'steeled')).toBeDefined();
+    expect(end.filter((ev) => ev.type === 'resist')).toHaveLength(1);
+    expect(e.statuses.find((st) => st.id === 'chilled')?.stacks).toBe(1);
     // Next own turn: free to move again, at -25% (2 stacks slow no more than 1; one drops off as it ends).
     battle.endPhase();
     expect(e.ap).toBe(2);
@@ -2248,7 +2253,7 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     const battle = new Battle(openMap(), [m, e], () => 0.99); // never resisted
     e.statuses.push({ id: 'chilled', name: 'Chilled', debuff: true, stacks: 2, amount: 0, turns: Infinity, tick: 'end' });
     battle.perform(m, 'freeze', { x: 4, y: 3 });
-    expect(e.statuses.map((st) => [st.id, st.turns])).toEqual([['frozen', 1]]);
+    expect(e.statuses.map((st) => [st.id, st.turns])).toEqual([['frozen', 1], ['steeled', 2]]); // Steeled: +100 Resist for 2 turns
     battle.endPhase(); // the enemy's turn: Frozen, movement AP gone
     expect(battle.isFrozen(e)).toBe(true);
     expect(e.ap).toBe(1);
@@ -2540,12 +2545,12 @@ describe('Arcane Weapon (toggle)', () => {
     expect(opp.map((ev) => ev.type === 'damage' && ev.damageType)).toEqual(['physical', 'magical']);
   });
 
-  it('costs 10 mana per hit: Double Strike pays twice, Circle Swing once per target hit', () => {
+  it('costs 10 mana per full-strength hit, scaled by the swing: Double Strike pays 10 + 5, Circle Swing once per target hit', () => {
     const ds = setupAw('sword_shield', ['arcane_weapon', 'double_strike']);
     ds.battle.perform(ds.a, 'arcane_weapon', { x: 3, y: 3 });
     let mp = ds.a.mp;
     ds.battle.perform(ds.a, 'double_strike', { x: 4, y: 3 });
-    expect(ds.a.mp).toBe(mp - SKILLS.double_strike.mana - 2 * 10);
+    expect(ds.a.mp).toBe(mp - SKILLS.double_strike.mana - 10 - 5); // the second swing is at half strength
     const c = hero('sword_shield', ['arcane_weapon', 'circle_swing']);
     c.level = 5;
     const a = makeUnit(c, 'player', { x: 3, y: 3 });
@@ -2565,6 +2570,32 @@ describe('Arcane Weapon (toggle)', () => {
     expect(ev.filter((x) => x.type === 'damage' && x.damageType === 'magical')).toHaveLength(1);
     expect(a2.mp).toBe(5);
     expect(b2.isToggledOn(a2, 'arcane_weapon')).toBe(false);
+  });
+
+  it('Power Strike (150%) pays 15 mana and adds 75% M.Atk; a half-strength counter pays 5 and adds 25%', () => {
+    const c = hero('sword_shield', ['arcane_weapon', 'power_strike', 'tooth_for_tooth']);
+    c.level = 5;
+    const a = makeUnit(c, 'player', { x: 3, y: 3 });
+    const e = makeUnit(hero('sword_shield'), 'enemy', { x: 4, y: 3 });
+    const battle = new Battle(openMap(), [a, e], () => 0.99);
+    battle.perform(a, 'arcane_weapon', { x: 3, y: 3 });
+    let mp = a.mp;
+    const ps = battle.perform(a, 'power_strike', { x: 4, y: 3 }).filter((ev) => ev.type === 'damage' && ev.damageType === 'magical');
+    expect(ps).toHaveLength(1);
+    expect(a.mp).toBe(mp - SKILLS.power_strike.mana - 15);
+    a.engagedWith = e.uid;
+    e.engagedWith = a.uid;
+    battle.endPhase();
+    mp = a.mp;
+    const tft = battle.perform(e, 'basic_attack', a);
+    expect(tft).toContainEqual(expect.objectContaining({ type: 'counter', name: 'Tooth for Tooth' }));
+    expect(a.mp).toBe(mp - 5);
+    // The extra hits: 75% M.Atk on the Power Strike, 25% on the counter (3 to 1, before rounding).
+    const counterMagic = tft.filter((ev) => ev.type === 'damage' && ev.target === e.uid && ev.damageType === 'magical');
+    expect(counterMagic).toHaveLength(1);
+    const ratio = (ps[0].type === 'damage' ? ps[0].amount : 0) / (counterMagic[0].type === 'damage' ? counterMagic[0].amount : 1);
+    expect(ratio).toBeGreaterThan(2.7);
+    expect(ratio).toBeLessThan(3.3);
   });
 
   it('switches off when it runs out of mana for a hit, and has no upkeep', () => {

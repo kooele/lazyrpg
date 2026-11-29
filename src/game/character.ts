@@ -56,7 +56,10 @@ export function bodyBonus(body: BodyInvestment | undefined): Partial<Stats> {
 export function deriveStats(c: Character): Stats {
   const out = c.enemyType ? enemyLevelStats(c.enemyType, c.level) : levelStats(c.level, c.talents);
   if (!c.enemyType) for (const [k, v] of Object.entries(bodyBonus(c.body))) out[k as StatKey] += v ?? 0;
-  applyGear(out, c, { spellblade: !c.enemyType && allSkills(c).includes('spellblade') });
+  // Enemies' gear is for show and loot: it decides how they attack (a bow's modes, a weapon's skills) and what they
+  // drop, but their stats are their type's alone. Armor's Mana penalty, the price of its Defense, means nothing to
+  // a unit that never runs short.
+  if (!c.enemyType) applyGear(out, c, { spellblade: allSkills(c).includes('spellblade') });
   out.movement = Math.max(1, out.movement);
   out.health = Math.max(1, out.health);
   return out;

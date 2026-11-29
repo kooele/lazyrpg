@@ -287,9 +287,24 @@ function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
  * A weapon swing's damage modifier: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
  * effects (Arcane Weapon) scale by it. Hits without P.Atk count as a full swing.
  */
+/**
+ * Rules the balance tools can switch off to measure the game as it was tuned (tools/balance/sim.ts):
+ * scaledProcMana (an on-hit effect's mana scales with the swing, procCost) and overflowGuard (Steeled after a 3rd
+ * stack's effect).
+ */
+export const BATTLE_RULES = { scaledProcMana: true, overflowGuard: true };
+
 function swingModifier(hits: DamagePart[] | undefined): number {
   const sum = (hits ?? []).reduce((s, h) => s + (h.pAtk ?? 0), 0);
   return sum > 0 ? sum : 1;
+}
+
+/**
+ * The mana a weapon on-hit effect (Arcane Weapon) costs for one swing: its manaPerHit scaled by the swing's damage
+ * modifier, like its hit (a 50% counter pays half, a 150% Power Strike half again), rounded to whole mana.
+ */
+export function procCost(manaPerHit: number | undefined, mod: number): number {
+  return BATTLE_RULES.scaledProcMana ? Math.round((manaPerHit ?? 0) * mod) : manaPerHit ?? 0;
 }
 
 /**
@@ -643,16 +658,30 @@ export class Battle {
     return ok ? null : busy;
   }
 
-  /** The opponent's free basic attack when someone breaks away from an engagement (ignores range). */
+  /**
+   * The opponent's free basic attack when someone breaks away from an engagement (ignores range). With the Hand Bow
+   * ready it's the crossbow shot, and that uses it up (freeBasic).
+   */
   private opportunityAttack(attacker: Unit, victim: Unit): BattleEvent[] {
+    return this.freeBasic(attacker, victim, 'opportunity', 1);
+  }
+
+  /**
+   * A free basic attack at `scale` of its damage (opportunity attacks; counters at half): its hits and weapon
+   * on-hit effects, scaled alike. A ready Hand Bow fires (projectile, its P.Pen) and is spent, like any attack.
+   */
+  private freeBasic(attacker: Unit, victim: Unit, cause: DamageCause, scale: number): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
     const basic = this.basicAttack(attacker);
+    const swap = !!this.weaponSwap(attacker);
+    const projectile = isProjectile(basic);
     const events: BattleEvent[] = [];
-    for (const part of basic.hits ?? []) {
+    for (const part of scaleHits(basic.hits ?? [], scale)) {
       if (!victim.alive) break;
-      events.push(...this.dealHit(attacker, victim, part, 'opportunity'));
+      events.push(...this.dealHit(attacker, victim, part, cause, projectile, basic.pPenPct ?? 0));
     }
-    events.push(...this.weaponProcs(attacker, victim, 'opportunity', false, swingModifier(basic.hits)));
+    events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits) * scale));
+    if (swap) this.spendWeaponSwap(attacker);
     return events;
   }
 
@@ -2260,14 +2289,7 @@ export class Battle {
    */
   private counter(attacker: Unit, victim: Unit, name: string): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
-    const events: BattleEvent[] = [{ type: 'counter', source: attacker.uid, target: victim.uid, name }];
-    const basic = this.basicAttack(attacker);
-    for (const part of scaleHits(basic.hits ?? [], 0.5)) {
-      if (!victim.alive) break;
-      events.push(...this.dealHit(attacker, victim, part, 'counter', isProjectile(basic)));
-    }
-    events.push(...this.weaponProcs(attacker, victim, 'counter', isProjectile(basic), swingModifier(basic.hits) * 0.5));
-    return events;
+    return [{ type: 'counter', source: attacker.uid, target: victim.uid, name }, ...this.freeBasic(attacker, victim, 'counter', 0.5)];
   }
 
   /**
@@ -2358,11 +2380,16 @@ export class Battle {
     const have = existing?.stacks ?? 0;
     if (def.stacking && def.overflow && def.maxStacks !== undefined && have + stacks > def.maxStacks) {
       t.statuses = t.statuses.filter((s) => s.id !== id);
-      return this.applyStatus(source, t, def.overflow.status, def.overflow.turns, 1, true);
+      const events = this.applyStatus(source, t, def.overflow.status, def.overflow.turns, 1, true);
+      // Steeled: more Resist for a while, so the next 3rd stack is harder to land.
+      if (BATTLE_RULES.overflowGuard && t.alive) {
+        for (const [gid, g] of Object.entries(STATUSES)) if (g.overflowGuard) events.push(...this.applyStatus(t, t, gid, g.overflowGuard.turns, 1, true));
+      }
+      return events;
     }
     // Decaying statuses (Burn, Chilled) last until their stacks run out, not a number of turns; Quick Cast until used.
     const lasts = def.decay ? Infinity : turns;
-    if (existing) {
+    if (existing && !def.separate) {
       if (def.stacking) existing.stacks += stacks;
       existing.turns = Math.max(existing.turns, lasts);
     } else {
@@ -2376,7 +2403,7 @@ export class Battle {
     }
     // Revealed: Stealth is gone.
     if (def.reveals) t.statuses = t.statuses.filter((s) => !STATUSES[s.id]?.stealth);
-    const now = t.statuses.find((s) => s.id === id)!;
+    const now = t.statuses.filter((s) => s.id === id).pop()!;
     return [{ type: 'status', source: source.uid, target: t.uid, name: def.stacking ? `${def.name} x${now.stacks}` : def.name }];
   }
 
@@ -2474,14 +2501,15 @@ export class Battle {
   /**
    * A weapon attack landed on `t` (one per swing): each active on-hit effect adds its hit, paying its mana.
    * Without the mana for it, the effect switches off. `mod`: the swing's damage modifier (see swingModifier): it
-   * scales the extra hit and the chance to apply the effect's statuses (at most 100%, before Resist).
+   * scales the extra hit, its mana (procCost) and the chance to apply the effect's statuses (at most 100%, before
+   * Resist).
    */
   private weaponProcs(u: Unit, t: Unit, cause: DamageCause, projectile = false, mod = 1): BattleEvent[] {
     const events: BattleEvent[] = [];
     for (const s of this.weaponOnHits(u)) {
       if (!t.alive || !u.alive) break;
       const def = STATUSES[s.id];
-      const cost = def.manaPerHit ?? 0;
+      const cost = procCost(def.manaPerHit, mod);
       if (u.mp < cost) {
         events.push(this.toggleOff(u, s.id, 'mana'));
         continue;
@@ -2504,8 +2532,9 @@ export class Battle {
     for (const mod of swings) {
       for (const s of this.weaponOnHits(u)) {
         const def = STATUSES[s.id];
-        if (mp < (def.manaPerHit ?? 0) || !def.weaponOnHit) continue;
-        mp -= def.manaPerHit ?? 0;
+        const cost = procCost(def.manaPerHit, mod);
+        if (mp < cost || !def.weaponOnHit) continue;
+        mp -= cost;
         out.push(scaleHits([def.weaponOnHit], mod)[0]);
       }
     }

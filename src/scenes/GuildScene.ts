@@ -5,7 +5,7 @@ import { ENEMIES } from '../data/enemies';
 import type { FreeAdventurer, Quest } from '../data/types';
 import { acceptQuest, canTakeQuest, lineupMembers, toggleLineup } from '../game/city';
 import { joinParty, mercenaryRates, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
-import { dangerRating, expectedEnemies, payRating } from '../game/board';
+import { SKULL_TIER, dangerRating, expectedEnemies, payRating } from '../game/board';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
@@ -108,7 +108,7 @@ export class GuildScene extends Phaser.Scene {
    */
   private foeIcon(box: Phaser.GameObjects.Container, g: Phaser.GameObjects.Graphics, cx: number, y: number, allowed: boolean, type: string): void {
     const kind = ENEMIES[type]?.art.kind ?? 'human';
-    const key = monsterKey(kind);
+    const key = monsterKey(type);
     if (kind !== 'human' && this.textures.exists(key)) {
       const h = 22; // small enough that big creatures (trolls, wyverns) stay clear of the title above
       const img = this.add.image(cx, y + 8, key).setOrigin(0.5, 76 / ART_H).setDisplaySize(MONSTER_W * (h / ART_H), h).setFlipX(true);
@@ -168,7 +168,8 @@ export class GuildScene extends Phaser.Scene {
 
   /**
    * A quest's foes at a glance: an icon per enemy expected, cycling through its enemy types (left), and skulls for how
-   * hard it is on one scale for the whole game (right): `danger` 0.5-5 as white skulls, 5.5-10 as red ones over them.
+   * hard it is on one scale for the whole game (right): `danger` 0.5-5 as white skulls, 5.5-10 as red ones over them,
+   * 10.5-15 as black ones over those (S rank), and past 15 the number in front.
    */
   private questIcons(x: number, y: number, enemies: number, danger: number, cardW: number, allowed: boolean, types: string[]): Phaser.GameObjects.Container {
     const box = this.add.container(0, 0);
@@ -179,10 +180,12 @@ export class GuildScene extends Phaser.Scene {
     const shown = Math.min(enemies, enemies > MAX_ICONS ? MAX_ICONS - 1 : MAX_ICONS);
     for (let i = 0; i < shown; i++) this.foeIcon(box, g, x + 9 + i * 16, y, allowed, types[i % types.length]);
     if (shown < enemies) box.add(text(this, x + 3 + shown * 16, y, `+${enemies - shown}`, { fontSize: '12px', color: allowed ? COLORS.text : COLORS.dim }).setOrigin(0, 0.5));
-    // Skulls: white up to `danger` (in halves) for 0.5-5, then red laid over them for 5.5-10; the rest dark.
-    const fromX = cardW - 12 - 5 * 18;
+    // Skulls: white up to `danger` (in halves) for 0.5-5, then red laid over them for 5.5-10 and black over those
+    // for 10.5-15 (rimmed, with glowing eyes); the rest dark.
+    const fromX = cardW - 12 - SKULL_TIER * 18;
     const white = !allowed ? 0x9aa3bd : 0xe8dcc0;
     const red = !allowed ? 0x7a6470 : 0xe0503c;
+    const black = 0x0c0d12;
     const dark = !allowed ? 0x4a5066 : 0x3a4158;
     const skull = (cx: number, color: number, half: boolean) => {
       if (half) {
@@ -193,17 +196,30 @@ export class GuildScene extends Phaser.Scene {
         g.fillRect(cx - 3.5, y + 2, 7, 5);
       }
     };
-    for (let i = 0; i < 5; i++) {
+    const T = SKULL_TIER;
+    for (let i = 0; i < T; i++) {
       const cx = fromX + 8 + i * 18;
       const w = danger - i; // white: 1+ whole, 0.5 left half
-      const r = danger - 5 - i; // red over it: 1+ whole, 0.5 left half
+      const r = danger - T - i; // red over it: 1+ whole, 0.5 left half
+      const k = danger - 2 * T - i; // black over that
       skull(cx, w >= 1 ? white : dark, false);
       if (w === 0.5) skull(cx, white, true);
       if (r >= 1) skull(cx, red, false);
       else if (r === 0.5) skull(cx, red, true);
-      g.fillStyle(0x181c2b, 1).fillCircle(cx - 2.3, y - 1.5, 1.7).fillCircle(cx + 2.3, y - 1.5, 1.7);
-      g.fillRect(cx - 2, y + 4.5, 1, 2.5).fillRect(cx + 1, y + 4.5, 1, 2.5);
+      if (k >= 0.5) {
+        // A light rim so black reads on the dark card.
+        g.lineStyle(1.5, red, 1);
+        if (k >= 1) g.strokeCircle(cx, y - 1, 6.5);
+        else g.beginPath().arc(cx, y - 1, 6.5, Math.PI / 2, (3 * Math.PI) / 2).strokePath();
+        skull(cx, black, k < 1);
+      }
+      // Eyes: dark, glowing red in black skulls (a half black skull has one).
+      g.fillStyle(k >= 0.5 ? red : 0x181c2b, 1).fillCircle(cx - 2.3, y - 1.5, 1.7);
+      g.fillStyle(k >= 1 ? red : 0x181c2b, 1).fillCircle(cx + 2.3, y - 1.5, 1.7);
+      g.fillStyle(0x181c2b, 1).fillRect(cx - 2, y + 4.5, 1, 2.5).fillRect(cx + 1, y + 4.5, 1, 2.5);
     }
+    // Past the third tier: the number of skulls in front of them.
+    if (danger > 3 * T) box.add(text(this, fromX - 2, y, `${String(Math.floor(danger))}${danger % 1 ? '½' : ''}`, { fontSize: '12px', color: allowed ? '#e0503c' : COLORS.dim }).setOrigin(1, 0.5));
     // Badges reach from x - 3 (goblin ears) to the last skull at cardW - 16, and y - 9 to y + 8.
     box.addAt(bakeGraphics(this, g, { x: x - 4, y: y - 11, w: cardW - x + 4, h: 22 }), 0);
     return box;
@@ -218,7 +234,7 @@ export class GuildScene extends Phaser.Scene {
     if (q.promotion) c.add(this.add.rectangle(0, 0, W, CARD_H).setOrigin(0).setStrokeStyle(2, COLORS.accent));
     c.add(rankBadge(this, 10, 10, q.rank, 26));
     c.add(text(this, 44, 10, q.title, { fontSize: '16px', color: allowed ? COLORS.text : COLORS.dim, wordWrap: { width: W - 54 } }));
-    // The foes at a glance: an icon per enemy expected, and up to ten skulls (white, then red) for how hard the quest is.
+    // The foes at a glance: an icon per enemy expected, and skulls (white, then red, then black) for how hard the quest is.
     const enemies = expectedEnemies(q);
     const danger = dangerRating(q);
     c.add(this.questIcons(44, 40, enemies, danger, W, allowed, q.foes?.length ? q.foes : ['bandit']));

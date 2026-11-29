@@ -16,7 +16,7 @@ import {
   companionContract, companionDemand, evaluateOffer, foodLodgingWeekly, joinParty, mercenaryRates, offerValue, openingTerms, punishSlave, slaveContract, bounty, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
-import { ENCOUNTER, ENEMIES } from '../src/data/enemies';
+import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
 import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questStrength, roundSkulls, skullThreat, usualCount } from '../src/game/board';
@@ -126,7 +126,9 @@ describe('ranks and the leaderboard', () => {
     expect(promotionReady('B', GUILD.ranks.renown.A)).toBe(true);
     for (let i = 0; i < 20; i++) {
       const q = makeQuest('S', 1, makeRng(i));
-      expect(dangerRating(q)).toBeGreaterThanOrEqual(9); // S quests sit at the top of the scale (above 10 shows 10)
+      // S quests sit at the top of the scale, past ten (black skulls), within a skull of S's range when no group fits.
+      expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.S.skulls[0] - 1);
+      expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.S.skulls[1]);
       expect(q.foes?.length).toBeGreaterThan(0);
     }
     s.rank = 'S';
@@ -223,8 +225,8 @@ describe('ranks and the leaderboard', () => {
       const tier = GUILD.quests[r];
       for (const quest of quests) {
         const main = ENEMIES[quest.foes![0]];
-        expect(quest.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * main.group - 0.03);
-        expect(quest.count).toBeLessThanOrEqual(GROUP_RANGE[1] * main.group + 0.03);
+        expect(quest.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * usualGroup(main.id, quest.stage) - 0.03);
+        expect(quest.count).toBeLessThanOrEqual(GROUP_RANGE[1] * usualGroup(main.id, quest.stage) + 0.03);
         expect(quest.stage).toBeGreaterThanOrEqual(main.levels[0]);
         expect(quest.stage).toBeLessThanOrEqual(main.levels[1]);
         // Within its rank's skulls (a little outside where no type's group can be sized to fit exactly).
@@ -290,16 +292,16 @@ describe('ranks and the leaderboard', () => {
     }
   });
 
-  it('quest cards: about how many foes to expect, and skulls (0.5-10 in halves) on one scale for the whole game', () => {
+  it('quest cards: about how many foes to expect, and skulls (from 0.5, in halves) on one scale for the whole game', () => {
     // A group of 4 threat points: 4 bandits (threat 1.3: three cover 3.9, so a fourth), 8 rats (0.5), 7 goblins (0.6).
     expect(expectedEnemies({ count: 4, foes: ['bandit'] })).toBe(4);
     expect(expectedEnemies({ count: 4, foes: ['rat'] })).toBe(8);
     expect(expectedEnemies({ count: 4, foes: ['goblin'] })).toBe(7);
     expect(expectedEnemies({ count: 20, foes: ['rat'] })).toBe(ENCOUNTER.maxEnemies); // at most the field's cap
-    // Skulls come from threat alone, through strength.skulls' points, in half steps, 0.5 to 10.
+    // Skulls come from threat alone, through strength.skulls' points, in half steps from 0.5, with no top (S rank goes past 10).
     for (const [threat, skulls] of GUILD.strength.skulls) expect(roundSkulls(skullsOfThreat(threat))).toBe(skulls);
     expect(roundSkulls(-5)).toBe(0.5);
-    expect(roundSkulls(14)).toBe(10);
+    expect(roundSkulls(14.2)).toBe(14);
     for (const s of [0.5, 1, 3.5, 7, 10]) expect(roundSkulls(skullsOfThreat(skullThreat(s)))).toBe(s);
     for (const q of Array.from({ length: 200 }, (_, i) => makeQuest((['D', 'C', 'B', 'A'] as const)[i % 4], 1, makeRng(i)))) {
       expect((dangerRating(q) * 2) % 1).toBe(0); // whole or half skulls
@@ -353,8 +355,8 @@ describe('ranks and the leaderboard', () => {
     expect(s.guild.board.length).toBeGreaterThanOrEqual(GUILD.boardSize);
     expect(new Set(s.guild.board.map((q) => q.rank)).size).toBeGreaterThan(2);
     for (const q of s.guild.board) {
-      expect(q.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * ENEMIES[q.foes![0]].group - 0.03);
-      expect(q.count).toBeLessThanOrEqual(GROUP_RANGE[1] * ENEMIES[q.foes![0]].group + 0.03);
+      expect(q.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * usualGroup(q.foes![0], q.stage) - 0.03);
+      expect(q.count).toBeLessThanOrEqual(GROUP_RANGE[1] * usualGroup(q.foes![0], q.stage) + 0.03);
       // Rewards are rounded to 5 gold (at least 5), which moves a small quest's pay ratio a little.
       const r = payRatio(q);
       const slack = 2.5 / fairReward(q) + 0.05;

@@ -51,17 +51,22 @@ for t in types:
 # Battle length: the rounds after the walk in (APPROACH) scale about 1 / k when Health is divided by k and attack
 # multiplied by k (same value). k per type and level, aiming at TARGET_ROUNDS on average.
 APPROACH = 3
-# Target rounds: about 10 up to enemy level 8, rising to 11 by level 20 (late fights may run 8-16 rounds); Trolls are
-# the grindy enemy, at 14.
+# Target rounds (mean): 8 at level 1 (early fights 6-10 rounds), rising to 12 by level 20 (late fights 8-16), so
+# fights almost never pass 20 rounds; Trolls, the grindy enemy, one more; Slimes, a swarm of soft blobs, two more
+# (shorter fights would need each one to hit harder than an Adventurer).
+EXTRA_ROUNDS = {'troll': 1, 'slime': 2}
+# Level 1-2 cells are fought at harder odds than the easy quests a 99% target makes (those run ~3 rounds shorter):
+# two more rounds at level 1, one at 2, so the quests themselves last 6 or more.
 def target_rounds(t, stage):
-    if t == 'troll': return 14
-    return 10 + 1 * max(0, min(1, (stage - 8) / 12))
+    return 8 + 4 * max(0, min(1, (stage - 1) / 19)) + EXTRA_ROUNDS.get(t, 0) + max(0, 3 - stage)
 tempo={}
 for n in names:
     d=load(n)
     for s_,runs in zip(d['summary'],d['runs']):
         foes=s_['quest'].get('foes')
         if not foes or len(foes)!=1: continue
+        # Lopsided cells (power ratio over 2, fit for the curve's high end) run short: they'd stretch everyone's Health.
+        if s_['ratio'] > 2: continue
         st=str(s_['quest']['stage'])
         tempo.setdefault(foes[0],{}).setdefault(st,[]).extend(r['rounds'] for r in runs)
 tempoK={t:{st:max(0.5,min(2.5,(sum(v)/len(v)-APPROACH)/(target_rounds(t,int(st))-APPROACH))) for st,v in sv.items()} for t,sv in tempo.items()}

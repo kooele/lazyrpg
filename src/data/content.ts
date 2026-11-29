@@ -154,6 +154,8 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         const o = S.obj(st.overflow, `${p}.overflow`);
         return { status: S.str(o.status, `${p}.overflow.status`), turns: S.num(o.turns, `${p}.overflow.turns`) };
       })(),
+      overflowGuard: st.overflowGuard === undefined ? undefined : { turns: S.num(S.obj(st.overflowGuard, `${p}.overflowGuard`).turns, `${p}.overflowGuard.turns`) },
+      separate: S.bool(st.separate, `${p}.separate`) || undefined,
       frozen: S.bool(st.frozen, `${p}.frozen`) || undefined,
       decay: S.bool(st.decay, `${p}.decay`) || undefined,
       mitigated: S.bool(st.mitigated, `${p}.mitigated`) || undefined,
