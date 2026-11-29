@@ -46,7 +46,10 @@ describe('enemy loot', () => {
     // Junk is worth at least 5 (a rat's trophy is worth less).
     expect(lootValue('trophy', 'rat', 1)).toBeLessThan(5);
     expect(lootValue('junk', 'rat', 1)).toBe(5);
-    expect(lootValue('junk', 'demon', 20)).toBe(lootValue('trophy', 'demon', 20));
+    expect(lootValue('junk', 'troll', 18)).toBe(lootValue('trophy', 'troll', 18));
+    // Evil types never flee, so they always drop: worth 0.75x, rounded up.
+    expect(lootValue('trophy', 'demon', 20)).toBe(Math.ceil(typeStrengthPerUnit('demon', 20) ** 0.8 / 3 * 0.75 - 1e-9));
+    expect(lootValue('trophy', 'troll', 18)).toBe(Math.ceil(typeStrengthPerUnit('troll', 18) ** 0.8 / 3));
   });
 
   it('goblins, orcs and skeletons drop the weapon they fought with as junk', () => {

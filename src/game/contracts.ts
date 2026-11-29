@@ -224,8 +224,6 @@ export function slaveValue(c: Pick<Character, 'level' | 'talents'>): number {
   return s.priceBase + s.pricePerLevel * c.level * talentPriceFactor(c);
 }
 
-export const bounty = (level: number) => GUILD.slave.bountyPerLevel * level;
-
 /**
  * Registering a prisoner as the party's slave costs its normal market value minus its bounty: at a normal
  * market, enslaving it (and selling at full value) and turning it in come to the same.

@@ -130,7 +130,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `• Trophies are turned in at the city gate for their value.\n`
     + `• Junk (and spare gear) sells at the Marketplace: put it on the sale list there, and put members on Marketplace duty (Schedule). Each sells ${G.schedule.marketplaceItemsPerDay} items a day from the top of the list, at full value.\n`
     + `• Loot only comes home from a won quest: the battlefield can't be looted until the enemy is driven off. A failed quest still gives XP for the enemies you defeated.\n\n`
-    + `A human taken prisoner is worth more than one killed: the bounty for turning them in is ${S.bountyPerLevel} gold per level.`);
+    + `A human taken prisoner is worth more than one killed: the bounty for turning them in is ${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth.`);
 
   // ---- Experience -------------------------------------------------------------------------------
   add('Experience', 'Quest XP',
@@ -198,7 +198,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Punishing is a quick boost that drains away again unless the relationship recovers.`);
   add('Slaves', 'Prisoners and the City Gate',
     `Human enemies who surrender are taken prisoner if you win. The city gate won't let them in until each one is registered:\n\n`
-    + `• Turned in for a bounty (${S.bountyPerLevel} gold per level), or\n• Registered as your slave (if the party has room) for a fee of their market value minus the bounty.\n\n`
+    + `• Turned in for a bounty (${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth), or\n• Registered as your slave (if the party has room) for a fee of their market value minus the bounty.\n\n`
     + `So enslaving a prisoner costs what buying them at a normal market would, minus the bounty you give up.`);
   add('Slaves', 'The Slave Market',
     `Prices are each slave's value times a price index that drifts daily and follows supply: short stock raises it, a glut lowers it (${pct(G.market.priceIndex[0])}–${pct(G.market.priceIndex[1])} of usual). Shipments arrive twice a week; the screen shows the next one.\n\n`

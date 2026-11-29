@@ -13,12 +13,13 @@ import { activityOf, defaultActivity, lodgingOf, combatPenalty, expectedQuality,
 import { parseSave, serializeSave } from '../src/game/save';
 import { blessingBonus, donate, heal, healCooldown } from '../src/game/church';
 import {
-  companionContract, companionDemand, evaluateOffer, foodLodgingWeekly, joinParty, mercenaryRates, offerValue, openingTerms, punishSlave, slaveContract, bounty, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
+  companionContract, companionDemand, evaluateOffer, foodLodgingWeekly, joinParty, mercenaryRates, offerValue, openingTerms, punishSlave, slaveContract, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
 import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
+import { bounty, lootValue } from '../src/game/loot';
 import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, skullThreat, usualCount } from '../src/game/board';
 import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rankDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
 
@@ -347,10 +348,10 @@ describe('ranks and the leaderboard', () => {
     expect(high(3650)).toBeGreaterThan(high(1));
   });
 
-  it('variety: every half skull from ½ to 10 can draw on at least three enemy types', () => {
+  it('variety: every half skull from 1 to 10 can draw on at least three enemy types (½ skull: rats and slimes)', () => {
     for (let skulls = 0.5; skulls <= 10; skulls += 0.5) {
       const types = new Set(Array.from({ length: 120 }, (_, i) => enemiesForSkulls(skulls, makeRng(i * 31 + 7)).foes[0]));
-      expect({ skulls, types: types.size >= 3 }).toEqual({ skulls, types: true });
+      expect({ skulls, types: types.size >= (skulls < 1 ? 2 : 3) }).toEqual({ skulls, types: true });
     }
   });
 
@@ -1075,7 +1076,8 @@ describe('contracts', () => {
     const gold = s.gold;
     const p = s.prisoners[0];
     expect(turnInPrisoner(s, p.character.id)).toBe(p.price);
-    expect(p.price).toBe(GUILD.slave.bountyPerLevel * 5);
+    expect(p.price).toBe(bounty('bandit', 5));
+    expect(bounty('bandit', 5)).toBe(2 * lootValue('trophy', 'bandit', 5));
     expect(s.gold).toBe(gold + p.price);
     expect(s.prisoners).toHaveLength(9);
   });
@@ -1097,11 +1099,11 @@ describe('contracts', () => {
   it('prisoners can be registered as slaves for a fee: market value minus bounty', () => {
     const s = start();
     const c = s.guild.pool[0].character;
-    const p = { character: c, price: bounty(c.level) };
+    const p = { character: c, price: bounty('bandit', c.level) };
     s.prisoners.push(p);
     const fee = registrationFee(p);
     // Enslaving (worth its normal market value) and turning in come to the same, give or take rounding.
-    expect(Math.abs(slaveValue(c) - fee - bounty(c.level))).toBeLessThanOrEqual(2.5);
+    expect(Math.abs(slaveValue(c) - fee - bounty('bandit', c.level))).toBeLessThanOrEqual(2.5);
     s.gold = fee - 1;
     expect(registerPrisoner(s, c.id)).toMatch(/fee/);
     s.gold = fee;

@@ -15,14 +15,18 @@ import { itemValue, makeItem, makeLoot } from './inventory';
  *    Goblin Spear). Enemy-made gear never drops as gear.
  */
 /**
- * What a trophy or junk item from an enemy type at a level is worth: (strength per enemy)^exponent / divisor, rounded
- * up; junk at least junkMin (enemies.json loot.value).
+ * What a trophy or junk item from an enemy type at a level is worth: (strength per enemy)^exponent / divisor (x
+ * evilShare for evil types, which never flee), rounded up; junk at least junkMin (enemies.json loot.value).
  */
 export function lootValue(kind: 'trophy' | 'junk', type: string, level: number): number {
   const v = LOOT.value;
-  const worth = Math.ceil(typeStrengthPerUnit(type, level) ** v.exponent / v.divisor);
+  const evil = ENEMIES[type]?.ai === 'evil' ? v.evilShare : 1;
+  const worth = Math.ceil((typeStrengthPerUnit(type, level) ** v.exponent / v.divisor) * evil - 1e-9);
   return kind === 'junk' ? Math.max(v.junkMin, worth) : worth;
 }
+
+/** A prisoner's bounty at the city gate: bountyTrophies x the trophy of its type at its level (loot.value). */
+export const bounty = (type: string, level: number) => LOOT.value.bountyTrophies * lootValue('trophy', type, level);
 
 export function enemyLoot(foe: Character, rng: Rng): Item[] {
   const def = foe.enemyType ? ENEMIES[foe.enemyType] : undefined;
