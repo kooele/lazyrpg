@@ -9,8 +9,13 @@ export interface EncounterRules {
 
 /** What enemies drop (enemies.json "loot"). */
 export interface LootRules {
-  trophyGoldPerLevel: number;
-  junkGoldPerLevel: number;
+  /**
+   * A trophy is worth (strength per enemy)^exponent / divisor gold, rounded up (strength per enemy: the type's usual
+   * group at the enemy's level, board.ts typeStrengthPerUnit); a junk item the same, but at least junkMin (it takes a
+   * trip to the marketplace to sell). Evil types (ai evil: they never flee, so they always drop) are worth evilShare of
+   * that, before rounding up. A prisoner's bounty is bountyTrophies x the trophy of its type and level.
+   */
+  value: { exponent: number; divisor: number; junkMin: number; evilShare: number; bountyTrophies: number };
   /** Chance (0-1) that a piece of a human's gear is broken (junk). */
   brokenChance: number;
   /** A broken piece is worth this share of its value. */
@@ -52,8 +57,16 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
   };
   const L = obj(root.loot ?? {}, 'loot');
   const loot: LootRules = {
-    trophyGoldPerLevel: num(L.trophyGoldPerLevel ?? 4.5, 'loot.trophyGoldPerLevel'),
-    junkGoldPerLevel: num(L.junkGoldPerLevel ?? 4.5, 'loot.junkGoldPerLevel'),
+    value: (() => {
+      const v = obj(L.value ?? {}, 'loot.value');
+      return {
+        exponent: num(v.exponent ?? 0.8, 'loot.value.exponent'),
+        divisor: num(v.divisor ?? 3, 'loot.value.divisor'),
+        junkMin: num(v.junkMin ?? 5, 'loot.value.junkMin'),
+        evilShare: num(v.evilShare ?? 0.75, 'loot.value.evilShare'),
+        bountyTrophies: num(v.bountyTrophies ?? 2, 'loot.value.bountyTrophies'),
+      };
+    })(),
     brokenChance: num(L.brokenChance ?? 2 / 3, 'loot.brokenChance'),
     brokenValueShare: num(L.brokenValueShare ?? 0.25, 'loot.brokenValueShare'),
   };

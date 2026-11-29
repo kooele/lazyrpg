@@ -950,8 +950,9 @@ describe('enemies', () => {
     const at = (stage: number) => enemyTypesForStage(stage).map((t) => `${t.type}:${t.level}`).sort();
     const want = (stage: number) => Object.values(ENEMIES).filter((d) => d.levels[0] <= stage && stage <= d.levels[1]).map((d) => `${d.id}:${stage}`).sort();
     for (const stage of [1, 2, 3, 4, 12, 20]) expect(at(stage)).toEqual(want(stage));
-    // At least three types at every level of the game (variety).
-    for (let stage = 1; stage <= 25; stage++) expect(at(stage).length).toBeGreaterThanOrEqual(3);
+    // At least three types at every level of the game from 2 (variety); level 1 is rats only.
+    expect(at(1)).toEqual(['rat:1']);
+    for (let stage = 2; stage <= 25; stage++) expect(at(stage).length).toBeGreaterThanOrEqual(3);
     expect(at(20)).toEqual(['banshee:20', 'death_knight:20', 'demon:20', 'wyvern:20']);
     expect(at(30)).toEqual(['banshee:25', 'death_knight:25', 'fire_drake:25', 'pit_fiend:25']); // past the last range: the toughest types, capped level
   });
@@ -1054,7 +1055,7 @@ describe('enemies', () => {
     expect(rats.every((e) => e.enemyType === 'rat' && e.level === 1)).toBe(true);
     const wolves = generateEnemies(4, makeRng(3), 4, ['wolf']);
     expect(wolves).toHaveLength(4);
-    expect(generateEnemies(2, makeRng(3), 4, ['goblin'])).toHaveLength(7); // 0.6 threat each
+    expect(generateEnemies(3, makeRng(3), 4, ['goblin'])).toHaveLength(7); // 0.6 threat each
   });
 
   it("the encounter comes from the quest's difficulty, not the party: an easy bandit quest still brings a gang", () => {
@@ -1319,10 +1320,10 @@ describe('progression and enemy behaviour', () => {
         map.tiles[0][x] = 'rock';
         map.tiles[4][x] = 'rock';
       }
-      // Goblins at level 2: from 3 (their top level) War Cry's Frenzy makes even a lone one charge in.
+      // Goblins have War Cry from their lowest level (3): its Frenzy makes even a lone one charge in.
       const { battle, units } = setup(map, [
         { c: hero('bow'), team: 'player', at: { x: 1, y: 2 } },
-        ...Array.from({ length: count }, (_, i) => ({ c: makeEnemy(type, type === 'goblin' ? 2 : 3, makeRng(i + 1)), team: 'enemy' as Team, at: { x: 12, y: 1 + i } })),
+        ...Array.from({ length: count }, (_, i) => ({ c: makeEnemy(type, 3, makeRng(i + 1)), team: 'enemy' as Team, at: { x: 12, y: 1 + i } })),
       ], { ...STAT_CONFIG, vision: { enabled: false } }); // they see the archer's watch
       const archer = units[0];
       const group = units.slice(1);
@@ -1345,7 +1346,8 @@ describe('progression and enemy behaviour', () => {
     for (const type of ['goblin', 'orc', 'troll', 'bandit', 'sellsword', 'renegade']) {
       expect(ENEMIES[type].ai === 'tribal' || ENEMIES[type].ai === 'human').toBe(true);
       expect({ type, fired: run(type, 3) }).toEqual({ type, fired: true });
-      expect({ type, fired: run(type, 1) }).toEqual({ type, fired: false }); // alone, it's fine to hold back
+      // Alone, it's fine to hold back (a goblin's War Cry sends even a lone one in).
+      expect({ type, fired: run(type, 1) }).toEqual({ type, fired: type === 'goblin' });
     }
   });
 

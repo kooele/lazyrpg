@@ -13,13 +13,14 @@ import { activityOf, defaultActivity, lodgingOf, combatPenalty, expectedQuality,
 import { parseSave, serializeSave } from '../src/game/save';
 import { blessingBonus, donate, heal, healCooldown } from '../src/game/church';
 import {
-  companionContract, companionDemand, evaluateOffer, foodLodgingWeekly, joinParty, mercenaryRates, offerValue, openingTerms, punishSlave, slaveContract, bounty, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
+  companionContract, companionDemand, evaluateOffer, foodLodgingWeekly, joinParty, mercenaryRates, offerValue, openingTerms, punishSlave, slaveContract, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
 import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
-import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questStrength, roundSkulls, skullThreat, usualCount } from '../src/game/board';
+import { bounty, lootValue } from '../src/game/loot';
+import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, skullThreat, usualCount } from '../src/game/board';
 import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rankDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
 
 /** Everyone the party houses lodges at `where`, then `n` days end in the city (what stayAtInn and friends used to do). */
@@ -205,12 +206,16 @@ describe('ranks and the leaderboard', () => {
     expect(questStrength(q(8, 6)) / questStrength(q(8, 3))).toBeGreaterThan(2);
     expect(questStrength(q(8, 6)) / questStrength(q(8, 3))).toBeLessThan(4.5);
     expect(questStrength(q(9, 4))).toBeGreaterThan(questStrength(q(8, 4)));
-    // Gold and renown are proportional to strength; renown goes the opposite way to the pay roll.
-    expect(fairReward(q(8, 5))).toBeCloseTo(questStrength(q(8, 5)) * t.goldPerStrength);
-    const base = questStrength(q(8, 5)) * t.renownPerStrength;
-    expect(questRenown(q(8, 5))).toBe(Math.round(base));
-    expect(questRenown(q(8, 5), 0.75)).toBe(Math.round(base * (1 + t.renownPayFactor * (1 - 0.75)))); // poor pay: more renown
-    expect(questRenown(q(8, 5), 1.35)).toBe(Math.round(base * (1 + t.renownPayFactor * (1 - 1.35)))); // generous pay: less
+    // Gold and renown: expected enemies x (strength per enemy)^rewardExponent; renown goes the opposite way to the pay roll.
+    const units = questUnits(q(8, 5));
+    const reward = units * (questStrength(q(8, 5)) / units) ** t.rewardExponent;
+    expect(fairReward(q(8, 5))).toBeCloseTo(reward * t.goldPerReward);
+    const base = reward * t.renownPerReward;
+    const tr = GUILD.board.travel; // a 1-day journey still gets one day's flat travel renown
+    const day1 = (r: number) => Math.round(r + tr.renown);
+    expect(questRenown(q(8, 5))).toBe(day1(base));
+    expect(questRenown(q(8, 5), 0.75)).toBe(day1(base * (1 + t.renownPayFactor * (1 - 0.75)))); // poor pay: more renown
+    expect(questRenown(q(8, 5), 1.35)).toBe(day1(base * (1 + t.renownPayFactor * (1 - 1.35)))); // generous pay: less
     // Difficulty is skulls (unrounded), from threat: more enemies or higher levels are harder.
     expect(questDifficulty(q(8, 6))).toBeGreaterThan(questDifficulty(q(8, 3)));
     expect(questDifficulty(q(9, 4))).toBeGreaterThan(questDifficulty(q(8, 4)));
@@ -314,7 +319,7 @@ describe('ranks and the leaderboard', () => {
     expect(dangerRating({ stage: 8, count: 6 })).toBeGreaterThanOrEqual(dangerRating({ stage: 8, count: 3 }));
   });
 
-  it('journeys: places are fixed distances; each day past the first pays 10% gold + 10, 10% renown + 1 and a day of training XP', () => {
+  it('journeys: places are fixed distances; each day of the journey pays 10 gold, 1 renown and a day of training XP, each day past the first 10% gold and renown too', () => {
     const t = GUILD.board.travel;
     for (const r of ['D', 'C', 'B', 'A', 'S'] as const) {
       for (let i = 0; i < 30; i++) {
@@ -327,10 +332,10 @@ describe('ranks and the leaderboard', () => {
     }
     const base = { stage: 8, count: 5, foes: ['bandit'] };
     const gold = fairReward(base);
-    expect(questReward({ ...base, days: 1 })).toBe(Math.max(5, Math.round(gold / 5) * 5));
-    expect(questReward({ ...base, days: 3 })).toBe(Math.max(5, Math.round((gold * (1 + 2 * t.goldShare) + 2 * t.gold) / 5) * 5));
-    const renown = questStrength(base) * GUILD.strength.renownPerStrength;
-    expect(questRenown({ ...base, days: 3 })).toBe(Math.round(renown * (1 + 2 * t.renownShare) + 2 * t.renown));
+    expect(questReward({ ...base, days: 1 })).toBe(Math.max(5, Math.round((gold + t.gold) / 5) * 5));
+    expect(questReward({ ...base, days: 3 })).toBe(Math.max(5, Math.round((gold * (1 + 2 * t.goldShare) + 3 * t.gold) / 5) * 5));
+    const renown = questRewardBase(base) * GUILD.strength.renownPerReward;
+    expect(questRenown({ ...base, days: 3 })).toBe(Math.round(renown * (1 + 2 * t.renownShare) + 3 * t.renown));
     const pool = questXpPool(base);
     expect(questXpShares({ ...base, days: 3 }, [{ level: 8 }])).toEqual([Math.round(trainingXp(8) * 3 + pool)]);
   });
@@ -343,10 +348,10 @@ describe('ranks and the leaderboard', () => {
     expect(high(3650)).toBeGreaterThan(high(1));
   });
 
-  it('variety: every half skull from ½ to 10 can draw on at least three enemy types', () => {
+  it('variety: every half skull from 1½ to 10 can draw on at least three enemy types (½ and 1 skull: level-1 rats)', () => {
     for (let skulls = 0.5; skulls <= 10; skulls += 0.5) {
       const types = new Set(Array.from({ length: 120 }, (_, i) => enemiesForSkulls(skulls, makeRng(i * 31 + 7)).foes[0]));
-      expect({ skulls, types: types.size >= 3 }).toEqual({ skulls, types: true });
+      expect({ skulls, types: types.size >= (skulls < 1.5 ? 1 : 3) }).toEqual({ skulls, types: true });
     }
   });
 
@@ -1071,7 +1076,8 @@ describe('contracts', () => {
     const gold = s.gold;
     const p = s.prisoners[0];
     expect(turnInPrisoner(s, p.character.id)).toBe(p.price);
-    expect(p.price).toBe(GUILD.slave.bountyPerLevel * 5);
+    expect(p.price).toBe(bounty('bandit', 5));
+    expect(bounty('bandit', 5)).toBe(2 * lootValue('trophy', 'bandit', 5));
     expect(s.gold).toBe(gold + p.price);
     expect(s.prisoners).toHaveLength(9);
   });
@@ -1093,11 +1099,11 @@ describe('contracts', () => {
   it('prisoners can be registered as slaves for a fee: market value minus bounty', () => {
     const s = start();
     const c = s.guild.pool[0].character;
-    const p = { character: c, price: bounty(c.level) };
+    const p = { character: c, price: bounty('bandit', c.level) };
     s.prisoners.push(p);
     const fee = registrationFee(p);
     // Enslaving (worth its normal market value) and turning in come to the same, give or take rounding.
-    expect(Math.abs(slaveValue(c) - fee - bounty(c.level))).toBeLessThanOrEqual(2.5);
+    expect(Math.abs(slaveValue(c) - fee - bounty('bandit', c.level))).toBeLessThanOrEqual(2.5);
     s.gold = fee - 1;
     expect(registerPrisoner(s, c.id)).toMatch(/fee/);
     s.gold = fee;

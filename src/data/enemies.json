@@ -8,9 +8,8 @@
     "maxEnemies": 24
   },
   "loot": {
-    "_comment": "What enemies drop when the party wins (from the Enemy Drops tab of the design sheet). Humans drop the gear they carried (killed or captured): each piece is broken with brokenChance, becoming junk worth brokenValueShare of its value. Every other type drops its trophy (turned in at the city gate) and its junk item (sold at the marketplace), each worth goldPerLevel x the enemy's level, rounded. A junk name with {weapon} is the enemy's own weapon (Goblin {weapon} = Goblin Spear). A failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off.",
-    "trophyGoldPerLevel": 4.5,
-    "junkGoldPerLevel": 4.5,
+    "_comment": "What enemies drop when the party wins (from the Enemy Drops tab of the design sheet). Humans drop the gear they carried (killed or captured): each piece is broken with brokenChance, becoming junk worth brokenValueShare of its value. Every other type drops its trophy (turned in at the city gate) and its junk item (sold at the marketplace): a trophy is worth (strength per enemy)^exponent / divisor gold, rounded up, strength per enemy being the type's usual group's strength over its enemies at the enemy's level (board.ts typeStrengthPerUnit); junk the same, but at least junkMin (it takes a trip to the marketplace to sell). Evil types never flee, so they always drop: their trophy and junk are worth evilShare of that. A prisoner's bounty is bountyTrophies x the trophy of its type and level. A junk name with {weapon} is the enemy's own weapon (Goblin {weapon} = Goblin Spear). A failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off.",
+    "value": { "exponent": 0.8, "divisor": 3, "junkMin": 5, "evilShare": 0.75, "bountyTrophies": 2 },
     "brokenChance": 0.6667,
     "brokenValueShare": 0.25
   },
@@ -65,24 +64,24 @@
     "slime": {
       "name": "Green Slime",
       "levels": [
-        1,
-        3
+        2,
+        4
       ],
       "threat": 0.6,
-      "power": 0.818,
-      "group": 3,
-      "groupGrowth": 1.25,
+      "power": 0.803,
+      "group": 3.75,
+      "groupGrowth": 1.113,
       "art": {
         "kind": "slime",
         "color": "#5fcf6a"
       },
       "stats": {
-        "health": 178,
+        "health": 213,
         "mana": 0,
-        "pAtk": 81,
-        "mAtk": 81,
-        "defense": 40,
-        "resist": 40,
+        "pAtk": 137,
+        "mAtk": 137,
+        "defense": 48,
+        "resist": 48,
         "movement": 12,
         "vision": 6,
         "pPen": 0,
@@ -91,15 +90,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 17.8,
+        "health": 19.4,
         "defense": 8,
-        "resist": 8,
-        "pPenPct": 14.7,
-        "mPenPct": 14.7
+        "resist": 8
       },
       "growthFactor": {
-        "pAtk": 1.25,
-        "mAtk": 1.25
+        "pAtk": 1.18,
+        "mAtk": 1.18
       },
       "skills": [
         "slam"
@@ -268,13 +265,13 @@
       "name": "Goblin",
       "ai": "tribal",
       "levels": [
-        1,
-        3
+        3,
+        5
       ],
       "threat": 0.6,
-      "power": 0.998,
-      "group": 3,
-      "groupGrowth": 1.25,
+      "power": 0.951,
+      "group": 4.688,
+      "groupGrowth": 1.112,
       "art": {
         "kind": "human",
         "models": [
@@ -306,12 +303,12 @@
       ],
       "gearQuality": "goblin",
       "stats": {
-        "health": 180,
+        "health": 192,
         "mana": 240,
-        "pAtk": 55,
-        "mAtk": 34,
-        "defense": 36,
-        "resist": 36,
+        "pAtk": 126,
+        "mAtk": 78,
+        "defense": 50,
+        "resist": 50,
         "movement": 16,
         "vision": 6,
         "pPen": 0,
@@ -320,15 +317,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 18,
-        "defense": 7.2,
-        "resist": 7.2,
-        "pPenPct": 21.7,
-        "mPenPct": 21.7
+        "health": 16,
+        "defense": 7.14,
+        "resist": 7.14
       },
       "growthFactor": {
-        "pAtk": 1.25,
-        "mAtk": 1.25
+        "pAtk": 1.172,
+        "mAtk": 1.172
       },
       "weaponSkillUse": "basic",
       "skills": [],

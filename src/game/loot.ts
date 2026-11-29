@@ -2,6 +2,7 @@
 import { WEAPONS } from '../data/content';
 import { ENEMIES, LOOT } from '../data/enemies';
 import { GEAR_KINDS, type Character, type Item } from '../data/types';
+import { typeStrengthPerUnit } from './board';
 import type { Rng } from './character';
 import { gearName } from './gear';
 import { itemValue, makeItem, makeLoot } from './inventory';
@@ -10,9 +11,23 @@ import { itemValue, makeItem, makeLoot } from './inventory';
  * The loot from one defeated enemy (killed, or taken prisoner).
  *  - Humans: each piece of gear they carried, broken (junk: "Broken Crude Longbow", worth brokenValueShare of its
  *    value) with brokenChance.
- *  - Everyone else: their trophy and their junk item, each worth goldPerLevel x level ("{weapon}" in the junk name
- *    is their weapon: Goblin Spear). Enemy-made gear never drops as gear.
+ *  - Everyone else: their trophy and their junk item, worth lootValue ("{weapon}" in the junk name is their weapon:
+ *    Goblin Spear). Enemy-made gear never drops as gear.
  */
+/**
+ * What a trophy or junk item from an enemy type at a level is worth: (strength per enemy)^exponent / divisor (x
+ * evilShare for evil types, which never flee), rounded up; junk at least junkMin (enemies.json loot.value).
+ */
+export function lootValue(kind: 'trophy' | 'junk', type: string, level: number): number {
+  const v = LOOT.value;
+  const evil = ENEMIES[type]?.ai === 'evil' ? v.evilShare : 1;
+  const worth = Math.ceil((typeStrengthPerUnit(type, level) ** v.exponent / v.divisor) * evil - 1e-9);
+  return kind === 'junk' ? Math.max(v.junkMin, worth) : worth;
+}
+
+/** A prisoner's bounty at the city gate: bountyTrophies x the trophy of its type at its level (loot.value). */
+export const bounty = (type: string, level: number) => LOOT.value.bountyTrophies * lootValue('trophy', type, level);
+
 export function enemyLoot(foe: Character, rng: Rng): Item[] {
   const def = foe.enemyType ? ENEMIES[foe.enemyType] : undefined;
   if (!def) return [];
@@ -30,8 +45,8 @@ export function enemyLoot(foe: Character, rng: Rng): Item[] {
   if (!def.drops) return [];
   const weapon = foe.weapon ? WEAPONS[foe.weapon.type]?.name ?? '' : '';
   return [
-    makeLoot('trophy', def.drops.trophy, LOOT.trophyGoldPerLevel * foe.level, type),
-    makeLoot('junk', def.drops.junk.replace('{weapon}', weapon).trim(), LOOT.junkGoldPerLevel * foe.level, type),
+    makeLoot('trophy', def.drops.trophy, lootValue('trophy', type, foe.level), type),
+    makeLoot('junk', def.drops.junk.replace('{weapon}', weapon).trim(), lootValue('junk', type, foe.level), type),
   ];
 }
 

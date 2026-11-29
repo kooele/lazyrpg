@@ -100,13 +100,13 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `A party's strength works the same way: levels, talent, gear and numbers all count, and injuries and low Morale take away from it. Quests are tuned against a typical party: three adventurers to start, four from early C rank (level 7), five from early B rank (level 12), with the gear you'd expect. On autopilot, such a party comes out of the quests that suit its level well about 95% of the time at level 1, 70% by level 5, 60% by level 10 and half the time at level 20. A party that plays well does better.\n\n`
     + `Group size comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup. A quest's group is between three quarters and a third more than its enemy type's usual one.`);
   add('Quests & Ranks', 'Journeys',
-    `Every place is a set number of days away, and the card says how long the journey is. Each day beyond the first adds ${pct(G.board.travel.goldShare)} of the quest's gold plus ${G.board.travel.gold} gold, and ${pct(G.board.travel.renownShare)} of its renown plus ${G.board.travel.renown}.\n\n`
+    `Every place is a set number of days away, and the card says how long the journey is. Each day of the journey adds ${G.board.travel.gold} gold and ${G.board.travel.renown} renown, and each day beyond the first also adds ${pct(G.board.travel.goldShare)} of the quest's gold and ${pct(G.board.travel.renownShare)} of its renown.\n\n`
     + `The party can't train while it's away, so each member also gets a day of training XP for every day of the journey. Food is still paid on the road, and companions' wages go on.`);
   add('Quests & Ranks', 'Pay Roll',
-    `Gold is proportional to a quest's strength (strength × ${T.goldPerStrength}), and then each quest rolls its pay: ${payLo}–${payHi}× the usual gold. Cards flag Generous pay and Poor pay.\n\n`
+    `Gold comes from a quest's strength: each enemy it can be expected to field pays (strength per enemy)^${T.rewardExponent}${T.goldPerReward === 1 ? '' : ` × ${T.goldPerReward}`}, so stronger enemies pay more, and a crowd of weak enemies pays a little more than a few strong ones of the same strength. Then each quest rolls its pay: ${payLo}–${payHi}× the usual gold. Cards flag Generous pay and Poor pay.\n\n`
     + `Pay works against renown: a poorly paid quest earns more renown, a generous one less (see Renown). Promotion quests always pay the usual rate.`);
   add('Quests & Ranks', 'Renown',
-    `Renown is what moves your party up the ranks. It's proportional to a quest's strength (strength × ${T.renownPerStrength}), then × (1 + ${T.renownPayFactor} × (1 − pay)).\n\n`
+    `Renown is what moves your party up the ranks. It comes from a quest's strength the same way as gold (${T.renownPerReward} × enemies × (strength per enemy)^${T.rewardExponent}), then × (1 + ${T.renownPayFactor} × (1 − pay)).\n\n`
     + `So a quest paying ${payLo}× gives ${n((1 + T.renownPayFactor * (1 - payLo)) * 100)}% of the usual renown, and one paying ${payHi}× gives ${n((1 + T.renownPayFactor * (1 - payHi)) * 100)}%. Low-paying jobs are how a party makes its name.\n\n`
     + `Renown doesn't fade over time, but failing and losing members cost it (see Failure).`);
   add('Quests & Ranks', 'Party Rank and Promotion',
@@ -126,11 +126,11 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('Quests & Ranks', 'Loot, Trophies and Bounties',
     `Enemies pay no gold themselves: they drop loot.\n\n`
     + `• Humans drop the gear they carried, killed or captured. Each piece has a ${Math.round(LOOT.brokenChance * 100)}% chance to be broken: junk worth ${Math.round(LOOT.brokenValueShare * 100)}% of its value.\n`
-    + `• Every other enemy drops a trophy (an ear, a fang...) and a junk item (a pelt, its goblin-made weapon...), each worth ${LOOT.trophyGoldPerLevel} gold per level.\n`
+    + `• Every other enemy drops a trophy (an ear, a fang...) and a junk item (a pelt, its goblin-made weapon...), each worth (strength per enemy)^${LOOT.value.exponent} / ${LOOT.value.divisor} gold, rounded up, so stronger enemies drop more valuable loot. Junk is worth at least ${LOOT.value.junkMin} gold, since it takes a trip to the Marketplace to sell.\n`
     + `• Trophies are turned in at the city gate for their value.\n`
     + `• Junk (and spare gear) sells at the Marketplace: put it on the sale list there, and put members on Marketplace duty (Schedule). Each sells ${G.schedule.marketplaceItemsPerDay} items a day from the top of the list, at full value.\n`
     + `• Loot only comes home from a won quest: the battlefield can't be looted until the enemy is driven off. A failed quest still gives XP for the enemies you defeated.\n\n`
-    + `A human taken prisoner is worth more than one killed: the bounty for turning them in is ${S.bountyPerLevel} gold per level.`);
+    + `A human taken prisoner is worth more than one killed: the bounty for turning them in is ${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth.`);
 
   // ---- Experience -------------------------------------------------------------------------------
   add('Experience', 'Quest XP',
@@ -198,7 +198,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Punishing is a quick boost that drains away again unless the relationship recovers.`);
   add('Slaves', 'Prisoners and the City Gate',
     `Human enemies who surrender are taken prisoner if you win. The city gate won't let them in until each one is registered:\n\n`
-    + `• Turned in for a bounty (${S.bountyPerLevel} gold per level), or\n• Registered as your slave (if the party has room) for a fee of their market value minus the bounty.\n\n`
+    + `• Turned in for a bounty (${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth), or\n• Registered as your slave (if the party has room) for a fee of their market value minus the bounty.\n\n`
     + `So enslaving a prisoner costs what buying them at a normal market would, minus the bounty you give up.`);
   add('Slaves', 'The Slave Market',
     `Prices are each slave's value times a price index that drifts daily and follows supply: short stock raises it, a glut lowers it (${pct(G.market.priceIndex[0])}–${pct(G.market.priceIndex[1])} of usual). Shipments arrive twice a week; the screen shows the next one.\n\n`

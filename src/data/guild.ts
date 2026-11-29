@@ -18,8 +18,13 @@ export interface StrengthConfig {
   numbersExponent: number;
   /** AI win chance: 1 / (1 + e^-(a + b ln ratio)), ratio being the party's power ratio against the quest. */
   winCurve: { a: number; b: number };
-  goldPerStrength: number;
-  renownPerStrength: number;
+  /**
+   * A quest's reward base: its units x (strength per unit)^rewardExponent (board.ts questRewardBase). Usual gold is
+   * the base x goldPerReward, renown the base x renownPerReward.
+   */
+  rewardExponent: number;
+  goldPerReward: number;
+  renownPerReward: number;
   /** Renown x (1 + renownPayFactor x (1 - pay roll)): low-paying quests earn more renown, high-paying ones less. */
   renownPayFactor: number;
   /** Skulls by threat (power.ts questThreat, a log of power): [threat, skulls] points, rising, linear between. */
@@ -155,8 +160,6 @@ export interface GuildConfig {
     priceBase: number;
     pricePerLevel: number;
     sellBackShare: number;
-    bountyPerLevel: number;
-    /** An enemy killed on a quest pays this share of a prisoner's bounty (prisoners are harder to take). */
     /** Weekly property tax per slave: this share of its normal market value. */
     weeklyTaxShare: number;
     obedienceMarket: [number, number];
@@ -365,8 +368,9 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         parWinRate: num(t.parWinRate, 'strength.parWinRate', 0.01, 0.99),
         numbersExponent: num(t.numbersExponent ?? 2, 'strength.numbersExponent', 0.5, 3),
         winCurve: { a: num(curve.a, 'strength.winCurve.a', -100, 100), b: num(curve.b, 'strength.winCurve.b', 0.01, 100) },
-        goldPerStrength: num(t.goldPerStrength, 'strength.goldPerStrength', 0),
-        renownPerStrength: num(t.renownPerStrength, 'strength.renownPerStrength', 0),
+        rewardExponent: num(t.rewardExponent ?? 1, 'strength.rewardExponent', 0.1, 2),
+        goldPerReward: num(t.goldPerReward, 'strength.goldPerReward', 0),
+        renownPerReward: num(t.renownPerReward, 'strength.renownPerReward', 0),
         renownPayFactor: num(t.renownPayFactor, 'strength.renownPayFactor', 0, 10),
         skulls: (() => {
           if (!Array.isArray(t.skulls) || t.skulls.length < 2) fail('strength.skulls', 'must be a list of at least 2 [threat, skulls] points');
@@ -418,7 +422,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     },
     slave: {
       ...numbers<Omit<GuildConfig['slave'], 'obedienceMarket' | 'obedienceCaptive'>>(d.slave, 'slave', ['priceBase', 'pricePerLevel',
-        'sellBackShare', 'bountyPerLevel', 'weeklyTaxShare', 'startingRelationship', 'obedienceRiseFrom', 'obedienceFallBelow',
+        'sellBackShare', 'weeklyTaxShare', 'startingRelationship', 'obedienceRiseFrom', 'obedienceFallBelow',
         'obedienceChangePerDay', 'punishObedience', 'punishRelationship']),
       obedienceMarket: range(obj(d.slave, 'slave').obedienceMarket, 'slave.obedienceMarket'),
       obedienceCaptive: range(obj(d.slave, 'slave').obedienceCaptive, 'slave.obedienceCaptive'),

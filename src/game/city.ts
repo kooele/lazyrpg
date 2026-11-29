@@ -6,7 +6,7 @@ import { RANKS, type Character, type CompanionTerms, type GameState, type Item, 
 import { dangerRating, makeQuest, postQuests } from './board';
 import { grantXp, type Rng } from './character';
 import {
-  bondOf, bounty, canFight, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slaveValue,
+  bondOf, canFight, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slaveValue,
 } from './contracts';
 import {
   ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf,
@@ -15,7 +15,7 @@ import {
 } from './condition';
 import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simulateGuildDay, updateRanks } from './guild';
 import { itemName, itemValue, returnGear, stacks } from './inventory';
-import { battleLoot } from './loot';
+import { battleLoot, bounty } from './loot';
 import { smithyDay } from './smithy';
 import { marketplaceDay, salesPerDay } from './marketplace';
 import { randInt, randomAdventurer } from './people';
@@ -338,7 +338,7 @@ export function resolveQuest(
     for (const foe of surrendered) {
       // Their gear stays on the battlefield: a prisoner comes with nothing.
       const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true });
-      state.prisoners.push({ character: p, price: bounty(p.level) });
+      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', p.level) });
       lines.push(`${p.name} (Lv ${p.level}, ${foe.name}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
   } else {

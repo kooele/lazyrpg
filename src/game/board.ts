@@ -6,7 +6,7 @@ import { RANKS, type GameState, type Quest, type Rank } from '../data/types';
 import { enemyTypesForStage } from './battle';
 import { newId, type Rng } from './character';
 import { randInt } from './people';
-import { questThreat, skullsOfThreat, strengthOfPower, threatOfSkulls } from './power';
+import { questFighters, questThreat, skullsOfThreat, strengthOfPower, threatOfSkulls } from './power';
 
 /** Where quests are, and how many days' journey each is (there and back, including the fight). */
 export const PLACES: readonly { name: string; days: number }[] = [
@@ -18,8 +18,10 @@ export const PLACES: readonly { name: string; days: number }[] = [
 ];
 
 const TRAVEL = GUILD.board.travel;
-/** Days of a quest's journey beyond the first (what the travel bonus pays for). */
-const extraDays = (q: { days?: number }) => Math.max(0, (q.days ?? 1) - 1);
+/** Days of a quest's journey, the first included (what the flat travel bonus pays for). */
+const journeyDays = (q: { days?: number }) => Math.max(1, q.days ?? 1);
+/** Days of a quest's journey beyond the first (what the percentage travel bonus pays for). */
+const extraDays = (q: { days?: number }) => journeyDays(q) - 1;
 
 /** Quest rank whose stages contain `stage` (the lowest below them, the highest past them). */
 export function rankForStage(stage: number): Rank {
@@ -50,22 +52,47 @@ function questPower(q: Pick<Quest, 'stage' | 'count' | 'foes'>): { threat: numbe
 /**
  * A quest's strength: the fighting power of its expected enemies (e^threat: groupPower against the four-member
  * reference party of matching strength, in strengthOfPower's units), so a group twice the size is about 3.4 times as
- * strong. Its gold and renown are proportional to it.
+ * strong. Its gold and renown come from it (questRewardBase).
  */
 export const questStrength = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => strengthOfPower(Math.exp(questPower(q).threat));
 
-/** The usual gold for a quest: its strength x goldPerStrength (before the board's pay roll). */
-export const fairReward = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => questStrength(q) * S.goldPerStrength;
+/** How many enemies a quest can be expected to field (power.ts questFighters; fractional on average). */
+export const questUnits = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => questFighters(q).reduce((s, f) => s + (f.weight ?? 1), 0);
+
+/** A quest's strength per enemy: its strength over its expected number of enemies. */
+export function strengthPerUnit(q: Pick<Quest, 'stage' | 'count' | 'foes'>): number {
+  const units = questUnits(q);
+  return units > 0 ? questStrength(q) / units : 0;
+}
 
 /**
- * Renown for completing a quest: its strength x renownPerStrength, then x (1 + renownPayFactor x (1 - pay)), so a
+ * What a quest's gold and renown are measured in: its expected enemies x (strength per enemy)^rewardExponent, so it
+ * pays for each enemy by how dangerous it is, and a quest of the same strength pays a little more for more enemies.
+ */
+export const questRewardBase = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => questUnits(q) * strengthPerUnit(q) ** S.rewardExponent;
+
+/**
+ * Strength per enemy of a type at a level (its usual group alone, at a level within its range): what its trophy and
+ * junk item are worth (loot.ts).
+ */
+export function typeStrengthPerUnit(type: string, level: number): number {
+  const d = ENEMIES[type];
+  if (!d) return 0;
+  const L = Math.max(d.levels[0], Math.min(d.levels[1], level));
+  return strengthPerUnit({ stage: L, count: usualGroup(type, L), foes: [type] });
+}
+
+/** The usual gold for a quest: its reward base x goldPerReward (before the board's pay roll). */
+export const fairReward = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => questRewardBase(q) * S.goldPerReward;
+
+/**
+ * Renown for completing a quest: its reward base x renownPerReward, then x (1 + renownPayFactor x (1 - pay)), so a
  * quest that pays below the usual rate earns more renown and one that pays above it earns less, then the travel bonus
- * for each day beyond the first (board.travel). `pay` is the quest's pay roll (1 = usual).
+ * (board.travel): renownShare for each day beyond the first, plus a flat renown for each day of the journey. `pay` is the quest's pay roll (1 = usual).
  */
 export function questRenown(q: Pick<Quest, 'stage' | 'count' | 'foes'> & { days?: number }, pay = 1): number {
-  const x = extraDays(q);
-  const base = questStrength(q) * S.renownPerStrength * Math.max(0, 1 + S.renownPayFactor * (1 - pay));
-  return Math.max(1, Math.round(base * (1 + TRAVEL.renownShare * x) + TRAVEL.renown * x));
+  const base = questRewardBase(q) * S.renownPerReward * Math.max(0, 1 + S.renownPayFactor * (1 - pay));
+  return Math.max(1, Math.round(base * (1 + TRAVEL.renownShare * extraDays(q)) + TRAVEL.renown * journeyDays(q)));
 }
 
 /**
@@ -105,14 +132,15 @@ const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 
 /** How well a quest pays for its danger: reward / the usual reward for its strength (1 = fair). */
 export function payRatio(q: Quest): number {
-  const x = extraDays(q);
-  return (q.reward - TRAVEL.gold * x) / (fairReward(q) * (1 + TRAVEL.goldShare * x));
+  return (q.reward - TRAVEL.gold * journeyDays(q)) / (fairReward(q) * (1 + TRAVEL.goldShare * extraDays(q)));
 }
 
-/** A quest's reward: its usual gold x the pay roll, plus the travel bonus (board.travel) for each extra day. */
+/**
+ * A quest's reward: its usual gold x the pay roll, plus the travel bonus (board.travel): goldShare for each day beyond
+ * the first, plus a flat gold for each day of the journey.
+ */
 export function questReward(q: Pick<Quest, 'stage' | 'count' | 'foes' | 'days'>, pay = 1): number {
-  const x = extraDays(q);
-  return round5(fairReward(q) * pay * (1 + TRAVEL.goldShare * x) + TRAVEL.gold * x);
+  return round5(fairReward(q) * pay * (1 + TRAVEL.goldShare * extraDays(q)) + TRAVEL.gold * journeyDays(q));
 }
 
 /** "generous", "fair" or "poor" pay for the danger. */
