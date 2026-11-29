@@ -65,6 +65,8 @@ for n in names:
     for s_,runs in zip(d['summary'],d['runs']):
         foes=s_['quest'].get('foes')
         if not foes or len(foes)!=1: continue
+        # Lopsided cells (power ratio over 2, fit for the curve's high end) run short: they'd stretch everyone's Health.
+        if s_['ratio'] > 2: continue
         st=str(s_['quest']['stage'])
         tempo.setdefault(foes[0],{}).setdefault(st,[]).extend(r['rounds'] for r in runs)
 tempoK={t:{st:max(0.5,min(2.5,(sum(v)/len(v)-APPROACH)/(target_rounds(t,int(st))-APPROACH))) for st,v in sv.items()} for t,sv in tempo.items()}
