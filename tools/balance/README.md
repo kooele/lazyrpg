@@ -67,7 +67,7 @@ they rise steadily:
   its **usual group** grows (`groupGrowth`, at most ×1.25 a level: more enemies rather than stronger ones), then its
   **penetration** (P.Pen% and M.Pen%, from 0 at its lowest level, at most 50%).
 - **Level ranges** are narrow early and wider late: about 2 levels from level 1 (1-3), 3 from 5 (5-8), 4 from 10
-  (10-14), 5 from 15 (15-20), 6 past 19, with at least three types at every level from 1 to 25.
+  (10-14), 5 from 15 (15-20), 6 past 19, with at least three types at every level from 2 to 25 (level 1 is rats only).
 
 A smooth curve can't follow two steps in the targets: level 1's 99% (then about 90% at level 2) and the expected
 party growing from 3 to 4 members at level 8 (5 at 13). The fit splits the difference, and quest generation sizes
@@ -75,7 +75,7 @@ groups by modelled power, so a type that's a bit strong at a level just comes in
 only heals stays at its original value; one basic hit takes at most 35% of the frailest reference Adventurer's
 effective Health (a type over it gets more Health and less attack); corrections are damped (`BALANCE_GAIN`, 0.6).
 Type cells are fought at power ratios 0.7, 1, 1.4 and 2.8 (`RATIOS`): the lopsided ones fit the curve's high end
-(level 1's 99%) but are left out of the tempo fit, as they run short. After the loop, copy the last fit's `a`, `b`
+(level 1's 99%) but are left out of the tempo fit, as they run short. To rebalance only some types, set `BALANCE_TYPES=slime,goblin` for `rebalance.sim.ts` (every type is still solved, so the attack factor by level comes from all of them, but only those are rescaled) and simulate them with `--foes` plus a few neighbours as anchors. After the loop, copy the last fit's `a`, `b`
 into `strength.winCurve`, then run `skulls` and `campaign`.
 
 The simulations switch off two rules added after this pass was tuned (`BATTLE_RULES` in `battle.ts`): weapon on-hit

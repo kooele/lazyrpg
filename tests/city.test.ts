@@ -348,10 +348,10 @@ describe('ranks and the leaderboard', () => {
     expect(high(3650)).toBeGreaterThan(high(1));
   });
 
-  it('variety: every half skull from 1 to 10 can draw on at least three enemy types (½ skull: rats and slimes)', () => {
+  it('variety: every half skull from 1½ to 10 can draw on at least three enemy types (½ and 1 skull: level-1 rats)', () => {
     for (let skulls = 0.5; skulls <= 10; skulls += 0.5) {
       const types = new Set(Array.from({ length: 120 }, (_, i) => enemiesForSkulls(skulls, makeRng(i * 31 + 7)).foes[0]));
-      expect({ skulls, types: types.size >= (skulls < 1 ? 2 : 3) }).toEqual({ skulls, types: true });
+      expect({ skulls, types: types.size >= (skulls < 1.5 ? 1 : 3) }).toEqual({ skulls, types: true });
     }
   });
 
