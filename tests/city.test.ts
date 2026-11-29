@@ -19,7 +19,7 @@ import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, reso
 import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
-import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questStrength, roundSkulls, skullThreat, usualCount } from '../src/game/board';
+import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, skullThreat, usualCount } from '../src/game/board';
 import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rankDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
 
 /** Everyone the party houses lodges at `where`, then `n` days end in the city (what stayAtInn and friends used to do). */
@@ -205,9 +205,11 @@ describe('ranks and the leaderboard', () => {
     expect(questStrength(q(8, 6)) / questStrength(q(8, 3))).toBeGreaterThan(2);
     expect(questStrength(q(8, 6)) / questStrength(q(8, 3))).toBeLessThan(4.5);
     expect(questStrength(q(9, 4))).toBeGreaterThan(questStrength(q(8, 4)));
-    // Gold and renown are proportional to strength; renown goes the opposite way to the pay roll.
-    expect(fairReward(q(8, 5))).toBeCloseTo(questStrength(q(8, 5)) * t.goldPerStrength);
-    const base = questStrength(q(8, 5)) * t.renownPerStrength;
+    // Gold and renown: expected enemies x (strength per enemy)^rewardExponent; renown goes the opposite way to the pay roll.
+    const units = questUnits(q(8, 5));
+    const reward = units * (questStrength(q(8, 5)) / units) ** t.rewardExponent;
+    expect(fairReward(q(8, 5))).toBeCloseTo(reward * t.goldPerReward);
+    const base = reward * t.renownPerReward;
     const tr = GUILD.board.travel; // a 1-day journey still gets one day's flat travel renown
     const day1 = (r: number) => Math.round(r + tr.renown);
     expect(questRenown(q(8, 5))).toBe(day1(base));
@@ -331,7 +333,7 @@ describe('ranks and the leaderboard', () => {
     const gold = fairReward(base);
     expect(questReward({ ...base, days: 1 })).toBe(Math.max(5, Math.round((gold + t.gold) / 5) * 5));
     expect(questReward({ ...base, days: 3 })).toBe(Math.max(5, Math.round((gold * (1 + 2 * t.goldShare) + 3 * t.gold) / 5) * 5));
-    const renown = questStrength(base) * GUILD.strength.renownPerStrength;
+    const renown = questRewardBase(base) * GUILD.strength.renownPerReward;
     expect(questRenown({ ...base, days: 3 })).toBe(Math.round(renown * (1 + 2 * t.renownShare) + 3 * t.renown));
     const pool = questXpPool(base);
     expect(questXpShares({ ...base, days: 3 }, [{ level: 8 }])).toEqual([Math.round(trainingXp(8) * 3 + pool)]);

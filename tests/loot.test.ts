@@ -8,7 +8,8 @@ import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/game/city';
 import { gear } from '../src/game/gear';
 import { equipItem, itemName, itemValue, sortedInventory, stacks, trophies, turnInTrophies } from '../src/game/inventory';
-import { battleLoot, enemyLoot } from '../src/game/loot';
+import { battleLoot, enemyLoot, lootValue } from '../src/game/loot';
+import { typeStrengthPerUnit } from '../src/game/board';
 import { parseSave, serializeSave } from '../src/game/save';
 
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
@@ -16,8 +17,8 @@ const always = () => 0; // every roll comes up "yes" (broken)
 const never = () => 0.999;
 
 describe('loot data (Enemy Drops sheet)', () => {
-  it('every non-human type has a trophy and a junk item; values are 4.5 gold per level', () => {
-    expect(LOOT).toMatchObject({ trophyGoldPerLevel: 4.5, junkGoldPerLevel: 4.5, brokenValueShare: 0.25 });
+  it('every non-human type has a trophy and a junk item; values are 2 + (strength per enemy)^0.8 / 3, rounded up', () => {
+    expect(LOOT).toMatchObject({ value: { base: 2, exponent: 0.8, divisor: 3 }, brokenValueShare: 0.25 });
     expect(LOOT.brokenChance).toBeCloseTo(2 / 3, 3);
     for (const e of Object.values(ENEMIES)) expect(!!e.drops, e.id).toBe(e.ai !== 'human');
     expect(ENEMIES.wolf.drops).toEqual({ trophy: 'Wolf Fang', junk: 'Wolf Pelt' });
@@ -32,10 +33,16 @@ describe('loot data (Enemy Drops sheet)', () => {
 });
 
 describe('enemy loot', () => {
-  it('a beast drops its trophy and its junk, each worth 4.5 gold per level', () => {
-    const wolf = makeEnemy('wolf', 6, makeRng(1));
+  it('a beast drops its trophy and its junk, each worth 2 + (strength per enemy)^0.8 / 3, rounded up', () => {
+    const wolf = makeEnemy('wolf', 4, makeRng(1));
     const loot = enemyLoot(wolf, makeRng(1)) as LootItem[];
-    expect(loot.map((i) => [i.kind, i.name, i.value])).toEqual([['trophy', 'Wolf Fang', 27], ['junk', 'Wolf Pelt', 27]]);
+    const v = Math.ceil(2 + typeStrengthPerUnit('wolf', 4) ** 0.8 / 3);
+    expect(v).toBe(lootValue('wolf', 4));
+    expect(loot.map((i) => [i.kind, i.name, i.value])).toEqual([['trophy', 'Wolf Fang', v], ['junk', 'Wolf Pelt', v]]);
+    // Stronger enemies drop more valuable loot; a level past a type's range counts as its top level.
+    expect(lootValue('wolf', 4)).toBeGreaterThan(lootValue('wolf', 2));
+    expect(lootValue('demon', 20)).toBeGreaterThan(lootValue('wolf', 4));
+    expect(lootValue('wolf', 9)).toBe(lootValue('wolf', 4));
   });
 
   it('goblins, orcs and skeletons drop the weapon they fought with as junk', () => {
@@ -91,12 +98,13 @@ describe('enemy loot', () => {
 describe('the stash with loot', () => {
   it('stacks identical loot; sorts gear, then junk, then trophies', () => {
     const s = start();
-    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(1)), never), ...enemyLoot(makeEnemy('wolf', 4, makeRng(2)), never));
-    s.inventory.push(...enemyLoot(makeEnemy('wolf', 6, makeRng(3)), never));
+    s.inventory.push(...enemyLoot(makeEnemy('wolf', 2, makeRng(1)), never), ...enemyLoot(makeEnemy('wolf', 2, makeRng(2)), never));
+    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(3)), never));
+    const [lo, hi] = [lootValue('wolf', 2), lootValue('wolf', 4)];
     const sorted = sortedInventory(s);
     expect(sorted.map((i) => i.kind)).toEqual(['junk', 'junk', 'junk', 'trophy', 'trophy', 'trophy']);
     expect(stacks(sorted).map((st) => [itemName(st.item), itemValue(st.item), st.count])).toEqual([
-      ['Wolf Pelt', 27, 1], ['Wolf Pelt', 18, 2], ['Wolf Fang', 27, 1], ['Wolf Fang', 18, 2],
+      ['Wolf Pelt', hi, 1], ['Wolf Pelt', lo, 2], ['Wolf Fang', hi, 1], ['Wolf Fang', lo, 2],
     ]);
     expect(equipItem(s, s.party[0].id, sorted[0].id)).toMatch(/can't be equipped/);
   });
@@ -105,8 +113,9 @@ describe('the stash with loot', () => {
     const s = start();
     s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(1)), never), ...enemyLoot(makeEnemy('demon', 20, makeRng(2)), never));
     const gold = s.gold;
-    expect(turnInTrophies(s)).toBe(18 + 90);
-    expect(s.gold).toBe(gold + 108);
+    const worth = lootValue('wolf', 4) + lootValue('demon', 20);
+    expect(turnInTrophies(s)).toBe(worth);
+    expect(s.gold).toBe(gold + worth);
     expect(trophies(s)).toHaveLength(0);
     expect(s.inventory.map(itemName)).toEqual(['Wolf Pelt', 'Brimstone Shard']);
     expect(turnInTrophies(s)).toBe(0);

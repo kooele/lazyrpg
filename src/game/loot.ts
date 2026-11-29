@@ -2,6 +2,7 @@
 import { WEAPONS } from '../data/content';
 import { ENEMIES, LOOT } from '../data/enemies';
 import { GEAR_KINDS, type Character, type Item } from '../data/types';
+import { typeStrengthPerUnit } from './board';
 import type { Rng } from './character';
 import { gearName } from './gear';
 import { itemValue, makeItem, makeLoot } from './inventory';
@@ -10,9 +11,18 @@ import { itemValue, makeItem, makeLoot } from './inventory';
  * The loot from one defeated enemy (killed, or taken prisoner).
  *  - Humans: each piece of gear they carried, broken (junk: "Broken Crude Longbow", worth brokenValueShare of its
  *    value) with brokenChance.
- *  - Everyone else: their trophy and their junk item, each worth goldPerLevel x level ("{weapon}" in the junk name
- *    is their weapon: Goblin Spear). Enemy-made gear never drops as gear.
+ *  - Everyone else: their trophy and their junk item, each worth lootValue ("{weapon}" in the junk name is their
+ *    weapon: Goblin Spear). Enemy-made gear never drops as gear.
  */
+/**
+ * What a trophy or junk item from an enemy type at a level is worth: base + (strength per enemy)^exponent / divisor,
+ * rounded up (enemies.json loot.value).
+ */
+export function lootValue(type: string, level: number): number {
+  const v = LOOT.value;
+  return Math.ceil(v.base + typeStrengthPerUnit(type, level) ** v.exponent / v.divisor);
+}
+
 export function enemyLoot(foe: Character, rng: Rng): Item[] {
   const def = foe.enemyType ? ENEMIES[foe.enemyType] : undefined;
   if (!def) return [];
@@ -30,8 +40,8 @@ export function enemyLoot(foe: Character, rng: Rng): Item[] {
   if (!def.drops) return [];
   const weapon = foe.weapon ? WEAPONS[foe.weapon.type]?.name ?? '' : '';
   return [
-    makeLoot('trophy', def.drops.trophy, LOOT.trophyGoldPerLevel * foe.level, type),
-    makeLoot('junk', def.drops.junk.replace('{weapon}', weapon).trim(), LOOT.junkGoldPerLevel * foe.level, type),
+    makeLoot('trophy', def.drops.trophy, lootValue(type, foe.level), type),
+    makeLoot('junk', def.drops.junk.replace('{weapon}', weapon).trim(), lootValue(type, foe.level), type),
   ];
 }
 

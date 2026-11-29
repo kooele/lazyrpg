@@ -103,10 +103,10 @@ export function glossaryEntries(): GlossaryEntry[] {
     `Every place is a set number of days away, and the card says how long the journey is. Each day of the journey adds ${G.board.travel.gold} gold and ${G.board.travel.renown} renown, and each day beyond the first also adds ${pct(G.board.travel.goldShare)} of the quest's gold and ${pct(G.board.travel.renownShare)} of its renown.\n\n`
     + `The party can't train while it's away, so each member also gets a day of training XP for every day of the journey. Food is still paid on the road, and companions' wages go on.`);
   add('Quests & Ranks', 'Pay Roll',
-    `Gold is proportional to a quest's strength (strength × ${T.goldPerStrength}), and then each quest rolls its pay: ${payLo}–${payHi}× the usual gold. Cards flag Generous pay and Poor pay.\n\n`
+    `Gold comes from a quest's strength: each enemy it can be expected to field pays (strength per enemy)^${T.rewardExponent}${T.goldPerReward === 1 ? '' : ` × ${T.goldPerReward}`}, so stronger enemies pay more, and a crowd of weak enemies pays a little more than a few strong ones of the same strength. Then each quest rolls its pay: ${payLo}–${payHi}× the usual gold. Cards flag Generous pay and Poor pay.\n\n`
     + `Pay works against renown: a poorly paid quest earns more renown, a generous one less (see Renown). Promotion quests always pay the usual rate.`);
   add('Quests & Ranks', 'Renown',
-    `Renown is what moves your party up the ranks. It's proportional to a quest's strength (strength × ${T.renownPerStrength}), then × (1 + ${T.renownPayFactor} × (1 − pay)).\n\n`
+    `Renown is what moves your party up the ranks. It comes from a quest's strength the same way as gold (${T.renownPerReward} × enemies × (strength per enemy)^${T.rewardExponent}), then × (1 + ${T.renownPayFactor} × (1 − pay)).\n\n`
     + `So a quest paying ${payLo}× gives ${n((1 + T.renownPayFactor * (1 - payLo)) * 100)}% of the usual renown, and one paying ${payHi}× gives ${n((1 + T.renownPayFactor * (1 - payHi)) * 100)}%. Low-paying jobs are how a party makes its name.\n\n`
     + `Renown doesn't fade over time, but failing and losing members cost it (see Failure).`);
   add('Quests & Ranks', 'Party Rank and Promotion',
@@ -126,7 +126,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('Quests & Ranks', 'Loot, Trophies and Bounties',
     `Enemies pay no gold themselves: they drop loot.\n\n`
     + `• Humans drop the gear they carried, killed or captured. Each piece has a ${Math.round(LOOT.brokenChance * 100)}% chance to be broken: junk worth ${Math.round(LOOT.brokenValueShare * 100)}% of its value.\n`
-    + `• Every other enemy drops a trophy (an ear, a fang...) and a junk item (a pelt, its goblin-made weapon...), each worth ${LOOT.trophyGoldPerLevel} gold per level.\n`
+    + `• Every other enemy drops a trophy (an ear, a fang...) and a junk item (a pelt, its goblin-made weapon...), each worth ${LOOT.value.base} + (strength per enemy)^${LOOT.value.exponent} / ${LOOT.value.divisor} gold, rounded up. Stronger enemies drop more valuable loot.\n`
     + `• Trophies are turned in at the city gate for their value.\n`
     + `• Junk (and spare gear) sells at the Marketplace: put it on the sale list there, and put members on Marketplace duty (Schedule). Each sells ${G.schedule.marketplaceItemsPerDay} items a day from the top of the list, at full value.\n`
     + `• Loot only comes home from a won quest: the battlefield can't be looted until the enemy is driven off. A failed quest still gives XP for the enemies you defeated.\n\n`

@@ -18,8 +18,13 @@ export interface StrengthConfig {
   numbersExponent: number;
   /** AI win chance: 1 / (1 + e^-(a + b ln ratio)), ratio being the party's power ratio against the quest. */
   winCurve: { a: number; b: number };
-  goldPerStrength: number;
-  renownPerStrength: number;
+  /**
+   * A quest's reward base: its units x (strength per unit)^rewardExponent (board.ts questRewardBase). Usual gold is
+   * the base x goldPerReward, renown the base x renownPerReward.
+   */
+  rewardExponent: number;
+  goldPerReward: number;
+  renownPerReward: number;
   /** Renown x (1 + renownPayFactor x (1 - pay roll)): low-paying quests earn more renown, high-paying ones less. */
   renownPayFactor: number;
   /** Skulls by threat (power.ts questThreat, a log of power): [threat, skulls] points, rising, linear between. */
@@ -365,8 +370,9 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         parWinRate: num(t.parWinRate, 'strength.parWinRate', 0.01, 0.99),
         numbersExponent: num(t.numbersExponent ?? 2, 'strength.numbersExponent', 0.5, 3),
         winCurve: { a: num(curve.a, 'strength.winCurve.a', -100, 100), b: num(curve.b, 'strength.winCurve.b', 0.01, 100) },
-        goldPerStrength: num(t.goldPerStrength, 'strength.goldPerStrength', 0),
-        renownPerStrength: num(t.renownPerStrength, 'strength.renownPerStrength', 0),
+        rewardExponent: num(t.rewardExponent ?? 1, 'strength.rewardExponent', 0.1, 2),
+        goldPerReward: num(t.goldPerReward, 'strength.goldPerReward', 0),
+        renownPerReward: num(t.renownPerReward, 'strength.renownPerReward', 0),
         renownPayFactor: num(t.renownPayFactor, 'strength.renownPayFactor', 0, 10),
         skulls: (() => {
           if (!Array.isArray(t.skulls) || t.skulls.length < 2) fail('strength.skulls', 'must be a list of at least 2 [threat, skulls] points');
