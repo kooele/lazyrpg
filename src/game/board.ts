@@ -18,8 +18,8 @@ export const PLACES: readonly { name: string; days: number }[] = [
 ];
 
 const TRAVEL = GUILD.board.travel;
-/** Days of a quest's journey beyond the first (what the travel bonus pays for). */
-const extraDays = (q: { days?: number }) => Math.max(0, (q.days ?? 1) - 1);
+/** Days of a quest's journey, the first included (what the travel bonus pays for). */
+const journeyDays = (q: { days?: number }) => Math.max(1, q.days ?? 1);
 
 /** Quest rank whose stages contain `stage` (the lowest below them, the highest past them). */
 export function rankForStage(stage: number): Rank {
@@ -60,10 +60,10 @@ export const fairReward = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => questS
 /**
  * Renown for completing a quest: its strength x renownPerStrength, then x (1 + renownPayFactor x (1 - pay)), so a
  * quest that pays below the usual rate earns more renown and one that pays above it earns less, then the travel bonus
- * for each day beyond the first (board.travel). `pay` is the quest's pay roll (1 = usual).
+ * for each day of the journey (board.travel). `pay` is the quest's pay roll (1 = usual).
  */
 export function questRenown(q: Pick<Quest, 'stage' | 'count' | 'foes'> & { days?: number }, pay = 1): number {
-  const x = extraDays(q);
+  const x = journeyDays(q);
   const base = questStrength(q) * S.renownPerStrength * Math.max(0, 1 + S.renownPayFactor * (1 - pay));
   return Math.max(1, Math.round(base * (1 + TRAVEL.renownShare * x) + TRAVEL.renown * x));
 }
@@ -105,13 +105,13 @@ const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 
 /** How well a quest pays for its danger: reward / the usual reward for its strength (1 = fair). */
 export function payRatio(q: Quest): number {
-  const x = extraDays(q);
+  const x = journeyDays(q);
   return (q.reward - TRAVEL.gold * x) / (fairReward(q) * (1 + TRAVEL.goldShare * x));
 }
 
-/** A quest's reward: its usual gold x the pay roll, plus the travel bonus (board.travel) for each extra day. */
+/** A quest's reward: its usual gold x the pay roll, plus the travel bonus (board.travel) for each day of the journey. */
 export function questReward(q: Pick<Quest, 'stage' | 'count' | 'foes' | 'days'>, pay = 1): number {
-  const x = extraDays(q);
+  const x = journeyDays(q);
   return round5(fairReward(q) * pay * (1 + TRAVEL.goldShare * x) + TRAVEL.gold * x);
 }
 

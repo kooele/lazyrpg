@@ -90,13 +90,13 @@ The balance is tuned (by `tools/balance`, which fights thousands of AI-vs-AI bat
 
 | Rank | Skulls | Days | Usual gold (with travel) | Renown (usual pay) |
 |---|---|---|---|---|
-| D | ½–3 | 1–2 | about 60 | about 14 |
-| C | 2½–5½ | 1–3 | about 300 | about 75 |
-| B | 5–8 | 2–3 | about 1,000 | about 250 |
-| A | 7½–10 | 2–4 | about 2,050 | about 510 |
-| S | 10 | 3–5 | about 3,200 | about 800 |
+| D | ½–3 | 1–2 | about 50 | about 11 |
+| C | 2½–5½ | 1–3 | about 225 | about 55 |
+| B | 5–8 | 2–3 | about 750 | about 185 |
+| A | 7½–10 | 2–4 | about 1,575 | about 390 |
+| S | 10 | 3–5 | about 3,400 | about 840 |
 
-**Journeys**: every place is a fixed number of days away (1 to 5: the Old Sewers 1, the Eastern Woods 2, Gallow's Pass 3, Ashford Mine 4, the High Moor 5...; `PLACES` in `src/game/board.ts`), and a quest picks a place whose distance fits its rank's days. Each day beyond the first adds **10% of the quest's gold plus 10 gold**, **10% of its renown plus 1**, and a **day of training XP** for each member (they can't train in the city while away; `board.travel` in `guild.json`).
+**Journeys**: every place is a fixed number of days away (1 to 5: the Old Sewers 1, the Eastern Woods 2, Gallow's Pass 3, Ashford Mine 4, the High Moor 5...; `PLACES` in `src/game/board.ts`), and a quest picks a place whose distance fits its rank's days. Each day of the journey, the first included, adds **10% of the quest's gold plus 10 gold**, **10% of its renown plus 1**, and a **day of training XP** for each member (they can't train in the city while away; `board.travel` in `guild.json`).
 
 Promotion quests come from the easier half of the rank's skulls, at usual pay.
 

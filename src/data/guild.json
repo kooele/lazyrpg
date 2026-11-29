@@ -26,7 +26,7 @@
     "rankWeights": { "S": 1, "A": 7, "B": 20, "C": 60, "D": 40 },
     "pay": [0.75, 1.35],
     "travel": {
-      "_comment": "Each day of a quest's journey beyond the first adds goldShare of its usual-pay gold (before the pay roll's luck, times it) plus gold, and renownShare of its renown plus renown. Members also get a day of training XP per extra day (see xp). Places are a fixed number of days away (board.ts PLACES).",
+      "_comment": "Each day of a quest's journey, the first included, adds goldShare of its usual-pay gold (before the pay roll's luck, times it) plus gold, and renownShare of its renown plus renown. Members also get a day of training XP per day of the journey (see xp). Places are a fixed number of days away (board.ts PLACES).",
       "goldShare": 0.1,
       "gold": 10,
       "renownShare": 0.1,
