@@ -1,4 +1,4 @@
-// The campaign's pace: the expected party (3 members, 4 from level 8, 5 from 13) takes quests of its rank, one after
+// The campaign's pace: the expected party (3 members, 4 from level 7, 5 from 12) takes quests of its rank, one after
 // another, and gains XP (a day of training plus its share of the quest's XP pool) as the game pays it. This fits the
 // XP pool (xp.pool: a x skulls^2 + b x skulls + c) so each rank ends near the next adventurer rank's first level
 // after QUESTS of its quests, and the renown thresholds (ranks.renown) so promotions come after the same counts.

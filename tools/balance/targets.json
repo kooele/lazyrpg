@@ -1,5 +1,5 @@
 {
- "_comment": "Score wanted for the AI-played reference party (3 members, 4 from level 8, 5 from 13; expected gear) against the usual group of each enemy type at its own level: 99% at level 1 (random recruits, weaker than these builds, come out near 90%), 70% at 5, 60% at 10, 50% at 20. Read by rebalance.sim.ts; the same curve is TARGET in skulls.sim.ts.",
+ "_comment": "Score wanted for the AI-played reference party (3 members, 4 from level 7, 5 from 12; expected gear) against the usual group of each enemy type at its own level: 99% at level 1 (random recruits, weaker than these builds, come out near 90%), 70% at 5, 60% at 10, 50% at 20. Read by rebalance.sim.ts; the same curve is TARGET in skulls.sim.ts.",
  "targets": [
   [
    1,

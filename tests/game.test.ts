@@ -1457,21 +1457,22 @@ describe('progression and enemy behaviour', () => {
   });
 
   it("doesn't break away when it can't get away (Frozen or boxed in): that only gives a free attack, then it re-engages", () => {
-    const slime = makeUnit(makeEnemy('slime', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
+    // A wolf: enough Health that the free hit for breaking away wouldn't kill it.
+    const wolf = makeUnit(makeEnemy('wolf', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
-    const battle = new Battle(openMap(), [a, slime], makeRng(1));
+    const battle = new Battle(openMap(), [a, wolf], makeRng(1));
     battle.perform(a, 'basic_attack', { x: 5, y: 3 });
     battle.endPhase();
-    slime.hp = Math.round(slime.stats.health * 0.3);
-    expect(wantsToFlee(battle, slime)).toBe(true);
-    expect(shouldDisengage(battle, slime)).toBe(true);
+    wolf.hp = Math.round(wolf.stats.health * 0.3);
+    expect(wantsToFlee(battle, wolf)).toBe(true);
+    expect(shouldDisengage(battle, wolf)).toBe(true);
     // Frozen: it can't move, so it stays and fights.
-    slime.statuses.push({ id: 'frozen', name: 'Frozen', debuff: true, stacks: 1, turns: 2 } as never);
-    expect(shouldDisengage(battle, slime)).toBe(false);
-    const hp = slime.hp;
-    runAiTurn(battle, slime);
-    expect(slime.hp).toBe(hp); // no opportunity attack taken
-    expect(battle.opponentOf(slime)).toBe(a);
+    wolf.statuses.push({ id: 'frozen', name: 'Frozen', debuff: true, stacks: 1, turns: 2 } as never);
+    expect(shouldDisengage(battle, wolf)).toBe(false);
+    const hp = wolf.hp;
+    runAiTurn(battle, wolf);
+    expect(wolf.hp).toBe(hp); // no opportunity attack taken
+    expect(battle.opponentOf(wolf)).toBe(a);
   });
 
   it("doesn't break away when its best turn would stay next to its opponent anyway", () => {

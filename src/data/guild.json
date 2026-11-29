@@ -8,7 +8,7 @@
   "_partyRankWeights": "How the rival parties are spread over the ranks when a new game starts, as relative weights (a rank's share is its weight over the total: D is 40/126, about 32%); there is always at least one A-rank party. After that, ranks follow renown (see ranks). Quest postings have their own weights (board.rankWeights).",
   "ranks": {
     "_comment": "Party ranks. renown: the renown a party needs for each rank (D needs none): tuned so a party of 2 at D, 3 at C and 4 at B is promoted at about level 6, 11 and 16 (about 4 D quests, 11 C and 18 B). highestPromotion: the highest rank a promotion quest can reach (A for now: no party can be promoted to S; S's renown only matters for rivals that start at S). Reaching the next rank's renown puts a promotion quest of that rank on the board; completing it promotes the party. A party whose renown stays below its own rank's threshold for demotionDays days in a row drops a rank. Renown doesn't fade: a failed quest loses failedQuestRenown x that quest's renown, and each member who dies loses deathRenown x the quest's renown. A member who quits (unpaid wages, or Morale 0) costs quitRenownPerLevel x their level.",
-    "renown": {"C": 70, "B": 735, "A": 4500, "S": 14700},
+    "renown": {"C": 45, "B": 475, "A": 3000, "S": 10175},
     "highestPromotion": "A",
     "demotionDays": 7,
     "failedQuestRenown": 1,
@@ -114,8 +114,8 @@
     "highMoraleRelationshipPerDay": 1
   },
   "xp": {
-    "_comment": "XP for a won quest. Every member who comes back gets the same as a day of training (schedule.trainingXp), plus an equal share of the quest's pool XP split among all of them (so smaller parties learn faster). The pool is pool.a x D^2 + pool.b x D + pool.c, where D is the quest's danger in skulls (0.5 to 10): 300 at half a skull, 840 at 5, 1440 at 10 (tools/balance/campaign.sim.ts fits it so the expected party reaches level 6, 11, 16 and 20 after 5 D, 9 C, 15 B and 20 A quests). The members' levels don't change it: the level-up cost curve (stats.json xpPerLevel) already makes easy quests worth little to veterans. Failed quests give no XP.",
-    "pool": { "a": 0, "b": 120, "c": 240 }
+    "_comment": "XP for a won quest. Every member who comes back gets the same as a day of training (schedule.trainingXp), plus an equal share of the quest's pool XP split among all of them (so smaller parties learn faster). The pool is pool.a x D^2 + pool.b x D + pool.c, where D is the quest's danger in skulls (from 0.5; S rank goes past 10): 340 at half a skull, 880 at 5, 1480 at 10 (tools/balance/campaign.sim.ts fits it so the expected party reaches level 6, 11, 16 and 20 after 5 D, 9 C, 15 B and 20 A quests). The members' levels don't change it: the level-up cost curve (stats.json xpPerLevel) already makes easy quests worth little to veterans. Failed quests give no XP.",
+    "pool": { "a": 0, "b": 120, "c": 280 }
   },
   "schedule": {
     "_comment": "What members who aren't on a quest do each day (Manage Party). recover: recovers recoverMultiplier x healthPerDay. training: trainingXp.perLevel x level + trainingXp.flat XP (22 at level 1, 70 at level 25). oddJobs: oddJobsGold gold. dayOff: dayOffMorale Morale. marketplace (anyone but mercenaries): sells up to marketplaceItemsPerDay items from the top of the Marketplace sale list, at their full value.",
