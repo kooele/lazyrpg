@@ -4,7 +4,7 @@ import { ARMORS, QUALITIES, SKILLS, STATUSES, SKILL_TREES, WEAPONS } from '../sr
 import { ENEMIES } from '../src/data/enemies';
 import { preferredSwap, runAiTurn } from '../src/game/ai';
 import type { Character, Gear } from '../src/data/types';
-import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate } from '../src/game/battle';
+import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate, type Unit } from '../src/game/battle';
 import { createCharacter, deriveStats, makeRng, sanitizeLoadout, skillBarLayout } from '../src/game/character';
 import { newCampaign } from '../src/game/city';
 import { armorName, enemyGearQuality, gear, gearName, gearOdds, rollGearQuality, weaponName } from '../src/game/gear';
@@ -253,6 +253,57 @@ describe('weapon skills', () => {
     expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
     expect(u.cooldowns.swap_crossbow).toBe(3);
     expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5);
+  });
+
+  it('the first attack after readying the Hand Bow uses it up, free ones included (Fighting Spirit, Tooth for Tooth, opportunity attacks)', () => {
+    const counterer = (passive: string) => {
+      const c = kit('dagger');
+      c.level = 5;
+      c.skillIds = ['swap_crossbow', passive];
+      return c;
+    };
+    // Fighting Spirit on its own turn: it engages, the free hit is the crossbow shot, and the swap is spent.
+    {
+      const u = makeUnit(counterer('fighting_spirit'), 'player', { x: 3, y: 3 });
+      const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
+      const battle = new Battle(openMap(), [u, e], makeRng(1));
+      battle.perform(u, 'swap_crossbow', u);
+      u.engagedWith = null;
+      (battle as unknown as { engagePair(a: Unit, b: Unit): unknown }).engagePair(e, u);
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
+      expect(u.cooldowns.swap_crossbow).toBe(3);
+    }
+    // Tooth for Tooth: the engaged opponent attacks; the answer fires the ready crossbow and spends it.
+    {
+      const u = makeUnit(counterer('tooth_for_tooth'), 'player', { x: 3, y: 3 });
+      const e = makeUnit(kit('sword_shield', ''), 'enemy', { x: 4, y: 3 });
+      const battle = new Battle(openMap(), [u, e], makeRng(1));
+      u.engagedWith = e.uid;
+      e.engagedWith = u.uid;
+      battle.perform(u, 'swap_crossbow', u);
+      u.statuses.find((s) => s.id === 'hand_crossbow')!.turns = Infinity; // as if still up on the enemy's turn
+      battle.endPhase();
+      const ev = battle.perform(e, 'basic_attack', u);
+      expect(ev).toContainEqual(expect.objectContaining({ type: 'counter', name: 'Tooth for Tooth' }));
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
+      expect(u.cooldowns.swap_crossbow).toBe(3);
+    }
+    // Opportunity attack: the foe breaks away, the shot fires and the swap is spent.
+    {
+      const u = makeUnit(kit('dagger'), 'player', { x: 3, y: 3 });
+      const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
+      const battle = new Battle(openMap(), [u, e], makeRng(1));
+      u.engagedWith = e.uid;
+      e.engagedWith = u.uid;
+      battle.perform(u, 'swap_crossbow', u);
+      u.statuses.find((s) => s.id === 'hand_crossbow')!.turns = Infinity;
+      battle.endPhase();
+      const hp = e.hp;
+      battle.disengage(e);
+      expect(e.hp).toBeLessThan(hp);
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
+      expect(u.cooldowns.swap_crossbow).toBe(3);
+    }
   });
 
   it('Hand Bow goes back on the belt at the end of the turn if it wasn\'t fired: no cooldown, and no crossbow counters on the enemy\'s turn', () => {

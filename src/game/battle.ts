@@ -658,16 +658,30 @@ export class Battle {
     return ok ? null : busy;
   }
 
-  /** The opponent's free basic attack when someone breaks away from an engagement (ignores range). */
+  /**
+   * The opponent's free basic attack when someone breaks away from an engagement (ignores range). With the Hand Bow
+   * ready it's the crossbow shot, and that uses it up (freeBasic).
+   */
   private opportunityAttack(attacker: Unit, victim: Unit): BattleEvent[] {
+    return this.freeBasic(attacker, victim, 'opportunity', 1);
+  }
+
+  /**
+   * A free basic attack at `scale` of its damage (opportunity attacks; counters at half): its hits and weapon
+   * on-hit effects, scaled alike. A ready Hand Bow fires (projectile, its P.Pen) and is spent, like any attack.
+   */
+  private freeBasic(attacker: Unit, victim: Unit, cause: DamageCause, scale: number): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
     const basic = this.basicAttack(attacker);
+    const swap = !!this.weaponSwap(attacker);
+    const projectile = isProjectile(basic);
     const events: BattleEvent[] = [];
-    for (const part of basic.hits ?? []) {
+    for (const part of scaleHits(basic.hits ?? [], scale)) {
       if (!victim.alive) break;
-      events.push(...this.dealHit(attacker, victim, part, 'opportunity'));
+      events.push(...this.dealHit(attacker, victim, part, cause, projectile, basic.pPenPct ?? 0));
     }
-    events.push(...this.weaponProcs(attacker, victim, 'opportunity', false, swingModifier(basic.hits)));
+    events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits) * scale));
+    if (swap) this.spendWeaponSwap(attacker);
     return events;
   }
 
@@ -2275,14 +2289,7 @@ export class Battle {
    */
   private counter(attacker: Unit, victim: Unit, name: string): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
-    const events: BattleEvent[] = [{ type: 'counter', source: attacker.uid, target: victim.uid, name }];
-    const basic = this.basicAttack(attacker);
-    for (const part of scaleHits(basic.hits ?? [], 0.5)) {
-      if (!victim.alive) break;
-      events.push(...this.dealHit(attacker, victim, part, 'counter', isProjectile(basic)));
-    }
-    events.push(...this.weaponProcs(attacker, victim, 'counter', isProjectile(basic), swingModifier(basic.hits) * 0.5));
-    return events;
+    return [{ type: 'counter', source: attacker.uid, target: victim.uid, name }, ...this.freeBasic(attacker, victim, 'counter', 0.5)];
   }
 
   /**
