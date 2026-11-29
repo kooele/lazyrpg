@@ -99,7 +99,7 @@
     "heroic_guard": { "name": "Heroic Guard", "debuff": false, "stacking": true, "tick": "start", "statPct": { "defense": 0.2 }, "description": "+20% Defense per stack (one per unit hit by Heroic Leap), until the start of your next turn." },
     "hit_and_run": { "name": "Hit and Run", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "refundIfUnused": true, "description": "The next time you use up your last AP this turn (a turn-ending attack included), you get a free movement action: walk, or use a Movement, Leap or Teleport skill. Engagement still holds you in place. If the turn ends without it (Wait, Overwatch or End Turn), its mana and cooldown are refunded." },
     "in_the_zone": { "name": "In the Zone", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "description": "Your basic attacks cost no AP and ignore their cooldown, one stack per attack." },
-    "hand_crossbow": { "name": "Hand Bow", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "weaponSwap": { "range": 4 }, "description": "Your next weapon attack (Basic Attack, a Weapon skill or Overwatch) is a crossbow shot: 4 tiles of range, needs line of sight. Firing puts the crossbow back on your belt." },
+    "hand_crossbow": { "name": "Hand Bow", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "weaponSwap": { "range": 4 }, "description": "Your next weapon attack (Basic Attack, a Weapon skill or Overwatch) is a crossbow shot: 4 tiles of range, needs line of sight. Firing puts the crossbow back on your belt; so does the end of your turn if you haven't fired it (no cooldown)." },
     "poison": { "name": "Poison", "debuff": true, "stacking": true, "tick": "start", "damagePctMaxHpPerStack": 0.03, "description": "Lose 3% of max Health per stack at the start of each turn. Ignores Defense and shields." }
   },
 
@@ -443,7 +443,7 @@
       "hits": [{ "pAtk": 2.5 }], "pPenPct": 25, "recoilIfSurvives": { "pAtk": 1 }
     },
     "swap_crossbow": {
-      "name": "Swap to Hand Bow", "description": "Ready the hand crossbow from your belt: your next weapon attack is a long-range shot. Use it again to put it away for free; the cooldown only starts once you fire.",
+      "name": "Swap to Hand Bow", "description": "Ready the hand crossbow from your belt: your next weapon attack is a long-range shot. Use it again to put it away for free; it also goes back on your belt at the end of your turn if unused. The cooldown only starts once you fire.",
       "tags": ["free", "toggle"],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "cooldownWhenSpent": true,
       "toggleStatus": "hand_crossbow"

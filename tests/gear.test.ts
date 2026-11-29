@@ -255,6 +255,19 @@ describe('weapon skills', () => {
     expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5);
   });
 
+  it('Hand Bow goes back on the belt at the end of the turn if it wasn\'t fired: no cooldown, and no crossbow counters on the enemy\'s turn', () => {
+    const u = makeUnit(kit('dagger'), 'player', { x: 1, y: 3 });
+    const e = makeUnit(kit('spear', ''), 'enemy', { x: 5, y: 3 });
+    const battle = new Battle(openMap(), [u, e], makeRng(1));
+    battle.perform(u, 'swap_crossbow', u);
+    expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
+    const ev = battle.endPhase();
+    expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
+    expect(ev).toContainEqual(expect.objectContaining({ type: 'toggle', target: u.uid, name: 'Hand Bow', on: false, reason: 'turn' }));
+    expect(u.cooldowns.swap_crossbow ?? 0).toBe(0); // ready again next turn
+    expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5);
+  });
+
   it('Bandit Cutthroats carry Swap to Hand Bow, and the AI readies it only when the shot beats the dagger (a tie stays in melee)', () => {
     expect(ENEMIES.bandit.loadouts.find((l) => l.name === 'Bandit Cutthroat')).toMatchObject({ weapon: 'dagger', skills: ['swap_crossbow'] });
     const map = openMap(12, 7);
