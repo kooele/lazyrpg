@@ -45,11 +45,11 @@
     "_comment": "The strength model (src/game/power.ts): a fighter's value is sqrt(effective HP x damage per turn); a group's power is N^numbersExponent x (average value)^2. winCurve maps a party's power ratio against a quest to its expected score on autopilot: 1 / (1 + e^-(a + b ln ratio)); a battle's score is 1 for a win or the share of enemies defeated for a loss, less half the share of the party's Health lost (tools/balance fits it). A quest's threat is the log of its expected enemies' power against a four-member reference party of matching strength; skulls come from threat through the skulls points ([threat, skulls]: half a skull where random level-1 trios come out with about 90%, ten where five level-20 adventurers score half; tools/balance/skulls.sim.ts writes them). The usual gold for a quest is its strength (power, in readable units) x goldPerStrength, then x the board's pay roll; its renown is strength x renownPerStrength, then x (1 + renownPayFactor x (1 - pay roll)), so a quest paying 0.75 of the usual gold earns 1.25x the renown and one paying 1.35 earns 0.65x. parWinRate is the score that defines a quest's par level (the reference party's level for an even fight), used by the balance tools.",
     "parWinRate": 0.5,
     "numbersExponent": 1.75,
-    "winCurve": { "a": -0.003, "b": 3.325 },
+    "winCurve": { "a": -0.011, "b": 3.344 },
     "goldPerStrength": 0.4,
     "renownPerStrength": 0.1,
     "renownPayFactor": 1,
-    "skulls": [[11.978,0.5],[14.261,2.5],[15.775,5],[16.883,7.5],[17.46,10]]
+    "skulls": [[11.982,0.5],[14.261,2.5],[15.775,5],[16.882,7.5],[17.459,10]]
   },
   "food": {
     "_comment": "Food for every member the party feeds (the main character, slaves, and companions with food & lodging in their contract), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality, or lodging.slaveExpectedQuality for slaves) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",
