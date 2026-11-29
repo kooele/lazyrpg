@@ -78,21 +78,23 @@ test('rebalance enemies', () => {
     return keys.length ? t![String(keys[0])] : 1;
   };
 
-  type Plan = { def: EnemyDef; lo: number; hi: number; mAtkDamage: boolean; mRatio: number; health: number; stats: Stats; att: Record<number, number>; penG: number };
+  type Plan = { touch: boolean; def: EnemyDef; lo: number; hi: number; mAtkDamage: boolean; mRatio: number; health: number; stats: Stats; att: Record<number, number>; penG: number };
   const plans: Plan[] = [];
   for (const def of Object.values(ENEMIES)) {
-    if (only && !only.includes(def.id)) continue;
+    // BALANCE_TYPES: the other types are solved too (as they are), so the attack factor by level still comes from
+    // every type, but only the listed ones are rescaled and written.
+    const touch = !only || only.includes(def.id);
     const [lo, hi] = def.levels;
-    if (fit?.factors[def.id]) def.power = Math.round(def.power * damp(fit.factors[def.id]) * 1000) / 1000;
+    if (touch && fit?.factors[def.id]) def.power = Math.round(def.power * damp(fit.factors[def.id]) * 1000) / 1000;
     const atLo = enemyLevelStats(def.id, lo);
     const skillIds = [...def.skills, ...Object.values(def.skillsByLevel ?? {}).flat(), ...def.loadouts.flatMap((l) => l.skills)];
     const mAtkDamage = skillIds.some((id) => SKILLS[id]?.hits?.some((h) => (h.mAtk ?? 0) > 0));
     // Tempo: Health / k (and attack x k, which the solve finds) makes fights about k times shorter (fitfac.py). One
     // Health for the type, so the levels' tempos are averaged (geometric mean).
     const levels = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
-    const t = fit?.tempo?.[def.id];
+    const t = touch ? fit?.tempo?.[def.id] : undefined;
     const k = t ? Math.exp(levels.reduce((s, L) => s + Math.log(damp(nearest(t, L))), 0) / levels.length) : 1;
-    plans.push({ def, lo, hi, mAtkDamage, mRatio: mAtkDamage && atLo.pAtk > 0 ? atLo.mAtk / atLo.pAtk : 0, health: atLo.health / k, stats: { ...atLo, pPenPct: 0, mPenPct: 0 }, att: {}, penG: 0 });
+    plans.push({ touch, def, lo, hi, mAtkDamage, mRatio: mAtkDamage && atLo.pAtk > 0 ? atLo.mAtk / atLo.pAtk : 0, health: atLo.health / k, stats: { ...atLo, pPenPct: 0, mPenPct: 0 }, att: {}, penG: 0 });
   }
 
   /** A type's stats at level L by the rules, with attack `a` (P.Atk; M.Atk that deals damage in proportion). */
@@ -113,7 +115,7 @@ test('rebalance enemies', () => {
     };
   };
   /** The attack at level L that puts a usual group on target. */
-  const wantAt = (p: Plan, L: number) => ratioFor(targetWin(L)) * nearest(fit?.levelFactors?.[p.def.id], L) ** (2 * GAIN);
+  const wantAt = (p: Plan, L: number) => ratioFor(targetWin(L)) * (p.touch ? nearest(fit?.levelFactors?.[p.def.id], L) ** (2 * GAIN) : 1);
   const ratioAt = (p: Plan, L: number, a: number, penG = p.penG, gg = p.def.groupGrowth) => {
     const { def } = p;
     def.groupGrowth = gg;
@@ -170,6 +172,7 @@ test('rebalance enemies', () => {
   const path = 'src/data/enemies.json';
   let text = readFileSync(path, 'utf8');
   for (const p of plans) {
+    if (!p.touch) continue;
     // Burst cap: raise Health (the attack needed falls about as much) until one basic hit is within BURST.
     const g = slopeNear((p.lo + p.hi) / 2);
     let line = lineFit(p, g);

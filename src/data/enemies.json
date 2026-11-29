@@ -71,16 +71,16 @@
       "threat": 0.6,
       "power": 0.832,
       "group": 3.75,
-      "groupGrowth": 1.25,
+      "groupGrowth": 1.115,
       "art": {
         "kind": "slime",
         "color": "#5fcf6a"
       },
       "stats": {
-        "health": 191,
+        "health": 186,
         "mana": 0,
-        "pAtk": 140,
-        "mAtk": 140,
+        "pAtk": 150,
+        "mAtk": 150,
         "defense": 48,
         "resist": 48,
         "movement": 12,
@@ -91,13 +91,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 17.3,
+        "health": 16.9,
         "defense": 8,
         "resist": 8
       },
       "growthFactor": {
-        "pAtk": 1.004,
-        "mAtk": 1.004
+        "pAtk": 1.122,
+        "mAtk": 1.122
       },
       "skills": [
         "slam"
@@ -270,9 +270,9 @@
         5
       ],
       "threat": 0.6,
-      "power": 0.958,
+      "power": 0.973,
       "group": 4.688,
-      "groupGrowth": 1.25,
+      "groupGrowth": 1.115,
       "art": {
         "kind": "human",
         "models": [
@@ -304,10 +304,10 @@
       ],
       "gearQuality": "goblin",
       "stats": {
-        "health": 247,
+        "health": 192,
         "mana": 240,
-        "pAtk": 92,
-        "mAtk": 57,
+        "pAtk": 121,
+        "mAtk": 75,
         "defense": 50,
         "resist": 50,
         "movement": 16,
@@ -318,13 +318,13 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 20.6,
+        "health": 16,
         "defense": 7.14,
         "resist": 7.14
       },
       "growthFactor": {
-        "pAtk": 1.011,
-        "mAtk": 1.011
+        "pAtk": 1.118,
+        "mAtk": 1.118
       },
       "weaponSkillUse": "basic",
       "skills": [],

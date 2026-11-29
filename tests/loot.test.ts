@@ -17,8 +17,8 @@ const always = () => 0; // every roll comes up "yes" (broken)
 const never = () => 0.999;
 
 describe('loot data (Enemy Drops sheet)', () => {
-  it('every non-human type has a trophy and a junk item; values are 2 + (strength per enemy)^0.8 / 3, rounded up', () => {
-    expect(LOOT).toMatchObject({ value: { base: 2, exponent: 0.8, divisor: 3 }, brokenValueShare: 0.25 });
+  it('every non-human type has a trophy and a junk item; values are (strength per enemy)^0.8 / 3, rounded up, junk at least 5', () => {
+    expect(LOOT).toMatchObject({ value: { exponent: 0.8, divisor: 3, junkMin: 5 }, brokenValueShare: 0.25 });
     expect(LOOT.brokenChance).toBeCloseTo(2 / 3, 3);
     for (const e of Object.values(ENEMIES)) expect(!!e.drops, e.id).toBe(e.ai !== 'human');
     expect(ENEMIES.wolf.drops).toEqual({ trophy: 'Wolf Fang', junk: 'Wolf Pelt' });
@@ -33,16 +33,20 @@ describe('loot data (Enemy Drops sheet)', () => {
 });
 
 describe('enemy loot', () => {
-  it('a beast drops its trophy and its junk, each worth 2 + (strength per enemy)^0.8 / 3, rounded up', () => {
+  it('a beast drops its trophy and its junk, worth (strength per enemy)^0.8 / 3, rounded up, junk at least 5', () => {
     const wolf = makeEnemy('wolf', 4, makeRng(1));
     const loot = enemyLoot(wolf, makeRng(1)) as LootItem[];
-    const v = Math.ceil(2 + typeStrengthPerUnit('wolf', 4) ** 0.8 / 3);
-    expect(v).toBe(lootValue('wolf', 4));
-    expect(loot.map((i) => [i.kind, i.name, i.value])).toEqual([['trophy', 'Wolf Fang', v], ['junk', 'Wolf Pelt', v]]);
+    const v = Math.ceil(typeStrengthPerUnit('wolf', 4) ** 0.8 / 3);
+    expect(v).toBe(lootValue('trophy', 'wolf', 4));
+    expect(loot.map((i) => [i.kind, i.name, i.value])).toEqual([['trophy', 'Wolf Fang', v], ['junk', 'Wolf Pelt', Math.max(5, v)]]);
     // Stronger enemies drop more valuable loot; a level past a type's range counts as its top level.
-    expect(lootValue('wolf', 4)).toBeGreaterThan(lootValue('wolf', 2));
-    expect(lootValue('demon', 20)).toBeGreaterThan(lootValue('wolf', 4));
-    expect(lootValue('wolf', 9)).toBe(lootValue('wolf', 4));
+    expect(lootValue('trophy', 'wolf', 4)).toBeGreaterThan(lootValue('trophy', 'wolf', 2));
+    expect(lootValue('trophy', 'demon', 20)).toBeGreaterThan(lootValue('trophy', 'wolf', 4));
+    expect(lootValue('trophy', 'wolf', 9)).toBe(lootValue('trophy', 'wolf', 4));
+    // Junk is worth at least 5 (a rat's trophy is worth less).
+    expect(lootValue('trophy', 'rat', 1)).toBeLessThan(5);
+    expect(lootValue('junk', 'rat', 1)).toBe(5);
+    expect(lootValue('junk', 'demon', 20)).toBe(lootValue('trophy', 'demon', 20));
   });
 
   it('goblins, orcs and skeletons drop the weapon they fought with as junk', () => {
@@ -88,7 +92,7 @@ describe('enemy loot', () => {
     const killed = [makeEnemy('wolf', 4, makeRng(1)), makeEnemy('wolf', 4, makeRng(2)), makeEnemy('wolf', 4, makeRng(5))];
     const lines = resolveQuest(s, 'victory', makeRng(3), [], [], { killed, total: 3 });
     expect(s.gold).toBe(gold + reward);
-    expect(lines.join(' ')).toContain('Trophies: Wolf Fang ×3. Turn them in at the city gate (54 gold).');
+    expect(lines.join(' ')).toContain(`Trophies: Wolf Fang ×3. Turn them in at the city gate (${3 * lootValue('trophy', 'wolf', 4)} gold).`);
     expect(lines.join(' ')).toContain('Junk: Wolf Pelt ×3 (in the stash, to sell).');
     expect(lines.join(' ')).not.toMatch(/Bount/);
     expect(trophies(s)).toHaveLength(3);
@@ -100,11 +104,12 @@ describe('the stash with loot', () => {
     const s = start();
     s.inventory.push(...enemyLoot(makeEnemy('wolf', 2, makeRng(1)), never), ...enemyLoot(makeEnemy('wolf', 2, makeRng(2)), never));
     s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(3)), never));
-    const [lo, hi] = [lootValue('wolf', 2), lootValue('wolf', 4)];
+    const [lo, hi] = [lootValue('junk', 'wolf', 2), lootValue('junk', 'wolf', 4)];
+    const [tlo, thi] = [lootValue('trophy', 'wolf', 2), lootValue('trophy', 'wolf', 4)];
     const sorted = sortedInventory(s);
     expect(sorted.map((i) => i.kind)).toEqual(['junk', 'junk', 'junk', 'trophy', 'trophy', 'trophy']);
     expect(stacks(sorted).map((st) => [itemName(st.item), itemValue(st.item), st.count])).toEqual([
-      ['Wolf Pelt', hi, 1], ['Wolf Pelt', lo, 2], ['Wolf Fang', hi, 1], ['Wolf Fang', lo, 2],
+      ['Wolf Pelt', hi, 1], ['Wolf Pelt', lo, 2], ['Wolf Fang', thi, 1], ['Wolf Fang', tlo, 2],
     ]);
     expect(equipItem(s, s.party[0].id, sorted[0].id)).toMatch(/can't be equipped/);
   });
@@ -113,7 +118,7 @@ describe('the stash with loot', () => {
     const s = start();
     s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(1)), never), ...enemyLoot(makeEnemy('demon', 20, makeRng(2)), never));
     const gold = s.gold;
-    const worth = lootValue('wolf', 4) + lootValue('demon', 20);
+    const worth = lootValue('trophy', 'wolf', 4) + lootValue('trophy', 'demon', 20);
     expect(turnInTrophies(s)).toBe(worth);
     expect(s.gold).toBe(gold + worth);
     expect(trophies(s)).toHaveLength(0);

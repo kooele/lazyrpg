@@ -10,10 +10,11 @@ export interface EncounterRules {
 /** What enemies drop (enemies.json "loot"). */
 export interface LootRules {
   /**
-   * A trophy or junk item is worth base + (strength per enemy)^exponent / divisor gold, rounded up (strength per enemy:
-   * the type's usual group at the enemy's level, board.ts typeStrengthPerUnit).
+   * A trophy is worth (strength per enemy)^exponent / divisor gold, rounded up (strength per enemy: the type's usual
+   * group at the enemy's level, board.ts typeStrengthPerUnit); a junk item the same, but at least junkMin (it takes a
+   * trip to the marketplace to sell).
    */
-  value: { base: number; exponent: number; divisor: number };
+  value: { exponent: number; divisor: number; junkMin: number };
   /** Chance (0-1) that a piece of a human's gear is broken (junk). */
   brokenChance: number;
   /** A broken piece is worth this share of its value. */
@@ -58,9 +59,9 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
     value: (() => {
       const v = obj(L.value ?? {}, 'loot.value');
       return {
-        base: num(v.base ?? 2, 'loot.value.base'),
         exponent: num(v.exponent ?? 0.8, 'loot.value.exponent'),
         divisor: num(v.divisor ?? 3, 'loot.value.divisor'),
+        junkMin: num(v.junkMin ?? 5, 'loot.value.junkMin'),
       };
     })(),
     brokenChance: num(L.brokenChance ?? 2 / 3, 'loot.brokenChance'),

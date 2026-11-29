@@ -11,16 +11,17 @@ import { itemValue, makeItem, makeLoot } from './inventory';
  * The loot from one defeated enemy (killed, or taken prisoner).
  *  - Humans: each piece of gear they carried, broken (junk: "Broken Crude Longbow", worth brokenValueShare of its
  *    value) with brokenChance.
- *  - Everyone else: their trophy and their junk item, each worth lootValue ("{weapon}" in the junk name is their
- *    weapon: Goblin Spear). Enemy-made gear never drops as gear.
+ *  - Everyone else: their trophy and their junk item, worth lootValue ("{weapon}" in the junk name is their weapon:
+ *    Goblin Spear). Enemy-made gear never drops as gear.
  */
 /**
- * What a trophy or junk item from an enemy type at a level is worth: base + (strength per enemy)^exponent / divisor,
- * rounded up (enemies.json loot.value).
+ * What a trophy or junk item from an enemy type at a level is worth: (strength per enemy)^exponent / divisor, rounded
+ * up; junk at least junkMin (enemies.json loot.value).
  */
-export function lootValue(type: string, level: number): number {
+export function lootValue(kind: 'trophy' | 'junk', type: string, level: number): number {
   const v = LOOT.value;
-  return Math.ceil(v.base + typeStrengthPerUnit(type, level) ** v.exponent / v.divisor);
+  const worth = Math.ceil(typeStrengthPerUnit(type, level) ** v.exponent / v.divisor);
+  return kind === 'junk' ? Math.max(v.junkMin, worth) : worth;
 }
 
 export function enemyLoot(foe: Character, rng: Rng): Item[] {
@@ -40,8 +41,8 @@ export function enemyLoot(foe: Character, rng: Rng): Item[] {
   if (!def.drops) return [];
   const weapon = foe.weapon ? WEAPONS[foe.weapon.type]?.name ?? '' : '';
   return [
-    makeLoot('trophy', def.drops.trophy, lootValue(type, foe.level), type),
-    makeLoot('junk', def.drops.junk.replace('{weapon}', weapon).trim(), lootValue(type, foe.level), type),
+    makeLoot('trophy', def.drops.trophy, lootValue('trophy', type, foe.level), type),
+    makeLoot('junk', def.drops.junk.replace('{weapon}', weapon).trim(), lootValue('junk', type, foe.level), type),
   ];
 }
 
