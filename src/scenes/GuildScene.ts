@@ -2,9 +2,9 @@ import Phaser from 'phaser';
 import { MAX_PARTY_SIZE, SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
-import type { FreeAdventurer, Quest, RivalParty } from '../data/types';
+import type { Character, FreeAdventurer, Quest, RivalParty } from '../data/types';
 import { greedWord } from '../game/people';
-import { acceptQuest, canTakeQuest, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
+import { acceptQuest, buyGuildDrink, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthOf } from '../game/wealth';
 import { companionDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { SKULL_TIER, dangerRating, expectedEnemies, payRating } from '../game/board';
@@ -12,7 +12,7 @@ import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold }
 import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { ART_H, COLORS, HEIGHT, MONSTER_W, ScrollList, WIDTH, bakeGraphics, button, confirmDialog, monsterKey, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
+import { ART_H, COLORS, HEIGHT, MONSTER_W, ScrollList, Tooltip, WIDTH, bakeGraphics, button, confirmDialog, monsterKey, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
 import { armorName, figureKit, weaponName } from '../game/gear';
 
 type Tab = 'board' | 'hall' | 'ranks' | 'news';
@@ -30,6 +30,7 @@ export class GuildScene extends Phaser.Scene {
   private hallSort: { key: PeopleSort; dir: SortDir } = { key: 'level', dir: 'desc' };
   /** Leaderboard: the rival party whose details are open (null: the board). */
   private rivalId: string | null = null;
+  private tip!: Tooltip;
 
   constructor() {
     super('Guild');
@@ -51,6 +52,7 @@ export class GuildScene extends Phaser.Scene {
 
   private render(): void {
     clearScene(this);
+    this.tip = new Tooltip(this);
     const state = requireState();
     cityHeader(this, state, 'Adventurer Guild');
     TABS.forEach(([id, label], i) => button(this, 16 + i * 158, 74, 150, 34, label, () => {
@@ -301,9 +303,10 @@ export class GuildScene extends Phaser.Scene {
     row.add(fittedList(this, 64, 64, c.skillIds.map((s) => SKILLS[s].name), 1, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 316 } }, undefined, 'No Tree Skills Yet'));
     row.add(text(this, 392, 8, 'Contract', { fontSize: '12px', color: COLORS.dim }));
     row.add(text(this, 668, 8, `Personal Wealth: ${wealthOf(c)} Gold`, { fontSize: '12px', color: COLORS.dim }));
-    // Someone who remembers the party: relationship, and whether they'd join as a Party Member.
+    // Their relationship with the party, a drink to raise it, and whether they'd join as a Party Member.
     const rel = relationshipOf(c);
     row.add(text(this, 668, 26, `Relationship ${Math.round(rel)}/100`, { fontSize: '12px', color: rel > 0 ? COLORS.text : COLORS.dim }));
+    row.add(this.drinkButton(c, 790, 24, 98, 20));
     if (rel > 0) {
       const block = recruitBlock(state, c.id);
       const need = partyMemberRequirement(c.level, a.greed, state.renown);
@@ -372,6 +375,21 @@ export class GuildScene extends Phaser.Scene {
     }), 'top');
   }
 
+  /** A button to buy an adventurer at the guild a drink (guildDrink: relationship for a little gold, once a day each). */
+  private drinkButton(c: Character, x: number, y: number, w: number, h: number): Phaser.GameObjects.Container {
+    const state = requireState();
+    const D = GUILD.guildDrink;
+    const block = guildDrinkBlock(state, c.id);
+    const had = c.drinkDay === state.day;
+    return button(this, x, y, w, h, had ? 'Had a Drink' : `Drink: ${D.price}g`, () => {
+      const err = buyGuildDrink(state, c.id);
+      if (err) return toast(this, err, COLORS.bad);
+      markDirty();
+      this.render();
+      toast(this, `You buy ${c.name} a drink. Relationship +${D.relationship}.`);
+    }, { fontSize: 11, enabled: !block, onHover: () => this.tip.show(`Buy ${c.name} a Drink\n${D.price} gold for +${D.relationship} relationship with your party, once a day.${block && !had ? `\n${block}` : ''}`), onOut: () => this.tip.hide() });
+  }
+
   /** A rival party's details: its record and its members, with their relationship with your party. */
   private rivalDetails(p: RivalParty): void {
     const state = requireState();
@@ -400,6 +418,7 @@ export class GuildScene extends Phaser.Scene {
       row.add(text(this, 376, 4, weaponName(c), { fontSize: '13px' }));
       row.add(text(this, 376, 24, `${armorName(c)} · ${wealthOf(c)} Gold`, { fontSize: '11px', color: COLORS.dim }));
       row.add(text(this, 686, 4, greedWord(m.greed), { fontSize: '14px', color: COLORS.dim }));
+      row.add(this.drinkButton(c, 816, 22, 84, 18));
       row.add(text(this, 816, 4, rel > 0 ? `${Math.round(rel)}/100` : 'None', { fontSize: '14px', color: rel > 0 ? COLORS.text : COLORS.dim }));
       return { obj: row, height: 44 };
     }), 'top');

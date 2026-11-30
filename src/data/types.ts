@@ -620,6 +620,8 @@ export interface Character {
    * a slave's Obedience, and they keep it wherever they go: the guild hall, a rival party, the slave market.
    */
   relationship?: number;
+  /** The last day the player's party bought them a drink at the guild (guildDrink: once a day). */
+  drinkDay?: number;
   /** Skills picked from the skill trees (weapon skills are always available). */
   skillIds: string[];
   /** Adventurers: passive skills picked on the Passives tab, one per slot (a slot opens at each of passives.levels). */
@@ -653,7 +655,7 @@ export type AdventurerRank = 'S' | Rank;
 
 /**
  * main      – the player's own character: permanent, can't be dismissed.
- * mercenary – hired for the next quest only: paid the larger of a fixed fee (up front) and a % of the reward (topped up after a win).
+ * mercenary – (older saves only: hiring them is off for now) hired for the next quest only: paid the larger of a fixed fee (up front) and a % of the reward (topped up after a win).
  * companion – permanent member under a negotiated contract (weekly pay, loot cut, term; food & lodging always included).
  *             The UI calls them contract members.
  * slave     – permanent member bought at the market or registered from a prisoner: no pay, but needs food & lodging.
@@ -702,7 +704,6 @@ export interface CompanionTerms {
   termWeeks: number;
 }
 
-/** An adventurer of a rival party (only what the simulation needs). */
 /** A member of a rival party: a full adventurer, simulated day by day (guild.ts). */
 export interface RivalMember {
   character: Character;

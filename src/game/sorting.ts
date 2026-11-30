@@ -56,7 +56,7 @@ export function sortQuests(quests: Quest[], key: QuestSort, dir: SortDir): Quest
 
 /**
  * Adventurers (in the guild hall or on the slave market) in the chosen order. `cost` gives each one's price
- * (a mercenary's fee, a slave's asking price), `obedience` a slave's Obedience (0 without it). Ties fall back to
+ * (a candidate's weekly worth, a slave's asking price), `obedience` a slave's Obedience (0 without it). Ties fall back to
  * level (highest first), then name.
  */
 export function sortPeople<T>(items: T[], character: (t: T) => Character, cost: (t: T) => number, key: PeopleSort, dir: SortDir, obedience: (t: T) => number = () => 0): T[] {

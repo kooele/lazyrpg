@@ -116,3 +116,36 @@ describe('relationships live on the adventurer', () => {
     expect(r.state.party.find((m) => m.id === 'c_old')!.contract).not.toHaveProperty('relationship');
   });
 });
+
+describe('drinks at the guild', () => {
+  it('a drink costs guildDrink.price gold and raises relationship by guildDrink.relationship, once a day per adventurer', async () => {
+    const { buyGuildDrink, guildDrinkBlock } = await import('../src/game/city');
+    const s = start();
+    s.gold = 100;
+    const D = GUILD.guildDrink;
+    expect([D.price, D.relationship]).toEqual([4, 1]);
+    const hall = s.guild.pool[0].character;
+    const rival = s.guild.rivals[0].members[0].character;
+    expect(buyGuildDrink(s, hall.id)).toBeNull();
+    expect(hall.relationship).toBe(1);
+    expect(s.gold).toBe(96);
+    expect(buyGuildDrink(s, hall.id)).toMatch(/already/);
+    expect(buyGuildDrink(s, rival.id)).toBeNull();
+    expect(rival.relationship).toBe(1);
+    expect(s.gold).toBe(92);
+    // The next day, again.
+    s.day += 1;
+    expect(guildDrinkBlock(s, hall.id)).toBeNull();
+    hall.relationship = 100;
+    expect(buyGuildDrink(s, hall.id)).toBeNull();
+    expect(hall.relationship).toBe(100);
+    // Not enough gold; someone not at the guild.
+    s.gold = 3;
+    expect(buyGuildDrink(s, rival.id)).toMatch(/Not enough gold/);
+    expect(buyGuildDrink(s, s.mainId)).toMatch(/no longer at the guild/);
+    // Saves keep who had a drink today.
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.guild.pool[0].character.drinkDay).toBe(s.day);
+  });
+});

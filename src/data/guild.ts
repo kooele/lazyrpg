@@ -139,6 +139,8 @@ export interface GuildConfig {
   mercenary: { feePerLevel: number; cutBase: number; cutPerLevel: number };
   /** Party Members (see guild.json partyMember). */
   partyMember: { relationshipBase: number; perDoubling: number; greedWeight: number; minGreed: number; fireRenownShare: number; fireRelationshipShare: number };
+  /** A drink for an adventurer at the guild (see guild.json guildDrink). */
+  guildDrink: { price: number; relationship: number };
   /** Personal wealth (see guild.json wealth). */
   wealth: { startingPerLevel: number };
   /** Renown companions want before they'll sign (see guild.json hiring). */
@@ -162,7 +164,7 @@ export interface GuildConfig {
     relationshipUnpaid: number;
     renewalDiscountAtMax: number;
     graceDays: number;
-    /** Releasing a companion early pays them the larger of releaseMinWeeks of their compensation and releaseShareOfRemaining of what the rest of the term is worth. */
+    /** Releasing a companion early pays them the smaller of releaseMinWeeks of their compensation and releaseShareOfRemaining of what the rest of the term is worth. */
     releaseMinWeeks: number;
     releaseShareOfRemaining: number;
   };
@@ -423,6 +425,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       if (p.fireRelationshipShare > 1) fail('partyMember.fireRelationshipShare', 'must be from 0 to 1');
       return p;
     })(),
+    guildDrink: numbers<GuildConfig['guildDrink']>(d.guildDrink, 'guildDrink', ['price', 'relationship']),
     wealth: numbers<GuildConfig['wealth']>(d.wealth, 'wealth', ['startingPerLevel']),
     hiring: (() => {
       const h = obj(d.hiring ?? {}, 'hiring');

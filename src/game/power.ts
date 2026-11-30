@@ -345,12 +345,6 @@ export function questPowerOf(q: QuestLike): number {
 export const STRENGTH_UNIT = 100;
 export const strengthOfPower = (power: number) => power / STRENGTH_UNIT ** 2;
 
-/** A rival party member as a fighter: the reference build for their place in the party, at their level. */
-export function rivalFighter(level: number, index: number): Fighter {
-  const ref = referenceParty(level);
-  return ref[index % ref.length];
-}
-
 // ---- threat and skulls -----------------------------------------------------------------------------------------
 
 /** The fixed party threat is measured against (so a quest's threat doesn't depend on who takes it). */

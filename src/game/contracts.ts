@@ -360,15 +360,15 @@ export function rosterFull(state: GameState): boolean {
 export function joinParty(state: GameState, a: FreeAdventurer, contract: Contract): Character {
   state.guild.pool = state.guild.pool.filter((p) => p !== a);
   const c: Character = { ...a.character, contract };
-  // Signing on: at least companion.startingRelationship (more if they remember the party well).
+  // Signing on: at least companion.startingRelationship (more if they already have more).
   if (contract.type === 'companion') setRelationship(c, Math.max(relationshipOf(c), GUILD.companion.startingRelationship));
   state.party.push(c);
   return c;
 }
 
 /**
- * A member leaves (released, fired, contract over, mercenary job done) and goes back to the guild hall, which
- * remembers their relationship. Gear handed out from the stash stays with the party; they take what they brought.
+ * A member leaves (released, fired, contract over, mercenary job done) and goes back to the guild hall with their
+ * relationship and wealth. Gear handed out from the stash stays with the party; they take their own.
  */
 export function leaveParty(state: GameState, c: Character, greed = 1): void {
   const back = returnGear(state, c);

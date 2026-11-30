@@ -17,6 +17,9 @@ export const SAVE_FORMAT = 'lazyrpg-save';
 /**
  * v1: class + attribute points. v2: classless Adventurers with weapon + skill-tree picks. v3: Arch City (contracts, guild, calendar).
  * v4: equipment (weapon and armor with a quality, in place of a weapon id); older characters are converted on load.
+ *     Later v4 files add fields that older v4 files are migrated to on load: personal wealth, Party Members, the
+ *     relationship on the character (it was in a companion's or slave's contract, or beside a hall adventurer), and
+ *     rival party members as full characters (they were a name, level and weapon).
  * Versions 1-2 no longer load (see MIN_SAVE_VERSION).
  */
 export const SAVE_VERSION = 4;
@@ -316,6 +319,7 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
   }
   if (opts.member) out.contract = validateContract(r.contract, `${path}.contract`);
   if (r.relationship !== undefined) out.relationship = num(r.relationship, `${path}.relationship`, 0, 100);
+  if (r.drinkDay !== undefined) out.drinkDay = int(r.drinkDay, `${path}.drinkDay`, 0);
   else if (opts.member && isObj(r.contract)) {
     // Older saves kept a companion's or slave's relationship in their contract (slaves before that had none).
     const k = r.contract;

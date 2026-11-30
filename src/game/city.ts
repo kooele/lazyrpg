@@ -207,7 +207,7 @@ export function recruitBlock(state: GameState, id: string): string | null {
   return null;
 }
 
-/** Recruit a guild hall adventurer who remembers the party well straight in as a Party Member. Returns an error or null. */
+/** Recruit a guild hall adventurer with a high enough relationship straight in as a Party Member. Returns an error or null. */
 export function recruitPartyMember(state: GameState, id: string): string | null {
   const err = recruitBlock(state, id);
   if (err) return err;
@@ -218,13 +218,41 @@ export function recruitPartyMember(state: GameState, id: string): string | null 
   return null;
 }
 
+// ---- drinks at the guild ------------------------------------------------------------------------------
+
+/** An adventurer at the guild: in the guild hall or a member of a rival party. */
+export function guildAdventurer(state: GameState, id: string): Character | null {
+  return state.guild.pool.find((a) => a.character.id === id)?.character
+    ?? state.guild.rivals.flatMap((p) => p.members).find((m) => m.character.id === id)?.character ?? null;
+}
+
+/** Why the party can't buy this adventurer a drink now (null if it can): once a day each, and guildDrink.price gold. */
+export function guildDrinkBlock(state: GameState, id: string): string | null {
+  const c = guildAdventurer(state, id);
+  if (!c) return 'They are no longer at the guild.';
+  if (c.drinkDay === state.day) return `You already bought ${c.name} a drink today.`;
+  if (state.gold < GUILD.guildDrink.price) return `Not enough gold (${GUILD.guildDrink.price} needed).`;
+  return null;
+}
+
+/** Buy an adventurer at the guild a drink: guildDrink.price gold for guildDrink.relationship relationship (once a day). Returns an error or null. */
+export function buyGuildDrink(state: GameState, id: string): string | null {
+  const err = guildDrinkBlock(state, id);
+  if (err) return err;
+  const c = guildAdventurer(state, id)!;
+  state.gold -= GUILD.guildDrink.price;
+  setRelationship(c, relationshipOf(c) + GUILD.guildDrink.relationship);
+  c.drinkDay = state.day;
+  return null;
+}
+
 /** The renown firing a Party Member costs: fireRenownShare of the party's current renown. */
 export const fireRenown = (state: GameState) => state.renown * GUILD.partyMember.fireRenownShare;
 
 /**
  * Fire a Party Member: pay the wages they've earned since payday and any on the quest tab, lose fireRenownShare of
- * the party's renown, and their relationship is cut by fireRelationshipShare. They go back to the guild hall, which
- * remembers it. Returns an error or null.
+ * the party's renown, and their relationship is cut by fireRelationshipShare. They go back to the guild hall with it.
+ * Returns an error or null.
  */
 export function firePartyMember(state: GameState, id: string): string | null {
   const c = state.party.find((m) => m.id === id);
