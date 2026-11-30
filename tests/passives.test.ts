@@ -160,6 +160,34 @@ describe('passive effects', () => {
     expect(battle.canUseSkill(s, 'basic_attack')).toBe(false);
   });
 
+  it('Serial: each extra attack in a turn deals 20% less (80%, 60%, 40%, 20%); none comes once it would deal nothing', () => {
+    const { battle, units: [s, ...foes] } = setup([
+      { c: hero('sword_shield', ['serial']), team: 'player', at: { x: 3, y: 3 } },
+      ...[0, 1, 2, 3, 4, 5].map((i) => ({ c: hero(), team: 'enemy' as Team, at: { x: 9, y: i } })),
+    ]);
+    const full = battle.previewHits(s, SKILLS.basic_attack, foes[5])[0];
+    const dealt: number[] = [];
+    for (const f of foes.slice(0, 5)) {
+      if (!battle.canUseSkill(s, 'basic_attack')) break;
+      f.x = 4;
+      f.y = 3;
+      f.hp = 1; // every hit kills; the damage event still shows the full hit
+      const free = battle.freeAttack(s, SKILLS.basic_attack);
+      if (free) expect(battle.previewHits(s, SKILLS.basic_attack, { ...f, hp: 999 })[0]).toBe(Math.round(full * free.scale));
+      const events = battle.perform(s, 'basic_attack', f);
+      dealt.push(events.reduce((a, e) => a + (e.type === 'damage' && e.target === f.uid ? e.amount : 0), 0));
+      expect(f.alive).toBe(false);
+    }
+    expect(dealt).toEqual([full, Math.round(full * 0.8), Math.round(full * 0.6), Math.round(full * 0.4), Math.round(full * 0.2)]);
+    // The 4th extra attack (20%) killed too, but a 5th would deal 0%: none comes.
+    expect(battle.canUseSkill(s, 'basic_attack')).toBe(false);
+    // A new turn starts over at 80%.
+    battle.endPhase();
+    battle.endPhase();
+    s.statuses.push({ id: 'serial', name: 'Serial', debuff: false, stacks: 1, amount: 0, turns: 1, tick: 'end' });
+    expect(battle.freeAttack(s, SKILLS.basic_attack)).toEqual({ name: 'Serial', scale: 0.8 });
+  });
+
   it('Soul Reaper: +10% P.Atk and M.Atk per kill for the battle, up to +50%', () => {
     const { battle, units: [r, ...foes] } = setup([
       { c: hero('sword_shield', ['soul_reaper']), team: 'player', at: { x: 3, y: 3 } },

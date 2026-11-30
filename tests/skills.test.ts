@@ -520,8 +520,8 @@ describe('Vanguard', () => {
       { c: hero('sword_shield', [], 'B'), team: 'enemy', at: { x: 5, y: 5 } },
     ]);
     const events = battle.perform(v, 'blitz', a, b);
-    expect(a.hp).toBe(a.stats.health - 80);
-    expect(b.hp).toBe(b.stats.health - 80);
+    expect(a.hp).toBe(a.stats.health - 100);
+    expect(b.hp).toBe(b.stats.health - 100);
     expect(events.filter((e) => e.type === 'engage').map((e) => e.type === 'engage' && e.target)).toEqual([a.uid, b.uid]);
     expect(events.filter((e) => e.type === 'damage' && e.cause === 'opportunity')).toHaveLength(0); // free break-away
     expect(v.engagedWith).toBe(b.uid);
@@ -535,7 +535,7 @@ describe('Vanguard', () => {
     ]);
     battle.perform(v, 'blitz', a);
     expect(v.engagedWith).toBeNull(); // broke away, nothing to strike next
-    expect(a.hp).toBe(a.stats.health - 80);
+    expect(a.hp).toBe(a.stats.health - 100);
   });
 
   it('Fighting Spirit: every new engagement, either way, earns a free 50% basic attack', () => {
@@ -606,9 +606,66 @@ describe('Assassin', () => {
     expect(damageTo(events, t)).toBe(Math.round(1.5 * pAtk * 100 / (100 + def * 0.75)));
   });
 
-  it('Flicker Strike: 1 AP, 75% P.Atk, no engagement', () => {
-    expect(SKILLS.flicker_strike).toMatchObject({ ap: 1, hits: [{ pAtk: 0.75 }] });
+  it('Flicker Strike: 1 AP, 60% P.Atk, no engagement', () => {
+    expect(SKILLS.flicker_strike).toMatchObject({ ap: 1, hits: [{ pAtk: 0.6 }] });
     expect(SKILLS.flicker_strike.tags).not.toContain('engage');
+  });
+
+  it('Flicker Strike appears on the tile the player picks next to the target (else the closest one)', () => {
+    const { battle, units: [a, e] } = setup([
+      { c: hero('sword_shield', ['flicker_strike'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+    ]);
+    const landings = battle.teleportLandings(a, e);
+    expect(landings).toHaveLength(8);
+    expect(landings).toContainEqual({ x: 5, y: 4 });
+    battle.perform(a, 'flicker_strike', e, { x: 5, y: 4 });
+    expect(a).toMatchObject({ x: 5, y: 4 });
+    // A pick that isn't a free tile next to the target falls back to the closest one.
+    const b = setup([
+      { c: hero('sword_shield', ['flicker_strike'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+    ]);
+    b.battle.perform(b.units[0], 'flicker_strike', b.units[1], { x: 7, y: 3 });
+    expect(b.units[0]).toMatchObject({ x: 3, y: 3 });
+  });
+
+  it('Weapon + Melee strikes (Charge, Blitz, Flicker Strike, Backstab, Life-Risking Strike) keep their own range, carry enchantments, and never fire a Hand Bow', () => {
+    for (const id of ['charge', 'blitz', 'flicker_strike', 'backstab', 'life_risking_strike', 'fighting_spirit', 'tooth_for_tooth']) {
+      expect(SKILLS[id].tags, id).toEqual(expect.arrayContaining(['weapon', 'melee']));
+    }
+    // A longbow user's Flicker Strike still reaches 3 tiles (not the bow's range), and Arcane Weapon adds 50% x 60%.
+    const { battle, units: [a, e] } = setup([
+      { c: hero('longbow', ['arcane_weapon', 'flicker_strike'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+    ]);
+    expect(battle.skillRange(a, SKILLS.flicker_strike)).toBe(3);
+    battle.perform(a, 'arcane_weapon', a);
+    const mAtk = battle.stat(a, 'mAtk');
+    const events = battle.perform(a, 'flicker_strike', e);
+    expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.3 * mAtk)]);
+    // Charge with the Hand Bow ready: still a dash and a melee strike that engages; the crossbow stays ready.
+    const d = setup([
+      { c: hero('dagger', ['swap_crossbow', 'charge'], 'D', 5), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+    ]);
+    const [dagger, foe] = d.units;
+    d.battle.perform(dagger, 'swap_crossbow', dagger);
+    expect(d.battle.skillFor(dagger, SKILLS.charge).tags).toContain('engage');
+    d.battle.perform(dagger, 'charge', foe);
+    expect(dagger.engagedWith).toBe(foe.uid);
+    expect(d.battle.isToggledOn(dagger, 'hand_crossbow')).toBe(true);
+  });
+
+  it('Ignite and Freeze put 2 stacks, each rolling Resist on its own', () => {
+    const rolls = [0, 0.99]; // the 1st stack is resisted, the 2nd lands
+    const m = makeUnit(hero('staff', ['ignite']), 'player', { x: 1, y: 3 });
+    const e = makeUnit(hero(), 'enemy', { x: 4, y: 3 });
+    const battle = new Battle(openMap(), [m, e], () => rolls.shift() ?? 0.99);
+    e.stats.resist = 100;
+    const events = battle.perform(m, 'ignite', e);
+    expect(events.filter((ev) => ev.type === 'resist')).toHaveLength(1);
+    expect(e.statuses.find((st) => st.id === 'burn')?.stacks).toBe(1);
   });
 });
 
@@ -711,7 +768,7 @@ describe('skill changes: Lightning Strike, Shocked, Explosion!, Draft and Smite 
   });
 
   it('Lightning Strike: marks a tile; at the start of the next turn it hits whoever is there for 200% M.Atk and Shocks them', () => {
-    expect(SKILLS.lightning_strike).toMatchObject({ level: 6, mana: 40, range: 6, cooldown: 3, ap: 'end' });
+    expect(SKILLS.lightning_strike).toMatchObject({ level: 5, mana: 40, range: 6, cooldown: 3, ap: 'end' });
     const { battle, units: [m, e] } = withRng([
       { c: mage(['lightning_strike']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 6, y: 3 } },

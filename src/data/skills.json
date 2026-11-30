@@ -61,7 +61,7 @@
   },
 
   "tags": {
-    "melee": { "name": "Melee", "description": "Close-range attack. No line of sight needed." },
+    "melee": { "name": "Melee", "description": "Close-range attack. No line of sight needed. A weapon with modes (the Bow) always strikes in its Melee mode, and a ready Hand Bow isn't fired." },
     "engage": { "name": "Engage", "description": "On hit, you and the target become engaged (unless the target is already engaged). Engaged units can't move (but can Charge each other), can only attack each other (area attacks just need to hit the opponent), and can only heal or cleanse themselves. Breaking away (disengaging, or being knocked back) gives the opponent a free basic attack." },
     "projectile": { "name": "Projectile", "description": "Needs a clear line to the target: line of sight (rocks block) or line of fire (rocks and units block)." },
     "indirect": { "name": "Indirect", "description": "Arcs over obstacles. No line of sight needed." },
@@ -75,7 +75,7 @@
     "teleport": { "name": "Teleport", "description": "Moves you instantly, ignoring terrain and units in the way." },
     "movement": { "name": "Movement", "description": "Range scales with your Movement: every 4 Movement (one grass tile) = 1 tile, rounded down. Slow shortens it." },
     "leap": { "name": "Leap", "description": "Jumps in a straight line: range scales with your Movement like a Movement skill, and it flies over terrain and units (no terrain costs, rocks and water don't block). Enemy overwatch still fires as you pass through its arc. Can't be used while engaged or Frozen." },
-    "weapon": { "name": "Weapon", "description": "Uses your weapon's basic-attack range and line rules. Unusable while your weapon is disabled." },
+    "weapon": { "name": "Weapon", "description": "A weapon attack: weapon enchantments (Arcane Weapon, Fire Weapon, Ice Weapon) add their effect each hit, scaled by its damage. Skills that swing your basic attack use its range and line rules. Unusable while your weapon is disabled." },
     "free": { "name": "Free Action", "description": "Costs 0 AP. Usable any time until the unit's turn ends." },
     "debuff": { "name": "Debuff", "description": "Applies a harmful effect that Cleanse can remove." },
     "monster": { "name": "Monster", "description": "A natural attack used by monsters." },
@@ -111,7 +111,7 @@
     "heroic_guard": { "name": "Heroic Guard", "debuff": false, "stacking": true, "tick": "start", "statPct": { "defense": 0.2 }, "description": "+20% Defense per stack (one per unit hit by Heroic Leap), until the start of your next turn." },
     "hit_and_run": { "name": "Hit and Run", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "refundIfUnused": true, "description": "The next time you use up your last AP this turn (a turn-ending attack included), you get a free movement action: walk, or use a Movement, Leap or Teleport skill. Engagement still holds you in place. If the turn ends without it (Wait, Overwatch or End Turn), its mana and cooldown are refunded." },
     "in_the_zone": { "name": "In the Zone", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "description": "Your basic attacks cost no AP and ignore their cooldown, one stack per attack." },
-    "serial": { "name": "Serial", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "keepsTurn": true, "description": "An extra basic attack this turn (one per stack): it costs no AP, ignores its cooldown and can be used even after a turn-ending skill. Unused stacks are lost at the end of the turn." },
+    "serial": { "name": "Serial", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "freeAttackFalloff": 0.2, "keepsTurn": true, "description": "An extra basic attack this turn (one per stack): it costs no AP, ignores its cooldown and can be used even after a turn-ending skill. Each extra attack deals 20% less than the one before it this turn (80%, 60%, 40%, 20%), and no more are gained once one would deal nothing. Unused stacks are lost at the end of the turn." },
     "soul_harvest": { "name": "Soul Harvest", "debuff": false, "stacking": true, "maxStacks": 5, "tick": "end", "statPct": { "pAtk": 0.1, "mAtk": 0.1 }, "description": "+10% P.Atk and M.Atk per stack (one per kill, up to 5) for the rest of the battle." },
     "hand_crossbow": { "name": "Hand Bow", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "weaponSwap": { "range": 4 }, "description": "Your next weapon attack (Basic Attack, a Weapon skill or Overwatch) is a crossbow shot: 4 tiles of range, needs line of sight. Firing puts the crossbow back on your belt; so does the end of your turn if you haven't fired it (no cooldown)." },
     "poison": { "name": "Poison", "debuff": true, "stacking": true, "tick": "start", "damagePctMaxHpPerStack": 0.03, "description": "Lose 3% of max Health per stack at the start of each turn. Ignores Defense and shields." }
@@ -250,14 +250,14 @@
       "tags": ["debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "ap": 1, "cooldown": 1, "mana": 30,
       "hits": [{ "mAtk": 0.2 }],
-      "applyStatus": [{ "status": "burn", "stacks": 1 }]
+      "applyStatus": [{ "status": "burn", "stacks": 2 }]
     },
     "freeze": {
       "name": "Freeze", "description": "Chill an enemy, slowing it down.",
       "tags": ["debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "ap": 1, "cooldown": 1, "mana": 30,
       "hits": [{ "mAtk": 0.2 }],
-      "applyStatus": [{ "status": "chilled", "stacks": 1 }]
+      "applyStatus": [{ "status": "chilled", "stacks": 2 }]
     },
     "fireball": {
       "name": "Fireball", "description": "Hurl a fireball that sets an enemy alight.",
@@ -306,7 +306,7 @@
     "lightning_strike": {
       "name": "Lightning Strike", "description": "Mark a tile. At the start of your next turn, lightning strikes whoever stands there, friend or foe, and shocks them.",
       "tags": ["debuff", "magical"],
-      "target": "ground", "affects": "any", "range": 6, "minRange": 0, "cooldown": 3, "mana": 40, "level": 6,
+      "target": "ground", "affects": "any", "range": 6, "minRange": 0, "cooldown": 3, "mana": 40, "level": 5,
       "zone": { "radius": 0, "turns": 1, "hit": { "mAtk": 2 }, "applyStatus": [{ "status": "shocked", "stacks": 1 }], "endTurnHits": 0, "delayed": true }
     },
     "explosion_spell": {
@@ -370,7 +370,7 @@
     },
     "charge": {
       "name": "Charge", "description": "Dash next to an enemy and strike it.",
-      "tags": ["movement", "physical", "engage"],
+      "tags": ["movement", "weapon", "melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30,
       "hits": [{ "pAtk": 0.6 }], "charge": true
     },
@@ -382,9 +382,9 @@
     },
     "blitz": {
       "name": "Blitz", "description": "Dash in and strike an enemy, then break away for free and dash at another one. No second strike if no other enemy can be reached.",
-      "tags": ["physical", "engage"],
+      "tags": ["weapon", "melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "mana": 50, "level": 5,
-      "hits": [{ "pAtk": 0.8 }], "charge": true, "followUp": true
+      "hits": [{ "pAtk": 1 }], "charge": true, "followUp": true
     },
     "heroic_leap": {
       "name": "Heroic Leap", "description": "Leap to a tile and slam down, striking everyone around where you land. Each unit hit hardens your guard.",
@@ -394,7 +394,7 @@
     },
     "fighting_spirit": {
       "name": "Fighting Spirit", "description": "Whenever you become engaged with an enemy (whoever started it), you hit them with a free basic attack at 50% damage.",
-      "tags": ["passive"],
+      "tags": ["passive", "weapon", "melee"],
       "target": "passive", "affects": "enemy", "range": 0
     },
     "kick": {
@@ -423,7 +423,7 @@
     },
     "tooth_for_tooth": {
       "name": "Tooth for Tooth", "description": "When the enemy you're engaged with attacks you, you hit back with a free basic attack at 50% damage.",
-      "tags": ["passive"],
+      "tags": ["passive", "weapon", "melee"],
       "target": "passive", "affects": "enemy", "range": 0
     },
     "shadow_step": {
@@ -439,14 +439,14 @@
       "selfStatus": [{ "status": "stealth", "turns": 2 }]
     },
     "flicker_strike": {
-      "name": "Flicker Strike", "description": "Teleport next to an enemy and strike it, leaving you an action.",
-      "tags": ["teleport", "physical"],
+      "name": "Flicker Strike", "description": "Teleport to a tile of your choice next to an enemy and strike it, leaving you an action.",
+      "tags": ["teleport", "weapon", "melee", "physical"],
       "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 40, "level": 3,
-      "hits": [{ "pAtk": 0.75 }], "charge": true, "teleport": true
+      "hits": [{ "pAtk": 0.6 }], "charge": true, "teleport": true
     },
     "backstab": {
       "name": "Backstab", "description": "Strike the back of an enemy that is busy fighting someone else.",
-      "tags": ["melee", "physical"],
+      "tags": ["weapon", "melee", "physical"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "mana": 20, "level": 2,
       "hits": [{ "pAtk": 1.5 }], "pPenPct": 25, "backstab": true
     },
@@ -463,7 +463,7 @@
     },
     "life_risking_strike": {
       "name": "Life-Risking Strike", "description": "Drop your guard for a devastating strike. If the enemy survives, the blow hurts you too.",
-      "tags": ["physical", "engage"],
+      "tags": ["weapon", "melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 4, "mana": 40, "level": 5,
       "selfStatus": [{ "status": "exposed", "turns": 1 }],
       "hits": [{ "pAtk": 2.5 }], "pPenPct": 25, "recoilIfSurvives": { "pAtk": 1 }
@@ -679,7 +679,7 @@
       "target": "passive", "affects": "ally", "range": 0, "onKillRestoreMissing": 0.25
     },
     "serial": {
-      "name": "Serial", "description": "After a kill on your turn, gain an extra basic attack: no AP, no cooldown, even after a turn-ending skill. Can trigger multiple times in a turn.",
+      "name": "Serial", "description": "After a kill on your turn, gain an extra basic attack: no AP, no cooldown, even after a turn-ending skill. Can trigger multiple times in a turn, each extra attack dealing 20% less than the last (80%, 60%, 40%, 20%).",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "serial", "turns": 1 }]
     },
