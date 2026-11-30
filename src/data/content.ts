@@ -36,6 +36,8 @@ export interface GameContent {
   statuses: Record<string, StatusDef>;
   skillTabs: { id: SkillTab; name: string }[];
   skillTrees: SkillTreeDef[];
+  /** Passive skills (the Passives tab) and the levels a passive slot opens at. */
+  passives: { skills: string[]; levels: number[] };
   /** Abilities every Adventurer has (Dash, Overwatch). */
   basicSkills: string[];
 }
@@ -183,6 +185,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       quickCast: S.bool(st.quickCast, `${p}.quickCast`) || undefined,
       thisTurnOnly: S.bool(st.thisTurnOnly, `${p}.thisTurnOnly`) || undefined,
       freeBasicAttacks: S.bool(st.freeBasicAttacks, `${p}.freeBasicAttacks`) || undefined,
+      keepsTurn: S.bool(st.keepsTurn, `${p}.keepsTurn`) || undefined,
       casterScaled: st.casterScaled === undefined ? undefined : (() => {
         const o = S.obj(st.casterScaled, `${p}.casterScaled`);
         return { stat: S.oneOf(o.stat, `${p}.casterScaled.stat`, STAT_KEYS), pAtk: S.optNum(o.pAtk, `${p}.casterScaled.pAtk`), mAtk: S.optNum(o.mAtk, `${p}.casterScaled.mAtk`) };
@@ -299,7 +302,24 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       cooldownWhenSpent: S.bool(r.cooldownWhenSpent, `${p}.cooldownWhenSpent`) || undefined,
       selfStatusPerUnitHit: r.selfStatusPerUnitHit === undefined ? undefined : statusList([r.selfStatusPerUnitHit], `${p}.selfStatusPerUnitHit`)[0],
       stealthVision: S.optNum(r.stealthVision, `${p}.stealthVision`),
+      stealthMovement: S.optNum(r.stealthMovement, `${p}.stealthMovement`),
+      stealEngagement: S.bool(r.stealEngagement, `${p}.stealEngagement`) || undefined,
+      bounce: r.bounce === undefined ? undefined : (() => {
+        const o = S.obj(r.bounce, `${p}.bounce`);
+        const b = { range: S.num(o.range, `${p}.bounce.range`), falloff: S.num(o.falloff, `${p}.bounce.falloff`) };
+        if (b.falloff <= 0 || b.falloff > 1) fail('skills.json', `${p}.bounce.falloff`, 'must be more than 0 and at most 1 (the bounces must run out)');
+        return b;
+      })(),
+      manaRegenMissing: S.optNum(r.manaRegenMissing, `${p}.manaRegenMissing`),
+      onKillStatus: r.onKillStatus === undefined ? undefined : statusList(r.onKillStatus, `${p}.onKillStatus`),
+      onKillRestoreMissing: S.optNum(r.onKillRestoreMissing, `${p}.onKillRestoreMissing`),
+      manaCostPct: S.optNum(r.manaCostPct, `${p}.manaCostPct`),
+      statPct: r.statPct === undefined ? undefined : S.stats(r.statPct, `${p}.statPct`),
+      injuryRatio: S.optNum(r.injuryRatio, `${p}.injuryRatio`),
+      defensePerMissingHp: S.optNum(r.defensePerMissingHp, `${p}.defensePerMissingHp`),
     };
+    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillRestoreMissing', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp'] as const;
+    for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
     if (skill.basicAttackDamage && skill.basicAttackDamage.length !== skill.basicAttack) fail('skills.json', `${p}.basicAttackDamage`, 'needs one multiplier per basic attack (and "basicAttack")');
     if (skill.basicAttackDamage?.some((m) => m < 0)) fail('skills.json', `${p}.basicAttackDamage`, 'must not be negative');
@@ -317,6 +337,8 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.selfStatusPerUnitHit && !statuses[skill.selfStatusPerUnitHit.status].stacking) fail('skills.json', `${p}.selfStatusPerUnitHit`, 'needs a stacking status (a stack per unit hit)');
     if (skill.zone?.hitPerMana && !skill.zone.hit) fail('skills.json', `${p}.zone.hitPerMana`, 'goes with "hit"');
     if (skill.zone?.edgeDamage !== undefined && !skill.zone.hit) fail('skills.json', `${p}.zone.edgeDamage`, 'goes with "hit"');
+    if (skill.stealEngagement && !(skillTags as string[]).includes('engage')) fail('skills.json', `${p}.stealEngagement`, 'goes with the "engage" tag');
+    if (skill.bounce && (skill.target !== 'unit' || !skill.hits)) fail('skills.json', `${p}.bounce`, 'goes with target "unit" and "hits"');
     if (skill.zone?.delayed && !skill.zone.hit) fail('skills.json', `${p}.zone.hit`, 'is required for a delayed zone (its strike)');
     skills[id] = skill;
   }
@@ -359,6 +381,22 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       }),
     };
   });
+
+  const pr = S.obj(root.passives, 'passives');
+  const passives = {
+    levels: S.arr(pr.levels, 'passives.levels').map((v, i) => S.num(v, `passives.levels[${i}]`)),
+    skills: S.arr(pr.skills, 'passives.skills').map((sid, i) => {
+      const id = S.str(sid, `passives.skills[${i}]`);
+      if (!skills[id]) fail('skills.json', `passives.skills[${i}]`, `"${id}" is not defined in "skills"`);
+      if (skills[id].target !== 'passive') fail('skills.json', `passives.skills[${i}]`, `"${id}" needs target "passive"`);
+      return id;
+    }),
+  };
+  for (const t of skillTrees) {
+    t.skills.forEach((id, j) => {
+      if (skills[id].target === 'passive') fail('skills.json', `skillTrees.${t.id}.skills[${j}]`, `"${id}" is a passive: list it under "passives" instead`);
+    });
+  }
 
   const basicSkills = S.arr(root.basicSkills ?? [], 'basicSkills').map((sid, i) => {
     const id = S.str(sid, `basicSkills[${i}]`);
@@ -443,7 +481,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
   builtIns(Object.values(weapons), 'weapons');
   builtIns(Object.values(armors), 'armors');
   if (!Object.values(weapons).some((w) => !w.builtIn)) fail(F, 'weapons', 'must define at least one weapon');
-  return { weapons, armors, qualities, enemyGear, adventurerGear, smithy, skills, tags, statuses, skillTabs, skillTrees, basicSkills };
+  return { weapons, armors, qualities, enemyGear, adventurerGear, smithy, skills, tags, statuses, skillTabs, skillTrees, passives, basicSkills };
 }
 
 export const CONTENT: GameContent = parseContent(skillsRaw, equipmentRaw);
@@ -472,6 +510,12 @@ export const PLAYER_QUALITIES = Object.values(QUALITIES).filter((q) => !q.enemyO
 
 /** Every skill that can be picked from a tree. */
 export const TREE_SKILLS: string[] = SKILL_TREES.flatMap((t) => t.skills);
+/** Every passive skill (the Passives tab). */
+export const PASSIVE_SKILLS: string[] = CONTENT.passives.skills;
+/** Levels a passive slot opens at (7, 14, 21). */
+export const PASSIVE_LEVELS: number[] = CONTENT.passives.levels;
+/** Passive slots open at a level. */
+export const passiveSlotsForLevel = (level: number) => PASSIVE_LEVELS.filter((l) => level >= l).length;
 
 export const hasTag = (s: SkillDef, tag: string) => s.tags.includes(tag);
 
@@ -605,6 +649,8 @@ export function skillEffect(s: SkillDef): string {
   if (s.push) parts.push(`Push ${tiles(s.push)} in a direction you pick`);
   if (s.followUp) parts.push(`Then break away for free and charge another enemy within ${tiles(s.range)} for the same`);
   if (s.backstab) parts.push('Only on an engaged enemy, from one of the 3 tiles behind it');
+  if (s.bounce) parts.push(`Bounces to the nearest other enemy within ${tiles(s.bounce.range)}, ${pct(s.bounce.falloff)} less damage each bounce (${bounceScales(s.bounce.falloff).map(pct).join(', ')})`);
+  if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");
   if (s.engageWithin !== undefined) parts.push(s.engageWithin <= 1.5 ? 'Engages an adjacent target' : `Engages a target within ${tiles(s.engageWithin)}`);
   if (s.cleanse) parts.push('Removes all debuffs');
   if (s.toggleStatus) {
@@ -628,6 +674,13 @@ export function skillEffect(s: SkillDef): string {
   else if (hasTag(s, 'leap')) parts.push(s.charge ? 'Leap next to the target' : 'Leap to the tile');
   else if (s.charge) parts.push('Dash next to the target');
   return parts.length ? parts.join(', ') : s.description;
+}
+
+/** Damage share of each bounce (Flux, falloff 0.2: 0.8, 0.6, 0.4, 0.2): the full hit less `falloff` per bounce, while above 0. */
+export function bounceScales(falloff: number): number[] {
+  const out: number[] = [];
+  for (let n = 1; 1 - falloff * n > 1e-9; n++) out.push(Math.round((1 - falloff * n) * 1000) / 1000);
+  return out;
 }
 
 /** One row of a skill's info: "Label: value". */
@@ -673,9 +726,15 @@ export const xpToNext = (level: number) => {
 };
 export const NAME_MAX_LENGTH = 16;
 
-/** Skill points: 2 at level 1 and 1 more every level. Each one learns a tree skill or buys a Body investment. */
+/** The last level that gives a skill point; levels past it still raise stats. */
+export const SKILL_POINT_MAX_LEVEL = 25;
+
+/**
+ * Skill points: 2 at level 1 and 1 more every level up to SKILL_POINT_MAX_LEVEL (26 in all). Each one learns a tree
+ * skill or passive, or buys a Body investment.
+ */
 export function skillPointsForLevel(level: number): number {
-  return level + 1;
+  return Math.min(level, SKILL_POINT_MAX_LEVEL) + 1;
 }
 
 /** Most skill points one stat can take in the Body tab: level / 3, rounded up. */

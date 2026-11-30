@@ -1,4 +1,4 @@
-import { ARMORS, BASIC_SKILLS, DEFAULT_WEAPON, PALETTE, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, xpToNext, skillPointsForLevel, maxBodyRank } from '../data/content';
+import { ARMORS, BASIC_SKILLS, DEFAULT_WEAPON, PALETTE, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, xpToNext, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import { STAT_CONFIG } from '../data/stats';
 import { BODY_MODELS, STAT_KEYS, type BodyModel, type BodyInvestment, type Character, type Gear, type Look, type StatKey, type Stats, type Talents, type UnitModel } from '../data/types';
@@ -38,8 +38,8 @@ export const bodyGain = (k: StatKey) => STAT_CONFIG.growthPerLevel[k] * 2;
 
 export const bodyPoints = (c: Pick<Character, 'body'>) => Object.values(c.body ?? {}).reduce((s: number, n) => s + (n ?? 0), 0);
 
-/** Skill points spent: one per tree skill, one per Body investment. */
-export const pointsUsed = (c: Character) => c.skillIds.length + bodyPoints(c);
+/** Skill points spent: one per tree skill, one per passive, one per Body investment. */
+export const pointsUsed = (c: Character) => c.skillIds.length + (c.passiveIds?.length ?? 0) + bodyPoints(c);
 export const freePoints = (c: Character) => skillPoints(c) - pointsUsed(c);
 
 /** Stat bonuses from Body investments. */
@@ -80,13 +80,23 @@ export function isUnlocked(c: Character, skillId: string): boolean {
   return (SKILLS[skillId]?.level ?? 1) <= c.level;
 }
 
+/** Passive slots the unit has at its level (one at each of passives.levels: 7, 14, 21). */
+export function passiveSlots(c: Pick<Character, 'level'>): number {
+  return passiveSlotsForLevel(c.level);
+}
+
+/** The passives the unit has in effect: its picks, up to its slots. */
+export function activePassives(c: Character): string[] {
+  return (c.passiveIds ?? []).slice(0, passiveSlots(c));
+}
+
 /** Skill points the unit has at its level. */
 export function skillPoints(c: Character): number {
   return skillPointsForLevel(c.level);
 }
 
 /**
- * Every skill the unit has. Adventurers: weapon skills, picked tree skills, then the basic abilities (Dash, Overwatch).
+ * Every skill the unit has. Adventurers: weapon skills, picked tree skills, passives, then the basic abilities (Dash, Overwatch).
  * Enemies: weapon skills (if any), the type's skills, weapon extras, then skills unlocked by level.
  * The first skill is always the basic attack.
  */
@@ -100,7 +110,7 @@ export function allSkills(c: Character): string[] {
     // An enemy's skillIds are its loadout's extra skills (see makeEnemy).
     return [...new Set([...fromWeapon, ...def.skills, ...c.skillIds, ...byLevel])];
   }
-  return [...weaponSkills, ...c.skillIds.slice(0, skillPoints(c)), ...BASIC_SKILLS];
+  return [...weaponSkills, ...c.skillIds.slice(0, skillPoints(c)), ...activePassives(c), ...BASIC_SKILLS];
 }
 
 // ---- the battle skill bar ------------------------------------------------------------
@@ -199,6 +209,11 @@ export function sanitizeLoadout(c: Character): void {
   c.weapon = validGear(c.weapon, 'weapon');
   c.armor = validGear(c.armor, 'armor');
   c.skillIds = [...new Set(c.skillIds)].filter((s) => TREE_SKILLS.includes(s) && isUnlocked(c, s)).slice(0, skillPoints(c));
+  // Passives: up to the level's slots, and the skill points tree skills leave.
+  const passives = [...new Set(c.passiveIds ?? [])].filter((s) => PASSIVE_SKILLS.includes(s))
+    .slice(0, Math.min(passiveSlots(c), skillPoints(c) - c.skillIds.length));
+  if (passives.length) c.passiveIds = passives;
+  else delete c.passiveIds;
   // Body investments above the level's rank cap are refunded.
   const cap = maxBodyRank(c.level);
   for (const k of Object.keys(c.body ?? {}) as StatKey[]) if (c.body![k]! > cap) c.body![k] = cap;

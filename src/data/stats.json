@@ -20,7 +20,7 @@
   "growthPerLevel": {
     "_comment": "Added automatically for every level above 1, times the Adventurer's talent growth rate for that stat (see talent).",
     "health": 50,
-    "mana": 20,
+    "mana": 10,
     "pAtk": 10,
     "mAtk": 10,
     "defense": 5,

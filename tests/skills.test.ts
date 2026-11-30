@@ -104,7 +104,7 @@ describe('vision and fog of war', () => {
   });
 
   it('Revelation reveals every enemy within 15 tiles through fog and strips their Stealth for a turn', () => {
-    expect(SKILLS.revelation).toMatchObject({ ap: 2, mana: 60, cooldown: 4, level: 7, aoeRadius: 15 });
+    expect(SKILLS.revelation).toMatchObject({ ap: 2, mana: 60, cooldown: 4, level: 6, aoeRadius: 15 });
     const { battle, units: [c, far, sneaky] } = setup([
       { c: hero('staff', ['revelation'], 'C', 7), team: 'player', at: { x: 0, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 12, y: 3 } },

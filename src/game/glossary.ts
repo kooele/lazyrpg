@@ -1,6 +1,6 @@
 // The in-game Guide: short explanations of the rules that aren't obvious from the screens.
 // Pure (no Phaser). Numbers are read from the game data, so entries stay right when the balance changes.
-import { MAX_PARTY_SIZE, STATUSES, xpToNext } from '../data/content';
+import { MAX_PARTY_SIZE, PASSIVE_LEVELS, STATUSES, xpToNext } from '../data/content';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
 import { TRAITS } from '../data/traits';
@@ -139,7 +139,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `There's no bonus or penalty for being above or below the enemies' level: the level-up cost already makes easy quests worth little to veterans.`);
   add('Experience', 'Level-Up Cost',
     `Going from level L to L + 1 costs ${quad(STAT_CONFIG.xpPerLevel, 'L')} XP: ${n(xpToNext(1))} at level 1, ${n(xpToNext(10))} at level 10, ${n(xpToNext(20))} at level 20.\n\n`
-    + `Each level raises stats by their growth (times talent) and gives a skill point.`);
+    + `Each level raises stats by their growth (times talent) and, up to level 25, gives a skill point.`);
   add('Experience', 'Training XP',
     `A day of Training gives ${G.schedule.trainingXp.perLevel} XP per level + ${G.schedule.trainingXp.flat}: ${trainingXp(1)} at level 1, ${trainingXp(10)} at level 10.\n\n`
     + `Members who come back from a quest get a day's training XP too, on top of their share of the quest's pool.`);
@@ -149,7 +149,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`
     + `It's separate from your party's rank, which comes from renown. A quest of a rank has enemies of that rank's levels.`);
   add('Experience', 'Skill Points and the Body Tab',
-    `Adventurers have 2 skill points at level 1 and gain 1 a level. Each point learns a skill-tree skill or goes into the Body tab, where it adds twice a stat's base growth per level (talent doesn't change it).\n\n`
+    `Adventurers have 2 skill points at level 1 and gain 1 a level up to level 25 (26 in all). Each point learns a skill-tree skill, a passive or goes into the Body tab, where it adds twice a stat's base growth per level (talent doesn't change it).\n\n`
     + `Each Body stat takes at most level ÷ 3 points (rounded up). Points can be moved freely in Skills (Manage Party).`);
   add('Experience', 'Talent',
     `Each growing stat has a talent grade that multiplies its growth per level: ${(['S', 'A', 'B', 'C', 'D', 'F'] as const).map((g) => `${g} ${pct(growth[g])}`).join(', ')}. Talent doesn't change level-1 stats, so it shows more the higher an adventurer levels.\n\n`
@@ -233,14 +233,23 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('Battle', 'Stealth',
     `A Stealthed unit can't be targeted directly or set off overwatch; area attacks still hit it. It stays hidden until it attacks.\n\n`
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`
-    + `Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed.`);
+    + `Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed, with +2 Vision and +4 Movement while it lasts; Assassin (passive) stealths you for a turn after each kill.`);
   add('Battle', 'Fire, Ice and Rain on the Ground',
     `Firestorm, Blizzard and Rain cover the ground for a few turns, and an Explosion (Burn's 3rd stack) leaves 2 turns of Burning Ground under its target.\n\n`
     + `• A tile holds one of these at a time: a new one replaces the old there.\n• Firestorm, Blizzard and Burning Ground hit anyone who enters or ends a turn on them.\n• Rain acts on everyone: −25% P.Atk and M.Atk while standing in it (not after leaving), and walking in adds a Chilled stack (if chilled) and removes a Burn stack.\n• Draft fans the flames: fire on the tiles it hits spreads 1.5 tiles around, with the same turns left.`);
   add('Battle', 'Passive Skills',
-    `Passive skills are always in effect once learned and never go on the skill bar.\n\n`
-    + `• Spellblade: your weapon's M.Atk penalty doesn't apply.\n• Fighting Spirit: whenever you become engaged, a free basic attack at 50%.\n• Tooth for Tooth: when your engaged opponent attacks you, a free basic attack back at 50%.\n• Scout: Stealthed from the start of each battle until you attack.\n\n`
-    + `These free attacks never set off another free attack.`);
+    `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. Each costs a skill point.\n\n`
+    + `• Fighting Spirit: a free 50% basic attack whenever you become engaged.\n`
+    + `• Tooth for Tooth: a free 50% basic attack back when your engaged opponent attacks you.\n`
+    + `• Scout: Stealthed from the start of each battle until you attack; +2 Vision and +4 Movement while Stealthed.\n`
+    + `• Spellblade: your weapon's M.Atk penalty doesn't apply.\n`
+    + `• Mana Core: +10% of your missing mana at the start of each turn.\n`
+    + `• Assassin: Stealthed for a turn after each kill (of an enemy, as for all kill effects).\n`
+    + `• Berserk: +25% of your missing Health and mana after each kill.\n`
+    + `• Serial: an extra basic attack after each kill on your turn.\n`
+    + `• Soul Reaper: +10% P.Atk and M.Atk per kill for the battle (up to +50%).\n`
+    + `• Mana Burn: mana costs +50%, and +25% M.Atk.\n`
+    + `• Iron Will: half the injury after a battle; +1% of base Defense per 1% missing Health.`);
   add('Battle', 'Movement',
     `Movement points are spent on each tile entered: grass ${STAT_CONFIG.movementCosts.grass}, forest ${STAT_CONFIG.movementCosts.forest}, river ${STAT_CONFIG.movementCosts.river}; rock and deep water can't be entered.\n\n`
     + `• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}x the tile's cost (grass ${Math.round(STAT_CONFIG.movementCosts.grass * STAT_CONFIG.diagonalMoveCost * 10) / 10}), but not past the corner of rock, deep water or an enemy.\n• Movement is fractional (shown to one decimal), so slows and buffs count in full.\n• The Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\nHover a tile in a unit's move range to see what getting there costs.`);
@@ -252,7 +261,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `The Smithy (Outer City) sells Common gear and makes Fine (5 days) and Masterwork (25 days) gear to order, up to 3 orders at a time.\n\n`
     + `Manage Party > Equipment swaps gear with the party's stash. Mercenaries use their own. A companion keeps the gear they brought: swapped out, it goes into their own pack (the party can't take it), and they put it back on when they leave, handing back what the party gave them; a slave who is sold leaves everything with the party.`);
   add('Battle', 'Engagement',
-    `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else. While engaged you can't move, and you can only attack your opponent (and heal or cleanse yourself).\n\n`
+    `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can't move, and you can only attack your opponent (and heal or cleanse yourself).\n\n`
     + `Disengage breaks free, but your opponent gets a free basic attack. Disengage skills (like Shadow Step) slip out with no free attack. Knockbacks, pushes (Sonic Boom) and falling also end it.\n\n`
     + `An engaged unit has its back to the 3 tiles on the far side from its opponent: Backstab strikes from there.`);
   add('Battle', 'Overwatch',

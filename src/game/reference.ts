@@ -2,7 +2,7 @@
 // balance simulations field (tools/balance). Skills are listed in the order they are learned; only ones the level has
 // unlocked count. The AI can't place zones (Firestorm, Blizzard) or use teleports and cones well, so builds lean on
 // skills it plays properly.
-import { SKILLS, maxBodyRank, skillPointsForLevel } from '../data/content';
+import { PASSIVE_SKILLS, SKILLS, maxBodyRank, passiveSlotsForLevel, skillPointsForLevel } from '../data/content';
 import type { BodyInvestment, Character, QualityId, StatKey, Talent, Talents } from '../data/types';
 import { gear } from './gear';
 import { talentStats } from './talent';
@@ -12,6 +12,8 @@ export interface Build {
   weapon: string;
   armor: string;
   skills: string[];
+  /** Passives, in the order their slots are filled (one slot at each of passives.levels). */
+  passives: string[];
   /** Body tab investment, in order of preference (each stat up to its cap). */
   body: StatKey[];
   /**
@@ -28,32 +30,38 @@ const MAGICAL: Talents = { mAtk: 'A', mana: 'A', health: 'B', resist: 'B', defen
 export const BUILDS: Record<string, Build> = {
   guardian: {
     id: 'guardian', weapon: 'sword_shield', armor: 'plate',
-    skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'execute', 'power_strike', 'blitz', 'fighting_spirit', 'kick', 'tooth_for_tooth'],
+    skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'execute', 'power_strike', 'blitz', 'kick', 'heroic_leap'],
+    passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will'],
     body: ['health', 'defense', 'pAtk'], talents: FRONT,
   },
   caster: {
     id: 'caster', weapon: 'staff', armor: 'leather',
     skills: ['ignite', 'freeze', 'fireball', 'iceblast', 'arcane_bolt', 'sonic_boom', 'lightning_strike', 'arcane_pulse', 'explosion_spell', 'draft'],
+    passives: ['mana_core', 'soul_reaper', 'mana_burn'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   archer: {
     id: 'archer', weapon: 'longbow', armor: 'leather',
-    skills: ['double_strike', 'execute', 'pocket_sand', 'power_strike', 'in_the_zone', 'scout', 'hit_and_run'],
+    skills: ['double_strike', 'execute', 'pocket_sand', 'power_strike', 'in_the_zone', 'hit_and_run'],
+    passives: ['scout', 'serial', 'soul_reaper'],
     body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
   cleric: {
     id: 'cleric', weapon: 'crystal', armor: 'leather',
     skills: ['heal', 'cleanse', 'protection', 'barrier', 'smite', 'emergency_heal', 'arcane_bolt', 'ignite'],
+    passives: ['mana_core', 'iron_will', 'berserk'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   warrior: {
     id: 'warrior', weapon: 'sword_shield', armor: 'leather', talents: FRONT,
-    skills: ['kick', 'double_strike', 'engage', 'charge', 'tough_it_out', 'execute', 'power_strike', 'fighting_spirit'],
+    skills: ['kick', 'double_strike', 'engage', 'charge', 'tough_it_out', 'execute', 'power_strike'],
+    passives: ['fighting_spirit', 'berserk', 'iron_will'],
     body: ['health', 'pAtk', 'defense'],
   },
   bruiser: {
     id: 'bruiser', weapon: 'greatsword', armor: 'mail',
-    skills: ['double_strike', 'kick', 'charge', 'execute', 'sucker_punch', 'power_strike', 'fighting_spirit', 'in_the_zone', 'brutal_strike'],
+    skills: ['double_strike', 'kick', 'charge', 'execute', 'sucker_punch', 'power_strike', 'in_the_zone', 'brutal_strike'],
+    passives: ['berserk', 'fighting_spirit', 'soul_reaper'],
     body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
   },
 };
@@ -76,6 +84,10 @@ export function buildCharacter(buildId: string, level: number, talent: Talent | 
   const b = BUILDS[buildId];
   if (!b) throw new Error(`Unknown build ${buildId}`);
   let points = skillPointsForLevel(level);
+  // Passives first (a skill point each, one per slot the level has opened).
+  for (const id of b.passives) if (!PASSIVE_SKILLS.includes(id)) throw new Error(`Build ${buildId}: ${id} is not a passive`);
+  const passiveIds = b.passives.slice(0, passiveSlotsForLevel(level));
+  points -= passiveIds.length;
   const skillIds: string[] = [];
   for (const id of b.skills) {
     if (points <= 0) break;
@@ -101,6 +113,7 @@ export function buildCharacter(buildId: string, level: number, talent: Talent | 
     weapon: gear(b.weapon, quality),
     armor: gear(b.armor, quality),
     skillIds,
+    ...(passiveIds.length ? { passiveIds } : {}),
     appearance: { color: '#3d7be0' },
     talents: talent === 'profile' ? { ...b.talents } : flatTalents(talent),
     body,
