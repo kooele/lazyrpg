@@ -1,4 +1,4 @@
-// The Smithy (Outer City): Common gear on the spot, better gear to order. Orders are paid up front and worked on a
+// The Smithy (Outer City): Crude and Common gear on the spot, better gear to order. Orders are paid up front and worked on a
 // few at a time (equipment.json smithy.workers); each takes its quality's days of work, then goes to the stash.
 import { ARMORS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
 import type { GameState, GearKind, SmithyOrder } from '../data/types';
@@ -13,21 +13,30 @@ export function orderOptions(): { quality: string; price: number; days: number }
     .sort((a, b) => a.price - b.price);
 }
 
-/** What the Smithy sells on the spot: its buy quality's price. */
-export const buyPrice = () => QUALITIES[SMITHY.buyQuality].value;
+/** Qualities the Smithy sells on the spot (smithy.buyQualities), cheapest first, with their price. */
+export function buyOptions(): { quality: string; price: number }[] {
+  return SMITHY.buyQualities.map((quality) => ({ quality, price: QUALITIES[quality].value })).sort((a, b) => a.price - b.price);
+}
+
+/** The price of a piece bought on the spot at `quality` (its quality's value). */
+export const buyPrice = (quality: string) => QUALITIES[quality]?.value ?? 0;
+
+/** The best quality sold on the spot (for showing a piece's stats in the catalog). */
+export const bestBuyQuality = () => buyOptions().at(-1)!.quality;
 
 const known = (kind: GearKind, type: string) => {
   const def = kind === 'weapon' ? WEAPONS[type] : ARMORS[type];
   return !!def && !def.builtIn;
 };
 
-/** Buy a piece at the Smithy's buy quality (Common): it goes straight to the stash. Returns an error or null. */
-export function buyGear(state: GameState, kind: GearKind, type: string): string | null {
+/** Buy a piece on the spot at one of the Smithy's buy qualities (Crude, Common): it goes straight to the stash. Returns an error or null. */
+export function buyGear(state: GameState, kind: GearKind, type: string, quality: string): string | null {
   if (!known(kind, type)) return 'The Smithy doesn\'t make that.';
-  const price = buyPrice();
+  if (!SMITHY.buyQualities.includes(quality)) return `The Smithy doesn't sell ${QUALITIES[quality]?.name ?? quality} gear on the spot.`;
+  const price = buyPrice(quality);
   if (state.gold < price) return `Not enough gold (${price} needed).`;
   state.gold -= price;
-  const item = addItem(state, kind, gear(type, SMITHY.buyQuality));
+  const item = addItem(state, kind, gear(type, quality));
   state.log.push({ day: state.day, text: `Bought a ${gearName(item, kind)} at the Smithy for ${price} gold.` });
   state.log = state.log.slice(-60);
   return null;

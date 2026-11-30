@@ -12,8 +12,8 @@
   },
 
   "smithy": {
-    "_comment": "The Smithy (Outer City): buys Common gear on the spot (buyQuality), and takes orders for better quality, paid up front: each quality in orderDays takes that many days of work. It works on up to workers orders at a time; the rest wait in the queue. Prices are the qualities' values.",
-    "buyQuality": "common",
+    "_comment": "The Smithy (Outer City): sells gear on the spot at each of buyQualities (Crude and Common), and takes orders for better quality, paid up front: each quality in orderDays takes that many days of work. It works on up to workers orders at a time; the rest wait in the queue. Prices are the qualities' values.",
+    "buyQualities": ["crude", "common"],
     "orderDays": { "fine": 5, "masterwork": 25 },
     "workers": 3
   },

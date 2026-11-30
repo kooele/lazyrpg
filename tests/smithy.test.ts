@@ -1,11 +1,11 @@
-// The Smithy: Common gear on the spot, Fine and Masterwork to order, three orders worked at a time.
+// The Smithy: Crude and Common gear on the spot, Fine and Masterwork to order, three orders worked at a time.
 import { describe, expect, it } from 'vitest';
 import { SMITHY } from '../src/data/content';
 import type { GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDays, newCampaign } from '../src/game/city';
 import { itemName } from '../src/game/inventory';
-import { buyGear, buyPrice, cancelOrder, inProgress, orderEtas, orderGear, orderOptions, smithyDay } from '../src/game/smithy';
+import { buyGear, buyOptions, buyPrice, cancelOrder, inProgress, orderEtas, orderGear, orderOptions, smithyDay } from '../src/game/smithy';
 import { parseSave, serializeSave } from '../src/game/save';
 
 const start = (gold = 10000): GameState => {
@@ -15,19 +15,22 @@ const start = (gold = 10000): GameState => {
 };
 
 describe('the Smithy', () => {
-  it('sells Common gear for 100 and takes Fine (500, 5 days) and Masterwork (2500, 25 days) orders, 3 at a time', () => {
-    expect(buyPrice()).toBe(100);
+  it('sells Crude gear for 20 and Common for 100, and takes Fine (500, 5 days) and Masterwork (2500, 25 days) orders, 3 at a time', () => {
+    expect(buyOptions()).toEqual([{ quality: 'crude', price: 20 }, { quality: 'common', price: 100 }]);
+    expect(buyPrice('common')).toBe(100);
     expect(orderOptions()).toEqual([{ quality: 'fine', price: 500, days: 5 }, { quality: 'masterwork', price: 2500, days: 25 }]);
     expect(SMITHY.workers).toBe(3);
   });
 
-  it('buying puts a Common piece in the stash at once', () => {
+  it('buying puts a Crude or Common piece in the stash at once', () => {
     const s = start(150);
-    expect(buyGear(s, 'weapon', 'greatsword')).toBeNull();
-    expect(buyGear(s, 'armor', 'plate')).toMatch(/Not enough gold/);
-    expect(s.gold).toBe(50);
-    expect(s.inventory.map(itemName)).toEqual(['Common Greatsword']);
-    expect(buyGear(s, 'weapon', 'unarmed')).toMatch(/doesn't make/);
+    expect(buyGear(s, 'weapon', 'greatsword', 'common')).toBeNull();
+    expect(buyGear(s, 'armor', 'plate', 'common')).toMatch(/Not enough gold/);
+    expect(buyGear(s, 'weapon', 'spear', 'crude')).toBeNull();
+    expect(s.gold).toBe(30);
+    expect(s.inventory.map(itemName)).toEqual(['Common Greatsword', 'Crude Spear']);
+    expect(buyGear(s, 'weapon', 'unarmed', 'crude')).toMatch(/doesn't make/);
+    expect(buyGear(s, 'weapon', 'spear', 'fine')).toMatch(/on the spot/);
   });
 
   it('orders are paid up front and arrive in the stash after their days of work', () => {
