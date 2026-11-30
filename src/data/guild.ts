@@ -137,11 +137,22 @@ export interface GuildConfig {
   schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; /** Odd Jobs pay this share of a day of training's XP (trainingXp), in gold. */ oddJobsShare: number; dayOffMorale: number; marketplaceItemsPerDay: number };
   /** Price multiplier from talent: max(min, 1 + weight x (average growth rate - 1)). */
   mercenary: { feePerLevel: number; cutBase: number; cutPerLevel: number };
+  /** Party Members (see guild.json partyMember). */
+  partyMember: { relationshipBase: number; perDoubling: number; greedWeight: number; minGreed: number; fireRenownShare: number; fireRelationshipShare: number };
+  /** A drink for an adventurer at the guild (see guild.json guildDrink). */
+  guildDrink: { price: number; relationship: number };
+  /** Personal wealth (see guild.json wealth). */
+  wealth: { startingPerLevel: number };
   /** Renown companions want before they'll sign (see guild.json hiring). */
   hiring: { hardShare: number; maxPremium: number; patienceAboveRank: number };
   companion: {
-    wageBase: number;
-    wagePerLevel: number;
+    /** A candidate's weekly worth: worthBase + worthPerLevel x level x talent (before greed, term and premium). */
+    worthBase: number;
+    worthPerLevel: number;
+    /** Share of their worth they expect as base pay. */
+    wageShare: number;
+    /** The loot cut (% of each reward) a candidate expects at any level, before greed, term and premium. */
+    cutPct: number;
     terms: number[];
     termDemand: Record<string, number>;
     expectedWeeklyLoot: Record<Rank, number>;
@@ -153,7 +164,7 @@ export interface GuildConfig {
     relationshipUnpaid: number;
     renewalDiscountAtMax: number;
     graceDays: number;
-    /** Releasing a companion early pays them the larger of releaseMinWeeks of their compensation and releaseShareOfRemaining of what the rest of the term is worth. */
+    /** Releasing a companion early pays them the smaller of releaseMinWeeks of their compensation and releaseShareOfRemaining of what the rest of the term is worth. */
     releaseMinWeeks: number;
     releaseShareOfRemaining: number;
   };
@@ -408,6 +419,14 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
     },
     mercenary: numbers(d.mercenary, 'mercenary', ['feePerLevel', 'cutBase', 'cutPerLevel']),
+    partyMember: (() => {
+      const p = numbers<GuildConfig['partyMember']>(d.partyMember, 'partyMember', ['relationshipBase', 'perDoubling', 'greedWeight', 'minGreed', 'fireRenownShare', 'fireRelationshipShare']);
+      if (p.fireRenownShare > 1) fail('partyMember.fireRenownShare', 'must be from 0 to 1');
+      if (p.fireRelationshipShare > 1) fail('partyMember.fireRelationshipShare', 'must be from 0 to 1');
+      return p;
+    })(),
+    guildDrink: numbers<GuildConfig['guildDrink']>(d.guildDrink, 'guildDrink', ['price', 'relationship']),
+    wealth: numbers<GuildConfig['wealth']>(d.wealth, 'wealth', ['startingPerLevel']),
     hiring: (() => {
       const h = obj(d.hiring ?? {}, 'hiring');
       return {
@@ -418,7 +437,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     })(),
     companion: {
       ...numbers<Omit<GuildConfig['companion'], 'terms' | 'termDemand' | 'expectedWeeklyLoot' | 'relationshipUnpaid'>>(c, 'companion',
-        ['wageBase', 'wagePerLevel', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
+        ['worthBase', 'worthPerLevel', 'wageShare', 'cutPct', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
       relationshipUnpaid: num(c.relationshipUnpaid, 'companion.relationshipUnpaid', -100, 0),
       terms,
       termDemand: termDemand as Record<string, number>,

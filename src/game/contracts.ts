@@ -1,7 +1,6 @@
-// Contracts: mercenary fees, companion negotiations, slaves. Pure logic (no Phaser).
+// Contracts: mercenary fees (old saves), contract negotiations, slaves. Pure logic (no Phaser).
 import { GUILD } from '../data/guild';
 import type { Character, CompanionTerms, Contract, FreeAdventurer, GameState, Rank } from '../data/types';
-import { FOOD_TIERS, INN_TIERS } from '../data/guild';
 import { itemName, returnGear } from './inventory';
 import { talentScore } from './talent';
 
@@ -13,19 +12,27 @@ export const isCompanion = (c: Character): c is Character & { contract: Companio
 export type SlaveContract = Extract<Contract, { type: 'slave' }>;
 export const isSlave = (c: Character): c is Character & { contract: SlaveContract } => c.contract?.type === 'slave';
 
-/** Members with a relationship score: companions and slaves. */
-export function bondOf(c: Character): CompanionContract | SlaveContract | null {
-  return isCompanion(c) || isSlave(c) ? c.contract : null;
+/** Party Members: permanent contract members (see partyMember in guild.json). */
+export const isPartyMember = (c: Character): c is Character & { contract: CompanionContract } => isCompanion(c) && !!c.contract.permanent;
+
+/** Members whose relationship moves with how the party treats them: companions and slaves. */
+export const isBonded = (c: Character) => isCompanion(c) || isSlave(c);
+
+/** An adventurer's relationship with the player's party (0-100; 0 if they have none). */
+export const relationshipOf = (c: Pick<Character, 'relationship'>) => c.relationship ?? 0;
+
+/** Set an adventurer's relationship (kept within 0-100). */
+export function setRelationship(c: Character, value: number): void {
+  c.relationship = Math.max(0, Math.min(100, value));
 }
 
 /** Change a companion's or slave's relationship (0-100). No-op for everyone else. */
 export function changeRelationship(c: Character, delta: number): void {
-  const b = bondOf(c);
-  if (b) b.relationship = Math.max(0, Math.min(100, b.relationship + delta));
+  if (isBonded(c)) setRelationship(c, relationshipOf(c) + delta);
 }
 
-/** Members whose food and lodging the party pays: the main character, slaves, and companions with it in their contract. */
-export const isHoused = (c: Character) => c.contract?.type === 'main' || c.contract?.type === 'slave' || (isCompanion(c) && c.contract.foodLodging);
+/** Members whose food and lodging the party pays: everyone but mercenaries (contract members always have it included). */
+export const isHoused = (c: Character) => c.contract?.type === 'main' || c.contract?.type === 'slave' || isCompanion(c);
 
 // ---- talent ----------------------------------------------------------------------------------------
 
@@ -39,6 +46,7 @@ export function talentPriceFactor(c: Pick<Character, 'talents'>): number {
 }
 
 // ---- mercenaries --------------------------------------------------------------------------------
+// Hiring mercenaries is switched off for now; this stays for mercenaries in older saves.
 
 /** What a mercenary asks: the larger of a fixed fee (paid up front) and a % of the next quest's reward. */
 export function mercenaryRates(level: number, greed: number, talent = 1): { fee: number; cutPct: number } {
@@ -49,36 +57,47 @@ export function mercenaryRates(level: number, greed: number, talent = 1): { fee:
   };
 }
 
-// ---- companions -----------------------------------------------------------------------------------
-
-/**
- * What food and lodging are worth per week to an adventurer: what the party would pay to give them the food and the
- * night adventurers expect (lodging.expectedQuality): common food at the Sleeping Griffin.
- */
-export function foodLodgingWeekly(): number {
-  const q = GUILD.lodging.expectedQuality;
-  const food = GUILD.food[FOOD_TIERS[q]].pricePerPerson;
-  const night = q === 0 ? GUILD.lodging.stablesPerPerson : GUILD.inns[INN_TIERS[q - 1]].pricePerPerson;
-  return (food + night) * 7;
-}
+// ---- contracts (companions) -------------------------------------------------------------------
+// The UI calls companions "contract members"; the code and saves still call them companions.
 
 /** How much a loot cut is worth per week to a candidate, given the party's rank. */
 export const lootValue = (lootPct: number, rank: Rank) => (lootPct / 100) * C.expectedWeeklyLoot[rank];
 
-/** What the terms are worth to a companion, in gold per week (a loot cut is valued at the party's `rank`). */
-export function offerValue(t: CompanionTerms, rank: Rank): number {
-  return t.basePay + lootValue(t.lootPct, rank) + (t.foodLodging ? foodLodgingWeekly() : 0);
+/** What the terms are worth to a contract member, in gold per week: base pay plus the loot cut valued at the party's `rank`. */
+export function offerValue(t: Pick<CompanionTerms, 'basePay' | 'lootPct'>, rank: Rank): number {
+  return t.basePay + lootValue(t.lootPct, rank);
 }
 
 /**
- * What a companion wants per week for a term: wageBase + wagePerLevel x level x talent (talentPriceFactor), x greed; short terms cost more,
- * long ones less. On renewal, a good relationship lowers it (up to renewalDiscountAtMax at 100). `premium` (renownPremium) adds a share
- * on top for a party short of the renown they look for.
+ * How a candidate's expectations scale: greed, x termDemand (longer terms cost more: they'd be underpaid as they
+ * level), less the renewal discount for a good relationship (up to renewalDiscountAtMax at 100), plus `premium`
+ * (renownPremium) for a party short of the renown they look for.
  */
-export function companionDemand(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0): number {
-  const base = (C.wageBase + C.wagePerLevel * level * talent) * greed;
+function demandFactor(greed: number, termWeeks: number, relationship: number, premium: number): number {
   const term = C.termDemand[String(termWeeks)] ?? 1;
-  return base * term * (1 - C.renewalDiscountAtMax * Math.max(0, Math.min(100, relationship)) / 100) * (1 + premium);
+  return greed * term * (1 - C.renewalDiscountAtMax * Math.max(0, Math.min(100, relationship)) / 100) * (1 + premium);
+}
+
+/** What a candidate is worth per week for a term: worthBase + worthPerLevel x level x talent (talentPriceFactor), x demandFactor. */
+export function companionDemand(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0): number {
+  return (C.worthBase + C.worthPerLevel * level * talent) * demandFactor(greed, termWeeks, relationship, premium);
+}
+
+/** What a candidate expects: base pay (gold a week) and a loot cut (% of each reward). Both must be met. */
+export interface Expectations {
+  pay: number;
+  cutPct: number;
+}
+
+/**
+ * A candidate's expectations: wageShare of their worth (companionDemand) as base pay, and cutPct of every reward as a
+ * loot cut, the same at any level (rewards already grow with level), scaled by greed, term, relationship and premium.
+ */
+export function companionExpectations(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0): Expectations {
+  return {
+    pay: companionDemand(level, greed, termWeeks, relationship, talent, premium) * C.wageShare,
+    cutPct: C.cutPct * demandFactor(greed, termWeeks, relationship, premium),
+  };
 }
 
 // ---- hiring: the renown a candidate wants ------------------------------------------------------
@@ -118,46 +137,49 @@ export function hirePatience(level: number, rank: Rank): number {
 }
 const RANK_ORDER: Rank[] = ['D', 'C', 'B', 'A', 'S'];
 
-/** A reasonable first offer: food and lodging, a small cut, and a little under their asking pay. */
-export function openingTerms(level: number, greed: number, rank: Rank, relationship = 0, talent = 1, premium = 0): CompanionTerms {
-  const terms: CompanionTerms = { basePay: 0, lootPct: 5, foodLodging: true, termWeeks: 4 };
-  const want = companionDemand(level, greed, terms.termWeeks, relationship, talent, premium);
-  terms.basePay = round5(Math.max(0, want * 0.85 - lootValue(terms.lootPct, rank) - foodLodgingWeekly()));
-  return terms;
+/** A reasonable first offer: the shortest term, and a little under both the pay and the cut they expect. */
+export function openingTerms(level: number, greed: number, relationship = 0, talent = 1, premium = 0): CompanionTerms {
+  const termWeeks = C.terms[0];
+  const want = companionExpectations(level, greed, termWeeks, relationship, talent, premium);
+  return { basePay: round5(want.pay * 0.85), lootPct: Math.min(100, Math.floor(want.cutPct * 0.85)), termWeeks };
 }
 
 export type Verdict = 'accept' | 'counter' | 'reject' | 'walkout';
 
 export interface NegotiationResult {
   verdict: Verdict;
-  /** offer / demand: 1 or more is a deal. */
+  /** How close the offer comes, for the part furthest short (offer / expectation): 1 or more on both is a deal. */
   ratio: number;
-  /** The base pay that would close the deal with the rest of the terms unchanged. */
+  /** The base pay and loot cut that would close the deal (each at least what was offered). */
   counterPay?: number;
+  counterCut?: number;
   message: string;
 }
 
 /**
- * The candidate's answer to an offer. Close offers get a counter-offer (costs 1 patience),
- * low ones offend (costs 2). Out of patience, they walk away for a week.
+ * The candidate's answer to an offer. They expect both a base pay and a loot cut (companionExpectations): more of one
+ * doesn't make up for less of the other. Close offers (both parts at least 80% of what they expect) get a counter-offer
+ * (costs 1 patience), low ones offend (costs 2). Out of patience, they walk away for a week.
  */
 export function evaluateOffer(
   who: { name: string; level: number; greed: number; relationship?: number; patience: number; talent?: number; premium?: number },
-  terms: CompanionTerms, rank: Rank,
+  terms: CompanionTerms,
 ): NegotiationResult {
-  const demand = companionDemand(who.level, who.greed, terms.termWeeks, who.relationship ?? 0, who.talent ?? 1, who.premium ?? 0);
-  const value = offerValue(terms, rank);
-  const ratio = value / Math.max(1, demand);
+  const want = companionExpectations(who.level, who.greed, terms.termWeeks, who.relationship ?? 0, who.talent ?? 1, who.premium ?? 0);
+  const payRatio = terms.basePay / Math.max(1, want.pay);
+  const cutRatio = want.cutPct > 0 ? terms.lootPct / want.cutPct : Infinity;
+  const ratio = Math.min(payRatio, cutRatio);
   if (ratio >= 1) return { verdict: 'accept', ratio, message: `"You have a deal." ${who.name} signs the contract.` };
-  const counterPay = round5(terms.basePay + (demand - value) + 2.5);
+  const counterPay = Math.max(terms.basePay, Math.ceil(want.pay / 5) * 5);
+  const counterCut = Math.max(terms.lootPct, Math.ceil(want.cutPct - 1e-9));
   const cost = ratio >= 0.8 ? 1 : 2;
   if (who.patience - cost <= 0) {
     return { verdict: 'walkout', ratio, message: `"I don't think we'll come to terms." ${who.name} leaves the table. (Try again in a week.)` };
   }
   if (ratio >= 0.8) {
-    return { verdict: 'counter', ratio, counterPay, message: `"Close. Make it ${counterPay} gold a week and we can talk."` };
+    return { verdict: 'counter', ratio, counterPay, counterCut, message: `"Close. Make it ${counterPay} gold a week and ${counterCut}% of every reward, and we can talk."` };
   }
-  return { verdict: 'reject', ratio, counterPay, message: `"Is that a joke?" ${who.name} looks offended.` };
+  return { verdict: 'reject', ratio, counterPay, counterCut, message: `"Is that a joke?" ${who.name} looks offended.` };
 }
 
 /** Patience a candidate starts a negotiation with: the base, plus 1 per patiencePerRelationship relationship. */
@@ -169,22 +191,24 @@ export function maxPatience(relationship = 0): number {
 /** Patience an offer costs. */
 export const patienceCost = (r: NegotiationResult) => (r.verdict === 'counter' ? 1 : r.verdict === 'accept' ? 0 : 2);
 
-export function companionContract(terms: CompanionTerms, day: number, greed: number, relationship: number): CompanionContract {
+export function companionContract(terms: CompanionTerms, day: number, greed: number): CompanionContract {
   return {
-    type: 'companion', ...terms, startDay: day, endDay: day + terms.termWeeks * 7, relationship, greed,
+    type: 'companion', ...terms, startDay: day, endDay: day + terms.termWeeks * 7, greed,
   };
 }
 
-/** Days left on a companion contract (negative = in the grace period). */
-export const daysLeft = (c: CompanionContract, day: number) => c.endDay - day;
-export const isExpired = (c: Character, day: number) => isCompanion(c) && c.contract.endDay <= day;
+/** The day a contract runs out (Party Members: never). */
+const contractEnd = (k: CompanionContract) => (k.permanent ? Infinity : k.endDay);
+/** Days left on a companion contract (negative = in the grace period; Infinity for a Party Member). */
+export const daysLeft = (c: CompanionContract, day: number) => contractEnd(c) - day;
+export const isExpired = (c: Character, day: number) => isCompanion(c) && contractEnd(c.contract) <= day;
 
 /**
  * Base pay a companion earns for the days from `from` to `to` (each day after `from`, up to `to`), prorated by the day:
  * only days under contract count (after startDay, up to endDay).
  */
 export function wagesBetween(c: Character & { contract: CompanionContract }, from: number, to: number): number {
-  const worked = Math.max(0, Math.min(to, c.contract.endDay) - Math.max(from, c.contract.startDay));
+  const worked = Math.max(0, Math.min(to, contractEnd(c.contract)) - Math.max(from, c.contract.startDay));
   return Math.round((c.contract.basePay * worked) / 7);
 }
 
@@ -206,14 +230,63 @@ export const releaseTotal = (c: Character & { contract: CompanionContract }, day
 /**
  * The buyout for releasing a companion before their term ends: the smaller of releaseMinWeeks weeks of their compensation
  * and releaseShareOfRemaining of the compensation for the days left. Compensation is their total weekly worth: base
- * pay + expected loot cut at the party's rank + food & lodging (see offerValue). Free once the term has ended.
+ * pay + expected loot cut at the party's rank (see offerValue). Free once the term has ended.
  */
 export function releaseCost(c: Character & { contract: CompanionContract }, day: number, rank: Rank): number {
   const left = daysLeft(c.contract, day);
-  if (left <= 0) return 0;
+  if (left <= 0 || c.contract.permanent) return 0;
   const weekly = offerValue(c.contract, rank);
   const weeks = Math.min(C.releaseMinWeeks, (C.releaseShareOfRemaining * left) / 7);
   return round5(weekly * weeks);
+}
+
+// ---- Party Members -------------------------------------------------------------------------------
+
+const PM = GUILD.partyMember;
+
+/**
+ * The renown the guild expects of an adventurer at a level: a smooth curve through the rank thresholds (ranks.renown
+ * at the level each adventurer rank starts), growing by the same factor each level between two of them, and at the
+ * first (last) gap's rate below C (above S).
+ */
+export function renownForLevel(level: number): number {
+  const pts = (['C', 'B', 'A', 'S'] as const).map((r) => [GUILD.adventurerRanks[r], GUILD.ranks.renown[r]] as const);
+  const at = (i: number, L: number) => {
+    const [[a, va], [b, vb]] = [pts[i], pts[i + 1]];
+    return va * (vb / va) ** ((L - a) / (b - a));
+  };
+  if (level <= pts[0][0]) return at(0, level);
+  for (let i = 0; i < pts.length - 1; i++) if (level <= pts[i + 1][0]) return at(i, level);
+  return at(pts.length - 2, level);
+}
+
+/**
+ * The relationship an adventurer needs to agree to become a Party Member: relationshipBase, less perDoubling for
+ * every doubling of the party's renown over the renown expected at their level (more when it's under), plus
+ * greedWeight x (greed - 1). No limits: above 100, they won't yet.
+ */
+export function partyMemberRequirement(level: number, greed: number, renown: number): number {
+  return PM.relationshipBase - PM.perDoubling * Math.log2(Math.max(1, renown) / renownForLevel(level)) + PM.greedWeight * (greed - 1);
+}
+
+/** Would this adventurer agree to become a Party Member now? */
+export const willJoinForGood = (level: number, greed: number, relationship: number, renown: number) => {
+  const need = partyMemberRequirement(level, greed, renown);
+  return need <= 100 && relationship >= need;
+};
+
+/** A Party Member's pay and cut: what the least demanding adventurer at their level would take (minGreed, relationship 100, shortest term, no premium). */
+export function partyMemberTerms(level: number, talent = 1): { basePay: number; lootPct: number } {
+  const want = companionExpectations(level, PM.minGreed, C.terms[0], 100, talent, 0);
+  return { basePay: Math.round(want.pay), lootPct: Math.round(want.cutPct) };
+}
+
+/** A new Party Member's contract. */
+export function partyMemberContract(c: Pick<Character, 'level' | 'talents'>, day: number, greed: number): CompanionContract {
+  return {
+    type: 'companion', ...partyMemberTerms(c.level, talentPriceFactor(c)), termWeeks: C.terms[0], startDay: day, endDay: day,
+    greed, permanent: true,
+  };
 }
 
 // ---- slaves ---------------------------------------------------------------------------------------
@@ -244,8 +317,11 @@ export const slaveTax = (c: Pick<Character, 'level' | 'talents'>) => Math.max(1,
 
 /** A new slave's contract: bought slaves keep the Obedience they were offered with; registered prisoners start at 0. */
 export function slaveContract(origin: SlaveContract['origin'], price: number, obedience = 0): SlaveContract {
-  return { type: 'slave', price, origin, relationship: GUILD.slave.startingRelationship, obedience };
+  return { type: 'slave', price, origin, obedience };
 }
+
+/** A new slave's relationship: what they already have with the party (a slave sold back to the market keeps it), or slave.startingRelationship. */
+export const slaveRelationship = (c: Pick<Character, 'relationship'>) => c.relationship ?? GUILD.slave.startingRelationship;
 
 /** A market slave's Obedience: the average of obedienceMarketRolls rolls of 0-100, a bell curve around 50 (whole points). */
 export function marketObedience(rng: () => number): number {
@@ -283,14 +359,16 @@ export function rosterFull(state: GameState): boolean {
 /** Turn a free adventurer into a party member. */
 export function joinParty(state: GameState, a: FreeAdventurer, contract: Contract): Character {
   state.guild.pool = state.guild.pool.filter((p) => p !== a);
-  const c = { ...a.character, contract };
+  const c: Character = { ...a.character, contract };
+  // Signing on: at least companion.startingRelationship (more if they already have more).
+  if (contract.type === 'companion') setRelationship(c, Math.max(relationshipOf(c), GUILD.companion.startingRelationship));
   state.party.push(c);
   return c;
 }
 
 /**
- * A member leaves (released, contract over, mercenary job done) and goes back to the guild hall. Gear handed out from
- * the stash stays with the party; they take what they brought.
+ * A member leaves (released, fired, contract over, mercenary job done) and goes back to the guild hall with their
+ * relationship and wealth. Gear handed out from the stash stays with the party; they take their own.
  */
 export function leaveParty(state: GameState, c: Character, greed = 1): void {
   const back = returnGear(state, c);

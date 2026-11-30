@@ -15,7 +15,8 @@ import { parseSave, serializeSave } from '../src/game/save';
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
 function slave(s: GameState): Character {
   const c = randomAdventurer(3, makeRng(s.party.length + 3), { unarmed: true });
-  c.contract = { type: 'slave', price: 800, origin: 'market', relationship: 50, obedience: 60 };
+  c.contract = { type: 'slave', price: 800, origin: 'market', obedience: 60 };
+  c.relationship = 50;
   s.party.push(c);
   return c;
 }

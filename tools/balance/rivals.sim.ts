@@ -16,7 +16,7 @@ test('rivals', () => {
       const g = s.guild;
       const by = RANKS.map((r) => {
         const ps = g.rivals.filter((p) => p.rank === r);
-        const lv = ps.flatMap((p) => p.members.map((m) => m.level));
+        const lv = ps.flatMap((p) => p.members.map((m) => m.character.level));
         return `${r} ${ps.length} (Lv ${lv.length ? (lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(1) : '-'})`;
       }).join('  ');
       const wins = g.rivals.reduce((t, p) => t + p.wins, 0);

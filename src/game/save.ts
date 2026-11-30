@@ -4,18 +4,22 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../
 import { ENEMIES } from '../data/enemies';
 import {
   BODY_MODELS, ENEMY_MODELS, FACE_COUNT, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestTab, type Rank, type RivalParty,
+  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestTab, type Rank, type RivalMember, type RivalParty,
 } from '../data/types';
 import { usualCount } from './board';
-import { bodyStats, modelFor } from './character';
+import { bodyStats, makeRng, modelFor } from './character';
 import { gear } from './gear';
 import { tidyLineup } from './city';
-import { lookFromModel } from './people';
+import { lookFromModel, randomAdventurer } from './people';
+import { startingWealth } from './wealth';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
 /**
  * v1: class + attribute points. v2: classless Adventurers with weapon + skill-tree picks. v3: Arch City (contracts, guild, calendar).
  * v4: equipment (weapon and armor with a quality, in place of a weapon id); older characters are converted on load.
+ *     Later v4 files add fields that older v4 files are migrated to on load: personal wealth, Party Members, the
+ *     relationship on the character (it was in a companion's or slave's contract, or beside a hall adventurer), and
+ *     rival party members as full characters (they were a name, level and weapon).
  * Versions 1-2 no longer load (see MIN_SAVE_VERSION).
  */
 export const SAVE_VERSION = 4;
@@ -93,6 +97,7 @@ function validateOrders(raw: unknown, day: unknown): SmithyOrder[] {
     return {
       id: str(o.id, `${path}.id`, 40), kind, type: g.type, quality: g.quality,
       worked: int(o.worked, `${path}.worked`), paid: int(o.paid, `${path}.paid`), day: int(o.day ?? day, `${path}.day`),
+      ...(o.owner !== undefined ? { owner: str(o.owner, `${path}.owner`, 40) } : {}),
     };
   });
 }
@@ -143,26 +148,26 @@ function validateContract(raw: unknown, path: string): Contract {
   }
   if (type === 'slave') {
     const origin = oneOf(o.origin, ['market', 'prisoner'] as const, `${path}.origin`);
-    // Older saves had no relationship or Obedience for slaves: bought ones start at 60, registered prisoners at 20
-    // (the middle of the old starting ranges). An old punishedDay is dropped (punishing is gone).
+    // Older saves had no Obedience for slaves: bought ones start at 60, registered prisoners at 20 (the middle of
+    // the old starting ranges). An old punishedDay is dropped (punishing is gone). The relationship moved to the
+    // character (see oldRelationship).
     return {
       type, price: int(o.price, `${path}.price`), origin,
-      relationship: o.relationship === undefined ? GUILD.slave.startingRelationship : num(o.relationship, `${path}.relationship`, 0, 100),
       obedience: o.obedience === undefined ? (origin === 'market' ? 60 : 20) : num(o.obedience, `${path}.obedience`, 0, 100),
     };
   }
   const startDay = int(o.startDay, `${path}.startDay`, 0);
+  // Older saves' foodLodging is dropped: contract members always have food & lodging included now.
   return {
     type,
     basePay: int(o.basePay, `${path}.basePay`),
     lootPct: int(o.lootPct, `${path}.lootPct`, 0, 100),
-    foodLodging: typeof o.foodLodging === 'boolean' ? o.foodLodging : bad(`${path}.foodLodging`, 'must be true or false'),
     termWeeks: int(o.termWeeks, `${path}.termWeeks`, 1, 520),
     startDay,
     endDay: int(o.endDay, `${path}.endDay`, startDay),
-    relationship: num(o.relationship, `${path}.relationship`, 0, 100),
     greed: num(o.greed, `${path}.greed`, 0.1, 5),
     ...(o.carriedWages ? { carriedWages: int(o.carriedWages, `${path}.carriedWages`) } : {}),
+    ...(o.permanent === true ? { permanent: true as const } : {}),
   };
 }
 
@@ -293,6 +298,10 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
     }
     if (own.weapon || own.armor) out.ownGear = own;
   }
+  if (r.wealth !== undefined) {
+    const w = int(r.wealth, `${path}.wealth`, 0);
+    if (w) out.wealth = w;
+  }
   if (r.skillBar !== undefined) {
     // Unknown skills just become empty slots (skills change between versions; the bar shouldn't break a save).
     const bar = arr(r.skillBar, `${path}.skillBar`);
@@ -309,6 +318,14 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
     if (traits.length) out.traits = [...new Set(traits)];
   }
   if (opts.member) out.contract = validateContract(r.contract, `${path}.contract`);
+  if (r.relationship !== undefined) out.relationship = num(r.relationship, `${path}.relationship`, 0, 100);
+  if (r.drinkDay !== undefined) out.drinkDay = int(r.drinkDay, `${path}.drinkDay`, 0);
+  else if (opts.member && isObj(r.contract)) {
+    // Older saves kept a companion's or slave's relationship in their contract (slaves before that had none).
+    const k = r.contract;
+    if (k.type === 'companion' && k.relationship !== undefined) out.relationship = num(k.relationship, `${path}.contract.relationship`, 0, 100);
+    if (k.type === 'slave') out.relationship = k.relationship === undefined ? GUILD.slave.startingRelationship : num(k.relationship, `${path}.contract.relationship`, 0, 100);
+  }
   return out;
 }
 
@@ -343,6 +360,26 @@ function validateQuest(raw: unknown, path: string): Quest {
   };
 }
 
+/**
+ * A rival party member: a full adventurer and their greed. Older saves kept only a name, level and weapon (and later a
+ * relationship and greed): they become an adventurer of that level with that name and weapon, rolled from the name.
+ */
+function validateRivalMember(raw: unknown, path: string): RivalMember {
+  const mo = obj(raw, path);
+  if (mo.character !== undefined) {
+    return { character: validateCharacter(mo.character, `${path}.character`), greed: num(mo.greed, `${path}.greed`, 0.1, 5) };
+  }
+  const name = str(mo.name, `${path}.name`, NAME_MAX_LENGTH);
+  const level = int(mo.level, `${path}.level`, 1, 99);
+  let seed = level;
+  for (const ch of name) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const character: Character = { ...randomAdventurer(level, makeRng(seed), { name }), wealth: startingWealth(level) };
+  const weaponId = weaponFromOld(mo.weaponId);
+  if (WEAPONS[weaponId] && !WEAPONS[weaponId].builtIn) character.weapon = { type: weaponId, quality: character.weapon?.quality ?? 'crude' };
+  if (mo.relationship) character.relationship = num(mo.relationship, `${path}.relationship`, 0, 100);
+  return { character, greed: mo.greed === undefined ? 1 : num(mo.greed, `${path}.greed`, 0.1, 5) };
+}
+
 function validateRival(raw: unknown, path: string): RivalParty {
   const o = obj(raw, path);
   return {
@@ -351,14 +388,7 @@ function validateRival(raw: unknown, path: string): RivalParty {
     renown: num(o.renown, `${path}.renown`),
     rank: oneOf(o.rank, RANKS, `${path}.rank`),
     ...(typeof o.belowSince === 'number' ? { belowSince: Math.max(0, Math.floor(o.belowSince)) } : {}),
-    members: arr(o.members, `${path}.members`).map((m, i) => {
-      const mo = obj(m, `${path}.members[${i}]`);
-      return {
-        name: str(mo.name, `${path}.members[${i}].name`, NAME_MAX_LENGTH),
-        level: int(mo.level, `${path}.members[${i}].level`, 1, 99),
-        weaponId: weaponFromOld(mo.weaponId),
-      };
-    }),
+    members: arr(o.members, `${path}.members`).map((m, i) => validateRivalMember(m, `${path}.members[${i}]`)),
     founded: int(o.founded, `${path}.founded`, -100000),
     wins: int(o.wins, `${path}.wins`),
     losses: int(o.losses, `${path}.losses`),
@@ -472,8 +502,16 @@ function validateState(raw: Record<string, unknown>): GameState {
       rivals: arr(guild.rivals, 'guild.rivals').map((p, i) => validateRival(p, `guild.rivals[${i}]`)),
       pool: arr(guild.pool, 'guild.pool').map((a, i) => {
         const o = obj(a, `guild.pool[${i}]`);
+        const character = validateCharacter(o.character, `guild.pool[${i}].character`);
+        // An earlier version kept a hall adventurer's relationship beside them, not on them.
+        if (o.relationship && character.relationship === undefined) character.relationship = num(o.relationship, `guild.pool[${i}].relationship`, 0, 100);
+        // Older saves had no wealth: free adventurers get what they'd arrive with today.
+        if (!isObj(o.character) || o.character.wealth === undefined) {
+          const w = startingWealth(character.level);
+          if (w) character.wealth = w;
+        }
         return {
-          character: validateCharacter(o.character, `guild.pool[${i}].character`),
+          character,
           greed: num(o.greed, `guild.pool[${i}].greed`, 0.1, 5),
           patience: int(o.patience, `guild.pool[${i}].patience`, 0, 99),
           refusedUntil: int(o.refusedUntil, `guild.pool[${i}].refusedUntil`),

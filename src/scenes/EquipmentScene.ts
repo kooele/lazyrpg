@@ -6,7 +6,7 @@ import { deriveStats } from '../game/character';
 import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, weaponOf } from '../game/gear';
 import { equipBlock, equipItem, equipOwn, itemName, keepsOwnGear, itemValue, sortedInventory, stacks, statChanges, unequip } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
-import { MEMBER_COLOR, MEMBER_LABEL, cityHeader } from '../ui/hud';
+import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberKind } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
 
 /** Name colour by quality: Crude grey, Common white, Fine green, Masterwork gold. */
@@ -106,7 +106,7 @@ export class EquipmentScene extends Phaser.Scene {
         row.add(bg);
         row.add(figure(this, 22, 54, 50, m.appearance, figureKit(m), { base: false }));
         row.add(text(this, 46, 4, m.name, { fontSize: '14px' }));
-        row.add(text(this, 196, 6, MEMBER_LABEL[m.contract?.type ?? 'main'], { fontSize: '10px', color: MEMBER_COLOR[m.contract?.type ?? 'main'] }).setOrigin(1, 0));
+        row.add(text(this, 196, 6, MEMBER_LABEL[memberKind(m)], { fontSize: '10px', color: MEMBER_COLOR[memberKind(m)] }).setOrigin(1, 0));
         row.add(text(this, 46, 23, weaponName(m), { fontSize: '11px', color: qualityColor(m.weapon?.quality ?? 'crude') }));
         row.add(text(this, 46, 38, armorName(m), { fontSize: '11px', color: qualityColor(m.armor?.quality ?? 'crude') }));
         return row;
@@ -121,7 +121,7 @@ export class EquipmentScene extends Phaser.Scene {
     panel(this, X, 110, 340, HEIGHT - 126);
     figure(this, X + 54, 236, 110, c.appearance, figureKit(c));
     text(this, X + 110, 120, c.name, { fontSize: '20px' });
-    text(this, X + 110, 146, `Level ${c.level} · ${MEMBER_LABEL[c.contract?.type ?? 'main']}`, { fontSize: '12px', color: COLORS.dim });
+    text(this, X + 110, 146, `Level ${c.level} · ${MEMBER_LABEL[memberKind(c)]}`, { fontSize: '12px', color: COLORS.dim });
     const st = deriveStats(c);
     const pen = penLine(st, '\n');
     text(this, X + 110, 166, [

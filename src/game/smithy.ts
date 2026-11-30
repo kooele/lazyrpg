@@ -5,6 +5,7 @@ import type { GameState, GearKind, SmithyOrder } from '../data/types';
 import { newId } from './character';
 import { gear, gearName } from './gear';
 import { addItem } from './inventory';
+import { upgradeOwn } from './wealth';
 
 /** Qualities the Smithy takes orders for, cheapest first, with their price and days of work. */
 export function orderOptions(): { quality: string; price: number; days: number }[] {
@@ -64,6 +65,7 @@ export const inProgress = (state: GameState, o: SmithyOrder) => state.smithyOrde
 export function cancelOrder(state: GameState, id: string): string | null {
   const o = state.smithyOrders.find((x) => x.id === id);
   if (!o) return 'No such order.';
+  if (o.owner) return 'That order was paid for by a party member with their own money.';
   if (o.worked > 0) return 'The Smithy has already started on it.';
   state.smithyOrders = state.smithyOrders.filter((x) => x !== o);
   state.gold += o.paid;
@@ -87,12 +89,22 @@ export function orderEtas(state: GameState): Record<string, number> {
   return out;
 }
 
-/** A day of work at the Smithy (run at the start of each day): finished orders go to the stash. Returns messages. */
+/**
+ * A day of work at the Smithy (run at the start of each day): finished orders go to the stash, or a member's own
+ * upgrade to them (in the party or back in the guild hall). Returns messages.
+ */
 export function smithyDay(state: GameState): string[] {
   const out: string[] = [];
   for (const o of state.smithyOrders.slice(0, SMITHY.workers)) o.worked += 1;
   for (const o of state.smithyOrders.filter((x) => x.worked >= orderDays(x))) {
     state.smithyOrders = state.smithyOrders.filter((x) => x !== o);
+    if (o.owner) {
+      const c = state.party.find((m) => m.id === o.owner) ?? state.guild.pool.find((a) => a.character.id === o.owner)?.character;
+      if (!c) continue; // They've left the guild: the Smithy keeps it.
+      upgradeOwn(c, o.kind, o.type, o.quality);
+      if (state.party.includes(c)) out.push(`The Smithy finished ${c.name}'s ${gearName(o, o.kind)}.`);
+      continue;
+    }
     addItem(state, o.kind, gear(o.type, o.quality));
     out.push(`The Smithy finished your ${gearName(o, o.kind)} (now in the stash).`);
   }

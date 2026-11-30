@@ -141,6 +141,8 @@ export interface SmithyOrder {
   paid: number;
   /** Day it was ordered. */
   day: number;
+  /** A member's own upgrade, paid from their wealth (character id): it goes to them, not the stash, and the party can't cancel it. */
+  owner?: string;
 }
 export const isGearItem = (i: Item): i is GearItem => i.kind === 'weapon' || i.kind === 'armor';
 
@@ -607,6 +609,19 @@ export interface Character {
    * can't take it), and they put it back on when they leave.
    */
   ownGear?: { weapon?: Gear; armor?: Gear };
+  /**
+   * Adventurers other than the leader: personal wealth in gold (missing = 0), from the pay they receive (wages, loot
+   * cuts). They spend it on upgrading their own gear (wealth.ts). It goes with them if they leave.
+   */
+  wealth?: number;
+  /**
+   * Adventurers: their relationship with the player's party, 0-100 (missing = 0). It moves while they're a contract
+   * member or a slave (quests together, Morale, upkeep, pay), lowers a contract member's demands on renewal and drives
+   * a slave's Obedience, and they keep it wherever they go: the guild hall, a rival party, the slave market.
+   */
+  relationship?: number;
+  /** The last day the player's party bought them a drink at the guild (guildDrink: once a day). */
+  drinkDay?: number;
   /** Skills picked from the skill trees (weapon skills are always available). */
   skillIds: string[];
   /** Adventurers: passive skills picked on the Passives tab, one per slot (a slot opens at each of passives.levels). */
@@ -640,8 +655,9 @@ export type AdventurerRank = 'S' | Rank;
 
 /**
  * main      – the player's own character: permanent, can't be dismissed.
- * mercenary – hired for the next quest only: paid the larger of a fixed fee (up front) and a % of the reward (topped up after a win).
- * companion – permanent member under a negotiated contract (weekly pay, loot cut, food & lodging, term).
+ * mercenary – (older saves only: hiring them is off for now) hired for the next quest only: paid the larger of a fixed fee (up front) and a % of the reward (topped up after a win).
+ * companion – permanent member under a negotiated contract (weekly pay, loot cut, term; food & lodging always included).
+ *             The UI calls them contract members.
  * slave     – permanent member bought at the market or registered from a prisoner: no pay, but needs food & lodging.
  */
 export type Contract =
@@ -659,25 +675,24 @@ export type Contract =
     basePay: number;
     /** % of each quest reward. */
     lootPct: number;
-    /** The party pays their food and lodging every day. */
-    foodLodging: boolean;
     termWeeks: number;
     startDay: number;
     /** The contract runs out on this day; renew it within the grace period or they leave. */
     endDay: number;
-    /** 0-100. Grows with every quest completed together; lowers demands on renewal. */
-    relationship: number;
     /** How demanding they are (1 = average). */
     greed: number;
     /** Wages earned under earlier terms since the last payday (a renewal carries them over), paid on the next payday. */
     carriedWages?: number;
+    /**
+     * A Party Member: permanent (no term: endDay is ignored), on the least pay and cut anyone at their level would
+     * take, adjusted automatically as they level. Firing them costs renown and halves their relationship.
+     */
+    permanent?: true;
   }
   | {
     type: 'slave';
     price: number;
     origin: 'market' | 'prisoner';
-    /** 0-100, like a companion's: moves with how they're treated, and drives Obedience. */
-    relationship: number;
     /** 0-100 (in quarter points). Below 100, battle stats and price drop (see combatPenalty, slavePrice). */
     obedience: number;
   };
@@ -686,16 +701,14 @@ export type Contract =
 export interface CompanionTerms {
   basePay: number;
   lootPct: number;
-  foodLodging: boolean;
   termWeeks: number;
 }
 
-/** An adventurer of a rival party (only what the simulation needs). */
+/** A member of a rival party: a full adventurer, simulated day by day (guild.ts). */
 export interface RivalMember {
-  name: string;
-  level: number;
-  /** Weapon type (equipment.json id). */
-  weaponId: string;
+  character: Character;
+  /** How demanding they are (1 = average): their personality. */
+  greed: number;
 }
 
 export interface RivalParty {
@@ -715,7 +728,7 @@ export interface RivalParty {
   belowSince?: number;
 }
 
-/** An unaffiliated adventurer at the guild: can be hired as a mercenary or signed as a companion. */
+/** An unaffiliated adventurer at the guild: can be signed to a contract. */
 export interface FreeAdventurer {
   character: Character;
   /** How demanding they are (1 = average). */

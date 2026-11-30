@@ -5,17 +5,19 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQ
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { benchMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseCompanion, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, tabLabel, tabOwed } from '../game/city';
+import { benchMember, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseCompanion, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, tabLabel, tabOwed } from '../game/city';
 import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
 } from '../game/condition';
-import { canFight, daysLeft, driftObedience, isCompanion, isHoused, isSlave, leaveParty, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
+import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isCompanion, isHoused, isSlave, leaveParty, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
-import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberStatus } from '../ui/hud';
+import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberKind, memberStatus } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
-import { armorName, figureKit, weaponName, weaponOf } from '../game/gear';
+import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
+import { hasWealth, nextUpgrade, pendingUpgrade, wealthOf } from '../game/wealth';
+import { orderEtas } from '../game/smithy';
 
 const ROW_H = 58;
 const ROW_GAP = 4;
@@ -223,7 +225,7 @@ export class PartyScene extends Phaser.Scene {
       row.add(bg);
       row.add(figure(this, 28, 56, 52, c.appearance, figureKit(c), { base: false }));
       row.add(text(this, 58, 6, `${c.name}  Lv ${c.level} (${adventurerRank(c.level)})`, { fontSize: '15px' }));
-      row.add(text(this, 58, 26, memberStatus(state, c), { fontSize: '11px', color: MEMBER_COLOR[c.contract?.type ?? 'main'], wordWrap: { width: 200 } }));
+      row.add(text(this, 58, 26, memberStatus(state, c), { fontSize: '11px', color: MEMBER_COLOR[memberKind(c)], wordWrap: { width: 200 } }));
       if (lineup.has(c.id)) row.add(text(this, 284, 6, `⚔ Slot ${members.findIndex((m) => m.id === c.id) + 1}`, { fontSize: '11px', color: COLORS.gold }).setOrigin(1, 0));
       else if (!canFight(state, c)) row.add(text(this, 284, 6, 'Can\'t Go', { fontSize: '11px', color: COLORS.bad }).setOrigin(1, 0));
       // A grip: rows can be dragged into the lineup slots, or up and down to reorder the roster.
@@ -251,7 +253,7 @@ export class PartyScene extends Phaser.Scene {
     panel(this, X, 76, W, HEIGHT - 92);
     figure(this, X + 70, 250, 150, c.appearance, figureKit(c));
     text(this, X + 150, 90, c.name, { fontSize: '26px' });
-    const type = c.contract?.type ?? 'main';
+    const type = memberKind(c);
     text(this, X + 150, 124, `Level ${c.level} · ${adventurerRank(c.level)}-Rank · ${MEMBER_LABEL[type]}`, { fontSize: '15px', color: MEMBER_COLOR[type] });
     const g = this.add.graphics();
     g.fillStyle(0x0b0d14).fillRect(X + 150, 150, 200, 8);
@@ -272,7 +274,7 @@ export class PartyScene extends Phaser.Scene {
     let penY = 144;
     if (isSlave(c)) {
       const ob = c.contract.obedience;
-      const trend = obedienceTrend(ob, c.contract.relationship);
+      const trend = obedienceTrend(ob, relationshipOf(c));
       const unruly = ob < GUILD.slave.workObedience;
       bar(144, 'Obedience', Math.floor(ob), 0x9fb7d8, ob < 50 || trend.startsWith('-'), unruly ? 'Unruly' : '', () => this.obedienceTip(c), trend);
       penY = 172;
@@ -317,6 +319,10 @@ export class PartyScene extends Phaser.Scene {
     // ---- contract ----
     const y0 = Math.max(290, Math.round(ty + 26));
     text(this, X + 16, y0, 'Contract', { fontSize: '15px', color: COLORS.gold });
+    if (hasWealth(c)) {
+      const wealth = text(this, X + W - 16, y0 + 1, `Personal Wealth: ${wealthOf(c)} Gold ⓘ`, { fontSize: '13px', color: COLORS.gold }).setOrigin(1, 0);
+      this.hoverTip(wealth.x - wealth.width - 2, y0 - 1, wealth.width + 4, wealth.height + 4, () => this.wealthTip(state, c));
+    }
     const k = c.contract;
     const lines: string[] = [];
     if (!k || k.type === 'main') {
@@ -325,23 +331,45 @@ export class PartyScene extends Phaser.Scene {
       lines.push(`Paid ${k.fee} gold up front; takes more from the reward if ${k.cutPct}% of it is worth more.`, 'Leaves after the next quest, win or lose. Finds their own food.');
     } else if (k.type === 'slave') {
       lines.push(`Market value ${Math.round(slavePrice(c, k.obedience))} gold (${Math.round(slaveValue(c))} if fully obedient) · tax ${slaveTax(c)} gold a week. No wages.`, 'The party pays their food (set below) and lodging.');
+    } else if (isPartyMember(c)) {
+      lines.push(
+        `Pay ${k.basePay} Gold a Week (every 7th day) · ${k.lootPct}% of Quest Rewards`,
+        'Food & Lodging Included: The Party Pays Their Food (set below) and Lodging',
+        'Permanent: the least pay and cut anyone at their level takes, adjusted as they level.',
+      );
     } else if (isCompanion(c)) {
       const left = daysLeft(c.contract, state.day);
       lines.push(
         `Base Pay ${k.basePay} Gold a Week (every 7th day) · ${k.lootPct}% of Quest Rewards`,
-        k.foodLodging ? 'Food & Lodging Included: The Party Pays Their Food (set below) and Lodging' : 'Food & Lodging Not Included: Finds Their Own',
+        'Food & Lodging Included: The Party Pays Their Food (set below) and Lodging',
         `${k.termWeeks}-Week Term: Day ${k.startDay} to Day ${k.endDay} · ${left > 0 ? `${left} Days Left` : `ENDED: Renew within ${GUILD.companion.graceDays + left} Day(s) or They Leave`}`,
       );
     }
     text(this, X + 16, y0 + 24, lines.join('\n'), { fontSize: '13px', lineSpacing: 5, wordWrap: { width: W - 32 } });
     if (isCompanion(c)) {
-      const rel = c.contract.relationship;
+      const rel = relationshipOf(c);
       text(this, X + 16, y0 + 92, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
       g.fillStyle(0x0b0d14).fillRect(X + 170, y0 + 96, 220, 10);
       g.fillStyle(0xe05a9b).fillRect(X + 170, y0 + 96, 2.2 * rel, 10);
       this.hoverTip(X + 12, y0 + 88, 382, 22, () => this.relationshipTip(c));
+      if (!c.contract.permanent) {
+        const block = promoteBlock(state, c.id);
+        const need = partyMemberRequirement(c.level, c.contract.greed, state.renown);
+        const terms = partyMemberTerms(c.level, talentPriceFactor(c));
+        button(this, X + 404, y0 + 84, W - 420, 26, 'Make Party Member', () => confirmDialog(this,
+          `Make ${c.name} a Party Member, for good?\nTheir contract ends (no buyout). They'll take ${terms.basePay} gold a week and ${terms.lootPct}% of rewards, adjusted as they level.\nFiring a Party Member costs ${Math.round(GUILD.partyMember.fireRenownShare * 100)}% of your renown.`, () => {
+            const err = promoteToPartyMember(state, c.id);
+            if (err) return toast(this, err, COLORS.bad);
+            markDirty();
+            this.render();
+          }, 'Make Party Member'), {
+          fontSize: 12, enabled: !block,
+          onHover: () => this.tip.show(`Party Member\n${block ?? `${c.name} will join for good.`}\n\nRelationship needed: ${need > 100 ? 'over 100 (not yet)' : Math.ceil(need)}. It falls as your renown grows past what's expected at their level, and rises with greed.`),
+          onOut: () => this.tip.hide(),
+        });
+      }
     } else if (isSlave(c)) {
-      const rel = c.contract.relationship;
+      const rel = relationshipOf(c);
       text(this, X + 16, y0 + 70, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
       g.fillStyle(0x0b0d14).fillRect(X + 170, y0 + 74, 220, 10);
       g.fillStyle(0xe05a9b).fillRect(X + 170, y0 + 74, 2.2 * rel, 10);
@@ -427,7 +455,18 @@ export class PartyScene extends Phaser.Scene {
       enabled: !merc, fontSize: 14, selected: free > 0 && !merc, ...mercTip('skills'),
     });
     const AX = X + 352;
-    if (isCompanion(c)) {
+    if (isPartyMember(c)) {
+      const wages = proratedWages(c, state.day) + tabOwed(state, c.id);
+      const lost = Math.round(fireRenown(state));
+      const rel = Math.round(relationshipOf(c) * GUILD.partyMember.fireRelationshipShare);
+      button(this, AX + 106, by, 110, 44, wages ? `Fire\n(${wages}g)` : 'Fire', () => confirmDialog(this,
+        `Fire ${c.name}?\n${wages ? `Wages owed: ${wages} gold.\n` : ''}Your party loses ${lost} renown (${Math.round(GUILD.partyMember.fireRenownShare * 100)}%), and their relationship falls to ${rel}.`, () => {
+          const err = firePartyMember(state, c.id);
+          if (err) return toast(this, err, COLORS.bad);
+          markDirty();
+          this.render();
+        }, 'Fire'), { fontSize: wages ? 12 : 14 });
+    } else if (isCompanion(c)) {
       const left = daysLeft(c.contract, state.day);
       button(this, AX, by, 100, 44, 'Renew', () => this.scene.start('Negotiate', { mode: 'renew', id: c.id }), {
         enabled: left <= 7, fontSize: 14, selected: left <= 0,
@@ -564,12 +603,23 @@ export class PartyScene extends Phaser.Scene {
     return lines.join('\n');
   }
 
+  /** What a member does with their own money: what they're saving for, or what's on order. */
+  private wealthTip(state: GameState, c: Character): string {
+    const lines = [`Personal Wealth: ${wealthOf(c)} Gold`, 'Their own gold, from the pay they receive. Each End Day in the city they spend it on upgrading their own gear at the Smithy, one quality at a time.', ''];
+    const order = pendingUpgrade(state, c);
+    const next = nextUpgrade(c);
+    if (order) lines.push(`On order: ${gearName(order, order.kind)} (ready in ${orderEtas(state)[order.id]} day${orderEtas(state)[order.id] === 1 ? '' : 's'})`);
+    else if (next) lines.push(`Saving for: ${gearName(next, next.kind)} (${next.price} gold${wealthOf(c) < next.price ? `, ${next.price - wealthOf(c)} to go` : ''})`);
+    else lines.push(personalGearNote(c));
+    return lines.join('\n');
+  }
+
   private relationshipTip(c: Character): string {
     const k = c.contract;
     if (k?.type !== 'companion' && k?.type !== 'slave') return '';
     const C = GUILD.condition;
     const S = GUILD.slave;
-    const lines = [`Relationship ${Math.round(k.relationship)}/100`];
+    const lines = [`Relationship ${Math.round(relationshipOf(c))}/100`];
     if (k.type === 'companion') {
       lines.push(
         `Lowers their demands when you renew: up to -${Math.round(GUILD.companion.renewalDiscountAtMax * 100)}% at 100.`,
@@ -595,8 +645,8 @@ export class PartyScene extends Phaser.Scene {
     if (!isSlave(c)) return '';
     const S = GUILD.slave;
     const ob = c.contract.obedience;
-    const rel = Math.round(c.contract.relationship);
-    const trend = obedienceTrend(ob, c.contract.relationship);
+    const rel = Math.round(relationshipOf(c));
+    const trend = obedienceTrend(ob, relationshipOf(c));
     return [
       `Obedience ${formatObedience(ob)}/100 (slaves only)`,
       `Below 100: all battle stats -1% per ${GUILD.combat.obedienceStep} missing${obediencePenalty(c) ? ` (now -${Math.round(obediencePenalty(c) * 100)}%)` : ''}.`,
@@ -659,4 +709,9 @@ const formatObedience = (v: number) => String(Math.round(v * 100) / 100);
 function obedienceTrend(obedience: number, rel: number): string {
   const d = driftObedience(obedience, rel) - obedience;
   return d > 0 ? `+${formatObedience(d)}` : d < 0 ? `-${formatObedience(-d)}` : '';
+}
+
+/** Why a member has nothing to save for. */
+function personalGearNote(c: Character): string {
+  return c.weapon || c.armor || c.ownGear ? 'Their own gear is as good as the Smithy makes, or the Smithy can\'t make it.' : 'They have no gear of their own to upgrade.';
 }

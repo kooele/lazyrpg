@@ -17,8 +17,8 @@ function join(state: GameState, contract: Character['contract'], unarmed = false
   state.party.push(c);
   return c;
 }
-const companion = (state: GameState) => join(state, { type: 'companion', basePay: 100, lootPct: 10, foodLodging: true, termWeeks: 4, startDay: 1, endDay: 29, relationship: 50, greed: 1 });
-const slave = (state: GameState) => join(state, { type: 'slave', price: 800, origin: 'market', relationship: 50, obedience: 60 }, true);
+const companion = (state: GameState) => join(state, { type: 'companion', basePay: 100, lootPct: 10, termWeeks: 4, startDay: 1, endDay: 29, greed: 1 });
+const slave = (state: GameState) => join(state, { type: 'slave', price: 800, origin: 'market', obedience: 60 }, true);
 
 describe('the stash', () => {
   it('starts empty; items are named, valued and sorted (weapons, then armor, best first)', () => {
