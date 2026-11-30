@@ -412,7 +412,7 @@ describe('contracts', () => {
     a.character.level = level;
     a.character.skillIds = [];
     delete a.character.body;
-    return joinParty(s, a, companionContract(openingTerms(level, 1, 'D'), s.day, 1, GUILD.companion.startingRelationship));
+    return joinParty(s, a, companionContract(openingTerms(level, 1), s.day, 1, GUILD.companion.startingRelationship));
   };
 
   it('candidates want more at higher levels, more for long terms, and less from friends', () => {
@@ -425,45 +425,47 @@ describe('contracts', () => {
     expect(companionDemand(3, 1, 4, 100)).toBeCloseTo(companionDemand(3, 1, 4) * (1 - GUILD.companion.renewalDiscountAtMax));
   });
 
-  it('candidates expect a quarter of their worth as pay and half of it as a loot cut', () => {
-    // Level 10, average talent and greed, 2 weeks: worth 300, so 75 gold a week and 150 gold a week of loot.
-    const e = companionExpectations(10, 1, 2, 'D');
+  it('candidates expect a quarter of their worth as pay and the same loot cut at any level', () => {
+    // Level 10, average talent and greed, 2 weeks: worth 300, so 75 gold a week; the cut is cutPct at any level.
+    const e = companionExpectations(10, 1, 2);
     expect(e.pay).toBeCloseTo(25 + 5 * 10);
-    expect(e.cutPct).toBeCloseTo((150 / GUILD.companion.expectedWeeklyLoot.D) * 100);
-    // A higher-rank party earns more, so the same worth is a smaller share of its rewards.
-    expect(companionExpectations(10, 1, 2, 'B').cutPct).toBeLessThan(e.cutPct);
-    expect(companionExpectations(10, 1, 2, 'B').pay).toBeCloseTo(e.pay);
+    expect(e.cutPct).toBeCloseTo(GUILD.companion.cutPct);
+    expect(companionExpectations(1, 1, 2).cutPct).toBeCloseTo(e.cutPct);
+    expect(companionExpectations(25, 1, 2, 0, 1.6).cutPct).toBeCloseTo(e.cutPct);
+    // Greed, term, relationship and the renown premium scale it like the pay.
+    expect(companionExpectations(10, 1.2, 6, 0, 1, 0.5).cutPct).toBeCloseTo(GUILD.companion.cutPct * 1.2 * 1.2 * 1.5);
+    expect(companionExpectations(10, 1, 2, 100).cutPct).toBeCloseTo(GUILD.companion.cutPct * (1 - GUILD.companion.renewalDiscountAtMax));
   });
 
   it('a fair offer is accepted, a close one countered, a low one rejected, and patience runs out', () => {
     const who = { name: 'Wren', level: 3, greed: 1, patience: 3 };
-    const want = companionExpectations(3, 1, 4, 'D');
+    const want = companionExpectations(3, 1, 4);
     const fair = { basePay: Math.ceil(want.pay), lootPct: Math.ceil(want.cutPct), termWeeks: 4 };
-    expect(evaluateOffer(who, fair, 'D').verdict).toBe('accept');
+    expect(evaluateOffer(who, fair).verdict).toBe('accept');
     const close = { ...fair, basePay: Math.round(fair.basePay * 0.9) };
-    const r = evaluateOffer(who, close, 'D');
+    const r = evaluateOffer(who, close);
     expect(r.verdict).toBe('counter');
-    expect(evaluateOffer(who, { ...close, basePay: r.counterPay!, lootPct: r.counterCut! }, 'D').verdict).toBe('accept');
-    expect(evaluateOffer(who, { ...fair, basePay: 5 }, 'D').verdict).toBe('reject');
-    expect(evaluateOffer({ ...who, patience: 1 }, close, 'D').verdict).toBe('walkout');
+    expect(evaluateOffer(who, { ...close, basePay: r.counterPay!, lootPct: r.counterCut! }).verdict).toBe('accept');
+    expect(evaluateOffer(who, { ...fair, basePay: 5 }).verdict).toBe('reject');
+    expect(evaluateOffer({ ...who, patience: 1 }, close).verdict).toBe('walkout');
   });
 
   it('pay and cut are separate: more of one does not make up for less of the other', () => {
     const who = { name: 'Wren', level: 3, greed: 1, patience: 3 };
-    const want = companionExpectations(3, 1, 4, 'D');
+    const want = companionExpectations(3, 1, 4);
     const fair = { basePay: Math.ceil(want.pay), lootPct: Math.ceil(want.cutPct), termWeeks: 4 };
-    expect(evaluateOffer(who, { ...fair, basePay: fair.basePay * 10, lootPct: 0 }, 'D').verdict).toBe('reject');
-    expect(evaluateOffer(who, { ...fair, basePay: 0, lootPct: 100 }, 'D').verdict).toBe('reject');
+    expect(evaluateOffer(who, { ...fair, basePay: fair.basePay * 10, lootPct: 0 }).verdict).toBe('reject');
+    expect(evaluateOffer(who, { ...fair, basePay: 0, lootPct: 100 }).verdict).toBe('reject');
     // A short cut gets a counter asking for the cut, keeping the generous pay.
-    const r = evaluateOffer(who, { ...fair, basePay: fair.basePay * 2, lootPct: Math.floor(want.cutPct * 0.9) }, 'D');
+    const r = evaluateOffer(who, { ...fair, basePay: fair.basePay * 2, lootPct: Math.floor(want.cutPct * 0.9) });
     expect(r.verdict).toBe('counter');
     expect(r.counterPay).toBe(fair.basePay * 2);
     expect(r.counterCut).toBe(Math.ceil(want.cutPct));
   });
 
   it('opening terms are a little under both expectations, on the shortest term', () => {
-    const t = openingTerms(5, 1, 'C');
-    const want = companionExpectations(5, 1, GUILD.companion.terms[0], 'C');
+    const t = openingTerms(5, 1);
+    const want = companionExpectations(5, 1, GUILD.companion.terms[0]);
     expect(t.termWeeks).toBe(GUILD.companion.terms[0]);
     expect(t.basePay).toBeLessThan(want.pay);
     expect(t.lootPct).toBeLessThan(want.cutPct);

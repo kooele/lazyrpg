@@ -61,14 +61,18 @@ export function offerValue(t: Pick<CompanionTerms, 'basePay' | 'lootPct'>, rank:
 }
 
 /**
- * What a candidate is worth per week for a term: worthBase + worthPerLevel x level x talent (talentPriceFactor), x greed,
- * x termDemand (longer terms cost more: they'd be underpaid as they level). On renewal, a good relationship lowers it
- * (up to renewalDiscountAtMax at 100). `premium` (renownPremium) adds a share on top for a party short of the renown they look for.
+ * How a candidate's expectations scale: greed, x termDemand (longer terms cost more: they'd be underpaid as they
+ * level), less the renewal discount for a good relationship (up to renewalDiscountAtMax at 100), plus `premium`
+ * (renownPremium) for a party short of the renown they look for.
  */
-export function companionDemand(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0): number {
-  const base = (C.worthBase + C.worthPerLevel * level * talent) * greed;
+function demandFactor(greed: number, termWeeks: number, relationship: number, premium: number): number {
   const term = C.termDemand[String(termWeeks)] ?? 1;
-  return base * term * (1 - C.renewalDiscountAtMax * Math.max(0, Math.min(100, relationship)) / 100) * (1 + premium);
+  return greed * term * (1 - C.renewalDiscountAtMax * Math.max(0, Math.min(100, relationship)) / 100) * (1 + premium);
+}
+
+/** What a candidate is worth per week for a term: worthBase + worthPerLevel x level x talent (talentPriceFactor), x demandFactor. */
+export function companionDemand(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0): number {
+  return (C.worthBase + C.worthPerLevel * level * talent) * demandFactor(greed, termWeeks, relationship, premium);
 }
 
 /** What a candidate expects: base pay (gold a week) and a loot cut (% of each reward). Both must be met. */
@@ -78,12 +82,14 @@ export interface Expectations {
 }
 
 /**
- * A candidate's expectations: wageShare of their worth (companionDemand) as base pay, and cutShare of it as a loot cut,
- * turned into a % of rewards by what a party of `rank` usually earns (expectedWeeklyLoot).
+ * A candidate's expectations: wageShare of their worth (companionDemand) as base pay, and cutPct of every reward as a
+ * loot cut, the same at any level (rewards already grow with level), scaled by greed, term, relationship and premium.
  */
-export function companionExpectations(level: number, greed: number, termWeeks: number, rank: Rank, relationship = 0, talent = 1, premium = 0): Expectations {
-  const worth = companionDemand(level, greed, termWeeks, relationship, talent, premium);
-  return { pay: worth * C.wageShare, cutPct: (worth * C.cutShare * 100) / C.expectedWeeklyLoot[rank] };
+export function companionExpectations(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0): Expectations {
+  return {
+    pay: companionDemand(level, greed, termWeeks, relationship, talent, premium) * C.wageShare,
+    cutPct: C.cutPct * demandFactor(greed, termWeeks, relationship, premium),
+  };
 }
 
 // ---- hiring: the renown a candidate wants ------------------------------------------------------
@@ -124,9 +130,9 @@ export function hirePatience(level: number, rank: Rank): number {
 const RANK_ORDER: Rank[] = ['D', 'C', 'B', 'A', 'S'];
 
 /** A reasonable first offer: the shortest term, and a little under both the pay and the cut they expect. */
-export function openingTerms(level: number, greed: number, rank: Rank, relationship = 0, talent = 1, premium = 0): CompanionTerms {
+export function openingTerms(level: number, greed: number, relationship = 0, talent = 1, premium = 0): CompanionTerms {
   const termWeeks = C.terms[0];
-  const want = companionExpectations(level, greed, termWeeks, rank, relationship, talent, premium);
+  const want = companionExpectations(level, greed, termWeeks, relationship, talent, premium);
   return { basePay: round5(want.pay * 0.85), lootPct: Math.min(100, Math.floor(want.cutPct * 0.85)), termWeeks };
 }
 
@@ -149,9 +155,9 @@ export interface NegotiationResult {
  */
 export function evaluateOffer(
   who: { name: string; level: number; greed: number; relationship?: number; patience: number; talent?: number; premium?: number },
-  terms: CompanionTerms, rank: Rank,
+  terms: CompanionTerms,
 ): NegotiationResult {
-  const want = companionExpectations(who.level, who.greed, terms.termWeeks, rank, who.relationship ?? 0, who.talent ?? 1, who.premium ?? 0);
+  const want = companionExpectations(who.level, who.greed, terms.termWeeks, who.relationship ?? 0, who.talent ?? 1, who.premium ?? 0);
   const payRatio = terms.basePay / Math.max(1, want.pay);
   const cutRatio = want.cutPct > 0 ? terms.lootPct / want.cutPct : Infinity;
   const ratio = Math.min(payRatio, cutRatio);

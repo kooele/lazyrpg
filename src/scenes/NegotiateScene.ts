@@ -53,7 +53,7 @@ export class NegotiateScene extends Phaser.Scene {
       this.terms = { basePay: k.basePay, lootPct: k.lootPct, termWeeks: GUILD.companion.terms.includes(k.termWeeks) ? k.termWeeks : GUILD.companion.terms[0] };
       this.talk = [`${who.character.name}: "My contract is up. Let's talk about what comes next."`];
     } else {
-      this.terms = openingTerms(who.character.level, who.greed, state.rank, 0, talentPriceFactor(who.character), this.premium());
+      this.terms = openingTerms(who.character.level, who.greed, 0, talentPriceFactor(who.character), this.premium());
       this.talk = [`${who.character.name}: "Looking to sign someone, are you? Let's hear your offer."`];
       if (renownPremium(who.character.level, state.renown) === null) {
         this.talk = [`${who.character.name}: "Come back when people have heard of you. ${renownRequired(who.character.level)} renown, at least."`];
@@ -154,7 +154,7 @@ export class NegotiateScene extends Phaser.Scene {
     text(this, 30, 420, 'How They Value Things', { fontSize: '13px', color: COLORS.dim });
     text(this, 30, 440, [
       'Pay and cut are separate: more of one won\'t make up for less of the other.',
-      `1% Loot Cut: ~${lootValue(1, state.rank).toFixed(1)} Gold/Week (${state.rank}-rank parties earn ~${GUILD.companion.expectedWeeklyLoot[state.rank]})`,
+      `1% Loot Cut: ~${lootValue(1, state.rank).toFixed(1)} Gold/Week at ${state.rank}-Rank`,
       'Longer terms cost more a week.',
     ].join('\n'), { fontSize: '11px', lineSpacing: 2, wordWrap: { width: 272 } });
     const p = this.patience();
@@ -209,7 +209,7 @@ export class NegotiateScene extends Phaser.Scene {
     if (!who || this.done) return;
     const t = this.terms;
     this.talk.push(`You offer ${t.basePay} gold a week and ${t.lootPct}% of rewards, for ${t.termWeeks} weeks.`);
-    const res = evaluateOffer({ name: who.character.name, level: who.character.level, greed: who.greed, relationship: who.relationship, patience: this.patience(), talent: talentPriceFactor(who.character), premium: this.premium() }, t, state.rank);
+    const res = evaluateOffer({ name: who.character.name, level: who.character.level, greed: who.greed, relationship: who.relationship, patience: this.patience(), talent: talentPriceFactor(who.character), premium: this.premium() }, t);
     this.talk.push(res.message);
     const cost = patienceCost(res);
     if (res.verdict === 'accept') {

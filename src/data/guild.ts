@@ -145,8 +145,8 @@ export interface GuildConfig {
     worthPerLevel: number;
     /** Share of their worth they expect as base pay. */
     wageShare: number;
-    /** Share of their worth they expect as a loot cut (valued at expectedWeeklyLoot). */
-    cutShare: number;
+    /** The loot cut (% of each reward) a candidate expects at any level, before greed, term and premium. */
+    cutPct: number;
     terms: number[];
     termDemand: Record<string, number>;
     expectedWeeklyLoot: Record<Rank, number>;
@@ -423,7 +423,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     })(),
     companion: {
       ...numbers<Omit<GuildConfig['companion'], 'terms' | 'termDemand' | 'expectedWeeklyLoot' | 'relationshipUnpaid'>>(c, 'companion',
-        ['worthBase', 'worthPerLevel', 'wageShare', 'cutShare', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
+        ['worthBase', 'worthPerLevel', 'wageShare', 'cutPct', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
       relationshipUnpaid: num(c.relationshipUnpaid, 'companion.relationshipUnpaid', -100, 0),
       terms,
       termDemand: termDemand as Record<string, number>,
