@@ -125,6 +125,8 @@ export type BattleEvent =
   | { type: 'zoneHit'; source: string; target: string; name: string }
   /** A unit walked into an enemy it couldn't see (Stealthed, or in fog of war): it stops, and the hidden unit is found. */
   | { type: 'bump'; source: string; target: string }
+  /** A passive went off on the unit (Mana Core, Berserk, Assassin, Serial, Soul Reaper): floating `text`. */
+  | { type: 'passive'; target: string; name: string; text: string }
   /** A passive struck back for free (Fighting Spirit, Tooth for Tooth); its damage events follow. */
   | { type: 'counter'; source: string; target: string; name: string }
   /** A move or skill failed (Shocked: `status`); its AP, mana and cooldown were still spent. `name`: the skill, or "Move". */
@@ -358,7 +360,35 @@ export class Battle {
 
   /** Has the unit learned this passive (Fighting Spirit, Scout...)? */
   hasPassive(u: Unit, id: string): boolean {
-    return SKILLS[id]?.target === 'passive' && this.skillIds(u).includes(id);
+    return this.passives(u).some((s) => s.id === id);
+  }
+
+  /** passives() results per unit, kept while its skill picks and level stay the same. */
+  private passiveCache = new WeakMap<Unit, { skillIds: string[]; passiveIds?: string[]; level: number; list: SkillDef[] }>();
+
+  /** The unit's passive skills in effect (Fighting Spirit, Mana Core...). */
+  passives(u: Unit): SkillDef[] {
+    const c = u.character;
+    const hit = this.passiveCache.get(u);
+    if (hit && hit.skillIds === c.skillIds && hit.passiveIds === c.passiveIds && hit.level === c.level) return hit.list;
+    const list = this.skillIds(u).map((id) => SKILLS[id]).filter((sk) => sk?.target === 'passive');
+    this.passiveCache.set(u, { skillIds: c.skillIds, passiveIds: c.passiveIds, level: c.level, list });
+    return list;
+  }
+
+  /**
+   * Mana `u` pays for something that costs `base` (a skill, a toggle's upkeep, an on-hit effect): Mana Burn adds its
+   * share, rounded up.
+   */
+  manaCost(u: Unit, base: number): number {
+    if (!base) return base;
+    const pct = this.passives(u).reduce((a, sk) => a + (sk.manaCostPct ?? 0), 0);
+    return pct ? Math.ceil(base * (1 + pct) - EPS) : base;
+  }
+
+  /** A skill's mana cost for `u` (see manaCost). */
+  skillMana(u: Unit, skill: SkillDef): number {
+    return this.manaCost(u, skill.mana);
   }
 
   /** The unit's tags ("evil"), from its enemy type. */
@@ -402,11 +432,17 @@ export class Battle {
         if (pct && this.zoneAffects(z, u)) value *= Math.max(0, 1 + pct);
       }
     }
-    if (stat === 'movement') value = Math.max(0, value);
-    // Scout: sees further while Stealthed.
-    if (stat === 'vision' && this.isStealthed(u)) {
-      for (const id of this.skillIds(u)) if (SKILLS[id]?.stealthVision && this.hasPassive(u, id)) value += SKILLS[id].stealthVision!;
+    // Passives: lasting percentages (Mana Burn: +25% M.Atk), and Iron Will's Defense from missing HP.
+    for (const sk of this.passives(u)) {
+      const pct = sk.statPct?.[stat];
+      if (pct) value *= Math.max(0, 1 + pct);
+      if (stat === 'defense' && sk.defensePerMissingHp && u.stats.health > 0) value *= 1 + sk.defensePerMissingHp * (1 - u.hp / u.stats.health);
     }
+    // Scout: sees further and moves further while Stealthed.
+    if ((stat === 'vision' || stat === 'movement') && this.isStealthed(u)) {
+      for (const sk of this.passives(u)) value += (stat === 'vision' ? sk.stealthVision : sk.stealthMovement) ?? 0;
+    }
+    if (stat === 'movement') value = Math.max(0, value);
     // Movement is fractional (diagonal steps cost 1.414x), kept to one decimal; everything else is whole.
     return stat === 'movement' ? Math.round(value * 10) / 10 : Math.round(value);
   }
@@ -561,7 +597,7 @@ export class Battle {
     const s = SKILLS[skillId];
     // Switching a toggle off is free.
     const switchingOn = !!s.toggleStatus && !this.isToggledOn(u, s.toggleStatus);
-    const mana = s.toggleStatus && !switchingOn ? 0 : s.mana;
+    const mana = s.toggleStatus && !switchingOn ? 0 : this.skillMana(u, s);
     // Soul Ignition: switching on also costs Health, and needs more than that left.
     if (switchingOn && u.hp <= this.toggleHpCost(u, s.toggleStatus!)) return false;
     return this.isReady(u, skillId) && u.mp >= mana && !(u.weaponDisabled && hasTag(s, 'weapon')) && !(this.isFrozen(u) && this.movesUser(s));
@@ -1072,7 +1108,7 @@ export class Battle {
     const skill = SKILLS[skillId];
     const before = u.ap;
     this.spendAp(u, ap);
-    if (!noMana) u.mp -= skill.mana;
+    if (!noMana) u.mp -= this.skillMana(u, skill);
     const free = ap === 0 && skill.ap !== 0 ? this.statusWith(u, 'freeBasicAttacks') : undefined;
     const quick = ap === 1 && skill.ap !== 1 ? this.statusWith(u, 'quickCast') : undefined;
     if (free) free.stacks -= 1;
@@ -1689,7 +1725,7 @@ export class Battle {
     const events: BattleEvent[] = [];
     for (const p of this.hitPortions(attacker, target, part, projectile, pPenBonus)) {
       if (!target.alive) break;
-      events.push(this.dealDamage(target, p.amount, attacker.uid, cause, false, p.type));
+      events.push(...this.dealDamage(target, p.amount, attacker.uid, cause, false, p.type));
     }
     return events;
   }
@@ -1720,7 +1756,7 @@ export class Battle {
     const mult = this.hitMultiplier(skill, target);
     if (mult !== 1) skill = { ...skill, hits: scaleHits(skill.hits ?? [], mult) };
     // Weapon on-hit effects (Arcane Weapon) the attacker can pay for.
-    if (swings.length) skill = { ...skill, hits: [...(skill.hits ?? []), ...this.procParts(attacker, swings, skill.mana)] };
+    if (swings.length) skill = { ...skill, hits: [...(skill.hits ?? []), ...this.procParts(attacker, swings, this.skillMana(attacker, skill))] };
     let hp = target.hp;
     let shield = this.shieldOf(target);
     const out: number[] = [];
@@ -1823,7 +1859,8 @@ export class Battle {
 
   /** Mana `u` would spend on `skill` now: all it has for an allMana skill (Explosion!), else its cost. */
   manaSpent(u: Unit, skill: SkillDef): number {
-    return skill.allMana ? Math.max(skill.mana, u.mp) : skill.mana;
+    const cost = this.skillMana(u, skill);
+    return skill.allMana ? Math.max(cost, u.mp) : cost;
   }
 
   /**
@@ -1955,7 +1992,8 @@ export class Battle {
     return Math.round((skill.heal?.mAtk ?? 0) * this.stat(caster, 'mAtk') + (skill.heal?.missingHp ?? 0) * missing);
   }
 
-  private dealDamage(target: Unit, amount: number, source: string | undefined, cause: DamageCause, bypassShield = false, damageType?: DamageType): BattleEvent {
+  /** Damage `target`: shields absorb it first (unless `bypassShield`). A kill sets off the killer's passives (see onKill). */
+  private dealDamage(target: Unit, amount: number, source: string | undefined, cause: DamageCause, bypassShield = false, damageType?: DamageType): BattleEvent[] {
     let absorbed = 0;
     if (!bypassShield) {
       for (const s of target.statuses) {
@@ -1974,7 +2012,46 @@ export class Battle {
       target.overwatch = null;
       this.breakEngagement(target);
     }
-    return { type: 'damage', source, target: target.uid, amount: amount - absorbed, absorbed, killed, cause, ...(damageType ? { damageType } : {}) };
+    const hit: BattleEvent = { type: 'damage', source, target: target.uid, amount: amount - absorbed, absorbed, killed, cause, ...(damageType ? { damageType } : {}) };
+    const killer = killed && source ? this.units.find((x) => x.uid === source) : undefined;
+    return killer ? [hit, ...this.onKill(killer, target)] : [hit];
+  }
+
+  /**
+   * `killer` took down `victim`, an enemy: its passives fire. Assassin, Serial and Soul Reaper give it a status
+   * (Serial only on its own turn, where the extra basic attack can be used), Berserk restores missing Health and mana.
+   */
+  private onKill(killer: Unit, victim: Unit): BattleEvent[] {
+    if (!killer.alive || killer.team === victim.team) return [];
+    const events: BattleEvent[] = [];
+    for (const sk of this.passives(killer)) {
+      for (const a of sk.onKillStatus ?? []) {
+        const def = STATUSES[a.status];
+        if (!def || (def.keepsTurn && killer.team !== this.phase)) continue;
+        const turns = a.turns || Infinity;
+        const stacks = a.stacks ?? 1;
+        if (def.stealth) {
+          if (this.isRevealed(killer)) continue;
+          // A fresh Stealth (the old one, e.g. Scout's, goes as the attack gives it away).
+          killer.statuses = killer.statuses.filter((x) => !STATUSES[x.id]?.stealth);
+        }
+        const had = killer.statuses.find((x) => x.id === def.id);
+        if (had && def.stacking) {
+          had.stacks = Math.min(def.maxStacks ?? Infinity, had.stacks + stacks);
+          had.turns = Math.max(had.turns, turns);
+        } else if (had) had.turns = Math.max(had.turns, turns);
+        else killer.statuses.push({ id: def.id, name: def.name, debuff: def.debuff, stacks: Math.min(def.maxStacks ?? Infinity, stacks), amount: 0, turns, tick: def.tick });
+        events.push({ type: 'passive', target: killer.uid, name: sk.name, text: def.stealth ? 'Stealthed' : def.keepsTurn ? 'Extra Attack' : def.name });
+      }
+      if (sk.onKillRestoreMissing) {
+        const hp = Math.round((killer.stats.health - killer.hp) * sk.onKillRestoreMissing);
+        const mp = Math.round((killer.stats.mana - killer.mp) * sk.onKillRestoreMissing);
+        killer.hp += hp;
+        killer.mp += mp;
+        events.push({ type: 'passive', target: killer.uid, name: sk.name, text: [hp ? `+${hp} HP` : '', mp ? `+${mp} MP` : ''].filter(Boolean).join(' ') || sk.name });
+      }
+    }
+    return events;
   }
 
   // ---- actions -------------------------------------------------------------------------
@@ -1995,7 +2072,7 @@ export class Battle {
     if (u.bonusMove && !this.isMovementSkill(skill)) throw new Error('The free move from Hit and Run is for moving only');
     if (!this.isReady(u, skillId)) throw new Error(`${skill.name} is on cooldown`);
     const switchingOff = !!skill.toggleStatus && this.isToggledOn(u, skill.toggleStatus);
-    if (u.mp < skill.mana && !switchingOff) throw new Error(`${skill.name} needs ${skill.mana} mana`);
+    if (u.mp < this.skillMana(u, skill) && !switchingOff) throw new Error(`${skill.name} needs ${this.skillMana(u, skill)} mana`);
     if (!this.isUsable(u, skillId)) throw new Error(`${skill.name} needs a weapon`);
     const block = this.engagementBlock(u, skill, tile);
     if (block) throw new Error(block);
@@ -2017,6 +2094,8 @@ export class Battle {
       return events;
     }
     const origin = { x: u.x, y: u.y };
+    // Stealth the unit has now (an attack gives it away below; Stealth a kill gives it, Assassin, stays).
+    const stealthBefore = u.statuses.filter((st) => STATUSES[st.id]?.stealth);
     // Hand Bow: this weapon attack (or Overwatch) is the shot, and puts it away.
     const firesSwap = !!this.weaponSwap(u) && (this.isWeaponAttack(u, skill) || (!!skill.cone && hasTag(skill, 'weapon')));
     // Aim first (Flicker Strike picks its victim before it moves), then resolve.
@@ -2046,7 +2125,7 @@ export class Battle {
         events.push({ type: 'toggle', target: u.uid, name: def.name, on: true });
         // Soul Ignition: switching on costs Health too.
         const hpCost = this.toggleHpCost(u, def.id);
-        if (hpCost) events.push(this.dealDamage(u, hpCost, u.uid, 'status', true));
+        if (hpCost) events.push(...this.dealDamage(u, hpCost, u.uid, 'status', true));
       }
     }
     // Still next to the target after the charge (it can be stopped short)? Melee charges strike only then.
@@ -2133,10 +2212,12 @@ export class Battle {
     events.push(...this.separationEvents());
     if (firesSwap) this.spendWeaponSwap(u);
     // Attacking gives a Stealthed unit away.
-    if (this.isAttack(used) && used.affects !== 'ally') u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.stealth);
+    if (this.isAttack(used) && used.affects !== 'ally') u.statuses = u.statuses.filter((st) => !stealthBefore.includes(st));
     if (!u.alive) u.acted = true;
     // Mana was paid up front (none when switching a toggle off); switching a toggle off doesn't restart its cooldown.
     events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff || !!skill.cooldownWhenSpent));
+    // Serial: an extra basic attack from a kill keeps the turn open (for free actions), even after a turn-ending skill.
+    if (u.alive && u.acted && u.statuses.some((st) => STATUSES[st.id]?.keepsTurn && st.stacks > 0)) u.acted = false;
     this.updateSightings();
     return events;
   }
@@ -2371,7 +2452,7 @@ export class Battle {
     if (def.stealth && this.isRevealed(t)) return [];
     // Instant statuses (Explosion) do their damage now and aren't kept. Explosion also sets the ground on fire.
     if (def.instantDamagePctMaxHp) {
-      const events: BattleEvent[] = [{ type: 'status', source: source.uid, target: t.uid, name: def.name }, this.statusDamage(t, def.instantDamagePctMaxHp, def.mitigated, source.uid)];
+      const events: BattleEvent[] = [{ type: 'status', source: source.uid, target: t.uid, name: def.name }, ...this.statusDamage(t, def.instantDamagePctMaxHp, def.mitigated, source.uid)];
       if (def.zone) events.push(this.addZone(`status:${id}`, def.zone.name ?? def.name, source, def.zone, this.zoneTiles(def.zone, t)));
       return events;
     }
@@ -2411,7 +2492,7 @@ export class Battle {
    * Damage from a status (a Burn tick, an Explosion): `pct` of max Health. Mitigated statuses are reduced by
    * Defense and absorbed by shields like a hit; others ignore both.
    */
-  private statusDamage(u: Unit, pct: number, mitigated: boolean | undefined, source?: string): BattleEvent {
+  private statusDamage(u: Unit, pct: number, mitigated: boolean | undefined, source?: string): BattleEvent[] {
     const raw = u.stats.health * pct;
     const amount = Math.max(1, Math.round(mitigated ? raw * defenseMultiplier(this.stat(u, 'defense')) : raw));
     return this.dealDamage(u, amount, source, 'status', !mitigated);
@@ -2426,7 +2507,7 @@ export class Battle {
     for (const s of u.statuses) {
       if (s.tick !== when) continue;
       const def = STATUSES[s.id];
-      if (def?.damagePctMaxHpPerStack && u.alive) events.push(this.statusDamage(u, def.damagePctMaxHpPerStack * statusStrength(s), def.mitigated));
+      if (def?.damagePctMaxHpPerStack && u.alive) events.push(...this.statusDamage(u, def.damagePctMaxHpPerStack * statusStrength(s), def.mitigated));
       this.tickStatus(s);
       // Quick Cast unused at the end of the turn: it switches off, refunded like a cancel.
       if (def?.thisTurnOnly && !this.stillActive(s)) {
@@ -2437,7 +2518,7 @@ export class Battle {
       if (def?.refundIfUnused && !this.stillActive(s)) {
         const id = this.skillIds(u).find((sid) => SKILLS[sid].applyStatus?.some((a) => a.status === s.id));
         if (id) {
-          u.mp = Math.min(u.stats.mana, u.mp + SKILLS[id].mana);
+          u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, SKILLS[id]));
           delete u.cooldowns[id];
         }
         events.push({ type: 'toggle', target: u.uid, name: s.name, on: false, reason: 'turn' });
@@ -2475,7 +2556,7 @@ export class Battle {
   private refundToggle(u: Unit, statusId: string): void {
     const id = this.skillIds(u).find((sid) => SKILLS[sid].toggleStatus === statusId);
     if (!id) return;
-    u.mp = Math.min(u.stats.mana, u.mp + SKILLS[id].mana);
+    u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, SKILLS[id]));
     delete u.cooldowns[id];
   }
 
@@ -2509,7 +2590,7 @@ export class Battle {
     for (const s of this.weaponOnHits(u)) {
       if (!t.alive || !u.alive) break;
       const def = STATUSES[s.id];
-      const cost = procCost(def.manaPerHit, mod);
+      const cost = this.manaCost(u, procCost(def.manaPerHit, mod));
       if (u.mp < cost) {
         events.push(this.toggleOff(u, s.id, 'mana'));
         continue;
@@ -2532,7 +2613,7 @@ export class Battle {
     for (const mod of swings) {
       for (const s of this.weaponOnHits(u)) {
         const def = STATUSES[s.id];
-        const cost = procCost(def.manaPerHit, mod);
+        const cost = this.manaCost(u, procCost(def.manaPerHit, mod));
         if (mp < cost || !def.weaponOnHit) continue;
         mp -= cost;
         out.push(scaleHits([def.weaponOnHit], mod)[0]);
@@ -2588,17 +2669,25 @@ export class Battle {
       u.overwatch = null;
       u.bonusMove = false;
       for (const k of Object.keys(u.cooldowns)) u.cooldowns[k] = Math.max(0, u.cooldowns[k] - 1);
+      // Mana Core: a share of the missing mana comes back.
+      for (const sk of this.passives(u)) {
+        const back = sk.manaRegenMissing ? Math.round((u.stats.mana - u.mp) * sk.manaRegenMissing) : 0;
+        if (back > 0) {
+          u.mp = Math.min(u.stats.mana, u.mp + back);
+          events.push({ type: 'passive', target: u.uid, name: sk.name, text: `+${back} MP` });
+        }
+      }
       events.push(...this.tickStatuses(u, 'start'));
       // Toggles cost mana (Soul Ignition: and Health) every turn to keep up; they switch off when the unit can't pay.
       for (const s of [...u.statuses]) {
-        const upkeep = STATUSES[s.id]?.manaPerTurn ?? 0;
+        const upkeep = this.manaCost(u, STATUSES[s.id]?.manaPerTurn ?? 0);
         const hpCost = this.toggleHpCost(u, s.id);
         if ((!upkeep && !hpCost) || !u.alive) continue;
         if (u.mp < upkeep) events.push(this.toggleOff(u, s.id, 'mana'));
         else if (hpCost && u.hp <= hpCost) events.push(this.toggleOff(u, s.id, 'health'));
         else {
           u.mp -= upkeep;
-          if (hpCost) events.push(this.dealDamage(u, hpCost, u.uid, 'status', true));
+          if (hpCost) events.push(...this.dealDamage(u, hpCost, u.uid, 'status', true));
         }
       }
       // Frozen: the movement AP is lost this turn.

@@ -1,5 +1,5 @@
 // Save / load. Saves are pretty-printed JSON so players can read (and edit!) them.
-import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, WEAPON_TYPES, skillPointsForLevel, maxBodyRank } from '../data/content';
+import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, WEAPON_TYPES, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import {
@@ -219,6 +219,23 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
     armor = validateGear(r.armor, `${path}.armor`, 'armor');
   }
   const skills = arr(skillIds, `${path}.skillIds`);
+  const passives: string[] = [];
+  if (r.passiveIds !== undefined) {
+    for (const s of arr(r.passiveIds, `${path}.passiveIds`)) {
+      if (typeof s !== 'string' || !PASSIVE_SKILLS.includes(s)) bad(`${path}.passiveIds`, `contains "${String(s)}", which is not a passive skill (allowed: ${PASSIVE_SKILLS.join(', ')})`);
+      if (passives.includes(s as string)) bad(`${path}.passiveIds`, 'contains duplicates');
+      passives.push(s as string);
+    }
+  }
+  // Older saves learned passives in the skill trees (for a skill point): they move to the Passives tab while there are
+  // slots for them; the rest are unlearned. Either way the skill point comes back.
+  for (let i = skills.length - 1; i >= 0; i--) {
+    const s = skills[i];
+    if (typeof s !== 'string' || !PASSIVE_SKILLS.includes(s)) continue;
+    skills.splice(i, 1);
+    if (!passives.includes(s)) passives.unshift(s);
+  }
+  passives.splice(passiveSlotsForLevel(level as number));
   for (const s of skills) {
     if (typeof s !== 'string' || !SKILLS[s]) bad(`${path}.skillIds`, `contains unknown skill "${String(s)}"`);
     if (!TREE_SKILLS.includes(s as string)) {
@@ -251,6 +268,7 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
     appearance: { color: (a.color as string).toLowerCase(), look },
   };
   if (body && Object.keys(body).length) out.body = body;
+  if (passives.length) out.passiveIds = passives;
   if (r.ownGear !== undefined) {
     const o = obj(r.ownGear, `${path}.ownGear`);
     const own: NonNullable<Character['ownGear']> = {};

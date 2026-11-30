@@ -1,6 +1,6 @@
 // The in-game Guide: short explanations of the rules that aren't obvious from the screens.
 // Pure (no Phaser). Numbers are read from the game data, so entries stay right when the balance changes.
-import { MAX_PARTY_SIZE, STATUSES, xpToNext } from '../data/content';
+import { MAX_PARTY_SIZE, PASSIVE_LEVELS, STATUSES, xpToNext } from '../data/content';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
 import { TRAITS } from '../data/traits';
@@ -233,14 +233,23 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('Battle', 'Stealth',
     `A Stealthed unit can't be targeted directly or set off overwatch; area attacks still hit it. It stays hidden until it attacks.\n\n`
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`
-    + `Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed.`);
+    + `Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed, with +2 Vision and +4 Movement while it lasts; Assassin (passive) stealths you for a turn after each kill.`);
   add('Battle', 'Fire, Ice and Rain on the Ground',
     `Firestorm, Blizzard and Rain cover the ground for a few turns, and an Explosion (Burn's 3rd stack) leaves 2 turns of Burning Ground under its target.\n\n`
     + `• A tile holds one of these at a time: a new one replaces the old there.\n• Firestorm, Blizzard and Burning Ground hit anyone who enters or ends a turn on them.\n• Rain acts on everyone: −25% P.Atk and M.Atk while standing in it (not after leaving), and walking in adds a Chilled stack (if chilled) and removes a Burn stack.\n• Draft fans the flames: fire on the tiles it hits spreads 1.5 tiles around, with the same turns left.`);
   add('Battle', 'Passive Skills',
-    `Passive skills are always in effect once learned and never go on the skill bar.\n\n`
-    + `• Spellblade: your weapon's M.Atk penalty doesn't apply.\n• Fighting Spirit: whenever you become engaged, a free basic attack at 50%.\n• Tooth for Tooth: when your engaged opponent attacks you, a free basic attack back at 50%.\n• Scout: Stealthed from the start of each battle until you attack.\n\n`
-    + `These free attacks never set off another free attack.`);
+    `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. They cost no skill points.\n\n`
+    + `• Fighting Spirit: a free 50% basic attack whenever you become engaged.\n`
+    + `• Tooth for Tooth: a free 50% basic attack back when your engaged opponent attacks you.\n`
+    + `• Scout: Stealthed from the start of each battle until you attack; +2 Vision and +4 Movement while Stealthed.\n`
+    + `• Spellblade: your weapon's M.Atk penalty doesn't apply.\n`
+    + `• Mana Core: +10% of your missing mana at the start of each turn.\n`
+    + `• Assassin: Stealthed for a turn after each kill (of an enemy, as for all kill effects).\n`
+    + `• Berserk: +25% of your missing Health and mana after each kill.\n`
+    + `• Serial: an extra basic attack after each kill on your turn.\n`
+    + `• Soul Reaper: +10% P.Atk and M.Atk per kill for the battle (up to +50%).\n`
+    + `• Mana Burn: mana costs +50%, and +25% M.Atk.\n`
+    + `• Iron Will: half the injury after a battle; +1% Defense per 1% missing Health.`);
   add('Battle', 'Movement',
     `Movement points are spent on each tile entered: grass ${STAT_CONFIG.movementCosts.grass}, forest ${STAT_CONFIG.movementCosts.forest}, river ${STAT_CONFIG.movementCosts.river}; rock and deep water can't be entered.\n\n`
     + `• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}x the tile's cost (grass ${Math.round(STAT_CONFIG.movementCosts.grass * STAT_CONFIG.diagonalMoveCost * 10) / 10}), but not past the corner of rock, deep water or an enemy.\n• Movement is fractional (shown to one decimal), so slows and buffs count in full.\n• The Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\nHover a tile in a unit's move range to see what getting there costs.`);

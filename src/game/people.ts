@@ -1,5 +1,5 @@
 // Random people for Arch City: names, looks, and ready-to-fight adventurers.
-import { ADVENTURER_GEAR, PALETTE, SKILLS, SKILL_TREES, WEAPON_TYPES, skillPointsForLevel, maxBodyRank } from '../data/content';
+import { ADVENTURER_GEAR, PALETTE, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPON_TYPES, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { gear, rollGearQuality } from './gear';
 import {
   FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
@@ -150,6 +150,9 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
       body[k] = (body[k] ?? 0) + 1;
     }
   }
+  // A random passive for each slot their level has opened.
+  const slots = passiveSlotsForLevel(level);
+  const passiveIds = slots ? shuffle(PASSIVE_SKILLS, rng).slice(0, slots) : [];
   // Each piece rolled once: Masterwork, Fine or Common with chances growing per level, else Crude (adventurerGear).
   const quality = () => rollGearQuality(ADVENTURER_GEAR.chancePerLevel, level, rng());
   return {
@@ -160,6 +163,7 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
     weapon: opts.unarmed ? null : gear(weaponType, quality()),
     armor: opts.unarmed ? null : gear('leather', quality()),
     skillIds,
+    ...(passiveIds.length ? { passiveIds } : {}),
     appearance: { color: pick(PALETTE, rng), look },
     talents: rollTalents(rng),
     ...(Object.keys(body).length ? { body } : {}),

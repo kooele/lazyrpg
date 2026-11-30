@@ -1,0 +1,203 @@
+// Passive skills: their own tab with a slot at levels 7, 14 and 21 (no skill points), and what each one does.
+import { describe, expect, it } from 'vitest';
+import { ARMORS, PASSIVE_LEVELS, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPONS, passiveSlotsForLevel } from '../src/data/content';
+import { STAT_CONFIG } from '../src/data/stats';
+import type { Character } from '../src/data/types';
+import { Battle, makeUnit, type Team } from '../src/game/battle';
+import { allSkills, createCharacter, makeRng, sanitizeLoadout } from '../src/game/character';
+import { healthLoss, injuryRatio } from '../src/game/condition';
+import { newCampaign } from '../src/game/city';
+import type { BattleMap, Point, Terrain } from '../src/game/grid';
+import { buildCharacter } from '../src/game/reference';
+import { parseSave, serializeSave } from '../src/game/save';
+
+STAT_CONFIG.base.defense = 0;
+STAT_CONFIG.base.resist = 0;
+for (const w of Object.values(WEAPONS)) w.base = {};
+ARMORS.none.modifiers = {};
+
+const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
+const openMap = (w = 10, h = 7): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
+
+function hero(weapon = 'sword_shield', passiveIds: string[] = [], level = 7, skillIds: string[] = []): Character {
+  const c = createCharacter('H', '#3d7be0', weapon, undefined, undefined, '');
+  c.level = level;
+  c.skillIds = skillIds;
+  if (passiveIds.length) c.passiveIds = passiveIds;
+  c.morale = 100;
+  return c;
+}
+
+function setup(specs: { c: Character; team: Team; at: Point }[]) {
+  const units = specs.map((s) => makeUnit(s.c, s.team, s.at));
+  return { battle: new Battle(openMap(), units, makeRng(1), NO_FOG), units };
+}
+
+describe('passive slots', () => {
+  it('passives are their own list, not in any skill tree, and have no level requirement', () => {
+    expect(PASSIVE_LEVELS).toEqual([7, 14, 21]);
+    const treeSkills = SKILL_TREES.flatMap((t) => t.skills);
+    for (const id of PASSIVE_SKILLS) {
+      expect(SKILLS[id].target).toBe('passive');
+      expect(SKILLS[id].level).toBe(1);
+      expect(treeSkills).not.toContain(id);
+    }
+    expect(PASSIVE_SKILLS).toEqual(expect.arrayContaining(['scout', 'mana_core', 'assassin', 'berserk', 'serial', 'soul_reaper', 'mana_burn', 'iron_will']));
+  });
+
+  it('one slot at each of levels 7, 14 and 21; only that many passives are in effect, and they cost no skill points', () => {
+    expect([1, 6, 7, 13, 14, 20, 21, 30].map(passiveSlotsForLevel)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+    const c = hero('sword_shield', ['berserk', 'serial', 'scout', 'iron_will'], 14);
+    expect(allSkills(c).filter((id) => SKILLS[id].target === 'passive')).toEqual(['berserk', 'serial']);
+    sanitizeLoadout(c);
+    expect(c.passiveIds).toEqual(['berserk', 'serial']);
+    c.level = 6;
+    sanitizeLoadout(c);
+    expect(c.passiveIds).toBeUndefined();
+  });
+
+  it('older saves: passives learned in the trees move to the Passives tab (while slots last) and refund their point', () => {
+    const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+    const main = s.party[0];
+    main.level = 7;
+    main.skillIds = ['kick', 'fighting_spirit', 'scout'];
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error(r.error);
+    const loaded = r.state.party[0];
+    expect(loaded.skillIds).toEqual(['kick']);
+    expect(loaded.passiveIds).toEqual(['fighting_spirit']);
+  });
+
+  it('reference builds fill their passive slots by level', () => {
+    expect(buildCharacter('guardian', 6, 'C', 'common').passiveIds).toBeUndefined();
+    expect(buildCharacter('guardian', 14, 'C', 'common').passiveIds).toEqual(['fighting_spirit', 'tooth_for_tooth']);
+  });
+});
+
+describe('passive effects', () => {
+  it('Scout: +4 Movement (and +2 Vision) while Stealthed', () => {
+    const { battle, units: [s, e] } = setup([
+      { c: hero('dagger', ['scout']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
+    ]);
+    const plain = makeUnit(hero('dagger'), 'player', { x: 1, y: 1 });
+    expect(battle.isStealthed(s)).toBe(true);
+    expect(battle.stat(s, 'movement')).toBe(battle.stat(plain, 'movement') + 4);
+    s.statuses = [];
+    expect(battle.stat(s, 'movement')).toBe(battle.stat(plain, 'movement'));
+    expect(e.alive).toBe(true);
+  });
+
+  it('Mana Core: regenerates 10% of missing mana at the start of each turn', () => {
+    const { battle, units: [m] } = setup([
+      { c: hero('staff', ['mana_core']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
+    ]);
+    m.mp = m.stats.mana - 100;
+    battle.endPhase();
+    const events = battle.endPhase();
+    expect(m.mp).toBe(m.stats.mana - 90);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'passive', target: m.uid, name: 'Mana Core', text: '+10 MP' }));
+  });
+
+  it('Assassin: a kill leaves you Stealthed for a turn (the attack gives the old Stealth away, not the new one)', () => {
+    const { battle, units: [a, e] } = setup([
+      { c: hero('dagger', ['assassin']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
+    ]);
+    e.hp = 1;
+    battle.perform(a, 'basic_attack', e);
+    expect(e.alive).toBe(false);
+    expect(battle.isStealthed(a)).toBe(true);
+    battle.endPhase();
+    expect(battle.isStealthed(a)).toBe(true); // through the enemy turn
+    battle.endPhase();
+    expect(battle.isStealthed(a)).toBe(false);
+  });
+
+  it('Berserk: a kill restores 25% of missing Health and mana', () => {
+    const { battle, units: [b, e] } = setup([
+      { c: hero('sword_shield', ['berserk']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
+    ]);
+    b.hp = b.stats.health - 100;
+    b.mp = b.stats.mana - 40;
+    e.hp = 1;
+    battle.perform(b, 'basic_attack', e);
+    expect(b.hp).toBe(b.stats.health - 75);
+    expect(b.mp).toBe(b.stats.mana - 30);
+  });
+
+  it('Serial: each kill on your turn gives an extra basic attack, even after a turn-ending one', () => {
+    const { battle, units: [s, e1, e2, e3] } = setup([
+      { c: hero('sword_shield', ['serial']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 3, y: 4 } },
+      { c: hero(), team: 'enemy', at: { x: 2, y: 3 } },
+    ]);
+    for (const e of [e1, e2]) e.hp = 1;
+    battle.perform(s, 'basic_attack', e1);
+    expect(e1.alive).toBe(false);
+    expect(battle.canUseSkill(s, 'basic_attack')).toBe(true);
+    expect(battle.apCost(s, SKILLS.basic_attack)).toBe(0);
+    battle.perform(s, 'basic_attack', e2); // the extra attack kills again: another one
+    expect(e2.alive).toBe(false);
+    expect(battle.canUseSkill(s, 'basic_attack')).toBe(true);
+    battle.perform(s, 'basic_attack', e3); // no kill: that's the last
+    expect(e3.alive).toBe(true);
+    expect(battle.canUseSkill(s, 'basic_attack')).toBe(false);
+  });
+
+  it('Soul Reaper: +10% P.Atk and M.Atk per kill for the battle, up to +50%', () => {
+    const { battle, units: [r, ...foes] } = setup([
+      { c: hero('sword_shield', ['soul_reaper']), team: 'player', at: { x: 3, y: 3 } },
+      ...[0, 1, 2, 3, 4, 5].map((i) => ({ c: hero(), team: 'enemy' as Team, at: { x: 9, y: i } })),
+    ]);
+    const base = battle.stat(r, 'pAtk');
+    foes[0].hp = 1;
+    foes[0].x = 4;
+    foes[0].y = 3;
+    battle.perform(r, 'basic_attack', foes[0]);
+    expect(battle.stat(r, 'pAtk')).toBe(Math.round(base * 1.1));
+    for (const f of foes.slice(1)) {
+      battle.endPhase();
+      battle.endPhase();
+      f.hp = 1;
+      f.x = 4;
+      f.y = 3;
+      battle.perform(r, 'basic_attack', f);
+    }
+    expect(battle.stat(r, 'pAtk')).toBe(Math.round(base * 1.5));
+    expect(battle.stat(r, 'mAtk')).toBe(Math.round(r.stats.mAtk * 1.5));
+  });
+
+  it('Mana Burn: mana costs +50% (rounded up), +25% M.Atk', () => {
+    const { battle, units: [m, e] } = setup([
+      { c: hero('staff', ['mana_burn'], 7, ['arcane_bolt']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
+    ]);
+    const cost = SKILLS.arcane_bolt.mana;
+    expect(battle.skillMana(m, SKILLS.arcane_bolt)).toBe(Math.ceil(cost * 1.5));
+    expect(battle.stat(m, 'mAtk')).toBe(Math.round(m.stats.mAtk * 1.25));
+    const before = m.mp;
+    battle.perform(m, 'arcane_bolt', e);
+    expect(before - m.mp).toBe(Math.ceil(cost * 1.5));
+  });
+
+  it('Iron Will: +1% Defense per 1% missing Health, and half the injury after a battle', () => {
+    const { battle, units: [w] } = setup([
+      { c: hero('sword_shield', ['iron_will']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
+    ]);
+    w.stats.defense = 100;
+    expect(battle.stat(w, 'defense')).toBe(100);
+    w.hp = Math.round(w.stats.health * 0.6);
+    expect(battle.stat(w, 'defense')).toBe(Math.round(100 * (1 + (1 - w.hp / w.stats.health))));
+    expect(injuryRatio(w.character)).toBe(0.5);
+    expect(injuryRatio(hero())).toBe(1);
+    expect(healthLoss(0.5, false, 0.5)).toBe(Math.round(healthLoss(0.5) / 2));
+    expect(healthLoss(0, true, 0.5)).toBe(Math.round(healthLoss(0, true) / 2));
+  });
+});

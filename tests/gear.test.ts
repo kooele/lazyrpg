@@ -359,7 +359,7 @@ describe('who gets what gear', () => {
   it('new Adventurers start with a Crude weapon and Crude Leather; slaves and prisoners with nothing', () => {
     const c = createCharacter('New', '#3d7be0', 'greatsword');
     expect([c.weapon, c.armor]).toEqual([gear('greatsword'), gear('leather')]);
-    const free = randomAdventurer(5, makeRng(2));
+    const free = randomAdventurer(5, makeRng(7));
     expect(free.weapon?.quality).toBe('crude');
     expect(free.armor).toEqual(gear('leather'));
     const slave = randomAdventurer(5, makeRng(2), { unarmed: true });

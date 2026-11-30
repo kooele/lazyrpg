@@ -1,14 +1,14 @@
 import Phaser from 'phaser';
 import { penLine, statEffectPct } from '../game/battle';
 import {
-  ARMORS, ARMOR_TYPES, BASIC_SKILLS, NAME_MAX_LENGTH, PALETTE, isSupport, SKILLS, SKILL_TABS, SKILL_TREES, WEAPONS, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
+  ARMORS, ARMOR_TYPES, BASIC_SKILLS, NAME_MAX_LENGTH, PALETTE, PASSIVE_LEVELS, PASSIVE_SKILLS, isSupport, SKILLS, SKILL_TABS, SKILL_TREES, WEAPONS, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
 } from '../data/content';
 import { STAT_CONFIG, visibleStatKeys } from '../data/stats';
 import {
   FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES, STAT_INFO, TALENT_GRADES, type Character, type Look, type SkillDef, type SkillTab, type StatKey,
 } from '../data/types';
 import { HAIR_COLORS as HAIR_HEX, SKIN_TONES as SKIN_HEX } from '../art/unitArt';
-import { bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, isUnlocked, levelStats, pointsUsed, skillPoints } from '../game/character';
+import { bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, isUnlocked, levelStats, passiveSlots, pointsUsed, skillPoints } from '../game/character';
 import { newCampaign } from '../game/city';
 import { PARTY_NAME_MAX_LENGTH } from '../game/save';
 import { FACE_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
@@ -389,13 +389,17 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(button(this, 530, 62, 90, 24, 'Reset All', () => this.resetPoints(), {
       fontSize: 12, enabled: pointsUsed(d) > 0,
     }));
-    [...SKILL_TABS, { id: 'body', name: 'Body' }].forEach((t, i) => {
-      L.add(button(this, 330 + i * 98, 90, 94, 30, t.name, () => {
+    const tabs = [...SKILL_TABS, { id: 'passives', name: 'Passives' }, { id: 'body', name: 'Body' }];
+    const tabGap = 4;
+    const tabW = (290 - tabGap * (tabs.length - 1)) / tabs.length;
+    tabs.forEach((t, i) => {
+      L.add(button(this, 330 + i * (tabW + tabGap), 90, tabW, 30, t.name, () => {
         this.tab = t.id;
         this.render();
-      }, { selected: this.tab === t.id, fontSize: 14 }));
+      }, { selected: this.tab === t.id, fontSize: tabW < 80 ? 13 : 14 }));
     });
     if (this.tab === 'body') this.bodyTab(L);
+    else if (this.tab === 'passives') this.passiveTab(L);
     else this.skillTab(L);
 
     // Right: the hovered skill in full (or the stats, on the Body tab).
@@ -485,6 +489,40 @@ export class CharacterCreatorScene extends Phaser.Scene {
         fontSize: '12px', color: COLORS.dim, wordWrap: { width: subW },
       }));
     }
+  }
+
+  /** The Passives tab: one passive per slot (a slot opens at each of PASSIVE_LEVELS). Passives cost no skill points. */
+  private passiveTab(L: Phaser.GameObjects.Container): void {
+    const d = this.draft;
+    const slots = passiveSlots(d);
+    const picked = d.passiveIds ?? [];
+    const next = PASSIVE_LEVELS.find((l) => l > d.level);
+    L.add(text(this, 330, 126, `Passive Slots  ${picked.length}/${slots}`, { fontSize: '14px', color: slots > picked.length ? COLORS.gold : COLORS.dim }));
+    L.add(text(this, 330, 146, `One slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}${next ? ` (next at level ${next})` : ''}. Passives cost no skill points.`, {
+      fontSize: '12px', color: COLORS.dim, wordWrap: { width: 290 },
+    }));
+    let ty = 184;
+    const rowH = Math.max(22, Math.min(34, Math.floor((550 - ty) / Math.max(1, PASSIVE_SKILLS.length))));
+    for (const sid of PASSIVE_SKILLS) {
+      const s = SKILLS[sid];
+      const on = picked.includes(sid);
+      L.add(button(this, 330, ty, 290, rowH - 4, `${on ? '✔ ' : ''}${s.name}`, () => this.togglePassive(sid), {
+        selected: on, enabled: on || slots > 0, fontSize: rowH < 30 ? 13 : 14, onHover: () => this.showDetail(s),
+      }));
+      ty += rowH;
+    }
+  }
+
+  private togglePassive(id: string): void {
+    const d = this.draft;
+    const picked = d.passiveIds ?? [];
+    const slots = passiveSlots(d);
+    if (picked.includes(id)) d.passiveIds = picked.filter((s) => s !== id);
+    else if (!slots) return toast(this, `The first passive slot opens at level ${PASSIVE_LEVELS[0]}.`, COLORS.bad);
+    else if (picked.length >= slots) return toast(this, `All ${slots} passive slot${slots === 1 ? ' is' : 's are'} in use. Remove a passive first.`, COLORS.bad);
+    else d.passiveIds = [...picked, id];
+    if (!d.passiveIds?.length) delete d.passiveIds;
+    this.render();
   }
 
   /** The Body tab: put skill points into stats. Each point adds twice the stat's base growth per level. */

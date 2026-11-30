@@ -9,7 +9,7 @@ import {
   bondOf, canFight, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slaveValue,
 } from './contracts';
 import {
-  ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf,
+  ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio,
   lodgingMorale, lodgingName, lodgingOf, moraleOf,
   type BattleCondition,
 } from './condition';
@@ -284,7 +284,7 @@ export function resolveQuest(
     changeMorale(c, -questMoraleLoss(turns, outcome));
     const r = conditions.find((x) => x.id === c.id);
     if (!r) continue;
-    const loss = r.fell ? C.maxHealthLoss : healthLoss(r.lowestHp);
+    const loss = healthLoss(r.lowestHp, r.fell, injuryRatio(c));
     if (loss <= 0) continue;
     changeHealth(c, -loss);
     if (healthOf(c) <= 0) {
