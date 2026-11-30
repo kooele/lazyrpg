@@ -44,16 +44,21 @@ describe('personal wealth', () => {
     expect(wealthOf(c)).toBe(70);
   });
 
-  it('a loot cut and the leader\'s share go to their wealth', () => {
+  it('a loot cut goes to their wealth; the leader has none and takes no cut', () => {
     const s = start();
     const c = member(s);
     s.lineup = [s.mainId, c.id];
     acceptQuest(s, s.guild.board.find((q) => canTakeQuest(s, q))!.id);
     s.quest!.days = 1;
     const reward = s.quest!.reward;
+    const gold = s.gold;
     resolveQuest(s, 'victory', makeRng(3));
     expect(wealthOf(c)).toBe(Math.round(reward * 0.1));
-    expect(wealthOf(s.party[0])).toBe(Math.round((reward * GUILD.wealth.leaderCutPct) / 100));
+    expect(s.gold).toBe(gold + reward - Math.round(reward * 0.1));
+    expect(s.party[0].wealth).toBeUndefined();
+    // Nothing to spend: they never upgrade their gear on their own.
+    s.party[0].wealth = 1000;
+    expect(wealthDay(s).join(' ')).not.toContain(s.party[0].name);
   });
 
   it('releasing a member pays them, and they keep their wealth in the guild hall', () => {

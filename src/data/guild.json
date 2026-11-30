@@ -151,9 +151,8 @@
     "releaseShareOfRemaining": 0.5
   },
   "wealth": {
-    "_comment": "Adventurers' personal wealth: what they're paid (wages, loot cuts, final wages, release payouts) is theirs, and the leader takes leaderCutPct % of each quest reward. Free adventurers arrive with startingPerLevel x level gold. Every End Day in the city, a party member who can afford it upgrades their own weapon or armor one quality (Crude, Common, Fine, Masterwork; same type) at the Smithy's price, cheapest first: Crude and Common on the spot, better gear to order (it takes the Smithy's usual days and workers). The old piece is replaced.",
-    "startingPerLevel": 50,
-    "leaderCutPct": 10
+    "_comment": "Adventurers' personal wealth: what they're paid (wages, loot cuts, final wages, release payouts) is theirs. The leader has none and takes no cut. Free adventurers arrive with startingPerLevel x level gold. Every End Day in the city, a party member who can afford it upgrades their own weapon or armor one quality (Crude, Common, Fine, Masterwork; same type) at the Smithy's price, cheapest first: Crude and Common on the spot, better gear to order (it takes the Smithy's usual days and workers). The old piece is replaced.",
+    "startingPerLevel": 50
   },
   "hiring": {
     "_comment": "Companions want a party of standing: the renown of their own adventurer rank's threshold (ranks.renown; D adventurers none). A party with less than hardShare of it can't hire them (renewals and mercenaries aren't affected). Between that and the full threshold they ask more: up to maxPremium more (1 = double) at the hard line, falling evenly to nothing at the threshold. An adventurer whose rank is above the party's also hears patienceAboveRank fewer offers (at least 1).",

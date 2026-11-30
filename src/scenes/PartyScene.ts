@@ -16,7 +16,7 @@ import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberStatus } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
 import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
-import { nextUpgrade, pendingUpgrade, wealthOf } from '../game/wealth';
+import { hasWealth, nextUpgrade, pendingUpgrade, wealthOf } from '../game/wealth';
 import { orderEtas } from '../game/smithy';
 
 const ROW_H = 58;
@@ -319,8 +319,10 @@ export class PartyScene extends Phaser.Scene {
     // ---- contract ----
     const y0 = Math.max(290, Math.round(ty + 26));
     text(this, X + 16, y0, 'Contract', { fontSize: '15px', color: COLORS.gold });
-    const wealth = text(this, X + W - 16, y0 + 1, `Personal Wealth: ${wealthOf(c)} Gold ⓘ`, { fontSize: '13px', color: COLORS.gold }).setOrigin(1, 0);
-    this.hoverTip(wealth.x - wealth.width - 2, y0 - 1, wealth.width + 4, wealth.height + 4, () => this.wealthTip(state, c));
+    if (hasWealth(c)) {
+      const wealth = text(this, X + W - 16, y0 + 1, `Personal Wealth: ${wealthOf(c)} Gold ⓘ`, { fontSize: '13px', color: COLORS.gold }).setOrigin(1, 0);
+      this.hoverTip(wealth.x - wealth.width - 2, y0 - 1, wealth.width + 4, wealth.height + 4, () => this.wealthTip(state, c));
+    }
     const k = c.contract;
     const lines: string[] = [];
     if (!k || k.type === 'main') {

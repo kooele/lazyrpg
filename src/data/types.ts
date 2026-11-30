@@ -605,13 +605,13 @@ export interface Character {
   /** Equipped armor (missing / null = No Armor). */
   armor?: Gear | null;
   /**
-   * A member's own gear (contract members and the leader) they took off for a piece from the party's stash: it stays
-   * in their own pack (the party can't take it), and they put it back on when they leave.
+   * A companion's own gear they took off for a piece from the party's stash: it stays in their own pack (the party
+   * can't take it), and they put it back on when they leave.
    */
   ownGear?: { weapon?: Gear; armor?: Gear };
   /**
-   * Adventurers: personal wealth in gold (missing = 0), from the pay they receive (wages, loot cuts, the leader's
-   * share). They spend it on upgrading their own gear (wealth.ts). It goes with them if they leave.
+   * Adventurers other than the leader: personal wealth in gold (missing = 0), from the pay they receive (wages, loot
+   * cuts). They spend it on upgrading their own gear (wealth.ts). It goes with them if they leave.
    */
   wealth?: number;
   /** Skills picked from the skill trees (weapon skills are always available). */

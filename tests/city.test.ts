@@ -1014,9 +1014,8 @@ describe('contracts', () => {
     comp.contract.lootPct = 10;
     toggleLineup(s, merc.id);
     toggleLineup(s, comp.id);
-    // The leader takes wealth.leaderCutPct too.
+    // The leader takes no cut.
     expect(rewardShares(lineupMembers(s), 100)).toEqual([
-      { id: s.mainId, name: mainCharacter(s).name, amount: GUILD.wealth.leaderCutPct },
       { id: merc.id, name: merc.name, amount: 20 },
       { id: comp.id, name: comp.name, amount: 10 },
     ]);

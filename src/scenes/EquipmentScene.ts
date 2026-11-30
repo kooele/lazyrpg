@@ -165,7 +165,7 @@ export class EquipmentScene extends Phaser.Scene {
     }
     text(this, x + 10, y + 24, kind === 'weapon' ? weaponName(c) : armorName(c), { fontSize: '16px', color: qualityColor(g.quality) });
     text(this, x + 10, y + 48, gearLines(kind, g).join('\n'), { fontSize: '12px', lineSpacing: 2, wordWrap: { width: 296 } });
-    // Their own gear (contract members and the leader): taken off, it goes into their own pack.
+    // A companion leaves with what they brought; taken off, it goes into their own pack.
     if (!g.issued && keepsOwnGear(c)) {
       text(this, x + 10, y + 140, 'Their own (taken off, it stays in their pack).', { fontSize: '10px', color: COLORS.dim });
     }

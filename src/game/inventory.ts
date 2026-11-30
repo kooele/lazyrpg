@@ -86,8 +86,8 @@ export function equipBlock(c: Character | undefined): string | null {
   return null;
 }
 
-/** Contract members and the leader own their own gear: taken off, it goes into their own pack (ownGear), not the stash. */
-export const keepsOwnGear = (c: Character) => c.contract?.type === 'companion' || c.contract?.type === 'main';
+/** Contract members own the gear they brought: taken off, it goes into their own pack (ownGear), not the stash. */
+export const keepsOwnGear = (c: Character) => c.contract?.type === 'companion';
 
 /** A member's own piece of a kind: what they wear if it isn't from the stash, or else the one in their pack. */
 export function personalGear(c: Character, kind: GearKind): Gear | null {

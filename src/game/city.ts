@@ -240,18 +240,16 @@ function questXpLines(q: Quest, members: Character[], defeated: number): string[
 }
 
 /**
- * Who takes a share of a reward: contract members with a loot cut, the leader (wealth.leaderCutPct), and mercenaries
- * whose cut is worth more than the fee they were paid up front (they get the larger of the two, so they take the
- * difference). It goes to their personal wealth.
+ * Who takes a share of a reward: contract members with a loot cut, and mercenaries whose cut is worth more than the
+ * fee they were paid up front (they get the larger of the two, so they take the difference). It goes to their
+ * personal wealth.
  */
 export function rewardShares(members: Character[], reward: number): { id: string; name: string; amount: number }[] {
   const out: { id: string; name: string; amount: number }[] = [];
   const cut = (pct: number) => Math.round((reward * pct) / 100);
   for (const c of members) {
     const k = c.contract;
-    const amount = k?.type === 'mercenary' ? Math.max(0, cut(k.cutPct) - k.fee)
-      : k?.type === 'companion' ? cut(k.lootPct)
-        : k?.type === 'main' ? cut(GUILD.wealth.leaderCutPct) : 0;
+    const amount = k?.type === 'mercenary' ? Math.max(0, cut(k.cutPct) - k.fee) : k?.type === 'companion' ? cut(k.lootPct) : 0;
     if (amount > 0) out.push({ id: c.id, name: c.name, amount });
   }
   return out;

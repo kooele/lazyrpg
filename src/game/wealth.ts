@@ -15,7 +15,7 @@ export const wealthOf = (c: Pick<Character, 'wealth'>) => c.wealth ?? 0;
 
 /** Add gold to a member's wealth (pay they received). */
 export function earn(c: Character, gold: number): void {
-  if (gold > 0) c.wealth = wealthOf(c) + Math.round(gold);
+  if (gold > 0 && hasWealth(c)) c.wealth = wealthOf(c) + Math.round(gold);
 }
 
 /** What a free adventurer arrives in the guild hall with: wealth.startingPerLevel x level. */
@@ -63,8 +63,11 @@ export function nextUpgrade(c: Character): Upgrade | null {
   return best;
 }
 
-/** Members who spend their wealth on their own gear: everyone in the party but mercenaries (who come as they are). */
-const spends = (c: Character) => c.contract?.type !== 'mercenary';
+/** Members who have personal wealth: everyone but the leader (the party's gold is theirs). */
+export const hasWealth = (c: Character) => c.contract?.type !== 'main';
+
+/** Members who spend their wealth on their own gear: everyone with wealth but mercenaries (who come as they are). */
+const spends = (c: Character) => hasWealth(c) && c.contract?.type !== 'mercenary';
 
 /**
  * End Day in the city: each member who can afford their next upgrade (and has none on order) buys it: Crude and

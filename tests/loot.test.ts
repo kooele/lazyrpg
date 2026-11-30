@@ -1,5 +1,4 @@
 // Enemy drops: a trophy and a junk item from every enemy (humans too), and the city gate.
-import { GUILD } from '../src/data/guild';
 import { describe, expect, it } from 'vitest';
 import enemiesJson from '../src/data/enemies.json';
 import { ENEMIES, LOOT, parseEnemies } from '../src/data/enemies';
@@ -92,10 +91,7 @@ describe('enemy loot', () => {
     const gold = s.gold;
     const killed = [makeEnemy('wolf', 4, makeRng(1)), makeEnemy('wolf', 4, makeRng(2)), makeEnemy('wolf', 4, makeRng(5))];
     const lines = resolveQuest(s, 'victory', makeRng(3), [], [], { killed, total: 3 });
-    // The leader takes their share (wealth.leaderCutPct) into their own wealth.
-    const share = Math.round((reward * GUILD.wealth.leaderCutPct) / 100);
-    expect(s.gold).toBe(gold + reward - share);
-    expect(s.party[0].wealth).toBe(share);
+    expect(s.gold).toBe(gold + reward);
     expect(lines.join(' ')).toContain(`Trophies: Wolf Fang ×3. Turn them in at the city gate (${3 * lootValue('trophy', 'wolf', 4)} gold).`);
     expect(lines.join(' ')).toContain('Junk: Wolf Pelt ×3 (in the stash, to sell).');
     expect(lines.join(' ')).not.toMatch(/Bount/);

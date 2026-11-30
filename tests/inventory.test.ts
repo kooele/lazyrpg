@@ -34,7 +34,7 @@ describe('the stash', () => {
     expect(new Set(s.inventory.map((i) => i.id)).size).toBe(4);
   });
 
-  it('equipping swaps: the item leaves the stash; stash gear goes back, the leader\'s own goes to their pack', () => {
+  it('equipping swaps: the item leaves the stash and the old piece goes in', () => {
     const s = start();
     const main = s.party[0];
     const fine = addItem(s, 'weapon', gear('greatsword', 'fine'));
@@ -42,21 +42,16 @@ describe('the stash', () => {
     expect(statChanges(main, fine).find((x) => x.key === 'pAtk')).toEqual({ key: 'pAtk', before, after: Math.round((100 + 80) * 1.2) });
     expect(equipItem(s, main.id, fine.id)).toBeNull();
     expect(main.weapon).toEqual({ type: 'greatsword', quality: 'fine', issued: true });
-    expect(s.inventory).toEqual([]);
-    expect(main.ownGear?.weapon).toEqual({ type: 'sword_shield', quality: 'crude' });
+    expect(s.inventory.map(itemName)).toEqual(['Crude Sword and Shield']);
     expect(equipItem(s, main.id, fine.id)).toMatch(/no longer in the stash/);
-    const spear = addItem(s, 'weapon', gear('spear', 'common'));
-    expect(equipItem(s, main.id, spear.id)).toBeNull();
-    expect(s.inventory.map(itemName)).toEqual(['Fine Greatsword']);
   });
 
-  it('unequipping puts stash gear in the stash (the leader\'s own in their pack) and leaves Unarmed / No Armor', () => {
+  it('unequipping puts the piece in the stash and leaves Unarmed / No Armor', () => {
     const s = start();
     const main = s.party[0];
     expect(unequip(s, main.id, 'armor')).toBeNull();
     expect(main.armor).toBeNull();
-    expect(main.ownGear?.armor).toEqual({ type: 'leather', quality: 'crude' });
-    expect(s.inventory).toEqual([]);
+    expect(s.inventory.map(itemName)).toEqual(['Crude Leather']);
     expect(unequip(s, main.id, 'armor')).toMatch(/no armor/);
     expect(deriveStats(main).health).toBe(500); // No Armor only lowers Defense
     expect(deriveStats(main).defense).toBe(Math.round(deriveStats({ ...main, armor: null }).defense));
