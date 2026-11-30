@@ -12,8 +12,10 @@ export const QUEST_SORTS: [QuestSort, string][] = [
   ['rank', 'Rank'], ['gold', 'Gold'], ['renown', 'Renown'], ['difficulty', 'Difficulty'], ['enemy', 'Enemy Type'],
 ];
 
-export type PeopleSort = 'level' | 'talent' | 'name' | 'cost';
+export type PeopleSort = 'level' | 'talent' | 'name' | 'cost' | 'obedience';
 export const PEOPLE_SORTS: [PeopleSort, string][] = [['level', 'Level'], ['talent', 'Talent'], ['name', 'Name'], ['cost', 'Cost']];
+/** The slave market's sorts: the usual ones and Obedience. */
+export const MARKET_SORTS: [PeopleSort, string][] = [...PEOPLE_SORTS, ['obedience', 'Obedience']];
 
 /** The direction a key sorts in when first picked: names A-Z, everything else highest first. */
 export const firstDir = (key: QuestSort | PeopleSort): SortDir => (key === 'name' || key === 'enemy' ? 'asc' : 'desc');
@@ -54,9 +56,10 @@ export function sortQuests(quests: Quest[], key: QuestSort, dir: SortDir): Quest
 
 /**
  * Adventurers (in the guild hall or on the slave market) in the chosen order. `cost` gives each one's price
- * (a mercenary's fee, a slave's asking price). Ties fall back to level (highest first), then name.
+ * (a mercenary's fee, a slave's asking price), `obedience` a slave's Obedience (0 without it). Ties fall back to
+ * level (highest first), then name.
  */
-export function sortPeople<T>(items: T[], character: (t: T) => Character, cost: (t: T) => number, key: PeopleSort, dir: SortDir): T[] {
+export function sortPeople<T>(items: T[], character: (t: T) => Character, cost: (t: T) => number, key: PeopleSort, dir: SortDir, obedience: (t: T) => number = () => 0): T[] {
   const sign = dir === 'asc' ? 1 : -1;
   const primary = (a: T, b: T): number => {
     const ca = character(a);
@@ -66,6 +69,7 @@ export function sortPeople<T>(items: T[], character: (t: T) => Character, cost: 
       case 'talent': return talentScore(ca) - talentScore(cb);
       case 'name': return ca.name.localeCompare(cb.name);
       case 'cost': return cost(a) - cost(b);
+      case 'obedience': return obedience(a) - obedience(b);
     }
   };
   return [...items].sort((a, b) => sign * primary(a, b)

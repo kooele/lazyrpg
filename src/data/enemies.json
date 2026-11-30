@@ -1,5 +1,5 @@
 {
-  "_readme": "Enemy types. Each type always fights within its level range. A quest picks one type whose range contains its level as the main foe; types of the same ai category that fit join in. ai sets how the type fights: beast (acts alone, goes for the nearest target, flees when hurt), tribal (fights as a group in a loose formation, and the whole group may flee), human (fights tactically, flees from danger, surrenders when it can't escape; only humans can be taken prisoner) or evil (spirits and demons: no self-preservation, goes for kills). Past the highest range, the toughest types keep appearing at their top level. stats are at the type's lowest level; growthPerLevel is added per level above that, then growthFactor multiplies per level above it (attack compounds: 1.1 = +10% a level). Health grows like an Adventurer's (in proportion to 500 + 50 a level) and Defense and Resist in proportion to an Adventurer's (25 + 5 a level); attack grows by its factor, at most x1.25 a level, and where a type needs more its usual group grows (groupGrowth: more enemies a level) and then its penetration (pPenPct, up to 50%) (tools/balance rebalance). Resist matches each type's Defense. Stats left out (e.g. mana for monsters) are 0. skills: the first one is the basic attack (also used for opportunity attacks). skillsByLevel adds skills from that level up. Monster art is public/art/monsters/<type id>.svg, its art.kind in its art.color (regenerate it with node tools/generate-art.mjs after changing art.color). Humanoid types pick a body model from art.models (bandits have their own: b1-b4) and one of their loadouts: { name, weapon, armor (optional), skills }. Their gear doesn't change their stats (those are the type's alone): it gives them the weapon's attacks and skills (all of them, or only the basic attack with weaponSkillUse = basic), plus the loadout's skills, and it's what they drop. gearQuality is the quality of their gear: crude (Common with equipment.json enemyGear.commonChancePerLevel per level) or an enemy-only tier like goblin (Goblin-Made). threat is how much of the encounter budget one unit uses (the budget comes from the quest: guild.json quests.<rank>.encounter x the quest's threat, whatever the size of the party). questTitle names the quests where the type is the main foe.",
+  "_readme": "Enemy types. Each type always fights within its level range. A quest picks one type whose range contains its level as the main foe; types of the same ai category that fit join in. ai sets how the type fights: beast (acts alone, goes for the nearest target, flees when hurt), tribal (fights as a group in a loose formation, and the whole group may flee), human (fights tactically, flees from danger, surrenders when it can't escape; only humans can be taken prisoner) or evil (spirits and demons: no self-preservation, goes for kills). Past the highest range, the toughest types keep appearing at their top level. stats are at the type's lowest level; growthPerLevel is added per level above that, then growthFactor multiplies per level above it (attack compounds: 1.1 = +10% a level). Health grows like an Adventurer's (in proportion to 500 + 50 a level) and Defense and Resist in proportion to an Adventurer's (25 + 5 a level); attack grows by its factor, at most x1.25 a level, and where a type needs more its usual group grows (groupGrowth: more enemies a level) and then its penetration (pPenPct, up to 50%) (tools/balance rebalance). Resist matches each type's Defense. Stats left out (e.g. mana for monsters) are 0. skills: the first one is the basic attack (also used for opportunity attacks). skillsByLevel adds skills from that level up. Monster art is public/art/monsters/<type id>.svg, its art.kind in its art.color (regenerate it with node tools/generate-art.mjs after changing art.color). Humanoid types pick a body model from art.models (bandits have their own: b1-b4) and one of their loadouts: { name, weapon, armor (optional), skills }. Their gear doesn't change their stats (those are the type's alone): it gives them the weapon's attacks and skills (all of them, or only the basic attack with weaponSkillUse = basic), plus the loadout's skills. gearQuality is the quality of their gear: crude (Common with equipment.json enemyGear.commonChancePerLevel per level) or an enemy-only tier like goblin (Goblin-Made). threat is how much of the encounter budget one unit uses (the budget comes from the quest: guild.json quests.<rank>.encounter x the quest's threat, whatever the size of the party). questTitle names the quests where the type is the main foe.",
   "unitTags": {
     "_comment": "Tags an enemy type can carry (its \"tags\" list). Some skills do more against a tag (Smite: double damage vs Evil). Shown on the unit in battle.",
     "evil": { "name": "Evil", "description": "Undead and demons. Holy skills such as Smite deal double damage to them." }
@@ -8,10 +8,8 @@
     "maxEnemies": 24
   },
   "loot": {
-    "_comment": "What enemies drop when the party wins (from the Enemy Drops tab of the design sheet). Humans drop the gear they carried (killed or captured): each piece is broken with brokenChance, becoming junk worth brokenValueShare of its value. Every other type drops its trophy (turned in at the city gate) and its junk item (sold at the marketplace): a trophy is worth (strength per enemy)^exponent / divisor gold, rounded up, strength per enemy being the type's usual group's strength over its enemies at the enemy's level (board.ts typeStrengthPerUnit); junk the same, but at least junkMin (it takes a trip to the marketplace to sell). Evil types never flee, so they always drop: their trophy and junk are worth evilShare of that. A prisoner's bounty is bountyTrophies x the trophy of its type and level. A junk name with {weapon} is the enemy's own weapon (Goblin {weapon} = Goblin Spear). A failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off.",
-    "value": { "exponent": 0.8, "divisor": 3, "junkMin": 5, "evilShare": 0.75, "bountyTrophies": 2 },
-    "brokenChance": 0.6667,
-    "brokenValueShare": 0.25
+    "_comment": "What enemies drop when the party wins (from the Enemy Drops tab of the design sheet). Every type (humans too, killed or captured; their gear is never looted) drops its trophy (turned in at the city gate) and its junk item (sold at the marketplace): a trophy is worth (strength per enemy)^exponent / divisor gold, rounded up, strength per enemy being the type's usual group's strength over its enemies at the enemy's level (board.ts typeStrengthPerUnit); junk the same, but at least junkMin (it takes a trip to the marketplace to sell). Evil types never flee, so they always drop: their trophy and junk are worth evilShare of that. A prisoner's bounty is bountyTrophies x the trophy of its type and level. A junk name with {weapon} is the enemy's own weapon (Goblin {weapon} = Goblin Spear). A failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off.",
+    "value": { "exponent": 0.8, "divisor": 3, "junkMin": 5, "evilShare": 0.75, "bountyTrophies": 2 }
   },
   "enemies": {
     "rat": {
@@ -259,7 +257,11 @@
         ]
       },
       "ai": "human",
-      "questTitle": "Bandit Bounty"
+      "questTitle": "Bandit Bounty",
+      "drops": {
+        "trophy": "Bandit Mask",
+        "junk": "Stolen Trinkets"
+      }
     },
     "goblin": {
       "name": "Goblin",
@@ -612,7 +614,11 @@
       },
       "weaponSkillUse": "all",
       "skills": [],
-      "questTitle": "Rogue Mercenaries"
+      "questTitle": "Rogue Mercenaries",
+      "drops": {
+        "trophy": "Company Badge",
+        "junk": "Worn Boots"
+      }
     },
     "bear": {
       "name": "Cave Bear",
@@ -852,7 +858,11 @@
       },
       "weaponSkillUse": "all",
       "skills": [],
-      "questTitle": "Renegade Knights"
+      "questTitle": "Renegade Knights",
+      "drops": {
+        "trophy": "Renegade Crest",
+        "junk": "Signet Ring"
+      }
     },
     "wyvern": {
       "name": "Wyvern",

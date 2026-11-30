@@ -1,4 +1,4 @@
-// Enemy drops: humans' gear (often broken), trophies and junk from everyone else, and the city gate.
+// Enemy drops: a trophy and a junk item from every enemy (humans too), and the city gate.
 import { describe, expect, it } from 'vitest';
 import enemiesJson from '../src/data/enemies.json';
 import { ENEMIES, LOOT, parseEnemies } from '../src/data/enemies';
@@ -6,36 +6,36 @@ import type { GameState, LootItem } from '../src/data/types';
 import { makeEnemy } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/game/city';
-import { gear } from '../src/game/gear';
 import { equipItem, itemName, itemValue, sortedInventory, stacks, trophies, turnInTrophies } from '../src/game/inventory';
 import { battleLoot, enemyLoot, lootValue } from '../src/game/loot';
 import { typeStrengthPerUnit } from '../src/game/board';
 import { parseSave, serializeSave } from '../src/game/save';
 
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
-const always = () => 0; // every roll comes up "yes" (broken)
-const never = () => 0.999;
 
 describe('loot data (Enemy Drops sheet)', () => {
-  it('every non-human type has a trophy and a junk item; values are (strength per enemy)^0.8 / 3, rounded up, junk at least 5', () => {
-    expect(LOOT).toMatchObject({ value: { exponent: 0.8, divisor: 3, junkMin: 5 }, brokenValueShare: 0.25 });
-    expect(LOOT.brokenChance).toBeCloseTo(2 / 3, 3);
-    for (const e of Object.values(ENEMIES)) expect(!!e.drops, e.id).toBe(e.ai !== 'human');
+  it('every type has a trophy and a junk item, humans too; values are (strength per enemy)^0.8 / 3, rounded up, junk at least 5', () => {
+    expect(LOOT).toMatchObject({ value: { exponent: 0.8, divisor: 3, junkMin: 5 } });
+    for (const e of Object.values(ENEMIES)) expect(!!e.drops, e.id).toBe(true);
+    expect(ENEMIES.bandit.drops).toEqual({ trophy: 'Bandit Mask', junk: 'Stolen Trinkets' });
     expect(ENEMIES.wolf.drops).toEqual({ trophy: 'Wolf Fang', junk: 'Wolf Pelt' });
     expect(ENEMIES.goblin.drops).toEqual({ trophy: 'Goblin Ear', junk: 'Goblin {weapon}' });
   });
 
-  it('is validated: non-human types need drops', () => {
+  it('is validated: every type needs drops', () => {
     const bad = JSON.parse(JSON.stringify(enemiesJson));
     delete bad.enemies.wolf.drops;
     expect(() => parseEnemies(bad)).toThrow(/enemies.wolf.drops/);
+    const human = JSON.parse(JSON.stringify(enemiesJson));
+    delete human.enemies.bandit.drops;
+    expect(() => parseEnemies(human)).toThrow(/enemies.bandit.drops/);
   });
 });
 
 describe('enemy loot', () => {
   it('a beast drops its trophy and its junk, worth (strength per enemy)^0.8 / 3, rounded up, junk at least 5', () => {
     const wolf = makeEnemy('wolf', 4, makeRng(1));
-    const loot = enemyLoot(wolf, makeRng(1)) as LootItem[];
+    const loot = enemyLoot(wolf) as LootItem[];
     const v = Math.ceil(typeStrengthPerUnit('wolf', 4) ** 0.8 / 3);
     expect(v).toBe(lootValue('trophy', 'wolf', 4));
     expect(loot.map((i) => [i.kind, i.name, i.value])).toEqual([['trophy', 'Wolf Fang', v], ['junk', 'Wolf Pelt', Math.max(5, v)]]);
@@ -54,36 +54,33 @@ describe('enemy loot', () => {
 
   it('goblins, orcs and skeletons drop the weapon they fought with as junk', () => {
     const goblin = makeEnemy('goblin', 5, makeRng(2));
-    const junk = enemyLoot(goblin, makeRng(1)).find((i) => i.kind === 'junk')!;
+    const junk = enemyLoot(goblin).find((i) => i.kind === 'junk')!;
     expect(itemName(junk)).toMatch(/^Goblin (Spear|Shortbow|Staff)$/);
     const skel = makeEnemy('skeleton', 8, makeRng(3));
-    expect(itemName(enemyLoot(skel, makeRng(1))[1])).toMatch(/^Rusted /);
-    expect(itemName(enemyLoot(skel, makeRng(1))[0])).toBe('Skeleton Skull');
+    expect(itemName(enemyLoot(skel)[1])).toMatch(/^Rusted /);
+    expect(itemName(enemyLoot(skel)[0])).toBe('Skeleton Skull');
   });
 
-  it('humans drop their gear: whole, or broken (junk worth a quarter) 2/3 of the time', () => {
+  it('humans drop a trophy and a junk item like everyone else, never their gear', () => {
     const bandit = makeEnemy('bandit', 5, makeRng(4));
-    bandit.weapon = gear('dagger', 'common');
-    bandit.armor = gear('leather', 'crude');
-    expect(enemyLoot(bandit, never).map((i) => [i.kind, itemName(i)])).toEqual([['weapon', 'Common Dagger and Hand Bow'], ['armor', 'Crude Leather']]);
-    const broken = enemyLoot(bandit, always);
-    expect(broken.map((i) => [i.kind, itemName(i), itemValue(i)])).toEqual([['junk', 'Broken Common Dagger and Hand Bow', 25], ['junk', 'Broken Crude Leather', 5]]);
-    bandit.armor = null; // a Hexer wears no armor: only the staff drops
-    expect(enemyLoot(bandit, never)).toHaveLength(1);
-    // Over many drops, about 2 in 3 pieces are broken.
-    const rng = makeRng(9);
-    const pieces = Array.from({ length: 600 }, () => enemyLoot(bandit, rng)).flat();
-    expect(pieces.filter((i) => i.kind === 'junk').length / pieces.length).toBeCloseTo(2 / 3, 1);
+    expect(bandit.weapon).toBeTruthy();
+    const loot = enemyLoot(bandit) as LootItem[];
+    expect(loot.map((i) => [i.kind, i.name, i.value])).toEqual([
+      ['trophy', 'Bandit Mask', lootValue('trophy', 'bandit', 5)],
+      ['junk', 'Stolen Trinkets', lootValue('junk', 'bandit', 5)],
+    ]);
+    expect(lootValue('trophy', 'bandit', 5)).toBe(Math.ceil(typeStrengthPerUnit('bandit', 5) ** 0.8 / 3 - 1e-9));
+    expect(enemyLoot(makeEnemy('renegade', 19, makeRng(5))).map(itemName)).toEqual(['Renegade Crest', 'Signet Ring']);
   });
 
   it('a win brings everything from the dead and the captured; a defeat brings nothing', () => {
     const wolves = [makeEnemy('wolf', 4, makeRng(1)), makeEnemy('wolf', 4, makeRng(2))];
     const captive = makeEnemy('bandit', 5, makeRng(3));
-    const win = battleLoot(wolves, [captive], 'victory', never);
-    expect(win.filter((i) => i.kind === 'trophy')).toHaveLength(2);
-    expect(win.filter((i) => i.kind === 'junk')).toHaveLength(2);
-    expect(win.filter((i) => i.kind === 'weapon')).toHaveLength(1);
-    expect(battleLoot(wolves, [captive], 'defeat', never)).toEqual([]);
+    const win = battleLoot(wolves, [captive], 'victory');
+    expect(win.filter((i) => i.kind === 'trophy').map(itemName)).toEqual(['Wolf Fang', 'Wolf Fang', 'Bandit Mask']);
+    expect(win.filter((i) => i.kind === 'junk')).toHaveLength(3);
+    expect(win.filter((i) => i.kind === 'weapon' || i.kind === 'armor')).toHaveLength(0);
+    expect(battleLoot(wolves, [captive], 'defeat')).toEqual([]);
   });
 
   it('kills pay no bounty any more: a won quest puts the loot in the stash instead', () => {
@@ -105,8 +102,8 @@ describe('enemy loot', () => {
 describe('the stash with loot', () => {
   it('stacks identical loot; sorts gear, then junk, then trophies', () => {
     const s = start();
-    s.inventory.push(...enemyLoot(makeEnemy('wolf', 2, makeRng(1)), never), ...enemyLoot(makeEnemy('wolf', 2, makeRng(2)), never));
-    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(3)), never));
+    s.inventory.push(...enemyLoot(makeEnemy('wolf', 2, makeRng(1))), ...enemyLoot(makeEnemy('wolf', 2, makeRng(2))));
+    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(3))));
     const [lo, hi] = [lootValue('junk', 'wolf', 2), lootValue('junk', 'wolf', 4)];
     const [tlo, thi] = [lootValue('trophy', 'wolf', 2), lootValue('trophy', 'wolf', 4)];
     const sorted = sortedInventory(s);
@@ -119,7 +116,7 @@ describe('the stash with loot', () => {
 
   it('trophies are turned in at the gate for their value; junk stays', () => {
     const s = start();
-    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(1)), never), ...enemyLoot(makeEnemy('demon', 20, makeRng(2)), never));
+    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(1))), ...enemyLoot(makeEnemy('demon', 20, makeRng(2))));
     const gold = s.gold;
     const worth = lootValue('trophy', 'wolf', 4) + lootValue('trophy', 'demon', 20);
     expect(turnInTrophies(s)).toBe(worth);
@@ -131,7 +128,7 @@ describe('the stash with loot', () => {
 
   it('loot survives a save and load', () => {
     const s = start();
-    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(1)), never));
+    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(1))));
     const r = parseSave(serializeSave(s));
     expect(r.ok && r.state.inventory).toEqual(s.inventory);
     const file = JSON.parse(serializeSave(s));

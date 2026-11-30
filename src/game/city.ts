@@ -1,12 +1,12 @@
 // Arch City: the calendar, the quest board, food, upkeep and pay, the slave market and prisoners.
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
-import { GUILD, isResidence, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
+import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
 import { RANKS, type Character, type CompanionTerms, type GameState, type Item, type Offer, type Quest, type Rank } from '../data/types';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { grantXp, type Rng } from './character';
 import {
-  bondOf, canFight, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slaveValue,
+  bondOf, canFight, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slavePrice, marketObedience, driftObedience,
 } from './contracts';
 import {
   ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio,
@@ -349,17 +349,15 @@ export function resolveQuest(
     lines.push(...questXpLines(q, members, defeated));
     for (const c of members) changeRelationship(c, -2);
   }
-  // Loot (wins only: the battlefield can't be looted until the enemy is driven off): the gear of humans killed or
-  // captured, and every other foe's trophy and junk. Trophies are turned in at the city gate; junk sells at the marketplace.
-  const loot = battleLoot(foes?.killed ?? [], surrendered, outcome, rng);
+  // Loot (wins only: the battlefield can't be looted until the enemy is driven off): every foe's trophy and junk, killed
+  // or captured. Trophies are turned in at the city gate; junk sells at the marketplace.
+  const loot = battleLoot(foes?.killed ?? [], surrendered, outcome);
   if (loot.length) {
     state.inventory.push(...loot);
     const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((s) => `${itemName(s.item)}${s.count > 1 ? ` ×${s.count}` : ''}`).join(', ');
-    const gear = list((k) => k === 'weapon' || k === 'armor');
     const junk = list((k) => k === 'junk');
     const trophyList = list((k) => k === 'trophy');
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${loot.filter((i) => i.kind === 'trophy').reduce((s, i) => s + itemValue(i), 0)} gold).`);
-    if (gear) lines.push(`Gear: ${gear} (in the stash).`);
     if (junk) lines.push(`Junk: ${junk} (in the stash, to sell).`);
   }
   lines.push(`Morale -${questMoraleLoss(turns, outcome)} (${turns} turn${turns === 1 ? '' : 's'} of battle${outcome === 'defeat' ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${c.morale}`).join(', ')}.`);
@@ -388,19 +386,25 @@ export function resolveQuest(
   return lines;
 }
 
-/** Slaves' Obedience follows their relationship: up while it's good, down while it's poor. Returns messages for big moves. */
+/**
+ * Slaves' Obedience follows their relationship: each day it moves a share of the way toward it (driftObedience).
+ * Returns messages for big moves, and when a slave becomes (un)fit to work.
+ */
 export function obedienceDrift(state: GameState): string[] {
-  const S = GUILD.slave;
   const out: string[] = [];
+  const work = GUILD.slave.workObedience;
   for (const c of state.party) {
     if (!isSlave(c)) continue;
     const k = c.contract;
     const before = k.obedience;
-    if (k.relationship >= S.obedienceRiseFrom) k.obedience = Math.min(100, k.obedience + S.obedienceChangePerDay);
-    else if (k.relationship < S.obedienceFallBelow) k.obedience = Math.max(0, k.obedience - S.obedienceChangePerDay);
-    // Only mention it when it crosses a multiple of 10, to keep the log readable.
-    if (Math.floor(before / 10) !== Math.floor(k.obedience / 10)) {
-      out.push(note(state, `${c.name}'s Obedience ${k.obedience > before ? 'rose' : 'fell'} to ${k.obedience}.`));
+    k.obedience = driftObedience(before, k.relationship);
+    if (before >= work !== k.obedience >= work) {
+      out.push(note(state, k.obedience >= work
+        ? `${c.name}'s Obedience rose to ${Math.floor(k.obedience)}: obedient enough for Odd Jobs and the Marketplace again.`
+        : `${c.name}'s Obedience fell to ${Math.floor(k.obedience)}: too unruly for Odd Jobs or the Marketplace (needs ${work}).`));
+    } else if (Math.floor(before / 10) !== Math.floor(k.obedience / 10)) {
+      // Otherwise only mention it when it crosses a multiple of 10, to keep the log readable.
+      out.push(note(state, `${c.name}'s Obedience ${k.obedience > before ? 'rose' : 'fell'} to ${Math.floor(k.obedience)}.`));
     }
   }
   return out;
@@ -596,7 +600,7 @@ function runSchedule(state: GameState, away: string[]): string[] {
     if (act === 'training') {
       const levels = grantXp(c, trainingXp(c.level));
       if (levels > 0) out.push(`${c.name} reached level ${c.level} through training! +${levels} skill point${levels > 1 ? 's' : ''}.`);
-    } else if (act === 'oddJobs') state.gold += S.oddJobsGold;
+    } else if (act === 'oddJobs') state.gold += oddJobsGold(c.level);
     else if (act === 'dayOff') changeMorale(c, S.dayOffMorale);
     (done[act] ??= []).push(c.name);
   }
@@ -761,7 +765,7 @@ export function forecastNight(state: GameState): NightForecast {
 }
 
 /**
- * What the party earns at the next End Day: odd jobs (oddJobsGold each) and the Marketplace (the items at the top of
+ * What the party earns at the next End Day: odd jobs (oddJobsGold by level) and the Marketplace (the items at the top of
  * the sale list that today's sellers will sell), with who earns it.
  */
 export function dayIncome(state: GameState): {
@@ -774,7 +778,7 @@ export function dayIncome(state: GameState): {
   const sellers = doing('marketplace');
   const sold = state.marketplace.slice(0, salesPerDay(sellers.length));
   return {
-    oddJobs: { names: jobs.map((c) => c.name), gold: jobs.length * GUILD.schedule.oddJobsGold },
+    oddJobs: { names: jobs.map((c) => c.name), gold: jobs.reduce((s, c) => s + oddJobsGold(c.level), 0) },
     marketplace: { names: sellers.map((c) => c.name), items: sold.length, gold: sold.reduce((s, i) => s + itemValue(i), 0) },
   };
 }
@@ -1000,22 +1004,38 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
 const MARKET_LEVELS: Record<Rank, [number, number]> = { D: [1, 5], C: [4, 10], B: [9, 15], A: [14, 20], S: [19, 25] };
 const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 
-/** A slave for sale: a random adventurer near the party's rank, valued by level and talent. */
-function marketSlave(state: GameState, rng: Rng) {
+/** A slave for sale: a random adventurer near the party's rank, valued by level and talent, with a rolled Obedience. */
+function marketSlave(state: GameState, rng: Rng): Offer {
   const [lo, hi] = MARKET_LEVELS[state.rank];
   const c = randomAdventurer(randInt(lo, hi, rng), rng, { unarmed: true });
-  return { character: c, price: round5(slaveValue(c)) };
+  const obedience = marketObedience(rng);
+  return { character: c, price: round5(slavePrice(c, obedience)), obedience };
 }
 
-/**
- * Asking price of a slave for sale: its value x the market's price index. Worked out from the slave itself, not the
- * offer's stored price, so it always matches the value shown once they're bought (and older saves' stored prices don't matter).
- */
-export const askingPrice = (state: GameState, o: Offer) => round5(slaveValue(o.character) * state.market.priceIndex);
+/** A slave's Obedience on the market (an older save's offer without one: 50). */
+export const offerObedience = (o: Offer) => o.obedience ?? 50;
 
-/** What the market pays for one of the party's slaves right now (sellBackShare of the current price). It doesn't buy prisoners. */
+/**
+ * Asking price of a slave for sale: its price at its Obedience (slavePrice) x the market's price index. Worked out
+ * from the slave itself, not the offer's stored price, so it always matches the value shown once they're bought
+ * (and older saves' stored prices don't matter).
+ */
+export const askingPrice = (state: GameState, o: Offer) => round5(slavePrice(o.character, offerObedience(o)) * state.market.priceIndex);
+
+/**
+ * What the market pays for one of the party's slaves right now: sellBackShare of its current price at its Obedience.
+ * It doesn't buy prisoners.
+ */
 export function marketBuyPrice(state: GameState, c: Character): number {
-  return Math.round(round5(slaveValue(c)) * state.market.priceIndex * GUILD.slave.sellBackShare);
+  const obedience = isSlave(c) ? c.contract.obedience : 0;
+  return Math.round(round5(slavePrice(c, obedience)) * state.market.priceIndex * GUILD.slave.sellBackShare);
+}
+
+/** A party slave going on the market, keeping their Obedience. */
+function toOffer(c: Character): Offer {
+  const obedience = isSlave(c) ? Math.round(c.contract.obedience) : 50;
+  const { contract: _k, ...character } = c;
+  return { character, price: round5(slavePrice(character, obedience)), obedience };
 }
 
 /** Is a shipment due on `day` (market.shipmentWeekdays)? And the next shipment day from `day` on. */
@@ -1060,7 +1080,7 @@ export function marketDay(state: GameState, rng: Rng): string[] {
   return out;
 }
 
-export function buySlave(state: GameState, id: string, rng: Rng = Math.random): string | null {
+export function buySlave(state: GameState, id: string): string | null {
   const offer = state.market.slaves.find((o) => o.character.id === id);
   if (!offer) return 'No longer for sale.';
   if (state.party.length >= GUILD.maxRoster) return `Your party is full (${GUILD.maxRoster}).`;
@@ -1068,7 +1088,7 @@ export function buySlave(state: GameState, id: string, rng: Rng = Math.random): 
   if (state.gold < price) return `Not enough gold (${price} needed).`;
   state.gold -= price;
   state.market.slaves = state.market.slaves.filter((o) => o !== offer);
-  state.party.push({ ...offer.character, contract: slaveContract('market', price, rng) });
+  state.party.push({ ...offer.character, contract: slaveContract('market', price, offerObedience(offer)) });
   return null;
 }
 
@@ -1089,8 +1109,7 @@ export function sellSlave(state: GameState, id: string): number {
   delete state.schedule[c.id];
   delete state.food[c.id];
   delete state.lodging[c.id];
-  const { contract: _k, ...character } = c;
-  state.market.slaves.push({ character, price: round5(slaveValue(c)) });
+  state.market.slaves.push(toOffer(c));
   return gold;
 }
 
@@ -1102,8 +1121,7 @@ function seizeSlave(state: GameState, c: Character): void {
   delete state.schedule[c.id];
   delete state.food[c.id];
   delete state.lodging[c.id];
-  const { contract: _k, ...character } = c;
-  state.market.slaves.push({ character, price: round5(slaveValue(c)) });
+  state.market.slaves.push(toOffer(c));
 }
 
 // ---- prisoners: registered at the city gate --------------------------------------------------------
@@ -1120,8 +1138,11 @@ export function turnInPrisoner(state: GameState, id: string): number {
   return p.price;
 }
 
-/** Register a prisoner as the party's slave for its registration fee (see registrationFee). Returns an error message, or null. */
-export function registerPrisoner(state: GameState, id: string, rng: Rng = Math.random): string | null {
+/**
+ * Register a prisoner as the party's slave for its registration fee (see registrationFee): they start at Obedience 0.
+ * Returns an error message, or null.
+ */
+export function registerPrisoner(state: GameState, id: string): string | null {
   const p = state.prisoners.find((o) => o.character.id === id);
   if (!p) return 'No such prisoner.';
   if (state.party.length >= GUILD.maxRoster) return `Your party is full (${GUILD.maxRoster}).`;
@@ -1129,6 +1150,6 @@ export function registerPrisoner(state: GameState, id: string, rng: Rng = Math.r
   if (state.gold < fee) return `The registration fee is ${fee} gold.`;
   state.gold -= fee;
   state.prisoners = state.prisoners.filter((o) => o !== p);
-  state.party.push({ ...p.character, contract: slaveContract('prisoner', fee, rng) });
+  state.party.push({ ...p.character, contract: slaveContract('prisoner', fee, 0) });
   return null;
 }

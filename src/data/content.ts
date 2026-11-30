@@ -30,7 +30,8 @@ export interface GameContent {
   /** Guild hall adventurers' gear: chance per level of Common instead of Crude. */
   adventurerGear: { chancePerLevel: GearChances };
   /** The Smithy: the quality it sells on the spot, the days each orderable quality takes, and how many orders it works on at once. */
-  smithy: { buyQuality: string; orderDays: Record<string, number>; workers: number };
+  /** buyQualities: the qualities sold on the spot; orderDays: days of work per quality made to order. */
+  smithy: { buyQualities: string[]; orderDays: Record<string, number>; workers: number };
   skills: Record<string, SkillDef>;
   tags: Record<string, TagDef>;
   statuses: Record<string, StatusDef>;
@@ -425,8 +426,16 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (!qualities[q] || qualities[q].enemyOnly) fail(F, `smithy.orderDays.${q}`, 'must be a quality the party can own');
     orderDays[q] = W.num(d, `smithy.orderDays.${q}`);
   }
+  // buyQualities (an older file's single buyQuality still works): each must be a quality the party can own.
+  const buyRaw = sm.buyQualities ?? [sm.buyQuality ?? 'common'];
+  if (!Array.isArray(buyRaw) || buyRaw.length === 0) fail(F, 'smithy.buyQualities', 'must be a non-empty list of qualities');
+  const buyQualities = (buyRaw as unknown[]).map((q, i) => {
+    const id = W.oneOf(q, `smithy.buyQualities[${i}]`, Object.keys(qualities));
+    if (qualities[id].enemyOnly) fail(F, `smithy.buyQualities[${i}]`, 'must be a quality the party can own');
+    return id;
+  });
   const smithy = {
-    buyQuality: W.oneOf(sm.buyQuality ?? 'common', 'smithy.buyQuality', Object.keys(qualities)),
+    buyQualities,
     orderDays,
     workers: Math.max(1, Math.round(W.num(sm.workers ?? 3, 'smithy.workers'))),
   };

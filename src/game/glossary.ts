@@ -1,7 +1,7 @@
 // The in-game Guide: short explanations of the rules that aren't obvious from the screens.
 // Pure (no Phaser). Numbers are read from the game data, so entries stay right when the balance changes.
 import { MAX_PARTY_SIZE, PASSIVE_LEVELS, STATUSES, xpToNext } from '../data/content';
-import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, trainingXp } from '../data/guild';
+import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, oddJobsGold, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
 import { TRAITS } from '../data/traits';
 import { LOOT } from '../data/enemies';
@@ -60,7 +60,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Rises (×${TRAITS.protagonist.healthRecovery} for the Protagonist):\n• +${C.healthPerDay} each night\n• +${C.healthPerDay * G.schedule.recoverMultiplier} for a day on Recover (instead of +${C.healthPerDay})\n\n`
     + `Falls:\n• Up to −${C.maxHealthLoss} after each battle, the lower their HP fell (−${C.maxHealthLoss} if they fell)`);
   add('City Life', 'Morale',
-    `A member's spirits, out of 100. Below 100: all battle stats −${G.combat.percentPer5}% per 5 missing. Above ${C.highMorale}: companions and slaves gain ${C.highMoraleRelationshipPerDay} relationship a day; below ${C.lowMorale}: they lose ${C.lowMoraleRelationshipPerDay}. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
+    `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. Above ${C.highMorale}: companions and slaves gain ${C.highMoraleRelationshipPerDay} relationship a day; below ${C.lowMorale}: they lose ${C.lowMoraleRelationshipPerDay}. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
     + `Rises (×${TRAITS.protagonist.moraleGain} for the Protagonist):\n• +${G.schedule.dayOffMorale} for taking a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went)\n• +${G.food.moraleAbovePerStep} a day per level of quality above expected food\n• +${L.moraleAbovePerStep} a night per level of quality above expected lodging\n\n`
     + `Falls:\n• −${C.moralePerTurn} per turn in battle\n• −${C.moraleFailedQuest} for failing a quest\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• −${G.food.moraleBelowPerStep} a day per level of quality below expected food\n• −${L.moraleBelowPerStep} a night per level of quality below expected lodging`);
   add('City Life', 'Churches',
@@ -72,11 +72,12 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `\n\nA healed member can't be healed again at either church for ${G.churches.healCooldownDays} days.`);
   add('City Life', 'Battle Penalties',
     `Injury, Morale and Obedience all weaken a member in battle, and the penalties multiply:\n\n`
-    + `• Injury: −1/3 of missing Health.\n• Morale: −${G.combat.percentPer5}% per 5 Morale below 100.\n• Obedience (slaves): −${G.combat.percentPer5}% per 5 Obedience below 100.\n\n`
-    + `Health 70, Morale 50 and Obedience 60 give 0.9 × 0.9 × 0.92: about −25%. Manage Party shows each member's total.`);
+    + `• Injury: −1/3 of missing Health.\n• Morale: −1% per ${G.combat.moraleStep} Morale below 100.\n• Obedience (slaves): −1% per ${G.combat.obedienceStep} Obedience below 100.\n\n`
+    + `Health 70, Morale 50 and Obedience 60 give 0.9 × 0.9 × 0.9: about −27%. Manage Party shows each member's total.`);
   add('City Life', 'Schedule',
     `Members who aren't on a quest follow their schedule when the day ends (set in Manage Party):\n\n`
-    + `• Recover: ${G.schedule.recoverMultiplier}× Health recovery.\n• Training: ${G.schedule.trainingXp.perLevel} XP per level + ${G.schedule.trainingXp.flat} (${trainingXp(1)} at level 1, ${trainingXp(20)} at level 20).\n• Odd Jobs: +${G.schedule.oddJobsGold} gold.\n• Day Off: +${G.schedule.dayOffMorale} Morale.\n\n`
+    + `• Recover: ${G.schedule.recoverMultiplier}× Health recovery.\n• Training: ${G.schedule.trainingXp.perLevel} XP per level + ${G.schedule.trainingXp.flat} (${trainingXp(1)} at level 1, ${trainingXp(20)} at level 20).\n• Odd Jobs: ${pct(G.schedule.oddJobsShare)} of a day of Training's XP, in gold (${oddJobsGold(1)} at level 1, ${oddJobsGold(20)} at level 20).\n• Day Off: +${G.schedule.dayOffMorale} Morale.\n\n`
+    + `Slaves below ${S.workObedience} Obedience can't do Odd Jobs or mind the Marketplace stall: they take their usual Day Off or Recover instead until their Obedience is back up.\n\n`
     + `A schedule you set stays until you change it, except Recover: once Health is full they go back to Day Off. Unscheduled members take a Day Off, unless their Health would take longer to heal than their Morale takes to fill on Day Off: then they Recover. Benched members (not in the lineup) follow it too.`);
   add('City Life', 'Food and Lodging Expectations',
     `Each member you house eats at a food tier and sleeps at a lodging you pick in Manage Party. Each has a quality from 0 to 3. Until you pick, adventurers lodge at ${lodgingName(L.adventurerDefault)} and slaves at ${lodgingName(L.slaveDefault)}.\n\n`
@@ -125,8 +126,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);
   add('Quests & Ranks', 'Loot, Trophies and Bounties',
     `Enemies pay no gold themselves: they drop loot.\n\n`
-    + `• Humans drop the gear they carried, killed or captured. Each piece has a ${Math.round(LOOT.brokenChance * 100)}% chance to be broken: junk worth ${Math.round(LOOT.brokenValueShare * 100)}% of its value.\n`
-    + `• Every other enemy drops a trophy (an ear, a fang...) and a junk item (a pelt, its goblin-made weapon...), each worth (strength per enemy)^${LOOT.value.exponent} / ${LOOT.value.divisor} gold, rounded up, so stronger enemies drop more valuable loot. Junk is worth at least ${LOOT.value.junkMin} gold, since it takes a trip to the Marketplace to sell.\n`
+    + `• Every enemy, killed or captured, drops a trophy (an ear, a fang, a bandit's mask...) and a junk item (a pelt, its goblin-made weapon...), each worth (strength per enemy)^${LOOT.value.exponent} / ${LOOT.value.divisor} gold, rounded up, so stronger enemies drop more valuable loot. Junk is worth at least ${LOOT.value.junkMin} gold, since it takes a trip to the Marketplace to sell.\n`
     + `• Trophies are turned in at the city gate for their value.\n`
     + `• Junk (and spare gear) sells at the Marketplace: put it on the sale list there, and put members on Marketplace duty (Schedule). Each sells ${G.schedule.marketplaceItemsPerDay} items a day from the top of the list, at full value.\n`
     + `• Loot only comes home from a won quest: the battlefield can't be looted until the enemy is driven off. A failed quest still gives XP for the enemies you defeated.\n\n`
@@ -181,7 +181,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('Party Members', 'Relationship',
     `Companions and slaves only, out of 100. Companions: lowers their demands when you renew (up to −${pct(K.renewalDiscountAtMax)} at 100); at 0 they quit at the end of the day (see Failure and deaths). Slaves: drives Obedience.\n\n`
     + `Rises:\n• +${K.relationshipPerQuest} per quest completed together\n• +${C.highMoraleRelationshipPerDay} a day while Morale is above ${C.highMorale}\n\n`
-    + `Falls:\n• −2 per failed quest together\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −5 a day the party can't pay food and lodging\n• −${-K.relationshipUnpaid} per missed payday (companions)\n• −${S.punishRelationship} per Punish (slaves)`);
+    + `Falls:\n• −2 per failed quest together\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −5 a day the party can't pay food and lodging\n• −${-K.relationshipUnpaid} per missed payday (companions)`);
   add('Party Members', 'Protagonist',
     `Your main character's trait: they recover Health ${TRAITS.protagonist.healthRecovery}x as fast and gain ${TRAITS.protagonist.moraleGain}x as much Morale (drinks, days off). Morale losses are unchanged.\n\n`
     + `The main character can't be dismissed or die from 0 Health (they pull through at 1), and they don't complain about food or lodging.`);
@@ -189,19 +189,20 @@ export function glossaryEntries(): GlossaryEntry[] {
   // ---- Slaves -----------------------------------------------------------------------------------
   add('Slaves', 'Slave Value and Tax',
     `A slave's normal market value is ${n(S.priceBase)} + ${S.pricePerLevel} × level × talent gold.\n\n`
-    + `Every slave you own is taxed ${pct(S.weeklyTaxShare)} of that value each payday. If you can't pay a slave's tax, the city seizes them and sells them at the slave market.\n\n`
+    + `Their price (to buy them, and what the market pays for them) drops with their Obedience: −${S.priceObedienceShare}% per point below 100, so a slave at 0 Obedience is ${pct(1 - S.priceObedienceShare)} price.\n\n`
+    + `Every slave you own is taxed ${pct(S.weeklyTaxShare)} of their full value each payday, whatever their Obedience. If you can't pay a slave's tax, the city seizes them and sells them at the slave market.\n\n`
     + `Slaves have no wage and expect only ${FOOD_TIERS[L.slaveExpectedQuality]} food and the stables.`);
-  add('Slaves', 'Obedience and Punishment',
-    `Slaves only, out of 100. Below 100: all battle stats −${G.combat.percentPer5}% per 5 missing. Bought slaves start at ${S.obedienceMarket[0]}–${S.obedienceMarket[1]}, registered prisoners at ${S.obedienceCaptive[0]}–${S.obedienceCaptive[1]}.\n\n`
-    + `Rises:\n• +${S.obedienceChangePerDay} a day while relationship is ${S.obedienceRiseFrom}+\n• +${S.punishObedience} per Punish (once a day; costs ${S.punishRelationship} relationship)\n\n`
-    + `Falls:\n• −${S.obedienceChangePerDay} a day while relationship is below ${S.obedienceFallBelow}\n\n`
-    + `Punishing is a quick boost that drains away again unless the relationship recovers.`);
+  add('Slaves', 'Obedience',
+    `Slaves only, out of 100. Below 100: all battle stats −1% per ${G.combat.obedienceStep} missing, and their price drops (see Slave Value and Tax). Below ${S.workObedience}, they can't do Odd Jobs or mind the Marketplace stall.\n\n`
+    + `Slaves at the market come with an Obedience around 50 (most between 33 and 67, a few near 0 or 100), and keep it when bought. Registered prisoners start at 0.\n\n`
+    + `Each day it moves toward their relationship:\n• ${pct(S.obedienceDriftShare)} of the gap a day, at least ${S.obedienceDriftMin}\n• Never past the relationship\n\n`
+    + `So a slave's Obedience settles where their relationship is: treat them well to make them obedient.`);
   add('Slaves', 'Prisoners and the City Gate',
     `Human enemies who surrender are taken prisoner if you win. The city gate won't let them in until each one is registered:\n\n`
-    + `• Turned in for a bounty (${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth), or\n• Registered as your slave (if the party has room) for a fee of their market value minus the bounty.\n\n`
+    + `• Turned in for a bounty (${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth), or\n• Registered as your slave (if the party has room) for a fee of their price at 0 Obedience (half their value) minus the bounty. They start at 0 Obedience.\n\n`
     + `So enslaving a prisoner costs what buying them at a normal market would, minus the bounty you give up.`);
   add('Slaves', 'The Slave Market',
-    `Prices are each slave's value times a price index that drifts daily and follows supply: short stock raises it, a glut lowers it (${pct(G.market.priceIndex[0])}–${pct(G.market.priceIndex[1])} of usual). Shipments arrive twice a week; the screen shows the next one.\n\n`
+    `Prices are each slave's price at their Obedience times a price index that drifts daily and follows supply: short stock raises it, a glut lowers it (${pct(G.market.priceIndex[0])}–${pct(G.market.priceIndex[1])} of usual). Shipments arrive twice a week; the screen shows the next one.\n\n`
     + `The market buys your slaves for ${pct(S.sellBackShare)} of the current price. It doesn't buy prisoners.`);
 
   // ---- Battle -----------------------------------------------------------------------------------
@@ -258,7 +259,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('Battle', 'Equipment',
     `Every Adventurer has a weapon and a body armor. Each piece adds base stats, then multiplies the total by its modifiers. Quality multiplies the base stats: Crude x1, Common x2, Fine x4, Masterwork x7.\n\n`
     + `• Weapons set the Basic Attack's range and add one skill: Magic Bolt (Staff, Crystal), Circle Swing (Greatsword, Spear), Shield Slam (shields), Switch Mode (bows), Quick Attack or Swap to Hand Bow (daggers).\n• Bows hit for less than melee weapons (Direct 80%, Indirect 60%; Melee 70% Longbow, 90% Shortbow) but reach much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: x0.6 P.Atk. No Armor: x0.6 Defense.\n\n`
-    + `The Smithy (Outer City) sells Common gear and makes Fine (5 days) and Masterwork (25 days) gear to order, up to 3 orders at a time.\n\n`
+    + `The Smithy (Outer City) sells Crude and Common gear and makes Fine (5 days) and Masterwork (25 days) gear to order, 3 at a time.\n\n`
     + `Manage Party > Equipment swaps gear with the party's stash. Mercenaries use their own. A companion keeps the gear they brought: swapped out, it goes into their own pack (the party can't take it), and they put it back on when they leave, handing back what the party gave them; a slave who is sold leaves everything with the party.`);
   add('Battle', 'Engagement',
     `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can't move, and you can only attack your opponent (and heal or cleanse yourself).\n\n`

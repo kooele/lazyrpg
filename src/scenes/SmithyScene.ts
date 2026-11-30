@@ -4,11 +4,11 @@ import { GUILD } from '../data/guild';
 import type { GearKind } from '../data/types';
 import { gearName, gearStatLines, gearTooltip } from '../game/gear';
 import { markDirty, requireState, session } from '../game/session';
-import { buyGear, buyPrice, cancelOrder, inProgress, orderDays, orderEtas, orderGear, orderOptions } from '../game/smithy';
+import { bestBuyQuality, buyGear, buyOptions, cancelOrder, inProgress, orderDays, orderEtas, orderGear, orderOptions } from '../game/smithy';
 import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, confirmDialog, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
 
-/** The Smithy: buy Common weapons and armor on the spot, or order Fine and Masterwork pieces (paid up front, made in turn). */
+/** The Smithy: buy Crude and Common weapons and armor on the spot, or order Fine and Masterwork pieces (paid up front, made in turn). */
 export class SmithyScene extends Phaser.Scene {
   private pick: { kind: GearKind; type: string } = { kind: 'weapon', type: WEAPON_TYPES[0] };
   private tip!: Tooltip;
@@ -33,7 +33,7 @@ export class SmithyScene extends Phaser.Scene {
     cityHeader(this, state, 'Smithy');
     this.tip = new Tooltip(this, 300);
     button(this, WIDTH - 176, 74, 160, 34, `Back to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 14 });
-    text(this, 20, 82, `${QUALITIES[SMITHY.buyQuality].name} gear on the spot, or better made to order · works on ${SMITHY.workers} orders at a time`, { fontSize: '12px', color: COLORS.dim });
+    text(this, 20, 82, `${buyOptions().map((o) => QUALITIES[o.quality].name).join(' and ')} gear on the spot, or better made to order · works on ${SMITHY.workers} orders at a time`, { fontSize: '12px', color: COLORS.dim });
     this.catalog();
     this.details();
     this.orders();
@@ -49,7 +49,7 @@ export class SmithyScene extends Phaser.Scene {
       this.render();
     }, {
       selected: this.pick.kind === kind && this.pick.type === type, fontSize: 12,
-      onHover: () => this.tip.show(gearTooltip(kind, type, SMITHY.buyQuality)), onOut: () => this.tip.hide(),
+      onHover: () => this.tip.show(gearTooltip(kind, type, bestBuyQuality())), onOut: () => this.tip.hide(),
     });
     WEAPON_TYPES.forEach((id, i) => pickButton('weapon', id, WEAPONS[id].name, 28 + (i % 2) * 138, 142 + Math.floor(i / 2) * 32));
     const ay = 142 + Math.ceil(WEAPON_TYPES.length / 2) * 32 + 12;
@@ -77,7 +77,7 @@ export class SmithyScene extends Phaser.Scene {
     const mods = gearStatLines(def)[1];
     text(this, X + 12, y, mods, { fontSize: '12px', wordWrap: { width: 296 } });
     y += 22;
-    const rows = [{ quality: SMITHY.buyQuality, price: buyPrice(), days: 0 }, ...orderOptions()];
+    const rows = [...buyOptions().map((o) => ({ ...o, days: 0 })), ...orderOptions()];
     for (const r of rows) {
       const q = QUALITIES[r.quality];
       const base = gearStatLines(def, r.quality)[0].replace(/^Base: /, '');
@@ -97,7 +97,7 @@ export class SmithyScene extends Phaser.Scene {
     const state = requireState();
     const name = gearName({ type, quality }, kind);
     if (!days) {
-      const err = buyGear(state, kind, type);
+      const err = buyGear(state, kind, type, quality);
       if (err) return toast(this, err, COLORS.bad);
       markDirty();
       this.render();

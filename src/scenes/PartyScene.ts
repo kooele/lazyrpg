@@ -1,16 +1,16 @@
 import Phaser from 'phaser';
 import { penLine, statText } from '../game/battle';
 import { MAX_PARTY_SIZE, SKILLS, xpToNext } from '../data/content';
-import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQuality, isResidence, type Activity, type CityLodging, type FoodTier, trainingXp } from '../data/guild';
+import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQuality, isResidence, type Activity, type CityLodging, type FoodTier, oddJobsGold, trainingXp } from '../data/guild';
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
 import { benchMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseCompanion, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, tabLabel, tabOwed } from '../game/city';
 import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
-  obediencePenalty, traitFactor,
+  isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
 } from '../game/condition';
-import { canFight, daysLeft, isCompanion, isHoused, isSlave, leaveParty, proratedWages, punishSlave, releaseCost, slaveTax, slaveValue } from '../game/contracts';
+import { canFight, daysLeft, driftObedience, isCompanion, isHoused, isSlave, leaveParty, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberStatus } from '../ui/hud';
@@ -229,7 +229,7 @@ export class PartyScene extends Phaser.Scene {
       // A grip: rows can be dragged into the lineup slots, or up and down to reorder the roster.
       row.add(text(this, 300, ROW_H / 2, '⋮⋮', { fontSize: '14px', color: COLORS.dim }).setOrigin(1, 0.5));
       const pen = Math.round(combatPenalty(c) * 100);
-      const obey = isSlave(c) ? ` · Obd ${c.contract.obedience}` : '';
+      const obey = isSlave(c) ? ` · Obd ${Math.floor(c.contract.obedience)}` : '';
       const cond = `${isInjured(c) ? `Hurt ${healthOf(c)}` : 'Healthy'} · Mor ${moraleOf(c)}${obey}${pen ? ` · -${pen}%` : ''} · ${ACTIVITY_INFO[activityOf(state, c)].name}`;
       const low = moraleOf(c) < GUILD.condition.lowMorale;
       row.add(text(this, 58, 40, cond, { fontSize: '11px', color: isInjured(c) || low ? COLORS.bad : COLORS.dim }));
@@ -272,8 +272,9 @@ export class PartyScene extends Phaser.Scene {
     let penY = 144;
     if (isSlave(c)) {
       const ob = c.contract.obedience;
-      const trend = obedienceTrend(c.contract.relationship);
-      bar(144, 'Obedience', ob, 0x9fb7d8, ob < 50 || trend.startsWith('-'), '', () => this.obedienceTip(c), trend);
+      const trend = obedienceTrend(ob, c.contract.relationship);
+      const unruly = ob < GUILD.slave.workObedience;
+      bar(144, 'Obedience', Math.floor(ob), 0x9fb7d8, ob < 50 || trend.startsWith('-'), unruly ? 'Unruly' : '', () => this.obedienceTip(c), trend);
       penY = 172;
     }
     const pen = combatPenalty(c);
@@ -323,7 +324,7 @@ export class PartyScene extends Phaser.Scene {
     } else if (k.type === 'mercenary') {
       lines.push(`Paid ${k.fee} gold up front; takes more from the reward if ${k.cutPct}% of it is worth more.`, 'Leaves after the next quest, win or lose. Finds their own food.');
     } else if (k.type === 'slave') {
-      lines.push(`Market value ${Math.round(slaveValue(c))} gold · property tax ${slaveTax(c)} gold a week (paid on payday). No wages.`, 'The party pays their food (set below) and lodging.');
+      lines.push(`Market value ${Math.round(slavePrice(c, k.obedience))} gold (${Math.round(slaveValue(c))} if fully obedient) · tax ${slaveTax(c)} gold a week. No wages.`, 'The party pays their food (set below) and lodging.');
     } else if (isCompanion(c)) {
       const left = daysLeft(c.contract, state.day);
       lines.push(
@@ -454,15 +455,6 @@ export class PartyScene extends Phaser.Scene {
         this.render();
         toast(this, `Sold for ${gold} gold.`);
       }, 'Sell'), { fontSize: 14 });
-      const punished = isSlave(c) && c.contract.punishedDay === state.day;
-      button(this, AX + 106, by, 110, 44, 'Punish', () => confirmDialog(this,
-        `Punish ${c.name}?\nObedience +${GUILD.slave.punishObedience}, relationship -${GUILD.slave.punishRelationship}.\nObedience will drift back down while relationship stays below ${GUILD.slave.obedienceFallBelow}.`, () => {
-          const err = punishSlave(c, state.day);
-          if (err) return toast(this, err, COLORS.bad);
-          markDirty();
-          this.render();
-        }, 'Punish'), { fontSize: 14, enabled: !punished });
-      if (punished) text(this, AX + 106, by - 18, 'Punished today.', { fontSize: '11px', color: COLORS.dim });
     } else if (k?.type === 'mercenary') {
       button(this, AX + 106, by, 110, 44, 'Dismiss', () => confirmDialog(this, `Dismiss ${c.name}? No refund.`, () => {
         leaveParty(state, c);
@@ -538,7 +530,7 @@ export class PartyScene extends Phaser.Scene {
     const bonded = c.contract?.type === 'companion' || c.contract?.type === 'slave';
     const lines = [
       `Morale ${moraleOf(c)}/100`,
-      `Below 100: all battle stats -${GUILD.combat.percentPer5}% per 5 missing${moralePenalty(c) ? ` (now -${Math.round(moralePenalty(c) * 100)}%)` : ''}.`,
+      `Below 100: all battle stats -1% per ${GUILD.combat.moraleStep} missing${moralePenalty(c) ? ` (now -${Math.round(moralePenalty(c) * 100)}%)` : ''}.`,
     ];
     if (bonded) lines.push(`Above ${C.highMorale}: +${C.highMoraleRelationshipPerDay} relationship a day. Below ${C.lowMorale}: -${C.lowMoraleRelationshipPerDay} a day.`);
     lines.push(c.contract?.type === 'main' ? 'At 0: nothing; you never leave.' : `At 0: they leave the party (renown -${quitRenown(c)}).`);
@@ -584,7 +576,7 @@ export class PartyScene extends Phaser.Scene {
         `At 0: they quit at the end of the day (renown -${quitRenown(c)}).`,
       );
     } else {
-      lines.push(`Drives Obedience: ${S.obedienceRiseFrom}+ raises it, below ${S.obedienceFallBelow} lowers it.`);
+      lines.push(`Drives Obedience: each day it moves ${Math.round(S.obedienceDriftShare * 100)}% of the way toward the relationship.`);
     }
     lines.push(
       'Rises:',
@@ -596,22 +588,22 @@ export class PartyScene extends Phaser.Scene {
     );
     if (isHoused(c)) lines.push('• -5 a day the party can\'t pay food and lodging');
     if (k.type === 'companion') lines.push(`• ${GUILD.companion.relationshipUnpaid} per missed payday`);
-    else lines.push(`• -${S.punishRelationship} per Punish`);
     return lines.join('\n');
   }
 
   private obedienceTip(c: Character): string {
     if (!isSlave(c)) return '';
     const S = GUILD.slave;
+    const ob = c.contract.obedience;
+    const rel = Math.round(c.contract.relationship);
+    const trend = obedienceTrend(ob, c.contract.relationship);
     return [
-      `Obedience ${Math.round(c.contract.obedience)}/100 (slaves only)`,
-      `Below 100: all battle stats -${GUILD.combat.percentPer5}% per 5 missing${obediencePenalty(c) ? ` (now -${Math.round(obediencePenalty(c) * 100)}%)` : ''}.`,
-      `Starts at ${S.obedienceMarket[0]}-${S.obedienceMarket[1]} for bought slaves, ${S.obedienceCaptive[0]}-${S.obedienceCaptive[1]} for registered prisoners.`,
-      'Rises:',
-      `• +${S.obedienceChangePerDay} a day while relationship is ${S.obedienceRiseFrom}+ (now ${Math.round(c.contract.relationship)})`,
-      `• +${S.punishObedience} per Punish (once a day; costs ${S.punishRelationship} relationship)`,
-      'Falls:',
-      `• -${S.obedienceChangePerDay} a day while relationship is below ${S.obedienceFallBelow}`,
+      `Obedience ${formatObedience(ob)}/100 (slaves only)`,
+      `Below 100: all battle stats -1% per ${GUILD.combat.obedienceStep} missing${obediencePenalty(c) ? ` (now -${Math.round(obediencePenalty(c) * 100)}%)` : ''}.`,
+      `Price: -${S.priceObedienceShare}% per point below 100 (half price at 0).`,
+      `Below ${S.workObedience}: won't do Odd Jobs or mind the Marketplace stall.`,
+      `Each day it moves ${Math.round(S.obedienceDriftShare * 100)}% of the way toward the relationship (at least ${S.obedienceDriftMin}).`,
+      trend ? `• Now ${trend} a day, toward relationship ${rel}` : `• Steady: at their relationship (${rel})`,
     ].join('\n');
   }
 }
@@ -638,7 +630,8 @@ function activityEffect(c: Character, a: Activity): string {
   const S = GUILD.schedule;
   if (a === 'recover') return `+${S.recoverMultiplier * GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery')} Health a Day (instead of +${GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery')})`;
   if (a === 'training') return `+${trainingXp(c.level)} XP a Day`;
-  if (a === 'oddJobs') return `+${S.oddJobsGold} Gold a Day`;
+  if (isWork(a) && !obedientEnoughToWork(c)) return `Needs ${GUILD.slave.workObedience} Obedience`;
+  if (a === 'oddJobs') return `+${oddJobsGold(c.level)} Gold a Day`;
   if (a === 'marketplace') return canDoActivity(c, a) ? `Sells ${S.marketplaceItemsPerDay} Items a Day` : 'Not for Mercenaries';
   return `+${S.dayOffMorale * traitFactor(c, 'moraleGain')} Morale a Day`;
 }
@@ -659,8 +652,11 @@ function lodgingLabel(state: GameState, where: CityLodging): string {
   return `${GUILD.inns[where].name} · ${lodgingPrice(where)}g`;
 }
 
-/** A slave's daily Obedience change from their relationship, as "+x" / "-x" ('' when steady). */
-function obedienceTrend(rel: number): string {
-  const S = GUILD.slave;
-  return rel >= S.obedienceRiseFrom ? `+${S.obedienceChangePerDay}` : rel < S.obedienceFallBelow ? `-${S.obedienceChangePerDay}` : '';
+/** Obedience to at most 2 decimals (it moves in quarter points): "47", "47.25". */
+const formatObedience = (v: number) => String(Math.round(v * 100) / 100);
+
+/** A slave's Obedience change tomorrow (driftObedience), as "+x" / "-x" ('' when steady). */
+function obedienceTrend(obedience: number, rel: number): string {
+  const d = driftObedience(obedience, rel) - obedience;
+  return d > 0 ? `+${formatObedience(d)}` : d < 0 ? `-${formatObedience(-d)}` : '';
 }
