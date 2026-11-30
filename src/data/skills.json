@@ -705,7 +705,7 @@
 
   "passives": {
     "levels": [7, 14, 21],
-    "skills": ["fighting_spirit", "tooth_for_tooth", "scout", "spellblade", "mana_core", "assassin", "berserk", "serial", "soul_reaper", "mana_burn", "iron_will"]
+    "skills": ["fighting_spirit", "tooth_for_tooth", "iron_will", "scout", "assassin", "berserk", "serial", "soul_reaper", "spellblade", "mana_core", "mana_burn"]
   },
 
   "skillTabs": [
@@ -717,9 +717,9 @@
     { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "flux", "quick_cast", "explosion_spell"] },
     { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "firestorm", "blizzard", "lightning_strike"] },
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "emergency_heal", "smite", "soul_ignition", "revelation"] },
-    { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["engage", "charge", "tough_it_out", "blitz", "heroic_leap"] },
+    { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "tough_it_out", "blitz", "heroic_leap"] },
     { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "sucker_punch", "brutal_strike"] },
-    { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["shadow_step", "stealth", "backstab", "flicker_strike", "hit_and_run", "life_risking_strike"] },
+    { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["stealth", "shadow_step", "backstab", "flicker_strike", "hit_and_run", "life_risking_strike"] },
     { "id": "weapon_master", "name": "Weapon Master", "tab": "warrior", "skills": ["double_strike", "execute", "power_strike", "in_the_zone"] }
   ]
 }
