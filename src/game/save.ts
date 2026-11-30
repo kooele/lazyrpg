@@ -227,8 +227,8 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
       passives.push(s as string);
     }
   }
-  // Older saves learned passives in the skill trees (for a skill point): they move to the Passives tab while there are
-  // slots for them; the rest are unlearned. Either way the skill point comes back.
+  // Older saves learned passives in the skill trees: they move to the Passives tab (keeping their skill point) while
+  // there are slots for them; the rest are unlearned, refunding the point.
   for (let i = skills.length - 1; i >= 0; i--) {
     const s = skills[i];
     if (typeof s !== 'string' || !PASSIVE_SKILLS.includes(s)) continue;
@@ -247,8 +247,9 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
   skills.splice(0, skills.length, ...skills.filter((s) => SKILLS[s as string].level <= (level as number)));
   const points = skillPointsForLevel(level as number);
   const body = r.body === undefined ? undefined : validateBody(r.body, `${path}.body`);
-  const spent = skills.length + Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0);
-  if (spent > points) bad(`${path}.skillIds`, `${skills.length} skills + ${spent - skills.length} Body investments use ${spent} skill points, but level ${level} has ${points}`);
+  const bodySpent = Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0);
+  const spent = skills.length + passives.length + bodySpent;
+  if (spent > points) bad(`${path}.skillIds`, `${skills.length} skills + ${passives.length} passives + ${bodySpent} Body investments use ${spent} skill points, but level ${level} has ${points}`);
   // Body ranks above the level's cap (a rule added later) are refunded.
   for (const k of Object.keys(body ?? {}) as StatKey[]) body![k] = Math.min(body![k]!, maxBodyRank(level as number));
   const a = obj(appearance, `${path}.appearance`);

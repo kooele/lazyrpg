@@ -238,7 +238,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `Firestorm, Blizzard and Rain cover the ground for a few turns, and an Explosion (Burn's 3rd stack) leaves 2 turns of Burning Ground under its target.\n\n`
     + `• A tile holds one of these at a time: a new one replaces the old there.\n• Firestorm, Blizzard and Burning Ground hit anyone who enters or ends a turn on them.\n• Rain acts on everyone: −25% P.Atk and M.Atk while standing in it (not after leaving), and walking in adds a Chilled stack (if chilled) and removes a Burn stack.\n• Draft fans the flames: fire on the tiles it hits spreads 1.5 tiles around, with the same turns left.`);
   add('Battle', 'Passive Skills',
-    `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. They cost no skill points.\n\n`
+    `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. Each costs a skill point.\n\n`
     + `• Fighting Spirit: a free 50% basic attack whenever you become engaged.\n`
     + `• Tooth for Tooth: a free 50% basic attack back when your engaged opponent attacks you.\n`
     + `• Scout: Stealthed from the start of each battle until you attack; +2 Vision and +4 Movement while Stealthed.\n`

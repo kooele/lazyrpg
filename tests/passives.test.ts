@@ -1,10 +1,10 @@
-// Passive skills: their own tab with a slot at levels 7, 14 and 21 (no skill points), and what each one does.
+// Passive skills: their own tab with a slot at levels 7, 14 and 21 (a skill point each), and what each one does.
 import { describe, expect, it } from 'vitest';
 import { ARMORS, PASSIVE_LEVELS, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPONS, passiveSlotsForLevel } from '../src/data/content';
 import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
 import { Battle, makeUnit, type Team } from '../src/game/battle';
-import { allSkills, createCharacter, makeRng, sanitizeLoadout } from '../src/game/character';
+import { allSkills, createCharacter, freePoints, makeRng, pointsUsed, sanitizeLoadout, skillPoints } from '../src/game/character';
 import { healthLoss, injuryRatio } from '../src/game/condition';
 import { newCampaign } from '../src/game/city';
 import type { BattleMap, Point, Terrain } from '../src/game/grid';
@@ -45,18 +45,25 @@ describe('passive slots', () => {
     expect(PASSIVE_SKILLS).toEqual(expect.arrayContaining(['scout', 'mana_core', 'assassin', 'berserk', 'serial', 'soul_reaper', 'mana_burn', 'iron_will']));
   });
 
-  it('one slot at each of levels 7, 14 and 21; only that many passives are in effect, and they cost no skill points', () => {
+  it('one slot at each of levels 7, 14 and 21; only that many passives are in effect, and each costs a skill point', () => {
     expect([1, 6, 7, 13, 14, 20, 21, 30].map(passiveSlotsForLevel)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
     const c = hero('sword_shield', ['berserk', 'serial', 'scout', 'iron_will'], 14);
     expect(allSkills(c).filter((id) => SKILLS[id].target === 'passive')).toEqual(['berserk', 'serial']);
     sanitizeLoadout(c);
     expect(c.passiveIds).toEqual(['berserk', 'serial']);
+    expect(pointsUsed(c)).toBe(2);
+    expect(freePoints(c)).toBe(skillPoints(c) - 2);
+    // No points left for a passive: it's dropped (tree skills keep theirs).
+    const full = hero('sword_shield', ['berserk'], 7, ['kick', 'engage', 'charge', 'tough_it_out', 'blitz', 'heroic_leap', 'pocket_sand', 'sucker_punch']);
+    sanitizeLoadout(full);
+    expect(full.skillIds.length).toBe(8);
+    expect(full.passiveIds).toBeUndefined();
     c.level = 6;
     sanitizeLoadout(c);
     expect(c.passiveIds).toBeUndefined();
   });
 
-  it('older saves: passives learned in the trees move to the Passives tab (while slots last) and refund their point', () => {
+  it('older saves: passives learned in the trees move to the Passives tab (keeping their point) while slots last', () => {
     const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
     const main = s.party[0];
     main.level = 7;
@@ -66,11 +73,14 @@ describe('passive slots', () => {
     const loaded = r.state.party[0];
     expect(loaded.skillIds).toEqual(['kick']);
     expect(loaded.passiveIds).toEqual(['fighting_spirit']);
+    expect(pointsUsed(loaded)).toBe(2); // Scout had no slot: unlearned, its point back
   });
 
   it('reference builds fill their passive slots by level', () => {
     expect(buildCharacter('guardian', 6, 'C', 'common').passiveIds).toBeUndefined();
-    expect(buildCharacter('guardian', 14, 'C', 'common').passiveIds).toEqual(['fighting_spirit', 'tooth_for_tooth']);
+    const g = buildCharacter('guardian', 14, 'C', 'common');
+    expect(g.passiveIds).toEqual(['fighting_spirit', 'tooth_for_tooth']);
+    expect(pointsUsed(g)).toBe(skillPoints(g));
   });
 });
 

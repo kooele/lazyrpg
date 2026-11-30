@@ -134,7 +134,10 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
   const others = SKILL_TREES.filter((t) => t.tab !== tab).flatMap((t) => t.skills).filter(open);
   const pool = [...shuffle(preferred, rng), ...shuffle(others, rng)];
   // Points: mostly skills, now and then a Body investment in a stat that suits the build.
-  const points = skillPointsForLevel(level);
+  // A random passive for each slot their level has opened (a skill point each).
+  const slots = passiveSlotsForLevel(level);
+  const passiveIds = slots ? shuffle(PASSIVE_SKILLS, rng).slice(0, slots) : [];
+  const points = skillPointsForLevel(level) - passiveIds.length;
   const skillIds: string[] = [];
   const body: BodyInvestment = {};
   const favored = bodyStats().filter((k) => (tab === 'mage' ? ['mAtk', 'mana', 'health'] : ['pAtk', 'health', 'defense']).includes(k));
@@ -150,9 +153,6 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
       body[k] = (body[k] ?? 0) + 1;
     }
   }
-  // A random passive for each slot their level has opened.
-  const slots = passiveSlotsForLevel(level);
-  const passiveIds = slots ? shuffle(PASSIVE_SKILLS, rng).slice(0, slots) : [];
   // Each piece rolled once: Masterwork, Fine or Common with chances growing per level, else Crude (adventurerGear).
   const quality = () => rollGearQuality(ADVENTURER_GEAR.chancePerLevel, level, rng());
   return {

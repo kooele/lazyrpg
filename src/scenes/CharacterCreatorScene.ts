@@ -491,14 +491,14 @@ export class CharacterCreatorScene extends Phaser.Scene {
     }
   }
 
-  /** The Passives tab: one passive per slot (a slot opens at each of PASSIVE_LEVELS). Passives cost no skill points. */
+  /** The Passives tab: one passive per slot (a slot opens at each of PASSIVE_LEVELS), a skill point each. */
   private passiveTab(L: Phaser.GameObjects.Container): void {
     const d = this.draft;
     const slots = passiveSlots(d);
     const picked = d.passiveIds ?? [];
     const next = PASSIVE_LEVELS.find((l) => l > d.level);
     L.add(text(this, 330, 126, `Passive Slots  ${picked.length}/${slots}`, { fontSize: '14px', color: slots > picked.length ? COLORS.gold : COLORS.dim }));
-    L.add(text(this, 330, 146, `One slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}${next ? ` (next at level ${next})` : ''}. Passives cost no skill points.`, {
+    L.add(text(this, 330, 146, `One slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}${next ? ` (next at level ${next})` : ''}. Each costs a skill point.`, {
       fontSize: '12px', color: COLORS.dim, wordWrap: { width: 290 },
     }));
     let ty = 184;
@@ -507,7 +507,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const s = SKILLS[sid];
       const on = picked.includes(sid);
       L.add(button(this, 330, ty, 290, rowH - 4, `${on ? '✔ ' : ''}${s.name}`, () => this.togglePassive(sid), {
-        selected: on, enabled: on || slots > 0, fontSize: rowH < 30 ? 13 : 14, onHover: () => this.showDetail(s),
+        selected: on, enabled: on || (slots > picked.length && freePoints(d) > 0), fontSize: rowH < 30 ? 13 : 14, onHover: () => this.showDetail(s),
       }));
       ty += rowH;
     }
@@ -520,6 +520,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (picked.includes(id)) d.passiveIds = picked.filter((s) => s !== id);
     else if (!slots) return toast(this, `The first passive slot opens at level ${PASSIVE_LEVELS[0]}.`, COLORS.bad);
     else if (picked.length >= slots) return toast(this, `All ${slots} passive slot${slots === 1 ? ' is' : 's are'} in use. Remove a passive first.`, COLORS.bad);
+    else if (freePoints(d) <= 0) return toast(this, 'No skill points left. Unlearn a skill or a Body point first.', COLORS.bad);
     else d.passiveIds = [...picked, id];
     if (!d.passiveIds?.length) delete d.passiveIds;
     this.render();
@@ -601,12 +602,13 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
   }
 
-  /** Unlearn every tree skill and refund every Body point. */
+  /** Unlearn every tree skill and passive, and refund every Body point. */
   private resetPoints(): void {
     const d = this.draft;
     const n = pointsUsed(d);
     if (!n) return;
     d.skillIds = [];
+    delete d.passiveIds;
     delete d.body;
     toast(this, `Reset: ${n} skill point${n === 1 ? '' : 's'} back to spend.`, COLORS.good);
     this.render();

@@ -38,8 +38,8 @@ export const bodyGain = (k: StatKey) => STAT_CONFIG.growthPerLevel[k] * 2;
 
 export const bodyPoints = (c: Pick<Character, 'body'>) => Object.values(c.body ?? {}).reduce((s: number, n) => s + (n ?? 0), 0);
 
-/** Skill points spent: one per tree skill, one per Body investment. */
-export const pointsUsed = (c: Character) => c.skillIds.length + bodyPoints(c);
+/** Skill points spent: one per tree skill, one per passive, one per Body investment. */
+export const pointsUsed = (c: Character) => c.skillIds.length + (c.passiveIds?.length ?? 0) + bodyPoints(c);
 export const freePoints = (c: Character) => skillPoints(c) - pointsUsed(c);
 
 /** Stat bonuses from Body investments. */
@@ -209,7 +209,9 @@ export function sanitizeLoadout(c: Character): void {
   c.weapon = validGear(c.weapon, 'weapon');
   c.armor = validGear(c.armor, 'armor');
   c.skillIds = [...new Set(c.skillIds)].filter((s) => TREE_SKILLS.includes(s) && isUnlocked(c, s)).slice(0, skillPoints(c));
-  const passives = [...new Set(c.passiveIds ?? [])].filter((s) => PASSIVE_SKILLS.includes(s)).slice(0, passiveSlots(c));
+  // Passives: up to the level's slots, and the skill points tree skills leave.
+  const passives = [...new Set(c.passiveIds ?? [])].filter((s) => PASSIVE_SKILLS.includes(s))
+    .slice(0, Math.min(passiveSlots(c), skillPoints(c) - c.skillIds.length));
   if (passives.length) c.passiveIds = passives;
   else delete c.passiveIds;
   // Body investments above the level's rank cap are refunded.

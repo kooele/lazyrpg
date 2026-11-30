@@ -84,6 +84,10 @@ export function buildCharacter(buildId: string, level: number, talent: Talent | 
   const b = BUILDS[buildId];
   if (!b) throw new Error(`Unknown build ${buildId}`);
   let points = skillPointsForLevel(level);
+  // Passives first (a skill point each, one per slot the level has opened).
+  for (const id of b.passives) if (!PASSIVE_SKILLS.includes(id)) throw new Error(`Build ${buildId}: ${id} is not a passive`);
+  const passiveIds = b.passives.slice(0, passiveSlotsForLevel(level));
+  points -= passiveIds.length;
   const skillIds: string[] = [];
   for (const id of b.skills) {
     if (points <= 0) break;
@@ -100,8 +104,6 @@ export function buildCharacter(buildId: string, level: number, talent: Talent | 
     body[k] = (body[k] ?? 0) + 1;
     points--;
   }
-  for (const id of b.passives) if (!PASSIVE_SKILLS.includes(id)) throw new Error(`Build ${buildId}: ${id} is not a passive`);
-  const passiveIds = b.passives.slice(0, passiveSlotsForLevel(level));
   serial++;
   return {
     id: `sim${serial}`,
