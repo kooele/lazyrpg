@@ -3,14 +3,14 @@ import { MAX_PARTY_SIZE, SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import type { FreeAdventurer, Quest } from '../data/types';
-import { acceptQuest, canTakeQuest, lineupMembers, toggleLineup } from '../game/city';
-import { joinParty, mercenaryRates, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
+import { acceptQuest, canTakeQuest, lineupMembers } from '../game/city';
+import { companionDemand, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { SKULL_TIER, dangerRating, expectedEnemies, payRating } from '../game/board';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { ART_H, COLORS, HEIGHT, MONSTER_W, ScrollList, WIDTH, bakeGraphics, button, monsterKey, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
+import { ART_H, COLORS, HEIGHT, MONSTER_W, ScrollList, WIDTH, bakeGraphics, button, monsterKey, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 
 type Tab = 'board' | 'hall' | 'ranks' | 'news';
@@ -260,13 +260,14 @@ export class GuildScene extends Phaser.Scene {
     return c;
   }
 
-  // ---- guild hall: mercenaries and companions -------------------------------------------------------
+  // ---- guild hall: contracts -----------------------------------------------------------------------
 
   private hall(): void {
     const state = requireState();
-    const fee = (a: FreeAdventurer) => mercenaryRates(a.character.level, a.greed, talentPriceFactor(a.character)).fee;
-    const pool = sortPeople(state.guild.pool, (a) => a.character, fee, this.hallSort.key, this.hallSort.dir);
-    text(this, 20, 118, `Free adventurers in the hall: ${pool.length}.  Hire one as a mercenary for your next quest, or negotiate a companion contract.`, {
+    // Cost: what they're worth a week on the shortest term (before any renown premium).
+    const worth = (a: FreeAdventurer) => companionDemand(a.character.level, a.greed, GUILD.companion.terms[0], 0, talentPriceFactor(a.character));
+    const pool = sortPeople(state.guild.pool, (a) => a.character, worth, this.hallSort.key, this.hallSort.dir);
+    text(this, 20, 118, `Free adventurers in the hall: ${pool.length}.  Negotiate a contract to sign one to your party.`, {
       fontSize: '13px', wordWrap: { width: 920 },
     });
     text(this, 20, 138, `Your Party: ${state.party.length}/${GUILD.maxRoster} Members · ${state.gold} Gold`, { fontSize: '12px', color: COLORS.dim });
@@ -293,37 +294,16 @@ export class GuildScene extends Phaser.Scene {
     row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}`, { fontSize: '13px', color: COLORS.gold }));
     row.add(talentTag(this, 64, 47, c, { fontSize: 11, overall: false, sep: '   ' }));
     row.add(fittedList(this, 64, 64, c.skillIds.map((s) => SKILLS[s].name), 1, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 316 } }, undefined, 'No Tree Skills Yet'));
-    const rates = mercenaryRates(c.level, a.greed, talentPriceFactor(c));
-    row.add(text(this, 392, 8, 'Mercenary (next quest only)', { fontSize: '12px', color: COLORS.dim }));
-    row.add(button(this, 392, 28, 248, 32, `Hire: ${rates.fee}g or ${rates.cutPct}%, Whichever Is More`, () => this.hireMerc(a, rates.fee, rates.cutPct), {
-      fontSize: 12, enabled: state.gold >= rates.fee,
-    }));
-    row.add(text(this, 392, 64, 'Fee paid now; a bigger cut is taken from the reward.', { fontSize: '11px', color: COLORS.dim }));
-    row.add(text(this, 668, 8, 'Companion (permanent)', { fontSize: '12px', color: COLORS.dim }));
+    row.add(text(this, 392, 8, 'Contract', { fontSize: '12px', color: COLORS.dim }));
     const sulking = a.refusedUntil > state.day;
     const premium = renownPremium(c.level, state.renown);
     const label = premium === null ? `Needs ${renownRequired(c.level)} Renown` : sulking ? `Won't Talk Until Day ${a.refusedUntil}` : 'Negotiate a Contract';
-    row.add(button(this, 668, 28, 220, 32, label, () => {
+    row.add(button(this, 392, 28, 248, 32, label, () => {
       if (rosterFull(state)) return toast(this, `Your party is full (${GUILD.maxRoster}).`, COLORS.bad);
       this.scene.start('Negotiate', { mode: 'hire', id: c.id });
     }, { fontSize: 12, enabled: !sulking && premium !== null }));
-    if (premium) row.add(text(this, 668, 64, `Asks +${Math.round(premium * 100)}% (low renown for them)`, { fontSize: '11px', color: COLORS.dim }));
+    if (premium) row.add(text(this, 392, 64, `Asks +${Math.round(premium * 100)}% (low renown for them)`, { fontSize: '11px', color: COLORS.dim }));
     return { obj: row, height: 84 };
-  }
-
-  private hireMerc(a: FreeAdventurer, fee: number, cutPct: number): void {
-    const state = requireState();
-    if (rosterFull(state)) return toast(this, `Your party is full (${GUILD.maxRoster}).`, COLORS.bad);
-    const msg = `Hire ${a.character.name} (Lv ${a.character.level})?\nPaid the larger of ${fee} gold (now) and ${cutPct}% of the reward.\nMercenaries leave after the next quest.`;
-    confirmDialog(this, msg, () => {
-      if (state.gold < fee) return toast(this, 'Not enough gold.', COLORS.bad);
-      state.gold -= fee;
-      const c = joinParty(state, a, { type: 'mercenary', fee, cutPct });
-      const err = toggleLineup(state, c.id);
-      markDirty();
-      this.render();
-      toast(this, err ? `${c.name} joined, but the lineup is full: swap someone out in Manage Party.` : `${c.name} joined and will go on your next quest.`);
-    }, 'Hire');
   }
 
   // ---- leaderboard ----------------------------------------------------------------------------------

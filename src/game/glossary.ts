@@ -51,7 +51,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('City Life', 'Days and End Day',
     `Time only passes when you press End Day. Everyone the party houses eats and sleeps where you lodge them, and the schedule runs for members who didn't quest that day.\n\n`
     + `One quest a day: coming back doesn't end the day, but the next quest waits until tomorrow. Multi-day quests spend their nights on the road (free lodging for those on the quest); members at home live those days as usual.\n\n`
-    + `Every 7th day is payday and tax day: companion wages and slave tax are due.\n\n`
+    + `Every 7th day is payday and tax day: contract members' wages and slave tax are due.\n\n`
     + `Nothing is paid on the road. It goes on tabs settled at the next End Day: the Food and Lodging Tab (the quest's nights), the Owed Wages Tab (payday on the quest) and the Slave Tax Tab (tax day on the quest). Releasing or selling a member pays their tab. Contracts only lapse at End Day in the city.\n\n`
     + `End Day warns you when you can't pay everything due, and what will happen.`);
   add('City Life', 'Health (not battle HP)',
@@ -60,7 +60,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Rises (×${TRAITS.protagonist.healthRecovery} for the Protagonist):\n• +${C.healthPerDay} each night\n• +${C.healthPerDay * G.schedule.recoverMultiplier} for a day on Recover (instead of +${C.healthPerDay})\n\n`
     + `Falls:\n• Up to −${C.maxHealthLoss} after each battle, the lower their HP fell (−${C.maxHealthLoss} if they fell)`);
   add('City Life', 'Morale',
-    `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. Above ${C.highMorale}: companions and slaves gain ${C.highMoraleRelationshipPerDay} relationship a day; below ${C.lowMorale}: they lose ${C.lowMoraleRelationshipPerDay}. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
+    `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. Above ${C.highMorale}: contract members and slaves gain ${C.highMoraleRelationshipPerDay} relationship a day; below ${C.lowMorale}: they lose ${C.lowMoraleRelationshipPerDay}. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
     + `Rises (×${TRAITS.protagonist.moraleGain} for the Protagonist):\n• +${G.schedule.dayOffMorale} for taking a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went)\n• +${G.food.moraleAbovePerStep} a day per level of quality above expected food\n• +${L.moraleAbovePerStep} a night per level of quality above expected lodging\n\n`
     + `Falls:\n• −${C.moralePerTurn} per turn in battle\n• −${C.moraleFailedQuest} for failing a quest\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• −${G.food.moraleBelowPerStep} a day per level of quality below expected food\n• −${L.moraleBelowPerStep} a night per level of quality below expected lodging`);
   add('City Life', 'Churches',
@@ -102,7 +102,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Group size comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup. A quest's group is between three quarters and a third more than its enemy type's usual one.`);
   add('Quests & Ranks', 'Journeys',
     `Every place is a set number of days away, and the card says how long the journey is. Each day of the journey adds ${G.board.travel.gold} gold and ${G.board.travel.renown} renown, and each day beyond the first also adds ${pct(G.board.travel.goldShare)} of the quest's gold and ${pct(G.board.travel.renownShare)} of its renown.\n\n`
-    + `The party can't train while it's away, so each member also gets a day of training XP for every day of the journey. Food is still paid on the road, and companions' wages go on.`);
+    + `The party can't train while it's away, so each member also gets a day of training XP for every day of the journey. Food is still paid on the road, and contract members' wages go on.`);
   add('Quests & Ranks', 'Pay Roll',
     `Gold comes from a quest's strength: each enemy it can be expected to field pays (strength per enemy)^${T.rewardExponent}${T.goldPerReward === 1 ? '' : ` × ${T.goldPerReward}`}, so stronger enemies pay more, and a crowd of weak enemies pays a little more than a few strong ones of the same strength. Then each quest rolls its pay: ${payLo}–${payHi}× the usual gold. Cards flag Generous pay and Poor pay.\n\n`
     + `Pay works against renown: a poorly paid quest earns more renown, a generous one less (see Renown). Promotion quests always pay the usual rate.`);
@@ -119,7 +119,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Climbing back above it in time resets the clock.`);
   add('Quests & Ranks', 'Failure and Deaths',
     `A failed quest pays nothing and loses ${G.ranks.failedQuestRenown === 1 ? 'that quest\'s renown' : `${G.ranks.failedQuestRenown}× that quest's renown`}. Each member who dies loses another ${pct(G.ranks.deathRenown)} of it, whether the quest succeeded or not.\n\n`
-    + `A member who quits on you (Morale 0, or a companion's relationship 0) costs ${G.ranks.quitRenownPerLevel} renown per level. Releasing someone yourself doesn't.\n\n`
+    + `A member who quits on you (Morale 0, or a contract member's relationship 0) costs ${G.ranks.quitRenownPerLevel} renown per level. Releasing someone yourself doesn't.\n\n`
     + `A failed quest still gives XP for the share of enemies you defeated, but no loot.`);
   add('Quests & Ranks', 'Shared Quest Board',
     `The Quest Board is shared with every rival party, and they take quests from it every day, the best deals first. Nothing is held back for you: in a slow week the rivals may take every quest at your rank.\n\n`
@@ -156,32 +156,30 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `An adventurer's overall talent is the grade nearest the average of their grades, with + or − when it leans toward the next one.`);
   add('Experience', 'Talent and Price',
     `Talented adventurers cost more in proportion to how fast they grow: the price modifier is their average growth rate (all C = ×1, all S = ×${growth.S}, all F = ×${growth.F}).\n\n`
-    + `It scales the per-level part of companion wages and slave prices, and mercenary fees and cuts.`);
+    + `It scales the per-level part of contract expectations and slave prices.`);
 
   // ---- Party members ----------------------------------------------------------------------------
   add('Party Members', 'Lineup and Roster',
     `The party holds up to ${G.maxRoster} members, and up to ${MAX_PARTY_SIZE} go on a quest: the lineup. In Manage Party, drag members into the ${MAX_PARTY_SIZE} lineup slots at the top; the slot order is who deploys first. Drag a member out of the slots to bench them.\n\n`
     + `Anyone can be benched, the main character too, as long as one member goes. Benched members stay in the city and follow their schedule, so you can rest an injured leader while the others work.`);
-  add('Party Members', 'Mercenaries',
-    `A mercenary goes on one quest, win or lose, then leaves. They're paid the larger of two amounts: their fee (${G.mercenary.feePerLevel} × level, paid up front) or their cut (${G.mercenary.cutBase} + ${G.mercenary.cutPerLevel} × level % of a won quest's reward).\n\n`
-    + `If their cut of a win is worth more than the fee, they take the difference from the reward. Both go up with greed and talent.`);
-  add('Party Members', 'Companion Expectations',
-    `A companion candidate wants a total of about ${K.wageBase} + ${K.wagePerLevel} × level × talent gold a week, raised by greed and a little more for short contracts.\n\n`
-    + `Everything in your offer counts toward that total: base pay, the loot cut and food & lodging. Food & lodging is worth what their expected food and inn would cost you (${n((food(adventurerQ) + night(adventurerQ)) * 7)} a week), and a loot cut is worth that share of what a party of your rank usually earns. So a loot cut or food & lodging lowers the base pay they need.`);
+  add('Party Members', 'Contract Expectations',
+    `A contract candidate is worth about ${K.worthBase} + ${K.worthPerLevel} × level × talent gold a week, raised by greed and by longer terms (${K.terms.map((w) => `${w} weeks ×${K.termDemand[String(w)]}`).join(', ')}): adventurers level up and get more expensive, so a long contract leaves them underpaid for longer.\n\n`
+    + `They expect ${pct(K.wageShare)} of that as base pay (${n(K.worthBase * K.wageShare)} + ${n(K.worthPerLevel * K.wageShare)} × level × talent gold a week) and ${pct(K.cutShare)} of it as a loot cut, valued at what a party of your rank usually earns, so the cut they want is a smaller share of rewards for a higher-rank party. Both must be met: more of one doesn't make up for less of the other.\n\n`
+    + `Food & lodging is always included in a contract and doesn't count toward what they ask.`);
   add('Party Members', 'Renown and Hiring',
-    `Companion candidates want a party of standing: the renown at which a party reaches their own rank (${(['C', 'B', 'A', 'S'] as const).map((r) => `${r}-rank adventurers ${G.ranks.renown[r]}`).join(', ')}; D-rank adventurers join anyone). A party short of it pays a renown premium on top of their usual demand, up to +${pct(G.hiring.maxPremium)} at ${pct(G.hiring.hardShare)} of it, falling evenly to nothing at the full amount. Below ${pct(G.hiring.hardShare)} they won't sign at all. An adventurer whose rank is above your party's also hears ${G.hiring.patienceAboveRank} fewer offer${G.hiring.patienceAboveRank === 1 ? '' : 's'}.\n\n`
-    + `Renewals, mercenaries and slaves aren't affected.`);
+    `Contract candidates want a party of standing: the renown at which a party reaches their own rank (${(['C', 'B', 'A', 'S'] as const).map((r) => `${r}-rank adventurers ${G.ranks.renown[r]}`).join(', ')}; D-rank adventurers join anyone). A party short of it pays a renown premium on top of their usual demand, up to +${pct(G.hiring.maxPremium)} at ${pct(G.hiring.hardShare)} of it, falling evenly to nothing at the full amount. Below ${pct(G.hiring.hardShare)} they won't sign at all. An adventurer whose rank is above your party's also hears ${G.hiring.patienceAboveRank} fewer offer${G.hiring.patienceAboveRank === 1 ? '' : 's'}.\n\n`
+    + `Renewals and slaves aren't affected.`);
   add('Party Members', 'Negotiation',
-    `An offer close to what a candidate wants gets a counter-offer; a low one offends them. Each rejected offer uses up patience (counters cost 1, insults 2); a companion renewing has 1 more patience for every ${G.companion.patiencePerRelationship} relationship. Once it runs out they walk away and won't talk to you for a week.`);
+    `An offer close to what a candidate wants gets a counter-offer; a low one offends them. Each rejected offer uses up patience (counters cost 1, insults 2); a contract member renewing has 1 more patience for every ${G.companion.patiencePerRelationship} relationship. Once it runs out they walk away and won't talk to you for a week.`);
   add('Party Members', 'Contracts and Renewal',
-    `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday, by the day: a companion hired midweek gets only the days they've worked, and so does one whose term ends midweek. Renewing carries the wages earned under the old terms over to the next payday. When a contract ends, the companion sits out of quests and you have ${K.graceDays} days to renew it in Manage Party; if you don't, they leave at the End Day after, paid the days of their term since payday. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.\n\n`
+    `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday, by the day: a contract member hired midweek gets only the days they've worked, and so does one whose term ends midweek. Renewing carries the wages earned under the old terms over to the next payday. When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party; if you don't, they leave at the End Day after, paid the days of their term since payday. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.\n\n`
     + `A good relationship lowers their demands on renewal, by up to ${pct(K.renewalDiscountAtMax)} at 100. Walking out of a renewal ends the contract on the spot.\n\n`
-    + `Releasing a companion before their term ends breaks the contract: you pay them ${pct(K.releaseShareOfRemaining)} of what the rest of the term is worth (base pay, loot cut and food & lodging), but never more than ${K.releaseMinWeeks} week${K.releaseMinWeeks === 1 ? '' : 's'} of it. Once the term has ended, there's no buyout.\n\n`
+    + `Releasing a contract member before their term ends breaks the contract: you pay them ${pct(K.releaseShareOfRemaining)} of what the rest of the term is worth (base pay and loot cut), but never more than ${K.releaseMinWeeks} week${K.releaseMinWeeks === 1 ? '' : 's'} of it. Once the term has ended, there's no buyout.\n\n`
     + `Either way, you also pay the base pay they've earned since the last payday, by the day (3 days in: 3/7 of a week's pay).`);
   add('Party Members', 'Relationship',
-    `Companions and slaves only, out of 100. Companions: lowers their demands when you renew (up to −${pct(K.renewalDiscountAtMax)} at 100); at 0 they quit at the end of the day (see Failure and deaths). Slaves: drives Obedience.\n\n`
+    `Contract members and slaves only, out of 100. Contract members: lowers their demands when you renew (up to −${pct(K.renewalDiscountAtMax)} at 100); at 0 they quit at the end of the day (see Failure and deaths). Slaves: drives Obedience.\n\n`
     + `Rises:\n• +${K.relationshipPerQuest} per quest completed together\n• +${C.highMoraleRelationshipPerDay} a day while Morale is above ${C.highMorale}\n\n`
-    + `Falls:\n• −2 per failed quest together\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −5 a day the party can't pay food and lodging\n• −${-K.relationshipUnpaid} per missed payday (companions)`);
+    + `Falls:\n• −2 per failed quest together\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −5 a day the party can't pay food and lodging\n• −${-K.relationshipUnpaid} per missed payday (contract members)`);
   add('Party Members', 'Protagonist',
     `Your main character's trait: they recover Health ${TRAITS.protagonist.healthRecovery}x as fast and gain ${TRAITS.protagonist.moraleGain}x as much Morale (drinks, days off). Morale losses are unchanged.\n\n`
     + `The main character can't be dismissed or die from 0 Health (they pull through at 1), and they don't complain about food or lodging.`);
@@ -260,7 +258,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `Every Adventurer has a weapon and a body armor. Each piece adds base stats, then multiplies the total by its modifiers. Quality multiplies the base stats: Crude x1, Common x2, Fine x4, Masterwork x7.\n\n`
     + `• Weapons set the Basic Attack's range and add one skill: Magic Bolt (Staff, Crystal), Circle Swing (Greatsword, Spear), Shield Slam (shields), Switch Mode (bows), Quick Attack or Swap to Hand Bow (daggers).\n• Bows hit for less than melee weapons (Direct 80%, Indirect 60%; Melee 70% Longbow, 90% Shortbow) but reach much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: x0.6 P.Atk. No Armor: x0.6 Defense.\n\n`
     + `The Smithy (Outer City) sells Crude and Common gear and makes Fine (5 days) and Masterwork (25 days) gear to order, 3 at a time.\n\n`
-    + `Manage Party > Equipment swaps gear with the party's stash. Mercenaries use their own. A companion keeps the gear they brought: swapped out, it goes into their own pack (the party can't take it), and they put it back on when they leave, handing back what the party gave them; a slave who is sold leaves everything with the party.`);
+    + `Manage Party > Equipment swaps gear with the party's stash. A contract member keeps the gear they brought: swapped out, it goes into their own pack (the party can't take it), and they put it back on when they leave, handing back what the party gave them; a slave who is sold leaves everything with the party.`);
   add('Battle', 'Engagement',
     `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can't move, and you can only attack your opponent (and heal or cleanse yourself).\n\n`
     + `Disengage breaks free, but your opponent gets a free basic attack. Disengage skills (like Shadow Step) slip out with no free attack. Knockbacks, pushes (Sonic Boom) and falling also end it.\n\n`

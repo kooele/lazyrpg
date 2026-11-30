@@ -153,7 +153,7 @@ export const tabOwed = (state: GameState, id: string) => (state.tab?.wages[id] ?
  */
 export function releaseCompanion(state: GameState, id: string): string | null {
   const c = state.party.find((m) => m.id === id);
-  if (!c || !isCompanion(c)) return 'Only companions can be released.';
+  if (!c || !isCompanion(c)) return 'Only contract members can be released.';
   const cost = releaseTotal(c, state.day, state.rank) + tabOwed(state, id);
   if (state.gold < cost) return `Not enough gold to release ${c.name} (${cost} needed).`;
   state.gold -= cost;
@@ -451,7 +451,7 @@ function rankNews(state: GameState): string[] {
 
 /** People the party feeds and houses each day. */
 export function boarders(state: GameState): Character[] {
-  return state.party.filter((c) => c.contract?.type === 'main' || c.contract?.type === 'slave' || (isCompanion(c) && c.contract.foodLodging));
+  return state.party.filter((c) => c.contract?.type === 'main' || c.contract?.type === 'slave' || isCompanion(c));
 }
 
 /** A night's lodging for one member at `where`: an inn's price, free in a residence, stablesPerPerson in the stables ('outside'). */
@@ -823,7 +823,7 @@ export function finances(state: GameState): Finances {
     { label: 'Lodging', detail: `${lodged.length} housed`, amount: -lodgingCost(state, 'city') },
   ];
   const weekly: FinanceLine[] = [
-    { label: 'Wages', detail: `${state.party.filter(isCompanion).length} companion${state.party.filter(isCompanion).length === 1 ? '' : 's'}`, amount: -weeklyWages(state) },
+    { label: 'Wages', detail: `${state.party.filter(isCompanion).length} contract member${state.party.filter(isCompanion).length === 1 ? '' : 's'}`, amount: -weeklyWages(state) },
     { label: 'Slave Tax', detail: `${state.party.filter(isSlave).length} slave${state.party.filter(isSlave).length === 1 ? '' : 's'}`, amount: -weeklyTaxes(state) },
   ];
   return {
@@ -863,7 +863,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   const upkeep = dailyUpkeep(state, night, away);
   const owing = tab ? 0 : upkeep + (state.tab?.upkeep ?? 0);
   if (owing > state.gold) {
-    say(`Not enough gold for food and lodging (${owing} needed${state.tab?.upkeep ? `, ${state.tab.upkeep} of it on the ${TAB_NAMES.upkeep}` : ''}). Your companions and slaves are unhappy.`);
+    say(`Not enough gold for food and lodging (${owing} needed${state.tab?.upkeep ? `, ${state.tab.upkeep} of it on the ${TAB_NAMES.upkeep}` : ''}). Your contract members and slaves are unhappy.`);
     state.gold = 0;
     for (const c of state.party) if (isHoused(c)) changeRelationship(c, -5);
   } else {

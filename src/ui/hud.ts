@@ -17,17 +17,17 @@ export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank,
   return scene.add.container(x, y, [bg, t]);
 }
 
-export const MEMBER_LABEL: Record<string, string> = { main: 'Leader', mercenary: 'Mercenary', companion: 'Companion', slave: 'Slave' };
+export const MEMBER_LABEL: Record<string, string> = { main: 'Leader', mercenary: 'Mercenary', companion: 'Contract', slave: 'Slave' };
 export const MEMBER_COLOR: Record<string, string> = { main: '#e0b44c', mercenary: '#ff9f6b', companion: '#6fdc8c', slave: '#b9a3e3' };
 
-/** "Companion · 12 days left" etc. */
+/** "Contract · 12 Days Left" etc. */
 export function memberStatus(state: GameState, c: Character): string {
   const k = c.contract;
   if (!k) return '';
   if (k.type === 'mercenary') return `Mercenary · ${k.fee}g or ${k.cutPct}% · 1 Quest`;
   if (isCompanion(c)) {
     const left = daysLeft(c.contract, state.day);
-    return `Companion · ${left > 0 ? `${left} Day${left === 1 ? '' : 's'} Left` : 'Contract Ended!'}`;
+    return `Contract · ${left > 0 ? `${left} Day${left === 1 ? '' : 's'} Left` : 'Contract Ended!'}`;
   }
   if (k.type === 'slave') return `Slave · Value ${Math.round(slavePrice(c, k.obedience))}g · Tax ${slaveTax(c)}g/wk`;
   return 'Leader · Permanent';

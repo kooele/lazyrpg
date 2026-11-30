@@ -35,7 +35,7 @@ interface Place {
  */
 const PLACES: Record<District, Place[]> = {
   outer: [
-    { name: 'Adventurer Guild', blurb: 'Quest board, hire mercenaries and companions, the party leaderboard.', at: [350, 628], scene: 'Guild' },
+    { name: 'Adventurer Guild', blurb: 'Quest board, sign adventurers to contracts, the party leaderboard.', at: [350, 628], scene: 'Guild' },
     { name: 'Docks', blurb: 'Ships from across the sea.', at: [1360, 660] },
     { name: 'Marketplace', blurb: 'Your stall: put junk and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
     { name: 'Slave Market', blurb: 'Buy slaves, or sell your own.', at: [1160, 613], scene: 'Market' },

@@ -152,11 +152,11 @@ function validateContract(raw: unknown, path: string): Contract {
     };
   }
   const startDay = int(o.startDay, `${path}.startDay`, 0);
+  // Older saves' foodLodging is dropped: contract members always have food & lodging included now.
   return {
     type,
     basePay: int(o.basePay, `${path}.basePay`),
     lootPct: int(o.lootPct, `${path}.lootPct`, 0, 100),
-    foodLodging: typeof o.foodLodging === 'boolean' ? o.foodLodging : bad(`${path}.foodLodging`, 'must be true or false'),
     termWeeks: int(o.termWeeks, `${path}.termWeeks`, 1, 520),
     startDay,
     endDay: int(o.endDay, `${path}.endDay`, startDay),

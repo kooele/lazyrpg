@@ -329,7 +329,7 @@ export class PartyScene extends Phaser.Scene {
       const left = daysLeft(c.contract, state.day);
       lines.push(
         `Base Pay ${k.basePay} Gold a Week (every 7th day) · ${k.lootPct}% of Quest Rewards`,
-        k.foodLodging ? 'Food & Lodging Included: The Party Pays Their Food (set below) and Lodging' : 'Food & Lodging Not Included: Finds Their Own',
+        'Food & Lodging Included: The Party Pays Their Food (set below) and Lodging',
         `${k.termWeeks}-Week Term: Day ${k.startDay} to Day ${k.endDay} · ${left > 0 ? `${left} Days Left` : `ENDED: Renew within ${GUILD.companion.graceDays + left} Day(s) or They Leave`}`,
       );
     }

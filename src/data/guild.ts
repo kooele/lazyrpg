@@ -140,8 +140,13 @@ export interface GuildConfig {
   /** Renown companions want before they'll sign (see guild.json hiring). */
   hiring: { hardShare: number; maxPremium: number; patienceAboveRank: number };
   companion: {
-    wageBase: number;
-    wagePerLevel: number;
+    /** A candidate's weekly worth: worthBase + worthPerLevel x level x talent (before greed, term and premium). */
+    worthBase: number;
+    worthPerLevel: number;
+    /** Share of their worth they expect as base pay. */
+    wageShare: number;
+    /** Share of their worth they expect as a loot cut (valued at expectedWeeklyLoot). */
+    cutShare: number;
     terms: number[];
     termDemand: Record<string, number>;
     expectedWeeklyLoot: Record<Rank, number>;
@@ -418,7 +423,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     })(),
     companion: {
       ...numbers<Omit<GuildConfig['companion'], 'terms' | 'termDemand' | 'expectedWeeklyLoot' | 'relationshipUnpaid'>>(c, 'companion',
-        ['wageBase', 'wagePerLevel', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
+        ['worthBase', 'worthPerLevel', 'wageShare', 'cutShare', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
       relationshipUnpaid: num(c.relationshipUnpaid, 'companion.relationshipUnpaid', -100, 0),
       terms,
       termDemand: termDemand as Record<string, number>,

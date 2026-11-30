@@ -641,7 +641,8 @@ export type AdventurerRank = 'S' | Rank;
 /**
  * main      – the player's own character: permanent, can't be dismissed.
  * mercenary – hired for the next quest only: paid the larger of a fixed fee (up front) and a % of the reward (topped up after a win).
- * companion – permanent member under a negotiated contract (weekly pay, loot cut, food & lodging, term).
+ * companion – permanent member under a negotiated contract (weekly pay, loot cut, term; food & lodging always included).
+ *             The UI calls them contract members.
  * slave     – permanent member bought at the market or registered from a prisoner: no pay, but needs food & lodging.
  */
 export type Contract =
@@ -659,8 +660,6 @@ export type Contract =
     basePay: number;
     /** % of each quest reward. */
     lootPct: number;
-    /** The party pays their food and lodging every day. */
-    foodLodging: boolean;
     termWeeks: number;
     startDay: number;
     /** The contract runs out on this day; renew it within the grace period or they leave. */
@@ -686,7 +685,6 @@ export type Contract =
 export interface CompanionTerms {
   basePay: number;
   lootPct: number;
-  foodLodging: boolean;
   termWeeks: number;
 }
 
@@ -715,7 +713,7 @@ export interface RivalParty {
   belowSince?: number;
 }
 
-/** An unaffiliated adventurer at the guild: can be hired as a mercenary or signed as a companion. */
+/** An unaffiliated adventurer at the guild: can be signed to a contract. */
 export interface FreeAdventurer {
   character: Character;
   /** How demanding they are (1 = average). */
