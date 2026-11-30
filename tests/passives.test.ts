@@ -196,7 +196,7 @@ describe('passive effects', () => {
     expect(before - m.mp).toBe(Math.ceil(cost * 1.5));
   });
 
-  it('Iron Will: +1% Defense per 1% missing Health, and half the injury after a battle', () => {
+  it('Iron Will: +1% of base Defense per 1% missing Health (flat, before percentages), and half the injury after a battle', () => {
     const { battle, units: [w] } = setup([
       { c: hero('sword_shield', ['iron_will']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
@@ -204,7 +204,13 @@ describe('passive effects', () => {
     w.stats.defense = 100;
     expect(battle.stat(w, 'defense')).toBe(100);
     w.hp = Math.round(w.stats.health * 0.6);
-    expect(battle.stat(w, 'defense')).toBe(Math.round(100 * (1 + (1 - w.hp / w.stats.health))));
+    const bonus = 100 * (1 - w.hp / w.stats.health);
+    expect(battle.stat(w, 'defense')).toBe(Math.round(100 + bonus));
+    // Heroic Guard (+20% per stack) applies to base and bonus alike; Exposed still leaves none.
+    w.statuses.push({ id: 'heroic_guard', name: 'Heroic Guard', debuff: false, stacks: 2, amount: 0, turns: 1, tick: 'start' });
+    expect(battle.stat(w, 'defense')).toBe(Math.round((100 + bonus) * 1.4));
+    w.statuses = [{ id: 'exposed', name: 'Exposed', debuff: true, stacks: 1, amount: 0, turns: 1, tick: 'start' }];
+    expect(battle.stat(w, 'defense')).toBe(0);
     expect(injuryRatio(w.character)).toBe(0.5);
     expect(injuryRatio(hero())).toBe(1);
     expect(healthLoss(0.5, false, 0.5)).toBe(Math.round(healthLoss(0.5) / 2));

@@ -420,6 +420,11 @@ export class Battle {
       if (mod) value += mod * statusStrength(s);
       if (STATUSES[s.id]?.casterScaled?.stat === stat) value += s.amount;
     }
+    // Iron Will: a flat bonus of its share of the unit's base Defense (from its stats) per share of missing HP. Like
+    // other flat bonuses (Protected), percentage changes below apply to it (Exposed still leaves no Defense).
+    if (stat === 'defense' && u.stats.health > 0) {
+      for (const sk of this.passives(u)) if (sk.defensePerMissingHp) value += u.stats.defense * sk.defensePerMissingHp * (1 - u.hp / u.stats.health);
+    }
     // Percentage changes multiply: Slow and Chilled (-25% Movement each) together leave 75% x 75% = 56%.
     for (const s of u.statuses) {
       const pct = STATUSES[s.id]?.statPct?.[stat];
@@ -432,11 +437,10 @@ export class Battle {
         if (pct && this.zoneAffects(z, u)) value *= Math.max(0, 1 + pct);
       }
     }
-    // Passives: lasting percentages (Mana Burn: +25% M.Atk), and Iron Will's Defense from missing HP.
+    // Passives: lasting percentages (Mana Burn: +25% M.Atk).
     for (const sk of this.passives(u)) {
       const pct = sk.statPct?.[stat];
       if (pct) value *= Math.max(0, 1 + pct);
-      if (stat === 'defense' && sk.defensePerMissingHp && u.stats.health > 0) value *= 1 + sk.defensePerMissingHp * (1 - u.hp / u.stats.health);
     }
     // Scout: sees further and moves further while Stealthed.
     if ((stat === 'vision' || stat === 'movement') && this.isStealthed(u)) {

@@ -271,7 +271,7 @@ The Skills page's **Reset All** button unlearns every tree skill and passive and
 - **Serial**: after a kill on your own turn, an extra basic attack (no AP, no cooldown), even after a turn-ending skill; it can chain on every kill.
 - **Soul Reaper**: +10% P.Atk and M.Atk per kill for the rest of the battle, up to +50% (the Soul Harvest status).
 - **Mana Burn**: every mana cost (skills, toggle upkeep, on-hit effects) +50%, rounded up; +25% M.Atk.
-- **Iron Will**: Health lost to injuries after a battle is halved (falling included); +1% Defense per 1% missing HP.
+- **Iron Will**: Health lost to injuries after a battle is halved (falling included); +1% of base Defense (from stats: level, gear, Body) per 1% missing HP, added as a flat bonus like Protected, so percentage changes such as Heroic Guard and Corrode apply to it and Exposed still leaves no Defense.
 
 Kill effects count enemies only.
 

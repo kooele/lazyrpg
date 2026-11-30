@@ -432,7 +432,7 @@ export interface SkillDef {
   /** Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5). */
   injuryRatio?: number;
   /** Passives: +this share of Defense per share of missing HP (Iron Will: 1 = +1% per 1%). */
-  defensePerMissingHp?: number;
+  defensePerMissingHp?: number; // + this share of base Defense (stats) per share of missing HP, flat
   /** For target 'ground' without a zone: the tiles it hits around the aimed tile ('cross' = the tile and its 4 neighbours). */
   shape?: 'cross';
   /** Damage multiplier against units with a unit tag (Smite: x1.5 against Evil). */

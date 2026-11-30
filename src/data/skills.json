@@ -52,7 +52,7 @@
     "manaCostPct": "Passives: every mana cost the unit pays (skills, toggle upkeep, on-hit effects) goes up by this share (Mana Burn: 0.5 = +50%), rounded up.",
     "statPct (passive)": "Passives: lasting stat changes as fractions, e.g. { \"mAtk\": 0.25 } = +25% M.Atk (Mana Burn).",
     "injuryRatio": "Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5 = half the injury).",
-    "defensePerMissingHp": "Passives: Defense goes up by this share per share of missing HP (Iron Will: 1 = +1% Defense per 1% missing Health).",
+    "defensePerMissingHp": "Passives: + this share of the unit's base Defense (from its stats) per share of missing HP, as a flat bonus before percentage changes (Iron Will: 1 = +1% of base Defense per 1% missing Health).",
     "keepsTurn": "Statuses: while the unit has it, a turn-ending skill leaves its turn open for free actions (Serial's extra basic attack).",
     "passives": "Passive skills: picked on the Passives tab, never on the skill bar. One slot opens at each level in \"levels\"; each costs a skill point.",
     "basicSkills": "abilities every Adventurer has on top of weapon and tree skills"
@@ -680,7 +680,7 @@
       "target": "passive", "affects": "ally", "range": 0, "manaCostPct": 0.5, "statPct": { "mAtk": 0.25 }
     },
     "iron_will": {
-      "name": "Iron Will", "description": "Injuries after a battle are halved (50% of the Health loss), and you gain 1% Defense per 1% missing Health.",
+      "name": "Iron Will", "description": "Injuries after a battle are halved (50% of the Health loss), and you gain 1% of your base Defense per 1% missing Health.",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "injuryRatio": 0.5, "defensePerMissingHp": 1
     }

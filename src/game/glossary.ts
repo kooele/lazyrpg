@@ -249,7 +249,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `• Serial: an extra basic attack after each kill on your turn.\n`
     + `• Soul Reaper: +10% P.Atk and M.Atk per kill for the battle (up to +50%).\n`
     + `• Mana Burn: mana costs +50%, and +25% M.Atk.\n`
-    + `• Iron Will: half the injury after a battle; +1% Defense per 1% missing Health.`);
+    + `• Iron Will: half the injury after a battle; +1% of base Defense per 1% missing Health.`);
   add('Battle', 'Movement',
     `Movement points are spent on each tile entered: grass ${STAT_CONFIG.movementCosts.grass}, forest ${STAT_CONFIG.movementCosts.forest}, river ${STAT_CONFIG.movementCosts.river}; rock and deep water can't be entered.\n\n`
     + `• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}x the tile's cost (grass ${Math.round(STAT_CONFIG.movementCosts.grass * STAT_CONFIG.diagonalMoveCost * 10) / 10}), but not past the corner of rock, deep water or an enemy.\n• Movement is fractional (shown to one decimal), so slows and buffs count in full.\n• The Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\nHover a tile in a unit's move range to see what getting there costs.`);
