@@ -20,7 +20,9 @@ function member(s: GameState, level = 5, greed = 1, relationship = 50): Characte
   const a = s.guild.pool[0];
   a.character.level = level;
   a.character.talents = undefined;
-  return joinParty(s, a, companionContract({ basePay: 70, lootPct: 10, termWeeks: 4 }, s.day, greed, relationship)) as never;
+  const c = joinParty(s, a, companionContract({ basePay: 70, lootPct: 10, termWeeks: 4 }, s.day, greed));
+  c.relationship = relationship;
+  return c as never;
 }
 
 describe('Party Members', () => {
@@ -57,11 +59,12 @@ describe('Party Members', () => {
     const c = member(s, 5, 1, 50);
     s.renown = renownForLevel(5); // needs 80
     expect(promoteBlock(s, c.id)).toMatch(/relationship of 80/);
-    c.contract.relationship = 80;
+    c.relationship = 80;
     s.day += 3;
     expect(promoteToPartyMember(s, c.id)).toBeNull();
     expect(isPartyMember(c)).toBe(true);
-    expect(c.contract).toMatchObject({ ...partyMemberTerms(5), permanent: true, relationship: 80, carriedWages: 30 });
+    expect(c.contract).toMatchObject({ ...partyMemberTerms(5), permanent: true, carriedWages: 30 });
+    expect(c.relationship).toBe(80);
     expect(daysLeft(c.contract, s.day + 1000)).toBe(Infinity);
     expect(releaseCost(c, s.day, s.rank)).toBe(0);
     expect(wagesBetween(c, s.day, s.day + 700)).toBe(c.contract.basePay * 100);
@@ -97,11 +100,11 @@ describe('Party Members', () => {
     expect(s.renown).toBeCloseTo(400);
     expect(s.party.includes(c)).toBe(false);
     const back = s.guild.pool.find((a) => a.character.id === c.id)!;
-    expect(back.relationship).toBe(45);
+    expect(back.character.relationship).toBe(45);
     // Saves keep it.
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
-    expect(r.state.guild.pool.find((a) => a.character.id === c.id)!.relationship).toBe(45);
+    expect(r.state.guild.pool.find((a) => a.character.id === c.id)!.character.relationship).toBe(45);
   });
 
   it('someone in the guild hall who remembers the party well can be recruited straight in', () => {
@@ -109,26 +112,27 @@ describe('Party Members', () => {
     const c = member(s, 5, 1, 85);
     leaveParty(s, c, 1);
     const a = s.guild.pool.find((p) => p.character.id === c.id)!;
-    expect(a.relationship).toBe(85);
+    expect(a.character.relationship).toBe(85);
     s.renown = renownForLevel(5) / 2; // needs 100
     expect(recruitBlock(s, c.id)).toMatch(/relationship of 100/);
     s.renown = renownForLevel(5); // needs 80
     expect(recruitPartyMember(s, c.id)).toBeNull();
     const back = s.party.find((m) => m.id === c.id)!;
     expect(isPartyMember(back)).toBe(true);
-    expect(back.contract).toMatchObject({ relationship: 85 });
+    expect(back.relationship).toBe(85);
   });
 
-  it('rival parties keep the relationship of members they recruit from the hall, and save it', () => {
+  it('rival parties take hall adventurers as they are (relationship, wealth, greed), and saves keep them', () => {
     const s = start();
-    for (const a of s.guild.pool) a.relationship = 33;
-    const names = new Set(s.guild.pool.map((a) => a.character.name));
-    for (let i = 0; i < 200 && !s.guild.rivals.some((p) => p.members.some((m) => names.has(m.name))); i++) simulateGuildDay(s, makeRng(i));
-    const m = s.guild.rivals.flatMap((p) => p.members).find((x) => names.has(x.name))!;
-    expect(m.relationship).toBe(33);
+    for (const a of s.guild.pool) a.character.relationship = 33;
+    const ids = new Set(s.guild.pool.map((a) => a.character.id));
+    const joined = () => s.guild.rivals.flatMap((p) => p.members).find((m) => ids.has(m.character.id));
+    for (let i = 0; i < 200 && !joined(); i++) simulateGuildDay(s, makeRng(i));
+    const m = joined()!;
+    expect(m.character.relationship).toBe(33);
     expect(m.greed).toBeGreaterThan(0);
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
-    expect(r.state.guild.rivals.flatMap((p) => p.members).find((x) => x.name === m.name)!.relationship).toBe(33);
+    expect(r.state.guild.rivals.flatMap((p) => p.members).find((x) => x.character.id === m.character.id)).toEqual(m);
   });
 });

@@ -1,16 +1,15 @@
 // The Adventurer Guild of Arch City: rival parties, the leaderboard and ranks, and the
 // day-by-day simulation of the other adventurers. Pure logic (no Phaser).
-import { WEAPONS, WEAPON_TYPES } from '../data/content';
-import { gear, weaponType } from './gear';
 import { GUILD } from '../data/guild';
 import { RANKS, type AdventurerRank, type FreeAdventurer, type GameState, type GuildState, type Quest, type Rank, type RivalMember, type RivalParty } from '../data/types';
-import { postQuests, questDifficulty, questRenown, usualQuest } from './board';
-import { powerRatio, questFighters, rivalFighter, winChance } from './power';
+import { postQuests, questDifficulty, questRenown, questReward, usualQuest } from './board';
+import { partyFighters, powerRatio, questFighters, winChance } from './power';
+import { companionExpectations, talentPriceFactor } from './contracts';
 
 export { questDifficulty };
 import { newId, type Rng } from './character';
-import { randInt, randomAdventurer, randomName, randomPartyName } from './people';
-import { startingWealth } from './wealth';
+import { autoSpendPoints, randInt, randomAdventurer, randomPartyName } from './people';
+import { earn, nextUpgrade, startingWealth, upgradeOwn, wealthOf } from './wealth';
 
 const SIM = GUILD.simulation;
 export const PLAYER_ID = 'player';
@@ -82,7 +81,7 @@ export function leaderboard(state: GameState): BoardEntry[] {
   const fighters = state.party.filter((c) => c.contract?.type !== 'mercenary');
   const entries: BoardEntry[] = [
     ...state.guild.rivals.map((p) => ({
-      id: p.id, name: p.name, renown: p.renown, rank: p.rank, members: p.members.length, avgLevel: avg(p.members.map((m) => m.level)),
+      id: p.id, name: p.name, renown: p.renown, rank: p.rank, members: p.members.length, avgLevel: avg(p.members.map((m) => m.character.level)),
       wins: p.wins, losses: p.losses, last: p.last, isPlayer: false,
     })),
     {
@@ -121,11 +120,11 @@ function startingRenown(rank: Rank): [number, number] {
   return [Math.round(lo * 1.05), Math.round(up ? rankThreshold(up) * 0.9 : lo * 1.4)];
 }
 
+/** A new rival party member: a full adventurer of a level, with their starting wealth and a personality. */
 function rivalMember(level: number, rng: Rng, avoid: Set<string>): RivalMember {
-  const sex = rng() < 0.5 ? 'male' : 'female';
-  const name = randomName(sex, rng, avoid);
-  avoid.add(name);
-  return { name, level, weaponId: WEAPON_TYPES[Math.floor(rng() * WEAPON_TYPES.length)], greed: rollGreed(rng) };
+  const character = { ...randomAdventurer(level, rng, { avoidNames: avoid }), wealth: startingWealth(level) };
+  avoid.add(character.name);
+  return { character, greed: rollGreed(rng) };
 }
 
 /** An adventurer's greed (personality): 0.8 to 1.25. */
@@ -137,13 +136,11 @@ function partySizeRoll(rng: Rng): number {
   return Math.max(lo, Math.min(hi, Math.round((lo + hi) / 2 + (rng() + rng() - 1) * (hi - lo) / 2)));
 }
 
-/** A guild hall adventurer joining a rival party: what the simulation keeps of them (with their relationship and greed). */
-function rivalOf(a: FreeAdventurer): RivalMember {
-  return {
-    name: a.character.name, level: a.character.level, weaponId: weaponType(a.character), greed: a.greed,
-    ...(a.relationship ? { relationship: a.relationship } : {}),
-  };
-}
+/** A guild hall adventurer joining a rival party: the same adventurer, with their personality. */
+const rivalOf = (a: FreeAdventurer): RivalMember => ({ character: a.character, greed: a.greed });
+
+/** A rival member back in the guild hall (their party broke up): the same adventurer, ready to talk. */
+const freeOf = (m: RivalMember): FreeAdventurer => ({ character: m.character, greed: m.greed, patience: GUILD.companion.patience, refusedUntil: 0 });
 
 function freeAdventurer(level: number, rng: Rng, avoid?: Set<string>): FreeAdventurer {
   return {
@@ -211,13 +208,24 @@ export function deathFactor(level: number): number {
   return Math.max(SIM.minDeathFactor, SIM.deathLevelFalloff ** (Math.max(1, level) - 1));
 }
 
-/** A rival party as the strength model sees it: each member a reference Adventurer of their level (src/game/power.ts). */
-export const rivalFighters = (p: RivalParty) => p.members.map((m, i) => rivalFighter(m.level, i));
+/** A rival party as the strength model sees it: its members as they are (level, talents, skills, gear; src/game/power.ts). */
+export const rivalFighters = (p: RivalParty) => partyFighters(p.members.map((m) => m.character));
 
 /** A rival party's chance to complete a quest: the AI win curve (strength.winCurve) on its power ratio against it. */
-export function rivalQuestChance(p: RivalParty, q: Pick<Quest, 'stage' | 'count' | 'foes'>): number {
+export function rivalQuestChance(p: RivalParty, q: Pick<Quest, 'stage' | 'count' | 'foes'>, fighters = rivalFighters(p)): number {
   if (!p.members.length) return 0;
-  return Math.max(SIM.minSuccess, Math.min(SIM.maxSuccess, winChance(powerRatio(rivalFighters(p), questFighters(q)))));
+  return Math.max(SIM.minSuccess, Math.min(SIM.maxSuccess, winChance(powerRatio(fighters, questFighters(q)))));
+}
+
+/** What a rival member is paid: what they'd ask of a party (their expectations on the shortest term), every payday, and their cut of each win. */
+const rivalTerms = (m: RivalMember) => companionExpectations(m.character.level, m.greed, GUILD.companion.terms[0], 0, talentPriceFactor(m.character), 0);
+
+/** A rival member's day with their own money: their next gear upgrade, bought as soon as they can afford it. */
+function rivalShopping(m: RivalMember): void {
+  const u = nextUpgrade(m.character);
+  if (!u || wealthOf(m.character) < u.price) return;
+  m.character.wealth = wealthOf(m.character) - u.price;
+  upgradeOwn(m.character, u.kind, u.type, u.quality);
 }
 
 
@@ -237,9 +245,10 @@ export function rivalPickQuest(p: RivalParty, board: Quest[]): Quest | null {
   const own = RANKS.indexOf(p.rank);
   let best: Quest | null = null;
   let bestScore = 0;
+  const fighters = rivalFighters(p);
   for (const q of board) {
     if (q.promotion || RANKS.indexOf(q.rank) < own) continue;
-    const chance = rivalQuestChance(p, q);
+    const chance = rivalQuestChance(p, q, fighters);
     if (chance < 0.55) continue;
     const prize = q.reward + q.renown * 5;
     const score = chance * prize - (1 - chance) * prize;
@@ -258,7 +267,7 @@ export function expectedDailyLosses(state: GameState): number {
     const size = p.members.length;
     const rank = p.rank;
     const ps = rivalSuccessChance(p, rank);
-    const k = deathFactor(avg(p.members.map((m) => m.level)));
+    const k = deathFactor(avg(p.members.map((m) => m.character.level)));
     const wipe = SIM.wipeChanceOnFailure * k;
     const fail = (1 - ps) * (wipe * size + (1 - wipe) * SIM.lossChanceOnFailure * k * size);
     e += SIM.questChancePerDay * (ps * SIM.lossChanceOnSuccess * k * size + fail) + SIM.retireChancePerDay * size;
@@ -289,7 +298,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
   const g = state.guild;
   const day = state.day;
   const news = (text: string) => g.news.push({ day, text });
-  const people = new Set<string>([...g.rivals.flatMap((p) => p.members.map((m) => m.name)), ...g.pool.map((a) => a.character.name)]);
+  const people = new Set<string>([...g.rivals.flatMap((p) => p.members.map((m) => m.character.name)), ...g.pool.map((a) => a.character.name)]);
   const expected = expectedDailyLosses(state);
   // New postings go up before the parties pick their quests.
   postQuests(state, rng);
@@ -300,7 +309,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
     // Retirement.
     p.members = p.members.filter((m) => {
       if (rng() >= SIM.retireChancePerDay) return true;
-      news(`${m.name} of ${p.name} retired from adventuring.`);
+      news(`${m.character.name} of ${p.name} retired from adventuring.`);
       return false;
     });
     if (p.members.length > 0 && rng() < SIM.questChancePerDay) {
@@ -318,6 +327,9 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
         p.lastDay = day;
         if (rng() < chance) {
           p.renown += renown * (0.8 + rng() * 0.4);
+          // Each member takes their cut of the reward.
+          const reward = q ? q.reward : questReward({ ...usualQuest(rank), days: 1 });
+          for (const m of p.members) earn(m.character, (reward * rivalTerms(m).cutPct) / 100);
           p.wins += 1;
           p.last = `Day ${day}: completed ${what}`;
           if (promo) {
@@ -326,27 +338,33 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
             p.last = `Day ${day}: promoted to ${rank} rank`;
             if (rank === 'S' || rank === 'A' || rank === 'B') news(`${p.name} passed their promotion quest and rose to ${rank} rank.`);
           }
-          for (const m of p.members) if (m.level < SIM.maxLevel && rng() < SIM.levelUpChanceOnSuccess * SIM.levelUpFalloff ** (m.level - 1)) m.level += 1;
-          const lost = p.members.filter((m) => rng() < SIM.lossChanceOnSuccess * deathFactor(m.level));
+          for (const m of p.members) {
+            const c = m.character;
+            if (c.level < SIM.maxLevel && rng() < SIM.levelUpChanceOnSuccess * SIM.levelUpFalloff ** (c.level - 1)) {
+              c.level += 1;
+              autoSpendPoints(c, rng);
+            }
+          }
+          const lost = p.members.filter((m) => rng() < SIM.lossChanceOnSuccess * deathFactor(m.character.level));
           if (lost.length) {
             p.members = p.members.filter((m) => !lost.includes(m));
             p.renown = Math.max(0, p.renown - renownLoss(renown, false, lost.length));
-            news(`${p.name} completed ${what}, but ${lost.map((m) => m.name).join(' and ')} did not come back.`);
+            news(`${p.name} completed ${what}, but ${lost.map((m) => m.character.name).join(' and ')} did not come back.`);
           }
         } else {
           p.losses += 1;
           // How badly it was outmatched: 0 at an even chance, about a level's worth per 12% below it.
           const outmatched = Math.max(0, (0.5 - chance) * 8);
-          if (rng() < SIM.wipeChanceOnFailure * deathFactor(avg(p.members.map((m) => m.level))) * (1 + outmatched * 0.5)) {
-            news(`${p.name} were wiped out on ${what}. (${p.members.map((m) => m.name).join(', ')})`);
+          if (rng() < SIM.wipeChanceOnFailure * deathFactor(avg(p.members.map((m) => m.character.level))) * (1 + outmatched * 0.5)) {
+            news(`${p.name} were wiped out on ${what}. (${p.members.map((m) => m.character.name).join(', ')})`);
             p.members = [];
           } else {
-            const lost = p.members.filter((m) => rng() < SIM.lossChanceOnFailure * deathFactor(m.level) * (1 + outmatched * 0.5));
+            const lost = p.members.filter((m) => rng() < SIM.lossChanceOnFailure * deathFactor(m.character.level) * (1 + outmatched * 0.5));
             p.members = p.members.filter((m) => !lost.includes(m));
             p.renown = Math.max(0, p.renown - renownLoss(renown, true, lost.length));
             p.last = `Day ${day}: failed ${what}`;
             news(lost.length
-              ? `${p.name} failed ${what} and lost ${lost.map((m) => m.name).join(' and ')}.`
+              ? `${p.name} failed ${what} and lost ${lost.map((m) => m.character.name).join(' and ')}.`
               : `${p.name} failed ${what} and limped home.`);
           }
         }
@@ -357,20 +375,14 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
       g.rivals.splice(g.rivals.indexOf(p), 1);
       if (p.members.length === 1) {
         const m = p.members[0];
-        const free = freeAdventurer(m.level, rng);
-        free.character.name = m.name;
-        // They remember the player's party, and stay who they were.
-        if (m.relationship) free.relationship = m.relationship;
-        if (m.greed !== undefined) free.greed = m.greed;
-        if (WEAPONS[m.weaponId] && !WEAPONS[m.weaponId].builtIn) free.character.weapon = gear(m.weaponId);
-        g.pool.push(free);
-        news(`${p.name} disbanded. ${m.name} is looking for a new party.`);
+        g.pool.push(freeOf(m));
+        news(`${p.name} disbanded. ${m.character.name} is looking for a new party.`);
       }
       continue;
     }
     // Short-handed parties recruit from the hall (leaving some for the player); most like to be 4-5 strong.
     const want = p.members.length < 4 ? 0.3 : p.members.length < 5 ? 0.06 : 0;
-    const avgLevel = avg(p.members.map((m) => m.level));
+    const avgLevel = avg(p.members.map((m) => m.character.level));
     // Only someone near the party's level, unless it's down to the last two.
     const fits = (a: FreeAdventurer) => p.members.length <= 2 || Math.abs(a.character.level - avgLevel) <= SIM.recruitLevelGap;
     if (g.pool.length > 4 && rng() < want && g.pool.some(fits)) {
@@ -378,6 +390,13 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
       const a = g.pool.shift()!;
       p.members.push(rivalOf(a));
       news(`${a.character.name} joined ${p.name}.`);
+    }
+  }
+  // Rival members are paid every 7th day and spend their own money on their gear.
+  for (const p of g.rivals) {
+    for (const m of p.members) {
+      if (day % 7 === 0) earn(m.character, rivalTerms(m).pay);
+      rivalShopping(m);
     }
   }
   for (const a of state.party) if (a.contract?.type === 'mercenary') people.add(a.name);

@@ -5,7 +5,7 @@ import {
   FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
   type BodyInvestment, type StatKey, type BodyModel, type Character, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
 } from '../data/types';
-import { bodyStats, newId, type Rng } from './character';
+import { bodyStats, freePoints, newId, type Rng } from './character';
 import { rollTalents } from './talent';
 
 export const SEX_NAMES: Record<Sex, string> = { male: 'Male', female: 'Female' };
@@ -181,3 +181,36 @@ export function shuffle<T>(list: readonly T[], rng: Rng): T[] {
 
 /** A word for an adventurer's greed (their personality): Modest, Fair-Minded, Ambitious or Greedy. */
 export const greedWord = (g: number) => (g < 0.9 ? 'Modest' : g < 1.05 ? 'Fair-Minded' : g < 1.15 ? 'Ambitious' : 'Greedy');
+
+/**
+ * Spend an NPC adventurer's free skill points after a level-up, the way randomAdventurer builds them: a passive for
+ * each newly opened slot, then mostly new tree skills (from the tab they lean on), now and then a Body point.
+ */
+export function autoSpendPoints(c: Character, rng: Rng): void {
+  const slots = passiveSlotsForLevel(c.level);
+  while ((c.passiveIds?.length ?? 0) < slots && freePoints(c) > 0) {
+    const next = shuffle(PASSIVE_SKILLS.filter((p) => !c.passiveIds?.includes(p)), rng)[0];
+    if (!next) break;
+    c.passiveIds = [...(c.passiveIds ?? []), next];
+  }
+  const known = new Set(c.skillIds);
+  const tabs = SKILL_TREES.filter((t) => t.skills.some((id) => known.has(id))).map((t) => t.tab);
+  const tab = tabs.length ? tabs[0] : pick([...new Set(SKILL_TREES.map((t) => t.tab))], rng);
+  const open = (id: string) => SKILLS[id].level <= c.level && !known.has(id);
+  const preferred = shuffle(SKILL_TREES.filter((t) => t.tab === tab).flatMap((t) => t.skills).filter(open), rng);
+  const others = shuffle(SKILL_TREES.filter((t) => t.tab !== tab).flatMap((t) => t.skills).filter(open), rng);
+  const pool = [...preferred, ...others];
+  const favored = bodyStats().filter((k) => (tab === 'mage' ? ['mAtk', 'mana', 'health'] : ['pAtk', 'health', 'defense']).includes(k));
+  const cap = maxBodyRank(c.level);
+  for (let guard = 0; freePoints(c) > 0 && guard < 100; guard++) {
+    const body = c.body ?? {};
+    const trainable = favored.filter((k) => (body[k] ?? 0) < cap);
+    const anyTrainable = trainable.length ? trainable : bodyStats().filter((k) => (body[k] ?? 0) < cap);
+    if (pool.length && (rng() < 0.6 || !anyTrainable.length)) c.skillIds = [...c.skillIds, pool.shift()!];
+    else if (anyTrainable.length) {
+      const k = pick(anyTrainable, rng);
+      c.body = { ...body, [k]: (body[k] ?? 0) + 1 };
+    } else break;
+  }
+}
+

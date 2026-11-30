@@ -175,7 +175,7 @@ describe('ranks and the leaderboard', () => {
       for (let d = 1; d <= 730; d++) {
         s.day += 1;
         simulateGuildDay(s, rng);
-        if (d % 30 === 0) for (const p of s.guild.rivals.filter((x) => x.rank === 'A')) levels.push(p.members.reduce((a, m) => a + m.level, 0) / p.members.length);
+        if (d % 30 === 0) for (const p of s.guild.rivals.filter((x) => x.rank === 'A')) levels.push(p.members.reduce((a, m) => a + m.character.level, 0) / p.members.length);
       }
     }
     expect(levels.length).toBeGreaterThan(0);
@@ -186,7 +186,7 @@ describe('ranks and the leaderboard', () => {
     expect([1, 5, 6, 10, 11, 15, 16, 20, 21, 30].map(adventurerRank)).toEqual(['D', 'D', 'C', 'C', 'B', 'B', 'A', 'A', 'S', 'S']);
     const s = start();
     for (const p of s.guild.rivals) {
-      const avgLevel = p.members.reduce((a, m) => a + m.level, 0) / p.members.length;
+      const avgLevel = p.members.reduce((a, m) => a + m.character.level, 0) / p.members.length;
       expect(adventurerRank(Math.round(avgLevel))).toBe(p.rank);
     }
     // Quests are posted by skulls, so their enemies' level is near the rank's, not bound to it (within a rank).
@@ -383,7 +383,7 @@ describe('ranks and the leaderboard', () => {
   it('rivals take the best deal they can handle: good pay for the risk, never above their rank or too dangerous', () => {
     const s = start();
     const p = s.guild.rivals.find((r) => r.rank === 'C')!;
-    p.members.forEach((m) => (m.level = 10));
+    p.members.forEach((m) => (m.character.level = 10));
     // C quests of a chosen danger (skulls), with their pay set by hand.
     const at = (skulls: number, o: Partial<Quest>): Quest => ({ ...makeQuest('C', s.day, makeRng(1)), ...enemiesForSkulls(skulls, () => 0.5), ...o });
     const cheap = at(3, { reward: 150 });
@@ -412,7 +412,7 @@ describe('contracts', () => {
     a.character.level = level;
     a.character.skillIds = [];
     delete a.character.body;
-    return joinParty(s, a, companionContract(openingTerms(level, 1), s.day, 1, GUILD.companion.startingRelationship));
+    return joinParty(s, a, companionContract(openingTerms(level, 1), s.day, 1));
   };
 
   it('candidates want more at higher levels, more for long terms, and less from friends', () => {
@@ -490,7 +490,7 @@ describe('contracts', () => {
     expect(s.log.some((n) => n.text.includes(`Payday: ${Math.round((50 * 6) / 7)} gold`))).toBe(true);
     advanceDays(s, 7, makeRng(1)); // a full week
     expect(s.log.some((n) => /Payday: 50 gold/.test(n.text))).toBe(true);
-    c.contract.relationship = 15;
+    c.relationship = 15;
     c.contract.endDay = 100;
     s.gold = 0;
     advanceDays(s, 7, makeRng(1));
@@ -544,7 +544,7 @@ describe('contracts', () => {
     const c = companion(s);
     if (c.contract?.type !== 'companion') throw new Error('not a companion');
     c.contract.endDay = 100;
-    c.contract.relationship = 50;
+    c.relationship = 50;
     // Morale between lowMorale and highMorale, so relationship doesn't move; Training, so Day Off adds nothing.
     c.morale = 60;
     main.morale = 60;
@@ -563,7 +563,7 @@ describe('contracts', () => {
     expect(s.gold).toBe(1000 - 2 * GUILD.inns.standard.pricePerPerson - foodCost(s));
     expect(c.morale).toBe(60 + 2 * F.moraleAbovePerStep);
     expect(main.morale).toBe(60 - F.moraleBelowPerStep); // the main character minds poor food too (losses aren't doubled)
-    expect(c.contract.relationship).toBe(50); // food no longer touches relationship
+    expect(c.relationship).toBe(50); // food no longer touches relationship
     s.food[c.id] = 'poor';
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(c.morale).toBe(60 + 2 * F.moraleAbovePerStep - F.moraleBelowPerStep);
@@ -629,7 +629,7 @@ describe('contracts', () => {
     const c = companion(s);
     if (c.contract?.type !== 'companion') throw new Error('not a companion');
     c.contract.endDay = 100;
-    c.contract.relationship = 50;
+    c.relationship = 50;
     s.schedule[c.id] = 'training';
     s.schedule[s.mainId] = 'training';
     const [outer, middle] = [GUILD.residences.outer.price, GUILD.residences.middle.price];
@@ -896,16 +896,17 @@ describe('contracts', () => {
     const C = GUILD.condition;
     const c = companion(s);
     if (c.contract?.type !== 'companion') throw new Error('not a companion');
-    Object.assign(c.contract, { endDay: 100, relationship: 50 });
+    Object.assign(c.contract, { endDay: 100 });
+    c.relationship = 50;
     neutralFood(s);
     s.gold = 1000;
     s.schedule[c.id] = 'training';
     c.morale = C.highMorale + 1;
     nightsAt(s, 'standard', 1, makeRng(1));
-    expect(c.contract.relationship).toBe(50 + C.highMoraleRelationshipPerDay);
+    expect(c.relationship).toBe(50 + C.highMoraleRelationshipPerDay);
     c.morale = C.highMorale; // not above
     nightsAt(s, 'standard', 1, makeRng(1));
-    expect(c.contract.relationship).toBe(50 + C.highMoraleRelationshipPerDay);
+    expect(c.relationship).toBe(50 + C.highMoraleRelationshipPerDay);
   });
 
   it('below 50 morale companions lose relationship daily; at 0 morale members leave (not the main character)', () => {
@@ -914,16 +915,16 @@ describe('contracts', () => {
     const c = companion(s);
     if (c.contract?.type !== 'companion') throw new Error('not a companion');
     c.contract.endDay = 100;
-    c.contract.relationship = 50;
+    c.relationship = 50;
     neutralFood(s);
     s.gold = 1000;
     s.schedule[c.id] = 'training';
     c.morale = C.lowMorale - 1;
     nightsAt(s, 'standard', 1, makeRng(1));
-    expect(c.contract.relationship).toBe(50 - C.lowMoraleRelationshipPerDay);
+    expect(c.relationship).toBe(50 - C.lowMoraleRelationshipPerDay);
     c.morale = C.lowMorale;
     nightsAt(s, 'standard', 1, makeRng(1));
-    expect(c.contract.relationship).toBe(50 - C.lowMoraleRelationshipPerDay);
+    expect(c.relationship).toBe(50 - C.lowMoraleRelationshipPerDay);
     c.morale = 0;
     mainCharacter(s).morale = 0;
     const msgs = nightsAt(s, 'standard', 1, makeRng(1));
@@ -1023,10 +1024,10 @@ describe('contracts', () => {
     const gold = s.gold;
     acceptQuest(s, q.id);
     s.quest!.days = 1; // no nights on the road (food moves relationship too)
-    const relBefore = comp.contract.relationship;
+    const relBefore = comp.relationship ?? 0;
     resolveQuest(s, 'victory', makeRng(3));
     expect(s.party.some((m) => m.id === merc.id)).toBe(false);
-    expect(comp.contract.relationship).toBe(relBefore + GUILD.companion.relationshipPerQuest);
+    expect(comp.relationship).toBe(relBefore + GUILD.companion.relationshipPerQuest);
     expect(s.gold).toBeGreaterThan(gold);
   });
 
@@ -1168,7 +1169,8 @@ describe('contracts', () => {
     s.gold = fee;
     expect(registerPrisoner(s, c.id)).toBeNull();
     const k = s.party.at(-1)!.contract;
-    expect(k).toMatchObject({ type: 'slave', price: fee, origin: 'prisoner', relationship: GUILD.slave.startingRelationship });
+    expect(k).toMatchObject({ type: 'slave', price: fee, origin: 'prisoner' });
+    expect(s.party.at(-1)!.relationship).toBe(GUILD.slave.startingRelationship);
     if (k?.type !== 'slave') throw new Error('not a slave');
     expect(k.obedience).toBe(0);
     expect(s.gold).toBe(0);
@@ -1202,7 +1204,7 @@ describe('contracts', () => {
     const s = start();
     s.day = 6; // tomorrow is payday
     const k = s.guild.pool[0];
-    const comp = joinParty(s, k, companionContract({ basePay: 70, lootPct: 0, termWeeks: 4 }, 0, 1, 10));
+    const comp = joinParty(s, k, companionContract({ basePay: 70, lootPct: 0, termWeeks: 4 }, 0, 1));
     const slave = s.guild.pool[0].character;
     s.party.push({ ...slave, contract: slaveContract('market', 100, 60) });
     s.guild.pool = s.guild.pool.filter((a) => a.character.id !== slave.id);
@@ -1267,13 +1269,15 @@ describe('contracts', () => {
     c.health = 70; // injury -10%
     expect(combatPenalty(c)).toBeCloseTo(1 - 0.9 * 0.9);
     expect(obediencePenalty(c)).toBe(0); // not a slave
-    c.contract = { type: 'slave', price: 1, origin: 'market', relationship: 40, obedience: 60 };
+    const sk = { type: 'slave' as const, price: 1, origin: 'market' as const, obedience: 60 };
+    c.contract = sk;
+    c.relationship = 40;
     expect(obediencePenalty(c)).toBeCloseTo(0.1);
-    c.contract.obedience = 58.75; // only full steps of 4 count
+    sk.obedience = 58.75; // only full steps of 4 count
     expect(obediencePenalty(c)).toBeCloseTo(0.1);
-    c.contract.obedience = 0;
+    sk.obedience = 0;
     expect(obediencePenalty(c)).toBeCloseTo(0.25);
-    c.contract.obedience = 60;
+    sk.obedience = 60;
     expect(combatPenalty(c)).toBeCloseTo(1 - 0.9 * 0.9 * 0.9);
     const full = deriveStats(c);
     const unit = makeUnit(c, 'player', { x: 0, y: 0 });
@@ -1304,13 +1308,13 @@ describe('contracts', () => {
     slave.morale = 60;
     s.schedule[slave.id] = 'training';
     expect(k.obedience).toBe(50);
-    k.relationship = 80;
+    slave.relationship = 80;
     nightsAt(s, 'outside', 1, makeRng(1));
     expect(k.obedience).toBe(53);
     // Over time it settles at the relationship.
     for (let i = 0; i < 60; i++) nightsAt(s, 'outside', 1, makeRng(1));
     expect(k.obedience).toBe(80);
-    expect(k.relationship).toBe(80);
+    expect(slave.relationship).toBe(80);
   });
 
   it('slaves below 25 Obedience can\'t do Odd Jobs or the Marketplace; their schedule waits for them', () => {
@@ -1342,18 +1346,18 @@ describe('contracts', () => {
     neutralFood(s);
     s.schedule[slave.id] = 'training';
     slave.morale = 60;
-    const rel = slave.contract.relationship;
+    const rel = slave.relationship ?? 0;
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(slave.morale).toBe(60 + GUILD.lodging.moraleAbovePerStep); // an inn is better than the stables they expect
-    expect(slave.contract.relationship).toBe(rel); // Morale 62: not high enough to warm them
+    expect(slave.relationship).toBe(rel); // Morale 62: not high enough to warm them
     slave.morale = 100;
     nightsAt(s, 'standard', 1, makeRng(1));
-    expect(slave.contract.relationship).toBe(rel + GUILD.condition.highMoraleRelationshipPerDay);
+    expect(slave.relationship).toBe(rel + GUILD.condition.highMoraleRelationshipPerDay);
     toggleLineup(s, slave.id);
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 1;
     resolveQuest(s, 'victory', makeRng(1));
-    expect(slave.contract.relationship).toBe(rel + GUILD.condition.highMoraleRelationshipPerDay + GUILD.companion.relationshipPerQuest);
+    expect(slave.relationship).toBe(rel + GUILD.condition.highMoraleRelationshipPerDay + GUILD.companion.relationshipPerQuest);
   });
 
   it('the main character is the Protagonist: 1.5x injury recovery and 1.5x Morale gains', () => {
@@ -1453,7 +1457,8 @@ describe('contracts', () => {
     const s = start();
     const home = companion(s);
     if (!isCompanion(home)) throw new Error('not a companion');
-    Object.assign(home.contract, { endDay: 100, relationship: 50 });
+    Object.assign(home.contract, { endDay: 100 });
+    home.relationship = 50;
     home.level = 7; // expects an inn
     home.morale = 60;
     s.schedule[home.id] = 'training';
@@ -1552,12 +1557,12 @@ describe('contracts', () => {
     Object.assign(c.contract, { basePay: 70, startDay: 0, endDay: 12 });
     s.day = 10;
     s.gold = 1000;
-    const rel = c.contract.relationship;
+    const rel = c.relationship;
     renewContract(s, c.id, { basePay: 140, lootPct: 5, termWeeks: 4 });
     expect(s.gold).toBe(1000); // nothing paid now
     expect(c.contract).toMatchObject({ basePay: 140, startDay: 10, endDay: 38, carriedWages: 30 }); // days 8-10 at 70 a week
     expect(wagesBetween(c, 7, 14)).toBe(80); // days 11-14 at 140 a week
-    expect(c.contract.relationship).toBe(rel);
+    expect(c.relationship).toBe(rel);
     expect(weeklyWages(s)).toBe(110);
     expect(proratedWages(c, s.day)).toBe(30); // what releasing them now would pay
     // Renewing again before payday keeps what's owed under both earlier terms.
@@ -1619,7 +1624,8 @@ describe('contracts', () => {
     const s = start();
     const c = companion(s);
     if (!isCompanion(c)) throw new Error('not a companion');
-    Object.assign(c.contract, { basePay: 70, startDay: 0, endDay: 60, relationship: 10 });
+    Object.assign(c.contract, { basePay: 70, startDay: 0, endDay: 60 });
+    c.relationship = 10;
     const slave = s.guild.pool[0].character;
     s.party.push({ ...slave, contract: slaveContract('market', 100, 60) });
     s.guild.pool = s.guild.pool.filter((a) => a.character.id !== slave.id);
@@ -1710,7 +1716,7 @@ describe('contracts', () => {
     const c = companion(s, 4);
     s.renown = 100;
     if (c.contract?.type !== 'companion') throw new Error('expected a companion');
-    c.contract.relationship = 0;
+    c.relationship = 0;
     c.morale = 60; // no overnight relationship gain from high Morale
     expect(s.party.some((m) => m.id === c.id)).toBe(true); // nothing happens until the day ends
     advanceDays(s, 1, makeRng(1));

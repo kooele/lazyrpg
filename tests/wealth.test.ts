@@ -15,7 +15,7 @@ const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 's
 
 /** A contract member at 70 gold a week, in Crude gear, with no wealth. */
 function member(s: GameState): Character {
-  const c = joinParty(s, s.guild.pool[0], companionContract({ basePay: 70, lootPct: 10, termWeeks: 4 }, s.day, 1, 10));
+  const c = joinParty(s, s.guild.pool[0], companionContract({ basePay: 70, lootPct: 10, termWeeks: 4 }, s.day, 1));
   c.weapon = gear('spear');
   c.armor = gear('leather');
   delete c.ownGear;

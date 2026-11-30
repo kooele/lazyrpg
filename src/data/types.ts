@@ -614,6 +614,12 @@ export interface Character {
    * cuts). They spend it on upgrading their own gear (wealth.ts). It goes with them if they leave.
    */
   wealth?: number;
+  /**
+   * Adventurers: their relationship with the player's party, 0-100 (missing = 0). It moves while they're a contract
+   * member or a slave (quests together, Morale, upkeep, pay), lowers a contract member's demands on renewal and drives
+   * a slave's Obedience, and they keep it wherever they go: the guild hall, a rival party, the slave market.
+   */
+  relationship?: number;
   /** Skills picked from the skill trees (weapon skills are always available). */
   skillIds: string[];
   /** Adventurers: passive skills picked on the Passives tab, one per slot (a slot opens at each of passives.levels). */
@@ -671,8 +677,6 @@ export type Contract =
     startDay: number;
     /** The contract runs out on this day; renew it within the grace period or they leave. */
     endDay: number;
-    /** 0-100. Grows with every quest completed together; lowers demands on renewal. */
-    relationship: number;
     /** How demanding they are (1 = average). */
     greed: number;
     /** Wages earned under earlier terms since the last payday (a renewal carries them over), paid on the next payday. */
@@ -687,8 +691,6 @@ export type Contract =
     type: 'slave';
     price: number;
     origin: 'market' | 'prisoner';
-    /** 0-100, like a companion's: moves with how they're treated, and drives Obedience. */
-    relationship: number;
     /** 0-100 (in quarter points). Below 100, battle stats and price drop (see combatPenalty, slavePrice). */
     obedience: number;
   };
@@ -701,15 +703,11 @@ export interface CompanionTerms {
 }
 
 /** An adventurer of a rival party (only what the simulation needs). */
+/** A member of a rival party: a full adventurer, simulated day by day (guild.ts). */
 export interface RivalMember {
-  name: string;
-  level: number;
-  /** Weapon type (equipment.json id). */
-  weaponId: string;
-  /** Their relationship with the player's party, 0-100 (missing = 0): kept from earlier time with the party. */
-  relationship?: number;
-  /** How demanding they are (1 = average; missing = rolled if they come back to the guild hall). */
-  greed?: number;
+  character: Character;
+  /** How demanding they are (1 = average): their personality. */
+  greed: number;
 }
 
 export interface RivalParty {
@@ -734,8 +732,6 @@ export interface FreeAdventurer {
   character: Character;
   /** How demanding they are (1 = average). */
   greed: number;
-  /** Their relationship with the player's party, 0-100 (missing = 0): kept from earlier time with the party. */
-  relationship?: number;
   /** Offers they'll still hear before walking away from the table. */
   patience: number;
   /** They won't negotiate again before this day. */

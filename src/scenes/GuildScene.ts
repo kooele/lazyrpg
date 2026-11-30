@@ -1,19 +1,19 @@
 import Phaser from 'phaser';
-import { MAX_PARTY_SIZE, SKILLS, WEAPONS } from '../data/content';
+import { MAX_PARTY_SIZE, SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import type { FreeAdventurer, Quest, RivalParty } from '../data/types';
 import { greedWord } from '../game/people';
 import { acceptQuest, canTakeQuest, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthOf } from '../game/wealth';
-import { companionDemand, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
+import { companionDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { SKULL_TIER, dangerRating, expectedEnemies, payRating } from '../game/board';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { ART_H, COLORS, HEIGHT, MONSTER_W, ScrollList, WIDTH, bakeGraphics, button, confirmDialog, monsterKey, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
-import { figureKit, weaponName } from '../game/gear';
+import { armorName, figureKit, weaponName } from '../game/gear';
 
 type Tab = 'board' | 'hall' | 'ranks' | 'news';
 const CARD_H = 132;
@@ -302,7 +302,7 @@ export class GuildScene extends Phaser.Scene {
     row.add(text(this, 392, 8, 'Contract', { fontSize: '12px', color: COLORS.dim }));
     row.add(text(this, 668, 8, `Personal Wealth: ${wealthOf(c)} Gold`, { fontSize: '12px', color: COLORS.dim }));
     // Someone who remembers the party: relationship, and whether they'd join as a Party Member.
-    const rel = a.relationship ?? 0;
+    const rel = relationshipOf(c);
     row.add(text(this, 668, 26, `Relationship ${Math.round(rel)}/100`, { fontSize: '12px', color: rel > 0 ? COLORS.text : COLORS.dim }));
     if (rel > 0) {
       const block = recruitBlock(state, c.id);
@@ -385,19 +385,23 @@ export class GuildScene extends Phaser.Scene {
     text(this, 76, 162, p.name, { fontSize: '22px' });
     text(this, 76, 192, `#${place} on the Leaderboard · ${p.rank}-Rank · Renown ${Math.round(p.renown)} · Founded Day ${Math.max(1, p.founded)} · Wins ${p.wins} / Losses ${p.losses}`, { fontSize: '13px', color: COLORS.dim });
     if (p.last) text(this, 76, 212, `Latest: ${p.last}`, { fontSize: '13px', color: COLORS.dim });
-    const cols = [[30, 'Member'], [260, 'Level'], [330, 'Rank'], [400, 'Weapon'], [620, 'Personality'], [760, 'Relationship']] as const;
+    const cols = [[58, 'Member'], [260, 'Level'], [330, 'Rank'], [400, 'Gear and Wealth'], [710, 'Personality'], [840, 'Relationship']] as const;
     for (const [x, h] of cols) text(this, x, 244, h, { fontSize: '12px', color: COLORS.dim });
     const list = new ScrollList(this, 24, 266, WIDTH - 46, HEIGHT - 290, 2);
-    list.setItems([...p.members].sort((a, b) => b.level - a.level || a.name.localeCompare(b.name)).map((m) => {
+    list.setItems([...p.members].sort((a, b) => b.character.level - a.character.level || a.character.name.localeCompare(b.character.name)).map((m) => {
       const row = this.add.container(0, 0);
-      const rel = m.relationship ?? 0;
-      row.add(text(this, 6, 4, m.name, { fontSize: '14px' }));
-      row.add(text(this, 236, 4, String(m.level), { fontSize: '14px' }));
-      row.add(text(this, 306, 4, adventurerRank(m.level), { fontSize: '14px', color: COLORS.gold }));
-      row.add(text(this, 376, 4, WEAPONS[m.weaponId]?.name ?? '—', { fontSize: '14px' }));
-      row.add(text(this, 596, 4, m.greed === undefined ? 'Unknown' : greedWord(m.greed), { fontSize: '14px', color: COLORS.dim }));
-      row.add(text(this, 736, 4, rel > 0 ? `${Math.round(rel)}/100` : 'None', { fontSize: '14px', color: rel > 0 ? COLORS.text : COLORS.dim }));
-      return { obj: row, height: 26 };
+      const c = m.character;
+      const rel = relationshipOf(c);
+      row.add(figure(this, 14, 40, 36, c.appearance, figureKit(c), { base: false }));
+      row.add(text(this, 34, 4, c.name, { fontSize: '14px' }));
+      row.add(talentTag(this, 34, 24, c, { fontSize: 11, detail: false }));
+      row.add(text(this, 236, 4, String(c.level), { fontSize: '14px' }));
+      row.add(text(this, 306, 4, adventurerRank(c.level), { fontSize: '14px', color: COLORS.gold }));
+      row.add(text(this, 376, 4, weaponName(c), { fontSize: '13px' }));
+      row.add(text(this, 376, 24, `${armorName(c)} · ${wealthOf(c)} Gold`, { fontSize: '11px', color: COLORS.dim }));
+      row.add(text(this, 686, 4, greedWord(m.greed), { fontSize: '14px', color: COLORS.dim }));
+      row.add(text(this, 816, 4, rel > 0 ? `${Math.round(rel)}/100` : 'None', { fontSize: '14px', color: rel > 0 ? COLORS.text : COLORS.dim }));
+      return { obj: row, height: 44 };
     }), 'top');
   }
 

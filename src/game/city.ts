@@ -6,7 +6,7 @@ import { RANKS, type Character, type CompanionTerms, type GameState, type Item, 
 import { dangerRating, makeQuest, postQuests } from './board';
 import { grantXp, type Rng } from './character';
 import {
-  bondOf, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slavePrice, marketObedience, driftObedience,
+  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slavePrice, marketObedience, driftObedience,
 } from './contracts';
 import {
   ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio,
@@ -175,7 +175,7 @@ export function promoteBlock(state: GameState, id: string): string | null {
   if (c.contract.permanent) return `${c.name} is already a Party Member.`;
   const need = partyMemberRequirement(c.level, c.contract.greed, state.renown);
   if (need > 100) return `${c.name} won't join for good yet: your party needs more renown.`;
-  if (c.contract.relationship < need) return `${c.name} needs a relationship of ${Math.ceil(need)} to join for good (now ${Math.round(c.contract.relationship)}).`;
+  if (relationshipOf(c) < need) return `${c.name} needs a relationship of ${Math.ceil(need)} to join for good (now ${Math.round(relationshipOf(c))}).`;
   return null;
 }
 
@@ -188,7 +188,7 @@ export function promoteToPartyMember(state: GameState, id: string): string | nul
   if (err) return err;
   const c = state.party.find((m) => m.id === id)! as Character & { contract: CompanionContract };
   const owed = proratedWages(c, state.day);
-  const k = partyMemberContract(c, state.day, c.contract.greed, c.contract.relationship);
+  const k = partyMemberContract(c, state.day, c.contract.greed);
   c.contract = { ...k, ...(owed ? { carriedWages: owed } : {}) };
   note(state, `${c.name} is now a Party Member, for good.`);
   return null;
@@ -199,7 +199,7 @@ export function recruitBlock(state: GameState, id: string): string | null {
   const a = state.guild.pool.find((p) => p.character.id === id);
   if (!a) return 'They are no longer in the guild hall.';
   if (rosterFull(state)) return `Your party is full (${GUILD.maxRoster}).`;
-  const rel = a.relationship ?? 0;
+  const rel = relationshipOf(a.character);
   const need = partyMemberRequirement(a.character.level, a.greed, state.renown);
   if (!willJoinForGood(a.character.level, a.greed, rel, state.renown)) {
     return need > 100 ? `${a.character.name} won't join for good yet: your party needs more renown.` : `${a.character.name} needs a relationship of ${Math.ceil(need)} to join for good (now ${Math.round(rel)}).`;
@@ -212,7 +212,7 @@ export function recruitPartyMember(state: GameState, id: string): string | null 
   const err = recruitBlock(state, id);
   if (err) return err;
   const a = state.guild.pool.find((p) => p.character.id === id)!;
-  const c = joinParty(state, a, partyMemberContract(a.character, state.day, a.greed, a.relationship ?? 0));
+  const c = joinParty(state, a, partyMemberContract(a.character, state.day, a.greed));
   toggleLineup(state, c.id);
   note(state, `${c.name} joined the party as a Party Member, for good.`);
   return null;
@@ -236,7 +236,7 @@ export function firePartyMember(state: GameState, id: string): string | null {
   if (state.tab) delete state.tab.wages[id];
   const lost = fireRenown(state);
   state.renown -= lost;
-  c.contract.relationship *= GUILD.partyMember.fireRelationshipShare;
+  setRelationship(c, relationshipOf(c) * GUILD.partyMember.fireRelationshipShare);
   leaveParty(state, c, c.contract.greed);
   note(state, `Fired ${c.name}${cost ? `, paying ${cost} gold in wages` : ''}. Renown -${Math.round(lost)}.`);
   return null;
@@ -491,7 +491,7 @@ export function obedienceDrift(state: GameState): string[] {
     if (!isSlave(c)) continue;
     const k = c.contract;
     const before = k.obedience;
-    k.obedience = driftObedience(before, k.relationship);
+    k.obedience = driftObedience(before, relationshipOf(c));
     if (before >= work !== k.obedience >= work) {
       out.push(note(state, k.obedience >= work
         ? `${c.name}'s Obedience rose to ${Math.floor(k.obedience)}: obedient enough for Odd Jobs and the Marketplace again.`
@@ -525,7 +525,7 @@ export function moraleDepartures(state: GameState): string[] {
 /** At the end of the day, companions whose relationship has fallen to 0 quit, costing renown. */
 export function relationshipDepartures(state: GameState): string[] {
   const out: string[] = [];
-  for (const c of state.party.filter((m) => isCompanion(m) && m.contract.relationship <= 0)) {
+  for (const c of state.party.filter((m) => isCompanion(m) && relationshipOf(m) <= 0)) {
     const lost = quit(state, c);
     out.push(note(state, `${c.name} has had enough of the party (relationship 0) and quit.${lost ? ` Renown -${Math.round(lost)}.` : ''}`));
   }
@@ -835,7 +835,7 @@ export function forecastNight(state: GameState): NightForecast {
     wages += due;
     if (gold >= due) gold -= due;
     else {
-      const rel = c.contract.relationship + (unfed && isHoused(c) ? -5 : 0) + GUILD.companion.relationshipUnpaid;
+      const rel = relationshipOf(c) + (unfed && isHoused(c) ? -5 : 0) + GUILD.companion.relationshipUnpaid;
       unpaid.push({ id: c.id, name: c.name, due, quits: rel <= 0, renown: Math.min(state.renown, quitRenown(c)) });
     }
   }
@@ -989,7 +989,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   // Low Morale sours companions and slaves a little more every day; at 0 Morale, members leave.
   const sour: string[] = [];
   for (const c of state.party) {
-    if (!bondOf(c) || moraleOf(c) >= GUILD.condition.lowMorale) continue;
+    if (!isBonded(c) || moraleOf(c) >= GUILD.condition.lowMorale) continue;
     changeRelationship(c, -GUILD.condition.lowMoraleRelationshipPerDay);
     sour.push(c.name);
   }
@@ -997,7 +997,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   // High Morale warms them a little every day.
   const warm: string[] = [];
   for (const c of state.party) {
-    if (!bondOf(c) || moraleOf(c) <= GUILD.condition.highMorale) continue;
+    if (!isBonded(c) || moraleOf(c) <= GUILD.condition.highMorale) continue;
     changeRelationship(c, GUILD.condition.highMoraleRelationshipPerDay);
     warm.push(c.name);
   }
@@ -1033,9 +1033,9 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
         earn(c, due);
         paid += due;
       } else {
-        c.contract.relationship = Math.max(0, c.contract.relationship + GUILD.companion.relationshipUnpaid);
+        setRelationship(c, relationshipOf(c) + GUILD.companion.relationshipUnpaid);
         say(`You couldn't pay ${c.name} (${due} gold).`);
-        if (c.contract.relationship <= 0) {
+        if (relationshipOf(c) <= 0) {
           const lost = quit(state, c);
           say(`${c.name} quits over unpaid wages.${lost ? ` Renown -${Math.round(lost)}.` : ''}`);
         }
@@ -1187,7 +1187,7 @@ export function buySlave(state: GameState, id: string): string | null {
   if (state.gold < price) return `Not enough gold (${price} needed).`;
   state.gold -= price;
   state.market.slaves = state.market.slaves.filter((o) => o !== offer);
-  state.party.push({ ...offer.character, contract: slaveContract('market', price, offerObedience(offer)) });
+  state.party.push({ ...offer.character, contract: slaveContract('market', price, offerObedience(offer)), relationship: slaveRelationship(offer.character) });
   return null;
 }
 
@@ -1249,6 +1249,6 @@ export function registerPrisoner(state: GameState, id: string): string | null {
   if (state.gold < fee) return `The registration fee is ${fee} gold.`;
   state.gold -= fee;
   state.prisoners = state.prisoners.filter((o) => o !== p);
-  state.party.push({ ...p.character, contract: slaveContract('prisoner', fee, 0) });
+  state.party.push({ ...p.character, contract: slaveContract('prisoner', fee, 0), relationship: slaveRelationship(p.character) });
   return null;
 }

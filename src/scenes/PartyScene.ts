@@ -10,7 +10,7 @@ import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
 } from '../game/condition';
-import { canFight, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isCompanion, isHoused, isSlave, leaveParty, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
+import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isCompanion, isHoused, isSlave, leaveParty, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberKind, memberStatus } from '../ui/hud';
@@ -274,7 +274,7 @@ export class PartyScene extends Phaser.Scene {
     let penY = 144;
     if (isSlave(c)) {
       const ob = c.contract.obedience;
-      const trend = obedienceTrend(ob, c.contract.relationship);
+      const trend = obedienceTrend(ob, relationshipOf(c));
       const unruly = ob < GUILD.slave.workObedience;
       bar(144, 'Obedience', Math.floor(ob), 0x9fb7d8, ob < 50 || trend.startsWith('-'), unruly ? 'Unruly' : '', () => this.obedienceTip(c), trend);
       penY = 172;
@@ -347,7 +347,7 @@ export class PartyScene extends Phaser.Scene {
     }
     text(this, X + 16, y0 + 24, lines.join('\n'), { fontSize: '13px', lineSpacing: 5, wordWrap: { width: W - 32 } });
     if (isCompanion(c)) {
-      const rel = c.contract.relationship;
+      const rel = relationshipOf(c);
       text(this, X + 16, y0 + 92, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
       g.fillStyle(0x0b0d14).fillRect(X + 170, y0 + 96, 220, 10);
       g.fillStyle(0xe05a9b).fillRect(X + 170, y0 + 96, 2.2 * rel, 10);
@@ -369,7 +369,7 @@ export class PartyScene extends Phaser.Scene {
         });
       }
     } else if (isSlave(c)) {
-      const rel = c.contract.relationship;
+      const rel = relationshipOf(c);
       text(this, X + 16, y0 + 70, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
       g.fillStyle(0x0b0d14).fillRect(X + 170, y0 + 74, 220, 10);
       g.fillStyle(0xe05a9b).fillRect(X + 170, y0 + 74, 2.2 * rel, 10);
@@ -458,7 +458,7 @@ export class PartyScene extends Phaser.Scene {
     if (isPartyMember(c)) {
       const wages = proratedWages(c, state.day) + tabOwed(state, c.id);
       const lost = Math.round(fireRenown(state));
-      const rel = Math.round(c.contract.relationship * GUILD.partyMember.fireRelationshipShare);
+      const rel = Math.round(relationshipOf(c) * GUILD.partyMember.fireRelationshipShare);
       button(this, AX + 106, by, 110, 44, wages ? `Fire\n(${wages}g)` : 'Fire', () => confirmDialog(this,
         `Fire ${c.name}?\n${wages ? `Wages owed: ${wages} gold.\n` : ''}Your party loses ${lost} renown (${Math.round(GUILD.partyMember.fireRenownShare * 100)}%), and their relationship falls to ${rel}.`, () => {
           const err = firePartyMember(state, c.id);
@@ -619,7 +619,7 @@ export class PartyScene extends Phaser.Scene {
     if (k?.type !== 'companion' && k?.type !== 'slave') return '';
     const C = GUILD.condition;
     const S = GUILD.slave;
-    const lines = [`Relationship ${Math.round(k.relationship)}/100`];
+    const lines = [`Relationship ${Math.round(relationshipOf(c))}/100`];
     if (k.type === 'companion') {
       lines.push(
         `Lowers their demands when you renew: up to -${Math.round(GUILD.companion.renewalDiscountAtMax * 100)}% at 100.`,
@@ -645,8 +645,8 @@ export class PartyScene extends Phaser.Scene {
     if (!isSlave(c)) return '';
     const S = GUILD.slave;
     const ob = c.contract.obedience;
-    const rel = Math.round(c.contract.relationship);
-    const trend = obedienceTrend(ob, c.contract.relationship);
+    const rel = Math.round(relationshipOf(c));
+    const trend = obedienceTrend(ob, relationshipOf(c));
     return [
       `Obedience ${formatObedience(ob)}/100 (slaves only)`,
       `Below 100: all battle stats -1% per ${GUILD.combat.obedienceStep} missing${obediencePenalty(c) ? ` (now -${Math.round(obediencePenalty(c) * 100)}%)` : ''}.`,

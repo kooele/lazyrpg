@@ -5,7 +5,7 @@ import type { Character } from '../data/types';
 import { departBlock, drinkers, drinksSkipped, endDay, foodCost, forecastNight, lineupMembers, lodgingCost, prisonersAtGate, registerPrisoner, turnInPrisoner, tabLabel, tabParts, TAB_NAMES, type NightForecast } from '../game/city';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
-import { bondOf, registrationFee, slaveTax } from '../game/contracts';
+import { isBonded, relationshipOf, registrationFee, slaveTax } from '../game/contracts';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
@@ -337,7 +337,7 @@ export class CityScene extends Phaser.Scene {
     const state = requireState();
     // Before the night: gold, everyone's Morale and companions' and slaves' relationship, for the summary.
     const gold = state.gold;
-    const before = state.party.map((c) => ({ id: c.id, name: c.name, morale: moraleOf(c), rel: bondOf(c)?.relationship }));
+    const before = state.party.map((c) => ({ id: c.id, name: c.name, morale: moraleOf(c), rel: isBonded(c) ? relationshipOf(c) : undefined }));
     const msgs = endDay(state, Math.random);
     markDirty();
     this.render();
@@ -383,12 +383,11 @@ export class CityScene extends Phaser.Scene {
       add('Relationships', { fontSize: '15px', color: COLORS.gold });
       for (const b of bonds) {
         const now = state.party.find((c) => c.id === b.id);
-        const bond = now && bondOf(now);
-        if (!bond) {
+        if (!now || !isBonded(now)) {
           add(`  ${b.name}: Left the Party`, { color: COLORS.bad });
           continue;
         }
-        change(b.name, b.rel!, bond.relationship);
+        change(b.name, b.rel!, relationshipOf(now));
       }
     }
     add('What Happened', { fontSize: '15px', color: COLORS.gold });

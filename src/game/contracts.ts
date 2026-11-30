@@ -15,15 +15,20 @@ export const isSlave = (c: Character): c is Character & { contract: SlaveContrac
 /** Party Members: permanent contract members (see partyMember in guild.json). */
 export const isPartyMember = (c: Character): c is Character & { contract: CompanionContract } => isCompanion(c) && !!c.contract.permanent;
 
-/** Members with a relationship score: companions and slaves. */
-export function bondOf(c: Character): CompanionContract | SlaveContract | null {
-  return isCompanion(c) || isSlave(c) ? c.contract : null;
+/** Members whose relationship moves with how the party treats them: companions and slaves. */
+export const isBonded = (c: Character) => isCompanion(c) || isSlave(c);
+
+/** An adventurer's relationship with the player's party (0-100; 0 if they have none). */
+export const relationshipOf = (c: Pick<Character, 'relationship'>) => c.relationship ?? 0;
+
+/** Set an adventurer's relationship (kept within 0-100). */
+export function setRelationship(c: Character, value: number): void {
+  c.relationship = Math.max(0, Math.min(100, value));
 }
 
 /** Change a companion's or slave's relationship (0-100). No-op for everyone else. */
 export function changeRelationship(c: Character, delta: number): void {
-  const b = bondOf(c);
-  if (b) b.relationship = Math.max(0, Math.min(100, b.relationship + delta));
+  if (isBonded(c)) setRelationship(c, relationshipOf(c) + delta);
 }
 
 /** Members whose food and lodging the party pays: everyone but mercenaries (contract members always have it included). */
@@ -186,9 +191,9 @@ export function maxPatience(relationship = 0): number {
 /** Patience an offer costs. */
 export const patienceCost = (r: NegotiationResult) => (r.verdict === 'counter' ? 1 : r.verdict === 'accept' ? 0 : 2);
 
-export function companionContract(terms: CompanionTerms, day: number, greed: number, relationship: number): CompanionContract {
+export function companionContract(terms: CompanionTerms, day: number, greed: number): CompanionContract {
   return {
-    type: 'companion', ...terms, startDay: day, endDay: day + terms.termWeeks * 7, relationship, greed,
+    type: 'companion', ...terms, startDay: day, endDay: day + terms.termWeeks * 7, greed,
   };
 }
 
@@ -277,10 +282,10 @@ export function partyMemberTerms(level: number, talent = 1): { basePay: number; 
 }
 
 /** A new Party Member's contract. */
-export function partyMemberContract(c: Pick<Character, 'level' | 'talents'>, day: number, greed: number, relationship: number): CompanionContract {
+export function partyMemberContract(c: Pick<Character, 'level' | 'talents'>, day: number, greed: number): CompanionContract {
   return {
     type: 'companion', ...partyMemberTerms(c.level, talentPriceFactor(c)), termWeeks: C.terms[0], startDay: day, endDay: day,
-    relationship, greed, permanent: true,
+    greed, permanent: true,
   };
 }
 
@@ -312,8 +317,11 @@ export const slaveTax = (c: Pick<Character, 'level' | 'talents'>) => Math.max(1,
 
 /** A new slave's contract: bought slaves keep the Obedience they were offered with; registered prisoners start at 0. */
 export function slaveContract(origin: SlaveContract['origin'], price: number, obedience = 0): SlaveContract {
-  return { type: 'slave', price, origin, relationship: GUILD.slave.startingRelationship, obedience };
+  return { type: 'slave', price, origin, obedience };
 }
+
+/** A new slave's relationship: what they already have with the party (a slave sold back to the market keeps it), or slave.startingRelationship. */
+export const slaveRelationship = (c: Pick<Character, 'relationship'>) => c.relationship ?? GUILD.slave.startingRelationship;
 
 /** A market slave's Obedience: the average of obedienceMarketRolls rolls of 0-100, a bell curve around 50 (whole points). */
 export function marketObedience(rng: () => number): number {
@@ -351,7 +359,9 @@ export function rosterFull(state: GameState): boolean {
 /** Turn a free adventurer into a party member. */
 export function joinParty(state: GameState, a: FreeAdventurer, contract: Contract): Character {
   state.guild.pool = state.guild.pool.filter((p) => p !== a);
-  const c = { ...a.character, contract };
+  const c: Character = { ...a.character, contract };
+  // Signing on: at least companion.startingRelationship (more if they remember the party well).
+  if (contract.type === 'companion') setRelationship(c, Math.max(relationshipOf(c), GUILD.companion.startingRelationship));
   state.party.push(c);
   return c;
 }
@@ -361,7 +371,6 @@ export function joinParty(state: GameState, a: FreeAdventurer, contract: Contrac
  * remembers their relationship. Gear handed out from the stash stays with the party; they take what they brought.
  */
 export function leaveParty(state: GameState, c: Character, greed = 1): void {
-  const relationship = bondOf(c)?.relationship ?? 0;
   const back = returnGear(state, c);
   if (back.length) {
     state.log.push({ day: state.day, text: `${c.name} handed back the party's ${back.map(itemName).join(' and ')} (in the stash).` });
@@ -373,5 +382,5 @@ export function leaveParty(state: GameState, c: Character, greed = 1): void {
   delete state.food[c.id];
   delete state.lodging[c.id];
   const { contract: _contract, ...character } = c;
-  state.guild.pool.push({ character, greed, ...(relationship > 0 ? { relationship } : {}), patience: GUILD.companion.patience, refusedUntil: state.day + 3 });
+  state.guild.pool.push({ character, greed, patience: GUILD.companion.patience, refusedUntil: state.day + 3 });
 }

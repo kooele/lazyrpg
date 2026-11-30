@@ -5,7 +5,7 @@ import { STAT_INFO, type Character, type CompanionTerms, type FreeAdventurer } f
 import { TALENT_COLORS, talentOf, talentStats } from '../game/talent';
 import { renewContract, toggleLineup } from '../game/city';
 import {
-  companionContract, evaluateOffer, talentPriceFactor, isCompanion, joinParty, leaveParty, lootValue, maxPatience, openingTerms, patienceCost, rosterFull,
+  companionContract, relationshipOf, evaluateOffer, talentPriceFactor, isCompanion, joinParty, leaveParty, lootValue, maxPatience, openingTerms, patienceCost, rosterFull,
   hirePatience, renownPremium, renownRequired, renownWanted,
   type CompanionContract,
 } from '../game/contracts';
@@ -71,7 +71,7 @@ export class NegotiateScene extends Phaser.Scene {
     }
     const c = state.party.find((m) => m.id === this.id);
     if (!c || !isCompanion(c)) return null;
-    return { character: c, greed: c.contract.greed, relationship: c.contract.relationship, contract: c.contract };
+    return { character: c, greed: c.contract.greed, relationship: relationshipOf(c), contract: c.contract };
   }
 
   private patience(): number {
@@ -219,7 +219,7 @@ export class NegotiateScene extends Phaser.Scene {
           toast(this, `Your party is full (${GUILD.maxRoster}).`, COLORS.bad);
           return;
         }
-        const c = joinParty(state, who.free, companionContract({ ...t }, state.day, who.greed, Math.max(GUILD.companion.startingRelationship, who.free.relationship ?? 0)));
+        const c = joinParty(state, who.free, companionContract({ ...t }, state.day, who.greed));
         const err = toggleLineup(state, c.id);
         this.talk.push(err ? `${c.name} joins the party. (The lineup is full; ${c.name} waits in reserve.)` : `${c.name} joins the party and the lineup.`);
       } else if (who.contract) {
