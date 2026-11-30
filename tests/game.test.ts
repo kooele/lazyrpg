@@ -948,6 +948,35 @@ describe('vision (fog of war)', () => {
     expect(on.canSee('player', behindRock)).toBe(false);
     expect(on.canSee('player', far)).toBe(false);
   });
+
+  it('a single rock at the corner between diagonal neighbors (or on a line through a corner) does not block sight; two do', () => {
+    // (1,1) and (2,2) are the two corner tiles between (1,2) and (2,1); try a rock in each on its own.
+    for (const corner of [{ x: 1, y: 1 }, { x: 2, y: 2 }]) {
+      const map = openMap(6, 6);
+      map.tiles[corner.y][corner.x] = 'rock';
+      for (const [a, b] of [[{ x: 1, y: 2 }, { x: 2, y: 1 }], [{ x: 2, y: 1 }, { x: 1, y: 2 }], [{ x: 0, y: 3 }, { x: 2, y: 1 }], [{ x: 3, y: 0 }, { x: 1, y: 2 }]]) {
+        expect(hasLineOfSight(map, a, b), `rock at ${corner.x},${corner.y}: ${a.x},${a.y} → ${b.x},${b.y}`).toBe(true);
+      }
+    }
+    const map = openMap(6, 6);
+    map.tiles[1][1] = 'rock';
+    map.tiles[2][2] = 'rock'; // both corners: a closed gap
+    expect(hasLineOfSight(map, { x: 1, y: 2 }, { x: 2, y: 1 })).toBe(false);
+  });
+
+  it('a unit always sees the foe it is engaged with, even through a closed diagonal gap', () => {
+    const map = openMap(6, 6);
+    map.tiles[1][1] = 'rock';
+    map.tiles[2][2] = 'rock';
+    const a = makeUnit(hero(), 'player', { x: 1, y: 2 });
+    const e = makeUnit(hero(), 'enemy', { x: 2, y: 1 });
+    const battle = new Battle(map, [a, e], makeRng(1), { ...STAT_CONFIG, vision: { enabled: true } });
+    expect(battle.canSee('player', e)).toBe(false);
+    a.engagedWith = e.uid;
+    e.engagedWith = a.uid;
+    expect(battle.canSee('player', e)).toBe(true);
+    expect(battle.canSee('enemy', a)).toBe(true);
+  });
 });
 
 function randomParty(size: number, level: number, rng: () => number): Character[] {
