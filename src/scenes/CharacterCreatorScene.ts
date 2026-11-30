@@ -58,6 +58,9 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private focus: string | null = null;
   private detail: Phaser.GameObjects.Container | null = null;
   private skillList: ScrollList | null = null;
+  /** The scrolling button list on a skill tree or the Passives tab, and where each one was scrolled to. */
+  private tabList: ScrollList | null = null;
+  private tabScroll: Record<string, number> = {};
 
   constructor() {
     super('CharacterCreator');
@@ -194,6 +197,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
   create(): void {
     setupCamera(this, 0x111522);
     this.skillList = null;
+    this.tabList = null;
+    this.tabScroll = {};
     this.page = this.fixedPage ?? (this.mode === 'demoEdit' ? 'skills' : 'customize');
     this.focus = null;
 
@@ -252,6 +257,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
     // The weapon skill list lives outside the layer (lists place themselves in the scene).
     this.skillList?.destroy();
     this.skillList = null;
+    this.tabList?.destroy();
+    this.tabList = null;
     this.layer?.destroy();
     this.layer = this.add.container(0, 0);
     const L = this.layer;
@@ -468,21 +475,15 @@ export class CharacterCreatorScene extends Phaser.Scene {
         this.render();
       }, { selected: t.id === tree.id, fontSize: 12 }));
     });
-    let ty = 168;
-    const bottom = 550;
-    const rowH = Math.max(22, Math.min(34, Math.floor((bottom - ty - 40) / Math.max(1, tree.skills.length))));
-    for (const sid of tree.skills) {
+    // Picks from other subclasses, so mixing is visible (below the list).
+    const otherPicks = d.skillIds.filter((sid) => !tree.skills.includes(sid) && SKILL_TREES.some((t) => t.skills.includes(sid)));
+    const ty = this.buttonList(`${this.tab}/${tree.id}`, 168, 550 - (otherPicks.length ? 44 : 0), tree.skills.map((sid) => {
       const s = SKILLS[sid];
       const on = d.skillIds.includes(sid);
       const locked = !isUnlocked(d, sid);
       const label = locked ? `${s.name}  (Lv ${s.level} Req.)` : `${on ? '✔ ' : ''}${s.name}${s.level > 1 ? ` (Lv ${s.level})` : ''}`;
-      L.add(button(this, subX, ty, subW, rowH - 4, label, () => this.toggleSkill(sid), {
-        selected: on, enabled: !locked, fontSize: rowH < 30 ? 13 : 14, onHover: () => this.showDetail(s),
-      }));
-      ty += rowH;
-    }
-    // Picks from other subclasses, so mixing is visible.
-    const otherPicks = d.skillIds.filter((sid) => !tree.skills.includes(sid) && SKILL_TREES.some((t) => t.skills.includes(sid)));
+      return { label, onClick: () => this.toggleSkill(sid), selected: on, enabled: !locked, onHover: () => this.showDetail(s) };
+    }));
     if (otherPicks.length) {
       const where = (sid: string) => SKILL_TREES.find((t) => t.skills.includes(sid))!.name;
       L.add(text(this, subX, ty + 4, `Also Equipped: ${otherPicks.map((sid) => `${SKILLS[sid].name} (${where(sid)})`).join(', ')}`, {
@@ -501,16 +502,36 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(text(this, 330, 146, `One slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}${next ? ` (next at level ${next})` : ''}. Each costs a skill point.`, {
       fontSize: '12px', color: COLORS.dim, wordWrap: { width: 290 },
     }));
-    let ty = 184;
-    const rowH = Math.max(22, Math.min(34, Math.floor((550 - ty) / Math.max(1, PASSIVE_SKILLS.length))));
-    for (const sid of PASSIVE_SKILLS) {
+    this.buttonList('passives', 184, 550, PASSIVE_SKILLS.map((sid) => {
       const s = SKILLS[sid];
       const on = picked.includes(sid);
-      L.add(button(this, 330, ty, 290, rowH - 4, `${on ? '✔ ' : ''}${s.name}`, () => this.togglePassive(sid), {
-        selected: on, enabled: on || (slots > picked.length && freePoints(d) > 0), fontSize: rowH < 30 ? 13 : 14, onHover: () => this.showDetail(s),
-      }));
-      ty += rowH;
-    }
+      return {
+        label: `${on ? '✔ ' : ''}${s.name}`, onClick: () => this.togglePassive(sid),
+        selected: on, enabled: on || (slots > picked.length && freePoints(d) > 0), onHover: () => this.showDetail(s),
+      };
+    }));
+  }
+
+  /**
+   * A column of fixed-size skill buttons from `top`, scrolling when they don't fit above `bottom`
+   * (the scroll position is kept per `key` across re-renders). Returns the y just below the list.
+   */
+  private buttonList(key: string, top: number, bottom: number, rows: { label: string; onClick: () => void; selected: boolean; enabled: boolean; onHover: () => void }[]): number {
+    const x = 330, w = 290, btnH = 30, gap = 4;
+    // Whole rows only, so no half-hidden button sits past the list's edge.
+    const fit = Math.max(1, Math.floor((bottom - top + gap) / (btnH + gap)));
+    const scrolls = rows.length > fit;
+    const bw = scrolls ? w - 12 : w;
+    const items: ScrollItem[] = rows.map((r) => ({
+      height: btnH,
+      obj: button(this, 0, 0, bw, btnH, r.label, r.onClick, { selected: r.selected, enabled: r.enabled, fontSize: 14, onHover: r.onHover }),
+    }));
+    const shown = Math.min(rows.length, fit);
+    this.tabList = new ScrollList(this, x, top, w, shown * btnH + Math.max(0, shown - 1) * gap, gap);
+    this.tabList.setItems(items, 'top');
+    this.tabList.scrollBy(this.tabScroll[key] ?? 0);
+    this.tabList.onChange = (o) => { this.tabScroll[key] = o; };
+    return top + shown * (btnH + gap);
   }
 
   private togglePassive(id: string): void {
