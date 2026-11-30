@@ -32,6 +32,18 @@ export interface StrengthConfig {
 }
 
 export type InnTier = 'standard' | 'highEnd' | 'luxury';
+
+/** A wealth tier (see guild.json wealth): shown instead of the gold, and how they live and bargain in the guild hall. */
+export interface WealthTier {
+  name: string;
+  /** Wealth below this many gold (the last tier: no limit). */
+  below: number;
+  /** What they eat and where they sleep while in the guild hall (paid from their wealth). */
+  food: FoodTier;
+  lodging: 'outside' | InnTier;
+  /** Multiplies what they ask in a contract negotiation. */
+  demand: number;
+}
 export const INN_TIERS: readonly InnTier[] = ['standard', 'highEnd', 'luxury'];
 /** Residences, cheapest first (ids kept from when the city had three rings: 'outer' is in the Outer City, 'middle' and 'inner' in the Inner City). */
 export type Ring = 'outer' | 'middle' | 'inner';
@@ -142,17 +154,21 @@ export interface GuildConfig {
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
   guildDrink: { price: number; relationship: number };
   /** Personal wealth (see guild.json wealth). */
-  wealth: { startingPerLevel: number };
+  wealth: { startingPerLevel: number; startingSpread: [number, number]; tiers: WealthTier[] };
   /** Renown companions want before they'll sign (see guild.json hiring). */
   hiring: { hardShare: number; maxPremium: number; patienceAboveRank: number };
   companion: {
-    /** A candidate's weekly worth: worthBase + worthPerLevel x level x talent (before greed, term and premium). */
-    worthBase: number;
+    /** A candidate's weekly worth: worthPerLevel x level x talent (before greed, term, wealth and premium). */
     worthPerLevel: number;
     /** Share of their worth they expect as base pay. */
     wageShare: number;
     /** The loot cut (% of each reward) a candidate expects at any level, before greed, term and premium. */
     cutPct: number;
+    /** The loot cut a new offer starts at. */
+    openingCutPct: number;
+    /** Counter-offers ask for what they expect, marked up by counterMarkupPerGreed x greed, +/- half of counterMarkupSpread at random. */
+    counterMarkupPerGreed: number;
+    counterMarkupSpread: number;
     terms: number[];
     termDemand: Record<string, number>;
     expectedWeeklyLoot: Record<Rank, number>;
@@ -276,6 +292,26 @@ function parseFood(v: unknown): GuildConfig['food'] {
   if (!(FOOD_TIERS as readonly unknown[]).includes(o.default)) fail('food.default', `must be one of: ${FOOD_TIERS.join(', ')}`);
   out.default = o.default as FoodTier;
   return out;
+}
+
+function parseWealth(v: unknown): GuildConfig['wealth'] {
+  const o = obj(v, 'wealth');
+  const spread = range(o.startingSpread, 'wealth.startingSpread');
+  if (!Array.isArray(o.tiers) || !o.tiers.length) fail('wealth.tiers', 'must be a non-empty list');
+  let last = -Infinity;
+  const tiers = (o.tiers as unknown[]).map((t, i): WealthTier => {
+    const p = `wealth.tiers[${i}]`;
+    const x = obj(t, p);
+    if (typeof x.name !== 'string' || !x.name) fail(`${p}.name`, 'must be a name');
+    const isLast = i === (o.tiers as unknown[]).length - 1;
+    const below = isLast && x.below === undefined ? Infinity : num(x.below, `${p}.below`, 1);
+    if (below <= last) fail(`${p}.below`, 'must be above the previous tier\'s');
+    last = below;
+    if (!(FOOD_TIERS as readonly unknown[]).includes(x.food)) fail(`${p}.food`, `must be one of: ${FOOD_TIERS.join(', ')}`);
+    return { name: x.name as string, below, food: x.food as FoodTier, lodging: defaultLodging(x.lodging, `${p}.lodging`), demand: num(x.demand, `${p}.demand`, 0.1, 10) };
+  });
+  if (tiers[tiers.length - 1].below !== Infinity) fail('wealth.tiers', 'the last tier must have no "below"');
+  return { startingPerLevel: num(o.startingPerLevel, 'wealth.startingPerLevel'), startingSpread: spread, tiers };
 }
 
 function parseChurches(v: unknown): GuildConfig['churches'] {
@@ -426,7 +462,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       return p;
     })(),
     guildDrink: numbers<GuildConfig['guildDrink']>(d.guildDrink, 'guildDrink', ['price', 'relationship']),
-    wealth: numbers<GuildConfig['wealth']>(d.wealth, 'wealth', ['startingPerLevel']),
+    wealth: parseWealth(d.wealth),
     hiring: (() => {
       const h = obj(d.hiring ?? {}, 'hiring');
       return {
@@ -437,7 +473,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     })(),
     companion: {
       ...numbers<Omit<GuildConfig['companion'], 'terms' | 'termDemand' | 'expectedWeeklyLoot' | 'relationshipUnpaid'>>(c, 'companion',
-        ['worthBase', 'worthPerLevel', 'wageShare', 'cutPct', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
+        ['worthPerLevel', 'wageShare', 'cutPct', 'openingCutPct', 'counterMarkupPerGreed', 'counterMarkupSpread', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
       relationshipUnpaid: num(c.relationshipUnpaid, 'companion.relationshipUnpaid', -100, 0),
       terms,
       termDemand: termDemand as Record<string, number>,

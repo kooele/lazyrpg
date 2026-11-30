@@ -51,7 +51,7 @@ describe('Party Members', () => {
   it('Party Member terms are the least anyone at their level takes', () => {
     const want = companionExpectations(10, GUILD.partyMember.minGreed, GUILD.companion.terms[0], 100);
     expect(partyMemberTerms(10)).toEqual({ basePay: Math.round(want.pay), lootPct: Math.round(want.cutPct) });
-    expect(partyMemberTerms(10)).toEqual({ basePay: 42, lootPct: 8 });
+    expect(partyMemberTerms(10)).toEqual({ basePay: 28, lootPct: 8 });
   });
 
   it('a contract member with enough relationship becomes one: permanent, no buyout, wages carried over', () => {

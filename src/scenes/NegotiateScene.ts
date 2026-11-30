@@ -15,6 +15,7 @@ import { cityHeader } from '../ui/hud';
 import { COLORS, ScrollList, WIDTH, button, figure, fittedList, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 import { greedWord } from '../game/people';
+import { wealthDemand, wealthWord } from '../game/wealth';
 
 interface NegotiateData {
   /** hire: a free adventurer from the guild hall. renew: a contract member whose contract is ending. */
@@ -23,7 +24,7 @@ interface NegotiateData {
 }
 
 
-/** Negotiate a contract: base pay, loot cut and term length (food & lodging is always included). */
+/** Negotiate a contract: base pay, loot cut and term length. */
 export class NegotiateScene extends Phaser.Scene {
   private mode: 'hire' | 'renew' = 'hire';
   private id = '';
@@ -53,7 +54,7 @@ export class NegotiateScene extends Phaser.Scene {
       this.terms = { basePay: k.basePay, lootPct: k.lootPct, termWeeks: GUILD.companion.terms.includes(k.termWeeks) ? k.termWeeks : GUILD.companion.terms[0] };
       this.talk = [`${who.character.name}: "My contract is up. Let's talk about what comes next."`];
     } else {
-      this.terms = openingTerms(who.character.level, who.greed, 0, talentPriceFactor(who.character), this.premium());
+      this.terms = openingTerms(who.character.level, who.greed, 0, talentPriceFactor(who.character), this.premium(), wealthDemand(who.character));
       this.talk = [`${who.character.name}: "Looking to sign someone, are you? Let's hear your offer."`];
       if (renownPremium(who.character.level, state.renown) === null) {
         this.talk = [`${who.character.name}: "Come back when people have heard of you. ${renownRequired(who.character.level)} renown, at least."`];
@@ -153,6 +154,7 @@ export class NegotiateScene extends Phaser.Scene {
     }
     text(this, 30, 420, 'How They Value Things', { fontSize: '13px', color: COLORS.dim });
     text(this, 30, 440, [
+      `Wealth: ${wealthWord(c)} (the poorer they are, the less they ask)`,
       'Pay and cut are separate: more of one won\'t make up for less of the other.',
       `1% Loot Cut: ~${lootValue(1, state.rank).toFixed(1)} Gold/Week at ${state.rank}-Rank`,
       'Longer terms cost more a week.',
@@ -180,14 +182,12 @@ export class NegotiateScene extends Phaser.Scene {
       [set(() => (t.basePay = Math.max(0, t.basePay - 25))), set(() => (t.basePay += 25))]);
     step(184, 'Cut of Each Quest Reward', `${t.lootPct}%`, set(() => (t.lootPct = Math.max(0, t.lootPct - 1))), set(() => (t.lootPct = Math.min(100, t.lootPct + 1))),
       [set(() => (t.lootPct = Math.max(0, t.lootPct - 5))), set(() => (t.lootPct = Math.min(100, t.lootPct + 5)))]);
-    text(this, X + 14, 250, 'Food and Lodging: Always Included', { fontSize: '13px', color: COLORS.dim });
-    text(this, X + 14, 268, 'The party pays their food and lodging. It doesn\'t count toward what they ask.', { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 292 } });
-    text(this, X + 14, 316, 'Contract Term', { fontSize: '13px', color: COLORS.dim });
-    GUILD.companion.terms.forEach((w, i) => button(this, X + 14 + i * 74, 336, 68, 34, `${w} wk`, set(() => (t.termWeeks = w)), {
+    text(this, X + 14, 254, 'Contract Term', { fontSize: '13px', color: COLORS.dim });
+    GUILD.companion.terms.forEach((w, i) => button(this, X + 14 + i * 74, 274, 68, 34, `${w} wk`, set(() => (t.termWeeks = w)), {
       selected: t.termWeeks === w, fontSize: 14, enabled: !this.done,
     }));
-    text(this, X + 14, 384, [
-      `Costs You ${t.basePay} Gold a Week + Food & Lodging`,
+    text(this, X + 14, 330, [
+      `Costs You ${t.basePay} Gold a Week`,
       `+ ${t.lootPct}% of Rewards · ${t.basePay * t.termWeeks} Gold over ${t.termWeeks} Weeks`,
     ].join('\n'), { fontSize: '13px', lineSpacing: 4, wordWrap: { width: 292 } });
     button(this, X + 14, 456, 292, 46, 'Make Offer', () => this.offer(), { fill: 0x2c4a2f, fontSize: 18, enabled: !this.done });
@@ -209,7 +209,7 @@ export class NegotiateScene extends Phaser.Scene {
     if (!who || this.done) return;
     const t = this.terms;
     this.talk.push(`You offer ${t.basePay} gold a week and ${t.lootPct}% of rewards, for ${t.termWeeks} weeks.`);
-    const res = evaluateOffer({ name: who.character.name, level: who.character.level, greed: who.greed, relationship: who.relationship, patience: this.patience(), talent: talentPriceFactor(who.character), premium: this.premium() }, t);
+    const res = evaluateOffer({ name: who.character.name, level: who.character.level, greed: who.greed, relationship: who.relationship, patience: this.patience(), talent: talentPriceFactor(who.character), premium: this.premium(), need: wealthDemand(who.character) }, t);
     this.talk.push(res.message);
     const cost = patienceCost(res);
     if (res.verdict === 'accept') {

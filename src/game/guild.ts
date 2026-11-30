@@ -9,7 +9,7 @@ import { companionExpectations, talentPriceFactor } from './contracts';
 export { questDifficulty };
 import { newId, type Rng } from './character';
 import { autoSpendPoints, randInt, randomAdventurer, randomPartyName } from './people';
-import { earn, nextUpgrade, startingWealth, upgradeOwn, wealthOf } from './wealth';
+import { earn, hallDay, nextUpgrade, startingWealth, upgradeOwn, wealthOf } from './wealth';
 
 const SIM = GUILD.simulation;
 export const PLAYER_ID = 'player';
@@ -122,7 +122,7 @@ function startingRenown(rank: Rank): [number, number] {
 
 /** A new rival party member: a full adventurer of a level, with their starting wealth and a personality. */
 function rivalMember(level: number, rng: Rng, avoid: Set<string>): RivalMember {
-  const character = { ...randomAdventurer(level, rng, { avoidNames: avoid }), wealth: startingWealth(level) };
+  const character = { ...randomAdventurer(level, rng, { avoidNames: avoid }), wealth: startingWealth(level, rng) };
   avoid.add(character.name);
   return { character, greed: rollGreed(rng) };
 }
@@ -144,7 +144,7 @@ const freeOf = (m: RivalMember): FreeAdventurer => ({ character: m.character, gr
 
 function freeAdventurer(level: number, rng: Rng, avoid?: Set<string>): FreeAdventurer {
   return {
-    character: { ...randomAdventurer(level, rng, { avoidNames: avoid }), wealth: startingWealth(level) },
+    character: { ...randomAdventurer(level, rng, { avoidNames: avoid }), wealth: startingWealth(level, rng) },
     greed: rollGreed(rng),
     patience: GUILD.companion.patience,
     refusedUntil: 0,
@@ -431,7 +431,10 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
   // An overfull hall drifts away to other cities.
   while (g.pool.length > SIM.poolTarget * 1.5) g.pool.splice(Math.floor(rng() * g.pool.length), 1);
 
-  // Patience recovers overnight.
-  for (const a of g.pool) a.patience = Math.min(GUILD.companion.patience, a.patience + 1);
+  // Out of work, the hall lives on odd jobs and pays its own food and lodging. Patience recovers overnight.
+  for (const a of g.pool) {
+    hallDay(a);
+    a.patience = Math.min(GUILD.companion.patience, a.patience + 1);
+  }
   g.news = g.news.slice(-80);
 }

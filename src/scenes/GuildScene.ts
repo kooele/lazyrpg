@@ -5,7 +5,7 @@ import { ENEMIES } from '../data/enemies';
 import type { Character, FreeAdventurer, Quest, RivalParty } from '../data/types';
 import { greedWord } from '../game/people';
 import { acceptQuest, buyGuildDrink, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
-import { wealthOf } from '../game/wealth';
+import { wealthDemand, wealthWord } from '../game/wealth';
 import { companionDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { SKULL_TIER, dangerRating, expectedEnemies, payRating } from '../game/board';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold } from '../game/guild';
@@ -272,7 +272,7 @@ export class GuildScene extends Phaser.Scene {
   private hall(): void {
     const state = requireState();
     // Cost: what they're worth a week on the shortest term (before any renown premium).
-    const worth = (a: FreeAdventurer) => companionDemand(a.character.level, a.greed, GUILD.companion.terms[0], 0, talentPriceFactor(a.character));
+    const worth = (a: FreeAdventurer) => companionDemand(a.character.level, a.greed, GUILD.companion.terms[0], 0, talentPriceFactor(a.character), 0, wealthDemand(a.character));
     const pool = sortPeople(state.guild.pool, (a) => a.character, worth, this.hallSort.key, this.hallSort.dir);
     text(this, 20, 118, `Free adventurers in the hall: ${pool.length}.  Negotiate a contract to sign one to your party.`, {
       fontSize: '13px', wordWrap: { width: 920 },
@@ -302,7 +302,7 @@ export class GuildScene extends Phaser.Scene {
     row.add(talentTag(this, 64, 47, c, { fontSize: 11, overall: false, sep: '   ' }));
     row.add(fittedList(this, 64, 64, c.skillIds.map((s) => SKILLS[s].name), 1, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 316 } }, undefined, 'No Tree Skills Yet'));
     row.add(text(this, 392, 8, 'Contract', { fontSize: '12px', color: COLORS.dim }));
-    row.add(text(this, 668, 8, `Personal Wealth: ${wealthOf(c)} Gold`, { fontSize: '12px', color: COLORS.dim }));
+    row.add(text(this, 668, 8, `Wealth: ${wealthWord(c)}`, { fontSize: '12px', color: COLORS.dim }));
     // Their relationship with the party, a drink to raise it, and whether they'd join as a Party Member.
     const rel = relationshipOf(c);
     row.add(text(this, 668, 26, `Relationship ${Math.round(rel)}/100`, { fontSize: '12px', color: rel > 0 ? COLORS.text : COLORS.dim }));
@@ -416,7 +416,7 @@ export class GuildScene extends Phaser.Scene {
       row.add(text(this, 236, 4, String(c.level), { fontSize: '14px' }));
       row.add(text(this, 306, 4, adventurerRank(c.level), { fontSize: '14px', color: COLORS.gold }));
       row.add(text(this, 376, 4, weaponName(c), { fontSize: '13px' }));
-      row.add(text(this, 376, 24, `${armorName(c)} · ${wealthOf(c)} Gold`, { fontSize: '11px', color: COLORS.dim }));
+      row.add(text(this, 376, 24, `${armorName(c)} · ${wealthWord(c)}`, { fontSize: '11px', color: COLORS.dim }));
       row.add(text(this, 686, 4, greedWord(m.greed), { fontSize: '14px', color: COLORS.dim }));
       row.add(this.drinkButton(c, 816, 22, 84, 18));
       row.add(text(this, 816, 4, rel > 0 ? `${Math.round(rel)}/100` : 'None', { fontSize: '14px', color: rel > 0 ? COLORS.text : COLORS.dim }));

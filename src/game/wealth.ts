@@ -1,9 +1,11 @@
 // Adventurers' personal wealth: the pay they receive is theirs, and each End Day in the city they spend it on
-// upgrading their own gear at the Smithy, one quality at a time (guild.json wealth). Pure logic (no Phaser).
+// upgrading their own gear at the Smithy, one quality at a time (guild.json wealth). The number is hidden: the game
+// shows only its tier (Destitute to Rich). Out of work in the guild hall, they live on odd jobs and pay their own food
+// and lodging, as their tier affords. Pure logic (no Phaser).
 import { ARMORS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
-import { GUILD } from '../data/guild';
-import { GEAR_KINDS, type Character, type GameState, type GearKind, type QualityId } from '../data/types';
-import { newId } from './character';
+import { GUILD, oddJobsGold, type WealthTier } from '../data/guild';
+import { GEAR_KINDS, type Character, type FreeAdventurer, type GameState, type GearKind, type QualityId } from '../data/types';
+import { newId, type Rng } from './character';
 import { gearName } from './gear';
 import { personalGear } from './inventory';
 
@@ -18,8 +20,43 @@ export function earn(c: Character, gold: number): void {
   if (gold > 0 && hasWealth(c)) c.wealth = wealthOf(c) + Math.round(gold);
 }
 
-/** What a free adventurer arrives in the guild hall with: wealth.startingPerLevel x level. */
-export const startingWealth = (level: number) => Math.round(GUILD.wealth.startingPerLevel * level);
+/**
+ * What a free adventurer arrives in the guild hall with: wealth.startingPerLevel x level, times a random factor in
+ * wealth.startingSpread when given an rng (without one, the usual amount).
+ */
+export function startingWealth(level: number, rng?: Rng): number {
+  const [lo, hi] = GUILD.wealth.startingSpread;
+  const k = rng ? lo + rng() * (hi - lo) : 1;
+  return Math.round(GUILD.wealth.startingPerLevel * level * k);
+}
+
+/** The wealth tier for an amount of gold (wealth.tiers). */
+export const tierOfGold = (gold: number): WealthTier => GUILD.wealth.tiers.find((t) => gold < t.below) ?? GUILD.wealth.tiers[GUILD.wealth.tiers.length - 1];
+
+/** An adventurer's wealth tier: what the game shows instead of their gold. */
+export const wealthTier = (c: Pick<Character, 'wealth'>) => tierOfGold(wealthOf(c));
+
+/** How an adventurer's wealth is shown: their tier's name ("Poor", "Comfortable"). */
+export const wealthWord = (c: Pick<Character, 'wealth'>) => wealthTier(c).name;
+
+/** How much an adventurer's wealth scales what they ask for a contract: the poor settle for less. */
+export const wealthDemand = (c: Pick<Character, 'wealth'>) => wealthTier(c).demand;
+
+/** A day's food and lodging for someone of a wealth tier, at the city's prices. */
+export function livingCost(t: WealthTier): number {
+  const night = t.lodging === 'outside' ? GUILD.lodging.stablesPerPerson : GUILD.inns[t.lodging].pricePerPerson;
+  return GUILD.food[t.food].pricePerPerson + night;
+}
+
+/**
+ * A day out of work in the guild hall: odd jobs around the city (the Odd Jobs activity's gold), then food and lodging
+ * paid from their own wealth, as their tier lives (never below 0).
+ */
+export function hallDay(a: FreeAdventurer): void {
+  const c = a.character;
+  const gold = wealthOf(c) + oddJobsGold(c.level);
+  c.wealth = Math.max(0, gold - livingCost(tierOfGold(gold)));
+}
 
 /** An upgrade a member could buy: one quality up on their own piece of a kind, at the Smithy's price for it. */
 export interface Upgrade {

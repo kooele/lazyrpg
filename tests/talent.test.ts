@@ -83,12 +83,12 @@ describe('talent', () => {
     expect(mercenaryRates(3, 1, s).fee).toBeGreaterThan(mercenaryRates(3, 1).fee);
     expect(companionDemand(3, 1, 4, 0, s)).toBeGreaterThan(companionDemand(3, 1, 4));
     expect(slaveValue({ level: 3, talents: all('A') })).toBeGreaterThan(slaveValue({ level: 3 }));
-    // Slave value 500 + 100 x level x talent; contract worth 100 + 20 x level x talent (x1.1 at 4 weeks); slave tax weeklyTaxShare of the slave's value.
+    // Slave value 500 + 100 x level x talent; contract worth 20 x level x talent (x1.1 at 4 weeks); slave tax weeklyTaxShare of the slave's value.
     expect(slaveValue({ level: 10 })).toBe(1500);
     expect(slaveValue({ level: 10, talents: all('S') })).toBeCloseTo(2100);
-    expect(companionDemand(10, 1, 2)).toBe(300);
-    expect(companionDemand(10, 1, 2, 0, 1.6)).toBeCloseTo(420);
-    expect(companionDemand(10, 1, 4)).toBeCloseTo(330);
+    expect(companionDemand(10, 1, 2)).toBe(200);
+    expect(companionDemand(10, 1, 2, 0, 1.6)).toBeCloseTo(320);
+    expect(companionDemand(10, 1, 4)).toBeCloseTo(220);
     for (const level of [1, 5, 10, 20]) expect(slaveTax({ level })).toBe(Math.round(slaveValue({ level }) * GUILD.slave.weeklyTaxShare));
   });
 

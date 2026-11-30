@@ -1,6 +1,6 @@
 // Adventurers' personal wealth: earned from their pay, spent on upgrading their own gear at the Smithy.
 import { describe, expect, it } from 'vitest';
-import { GUILD } from '../src/data/guild';
+import { GUILD, oddJobsGold } from '../src/data/guild';
 import type { Character, GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDay, newCampaign, releaseCompanion, resolveQuest, acceptQuest, canTakeQuest } from '../src/game/city';
@@ -8,7 +8,7 @@ import { companionContract, joinParty, leaveParty } from '../src/game/contracts'
 import { addItem, equipItem } from '../src/game/inventory';
 import { parseSave, serializeSave } from '../src/game/save';
 import { cancelOrder, smithyDay } from '../src/game/smithy';
-import { nextUpgrade, pendingUpgrade, startingWealth, wealthDay, wealthOf } from '../src/game/wealth';
+import { hallDay, livingCost, nextUpgrade, pendingUpgrade, startingWealth, tierOfGold, wealthDay, wealthDemand, wealthOf, wealthWord } from '../src/game/wealth';
 import { gear } from '../src/game/gear';
 
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
@@ -24,11 +24,41 @@ function member(s: GameState): Character {
 }
 
 describe('personal wealth', () => {
-  it('free adventurers arrive with wealth.startingPerLevel x level', () => {
+  it('free adventurers arrive with about wealth.startingPerLevel x level', () => {
     const s = start();
     expect(s.guild.pool.length).toBeGreaterThan(0);
-    for (const a of s.guild.pool) expect(a.character.wealth).toBe(startingWealth(a.character.level));
+    const [lo, hi] = GUILD.wealth.startingSpread;
+    for (const a of s.guild.pool) {
+      const usual = startingWealth(a.character.level);
+      expect(a.character.wealth).toBeGreaterThanOrEqual(Math.floor(usual * lo));
+      expect(a.character.wealth).toBeLessThanOrEqual(Math.ceil(usual * hi));
+    }
     expect(startingWealth(4)).toBe(4 * GUILD.wealth.startingPerLevel);
+  });
+
+  it('wealth shows as a tier, not a number', () => {
+    expect(wealthWord({ wealth: 0 })).toBe('Destitute');
+    expect(wealthWord({})).toBe('Destitute');
+    expect(wealthWord({ wealth: 100 })).toBe('Poor');
+    expect(wealthWord({ wealth: 1e7 })).toBe('Rich');
+    expect(wealthDemand({ wealth: 0 })).toBeLessThan(wealthDemand({ wealth: 1e7 }));
+  });
+
+  it('out of work in the guild hall, they live on odd jobs and pay their own food and lodging', () => {
+    const a = { character: { wealth: 30, level: 1 } as Character, greed: 1, patience: 3, refusedUntil: 0 };
+    // Destitute: poor food and the stables.
+    hallDay(a);
+    expect(a.character.wealth).toBe(30 + oddJobsGold(1) - livingCost(tierOfGold(30 + oddJobsGold(1))));
+    expect(livingCost(tierOfGold(0))).toBe(GUILD.food.poor.pricePerPerson + GUILD.lodging.stablesPerPerson);
+    // The rich live well, and a low-level one slowly spends it.
+    const rich = { ...a, character: { wealth: 100000, level: 1 } as Character };
+    hallDay(rich);
+    expect(rich.character.wealth).toBeLessThan(100000);
+    expect(livingCost(tierOfGold(100000))).toBe(GUILD.food.luxury.pricePerPerson + GUILD.inns.luxury.pricePerPerson);
+    // Never below 0.
+    const broke = { ...a, character: { wealth: 0, level: 1 } as Character };
+    for (let i = 0; i < 10; i++) hallDay(broke);
+    expect(broke.character.wealth).toBeGreaterThanOrEqual(0);
   });
 
   it('wages they are paid go to their wealth', () => {
