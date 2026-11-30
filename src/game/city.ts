@@ -349,17 +349,15 @@ export function resolveQuest(
     lines.push(...questXpLines(q, members, defeated));
     for (const c of members) changeRelationship(c, -2);
   }
-  // Loot (wins only: the battlefield can't be looted until the enemy is driven off): the gear of humans killed or
-  // captured, and every other foe's trophy and junk. Trophies are turned in at the city gate; junk sells at the marketplace.
-  const loot = battleLoot(foes?.killed ?? [], surrendered, outcome, rng);
+  // Loot (wins only: the battlefield can't be looted until the enemy is driven off): every foe's trophy and junk, killed
+  // or captured. Trophies are turned in at the city gate; junk sells at the marketplace.
+  const loot = battleLoot(foes?.killed ?? [], surrendered, outcome);
   if (loot.length) {
     state.inventory.push(...loot);
     const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((s) => `${itemName(s.item)}${s.count > 1 ? ` ×${s.count}` : ''}`).join(', ');
-    const gear = list((k) => k === 'weapon' || k === 'armor');
     const junk = list((k) => k === 'junk');
     const trophyList = list((k) => k === 'trophy');
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${loot.filter((i) => i.kind === 'trophy').reduce((s, i) => s + itemValue(i), 0)} gold).`);
-    if (gear) lines.push(`Gear: ${gear} (in the stash).`);
     if (junk) lines.push(`Junk: ${junk} (in the stash, to sell).`);
   }
   lines.push(`Morale -${questMoraleLoss(turns, outcome)} (${turns} turn${turns === 1 ? '' : 's'} of battle${outcome === 'defeat' ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${c.morale}`).join(', ')}.`);

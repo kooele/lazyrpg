@@ -114,7 +114,7 @@ export interface GearItem {
 }
 
 /**
- * Loot that isn't equipment: junk (broken gear, pelts, goblin-made weapons...) to sell, or a trophy (an ear, a fang...)
+ * Loot that isn't equipment: junk (pelts, goblin-made weapons, stolen trinkets...) to sell, or a trophy (an ear, a fang...)
  * to turn in at the city gate. Name and value are fixed when it drops.
  */
 export interface LootItem {
@@ -123,7 +123,7 @@ export interface LootItem {
   name: string;
   /** Gold it's worth. */
   value: number;
-  /** Where it came from: the enemy type, or "broken" for broken gear. */
+  /** Where it came from: the enemy type ("broken" on broken gear from old saves). */
   source: string;
 }
 
@@ -547,7 +547,7 @@ export interface EnemyDef {
   weaponSkillUse: 'basic' | 'all';
   /** Unit tags ("evil"): see enemies.json "unitTags". Skills can do more against some (Smite vs Evil). */
   tags: string[];
-  /** Non-human types: the trophy and junk item it drops ("{weapon}" in the junk name = its weapon's name). Humans drop their gear. */
+  /** The trophy and junk item it drops ("{weapon}" in the junk name = its weapon's name). Required for every type. */
   drops?: { trophy: string; junk: string };
 }
 

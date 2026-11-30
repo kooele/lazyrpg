@@ -60,7 +60,7 @@ describe('the Marketplace', () => {
     const s = start();
     const a = junk(s, 'Wolf Pelt', 18);
     const bow = addItem(s, 'weapon', gear('longbow', 'common'));
-    const trophy = enemyLoot(makeEnemy('wolf', 4, makeRng(1)), () => 0.9)[0];
+    const trophy = enemyLoot(makeEnemy('wolf', 4, makeRng(1)))[0];
     s.inventory.push(trophy);
     expect(listItems(s, [trophy.id])).toMatch(/Trophies/);
     expect(listItems(s, [a.id, bow.id])).toBeNull();

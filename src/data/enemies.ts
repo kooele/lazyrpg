@@ -16,10 +16,6 @@ export interface LootRules {
    * that, before rounding up. A prisoner's bounty is bountyTrophies x the trophy of its type and level.
    */
   value: { exponent: number; divisor: number; junkMin: number; evilShare: number; bountyTrophies: number };
-  /** Chance (0-1) that a piece of a human's gear is broken (junk). */
-  brokenChance: number;
-  /** A broken piece is worth this share of its value. */
-  brokenValueShare: number;
 }
 
 const fail = (path: string, msg: string): never => {
@@ -67,10 +63,7 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
         bountyTrophies: num(v.bountyTrophies ?? 2, 'loot.value.bountyTrophies'),
       };
     })(),
-    brokenChance: num(L.brokenChance ?? 2 / 3, 'loot.brokenChance'),
-    brokenValueShare: num(L.brokenValueShare ?? 0.25, 'loot.brokenValueShare'),
   };
-  if (loot.brokenChance < 0 || loot.brokenChance > 1) fail('loot.brokenChance', 'must be from 0 to 1');
   const enemies: Record<string, EnemyDef> = {};
   for (const [id, rawDef] of Object.entries(obj(root.enemies, 'enemies'))) {
     if (id.startsWith('_')) continue;
@@ -152,7 +145,7 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
     };
   }
   if (Object.keys(enemies).length === 0) fail('enemies', 'must define at least one enemy type');
-  for (const e of Object.values(enemies)) if (e.ai !== 'human' && !e.drops) fail(`enemies.${e.id}.drops`, 'is required for non-human types ({ trophy, junk })');
+  for (const e of Object.values(enemies)) if (!e.drops) fail(`enemies.${e.id}.drops`, 'is required ({ trophy, junk })');
   return { enemies, encounter, loot, unitTags };
 }
 
