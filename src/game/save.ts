@@ -249,7 +249,22 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
   const body = r.body === undefined ? undefined : validateBody(r.body, `${path}.body`);
   const bodySpent = Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0);
   const spent = skills.length + passives.length + bodySpent;
-  if (spent > points) bad(`${path}.skillIds`, `${skills.length} skills + ${passives.length} passives + ${bodySpent} Body investments use ${spent} skill points, but level ${level} has ${points}`);
+  // More than a level ever gave: not a save this game wrote.
+  const uncapped = (level as number) + 1;
+  if (spent > uncapped) bad(`${path}.skillIds`, `${skills.length} skills + ${passives.length} passives + ${bodySpent} Body investments use ${spent} skill points, but level ${level} has ${points}`);
+  // Over the skill point cap (levels past 25 stopped giving points after this save was made): Body investments go back
+  // first, last stat first, then tree skills and passives, last learned first.
+  let over = spent - points;
+  for (const k of (Object.keys(body ?? {}) as StatKey[]).reverse()) {
+    if (over <= 0) break;
+    const back = Math.min(body![k]!, over);
+    body![k]! -= back;
+    if (!body![k]) delete body![k];
+    over -= back;
+  }
+  if (over > 0) skills.splice(Math.max(0, skills.length - over));
+  over = skills.length + passives.length + Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0) - points;
+  if (over > 0) passives.splice(Math.max(0, passives.length - over));
   // Body ranks above the level's cap (a rule added later) are refunded.
   for (const k of Object.keys(body ?? {}) as StatKey[]) body![k] = Math.min(body![k]!, maxBodyRank(level as number));
   const a = obj(appearance, `${path}.appearance`);

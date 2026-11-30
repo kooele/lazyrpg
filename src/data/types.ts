@@ -417,6 +417,10 @@ export interface SkillDef {
   selfStatusPerUnitHit?: { status: string; turns: number };
   /** Passives: extra Vision while Stealthed (Scout). */
   stealthVision?: number;
+  /** Engage skills: may target a unit engaged with someone else, taking over that engagement (Engage). */
+  stealEngagement?: boolean;
+  /** After the hit, jump to the nearest other enemy within `range` of the last unit hit, up to `max` times, `falloff` less damage each jump (Flux). */
+  bounce?: { range: number; falloff: number; max: number };
   /** Passives: extra Movement while Stealthed (Scout). */
   stealthMovement?: number;
   /** Passives: share of missing mana regained at the start of each of the unit's turns (Mana Core). */

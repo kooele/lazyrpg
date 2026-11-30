@@ -217,3 +217,61 @@ describe('passive effects', () => {
     expect(healthLoss(0, true, 0.5)).toBe(Math.round(healthLoss(0, true) / 2));
   });
 });
+
+describe('skill adjustments', () => {
+  it('Flux: 100% M.Atk, then bounces to the nearest other enemy within 2 tiles, 20% weaker each bounce, up to 3 times', () => {
+    expect(SKILLS.flux).toMatchObject({ ap: 'end', mana: 60, cooldown: 3, level: 4, hits: [{ mAtk: 1 }] });
+    expect(SKILL_TREES.find((t) => t.id === 'arcanist')!.skills).toEqual(expect.arrayContaining(['flux', 'explosion_spell']));
+    const { battle, units: [m, e1, e2, e3, e4, far] } = setup([
+      { c: hero('staff', [], 4, ['flux']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 6, y: 3 } }, // 2 from e1
+      { c: hero(), team: 'enemy', at: { x: 7, y: 4 } }, // 1.4 from e2
+      { c: hero(), team: 'enemy', at: { x: 8, y: 2 } }, // 2.2 from e3: too far
+      { c: hero(), team: 'enemy', at: { x: 9, y: 6 } },
+    ]);
+    const dmg = (u: typeof m) => u.stats.health - u.hp;
+    const events = battle.perform(m, 'flux', e1);
+    expect(events.filter((ev) => ev.type === 'bounce').map((ev) => ev.type === 'bounce' && ev.target)).toEqual([e2.uid, e3.uid]);
+    const full = dmg(e1);
+    expect(full).toBeGreaterThan(0);
+    expect(dmg(e2)).toBeCloseTo(full * 0.8, -1);
+    expect(dmg(e3)).toBeCloseTo(full * 0.64, -1);
+    expect(dmg(e4)).toBe(0);
+    expect(dmg(far)).toBe(0);
+    expect(m.acted).toBe(true);
+  });
+
+  it('Stealth: ends the turn, Stealthed until the start of your turn after next', () => {
+    expect(SKILLS.stealth).toMatchObject({ ap: 'end', mana: 30, cooldown: 4, level: 1 });
+    expect(SKILL_TREES.find((t) => t.id === 'assassin')!.skills).toContain('stealth');
+    const { battle, units: [a] } = setup([
+      { c: hero('dagger', [], 1, ['stealth']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
+    ]);
+    battle.perform(a, 'stealth', a);
+    expect(a.acted).toBe(true);
+    expect(battle.isStealthed(a)).toBe(true);
+    battle.endPhase(); // enemy turn
+    battle.endPhase(); // your next turn: still hidden
+    expect(battle.isStealthed(a)).toBe(true);
+    battle.endPhase();
+    expect(battle.isStealthed(a)).toBe(true);
+    battle.endPhase(); // the turn after next: gone at its start
+    expect(battle.isStealthed(a)).toBe(false);
+  });
+
+  it('no skill points past level 25: older saves over the cap get points back, Body first', () => {
+    const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+    const main = s.party[0];
+    main.level = 30;
+    main.skillIds = ['kick'];
+    main.body = { health: 10, pAtk: 10, defense: 10 }; // 31 points: 5 over the cap's 26
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error(r.error);
+    const loaded = r.state.party[0];
+    expect(loaded.skillIds).toEqual(['kick']);
+    expect(pointsUsed(loaded)).toBe(26);
+    expect(skillPoints(loaded)).toBe(26);
+  });
+});

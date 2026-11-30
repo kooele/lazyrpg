@@ -139,7 +139,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `There's no bonus or penalty for being above or below the enemies' level: the level-up cost already makes easy quests worth little to veterans.`);
   add('Experience', 'Level-Up Cost',
     `Going from level L to L + 1 costs ${quad(STAT_CONFIG.xpPerLevel, 'L')} XP: ${n(xpToNext(1))} at level 1, ${n(xpToNext(10))} at level 10, ${n(xpToNext(20))} at level 20.\n\n`
-    + `Each level raises stats by their growth (times talent) and gives a skill point.`);
+    + `Each level raises stats by their growth (times talent) and, up to level 25, gives a skill point.`);
   add('Experience', 'Training XP',
     `A day of Training gives ${G.schedule.trainingXp.perLevel} XP per level + ${G.schedule.trainingXp.flat}: ${trainingXp(1)} at level 1, ${trainingXp(10)} at level 10.\n\n`
     + `Members who come back from a quest get a day's training XP too, on top of their share of the quest's pool.`);
@@ -149,7 +149,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`
     + `It's separate from your party's rank, which comes from renown. A quest of a rank has enemies of that rank's levels.`);
   add('Experience', 'Skill Points and the Body Tab',
-    `Adventurers have 2 skill points at level 1 and gain 1 a level. Each point learns a skill-tree skill or goes into the Body tab, where it adds twice a stat's base growth per level (talent doesn't change it).\n\n`
+    `Adventurers have 2 skill points at level 1 and gain 1 a level up to level 25 (26 in all). Each point learns a skill-tree skill, a passive or goes into the Body tab, where it adds twice a stat's base growth per level (talent doesn't change it).\n\n`
     + `Each Body stat takes at most level ÷ 3 points (rounded up). Points can be moved freely in Skills (Manage Party).`);
   add('Experience', 'Talent',
     `Each growing stat has a talent grade that multiplies its growth per level: ${(['S', 'A', 'B', 'C', 'D', 'F'] as const).map((g) => `${g} ${pct(growth[g])}`).join(', ')}. Talent doesn't change level-1 stats, so it shows more the higher an adventurer levels.\n\n`
@@ -261,7 +261,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `The Smithy (Outer City) sells Common gear and makes Fine (5 days) and Masterwork (25 days) gear to order, up to 3 orders at a time.\n\n`
     + `Manage Party > Equipment swaps gear with the party's stash. Mercenaries use their own. A companion keeps the gear they brought: swapped out, it goes into their own pack (the party can't take it), and they put it back on when they leave, handing back what the party gave them; a slave who is sold leaves everything with the party.`);
   add('Battle', 'Engagement',
-    `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else. While engaged you can't move, and you can only attack your opponent (and heal or cleanse yourself).\n\n`
+    `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can't move, and you can only attack your opponent (and heal or cleanse yourself).\n\n`
     + `Disengage breaks free, but your opponent gets a free basic attack. Disengage skills (like Shadow Step) slip out with no free attack. Knockbacks, pushes (Sonic Boom) and falling also end it.\n\n`
     + `An engaged unit has its back to the 3 tiles on the far side from its opponent: Backstab strikes from there.`);
   add('Battle', 'Overwatch',

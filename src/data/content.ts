@@ -303,6 +303,11 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       selfStatusPerUnitHit: r.selfStatusPerUnitHit === undefined ? undefined : statusList([r.selfStatusPerUnitHit], `${p}.selfStatusPerUnitHit`)[0],
       stealthVision: S.optNum(r.stealthVision, `${p}.stealthVision`),
       stealthMovement: S.optNum(r.stealthMovement, `${p}.stealthMovement`),
+      stealEngagement: S.bool(r.stealEngagement, `${p}.stealEngagement`) || undefined,
+      bounce: r.bounce === undefined ? undefined : (() => {
+        const o = S.obj(r.bounce, `${p}.bounce`);
+        return { range: S.num(o.range, `${p}.bounce.range`), falloff: S.num(o.falloff ?? 0, `${p}.bounce.falloff`), max: S.num(o.max, `${p}.bounce.max`) };
+      })(),
       manaRegenMissing: S.optNum(r.manaRegenMissing, `${p}.manaRegenMissing`),
       onKillStatus: r.onKillStatus === undefined ? undefined : statusList(r.onKillStatus, `${p}.onKillStatus`),
       onKillRestoreMissing: S.optNum(r.onKillRestoreMissing, `${p}.onKillRestoreMissing`),
@@ -330,6 +335,8 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.selfStatusPerUnitHit && !statuses[skill.selfStatusPerUnitHit.status].stacking) fail('skills.json', `${p}.selfStatusPerUnitHit`, 'needs a stacking status (a stack per unit hit)');
     if (skill.zone?.hitPerMana && !skill.zone.hit) fail('skills.json', `${p}.zone.hitPerMana`, 'goes with "hit"');
     if (skill.zone?.edgeDamage !== undefined && !skill.zone.hit) fail('skills.json', `${p}.zone.edgeDamage`, 'goes with "hit"');
+    if (skill.stealEngagement && !(skillTags as string[]).includes('engage')) fail('skills.json', `${p}.stealEngagement`, 'goes with the "engage" tag');
+    if (skill.bounce && (skill.target !== 'unit' || !skill.hits)) fail('skills.json', `${p}.bounce`, 'goes with target "unit" and "hits"');
     if (skill.zone?.delayed && !skill.zone.hit) fail('skills.json', `${p}.zone.hit`, 'is required for a delayed zone (its strike)');
     skills[id] = skill;
   }
@@ -640,6 +647,8 @@ export function skillEffect(s: SkillDef): string {
   if (s.push) parts.push(`Push ${tiles(s.push)} in a direction you pick`);
   if (s.followUp) parts.push(`Then break away for free and charge another enemy within ${tiles(s.range)} for the same`);
   if (s.backstab) parts.push('Only on an engaged enemy, from one of the 3 tiles behind it');
+  if (s.bounce) parts.push(`Bounces to the nearest other enemy within ${tiles(s.bounce.range)}, up to ${s.bounce.max} times (${pct(s.bounce.falloff)} less damage each bounce)`);
+  if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");
   if (s.engageWithin !== undefined) parts.push(s.engageWithin <= 1.5 ? 'Engages an adjacent target' : `Engages a target within ${tiles(s.engageWithin)}`);
   if (s.cleanse) parts.push('Removes all debuffs');
   if (s.toggleStatus) {
@@ -708,9 +717,15 @@ export const xpToNext = (level: number) => {
 };
 export const NAME_MAX_LENGTH = 16;
 
-/** Skill points: 2 at level 1 and 1 more every level. Each one learns a tree skill or buys a Body investment. */
+/** The last level that gives a skill point; levels past it still raise stats. */
+export const SKILL_POINT_MAX_LEVEL = 25;
+
+/**
+ * Skill points: 2 at level 1 and 1 more every level up to SKILL_POINT_MAX_LEVEL (26 in all). Each one learns a tree
+ * skill or passive, or buys a Body investment.
+ */
 export function skillPointsForLevel(level: number): number {
-  return level + 1;
+  return Math.min(level, SKILL_POINT_MAX_LEVEL) + 1;
 }
 
 /** Most skill points one stat can take in the Body tab: level / 3, rounded up. */

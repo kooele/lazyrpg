@@ -359,9 +359,10 @@ describe('who gets what gear', () => {
   it('new Adventurers start with a Crude weapon and Crude Leather; slaves and prisoners with nothing', () => {
     const c = createCharacter('New', '#3d7be0', 'greatsword');
     expect([c.weapon, c.armor]).toEqual([gear('greatsword'), gear('leather')]);
-    const free = randomAdventurer(5, makeRng(7));
-    expect(free.weapon?.quality).toBe('crude');
-    expect(free.armor).toEqual(gear('leather'));
+    // Gear quality is rolled per piece; plenty of level-5 recruits still have Crude gear (and always Leather armor).
+    const recruits = Array.from({ length: 30 }, (_, i) => randomAdventurer(5, makeRng(i + 1)));
+    for (const r of recruits) expect(r.armor?.type).toBe('leather');
+    expect(recruits.some((r) => r.weapon?.quality === 'crude' && r.armor?.quality === 'crude')).toBe(true);
     const slave = randomAdventurer(5, makeRng(2), { unarmed: true });
     expect([slave.weapon, slave.armor]).toEqual([null, null]);
     const state = newCampaign(c, 'Testers', makeRng(4));

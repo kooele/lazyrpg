@@ -1728,6 +1728,10 @@ export class BattleScene extends Phaser.Scene {
       summary.push(`${this.who(this.battle.unit(e.source))} runs into ${hidden.character.name}`); // the one run into is found
       return;
     }
+    if (e.type === 'bounce') {
+      this.floatText(this.battle.unit(e.target), `${e.name} Bounces`, '#c18cff', index * 180);
+      return;
+    }
     if (e.type === 'zoneHit') {
       this.floatText(this.battle.unit(e.target), e.name, '#ffb35c', index * 180);
       return;
@@ -1761,7 +1765,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (e.type === 'disengage') {
       const other = this.who(this.battle.unit(e.target));
-      summary.push(e.reason === 'escaped' ? `slips away from ${other}` : e.reason === 'separated' ? 'engagement broken' : `breaks away from ${other}`);
+      summary.push(e.reason === 'escaped' ? `slips away from ${other}` : e.reason === 'separated' ? 'engagement broken' : e.reason === 'stolen' ? `pulled away from ${other}` : `breaks away from ${other}`);
       return;
     }
     const t = this.battle.unit(e.target);

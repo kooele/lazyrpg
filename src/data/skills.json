@@ -53,6 +53,8 @@
     "statPct (passive)": "Passives: lasting stat changes as fractions, e.g. { \"mAtk\": 0.25 } = +25% M.Atk (Mana Burn).",
     "injuryRatio": "Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5 = half the injury).",
     "defensePerMissingHp": "Passives: + this share of the unit's base Defense (from its stats) per share of missing HP, as a flat bonus before percentage changes (Iron Will: 1 = +1% of base Defense per 1% missing Health).",
+    "stealEngagement": "Engage skills: the target may already be engaged with someone else; that engagement breaks and the user takes its place (Engage).",
+    "bounce": "{ range, falloff, max }: after the hit, the skill jumps to the nearest other enemy within range tiles of the last one hit (not one hit already), up to max times; each jump hits for falloff less (0.2 = 20% less per bounce) (Flux).",
     "keepsTurn": "Statuses: while the unit has it, a turn-ending skill leaves its turn open for free actions (Serial's extra basic attack).",
     "passives": "Passive skills: picked on the Passives tab, never on the skill bar. One slot opens at each level in \"levels\"; each costs a skill point.",
     "basicSkills": "abilities every Adventurer has on top of weapon and tree skills"
@@ -195,6 +197,12 @@
       "tags": ["projectile", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 1, "mana": 30,
       "hits": [{ "mAtk": 1 }]
+    },
+    "flux": {
+      "name": "Flux", "description": "Fire a bolt of arcane flux at an enemy. It bounces on to the nearest other enemy within 2 tiles, losing 20% damage with each bounce.",
+      "tags": ["projectile", "magical"],
+      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 60, "level": 4,
+      "hits": [{ "mAtk": 1 }], "bounce": { "range": 2, "falloff": 0.2, "max": 3 }
     },
     "arcane_pulse": {
       "name": "Arcane Pulse", "description": "Blast an enemy and knock it away.",
@@ -340,7 +348,7 @@
     "soul_ignition": {
       "name": "Soul Ignition", "description": "Burn your own life force for speed and power. Use it again to switch it off; its cooldown starts when it goes off.",
       "tags": ["free", "toggle"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "cooldownAfterOff": true, "mana": 25, "level": 7,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "cooldownAfterOff": true, "mana": 25, "level": 6,
       "toggleStatus": "soul_ignition"
     },
     "smite": {
@@ -352,18 +360,18 @@
     "revelation": {
       "name": "Revelation", "description": "Reveal every enemy within 15 tiles: they show through fog of war and lose Stealth until the end of their next turn.",
       "tags": ["area", "debuff"],
-      "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 15, "ap": 2, "cooldown": 4, "mana": 60, "level": 7,
+      "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 15, "ap": 2, "cooldown": 4, "mana": 60, "level": 6,
       "applyStatus": [{ "status": "revealed", "turns": 1 }]
     },
     "engage": {
-      "name": "Engage", "description": "Engage an adjacent enemy without attacking it.",
-      "tags": ["free", "engage"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "ap": 0, "mana": 10
+      "name": "Engage", "description": "Engage an adjacent enemy without attacking it. If it is engaged with someone else, you steal the engagement.",
+      "tags": ["engage"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2, "ap": 1, "mana": 20, "level": 3, "stealEngagement": true
     },
     "charge": {
       "name": "Charge", "description": "Dash next to an enemy and strike it.",
       "tags": ["movement", "physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30, "level": 3,
+      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30,
       "hits": [{ "pAtk": 0.6 }], "charge": true
     },
     "tough_it_out": {
@@ -392,13 +400,13 @@
     "kick": {
       "name": "Kick", "description": "Kick an adjacent enemy.",
       "tags": ["physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 10, "ap": 0,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 15, "ap": 0,
       "hits": [{ "pAtk": 0.6 }]
     },
     "pocket_sand": {
       "name": "Pocket Sand", "description": "Throw sand in an enemy's eyes to blind it.",
       "tags": ["projectile", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "los": "sight", "cooldown": 3, "ap": 1, "mana": 20, "level": 3,
+      "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "los": "sight", "cooldown": 3, "ap": 0, "mana": 20, "level": 2,
       "applyStatus": [{ "status": "blind", "turns": 1 }]
     },
     "sucker_punch": {
@@ -410,7 +418,7 @@
     "brutal_strike": {
       "name": "Brutal Strike", "description": "Wind up a devastating blow on an adjacent tile. It lands at the start of your next turn on whoever stands there, friend or foe.",
       "tags": ["physical"],
-      "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 50, "level": 7,
+      "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 50, "level": 6,
       "zone": { "radius": 0, "turns": 1, "hit": { "pAtk": 2 }, "endTurnHits": 0, "delayed": true }
     },
     "tooth_for_tooth": {
@@ -423,6 +431,12 @@
       "tags": ["disengage", "teleport", "stealth"],
       "target": "emptyTile", "affects": "ally", "range": 1.5, "minRange": 1, "cooldown": 4, "ap": 1, "mana": 40,
       "teleport": true, "selfStatus": [{ "status": "stealth", "turns": 1 }]
+    },
+    "stealth": {
+      "name": "Stealth", "description": "Slip out of sight. You stay Stealthed until the start of your turn after next, or until you attack.",
+      "tags": ["stealth"],
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 4, "mana": 30,
+      "selfStatus": [{ "status": "stealth", "turns": 2 }]
     },
     "flicker_strike": {
       "name": "Flicker Strike", "description": "Teleport next to an enemy and strike it, leaving you an action.",
@@ -481,7 +495,7 @@
     "in_the_zone": {
       "name": "In the Zone", "description": "Focus: next turn, two of your basic attacks are free.",
       "tags": [],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 2, "mana": 40, "level": 6,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 3, "mana": 40, "level": 6,
       "applyStatus": [{ "status": "in_the_zone", "turns": 2, "stacks": 2 }]
     },
     "circle_swing": {
@@ -700,12 +714,12 @@
   ],
 
   "skillTrees": [
-    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "quick_cast"] },
-    { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "firestorm", "blizzard", "lightning_strike", "explosion_spell"] },
+    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "flux", "quick_cast", "explosion_spell"] },
+    { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "firestorm", "blizzard", "lightning_strike"] },
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "emergency_heal", "smite", "soul_ignition", "revelation"] },
     { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["engage", "charge", "tough_it_out", "blitz", "heroic_leap"] },
     { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "sucker_punch", "brutal_strike"] },
-    { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["shadow_step", "backstab", "flicker_strike", "hit_and_run", "life_risking_strike"] },
+    { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["shadow_step", "stealth", "backstab", "flicker_strike", "hit_and_run", "life_risking_strike"] },
     { "id": "weapon_master", "name": "Weapon Master", "tab": "warrior", "skills": ["double_strike", "execute", "power_strike", "in_the_zone"] }
   ]
 }

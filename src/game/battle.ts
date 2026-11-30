@@ -104,7 +104,7 @@ export type DamageCause = 'skill' | 'status' | 'overwatch' | 'opportunity' | 'zo
 export type BattleEvent =
   | { type: 'damage'; source?: string; target: string; amount: number; absorbed: number; killed: boolean; cause: DamageCause; damageType?: DamageType }
   | { type: 'engage'; source: string; target: string }
-  | { type: 'disengage'; source: string; target: string; reason: 'disengage' | 'separated' | 'displaced' | 'escaped' }
+  | { type: 'disengage'; source: string; target: string; reason: 'disengage' | 'separated' | 'displaced' | 'escaped' | 'stolen' }
   | { type: 'heal'; source: string; target: string; amount: number }
   | { type: 'shield'; source: string; target: string; amount: number }
   | { type: 'status'; source: string; target: string; name: string }
@@ -125,6 +125,8 @@ export type BattleEvent =
   | { type: 'zoneHit'; source: string; target: string; name: string }
   /** A unit walked into an enemy it couldn't see (Stealthed, or in fog of war): it stops, and the hidden unit is found. */
   | { type: 'bump'; source: string; target: string }
+  /** Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
+  | { type: 'bounce'; source: string; target: string; name: string }
   /** A passive went off on the unit (Mana Core, Berserk, Assassin, Serial, Soul Reaper): floating `text`. */
   | { type: 'passive'; target: string; name: string; text: string }
   /** A passive struck back for free (Fighting Spirit, Tooth for Tooth); its damage events follow. */
@@ -1524,8 +1526,9 @@ export class Battle {
       case 'unit': {
         const t = this.occupantFrom(caster, from, tile);
         if (t && this.hiddenFrom(caster, t)) return [];
-        // Engage (engaging without attacking) does nothing once either side is already engaged.
-        if (t && hasTag(skill, 'engage') && !skill.hits?.length && !skill.basicAttack && (caster.engagedWith || t.engagedWith)) return [];
+        // Engage (engaging without attacking) does nothing once either side is already engaged, except that it can
+        // steal an enemy's engagement with someone else (stealEngagement).
+        if (t && hasTag(skill, 'engage') && !skill.hits?.length && !skill.basicAttack && (caster.engagedWith || (t.engagedWith && !skill.stealEngagement))) return [];
         return t && (this.matches(caster, skill, t) || this.aimedHit(caster, skill, t)) ? [t] : [];
       }
     }
@@ -2183,6 +2186,8 @@ export class Battle {
         events.push(...this.dealHit(u, pierced, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
       }
     }
+    // Flux: bounces on from the last unit hit.
+    if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
     // Draft: fire on the tiles hit spreads.
     if (used.spreadFire) events.push(...this.spreadFire(u, this.areaTiles(u, used, tile), used.spreadFire));
 
@@ -2333,6 +2338,12 @@ export class Battle {
       if (!t.alive) continue;
       if (wasEngaged && hits.length && u.alive && this.hasPassive(t, 'tooth_for_tooth')) events.push(...this.counter(t, u, 'Tooth for Tooth'));
       if (!t.alive || !u.alive) continue;
+      // Engage (stealEngagement): an enemy engaged with someone else is pulled out of that engagement (no opportunity
+      // attack: it didn't break away) and engages the user instead.
+      if (used.stealEngagement && t.team !== u.team && !u.engagedWith && t.engagedWith && t.engagedWith !== u.uid) {
+        const old = this.breakEngagement(t);
+        if (old) events.push({ type: 'disengage', source: t.uid, target: old.uid, reason: 'stolen' });
+      }
       // Engage: locks both units together, unless either is already engaged.
       const engages = hasTag(used, 'engage') || (used.engageWithin !== undefined && withinRange(dist(u, t), used.engageWithin));
       if (engages && t.team !== u.team && !u.engagedWith && !t.engagedWith) events.push(...this.engagePair(u, t));
@@ -2356,6 +2367,32 @@ export class Battle {
         events.push({ type: 'cleanse', source: u.uid, target: t.uid, removed });
       }
     }
+  }
+
+  /**
+   * Flux: from `from` (the unit just hit), jump to the nearest other enemy within the bounce range (one the user's side
+   * can see, never one already hit), up to `max` times, each hit `falloff` weaker than the one before.
+   */
+  private bounceHits(u: Unit, used: SkillDef, from: Unit): BattleEvent[] {
+    const b = used.bounce!;
+    const events: BattleEvent[] = [];
+    const hit = new Set<Unit>([from]);
+    let at: Point = { x: from.x, y: from.y };
+    let last = from;
+    for (let n = 1; n <= b.max && u.alive; n++) {
+      const next = this.living().filter((t) => t.team !== u.team && !hit.has(t) && !this.hiddenFrom(u, t) && dist(at, t) <= b.range + EPS)
+        .sort((p, q) => dist(at, p) - dist(at, q))[0];
+      if (!next) break;
+      hit.add(next);
+      events.push({ type: 'bounce', source: last.uid, target: next.uid, name: used.name });
+      for (const part of scaleHits(used.hits ?? [], (1 - b.falloff) ** n)) {
+        if (!next.alive) break;
+        events.push(...this.dealHit(u, next, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
+      }
+      at = { x: next.x, y: next.y };
+      last = next;
+    }
+    return events;
   }
 
   /** `a` engages `b`. Fighting Spirit: each side that has it hits the other with a free half-strength basic attack. */
