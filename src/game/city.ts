@@ -1116,7 +1116,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   tidyLineup(state);
   for (const t of adjustPartyMemberPay(state)) say(t);
   // Members spend their own money on their gear (not while the party is away on a multi-day quest).
-  if (!tab) for (const t of wealthDay(state)) say(t);
+  if (!tab) for (const t of wealthDay(state, rng)) say(t);
 
   simulateGuildDay(state, rng);
   out.push(...rankNews(state));

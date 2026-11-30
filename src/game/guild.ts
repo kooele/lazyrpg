@@ -9,7 +9,7 @@ import { companionExpectations, talentPriceFactor } from './contracts';
 export { questDifficulty };
 import { newId, type Rng } from './character';
 import { autoSpendPoints, randInt, randomAdventurer, randomPartyName } from './people';
-import { earn, hallDay, nextUpgrade, startingWealth, upgradeOwn, wealthOf } from './wealth';
+import { decidesToBuy, earn, hallDay, nextUpgrade, startingWealth, upgradeOwn, wealthOf } from './wealth';
 
 const SIM = GUILD.simulation;
 export const PLAYER_ID = 'player';
@@ -220,10 +220,10 @@ export function rivalQuestChance(p: RivalParty, q: Pick<Quest, 'stage' | 'count'
 /** What a rival member is paid: what they'd ask of a party (their expectations on the shortest term), every payday, and their cut of each win. */
 const rivalTerms = (m: RivalMember) => companionExpectations(m.character.level, m.greed, GUILD.companion.terms[0], 0, talentPriceFactor(m.character), 0);
 
-/** A rival member's day with their own money: their next gear upgrade, bought as soon as they can afford it. */
-function rivalShopping(m: RivalMember): void {
+/** A rival member's day with their own money: they may buy their next gear upgrade (upgradeChance). */
+function rivalShopping(m: RivalMember, rng: Rng): void {
   const u = nextUpgrade(m.character);
-  if (!u || wealthOf(m.character) < u.price) return;
+  if (!u || !decidesToBuy(u, m.character, rng)) return;
   m.character.wealth = wealthOf(m.character) - u.price;
   upgradeOwn(m.character, u.kind, u.type, u.quality);
 }
@@ -396,7 +396,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
   for (const p of g.rivals) {
     for (const m of p.members) {
       if (day % 7 === 0) earn(m.character, rivalTerms(m).pay);
-      rivalShopping(m);
+      rivalShopping(m, rng);
     }
   }
   for (const a of state.party) if (a.contract?.type === 'mercenary') people.add(a.name);

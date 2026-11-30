@@ -8,7 +8,7 @@ import { companionContract, joinParty, leaveParty } from '../src/game/contracts'
 import { addItem, equipItem } from '../src/game/inventory';
 import { parseSave, serializeSave } from '../src/game/save';
 import { cancelOrder, smithyDay } from '../src/game/smithy';
-import { hallDay, livingCost, nextUpgrade, pendingUpgrade, startingWealth, tierOfGold, wealthDay, wealthDemand, wealthOf, wealthWord } from '../src/game/wealth';
+import { hallDay, livingCost, nextUpgrade, upgradeChance, pendingUpgrade, startingWealth, tierOfGold, wealthDay, wealthDemand, wealthOf, wealthWord } from '../src/game/wealth';
 import { gear } from '../src/game/gear';
 
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
@@ -22,6 +22,9 @@ function member(s: GameState): Character {
   delete c.wealth;
   return c;
 }
+
+/** An rng that always buys when there's any chance. */
+const sure = () => 0;
 
 describe('personal wealth', () => {
   it('free adventurers arrive with about wealth.startingPerLevel x level', () => {
@@ -88,7 +91,7 @@ describe('personal wealth', () => {
     expect(s.party[0].wealth).toBeUndefined();
     // Nothing to spend: they never upgrade their gear on their own.
     s.party[0].wealth = 1000;
-    expect(wealthDay(s).join(' ')).not.toContain(s.party[0].name);
+    expect(wealthDay(s, sure).join(' ')).not.toContain(s.party[0].name);
   });
 
   it('releasing a member pays them, and they keep their wealth in the guild hall', () => {
@@ -101,19 +104,32 @@ describe('personal wealth', () => {
     expect(back.character.wealth).toBe(gold - s.gold);
   });
 
+  it('the chance to buy an upgrade falls with how much of their wealth it takes', () => {
+    expect(upgradeChance(100, 99)).toBe(0);
+    expect(upgradeChance(100, 100)).toBe(0);
+    expect(upgradeChance(100, 200)).toBeCloseTo(0.5 ** GUILD.wealth.upgradeChanceExponent);
+    expect(upgradeChance(100, 1000)).toBeGreaterThan(upgradeChance(100, 200));
+    // A roll above the chance: they keep saving.
+    const s = start();
+    const c = member(s);
+    c.wealth = 200;
+    expect(wealthDay(s, () => 0.99)).toEqual([]);
+    expect(wealthOf(c)).toBe(200);
+  });
+
   it('they upgrade the cheaper of their own pieces one quality, on the spot for Crude and Common', () => {
     const s = start();
     const c = member(s);
     expect(nextUpgrade(c)).toMatchObject({ kind: 'weapon', quality: 'common', price: 100, ordered: false });
     c.wealth = 99;
-    expect(wealthDay(s).filter((t) => t.includes(c.name))).toEqual([]);
+    expect(wealthDay(s, sure).filter((t) => t.includes(c.name))).toEqual([]);
     c.wealth = 250;
-    expect(wealthDay(s).join(' ')).toContain(`${c.name} bought a Common Spear`);
+    expect(wealthDay(s, sure).join(' ')).toContain(`${c.name} bought a Common Spear`);
     expect(c.weapon).toEqual({ type: 'spear', quality: 'common' });
     expect(wealthOf(c)).toBe(150);
     // One a day: the armor waits for the next End Day.
     expect(c.armor).toEqual({ type: 'leather', quality: 'crude' });
-    wealthDay(s);
+    wealthDay(s, sure);
     expect(c.armor).toEqual({ type: 'leather', quality: 'common' });
     expect(wealthOf(c)).toBe(50);
   });
@@ -124,14 +140,14 @@ describe('personal wealth', () => {
     c.weapon = gear('spear', 'common');
     c.armor = gear('leather', 'masterwork');
     c.wealth = 600;
-    expect(wealthDay(s).join(' ')).toContain(`${c.name} ordered a Fine Spear`);
+    expect(wealthDay(s, sure).join(' ')).toContain(`${c.name} ordered a Fine Spear`);
     expect(wealthOf(c)).toBe(100);
     const o = pendingUpgrade(s, c)!;
     expect(o.owner).toBe(c.id);
     expect(cancelOrder(s, o.id)).toMatch(/own money/);
     // No second order while one is open.
     c.wealth = 5000;
-    wealthDay(s);
+    wealthDay(s, sure);
     expect(s.smithyOrders.filter((x) => x.owner === c.id)).toHaveLength(1);
     // Saves keep the order's owner and the wealth.
     const r = parseSave(serializeSave(s));
@@ -149,8 +165,8 @@ describe('personal wealth', () => {
     const axe = addItem(s, 'weapon', gear('greatsword', 'fine'));
     expect(equipItem(s, c.id, axe.id)).toBeNull();
     expect(c.ownGear?.weapon).toEqual({ type: 'spear', quality: 'crude' });
-    c.wealth = 100;
-    wealthDay(s);
+    c.wealth = 200;
+    wealthDay(s, sure);
     expect(c.ownGear?.weapon).toEqual({ type: 'spear', quality: 'common' });
     expect(c.weapon).toEqual({ type: 'greatsword', quality: 'fine', issued: true });
   });
@@ -160,8 +176,8 @@ describe('personal wealth', () => {
     const c = member(s);
     c.weapon = gear('spear', 'common');
     c.armor = gear('leather', 'masterwork');
-    c.wealth = 500;
-    wealthDay(s);
+    c.wealth = 1000;
+    wealthDay(s, sure);
     leaveParty(s, c);
     for (let i = 0; i < 5; i++) smithyDay(s);
     expect(s.guild.pool.find((a) => a.character.id === c.id)!.character.weapon).toEqual({ type: 'spear', quality: 'fine' });

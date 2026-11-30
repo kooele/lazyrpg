@@ -603,7 +603,7 @@ export class PartyScene extends Phaser.Scene {
 
   /** What a member does with their own money: what they're saving for, or what's on order. */
   private wealthTip(state: GameState, c: Character): string {
-    const lines = [`Wealth: ${wealthWord(c)}`, 'Their own gold, from the pay they receive (how much is their business). Each End Day in the city they spend it on upgrading their own gear at the Smithy, one quality at a time.', ''];
+    const lines = [`Wealth: ${wealthWord(c)}`, 'Their own gold, from the pay they receive (how much is their business). Each End Day in the city they may spend it on upgrading their own gear at the Smithy, one quality at a time: the smaller a part of their wealth it is, the likelier.', ''];
     const order = pendingUpgrade(state, c);
     const next = nextUpgrade(c);
     if (order) lines.push(`On order: ${gearName(order, order.kind)} (ready in ${orderEtas(state)[order.id]} day${orderEtas(state)[order.id] === 1 ? '' : 's'})`);

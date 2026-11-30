@@ -154,7 +154,7 @@ export interface GuildConfig {
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
   guildDrink: { price: number; relationship: number };
   /** Personal wealth (see guild.json wealth). */
-  wealth: { startingPerLevel: number; startingSpread: [number, number]; tiers: WealthTier[] };
+  wealth: { startingPerLevel: number; startingSpread: [number, number]; upgradeChanceExponent: number; tiers: WealthTier[] };
   /** Renown companions want before they'll sign (see guild.json hiring). */
   hiring: { hardShare: number; maxPremium: number; patienceAboveRank: number };
   companion: {
@@ -311,7 +311,7 @@ function parseWealth(v: unknown): GuildConfig['wealth'] {
     return { name: x.name as string, below, food: x.food as FoodTier, lodging: defaultLodging(x.lodging, `${p}.lodging`), demand: num(x.demand, `${p}.demand`, 0.1, 10) };
   });
   if (tiers[tiers.length - 1].below !== Infinity) fail('wealth.tiers', 'the last tier must have no "below"');
-  return { startingPerLevel: num(o.startingPerLevel, 'wealth.startingPerLevel'), startingSpread: spread, tiers };
+  return { startingPerLevel: num(o.startingPerLevel, 'wealth.startingPerLevel'), startingSpread: spread, upgradeChanceExponent: num(o.upgradeChanceExponent, 'wealth.upgradeChanceExponent', 0.1, 10), tiers };
 }
 
 function parseChurches(v: unknown): GuildConfig['churches'] {

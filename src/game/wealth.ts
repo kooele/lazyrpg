@@ -1,4 +1,4 @@
-// Adventurers' personal wealth: the pay they receive is theirs, and each End Day in the city they spend it on
+// Adventurers' personal wealth: the pay they receive is theirs, and each End Day in the city they may spend it on
 // upgrading their own gear at the Smithy, one quality at a time (guild.json wealth). The number is hidden: the game
 // shows only its tier (Destitute to Rich). Out of work in the guild hall, they live on odd jobs and pay their own food
 // and lodging, as their tier affords. Pure logic (no Phaser).
@@ -107,15 +107,27 @@ export const hasWealth = (c: Character) => c.contract?.type !== 'main';
 const spends = (c: Character) => hasWealth(c) && c.contract?.type !== 'mercenary';
 
 /**
- * End Day in the city: each member who can afford their next upgrade (and has none on order) buys it: Crude and
+ * The chance a day that someone buys an upgrade: (1 - price / wealth) ^ wealth.upgradeChanceExponent. The less of
+ * their wealth it takes, the likelier; 0 if they can't afford it (or it would take all they have).
+ */
+export function upgradeChance(price: number, wealth: number): number {
+  if (wealth <= 0 || price >= wealth) return 0;
+  return (1 - price / wealth) ** GUILD.wealth.upgradeChanceExponent;
+}
+
+/** Does someone buy this upgrade today? A roll against upgradeChance. */
+export const decidesToBuy = (u: Upgrade, c: Pick<Character, 'wealth'>, rng: () => number) => rng() < upgradeChance(u.price, wealthOf(c));
+
+/**
+ * End Day in the city: each member who has no upgrade on order may buy their next one (upgradeChance): Crude and
  * Common on the spot, Fine and up ordered from the Smithy (delivered to them, see smithyDay). Returns messages.
  */
-export function wealthDay(state: GameState): string[] {
+export function wealthDay(state: GameState, rng: () => number): string[] {
   const out: string[] = [];
   for (const c of state.party) {
     if (!spends(c) || pendingUpgrade(state, c)) continue;
     const u = nextUpgrade(c);
-    if (!u || wealthOf(c) < u.price) continue;
+    if (!u || !decidesToBuy(u, c, rng)) continue;
     c.wealth = wealthOf(c) - u.price;
     const name = gearName({ type: u.type, quality: u.quality }, u.kind);
     if (u.ordered) {
