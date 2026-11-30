@@ -54,7 +54,7 @@
     "injuryRatio": "Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5 = half the injury).",
     "defensePerMissingHp": "Passives: + this share of the unit's base Defense (from its stats) per share of missing HP, as a flat bonus before percentage changes (Iron Will: 1 = +1% of base Defense per 1% missing Health).",
     "stealEngagement": "Engage skills: the target may already be engaged with someone else; that engagement breaks and the user takes its place (Engage).",
-    "bounce": "{ range, falloff, max }: after the hit, the skill jumps to the nearest other enemy within range tiles of the last one hit (not one hit already), up to max times; each jump hits for falloff less (0.2 = 20% less per bounce) (Flux).",
+    "bounce": "{ range, falloff }: after the hit, the skill jumps to the nearest other enemy within range tiles of the last one hit (not one hit already). Each jump takes falloff of the full damage off (0.2: 80%, 60%, 40%, 20%), and it stops before a jump that would do none (Flux: 4 bounces).",
     "keepsTurn": "Statuses: while the unit has it, a turn-ending skill leaves its turn open for free actions (Serial's extra basic attack).",
     "passives": "Passive skills: picked on the Passives tab, never on the skill bar. One slot opens at each level in \"levels\"; each costs a skill point.",
     "basicSkills": "abilities every Adventurer has on top of weapon and tree skills"
@@ -199,10 +199,10 @@
       "hits": [{ "mAtk": 1 }]
     },
     "flux": {
-      "name": "Flux", "description": "Fire a bolt of arcane flux at an enemy. It bounces on to the nearest other enemy within 2 tiles, losing 20% damage with each bounce.",
+      "name": "Flux", "description": "Fire a bolt of arcane flux at an enemy. It bounces on to the nearest other enemy within 2 tiles, losing 20% of its damage with each bounce, until it would do none.",
       "tags": ["projectile", "magical"],
-      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 60, "level": 4,
-      "hits": [{ "mAtk": 1 }], "bounce": { "range": 2, "falloff": 0.2, "max": 3 }
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 60, "level": 4,
+      "hits": [{ "mAtk": 1 }], "bounce": { "range": 2, "falloff": 0.2 }
     },
     "arcane_pulse": {
       "name": "Arcane Pulse", "description": "Blast an enemy and knock it away.",

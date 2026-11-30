@@ -1,5 +1,5 @@
 // Pure battle rules (no rendering). BattleScene drives this and animates the events it returns.
-import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
+import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, bounceScales, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type ZoneDef, type ZoneElement } from '../data/types';
@@ -2371,7 +2371,8 @@ export class Battle {
 
   /**
    * Flux: from `from` (the unit just hit), jump to the nearest other enemy within the bounce range (one the user's side
-   * can see, never one already hit), up to `max` times, each hit `falloff` weaker than the one before.
+   * can see, never one already hit). Each jump does `falloff` less of the full damage (80%, 60%...), and it stops
+   * before one that would do none (see bounceScales).
    */
   private bounceHits(u: Unit, used: SkillDef, from: Unit): BattleEvent[] {
     const b = used.bounce!;
@@ -2379,13 +2380,14 @@ export class Battle {
     const hit = new Set<Unit>([from]);
     let at: Point = { x: from.x, y: from.y };
     let last = from;
-    for (let n = 1; n <= b.max && u.alive; n++) {
+    for (const scale of bounceScales(b.falloff)) {
+      if (!u.alive) break;
       const next = this.living().filter((t) => t.team !== u.team && !hit.has(t) && !this.hiddenFrom(u, t) && dist(at, t) <= b.range + EPS)
         .sort((p, q) => dist(at, p) - dist(at, q))[0];
       if (!next) break;
       hit.add(next);
       events.push({ type: 'bounce', source: last.uid, target: next.uid, name: used.name });
-      for (const part of scaleHits(used.hits ?? [], (1 - b.falloff) ** n)) {
+      for (const part of scaleHits(used.hits ?? [], scale)) {
         if (!next.alive) break;
         events.push(...this.dealHit(u, next, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
       }

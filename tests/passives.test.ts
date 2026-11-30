@@ -1,6 +1,6 @@
 // Passive skills: their own tab with a slot at levels 7, 14 and 21 (a skill point each), and what each one does.
 import { describe, expect, it } from 'vitest';
-import { ARMORS, PASSIVE_LEVELS, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPONS, passiveSlotsForLevel } from '../src/data/content';
+import { ARMORS, PASSIVE_LEVELS, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPONS, bounceScales, passiveSlotsForLevel } from '../src/data/content';
 import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
 import { Battle, makeUnit, type Team } from '../src/game/battle';
@@ -28,9 +28,9 @@ function hero(weapon = 'sword_shield', passiveIds: string[] = [], level = 7, ski
   return c;
 }
 
-function setup(specs: { c: Character; team: Team; at: Point }[]) {
+function setup(specs: { c: Character; team: Team; at: Point }[], map = openMap()) {
   const units = specs.map((s) => makeUnit(s.c, s.team, s.at));
-  return { battle: new Battle(openMap(), units, makeRng(1), NO_FOG), units };
+  return { battle: new Battle(map, units, makeRng(1), NO_FOG), units };
 }
 
 describe('passive slots', () => {
@@ -219,26 +219,24 @@ describe('passive effects', () => {
 });
 
 describe('skill adjustments', () => {
-  it('Flux: 100% M.Atk, then bounces to the nearest other enemy within 2 tiles, 20% weaker each bounce, up to 3 times', () => {
-    expect(SKILLS.flux).toMatchObject({ ap: 'end', mana: 60, cooldown: 3, level: 4, hits: [{ mAtk: 1 }] });
+  it('Flux: 100% M.Atk, then bounces to the nearest other enemy within 2 tiles, 20% less of the full hit each time, until none', () => {
+    expect(SKILLS.flux).toMatchObject({ ap: 'end', mana: 60, cooldown: 3, level: 4, range: 5, hits: [{ mAtk: 1 }] });
+    expect(bounceScales(0.2)).toEqual([0.8, 0.6, 0.4, 0.2]);
     expect(SKILL_TREES.find((t) => t.id === 'arcanist')!.skills).toEqual(expect.arrayContaining(['flux', 'explosion_spell']));
-    const { battle, units: [m, e1, e2, e3, e4, far] } = setup([
-      { c: hero('staff', [], 4, ['flux']), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
-      { c: hero(), team: 'enemy', at: { x: 6, y: 3 } }, // 2 from e1
-      { c: hero(), team: 'enemy', at: { x: 7, y: 4 } }, // 1.4 from e2
-      { c: hero(), team: 'enemy', at: { x: 8, y: 2 } }, // 2.2 from e3: too far
-      { c: hero(), team: 'enemy', at: { x: 9, y: 6 } },
-    ]);
+    // A line of enemies 2 tiles apart: the first hit and 4 bounces; the 6th is never reached. One off to the side is too far.
+    const { battle, units: [m, ...foes] } = setup([
+      { c: hero('staff', [], 4, ['flux']), team: 'player', at: { x: 0, y: 3 } },
+      ...[1, 3, 5, 7, 9, 11].map((x) => ({ c: hero(), team: 'enemy' as Team, at: { x, y: 3 } })),
+      { c: hero(), team: 'enemy' as Team, at: { x: 2, y: 6 } },
+    ], openMap(13, 7));
     const dmg = (u: typeof m) => u.stats.health - u.hp;
-    const events = battle.perform(m, 'flux', e1);
-    expect(events.filter((ev) => ev.type === 'bounce').map((ev) => ev.type === 'bounce' && ev.target)).toEqual([e2.uid, e3.uid]);
-    const full = dmg(e1);
+    const events = battle.perform(m, 'flux', foes[0]);
+    expect(events.filter((ev) => ev.type === 'bounce').map((ev) => ev.type === 'bounce' && ev.target)).toEqual(foes.slice(1, 5).map((f) => f.uid));
+    const full = dmg(foes[0]);
     expect(full).toBeGreaterThan(0);
-    expect(dmg(e2)).toBeCloseTo(full * 0.8, -1);
-    expect(dmg(e3)).toBeCloseTo(full * 0.64, -1);
-    expect(dmg(e4)).toBe(0);
-    expect(dmg(far)).toBe(0);
+    [0.8, 0.6, 0.4, 0.2].forEach((k, i) => expect(Math.abs(dmg(foes[i + 1]) - full * k)).toBeLessThanOrEqual(1));
+    expect(dmg(foes[5])).toBe(0);
+    expect(dmg(foes[6])).toBe(0);
     expect(m.acted).toBe(true);
   });
 

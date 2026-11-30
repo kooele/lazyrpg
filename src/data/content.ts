@@ -306,7 +306,9 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       stealEngagement: S.bool(r.stealEngagement, `${p}.stealEngagement`) || undefined,
       bounce: r.bounce === undefined ? undefined : (() => {
         const o = S.obj(r.bounce, `${p}.bounce`);
-        return { range: S.num(o.range, `${p}.bounce.range`), falloff: S.num(o.falloff ?? 0, `${p}.bounce.falloff`), max: S.num(o.max, `${p}.bounce.max`) };
+        const b = { range: S.num(o.range, `${p}.bounce.range`), falloff: S.num(o.falloff, `${p}.bounce.falloff`) };
+        if (b.falloff <= 0 || b.falloff > 1) fail('skills.json', `${p}.bounce.falloff`, 'must be more than 0 and at most 1 (the bounces must run out)');
+        return b;
       })(),
       manaRegenMissing: S.optNum(r.manaRegenMissing, `${p}.manaRegenMissing`),
       onKillStatus: r.onKillStatus === undefined ? undefined : statusList(r.onKillStatus, `${p}.onKillStatus`),
@@ -647,7 +649,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.push) parts.push(`Push ${tiles(s.push)} in a direction you pick`);
   if (s.followUp) parts.push(`Then break away for free and charge another enemy within ${tiles(s.range)} for the same`);
   if (s.backstab) parts.push('Only on an engaged enemy, from one of the 3 tiles behind it');
-  if (s.bounce) parts.push(`Bounces to the nearest other enemy within ${tiles(s.bounce.range)}, up to ${s.bounce.max} times (${pct(s.bounce.falloff)} less damage each bounce)`);
+  if (s.bounce) parts.push(`Bounces to the nearest other enemy within ${tiles(s.bounce.range)}, ${pct(s.bounce.falloff)} less damage each bounce (${bounceScales(s.bounce.falloff).map(pct).join(', ')})`);
   if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");
   if (s.engageWithin !== undefined) parts.push(s.engageWithin <= 1.5 ? 'Engages an adjacent target' : `Engages a target within ${tiles(s.engageWithin)}`);
   if (s.cleanse) parts.push('Removes all debuffs');
@@ -672,6 +674,13 @@ export function skillEffect(s: SkillDef): string {
   else if (hasTag(s, 'leap')) parts.push(s.charge ? 'Leap next to the target' : 'Leap to the tile');
   else if (s.charge) parts.push('Dash next to the target');
   return parts.length ? parts.join(', ') : s.description;
+}
+
+/** Damage share of each bounce (Flux, falloff 0.2: 0.8, 0.6, 0.4, 0.2): the full hit less `falloff` per bounce, while above 0. */
+export function bounceScales(falloff: number): number[] {
+  const out: number[] = [];
+  for (let n = 1; 1 - falloff * n > 1e-9; n++) out.push(Math.round((1 - falloff * n) * 1000) / 1000);
+  return out;
 }
 
 /** One row of a skill's info: "Label: value". */
