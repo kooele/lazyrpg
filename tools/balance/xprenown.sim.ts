@@ -4,13 +4,14 @@
 // party size, the level reached at each promotion (vs the level the next rank's quests are for), quests and days.
 //   npx vitest run --config tools/balance/vitest.config.ts tools/balance/xprenown.sim.ts
 // PARTY=4 (default "1,2,3,4,5") picks the sizes; TRACE=4 prints quest-by-quest for that size (one run).
+// SPLIT=sqrt tries splitting the XP pool as pool / sqrt(size) instead of the game's pool / size (SCALE=0.5 scales that pool).
 import { test } from 'vitest';
 import { xpToNext } from '../../src/data/content';
-import { GUILD } from '../../src/data/guild';
+import { GUILD, trainingXp } from '../../src/data/guild';
 import { RANKS, type Rank } from '../../src/data/types';
 import { makeQuest } from '../../src/game/board';
 import { makeRng } from '../../src/game/character';
-import { questXpShares } from '../../src/game/city';
+import { questXpPool, questXpShares } from '../../src/game/city';
 
 const PATH: Rank[] = ['D', 'C', 'B', 'A'];
 const RUNS = 300;
@@ -33,7 +34,9 @@ function campaign(size: number, seed: number, trace?: string[]): Promo[] {
     const up = next(rank);
     const promotion = renown >= threshold(up);
     const q = makeQuest(promotion ? up : rank, day, rng, promotion);
-    const gain = questXpShares(q, Array.from({ length: size }, () => ({ level })))[0];
+    const gain = process.env.SPLIT === 'sqrt'
+      ? Math.round(trainingXp(level) * Math.max(1, q.days) + questXpPool(q) * Number(process.env.SCALE ?? 1) / Math.sqrt(size))
+      : questXpShares(q, Array.from({ length: size }, () => ({ level })))[0];
     xp += gain;
     const before = level;
     while (level < MAX_LEVEL && xp >= xpToNext(level)) { xp -= xpToNext(level); level++; }
@@ -54,7 +57,7 @@ const pct = (xs: number[], p: number) => { const s = [...xs].sort((a, b) => a - 
 
 test('xp vs renown', () => {
   const out: string[] = [];
-  out.push(`Renown thresholds: ${JSON.stringify(GUILD.ranks.renown)}; XP pool: ${JSON.stringify(GUILD.xp.pool)}; ${RUNS} runs each, all quests won.`);
+  out.push(`Renown thresholds: ${JSON.stringify(GUILD.ranks.renown)}; XP pool: ${JSON.stringify(GUILD.xp.pool)} split ${process.env.SPLIT === 'sqrt' ? '/ sqrt(size)' : '/ size'}; ${RUNS} runs each, all quests won.`);
   out.push(`Level shown is when the promotion quest is done (fractional); "for" is the level range that rank's quests are made for.\n`);
   const sizes = (process.env.PARTY ?? '1,2,3,4,5').split(',').map(Number);
   for (const size of sizes) {
