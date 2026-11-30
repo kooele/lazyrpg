@@ -1,5 +1,5 @@
 // The campaign's pace: the expected party (3 members, 4 from level 7, 5 from 12) takes quests of its rank, one after
-// another, and gains XP (a day of training plus its share of the quest's XP pool) as the game pays it. This fits the
+// another, and gains XP (a day of training plus the quest's XP pool over the square root of its size) as the game pays it. This fits the
 // XP pool (xp.pool: a x skulls^2 + b x skulls + c) so each rank ends near the next adventurer rank's first level
 // after QUESTS of its quests, and the renown thresholds (ranks.renown) so promotions come after the same counts.
 // Prints the fit, the gold and renown of each rank's quests, and the level reached quest by quest.
@@ -37,7 +37,7 @@ test('campaign', () => {
     for (const rank of PATH) {
       for (let i = 0; i < QUESTS[rank]; i++) {
         const q = stats[rank].list[(n * 7) % stats[rank].list.length];
-        xp += trainingXp(level) * q.days + pool(q.skulls) / referenceSize(level);
+        xp += trainingXp(level) * q.days + pool(q.skulls) / Math.sqrt(referenceSize(level));
         while (xp >= xpToNext(level) && level < 25) {
           xp -= xpToNext(level);
           level++;

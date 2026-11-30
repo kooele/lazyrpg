@@ -207,7 +207,7 @@ export function acceptQuest(state: GameState, questId: string): string | null {
   return null;
 }
 
-/** A quest's XP pool from its danger D in skulls (dangerRating, from 0.5; S rank goes past 10): xp.pool a x D^2 + b x D + c (340 at half a skull, 1480 at ten). */
+/** A quest's XP pool from its danger D in skulls (dangerRating, from 0.5; S rank goes past 10): xp.pool a x D^2 + b x D + c (170 at half a skull, 740 at ten). */
 export function questXpPool(q: Pick<Quest, 'stage' | 'count'>): number {
   const { a, b, c } = GUILD.xp.pool;
   const d = dangerRating(q);
@@ -216,12 +216,12 @@ export function questXpPool(q: Pick<Quest, 'stage' | 'count'>): number {
 
 /**
  * XP each member who comes back from a quest gets: a day of training's worth at their level (trainingXp) for each day
- * of the journey, plus an equal share of the quest's XP pool (questXpPool) split among all of them, times `defeated`
+ * of the journey, plus the quest's XP pool (questXpPool) over the square root of their number, times `defeated`
  * (the share of the enemies killed or captured: 1 for a won quest). Same order as `members`.
  */
 export function questXpShares(q: Pick<Quest, 'stage' | 'count'> & { days?: number }, members: Pick<Character, 'level'>[], defeated = 1): number[] {
   if (members.length === 0) return [];
-  const share = (questXpPool(q) * Math.max(0, Math.min(1, defeated))) / members.length;
+  const share = (questXpPool(q) * Math.max(0, Math.min(1, defeated))) / Math.sqrt(members.length);
   const days = Math.max(1, q.days ?? 1);
   return members.map((c) => Math.round(trainingXp(c.level) * days + share));
 }

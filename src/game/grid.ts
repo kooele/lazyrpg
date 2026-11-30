@@ -70,11 +70,27 @@ export function tilesBetween(a: Point, b: Point): Point[] {
  * Pass `blocker` to also treat other tiles as blocking (used for line of fire).
  */
 export function hasLineOfSight(map: BattleMap, a: Point, b: Point, blocker?: (p: Point) => boolean): boolean {
-  for (const p of tilesBetween(a, b)) {
-    if (!inBounds(map, p.x, p.y)) continue;
-    if (TERRAIN[map.tiles[p.y][p.x]].blocksSight || blocker?.(p)) return false;
+  const blocks = (p: Point) => inBounds(map, p.x, p.y) && (TERRAIN[map.tiles[p.y][p.x]].blocksSight || !!blocker?.(p));
+  const isEnd = (p: Point) => (p.x === a.x && p.y === a.y) || (p.x === b.x && p.y === b.y);
+  const n = Math.ceil(dist(a, b) * 8);
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    const fx = a.x + (b.x - a.x) * t;
+    const fy = a.y + (b.y - a.y) * t;
+    // Where the line runs exactly along a tile edge or through a corner, it slips between the tiles on either side:
+    // it's blocked only if every one of them blocks (so a single rock at a diagonal corner doesn't cut the view).
+    const xs = onEdge(fx) ? [Math.floor(fx), Math.ceil(fx)] : [Math.round(fx)];
+    const ys = onEdge(fy) ? [Math.floor(fy), Math.ceil(fy)] : [Math.round(fy)];
+    const cells: Point[] = [];
+    for (const x of xs) for (const y of ys) if (!isEnd({ x, y })) cells.push({ x, y });
+    if (cells.length && cells.every(blocks)) return false;
   }
   return true;
+}
+
+/** Is `v` (a sample along a line) exactly halfway between two tile centers? */
+function onEdge(v: number): boolean {
+  return Math.abs(v - Math.floor(v) - 0.5) < 1e-9;
 }
 
 /** Tiles inside a cone of `angleDeg` width pointing from `from` toward `toward`. */

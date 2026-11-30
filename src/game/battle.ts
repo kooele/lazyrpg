@@ -1617,7 +1617,12 @@ export class Battle {
     const viewers = this.living(team);
     const enabled = this.rules.vision.enabled;
     // Worked out again only when the team's units move (or their Vision changes); everything else reads the cache.
-    const sightKey = enabled ? viewers.map((v) => `${v.x},${v.y},${this.stat(v, 'vision')}`).join('|') : 'all';
+    // A unit always sees the foe it's engaged with, whatever stands between them.
+    const engaged = enabled ? viewers.map((v) => (v.engagedWith ? this.units.find((f) => f.uid === v.engagedWith) : undefined))
+      .filter((f): f is Unit => !!f && f.alive) : [];
+    const sightKey = enabled
+      ? viewers.map((v) => `${v.x},${v.y},${this.stat(v, 'vision')}`).join('|') + '/' + engaged.map((f) => `${f.x},${f.y}`).join('|')
+      : 'all';
     const cached = this.sight[team];
     if (cached && cached.key === sightKey) return cached.tiles;
     const seen = new Set<string>();
@@ -1636,6 +1641,7 @@ export class Battle {
           }
         }
       }
+      for (const f of engaged) seen.add(key(f.x, f.y));
     }
     this.sight[team] = { key: sightKey, tiles: seen };
     return seen;
