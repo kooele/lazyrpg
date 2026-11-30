@@ -135,7 +135,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   // ---- Experience -------------------------------------------------------------------------------
   add('Experience', 'Quest XP',
     `A won quest has an XP pool set by its skulls (D): ${quad(xp, 'D')}. That's ${n(at(xp, 0.5))} at half a skull and ${n(at(xp, 10))} at ten.\n\n`
-    + `The pool is split evenly among the members who come back, so smaller parties level faster. Each also gets a day of training XP on top.\n\n`
+    + `Each member who comes back gets the pool divided by the square root of the party size: alone you get all of it, in a party of 4 each gets half. Smaller parties level faster, but not by as much as an even split. Each also gets a day of training XP on top.\n\n`
     + `There's no bonus or penalty for being above or below the enemies' level: the level-up cost already makes easy quests worth little to veterans.`);
   add('Experience', 'Level-Up Cost',
     `Going from level L to L + 1 costs ${quad(STAT_CONFIG.xpPerLevel, 'L')} XP: ${n(xpToNext(1))} at level 1, ${n(xpToNext(10))} at level 10, ${n(xpToNext(20))} at level 20.\n\n`

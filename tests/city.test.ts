@@ -251,15 +251,15 @@ describe('ranks and the leaderboard', () => {
     }
   });
 
-  it('quest XP: a day of training each at their level, plus an equal share of the pool, whatever the level gap', () => {
+  it('quest XP: a day of training each at their level, plus the pool over sqrt(party size), whatever the level gap', () => {
     const q = { stage: 8, count: 4 };
     const pool = questXpPool(q);
     expect(questXpShares(q, [{ level: 8 }])).toEqual([Math.round(trainingXp(8) + pool)]);
-    expect(questXpShares(q, [{ level: 8 }, { level: 8 }, { level: 8 }, { level: 8 }])).toEqual(Array(4).fill(Math.round(trainingXp(8) + pool / 4)));
+    expect(questXpShares(q, [{ level: 8 }, { level: 8 }, { level: 8 }, { level: 8 }])).toEqual(Array(4).fill(Math.round(trainingXp(8) + pool / 2)));
     // No bonus or penalty for the level gap: only the training part depends on level (2 x level + 20).
     expect([1, 10, 25].map(trainingXp)).toEqual([22, 40, 70]);
     const [vet, mid, rookie] = questXpShares(q, [{ level: 20 }, { level: 8 }, { level: 1 }]);
-    expect([vet, mid, rookie]).toEqual([20, 8, 1].map((l) => Math.round(trainingXp(l) + pool / 3)));
+    expect([vet, mid, rookie]).toEqual([20, 8, 1].map((l) => Math.round(trainingXp(l) + pool / Math.sqrt(3))));
     expect(questXpShares(q, [])).toEqual([]);
   });
 
