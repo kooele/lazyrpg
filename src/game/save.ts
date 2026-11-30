@@ -11,6 +11,7 @@ import { bodyStats, modelFor } from './character';
 import { gear } from './gear';
 import { tidyLineup } from './city';
 import { lookFromModel } from './people';
+import { startingWealth } from './wealth';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
 /**
@@ -93,6 +94,7 @@ function validateOrders(raw: unknown, day: unknown): SmithyOrder[] {
     return {
       id: str(o.id, `${path}.id`, 40), kind, type: g.type, quality: g.quality,
       worked: int(o.worked, `${path}.worked`), paid: int(o.paid, `${path}.paid`), day: int(o.day ?? day, `${path}.day`),
+      ...(o.owner !== undefined ? { owner: str(o.owner, `${path}.owner`, 40) } : {}),
     };
   });
 }
@@ -293,6 +295,10 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
     }
     if (own.weapon || own.armor) out.ownGear = own;
   }
+  if (r.wealth !== undefined) {
+    const w = int(r.wealth, `${path}.wealth`, 0);
+    if (w) out.wealth = w;
+  }
   if (r.skillBar !== undefined) {
     // Unknown skills just become empty slots (skills change between versions; the bar shouldn't break a save).
     const bar = arr(r.skillBar, `${path}.skillBar`);
@@ -472,8 +478,14 @@ function validateState(raw: Record<string, unknown>): GameState {
       rivals: arr(guild.rivals, 'guild.rivals').map((p, i) => validateRival(p, `guild.rivals[${i}]`)),
       pool: arr(guild.pool, 'guild.pool').map((a, i) => {
         const o = obj(a, `guild.pool[${i}]`);
+        const character = validateCharacter(o.character, `guild.pool[${i}].character`);
+        // Older saves had no wealth: free adventurers get what they'd arrive with today.
+        if (!isObj(o.character) || o.character.wealth === undefined) {
+          const w = startingWealth(character.level);
+          if (w) character.wealth = w;
+        }
         return {
-          character: validateCharacter(o.character, `guild.pool[${i}].character`),
+          character,
           greed: num(o.greed, `guild.pool[${i}].greed`, 0.1, 5),
           patience: int(o.patience, `guild.pool[${i}].patience`, 0, 99),
           refusedUntil: int(o.refusedUntil, `guild.pool[${i}].refusedUntil`),

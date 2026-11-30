@@ -15,7 +15,9 @@ import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberStatus } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
-import { armorName, figureKit, weaponName, weaponOf } from '../game/gear';
+import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
+import { nextUpgrade, pendingUpgrade, wealthOf } from '../game/wealth';
+import { orderEtas } from '../game/smithy';
 
 const ROW_H = 58;
 const ROW_GAP = 4;
@@ -317,6 +319,8 @@ export class PartyScene extends Phaser.Scene {
     // ---- contract ----
     const y0 = Math.max(290, Math.round(ty + 26));
     text(this, X + 16, y0, 'Contract', { fontSize: '15px', color: COLORS.gold });
+    const wealth = text(this, X + W - 16, y0 + 1, `Personal Wealth: ${wealthOf(c)} Gold ⓘ`, { fontSize: '13px', color: COLORS.gold }).setOrigin(1, 0);
+    this.hoverTip(wealth.x - wealth.width - 2, y0 - 1, wealth.width + 4, wealth.height + 4, () => this.wealthTip(state, c));
     const k = c.contract;
     const lines: string[] = [];
     if (!k || k.type === 'main') {
@@ -564,6 +568,17 @@ export class PartyScene extends Phaser.Scene {
     return lines.join('\n');
   }
 
+  /** What a member does with their own money: what they're saving for, or what's on order. */
+  private wealthTip(state: GameState, c: Character): string {
+    const lines = [`Personal Wealth: ${wealthOf(c)} Gold`, 'Their own gold, from the pay they receive. Each End Day in the city they spend it on upgrading their own gear at the Smithy, one quality at a time.', ''];
+    const order = pendingUpgrade(state, c);
+    const next = nextUpgrade(c);
+    if (order) lines.push(`On order: ${gearName(order, order.kind)} (ready in ${orderEtas(state)[order.id]} day${orderEtas(state)[order.id] === 1 ? '' : 's'})`);
+    else if (next) lines.push(`Saving for: ${gearName(next, next.kind)} (${next.price} gold${wealthOf(c) < next.price ? `, ${next.price - wealthOf(c)} to go` : ''})`);
+    else lines.push(personalGearNote(c));
+    return lines.join('\n');
+  }
+
   private relationshipTip(c: Character): string {
     const k = c.contract;
     if (k?.type !== 'companion' && k?.type !== 'slave') return '';
@@ -659,4 +674,9 @@ const formatObedience = (v: number) => String(Math.round(v * 100) / 100);
 function obedienceTrend(obedience: number, rel: number): string {
   const d = driftObedience(obedience, rel) - obedience;
   return d > 0 ? `+${formatObedience(d)}` : d < 0 ? `-${formatObedience(-d)}` : '';
+}
+
+/** Why a member has nothing to save for. */
+function personalGearNote(c: Character): string {
+  return c.weapon || c.armor || c.ownGear ? 'Their own gear is as good as the Smithy makes, or the Smithy can\'t make it.' : 'They have no gear of their own to upgrade.';
 }

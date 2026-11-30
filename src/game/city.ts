@@ -17,6 +17,7 @@ import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simul
 import { itemName, itemValue, returnGear, stacks } from './inventory';
 import { battleLoot, bounty } from './loot';
 import { smithyDay } from './smithy';
+import { earn, wealthDay } from './wealth';
 import { marketplaceDay, salesPerDay } from './marketplace';
 import { randInt, randomAdventurer } from './people';
 
@@ -157,6 +158,7 @@ export function releaseCompanion(state: GameState, id: string): string | null {
   const cost = releaseTotal(c, state.day, state.rank) + tabOwed(state, id);
   if (state.gold < cost) return `Not enough gold to release ${c.name} (${cost} needed).`;
   state.gold -= cost;
+  earn(c, cost);
   if (state.tab) delete state.tab.wages[id];
   leaveParty(state, c, c.contract.greed);
   note(state, cost ? `Released ${c.name} from their contract: paid ${cost} gold.` : `${c.name} was released and went back to the guild hall.`);
@@ -238,16 +240,19 @@ function questXpLines(q: Quest, members: Character[], defeated: number): string[
 }
 
 /**
- * Who takes a share of a reward: companions with a loot cut, and mercenaries whose cut is worth more than the fee
- * they were paid up front (they get the larger of the two, so they take the difference).
+ * Who takes a share of a reward: contract members with a loot cut, the leader (wealth.leaderCutPct), and mercenaries
+ * whose cut is worth more than the fee they were paid up front (they get the larger of the two, so they take the
+ * difference). It goes to their personal wealth.
  */
-export function rewardShares(members: Character[], reward: number): { name: string; amount: number }[] {
-  const out: { name: string; amount: number }[] = [];
+export function rewardShares(members: Character[], reward: number): { id: string; name: string; amount: number }[] {
+  const out: { id: string; name: string; amount: number }[] = [];
   const cut = (pct: number) => Math.round((reward * pct) / 100);
   for (const c of members) {
     const k = c.contract;
-    const amount = k?.type === 'mercenary' ? Math.max(0, cut(k.cutPct) - k.fee) : k?.type === 'companion' ? cut(k.lootPct) : 0;
-    if (amount > 0) out.push({ name: c.name, amount });
+    const amount = k?.type === 'mercenary' ? Math.max(0, cut(k.cutPct) - k.fee)
+      : k?.type === 'companion' ? cut(k.lootPct)
+        : k?.type === 'main' ? cut(GUILD.wealth.leaderCutPct) : 0;
+    if (amount > 0) out.push({ id: c.id, name: c.name, amount });
   }
   return out;
 }
@@ -323,6 +328,7 @@ export function resolveQuest(
     state.progress.victories += 1;
     const shares = rewardShares(members, q.reward);
     const paid = shares.reduce((s, x) => s + x.amount, 0);
+    for (const x of shares) earn(members.find((m) => m.id === x.id)!, x.amount);
     state.gold += q.reward - paid;
     state.renown += q.renown;
     lines.push(`Reward: ${q.reward} gold${paid ? ` (${shares.map((s) => `${s.name} takes ${s.amount}`).join(', ')}; you keep ${q.reward - paid})` : ''}.`);
@@ -936,6 +942,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
     for (const { c, due } of wagesDue(state, state.day)) {
       if (state.gold >= due) {
         state.gold -= due;
+        earn(c, due);
         paid += due;
       } else {
         c.contract.relationship = Math.max(0, c.contract.relationship + GUILD.companion.relationshipUnpaid);
@@ -981,6 +988,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       const owed = finalWages(c, state.day);
       if (state.gold >= owed) {
         state.gold -= owed;
+        earn(c, owed);
         leaveParty(state, c, c.contract.greed);
         say(`${c.name} left the party: their contract was not renewed.${owed ? ` Final wages: ${owed} gold.` : ''}`);
       } else {
@@ -990,6 +998,8 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
     }
   }
   tidyLineup(state);
+  // Members spend their own money on their gear (not while the party is away on a multi-day quest).
+  if (!tab) for (const t of wealthDay(state)) say(t);
 
   simulateGuildDay(state, rng);
   out.push(...rankNews(state));

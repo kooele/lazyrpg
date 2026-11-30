@@ -137,6 +137,8 @@ export interface GuildConfig {
   schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; /** Odd Jobs pay this share of a day of training's XP (trainingXp), in gold. */ oddJobsShare: number; dayOffMorale: number; marketplaceItemsPerDay: number };
   /** Price multiplier from talent: max(min, 1 + weight x (average growth rate - 1)). */
   mercenary: { feePerLevel: number; cutBase: number; cutPerLevel: number };
+  /** Personal wealth (see guild.json wealth). */
+  wealth: { startingPerLevel: number; leaderCutPct: number };
   /** Renown companions want before they'll sign (see guild.json hiring). */
   hiring: { hardShare: number; maxPremium: number; patienceAboveRank: number };
   companion: {
@@ -413,6 +415,11 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
     },
     mercenary: numbers(d.mercenary, 'mercenary', ['feePerLevel', 'cutBase', 'cutPerLevel']),
+    wealth: (() => {
+      const w = numbers<GuildConfig['wealth']>(d.wealth, 'wealth', ['startingPerLevel', 'leaderCutPct']);
+      if (w.leaderCutPct > 100) fail('wealth.leaderCutPct', 'must be from 0 to 100');
+      return w;
+    })(),
     hiring: (() => {
       const h = obj(d.hiring ?? {}, 'hiring');
       return {

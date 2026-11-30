@@ -120,7 +120,7 @@ export class SmithyScene extends Phaser.Scene {
     const state = requireState();
     const X = 642;
     panel(this, X, 110, 302, HEIGHT - 126);
-    text(this, X + 12, 118, `Your Orders (${state.smithyOrders.length})`, { fontSize: '15px', color: COLORS.gold });
+    text(this, X + 12, 118, `Orders (${state.smithyOrders.length})`, { fontSize: '15px', color: COLORS.gold });
     const etas = orderEtas(state);
     const list = new ScrollList(this, X + 6, 144, 290, HEIGHT - 166, 4);
     list.setItems(state.smithyOrders.map((o, i): ScrollItem => ({
@@ -129,11 +129,12 @@ export class SmithyScene extends Phaser.Scene {
         const row = this.add.container(0, 0);
         const working = inProgress(state, o);
         row.add(this.add.rectangle(0, 0, 280, 62, COLORS.panelLight, working ? 0.6 : 0.3).setOrigin(0));
-        row.add(text(this, 8, 5, gearName(o, o.kind), { fontSize: '13px', color: '#6fdc8c' }));
+        const owner = o.owner ? state.party.find((m) => m.id === o.owner)?.name ?? state.guild.pool.find((a) => a.character.id === o.owner)?.character.name ?? 'Someone' : '';
+        row.add(text(this, 8, 5, owner ? `${gearName(o, o.kind)} · ${owner}'s Own` : gearName(o, o.kind), { fontSize: '13px', color: owner ? COLORS.gold : '#6fdc8c' }));
         const eta = etas[o.id];
         row.add(text(this, 8, 24, working ? `In Progress: ${o.worked}/${orderDays(o)} Days` : `Queued (#${i + 1 - SMITHY.workers} in Line)`, { fontSize: '11px', color: working ? COLORS.text : COLORS.dim }));
         row.add(text(this, 8, 40, `Ready Day ${state.day + eta} (in ${eta} day${eta === 1 ? '' : 's'})`, { fontSize: '11px', color: COLORS.dim }));
-        if (o.worked === 0) {
+        if (o.worked === 0 && !o.owner) {
           row.add(button(this, 196, 16, 76, 28, 'Cancel', () => confirmDialog(this, `Cancel the ${gearName(o, o.kind)}?\nYou get the ${o.paid} gold back.`, () => {
             const err = cancelOrder(state, o.id);
             if (err) return toast(this, err, COLORS.bad);

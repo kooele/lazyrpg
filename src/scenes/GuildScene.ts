@@ -4,6 +4,7 @@ import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import type { FreeAdventurer, Quest } from '../data/types';
 import { acceptQuest, canTakeQuest, lineupMembers } from '../game/city';
+import { wealthOf } from '../game/wealth';
 import { companionDemand, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { SKULL_TIER, dangerRating, expectedEnemies, payRating } from '../game/board';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold } from '../game/guild';
@@ -295,6 +296,8 @@ export class GuildScene extends Phaser.Scene {
     row.add(talentTag(this, 64, 47, c, { fontSize: 11, overall: false, sep: '   ' }));
     row.add(fittedList(this, 64, 64, c.skillIds.map((s) => SKILLS[s].name), 1, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 316 } }, undefined, 'No Tree Skills Yet'));
     row.add(text(this, 392, 8, 'Contract', { fontSize: '12px', color: COLORS.dim }));
+    row.add(text(this, 668, 8, 'Personal Wealth', { fontSize: '12px', color: COLORS.dim }));
+    row.add(text(this, 668, 32, `${wealthOf(c)} Gold`, { fontSize: '15px', color: COLORS.gold }));
     const sulking = a.refusedUntil > state.day;
     const premium = renownPremium(c.level, state.renown);
     const label = premium === null ? `Needs ${renownRequired(c.level)} Renown` : sulking ? `Won't Talk Until Day ${a.refusedUntil}` : 'Negotiate a Contract';

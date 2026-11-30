@@ -10,6 +10,7 @@ import { powerRatio, questFighters, rivalFighter, winChance } from './power';
 export { questDifficulty };
 import { newId, type Rng } from './character';
 import { randInt, randomAdventurer, randomName, randomPartyName } from './people';
+import { startingWealth } from './wealth';
 
 const SIM = GUILD.simulation;
 export const PLAYER_ID = 'player';
@@ -135,7 +136,7 @@ function partySizeRoll(rng: Rng): number {
 
 function freeAdventurer(level: number, rng: Rng, avoid?: Set<string>): FreeAdventurer {
   return {
-    character: randomAdventurer(level, rng, { avoidNames: avoid }),
+    character: { ...randomAdventurer(level, rng, { avoidNames: avoid }), wealth: startingWealth(level) },
     greed: Math.round((0.8 + rng() * 0.45) * 100) / 100,
     patience: GUILD.companion.patience,
     refusedUntil: 0,

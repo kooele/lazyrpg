@@ -141,6 +141,8 @@ export interface SmithyOrder {
   paid: number;
   /** Day it was ordered. */
   day: number;
+  /** A member's own upgrade, paid from their wealth (character id): it goes to them, not the stash, and the party can't cancel it. */
+  owner?: string;
 }
 export const isGearItem = (i: Item): i is GearItem => i.kind === 'weapon' || i.kind === 'armor';
 
@@ -603,10 +605,15 @@ export interface Character {
   /** Equipped armor (missing / null = No Armor). */
   armor?: Gear | null;
   /**
-   * A companion's own gear they took off for a piece from the party's stash: it stays in their own pack (the party
-   * can't take it), and they put it back on when they leave.
+   * A member's own gear (contract members and the leader) they took off for a piece from the party's stash: it stays
+   * in their own pack (the party can't take it), and they put it back on when they leave.
    */
   ownGear?: { weapon?: Gear; armor?: Gear };
+  /**
+   * Adventurers: personal wealth in gold (missing = 0), from the pay they receive (wages, loot cuts, the leader's
+   * share). They spend it on upgrading their own gear (wealth.ts). It goes with them if they leave.
+   */
+  wealth?: number;
   /** Skills picked from the skill trees (weapon skills are always available). */
   skillIds: string[];
   /** Adventurers: passive skills picked on the Passives tab, one per slot (a slot opens at each of passives.levels). */

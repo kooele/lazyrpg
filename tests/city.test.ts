@@ -997,7 +997,7 @@ describe('contracts', () => {
     const merc = joinParty(s, s.guild.pool[0], { type: 'mercenary', fee: 30, cutPct: 20 });
     expect(rewardShares([merc], 100)).toEqual([]); // 20% of 100 = 20 < the 30 already paid
     expect(rewardShares([merc], 150)).toEqual([]); // 30 = 30
-    expect(rewardShares([merc], 300)).toEqual([{ name: merc.name, amount: 30 }]); // 60 in all
+    expect(rewardShares([merc], 300)).toEqual([{ id: merc.id, name: merc.name, amount: 30 }]); // 60 in all
     // Older saves' fixed-fee or cut-only mercenaries load as one or the other.
     merc.contract = { pay: 'cut', amount: 15 } as never;
     (merc.contract as unknown as Record<string, unknown>).type = 'mercenary';
@@ -1014,7 +1014,12 @@ describe('contracts', () => {
     comp.contract.lootPct = 10;
     toggleLineup(s, merc.id);
     toggleLineup(s, comp.id);
-    expect(rewardShares(lineupMembers(s), 100)).toEqual([{ name: merc.name, amount: 20 }, { name: comp.name, amount: 10 }]);
+    // The leader takes wealth.leaderCutPct too.
+    expect(rewardShares(lineupMembers(s), 100)).toEqual([
+      { id: s.mainId, name: mainCharacter(s).name, amount: GUILD.wealth.leaderCutPct },
+      { id: merc.id, name: merc.name, amount: 20 },
+      { id: comp.id, name: comp.name, amount: 10 },
+    ]);
     const q = s.guild.board.find((x) => canTakeQuest(s, x))!;
     const gold = s.gold;
     acceptQuest(s, q.id);
