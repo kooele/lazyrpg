@@ -225,31 +225,48 @@ export function slaveValue(c: Pick<Character, 'level' | 'talents'>): number {
 }
 
 /**
- * Registering a prisoner as the party's slave costs its normal market value minus its bounty: at a normal
- * market, enslaving it (and selling at full value) and turning it in come to the same.
+ * A slave's price at an Obedience, at price index 1: its value, less priceObedienceShare of it in proportion to the
+ * missing Obedience (0.5% per point: Obedience 0 is half price).
  */
-export const registrationFee = (p: { character: Pick<Character, 'level' | 'talents'>; price: number }) => Math.max(0, round5(slaveValue(p.character) - p.price));
+export function slavePrice(c: Pick<Character, 'level' | 'talents'>, obedience: number): number {
+  const missing = (100 - Math.max(0, Math.min(100, obedience))) / 100;
+  return slaveValue(c) * (1 - GUILD.slave.priceObedienceShare * missing);
+}
+
+/**
+ * Registering a prisoner as the party's slave costs its price at Obedience 0 (what it starts at) minus its bounty: at
+ * a normal market, enslaving it (and selling it at once) and turning it in come to the same.
+ */
+export const registrationFee = (p: { character: Pick<Character, 'level' | 'talents'>; price: number }) => Math.max(0, round5(slavePrice(p.character, 0) - p.price));
 
 /** Weekly property tax on a slave the party owns (paid on payday with the wages). */
 export const slaveTax = (c: Pick<Character, 'level' | 'talents'>) => Math.max(1, Math.round(slaveValue(c) * GUILD.slave.weeklyTaxShare));
 
-/** A new slave's contract: market slaves start fairly obedient, registered captives much less so. */
-export function slaveContract(origin: SlaveContract['origin'], price: number, rng: () => number): SlaveContract {
-  const [lo, hi] = origin === 'market' ? GUILD.slave.obedienceMarket : GUILD.slave.obedienceCaptive;
-  return { type: 'slave', price, origin, relationship: GUILD.slave.startingRelationship, obedience: Math.round(lo + rng() * (hi - lo)) };
+/** A new slave's contract: bought slaves keep the Obedience they were offered with; registered prisoners start at 0. */
+export function slaveContract(origin: SlaveContract['origin'], price: number, obedience = 0): SlaveContract {
+  return { type: 'slave', price, origin, relationship: GUILD.slave.startingRelationship, obedience };
+}
+
+/** A market slave's Obedience: the average of obedienceMarketRolls rolls of 0-100, a bell curve around 50 (whole points). */
+export function marketObedience(rng: () => number): number {
+  const n = GUILD.slave.obedienceMarketRolls;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += rng();
+  return Math.round((sum / n) * 100);
 }
 
 /**
- * Punish a slave: Obedience up by punishObedience, relationship down by punishRelationship (once a day).
- * Returns an error message, or null.
+ * Obedience after a day: it moves obedienceDriftShare of the way toward the relationship, at least obedienceDriftMin
+ * (but never past it), in quarter points.
  */
-export function punishSlave(c: Character, day: number): string | null {
-  if (!isSlave(c)) return 'Only slaves can be punished.';
-  if (c.contract.punishedDay === day) return `${c.name} was already punished today.`;
-  c.contract.obedience = Math.min(100, c.contract.obedience + GUILD.slave.punishObedience);
-  c.contract.relationship = Math.max(0, c.contract.relationship - GUILD.slave.punishRelationship);
-  c.contract.punishedDay = day;
-  return null;
+export function driftObedience(obedience: number, relationship: number): number {
+  const S = GUILD.slave;
+  const gap = relationship - obedience;
+  if (gap === 0) return obedience;
+  const step = Math.sign(gap) * Math.max(S.obedienceDriftMin, Math.abs(gap) * S.obedienceDriftShare);
+  // Within a step: settle at the relationship exactly. Otherwise move in quarter points.
+  if (Math.abs(step) >= Math.abs(gap)) return Math.max(0, Math.min(100, relationship));
+  return Math.max(0, Math.min(100, Math.round((obedience + step) * 4) / 4));
 }
 
 // ---- the roster -------------------------------------------------------------------------------------

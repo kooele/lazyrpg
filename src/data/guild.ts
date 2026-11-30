@@ -120,7 +120,8 @@ export interface GuildConfig {
     moralePerHealthLost: number;
     moraleMemberDied: number;
   };
-  combat: { percentPer5: number };
+  /** Battle stats -1% per moraleStep points of missing Morale, and per obedienceStep of missing Obedience (slaves). */
+  combat: { moraleStep: number; obedienceStep: number };
   market: {
     stock: [number, number];
     shipmentWeekdays: number[];
@@ -133,7 +134,7 @@ export interface GuildConfig {
   /** Quest XP: each member gets a day of training XP plus an equal share of the pool (a x skulls^2 + b x skulls + c). */
   xp: { pool: { a: number; b: number; c: number } };
   /** trainingXp: XP for a day of training, perLevel x level + flat (see trainingXp()). */
-  schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; oddJobsGold: number; dayOffMorale: number; marketplaceItemsPerDay: number };
+  schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; /** Odd Jobs pay this share of a day of training's XP (trainingXp), in gold. */ oddJobsShare: number; dayOffMorale: number; marketplaceItemsPerDay: number };
   /** Price multiplier from talent: max(min, 1 + weight x (average growth rate - 1)). */
   mercenary: { feePerLevel: number; cutBase: number; cutPerLevel: number };
   /** Renown companions want before they'll sign (see guild.json hiring). */
@@ -162,14 +163,17 @@ export interface GuildConfig {
     sellBackShare: number;
     /** Weekly property tax per slave: this share of its normal market value. */
     weeklyTaxShare: number;
-    obedienceMarket: [number, number];
-    obedienceCaptive: [number, number];
+    /** Share of a slave's price lost at Obedience 0 (in proportion to missing Obedience). */
+    priceObedienceShare: number;
+    /** Market slaves' Obedience: the average of this many rolls of 0-100 (a bell curve around 50). */
+    obedienceMarketRolls: number;
     startingRelationship: number;
-    obedienceRiseFrom: number;
-    obedienceFallBelow: number;
-    obedienceChangePerDay: number;
-    punishObedience: number;
-    punishRelationship: number;
+    /** Each day Obedience moves this share of the way toward the relationship... */
+    obedienceDriftShare: number;
+    /** ...but at least this much (without passing it). */
+    obedienceDriftMin: number;
+    /** Below this, a slave can't do Odd Jobs or mind the Marketplace stall. */
+    workObedience: number;
   };
   simulation: {
     targetAdventurers: number;
@@ -400,7 +404,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       pool: numbers(obj(d.xp, 'xp').pool, 'xp.pool', ['a', 'b', 'c']),
     },
     schedule: {
-      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp'>>(d.schedule, 'schedule', ['recoverMultiplier', 'oddJobsGold', 'dayOffMorale', 'marketplaceItemsPerDay']),
+      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp'>>(d.schedule, 'schedule', ['recoverMultiplier', 'oddJobsShare', 'dayOffMorale', 'marketplaceItemsPerDay']),
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
     },
     mercenary: numbers(d.mercenary, 'mercenary', ['feePerLevel', 'cutBase', 'cutPerLevel']),
@@ -420,14 +424,20 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       termDemand: termDemand as Record<string, number>,
       expectedWeeklyLoot: perRank(c.expectedWeeklyLoot, 'companion.expectedWeeklyLoot'),
     },
-    slave: {
-      ...numbers<Omit<GuildConfig['slave'], 'obedienceMarket' | 'obedienceCaptive'>>(d.slave, 'slave', ['priceBase', 'pricePerLevel',
-        'sellBackShare', 'weeklyTaxShare', 'startingRelationship', 'obedienceRiseFrom', 'obedienceFallBelow',
-        'obedienceChangePerDay', 'punishObedience', 'punishRelationship']),
-      obedienceMarket: range(obj(d.slave, 'slave').obedienceMarket, 'slave.obedienceMarket'),
-      obedienceCaptive: range(obj(d.slave, 'slave').obedienceCaptive, 'slave.obedienceCaptive'),
-    },
-    combat: numbers(d.combat, 'combat', ['percentPer5'], 20),
+    slave: (() => {
+      const s = numbers<GuildConfig['slave']>(d.slave, 'slave', ['priceBase', 'pricePerLevel', 'sellBackShare', 'weeklyTaxShare',
+        'priceObedienceShare', 'obedienceMarketRolls', 'startingRelationship', 'obedienceDriftShare', 'obedienceDriftMin', 'workObedience']);
+      if (s.priceObedienceShare > 1) fail('slave.priceObedienceShare', 'must be from 0 to 1');
+      if (s.obedienceDriftShare > 1) fail('slave.obedienceDriftShare', 'must be from 0 to 1');
+      if (s.workObedience > 100) fail('slave.workObedience', 'must be from 0 to 100');
+      if (!Number.isInteger(s.obedienceMarketRolls) || s.obedienceMarketRolls < 1) fail('slave.obedienceMarketRolls', 'must be a whole number, at least 1');
+      return s;
+    })(),
+    combat: (() => {
+      const c = numbers<GuildConfig['combat']>(d.combat, 'combat', ['moraleStep', 'obedienceStep'], 100);
+      if (c.moraleStep <= 0 || c.obedienceStep <= 0) fail('combat', 'moraleStep and obedienceStep must be above 0');
+      return c;
+    })(),
     market: (() => {
       const m = obj(d.market, 'market');
       const days = Array.isArray(m.shipmentWeekdays) && m.shipmentWeekdays.length
@@ -458,3 +468,6 @@ export const trainingXp = (level: number) => {
   const { perLevel, flat } = GUILD.schedule.trainingXp;
   return Math.round(perLevel * Math.max(1, level) + flat);
 };
+
+/** Gold for a day of Odd Jobs at `level`: schedule.oddJobsShare of a day of training's XP (11 at level 1). */
+export const oddJobsGold = (level: number) => Math.round(trainingXp(level) * GUILD.schedule.oddJobsShare);

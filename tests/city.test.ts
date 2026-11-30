@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import guildJson from '../src/data/guild.json';
-import { FOOD_TIERS, GUILD, parseGuildConfig, trainingXp } from '../src/data/guild';
+import { FOOD_TIERS, GUILD, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
 import { TRAITS } from '../src/data/traits';
 import type { Character, GameState, Quest } from '../src/data/types';
 import { createCharacter, deriveStats, makeRng } from '../src/game/character';
@@ -9,11 +9,11 @@ import {
   acceptQuest, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
   newCampaign, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseCompanion, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight, tabTotal,
 } from '../src/game/city';
-import { activityOf, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
+import { activityOf, canDoActivity, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
 import { blessingBonus, donate, heal, healCooldown } from '../src/game/church';
 import {
-  companionContract, companionDemand, evaluateOffer, foodLodgingWeekly, joinParty, mercenaryRates, offerValue, openingTerms, punishSlave, slaveContract, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
+  companionContract, companionDemand, evaluateOffer, foodLodgingWeekly, joinParty, mercenaryRates, offerValue, openingTerms, driftObedience, marketObedience, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
 import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
@@ -574,7 +574,7 @@ describe('contracts', () => {
     const A = GUILD.lodging.moraleAbovePerStep;
     expect(expectedQuality(c)).toBe(GUILD.lodging.expectedQuality);
     expect(GUILD.lodging.expectedQuality).toBe(1);
-    expect(expectedQuality({ ...c, contract: slaveContract('market', 100, makeRng(1)) })).toBe(0);
+    expect(expectedQuality({ ...c, contract: slaveContract('market', 100, 60) })).toBe(0);
     const night = (level: number, go: () => void) => {
       c.level = level;
       neutralFood(s);
@@ -638,7 +638,7 @@ describe('contracts', () => {
     const main = mainCharacter(s);
     const slaves = Array.from({ length: cap }, (_, i) => {
       const c = createCharacter(`S${i}`);
-      c.contract = slaveContract('market', 100, makeRng(i));
+      c.contract = slaveContract('market', 100, 60);
       s.party.push(c);
       return c;
     });
@@ -914,7 +914,8 @@ describe('contracts', () => {
     const train = trainingXp(c.level);
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(c.xp).toBe(xp + train);
-    expect(s.gold).toBe(1000 + GUILD.schedule.oddJobsGold - GUILD.inns.standard.pricePerPerson - foodCost(s));
+    expect(oddJobsGold(mainCharacter(s).level)).toBe(Math.round(trainingXp(mainCharacter(s).level) / 2));
+    expect(s.gold).toBe(1000 + oddJobsGold(mainCharacter(s).level) - GUILD.inns.standard.pricePerPerson - foodCost(s));
     // The main character goes on a quest: no odd jobs for them that day, but the companion still trains.
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 1;
@@ -1046,24 +1047,46 @@ describe('contracts', () => {
     // Asking prices follow the index.
     const o = s.market.slaves[0];
     s.market.priceIndex = 1.2;
-    expect(askingPrice(s, o)).toBe(Math.max(5, Math.round((slaveValue(o.character) * 1.2) / 5) * 5));
+    expect(askingPrice(s, o)).toBe(Math.max(5, Math.round((slavePrice(o.character, o.obedience!) * 1.2) / 5) * 5));
   });
 
-  it('a slave costs exactly their value x the price index, the same value Manage Party shows once bought', () => {
+  it('a slave costs exactly their price at their Obedience x the price index, the same value Manage Party shows once bought', () => {
     const s = start();
     s.gold = 1e6;
     s.market.priceIndex = 1;
     for (const o of [...s.market.slaves]) {
       const paid = askingPrice(s, o);
-      expect(paid).toBe(Math.max(5, Math.round(slaveValue(o.character) / 5) * 5));
+      expect(paid).toBe(Math.max(5, Math.round(slavePrice(o.character, o.obedience!) / 5) * 5));
       if (s.party.length < GUILD.maxRoster) {
         expect(buySlave(s, o.character.id)).toBeNull();
-        expect(Math.round(slaveValue(s.party[s.party.length - 1]) / 5) * 5).toBe(paid);
+        const k = s.party.at(-1)!.contract;
+        if (k?.type !== 'slave') throw new Error('not a slave');
+        expect(k.obedience).toBe(o.obedience); // they keep the Obedience they were offered with
+        expect(Math.round(slavePrice(s.party.at(-1)!, k.obedience) / 5) * 5).toBe(paid);
       }
     }
-    // An offer saved with a different price (older saves rolled ±15% luck) still asks the slave's value.
-    const o = s.market.slaves[0] ?? { character: s.party[s.party.length - 1], price: 1 };
-    expect(askingPrice(s, { ...o, price: 1 })).toBe(Math.max(5, Math.round(slaveValue(o.character) / 5) * 5));
+    // An offer saved with a different price (older saves rolled ±15% luck) still asks the slave's price.
+    const o = s.market.slaves[0] ?? { character: s.party[s.party.length - 1], price: 1, obedience: 50 };
+    expect(askingPrice(s, { ...o, price: 1 })).toBe(Math.max(5, Math.round(slavePrice(o.character, o.obedience!) / 5) * 5));
+    // An older save's offer without an Obedience counts as 50.
+    expect(askingPrice(s, { character: o.character, price: 1 })).toBe(Math.max(5, Math.round(slavePrice(o.character, 50) / 5) * 5));
+  });
+
+  it('price drops 0.5% per point of missing Obedience: half price at 0', () => {
+    const c = createCharacter('P', '#3d7be0', 'sword_shield');
+    expect(slavePrice(c, 100)).toBe(slaveValue(c));
+    expect(slavePrice(c, 0)).toBe(slaveValue(c) / 2);
+    expect(slavePrice(c, 60)).toBeCloseTo(slaveValue(c) * 0.8);
+    // The market pays for a slave at their Obedience; a sold slave keeps it on the market.
+    const s = start();
+    s.market.priceIndex = 1;
+    const slave = { ...s.guild.pool[0].character, contract: slaveContract('market', 100, 30) };
+    s.party.push(slave);
+    expect(marketBuyPrice(s, slave)).toBe(Math.round(Math.round(slavePrice(slave, 30) / 5) * 5 * 0.8));
+    sellSlave(s, slave.id);
+    expect(s.market.slaves.at(-1)).toMatchObject({ obedience: 30 });
+    // Tax stays on the full value, whatever the Obedience.
+    expect(slaveTax(slave)).toBe(Math.round(slaveValue(slave) * GUILD.slave.weeklyTaxShare));
   });
 
   it('there is no limit on prisoners; each is turned in for the bounty or registered as a slave', () => {
@@ -1096,14 +1119,14 @@ describe('contracts', () => {
     expect(s.market.slaves).toHaveLength(stock + 1);
   });
 
-  it('prisoners can be registered as slaves for a fee: market value minus bounty', () => {
+  it('prisoners can be registered as slaves for a fee: their price at Obedience 0 (half value) minus bounty', () => {
     const s = start();
     const c = s.guild.pool[0].character;
     const p = { character: c, price: bounty('bandit', c.level) };
     s.prisoners.push(p);
     const fee = registrationFee(p);
-    // Enslaving (worth its normal market value) and turning in come to the same, give or take rounding.
-    expect(Math.abs(slaveValue(c) - fee - bounty('bandit', c.level))).toBeLessThanOrEqual(2.5);
+    // Enslaving (worth half its normal market value at Obedience 0) and turning in come to the same, give or take rounding.
+    expect(Math.abs(slaveValue(c) / 2 - fee - bounty('bandit', c.level))).toBeLessThanOrEqual(2.5);
     s.gold = fee - 1;
     expect(registerPrisoner(s, c.id)).toMatch(/fee/);
     s.gold = fee;
@@ -1111,8 +1134,7 @@ describe('contracts', () => {
     const k = s.party.at(-1)!.contract;
     expect(k).toMatchObject({ type: 'slave', price: fee, origin: 'prisoner', relationship: GUILD.slave.startingRelationship });
     if (k?.type !== 'slave') throw new Error('not a slave');
-    expect(k.obedience).toBeGreaterThanOrEqual(GUILD.slave.obedienceCaptive[0]);
-    expect(k.obedience).toBeLessThanOrEqual(GUILD.slave.obedienceCaptive[1]);
+    expect(k.obedience).toBe(0);
     expect(s.gold).toBe(0);
   });
 
@@ -1120,7 +1142,7 @@ describe('contracts', () => {
     const s = start();
     s.day = 6; // tomorrow is payday
     const c = s.guild.pool[0].character;
-    s.party.push({ ...c, contract: slaveContract('market', 100, makeRng(1)) });
+    s.party.push({ ...c, contract: slaveContract('market', 100, 60) });
     const tax = slaveTax(c);
     expect(tax).toBe(Math.round(slaveValue(c) * GUILD.slave.weeklyTaxShare));
     expect(weeklyTaxes(s)).toBe(tax);
@@ -1146,7 +1168,7 @@ describe('contracts', () => {
     const k = s.guild.pool[0];
     const comp = joinParty(s, k, companionContract({ basePay: 70, lootPct: 0, foodLodging: false, termWeeks: 4 }, 0, 1, 10));
     const slave = s.guild.pool[0].character;
-    s.party.push({ ...slave, contract: slaveContract('market', 100, makeRng(1)) });
+    s.party.push({ ...slave, contract: slaveContract('market', 100, 60) });
     s.guild.pool = s.guild.pool.filter((a) => a.character.id !== slave.id);
     for (const c of s.party) s.schedule[c.id] = 'training';
     // Plenty of gold: everything is paid, nothing short.
@@ -1176,23 +1198,28 @@ describe('contracts', () => {
     t.schedule[t.mainId] = 'oddJobs';
     t.gold = 0;
     f = forecastNight(t);
-    expect(f.income).toBe(GUILD.schedule.oddJobsGold);
-    expect(f.unfed).toBe(f.upkeep > GUILD.schedule.oddJobsGold);
-    expect(f.shortfall).toBe(Math.max(0, f.upkeep - GUILD.schedule.oddJobsGold));
+    const jobs = oddJobsGold(mainCharacter(t).level);
+    expect(f.income).toBe(jobs);
+    expect(f.unfed).toBe(f.upkeep > jobs);
+    expect(f.shortfall).toBe(Math.max(0, f.upkeep - jobs));
   });
 
-  it('market slaves start fairly obedient (40-80), captives much less (0-40)', () => {
-    for (let seed = 0; seed < 30; seed++) {
-      const m = slaveContract('market', 100, makeRng(seed));
-      const p = slaveContract('prisoner', 60, makeRng(seed));
-      expect(m.obedience).toBeGreaterThanOrEqual(40);
-      expect(m.obedience).toBeLessThanOrEqual(80);
-      expect(p.obedience).toBeGreaterThanOrEqual(0);
-      expect(p.obedience).toBeLessThanOrEqual(40);
-    }
+  it('market slaves come with a bell curve of Obedience around 50 (the average of 3 rolls); captives start at 0', () => {
+    const rng = makeRng(5);
+    const rolls = Array.from({ length: 4000 }, () => marketObedience(rng));
+    const share = (f: (v: number) => boolean) => rolls.filter(f).length / rolls.length;
+    expect(Math.min(...rolls)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...rolls)).toBeLessThanOrEqual(100);
+    expect(rolls.reduce((a, b) => a + b, 0) / rolls.length).toBeCloseTo(50, 0);
+    expect(share((v) => v >= 33 && v <= 67)).toBeGreaterThan(0.6); // most in the middle third...
+    expect(share((v) => v < 10 || v > 90)).toBeLessThan(0.04); // ...few at the extremes
+    expect(share((v) => v < 25)).toBeGreaterThan(0.03); // but some too unruly to work
+    expect(slaveContract('prisoner', 60).obedience).toBe(0);
+    // Every market offer carries one.
+    expect(start().market.slaves.every((o) => typeof o.obedience === 'number')).toBe(true);
   });
 
-  it('battle stats drop 1% per 5 Morale below 100 and, for slaves, 1% per 5 Obedience below 100; all multiply', () => {
+  it('battle stats drop 1% per 5 Morale below 100 and, for slaves, 1% per 4 Obedience below 100; all multiply', () => {
     const c = createCharacter('M', '#3d7be0', 'sword_shield');
     c.morale = 100;
     expect(combatPenalty(c)).toBe(0);
@@ -1205,20 +1232,34 @@ describe('contracts', () => {
     expect(combatPenalty(c)).toBeCloseTo(1 - 0.9 * 0.9);
     expect(obediencePenalty(c)).toBe(0); // not a slave
     c.contract = { type: 'slave', price: 1, origin: 'market', relationship: 40, obedience: 60 };
-    expect(obediencePenalty(c)).toBeCloseTo(0.08);
-    expect(combatPenalty(c)).toBeCloseTo(1 - 0.9 * 0.9 * 0.92);
+    expect(obediencePenalty(c)).toBeCloseTo(0.1);
+    c.contract.obedience = 58.75; // only full steps of 4 count
+    expect(obediencePenalty(c)).toBeCloseTo(0.1);
+    c.contract.obedience = 0;
+    expect(obediencePenalty(c)).toBeCloseTo(0.25);
+    c.contract.obedience = 60;
+    expect(combatPenalty(c)).toBeCloseTo(1 - 0.9 * 0.9 * 0.9);
     const full = deriveStats(c);
     const unit = makeUnit(c, 'player', { x: 0, y: 0 });
-    expect(unit.stats.pAtk).toBe(Math.round(full.pAtk * 0.9 * 0.9 * 0.92));
+    expect(unit.stats.pAtk).toBe(Math.round(full.pAtk * 0.9 * 0.9 * 0.9));
   });
 
-  it('obedience follows the relationship; punishing trades relationship for a quick boost', () => {
+  it('obedience moves 10% of the way toward the relationship a day, at least 0.25, never past it', () => {
+    expect(driftObedience(50, 70)).toBe(52);
+    expect(driftObedience(50, 30)).toBe(48);
+    expect(driftObedience(50, 51)).toBe(50.25); // 10% would be 0.1: at least 0.25
+    expect(driftObedience(50, 49)).toBe(49.75);
+    expect(driftObedience(50, 50.5)).toBe(50.25);
+    expect(driftObedience(50, 50.1)).toBe(50.1); // never past it: within a step, it settles there
+    expect(driftObedience(50, 63)).toBe(51.25); // 1.3, in quarter points
+    expect(driftObedience(60, 60)).toBe(60);
+    expect(driftObedience(0, 100)).toBe(10);
     const s = start();
     s.gold = 10000;
     const a = s.guild.pool[0];
     a.character.level = 2; // slaves expect to sleep outside, so nights there don't move relationship
-    s.market.slaves.push({ character: a.character, price: 10 });
-    expect(buySlave(s, a.character.id, makeRng(1))).toBeNull();
+    s.market.slaves.push({ character: a.character, price: 10, obedience: 50 });
+    expect(buySlave(s, a.character.id)).toBeNull();
     const slave = s.party.at(-1)!;
     if (slave.contract?.type !== 'slave') throw new Error('not a slave');
     neutralFood(s);
@@ -1226,21 +1267,31 @@ describe('contracts', () => {
     // Morale between lowMorale and highMorale, so it doesn't move relationship; Training, so Day Off doesn't raise it.
     slave.morale = 60;
     s.schedule[slave.id] = 'training';
-    k.obedience = 50;
-    k.relationship = GUILD.slave.obedienceRiseFrom;
+    expect(k.obedience).toBe(50);
+    k.relationship = 80;
     nightsAt(s, 'outside', 1, makeRng(1));
-    expect(k.obedience).toBe(51);
-    k.relationship = 50; // in between: steady
-    nightsAt(s, 'outside', 1, makeRng(1));
-    expect(k.obedience).toBe(51);
-    // Punishing: +20 Obedience, -20 relationship (to 30), once a day...
-    expect(punishSlave(slave, s.day)).toBeNull();
-    expect([k.obedience, k.relationship]).toEqual([71, 30]);
-    expect(punishSlave(slave, s.day)).toMatch(/already/);
-    // ...and with relationship below 40, Obedience drains away again.
-    for (let i = 0; i < 25; i++) nightsAt(s, 'outside', 1, makeRng(1));
-    expect(k.obedience).toBe(46);
-    expect(k.relationship).toBe(30);
+    expect(k.obedience).toBe(53);
+    // Over time it settles at the relationship.
+    for (let i = 0; i < 60; i++) nightsAt(s, 'outside', 1, makeRng(1));
+    expect(k.obedience).toBe(80);
+    expect(k.relationship).toBe(80);
+  });
+
+  it('slaves below 25 Obedience can\'t do Odd Jobs or the Marketplace; their schedule waits for them', () => {
+    const s = start();
+    const slave = { ...s.guild.pool[0].character, contract: slaveContract('market', 100, 24.75) };
+    s.party.push(slave);
+    s.schedule[slave.id] = 'oddJobs';
+    expect(canDoActivity(slave, 'oddJobs')).toBe(false);
+    expect(canDoActivity(slave, 'marketplace')).toBe(false);
+    expect(canDoActivity(slave, 'training')).toBe(true);
+    expect(activityOf(s, slave)).toBe(defaultActivity(slave));
+    expect(s.schedule[slave.id]).toBe('oddJobs');
+    slave.contract.obedience = 25;
+    expect(activityOf(s, slave)).toBe('oddJobs');
+    expect(canDoActivity(slave, 'marketplace')).toBe(true);
+    // Not slaves: no Obedience needed.
+    expect(canDoActivity(mainCharacter(s), 'oddJobs')).toBe(true);
   });
 
   it('slaves have a relationship that moves like a companion\'s (quests, high Morale)', () => {
@@ -1249,7 +1300,7 @@ describe('contracts', () => {
     const a = s.guild.pool[0];
     a.character.level = 8; // slaves expect the stables, whatever their level: an inn pleases them
     s.market.slaves.push({ character: a.character, price: 10 });
-    buySlave(s, a.character.id, makeRng(1));
+    buySlave(s, a.character.id);
     const slave = s.party.at(-1)!;
     if (slave.contract?.type !== 'slave') throw new Error('not a slave');
     neutralFood(s);
@@ -1492,7 +1543,7 @@ describe('contracts', () => {
     if (!isCompanion(c)) throw new Error('not a companion');
     Object.assign(c.contract, { basePay: 70, startDay: 0, endDay: 60, foodLodging: false });
     const slave = s.guild.pool[0].character;
-    s.party.push({ ...slave, contract: slaveContract('market', 100, makeRng(1)) });
+    s.party.push({ ...slave, contract: slaveContract('market', 100, 60) });
     s.guild.pool = s.guild.pool.filter((a) => a.character.id !== slave.id);
     s.day = 5;
     s.gold = 100;
@@ -1534,7 +1585,7 @@ describe('contracts', () => {
     if (!isCompanion(c)) throw new Error('not a companion');
     Object.assign(c.contract, { basePay: 70, startDay: 0, endDay: 60, foodLodging: false, relationship: 10 });
     const slave = s.guild.pool[0].character;
-    s.party.push({ ...slave, contract: slaveContract('market', 100, makeRng(1)) });
+    s.party.push({ ...slave, contract: slaveContract('market', 100, 60) });
     s.guild.pool = s.guild.pool.filter((a) => a.character.id !== slave.id);
     s.day = 6;
     for (let i = 0; i < 2; i++) advanceDay(s, makeRng(i), 'road', [s.mainId], true);

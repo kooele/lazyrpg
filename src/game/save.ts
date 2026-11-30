@@ -143,13 +143,12 @@ function validateContract(raw: unknown, path: string): Contract {
   }
   if (type === 'slave') {
     const origin = oneOf(o.origin, ['market', 'prisoner'] as const, `${path}.origin`);
-    // Older saves had no relationship or Obedience for slaves: start them in the middle of their range.
-    const [lo, hi] = origin === 'market' ? GUILD.slave.obedienceMarket : GUILD.slave.obedienceCaptive;
+    // Older saves had no relationship or Obedience for slaves: bought ones start at 60, registered prisoners at 20
+    // (the middle of the old starting ranges). An old punishedDay is dropped (punishing is gone).
     return {
       type, price: int(o.price, `${path}.price`), origin,
       relationship: o.relationship === undefined ? GUILD.slave.startingRelationship : num(o.relationship, `${path}.relationship`, 0, 100),
-      obedience: o.obedience === undefined ? Math.round((lo + hi) / 2) : num(o.obedience, `${path}.obedience`, 0, 100),
-      ...(typeof o.punishedDay === 'number' ? { punishedDay: Math.floor(o.punishedDay) } : {}),
+      obedience: o.obedience === undefined ? (origin === 'market' ? 60 : 20) : num(o.obedience, `${path}.obedience`, 0, 100),
     };
   }
   const startDay = int(o.startDay, `${path}.startDay`, 0);
@@ -282,7 +281,11 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
 /** A slave for sale or a prisoner. */
 function validateOffer(raw: unknown, path: string): Offer {
   const o = obj(raw, path);
-  return { character: validateCharacter(o.character, `${path}.character`, { slaveForSale: true }), price: int(o.price, `${path}.price`) };
+  return {
+    character: validateCharacter(o.character, `${path}.character`, { slaveForSale: true }),
+    price: int(o.price, `${path}.price`),
+    ...(o.obedience !== undefined ? { obedience: num(o.obedience, `${path}.obedience`, 0, 100) } : {}),
+  };
 }
 
 function validateQuest(raw: unknown, path: string): Quest {

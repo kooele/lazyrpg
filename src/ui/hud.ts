@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import type { Character, GameState, Rank } from '../data/types';
 import { finances, isPayday, tabTotal, type FinanceLine } from '../game/city';
-import { daysLeft, isCompanion, slaveTax, slaveValue } from '../game/contracts';
+import { daysLeft, isCompanion, slavePrice, slaveTax } from '../game/contracts';
 import { nextRank, rankThreshold } from '../game/guild';
 import { session } from '../game/session';
 import { COLORS, WIDTH, button, panel, text } from './widgets';
@@ -29,7 +29,7 @@ export function memberStatus(state: GameState, c: Character): string {
     const left = daysLeft(c.contract, state.day);
     return `Companion · ${left > 0 ? `${left} Day${left === 1 ? '' : 's'} Left` : 'Contract Ended!'}`;
   }
-  if (k.type === 'slave') return `Slave · Value ${Math.round(slaveValue(c))}g · Tax ${slaveTax(c)}g/wk`;
+  if (k.type === 'slave') return `Slave · Value ${Math.round(slavePrice(c, k.obedience))}g · Tax ${slaveTax(c)}g/wk`;
   return 'Leader · Permanent';
 }
 

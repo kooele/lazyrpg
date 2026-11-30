@@ -654,10 +654,8 @@ export type Contract =
     origin: 'market' | 'prisoner';
     /** 0-100, like a companion's: moves with how they're treated, and drives Obedience. */
     relationship: number;
-    /** 0-100. Below 100, battle stats drop (see combatPenalty). */
+    /** 0-100 (in quarter points). Below 100, battle stats and price drop (see combatPenalty, slavePrice). */
     obedience: number;
-    /** Day they were last punished (once a day). */
-    punishedDay?: number;
   };
 
 /** Terms of a companion contract while negotiating. */
@@ -741,6 +739,8 @@ export interface GuildState {
 export interface Offer {
   character: Character;
   price: number;
+  /** Slaves for sale: their Obedience (0-100), kept when bought. Prisoners have none: they count as 0. */
+  obedience?: number;
 }
 
 export interface MarketState {

@@ -2,11 +2,11 @@ import Phaser from 'phaser';
 import { SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import type { Character, Offer } from '../data/types';
-import { askingPrice, buySlave, marketBuyPrice, nextShipmentDay, sellSlave } from '../game/city';
+import { askingPrice, buySlave, marketBuyPrice, nextShipmentDay, offerObedience, sellSlave } from '../game/city';
 import { isSlave } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
-import { PEOPLE_SORTS, nextSort, sortPeople, type PeopleSort, type SortDir } from '../game/sorting';
+import { MARKET_SORTS, nextSort, sortPeople, type PeopleSort, type SortDir } from '../game/sorting';
 import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
@@ -45,12 +45,12 @@ export class MarketScene extends Phaser.Scene {
 
     panel(this, 16, 118, 560, HEIGHT - 134);
     text(this, 28, 126, 'For Sale', { fontSize: '16px', color: COLORS.gold });
-    sortBar(this, 252, 123, PEOPLE_SORTS, this.sort, (key) => {
+    sortBar(this, 150, 123, MARKET_SORTS, this.sort, (key) => {
       this.sort = nextSort(this.sort, key);
       this.render();
-    }, { h: 24, fontSize: 11, widths: { level: 66, talent: 68, name: 60, cost: 56 } });
+    }, { h: 24, fontSize: 11, widths: { level: 62, talent: 64, name: 58, cost: 54, obedience: 88 } });
     const list = new ScrollList(this, 24, 150, 544, HEIGHT - 174, 4);
-    const stock = sortPeople(state.market.slaves, (o) => o.character, (o) => askingPrice(state, o), this.sort.key, this.sort.dir);
+    const stock = sortPeople(state.market.slaves, (o) => o.character, (o) => askingPrice(state, o), this.sort.key, this.sort.dir, offerObedience);
     list.setItems(stock.map((o) => this.row(o, 544, [
       { label: `Buy: ${askingPrice(state, o)} Gold`, enabled: state.gold >= askingPrice(state, o), act: () => this.buy(o) },
     ])), 'keep');
@@ -63,7 +63,7 @@ export class MarketScene extends Phaser.Scene {
     });
     const mine = state.party.filter(isSlave);
     const slist = new ScrollList(this, 596, 206, 340, HEIGHT - 230, 4);
-    slist.setItems(mine.map((c) => this.row({ character: c, price: 0 }, 340, [
+    slist.setItems(mine.map((c) => this.row({ character: c, price: 0, obedience: c.contract.obedience }, 340, [
       { label: `Sell ${marketBuyPrice(state, c)}g`, enabled: true, act: () => this.sell(c) },
     ], true)), 'top');
     if (mine.length === 0) text(this, 766, 300, 'You have no slaves to sell.', { color: COLORS.dim, align: 'center' }).setOrigin(0.5);
@@ -83,7 +83,15 @@ export class MarketScene extends Phaser.Scene {
     const name = text(this, 64, 6, c.name, { fontSize: '16px' });
     row.add(name);
     row.add(talentTag(this, 64 + name.width + 12, 9, c, { fontSize: 12, detail: false }));
-    row.add(text(this, 64, 26, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}`, { fontSize: '13px', color: COLORS.gold }));
+    const obedience = Math.floor(offerObedience(o));
+    const unruly = obedience < GUILD.slave.workObedience;
+    const level = text(this, 64, 26, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}${compact ? '' : ' · '}`, { fontSize: '13px', color: COLORS.gold });
+    row.add(level);
+    // Obedience: after the level line, or (the narrow Sell list) beside the button.
+    const obColor = unruly ? COLORS.bad : obedience >= 75 ? COLORS.good : COLORS.text;
+    row.add(compact
+      ? text(this, 64 + actions.length * 88 + 4, 82, `Obedience ${obedience}${unruly ? ' (won\'t work)' : ''}`, { fontSize: '12px', color: obColor }).setOrigin(0, 0.5)
+      : text(this, 64 + level.width, 26, `Obedience ${obedience}${unruly ? ' (won\'t work)' : ''}`, { fontSize: '13px', color: obColor }));
     if (!compact) row.add(talentTag(this, 64, 45, c, { fontSize: 11, overall: false, sep: '   ' }));
     row.add(fittedList(this, 64, compact ? 46 : 62, c.skillIds.map((s) => SKILLS[s].name), 1, {
       fontSize: '12px', color: COLORS.dim, wordWrap: { width: compact ? 260 : w - 240 },

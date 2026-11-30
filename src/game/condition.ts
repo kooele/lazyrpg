@@ -1,6 +1,6 @@
 // Strategic Layer condition of party members: Health (0-100, separate from battle HP) and Morale (0-100).
 // Pure logic (no Phaser).
-import { GUILD, LODGING_QUALITY, foodQuality, isResidence, type Activity, type CityLodging, type FoodTier, type Lodging } from '../data/guild';
+import { GUILD, LODGING_QUALITY, foodQuality, isResidence, oddJobsGold, type Activity, type CityLodging, type FoodTier, type Lodging } from '../data/guild';
 import { TRAITS, type TraitDef } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 
@@ -17,14 +17,14 @@ export const isInjured = (c: Character) => healthOf(c) < MAX_HEALTH;
 /** Share of every stat an injured member loses in battle: 1/3 of their missing Health (Health 70 = -10%). */
 export const injuryPenalty = (c: Character) => (MAX_HEALTH - healthOf(c)) / 3 / 100;
 
-/** Share lost for every full 5 points of a 0-100 value below 100 (combat.percentPer5: 1% by default). */
-const per5 = (v: number) => (Math.floor((100 - Math.max(0, Math.min(100, v))) / 5) * GUILD.combat.percentPer5) / 100;
+/** Share lost: 1% for every full `step` points of a 0-100 value below 100. */
+const perStep = (v: number, step: number) => Math.floor((100 - Math.max(0, Math.min(100, v))) / step + 1e-9) / 100;
 
-/** Share of every stat a member loses in battle from low Morale: 1% per 5 below 100. */
-export const moralePenalty = (c: Character) => per5(moraleOf(c));
+/** Share of every stat a member loses in battle from low Morale: 1% per combat.moraleStep (5) below 100. */
+export const moralePenalty = (c: Character) => perStep(moraleOf(c), GUILD.combat.moraleStep);
 
-/** Slaves only: share of every stat lost from low Obedience, 1% per 5 below 100. */
-export const obediencePenalty = (c: Character) => (c.contract?.type === 'slave' ? per5(c.contract.obedience) : 0);
+/** Slaves only: share of every stat lost from low Obedience, 1% per combat.obedienceStep (4) below 100. */
+export const obediencePenalty = (c: Character) => (c.contract?.type === 'slave' ? perStep(c.contract.obedience, GUILD.combat.obedienceStep) : 0);
 
 /** Total share of every battle stat a party member loses: injury, Morale and Obedience, multiplied together. */
 export function combatPenalty(c: Character): number {
@@ -120,17 +120,30 @@ export const ACTIVITY_INFO: Record<Activity, { name: string; describe: () => str
     describe: () => `Rest up: recovers ${GUILD.schedule.recoverMultiplier * GUILD.condition.healthPerDay} Health a day instead of ${GUILD.condition.healthPerDay}.`,
   },
   training: { name: 'Training', describe: () => `Drills and sparring: +${GUILD.schedule.trainingXp.perLevel} XP per level +${GUILD.schedule.trainingXp.flat} a day.` },
-  oddJobs: { name: 'Odd Jobs', describe: () => `Work around the city: +${GUILD.schedule.oddJobsGold} gold a day.` },
+  oddJobs: {
+    name: 'Odd Jobs',
+    describe: () => `Work around the city: ${Math.round(GUILD.schedule.oddJobsShare * 100)}% of a day of training's XP, in gold (${oddJobsGold(1)} at level 1, ${oddJobsGold(25)} at level 25). Slaves need ${GUILD.slave.workObedience} Obedience.`,
+  },
   dayOff: { name: 'Day Off', describe: () => `Take it easy: +${GUILD.schedule.dayOffMorale} Morale a day.` },
   marketplace: {
     name: 'Marketplace',
-    describe: () => `Mind the party's stall: sells up to ${GUILD.schedule.marketplaceItemsPerDay} items a day from the Marketplace sale list.`,
+    describe: () => `Mind the party's stall: sells up to ${GUILD.schedule.marketplaceItemsPerDay} items a day from the Marketplace sale list. Slaves need ${GUILD.slave.workObedience} Obedience.`,
   },
 };
 
-/** Can this member be given this activity? Anyone but a mercenary can mind the Marketplace stall. */
+/** Work that pays (Odd Jobs, the Marketplace stall): slaves need slave.workObedience Obedience for it. */
+export const isWork = (a: Activity) => a === 'oddJobs' || a === 'marketplace';
+
+/** Is this member obedient enough to work (isWork)? Everyone but a slave below slave.workObedience is. */
+export const obedientEnoughToWork = (c: Character) => c.contract?.type !== 'slave' || c.contract.obedience >= GUILD.slave.workObedience;
+
+/**
+ * Can this member do this activity? Anyone but a mercenary can mind the Marketplace stall, and a slave below
+ * slave.workObedience can't work (Odd Jobs, the Marketplace). A schedule they can't keep falls back to the default.
+ */
 export function canDoActivity(c: Character, a: Activity): boolean {
-  return a !== 'marketplace' || c.contract?.type !== 'mercenary';
+  if (a === 'marketplace' && c.contract?.type === 'mercenary') return false;
+  return !isWork(a) || obedientEnoughToWork(c);
 }
 
 /**
