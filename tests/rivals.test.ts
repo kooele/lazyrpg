@@ -42,13 +42,13 @@ describe('rival parties', () => {
     if (!s.guild.rivals.includes(p) || !p.members.includes(m)) return; // the party broke up (can't with rng 0.99)
     const pay = companionExpectations(m.character.level, m.greed, GUILD.companion.terms[0], 0, talentPriceFactor(m.character), 0).pay;
     expect(wealthOf(m.character)).toBe(Math.round(pay));
-    // With money and something to upgrade, they buy it.
+    // With plenty of money and something to upgrade, they're all but sure to buy it (the rng's 0.99 is under the chance).
     m.character.armor = gear('leather', 'crude');
-    m.character.wealth = 1000;
+    m.character.wealth = 100000;
     s.day += 1;
     simulateGuildDay(s, () => 0.99);
     expect(m.character.armor).toEqual({ type: 'leather', quality: 'common' });
-    expect(wealthOf(m.character)).toBe(900);
+    expect(wealthOf(m.character)).toBe(99900);
   });
 
   it('over a season, rivals earn, upgrade, and level up with their points spent', () => {

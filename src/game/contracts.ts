@@ -70,17 +70,18 @@ export function offerValue(t: Pick<CompanionTerms, 'basePay' | 'lootPct'>, rank:
 
 /**
  * How a candidate's expectations scale: greed, x termDemand (longer terms cost more: they'd be underpaid as they
- * level), less the renewal discount for a good relationship (up to renewalDiscountAtMax at 100), plus `premium`
- * (renownPremium) for a party short of the renown they look for.
+ * level), x `need` (their wealth tier's demand, wealthDemand: the poor settle for less), less the renewal discount
+ * for a good relationship (up to renewalDiscountAtMax at 100), plus `premium` (renownPremium) for a party short of
+ * the renown they look for.
  */
-function demandFactor(greed: number, termWeeks: number, relationship: number, premium: number): number {
+function demandFactor(greed: number, termWeeks: number, relationship: number, premium: number, need: number): number {
   const term = C.termDemand[String(termWeeks)] ?? 1;
-  return greed * term * (1 - C.renewalDiscountAtMax * Math.max(0, Math.min(100, relationship)) / 100) * (1 + premium);
+  return greed * term * need * (1 - C.renewalDiscountAtMax * Math.max(0, Math.min(100, relationship)) / 100) * (1 + premium);
 }
 
-/** What a candidate is worth per week for a term: worthBase + worthPerLevel x level x talent (talentPriceFactor), x demandFactor. */
-export function companionDemand(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0): number {
-  return (C.worthBase + C.worthPerLevel * level * talent) * demandFactor(greed, termWeeks, relationship, premium);
+/** What a candidate is worth per week for a term: worthPerLevel x level x talent (talentPriceFactor), x demandFactor. */
+export function companionDemand(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0, need = 1): number {
+  return C.worthPerLevel * level * talent * demandFactor(greed, termWeeks, relationship, premium, need);
 }
 
 /** What a candidate expects: base pay (gold a week) and a loot cut (% of each reward). Both must be met. */
@@ -93,10 +94,10 @@ export interface Expectations {
  * A candidate's expectations: wageShare of their worth (companionDemand) as base pay, and cutPct of every reward as a
  * loot cut, the same at any level (rewards already grow with level), scaled by greed, term, relationship and premium.
  */
-export function companionExpectations(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0): Expectations {
+export function companionExpectations(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0, need = 1): Expectations {
   return {
-    pay: companionDemand(level, greed, termWeeks, relationship, talent, premium) * C.wageShare,
-    cutPct: C.cutPct * demandFactor(greed, termWeeks, relationship, premium),
+    pay: companionDemand(level, greed, termWeeks, relationship, talent, premium, need) * C.wageShare,
+    cutPct: C.cutPct * demandFactor(greed, termWeeks, relationship, premium, need),
   };
 }
 
@@ -137,11 +138,11 @@ export function hirePatience(level: number, rank: Rank): number {
 }
 const RANK_ORDER: Rank[] = ['D', 'C', 'B', 'A', 'S'];
 
-/** A reasonable first offer: the shortest term, and a little under both the pay and the cut they expect. */
-export function openingTerms(level: number, greed: number, relationship = 0, talent = 1, premium = 0): CompanionTerms {
+/** A first offer: the shortest term, a little under the pay they expect, and the usual cut (openingCutPct). */
+export function openingTerms(level: number, greed: number, relationship = 0, talent = 1, premium = 0, need = 1): CompanionTerms {
   const termWeeks = C.terms[0];
-  const want = companionExpectations(level, greed, termWeeks, relationship, talent, premium);
-  return { basePay: round5(want.pay * 0.85), lootPct: Math.min(100, Math.floor(want.cutPct * 0.85)), termWeeks };
+  const want = companionExpectations(level, greed, termWeeks, relationship, talent, premium, need);
+  return { basePay: round5(want.pay * 0.85), lootPct: C.openingCutPct, termWeeks };
 }
 
 export type Verdict = 'accept' | 'counter' | 'reject' | 'walkout';
@@ -150,37 +151,55 @@ export interface NegotiationResult {
   verdict: Verdict;
   /** How close the offer comes, for the part furthest short (offer / expectation): 1 or more on both is a deal. */
   ratio: number;
-  /** The base pay and loot cut that would close the deal (each at least what was offered). */
+  /** Which terms fall short of what they expect. */
+  short?: { pay: boolean; cut: boolean };
+  /** Their counter-offer (counters and insults): the base pay and loot cut they ask for (each at least what was offered). */
   counterPay?: number;
   counterCut?: number;
   message: string;
 }
 
 /**
+ * How much a counter-offer asks over what they'd really settle for: counterMarkupPerGreed x greed, plus or minus half
+ * of counterMarkupSpread at random (never below 0: they don't ask for less than they expect).
+ */
+export function counterMarkup(greed: number, rng: () => number = Math.random): number {
+  return Math.max(0, C.counterMarkupPerGreed * greed + C.counterMarkupSpread * (rng() - 0.5));
+}
+
+/**
  * The candidate's answer to an offer. They expect both a base pay and a loot cut (companionExpectations): more of one
- * doesn't make up for less of the other. Close offers (both parts at least 80% of what they expect) get a counter-offer
- * (costs 1 patience), low ones offend (costs 2). Out of patience, they walk away for a week.
+ * doesn't make up for less of the other. They say which terms fall short and counter with their own numbers for
+ * those (usually above what they'd settle for: counterMarkup). Close offers (both parts at least 80% of what they
+ * expect) cost 1 patience, low ones offend (2). Out of patience, they walk away for a week.
  */
 export function evaluateOffer(
-  who: { name: string; level: number; greed: number; relationship?: number; patience: number; talent?: number; premium?: number },
+  who: { name: string; level: number; greed: number; relationship?: number; patience: number; talent?: number; premium?: number; need?: number },
   terms: CompanionTerms,
+  rng: () => number = Math.random,
 ): NegotiationResult {
-  const want = companionExpectations(who.level, who.greed, terms.termWeeks, who.relationship ?? 0, who.talent ?? 1, who.premium ?? 0);
+  const want = companionExpectations(who.level, who.greed, terms.termWeeks, who.relationship ?? 0, who.talent ?? 1, who.premium ?? 0, who.need ?? 1);
   const payRatio = terms.basePay / Math.max(1, want.pay);
   const cutRatio = want.cutPct > 0 ? terms.lootPct / want.cutPct : Infinity;
   const ratio = Math.min(payRatio, cutRatio);
   if (ratio >= 1) return { verdict: 'accept', ratio, message: `"You have a deal." ${who.name} signs the contract.` };
-  const counterPay = Math.max(terms.basePay, Math.ceil(want.pay / 5) * 5);
-  const counterCut = Math.max(terms.lootPct, Math.ceil(want.cutPct - 1e-9));
+  const short = { pay: payRatio < 1, cut: cutRatio < 1 };
+  const what = `${[judge(payRatio, 'pay', 'low'), judge(cutRatio, 'cut', 'small')].filter(Boolean).join(', and ')}.`;
   const cost = ratio >= 0.8 ? 1 : 2;
   if (who.patience - cost <= 0) {
-    return { verdict: 'walkout', ratio, message: `"I don't think we'll come to terms." ${who.name} leaves the table. (Try again in a week.)` };
+    return { verdict: 'walkout', ratio, short, message: `"I don't think we'll come to terms: ${what}" ${who.name} leaves the table. (Try again in a week.)` };
   }
-  if (ratio >= 0.8) {
-    return { verdict: 'counter', ratio, counterPay, counterCut, message: `"Close. Make it ${counterPay} gold a week and ${counterCut}% of every reward, and we can talk."` };
-  }
-  return { verdict: 'reject', ratio, counterPay, counterCut, message: `"Is that a joke?" ${who.name} looks offended.` };
+  const k = 1 + counterMarkup(who.greed, rng);
+  const counterPay = short.pay ? Math.max(terms.basePay, Math.ceil((want.pay * k) / 5) * 5) : terms.basePay;
+  const counterCut = short.cut ? Math.min(100, Math.max(terms.lootPct, Math.ceil(want.cutPct * k - 1e-9))) : terms.lootPct;
+  const ask = [short.pay ? `${counterPay} gold a week` : '', short.cut ? `${counterCut}% of every reward` : ''].filter(Boolean).join(' and ');
+  if (ratio >= 0.8) return { verdict: 'counter', ratio, short, counterPay, counterCut, message: `"Close, but ${what} Make it ${ask}, and we can talk."` };
+  return { verdict: 'reject', ratio, short, counterPay, counterCut, message: `"Is that a joke?" ${who.name} looks offended. "${cap(what)} ${cap(ask)}, or find someone else."` };
 }
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** What a candidate says about one term of an offer: an insult below 80% of what they expect, a little short below 100%, nothing otherwise. */
+const judge = (ratio: number, term: string, short: string) => (ratio < 0.8 ? `the ${term} is an insult` : ratio < 1 ? `the ${term} is a little ${short}` : '');
 
 /** Patience a candidate starts a negotiation with: the base, plus 1 per patiencePerRelationship relationship. */
 export function maxPatience(relationship = 0): number {

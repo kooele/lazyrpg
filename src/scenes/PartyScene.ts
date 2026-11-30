@@ -16,7 +16,7 @@ import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberKind, memberStatus } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
 import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
-import { hasWealth, nextUpgrade, pendingUpgrade, wealthOf } from '../game/wealth';
+import { hasWealth, nextUpgrade, pendingUpgrade, wealthWord } from '../game/wealth';
 import { orderEtas } from '../game/smithy';
 
 const ROW_H = 58;
@@ -320,7 +320,7 @@ export class PartyScene extends Phaser.Scene {
     const y0 = Math.max(290, Math.round(ty + 26));
     text(this, X + 16, y0, 'Contract', { fontSize: '15px', color: COLORS.gold });
     if (hasWealth(c)) {
-      const wealth = text(this, X + W - 16, y0 + 1, `Personal Wealth: ${wealthOf(c)} Gold ⓘ`, { fontSize: '13px', color: COLORS.gold }).setOrigin(1, 0);
+      const wealth = text(this, X + W - 16, y0 + 1, `Wealth: ${wealthWord(c)} ⓘ`, { fontSize: '13px', color: COLORS.gold }).setOrigin(1, 0);
       this.hoverTip(wealth.x - wealth.width - 2, y0 - 1, wealth.width + 4, wealth.height + 4, () => this.wealthTip(state, c));
     }
     const k = c.contract;
@@ -334,14 +334,12 @@ export class PartyScene extends Phaser.Scene {
     } else if (isPartyMember(c)) {
       lines.push(
         `Pay ${k.basePay} Gold a Week (every 7th day) · ${k.lootPct}% of Quest Rewards`,
-        'Food & Lodging Included: The Party Pays Their Food (set below) and Lodging',
         'Permanent: the least pay and cut anyone at their level takes, adjusted as they level.',
       );
     } else if (isCompanion(c)) {
       const left = daysLeft(c.contract, state.day);
       lines.push(
         `Base Pay ${k.basePay} Gold a Week (every 7th day) · ${k.lootPct}% of Quest Rewards`,
-        'Food & Lodging Included: The Party Pays Their Food (set below) and Lodging',
         `${k.termWeeks}-Week Term: Day ${k.startDay} to Day ${k.endDay} · ${left > 0 ? `${left} Days Left` : `ENDED: Renew within ${GUILD.companion.graceDays + left} Day(s) or They Leave`}`,
       );
     }
@@ -605,11 +603,11 @@ export class PartyScene extends Phaser.Scene {
 
   /** What a member does with their own money: what they're saving for, or what's on order. */
   private wealthTip(state: GameState, c: Character): string {
-    const lines = [`Personal Wealth: ${wealthOf(c)} Gold`, 'Their own gold, from the pay they receive. Each End Day in the city they spend it on upgrading their own gear at the Smithy, one quality at a time.', ''];
+    const lines = [`Wealth: ${wealthWord(c)}`, 'Their own gold, from the pay they receive (how much is their business). Each End Day in the city they may spend it on upgrading their own gear at the Smithy, one quality at a time: the smaller a part of their wealth it is, the likelier.', ''];
     const order = pendingUpgrade(state, c);
     const next = nextUpgrade(c);
     if (order) lines.push(`On order: ${gearName(order, order.kind)} (ready in ${orderEtas(state)[order.id]} day${orderEtas(state)[order.id] === 1 ? '' : 's'})`);
-    else if (next) lines.push(`Saving for: ${gearName(next, next.kind)} (${next.price} gold${wealthOf(c) < next.price ? `, ${next.price - wealthOf(c)} to go` : ''})`);
+    else if (next) lines.push(`Saving for: ${gearName(next, next.kind)} (${next.price} gold)`);
     else lines.push(personalGearNote(c));
     return lines.join('\n');
   }
