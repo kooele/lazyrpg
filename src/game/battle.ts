@@ -85,6 +85,8 @@ export interface Unit {
   weaponDisabled: boolean;
   /** Selected mode of a weapon with modes (the Bow): index into its basic attack's modes. Kept on the character between battles. */
   weaponMode: number;
+  /** Free basic attacks paid this turn by a status with a falloff (Serial): each one deals less than the last. */
+  freeAttacksUsed?: number;
   /** Why this turn's move can't be undone because of what it revealed (fog of war), if it can't. */
   undoBlock?: 'spotted' | 'scouted';
   /** Fled off the edge of the map (counts as gone, not dead). */
@@ -301,6 +303,14 @@ export const BATTLE_RULES = { scaledProcMana: true, overflowGuard: true };
 function swingModifier(hits: DamagePart[] | undefined): number {
   const sum = (hits ?? []).reduce((s, h) => s + (h.pAtk ?? 0), 0);
   return sum > 0 ? sum : 1;
+}
+
+/**
+ * The damage share of a free basic attack from a status with a falloff (Serial: 0.2) after `used` of them this turn:
+ * 80%, 60%, 40%, 20%, then nothing.
+ */
+export function freeAttackScale(falloff: number, used: number): number {
+  return Math.max(0, Math.round((1 - falloff * (used + 1)) * 1000) / 1000);
 }
 
 /**
@@ -555,7 +565,7 @@ export class Battle {
    */
   private withWeaponSwap(u: Unit, s: SkillDef, out: SkillDef): SkillDef {
     const sw = this.weaponSwap(u);
-    if (!sw || out.target !== 'unit' || !this.isWeaponAttack(u, s)) return out;
+    if (!sw || out.target !== 'unit' || !this.firesWeaponSwap(u, s)) return out;
     return {
       ...out,
       range: sw.range,
@@ -565,6 +575,14 @@ export class Battle {
       engageWithin: undefined,
       pPenPct: combinePenPct(out.pPenPct ?? 0, sw.pPenPct),
     };
+  }
+
+  /**
+   * Would this attack (as listed) fire a ready weapon swap (Hand Bow)? The basic attack and the Weapon skills that swing
+   * it (Quick Attack, Power Strike) do. Weapon strikes with hits of their own (Charge, Backstab) stay as they are.
+   */
+  private firesWeaponSwap(u: Unit, s: SkillDef): boolean {
+    return this.isBasic(u, s) || (this.isWeaponAttack(u, s) && s.basicAttack !== undefined);
   }
 
   /** The weapon swap was fired: it switches off, and its skill's cooldown starts (cooldownWhenSpent). */
@@ -843,6 +861,25 @@ export class Battle {
     return skill.ap;
   }
 
+  /**
+   * The status paying for this skill as a free basic attack (In the Zone, Serial), if it would be one, and the share of
+   * damage it deals: Serial's extra attacks deal less each time (freeAttackFalloff).
+   */
+  freeAttack(u: Unit, skill: SkillDef): { name: string; scale: number } | null {
+    if (skill.ap === 0 || this.apCost(u, skill) !== 0) return null;
+    const st = this.statusWith(u, 'freeBasicAttacks');
+    if (!st) return null;
+    const falloff = STATUSES[st.id]?.freeAttackFalloff;
+    return { name: st.name, scale: falloff ? freeAttackScale(falloff, u.freeAttacksUsed ?? 0) : 1 };
+  }
+
+  /** `used` (the skill as `u` uses it) at the free attack's damage share (Serial), hits and on-hit effects alike. */
+  private atFreeAttackScale(u: Unit, skill: SkillDef, used: SkillDef): SkillDef {
+    const scale = this.freeAttack(u, skill)?.scale ?? 1;
+    if (scale === 1) return used;
+    return { ...used, hits: scaleHits(used.hits ?? [], scale), swingDamage: used.swingDamage?.map((m) => m * scale) };
+  }
+
   /** Units of the current team that still have AP this turn. */
   readyUnits(): Unit[] {
     return this.living(this.phase).filter((u) => !u.acted && u.ap > 0);
@@ -1117,7 +1154,10 @@ export class Battle {
     if (!noMana) u.mp -= this.skillMana(u, skill);
     const free = ap === 0 && skill.ap !== 0 ? this.statusWith(u, 'freeBasicAttacks') : undefined;
     const quick = ap === 1 && skill.ap !== 1 ? this.statusWith(u, 'quickCast') : undefined;
-    if (free) free.stacks -= 1;
+    if (free) {
+      free.stacks -= 1;
+      if (STATUSES[free.id]?.freeAttackFalloff) u.freeAttacksUsed = (u.freeAttacksUsed ?? 0) + 1;
+    }
     if (free || quick) u.statuses = u.statuses.filter((s) => s !== quick && s.stacks > 0);
     // Cooldown N counts from the current turn: the counter ticks at the start of each of
     // the unit's turns, so 1 = not again this turn, usable next turn.
@@ -1544,6 +1584,17 @@ export class Battle {
   }
 
   /**
+   * The tiles a teleport strike (Flicker Strike) at the unit on `tile` may appear on, for the player to pick: the free
+   * tiles around it, as seen from `from` (the user's own tile counts when it's one of them). Empty if nobody is there.
+   */
+  teleportLandings(caster: Unit, tile: Point, from: Point = caster): Point[] {
+    const target = this.occupantFrom(caster, from, tile);
+    if (!target || target === caster) return [];
+    const free = (p: Point) => passable(this.map, p.x, p.y) && (!this.occupantFrom(caster, from, p) || (p.x === from.x && p.y === from.y));
+    return DIRS8.map((d) => ({ x: tile.x + d.x, y: tile.y + d.y })).filter((p) => this.inMap(p) && free(p));
+  }
+
+  /**
    * The tiles a charge travels through to its destination (see chargeDestination), in order, without the start;
    * empty when the user is already next to the target. A teleport strike's path is just where it appears. Null if
    * the charge can't land anywhere.
@@ -1763,7 +1814,7 @@ export class Battle {
   /** Predicted damage of each hit of `skill` on `target` (accounts for missing health growing). */
   previewHits(attacker: Unit, skill: SkillDef, target: Unit): number[] {
     const weaponAttack = this.isWeaponAttack(attacker, skill);
-    skill = this.skillFor(attacker, skill);
+    skill = this.atFreeAttackScale(attacker, skill, this.skillFor(attacker, skill));
     const swings = weaponAttack ? this.swingDamages(skill) : [];
     // Execute: the multiplier comes from Health before the hit, and leaves on-hit effects alone.
     const mult = this.hitMultiplier(skill, target);
@@ -1784,6 +1835,23 @@ export class Battle {
       hp = Math.max(0, hp - (amount - absorbed));
     }
     return out;
+  }
+
+  /**
+   * Predicted damage of a follow-through (Power Strike's `pierce`) on `behind`: its share of the basic attack plus the
+   * weapon enchantments the attacker can still pay for after the main target's (`skill` as listed).
+   */
+  previewPierce(attacker: Unit, skill: SkillDef, behind: Unit): number {
+    const used = this.skillFor(attacker, skill);
+    if (!used.pierce) return 0;
+    const basic = this.basicAttack(attacker);
+    const parts = [...scaleHits(basic.hits ?? [], used.pierce)]; // a copy: at 100% scaleHits hands back the skill's own list
+    if (this.isWeaponAttack(attacker, skill)) {
+      const main = this.swingDamages(used);
+      const reserved = this.skillMana(attacker, skill);
+      parts.push(...this.procParts(attacker, [...main, swingModifier(basic.hits) * used.pierce], reserved).slice(this.procParts(attacker, main, reserved).length));
+    }
+    return parts.reduce((a, part) => a + this.hitDamage(attacker, behind, part, isProjectile(used), used.pPenPct ?? 0), 0);
   }
 
   /** What the user would take from the skill's recoil (with its own self statuses, e.g. Exposed, applied). */
@@ -2041,6 +2109,8 @@ export class Battle {
       for (const a of sk.onKillStatus ?? []) {
         const def = STATUSES[a.status];
         if (!def || (def.keepsTurn && killer.team !== this.phase)) continue;
+        // Serial: no more extra attacks once the next one would deal nothing.
+        if (def.freeAttackFalloff && freeAttackScale(def.freeAttackFalloff, (killer.freeAttacksUsed ?? 0) + (killer.statuses.find((x) => x.id === def.id)?.stacks ?? 0)) <= 0) continue;
         const turns = a.turns || Infinity;
         const stacks = a.stacks ?? 1;
         if (def.stealth) {
@@ -2070,7 +2140,8 @@ export class Battle {
   // ---- actions -------------------------------------------------------------------------
 
   /**
-   * Use a skill on `tile`. `aim2` is the second pick of two-step skills: the direction tile for a push (Sonic Boom:
+   * Use a skill on `tile`. `aim2` is the second pick of two-step skills: where a teleport strike appears (Flicker
+   * Strike: a free tile next to the target), the direction tile for a push (Sonic Boom:
    * any tile; the push goes the 8-way direction from the target toward it), or the second target of a follow-up
    * (Blitz). Without it a push goes straight away from the user and a follow-up picks the nearest enemy it can reach.
    */
@@ -2110,10 +2181,11 @@ export class Battle {
     // Stealth the unit has now (an attack gives it away below; Stealth a kill gives it, Assassin, stays).
     const stealthBefore = u.statuses.filter((st) => STATUSES[st.id]?.stealth);
     // Hand Bow: this weapon attack (or Overwatch) is the shot, and puts it away.
-    const firesSwap = !!this.weaponSwap(u) && (this.isWeaponAttack(u, skill) || (!!skill.cone && hasTag(skill, 'weapon')));
+    const firesSwap = !!this.weaponSwap(u) && (this.firesWeaponSwap(u, skill) || (!!skill.cone && hasTag(skill, 'weapon')));
     // Aim first (Flicker Strike picks its victim before it moves), then resolve.
     const aimed = skill.charge ? this.targetsOf(u, skill, tile) : null;
-    const used = this.skillFor(u, skill);
+    // Serial's extra attacks deal less each time (worked out before paying for it counts this one).
+    const used = this.atFreeAttackScale(u, skill, this.skillFor(u, skill));
     // Disengage skills end the user's engagement first, with no opportunity attack.
     if (hasTag(skill, 'disengage')) {
       const opp = this.opponentOf(u);
@@ -2144,7 +2216,7 @@ export class Battle {
     // Still next to the target after the charge (it can be stopped short)? Melee charges strike only then.
     let stoppedShort = false;
     if (skill.charge) {
-      stoppedShort = this.chargeTo(u, skill, tile, events);
+      stoppedShort = this.chargeTo(u, skill, tile, events, skill.teleport ? aim2 : undefined);
       if (!u.alive) {
         this.payFor(u, skillId, true, ap);
         return events;
@@ -2187,10 +2259,13 @@ export class Battle {
     const unitsHit = targets.filter((t) => t !== u).length;
     if (perHit && unitsHit && u.alive) events.push(...this.applyStatus(u, u, perHit.status, perHit.turns, unitsHit, true));
     if (pierced && pierced.alive && used.pierce) {
-      for (const part of scaleHits(this.basicAttack(u).hits ?? [], used.pierce)) {
+      const basic = this.basicAttack(u);
+      for (const part of scaleHits(basic.hits ?? [], used.pierce)) {
         if (!pierced.alive) break;
         events.push(...this.dealHit(u, pierced, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
       }
+      // Weapon enchantments (Arcane Weapon) carry through too, scaled like the follow-through's damage.
+      if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', isProjectile(used), swingModifier(basic.hits) * used.pierce));
     }
     // Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
@@ -2240,9 +2315,10 @@ export class Battle {
   /**
    * Charge (or teleport-strike) at the unit on `tile`, adding the move events. A charge runs there on its own feet,
    * tile by tile like a walk: enemy overwatch fires (and an interrupting watch, Frozen or an unseen enemy stops it)
-   * and zones hit on the way. Returns true if it was stopped short.
+   * and zones hit on the way. A teleport strike appears on `land` if it's one of its landings (the player's pick),
+   * else on the closest. Returns true if it was stopped short.
    */
-  private chargeTo(u: Unit, skill: SkillDef, tile: Point, events: BattleEvent[]): boolean {
+  private chargeTo(u: Unit, skill: SkillDef, tile: Point, events: BattleEvent[], land?: Point): boolean {
     const origin = { x: u.x, y: u.y };
     if (hasTag(skill, 'leap')) {
       const path = this.chargePath(u, tile, u, skill) ?? [];
@@ -2250,7 +2326,8 @@ export class Battle {
       return false;
     }
     if (skill.teleport) {
-      const dest = this.chargeDestination(u, tile, u, skill)!;
+      const picked = land && this.teleportLandings(u, tile).find((p) => p.x === land.x && p.y === land.y);
+      const dest = picked ?? this.chargeDestination(u, tile, u, skill)!;
       if (dest.x !== u.x || dest.y !== u.y) {
         u.x = dest.x;
         u.y = dest.y;
@@ -2485,10 +2562,19 @@ export class Battle {
     return [{ type: 'status', source: source.uid, target: t.uid, name: `${have.name} ${stacks}` }];
   }
 
-  /** Apply a status. Debuffs can be shrugged off: a Resist roll (see resistChance), unless the target is immune to them. */
+  /**
+   * Apply a status. Debuffs can be shrugged off: a Resist roll (see resistChance) per stack, unless the target is
+   * immune to them.
+   */
   private applyStatus(source: Unit, t: Unit, id: string, turns: number, stacks: number, unresisted = false): BattleEvent[] {
     const def = STATUSES[id];
     if (!t.alive) return [];
+    // Several stacks of a resistible debuff (Ignite: 2 Burn) each roll Resist on their own, one after the other.
+    if (stacks > 1 && def.debuff && def.stacking && !unresisted && !def.unresisted) {
+      const events: BattleEvent[] = [];
+      for (let i = 0; i < stacks; i++) events.push(...this.applyStatus(source, t, id, turns, 1));
+      return events;
+    }
     // Tough It Out: no debuffs from others while it lasts.
     if (def.debuff && !unresisted && t.statuses.some((s) => STATUSES[s.id]?.debuffImmune)) {
       return [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: 100, immune: true }];
@@ -2717,6 +2803,7 @@ export class Battle {
       u.undoBlock = undefined;
       u.overwatch = null;
       u.bonusMove = false;
+      u.freeAttacksUsed = 0;
       for (const k of Object.keys(u.cooldowns)) u.cooldowns[k] = Math.max(0, u.cooldowns[k] - 1);
       // Mana Core: a share of the missing mana comes back.
       for (const sk of this.passives(u)) {

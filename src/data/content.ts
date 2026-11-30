@@ -186,6 +186,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       quickCast: S.bool(st.quickCast, `${p}.quickCast`) || undefined,
       thisTurnOnly: S.bool(st.thisTurnOnly, `${p}.thisTurnOnly`) || undefined,
       freeBasicAttacks: S.bool(st.freeBasicAttacks, `${p}.freeBasicAttacks`) || undefined,
+      freeAttackFalloff: S.optNum(st.freeAttackFalloff, `${p}.freeAttackFalloff`),
       keepsTurn: S.bool(st.keepsTurn, `${p}.keepsTurn`) || undefined,
       casterScaled: st.casterScaled === undefined ? undefined : (() => {
         const o = S.obj(st.casterScaled, `${p}.casterScaled`);
@@ -527,6 +528,12 @@ export const PASSIVE_LEVELS: number[] = CONTENT.passives.levels;
 export const passiveSlotsForLevel = (level: number) => PASSIVE_LEVELS.filter((l) => level >= l).length;
 
 export const hasTag = (s: SkillDef, tag: string) => s.tags.includes(tag);
+/**
+ * Does the skill take its reach (range, min range, line rules) from the weapon? 'weapon' skills that swing the basic
+ * attack (Double Strike, Circle Swing) or watch with it (Overwatch) do; 'weapon' strikes with their own range and hits
+ * (Charge, Backstab) only count as weapon attacks for enchantments.
+ */
+export const usesWeaponReach = (s: SkillDef) => hasTag(s, 'weapon') && (s.basicAttack !== undefined || s.target === 'cone');
 
 /**
  * A weapon skill as a unit uses it: a moded basic attack becomes its current mode
@@ -579,7 +586,7 @@ function statusText(a: { status: string; turns: number; stacks?: number }): stri
   const st = STATUSES[a.status];
   if (st.decay) {
     const n = a.stacks ?? 1;
-    return n === 1 ? `a stack of ${st.name}` : `${n} stacks of ${st.name}`;
+    return n === 1 ? `a stack of ${st.name}` : `${n} stacks of ${st.name}${st.debuff ? ' (each resisted separately)' : ''}`;
   }
   return `${st.name}${a.stacks && a.stacks > 1 ? ` x${a.stacks}` : ''} (${turns(a.turns)})`;
 }

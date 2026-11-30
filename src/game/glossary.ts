@@ -235,7 +235,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana.`);
   add('Battle', 'Defense and Resist',
     `Every attack hits. Defense reduces damage taken: each point of Defense is +1% effective health.\n\n`
-    + `Resist shrugs off debuffs: each point of Resist is +1% effective resistance to debuffs. A resisted debuff doesn't apply, but the hit's damage still lands.`);
+    + `Resist shrugs off debuffs: each point of Resist is +1% effective resistance to debuffs. A resisted debuff doesn't apply, but the hit's damage still lands. A skill that adds several stacks (Ignite, Freeze) rolls for each stack on its own.`);
   add('Battle', 'Penetration',
     `P.Pen and M.Pen (from gear and some skills) make the target's Defense count for less against your Physical or Magical damage: the percent first, then the flat amount. 50% and 10 P.Pen make 100 Defense count as 40 against Physical damage.\n\n`
     + `Percents from different sources multiply rather than add: a 50% weapon and Backstab's 25% make 62.5%, not 75%.\n\n`
@@ -260,7 +260,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `• Mana Core: +10% of your missing mana at the start of each turn.\n`
     + `• Assassin: Stealthed for a turn after each kill (of an enemy, as for all kill effects).\n`
     + `• Berserk: +25% of your missing Health and mana after each kill.\n`
-    + `• Serial: an extra basic attack after each kill on your turn.\n`
+    + `• Serial: an extra basic attack after each kill on your turn, each one 20% weaker than the last (80%, 60%, 40%, 20%).\n`
     + `• Soul Reaper: +10% P.Atk and M.Atk per kill for the battle (up to +50%).\n`
     + `• Mana Burn: mana costs +50%, and +25% M.Atk.\n`
     + `• Iron Will: half the injury after a battle; +1% of base Defense per 1% missing Health.`);

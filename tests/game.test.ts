@@ -136,7 +136,7 @@ describe('stats and content files', () => {
     expect(skillStatText(SKILLS.fireball)).toBe(
       'Effect: 120% M.Atk, a stack of Burn\nTags: Projectile, Debuff, Magical\nAP: Ends Turn\nMana: 40\nCooldown: 2 Turns');
     expect(skillStatText(SKILLS.ignite)).toBe(
-      'Effect: 20% M.Atk, a stack of Burn\nTags: Debuff, Magical\nAP: 1 AP\nMana: 30\nCooldown: 1 Turn');
+      'Effect: 20% M.Atk, 2 stacks of Burn (each resisted separately)\nTags: Debuff, Magical\nAP: 1 AP\nMana: 30\nCooldown: 1 Turn');
     expect(skillStats(SKILLS.arcane_weapon)[0].value).toBe('Toggle: Weapon attacks +50% M.Atk per hit (10 mana each)');
     expect(skillStatText(SKILLS.basic_attack)).toBe('Effect: 100% P.Atk, Engages an adjacent target\nTags: Melee, Physical\nAP: Ends Turn\nCooldown: 1 Turn');
     expect(SKILLS.bow_attack.name).toBe('Basic Attack');
@@ -144,7 +144,7 @@ describe('stats and content files', () => {
     expect(skillStats(SKILLS.bow_attack)[0].value).toBe("Attacks based on the bow's mode.");
     expect(skillStats(SKILLS.protection)[0].value).toBe('Defense +25% M.Atk (3 turns)');
     expect(skillStats(SKILLS.barrier)[0].value).toBe('Shield 80% M.Atk (1 turn)');
-    expect(skillStatText(SKILLS.shield_slam)).toBe('Effect: 60% P.Atk + 120% Def\nTags: Melee, Engage, Physical\nAP: Ends Turn\nMana: 30\nCooldown: 2 Turns');
+    expect(skillStatText(SKILLS.shield_slam)).toBe('Effect: 60% P.Atk + 120% Def\nTags: Weapon, Melee, Engage, Physical\nAP: Ends Turn\nMana: 30\nCooldown: 2 Turns');
     expect(skillStatText(SKILLS.quick_attack)).toBe('Effect: Basic attack (80% damage)\nTags: Weapon\nAP: 1 AP\nMana: 20\nCooldown: 2 Turns');
   });
 });
@@ -579,7 +579,7 @@ describe('skills', () => {
     expect(battle.endPhase().some((ev) => ev.type === 'damage' && ev.cause === 'status')).toBe(false);
   });
 
-  it('freeze puts a stack of Chilled on the target, which drops off at the end of its next turn', () => {
+  it('freeze puts 2 stacks of Chilled on the target, which drop off one a turn at the end of its turns', () => {
     const { battle, units: [m, e] } = setup(openMap(), [
       { c: hero('staff', ['freeze']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 1 } },
@@ -591,7 +591,7 @@ describe('skills', () => {
       moveOnEnemyTurns.push(battle.stat(e, 'movement'));
       battle.endPhase(); // player turn
     }
-    expect(moveOnEnemyTurns).toEqual([12, 16, 16]);
+    expect(moveOnEnemyTurns).toEqual([12, 12, 16]);
   });
 
   it('charge dashes next to an enemy within Movement and strikes for 60% P.Atk, 30 mana', () => {
@@ -2139,7 +2139,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     expect(battle.isStealthed(a)).toBe(false);
   });
 
-  it('Flicker Strike teleports next to an enemy up to 3 tiles away and strikes for 75% (1 AP, no engage)', () => {
+  it('Flicker Strike teleports next to an enemy up to 3 tiles away and strikes for 60% (1 AP, no engage)', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
       { c: hero('sword_shield', ['flicker_strike']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
@@ -2150,7 +2150,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     const events = battle.perform(a, 'flicker_strike', { x: 4, y: 3 });
     expect(events).toContainEqual(expect.objectContaining({ type: 'move', kind: 'teleport' }));
     expect(a).toMatchObject({ x: 3, y: 3 });
-    expect(e.hp).toBe(500 - 75);
+    expect(e.hp).toBe(500 - 60);
     expect(a.engagedWith).toBeNull();
     expect(a).toMatchObject({ ap: 1, acted: false });
   });
@@ -2300,7 +2300,8 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     const battle = new Battle(openMap(), [m, e], () => 0.99); // never resisted
     e.statuses.push({ id: 'chilled', name: 'Chilled', debuff: true, stacks: 2, amount: 0, turns: Infinity, tick: 'end' });
     battle.perform(m, 'freeze', { x: 4, y: 3 });
-    expect(e.statuses.map((st) => [st.id, st.turns])).toEqual([['frozen', 1], ['steeled', 2]]); // Steeled: +100 Resist for 2 turns
+    // Freeze's 1st stack Freezes (Steeled: +100 Resist for 2 turns); its 2nd, rolled on its own, starts a new Chill.
+    expect(e.statuses.map((st) => [st.id, st.turns])).toEqual([['frozen', 1], ['steeled', 2], ['chilled', Infinity]]);
     battle.endPhase(); // the enemy's turn: Frozen, movement AP gone
     expect(battle.isFrozen(e)).toBe(true);
     expect(e.ap).toBe(1);
@@ -2483,16 +2484,16 @@ describe('Elementalist rework: Ignite, Freeze, Fireball, Iceblast and Burn explo
     return { battle: new Battle(openMap(), [m, e], () => 0.99), m, e };
   };
 
-  it('Ignite: 1 AP, 30 mana, 1-turn cooldown, 20% M.Atk and one Burn stack; Freeze does the same with Chilled', () => {
+  it('Ignite: 1 AP, 30 mana, 1-turn cooldown, 20% M.Atk and two Burn stacks; Freeze does the same with Chilled', () => {
     expect(SKILLS.ignite).toMatchObject({ ap: 1, mana: 30, cooldown: 1, level: 1, hits: [{ mAtk: 0.2 }] });
     expect(SKILLS.freeze).toMatchObject({ ap: 1, mana: 30, cooldown: 1, level: 1, hits: [{ mAtk: 0.2 }] });
     const { battle, m, e } = duelOf(['ignite', 'freeze']);
     battle.perform(m, 'ignite', { x: 4, y: 3 });
     expect(e.hp).toBe(750 - 15); // 24 M.Atk x 100/163
-    expect(e.statuses.find((s) => s.id === 'burn')?.stacks).toBe(1);
+    expect(e.statuses.find((s) => s.id === 'burn')?.stacks).toBe(2);
     expect(m).toMatchObject({ acted: false, mp: m.stats.mana - 30 }); // 1 AP: the turn goes on
     battle.perform(m, 'freeze', { x: 4, y: 3 });
-    expect(e.statuses.find((s) => s.id === 'chilled')?.stacks).toBe(1);
+    expect(e.statuses.find((s) => s.id === 'chilled')?.stacks).toBe(2);
     expect(m.ap).toBe(0); // both AP spent
   });
 
@@ -2513,7 +2514,9 @@ describe('Elementalist rework: Ignite, Freeze, Fireball, Iceblast and Burn explo
     // 15% of 750 = 112.5, x 100/163 for Def 63 = 69; plus Ignite's own 15.
     expect(events).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'status', amount: 69 }));
     expect(e.hp).toBe(750 - 15 - 69);
-    expect(e.statuses.some((s) => s.id === 'burn' || s.id === 'explosion')).toBe(false);
+    expect(e.statuses.some((s) => s.id === 'explosion')).toBe(false);
+    // Ignite's 2nd stack, rolled on its own after the Explosion, starts a new Burn.
+    expect(e.statuses.find((s) => s.id === 'burn')?.stacks).toBe(1);
     // Shields absorb it too.
     const b = duelOf(['ignite']);
     b.e.statuses.push({ id: 'burn', name: 'Burn', debuff: true, stacks: 2, amount: 0, turns: Infinity, tick: 'end' });

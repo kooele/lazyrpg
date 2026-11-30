@@ -228,6 +228,9 @@ export interface StatusDef {
   thisTurnOnly?: boolean;
   /** Basic attacks cost no AP and ignore their cooldown, one stack per attack (In the Zone). */
   freeBasicAttacks?: boolean;
+  /** Each free basic attack this status pays for deals this share less than the one before it that turn (Serial: 0.2
+   *  = 80%, 60%...); none is gained once it would deal nothing. */
+  freeAttackFalloff?: number;
   /** While the unit has it, a turn-ending skill leaves its turn open for free actions (Serial's extra basic attack). */
   keepsTurn?: boolean;
   /** Leaves a zone on the unit's tile when applied (Explosion: Burning Ground), from the applier's stats. */

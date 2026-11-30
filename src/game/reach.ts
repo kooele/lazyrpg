@@ -1,13 +1,13 @@
 // Pure helpers for what a skill can reach, independent of a battle. Used by the
 // battle rules and by the UI's tile diagrams.
-import { hasTag } from '../data/content';
+import { hasTag, usesWeaponReach } from '../data/content';
 import type { LosRule, SkillDef } from '../data/types';
 import { EPS, MOVEMENT_PER_TILE, dist, withinRange, type Point } from './grid';
 
 export interface ReachContext {
   /** The user's current Movement (for 'movement' skills). */
   movement: number;
-  /** The user's weapon basic attack (for 'weapon' skills). */
+  /** The user's weapon basic attack (for 'weapon' skills that take their reach from it, see usesWeaponReach). */
   basic: SkillDef;
   /** The weapon mode with a tag (Circle Swing always swings a bow in its 'melee' mode). */
   basicMode?: (tag: string) => SkillDef | undefined;
@@ -21,16 +21,16 @@ function basicFor(s: SkillDef, ctx: ReachContext): SkillDef {
 export function rangeFor(s: SkillDef, ctx: ReachContext): number {
   // Movement is in points (grass = 4 per tile); convert to tiles.
   if (hasTag(s, 'movement') || hasTag(s, 'leap')) return Math.floor(((s.rangeScale ?? 1) * ctx.movement) / MOVEMENT_PER_TILE);
-  if (hasTag(s, 'weapon')) return basicFor(s, ctx).range;
+  if (usesWeaponReach(s)) return basicFor(s, ctx).range;
   return s.range;
 }
 
 export function minRangeFor(s: SkillDef, ctx: ReachContext): number {
-  return hasTag(s, 'weapon') ? basicFor(s, ctx).minRange : s.minRange;
+  return usesWeaponReach(s) ? basicFor(s, ctx).minRange : s.minRange;
 }
 
 export function losFor(s: SkillDef, ctx: ReachContext): LosRule | undefined {
-  return hasTag(s, 'weapon') ? basicFor(s, ctx).los : s.los;
+  return usesWeaponReach(s) ? basicFor(s, ctx).los : s.los;
 }
 
 /**

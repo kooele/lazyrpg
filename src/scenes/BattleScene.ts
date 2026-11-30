@@ -105,7 +105,7 @@ export class BattleScene extends Phaser.Scene {
    * A two-step skill's first pick is made and it waits for the second: Sonic Boom's push direction (a tile next to
    * the target) or Blitz's second target. `options` are the tiles that can be clicked.
    */
-  private pending: { tile: Point; kind: 'push' | 'followUp'; options: Point[] } | null = null;
+  private pending: { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[] } | null = null;
   /** Skill whose range is previewed while hovering its button. */
   private previewAction: SkillDef | null = null;
   /**
@@ -1114,7 +1114,8 @@ export class BattleScene extends Phaser.Scene {
           this.pending = second;
           this.drawOverlay();
           this.showInfo(second.kind === 'push' ? `${action.name}: click a tile next to the target to push it that way (right-click / Esc to go back).`
-            : `${action.name}: click a second enemy to dash at (right-click / Esc to go back).`);
+            : second.kind === 'land' ? `${action.name}: click a tile next to the target to appear on (right-click / Esc to go back).`
+              : `${action.name}: click a second enemy to dash at (right-click / Esc to go back).`);
           return;
         }
         void this.useSkill(u, action, tile);
@@ -1144,10 +1145,11 @@ export class BattleScene extends Phaser.Scene {
 
   /**
    * A two-step skill's second pick after aiming at `tile`, or null to use it at once: Sonic Boom's push direction
-   * (the 8 tiles around the target), or Blitz's second target (enemies it can reach from where it lands; none = no
-   * second strike, so it goes at once).
+   * (the 8 tiles around the target), Blitz's second target (enemies it can reach from where it lands; none = no
+   * second strike, so it goes at once), or where Flicker Strike appears (the free tiles around the target; only one =
+   * no choice, so it goes at once).
    */
-  private secondPick(u: Unit, s: SkillDef, tile: Point, from: Point = u): { tile: Point; kind: 'push' | 'followUp'; options: Point[] } | null {
+  private secondPick(u: Unit, s: SkillDef, tile: Point, from: Point = u): { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[] } | null {
     const b = this.battle;
     const used = b.skillFor(u, s);
     const target = b.targetsOf(u, used, tile, from)[0];
@@ -1156,6 +1158,10 @@ export class BattleScene extends Phaser.Scene {
       const options = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ x: tile.x + dx, y: tile.y + dy })))
         .filter((p) => (p.x !== tile.x || p.y !== tile.y) && p.x >= 0 && p.y >= 0 && p.x < b.map.width && p.y < b.map.height);
       return { tile, kind: 'push', options };
+    }
+    if (used.charge && used.teleport) {
+      const options = b.teleportLandings(u, tile, from);
+      return options.length > 1 ? { tile, kind: 'land', options } : null;
     }
     if (used.followUp) {
       const land = b.chargeDestination(u, tile, from, used);
@@ -1342,7 +1348,8 @@ export class BattleScene extends Phaser.Scene {
       const t = b.unitAt(this.pending.tile.x, this.pending.tile.y);
       const what = this.pending.kind === 'push'
         ? (t ? `→ Push ${t.character.name} ${b.pushPath(t, { x: Math.sign(tile.x - t.x), y: Math.sign(tile.y - t.y) }, b.skillFor(u, this.action).push ?? 0).length} Tile(s) This Way` : '')
-        : (shownTarget(b, tile) ? `→ Then Dash at ${shownTarget(b, tile)!.character.name}` : '');
+        : this.pending.kind === 'land' ? '→ Appear Here, Then Strike'
+          : (shownTarget(b, tile) ? `→ Then Dash at ${shownTarget(b, tile)!.character.name}` : '');
       info = pick ? `${what}\n${info}` : `Pick a highlighted tile (right-click / Esc to go back).\n${info}`;
     } else if (this.mode === 'target' && this.action && u) {
       const from = this.aimFrom(u);
@@ -1401,7 +1408,9 @@ export class BattleScene extends Phaser.Scene {
     s = b.skillFor(u, s);
     const lines: string[] = [];
     const ap = b.apCost(u, s);
-    if (ap !== s.ap) lines.push(`→ Costs ${ap === 0 ? 'No AP' : `${ap} AP`} (${ap === 0 ? 'In the Zone' : 'Quick Cast'})`);
+    const free = b.freeAttack(u, s);
+    if (ap !== s.ap) lines.push(`→ Costs ${ap === 0 ? 'No AP' : `${ap} AP`} (${free ? free.name : 'Quick Cast'})`);
+    if (free && free.scale !== 1) lines.push(`→ Extra Attack: ${Math.round(free.scale * 100)}% Damage`);
     if (hasTag(s, 'disengage') && b.opponentOf(u)) lines.push(`→ Breaks Away from ${b.opponentOf(u)!.character.name} (no free attack)`);
     for (const a of s.selfStatus ?? []) lines.push(`→ You: ${STATUSES[a.status].name} (${STATUSES[a.status].description})`);
     if (s.teleport && !s.charge) return [...lines, '→ Teleport Here'].join('\n');
@@ -1438,7 +1447,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const behind = b.pierceVictim(u, s, tile, from);
     if (behind) {
-      const dmg = (b.basicAttack(u).hits ?? []).reduce((a, h) => a + b.hitDamage(u, behind, { pAtk: (h.pAtk ?? 0) * (s.pierce ?? 0), mAtk: (h.mAtk ?? 0) * (s.pierce ?? 0) }, false, s.pPenPct ?? 0), 0);
+      const dmg = b.previewPierce(u, SKILLS[s.id], behind);
       lines.push(`→ Behind: ${behind.character.name}${behind.team === u.team ? ' (ALLY!)' : ''}: ${dmg} dmg`);
     }
     if (s.spreadFire) {
