@@ -171,12 +171,12 @@
     "startingPerLevel": 50,
     "startingSpread": [0.4, 1.6],
     "tiers": [
-      { "name": "Destitute", "below": 60, "food": "poor", "lodging": "outside", "demand": 0.75 },
-      { "name": "Poor", "below": 250, "food": "poor", "lodging": "standard", "demand": 0.88 },
-      { "name": "Getting By", "below": 800, "food": "common", "lodging": "standard", "demand": 1 },
-      { "name": "Comfortable", "below": 2000, "food": "fine", "lodging": "standard", "demand": 1.05 },
-      { "name": "Well Off", "below": 5000, "food": "fine", "lodging": "highEnd", "demand": 1.1 },
-      { "name": "Rich", "food": "luxury", "lodging": "luxury", "demand": 1.2 }
+      { "name": "Destitute", "below": 60, "food": "poor", "lodging": "outside", "demand": 0.7 },
+      { "name": "Poor", "below": 250, "food": "poor", "lodging": "standard", "demand": 0.85 },
+      { "name": "Getting By", "below": 800, "food": "common", "lodging": "standard", "demand": 0.95 },
+      { "name": "Comfortable", "below": 2000, "food": "fine", "lodging": "standard", "demand": 1 },
+      { "name": "Well Off", "below": 5000, "food": "fine", "lodging": "highEnd", "demand": 1 },
+      { "name": "Rich", "food": "luxury", "lodging": "luxury", "demand": 1 }
     ]
   },
   "hiring": {

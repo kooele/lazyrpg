@@ -475,7 +475,7 @@ describe('contracts', () => {
 
   it('the poor ask for less', () => {
     const poor = companionExpectations(10, 1, 2, 0, 1, 0, 0.75);
-    const rich = companionExpectations(10, 1, 2, 0, 1, 0, 1.2);
+    const rich = companionExpectations(10, 1, 2, 0, 1, 0, 1);
     expect(poor.pay).toBeCloseTo(companionExpectations(10, 1, 2).pay * 0.75);
     expect(poor.cutPct).toBeLessThan(rich.cutPct);
   });

@@ -167,7 +167,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `• Base pay: about ${n(K.worthPerLevel * K.wageShare)} × level × talent gold a week\n`
     + `• Loot cut: about ${K.cutPct}% of each quest reward, at any level (rewards already grow with level)\n\n`
     + `Both go up with greed and with longer terms (${K.terms.map((w) => `${w} weeks ×${K.termDemand[String(w)]}`).join(', ')}): adventurers level up and get more expensive, so a long contract leaves them underpaid for longer.\n\n`
-    + `Both also follow their wealth: the poor are desperate for work and settle for less, the rich ask more (${G.wealth.tiers.map((t) => `${t.name} ×${t.demand}`).join(', ')}). A new offer starts at a ${K.openingCutPct}% cut.`);
+    + `Both also follow their wealth: the poor are desperate for work and settle for less (${G.wealth.tiers.map((t) => `${t.name} ×${t.demand}`).join(', ')}). A new offer starts at a ${K.openingCutPct}% cut.`);
   add('Party Members', 'Party Members',
     `A Party Member is a contract member for good: no term, no renewals. They take the least pay and cut anyone at their level would (as if they were Modest, at relationship 100, with no renown premium), adjusted as they level.\n\n`
     + `A contract member (Manage Party) or someone in the guild hall with a relationship agrees once their relationship reaches ${G.partyMember.relationshipBase}, less ${G.partyMember.perDoubling} for every doubling of your renown over what's expected at their level (more when you have less), plus ${G.partyMember.greedWeight} × (greed − 1). Above 100, they won't yet.\n\n`
