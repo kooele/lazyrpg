@@ -61,7 +61,7 @@
   },
 
   "tags": {
-    "melee": { "name": "Melee", "description": "Close-range attack. No line of sight needed. A weapon with modes (the Bow) always strikes in its Melee mode, and a ready Hand Bow isn't fired." },
+    "melee": { "name": "Melee", "description": "Close-range attack. No line of sight needed." },
     "engage": { "name": "Engage", "description": "On hit, you and the target become engaged (unless the target is already engaged). Engaged units can't move (but can Charge each other), can only attack each other (area attacks just need to hit the opponent), and can only heal or cleanse themselves. Breaking away (disengaging, or being knocked back) gives the opponent a free basic attack." },
     "projectile": { "name": "Projectile", "description": "Needs a clear line to the target: line of sight (rocks block) or line of fire (rocks and units block)." },
     "indirect": { "name": "Indirect", "description": "Arcs over obstacles. No line of sight needed." },
@@ -126,7 +126,7 @@
     },
     "shield_slam": {
       "name": "Shield Slam", "description": "Slam an enemy within your weapon's range with your shield.",
-      "tags": ["melee", "engage", "physical"],
+      "tags": ["weapon", "melee", "engage", "physical"],
       "target": "unit", "affects": "enemy", "range": 1.5, "weaponRange": 1, "minRange": 1, "cooldown": 2, "mana": 30,
       "hits": [{ "pAtk": 0.6, "def": 1.2 }]
     },
@@ -370,7 +370,7 @@
     },
     "charge": {
       "name": "Charge", "description": "Dash next to an enemy and strike it.",
-      "tags": ["movement", "weapon", "melee", "physical", "engage"],
+      "tags": ["movement", "weapon", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30,
       "hits": [{ "pAtk": 0.6 }], "charge": true
     },
@@ -382,7 +382,7 @@
     },
     "blitz": {
       "name": "Blitz", "description": "Dash in and strike an enemy, then break away for free and dash at another one. No second strike if no other enemy can be reached.",
-      "tags": ["weapon", "melee", "physical", "engage"],
+      "tags": ["weapon", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "mana": 50, "level": 5,
       "hits": [{ "pAtk": 1 }], "charge": true, "followUp": true
     },
@@ -394,7 +394,7 @@
     },
     "fighting_spirit": {
       "name": "Fighting Spirit", "description": "Whenever you become engaged with an enemy (whoever started it), you hit them with a free basic attack at 50% damage.",
-      "tags": ["passive", "weapon", "melee"],
+      "tags": ["passive", "weapon"],
       "target": "passive", "affects": "enemy", "range": 0
     },
     "kick": {
@@ -423,7 +423,7 @@
     },
     "tooth_for_tooth": {
       "name": "Tooth for Tooth", "description": "When the enemy you're engaged with attacks you, you hit back with a free basic attack at 50% damage.",
-      "tags": ["passive", "weapon", "melee"],
+      "tags": ["passive", "weapon"],
       "target": "passive", "affects": "enemy", "range": 0
     },
     "shadow_step": {
@@ -440,7 +440,7 @@
     },
     "flicker_strike": {
       "name": "Flicker Strike", "description": "Teleport to a tile of your choice next to an enemy and strike it, leaving you an action.",
-      "tags": ["teleport", "weapon", "melee", "physical"],
+      "tags": ["teleport", "weapon", "physical"],
       "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 40, "level": 3,
       "hits": [{ "pAtk": 0.6 }], "charge": true, "teleport": true
     },
@@ -463,7 +463,7 @@
     },
     "life_risking_strike": {
       "name": "Life-Risking Strike", "description": "Drop your guard for a devastating strike. If the enemy survives, the blow hurts you too.",
-      "tags": ["weapon", "melee", "physical", "engage"],
+      "tags": ["weapon", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 4, "mana": 40, "level": 5,
       "selfStatus": [{ "status": "exposed", "turns": 1 }],
       "hits": [{ "pAtk": 2.5 }], "pPenPct": 25, "recoilIfSurvives": { "pAtk": 1 }
@@ -500,13 +500,13 @@
     },
     "circle_swing": {
       "name": "Circle Swing", "description": "Swing at every unit next to you, allies included, and knock them back.",
-      "tags": ["weapon", "area", "knockback"],
+      "tags": ["weapon", "melee", "area", "knockback"],
       "target": "self", "affects": "any", "range": 0, "minRange": 0, "cooldown": 4, "mana": 50,
       "basicAttack": 1, "basicMode": "melee", "knockback": 1
     },
     "circle_swing_spear": {
       "name": "Circle Swing (Spear)", "description": "Sweep the spear around you at a shorter reach but with more force, hitting every unit in reach, allies included, and knocking them back.",
-      "tags": ["weapon", "area", "knockback"],
+      "tags": ["weapon", "melee", "area", "knockback"],
       "target": "self", "affects": "any", "range": 0, "minRange": 0, "cooldown": 4, "mana": 50, "weaponRangeBonus": -0.5,
       "basicAttack": 1, "basicAttackDamage": [1.25], "basicMode": "melee", "knockback": 1
     },

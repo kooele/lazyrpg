@@ -578,11 +578,11 @@ export class Battle {
   }
 
   /**
-   * Would this attack (as listed) fire a ready weapon swap (Hand Bow)? Weapon attacks do, except 'melee' strikes of
-   * their own (Charge, Backstab: they stay in close); the basic attack itself always can.
+   * Would this attack (as listed) fire a ready weapon swap (Hand Bow)? The basic attack and the Weapon skills that swing
+   * it (Quick Attack, Power Strike) do. Weapon strikes with hits of their own (Charge, Backstab) stay as they are.
    */
   private firesWeaponSwap(u: Unit, s: SkillDef): boolean {
-    return this.isWeaponAttack(u, s) && (this.isBasic(u, s) || !hasTag(s, 'melee'));
+    return this.isBasic(u, s) || (this.isWeaponAttack(u, s) && s.basicAttack !== undefined);
   }
 
   /** The weapon swap was fired: it switches off, and its skill's cooldown starts (cooldownWhenSpent). */
@@ -730,11 +730,10 @@ export class Battle {
    * A free basic attack at `scale` of its damage (opportunity attacks; counters at half): its hits and weapon
    * on-hit effects, scaled alike. A ready Hand Bow fires (projectile, its P.Pen) and is spent, like any attack.
    */
-  private freeBasic(attacker: Unit, victim: Unit, cause: DamageCause, scale: number, melee = false): BattleEvent[] {
+  private freeBasic(attacker: Unit, victim: Unit, cause: DamageCause, scale: number): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
-    // A 'melee' counter (Fighting Spirit, Tooth for Tooth) swings a bow in its Melee mode, and never fires a Hand Bow.
-    const basic = melee ? this.meleeBasic(attacker) : this.basicAttack(attacker);
-    const swap = !melee && !!this.weaponSwap(attacker);
+    const basic = this.basicAttack(attacker);
+    const swap = !!this.weaponSwap(attacker);
     const projectile = isProjectile(basic);
     const events: BattleEvent[] = [];
     for (const part of scaleHits(basic.hits ?? [], scale)) {
@@ -744,14 +743,6 @@ export class Battle {
     events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits) * scale));
     if (swap) this.spendWeaponSwap(attacker);
     return events;
-  }
-
-  /** The basic attack in close: a bow's Melee mode, and never a Hand Bow shot. */
-  private meleeBasic(u: Unit): SkillDef {
-    const raw = this.rawBasic(u);
-    const modes = raw.modes;
-    const melee = modes ? modes.findIndex((m) => hasTag(SKILLS[m], 'melee')) : -1;
-    return resolveWeaponSkill(raw, weaponOf(u.character), melee >= 0 ? melee : this.activeMode(u));
   }
 
   /**
@@ -1846,6 +1837,23 @@ export class Battle {
     return out;
   }
 
+  /**
+   * Predicted damage of a follow-through (Power Strike's `pierce`) on `behind`: its share of the basic attack plus the
+   * weapon enchantments the attacker can still pay for after the main target's (`skill` as listed).
+   */
+  previewPierce(attacker: Unit, skill: SkillDef, behind: Unit): number {
+    const used = this.skillFor(attacker, skill);
+    if (!used.pierce) return 0;
+    const basic = this.basicAttack(attacker);
+    const parts = [...scaleHits(basic.hits ?? [], used.pierce)]; // a copy: at 100% scaleHits hands back the skill's own list
+    if (this.isWeaponAttack(attacker, skill)) {
+      const main = this.swingDamages(used);
+      const reserved = this.skillMana(attacker, skill);
+      parts.push(...this.procParts(attacker, [...main, swingModifier(basic.hits) * used.pierce], reserved).slice(this.procParts(attacker, main, reserved).length));
+    }
+    return parts.reduce((a, part) => a + this.hitDamage(attacker, behind, part, isProjectile(used), used.pPenPct ?? 0), 0);
+  }
+
   /** What the user would take from the skill's recoil (with its own self statuses, e.g. Exposed, applied). */
   recoilDamage(u: Unit, s: SkillDef): number {
     if (!s.recoilIfSurvives) return 0;
@@ -2251,10 +2259,13 @@ export class Battle {
     const unitsHit = targets.filter((t) => t !== u).length;
     if (perHit && unitsHit && u.alive) events.push(...this.applyStatus(u, u, perHit.status, perHit.turns, unitsHit, true));
     if (pierced && pierced.alive && used.pierce) {
-      for (const part of scaleHits(this.basicAttack(u).hits ?? [], used.pierce)) {
+      const basic = this.basicAttack(u);
+      for (const part of scaleHits(basic.hits ?? [], used.pierce)) {
         if (!pierced.alive) break;
         events.push(...this.dealHit(u, pierced, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
       }
+      // Weapon enchantments (Arcane Weapon) carry through too, scaled like the follow-through's damage.
+      if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', isProjectile(used), swingModifier(basic.hits) * used.pierce));
     }
     // Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
@@ -2408,7 +2419,7 @@ export class Battle {
         if (!u.alive) u.acted = true;
       }
       if (!t.alive) continue;
-      if (wasEngaged && hits.length && u.alive && this.hasPassive(t, 'tooth_for_tooth')) events.push(...this.counter(t, u, 'tooth_for_tooth'));
+      if (wasEngaged && hits.length && u.alive && this.hasPassive(t, 'tooth_for_tooth')) events.push(...this.counter(t, u, 'Tooth for Tooth'));
       if (!t.alive || !u.alive) continue;
       // Engage (stealEngagement): an enemy engaged with someone else is pulled out of that engagement (no opportunity
       // attack: it didn't break away) and engages the user instead.
@@ -2474,7 +2485,7 @@ export class Battle {
     this.engage(a, b);
     const events: BattleEvent[] = [{ type: 'engage', source: a.uid, target: b.uid }];
     for (const [x, y] of [[a, b], [b, a]] as const) {
-      if (x.alive && y.alive && this.hasPassive(x, 'fighting_spirit')) events.push(...this.counter(x, y, 'fighting_spirit'));
+      if (x.alive && y.alive && this.hasPassive(x, 'fighting_spirit')) events.push(...this.counter(x, y, 'Fighting Spirit'));
     }
     return events;
   }
@@ -2483,10 +2494,9 @@ export class Battle {
    * A passive's free basic attack at half damage (Fighting Spirit, Tooth for Tooth), with weapon on-hit effects. It
    * ignores range, and never sets off another counter.
    */
-  private counter(attacker: Unit, victim: Unit, passiveId: string): BattleEvent[] {
+  private counter(attacker: Unit, victim: Unit, name: string): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
-    const passive = SKILLS[passiveId];
-    return [{ type: 'counter', source: attacker.uid, target: victim.uid, name: passive.name }, ...this.freeBasic(attacker, victim, 'counter', 0.5, hasTag(passive, 'melee'))];
+    return [{ type: 'counter', source: attacker.uid, target: victim.uid, name }, ...this.freeBasic(attacker, victim, 'counter', 0.5)];
   }
 
   /**

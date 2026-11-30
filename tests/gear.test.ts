@@ -255,14 +255,14 @@ describe('weapon skills', () => {
     expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5);
   });
 
-  it('the first attack after readying the Hand Bow uses it up, opportunity attacks included; melee counters (Fighting Spirit, Tooth for Tooth) leave it ready', () => {
+  it('the first attack after readying the Hand Bow uses it up, free ones included (Fighting Spirit, Tooth for Tooth, opportunity attacks)', () => {
     const counterer = (passive: string) => {
       const c = kit('dagger');
       c.level = 5;
       c.skillIds = ['swap_crossbow', passive];
       return c;
     };
-    // Fighting Spirit on its own turn: it engages; the free hit is a melee swing, so the crossbow stays ready.
+    // Fighting Spirit on its own turn: it engages, the free hit is the crossbow shot, and the swap is spent.
     {
       const u = makeUnit(counterer('fighting_spirit'), 'player', { x: 3, y: 3 });
       const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
@@ -270,10 +270,10 @@ describe('weapon skills', () => {
       battle.perform(u, 'swap_crossbow', u);
       u.engagedWith = null;
       (battle as unknown as { engagePair(a: Unit, b: Unit): unknown }).engagePair(e, u);
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
-      expect(u.cooldowns.swap_crossbow ?? 0).toBe(0);
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
+      expect(u.cooldowns.swap_crossbow).toBe(3);
     }
-    // Tooth for Tooth: the engaged opponent attacks; the answer is a melee swing, so the crossbow stays ready.
+    // Tooth for Tooth: the engaged opponent attacks; the answer fires the ready crossbow and spends it.
     {
       const u = makeUnit(counterer('tooth_for_tooth'), 'player', { x: 3, y: 3 });
       const e = makeUnit(kit('sword_shield', ''), 'enemy', { x: 4, y: 3 });
@@ -285,8 +285,8 @@ describe('weapon skills', () => {
       battle.endPhase();
       const ev = battle.perform(e, 'basic_attack', u);
       expect(ev).toContainEqual(expect.objectContaining({ type: 'counter', name: 'Tooth for Tooth' }));
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
-      expect(u.cooldowns.swap_crossbow ?? 0).toBe(0);
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
+      expect(u.cooldowns.swap_crossbow).toBe(3);
     }
     // Opportunity attack: the foe breaks away, the shot fires and the swap is spent.
     {

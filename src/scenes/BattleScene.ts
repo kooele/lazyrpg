@@ -1447,7 +1447,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const behind = b.pierceVictim(u, s, tile, from);
     if (behind) {
-      const dmg = (b.basicAttack(u).hits ?? []).reduce((a, h) => a + b.hitDamage(u, behind, { pAtk: (h.pAtk ?? 0) * (s.pierce ?? 0), mAtk: (h.mAtk ?? 0) * (s.pierce ?? 0) }, false, s.pPenPct ?? 0), 0);
+      const dmg = b.previewPierce(u, SKILLS[s.id], behind);
       lines.push(`→ Behind: ${behind.character.name}${behind.team === u.team ? ' (ALLY!)' : ''}: ${dmg} dmg`);
     }
     if (s.spreadFire) {

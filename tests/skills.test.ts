@@ -630,10 +630,13 @@ describe('Assassin', () => {
     expect(b.units[0]).toMatchObject({ x: 3, y: 3 });
   });
 
-  it('Weapon + Melee strikes (Charge, Blitz, Flicker Strike, Backstab, Life-Risking Strike) keep their own range, carry enchantments, and never fire a Hand Bow', () => {
-    for (const id of ['charge', 'blitz', 'flicker_strike', 'backstab', 'life_risking_strike', 'fighting_spirit', 'tooth_for_tooth']) {
-      expect(SKILLS[id].tags, id).toEqual(expect.arrayContaining(['weapon', 'melee']));
+  it('Weapon strikes with their own hits (Charge, Blitz, Flicker Strike, Backstab, Life-Risking Strike, Shield Slam) keep their own range, carry enchantments, and never fire a Hand Bow', () => {
+    for (const id of ['charge', 'blitz', 'flicker_strike', 'backstab', 'life_risking_strike', 'shield_slam', 'fighting_spirit', 'tooth_for_tooth']) {
+      expect(SKILLS[id].tags, id).toContain('weapon');
     }
+    for (const id of ['charge', 'blitz', 'flicker_strike', 'life_risking_strike', 'fighting_spirit', 'tooth_for_tooth']) expect(SKILLS[id].tags, id).not.toContain('melee');
+    for (const id of ['backstab', 'shield_slam', 'circle_swing', 'circle_swing_spear']) expect(SKILLS[id].tags, id).toContain('melee');
+    expect(SKILLS.sucker_punch.tags).not.toContain('weapon');
     // A longbow user's Flicker Strike still reaches 3 tiles (not the bow's range), and Arcane Weapon adds 50% x 60%.
     const { battle, units: [a, e] } = setup([
       { c: hero('longbow', ['arcane_weapon', 'flicker_strike'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
@@ -644,7 +647,7 @@ describe('Assassin', () => {
     const mAtk = battle.stat(a, 'mAtk');
     const events = battle.perform(a, 'flicker_strike', e);
     expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.3 * mAtk)]);
-    // Charge with the Hand Bow ready: still a dash and a melee strike that engages; the crossbow stays ready.
+    // Charge with the Hand Bow ready: still a dash and a strike that engages; the crossbow stays ready.
     const d = setup([
       { c: hero('dagger', ['swap_crossbow', 'charge'], 'D', 5), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
@@ -655,6 +658,24 @@ describe('Assassin', () => {
     d.battle.perform(dagger, 'charge', foe);
     expect(dagger.engagedWith).toBe(foe.uid);
     expect(d.battle.isToggledOn(dagger, 'hand_crossbow')).toBe(true);
+  });
+
+  it("Power Strike's follow-through carries the enchantment too, scaled like its damage (and previewed)", () => {
+    const { battle, units: [a, e, behind] } = setup([
+      { c: hero('sword_shield', ['arcane_weapon', 'power_strike'], 'A', 4), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
+    ]);
+    battle.perform(a, 'arcane_weapon', a);
+    const mAtk = battle.stat(a, 'mAtk');
+    const preview = battle.previewPierce(a, SKILLS.power_strike, behind);
+    const mp = a.mp;
+    const events = battle.perform(a, 'power_strike', e);
+    const magical = (t: Unit) => events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical' && ev.target === t.uid).map((ev) => ev.type === 'damage' && ev.amount);
+    expect(magical(e)).toEqual([Math.round(0.75 * mAtk)]); // 50% x 150%
+    expect(magical(behind)).toEqual([Math.round(0.5 * mAtk)]); // 50% x 100%
+    expect(damageTo(events, behind)).toBe(preview);
+    expect(mp - a.mp).toBe(50 + 15 + 10); // the skill, then 15 and 10 mana for the two procs
   });
 
   it('Ignite and Freeze put 2 stacks, each rolling Resist on its own', () => {
