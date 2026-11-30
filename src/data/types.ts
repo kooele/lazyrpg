@@ -226,6 +226,8 @@ export interface StatusDef {
   thisTurnOnly?: boolean;
   /** Basic attacks cost no AP and ignore their cooldown, one stack per attack (In the Zone). */
   freeBasicAttacks?: boolean;
+  /** While the unit has it, a turn-ending skill leaves its turn open for free actions (Serial's extra basic attack). */
+  keepsTurn?: boolean;
   /** Leaves a zone on the unit's tile when applied (Explosion: Burning Ground), from the applier's stats. */
   zone?: ZoneDef;
   /** Mana each weapon attack's extra hit costs; without it the status switches off. */
@@ -415,6 +417,26 @@ export interface SkillDef {
   selfStatusPerUnitHit?: { status: string; turns: number };
   /** Passives: extra Vision while Stealthed (Scout). */
   stealthVision?: number;
+  /** Engage skills: may target a unit engaged with someone else, taking over that engagement (Engage). */
+  stealEngagement?: boolean;
+  /** After the hit, jump to the nearest other enemy within `range` of the last unit hit; each jump does `falloff` less of the full damage, stopping before one that would do none (Flux). */
+  bounce?: { range: number; falloff: number };
+  /** Passives: extra Movement while Stealthed (Scout). */
+  stealthMovement?: number;
+  /** Passives: share of missing mana regained at the start of each of the unit's turns (Mana Core). */
+  manaRegenMissing?: number;
+  /** Passives: statuses the unit gets on each kill (turns 0 = the rest of the battle). Never resisted. */
+  onKillStatus?: { status: string; turns: number; stacks?: number }[];
+  /** Passives: share of missing Health and mana regained on each kill (Berserk). */
+  onKillRestoreMissing?: number;
+  /** Passives: extra share added to every mana cost the unit pays (Mana Burn: 0.5 = +50%). */
+  manaCostPct?: number;
+  /** Passives: lasting stat changes as fractions (Mana Burn: +25% M.Atk). */
+  statPct?: Partial<Stats>;
+  /** Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5). */
+  injuryRatio?: number;
+  /** Passives: +this share of Defense per share of missing HP (Iron Will: 1 = +1% per 1%). */
+  defensePerMissingHp?: number; // + this share of base Defense (stats) per share of missing HP, flat
   /** For target 'ground' without a zone: the tiles it hits around the aimed tile ('cross' = the tile and its 4 neighbours). */
   shape?: 'cross';
   /** Damage multiplier against units with a unit tag (Smite: x1.5 against Evil). */
@@ -587,6 +609,8 @@ export interface Character {
   ownGear?: { weapon?: Gear; armor?: Gear };
   /** Skills picked from the skill trees (weapon skills are always available). */
   skillIds: string[];
+  /** Adventurers: passive skills picked on the Passives tab, one per slot (a slot opens at each of passives.levels). */
+  passiveIds?: string[];
   appearance: Appearance;
   /** Adventurers: talent grade per growing stat (rolled at creation). Missing = C (100% growth). */
   talents?: Talents;

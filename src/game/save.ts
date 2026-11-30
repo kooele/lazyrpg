@@ -1,5 +1,5 @@
 // Save / load. Saves are pretty-printed JSON so players can read (and edit!) them.
-import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, WEAPON_TYPES, skillPointsForLevel, maxBodyRank } from '../data/content';
+import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, WEAPON_TYPES, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import {
@@ -218,6 +218,23 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
     armor = validateGear(r.armor, `${path}.armor`, 'armor');
   }
   const skills = arr(skillIds, `${path}.skillIds`);
+  const passives: string[] = [];
+  if (r.passiveIds !== undefined) {
+    for (const s of arr(r.passiveIds, `${path}.passiveIds`)) {
+      if (typeof s !== 'string' || !PASSIVE_SKILLS.includes(s)) bad(`${path}.passiveIds`, `contains "${String(s)}", which is not a passive skill (allowed: ${PASSIVE_SKILLS.join(', ')})`);
+      if (passives.includes(s as string)) bad(`${path}.passiveIds`, 'contains duplicates');
+      passives.push(s as string);
+    }
+  }
+  // Older saves learned passives in the skill trees: they move to the Passives tab (keeping their skill point) while
+  // there are slots for them; the rest are unlearned, refunding the point.
+  for (let i = skills.length - 1; i >= 0; i--) {
+    const s = skills[i];
+    if (typeof s !== 'string' || !PASSIVE_SKILLS.includes(s)) continue;
+    skills.splice(i, 1);
+    if (!passives.includes(s)) passives.unshift(s);
+  }
+  passives.splice(passiveSlotsForLevel(level as number));
   for (const s of skills) {
     if (typeof s !== 'string' || !SKILLS[s]) bad(`${path}.skillIds`, `contains unknown skill "${String(s)}"`);
     if (!TREE_SKILLS.includes(s as string)) {
@@ -229,8 +246,24 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
   skills.splice(0, skills.length, ...skills.filter((s) => SKILLS[s as string].level <= (level as number)));
   const points = skillPointsForLevel(level as number);
   const body = r.body === undefined ? undefined : validateBody(r.body, `${path}.body`);
-  const spent = skills.length + Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0);
-  if (spent > points) bad(`${path}.skillIds`, `${skills.length} skills + ${spent - skills.length} Body investments use ${spent} skill points, but level ${level} has ${points}`);
+  const bodySpent = Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0);
+  const spent = skills.length + passives.length + bodySpent;
+  // More than a level ever gave: not a save this game wrote.
+  const uncapped = (level as number) + 1;
+  if (spent > uncapped) bad(`${path}.skillIds`, `${skills.length} skills + ${passives.length} passives + ${bodySpent} Body investments use ${spent} skill points, but level ${level} has ${points}`);
+  // Over the skill point cap (levels past 25 stopped giving points after this save was made): Body investments go back
+  // first, last stat first, then tree skills and passives, last learned first.
+  let over = spent - points;
+  for (const k of (Object.keys(body ?? {}) as StatKey[]).reverse()) {
+    if (over <= 0) break;
+    const back = Math.min(body![k]!, over);
+    body![k]! -= back;
+    if (!body![k]) delete body![k];
+    over -= back;
+  }
+  if (over > 0) skills.splice(Math.max(0, skills.length - over));
+  over = skills.length + passives.length + Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0) - points;
+  if (over > 0) passives.splice(Math.max(0, passives.length - over));
   // Body ranks above the level's cap (a rule added later) are refunded.
   for (const k of Object.keys(body ?? {}) as StatKey[]) body![k] = Math.min(body![k]!, maxBodyRank(level as number));
   const a = obj(appearance, `${path}.appearance`);
@@ -250,6 +283,7 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
     appearance: { color: (a.color as string).toLowerCase(), look },
   };
   if (body && Object.keys(body).length) out.body = body;
+  if (passives.length) out.passiveIds = passives;
   if (r.ownGear !== undefined) {
     const o = obj(r.ownGear, `${path}.ownGear`);
     const own: NonNullable<Character['ownGear']> = {};

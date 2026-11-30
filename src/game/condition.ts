@@ -1,5 +1,6 @@
 // Strategic Layer condition of party members: Health (0-100, separate from battle HP) and Morale (0-100).
 // Pure logic (no Phaser).
+import { SKILLS, passiveSlotsForLevel } from '../data/content';
 import { GUILD, LODGING_QUALITY, foodQuality, isResidence, oddJobsGold, type Activity, type CityLodging, type FoodTier, type Lodging } from '../data/guild';
 import { TRAITS, type TraitDef } from '../data/traits';
 import type { Character, GameState } from '../data/types';
@@ -54,9 +55,17 @@ export interface BattleCondition {
   fell: boolean;
 }
 
-/** Health a member loses after a battle: maxHealthLoss x the share of HP lost at the worst point. */
-export function healthLoss(lowestHp: number): number {
-  return Math.round(GUILD.condition.maxHealthLoss * (1 - clamp(lowestHp, 1)));
+/**
+ * Health a member loses after a battle: maxHealthLoss x the share of HP lost at the worst point (all of it if they
+ * fell), x their injury ratio (Iron Will: half).
+ */
+export function healthLoss(lowestHp: number, fell = false, ratio = 1): number {
+  return Math.round(GUILD.condition.maxHealthLoss * (fell ? 1 : 1 - clamp(lowestHp, 1)) * ratio);
+}
+
+/** Share of battle damage that turns into lost Health afterwards: 1, or less with a passive like Iron Will (0.5). */
+export function injuryRatio(c: Character): number {
+  return (c.passiveIds ?? []).slice(0, passiveSlotsForLevel(c.level)).reduce((r, id) => r * (SKILLS[id]?.injuryRatio ?? 1), 1);
 }
 
 /** The food and night quality a member expects: slaves lodging.slaveExpectedQuality, everyone else lodging.expectedQuality. */

@@ -1,5 +1,5 @@
 // Random people for Arch City: names, looks, and ready-to-fight adventurers.
-import { ADVENTURER_GEAR, PALETTE, SKILLS, SKILL_TREES, WEAPON_TYPES, skillPointsForLevel, maxBodyRank } from '../data/content';
+import { ADVENTURER_GEAR, PALETTE, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPON_TYPES, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { gear, rollGearQuality } from './gear';
 import {
   FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
@@ -134,7 +134,10 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
   const others = SKILL_TREES.filter((t) => t.tab !== tab).flatMap((t) => t.skills).filter(open);
   const pool = [...shuffle(preferred, rng), ...shuffle(others, rng)];
   // Points: mostly skills, now and then a Body investment in a stat that suits the build.
-  const points = skillPointsForLevel(level);
+  // A random passive for each slot their level has opened (a skill point each).
+  const slots = passiveSlotsForLevel(level);
+  const passiveIds = slots ? shuffle(PASSIVE_SKILLS, rng).slice(0, slots) : [];
+  const points = skillPointsForLevel(level) - passiveIds.length;
   const skillIds: string[] = [];
   const body: BodyInvestment = {};
   const favored = bodyStats().filter((k) => (tab === 'mage' ? ['mAtk', 'mana', 'health'] : ['pAtk', 'health', 'defense']).includes(k));
@@ -160,6 +163,7 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
     weapon: opts.unarmed ? null : gear(weaponType, quality()),
     armor: opts.unarmed ? null : gear('leather', quality()),
     skillIds,
+    ...(passiveIds.length ? { passiveIds } : {}),
     appearance: { color: pick(PALETTE, rng), look },
     talents: rollTalents(rng),
     ...(Object.keys(body).length ? { body } : {}),

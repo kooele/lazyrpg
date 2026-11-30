@@ -140,7 +140,7 @@ describe('stats and content files', () => {
     expect(skillStats(SKILLS.arcane_weapon)[0].value).toBe('Toggle: Weapon attacks +50% M.Atk per hit (10 mana each)');
     expect(skillStatText(SKILLS.basic_attack)).toBe('Effect: 100% P.Atk, Engages an adjacent target\nTags: Melee, Physical\nAP: Ends Turn\nCooldown: 1 Turn');
     expect(SKILLS.bow_attack.name).toBe('Basic Attack');
-    expect(skillStats(SKILLS.engage)[0].value).toBe(SKILLS.engage.description);
+    expect(skillStats(SKILLS.engage)[0].value).toBe("Steals the target's engagement with someone else");
     expect(skillStats(SKILLS.bow_attack)[0].value).toBe("Attacks based on the bow's mode.");
     expect(skillStats(SKILLS.protection)[0].value).toBe('Defense +25% M.Atk (3 turns)');
     expect(skillStats(SKILLS.barrier)[0].value).toBe('Shield 80% M.Atk (1 turn)');
@@ -747,16 +747,32 @@ describe('engagement', () => {
     expect(e.engagedWith).toBe(a.uid);
   });
 
-  it('Engage is a free action, and does nothing once either side is engaged', () => {
+  it('Engage costs 1 AP, and does nothing once the user is engaged', () => {
     const { battle, units: [a, e] } = duel();
     a.character.skillIds = ['engage'];
-    expect(battle.usableFreeActions(a)).toContain('engage');
+    a.character.level = 3;
+    expect(SKILLS.engage).toMatchObject({ ap: 1, mana: 20, cooldown: 2, level: 3 });
     battle.perform(a, 'engage', { x: 4, y: 3 });
     expect(a.engagedWith).toBe(e.uid);
-    expect(a.ap).toBe(2); // 0 AP
-    expect(a.moved).toBe(false);
-    expect(battle.usableFreeActions(a)).not.toContain('engage'); // already engaged
+    expect(a.ap).toBe(1);
+    expect(a.moved).toBe(true);
     expect(battle.targetsOf(a, SKILLS.engage, { x: 4, y: 3 })).toEqual([]);
+  });
+
+  it('Engage steals an enemy\'s engagement with someone else (no opportunity attack)', () => {
+    const { battle, units: [a, e, , b] } = duel();
+    battle.perform(a, 'basic_attack', { x: 4, y: 3 }); // a and e engaged
+    b.character.skillIds = ['engage'];
+    b.character.level = 3;
+    battle.move(b, { x: 4, y: 4 });
+    const hp = b.hp;
+    const events = battle.perform(b, 'engage', { x: 4, y: 3 });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'disengage', source: e.uid, target: a.uid, reason: 'stolen' }));
+    expect(e.engagedWith).toBe(b.uid);
+    expect(b.engagedWith).toBe(e.uid);
+    expect(a.engagedWith).toBeNull();
+    expect(b.hp).toBe(hp);
+    expect(events.some((ev) => ev.type === 'damage')).toBe(false);
   });
 
   it('engagement does not change Defense or damage', () => {
@@ -1746,7 +1762,7 @@ describe('enemy threat (click an enemy in battle)', () => {
 
 describe('skill points and the Body tab', () => {
   it('a skill point every level: 2 at level 1, +1 per level', () => {
-    expect([1, 2, 3, 6, 10].map(skillPointsForLevel)).toEqual([2, 3, 4, 7, 11]);
+    expect([1, 2, 3, 6, 10, 25, 26, 40].map(skillPointsForLevel)).toEqual([2, 3, 4, 7, 11, 26, 26, 26]);
   });
 
   it('each Body point adds 2x the base growth, before weapon multipliers and regardless of talent', () => {
@@ -1861,7 +1877,7 @@ describe('action points, mana and Dash', () => {
 
   it('skills cost mana; without enough mana they are unusable', () => {
     expect(SKILLS.arcane_pulse.mana).toBe(60);
-    expect(SKILLS.kick).toMatchObject({ mana: 10, ap: 0 });
+    expect(SKILLS.kick).toMatchObject({ mana: 15, ap: 0 });
     const { battle, units: [a] } = setup(openMap(), [
       { c: hero('staff', ['arcane_bolt']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 1 } },
@@ -1945,15 +1961,15 @@ describe('skill bar', () => {
 
 describe('skill-sheet systems: level locks, Disengage and the new skills', () => {
   it('tree skills can need a minimum level: locked picks are dropped, NPCs only pick unlocked ones', () => {
-    const c = hero('sword_shield', ['kick', 'charge']);
+    const c = hero('sword_shield', ['kick', 'engage']);
     expect(isUnlocked(c, 'kick')).toBe(true);
-    expect(isUnlocked(c, 'charge')).toBe(false); // level 3
+    expect(isUnlocked(c, 'engage')).toBe(false); // level 3
     sanitizeLoadout(c);
     expect(c.skillIds).toEqual(['kick']);
-    const c3 = hero('sword_shield', ['kick', 'charge']);
+    const c3 = hero('sword_shield', ['kick', 'engage']);
     c3.level = 3;
     sanitizeLoadout(c3);
-    expect(c3.skillIds).toEqual(['kick', 'charge']);
+    expect(c3.skillIds).toEqual(['kick', 'engage']);
     for (let seed = 0; seed < 30; seed++) {
       for (const s of randomAdventurer(1, makeRng(seed)).skillIds) expect(SKILLS[s].level).toBe(1);
     }
@@ -1976,7 +1992,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     expect(a.engagedWith).toBe(e.uid);
     expect(e.engagedWith).toBe(a.uid);
     expect(a.acted).toBe(false);
-    expect(a.mp).toBe(a.stats.mana - 10);
+    expect(a.mp).toBe(a.stats.mana - 20);
   });
 
   it('Disengage skills work while engaged, on anyone, and end the engagement with no free attack', () => {
@@ -2786,14 +2802,14 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutal Strike,
     void e;
     // Walking: move, then the action AP on a 1-AP skill hits 0 AP and the free move lets it walk again.
     const b2 = setup(openMap(), [
-      { c: hero('sword_shield', ['hit_and_run', 'pocket_sand']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword_shield', ['hit_and_run', 'ignite']), team: 'player', at: { x: 1, y: 3 } },
       { c: tank(), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     const w = b2.units[0];
     b2.battle.perform(w, 'hit_and_run', { x: 1, y: 3 });
     b2.battle.move(w, { x: 2, y: 3 });
     expect(w.ap).toBe(1);
-    b2.battle.perform(w, 'pocket_sand', { x: 4, y: 3 }); // 1 AP: the last one
+    b2.battle.perform(w, 'ignite', { x: 4, y: 3 }); // 1 AP: the last one
     expect(w).toMatchObject({ ap: 1, bonusMove: true });
     expect(b2.battle.canMove(w)).toBe(true);
     b2.battle.move(w, { x: 1, y: 1 });

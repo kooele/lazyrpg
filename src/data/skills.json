@@ -45,6 +45,18 @@
     "cooldownWhenSpent": "Toggles: no cooldown for switching on or off; it starts when the toggle's effect is used up (Swap to Crossbow).",
     "failChance": "Statuses: each move (walk, Dash) and skill the unit uses, toggles aside, fails with this chance; its AP, mana and cooldown are still spent (Shocked).",
     "stealthVision": "Passives: extra Vision (tiles) while the unit is Stealthed (Scout).",
+    "stealthMovement": "Passives: extra Movement while the unit is Stealthed (Scout).",
+    "manaRegenMissing": "Passives: at the start of each of the unit's turns it gets back this share of its missing mana (Mana Core: 0.1 = 10%).",
+    "onKillStatus": "Passives: list of { status, turns, stacks } the unit gets each time it kills an enemy (Assassin: Stealthed, Serial: an extra basic attack, Soul Reaper: a stack of Soul Harvest). Never resisted. turns 0 = for the rest of the battle.",
+    "onKillRestoreMissing": "Passives: each time the unit kills an enemy it gets back this share of its missing Health and missing mana (Berserk: 0.25).",
+    "manaCostPct": "Passives: every mana cost the unit pays (skills, toggle upkeep, on-hit effects) goes up by this share (Mana Burn: 0.5 = +50%), rounded up.",
+    "statPct (passive)": "Passives: lasting stat changes as fractions, e.g. { \"mAtk\": 0.25 } = +25% M.Atk (Mana Burn).",
+    "injuryRatio": "Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5 = half the injury).",
+    "defensePerMissingHp": "Passives: + this share of the unit's base Defense (from its stats) per share of missing HP, as a flat bonus before percentage changes (Iron Will: 1 = +1% of base Defense per 1% missing Health).",
+    "stealEngagement": "Engage skills: the target may already be engaged with someone else; that engagement breaks and the user takes its place (Engage).",
+    "bounce": "{ range, falloff }: after the hit, the skill jumps to the nearest other enemy within range tiles of the last one hit (not one hit already). Each jump takes falloff of the full damage off (0.2: 80%, 60%, 40%, 20%), and it stops before a jump that would do none (Flux: 4 bounces).",
+    "keepsTurn": "Statuses: while the unit has it, a turn-ending skill leaves its turn open for free actions (Serial's extra basic attack).",
+    "passives": "Passive skills: picked on the Passives tab, never on the skill bar. One slot opens at each level in \"levels\"; each costs a skill point.",
     "basicSkills": "abilities every Adventurer has on top of weapon and tree skills"
   },
 
@@ -99,6 +111,8 @@
     "heroic_guard": { "name": "Heroic Guard", "debuff": false, "stacking": true, "tick": "start", "statPct": { "defense": 0.2 }, "description": "+20% Defense per stack (one per unit hit by Heroic Leap), until the start of your next turn." },
     "hit_and_run": { "name": "Hit and Run", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "refundIfUnused": true, "description": "The next time you use up your last AP this turn (a turn-ending attack included), you get a free movement action: walk, or use a Movement, Leap or Teleport skill. Engagement still holds you in place. If the turn ends without it (Wait, Overwatch or End Turn), its mana and cooldown are refunded." },
     "in_the_zone": { "name": "In the Zone", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "description": "Your basic attacks cost no AP and ignore their cooldown, one stack per attack." },
+    "serial": { "name": "Serial", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "keepsTurn": true, "description": "An extra basic attack this turn (one per stack): it costs no AP, ignores its cooldown and can be used even after a turn-ending skill. Unused stacks are lost at the end of the turn." },
+    "soul_harvest": { "name": "Soul Harvest", "debuff": false, "stacking": true, "maxStacks": 5, "tick": "end", "statPct": { "pAtk": 0.1, "mAtk": 0.1 }, "description": "+10% P.Atk and M.Atk per stack (one per kill, up to 5) for the rest of the battle." },
     "hand_crossbow": { "name": "Hand Bow", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "weaponSwap": { "range": 4 }, "description": "Your next weapon attack (Basic Attack, a Weapon skill or Overwatch) is a crossbow shot: 4 tiles of range, needs line of sight. Firing puts the crossbow back on your belt; so does the end of your turn if you haven't fired it (no cooldown)." },
     "poison": { "name": "Poison", "debuff": true, "stacking": true, "tick": "start", "damagePctMaxHpPerStack": 0.03, "description": "Lose 3% of max Health per stack at the start of each turn. Ignores Defense and shields." }
   },
@@ -184,6 +198,12 @@
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 1, "mana": 30,
       "hits": [{ "mAtk": 1 }]
     },
+    "flux": {
+      "name": "Flux", "description": "Fire a bolt of arcane flux at an enemy. It bounces on to the nearest other enemy within 2 tiles, losing 20% of its damage with each bounce, until it would do none.",
+      "tags": ["projectile", "magical"],
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 60, "level": 4,
+      "hits": [{ "mAtk": 1 }], "bounce": { "range": 2, "falloff": 0.2 }
+    },
     "arcane_pulse": {
       "name": "Arcane Pulse", "description": "Blast an enemy and knock it away.",
       "tags": ["knockback", "magical"],
@@ -205,7 +225,7 @@
     "spellblade": {
       "name": "Spellblade", "description": "Your weapon's M.Atk penalty no longer applies to you. A weapon that raises M.Atk still does.",
       "tags": ["passive"],
-      "target": "passive", "affects": "ally", "range": 0, "level": 5
+      "target": "passive", "affects": "ally", "range": 0
     },
     "quick_cast": {
       "name": "Quick Cast", "description": "Your next Mage spell this turn that would cost 2 AP or end your turn costs 1 AP instead. Use it again to cancel for a refund; it ends with your turn (refunded) if unused.",
@@ -328,7 +348,7 @@
     "soul_ignition": {
       "name": "Soul Ignition", "description": "Burn your own life force for speed and power. Use it again to switch it off; its cooldown starts when it goes off.",
       "tags": ["free", "toggle"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "cooldownAfterOff": true, "mana": 25, "level": 7,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "cooldownAfterOff": true, "mana": 25, "level": 6,
       "toggleStatus": "soul_ignition"
     },
     "smite": {
@@ -340,18 +360,18 @@
     "revelation": {
       "name": "Revelation", "description": "Reveal every enemy within 15 tiles: they show through fog of war and lose Stealth until the end of their next turn.",
       "tags": ["area", "debuff"],
-      "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 15, "ap": 2, "cooldown": 4, "mana": 60, "level": 7,
+      "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 15, "ap": 2, "cooldown": 4, "mana": 60, "level": 6,
       "applyStatus": [{ "status": "revealed", "turns": 1 }]
     },
     "engage": {
-      "name": "Engage", "description": "Engage an adjacent enemy without attacking it.",
-      "tags": ["free", "engage"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "ap": 0, "mana": 10
+      "name": "Engage", "description": "Engage an adjacent enemy without attacking it. If it is engaged with someone else, you steal the engagement.",
+      "tags": ["engage"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2, "ap": 1, "mana": 20, "level": 3, "stealEngagement": true
     },
     "charge": {
       "name": "Charge", "description": "Dash next to an enemy and strike it.",
       "tags": ["movement", "physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30, "level": 3,
+      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30,
       "hits": [{ "pAtk": 0.6 }], "charge": true
     },
     "tough_it_out": {
@@ -375,18 +395,18 @@
     "fighting_spirit": {
       "name": "Fighting Spirit", "description": "Whenever you become engaged with an enemy (whoever started it), you hit them with a free basic attack at 50% damage.",
       "tags": ["passive"],
-      "target": "passive", "affects": "enemy", "range": 0, "level": 5
+      "target": "passive", "affects": "enemy", "range": 0
     },
     "kick": {
       "name": "Kick", "description": "Kick an adjacent enemy.",
       "tags": ["physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 10, "ap": 0,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 15, "ap": 0,
       "hits": [{ "pAtk": 0.6 }]
     },
     "pocket_sand": {
       "name": "Pocket Sand", "description": "Throw sand in an enemy's eyes to blind it.",
       "tags": ["projectile", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "los": "sight", "cooldown": 3, "ap": 1, "mana": 20, "level": 3,
+      "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "los": "sight", "cooldown": 3, "ap": 0, "mana": 20, "level": 2,
       "applyStatus": [{ "status": "blind", "turns": 1 }]
     },
     "sucker_punch": {
@@ -398,19 +418,25 @@
     "brutal_strike": {
       "name": "Brutal Strike", "description": "Wind up a devastating blow on an adjacent tile. It lands at the start of your next turn on whoever stands there, friend or foe.",
       "tags": ["physical"],
-      "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 50, "level": 7,
+      "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 50, "level": 6,
       "zone": { "radius": 0, "turns": 1, "hit": { "pAtk": 2 }, "endTurnHits": 0, "delayed": true }
     },
     "tooth_for_tooth": {
       "name": "Tooth for Tooth", "description": "When the enemy you're engaged with attacks you, you hit back with a free basic attack at 50% damage.",
       "tags": ["passive"],
-      "target": "passive", "affects": "enemy", "range": 0, "level": 5
+      "target": "passive", "affects": "enemy", "range": 0
     },
     "shadow_step": {
       "name": "Shadow Step", "description": "Teleport a short distance and slip out of sight.",
       "tags": ["disengage", "teleport", "stealth"],
       "target": "emptyTile", "affects": "ally", "range": 1.5, "minRange": 1, "cooldown": 4, "ap": 1, "mana": 40,
       "teleport": true, "selfStatus": [{ "status": "stealth", "turns": 1 }]
+    },
+    "stealth": {
+      "name": "Stealth", "description": "Slip out of sight. You stay Stealthed until the start of your turn after next, or until you attack.",
+      "tags": ["stealth"],
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 4, "mana": 30,
+      "selfStatus": [{ "status": "stealth", "turns": 2 }]
     },
     "flicker_strike": {
       "name": "Flicker Strike", "description": "Teleport next to an enemy and strike it, leaving you an action.",
@@ -425,9 +451,9 @@
       "hits": [{ "pAtk": 1.5 }], "pPenPct": 25, "backstab": true
     },
     "scout": {
-      "name": "Scout", "description": "You start every battle Stealthed, and stay hidden until you first attack. While Stealthed you see 2 tiles further.",
+      "name": "Scout", "description": "You start every battle Stealthed, and stay hidden until you first attack. While Stealthed you see 2 tiles further and have +4 Movement.",
       "tags": ["passive", "stealth"],
-      "target": "passive", "affects": "ally", "range": 0, "level": 3, "stealthVision": 2
+      "target": "passive", "affects": "ally", "range": 0, "stealthVision": 2, "stealthMovement": 4
     },
     "hit_and_run": {
       "name": "Hit and Run", "description": "Strike, then slip away: the next time you use up your last AP this turn, you get a free movement action. Refunded if the turn ends without it (Wait, Overwatch or End Turn).",
@@ -469,7 +495,7 @@
     "in_the_zone": {
       "name": "In the Zone", "description": "Focus: next turn, two of your basic attacks are free.",
       "tags": [],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 2, "mana": 40, "level": 6,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 3, "mana": 40, "level": 6,
       "applyStatus": [{ "status": "in_the_zone", "turns": 2, "stacks": 2 }]
     },
     "circle_swing": {
@@ -636,11 +662,51 @@
       "tags": ["monster", "leap", "melee", "engage", "physical"],
       "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 4,
       "hits": [{ "pAtk": 1 }], "charge": true
+    },
+    "mana_core": {
+      "name": "Mana Core", "description": "At the start of each of your turns, regenerate 10% of your missing mana.",
+      "tags": ["passive"],
+      "target": "passive", "affects": "ally", "range": 0, "manaRegenMissing": 0.1
+    },
+    "assassin": {
+      "name": "Assassin", "description": "After a kill, you become Stealthed for 1 turn.",
+      "tags": ["passive", "stealth"],
+      "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "stealth", "turns": 1 }]
+    },
+    "berserk": {
+      "name": "Berserk", "description": "After a kill, regenerate 25% of your missing Health and missing mana.",
+      "tags": ["passive"],
+      "target": "passive", "affects": "ally", "range": 0, "onKillRestoreMissing": 0.25
+    },
+    "serial": {
+      "name": "Serial", "description": "After a kill on your turn, gain an extra basic attack: no AP, no cooldown, even after a turn-ending skill. Can trigger multiple times in a turn.",
+      "tags": ["passive"],
+      "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "serial", "turns": 1 }]
+    },
+    "soul_reaper": {
+      "name": "Soul Reaper", "description": "After a kill, gain 10% P.Atk and M.Atk for the rest of the battle, up to 50%.",
+      "tags": ["passive"],
+      "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "soul_harvest", "turns": 0 }]
+    },
+    "mana_burn": {
+      "name": "Mana Burn", "description": "Everything you spend mana on costs 50% more, but you gain 25% M.Atk.",
+      "tags": ["passive"],
+      "target": "passive", "affects": "ally", "range": 0, "manaCostPct": 0.5, "statPct": { "mAtk": 0.25 }
+    },
+    "iron_will": {
+      "name": "Iron Will", "description": "Injuries after a battle are halved (50% of the Health loss), and you gain 1% of your base Defense per 1% missing Health.",
+      "tags": ["passive"],
+      "target": "passive", "affects": "ally", "range": 0, "injuryRatio": 0.5, "defensePerMissingHp": 1
     }
 
   },
 
   "basicSkills": ["overwatch", "dash"],
+
+  "passives": {
+    "levels": [7, 14, 21],
+    "skills": ["fighting_spirit", "tooth_for_tooth", "scout", "spellblade", "mana_core", "assassin", "berserk", "serial", "soul_reaper", "mana_burn", "iron_will"]
+  },
 
   "skillTabs": [
     { "id": "mage", "name": "Mage" },
@@ -648,12 +714,12 @@
   ],
 
   "skillTrees": [
-    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "spellblade", "quick_cast"] },
-    { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "firestorm", "blizzard", "lightning_strike", "explosion_spell"] },
+    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "flux", "quick_cast", "explosion_spell"] },
+    { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "firestorm", "blizzard", "lightning_strike"] },
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "emergency_heal", "smite", "soul_ignition", "revelation"] },
-    { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["engage", "charge", "tough_it_out", "blitz", "heroic_leap", "fighting_spirit"] },
-    { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "sucker_punch", "tooth_for_tooth", "brutal_strike"] },
-    { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["shadow_step", "backstab", "flicker_strike", "scout", "hit_and_run", "life_risking_strike"] },
+    { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["engage", "charge", "tough_it_out", "blitz", "heroic_leap"] },
+    { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "sucker_punch", "brutal_strike"] },
+    { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["shadow_step", "stealth", "backstab", "flicker_strike", "hit_and_run", "life_risking_strike"] },
     { "id": "weapon_master", "name": "Weapon Master", "tab": "warrior", "skills": ["double_strike", "execute", "power_strike", "in_the_zone"] }
   ]
 }

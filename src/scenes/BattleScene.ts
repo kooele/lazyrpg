@@ -695,7 +695,8 @@ export class BattleScene extends Phaser.Scene {
         const quickened = !toggledOn && cost === 1 && s.ap !== 1;
         if (quickened) B.add(this.add.rectangle(x + 3, y + SLOT_H - 16, SLOT_W - 6, 13, 0x6fdc8c, 0.22).setOrigin(0).setStrokeStyle(1, 0x6fdc8c, 0.8));
         B.add(text(this, x + SLOT_W / 2, y + SLOT_H - 4, ap, { fontSize: '10px', color: quickened ? COLORS.good : COLORS.dim, fontStyle: quickened ? 'bold' : 'normal' }).setOrigin(0.5, 1));
-        if (s.mana && !toggledOn) B.add(text(this, x + SLOT_W / 2, y + 3, `${s.mana}MP`, { fontSize: '10px', color: u.mp < s.mana ? COLORS.bad : COLORS.dim }).setOrigin(0.5, 0));
+        const mana = b.skillMana(u, s);
+        if (mana && !toggledOn) B.add(text(this, x + SLOT_W / 2, y + 3, `${mana}MP`, { fontSize: '10px', color: u.mp < mana ? COLORS.bad : COLORS.dim }).setOrigin(0.5, 0));
         if (cd > 0) B.add(text(this, x + SLOT_W - 5, y + 2, String(cd), { fontSize: '13px', color: COLORS.bad, fontStyle: 'bold' }).setOrigin(1, 0));
       }
       bg.setInteractive({ useHandCursor: !!s });
@@ -733,11 +734,12 @@ export class BattleScene extends Phaser.Scene {
     const cd = u.cooldowns[id] ?? 0;
     const interactive = (this.mode === 'select' || this.mode === 'target') && b.phase === 'player';
     const usable = interactive && this.canPick(u, id);
-    const why = !interactive || usable ? '' : u.bonusMove && !b.isMovementSkill(raw) ? "\nHit and Run's free move: only walking, or a Movement, Leap or Teleport skill." : this.plan && b.canUseSkill(u, id) ? "\nCan't follow the planned move (not enough AP left after it)." : u.mp < s.mana ? `\nNot enough mana (${u.mp}/${s.mana}).`
+    const why = !interactive || usable ? '' : u.bonusMove && !b.isMovementSkill(raw) ? "\nHit and Run's free move: only walking, or a Movement, Leap or Teleport skill." : this.plan && b.canUseSkill(u, id) ? "\nCan't follow the planned move (not enough AP left after it)." : u.mp < b.skillMana(u, s) ? `\nNot enough mana (${u.mp}/${b.skillMana(u, s)}).`
       : s.target === 'move' && !u.moved ? '\nUse your regular move first.' : !b.canAct(u) ? '\nThis unit\'s turn is over.' : !b.canPay(u, s) ? '\nNot enough AP.' : '';
     const modeLine = raw.modes ? `\nBow Mode: ${b.modeName(u)} (Switch Mode changes it)` : raw.switchMode && b.modesOf(u) ? `\nNow: ${b.modeName(u)}. Next: ${SKILLS[b.modesOf(u)![(u.weaponMode + 1) % b.modesOf(u)!.length]].modeName}` : '';
-    const cancel = b.isCancellable(u, raw) ? `\nOn this turn. Use again to cancel: refunds ${raw.mana} mana and the cooldown.` : '';
-    this.showInfo(`${s.name}\n${skillStatText(s)}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${why}`);
+    const cancel = b.isCancellable(u, raw) ? `\nOn this turn. Use again to cancel: refunds ${b.skillMana(u, raw)} mana and the cooldown.` : '';
+    const burn = s.mana && b.skillMana(u, s) !== s.mana ? `\nMana Burn: Costs ${b.skillMana(u, s)} Mana` : '';
+    this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${why}`);
   }
 
   /** Page up/down. While dragging a skill, ▼ past the last page opens an empty one to drop it on. */
@@ -828,7 +830,7 @@ export class BattleScene extends Phaser.Scene {
     if (mode) effects.push(`Bow Mode: ${mode}${b.activeMode(u) !== u.weaponMode ? ` (${b.modeName(u, b.activeMode(u))} while engaged)` : ''}`);
     const tags = b.unitTags(u).map((t) => UNIT_TAGS[t]?.name ?? t);
     if (tags.length) effects.push(`Tags: ${tags.join(', ')}`);
-    const passives = b.skillIds(u).filter((id) => SKILLS[id].target === 'passive').map((id) => SKILLS[id].name);
+    const passives = b.passives(u).map((p) => p.name);
     if (passives.length) effects.push(`Passives: ${passives.join(', ')}`);
     if (u.team === 'enemy') effects.push(`Skills: ${b.skillIds(u).map((id) => b.skillFor(u, SKILLS[id]).name).join(', ')}`);
     return effects.join(', ');
@@ -1216,7 +1218,7 @@ export class BattleScene extends Phaser.Scene {
     if (action.target === 'move') {
       // Dash: a second walk, paid with the action AP.
       const result = this.battle.dash(u, tile);
-      this.addLog(`${u.character.name} dashes (${action.mana} MP).`);
+      this.addLog(`${u.character.name} dashes (${this.battle.skillMana(u, action)} MP).`);
       this.refresh();
       await this.animateMove(u, result);
       this.reach = new Map();
@@ -1380,7 +1382,7 @@ export class BattleScene extends Phaser.Scene {
 
   private preview(u: Unit, s: SkillDef, tile: Point, from: Point = u): string {
     const b = this.battle;
-    if (s.target === 'move') return `→ Dash Here (${s.mana} MP, uses your last AP)`;
+    if (s.target === 'move') return `→ Dash Here (${b.skillMana(u, s)} MP, uses your last AP)`;
     if (s.cone) return '→ Watch This Cone until Your Next Turn';
     if (s.zone?.delayed) {
       const z = s.zone;
@@ -1726,6 +1728,10 @@ export class BattleScene extends Phaser.Scene {
       summary.push(`${this.who(this.battle.unit(e.source))} runs into ${hidden.character.name}`); // the one run into is found
       return;
     }
+    if (e.type === 'bounce') {
+      this.floatText(this.battle.unit(e.target), `${e.name} Bounces`, '#c18cff', index * 180);
+      return;
+    }
     if (e.type === 'zoneHit') {
       this.floatText(this.battle.unit(e.target), e.name, '#ffb35c', index * 180);
       return;
@@ -1733,6 +1739,15 @@ export class BattleScene extends Phaser.Scene {
     if (e.type === 'mode') {
       summary.push(`switches to ${this.seen(this.battle.unit(e.target)) ? e.name : '???'} mode`);
       this.floatText(this.battle.unit(e.target), e.name, '#e0b44c', index * 120);
+      return;
+    }
+    if (e.type === 'passive') {
+      const t = this.battle.unit(e.target);
+      if (!this.seen(t)) return;
+      this.floatText(t, e.name, '#e0b44c', index * 120);
+      if (e.text !== e.name) this.floatText(t, e.text, '#6fdc8c', index * 120 + 90);
+      this.drawHp(t);
+      summary.push(`${t.character.name}'s ${e.name}${e.text !== e.name ? ` (${e.text})` : ''}`);
       return;
     }
     if (e.type === 'bonusMove') {
@@ -1750,7 +1765,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (e.type === 'disengage') {
       const other = this.who(this.battle.unit(e.target));
-      summary.push(e.reason === 'escaped' ? `slips away from ${other}` : e.reason === 'separated' ? 'engagement broken' : `breaks away from ${other}`);
+      summary.push(e.reason === 'escaped' ? `slips away from ${other}` : e.reason === 'separated' ? 'engagement broken' : e.reason === 'stolen' ? `pulled away from ${other}` : `breaks away from ${other}`);
       return;
     }
     const t = this.battle.unit(e.target);
