@@ -12,6 +12,9 @@ export const isCompanion = (c: Character): c is Character & { contract: Companio
 export type SlaveContract = Extract<Contract, { type: 'slave' }>;
 export const isSlave = (c: Character): c is Character & { contract: SlaveContract } => c.contract?.type === 'slave';
 
+/** Party Members: permanent contract members (see partyMember in guild.json). */
+export const isPartyMember = (c: Character): c is Character & { contract: CompanionContract } => isCompanion(c) && !!c.contract.permanent;
+
 /** Members with a relationship score: companions and slaves. */
 export function bondOf(c: Character): CompanionContract | SlaveContract | null {
   return isCompanion(c) || isSlave(c) ? c.contract : null;
@@ -189,16 +192,18 @@ export function companionContract(terms: CompanionTerms, day: number, greed: num
   };
 }
 
-/** Days left on a companion contract (negative = in the grace period). */
-export const daysLeft = (c: CompanionContract, day: number) => c.endDay - day;
-export const isExpired = (c: Character, day: number) => isCompanion(c) && c.contract.endDay <= day;
+/** The day a contract runs out (Party Members: never). */
+const contractEnd = (k: CompanionContract) => (k.permanent ? Infinity : k.endDay);
+/** Days left on a companion contract (negative = in the grace period; Infinity for a Party Member). */
+export const daysLeft = (c: CompanionContract, day: number) => contractEnd(c) - day;
+export const isExpired = (c: Character, day: number) => isCompanion(c) && contractEnd(c.contract) <= day;
 
 /**
  * Base pay a companion earns for the days from `from` to `to` (each day after `from`, up to `to`), prorated by the day:
  * only days under contract count (after startDay, up to endDay).
  */
 export function wagesBetween(c: Character & { contract: CompanionContract }, from: number, to: number): number {
-  const worked = Math.max(0, Math.min(to, c.contract.endDay) - Math.max(from, c.contract.startDay));
+  const worked = Math.max(0, Math.min(to, contractEnd(c.contract)) - Math.max(from, c.contract.startDay));
   return Math.round((c.contract.basePay * worked) / 7);
 }
 
@@ -224,10 +229,59 @@ export const releaseTotal = (c: Character & { contract: CompanionContract }, day
  */
 export function releaseCost(c: Character & { contract: CompanionContract }, day: number, rank: Rank): number {
   const left = daysLeft(c.contract, day);
-  if (left <= 0) return 0;
+  if (left <= 0 || c.contract.permanent) return 0;
   const weekly = offerValue(c.contract, rank);
   const weeks = Math.min(C.releaseMinWeeks, (C.releaseShareOfRemaining * left) / 7);
   return round5(weekly * weeks);
+}
+
+// ---- Party Members -------------------------------------------------------------------------------
+
+const PM = GUILD.partyMember;
+
+/**
+ * The renown the guild expects of an adventurer at a level: a smooth curve through the rank thresholds (ranks.renown
+ * at the level each adventurer rank starts), growing by the same factor each level between two of them, and at the
+ * first (last) gap's rate below C (above S).
+ */
+export function renownForLevel(level: number): number {
+  const pts = (['C', 'B', 'A', 'S'] as const).map((r) => [GUILD.adventurerRanks[r], GUILD.ranks.renown[r]] as const);
+  const at = (i: number, L: number) => {
+    const [[a, va], [b, vb]] = [pts[i], pts[i + 1]];
+    return va * (vb / va) ** ((L - a) / (b - a));
+  };
+  if (level <= pts[0][0]) return at(0, level);
+  for (let i = 0; i < pts.length - 1; i++) if (level <= pts[i + 1][0]) return at(i, level);
+  return at(pts.length - 2, level);
+}
+
+/**
+ * The relationship an adventurer needs to agree to become a Party Member: relationshipBase, less perDoubling for
+ * every doubling of the party's renown over the renown expected at their level (more when it's under), plus
+ * greedWeight x (greed - 1). No limits: above 100, they won't yet.
+ */
+export function partyMemberRequirement(level: number, greed: number, renown: number): number {
+  return PM.relationshipBase - PM.perDoubling * Math.log2(Math.max(1, renown) / renownForLevel(level)) + PM.greedWeight * (greed - 1);
+}
+
+/** Would this adventurer agree to become a Party Member now? */
+export const willJoinForGood = (level: number, greed: number, relationship: number, renown: number) => {
+  const need = partyMemberRequirement(level, greed, renown);
+  return need <= 100 && relationship >= need;
+};
+
+/** A Party Member's pay and cut: what the least demanding adventurer at their level would take (minGreed, relationship 100, shortest term, no premium). */
+export function partyMemberTerms(level: number, talent = 1): { basePay: number; lootPct: number } {
+  const want = companionExpectations(level, PM.minGreed, C.terms[0], 100, talent, 0);
+  return { basePay: Math.round(want.pay), lootPct: Math.round(want.cutPct) };
+}
+
+/** A new Party Member's contract. */
+export function partyMemberContract(c: Pick<Character, 'level' | 'talents'>, day: number, greed: number, relationship: number): CompanionContract {
+  return {
+    type: 'companion', ...partyMemberTerms(c.level, talentPriceFactor(c)), termWeeks: C.terms[0], startDay: day, endDay: day,
+    relationship, greed, permanent: true,
+  };
 }
 
 // ---- slaves ---------------------------------------------------------------------------------------
@@ -303,10 +357,11 @@ export function joinParty(state: GameState, a: FreeAdventurer, contract: Contrac
 }
 
 /**
- * A member leaves (released, contract over, mercenary job done) and goes back to the guild hall. Gear handed out from
- * the stash stays with the party; they take what they brought.
+ * A member leaves (released, fired, contract over, mercenary job done) and goes back to the guild hall, which
+ * remembers their relationship. Gear handed out from the stash stays with the party; they take what they brought.
  */
 export function leaveParty(state: GameState, c: Character, greed = 1): void {
+  const relationship = bondOf(c)?.relationship ?? 0;
   const back = returnGear(state, c);
   if (back.length) {
     state.log.push({ day: state.day, text: `${c.name} handed back the party's ${back.map(itemName).join(' and ')} (in the stash).` });
@@ -318,5 +373,5 @@ export function leaveParty(state: GameState, c: Character, greed = 1): void {
   delete state.food[c.id];
   delete state.lodging[c.id];
   const { contract: _contract, ...character } = c;
-  state.guild.pool.push({ character, greed, patience: GUILD.companion.patience, refusedUntil: state.day + 3 });
+  state.guild.pool.push({ character, greed, ...(relationship > 0 ? { relationship } : {}), patience: GUILD.companion.patience, refusedUntil: state.day + 3 });
 }

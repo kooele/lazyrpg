@@ -125,8 +125,11 @@ function rivalMember(level: number, rng: Rng, avoid: Set<string>): RivalMember {
   const sex = rng() < 0.5 ? 'male' : 'female';
   const name = randomName(sex, rng, avoid);
   avoid.add(name);
-  return { name, level, weaponId: WEAPON_TYPES[Math.floor(rng() * WEAPON_TYPES.length)] };
+  return { name, level, weaponId: WEAPON_TYPES[Math.floor(rng() * WEAPON_TYPES.length)], greed: rollGreed(rng) };
 }
+
+/** An adventurer's greed (personality): 0.8 to 1.25. */
+const rollGreed = (rng: Rng) => Math.round((0.8 + rng() * 0.45) * 100) / 100;
 
 function partySizeRoll(rng: Rng): number {
   const [lo, hi] = SIM.partySize;
@@ -134,10 +137,18 @@ function partySizeRoll(rng: Rng): number {
   return Math.max(lo, Math.min(hi, Math.round((lo + hi) / 2 + (rng() + rng() - 1) * (hi - lo) / 2)));
 }
 
+/** A guild hall adventurer joining a rival party: what the simulation keeps of them (with their relationship and greed). */
+function rivalOf(a: FreeAdventurer): RivalMember {
+  return {
+    name: a.character.name, level: a.character.level, weaponId: weaponType(a.character), greed: a.greed,
+    ...(a.relationship ? { relationship: a.relationship } : {}),
+  };
+}
+
 function freeAdventurer(level: number, rng: Rng, avoid?: Set<string>): FreeAdventurer {
   return {
     character: { ...randomAdventurer(level, rng, { avoidNames: avoid }), wealth: startingWealth(level) },
-    greed: Math.round((0.8 + rng() * 0.45) * 100) / 100,
+    greed: rollGreed(rng),
     patience: GUILD.companion.patience,
     refusedUntil: 0,
   };
@@ -348,6 +359,9 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
         const m = p.members[0];
         const free = freeAdventurer(m.level, rng);
         free.character.name = m.name;
+        // They remember the player's party, and stay who they were.
+        if (m.relationship) free.relationship = m.relationship;
+        if (m.greed !== undefined) free.greed = m.greed;
         if (WEAPONS[m.weaponId] && !WEAPONS[m.weaponId].builtIn) free.character.weapon = gear(m.weaponId);
         g.pool.push(free);
         news(`${p.name} disbanded. ${m.name} is looking for a new party.`);
@@ -362,7 +376,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
     if (g.pool.length > 4 && rng() < want && g.pool.some(fits)) {
       g.pool.sort((a, b) => Math.abs(a.character.level - avgLevel) - Math.abs(b.character.level - avgLevel));
       const a = g.pool.shift()!;
-      p.members.push({ name: a.character.name, level: a.character.level, weaponId: weaponType(a.character) });
+      p.members.push(rivalOf(a));
       news(`${a.character.name} joined ${p.name}.`);
     }
   }
@@ -390,7 +404,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
       const name = randomPartyName(rng, new Set(g.rivals.map((p) => p.name)));
       g.rivals.push({
         id: newId('p'), name, rank: 'D', renown: 0, founded: day, wins: 0, losses: 0, lastDay: 0, last: `Day ${day}: formed`,
-        members: founders.map((a) => ({ name: a.character.name, level: a.character.level, weaponId: weaponType(a.character) })),
+        members: founders.map(rivalOf),
       });
       news(`A new party registered: ${name} (${founders.map((a) => a.character.name).join(', ')}).`);
     }

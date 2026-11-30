@@ -168,6 +168,12 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `• Loot cut: about ${K.cutPct}% of each quest reward, at any level (rewards already grow with level)\n\n`
     + `Both go up with greed and with longer terms (${K.terms.map((w) => `${w} weeks ×${K.termDemand[String(w)]}`).join(', ')}): adventurers level up and get more expensive, so a long contract leaves them underpaid for longer.\n\n`
     + `Food & lodging is always included in a contract and doesn't count toward what they ask.`);
+  add('Party Members', 'Party Members',
+    `A Party Member is a contract member for good: no term, no renewals. They take the least pay and cut anyone at their level would (as if they were Modest, at relationship 100, with no renown premium), adjusted as they level.\n\n`
+    + `A contract member (Manage Party) or someone in the guild hall who remembers your party agrees once their relationship reaches ${G.partyMember.relationshipBase}, less ${G.partyMember.perDoubling} for every doubling of your renown over what's expected at their level (more when you have less), plus ${G.partyMember.greedWeight} × (greed − 1). Above 100, they won't yet.\n\n`
+    + `Firing one costs ${pct(G.partyMember.fireRenownShare)} of your renown, and their relationship falls by ${pct(1 - G.partyMember.fireRelationshipShare)}.`);
+  add('Party Members', 'Remembered Relationships',
+    `Every adventurer remembers their relationship with your party: when someone leaves, the guild hall keeps it, and so does a rival party they join (see its details on the Leaderboard). Signed again, they start from it.`);
   add('Party Members', 'Personal Wealth',
     `Every adventurer has their own gold. Pay they receive goes to it: a contract member's wages, loot cut, final wages and release payout. Your leader has none: the party's gold is theirs. Free adventurers arrive in the guild hall with ${G.wealth.startingPerLevel} gold per level, and keep their wealth if they leave your party.\n\n`
     + `Each End Day in the city, a party member who can afford it upgrades their own weapon or armor one quality (Crude, Common, Fine, Masterwork; same type) at the Smithy's price, the cheaper one first. Crude and Common are bought on the spot; Fine and Masterwork are made to order, take the Smithy's usual days, and share its workers with your orders. The old piece is replaced.\n\n`

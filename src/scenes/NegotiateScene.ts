@@ -14,6 +14,7 @@ import { markDirty, requireState, session } from '../game/session';
 import { cityHeader } from '../ui/hud';
 import { COLORS, ScrollList, WIDTH, button, figure, fittedList, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
+import { greedWord } from '../game/people';
 
 interface NegotiateData {
   /** hire: a free adventurer from the guild hall. renew: a contract member whose contract is ending. */
@@ -21,7 +22,6 @@ interface NegotiateData {
   id: string;
 }
 
-const greedWord = (g: number) => (g < 0.9 ? 'Modest' : g < 1.05 ? 'Fair-Minded' : g < 1.15 ? 'Ambitious' : 'Greedy');
 
 /** Negotiate a contract: base pay, loot cut and term length (food & lodging is always included). */
 export class NegotiateScene extends Phaser.Scene {
@@ -219,7 +219,7 @@ export class NegotiateScene extends Phaser.Scene {
           toast(this, `Your party is full (${GUILD.maxRoster}).`, COLORS.bad);
           return;
         }
-        const c = joinParty(state, who.free, companionContract({ ...t }, state.day, who.greed, GUILD.companion.startingRelationship));
+        const c = joinParty(state, who.free, companionContract({ ...t }, state.day, who.greed, Math.max(GUILD.companion.startingRelationship, who.free.relationship ?? 0)));
         const err = toggleLineup(state, c.id);
         this.talk.push(err ? `${c.name} joins the party. (The lineup is full; ${c.name} waits in reserve.)` : `${c.name} joins the party and the lineup.`);
       } else if (who.contract) {

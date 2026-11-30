@@ -677,6 +677,11 @@ export type Contract =
     greed: number;
     /** Wages earned under earlier terms since the last payday (a renewal carries them over), paid on the next payday. */
     carriedWages?: number;
+    /**
+     * A Party Member: permanent (no term: endDay is ignored), on the least pay and cut anyone at their level would
+     * take, adjusted automatically as they level. Firing them costs renown and halves their relationship.
+     */
+    permanent?: true;
   }
   | {
     type: 'slave';
@@ -701,6 +706,10 @@ export interface RivalMember {
   level: number;
   /** Weapon type (equipment.json id). */
   weaponId: string;
+  /** Their relationship with the player's party, 0-100 (missing = 0): kept from earlier time with the party. */
+  relationship?: number;
+  /** How demanding they are (1 = average; missing = rolled if they come back to the guild hall). */
+  greed?: number;
 }
 
 export interface RivalParty {
@@ -725,6 +734,8 @@ export interface FreeAdventurer {
   character: Character;
   /** How demanding they are (1 = average). */
   greed: number;
+  /** Their relationship with the player's party, 0-100 (missing = 0): kept from earlier time with the party. */
+  relationship?: number;
   /** Offers they'll still hear before walking away from the table. */
   patience: number;
   /** They won't negotiate again before this day. */

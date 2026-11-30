@@ -5,15 +5,15 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQ
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { benchMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseCompanion, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, tabLabel, tabOwed } from '../game/city';
+import { benchMember, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseCompanion, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, tabLabel, tabOwed } from '../game/city';
 import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
 } from '../game/condition';
-import { canFight, daysLeft, driftObedience, isCompanion, isHoused, isSlave, leaveParty, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
+import { canFight, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isCompanion, isHoused, isSlave, leaveParty, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
-import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberStatus } from '../ui/hud';
+import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberKind, memberStatus } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
 import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
 import { hasWealth, nextUpgrade, pendingUpgrade, wealthOf } from '../game/wealth';
@@ -225,7 +225,7 @@ export class PartyScene extends Phaser.Scene {
       row.add(bg);
       row.add(figure(this, 28, 56, 52, c.appearance, figureKit(c), { base: false }));
       row.add(text(this, 58, 6, `${c.name}  Lv ${c.level} (${adventurerRank(c.level)})`, { fontSize: '15px' }));
-      row.add(text(this, 58, 26, memberStatus(state, c), { fontSize: '11px', color: MEMBER_COLOR[c.contract?.type ?? 'main'], wordWrap: { width: 200 } }));
+      row.add(text(this, 58, 26, memberStatus(state, c), { fontSize: '11px', color: MEMBER_COLOR[memberKind(c)], wordWrap: { width: 200 } }));
       if (lineup.has(c.id)) row.add(text(this, 284, 6, `⚔ Slot ${members.findIndex((m) => m.id === c.id) + 1}`, { fontSize: '11px', color: COLORS.gold }).setOrigin(1, 0));
       else if (!canFight(state, c)) row.add(text(this, 284, 6, 'Can\'t Go', { fontSize: '11px', color: COLORS.bad }).setOrigin(1, 0));
       // A grip: rows can be dragged into the lineup slots, or up and down to reorder the roster.
@@ -253,7 +253,7 @@ export class PartyScene extends Phaser.Scene {
     panel(this, X, 76, W, HEIGHT - 92);
     figure(this, X + 70, 250, 150, c.appearance, figureKit(c));
     text(this, X + 150, 90, c.name, { fontSize: '26px' });
-    const type = c.contract?.type ?? 'main';
+    const type = memberKind(c);
     text(this, X + 150, 124, `Level ${c.level} · ${adventurerRank(c.level)}-Rank · ${MEMBER_LABEL[type]}`, { fontSize: '15px', color: MEMBER_COLOR[type] });
     const g = this.add.graphics();
     g.fillStyle(0x0b0d14).fillRect(X + 150, 150, 200, 8);
@@ -331,6 +331,12 @@ export class PartyScene extends Phaser.Scene {
       lines.push(`Paid ${k.fee} gold up front; takes more from the reward if ${k.cutPct}% of it is worth more.`, 'Leaves after the next quest, win or lose. Finds their own food.');
     } else if (k.type === 'slave') {
       lines.push(`Market value ${Math.round(slavePrice(c, k.obedience))} gold (${Math.round(slaveValue(c))} if fully obedient) · tax ${slaveTax(c)} gold a week. No wages.`, 'The party pays their food (set below) and lodging.');
+    } else if (isPartyMember(c)) {
+      lines.push(
+        `Pay ${k.basePay} Gold a Week (every 7th day) · ${k.lootPct}% of Quest Rewards`,
+        'Food & Lodging Included: The Party Pays Their Food (set below) and Lodging',
+        'Permanent: the least pay and cut anyone at their level takes, adjusted as they level.',
+      );
     } else if (isCompanion(c)) {
       const left = daysLeft(c.contract, state.day);
       lines.push(
@@ -346,6 +352,22 @@ export class PartyScene extends Phaser.Scene {
       g.fillStyle(0x0b0d14).fillRect(X + 170, y0 + 96, 220, 10);
       g.fillStyle(0xe05a9b).fillRect(X + 170, y0 + 96, 2.2 * rel, 10);
       this.hoverTip(X + 12, y0 + 88, 382, 22, () => this.relationshipTip(c));
+      if (!c.contract.permanent) {
+        const block = promoteBlock(state, c.id);
+        const need = partyMemberRequirement(c.level, c.contract.greed, state.renown);
+        const terms = partyMemberTerms(c.level, talentPriceFactor(c));
+        button(this, X + 404, y0 + 84, W - 420, 26, 'Make Party Member', () => confirmDialog(this,
+          `Make ${c.name} a Party Member, for good?\nTheir contract ends (no buyout). They'll take ${terms.basePay} gold a week and ${terms.lootPct}% of rewards, adjusted as they level.\nFiring a Party Member costs ${Math.round(GUILD.partyMember.fireRenownShare * 100)}% of your renown.`, () => {
+            const err = promoteToPartyMember(state, c.id);
+            if (err) return toast(this, err, COLORS.bad);
+            markDirty();
+            this.render();
+          }, 'Make Party Member'), {
+          fontSize: 12, enabled: !block,
+          onHover: () => this.tip.show(`Party Member\n${block ?? `${c.name} will join for good.`}\n\nRelationship needed: ${need > 100 ? 'over 100 (not yet)' : Math.ceil(need)}. It falls as your renown grows past what's expected at their level, and rises with greed.`),
+          onOut: () => this.tip.hide(),
+        });
+      }
     } else if (isSlave(c)) {
       const rel = c.contract.relationship;
       text(this, X + 16, y0 + 70, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
@@ -433,7 +455,18 @@ export class PartyScene extends Phaser.Scene {
       enabled: !merc, fontSize: 14, selected: free > 0 && !merc, ...mercTip('skills'),
     });
     const AX = X + 352;
-    if (isCompanion(c)) {
+    if (isPartyMember(c)) {
+      const wages = proratedWages(c, state.day) + tabOwed(state, c.id);
+      const lost = Math.round(fireRenown(state));
+      const rel = Math.round(c.contract.relationship * GUILD.partyMember.fireRelationshipShare);
+      button(this, AX + 106, by, 110, 44, wages ? `Fire\n(${wages}g)` : 'Fire', () => confirmDialog(this,
+        `Fire ${c.name}?\n${wages ? `Wages owed: ${wages} gold.\n` : ''}Your party loses ${lost} renown (${Math.round(GUILD.partyMember.fireRenownShare * 100)}%), and their relationship falls to ${rel}.`, () => {
+          const err = firePartyMember(state, c.id);
+          if (err) return toast(this, err, COLORS.bad);
+          markDirty();
+          this.render();
+        }, 'Fire'), { fontSize: wages ? 12 : 14 });
+    } else if (isCompanion(c)) {
       const left = daysLeft(c.contract, state.day);
       button(this, AX, by, 100, 44, 'Renew', () => this.scene.start('Negotiate', { mode: 'renew', id: c.id }), {
         enabled: left <= 7, fontSize: 14, selected: left <= 0,

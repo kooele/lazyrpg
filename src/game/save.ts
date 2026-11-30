@@ -165,6 +165,7 @@ function validateContract(raw: unknown, path: string): Contract {
     relationship: num(o.relationship, `${path}.relationship`, 0, 100),
     greed: num(o.greed, `${path}.greed`, 0.1, 5),
     ...(o.carriedWages ? { carriedWages: int(o.carriedWages, `${path}.carriedWages`) } : {}),
+    ...(o.permanent === true ? { permanent: true as const } : {}),
   };
 }
 
@@ -363,6 +364,8 @@ function validateRival(raw: unknown, path: string): RivalParty {
         name: str(mo.name, `${path}.members[${i}].name`, NAME_MAX_LENGTH),
         level: int(mo.level, `${path}.members[${i}].level`, 1, 99),
         weaponId: weaponFromOld(mo.weaponId),
+        ...(mo.relationship ? { relationship: num(mo.relationship, `${path}.members[${i}].relationship`, 0, 100) } : {}),
+        ...(mo.greed !== undefined ? { greed: num(mo.greed, `${path}.members[${i}].greed`, 0.1, 5) } : {}),
       };
     }),
     founded: int(o.founded, `${path}.founded`, -100000),
@@ -487,6 +490,7 @@ function validateState(raw: Record<string, unknown>): GameState {
         return {
           character,
           greed: num(o.greed, `guild.pool[${i}].greed`, 0.1, 5),
+          ...(o.relationship ? { relationship: num(o.relationship, `guild.pool[${i}].relationship`, 0, 100) } : {}),
           patience: int(o.patience, `guild.pool[${i}].patience`, 0, 99),
           refusedUntil: int(o.refusedUntil, `guild.pool[${i}].refusedUntil`),
         };

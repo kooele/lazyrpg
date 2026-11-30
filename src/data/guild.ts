@@ -137,6 +137,8 @@ export interface GuildConfig {
   schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; /** Odd Jobs pay this share of a day of training's XP (trainingXp), in gold. */ oddJobsShare: number; dayOffMorale: number; marketplaceItemsPerDay: number };
   /** Price multiplier from talent: max(min, 1 + weight x (average growth rate - 1)). */
   mercenary: { feePerLevel: number; cutBase: number; cutPerLevel: number };
+  /** Party Members (see guild.json partyMember). */
+  partyMember: { relationshipBase: number; perDoubling: number; greedWeight: number; minGreed: number; fireRenownShare: number; fireRelationshipShare: number };
   /** Personal wealth (see guild.json wealth). */
   wealth: { startingPerLevel: number };
   /** Renown companions want before they'll sign (see guild.json hiring). */
@@ -415,6 +417,12 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
     },
     mercenary: numbers(d.mercenary, 'mercenary', ['feePerLevel', 'cutBase', 'cutPerLevel']),
+    partyMember: (() => {
+      const p = numbers<GuildConfig['partyMember']>(d.partyMember, 'partyMember', ['relationshipBase', 'perDoubling', 'greedWeight', 'minGreed', 'fireRenownShare', 'fireRelationshipShare']);
+      if (p.fireRenownShare > 1) fail('partyMember.fireRenownShare', 'must be from 0 to 1');
+      if (p.fireRelationshipShare > 1) fail('partyMember.fireRelationshipShare', 'must be from 0 to 1');
+      return p;
+    })(),
     wealth: numbers<GuildConfig['wealth']>(d.wealth, 'wealth', ['startingPerLevel']),
     hiring: (() => {
       const h = obj(d.hiring ?? {}, 'hiring');

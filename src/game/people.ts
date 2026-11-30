@@ -178,3 +178,6 @@ export function shuffle<T>(list: readonly T[], rng: Rng): T[] {
   }
   return out;
 }
+
+/** A word for an adventurer's greed (their personality): Modest, Fair-Minded, Ambitious or Greedy. */
+export const greedWord = (g: number) => (g < 0.9 ? 'Modest' : g < 1.05 ? 'Fair-Minded' : g < 1.15 ? 'Ambitious' : 'Greedy');

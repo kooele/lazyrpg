@@ -150,6 +150,15 @@
     "releaseMinWeeks": 1,
     "releaseShareOfRemaining": 0.5
   },
+  "partyMember": {
+    "_comment": "Party Members: permanent contract members on the least pay and cut anyone at their level would take (their expectations at greed minGreed and relationship 100, shortest term, no renown premium), adjusted every day as they level. An adventurer with a relationship to the party (a contract member, or one remembered in the guild hall) agrees to become one at a relationship of at least relationshipBase - perDoubling x log2(party renown / renown expected at their level) + greedWeight x (greed - 1); above 100 they won't yet. Renown expected at a level is a smooth curve through the rank thresholds (ranks.renown at adventurerRanks' levels, growing by the same factor each level between them). Firing one costs fireRenownShare of the party's current renown and multiplies their relationship by fireRelationshipShare; they go back to the guild hall, which remembers it.",
+    "relationshipBase": 80,
+    "perDoubling": 20,
+    "greedWeight": 40,
+    "minGreed": 0.8,
+    "fireRenownShare": 0.2,
+    "fireRelationshipShare": 0.5
+  },
   "wealth": {
     "_comment": "Adventurers' personal wealth: what they're paid (wages, loot cuts, final wages, release payouts) is theirs. The leader has none and takes no cut. Free adventurers arrive with startingPerLevel x level gold. Every End Day in the city, a party member who can afford it upgrades their own weapon or armor one quality (Crude, Common, Fine, Masterwork; same type) at the Smithy's price, cheapest first: Crude and Common on the spot, better gear to order (it takes the Smithy's usual days and workers). The old piece is replaced.",
     "startingPerLevel": 50

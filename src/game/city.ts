@@ -6,7 +6,7 @@ import { RANKS, type Character, type CompanionTerms, type GameState, type Item, 
 import { dangerRating, makeQuest, postQuests } from './board';
 import { grantXp, type Rng } from './character';
 import {
-  bondOf, canFight, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slavePrice, marketObedience, driftObedience,
+  bondOf, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slavePrice, marketObedience, driftObedience,
 } from './contracts';
 import {
   ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio,
@@ -155,6 +155,7 @@ export const tabOwed = (state: GameState, id: string) => (state.tab?.wages[id] ?
 export function releaseCompanion(state: GameState, id: string): string | null {
   const c = state.party.find((m) => m.id === id);
   if (!c || !isCompanion(c)) return 'Only contract members can be released.';
+  if (c.contract.permanent) return `${c.name} is a Party Member: fire them instead.`;
   const cost = releaseTotal(c, state.day, state.rank) + tabOwed(state, id);
   if (state.gold < cost) return `Not enough gold to release ${c.name} (${cost} needed).`;
   state.gold -= cost;
@@ -163,6 +164,95 @@ export function releaseCompanion(state: GameState, id: string): string | null {
   leaveParty(state, c, c.contract.greed);
   note(state, cost ? `Released ${c.name} from their contract: paid ${cost} gold.` : `${c.name} was released and went back to the guild hall.`);
   return null;
+}
+
+// ---- Party Members ----------------------------------------------------------------------------------
+
+/** Why this contract member won't become a Party Member now (null if they will). */
+export function promoteBlock(state: GameState, id: string): string | null {
+  const c = state.party.find((m) => m.id === id);
+  if (!c || !isCompanion(c)) return 'Only contract members can become Party Members.';
+  if (c.contract.permanent) return `${c.name} is already a Party Member.`;
+  const need = partyMemberRequirement(c.level, c.contract.greed, state.renown);
+  if (need > 100) return `${c.name} won't join for good yet: your party needs more renown.`;
+  if (c.contract.relationship < need) return `${c.name} needs a relationship of ${Math.ceil(need)} to join for good (now ${Math.round(c.contract.relationship)}).`;
+  return null;
+}
+
+/**
+ * A contract member becomes a Party Member: permanent, on Party Member terms. Their contract ends with no buyout; the
+ * wages they've earned under it since payday carry over to the next payday (as on renewal). Returns an error or null.
+ */
+export function promoteToPartyMember(state: GameState, id: string): string | null {
+  const err = promoteBlock(state, id);
+  if (err) return err;
+  const c = state.party.find((m) => m.id === id)! as Character & { contract: CompanionContract };
+  const owed = proratedWages(c, state.day);
+  const k = partyMemberContract(c, state.day, c.contract.greed, c.contract.relationship);
+  c.contract = { ...k, ...(owed ? { carriedWages: owed } : {}) };
+  note(state, `${c.name} is now a Party Member, for good.`);
+  return null;
+}
+
+/** Why this guild hall adventurer won't join as a Party Member now (null if they will). */
+export function recruitBlock(state: GameState, id: string): string | null {
+  const a = state.guild.pool.find((p) => p.character.id === id);
+  if (!a) return 'They are no longer in the guild hall.';
+  if (rosterFull(state)) return `Your party is full (${GUILD.maxRoster}).`;
+  const rel = a.relationship ?? 0;
+  const need = partyMemberRequirement(a.character.level, a.greed, state.renown);
+  if (!willJoinForGood(a.character.level, a.greed, rel, state.renown)) {
+    return need > 100 ? `${a.character.name} won't join for good yet: your party needs more renown.` : `${a.character.name} needs a relationship of ${Math.ceil(need)} to join for good (now ${Math.round(rel)}).`;
+  }
+  return null;
+}
+
+/** Recruit a guild hall adventurer who remembers the party well straight in as a Party Member. Returns an error or null. */
+export function recruitPartyMember(state: GameState, id: string): string | null {
+  const err = recruitBlock(state, id);
+  if (err) return err;
+  const a = state.guild.pool.find((p) => p.character.id === id)!;
+  const c = joinParty(state, a, partyMemberContract(a.character, state.day, a.greed, a.relationship ?? 0));
+  toggleLineup(state, c.id);
+  note(state, `${c.name} joined the party as a Party Member, for good.`);
+  return null;
+}
+
+/** The renown firing a Party Member costs: fireRenownShare of the party's current renown. */
+export const fireRenown = (state: GameState) => state.renown * GUILD.partyMember.fireRenownShare;
+
+/**
+ * Fire a Party Member: pay the wages they've earned since payday and any on the quest tab, lose fireRenownShare of
+ * the party's renown, and their relationship is cut by fireRelationshipShare. They go back to the guild hall, which
+ * remembers it. Returns an error or null.
+ */
+export function firePartyMember(state: GameState, id: string): string | null {
+  const c = state.party.find((m) => m.id === id);
+  if (!c || !isPartyMember(c)) return 'Only Party Members can be fired.';
+  const cost = proratedWages(c, state.day) + tabOwed(state, id);
+  if (state.gold < cost) return `Not enough gold to pay ${c.name}'s wages (${cost} needed).`;
+  state.gold -= cost;
+  earn(c, cost);
+  if (state.tab) delete state.tab.wages[id];
+  const lost = fireRenown(state);
+  state.renown -= lost;
+  c.contract.relationship *= GUILD.partyMember.fireRelationshipShare;
+  leaveParty(state, c, c.contract.greed);
+  note(state, `Fired ${c.name}${cost ? `, paying ${cost} gold in wages` : ''}. Renown -${Math.round(lost)}.`);
+  return null;
+}
+
+/** Keep Party Members on the least pay and cut anyone at their level would take (they level up; it follows). */
+function adjustPartyMemberPay(state: GameState): string[] {
+  const out: string[] = [];
+  for (const c of state.party.filter(isPartyMember)) {
+    const t = partyMemberTerms(c.level, talentPriceFactor(c));
+    if (t.basePay !== c.contract.basePay || t.lootPct !== c.contract.lootPct) {
+      out.push(`${c.name}'s pay is now ${t.basePay} gold a week and ${t.lootPct}% of rewards.`);
+      Object.assign(c.contract, t);
+    }
+  }
+  return out;
 }
 
 /** Why the party can't set out on its quest right now (null if it can). */
@@ -627,7 +717,7 @@ export function weeklyWages(state: GameState): number {
  */
 export function renewContract(state: GameState, id: string, terms: CompanionTerms): string[] {
   const c = state.party.find((m) => m.id === id);
-  if (!c || !isCompanion(c)) return [];
+  if (!c || !isCompanion(c) || c.contract.permanent) return [];
   const out: string[] = [];
   const owed = proratedWages(c, state.day);
   if (owed) {
@@ -691,7 +781,7 @@ function taxesDue(state: GameState, day: number): { c: Character; tax: number }[
 }
 
 /** Companions whose contract lapses as the day `day` begins: it ended and the grace period is over. */
-const lapsing = (state: GameState, day: number) => state.party.filter(isCompanion).filter((c) => day > c.contract.endDay + GUILD.companion.graceDays);
+const lapsing = (state: GameState, day: number) => state.party.filter(isCompanion).filter((c) => !c.contract.permanent && day > c.contract.endDay + GUILD.companion.graceDays);
 
 /** A lapsing companion's final wages: the days of their term since the last payday (on payday, those were just paid). */
 const finalWages = (c: Character & { contract: CompanionContract }, day: number) => wagesBetween(c, lastPayday(day), day) + (isPayday(day) ? 0 : c.contract.carriedWages ?? 0);
@@ -979,7 +1069,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   // Contracts running out (lapses wait until the party is back from a multi-day quest).
   for (const c of state.party.filter(isCompanion)) {
     const k = c.contract;
-    if (k.endDay === state.day) say(`${c.name}'s contract has ended. Renew it within ${GUILD.companion.graceDays} days (Party screen) or they will leave.`);
+    if (!k.permanent && k.endDay === state.day) say(`${c.name}'s contract has ended. Renew it within ${GUILD.companion.graceDays} days (Party screen) or they will leave.`);
   }
   if (!tab) {
     for (const c of lapsing(state, state.day)) {
@@ -996,6 +1086,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
     }
   }
   tidyLineup(state);
+  for (const t of adjustPartyMemberPay(state)) say(t);
   // Members spend their own money on their gear (not while the party is away on a multi-day quest).
   if (!tab) for (const t of wealthDay(state)) say(t);
 
