@@ -83,6 +83,28 @@ export interface ChurchConfig {
 export type Activity = 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace';
 export const ACTIVITIES: readonly Activity[] = ['dayOff', 'recover', 'training', 'oddJobs', 'marketplace'];
 
+/** How a Collect Resources item is drawn on the map. */
+export const RESOURCE_LOOKS = ['herb', 'mushroom', 'ore', 'logs', 'crystal', 'roots', 'crate', 'sack'] as const;
+export type ResourceLook = (typeof RESOURCE_LOOKS)[number];
+
+/** A resource a Collect Resources quest asks for (questTypes.collect.resources in guild.json). */
+export interface ResourceDef {
+  id: string;
+  /** On the quest card: "Gather Herbs at Mill Road". */
+  name: string;
+  /** One item of it, singular: "Herb Bundle". */
+  item: string;
+  look: ResourceLook;
+}
+
+export interface CollectConfig {
+  /** Items on the map. */
+  onMap: number;
+  /** An extra item's worth, as a share of the quest's full reward per item it needs. */
+  extraValue: number;
+  resources: Record<string, ResourceDef>;
+}
+
 export interface GuildConfig {
   city: string;
   startingGold: number;
@@ -108,8 +130,8 @@ export interface GuildConfig {
     weights: Record<Rank, Record<QuestType, number>>;
     /** Each type's enemy group size, relative to the group its rolled skulls would bring (pay and skulls follow it). */
     enemyScale: Record<QuestType, number>;
-    /** Collect Resources: how many bundles are on the map. */
-    bundles: number;
+    /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
+    collect: CollectConfig;
   };
   quests: Record<Rank, QuestTier>;
   strength: StrengthConfig;
@@ -439,7 +461,25 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       for (const k of QUEST_TYPES) enemyScale[k] = num(es[k] ?? 1, `questTypes.enemyScale.${k}`, 0.1, 5);
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
-        bundles: Math.round(num(t.bundles, 'questTypes.bundles', 1, 30)),
+        collect: (() => {
+          const c = obj(t.collect, 'questTypes.collect');
+          const res = obj(c.resources, 'questTypes.collect.resources');
+          const resources: Record<string, ResourceDef> = {};
+          for (const [id, v] of Object.entries(res)) {
+            if (id.startsWith('_')) continue;
+            const r = obj(v, `questTypes.collect.resources.${id}`);
+            const text = (k: string) => (typeof r[k] === 'string' && r[k] ? r[k] as string : fail(`questTypes.collect.resources.${id}.${k}`, 'must be a name'));
+            const look = text('look') as ResourceLook;
+            if (!RESOURCE_LOOKS.includes(look)) fail(`questTypes.collect.resources.${id}.look`, `must be one of ${RESOURCE_LOOKS.join(', ')}`);
+            resources[id] = { id, name: text('name'), item: text('item'), look };
+          }
+          if (!Object.keys(resources).length) fail('questTypes.collect.resources', 'needs at least one resource');
+          return {
+            onMap: Math.round(num(c.onMap, 'questTypes.collect.onMap', 1, 30)),
+            extraValue: num(c.extraValue, 'questTypes.collect.extraValue', 0, 10),
+            resources,
+          };
+        })(),
       };
     })(),
     quests,

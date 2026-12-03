@@ -34,9 +34,9 @@
     }
   },
   "questTypes": {
-    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (80% of the enemies killed or captured), change fullAt.subjugation: the quest cards, battle tracker, report and Guide all read it from here.",
+    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (80% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below): the quest cards, battle tracker, report and Guide all read it from here.",
     "failBelow": 0.5,
-    "fullAt": { "subjugation": 0.8, "collect": 1 },
+    "fullAt": { "subjugation": 0.8, "collect": 0.8 },
     "_weights": "How often each quest type is posted at each rank (relative; types not listed: 0). Promotion quests are always Subjugation.",
     "weights": {
       "D": { "subjugation": 40, "collect": 30 },
@@ -47,8 +47,22 @@
     },
     "_enemyScale": "Each type's enemy group, relative to what its rolled skulls would bring: Collect Resources sends a little less, since the party can pick its fights. Skulls, gold and renown come from the group it really sends. Hand-set until the balance sims can play the objectives.",
     "enemyScale": { "subjugation": 1, "collect": 0.85 },
-    "_bundles": "Collect Resources: bundles on the map. A party member picks one up by walking onto it; completion is bundles picked up / bundles.",
-    "bundles": 8
+    "collect": {
+      "_comment": "Collect Resources: onMap items of the quest's resource lie on the map, and a party member picks one up by walking onto it. Completion is items picked up / onMap, so with fullAt.collect 0.8, 8 of 10 pays the full reward. Items past that (onMap x fullAt.collect, rounded) come home as junk, each worth extraValue x the quest's full reward / the items it needs (at least loot.value.junkMin in enemies.json), unless the whole party falls. Each resource has its quest-card name, its item's name (singular), and its look on the map: herb, mushroom, ore, logs, crystal, roots, crate or sack.",
+      "onMap": 10,
+      "extraValue": 0.5,
+      "resources": {
+        "herbs": { "name": "Herbs", "item": "Herb Bundle", "look": "herb" },
+        "mushrooms": { "name": "Mushrooms", "item": "Mushroom Basket", "look": "mushroom" },
+        "ore": { "name": "Iron Ore", "item": "Iron Ore Chunk", "look": "ore" },
+        "minerals": { "name": "Minerals", "item": "Mineral Sample", "look": "ore" },
+        "timber": { "name": "Timber", "item": "Timber Bundle", "look": "logs" },
+        "crystals": { "name": "Crystal Shards", "item": "Crystal Shard", "look": "crystal" },
+        "roots": { "name": "Medicinal Roots", "item": "Medicinal Root", "look": "roots" },
+        "supplies": { "name": "Lost Supplies", "item": "Supply Crate", "look": "crate" },
+        "salt": { "name": "Salt", "item": "Sack of Salt", "look": "sack" }
+      }
+    }
   },
   "quests": {
     "_comment": "Per quest rank: skulls (the range of danger its quests are posted at; above 10 is still shown as 10), stages (the party levels the rank is for, used for promotion trials and Quick Battle), and days. A quest rolls its skulls in its rank's range, then an enemy type and a level of that type whose usual group (enemies.json group) is about that dangerous, then its group size: 75% to 133% of the usual group, whatever fits the skulls. Its gold and renown come from its strength (see strength). Encounter size comes from the quest alone, never from the party that takes it.",

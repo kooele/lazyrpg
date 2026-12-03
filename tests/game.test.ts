@@ -3022,7 +3022,7 @@ describe('Collect Resources: bundles and wandering enemies', () => {
     expect(battle.bundles.has('10,10')).toBe(true);
     expect(OBJECTIVES.collect.completion(battle)).toBe(0.5);
     expect(OBJECTIVES.collect.done(battle)).toBe(false);
-    expect(OBJECTIVES.collect.status(battle)).toBe('Bundles 1/2');
+    expect(OBJECTIVES.collect.status(battle, { ...makeQuest('D', 1, makeRng(1), false, 'collect'), resource: 'salt' })).toBe('Sacks of Salt 1/2');
   });
 
   it('wanderers roam at half pace and wake like a camp; a cleared field is only done once every bundle is in', () => {
@@ -3067,6 +3067,6 @@ describe('Collect Resources: bundles and wandering enemies', () => {
     }
     const setup = OBJECTIVES.collect.setup(map, 3, 4, makeRng(2));
     expect(setup.posture).toBe('wander');
-    expect(setup.options.bundles).toHaveLength(GUILD.questTypes.bundles);
+    expect(setup.options.bundles).toHaveLength(GUILD.questTypes.collect.onMap);
   });
 });

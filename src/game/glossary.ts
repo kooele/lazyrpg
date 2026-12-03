@@ -125,7 +125,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `A failed quest still gives XP for the share of the reward it earned, but loot only comes from a won battle.`);
   add('Quests & Ranks', 'Quest Completion',
     `Every quest has a type, shown on its card, and the battle's top bar tracks its objective. When the battle ends, however it ends, the quest is scored from 0 to 100% done, and pays that share of the full reward:\n\n`
-    + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${o.goal}`).join('\n') + `\n\n`
+    + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${o.goal()}`).join('\n') + `\n\n`
     + `Below the full mark the gold, renown and XP shrink in proportion (Subjugation at 60% done: 75% of the reward). Below ${pct(G.questTypes.failBelow)} of the reward the quest fails (see Failure and Deaths). If the whole party falls, the quest is scored the same way: enemies still on the map count as escaped.\n\n`
     + `The full report waits at the city gate when the party gets back. Promotion only comes from a quest done in full.`);
   add('Quests & Ranks', 'Shared Quest Board',
@@ -243,7 +243,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `On a Collect Resources quest the enemies wander instead: each drifts toward a random spot nearby at ${WANDER_PACE * 100}% of its Movement, and wakes the same way.`);
   add('Battle', 'Leaving the Area',
     `On a quest, a party member standing on the map edge (marked by a faint rim) can leave the area with Leave the Area: it takes 1 AP and ends their turn, and can't be done while engaged. They're safe, and the battle goes on without them. When the last one leaves, the battle ends and the quest is scored as it stands (see Quest Completion).\n\n`
-    + `Once no enemy is left on the map, the battle is won and everyone leaves at once. If the job isn't finished yet (bundles left to collect), you can leave now or stay with no more enemy turns, and leave later with the Leave Now button in the top bar.`);
+    + `Once no enemy is left on the map, the battle is won and everyone leaves at once. If the job isn't finished yet (items left to collect), you can leave now or stay with no more enemy turns, and leave later with the Leave Now button in the top bar.`);
   add('Battle', 'Undo Move',
     `Undo Move takes back a unit's regular move this turn, giving back its movement AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
     + `A move is locked in (it can't be undone) once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone or bumped into a hidden enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`

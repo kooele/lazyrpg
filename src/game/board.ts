@@ -5,6 +5,7 @@ import { GUILD } from '../data/guild';
 import { QUEST_TYPES, RANKS, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
 import { enemyTypesForStage } from './battle';
 import { newId, type Rng } from './character';
+import { collectNeeded, itemsName } from './objective';
 import { randInt } from './people';
 import { questFighters, questThreat, skullsOfThreat, strengthOfPower, threatOfSkulls } from './power';
 
@@ -237,8 +238,6 @@ export function usualQuest(rank: Rank): { stage: number; count: number; foes: st
 export const usualCount = (rank: Rank) => usualQuest(rank).count;
 
 /** What a Collect Resources quest gathers (its title and description). */
-export const RESOURCES: readonly string[] = ['Herbs', 'Mushrooms', 'Iron Ore', 'Timber', 'Lost Supplies', 'Medicinal Roots', 'Crystal Shards', 'Salt'];
-
 /** A quest type for a rank, by its posting weights (questTypes.weights in guild.json). */
 export function rollQuestType(rank: Rank, rng: Rng): QuestType {
   const w = GUILD.questTypes.weights[rank];
@@ -268,18 +267,21 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const near = Math.min(...PLACES.map((p) => Math.abs(p.days - dayRoll)));
   const places = PLACES.filter((p) => Math.abs(p.days - dayRoll) === near);
   const { name: place, days } = places[Math.floor(rng() * places.length)];
-  const resource = RESOURCES[Math.floor(rng() * RESOURCES.length)];
-  const title = type === 'collect' ? `Gather ${resource} at ${place}` : `${ENEMIES[foes[0]].questTitle} at ${place}`;
+  const resources = Object.values(GUILD.questTypes.collect.resources);
+  const picked = resources[Math.floor(rng() * resources.length)];
+  const resource = type === 'collect' ? picked : undefined;
+  const title = resource ? `Gather ${resource.name} at ${place}` : `${ENEMIES[foes[0]].questTitle} at ${place}`;
   const names = foes.map((t) => `${ENEMIES[t].name.replace(/f$/, 've')}s (Lv ${stage})`);
   const group = groupLabel({ stage, count, foes });
   const size = group === 'Small group' ? ' A small group.' : group === 'Large band' ? ' A large band: expect many of them.' : '';
   const who = names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' and ');
-  const what = type === 'collect'
-    ? `Bring back ${GUILD.questTypes.bundles} bundles of ${resource.toLowerCase()} from ${place}. ${who} roam the area.${size}`
+  const what = resource
+    ? `Bring back ${collectNeeded()} ${itemsName(resource, collectNeeded()).toLowerCase()} from ${place} (${GUILD.questTypes.collect.onMap} are out there; keep any extras). ${who} roam the area.${size}`
     : `${who} reported at ${place}.${size}`;
   return {
     id: newId('q'),
     type,
+    ...(resource ? { resource: resource.id } : {}),
     title: promotion ? `Promotion: ${title}` : title,
     rank,
     stage,

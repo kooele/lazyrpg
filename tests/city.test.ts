@@ -11,13 +11,14 @@ import {
 } from '../src/game/city';
 import { activityOf, canDoActivity, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
-import { objectiveOf, payoutShare } from '../src/game/objective';
+import { collectNeeded, itemsName, objectiveOf, payoutShare, resourceOf } from '../src/game/objective';
+import { itemValue } from '../src/game/inventory';
 import { blessingBonus, donate, heal, healCooldown } from '../src/game/church';
 import {
   memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
-import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
+import { ENCOUNTER, ENEMIES, LOOT, usualGroup } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
 import { bounty, lootValue } from '../src/game/loot';
@@ -335,21 +336,27 @@ describe('ranks and the leaderboard', () => {
     expect(tally('D')).toBeGreaterThan(tally('B'));
     for (let i = 0; i < 30; i++) expect(makeQuest('C', 1, makeRng(i), true).type).toBe('subjugation');
     const c = makeQuest('D', 1, makeRng(3), false, 'collect');
-    expect(c.title).toMatch(/^Gather /);
-    expect(c.description).toMatch(new RegExp(`Bring back ${GUILD.questTypes.bundles} bundles`));
+    const r = resourceOf(c);
+    expect(c.resource).toBe(r.id);
+    expect(c.title).toMatch(new RegExp(`^Gather ${r.name} at `));
+    expect(c.description).toContain(`Bring back ${collectNeeded()} ${itemsName(r, collectNeeded()).toLowerCase()} from`);
+    expect(new Set(Array.from({ length: 60 }, (_, i) => makeQuest('D', 1, makeRng(i), false, 'collect').resource)).size).toBeGreaterThan(3);
+    expect(makeQuest('D', 1, makeRng(3), false, 'subjugation').resource).toBeUndefined();
     expect(objectiveOf(c).name).toBe('Collect Resources');
   });
 
-  it('a Collect Resources quest pays by bundles brought back; kills add nothing, but a won battle brings their loot', () => {
+  it('a Collect Resources quest pays by items brought back (8 of 10 in full); kills add nothing, but a won battle brings their loot', () => {
     const s = start();
     const q = { ...makeQuest('D', s.day, makeRng(5), false, 'collect'), days: 1 };
     s.guild.board.push(q);
     acceptQuest(s, q.id);
     const gold = s.gold;
     const foe = () => makeEnemy('wolf', q.stage, makeRng(1));
-    // 5 of 8 bundles, and out by the edge: 62.5% of the reward, a pass. The two kills don't count, and bring no loot.
-    resolveQuest(s, 'left', makeRng(1), [], [], { killed: [foe(), foe()], total: 4 }, 0, 5 / 8);
-    expect(s.questReport).toMatchObject({ type: 'collect', success: true, completion: 5 / 8, share: 5 / 8, gold: Math.round(q.reward * 5 / 8) });
+    expect(collectNeeded()).toBe(8);
+    expect(GUILD.questTypes.collect.onMap).toBe(10);
+    // 5 of 10 items, and out by the edge: 5/8 of the reward, a pass. The two kills don't count, and bring no loot.
+    resolveQuest(s, 'left', makeRng(1), [], [], { killed: [foe(), foe()], total: 4 }, 0, 5 / 10);
+    expect(s.questReport).toMatchObject({ type: 'collect', success: true, completion: 0.5, share: 5 / 8, gold: Math.round(q.reward * 5 / 8) });
     expect(s.gold).toBe(gold + Math.round(q.reward * 5 / 8));
     expect(s.inventory).toEqual([]);
     // 3 of 8 is below half the reward: failed.
@@ -357,9 +364,31 @@ describe('ranks and the leaderboard', () => {
     s.guild.board.push(q2);
     s.lastQuestDay = 0;
     acceptQuest(s, q2.id);
-    resolveQuest(s, 'victory', makeRng(1), [], [], { killed: [foe(), foe()], total: 2 }, 0, 3 / 8);
-    expect(s.questReport).toMatchObject({ success: false, completion: 3 / 8 });
+    resolveQuest(s, 'victory', makeRng(1), [], [], { killed: [foe(), foe()], total: 2 }, 0, 3 / 10);
+    expect(s.questReport).toMatchObject({ success: false, completion: 0.3 });
     expect(s.inventory.length).toBeGreaterThan(0); // the enemy driven off: their loot comes home all the same
+    expect(s.inventory.some((i) => i.kind === 'junk' && i.name === resourceOf(q2).item)).toBe(false); // nothing extra
+  });
+
+  it('Collect Resources: items past the 8 needed come home as junk, unless the whole party falls', () => {
+    const s = start();
+    const run = (completion: number, outcome: 'left' | 'defeat', seed: number) => {
+      const q = { ...makeQuest('D', s.day, makeRng(seed), false, 'collect'), days: 1 };
+      s.guild.board.push(q);
+      s.lastQuestDay = 0;
+      s.inventory = [];
+      acceptQuest(s, q.id);
+      const lines = resolveQuest(s, outcome, makeRng(1), [], [], { killed: [], total: 3 }, 0, completion);
+      return { q, lines, extras: s.inventory.filter((i) => i.kind === 'junk' && i.name === resourceOf(q).item) };
+    };
+    const { q, lines, extras } = run(1, 'left', 7);
+    expect(s.questReport).toMatchObject({ success: true, share: 1 });
+    expect(extras).toHaveLength(2);
+    const each = Math.max(LOOT.value.junkMin, Math.round(GUILD.questTypes.collect.extraValue * q.reward / 8));
+    for (const i of extras) expect(itemValue(i)).toBe(each);
+    expect(lines.join('\n')).toContain(`Extras kept: ${resourceOf(q).item} ×2, junk worth ${2 * each} gold`);
+    expect(run(0.8, 'left', 8).extras).toHaveLength(0);
+    expect(run(0.9, 'defeat', 9).extras).toHaveLength(0);
   });
 
   it('quest XP pool: xp.pool a x skulls^2 + b x skulls + c, from its shown skulls', () => {

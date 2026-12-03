@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { blessingBonus } from '../game/church';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
-import type { SkillDef, StatKey, Stats } from '../data/types';
+import type { Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch } from '../game/ai';
 import {
@@ -11,10 +11,10 @@ import {
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
 import { SIDES, TERRAIN, generateMap, key, type Point } from '../game/grid';
 import { drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
-import { GUILD } from '../data/guild';
+import { GUILD, type ResourceLook } from '../data/guild';
 import { lineupMembers, resolveQuest } from '../game/city';
 import { rankForStage, usualCount } from '../game/board';
-import { objectiveOf, type Objective } from '../game/objective';
+import { collectNeeded, itemsName, objectiveOf, resourceOf, type Objective } from '../game/objective';
 import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import {
@@ -148,6 +148,8 @@ export class BattleScene extends Phaser.Scene {
   private demo = false;
   /** The quest's objective (campaign only): how it's set up and scored, and the tracker in the top bar. */
   private objective: Objective | null = null;
+  /** The quest being fought (null in Quick Battle). */
+  private quest: Quest | null = null;
 
   // ---- the map view: the map has its own camera, clipped to the board, that scrolls over maps bigger than it ----
   private mapCam!: Phaser.Cameras.Scene2D.Camera;
@@ -219,6 +221,7 @@ export class BattleScene extends Phaser.Scene {
       : generateEnemies(stage, rng, quest!.count, quest!.foes);
     // A quest's objective sets the battle up (Subjugation: the enemy camped in the middle, idle until alerted); Quick
     // Battle is the original fight, both sides from their edges.
+    this.quest = quest ?? null;
     this.objective = quest ? objectiveOf(quest) : null;
     const setup = this.objective?.setup(map, party.length, generated.length, rng);
     const pSpots = setup?.party ?? deploymentTiles(map, 'player', party.length);
@@ -707,19 +710,18 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** The bundles still to pick up: a sack on each tile, ringed in gold. */
+  /** The resource items still to pick up, each drawn by its look and ringed in gold. */
   private drawBundles(): void {
     const g = this.bundleLayer;
     g.clear();
+    const look = resourceOf(this.quest ?? undefined).look;
     for (const k of this.shownBundles) {
       const [x, y] = k.split(',').map(Number);
       const cx = MAP_X + x * TILE + TILE / 2;
       const cy = MAP_Y + y * TILE + TILE / 2;
       const r = TILE * 0.2;
       g.fillStyle(0x000000, 0.35).fillEllipse(cx, cy + r * 1.05, r * 2.4, r * 0.7);
-      g.fillStyle(0x9a6b3a, 1).fillCircle(cx, cy + r * 0.2, r);
-      g.fillStyle(0x7a5228, 1).fillTriangle(cx - r * 0.55, cy - r * 1.05, cx + r * 0.55, cy - r * 1.05, cx, cy - r * 0.45);
-      g.fillStyle(0xe0b44c, 1).fillRect(cx - r * 0.45, cy - r * 0.6, r * 0.9, r * 0.22);
+      drawResource(g, look, cx, cy, r);
       g.lineStyle(2, 0xffd166, 0.9).strokeCircle(cx, cy, TILE * 0.4);
     }
   }
@@ -888,7 +890,7 @@ export class BattleScene extends Phaser.Scene {
     this.topBar.add(text(this, MAP_X, 22, mine ? 'YOUR TURN' : 'ENEMY TURN', {
       fontSize: '22px', fontStyle: 'bold', color: mine ? '#8ecbff' : COLORS.bad,
     }));
-    if (this.objective) this.topBar.add(text(this, MAP_X, 51, this.objective.status(b), { fontSize: '12px', color: COLORS.gold }));
+    if (this.objective) this.topBar.add(text(this, MAP_X, 51, this.objective.status(b, this.quest ?? undefined), { fontSize: '12px', color: COLORS.gold }));
     const heroes = b.living('player');
     heroes.forEach((u, i) => {
       const x = MAP_X + 190 + i * 52;
@@ -1968,9 +1970,13 @@ export class BattleScene extends Phaser.Scene {
         this.shownBundles.delete(key(result.path[i].x, result.path[i].y));
         this.drawBundles();
         this.drawMinimap();
-        this.floatText(u, `Bundle ${n}/${b.bundleCount}`, '#ffd166');
-        this.addLog(`${this.who(u)} picks up a bundle (${n}/${b.bundleCount}).`);
-        if (n === b.bundleCount && b.living('enemy').length) this.addLog('Every bundle is collected: head for the map edge to leave the area.');
+        const r = resourceOf(this.quest ?? undefined);
+        const need = collectNeeded(b.bundleCount);
+        const item = r.item.toLowerCase();
+        this.floatText(u, n > need ? `Extra ${r.item}` : `${r.item} ${n}/${need}`, '#ffd166');
+        this.addLog(`${this.who(u)} picks up ${/^[aeiou]/.test(item) ? 'an' : 'a'} ${item} (${n > need ? `an extra: ${n - need} so far` : `${n}/${need}`}).`);
+        if (n === need) this.addLog(`That's ${need} ${itemsName(r, need).toLowerCase()}, enough for the full reward. Any more come home as junk to sell${b.living('enemy').length ? '; or head for the map edge to leave the area' : ''}.`);
+        else if (n === b.bundleCount && b.living('enemy').length) this.addLog(`Every ${item} is collected: head for the map edge to leave the area.`);
         this.renderTopBar();
       }
       const trigger = result.triggers.find((t) => t.index === i);
@@ -2324,5 +2330,49 @@ export class BattleScene extends Phaser.Scene {
     layer.add(this.demo
       ? button(this, WIDTH / 2 - 120, 510, 240, 50, 'Return to Camp', () => this.scene.start('DemoCamp'), { fontSize: 18 })
       : button(this, WIDTH / 2 - 120, 510, 240, 50, `Return to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 18 }));
+  }
+}
+
+/** A Collect Resources item at (cx, cy), about 2r across, by its look (questTypes.collect.resources in guild.json). */
+function drawResource(g: Phaser.GameObjects.Graphics, look: ResourceLook, cx: number, cy: number, r: number): void {
+  switch (look) {
+    case 'herb':
+      g.fillStyle(0x3f8f3a, 1).fillEllipse(cx - r * 0.45, cy - r * 0.1, r * 0.8, r * 1.5).fillEllipse(cx + r * 0.45, cy - r * 0.1, r * 0.8, r * 1.5);
+      g.fillStyle(0x5cbf4f, 1).fillEllipse(cx, cy - r * 0.35, r * 0.8, r * 1.6);
+      g.fillStyle(0xc9a15a, 1).fillRect(cx - r * 0.5, cy + r * 0.45, r, r * 0.3);
+      break;
+    case 'mushroom':
+      g.fillStyle(0xe8dcc0, 1).fillRect(cx - r * 0.25, cy - r * 0.1, r * 0.5, r * 1.0);
+      g.fillStyle(0xc0392b, 1).fillEllipse(cx, cy - r * 0.2, r * 1.9, r * 1.1);
+      g.fillStyle(0xffffff, 1).fillCircle(cx - r * 0.4, cy - r * 0.35, r * 0.15).fillCircle(cx + r * 0.3, cy - r * 0.45, r * 0.12);
+      break;
+    case 'ore':
+      g.fillStyle(0x6d6f78, 1).fillTriangle(cx - r, cy + r * 0.7, cx + r, cy + r * 0.7, cx - r * 0.2, cy - r * 0.9);
+      g.fillStyle(0x8a8d97, 1).fillTriangle(cx - r * 0.2, cy - r * 0.9, cx + r, cy + r * 0.7, cx + r * 0.6, cy - r * 0.3);
+      g.fillStyle(0xd98b3a, 1).fillCircle(cx - r * 0.2, cy + r * 0.1, r * 0.17).fillCircle(cx + r * 0.35, cy + r * 0.35, r * 0.13);
+      break;
+    case 'logs':
+      g.fillStyle(0x7a4e2a, 1).fillRect(cx - r, cy - r * 0.15, r * 2, r * 0.55).fillRect(cx - r * 0.8, cy - r * 0.75, r * 1.8, r * 0.55);
+      g.fillStyle(0xd6aa6a, 1).fillCircle(cx + r, cy + r * 0.12, r * 0.28).fillCircle(cx + r, cy - r * 0.48, r * 0.28);
+      break;
+    case 'crystal':
+      g.fillStyle(0x5fd3e8, 1).fillTriangle(cx, cy - r * 1.1, cx - r * 0.55, cy + r * 0.1, cx + r * 0.55, cy + r * 0.1);
+      g.fillStyle(0x3aa6c2, 1).fillTriangle(cx - r * 0.55, cy + r * 0.1, cx + r * 0.55, cy + r * 0.1, cx, cy + r * 0.8);
+      g.fillStyle(0xb8f2ff, 1).fillTriangle(cx - r * 0.15, cy - r * 0.6, cx - r * 0.35, cy, cx, cy);
+      break;
+    case 'roots':
+      g.lineStyle(Math.max(2, r * 0.22), 0xb08455, 1);
+      g.lineBetween(cx, cy - r * 0.6, cx - r * 0.6, cy + r * 0.8).lineBetween(cx, cy - r * 0.6, cx + r * 0.1, cy + r * 0.9).lineBetween(cx, cy - r * 0.6, cx + r * 0.7, cy + r * 0.6);
+      g.fillStyle(0x5cbf4f, 1).fillEllipse(cx - r * 0.25, cy - r * 0.85, r * 0.5, r * 0.8).fillEllipse(cx + r * 0.25, cy - r * 0.85, r * 0.5, r * 0.8);
+      break;
+    case 'crate':
+      g.fillStyle(0x9a6b3a, 1).fillRect(cx - r * 0.9, cy - r * 0.8, r * 1.8, r * 1.6);
+      g.lineStyle(Math.max(1, r * 0.15), 0x6b4522, 1).strokeRect(cx - r * 0.9, cy - r * 0.8, r * 1.8, r * 1.6)
+        .lineBetween(cx - r * 0.9, cy - r * 0.8, cx + r * 0.9, cy + r * 0.8).lineBetween(cx + r * 0.9, cy - r * 0.8, cx - r * 0.9, cy + r * 0.8);
+      break;
+    default: // sack
+      g.fillStyle(0xd8d2c2, 1).fillCircle(cx, cy + r * 0.2, r);
+      g.fillStyle(0xb8b09c, 1).fillTriangle(cx - r * 0.55, cy - r * 1.05, cx + r * 0.55, cy - r * 1.05, cx, cy - r * 0.45);
+      g.fillStyle(0x8a6a3a, 1).fillRect(cx - r * 0.45, cy - r * 0.6, r * 0.9, r * 0.22);
   }
 }

@@ -245,7 +245,7 @@ export class GuildScene extends Phaser.Scene {
     // The quest's type, top right.
     const obj = objectiveOf(q);
     const tag = text(this, W - 10, 12, `${obj.name} ⓘ`, { fontSize: '12px', color: allowed ? COLORS.gold : COLORS.dim }).setOrigin(1, 0).setInteractive();
-    tag.on('pointerover', () => this.tip.show(`${obj.name}: ${obj.goal}\n\nBelow ${Math.round(GUILD.questTypes.failBelow * 100)}% of the reward, the quest fails.`));
+    tag.on('pointerover', () => this.tip.show(`${obj.name}: ${obj.goal(q)}\n\nBelow ${Math.round(GUILD.questTypes.failBelow * 100)}% of the reward, the quest fails.`));
     tag.on('pointerout', () => this.tip.hide());
     c.add(tag);
     // The foes at a glance: an icon per enemy expected, and skulls (white, then red, then black) for how hard the quest is.

@@ -305,6 +305,8 @@ function validateQuest(raw: unknown, path: string): Quest {
     count: num(o.count, `${path}.count`, 0.5, 100),
     // Enemy types that no longer exist are dropped; the battle picks new ones if none are left.
     ...(Array.isArray(o.foes) && o.foes.some((f) => typeof f === 'string' && ENEMIES[f]) ? { foes: o.foes.filter((f): f is string => typeof f === 'string' && !!ENEMIES[f]) } : {}),
+    // A resource no longer listed falls back to the first one (see resourceOf).
+    ...(typeof o.resource === 'string' && GUILD.questTypes.collect.resources[o.resource] ? { resource: o.resource } : {}),
   };
 }
 

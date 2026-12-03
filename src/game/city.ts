@@ -512,6 +512,12 @@ export function resolveQuest(
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${loot.filter((i) => i.kind === 'trophy').reduce((sum, i) => sum + itemValue(i), 0)} gold).`);
     if (junk) lines.push(`Junk: ${junk} (in the stash, to sell).`);
   }
+  // What the quest's own job brought back beyond what it needed (Collect Resources: extra items, sold as junk).
+  const haul = OBJECTIVES[type].haul?.(q, completion, outcome) ?? [];
+  if (haul.length) {
+    state.inventory.push(...haul);
+    lines.push(`Extras kept: ${stacks(haul).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ')}, junk worth ${haul.reduce((sum, i) => sum + itemValue(i), 0)} gold (in the stash, to sell).`);
+  }
   lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...moraleDepartures(state));
   state.quest = null;

@@ -783,6 +783,8 @@ export interface Quest {
   foes?: string[];
   /** Size of the enemy group in threat points (enemies.json threat per unit), rolled from its rank's count range. */
   count: number;
+  /** Collect Resources: the resource it asks for (questTypes.collect.resources in guild.json). */
+  resource?: string;
 }
 
 export interface NewsItem {
