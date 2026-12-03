@@ -128,8 +128,9 @@ describe('ranks and the leaderboard', () => {
     expect(promotionReady('A', GUILD.ranks.renown.S)).toBe(false);
     expect(promotionReady('B', GUILD.ranks.renown.A)).toBe(true);
     for (let i = 0; i < 20; i++) {
-      const q = makeQuest('S', 1, makeRng(i));
-      // S quests sit at the top of the scale, past ten (black skulls), within a skull of S's range when no group fits.
+      const q = makeQuest('S', 1, makeRng(i), false, 'subjugation');
+      // S quests sit at the top of the scale, past ten (black skulls), within a skull of S's range when no group fits
+      // (a Subjugation: other types send a smaller or bigger share of the group).
       expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.S.skulls[0] - 1);
       expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.S.skulls[1]);
       expect(q.foes?.length).toBeGreaterThan(0);
@@ -454,6 +455,27 @@ describe('ranks and the leaderboard', () => {
     expect(fresh).toBeGreaterThan(GUILD.simulation.freshRecruitShare);
     const high = (day: number) => levels(day).filter((l) => l >= 11).length;
     expect(high(3650)).toBeGreaterThan(high(1));
+  });
+
+  it("a quest type's threatScale picks the group, not the skulls: a harder type gets a weaker group for the same danger", () => {
+    const sc = GUILD.questTypes.threatScale;
+    expect(sc.subjugation).toBeGreaterThan(sc.assault);
+    let typed = 0, raw = 0;
+    for (let i = 0; i < 40; i++) {
+      const subj = makeQuest('B', 1, makeRng(900 + i), false, 'subjugation');
+      const assault = makeQuest('B', 1, makeRng(900 + i), false, 'assault');
+      // Both within the B range, give or take a group that can't quite fit...
+      for (const q of [subj, assault]) {
+        expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.B.skulls[0] - 1);
+        expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.B.skulls[1] + 1);
+      }
+      typed += dangerRating(subj) - dangerRating(assault);
+      // ...but fought edge to edge (no type), the Subjugation's group is the weaker one.
+      raw += dangerRating({ ...subj, type: undefined }) - dangerRating({ ...assault, type: undefined });
+    }
+    // (Assault's bigger groups sometimes hit the top of GROUP_RANGE, so it runs a little lower: about half a skull.)
+    expect(Math.abs(typed / 40)).toBeLessThan(0.75);
+    expect(raw / 40).toBeLessThan(-1);
   });
 
   it('variety: every half skull from 1½ to 10 can draw on at least three enemy types (½ and 1 skull: level-1 rats)', () => {

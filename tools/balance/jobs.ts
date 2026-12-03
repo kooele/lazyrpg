@@ -176,7 +176,7 @@ function levelCells(a: JobArgs): Cell[] {
 /**
  * Quest types (Phase 5): for each `level`, `count[0]` (default 10) quests posted for its adventurer rank, each fought
  * as every quest type (`foes` narrows the types: subjugation, collect...), with the type's enemy share
- * (questTypes.enemyScale) as makeQuest gives it, by the expected party. The same base quests and seeds for every
+ * (questTypes.enemyScale) as makeQuest gives it, by the expected party (`foes` plain: also fought edge to edge, untyped). The same base quests and seeds for every
  * type, so the types compare like for like.
  */
 function questTypeCells(a: JobArgs): Cell[] {
@@ -190,7 +190,9 @@ function questTypeCells(a: JobArgs): Cell[] {
       const party: PartySpec = { level, talent: 'profile', quality: 'expected', size: a.size?.[0] ?? referenceSize(level) };
       for (const type of types) {
         const count = Math.max(0.5, Math.round(q.count * GUILD.questTypes.enemyScale[type] * 20) / 20);
-        out.push({ id: `L${level} ${rank} q${i} ${type} ${q.foes?.join('+')} St${q.stage} c${count}`, party, quest: { stage: q.stage, count, foes: q.foes, type } });
+        // 'plain': the same quest fought the old way (edge to edge, no objective), the model's own yardstick.
+        if ((type as string) === 'plain') out.push({ id: `L${level} ${rank} q${i} plain ${q.foes?.join('+')} St${q.stage} c${q.count}`, party, quest: { stage: q.stage, count: q.count, foes: q.foes } });
+        else out.push({ id: `L${level} ${rank} q${i} ${type} ${q.foes?.join('+')} St${q.stage} c${count}`, party, quest: { stage: q.stage, count, foes: q.foes, type } });
       }
     }
   }
