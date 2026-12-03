@@ -227,6 +227,10 @@ export function glossaryEntries(): GlossaryEntry[] {
     `Clicking a tile in a unit's move range only previews the move: a faded copy of the unit shows where it would stand, and nothing happens yet (no AP spent, no overwatch, no fog lifted).\n\n`
     + `While previewing, hover or pick the unit's skills to see what they would reach from the planned tile. Click the tile again, press Confirm Move or Enter to make the move; right-click or Esc cancels it.\n\n`
     + `Aiming a skill from the planned tile and clicking a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). Skills that need both AP (and Dash) can't follow a move, so they can't be picked while previewing. Toggles and Switch Mode are used on the spot without moving.`);
+  add('Battle', 'The Battle Map',
+    `The map is ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height} tiles. The party comes in from a random side (north, south, east or west), and the enemy starts across from it.\n\n`
+    + `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• The mouse wheel (Shift + wheel scrolls sideways)\n• Click or drag on the minimap in the top bar\n\n`
+    + `The view follows the unit you select, and the enemies you can see as they act. On the minimap, your party is blue and the enemies you can see are red.`);
   add('Battle', 'Undo Move',
     `Undo Move takes back a unit's regular move this turn, giving back its movement AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
     + `A move is locked in (it can't be undone) once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone or bumped into a hidden enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`

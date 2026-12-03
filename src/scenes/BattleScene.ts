@@ -9,7 +9,7 @@ import {
   type BattleEvent, type MoveResult, type Unit,
 } from '../game/battle';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
-import { TERRAIN, generateMap, key, type Point } from '../game/grid';
+import { SIDES, TERRAIN, generateMap, key, type Point } from '../game/grid';
 import { drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
 import { GUILD } from '../data/guild';
 import { lineupMembers, resolveQuest } from '../game/city';
@@ -23,8 +23,17 @@ import {
 import { ENCOUNTER, ENEMIES, UNIT_TAGS } from '../data/enemies';
 import { figureKit, weaponName, type FigureKit } from '../game/gear';
 
-/** Tile size in layout pixels; set per battle so the map fits the 672x500 board area. */
+/**
+ * Tile size in layout pixels, set per battle: small maps grow to fill the 672x488 board, and maps that would need
+ * tiles smaller than MIN_TILE keep that size and scroll instead.
+ */
 let TILE = 56;
+/** The smallest tile size (what an 18x13 map gets on the board). */
+const MIN_TILE = 37;
+/** The minimap's longest side (layout pixels), in the top bar beside Retreat on maps that scroll. */
+const MINI_MAX = 66;
+/** How fast WASD and the arrow keys scroll the map (layout pixels per millisecond). */
+const PAN_SPEED = 0.7;
 /** Scale factor relative to the original 56px tiles (for sizes drawn inside a tile). */
 let K = 1;
 const BOARD_W = 672;
@@ -128,6 +137,21 @@ export class BattleScene extends Phaser.Scene {
   /** Quick Battle (demo) instead of a campaign quest. */
   private demo = false;
 
+  // ---- the map view: the map has its own camera, clipped to the board, that scrolls over maps bigger than it ----
+  private mapCam!: Phaser.Cameras.Scene2D.Camera;
+  /** Objects drawn on the map (by mapCam, scrolled with it); everything else is UI, drawn by the main camera. */
+  private mapObjs = new WeakSet<Phaser.GameObjects.GameObject>();
+  /** The part of the board the map shows (layout pixels): the whole board, or less when the map is smaller. */
+  private viewW = BOARD_W;
+  private viewH = BOARD_H;
+  /** The map point in the middle of the view. */
+  private viewCenter = { x: 0, y: 0 };
+  private panKeys: Phaser.Input.Keyboard.Key[][] = [];
+  /** A right-button press on the map: a drag scrolls the map; a click (no drag) cancels, as right-click always did. */
+  private drag: { x: number; y: number; moved: boolean } | null = null;
+  /** The minimap, on maps that scroll. */
+  private minimap: { g: Phaser.GameObjects.Graphics; view: Phaser.GameObjects.Graphics; x: number; y: number; scale: number } | null = null;
+
   constructor() {
     super('Battle');
   }
@@ -149,6 +173,8 @@ export class BattleScene extends Phaser.Scene {
     this.ghost = null;
     this.hoverTile = null;
     this.dialogOpen = false;
+    this.minimap = null;
+    this.drag = null;
     setupCamera(this);
 
     // Quick Battle (demo) fights random enemies at the party's chosen level; the campaign fights the accepted quest.
@@ -160,8 +186,9 @@ export class BattleScene extends Phaser.Scene {
     }
     const stage = d ? d.level : quest!.stage;
     const rng = makeRng(Date.now() & 0xffffffff);
-    const map = generateMap(rng);
-    TILE = Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height));
+    // The party comes in from any side.
+    const map = generateMap(rng, undefined, undefined, SIDES[Math.floor(rng() * SIDES.length)]);
+    TILE = Math.max(MIN_TILE, Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height)));
     K = TILE / 56;
     FEET_Y = Math.round(14 * K);
     HP_Y = Math.round(18 * K);
@@ -181,8 +208,9 @@ export class BattleScene extends Phaser.Scene {
     ];
     this.battle = new Battle(map, units, rng);
 
+    this.setupMapView();
     this.drawMap();
-    this.zoneLayer = this.add.graphics();
+    this.zoneLayer = this.onMap(this.add.graphics());
     this.zoneKey = '';
     this.zonePhase = 0;
     // Tile effects flicker a little (flames, falling rain): redraw them a few times a second while there are any.
@@ -191,9 +219,13 @@ export class BattleScene extends Phaser.Scene {
       this.zonePhase = (this.zonePhase + 0.125) % 1;
       this.drawZones(true);
     } });
-    this.overlay = this.add.graphics();
-    this.rings = this.add.graphics();
+    this.overlay = this.onMap(this.add.graphics());
+    this.rings = this.onMap(this.add.graphics());
     for (const u of units) this.createUnitView(u);
+    this.createMinimap();
+    // Start looking at the party.
+    const heroes = units.filter((u) => u.team === 'player');
+    this.scrollTo(this.tileCenter({ x: heroes.reduce((a, u) => a + u.x, 0) / heroes.length, y: heroes.reduce((a, u) => a + u.y, 0) / heroes.length }));
 
     this.topBar = this.add.container(0, 0);
     this.sidebar = this.add.container(0, 0);
@@ -206,11 +238,30 @@ export class BattleScene extends Phaser.Scene {
     panel(this, SIDE_X, LOG_Y, SIDE_W, LOG_H);
     this.logList = new ScrollList(this, SIDE_X + 8, LOG_Y + 6, SIDE_W - 14, LOG_H - 12, 1);
 
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onHover(this.tileAt(p)));
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (p.rightButtonDown()) this.cancel();
-      else void this.onClick(this.tileAt(p));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (this.drag && this.dragMap(p)) return;
+      this.onHover(this.tileAt(p));
     });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (p.rightButtonDown()) {
+        // Right-drag on the map scrolls it; a right-click without a drag cancels (on release).
+        if (this.inBoard(p)) this.drag = { x: p.x, y: p.y, moved: false };
+        else this.cancel();
+      } else void this.onClick(this.tileAt(p));
+    });
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (p.button !== 2 || !this.drag) return;
+      if (!this.drag.moved) this.cancel();
+      this.drag = null;
+    });
+    this.input.on('wheel', (p: Phaser.Input.Pointer, _over: unknown, dx: number, dy: number) => {
+      if (!this.inBoard(p)) return;
+      // Shift + wheel scrolls sideways.
+      const side = (p.event as WheelEvent | undefined)?.shiftKey;
+      this.scrollTo({ x: this.viewCenter.x + (side ? dy : dx) * 0.6, y: this.viewCenter.y + (side ? 0 : dy) * 0.6 });
+    });
+    const keys = this.input.keyboard;
+    this.panKeys = keys ? [['W', 'UP'], ['S', 'DOWN'], ['A', 'LEFT'], ['D', 'RIGHT']].map((ks) => ks.map((k) => keys.addKey(k))) : [];
     this.input.mouse?.disableContextMenu();
     this.input.keyboard?.on('keydown-ESC', () => this.cancel());
     this.input.keyboard?.on('keydown-ENTER', () => void this.confirmMove());
@@ -260,10 +311,173 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private tileAt(p: Phaser.Input.Pointer): Point | null {
-    // worldX/Y account for the camera zoom used for high-resolution rendering.
-    const x = Math.floor((p.worldX - MAP_X) / TILE);
-    const y = Math.floor((p.worldY - MAP_Y) / TILE);
+    if (!this.inBoard(p)) return null;
+    // The map camera's scroll and zoom (for high-resolution rendering) turn screen points into map points.
+    const wp = this.mapCam.getWorldPoint(p.x, p.y);
+    const x = Math.floor((wp.x - MAP_X) / TILE);
+    const y = Math.floor((wp.y - MAP_Y) / TILE);
     return x >= 0 && y >= 0 && x < this.battle.map.width && y < this.battle.map.height ? { x, y } : null;
+  }
+
+  // ---- the map view -------------------------------------------------------------------
+
+  /** Mark a game object as part of the map: drawn by the map camera, which scrolls, instead of with the UI. */
+  private onMap<T extends Phaser.GameObjects.GameObject>(o: T): T {
+    this.mapObjs.add(o);
+    return o;
+  }
+
+  /**
+   * The map's camera: it covers the board (or less, for a map smaller than the board) and renders before the main
+   * camera, so dialogs and the end screen still cover the map. Each frame, before drawing, every top-level object is
+   * shown to one camera only: map objects (onMap) to the map camera, the rest to the main one.
+   */
+  private setupMapView(): void {
+    const { map } = this.battle;
+    this.viewW = Math.min(BOARD_W, map.width * TILE);
+    this.viewH = Math.min(BOARD_H, map.height * TILE);
+    const main = this.cameras.main;
+    const cam = this.cameras.add(MAP_X * UI_SCALE, MAP_Y * UI_SCALE, this.viewW * UI_SCALE, this.viewH * UI_SCALE)
+      .setZoom(UI_SCALE).setBackgroundColor(COLORS.bg);
+    const list = this.cameras.cameras;
+    list.splice(list.indexOf(cam), 1);
+    list.unshift(cam);
+    // The main camera no longer paints its background over the map (the game clears to the same colour).
+    main.setBackgroundColor('rgba(0,0,0,0)');
+    this.mapCam = cam;
+    const sort = () => {
+      for (const o of this.children.list) o.cameraFilter = this.mapObjs.has(o) ? main.id : cam.id;
+    };
+    this.events.on(Phaser.Scenes.Events.PRE_RENDER, sort);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.PRE_RENDER, sort));
+  }
+
+  /** Does the map scroll (is it bigger than the board)? */
+  private get scrolls(): boolean {
+    return this.battle.map.width * TILE > this.viewW || this.battle.map.height * TILE > this.viewH;
+  }
+
+  /** Is the pointer over the map's part of the board (not the minimap)? */
+  private inBoard(p: Phaser.Input.Pointer): boolean {
+    const c = this.mapCam;
+    if (!c || p.x < c.x || p.y < c.y || p.x >= c.x + c.width || p.y >= c.y + c.height) return false;
+    const m = this.minimap;
+    if (m) {
+      const lx = p.x / UI_SCALE;
+      const ly = p.y / UI_SCALE;
+      if (lx >= m.x - 3 && ly >= m.y - 3 && lx < m.x + this.battle.map.width * m.scale + 3 && ly < m.y + this.battle.map.height * m.scale + 3) return false;
+    }
+    return true;
+  }
+
+  /** Centre the view on a map point (layout pixels), as far as the map's edges allow. */
+  private scrollTo(at: Point): void {
+    const mapW = this.battle.map.width * TILE;
+    const mapH = this.battle.map.height * TILE;
+    const clamp = (v: number, view: number, size: number, origin: number) => (size <= view ? origin + size / 2 : Math.max(origin + view / 2, Math.min(origin + size - view / 2, v)));
+    this.viewCenter = { x: clamp(at.x, this.viewW, mapW, MAP_X), y: clamp(at.y, this.viewH, mapH, MAP_Y) };
+    this.mapCam.centerOn(this.viewCenter.x, this.viewCenter.y);
+    this.drawMinimapView();
+  }
+
+  /**
+   * Bring a tile into view if it's near or past the edge of the board, gliding there. `margin` is how many tiles
+   * from the edge still count as in view.
+   */
+  private async lookAt(tile: Point, margin = 1.5): Promise<void> {
+    if (!this.scrolls) return;
+    const c = this.tileCenter(tile);
+    const m = margin * TILE;
+    const v = this.viewCenter;
+    if (Math.abs(c.x - v.x) <= this.viewW / 2 - m && Math.abs(c.y - v.y) <= this.viewH / 2 - m) return;
+    const from = { ...v };
+    const pos = { t: 0 };
+    await this.tween({
+      targets: pos, t: 1, duration: 260, ease: 'Sine.easeInOut',
+      onUpdate: () => this.scrollTo({ x: from.x + (c.x - from.x) * pos.t, y: from.y + (c.y - from.y) * pos.t }),
+    });
+  }
+
+  /** Right-drag: scroll the map with the pointer. Returns true while dragging (no hover then). */
+  private dragMap(p: Phaser.Input.Pointer): boolean {
+    const d = this.drag!;
+    if (!p.rightButtonDown()) {
+      this.drag = null;
+      return false;
+    }
+    const dx = (p.x - d.x) / UI_SCALE;
+    const dy = (p.y - d.y) / UI_SCALE;
+    if (!d.moved && Math.hypot(dx, dy) < 6) return false;
+    d.moved = true;
+    d.x = p.x;
+    d.y = p.y;
+    this.scrollTo({ x: this.viewCenter.x - dx, y: this.viewCenter.y - dy });
+    return true;
+  }
+
+  /** WASD and the arrow keys scroll the map. */
+  update(_time: number, delta: number): void {
+    if (!this.mapCam || !this.scrolls || this.dialogOpen) return;
+    const [up, down, left, right] = this.panKeys.map((ks) => ks.some((k) => k.isDown));
+    const step = PAN_SPEED * delta;
+    const dx = (right ? step : 0) - (left ? step : 0);
+    const dy = (down ? step : 0) - (up ? step : 0);
+    if (dx || dy) this.scrollTo({ x: this.viewCenter.x + dx, y: this.viewCenter.y + dy });
+  }
+
+  /** The minimap in the top bar, left of Retreat, on maps that scroll: click or drag it to look somewhere else. */
+  private createMinimap(): void {
+    this.minimap = null;
+    if (!this.scrolls) return;
+    const { map } = this.battle;
+    const scale = Math.max(2, Math.floor(Math.min(MINI_MAX / map.width, MINI_MAX / map.height)));
+    const x = MAP_X + this.viewW - 96 - 14 - map.width * scale;
+    const y = Math.round((MAP_Y - map.height * scale) / 2);
+    const g = this.add.graphics().setDepth(850);
+    const view = this.add.graphics().setDepth(851);
+    this.minimap = { g, view, x, y, scale };
+    const hit = this.add.zone(x, y, map.width * scale, map.height * scale).setOrigin(0).setDepth(852).setInteractive();
+    const jump = (p: Phaser.Input.Pointer) => {
+      if (!p.leftButtonDown() || this.dialogOpen) return;
+      const mx = (p.x / UI_SCALE - x) / scale;
+      const my = (p.y / UI_SCALE - y) / scale;
+      this.scrollTo({ x: MAP_X + mx * TILE, y: MAP_Y + my * TILE });
+    };
+    hit.on('pointerdown', jump);
+    hit.on('pointermove', jump);
+    this.drawMinimap();
+  }
+
+  /** Terrain, fog of war, the party and the enemies it can see. */
+  private drawMinimap(): void {
+    const m = this.minimap;
+    if (!m) return;
+    const b = this.battle;
+    const { g, x: ox, y: oy, scale: s } = m;
+    g.clear();
+    g.fillStyle(0x000000, 0.6).fillRect(ox - 3, oy - 3, b.map.width * s + 6, b.map.height * s + 6);
+    g.lineStyle(1, COLORS.border, 1).strokeRect(ox - 3, oy - 3, b.map.width * s + 6, b.map.height * s + 6);
+    const seen = b.rules.vision.enabled ? b.visibleTiles('player') : null;
+    for (let y = 0; y < b.map.height; y++) {
+      for (let x = 0; x < b.map.width; x++) {
+        g.fillStyle(TERRAIN[b.map.tiles[y][x]].color, 0.9).fillRect(ox + x * s, oy + y * s, s, s);
+        if (seen && !seen.has(key(x, y))) g.fillStyle(0x05060a, 0.55).fillRect(ox + x * s, oy + y * s, s, s);
+      }
+    }
+    for (const u of b.living()) {
+      if (u.team === 'enemy' && !b.canSee('player', u)) continue;
+      g.fillStyle(u.team === 'player' ? 0x8ecbff : 0xff6b6b, 1).fillRect(ox + u.x * s, oy + u.y * s, s, s);
+    }
+  }
+
+  /** The minimap's outline of what the board shows. */
+  private drawMinimapView(): void {
+    const m = this.minimap;
+    if (!m) return;
+    const k = m.scale / TILE;
+    const left = (this.viewCenter.x - this.viewW / 2 - MAP_X) * k;
+    const top = (this.viewCenter.y - this.viewH / 2 - MAP_Y) * k;
+    m.view.clear().lineStyle(1, 0xffffff, 0.9).strokeRect(m.x + left, m.y + top, this.viewW * k, this.viewH * k);
   }
 
   private wait(ms: number): Promise<void> {
@@ -291,7 +505,7 @@ export class BattleScene extends Phaser.Scene {
     g.lineStyle(1, 0x000000, 0.22);
     for (let x = 0; x <= map.width; x++) g.lineBetween(MAP_X + x * TILE, MAP_Y, MAP_X + x * TILE, MAP_Y + map.height * TILE);
     for (let y = 0; y <= map.height; y++) g.lineBetween(MAP_X, MAP_Y + y * TILE, MAP_X + map.width * TILE, MAP_Y + y * TILE);
-    this.bakeMap(g, map.width * TILE, map.height * TILE);
+    this.onMap(this.bakeMap(g, map.width * TILE, map.height * TILE));
   }
 
   /**
@@ -316,8 +530,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** The map never changes during a battle: draw it once into a texture (see bakeGraphics). */
-  private bakeMap(g: Phaser.GameObjects.Graphics, w: number, h: number): void {
-    bakeGraphics(this, g, { x: MAP_X, y: MAP_Y, w, h });
+  private bakeMap(g: Phaser.GameObjects.Graphics, w: number, h: number): Phaser.GameObjects.Image | Phaser.GameObjects.Graphics {
+    return bakeGraphics(this, g, { x: MAP_X, y: MAP_Y, w, h });
   }
 
   /** Adventurers and human enemies use the body art; monsters use their own figure. */
@@ -340,7 +554,7 @@ export class BattleScene extends Phaser.Scene {
     const fig = this.unitFigure(u, 0, FEET_Y, 52 * K);
     const statusText = text(this, -27 * K, 4 * K, '', { fontSize: '9px', fontStyle: 'bold', color: '#ffb35c', stroke: '#000000', strokeThickness: 3 }).setOrigin(0, 1);
     const hpBar = this.add.graphics();
-    const container = this.add.container(c.x, c.y, [fig, statusText, hpBar]);
+    const container = this.onMap(this.add.container(c.x, c.y, [fig, statusText, hpBar]));
     this.views.set(u.uid, { container, hpBar, statusText, fig, art: this.unitKit(u).art });
     this.drawHp(u);
   }
@@ -418,6 +632,7 @@ export class BattleScene extends Phaser.Scene {
 
     // Tile effects (Firestorm, Blizzard, Rain...) are drawn on their own layer under this one.
     this.drawZones();
+    this.drawMinimap();
 
     // Standing overwatch / intercept cones (enemy ones only when the watcher can be seen).
     for (const u of b.living()) {
@@ -572,7 +787,7 @@ export class BattleScene extends Phaser.Scene {
     if (mine) {
       this.topBar.add(text(this, MAP_X + 176 + heroes.length * 52, 30, 'Tab: next', { color: COLORS.dim, fontSize: '12px' }));
     }
-    this.topBar.add(button(this, MAP_X + TILE * b.map.width - 96, 16, 96, 40, 'Retreat', () => this.retreat(), {
+    this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, 'Retreat', () => this.retreat(), {
       fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
     }));
   }
@@ -930,7 +1145,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private async banner(label: string, color: string): Promise<void> {
-    const t = text(this, MAP_X + (TILE * this.battle.map.width) / 2, MAP_Y + (TILE * this.battle.map.height) / 2, label, {
+    const t = text(this, MAP_X + this.viewW / 2, MAP_Y + this.viewH / 2, label, {
       fontSize: '44px', fontStyle: 'bold', color, stroke: '#000000', strokeThickness: 6,
     }).setOrigin(0.5).setDepth(900).setAlpha(0);
     this.tweens.add({ targets: t, alpha: 1, duration: 200, yoyo: true, hold: 600, onComplete: () => t.destroy() });
@@ -982,6 +1197,7 @@ export class BattleScene extends Phaser.Scene {
     this.reach = this.battle.canMove(u) ? this.battle.reachable(u) : new Map();
     this.setPlan(keepPlan && this.reach.has(key(keepPlan.tile.x, keepPlan.tile.y)) ? keepPlan.tile : null);
     this.refresh();
+    void this.lookAt(u, 2);
   }
 
   private cycleUnit(): void {
@@ -1272,7 +1488,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.plan = { tile: { x: tile.x, y: tile.y }, path: this.battle.pathTo(this.reach, tile) };
     const c = this.tileCenter(tile);
-    this.ghost = this.add.container(c.x, c.y, [this.unitFigure(u, 0, FEET_Y, 52 * K)]).setAlpha(0.5);
+    this.ghost = this.onMap(this.add.container(c.x, c.y, [this.unitFigure(u, 0, FEET_Y, 52 * K)]).setAlpha(0.5));
   }
 
   /** Make the previewed move. */
@@ -1485,6 +1701,7 @@ export class BattleScene extends Phaser.Scene {
       if (!u.alive || b.outcome()) continue;
       this.casterUid = u.uid;
       this.refresh();
+      if (this.seen(u)) await this.lookAt(u);
       await this.wait(250);
       const start = { x: u.x, y: u.y };
       if (shouldSurrender(b, u)) {
@@ -1515,6 +1732,7 @@ export class BattleScene extends Phaser.Scene {
       }
       const plan = planTurn(b, u);
       if (b.canMove(u) && (plan.moveTo.x !== u.x || plan.moveTo.y !== u.y)) {
+        if (b.visibleTiles('player').has(key(plan.moveTo.x, plan.moveTo.y))) await this.lookAt(plan.moveTo);
         const result = b.move(u, plan.moveTo, watchesForOverwatch(u));
         await this.animateMove(u, result);
       }
@@ -1552,6 +1770,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private async enemyUse(u: Unit, id: string, target: Point): Promise<void> {
+    if (this.seen(u) || this.battle.visibleTiles('player').has(key(target.x, target.y))) await this.lookAt(target);
     this.action = SKILLS[id];
     this.mode = 'target';
     this.hoverTile = target;
@@ -1600,7 +1819,7 @@ export class BattleScene extends Phaser.Scene {
     // Nothing floats over units hidden in fog of war (that would give them away).
     if (u.alive && !this.battle.canSee('player', u)) return;
     const c = this.tileCenter(u);
-    const t = text(this, c.x, c.y - 20, value, { fontSize: '18px', fontStyle: 'bold', color, stroke: '#000000', strokeThickness: 4 })
+    const t = this.onMap(text(this, c.x, c.y - 20, value, { fontSize: '18px', fontStyle: 'bold', color, stroke: '#000000', strokeThickness: 4 }))
       .setOrigin(0.5).setDepth(500).setAlpha(delay ? 0 : 1);
     this.tweens.add({ targets: t, y: c.y - 58, alpha: { from: 1, to: 0 }, delay, duration: 1100, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
@@ -1705,7 +1924,7 @@ export class BattleScene extends Phaser.Scene {
   private flashArea(s: SkillDef, caster: Unit, target: Point): void {
     if (s.cone) return;
     s = this.battle.skillFor(caster, s);
-    const g = this.add.graphics().setDepth(400);
+    const g = this.onMap(this.add.graphics().setDepth(400));
     const color = isSupport(s) ? 0x6fdc8c : 0xffd166;
     const tiles = s.target === 'self' && !s.aoeRadius ? [{ x: caster.x, y: caster.y }] : this.battle.areaTiles(caster, s, target);
     for (const p of tiles) g.fillStyle(color, 0.5).fillRect(MAP_X + p.x * TILE + 1, MAP_Y + p.y * TILE + 1, TILE - 2, TILE - 2);

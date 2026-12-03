@@ -93,7 +93,7 @@ function readTalent(v: unknown): TalentRules {
 export function parseStatConfig(data: unknown): StatConfig {
   const rec = obj(data, '(root)');
   const vision = obj(rec.vision ?? { enabled: false }, 'vision');
-  const map = obj(rec.map ?? { width: 18, height: 13 }, 'map');
+  const map = obj(rec.map ?? { width: 18, height: 18 }, 'map');
   const costs = obj(rec.movementCosts ?? { grass: 4, forest: 6, river: 8 }, 'movementCosts');
   const rounding = obj(rec.rangeRounding ?? { fromRange: 2 }, 'rangeRounding');
   const cfg: StatConfig = {

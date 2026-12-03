@@ -15,7 +15,7 @@ import { SKILLS, STATUSES, hasTag } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import type { EnemyAi, SkillDef } from '../data/types';
 import type { Battle, ReachInfo, Team, Unit } from './battle';
-import { DIRS, MOVEMENT_PER_TILE, TERRAIN, dist, key, passable, type Point } from './grid';
+import { DIRS, MOVEMENT_PER_TILE, TERRAIN, dist, key, passable, sideLine, teamSide, type Point } from './grid';
 
 export interface AiAction {
   id: string;
@@ -287,8 +287,7 @@ function distanceField(battle: Battle, u: Unit): Map<string, number> {
   const queue: Point[] = [];
   let goals = battle.knownFoes(u).map((f) => f.at);
   if (goals.length === 0) {
-    const x = u.team === 'enemy' ? 1 : battle.map.width - 2;
-    goals = Array.from({ length: battle.map.height }, (_, y) => ({ x, y })).filter((p) => passable(battle.map, p.x, p.y));
+    goals = sideLine(battle.map, teamSide(battle.map, u.team === 'enemy' ? 'player' : 'enemy'), 1);
   }
   for (const g of goals) {
     if (d.has(key(g.x, g.y))) continue;

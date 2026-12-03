@@ -64,9 +64,9 @@
   },
 
   "map": {
-    "_comment": "Battlefield size in tiles. Tiles shrink to fit the screen.",
+    "_comment": "Battlefield size in tiles (quests and Quick Battle). Tiles keep a fixed size; a map bigger than the board scrolls.",
     "width": 18,
-    "height": 13
+    "height": 18
   },
 
   "vision": {

@@ -8,8 +8,8 @@ import { combatPenalty } from './condition';
 import { combinePenPct, enemyGearQuality, gear, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
-  DIRS, DIRS8, EPS, TERRAIN, coneTiles, dist, hasLineOfSight, inBounds, key, passable, tilesBetween, withinRange,
-  type BattleMap, type Point,
+  DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, tilesBetween, withinRange,
+  type BattleMap, type Point, type Side,
 } from './grid';
 
 export type Team = 'player' | 'enemy';
@@ -2939,22 +2939,27 @@ export function generateEnemies(stage: number, rng: Rng, budget: number, foes?: 
   return out;
 }
 
-/** Deployment spots near the left (player) or right (enemy) edge. */
-export function deploymentTiles(map: BattleMap, team: Team, count: number): Point[] {
-  // The usual three columns at the edge; big encounters spill further in (up to the middle).
-  const half = Math.floor(map.width / 2);
-  const inner = [...Array(Math.max(0, half - 3)).keys()].map((i) => i + 3);
-  const cols = team === 'player' ? [1, 0, 2, ...inner] : [map.width - 2, map.width - 1, map.width - 3, ...inner.map((c) => map.width - 1 - c)];
-  const mid = Math.floor(map.height / 2);
-  // Spread units out: even offsets from the middle row first, then odd ones.
-  const offsets = [...Array(map.height).keys()].map((r) => r - mid);
-  const rows = offsets
+/**
+ * Deployment spots along a team's side of the map (see teamSide), or along `side`. The usual three lines of tiles at
+ * the edge; big encounters spill further in (up to the middle). Spots spread out from the middle of the edge.
+ */
+export function deploymentTiles(map: BattleMap, where: Team | Side, count: number): Point[] {
+  const side: Side = where === 'player' || where === 'enemy' ? teamSide(map, where) : where;
+  const deep = depthFrom(map, side);
+  const across = side === 'W' || side === 'E' ? map.height : map.width;
+  const half = Math.floor(deep / 2);
+  const depths = [1, 0, 2, ...[...Array(Math.max(0, half - 3)).keys()].map((i) => i + 3)];
+  const mid = Math.floor(across / 2);
+  // Spread units out: even offsets from the middle first, then odd ones.
+  const offsets = [...Array(across).keys()].map((r) => r - mid);
+  const lanes = offsets
     .sort((a, b) => (Math.abs(a) % 2) - (Math.abs(b) % 2) || Math.abs(a) - Math.abs(b))
     .map((o) => mid + o);
   const out: Point[] = [];
-  for (const x of cols) {
-    for (const y of rows) {
-      if (out.length < count && passable(map, x, y)) out.push({ x, y });
+  for (const d of depths) {
+    for (const l of lanes) {
+      const p = fromSide(map, side, d, l);
+      if (out.length < count && passable(map, p.x, p.y)) out.push(p);
     }
   }
   return out;

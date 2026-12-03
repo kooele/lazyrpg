@@ -13,7 +13,7 @@ import { Battle, defenseMultiplier, resistChance, deploymentTiles, enemyTypesFor
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
-import { dist, generateMap, hasLineOfSight, passable, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
+import { OPPOSITE, SIDES, dist, generateMap, hasLineOfSight, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
 import { parseSave, serializeSave } from '../src/game/save';
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
@@ -1702,6 +1702,32 @@ describe('battles', () => {
     expect(reach.get('3,2')?.cost).toBe(8);
     expect(reach.get('1,3')?.cost).toBe(4);
     expect(reach.get('2,4')?.cost).toBeGreaterThan(4 * 1.414 * 2 - 0.01); // not squeezing past the enemy at 2,3
+  });
+
+  it('maps can face any side: the party deploys on its entry side and the enemy across from it', () => {
+    for (const entry of SIDES) {
+      for (let seed = 0; seed < 10; seed++) {
+        const map = generateMap(makeRng(seed), 18, 18, entry);
+        expect(map.entry).toBe(entry);
+        expect(teamSide(map, 'enemy')).toBe(OPPOSITE[entry]);
+        const party = deploymentTiles(map, 'player', 5);
+        const foes = deploymentTiles(map, 'enemy', 8);
+        expect(party).toHaveLength(5);
+        expect(foes).toHaveLength(8);
+        for (const p of [...party, ...foes]) expect(passable(map, p.x, p.y)).toBe(true);
+        // Within 3 tiles of their own edge.
+        const depth = (p: Point, side: string) => (side === 'W' ? p.x : side === 'E' ? 17 - p.x : side === 'N' ? p.y : 17 - p.y);
+        expect(party.every((p) => depth(p, entry) <= 2)).toBe(true);
+        expect(foes.every((p) => depth(p, OPPOSITE[entry]) <= 2)).toBe(true);
+      }
+    }
+  });
+
+  it('a map turned to face another side is the west-facing layout rotated', () => {
+    const west = generateMap(makeRng(7), 18, 12, 'W');
+    const north = generateMap(makeRng(7), 12, 18, 'N');
+    // North-facing: x runs along the party's edge, y away from it (west-facing: the other way round).
+    for (let d = 0; d < 18; d++) for (let l = 0; l < 12; l++) expect(north.tiles[d][l]).toBe(west.tiles[l][d]);
   });
 
   it('generated maps use the configured size and keep deployment zones open', () => {

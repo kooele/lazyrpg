@@ -25,11 +25,46 @@ export interface Point {
   y: number;
 }
 
+/** A side of the map: north (top), south, east (right) or west (left). */
+export type Side = 'N' | 'S' | 'E' | 'W';
+export const SIDES: readonly Side[] = ['N', 'S', 'E', 'W'];
+export const OPPOSITE: Record<Side, Side> = { N: 'S', S: 'N', E: 'W', W: 'E' };
+
 export interface BattleMap {
   width: number;
   height: number;
   /** tiles[y][x] */
   tiles: Terrain[][];
+  /** The side the party came in from; the enemy starts on the opposite one. Missing = W (the left edge). */
+  entry?: Side;
+}
+
+/** The side the party came in from (W on maps made before sides existed). */
+export const entrySide = (map: BattleMap): Side => map.entry ?? 'W';
+
+/** The side a team starts on: the party on the map's entry side, the enemy on the opposite one. */
+export const teamSide = (map: BattleMap, team: 'player' | 'enemy'): Side => (team === 'player' ? entrySide(map) : OPPOSITE[entrySide(map)]);
+
+/** How many tiles deep the map is seen from `side` (its width from W or E, its height from N or S). */
+export const depthFrom = (map: Pick<BattleMap, 'width' | 'height'>, side: Side) => (side === 'W' || side === 'E' ? map.width : map.height);
+
+/**
+ * The tile `depth` tiles in from `side` (0 = on that edge) and `lateral` tiles along it (from the top for W and E,
+ * from the left for N and S).
+ */
+export function fromSide(map: Pick<BattleMap, 'width' | 'height'>, side: Side, depth: number, lateral: number): Point {
+  switch (side) {
+    case 'W': return { x: depth, y: lateral };
+    case 'E': return { x: map.width - 1 - depth, y: lateral };
+    case 'N': return { x: lateral, y: depth };
+    case 'S': return { x: lateral, y: map.height - 1 - depth };
+  }
+}
+
+/** The passable tiles in the line `depth` tiles in from `side` (0 = the edge itself). */
+export function sideLine(map: BattleMap, side: Side, depth: number): Point[] {
+  const across = side === 'W' || side === 'E' ? map.height : map.width;
+  return Array.from({ length: across }, (_, i) => fromSide(map, side, depth, i)).filter((p) => passable(map, p.x, p.y));
 }
 
 export const key = (x: number, y: number) => `${x},${y}`;
@@ -137,11 +172,28 @@ function floodCount(map: BattleMap, sx: number, sy: number): number {
 }
 
 /**
- * Random battlefield. The 3 leftmost and rightmost columns never contain
- * impassable terrain so both teams always have room to deploy, and every
- * passable tile is guaranteed to be connected.
+ * Random battlefield, with the party coming in from `entry` (W, the left edge, by default) and the enemy from the
+ * opposite side. The 3 lines of tiles along both of those edges never contain impassable terrain so both teams always
+ * have room to deploy, a river (most of the time) winds across the way between them, and every passable tile is
+ * guaranteed to be connected. Laid out as if the party came from the west, then turned to face `entry`.
  */
-export function generateMap(rng: Rng, width = STAT_CONFIG.map.width, height = STAT_CONFIG.map.height): BattleMap {
+export function generateMap(rng: Rng, width = STAT_CONFIG.map.width, height = STAT_CONFIG.map.height, entry: Side = 'W'): BattleMap {
+  const across = entry === 'N' || entry === 'S';
+  const west = generateWestMap(rng, across ? height : width, across ? width : height);
+  if (entry === 'W') return { ...west, entry };
+  // Turn the west-facing layout: its x runs from the party's side to the enemy's, its y along the party's edge.
+  const tiles: Terrain[][] = Array.from({ length: height }, () => Array<Terrain>(width).fill('grass'));
+  for (let d = 0; d < west.width; d++) {
+    for (let l = 0; l < west.height; l++) {
+      const p = fromSide({ width, height }, entry, d, l);
+      tiles[p.y][p.x] = west.tiles[l][d];
+    }
+  }
+  return { width, height, tiles, entry };
+}
+
+/** generateMap's layout with the party in the west: the 3 leftmost and rightmost columns stay open. */
+function generateWestMap(rng: Rng, width: number, height: number): BattleMap {
   // Terrain density was tuned on a 12x9 map; scale the number of clusters with the area.
   const density = (width * height) / (12 * 9);
   const n = (base: number) => Math.max(1, Math.round(base * density));
