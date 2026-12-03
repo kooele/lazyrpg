@@ -270,14 +270,22 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const resources = Object.values(GUILD.questTypes.collect.resources);
   const picked = resources[Math.floor(rng() * resources.length)];
   const resource = type === 'collect' ? picked : undefined;
-  const title = resource ? `Gather ${resource.name} at ${place}` : type === 'explore' ? `Survey ${place}` : `${ENEMIES[foes[0]].questTitle} at ${place}`;
+  // Assault: the main foe's lair, by kind (beasts keep a den, the dead a crypt, everyone else a hideout).
+  const main = ENEMIES[foes[0]];
+  const lair = main.ai === 'beast' ? 'Den' : main.ai === 'evil' ? 'Crypt' : 'Hideout';
+  const title = resource ? `Gather ${resource.name} at ${place}`
+    : type === 'explore' ? `Survey ${place}`
+      : type === 'assault' ? `${lair === 'Crypt' ? 'Cleanse' : 'Clear'} the ${main.name} ${lair} at ${place}`
+        : `${main.questTitle} at ${place}`;
   const names = foes.map((t) => `${ENEMIES[t].name.replace(/f$/, 've')}s (Lv ${stage})`);
   const group = groupLabel({ stage, count, foes });
   const size = group === 'Small group' ? ' A small group.' : group === 'Large band' ? ' A large band: expect many of them.' : '';
   const who = names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' and ');
   const what = resource
     ? `Bring back ${collectNeeded()} ${itemsName(resource, collectNeeded()).toLowerCase()} from ${place} (${GUILD.questTypes.collect.onMap} are out there; keep any extras). ${who} roam the area.${size}`
-    : type === 'explore'
+    : type === 'assault'
+      ? `Clear out the ${main.name.toLowerCase()} ${lair.toLowerCase()} at ${place}: ${who} hold it. The entrance is the only way in or out.${size}`
+      : type === 'explore'
       ? `Map ${place} for the guild: see ${Math.round(GUILD.questTypes.fullAt.explore * 100)}% of the area. ${who} roam it in groups.${size}`
       : `${who} reported at ${place}.${size}`;
   return {

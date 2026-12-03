@@ -57,6 +57,51 @@ export function drawTerrainTile(g: G, terrain: Terrain, px: number, py: number, 
       grass(g, px, py, size, k, r, at, 0x5d6a4a);
       rock(g, k, r, at);
       break;
+    case 'floor':
+      ground(g, px, py, size, k, r, at);
+      break;
+    case 'wall':
+      wall(g, px, py, size, k, r, at);
+      break;
+  }
+}
+
+/** A hideout's floor: packed earth, mottled, with pebbles and the odd crack. */
+function ground(g: G, px: number, py: number, size: number, k: number, r: () => number, at: At): void {
+  const base = 0x6e5c45;
+  g.fillStyle(shade(base, (r() - 0.5) * 0.08)).fillRect(px, py, size, size);
+  for (let i = 0; i < 6; i++) {
+    const w = 8 + r() * 16;
+    const h = 5 + r() * 9;
+    const [cx, cy] = at(w / 2 + r() * (56 - w), h / 2 + r() * (56 - h));
+    g.fillStyle(shade(base, r() < 0.5 ? -0.14 : 0.1), 0.55).fillEllipse(cx, cy, w * k, h * k);
+  }
+  for (let i = 0; i < 4; i++) {
+    const [sx, sy] = at(5 + r() * 46, 5 + r() * 46);
+    g.fillStyle(0x4a3d2e, 0.9).fillEllipse(sx, sy, (2 + r() * 2) * k, (1.5 + r()) * k);
+  }
+  if (r() < 0.3) {
+    const [cx, cy] = at(10 + r() * 30, 10 + r() * 30);
+    g.lineStyle(Math.max(1, k), 0x3e3326, 0.8).lineBetween(cx, cy, cx + (6 + r() * 8) * k, cy + (r() - 0.5) * 10 * k);
+  }
+}
+
+/** A hideout's wall: dark stone blocks, lit along their top edges. */
+function wall(g: G, px: number, py: number, size: number, k: number, r: () => number, at: At): void {
+  g.fillStyle(0x24211e).fillRect(px, py, size, size);
+  const rows = 3;
+  for (let row = 0; row < rows; row++) {
+    const y0 = (row * 56) / rows;
+    const offset = row % 2 ? 0 : -14;
+    for (let x0 = offset; x0 < 56; x0 += 28) {
+      const x1 = Math.max(0, x0) + 1.5;
+      const x2 = Math.min(56, x0 + 28) - 1.5;
+      if (x2 <= x1) continue;
+      const [ax, ay] = at(x1, y0 + 1.5);
+      const c = shade(0x3d3832, (r() - 0.5) * 0.25);
+      g.fillStyle(c).fillRect(ax, ay, (x2 - x1) * k, (56 / rows - 3) * k);
+      g.fillStyle(0x5a534a, 0.7).fillRect(ax, ay, (x2 - x1) * k, 1.5 * k);
+    }
   }
 }
 

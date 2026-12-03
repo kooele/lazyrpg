@@ -8,17 +8,17 @@ import { classic } from './classic';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
-import { WANDER_PACE, bestAction, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
+import { DEFEND_LEASH, WANDER_PACE, bestAction, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
 import { Battle, bundleTiles, campTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
-import { OPPOSITE, SIDES, dist, generateMap, hasLineOfSight, key, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
+import { OPPOSITE, SIDES, depthOf, dist, generateHideoutMap, generateMap, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
 import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game/save';
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
 import { newDemo, resolveDemoBattle } from '../src/game/demo';
-import { OBJECTIVES } from '../src/game/objective';
+import { OBJECTIVES, fightsAtRange, hideoutPosts } from '../src/game/objective';
 import { GUILD } from '../src/data/guild';
 import { makeQuest, questDifficulty, rankForStage, usualQuest } from '../src/game/board';
 
@@ -3134,13 +3134,13 @@ describe('Explore: mapping the area, wandering groups', () => {
       expect(setup.posture).toBe('wander');
       expect(setup.options.explore).toBe(true);
       expect(setup.foes).toHaveLength(9);
-      const groups = new Set(setup.groups);
+      const groups = new Set(setup.traits!.map((t) => t.group));
       expect(groups.size).toBeGreaterThanOrEqual(GUILD.questTypes.explore.groups.min);
       expect(groups.size).toBeLessThanOrEqual(GUILD.questTypes.explore.groups.max);
       for (const f of setup.foes) expect(f.x).toBeGreaterThanOrEqual(8);
       // Groupmates start close together.
       for (const g of groups) {
-        const mates = setup.foes.filter((_, i) => setup.groups![i] === g);
+        const mates = setup.foes.filter((_, i) => setup.traits![i].group === g);
         for (const a of mates) for (const b of mates) expect(dist(a, b)).toBeLessThan(6);
       }
     }
@@ -3165,6 +3165,121 @@ describe('Explore: mapping the area, wandering groups', () => {
     expect(foes.every((f) => f.posture === 'wander')).toBe(true);
     for (const a of foes) for (const b of foes) expect(dist(a, b)).toBeLessThan(9);
     expect(foes.some((f) => dist(f, start) > 0.5)).toBe(true);
+  });
+});
+
+describe('Assault: the hideout, its posts and defenders', () => {
+  it('a hideout is long and walled, with one 3-tile entrance, chokepoints across, and every floor tile connected', () => {
+    for (const entry of SIDES) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const { map, exits } = generateHideoutMap(makeRng(seed), 30, 10, entry);
+        const across = entry === 'N' || entry === 'S';
+        expect([map.width, map.height]).toEqual(across ? [10, 30] : [30, 10]);
+        expect(map.entry).toBe(entry);
+        expect(exits.size).toBe(3);
+        let floor = 0;
+        for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+          const edge = x === 0 || y === 0 || x === map.width - 1 || y === map.height - 1;
+          if (passable(map, x, y)) floor++;
+          // The only open tiles on the outer edge are the entrance's, at the entry end.
+          if (edge) expect(passable(map, x, y)).toBe(exits.has(key(x, y)));
+        }
+        for (const k of exits) {
+          const [x, y] = k.split(',').map(Number);
+          expect(depthOf(map, entry, { x, y })).toBe(0);
+        }
+        const [ex, ey] = [...exits][1].split(',').map(Number);
+        expect(reachableTiles(map, { x: ex, y: ey }).size).toBe(floor);
+        // Walls across with a 2-tile gap: at least 2 lines deep in where only 2 tiles are open.
+        let cuts = 0;
+        for (let d = 4; d < 28; d++) {
+          let open = 0;
+          for (let l = 0; l < 10; l++) {
+            const p = across ? { x: l, y: entry === 'N' ? d : 29 - d } : { x: entry === 'W' ? d : 29 - d, y: l };
+            if (passable(map, p.x, p.y)) open++;
+          }
+          if (open === 2) cuts++;
+        }
+        expect(cuts).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it('the enemies hold three posts: ranged and high levels at the back, the lowest as sentries, each falling back to the next', () => {
+    const { map } = generateHideoutMap(makeRng(3), 30, 10, 'W');
+    const levels = [5, 5, 6, 5, 7, 5, 5, 6, 5, 5];
+    const ranged = [false, true, false, false, false, false, true, false, false, false];
+    const placed = hideoutPosts(map, levels.map((level) => ({ level })), ranged);
+    expect(placed).toHaveLength(10);
+    const posts = [...new Set(placed.map((p) => key(p.post.x, p.post.y)))].map((k) => k.split(',').map(Number)).map(([x, y]) => ({ x, y }));
+    expect(posts).toHaveLength(3);
+    posts.sort((a, b) => a.x - b.x);
+    const postIndex = (p: { post: Point }) => posts.findIndex((q) => q.x === p.post.x && q.y === p.post.y);
+    // 3 at the back: both archers and the level 7.
+    expect(placed.filter((p) => postIndex(p) === 2)).toHaveLength(3);
+    for (const i of [1, 4, 6]) expect(postIndex(placed[i])).toBe(2);
+    // Sentries (a quarter, rounded): the lowest levels, at the first post.
+    expect(placed.filter((p) => postIndex(p) === 0).length).toBe(3);
+    for (const p of placed) {
+      expect(passable(map, p.at.x, p.at.y)).toBe(true);
+      expect(p.at.x).toBeGreaterThanOrEqual(3); // never at the entrance
+      expect(dist(p.at, p.post)).toBeLessThan(5);
+      const i = postIndex(p);
+      if (i < 2) expect(p.fallbackPost).toEqual(posts[i + 1]);
+      else expect(p.fallbackPost).toBeUndefined();
+    }
+    expect(new Set(placed.map((p) => key(p.at.x, p.at.y))).size).toBe(10);
+    expect(fightsAtRange(hero('bow'))).toBe(true);
+    expect(fightsAtRange(hero('sword_shield'))).toBe(false);
+  });
+
+  it('defenders keep near their post, fall back when hurt, and the entrance is the only way out', () => {
+    const map = openMap(30, 10);
+    map.entry = 'W';
+    const exits = new Set(['0,4', '0,5', '0,6']);
+    const h = makeUnit(hero('sword_shield'), 'player', { x: 8, y: 5 });
+    // (No leaping skills: an attack that carries it forward, like a wolf's Pounce, may take it past its leash for a turn.)
+    const d = makeUnit(hero('sword_shield', [], 'D'), 'enemy', { x: 16, y: 5 });
+    Object.assign(d, { posture: 'defend', post: { x: 16, y: 5 }, fallbackPost: { x: 26, y: 5 } });
+    const battle = new Battle(map, [h, d], makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: false, exits });
+    expect(battle.canExitAt({ x: 0, y: 5 })).toBe(true);
+    expect(battle.canExitAt({ x: 0, y: 1 })).toBe(false);
+    expect(battle.canExitAt({ x: 29, y: 5 })).toBe(false);
+    battle.wait(h);
+    battle.endPhase();
+    battle.updateSightings();
+    runAiTurn(battle, d);
+    // It saw the hero, 8 tiles off, but went no further than its leash.
+    expect(dist(d, { x: 16, y: 5 })).toBeLessThanOrEqual(DEFEND_LEASH + 1e-9);
+    expect(d.x).toBeLessThan(16);
+    battle.endPhase();
+    // Badly hurt: it falls back to the next post.
+    d.hp = Math.floor(d.stats.health * 0.4);
+    battle.wait(h);
+    battle.endPhase();
+    const before = dist(d, { x: 26, y: 5 });
+    runAiTurn(battle, d);
+    expect(d.post).toEqual({ x: 26, y: 5 });
+    expect(d.fallbackPost).toBeUndefined();
+    expect(dist(d, { x: 26, y: 5 })).toBeLessThan(before);
+  });
+
+  it('Assault quests: C rank and up, titled by lair, scored on everyone killed or captured', () => {
+    expect(GUILD.questTypes.weights.D.assault).toBe(0);
+    for (let i = 0; i < 40; i++) expect(makeQuest('D', 1, makeRng(i)).type).not.toBe('assault');
+    const q = makeQuest('B', 1, makeRng(2), false, 'assault');
+    expect(q.title).toMatch(/^(Clear|Cleanse) the .+ (Hideout|Den|Crypt) at /);
+    expect(q.description).toContain('The entrance is the only way in or out.');
+    const o = OBJECTIVES.assault;
+    expect(o.fullAt).toBe(1);
+    const map = o.makeMap!(makeRng(5), 'E');
+    expect(map.width).toBe(GUILD.questTypes.assault.length);
+    const setup = o.setup(map, 4, 6, makeRng(1), Array.from({ length: 6 }, (_, i) => makeEnemy('bandit', 5, makeRng(i))));
+    expect(setup.posture).toBe('defend');
+    expect(setup.options.exits!.size).toBe(3);
+    expect(setup.party).toHaveLength(4);
+    for (const p of setup.party) expect(depthOf(map, 'E', p)).toBeLessThanOrEqual(2);
+    expect(setup.traits!.every((t) => t.post)).toBe(true);
   });
 });
 

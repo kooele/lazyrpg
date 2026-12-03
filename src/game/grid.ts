@@ -1,7 +1,8 @@
 import { STAT_CONFIG } from '../data/stats';
 import type { Rng } from './character';
 
-export type Terrain = 'grass' | 'forest' | 'river' | 'rock' | 'water';
+/** Field terrain, and a hideout's (Assault): ground to walk on (it costs what grass does) and walls. */
+export type Terrain = 'grass' | 'forest' | 'river' | 'rock' | 'water' | 'floor' | 'wall';
 
 const COSTS = STAT_CONFIG.movementCosts;
 
@@ -15,6 +16,8 @@ export const TERRAIN: Record<Terrain, { name: string; moveCost: number | null; p
   river: { name: 'River', moveCost: COSTS.river, projectileCover: 0, blocksSight: false, color: 0x3f7fb8 },
   rock: { name: 'Rock', moveCost: null, projectileCover: 0, blocksSight: true, color: 0x6b6b72 },
   water: { name: 'Deep Water', moveCost: null, projectileCover: 0, blocksSight: false, color: 0x24508a },
+  floor: { name: 'Ground', moveCost: COSTS.grass, projectileCover: 0, blocksSight: false, color: 0x6e5c45 },
+  wall: { name: 'Wall', moveCost: null, projectileCover: 0, blocksSight: true, color: 0x2e2a26 },
 };
 
 /** Movement points that make one "tile" of reach (the grass cost). */
@@ -201,6 +204,58 @@ export function generateMap(rng: Rng, width = STAT_CONFIG.map.width, height = ST
     }
   }
   return { width, height, tiles, entry };
+}
+
+/**
+ * A hideout (Assault): long and thin, `length` tiles deep from the entrance on side `entry` and `width` across.
+ * Walled all round but for the entrance, a 3-tile gap in the middle of the `entry` end (the only way in or out:
+ * `exits`). Inside, 2-3 walls run across with a 2-tile chokepoint each, cutting it into chambers, and the cave walls
+ * are ragged, with the odd pillar. Every floor tile is reachable from the entrance.
+ */
+export function generateHideoutMap(rng: Rng, length: number, width: number, entry: Side): { map: BattleMap; exits: Set<string> } {
+  const across = entry === 'N' || entry === 'S';
+  const W = across ? width : length;
+  const H = across ? length : width;
+  const mid = Math.floor(width / 2);
+  const gate = [mid - 1, mid, mid + 1];
+  for (let attempt = 0; attempt < 200; attempt++) {
+    // Laid out with depth d from the entrance and lane l across, then placed with fromSide.
+    const t: Terrain[][] = Array.from({ length }, () => Array<Terrain>(width).fill('wall'));
+    for (let d = 1; d < length - 1; d++) for (let l = 1; l < width - 1; l++) t[d][l] = 'floor';
+    for (const l of gate) t[0][l] = 'floor';
+    // Ragged cave walls: the odd floor tile along the sides walled in (never near the entrance).
+    for (let d = 4; d < length - 1; d++) {
+      for (const l of [1, width - 2]) if (rng() < 0.3) t[d][l] = 'wall';
+    }
+    // Walls across, each with a 2-tile gap (the chokepoints), spread along the length.
+    const cuts = 2 + Math.floor(rng() * 2);
+    const keep = new Set<string>();
+    for (let c = 0; c < cuts; c++) {
+      const d = Math.round(length * (0.25 + (0.6 * (c + 0.5)) / cuts + (rng() - 0.5) * 0.08));
+      const gap = 1 + Math.floor(rng() * (width - 3));
+      for (let l = 1; l < width - 1; l++) t[d][l] = l === gap || l === gap + 1 ? 'floor' : 'wall';
+      for (const l of [gap, gap + 1]) for (const dd of [d - 1, d, d + 1]) keep.add(key(dd, l));
+    }
+    // Pillars: a few single wall tiles in the chambers, never in front of a chokepoint or near the entrance.
+    const pillars = Math.round((length * width) / 60);
+    for (let i = 0; i < pillars; i++) {
+      const d = 5 + Math.floor(rng() * (length - 7));
+      const l = 2 + Math.floor(rng() * (width - 4));
+      if (!keep.has(key(d, l))) t[d][l] = 'wall';
+    }
+    const map: BattleMap = { width: W, height: H, tiles: Array.from({ length: H }, () => Array<Terrain>(W).fill('wall')), entry };
+    for (let d = 0; d < length; d++) for (let l = 0; l < width; l++) {
+      const p = fromSide(map, entry, d, l);
+      map.tiles[p.y][p.x] = t[d][l];
+    }
+    const exits = new Set(gate.map((l) => fromSide(map, entry, 0, l)).map((p) => key(p.x, p.y)));
+    let floor = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (passable(map, x, y)) floor++;
+    if (reachableTiles(map, fromSide(map, entry, 0, mid)).size === floor) return { map, exits };
+  }
+  // Fallback: one long hall.
+  const map: BattleMap = { width: W, height: H, tiles: Array.from({ length: H }, () => Array<Terrain>(W).fill('floor')), entry };
+  return { map, exits: new Set(gate.map((l) => fromSide(map, entry, 0, l)).map((p) => key(p.x, p.y))) };
 }
 
 /** generateMap's layout with the party in the west: the 3 leftmost and rightmost columns stay open. */

@@ -206,9 +206,10 @@ export class BattleScene extends Phaser.Scene {
     }
     const stage = d ? d.level : quest!.stage;
     const rng = makeRng(Date.now() & 0xffffffff);
-    // The party comes in from any side. Some quests (Explore) have a bigger map.
-    const size = quest ? objectiveOf(quest).mapSize : undefined;
-    const map = generateMap(rng, size, size, SIDES[Math.floor(rng() * SIDES.length)]);
+    // The party comes in from any side. Some quests have a bigger map (Explore), or their own kind (Assault: a hideout).
+    const obj = quest ? objectiveOf(quest) : null;
+    const entry = SIDES[Math.floor(rng() * SIDES.length)];
+    const map = obj?.makeMap ? obj.makeMap(rng, entry) : generateMap(rng, obj?.mapSize, obj?.mapSize, entry);
     TILE = Math.max(MIN_TILE, Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height)));
     K = TILE / 56;
     FEET_Y = Math.round(14 * K);
@@ -224,7 +225,7 @@ export class BattleScene extends Phaser.Scene {
     // Battle is the original fight, both sides from their edges.
     this.quest = quest ?? null;
     this.objective = quest ? objectiveOf(quest) : null;
-    const setup = this.objective?.setup(map, party.length, generated.length, rng);
+    const setup = this.objective?.setup(map, party.length, generated.length, rng, generated);
     const pSpots = setup?.party ?? deploymentTiles(map, 'player', party.length);
     const eSpots = setup?.foes ?? deploymentTiles(map, 'enemy', generated.length);
     const foes = generated.slice(0, eSpots.length); // never more than there is room for
@@ -235,7 +236,7 @@ export class BattleScene extends Phaser.Scene {
     if (setup) {
       units.filter((u) => u.team === 'enemy').forEach((u, i) => {
         u.posture = setup.posture;
-        if (setup.groups) u.group = setup.groups[i];
+        Object.assign(u, setup.traits?.[i] ?? {});
       });
     }
     this.battle = new Battle(map, units, rng, undefined, setup?.options);
@@ -936,7 +937,7 @@ export class BattleScene extends Phaser.Scene {
     const u = this.selected;
     const interactive = this.mode === 'select' || this.mode === 'target';
     const can = !!u && interactive && b.canExit(u);
-    const label = can ? 'Leave the Area' : !u || !b.canExitAt(u) ? 'Not at the Edge' : u.engagedWith ? 'Engaged' : 'No AP Left';
+    const label = can ? 'Leave the Area' : !u || !b.canExitAt(u) ? (b.options.exits ? 'Not at the Exit' : 'Not at the Edge') : u.engagedWith ? 'Engaged' : 'No AP Left';
     this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, label, () => this.leaveArea(), {
       fontSize: 12, enabled: can,
       onHover: () => this.showInfo('Leave the battle with this unit (1 AP): walk to the edge of the map first. Once everyone still standing has left, the battle ends and the quest is scored on what was done.'),
@@ -1723,7 +1724,7 @@ export class BattleScene extends Phaser.Scene {
     const terrain = TERRAIN[b.map.tiles[tile.y][tile.x]];
     let info = `${terrain.name}${terrain.moveCost === null ? ' (impassable)' : ` (move cost ${terrain.moveCost}, ${moveText(stepCost(terrain.moveCost, true))} diagonally${terrain.projectileCover ? `, -${Math.round(terrain.projectileCover * 100)}% damage from projectiles` : ''})`}${terrain.blocksSight ? ', Blocks Sight' : ''}`;
     const shown = target && b.canSee('player', target) ? target : undefined;
-    if (b.options.partyCanExit && b.canExitAt(tile) && terrain.moveCost !== null) info += '\nMap edge: party members can leave the area from here.';
+    if (b.options.partyCanExit && b.canExitAt(tile) && terrain.moveCost !== null) info += b.options.exits ? '\nThe way out: party members can leave the area from here.' : '\nMap edge: party members can leave the area from here.';
     if (shown) info = `${shown.character.name} — Lv ${shown.character.level}`;
     const u = this.selected;
     if (this.mode === 'target' && this.action && u && this.pending) {
@@ -1886,7 +1887,9 @@ export class BattleScene extends Phaser.Scene {
       this.casterUid = u.uid;
       this.refresh();
       if (this.seen(u)) await this.lookAt(u);
-      await this.wait(250);
+      // A defender holding its post out of sight (Assault) goes by without a pause or a log line.
+      const quiet = u.posture === 'defend' && !this.seen(u);
+      if (!quiet) await this.wait(250);
       const start = { x: u.x, y: u.y };
       if (shouldSurrender(b, u)) {
         b.surrender(u);
@@ -1938,7 +1941,7 @@ export class BattleScene extends Phaser.Scene {
       else {
         b.wait(u);
         // Out of sight, whether it moved is hidden too.
-        this.addLog(`${this.who(u)} ${!this.seen(u) ? 'acts' : u.x !== start.x || u.y !== start.y ? 'advances' : 'waits'}.`);
+        if (!(quiet && !this.seen(u))) this.addLog(`${this.who(u)} ${!this.seen(u) ? 'acts' : u.x !== start.x || u.y !== start.y ? 'advances' : 'waits'}.`);
       }
       // Free actions still work if the turn didn't end.
       if (!free && u.alive && !b.outcome()) {

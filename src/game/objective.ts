@@ -3,11 +3,12 @@
 // The plan for the other types: docs/plans/v0.3-quest-types.md.
 import { GUILD, type ResourceDef } from '../data/guild';
 import { LOOT } from '../data/enemies';
-import type { LootItem, Quest, QuestType } from '../data/types';
+import { SKILLS, hasTag } from '../data/content';
+import type { Character, LootItem, Quest, QuestType } from '../data/types';
 import { bundleTiles, campTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
-import type { Rng } from './character';
+import { allSkills, type Rng } from './character';
 import { makeLoot } from './inventory';
-import type { BattleMap, Point } from './grid';
+import { depthFrom, depthOf, dist, fromSide, generateHideoutMap, key, passable, type BattleMap, type Point, type Side } from './grid';
 
 /** Where everyone starts, and the battle's rules. */
 export interface QuestSetup {
@@ -15,8 +16,8 @@ export interface QuestSetup {
   foes: Point[];
   /** How the enemies start: idle (a camp) or wandering, waking when they're alerted (Battle.wakeEnemies). */
   posture: NonNullable<Unit['posture']>;
-  /** Each enemy's wandering group (in the order of `foes`), if they roam in groups. */
-  groups?: number[];
+  /** What each enemy starts with besides its posture (in the order of `foes`): a wandering group, a post to defend. */
+  traits?: Partial<Pick<Unit, 'group' | 'post' | 'fallbackPost'>>[];
   options: BattleOptions;
 }
 
@@ -30,7 +31,10 @@ export interface Objective {
   fullAt: number;
   /** A square map of this many tiles a side instead of the usual size (stats.json map). */
   mapSize?: number;
-  setup(map: BattleMap, partyCount: number, foeCount: number, rng: Rng): QuestSetup;
+  /** Its own kind of map instead of a field (Assault: a hideout), with the party coming in from `entry`. */
+  makeMap?(rng: Rng, entry: Side): BattleMap;
+  /** Where everyone starts. `foes` (the enemies, as many as foeCount) lets it place them by what they are. */
+  setup(map: BattleMap, partyCount: number, foeCount: number, rng: Rng, foes?: Character[]): QuestSetup;
   /** 0-1: how much of the quest is done now (scored this way when the battle ends, however it ends). */
   completion(b: Battle): number;
   /**
@@ -168,7 +172,7 @@ const EXPLORE: Objective = {
     return {
       party: deploymentTiles(map, 'player', partyCount),
       foes: placed.map((p) => p.at),
-      groups: placed.map((p) => p.group),
+      traits: placed.map((p) => ({ group: p.group })),
       posture: 'wander',
       options: { partyCanExit: true, enemyKnowsDeployment: false, explore: true },
     };
@@ -180,7 +184,100 @@ const EXPLORE: Objective = {
   },
 };
 
-export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION, collect: COLLECT, explore: EXPLORE };
+/** Fights at range (a bow's modes, or a basic attack that isn't melee): such enemies hold the back of a hideout. */
+export function fightsAtRange(c: Character): boolean {
+  const basic = SKILLS[allSkills(c)[0] ?? 'basic_attack'];
+  return !!basic && (!!basic.modes?.some((m) => SKILLS[m] && !hasTag(SKILLS[m], 'melee')) || !hasTag(basic, 'melee'));
+}
+
+/** Shares of a hideout's enemies at its first post (sentries) and its last (the back); the main group gets the rest. */
+const SENTRY_SHARE = 0.25;
+const BACK_SHARE = 0.3;
+/** How deep into the hideout (as a share of its length) each post is: sentries, the main group, the back. */
+const POST_DEPTHS = [0.42, 0.66, 0.9];
+
+/**
+ * A hideout's posts and who holds them: the archers (and other ranged fighters), then the highest levels, at the
+ * back; the lowest levels as sentries; the rest in the middle. Each enemy stands on a free floor tile near its post,
+ * a little apart from the others while there's room. Returns each enemy's tile, post and fallback post, in the order
+ * of `foes`.
+ */
+export function hideoutPosts(map: BattleMap, foes: Pick<Character, 'level'>[], ranged: boolean[]): { at: Point; post: Point; fallbackPost?: Point }[] {
+  const side = map.entry ?? 'W';
+  const length = depthFrom(map, side);
+  const across = side === 'W' || side === 'E' ? map.height : map.width;
+  const floor: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (passable(map, x, y)) floor.push({ x, y });
+  const posts = POST_DEPTHS.map((f) => {
+    const want = fromSide(map, side, Math.round(f * (length - 1)), Math.floor(across / 2));
+    return floor.reduce((a, b) => (dist(b, want) < dist(a, want) ? b : a));
+  });
+  const n = foes.length;
+  const order = foes.map((_, i) => i);
+  // Who goes to the back first: ranged fighters, then the highest levels.
+  const backFirst = [...order].sort((a, b) => Number(ranged[b]) - Number(ranged[a]) || foes[b].level - foes[a].level || a - b);
+  const backCount = n >= 3 ? Math.max(1, Math.round(n * BACK_SHARE)) : n === 2 ? 1 : 0;
+  const back = new Set(backFirst.slice(0, backCount));
+  const rest = order.filter((i) => !back.has(i)).sort((a, b) => foes[a].level - foes[b].level || Number(ranged[a]) - Number(ranged[b]) || a - b);
+  const sentries = new Set(rest.slice(0, n >= 3 ? Math.max(1, Math.round(n * SENTRY_SHARE)) : 0));
+  const postOf = (i: number) => (back.has(i) ? 2 : sentries.has(i) ? 0 : 1);
+  const taken = new Set<string>();
+  const out: { at: Point; post: Point; fallbackPost?: Point }[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = postOf(i);
+    const post = posts[p];
+    const free = floor.filter((t) => !taken.has(key(t.x, t.y)) && depthOf(map, side, t) >= 3);
+    free.sort((a, b) => dist(a, post) - dist(b, post) || a.y - b.y || a.x - b.x);
+    const at = free.find((t) => out.every((o) => dist(o.at, t) > 1.5)) ?? free[0] ?? post;
+    taken.add(key(at.x, at.y));
+    out.push({ at, post, ...(p < 2 ? { fallbackPost: posts[p + 1] } : {}) });
+  }
+  return out;
+}
+
+const ASSAULT: Objective = {
+  type: 'assault',
+  name: 'Assault',
+  get fullAt() {
+    return GUILD.questTypes.fullAt.assault;
+  },
+  goal() {
+    return `Clear out the hideout: kill or capture them all for the full reward (each one is its share of it). The entrance is the only way in or out, for you and for them. They hold their posts, sentries first and archers at the back, and fall back when hurt.`;
+  },
+  makeMap(rng, entry) {
+    const { length, width } = GUILD.questTypes.assault;
+    return generateHideoutMap(rng, length, width, entry).map;
+  },
+  // The party comes in at the entrance, the only exit; the enemies hold three posts deeper in. They don't know the
+  // party is coming.
+  setup(map, partyCount, foeCount, _rng, foes) {
+    const side = map.entry ?? 'W';
+    const exits = new Set<string>();
+    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+      if (passable(map, x, y) && depthOf(map, side, { x, y }) === 0) exits.add(key(x, y));
+    }
+    const who = foes ?? Array.from({ length: foeCount }, () => ({ level: 1 }) as Character);
+    const placed = hideoutPosts(map, who.slice(0, foeCount), who.slice(0, foeCount).map((c) => (foes ? fightsAtRange(c) : false)));
+    return {
+      party: deploymentTiles(map, 'player', partyCount),
+      foes: placed.map((p) => p.at),
+      traits: placed.map((p) => ({ post: p.post, fallbackPost: p.fallbackPost })),
+      posture: 'defend',
+      options: { partyCanExit: true, enemyKnowsDeployment: false, exits },
+    };
+  },
+  completion(b) {
+    const t = enemyTally(b);
+    return t.total > 0 ? t.defeated / t.total : 1;
+  },
+  done: () => true,
+  status(b) {
+    const t = enemyTally(b);
+    return `Cleared ${t.defeated}/${t.total} · ${pct(this.fullAt)} needed`;
+  },
+};
+
+export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION, collect: COLLECT, explore: EXPLORE, assault: ASSAULT };
 
 export const objectiveOf = (q: Pick<Quest, 'type'>): Objective => OBJECTIVES[q.type];
 

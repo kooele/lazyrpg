@@ -589,6 +589,11 @@ function leavesOpponent(battle: Battle, u: Unit, opp: Unit, hit: number): boolea
  * others advance on the enemy.
  */
 export function planTurn(battle: Battle, u: Unit): AiPlan {
+  // A defender badly hurt falls back to the next post.
+  if (u.posture === 'defend' && u.fallbackPost && u.hp < u.stats.health * DEFEND_FALL_BACK) {
+    u.post = u.fallbackPost;
+    u.fallbackPost = undefined;
+  }
   drawingFire.delete(u);
   const held = holdTurns.get(u);
   const plan = planMove(battle, u);
@@ -633,10 +638,12 @@ function boldChargeRisk(battle: Battle, u: Unit, plan: AiPlan): number {
 /** planTurn's plan, weighing enemy overwatch unless the unit is drawing the fire (see drawingFire). */
 function planMove(battle: Battle, u: Unit): AiPlan {
   const reach = reachFor(battle, u);
+  // A defender stays near its post (unless it's running for its life).
+  const leashed = u.posture === 'defend' && !wantsToFlee(battle, u);
   const tiles = [...reach.keys()].map((k) => {
     const [x, y] = k.split(',').map(Number);
     return { x, y };
-  });
+  }).filter((t) => !leashed || withinLeash(u, t) || (t.x === u.x && t.y === u.y));
 
   const threats = foeThreats(battle, u);
   const care = caution(battle, u);
@@ -657,6 +664,11 @@ function planMove(battle: Battle, u: Unit): AiPlan {
 
   const best = attackPlan(battle, u, tiles, reach, danger, care);
   if (best) return best.plan;
+
+  // A defender away from its post (it fell back, or was drawn off) heads back to it.
+  if (leashed && u.post && dist(u, u.post) > DEFEND_LEASH + EPS) {
+    return { moveTo: tiles.reduce((a, b) => (dist(b, u.post!) < dist(a, u.post!) ? b : a), { x: u.x, y: u.y } as Point) };
+  }
 
   // Badly hurt with nothing worth the risk: regroup with healthy allies, on the safest
   // tile available (ties: closer to an ally).
@@ -892,6 +904,24 @@ function randomWaypoint(battle: Battle, u: Unit): Point | undefined {
     }
   }
   return tiles.length ? tiles[Math.floor(battle.rng() * tiles.length)] : undefined;
+}
+
+/**
+ * How far (tiles) a defender (posture 'defend') walks from its post. An attack that carries it forward (a charge or a
+ * leap) can take it further for a turn; it then heads back.
+ */
+export const DEFEND_LEASH = 3;
+/** Below this share of its Health, a defender falls back to the next post (if it has one). */
+export const DEFEND_FALL_BACK = 0.5;
+
+/**
+ * Can a defender end its move on `t`? Within DEFEND_LEASH of its post, or (when it's outside that, say it has just
+ * fallen back) no further from the post than it is now. Anyone else can go anywhere.
+ */
+export function withinLeash(u: Unit, t: Point): boolean {
+  if (u.posture !== 'defend' || !u.post) return true;
+  const d = dist(t, u.post);
+  return d <= DEFEND_LEASH + EPS || d <= dist(u, u.post) + EPS;
 }
 
 export function runAiTurn(battle: Battle, u: Unit): void {

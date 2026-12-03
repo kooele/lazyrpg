@@ -132,6 +132,8 @@ export interface GuildConfig {
     enemyScale: Record<QuestType, number>;
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
     collect: CollectConfig;
+    /** Assault: the hideout's size, deep from the entrance and across. */
+    assault: { length: number; width: number };
     /** Explore: the map's size and how many groups the enemies wander in. */
     explore: { mapSize: number; groups: { min: number; max: number } };
   };
@@ -463,6 +465,13 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       for (const k of QUEST_TYPES) enemyScale[k] = num(es[k] ?? 1, `questTypes.enemyScale.${k}`, 0.1, 5);
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
+        assault: (() => {
+          const a = obj(t.assault, 'questTypes.assault');
+          return {
+            length: Math.round(num(a.length, 'questTypes.assault.length', 12, 60)),
+            width: Math.round(num(a.width, 'questTypes.assault.width', 6, 30)),
+          };
+        })(),
         explore: (() => {
           const e = obj(t.explore, 'questTypes.explore');
           const g = obj(e.groups, 'questTypes.explore.groups');
