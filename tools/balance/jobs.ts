@@ -5,7 +5,7 @@ import { ENCOUNTER, ENEMIES } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
 import { QUALITIES } from '../../src/data/content';
 import { partyFighters, powerRatio, questFighters, referenceGearMultiplier, referenceParty, referenceSize } from '../../src/game/power';
-import { RANKS } from '../../src/data/types';
+import { QUEST_TYPES, RANKS, type QuestType } from '../../src/data/types';
 import { enemiesForSkulls, makeQuest } from '../../src/game/board';
 import { adventurerRank } from '../../src/game/guild';
 import { makeRng } from '../../src/game/character';
@@ -173,7 +173,32 @@ function levelCells(a: JobArgs): Cell[] {
   return out;
 }
 
+/**
+ * Quest types (Phase 5): for each `level`, `count[0]` (default 10) quests posted for its adventurer rank, each fought
+ * as every quest type (`foes` narrows the types: subjugation, collect...), with the type's enemy share
+ * (questTypes.enemyScale) as makeQuest gives it, by the expected party. The same base quests and seeds for every
+ * type, so the types compare like for like.
+ */
+function questTypeCells(a: JobArgs): Cell[] {
+  const out: Cell[] = [];
+  const per = a.count?.[0] ?? 10;
+  const types = (a.foes?.length ? a.foes : QUEST_TYPES) as QuestType[];
+  for (const level of list(a.level, [2, 5, 8, 11, 14, 17, 20])) {
+    const rank = adventurerRank(level);
+    for (let i = 0; i < per; i++) {
+      const q = makeQuest(rank, 1, makeRng(7000 + i * 31 + level), false, 'subjugation');
+      const party: PartySpec = { level, talent: 'profile', quality: 'expected', size: a.size?.[0] ?? referenceSize(level) };
+      for (const type of types) {
+        const count = Math.max(0.5, Math.round(q.count * GUILD.questTypes.enemyScale[type] * 20) / 20);
+        out.push({ id: `L${level} ${rank} q${i} ${type} ${q.foes?.join('+')} St${q.stage} c${count}`, party, quest: { stage: q.stage, count, foes: q.foes, type } });
+      }
+    }
+  }
+  return out;
+}
+
 export function cells(a: JobArgs): Cell[] {
+  if (a.plan === 'questtypes') return questTypeCells(a);
   if (a.plan === 'types') return typeCells(a);
   if (a.plan === 'levels') return levelCells(a);
   if (a.plan === 'ranks') return rankCells(a);

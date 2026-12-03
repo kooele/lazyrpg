@@ -130,6 +130,10 @@ export interface GuildConfig {
     weights: Record<Rank, Record<QuestType, number>>;
     /** Each type's enemy group size, relative to the group its rolled skulls would bring (pay and skulls follow it). */
     enemyScale: Record<QuestType, number>;
+    /** Each type's enemies' power next to a Subjugation's (skulls, pay, renown and rival chances follow it). */
+    threatScale: Record<QuestType, number>;
+    /** Each type's gold and renown on top of what its strength pays. */
+    rewardScale: Record<QuestType, number>;
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
     collect: CollectConfig;
     /** Defense: the share of the village each raider in it carries off per round, while the party isn't there. */
@@ -467,8 +471,15 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const es = obj(t.enemyScale, 'questTypes.enemyScale');
       const enemyScale = {} as Record<QuestType, number>;
       for (const k of QUEST_TYPES) enemyScale[k] = num(es[k] ?? 1, `questTypes.enemyScale.${k}`, 0.1, 5);
+      const perType = (name: 'threatScale' | 'rewardScale') => {
+        const o = obj(t[name] ?? {}, `questTypes.${name}`);
+        const out = {} as Record<QuestType, number>;
+        for (const k of QUEST_TYPES) out[k] = num(o[k] ?? 1, `questTypes.${name}.${k}`, 0.1, 10);
+        return out;
+      };
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
+        threatScale: perType('threatScale'), rewardScale: perType('rewardScale'),
         defense: (() => {
           const d = obj(t.defense, 'questTypes.defense');
           const mapSize = num(d.mapSize, 'questTypes.defense.mapSize', 12, 40);

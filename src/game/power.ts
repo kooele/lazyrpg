@@ -11,7 +11,7 @@
 import { ADVENTURER_GEAR, ENEMY_GEAR, QUALITIES, SKILLS } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { GUILD } from '../data/guild';
-import type { Character, Stats } from '../data/types';
+import type { Character, QuestType, Stats } from '../data/types';
 import { defenseMultiplier, enemyTypesForStage, makeEnemy, makeUnit, penetrate } from './battle';
 import { deriveStats } from './character';
 import { gearOdds } from './gear';
@@ -260,7 +260,12 @@ export interface QuestLike {
   stage: number;
   count: number;
   foes?: string[];
+  /** Its quest type: questTypes.threatScale in guild.json scales its power (missing: Subjugation, x1). */
+  type?: QuestType;
 }
+
+/** How much a quest type's power counts for (questTypes.threatScale): its fighters' values x sqrt of it. */
+const typeScale = (q: QuestLike) => (q.type ? GUILD.questTypes.threatScale[q.type] ?? 1 : 1);
 
 /**
  * The enemies a quest can be expected to field, as weighted fighters: generateEnemies picks its types evenly until
@@ -269,7 +274,7 @@ export interface QuestLike {
  */
 const questCache = new Map<string, Fighter[]>();
 export function questFighters(q: QuestLike, opts: { smooth?: boolean } = {}): Fighter[] {
-  const key = `${q.stage}|${q.count}|${(q.foes ?? []).join(',')}|${opts.smooth ? 1 : 0}`;
+  const key = `${q.stage}|${q.count}|${(q.foes ?? []).join(',')}|${opts.smooth ? 1 : 0}|${typeScale(q)}`;
   const hit = questCache.get(key);
   if (hit) return hit;
   const out = questFightersUncached(q, opts);
@@ -288,7 +293,9 @@ function questFightersUncached(q: QuestLike, opts: { smooth?: boolean }): Fighte
   const sizes = new Set(types.map((t) => ENEMIES[t.type].threat));
   // `smooth` (balance tuning): the budget over the threat, unrounded, so the group grows evenly with its size.
   const picks = Math.min(ENCOUNTER.maxEnemies, opts.smooth ? budget / avgThreat : sizes.size === 1 ? Math.ceil(budget / avgThreat - 1e-9) : budget / avgThreat + 0.5);
-  return types.flatMap((t) => expectedEnemy(t.type, t.level).map((f) => ({ ...f, weight: (f.weight ?? 1) * picks / types.length })));
+  // A quest type harder or easier than a Subjugation of the same enemies counts their power x threatScale.
+  const scale = Math.sqrt(typeScale(q));
+  return types.flatMap((t) => expectedEnemy(t.type, t.level).map((f) => ({ ...f, weight: (f.weight ?? 1) * picks / types.length, ...(scale !== 1 ? { factor: (f.factor ?? 1) * scale } : {}) })));
 }
 
 /** The enemy types a quest draws from, each at its level (all fitting types when the quest names none that fit). */

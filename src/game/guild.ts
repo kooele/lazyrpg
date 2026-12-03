@@ -1,7 +1,7 @@
 // The Adventurer Guild of Arch City: rival parties, the leaderboard and ranks, and the
 // day-by-day simulation of the other adventurers. Pure logic (no Phaser).
 import { GUILD } from '../data/guild';
-import { RANKS, type AdventurerRank, type FreeAdventurer, type GameState, type GuildState, type Quest, type Rank, type RivalMember, type RivalParty } from '../data/types';
+import { RANKS, type AdventurerRank, type FreeAdventurer, type GameState, type GuildState, type Quest, type QuestType, type Rank, type RivalMember, type RivalParty } from '../data/types';
 import { postQuests, questDifficulty, questRenown, questReward, usualQuest } from './board';
 import { partyFighters, powerRatio, questFighters, winChance } from './power';
 import { contractExpectations, talentPriceFactor } from './contracts';
@@ -212,7 +212,7 @@ export function deathFactor(level: number): number {
 export const rivalFighters = (p: RivalParty) => partyFighters(p.members.map((m) => m.character));
 
 /** A rival party's chance to complete a quest: the AI win curve (strength.winCurve) on its power ratio against it. */
-export function rivalQuestChance(p: RivalParty, q: Pick<Quest, 'stage' | 'count' | 'foes'>, fighters = rivalFighters(p)): number {
+export function rivalQuestChance(p: RivalParty, q: Pick<Quest, 'stage' | 'count' | 'foes'> & { type?: QuestType }, fighters = rivalFighters(p)): number {
   if (!p.members.length) return 0;
   return Math.max(SIM.minSuccess, Math.min(SIM.maxSuccess, winChance(powerRatio(fighters, questFighters(q)))));
 }
@@ -330,9 +330,12 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
         const what = q ? `"${q.title}"` : `${QUEST_WORDS[rank]} promotion quest`;
         p.lastDay = day;
         if (rng() < chance) {
-          p.renown += renown * (0.8 + rng() * 0.4);
+          // How much of the quest it got done: the surer the win, the closer to all of it (a share from the chance up
+          // to 1; quest types score partial completion). A promotion quest is all or nothing.
+          const share = promo ? 1 : chance + (1 - chance) * rng();
+          p.renown += renown * share * (0.8 + rng() * 0.4);
           // Each member takes their cut of the reward.
-          const reward = q ? q.reward : questReward({ ...usualQuest(rank), days: 1 });
+          const reward = (q ? q.reward : questReward({ ...usualQuest(rank), days: 1 })) * share;
           for (const m of p.members) earn(m.character, (reward * rivalTerms(m).cutPct) / 100);
           p.wins += 1;
           p.last = `Day ${day}: completed ${what}`;
