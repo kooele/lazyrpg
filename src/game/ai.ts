@@ -422,7 +422,7 @@ export function wantsToFlee(battle: Battle, u: Unit): boolean {
 
 /** Has this unit made it to the edge while fleeing? Then it escapes (see Battle.escape). */
 export function shouldEscape(battle: Battle, u: Unit): boolean {
-  return u.alive && wantsToFlee(battle, u) && battle.onEdge(u);
+  return u.alive && wantsToFlee(battle, u) && battle.canExitAt(u);
 }
 
 /**
@@ -454,7 +454,7 @@ function escapeField(battle: Battle, u: Unit): Map<string, number> {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const p = { x, y };
-      if (!battle.onEdge(p) || !passable(battle.map, x, y)) continue;
+      if (!battle.canExitAt(p) || !passable(battle.map, x, y)) continue;
       const exposed = foes.reduce((sum, f) => sum + Math.max(0, ESCAPE_FOE_RADIUS - dist(f, p)), 0);
       const c = exposed * 2 + nearFoe(p) * 2;
       cost.set(key(x, y), c);
@@ -496,7 +496,7 @@ function reachableTiles(battle: Battle, u: Unit): { reach: Map<string, ReachInfo
 export function shouldSurrender(battle: Battle, u: Unit): boolean {
   if (!u.alive || u.team !== 'enemy' || aiTypeOf(u) !== 'human' || !wantsToFlee(battle, u)) return false;
   const { reach, tiles } = reachableTiles(battle, u);
-  if (battle.canMove(u) && tiles.some((t) => battle.onEdge(t))) return false;
+  if (battle.canMove(u) && tiles.some((t) => battle.canExitAt(t))) return false;
   const threats = foeThreats(battle, u);
   const safest = Math.min(...tiles.map((t) => threatAt(battle, u, t, threats) + zoneHazard(battle, u, reach, t)));
   return safest >= u.hp;
@@ -646,7 +646,7 @@ function planMove(battle: Battle, u: Unit): AiPlan {
   // the safest way out (see escapeField): toward an edge away from their foes, not just the nearest one.
   if (wantsToFlee(battle, u) && battle.canMove(u)) {
     const risk = (t: Point) => danger.get(key(t.x, t.y))! + hazard(t);
-    const exits = tiles.filter((t) => battle.onEdge(t));
+    const exits = tiles.filter((t) => battle.canExitAt(t));
     if (exits.length) return { moveTo: exits.reduce((a, b) => (risk(b) < risk(a) ? b : a)) };
     const field = escapeField(battle, u);
     // Taking a hit worth 10% of its Health is worth a tile of extra running.
@@ -836,6 +836,11 @@ const MAX_HOLD_TURNS = 2;
  * scene runs the same steps with animations).
  */
 export function runAiTurn(battle: Battle, u: Unit): void {
+  // An idle camp waits until it's alerted (Battle.wakeEnemies).
+  if (u.posture === 'idle') {
+    battle.wait(u);
+    return;
+  }
   if (shouldSurrender(battle, u)) {
     battle.surrender(u);
     return;

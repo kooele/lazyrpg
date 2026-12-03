@@ -254,6 +254,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false):
   const size = group === 'Small group' ? ' A small group.' : group === 'Large band' ? ' A large band: expect many of them.' : '';
   return {
     id: newId('q'),
+    type: 'subjugation',
     title: promotion ? `Promotion: ${title}` : title,
     rank,
     stage,

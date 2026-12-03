@@ -288,9 +288,13 @@ function poisson(mean: number, rng: Rng): number {
 
 const QUEST_WORDS: Record<Rank, string> = { S: 'an S-rank', A: 'an A-rank', B: 'a B-rank', C: 'a C-rank', D: 'a D-rank' };
 
-/** Renown lost: a failed quest, and each member who died on it. */
-export function renownLoss(questRenown: number, failed: boolean, deaths: number): number {
-  return questRenown * ((failed ? GUILD.ranks.failedQuestRenown : 0) + deaths * GUILD.ranks.deathRenown);
+/**
+ * Renown lost: a failed quest, and each member who died on it. `failed`: true for a failure, or how far it fell short
+ * (0-1, see objective.ts failShortfall): the failure's loss is scaled by it.
+ */
+export function renownLoss(questRenown: number, failed: boolean | number, deaths: number): number {
+  const shortfall = typeof failed === 'number' ? Math.max(0, Math.min(1, failed)) : failed ? 1 : 0;
+  return questRenown * (shortfall * GUILD.ranks.failedQuestRenown + deaths * GUILD.ranks.deathRenown);
 }
 
 /** One day in the life of the guild's other adventurers. Adds news to the guild. */

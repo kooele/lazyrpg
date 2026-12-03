@@ -1,6 +1,6 @@
 // Loads src/data/guild.json (management and simulation numbers) and checks every field.
 import raw from './guild.json';
-import { RANKS, type Rank } from './types';
+import { QUEST_TYPES, RANKS, type QuestType, type Rank } from './types';
 
 export interface QuestTier {
   /** Enemy level range. */
@@ -100,6 +100,8 @@ export interface GuildConfig {
     /** Per day of the journey beyond the first: a share of the quest's gold and renown, plus a flat amount. */
     travel: { goldShare: number; gold: number; renownShare: number; renown: number };
   };
+  /** How quests are scored (src/game/objective.ts): fail below failBelow; each type pays in full from fullAt. */
+  questTypes: { failBelow: number; fullAt: Record<QuestType, number> };
   quests: Record<Rank, QuestTier>;
   strength: StrengthConfig;
   food: Record<FoodTier, { name: string; pricePerPerson: number }> & { default: FoodTier; moraleAbovePerStep: number; moraleBelowPerStep: number };
@@ -410,6 +412,13 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           };
         })(),
       };
+    })(),
+    questTypes: (() => {
+      const t = obj(d.questTypes, 'questTypes');
+      const full = obj(t.fullAt, 'questTypes.fullAt');
+      const fullAt = {} as Record<QuestType, number>;
+      for (const k of QUEST_TYPES) fullAt[k] = num(full[k], `questTypes.fullAt.${k}`, 0.01, 1);
+      return { failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt };
     })(),
     quests,
     strength: (() => {

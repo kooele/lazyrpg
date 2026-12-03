@@ -3,8 +3,8 @@ import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKI
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import {
-  BODY_MODELS, ENEMY_MODELS, FACE_COUNT, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestTab, type Rank, type RivalMember, type RivalParty,
+  BODY_MODELS, ENEMY_MODELS, QUEST_TYPES, FACE_COUNT, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
+  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestTab, type QuestType, type Rank, type RivalMember, type RivalParty,
 } from '../data/types';
 import { usualCount } from './board';
 import { bodyStats, makeRng, modelFor } from './character';
@@ -351,12 +351,36 @@ function validateQuest(raw: unknown, path: string): Quest {
     days: int(o.days, `${path}.days`, 1, 60),
     expires: int(o.expires, `${path}.expires`),
     description: typeof o.description === 'string' ? o.description : '',
+    // A quest type this version doesn't know becomes a Subjugation (older saves have none: also Subjugation).
+    ...(QUEST_TYPES.includes(o.type as QuestType) ? { type: o.type as QuestType } : {}),
     ...(o.promotion === true ? { promotion: true } : {}),
     // Group size in threat points. Older saves had a threat multiplier on the rank's usual group instead.
     count: o.count !== undefined ? num(o.count, `${path}.count`, 0.5, 100)
       : Math.max(1, Math.round(usualCount(oneOf(o.rank, RANKS, `${path}.rank`)) * (o.threat !== undefined ? num(o.threat, `${path}.threat`, 0.1, 5) : 1))),
     // Enemy types that no longer exist are dropped; the battle picks new ones if none are left.
     ...(Array.isArray(o.foes) && o.foes.some((f) => typeof f === 'string' && ENEMIES[f]) ? { foes: o.foes.filter((f): f is string => typeof f === 'string' && !!ENEMIES[f]) } : {}),
+  };
+}
+
+/** The last quest's report, waiting at the city gate. Anything malformed is dropped (it's only a report). */
+function validateQuestReport(raw: unknown): QuestReport | undefined {
+  if (!isObj(raw)) return undefined;
+  const n = (v: unknown, lo = -1e9, hi = 1e9) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
+  const rank = RANKS.includes(raw.rank as Rank) ? (raw.rank as Rank) : null;
+  if (typeof raw.title !== 'string' || !rank) return undefined;
+  return {
+    title: raw.title,
+    rank,
+    type: QUEST_TYPES.includes(raw.type as QuestType) ? (raw.type as QuestType) : 'subjugation',
+    ending: raw.ending === 'victory' || raw.ending === 'left' ? raw.ending : 'defeat',
+    completion: n(raw.completion, 0, 1),
+    share: n(raw.share, 0, 1),
+    success: raw.success === true,
+    gold: n(raw.gold, 0),
+    fullGold: n(raw.fullGold, 0),
+    renown: n(raw.renown),
+    fullRenown: n(raw.fullRenown, 0),
+    lines: Array.isArray(raw.lines) ? raw.lines.filter((l): l is string => typeof l === 'string') : [],
   };
 }
 
@@ -542,6 +566,7 @@ function validateState(raw: Record<string, unknown>): GameState {
     residences: raw.residences === undefined ? [] : [...new Set(arr(raw.residences, 'residences').map((r, i) => oneOf(r, RINGS, `residences[${i}]`)))],
     log: validateNews(raw.log ?? [], 'log'),
     ...(raw.tab === undefined ? {} : { tab: validateTab(raw.tab, party) }),
+    ...(validateQuestReport(raw.questReport) ? { questReport: validateQuestReport(raw.questReport) } : {}),
   };
   tidyLineup(state);
   return state;

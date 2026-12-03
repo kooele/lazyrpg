@@ -95,6 +95,28 @@ export interface Unit {
   surrendered?: boolean;
   /** Hit and Run fired: the unit has one free movement action left this turn (walk, or a Movement, Leap or Teleport skill). */
   bonusMove?: boolean;
+  /** A party member who left the map by an exit (see Battle.exit): out of the fight, safe, and not fallen. */
+  exited?: boolean;
+  /**
+   * Enemy stance. 'idle': stays at its post (a camp) until it's alerted: it sees a party member, is hurt, or hears an
+   * ally shout. Then it fights as usual ('hunt'). Missing = hunt.
+   */
+  posture?: 'idle' | 'hunt';
+  /** Alerted and hasn't passed the word on yet: at the start of its side's next turn it shouts to idle allies nearby. */
+  shout?: boolean;
+}
+
+/** How far (in tiles, through walls) an alerted enemy's shout carries to idle allies. */
+export const SHOUT_RADIUS = 8;
+
+/** Rules a battle can be set up with (quest types). */
+export interface BattleOptions {
+  /** Tiles units can leave the map from: enemies escaping, and (with partyCanExit) party members. Missing = every edge tile. */
+  exits?: ReadonlySet<string>;
+  /** Party members may leave the map (Exit) from an exit tile. */
+  partyCanExit?: boolean;
+  /** Does the enemy start out knowing where the party deployed? Default true; an idle camp doesn't. */
+  enemyKnowsDeployment?: boolean;
 }
 
 /**
@@ -116,6 +138,8 @@ export type BattleEvent =
   | { type: 'overwatch'; source: string; skillId: string }
   | { type: 'escape'; target: string }
   | { type: 'surrender'; target: string }
+  /** An idle enemy was alerted (it saw the party, was hurt, or heard a shout): it fights from now on. */
+  | { type: 'alert'; target: string; why: 'spotted' | 'hurt' | 'shout' }
   | { type: 'mode'; target: string; name: string }
   /** A toggle (Arcane Weapon) switched on or off; `reason` says why it went off on its own. */
   | { type: 'toggle'; target: string; name: string; on: boolean; reason?: 'mana' | 'health' | 'turn' }
@@ -357,7 +381,10 @@ export class Battle {
   phase: Team = 'player';
   round = 1;
 
-  constructor(readonly map: BattleMap, units: Unit[], readonly rng: Rng, readonly rules: StatConfig = STAT_CONFIG) {
+  /** The first round either side saw the other (null until then): Morale counts the rounds from here. */
+  contactRound: number | null = null;
+
+  constructor(readonly map: BattleMap, units: Unit[], readonly rng: Rng, readonly rules: StatConfig = STAT_CONFIG, readonly options: BattleOptions = {}) {
     this.units = units;
     // Scout: Stealthed from the start until the unit first attacks.
     for (const u of units) {
@@ -366,7 +393,10 @@ export class Battle {
       u.statuses.push({ id: def.id, name: def.name, debuff: false, stacks: 1, amount: 0, turns: Infinity, tick: def.tick });
     }
     // Each side starts out knowing where the other deployed (not where Stealthed units are).
-    for (const u of units) for (const f of units) if (f.team !== u.team && !this.isStealthed(f)) this.lastSeen[u.team].set(f.uid, { x: f.x, y: f.y });
+    for (const u of units) {
+      if (u.team === 'enemy' && options.enemyKnowsDeployment === false) continue;
+      for (const f of units) if (f.team !== u.team && !this.isStealthed(f)) this.lastSeen[u.team].set(f.uid, { x: f.x, y: f.y });
+    }
     this.beginPhase('player');
   }
 
@@ -770,9 +800,30 @@ export class Battle {
     return p.x === 0 || p.y === 0 || p.x === this.map.width - 1 || p.y === this.map.height - 1;
   }
 
-  /** An enemy standing on the map edge flees the battle and is removed. Ends its turn. */
+  /** Can units leave the map from this tile? An exit tile (BattleOptions.exits), or any edge tile. */
+  canExitAt(p: Point): boolean {
+    return this.options.exits ? this.options.exits.has(key(p.x, p.y)) : this.onEdge(p);
+  }
+
+  /** Can this party member leave the map now? On an exit tile, not engaged, with an AP to spend. */
+  canExit(u: Unit): boolean {
+    return !!this.options.partyCanExit && u.team === 'player' && this.canAct(u) && u.ap >= 1 && !u.engagedWith && this.canExitAt(u);
+  }
+
+  /** A party member leaves the map (1 AP): out of the fight for good, unhurt by it. Ends its turn. */
+  exit(u: Unit): void {
+    if (!this.canExit(u)) throw new Error(`${u.character.name} can't leave from here`);
+    u.alive = false;
+    u.exited = true;
+    u.overwatch = null;
+    u.ap = 0;
+    u.acted = true;
+    this.updateSightings();
+  }
+
+  /** An enemy standing on an exit tile (see canExitAt) flees the battle and is removed. Ends its turn. */
   escape(u: Unit): BattleEvent[] {
-    if (u.team !== 'enemy' || !u.alive || !this.onEdge(u)) throw new Error(`${u.character.name} can't escape from here`);
+    if (u.team !== 'enemy' || !u.alive || !this.canExitAt(u)) throw new Error(`${u.character.name} can't escape from here`);
     const events: BattleEvent[] = [];
     const opp = this.breakEngagement(u);
     if (opp) events.push({ type: 'disengage', source: u.uid, target: opp.uid, reason: 'separated' });
@@ -802,10 +853,54 @@ export class Battle {
     return u.statuses.filter((s) => s.id === 'shield').reduce((sum, s) => sum + s.amount, 0);
   }
 
-  outcome(): 'victory' | 'defeat' | null {
+  /**
+   * How the battle ended, if it has: 'victory' when no enemy is left on the map (killed, captured or escaped);
+   * 'left' when no party member is, and at least one got out (Exit); 'defeat' when the whole party fell.
+   */
+  outcome(): 'victory' | 'left' | 'defeat' | null {
     if (this.living('enemy').length === 0) return 'victory';
-    if (this.living('player').length === 0) return 'defeat';
+    if (this.living('player').length === 0) return this.units.some((u) => u.team === 'player' && u.exited) ? 'left' : 'defeat';
     return null;
+  }
+
+  /** Rounds fought since first contact (0 if the sides never saw each other). Morale is lost per round of this. */
+  fightRounds(): number {
+    return this.contactRound === null ? 0 : this.round - this.contactRound + 1;
+  }
+
+  /** Can `u` see `f` with its own eyes (its Vision, line of sight, not Stealthed)? */
+  private sees(u: Unit, f: Unit): boolean {
+    if (!this.rules.vision.enabled) return true;
+    return !this.isStealthed(f) && withinRange(dist(u, f), this.stat(u, 'vision')) && hasLineOfSight(this.map, u, f);
+  }
+
+  /**
+   * Idle enemies wake up at the start of their side's turn. One that sees a party member or is hurt is alerted and
+   * shouts at once; one alerted earlier shouts now. A shout alerts idle allies within SHOUT_RADIUS, who shout in turn
+   * at the start of the next enemy turn, so the word spreads a step a turn.
+   */
+  private wakeEnemies(): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    const enemies = this.living('enemy');
+    const party = this.living('player');
+    for (const u of enemies) {
+      if (u.posture !== 'idle') continue;
+      const why = party.some((p) => this.sees(u, p)) ? 'spotted' : u.hp < u.stats.health ? 'hurt' : null;
+      if (!why) continue;
+      u.posture = 'hunt';
+      u.shout = true;
+      events.push({ type: 'alert', target: u.uid, why });
+    }
+    for (const u of enemies.filter((e) => e.shout)) {
+      u.shout = false;
+      for (const a of enemies) {
+        if (a.posture !== 'idle' || dist(a, u) > SHOUT_RADIUS + EPS) continue;
+        a.posture = 'hunt';
+        a.shout = true;
+        events.push({ type: 'alert', target: a.uid, why: 'shout' });
+      }
+    }
+    return events;
   }
 
   /** Weapon skills followed by skill-tree skills. */
@@ -1713,7 +1808,10 @@ export class Battle {
       for (const f of this.units) {
         if (f.team === team) continue;
         if (!f.alive) memory.delete(f.uid);
-        else if (this.canSee(team, f) && !this.isStealthed(f)) memory.set(f.uid, { x: f.x, y: f.y });
+        else if (this.canSee(team, f) && !this.isStealthed(f)) {
+          memory.set(f.uid, { x: f.x, y: f.y });
+          this.contactRound ??= this.round;
+        }
         else {
           const at = memory.get(f.uid);
           if (at && this.visibleTiles(team).has(key(at.x, at.y))) memory.delete(f.uid);
@@ -2779,6 +2877,7 @@ export class Battle {
         const at = this.turnStart.get(f.uid);
         if (at) this.lastSeen.enemy.set(f.uid, at);
       }
+      events.push(...this.wakeEnemies());
     } else {
       for (const u of this.living('player')) {
         if (this.isStealthed(u)) this.turnStart.delete(u.uid);
@@ -2936,6 +3035,23 @@ export function generateEnemies(stage: number, rng: Rng, budget: number, foes?: 
     out.push(makeEnemy(pick.type, pick.level, rng));
     spent += ENEMIES[pick.type].threat;
   }
+  return out;
+}
+
+/**
+ * An enemy camp: `count` spots around a point in the middle of the map, a little toward the enemy's side (two tiles
+ * past the middle). Spots spread out first (no two touching), then fill in.
+ */
+export function campTiles(map: BattleMap, count: number): Point[] {
+  const side = teamSide(map, 'enemy');
+  const across = side === 'W' || side === 'E' ? map.height : map.width;
+  const centre = fromSide(map, side, Math.max(0, Math.floor(depthFrom(map, side) / 2) - 2), Math.floor(across / 2));
+  const tiles: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (passable(map, x, y)) tiles.push({ x, y });
+  tiles.sort((a, b) => dist(a, centre) - dist(b, centre) || a.y - b.y || a.x - b.x);
+  const out: Point[] = [];
+  for (const p of tiles) if (out.length < count && out.every((q) => dist(p, q) > 1.5)) out.push(p);
+  for (const p of tiles) if (out.length < count && !out.some((q) => q.x === p.x && q.y === p.y)) out.push(p);
   return out;
 }
 

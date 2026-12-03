@@ -9,7 +9,7 @@ import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
 import { bestAction, holdFirmOdds, caution, holdsFirm, planTurn, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
-import { Battle, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
+import { Battle, campTiles, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
@@ -2900,5 +2900,104 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutal Strike,
     expect(battle.stat(s, 'vision')).toBe(battle.stat(other, 'vision') + 2);
     s.statuses = [];
     expect(battle.stat(s, 'vision')).toBe(battle.stat(other, 'vision'));
+  });
+});
+
+describe('quest battles: leaving the map, idle camps and first contact', () => {
+  const camp = (map: BattleMap, partyAt: Point[], foesAt: Point[], options = { partyCanExit: true, enemyKnowsDeployment: false }) => {
+    const units = [
+      ...partyAt.map((at, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', at)),
+      ...foesAt.map((at) => makeUnit(makeEnemy('wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
+    ];
+    for (const u of units) if (u.team === 'enemy') u.posture = 'idle';
+    return { battle: new Battle(map, units, makeRng(1), STAT_CONFIG, options), units };
+  };
+
+  it('party members leave from the edge (1 AP, not engaged); the battle ends as left once all are out', () => {
+    const { battle, units } = camp(openMap(18, 18), [{ x: 0, y: 5 }, { x: 3, y: 5 }], [{ x: 15, y: 9 }]);
+    const [a, b] = units;
+    expect(battle.canExit(a)).toBe(true);
+    expect(battle.canExit(b)).toBe(false); // not on the edge
+    battle.exit(a);
+    expect(a.exited).toBe(true);
+    expect(a.alive).toBe(false);
+    expect(battle.outcome()).toBeNull(); // b is still here
+    battle.move(b, { x: 0, y: 6 });
+    expect(battle.canExit(b)).toBe(true);
+    battle.exit(b);
+    expect(battle.outcome()).toBe('left');
+    // Without partyCanExit (Quick Battle), nobody can leave.
+    const quick = camp(openMap(18, 18), [{ x: 0, y: 5 }], [{ x: 15, y: 9 }], { partyCanExit: false, enemyKnowsDeployment: true });
+    expect(quick.battle.canExit(quick.units[0])).toBe(false);
+  });
+
+  it('a party that falls with nobody out is defeated; an empty enemy side is a victory', () => {
+    const { battle, units } = camp(openMap(18, 18), [{ x: 0, y: 5 }], [{ x: 15, y: 9 }]);
+    units[0].alive = false;
+    expect(battle.outcome()).toBe('defeat');
+    units[0].alive = true;
+    units[1].alive = false;
+    units[1].escaped = true;
+    expect(battle.outcome()).toBe('victory');
+  });
+
+  it('an idle camp waits; one that spots the party shouts, and the word spreads a step a turn', () => {
+    // A line of wolves 6 tiles apart: the first can see the party, the rest only hear about it.
+    const { battle, units } = camp(openMap(30, 9), [{ x: 0, y: 4 }], [{ x: 5, y: 4 }, { x: 12, y: 4 }, { x: 19, y: 4 }, { x: 27, y: 4 }]);
+    const [, w1, w2, w3, w4] = units;
+    battle.wait(units[0]);
+    const events = battle.endPhase();
+    // w1 sees the party (Vision 6) and shouts at once: w2 (7 tiles away) hears it; w3 and w4 don't yet.
+    expect(events.filter((e) => e.type === 'alert').map((e) => e.target)).toEqual([w1.uid, w2.uid]);
+    expect([w1, w2, w3, w4].map((u) => u.posture)).toEqual(['hunt', 'hunt', 'idle', 'idle']);
+    for (const u of [w3, w4]) {
+      runAiTurn(battle, u);
+      expect([u.x, u.y]).toEqual(u === w3 ? [19, 4] : [27, 4]); // idle: stays put
+    }
+    for (const u of battle.readyUnits()) battle.wait(u);
+    battle.endPhase(); // the party's turn
+    for (const u of battle.readyUnits()) battle.wait(u);
+    // Next enemy turn: w2 passes the word to w3 (7 tiles), and w3 will pass it to w4 the turn after.
+    battle.endPhase();
+    expect([w3.posture, w4.posture]).toEqual(['hunt', 'idle']);
+  });
+
+  it('an idle enemy that gets hurt is alerted', () => {
+    const { battle, units } = camp(openMap(30, 9), [{ x: 0, y: 4 }], [{ x: 20, y: 4 }]);
+    expect(battle.lastSeen.enemy.size).toBe(0); // out of sight, the camp doesn't know the party is coming
+    units[1].hp -= 1;
+    battle.wait(units[0]);
+    const events = battle.endPhase();
+    expect(events).toContainEqual({ type: 'alert', target: units[1].uid, why: 'hurt' });
+  });
+
+  it('Morale counts rounds from first contact', () => {
+    const { battle, units } = camp(openMap(30, 9), [{ x: 0, y: 4 }], [{ x: 25, y: 4 }]);
+    expect(battle.contactRound).toBeNull();
+    expect(battle.fightRounds()).toBe(0);
+    for (let r = 0; r < 2; r++) {
+      battle.wait(units[0]);
+      battle.endPhase();
+      battle.endPhase();
+    }
+    expect(battle.round).toBe(3);
+    battle.move(units[0], { x: 3, y: 4 });
+    Object.assign(units[1], { x: 9, y: 4 }); // now within sight
+    battle.updateSightings();
+    expect(battle.contactRound).toBe(3);
+    expect(battle.fightRounds()).toBe(1);
+  });
+
+  it('a Subjugation camp sits in the middle, toward the enemy side, spread out', () => {
+    for (const entry of SIDES) {
+      const map = generateMap(makeRng(4), 18, 18, entry);
+      const spots = campTiles(map, 6);
+      expect(spots).toHaveLength(6);
+      for (const p of spots) expect(passable(map, p.x, p.y)).toBe(true);
+      // Away from the party's edge, and spread: no two touching.
+      const fromParty = (p: Point) => (entry === 'W' ? p.x : entry === 'E' ? 17 - p.x : entry === 'N' ? p.y : 17 - p.y);
+      expect(Math.min(...spots.map(fromParty))).toBeGreaterThanOrEqual(6);
+      for (const p of spots) for (const q of spots) if (p !== q) expect(dist(p, q)).toBeGreaterThan(1.5);
+    }
   });
 });

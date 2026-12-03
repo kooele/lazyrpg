@@ -4,6 +4,7 @@ import { MAX_PARTY_SIZE } from '../data/content';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
 import { RANKS, type Character, type CompanionTerms, type GameState, type Item, type Offer, type Quest, type Rank } from '../data/types';
 import { dangerRating, makeQuest, postQuests } from './board';
+import { OBJECTIVES, failShortfall, payoutShare, questType } from './objective';
 import { grantXp, type Rng } from './character';
 import {
   isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slavePrice, marketObedience, driftObedience,
@@ -346,10 +347,10 @@ export function questXpShares(q: Pick<Quest, 'stage' | 'count'> & { days?: numbe
   return members.map((c) => Math.round(trainingXp(c.level) * days + share));
 }
 
-/** Grant quest XP to the members who came back (see questXpShares) and report it. */
+/** Grant quest XP to the members who came back (see questXpShares), with `defeated` the payout share, and report it. */
 function questXpLines(q: Quest, members: Character[], defeated: number): string[] {
   const xp = questXpShares(q, members, defeated);
-  const out = [`XP${defeated < 1 ? ` (${Math.round(defeated * 100)}% of the enemies defeated)` : ''}: ${members.map((c, i) => `${c.name} +${xp[i]}`).join(', ')}.`];
+  const out = [`XP${defeated < 1 ? ` (${Math.round(defeated * 100)}% of the quest's share)` : ''}: ${members.map((c, i) => `${c.name} +${xp[i]}`).join(', ')}.`];
   for (const [i, c] of members.entries()) {
     const levels = grantXp(c, xp[i]);
     if (levels > 0) out.push(`${c.name} reached level ${c.level}! +${levels} skill point${levels > 1 ? 's' : ''}.`);
@@ -373,36 +374,56 @@ export function rewardShares(members: Character[], reward: number): { id: string
   return out;
 }
 
-/**
- * Settle the accepted quest after its battle: injuries and deaths (from `conditions`, one per member who fought),
- * Morale, rewards. Nights on the road pass for multi-day trips; the party gets back in the evening and still needs
- * to end the day (everyone sleeps where they lodge). Enemies who `surrendered` are taken prisoner on a win. `turns` is how many turns (rounds) the battle lasted: each costs Morale. Returns report lines.
- */
 /** How the enemies fared in a quest's battle: those killed (they drop loot) and how many there were in all. */
 export interface FoeTally {
   killed: Character[];
   total: number;
 }
 
-/** Morale each member who went loses for a quest (before injuries): moralePerTurn per battle turn, and moraleFailedQuest more if it failed. */
-export const questMoraleLoss = (turns: number, outcome: 'victory' | 'defeat') =>
-  Math.round(Math.max(0, turns) * GUILD.condition.moralePerTurn) + (outcome === 'defeat' ? GUILD.condition.moraleFailedQuest : 0);
+/**
+ * Morale each member who went loses for a quest (before injuries): moralePerTurn per round of fighting, and
+ * moraleFailedQuest more for a failed quest, scaled by how far it fell short (see failShortfall: 1 = nothing done).
+ */
+export const questMoraleLoss = (turns: number, shortfall = 0) =>
+  Math.round(Math.max(0, turns) * GUILD.condition.moralePerTurn) + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.condition.moraleFailedQuest);
 
+const pct = (x: number) => `${Math.round(x * 100)}%`;
 
+/**
+ * Settle the accepted quest after its battle: injuries and deaths (from `conditions`, one per member who fought),
+ * Morale, rewards. Nights on the road pass for multi-day trips; the party gets back in the evening and still needs
+ * to end the day (everyone sleeps where they lodge). Returns report lines, and leaves the report for the city gate
+ * (GameState.questReport).
+ *
+ * `outcome` is how the battle ended: 'victory' (no enemy left on the map), 'left' (the party got out) or 'defeat' (it
+ * fell). `completion` (0-1) is the objective's score (objective.ts); missing, it's the share of `foes` killed or
+ * captured, or 1 for a victory / 0 otherwise when there's no tally. The quest pays that share of its reward (see
+ * payoutShare) and fails below questTypes.failBelow, with every failure penalty scaled by the shortfall. Loot and
+ * prisoners (enemies who `surrendered`) come only with a victory. `turns` is how many rounds were fought (from first
+ * contact): each costs Morale.
+ */
 export function resolveQuest(
-  state: GameState, outcome: 'victory' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
-  foes?: FoeTally, turns = 0,
+  state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
+  foes?: FoeTally, turns = 0, completion?: number,
 ): string[] {
   const q = state.quest;
   if (!q) return [];
   const went = lineupMembers(state);
   const lines: string[] = [];
   const C = GUILD.condition;
+  const type = questType(q);
+  completion = Math.max(0, Math.min(1, completion
+    ?? (foes && foes.total > 0 ? (foes.killed.length + surrendered.length) / foes.total : outcome === 'victory' ? 1 : 0)));
+  const share = payoutShare(type, completion);
+  const shortfall = failShortfall(share);
+  const success = shortfall === 0;
+  const fullAt = OBJECTIVES[type].fullAt;
+  lines.push(`${OBJECTIVES[type].name}: ${pct(completion)} done${completion < fullAt ? ` (${pct(fullAt)} pays in full)` : ''}, so ${pct(share)} of the reward. ${success ? 'Quest complete.' : `Quest failed (below ${pct(GUILD.questTypes.failBelow)} of the reward).`}`);
 
   // Injuries, deaths (Health 0) and Morale.
   const dead: Character[] = [];
   for (const c of went) {
-    changeMorale(c, -questMoraleLoss(turns, outcome));
+    changeMorale(c, -questMoraleLoss(turns, shortfall));
     const r = conditions.find((x) => x.id === c.id);
     if (!r) continue;
     const loss = healthLoss(r.lowestHp, r.fell, injuryRatio(c));
@@ -432,57 +453,68 @@ export function resolveQuest(
     note(state, `${c.name} died on "${q.title}".`);
   }
   if (dead.length) for (const c of state.party) changeMorale(c, -C.moraleMemberDied * dead.length);
-  // Renown: lost for a failed quest and for every death.
-  const lostRenown = renownLoss(q.renown, outcome === 'defeat', dead.length);
+  // Renown: lost for a failed quest (scaled by the shortfall) and for every death.
+  const lostRenown = renownLoss(q.renown, shortfall, dead.length);
   if (lostRenown > 0) {
     state.renown = Math.max(0, state.renown - lostRenown);
-    lines.push(`Renown -${Math.round(lostRenown)}${dead.length ? ` (${outcome === 'defeat' ? 'a failed quest and ' : ''}${dead.length} death${dead.length > 1 ? 's' : ''})` : ' (failed quest)'}.`);
+    const why = [shortfall > 0 ? 'a failed quest' : '', dead.length ? `${dead.length} death${dead.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+    lines.push(`Renown -${Math.round(lostRenown)} (${why}).`);
   }
   const members = went.filter((c) => !dead.includes(c));
 
-  if (outcome === 'victory') {
-    state.progress.victories += 1;
-    const shares = rewardShares(members, q.reward);
-    const paid = shares.reduce((s, x) => s + x.amount, 0);
+  // The reward: its share of the gold whether or not the quest passed; renown only if it did.
+  const gold = Math.round(q.reward * share);
+  const gainedRenown = success ? Math.round(q.renown * share) : 0;
+  if (gold > 0) {
+    const shares = rewardShares(members, gold);
+    const paid = shares.reduce((sum, x) => sum + x.amount, 0);
     for (const x of shares) earn(members.find((m) => m.id === x.id)!, x.amount);
-    state.gold += q.reward - paid;
-    state.renown += q.renown;
-    lines.push(`Reward: ${q.reward} gold${paid ? ` (${shares.map((s) => `${s.name} takes ${s.amount}`).join(', ')}; you keep ${q.reward - paid})` : ''}.`);
-    lines.push(`Renown +${q.renown}.`);
+    state.gold += gold - paid;
+    lines.push(`Reward: ${gold}${gold < q.reward ? ` of ${q.reward}` : ''} gold${paid ? ` (${shares.map((x) => `${x.name} takes ${x.amount}`).join(', ')}; you keep ${gold - paid})` : ''}.`);
+  } else lines.push('No reward.');
+  if (success) {
+    state.progress.victories += 1;
+    state.renown += gainedRenown;
+    lines.push(`Renown +${gainedRenown}${gainedRenown < q.renown ? ` of ${q.renown}` : ''}.`);
     if (q.promotion && q.rank === nextRank(state.rank)) {
-      state.rank = q.rank;
-      state.belowRankSince = 0;
-      lines.push(note(state, `Your party passed the promotion quest and is now ${q.rank} rank!`));
+      if (share >= 1) {
+        state.rank = q.rank;
+        state.belowRankSince = 0;
+        lines.push(note(state, `Your party passed the promotion quest and is now ${q.rank} rank!`));
+      } else lines.push(`The guild wanted the job done in full (${pct(fullAt)}): no promotion this time.`);
     }
-    lines.push(...questXpLines(q, members, 1));
     for (const c of members) changeRelationship(c, GUILD.companion.relationshipPerQuest);
-    // Enemies who surrendered (only humans do) are taken prisoner, to be registered at the city gate.
+  } else {
+    state.progress.defeats += 1;
+    if (outcome === 'defeat') lines.push('The party limps home to recover.');
+    const rel = Math.round(2 * shortfall);
+    if (rel > 0) for (const c of members) changeRelationship(c, -rel);
+  }
+  // XP: a day of training's worth, and the quest's pool times the share earned.
+  lines.push(...questXpLines(q, members, share));
+  // Enemies who surrendered (only humans do) are taken prisoner, once the enemy is driven off: to be registered at
+  // the city gate.
+  if (outcome === 'victory') {
     for (const foe of surrendered) {
       // Their gear stays on the battlefield: a prisoner comes with nothing.
       const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true });
       state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', p.level) });
       lines.push(`${p.name} (Lv ${p.level}, ${foe.name}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
-  } else {
-    state.progress.defeats += 1;
-    lines.push('No reward. The party limps home to recover.');
-    // XP still counts: a day of training's worth, and the quest's pool for the share of enemies defeated.
-    const defeated = foes && foes.total > 0 ? (foes.killed.length + surrendered.length) / foes.total : 0;
-    lines.push(...questXpLines(q, members, defeated));
-    for (const c of members) changeRelationship(c, -2);
   }
-  // Loot (wins only: the battlefield can't be looted until the enemy is driven off): every foe's trophy and junk, killed
-  // or captured. Trophies are turned in at the city gate; junk sells at the marketplace.
-  const loot = battleLoot(foes?.killed ?? [], surrendered, outcome);
+  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's trophy and junk,
+  // killed or captured, whether or not the quest needed them. Trophies are turned in at the city gate; junk sells at
+  // the marketplace.
+  const loot = battleLoot(foes?.killed ?? [], surrendered, outcome === 'victory' ? 'victory' : 'defeat');
   if (loot.length) {
     state.inventory.push(...loot);
-    const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((s) => `${itemName(s.item)}${s.count > 1 ? ` ×${s.count}` : ''}`).join(', ');
+    const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
     const junk = list((k) => k === 'junk');
     const trophyList = list((k) => k === 'trophy');
-    if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${loot.filter((i) => i.kind === 'trophy').reduce((s, i) => s + itemValue(i), 0)} gold).`);
+    if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${loot.filter((i) => i.kind === 'trophy').reduce((sum, i) => sum + itemValue(i), 0)} gold).`);
     if (junk) lines.push(`Junk: ${junk} (in the stash, to sell).`);
   }
-  lines.push(`Morale -${questMoraleLoss(turns, outcome)} (${turns} turn${turns === 1 ? '' : 's'} of battle${outcome === 'defeat' ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${c.morale}`).join(', ')}.`);
+  lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of fighting${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${c.morale}`).join(', ')}.`);
   lines.push(...moraleDepartures(state));
   // Mercenaries were hired for this quest only.
   for (const c of members.filter((m) => m.contract?.type === 'mercenary')) {
@@ -495,7 +527,7 @@ export function resolveQuest(
     lines.push(`The church's blessing (+${state.blessing}% all stats) has faded.`);
     delete state.blessing;
   }
-  note(state, outcome === 'victory' ? `Completed "${q.title}" (${q.rank} rank): ${q.reward} gold reward.` : `Failed "${q.title}" (${q.rank} rank).`);
+  note(state, success ? `Completed "${q.title}" (${q.rank} rank, ${pct(completion)} done): ${gold} gold reward.` : `Failed "${q.title}" (${q.rank} rank, ${pct(completion)} done).`);
   const ids = members.map((c) => c.id);
   // Multi-day trips: nights on the road; the members away don't follow their schedule.
   for (let i = 1; i < q.days; i++) lines.push(...advanceDay(state, rng, 'road', ids, true));
@@ -505,6 +537,10 @@ export function resolveQuest(
   tidyLineup(state);
   lines.push(...rankNews(state));
   lines.push(`Back in ${GUILD.city} on day ${state.day}. End the day when you're ready: everyone sleeps where they lodge.`);
+  state.questReport = {
+    title: q.title, rank: q.rank, type, ending: outcome, completion, share, success,
+    gold, fullGold: q.reward, renown: gainedRenown - lostRenown, fullRenown: q.renown, lines,
+  };
   return lines;
 }
 

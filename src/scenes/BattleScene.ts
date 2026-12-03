@@ -14,6 +14,7 @@ import { drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt
 import { GUILD } from '../data/guild';
 import { lineupMembers, resolveQuest } from '../game/city';
 import { rankForStage, usualCount } from '../game/board';
+import { objectiveOf, type Objective } from '../game/objective';
 import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import {
@@ -136,6 +137,8 @@ export class BattleScene extends Phaser.Scene {
 
   /** Quick Battle (demo) instead of a campaign quest. */
   private demo = false;
+  /** The quest's objective (campaign only): how it's set up and scored, and the tracker in the top bar. */
+  private objective: Objective | null = null;
 
   // ---- the map view: the map has its own camera, clipped to the board, that scrolls over maps bigger than it ----
   private mapCam!: Phaser.Cameras.Scene2D.Camera;
@@ -193,20 +196,25 @@ export class BattleScene extends Phaser.Scene {
     FEET_Y = Math.round(14 * K);
     HP_Y = Math.round(18 * K);
     const party = d ? d.party : lineupMembers(requireState());
-    const pSpots = deploymentTiles(map, 'player', party.length);
     // Encounter size comes from the quest (its rolled group size), never from the party. Quick Battle uses the usual
     // group of the rank its stage falls in: 1x on its Enemies slider is half of it (see demoEncounter).
     const quick = d ? demoEncounter(d, usualCount(rankForStage(stage)), ENCOUNTER.maxEnemies) : null;
     const generated = d
       ? generateEnemies(stage, rng, quick!.budget, undefined, quick!.cap)
       : generateEnemies(stage, rng, quest!.count, quest!.foes);
-    const eSpots = deploymentTiles(map, 'enemy', generated.length);
+    // A quest's objective sets the battle up (Subjugation: the enemy camped in the middle, idle until alerted); Quick
+    // Battle is the original fight, both sides from their edges.
+    this.objective = quest ? objectiveOf(quest) : null;
+    const setup = this.objective?.setup(map, party.length, generated.length);
+    const pSpots = setup?.party ?? deploymentTiles(map, 'player', party.length);
+    const eSpots = setup?.foes ?? deploymentTiles(map, 'enemy', generated.length);
     const foes = generated.slice(0, eSpots.length); // never more than there is room for
     const units = [
       ...party.map((c, i) => makeUnit(c, 'player', pSpots[i], d ? 0 : blessingBonus(requireState()))),
       ...foes.map((c, i) => makeUnit(c, 'enemy', eSpots[i])),
     ];
-    this.battle = new Battle(map, units, rng);
+    if (setup?.idle) for (const u of units) if (u.team === 'enemy') u.posture = 'idle';
+    this.battle = new Battle(map, units, rng, undefined, setup?.options);
 
     this.setupMapView();
     this.drawMap();
@@ -502,6 +510,22 @@ export class BattleScene extends Phaser.Scene {
         if ((x + y) % 2 === 0) g.fillStyle(0xffffff, 0.025).fillRect(px, py, TILE, TILE);
       }
     }
+    // Where the party can leave the map: a faint light rim on the outer side of each exit tile.
+    if (this.battle.options.partyCanExit) {
+      for (let y = 0; y < map.height; y++) {
+        for (let x = 0; x < map.width; x++) {
+          if (!this.battle.canExitAt({ x, y }) || !TERRAIN[map.tiles[y][x]].moveCost) continue;
+          const px = MAP_X + x * TILE;
+          const py = MAP_Y + y * TILE;
+          const w = Math.max(2, Math.round(3 * K));
+          g.fillStyle(0xf4ecd8, 0.18);
+          if (x === 0) g.fillRect(px, py, w, TILE);
+          if (y === 0) g.fillRect(px, py, TILE, w);
+          if (x === map.width - 1) g.fillRect(px + TILE - w, py, w, TILE);
+          if (y === map.height - 1) g.fillRect(px, py + TILE - w, TILE, w);
+        }
+      }
+    }
     g.lineStyle(1, 0x000000, 0.22);
     for (let x = 0; x <= map.width; x++) g.lineBetween(MAP_X + x * TILE, MAP_Y, MAP_X + x * TILE, MAP_Y + map.height * TILE);
     for (let y = 0; y <= map.height; y++) g.lineBetween(MAP_X, MAP_Y + y * TILE, MAP_X + map.width * TILE, MAP_Y + y * TILE);
@@ -771,9 +795,10 @@ export class BattleScene extends Phaser.Scene {
     const b = this.battle;
     const mine = b.phase === 'player';
     this.topBar.add(text(this, MAP_X, 8, `Round ${b.round}`, { color: COLORS.dim, fontSize: '13px' }));
-    this.topBar.add(text(this, MAP_X, 26, mine ? 'YOUR TURN' : 'ENEMY TURN', {
+    this.topBar.add(text(this, MAP_X, 22, mine ? 'YOUR TURN' : 'ENEMY TURN', {
       fontSize: '22px', fontStyle: 'bold', color: mine ? '#8ecbff' : COLORS.bad,
     }));
+    if (this.objective) this.topBar.add(text(this, MAP_X, 51, this.objective.status(b), { fontSize: '12px', color: COLORS.gold }));
     const heroes = b.living('player');
     heroes.forEach((u, i) => {
       const x = MAP_X + 190 + i * 52;
@@ -787,8 +812,20 @@ export class BattleScene extends Phaser.Scene {
     if (mine) {
       this.topBar.add(text(this, MAP_X + 176 + heroes.length * 52, 30, 'Tab: next', { color: COLORS.dim, fontSize: '12px' }));
     }
-    this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, 'Retreat', () => this.retreat(), {
-      fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
+    if (!b.options.partyCanExit) {
+      this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, 'Retreat', () => this.retreat(), {
+        fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
+      }));
+      return;
+    }
+    // Leaving: each party member walks to the map edge and leaves from there.
+    const u = this.selected;
+    const interactive = this.mode === 'select' || this.mode === 'target';
+    const can = !!u && interactive && b.canExit(u);
+    const label = can ? 'Leave the Area' : !u || !b.canExitAt(u) ? 'Not at the Edge' : u.engagedWith ? 'Engaged' : 'No AP Left';
+    this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, label, () => this.leaveArea(), {
+      fontSize: 12, enabled: can,
+      onHover: () => this.showInfo('Leave the battle with this unit (1 AP): walk to the edge of the map first. Once everyone still standing has left, the battle ends and the quest is scored on what was done.'),
     }));
   }
 
@@ -1170,7 +1207,7 @@ export class BattleScene extends Phaser.Scene {
     if (events.length) {
       const summary: string[] = [];
       for (const e of events) this.showEvent(e, summary, 0);
-      this.addLog(`Turn effects: ${summary.join(', ')}`);
+      if (summary.length) this.addLog(`Turn effects: ${summary.join(', ')}`);
       this.refresh();
       await this.wait(800);
     }
@@ -1557,6 +1594,7 @@ export class BattleScene extends Phaser.Scene {
     const terrain = TERRAIN[b.map.tiles[tile.y][tile.x]];
     let info = `${terrain.name}${terrain.moveCost === null ? ' (impassable)' : ` (move cost ${terrain.moveCost}, ${moveText(stepCost(terrain.moveCost, true))} diagonally${terrain.projectileCover ? `, -${Math.round(terrain.projectileCover * 100)}% damage from projectiles` : ''})`}${terrain.blocksSight ? ', Blocks Sight' : ''}`;
     const shown = target && b.canSee('player', target) ? target : undefined;
+    if (b.options.partyCanExit && b.canExitAt(tile) && terrain.moveCost !== null) info += '\nMap edge: party members can leave the area from here.';
     if (shown) info = `${shown.character.name} — Lv ${shown.character.level}`;
     const u = this.selected;
     if (this.mode === 'target' && this.action && u && this.pending) {
@@ -1699,6 +1737,11 @@ export class BattleScene extends Phaser.Scene {
     if (await this.showTurnStartEvents(startEvents)) return;
     for (const u of [...b.readyUnits()]) {
       if (!u.alive || b.outcome()) continue;
+      // An idle camp waits until it's alerted (see Battle.wakeEnemies).
+      if (u.posture === 'idle') {
+        b.wait(u);
+        continue;
+      }
       this.casterUid = u.uid;
       this.refresh();
       if (this.seen(u)) await this.lookAt(u);
@@ -1943,6 +1986,12 @@ export class BattleScene extends Phaser.Scene {
       summary.push(`${e.name} fails (${e.status})`);
       return;
     }
+    if (e.type === 'alert') {
+      const t = this.battle.unit(e.target);
+      this.floatText(t, e.why === 'shout' ? 'Hears the Alarm' : 'Alerted!', '#ffe066', index * 120);
+      if (this.seen(t)) summary.push(`${t.character.name} ${e.why === 'spotted' ? 'spots the party' : e.why === 'hurt' ? 'is roused by the attack' : 'hears the alarm'}`);
+      return;
+    }
     if (e.type === 'counter') {
       this.floatText(this.battle.unit(e.source), e.name, '#ff9f43', index * 180);
       const src = this.battle.unit(e.source);
@@ -2046,13 +2095,36 @@ export class BattleScene extends Phaser.Scene {
 
   // ---- end of battle -------------------------------------------------------------
 
+  /** The selected party member leaves the map from the edge (see Battle.exit). */
+  private leaveArea(): void {
+    const u = this.selected;
+    if (!u || (this.mode !== 'select' && this.mode !== 'target') || this.dialogOpen || !this.battle.canExit(u)) return;
+    const left = this.battle.living('player').length === 1;
+    const go = () => {
+      this.battle.exit(u);
+      const v = this.views.get(u.uid)!;
+      this.mode = 'busy';
+      this.selectedUid = null;
+      this.plan = null;
+      this.ghost?.destroy();
+      this.ghost = null;
+      this.addLog(`${u.character.name} leaves the area.`);
+      this.tweens.add({ targets: v.container, alpha: 0, duration: 350, onComplete: () => {
+        v.container.setVisible(false);
+        this.afterUnitDone();
+      } });
+    };
+    if (left) this.ask(`${u.character.name} is the last one here.\nLeave and end the battle?`, go, 'Leave');
+    else go();
+  }
+
   private retreat(): void {
     if (this.mode !== 'select' && this.mode !== 'target') return;
     if (this.dialogOpen) return;
     this.ask(this.demo ? 'Retreat to camp?\nThis counts as a defeat.' : 'Retreat to the city?\nThe quest fails (no reward, no XP).', () => this.endBattle('defeat'), 'Retreat');
   }
 
-  private endBattle(outcome: 'victory' | 'defeat'): void {
+  private endBattle(outcome: 'victory' | 'left' | 'defeat'): void {
     if (this.mode === 'over') return;
     this.mode = 'over';
     this.selectedUid = null;
@@ -2062,26 +2134,42 @@ export class BattleScene extends Phaser.Scene {
     this.renderSidebar();
     this.renderTopBar();
     let lines: string[];
+    let title: string;
+    let win: boolean;
     if (this.demo) {
-      lines = resolveDemoBattle(requireDemo(), outcome);
+      win = outcome === 'victory';
+      lines = resolveDemoBattle(requireDemo(), win ? 'victory' : 'defeat');
+      title = win ? 'Victory!' : 'Defeat';
     } else {
       const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive }));
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
       const enemies = this.battle.units.filter((u) => u.team === 'enemy');
       const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
-      // Killed: fell in battle (not fled, not surrendered). Each is worth a bounty, and on a failed quest the share of
-      // enemies killed or captured sets the XP.
+      // Killed: fell in battle (not fled, not surrendered). They leave loot once the enemy is driven off.
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
-      lines = resolveQuest(requireState(), outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length }, this.battle.round);
+      const state = requireState();
+      resolveQuest(state, outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length },
+        this.battle.fightRounds(), this.objective!.completion(this.battle));
       markDirty();
+      // The short version here; the full report waits at the city gate.
+      const r = state.questReport!;
+      win = r.success;
+      title = r.success ? 'Quest Complete!' : 'Quest Failed';
+      const how = outcome === 'victory' ? 'The enemy is driven off.' : outcome === 'left' ? 'The party has left the area.' : 'The party has fallen.';
+      lines = [
+        how,
+        `Completion: ${Math.round(r.completion * 100)}% (${Math.round(this.objective!.fullAt * 100)}% pays in full)`,
+        `Reward: ${r.gold} of ${r.fullGold} Gold`,
+        `Renown: ${r.renown >= 0 ? '+' : ''}${Math.round(r.renown)}`,
+        'The full report is waiting at the city gate.',
+      ];
     }
-    const title = this.demo ? (outcome === 'victory' ? 'Victory!' : 'Defeat') : (outcome === 'victory' ? 'Quest Complete!' : 'Quest Failed');
 
     const layer = this.add.container(0, 0).setDepth(1000);
     layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.65).setOrigin(0).setInteractive());
     layer.add(panel(this, WIDTH / 2 - 300, 60, 600, 520));
     layer.add(text(this, WIDTH / 2, 100, title, {
-      fontSize: '36px', color: outcome === 'victory' ? COLORS.gold : COLORS.bad,
+      fontSize: '36px', color: win ? COLORS.gold : COLORS.bad,
     }).setOrigin(0.5));
     // The report can be long (days pass on the way home): show it in a scrolling list.
     const report = new ScrollList(this, WIDTH / 2 - 280, 136, 560, 360, 4);

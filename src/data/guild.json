@@ -33,6 +33,11 @@
       "renown": 1
     }
   },
+  "questTypes": {
+    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1.",
+    "failBelow": 0.5,
+    "fullAt": { "subjugation": 0.8 }
+  },
   "quests": {
     "_comment": "Per quest rank: skulls (the range of danger its quests are posted at; above 10 is still shown as 10), stages (the party levels the rank is for, used for promotion trials and Quick Battle), and days. A quest rolls its skulls in its rank's range, then an enemy type and a level of that type whose usual group (enemies.json group) is about that dangerous, then its group size: 75% to 133% of the usual group, whatever fits the skulls. Its gold and renown come from its strength (see strength). Encounter size comes from the quest alone, never from the party that takes it.",
     "D": { "stages": [1, 5], "skulls": [0.5, 3], "days": [1, 2] },

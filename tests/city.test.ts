@@ -263,7 +263,7 @@ describe('ranks and the leaderboard', () => {
     expect(questXpShares(q, [])).toEqual([]);
   });
 
-  it('a failed quest: no pay and no loot, but training XP plus quest XP for the share of enemies defeated', () => {
+  it('a failed quest (below half the reward): its share of the gold and XP, no renown, scaled penalties, no loot', () => {
     const s = start();
     const q = { ...makeQuest('D', s.day, makeRng(5)), days: 1 }; // back the same day: no upkeep on the road
     s.guild.board.push(q);
@@ -272,20 +272,53 @@ describe('ranks and the leaderboard', () => {
     main.level = q.stage; // no level modifier
     main.xp = 0;
     const gold = s.gold;
+    s.renown = 100;
     const foe = (level: number) => makeEnemy('wolf', level, makeRng(level));
-    const killed = [foe(q.stage), foe(q.stage)];
-    // 2 of 4 enemies killed, 1 surrendered (counts as defeated, not captured on a loss): 75% of the pool.
-    const lines = resolveQuest(s, 'defeat', makeRng(1), [{ id: main.id, lowestHp: 0.5, fell: false }], [foe(q.stage)], { killed, total: 4 });
-    const xp = Math.round(trainingXp(q.stage) + questXpPool(q) * 0.75);
-    expect(lines.join(' ')).toContain(`75% of the enemies defeated`);
+    // The party fell after killing 1 of 4: 25% done of the 80% that pays in full, a 31.25% share.
+    const lines = resolveQuest(s, 'defeat', makeRng(1), [{ id: main.id, lowestHp: 0.5, fell: false }], [], { killed: [foe(q.stage)], total: 4 });
+    const share = 0.25 / GUILD.questTypes.fullAt.subjugation;
+    const shortfall = 1 - share / GUILD.questTypes.failBelow;
+    expect(lines.join(' ')).toMatch(/Quest failed/);
+    expect(s.gold).toBe(gold + Math.round(q.reward * share));
+    expect(s.renown).toBeCloseTo(100 - q.renown * shortfall * GUILD.ranks.failedQuestRenown);
+    expect(s.progress.defeats).toBe(1);
     expect(main.level * 1000 + main.xp).toBeGreaterThan(q.stage * 1000); // gained XP
-    // Driven off the field: nothing to loot.
+    // Not driven off the field: nothing to loot, nobody captured.
     expect(s.inventory).toEqual([]);
     expect(lines.join(' ')).not.toMatch(/Trophies|Junk/);
-    expect(s.gold).toBe(gold); // no quest pay
     expect(s.prisoners).toHaveLength(0);
+    expect(s.questReport).toMatchObject({ success: false, ending: 'defeat', completion: 0.25, gold: Math.round(q.reward * share), fullGold: q.reward });
+    const xp = Math.round(trainingXp(q.stage) + questXpPool(q) * 0.75);
     expect(questXpShares(q, [{ level: q.stage }], 0.75)).toEqual([xp]);
-    expect(questXpShares(q, [{ level: q.stage }], 0)).toEqual([trainingXp(q.stage)]); // nothing defeated: training only
+    expect(questXpShares(q, [{ level: q.stage }], 0)).toEqual([trainingXp(q.stage)]); // nothing earned: training only
+  });
+
+  it('a Subjugation pays in full from 80% defeated, and partly below; a wipe is scored on what was done', () => {
+    const s = start();
+    const q = { ...makeQuest('D', s.day, makeRng(5)), days: 1 };
+    s.guild.board.push(q);
+    acceptQuest(s, q.id);
+    const gold = s.gold;
+    const renown = s.renown;
+    const foe = () => makeEnemy('wolf', q.stage, makeRng(1));
+    // The party fell, but had killed 3 of 4 (the last one counts as escaped): 75% of 80%, a pass at 94%.
+    resolveQuest(s, 'defeat', makeRng(1), [], [], { killed: [foe(), foe(), foe()], total: 4 }, 0);
+    const share = 0.75 / GUILD.questTypes.fullAt.subjugation;
+    expect(s.questReport).toMatchObject({ success: true, share, gold: Math.round(q.reward * share) });
+    expect(s.gold).toBe(gold + Math.round(q.reward * share));
+    expect(s.renown).toBe(renown + Math.round(q.renown * share));
+    expect(s.progress.victories).toBe(1);
+    expect(s.inventory).toEqual([]); // a wipe brings back no loot
+    // 4 of 5 killed and one escaped, the enemy driven off: full pay, and every kill's loot.
+    const q2 = { ...makeQuest('D', s.day, makeRng(6)), days: 1 };
+    s.guild.board.push(q2);
+    s.lastQuestDay = 0;
+    acceptQuest(s, q2.id);
+    const g2 = s.gold;
+    resolveQuest(s, 'victory', makeRng(1), [], [], { killed: [foe(), foe(), foe(), foe()], total: 5 });
+    expect(s.questReport).toMatchObject({ success: true, share: 1, completion: 0.8, gold: q2.reward });
+    expect(s.gold).toBe(g2 + q2.reward);
+    expect(s.inventory.length).toBeGreaterThan(0);
   });
 
   it('quest XP pool: xp.pool a x skulls^2 + b x skulls + c, from its shown skulls', () => {
@@ -817,15 +850,17 @@ describe('contracts', () => {
 
   it('a quest costs Morale per turn of battle, not a flat amount', () => {
     const C = GUILD.condition;
-    expect(questMoraleLoss(0, 'victory')).toBe(0);
-    expect(questMoraleLoss(9, 'victory')).toBe(9 * C.moralePerTurn);
-    expect(questMoraleLoss(3, 'defeat')).toBe(3 * C.moralePerTurn + C.moraleFailedQuest);
+    expect(questMoraleLoss(0)).toBe(0);
+    expect(questMoraleLoss(9)).toBe(9 * C.moralePerTurn);
+    expect(questMoraleLoss(3, 1)).toBe(3 * C.moralePerTurn + C.moraleFailedQuest);
+    // A failure's Morale is scaled by how far it fell short.
+    expect(questMoraleLoss(3, 0.5)).toBe(3 * C.moralePerTurn + Math.round(C.moraleFailedQuest / 2));
     const s = start();
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 1;
     const lines = resolveQuest(s, 'victory', makeRng(3), [], [], undefined, 12);
     expect(moraleOf(mainCharacter(s))).toBe(C.startingMorale - 12 * C.moralePerTurn);
-    expect(lines.join('\n')).toMatch(/Morale -12 \(12 turns of battle\)/);
+    expect(lines.join('\n')).toMatch(/Morale -12 \(12 rounds of fighting\)/);
   });
 
   it('morale: quests, failures, injuries and deaths lower it; drinks and days off raise it', () => {

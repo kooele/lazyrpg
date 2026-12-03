@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { OBJECTIVES } from '../game/objective';
 import { GUILD } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
 import type { Character } from '../data/types';
@@ -164,7 +165,51 @@ export class CityScene extends Phaser.Scene {
     button(this, LX, HEIGHT - 60, half, 44, 'Manage Party', () => this.scene.start('Party'), { fontSize: 16 });
     button(this, LX + half + GAP, HEIGHT - 60, half, 44, `End Day (${forecastNight(requireState()).total} gold)`, () => this.endDay(), { fontSize: 16, fill: 0x2a3348 });
 
-    if (prisonersAtGate(state) || trophies(state).length) this.gate();
+    // Back from a quest: its report first, then prisoners and trophies at the gate.
+    if (state.questReport) this.questReport();
+    else if (prisonersAtGate(state) || trophies(state).length) this.gate();
+  }
+
+  /**
+   * The quest report at the city gate, when the party gets back: how much was done, what it earned of the full reward,
+   * and the whole report. Continue clears it (then the gate asks about prisoners and trophies, if any).
+   */
+  private questReport(): void {
+    const state = requireState();
+    const r = state.questReport!;
+    const obj = OBJECTIVES[r.type];
+    const layer = this.add.container(0, 0).setDepth(1000);
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.7).setOrigin(0).setInteractive());
+    const X = WIDTH / 2 - 330;
+    layer.add(panel(this, X, 40, 660, HEIGHT - 80));
+    layer.add(text(this, WIDTH / 2, 54, `Quest Report: ${r.title}`, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: 620 }, align: 'center' }).setOrigin(0.5, 0));
+    const pct = (x: number) => `${Math.round(x * 100)}%`;
+    layer.add(text(this, X + 20, 92, `${obj.name} · ${r.rank} Rank`, { fontSize: '13px', color: COLORS.dim }));
+    layer.add(text(this, X + 640, 92, `Result: ${r.success ? 'Success' : 'Failed'}`, { fontSize: '15px', color: r.success ? COLORS.good : COLORS.bad }).setOrigin(1, 0));
+    // Completion bar, with marks at the fail line and where it pays in full.
+    const bx = X + 20;
+    const by = 140;
+    const bw = 620;
+    layer.add(text(this, bx, 116, `Completion: ${pct(r.completion)}`, { fontSize: '15px' }));
+    layer.add(text(this, bx + bw, 118, `(${pct(GUILD.questTypes.failBelow * obj.fullAt)} to pass, ${pct(obj.fullAt)} pays in full)`, { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
+    const bar = this.add.graphics();
+    bar.fillStyle(COLORS.panelLight, 1).fillRect(bx, by, bw, 14);
+    bar.fillStyle(r.success ? 0x6fdc8c : 0xff6b6b, 1).fillRect(bx, by, bw * r.completion, 14);
+    for (const mark of [GUILD.questTypes.failBelow * obj.fullAt, obj.fullAt]) bar.fillStyle(0xf4ecd8, 1).fillRect(bx + bw * mark - 1, by - 3, 2, 20);
+    layer.add(bar);
+    const renown = Math.round(r.renown);
+    layer.add(text(this, bx, 164, `Reward: ${r.gold} of ${r.fullGold} Gold    Renown: ${renown >= 0 ? '+' : ''}${renown} (of ${Math.round(r.fullRenown)})`, { fontSize: '15px', color: COLORS.gold }));
+    const list = new ScrollList(this, X + 14, 194, 632, HEIGHT - 306, 4);
+    list.root.setDepth(1001);
+    list.setItems(r.lines.map((line) => {
+      const t = text(this, 0, 0, line, { fontSize: '13px', wordWrap: { width: 610 }, lineSpacing: 2 });
+      return { obj: this.add.container(0, 0, [t]), height: t.height };
+    }), 'top');
+    layer.add(button(this, WIDTH / 2 - 100, HEIGHT - 94, 200, 40, 'Continue', () => {
+      delete state.questReport;
+      markDirty();
+      this.render();
+    }, { fontSize: 15 }));
   }
 
   /**

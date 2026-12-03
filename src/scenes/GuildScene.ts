@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { objectiveOf } from '../game/objective';
 import { MAX_PARTY_SIZE, SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
@@ -240,7 +241,13 @@ export class GuildScene extends Phaser.Scene {
     c.add(panel(this, 0, 0, W, CARD_H, allowed ? COLORS.panel : 0x141722));
     if (q.promotion) c.add(this.add.rectangle(0, 0, W, CARD_H).setOrigin(0).setStrokeStyle(2, COLORS.accent));
     c.add(rankBadge(this, 10, 10, q.rank, 26));
-    c.add(text(this, 44, 10, q.title, { fontSize: '16px', color: allowed ? COLORS.text : COLORS.dim, wordWrap: { width: W - 54 } }));
+    c.add(text(this, 44, 10, q.title, { fontSize: '16px', color: allowed ? COLORS.text : COLORS.dim, wordWrap: { width: W - 150 } }));
+    // The quest's type, top right.
+    const obj = objectiveOf(q);
+    const tag = text(this, W - 10, 12, `${obj.name} ⓘ`, { fontSize: '12px', color: allowed ? COLORS.gold : COLORS.dim }).setOrigin(1, 0).setInteractive();
+    tag.on('pointerover', () => this.tip.show(`${obj.name}: ${obj.goal}\n\nBelow ${Math.round(GUILD.questTypes.failBelow * 100)}% of the reward, the quest fails.`));
+    tag.on('pointerout', () => this.tip.hide());
+    c.add(tag);
     // The foes at a glance: an icon per enemy expected, and skulls (white, then red, then black) for how hard the quest is.
     const enemies = expectedEnemies(q);
     const danger = dangerRating(q);

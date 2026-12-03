@@ -7,7 +7,8 @@ import { TRAITS } from '../data/traits';
 import { LOOT } from '../data/enemies';
 import { RANKS, type Rank } from '../data/types';
 import { lodgingName } from './condition';
-import { UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
+import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
+import { OBJECTIVES } from './objective';
 
 export const GLOSSARY_TOPICS = ['City Life', 'Quests & Ranks', 'Experience', 'Party Members', 'Slaves', 'Battle'] as const;
 export type GlossaryTopic = (typeof GLOSSARY_TOPICS)[number];
@@ -62,7 +63,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('City Life', 'Morale',
     `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. Above ${C.highMorale}: contract members and slaves gain ${C.highMoraleRelationshipPerDay} relationship a day; below ${C.lowMorale}: they lose ${C.lowMoraleRelationshipPerDay}. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
     + `Rises (×${TRAITS.protagonist.moraleGain} for the Protagonist):\n• +${G.schedule.dayOffMorale} for taking a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went)\n• +${G.food.moraleAbovePerStep} a day per level of quality above expected food\n• +${L.moraleAbovePerStep} a night per level of quality above expected lodging\n\n`
-    + `Falls:\n• −${C.moralePerTurn} per turn in battle\n• −${C.moraleFailedQuest} for failing a quest\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• −${G.food.moraleBelowPerStep} a day per level of quality below expected food\n• −${L.moraleBelowPerStep} a night per level of quality below expected lodging`);
+    + `Falls:\n• −${C.moralePerTurn} per round of fighting on a quest (counted from first contact with the enemy)\n• Up to −${C.moraleFailedQuest} for failing a quest (less the closer it came to passing)\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• −${G.food.moraleBelowPerStep} a day per level of quality below expected food\n• −${L.moraleBelowPerStep} a night per level of quality below expected lodging`);
   add('City Life', 'Churches',
     `The Church (Outer City) and the Central Church (Inner City).\n\n`
     + `Donate for a blessing: every battle stat of everyone on the next quest goes up, and the blessing fades when that quest ends. One blessing at a time: a bigger donation replaces a smaller one.\n`
@@ -118,9 +119,14 @@ export function glossaryEntries(): GlossaryEntry[] {
     `A party whose renown stays below its own rank's threshold for ${G.ranks.demotionDays} days in a row drops a rank. The status bar turns red while you're below the line.\n\n`
     + `Climbing back above it in time resets the clock.`);
   add('Quests & Ranks', 'Failure and Deaths',
-    `A failed quest pays nothing and loses ${G.ranks.failedQuestRenown === 1 ? 'that quest\'s renown' : `${G.ranks.failedQuestRenown}× that quest's renown`}. Each member who dies loses another ${pct(G.ranks.deathRenown)} of it, whether the quest succeeded or not.\n\n`
+    `A quest fails when it earns less than ${pct(G.questTypes.failBelow)} of its reward (see Quest Completion). A failed quest still pays the share it earned, but every penalty scales with how far short it fell: nothing done costs ${G.ranks.failedQuestRenown === 1 ? 'that quest\'s renown' : `${G.ranks.failedQuestRenown}× that quest's renown`}, ${C.moraleFailedQuest} Morale and 2 relationship; halfway to passing costs half of that. Each member who dies loses another ${pct(G.ranks.deathRenown)} of the renown, whether the quest succeeded or not.\n\n`
     + `A member who quits on you (Morale 0, or a contract member's relationship 0) costs ${G.ranks.quitRenownPerLevel} renown per level. Releasing a contract member yourself doesn't (firing a Party Member does: see Party Members).\n\n`
-    + `A failed quest still gives XP for the share of enemies you defeated, but no loot.`);
+    + `A failed quest still gives XP for the share of the reward it earned, but loot only comes from a won battle.`);
+  add('Quests & Ranks', 'Quest Completion',
+    `Every quest has a type, shown on its card, and the battle's top bar tracks its objective. When the battle ends, however it ends, the quest is scored from 0 to 100% done, and pays that share of the full reward:\n\n`
+    + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${o.goal}`).join('\n') + `\n\n`
+    + `Below the full mark the gold, renown and XP shrink in proportion (Subjugation at 60% done: 75% of the reward). Below ${pct(G.questTypes.failBelow)} of the reward the quest fails (see Failure and Deaths). If the whole party falls, the quest is scored the same way: enemies still on the map count as escaped.\n\n`
+    + `The full report waits at the city gate when the party gets back. Promotion only comes from a quest done in full.`);
   add('Quests & Ranks', 'Shared Quest Board',
     `The Quest Board is shared with every rival party, and they take quests from it every day, the best deals first. Nothing is held back for you: in a slow week the rivals may take every quest at your rank.\n\n`
     + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);
@@ -129,7 +135,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `• Every enemy, killed or captured, drops a trophy (an ear, a fang, a bandit's mask...) and a junk item (a pelt, its goblin-made weapon...), each worth (strength per enemy)^${LOOT.value.exponent} / ${LOOT.value.divisor} gold, rounded up, so stronger enemies drop more valuable loot. Junk is worth at least ${LOOT.value.junkMin} gold, since it takes a trip to the Marketplace to sell.\n`
     + `• Trophies are turned in at the city gate for their value.\n`
     + `• Junk (and spare gear) sells at the Marketplace: put it on the sale list there, and put members on Marketplace duty (Schedule). Each sells ${G.schedule.marketplaceItemsPerDay} items a day from the top of the list, at full value.\n`
-    + `• Loot only comes home from a won quest: the battlefield can't be looted until the enemy is driven off. A failed quest still gives XP for the enemies you defeated.\n\n`
+    + `• Loot only comes home from a won battle, with no enemy left on the map: the battlefield can't be looted until the enemy is driven off. Every enemy defeated in it drops loot, including those beyond what the quest asked for.\n\n`
     + `A human taken prisoner is worth more than one killed: the bounty for turning them in is ${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth.`);
 
   // ---- Experience -------------------------------------------------------------------------------
@@ -144,7 +150,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `A day of Training gives ${G.schedule.trainingXp.perLevel} XP per level + ${G.schedule.trainingXp.flat}: ${trainingXp(1)} at level 1, ${trainingXp(10)} at level 10.\n\n`
     + `Members who come back from a quest get a day's training XP too, on top of their share of the quest's pool.`);
   add('Experience', 'Failed Quests and XP',
-    `A failed quest still pays XP: the training XP, plus the pool's share for the fraction of enemies defeated (killed or surrendered). Beating 3 of 4 before falling back is worth 75% of the pool.`);
+    `A quest pays its XP pool times the share of the reward it earned (see Quest Completion), failed or not, on top of the training XP. A Subjugation that beat 3 of 5 enemies before falling back earns 75% of the reward, so 75% of the pool.`);
   add('Experience', 'Adventurer Rank',
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`
     + `It's separate from your party's rank, which comes from renown. A quest of a rank has enemies of that rank's levels.`);
@@ -228,9 +234,15 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `While previewing, hover or pick the unit's skills to see what they would reach from the planned tile. Click the tile again, press Confirm Move or Enter to make the move; right-click or Esc cancels it.\n\n`
     + `Aiming a skill from the planned tile and clicking a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). Skills that need both AP (and Dash) can't follow a move, so they can't be picked while previewing. Toggles and Switch Mode are used on the spot without moving.`);
   add('Battle', 'The Battle Map',
-    `The map is ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height} tiles. The party comes in from a random side (north, south, east or west), and the enemy starts across from it.\n\n`
+    `The map is ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height} tiles. The party comes in from a random side (north, south, east or west). On a quest the enemy is camped in the middle, idle, and doesn't know you're there; in a Quick Battle it starts across from you.\n\n`
     + `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• The mouse wheel (Shift + wheel scrolls sideways)\n• Click or drag on the minimap in the top bar\n\n`
     + `The view follows the unit you select, and the enemies you can see as they act. On the minimap, your party is blue and the enemies you can see are red.`);
+  add('Battle', 'Camps and Alarms',
+    `Idle enemies wait in their camp until they're alerted: when one sees a party member, or is hurt. An alerted enemy shouts, and every idle enemy within ${SHOUT_RADIUS} tiles of it wakes up at the start of the enemy's next turn and shouts in turn, so the alarm spreads through the camp. A careful party can strike from where it isn't seen.\n\n`
+    + `Morale from a quest's fighting is counted from the round of first contact, not while sneaking up.`);
+  add('Battle', 'Leaving the Area',
+    `On a quest, a party member standing on the map edge (marked by a faint rim) can leave the area with Leave the Area: it takes 1 AP and ends their turn, and can't be done while engaged. They're safe, and the battle goes on without them. When the last one leaves, the battle ends and the quest is scored as it stands (see Quest Completion).\n\n`
+    + `Once no enemy is left on the map, the battle is won and everyone leaves at once.`);
   add('Battle', 'Undo Move',
     `Undo Move takes back a unit's regular move this turn, giving back its movement AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
     + `A move is locked in (it can't be undone) once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone or bumped into a hidden enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`

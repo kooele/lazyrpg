@@ -742,8 +742,38 @@ export interface FreeAdventurer {
   refusedUntil: number;
 }
 
+/** What a quest asks of the party (see src/game/objective.ts). More types are coming (docs/plans/v0.3-quest-types.md). */
+export type QuestType = 'subjugation';
+export const QUEST_TYPES: readonly QuestType[] = ['subjugation'];
+
+/**
+ * How a quest went, for the report at the city gate (GameState.questReport). Gold, renown and the full amounts are
+ * the party's whole reward (before members' cuts).
+ */
+export interface QuestReport {
+  title: string;
+  rank: Rank;
+  type: QuestType;
+  /** How the battle ended: the enemy driven off, the party got out, or it fell. */
+  ending: 'victory' | 'left' | 'defeat';
+  /** 0-1: how much of the quest was done. */
+  completion: number;
+  /** 0-1: the share of the reward it earned (completion / the type's fullAt, at most 1). */
+  share: number;
+  success: boolean;
+  gold: number;
+  fullGold: number;
+  /** Renown gained (negative: lost, deaths included). */
+  renown: number;
+  fullRenown: number;
+  /** The quest's whole report, line by line (injuries, XP, loot, the way home). */
+  lines: string[];
+}
+
 export interface Quest {
   id: string;
+  /** What it asks of the party. Missing (older saves) = subjugation. */
+  type?: QuestType;
   title: string;
   rank: Rank;
   /** Enemy strength (the battle stage: enemy types and levels). */
@@ -828,6 +858,8 @@ export interface GameState {
   marketplace: Item[];
   /** Gear ordered from the Smithy, in queue order (the first few are being worked on). */
   smithyOrders: SmithyOrder[];
+  /** How the last quest went, shown at the city gate when the party gets back (cleared once seen). */
+  questReport?: QuestReport;
   /** The quest the party has accepted and not yet fought. */
   quest: Quest | null;
   /** Day the party last came back from a quest (one quest a day), and who went. */
