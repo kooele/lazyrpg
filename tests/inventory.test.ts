@@ -5,7 +5,7 @@ import { createCharacter, deriveStats, makeRng } from '../src/game/character';
 import { newCampaign, sellSlave } from '../src/game/city';
 import { leaveParty } from '../src/game/contracts';
 import { gear } from '../src/game/gear';
-import { addItem, equipBlock, equipItem, equipOwn, itemName, itemValue, returnGear, sortedInventory, statChanges, unequip } from '../src/game/inventory';
+import { addItem, equipItem, equipOwn, itemName, itemValue, returnGear, sortedInventory, statChanges, unequip } from '../src/game/inventory';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 
@@ -55,16 +55,6 @@ describe('the stash', () => {
     expect(unequip(s, main.id, 'armor')).toMatch(/no armor/);
     expect(deriveStats(main).health).toBe(500); // No Armor only lowers Defense
     expect(deriveStats(main).defense).toBe(Math.round(deriveStats({ ...main, armor: null }).defense));
-  });
-
-  it("mercenaries keep their own gear", () => {
-    const s = start();
-    const merc = join(s, { type: 'mercenary', fee: 50, cutPct: 0 });
-    const item = addItem(s, 'armor', gear('plate'));
-    expect(equipBlock(merc)).toMatch(/own gear/);
-    expect(equipItem(s, merc.id, item.id)).toMatch(/own gear/);
-    expect(unequip(s, merc.id, 'weapon')).toMatch(/own gear/);
-    expect(s.inventory).toHaveLength(1);
   });
 
   it("a companion who leaves hands back the party's gear and puts their own back on", () => {
@@ -123,7 +113,7 @@ describe('the stash', () => {
     expect([main.weapon, main.armor]).toEqual([null, null]);
   });
 
-  it('survives a save and load; bad items are rejected; older saves have an empty stash', () => {
+  it('survives a save and load; bad items are rejected', () => {
     const s = start();
     addItem(s, 'weapon', gear('dagger', 'masterwork'));
     const plate = addItem(s, 'armor', gear('plate'));
@@ -135,8 +125,5 @@ describe('the stash', () => {
     file.inventory[0].quality = 'goblin';
     const bad = parseSave(JSON.stringify(file));
     expect(!bad.ok && bad.error).toMatch(/inventory\[0\].quality/);
-    delete file.inventory;
-    const old = parseSave(JSON.stringify(file));
-    expect(old.ok && old.state.inventory).toEqual([]);
   });
 });

@@ -65,22 +65,12 @@ describe('rival parties', () => {
     for (const m of members) expect(freePoints(m.character)).toBe(0);
   });
 
-  it('saves keep rival members whole; older saves\' name-and-level members become adventurers', () => {
+  it('saves keep rival members whole', () => {
     const s = start();
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
     expect(r.state.guild.rivals).toEqual(s.guild.rivals);
-    const raw = JSON.parse(serializeSave(s));
-    raw.guild.rivals[0].members = [{ name: 'Old Timer', level: 7, weaponId: 'spear', relationship: 20 }, { name: 'Greedy Gus', level: 3, weaponId: 'longbow', greed: 1.2 }];
-    const o = parseSave(JSON.stringify(raw));
-    if (!o.ok) throw new Error(o.error);
-    const [a, b] = o.state.guild.rivals[0].members;
-    expect(a.character).toMatchObject({ name: 'Old Timer', level: 7, relationship: 20 });
-    expect(a.character.weapon?.type).toBe('spear');
-    expect(a.greed).toBe(1);
-    expect(b.character).toMatchObject({ name: 'Greedy Gus', level: 3 });
-    expect(b.greed).toBe(1.2);
-    expect(freePoints(a.character)).toBe(0);
+    for (const m of r.state.guild.rivals.flatMap((p) => p.members)) expect(freePoints(m.character)).toBe(0);
   });
 });
 
@@ -99,21 +89,6 @@ describe('relationships live on the adventurer', () => {
     expect(back.character.relationship).toBe(64);
     expect(buySlave(s, id)).toBeNull();
     expect(s.party.find((m) => m.id === id)!.relationship).toBe(64);
-  });
-
-  it('older saves: a contract\'s relationship moves onto the adventurer', () => {
-    const s = start();
-    const raw = JSON.parse(serializeSave(s));
-    const main = raw.party[0];
-    raw.party.push({ ...JSON.parse(JSON.stringify(main)), id: 'c_old', name: 'Oldie', contract: { type: 'companion', basePay: 50, lootPct: 5, foodLodging: true, termWeeks: 4, startDay: 0, endDay: 28, relationship: 42, greed: 1 } });
-    raw.party.push({ ...JSON.parse(JSON.stringify(main)), id: 'c_slv', name: 'Slavey', contract: { type: 'slave', price: 500, origin: 'market', relationship: 55, obedience: 50 } });
-    raw.guild.pool[0].relationship = 30;
-    const r = parseSave(JSON.stringify(raw));
-    if (!r.ok) throw new Error(r.error);
-    expect(r.state.party.find((m) => m.id === 'c_old')!.relationship).toBe(42);
-    expect(r.state.party.find((m) => m.id === 'c_slv')!.relationship).toBe(55);
-    expect(r.state.guild.pool[0].character.relationship).toBe(30);
-    expect(r.state.party.find((m) => m.id === 'c_old')!.contract).not.toHaveProperty('relationship');
   });
 });
 

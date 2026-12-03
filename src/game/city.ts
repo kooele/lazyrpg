@@ -4,7 +4,7 @@ import { MAX_PARTY_SIZE } from '../data/content';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
 import { RANKS, type Character, type CompanionTerms, type GameState, type Item, type Offer, type Quest, type Rank } from '../data/types';
 import { dangerRating, makeQuest, postQuests } from './board';
-import { OBJECTIVES, failShortfall, payoutShare, questType } from './objective';
+import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
 import {
   isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slavePrice, marketObedience, driftObedience,
@@ -359,16 +359,14 @@ function questXpLines(q: Quest, members: Character[], defeated: number): string[
 }
 
 /**
- * Who takes a share of a reward: contract members with a loot cut, and mercenaries whose cut is worth more than the
- * fee they were paid up front (they get the larger of the two, so they take the difference). It goes to their
- * personal wealth.
+ * Who takes a share of a reward: contract members with a loot cut. It goes to their personal wealth.
  */
 export function rewardShares(members: Character[], reward: number): { id: string; name: string; amount: number }[] {
   const out: { id: string; name: string; amount: number }[] = [];
   const cut = (pct: number) => Math.round((reward * pct) / 100);
   for (const c of members) {
     const k = c.contract;
-    const amount = k?.type === 'mercenary' ? Math.max(0, cut(k.cutPct) - k.fee) : k?.type === 'companion' ? cut(k.lootPct) : 0;
+    const amount = k?.type === 'companion' ? cut(k.lootPct) : 0;
     if (amount > 0) out.push({ id: c.id, name: c.name, amount });
   }
   return out;
@@ -385,7 +383,7 @@ export interface FoeTally {
  * moraleFailedQuest more for a failed quest, scaled by how far it fell short (see failShortfall: 1 = nothing done).
  */
 export const questMoraleLoss = (turns: number, shortfall = 0) =>
-  Math.round(Math.max(0, turns) * GUILD.condition.moralePerTurn) + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.condition.moraleFailedQuest);
+  Math.max(0, turns) * GUILD.condition.moralePerTurn + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.condition.moraleFailedQuest);
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -411,7 +409,7 @@ export function resolveQuest(
   const went = lineupMembers(state);
   const lines: string[] = [];
   const C = GUILD.condition;
-  const type = questType(q);
+  const type = q.type;
   completion = Math.max(0, Math.min(1, completion
     ?? (foes && foes.total > 0 ? (foes.killed.length + surrendered.length) / foes.total : outcome === 'victory' ? 1 : 0)));
   const share = payoutShare(type, completion);
@@ -514,13 +512,8 @@ export function resolveQuest(
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${loot.filter((i) => i.kind === 'trophy').reduce((sum, i) => sum + itemValue(i), 0)} gold).`);
     if (junk) lines.push(`Junk: ${junk} (in the stash, to sell).`);
   }
-  lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of fighting${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${c.morale}`).join(', ')}.`);
+  lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of fighting${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...moraleDepartures(state));
-  // Mercenaries were hired for this quest only.
-  for (const c of members.filter((m) => m.contract?.type === 'mercenary')) {
-    leaveParty(state, c);
-    lines.push(`${c.name}'s mercenary contract is complete.`);
-  }
   state.quest = null;
   // A church blessing lasts one quest.
   if (state.blessing) {
@@ -1175,13 +1168,12 @@ function marketSlave(state: GameState, rng: Rng): Offer {
   return { character: c, price: round5(slavePrice(c, obedience)), obedience };
 }
 
-/** A slave's Obedience on the market (an older save's offer without one: 50). */
+/** A slave's Obedience on the market (an offer without one, as hand-edited into a save: 50). */
 export const offerObedience = (o: Offer) => o.obedience ?? 50;
 
 /**
  * Asking price of a slave for sale: its price at its Obedience (slavePrice) x the market's price index. Worked out
- * from the slave itself, not the offer's stored price, so it always matches the value shown once they're bought
- * (and older saves' stored prices don't matter).
+ * from the slave itself, not the offer's stored price, so it always matches the value shown once they're bought.
  */
 export const askingPrice = (state: GameState, o: Offer) => round5(slavePrice(o.character, offerObedience(o)) * state.market.priceIndex);
 

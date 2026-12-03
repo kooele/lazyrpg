@@ -35,6 +35,9 @@ const MIN_TILE = 37;
 const MINI_MAX = 66;
 /** How fast WASD and the arrow keys scroll the map (layout pixels per millisecond). */
 const PAN_SPEED = 0.7;
+/** Map zoom: the closest it goes (2 = tiles twice their size), and the step per wheel notch or +/- press. It zooms out until the whole map fits the board. */
+const ZOOM_MAX = 2;
+const ZOOM_STEP = 1.15;
 /** Scale factor relative to the original 56px tiles (for sizes drawn inside a tile). */
 let K = 1;
 const BOARD_W = 672;
@@ -149,9 +152,13 @@ export class BattleScene extends Phaser.Scene {
   private viewH = BOARD_H;
   /** The map point in the middle of the view. */
   private viewCenter = { x: 0, y: 0 };
+  /** The map's zoom (1 = tiles at TILE): the view shows viewW / zoom by viewH / zoom of the map. */
+  private zoom = 1;
   private panKeys: Phaser.Input.Keyboard.Key[][] = [];
   /** A right-button press on the map: a drag scrolls the map; a click (no drag) cancels, as right-click always did. */
   private drag: { x: number; y: number; moved: boolean } | null = null;
+  /** The + and - zoom buttons beside the minimap. */
+  private zoomButtons: Phaser.GameObjects.Container[] = [];
   /** The minimap, on maps that scroll. */
   private minimap: { g: Phaser.GameObjects.Graphics; view: Phaser.GameObjects.Graphics; x: number; y: number; scale: number } | null = null;
 
@@ -164,6 +171,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.zoom = 1;
+    this.zoomButtons = [];
     this.views.clear();
     this.log = [];
     this.mode = 'busy';
@@ -233,7 +242,9 @@ export class BattleScene extends Phaser.Scene {
     this.createMinimap();
     // Start looking at the party.
     const heroes = units.filter((u) => u.team === 'player');
-    this.scrollTo(this.tileCenter({ x: heroes.reduce((a, u) => a + u.x, 0) / heroes.length, y: heroes.reduce((a, u) => a + u.y, 0) / heroes.length }));
+    const n = Math.max(1, heroes.length);
+    this.scrollTo(heroes.length ? this.tileCenter({ x: heroes.reduce((a, u) => a + u.x, 0) / n, y: heroes.reduce((a, u) => a + u.y, 0) / n })
+      : this.tileCenter({ x: (map.width - 1) / 2, y: (map.height - 1) / 2 }));
 
     this.topBar = this.add.container(0, 0);
     this.sidebar = this.add.container(0, 0);
@@ -262,12 +273,14 @@ export class BattleScene extends Phaser.Scene {
       if (!this.drag.moved) this.cancel();
       this.drag = null;
     });
-    this.input.on('wheel', (p: Phaser.Input.Pointer, _over: unknown, dx: number, dy: number) => {
-      if (!this.inBoard(p)) return;
-      // Shift + wheel scrolls sideways.
-      const side = (p.event as WheelEvent | undefined)?.shiftKey;
-      this.scrollTo({ x: this.viewCenter.x + (side ? dy : dx) * 0.6, y: this.viewCenter.y + (side ? 0 : dy) * 0.6 });
+    // The wheel zooms the map, toward the pointer.
+    this.input.on('wheel', (p: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
+      if (!this.inBoard(p) || this.dialogOpen || !dy) return;
+      this.zoomBy(dy < 0 ? ZOOM_STEP : 1 / ZOOM_STEP, this.mapCam.getWorldPoint(p.x, p.y));
     });
+    // + and - zoom on the middle of the view.
+    for (const k of ['PLUS', 'NUMPAD_ADD']) this.input.keyboard?.on(`keydown-${k}`, () => this.zoomBy(ZOOM_STEP));
+    for (const k of ['MINUS', 'NUMPAD_SUBTRACT']) this.input.keyboard?.on(`keydown-${k}`, () => this.zoomBy(1 / ZOOM_STEP));
     const keys = this.input.keyboard;
     this.panKeys = keys ? [['W', 'UP'], ['S', 'DOWN'], ['A', 'LEFT'], ['D', 'RIGHT']].map((ks) => ks.map((k) => keys.addKey(k))) : [];
     this.input.mouse?.disableContextMenu();
@@ -360,9 +373,36 @@ export class BattleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.PRE_RENDER, sort));
   }
 
-  /** Does the map scroll (is it bigger than the board)? */
+  /** How much of the map the view shows at the current zoom (layout pixels of the map). */
+  private get visW(): number {
+    return this.viewW / this.zoom;
+  }
+
+  private get visH(): number {
+    return this.viewH / this.zoom;
+  }
+
+  /** Does the map scroll (is it bigger than the view at this zoom)? */
   private get scrolls(): boolean {
-    return this.battle.map.width * TILE > this.viewW || this.battle.map.height * TILE > this.viewH;
+    return this.battle.map.width * TILE > this.visW + 0.5 || this.battle.map.height * TILE > this.visH + 0.5;
+  }
+
+  /** The furthest the map zooms out: until all of it fits the view (never past 1 on a map that already fits). */
+  private get zoomMin(): number {
+    return Math.min(1, this.viewW / (this.battle.map.width * TILE), this.viewH / (this.battle.map.height * TILE));
+  }
+
+  /** Zoom the map by a factor, keeping the map point `at` (default: the middle of the view) where it is on screen. */
+  private zoomBy(factor: number, at: Point = this.viewCenter): void {
+    if (!this.mapCam || this.dialogOpen) return;
+    const z = Math.max(this.zoomMin, Math.min(ZOOM_MAX, this.zoom * factor));
+    if (Math.abs(z - this.zoom) < 1e-6) return;
+    const k = this.zoom / z;
+    const c = this.viewCenter;
+    this.zoom = z;
+    this.mapCam.setZoom(UI_SCALE * z);
+    this.scrollTo({ x: at.x + (c.x - at.x) * k, y: at.y + (c.y - at.y) * k });
+    this.drawZoomButtons();
   }
 
   /** Is the pointer over the map's part of the board (not the minimap)? */
@@ -383,7 +423,7 @@ export class BattleScene extends Phaser.Scene {
     const mapW = this.battle.map.width * TILE;
     const mapH = this.battle.map.height * TILE;
     const clamp = (v: number, view: number, size: number, origin: number) => (size <= view ? origin + size / 2 : Math.max(origin + view / 2, Math.min(origin + size - view / 2, v)));
-    this.viewCenter = { x: clamp(at.x, this.viewW, mapW, MAP_X), y: clamp(at.y, this.viewH, mapH, MAP_Y) };
+    this.viewCenter = { x: clamp(at.x, this.visW, mapW, MAP_X), y: clamp(at.y, this.visH, mapH, MAP_Y) };
     this.mapCam.centerOn(this.viewCenter.x, this.viewCenter.y);
     this.drawMinimapView();
   }
@@ -397,7 +437,7 @@ export class BattleScene extends Phaser.Scene {
     const c = this.tileCenter(tile);
     const m = margin * TILE;
     const v = this.viewCenter;
-    if (Math.abs(c.x - v.x) <= this.viewW / 2 - m && Math.abs(c.y - v.y) <= this.viewH / 2 - m) return;
+    if (Math.abs(c.x - v.x) <= this.visW / 2 - m && Math.abs(c.y - v.y) <= this.visH / 2 - m) return;
     const from = { ...v };
     const pos = { t: 0 };
     await this.tween({
@@ -413,9 +453,9 @@ export class BattleScene extends Phaser.Scene {
       this.drag = null;
       return false;
     }
-    const dx = (p.x - d.x) / UI_SCALE;
-    const dy = (p.y - d.y) / UI_SCALE;
-    if (!d.moved && Math.hypot(dx, dy) < 6) return false;
+    const dx = (p.x - d.x) / UI_SCALE / this.zoom;
+    const dy = (p.y - d.y) / UI_SCALE / this.zoom;
+    if (!d.moved && Math.hypot(dx, dy) * this.zoom < 6) return false;
     d.moved = true;
     d.x = p.x;
     d.y = p.y;
@@ -427,16 +467,18 @@ export class BattleScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (!this.mapCam || !this.scrolls || this.dialogOpen) return;
     const [up, down, left, right] = this.panKeys.map((ks) => ks.some((k) => k.isDown));
-    const step = PAN_SPEED * delta;
+    const step = (PAN_SPEED * delta) / this.zoom;
     const dx = (right ? step : 0) - (left ? step : 0);
     const dy = (down ? step : 0) - (up ? step : 0);
     if (dx || dy) this.scrollTo({ x: this.viewCenter.x + dx, y: this.viewCenter.y + dy });
   }
 
-  /** The minimap in the top bar, left of Retreat, on maps that scroll: click or drag it to look somewhere else. */
+  /**
+   * The minimap in the top bar, left of Retreat, with the zoom buttons beside it: click or drag the minimap to look
+   * somewhere else. Maps that fit the board without zooming in have neither until zoomed (the buttons are always there).
+   */
   private createMinimap(): void {
     this.minimap = null;
-    if (!this.scrolls) return;
     const { map } = this.battle;
     const scale = Math.max(2, Math.floor(Math.min(MINI_MAX / map.width, MINI_MAX / map.height)));
     const x = MAP_X + this.viewW - 96 - 14 - map.width * scale;
@@ -453,7 +495,22 @@ export class BattleScene extends Phaser.Scene {
     };
     hit.on('pointerdown', jump);
     hit.on('pointermove', jump);
+    // Zoom buttons, left of the minimap.
+    const bx = x - 34;
+    const by = Math.round(MAP_Y / 2);
+    this.zoomButtons = [
+      button(this, bx, by - 27, 26, 26, '+', () => this.zoomBy(ZOOM_STEP), { fontSize: 16 }).setDepth(852),
+      button(this, bx, by + 1, 26, 26, '−', () => this.zoomBy(1 / ZOOM_STEP), { fontSize: 16 }).setDepth(852),
+    ];
     this.drawMinimap();
+    this.drawZoomButtons();
+  }
+
+  /** The zoom buttons fade at the ends of the range. */
+  private drawZoomButtons(): void {
+    const [zin, zout] = this.zoomButtons;
+    zin?.setAlpha(this.zoom < ZOOM_MAX - 1e-6 ? 1 : 0.4);
+    zout?.setAlpha(this.zoom > this.zoomMin + 1e-6 ? 1 : 0.4);
   }
 
   /** Terrain, fog of war, the party and the enemies it can see. */
@@ -483,9 +540,11 @@ export class BattleScene extends Phaser.Scene {
     const m = this.minimap;
     if (!m) return;
     const k = m.scale / TILE;
-    const left = (this.viewCenter.x - this.viewW / 2 - MAP_X) * k;
-    const top = (this.viewCenter.y - this.viewH / 2 - MAP_Y) * k;
-    m.view.clear().lineStyle(1, 0xffffff, 0.9).strokeRect(m.x + left, m.y + top, this.viewW * k, this.viewH * k);
+    const w = Math.min(this.visW, this.battle.map.width * TILE);
+    const h = Math.min(this.visH, this.battle.map.height * TILE);
+    const left = (this.viewCenter.x - w / 2 - MAP_X) * k;
+    const top = (this.viewCenter.y - h / 2 - MAP_Y) * k;
+    m.view.clear().lineStyle(1, 0xffffff, 0.9).strokeRect(m.x + left, m.y + top, w * k, h * k);
   }
 
   private wait(ms: number): Promise<void> {

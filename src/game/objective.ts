@@ -6,9 +6,6 @@ import type { Quest, QuestType } from '../data/types';
 import { campTiles, deploymentTiles, type Battle, type BattleOptions } from './battle';
 import type { BattleMap, Point } from './grid';
 
-/** A quest's type (older saves have none: subjugation). */
-export const questType = (q: Pick<Quest, 'type'>): QuestType => q.type ?? 'subjugation';
-
 /** Where everyone starts, and the battle's rules. */
 export interface QuestSetup {
   party: Point[];
@@ -76,7 +73,7 @@ const SUBJUGATION: Objective = {
 
 export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION };
 
-export const objectiveOf = (q: Pick<Quest, 'type'>): Objective => OBJECTIVES[questType(q)];
+export const objectiveOf = (q: Pick<Quest, 'type'>): Objective => OBJECTIVES[q.type];
 
 /** The share of the reward a completion earns: completion / the type's fullAt, at most 1. */
 export function payoutShare(type: QuestType, completion: number): number {

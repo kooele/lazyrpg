@@ -17,8 +17,8 @@ export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank,
   return scene.add.container(x, y, [bg, t]);
 }
 
-export const MEMBER_LABEL: Record<string, string> = { main: 'Leader', mercenary: 'Mercenary', companion: 'Contract', partyMember: 'Party Member', slave: 'Slave' };
-export const MEMBER_COLOR: Record<string, string> = { main: '#e0b44c', mercenary: '#ff9f6b', companion: '#6fdc8c', partyMember: '#6cc6f0', slave: '#b9a3e3' };
+export const MEMBER_LABEL: Record<string, string> = { main: 'Leader', companion: 'Contract', partyMember: 'Party Member', slave: 'Slave' };
+export const MEMBER_COLOR: Record<string, string> = { main: '#e0b44c', companion: '#6fdc8c', partyMember: '#6cc6f0', slave: '#b9a3e3' };
 
 /** A member's kind for MEMBER_LABEL and MEMBER_COLOR: their contract type, or partyMember for a Party Member. */
 export const memberKind = (c: Character) => (isPartyMember(c) ? 'partyMember' : c.contract?.type ?? 'main');
@@ -27,7 +27,6 @@ export const memberKind = (c: Character) => (isPartyMember(c) ? 'partyMember' : 
 export function memberStatus(state: GameState, c: Character): string {
   const k = c.contract;
   if (!k) return '';
-  if (k.type === 'mercenary') return `Mercenary · ${k.fee}g or ${k.cutPct}% · 1 Quest`;
   if (isPartyMember(c)) return `Party Member · ${c.contract.basePay}g/wk + ${c.contract.lootPct}%`;
   if (isCompanion(c)) {
     const left = daysLeft(c.contract, state.day);

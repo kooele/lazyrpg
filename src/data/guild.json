@@ -34,7 +34,7 @@
     }
   },
   "questTypes": {
-    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1.",
+    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (80% of the enemies killed or captured), change fullAt.subjugation: the quest cards, battle tracker, report and Guide all read it from here.",
     "failBelow": 0.5,
     "fullAt": { "subjugation": 0.8 }
   },
@@ -110,7 +110,7 @@
     "maxHealthLoss": 60,
     "healthPerDay": 5,
     "startingMorale": 75,
-    "moralePerTurn": 1,
+    "moralePerTurn": 0.5,
     "moraleFailedQuest": 10,
     "moralePerHealthLost": 0.2,
     "moraleMemberDied": 15,
@@ -124,15 +124,13 @@
     "pool": { "a": 0, "b": 60, "c": 140 }
   },
   "schedule": {
-    "_comment": "What members who aren't on a quest do each day (Manage Party). recover: recovers recoverMultiplier x healthPerDay. training: trainingXp.perLevel x level + trainingXp.flat XP (22 at level 1, 70 at level 25). oddJobs: oddJobsShare x a day of training's XP, in gold (11 at level 1, 35 at level 25). dayOff: dayOffMorale Morale. marketplace (anyone but mercenaries): sells up to marketplaceItemsPerDay items from the top of the Marketplace sale list, at their full value.",
+    "_comment": "What members who aren't on a quest do each day (Manage Party). recover: recovers recoverMultiplier x healthPerDay. training: trainingXp.perLevel x level + trainingXp.flat XP (22 at level 1, 70 at level 25). oddJobs: oddJobsShare x a day of training's XP, in gold (11 at level 1, 35 at level 25). dayOff: dayOffMorale Morale. marketplace: sells up to marketplaceItemsPerDay items from the top of the Marketplace sale list, at their full value.",
     "recoverMultiplier": 3,
     "trainingXp": { "perLevel": 2, "flat": 20 },
     "oddJobsShare": 0.5,
     "dayOffMorale": 15,
     "marketplaceItemsPerDay": 2
   },
-  "mercenary": { "feePerLevel": 30, "cutBase": 8, "cutPerLevel": 2 },
-  "_mercenary": "Hiring mercenaries is off for now (older saves keep theirs). A mercenary is paid the larger of their fee (feePerLevel x level, paid up front when hired) and their cut (cutBase + cutPerLevel x level, % of the quest reward): if the cut of a won quest is worth more than the fee, they take the difference from the reward. Both x greed x talent price.",
   "companion": {
     "worthPerLevel": 20,
     "wageShare": 0.25,
@@ -186,7 +184,7 @@
     ]
   },
   "hiring": {
-    "_comment": "Companions want a party of standing: the renown of their own adventurer rank's threshold (ranks.renown; D adventurers none). A party with less than hardShare of it can't hire them (renewals, Party Members and mercenaries aren't affected). Between that and the full threshold they ask more: up to maxPremium more (1 = double) at the hard line, falling evenly to nothing at the threshold. An adventurer whose rank is above the party's also hears patienceAboveRank fewer offers (at least 1).",
+    "_comment": "Companions want a party of standing: the renown of their own adventurer rank's threshold (ranks.renown; D adventurers none). A party with less than hardShare of it can't hire them (renewals and Party Members aren't affected). Between that and the full threshold they ask more: up to maxPremium more (1 = double) at the hard line, falling evenly to nothing at the threshold. An adventurer whose rank is above the party's also hears patienceAboveRank fewer offers (at least 1).",
     "hardShare": 0.25,
     "maxPremium": 1,
     "patienceAboveRank": 1

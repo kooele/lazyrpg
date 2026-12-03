@@ -79,10 +79,9 @@ export function turnInTrophies(state: GameState): number {
   return gold;
 }
 
-/** Why the member can't change gear, or null if they can. Mercenaries fight with their own. */
+/** Why the member can't change gear, or null if they can. */
 export function equipBlock(c: Character | undefined): string | null {
   if (!c) return 'No such party member.';
-  if (c.contract?.type === 'mercenary') return `${c.name} is a mercenary and fights with their own gear.`;
   return null;
 }
 

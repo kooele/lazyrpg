@@ -182,14 +182,4 @@ describe('personal wealth', () => {
     for (let i = 0; i < 5; i++) smithyDay(s);
     expect(s.guild.pool.find((a) => a.character.id === c.id)!.character.weapon).toEqual({ type: 'spear', quality: 'fine' });
   });
-
-  it('older saves: hall adventurers get their starting wealth, members none', () => {
-    const s = start();
-    const raw = JSON.parse(serializeSave(s));
-    for (const a of raw.guild.pool) delete a.character.wealth;
-    const r = parseSave(JSON.stringify(raw));
-    if (!r.ok) throw new Error(r.error);
-    for (const a of r.state.guild.pool) expect(a.character.wealth).toBe(startingWealth(a.character.level));
-    expect(r.state.party[0].wealth).toBeUndefined();
-  });
 });

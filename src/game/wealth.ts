@@ -103,8 +103,8 @@ export function nextUpgrade(c: Character): Upgrade | null {
 /** Members who have personal wealth: everyone but the leader (the party's gold is theirs). */
 export const hasWealth = (c: Character) => c.contract?.type !== 'main';
 
-/** Members who spend their wealth on their own gear: everyone with wealth but mercenaries (who come as they are). */
-const spends = (c: Character) => hasWealth(c) && c.contract?.type !== 'mercenary';
+/** Members who spend their wealth on their own gear: everyone with wealth. */
+const spends = hasWealth;
 
 /**
  * The chance a day that someone buys an upgrade: (1 - price / wealth) ^ wealth.upgradeChanceExponent. The less of

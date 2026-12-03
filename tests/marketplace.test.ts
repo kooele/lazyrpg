@@ -27,7 +27,7 @@ const junk = (s: GameState, name: string, value: number) => {
 };
 
 describe('the Marketplace', () => {
-  it('anyone but a mercenary can mind the stall', () => {
+  it('anyone can mind the stall', () => {
     const s = start();
     const main = s.party[0];
     const sv = slave(s);
@@ -35,12 +35,6 @@ describe('the Marketplace', () => {
     expect(canDoActivity(sv, 'marketplace')).toBe(true);
     s.schedule[main.id] = 'marketplace';
     expect(activityOf(s, main)).toBe('marketplace');
-    const merc = randomAdventurer(3, makeRng(9));
-    merc.contract = { type: 'mercenary', fee: 50, cutPct: 10 };
-    s.party.push(merc);
-    expect(canDoActivity(merc, 'marketplace')).toBe(false);
-    s.schedule[merc.id] = 'marketplace'; // e.g. a hand-edited save: falls back to the default
-    expect(activityOf(s, merc)).not.toBe('marketplace');
   });
 
   it('List All Junk / Crude / All pick the matching stash items (never trophies)', () => {
@@ -122,10 +116,6 @@ describe('the Marketplace', () => {
     listItems(s, [junk(s, 'Wolf Pelt', 18).id]);
     const r = parseSave(serializeSave(s));
     expect(r.ok && r.state.marketplace).toEqual(s.marketplace);
-    const file = JSON.parse(serializeSave(s));
-    delete file.marketplace;
-    const old = parseSave(JSON.stringify(file));
-    expect(old.ok && old.state.marketplace).toEqual([]);
   });
 });
 

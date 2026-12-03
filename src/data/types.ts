@@ -123,7 +123,7 @@ export interface LootItem {
   name: string;
   /** Gold it's worth. */
   value: number;
-  /** Where it came from: the enemy type ("broken" on broken gear from old saves). */
+  /** Where it came from: the enemy type. */
   source: string;
 }
 
@@ -658,20 +658,12 @@ export type AdventurerRank = 'S' | Rank;
 
 /**
  * main      – the player's own character: permanent, can't be dismissed.
- * mercenary – (older saves only: hiring them is off for now) hired for the next quest only: paid the larger of a fixed fee (up front) and a % of the reward (topped up after a win).
  * companion – permanent member under a negotiated contract (weekly pay, loot cut, term; food & lodging always included).
  *             The UI calls them contract members.
  * slave     – permanent member bought at the market or registered from a prisoner: no pay, but needs food & lodging.
  */
 export type Contract =
   | { type: 'main' }
-  | {
-    type: 'mercenary';
-    /** Gold paid up front when hired. */
-    fee: number;
-    /** % of the quest reward. After a win they take whatever their cut is worth beyond the fee. */
-    cutPct: number;
-  }
   | {
     type: 'companion';
     /** Gold paid every 7th day. */
@@ -772,8 +764,8 @@ export interface QuestReport {
 
 export interface Quest {
   id: string;
-  /** What it asks of the party. Missing (older saves) = subjugation. */
-  type?: QuestType;
+  /** What it asks of the party (objective.ts). */
+  type: QuestType;
   title: string;
   rank: Rank;
   /** Enemy strength (the battle stage: enemy types and levels). */
@@ -841,7 +833,7 @@ export interface GameState {
   rank: Rank;
   /** The player's main character (permanent). */
   mainId: string;
-  /** Everyone in the party: main character, companions, slaves and hired mercenaries. */
+  /** Everyone in the party: main character, companions and slaves. */
   party: Character[];
   /** Ids of the members who go on the next quest (at most MAX_PARTY_SIZE). */
   lineup: string[];

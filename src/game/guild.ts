@@ -78,7 +78,7 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 
 /** All parties (the player's included), by rank, then renown. */
 export function leaderboard(state: GameState): BoardEntry[] {
-  const fighters = state.party.filter((c) => c.contract?.type !== 'mercenary');
+  const fighters = state.party;
   const entries: BoardEntry[] = [
     ...state.guild.rivals.map((p) => ({
       id: p.id, name: p.name, renown: p.renown, rank: p.rank, members: p.members.length, avgLevel: avg(p.members.map((m) => m.character.level)),
@@ -200,7 +200,7 @@ export function createGuild(rng: Rng, day = 1): GuildState {
 
 export function adventurerCount(state: GameState): number {
   return state.guild.rivals.reduce((s, p) => s + p.members.length, 0) + state.guild.pool.length
-    + state.party.filter((c) => c.contract?.type !== 'mercenary').length;
+    + state.party.length;
 }
 
 /** How much less likely an adventurer of this level is to die on a quest than a fresh recruit (1 at level 1). */
@@ -403,7 +403,6 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
       rivalShopping(m, rng);
     }
   }
-  for (const a of state.party) if (a.contract?.type === 'mercenary') people.add(a.name);
 
   // Newcomers arrive at about the rate adventurers are lost, nudged toward the target headcount.
   const total = adventurerCount(state);

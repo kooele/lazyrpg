@@ -1,4 +1,4 @@
-// Contracts: mercenary fees (old saves), contract negotiations, slaves. Pure logic (no Phaser).
+// Contracts: contract negotiations, slaves. Pure logic (no Phaser).
 import { GUILD } from '../data/guild';
 import type { Character, CompanionTerms, Contract, FreeAdventurer, GameState, Rank } from '../data/types';
 import { itemName, returnGear } from './inventory';
@@ -31,30 +31,18 @@ export function changeRelationship(c: Character, delta: number): void {
   if (isBonded(c)) setRelationship(c, relationshipOf(c) + delta);
 }
 
-/** Members whose food and lodging the party pays: everyone but mercenaries (contract members always have it included). */
-export const isHoused = (c: Character) => c.contract?.type === 'main' || c.contract?.type === 'slave' || isCompanion(c);
+/** Members whose food and lodging the party pays: everyone in the party (contract members always have it included). */
+export const isHoused = (c: Character) => !!c.contract;
 
 // ---- talent ----------------------------------------------------------------------------------------
 
 /**
  * Talent's price modifier: the adventurer's average stat growth rate (talentScore), so price follows how much more
  * (or less) they grow per level: all C = x1, all S = x1.6, all F = x0.6. It scales the per-level part of wages and
- * slave prices, and mercenary fees and cuts.
+ * slave prices.
  */
 export function talentPriceFactor(c: Pick<Character, 'talents'>): number {
   return talentScore(c);
-}
-
-// ---- mercenaries --------------------------------------------------------------------------------
-// Hiring mercenaries is switched off for now; this stays for mercenaries in older saves.
-
-/** What a mercenary asks: the larger of a fixed fee (paid up front) and a % of the next quest's reward. */
-export function mercenaryRates(level: number, greed: number, talent = 1): { fee: number; cutPct: number } {
-  const m = GUILD.mercenary;
-  return {
-    fee: round5(m.feePerLevel * level * greed * talent),
-    cutPct: Math.max(1, Math.round((m.cutBase + m.cutPerLevel * level) * greed * talent)),
-  };
 }
 
 // ---- contracts (companions) -------------------------------------------------------------------
@@ -386,7 +374,7 @@ export function joinParty(state: GameState, a: FreeAdventurer, contract: Contrac
 }
 
 /**
- * A member leaves (released, fired, contract over, mercenary job done) and goes back to the guild hall with their
+ * A member leaves (released, fired, contract over) and goes back to the guild hall with their
  * relationship and wealth. Gear handed out from the stash stays with the party; they take their own.
  */
 export function leaveParty(state: GameState, c: Character, greed = 1): void {

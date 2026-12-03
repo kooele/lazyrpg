@@ -43,7 +43,7 @@ export function fixLook(look: Look): Look {
   return { ...look, hair: styles.includes(look.hair) ? look.hair : HAIR_STYLES[look.sex][0] };
 }
 
-/** The custom look closest to one of the old fixed body models (for old saves). */
+/** The custom look closest to one of the fixed body models (for characters made without a look). */
 export function lookFromModel(model: BodyModel | string | undefined): Look {
   const table: Record<string, Look> = {
     m1: { sex: 'male', skin: 'light', face: 1, hair: 'crewCut', hairColor: 'brown' },

@@ -1,44 +1,44 @@
 // Save / load. Saves are pretty-printed JSON so players can read (and edit!) them.
-import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, WEAPON_TYPES, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
+import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import {
   BODY_MODELS, ENEMY_MODELS, QUEST_TYPES, FACE_COUNT, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
   type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestTab, type QuestType, type Rank, type RivalMember, type RivalParty,
 } from '../data/types';
-import { usualCount } from './board';
-import { bodyStats, makeRng, modelFor } from './character';
-import { gear } from './gear';
+import gameVersion from '../../version.json';
+import { bodyStats } from './character';
 import { tidyLineup } from './city';
-import { lookFromModel, randomAdventurer } from './people';
-import { startingWealth } from './wealth';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
 /**
- * v1: class + attribute points. v2: classless Adventurers with weapon + skill-tree picks. v3: Arch City (contracts, guild, calendar).
- * v4: equipment (weapon and armor with a quality, in place of a weapon id); older characters are converted on load.
- *     Later v4 files add fields that older v4 files are migrated to on load: personal wealth, Party Members, the
- *     relationship on the character (it was in a companion's or slave's contract, or beside a hall adventurer), and
- *     rival party members as full characters (they were a name, level and weapon).
- * Versions 1-2 no longer load (see MIN_SAVE_VERSION).
+ * A save records the game version it was written by (version.json), and loads only in the same major version: 0.3.x
+ * saves in any 0.3 game (while the major is 0, the minor counts as the major: 0.3 and 0.4 don't share saves; from 1.0,
+ * 1.x and 2.x don't). Nothing is converted from an earlier major version: a new major version starts a new game, so
+ * its save format can drop old fields freely. Within one, a save may still meet changed game data (skills, enemy
+ * types, level requirements...): those are tidied on load (see below), never rejected.
  */
-export const SAVE_VERSION = 4;
-/** Oldest save version that still loads (versions 1-2 predate the Arch City campaign). */
-export const MIN_SAVE_VERSION = 3;
+export const GAME_VERSION: string = gameVersion.version;
+/** The part of a version that must match for a save to load: "0.3" for 0.3.x.y, "1" for 1.x.y.z. */
+export const versionLine = (v: string): string => {
+  const [major, minor] = v.split('.');
+  return major === '0' ? `0.${minor}` : major;
+};
 export const SLOT_COUNT = 3;
 const SLOT_KEY_PREFIX = 'lazyrpg.save.slot';
 export const PARTY_NAME_MAX_LENGTH = 28;
 
 export interface SaveFile extends GameState {
   format: typeof SAVE_FORMAT;
-  version: number;
+  /** The game version that wrote it (version.json). */
+  version: string;
   savedAt: string;
 }
 
 export type ParseResult = { ok: true; state: GameState; savedAt: string } | { ok: false; error: string };
 
 export function serializeSave(state: GameState, now = new Date()): string {
-  const file: SaveFile = { format: SAVE_FORMAT, version: SAVE_VERSION, savedAt: now.toISOString(), ...state };
+  const file: SaveFile = { format: SAVE_FORMAT, version: GAME_VERSION, savedAt: now.toISOString(), ...state };
   return JSON.stringify(file, null, 2);
 }
 
@@ -68,11 +68,6 @@ function oneOf<T extends string>(v: unknown, list: readonly T[], path: string): 
   return (list as readonly unknown[]).includes(v) ? (v as T) : bad(path, `must be one of: ${list.join(', ')}`);
 }
 
-/** Weapons of older saves, by their old id (the bow became the Longbow). */
-const OLD_WEAPONS: Record<string, string> = { sword_shield: 'sword_shield', spear: 'spear', staff: 'staff', bow: 'longbow' };
-/** A weapon type from an older save or a rival party (unknown ones become the first weapon). */
-const weaponFromOld = (id: unknown) => OLD_WEAPONS[String(id)] ?? (WEAPON_TYPES.includes(String(id)) ? String(id) : WEAPON_TYPES[0]);
-
 /** An equipped weapon or armor (null = none). */
 function validateGear(raw: unknown, path: string, kind: 'weapon' | 'armor'): Gear | null {
   if (raw === undefined || raw === null) return null;
@@ -86,9 +81,8 @@ function validateGear(raw: unknown, path: string, kind: 'weapon' | 'armor'): Gea
   };
 }
 
-/** Orders at the Smithy (older saves have none). */
-function validateOrders(raw: unknown, day: unknown): SmithyOrder[] {
-  if (raw === undefined) return [];
+/** Orders at the Smithy. */
+function validateOrders(raw: unknown): SmithyOrder[] {
   return arr(raw, 'smithyOrders').map((r, i) => {
     const path = `smithyOrders[${i}]`;
     const o = obj(r, path);
@@ -96,15 +90,14 @@ function validateOrders(raw: unknown, day: unknown): SmithyOrder[] {
     const g = validateGear(o, path, kind)!;
     return {
       id: str(o.id, `${path}.id`, 40), kind, type: g.type, quality: g.quality,
-      worked: int(o.worked, `${path}.worked`), paid: int(o.paid, `${path}.paid`), day: int(o.day ?? day, `${path}.day`),
+      worked: int(o.worked, `${path}.worked`), paid: int(o.paid, `${path}.paid`), day: int(o.day, `${path}.day`),
       ...(o.owner !== undefined ? { owner: str(o.owner, `${path}.owner`, 40) } : {}),
     };
   });
 }
 
-/** The party's stash (older saves have none). */
+/** The party's stash (or the Marketplace sale list). */
 function validateInventory(raw: unknown, field = 'inventory'): Item[] {
-  if (raw === undefined) return [];
   const seen = new Set<string>();
   return arr(raw, field).map((r, i) => {
     const path = `${field}[${i}]`;
@@ -135,29 +128,15 @@ function validateLook(raw: unknown, path: string): Look {
 
 function validateContract(raw: unknown, path: string): Contract {
   const o = obj(raw, path);
-  const type = oneOf(o.type, ['main', 'mercenary', 'companion', 'slave'] as const, `${path}.type`);
+  const type = oneOf(o.type, ['main', 'companion', 'slave'] as const, `${path}.type`);
   if (type === 'main') return { type };
-  if (type === 'mercenary') {
-    // Older saves: a mercenary was paid either a fixed fee or a cut.
-    if (o.pay !== undefined) {
-      const pay = oneOf(o.pay, ['fixed', 'cut'] as const, `${path}.pay`);
-      const amount = int(o.amount, `${path}.amount`, 0, pay === 'cut' ? 100 : Number.MAX_SAFE_INTEGER);
-      return { type, fee: pay === 'fixed' ? amount : 0, cutPct: pay === 'cut' ? amount : 0 };
-    }
-    return { type, fee: int(o.fee, `${path}.fee`), cutPct: int(o.cutPct, `${path}.cutPct`, 0, 100) };
-  }
   if (type === 'slave') {
-    const origin = oneOf(o.origin, ['market', 'prisoner'] as const, `${path}.origin`);
-    // Older saves had no Obedience for slaves: bought ones start at 60, registered prisoners at 20 (the middle of
-    // the old starting ranges). An old punishedDay is dropped (punishing is gone). The relationship moved to the
-    // character (see oldRelationship).
     return {
-      type, price: int(o.price, `${path}.price`), origin,
-      obedience: o.obedience === undefined ? (origin === 'market' ? 60 : 20) : num(o.obedience, `${path}.obedience`, 0, 100),
+      type, price: int(o.price, `${path}.price`), origin: oneOf(o.origin, ['market', 'prisoner'] as const, `${path}.origin`),
+      obedience: num(o.obedience, `${path}.obedience`, 0, 100),
     };
   }
   const startDay = int(o.startDay, `${path}.startDay`, 0);
-  // Older saves' foodLodging is dropped: contract members always have food & lodging included now.
   return {
     type,
     basePay: int(o.basePay, `${path}.basePay`),
@@ -171,15 +150,11 @@ function validateContract(raw: unknown, path: string): Contract {
   };
 }
 
-/** Stats that no longer exist: older saves' talents and Body points for them are dropped (the points come back). */
-const REMOVED_STATS = ['accuracy', 'evasion'];
-
 /** Talent grades per stat (optional: a missing stat is C). */
 function validateTalents(raw: unknown, path: string): Talents {
   const o = obj(raw, path);
   const out: Talents = {};
   for (const [k, v] of Object.entries(o)) {
-    if (REMOVED_STATS.includes(k)) continue;
     if (!(STAT_KEYS as readonly string[]).includes(k)) bad(`${path}.${k}`, `is not a stat (allowed: ${STAT_KEYS.join(', ')})`);
     out[k as keyof Talents] = oneOf(v, TALENT_GRADES, `${path}.${k}`);
   }
@@ -191,7 +166,6 @@ function validateBody(raw: unknown, path: string): BodyInvestment {
   const o = obj(raw, path);
   const out: BodyInvestment = {};
   for (const [k, v] of Object.entries(o)) {
-    if (REMOVED_STATS.includes(k)) continue;
     if (!bodyStats().includes(k as StatKey)) bad(`${path}.${k}`, `can't be trained (allowed: ${bodyStats().join(', ')})`);
     const n = int(v, `${path}.${k}`);
     if (n > 0) out[k as StatKey] = n;
@@ -199,11 +173,8 @@ function validateBody(raw: unknown, path: string): BodyInvestment {
   return out;
 }
 
-/**
- * opts.member: a party member (has a contract). opts.slaveForSale: a slave at the market or a prisoner (an older save's
- * weapon is dropped: they come with nothing).
- */
-function validateCharacter(raw: unknown, path: string, opts: { member?: boolean; slaveForSale?: boolean } = {}): Character {
+/** opts.member: a party member (has a contract). */
+function validateCharacter(raw: unknown, path: string, opts: { member?: boolean } = {}): Character {
   const r = obj(raw, path);
   const { id, name, level, xp, skillIds, appearance } = r;
   if (typeof id !== 'string' || !id) bad(`${path}.id`, 'must be a non-empty string');
@@ -211,17 +182,8 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
   if ((name as string).length > NAME_MAX_LENGTH) bad(`${path}.name`, `must be at most ${NAME_MAX_LENGTH} characters`);
   int(level, `${path}.level`, 1, 99);
   int(xp, `${path}.xp`, 0);
-  // Older saves had a weapon id and no armor: a Crude weapon of that type, and Crude Leather (slaves: none).
-  let weapon: Gear | null;
-  let armor: Gear | null;
-  if (r.weapon === undefined && r.armor === undefined && r.weaponId !== undefined) {
-    const slave = opts.slaveForSale || (isObj(r.contract) && r.contract.type === 'slave');
-    weapon = opts.slaveForSale ? null : gear(weaponFromOld(r.weaponId));
-    armor = slave ? null : gear('leather');
-  } else {
-    weapon = validateGear(r.weapon, `${path}.weapon`, 'weapon');
-    armor = validateGear(r.armor, `${path}.armor`, 'armor');
-  }
+  const weapon = validateGear(r.weapon, `${path}.weapon`, 'weapon');
+  const armor = validateGear(r.armor, `${path}.armor`, 'armor');
   const skills = arr(skillIds, `${path}.skillIds`);
   const passives: string[] = [];
   if (r.passiveIds !== undefined) {
@@ -231,14 +193,7 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
       passives.push(s as string);
     }
   }
-  // Older saves learned passives in the skill trees: they move to the Passives tab (keeping their skill point) while
-  // there are slots for them; the rest are unlearned, refunding the point.
-  for (let i = skills.length - 1; i >= 0; i--) {
-    const s = skills[i];
-    if (typeof s !== 'string' || !PASSIVE_SKILLS.includes(s)) continue;
-    skills.splice(i, 1);
-    if (!passives.includes(s)) passives.unshift(s);
-  }
+  // Passive slots per level can change between builds: extra passives are unlearned, refunding the point.
   passives.splice(passiveSlotsForLevel(level as number));
   for (const s of skills) {
     if (typeof s !== 'string' || !SKILLS[s]) bad(`${path}.skillIds`, `contains unknown skill "${String(s)}"`);
@@ -256,8 +211,8 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
   // More than a level ever gave: not a save this game wrote.
   const uncapped = (level as number) + 1;
   if (spent > uncapped) bad(`${path}.skillIds`, `${skills.length} skills + ${passives.length} passives + ${bodySpent} Body investments use ${spent} skill points, but level ${level} has ${points}`);
-  // Over the skill point cap (levels past 25 stopped giving points after this save was made): Body investments go back
-  // first, last stat first, then tree skills and passives, last learned first.
+  // Over the skill point cap (if skill points per level change): Body investments go back first, last stat first, then
+  // tree skills and passives, last learned first.
   let over = spent - points;
   for (const k of (Object.keys(body ?? {}) as StatKey[]).reverse()) {
     if (over <= 0) break;
@@ -269,14 +224,13 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
   if (over > 0) skills.splice(Math.max(0, skills.length - over));
   over = skills.length + passives.length + Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0) - points;
   if (over > 0) passives.splice(Math.max(0, passives.length - over));
-  // Body ranks above the level's cap (a rule added later) are refunded.
+  // Body ranks above the level's cap (if the cap changes) are refunded.
   for (const k of Object.keys(body ?? {}) as StatKey[]) body![k] = Math.min(body![k]!, maxBodyRank(level as number));
   const a = obj(appearance, `${path}.appearance`);
   if (typeof a.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(a.color)) bad(`${path}.appearance.color`, 'must be a hex color like "#3d7be0"');
   const models: readonly string[] = [...BODY_MODELS, ...ENEMY_MODELS];
   if (a.model !== undefined && !models.includes(a.model as string)) bad(`${path}.appearance.model`, `must be one of: ${BODY_MODELS.join(', ')}`);
-  // Adventurers always have a custom look; older saves get the one closest to their body model.
-  const look = a.look !== undefined ? validateLook(a.look, `${path}.appearance.look`) : lookFromModel((a.model as string | undefined) ?? modelFor(id as string));
+  const look = validateLook(a.look, `${path}.appearance.look`);
   const out: Character = {
     id: id as string,
     name: (name as string).trim(),
@@ -320,12 +274,6 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
   if (opts.member) out.contract = validateContract(r.contract, `${path}.contract`);
   if (r.relationship !== undefined) out.relationship = num(r.relationship, `${path}.relationship`, 0, 100);
   if (r.drinkDay !== undefined) out.drinkDay = int(r.drinkDay, `${path}.drinkDay`, 0);
-  else if (opts.member && isObj(r.contract)) {
-    // Older saves kept a companion's or slave's relationship in their contract (slaves before that had none).
-    const k = r.contract;
-    if (k.type === 'companion' && k.relationship !== undefined) out.relationship = num(k.relationship, `${path}.contract.relationship`, 0, 100);
-    if (k.type === 'slave') out.relationship = k.relationship === undefined ? GUILD.slave.startingRelationship : num(k.relationship, `${path}.contract.relationship`, 0, 100);
-  }
   return out;
 }
 
@@ -333,7 +281,7 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean;
 function validateOffer(raw: unknown, path: string): Offer {
   const o = obj(raw, path);
   return {
-    character: validateCharacter(o.character, `${path}.character`, { slaveForSale: true }),
+    character: validateCharacter(o.character, `${path}.character`),
     price: int(o.price, `${path}.price`),
     ...(o.obedience !== undefined ? { obedience: num(o.obedience, `${path}.obedience`, 0, 100) } : {}),
   };
@@ -351,12 +299,10 @@ function validateQuest(raw: unknown, path: string): Quest {
     days: int(o.days, `${path}.days`, 1, 60),
     expires: int(o.expires, `${path}.expires`),
     description: typeof o.description === 'string' ? o.description : '',
-    // A quest type this version doesn't know becomes a Subjugation (older saves have none: also Subjugation).
-    ...(QUEST_TYPES.includes(o.type as QuestType) ? { type: o.type as QuestType } : {}),
+    type: oneOf(o.type, QUEST_TYPES, `${path}.type`),
     ...(o.promotion === true ? { promotion: true } : {}),
-    // Group size in threat points. Older saves had a threat multiplier on the rank's usual group instead.
-    count: o.count !== undefined ? num(o.count, `${path}.count`, 0.5, 100)
-      : Math.max(1, Math.round(usualCount(oneOf(o.rank, RANKS, `${path}.rank`)) * (o.threat !== undefined ? num(o.threat, `${path}.threat`, 0.1, 5) : 1))),
+    // Group size in threat points.
+    count: num(o.count, `${path}.count`, 0.5, 100),
     // Enemy types that no longer exist are dropped; the battle picks new ones if none are left.
     ...(Array.isArray(o.foes) && o.foes.some((f) => typeof f === 'string' && ENEMIES[f]) ? { foes: o.foes.filter((f): f is string => typeof f === 'string' && !!ENEMIES[f]) } : {}),
   };
@@ -371,7 +317,7 @@ function validateQuestReport(raw: unknown): QuestReport | undefined {
   return {
     title: raw.title,
     rank,
-    type: QUEST_TYPES.includes(raw.type as QuestType) ? (raw.type as QuestType) : 'subjugation',
+    type: QUEST_TYPES.includes(raw.type as QuestType) ? (raw.type as QuestType) : QUEST_TYPES[0],
     ending: raw.ending === 'victory' || raw.ending === 'left' ? raw.ending : 'defeat',
     completion: n(raw.completion, 0, 1),
     share: n(raw.share, 0, 1),
@@ -384,24 +330,10 @@ function validateQuestReport(raw: unknown): QuestReport | undefined {
   };
 }
 
-/**
- * A rival party member: a full adventurer and their greed. Older saves kept only a name, level and weapon (and later a
- * relationship and greed): they become an adventurer of that level with that name and weapon, rolled from the name.
- */
+/** A rival party member: a full adventurer and their greed. */
 function validateRivalMember(raw: unknown, path: string): RivalMember {
   const mo = obj(raw, path);
-  if (mo.character !== undefined) {
-    return { character: validateCharacter(mo.character, `${path}.character`), greed: num(mo.greed, `${path}.greed`, 0.1, 5) };
-  }
-  const name = str(mo.name, `${path}.name`, NAME_MAX_LENGTH);
-  const level = int(mo.level, `${path}.level`, 1, 99);
-  let seed = level;
-  for (const ch of name) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
-  const character: Character = { ...randomAdventurer(level, makeRng(seed), { name }), wealth: startingWealth(level) };
-  const weaponId = weaponFromOld(mo.weaponId);
-  if (WEAPONS[weaponId] && !WEAPONS[weaponId].builtIn) character.weapon = { type: weaponId, quality: character.weapon?.quality ?? 'crude' };
-  if (mo.relationship) character.relationship = num(mo.relationship, `${path}.relationship`, 0, 100);
-  return { character, greed: mo.greed === undefined ? 1 : num(mo.greed, `${path}.greed`, 0.1, 5) };
+  return { character: validateCharacter(mo.character, `${path}.character`), greed: num(mo.greed, `${path}.greed`, 0.1, 5) };
 }
 
 function validateRival(raw: unknown, path: string): RivalParty {
@@ -434,10 +366,8 @@ function uniqueIds(chars: Character[], path: string): void {
   });
 }
 
-/** Validate a version-3 save. */
 /** Members' daily activities. Unknown activities or members are dropped (they fall back to the default). */
 function validateSchedule(raw: unknown, party: Character[]): GameState['schedule'] {
-  if (raw === undefined) return {};
   const o = obj(raw, 'schedule');
   const out: GameState['schedule'] = {};
   for (const [id, a] of Object.entries(o)) {
@@ -448,7 +378,6 @@ function validateSchedule(raw: unknown, party: Character[]): GameState['schedule
 
 /** Food quality per member (unknown members and tiers are dropped). */
 function validateFood(raw: unknown, party: Character[]): GameState['food'] {
-  if (raw === undefined) return {};
   const o = obj(raw, 'food');
   const out: GameState['food'] = {};
   for (const [id, t] of Object.entries(o)) {
@@ -470,7 +399,6 @@ const CITY_LODGINGS = ['outside', 'standard', 'highEnd', 'luxury', ...RINGS] as 
 
 /** Lodging per member (unknown members and places are dropped; residences the party doesn't own fall back to outside later). */
 function validateLodging(raw: unknown, party: Character[]): GameState['lodging'] {
-  if (raw === undefined) return {};
   const o = obj(raw, 'lodging');
   const out: GameState['lodging'] = {};
   for (const [id, l] of Object.entries(o)) {
@@ -488,7 +416,7 @@ function validateTab(raw: unknown, party: Character[]): QuestTab {
     for (const [id, g] of Object.entries(obj(v, path))) if (party.some((c) => c.id === id)) out[id] = int(g, `${path}.${id}`);
     return out;
   };
-  return { upkeep: o.upkeep === undefined ? 0 : int(o.upkeep, 'tab.upkeep'), wages: byMember(o.wages, 'tab.wages'), taxes: byMember(o.taxes, 'tab.taxes') };
+  return { upkeep: int(o.upkeep, 'tab.upkeep'), wages: byMember(o.wages, 'tab.wages'), taxes: byMember(o.taxes, 'tab.taxes') };
 }
 
 function validateState(raw: Record<string, unknown>): GameState {
@@ -503,8 +431,7 @@ function validateState(raw: Record<string, unknown>): GameState {
   if (main!.contract?.type !== 'main') bad('mainId', 'must point at the member with contract type "main"');
   const mains = party.filter((c) => c.contract?.type === 'main');
   if (mains.length > 1) bad('party', 'can only have one member with contract type "main"');
-  // The main character is the Protagonist (older saves had no traits).
-  if (!main!.traits?.includes('protagonist')) main!.traits = [...(main!.traits ?? []), 'protagonist'];
+  if (!main!.traits?.includes('protagonist')) bad('mainId', 'must point at a member with the "protagonist" trait');
   const lineup = arr(raw.lineup, 'lineup').map((id, i) => {
     if (typeof id !== 'string' || !party.some((c) => c.id === id)) bad(`lineup[${i}]`, `"${String(id)}" is not in the party`);
     return id as string;
@@ -526,16 +453,8 @@ function validateState(raw: Record<string, unknown>): GameState {
       rivals: arr(guild.rivals, 'guild.rivals').map((p, i) => validateRival(p, `guild.rivals[${i}]`)),
       pool: arr(guild.pool, 'guild.pool').map((a, i) => {
         const o = obj(a, `guild.pool[${i}]`);
-        const character = validateCharacter(o.character, `guild.pool[${i}].character`);
-        // An earlier version kept a hall adventurer's relationship beside them, not on them.
-        if (o.relationship && character.relationship === undefined) character.relationship = num(o.relationship, `guild.pool[${i}].relationship`, 0, 100);
-        // Older saves had no wealth: free adventurers get what they'd arrive with today.
-        if (!isObj(o.character) || o.character.wealth === undefined) {
-          const w = startingWealth(character.level);
-          if (w) character.wealth = w;
-        }
         return {
-          character,
+          character: validateCharacter(o.character, `guild.pool[${i}].character`),
           greed: num(o.greed, `guild.pool[${i}].greed`, 0.1, 5),
           patience: int(o.patience, `guild.pool[${i}].patience`, 0, 99),
           refusedUntil: int(o.refusedUntil, `guild.pool[${i}].refusedUntil`),
@@ -546,25 +465,24 @@ function validateState(raw: Record<string, unknown>): GameState {
     },
     market: {
       slaves: arr(market.slaves, 'market.slaves').map((o, i) => validateOffer(o, `market.slaves[${i}]`)),
-      // Older saves had no price index (and a restock day, which is no longer used).
-      priceIndex: market.priceIndex === undefined ? 1 : num(market.priceIndex, 'market.priceIndex', 0.01, 10),
+      priceIndex: num(market.priceIndex, 'market.priceIndex', 0.01, 10),
     },
     prisoners: arr(raw.prisoners, 'prisoners').map((o, i) => validateOffer(o, `prisoners[${i}]`)),
     inventory: validateInventory(raw.inventory),
-    marketplace: raw.marketplace === undefined ? [] : validateInventory(raw.marketplace, 'marketplace'),
-    smithyOrders: validateOrders(raw.smithyOrders, raw.day),
+    marketplace: validateInventory(raw.marketplace, 'marketplace'),
+    smithyOrders: validateOrders(raw.smithyOrders),
     quest: raw.quest === null || raw.quest === undefined ? null : validateQuest(raw.quest, 'quest'),
-    lastQuestDay: raw.lastQuestDay === undefined ? 0 : int(raw.lastQuestDay, 'lastQuestDay'),
-    questMembers: raw.questMembers === undefined ? [] : arr(raw.questMembers, 'questMembers').filter((id): id is string => typeof id === 'string'),
+    lastQuestDay: int(raw.lastQuestDay, 'lastQuestDay'),
+    questMembers: arr(raw.questMembers, 'questMembers').filter((id): id is string => typeof id === 'string'),
     schedule: validateSchedule(raw.schedule, party),
     food: validateFood(raw.food, party),
     lodging: validateLodging(raw.lodging, party),
     ...(raw.blessing === undefined ? {} : { blessing: num(raw.blessing, 'blessing', 0, 100) }),
     ...(raw.healedDay === undefined ? {} : { healedDay: validateHealedDay(raw.healedDay, party) }),
-    drinksDay: raw.drinksDay === undefined ? 0 : int(raw.drinksDay, 'drinksDay'),
-    belowRankSince: raw.belowRankSince === undefined ? 0 : int(raw.belowRankSince, 'belowRankSince'),
-    residences: raw.residences === undefined ? [] : [...new Set(arr(raw.residences, 'residences').map((r, i) => oneOf(r, RINGS, `residences[${i}]`)))],
-    log: validateNews(raw.log ?? [], 'log'),
+    drinksDay: int(raw.drinksDay, 'drinksDay'),
+    belowRankSince: int(raw.belowRankSince, 'belowRankSince'),
+    residences: [...new Set(arr(raw.residences, 'residences').map((r, i) => oneOf(r, RINGS, `residences[${i}]`)))],
+    log: validateNews(raw.log, 'log'),
     ...(raw.tab === undefined ? {} : { tab: validateTab(raw.tab, party) }),
     ...(validateQuestReport(raw.questReport) ? { questReport: validateQuestReport(raw.questReport) } : {}),
   };
@@ -582,13 +500,12 @@ export function parseSave(text: string): ParseResult {
   }
   if (!isObj(raw)) return { ok: false, error: 'Save must be a JSON object' };
   if (raw.format !== SAVE_FORMAT) return { ok: false, error: `"format" must be "${SAVE_FORMAT}"` };
-  if (!isInt(raw.version, 1)) return { ok: false, error: '"version" must be a whole number' };
-  if (raw.version > SAVE_VERSION) {
-    return { ok: false, error: `Save version ${raw.version} is newer than this game supports (${SAVE_VERSION})` };
+  // Saves from before 0.3 had a whole-number format version.
+  if (typeof raw.version !== 'string' || !/^\d+\.\d+\.\d+\.\d+$/.test(raw.version)) {
+    return { ok: false, error: `This save is from before version ${versionLine(GAME_VERSION)} of the game and can't be loaded: start a new game` };
   }
-  // Versions 1-2 (before the Arch City campaign) are no longer converted.
-  if (raw.version < MIN_SAVE_VERSION) {
-    return { ok: false, error: `Save version ${raw.version} is from before the Arch City campaign and can't be loaded: start a new game` };
+  if (versionLine(raw.version) !== versionLine(GAME_VERSION)) {
+    return { ok: false, error: `This save is from version ${raw.version} of the game; saves only load in the same major version (${versionLine(GAME_VERSION)}): start a new game` };
   }
   try {
     const state = validateState(raw);

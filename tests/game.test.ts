@@ -14,7 +14,7 @@ import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPo
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
 import { OPPOSITE, SIDES, dist, generateMap, hasLineOfSight, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
-import { parseSave, serializeSave } from '../src/game/save';
+import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game/save';
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
 import { newDemo, resolveDemoBattle } from '../src/game/demo';
@@ -172,12 +172,18 @@ describe('save files', () => {
     expect(!r2.ok && r2.error).toMatch(/mainId "nobody" is not in the party/);
   });
 
-  it('rejects version-1 and version-2 saves (from before the Arch City campaign) with a clear message', () => {
-    for (const version of [1, 2]) {
-      const r = parseSave(JSON.stringify({ format: 'lazyrpg-save', version, savedAt: '', progress: { stage: 2, victories: 1, defeats: 0 }, party: [] }));
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.error).toMatch(new RegExp(`Save version ${version} is from before the Arch City campaign`));
+  it('loads only saves from the same major version (0.3 while the major is 0), with a clear message', () => {
+    expect(versionLine('0.3.0.7')).toBe('0.3');
+    expect(versionLine('1.2.0.0')).toBe('1');
+    // Saves from before 0.3 had a whole-number version.
+    for (const version of [3, 4]) {
+      const r = parseSave(JSON.stringify({ format: 'lazyrpg-save', version, savedAt: '', party: [] }));
+      expect(!r.ok && r.error).toMatch(/from before version 0\.\d+ of the game/);
     }
+    const [major, minor] = GAME_VERSION.split('.').map(Number);
+    const other = major === 0 ? `0.${minor + 1}.0.0` : `${major + 1}.0.0.0`;
+    const r = parseSave(JSON.stringify({ format: 'lazyrpg-save', version: other, savedAt: '', party: [] }));
+    expect(!r.ok && r.error).toMatch(/same major version/);
   });
 });
 

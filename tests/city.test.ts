@@ -11,16 +11,17 @@ import {
 } from '../src/game/city';
 import { activityOf, canDoActivity, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
+import { payoutShare } from '../src/game/objective';
 import { blessingBonus, donate, heal, healCooldown } from '../src/game/church';
 import {
-  companionContract, companionDemand, counterMarkup, companionExpectations, evaluateOffer, joinParty, mercenaryRates, offerValue, openingTerms, driftObedience, marketObedience, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
+  companionContract, companionDemand, counterMarkup, companionExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
 import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
 import { bounty, lootValue } from '../src/game/loot';
-import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, skullThreat, usualCount } from '../src/game/board';
+import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, skullThreat } from '../src/game/board';
 import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rankDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
 
 /** Everyone the party houses lodges at `where`, then `n` days end in the city (what stayAtInn and friends used to do). */
@@ -293,7 +294,7 @@ describe('ranks and the leaderboard', () => {
     expect(questXpShares(q, [{ level: q.stage }], 0)).toEqual([trainingXp(q.stage)]); // nothing earned: training only
   });
 
-  it('a Subjugation pays in full from 80% defeated, and partly below; a wipe is scored on what was done', () => {
+  it('a Subjugation pays in full from its fullAt defeated, and partly below; a wipe is scored on what was done', () => {
     const s = start();
     const q = { ...makeQuest('D', s.day, makeRng(5)), days: 1 };
     s.guild.board.push(q);
@@ -303,21 +304,22 @@ describe('ranks and the leaderboard', () => {
     const foe = () => makeEnemy('wolf', q.stage, makeRng(1));
     // The party fell, but had killed 3 of 4 (the last one counts as escaped): 75% of 80%, a pass at 94%.
     resolveQuest(s, 'defeat', makeRng(1), [], [], { killed: [foe(), foe(), foe()], total: 4 }, 0);
-    const share = 0.75 / GUILD.questTypes.fullAt.subjugation;
+    const share = payoutShare('subjugation', 0.75);
     expect(s.questReport).toMatchObject({ success: true, share, gold: Math.round(q.reward * share) });
     expect(s.gold).toBe(gold + Math.round(q.reward * share));
     expect(s.renown).toBe(renown + Math.round(q.renown * share));
     expect(s.progress.victories).toBe(1);
     expect(s.inventory).toEqual([]); // a wipe brings back no loot
-    // 4 of 5 killed and one escaped, the enemy driven off: full pay, and every kill's loot.
+    // 4 of 5 killed and one escaped, the enemy driven off: paid by 80% done (in full at the usual fullAt), and every kill's loot.
     const q2 = { ...makeQuest('D', s.day, makeRng(6)), days: 1 };
     s.guild.board.push(q2);
     s.lastQuestDay = 0;
     acceptQuest(s, q2.id);
     const g2 = s.gold;
     resolveQuest(s, 'victory', makeRng(1), [], [], { killed: [foe(), foe(), foe(), foe()], total: 5 });
-    expect(s.questReport).toMatchObject({ success: true, share: 1, completion: 0.8, gold: q2.reward });
-    expect(s.gold).toBe(g2 + q2.reward);
+    const share2 = payoutShare('subjugation', 0.8);
+    expect(s.questReport).toMatchObject({ success: true, share: share2, completion: 0.8, gold: Math.round(q2.reward * share2) });
+    expect(s.gold).toBe(g2 + Math.round(q2.reward * share2));
     expect(s.inventory.length).toBeGreaterThan(0);
   });
 
@@ -434,7 +436,7 @@ describe('ranks and the leaderboard', () => {
 
   it('quests above the party rank are locked', () => {
     const s = start();
-    s.guild.board.push({ id: 'q_hi', title: 'Hard', rank: 'B', stage: 5, count: 4, reward: 400, renown: 70, days: 2, expires: 99, description: '' });
+    s.guild.board.push({ id: 'q_hi', type: 'subjugation', title: 'Hard', rank: 'B', stage: 5, count: 4, reward: 400, renown: 70, days: 2, expires: 99, description: '' });
     expect(acceptQuest(s, 'q_hi')).toMatch(/must be B rank/);
   });
 });
@@ -593,10 +595,6 @@ describe('contracts', () => {
     expect(buySlave(s, s.market.slaves[0].character.id)).toBeNull();
     expect(dailyUpkeep(s)).toBe(2 * meal);
     companion(s);
-    expect(dailyUpkeep(s)).toBe(3 * meal);
-    // Mercenaries (older saves) find their own.
-    const m = joinParty(s, s.guild.pool[0], { type: 'mercenary', fee: 0, cutPct: 0 });
-    s.food[m.id] = 'luxury';
     expect(dailyUpkeep(s)).toBe(3 * meal);
   });
 
@@ -762,9 +760,6 @@ describe('contracts', () => {
     expect(setLodging(s, main.id, 'outer')).toMatch(/full/);
     expect(setLodging(s, slaves[0].id, 'outer')).toBeNull(); // already living there
     expect(lodgingCost(s, 'city')).toBe(48);
-    // Members who find their own lodging can't be given any.
-    const merc = joinParty(s, s.guild.pool[0], { type: 'mercenary', fee: 0, cutPct: 0 });
-    expect(setLodging(s, merc.id, 'standard')).toMatch(/finds their own/);
     // End Day charges each member's night, and saves keep where everyone lodges.
     s.gold = 1000;
     const before = s.gold;
@@ -860,7 +855,7 @@ describe('contracts', () => {
     s.quest!.days = 1;
     const lines = resolveQuest(s, 'victory', makeRng(3), [], [], undefined, 12);
     expect(moraleOf(mainCharacter(s))).toBe(C.startingMorale - 12 * C.moralePerTurn);
-    expect(lines.join('\n')).toMatch(/Morale -12 \(12 rounds of fighting\)/);
+    expect(lines.join('\n')).toMatch(new RegExp(`Morale -${12 * C.moralePerTurn} \\(12 rounds of fighting\\)`));
   });
 
   it('morale: quests, failures, injuries and deaths lower it; drinks and days off raise it', () => {
@@ -1025,20 +1020,15 @@ describe('contracts', () => {
     expect(activityOf(s, mainCharacter(s))).toBe('oddJobs');
   });
 
-  it("quests keep their group size through a save; older saves' threat multiplier becomes a group size", () => {
+  it('quests keep their group size and type through a save', () => {
     const s = start();
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
-    expect(r.state.guild.board.map((q) => q.count)).toEqual(s.guild.board.map((q) => q.count));
-    // An old quest: no count, a threat multiplier on its rank's usual group.
+    expect(r.state.guild.board.map((q) => [q.count, q.type])).toEqual(s.guild.board.map((q) => [q.count, q.type]));
     const raw = JSON.parse(serializeSave(s));
-    const old = raw.state?.guild?.board?.[0] ?? raw.guild.board[0];
-    const rank = old.rank as 'D' | 'C' | 'B' | 'A';
-    delete old.count;
-    old.threat = 1.3;
-    const back = parseSave(JSON.stringify(raw));
-    if (!back.ok) throw new Error(back.error);
-    expect(back.state.guild.board[0].count).toBe(Math.round(usualCount(rank) * 1.3));
+    raw.guild.board[0].type = 'heist';
+    const bad = parseSave(JSON.stringify(raw));
+    expect(!bad.ok && bad.error).toMatch(/guild\.board\[0\]\.type/);
   });
 
   it('health, morale and the schedule survive a save', () => {
@@ -1057,47 +1047,22 @@ describe('contracts', () => {
     expect(r.state.lastQuestDay).toBe(s.day);
   });
 
-  it('mercenaries get the larger of their fee (up front) and their cut: they take what the cut is worth beyond the fee', () => {
+  it('rewards are split with companions with a loot cut', () => {
     const s = start();
-    const merc = joinParty(s, s.guild.pool[0], { type: 'mercenary', fee: 30, cutPct: 20 });
-    expect(rewardShares([merc], 100)).toEqual([]); // 20% of 100 = 20 < the 30 already paid
-    expect(rewardShares([merc], 150)).toEqual([]); // 30 = 30
-    expect(rewardShares([merc], 300)).toEqual([{ id: merc.id, name: merc.name, amount: 30 }]); // 60 in all
-    // Older saves' fixed-fee or cut-only mercenaries load as one or the other.
-    merc.contract = { pay: 'cut', amount: 15 } as never;
-    (merc.contract as unknown as Record<string, unknown>).type = 'mercenary';
-    const r = parseSave(serializeSave(s));
-    if (!r.ok) throw new Error(r.error);
-    expect(r.state.party.find((m) => m.id === merc.id)!.contract).toEqual({ type: 'mercenary', fee: 0, cutPct: 15 });
-  });
-
-  it('rewards are split with mercenaries on a cut and companions with a loot cut; mercenaries leave after the quest', () => {
-    const s = start();
-    const merc = joinParty(s, s.guild.pool[0], { type: 'mercenary', fee: 0, cutPct: 20 });
     const comp = companion(s);
     if (comp.contract?.type !== 'companion') throw new Error('not a companion');
     comp.contract.lootPct = 10;
-    toggleLineup(s, merc.id);
     toggleLineup(s, comp.id);
     // The leader takes no cut.
-    expect(rewardShares(lineupMembers(s), 100)).toEqual([
-      { id: merc.id, name: merc.name, amount: 20 },
-      { id: comp.id, name: comp.name, amount: 10 },
-    ]);
+    expect(rewardShares(lineupMembers(s), 100)).toEqual([{ id: comp.id, name: comp.name, amount: 10 }]);
     const q = s.guild.board.find((x) => canTakeQuest(s, x))!;
     const gold = s.gold;
     acceptQuest(s, q.id);
     s.quest!.days = 1; // no nights on the road (food moves relationship too)
     const relBefore = comp.relationship ?? 0;
     resolveQuest(s, 'victory', makeRng(3));
-    expect(s.party.some((m) => m.id === merc.id)).toBe(false);
     expect(comp.relationship).toBe(relBefore + GUILD.companion.relationshipPerQuest);
     expect(s.gold).toBeGreaterThan(gold);
-  });
-
-  it('mercenary rates grow with level', () => {
-    expect(mercenaryRates(5, 1).fee).toBeGreaterThan(mercenaryRates(1, 1).fee);
-    expect(mercenaryRates(5, 1).cutPct).toBeGreaterThan(mercenaryRates(1, 1).cutPct);
   });
 
   it('enemies who surrendered are taken prisoner after a win (keeping their level, but not their gear)', () => {
@@ -1166,10 +1131,10 @@ describe('contracts', () => {
         expect(Math.round(slavePrice(s.party.at(-1)!, k.obedience) / 5) * 5).toBe(paid);
       }
     }
-    // An offer saved with a different price (older saves rolled ±15% luck) still asks the slave's price.
+    // An offer saved with a different price still asks the slave's price.
     const o = s.market.slaves[0] ?? { character: s.party[s.party.length - 1], price: 1, obedience: 50 };
     expect(askingPrice(s, { ...o, price: 1 })).toBe(Math.max(5, Math.round(slavePrice(o.character, o.obedience!) / 5) * 5));
-    // An older save's offer without an Obedience counts as 50.
+    // An offer without an Obedience (hand-edited) counts as 50.
     expect(askingPrice(s, { character: o.character, price: 1 })).toBe(Math.max(5, Math.round(slavePrice(o.character, 50) / 5) * 5));
   });
 
@@ -1451,12 +1416,14 @@ describe('contracts', () => {
     s.quest!.days = 1;
     resolveQuest(s, 'victory', makeRng(3), [], [], undefined, 4);
     expect(main.morale).toBe(before - 4 * GUILD.condition.moralePerTurn);
-    // Saves keep it, and older saves give it to the main character.
-    delete main.traits;
+    // Saves keep it, and a main character without it doesn't load.
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
     expect(r.state.party.find((m) => m.id === s.mainId)!.traits).toEqual(['protagonist']);
     expect(r.state.party.find((m) => m.id === c.id)!.traits).toBeUndefined();
+    delete main.traits;
+    const bad = parseSave(serializeSave(s));
+    expect(!bad.ok && bad.error).toMatch(/protagonist/);
   });
 
   it('the main character can be benched to recover while the others go on quests', () => {

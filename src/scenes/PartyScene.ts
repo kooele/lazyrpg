@@ -10,7 +10,7 @@ import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
 } from '../game/condition';
-import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isCompanion, isHoused, isSlave, leaveParty, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
+import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isCompanion, isHoused, isSlave, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberKind, memberStatus } from '../ui/hud';
@@ -327,8 +327,6 @@ export class PartyScene extends Phaser.Scene {
     const lines: string[] = [];
     if (!k || k.type === 'main') {
       lines.push('Your own character: permanent. Drag them off the lineup slots to rest in the city while the others go on quests.', 'The party pays your food (set below) and lodging.');
-    } else if (k.type === 'mercenary') {
-      lines.push(`Paid ${k.fee} gold up front; takes more from the reward if ${k.cutPct}% of it is worth more.`, 'Leaves after the next quest, win or lose. Finds their own food.');
     } else if (k.type === 'slave') {
       lines.push(`Market value ${Math.round(slavePrice(c, k.obedience))} gold (${Math.round(slaveValue(c))} if fully obedient) · tax ${slaveTax(c)} gold a week. No wages.`, 'The party pays their food (set below) and lodging.');
     } else if (isPartyMember(c)) {
@@ -441,16 +439,10 @@ export class PartyScene extends Phaser.Scene {
     // ---- actions ----
     const by = HEIGHT - 76;
     // The member's own screens (Customize, Equipment, Skills), then contract actions on the right.
-    const merc = k?.type === 'mercenary';
-    const mercTip = (what: string) => (merc ? { onHover: () => this.tip.show(`Mercenaries come as they are: no changes to their ${what}.`), onOut: () => this.tip.hide() } : {});
-    button(this, X + 16, by, 104, 44, 'Customize', () => this.scene.start('CharacterCreator', { mode: 'edit', page: 'customize', characterId: c.id }), {
-      enabled: !merc, fontSize: 14, ...mercTip('look'),
-    });
-    button(this, X + 126, by, 104, 44, 'Equipment', () => this.scene.start('Equipment', { selected: c.id }), {
-      fontSize: 14, ...(merc ? { onHover: () => this.tip.show('Mercenaries fight with their own gear.'), onOut: () => this.tip.hide() } : {}),
-    });
-    button(this, X + 236, by, 104, 44, free > 0 && !merc ? `Skills (${free})` : 'Skills', () => this.scene.start('CharacterCreator', { mode: 'edit', page: 'skills', characterId: c.id }), {
-      enabled: !merc, fontSize: 14, selected: free > 0 && !merc, ...mercTip('skills'),
+    button(this, X + 16, by, 104, 44, 'Customize', () => this.scene.start('CharacterCreator', { mode: 'edit', page: 'customize', characterId: c.id }), { fontSize: 14 });
+    button(this, X + 126, by, 104, 44, 'Equipment', () => this.scene.start('Equipment', { selected: c.id }), { fontSize: 14 });
+    button(this, X + 236, by, 104, 44, free > 0 ? `Skills (${free})` : 'Skills', () => this.scene.start('CharacterCreator', { mode: 'edit', page: 'skills', characterId: c.id }), {
+      fontSize: 14, selected: free > 0,
     });
     const AX = X + 352;
     if (isPartyMember(c)) {
@@ -492,12 +484,6 @@ export class PartyScene extends Phaser.Scene {
         this.render();
         toast(this, `Sold for ${gold} gold.`);
       }, 'Sell'), { fontSize: 14 });
-    } else if (k?.type === 'mercenary') {
-      button(this, AX + 106, by, 110, 44, 'Dismiss', () => confirmDialog(this, `Dismiss ${c.name}? No refund.`, () => {
-        leaveParty(state, c);
-        markDirty();
-        this.render();
-      }, 'Dismiss'), { fontSize: 14 });
     }
   }
 
@@ -584,7 +570,7 @@ export class PartyScene extends Phaser.Scene {
     }
     lines.push(
       'Falls:',
-      `• -${C.moralePerTurn} per turn in battle`,
+      `• -${C.moralePerTurn} per round of fighting on a quest`,
       `• -${C.moraleFailedQuest} for failing a quest`,
       `• -1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost`,
       `• -${C.moraleMemberDied} when a party member dies`,
@@ -680,7 +666,7 @@ function activityEffect(c: Character, a: Activity): string {
   if (a === 'training') return `+${trainingXp(c.level)} XP a Day`;
   if (isWork(a) && !obedientEnoughToWork(c)) return `Needs ${GUILD.slave.workObedience} Obedience`;
   if (a === 'oddJobs') return `+${oddJobsGold(c.level)} Gold a Day`;
-  if (a === 'marketplace') return canDoActivity(c, a) ? `Sells ${S.marketplaceItemsPerDay} Items a Day` : 'Not for Mercenaries';
+  if (a === 'marketplace') return `Sells ${S.marketplaceItemsPerDay} Items a Day`;
   return `+${S.dayOffMorale * traitFactor(c, 'moraleGain')} Morale a Day`;
 }
 

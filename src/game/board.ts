@@ -221,7 +221,7 @@ export function enemiesForSkulls(skulls: number, rng: Rng): { stage: number; cou
   return { stage: pick.level, count: countForThreat(pick.level, foes, target), foes };
 }
 
-/** A usual quest of a rank: the middle of its skulls (rival parties' promotion trials, old saves, Quick Battle). */
+/** A usual quest of a rank: the middle of its skulls (rival parties' promotion trials, Quick Battle). */
 const usualQuests = new Map<Rank, { stage: number; count: number; foes: string[] }>();
 export function usualQuest(rank: Rank): { stage: number; count: number; foes: string[] } {
   let q = usualQuests.get(rank);

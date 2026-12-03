@@ -73,15 +73,11 @@ describe('the Smithy', () => {
     expect(s.smithyOrders).toHaveLength(3);
   });
 
-  it('orders survive a save and load; older saves have none', () => {
+  it('orders survive a save and load', () => {
     const s = start();
     orderGear(s, 'armor', 'mail', 'masterwork');
     smithyDay(s);
     const r = parseSave(serializeSave(s));
     expect(r.ok && r.state.smithyOrders).toEqual(s.smithyOrders);
-    const file = JSON.parse(serializeSave(s));
-    delete file.smithyOrders;
-    const old = parseSave(JSON.stringify(file));
-    expect(old.ok && old.state.smithyOrders).toEqual([]);
   });
 });
