@@ -93,7 +93,7 @@ describe('stats and content files', () => {
     expect(deriveStats(c)).toMatchObject({ pAtk: 60, mAtk: 120, defense: 0 });
     c.weapon = gear(W('bow'));
     expect(deriveStats(c)).toMatchObject({ pAtk: 100, mAtk: 80, defense: 0 });
-    grantXp(c, 250);
+    grantXp(c, 270);
     expect(c.level).toBe(3);
     expect(deriveStats(c).health).toBe(600);
     // Level 6: Defense and Resist 0 + 5 x 10 = 50; a shield makes Defense x1.25.
@@ -1154,10 +1154,10 @@ describe('enemies', () => {
 });
 
 describe('progression and enemy behaviour', () => {
-  it('each level needs 25 more XP than the last: 100, 125, 150 ...', () => {
-    expect([1, 2, 3, 10, 25].map(xpToNext)).toEqual([80, 110, 150, 710, 3560]);
+  it('XP to the next level: 5 x L² + 15 x L + 100 (120, 150, 190 ...)', () => {
+    expect([1, 2, 3, 10, 25].map(xpToNext)).toEqual([120, 150, 190, 750, 3600]);
     const c = hero();
-    expect(grantXp(c, 80 + 110 + 10)).toBe(2); // two levels, and the rest carries over
+    expect(grantXp(c, 120 + 150 + 10)).toBe(2); // two levels, and the rest carries over
     expect([c.level, c.xp]).toEqual([3, 10]);
   });
 

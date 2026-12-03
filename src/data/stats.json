@@ -39,8 +39,8 @@
     "weight": { "S": 5, "A": 10, "B": 20, "C": 40, "D": 20, "F": 5 }
   },
 
-  "xpPerLevel": { "a": 5, "b": 15, "c": 60 },
-  "_xpPerLevel": "XP needed to go from level L to L + 1: a x L^2 + b x L + c, rounded, so 80 at level 1, 110 at level 2, 710 at level 10, 3560 at level 25. Quests give XP as set in guild.json xp; Quick Battle gives exactly one level's worth per win.",
+  "xpPerLevel": { "a": 5, "b": 15, "c": 100 },
+  "_xpPerLevel": "XP needed to go from level L to L + 1: a x L^2 + b x L + c, rounded, so 120 at level 1, 150 at level 2, 750 at level 10, 3600 at level 25 (c sets how slow the first levels are, and barely matters late). Quests give XP as set in guild.json xp; Quick Battle gives exactly one level's worth per win.",
 
   "defenseScale": 100,
   "_defenseScale": "Damage taken is multiplied by defenseScale / (defenseScale + Defense). With 100: 100 Defense = 2x effective health, 200 = 3x. Negative Defense increases damage taken. Resist uses the same scale: the chance to shrug off a debuff is Resist / (defenseScale + Resist), so 50 Resist = 33%, 100 = 50%.",
