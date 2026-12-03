@@ -22,13 +22,20 @@ export interface PenetrationRule {
 /** What enemies drop (enemies.json "loot"). */
 export interface LootRules {
   /**
-   * A trophy is worth (strength per enemy)^exponent / divisor gold, rounded up (strength per enemy: the type's usual
-   * group at the enemy's level, board.ts typeStrengthPerUnit); a junk item the same, but at least junkMin (it takes a
-   * trip to the marketplace to sell). Evil types (ai evil: they never flee, so they always drop) are worth evilShare of
-   * that, before rounding up. A prisoner's bounty is bountyTrophies x the trophy of its type and level.
+   * What an enemy is worth, by its AI type. The base is (strength per enemy)^exponent / divisor (strength per enemy:
+   * the type's usual group at the enemy's level, board.ts typeStrengthPerUnit). A trophy (tribal) is trophyFactor x
+   * the base gold, rounded up; a material (wildlife) materialFactor x that trophy + materialBonus (it takes a trip to
+   * the marketplace to sell), at least materialMin; a crystal (evil) gives crystalTrophies x that trophy in XP. Humans
+   * drop nothing: a prisoner's bounty is bountyTrophies x the trophy its type and level would be.
    */
-  value: { exponent: number; divisor: number; junkMin: number; evilShare: number; bountyTrophies: number };
+  value: {
+    exponent: number; divisor: number; trophyFactor: number; materialFactor: number; materialBonus: number;
+    materialMin: number; crystalTrophies: number; bountyTrophies: number;
+  };
 }
+
+/** What each AI type drops: wildlife a material, tribal a trophy, evil a crystal; humans nothing. */
+export const DROP_OF: Record<EnemyAi, 'material' | 'trophy' | 'crystal' | null> = { beast: 'material', tribal: 'trophy', evil: 'crystal', human: null };
 
 const fail = (path: string, msg: string): never => {
   throw new Error(`enemies.json: "${path}" ${msg}`);
@@ -70,8 +77,11 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
       return {
         exponent: num(v.exponent ?? 0.8, 'loot.value.exponent'),
         divisor: num(v.divisor ?? 3, 'loot.value.divisor'),
-        junkMin: num(v.junkMin ?? 5, 'loot.value.junkMin'),
-        evilShare: num(v.evilShare ?? 0.75, 'loot.value.evilShare'),
+        trophyFactor: num(v.trophyFactor ?? 2, 'loot.value.trophyFactor'),
+        materialFactor: num(v.materialFactor ?? 1.2, 'loot.value.materialFactor'),
+        materialBonus: num(v.materialBonus ?? 5, 'loot.value.materialBonus'),
+        materialMin: num(v.materialMin ?? 5, 'loot.value.materialMin'),
+        crystalTrophies: num(v.crystalTrophies ?? 1, 'loot.value.crystalTrophies'),
         bountyTrophies: num(v.bountyTrophies ?? 2, 'loot.value.bountyTrophies'),
       };
     })(),
@@ -123,6 +133,7 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
     if (skills.length === 0 && loadouts.length === 0) fail(`${p}.skills`, 'needs at least one skill (or a loadout)');
     const byLevel: Record<number, string[]> = {};
     for (const [lvl, v] of Object.entries(obj(d.skillsByLevel ?? {}, `${p}.skillsByLevel`))) byLevel[Number(lvl)] = skillList(v, `${p}.skillsByLevel.${lvl}`);
+    const ai = (ENEMY_AIS as readonly unknown[]).includes(d.ai) ? (d.ai as EnemyAi) : fail(`${p}.ai`, `must be one of: ${ENEMY_AIS.join(', ')}`);
     enemies[id] = {
       id,
       name: str(d.name, `${p}.name`),
@@ -132,7 +143,7 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
       group: num(d.group ?? 4, `${p}.group`),
       groupGrowth: num(d.groupGrowth ?? 1, `${p}.groupGrowth`),
       questTitle: typeof d.questTitle === 'string' && d.questTitle ? d.questTitle : `${str(d.name, `${p}.name`)} Sighting`,
-      ai: (ENEMY_AIS as readonly unknown[]).includes(d.ai) ? (d.ai as EnemyAi) : fail(`${p}.ai`, `must be one of: ${ENEMY_AIS.join(', ')}`),
+      ai,
       art: { kind, color: typeof art.color === 'string' ? art.color : undefined, models },
       stats,
       growthPerLevel: growth,
@@ -147,9 +158,12 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
       }),
       ...(d.drops !== undefined ? { drops: (() => {
         const o = obj(d.drops, `${p}.drops`);
-        const junk = str(o.junk, `${p}.drops.junk`);
-        if (junk.includes('{weapon}') && loadouts.length === 0) fail(`${p}.drops.junk`, 'uses {weapon}, but the type has no loadouts');
-        return { trophy: str(o.trophy, `${p}.drops.trophy`), junk };
+        const want = DROP_OF[ai];
+        for (const k of Object.keys(o)) if (k !== want) fail(`${p}.drops.${k}`, want ? `isn't dropped by ${ai} enemies (they drop a ${want})` : `isn't dropped: ${ai} enemies drop nothing`);
+        if (!want) return {};
+        const name = str(o[want], `${p}.drops.${want}`);
+        if (name.includes('{weapon}') && loadouts.length === 0) fail(`${p}.drops.${want}`, 'uses {weapon}, but the type has no loadouts');
+        return { [want]: name };
       })() } : {}),
       weaponSkillUse: d.weaponSkillUse === undefined ? 'all'
         : d.weaponSkillUse === 'basic' || d.weaponSkillUse === 'all' ? d.weaponSkillUse
@@ -157,7 +171,7 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
     };
   }
   if (Object.keys(enemies).length === 0) fail('enemies', 'must define at least one enemy type');
-  for (const e of Object.values(enemies)) if (!e.drops) fail(`enemies.${e.id}.drops`, 'is required ({ trophy, junk })');
+  for (const e of Object.values(enemies)) if (DROP_OF[e.ai] && !e.drops?.[DROP_OF[e.ai]!]) fail(`enemies.${e.id}.drops`, `is required ({ "${DROP_OF[e.ai]}": name } for ${e.ai} enemies)`);
   const pen = obj(root.penetration ?? { top: 40, fromLevel: 1, toLevel: 25, fullThreat: 1.3 }, 'penetration');
   const penetration: PenetrationRule = {
     top: num(pen.top, 'penetration.top'),

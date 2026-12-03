@@ -2005,7 +2005,7 @@ export class BattleScene extends Phaser.Scene {
         const item = r.item.toLowerCase();
         this.floatText(u, n > need ? `Extra ${r.item}` : `${r.item} ${n}/${need}`, '#ffd166');
         this.addLog(`${this.who(u)} picks up ${/^[aeiou]/.test(item) ? 'an' : 'a'} ${item} (${n > need ? `an extra: ${n - need} so far` : `${n}/${need}`}).`);
-        if (n === need) this.addLog(`That's ${need} ${itemsName(r, need).toLowerCase()}, enough for the full reward. Any more come home as junk to sell${b.living('enemy').length ? '; or head for the map edge to leave the area' : ''}.`);
+        if (n === need) this.addLog(`That's ${need} ${itemsName(r, need).toLowerCase()}, enough for the full reward. Any more come home as materials to sell${b.living('enemy').length ? '; or head for the map edge to leave the area' : ''}.`);
         else if (n === b.bundleCount && b.living('enemy').length) this.addLog(`Every ${item} is collected: head for the map edge to leave the area.`);
         this.renderTopBar();
       }

@@ -101,8 +101,11 @@ export interface Gear {
 /** Kinds of equipment (and of the slots a character wears them in). */
 export const GEAR_KINDS = ['weapon', 'armor'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
-/** Kinds of item in the party's stash: equipment, junk (sold at the marketplace) and trophies (turned in at the city gate). */
-export const ITEM_KINDS = [...GEAR_KINDS, 'junk', 'trophy'] as const;
+/**
+ * Kinds of item in the party's stash: equipment, materials (sold at the marketplace), trophies (turned in at the city
+ * gate) and crystals (used on a member for XP).
+ */
+export const ITEM_KINDS = [...GEAR_KINDS, 'material', 'trophy', 'crystal'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
 /** A piece of equipment in the party's stash. */
@@ -114,14 +117,15 @@ export interface GearItem {
 }
 
 /**
- * Loot that isn't equipment: junk (pelts, goblin-made weapons, stolen trinkets...) to sell, or a trophy (an ear, a fang...)
- * to turn in at the city gate. Name and value are fixed when it drops.
+ * Loot that isn't equipment: a material (a pelt, spider silk, a Collect Resources quest's extra herbs...) to sell, a
+ * trophy (an ear, a tusk...) to turn in at the city gate, or a crystal to use on a member for XP. Name and value are
+ * fixed when it drops.
  */
 export interface LootItem {
   id: string;
-  kind: 'junk' | 'trophy';
+  kind: 'material' | 'trophy' | 'crystal';
   name: string;
-  /** Gold it's worth. */
+  /** Gold it's worth (a crystal: the XP it gives). */
   value: number;
   /** Where it came from: the enemy type. */
   source: string;
@@ -574,8 +578,11 @@ export interface EnemyDef {
   weaponSkillUse: 'basic' | 'all';
   /** Unit tags ("evil"): see enemies.json "unitTags". Skills can do more against some (Smite vs Evil). */
   tags: string[];
-  /** The trophy and junk item it drops ("{weapon}" in the junk name = its weapon's name). Required for every type. */
-  drops?: { trophy: string; junk: string };
+  /**
+   * What it drops, by its AI type: wildlife (beast) a material, tribal a trophy, evil a crystal; humans nothing (they
+   * pay only as prisoners). "{weapon}" in a name is its weapon's name.
+   */
+  drops?: { material?: string; trophy?: string; crystal?: string };
 }
 
 /** One way a humanoid enemy type can be equipped. */

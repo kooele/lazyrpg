@@ -500,23 +500,26 @@ export function resolveQuest(
       lines.push(`${p.name} (Lv ${p.level}, ${foe.name}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
   }
-  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's trophy and junk,
-  // killed or captured, whether or not the quest needed them. Trophies are turned in at the city gate; junk sells at
-  // the marketplace.
+  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drop, killed or
+  // captured, whether or not the quest needed them. Trophies are turned in at the city gate, materials sell at the
+  // marketplace, crystals are used on a member for XP; humans drop nothing.
   const loot = battleLoot(foes?.killed ?? [], surrendered, outcome === 'victory' ? 'victory' : 'defeat');
   if (loot.length) {
     state.inventory.push(...loot);
     const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
-    const junk = list((k) => k === 'junk');
+    const sum = (k: Item['kind']) => loot.filter((i) => i.kind === k).reduce((t, i) => t + itemValue(i), 0);
+    const materials = list((k) => k === 'material');
     const trophyList = list((k) => k === 'trophy');
-    if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${loot.filter((i) => i.kind === 'trophy').reduce((sum, i) => sum + itemValue(i), 0)} gold).`);
-    if (junk) lines.push(`Junk: ${junk} (in the stash, to sell).`);
+    const crystals = list((k) => k === 'crystal');
+    if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
+    if (materials) lines.push(`Materials: ${materials} (in the stash, to sell: ${sum('material')} gold).`);
+    if (crystals) lines.push(`Crystals: ${crystals} (in the stash: use them on members in Equipment for ${sum('crystal')} XP in all).`);
   }
-  // What the quest's own job brought back beyond what it needed (Collect Resources: extra items, sold as junk).
+  // What the quest's own job brought back beyond what it needed (Collect Resources: extra items, sold as materials).
   const haul = OBJECTIVES[type].haul?.(q, completion, outcome) ?? [];
   if (haul.length) {
     state.inventory.push(...haul);
-    lines.push(`Extras kept: ${stacks(haul).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ')}, junk worth ${haul.reduce((sum, i) => sum + itemValue(i), 0)} gold (in the stash, to sell).`);
+    lines.push(`Extras kept: ${stacks(haul).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ')}, materials worth ${haul.reduce((sum, i) => sum + itemValue(i), 0)} gold (in the stash, to sell).`);
   }
   lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...moraleDepartures(state));

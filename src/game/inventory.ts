@@ -4,7 +4,7 @@ import {
   GEAR_KINDS, ITEM_KINDS, STAT_KEYS, isGearItem,
   type Character, type GameState, type Gear, type GearItem, type GearKind, type Item, type LootItem, type StatKey,
 } from '../data/types';
-import { deriveStats, newId } from './character';
+import { deriveStats, grantXp, newId } from './character';
 import { gearName } from './gear';
 
 /** The character's slot for an item kind. */
@@ -15,7 +15,7 @@ export function makeItem(kind: GearKind, g: Gear): GearItem {
   return { id: newId('i'), kind, type: g.type, quality: g.quality };
 }
 
-/** A new junk or trophy item. */
+/** A new loot item: a material, trophy or crystal. */
 export function makeLoot(kind: LootItem['kind'], name: string, value: number, source: string): LootItem {
   return { id: newId('i'), kind, name, value: Math.max(0, Math.round(value)), source };
 }
@@ -36,7 +36,7 @@ export function addItem(state: GameState, kind: GearKind, g: Gear): GearItem {
 const QUALITY_ORDER = Object.keys(QUALITIES);
 const TYPE_ORDER = { weapon: Object.keys(WEAPONS), armor: Object.keys(ARMORS) };
 
-/** The stash in display order: weapons, armor (in equipment.json order, best quality first), then junk and trophies (most valuable first). */
+/** The stash in display order: weapons, armor (in equipment.json order, best quality first), then materials, trophies and crystals (most valuable first). */
 export function sortedInventory(state: GameState, kind?: Item['kind']): Item[] {
   return state.inventory
     .filter((i) => !kind || i.kind === kind)
@@ -77,6 +77,24 @@ export function turnInTrophies(state: GameState): number {
   state.log.push({ day: state.day, text: `Turned in ${list.length} troph${list.length > 1 ? 'ies' : 'y'} at the city gate for ${gold} gold.` });
   state.log = state.log.slice(-60);
   return gold;
+}
+
+/**
+ * Use crystals from the stash on a party member: they gain each one's XP (and any levels it brings), and the crystals
+ * are used up. Returns what it gave, or an error message.
+ */
+export function useCrystals(state: GameState, memberId: string, itemIds: string[]): { xp: number; levels: number } | string {
+  const c = state.party.find((m) => m.id === memberId);
+  if (!c) return 'No such party member.';
+  const ids = new Set(itemIds);
+  const used = state.inventory.filter((i): i is LootItem => ids.has(i.id) && i.kind === 'crystal');
+  if (!used.length) return 'No crystal to use.';
+  const xp = used.reduce((t, i) => t + i.value, 0);
+  const levels = grantXp(c, xp);
+  state.inventory = state.inventory.filter((i) => !used.includes(i as LootItem));
+  state.log.push({ day: state.day, text: `${c.name} absorbed ${used.length} crystal${used.length > 1 ? 's' : ''}: +${xp} XP${levels ? `, now level ${c.level}` : ''}.` });
+  state.log = state.log.slice(-60);
+  return { xp, levels };
 }
 
 /** Why the member can't change gear, or null if they can. */

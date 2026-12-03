@@ -102,11 +102,12 @@ function validateInventory(raw: unknown, field = 'inventory'): Item[] {
   return arr(raw, field).map((r, i) => {
     const path = `${field}[${i}]`;
     const o = obj(r, path);
-    const kind = oneOf(o.kind, ITEM_KINDS, `${path}.kind`);
+    // Saves from before v0.3.5 call materials junk.
+    const kind = oneOf(o.kind === 'junk' ? 'material' : o.kind, ITEM_KINDS, `${path}.kind`);
     const id = str(o.id, `${path}.id`, 40);
     if (seen.has(id)) bad(`${path}.id`, `"${id}" is used twice`);
     seen.add(id);
-    if (kind === 'junk' || kind === 'trophy') {
+    if (kind === 'material' || kind === 'trophy' || kind === 'crystal') {
       return { id, kind, name: str(o.name, `${path}.name`, 80), value: int(o.value, `${path}.value`), source: typeof o.source === 'string' ? o.source : '' };
     }
     const g = validateGear(o, path, kind)!;

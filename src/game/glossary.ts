@@ -137,12 +137,12 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.\n\n`
     + `Rivals take quests of any type, judging each by its danger. A rival's success doesn't always pay in full: the closer the call, the smaller the share of the gold and renown it brings home (a promotion quest always pays in full).`);
   add('Quests & Ranks', 'Loot, Trophies and Bounties',
-    `Enemies pay no gold themselves: they drop loot.\n\n`
-    + `• Every enemy, killed or captured, drops a trophy (an ear, a fang, a bandit's mask...) and a junk item (a pelt, its goblin-made weapon...), each worth (strength per enemy)^${LOOT.value.exponent} / ${LOOT.value.divisor} gold, rounded up, so stronger enemies drop more valuable loot. Junk is worth at least ${LOOT.value.junkMin} gold, since it takes a trip to the Marketplace to sell.\n`
-    + `• Trophies are turned in at the city gate for their value.\n`
-    + `• Junk (and spare gear) sells at the Marketplace: put it on the sale list there, and put members on Marketplace duty (Schedule). Each sells ${G.schedule.marketplaceItemsPerDay} items a day from the top of the list, at full value.\n`
-    + `• Loot only comes home from a won battle, with no enemy left on the map: the battlefield can't be looted until the enemy is driven off. Every enemy defeated in it drops loot, including those beyond what the quest asked for.\n\n`
-    + `A human taken prisoner is worth more than one killed: the bounty for turning them in is ${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth.`);
+    `Enemies pay no gold themselves. What they leave depends on what they are, and is worth more the stronger they are (a base of (strength per enemy)^${LOOT.value.exponent} / ${LOOT.value.divisor}):\n\n`
+    + `• Tribal (goblins, orcs, trolls...): a trophy worth ${LOOT.value.trophyFactor}× the base in gold. Turn it in at the city gate.\n`
+    + `• Wildlife (wolves, spiders, bears...): a material worth ${LOOT.value.materialFactor}× a trophy +${LOOT.value.materialBonus} gold. Sell it at the Marketplace: put it on the sale list, and members on Marketplace duty (Schedule) sell ${G.schedule.marketplaceItemsPerDay} items a day each, at full value.\n`
+    + `• Evil (the undead, demons): a crystal giving ${LOOT.value.crystalTrophies === 1 ? 'as much XP as a trophy would be gold' : `${LOOT.value.crystalTrophies}× a trophy's gold in XP`}. Use it on a member in Equipment.\n`
+    + `• Humans (bandits): nothing, as their gear is never looted. Take them prisoner instead: the bounty at the city gate is ${LOOT.value.bountyTrophies}× what their trophy would be.\n\n`
+    + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated in it counts, including those beyond what the quest asked for.`);
 
   // ---- Experience -------------------------------------------------------------------------------
   add('Experience', 'Quest XP',

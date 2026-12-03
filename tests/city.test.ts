@@ -290,7 +290,7 @@ describe('ranks and the leaderboard', () => {
     expect(main.level * 1000 + main.xp).toBeGreaterThan(q.stage * 1000); // gained XP
     // Not driven off the field: nothing to loot, nobody captured.
     expect(s.inventory).toEqual([]);
-    expect(lines.join(' ')).not.toMatch(/Trophies|Junk/);
+    expect(lines.join(' ')).not.toMatch(/Trophies|Materials|Crystals/);
     expect(s.prisoners).toHaveLength(0);
     expect(s.questReport).toMatchObject({ success: false, ending: 'defeat', completion: 0.25, gold: Math.round(q.reward * share), fullGold: q.reward });
     const xp = Math.round(trainingXp(q.stage) + questXpPool(q) * 0.75);
@@ -373,10 +373,10 @@ describe('ranks and the leaderboard', () => {
     resolveQuest(s, 'victory', makeRng(1), [], [], { killed: [foe(), foe()], total: 2 }, 0, 3 / 10);
     expect(s.questReport).toMatchObject({ success: false, completion: 0.3 });
     expect(s.inventory.length).toBeGreaterThan(0); // the enemy driven off: their loot comes home all the same
-    expect(s.inventory.some((i) => i.kind === 'junk' && i.name === resourceOf(q2).item)).toBe(false); // nothing extra
+    expect(s.inventory.some((i) => i.kind === 'material' && i.name === resourceOf(q2).item)).toBe(false); // nothing extra
   });
 
-  it('Collect Resources: items past the 8 needed come home as junk, unless the whole party falls', () => {
+  it('Collect Resources: items past the 8 needed come home as materials, unless the whole party falls', () => {
     const s = start();
     const run = (completion: number, outcome: 'left' | 'defeat', seed: number) => {
       const q = { ...makeQuest('D', s.day, makeRng(seed), false, 'collect'), days: 1 };
@@ -385,14 +385,14 @@ describe('ranks and the leaderboard', () => {
       s.inventory = [];
       acceptQuest(s, q.id);
       const lines = resolveQuest(s, outcome, makeRng(1), [], [], { killed: [], total: 3 }, 0, completion);
-      return { q, lines, extras: s.inventory.filter((i) => i.kind === 'junk' && i.name === resourceOf(q).item) };
+      return { q, lines, extras: s.inventory.filter((i) => i.kind === 'material' && i.name === resourceOf(q).item) };
     };
     const { q, lines, extras } = run(1, 'left', 7);
     expect(s.questReport).toMatchObject({ success: true, share: 1 });
     expect(extras).toHaveLength(2);
-    const each = Math.max(LOOT.value.junkMin, Math.round(GUILD.questTypes.collect.extraValue * q.reward / 8));
+    const each = Math.max(LOOT.value.materialMin, Math.round(GUILD.questTypes.collect.extraValue * q.reward / 8));
     for (const i of extras) expect(itemValue(i)).toBe(each);
-    expect(lines.join('\n')).toContain(`Extras kept: ${resourceOf(q).item} ×2, junk worth ${2 * each} gold`);
+    expect(lines.join('\n')).toContain(`Extras kept: ${resourceOf(q).item} ×2, materials worth ${2 * each} gold`);
     expect(run(0.8, 'left', 8).extras).toHaveLength(0);
     expect(run(0.9, 'defeat', 9).extras).toHaveLength(0);
   });

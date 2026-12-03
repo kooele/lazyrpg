@@ -15,8 +15,8 @@
     "maxEnemies": 24
   },
   "loot": {
-    "_comment": "What enemies drop when the party wins (from the Enemy Drops tab of the design sheet). Every type (humans too, killed or captured; their gear is never looted) drops its trophy (turned in at the city gate) and its junk item (sold at the marketplace): a trophy is worth (strength per enemy)^exponent / divisor gold, rounded up, strength per enemy being the type's usual group's strength over its enemies at the enemy's level (board.ts typeStrengthPerUnit); junk the same, but at least junkMin (it takes a trip to the marketplace to sell). Evil types never flee, so they always drop: their trophy and junk are worth evilShare of that. A prisoner's bounty is bountyTrophies x the trophy of its type and level. A junk name with {weapon} is the enemy's own weapon (Goblin {weapon} = Goblin Spear). A failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off.",
-    "value": { "exponent": 0.8, "divisor": 3, "junkMin": 5, "evilShare": 0.75, "bountyTrophies": 2 }
+    "_comment": "What enemies are worth when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off), by their AI type. The base is (strength per enemy)^exponent / divisor, strength per enemy being the type's usual group's strength over its enemies at the enemy's level (board.ts typeStrengthPerUnit). Tribal enemies drop a trophy (turned in at the city gate for its gold), worth trophyFactor x the base, rounded up. Wildlife drops a material (sold at the marketplace), worth materialFactor x that trophy + materialBonus (at least materialMin; the extra pays for the trip to the marketplace). Evil enemies drop a crystal, used on a member for crystalTrophies x that trophy in XP. Humans drop nothing (their gear is never looted): they're only worth taking prisoner, for a bounty of bountyTrophies x the trophy their type and level would be. A name with {weapon} is the enemy's own weapon.",
+    "value": { "exponent": 0.8, "divisor": 3, "trophyFactor": 2, "materialFactor": 1.2, "materialBonus": 5, "materialMin": 5, "crystalTrophies": 1, "bountyTrophies": 2 }
   },
   "enemies": {
     "rat": {
@@ -62,10 +62,7 @@
       ],
       "ai": "beast",
       "questTitle": "Rat Infestation",
-      "drops": {
-        "trophy": "Rat Tail",
-        "junk": "Mangy Rat Pelt"
-      }
+      "drops": {"material": "Mangy Rat Pelt"}
     },
     "slime": {
       "name": "Green Slime",
@@ -116,10 +113,7 @@
       },
       "ai": "beast",
       "questTitle": "Slime Outbreak",
-      "drops": {
-        "trophy": "Slime Core",
-        "junk": "Slime Gel"
-      }
+      "drops": {"material": "Slime Gel"}
     },
     "wolf": {
       "name": "Grey Wolf",
@@ -170,10 +164,7 @@
       },
       "ai": "beast",
       "questTitle": "Wolf Pack",
-      "drops": {
-        "trophy": "Wolf Fang",
-        "junk": "Wolf Pelt"
-      }
+      "drops": {"material": "Wolf Pelt"}
     },
     "bandit": {
       "name": "Bandit",
@@ -274,11 +265,7 @@
         ]
       },
       "ai": "human",
-      "questTitle": "Bandit Bounty",
-      "drops": {
-        "trophy": "Bandit Mask",
-        "junk": "Stolen Trinkets"
-      }
+      "questTitle": "Bandit Bounty"
     },
     "goblin": {
       "name": "Goblin",
@@ -354,10 +341,7 @@
         ]
       },
       "questTitle": "Goblin Raiders",
-      "drops": {
-        "trophy": "Goblin Ear",
-        "junk": "Goblin {weapon}"
-      }
+      "drops": {"trophy": "Goblin Ear"}
     },
     "spider": {
       "name": "Giant Spider",
@@ -403,10 +387,7 @@
         "web"
       ],
       "questTitle": "Spider Nest",
-      "drops": {
-        "trophy": "Spider Fang",
-        "junk": "Spider Silk"
-      }
+      "drops": {"material": "Spider Silk"}
     },
     "skeleton": {
       "name": "Skeleton",
@@ -476,10 +457,7 @@
       "weaponSkillUse": "basic",
       "skills": [],
       "questTitle": "Restless Dead",
-      "drops": {
-        "trophy": "Skeleton Skull",
-        "junk": "Rusted {weapon}"
-      }
+      "drops": {"crystal": "Bone Crystal"}
     },
     "orc": {
       "name": "Orc",
@@ -549,10 +527,7 @@
         ]
       },
       "questTitle": "Orc Warband",
-      "drops": {
-        "trophy": "Orc Tusk",
-        "junk": "Orc {weapon}"
-      }
+      "drops": {"trophy": "Orc Tusk"}
     },
     "bear": {
       "name": "Cave Bear",
@@ -603,10 +578,7 @@
         ]
       },
       "questTitle": "Cave Bear Attacks",
-      "drops": {
-        "trophy": "Bear Claw",
-        "junk": "Bear Pelt"
-      }
+      "drops": {"material": "Bear Pelt"}
     },
     "ogre": {
       "name": "Ogre",
@@ -656,10 +628,7 @@
         ]
       },
       "questTitle": "Ogre Raiders",
-      "drops": {
-        "trophy": "Ogre Tusk",
-        "junk": "Ogre Hide"
-      }
+      "drops": {"trophy": "Ogre Tusk"}
     },
     "wraith": {
       "name": "Wraith",
@@ -708,10 +677,7 @@
         "wail"
       ],
       "questTitle": "Haunting",
-      "drops": {
-        "trophy": "Ectoplasm",
-        "junk": "Grave Shroud"
-      }
+      "drops": {"crystal": "Spectral Crystal"}
     },
     "troll": {
       "name": "Troll",
@@ -758,10 +724,7 @@
         "regenerate"
       ],
       "questTitle": "Troll Trouble",
-      "drops": {
-        "trophy": "Troll Tooth",
-        "junk": "Troll Hide"
-      }
+      "drops": {"trophy": "Troll Tooth"}
     },
     "wyvern": {
       "name": "Wyvern",
@@ -808,10 +771,7 @@
         "tail_sting"
       ],
       "questTitle": "Wyvern Hunt",
-      "drops": {
-        "trophy": "Wyvern Stinger",
-        "junk": "Wyvern Scale"
-      }
+      "drops": {"material": "Wyvern Scale"}
     },
     "demon": {
       "name": "Demon",
@@ -859,10 +819,7 @@
         "infernal_leap"
       ],
       "questTitle": "Demonic Incursion",
-      "drops": {
-        "trophy": "Demon Horn",
-        "junk": "Brimstone Shard"
-      }
+      "drops": {"crystal": "Brimstone Crystal"}
     },
     "hobgoblin": {
       "name": "Hobgoblin",
@@ -936,10 +893,7 @@
       "weaponSkillUse": "basic",
       "skills": [],
       "questTitle": "Hobgoblin Warband",
-      "drops": {
-        "trophy": "Hobgoblin Tusk",
-        "junk": "Hobgoblin {weapon}"
-      }
+      "drops": {"trophy": "Hobgoblin Tusk"}
     },
     "dire_wolf": {
       "name": "Dire Wolf",
@@ -990,10 +944,7 @@
         ]
       },
       "questTitle": "Dire Wolf Pack",
-      "drops": {
-        "trophy": "Dire Wolf Fang",
-        "junk": "Dire Wolf Pelt"
-      }
+      "drops": {"material": "Dire Wolf Pelt"}
     },
     "death_knight": {
       "name": "Death Knight",
@@ -1072,10 +1023,7 @@
       "weaponSkillUse": "all",
       "skills": [],
       "questTitle": "The Black Legion",
-      "drops": {
-        "trophy": "Black Sigil",
-        "junk": "Blackened {weapon}"
-      }
+      "drops": {"crystal": "Black Crystal"}
     },
     "banshee": {
       "name": "Banshee",
@@ -1123,10 +1071,7 @@
         "wail"
       ],
       "questTitle": "Wailing Dead",
-      "drops": {
-        "trophy": "Banshee Veil",
-        "junk": "Tarnished Locket"
-      }
+      "drops": {"crystal": "Wailing Crystal"}
     },
     "fire_drake": {
       "name": "Fire Drake",
@@ -1173,10 +1118,7 @@
         "hellfire"
       ],
       "questTitle": "Drake Nest",
-      "drops": {
-        "trophy": "Drake Heart",
-        "junk": "Drake Scale"
-      }
+      "drops": {"material": "Drake Scale"}
     },
     "pit_fiend": {
       "name": "Pit Fiend",
@@ -1224,10 +1166,7 @@
         "infernal_leap"
       ],
       "questTitle": "Gates of the Pit",
-      "drops": {
-        "trophy": "Fiend Horn",
-        "junk": "Cinder Chain"
-      }
+      "drops": {"crystal": "Cinder Crystal"}
     }
   }
 }

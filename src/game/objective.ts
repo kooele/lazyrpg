@@ -112,7 +112,7 @@ const COLLECT: Objective = {
   goal(q) {
     const C = GUILD.questTypes.collect;
     const what = q ? itemsName(resourceOf(q), 2).toLowerCase() : 'items of the resource it asks for';
-    return `${C.onMap} ${what} lie around the map: pick them up by walking over them, then leave by any edge. ${collectNeeded()} of them earn the full reward, and any more come home as junk to sell. Enemies roam the area; kills add nothing, but their loot comes home if you drive them all off.`;
+    return `${C.onMap} ${what} lie around the map: pick them up by walking over them, then leave by any edge. ${collectNeeded()} of them earn the full reward, and any more come home as materials to sell. Enemies roam the area; kills add nothing, but their loot comes home if you drive them all off.`;
   },
   // The party comes in from its side; the bundles lie all over the map, away from the party; the enemies roam the far
   // two-thirds of it, unaware of the party.
@@ -139,8 +139,8 @@ const COLLECT: Objective = {
     const extra = Math.round(completion * C.onMap) - collectNeeded();
     if (extra <= 0) return [];
     const r = resourceOf(q);
-    const value = Math.max(LOOT.value.junkMin, Math.round((C.extraValue * q.reward) / collectNeeded()));
-    return Array.from({ length: extra }, () => makeLoot('junk', r.item, value, `resource:${r.id}`));
+    const value = Math.max(LOOT.value.materialMin, Math.round((C.extraValue * q.reward) / collectNeeded()));
+    return Array.from({ length: extra }, () => makeLoot('material', r.item, value, `resource:${r.id}`));
   },
 };
 

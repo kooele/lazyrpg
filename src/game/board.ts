@@ -74,8 +74,8 @@ export const questRewardBase = (q: QuestLike) =>
   questUnits(q) * strengthPerUnit(q) ** S.rewardExponent * (q.type ? GUILD.questTypes.rewardScale[q.type] ?? 1 : 1);
 
 /**
- * Strength per enemy of a type at a level (its usual group alone, at a level within its range): what its trophy and
- * junk item are worth (loot.ts).
+ * Strength per enemy of a type at a level (its usual group alone, at a level within its range): what its drop or
+ * bounty is worth (loot.ts).
  */
 export function typeStrengthPerUnit(type: string, level: number): number {
   const d = ENEMIES[type];
