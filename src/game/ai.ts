@@ -668,6 +668,14 @@ function planMove(battle: Battle, u: Unit): AiPlan {
     return { moveTo: tiles.reduce((a, b) => (rank(b) < rank(a) ? b : a)) };
   }
 
+  // A raider with no one near heads for the village (and stays there to plunder), attacking on the way if it can.
+  if (raidsOn(battle, u)) {
+    if (battle.village.has(key(u.x, u.y))) return { moveTo: { x: u.x, y: u.y } };
+    const field = villageField(battle);
+    const rank = (t: Point) => (field.get(key(t.x, t.y)) ?? Infinity) + hazard(t) / (u.stats.health * 0.05);
+    return { moveTo: tiles.reduce((a, b) => (rank(b) < rank(a) ? b : a), { x: u.x, y: u.y } as Point) };
+  }
+
   const best = attackPlan(battle, u, tiles, reach, danger, care);
   if (best) return best.plan;
 
@@ -951,6 +959,47 @@ export function withinLeash(u: Unit, t: Point): boolean {
   if (u.posture !== 'defend' || !u.post) return true;
   const d = dist(t, u.post);
   return d <= DEFEND_LEASH + EPS || d <= dist(u, u.post) + EPS;
+}
+
+/** A raider (posture 'raid') fights as usual once a party member it knows of is within this many tiles. */
+export const RAID_ENGAGE = 3;
+
+/**
+ * Does a raider go for the village this turn (rather than fight)? Not when it's engaged, running for its life, or
+ * knows of a party member within RAID_ENGAGE tiles.
+ */
+export function raidsOn(battle: Battle, u: Unit): boolean {
+  if (u.posture !== 'raid' || !battle.village.size || u.engagedWith || wantsToFlee(battle, u)) return false;
+  if (battle.plundered >= 1 - EPS) return false; // nothing left to take: turn on the party
+  return !battle.knownFoes(u).some((f) => dist(f.at, u) <= RAID_ENGAGE + EPS);
+}
+
+/** Walking distance (tiles, ignoring units; a barricade counts as its Movement cost in tiles) to the village. */
+function villageField(battle: Battle): Map<string, number> {
+  const out = new Map<string, number>();
+  const open: { p: Point; c: number }[] = [];
+  for (const k of battle.village) {
+    out.set(k, 0);
+    const [x, y] = k.split(',').map(Number);
+    open.push({ p: { x, y }, c: 0 });
+  }
+  // Dijkstra outward from the village (the map is small: a sort per step is fine).
+  while (open.length) {
+    open.sort((a, b) => a.c - b.c);
+    const { p, c } = open.shift()!;
+    if (c > (out.get(key(p.x, p.y)) ?? Infinity)) continue;
+    for (const step of DIRS) {
+      const n = { x: p.x + step.x, y: p.y + step.y };
+      if (!passable(battle.map, n.x, n.y)) continue;
+      // Leaving tile p for the village side costs what p does to enter.
+      const nc = c + (TERRAIN[battle.map.tiles[p.y][p.x]].moveCost ?? MOVEMENT_PER_TILE) / MOVEMENT_PER_TILE;
+      if (nc < (out.get(key(n.x, n.y)) ?? Infinity)) {
+        out.set(key(n.x, n.y), nc);
+        open.push({ p: n, c: nc });
+      }
+    }
+  }
+  return out;
 }
 
 export function runAiTurn(battle: Battle, u: Unit): void {

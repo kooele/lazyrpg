@@ -101,9 +101,10 @@ export interface Unit {
    * Enemy stance. 'idle': stays at its post (a camp); 'wander': roams between random waypoints at half speed
    * (ai.ts wanderStep). Either way, until it's alerted: it sees a party member, is hurt, or hears an ally shout. Then
    * it fights as usual ('hunt'). 'defend' (Assault): holds its post (within DEFEND_LEASH tiles) until it makes contact
-   * with the party, then fights as usual, and goes back to its post once it loses contact (ai.ts). Missing = hunt.
+   * with the party, then fights as usual, and goes back to its post once it loses contact (ai.ts). 'raid' (Defense):
+   * heads for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). Missing = hunt.
    */
-  posture?: 'idle' | 'wander' | 'hunt' | 'defend';
+  posture?: 'idle' | 'wander' | 'hunt' | 'defend' | 'raid';
   /** A defender's post (posture 'defend'), and the posts behind it, in the order it falls back to them. */
   post?: Point;
   fallbackPosts?: Point[];
@@ -139,6 +140,12 @@ export interface BattleOptions {
   bundles?: readonly Point[];
   /** Track the tiles the party has seen (Explore): Battle.explored, out of Battle.explorable. */
   explore?: boolean;
+  /**
+   * Defense: the village's tiles, and what each raider standing on one carries off at the end of a round while no
+   * party member stands on one (a share of the village, 0-1; see Battle.plundered).
+   */
+  village?: readonly Point[];
+  plunderPerRaider?: number;
 }
 
 /** Calm enemies (idle or wandering) haven't been alerted yet. */
@@ -165,6 +172,8 @@ export type BattleEvent =
   | { type: 'surrender'; target: string }
   /** An idle enemy was alerted (it saw the party, was hurt, or heard a shout): it fights from now on. */
   | { type: 'alert'; target: string; why: 'spotted' | 'hurt' | 'shout' }
+  /** Defense: raiders in the village carried off `amount` of it at the end of the round (none of the party was there). */
+  | { type: 'plunder'; raiders: string[]; amount: number; left: number }
   | { type: 'mode'; target: string; name: string }
   /** A toggle (Arcane Weapon) switched on or off; `reason` says why it went off on its own. */
   | { type: 'toggle'; target: string; name: string; on: boolean; reason?: 'mana' | 'health' | 'turn' }
@@ -420,11 +429,15 @@ export class Battle {
    */
   readonly explorable = new Set<string>();
   readonly explored = new Set<string>();
+  /** Defense: the village's tiles, and how much of it (0-1) raiders have carried off. */
+  readonly village = new Set<string>();
+  plundered = 0;
 
   constructor(readonly map: BattleMap, units: Unit[], readonly rng: Rng, readonly rules: StatConfig = STAT_CONFIG, readonly options: BattleOptions = {}) {
     this.units = units;
     for (const p of options.bundles ?? []) this.bundles.add(key(p.x, p.y));
     this.bundleCount = this.bundles.size;
+    for (const p of options.village ?? []) this.village.add(key(p.x, p.y));
     const start = units.find((u) => u.team === 'player');
     if (options.explore && start) {
       for (const k of reachableTiles(map, start)) this.explorable.add(k);
@@ -1914,16 +1927,17 @@ export class Battle {
       physical: (part.pAtk ?? 0) * this.stat(attacker, 'pAtk') + (part.def ?? 0) * this.stat(attacker, 'defense') + (part.missingHp ?? 0) * (target.stats.health - target.hp),
       magical: (part.mAtk ?? 0) * this.stat(attacker, 'mAtk') + (part.flatMagical ?? 0),
     };
-    const cover = projectile ? 1 - this.coverFrom(target) : 1;
+    const cover = 1 - this.coverFrom(target, projectile);
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
       type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0)) * cover)),
     }));
     return out.length ? out : [{ type: 'physical', amount: 1 }];
   }
 
-  /** Damage reduction (0-1) from projectiles for a unit on its tile: forest shelters it. */
-  coverFrom(target: Unit): number {
-    return TERRAIN[this.map.tiles[target.y][target.x]].projectileCover;
+  /** Damage reduction (0-1) for a unit on its tile: forest shelters it from projectiles, a barricade from everything. */
+  coverFrom(target: Unit, projectile = true): number {
+    const t = TERRAIN[this.map.tiles[target.y][target.x]];
+    return projectile ? t.projectileCover : t.meleeCover;
   }
 
   /**
@@ -3017,8 +3031,29 @@ export class Battle {
       for (const z of this.zonesAt(u)) events.push(...this.zoneHit(z, u, z.def.endTurnHits));
     }
     const next: Team = this.phase === 'player' ? 'enemy' : 'player';
-    if (next === 'player') this.round += 1;
+    if (next === 'player') {
+      events.push(...this.plunder());
+      this.round += 1;
+    }
     return [...events, ...this.beginPhase(next)];
+  }
+
+  /** Is a party member standing in the village (Defense)? Then nothing is plundered. */
+  villageHeld(): boolean {
+    return this.living('player').some((u) => this.village.has(key(u.x, u.y)));
+  }
+
+  /**
+   * End of a round (Defense): with no party member in the village, every raider standing in it carries off
+   * options.plunderPerRaider of it.
+   */
+  private plunder(): BattleEvent[] {
+    if (!this.village.size || this.villageHeld()) return [];
+    const raiders = this.living('enemy').filter((u) => this.village.has(key(u.x, u.y)));
+    if (!raiders.length || this.plundered >= 1) return [];
+    const amount = Math.min(1 - this.plundered, raiders.length * (this.options.plunderPerRaider ?? 0.1));
+    this.plundered += amount;
+    return [{ type: 'plunder', raiders: raiders.map((u) => u.uid), amount, left: 1 - this.plundered }];
   }
 }
 

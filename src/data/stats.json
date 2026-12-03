@@ -49,10 +49,11 @@
   "_forestProjectileReduction": "A unit standing in forest takes this much less damage from projectiles (skills tagged projectile or indirect: arrows, bolts, spells you shoot). 0.2 = 20% less.",
 
   "movementCosts": {
-    "_comment": "Movement points to enter one tile. Movement 16 = 4 grass tiles. The grass cost also converts Movement into tiles for Movement-scaled skills (Charge).",
+    "_comment": "Movement points to enter one tile (barricade: a village fence or palisade, in Defense). Movement 16 = 4 grass tiles. The grass cost also converts Movement into tiles for Movement-scaled skills (Charge).",
     "grass": 4,
     "forest": 6,
-    "river": 8
+    "river": 8,
+    "barricade": 12
   },
 
   "diagonalMoveCost": 1.414,

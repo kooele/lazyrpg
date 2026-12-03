@@ -1,23 +1,32 @@
 import { STAT_CONFIG } from '../data/stats';
 import type { Rng } from './character';
 
-/** Field terrain, and a hideout's (Assault): ground to walk on (it costs what grass does) and walls. */
-export type Terrain = 'grass' | 'forest' | 'river' | 'rock' | 'water' | 'floor' | 'wall';
+/**
+ * Field terrain, a hideout's (Assault: ground to walk on, costing what grass does, and walls) and a village's (Defense:
+ * buildings, which block like rock, and barricades, fences and palisades that are slow to climb and give cover).
+ */
+export type Terrain = 'grass' | 'forest' | 'river' | 'rock' | 'water' | 'floor' | 'wall' | 'building' | 'barricade';
 
 const COSTS = STAT_CONFIG.movementCosts;
 
 /**
  * moveCost = Movement points to enter the tile (null = impassable). Costs come from stats.json.
- * projectileCover = damage reduction (0-1) from projectiles for a unit standing there (forest).
+ * projectileCover = damage reduction (0-1) from projectiles for a unit standing there (forest, barricade);
+ * meleeCover = the same from every other hit (barricade).
  */
-export const TERRAIN: Record<Terrain, { name: string; moveCost: number | null; projectileCover: number; blocksSight: boolean; color: number }> = {
-  grass: { name: 'Grass', moveCost: COSTS.grass, projectileCover: 0, blocksSight: false, color: 0x4f7a3a },
-  forest: { name: 'Forest', moveCost: COSTS.forest, projectileCover: STAT_CONFIG.forestProjectileReduction, blocksSight: false, color: 0x2f5a2c },
-  river: { name: 'River', moveCost: COSTS.river, projectileCover: 0, blocksSight: false, color: 0x3f7fb8 },
-  rock: { name: 'Rock', moveCost: null, projectileCover: 0, blocksSight: true, color: 0x6b6b72 },
-  water: { name: 'Deep Water', moveCost: null, projectileCover: 0, blocksSight: false, color: 0x24508a },
-  floor: { name: 'Ground', moveCost: COSTS.grass, projectileCover: 0, blocksSight: false, color: 0x6e5c45 },
-  wall: { name: 'Wall', moveCost: null, projectileCover: 0, blocksSight: true, color: 0x2e2a26 },
+/** A barricade's damage reduction for a unit standing on it: from projectiles, and from every other hit. */
+export const BARRICADE_COVER = { projectile: 0.3, melee: 0.15 };
+
+export const TERRAIN: Record<Terrain, { name: string; moveCost: number | null; projectileCover: number; meleeCover: number; blocksSight: boolean; color: number }> = {
+  grass: { name: 'Grass', moveCost: COSTS.grass, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x4f7a3a },
+  forest: { name: 'Forest', moveCost: COSTS.forest, projectileCover: STAT_CONFIG.forestProjectileReduction, meleeCover: 0, blocksSight: false, color: 0x2f5a2c },
+  river: { name: 'River', moveCost: COSTS.river, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x3f7fb8 },
+  rock: { name: 'Rock', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: true, color: 0x6b6b72 },
+  water: { name: 'Deep Water', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x24508a },
+  floor: { name: 'Ground', moveCost: COSTS.grass, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x6e5c45 },
+  wall: { name: 'Wall', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: true, color: 0x2e2a26 },
+  building: { name: 'Building', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: true, color: 0x8a5a3c },
+  barricade: { name: 'Barricade', moveCost: COSTS.barricade, projectileCover: BARRICADE_COVER.projectile, meleeCover: BARRICADE_COVER.melee, blocksSight: false, color: 0xa08050 },
 };
 
 /** Movement points that make one "tile" of reach (the grass cost). */
@@ -40,6 +49,8 @@ export interface BattleMap {
   tiles: Terrain[][];
   /** The side the party came in from; the enemy starts on the opposite one. Missing = W (the left edge). */
   entry?: Side;
+  /** Defense: the village's tiles (its yard and fields, inside the fence), which raiders plunder. */
+  village?: Point[];
 }
 
 /** The side the party came in from (W on maps made before sides existed). */
@@ -204,6 +215,76 @@ export function generateMap(rng: Rng, width = STAT_CONFIG.map.width, height = ST
     }
   }
   return { width, height, tiles, entry };
+}
+
+/**
+ * A village to defend (Defense): a `size` x `size` field (forest and the odd rock, kept back from the middle) with a
+ * farm in the centre: a fence (barricade) round a yard of about 8x8 tiles, with a 2-tile gap in the middle of each
+ * side and the odd broken stretch, and 2-4 buildings inside. The village is the fenced yard's open tiles. Every
+ * passable tile is connected.
+ */
+export function generateVillageMap(rng: Rng, size: number): BattleMap {
+  const lo = Math.floor(size / 2) - 4;
+  const hi = lo + 7;
+  const inRing = (x: number, y: number) => x >= lo && x <= hi && y >= lo && y <= hi;
+  const nearRing = (x: number, y: number) => x >= lo - 2 && x <= hi + 2 && y >= lo - 2 && y <= hi + 2;
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const tiles: Terrain[][] = Array.from({ length: size }, () => Array<Terrain>(size).fill('grass'));
+    // The countryside: woods and rocks, kept clear of the village and its approaches.
+    const density = (size * size) / (12 * 9);
+    const place = (terrain: Terrain, clusters: number, len: number) => {
+      for (let c = 0; c < clusters; c++) {
+        let x = Math.floor(rng() * size);
+        let y = Math.floor(rng() * size);
+        for (let i = 0; i < len; i++) {
+          if (x >= 0 && y >= 0 && x < size && y < size && !nearRing(x, y)) tiles[y][x] = terrain;
+          const d = DIRS[Math.floor(rng() * 4)];
+          x += d.x;
+          y += d.y;
+        }
+      }
+    };
+    place('forest', Math.max(1, Math.round(4 * density)), 5);
+    place('rock', Math.max(1, Math.round(2 * density)), 3);
+    // The fence, with a gap in the middle of each side (shifted a little) and the odd broken stretch.
+    const gaps = new Set<string>();
+    for (let side = 0; side < 4; side++) {
+      const at = lo + 3 + Math.floor(rng() * 2);
+      for (const t of [at, at + 1]) {
+        const p = side === 0 ? { x: t, y: lo } : side === 1 ? { x: t, y: hi } : side === 2 ? { x: lo, y: t } : { x: hi, y: t };
+        gaps.add(key(p.x, p.y));
+      }
+    }
+    for (let y = lo; y <= hi; y++) for (let x = lo; x <= hi; x++) {
+      const ring = x === lo || x === hi || y === lo || y === hi;
+      if (ring && !gaps.has(key(x, y)) && rng() > 0.1) tiles[y][x] = 'barricade';
+    }
+    // Buildings: 2-4 of them, 2x2 or 2x3, inside the fence with a tile of yard round each.
+    const want = 2 + Math.floor(rng() * 3);
+    const built: { x: number; y: number; w: number; h: number }[] = [];
+    for (let tries = 0; tries < 60 && built.length < want; tries++) {
+      const w = 2 + Math.floor(rng() * 2);
+      const h = 2 + (w === 2 ? Math.floor(rng() * 2) : 0);
+      const x = lo + 1 + Math.floor(rng() * (hi - lo - w));
+      const y = lo + 1 + Math.floor(rng() * (hi - lo - h));
+      if (x + w > hi || y + h > hi) continue;
+      if (built.some((b) => x < b.x + b.w + 1 && b.x < x + w + 1 && y < b.y + b.h + 1 && b.y < y + h + 1)) continue;
+      built.push({ x, y, w, h });
+    }
+    for (const b of built) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) tiles[y][x] = 'building';
+    const map: BattleMap = { width: size, height: size, tiles };
+    let total = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (passable(map, x, y)) total++;
+    if (!passable(map, 0, 0) || reachableTiles(map, { x: 0, y: 0 }).size !== total) continue;
+    const village: Point[] = [];
+    for (let y = lo + 1; y < hi; y++) for (let x = lo + 1; x < hi; x++) if (inRing(x, y) && tiles[y][x] === 'grass') village.push({ x, y });
+    return { ...map, village };
+  }
+  // Fallback: an open field with an unfenced yard in the middle.
+  const tiles = Array.from({ length: size }, () => Array<Terrain>(size).fill('grass'));
+  const village: Point[] = [];
+  for (let y = lo + 1; y < hi; y++) for (let x = lo + 1; x < hi; x++) village.push({ x, y });
+  return { width: size, height: size, tiles, village };
 }
 
 /**

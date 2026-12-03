@@ -552,6 +552,10 @@ export class BattleScene extends Phaser.Scene {
         }
       }
     }
+    for (const k of b.village) {
+      const [x, y] = k.split(',').map(Number);
+      g.fillStyle(0xffd166, 0.35).fillRect(ox + x * s, oy + y * s, s, s);
+    }
     for (const k of this.shownBundles) {
       const [x, y] = k.split(',').map(Number);
       g.fillStyle(0xffd166, 1).fillRect(ox + x * s + s / 4, oy + y * s + s / 4, s / 2, s / 2);
@@ -596,6 +600,8 @@ export class BattleScene extends Phaser.Scene {
         if ((x + y) % 2 === 0) g.fillStyle(0xffffff, 0.025).fillRect(px, py, TILE, TILE);
       }
     }
+    // Defense: the village's tiles, faintly gilded.
+    for (const p of map.village ?? []) g.fillStyle(0xffd166, 0.12).fillRect(MAP_X + p.x * TILE, MAP_Y + p.y * TILE, TILE, TILE);
     // Where the party can leave the map: a faint light rim on the outer side of each exit tile.
     if (this.battle.options.partyCanExit) {
       for (let y = 0; y < map.height; y++) {
@@ -1722,8 +1728,9 @@ export class BattleScene extends Phaser.Scene {
     const b = this.battle;
     const target = b.unitAt(tile.x, tile.y);
     const terrain = TERRAIN[b.map.tiles[tile.y][tile.x]];
-    let info = `${terrain.name}${terrain.moveCost === null ? ' (impassable)' : ` (move cost ${terrain.moveCost}, ${moveText(stepCost(terrain.moveCost, true))} diagonally${terrain.projectileCover ? `, -${Math.round(terrain.projectileCover * 100)}% damage from projectiles` : ''})`}${terrain.blocksSight ? ', Blocks Sight' : ''}`;
+    let info = `${terrain.name}${terrain.moveCost === null ? ' (impassable)' : ` (move cost ${terrain.moveCost}, ${moveText(stepCost(terrain.moveCost, true))} diagonally${terrain.meleeCover ? `, -${Math.round(terrain.projectileCover * 100)}% damage from projectiles and -${Math.round(terrain.meleeCover * 100)}% from other hits` : terrain.projectileCover ? `, -${Math.round(terrain.projectileCover * 100)}% damage from projectiles` : ''})`}${terrain.blocksSight ? ', Blocks Sight' : ''}`;
     const shown = target && b.canSee('player', target) ? target : undefined;
+    if (b.village.has(key(tile.x, tile.y))) info += '\nThe village: while none of the party stands in it, raiders here plunder it.';
     if (b.options.partyCanExit && b.canExitAt(tile) && terrain.moveCost !== null) info += b.options.exits ? '\nThe way out: party members can leave the area from here.' : '\nMap edge: party members can leave the area from here.';
     if (shown) info = `${shown.character.name} — Lv ${shown.character.level}`;
     const u = this.selected;
@@ -2146,6 +2153,13 @@ export class BattleScene extends Phaser.Scene {
       summary.push(`${e.name} fails (${e.status})`);
       return;
     }
+    if (e.type === 'plunder') {
+      for (const uid of e.raiders) this.floatText(this.battle.unit(uid), 'Plunders', '#ff8a5c', index * 120);
+      const n = e.raiders.length;
+      summary.push(`${n === 1 ? 'a raider plunders' : `${n} raiders plunder`} the village (-${Math.round(e.amount * 100)}%, ${Math.round(e.left * 100)}% left)`);
+      this.renderTopBar();
+      return;
+    }
     if (e.type === 'alert') {
       const t = this.battle.unit(e.target);
       this.floatText(t, e.why === 'shout' ? 'Hears the Alarm' : 'Alerted!', '#ffe066', index * 120);
@@ -2315,7 +2329,7 @@ export class BattleScene extends Phaser.Scene {
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
       const state = requireState();
       resolveQuest(state, outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length },
-        this.battle.round, this.objective!.completion(this.battle));
+        this.battle.round, this.objective!.finalCompletion?.(this.battle, outcome) ?? this.objective!.completion(this.battle));
       markDirty();
       // The short version here; the full report waits at the city gate.
       const r = state.questReport!;

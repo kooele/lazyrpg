@@ -276,6 +276,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const title = resource ? `Gather ${resource.name} at ${place}`
     : type === 'explore' ? `Survey ${place}`
       : type === 'assault' ? `${lair === 'Crypt' ? 'Cleanse' : 'Clear'} the ${main.name} ${lair} at ${place}`
+        : type === 'defense' ? `Defend the Village at ${place}`
         : `${main.questTitle} at ${place}`;
   const names = foes.map((t) => `${ENEMIES[t].name.replace(/f$/, 've')}s (Lv ${stage})`);
   const group = groupLabel({ stage, count, foes });
@@ -283,7 +284,9 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const who = names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' and ');
   const what = resource
     ? `Bring back ${collectNeeded()} ${itemsName(resource, collectNeeded()).toLowerCase()} from ${place} (${GUILD.questTypes.collect.onMap} are out there; keep any extras). ${who} roam the area.${size}`
-    : type === 'assault'
+    : type === 'defense'
+      ? `${who} are coming to raid the village at ${place}, from three sides. Hold it: while none of you stands in it, every raider inside carries off ${Math.round(GUILD.questTypes.defense.plunderPerRaider * 100)}% of it.${size}`
+      : type === 'assault'
       ? `Clear out the ${main.name.toLowerCase()} ${lair.toLowerCase()} at ${place}: ${who} hold it. The entrance is the only way in or out.${size}`
       : type === 'explore'
       ? `Map ${place} for the guild: see ${Math.round(GUILD.questTypes.fullAt.explore * 100)}% of the area. ${who} roam it in groups.${size}`

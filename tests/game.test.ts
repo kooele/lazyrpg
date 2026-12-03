@@ -8,12 +8,12 @@ import { classic } from './classic';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
-import { DEFEND_LEASH, WANDER_PACE, bestAction, defenderLeashed, inContact, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
+import { DEFEND_LEASH, RAID_ENGAGE, WANDER_PACE, bestAction, defenderLeashed, inContact, raidsOn, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
 import { Battle, bundleTiles, campTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
-import { OPPOSITE, SIDES, depthOf, dist, generateHideoutMap, generateMap, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
+import { BARRICADE_COVER, OPPOSITE, SIDES, depthOf, dist, generateHideoutMap, generateMap, generateVillageMap, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
 import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game/save';
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
@@ -3337,6 +3337,116 @@ describe('Assault: the hideout, its posts and defenders', () => {
     expect(setup.party).toHaveLength(4);
     for (const p of setup.party) expect(depthOf(map, 'E', p)).toBeLessThanOrEqual(2);
     expect(setup.traits!.every((t) => t.post)).toBe(true);
+  });
+});
+
+describe('Defense: the village, raiders and plunder', () => {
+  it('a village map: a fenced yard in the middle with a gap on each side, 2-4 buildings, everything connected', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const map = generateVillageMap(makeRng(seed), 18);
+      expect([map.width, map.height]).toEqual([18, 18]);
+      const village = map.village!;
+      expect(village.length).toBeGreaterThan(12);
+      for (const p of village) {
+        expect(map.tiles[p.y][p.x]).toBe('grass');
+        expect(Math.abs(p.x - 8.5)).toBeLessThan(4);
+        expect(Math.abs(p.y - 8.5)).toBeLessThan(4);
+      }
+      const count = (t: Terrain) => map.tiles.flat().filter((x) => x === t).length;
+      expect(count('barricade')).toBeGreaterThan(12);
+      expect(count('building')).toBeGreaterThanOrEqual(8);
+      let total = 0;
+      for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) if (passable(map, x, y)) total++;
+      expect(reachableTiles(map, village[0]).size).toBe(total);
+    }
+  });
+
+  const field = (raiderAt: Point, heroAt: Point) => {
+    const map = openMap(18, 18);
+    const village: Point[] = [];
+    for (let y = 7; y <= 10; y++) for (let x = 7; x <= 10; x++) village.push({ x, y });
+    const h = makeUnit(hero('sword_shield'), 'player', heroAt);
+    const r = makeUnit(hero('sword_shield', [], 'R'), 'enemy', raiderAt);
+    r.posture = 'raid';
+    const battle = new Battle(map, [h, r], makeRng(1), STAT_CONFIG, { partyCanExit: true, village, plunderPerRaider: 0.1 });
+    return { battle, h, r };
+  };
+
+  it('raiders in the village plunder it at the end of each round, but only while no party member stands in it', () => {
+    const { battle, h, r } = field({ x: 8, y: 8 }, { x: 9, y: 9 });
+    expect(battle.villageHeld()).toBe(true);
+    battle.wait(h);
+    battle.endPhase();
+    battle.wait(r);
+    expect(battle.endPhase().some((e) => e.type === 'plunder')).toBe(false);
+    expect(battle.plundered).toBe(0);
+    // The hero steps out: the raider plunders.
+    Object.assign(h, { x: 1, y: 1 });
+    battle.wait(h);
+    battle.endPhase();
+    battle.wait(r);
+    const ev = battle.endPhase().find((e) => e.type === 'plunder');
+    expect(ev).toMatchObject({ type: 'plunder', raiders: [r.uid], amount: 0.1 });
+    expect(battle.plundered).toBeCloseTo(0.1);
+    expect(OBJECTIVES.defense.completion(battle)).toBeCloseTo(0.9);
+    expect(OBJECTIVES.defense.status(battle)).toBe('Village 90% · undefended');
+  });
+
+  it('a raider heads for the village until a party member comes near, then fights', () => {
+    const { battle, h, r } = field({ x: 1, y: 8 }, { x: 16, y: 16 });
+    battle.wait(h);
+    battle.endPhase();
+    expect(raidsOn(battle, r)).toBe(true);
+    const before = Math.min(...[...battle.village].map((k) => k.split(',').map(Number)).map(([x, y]) => dist(r, { x, y })));
+    runAiTurn(battle, r);
+    const after = Math.min(...[...battle.village].map((k) => k.split(',').map(Number)).map(([x, y]) => dist(r, { x, y })));
+    expect(after).toBeLessThan(before);
+    // A party member within reach: it fights instead.
+    Object.assign(h, { x: r.x + RAID_ENGAGE - 1, y: r.y });
+    battle.updateSightings();
+    expect(raidsOn(battle, r)).toBe(false);
+    // With the village plundered bare, it turns on the party wherever it is.
+    Object.assign(h, { x: 16, y: 16 });
+    battle.updateSightings();
+    expect(raidsOn(battle, r)).toBe(true);
+    battle.plundered = 1;
+    expect(raidsOn(battle, r)).toBe(false);
+  });
+
+  it('scoring: what is left of the village; leaving or falling loses it unless every raider left is running', () => {
+    const { battle, r } = field({ x: 8, y: 8 }, { x: 9, y: 9 });
+    battle.plundered = 0.3;
+    const o = OBJECTIVES.defense;
+    expect(o.fullAt).toBe(1);
+    expect(o.finalCompletion!(battle, 'left')).toBe(0);
+    expect(o.finalCompletion!(battle, 'defeat')).toBe(0);
+    r.alive = false;
+    expect(o.finalCompletion!(battle, 'victory')).toBeCloseTo(0.7);
+    expect(o.finalCompletion!(battle, 'left')).toBeCloseTo(0.7); // nobody left to plunder
+  });
+
+  it('setup: the party in the village, the raiders from three sides; barricades give cover', () => {
+    const o = OBJECTIVES.defense;
+    const map = o.makeMap!(makeRng(4), 'W');
+    const setup = o.setup(map, 4, 9, makeRng(2));
+    expect(setup.posture).toBe('raid');
+    const village = new Set(map.village!.map((p) => key(p.x, p.y)));
+    for (const p of setup.party) expect(village.has(key(p.x, p.y))).toBe(true);
+    expect(setup.foes).toHaveLength(9);
+    const sideOf = (p: Point) => (p.x <= 2 ? 'W' : p.x >= 15 ? 'E' : p.y <= 2 ? 'N' : p.y >= 15 ? 'S' : '?');
+    expect(new Set(setup.foes.map(sideOf)).size).toBe(3);
+    expect(setup.foes.some((p) => sideOf(p) === '?')).toBe(false);
+    // Cover on a barricade.
+    const m = openMap(6, 3);
+    m.tiles[1][3] = 'barricade';
+    const a = makeUnit(hero('sword_shield'), 'player', { x: 2, y: 1 });
+    const t = makeUnit(hero('sword_shield', [], 'T'), 'enemy', { x: 3, y: 1 });
+    const b = new Battle(m, [a, t], makeRng(1));
+    expect(b.coverFrom(t, true)).toBe(BARRICADE_COVER.projectile);
+    expect(b.coverFrom(t, false)).toBe(BARRICADE_COVER.melee);
+    const q = makeQuest('B', 1, makeRng(2), false, 'defense');
+    expect(q.title).toMatch(/^Defend the Village at /);
+    expect(GUILD.questTypes.weights.D.defense).toBe(0);
   });
 });
 

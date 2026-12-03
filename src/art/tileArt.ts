@@ -63,6 +63,47 @@ export function drawTerrainTile(g: G, terrain: Terrain, px: number, py: number, 
     case 'wall':
       wall(g, px, py, size, k, r, at);
       break;
+    case 'building':
+      building(g, px, py, size, k, r);
+      break;
+    case 'barricade':
+      grass(g, px, py, size, k, r, at);
+      barricade(g, k, r, at);
+      break;
+  }
+}
+
+/** A village building seen from above: a thatched or shingled roof with its ridge, and a darker eave. */
+function building(g: G, px: number, py: number, size: number, k: number, r: () => number): void {
+  const roof = [0x9a5b3a, 0x8a6a3a, 0x7a4a34][Math.floor(r() * 3)];
+  g.fillStyle(shade(roof, -0.35)).fillRect(px, py, size, size);
+  g.fillStyle(roof).fillRect(px + 2 * k, py + 2 * k, size - 4 * k, size - 4 * k);
+  // Rows of shingles.
+  for (let row = 0; row < 6; row++) {
+    const y = py + (5 + row * 8.5) * k;
+    g.fillStyle(shade(roof, row % 2 ? -0.1 : 0.06), 0.9).fillRect(px + 3 * k, y, size - 6 * k, 4 * k);
+  }
+  // The ridge along the middle.
+  g.fillStyle(shade(roof, -0.25)).fillRect(px + 2 * k, py + size / 2 - 2 * k, size - 4 * k, 4 * k);
+  g.fillStyle(shade(roof, 0.2), 0.7).fillRect(px + 2 * k, py + size / 2 - 2 * k, size - 4 * k, 1.2 * k);
+}
+
+/** A fence or palisade: sharpened posts with two rails, casting a short shadow. */
+function barricade(g: G, k: number, r: () => number, at: At): void {
+  const [sx, sy] = at(4, 34);
+  g.fillStyle(0x1b2a12, 0.35).fillRect(sx, sy, 48 * k, 8 * k);
+  for (let i = 0; i < 5; i++) {
+    const x = 6 + i * 11 + (r() - 0.5) * 2;
+    const [bx, by] = at(x, 38);
+    const h = (24 + r() * 6) * k;
+    g.fillStyle(0x6b4a2a).fillRect(bx - 2.5 * k, by - h, 5 * k, h);
+    g.fillStyle(0x8a6638).fillRect(bx - 2.5 * k, by - h, 2 * k, h);
+    g.fillStyle(0x6b4a2a).fillTriangle(bx - 2.5 * k, by - h, bx + 2.5 * k, by - h, bx, by - h - 4 * k);
+  }
+  for (const v of [20, 31]) {
+    const [rx, ry] = at(3, v);
+    g.fillStyle(0x5a3d22).fillRect(rx, ry, 50 * k, 3 * k);
+    g.fillStyle(0x9a7444, 0.8).fillRect(rx, ry, 50 * k, 1 * k);
   }
 }
 

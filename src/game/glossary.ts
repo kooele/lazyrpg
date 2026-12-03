@@ -124,8 +124,9 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `A member who quits on you (Morale 0, or a contract member's relationship 0) costs ${G.ranks.quitRenownPerLevel} renown per level. Releasing a contract member yourself doesn't (firing a Party Member does: see Party Members).\n\n`
     + `A failed quest still gives XP for the share of the reward it earned, but loot only comes from a won battle.`);
   add('Quests & Ranks', 'Quest Types',
-    `Every quest has a type, shown on its card (hover it for the details), and the battle's top bar tracks its objective:\n\n`
-    + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${o.goal()}`).join('\n'));
+    `Every quest has a type, shown on its card (hover it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
+    + Object.values(OBJECTIVES).map((o) => `• ${o.name} (full reward at ${pct(o.fullAt)})`).join('\n'));
+  for (const o of Object.values(OBJECTIVES)) add('Quests & Ranks', o.name, o.goal());
   add('Quests & Ranks', 'Quest Completion',
     `When a quest's battle ends, however it ends, the quest is scored from 0 to 100% done (see Quest Types), and pays that share of the full reward, up to its full mark: ${Object.values(OBJECTIVES).map((o) => `${o.name} ${pct(o.fullAt)}`).join(', ')}.\n\n`
     + `Below the full mark the gold, renown and XP shrink in proportion (Subjugation at 60% done: 75% of the reward). Below ${pct(G.questTypes.failBelow)} of the reward the quest fails (see Failure and Deaths). If the whole party falls, the quest is scored the same way: enemies still on the map count as escaped.\n\n`

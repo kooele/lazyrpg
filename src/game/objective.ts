@@ -8,7 +8,9 @@ import type { Character, LootItem, Quest, QuestType } from '../data/types';
 import { bundleTiles, campTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
 import { allSkills, type Rng } from './character';
 import { makeLoot } from './inventory';
-import { depthFrom, depthOf, dist, fromSide, generateHideoutMap, key, passable, type BattleMap, type Point, type Side } from './grid';
+import { SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
+import { STAT_CONFIG } from '../data/stats';
+import { wantsToFlee } from './ai';
 
 /** Where everyone starts, and the battle's rules. */
 export interface QuestSetup {
@@ -35,8 +37,10 @@ export interface Objective {
   makeMap?(rng: Rng, entry: Side): BattleMap;
   /** Where everyone starts. `foes` (the enemies, as many as foeCount) lets it place them by what they are. */
   setup(map: BattleMap, partyCount: number, foeCount: number, rng: Rng, foes?: Character[]): QuestSetup;
-  /** 0-1: how much of the quest is done now (scored this way when the battle ends, however it ends). */
+  /** 0-1: how much of the quest is done now (scored this way when the battle ends, unless finalCompletion says else). */
   completion(b: Battle): number;
+  /** How the quest is scored when the battle ends this way, if not by completion (Defense: a lost village). */
+  finalCompletion?(b: Battle, outcome: 'victory' | 'left' | 'defeat'): number;
   /**
    * Is there nothing left to do on the map? With no enemy left the battle is won, but it only ends once this holds
    * (until then the party keeps going with no enemy turns, or leaves now).
@@ -277,7 +281,58 @@ const ASSAULT: Objective = {
   },
 };
 
-export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION, collect: COLLECT, explore: EXPLORE, assault: ASSAULT };
+const DEFENSE: Objective = {
+  type: 'defense',
+  name: 'Defense',
+  get fullAt() {
+    return GUILD.questTypes.fullAt.defense;
+  },
+  goal() {
+    return `Hold the village against a raid from three sides. At the end of each round, while none of you stands in the village, every raider in it carries off ${pct(GUILD.questTypes.defense.plunderPerRaider)} of it; what's left is your share of the reward. Leaving early, or falling, loses the village, unless every raider left is already running.`;
+  },
+  makeMap(rng) {
+    return generateVillageMap(rng, STAT_CONFIG.map.width);
+  },
+  // The party starts in the village; the raiders come in one wave, split across three sides.
+  setup(map, partyCount, foeCount, rng) {
+    const village = map.village ?? [];
+    const mid = { x: (map.width - 1) / 2, y: (map.height - 1) / 2 };
+    const party = [...village].sort((a, b) => dist(a, mid) - dist(b, mid) || a.y - b.y || a.x - b.x).slice(0, partyCount);
+    const sides = [...SIDES];
+    for (let i = sides.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [sides[i], sides[j]] = [sides[j], sides[i]];
+    }
+    const from = sides.slice(0, 3);
+    const counts = from.map((_, i) => Math.floor(foeCount / 3) + (i < foeCount % 3 ? 1 : 0));
+    const spots = from.map((side, i) => deploymentTiles(map, side, counts[i]));
+    const foes: Point[] = [];
+    for (let i = 0; i < foeCount; i++) {
+      const s = spots[i % 3];
+      const p = s.shift();
+      if (p) foes.push(p);
+    }
+    return {
+      party,
+      foes,
+      posture: 'raid',
+      options: { partyCanExit: true, enemyKnowsDeployment: true, village, plunderPerRaider: GUILD.questTypes.defense.plunderPerRaider },
+    };
+  },
+  completion: (b) => Math.max(0, 1 - b.plundered),
+  // Leaving the village to the raiders (or falling) loses it, unless they were all running already.
+  finalCompletion(b, outcome) {
+    const left = Math.max(0, 1 - b.plundered);
+    if (outcome === 'victory') return left;
+    return b.living('enemy').every((u) => wantsToFlee(b, u)) ? left : 0;
+  },
+  done: () => true,
+  status(b) {
+    return `Village ${Math.round(this.completion(b) * 100)}%${b.villageHeld() ? '' : ' · undefended'}`;
+  },
+};
+
+export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION, collect: COLLECT, explore: EXPLORE, assault: ASSAULT, defense: DEFENSE };
 
 export const objectiveOf = (q: Pick<Quest, 'type'>): Objective => OBJECTIVES[q.type];
 

@@ -34,19 +34,23 @@
     }
   },
   "questTypes": {
-    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (80% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below; Explore: fullAt.explore, the share of the map seen; Assault: fullAt.assault, the share of the enemies killed or captured): the quest cards, battle tracker, report and Guide all read it from here.",
+    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (80% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below; Explore: fullAt.explore, the share of the map seen; Assault: fullAt.assault, the share of the enemies killed or captured; Defense: fullAt.defense, the share of the village left unplundered): the quest cards, battle tracker, report and Guide all read it from here.",
     "failBelow": 0.5,
-    "fullAt": { "subjugation": 0.8, "collect": 0.8, "explore": 0.9, "assault": 1 },
+    "fullAt": { "subjugation": 0.8, "collect": 0.8, "explore": 0.9, "assault": 1, "defense": 1 },
     "_weights": "How often each quest type is posted at each rank (relative; types not listed: 0). Promotion quests are always Subjugation.",
     "weights": {
-      "D": { "subjugation": 40, "collect": 30, "explore": 30, "assault": 0 },
-      "C": { "subjugation": 30, "collect": 20, "explore": 20, "assault": 15 },
-      "B": { "subjugation": 35, "collect": 10, "explore": 10, "assault": 25 },
-      "A": { "subjugation": 35, "collect": 5, "explore": 5, "assault": 30 },
-      "S": { "subjugation": 35, "collect": 5, "explore": 5, "assault": 30 }
+      "D": { "subjugation": 40, "collect": 30, "explore": 30, "assault": 0, "defense": 0 },
+      "C": { "subjugation": 30, "collect": 20, "explore": 20, "assault": 15, "defense": 15 },
+      "B": { "subjugation": 35, "collect": 10, "explore": 10, "assault": 25, "defense": 20 },
+      "A": { "subjugation": 35, "collect": 5, "explore": 5, "assault": 30, "defense": 25 },
+      "S": { "subjugation": 35, "collect": 5, "explore": 5, "assault": 30, "defense": 25 }
     },
-    "_enemyScale": "Each type's enemy group, relative to what its rolled skulls would bring: Collect Resources and Explore send a little less, since the party can pick its fights. Skulls, gold and renown come from the group it really sends. Hand-set until the balance sims can play the objectives.",
-    "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1 },
+    "_enemyScale": "Each type's enemy group, relative to what its rolled skulls would bring: Collect Resources and Explore send a little less, since the party can pick its fights; Defense a stronger wave, since the party holds the village. Skulls, gold and renown come from the group it really sends. Hand-set until the balance sims can play the objectives.",
+    "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1, "defense": 1.4 },
+    "defense": {
+      "_comment": "Defense: the village sits in the middle of the map (src/game/grid.ts generateVillageMap), fenced, and the party starts in it. The raiders come in one wave from 3 sides and head for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). At the end of each round, if no party member stands in the village, every raider in it carries off plunderPerRaider of it. Completion is the share of the village left (fullAt.defense pays in full). The battle is won once every raider is killed, captured or has fled. If the party leaves early or falls, the village is lost (completion 0), unless every raider still on the map was already running: then it's scored as it stands.",
+      "plunderPerRaider": 0.1
+    },
     "assault": {
       "_comment": "Assault: the hideout is length tiles deep from its entrance and width across (src/game/grid.ts generateHideoutMap). The entrance is the only way in or out, for both sides. The enemies hold 3 posts deeper in (sentries, the main group, and the archers and leader at the back), each holding its post (within ai.ts DEFEND_LEASH tiles) until it makes contact with the party (sees a party member itself, or is engaged), then fighting as usual and going back once it loses contact; badly hurt, it falls back to the next post and joins the group there. Completion is the share of them killed or captured; fullAt.assault (all of them) pays in full.",
       "length": 30,

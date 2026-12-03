@@ -232,14 +232,15 @@ describe('ranks and the leaderboard', () => {
       const tier = GUILD.quests[r];
       for (const quest of quests) {
         const main = ENEMIES[quest.foes![0]];
-        // (Types that send fewer, enemyScale, shrink the group.)
+        // (Types that send fewer or more, enemyScale, shrink or grow the group.)
         expect(quest.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * GUILD.questTypes.enemyScale[quest.type] * usualGroup(main.id, quest.stage) - 0.05);
-        expect(quest.count).toBeLessThanOrEqual(GROUP_RANGE[1] * usualGroup(main.id, quest.stage) + 0.03);
+        expect(quest.count).toBeLessThanOrEqual(GROUP_RANGE[1] * Math.max(1, GUILD.questTypes.enemyScale[quest.type]) * usualGroup(main.id, quest.stage) + 0.05);
         expect(quest.stage).toBeGreaterThanOrEqual(main.levels[0]);
         expect(quest.stage).toBeLessThanOrEqual(main.levels[1]);
         // Within its rank's skulls (a little outside where no type's group can be sized to fit exactly).
         expect(questDifficulty(quest)).toBeGreaterThan(tier.skulls[0] - 1.5);
-        expect(questDifficulty(quest)).toBeLessThan(tier.skulls[1] + 1.5);
+        // (A type that sends a bigger group, like Defense's stronger wave, rates and pays above its rank's range.)
+        if (GUILD.questTypes.enemyScale[quest.type] <= 1) expect(questDifficulty(quest)).toBeLessThan(tier.skulls[1] + 1.5);
         // Renown moves opposite to the pay roll (board.pay), between the best- and worst-paid versions of the quest.
         const [lo, hi] = GUILD.board.pay;
         expect(quest.renown).toBeGreaterThanOrEqual(questRenown(quest, hi));
