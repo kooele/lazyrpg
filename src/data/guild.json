@@ -48,7 +48,9 @@
     "_enemyScale": "Each type's enemy group, relative to what its rolled skulls would bring: Collect Resources and Explore send a little less, since the party can pick its fights; Defense a stronger wave, since the party holds the village. Skulls, gold and renown come from the group it really sends. Hand-set until the balance sims can play the objectives.",
     "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1, "defense": 1.4 },
     "defense": {
-      "_comment": "Defense: the village sits in the middle of the map (src/game/grid.ts generateVillageMap), fenced, and the party starts in it. The raiders come in one wave from 3 sides and head for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). At the end of each round, if no party member stands in the village, every raider in it carries off plunderPerRaider of it. Completion is the share of the village left (fullAt.defense pays in full). The battle is won once every raider is killed, captured or has fled. If the party leaves early or falls, the village is lost (completion 0), unless every raider still on the map was already running: then it's scored as it stands.",
+      "_comment": "Defense: the village sits in the middle of the map (src/game/grid.ts generateVillageMap), fenced, and the party starts in it. The raiders come in one wave from 3 sides and head for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). At the end of each round, if no party member stands in the village, every raider in it carries off plunderPerRaider of it. Completion is the share of the village left (fullAt.defense pays in full). The battle is won once every raider is killed, captured or has fled. If the party leaves early or falls, the village is lost (completion 0), unless every raider still on the map was already running: then it's scored as it stands. mapSize: the map's side in tiles; villageSize: the side of the fenced yard inside the fence, in tiles.",
+      "mapSize": 25,
+      "villageSize": 10,
       "plunderPerRaider": 0.1
     },
     "assault": {

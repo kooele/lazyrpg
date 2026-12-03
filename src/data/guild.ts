@@ -133,7 +133,7 @@ export interface GuildConfig {
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
     collect: CollectConfig;
     /** Defense: the share of the village each raider in it carries off per round, while the party isn't there. */
-    defense: { plunderPerRaider: number };
+    defense: { plunderPerRaider: number; mapSize: number; villageSize: number };
     /** Assault: the hideout's size, deep from the entrance and across. */
     assault: { length: number; width: number };
     /** Explore: the map's size and how many groups the enemies wander in. */
@@ -469,7 +469,12 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
         defense: (() => {
           const d = obj(t.defense, 'questTypes.defense');
-          return { plunderPerRaider: num(d.plunderPerRaider, 'questTypes.defense.plunderPerRaider', 0, 1) };
+          const mapSize = num(d.mapSize, 'questTypes.defense.mapSize', 12, 40);
+          return {
+            plunderPerRaider: num(d.plunderPerRaider, 'questTypes.defense.plunderPerRaider', 0, 1),
+            mapSize,
+            villageSize: num(d.villageSize, 'questTypes.defense.villageSize', 4, mapSize - 8),
+          };
         })(),
         assault: (() => {
           const a = obj(t.assault, 'questTypes.assault');

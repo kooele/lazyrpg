@@ -10,7 +10,7 @@ import {
 } from '../game/battle';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
 import { SIDES, TERRAIN, generateMap, key, type Point } from '../game/grid';
-import { drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
+import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
 import { GUILD, type ResourceLook } from '../data/guild';
 import { lineupMembers, resolveQuest } from '../game/city';
 import { rankForStage, usualCount } from '../game/board';
@@ -596,10 +596,13 @@ export class BattleScene extends Phaser.Scene {
       for (let x = 0; x < map.width; x++) {
         const px = MAP_X + x * TILE;
         const py = MAP_Y + y * TILE;
-        drawTerrainTile(g, map.tiles[y][x], px, py, TILE, x, y, { n: wet(x, y - 1), s: wet(x, y + 1), w: wet(x - 1, y), e: wet(x + 1, y) });
+        // A village's houses are drawn whole below; their tiles get grass underneath.
+        const terrain = map.buildings && map.tiles[y][x] === 'building' ? 'grass' : map.tiles[y][x];
+        drawTerrainTile(g, terrain, px, py, TILE, x, y, { n: wet(x, y - 1), s: wet(x, y + 1), w: wet(x - 1, y), e: wet(x + 1, y) });
         if ((x + y) % 2 === 0) g.fillStyle(0xffffff, 0.025).fillRect(px, py, TILE, TILE);
       }
     }
+    for (const b of map.buildings ?? []) drawBuilding(g, MAP_X + b.x * TILE, MAP_Y + b.y * TILE, b.w, b.h, TILE, b.x * 31 + b.y);
     // Defense: the village's tiles, faintly gilded.
     for (const p of map.village ?? []) g.fillStyle(0xffd166, 0.12).fillRect(MAP_X + p.x * TILE, MAP_Y + p.y * TILE, TILE, TILE);
     // Where the party can leave the map: a faint light rim on the outer side of each exit tile.

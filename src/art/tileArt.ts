@@ -88,6 +88,107 @@ function building(g: G, px: number, py: number, size: number, k: number, r: () =
   g.fillStyle(shade(roof, 0.2), 0.7).fillRect(px + 2 * k, py + size / 2 - 2 * k, size - 4 * k, 1.2 * k);
 }
 
+/**
+ * A whole village house, `w` x `h` tiles, its top-left tile at (px, py), drawn over grass: a pitched roof (ridge
+ * along the longer side; tiles, thatch or slate) with a chimney, and the timber-framed front wall facing south with a
+ * door and windows, casting a shadow to the south-east. `seed` picks the roof and the details.
+ */
+export function drawBuilding(g: G, px: number, py: number, w: number, h: number, size: number, seed: number): void {
+  const r = tileRng(seed, w * 7 + h, 3);
+  const k = size / 56;
+  const W = w * size;
+  const H = h * size;
+  const x0 = px + 4 * k;
+  const x1 = px + W - 4 * k;
+  const wallH = Math.min(30 * k, H * 0.32);
+  const wallTop = py + H - 4 * k - wallH;
+  const roofTop = py + 3 * k;
+  const roof = [0xa0482e, 0xb08a4a, 0x5d6676, 0x7a4a34][Math.floor(r() * 4)];
+  const plaster = [0xd9caa3, 0xcdb994, 0xe0d3b4][Math.floor(r() * 3)];
+  const timber = 0x4a3322;
+  // Shadow on the grass.
+  g.fillStyle(0x0d1a08, 0.35).fillRect(x0 + 7 * k, roofTop + 7 * k, x1 - x0, py + H - roofTop - 2 * k);
+  // Front wall: plaster between timber beams.
+  g.fillStyle(plaster).fillRect(x0, wallTop, x1 - x0, wallH);
+  g.fillStyle(shade(plaster, -0.12)).fillRect(x0, wallTop, x1 - x0, 3 * k);
+  g.fillStyle(timber).fillRect(x0, wallTop + wallH - 3 * k, x1 - x0, 3 * k);
+  const bays = Math.max(2, Math.round((x1 - x0) / (26 * k)));
+  for (let i = 0; i <= bays; i++) {
+    const bx = x0 + ((x1 - x0 - 3 * k) * i) / bays;
+    g.fillStyle(timber).fillRect(bx, wallTop, 3 * k, wallH);
+  }
+  // The door in one bay, windows in the others.
+  const doorBay = Math.floor(r() * bays);
+  const bayW = (x1 - x0) / bays;
+  for (let i = 0; i < bays; i++) {
+    const cx = x0 + bayW * (i + 0.5);
+    if (i === doorBay) {
+      const dw = 11 * k;
+      const dh = Math.min(20 * k, wallH - 5 * k);
+      g.fillStyle(timber).fillRect(cx - dw / 2 - 1.5 * k, wallTop + wallH - 3 * k - dh - 1.5 * k, dw + 3 * k, dh + 1.5 * k);
+      g.fillStyle(0x7a5030).fillRect(cx - dw / 2, wallTop + wallH - 3 * k - dh, dw, dh);
+      g.fillStyle(0x5a3a22).fillRect(cx - 0.5 * k, wallTop + wallH - 3 * k - dh, 1 * k, dh);
+      g.fillStyle(0xe0c060).fillRect(cx + dw / 2 - 3 * k, wallTop + wallH - 3 * k - dh / 2, 1.5 * k, 1.5 * k);
+    } else {
+      const ws = 9 * k;
+      const wy = wallTop + Math.max(5 * k, (wallH - ws) / 2 - 1 * k);
+      g.fillStyle(timber).fillRect(cx - ws / 2 - 1.5 * k, wy - 1.5 * k, ws + 3 * k, ws + 3 * k);
+      g.fillStyle(0x2e3d52).fillRect(cx - ws / 2, wy, ws, ws);
+      g.fillStyle(0xf2d27a, 0.55).fillRect(cx - ws / 2, wy + ws / 2, ws, ws / 2);
+      g.fillStyle(timber).fillRect(cx - 0.6 * k, wy, 1.2 * k, ws).fillRect(cx - ws / 2, wy + ws / 2 - 0.6 * k, ws, 1.2 * k);
+    }
+  }
+  // The roof, overhanging the walls a little.
+  const rx0 = x0 - 2 * k;
+  const rx1 = x1 + 2 * k;
+  const ry1 = wallTop + 2 * k;
+  const ridgeAcross = w >= h; // the ridge runs east-west: a sloped face to the north and one to the south
+  const dark = shade(roof, -0.35);
+  g.fillStyle(dark).fillRect(rx0, roofTop, rx1 - rx0, ry1 - roofTop);
+  const rows = Math.max(3, Math.round((ry1 - roofTop) / (7 * k)));
+  const rowH = (ry1 - roofTop - 3 * k) / rows;
+  if (ridgeAcross) {
+    const ridgeY = roofTop + (ry1 - roofTop) * 0.45;
+    for (let i = 0; i < rows; i++) {
+      const y = roofTop + 1.5 * k + i * rowH;
+      const back = y + rowH / 2 < ridgeY;
+      const c = shade(roof, back ? 0.12 : -0.06);
+      g.fillStyle(c).fillRect(rx0 + 1.5 * k, y, rx1 - rx0 - 3 * k, rowH - 1 * k);
+      // Staggered tile edges.
+      g.fillStyle(shade(c, -0.18), 0.8);
+      for (let tx = rx0 + 1.5 * k + (i % 2 ? 4 * k : 0); tx < rx1 - 2 * k; tx += 8 * k) g.fillRect(tx, y, 1 * k, rowH - 1 * k);
+    }
+    g.fillStyle(shade(roof, -0.3)).fillRect(rx0, ridgeY - 2 * k, rx1 - rx0, 4 * k);
+    g.fillStyle(shade(roof, 0.25), 0.8).fillRect(rx0, ridgeY - 2 * k, rx1 - rx0, 1.2 * k);
+  } else {
+    const ridgeX = (rx0 + rx1) / 2;
+    for (let i = 0; i < rows; i++) {
+      const y = roofTop + 1.5 * k + i * rowH;
+      for (const left of [true, false]) {
+        const a = left ? rx0 + 1.5 * k : ridgeX;
+        const b = left ? ridgeX : rx1 - 1.5 * k;
+        const c = shade(roof, left ? 0.12 : -0.1);
+        g.fillStyle(c).fillRect(a, y, b - a, rowH - 1 * k);
+        g.fillStyle(shade(c, -0.18), 0.8);
+        for (let tx = a + (i % 2 ? 4 * k : 0); tx < b - 1 * k; tx += 8 * k) g.fillRect(tx, y, 1 * k, rowH - 1 * k);
+      }
+    }
+    g.fillStyle(shade(roof, -0.3)).fillRect(ridgeX - 2 * k, roofTop, 4 * k, ry1 - roofTop);
+    g.fillStyle(shade(roof, 0.25), 0.8).fillRect(ridgeX - 2 * k, roofTop, 1.2 * k, ry1 - roofTop);
+    // The gable end over the front wall.
+    g.fillStyle(plaster).fillTriangle(x0 + 2 * k, ry1, x1 - 2 * k, ry1, ridgeX, ry1 - 12 * k);
+    g.lineStyle(2.5 * k, timber).strokeTriangle(x0 + 2 * k, ry1, x1 - 2 * k, ry1, ridgeX, ry1 - 12 * k);
+  }
+  // The eave's shadow on the wall, and a chimney on the back of the roof.
+  g.fillStyle(0x000000, 0.25).fillRect(x0, wallTop + 2 * k, x1 - x0, 3 * k);
+  const chx = ridgeAcross ? rx0 + 8 * k + r() * (rx1 - rx0 - 26 * k) : (r() < 0.5 ? rx0 + 6 * k : rx1 - 16 * k);
+  const chy = roofTop + 4 * k + (ridgeAcross ? 0 : r() * (ry1 - roofTop - 30 * k));
+  g.fillStyle(0x6e6a64).fillRect(chx, chy, 10 * k, 13 * k);
+  g.fillStyle(0x8a857d).fillRect(chx, chy, 4 * k, 13 * k);
+  g.fillStyle(0x2a2826).fillRect(chx + 1.5 * k, chy + 1.5 * k, 7 * k, 3 * k);
+  g.lineStyle(1.5 * k, shade(roof, -0.5), 0.9).strokeRect(rx0, roofTop, rx1 - rx0, ry1 - roofTop);
+}
+
 /** A fence or palisade: sharpened posts with two rails, casting a short shadow. */
 function barricade(g: G, k: number, r: () => number, at: At): void {
   const [sx, sy] = at(4, 34);

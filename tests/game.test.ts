@@ -13,7 +13,7 @@ import { Battle, bundleTiles, campTiles, wanderTiles, defenseMultiplier, resistC
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
-import { BARRICADE_COVER, OPPOSITE, SIDES, depthOf, dist, generateHideoutMap, generateMap, generateVillageMap, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
+import { BARRICADE_COVER, BUILDING_SPACE, OPPOSITE, SIDES, depthOf, dist, generateHideoutMap, generateMap, generateVillageMap, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
 import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game/save';
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
@@ -3341,22 +3341,37 @@ describe('Assault: the hideout, its posts and defenders', () => {
 });
 
 describe('Defense: the village, raiders and plunder', () => {
-  it('a village map: a fenced yard in the middle with a gap on each side, 2-4 buildings, everything connected', () => {
-    for (let seed = 1; seed <= 8; seed++) {
-      const map = generateVillageMap(makeRng(seed), 18);
-      expect([map.width, map.height]).toEqual([18, 18]);
+  it('a village map: a 10x10 fenced yard in the middle of 25x25, a gap on each side, 2-4 spaced houses, all connected', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const map = generateVillageMap(makeRng(seed), 25, 10);
+      expect([map.width, map.height]).toEqual([25, 25]);
       const village = map.village!;
-      expect(village.length).toBeGreaterThan(12);
+      expect(village.length).toBeGreaterThan(60);
       for (const p of village) {
         expect(map.tiles[p.y][p.x]).toBe('grass');
-        expect(Math.abs(p.x - 8.5)).toBeLessThan(4);
-        expect(Math.abs(p.y - 8.5)).toBeLessThan(4);
+        expect(Math.abs(p.x - 11.5)).toBeLessThan(5);
+        expect(Math.abs(p.y - 11.5)).toBeLessThan(5);
       }
       const count = (t: Terrain) => map.tiles.flat().filter((x) => x === t).length;
-      expect(count('barricade')).toBeGreaterThan(12);
-      expect(count('building')).toBeGreaterThanOrEqual(8);
+      expect(count('barricade')).toBeGreaterThan(20);
+      // Houses: whole rectangles, BUILDING_SPACE tiles of yard from the fence (at 6 and 17) and from each other.
+      const houses = map.buildings!;
+      expect(houses.length).toBeGreaterThanOrEqual(2);
+      expect(houses.length).toBeLessThanOrEqual(4);
+      expect(count('building')).toBe(houses.reduce((n, b) => n + b.w * b.h, 0));
+      for (const b of houses) {
+        expect(b.x - 6 - 1).toBeGreaterThanOrEqual(BUILDING_SPACE);
+        expect(17 - (b.x + b.w)).toBeGreaterThanOrEqual(BUILDING_SPACE);
+        expect(b.y - 6 - 1).toBeGreaterThanOrEqual(BUILDING_SPACE);
+        expect(17 - (b.y + b.h)).toBeGreaterThanOrEqual(BUILDING_SPACE);
+        for (const o of houses) {
+          if (o === b) continue;
+          const apart = Math.max(o.x - (b.x + b.w), b.x - (o.x + o.w), o.y - (b.y + b.h), b.y - (o.y + o.h));
+          expect(apart).toBeGreaterThanOrEqual(BUILDING_SPACE);
+        }
+      }
       let total = 0;
-      for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) if (passable(map, x, y)) total++;
+      for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) if (passable(map, x, y)) total++;
       expect(reachableTiles(map, village[0]).size).toBe(total);
     }
   });
@@ -3433,7 +3448,9 @@ describe('Defense: the village, raiders and plunder', () => {
     const village = new Set(map.village!.map((p) => key(p.x, p.y)));
     for (const p of setup.party) expect(village.has(key(p.x, p.y))).toBe(true);
     expect(setup.foes).toHaveLength(9);
-    const sideOf = (p: Point) => (p.x <= 2 ? 'W' : p.x >= 15 ? 'E' : p.y <= 2 ? 'N' : p.y >= 15 ? 'S' : '?');
+    expect(map.width).toBe(GUILD.questTypes.defense.mapSize);
+    const far = map.width - 3;
+    const sideOf = (p: Point) => (p.x <= 2 ? 'W' : p.x >= far ? 'E' : p.y <= 2 ? 'N' : p.y >= far ? 'S' : '?');
     expect(new Set(setup.foes.map(sideOf)).size).toBe(3);
     expect(setup.foes.some((p) => sideOf(p) === '?')).toBe(false);
     // Cover on a barricade.

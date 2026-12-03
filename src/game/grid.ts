@@ -51,6 +51,16 @@ export interface BattleMap {
   entry?: Side;
   /** Defense: the village's tiles (its yard and fields, inside the fence), which raiders plunder. */
   village?: Point[];
+  /** Defense: the village's buildings (rectangles of `building` tiles), drawn as whole houses. */
+  buildings?: Rect[];
+}
+
+/** A rectangle of tiles: its top-left corner and size. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /** The side the party came in from (W on maps made before sides existed). */
@@ -217,17 +227,21 @@ export function generateMap(rng: Rng, width = STAT_CONFIG.map.width, height = ST
   return { width, height, tiles, entry };
 }
 
+/** Tiles of open yard a village house keeps from the fence and from other houses. */
+export const BUILDING_SPACE = 2;
+
 /**
- * A village to defend (Defense): a `size` x `size` field (forest and the odd rock, kept back from the middle) with a
- * farm in the centre: a fence (barricade) round a yard of about 8x8 tiles, with a 2-tile gap in the middle of each
- * side and the odd broken stretch, and 2-4 buildings inside. The village is the fenced yard's open tiles. Every
- * passable tile is connected.
+ * A village (Defense) on a `size`-square map: a fence ring round a `yard`-square yard in the middle, with a 2-tile gap
+ * near the middle of each side and the odd broken stretch, and 2-4 houses (2x2, 3x2 or 2x3) standing at least
+ * `BUILDING_SPACE` tiles of yard from the fence and from each other. The village is the yard's open tiles. Woods and
+ * rocks dot the countryside, kept 2 tiles clear of the fence. Every passable tile is reachable.
  */
-export function generateVillageMap(rng: Rng, size: number): BattleMap {
-  const lo = Math.floor(size / 2) - 4;
-  const hi = lo + 7;
-  const inRing = (x: number, y: number) => x >= lo && x <= hi && y >= lo && y <= hi;
+export function generateVillageMap(rng: Rng, size: number, yard = 10): BattleMap {
+  const lo = Math.floor((size - yard) / 2) - 1; // the fence
+  const hi = lo + yard + 1;
+  const inYard = (x: number, y: number) => x > lo && x < hi && y > lo && y < hi;
   const nearRing = (x: number, y: number) => x >= lo - 2 && x <= hi + 2 && y >= lo - 2 && y <= hi + 2;
+  const gapAt = lo + 1 + Math.floor((yard - 2) / 2);
   for (let attempt = 0; attempt < 200; attempt++) {
     const tiles: Terrain[][] = Array.from({ length: size }, () => Array<Terrain>(size).fill('grass'));
     // The countryside: woods and rocks, kept clear of the village and its approaches.
@@ -246,10 +260,10 @@ export function generateVillageMap(rng: Rng, size: number): BattleMap {
     };
     place('forest', Math.max(1, Math.round(4 * density)), 5);
     place('rock', Math.max(1, Math.round(2 * density)), 3);
-    // The fence, with a gap in the middle of each side (shifted a little) and the odd broken stretch.
+    // The fence, with a gap near the middle of each side (shifted a little) and the odd broken stretch.
     const gaps = new Set<string>();
     for (let side = 0; side < 4; side++) {
-      const at = lo + 3 + Math.floor(rng() * 2);
+      const at = gapAt - 1 + Math.floor(rng() * 3);
       for (const t of [at, at + 1]) {
         const p = side === 0 ? { x: t, y: lo } : side === 1 ? { x: t, y: hi } : side === 2 ? { x: lo, y: t } : { x: hi, y: t };
         gaps.add(key(p.x, p.y));
@@ -259,32 +273,36 @@ export function generateVillageMap(rng: Rng, size: number): BattleMap {
       const ring = x === lo || x === hi || y === lo || y === hi;
       if (ring && !gaps.has(key(x, y)) && rng() > 0.1) tiles[y][x] = 'barricade';
     }
-    // Buildings: 2-4 of them, 2x2 or 2x3, inside the fence with a tile of yard round each.
+    // Houses: 2-4 of them, with BUILDING_SPACE tiles of yard between them and the fence, and between each other.
     const want = 2 + Math.floor(rng() * 3);
-    const built: { x: number; y: number; w: number; h: number }[] = [];
-    for (let tries = 0; tries < 60 && built.length < want; tries++) {
-      const w = 2 + Math.floor(rng() * 2);
-      const h = 2 + (w === 2 ? Math.floor(rng() * 2) : 0);
-      const x = lo + 1 + Math.floor(rng() * (hi - lo - w));
-      const y = lo + 1 + Math.floor(rng() * (hi - lo - h));
-      if (x + w > hi || y + h > hi) continue;
-      if (built.some((b) => x < b.x + b.w + 1 && b.x < x + w + 1 && y < b.y + b.h + 1 && b.y < y + h + 1)) continue;
+    const inner = { lo: lo + 1 + BUILDING_SPACE, hi: hi - 1 - BUILDING_SPACE }; // where a house may stand
+    const built: Rect[] = [];
+    for (let tries = 0; tries < 120 && built.length < want; tries++) {
+      const shape = [{ w: 2, h: 2 }, { w: 3, h: 2 }, { w: 2, h: 3 }][Math.floor(rng() * 3)];
+      const { w, h } = shape;
+      const span = inner.hi - inner.lo + 1;
+      if (w > span || h > span) continue;
+      const x = inner.lo + Math.floor(rng() * (span - w + 1));
+      const y = inner.lo + Math.floor(rng() * (span - h + 1));
+      const gap = BUILDING_SPACE;
+      if (built.some((b) => x < b.x + b.w + gap && b.x < x + w + gap && y < b.y + b.h + gap && b.y < y + h + gap)) continue;
       built.push({ x, y, w, h });
     }
+    if (built.length < 2) continue;
     for (const b of built) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) tiles[y][x] = 'building';
     const map: BattleMap = { width: size, height: size, tiles };
     let total = 0;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (passable(map, x, y)) total++;
     if (!passable(map, 0, 0) || reachableTiles(map, { x: 0, y: 0 }).size !== total) continue;
     const village: Point[] = [];
-    for (let y = lo + 1; y < hi; y++) for (let x = lo + 1; x < hi; x++) if (inRing(x, y) && tiles[y][x] === 'grass') village.push({ x, y });
-    return { ...map, village };
+    for (let y = lo + 1; y < hi; y++) for (let x = lo + 1; x < hi; x++) if (inYard(x, y) && tiles[y][x] === 'grass') village.push({ x, y });
+    return { ...map, village, buildings: built };
   }
   // Fallback: an open field with an unfenced yard in the middle.
   const tiles = Array.from({ length: size }, () => Array<Terrain>(size).fill('grass'));
   const village: Point[] = [];
   for (let y = lo + 1; y < hi; y++) for (let x = lo + 1; x < hi; x++) village.push({ x, y });
-  return { width: size, height: size, tiles, village };
+  return { width: size, height: size, tiles, village, buildings: [] };
 }
 
 /**

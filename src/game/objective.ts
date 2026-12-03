@@ -9,7 +9,6 @@ import { bundleTiles, campTiles, deploymentTiles, groupTiles, wanderTiles, type 
 import { allSkills, type Rng } from './character';
 import { makeLoot } from './inventory';
 import { SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
-import { STAT_CONFIG } from '../data/stats';
 import { wantsToFlee } from './ai';
 
 /** Where everyone starts, and the battle's rules. */
@@ -290,8 +289,12 @@ const DEFENSE: Objective = {
   goal() {
     return `Hold the village against a raid from three sides. At the end of each round, while none of you stands in the village, every raider in it carries off ${pct(GUILD.questTypes.defense.plunderPerRaider)} of it; what's left is your share of the reward. Leaving early, or falling, loses the village, unless every raider left is already running.`;
   },
+  get mapSize() {
+    return GUILD.questTypes.defense.mapSize;
+  },
   makeMap(rng) {
-    return generateVillageMap(rng, STAT_CONFIG.map.width);
+    const d = GUILD.questTypes.defense;
+    return generateVillageMap(rng, d.mapSize, d.villageSize);
   },
   // The party starts in the village; the raiders come in one wave, split across three sides.
   setup(map, partyCount, foeCount, rng) {
