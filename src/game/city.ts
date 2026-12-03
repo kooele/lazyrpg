@@ -2,12 +2,12 @@
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
-import { RANKS, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest, type Rank } from '../data/types';
+import { RANKS, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
 import {
-  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, driftObedience,
+  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, driftObedience,
 } from './contracts';
 import {
   ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio,
@@ -1162,14 +1162,14 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
 
 // ---- the slave market --------------------------------------------------------------------------------------
 
-/** Levels of slaves for sale: around the party's rank's adventurers. */
-const MARKET_LEVELS: Record<Rank, [number, number]> = { D: [1, 5], C: [4, 10], B: [9, 15], A: [14, 20], S: [19, 25] };
 const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 
-/** A slave for sale: a random adventurer near the party's rank, valued by level and talent, with a rolled Obedience. */
-function marketSlave(state: GameState, rng: Rng): Offer {
-  const [lo, hi] = MARKET_LEVELS[state.rank];
-  const c = randomAdventurer(randInt(lo, hi, rng), rng, { unarmed: true });
+/**
+ * A slave for sale: a random adventurer, mostly level 1 and rarely high (marketSlaveLevel: whatever the party's rank),
+ * valued by level and talent, with a rolled Obedience.
+ */
+function marketSlave(_state: GameState, rng: Rng): Offer {
+  const c = randomAdventurer(marketSlaveLevel(rng), rng, { unarmed: true });
   const obedience = marketObedience(rng);
   return { character: c, price: round5(slavePrice(c, obedience)), obedience };
 }

@@ -232,6 +232,8 @@ export interface GuildConfig {
     priceObedienceShare: number;
     /** Market slaves' Obedience: the average of this many rolls of 0-100 (a bell curve around 50). */
     obedienceMarketRolls: number;
+    /** Share of market slaves above level 10: each level is less likely than the one below by one factor, set from this. */
+    marketAboveTenShare: number;
     startingRelationship: number;
     /** Each day Obedience moves this share of the way toward the relationship... */
     obedienceDriftShare: number;
@@ -582,10 +584,11 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     },
     slave: (() => {
       const s = numbers<GuildConfig['slave']>(d.slave, 'slave', ['priceBase', 'pricePerLevel', 'sellBackShare', 'weeklyTaxShare',
-        'priceObedienceShare', 'obedienceMarketRolls', 'startingRelationship', 'obedienceDriftShare', 'obedienceDriftMin', 'workObedience']);
+        'priceObedienceShare', 'obedienceMarketRolls', 'marketAboveTenShare', 'startingRelationship', 'obedienceDriftShare', 'obedienceDriftMin', 'workObedience']);
       if (s.priceObedienceShare > 1) fail('slave.priceObedienceShare', 'must be from 0 to 1');
       if (s.obedienceDriftShare > 1) fail('slave.obedienceDriftShare', 'must be from 0 to 1');
       if (s.workObedience > 100) fail('slave.workObedience', 'must be from 0 to 100');
+      if (s.marketAboveTenShare <= 0 || s.marketAboveTenShare >= 1) fail('slave.marketAboveTenShare', 'must be above 0 and below 1');
       if (!Number.isInteger(s.obedienceMarketRolls) || s.obedienceMarketRolls < 1) fail('slave.obedienceMarketRolls', 'must be a whole number, at least 1');
       return s;
     })(),

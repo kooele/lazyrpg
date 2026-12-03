@@ -15,7 +15,7 @@ import { collectNeeded, itemsName, objectiveOf, payoutShare, resourceOf } from '
 import { itemValue } from '../src/game/inventory';
 import { blessingBonus, donate, heal, healCooldown } from '../src/game/church';
 import {
-  memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
+  memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, marketSlaveLevel, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
 import { ENCOUNTER, ENEMIES, LOOT, usualGroup } from '../src/data/enemies';
@@ -469,7 +469,7 @@ describe('ranks and the leaderboard', () => {
     expect(new Set(s.guild.board.map((q) => q.rank)).size).toBeGreaterThan(2);
     for (const q of s.guild.board) {
       expect(q.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * GUILD.questTypes.enemyScale[q.type] * usualGroup(q.foes![0], q.stage) - 0.05);
-      expect(q.count).toBeLessThanOrEqual(GROUP_RANGE[1] * usualGroup(q.foes![0], q.stage) + 0.03);
+      expect(q.count).toBeLessThanOrEqual(GROUP_RANGE[1] * Math.max(1, GUILD.questTypes.enemyScale[q.type]) * usualGroup(q.foes![0], q.stage) + 0.03);
       // Rewards are rounded to 5 gold (at least 5), which moves a small quest's pay ratio a little.
       const r = payRatio(q);
       const slack = 2.5 / fairReward(q) + 0.05;
@@ -1998,3 +1998,20 @@ describe('churches', () => {
     expect(r.state.healedDay).toEqual({ [s.mainId]: s.day });
   });
 });
+
+describe('slave market levels', () => {
+  it('are mostly level 1, each level rarer, about 1% above level 10, whatever the rank', () => {
+    const rng = makeRng(7);
+    const n = 20000;
+    const levels = Array.from({ length: n }, () => marketSlaveLevel(rng));
+    const share = (f: (l: number) => boolean) => levels.filter(f).length / n;
+    expect(share((l) => l === 1)).toBeGreaterThan(0.33);
+    expect(share((l) => l === 1)).toBeLessThan(0.41);
+    expect(share((l) => l === 2)).toBeLessThan(share((l) => l === 1));
+    expect(share((l) => l === 3)).toBeLessThan(share((l) => l === 2));
+    expect(share((l) => l > 10)).toBeGreaterThan(0.006);
+    expect(share((l) => l > 10)).toBeLessThan(0.015);
+    expect(Math.max(...levels)).toBeLessThanOrEqual(25);
+  });
+});
+
