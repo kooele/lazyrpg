@@ -5,7 +5,7 @@ import type { Rng } from './character';
  * Field terrain, a hideout's (Assault: ground to walk on, costing what grass does, and walls) and a village's (Defense:
  * buildings, which block like rock, and barricades, fences and palisades that are slow to climb and give cover).
  */
-export type Terrain = 'grass' | 'forest' | 'river' | 'rock' | 'water' | 'floor' | 'wall' | 'building' | 'barricade';
+export type Terrain = 'grass' | 'forest' | 'river' | 'rock' | 'water' | 'floor' | 'wall' | 'building' | 'barricade' | 'road';
 
 const COSTS = STAT_CONFIG.movementCosts;
 
@@ -26,6 +26,7 @@ export const TERRAIN: Record<Terrain, { name: string; moveCost: number | null; p
   floor: { name: 'Ground', moveCost: COSTS.grass, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x6e5c45 },
   wall: { name: 'Wall', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: true, color: 0x2e2a26 },
   building: { name: 'Building', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: true, color: 0x8a5a3c },
+  road: { name: 'Road', moveCost: COSTS.road, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x9a8160 },
   barricade: { name: 'Barricade', moveCost: COSTS.barricade, projectileCover: BARRICADE_COVER.projectile, meleeCover: BARRICADE_COVER.melee, blocksSight: false, color: 0xa08050 },
 };
 
@@ -53,6 +54,8 @@ export interface BattleMap {
   village?: Point[];
   /** Defense: the village's buildings (rectangles of `building` tiles), drawn as whole houses. */
   buildings?: Rect[];
+  /** Defense: the side the village's road comes in from (the raiders come down it and from the two sides next to it). */
+  road?: Side;
 }
 
 /** A rectangle of tiles: its top-left corner and size. */
@@ -233,7 +236,9 @@ export const BUILDING_SPACE = 1;
 /**
  * A village (Defense) on a `size`-square map: a fence ring round a `yard`-square yard in the middle, with a 2-tile gap
  * near the middle of each side and the odd broken stretch, and 2-4 houses (2x2, 3x2 or 2x3) standing at least
- * `space` tiles of yard (default `BUILDING_SPACE`) from the fence and from each other. The village is the yard's open tiles. Woods and
+ * `space` tiles of yard (default `BUILDING_SPACE`) from the fence and from each other. A 2-tile dirt road comes in from
+ * one random side, from the map edge through that side's gap to the middle of the yard. The village is the yard's
+ * open tiles (road included). Woods and
  * rocks dot the countryside, kept 2 tiles clear of the fence. Every passable tile is reachable.
  */
 export function generateVillageMap(rng: Rng, size: number, yard = 10, space = BUILDING_SPACE): BattleMap {
@@ -262,10 +267,22 @@ export function generateVillageMap(rng: Rng, size: number, yard = 10, space = BU
     place('rock', Math.max(1, Math.round(2 * density)), 3);
     // The fence, with a gap near the middle of each side (shifted a little) and the odd broken stretch.
     const gaps = new Set<string>();
-    for (let side = 0; side < 4; side++) {
+    const gapOn: Record<Side, number> = { N: 0, S: 0, E: 0, W: 0 };
+    for (const side of ['N', 'S', 'W', 'E'] as const) {
       const at = gapAt - 1 + Math.floor(rng() * 3);
+      gapOn[side] = at;
       for (const t of [at, at + 1]) {
-        const p = side === 0 ? { x: t, y: lo } : side === 1 ? { x: t, y: hi } : side === 2 ? { x: lo, y: t } : { x: hi, y: t };
+        const p = side === 'N' ? { x: t, y: lo } : side === 'S' ? { x: t, y: hi } : side === 'W' ? { x: lo, y: t } : { x: hi, y: t };
+        gaps.add(key(p.x, p.y));
+      }
+    }
+    // The road: from the map edge on one side, through its gap, to the middle of the yard.
+    const road = SIDES[Math.floor(rng() * 4)];
+    const mid = Math.floor(size / 2);
+    for (const lane of [gapOn[road], gapOn[road] + 1]) {
+      for (let d = 0; d <= mid; d++) {
+        const p = road === 'N' ? { x: lane, y: d } : road === 'S' ? { x: lane, y: size - 1 - d } : road === 'W' ? { x: d, y: lane } : { x: size - 1 - d, y: lane };
+        tiles[p.y][p.x] = 'road';
         gaps.add(key(p.x, p.y));
       }
     }
@@ -286,6 +303,9 @@ export function generateVillageMap(rng: Rng, size: number, yard = 10, space = BU
       const y = inner.lo + Math.floor(rng() * (span - h + 1));
       const gap = space;
       if (built.some((b) => x < b.x + b.w + gap && b.x < x + w + gap && y < b.y + b.h + gap && b.y < y + h + gap)) continue;
+      let onRoad = false; // a house keeps the road clear, with a tile of yard beside it
+      for (let yy = y - 1; yy <= y + h; yy++) for (let xx = x - 1; xx <= x + w; xx++) if (tiles[yy]?.[xx] === 'road') onRoad = true;
+      if (onRoad) continue;
       built.push({ x, y, w, h });
     }
     if (built.length < 2) continue;
@@ -295,8 +315,8 @@ export function generateVillageMap(rng: Rng, size: number, yard = 10, space = BU
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (passable(map, x, y)) total++;
     if (!passable(map, 0, 0) || reachableTiles(map, { x: 0, y: 0 }).size !== total) continue;
     const village: Point[] = [];
-    for (let y = lo + 1; y < hi; y++) for (let x = lo + 1; x < hi; x++) if (inYard(x, y) && tiles[y][x] === 'grass') village.push({ x, y });
-    return { ...map, village, buildings: built };
+    for (let y = lo + 1; y < hi; y++) for (let x = lo + 1; x < hi; x++) if (inYard(x, y) && (tiles[y][x] === 'grass' || tiles[y][x] === 'road')) village.push({ x, y });
+    return { ...map, village, buildings: built, road };
   }
   // Fallback: an open field with an unfenced yard in the middle.
   const tiles = Array.from({ length: size }, () => Array<Terrain>(size).fill('grass'));

@@ -34,7 +34,10 @@ export interface TileNeighbours {
   w: boolean;
 }
 
-/** One tile of terrain at (px, py), `size` pixels square. `x`, `y`: its map coordinates (for the seed). */
+/**
+ * One tile of terrain at (px, py), `size` pixels square. `x`, `y`: its map coordinates (for the seed). `wet`: which
+ * neighbours are water (for river banks and shores), or for a road, which neighbours are road.
+ */
 export function drawTerrainTile(g: G, terrain: Terrain, px: number, py: number, size: number, x: number, y: number, wet: TileNeighbours): void {
   const r = tileRng(x, y);
   const k = size / 56;
@@ -65,6 +68,10 @@ export function drawTerrainTile(g: G, terrain: Terrain, px: number, py: number, 
       break;
     case 'building':
       building(g, px, py, size, k, r);
+      break;
+    case 'road':
+      grass(g, px, py, size, k, r, at);
+      road(g, px, py, size, k, r, at, wet);
       break;
     case 'barricade':
       grass(g, px, py, size, k, r, at);
@@ -187,6 +194,35 @@ export function drawBuilding(g: G, px: number, py: number, w: number, h: number,
   g.fillStyle(0x8a857d).fillRect(chx, chy, 4 * k, 13 * k);
   g.fillStyle(0x2a2826).fillRect(chx + 1.5 * k, chy + 1.5 * k, 7 * k, 3 * k);
   g.lineStyle(1.5 * k, shade(roof, -0.5), 0.9).strokeRect(rx0, roofTop, rx1 - rx0, ry1 - roofTop);
+}
+
+/** A dirt road: packed earth, its verges fading into the grass where the road doesn't go on, with two wheel ruts. */
+function road(g: G, px: number, py: number, size: number, k: number, r: () => number, at: At, link: TileNeighbours): void {
+  const dirt = 0x9a8160;
+  const edge = 7 * k;
+  const l = link.w ? px : px + edge;
+  const t = link.n ? py : py + edge;
+  const w = (link.e ? px + size : px + size - edge) - l;
+  const h = (link.s ? py + size : py + size - edge) - t;
+  // A ragged verge, then the dirt.
+  g.fillStyle(shade(dirt, -0.25), 0.6).fillRect(l - 2 * k, t - 2 * k, w + 4 * k, h + 4 * k);
+  g.fillStyle(shade(dirt, (r() - 0.5) * 0.06)).fillRect(l, t, w, h);
+  for (let i = 0; i < 5; i++) {
+    const [cx, cy] = at(6 + r() * 44, 6 + r() * 44);
+    g.fillStyle(shade(dirt, r() < 0.5 ? -0.12 : 0.1), 0.7).fillEllipse(cx, cy, (6 + r() * 8) * k, (3 + r() * 4) * k);
+  }
+  // Wheel ruts along the way the road runs.
+  const along = link.n || link.s ? 'v' : 'h';
+  g.fillStyle(shade(dirt, -0.22), 0.8);
+  for (const off of [17, 39]) {
+    if (along === 'v') g.fillRect(px + off * k - 1.5 * k, t, 3 * k, h);
+    else g.fillRect(l, py + off * k - 1.5 * k, w, 3 * k);
+  }
+  // Pebbles.
+  for (let i = 0; i < 4; i++) {
+    const [sx, sy] = at(8 + r() * 40, 8 + r() * 40);
+    g.fillStyle(0xbfb29a, 0.8).fillCircle(sx, sy, (0.8 + r() * 1.2) * k);
+  }
 }
 
 /** A fence or palisade: sharpened posts with two rails, casting a short shadow. */

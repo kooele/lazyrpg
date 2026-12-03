@@ -13,12 +13,12 @@ import { Battle, bundleTiles, campTiles, wanderTiles, defenseMultiplier, resistC
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
-import { BARRICADE_COVER, BUILDING_SPACE, OPPOSITE, SIDES, depthOf, dist, generateHideoutMap, generateMap, generateVillageMap, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
+import { BARRICADE_COVER, BUILDING_SPACE, OPPOSITE, SIDES, depthOf, dist, generateHideoutMap, generateMap, generateVillageMap, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Side, type Terrain } from '../src/game/grid';
 import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game/save';
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
 import { newDemo, resolveDemoBattle } from '../src/game/demo';
-import { OBJECTIVES, fightsAtRange, hideoutPosts } from '../src/game/objective';
+import { OBJECTIVES, fightsAtRange, hideoutPosts, raidSides } from '../src/game/objective';
 import { GUILD } from '../src/data/guild';
 import { makeQuest, questDifficulty, rankForStage, usualQuest } from '../src/game/board';
 
@@ -3342,13 +3342,14 @@ describe('Assault: the hideout, its posts and defenders', () => {
 
 describe('Defense: the village, raiders and plunder', () => {
   it('a village map: a 10x10 fenced yard in the middle of 25x25, a gap on each side, 2-4 spaced houses, all connected', () => {
+    const sides = new Set<Side>();
     for (let seed = 1; seed <= 12; seed++) {
       const map = generateVillageMap(makeRng(seed), 25, 10);
       expect([map.width, map.height]).toEqual([25, 25]);
       const village = map.village!;
       expect(village.length).toBeGreaterThan(60);
       for (const p of village) {
-        expect(map.tiles[p.y][p.x]).toBe('grass');
+        expect(['grass', 'road']).toContain(map.tiles[p.y][p.x]);
         expect(Math.abs(p.x - 11.5)).toBeLessThan(5);
         expect(Math.abs(p.y - 11.5)).toBeLessThan(5);
       }
@@ -3373,7 +3374,32 @@ describe('Defense: the village, raiders and plunder', () => {
       let total = 0;
       for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) if (passable(map, x, y)) total++;
       expect(reachableTiles(map, village[0]).size).toBe(total);
+      // The road: 2 tiles wide, from the edge on its side to the middle of the yard, never under a house.
+      const side = map.road!;
+      const roads = [];
+      for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) if (map.tiles[y][x] === 'road') roads.push({ x, y });
+      expect(roads).toHaveLength(2 * 13);
+      const onEdge = roads.filter((p) => (side === 'N' ? p.y === 0 : side === 'S' ? p.y === 24 : side === 'W' ? p.x === 0 : p.x === 24));
+      expect(onEdge).toHaveLength(2);
+      expect(roads.some((p) => Math.abs(p.x - 12) <= 1 && Math.abs(p.y - 12) <= 1)).toBe(true);
+      sides.add(side);
     }
+    expect(sides.size).toBeGreaterThan(1);
+  });
+
+  it('the raid comes down the road and from the two sides next to it, never the far side', () => {
+    const map = generateVillageMap(makeRng(3), 25, 10);
+    for (let seed = 1; seed <= 10; seed++) {
+      const from = raidSides(map, makeRng(seed));
+      expect(from[0]).toBe(map.road);
+      expect(from).toHaveLength(3);
+      expect(from).not.toContain(OPPOSITE[map.road!]);
+      expect(new Set(from).size).toBe(3);
+    }
+    const setup = OBJECTIVES.defense.setup(map, 2, 9, makeRng(1));
+    const far = OPPOSITE[map.road!];
+    const onFar = (p: Point) => (far === 'N' ? p.y <= 2 : far === 'S' ? p.y >= 22 : far === 'W' ? p.x <= 2 : p.x >= 22);
+    expect(setup.foes.some(onFar)).toBe(false);
   });
 
   const field = (raiderAt: Point, heroAt: Point) => {

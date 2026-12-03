@@ -8,7 +8,7 @@ import type { Character, LootItem, Quest, QuestType } from '../data/types';
 import { bundleTiles, campTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
 import { allSkills, type Rng } from './character';
 import { makeLoot } from './inventory';
-import { SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
+import { OPPOSITE, SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
 import { wantsToFlee } from './ai';
 
 /** Where everyone starts, and the battle's rules. */
@@ -280,6 +280,17 @@ const ASSAULT: Objective = {
   },
 };
 
+/**
+ * The sides a Defense raid comes from: the road's side first (down the road), then the two sides next to it, in random
+ * order; never the far side. A map with no road (the fallback) picks a random side for it.
+ */
+export function raidSides(map: BattleMap, rng: Rng): Side[] {
+  const road = map.road ?? SIDES[Math.floor(rng() * 4)];
+  const flanks = SIDES.filter((s) => s !== road && s !== OPPOSITE[road]);
+  if (rng() < 0.5) flanks.reverse();
+  return [road, ...flanks];
+}
+
 const DEFENSE: Objective = {
   type: 'defense',
   name: 'Defense',
@@ -287,7 +298,7 @@ const DEFENSE: Objective = {
     return GUILD.questTypes.fullAt.defense;
   },
   goal() {
-    return `Hold the village against a raid from three sides. At the end of each round, while none of you stands in the village, every raider in it carries off ${pct(GUILD.questTypes.defense.plunderPerRaider)} of it; what's left is your share of the reward. Leaving early, or falling, loses the village, unless every raider left is already running.`;
+    return `Hold the village against a raid that comes down the road and from the two sides next to it. At the end of each round, while none of you stands in the village, every raider in it carries off ${pct(GUILD.questTypes.defense.plunderPerRaider)} of it; what's left is your share of the reward. Leaving early, or falling, loses the village, unless every raider left is already running.`;
   },
   get mapSize() {
     return GUILD.questTypes.defense.mapSize;
@@ -296,17 +307,12 @@ const DEFENSE: Objective = {
     const d = GUILD.questTypes.defense;
     return generateVillageMap(rng, d.mapSize, d.villageSize);
   },
-  // The party starts in the village; the raiders come in one wave, split across three sides.
+  // The party starts in the village; the raiders come in one wave, split across the road's side and the two next to it.
   setup(map, partyCount, foeCount, rng) {
     const village = map.village ?? [];
     const mid = { x: (map.width - 1) / 2, y: (map.height - 1) / 2 };
     const party = [...village].sort((a, b) => dist(a, mid) - dist(b, mid) || a.y - b.y || a.x - b.x).slice(0, partyCount);
-    const sides = [...SIDES];
-    for (let i = sides.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [sides[i], sides[j]] = [sides[j], sides[i]];
-    }
-    const from = sides.slice(0, 3);
+    const from = raidSides(map, rng);
     const counts = from.map((_, i) => Math.floor(foeCount / 3) + (i < foeCount % 3 ? 1 : 0));
     const spots = from.map((side, i) => deploymentTiles(map, side, counts[i]));
     const foes: Point[] = [];

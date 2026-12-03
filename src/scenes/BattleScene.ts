@@ -592,13 +592,16 @@ export class BattleScene extends Phaser.Scene {
     const { map } = this.battle;
     const g = this.add.graphics();
     const wet = (x: number, y: number) => x < 0 || y < 0 || x >= map.width || y >= map.height || map.tiles[y][x] === 'river' || map.tiles[y][x] === 'water';
+    // A road runs on off the map's edge.
+    const roadAt = (x: number, y: number) => x < 0 || y < 0 || x >= map.width || y >= map.height || map.tiles[y][x] === 'road';
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const px = MAP_X + x * TILE;
         const py = MAP_Y + y * TILE;
         // A village's houses are drawn whole below; their tiles get grass underneath.
         const terrain = map.buildings && map.tiles[y][x] === 'building' ? 'grass' : map.tiles[y][x];
-        drawTerrainTile(g, terrain, px, py, TILE, x, y, { n: wet(x, y - 1), s: wet(x, y + 1), w: wet(x - 1, y), e: wet(x + 1, y) });
+        const near = terrain === 'road' ? roadAt : wet;
+        drawTerrainTile(g, terrain, px, py, TILE, x, y, { n: near(x, y - 1), s: near(x, y + 1), w: near(x - 1, y), e: near(x + 1, y) });
         if ((x + y) % 2 === 0) g.fillStyle(0xffffff, 0.025).fillRect(px, py, TILE, TILE);
       }
     }

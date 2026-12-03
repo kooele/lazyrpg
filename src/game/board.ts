@@ -285,7 +285,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const what = resource
     ? `Bring back ${collectNeeded()} ${itemsName(resource, collectNeeded()).toLowerCase()} from ${place} (${GUILD.questTypes.collect.onMap} are out there; keep any extras). ${who} roam the area.${size}`
     : type === 'defense'
-      ? `${who} are coming to raid the village at ${place}, from three sides. Hold it: while none of you stands in it, every raider inside carries off ${Math.round(GUILD.questTypes.defense.plunderPerRaider * 100)}% of it.${size}`
+      ? `${who} are coming to raid the village at ${place}, down the road and from both sides of it. Hold it: while none of you stands in it, every raider inside carries off ${Math.round(GUILD.questTypes.defense.plunderPerRaider * 100)}% of it.${size}`
       : type === 'assault'
       ? `Clear out the ${main.name.toLowerCase()} ${lair.toLowerCase()} at ${place}: ${who} hold it. The entrance is the only way in or out.${size}`
       : type === 'explore'

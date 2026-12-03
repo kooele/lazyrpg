@@ -19,6 +19,8 @@ export interface MovementCosts {
   river: number;
   /** A fence or palisade (Defense's village). */
   barricade: number;
+  /** A dirt road (Defense's village): quicker than grass. */
+  road: number;
 }
 
 export interface MapRules {
@@ -114,6 +116,7 @@ export function parseStatConfig(data: unknown): StatConfig {
       forest: num(costs.forest, 'movementCosts.forest'),
       river: num(costs.river, 'movementCosts.river'),
       barricade: num(costs.barricade ?? 12, 'movementCosts.barricade'),
+      road: num(costs.road ?? 3, 'movementCosts.road'),
     },
     diagonalMoveCost: num(rec.diagonalMoveCost ?? 1.414, 'diagonalMoveCost'),
     rangeRounding: { fromRange: num(rounding.fromRange, 'rangeRounding.fromRange') },
