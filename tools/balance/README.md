@@ -84,9 +84,11 @@ mana scaling with the swing, and Steeled (+100 Resist after a 3rd stack's effect
 ## Last calibration
 
 After the skull scale rework (S rank past ten), narrower enemy ranges and six new types (Hobgoblin, Dire Wolf,
-Death Knight, Banshee, Fire Drake, Pit Fiend), proportional Defense, capped attack growth (more enemies and
-penetration instead), the party's 4th and 5th members a level earlier and enemy gear no longer counting for stats;
-seventeen simulation iterations in all. The expected party against quests at its level's typical skulls (4,992
+Death Knight, Banshee, Fire Drake, Pit Fiend), proportional Defense, capped attack growth, the party's 4th and 5th
+members a level earlier and enemy gear no longer counting for stats; seventeen simulation iterations. Then v0.3
+Phase 5: Sellsword and Renegade removed (Bandit now 3-11, the Ogre added at 11-15) and armor penetration fixed by
+level and size instead of fitted (`penetration` in `enemies.json`: 0% at level 1 to 40% at 25 for a full-threat
+type, less for small ones); five more iterations, every type's power factor within 0.98-1.01. The expected party against quests at its level's typical skulls (4,992
 battles):
 
 | Level | Score | Target | Rounds (mean, p90) | Over 20 rounds |
@@ -107,8 +109,8 @@ battles):
 
 Level 8 runs high: its typical quest has level 7's skulls, with the 4th member a level in. Anchors: half a skull,
 eight random level-1 trios: 89-94% (all wins); one skull: 84-91%; ten skulls, five level-20 Adventurers: 56%.
-Typical skulls: 0.7 at level 1, 2.5 at 5, 5 at 10, 7.5 at 15, 10 at 20, 11.7 at 25; S rank posts 9.5-14. Every half
-skull from 0.5 to 10 can draw on at least 3 types (`questmix`). Pace: XP pool 120 x skulls + 280; levels 6.2 / 11 /
-15.6 / 20.3 after 5 D, 9 C, 15 B and 20 A quests; renown C 45, B 475, A 3000, S 10175. Win curve: a -0.060, b 2.598.
-Rival parties over a year (`rivals`): D 6 -> 7-8, C 10 -> 9-10, B 3 -> 3-4, A 1 -> 1. Trolls' Regenerate heals about
+Typical skulls: 0.7 at level 1, 2.5 at 5, 5 at 10, 7.5 at 15, 10 at 20, 11.6 at 25; S rank posts up to 14. Pace:
+XP pool 50 x skulls + 140; levels 6.1 / 10.9 / 15.5 / 20.3 at the end of D, C, B and A; renown C 60, B 520, A 2725,
+S 8555 (a four-member party reaches C at level 7.1, B at 11.7, A at 17.0, after 7, 17 and 33 quests). Win curve:
+a 0.121, b 2.366. Rival parties over a year (`rivals`): D 6 -> 7-8, C 10 -> 9-10, B 3 -> 3-4, A 1 -> 1. Trolls' Regenerate heals about
 1.2% of their Health a round (about a tenth of the party's damage on a group of four); their fights average 11 rounds (1.8% over 20).
