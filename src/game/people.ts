@@ -3,7 +3,7 @@ import { ADVENTURER_GEAR, PALETTE, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPON_T
 import { gear, rollGearQuality } from './gear';
 import {
   FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
-  type BodyInvestment, type StatKey, type BodyModel, type Character, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
+  type BodyInvestment, type StatKey, type BodyModel, type Character, type FaceShape, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
 } from '../data/types';
 import { bodyStats, freePoints, newId, type Rng } from './character';
 import { rollTalents } from './talent';
@@ -27,11 +27,18 @@ export const FACE_NAMES: Record<Sex, string[]> = {
 const pick = <T>(list: readonly T[], rng: Rng): T => list[Math.floor(rng() * list.length)];
 export const randInt = (lo: number, hi: number, rng: Rng) => lo + Math.floor(rng() * (hi - lo + 1));
 
+/** Head shape for generated people: 50% normal, 30% narrow, 20% wide. */
+export function randomFaceShape(rng: Rng): FaceShape {
+  const r = rng();
+  return r < 0.5 ? 'normal' : r < 0.8 ? 'narrow' : 'wide';
+}
+
 export function randomLook(rng: Rng, sex: Sex = pick(SEXES, rng)): Look {
   return {
     sex,
     skin: pick(SKIN_TONES, rng),
     face: randInt(1, FACE_COUNT, rng),
+    faceShape: randomFaceShape(rng),
     hair: pick(HAIR_STYLES[sex], rng),
     hairColor: pick(HAIR_COLORS, rng),
   };

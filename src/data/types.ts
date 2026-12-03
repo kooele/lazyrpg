@@ -492,6 +492,9 @@ export type HairStyle = (typeof HAIR_STYLES)[Sex][number];
 export const HAIR_COLORS = ['black', 'darkBrown', 'brown', 'auburn', 'red', 'blonde', 'ash'] as const;
 export type HairColor = (typeof HAIR_COLORS)[number];
 export const FACE_COUNT = 4;
+/** Head shapes (src/art/unitArt.js HEAD_SHAPES); each sex has its own take on each. */
+export const FACE_SHAPES = ['normal', 'narrow', 'wide'] as const;
+export type FaceShape = (typeof FACE_SHAPES)[number];
 
 /** A custom look, drawn at runtime by src/art/unitArt.js. */
 export interface Look {
@@ -499,6 +502,8 @@ export interface Look {
   skin: SkinTone;
   /** 1-4 (each sex has its own four faces). */
   face: number;
+  /** Head shape; old saves have none and are drawn 'normal'. */
+  faceShape?: FaceShape;
   hair: HairStyle;
   hairColor: HairColor;
 }

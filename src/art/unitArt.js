@@ -78,7 +78,8 @@ export function figureSvg(id, model, weapon, scale = 1) {
   // ---- skeleton: 5 heads tall ----
   const top = 6;
   const H = 70 / 5; // head height
-  const hw = H * 0.455; // head half-width
+  const HS = (female ? HEAD_SHAPES.female : HEAD_SHAPES.male)[model.faceShape] ?? (female ? HEAD_SHAPES.female : HEAD_SHAPES.male).normal;
+  const hw = H * 0.455 * HS.w; // head half-width
   const chin = top + H;
   const b = 76 - chin;
   const shoulderY = chin + H * 0.17; // a short, natural neck
@@ -448,18 +449,25 @@ export function figureSvg(id, model, weapon, scale = 1) {
   } else if (female ? EARS_SHOWN_F.includes(model.hairStyle) : !EARS_HIDDEN_M.includes(model.hairStyle)) {
     for (const s of [-1, 1]) parts.push(`<ellipse cx="${n(32 + s * hw)}" cy="${n(top + H * 0.58)}" rx="${n(H * 0.07)}" ry="${n(H * 0.11)}" fill="${P.skin}"/>`);
   }
-  // Head shape (faces pick one; see HEAD_SHAPES): jaw width and height, how full the cheeks are, chin depth.
-  const shape = HEAD_SHAPES[model.face?.shape] ?? HEAD_SHAPES.oval;
-  const chinB = chin + shape.drop;
-  const jawX = hw * shape.jx;
-  const jawY = chinB - H * shape.jy;
-  const sideY = cyC + (jawY - cyC) * shape.side;
-  const chinC = jawY + 0.5 + (chinB - shape.bot - jawY - 0.5) / 0.75;
-  parts.push(path(`M${n(32 - hw)} ${n(cyC)} A${n(hw)} ${n(H * 0.47)} 0 0 1 ${n(32 + hw)} ${n(cyC)}
-    C${n(32 + hw)} ${n(sideY)} ${n(32 + jawX + (hw - jawX) * shape.cheek)} ${n(jawY)} ${n(32 + jawX)} ${n(jawY + 0.5)}
-    C${n(32 + jawX * shape.cw)} ${n(chinC)} ${n(32 - jawX * shape.cw)} ${n(chinC)} ${n(32 - jawX)} ${n(jawY + 0.5)}
-    C${n(32 - jawX - (hw - jawX) * shape.cheek)} ${n(jawY)} ${n(32 - hw)} ${n(sideY)} ${n(32 - hw)} ${n(cyC)} Z`, P.skin));
-  if (model.stubble) parts.push(path(`M${at(-0.85, 0.7)} Q${at(-0.7, 1.02)} ${at(0, 1.04)} Q${at(0.7, 1.02)} ${at(0.85, 0.7)} Q${at(0, 0.98)} ${at(-0.85, 0.7)} Z`, dark(P.hair, 0.2), 'opacity="0.35"'));
+  // Head: a round crown, then one smooth curve down through the cheek, jaw and chin points of the head shape.
+  const lower = [[1, cyC - top], ...HS.pts.map(([u, v]) => [u, v * H]), [0, HS.chin * H]];
+  const contour = [...lower, ...lower.slice(0, -1).reverse().map(([u, v]) => [-u, v])].map(([u, v]) => [32 + u * hw, top + v]);
+  let headD = `M${n(32 - hw)} ${n(cyC)} A${n(hw)} ${n(H * 0.47)} 0 0 1 ${n(32 + hw)} ${n(cyC)}`;
+  for (let i = 0; i < contour.length - 1; i++) {
+    // Catmull-Rom through the points; the ends leave and join the crown straight down.
+    const p0 = contour[i - 1] ?? [contour[0][0], contour[0][1] - 4];
+    const p1 = contour[i];
+    const p2 = contour[i + 1];
+    const p3 = contour[i + 2] ?? [p2[0], p2[1] - 4];
+    headD += ` C${n(p1[0] + (p2[0] - p0[0]) / 6)} ${n(p1[1] + (p2[1] - p0[1]) / 6)} ${n(p2[0] - (p3[0] - p1[0]) / 6)} ${n(p2[1] - (p3[1] - p1[1]) / 6)} ${n(p2[0])} ${n(p2[1])}`;
+  }
+  parts.push(path(`${headD} Z`, P.skin));
+  const chinB = top + HS.chin * H;
+  if (model.stubble) {
+    // Shadow over the jaw and chin, kept inside the head outline.
+    parts.push(`<clipPath id="hd"><path d="${headD} Z"/></clipPath>`);
+    parts.push(path(`M${at(-1.2, 0.74)} Q${at(-0.75, 0.76)} ${at(-0.42, 0.84)} Q${at(0, 0.76)} ${at(0.42, 0.84)} Q${at(0.75, 0.76)} ${at(1.2, 0.74)} L${at(1.2, 1.3)} L${at(-1.2, 1.3)} Z`, dark(P.hair, 0.2), 'opacity="0.28" clip-path="url(#hd)"'));
+  }
 
   // ---- face (dot eyes) ----
   const eyeY = top + H * 0.57;
@@ -582,7 +590,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
       if (F.freckles) {
         for (const [fx, fy] of [[0, 0.13], [0.06, 0.16], [-0.05, 0.17], [0.11, 0.12]]) face.push(circle(x + s * H * fx, ey + H * fy, H * 0.011, dark(P.skin, 0.32), 'opacity="0.8"'));
       }
-      if (F.cheekbones) ln(`M${pt(32 + s * hw * 0.95, ey + H * 0.1)} Q${pt(32 + s * hw * 0.82, ey + H * 0.24)} ${pt(32 + s * hw * 0.56, ey + H * 0.29)}`, dark(P.skin, 0.22), 0.03, 'opacity="0.45"');
+      if (F.cheekbones) ln(`M${pt(32 + s * hw * 0.88, ey + H * 0.08)} Q${pt(32 + s * hw * 0.82, ey + H * 0.17)} ${pt(32 + s * hw * 0.66, ey + H * 0.21)}`, dark(P.skin, 0.22), 0.03, 'opacity="0.3"');
       if (F.lines) {
         ln(`M${pt(x + s * H * 0.105, ey - H * 0.015)} l${n(s * H * 0.045)} ${n(-H * 0.022)} M${pt(x + s * H * 0.105, ey + H * 0.012)} l${n(s * H * 0.045)} ${n(H * 0.016)}`, dark(P.skin, 0.3), 0.012, 'opacity="0.75"');
         ln(`M${pt(32 + s * H * 0.08, ey + H * 0.16)} Q${pt(32 + s * H * 0.13, ey + H * 0.22)} ${pt(32 + s * H * 0.12, ey + H * 0.28)}`, dark(P.skin, 0.25), 0.014, 'opacity="0.6"');
@@ -620,7 +628,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
     if (model.beard) return;
     // ---- mouth ----
     const lip = female ? '#b85a64' : dark(P.skin, 0.45);
-    const my = top + H * 0.8 + (chinB - chin) * 0.5;
+    const my = top + H * 0.8 + (chinB - top - H) * 0.5;
     const mouth = F.mouth;
     if (mouth === 'grin' || mouth === 'toothy') {
       const mw = H * (mouth === 'toothy' ? 0.1 : 0.08);
@@ -1342,17 +1350,26 @@ export const SKIN_TONES = {
 export const HAIR_COLORS = {
   black: '#1f1b1d', darkBrown: '#3e2a1e', brown: '#6a3f24', auburn: '#8a3a22', red: '#b8442b', blonde: '#e0c070', ash: '#a8a4a0',
 };
-/** Head shapes: jaw half-width (x head half-width) and height above the chin (x head height), how far down the
- * sides stay full, cheek roundness, chin width, chin rise (px above the chin) and how far the chin drops (px). */
-const HEAD_SHAPES = {
-  oval: { jx: 0.62, jy: 0.16, side: 0.7, cheek: 0.4, cw: 0.33, bot: 0.47, drop: 0 },
-  round: { jx: 0.8, jy: 0.14, side: 0.85, cheek: 0.18, cw: 0.55, bot: 0.55, drop: -0.1 },
-  square: { jx: 0.86, jy: 0.06, side: 0.97, cheek: 0.1, cw: 0.66, bot: 0.25, drop: 0.25 },
-  heart: { jx: 0.36, jy: 0.3, side: 0.5, cheek: 0.6, cw: 0.1, bot: 0.2, drop: 0.1 },
-  long: { jx: 0.52, jy: 0.18, side: 0.78, cheek: 0.42, cw: 0.3, bot: 0.4, drop: 1.1 },
-};
 /**
- * Faces for each sex (1-based in looks). shape: HEAD_SHAPES; eyes: dot round narrow sleepy small doe almond upturned
+ * Head shapes for each sex: w scales the head's width; pts are the cheek, jaw and chin-corner points on the right
+ * side ([x in head half-widths, y in head heights from the top]); chin is the bottom of the chin. Men get wider,
+ * squarer jaws and flatter chins; women softer jaws, rounder cheeks and a narrower chin.
+ */
+export const HEAD_SHAPES = {
+  male: {
+    wide: { w: 1.1, pts: [[0.99, 0.73], [0.86, 0.88], [0.48, 0.975]], chin: 0.99 },
+    normal: { w: 1.0, pts: [[0.97, 0.72], [0.8, 0.87], [0.4, 0.97]], chin: 0.99 },
+    narrow: { w: 0.9, pts: [[0.96, 0.72], [0.74, 0.88], [0.34, 0.99]], chin: 1.02 },
+  },
+  female: {
+    wide: { w: 1.07, pts: [[0.99, 0.73], [0.8, 0.87], [0.32, 0.96]], chin: 0.97 },
+    normal: { w: 0.98, pts: [[0.97, 0.72], [0.72, 0.86], [0.26, 0.955]], chin: 0.97 },
+    narrow: { w: 0.9, pts: [[0.95, 0.72], [0.66, 0.87], [0.22, 0.975]], chin: 1.0 },
+  },
+};
+export const FACE_SHAPES = ['normal', 'narrow', 'wide'];
+/**
+ * Expressions for each sex (1-based in looks; the head shape is separate, see HEAD_SHAPES). eyes: dot round narrow sleepy small doe almond upturned
  * downturned hooded happy; brows: soft heavy angled arched thin high worried straight bushy unibrow quirk;
  * nose: dot button line strong broad; mouth: smile small gentle grin toothy open flat firm smirk frown pout;
  * facial: stubble full short goatee mustache handlebar; extras: lashes (1-2), liner, blush, freckles, mole
@@ -1360,28 +1377,28 @@ const HEAD_SHAPES = {
  */
 export const FACES = {
   male: [
-    { name: 'Earnest', shape: 'oval', eyes: 'doe', brows: 'straight', nose: 'button', mouth: 'gentle', blush: 0.15 },
-    { name: 'Stern', shape: 'square', eyes: 'narrow', brows: 'heavy', nose: 'strong', mouth: 'firm', facial: 'stubble', cheekbones: true },
-    { name: 'Bearded', shape: 'square', eyes: 'dot', brows: 'bushy', nose: 'broad', mouth: 'smile', facial: 'full' },
-    { name: 'Cheery', shape: 'round', eyes: 'happy', brows: 'high', nose: 'button', mouth: 'open', freckles: true, blush: 0.3, dimples: true },
-    { name: 'Sly', shape: 'long', eyes: 'hooded', brows: 'quirk', nose: 'line', mouth: 'smirk', facial: 'goatee' },
-    { name: 'Grizzled', shape: 'square', eyes: 'narrow', brows: 'heavy', nose: 'strong', mouth: 'frown', facial: 'mustache', scarEye: true, lines: true },
-    { name: 'Noble', shape: 'long', eyes: 'almond', brows: 'thin', nose: 'line', mouth: 'small', cheekbones: true, chinCleft: true },
-    { name: 'Brutish', shape: 'square', eyes: 'small', brows: 'unibrow', nose: 'broad', mouth: 'toothy', facial: 'stubble', noseScar: true },
-    { name: 'Dashing', shape: 'oval', eyes: 'almond', brows: 'angled', nose: 'strong', mouth: 'grin', facial: 'short', cheekbones: true },
-    { name: 'Boyish', shape: 'heart', eyes: 'round', brows: 'worried', nose: 'button', mouth: 'small', blush: 0.3, freckles: true },
+    { name: 'Earnest', eyes: 'doe', brows: 'straight', nose: 'button', mouth: 'gentle', blush: 0.15 },
+    { name: 'Stern', eyes: 'narrow', brows: 'heavy', nose: 'strong', mouth: 'firm', facial: 'stubble', cheekbones: true },
+    { name: 'Bearded', eyes: 'dot', brows: 'bushy', nose: 'broad', mouth: 'smile', facial: 'full' },
+    { name: 'Cheery', eyes: 'happy', brows: 'high', nose: 'button', mouth: 'open', freckles: true, blush: 0.3, dimples: true },
+    { name: 'Sly', eyes: 'hooded', brows: 'quirk', nose: 'line', mouth: 'smirk', facial: 'goatee' },
+    { name: 'Grizzled', eyes: 'narrow', brows: 'heavy', nose: 'strong', mouth: 'frown', facial: 'mustache', scarEye: true, lines: true },
+    { name: 'Noble', eyes: 'almond', brows: 'thin', nose: 'line', mouth: 'small', cheekbones: true, chinCleft: true },
+    { name: 'Brutish', eyes: 'small', brows: 'unibrow', nose: 'broad', mouth: 'toothy', facial: 'stubble', noseScar: true },
+    { name: 'Dashing', eyes: 'almond', brows: 'angled', nose: 'strong', mouth: 'grin', facial: 'short', cheekbones: true },
+    { name: 'Boyish', eyes: 'round', brows: 'worried', nose: 'button', mouth: 'small', blush: 0.3, freckles: true },
   ],
   female: [
-    { name: 'Gentle', shape: 'oval', eyes: 'doe', brows: 'soft', nose: 'button', mouth: 'small', lashes: 2, blush: 0.4 },
-    { name: 'Bright', shape: 'heart', eyes: 'happy', brows: 'high', nose: 'button', mouth: 'open', lashes: 1, freckles: true, blush: 0.35 },
-    { name: 'Fierce', shape: 'heart', eyes: 'upturned', brows: 'angled', nose: 'line', mouth: 'firm', liner: true, cheekbones: true, blush: 0.1 },
-    { name: 'Calm', shape: 'oval', eyes: 'sleepy', brows: 'straight', mouth: 'small', lashes: 1, mole: true, blush: 0.25 },
-    { name: 'Coy', shape: 'long', eyes: 'hooded', brows: 'quirk', nose: 'line', mouth: 'smirk', lashes: 2, mole: 'lip', blush: 0.25 },
-    { name: 'Bold', shape: 'square', eyes: 'round', brows: 'bushy', nose: 'button', mouth: 'toothy', freckles: true, bandage: true, blush: 0.2 },
-    { name: 'Regal', shape: 'long', eyes: 'almond', brows: 'thin', nose: 'line', mouth: 'pout', lashes: 2, cheekbones: true, blush: 0.15 },
-    { name: 'Shy', shape: 'round', eyes: 'downturned', brows: 'worried', nose: 'button', mouth: 'small', lashes: 1, blush: 0.55 },
-    { name: 'Wry', shape: 'square', eyes: 'almond', brows: 'straight', nose: 'strong', mouth: 'smirk', lashes: 1, freckles: true, blush: 0.15 },
-    { name: 'Dreamy', shape: 'heart', eyes: 'doe', brows: 'worried', nose: 'dot', mouth: 'gentle', lashes: 2, blush: 0.45, mole: true },
+    { name: 'Gentle', eyes: 'doe', brows: 'soft', nose: 'button', mouth: 'small', lashes: 2, blush: 0.4 },
+    { name: 'Bright', eyes: 'happy', brows: 'high', nose: 'button', mouth: 'open', lashes: 1, freckles: true, blush: 0.35 },
+    { name: 'Fierce', eyes: 'upturned', brows: 'angled', nose: 'line', mouth: 'firm', liner: true, cheekbones: true, blush: 0.1 },
+    { name: 'Calm', eyes: 'sleepy', brows: 'straight', mouth: 'small', lashes: 1, mole: true, blush: 0.25 },
+    { name: 'Coy', eyes: 'hooded', brows: 'quirk', nose: 'line', mouth: 'smirk', lashes: 2, mole: 'lip', blush: 0.25 },
+    { name: 'Bold', eyes: 'round', brows: 'bushy', nose: 'button', mouth: 'toothy', freckles: true, bandage: true, blush: 0.2 },
+    { name: 'Regal', eyes: 'almond', brows: 'thin', nose: 'line', mouth: 'pout', lashes: 2, cheekbones: true, blush: 0.15 },
+    { name: 'Shy', eyes: 'downturned', brows: 'worried', nose: 'button', mouth: 'small', lashes: 1, blush: 0.55 },
+    { name: 'Wry', eyes: 'almond', brows: 'straight', nose: 'strong', mouth: 'smirk', lashes: 1, freckles: true, blush: 0.15 },
+    { name: 'Dreamy', eyes: 'doe', brows: 'worried', nose: 'dot', mouth: 'gentle', lashes: 2, blush: 0.45, mole: true },
   ],
 };
 /** Hair styles drawn over the ears (male), and the short styles that show the ears (female). */
@@ -1434,5 +1451,6 @@ export function lookModel(look, clothColor, weapon, armorOutfit = '') {
     beard: face.facial === 'full',
     stubble: face.facial === 'stubble' || face.facial === 'short',
     facial: face.facial ?? '',
+    faceShape: look.faceShape ?? 'normal',
   };
 }
