@@ -125,15 +125,17 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `A failed quest still gives XP for the share of the reward it earned, but loot only comes from a won battle.`);
   add('Quests & Ranks', 'Quest Types',
     `Every quest has a type, shown on its card (hover it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
-    + Object.values(OBJECTIVES).map((o) => `• ${o.name} (full reward at ${pct(o.fullAt)})`).join('\n'));
+    + Object.values(OBJECTIVES).map((o) => `• ${o.name} (full reward at ${pct(o.fullAt)})`).join('\n')
+    + `\n\nA quest's skulls, gold and renown allow for its type: the same enemies are more dangerous in some than others, so each type counts their strength differently (${Object.values(OBJECTIVES).map((o) => `${o.name} ×${G.questTypes.threatScale[o.type]}`).join(', ')}), and a quest of a given danger sends a smaller or larger group to match. A Subjugation's camp wakes all at once and its runaways count against you; an Assault's defenders can be taken a post at a time.`);
   for (const o of Object.values(OBJECTIVES)) add('Quests & Ranks', o.name, o.goal());
   add('Quests & Ranks', 'Quest Completion',
     `When a quest's battle ends, however it ends, the quest is scored from 0 to 100% done (see Quest Types), and pays that share of the full reward, up to its full mark: ${Object.values(OBJECTIVES).map((o) => `${o.name} ${pct(o.fullAt)}`).join(', ')}.\n\n`
-    + `Below the full mark the gold, renown and XP shrink in proportion (Subjugation at 60% done: 75% of the reward). Below ${pct(G.questTypes.failBelow)} of the reward the quest fails (see Failure and Deaths). If the whole party falls, the quest is scored the same way: enemies still on the map count as escaped.\n\n`
+    + `Below the full mark the gold, renown and XP shrink in proportion (Subjugation at 50% done: ${pct(Math.min(1, 0.5 / G.questTypes.fullAt.subjugation))} of the reward). Below ${pct(G.questTypes.failBelow)} of the reward the quest fails (see Failure and Deaths). If the whole party falls, the quest is scored the same way: enemies still on the map count as escaped.\n\n`
     + `The full report waits at the city gate when the party gets back. Promotion only comes from a quest done in full.`);
   add('Quests & Ranks', 'Shared Quest Board',
     `The Quest Board is shared with every rival party, and they take quests from it every day, the best deals first. Nothing is held back for you: in a slow week the rivals may take every quest at your rank.\n\n`
-    + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);
+    + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.\n\n`
+    + `Rivals take quests of any type, judging each by its danger. A rival's success doesn't always pay in full: the closer the call, the smaller the share of the gold and renown it brings home (a promotion quest always pays in full).`);
   add('Quests & Ranks', 'Loot, Trophies and Bounties',
     `Enemies pay no gold themselves: they drop loot.\n\n`
     + `• Every enemy, killed or captured, drops a trophy (an ear, a fang, a bandit's mask...) and a junk item (a pelt, its goblin-made weapon...), each worth (strength per enemy)^${LOOT.value.exponent} / ${LOOT.value.divisor} gold, rounded up, so stronger enemies drop more valuable loot. Junk is worth at least ${LOOT.value.junkMin} gold, since it takes a trip to the Marketplace to sell.\n`
@@ -154,7 +156,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `A day of Training gives ${G.schedule.trainingXp.perLevel} XP per level + ${G.schedule.trainingXp.flat}: ${trainingXp(1)} at level 1, ${trainingXp(10)} at level 10.\n\n`
     + `Members who come back from a quest get a day's training XP too, on top of their share of the quest's pool.`);
   add('Experience', 'Failed Quests and XP',
-    `A quest pays its XP pool times the share of the reward it earned (see Quest Completion), failed or not, on top of the training XP. A Subjugation that beat 3 of 5 enemies before falling back earns 75% of the reward, so 75% of the pool.`);
+    `A quest pays its XP pool times the share of the reward it earned (see Quest Completion), failed or not, on top of the training XP. A Subjugation that beat 3 of 5 enemies before falling back earns ${pct(Math.min(1, 0.6 / G.questTypes.fullAt.subjugation))} of the reward, so ${pct(Math.min(1, 0.6 / G.questTypes.fullAt.subjugation))} of the pool.`);
   add('Experience', 'Adventurer Rank',
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`
     + `It's separate from your party's rank, which comes from renown. A quest of a rank has enemies of that rank's levels.`);

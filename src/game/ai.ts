@@ -252,6 +252,24 @@ function bestFrom(
   return best;
 }
 
+/**
+ * The best main action from `from` that aims at one of `aims` (tile keys), if any scores: e.g. a party member going
+ * for an enemy that's running away (the balance tools' Subjugation autopilot).
+ */
+export function bestActionOn(battle: Battle, u: Unit, from: Point, aims: Set<string>): AiAction | null {
+  let best: { action: AiAction; score: number } | null = null;
+  for (const id of battle.skillIds(u)) {
+    const skill = SKILLS[id];
+    if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || battle.apCost(u, skill) === 0 || skill.cone || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.shield) continue;
+    for (const aim of aimPoints(battle, u, skill, from)) {
+      if (!aims.has(key(aim.x, aim.y)) || !battle.canAim(u, skill, aim, from)) continue;
+      const score = scoreSkill(battle, u, skill, from, aim) - chargeRisk(battle, u, skill, from, aim);
+      if (score > 0 && (!best || score > best.score)) best = { action: { id, target: aim }, score };
+    }
+  }
+  return best?.action ?? null;
+}
+
 /** Best free action (e.g. Kick) from where the unit stands now. */
 export function bestFreeAction(battle: Battle, u: Unit): AiAction | null {
   if (!battle.canAct(u)) return null; // a turn-ending skill already ended the turn
