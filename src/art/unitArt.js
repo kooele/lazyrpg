@@ -65,6 +65,11 @@ const WOOD = '#8a5a34';
  * `scale` sets the SVG's pixel size (the viewBox stays 64x80) so it rasterizes sharply.
  */
 export function figureSvg(id, model, weapon, scale = 1) {
+  if (model.hairStyle?.includes('+')) {
+    // Men's styles can carry facial hair: 'crew+stubble', 'longM+full', ...
+    const [style, facial] = model.hairStyle.split('+');
+    model = { ...model, hairStyle: style, facial, beard: facial === 'full', stubble: facial === 'stubble' || facial === 'short' };
+  }
   const P = {};
   for (const k of ['skin', 'hair', 'eyes', 'cloth', 'accent', 'legs', 'boots', 'hood', 'mask', 'leather', 'headscarf']) if (model[k]) P[k] = paint(model[k]);
   const metal = paint(METAL);
@@ -509,10 +514,12 @@ export function figureSvg(id, model, weapon, scale = 1) {
     const skinInk = dark(P.skin, 0.35);
     const pt = (x, y) => `${n(x)} ${n(y)}`;
     const ln = (d, color, w, extra = '') => face.push(`<path d="${d}" stroke="${color}" stroke-width="${n(H * w)}" fill="none" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`);
-    const ey = eyeY + H * (F.eyeDy ?? 0);
-    const by = ey - H * (0.15 + (F.browDy ?? 0));
+    const ey = eyeY + H * (0.04 + (F.eyeDy ?? 0));
+    // Eyes sit wide apart and large, leaving little cheek at the sides (shape scales them a little with the head).
+    const eyeScale = (0.55 + 0.45 * HS.w) * 1.4;
+    const by = ey - H * (0.21 + (F.browDy ?? 0));
     for (const s of [-1, 1]) {
-      const x = 32 + s * hw * 0.42;
+      const x = 32 + s * hw * 0.52;
       // ---- eyes: every eye has a white, a coloured iris, a pupil and a highlight; the shape varies ----
       let corner = [x + s * H * 0.07, ey - H * 0.03]; // outer top corner, for lashes
       if (F.eyes === 'happy') {
@@ -520,8 +527,8 @@ export function figureSvg(id, model, weapon, scale = 1) {
         corner = [x + s * H * 0.065, ey + H * 0.005];
       } else {
         const E = EYE_SHAPES[F.eyes] ?? EYE_SHAPES.almond;
-        const w = E.w * H;
-        const h = E.h * H * (female ? 1.08 : 0.95);
+        const w = E.w * H * eyeScale;
+        const h = E.h * H * eyeScale * (female ? 1.4 : 1.25);
         const inner = [x - s * w, ey + E.inDy * H];
         const outer = [x + s * w, ey + E.outDy * H];
         // A heavy lid (E.lid) lowers the top of the eye instead of covering it.
@@ -530,9 +537,11 @@ export function figureSvg(id, model, weapon, scale = 1) {
         const id = `e${s < 0 ? 'l' : 'r'}`;
         const ix = x + (F.look ?? 0) * w;
         const iy = ey + h * 0.12;
-        const r = w * 0.6;
+        const rx = w * 0.56;
+        const ry = Math.max(h * 1.25, rx * 0.9);
+        const ell = (cx, cy, ax, ay, fill, extra = '') => `<ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(ax)}" ry="${n(ay)}" fill="${fill}" ${extra}/>`;
         face.push(`<clipPath id="${id}"><path d="${shapeD}"/></clipPath><path d="${shapeD}" fill="#f8f1e6"/>`);
-        face.push(`<g clip-path="url(#${id})">${circle(ix, iy, r, P.eyes)}${circle(ix, iy, r * 0.62, dark(P.eyes, 0.35), 'opacity="0.5"')}${circle(ix, iy, r * 0.42, '#1e1618')}${circle(ix - r * 0.35, iy - r * 0.38, r * 0.26, '#ffffff')}</g>`);
+        face.push(`<g clip-path="url(#${id})">${ell(ix, iy, rx, ry, P.eyes)}${ell(ix, iy - ry * 0.55, rx, ry * 0.6, dark(P.eyes, 0.45), 'opacity="0.55"')}${ell(ix, iy + ry * 0.05, rx * 0.38, ry * 0.45, '#1e1618')}${ell(ix, iy + ry * 0.55, rx * 0.6, ry * 0.3, light(P.eyes, 0.35), 'opacity="0.6"')}${circle(ix - rx * 0.4, iy - ry * 0.35, rx * 0.3, '#ffffff')}${circle(ix + rx * 0.35, iy + ry * 0.35, rx * 0.12, '#ffffff', 'opacity="0.85"')}${path(`M${pt(x - w * 1.2, ey - h * 3)} L${pt(x + w * 1.2, ey - h * 3)} L${pt(x + w * 1.2, topY + h * 0.55)} Q${pt(x, topY + h * 0.95)} ${pt(x - w * 1.2, topY + h * 0.55)} Z`, dark(P.skin, 0.35), 'opacity="0.22"')}</g>`);
         const lidW = female ? 0.011 : 0.016;
         ln(`M${pt(...inner)} Q${pt(x, topY)} ${pt(...outer)}`, female ? mix(lidInk, P.eyes, 0.25) : lidInk, lidW);
         if (E.lid) ln(`M${pt(x - w * 0.85, ey - h * 0.85)} Q${pt(x, ey - h * 1.75)} ${pt(x + w * 0.85, ey - h * 0.8)}`, dark(P.skin, 0.22), 0.014, 'opacity="0.7"');
@@ -541,8 +550,9 @@ export function figureSvg(id, model, weapon, scale = 1) {
       }
       if (F.lashes) ln(`M${pt(...corner)} l${n(s * H * 0.02)} ${n(-H * 0.018)}`, lidInk, 0.009);
       // ---- brows: s = -1 is the viewer's left eye; "inner" is the end nearest the nose ----
-      const outer = x + s * H * 0.085;
-      const inner = x - s * H * 0.075;
+      const ew = (EYE_SHAPES[F.eyes] ?? EYE_SHAPES.almond).w * H * eyeScale;
+      const outer = x + s * ew * 1.05;
+      const inner = x - s * ew * 0.85;
       const kind = F.brows === 'quirk' ? (s < 0 ? 'high' : 'straight') : F.brows;
       const yb = by + (F.brows === 'quirk' && s > 0 ? H * 0.015 : 0);
       const bw = { heavy: 0.045, bushy: 0.05, unibrow: 0.048, soft: 0.024, thin: 0.016, straight: 0.032 }[kind] ?? 0.03;
@@ -560,7 +570,6 @@ export function figureSvg(id, model, weapon, scale = 1) {
       ln(d, browInk, bw * (female ? 0.8 : 1.2));
       if (kind === 'bushy') ln(`M${pt(outer - s * H * 0.01, yb - H * 0.005)} Q${pt(x, yb - H * 0.055)} ${pt(inner + s * H * 0.02, yb - H * 0.01)}`, light(browInk, 0.15), 0.025, 'opacity="0.8"');
       // ---- cheeks and marks ----
-      if (F.blush) face.push(`<ellipse cx="${n(x + s * H * 0.05)}" cy="${n(ey + H * 0.15)}" rx="${n(H * 0.075)}" ry="${n(H * 0.036)}" fill="#ff8fa3" opacity="${F.blush}"/>`);
       if (F.freckles) {
         for (const [fx, fy] of [[0, 0.13], [0.06, 0.16], [-0.05, 0.17], [0.11, 0.12]]) face.push(circle(x + s * H * fx, ey + H * fy, H * 0.011, dark(P.skin, 0.32), 'opacity="0.8"'));
       }
@@ -578,7 +587,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
       ln(`M${pt(x - H * 0.02, by + H * 0.0)} l${n(H * 0.05)} ${n(H * 0.012)} M${pt(x - H * 0.04, ey + H * 0.12)} l${n(H * 0.05)} ${n(H * 0.012)}`, scar, 0.014);
     }
     // ---- nose ----
-    const ny = ey + H * 0.13;
+    const ny = ey + H * 0.11;
     const nose = F.nose ?? 'dot';
     if (nose === 'button') {
       ln(`M${pt(32 - H * 0.035, ny - H * 0.005)} Q${pt(32, ny + H * 0.035)} ${pt(32 + H * 0.035, ny - H * 0.005)}`, skinInk, 0.018);
@@ -602,7 +611,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
     if (model.beard) return;
     // ---- mouth ----
     const lip = female ? '#b85a64' : dark(P.skin, 0.45);
-    const my = top + H * 0.8 + (chinB - top - H) * 0.5;
+    const my = top + H * 0.84 + (chinB - top - H) * 0.5;
     const mouth = F.mouth;
     if (mouth === 'grin' || mouth === 'toothy') {
       const mw = H * (mouth === 'toothy' ? 0.1 : 0.08);
@@ -630,13 +639,13 @@ export function figureSvg(id, model, weapon, scale = 1) {
       ln(`M${pt(32 - H * 0.06, my + H * 0.01)} Q${pt(32, my + H * 0.025)} ${pt(32 + H * 0.06, my + H * 0.01)}`, dark(pl, 0.35), 0.014);
       face.push(`<ellipse cx="${n(32 - H * 0.015)}" cy="${n(my + H * 0.04)}" rx="${n(H * 0.025)}" ry="${n(H * 0.01)}" fill="#ffffff" opacity="0.45"/>`);
     } else {
-      const mw = mouth === 'small' ? H * 0.04 : H * 0.065;
+      const mw = mouth === 'small' ? H * 0.035 : H * 0.055;
       ln(`M${pt(32 - mw, my)} Q${pt(32, my + H * 0.04)} ${pt(32 + mw, my)}`, lip, 0.03);
       if (mouth === 'gentle') ln(`M${pt(32 - H * 0.03, my + H * 0.055)} L${pt(32 + H * 0.03, my + H * 0.055)}`, dark(P.skin, 0.18), 0.018, 'opacity="0.5"');
     }
     if (F.dimples) for (const s of [-1, 1]) ln(`M${pt(32 + s * H * 0.11, my - H * 0.03)} q${n(s * H * 0.02)} ${n(H * 0.02)} 0 ${n(H * 0.045)}`, dark(P.skin, 0.28), 0.013, 'opacity="0.7"');
     // ---- moustaches (over the mouth) ----
-    const fh = F.facial;
+    const fh = model.facial;
     if (fh === 'mustache' || fh === 'handlebar' || fh === 'goatee') {
       const t = fh === 'goatee' ? 0.6 : 1;
       face.push(path(`M${pt(32 - H * 0.12 * t, my + H * 0.015)} Q${pt(32 - H * 0.1, my - H * 0.07 * t)} ${pt(32, my - H * 0.05)} Q${pt(32 + H * 0.1, my - H * 0.07 * t)} ${pt(32 + H * 0.12 * t, my + H * 0.015)} Q${pt(32 + H * 0.06, my - H * 0.015)} ${pt(32, my - H * 0.01)} Q${pt(32 - H * 0.06, my - H * 0.015)} ${pt(32 - H * 0.12 * t, my + H * 0.015)} Z`, P.hair));
@@ -973,12 +982,12 @@ export function figureSvg(id, model, weapon, scale = 1) {
   }
   if (model.facial === 'short') {
     // A short, neat beard along the jaw, joined to a moustache.
-    hair.push(path(`M${at(-0.98, 0.58)} Q${at(-0.95, 0.98)} ${at(0, 1.1)} Q${at(0.95, 0.98)} ${at(0.98, 0.58)} L${at(0.86, 0.6)} Q${at(0.75, 0.9)} ${at(0.32, 0.9)} Q${at(0, 0.86)} ${at(-0.32, 0.9)} Q${at(-0.75, 0.9)} ${at(-0.86, 0.6)} Z`, P.hair));
-    hair.push(path(`M${at(-0.42, 0.84)} Q${at(-0.3, 0.72)} ${at(0, 0.75)} Q${at(0.3, 0.72)} ${at(0.42, 0.84)} Q${at(0, 0.79)} ${at(-0.42, 0.84)} Z`, P.hair));
+    hair.push(path(`M${at(-0.98, 0.7)} Q${at(-0.95, 1.0)} ${at(0, 1.1)} Q${at(0.95, 1.0)} ${at(0.98, 0.7)} L${at(0.86, 0.72)} Q${at(0.75, 0.95)} ${at(0.32, 0.95)} Q${at(0, 0.92)} ${at(-0.32, 0.95)} Q${at(-0.75, 0.95)} ${at(-0.86, 0.72)} Z`, P.hair));
+    hair.push(path(`M${at(-0.4, 0.88)} Q${at(-0.3, 0.78)} ${at(0, 0.8)} Q${at(0.3, 0.78)} ${at(0.4, 0.88)} Q${at(0, 0.83)} ${at(-0.4, 0.88)} Z`, P.hair));
   }
   if (model.beard) {
-    hair.push(path(`M${at(-0.98, 0.55)} Q${at(-1.0, 1.05)} ${at(0, 1.25)} Q${at(1.0, 1.05)} ${at(0.98, 0.55)} Q${at(0.75, 0.82)} ${at(0.3, 0.8)} Q${at(0, 0.74)} ${at(-0.3, 0.8)} Q${at(-0.75, 0.82)} ${at(-0.98, 0.55)} Z`, P.hair));
-    hair.push(`<path d="M${at(-0.2, 0.9)} Q${at(0, 0.95)} ${at(0.2, 0.9)}" stroke="${dark(P.skin, 0.45)}" stroke-width="${n(H * 0.03)}" fill="none" stroke-linecap="round"/>`);
+    hair.push(path(`M${at(-0.98, 0.68)} Q${at(-1.0, 1.08)} ${at(0, 1.25)} Q${at(1.0, 1.08)} ${at(0.98, 0.68)} Q${at(0.75, 0.88)} ${at(0.3, 0.84)} Q${at(0, 0.79)} ${at(-0.3, 0.84)} Q${at(-0.75, 0.88)} ${at(-0.98, 0.68)} Z`, P.hair));
+    hair.push(`<path d="M${at(-0.17, 0.93)} Q${at(0, 0.97)} ${at(0.17, 0.93)}" stroke="${dark(P.skin, 0.45)}" stroke-width="${n(H * 0.03)}" fill="none" stroke-linecap="round"/>`);
   }
   if (!['bald', 'hood', 'crown', 'permed'].includes(model.hairStyle) && !model.headscarf) {
     hair.push(`<path d="M${at(-0.55, 0.12)} Q${at(0, -0.02)} ${at(0.5, 0.12)}" stroke="${light(P.hair, 0.4)}" stroke-width="${n(H * 0.04)}" fill="none" stroke-linecap="round" opacity="0.7"/>`);
@@ -1356,31 +1365,31 @@ const EYE_SHAPES = {
  * Expressions, shared by both sexes but drawn a little differently for each (1-based in looks; the head shape is
  * separate, see HEAD_SHAPES). eyes: EYE_SHAPES (or happy); look: iris shift sideways; brows: soft heavy angled arched
  * thin high worried straight bushy unibrow quirk; browDy: brows raised (+) or lowered (-); nose: dot button line
- * strong broad; mouth: smile small gentle grin toothy open flat firm smirk frown pout; extras: lashes, blush,
+ * strong broad; mouth: smile small gentle grin toothy open flat firm smirk frown pout; extras: lashes,
  * cheekbones, lines, bags.
  */
 export const EXPRESSIONS = [
   { name: 'Earnest',
-    male: { eyes: 'round', brows: 'straight', browDy: 0.01, nose: 'button', mouth: 'smile', blush: 0.12 },
-    female: { eyes: 'round', brows: 'soft', browDy: 0.01, nose: 'button', mouth: 'smile', lashes: 1, blush: 0.3 } },
+    male: { eyes: 'round', brows: 'straight', browDy: 0.01, nose: 'button', mouth: 'smile' },
+    female: { eyes: 'round', brows: 'soft', browDy: 0.01, nose: 'button', mouth: 'smile', lashes: 1 } },
   { name: 'Gentle',
-    male: { eyes: 'downturned', brows: 'soft', nose: 'button', mouth: 'small', blush: 0.15 },
-    female: { eyes: 'downturned', brows: 'arched', nose: 'button', mouth: 'small', lashes: 1, blush: 0.4 } },
+    male: { eyes: 'downturned', brows: 'soft', nose: 'button', mouth: 'small' },
+    female: { eyes: 'downturned', brows: 'arched', nose: 'button', mouth: 'small', lashes: 1 } },
   { name: 'Stern',
     male: { eyes: 'narrow', brows: 'heavy', browDy: -0.015, nose: 'strong', mouth: 'firm' },
-    female: { eyes: 'narrow', brows: 'straight', browDy: -0.01, nose: 'line', mouth: 'firm', lashes: 1, blush: 0.1 } },
+    female: { eyes: 'narrow', brows: 'straight', browDy: -0.01, nose: 'line', mouth: 'firm', lashes: 1 } },
   { name: 'Fierce',
     male: { eyes: 'upturned', brows: 'angled', nose: 'strong', mouth: 'frown' },
-    female: { eyes: 'upturned', brows: 'angled', nose: 'line', mouth: 'firm', lashes: 1, blush: 0.1 } },
+    female: { eyes: 'upturned', brows: 'angled', nose: 'line', mouth: 'firm', lashes: 1 } },
   { name: 'Calm',
     male: { eyes: 'sleepy', brows: 'straight', nose: 'line', mouth: 'small' },
-    female: { eyes: 'sleepy', brows: 'soft', nose: 'button', mouth: 'small', lashes: 1, blush: 0.25 } },
+    female: { eyes: 'sleepy', brows: 'soft', nose: 'button', mouth: 'small', lashes: 1 } },
   { name: 'Sly',
     male: { eyes: 'hooded', look: 0.25, brows: 'quirk', nose: 'line', mouth: 'smirk' },
-    female: { eyes: 'hooded', look: 0.25, brows: 'quirk', nose: 'line', mouth: 'smirk', lashes: 1, blush: 0.2 } },
+    female: { eyes: 'hooded', look: 0.25, brows: 'quirk', nose: 'line', mouth: 'smirk', lashes: 1 } },
   { name: 'Aloof',
     male: { eyes: 'almond', look: -0.35, brows: 'thin', browDy: 0.025, nose: 'line', mouth: 'flat' },
-    female: { eyes: 'almond', look: -0.35, brows: 'thin', browDy: 0.025, nose: 'line', mouth: 'pout', lashes: 1, blush: 0.1 } },
+    female: { eyes: 'almond', look: -0.35, brows: 'thin', browDy: 0.025, nose: 'line', mouth: 'pout', lashes: 1 } },
   { name: 'Grim',
     male: { eyes: 'narrow', brows: 'heavy', browDy: -0.025, nose: 'strong', mouth: 'frown', bags: true },
     female: { eyes: 'downturned', brows: 'straight', browDy: -0.02, nose: 'line', mouth: 'frown', lashes: 1, bags: true } },
@@ -1436,9 +1445,8 @@ export function lookModel(look, clothColor, weapon, armorOutfit = '') {
     legs: '#4a4036',
     boots: '#6b4a2e',
     face,
-    beard: face.facial === 'full',
-    stubble: face.facial === 'stubble' || face.facial === 'short',
-    facial: face.facial ?? '',
+    beard: false,
+    stubble: false,
     faceShape: look.faceShape ?? 'normal',
   };
 }
