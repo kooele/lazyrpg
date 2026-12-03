@@ -9,7 +9,7 @@ import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
 import { DEFEND_LEASH, RAID_ENGAGE, WANDER_PACE, bestAction, defenderLeashed, inContact, raidsOn, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
-import { Battle, bundleTiles, campTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
+import { Battle, bundleTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
@@ -2983,16 +2983,25 @@ describe('quest battles: leaving the map and idle camps', () => {
     expect(events).toContainEqual({ type: 'alert', target: units[1].uid, why: 'hurt' });
   });
 
-  it('a Subjugation camp sits in the middle, toward the enemy side, spread out', () => {
+  it('a Subjugation: a 20x20 map, the enemies patrolling in 2-3 groups on the far two-thirds, unaware of the party', () => {
+    const S = OBJECTIVES.subjugation;
+    expect(S.mapSize).toBe(GUILD.questTypes.subjugation.mapSize);
+    expect(OBJECTIVES.collect.mapSize).toBe(GUILD.questTypes.collect.mapSize);
     for (const entry of SIDES) {
-      const map = generateMap(makeRng(4), 18, 18, entry);
-      const spots = campTiles(map, 6);
-      expect(spots).toHaveLength(6);
-      for (const p of spots) expect(passable(map, p.x, p.y)).toBe(true);
-      // Away from the party's edge, and spread: no two touching.
-      const fromParty = (p: Point) => (entry === 'W' ? p.x : entry === 'E' ? 17 - p.x : entry === 'N' ? p.y : 17 - p.y);
-      expect(Math.min(...spots.map(fromParty))).toBeGreaterThanOrEqual(6);
-      for (const p of spots) for (const q of spots) if (p !== q) expect(dist(p, q)).toBeGreaterThan(1.5);
+      const n = S.mapSize!;
+      const map = generateMap(makeRng(4), n, n, entry);
+      const setup = S.setup(map, 4, 9, makeRng(7));
+      expect(setup.foes).toHaveLength(9);
+      expect(setup.posture).toBe('wander');
+      expect(setup.options.enemyKnowsDeployment).toBe(false);
+      const groups = new Set(setup.traits!.map((t) => t.group));
+      expect(groups.size).toBeGreaterThanOrEqual(GUILD.questTypes.subjugation.groups.min);
+      expect(groups.size).toBeLessThanOrEqual(GUILD.questTypes.subjugation.groups.max);
+      const fromParty = (p: Point) => (entry === 'W' ? p.x : entry === 'E' ? n - 1 - p.x : entry === 'N' ? p.y : n - 1 - p.y);
+      for (const p of setup.foes) {
+        expect(passable(map, p.x, p.y)).toBe(true);
+        expect(fromParty(p)).toBeGreaterThanOrEqual(Math.floor(n / 3) - 1);
+      }
     }
   });
 });

@@ -200,8 +200,9 @@ function countForThreat(level: number, foes: string[], target: number): number {
 /**
  * A quest's enemies for a target number of skulls: an enemy type (each type with a level whose usual group is
  * within GROUP_RANGE of the threat is as likely), the level of it whose usual group comes closest, its same-style
- * companions, and the group size that fits. With none in reach, the closest type and level. `scale` is the quest
- * type's threatScale: its enemies count for that much more power, so the group is picked for that much less.
+ * companions, and the group size that fits. With none in reach, the closest type and level. `scale` is how much more
+ * power the quest type makes of the group (its threatScale, and its enemyScale's extra numbers), so the group is
+ * picked for that much less.
  */
 export function enemiesForSkulls(skulls: number, rng: Rng, scale = 1): { stage: number; count: number; foes: string[] } {
   const target = skullThreat(skulls) - Math.log(scale);
@@ -259,11 +260,14 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   // Its danger first: anywhere in the rank's skulls; a promotion quest is a fair test, in the easier half, usual pay.
   const [lo, hi] = tier.skulls;
   const skulls = promotion ? lo + rng() * ((hi - lo) / 2) : lo + rng() * (hi - lo);
-  // The group is picked for the type's threatScale (a Subjugation's camp is smaller than an Assault's hideout for the
-  // same skulls), then the type's share of it (Collect Resources sends fewer): skulls, gold and renown follow that.
-  const rolled = enemiesForSkulls(skulls, rng, GUILD.questTypes.threatScale[type]);
+  // The group is picked to fit the skulls as the type sends it: for its threatScale (a Subjugation's patrols are
+  // smaller than an Assault's hideout for the same skulls) and its enemyScale (Defense sends more of them, Collect
+  // Resources fewer), so every type's skulls land in the rank's range. Skulls, gold and renown follow what it sends.
+  const T = GUILD.questTypes;
+  const scale = T.threatScale[type] * T.enemyScale[type] ** GUILD.strength.numbersExponent;
+  const rolled = enemiesForSkulls(skulls, rng, scale);
   const { stage, foes } = rolled;
-  const count = Math.max(0.5, Math.round(rolled.count * GUILD.questTypes.enemyScale[type] * 20) / 20);
+  const count = Math.max(0.5, Math.round(rolled.count * T.enemyScale[type] * 20) / 20);
   const pay = promotion ? 1 : roll(GUILD.board.pay, rng);
   // The journey: a place whose distance is within the rank's days (the nearest distance if none is).
   const dayRoll = randInt(tier.days[0], tier.days[1], rng);

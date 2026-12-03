@@ -3138,23 +3138,6 @@ export function generateEnemies(stage: number, rng: Rng, budget: number, foes?: 
 }
 
 /**
- * An enemy camp: `count` spots around a point in the middle of the map, a little toward the enemy's side (two tiles
- * past the middle). Spots spread out first (no two touching), then fill in.
- */
-export function campTiles(map: BattleMap, count: number): Point[] {
-  const side = teamSide(map, 'enemy');
-  const across = side === 'W' || side === 'E' ? map.height : map.width;
-  const centre = fromSide(map, side, Math.max(0, Math.floor(depthFrom(map, side) / 2) - 2), Math.floor(across / 2));
-  const tiles: Point[] = [];
-  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (passable(map, x, y)) tiles.push({ x, y });
-  tiles.sort((a, b) => dist(a, centre) - dist(b, centre) || a.y - b.y || a.x - b.x);
-  const out: Point[] = [];
-  for (const p of tiles) if (out.length < count && out.every((q) => dist(p, q) > 1.5)) out.push(p);
-  for (const p of tiles) if (out.length < count && !out.some((q) => q.x === p.x && q.y === p.y)) out.push(p);
-  return out;
-}
-
-/**
  * Wandering enemies' starting tiles: spread over the far two-thirds of the map from the party's side, at least 2.5
  * tiles apart while there's room, picked at random (never on `exclude`).
  */
@@ -3169,7 +3152,7 @@ export function wanderTiles(map: BattleMap, count: number, rng: Rng, exclude: Po
 }
 
 /**
- * Wandering groups (Explore): `count` enemies split round-robin into `groups` groups, each camped loosely around a
+ * Wandering groups (Subjugation's patrols, Explore): `count` enemies split round-robin into `groups` groups, each camped loosely around a
  * spot in the far two-thirds of the map from the party's side, the spots as far apart as there's room for. Returns
  * each enemy's tile and group (in the same order).
  */

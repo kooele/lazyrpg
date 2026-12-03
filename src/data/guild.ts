@@ -98,6 +98,8 @@ export interface ResourceDef {
 }
 
 export interface CollectConfig {
+  /** The map's size (square). */
+  mapSize: number;
   /** Items on the map. */
   onMap: number;
   /** An extra item's worth, as a share of the quest's full reward per item it needs. */
@@ -140,6 +142,8 @@ export interface GuildConfig {
     defense: { plunderPerRaider: number; mapSize: number; villageSize: number };
     /** Assault: the hideout's size, deep from the entrance and across. */
     assault: { length: number; width: number };
+    /** Subjugation: the map's size and how many patrols the enemies are split into. */
+    subjugation: { mapSize: number; groups: { min: number; max: number } };
     /** Explore: the map's size and how many groups the enemies wander in. */
     explore: { mapSize: number; groups: { min: number; max: number } };
   };
@@ -477,6 +481,16 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         for (const k of QUEST_TYPES) out[k] = num(o[k] ?? 1, `questTypes.${name}.${k}`, 0.1, 10);
         return out;
       };
+      /** A map size and patrol groups (Subjugation, Explore). */
+      const patrols = (type: 'subjugation' | 'explore') => {
+        const e = obj(t[type], `questTypes.${type}`);
+        const g = obj(e.groups, `questTypes.${type}.groups`);
+        const min = Math.round(num(g.min, `questTypes.${type}.groups.min`, 1, 10));
+        return {
+          mapSize: Math.round(num(e.mapSize, `questTypes.${type}.mapSize`, 8, 60)),
+          groups: { min, max: Math.round(num(g.max, `questTypes.${type}.groups.max`, min, 10)) },
+        };
+      };
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
         threatScale: perType('threatScale'), rewardScale: perType('rewardScale'),
@@ -496,15 +510,8 @@ export function parseGuildConfig(data: unknown): GuildConfig {
             width: Math.round(num(a.width, 'questTypes.assault.width', 6, 30)),
           };
         })(),
-        explore: (() => {
-          const e = obj(t.explore, 'questTypes.explore');
-          const g = obj(e.groups, 'questTypes.explore.groups');
-          const min = Math.round(num(g.min, 'questTypes.explore.groups.min', 1, 10));
-          return {
-            mapSize: Math.round(num(e.mapSize, 'questTypes.explore.mapSize', 8, 60)),
-            groups: { min, max: Math.round(num(g.max, 'questTypes.explore.groups.max', min, 10)) },
-          };
-        })(),
+        subjugation: patrols('subjugation'),
+        explore: patrols('explore'),
         collect: (() => {
           const c = obj(t.collect, 'questTypes.collect');
           const res = obj(c.resources, 'questTypes.collect.resources');
@@ -519,6 +526,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           }
           if (!Object.keys(resources).length) fail('questTypes.collect.resources', 'needs at least one resource');
           return {
+            mapSize: Math.round(num(c.mapSize, 'questTypes.collect.mapSize', 8, 60)),
             onMap: Math.round(num(c.onMap, 'questTypes.collect.onMap', 1, 30)),
             extraValue: num(c.extraValue, 'questTypes.collect.extraValue', 0, 10),
             resources,

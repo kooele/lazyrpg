@@ -8,7 +8,7 @@
   "_partyRankWeights": "How the rival parties are spread over the ranks when a new game starts, as relative weights (a rank's share is its weight over the total: D is 40/126, about 32%); there is always at least one A-rank party. After that, ranks follow renown (see ranks). Quest postings have their own weights (board.rankWeights).",
   "ranks": {
     "_comment": "Party ranks. renown: the renown a party needs for each rank (D needs none): tuned so a party of 2 at D, 3 at C and 4 at B is promoted at about level 6, 11 and 16 (about 4 D quests, 11 C and 18 B). highestPromotion: the highest rank a promotion quest can reach (A for now: no party can be promoted to S; S's renown only matters for rivals that start at S). Reaching the next rank's renown puts a promotion quest of that rank on the board; completing it promotes the party. A party whose renown stays below its own rank's threshold for demotionDays days in a row drops a rank. Renown doesn't fade: a failed quest loses failedQuestRenown x that quest's renown, and each member who dies loses deathRenown x the quest's renown. A member who quits (unpaid wages, or Morale 0) costs quitRenownPerLevel x their level.",
-    "renown": {"C": 60, "B": 520, "A": 2760, "S": 8670},
+    "renown": {"C": 65, "B": 525, "A": 2625, "S": 7885},
     "highestPromotion": "A",
     "demotionDays": 7,
     "failedQuestRenown": 1,
@@ -45,10 +45,10 @@
       "A": { "subjugation": 35, "collect": 5, "explore": 5, "assault": 30, "defense": 25 },
       "S": { "subjugation": 35, "collect": 5, "explore": 5, "assault": 30, "defense": 25 }
     },
-    "_enemyScale": "Each type's enemy group, relative to what its rolled skulls would bring: Collect Resources and Explore send a little less, since the party can pick its fights; Defense a stronger wave, since the party holds the village. Skulls, gold and renown come from the group it really sends. Hand-set until the balance sims can play the objectives.",
+    "_enemyScale": "How many enemies each type sends, relative to the group its skulls would bring: Collect Resources and Explore fewer (but stronger), Defense more (but weaker), a wave of raiders. makeQuest picks the group so that what it really sends (with threatScale) fits the rolled skulls: Defense sends more but weaker raiders, not a stronger wave. Hand-set.",
     "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1, "defense": 1.4 },
-    "_threatScale": "How dangerous each type's enemies are next to the same group fought edge to edge (the strength model's own yardstick): their power (and so the quest's skulls, gold and renown, and rival parties' chances) is multiplied by it. Fitted by tools/balance (plan questtypes with --foes plain for the yardstick, then fittypes.py --relative). Subjugation runs above 1: the party walks into a camp that wakes all at once, and enemies that flee and escape count against it. Assault and Defense run below: the hideout's defenders hold their posts and are taken a post at a time, and raiders stay in the village instead of closing in together.",
-    "threatScale": { "subjugation": 1.39, "collect": 1.15, "explore": 1.17, "assault": 0.64, "defense": 0.81 },
+    "_threatScale": "How dangerous each type's enemies are next to the same group fought edge to edge (the strength model's own yardstick): their power (and so the quest's skulls, gold and renown, and rival parties' chances) is multiplied by it, and makeQuest picks a smaller or bigger group to fit the rolled skulls. Fitted by tools/balance (plan questtypes with --foes plain for the yardstick, then fittypes.py --relative). Subjugation runs a little above 1: enemies that flee and escape count against it. Assault and Defense run below: the hideout's defenders hold their posts and are taken a post at a time, and raiders stay in the village instead of closing in together.",
+    "threatScale": { "subjugation": 1.07, "collect": 1, "explore": 1.14, "assault": 0.64, "defense": 0.79 },
     "_rewardScale": "Each type's gold and renown on top of what its (scaled) strength pays: for what its strength doesn't show (a long walk to map an area, loot left behind).",
     "rewardScale": { "subjugation": 1, "collect": 1, "explore": 1, "assault": 1, "defense": 1 },
     "defense": {
@@ -62,13 +62,19 @@
       "length": 30,
       "width": 10
     },
+    "subjugation": {
+      "_comment": "Subjugation: the map is mapSize x mapSize tiles, and the enemies patrol it in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together, unaware of the party until alerted.",
+      "mapSize": 20,
+      "groups": { "min": 2, "max": 3 }
+    },
     "explore": {
-      "_comment": "Explore: the map is mapSize x mapSize tiles (other quests use stats.json map), and the enemies wander in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together. Completion is the share of the map's tiles the party has seen (passable ones it could reach from where it came in); fullAt.explore of them pays the full reward.",
+      "_comment": "Explore: the map is mapSize x mapSize tiles (Assault: its hideout; a Quick Battle: stats.json map), and the enemies wander in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together. Completion is the share of the map's tiles the party has seen (passable ones it could reach from where it came in); fullAt.explore of them pays the full reward.",
       "mapSize": 25,
       "groups": { "min": 2, "max": 3 }
     },
     "collect": {
-      "_comment": "Collect Resources: onMap items of the quest's resource lie on the map, and a party member picks one up by walking onto it. Completion is items picked up / onMap, so with fullAt.collect 0.8, 8 of 10 pays the full reward. Items past that (onMap x fullAt.collect, rounded) come home as junk, each worth extraValue x the quest's full reward / the items it needs (at least loot.value.junkMin in enemies.json), unless the whole party falls. Each resource has its quest-card name, its item's name (singular), and its look on the map: herb, mushroom, ore, logs, crystal, roots, crate or sack.",
+      "_comment": "Collect Resources: the map is mapSize x mapSize tiles; onMap items of the quest's resource lie on it, and a party member picks one up by walking onto it. Completion is items picked up / onMap, so with fullAt.collect 0.8, 8 of 10 pays the full reward. Items past that (onMap x fullAt.collect, rounded) come home as junk, each worth extraValue x the quest's full reward / the items it needs (at least loot.value.junkMin in enemies.json), unless the whole party falls. Each resource has its quest-card name, its item's name (singular), and its look on the map: herb, mushroom, ore, logs, crystal, roots, crate or sack.",
+      "mapSize": 20,
       "onMap": 10,
       "extraValue": 0.5,
       "resources": {

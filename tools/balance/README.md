@@ -110,7 +110,7 @@ battles):
 Level 8 runs high: its typical quest has level 7's skulls, with the 4th member a level in. Anchors: half a skull,
 eight random level-1 trios: 89-94% (all wins); one skull: 84-91%; ten skulls, five level-20 Adventurers: 56%.
 Typical skulls: 0.7 at level 1, 2.5 at 5, 5 at 10, 7.5 at 15, 10 at 20, 11.6 at 25; S rank posts up to 14. Pace:
-XP pool 50 x skulls + 140; levels 6.1 / 10.9 / 15.5 / 20.3 at the end of D, C, B and A; renown C 60, B 520, A 2760,
-S 8670 (a four-member party reaches C at level 6.9, B at 11.4, A at 16.4, after 7, 17 and 34 quests). Win curve:
+XP pool 50 x skulls + 140; levels 6.1 / 10.9 / 15.5 / 20.3 at the end of D, C, B and A; renown C 65, B 525, A 2625,
+S 7885 (a four-member party reaches C at level 6.9, B at 11.4, A at 16.3, after 7, 17 and 33 quests). Win curve:
 a 0.121, b 2.366. Rival parties over a year (`rivals`): D 6 -> 7-8, C 10 -> 9-10, B 3 -> 3-4, A 1 -> 1. Trolls' Regenerate heals about
 1.2% of their Health a round (about a tenth of the party's damage on a group of four); their fights average 11 rounds (1.8% over 20).

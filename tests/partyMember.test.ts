@@ -34,7 +34,7 @@ describe('Party Members', () => {
     expect(renownForLevel(L.A)).toBeCloseTo(R.A);
     expect(renownForLevel(L.S)).toBeCloseTo(R.S);
     for (let l = 1; l < 25; l++) expect(renownForLevel(l + 1)).toBeGreaterThan(renownForLevel(l));
-    expect(Math.round(renownForLevel(10))).toBe(338);
+    expect(Math.round(renownForLevel(10))).toBe(346);
   });
 
   it('the relationship needed: 80, less 20 per doubling of renown over their level\'s, plus 40 x (greed - 1); no limits', () => {

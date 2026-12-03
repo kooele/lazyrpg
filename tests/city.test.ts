@@ -464,8 +464,9 @@ describe('ranks and the leaderboard', () => {
     for (let i = 0; i < 40; i++) {
       const subj = makeQuest('B', 1, makeRng(900 + i), false, 'subjugation');
       const assault = makeQuest('B', 1, makeRng(900 + i), false, 'assault');
-      // Both within the B range, give or take a group that can't quite fit...
-      for (const q of [subj, assault]) {
+      const defense = makeQuest('B', 1, makeRng(900 + i), false, 'defense');
+      // All within the B range (Defense's bigger wave too), give or take a group that can't quite fit...
+      for (const q of [subj, assault, defense]) {
         expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.B.skulls[0] - 1);
         expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.B.skulls[1] + 1);
       }

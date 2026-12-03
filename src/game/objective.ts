@@ -5,7 +5,7 @@ import { GUILD, type ResourceDef } from '../data/guild';
 import { LOOT } from '../data/enemies';
 import { SKILLS, hasTag } from '../data/content';
 import type { Character, LootItem, Quest, QuestType } from '../data/types';
-import { bundleTiles, campTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
+import { bundleTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
 import { allSkills, type Rng } from './character';
 import { makeLoot } from './inventory';
 import { OPPOSITE, SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
@@ -69,16 +69,22 @@ const SUBJUGATION: Objective = {
   get fullAt() {
     return GUILD.questTypes.fullAt.subjugation;
   },
-  goal() {
-    return `Kill or capture them: ${pct(this.fullAt)} of them earns the full reward, and any that escape count against it.`;
+  get mapSize() {
+    return GUILD.questTypes.subjugation.mapSize;
   },
-  // The party comes in from its side of the map; the enemy is camped in the middle, idle until it's alerted, and
-  // doesn't know where the party is. The party can leave by any edge (Exit), as the enemy can flee by one.
-  setup(map, partyCount, foeCount) {
+  goal() {
+    return `Kill or capture them: ${pct(this.fullAt)} of them earns the full reward, and any that escape count against it. They patrol the area in groups.`;
+  },
+  // The party comes in from its side of the map; the enemies patrol the far two-thirds of it in a few loose groups,
+  // unaware of the party until alerted. The party can leave by any edge (Exit), as the enemy can flee by one.
+  setup(map, partyCount, foeCount, rng) {
+    const { min, max } = GUILD.questTypes.subjugation.groups;
+    const placed = groupTiles(map, foeCount, min + Math.floor(rng() * (max - min + 1)), rng);
     return {
       party: deploymentTiles(map, 'player', partyCount),
-      foes: campTiles(map, foeCount),
-      posture: 'idle',
+      foes: placed.map((p) => p.at),
+      traits: placed.map((p) => ({ group: p.group })),
+      posture: 'wander',
       options: { partyCanExit: true, enemyKnowsDeployment: false },
     };
   },
@@ -99,6 +105,9 @@ const COLLECT: Objective = {
   name: 'Collect Resources',
   get fullAt() {
     return GUILD.questTypes.fullAt.collect;
+  },
+  get mapSize() {
+    return GUILD.questTypes.collect.mapSize;
   },
   goal(q) {
     const C = GUILD.questTypes.collect;
