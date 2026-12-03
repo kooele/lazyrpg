@@ -3225,8 +3225,7 @@ describe('Assault: the hideout, its posts and defenders', () => {
       expect(p.at.x).toBeGreaterThanOrEqual(3); // never at the entrance
       expect(dist(p.at, p.post)).toBeLessThan(5);
       const i = postIndex(p);
-      if (i < 2) expect(p.fallbackPost).toEqual(posts[i + 1]);
-      else expect(p.fallbackPost).toBeUndefined();
+      expect(p.fallbackPosts).toEqual(posts.slice(i + 1));
     }
     expect(new Set(placed.map((p) => key(p.at.x, p.at.y))).size).toBe(10);
     expect(fightsAtRange(hero('bow'))).toBe(true);
@@ -3240,7 +3239,7 @@ describe('Assault: the hideout, its posts and defenders', () => {
     const h = makeUnit(hero('sword_shield'), 'player', { x: 1, y: 5 });
     // (No leaping skills: an attack that carries it forward, like a wolf's Pounce, may take it past its leash for a turn.)
     const d = makeUnit(hero('sword_shield', [], 'D'), 'enemy', { x: 16, y: 5 });
-    Object.assign(d, { posture: 'defend', post: { x: 16, y: 5 }, fallbackPost: { x: 26, y: 5 } });
+    Object.assign(d, { posture: 'defend', post: { x: 16, y: 5 }, fallbackPosts: [{ x: 26, y: 5 }] });
     const battle = new Battle(map, [h, d], makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: true, exits });
     expect(battle.canExitAt({ x: 0, y: 5 })).toBe(true);
     expect(battle.canExitAt({ x: 0, y: 1 })).toBe(false);
@@ -3280,12 +3279,46 @@ describe('Assault: the hideout, its posts and defenders', () => {
     expect(inContact(battle, d)).toBe(true);
     enemyTurn();
     expect(d.post).toEqual({ x: 26, y: 5 });
-    expect(d.fallbackPost).toBeUndefined();
+    expect(d.fallbackPosts).toEqual([]);
     expect(d.fellBack).toBe(true);
     Object.assign(h, { x: d.x - 3, y: 5 });
     expect(inContact(battle, d)).toBe(true);
-    expect(defenderLeashed(battle, d)).toBe(true); // holds the new post even in contact
     expect(dist(d, { x: 26, y: 5 })).toBeLessThan(before);
+    expect(defenderLeashed(battle, d)).toBe(true); // on its way: it keeps going even in contact
+    // At the new post it joins the group there: in contact, it fights with them.
+    Object.assign(d, { x: 25, y: 5 });
+    Object.assign(h, { x: 22, y: 5 });
+    planTurn(battle, d);
+    expect(d.fellBack).toBe(false);
+    expect(d.fallBackAt).toBe(d.hp * 0.5);
+    expect(defenderLeashed(battle, d)).toBe(false);
+  });
+
+  it('a defender falls back post by post: it joins each group, and falls back again after losing half of what it arrived with', () => {
+    const map = openMap(30, 10);
+    const h = makeUnit(hero('sword_shield'), 'player', { x: 1, y: 5 });
+    const d = makeUnit(hero('sword_shield', [], 'D'), 'enemy', { x: 10, y: 5 });
+    const [main, back] = [{ x: 18, y: 5 }, { x: 26, y: 5 }];
+    Object.assign(d, { posture: 'defend', post: { x: 10, y: 5 }, fallbackPosts: [main, back] });
+    const battle = new Battle(map, [h, d], makeRng(1), STAT_CONFIG, { enemyKnowsDeployment: false });
+    d.hp = Math.floor(d.stats.health * 0.45);
+    planTurn(battle, d);
+    expect(d.post).toEqual(main);
+    expect(d.fallbackPosts).toEqual([back]);
+    // Joins the main group.
+    Object.assign(d, { x: 18, y: 6 });
+    planTurn(battle, d);
+    expect(d.fellBack).toBe(false);
+    const arrived = d.hp;
+    // A little more hurt: it stays with them; below half of what it arrived with, it falls back again.
+    d.hp = Math.ceil(arrived * 0.6);
+    planTurn(battle, d);
+    expect(d.post).toEqual(main);
+    d.hp = Math.floor(arrived * 0.45);
+    planTurn(battle, d);
+    expect(d.post).toEqual(back);
+    expect(d.fellBack).toBe(true);
+    expect(d.fallbackPosts).toEqual([]);
   });
 
   it('Assault quests: C rank and up, titled by lair, scored on everyone killed or captured', () => {

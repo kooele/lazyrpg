@@ -104,10 +104,15 @@ export interface Unit {
    * with the party, then fights as usual, and goes back to its post once it loses contact (ai.ts). Missing = hunt.
    */
   posture?: 'idle' | 'wander' | 'hunt' | 'defend';
-  /** A defender's post (posture 'defend'), and the post it falls back to once badly hurt. */
+  /** A defender's post (posture 'defend'), and the posts behind it, in the order it falls back to them. */
   post?: Point;
-  fallbackPost?: Point;
-  /** A defender that has fallen back: it holds its new post, even in contact (ai.ts defenderLeashed). */
+  fallbackPosts?: Point[];
+  /** A defender falls back once its HP is below this (ai.ts DEFEND_FALL_BACK of what it had at its post). */
+  fallBackAt?: number;
+  /**
+   * A defender falling back, on its way to its new post: it keeps going even in contact, and joins that post's group
+   * once it gets there (ai.ts planTurn, defenderLeashed).
+   */
   fellBack?: boolean;
   /** A wandering enemy's current destination (ai.ts wanderStep). */
   waypoint?: Point;

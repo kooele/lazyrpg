@@ -589,10 +589,15 @@ function leavesOpponent(battle: Battle, u: Unit, opp: Unit, hit: number): boolea
  * others advance on the enemy.
  */
 export function planTurn(battle: Battle, u: Unit): AiPlan {
-  // A defender badly hurt falls back to the next post.
-  if (u.posture === 'defend' && u.fallbackPost && u.hp < u.stats.health * DEFEND_FALL_BACK) {
-    u.post = u.fallbackPost;
-    u.fallbackPost = undefined;
+  // Back at a post after falling back: it joins the group there, holding the post and fighting with them like any of
+  // them, and falls back again in turn if it loses half of what it has left.
+  if (u.fellBack && u.post && dist(u, u.post) <= DEFEND_LEASH + EPS) {
+    u.fellBack = false;
+    u.fallBackAt = u.hp * DEFEND_FALL_BACK;
+  }
+  // A defender badly hurt falls back to the next post (not again on the way there).
+  if (u.posture === 'defend' && !u.fellBack && u.fallbackPosts?.length && u.hp < (u.fallBackAt ?? u.stats.health * DEFEND_FALL_BACK)) {
+    u.post = u.fallbackPosts.shift();
     u.fellBack = true;
   }
   drawingFire.delete(u);
@@ -912,7 +917,10 @@ function randomWaypoint(battle: Battle, u: Unit): Point | undefined {
  * attack that carries it forward (a charge or a leap) can take it further for a turn; it then heads back.
  */
 export const DEFEND_LEASH = 3;
-/** Below this share of its Health, a defender falls back to the next post (if it has one), and holds it. */
+/**
+ * Below this share of its Health, a defender falls back to the next post (if it has one) and joins the group there;
+ * there, below this share of the HP it arrived with, it falls back again.
+ */
 export const DEFEND_FALL_BACK = 0.5;
 
 /**
@@ -928,8 +936,8 @@ export function inContact(battle: Battle, u: Unit): boolean {
 
 /**
  * Does a defender keep to its post this turn? Until it makes contact with the party it holds its post; in contact
- * it leaves it and fights as usual; once it loses contact it goes back. One that has fallen back holds its new post
- * even in contact.
+ * it leaves it and fights as usual; once it loses contact it goes back. One falling back keeps going to its new post
+ * even in contact; once there, it's one of that post's group, and goes by the same rules.
  */
 export function defenderLeashed(battle: Battle, u: Unit): boolean {
   return u.posture === 'defend' && !!u.post && (!!u.fellBack || !inContact(battle, u));

@@ -17,7 +17,7 @@ export interface QuestSetup {
   /** How the enemies start: idle (a camp) or wandering, waking when they're alerted (Battle.wakeEnemies). */
   posture: NonNullable<Unit['posture']>;
   /** What each enemy starts with besides its posture (in the order of `foes`): a wandering group, a post to defend. */
-  traits?: Partial<Pick<Unit, 'group' | 'post' | 'fallbackPost'>>[];
+  traits?: Partial<Pick<Unit, 'group' | 'post' | 'fallbackPosts'>>[];
   options: BattleOptions;
 }
 
@@ -199,10 +199,10 @@ const POST_DEPTHS = [0.42, 0.66, 0.9];
 /**
  * A hideout's posts and who holds them: the archers (and other ranged fighters), then the highest levels, at the
  * back; the lowest levels as sentries; the rest in the middle. Each enemy stands on a free floor tile near its post,
- * a little apart from the others while there's room. Returns each enemy's tile, post and fallback post, in the order
- * of `foes`.
+ * a little apart from the others while there's room. Returns each enemy's tile, post and the posts behind it, in
+ * the order of `foes`.
  */
-export function hideoutPosts(map: BattleMap, foes: Pick<Character, 'level'>[], ranged: boolean[]): { at: Point; post: Point; fallbackPost?: Point }[] {
+export function hideoutPosts(map: BattleMap, foes: Pick<Character, 'level'>[], ranged: boolean[]): { at: Point; post: Point; fallbackPosts: Point[] }[] {
   const side = map.entry ?? 'W';
   const length = depthFrom(map, side);
   const across = side === 'W' || side === 'E' ? map.height : map.width;
@@ -222,7 +222,7 @@ export function hideoutPosts(map: BattleMap, foes: Pick<Character, 'level'>[], r
   const sentries = new Set(rest.slice(0, n >= 3 ? Math.max(1, Math.round(n * SENTRY_SHARE)) : 0));
   const postOf = (i: number) => (back.has(i) ? 2 : sentries.has(i) ? 0 : 1);
   const taken = new Set<string>();
-  const out: { at: Point; post: Point; fallbackPost?: Point }[] = [];
+  const out: { at: Point; post: Point; fallbackPosts: Point[] }[] = [];
   for (let i = 0; i < n; i++) {
     const p = postOf(i);
     const post = posts[p];
@@ -230,7 +230,7 @@ export function hideoutPosts(map: BattleMap, foes: Pick<Character, 'level'>[], r
     free.sort((a, b) => dist(a, post) - dist(b, post) || a.y - b.y || a.x - b.x);
     const at = free.find((t) => out.every((o) => dist(o.at, t) > 1.5)) ?? free[0] ?? post;
     taken.add(key(at.x, at.y));
-    out.push({ at, post, ...(p < 2 ? { fallbackPost: posts[p + 1] } : {}) });
+    out.push({ at, post, fallbackPosts: posts.slice(p + 1) });
   }
   return out;
 }
@@ -261,7 +261,7 @@ const ASSAULT: Objective = {
     return {
       party: deploymentTiles(map, 'player', partyCount),
       foes: placed.map((p) => p.at),
-      traits: placed.map((p) => ({ post: p.post, fallbackPost: p.fallbackPost })),
+      traits: placed.map((p) => ({ post: p.post, fallbackPosts: p.fallbackPosts })),
       posture: 'defend',
       options: { partyCanExit: true, enemyKnowsDeployment: false, exits },
     };
