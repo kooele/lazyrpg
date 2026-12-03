@@ -206,8 +206,9 @@ export class BattleScene extends Phaser.Scene {
     }
     const stage = d ? d.level : quest!.stage;
     const rng = makeRng(Date.now() & 0xffffffff);
-    // The party comes in from any side.
-    const map = generateMap(rng, undefined, undefined, SIDES[Math.floor(rng() * SIDES.length)]);
+    // The party comes in from any side. Some quests (Explore) have a bigger map.
+    const size = quest ? objectiveOf(quest).mapSize : undefined;
+    const map = generateMap(rng, size, size, SIDES[Math.floor(rng() * SIDES.length)]);
     TILE = Math.max(MIN_TILE, Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height)));
     K = TILE / 56;
     FEET_Y = Math.round(14 * K);
@@ -231,7 +232,12 @@ export class BattleScene extends Phaser.Scene {
       ...party.map((c, i) => makeUnit(c, 'player', pSpots[i], d ? 0 : blessingBonus(requireState()))),
       ...foes.map((c, i) => makeUnit(c, 'enemy', eSpots[i])),
     ];
-    if (setup) for (const u of units) if (u.team === 'enemy') u.posture = setup.posture;
+    if (setup) {
+      units.filter((u) => u.team === 'enemy').forEach((u, i) => {
+        u.posture = setup.posture;
+        if (setup.groups) u.group = setup.groups[i];
+      });
+    }
     this.battle = new Battle(map, units, rng, undefined, setup?.options);
 
     this.setupMapView();
@@ -539,7 +545,10 @@ export class BattleScene extends Phaser.Scene {
     for (let y = 0; y < b.map.height; y++) {
       for (let x = 0; x < b.map.width; x++) {
         g.fillStyle(TERRAIN[b.map.tiles[y][x]].color, 0.9).fillRect(ox + x * s, oy + y * s, s, s);
-        if (seen && !seen.has(key(x, y))) g.fillStyle(0x05060a, 0.55).fillRect(ox + x * s, oy + y * s, s, s);
+        if (seen && !seen.has(key(x, y))) {
+          if (b.explored.has(key(x, y))) g.fillStyle(0x0d1830, 0.4).fillRect(ox + x * s, oy + y * s, s, s);
+          else g.fillStyle(0x05060a, b.explorable.size ? 0.82 : 0.55).fillRect(ox + x * s, oy + y * s, s, s);
+        }
       }
     }
     for (const k of this.shownBundles) {
@@ -741,8 +750,13 @@ export class BattleScene extends Phaser.Scene {
     // Fog of war (only when vision is enabled in stats.json).
     if (b.rules.vision.enabled) {
       const seen = b.visibleTiles('player');
+      // Explore: tiles the party has seen before stay a little lighter (mapped), with a faint blue tint.
       for (let y = 0; y < b.map.height; y++) {
-        for (let x = 0; x < b.map.width; x++) if (!seen.has(key(x, y))) fill({ x, y }, 0x05060a, 0.55);
+        for (let x = 0; x < b.map.width; x++) {
+          if (seen.has(key(x, y))) continue;
+          if (b.explored.has(key(x, y))) fill({ x, y }, 0x0d1830, 0.35);
+          else fill({ x, y }, 0x05060a, b.explorable.size ? 0.82 : 0.55);
+        }
       }
     }
 

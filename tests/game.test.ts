@@ -13,7 +13,7 @@ import { Battle, bundleTiles, campTiles, wanderTiles, defenseMultiplier, resistC
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
-import { OPPOSITE, SIDES, dist, generateMap, hasLineOfSight, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
+import { OPPOSITE, SIDES, dist, generateMap, hasLineOfSight, key, passable, teamSide, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
 import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game/save';
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
@@ -3070,3 +3070,101 @@ describe('Collect Resources: bundles and wandering enemies', () => {
     expect(setup.options.bundles).toHaveLength(GUILD.questTypes.collect.onMap);
   });
 });
+
+describe('Explore: mapping the area, wandering groups', () => {
+  const field = (size = 25, foesAt: Point[] = [{ x: 22, y: 22 }]) => {
+    const units = [
+      makeUnit(hero('sword_shield', [], 'H'), 'player', { x: 1, y: 12 }),
+      ...foesAt.map((at) => makeUnit(makeEnemy('wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
+    ];
+    for (const u of units) if (u.team === 'enemy') u.posture = 'wander';
+    const map = openMap(size, size);
+    map.tiles[0][size - 1] = 'rock'; // walled off: not explorable
+    map.tiles[1][size - 2] = 'rock';
+    map.tiles[0][size - 2] = 'rock';
+    map.tiles[1][size - 1] = 'grass';
+    map.tiles[2][size - 1] = 'rock';
+    const battle = new Battle(map, units, makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: false, explore: true });
+    return { battle, units };
+  };
+
+  it('counts every tile the party has seen, even mid-walk, out of the passable tiles it can reach', () => {
+    const { battle, units: [h] } = field();
+    // 25x25 less 4 rock tiles and the pocket they wall off (24,1).
+    expect(battle.explorable.size).toBe(25 * 25 - 5);
+    expect(battle.explorable.has('24,1')).toBe(false);
+    const v = battle.stat(h, 'vision');
+    const near = (a: Point, b: Point) => withinRange(dist(a, b), v);
+    expect(battle.explored.size).toBeGreaterThan(0);
+    for (const k of battle.explored) {
+      const [x, y] = k.split(',').map(Number);
+      expect(near(h, { x, y })).toBe(true);
+    }
+    const before = new Set(battle.explored);
+    // The party's sight is counted on every tile of the walk, not only where it stops.
+    const at: string[] = [];
+    const explore = battle.explore.bind(battle);
+    battle.explore = () => { at.push(key(h.x, h.y)); return explore(); };
+    const r = battle.move(h, { x: 4, y: 12 });
+    battle.explore = explore;
+    expect(r.path).toHaveLength(3);
+    for (const p of r.path) expect(at).toContain(key(p.x, p.y));
+    for (const p of r.path) {
+      Object.assign(h, { x: p.x, y: p.y });
+      for (const k of battle.visibleTiles('player')) if (battle.explorable.has(k)) expect(battle.explored.has(k)).toBe(true);
+    }
+    expect(battle.explored.size).toBeGreaterThan(before.size);
+    expect(OBJECTIVES.explore.completion(battle)).toBeCloseTo(battle.explored.size / battle.explorable.size);
+    expect(OBJECTIVES.explore.status(battle)).toMatch(/^Explored \d+% · 90% needed$/);
+    // Undoing the move forgets what it mapped (no free scouting).
+    Object.assign(h, { locked: false, undoBlock: undefined });
+    battle.undoMove(h);
+    expect(battle.explored).toEqual(before);
+    // Everything seen: done.
+    for (const k of battle.explorable) battle.explored.add(k);
+    expect(OBJECTIVES.explore.completion(battle)).toBe(1);
+    expect(OBJECTIVES.explore.done(battle)).toBe(true);
+  });
+
+  it('enemies start in 2-3 groups in the far two-thirds, and a group roams together', () => {
+    const map = openMap(25, 25);
+    map.entry = 'W';
+    for (let seed = 1; seed <= 5; seed++) {
+      const setup = OBJECTIVES.explore.setup(map, 3, 9, makeRng(seed));
+      expect(setup.posture).toBe('wander');
+      expect(setup.options.explore).toBe(true);
+      expect(setup.foes).toHaveLength(9);
+      const groups = new Set(setup.groups);
+      expect(groups.size).toBeGreaterThanOrEqual(GUILD.questTypes.explore.groups.min);
+      expect(groups.size).toBeLessThanOrEqual(GUILD.questTypes.explore.groups.max);
+      for (const f of setup.foes) expect(f.x).toBeGreaterThanOrEqual(8);
+      // Groupmates start close together.
+      for (const g of groups) {
+        const mates = setup.foes.filter((_, i) => setup.groups![i] === g);
+        for (const a of mates) for (const b of mates) expect(dist(a, b)).toBeLessThan(6);
+      }
+    }
+    // A group of 3 wandering for 12 rounds stays loosely together.
+    const { battle, units } = field(25, [{ x: 18, y: 12 }, { x: 19, y: 13 }, { x: 18, y: 14 }]);
+    const foes = units.filter((u) => u.team === 'enemy');
+    for (const f of foes) f.group = 0;
+    const start = { x: 18.3, y: 13 };
+    let moved = 0;
+    for (let r = 0; r < 12; r++) {
+      battle.wait(units[0]);
+      battle.endPhase();
+      for (const f of foes) {
+        const to = wanderStep(battle, f);
+        if (to) { battle.move(f, to); moved++; }
+        if (battle.canAct(f)) battle.wait(f);
+      }
+      battle.endPhase();
+      units[0].x = 1; // the hero stays out of sight
+    }
+    expect(moved).toBeGreaterThan(5);
+    expect(foes.every((f) => f.posture === 'wander')).toBe(true);
+    for (const a of foes) for (const b of foes) expect(dist(a, b)).toBeLessThan(9);
+    expect(foes.some((f) => dist(f, start) > 0.5)).toBe(true);
+  });
+});
+

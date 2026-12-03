@@ -123,9 +123,11 @@ export function glossaryEntries(): GlossaryEntry[] {
     `A quest fails when it earns less than ${pct(G.questTypes.failBelow)} of its reward (see Quest Completion). A failed quest still pays the share it earned, but every penalty scales with how far short it fell: nothing done costs ${G.ranks.failedQuestRenown === 1 ? 'that quest\'s renown' : `${G.ranks.failedQuestRenown}× that quest's renown`}, ${C.moraleFailedQuest} Morale and 2 relationship; halfway to passing costs half of that. Each member who dies loses another ${pct(G.ranks.deathRenown)} of the renown, whether the quest succeeded or not.\n\n`
     + `A member who quits on you (Morale 0, or a contract member's relationship 0) costs ${G.ranks.quitRenownPerLevel} renown per level. Releasing a contract member yourself doesn't (firing a Party Member does: see Party Members).\n\n`
     + `A failed quest still gives XP for the share of the reward it earned, but loot only comes from a won battle.`);
+  add('Quests & Ranks', 'Quest Types',
+    `Every quest has a type, shown on its card (hover it for the details), and the battle's top bar tracks its objective:\n\n`
+    + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${o.goal()}`).join('\n'));
   add('Quests & Ranks', 'Quest Completion',
-    `Every quest has a type, shown on its card, and the battle's top bar tracks its objective. When the battle ends, however it ends, the quest is scored from 0 to 100% done, and pays that share of the full reward:\n\n`
-    + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${o.goal()}`).join('\n') + `\n\n`
+    `When a quest's battle ends, however it ends, the quest is scored from 0 to 100% done (see Quest Types), and pays that share of the full reward, up to its full mark: ${Object.values(OBJECTIVES).map((o) => `${o.name} ${pct(o.fullAt)}`).join(', ')}.\n\n`
     + `Below the full mark the gold, renown and XP shrink in proportion (Subjugation at 60% done: 75% of the reward). Below ${pct(G.questTypes.failBelow)} of the reward the quest fails (see Failure and Deaths). If the whole party falls, the quest is scored the same way: enemies still on the map count as escaped.\n\n`
     + `The full report waits at the city gate when the party gets back. Promotion only comes from a quest done in full.`);
   add('Quests & Ranks', 'Shared Quest Board',
@@ -235,15 +237,15 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `While previewing, hover or pick the unit's skills to see what they would reach from the planned tile. Click the tile again, press Confirm Move or Enter to make the move; right-click or Esc cancels it.\n\n`
     + `Aiming a skill from the planned tile and clicking a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). Skills that need both AP (and Dash) can't follow a move, so they can't be picked while previewing. Toggles and Switch Mode are used on the spot without moving.`);
   add('Battle', 'The Battle Map',
-    `The map is ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height} tiles. The party comes in from a random side (north, south, east or west). On a quest the enemy is camped in the middle, idle, and doesn't know you're there; in a Quick Battle it starts across from you.\n\n`
+    `The map is ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height} tiles (Explore: ${G.questTypes.explore.mapSize}×${G.questTypes.explore.mapSize}). The party comes in from a random side (north, south, east or west). On a quest the enemy is camped in the middle, idle, and doesn't know you're there; in a Quick Battle it starts across from you.\n\n`
     + `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• Click or drag on the minimap in the top bar\n\nZoom in and out with the mouse wheel (toward the pointer), the + and − keys, or the + and − buttons beside the minimap: from the whole map on the board to tiles twice their size.\n\n`
     + `The view follows the unit you select, and the enemies you can see as they act. On the minimap, your party is blue and the enemies you can see are red.`);
   add('Battle', 'Camps and Alarms',
     `Idle enemies wait in their camp until they're alerted: when one sees a party member, or is hurt. An alerted enemy shouts, and every idle enemy within ${SHOUT_RADIUS} tiles of it wakes up at the start of the enemy's next turn and shouts in turn, so the alarm spreads through the camp. A careful party can strike from where it isn't seen.\n\n`
-    + `On a Collect Resources quest the enemies wander instead: each drifts toward a random spot nearby at ${WANDER_PACE * 100}% of its Movement, and wakes the same way.`);
+    + `On Collect Resources and Explore quests the enemies wander instead: each drifts toward a random spot nearby at ${WANDER_PACE * 100}% of its Movement (in Explore, in loose groups), and wakes the same way.`);
   add('Battle', 'Leaving the Area',
     `On a quest, a party member standing on the map edge (marked by a faint rim) can leave the area with Leave the Area: it takes 1 AP and ends their turn, and can't be done while engaged. They're safe, and the battle goes on without them. When the last one leaves, the battle ends and the quest is scored as it stands (see Quest Completion).\n\n`
-    + `Once no enemy is left on the map, the battle is won and everyone leaves at once. If the job isn't finished yet (items left to collect), you can leave now or stay with no more enemy turns, and leave later with the Leave Now button in the top bar.`);
+    + `Once no enemy is left on the map, the battle is won and everyone leaves at once. If the job isn't finished yet (items left to collect, or more to explore), you can leave now or stay with no more enemy turns, and leave later with the Leave Now button in the top bar.`);
   add('Battle', 'Undo Move',
     `Undo Move takes back a unit's regular move this turn, giving back its movement AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
     + `A move is locked in (it can't be undone) once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone or bumped into a hidden enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`

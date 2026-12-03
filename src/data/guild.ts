@@ -132,6 +132,8 @@ export interface GuildConfig {
     enemyScale: Record<QuestType, number>;
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
     collect: CollectConfig;
+    /** Explore: the map's size and how many groups the enemies wander in. */
+    explore: { mapSize: number; groups: { min: number; max: number } };
   };
   quests: Record<Rank, QuestTier>;
   strength: StrengthConfig;
@@ -461,6 +463,15 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       for (const k of QUEST_TYPES) enemyScale[k] = num(es[k] ?? 1, `questTypes.enemyScale.${k}`, 0.1, 5);
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
+        explore: (() => {
+          const e = obj(t.explore, 'questTypes.explore');
+          const g = obj(e.groups, 'questTypes.explore.groups');
+          const min = Math.round(num(g.min, 'questTypes.explore.groups.min', 1, 10));
+          return {
+            mapSize: Math.round(num(e.mapSize, 'questTypes.explore.mapSize', 8, 60)),
+            groups: { min, max: Math.round(num(g.max, 'questTypes.explore.groups.max', min, 10)) },
+          };
+        })(),
         collect: (() => {
           const c = obj(t.collect, 'questTypes.collect');
           const res = obj(c.resources, 'questTypes.collect.resources');

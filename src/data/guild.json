@@ -34,19 +34,24 @@
     }
   },
   "questTypes": {
-    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (80% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below): the quest cards, battle tracker, report and Guide all read it from here.",
+    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (80% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below; Explore: fullAt.explore, the share of the map seen): the quest cards, battle tracker, report and Guide all read it from here.",
     "failBelow": 0.5,
-    "fullAt": { "subjugation": 0.8, "collect": 0.8 },
+    "fullAt": { "subjugation": 0.8, "collect": 0.8, "explore": 0.9 },
     "_weights": "How often each quest type is posted at each rank (relative; types not listed: 0). Promotion quests are always Subjugation.",
     "weights": {
-      "D": { "subjugation": 40, "collect": 30 },
-      "C": { "subjugation": 30, "collect": 20 },
-      "B": { "subjugation": 35, "collect": 10 },
-      "A": { "subjugation": 35, "collect": 5 },
-      "S": { "subjugation": 35, "collect": 5 }
+      "D": { "subjugation": 40, "collect": 30, "explore": 30 },
+      "C": { "subjugation": 30, "collect": 20, "explore": 20 },
+      "B": { "subjugation": 35, "collect": 10, "explore": 10 },
+      "A": { "subjugation": 35, "collect": 5, "explore": 5 },
+      "S": { "subjugation": 35, "collect": 5, "explore": 5 }
     },
-    "_enemyScale": "Each type's enemy group, relative to what its rolled skulls would bring: Collect Resources sends a little less, since the party can pick its fights. Skulls, gold and renown come from the group it really sends. Hand-set until the balance sims can play the objectives.",
-    "enemyScale": { "subjugation": 1, "collect": 0.85 },
+    "_enemyScale": "Each type's enemy group, relative to what its rolled skulls would bring: Collect Resources and Explore send a little less, since the party can pick its fights. Skulls, gold and renown come from the group it really sends. Hand-set until the balance sims can play the objectives.",
+    "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85 },
+    "explore": {
+      "_comment": "Explore: the map is mapSize x mapSize tiles (other quests use stats.json map), and the enemies wander in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together. Completion is the share of the map's tiles the party has seen (passable ones it could reach from where it came in); fullAt.explore of them pays the full reward.",
+      "mapSize": 25,
+      "groups": { "min": 2, "max": 3 }
+    },
     "collect": {
       "_comment": "Collect Resources: onMap items of the quest's resource lie on the map, and a party member picks one up by walking onto it. Completion is items picked up / onMap, so with fullAt.collect 0.8, 8 of 10 pays the full reward. Items past that (onMap x fullAt.collect, rounded) come home as junk, each worth extraValue x the quest's full reward / the items it needs (at least loot.value.junkMin in enemies.json), unless the whole party falls. Each resource has its quest-card name, its item's name (singular), and its look on the map: herb, mushroom, ore, logs, crystal, roots, crate or sack.",
       "onMap": 10,

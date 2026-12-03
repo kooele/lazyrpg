@@ -4,7 +4,7 @@
 import { GUILD, type ResourceDef } from '../data/guild';
 import { LOOT } from '../data/enemies';
 import type { LootItem, Quest, QuestType } from '../data/types';
-import { bundleTiles, campTiles, deploymentTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
+import { bundleTiles, campTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
 import type { Rng } from './character';
 import { makeLoot } from './inventory';
 import type { BattleMap, Point } from './grid';
@@ -15,6 +15,8 @@ export interface QuestSetup {
   foes: Point[];
   /** How the enemies start: idle (a camp) or wandering, waking when they're alerted (Battle.wakeEnemies). */
   posture: NonNullable<Unit['posture']>;
+  /** Each enemy's wandering group (in the order of `foes`), if they roam in groups. */
+  groups?: number[];
   options: BattleOptions;
 }
 
@@ -26,6 +28,8 @@ export interface Objective {
   goal(q?: Quest): string;
   /** Completion (0-1) that pays the whole reward (questTypes.fullAt in guild.json). */
   fullAt: number;
+  /** A square map of this many tiles a side instead of the usual size (stats.json map). */
+  mapSize?: number;
   setup(map: BattleMap, partyCount: number, foeCount: number, rng: Rng): QuestSetup;
   /** 0-1: how much of the quest is done now (scored this way when the battle ends, however it ends). */
   completion(b: Battle): number;
@@ -143,7 +147,40 @@ export function itemsName(r: ResourceDef, n: number): string {
   return words.join(' ');
 }
 
-export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION, collect: COLLECT };
+const EXPLORE: Objective = {
+  type: 'explore',
+  name: 'Explore',
+  get fullAt() {
+    return GUILD.questTypes.fullAt.explore;
+  },
+  get mapSize() {
+    return GUILD.questTypes.explore.mapSize;
+  },
+  goal() {
+    const n = GUILD.questTypes.explore.mapSize;
+    return `Map the area (${n}×${n} tiles): every tile the party sees counts, even while walking past. Seeing ${pct(this.fullAt)} of it earns the full reward; then leave by any edge. Enemies roam in groups; kills add nothing, but their loot comes home if you drive them all off.`;
+  },
+  // The party comes in from its side; the enemies roam the far two-thirds of the map in a few loose groups, unaware
+  // of the party.
+  setup(map, partyCount, foeCount, rng) {
+    const { min, max } = GUILD.questTypes.explore.groups;
+    const placed = groupTiles(map, foeCount, min + Math.floor(rng() * (max - min + 1)), rng);
+    return {
+      party: deploymentTiles(map, 'player', partyCount),
+      foes: placed.map((p) => p.at),
+      groups: placed.map((p) => p.group),
+      posture: 'wander',
+      options: { partyCanExit: true, enemyKnowsDeployment: false, explore: true },
+    };
+  },
+  completion: (b) => (b.explorable.size ? b.explored.size / b.explorable.size : 1),
+  done: (b) => b.explored.size >= b.explorable.size,
+  status(b) {
+    return `Explored ${Math.floor(this.completion(b) * 100)}% · ${pct(this.fullAt)} needed`;
+  },
+};
+
+export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION, collect: COLLECT, explore: EXPLORE };
 
 export const objectiveOf = (q: Pick<Quest, 'type'>): Objective => OBJECTIVES[q.type];
 

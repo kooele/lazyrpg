@@ -343,6 +343,10 @@ describe('ranks and the leaderboard', () => {
     expect(new Set(Array.from({ length: 60 }, (_, i) => makeQuest('D', 1, makeRng(i), false, 'collect').resource)).size).toBeGreaterThan(3);
     expect(makeQuest('D', 1, makeRng(3), false, 'subjugation').resource).toBeUndefined();
     expect(objectiveOf(c).name).toBe('Collect Resources');
+    const e = makeQuest('D', 1, makeRng(3), false, 'explore');
+    expect(e.title).toMatch(/^Survey /);
+    expect(e.description).toContain('see 90% of the area');
+    expect(objectiveOf(e).mapSize).toBe(GUILD.questTypes.explore.mapSize);
   });
 
   it('a Collect Resources quest pays by items brought back (8 of 10 in full); kills add nothing, but a won battle brings their loot', () => {

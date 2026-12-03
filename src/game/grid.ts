@@ -163,12 +163,13 @@ export function passable(map: BattleMap, x: number, y: number): boolean {
   return inBounds(map, x, y) && TERRAIN[map.tiles[y][x]].moveCost !== null;
 }
 
-/** Number of passable tiles reachable from (sx, sy), ignoring units. */
-function floodCount(map: BattleMap, sx: number, sy: number): number {
-  const seen = new Set([key(sx, sy)]);
-  const queue: Point[] = [{ x: sx, y: sy }];
-  while (queue.length) {
-    const p = queue.shift()!;
+/** Passable tiles reachable from `from` (itself included, if passable), ignoring units, as tile keys. */
+export function reachableTiles(map: BattleMap, from: Point): Set<string> {
+  if (!passable(map, from.x, from.y)) return new Set();
+  const seen = new Set([key(from.x, from.y)]);
+  const queue: Point[] = [from];
+  for (let i = 0; i < queue.length; i++) {
+    const p = queue[i];
     for (const d of DIRS) {
       const nx = p.x + d.x;
       const ny = p.y + d.y;
@@ -178,7 +179,7 @@ function floodCount(map: BattleMap, sx: number, sy: number): number {
       }
     }
   }
-  return seen.size;
+  return seen;
 }
 
 /**
@@ -242,7 +243,7 @@ function generateWestMap(rng: Rng, width: number, height: number): BattleMap {
     const map: BattleMap = { width, height, tiles };
     let total = 0;
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (passable(map, x, y)) total++;
-    if (floodCount(map, 0, 0) === total) return map;
+    if (reachableTiles(map, { x: 0, y: 0 }).size === total) return map;
   }
   // Fallback: open field.
   return { width, height, tiles: Array.from({ length: height }, () => Array<Terrain>(width).fill('grass')) };

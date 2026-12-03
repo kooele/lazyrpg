@@ -8,7 +8,7 @@ import { combatPenalty } from './condition';
 import { combinePenPct, enemyGearQuality, gear, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
-  DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, tilesBetween, withinRange,
+  DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, reachableTiles, tilesBetween, withinRange,
   type BattleMap, type Point, type Side,
 } from './grid';
 
@@ -105,6 +105,10 @@ export interface Unit {
   posture?: 'idle' | 'wander' | 'hunt';
   /** A wandering enemy's current destination (ai.ts wanderStep). */
   waypoint?: Point;
+  /** A wandering enemy's group (Explore): it roams near the rest of its group. */
+  group?: number;
+  /** Tiles this unit's current move explored for the first time (Explore): forgotten again if the move is undone. */
+  exploredByMove?: string[];
   /** Alerted and hasn't passed the word on yet: at the start of its side's next turn it shouts to idle allies nearby. */
   shout?: boolean;
 }
@@ -122,6 +126,8 @@ export interface BattleOptions {
   enemyKnowsDeployment?: boolean;
   /** Bundles to collect (Collect Resources): a party member picks one up by walking onto its tile. */
   bundles?: readonly Point[];
+  /** Track the tiles the party has seen (Explore): Battle.explored, out of Battle.explorable. */
+  explore?: boolean;
 }
 
 /** Calm enemies (idle or wandering) haven't been alerted yet. */
@@ -397,11 +403,22 @@ export class Battle {
   readonly bundles = new Set<string>();
   readonly bundleCount: number;
   collected = 0;
+  /**
+   * Explore: the tiles that count (passable and reachable from where the party starts, ignoring units), and those of
+   * them the party has seen so far. Empty unless options.explore.
+   */
+  readonly explorable = new Set<string>();
+  readonly explored = new Set<string>();
 
   constructor(readonly map: BattleMap, units: Unit[], readonly rng: Rng, readonly rules: StatConfig = STAT_CONFIG, readonly options: BattleOptions = {}) {
     this.units = units;
     for (const p of options.bundles ?? []) this.bundles.add(key(p.x, p.y));
     this.bundleCount = this.bundles.size;
+    const start = units.find((u) => u.team === 'player');
+    if (options.explore && start) {
+      for (const k of reachableTiles(map, start)) this.explorable.add(k);
+      this.explore();
+    }
     // Scout: Stealthed from the start until the unit first attacks.
     for (const u of units) {
       if (!this.hasPassive(u, 'scout') || this.isStealthed(u)) continue;
@@ -1207,7 +1224,9 @@ export class Battle {
       u.locked = true;
       return { path: [], triggers: [{ index: -1, events: [fail, ...this.bonusMoveCheck(u, before)] }], interrupted: false };
     }
+    u.exploredByMove = [];
     const result = this.walk(u, this.routeTo(u, dest, avoidWatch, reach));
+    u.exploredByMove.push(...this.explore());
     // A move that spots an enemy, or brings more than UNDO_REVEAL_TILES new tiles into sight, can't be taken back:
     // otherwise it would be free scouting.
     if (sightBefore && foesBefore) {
@@ -1323,6 +1342,8 @@ export class Battle {
         u.locked = true;
         (result.pickups ??= []).push(result.path.length - 1);
       }
+      // Explore: what the party sees from every tile on the way counts, not only where it stops.
+      if (u.team === 'player' && this.explorable.size) (u.exploredByMove ??= []).push(...this.explore());
       // Zones hit on every tile entered, even while passing through allies.
       const caught = this.zoneHits(u, step, 1);
       if (caught.length) {
@@ -1400,6 +1421,8 @@ export class Battle {
     u.walked = false;
     u.ap += 1;
     u.undoBlock = undefined;
+    for (const k of u.exploredByMove ?? []) this.explored.delete(k);
+    u.exploredByMove = undefined;
     this.undosLeft[u.team] -= 1;
   }
 
@@ -1815,11 +1838,25 @@ export class Battle {
     return u.team === team || !this.rules.vision.enabled || this.isRevealed(u) || this.visibleTiles(team).has(key(u.x, u.y));
   }
 
+  /** Explore: add the explorable tiles the party sees now to `explored`. The ones new to it. */
+  explore(): string[] {
+    if (!this.explorable.size) return [];
+    const added: string[] = [];
+    for (const k of this.visibleTiles('player')) {
+      if (this.explorable.has(k) && !this.explored.has(k)) {
+        this.explored.add(k);
+        added.push(k);
+      }
+    }
+    return added;
+  }
+
   /**
    * Update each team's memory of where its enemies are (lastSeen): units in sight are noted where they stand;
    * a remembered spot that is in sight again but empty of that unit is forgotten, and so are fallen units.
    */
   updateSightings(): void {
+    this.explore();
     for (const team of ['player', 'enemy'] as const) {
       const memory = this.lastSeen[team];
       for (const f of this.units) {
@@ -3083,6 +3120,37 @@ export function wanderTiles(map: BattleMap, count: number, rng: Rng, exclude: Po
     if (passable(map, x, y) && depthOf(map, side, { x, y }) >= deep / 3 && !exclude.some((p) => p.x === x && p.y === y)) far.push({ x, y });
   }
   return spreadPick(far, count, 2.5, rng);
+}
+
+/**
+ * Wandering groups (Explore): `count` enemies split round-robin into `groups` groups, each camped loosely around a
+ * spot in the far two-thirds of the map from the party's side, the spots as far apart as there's room for. Returns
+ * each enemy's tile and group (in the same order).
+ */
+export function groupTiles(map: BattleMap, count: number, groups: number, rng: Rng): { at: Point; group: number }[] {
+  const side = teamSide(map, 'player');
+  const deep = depthFrom(map, side);
+  const far: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    if (passable(map, x, y) && depthOf(map, side, { x, y }) >= deep / 3) far.push({ x, y });
+  }
+  const n = Math.max(1, Math.min(groups, count));
+  const centres = spreadPick(far, n, Math.max(map.width, map.height) / 2.5, rng);
+  const taken = new Set<string>();
+  const out: { at: Point; group: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const group = i % centres.length;
+    const c = centres[group];
+    // The nearest free tile to its group's spot, a little apart from the others while there's room.
+    const free = far.filter((p) => !taken.has(key(p.x, p.y)));
+    const pool = free.length ? free : [];
+    pool.sort((a, b) => dist(a, c) - dist(b, c));
+    const spot = pool.find((p) => out.every((o) => dist(o.at, p) > 1.5)) ?? pool[0];
+    if (!spot) break;
+    taken.add(key(spot.x, spot.y));
+    out.push({ at: spot, group });
+  }
+  return out;
 }
 
 /**

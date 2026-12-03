@@ -15,6 +15,7 @@ import { SKILLS, STATUSES, hasTag } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import type { EnemyAi, SkillDef } from '../data/types';
 import type { Battle, ReachInfo, Team, Unit } from './battle';
+import { isCalm } from './battle';
 import { DIRS, EPS, MOVEMENT_PER_TILE, TERRAIN, dist, key, passable, sideLine, teamSide, type Point } from './grid';
 
 export interface AiAction {
@@ -873,11 +874,21 @@ export function wanderStep(battle: Battle, u: Unit): Point | null {
   return null;
 }
 
+/** A wanderer in a group (Explore) picks waypoints within this many tiles of where its calm groupmates are. */
+const GROUP_TETHER = 3;
+
 function randomWaypoint(battle: Battle, u: Unit): Point | undefined {
+  // A group drifts together: stay near the middle of the groupmates still roaming (the group as a whole wanders,
+  // since each step moves the middle a little).
+  const mates = u.group === undefined ? [] : battle.living('enemy').filter((o) => o.group === u.group && isCalm(o));
+  const mid = mates.length > 1 ? { x: mates.reduce((a, o) => a + o.x, 0) / mates.length, y: mates.reduce((a, o) => a + o.y, 0) / mates.length } : null;
   const tiles: Point[] = [];
   for (let y = 0; y < battle.map.height; y++) {
     for (let x = 0; x < battle.map.width; x++) {
-      if (passable(battle.map, x, y) && dist(u, { x, y }) <= WANDER_RANGE && dist(u, { x, y }) >= 2) tiles.push({ x, y });
+      const p = { x, y };
+      if (!passable(battle.map, x, y) || dist(u, p) > WANDER_RANGE || dist(u, p) < 2) continue;
+      if (mid && dist(mid, p) > GROUP_TETHER + Math.sqrt(mates.length)) continue;
+      tiles.push(p);
     }
   }
   return tiles.length ? tiles[Math.floor(battle.rng() * tiles.length)] : undefined;
