@@ -513,65 +513,39 @@ export function figureSvg(id, model, weapon, scale = 1) {
     const by = ey - H * (0.15 + (F.browDy ?? 0));
     for (const s of [-1, 1]) {
       const x = 32 + s * hw * 0.42;
-      // ---- eyes ----
-      const almond = { almond: [0.085, 0.05, 0, -0.006], upturned: [0.085, 0.046, 0.014, -0.028], downturned: [0.08, 0.05, -0.012, 0.026], hooded: [0.085, 0.046, 0, 0.004] }[F.eyes];
-      let corner = [x + s * H * 0.07, ey - H * 0.03]; // outer top corner, for lashes and liner
-      if (almond) {
-        const [w, h, inDy, outDy] = almond.map((v) => v * H);
-        const inner = [x - s * w, ey + inDy];
-        const outer = [x + s * w, ey + outDy];
-        const shapeD = `M${pt(...inner)} Q${pt(x, ey - h * 1.9)} ${pt(...outer)} Q${pt(x, ey + h * 1.5)} ${pt(...inner)} Z`;
-        const id = `e${s < 0 ? 'l' : 'r'}`;
-        face.push(`<clipPath id="${id}"><path d="${shapeD}"/></clipPath><path d="${shapeD}" fill="#f8f1e6"/>`);
-        face.push(`<g clip-path="url(#${id})">${circle(x - s * h * 0.1, ey + h * 0.05, h * 0.92, P.eyes)}${circle(x - s * h * 0.1, ey + h * 0.05, h * 0.45, '#1e1618')}${circle(x - h * 0.4, ey - h * 0.3, h * 0.28, '#ffffff')}</g>`);
-        if (F.eyes === 'hooded') {
-          face.push(path(`M${pt(x - w * 1.25, ey - h * 0.1)} Q${pt(x, ey - h * 0.75)} ${pt(x + w * 1.25, ey - h * 0.05)} L${pt(x + w * 1.25, ey - h * 2.2)} L${pt(x - w * 1.25, ey - h * 2.2)} Z`, P.skin));
-          ln(`M${pt(x - w * 1.1, ey - h * 0.15)} Q${pt(x, ey - h * 0.7)} ${pt(x + w * 1.1, ey - h * 0.1)}`, lidInk, 0.03);
-          ln(`M${pt(x - w * 0.8, ey - h * 1.25)} Q${pt(x, ey - h * 1.7)} ${pt(x + w * 0.8, ey - h * 1.2)}`, dark(P.skin, 0.22), 0.014, 'opacity="0.8"');
-        } else {
-          ln(`M${pt(...inner)} Q${pt(x, ey - h * 1.9)} ${pt(...outer)}`, lidInk, 0.028);
-        }
-        corner = outer;
-      } else if (F.eyes === 'doe') {
-        const r = H * 0.088;
-        face.push(circle(x, ey, r, '#f8f1e6'));
-        face.push(circle(x, ey + r * 0.1, r * 0.78, P.eyes));
-        face.push(circle(x, ey + r * 0.12, r * 0.42, '#1e1618'));
-        face.push(circle(x - r * 0.3, ey - r * 0.28, r * 0.3, '#ffffff'));
-        face.push(circle(x + r * 0.28, ey + r * 0.32, r * 0.13, '#ffffff', 'opacity="0.8"'));
-        ln(`M${pt(x - r * 1.05, ey + r * 0.1)} A${n(r * 1.05)} ${n(r * 1.05)} 0 0 1 ${pt(x + r * 1.05, ey + r * 0.1)}`, lidInk, 0.026);
-        corner = [x + s * r * 1.0, ey - r * 0.25];
-      } else if (F.eyes === 'happy') {
+      // ---- eyes: every eye has a white, a coloured iris, a pupil and a highlight; the shape varies ----
+      let corner = [x + s * H * 0.07, ey - H * 0.03]; // outer top corner, for lashes
+      if (F.eyes === 'happy') {
         ln(`M${pt(x - H * 0.072, ey + H * 0.018)} Q${pt(x, ey - H * 0.08)} ${pt(x + H * 0.072, ey + H * 0.018)}`, lidInk, 0.032);
         corner = [x + s * H * 0.065, ey + H * 0.005];
-      } else if (F.eyes === 'small') {
-        face.push(circle(x, ey + H * 0.01, H * 0.036, ink));
-        face.push(circle(x - H * 0.012, ey - H * 0.004, H * 0.011, '#ffffff'));
-      } else if (F.eyes === 'round') {
-        face.push(`<ellipse cx="${n(x)}" cy="${n(ey)}" rx="${n(H * 0.062)}" ry="${n(H * 0.08)}" fill="${ink}"/>`);
-        face.push(circle(x - H * 0.022, ey - H * 0.028, H * 0.024, '#ffffff'));
-      } else if (F.eyes === 'narrow') {
-        face.push(`<ellipse cx="${n(x)}" cy="${n(ey + H * 0.01)}" rx="${n(H * 0.062)}" ry="${n(H * 0.034)}" fill="${ink}"/>`);
-        ln(`M${pt(x - H * 0.08, ey - H * 0.012)} L${pt(x + H * 0.08, ey - H * 0.02 * s)}`, lidInk, 0.024);
-      } else if (F.eyes === 'sleepy') {
-        face.push(`<path d="M${n(x - H * 0.058)} ${n(ey - H * 0.005)} A${n(H * 0.058)} ${n(H * 0.05)} 0 0 0 ${n(x + H * 0.058)} ${n(ey - H * 0.005)} Z" fill="${ink}"/>`);
-        ln(`M${pt(x - H * 0.075, ey - H * 0.012)} L${pt(x + H * 0.075, ey - H * 0.012)}`, ink, 0.022);
-        corner = [x + s * H * 0.07, ey - H * 0.012];
       } else {
-        face.push(`<ellipse cx="${n(x)}" cy="${n(ey)}" rx="${n(H * 0.05)}" ry="${n(H * 0.066)}" fill="${ink}"/>`);
-        face.push(circle(x - H * 0.017, ey - H * 0.022, H * 0.017, '#ffffff'));
+        const E = EYE_SHAPES[F.eyes] ?? EYE_SHAPES.almond;
+        const w = E.w * H;
+        const h = E.h * H * (female ? 1.08 : 0.95);
+        const inner = [x - s * w, ey + E.inDy * H];
+        const outer = [x + s * w, ey + E.outDy * H];
+        // A heavy lid (E.lid) lowers the top of the eye instead of covering it.
+        const topY = ey - h * 1.9 * (1 - (E.lid ?? 0));
+        const shapeD = `M${pt(...inner)} Q${pt(x, topY)} ${pt(...outer)} Q${pt(x, ey + h * 1.5)} ${pt(...inner)} Z`;
+        const id = `e${s < 0 ? 'l' : 'r'}`;
+        const ix = x + (F.look ?? 0) * w;
+        const iy = ey + h * 0.12;
+        const r = w * 0.6;
+        face.push(`<clipPath id="${id}"><path d="${shapeD}"/></clipPath><path d="${shapeD}" fill="#f8f1e6"/>`);
+        face.push(`<g clip-path="url(#${id})">${circle(ix, iy, r, P.eyes)}${circle(ix, iy, r * 0.62, dark(P.eyes, 0.35), 'opacity="0.5"')}${circle(ix, iy, r * 0.42, '#1e1618')}${circle(ix - r * 0.35, iy - r * 0.38, r * 0.26, '#ffffff')}</g>`);
+        const lidW = female ? 0.011 : 0.016;
+        ln(`M${pt(...inner)} Q${pt(x, topY)} ${pt(...outer)}`, female ? mix(lidInk, P.eyes, 0.25) : lidInk, lidW);
+        if (E.lid) ln(`M${pt(x - w * 0.85, ey - h * 0.85)} Q${pt(x, ey - h * 1.75)} ${pt(x + w * 0.85, ey - h * 0.8)}`, dark(P.skin, 0.22), 0.014, 'opacity="0.7"');
+        if (F.bags) ln(`M${pt(x - w * 0.7, ey + h * 1.15)} Q${pt(x, ey + h * 1.6)} ${pt(x + w * 0.8, ey + h * 1.05)}`, dark(P.skin, 0.25), 0.014, 'opacity="0.6"');
+        corner = outer;
       }
-      if (F.liner) ln(`M${pt(...corner)} l${n(s * H * 0.065)} ${n(-H * 0.05)}`, lidInk, 0.024);
-      if (F.lashes) {
-        ln(`M${pt(...corner)} l${n(s * H * 0.045)} ${n(-H * 0.032)}`, lidInk, 0.02);
-        if (F.lashes > 1) ln(`M${pt(corner[0] - s * H * 0.03, corner[1] - H * 0.018)} l${n(s * H * 0.03)} ${n(-H * 0.035)}`, lidInk, 0.017);
-      }
+      if (F.lashes) ln(`M${pt(...corner)} l${n(s * H * 0.02)} ${n(-H * 0.018)}`, lidInk, 0.009);
       // ---- brows: s = -1 is the viewer's left eye; "inner" is the end nearest the nose ----
       const outer = x + s * H * 0.085;
       const inner = x - s * H * 0.075;
       const kind = F.brows === 'quirk' ? (s < 0 ? 'high' : 'straight') : F.brows;
       const yb = by + (F.brows === 'quirk' && s > 0 ? H * 0.015 : 0);
-      const w = { heavy: 0.045, bushy: 0.05, unibrow: 0.048, soft: 0.024, thin: 0.016, straight: 0.032 }[kind] ?? 0.03;
+      const bw = { heavy: 0.045, bushy: 0.05, unibrow: 0.048, soft: 0.024, thin: 0.016, straight: 0.032 }[kind] ?? 0.03;
       const d = {
         heavy: `M${pt(outer, yb + H * 0.01)} L${pt(inner, yb + H * 0.025)}`,
         unibrow: `M${pt(outer, yb + H * 0.0)} Q${pt(x, yb - H * 0.02)} ${pt(inner, yb + H * 0.03)}`,
@@ -583,7 +557,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
         worried: `M${pt(outer, yb + H * 0.02)} Q${pt(x, yb + H * 0.0)} ${pt(inner, yb - H * 0.045)}`,
         straight: `M${pt(outer, yb + H * 0.005)} L${pt(inner, yb + H * 0.012)}`,
       }[kind] ?? `M${pt(outer, yb + H * 0.01)} Q${pt(x, yb - H * 0.035)} ${pt(inner, yb + H * 0.01)}`;
-      ln(d, browInk, w);
+      ln(d, browInk, bw * (female ? 0.8 : 1.2));
       if (kind === 'bushy') ln(`M${pt(outer - s * H * 0.01, yb - H * 0.005)} Q${pt(x, yb - H * 0.055)} ${pt(inner + s * H * 0.02, yb - H * 0.01)}`, light(browInk, 0.15), 0.025, 'opacity="0.8"');
       // ---- cheeks and marks ----
       if (F.blush) face.push(`<ellipse cx="${n(x + s * H * 0.05)}" cy="${n(ey + H * 0.15)}" rx="${n(H * 0.075)}" ry="${n(H * 0.036)}" fill="#ff8fa3" opacity="${F.blush}"/>`);
@@ -1368,38 +1342,52 @@ export const HEAD_SHAPES = {
   },
 };
 export const FACE_SHAPES = ['normal', 'narrow', 'wide'];
+/** Eye shapes: half-width and height (x head height), inner and outer corner drop, and how far a heavy lid covers it. */
+const EYE_SHAPES = {
+  round: { w: 0.08, h: 0.066, inDy: 0, outDy: 0 },
+  almond: { w: 0.085, h: 0.05, inDy: 0, outDy: -0.006 },
+  narrow: { w: 0.085, h: 0.034, inDy: 0.004, outDy: -0.004 },
+  upturned: { w: 0.085, h: 0.046, inDy: 0.014, outDy: -0.026 },
+  downturned: { w: 0.08, h: 0.052, inDy: -0.01, outDy: 0.024 },
+  hooded: { w: 0.085, h: 0.05, inDy: 0, outDy: 0.004, lid: 0.45 },
+  sleepy: { w: 0.08, h: 0.052, inDy: 0, outDy: 0.004, lid: 0.6 },
+};
 /**
- * Expressions for each sex (1-based in looks; the head shape is separate, see HEAD_SHAPES). eyes: dot round narrow sleepy small doe almond upturned
- * downturned hooded happy; brows: soft heavy angled arched thin high worried straight bushy unibrow quirk;
- * nose: dot button line strong broad; mouth: smile small gentle grin toothy open flat firm smirk frown pout;
- * facial: stubble full short goatee mustache handlebar; extras: lashes (1-2), liner, blush, freckles, mole
- * (true / 'lip'), cheekbones, lines, dimples, chinCleft, scarEye, noseScar, bandage.
+ * Expressions, shared by both sexes but drawn a little differently for each (1-based in looks; the head shape is
+ * separate, see HEAD_SHAPES). eyes: EYE_SHAPES (or happy); look: iris shift sideways; brows: soft heavy angled arched
+ * thin high worried straight bushy unibrow quirk; browDy: brows raised (+) or lowered (-); nose: dot button line
+ * strong broad; mouth: smile small gentle grin toothy open flat firm smirk frown pout; extras: lashes, blush,
+ * cheekbones, lines, bags.
  */
+export const EXPRESSIONS = [
+  { name: 'Earnest',
+    male: { eyes: 'round', brows: 'straight', browDy: 0.01, nose: 'button', mouth: 'smile', blush: 0.12 },
+    female: { eyes: 'round', brows: 'soft', browDy: 0.01, nose: 'button', mouth: 'smile', lashes: 1, blush: 0.3 } },
+  { name: 'Gentle',
+    male: { eyes: 'downturned', brows: 'soft', nose: 'button', mouth: 'small', blush: 0.15 },
+    female: { eyes: 'downturned', brows: 'arched', nose: 'button', mouth: 'small', lashes: 1, blush: 0.4 } },
+  { name: 'Stern',
+    male: { eyes: 'narrow', brows: 'heavy', browDy: -0.015, nose: 'strong', mouth: 'firm' },
+    female: { eyes: 'narrow', brows: 'straight', browDy: -0.01, nose: 'line', mouth: 'firm', lashes: 1, blush: 0.1 } },
+  { name: 'Fierce',
+    male: { eyes: 'upturned', brows: 'angled', nose: 'strong', mouth: 'frown' },
+    female: { eyes: 'upturned', brows: 'angled', nose: 'line', mouth: 'firm', lashes: 1, blush: 0.1 } },
+  { name: 'Calm',
+    male: { eyes: 'sleepy', brows: 'straight', nose: 'line', mouth: 'small' },
+    female: { eyes: 'sleepy', brows: 'soft', nose: 'button', mouth: 'small', lashes: 1, blush: 0.25 } },
+  { name: 'Sly',
+    male: { eyes: 'hooded', look: 0.25, brows: 'quirk', nose: 'line', mouth: 'smirk' },
+    female: { eyes: 'hooded', look: 0.25, brows: 'quirk', nose: 'line', mouth: 'smirk', lashes: 1, blush: 0.2 } },
+  { name: 'Aloof',
+    male: { eyes: 'almond', look: -0.35, brows: 'thin', browDy: 0.025, nose: 'line', mouth: 'flat' },
+    female: { eyes: 'almond', look: -0.35, brows: 'thin', browDy: 0.025, nose: 'line', mouth: 'pout', lashes: 1, blush: 0.1 } },
+  { name: 'Grim',
+    male: { eyes: 'narrow', brows: 'heavy', browDy: -0.025, nose: 'strong', mouth: 'frown', bags: true },
+    female: { eyes: 'downturned', brows: 'straight', browDy: -0.02, nose: 'line', mouth: 'frown', lashes: 1, bags: true } },
+];
 export const FACES = {
-  male: [
-    { name: 'Earnest', eyes: 'doe', brows: 'straight', nose: 'button', mouth: 'gentle', blush: 0.15 },
-    { name: 'Stern', eyes: 'narrow', brows: 'heavy', nose: 'strong', mouth: 'firm', facial: 'stubble', cheekbones: true },
-    { name: 'Bearded', eyes: 'dot', brows: 'bushy', nose: 'broad', mouth: 'smile', facial: 'full' },
-    { name: 'Cheery', eyes: 'happy', brows: 'high', nose: 'button', mouth: 'open', freckles: true, blush: 0.3, dimples: true },
-    { name: 'Sly', eyes: 'hooded', brows: 'quirk', nose: 'line', mouth: 'smirk', facial: 'goatee' },
-    { name: 'Grizzled', eyes: 'narrow', brows: 'heavy', nose: 'strong', mouth: 'frown', facial: 'mustache', scarEye: true, lines: true },
-    { name: 'Noble', eyes: 'almond', brows: 'thin', nose: 'line', mouth: 'small', cheekbones: true, chinCleft: true },
-    { name: 'Brutish', eyes: 'small', brows: 'unibrow', nose: 'broad', mouth: 'toothy', facial: 'stubble', noseScar: true },
-    { name: 'Dashing', eyes: 'almond', brows: 'angled', nose: 'strong', mouth: 'grin', facial: 'short', cheekbones: true },
-    { name: 'Boyish', eyes: 'round', brows: 'worried', nose: 'button', mouth: 'small', blush: 0.3, freckles: true },
-  ],
-  female: [
-    { name: 'Gentle', eyes: 'doe', brows: 'soft', nose: 'button', mouth: 'small', lashes: 2, blush: 0.4 },
-    { name: 'Bright', eyes: 'happy', brows: 'high', nose: 'button', mouth: 'open', lashes: 1, freckles: true, blush: 0.35 },
-    { name: 'Fierce', eyes: 'upturned', brows: 'angled', nose: 'line', mouth: 'firm', liner: true, cheekbones: true, blush: 0.1 },
-    { name: 'Calm', eyes: 'sleepy', brows: 'straight', mouth: 'small', lashes: 1, mole: true, blush: 0.25 },
-    { name: 'Coy', eyes: 'hooded', brows: 'quirk', nose: 'line', mouth: 'smirk', lashes: 2, mole: 'lip', blush: 0.25 },
-    { name: 'Bold', eyes: 'round', brows: 'bushy', nose: 'button', mouth: 'toothy', freckles: true, bandage: true, blush: 0.2 },
-    { name: 'Regal', eyes: 'almond', brows: 'thin', nose: 'line', mouth: 'pout', lashes: 2, cheekbones: true, blush: 0.15 },
-    { name: 'Shy', eyes: 'downturned', brows: 'worried', nose: 'button', mouth: 'small', lashes: 1, blush: 0.55 },
-    { name: 'Wry', eyes: 'almond', brows: 'straight', nose: 'strong', mouth: 'smirk', lashes: 1, freckles: true, blush: 0.15 },
-    { name: 'Dreamy', eyes: 'doe', brows: 'worried', nose: 'dot', mouth: 'gentle', lashes: 2, blush: 0.45, mole: true },
-  ],
+  male: EXPRESSIONS.map((e) => ({ name: e.name, ...e.male })),
+  female: EXPRESSIONS.map((e) => ({ name: e.name, ...e.female })),
 };
 /** Hair styles drawn over the ears (male), and the short styles that show the ears (female). */
 const EARS_HIDDEN_M = ['long', 'hood', 'bowl', 'permed', 'longM', 'shaggy', 'afro', 'locs', 'warrior', 'wolf'];

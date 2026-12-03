@@ -19,10 +19,9 @@ export const HAIR_NAMES: Record<HairStyle, string> = {
 export const HAIR_COLOR_NAMES: Record<HairColor, string> = {
   black: 'Black', darkBrown: 'Dark Brown', brown: 'Brown', auburn: 'Auburn', red: 'Red', blonde: 'Blonde', ash: 'Ash',
 };
-export const FACE_NAMES: Record<Sex, string[]> = {
-  male: ['Earnest', 'Stern', 'Bearded', 'Cheery'],
-  female: ['Gentle', 'Bright', 'Fierce', 'Calm'],
-};
+/** Expression names (src/art/unitArt.js EXPRESSIONS), shared by both sexes. */
+const EXPRESSION_NAMES = ['Earnest', 'Gentle', 'Stern', 'Fierce', 'Calm', 'Sly', 'Aloof', 'Grim'];
+export const FACE_NAMES: Record<Sex, string[]> = { male: EXPRESSION_NAMES, female: EXPRESSION_NAMES };
 
 const pick = <T>(list: readonly T[], rng: Rng): T => list[Math.floor(rng() * list.length)];
 export const randInt = (lo: number, hi: number, rng: Rng) => lo + Math.floor(rng() * (hi - lo + 1));
