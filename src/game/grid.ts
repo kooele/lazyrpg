@@ -228,7 +228,7 @@ export function generateMap(rng: Rng, width = STAT_CONFIG.map.width, height = ST
 }
 
 /** Tiles of open yard a village house keeps from the fence and from other houses. */
-export const BUILDING_SPACE = 2;
+export const BUILDING_SPACE = 1;
 
 /**
  * A village (Defense) on a `size`-square map: a fence ring round a `yard`-square yard in the middle, with a 2-tile gap
