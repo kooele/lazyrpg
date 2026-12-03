@@ -233,10 +233,10 @@ export const BUILDING_SPACE = 2;
 /**
  * A village (Defense) on a `size`-square map: a fence ring round a `yard`-square yard in the middle, with a 2-tile gap
  * near the middle of each side and the odd broken stretch, and 2-4 houses (2x2, 3x2 or 2x3) standing at least
- * `BUILDING_SPACE` tiles of yard from the fence and from each other. The village is the yard's open tiles. Woods and
+ * `space` tiles of yard (default `BUILDING_SPACE`) from the fence and from each other. The village is the yard's open tiles. Woods and
  * rocks dot the countryside, kept 2 tiles clear of the fence. Every passable tile is reachable.
  */
-export function generateVillageMap(rng: Rng, size: number, yard = 10): BattleMap {
+export function generateVillageMap(rng: Rng, size: number, yard = 10, space = BUILDING_SPACE): BattleMap {
   const lo = Math.floor((size - yard) / 2) - 1; // the fence
   const hi = lo + yard + 1;
   const inYard = (x: number, y: number) => x > lo && x < hi && y > lo && y < hi;
@@ -275,7 +275,7 @@ export function generateVillageMap(rng: Rng, size: number, yard = 10): BattleMap
     }
     // Houses: 2-4 of them, with BUILDING_SPACE tiles of yard between them and the fence, and between each other.
     const want = 2 + Math.floor(rng() * 3);
-    const inner = { lo: lo + 1 + BUILDING_SPACE, hi: hi - 1 - BUILDING_SPACE }; // where a house may stand
+    const inner = { lo: lo + 1 + space, hi: hi - 1 - space }; // where a house may stand
     const built: Rect[] = [];
     for (let tries = 0; tries < 120 && built.length < want; tries++) {
       const shape = [{ w: 2, h: 2 }, { w: 3, h: 2 }, { w: 2, h: 3 }][Math.floor(rng() * 3)];
@@ -284,7 +284,7 @@ export function generateVillageMap(rng: Rng, size: number, yard = 10): BattleMap
       if (w > span || h > span) continue;
       const x = inner.lo + Math.floor(rng() * (span - w + 1));
       const y = inner.lo + Math.floor(rng() * (span - h + 1));
-      const gap = BUILDING_SPACE;
+      const gap = space;
       if (built.some((b) => x < b.x + b.w + gap && b.x < x + w + gap && y < b.y + b.h + gap && b.y < y + h + gap)) continue;
       built.push({ x, y, w, h });
     }
