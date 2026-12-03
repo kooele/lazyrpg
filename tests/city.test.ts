@@ -1142,7 +1142,7 @@ describe('contracts', () => {
     const s = start();
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 1;
-    const foe = makeEnemy('sellsword', 9, makeRng(3));
+    const foe = makeEnemy('bandit', 9, makeRng(3));
     const lines = resolveQuest(s, 'victory', makeRng(3), [], [foe]);
     expect(s.prisoners).toHaveLength(1);
     expect(lines.some((l) => /city gate/.test(l))).toBe(true);

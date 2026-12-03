@@ -388,8 +388,8 @@ describe('who gets what gear', () => {
     expect(makeEnemy('goblin', 5, makeRng(1)).weapon?.quality).toBe('goblin');
     expect(makeEnemy('orc', 9, makeRng(1)).weapon?.quality).toBe('orc');
     expect(makeEnemy('skeleton', 8, makeRng(1)).weapon?.quality).toBe('rusted');
-    const knight = Array.from({ length: 40 }, (_, i) => makeEnemy('renegade', 20, makeRng(i))).find((e) => e.weapon?.type === 'mace_shield')!;
-    expect(knight).toMatchObject({ name: 'Renegade Knight', armor: { type: 'plate' } });
+    const knight = Array.from({ length: 40 }, (_, i) => makeEnemy('death_knight', 20, makeRng(i))).find((e) => e.weapon?.type === 'mace_shield')!;
+    expect(knight).toMatchObject({ name: 'Death Knight', armor: { type: 'plate' } });
   });
 
   it("party gear can't be an enemy-only quality or a built-in", () => {

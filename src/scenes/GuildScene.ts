@@ -127,7 +127,7 @@ export class GuildScene extends Phaser.Scene {
     this.humanBadge(g, cx, y, type, allowed);
   }
 
-  /** A head badge for foes drawn as people in battle: goblins, bandits, skeletons, orcs, sellswords, renegades. */
+  /** A head badge for foes drawn as people in battle: goblins, bandits, skeletons, orcs and the rest. */
   private humanBadge(g: Phaser.GameObjects.Graphics, cx: number, y: number, type: string, allowed: boolean): void {
     const c = (v: number) => (allowed ? v : 0x6d7286);
     const eyes = (col: number, dy = 0) => g.fillStyle(c(col), 1).fillCircle(cx - 2.3, y - 0.5 + dy, 1.2).fillCircle(cx + 2.3, y - 0.5 + dy, 1.2);
@@ -160,13 +160,7 @@ export class GuildScene extends Phaser.Scene {
         eyes(0xff5a3a);
         g.fillStyle(c(0xf0ead0), 1).fillTriangle(cx - 4, y + 4, cx - 2.5, y + 4, cx - 3.2, y + 1).fillTriangle(cx + 2.5, y + 4, cx + 4, y + 4, cx + 3.2, y + 1);
         break;
-      case 'sellsword': // steel helmet with a nose guard
-        g.fillStyle(c(0xd8a882), 1).fillEllipse(cx, y + 1.5, 9, 10);
-        g.fillStyle(c(0xaab4c4), 1).fillEllipse(cx, y - 2.5, 13, 9).fillRect(cx - 7, y - 1, 14, 2);
-        g.fillStyle(c(0x7a8494), 1).fillRect(cx - 0.7, y - 1, 1.4, 6);
-        eyes(0x1a1a20, 1);
-        break;
-      default: // renegades (and any other people): a dark hood with red eyes
+      default: // any other people (hobgoblins, death knights): a dark hood with red eyes
         g.fillStyle(c(0x3a2f4a), 1).fillTriangle(cx - 7, y + 8, cx + 7, y + 8, cx, y - 9);
         g.fillEllipse(cx, y + 1, 12, 12);
         g.fillStyle(0x0a0a12, 1).fillEllipse(cx, y + 1.5, 8, 8);

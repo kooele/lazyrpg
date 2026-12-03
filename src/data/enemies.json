@@ -167,7 +167,7 @@
       "name": "Bandit",
       "levels": [
         3,
-        5
+        11
       ],
       "threat": 1.3,
       "power": 1.054,
@@ -254,6 +254,9 @@
       "skillsByLevel": {
         "5": [
           "kick"
+        ],
+        "8": [
+          "double_strike"
         ]
       },
       "ai": "human",
@@ -530,96 +533,6 @@
         "junk": "Orc {weapon}"
       }
     },
-    "sellsword": {
-      "name": "Sellsword",
-      "ai": "human",
-      "levels": [
-        8,
-        12
-      ],
-      "threat": 1.4,
-      "power": 1.021,
-      "group": 5.6,
-      "groupGrowth": 1.054,
-      "art": {
-        "kind": "human"
-      },
-      "loadouts": [
-        {
-          "name": "Sellsword",
-          "weight": 2,
-          "weapon": "sword_shield",
-          "armor": "mail",
-          "skills": [
-            "kick"
-          ]
-        },
-        {
-          "name": "Sellsword Lancer",
-          "weight": 2,
-          "weapon": "spear",
-          "armor": "mail",
-          "skills": [
-            "charge"
-          ]
-        },
-        {
-          "name": "Sellsword Archer",
-          "weight": 1,
-          "weapon": "longbow",
-          "armor": "leather",
-          "skills": [
-            "execute"
-          ]
-        },
-        {
-          "name": "Hedge Mage",
-          "weight": 1,
-          "weapon": "staff",
-          "skills": [
-            "fireball",
-            "heal"
-          ]
-        },
-        {
-          "name": "Sellsword Duelist",
-          "weight": 2,
-          "weapon": "twin_daggers",
-          "armor": "leather",
-          "skills": []
-        }
-      ],
-      "stats": {
-        "health": 1200,
-        "mana": 340,
-        "pAtk": 424,
-        "mAtk": 407,
-        "defense": 85,
-        "resist": 85,
-        "movement": 16,
-        "vision": 6,
-        "pPen": 0,
-        "pPenPct": 0,
-        "mPen": 0,
-        "mPenPct": 0
-      },
-      "growthPerLevel": {
-        "health": 70.6,
-        "defense": 7.08,
-        "resist": 7.08
-      },
-      "growthFactor": {
-        "pAtk": 1.159,
-        "mAtk": 1.159
-      },
-      "weaponSkillUse": "all",
-      "skills": [],
-      "questTitle": "Rogue Mercenaries",
-      "drops": {
-        "trophy": "Company Badge",
-        "junk": "Worn Boots"
-      }
-    },
     "bear": {
       "name": "Cave Bear",
       "ai": "beast",
@@ -670,6 +583,57 @@
       "drops": {
         "trophy": "Bear Claw",
         "junk": "Bear Pelt"
+      }
+    },
+    "ogre": {
+      "name": "Ogre",
+      "ai": "tribal",
+      "levels": [
+        11,
+        15
+      ],
+      "threat": 1.5,
+      "power": 1,
+      "group": 6,
+      "art": {
+        "kind": "troll",
+        "color": "#9a7a52"
+      },
+      "stats": {
+        "health": 3100,
+        "mana": 0,
+        "pAtk": 600,
+        "mAtk": 0,
+        "defense": 90,
+        "resist": 90,
+        "movement": 16,
+        "vision": 6,
+        "pPen": 0,
+        "pPenPct": 0,
+        "mPen": 0,
+        "mPenPct": 0
+      },
+      "growthPerLevel": {
+        "health": 160,
+        "defense": 6,
+        "resist": 6
+      },
+      "growthFactor": {
+        "pAtk": 1.12
+      },
+      "skills": [
+        "club",
+        "cleave"
+      ],
+      "skillsByLevel": {
+        "13": [
+          "war_cry"
+        ]
+      },
+      "questTitle": "Ogre Raiders",
+      "drops": {
+        "trophy": "Ogre Tusk",
+        "junk": "Ogre Hide"
       }
     },
     "wraith": {
@@ -768,100 +732,6 @@
       "drops": {
         "trophy": "Troll Tooth",
         "junk": "Troll Hide"
-      }
-    },
-    "renegade": {
-      "name": "Renegade",
-      "ai": "human",
-      "levels": [
-        14,
-        19
-      ],
-      "threat": 1.8,
-      "power": 1.194,
-      "group": 7.2,
-      "art": {
-        "kind": "human"
-      },
-      "loadouts": [
-        {
-          "name": "Renegade Knight",
-          "weight": 2,
-          "weapon": "mace_shield",
-          "armor": "plate",
-          "skills": [
-            "kick",
-            "double_strike"
-          ]
-        },
-        {
-          "name": "Renegade Lancer",
-          "weight": 2,
-          "weapon": "spear",
-          "armor": "mail",
-          "skills": [
-            "charge"
-          ]
-        },
-        {
-          "name": "Renegade Ranger",
-          "weight": 1,
-          "weapon": "longbow",
-          "armor": "leather",
-          "skills": [
-            "execute",
-            "double_strike"
-          ]
-        },
-        {
-          "name": "Renegade Sorcerer",
-          "weight": 1,
-          "weapon": "crystal",
-          "skills": [
-            "fireball",
-            "freeze",
-            "heal"
-          ]
-        },
-        {
-          "name": "Renegade Champion",
-          "weight": 2,
-          "weapon": "greatsword",
-          "armor": "plate",
-          "skills": [
-            "kick"
-          ]
-        }
-      ],
-      "stats": {
-        "health": 2654,
-        "mana": 460,
-        "pAtk": 835,
-        "mAtk": 835,
-        "defense": 115,
-        "resist": 115,
-        "movement": 16,
-        "vision": 6,
-        "pPen": 0,
-        "pPenPct": 0,
-        "mPen": 0,
-        "mPenPct": 0
-      },
-      "growthPerLevel": {
-        "health": 115.4,
-        "defense": 6.39,
-        "resist": 6.39
-      },
-      "growthFactor": {
-        "pAtk": 1.09,
-        "mAtk": 1.09
-      },
-      "weaponSkillUse": "all",
-      "skills": [],
-      "questTitle": "Renegade Knights",
-      "drops": {
-        "trophy": "Renegade Crest",
-        "junk": "Signet Ring"
       }
     },
     "wyvern": {

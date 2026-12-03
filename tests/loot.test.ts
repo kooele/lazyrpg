@@ -70,7 +70,7 @@ describe('enemy loot', () => {
       ['junk', 'Stolen Trinkets', lootValue('junk', 'bandit', 5)],
     ]);
     expect(lootValue('trophy', 'bandit', 5)).toBe(Math.ceil(typeStrengthPerUnit('bandit', 5) ** 0.8 / 3 - 1e-9));
-    expect(enemyLoot(makeEnemy('renegade', 19, makeRng(5))).map(itemName)).toEqual(['Renegade Crest', 'Signet Ring']);
+    expect(enemyLoot(makeEnemy('ogre', 13, makeRng(5))).map(itemName)).toEqual(['Ogre Tusk', 'Ogre Hide']);
   });
 
   it('a win brings everything from the dead and the captured; a defeat brings nothing', () => {

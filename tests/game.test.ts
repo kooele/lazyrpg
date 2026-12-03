@@ -1010,14 +1010,18 @@ describe('enemies', () => {
     expect(at(30)).toEqual(['banshee:25', 'death_knight:25', 'fire_drake:25', 'pit_fiend:25']); // past the last range: the toughest types, capped level
   });
 
-  it('every level from 1 to 25 has enemies, and every category shows up in every quest rank', () => {
-    for (let level = 1; level <= 25; level++) expect(enemyTypesForStage(level).length).toBeGreaterThan(0);
+  it('every level from 2 to 25 has at least 3 types; every category shows up in every quest rank (humans only to 11)', () => {
+    expect(enemyTypesForStage(1).length).toBeGreaterThan(0);
+    for (let level = 2; level <= 25; level++) expect({ level, n: enemyTypesForStage(level).length >= 3 }).toEqual({ level, n: true });
     const ranks: [number, number][] = [[3, 7], [6, 10], [11, 15], [16, 20]];
     for (const [lo, hi] of ranks) {
       const ais = new Set<string>();
       for (let l = lo; l <= hi; l++) for (const t of enemyTypesForStage(l)) ais.add(ENEMIES[t.type].ai);
-      expect([...ais].sort()).toEqual(['beast', 'evil', 'human', 'tribal']);
+      // Bandits (3-11) are the only humans: high-level prisoners, and so slaves, are rare.
+      expect([...ais].sort()).toEqual(lo <= 11 ? ['beast', 'evil', 'human', 'tribal'] : ['beast', 'evil', 'tribal']);
     }
+    const humans = Object.values(ENEMIES).filter((e) => e.ai === 'human');
+    expect(humans.map((e) => [e.id, e.levels])).toEqual([['bandit', [3, 11]]]);
   });
 
   it('an encounter has one main foe, joined only by types that fight the same way', () => {
@@ -1327,11 +1331,11 @@ describe('progression and enemy behaviour', () => {
     };
     const withCharge = (type: string) => () => {
       const c = makeEnemy(type, 3, makeRng(1));
-      c.weapon = gear('spear'); // the Sellsword Lancer's kit; no tribal kit has a charge yet, so lend the orc one
+      c.weapon = gear('spear'); // the Bandit Lancer's kit; no tribal kit has a charge yet, so lend the orc one
       c.skillIds = ['charge'];
       return c;
     };
-    for (const type of ['sellsword', 'orc']) { // human, tribal
+    for (const type of ['bandit', 'orc']) { // human, tribal
       expect(choice(withCharge(type), false)).toBe('charge');
       expect(choice(withCharge(type), true)).not.toBe('charge');
     }
@@ -1396,7 +1400,7 @@ describe('progression and enemy behaviour', () => {
       }
       return fired;
     };
-    for (const type of ['goblin', 'orc', 'troll', 'bandit', 'sellsword', 'renegade']) {
+    for (const type of ['goblin', 'orc', 'troll', 'bandit']) {
       expect(ENEMIES[type].ai === 'tribal' || ENEMIES[type].ai === 'human').toBe(true);
       expect({ type, fired: run(type, 3) }).toEqual({ type, fired: true });
       // Alone, it's fine to hold back (a goblin's War Cry sends even a lone one in).
