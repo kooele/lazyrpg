@@ -7,6 +7,18 @@ export interface EncounterRules {
   maxEnemies: number;
 }
 
+/**
+ * Enemy penetration (P.Pen% and M.Pen%) by level and size (enemies.json "penetration"): from 0 at fromLevel up to
+ * top% at toLevel, in a straight line, times min(1, threat / fullThreat), so small, weak types get less. The balance
+ * tools (tools/balance/rebalance.sim.ts) write it into each type's stats; it isn't tuned per type.
+ */
+export interface PenetrationRule {
+  top: number;
+  fromLevel: number;
+  toLevel: number;
+  fullThreat: number;
+}
+
 /** What enemies drop (enemies.json "loot"). */
 export interface LootRules {
   /**
@@ -39,7 +51,7 @@ export interface UnitTagDef {
   description: string;
 }
 
-export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>; encounter: EncounterRules; loot: LootRules; unitTags: Record<string, UnitTagDef> } {
+export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>; encounter: EncounterRules; loot: LootRules; unitTags: Record<string, UnitTagDef>; penetration: PenetrationRule } {
   const root = obj(data, '(root)');
   const unitTags: Record<string, UnitTagDef> = {};
   for (const [id, t] of Object.entries(obj(root.unitTags ?? {}, 'unitTags'))) {
@@ -146,7 +158,15 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
   }
   if (Object.keys(enemies).length === 0) fail('enemies', 'must define at least one enemy type');
   for (const e of Object.values(enemies)) if (!e.drops) fail(`enemies.${e.id}.drops`, 'is required ({ trophy, junk })');
-  return { enemies, encounter, loot, unitTags };
+  const pen = obj(root.penetration ?? { top: 40, fromLevel: 1, toLevel: 25, fullThreat: 1.3 }, 'penetration');
+  const penetration: PenetrationRule = {
+    top: num(pen.top, 'penetration.top'),
+    fromLevel: num(pen.fromLevel, 'penetration.fromLevel'),
+    toLevel: num(pen.toLevel, 'penetration.toLevel'),
+    fullThreat: num(pen.fullThreat, 'penetration.fullThreat'),
+  };
+  if (penetration.toLevel <= penetration.fromLevel) fail('penetration.toLevel', 'must be above fromLevel');
+  return { enemies, encounter, loot, unitTags, penetration };
 }
 
 const parsed = parseEnemies(raw);
@@ -154,6 +174,16 @@ export const ENEMIES = parsed.enemies;
 export const ENCOUNTER = parsed.encounter;
 export const LOOT = parsed.loot;
 export const UNIT_TAGS = parsed.unitTags;
+export const PENETRATION = parsed.penetration;
+
+/** How much of the full penetration a type gets for its size: min(1, threat / fullThreat). */
+const penSize = (def: Pick<EnemyDef, 'threat'>) => Math.min(1, def.threat / PENETRATION.fullThreat);
+/** Penetration % a level for a type (both P.Pen% and M.Pen%), to 2 decimals. */
+export const penGrowth = (def: Pick<EnemyDef, 'threat'>) =>
+  Math.round((PENETRATION.top / (PENETRATION.toLevel - PENETRATION.fromLevel)) * penSize(def) * 100) / 100;
+/** A type's penetration % at a level by the rule (the value at its lowest level is rounded to a whole percent). */
+export const penFor = (def: Pick<EnemyDef, 'threat'>, level: number) =>
+  Math.max(0, Math.round((PENETRATION.top * (level - PENETRATION.fromLevel)) / (PENETRATION.toLevel - PENETRATION.fromLevel) * penSize(def)));
 
 /** A type's usual group at a level (threat points): its group, x groupGrowth a level above its lowest (within its range). */
 export function usualGroup(type: string, level: number): number {

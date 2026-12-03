@@ -1,8 +1,15 @@
 {
-  "_readme": "Enemy types. Each type always fights within its level range. A quest picks one type whose range contains its level as the main foe; types of the same ai category that fit join in. ai sets how the type fights: beast (acts alone, goes for the nearest target, flees when hurt), tribal (fights as a group in a loose formation, and the whole group may flee), human (fights tactically, flees from danger, surrenders when it can't escape; only humans can be taken prisoner) or evil (spirits and demons: no self-preservation, goes for kills). Past the highest range, the toughest types keep appearing at their top level. stats are at the type's lowest level; growthPerLevel is added per level above that, then growthFactor multiplies per level above it (attack compounds: 1.1 = +10% a level). Health grows like an Adventurer's (in proportion to 500 + 50 a level) and Defense and Resist in proportion to an Adventurer's (25 + 5 a level); attack grows by its factor, at most x1.25 a level, and where a type needs more its usual group grows (groupGrowth: more enemies a level) and then its penetration (pPenPct, up to 50%) (tools/balance rebalance). Resist matches each type's Defense. Stats left out (e.g. mana for monsters) are 0. skills: the first one is the basic attack (also used for opportunity attacks). skillsByLevel adds skills from that level up. Monster art is public/art/monsters/<type id>.svg, its art.kind in its art.color (regenerate it with node tools/generate-art.mjs after changing art.color). Humanoid types pick a body model from art.models (bandits have their own: b1-b4) and one of their loadouts: { name, weapon, armor (optional), skills }. Their gear doesn't change their stats (those are the type's alone): it gives them the weapon's attacks and skills (all of them, or only the basic attack with weaponSkillUse = basic), plus the loadout's skills. gearQuality is the quality of their gear: crude (Common with equipment.json enemyGear.commonChancePerLevel per level) or an enemy-only tier like goblin (Goblin-Made). threat is how much of the encounter budget one unit uses (the budget comes from the quest: guild.json quests.<rank>.encounter x the quest's threat, whatever the size of the party). questTitle names the quests where the type is the main foe.",
+  "_readme": "Enemy types. Each type always fights within its level range. A quest picks one type whose range contains its level as the main foe; types of the same ai category that fit join in. ai sets how the type fights: beast (acts alone, goes for the nearest target, flees when hurt), tribal (fights as a group in a loose formation, and the whole group may flee), human (fights tactically, flees from danger, surrenders when it can't escape; only humans can be taken prisoner) or evil (spirits and demons: no self-preservation, goes for kills). Past the highest range, the toughest types keep appearing at their top level. stats are at the type's lowest level; growthPerLevel is added per level above that, then growthFactor multiplies per level above it (attack compounds: 1.1 = +10% a level). Health grows like an Adventurer's (in proportion to 500 + 50 a level) and Defense and Resist in proportion to an Adventurer's (25 + 5 a level); attack grows by its factor, at most x1.25 a level, and where a type needs more its usual group grows (groupGrowth: more enemies a level) (tools/balance rebalance). Penetration follows one rule for all types (penetration below). Resist matches each type's Defense. Stats left out (e.g. mana for monsters) are 0. skills: the first one is the basic attack (also used for opportunity attacks). skillsByLevel adds skills from that level up. Monster art is public/art/monsters/<type id>.svg, its art.kind in its art.color (regenerate it with node tools/generate-art.mjs after changing art.color). Humanoid types pick a body model from art.models (bandits have their own: b1-b4) and one of their loadouts: { name, weapon, armor (optional), skills }. Their gear doesn't change their stats (those are the type's alone): it gives them the weapon's attacks and skills (all of them, or only the basic attack with weaponSkillUse = basic), plus the loadout's skills. gearQuality is the quality of their gear: crude (Common with equipment.json enemyGear.commonChancePerLevel per level) or an enemy-only tier like goblin (Goblin-Made). threat is how much of the encounter budget one unit uses (the budget comes from the quest: guild.json quests.<rank>.encounter x the quest's threat, whatever the size of the party). questTitle names the quests where the type is the main foe.",
   "unitTags": {
     "_comment": "Tags an enemy type can carry (its \"tags\" list). Some skills do more against a tag (Smite: double damage vs Evil). Shown on the unit in battle.",
     "evil": { "name": "Evil", "description": "Undead and demons. Holy skills such as Smite deal double damage to them." }
+  },
+  "penetration": {
+    "_comment": "Enemy penetration (P.Pen% and M.Pen%), the same rule for every type: 0% at fromLevel up to top% at toLevel in a straight line, times min(1, threat / fullThreat) so small, weak types (rats, goblins) get less than big ones. It's what makes late enemies cut through armor. tools/balance writes it into each type's stats (pPenPct and mPenPct at its lowest level, growthPerLevel after that); it isn't tuned per type.",
+    "top": 40,
+    "fromLevel": 1,
+    "toLevel": 25,
+    "fullThreat": 1.3
   },
   "encounter": {
     "maxEnemies": 24
@@ -44,7 +51,8 @@
         "health": 28.5,
         "defense": 4,
         "resist": 4,
-        "pPenPct": 14.7
+        "pPenPct": 0.64,
+        "mPenPct": 0.64
       },
       "growthFactor": {
         "pAtk": 1.25
@@ -83,14 +91,16 @@
         "movement": 12,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 1,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 1
       },
       "growthPerLevel": {
         "health": 19.4,
         "defense": 8,
-        "resist": 8
+        "resist": 8,
+        "pPenPct": 0.77,
+        "mPenPct": 0.77
       },
       "growthFactor": {
         "pAtk": 1.18,
@@ -135,14 +145,16 @@
         "movement": 24,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 1,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 1
       },
       "growthPerLevel": {
         "health": 69.9,
         "defense": 6.67,
-        "resist": 6.67
+        "resist": 6.67,
+        "pPenPct": 1.28,
+        "mPenPct": 1.28
       },
       "growthFactor": {
         "pAtk": 1.238
@@ -236,14 +248,16 @@
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 3,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 3
       },
       "growthPerLevel": {
         "health": 56.8,
         "defense": 8.57,
-        "resist": 8.57
+        "resist": 8.57,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.229,
@@ -317,14 +331,16 @@
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 2,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 2
       },
       "growthPerLevel": {
         "health": 16,
         "defense": 7.14,
-        "resist": 7.14
+        "resist": 7.14,
+        "pPenPct": 0.77,
+        "mPenPct": 0.77
       },
       "growthFactor": {
         "pAtk": 1.172,
@@ -368,15 +384,16 @@
         "movement": 20,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 3,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 3
       },
       "growthPerLevel": {
         "health": 35.7,
         "defense": 5.25,
         "resist": 5.25,
-        "pPenPct": 2.2
+        "pPenPct": 1.03,
+        "mPenPct": 1.03
       },
       "growthFactor": {
         "pAtk": 1.18
@@ -441,15 +458,17 @@
         "movement": 14,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 4,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 4
       },
       "growthPerLevel": {
         "health": 29.9,
         "defense": 5.78,
         "resist": 5.78,
-        "mAtk": 5
+        "mAtk": 5,
+        "pPenPct": 1.03,
+        "mPenPct": 1.03
       },
       "growthFactor": {
         "pAtk": 1.211
@@ -507,15 +526,17 @@
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 8,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 8
       },
       "growthPerLevel": {
         "health": 65.8,
         "defense": 6.55,
         "resist": 6.55,
-        "mAtk": 6
+        "mAtk": 6,
+        "pPenPct": 1.41,
+        "mPenPct": 1.41
       },
       "growthFactor": {
         "pAtk": 1.189
@@ -558,14 +579,16 @@
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 13,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 13
       },
       "growthPerLevel": {
         "health": 129.3,
         "defense": 6.23,
-        "resist": 6.23
+        "resist": 6.23,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.157
@@ -609,14 +632,16 @@
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 17,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 17
       },
       "growthPerLevel": {
         "health": 160,
         "defense": 6,
-        "resist": 6
+        "resist": 6,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.12
@@ -662,14 +687,16 @@
         "movement": 20,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 13,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 13
       },
       "growthPerLevel": {
         "health": 87.9,
         "defense": 4.07,
-        "resist": 4.07
+        "resist": 4.07,
+        "pPenPct": 1.41,
+        "mPenPct": 1.41
       },
       "growthFactor": {
         "pAtk": 1.154,
@@ -710,15 +737,17 @@
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 20,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 20
       },
       "growthPerLevel": {
         "health": 179.8,
         "defense": 5.82,
         "resist": 5.82,
-        "mAtk": 5
+        "mAtk": 5,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.103
@@ -758,15 +787,17 @@
         "movement": 24,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 23,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 23
       },
       "growthPerLevel": {
         "health": 203.6,
         "defense": 5.68,
         "resist": 5.68,
-        "mAtk": 10
+        "mAtk": 10,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.098
@@ -807,14 +838,16 @@
         "movement": 20,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 25,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 25
       },
       "growthPerLevel": {
         "health": 156.6,
         "defense": 6.25,
-        "resist": 6.25
+        "resist": 6.25,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.097,
@@ -859,14 +892,16 @@
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 5,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 5
       },
       "growthPerLevel": {
         "health": 43.5,
         "defense": 6.44,
-        "resist": 6.44
+        "resist": 6.44,
+        "pPenPct": 1.15,
+        "mPenPct": 1.15
       },
       "growthFactor": {
         "pAtk": 1.199
@@ -931,14 +966,16 @@
         "movement": 24,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 7,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 7
       },
       "growthPerLevel": {
         "health": 85.7,
         "defense": 6.4,
-        "resist": 6.4
+        "resist": 6.4,
+        "pPenPct": 1.41,
+        "mPenPct": 1.41
       },
       "growthFactor": {
         "pAtk": 1.19
@@ -985,14 +1022,16 @@
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 30,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 30
       },
       "growthPerLevel": {
         "health": 113.9,
         "defense": 5,
-        "resist": 5
+        "resist": 5,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.061
@@ -1063,14 +1102,16 @@
         "movement": 20,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 32,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 32
       },
       "growthPerLevel": {
         "health": 95.9,
         "defense": 5.21,
-        "resist": 5.21
+        "resist": 5.21,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.056,
@@ -1111,14 +1152,16 @@
         "movement": 24,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 33,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 33
       },
       "growthPerLevel": {
         "health": 151.6,
         "defense": 6.04,
-        "resist": 6.04
+        "resist": 6.04,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.048,
@@ -1160,14 +1203,16 @@
         "movement": 20,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 35,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 35
       },
       "growthPerLevel": {
         "health": 115.6,
         "defense": 6.73,
-        "resist": 6.73
+        "resist": 6.73,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.049,
