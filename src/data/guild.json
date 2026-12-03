@@ -8,7 +8,7 @@
   "_partyRankWeights": "How the rival parties are spread over the ranks when a new game starts, as relative weights (a rank's share is its weight over the total: D is 40/126, about 32%); there is always at least one A-rank party. After that, ranks follow renown (see ranks). Quest postings have their own weights (board.rankWeights).",
   "ranks": {
     "_comment": "Party ranks. renown: the renown a party needs for each rank (D needs none): tuned so a party of 2 at D, 3 at C and 4 at B is promoted at about level 6, 11 and 16 (about 4 D quests, 11 C and 18 B). highestPromotion: the highest rank a promotion quest can reach (A for now: no party can be promoted to S; S's renown only matters for rivals that start at S). Reaching the next rank's renown puts a promotion quest of that rank on the board; completing it promotes the party. A party whose renown stays below its own rank's threshold for demotionDays days in a row drops a rank. Renown doesn't fade: a failed quest loses failedQuestRenown x that quest's renown, and each member who dies loses deathRenown x the quest's renown. A member who quits (unpaid wages, or Morale 0) costs quitRenownPerLevel x their level.",
-    "renown": {"C": 65, "B": 530, "A": 2585, "S": 7640},
+    "renown": {"C": 60, "B": 520, "A": 2725, "S": 8555},
     "highestPromotion": "A",
     "demotionDays": 7,
     "failedQuestRenown": 1,
@@ -96,12 +96,12 @@
     "_comment": "The strength model (src/game/power.ts): a fighter's value is sqrt(effective HP x damage per turn); a group's power is N^numbersExponent x (average value)^2. winCurve maps a party's power ratio against a quest to its expected score on autopilot: 1 / (1 + e^-(a + b ln ratio)); a battle's score is 1 for a win or the share of enemies defeated for a loss, less half the share of the party's Health lost (tools/balance fits it). A quest's threat is the log of its expected enemies' power against a four-member reference party of matching strength; skulls come from threat through the skulls points ([threat, skulls]: half a skull where random level-1 trios come out with about 90%, ten where five level-20 adventurers score half; tools/balance/skulls.sim.ts writes them). A quest's reward base is its expected number of enemies x (its strength per enemy)^rewardExponent (strength is its power, in readable units), so a quest pays for its danger but a crowd of weak enemies pays a little more than a few strong ones of the same strength. The usual gold is the base x goldPerReward, then x the board's pay roll; its renown is the base x renownPerReward, then x (1 + renownPayFactor x (1 - pay roll)), so a quest paying 0.75 of the usual gold earns 1.25x the renown and one paying 1.35 earns 0.65x. parWinRate is the score that defines a quest's par level (the reference party's level for an even fight), used by the balance tools.",
     "parWinRate": 0.5,
     "numbersExponent": 1.75,
-    "winCurve": { "a": -0.060, "b": 2.598 },
+    "winCurve": { "a": 0.121, "b": 2.366 },
     "rewardExponent": 0.8,
     "goldPerReward": 1,
     "renownPerReward": 0.25,
     "renownPayFactor": 1,
-    "skulls": [[11.624,0.5],[14.196,2.5],[15.735,5],[16.854,7.5],[17.443,10]]
+    "skulls": [[11.647,0.5],[14.238,2.5],[15.727,5],[16.88,7.5],[17.492,10]]
   },
   "food": {
     "_comment": "Food for every member the party feeds (the main character, slaves, and contract members), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality, or lodging.slaveExpectedQuality for slaves) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",
@@ -167,7 +167,7 @@
   },
   "xp": {
     "_comment": "XP for a won quest. Every member who comes back gets the same as a day of training (schedule.trainingXp) for each day of the journey, plus the quest's pool XP divided by the square root of the party size (so a member of a party of 4 gets a quarter of what a solo adventurer would: smaller parties still learn faster, but not 4x as fast). The pool is pool.a x D^2 + pool.b x D + pool.c, where D is the quest's danger in skulls (from 0.5; S rank goes past 10): 170 at half a skull, 440 at 5, 740 at 10 (tools/balance/xprenown.sim.ts: a party of 4 promoted to C, B and A at about level 7, 12 and 17; a solo adventurer at about 9, 15 and 21). The members' levels don't change it: the level-up cost curve (stats.json xpPerLevel) already makes easy quests worth little to veterans. Failed quests give XP for the share of the enemies defeated.",
-    "pool": { "a": 0, "b": 60, "c": 140 }
+    "pool": { "a": 0, "b": 50, "c": 140 }
   },
   "schedule": {
     "_comment": "What members who aren't on a quest do each day (Manage Party). recover: recovers recoverMultiplier x healthPerDay. training: trainingXp.perLevel x level + trainingXp.flat XP (22 at level 1, 70 at level 25). oddJobs: oddJobsShare x a day of training's XP, in gold (11 at level 1, 35 at level 25). dayOff: dayOffMorale Morale. marketplace: sells up to marketplaceItemsPerDay items from the top of the Marketplace sale list, at their full value.",

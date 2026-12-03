@@ -102,14 +102,14 @@ describe('enemy loot', () => {
 describe('the stash with loot', () => {
   it('stacks identical loot; sorts gear, then junk, then trophies', () => {
     const s = start();
-    s.inventory.push(...enemyLoot(makeEnemy('wolf', 2, makeRng(1))), ...enemyLoot(makeEnemy('wolf', 2, makeRng(2))));
-    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(3))));
-    const [lo, hi] = [lootValue('junk', 'wolf', 2), lootValue('junk', 'wolf', 4)];
-    const [tlo, thi] = [lootValue('trophy', 'wolf', 2), lootValue('trophy', 'wolf', 4)];
+    s.inventory.push(...enemyLoot(makeEnemy('bear', 11, makeRng(1))), ...enemyLoot(makeEnemy('bear', 11, makeRng(2))));
+    s.inventory.push(...enemyLoot(makeEnemy('bear', 13, makeRng(3))));
+    const [lo, hi] = [lootValue('junk', 'bear', 11), lootValue('junk', 'bear', 13)];
+    const [tlo, thi] = [lootValue('trophy', 'bear', 11), lootValue('trophy', 'bear', 13)];
     const sorted = sortedInventory(s);
     expect(sorted.map((i) => i.kind)).toEqual(['junk', 'junk', 'junk', 'trophy', 'trophy', 'trophy']);
     expect(stacks(sorted).map((st) => [itemName(st.item), itemValue(st.item), st.count])).toEqual([
-      ['Wolf Pelt', hi, 1], ['Wolf Pelt', lo, 2], ['Wolf Fang', thi, 1], ['Wolf Fang', tlo, 2],
+      ['Bear Pelt', hi, 1], ['Bear Pelt', lo, 2], ['Bear Claw', thi, 1], ['Bear Claw', tlo, 2],
     ]);
     expect(equipItem(s, s.party[0].id, sorted[0].id)).toMatch(/can't be equipped/);
   });
