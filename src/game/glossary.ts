@@ -30,6 +30,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   const G = GUILD;
   const C = G.condition;
   const S = G.slave;
+  const W = LOOT.wanted;
   const K = G.contract;
   const L = G.lodging;
   const T = G.strength;
@@ -141,7 +142,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `• Tribal (goblins, orcs, trolls...): a trophy worth ${LOOT.value.trophyFactor}× the base in gold. Turn it in at the city gate.\n`
     + `• Wildlife (wolves, spiders, bears...): a material worth ${LOOT.value.materialFactor}× a trophy +${LOOT.value.materialBonus} gold. Sell it at the Marketplace: put it on the sale list, and members on Marketplace duty (Schedule) sell ${G.schedule.marketplaceItemsPerDay} items a day each, at full value.\n`
     + `• Evil (the undead, demons): a crystal giving ${LOOT.value.crystalTrophies === 1 ? 'as much XP as a trophy would be gold' : `${LOOT.value.crystalTrophies}× a trophy's gold in XP`}. Use it on a member in Equipment.\n`
-    + `• Humans (bandits): nothing, as their gear is never looted. Take them prisoner instead: the bounty at the city gate is ${LOOT.value.bountyTrophies}× what their trophy would be.\n\n`
+    + `• Humans (bandits): nothing, as their gear is never looted. Take them prisoner instead: the bounty at the city gate depends on their wanted level (see Prisoners and the City Gate).\n\n`
     + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated in it counts, including those beyond what the quest asked for.`);
 
   // ---- Experience -------------------------------------------------------------------------------
@@ -224,8 +225,10 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `So a slave's Obedience settles where their relationship is: treat them well to make them obedient.`);
   add('Slaves', 'Prisoners and the City Gate',
     `Human enemies who surrender are taken prisoner if you win. The city gate won't let them in until each one is registered:\n\n`
-    + `• Turned in for a bounty (${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth), or\n• Registered as your slave (if the party has room) for a fee of their price at 0 Obedience (half their value) minus the bounty. They start at 0 Obedience.\n\n`
-    + `So enslaving a prisoner costs what buying them at a normal market would, minus the bounty you give up.`);
+    + `• Turned in for a bounty, or\n• Registered as your slave (wanted level ${W.slaveFrom}+ only, if the party has room) for a fee of their price at 0 Obedience (half their value) minus the bounty. They start at 0 Obedience.\n\n`
+    + `Each prisoner has a wanted level from 1 to ${W.levels}. The bounty is what a trophy from an enemy of their type and level would be worth × wanted level^${W.exponent}, ${W.meanTrophies}× a trophy on average:\n`
+    + W.chances.map((c, i) => `• Level ${i + 1}: ${pct(c)} of prisoners, ${Math.round((i + 1) ** W.exponent * 10) / 10}× a trophy`).join('\n') + '\n\n'
+    + `So enslaving a prisoner costs what buying them at a normal market would, minus the bounty you give up. Wanted level ${W.slaveFrom}+ prisoners you turn in are sold at the slave market.`);
   add('Slaves', 'The Slave Market',
     `Prices are each slave's price at their Obedience times a price index that drifts daily and follows supply: short stock raises it, a glut lowers it (${pct(G.market.priceIndex[0])}–${pct(G.market.priceIndex[1])} of usual). Shipments arrive twice a week; the screen shows the next one.\n\n`
     + `The market buys your slaves for ${pct(S.sellBackShare)} of the current price. It doesn't buy prisoners.`);

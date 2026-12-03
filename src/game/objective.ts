@@ -2,7 +2,6 @@
 // type, so the battle, the scene and resolveQuest ask it instead of branching on the type everywhere.
 // The plan for the other types: docs/plans/v0.3-quest-types.md.
 import { GUILD, type ResourceDef } from '../data/guild';
-import { LOOT } from '../data/enemies';
 import { SKILLS, hasTag } from '../data/content';
 import type { Character, LootItem, Quest, QuestType } from '../data/types';
 import { bundleTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
@@ -139,7 +138,7 @@ const COLLECT: Objective = {
     const extra = Math.round(completion * C.onMap) - collectNeeded();
     if (extra <= 0) return [];
     const r = resourceOf(q);
-    const value = Math.max(LOOT.value.materialMin, Math.round((C.extraValue * q.reward) / collectNeeded()));
+    const value = Math.max(1, Math.round((C.extraValue * q.reward) / collectNeeded()));
     return Array.from({ length: extra }, () => makeLoot('material', r.item, value, `resource:${r.id}`));
   },
 };

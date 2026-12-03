@@ -25,13 +25,41 @@ export interface LootRules {
    * What an enemy is worth, by its AI type. The base is (strength per enemy)^exponent / divisor (strength per enemy:
    * the type's usual group at the enemy's level, board.ts typeStrengthPerUnit). A trophy (tribal) is trophyFactor x
    * the base gold, rounded up; a material (wildlife) materialFactor x that trophy + materialBonus (it takes a trip to
-   * the marketplace to sell), at least materialMin; a crystal (evil) gives crystalTrophies x that trophy in XP. Humans
-   * drop nothing: a prisoner's bounty is bountyTrophies x the trophy its type and level would be.
+   * the marketplace to sell), rounded up; a crystal (evil) gives crystalTrophies x that trophy in XP. Humans drop
+   * nothing: they pay as prisoners (see wanted).
    */
   value: {
     exponent: number; divisor: number; trophyFactor: number; materialFactor: number; materialBonus: number;
-    materialMin: number; crystalTrophies: number; bountyTrophies: number;
+    crystalTrophies: number;
   };
+  /**
+   * A prisoner's wanted level, 1 to `levels`: its bounty is the trophy its type and level would be x wanted^exponent.
+   * Each level is less likely than the one below by the same factor, set so that the average bounty is meanTrophies
+   * trophies. Only prisoners of wanted level slaveFrom and up may be registered as slaves at the city gate.
+   */
+  wanted: {
+    levels: number; exponent: number; meanTrophies: number; slaveFrom: number;
+    /** Worked out: the chance of each wanted level, 1 first. */
+    chances: number[];
+  };
+}
+
+/**
+ * The chances of wanted levels 1..levels, each `r` times the one below, with r chosen so that the average of
+ * level^exponent is `mean` (needs 1 < mean < levels^exponent).
+ */
+export function wantedChances(levels: number, exponent: number, mean: number): number[] {
+  const avg = (r: number) => {
+    let w = 0, sum = 0;
+    for (let l = 1; l <= levels; l++) { w += r ** (l - 1); sum += r ** (l - 1) * l ** exponent; }
+    return sum / w;
+  };
+  let lo = 1e-9, hi = 1e9;
+  for (let i = 0; i < 200; i++) { const mid = Math.sqrt(lo * hi); if (avg(mid) < mean) lo = mid; else hi = mid; }
+  const r = Math.sqrt(lo * hi);
+  const w = Array.from({ length: levels }, (_, i) => r ** i);
+  const total = w.reduce((a, b) => a + b, 0);
+  return w.map((x) => x / total);
 }
 
 /** What each AI type drops: wildlife a material, tribal a trophy, evil a crystal; humans nothing. */
@@ -79,11 +107,20 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
         divisor: num(v.divisor ?? 3, 'loot.value.divisor'),
         trophyFactor: num(v.trophyFactor ?? 2, 'loot.value.trophyFactor'),
         materialFactor: num(v.materialFactor ?? 1.2, 'loot.value.materialFactor'),
-        materialBonus: num(v.materialBonus ?? 5, 'loot.value.materialBonus'),
-        materialMin: num(v.materialMin ?? 5, 'loot.value.materialMin'),
+        materialBonus: num(v.materialBonus ?? 2, 'loot.value.materialBonus'),
         crystalTrophies: num(v.crystalTrophies ?? 1, 'loot.value.crystalTrophies'),
-        bountyTrophies: num(v.bountyTrophies ?? 2, 'loot.value.bountyTrophies'),
       };
+    })(),
+    wanted: (() => {
+      const w = obj(L.wanted ?? {}, 'loot.wanted');
+      const levels = num(w.levels ?? 5, 'loot.wanted.levels');
+      if (!Number.isInteger(levels) || levels < 1) fail('loot.wanted.levels', 'must be a whole number, at least 1');
+      const exponent = num(w.exponent ?? 1.5, 'loot.wanted.exponent');
+      const meanTrophies = num(w.meanTrophies ?? 2.5, 'loot.wanted.meanTrophies');
+      if (levels > 1 && !(meanTrophies > 1 && meanTrophies < levels ** exponent)) fail('loot.wanted.meanTrophies', `must be between 1 and ${levels}^exponent`);
+      const slaveFrom = num(w.slaveFrom ?? 3, 'loot.wanted.slaveFrom');
+      const chances = levels > 1 ? wantedChances(levels, exponent, meanTrophies) : [1];
+      return { levels, exponent, meanTrophies, slaveFrom, chances };
     })(),
   };
   const enemies: Record<string, EnemyDef> = {};

@@ -1,7 +1,7 @@
 // Save / load. Saves are pretty-printed JSON so players can read (and edit!) them.
 import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
-import { ENEMIES } from '../data/enemies';
+import { ENEMIES, LOOT } from '../data/enemies';
 import {
   BODY_MODELS, ENEMY_MODELS, QUEST_TYPES, FACE_COUNT, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
   type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestTab, type QuestType, type Rank, type RivalMember, type RivalParty,
@@ -285,6 +285,7 @@ function validateOffer(raw: unknown, path: string): Offer {
     character: validateCharacter(o.character, `${path}.character`),
     price: int(o.price, `${path}.price`),
     ...(o.obedience !== undefined ? { obedience: num(o.obedience, `${path}.obedience`, 0, 100) } : {}),
+    ...(o.wanted !== undefined ? { wanted: int(o.wanted, `${path}.wanted`, 1, LOOT.wanted.levels) } : {}),
   };
 }
 

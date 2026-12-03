@@ -3,6 +3,7 @@
 import { MAX_PARTY_SIZE } from '../data/content';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
 import { RANKS, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
+import { LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
@@ -16,7 +17,7 @@ import {
 } from './condition';
 import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simulateGuildDay, updateRanks } from './guild';
 import { itemName, itemValue, returnGear, stacks } from './inventory';
-import { battleLoot, bounty } from './loot';
+import { battleLoot, bounty, enslavable, rollWanted } from './loot';
 import { smithyDay } from './smithy';
 import { earn, wealthDay } from './wealth';
 import { marketplaceDay, salesPerDay } from './marketplace';
@@ -496,8 +497,9 @@ export function resolveQuest(
     for (const foe of surrendered) {
       // Their gear stays on the battlefield: a prisoner comes with nothing.
       const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true });
-      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', p.level) });
-      lines.push(`${p.name} (Lv ${p.level}, ${foe.name}) surrendered and was taken prisoner. Register them at the city gate.`);
+      const wanted = rollWanted(rng);
+      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', p.level, wanted), wanted });
+      lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
   }
   // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drop, killed or
@@ -1293,12 +1295,22 @@ function seizeSlave(state: GameState, c: Character): void {
 /** Prisoners waiting at the city gate: the party can't do anything else in the city until each one is registered. */
 export const prisonersAtGate = (state: GameState) => state.prisoners.length > 0;
 
-/** Turn a prisoner in for the bounty. Returns the gold received (0 if unknown). */
+/** A prisoner's wanted level. A prisoner from a save before wanted levels counts as just enslavable. */
+export const prisonerWanted = (p: Offer) => p.wanted ?? LOOT.wanted.slaveFrom;
+
+/** May this prisoner be registered as the party's slave (wanted level loot.wanted.slaveFrom and up)? */
+export const canEnslave = (p: Offer) => enslavable(prisonerWanted(p));
+
+/**
+ * Turn a prisoner in for the bounty. One who could have been enslaved is sold at the slave market (at Obedience 0);
+ * the others go to prison. Returns the gold received (0 if unknown).
+ */
 export function turnInPrisoner(state: GameState, id: string): number {
   const p = state.prisoners.find((o) => o.character.id === id);
   if (!p) return 0;
   state.prisoners = state.prisoners.filter((o) => o !== p);
   state.gold += p.price;
+  if (canEnslave(p)) state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0 });
   return p.price;
 }
 
@@ -1309,6 +1321,7 @@ export function turnInPrisoner(state: GameState, id: string): number {
 export function registerPrisoner(state: GameState, id: string): string | null {
   const p = state.prisoners.find((o) => o.character.id === id);
   if (!p) return 'No such prisoner.';
+  if (!canEnslave(p)) return `Only prisoners of wanted level ${LOOT.wanted.slaveFrom} and up may be enslaved.`;
   if (state.party.length >= GUILD.maxRoster) return `Your party is full (${GUILD.maxRoster}).`;
   const fee = registrationFee(p);
   if (state.gold < fee) return `The registration fee is ${fee} gold.`;

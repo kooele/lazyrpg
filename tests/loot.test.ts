@@ -1,15 +1,15 @@
 // Enemy drops by AI type: tribal trophies (gold at the city gate), wildlife materials (sold), evil crystals (XP);
-// humans nothing (their bounty as prisoners).
+// humans nothing (their bounty as prisoners, by wanted level).
 import { describe, expect, it } from 'vitest';
 import enemiesJson from '../src/data/enemies.json';
-import { ENEMIES, LOOT, parseEnemies } from '../src/data/enemies';
+import { ENEMIES, LOOT, parseEnemies, wantedChances } from '../src/data/enemies';
 import { xpToNext } from '../src/data/content';
 import type { GameState, LootItem } from '../src/data/types';
 import { makeEnemy } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/game/city';
 import { equipItem, itemName, itemValue, sortedInventory, stacks, trophies, turnInTrophies, useCrystals } from '../src/game/inventory';
-import { battleLoot, bounty, enemyLoot, lootValue, trophyWorth } from '../src/game/loot';
+import { battleLoot, bounty, enemyLoot, enslavable, lootValue, rollWanted, trophyWorth } from '../src/game/loot';
 import { typeStrengthPerUnit } from '../src/game/board';
 import { parseSave, serializeSave } from '../src/game/save';
 
@@ -18,7 +18,7 @@ const base = (type: string, level: number) => typeStrengthPerUnit(type, level) *
 
 describe('loot data', () => {
   it('each AI type drops its own kind: wildlife a material, tribal a trophy, evil a crystal, humans nothing', () => {
-    expect(LOOT.value).toMatchObject({ exponent: 0.8, divisor: 3, trophyFactor: 2, materialFactor: 1.2, materialBonus: 5, crystalTrophies: 1, bountyTrophies: 2 });
+    expect(LOOT.value).toMatchObject({ exponent: 0.8, divisor: 3, trophyFactor: 2, materialFactor: 1.2, materialBonus: 2, crystalTrophies: 1 });
     const want = { beast: 'material', tribal: 'trophy', evil: 'crystal', human: undefined } as const;
     for (const e of Object.values(ENEMIES)) {
       const kinds = Object.keys(e.drops ?? {});
@@ -44,12 +44,15 @@ describe('loot data', () => {
 });
 
 describe('enemy loot', () => {
-  it('values: a trophy 2x the base, a material 1.2x a trophy + 5, a crystal a trophy in XP, a bounty 2 trophies', () => {
+  it('values: a trophy 2x the base, a material 1.2x a trophy + 2, a crystal a trophy in XP, a bounty a trophy x wanted^1.5', () => {
     expect(trophyWorth('orc', 9)).toBe(Math.ceil(base('orc', 9) * 2 - 1e-9));
     expect(lootValue('trophy', 'orc', 9)).toBe(trophyWorth('orc', 9));
-    expect(lootValue('material', 'wolf', 4)).toBe(Math.ceil(trophyWorth('wolf', 4) * 1.2 + 5 - 1e-9));
+    expect(lootValue('material', 'wolf', 4)).toBe(Math.ceil(trophyWorth('wolf', 4) * 1.2 + 2 - 1e-9));
+    expect(lootValue('material', 'rat', 1)).toBe(Math.ceil(trophyWorth('rat', 1) * 1.2 + 2 - 1e-9));
     expect(lootValue('crystal', 'demon', 20)).toBe(trophyWorth('demon', 20));
-    expect(bounty('bandit', 5)).toBe(2 * trophyWorth('bandit', 5));
+    expect(bounty('bandit', 5, 1)).toBe(trophyWorth('bandit', 5));
+    expect(bounty('bandit', 5, 4)).toBe(8 * trophyWorth('bandit', 5));
+    expect(bounty('bandit', 5, 3)).toBe(Math.round(3 ** 1.5 * trophyWorth('bandit', 5)));
     // Stronger enemies are worth more; a level past a type's range counts as its top level.
     expect(trophyWorth('wolf', 4)).toBeGreaterThan(trophyWorth('wolf', 2));
     expect(trophyWorth('demon', 20)).toBeGreaterThan(trophyWorth('wolf', 4));
@@ -88,6 +91,37 @@ describe('enemy loot', () => {
     expect(lines).toContain(`Materials: Wolf Pelt ×2 (in the stash, to sell: ${2 * lootValue('material', 'wolf', 4)} gold).`);
     expect(lines).toContain(`Crystals: Bone Crystal (in the stash: use them on members in Equipment for ${lootValue('crystal', 'skeleton', 6)} XP in all).`);
     expect(trophies(s)).toHaveLength(1);
+  });
+});
+
+describe('wanted levels', () => {
+  it('1 to 5, each less likely by the same factor, a bounty of 2.5 trophies on average', () => {
+    const W = LOOT.wanted;
+    expect(W).toMatchObject({ levels: 5, exponent: 1.5, meanTrophies: 2.5, slaveFrom: 3 });
+    expect(W.chances).toHaveLength(5);
+    expect(W.chances.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+    expect(W.chances.reduce((sum, c, i) => sum + c * (i + 1) ** 1.5, 0)).toBeCloseTo(2.5, 6);
+    const r = W.chances[1] / W.chances[0];
+    for (let i = 2; i < 5; i++) expect(W.chances[i] / W.chances[i - 1]).toBeCloseTo(r, 9);
+    expect(W.chances.map((c) => Math.round(c * 100))).toEqual([57, 25, 11, 5, 2]);
+    expect(wantedChances(3, 1, 2)).toEqual([1 / 3, 1 / 3, 1 / 3].map((x) => expect.closeTo(x, 6)));
+  });
+
+  it('are rolled by those chances; only 3 and up may be enslaved', () => {
+    const rng = makeRng(7);
+    const n = 20000;
+    const counts = [0, 0, 0, 0, 0];
+    let pay = 0;
+    for (let i = 0; i < n; i++) { const w = rollWanted(rng); counts[w - 1]++; pay += w ** 1.5; }
+    counts.forEach((c, i) => expect(c / n).toBeCloseTo(LOOT.wanted.chances[i], 1));
+    expect(pay / n).toBeCloseTo(2.5, 1);
+    expect([1, 2, 3, 4, 5].map(enslavable)).toEqual([false, false, true, true, true]);
+  });
+
+  it('is validated', () => {
+    const bad = JSON.parse(JSON.stringify(enemiesJson));
+    bad.loot.wanted.meanTrophies = 20;
+    expect(() => parseEnemies(bad)).toThrow(/loot.wanted.meanTrophies/);
   });
 });
 

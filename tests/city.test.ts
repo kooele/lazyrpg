@@ -7,7 +7,7 @@ import { createCharacter, deriveStats, makeRng } from '../src/game/character';
 import { makeEnemy, makeUnit } from '../src/game/battle';
 import {
   acceptQuest, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
-  newCampaign, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight, tabTotal,
+  newCampaign, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight, tabTotal,
 } from '../src/game/city';
 import { activityOf, canDoActivity, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -18,7 +18,7 @@ import {
   memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, marketSlaveLevel, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
-import { ENCOUNTER, ENEMIES, LOOT, usualGroup } from '../src/data/enemies';
+import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
 import { bounty, lootValue } from '../src/game/loot';
@@ -390,7 +390,7 @@ describe('ranks and the leaderboard', () => {
     const { q, lines, extras } = run(1, 'left', 7);
     expect(s.questReport).toMatchObject({ success: true, share: 1 });
     expect(extras).toHaveLength(2);
-    const each = Math.max(LOOT.value.materialMin, Math.round(GUILD.questTypes.collect.extraValue * q.reward / 8));
+    const each = Math.max(1, Math.round(GUILD.questTypes.collect.extraValue * q.reward / 8));
     for (const i of extras) expect(itemValue(i)).toBe(each);
     expect(lines.join('\n')).toContain(`Extras kept: ${resourceOf(q).item} ×2, materials worth ${2 * each} gold`);
     expect(run(0.8, 'left', 8).extras).toHaveLength(0);
@@ -1251,20 +1251,44 @@ describe('contracts', () => {
     expect(slaveTax(slave)).toBe(Math.round(slaveValue(slave) * GUILD.slave.weeklyTaxShare));
   });
 
-  it('there is no limit on prisoners; each is turned in for the bounty or registered as a slave', () => {
+  it('there is no limit on prisoners; each has a wanted level and is turned in for its bounty', () => {
     const s = start();
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 1;
     const foes = Array.from({ length: 10 }, (_, i) => makeEnemy('bandit', 5, makeRng(10 + i)));
     resolveQuest(s, 'victory', makeRng(3), [], foes);
     expect(s.prisoners).toHaveLength(10);
+    for (const o of s.prisoners) {
+      expect(o.wanted).toBeGreaterThanOrEqual(1);
+      expect(o.wanted).toBeLessThanOrEqual(5);
+      expect(o.price).toBe(bounty('bandit', 5, o.wanted!));
+    }
+    expect(bounty('bandit', 5, 1)).toBe(lootValue('trophy', 'bandit', 5));
     const gold = s.gold;
-    const p = s.prisoners[0];
+    const p = s.prisoners.find((o) => o.wanted! < 3) ?? s.prisoners[0];
+    expect(p.wanted).toBeLessThan(3);
+    const stock = s.market.slaves.length;
     expect(turnInPrisoner(s, p.character.id)).toBe(p.price);
-    expect(p.price).toBe(bounty('bandit', 5));
-    expect(bounty('bandit', 5)).toBe(2 * lootValue('trophy', 'bandit', 5));
     expect(s.gold).toBe(gold + p.price);
     expect(s.prisoners).toHaveLength(9);
+    // Below wanted level 3: off to prison, not to the market.
+    expect(s.market.slaves).toHaveLength(stock);
+  });
+
+  it('only prisoners of wanted level 3 and up may be enslaved; those turned in go to the slave market', () => {
+    const s = start();
+    s.gold = 100000;
+    const [a, b] = [s.guild.pool[0].character, s.guild.pool[1].character];
+    s.prisoners.push({ character: a, price: bounty('bandit', a.level, 2), wanted: 2 }, { character: b, price: bounty('bandit', b.level, 3), wanted: 3 });
+    expect(registerPrisoner(s, a.id)).toMatch(/wanted level 3 and up/);
+    expect(canEnslave(s.prisoners[0])).toBe(false);
+    expect(canEnslave(s.prisoners[1])).toBe(true);
+    const stock = s.market.slaves.length;
+    turnInPrisoner(s, b.id);
+    expect(s.market.slaves).toHaveLength(stock + 1);
+    expect(s.market.slaves.at(-1)).toMatchObject({ character: b, obedience: 0 });
+    // A prisoner from an older save (no wanted level) may still be enslaved.
+    expect(prisonerWanted({ character: a, price: 10 })).toBe(3);
   });
 
   it('the slave market buys your slaves for 80% of the current price', () => {
@@ -1284,11 +1308,11 @@ describe('contracts', () => {
   it('prisoners can be registered as slaves for a fee: their price at Obedience 0 (half value) minus bounty', () => {
     const s = start();
     const c = s.guild.pool[0].character;
-    const p = { character: c, price: bounty('bandit', c.level) };
+    const p = { character: c, price: bounty('bandit', c.level, 3), wanted: 3 };
     s.prisoners.push(p);
     const fee = registrationFee(p);
     // Enslaving (worth half its normal market value at Obedience 0) and turning in come to the same, give or take rounding.
-    expect(Math.abs(slaveValue(c) / 2 - fee - bounty('bandit', c.level))).toBeLessThanOrEqual(2.5);
+    expect(Math.abs(slaveValue(c) / 2 - fee - p.price)).toBeLessThanOrEqual(2.5);
     s.gold = fee - 1;
     expect(registerPrisoner(s, c.id)).toMatch(/fee/);
     s.gold = fee;

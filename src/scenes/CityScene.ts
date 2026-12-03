@@ -3,7 +3,8 @@ import { OBJECTIVES } from '../game/objective';
 import { GUILD } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
 import type { Character } from '../data/types';
-import { departBlock, drinkers, drinksSkipped, endDay, foodCost, forecastNight, lineupMembers, lodgingCost, prisonersAtGate, registerPrisoner, turnInPrisoner, tabLabel, tabParts, TAB_NAMES, type NightForecast } from '../game/city';
+import { departBlock, drinkers, drinksSkipped, endDay, foodCost, forecastNight, lineupMembers, lodgingCost, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted, tabLabel, tabParts, TAB_NAMES, type NightForecast } from '../game/city';
+import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
 import { isBonded, relationshipOf, registrationFee, slaveTax } from '../game/contracts';
@@ -214,7 +215,8 @@ export class CityScene extends Phaser.Scene {
 
   /**
    * The city gate: prisoners brought back from a quest must each be registered before the party goes on,
-   * turned in for the bounty or registered as the party's slave for a fee (its market value minus its bounty). The party never keeps prisoners.
+   * turned in for the bounty or (wanted level loot.wanted.slaveFrom and up) registered as the party's slave for a fee
+   * (its market value minus its bounty). The party never keeps prisoners.
    */
   private gate(): void {
     const state = requireState();
@@ -235,10 +237,12 @@ export class CityScene extends Phaser.Scene {
     layer.add(panel(this, X, 40, 660, HEIGHT - 80));
     layer.add(text(this, WIDTH / 2, 54, loot.length ? 'City Gate: Prisoners and Trophies' : 'City Gate: Register Your Prisoners', { fontSize: '22px', color: COLORS.gold }).setOrigin(0.5, 0));
     // Trophies first (one button), then the prisoners below.
-    const dy = loot.length ? this.trophyBlock(layer, X + 20, 88) : 0;
-    layer.add(text(this, X + 20, 88 + dy, `The guards won't let prisoners into ${GUILD.city} unregistered. Turn each one in for the bounty, or register them as your slave: the fee is their market value minus the bounty, and slaves are taxed weekly.${full ? ` Your party is full (${GUILD.maxRoster}), so you can only turn them in.` : ''}  Gold: ${state.gold}.`, {
+    let dy = loot.length ? this.trophyBlock(layer, X + 20, 88) : 0;
+    const intro = text(this, X + 20, 88 + dy, `The guards won't let prisoners into ${GUILD.city} unregistered. Turn each one in for the bounty (the higher their wanted level, the more it pays), or, from wanted level ${LOOT.wanted.slaveFrom}, register them as your slave: the fee is their market value minus the bounty, and slaves are taxed weekly. Those you turn in from wanted level ${LOOT.wanted.slaveFrom} are sold at the slave market.${full ? ` Your party is full (${GUILD.maxRoster}), so you can only turn them in.` : ''}  Gold: ${state.gold}.`, {
       fontSize: '13px', wordWrap: { width: 620 }, lineSpacing: 2,
-    }));
+    });
+    layer.add(intro);
+    dy += Math.max(0, intro.height - 44);
     const list = new ScrollList(this, X + 14, 140 + dy, 632, HEIGHT - 252 - dy, 4);
     list.root.setDepth(1001);
     list.setItems(state.prisoners.map((o) => {
@@ -249,7 +253,7 @@ export class CityScene extends Phaser.Scene {
       const name = text(this, 64, 6, c.name, { fontSize: '16px' });
       row.add(name);
       row.add(talentTag(this, 64 + name.width + 12, 9, c, { fontSize: 12, detail: false }));
-      row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}`, { fontSize: '13px', color: COLORS.gold }));
+      row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)} · Wanted Level ${prisonerWanted(o)}`, { fontSize: '13px', color: COLORS.gold }));
       row.add(talentTag(this, 64, 48, c, { fontSize: 11, overall: false, sep: '   ' }));
       row.add(button(this, 360, 22, 120, 36, `Bounty: ${o.price}g`, () => {
         const gold = turnInPrisoner(state, c.id);
@@ -258,6 +262,10 @@ export class CityScene extends Phaser.Scene {
         toast(this, `${c.name} is taken away. Bounty: ${gold} gold.`);
       }, { fontSize: 13 }));
       const fee = registrationFee(o);
+      if (!canEnslave(o)) {
+        row.add(button(this, 488, 22, 120, 36, `Slave: Wanted\nLevel ${LOOT.wanted.slaveFrom}+ Only`, () => {}, { fontSize: 12, enabled: false }));
+        return { obj: row, height: 80 };
+      }
       row.add(button(this, 488, 22, 120, 36, `Slave: ${fee}g\n(tax ${slaveTax(c)}g/wk)`, () => {
         const err = registerPrisoner(state, c.id);
         if (err) return toast(this, err, COLORS.bad);

@@ -812,6 +812,8 @@ export interface Offer {
   price: number;
   /** Slaves for sale: their Obedience (0-100), kept when bought. Prisoners have none: they count as 0. */
   obedience?: number;
+  /** Prisoners: their wanted level (1-5, enemies.json loot.wanted), which sets the bounty and whether they may be enslaved. */
+  wanted?: number;
 }
 
 export interface MarketState {
