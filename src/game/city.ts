@@ -379,7 +379,7 @@ export interface FoeTally {
 }
 
 /**
- * Morale each member who went loses for a quest (before injuries): moralePerTurn per round of fighting, and
+ * Morale each member who went loses for a quest (before injuries): moralePerTurn per round of the battle, and
  * moraleFailedQuest more for a failed quest, scaled by how far it fell short (see failShortfall: 1 = nothing done).
  */
 export const questMoraleLoss = (turns: number, shortfall = 0) =>
@@ -512,7 +512,7 @@ export function resolveQuest(
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${loot.filter((i) => i.kind === 'trophy').reduce((sum, i) => sum + itemValue(i), 0)} gold).`);
     if (junk) lines.push(`Junk: ${junk} (in the stash, to sell).`);
   }
-  lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of fighting${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
+  lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...moraleDepartures(state));
   state.quest = null;
   // A church blessing lasts one quest.

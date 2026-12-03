@@ -2911,7 +2911,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutal Strike,
   });
 });
 
-describe('quest battles: leaving the map, idle camps and first contact', () => {
+describe('quest battles: leaving the map and idle camps', () => {
   const camp = (map: BattleMap, partyAt: Point[], foesAt: Point[], options = { partyCanExit: true, enemyKnowsDeployment: false }) => {
     const units = [
       ...partyAt.map((at, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', at)),
@@ -2977,23 +2977,6 @@ describe('quest battles: leaving the map, idle camps and first contact', () => {
     battle.wait(units[0]);
     const events = battle.endPhase();
     expect(events).toContainEqual({ type: 'alert', target: units[1].uid, why: 'hurt' });
-  });
-
-  it('Morale counts rounds from first contact', () => {
-    const { battle, units } = camp(openMap(30, 9), [{ x: 0, y: 4 }], [{ x: 25, y: 4 }]);
-    expect(battle.contactRound).toBeNull();
-    expect(battle.fightRounds()).toBe(0);
-    for (let r = 0; r < 2; r++) {
-      battle.wait(units[0]);
-      battle.endPhase();
-      battle.endPhase();
-    }
-    expect(battle.round).toBe(3);
-    battle.move(units[0], { x: 3, y: 4 });
-    Object.assign(units[1], { x: 9, y: 4 }); // now within sight
-    battle.updateSightings();
-    expect(battle.contactRound).toBe(3);
-    expect(battle.fightRounds()).toBe(1);
   });
 
   it('a Subjugation camp sits in the middle, toward the enemy side, spread out', () => {

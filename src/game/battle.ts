@@ -392,7 +392,6 @@ export class Battle {
   round = 1;
 
   /** The first round either side saw the other (null until then): Morale counts the rounds from here. */
-  contactRound: number | null = null;
 
   /** Bundles still on the map (tile keys), how many there were, and how many the party has picked up. */
   readonly bundles = new Set<string>();
@@ -878,11 +877,6 @@ export class Battle {
     if (this.living('enemy').length === 0) return 'victory';
     if (this.living('player').length === 0) return this.units.some((u) => u.team === 'player' && u.exited) ? 'left' : 'defeat';
     return null;
-  }
-
-  /** Rounds fought since first contact (0 if the sides never saw each other). Morale is lost per round of this. */
-  fightRounds(): number {
-    return this.contactRound === null ? 0 : this.round - this.contactRound + 1;
   }
 
   /** Can `u` see `f` with its own eyes (its Vision, line of sight, not Stealthed)? */
@@ -1833,7 +1827,6 @@ export class Battle {
         if (!f.alive) memory.delete(f.uid);
         else if (this.canSee(team, f) && !this.isStealthed(f)) {
           memory.set(f.uid, { x: f.x, y: f.y });
-          this.contactRound ??= this.round;
         }
         else {
           const at = memory.get(f.uid);

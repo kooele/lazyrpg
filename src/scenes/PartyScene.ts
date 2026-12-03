@@ -570,7 +570,7 @@ export class PartyScene extends Phaser.Scene {
     }
     lines.push(
       'Falls:',
-      `• -${C.moralePerTurn} per round of fighting on a quest`,
+      `• -${C.moralePerTurn} per round of a quest battle`,
       `• -${C.moraleFailedQuest} for failing a quest`,
       `• -1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost`,
       `• -${C.moraleMemberDied} when a party member dies`,

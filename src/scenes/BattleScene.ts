@@ -2292,7 +2292,7 @@ export class BattleScene extends Phaser.Scene {
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
       const state = requireState();
       resolveQuest(state, outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length },
-        this.battle.fightRounds(), this.objective!.completion(this.battle));
+        this.battle.round, this.objective!.completion(this.battle));
       markDirty();
       // The short version here; the full report waits at the city gate.
       const r = state.questReport!;

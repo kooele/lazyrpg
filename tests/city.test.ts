@@ -894,7 +894,7 @@ describe('contracts', () => {
     s.quest!.days = 1;
     const lines = resolveQuest(s, 'victory', makeRng(3), [], [], undefined, 12);
     expect(moraleOf(mainCharacter(s))).toBe(C.startingMorale - 12 * C.moralePerTurn);
-    expect(lines.join('\n')).toMatch(new RegExp(`Morale -${12 * C.moralePerTurn} \\(12 rounds of fighting\\)`));
+    expect(lines.join('\n')).toMatch(new RegExp(`Morale -${12 * C.moralePerTurn} \\(12 rounds of battle\\)`));
   });
 
   it('morale: quests, failures, injuries and deaths lower it; drinks and days off raise it', () => {
