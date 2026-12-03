@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import type { Character, GameState, Rank } from '../data/types';
 import { finances, isPayday, tabTotal, type FinanceLine } from '../game/city';
-import { daysLeft, isCompanion, isPartyMember, slavePrice, slaveTax } from '../game/contracts';
+import { daysLeft, isContractMember, isPartyMember, slavePrice, slaveTax } from '../game/contracts';
 import { nextRank, rankThreshold } from '../game/guild';
 import { session } from '../game/session';
 import { COLORS, WIDTH, button, panel, text } from './widgets';
@@ -17,8 +17,8 @@ export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank,
   return scene.add.container(x, y, [bg, t]);
 }
 
-export const MEMBER_LABEL: Record<string, string> = { main: 'Leader', companion: 'Contract', partyMember: 'Party Member', slave: 'Slave' };
-export const MEMBER_COLOR: Record<string, string> = { main: '#e0b44c', companion: '#6fdc8c', partyMember: '#6cc6f0', slave: '#b9a3e3' };
+export const MEMBER_LABEL: Record<string, string> = { main: 'Leader', contract: 'Contract', partyMember: 'Party Member', slave: 'Slave' };
+export const MEMBER_COLOR: Record<string, string> = { main: '#e0b44c', contract: '#6fdc8c', partyMember: '#6cc6f0', slave: '#b9a3e3' };
 
 /** A member's kind for MEMBER_LABEL and MEMBER_COLOR: their contract type, or partyMember for a Party Member. */
 export const memberKind = (c: Character) => (isPartyMember(c) ? 'partyMember' : c.contract?.type ?? 'main');
@@ -28,7 +28,7 @@ export function memberStatus(state: GameState, c: Character): string {
   const k = c.contract;
   if (!k) return '';
   if (isPartyMember(c)) return `Party Member · ${c.contract.basePay}g/wk + ${c.contract.lootPct}%`;
-  if (isCompanion(c)) {
+  if (isContractMember(c)) {
     const left = daysLeft(c.contract, state.day);
     return `Contract · ${left > 0 ? `${left} Day${left === 1 ? '' : 's'} Left` : 'Contract Ended!'}`;
   }

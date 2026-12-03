@@ -17,7 +17,7 @@ function join(state: GameState, contract: Character['contract'], unarmed = false
   state.party.push(c);
   return c;
 }
-const companion = (state: GameState) => join(state, { type: 'companion', basePay: 100, lootPct: 10, termWeeks: 4, startDay: 1, endDay: 29, greed: 1 });
+const contractMember = (state: GameState) => join(state, { type: 'contract', basePay: 100, lootPct: 10, termWeeks: 4, startDay: 1, endDay: 29, greed: 1 });
 const slave = (state: GameState) => join(state, { type: 'slave', price: 800, origin: 'market', obedience: 60 }, true);
 
 describe('the stash', () => {
@@ -57,9 +57,9 @@ describe('the stash', () => {
     expect(deriveStats(main).defense).toBe(Math.round(deriveStats({ ...main, armor: null }).defense));
   });
 
-  it("a companion who leaves hands back the party's gear and puts their own back on", () => {
+  it("a contract member who leaves hands back the party's gear and puts their own back on", () => {
     const s = start();
-    const c = companion(s);
+    const c = contractMember(s);
     const own = c.weapon;
     const ownArmor = { ...c.armor! };
     const plate = addItem(s, 'armor', gear('plate', 'fine'));
@@ -74,9 +74,9 @@ describe('the stash', () => {
     expect(s.log.at(-1)!.text).toMatch(/handed back the party's Fine Plate/);
   });
 
-  it("a companion's own gear can't be taken: unequipped, it goes into their pack, and they can wear it again", () => {
+  it("a contract member's own gear can't be taken: unequipped, it goes into their pack, and they can wear it again", () => {
     const s = start();
-    const c = companion(s);
+    const c = contractMember(s);
     const own = { ...c.weapon! };
     expect(unequip(s, c.id, 'weapon')).toBeNull();
     expect(s.inventory).toEqual([]);

@@ -5,12 +5,12 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQ
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { benchMember, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseCompanion, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, tabLabel, tabOwed } from '../game/city';
+import { benchMember, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, tabLabel, tabOwed } from '../game/city';
 import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
 } from '../game/condition';
-import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isCompanion, isHoused, isSlave, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
+import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isContractMember, isHoused, isSlave, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberKind, memberStatus } from '../ui/hud';
@@ -334,15 +334,15 @@ export class PartyScene extends Phaser.Scene {
         `Pay ${k.basePay} Gold a Week (every 7th day) · ${k.lootPct}% of Quest Rewards`,
         'Permanent: the least pay and cut anyone at their level takes, adjusted as they level.',
       );
-    } else if (isCompanion(c)) {
+    } else if (isContractMember(c)) {
       const left = daysLeft(c.contract, state.day);
       lines.push(
         `Base Pay ${k.basePay} Gold a Week (every 7th day) · ${k.lootPct}% of Quest Rewards`,
-        `${k.termWeeks}-Week Term: Day ${k.startDay} to Day ${k.endDay} · ${left > 0 ? `${left} Days Left` : `ENDED: Renew within ${GUILD.companion.graceDays + left} Day(s) or They Leave`}`,
+        `${k.termWeeks}-Week Term: Day ${k.startDay} to Day ${k.endDay} · ${left > 0 ? `${left} Days Left` : `ENDED: Renew within ${GUILD.contract.graceDays + left} Day(s) or They Leave`}`,
       );
     }
     text(this, X + 16, y0 + 24, lines.join('\n'), { fontSize: '13px', lineSpacing: 5, wordWrap: { width: W - 32 } });
-    if (isCompanion(c)) {
+    if (isContractMember(c)) {
       const rel = relationshipOf(c);
       text(this, X + 16, y0 + 92, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
       g.fillStyle(0x0b0d14).fillRect(X + 170, y0 + 96, 220, 10);
@@ -433,7 +433,7 @@ export class PartyScene extends Phaser.Scene {
         },
       };
     };
-    const lodgings: CityLodging[] = ['outside', ...INN_TIERS, ...RINGS.filter((r) => state.residences.includes(r))];
+    const lodgings: CityLodging[] = ['stables', ...INN_TIERS, ...RINGS.filter((r) => state.residences.includes(r))];
     this.dropdown(X + 110, ly - 2, DROP_W, fed ? lodgingOption(where) : null, () => lodgings.map(lodgingOption));
 
     // ---- actions ----
@@ -456,7 +456,7 @@ export class PartyScene extends Phaser.Scene {
           markDirty();
           this.render();
         }, 'Fire'), { fontSize: wages ? 12 : 14 });
-    } else if (isCompanion(c)) {
+    } else if (isContractMember(c)) {
       const left = daysLeft(c.contract, state.day);
       button(this, AX, by, 100, 44, 'Renew', () => this.scene.start('Negotiate', { mode: 'renew', id: c.id }), {
         enabled: left <= 7, fontSize: 14, selected: left <= 0,
@@ -471,7 +471,7 @@ export class PartyScene extends Phaser.Scene {
         buyout ? `Breaking the contract early: ${buyout} gold.` : 'Their term is over: no buyout.',
       ].filter(Boolean).join('\n');
       button(this, AX + 106, by, 110, 44, cost ? `Release\n(${cost}g)` : 'Release', () => confirmDialog(this, `Release ${c.name} from their contract?\n${why}`, () => {
-        const err = releaseCompanion(state, c.id);
+        const err = releaseContractMember(state, c.id);
         if (err) return toast(this, err, COLORS.bad);
         markDirty();
         this.render();
@@ -550,7 +550,7 @@ export class PartyScene extends Phaser.Scene {
     const k = traitFactor(c, 'moraleGain');
     const drinks = INN_TIERS.map((t) => GUILD.inns[t].drinksMorale * k);
     const housed = isHoused(c);
-    const bonded = c.contract?.type === 'companion' || c.contract?.type === 'slave';
+    const bonded = c.contract?.type === 'contract' || c.contract?.type === 'slave';
     const lines = [
       `Morale ${moraleOf(c)}/100`,
       `Below 100: all battle stats -1% per ${GUILD.combat.moraleStep} missing${moralePenalty(c) ? ` (now -${Math.round(moralePenalty(c) * 100)}%)` : ''}.`,
@@ -600,13 +600,13 @@ export class PartyScene extends Phaser.Scene {
 
   private relationshipTip(c: Character): string {
     const k = c.contract;
-    if (k?.type !== 'companion' && k?.type !== 'slave') return '';
+    if (k?.type !== 'contract' && k?.type !== 'slave') return '';
     const C = GUILD.condition;
     const S = GUILD.slave;
     const lines = [`Relationship ${Math.round(relationshipOf(c))}/100`];
-    if (k.type === 'companion') {
+    if (k.type === 'contract') {
       lines.push(
-        `Lowers their demands when you renew: up to -${Math.round(GUILD.companion.renewalDiscountAtMax * 100)}% at 100.`,
+        `Lowers their demands when you renew: up to -${Math.round(GUILD.contract.renewalDiscountAtMax * 100)}% at 100.`,
         `At 0: they quit at the end of the day (renown -${quitRenown(c)}).`,
       );
     } else {
@@ -614,14 +614,14 @@ export class PartyScene extends Phaser.Scene {
     }
     lines.push(
       'Rises:',
-      `• +${GUILD.companion.relationshipPerQuest} per quest completed together`,
+      `• +${GUILD.contract.relationshipPerQuest} per quest completed together`,
       `• +${C.highMoraleRelationshipPerDay} a day while Morale is above ${C.highMorale} (now ${moraleOf(c)})`,
       'Falls:',
       '• -2 per failed quest together',
       `• -${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}`,
     );
     if (isHoused(c)) lines.push('• -5 a day the party can\'t pay food and lodging');
-    if (k.type === 'companion') lines.push(`• ${GUILD.companion.relationshipUnpaid} per missed payday`);
+    if (k.type === 'contract') lines.push(`• ${GUILD.contract.relationshipUnpaid} per missed payday`);
     return lines.join('\n');
   }
 
@@ -681,7 +681,7 @@ function effectOf(c: Character, quality: number, morale: number, per: 'day' | 'n
 
 /** "Silver Lantern Inn · 24g", "Outer City House · 3/6" (residents), "Stables · 6g". */
 function lodgingLabel(state: GameState, where: CityLodging): string {
-  if (where === 'outside') return GUILD.lodging.stablesPerPerson ? `Stables · ${GUILD.lodging.stablesPerPerson}g` : 'Stables · Free';
+  if (where === 'stables') return GUILD.lodging.stablesPerPerson ? `Stables · ${GUILD.lodging.stablesPerPerson}g` : 'Stables · Free';
   if (isResidence(where)) return `${GUILD.residences[where].name} · ${residents(state, where).length}/${GUILD.residences.capacity}`;
   return `${GUILD.inns[where].name} · ${lodgingPrice(where)}g`;
 }

@@ -4,7 +4,7 @@ import { GUILD } from '../src/data/guild';
 import type { GameState } from '../src/data/types';
 import { createCharacter, freePoints, makeRng } from '../src/game/character';
 import { buySlave, newCampaign, sellSlave } from '../src/game/city';
-import { companionExpectations, talentPriceFactor } from '../src/game/contracts';
+import { contractExpectations, talentPriceFactor } from '../src/game/contracts';
 import { rivalFighters, simulateGuildDay } from '../src/game/guild';
 import { gear } from '../src/game/gear';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -40,7 +40,7 @@ describe('rival parties', () => {
     s.day += 1;
     simulateGuildDay(s, () => 0.99); // nobody quests, retires or dies
     if (!s.guild.rivals.includes(p) || !p.members.includes(m)) return; // the party broke up (can't with rng 0.99)
-    const pay = companionExpectations(m.character.level, m.greed, GUILD.companion.terms[0], 0, talentPriceFactor(m.character), 0).pay;
+    const pay = contractExpectations(m.character.level, m.greed, GUILD.contract.terms[0], 0, talentPriceFactor(m.character), 0).pay;
     expect(wealthOf(m.character)).toBe(Math.round(pay));
     // With plenty of money and something to upgrade, they're all but sure to buy it (the rng's 0.99 is under the chance).
     m.character.armor = gear('leather', 'crude');

@@ -44,7 +44,7 @@ export const wealthDemand = (c: Pick<Character, 'wealth'>) => wealthTier(c).dema
 
 /** A day's food and lodging for someone of a wealth tier, at the city's prices. */
 export function livingCost(t: WealthTier): number {
-  const night = t.lodging === 'outside' ? GUILD.lodging.stablesPerPerson : GUILD.inns[t.lodging].pricePerPerson;
+  const night = t.lodging === 'stables' ? GUILD.lodging.stablesPerPerson : GUILD.inns[t.lodging].pricePerPerson;
   return GUILD.food[t.food].pricePerPerson + night;
 }
 

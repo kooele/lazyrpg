@@ -141,7 +141,7 @@ export class EquipmentScene extends Phaser.Scene {
     const g = c[kind];
     panel(this, x, y, 316, 160, COLORS.panelLight);
     text(this, x + 10, y + 6, kind === 'weapon' ? 'Weapon' : 'Armor', { fontSize: '12px', color: COLORS.dim });
-    // A companion's own piece, taken off for one from the stash: it's theirs, kept in their pack.
+    // A contract member's own piece, taken off for one from the stash: it's theirs, kept in their pack.
     const own = c.ownGear?.[kind];
     if (own) {
       const tip = `${gearName(own, kind)} (their own)\n${gearLines(kind, own).join('\n')}\n\nIt stays in ${c.name}'s pack: the party can't take it. They put it back on when they leave.`;
@@ -165,7 +165,7 @@ export class EquipmentScene extends Phaser.Scene {
     }
     text(this, x + 10, y + 24, kind === 'weapon' ? weaponName(c) : armorName(c), { fontSize: '16px', color: qualityColor(g.quality) });
     text(this, x + 10, y + 48, gearLines(kind, g).join('\n'), { fontSize: '12px', lineSpacing: 2, wordWrap: { width: 296 } });
-    // A companion leaves with what they brought; taken off, it goes into their own pack.
+    // A contract member leaves with what they brought; taken off, it goes into their own pack.
     if (!g.issued && keepsOwnGear(c)) {
       text(this, x + 10, y + 140, 'Their own (taken off, it stays in their pack).', { fontSize: '10px', color: COLORS.dim });
     }

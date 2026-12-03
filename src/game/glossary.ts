@@ -29,7 +29,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   const G = GUILD;
   const C = G.condition;
   const S = G.slave;
-  const K = G.companion;
+  const K = G.contract;
   const L = G.lodging;
   const T = G.strength;
   const food = (q: number) => G.food[FOOD_TIERS[q]].pricePerPerson;
@@ -179,7 +179,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `A contract member (Manage Party) or someone in the guild hall with a relationship agrees once their relationship reaches ${G.partyMember.relationshipBase}, less ${G.partyMember.perDoubling} for every doubling of your renown over what's expected at their level (more when you have less), plus ${G.partyMember.greedWeight} × (greed − 1). Above 100, they won't yet.\n\n`
     + `Firing one costs ${pct(G.partyMember.fireRenownShare)} of your renown, and their relationship falls by ${pct(1 - G.partyMember.fireRelationshipShare)}.`);
   add('Party Members', 'Remembered Relationships',
-    `Every adventurer has their own relationship with your party, and keeps it wherever they go: back to the guild hall, into a rival party (see its details on the Leaderboard), or to the slave market. Signed or bought again, they start from it (a contract member at least ${G.companion.startingRelationship}, a slave who has none ${S.startingRelationship}).\n\n`
+    `Every adventurer has their own relationship with your party, and keeps it wherever they go: back to the guild hall, into a rival party (see its details on the Leaderboard), or to the slave market. Signed or bought again, they start from it (a contract member at least ${G.contract.startingRelationship}, a slave who has none ${S.startingRelationship}).\n\n`
     + `At the guild you can buy anyone in the guild hall or a rival party a drink: ${G.guildDrink.price} gold for +${G.guildDrink.relationship} relationship, once a day each.`);
   add('Party Members', 'Rival Adventurers',
     `Rival parties are made of full adventurers like yours: talents, skills, gear and their own wealth. Their strength on quests comes from who they are. They're paid what they'd ask of a party every 7th day and take their cut of each win, spend it on upgrading their own gear, and level up, learning skills as they go. When a party breaks up, its members return to the guild hall as they are.`);
@@ -191,7 +191,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `Contract candidates want a party of standing: the renown at which a party reaches their own rank (${(['C', 'B', 'A', 'S'] as const).map((r) => `${r}-rank adventurers ${G.ranks.renown[r]}`).join(', ')}; D-rank adventurers join anyone). A party short of it pays a renown premium on top of their usual demand, up to +${pct(G.hiring.maxPremium)} at ${pct(G.hiring.hardShare)} of it, falling evenly to nothing at the full amount. Below ${pct(G.hiring.hardShare)} they won't sign at all. An adventurer whose rank is above your party's also hears ${G.hiring.patienceAboveRank} fewer offer${G.hiring.patienceAboveRank === 1 ? '' : 's'}.\n\n`
     + `Renewals, Party Members and slaves aren't affected.`);
   add('Party Members', 'Negotiation',
-    `A candidate who turns an offer down says which terms fall short (the pay, the cut, or both) and makes a counter-offer for them, usually asking a bit more than they'd really settle for (greedier adventurers ask more). An offer close to what they want is countered politely; a low one offends them, but they still name their price. Each rejected offer uses up patience (counters cost 1, insults 2); a contract member renewing has 1 more patience for every ${G.companion.patiencePerRelationship} relationship. Once it runs out they walk away and won't talk to you for a week.`);
+    `A candidate who turns an offer down says which terms fall short (the pay, the cut, or both) and makes a counter-offer for them, usually asking a bit more than they'd really settle for (greedier adventurers ask more). An offer close to what they want is countered politely; a low one offends them, but they still name their price. Each rejected offer uses up patience (counters cost 1, insults 2); a contract member renewing has 1 more patience for every ${G.contract.patiencePerRelationship} relationship. Once it runs out they walk away and won't talk to you for a week.`);
   add('Party Members', 'Contracts and Renewal',
     `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday, by the day: a contract member hired midweek gets only the days they've worked, and so does one whose term ends midweek. Renewing carries the wages earned under the old terms over to the next payday. When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party; if you don't, they leave at the End Day after, paid the days of their term since payday. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.\n\n`
     + `A good relationship lowers their demands on renewal, by up to ${pct(K.renewalDiscountAtMax)} at 100. Walking out of a renewal ends the contract on the spot.\n\n`

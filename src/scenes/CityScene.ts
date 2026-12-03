@@ -345,7 +345,7 @@ export class CityScene extends Phaser.Scene {
     const effects: string[] = [];
     if (f.unfed) effects.push(`• No food or lodging: your gold goes to 0 and everyone you house loses 5 relationship.`);
     for (const u of f.unpaid) {
-      effects.push(`• ${u.name} goes unpaid (${u.due} gold): relationship ${GUILD.companion.relationshipUnpaid}${u.quits ? `, and they will quit${u.renown >= 1 ? ` (renown -${Math.round(u.renown)})` : ''}` : ''}.`);
+      effects.push(`• ${u.name} goes unpaid (${u.due} gold): relationship ${GUILD.contract.relationshipUnpaid}${u.quits ? `, and they will quit${u.renown >= 1 ? ` (renown -${Math.round(u.renown)})` : ''}` : ''}.`);
     }
     for (const s of f.seized) effects.push(`• The city seizes ${s.name} for the slave market (tax ${s.tax} gold).`);
     for (const u of f.unpaidFinal) effects.push(`• ${u.name} leaves without their final wages (${u.owed} gold)${u.renown >= 1 ? `: renown -${Math.round(u.renown)}` : ''}.`);
@@ -380,7 +380,7 @@ export class CityScene extends Phaser.Scene {
 
   private runEndDay(): void {
     const state = requireState();
-    // Before the night: gold, everyone's Morale and companions' and slaves' relationship, for the summary.
+    // Before the night: gold, everyone's Morale and contract members' and slaves' relationship, for the summary.
     const gold = state.gold;
     const before = state.party.map((c) => ({ id: c.id, name: c.name, morale: moraleOf(c), rel: isBonded(c) ? relationshipOf(c) : undefined }));
     const msgs = endDay(state, Math.random);
@@ -390,7 +390,7 @@ export class CityScene extends Phaser.Scene {
   }
 
   /**
-   * The summary after End Day: gold spent or earned, each member's Morale and each companion's and slave's
+   * The summary after End Day: gold spent or earned, each member's Morale and each contract member's and slave's
    * relationship change over the night (or that they left), and everything that happened.
    */
   private daySummary(gold: number, before: { id: string; name: string; morale: number; rel?: number }[], msgs: string[]): void {
@@ -422,7 +422,7 @@ export class CityScene extends Phaser.Scene {
       if (now) change(b.name, b.morale, moraleOf(now));
       else add(`  ${b.name}: Left the Party`, { color: COLORS.bad });
     }
-    // Relationship: one line per companion and slave.
+    // Relationship: one line per contract member and slave.
     const bonds = before.filter((b) => b.rel !== undefined);
     if (bonds.length) {
       add('Relationships', { fontSize: '15px', color: COLORS.gold });

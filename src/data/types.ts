@@ -608,7 +608,7 @@ export interface Character {
   /** Equipped armor (missing / null = No Armor). */
   armor?: Gear | null;
   /**
-   * A companion's own gear they took off for a piece from the party's stash: it stays in their own pack (the party
+   * A contract member's own gear they took off for a piece from the party's stash: it stays in their own pack (the party
    * can't take it), and they put it back on when they leave.
    */
   ownGear?: { weapon?: Gear; armor?: Gear };
@@ -658,14 +658,14 @@ export type AdventurerRank = 'S' | Rank;
 
 /**
  * main      – the player's own character: permanent, can't be dismissed.
- * companion – permanent member under a negotiated contract (weekly pay, loot cut, term; food & lodging always included).
+ * contract – permanent member under a negotiated contract (weekly pay, loot cut, term; food & lodging always included).
  *             The UI calls them contract members.
  * slave     – permanent member bought at the market or registered from a prisoner: no pay, but needs food & lodging.
  */
 export type Contract =
   | { type: 'main' }
   | {
-    type: 'companion';
+    type: 'contract';
     /** Gold paid every 7th day. */
     basePay: number;
     /** % of each quest reward. */
@@ -692,8 +692,8 @@ export type Contract =
     obedience: number;
   };
 
-/** Terms of a companion contract while negotiating. */
-export interface CompanionTerms {
+/** Terms of a contract while negotiating. */
+export interface ContractTerms {
   basePay: number;
   lootPct: number;
   termWeeks: number;
@@ -833,7 +833,7 @@ export interface GameState {
   rank: Rank;
   /** The player's main character (permanent). */
   mainId: string;
-  /** Everyone in the party: main character, companions and slaves. */
+  /** Everyone in the party: main character, contract members and slaves. */
   party: Character[];
   /** Ids of the members who go on the next quest (at most MAX_PARTY_SIZE). */
   lineup: string[];
@@ -861,8 +861,8 @@ export interface GameState {
   schedule: Record<string, 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace'>;
   /** Food quality for each member the party feeds (by character id; missing = food.default in guild.json). */
   food: Record<string, 'poor' | 'common' | 'fine' | 'luxury'>;
-  /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): the stables ('outside'), an inn tier or an owned residence. */
-  lodging: Record<string, 'outside' | 'standard' | 'highEnd' | 'luxury' | 'outer' | 'middle' | 'inner'>;
+  /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): the stables, an inn tier or an owned residence. */
+  lodging: Record<string, 'stables' | 'standard' | 'highEnd' | 'luxury' | 'outer' | 'middle' | 'inner'>;
   /** A church blessing on the next quest: +this % to every battle stat of everyone who goes (0 or missing = none). */
   blessing?: number;
   /** Day each member was last healed at a church (by character id): they can't be healed again for churches.healCooldownDays. */
@@ -875,7 +875,7 @@ export interface GameState {
   residences: ('outer' | 'middle' | 'inner')[];
   /**
    * What the party ran up on the road during a multi-day quest, settled at the next End Day: food and lodging, and the
-   * wages (companions) and property tax (slaves) of any payday that fell on the trip, by character id.
+   * wages (contract members) and property tax (slaves) of any payday that fell on the trip, by character id.
    */
   tab?: QuestTab;
   /** Messages for the player (newest last). */

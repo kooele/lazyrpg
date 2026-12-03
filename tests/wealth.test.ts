@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { GUILD, oddJobsGold } from '../src/data/guild';
 import type { Character, GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
-import { advanceDay, newCampaign, releaseCompanion, resolveQuest, acceptQuest, canTakeQuest } from '../src/game/city';
-import { companionContract, joinParty, leaveParty } from '../src/game/contracts';
+import { advanceDay, newCampaign, releaseContractMember, resolveQuest, acceptQuest, canTakeQuest } from '../src/game/city';
+import { memberContract, joinParty, leaveParty } from '../src/game/contracts';
 import { addItem, equipItem } from '../src/game/inventory';
 import { parseSave, serializeSave } from '../src/game/save';
 import { cancelOrder, smithyDay } from '../src/game/smithy';
@@ -15,7 +15,7 @@ const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 's
 
 /** A contract member at 70 gold a week, in Crude gear, with no wealth. */
 function member(s: GameState): Character {
-  const c = joinParty(s, s.guild.pool[0], companionContract({ basePay: 70, lootPct: 10, termWeeks: 4 }, s.day, 1));
+  const c = joinParty(s, s.guild.pool[0], memberContract({ basePay: 70, lootPct: 10, termWeeks: 4 }, s.day, 1));
   c.weapon = gear('spear');
   c.armor = gear('leather');
   delete c.ownGear;
@@ -99,7 +99,7 @@ describe('personal wealth', () => {
     const c = member(s);
     s.gold = 10000;
     const gold = s.gold;
-    expect(releaseCompanion(s, c.id)).toBeNull();
+    expect(releaseContractMember(s, c.id)).toBeNull();
     const back = s.guild.pool.find((a) => a.character.id === c.id)!;
     expect(back.character.wealth).toBe(gold - s.gold);
   });

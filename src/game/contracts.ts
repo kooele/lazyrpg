@@ -1,22 +1,22 @@
 // Contracts: contract negotiations, slaves. Pure logic (no Phaser).
 import { GUILD } from '../data/guild';
-import type { Character, CompanionTerms, Contract, FreeAdventurer, GameState, Rank } from '../data/types';
+import type { Character, ContractTerms, Contract, FreeAdventurer, GameState, Rank } from '../data/types';
 import { itemName, returnGear } from './inventory';
 import { talentScore } from './talent';
 
-const C = GUILD.companion;
+const C = GUILD.contract;
 const round5 = (v: number) => Math.max(0, Math.round(v / 5) * 5);
 
-export type CompanionContract = Extract<Contract, { type: 'companion' }>;
-export const isCompanion = (c: Character): c is Character & { contract: CompanionContract } => c.contract?.type === 'companion';
+export type MemberContract = Extract<Contract, { type: 'contract' }>;
+export const isContractMember = (c: Character): c is Character & { contract: MemberContract } => c.contract?.type === 'contract';
 export type SlaveContract = Extract<Contract, { type: 'slave' }>;
 export const isSlave = (c: Character): c is Character & { contract: SlaveContract } => c.contract?.type === 'slave';
 
 /** Party Members: permanent contract members (see partyMember in guild.json). */
-export const isPartyMember = (c: Character): c is Character & { contract: CompanionContract } => isCompanion(c) && !!c.contract.permanent;
+export const isPartyMember = (c: Character): c is Character & { contract: MemberContract } => isContractMember(c) && !!c.contract.permanent;
 
-/** Members whose relationship moves with how the party treats them: companions and slaves. */
-export const isBonded = (c: Character) => isCompanion(c) || isSlave(c);
+/** Members whose relationship moves with how the party treats them: contract members and slaves. */
+export const isBonded = (c: Character) => isContractMember(c) || isSlave(c);
 
 /** An adventurer's relationship with the player's party (0-100; 0 if they have none). */
 export const relationshipOf = (c: Pick<Character, 'relationship'>) => c.relationship ?? 0;
@@ -26,7 +26,7 @@ export function setRelationship(c: Character, value: number): void {
   c.relationship = Math.max(0, Math.min(100, value));
 }
 
-/** Change a companion's or slave's relationship (0-100). No-op for everyone else. */
+/** Change a contract member's or slave's relationship (0-100). No-op for everyone else. */
 export function changeRelationship(c: Character, delta: number): void {
   if (isBonded(c)) setRelationship(c, relationshipOf(c) + delta);
 }
@@ -45,14 +45,13 @@ export function talentPriceFactor(c: Pick<Character, 'talents'>): number {
   return talentScore(c);
 }
 
-// ---- contracts (companions) -------------------------------------------------------------------
-// The UI calls companions "contract members"; the code and saves still call them companions.
+// ---- contracts (contract members) -------------------------------------------------------------------
 
 /** How much a loot cut is worth per week to a candidate, given the party's rank. */
 export const lootValue = (lootPct: number, rank: Rank) => (lootPct / 100) * C.expectedWeeklyLoot[rank];
 
 /** What the terms are worth to a contract member, in gold per week: base pay plus the loot cut valued at the party's `rank`. */
-export function offerValue(t: Pick<CompanionTerms, 'basePay' | 'lootPct'>, rank: Rank): number {
+export function offerValue(t: Pick<ContractTerms, 'basePay' | 'lootPct'>, rank: Rank): number {
   return t.basePay + lootValue(t.lootPct, rank);
 }
 
@@ -68,7 +67,7 @@ function demandFactor(greed: number, termWeeks: number, relationship: number, pr
 }
 
 /** What a candidate is worth per week for a term: worthPerLevel x level x talent (talentPriceFactor), x demandFactor. */
-export function companionDemand(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0, need = 1): number {
+export function contractDemand(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0, need = 1): number {
   return C.worthPerLevel * level * talent * demandFactor(greed, termWeeks, relationship, premium, need);
 }
 
@@ -79,12 +78,12 @@ export interface Expectations {
 }
 
 /**
- * A candidate's expectations: wageShare of their worth (companionDemand) as base pay, and cutPct of every reward as a
+ * A candidate's expectations: wageShare of their worth (contractDemand) as base pay, and cutPct of every reward as a
  * loot cut, the same at any level (rewards already grow with level), scaled by greed, term, relationship and premium.
  */
-export function companionExpectations(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0, need = 1): Expectations {
+export function contractExpectations(level: number, greed: number, termWeeks: number, relationship = 0, talent = 1, premium = 0, need = 1): Expectations {
   return {
-    pay: companionDemand(level, greed, termWeeks, relationship, talent, premium, need) * C.wageShare,
+    pay: contractDemand(level, greed, termWeeks, relationship, talent, premium, need) * C.wageShare,
     cutPct: C.cutPct * demandFactor(greed, termWeeks, relationship, premium, need),
   };
 }
@@ -127,9 +126,9 @@ export function hirePatience(level: number, rank: Rank): number {
 const RANK_ORDER: Rank[] = ['D', 'C', 'B', 'A', 'S'];
 
 /** A first offer: the shortest term, a little under the pay they expect, and the usual cut (openingCutPct). */
-export function openingTerms(level: number, greed: number, relationship = 0, talent = 1, premium = 0, need = 1): CompanionTerms {
+export function openingTerms(level: number, greed: number, relationship = 0, talent = 1, premium = 0, need = 1): ContractTerms {
   const termWeeks = C.terms[0];
-  const want = companionExpectations(level, greed, termWeeks, relationship, talent, premium, need);
+  const want = contractExpectations(level, greed, termWeeks, relationship, talent, premium, need);
   return { basePay: round5(want.pay * 0.85), lootPct: C.openingCutPct, termWeeks };
 }
 
@@ -156,17 +155,17 @@ export function counterMarkup(greed: number, rng: () => number = Math.random): n
 }
 
 /**
- * The candidate's answer to an offer. They expect both a base pay and a loot cut (companionExpectations): more of one
+ * The candidate's answer to an offer. They expect both a base pay and a loot cut (contractExpectations): more of one
  * doesn't make up for less of the other. They say which terms fall short and counter with their own numbers for
  * those (usually above what they'd settle for: counterMarkup). Close offers (both parts at least 80% of what they
  * expect) cost 1 patience, low ones offend (2). Out of patience, they walk away for a week.
  */
 export function evaluateOffer(
   who: { name: string; level: number; greed: number; relationship?: number; patience: number; talent?: number; premium?: number; need?: number },
-  terms: CompanionTerms,
+  terms: ContractTerms,
   rng: () => number = Math.random,
 ): NegotiationResult {
-  const want = companionExpectations(who.level, who.greed, terms.termWeeks, who.relationship ?? 0, who.talent ?? 1, who.premium ?? 0, who.need ?? 1);
+  const want = contractExpectations(who.level, who.greed, terms.termWeeks, who.relationship ?? 0, who.talent ?? 1, who.premium ?? 0, who.need ?? 1);
   const payRatio = terms.basePay / Math.max(1, want.pay);
   const cutRatio = want.cutPct > 0 ? terms.lootPct / want.cutPct : Infinity;
   const ratio = Math.min(payRatio, cutRatio);
@@ -191,30 +190,30 @@ const judge = (ratio: number, term: string, short: string) => (ratio < 0.8 ? `th
 
 /** Patience a candidate starts a negotiation with: the base, plus 1 per patiencePerRelationship relationship. */
 export function maxPatience(relationship = 0): number {
-  const K = GUILD.companion;
+  const K = GUILD.contract;
   return K.patience + Math.floor(Math.max(0, relationship) / Math.max(1, K.patiencePerRelationship));
 }
 
 /** Patience an offer costs. */
 export const patienceCost = (r: NegotiationResult) => (r.verdict === 'counter' ? 1 : r.verdict === 'accept' ? 0 : 2);
 
-export function companionContract(terms: CompanionTerms, day: number, greed: number): CompanionContract {
+export function memberContract(terms: ContractTerms, day: number, greed: number): MemberContract {
   return {
-    type: 'companion', ...terms, startDay: day, endDay: day + terms.termWeeks * 7, greed,
+    type: 'contract', ...terms, startDay: day, endDay: day + terms.termWeeks * 7, greed,
   };
 }
 
 /** The day a contract runs out (Party Members: never). */
-const contractEnd = (k: CompanionContract) => (k.permanent ? Infinity : k.endDay);
-/** Days left on a companion contract (negative = in the grace period; Infinity for a Party Member). */
-export const daysLeft = (c: CompanionContract, day: number) => contractEnd(c) - day;
-export const isExpired = (c: Character, day: number) => isCompanion(c) && contractEnd(c.contract) <= day;
+const contractEnd = (k: MemberContract) => (k.permanent ? Infinity : k.endDay);
+/** Days left on a member's contract (negative = in the grace period; Infinity for a Party Member). */
+export const daysLeft = (c: MemberContract, day: number) => contractEnd(c) - day;
+export const isExpired = (c: Character, day: number) => isContractMember(c) && contractEnd(c.contract) <= day;
 
 /**
- * Base pay a companion earns for the days from `from` to `to` (each day after `from`, up to `to`), prorated by the day:
+ * Base pay a contract member earns for the days from `from` to `to` (each day after `from`, up to `to`), prorated by the day:
  * only days under contract count (after startDay, up to endDay).
  */
-export function wagesBetween(c: Character & { contract: CompanionContract }, from: number, to: number): number {
+export function wagesBetween(c: Character & { contract: MemberContract }, from: number, to: number): number {
   const worked = Math.max(0, Math.min(to, contractEnd(c.contract)) - Math.max(from, c.contract.startDay));
   return Math.round((c.contract.basePay * worked) / 7);
 }
@@ -223,23 +222,23 @@ export function wagesBetween(c: Character & { contract: CompanionContract }, fro
 export const lastPayday = (day: number) => day - (day % 7);
 
 /**
- * Base pay a companion has earned since the last payday, prorated by the day: what they're owed if they leave (or
+ * Base pay a contract member has earned since the last payday, prorated by the day: what they're owed if they leave (or
  * renew) before the next one, including wages carried over from earlier terms (carriedWages). Days after their term ended don't count.
  */
-export const proratedWages = (c: Character & { contract: CompanionContract }, day: number) => wagesBetween(c, lastPayday(day), day) + (c.contract.carriedWages ?? 0);
+export const proratedWages = (c: Character & { contract: MemberContract }, day: number) => wagesBetween(c, lastPayday(day), day) + (c.contract.carriedWages ?? 0);
 
-/** What a companion is due on the payday `day`: the week ending on it, prorated, plus wages carried over from earlier terms. */
-export const paydayWages = (c: Character & { contract: CompanionContract }, day: number) => wagesBetween(c, day - 7, day) + (c.contract.carriedWages ?? 0);
+/** What a contract member is due on the payday `day`: the week ending on it, prorated, plus wages carried over from earlier terms. */
+export const paydayWages = (c: Character & { contract: MemberContract }, day: number) => wagesBetween(c, day - 7, day) + (c.contract.carriedWages ?? 0);
 
-/** Everything releasing a companion costs: the wages they've earned since payday, plus the buyout (releaseCost). */
-export const releaseTotal = (c: Character & { contract: CompanionContract }, day: number, rank: Rank) => proratedWages(c, day) + releaseCost(c, day, rank);
+/** Everything releasing a contract member costs: the wages they've earned since payday, plus the buyout (releaseCost). */
+export const releaseTotal = (c: Character & { contract: MemberContract }, day: number, rank: Rank) => proratedWages(c, day) + releaseCost(c, day, rank);
 
 /**
- * The buyout for releasing a companion before their term ends: the smaller of releaseMinWeeks weeks of their compensation
+ * The buyout for releasing a contract member before their term ends: the smaller of releaseMinWeeks weeks of their compensation
  * and releaseShareOfRemaining of the compensation for the days left. Compensation is their total weekly worth: base
  * pay + expected loot cut at the party's rank (see offerValue). Free once the term has ended.
  */
-export function releaseCost(c: Character & { contract: CompanionContract }, day: number, rank: Rank): number {
+export function releaseCost(c: Character & { contract: MemberContract }, day: number, rank: Rank): number {
   const left = daysLeft(c.contract, day);
   if (left <= 0 || c.contract.permanent) return 0;
   const weekly = offerValue(c.contract, rank);
@@ -284,14 +283,14 @@ export const willJoinForGood = (level: number, greed: number, relationship: numb
 
 /** A Party Member's pay and cut: what the least demanding adventurer at their level would take (minGreed, relationship 100, shortest term, no premium). */
 export function partyMemberTerms(level: number, talent = 1): { basePay: number; lootPct: number } {
-  const want = companionExpectations(level, PM.minGreed, C.terms[0], 100, talent, 0);
+  const want = contractExpectations(level, PM.minGreed, C.terms[0], 100, talent, 0);
   return { basePay: Math.round(want.pay), lootPct: Math.round(want.cutPct) };
 }
 
 /** A new Party Member's contract. */
-export function partyMemberContract(c: Pick<Character, 'level' | 'talents'>, day: number, greed: number): CompanionContract {
+export function partyMemberContract(c: Pick<Character, 'level' | 'talents'>, day: number, greed: number): MemberContract {
   return {
-    type: 'companion', ...partyMemberTerms(c.level, talentPriceFactor(c)), termWeeks: C.terms[0], startDay: day, endDay: day,
+    type: 'contract', ...partyMemberTerms(c.level, talentPriceFactor(c)), termWeeks: C.terms[0], startDay: day, endDay: day,
     greed, permanent: true,
   };
 }
@@ -354,7 +353,7 @@ export function driftObedience(obedience: number, relationship: number): number 
 
 // ---- the roster -------------------------------------------------------------------------------------
 
-/** Members who can fight on the next quest (lapsed companions sit out; the injured fight at a penalty). */
+/** Members who can fight on the next quest (lapsed contract members sit out; the injured fight at a penalty). */
 export function canFight(state: GameState, c: Character): boolean {
   return !isExpired(c, state.day);
 }
@@ -367,8 +366,8 @@ export function rosterFull(state: GameState): boolean {
 export function joinParty(state: GameState, a: FreeAdventurer, contract: Contract): Character {
   state.guild.pool = state.guild.pool.filter((p) => p !== a);
   const c: Character = { ...a.character, contract };
-  // Signing on: at least companion.startingRelationship (more if they already have more).
-  if (contract.type === 'companion') setRelationship(c, Math.max(relationshipOf(c), GUILD.companion.startingRelationship));
+  // Signing on: at least contract.startingRelationship (more if they already have more).
+  if (contract.type === 'contract') setRelationship(c, Math.max(relationshipOf(c), GUILD.contract.startingRelationship));
   state.party.push(c);
   return c;
 }
@@ -389,5 +388,5 @@ export function leaveParty(state: GameState, c: Character, greed = 1): void {
   delete state.food[c.id];
   delete state.lodging[c.id];
   const { contract: _contract, ...character } = c;
-  state.guild.pool.push({ character, greed, patience: GUILD.companion.patience, refusedUntil: state.day + 3 });
+  state.guild.pool.push({ character, greed, patience: GUILD.contract.patience, refusedUntil: state.day + 3 });
 }

@@ -4,10 +4,10 @@ import { GUILD } from '../src/data/guild';
 import type { Character, GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
 import {
-  advanceDay, firePartyMember, newCampaign, promoteBlock, promoteToPartyMember, recruitBlock, recruitPartyMember, releaseCompanion,
+  advanceDay, firePartyMember, newCampaign, promoteBlock, promoteToPartyMember, recruitBlock, recruitPartyMember, releaseContractMember,
 } from '../src/game/city';
 import {
-  companionContract, companionExpectations, daysLeft, isPartyMember, joinParty, leaveParty, partyMemberRequirement, partyMemberTerms,
+  memberContract, contractExpectations, daysLeft, isPartyMember, joinParty, leaveParty, partyMemberRequirement, partyMemberTerms,
   releaseCost, renownForLevel, wagesBetween,
 } from '../src/game/contracts';
 import { simulateGuildDay } from '../src/game/guild';
@@ -16,11 +16,11 @@ import { parseSave, serializeSave } from '../src/game/save';
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
 
 /** A contract member at a level, greed and relationship. */
-function member(s: GameState, level = 5, greed = 1, relationship = 50): Character & { contract: Extract<Character['contract'], { type: 'companion' }> } {
+function member(s: GameState, level = 5, greed = 1, relationship = 50): Character & { contract: Extract<Character['contract'], { type: 'contract' }> } {
   const a = s.guild.pool[0];
   a.character.level = level;
   a.character.talents = undefined;
-  const c = joinParty(s, a, companionContract({ basePay: 70, lootPct: 10, termWeeks: 4 }, s.day, greed));
+  const c = joinParty(s, a, memberContract({ basePay: 70, lootPct: 10, termWeeks: 4 }, s.day, greed));
   c.relationship = relationship;
   return c as never;
 }
@@ -49,7 +49,7 @@ describe('Party Members', () => {
   });
 
   it('Party Member terms are the least anyone at their level takes', () => {
-    const want = companionExpectations(10, GUILD.partyMember.minGreed, GUILD.companion.terms[0], 100);
+    const want = contractExpectations(10, GUILD.partyMember.minGreed, GUILD.contract.terms[0], 100);
     expect(partyMemberTerms(10)).toEqual({ basePay: Math.round(want.pay), lootPct: Math.round(want.cutPct) });
     expect(partyMemberTerms(10)).toEqual({ basePay: 28, lootPct: 8 });
   });
@@ -68,7 +68,7 @@ describe('Party Members', () => {
     expect(daysLeft(c.contract, s.day + 1000)).toBe(Infinity);
     expect(releaseCost(c, s.day, s.rank)).toBe(0);
     expect(wagesBetween(c, s.day, s.day + 700)).toBe(c.contract.basePay * 100);
-    expect(releaseCompanion(s, c.id)).toMatch(/fire them/);
+    expect(releaseContractMember(s, c.id)).toMatch(/fire them/);
   });
 
   it('not yet when the relationship needed is over 100', () => {

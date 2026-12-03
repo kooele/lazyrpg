@@ -83,7 +83,7 @@ export const QUALITY_TEXT = ['the stables', 'an inn or the Outer City House', 'a
 
 /** Name of a place to spend the night. */
 export function lodgingName(l: Lodging): string {
-  if (l === 'outside') return 'the stables';
+  if (l === 'stables') return 'the stables';
   if (l === 'road') return 'on the road';
   return isResidence(l) ? `your ${GUILD.residences[l].name}` : GUILD.inns[l].name;
 }

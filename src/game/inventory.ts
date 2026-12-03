@@ -86,7 +86,7 @@ export function equipBlock(c: Character | undefined): string | null {
 }
 
 /** Contract members own the gear they brought: taken off, it goes into their own pack (ownGear), not the stash. */
-export const keepsOwnGear = (c: Character) => c.contract?.type === 'companion';
+export const keepsOwnGear = (c: Character) => c.contract?.type === 'contract';
 
 /** A member's own piece of a kind: what they wear if it isn't from the stash, or else the one in their pack. */
 export function personalGear(c: Character, kind: GearKind): Gear | null {
@@ -95,7 +95,7 @@ export function personalGear(c: Character, kind: GearKind): Gear | null {
   return c.ownGear?.[kind] ?? null;
 }
 
-/** Take the piece in a slot off: the member's own (a companion's) into their pack, anything else into the stash. */
+/** Take the piece in a slot off: the member's own (a contract member's) into their pack, anything else into the stash. */
 function takeOff(state: GameState, c: Character, kind: GearKind): void {
   const g = c[slotOf(kind)];
   if (!g) return;
@@ -118,7 +118,7 @@ export function equipItem(state: GameState, memberId: string, itemId: string): s
   return null;
 }
 
-/** A companion puts their own piece back on (from their pack); a stash piece in that slot goes back to the stash. */
+/** A contract member puts their own piece back on (from their pack); a stash piece in that slot goes back to the stash. */
 export function equipOwn(state: GameState, memberId: string, kind: GearKind): string | null {
   const c = state.party.find((m) => m.id === memberId);
   const block = equipBlock(c);
@@ -137,7 +137,7 @@ function dropOwn(c: Character, kind: GearKind): void {
   if (!c.ownGear.weapon && !c.ownGear.armor) delete c.ownGear;
 }
 
-/** Take a member's weapon or armor off: into the stash, or (a companion's own) into their pack. Returns an error or null. */
+/** Take a member's weapon or armor off: into the stash, or (a contract member's own) into their pack. Returns an error or null. */
 export function unequip(state: GameState, memberId: string, kind: GearKind): string | null {
   const c = state.party.find((m) => m.id === memberId);
   const block = equipBlock(c);

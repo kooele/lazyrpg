@@ -4,7 +4,7 @@ import { GUILD } from '../data/guild';
 import { RANKS, type AdventurerRank, type FreeAdventurer, type GameState, type GuildState, type Quest, type Rank, type RivalMember, type RivalParty } from '../data/types';
 import { postQuests, questDifficulty, questRenown, questReward, usualQuest } from './board';
 import { partyFighters, powerRatio, questFighters, winChance } from './power';
-import { companionExpectations, talentPriceFactor } from './contracts';
+import { contractExpectations, talentPriceFactor } from './contracts';
 
 export { questDifficulty };
 import { newId, type Rng } from './character';
@@ -140,13 +140,13 @@ function partySizeRoll(rng: Rng): number {
 const rivalOf = (a: FreeAdventurer): RivalMember => ({ character: a.character, greed: a.greed });
 
 /** A rival member back in the guild hall (their party broke up): the same adventurer, ready to talk. */
-const freeOf = (m: RivalMember): FreeAdventurer => ({ character: m.character, greed: m.greed, patience: GUILD.companion.patience, refusedUntil: 0 });
+const freeOf = (m: RivalMember): FreeAdventurer => ({ character: m.character, greed: m.greed, patience: GUILD.contract.patience, refusedUntil: 0 });
 
 function freeAdventurer(level: number, rng: Rng, avoid?: Set<string>): FreeAdventurer {
   return {
     character: { ...randomAdventurer(level, rng, { avoidNames: avoid }), wealth: startingWealth(level, rng) },
     greed: rollGreed(rng),
-    patience: GUILD.companion.patience,
+    patience: GUILD.contract.patience,
     refusedUntil: 0,
   };
 }
@@ -218,7 +218,7 @@ export function rivalQuestChance(p: RivalParty, q: Pick<Quest, 'stage' | 'count'
 }
 
 /** What a rival member is paid: what they'd ask of a party (their expectations on the shortest term), every payday, and their cut of each win. */
-const rivalTerms = (m: RivalMember) => companionExpectations(m.character.level, m.greed, GUILD.companion.terms[0], 0, talentPriceFactor(m.character), 0);
+const rivalTerms = (m: RivalMember) => contractExpectations(m.character.level, m.greed, GUILD.contract.terms[0], 0, talentPriceFactor(m.character), 0);
 
 /** A rival member's day with their own money: they may buy their next gear upgrade (upgradeChance). */
 function rivalShopping(m: RivalMember, rng: Rng): void {
@@ -437,7 +437,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
   // Out of work, the hall lives on odd jobs and pays its own food and lodging. Patience recovers overnight.
   for (const a of g.pool) {
     hallDay(a);
-    a.patience = Math.min(GUILD.companion.patience, a.patience + 1);
+    a.patience = Math.min(GUILD.contract.patience, a.patience + 1);
   }
   g.news = g.news.slice(-80);
 }

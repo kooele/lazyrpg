@@ -40,7 +40,7 @@ export interface WealthTier {
   below: number;
   /** What they eat and where they sleep while in the guild hall (paid from their wealth). */
   food: FoodTier;
-  lodging: 'outside' | InnTier;
+  lodging: 'stables' | InnTier;
   /** Multiplies what they ask in a contract negotiation. */
   demand: number;
 }
@@ -56,12 +56,12 @@ export interface InnConfig {
   drinksMorale: number;
 }
 
-/** Where a member spends a night: an inn, a residence (by ring), the stables ('outside', kept for saves), or on the road during a quest. */
-export type Lodging = InnTier | Ring | 'outside' | 'road';
+/** Where a member spends a night: an inn, a residence (by ring), the stables, or on the road during a quest. */
+export type Lodging = InnTier | Ring | 'stables' | 'road';
 /** A night in the city (not on the road). */
 export type CityLodging = Exclude<Lodging, 'road'>;
 /** Night quality (for adventurers' expectations): the stables 0, then each inn or residence 1-3. */
-export const LODGING_QUALITY: Record<CityLodging, number> = { outside: 0, standard: 1, outer: 1, highEnd: 2, middle: 2, luxury: 3, inner: 3 };
+export const LODGING_QUALITY: Record<CityLodging, number> = { stables: 0, standard: 1, outer: 1, highEnd: 2, middle: 2, luxury: 3, inner: 3 };
 export const isResidence = (l: Lodging): l is Ring => (RINGS as readonly string[]).includes(l);
 
 /** Food tiers, worst first: a tier's quality is its index (poor 0 ... luxury 3), compared like lodging quality. */
@@ -110,9 +110,9 @@ export interface GuildConfig {
     /** Food and night quality adventurers expect (slaves: slaveExpectedQuality). */
     expectedQuality: number;
     slaveExpectedQuality: number;
-    /** Where members nobody has placed sleep: the stables ('outside') or an inn. */
-    adventurerDefault: 'outside' | InnTier;
-    slaveDefault: 'outside' | InnTier;
+    /** Where members nobody has placed sleep: the stables or an inn. */
+    adventurerDefault: 'stables' | InnTier;
+    slaveDefault: 'stables' | InnTier;
     moraleAbovePerStep: number;
     moraleBelowPerStep: number;
     stablesPerPerson: number;
@@ -125,7 +125,7 @@ export interface GuildConfig {
     healthPerDay: number;
     lowMorale: number;
     lowMoraleRelationshipPerDay: number;
-    /** Above this Morale, companions and slaves gain highMoraleRelationshipPerDay relationship a day. */
+    /** Above this Morale, contract members and slaves gain highMoraleRelationshipPerDay relationship a day. */
     highMorale: number;
     highMoraleRelationshipPerDay: number;
     startingMorale: number;
@@ -156,9 +156,9 @@ export interface GuildConfig {
   guildDrink: { price: number; relationship: number };
   /** Personal wealth (see guild.json wealth). */
   wealth: { startingPerLevel: number; startingSpread: [number, number]; upgradeChanceExponent: number; tiers: WealthTier[] };
-  /** Renown companions want before they'll sign (see guild.json hiring). */
+  /** Renown contract members want before they'll sign (see guild.json hiring). */
   hiring: { hardShare: number; maxPremium: number; patienceAboveRank: number };
-  companion: {
+  contract: {
     /** A candidate's weekly worth: worthPerLevel x level x talent (before greed, term, wealth and premium). */
     worthPerLevel: number;
     /** Share of their worth they expect as base pay. */
@@ -181,7 +181,7 @@ export interface GuildConfig {
     relationshipUnpaid: number;
     renewalDiscountAtMax: number;
     graceDays: number;
-    /** Releasing a companion early pays them the smaller of releaseMinWeeks of their compensation and releaseShareOfRemaining of what the rest of the term is worth. */
+    /** Releasing a contract member early pays them the smaller of releaseMinWeeks of their compensation and releaseShareOfRemaining of what the rest of the term is worth. */
     releaseMinWeeks: number;
     releaseShareOfRemaining: number;
   };
@@ -273,10 +273,10 @@ function parseInns(v: unknown): Record<InnTier, InnConfig> {
   return out;
 }
 
-/** A default lodging: the stables ('outside') or an inn tier (residences can't be a default: the party may not own one). */
-function defaultLodging(v: unknown, path: string): 'outside' | InnTier {
-  if (v === 'outside' || (INN_TIERS as readonly unknown[]).includes(v)) return v as 'outside' | InnTier;
-  return fail(path, `must be "outside" or one of ${INN_TIERS.join(', ')} (got ${JSON.stringify(v)})`);
+/** A default lodging: the stables or an inn tier (residences can't be a default: the party may not own one). */
+function defaultLodging(v: unknown, path: string): 'stables' | InnTier {
+  if (v === 'stables' || (INN_TIERS as readonly unknown[]).includes(v)) return v as 'stables' | InnTier;
+  return fail(path, `must be "stables" or one of ${INN_TIERS.join(', ')} (got ${JSON.stringify(v)})`);
 }
 
 function parseFood(v: unknown): GuildConfig['food'] {
@@ -369,10 +369,10 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       days: range(t.days, `quests.${r}.days`, 1),
     };
   }
-  const c = obj(d.companion, 'companion');
-  const terms = Array.isArray(c.terms) && c.terms.length ? c.terms.map((t, i) => num(t, `companion.terms[${i}]`, 1, 520)) : fail('companion.terms', 'must be a non-empty list of week counts');
-  const termDemand = obj(c.termDemand, 'companion.termDemand');
-  for (const t of terms) num(termDemand[String(t)], `companion.termDemand.${t}`, 0.1, 10);
+  const c = obj(d.contract, 'contract');
+  const terms = Array.isArray(c.terms) && c.terms.length ? c.terms.map((t, i) => num(t, `contract.terms[${i}]`, 1, 520)) : fail('contract.terms', 'must be a non-empty list of week counts');
+  const termDemand = obj(c.termDemand, 'contract.termDemand');
+  for (const t of terms) num(termDemand[String(t)], `contract.termDemand.${t}`, 0.1, 10);
   const s = obj(d.simulation, 'simulation');
   if (typeof d.city !== 'string' || !d.city) fail('city', 'must be a name');
   return {
@@ -478,13 +478,13 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         patienceAboveRank: num(h.patienceAboveRank ?? 0, 'hiring.patienceAboveRank', 0, 10),
       };
     })(),
-    companion: {
-      ...numbers<Omit<GuildConfig['companion'], 'terms' | 'termDemand' | 'expectedWeeklyLoot' | 'relationshipUnpaid'>>(c, 'companion',
+    contract: {
+      ...numbers<Omit<GuildConfig['contract'], 'terms' | 'termDemand' | 'expectedWeeklyLoot' | 'relationshipUnpaid'>>(c, 'contract',
         ['worthPerLevel', 'wageShare', 'cutPct', 'openingCutPct', 'counterMarkupPerGreed', 'counterMarkupSpread', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
-      relationshipUnpaid: num(c.relationshipUnpaid, 'companion.relationshipUnpaid', -100, 0),
+      relationshipUnpaid: num(c.relationshipUnpaid, 'contract.relationshipUnpaid', -100, 0),
       terms,
       termDemand: termDemand as Record<string, number>,
-      expectedWeeklyLoot: perRank(c.expectedWeeklyLoot, 'companion.expectedWeeklyLoot'),
+      expectedWeeklyLoot: perRank(c.expectedWeeklyLoot, 'contract.expectedWeeklyLoot'),
     },
     slave: (() => {
       const s = numbers<GuildConfig['slave']>(d.slave, 'slave', ['priceBase', 'pricePerLevel', 'sellBackShare', 'weeklyTaxShare',

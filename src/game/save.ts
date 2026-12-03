@@ -128,7 +128,7 @@ function validateLook(raw: unknown, path: string): Look {
 
 function validateContract(raw: unknown, path: string): Contract {
   const o = obj(raw, path);
-  const type = oneOf(o.type, ['main', 'companion', 'slave'] as const, `${path}.type`);
+  const type = oneOf(o.type, ['main', 'contract', 'slave'] as const, `${path}.type`);
   if (type === 'main') return { type };
   if (type === 'slave') {
     return {
@@ -395,7 +395,7 @@ function validateHealedDay(raw: unknown, party: Character[]): Record<string, num
 }
 
 const RINGS = ['outer', 'middle', 'inner'] as const;
-const CITY_LODGINGS = ['outside', 'standard', 'highEnd', 'luxury', ...RINGS] as const;
+const CITY_LODGINGS = ['stables', 'standard', 'highEnd', 'luxury', ...RINGS] as const;
 
 /** Lodging per member (unknown members and places are dropped; residences the party doesn't own fall back to outside later). */
 function validateLodging(raw: unknown, party: Character[]): GameState['lodging'] {
