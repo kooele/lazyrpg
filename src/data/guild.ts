@@ -101,7 +101,16 @@ export interface GuildConfig {
     travel: { goldShare: number; gold: number; renownShare: number; renown: number };
   };
   /** How quests are scored (src/game/objective.ts): fail below failBelow; each type pays in full from fullAt. */
-  questTypes: { failBelow: number; fullAt: Record<QuestType, number> };
+  questTypes: {
+    failBelow: number;
+    fullAt: Record<QuestType, number>;
+    /** How often each type is posted, per rank (relative weights; a promotion quest is always a Subjugation). */
+    weights: Record<Rank, Record<QuestType, number>>;
+    /** Each type's enemy group size, relative to the group its rolled skulls would bring (pay and skulls follow it). */
+    enemyScale: Record<QuestType, number>;
+    /** Collect Resources: how many bundles are on the map. */
+    bundles: number;
+  };
   quests: Record<Rank, QuestTier>;
   strength: StrengthConfig;
   food: Record<FoodTier, { name: string; pricePerPerson: number }> & { default: FoodTier; moraleAbovePerStep: number; moraleBelowPerStep: number };
@@ -417,7 +426,21 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const full = obj(t.fullAt, 'questTypes.fullAt');
       const fullAt = {} as Record<QuestType, number>;
       for (const k of QUEST_TYPES) fullAt[k] = num(full[k], `questTypes.fullAt.${k}`, 0.01, 1);
-      return { failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt };
+      const w = obj(t.weights, 'questTypes.weights');
+      const weights = {} as Record<Rank, Record<QuestType, number>>;
+      for (const r of RANKS) {
+        const row = obj(w[r], `questTypes.weights.${r}`);
+        weights[r] = {} as Record<QuestType, number>;
+        for (const k of QUEST_TYPES) weights[r][k] = num(row[k] ?? 0, `questTypes.weights.${r}.${k}`, 0, 1000);
+        if (!QUEST_TYPES.some((k) => weights[r][k] > 0)) fail(`questTypes.weights.${r}`, 'needs at least one type above 0');
+      }
+      const es = obj(t.enemyScale, 'questTypes.enemyScale');
+      const enemyScale = {} as Record<QuestType, number>;
+      for (const k of QUEST_TYPES) enemyScale[k] = num(es[k] ?? 1, `questTypes.enemyScale.${k}`, 0.1, 5);
+      return {
+        failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
+        bundles: Math.round(num(t.bundles, 'questTypes.bundles', 1, 30)),
+      };
     })(),
     quests,
     strength: (() => {

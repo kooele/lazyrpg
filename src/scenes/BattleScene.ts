@@ -3,7 +3,7 @@ import { blessingBonus } from '../game/church';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
 import type { SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
-import { bestAction, bestFreeAction, planTurn, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch } from '../game/ai';
+import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch } from '../game/ai';
 import {
   AP_PER_TURN, Battle, UNDO_LIMIT, moveText, stepCost, UNDO_REVEAL_TILES, deploymentTiles, generateEnemies, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
@@ -93,6 +93,12 @@ export class BattleScene extends Phaser.Scene {
   private views = new Map<string, UnitView>();
   private overlay!: Phaser.GameObjects.Graphics;
   private rings!: Phaser.GameObjects.Graphics;
+  /** Bundles on the map (Collect Resources), above the fog: they're known from the start. */
+  private bundleLayer!: Phaser.GameObjects.Graphics;
+  /** The bundles drawn: a picked-up one disappears when its carrier's walk reaches it (animateMove). */
+  private shownBundles = new Set<string>();
+  /** No enemy is left, but the objective isn't done: the party may keep going (no enemy turns) or leave now. */
+  private allClear = false;
   private sidebar!: Phaser.GameObjects.Container;
   private bar!: Phaser.GameObjects.Container;
   /** Skill-bar page shown (0-based). */
@@ -214,7 +220,7 @@ export class BattleScene extends Phaser.Scene {
     // A quest's objective sets the battle up (Subjugation: the enemy camped in the middle, idle until alerted); Quick
     // Battle is the original fight, both sides from their edges.
     this.objective = quest ? objectiveOf(quest) : null;
-    const setup = this.objective?.setup(map, party.length, generated.length);
+    const setup = this.objective?.setup(map, party.length, generated.length, rng);
     const pSpots = setup?.party ?? deploymentTiles(map, 'player', party.length);
     const eSpots = setup?.foes ?? deploymentTiles(map, 'enemy', generated.length);
     const foes = generated.slice(0, eSpots.length); // never more than there is room for
@@ -222,7 +228,7 @@ export class BattleScene extends Phaser.Scene {
       ...party.map((c, i) => makeUnit(c, 'player', pSpots[i], d ? 0 : blessingBonus(requireState()))),
       ...foes.map((c, i) => makeUnit(c, 'enemy', eSpots[i])),
     ];
-    if (setup?.idle) for (const u of units) if (u.team === 'enemy') u.posture = 'idle';
+    if (setup) for (const u of units) if (u.team === 'enemy') u.posture = setup.posture;
     this.battle = new Battle(map, units, rng, undefined, setup?.options);
 
     this.setupMapView();
@@ -237,6 +243,10 @@ export class BattleScene extends Phaser.Scene {
       this.drawZones(true);
     } });
     this.overlay = this.onMap(this.add.graphics());
+    this.bundleLayer = this.onMap(this.add.graphics());
+    this.shownBundles = new Set(this.battle.bundles);
+    this.allClear = false;
+    this.drawBundles();
     this.rings = this.onMap(this.add.graphics());
     for (const u of units) this.createUnitView(u);
     this.createMinimap();
@@ -529,6 +539,10 @@ export class BattleScene extends Phaser.Scene {
         if (seen && !seen.has(key(x, y))) g.fillStyle(0x05060a, 0.55).fillRect(ox + x * s, oy + y * s, s, s);
       }
     }
+    for (const k of this.shownBundles) {
+      const [x, y] = k.split(',').map(Number);
+      g.fillStyle(0xffd166, 1).fillRect(ox + x * s + s / 4, oy + y * s + s / 4, s / 2, s / 2);
+    }
     for (const u of b.living()) {
       if (u.team === 'enemy' && !b.canSee('player', u)) continue;
       g.fillStyle(u.team === 'player' ? 0x8ecbff : 0xff6b6b, 1).fillRect(ox + u.x * s, oy + u.y * s, s, s);
@@ -690,6 +704,23 @@ export class BattleScene extends Phaser.Scene {
       const done = u.team === this.battle.phase && (u.acted || (u.ap === 0 && this.battle.usableFreeActions(u).length === 0));
       this.views.get(u.uid)?.container.setAlpha(done ? 0.5 : 1);
       this.drawHp(u);
+    }
+  }
+
+  /** The bundles still to pick up: a sack on each tile, ringed in gold. */
+  private drawBundles(): void {
+    const g = this.bundleLayer;
+    g.clear();
+    for (const k of this.shownBundles) {
+      const [x, y] = k.split(',').map(Number);
+      const cx = MAP_X + x * TILE + TILE / 2;
+      const cy = MAP_Y + y * TILE + TILE / 2;
+      const r = TILE * 0.2;
+      g.fillStyle(0x000000, 0.35).fillEllipse(cx, cy + r * 1.05, r * 2.4, r * 0.7);
+      g.fillStyle(0x9a6b3a, 1).fillCircle(cx, cy + r * 0.2, r);
+      g.fillStyle(0x7a5228, 1).fillTriangle(cx - r * 0.55, cy - r * 1.05, cx + r * 0.55, cy - r * 1.05, cx, cy - r * 0.45);
+      g.fillStyle(0xe0b44c, 1).fillRect(cx - r * 0.45, cy - r * 0.6, r * 0.9, r * 0.22);
+      g.lineStyle(2, 0xffd166, 0.9).strokeCircle(cx, cy, TILE * 0.4);
     }
   }
 
@@ -874,6 +905,14 @@ export class BattleScene extends Phaser.Scene {
     if (!b.options.partyCanExit) {
       this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, 'Retreat', () => this.retreat(), {
         fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
+      }));
+      return;
+    }
+    // The area is clear: leave at once (the battle is won), giving up what's left of the job.
+    if (this.allClear) {
+      this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, 'Leave Now', () => this.leaveNow(), {
+        fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
+        onHover: () => this.showInfo('No enemy is left: leave the area now. The quest is scored on what was done.'),
       }));
       return;
     }
@@ -1270,12 +1309,28 @@ export class BattleScene extends Phaser.Scene {
       this.refresh();
       await this.wait(800);
     }
+    return this.checkEnd();
+  }
+
+  /**
+   * End the battle if it's over (see Battle.outcome). With no enemy left but the objective not done (bundles still on
+   * the map), it isn't: the party keeps going with no enemy turns, and can leave now (asked once, then a button).
+   * Returns true if the battle ended.
+   */
+  private checkEnd(): boolean {
     const outcome = this.battle.outcome();
-    if (outcome) {
-      this.endBattle(outcome);
-      return true;
+    if (!outcome) return false;
+    if (outcome === 'victory' && this.objective && !this.objective.done(this.battle)) {
+      if (!this.allClear) {
+        this.allClear = true;
+        this.addLog('The area is clear: no enemy is left. Finish the job, or leave now.');
+        this.renderTopBar();
+        this.ask('The area is clear.\nLeave now, or stay and finish the job?\n(No enemy turns while you stay.)', () => this.endBattle('victory'), 'Leave Now', 'Stay');
+      }
+      return false;
     }
-    return false;
+    this.endBattle(outcome);
+    return true;
   }
 
   private selectUnit(u: Unit | undefined): void {
@@ -1387,8 +1442,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** After a hero acts: keep them selected if they can still act (free skill), else go to the next ready hero. */
   private afterUnitDone(): void {
-    const outcome = this.battle.outcome();
-    if (outcome) return this.endBattle(outcome);
+    if (this.checkEnd()) return;
     this.mode = 'select';
     this.action = null;
     // Stay on the current unit while it can still do something (incl. a free action like Kick);
@@ -1445,14 +1499,14 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Open a confirm dialog that blocks board input while it's up. */
-  private ask(message: string, onYes: () => void, yesLabel: string): void {
+  private ask(message: string, onYes: () => void, yesLabel: string, noLabel = 'Cancel'): void {
     this.dialogOpen = true;
     confirmDialog(this, message, () => {
       this.dialogOpen = false;
       onYes();
     }, yesLabel, () => {
       this.dialogOpen = false;
-    });
+    }, noLabel);
   }
 
   /**
@@ -1791,14 +1845,26 @@ export class BattleScene extends Phaser.Scene {
 
   private async runEnemyPhase(startEvents: BattleEvent[]): Promise<void> {
     const b = this.battle;
+    // Nobody left to take a turn (the area is clear): straight back to the party.
+    if (!b.living('enemy').length) {
+      void this.startPlayerPhase(b.endPhase());
+      return;
+    }
     this.refresh();
     await this.banner('ENEMY TURN', COLORS.bad);
     if (await this.showTurnStartEvents(startEvents)) return;
     for (const u of [...b.readyUnits()]) {
       if (!u.alive || b.outcome()) continue;
-      // An idle camp waits until it's alerted (see Battle.wakeEnemies).
-      if (u.posture === 'idle') {
-        b.wait(u);
+      // An idle camp waits until it's alerted (see Battle.wakeEnemies); wanderers roam at half pace.
+      if (u.posture === 'idle' || u.posture === 'wander') {
+        const to = u.posture === 'wander' ? wanderStep(b, u) : null;
+        if (to) {
+          const visible = this.seen(u) || b.visibleTiles('player').has(key(to.x, to.y));
+          if (visible) await this.lookAt(to);
+          await this.animateMove(u, b.move(u, to));
+        }
+        if (u.alive && b.canAct(u)) b.wait(u);
+        this.refreshUnits();
         continue;
       }
       this.casterUid = u.uid;
@@ -1866,8 +1932,7 @@ export class BattleScene extends Phaser.Scene {
       this.refreshUnits();
     }
     this.casterUid = null;
-    const outcome = b.outcome();
-    if (outcome) return this.endBattle(outcome);
+    if (this.checkEnd()) return;
     void this.startPlayerPhase(b.endPhase());
   }
 
@@ -1897,6 +1962,17 @@ export class BattleScene extends Phaser.Scene {
         view.container.setVisible(u.alive && visibleAt(result.path[i]));
         await this.tween({ targets: view.container, x: c.x, y: c.y, duration: 110 });
       }
+      if (i >= 0 && result.pickups?.includes(i)) {
+        const b = this.battle;
+        const n = b.collected - result.pickups.length + result.pickups.indexOf(i) + 1;
+        this.shownBundles.delete(key(result.path[i].x, result.path[i].y));
+        this.drawBundles();
+        this.drawMinimap();
+        this.floatText(u, `Bundle ${n}/${b.bundleCount}`, '#ffd166');
+        this.addLog(`${this.who(u)} picks up a bundle (${n}/${b.bundleCount}).`);
+        if (n === b.bundleCount && b.living('enemy').length) this.addLog('Every bundle is collected: head for the map edge to leave the area.');
+        this.renderTopBar();
+      }
       const trigger = result.triggers.find((t) => t.index === i);
       if (trigger) {
         const summary: string[] = [];
@@ -1914,6 +1990,8 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(700);
       }
     }
+    this.shownBundles = new Set(this.battle.bundles);
+    this.drawBundles();
     this.drawOverlay();
   }
 
@@ -2175,6 +2253,12 @@ export class BattleScene extends Phaser.Scene {
     };
     if (left) this.ask(`${u.character.name} is the last one here.\nLeave and end the battle?`, go, 'Leave');
     else go();
+  }
+
+  private leaveNow(): void {
+    if ((this.mode !== 'select' && this.mode !== 'target') || this.dialogOpen) return;
+    const o = this.objective!;
+    this.ask(`Leave the area now?\nCompletion: ${Math.round(o.completion(this.battle) * 100)}%.`, () => this.endBattle('victory'), 'Leave Now');
   }
 
   private retreat(): void {

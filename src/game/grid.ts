@@ -48,6 +48,16 @@ export const teamSide = (map: BattleMap, team: 'player' | 'enemy'): Side => (tea
 /** How many tiles deep the map is seen from `side` (its width from W or E, its height from N or S). */
 export const depthFrom = (map: Pick<BattleMap, 'width' | 'height'>, side: Side) => (side === 'W' || side === 'E' ? map.width : map.height);
 
+/** How many tiles in from `side` a tile is (0 = on that edge): the inverse of fromSide's depth. */
+export function depthOf(map: Pick<BattleMap, 'width' | 'height'>, side: Side, p: Point): number {
+  switch (side) {
+    case 'W': return p.x;
+    case 'E': return map.width - 1 - p.x;
+    case 'N': return p.y;
+    case 'S': return map.height - 1 - p.y;
+  }
+}
+
 /**
  * The tile `depth` tiles in from `side` (0 = on that edge) and `lateral` tiles along it (from the top for W and E,
  * from the left for N and S).

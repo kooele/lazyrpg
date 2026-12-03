@@ -11,7 +11,7 @@ import {
 } from '../src/game/city';
 import { activityOf, canDoActivity, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
-import { payoutShare } from '../src/game/objective';
+import { objectiveOf, payoutShare } from '../src/game/objective';
 import { blessingBonus, donate, heal, healCooldown } from '../src/game/church';
 import {
   memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
@@ -231,7 +231,8 @@ describe('ranks and the leaderboard', () => {
       const tier = GUILD.quests[r];
       for (const quest of quests) {
         const main = ENEMIES[quest.foes![0]];
-        expect(quest.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * usualGroup(main.id, quest.stage) - 0.03);
+        // (Types that send fewer, enemyScale, shrink the group.)
+        expect(quest.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * GUILD.questTypes.enemyScale[quest.type] * usualGroup(main.id, quest.stage) - 0.05);
         expect(quest.count).toBeLessThanOrEqual(GROUP_RANGE[1] * usualGroup(main.id, quest.stage) + 0.03);
         expect(quest.stage).toBeGreaterThanOrEqual(main.levels[0]);
         expect(quest.stage).toBeLessThanOrEqual(main.levels[1]);
@@ -266,7 +267,7 @@ describe('ranks and the leaderboard', () => {
 
   it('a failed quest (below half the reward): its share of the gold and XP, no renown, scaled penalties, no loot', () => {
     const s = start();
-    const q = { ...makeQuest('D', s.day, makeRng(5)), days: 1 }; // back the same day: no upkeep on the road
+    const q = { ...makeQuest('D', s.day, makeRng(5), false, 'subjugation'), days: 1 }; // back the same day: no upkeep on the road
     s.guild.board.push(q);
     expect(acceptQuest(s, q.id)).toBeNull();
     const main = s.party[0];
@@ -296,7 +297,7 @@ describe('ranks and the leaderboard', () => {
 
   it('a Subjugation pays in full from its fullAt defeated, and partly below; a wipe is scored on what was done', () => {
     const s = start();
-    const q = { ...makeQuest('D', s.day, makeRng(5)), days: 1 };
+    const q = { ...makeQuest('D', s.day, makeRng(5), false, 'subjugation'), days: 1 };
     s.guild.board.push(q);
     acceptQuest(s, q.id);
     const gold = s.gold;
@@ -311,7 +312,7 @@ describe('ranks and the leaderboard', () => {
     expect(s.progress.victories).toBe(1);
     expect(s.inventory).toEqual([]); // a wipe brings back no loot
     // 4 of 5 killed and one escaped, the enemy driven off: paid by 80% done (in full at the usual fullAt), and every kill's loot.
-    const q2 = { ...makeQuest('D', s.day, makeRng(6)), days: 1 };
+    const q2 = { ...makeQuest('D', s.day, makeRng(6), false, 'subjugation'), days: 1 };
     s.guild.board.push(q2);
     s.lastQuestDay = 0;
     acceptQuest(s, q2.id);
@@ -321,6 +322,44 @@ describe('ranks and the leaderboard', () => {
     expect(s.questReport).toMatchObject({ success: true, share: share2, completion: 0.8, gold: Math.round(q2.reward * share2) });
     expect(s.gold).toBe(g2 + Math.round(q2.reward * share2));
     expect(s.inventory.length).toBeGreaterThan(0);
+  });
+
+  it('quest types: posted by rank weight, Collect Resources mostly at C and D; promotions are Subjugations', () => {
+    const tally = (r: 'D' | 'B') => {
+      const qs = Array.from({ length: 300 }, (_, i) => makeQuest(r, 1, makeRng(i + 1)));
+      return qs.filter((q) => q.type === 'collect').length / qs.length;
+    };
+    const w = (r: 'D' | 'B') => GUILD.questTypes.weights[r].collect / Object.values(GUILD.questTypes.weights[r]).reduce((a, b) => a + b, 0);
+    expect(tally('D')).toBeCloseTo(w('D'), 1);
+    expect(tally('B')).toBeCloseTo(w('B'), 1);
+    expect(tally('D')).toBeGreaterThan(tally('B'));
+    for (let i = 0; i < 30; i++) expect(makeQuest('C', 1, makeRng(i), true).type).toBe('subjugation');
+    const c = makeQuest('D', 1, makeRng(3), false, 'collect');
+    expect(c.title).toMatch(/^Gather /);
+    expect(c.description).toMatch(new RegExp(`Bring back ${GUILD.questTypes.bundles} bundles`));
+    expect(objectiveOf(c).name).toBe('Collect Resources');
+  });
+
+  it('a Collect Resources quest pays by bundles brought back; kills add nothing, but a won battle brings their loot', () => {
+    const s = start();
+    const q = { ...makeQuest('D', s.day, makeRng(5), false, 'collect'), days: 1 };
+    s.guild.board.push(q);
+    acceptQuest(s, q.id);
+    const gold = s.gold;
+    const foe = () => makeEnemy('wolf', q.stage, makeRng(1));
+    // 5 of 8 bundles, and out by the edge: 62.5% of the reward, a pass. The two kills don't count, and bring no loot.
+    resolveQuest(s, 'left', makeRng(1), [], [], { killed: [foe(), foe()], total: 4 }, 0, 5 / 8);
+    expect(s.questReport).toMatchObject({ type: 'collect', success: true, completion: 5 / 8, share: 5 / 8, gold: Math.round(q.reward * 5 / 8) });
+    expect(s.gold).toBe(gold + Math.round(q.reward * 5 / 8));
+    expect(s.inventory).toEqual([]);
+    // 3 of 8 is below half the reward: failed.
+    const q2 = { ...makeQuest('D', s.day, makeRng(6), false, 'collect'), days: 1 };
+    s.guild.board.push(q2);
+    s.lastQuestDay = 0;
+    acceptQuest(s, q2.id);
+    resolveQuest(s, 'victory', makeRng(1), [], [], { killed: [foe(), foe()], total: 2 }, 0, 3 / 8);
+    expect(s.questReport).toMatchObject({ success: false, completion: 3 / 8 });
+    expect(s.inventory.length).toBeGreaterThan(0); // the enemy driven off: their loot comes home all the same
   });
 
   it('quest XP pool: xp.pool a x skulls^2 + b x skulls + c, from its shown skulls', () => {
@@ -395,7 +434,7 @@ describe('ranks and the leaderboard', () => {
     expect(s.guild.board.length).toBeGreaterThanOrEqual(GUILD.boardSize);
     expect(new Set(s.guild.board.map((q) => q.rank)).size).toBeGreaterThan(2);
     for (const q of s.guild.board) {
-      expect(q.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * usualGroup(q.foes![0], q.stage) - 0.03);
+      expect(q.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * GUILD.questTypes.enemyScale[q.type] * usualGroup(q.foes![0], q.stage) - 0.05);
       expect(q.count).toBeLessThanOrEqual(GROUP_RANGE[1] * usualGroup(q.foes![0], q.stage) + 0.03);
       // Rewards are rounded to 5 gold (at least 5), which moves a small quest's pay ratio a little.
       const r = payRatio(q);

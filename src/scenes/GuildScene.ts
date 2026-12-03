@@ -95,7 +95,7 @@ export class GuildScene extends Phaser.Scene {
     sortBar(this, 396, 157, QUEST_SORTS, this.questSort, (key) => {
       this.questSort = nextSort(this.questSort, key);
       this.render();
-    }, { widths: { rank: 66, gold: 62, renown: 78, difficulty: 92, enemy: 100 } });
+    }, { widths: { rank: 56, gold: 52, renown: 68, difficulty: 82, enemy: 92, type: 92 } });
     const list = new ScrollList(this, 16, 192, WIDTH - 32, HEIGHT - 208, 8);
     const rows: ScrollItem[] = [];
     for (let i = 0; i < quests.length; i += 2) {

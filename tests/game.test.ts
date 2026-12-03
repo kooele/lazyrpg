@@ -8,8 +8,8 @@ import { classic } from './classic';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
-import { bestAction, holdFirmOdds, caution, holdsFirm, planTurn, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
-import { Battle, campTiles, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
+import { WANDER_PACE, bestAction, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
+import { Battle, bundleTiles, campTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
@@ -18,6 +18,8 @@ import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
 import { newDemo, resolveDemoBattle } from '../src/game/demo';
+import { OBJECTIVES } from '../src/game/objective';
+import { GUILD } from '../src/data/guild';
 import { makeQuest, questDifficulty, rankForStage, usualQuest } from '../src/game/board';
 
 function openMap(w = 10, h = 7): BattleMap {
@@ -3005,5 +3007,83 @@ describe('quest battles: leaving the map, idle camps and first contact', () => {
       expect(Math.min(...spots.map(fromParty))).toBeGreaterThanOrEqual(6);
       for (const p of spots) for (const q of spots) if (p !== q) expect(dist(p, q)).toBeGreaterThan(1.5);
     }
+  });
+});
+
+describe('Collect Resources: bundles and wandering enemies', () => {
+  const field = (bundles: Point[], foesAt: Point[] = [{ x: 16, y: 16 }], partyAt: Point[] = [{ x: 1, y: 8 }]) => {
+    const units = [
+      ...partyAt.map((at, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', at)),
+      ...foesAt.map((at) => makeUnit(makeEnemy('wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
+    ];
+    for (const u of units) if (u.team === 'enemy') u.posture = 'wander';
+    const battle = new Battle(openMap(18, 18), units, makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: false, bundles });
+    return { battle, units };
+  };
+
+  it('a party member picks up bundles by walking over them, without stopping; it can\'t be undone', () => {
+    const { battle, units: [h] } = field([{ x: 2, y: 8 }, { x: 10, y: 10 }]);
+    expect([battle.bundleCount, battle.collected]).toEqual([2, 0]);
+    const r = battle.move(h, { x: 3, y: 8 });
+    expect([h.x, h.y]).toEqual([3, 8]); // walked on past it
+    expect(r.pickups).toEqual([0]);
+    expect(battle.collected).toBe(1);
+    expect(battle.bundles.has('2,8')).toBe(false);
+    expect(battle.canUndoMove(h)).toBe(false);
+    // Enemies walk over bundles without taking them.
+    const w = battle.units[1];
+    Object.assign(w, { x: 10, y: 11 });
+    battle.wait(h);
+    battle.endPhase();
+    battle.move(w, { x: 10, y: 9 });
+    expect(battle.bundles.has('10,10')).toBe(true);
+    expect(OBJECTIVES.collect.completion(battle)).toBe(0.5);
+    expect(OBJECTIVES.collect.done(battle)).toBe(false);
+    expect(OBJECTIVES.collect.status(battle)).toBe('Bundles 1/2');
+  });
+
+  it('wanderers roam at half pace and wake like a camp; a cleared field is only done once every bundle is in', () => {
+    const { battle, units: [h, w] } = field([{ x: 9, y: 9 }], [{ x: 16, y: 16 }]);
+    battle.wait(h);
+    battle.endPhase();
+    const to = wanderStep(battle, w)!;
+    expect(to).not.toBeNull();
+    const cost = battle.reachable(w).get(`${to.x},${to.y}`)!.cost;
+    expect(cost).toBeLessThanOrEqual(battle.stat(w, 'movement') * WANDER_PACE + 1e-6);
+    runAiTurn(battle, w);
+    expect(w.posture).toBe('wander'); // nothing seen: still calm
+    // Hurt: alerted at the start of its next turn, then it hunts.
+    battle.endPhase();
+    w.hp -= 1;
+    battle.wait(h);
+    battle.endPhase();
+    expect(w.posture).toBe('hunt');
+    // No enemy left: the battle is won, but the job isn't done until the last bundle is in.
+    w.alive = false;
+    expect(battle.outcome()).toBe('victory');
+    expect(OBJECTIVES.collect.done(battle)).toBe(false);
+    battle.bundles.clear();
+    expect(OBJECTIVES.collect.done(battle)).toBe(true);
+  });
+
+  it('bundles lie away from the party and apart; wanderers start in the far two-thirds of the map', () => {
+    const map = openMap(18, 18);
+    map.entry = 'W';
+    const away = deploymentTiles(map, 'player', 12);
+    for (let seed = 1; seed <= 5; seed++) {
+      const bundles = bundleTiles(map, 8, away, makeRng(seed));
+      expect(bundles).toHaveLength(8);
+      for (const b of bundles) expect(Math.min(...away.map((a) => dist(a, b)))).toBeGreaterThanOrEqual(5);
+      for (const a of bundles) for (const b of bundles) if (a !== b) expect(dist(a, b)).toBeGreaterThanOrEqual(3);
+      const foes = wanderTiles(map, 6, makeRng(seed), bundles);
+      expect(foes).toHaveLength(6);
+      for (const f of foes) {
+        expect(f.x).toBeGreaterThanOrEqual(6);
+        expect(bundles.some((b) => b.x === f.x && b.y === f.y)).toBe(false);
+      }
+    }
+    const setup = OBJECTIVES.collect.setup(map, 3, 4, makeRng(2));
+    expect(setup.posture).toBe('wander');
+    expect(setup.options.bundles).toHaveLength(GUILD.questTypes.bundles);
   });
 });

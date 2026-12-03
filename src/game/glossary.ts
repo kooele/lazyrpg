@@ -9,6 +9,7 @@ import { RANKS, type Rank } from '../data/types';
 import { lodgingName } from './condition';
 import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
 import { OBJECTIVES } from './objective';
+import { WANDER_PACE } from './ai';
 
 export const GLOSSARY_TOPICS = ['City Life', 'Quests & Ranks', 'Experience', 'Party Members', 'Slaves', 'Battle'] as const;
 export type GlossaryTopic = (typeof GLOSSARY_TOPICS)[number];
@@ -239,10 +240,11 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `The view follows the unit you select, and the enemies you can see as they act. On the minimap, your party is blue and the enemies you can see are red.`);
   add('Battle', 'Camps and Alarms',
     `Idle enemies wait in their camp until they're alerted: when one sees a party member, or is hurt. An alerted enemy shouts, and every idle enemy within ${SHOUT_RADIUS} tiles of it wakes up at the start of the enemy's next turn and shouts in turn, so the alarm spreads through the camp. A careful party can strike from where it isn't seen.\n\n`
+    + `On a Collect Resources quest the enemies wander instead: each drifts toward a random spot nearby at ${WANDER_PACE * 100}% of its Movement, and wakes the same way.\n\n`
     + `Morale from a quest's fighting is counted from the round of first contact, not while sneaking up.`);
   add('Battle', 'Leaving the Area',
     `On a quest, a party member standing on the map edge (marked by a faint rim) can leave the area with Leave the Area: it takes 1 AP and ends their turn, and can't be done while engaged. They're safe, and the battle goes on without them. When the last one leaves, the battle ends and the quest is scored as it stands (see Quest Completion).\n\n`
-    + `Once no enemy is left on the map, the battle is won and everyone leaves at once.`);
+    + `Once no enemy is left on the map, the battle is won and everyone leaves at once. If the job isn't finished yet (bundles left to collect), you can leave now or stay with no more enemy turns, and leave later with the Leave Now button in the top bar.`);
   add('Battle', 'Undo Move',
     `Undo Move takes back a unit's regular move this turn, giving back its movement AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
     + `A move is locked in (it can't be undone) once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone or bumped into a hidden enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`

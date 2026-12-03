@@ -15,7 +15,7 @@ import { SKILLS, STATUSES, hasTag } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import type { EnemyAi, SkillDef } from '../data/types';
 import type { Battle, ReachInfo, Team, Unit } from './battle';
-import { DIRS, MOVEMENT_PER_TILE, TERRAIN, dist, key, passable, sideLine, teamSide, type Point } from './grid';
+import { DIRS, EPS, MOVEMENT_PER_TILE, TERRAIN, dist, key, passable, sideLine, teamSide, type Point } from './grid';
 
 export interface AiAction {
   id: string;
@@ -835,10 +835,60 @@ const MAX_HOLD_TURNS = 2;
  * Play one unit's whole turn (used by the tests and the simulator; the battle
  * scene runs the same steps with animations).
  */
+// ---- wandering ----------------------------------------------------------------------
+
+/** A wandering enemy walks this share of its Movement a turn. */
+export const WANDER_PACE = 0.5;
+/** Its next waypoint is a random tile within this many tiles of it. */
+const WANDER_RANGE = 6;
+
+/**
+ * Where a wandering enemy (posture 'wander') walks this turn: toward its waypoint, at WANDER_PACE of its Movement,
+ * picking a new random waypoint when it gets there or can't get closer. Null: it stays put. It still wakes the usual
+ * way (Battle.wakeEnemies), and then hunts.
+ */
+export function wanderStep(battle: Battle, u: Unit): Point | null {
+  if (!battle.canMove(u)) return null;
+  const reach = battle.reachable(u);
+  const budget = battle.stat(u, 'movement') * WANDER_PACE;
+  for (let tries = 0; tries < 3; tries++) {
+    if (!u.waypoint || dist(u, u.waypoint) < 1.5) u.waypoint = randomWaypoint(battle, u);
+    if (!u.waypoint) return null;
+    let best: Point | null = null;
+    let bestD = dist(u, u.waypoint) - 0.5;
+    for (const [k, info] of reach) {
+      if (info.cost > budget + EPS || info.hazards) continue;
+      const [x, y] = k.split(',').map(Number);
+      const other = battle.unitAt(x, y);
+      if (other && other !== u) continue;
+      const d = dist({ x, y }, u.waypoint);
+      if (d < bestD) {
+        best = { x, y };
+        bestD = d;
+      }
+    }
+    if (best) return best;
+    u.waypoint = undefined;
+  }
+  return null;
+}
+
+function randomWaypoint(battle: Battle, u: Unit): Point | undefined {
+  const tiles: Point[] = [];
+  for (let y = 0; y < battle.map.height; y++) {
+    for (let x = 0; x < battle.map.width; x++) {
+      if (passable(battle.map, x, y) && dist(u, { x, y }) <= WANDER_RANGE && dist(u, { x, y }) >= 2) tiles.push({ x, y });
+    }
+  }
+  return tiles.length ? tiles[Math.floor(battle.rng() * tiles.length)] : undefined;
+}
+
 export function runAiTurn(battle: Battle, u: Unit): void {
-  // An idle camp waits until it's alerted (Battle.wakeEnemies).
-  if (u.posture === 'idle') {
-    battle.wait(u);
+  // An idle camp waits until it's alerted (Battle.wakeEnemies); wanderers roam.
+  if (u.posture === 'idle' || u.posture === 'wander') {
+    const to = u.posture === 'wander' ? wanderStep(battle, u) : null;
+    if (to) battle.move(u, to);
+    if (u.alive && battle.canAct(u)) battle.wait(u);
     return;
   }
   if (shouldSurrender(battle, u)) {

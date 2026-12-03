@@ -3,15 +3,16 @@
 // The plan for the other types: docs/plans/v0.3-quest-types.md.
 import { GUILD } from '../data/guild';
 import type { Quest, QuestType } from '../data/types';
-import { campTiles, deploymentTiles, type Battle, type BattleOptions } from './battle';
+import { bundleTiles, campTiles, deploymentTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
+import type { Rng } from './character';
 import type { BattleMap, Point } from './grid';
 
 /** Where everyone starts, and the battle's rules. */
 export interface QuestSetup {
   party: Point[];
   foes: Point[];
-  /** The enemies start idle (a camp), waking when they're alerted (Battle.wakeEnemies). */
-  idle: boolean;
+  /** How the enemies start: idle (a camp) or wandering, waking when they're alerted (Battle.wakeEnemies). */
+  posture: NonNullable<Unit['posture']>;
   options: BattleOptions;
 }
 
@@ -23,9 +24,14 @@ export interface Objective {
   goal: string;
   /** Completion (0-1) that pays the whole reward (questTypes.fullAt in guild.json). */
   fullAt: number;
-  setup(map: BattleMap, partyCount: number, foeCount: number): QuestSetup;
+  setup(map: BattleMap, partyCount: number, foeCount: number, rng: Rng): QuestSetup;
   /** 0-1: how much of the quest is done now (scored this way when the battle ends, however it ends). */
   completion(b: Battle): number;
+  /**
+   * Is there nothing left to do on the map? With no enemy left the battle is won, but it only ends once this holds
+   * (until then the party keeps going with no enemy turns, or leaves now).
+   */
+  done(b: Battle): boolean;
   /** The battle's objective tracker, e.g. "Defeated 6/10 · 80% needed". */
   status(b: Battle): string;
 }
@@ -57,7 +63,7 @@ const SUBJUGATION: Objective = {
     return {
       party: deploymentTiles(map, 'player', partyCount),
       foes: campTiles(map, foeCount),
-      idle: true,
+      posture: 'idle',
       options: { partyCanExit: true, enemyKnowsDeployment: false },
     };
   },
@@ -65,13 +71,41 @@ const SUBJUGATION: Objective = {
     const t = enemyTally(b);
     return t.total > 0 ? t.defeated / t.total : 1;
   },
+  // Once no enemy is left, there's nothing more to do.
+  done: () => true,
   status(b) {
     const t = enemyTally(b);
     return `Defeated ${t.defeated}/${t.total} · ${pct(this.fullAt)} needed`;
   },
 };
 
-export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION };
+const COLLECT: Objective = {
+  type: 'collect',
+  name: 'Collect Resources',
+  get fullAt() {
+    return GUILD.questTypes.fullAt.collect;
+  },
+  get goal() {
+    return `Pick up the ${GUILD.questTypes.bundles} bundles on the map by walking over them, then leave by any edge: each one is ${pct(1 / GUILD.questTypes.bundles)} of the quest. Enemies roam the area; kills add nothing, but their loot comes home if you drive them all off.`;
+  },
+  // The party comes in from its side; the bundles lie all over the map, away from the party; the enemies roam the far
+  // two-thirds of it, unaware of the party.
+  setup(map, partyCount, foeCount, rng) {
+    const party = deploymentTiles(map, 'player', partyCount);
+    const bundles = bundleTiles(map, GUILD.questTypes.bundles, deploymentTiles(map, 'player', 12), rng);
+    return {
+      party,
+      foes: wanderTiles(map, foeCount, rng, bundles),
+      posture: 'wander',
+      options: { partyCanExit: true, enemyKnowsDeployment: false, bundles },
+    };
+  },
+  completion: (b) => (b.bundleCount ? b.collected / b.bundleCount : 1),
+  done: (b) => b.bundles.size === 0,
+  status: (b) => `Bundles ${b.collected}/${b.bundleCount}`,
+};
+
+export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION, collect: COLLECT };
 
 export const objectiveOf = (q: Pick<Quest, 'type'>): Objective => OBJECTIVES[q.type];
 

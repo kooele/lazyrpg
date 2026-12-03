@@ -735,8 +735,8 @@ export interface FreeAdventurer {
 }
 
 /** What a quest asks of the party (see src/game/objective.ts). More types are coming (docs/plans/v0.3-quest-types.md). */
-export type QuestType = 'subjugation';
-export const QUEST_TYPES: readonly QuestType[] = ['subjugation'];
+export type QuestType = 'subjugation' | 'collect';
+export const QUEST_TYPES: readonly QuestType[] = ['subjugation', 'collect'];
 
 /**
  * How a quest went, for the report at the city gate (GameState.questReport). Gold, renown and the full amounts are

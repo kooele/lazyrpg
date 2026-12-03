@@ -2,7 +2,7 @@
 // Pure logic (no Phaser). Quests are posted daily; rivals take some (see guild.ts), the rest expire.
 import { ENCOUNTER, ENEMIES, usualGroup } from '../data/enemies';
 import { GUILD } from '../data/guild';
-import { RANKS, type GameState, type Quest, type Rank } from '../data/types';
+import { QUEST_TYPES, RANKS, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
 import { enemyTypesForStage } from './battle';
 import { newId, type Rng } from './character';
 import { randInt } from './people';
@@ -236,25 +236,50 @@ export function usualQuest(rank: Rank): { stage: number; count: number; foes: st
 /** The group size of a rank's usual quest (threat points). */
 export const usualCount = (rank: Rank) => usualQuest(rank).count;
 
-export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false): Quest {
+/** What a Collect Resources quest gathers (its title and description). */
+export const RESOURCES: readonly string[] = ['Herbs', 'Mushrooms', 'Iron Ore', 'Timber', 'Lost Supplies', 'Medicinal Roots', 'Crystal Shards', 'Salt'];
+
+/** A quest type for a rank, by its posting weights (questTypes.weights in guild.json). */
+export function rollQuestType(rank: Rank, rng: Rng): QuestType {
+  const w = GUILD.questTypes.weights[rank];
+  const total = QUEST_TYPES.reduce((sum, t) => sum + w[t], 0);
+  let x = rng() * total;
+  for (const t of QUEST_TYPES) {
+    x -= w[t];
+    if (x < 0) return t;
+  }
+  return 'subjugation';
+}
+
+export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, forceType?: QuestType): Quest {
   const tier = GUILD.quests[rank];
+  // A promotion quest is always a Subjugation.
+  const type = promotion ? 'subjugation' : forceType ?? rollQuestType(rank, rng);
   // Its danger first: anywhere in the rank's skulls; a promotion quest is a fair test, in the easier half, usual pay.
   const [lo, hi] = tier.skulls;
   const skulls = promotion ? lo + rng() * ((hi - lo) / 2) : lo + rng() * (hi - lo);
-  const { stage, count, foes } = enemiesForSkulls(skulls, rng);
+  const rolled = enemiesForSkulls(skulls, rng);
+  const { stage, foes } = rolled;
+  // The type's share of that group (Collect Resources sends fewer): skulls, gold and renown follow what it sends.
+  const count = Math.max(0.5, Math.round(rolled.count * GUILD.questTypes.enemyScale[type] * 20) / 20);
   const pay = promotion ? 1 : roll(GUILD.board.pay, rng);
   // The journey: a place whose distance is within the rank's days (the nearest distance if none is).
   const dayRoll = randInt(tier.days[0], tier.days[1], rng);
   const near = Math.min(...PLACES.map((p) => Math.abs(p.days - dayRoll)));
   const places = PLACES.filter((p) => Math.abs(p.days - dayRoll) === near);
   const { name: place, days } = places[Math.floor(rng() * places.length)];
-  const title = `${ENEMIES[foes[0]].questTitle} at ${place}`;
+  const resource = RESOURCES[Math.floor(rng() * RESOURCES.length)];
+  const title = type === 'collect' ? `Gather ${resource} at ${place}` : `${ENEMIES[foes[0]].questTitle} at ${place}`;
   const names = foes.map((t) => `${ENEMIES[t].name.replace(/f$/, 've')}s (Lv ${stage})`);
   const group = groupLabel({ stage, count, foes });
   const size = group === 'Small group' ? ' A small group.' : group === 'Large band' ? ' A large band: expect many of them.' : '';
+  const who = names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' and ');
+  const what = type === 'collect'
+    ? `Bring back ${GUILD.questTypes.bundles} bundles of ${resource.toLowerCase()} from ${place}. ${who} roam the area.${size}`
+    : `${who} reported at ${place}.${size}`;
   return {
     id: newId('q'),
-    type: 'subjugation',
+    type,
     title: promotion ? `Promotion: ${title}` : title,
     rank,
     stage,
@@ -262,7 +287,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false):
     renown: questRenown({ stage, count, foes, days }, pay),
     days,
     expires: day + (promotion ? 365 : randInt(4, 8, rng)),
-    description: `${promotion ? `The guild's ${rank}-rank trial. ` : ''}${names.join(' and ')} reported at ${place}.${size}`,
+    description: `${promotion ? `The guild's ${rank}-rank trial. ` : ''}${what}`,
     ...(promotion ? { promotion: true } : {}),
     foes,
     count,

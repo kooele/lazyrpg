@@ -8,7 +8,7 @@ import { combatPenalty } from './condition';
 import { combinePenPct, enemyGearQuality, gear, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
-  DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, tilesBetween, withinRange,
+  DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, tilesBetween, withinRange,
   type BattleMap, type Point, type Side,
 } from './grid';
 
@@ -98,10 +98,13 @@ export interface Unit {
   /** A party member who left the map by an exit (see Battle.exit): out of the fight, safe, and not fallen. */
   exited?: boolean;
   /**
-   * Enemy stance. 'idle': stays at its post (a camp) until it's alerted: it sees a party member, is hurt, or hears an
-   * ally shout. Then it fights as usual ('hunt'). Missing = hunt.
+   * Enemy stance. 'idle': stays at its post (a camp); 'wander': roams between random waypoints at half speed
+   * (ai.ts wanderStep). Either way, until it's alerted: it sees a party member, is hurt, or hears an ally shout. Then
+   * it fights as usual ('hunt'). Missing = hunt.
    */
-  posture?: 'idle' | 'hunt';
+  posture?: 'idle' | 'wander' | 'hunt';
+  /** A wandering enemy's current destination (ai.ts wanderStep). */
+  waypoint?: Point;
   /** Alerted and hasn't passed the word on yet: at the start of its side's next turn it shouts to idle allies nearby. */
   shout?: boolean;
 }
@@ -117,7 +120,12 @@ export interface BattleOptions {
   partyCanExit?: boolean;
   /** Does the enemy start out knowing where the party deployed? Default true; an idle camp doesn't. */
   enemyKnowsDeployment?: boolean;
+  /** Bundles to collect (Collect Resources): a party member picks one up by walking onto its tile. */
+  bundles?: readonly Point[];
 }
+
+/** Calm enemies (idle or wandering) haven't been alerted yet. */
+export const isCalm = (u: Pick<Unit, 'posture'>) => u.posture === 'idle' || u.posture === 'wander';
 
 /**
  * Why damage happened: a skill, a status tick (e.g. Burn), overwatch, an opportunity attack on disengage, a zone, or a
@@ -185,6 +193,8 @@ export interface MoveResult {
   /** Overwatch shots, keyed by the index in `path` where they happened. */
   triggers: { index: number; events: BattleEvent[] }[];
   interrupted: boolean;
+  /** Indexes in `path` where a bundle was picked up (Collect Resources). */
+  pickups?: number[];
 }
 
 /** Diagonal steps cost this many times the tile's Movement cost. */
@@ -384,8 +394,15 @@ export class Battle {
   /** The first round either side saw the other (null until then): Morale counts the rounds from here. */
   contactRound: number | null = null;
 
+  /** Bundles still on the map (tile keys), how many there were, and how many the party has picked up. */
+  readonly bundles = new Set<string>();
+  readonly bundleCount: number;
+  collected = 0;
+
   constructor(readonly map: BattleMap, units: Unit[], readonly rng: Rng, readonly rules: StatConfig = STAT_CONFIG, readonly options: BattleOptions = {}) {
     this.units = units;
+    for (const p of options.bundles ?? []) this.bundles.add(key(p.x, p.y));
+    this.bundleCount = this.bundles.size;
     // Scout: Stealthed from the start until the unit first attacks.
     for (const u of units) {
       if (!this.hasPassive(u, 'scout') || this.isStealthed(u)) continue;
@@ -884,7 +901,7 @@ export class Battle {
     const enemies = this.living('enemy');
     const party = this.living('player');
     for (const u of enemies) {
-      if (u.posture !== 'idle') continue;
+      if (!isCalm(u)) continue;
       const why = party.some((p) => this.sees(u, p)) ? 'spotted' : u.hp < u.stats.health ? 'hurt' : null;
       if (!why) continue;
       u.posture = 'hunt';
@@ -894,7 +911,7 @@ export class Battle {
     for (const u of enemies.filter((e) => e.shout)) {
       u.shout = false;
       for (const a of enemies) {
-        if (a.posture !== 'idle' || dist(a, u) > SHOUT_RADIUS + EPS) continue;
+        if (!isCalm(a) || dist(a, u) > SHOUT_RADIUS + EPS) continue;
         a.posture = 'hunt';
         a.shout = true;
         events.push({ type: 'alert', target: a.uid, why: 'shout' });
@@ -1306,6 +1323,12 @@ export class Battle {
       u.x = step.x;
       u.y = step.y;
       result.path.push(step);
+      // A bundle on the way is picked up, without stopping (and the move can't be undone after).
+      if (u.team === 'player' && this.bundles.delete(key(step.x, step.y))) {
+        this.collected += 1;
+        u.locked = true;
+        (result.pickups ??= []).push(result.path.length - 1);
+      }
       // Zones hit on every tile entered, even while passing through allies.
       const caught = this.zoneHits(u, step, 1);
       if (caught.length) {
@@ -3052,6 +3075,48 @@ export function campTiles(map: BattleMap, count: number): Point[] {
   const out: Point[] = [];
   for (const p of tiles) if (out.length < count && out.every((q) => dist(p, q) > 1.5)) out.push(p);
   for (const p of tiles) if (out.length < count && !out.some((q) => q.x === p.x && q.y === p.y)) out.push(p);
+  return out;
+}
+
+/**
+ * Wandering enemies' starting tiles: spread over the far two-thirds of the map from the party's side, at least 2.5
+ * tiles apart while there's room, picked at random (never on `exclude`).
+ */
+export function wanderTiles(map: BattleMap, count: number, rng: Rng, exclude: Point[] = []): Point[] {
+  const side = teamSide(map, 'player');
+  const deep = depthFrom(map, side);
+  const far: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    if (passable(map, x, y) && depthOf(map, side, { x, y }) >= deep / 3 && !exclude.some((p) => p.x === x && p.y === y)) far.push({ x, y });
+  }
+  return spreadPick(far, count, 2.5, rng);
+}
+
+/**
+ * Bundle tiles (Collect Resources): `count` passable tiles at random, at least 5 tiles from `away` (the party's
+ * deployment) and about 3 from each other, relaxed if the map can't fit them.
+ */
+export function bundleTiles(map: BattleMap, count: number, away: Point[], rng: Rng): Point[] {
+  const tiles: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (passable(map, x, y)) tiles.push({ x, y });
+  for (const keep of [5, 3, 0]) {
+    const ok = tiles.filter((p) => away.every((a) => dist(p, a) >= keep));
+    if (ok.length >= count) return spreadPick(ok, count, 3, rng);
+  }
+  return spreadPick(tiles, count, 0, rng);
+}
+
+/** `count` tiles from `tiles` in random order, each at least `gap` from those already picked while it can be. */
+function spreadPick(tiles: Point[], count: number, gap: number, rng: Rng): Point[] {
+  const pool = [...tiles];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const out: Point[] = [];
+  for (const g of [gap, gap / 2, 0]) {
+    for (const p of pool) if (out.length < count && !out.includes(p) && out.every((q) => dist(p, q) >= g)) out.push(p);
+  }
   return out;
 }
 
