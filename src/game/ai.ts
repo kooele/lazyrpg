@@ -16,7 +16,7 @@ import { ENEMIES } from '../data/enemies';
 import type { EnemyAi, SkillDef } from '../data/types';
 import type { Battle, ReachInfo, Team, Unit } from './battle';
 import { isCalm } from './battle';
-import { DIRS, EPS, MOVEMENT_PER_TILE, TERRAIN, dist, key, passable, sideLine, teamSide, type Point } from './grid';
+import { DIRS, EPS, MOVEMENT_PER_TILE, TERRAIN, dist, hasLineOfSight, key, passable, sideLine, teamSide, withinRange, type Point } from './grid';
 
 export interface AiAction {
   id: string;
@@ -593,6 +593,7 @@ export function planTurn(battle: Battle, u: Unit): AiPlan {
   if (u.posture === 'defend' && u.fallbackPost && u.hp < u.stats.health * DEFEND_FALL_BACK) {
     u.post = u.fallbackPost;
     u.fallbackPost = undefined;
+    u.fellBack = true;
   }
   drawingFire.delete(u);
   const held = holdTurns.get(u);
@@ -639,7 +640,7 @@ function boldChargeRisk(battle: Battle, u: Unit, plan: AiPlan): number {
 function planMove(battle: Battle, u: Unit): AiPlan {
   const reach = reachFor(battle, u);
   // A defender stays near its post (unless it's running for its life).
-  const leashed = u.posture === 'defend' && !wantsToFlee(battle, u);
+  const leashed = defenderLeashed(battle, u) && !wantsToFlee(battle, u);
   const tiles = [...reach.keys()].map((k) => {
     const [x, y] = k.split(',').map(Number);
     return { x, y };
@@ -907,12 +908,32 @@ function randomWaypoint(battle: Battle, u: Unit): Point | undefined {
 }
 
 /**
- * How far (tiles) a defender (posture 'defend') walks from its post. An attack that carries it forward (a charge or a
- * leap) can take it further for a turn; it then heads back.
+ * How far (tiles) a defender (posture 'defend') walks from its post while it's held there (see defenderLeashed). An
+ * attack that carries it forward (a charge or a leap) can take it further for a turn; it then heads back.
  */
 export const DEFEND_LEASH = 3;
-/** Below this share of its Health, a defender falls back to the next post (if it has one). */
+/** Below this share of its Health, a defender falls back to the next post (if it has one), and holds it. */
 export const DEFEND_FALL_BACK = 0.5;
+
+/**
+ * Is a defender in contact with the party: it sees a party member with its own eyes (its Vision, line of sight, not
+ * Stealthed), or is engaged with one? What its allies see doesn't count.
+ */
+export function inContact(battle: Battle, u: Unit): boolean {
+  if (u.engagedWith) return true;
+  const vision = battle.stat(u, 'vision');
+  return battle.living().some((f) => f.team !== u.team && !battle.isStealthed(f)
+    && withinRange(dist(u, f), vision) && hasLineOfSight(battle.map, u, f));
+}
+
+/**
+ * Does a defender keep to its post this turn? Until it makes contact with the party it holds its post; in contact
+ * it leaves it and fights as usual; once it loses contact it goes back. One that has fallen back holds its new post
+ * even in contact.
+ */
+export function defenderLeashed(battle: Battle, u: Unit): boolean {
+  return u.posture === 'defend' && !!u.post && (!!u.fellBack || !inContact(battle, u));
+}
 
 /**
  * Can a defender end its move on `t`? Within DEFEND_LEASH of its post, or (when it's outside that, say it has just

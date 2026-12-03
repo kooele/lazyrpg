@@ -100,13 +100,15 @@ export interface Unit {
   /**
    * Enemy stance. 'idle': stays at its post (a camp); 'wander': roams between random waypoints at half speed
    * (ai.ts wanderStep). Either way, until it's alerted: it sees a party member, is hurt, or hears an ally shout. Then
-   * it fights as usual ('hunt'). 'defend' (Assault): fights as usual, but never strays more than DEFEND_LEASH tiles
-   * from its post (ai.ts). Missing = hunt.
+   * it fights as usual ('hunt'). 'defend' (Assault): holds its post (within DEFEND_LEASH tiles) until it makes contact
+   * with the party, then fights as usual, and goes back to its post once it loses contact (ai.ts). Missing = hunt.
    */
   posture?: 'idle' | 'wander' | 'hunt' | 'defend';
   /** A defender's post (posture 'defend'), and the post it falls back to once badly hurt. */
   post?: Point;
   fallbackPost?: Point;
+  /** A defender that has fallen back: it holds its new post, even in contact (ai.ts defenderLeashed). */
+  fellBack?: boolean;
   /** A wandering enemy's current destination (ai.ts wanderStep). */
   waypoint?: Point;
   /** A wandering enemy's group (Explore): it roams near the rest of its group. */

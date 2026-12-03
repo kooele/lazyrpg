@@ -8,7 +8,7 @@ import { classic } from './classic';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
-import { DEFEND_LEASH, WANDER_PACE, bestAction, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
+import { DEFEND_LEASH, WANDER_PACE, bestAction, defenderLeashed, inContact, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
 import { Battle, bundleTiles, campTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
@@ -3233,34 +3233,58 @@ describe('Assault: the hideout, its posts and defenders', () => {
     expect(fightsAtRange(hero('sword_shield'))).toBe(false);
   });
 
-  it('defenders keep near their post, fall back when hurt, and the entrance is the only way out', () => {
+  it('defenders hold their post until contact, chase while in contact, go back when they lose it, and fall back when hurt', () => {
     const map = openMap(30, 10);
     map.entry = 'W';
     const exits = new Set(['0,4', '0,5', '0,6']);
-    const h = makeUnit(hero('sword_shield'), 'player', { x: 8, y: 5 });
+    const h = makeUnit(hero('sword_shield'), 'player', { x: 1, y: 5 });
     // (No leaping skills: an attack that carries it forward, like a wolf's Pounce, may take it past its leash for a turn.)
     const d = makeUnit(hero('sword_shield', [], 'D'), 'enemy', { x: 16, y: 5 });
     Object.assign(d, { posture: 'defend', post: { x: 16, y: 5 }, fallbackPost: { x: 26, y: 5 } });
-    const battle = new Battle(map, [h, d], makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: false, exits });
+    const battle = new Battle(map, [h, d], makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: true, exits });
     expect(battle.canExitAt({ x: 0, y: 5 })).toBe(true);
     expect(battle.canExitAt({ x: 0, y: 1 })).toBe(false);
     expect(battle.canExitAt({ x: 29, y: 5 })).toBe(false);
-    battle.wait(h);
-    battle.endPhase();
-    battle.updateSightings();
-    runAiTurn(battle, d);
-    // It saw the hero, 8 tiles off, but went no further than its leash.
+    const enemyTurn = () => {
+      battle.wait(h);
+      battle.endPhase();
+      battle.updateSightings();
+      runAiTurn(battle, d);
+      battle.endPhase();
+    };
+    // Out of its sight (though its side knows where the party came in): it holds its post.
+    expect(inContact(battle, d)).toBe(false);
+    expect(defenderLeashed(battle, d)).toBe(true);
+    enemyTurn();
     expect(dist(d, { x: 16, y: 5 })).toBeLessThanOrEqual(DEFEND_LEASH + 1e-9);
-    expect(d.x).toBeLessThan(16);
-    battle.endPhase();
-    // Badly hurt: it falls back to the next post.
+    // In sight: contact. It leaves its post and goes for the hero.
+    Object.assign(d, { x: 16, y: 5 });
+    Object.assign(h, { x: 16 - battle.stat(d, 'vision') + 1, y: 5 });
+    d.post = { x: 20, y: 5 }; // already at the edge of its leash: any step toward the hero takes it further
+    expect(inContact(battle, d)).toBe(true);
+    expect(defenderLeashed(battle, d)).toBe(false);
+    enemyTurn();
+    expect(dist(d, d.post)).toBeGreaterThan(4 + 1e-9);
+    // Contact lost (the hero is gone from its sight): it heads back to its post.
+    Object.assign(h, { x: 1, y: 5 });
+    d.engagedWith = null;
+    h.engagedWith = null;
+    const away = dist(d, d.post);
+    expect(inContact(battle, d)).toBe(false);
+    enemyTurn();
+    expect(dist(d, d.post)).toBeLessThan(away);
+    // Badly hurt: it falls back to the next post, and holds that one even with the hero in sight.
+    Object.assign(h, { x: d.x - 3, y: 5 });
     d.hp = Math.floor(d.stats.health * 0.4);
-    battle.wait(h);
-    battle.endPhase();
     const before = dist(d, { x: 26, y: 5 });
-    runAiTurn(battle, d);
+    expect(inContact(battle, d)).toBe(true);
+    enemyTurn();
     expect(d.post).toEqual({ x: 26, y: 5 });
     expect(d.fallbackPost).toBeUndefined();
+    expect(d.fellBack).toBe(true);
+    Object.assign(h, { x: d.x - 3, y: 5 });
+    expect(inContact(battle, d)).toBe(true);
+    expect(defenderLeashed(battle, d)).toBe(true); // holds the new post even in contact
     expect(dist(d, { x: 26, y: 5 })).toBeLessThan(before);
   });
 

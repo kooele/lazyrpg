@@ -48,7 +48,7 @@
     "_enemyScale": "Each type's enemy group, relative to what its rolled skulls would bring: Collect Resources and Explore send a little less, since the party can pick its fights. Skulls, gold and renown come from the group it really sends. Hand-set until the balance sims can play the objectives.",
     "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1 },
     "assault": {
-      "_comment": "Assault: the hideout is length tiles deep from its entrance and width across (src/game/grid.ts generateHideoutMap). The entrance is the only way in or out, for both sides. The enemies hold 3 posts deeper in (sentries, the main group, and the archers and leader at the back), each within a few tiles of its post (ai.ts DEFEND_LEASH), falling back to the next one when badly hurt. Completion is the share of them killed or captured; fullAt.assault (all of them) pays in full.",
+      "_comment": "Assault: the hideout is length tiles deep from its entrance and width across (src/game/grid.ts generateHideoutMap). The entrance is the only way in or out, for both sides. The enemies hold 3 posts deeper in (sentries, the main group, and the archers and leader at the back), each holding its post (within ai.ts DEFEND_LEASH tiles) until it makes contact with the party (sees a party member itself, or is engaged), then fighting as usual and going back once it loses contact; badly hurt, it falls back to the next post and holds it. Completion is the share of them killed or captured; fullAt.assault (all of them) pays in full.",
       "length": 30,
       "width": 10
     },
