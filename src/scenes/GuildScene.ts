@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { objectiveOf } from '../game/objective';
 import { MAX_PARTY_SIZE, SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
@@ -6,7 +7,7 @@ import type { Character, FreeAdventurer, Quest, RivalParty } from '../data/types
 import { greedWord } from '../game/people';
 import { acceptQuest, buyGuildDrink, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
-import { companionDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
+import { contractDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { SKULL_TIER, dangerRating, expectedEnemies, payRating } from '../game/board';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
@@ -94,7 +95,7 @@ export class GuildScene extends Phaser.Scene {
     sortBar(this, 396, 157, QUEST_SORTS, this.questSort, (key) => {
       this.questSort = nextSort(this.questSort, key);
       this.render();
-    }, { widths: { rank: 66, gold: 62, renown: 78, difficulty: 92, enemy: 100 } });
+    }, { widths: { rank: 56, gold: 52, renown: 68, difficulty: 82, enemy: 92, type: 92 } });
     const list = new ScrollList(this, 16, 192, WIDTH - 32, HEIGHT - 208, 8);
     const rows: ScrollItem[] = [];
     for (let i = 0; i < quests.length; i += 2) {
@@ -126,7 +127,7 @@ export class GuildScene extends Phaser.Scene {
     this.humanBadge(g, cx, y, type, allowed);
   }
 
-  /** A head badge for foes drawn as people in battle: goblins, bandits, skeletons, orcs, sellswords, renegades. */
+  /** A head badge for foes drawn as people in battle: goblins, bandits, skeletons, orcs and the rest. */
   private humanBadge(g: Phaser.GameObjects.Graphics, cx: number, y: number, type: string, allowed: boolean): void {
     const c = (v: number) => (allowed ? v : 0x6d7286);
     const eyes = (col: number, dy = 0) => g.fillStyle(c(col), 1).fillCircle(cx - 2.3, y - 0.5 + dy, 1.2).fillCircle(cx + 2.3, y - 0.5 + dy, 1.2);
@@ -159,13 +160,7 @@ export class GuildScene extends Phaser.Scene {
         eyes(0xff5a3a);
         g.fillStyle(c(0xf0ead0), 1).fillTriangle(cx - 4, y + 4, cx - 2.5, y + 4, cx - 3.2, y + 1).fillTriangle(cx + 2.5, y + 4, cx + 4, y + 4, cx + 3.2, y + 1);
         break;
-      case 'sellsword': // steel helmet with a nose guard
-        g.fillStyle(c(0xd8a882), 1).fillEllipse(cx, y + 1.5, 9, 10);
-        g.fillStyle(c(0xaab4c4), 1).fillEllipse(cx, y - 2.5, 13, 9).fillRect(cx - 7, y - 1, 14, 2);
-        g.fillStyle(c(0x7a8494), 1).fillRect(cx - 0.7, y - 1, 1.4, 6);
-        eyes(0x1a1a20, 1);
-        break;
-      default: // renegades (and any other people): a dark hood with red eyes
+      default: // any other people (hobgoblins, death knights): a dark hood with red eyes
         g.fillStyle(c(0x3a2f4a), 1).fillTriangle(cx - 7, y + 8, cx + 7, y + 8, cx, y - 9);
         g.fillEllipse(cx, y + 1, 12, 12);
         g.fillStyle(0x0a0a12, 1).fillEllipse(cx, y + 1.5, 8, 8);
@@ -240,7 +235,13 @@ export class GuildScene extends Phaser.Scene {
     c.add(panel(this, 0, 0, W, CARD_H, allowed ? COLORS.panel : 0x141722));
     if (q.promotion) c.add(this.add.rectangle(0, 0, W, CARD_H).setOrigin(0).setStrokeStyle(2, COLORS.accent));
     c.add(rankBadge(this, 10, 10, q.rank, 26));
-    c.add(text(this, 44, 10, q.title, { fontSize: '16px', color: allowed ? COLORS.text : COLORS.dim, wordWrap: { width: W - 54 } }));
+    c.add(text(this, 44, 10, q.title, { fontSize: '16px', color: allowed ? COLORS.text : COLORS.dim, wordWrap: { width: W - 150 } }));
+    // The quest's type, top right.
+    const obj = objectiveOf(q);
+    const tag = text(this, W - 10, 12, `${obj.name} ⓘ`, { fontSize: '12px', color: allowed ? COLORS.gold : COLORS.dim }).setOrigin(1, 0).setInteractive();
+    tag.on('pointerover', () => this.tip.show(`${obj.name}: ${obj.goal(q)}\n\nBelow ${Math.round(GUILD.questTypes.failBelow * 100)}% of the reward, the quest fails.`));
+    tag.on('pointerout', () => this.tip.hide());
+    c.add(tag);
     // The foes at a glance: an icon per enemy expected, and skulls (white, then red, then black) for how hard the quest is.
     const enemies = expectedEnemies(q);
     const danger = dangerRating(q);
@@ -272,7 +273,7 @@ export class GuildScene extends Phaser.Scene {
   private hall(): void {
     const state = requireState();
     // Cost: what they're worth a week on the shortest term (before any renown premium).
-    const worth = (a: FreeAdventurer) => companionDemand(a.character.level, a.greed, GUILD.companion.terms[0], 0, talentPriceFactor(a.character), 0, wealthDemand(a.character));
+    const worth = (a: FreeAdventurer) => contractDemand(a.character.level, a.greed, GUILD.contract.terms[0], 0, talentPriceFactor(a.character), 0, wealthDemand(a.character));
     const pool = sortPeople(state.guild.pool, (a) => a.character, worth, this.hallSort.key, this.hallSort.dir);
     text(this, 20, 118, `Free adventurers in the hall: ${pool.length}.  Negotiate a contract to sign one to your party.`, {
       fontSize: '13px', wordWrap: { width: 920 },

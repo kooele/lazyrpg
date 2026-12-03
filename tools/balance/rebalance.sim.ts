@@ -7,8 +7,10 @@
 //   - Attack (P.Atk, and M.Atk that deals damage) compounds by a factor a level (growthFactor), solved so the type is
 //     on target at every level of its range and fitted in log space (a straight line), drawn toward the factor of
 //     all types so short ranges don't wander. The factor is at most ATTACK_CAP (+25% a level): where the type needs
-//     more, penetration (P.Pen% and M.Pen%, from 0 at its lowest level up to PEN_CAP) and the usual group
-//     (groupGrowth, at most GROUP_CAP a level: more enemies rather than stronger ones) grow to make up the rest.
+//     more, the usual group (groupGrowth, at most GROUP_CAP a level: more enemies rather than stronger ones) grows to
+//     make up the rest.
+//   - Penetration (P.Pen% and M.Pen%) isn't solved: it's set by level and size (penFor in src/data/enemies.ts, the rule in enemies.json "penetration": 0% at
+//     level 1 to 40% at 25, less for small, weak types), so it's what late enemies have, not early ones.
 //     One basic hit may take at most BURST of the frailest reference Adventurer's effective Health: where it would,
 //     the type gets more Health and less attack.
 // Writes src/data/enemies.json.
@@ -19,7 +21,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { SKILLS } from '../../src/data/content';
-import { ENEMIES, usualGroup } from '../../src/data/enemies';
+import { ENEMIES, penFor, penGrowth, usualGroup } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
 import type { EnemyDef } from '../../src/data/types';
 import type { Stats } from '../../src/data/types';
@@ -53,8 +55,6 @@ const BURST = 0.35;
 const PRIOR = 6;
 /** Most an enemy type's attack may grow a level (x). */
 const ATTACK_CAP = 1.25;
-/** Most penetration (whole percents) an enemy type reaches. */
-const PEN_CAP = 50;
 /** Most an enemy type's usual group may grow a level (x; see usualGroup). */
 const GROUP_CAP = 1.25;
 
@@ -78,7 +78,7 @@ test('rebalance enemies', () => {
     return keys.length ? t![String(keys[0])] : 1;
   };
 
-  type Plan = { touch: boolean; def: EnemyDef; lo: number; hi: number; mAtkDamage: boolean; mRatio: number; health: number; stats: Stats; att: Record<number, number>; penG: number };
+  type Plan = { touch: boolean; def: EnemyDef; lo: number; hi: number; mAtkDamage: boolean; mRatio: number; health: number; stats: Stats; att: Record<number, number> };
   const plans: Plan[] = [];
   for (const def of Object.values(ENEMIES)) {
     // BALANCE_TYPES: the other types are solved too (as they are), so the attack factor by level still comes from
@@ -94,21 +94,20 @@ test('rebalance enemies', () => {
     const levels = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
     const t = touch ? fit?.tempo?.[def.id] : undefined;
     const k = t ? Math.exp(levels.reduce((s, L) => s + Math.log(damp(nearest(t, L))), 0) / levels.length) : 1;
-    plans.push({ touch, def, lo, hi, mAtkDamage, mRatio: mAtkDamage && atLo.pAtk > 0 ? atLo.mAtk / atLo.pAtk : 0, health: atLo.health / k, stats: { ...atLo, pPenPct: 0, mPenPct: 0 }, att: {}, penG: 0 });
+    plans.push({ touch, def, lo, hi, mAtkDamage, mRatio: mAtkDamage && atLo.pAtk > 0 ? atLo.mAtk / atLo.pAtk : 0, health: atLo.health / k, stats: { ...atLo, pPenPct: 0, mPenPct: 0 }, att: {} });
   }
 
   /** A type's stats at level L by the rules, with attack `a` (P.Atk; M.Atk that deals damage in proportion). */
-  const penAt = (p: Plan, L: number, g = p.penG) => Math.min(PEN_CAP, g * (L - p.lo));
-  const statsAt = (p: Plan, L: number, a: number, penG = p.penG): Stats => {
+  const statsAt = (p: Plan, L: number, a: number): Stats => {
     const o = origEnemies[p.def.id];
-    const pen = penAt(p, L, penG);
+    const pen = penFor(p.def, L);
     return {
       ...p.stats,
       health: p.health * advHealth(L) / advHealth(p.lo),
       defense: p.stats.defense * advDefense(L) / advDefense(p.lo),
       resist: p.stats.resist * advResist(L) / advResist(p.lo),
       pPenPct: pen,
-      mPenPct: p.mAtkDamage ? pen : 0,
+      mPenPct: pen,
       pAtk: a,
       // M.Atk that only heals (a Troll's Regenerate) stays at the type's original value.
       mAtk: p.mAtkDamage ? a * p.mRatio : (o ? (o.stats.mAtk ?? 0) + (o.growthPerLevel.mAtk ?? 0) * (L - o.levels[0]) : p.stats.mAtk),
@@ -116,10 +115,10 @@ test('rebalance enemies', () => {
   };
   /** The attack at level L that puts a usual group on target. */
   const wantAt = (p: Plan, L: number) => ratioFor(targetWin(L)) * (p.touch ? nearest(fit?.levelFactors?.[p.def.id], L) ** (2 * GAIN) : 1);
-  const ratioAt = (p: Plan, L: number, a: number, penG = p.penG, gg = p.def.groupGrowth) => {
+  const ratioAt = (p: Plan, L: number, a: number, gg = p.def.groupGrowth) => {
     const { def } = p;
     def.groupGrowth = gg;
-    def.stats = statsAt(p, L, a, penG);
+    def.stats = statsAt(p, L, a);
     def.growthPerLevel = {};
     def.growthFactor = {};
     clearEnemyCache();
@@ -176,14 +175,14 @@ test('rebalance enemies', () => {
     // Burst cap: raise Health (the attack needed falls about as much) until one basic hit is within BURST.
     const g = slopeNear((p.lo + p.hi) / 2);
     let line = lineFit(p, g);
-    // Attack capped: the usual group's growth, then penetration (one rate each for the type) so the capped line meets
-    // the targets as well as it can.
+    // Attack capped: the usual group's growth (one rate for the type) so the capped line meets the targets as well as
+    // it can.
     for (let it = 0; it < 8 && p.hi > p.lo; it++) {
-      if (lineFit(p, g, false)[1] <= Math.log(ATTACK_CAP) + 1e-3 && p.penG === 0 && p.def.groupGrowth === 1) break;
+      if (lineFit(p, g, false)[1] <= Math.log(ATTACK_CAP) + 1e-3 && p.def.groupGrowth === 1) break;
       // Squared log misses of the capped line at each level.
-      const miss = (pg: number, gg: number) => {
+      const miss = (gg: number) => {
         let s = 0;
-        for (let L = p.lo; L <= p.hi; L++) s += Math.log(ratioAt(p, L, Math.exp(line[0] + line[1] * (L - p.lo)), pg, gg) / wantAt(p, L)) ** 2;
+        for (let L = p.lo; L <= p.hi; L++) s += Math.log(ratioAt(p, L, Math.exp(line[0] + line[1] * (L - p.lo)), gg) / wantAt(p, L)) ** 2;
         return s;
       };
       const ternary = (f: (x: number) => number, lo: number, hi: number) => {
@@ -194,13 +193,9 @@ test('rebalance enemies', () => {
         return (lo + hi) / 2;
       };
       const gg0 = p.def.groupGrowth;
-      // More enemies first (rather than stronger ones), then penetration for the rest.
-      const gg = Math.round(ternary((x) => miss(0, x), 1, GROUP_CAP) * 1000) / 1000;
-      let pg = Math.round(ternary((x) => miss(x / (p.hi - p.lo), gg), 0, PEN_CAP) / (p.hi - p.lo) * 10) / 10;
-      // A few percent by its top level isn't worth having.
-      if (pg * (p.hi - p.lo) < 5) pg = 0;
-      const done = Math.abs(pg - p.penG) < 0.2 && Math.abs(gg - gg0) < 0.003;
-      p.penG = pg;
+      // More enemies rather than stronger ones.
+      const gg = Math.round(ternary(miss, 1, GROUP_CAP) * 1000) / 1000;
+      const done = Math.abs(gg - gg0) < 0.003;
       p.def.groupGrowth = gg;
       solveAll(p);
       line = lineFit(p, g);
@@ -219,7 +214,7 @@ test('rebalance enemies', () => {
     const r = Math.exp(line[1]);
     const off = Object.entries(p.att).map(([L, a]) => (Math.exp(line[0] + line[1] * (Number(L) - p.lo)) / a));
     if (process.env.BALANCE_DEBUG) lines.push(`  ${def.id}: ${Object.entries(p.att).map(([L, a]) => `L${L} ${Math.round(a)}/${Math.round(Math.exp(line[0] + line[1] * (Number(L) - p.lo)))}`).join(" ")}`);
-    lines.push(`${def.id.padEnd(10)} Health ${Math.round(p.health)}, attack ${Math.round(a0)} x${r.toFixed(3)} a level (fit within x${Math.min(...off).toFixed(2)}-x${Math.max(...off).toFixed(2)} of the solve), power ${def.power}${p.penG ? `, pen +${p.penG}% a level (to ${Math.round(penAt(p, p.hi))}%)` : ''}${def.groupGrowth !== 1 ? `, group ${def.group} x${def.groupGrowth} a level` : ''}`);
+    lines.push(`${def.id.padEnd(10)} Health ${Math.round(p.health)}, attack ${Math.round(a0)} x${r.toFixed(3)} a level (fit within x${Math.min(...off).toFixed(2)}-x${Math.max(...off).toFixed(2)} of the solve), power ${def.power}, pen ${penFor(def, p.lo)}-${penFor(def, p.hi)}%${def.groupGrowth !== 1 ? `, group ${def.group} x${def.groupGrowth} a level` : ''}`);
     const o = origEnemies[def.id];
     const stats: Record<string, number> = {};
     const s0 = statsAt(p, p.lo, a0);
@@ -229,9 +224,10 @@ test('rebalance enemies', () => {
       defense: Math.round((p.stats.defense * STAT_CONFIG.growthPerLevel.defense / advDefense(p.lo)) * 100) / 100,
       resist: Math.round((p.stats.resist * STAT_CONFIG.growthPerLevel.resist / advResist(p.lo)) * 100) / 100,
     };
-    if (p.penG > 0) {
-      growth.pPenPct = p.penG;
-      if (p.mAtkDamage) growth.mPenPct = p.penG;
+    const penG = penGrowth(def);
+    if (penG > 0) {
+      growth.pPenPct = penG;
+      growth.mPenPct = penG;
     }
     if (!p.mAtkDamage && o?.growthPerLevel.mAtk) growth.mAtk = o.growthPerLevel.mAtk;
     const factor: Record<string, number> = { pAtk: Math.round(r * 1000) / 1000 };

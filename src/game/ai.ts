@@ -15,7 +15,8 @@ import { SKILLS, STATUSES, hasTag } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import type { EnemyAi, SkillDef } from '../data/types';
 import type { Battle, ReachInfo, Team, Unit } from './battle';
-import { DIRS, MOVEMENT_PER_TILE, TERRAIN, dist, key, passable, type Point } from './grid';
+import { isCalm } from './battle';
+import { DIRS, EPS, MOVEMENT_PER_TILE, TERRAIN, dist, hasLineOfSight, key, passable, sideLine, teamSide, withinRange, type Point } from './grid';
 
 export interface AiAction {
   id: string;
@@ -251,6 +252,24 @@ function bestFrom(
   return best;
 }
 
+/**
+ * The best main action from `from` that aims at one of `aims` (tile keys), if any scores: e.g. a party member going
+ * for an enemy that's running away (the balance tools' Subjugation autopilot).
+ */
+export function bestActionOn(battle: Battle, u: Unit, from: Point, aims: Set<string>): AiAction | null {
+  let best: { action: AiAction; score: number } | null = null;
+  for (const id of battle.skillIds(u)) {
+    const skill = SKILLS[id];
+    if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || battle.apCost(u, skill) === 0 || skill.cone || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.shield) continue;
+    for (const aim of aimPoints(battle, u, skill, from)) {
+      if (!aims.has(key(aim.x, aim.y)) || !battle.canAim(u, skill, aim, from)) continue;
+      const score = scoreSkill(battle, u, skill, from, aim) - chargeRisk(battle, u, skill, from, aim);
+      if (score > 0 && (!best || score > best.score)) best = { action: { id, target: aim }, score };
+    }
+  }
+  return best?.action ?? null;
+}
+
 /** Best free action (e.g. Kick) from where the unit stands now. */
 export function bestFreeAction(battle: Battle, u: Unit): AiAction | null {
   if (!battle.canAct(u)) return null; // a turn-ending skill already ended the turn
@@ -287,8 +306,7 @@ function distanceField(battle: Battle, u: Unit): Map<string, number> {
   const queue: Point[] = [];
   let goals = battle.knownFoes(u).map((f) => f.at);
   if (goals.length === 0) {
-    const x = u.team === 'enemy' ? 1 : battle.map.width - 2;
-    goals = Array.from({ length: battle.map.height }, (_, y) => ({ x, y })).filter((p) => passable(battle.map, p.x, p.y));
+    goals = sideLine(battle.map, teamSide(battle.map, u.team === 'enemy' ? 'player' : 'enemy'), 1);
   }
   for (const g of goals) {
     if (d.has(key(g.x, g.y))) continue;
@@ -423,7 +441,7 @@ export function wantsToFlee(battle: Battle, u: Unit): boolean {
 
 /** Has this unit made it to the edge while fleeing? Then it escapes (see Battle.escape). */
 export function shouldEscape(battle: Battle, u: Unit): boolean {
-  return u.alive && wantsToFlee(battle, u) && battle.onEdge(u);
+  return u.alive && wantsToFlee(battle, u) && battle.canExitAt(u);
 }
 
 /**
@@ -455,7 +473,7 @@ function escapeField(battle: Battle, u: Unit): Map<string, number> {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const p = { x, y };
-      if (!battle.onEdge(p) || !passable(battle.map, x, y)) continue;
+      if (!battle.canExitAt(p) || !passable(battle.map, x, y)) continue;
       const exposed = foes.reduce((sum, f) => sum + Math.max(0, ESCAPE_FOE_RADIUS - dist(f, p)), 0);
       const c = exposed * 2 + nearFoe(p) * 2;
       cost.set(key(x, y), c);
@@ -497,7 +515,7 @@ function reachableTiles(battle: Battle, u: Unit): { reach: Map<string, ReachInfo
 export function shouldSurrender(battle: Battle, u: Unit): boolean {
   if (!u.alive || u.team !== 'enemy' || aiTypeOf(u) !== 'human' || !wantsToFlee(battle, u)) return false;
   const { reach, tiles } = reachableTiles(battle, u);
-  if (battle.canMove(u) && tiles.some((t) => battle.onEdge(t))) return false;
+  if (battle.canMove(u) && tiles.some((t) => battle.canExitAt(t))) return false;
   const threats = foeThreats(battle, u);
   const safest = Math.min(...tiles.map((t) => threatAt(battle, u, t, threats) + zoneHazard(battle, u, reach, t)));
   return safest >= u.hp;
@@ -589,6 +607,17 @@ function leavesOpponent(battle: Battle, u: Unit, opp: Unit, hit: number): boolea
  * others advance on the enemy.
  */
 export function planTurn(battle: Battle, u: Unit): AiPlan {
+  // Back at a post after falling back: it joins the group there, holding the post and fighting with them like any of
+  // them, and falls back again in turn if it loses half of what it has left.
+  if (u.fellBack && u.post && dist(u, u.post) <= DEFEND_LEASH + EPS) {
+    u.fellBack = false;
+    u.fallBackAt = u.hp * DEFEND_FALL_BACK;
+  }
+  // A defender badly hurt falls back to the next post (not again on the way there).
+  if (u.posture === 'defend' && !u.fellBack && u.fallbackPosts?.length && u.hp < (u.fallBackAt ?? u.stats.health * DEFEND_FALL_BACK)) {
+    u.post = u.fallbackPosts.shift();
+    u.fellBack = true;
+  }
   drawingFire.delete(u);
   const held = holdTurns.get(u);
   const plan = planMove(battle, u);
@@ -633,10 +662,12 @@ function boldChargeRisk(battle: Battle, u: Unit, plan: AiPlan): number {
 /** planTurn's plan, weighing enemy overwatch unless the unit is drawing the fire (see drawingFire). */
 function planMove(battle: Battle, u: Unit): AiPlan {
   const reach = reachFor(battle, u);
+  // A defender stays near its post (unless it's running for its life).
+  const leashed = defenderLeashed(battle, u) && !wantsToFlee(battle, u);
   const tiles = [...reach.keys()].map((k) => {
     const [x, y] = k.split(',').map(Number);
     return { x, y };
-  });
+  }).filter((t) => !leashed || withinLeash(u, t) || (t.x === u.x && t.y === u.y));
 
   const threats = foeThreats(battle, u);
   const care = caution(battle, u);
@@ -647,7 +678,7 @@ function planMove(battle: Battle, u: Unit): AiPlan {
   // the safest way out (see escapeField): toward an edge away from their foes, not just the nearest one.
   if (wantsToFlee(battle, u) && battle.canMove(u)) {
     const risk = (t: Point) => danger.get(key(t.x, t.y))! + hazard(t);
-    const exits = tiles.filter((t) => battle.onEdge(t));
+    const exits = tiles.filter((t) => battle.canExitAt(t));
     if (exits.length) return { moveTo: exits.reduce((a, b) => (risk(b) < risk(a) ? b : a)) };
     const field = escapeField(battle, u);
     // Taking a hit worth 10% of its Health is worth a tile of extra running.
@@ -655,8 +686,21 @@ function planMove(battle: Battle, u: Unit): AiPlan {
     return { moveTo: tiles.reduce((a, b) => (rank(b) < rank(a) ? b : a)) };
   }
 
+  // A raider with no one near heads for the village (and stays there to plunder), attacking on the way if it can.
+  if (raidsOn(battle, u)) {
+    if (battle.village.has(key(u.x, u.y))) return { moveTo: { x: u.x, y: u.y } };
+    const field = villageField(battle);
+    const rank = (t: Point) => (field.get(key(t.x, t.y)) ?? Infinity) + hazard(t) / (u.stats.health * 0.05);
+    return { moveTo: tiles.reduce((a, b) => (rank(b) < rank(a) ? b : a), { x: u.x, y: u.y } as Point) };
+  }
+
   const best = attackPlan(battle, u, tiles, reach, danger, care);
   if (best) return best.plan;
+
+  // A defender away from its post (it fell back, or was drawn off) heads back to it.
+  if (leashed && u.post && dist(u, u.post) > DEFEND_LEASH + EPS) {
+    return { moveTo: tiles.reduce((a, b) => (dist(b, u.post!) < dist(a, u.post!) ? b : a), { x: u.x, y: u.y } as Point) };
+  }
 
   // Badly hurt with nothing worth the risk: regroup with healthy allies, on the safest
   // tile available (ties: closer to an ally).
@@ -836,7 +880,154 @@ const MAX_HOLD_TURNS = 2;
  * Play one unit's whole turn (used by the tests and the simulator; the battle
  * scene runs the same steps with animations).
  */
+// ---- wandering ----------------------------------------------------------------------
+
+/** A wandering enemy walks this share of its Movement a turn. */
+export const WANDER_PACE = 0.5;
+/** Its next waypoint is a random tile within this many tiles of it. */
+const WANDER_RANGE = 6;
+
+/**
+ * Where a wandering enemy (posture 'wander') walks this turn: toward its waypoint, at WANDER_PACE of its Movement,
+ * picking a new random waypoint when it gets there or can't get closer. Null: it stays put. It still wakes the usual
+ * way (Battle.wakeEnemies), and then hunts.
+ */
+export function wanderStep(battle: Battle, u: Unit): Point | null {
+  if (!battle.canMove(u)) return null;
+  const reach = battle.reachable(u);
+  const budget = battle.stat(u, 'movement') * WANDER_PACE;
+  for (let tries = 0; tries < 3; tries++) {
+    if (!u.waypoint || dist(u, u.waypoint) < 1.5) u.waypoint = randomWaypoint(battle, u);
+    if (!u.waypoint) return null;
+    let best: Point | null = null;
+    let bestD = dist(u, u.waypoint) - 0.5;
+    for (const [k, info] of reach) {
+      if (info.cost > budget + EPS || info.hazards) continue;
+      const [x, y] = k.split(',').map(Number);
+      const other = battle.unitAt(x, y);
+      if (other && other !== u) continue;
+      const d = dist({ x, y }, u.waypoint);
+      if (d < bestD) {
+        best = { x, y };
+        bestD = d;
+      }
+    }
+    if (best) return best;
+    u.waypoint = undefined;
+  }
+  return null;
+}
+
+/** A wanderer in a group (Explore) picks waypoints within this many tiles of where its calm groupmates are. */
+const GROUP_TETHER = 3;
+
+function randomWaypoint(battle: Battle, u: Unit): Point | undefined {
+  // A group drifts together: stay near the middle of the groupmates still roaming (the group as a whole wanders,
+  // since each step moves the middle a little).
+  const mates = u.group === undefined ? [] : battle.living('enemy').filter((o) => o.group === u.group && isCalm(o));
+  const mid = mates.length > 1 ? { x: mates.reduce((a, o) => a + o.x, 0) / mates.length, y: mates.reduce((a, o) => a + o.y, 0) / mates.length } : null;
+  const tiles: Point[] = [];
+  for (let y = 0; y < battle.map.height; y++) {
+    for (let x = 0; x < battle.map.width; x++) {
+      const p = { x, y };
+      if (!passable(battle.map, x, y) || dist(u, p) > WANDER_RANGE || dist(u, p) < 2) continue;
+      if (mid && dist(mid, p) > GROUP_TETHER + Math.sqrt(mates.length)) continue;
+      tiles.push(p);
+    }
+  }
+  return tiles.length ? tiles[Math.floor(battle.rng() * tiles.length)] : undefined;
+}
+
+/**
+ * How far (tiles) a defender (posture 'defend') walks from its post while it's held there (see defenderLeashed). An
+ * attack that carries it forward (a charge or a leap) can take it further for a turn; it then heads back.
+ */
+export const DEFEND_LEASH = 3;
+/**
+ * Below this share of its Health, a defender falls back to the next post (if it has one) and joins the group there;
+ * there, below this share of the HP it arrived with, it falls back again.
+ */
+export const DEFEND_FALL_BACK = 0.5;
+
+/**
+ * Is a defender in contact with the party: it sees a party member with its own eyes (its Vision, line of sight, not
+ * Stealthed), or is engaged with one? What its allies see doesn't count.
+ */
+export function inContact(battle: Battle, u: Unit): boolean {
+  if (u.engagedWith) return true;
+  const vision = battle.stat(u, 'vision');
+  return battle.living().some((f) => f.team !== u.team && !battle.isStealthed(f)
+    && withinRange(dist(u, f), vision) && hasLineOfSight(battle.map, u, f));
+}
+
+/**
+ * Does a defender keep to its post this turn? Until it makes contact with the party it holds its post; in contact
+ * it leaves it and fights as usual; once it loses contact it goes back. One falling back keeps going to its new post
+ * even in contact; once there, it's one of that post's group, and goes by the same rules.
+ */
+export function defenderLeashed(battle: Battle, u: Unit): boolean {
+  return u.posture === 'defend' && !!u.post && (!!u.fellBack || !inContact(battle, u));
+}
+
+/**
+ * Can a defender end its move on `t`? Within DEFEND_LEASH of its post, or (when it's outside that, say it has just
+ * fallen back) no further from the post than it is now. Anyone else can go anywhere.
+ */
+export function withinLeash(u: Unit, t: Point): boolean {
+  if (u.posture !== 'defend' || !u.post) return true;
+  const d = dist(t, u.post);
+  return d <= DEFEND_LEASH + EPS || d <= dist(u, u.post) + EPS;
+}
+
+/** A raider (posture 'raid') fights as usual once a party member it knows of is within this many tiles. */
+export const RAID_ENGAGE = 3;
+
+/**
+ * Does a raider go for the village this turn (rather than fight)? Not when it's engaged, running for its life, or
+ * knows of a party member within RAID_ENGAGE tiles.
+ */
+export function raidsOn(battle: Battle, u: Unit): boolean {
+  if (u.posture !== 'raid' || !battle.village.size || u.engagedWith || wantsToFlee(battle, u)) return false;
+  if (battle.plundered >= 1 - EPS) return false; // nothing left to take: turn on the party
+  return !battle.knownFoes(u).some((f) => dist(f.at, u) <= RAID_ENGAGE + EPS);
+}
+
+/** Walking distance (tiles, ignoring units; a barricade counts as its Movement cost in tiles) to the village. */
+function villageField(battle: Battle): Map<string, number> {
+  const out = new Map<string, number>();
+  const open: { p: Point; c: number }[] = [];
+  for (const k of battle.village) {
+    out.set(k, 0);
+    const [x, y] = k.split(',').map(Number);
+    open.push({ p: { x, y }, c: 0 });
+  }
+  // Dijkstra outward from the village (the map is small: a sort per step is fine).
+  while (open.length) {
+    open.sort((a, b) => a.c - b.c);
+    const { p, c } = open.shift()!;
+    if (c > (out.get(key(p.x, p.y)) ?? Infinity)) continue;
+    for (const step of DIRS) {
+      const n = { x: p.x + step.x, y: p.y + step.y };
+      if (!passable(battle.map, n.x, n.y)) continue;
+      // Leaving tile p for the village side costs what p does to enter.
+      const nc = c + (TERRAIN[battle.map.tiles[p.y][p.x]].moveCost ?? MOVEMENT_PER_TILE) / MOVEMENT_PER_TILE;
+      if (nc < (out.get(key(n.x, n.y)) ?? Infinity)) {
+        out.set(key(n.x, n.y), nc);
+        open.push({ p: n, c: nc });
+      }
+    }
+  }
+  return out;
+}
+
 export function runAiTurn(battle: Battle, u: Unit): void {
+  // An idle camp waits until it's alerted (Battle.wakeEnemies); wanderers roam.
+  if (u.posture === 'idle' || u.posture === 'wander') {
+    const to = u.posture === 'wander' ? wanderStep(battle, u) : null;
+    if (to) battle.move(u, to);
+    if (u.alive && battle.canAct(u)) battle.wait(u);
+    return;
+  }
   if (shouldSurrender(battle, u)) {
     battle.surrender(u);
     return;

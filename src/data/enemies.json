@@ -1,15 +1,24 @@
 {
-  "_readme": "Enemy types. Each type always fights within its level range. A quest picks one type whose range contains its level as the main foe; types of the same ai category that fit join in. ai sets how the type fights: beast (acts alone, goes for the nearest target, flees when hurt), tribal (fights as a group in a loose formation, and the whole group may flee), human (fights tactically, flees from danger, surrenders when it can't escape; only humans can be taken prisoner) or evil (spirits and demons: no self-preservation, goes for kills). Past the highest range, the toughest types keep appearing at their top level. stats are at the type's lowest level; growthPerLevel is added per level above that, then growthFactor multiplies per level above it (attack compounds: 1.1 = +10% a level). Health grows like an Adventurer's (in proportion to 500 + 50 a level) and Defense and Resist in proportion to an Adventurer's (25 + 5 a level); attack grows by its factor, at most x1.25 a level, and where a type needs more its usual group grows (groupGrowth: more enemies a level) and then its penetration (pPenPct, up to 50%) (tools/balance rebalance). Resist matches each type's Defense. Stats left out (e.g. mana for monsters) are 0. skills: the first one is the basic attack (also used for opportunity attacks). skillsByLevel adds skills from that level up. Monster art is public/art/monsters/<type id>.svg, its art.kind in its art.color (regenerate it with node tools/generate-art.mjs after changing art.color). Humanoid types pick a body model from art.models (bandits have their own: b1-b4) and one of their loadouts: { name, weapon, armor (optional), skills }. Their gear doesn't change their stats (those are the type's alone): it gives them the weapon's attacks and skills (all of them, or only the basic attack with weaponSkillUse = basic), plus the loadout's skills. gearQuality is the quality of their gear: crude (Common with equipment.json enemyGear.commonChancePerLevel per level) or an enemy-only tier like goblin (Goblin-Made). threat is how much of the encounter budget one unit uses (the budget comes from the quest: guild.json quests.<rank>.encounter x the quest's threat, whatever the size of the party). questTitle names the quests where the type is the main foe.",
+  "_readme": "Enemy types. Each type always fights within its level range. A quest picks one type whose range contains its level as the main foe; types of the same ai category that fit join in. ai sets how the type fights: beast (acts alone, goes for the nearest target, flees when hurt), tribal (fights as a group in a loose formation, and the whole group may flee), human (fights tactically, flees from danger, surrenders when it can't escape; only humans can be taken prisoner) or evil (spirits and demons: no self-preservation, goes for kills). Past the highest range, the toughest types keep appearing at their top level. stats are at the type's lowest level; growthPerLevel is added per level above that, then growthFactor multiplies per level above it (attack compounds: 1.1 = +10% a level). Health grows like an Adventurer's (in proportion to 500 + 50 a level) and Defense and Resist in proportion to an Adventurer's (25 + 5 a level); attack grows by its factor, at most x1.25 a level, and where a type needs more its usual group grows (groupGrowth: more enemies a level) (tools/balance rebalance). Penetration follows one rule for all types (penetration below). Resist matches each type's Defense. Stats left out (e.g. mana for monsters) are 0. skills: the first one is the basic attack (also used for opportunity attacks). skillsByLevel adds skills from that level up. Monster art is public/art/monsters/<type id>.svg, its art.kind in its art.color (regenerate it with node tools/generate-art.mjs after changing art.color). Humanoid types pick a body model from art.models (bandits have their own: b1-b4) and one of their loadouts: { name, weapon, armor (optional), skills }. Their gear doesn't change their stats (those are the type's alone): it gives them the weapon's attacks and skills (all of them, or only the basic attack with weaponSkillUse = basic), plus the loadout's skills. gearQuality is the quality of their gear: crude (Common with equipment.json enemyGear.commonChancePerLevel per level) or an enemy-only tier like goblin (Goblin-Made). threat is how much of the encounter budget one unit uses (the budget comes from the quest: guild.json quests.<rank>.encounter x the quest's threat, whatever the size of the party). questTitle names the quests where the type is the main foe.",
   "unitTags": {
     "_comment": "Tags an enemy type can carry (its \"tags\" list). Some skills do more against a tag (Smite: double damage vs Evil). Shown on the unit in battle.",
     "evil": { "name": "Evil", "description": "Undead and demons. Holy skills such as Smite deal double damage to them." }
+  },
+  "penetration": {
+    "_comment": "Enemy penetration (P.Pen% and M.Pen%), the same rule for every type: 0% at fromLevel up to top% at toLevel in a straight line, times min(1, threat / fullThreat) so small, weak types (rats, goblins) get less than big ones. It's what makes late enemies cut through armor. tools/balance writes it into each type's stats (pPenPct and mPenPct at its lowest level, growthPerLevel after that); it isn't tuned per type.",
+    "top": 40,
+    "fromLevel": 1,
+    "toLevel": 25,
+    "fullThreat": 1.3
   },
   "encounter": {
     "maxEnemies": 24
   },
   "loot": {
-    "_comment": "What enemies drop when the party wins (from the Enemy Drops tab of the design sheet). Every type (humans too, killed or captured; their gear is never looted) drops its trophy (turned in at the city gate) and its junk item (sold at the marketplace): a trophy is worth (strength per enemy)^exponent / divisor gold, rounded up, strength per enemy being the type's usual group's strength over its enemies at the enemy's level (board.ts typeStrengthPerUnit); junk the same, but at least junkMin (it takes a trip to the marketplace to sell). Evil types never flee, so they always drop: their trophy and junk are worth evilShare of that. A prisoner's bounty is bountyTrophies x the trophy of its type and level. A junk name with {weapon} is the enemy's own weapon (Goblin {weapon} = Goblin Spear). A failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off.",
-    "value": { "exponent": 0.8, "divisor": 3, "junkMin": 5, "evilShare": 0.75, "bountyTrophies": 2 }
+    "_comment": "What enemies are worth when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off), by their AI type. The base is (strength per enemy)^exponent / divisor, strength per enemy being the type's usual group's strength over its enemies at the enemy's level (board.ts typeStrengthPerUnit). Tribal enemies drop a trophy (turned in at the city gate for its gold), worth trophyFactor x the base, rounded up. Wildlife drops a material (sold at the marketplace), worth materialFactor x that trophy + materialBonus, rounded up (the extra pays for the trip to the marketplace). Evil enemies drop a crystal, used on a member for crystalTrophies x that trophy in XP. Humans drop nothing (their gear is never looted): they're only worth taking prisoner, for a bounty by their wanted level (see wanted). A name with {weapon} is the enemy's own weapon.",
+    "value": { "exponent": 0.8, "divisor": 3, "trophyFactor": 2, "materialFactor": 1.2, "materialBonus": 2, "crystalTrophies": 1 },
+    "_wanted": "Humans who surrender are taken prisoner, each with a wanted level from 1 to levels: their bounty at the city gate is the trophy their type and level would be x wanted^exponent. Each wanted level is less likely than the one below by the same factor, worked out so that the average bounty is meanTrophies trophies (for 5 levels, ^1.5 and 2.5: about 57%, 25%, 11%, 5% and 2%). Only prisoners of wanted level slaveFrom and up may be registered as the party's slave; those the party turns in instead are sold at the slave market.",
+    "wanted": { "levels": 5, "exponent": 1.5, "meanTrophies": 2.5, "slaveFrom": 3 }
   },
   "enemies": {
     "rat": {
@@ -19,7 +28,7 @@
         3
       ],
       "threat": 0.5,
-      "power": 0.973,
+      "power": 1.038,
       "group": 2,
       "groupGrowth": 1.25,
       "art": {
@@ -27,9 +36,9 @@
         "color": "#8a7a70"
       },
       "stats": {
-        "health": 285,
+        "health": 239,
         "mana": 0,
-        "pAtk": 75,
+        "pAtk": 83,
         "mAtk": 0,
         "defense": 20,
         "resist": 20,
@@ -41,10 +50,11 @@
         "mPenPct": 0
       },
       "growthPerLevel": {
-        "health": 28.5,
+        "health": 23.9,
         "defense": 4,
         "resist": 4,
-        "pPenPct": 14.7
+        "pPenPct": 0.64,
+        "mPenPct": 0.64
       },
       "growthFactor": {
         "pAtk": 1.25
@@ -54,10 +64,7 @@
       ],
       "ai": "beast",
       "questTitle": "Rat Infestation",
-      "drops": {
-        "trophy": "Rat Tail",
-        "junk": "Mangy Rat Pelt"
-      }
+      "drops": {"material": "Mangy Rat Pelt"}
     },
     "slime": {
       "name": "Green Slime",
@@ -66,35 +73,37 @@
         4
       ],
       "threat": 0.6,
-      "power": 0.803,
+      "power": 0.812,
       "group": 3.75,
-      "groupGrowth": 1.113,
+      "groupGrowth": 1.106,
       "art": {
         "kind": "slime",
         "color": "#5fcf6a"
       },
       "stats": {
-        "health": 213,
+        "health": 217,
         "mana": 0,
-        "pAtk": 137,
-        "mAtk": 137,
+        "pAtk": 126,
+        "mAtk": 126,
         "defense": 48,
         "resist": 48,
         "movement": 12,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 1,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 1
       },
       "growthPerLevel": {
-        "health": 19.4,
+        "health": 19.7,
         "defense": 8,
-        "resist": 8
+        "resist": 8,
+        "pPenPct": 0.77,
+        "mPenPct": 0.77
       },
       "growthFactor": {
-        "pAtk": 1.18,
-        "mAtk": 1.18
+        "pAtk": 1.241,
+        "mAtk": 1.241
       },
       "skills": [
         "slam"
@@ -106,10 +115,7 @@
       },
       "ai": "beast",
       "questTitle": "Slime Outbreak",
-      "drops": {
-        "trophy": "Slime Core",
-        "junk": "Slime Gel"
-      }
+      "drops": {"material": "Slime Gel"}
     },
     "wolf": {
       "name": "Grey Wolf",
@@ -118,34 +124,36 @@
         4
       ],
       "threat": 1,
-      "power": 1.002,
+      "power": 1.048,
       "group": 3,
-      "groupGrowth": 1.128,
+      "groupGrowth": 1.143,
       "art": {
         "kind": "wolf",
         "color": "#7f8ea3"
       },
       "stats": {
-        "health": 769,
+        "health": 638,
         "mana": 0,
-        "pAtk": 93,
+        "pAtk": 98,
         "mAtk": 0,
         "defense": 40,
         "resist": 40,
         "movement": 24,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 1,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 1
       },
       "growthPerLevel": {
-        "health": 69.9,
+        "health": 58,
         "defense": 6.67,
-        "resist": 6.67
+        "resist": 6.67,
+        "pPenPct": 1.28,
+        "mPenPct": 1.28
       },
       "growthFactor": {
-        "pAtk": 1.238
+        "pAtk": 1.236
       },
       "skills": [
         "bite",
@@ -158,19 +166,16 @@
       },
       "ai": "beast",
       "questTitle": "Wolf Pack",
-      "drops": {
-        "trophy": "Wolf Fang",
-        "junk": "Wolf Pelt"
-      }
+      "drops": {"material": "Wolf Pelt"}
     },
     "bandit": {
       "name": "Bandit",
       "levels": [
         3,
-        5
+        11
       ],
       "threat": 1.3,
-      "power": 1.054,
+      "power": 1.049,
       "group": 3.9,
       "groupGrowth": 1.057,
       "art": {
@@ -227,41 +232,42 @@
         }
       ],
       "stats": {
-        "health": 681,
+        "health": 847,
         "mana": 260,
-        "pAtk": 137,
-        "mAtk": 108,
+        "pAtk": 119,
+        "mAtk": 94,
         "defense": 60,
         "resist": 60,
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 3,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 3
       },
       "growthPerLevel": {
-        "health": 56.8,
+        "health": 70.6,
         "defense": 8.57,
-        "resist": 8.57
+        "resist": 8.57,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
-        "pAtk": 1.229,
-        "mAtk": 1.229
+        "pAtk": 1.198,
+        "mAtk": 1.198
       },
       "weaponSkillUse": "basic",
       "skills": [],
       "skillsByLevel": {
         "5": [
           "kick"
+        ],
+        "8": [
+          "double_strike"
         ]
       },
       "ai": "human",
-      "questTitle": "Bandit Bounty",
-      "drops": {
-        "trophy": "Bandit Mask",
-        "junk": "Stolen Trinkets"
-      }
+      "questTitle": "Bandit Bounty"
     },
     "goblin": {
       "name": "Goblin",
@@ -271,9 +277,9 @@
         5
       ],
       "threat": 0.6,
-      "power": 0.951,
+      "power": 0.92,
       "group": 4.688,
-      "groupGrowth": 1.112,
+      "groupGrowth": 1.095,
       "art": {
         "kind": "human",
         "models": [
@@ -305,27 +311,29 @@
       ],
       "gearQuality": "goblin",
       "stats": {
-        "health": 192,
+        "health": 184,
         "mana": 240,
-        "pAtk": 126,
-        "mAtk": 78,
+        "pAtk": 140,
+        "mAtk": 87,
         "defense": 50,
         "resist": 50,
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 2,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 2
       },
       "growthPerLevel": {
-        "health": 16,
+        "health": 15.4,
         "defense": 7.14,
-        "resist": 7.14
+        "resist": 7.14,
+        "pPenPct": 0.77,
+        "mPenPct": 0.77
       },
       "growthFactor": {
-        "pAtk": 1.172,
-        "mAtk": 1.172
+        "pAtk": 1.228,
+        "mAtk": 1.228
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -335,10 +343,7 @@
         ]
       },
       "questTitle": "Goblin Raiders",
-      "drops": {
-        "trophy": "Goblin Ear",
-        "junk": "Goblin {weapon}"
-      }
+      "drops": {"trophy": "Goblin Ear"}
     },
     "spider": {
       "name": "Giant Spider",
@@ -348,45 +353,43 @@
         7
       ],
       "threat": 0.8,
-      "power": 1.389,
+      "power": 1.328,
       "group": 4,
-      "groupGrowth": 1.188,
+      "groupGrowth": 1.18,
       "art": {
         "kind": "spider",
         "color": "#5a4a6a"
       },
       "stats": {
-        "health": 464,
+        "health": 430,
         "mana": 0,
-        "pAtk": 81,
+        "pAtk": 97,
         "mAtk": 0,
         "defense": 42,
         "resist": 42,
         "movement": 20,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 3,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 3
       },
       "growthPerLevel": {
-        "health": 35.7,
+        "health": 33.1,
         "defense": 5.25,
         "resist": 5.25,
-        "pPenPct": 2.2
+        "pPenPct": 1.03,
+        "mPenPct": 1.03
       },
       "growthFactor": {
-        "pAtk": 1.18
+        "pAtk": 1.207
       },
       "skills": [
         "poison_bite",
         "web"
       ],
       "questTitle": "Spider Nest",
-      "drops": {
-        "trophy": "Spider Fang",
-        "junk": "Spider Silk"
-      }
+      "drops": {"material": "Spider Silk"}
     },
     "skeleton": {
       "name": "Skeleton",
@@ -397,9 +400,9 @@
         8
       ],
       "threat": 0.8,
-      "power": 0.908,
+      "power": 0.919,
       "group": 4.8,
-      "groupGrowth": 1.19,
+      "groupGrowth": 1.188,
       "art": {
         "kind": "human",
         "models": [
@@ -429,35 +432,34 @@
       ],
       "gearQuality": "rusted",
       "stats": {
-        "health": 418,
+        "health": 382,
         "mana": 300,
-        "pAtk": 209,
+        "pAtk": 232,
         "mAtk": 70,
         "defense": 52,
         "resist": 52,
         "movement": 14,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 4,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 4
       },
       "growthPerLevel": {
-        "health": 29.9,
+        "health": 27.3,
         "defense": 5.78,
         "resist": 5.78,
+        "pPenPct": 1.03,
+        "mPenPct": 1.03,
         "mAtk": 5
       },
       "growthFactor": {
-        "pAtk": 1.211
+        "pAtk": 1.201
       },
       "weaponSkillUse": "basic",
       "skills": [],
       "questTitle": "Restless Dead",
-      "drops": {
-        "trophy": "Skeleton Skull",
-        "junk": "Rusted {weapon}"
-      }
+      "drops": {"crystal": "Bone Crystal"}
     },
     "orc": {
       "name": "Orc",
@@ -467,9 +469,9 @@
         10
       ],
       "threat": 1.1,
-      "power": 0.843,
+      "power": 0.876,
       "group": 5.5,
-      "groupGrowth": 1.057,
+      "groupGrowth": 1.034,
       "art": {
         "kind": "human",
         "models": [
@@ -495,27 +497,29 @@
       ],
       "gearQuality": "orc",
       "stats": {
-        "health": 1052,
+        "health": 1005,
         "mana": 320,
-        "pAtk": 354,
+        "pAtk": 366,
         "mAtk": 96,
         "defense": 72,
         "resist": 72,
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 8,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 8
       },
       "growthPerLevel": {
-        "health": 65.8,
+        "health": 62.8,
         "defense": 6.55,
         "resist": 6.55,
+        "pPenPct": 1.41,
+        "mPenPct": 1.41,
         "mAtk": 6
       },
       "growthFactor": {
-        "pAtk": 1.189
+        "pAtk": 1.173
       },
       "weaponSkillUse": "basic",
       "skills": [],
@@ -525,100 +529,7 @@
         ]
       },
       "questTitle": "Orc Warband",
-      "drops": {
-        "trophy": "Orc Tusk",
-        "junk": "Orc {weapon}"
-      }
-    },
-    "sellsword": {
-      "name": "Sellsword",
-      "ai": "human",
-      "levels": [
-        8,
-        12
-      ],
-      "threat": 1.4,
-      "power": 1.021,
-      "group": 5.6,
-      "groupGrowth": 1.054,
-      "art": {
-        "kind": "human"
-      },
-      "loadouts": [
-        {
-          "name": "Sellsword",
-          "weight": 2,
-          "weapon": "sword_shield",
-          "armor": "mail",
-          "skills": [
-            "kick"
-          ]
-        },
-        {
-          "name": "Sellsword Lancer",
-          "weight": 2,
-          "weapon": "spear",
-          "armor": "mail",
-          "skills": [
-            "charge"
-          ]
-        },
-        {
-          "name": "Sellsword Archer",
-          "weight": 1,
-          "weapon": "longbow",
-          "armor": "leather",
-          "skills": [
-            "execute"
-          ]
-        },
-        {
-          "name": "Hedge Mage",
-          "weight": 1,
-          "weapon": "staff",
-          "skills": [
-            "fireball",
-            "heal"
-          ]
-        },
-        {
-          "name": "Sellsword Duelist",
-          "weight": 2,
-          "weapon": "twin_daggers",
-          "armor": "leather",
-          "skills": []
-        }
-      ],
-      "stats": {
-        "health": 1200,
-        "mana": 340,
-        "pAtk": 424,
-        "mAtk": 407,
-        "defense": 85,
-        "resist": 85,
-        "movement": 16,
-        "vision": 6,
-        "pPen": 0,
-        "pPenPct": 0,
-        "mPen": 0,
-        "mPenPct": 0
-      },
-      "growthPerLevel": {
-        "health": 70.6,
-        "defense": 7.08,
-        "resist": 7.08
-      },
-      "growthFactor": {
-        "pAtk": 1.159,
-        "mAtk": 1.159
-      },
-      "weaponSkillUse": "all",
-      "skills": [],
-      "questTitle": "Rogue Mercenaries",
-      "drops": {
-        "trophy": "Company Badge",
-        "junk": "Worn Boots"
-      }
+      "drops": {"trophy": "Orc Tusk"}
     },
     "bear": {
       "name": "Cave Bear",
@@ -628,31 +539,33 @@
         13
       ],
       "threat": 1.4,
-      "power": 0.815,
+      "power": 0.825,
       "group": 5.6,
-      "groupGrowth": 1.079,
+      "groupGrowth": 1.073,
       "art": {
         "kind": "bear",
         "color": "#7a5a42"
       },
       "stats": {
-        "health": 2328,
+        "health": 2006,
         "mana": 0,
-        "pAtk": 481,
+        "pAtk": 513,
         "mAtk": 0,
         "defense": 81,
         "resist": 81,
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 13,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 13
       },
       "growthPerLevel": {
-        "health": 129.3,
+        "health": 111.4,
         "defense": 6.23,
-        "resist": 6.23
+        "resist": 6.23,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
         "pAtk": 1.157
@@ -667,10 +580,57 @@
         ]
       },
       "questTitle": "Cave Bear Attacks",
-      "drops": {
-        "trophy": "Bear Claw",
-        "junk": "Bear Pelt"
-      }
+      "drops": {"material": "Bear Pelt"}
+    },
+    "ogre": {
+      "name": "Ogre",
+      "ai": "tribal",
+      "levels": [
+        11,
+        15
+      ],
+      "threat": 1.5,
+      "power": 0.924,
+      "group": 6,
+      "art": {
+        "kind": "troll",
+        "color": "#9a7a52"
+      },
+      "stats": {
+        "health": 2806,
+        "mana": 0,
+        "pAtk": 613,
+        "mAtk": 0,
+        "defense": 90,
+        "resist": 90,
+        "movement": 16,
+        "vision": 6,
+        "pPen": 0,
+        "pPenPct": 17,
+        "mPen": 0,
+        "mPenPct": 17
+      },
+      "growthPerLevel": {
+        "health": 140.3,
+        "defense": 6,
+        "resist": 6,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
+      },
+      "growthFactor": {
+        "pAtk": 1.172
+      },
+      "skills": [
+        "club",
+        "cleave"
+      ],
+      "skillsByLevel": {
+        "13": [
+          "war_cry"
+        ]
+      },
+      "questTitle": "Ogre Raiders",
+      "drops": {"trophy": "Ogre Tusk"}
     },
     "wraith": {
       "name": "Wraith",
@@ -681,35 +641,37 @@
         14
       ],
       "threat": 1.1,
-      "power": 1.205,
+      "power": 1.239,
       "group": 6.6,
-      "groupGrowth": 1.069,
+      "groupGrowth": 1.08,
       "art": {
         "kind": "wraith",
         "color": "#6a7a9a"
       },
       "stats": {
-        "health": 1669,
+        "health": 1540,
         "mana": 0,
-        "pAtk": 122,
-        "mAtk": 299,
+        "pAtk": 108,
+        "mAtk": 265,
         "defense": 57,
         "resist": 57,
         "movement": 20,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 13,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 13
       },
       "growthPerLevel": {
-        "health": 87.9,
+        "health": 81,
         "defense": 4.07,
-        "resist": 4.07
+        "resist": 4.07,
+        "pPenPct": 1.41,
+        "mPenPct": 1.41
       },
       "growthFactor": {
-        "pAtk": 1.154,
-        "mAtk": 1.154
+        "pAtk": 1.158,
+        "mAtk": 1.158
       },
       "skills": [
         "spectral_touch",
@@ -717,10 +679,7 @@
         "wail"
       ],
       "questTitle": "Haunting",
-      "drops": {
-        "trophy": "Ectoplasm",
-        "junk": "Grave Shroud"
-      }
+      "drops": {"crystal": "Spectral Crystal"}
     },
     "troll": {
       "name": "Troll",
@@ -730,34 +689,36 @@
         18
       ],
       "threat": 1.6,
-      "power": 1.008,
+      "power": 1.001,
       "group": 6.4,
       "art": {
         "kind": "troll",
         "color": "#6a8a6a"
       },
       "stats": {
-        "health": 3956,
+        "health": 3730,
         "mana": 0,
-        "pAtk": 730,
+        "pAtk": 643,
         "mAtk": 110,
         "defense": 99,
         "resist": 99,
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 20,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 20
       },
       "growthPerLevel": {
-        "health": 179.8,
+        "health": 169.5,
         "defense": 5.82,
         "resist": 5.82,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67,
         "mAtk": 5
       },
       "growthFactor": {
-        "pAtk": 1.103
+        "pAtk": 1.12
       },
       "skills": [
         "club",
@@ -765,104 +726,7 @@
         "regenerate"
       ],
       "questTitle": "Troll Trouble",
-      "drops": {
-        "trophy": "Troll Tooth",
-        "junk": "Troll Hide"
-      }
-    },
-    "renegade": {
-      "name": "Renegade",
-      "ai": "human",
-      "levels": [
-        14,
-        19
-      ],
-      "threat": 1.8,
-      "power": 1.194,
-      "group": 7.2,
-      "art": {
-        "kind": "human"
-      },
-      "loadouts": [
-        {
-          "name": "Renegade Knight",
-          "weight": 2,
-          "weapon": "mace_shield",
-          "armor": "plate",
-          "skills": [
-            "kick",
-            "double_strike"
-          ]
-        },
-        {
-          "name": "Renegade Lancer",
-          "weight": 2,
-          "weapon": "spear",
-          "armor": "mail",
-          "skills": [
-            "charge"
-          ]
-        },
-        {
-          "name": "Renegade Ranger",
-          "weight": 1,
-          "weapon": "longbow",
-          "armor": "leather",
-          "skills": [
-            "execute",
-            "double_strike"
-          ]
-        },
-        {
-          "name": "Renegade Sorcerer",
-          "weight": 1,
-          "weapon": "crystal",
-          "skills": [
-            "fireball",
-            "freeze",
-            "heal"
-          ]
-        },
-        {
-          "name": "Renegade Champion",
-          "weight": 2,
-          "weapon": "greatsword",
-          "armor": "plate",
-          "skills": [
-            "kick"
-          ]
-        }
-      ],
-      "stats": {
-        "health": 2654,
-        "mana": 460,
-        "pAtk": 835,
-        "mAtk": 835,
-        "defense": 115,
-        "resist": 115,
-        "movement": 16,
-        "vision": 6,
-        "pPen": 0,
-        "pPenPct": 0,
-        "mPen": 0,
-        "mPenPct": 0
-      },
-      "growthPerLevel": {
-        "health": 115.4,
-        "defense": 6.39,
-        "resist": 6.39
-      },
-      "growthFactor": {
-        "pAtk": 1.09,
-        "mAtk": 1.09
-      },
-      "weaponSkillUse": "all",
-      "skills": [],
-      "questTitle": "Renegade Knights",
-      "drops": {
-        "trophy": "Renegade Crest",
-        "junk": "Signet Ring"
-      }
+      "drops": {"trophy": "Troll Tooth"}
     },
     "wyvern": {
       "name": "Wyvern",
@@ -872,34 +736,36 @@
         20
       ],
       "threat": 1.5,
-      "power": 0.953,
+      "power": 0.979,
       "group": 7.5,
       "art": {
         "kind": "wyvern",
         "color": "#4f7a6a"
       },
       "stats": {
-        "health": 4887,
+        "health": 4340,
         "mana": 0,
-        "pAtk": 615,
+        "pAtk": 545,
         "mAtk": 240,
         "defense": 108,
         "resist": 108,
         "movement": 24,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 23,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 23
       },
       "growthPerLevel": {
-        "health": 203.6,
+        "health": 180.8,
         "defense": 5.68,
         "resist": 5.68,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67,
         "mAtk": 10
       },
       "growthFactor": {
-        "pAtk": 1.098
+        "pAtk": 1.082
       },
       "skills": [
         "wyvern_bite",
@@ -907,10 +773,7 @@
         "tail_sting"
       ],
       "questTitle": "Wyvern Hunt",
-      "drops": {
-        "trophy": "Wyvern Stinger",
-        "junk": "Wyvern Scale"
-      }
+      "drops": {"material": "Wyvern Scale"}
     },
     "demon": {
       "name": "Demon",
@@ -921,34 +784,36 @@
         21
       ],
       "threat": 2,
-      "power": 1.189,
+      "power": 1.149,
       "group": 8,
       "art": {
         "kind": "demon",
         "color": "#a83a32"
       },
       "stats": {
-        "health": 3916,
+        "health": 4103,
         "mana": 0,
-        "pAtk": 733,
-        "mAtk": 711,
+        "pAtk": 599,
+        "mAtk": 580,
         "defense": 125,
         "resist": 125,
         "movement": 20,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 25,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 25
       },
       "growthPerLevel": {
-        "health": 156.6,
+        "health": 164.1,
         "defense": 6.25,
-        "resist": 6.25
+        "resist": 6.25,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
-        "pAtk": 1.097,
-        "mAtk": 1.097
+        "pAtk": 1.098,
+        "mAtk": 1.098
       },
       "skills": [
         "demon_claw",
@@ -956,10 +821,7 @@
         "infernal_leap"
       ],
       "questTitle": "Demonic Incursion",
-      "drops": {
-        "trophy": "Demon Horn",
-        "junk": "Brimstone Shard"
-      }
+      "drops": {"crystal": "Brimstone Crystal"}
     },
     "hobgoblin": {
       "name": "Hobgoblin",
@@ -969,9 +831,9 @@
         8
       ],
       "threat": 0.9,
-      "power": 0.934,
+      "power": 0.956,
       "group": 4.5,
-      "groupGrowth": 1.16,
+      "groupGrowth": 1.163,
       "art": {
         "kind": "human",
         "models": [
@@ -980,26 +842,28 @@
         ]
       },
       "stats": {
-        "health": 609,
+        "health": 576,
         "mana": 300,
-        "pAtk": 186,
+        "pAtk": 184,
         "mAtk": 19,
         "defense": 58,
         "resist": 58,
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 5,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 5
       },
       "growthPerLevel": {
-        "health": 43.5,
+        "health": 41.1,
         "defense": 6.44,
-        "resist": 6.44
+        "resist": 6.44,
+        "pPenPct": 1.15,
+        "mPenPct": 1.15
       },
       "growthFactor": {
-        "pAtk": 1.199
+        "pAtk": 1.209
       },
       "loadouts": [
         {
@@ -1031,10 +895,7 @@
       "weaponSkillUse": "basic",
       "skills": [],
       "questTitle": "Hobgoblin Warband",
-      "drops": {
-        "trophy": "Hobgoblin Tusk",
-        "junk": "Hobgoblin {weapon}"
-      }
+      "drops": {"trophy": "Hobgoblin Tusk"}
     },
     "dire_wolf": {
       "name": "Dire Wolf",
@@ -1044,34 +905,36 @@
         9
       ],
       "threat": 1.1,
-      "power": 0.909,
+      "power": 0.956,
       "group": 4.4,
-      "groupGrowth": 1.132,
+      "groupGrowth": 1.12,
       "art": {
         "kind": "wolf",
         "color": "#4a4650"
       },
       "stats": {
-        "health": 1285,
+        "health": 1282,
         "mana": 0,
-        "pAtk": 216,
+        "pAtk": 196,
         "mAtk": 0,
         "defense": 64,
         "resist": 64,
         "movement": 24,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 7,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 7
       },
       "growthPerLevel": {
-        "health": 85.7,
+        "health": 85.5,
         "defense": 6.4,
-        "resist": 6.4
+        "resist": 6.4,
+        "pPenPct": 1.41,
+        "mPenPct": 1.41
       },
       "growthFactor": {
-        "pAtk": 1.19
+        "pAtk": 1.196
       },
       "skills": [
         "bite",
@@ -1083,10 +946,7 @@
         ]
       },
       "questTitle": "Dire Wolf Pack",
-      "drops": {
-        "trophy": "Dire Wolf Fang",
-        "junk": "Dire Wolf Pelt"
-      }
+      "drops": {"material": "Dire Wolf Pelt"}
     },
     "death_knight": {
       "name": "Death Knight",
@@ -1097,7 +957,7 @@
         25
       ],
       "threat": 1.5,
-      "power": 1.177,
+      "power": 1.173,
       "group": 9,
       "art": {
         "kind": "human",
@@ -1106,26 +966,28 @@
         ]
       },
       "stats": {
-        "health": 3191,
+        "health": 3589,
         "mana": 300,
-        "pAtk": 896,
+        "pAtk": 592,
         "mAtk": 431,
         "defense": 115,
         "resist": 115,
         "movement": 16,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 30,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 30
       },
       "growthPerLevel": {
-        "health": 113.9,
+        "health": 128.2,
         "defense": 5,
-        "resist": 5
+        "resist": 5,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
-        "pAtk": 1.061
+        "pAtk": 1.062
       },
       "loadouts": [
         {
@@ -1163,10 +1025,7 @@
       "weaponSkillUse": "all",
       "skills": [],
       "questTitle": "The Black Legion",
-      "drops": {
-        "trophy": "Black Sigil",
-        "junk": "Blackened {weapon}"
-      }
+      "drops": {"crystal": "Black Crystal"}
     },
     "banshee": {
       "name": "Banshee",
@@ -1177,34 +1036,36 @@
         25
       ],
       "threat": 1.3,
-      "power": 1.169,
+      "power": 1.132,
       "group": 9.1,
       "art": {
         "kind": "wraith",
         "color": "#9aa6b8"
       },
       "stats": {
-        "health": 2781,
+        "health": 2955,
         "mana": 0,
-        "pAtk": 349,
-        "mAtk": 849,
+        "pAtk": 261,
+        "mAtk": 635,
         "defense": 125,
         "resist": 125,
         "movement": 20,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 32,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 32
       },
       "growthPerLevel": {
-        "health": 95.9,
+        "health": 101.9,
         "defense": 5.21,
-        "resist": 5.21
+        "resist": 5.21,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
-        "pAtk": 1.056,
-        "mAtk": 1.056
+        "pAtk": 1.048,
+        "mAtk": 1.048
       },
       "skills": [
         "spectral_touch",
@@ -1212,10 +1073,7 @@
         "wail"
       ],
       "questTitle": "Wailing Dead",
-      "drops": {
-        "trophy": "Banshee Veil",
-        "junk": "Tarnished Locket"
-      }
+      "drops": {"crystal": "Wailing Crystal"}
     },
     "fire_drake": {
       "name": "Fire Drake",
@@ -1225,34 +1083,36 @@
         25
       ],
       "threat": 1.6,
-      "power": 0.87,
+      "power": 0.88,
       "group": 9.6,
       "art": {
         "kind": "wyvern",
         "color": "#9a4030"
       },
       "stats": {
-        "health": 4548,
+        "health": 4721,
         "mana": 0,
-        "pAtk": 1147,
-        "mAtk": 253,
+        "pAtk": 784,
+        "mAtk": 173,
         "defense": 151,
         "resist": 151,
         "movement": 24,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 33,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 33
       },
       "growthPerLevel": {
-        "health": 151.6,
+        "health": 157.4,
         "defense": 6.04,
-        "resist": 6.04
+        "resist": 6.04,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
-        "pAtk": 1.048,
-        "mAtk": 1.048
+        "pAtk": 1.044,
+        "mAtk": 1.044
       },
       "skills": [
         "wyvern_bite",
@@ -1260,10 +1120,7 @@
         "hellfire"
       ],
       "questTitle": "Drake Nest",
-      "drops": {
-        "trophy": "Drake Heart",
-        "junk": "Drake Scale"
-      }
+      "drops": {"material": "Drake Scale"}
     },
     "pit_fiend": {
       "name": "Pit Fiend",
@@ -1274,34 +1131,36 @@
         25
       ],
       "threat": 2,
-      "power": 1.181,
+      "power": 1.102,
       "group": 10,
       "art": {
         "kind": "demon",
         "color": "#5a2a3a"
       },
       "stats": {
-        "health": 3585,
+        "health": 4125,
         "mana": 0,
-        "pAtk": 1032,
-        "mAtk": 1003,
+        "pAtk": 721,
+        "mAtk": 702,
         "defense": 175,
         "resist": 175,
         "movement": 20,
         "vision": 6,
         "pPen": 0,
-        "pPenPct": 0,
+        "pPenPct": 35,
         "mPen": 0,
-        "mPenPct": 0
+        "mPenPct": 35
       },
       "growthPerLevel": {
-        "health": 115.6,
+        "health": 133.1,
         "defense": 6.73,
-        "resist": 6.73
+        "resist": 6.73,
+        "pPenPct": 1.67,
+        "mPenPct": 1.67
       },
       "growthFactor": {
-        "pAtk": 1.049,
-        "mAtk": 1.049
+        "pAtk": 1.052,
+        "mAtk": 1.052
       },
       "skills": [
         "demon_claw",
@@ -1309,10 +1168,7 @@
         "infernal_leap"
       ],
       "questTitle": "Gates of the Pit",
-      "drops": {
-        "trophy": "Fiend Horn",
-        "junk": "Cinder Chain"
-      }
+      "drops": {"crystal": "Cinder Crystal"}
     }
   }
 }

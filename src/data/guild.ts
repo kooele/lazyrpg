@@ -1,6 +1,6 @@
 // Loads src/data/guild.json (management and simulation numbers) and checks every field.
 import raw from './guild.json';
-import { RANKS, type Rank } from './types';
+import { QUEST_TYPES, RANKS, type QuestType, type Rank } from './types';
 
 export interface QuestTier {
   /** Enemy level range. */
@@ -40,7 +40,7 @@ export interface WealthTier {
   below: number;
   /** What they eat and where they sleep while in the guild hall (paid from their wealth). */
   food: FoodTier;
-  lodging: 'outside' | InnTier;
+  lodging: 'stables' | InnTier;
   /** Multiplies what they ask in a contract negotiation. */
   demand: number;
 }
@@ -56,12 +56,12 @@ export interface InnConfig {
   drinksMorale: number;
 }
 
-/** Where a member spends a night: an inn, a residence (by ring), the stables ('outside', kept for saves), or on the road during a quest. */
-export type Lodging = InnTier | Ring | 'outside' | 'road';
+/** Where a member spends a night: an inn, a residence (by ring), the stables, or on the road during a quest. */
+export type Lodging = InnTier | Ring | 'stables' | 'road';
 /** A night in the city (not on the road). */
 export type CityLodging = Exclude<Lodging, 'road'>;
 /** Night quality (for adventurers' expectations): the stables 0, then each inn or residence 1-3. */
-export const LODGING_QUALITY: Record<CityLodging, number> = { outside: 0, standard: 1, outer: 1, highEnd: 2, middle: 2, luxury: 3, inner: 3 };
+export const LODGING_QUALITY: Record<CityLodging, number> = { stables: 0, standard: 1, outer: 1, highEnd: 2, middle: 2, luxury: 3, inner: 3 };
 export const isResidence = (l: Lodging): l is Ring => (RINGS as readonly string[]).includes(l);
 
 /** Food tiers, worst first: a tier's quality is its index (poor 0 ... luxury 3), compared like lodging quality. */
@@ -83,6 +83,30 @@ export interface ChurchConfig {
 export type Activity = 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace';
 export const ACTIVITIES: readonly Activity[] = ['dayOff', 'recover', 'training', 'oddJobs', 'marketplace'];
 
+/** How a Collect Resources item is drawn on the map. */
+export const RESOURCE_LOOKS = ['herb', 'mushroom', 'ore', 'logs', 'crystal', 'roots', 'crate', 'sack'] as const;
+export type ResourceLook = (typeof RESOURCE_LOOKS)[number];
+
+/** A resource a Collect Resources quest asks for (questTypes.collect.resources in guild.json). */
+export interface ResourceDef {
+  id: string;
+  /** On the quest card: "Gather Herbs at Mill Road". */
+  name: string;
+  /** One item of it, singular: "Herb Bundle". */
+  item: string;
+  look: ResourceLook;
+}
+
+export interface CollectConfig {
+  /** The map's size (square). */
+  mapSize: number;
+  /** Items on the map. */
+  onMap: number;
+  /** An extra item's worth, as a share of the quest's full reward per item it needs. */
+  extraValue: number;
+  resources: Record<string, ResourceDef>;
+}
+
 export interface GuildConfig {
   city: string;
   startingGold: number;
@@ -100,6 +124,29 @@ export interface GuildConfig {
     /** Per day of the journey beyond the first: a share of the quest's gold and renown, plus a flat amount. */
     travel: { goldShare: number; gold: number; renownShare: number; renown: number };
   };
+  /** How quests are scored (src/game/objective.ts): fail below failBelow; each type pays in full from fullAt. */
+  questTypes: {
+    failBelow: number;
+    fullAt: Record<QuestType, number>;
+    /** How often each type is posted, per rank (relative weights; a promotion quest is always a Subjugation). */
+    weights: Record<Rank, Record<QuestType, number>>;
+    /** Each type's enemy group size, relative to the group its rolled skulls would bring (pay and skulls follow it). */
+    enemyScale: Record<QuestType, number>;
+    /** Each type's enemies' power next to a Subjugation's (skulls, pay, renown and rival chances follow it). */
+    threatScale: Record<QuestType, number>;
+    /** Each type's gold and renown on top of what its strength pays. */
+    rewardScale: Record<QuestType, number>;
+    /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
+    collect: CollectConfig;
+    /** Defense: the share of the village each raider in it carries off per round, while the party isn't there. */
+    defense: { plunderPerRaider: number; mapSize: number; villageSize: number };
+    /** Assault: the hideout's size, deep from the entrance and across. */
+    assault: { length: number; width: number };
+    /** Subjugation: the map's size and how many patrols the enemies are split into. */
+    subjugation: { mapSize: number; groups: { min: number; max: number } };
+    /** Explore: the map's size and how many groups the enemies wander in. */
+    explore: { mapSize: number; groups: { min: number; max: number } };
+  };
   quests: Record<Rank, QuestTier>;
   strength: StrengthConfig;
   food: Record<FoodTier, { name: string; pricePerPerson: number }> & { default: FoodTier; moraleAbovePerStep: number; moraleBelowPerStep: number };
@@ -108,9 +155,9 @@ export interface GuildConfig {
     /** Food and night quality adventurers expect (slaves: slaveExpectedQuality). */
     expectedQuality: number;
     slaveExpectedQuality: number;
-    /** Where members nobody has placed sleep: the stables ('outside') or an inn. */
-    adventurerDefault: 'outside' | InnTier;
-    slaveDefault: 'outside' | InnTier;
+    /** Where members nobody has placed sleep: the stables or an inn. */
+    adventurerDefault: 'stables' | InnTier;
+    slaveDefault: 'stables' | InnTier;
     moraleAbovePerStep: number;
     moraleBelowPerStep: number;
     stablesPerPerson: number;
@@ -123,7 +170,7 @@ export interface GuildConfig {
     healthPerDay: number;
     lowMorale: number;
     lowMoraleRelationshipPerDay: number;
-    /** Above this Morale, companions and slaves gain highMoraleRelationshipPerDay relationship a day. */
+    /** Above this Morale, contract members and slaves gain highMoraleRelationshipPerDay relationship a day. */
     highMorale: number;
     highMoraleRelationshipPerDay: number;
     startingMorale: number;
@@ -148,16 +195,15 @@ export interface GuildConfig {
   /** trainingXp: XP for a day of training, perLevel x level + flat (see trainingXp()). */
   schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; /** Odd Jobs pay this share of a day of training's XP (trainingXp), in gold. */ oddJobsShare: number; dayOffMorale: number; marketplaceItemsPerDay: number };
   /** Price multiplier from talent: max(min, 1 + weight x (average growth rate - 1)). */
-  mercenary: { feePerLevel: number; cutBase: number; cutPerLevel: number };
   /** Party Members (see guild.json partyMember). */
   partyMember: { relationshipBase: number; perDoubling: number; greedWeight: number; minGreed: number; fireRenownShare: number; fireRelationshipShare: number };
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
   guildDrink: { price: number; relationship: number };
   /** Personal wealth (see guild.json wealth). */
   wealth: { startingPerLevel: number; startingSpread: [number, number]; upgradeChanceExponent: number; tiers: WealthTier[] };
-  /** Renown companions want before they'll sign (see guild.json hiring). */
+  /** Renown contract members want before they'll sign (see guild.json hiring). */
   hiring: { hardShare: number; maxPremium: number; patienceAboveRank: number };
-  companion: {
+  contract: {
     /** A candidate's weekly worth: worthPerLevel x level x talent (before greed, term, wealth and premium). */
     worthPerLevel: number;
     /** Share of their worth they expect as base pay. */
@@ -180,7 +226,7 @@ export interface GuildConfig {
     relationshipUnpaid: number;
     renewalDiscountAtMax: number;
     graceDays: number;
-    /** Releasing a companion early pays them the smaller of releaseMinWeeks of their compensation and releaseShareOfRemaining of what the rest of the term is worth. */
+    /** Releasing a contract member early pays them the smaller of releaseMinWeeks of their compensation and releaseShareOfRemaining of what the rest of the term is worth. */
     releaseMinWeeks: number;
     releaseShareOfRemaining: number;
   };
@@ -194,6 +240,8 @@ export interface GuildConfig {
     priceObedienceShare: number;
     /** Market slaves' Obedience: the average of this many rolls of 0-100 (a bell curve around 50). */
     obedienceMarketRolls: number;
+    /** Share of market slaves above level 10: each level is less likely than the one below by one factor, set from this. */
+    marketAboveTenShare: number;
     startingRelationship: number;
     /** Each day Obedience moves this share of the way toward the relationship... */
     obedienceDriftShare: number;
@@ -272,10 +320,10 @@ function parseInns(v: unknown): Record<InnTier, InnConfig> {
   return out;
 }
 
-/** A default lodging: the stables ('outside') or an inn tier (residences can't be a default: the party may not own one). */
-function defaultLodging(v: unknown, path: string): 'outside' | InnTier {
-  if (v === 'outside' || (INN_TIERS as readonly unknown[]).includes(v)) return v as 'outside' | InnTier;
-  return fail(path, `must be "outside" or one of ${INN_TIERS.join(', ')} (got ${JSON.stringify(v)})`);
+/** A default lodging: the stables or an inn tier (residences can't be a default: the party may not own one). */
+function defaultLodging(v: unknown, path: string): 'stables' | InnTier {
+  if (v === 'stables' || (INN_TIERS as readonly unknown[]).includes(v)) return v as 'stables' | InnTier;
+  return fail(path, `must be "stables" or one of ${INN_TIERS.join(', ')} (got ${JSON.stringify(v)})`);
 }
 
 function parseFood(v: unknown): GuildConfig['food'] {
@@ -368,10 +416,10 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       days: range(t.days, `quests.${r}.days`, 1),
     };
   }
-  const c = obj(d.companion, 'companion');
-  const terms = Array.isArray(c.terms) && c.terms.length ? c.terms.map((t, i) => num(t, `companion.terms[${i}]`, 1, 520)) : fail('companion.terms', 'must be a non-empty list of week counts');
-  const termDemand = obj(c.termDemand, 'companion.termDemand');
-  for (const t of terms) num(termDemand[String(t)], `companion.termDemand.${t}`, 0.1, 10);
+  const c = obj(d.contract, 'contract');
+  const terms = Array.isArray(c.terms) && c.terms.length ? c.terms.map((t, i) => num(t, `contract.terms[${i}]`, 1, 520)) : fail('contract.terms', 'must be a non-empty list of week counts');
+  const termDemand = obj(c.termDemand, 'contract.termDemand');
+  for (const t of terms) num(termDemand[String(t)], `contract.termDemand.${t}`, 0.1, 10);
   const s = obj(d.simulation, 'simulation');
   if (typeof d.city !== 'string' || !d.city) fail('city', 'must be a name');
   return {
@@ -407,6 +455,81 @@ export function parseGuildConfig(data: unknown): GuildConfig {
             gold: num(t.gold ?? 0, 'board.travel.gold', 0),
             renownShare: num(t.renownShare ?? 0, 'board.travel.renownShare', 0, 10),
             renown: num(t.renown ?? 0, 'board.travel.renown', 0),
+          };
+        })(),
+      };
+    })(),
+    questTypes: (() => {
+      const t = obj(d.questTypes, 'questTypes');
+      const full = obj(t.fullAt, 'questTypes.fullAt');
+      const fullAt = {} as Record<QuestType, number>;
+      for (const k of QUEST_TYPES) fullAt[k] = num(full[k], `questTypes.fullAt.${k}`, 0.01, 1);
+      const w = obj(t.weights, 'questTypes.weights');
+      const weights = {} as Record<Rank, Record<QuestType, number>>;
+      for (const r of RANKS) {
+        const row = obj(w[r], `questTypes.weights.${r}`);
+        weights[r] = {} as Record<QuestType, number>;
+        for (const k of QUEST_TYPES) weights[r][k] = num(row[k] ?? 0, `questTypes.weights.${r}.${k}`, 0, 1000);
+        if (!QUEST_TYPES.some((k) => weights[r][k] > 0)) fail(`questTypes.weights.${r}`, 'needs at least one type above 0');
+      }
+      const es = obj(t.enemyScale, 'questTypes.enemyScale');
+      const enemyScale = {} as Record<QuestType, number>;
+      for (const k of QUEST_TYPES) enemyScale[k] = num(es[k] ?? 1, `questTypes.enemyScale.${k}`, 0.1, 5);
+      const perType = (name: 'threatScale' | 'rewardScale') => {
+        const o = obj(t[name] ?? {}, `questTypes.${name}`);
+        const out = {} as Record<QuestType, number>;
+        for (const k of QUEST_TYPES) out[k] = num(o[k] ?? 1, `questTypes.${name}.${k}`, 0.1, 10);
+        return out;
+      };
+      /** A map size and patrol groups (Subjugation, Explore). */
+      const patrols = (type: 'subjugation' | 'explore') => {
+        const e = obj(t[type], `questTypes.${type}`);
+        const g = obj(e.groups, `questTypes.${type}.groups`);
+        const min = Math.round(num(g.min, `questTypes.${type}.groups.min`, 1, 10));
+        return {
+          mapSize: Math.round(num(e.mapSize, `questTypes.${type}.mapSize`, 8, 60)),
+          groups: { min, max: Math.round(num(g.max, `questTypes.${type}.groups.max`, min, 10)) },
+        };
+      };
+      return {
+        failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
+        threatScale: perType('threatScale'), rewardScale: perType('rewardScale'),
+        defense: (() => {
+          const d = obj(t.defense, 'questTypes.defense');
+          const mapSize = num(d.mapSize, 'questTypes.defense.mapSize', 12, 40);
+          return {
+            plunderPerRaider: num(d.plunderPerRaider, 'questTypes.defense.plunderPerRaider', 0, 1),
+            mapSize,
+            villageSize: num(d.villageSize, 'questTypes.defense.villageSize', 4, mapSize - 8),
+          };
+        })(),
+        assault: (() => {
+          const a = obj(t.assault, 'questTypes.assault');
+          return {
+            length: Math.round(num(a.length, 'questTypes.assault.length', 12, 60)),
+            width: Math.round(num(a.width, 'questTypes.assault.width', 6, 30)),
+          };
+        })(),
+        subjugation: patrols('subjugation'),
+        explore: patrols('explore'),
+        collect: (() => {
+          const c = obj(t.collect, 'questTypes.collect');
+          const res = obj(c.resources, 'questTypes.collect.resources');
+          const resources: Record<string, ResourceDef> = {};
+          for (const [id, v] of Object.entries(res)) {
+            if (id.startsWith('_')) continue;
+            const r = obj(v, `questTypes.collect.resources.${id}`);
+            const text = (k: string) => (typeof r[k] === 'string' && r[k] ? r[k] as string : fail(`questTypes.collect.resources.${id}.${k}`, 'must be a name'));
+            const look = text('look') as ResourceLook;
+            if (!RESOURCE_LOOKS.includes(look)) fail(`questTypes.collect.resources.${id}.look`, `must be one of ${RESOURCE_LOOKS.join(', ')}`);
+            resources[id] = { id, name: text('name'), item: text('item'), look };
+          }
+          if (!Object.keys(resources).length) fail('questTypes.collect.resources', 'needs at least one resource');
+          return {
+            mapSize: Math.round(num(c.mapSize, 'questTypes.collect.mapSize', 8, 60)),
+            onMap: Math.round(num(c.onMap, 'questTypes.collect.onMap', 1, 30)),
+            extraValue: num(c.extraValue, 'questTypes.collect.extraValue', 0, 10),
+            resources,
           };
         })(),
       };
@@ -454,7 +577,6 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       ...numbers<Omit<GuildConfig['schedule'], 'trainingXp'>>(d.schedule, 'schedule', ['recoverMultiplier', 'oddJobsShare', 'dayOffMorale', 'marketplaceItemsPerDay']),
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
     },
-    mercenary: numbers(d.mercenary, 'mercenary', ['feePerLevel', 'cutBase', 'cutPerLevel']),
     partyMember: (() => {
       const p = numbers<GuildConfig['partyMember']>(d.partyMember, 'partyMember', ['relationshipBase', 'perDoubling', 'greedWeight', 'minGreed', 'fireRenownShare', 'fireRelationshipShare']);
       if (p.fireRenownShare > 1) fail('partyMember.fireRenownShare', 'must be from 0 to 1');
@@ -471,20 +593,21 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         patienceAboveRank: num(h.patienceAboveRank ?? 0, 'hiring.patienceAboveRank', 0, 10),
       };
     })(),
-    companion: {
-      ...numbers<Omit<GuildConfig['companion'], 'terms' | 'termDemand' | 'expectedWeeklyLoot' | 'relationshipUnpaid'>>(c, 'companion',
+    contract: {
+      ...numbers<Omit<GuildConfig['contract'], 'terms' | 'termDemand' | 'expectedWeeklyLoot' | 'relationshipUnpaid'>>(c, 'contract',
         ['worthPerLevel', 'wageShare', 'cutPct', 'openingCutPct', 'counterMarkupPerGreed', 'counterMarkupSpread', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
-      relationshipUnpaid: num(c.relationshipUnpaid, 'companion.relationshipUnpaid', -100, 0),
+      relationshipUnpaid: num(c.relationshipUnpaid, 'contract.relationshipUnpaid', -100, 0),
       terms,
       termDemand: termDemand as Record<string, number>,
-      expectedWeeklyLoot: perRank(c.expectedWeeklyLoot, 'companion.expectedWeeklyLoot'),
+      expectedWeeklyLoot: perRank(c.expectedWeeklyLoot, 'contract.expectedWeeklyLoot'),
     },
     slave: (() => {
       const s = numbers<GuildConfig['slave']>(d.slave, 'slave', ['priceBase', 'pricePerLevel', 'sellBackShare', 'weeklyTaxShare',
-        'priceObedienceShare', 'obedienceMarketRolls', 'startingRelationship', 'obedienceDriftShare', 'obedienceDriftMin', 'workObedience']);
+        'priceObedienceShare', 'obedienceMarketRolls', 'marketAboveTenShare', 'startingRelationship', 'obedienceDriftShare', 'obedienceDriftMin', 'workObedience']);
       if (s.priceObedienceShare > 1) fail('slave.priceObedienceShare', 'must be from 0 to 1');
       if (s.obedienceDriftShare > 1) fail('slave.obedienceDriftShare', 'must be from 0 to 1');
       if (s.workObedience > 100) fail('slave.workObedience', 'must be from 0 to 100');
+      if (s.marketAboveTenShare <= 0 || s.marketAboveTenShare >= 1) fail('slave.marketAboveTenShare', 'must be above 0 and below 1');
       if (!Number.isInteger(s.obedienceMarketRolls) || s.obedienceMarketRolls < 1) fail('slave.obedienceMarketRolls', 'must be a whole number, at least 1');
       return s;
     })(),

@@ -5,7 +5,7 @@ import { createCharacter, deriveStats, makeRng } from '../src/game/character';
 import { newCampaign, sellSlave } from '../src/game/city';
 import { leaveParty } from '../src/game/contracts';
 import { gear } from '../src/game/gear';
-import { addItem, equipBlock, equipItem, equipOwn, itemName, itemValue, returnGear, sortedInventory, statChanges, unequip } from '../src/game/inventory';
+import { addItem, equipItem, equipOwn, itemName, itemValue, returnGear, sortedInventory, statChanges, unequip } from '../src/game/inventory';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 
@@ -17,7 +17,7 @@ function join(state: GameState, contract: Character['contract'], unarmed = false
   state.party.push(c);
   return c;
 }
-const companion = (state: GameState) => join(state, { type: 'companion', basePay: 100, lootPct: 10, termWeeks: 4, startDay: 1, endDay: 29, greed: 1 });
+const contractMember = (state: GameState) => join(state, { type: 'contract', basePay: 100, lootPct: 10, termWeeks: 4, startDay: 1, endDay: 29, greed: 1 });
 const slave = (state: GameState) => join(state, { type: 'slave', price: 800, origin: 'market', obedience: 60 }, true);
 
 describe('the stash', () => {
@@ -57,19 +57,9 @@ describe('the stash', () => {
     expect(deriveStats(main).defense).toBe(Math.round(deriveStats({ ...main, armor: null }).defense));
   });
 
-  it("mercenaries keep their own gear", () => {
+  it("a contract member who leaves hands back the party's gear and puts their own back on", () => {
     const s = start();
-    const merc = join(s, { type: 'mercenary', fee: 50, cutPct: 0 });
-    const item = addItem(s, 'armor', gear('plate'));
-    expect(equipBlock(merc)).toMatch(/own gear/);
-    expect(equipItem(s, merc.id, item.id)).toMatch(/own gear/);
-    expect(unequip(s, merc.id, 'weapon')).toMatch(/own gear/);
-    expect(s.inventory).toHaveLength(1);
-  });
-
-  it("a companion who leaves hands back the party's gear and puts their own back on", () => {
-    const s = start();
-    const c = companion(s);
+    const c = contractMember(s);
     const own = c.weapon;
     const ownArmor = { ...c.armor! };
     const plate = addItem(s, 'armor', gear('plate', 'fine'));
@@ -84,9 +74,9 @@ describe('the stash', () => {
     expect(s.log.at(-1)!.text).toMatch(/handed back the party's Fine Plate/);
   });
 
-  it("a companion's own gear can't be taken: unequipped, it goes into their pack, and they can wear it again", () => {
+  it("a contract member's own gear can't be taken: unequipped, it goes into their pack, and they can wear it again", () => {
     const s = start();
-    const c = companion(s);
+    const c = contractMember(s);
     const own = { ...c.weapon! };
     expect(unequip(s, c.id, 'weapon')).toBeNull();
     expect(s.inventory).toEqual([]);
@@ -123,7 +113,7 @@ describe('the stash', () => {
     expect([main.weapon, main.armor]).toEqual([null, null]);
   });
 
-  it('survives a save and load; bad items are rejected; older saves have an empty stash', () => {
+  it('survives a save and load; bad items are rejected', () => {
     const s = start();
     addItem(s, 'weapon', gear('dagger', 'masterwork'));
     const plate = addItem(s, 'armor', gear('plate'));
@@ -135,8 +125,5 @@ describe('the stash', () => {
     file.inventory[0].quality = 'goblin';
     const bad = parseSave(JSON.stringify(file));
     expect(!bad.ok && bad.error).toMatch(/inventory\[0\].quality/);
-    delete file.inventory;
-    const old = parseSave(JSON.stringify(file));
-    expect(old.ok && old.state.inventory).toEqual([]);
   });
 });

@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
 import { SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
-import { STAT_INFO, type Character, type CompanionTerms, type FreeAdventurer } from '../data/types';
+import { STAT_INFO, type Character, type ContractTerms, type FreeAdventurer } from '../data/types';
 import { TALENT_COLORS, talentOf, talentStats } from '../game/talent';
 import { renewContract, toggleLineup } from '../game/city';
 import {
-  companionContract, relationshipOf, evaluateOffer, talentPriceFactor, isCompanion, joinParty, leaveParty, lootValue, maxPatience, openingTerms, patienceCost, rosterFull,
+  memberContract, relationshipOf, evaluateOffer, talentPriceFactor, isContractMember, joinParty, leaveParty, lootValue, maxPatience, openingTerms, patienceCost, rosterFull,
   hirePatience, renownPremium, renownRequired, renownWanted,
-  type CompanionContract,
+  type MemberContract,
 } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
@@ -28,10 +28,10 @@ interface NegotiateData {
 export class NegotiateScene extends Phaser.Scene {
   private mode: 'hire' | 'renew' = 'hire';
   private id = '';
-  private terms!: CompanionTerms;
+  private terms!: ContractTerms;
   private talk: string[] = [];
   /** Patience for renewals (hall candidates keep theirs between visits). */
-  private renewPatience = GUILD.companion.patience;
+  private renewPatience = GUILD.contract.patience;
   private done = false;
   /** Who we're talking to, kept for display once they've joined (or left). */
   private last: ReturnType<NegotiateScene['who']> = null;
@@ -49,9 +49,9 @@ export class NegotiateScene extends Phaser.Scene {
     const who = this.who();
     this.renewPatience = maxPatience(who?.relationship);
     if (!who) return;
-    if (this.mode === 'renew' && isCompanion(who.character)) {
+    if (this.mode === 'renew' && isContractMember(who.character)) {
       const k = who.character.contract;
-      this.terms = { basePay: k.basePay, lootPct: k.lootPct, termWeeks: GUILD.companion.terms.includes(k.termWeeks) ? k.termWeeks : GUILD.companion.terms[0] };
+      this.terms = { basePay: k.basePay, lootPct: k.lootPct, termWeeks: GUILD.contract.terms.includes(k.termWeeks) ? k.termWeeks : GUILD.contract.terms[0] };
       this.talk = [`${who.character.name}: "My contract is up. Let's talk about what comes next."`];
     } else {
       this.terms = openingTerms(who.character.level, who.greed, 0, talentPriceFactor(who.character), this.premium(), wealthDemand(who.character));
@@ -64,14 +64,14 @@ export class NegotiateScene extends Phaser.Scene {
   }
 
   /** The person across the table. */
-  private who(): { character: Character; greed: number; relationship: number; free?: FreeAdventurer; contract?: CompanionContract } | null {
+  private who(): { character: Character; greed: number; relationship: number; free?: FreeAdventurer; contract?: MemberContract } | null {
     const state = requireState();
     if (this.mode === 'hire') {
       const free = state.guild.pool.find((a) => a.character.id === this.id);
       return free ? { character: free.character, greed: free.greed, relationship: 0, free } : null;
     }
     const c = state.party.find((m) => m.id === this.id);
-    if (!c || !isCompanion(c)) return null;
+    if (!c || !isContractMember(c)) return null;
     return { character: c, greed: c.contract.greed, relationship: relationshipOf(c), contract: c.contract };
   }
 
@@ -142,14 +142,14 @@ export class NegotiateScene extends Phaser.Scene {
       const g = this.add.graphics();
       g.fillStyle(0x0b0d14).fillRect(30, 372, 272, 10);
       g.fillStyle(0xe05a9b).fillRect(30, 372, 2.72 * who.relationship, 10);
-      text(this, 30, 386, `Quests together raise it. A good relationship lowers what they ask on renewal, and gives them 1 more patience per ${GUILD.companion.patiencePerRelationship}.`, { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 272 } });
+      text(this, 30, 386, `Quests together raise it. A good relationship lowers what they ask on renewal, and gives them 1 more patience per ${GUILD.contract.patiencePerRelationship}.`, { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 272 } });
     }
     if (this.mode === 'hire') {
       const pr = this.premium();
       const want = renownWanted(c.level);
       text(this, 30, 350, `Renown Premium: ${pr > 0 ? `+${Math.round(pr * 100)}%` : 'None'}`, { fontSize: '14px', color: pr > 0 ? COLORS.bad : COLORS.text });
       text(this, 30, 372, want > 0
-        ? `They want ${want} renown (you have ${Math.round(state.renown)}); below ${renownRequired(c.level)} they won't sign.${hirePatience(c.level, state.rank) < GUILD.companion.patience ? ' Above your rank, they hear fewer offers.' : ''}`
+        ? `They want ${want} renown (you have ${Math.round(state.renown)}); below ${renownRequired(c.level)} they won't sign.${hirePatience(c.level, state.rank) < GUILD.contract.patience ? ' Above your rank, they hear fewer offers.' : ''}`
         : 'D-rank adventurers join any party at their usual pay.', { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 272 } });
     }
     text(this, 30, 420, 'How They Value Things', { fontSize: '13px', color: COLORS.dim });
@@ -183,7 +183,7 @@ export class NegotiateScene extends Phaser.Scene {
     step(184, 'Cut of Each Quest Reward', `${t.lootPct}%`, set(() => (t.lootPct = Math.max(0, t.lootPct - 1))), set(() => (t.lootPct = Math.min(100, t.lootPct + 1))),
       [set(() => (t.lootPct = Math.max(0, t.lootPct - 5))), set(() => (t.lootPct = Math.min(100, t.lootPct + 5)))]);
     text(this, X + 14, 254, 'Contract Term', { fontSize: '13px', color: COLORS.dim });
-    GUILD.companion.terms.forEach((w, i) => button(this, X + 14 + i * 74, 274, 68, 34, `${w} wk`, set(() => (t.termWeeks = w)), {
+    GUILD.contract.terms.forEach((w, i) => button(this, X + 14 + i * 74, 274, 68, 34, `${w} wk`, set(() => (t.termWeeks = w)), {
       selected: t.termWeeks === w, fontSize: 14, enabled: !this.done,
     }));
     text(this, X + 14, 330, [
@@ -219,7 +219,7 @@ export class NegotiateScene extends Phaser.Scene {
           toast(this, `Your party is full (${GUILD.maxRoster}).`, COLORS.bad);
           return;
         }
-        const c = joinParty(state, who.free, companionContract({ ...t }, state.day, who.greed));
+        const c = joinParty(state, who.free, memberContract({ ...t }, state.day, who.greed));
         const err = toggleLineup(state, c.id);
         this.talk.push(err ? `${c.name} joins the party. (The lineup is full; ${c.name} waits in reserve.)` : `${c.name} joins the party and the lineup.`);
       } else if (who.contract) {

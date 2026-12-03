@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ARMORS, QUALITIES, SKILLS, STATUSES, SKILL_TREES, WEAPONS } from '../src/data/content';
 import { ENEMIES } from '../src/data/enemies';
 import { preferredSwap, runAiTurn } from '../src/game/ai';
-import type { Character, Gear } from '../src/data/types';
+import type { Character } from '../src/data/types';
 import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate, type Unit } from '../src/game/battle';
 import { createCharacter, deriveStats, makeRng, sanitizeLoadout, skillBarLayout } from '../src/game/character';
 import { newCampaign } from '../src/game/city';
@@ -388,8 +388,8 @@ describe('who gets what gear', () => {
     expect(makeEnemy('goblin', 5, makeRng(1)).weapon?.quality).toBe('goblin');
     expect(makeEnemy('orc', 9, makeRng(1)).weapon?.quality).toBe('orc');
     expect(makeEnemy('skeleton', 8, makeRng(1)).weapon?.quality).toBe('rusted');
-    const knight = Array.from({ length: 40 }, (_, i) => makeEnemy('renegade', 20, makeRng(i))).find((e) => e.weapon?.type === 'mace_shield')!;
-    expect(knight).toMatchObject({ name: 'Renegade Knight', armor: { type: 'plate' } });
+    const knight = Array.from({ length: 40 }, (_, i) => makeEnemy('death_knight', 20, makeRng(i))).find((e) => e.weapon?.type === 'mace_shield')!;
+    expect(knight).toMatchObject({ name: 'Death Knight', armor: { type: 'plate' } });
   });
 
   it("party gear can't be an enemy-only quality or a built-in", () => {
@@ -402,30 +402,12 @@ describe('who gets what gear', () => {
 });
 
 describe('saves', () => {
-  it('keep gear; older saves get a Crude weapon of their type and Crude Leather (slaves: none; slaves for sale: nothing)', () => {
+  it('keep gear; bad gear is rejected', () => {
     const main = createCharacter('Main', '#3d7be0', 'crystal', undefined, undefined, 'mail');
     main.weapon!.quality = 'fine';
     const state = newCampaign(main, 'Testers', makeRng(3));
     const r = parseSave(serializeSave(state));
     expect(r.ok && r.state.party[0]).toMatchObject({ weapon: { type: 'crystal', quality: 'fine' }, armor: { type: 'mail', quality: 'crude' } });
-
-    const file = JSON.parse(serializeSave(state));
-    const old = (c: Record<string, unknown>, weaponId: string) => {
-      delete c.weapon;
-      delete c.armor;
-      c.weaponId = weaponId;
-    };
-    old(file.party[0], 'bow');
-    file.party.push({ ...JSON.parse(JSON.stringify(file.party[0])), id: 'c_slave', name: 'Slave', contract: { type: 'slave', price: 500, origin: 'market', relationship: 50, obedience: 50 } });
-    old(file.market.slaves[0].character, 'spear');
-    file.version = 3;
-    const r2 = parseSave(JSON.stringify(file));
-    expect(r2.ok).toBe(true);
-    if (!r2.ok) return;
-    const expectGear = (c: Character, weapon: Gear | null, armor: Gear | null) => expect([c.weapon, c.armor]).toEqual([weapon, armor]);
-    expectGear(r2.state.party[0], gear('longbow'), gear('leather'));
-    expectGear(r2.state.party.find((c) => c.id === 'c_slave')!, gear('longbow'), null);
-    expectGear(r2.state.market.slaves[0].character, null, null);
 
     const bad = JSON.parse(serializeSave(state));
     bad.party[0].weapon.quality = 'goblin';

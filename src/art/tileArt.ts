@@ -34,7 +34,10 @@ export interface TileNeighbours {
   w: boolean;
 }
 
-/** One tile of terrain at (px, py), `size` pixels square. `x`, `y`: its map coordinates (for the seed). */
+/**
+ * One tile of terrain at (px, py), `size` pixels square. `x`, `y`: its map coordinates (for the seed). `wet`: which
+ * neighbours are water (for river banks and shores), or for a road, which neighbours are road.
+ */
 export function drawTerrainTile(g: G, terrain: Terrain, px: number, py: number, size: number, x: number, y: number, wet: TileNeighbours): void {
   const r = tileRng(x, y);
   const k = size / 56;
@@ -57,6 +60,226 @@ export function drawTerrainTile(g: G, terrain: Terrain, px: number, py: number, 
       grass(g, px, py, size, k, r, at, 0x5d6a4a);
       rock(g, k, r, at);
       break;
+    case 'floor':
+      ground(g, px, py, size, k, r, at);
+      break;
+    case 'wall':
+      wall(g, px, py, size, k, r, at);
+      break;
+    case 'building':
+      building(g, px, py, size, k, r);
+      break;
+    case 'road':
+      grass(g, px, py, size, k, r, at);
+      road(g, px, py, size, k, r, at, wet);
+      break;
+    case 'barricade':
+      grass(g, px, py, size, k, r, at);
+      barricade(g, k, r, at);
+      break;
+  }
+}
+
+/** A village building seen from above: a thatched or shingled roof with its ridge, and a darker eave. */
+function building(g: G, px: number, py: number, size: number, k: number, r: () => number): void {
+  const roof = [0x9a5b3a, 0x8a6a3a, 0x7a4a34][Math.floor(r() * 3)];
+  g.fillStyle(shade(roof, -0.35)).fillRect(px, py, size, size);
+  g.fillStyle(roof).fillRect(px + 2 * k, py + 2 * k, size - 4 * k, size - 4 * k);
+  // Rows of shingles.
+  for (let row = 0; row < 6; row++) {
+    const y = py + (5 + row * 8.5) * k;
+    g.fillStyle(shade(roof, row % 2 ? -0.1 : 0.06), 0.9).fillRect(px + 3 * k, y, size - 6 * k, 4 * k);
+  }
+  // The ridge along the middle.
+  g.fillStyle(shade(roof, -0.25)).fillRect(px + 2 * k, py + size / 2 - 2 * k, size - 4 * k, 4 * k);
+  g.fillStyle(shade(roof, 0.2), 0.7).fillRect(px + 2 * k, py + size / 2 - 2 * k, size - 4 * k, 1.2 * k);
+}
+
+/**
+ * A whole village house, `w` x `h` tiles, its top-left tile at (px, py), drawn over grass: a pitched roof (ridge
+ * along the longer side; tiles, thatch or slate) with a chimney, and the timber-framed front wall facing south with a
+ * door and windows, casting a shadow to the south-east. `seed` picks the roof and the details.
+ */
+export function drawBuilding(g: G, px: number, py: number, w: number, h: number, size: number, seed: number): void {
+  const r = tileRng(seed, w * 7 + h, 3);
+  const k = size / 56;
+  const W = w * size;
+  const H = h * size;
+  const x0 = px + 4 * k;
+  const x1 = px + W - 4 * k;
+  const wallH = Math.min(30 * k, H * 0.32);
+  const wallTop = py + H - 4 * k - wallH;
+  const roofTop = py + 3 * k;
+  const roof = [0xa0482e, 0xb08a4a, 0x5d6676, 0x7a4a34][Math.floor(r() * 4)];
+  const plaster = [0xd9caa3, 0xcdb994, 0xe0d3b4][Math.floor(r() * 3)];
+  const timber = 0x4a3322;
+  // Shadow on the grass.
+  g.fillStyle(0x0d1a08, 0.35).fillRect(x0 + 7 * k, roofTop + 7 * k, x1 - x0, py + H - roofTop - 2 * k);
+  // Front wall: plaster between timber beams.
+  g.fillStyle(plaster).fillRect(x0, wallTop, x1 - x0, wallH);
+  g.fillStyle(shade(plaster, -0.12)).fillRect(x0, wallTop, x1 - x0, 3 * k);
+  g.fillStyle(timber).fillRect(x0, wallTop + wallH - 3 * k, x1 - x0, 3 * k);
+  const bays = Math.max(2, Math.round((x1 - x0) / (26 * k)));
+  for (let i = 0; i <= bays; i++) {
+    const bx = x0 + ((x1 - x0 - 3 * k) * i) / bays;
+    g.fillStyle(timber).fillRect(bx, wallTop, 3 * k, wallH);
+  }
+  // The door in one bay, windows in the others.
+  const doorBay = Math.floor(r() * bays);
+  const bayW = (x1 - x0) / bays;
+  for (let i = 0; i < bays; i++) {
+    const cx = x0 + bayW * (i + 0.5);
+    if (i === doorBay) {
+      const dw = 11 * k;
+      const dh = Math.min(20 * k, wallH - 5 * k);
+      g.fillStyle(timber).fillRect(cx - dw / 2 - 1.5 * k, wallTop + wallH - 3 * k - dh - 1.5 * k, dw + 3 * k, dh + 1.5 * k);
+      g.fillStyle(0x7a5030).fillRect(cx - dw / 2, wallTop + wallH - 3 * k - dh, dw, dh);
+      g.fillStyle(0x5a3a22).fillRect(cx - 0.5 * k, wallTop + wallH - 3 * k - dh, 1 * k, dh);
+      g.fillStyle(0xe0c060).fillRect(cx + dw / 2 - 3 * k, wallTop + wallH - 3 * k - dh / 2, 1.5 * k, 1.5 * k);
+    } else {
+      const ws = 9 * k;
+      const wy = wallTop + Math.max(5 * k, (wallH - ws) / 2 - 1 * k);
+      g.fillStyle(timber).fillRect(cx - ws / 2 - 1.5 * k, wy - 1.5 * k, ws + 3 * k, ws + 3 * k);
+      g.fillStyle(0x2e3d52).fillRect(cx - ws / 2, wy, ws, ws);
+      g.fillStyle(0xf2d27a, 0.55).fillRect(cx - ws / 2, wy + ws / 2, ws, ws / 2);
+      g.fillStyle(timber).fillRect(cx - 0.6 * k, wy, 1.2 * k, ws).fillRect(cx - ws / 2, wy + ws / 2 - 0.6 * k, ws, 1.2 * k);
+    }
+  }
+  // The roof, overhanging the walls a little.
+  const rx0 = x0 - 2 * k;
+  const rx1 = x1 + 2 * k;
+  const ry1 = wallTop + 2 * k;
+  const ridgeAcross = w >= h; // the ridge runs east-west: a sloped face to the north and one to the south
+  const dark = shade(roof, -0.35);
+  g.fillStyle(dark).fillRect(rx0, roofTop, rx1 - rx0, ry1 - roofTop);
+  const rows = Math.max(3, Math.round((ry1 - roofTop) / (7 * k)));
+  const rowH = (ry1 - roofTop - 3 * k) / rows;
+  if (ridgeAcross) {
+    const ridgeY = roofTop + (ry1 - roofTop) * 0.45;
+    for (let i = 0; i < rows; i++) {
+      const y = roofTop + 1.5 * k + i * rowH;
+      const back = y + rowH / 2 < ridgeY;
+      const c = shade(roof, back ? 0.12 : -0.06);
+      g.fillStyle(c).fillRect(rx0 + 1.5 * k, y, rx1 - rx0 - 3 * k, rowH - 1 * k);
+      // Staggered tile edges.
+      g.fillStyle(shade(c, -0.18), 0.8);
+      for (let tx = rx0 + 1.5 * k + (i % 2 ? 4 * k : 0); tx < rx1 - 2 * k; tx += 8 * k) g.fillRect(tx, y, 1 * k, rowH - 1 * k);
+    }
+    g.fillStyle(shade(roof, -0.3)).fillRect(rx0, ridgeY - 2 * k, rx1 - rx0, 4 * k);
+    g.fillStyle(shade(roof, 0.25), 0.8).fillRect(rx0, ridgeY - 2 * k, rx1 - rx0, 1.2 * k);
+  } else {
+    const ridgeX = (rx0 + rx1) / 2;
+    for (let i = 0; i < rows; i++) {
+      const y = roofTop + 1.5 * k + i * rowH;
+      for (const left of [true, false]) {
+        const a = left ? rx0 + 1.5 * k : ridgeX;
+        const b = left ? ridgeX : rx1 - 1.5 * k;
+        const c = shade(roof, left ? 0.12 : -0.1);
+        g.fillStyle(c).fillRect(a, y, b - a, rowH - 1 * k);
+        g.fillStyle(shade(c, -0.18), 0.8);
+        for (let tx = a + (i % 2 ? 4 * k : 0); tx < b - 1 * k; tx += 8 * k) g.fillRect(tx, y, 1 * k, rowH - 1 * k);
+      }
+    }
+    g.fillStyle(shade(roof, -0.3)).fillRect(ridgeX - 2 * k, roofTop, 4 * k, ry1 - roofTop);
+    g.fillStyle(shade(roof, 0.25), 0.8).fillRect(ridgeX - 2 * k, roofTop, 1.2 * k, ry1 - roofTop);
+    // The gable end over the front wall.
+    g.fillStyle(plaster).fillTriangle(x0 + 2 * k, ry1, x1 - 2 * k, ry1, ridgeX, ry1 - 12 * k);
+    g.lineStyle(2.5 * k, timber).strokeTriangle(x0 + 2 * k, ry1, x1 - 2 * k, ry1, ridgeX, ry1 - 12 * k);
+  }
+  // The eave's shadow on the wall, and a chimney on the back of the roof.
+  g.fillStyle(0x000000, 0.25).fillRect(x0, wallTop + 2 * k, x1 - x0, 3 * k);
+  const chx = ridgeAcross ? rx0 + 8 * k + r() * (rx1 - rx0 - 26 * k) : (r() < 0.5 ? rx0 + 6 * k : rx1 - 16 * k);
+  const chy = roofTop + 4 * k + (ridgeAcross ? 0 : r() * (ry1 - roofTop - 30 * k));
+  g.fillStyle(0x6e6a64).fillRect(chx, chy, 10 * k, 13 * k);
+  g.fillStyle(0x8a857d).fillRect(chx, chy, 4 * k, 13 * k);
+  g.fillStyle(0x2a2826).fillRect(chx + 1.5 * k, chy + 1.5 * k, 7 * k, 3 * k);
+  g.lineStyle(1.5 * k, shade(roof, -0.5), 0.9).strokeRect(rx0, roofTop, rx1 - rx0, ry1 - roofTop);
+}
+
+/** A dirt road: packed earth, its verges fading into the grass where the road doesn't go on, with two wheel ruts. */
+function road(g: G, px: number, py: number, size: number, k: number, r: () => number, at: At, link: TileNeighbours): void {
+  const dirt = 0x9a8160;
+  const edge = 7 * k;
+  const l = link.w ? px : px + edge;
+  const t = link.n ? py : py + edge;
+  const w = (link.e ? px + size : px + size - edge) - l;
+  const h = (link.s ? py + size : py + size - edge) - t;
+  // A ragged verge, then the dirt.
+  g.fillStyle(shade(dirt, -0.25), 0.6).fillRect(l - 2 * k, t - 2 * k, w + 4 * k, h + 4 * k);
+  g.fillStyle(shade(dirt, (r() - 0.5) * 0.06)).fillRect(l, t, w, h);
+  for (let i = 0; i < 5; i++) {
+    const [cx, cy] = at(6 + r() * 44, 6 + r() * 44);
+    g.fillStyle(shade(dirt, r() < 0.5 ? -0.12 : 0.1), 0.7).fillEllipse(cx, cy, (6 + r() * 8) * k, (3 + r() * 4) * k);
+  }
+  // Wheel ruts along the way the road runs.
+  const along = link.n || link.s ? 'v' : 'h';
+  g.fillStyle(shade(dirt, -0.22), 0.8);
+  for (const off of [17, 39]) {
+    if (along === 'v') g.fillRect(px + off * k - 1.5 * k, t, 3 * k, h);
+    else g.fillRect(l, py + off * k - 1.5 * k, w, 3 * k);
+  }
+  // Pebbles.
+  for (let i = 0; i < 4; i++) {
+    const [sx, sy] = at(8 + r() * 40, 8 + r() * 40);
+    g.fillStyle(0xbfb29a, 0.8).fillCircle(sx, sy, (0.8 + r() * 1.2) * k);
+  }
+}
+
+/** A fence or palisade: sharpened posts with two rails, casting a short shadow. */
+function barricade(g: G, k: number, r: () => number, at: At): void {
+  const [sx, sy] = at(4, 34);
+  g.fillStyle(0x1b2a12, 0.35).fillRect(sx, sy, 48 * k, 8 * k);
+  for (let i = 0; i < 5; i++) {
+    const x = 6 + i * 11 + (r() - 0.5) * 2;
+    const [bx, by] = at(x, 38);
+    const h = (24 + r() * 6) * k;
+    g.fillStyle(0x6b4a2a).fillRect(bx - 2.5 * k, by - h, 5 * k, h);
+    g.fillStyle(0x8a6638).fillRect(bx - 2.5 * k, by - h, 2 * k, h);
+    g.fillStyle(0x6b4a2a).fillTriangle(bx - 2.5 * k, by - h, bx + 2.5 * k, by - h, bx, by - h - 4 * k);
+  }
+  for (const v of [20, 31]) {
+    const [rx, ry] = at(3, v);
+    g.fillStyle(0x5a3d22).fillRect(rx, ry, 50 * k, 3 * k);
+    g.fillStyle(0x9a7444, 0.8).fillRect(rx, ry, 50 * k, 1 * k);
+  }
+}
+
+/** A hideout's floor: packed earth, mottled, with pebbles and the odd crack. */
+function ground(g: G, px: number, py: number, size: number, k: number, r: () => number, at: At): void {
+  const base = 0x6e5c45;
+  g.fillStyle(shade(base, (r() - 0.5) * 0.08)).fillRect(px, py, size, size);
+  for (let i = 0; i < 6; i++) {
+    const w = 8 + r() * 16;
+    const h = 5 + r() * 9;
+    const [cx, cy] = at(w / 2 + r() * (56 - w), h / 2 + r() * (56 - h));
+    g.fillStyle(shade(base, r() < 0.5 ? -0.14 : 0.1), 0.55).fillEllipse(cx, cy, w * k, h * k);
+  }
+  for (let i = 0; i < 4; i++) {
+    const [sx, sy] = at(5 + r() * 46, 5 + r() * 46);
+    g.fillStyle(0x4a3d2e, 0.9).fillEllipse(sx, sy, (2 + r() * 2) * k, (1.5 + r()) * k);
+  }
+  if (r() < 0.3) {
+    const [cx, cy] = at(10 + r() * 30, 10 + r() * 30);
+    g.lineStyle(Math.max(1, k), 0x3e3326, 0.8).lineBetween(cx, cy, cx + (6 + r() * 8) * k, cy + (r() - 0.5) * 10 * k);
+  }
+}
+
+/** A hideout's wall: dark stone blocks, lit along their top edges. */
+function wall(g: G, px: number, py: number, size: number, k: number, r: () => number, at: At): void {
+  g.fillStyle(0x24211e).fillRect(px, py, size, size);
+  const rows = 3;
+  for (let row = 0; row < rows; row++) {
+    const y0 = (row * 56) / rows;
+    const offset = row % 2 ? 0 : -14;
+    for (let x0 = offset; x0 < 56; x0 += 28) {
+      const x1 = Math.max(0, x0) + 1.5;
+      const x2 = Math.min(56, x0 + 28) - 1.5;
+      if (x2 <= x1) continue;
+      const [ax, ay] = at(x1, y0 + 1.5);
+      const c = shade(0x3d3832, (r() - 0.5) * 0.25);
+      g.fillStyle(c).fillRect(ax, ay, (x2 - x1) * k, (56 / rows - 3) * k);
+      g.fillStyle(0x5a534a, 0.7).fillRect(ax, ay, (x2 - x1) * k, 1.5 * k);
+    }
   }
 }
 

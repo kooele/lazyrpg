@@ -3,7 +3,7 @@ import { GUILD } from '../src/data/guild';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import { TALENT_GRADES, type Talent } from '../src/data/types';
 import { createCharacter, deriveStats, levelStats, makeRng } from '../src/game/character';
-import { companionDemand, mercenaryRates, slaveTax, slaveValue, talentPriceFactor } from '../src/game/contracts';
+import { contractDemand, slaveTax, slaveValue, talentPriceFactor } from '../src/game/contracts';
 import { newCampaign } from '../src/game/city';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -80,30 +80,18 @@ describe('talent', () => {
     expect(talentPriceFactor({ talents: all('S') })).toBeCloseTo(1.6);
     expect(talentPriceFactor({ talents: all('F') })).toBeCloseTo(0.6);
     const s = talentPriceFactor({ talents: all('A') });
-    expect(mercenaryRates(3, 1, s).fee).toBeGreaterThan(mercenaryRates(3, 1).fee);
-    expect(companionDemand(3, 1, 4, 0, s)).toBeGreaterThan(companionDemand(3, 1, 4));
+    expect(contractDemand(3, 1, 4, 0, s)).toBeGreaterThan(contractDemand(3, 1, 4));
     expect(slaveValue({ level: 3, talents: all('A') })).toBeGreaterThan(slaveValue({ level: 3 }));
     // Slave value 500 + 100 x level x talent; contract worth 20 x level x talent (x1.1 at 4 weeks); slave tax weeklyTaxShare of the slave's value.
     expect(slaveValue({ level: 10 })).toBe(1500);
     expect(slaveValue({ level: 10, talents: all('S') })).toBeCloseTo(2100);
-    expect(companionDemand(10, 1, 2)).toBe(200);
-    expect(companionDemand(10, 1, 2, 0, 1.6)).toBeCloseTo(320);
-    expect(companionDemand(10, 1, 4)).toBeCloseTo(220);
+    expect(contractDemand(10, 1, 2)).toBe(200);
+    expect(contractDemand(10, 1, 2, 0, 1.6)).toBeCloseTo(320);
+    expect(contractDemand(10, 1, 4)).toBeCloseTo(220);
     for (const level of [1, 5, 10, 20]) expect(slaveTax({ level })).toBe(Math.round(slaveValue({ level }) * GUILD.slave.weeklyTaxShare));
   });
 
-  it('older saves with Accuracy / Evasion talents and Body points still load (those are dropped)', () => {
-    const c = createCharacter('Main', '#3d7be0', 'longbow', undefined, { health: 'A' });
-    const file = JSON.parse(serializeSave(newCampaign(c, 'Testers', makeRng(3))));
-    file.party[0].talents = { health: 'A', accuracy: 'S', evasion: 'F' };
-    file.party[0].body = { accuracy: 1, evasion: 1 };
-    const r = parseSave(JSON.stringify(file));
-    expect(r.ok).toBe(true);
-    expect(r.ok && r.state.party[0].talents).toEqual({ health: 'A' });
-    expect(r.ok && r.state.party[0].body).toBeUndefined();
-  });
-
-  it('talents survive a save and load; bad grades are rejected; old saves are all C', () => {
+  it('talents survive a save and load; bad grades are rejected; no talents are all C', () => {
     const main = createCharacter('Main', '#3d7be0', 'longbow', undefined, { health: 'S', mana: 'A', pAtk: 'F', mAtk: 'B', defense: 'D', resist: 'B' });
     const state = newCampaign(main, 'Testers', makeRng(3));
     const r = parseSave(serializeSave(state));

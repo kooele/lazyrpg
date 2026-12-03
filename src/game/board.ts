@@ -2,11 +2,12 @@
 // Pure logic (no Phaser). Quests are posted daily; rivals take some (see guild.ts), the rest expire.
 import { ENCOUNTER, ENEMIES, usualGroup } from '../data/enemies';
 import { GUILD } from '../data/guild';
-import { RANKS, type GameState, type Quest, type Rank } from '../data/types';
+import { QUEST_TYPES, RANKS, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
 import { enemyTypesForStage } from './battle';
 import { newId, type Rng } from './character';
+import { collectNeeded, itemsName } from './objective';
 import { randInt } from './people';
-import { questFighters, questThreat, skullsOfThreat, strengthOfPower, threatOfSkulls } from './power';
+import { questFighters, questThreat, skullsOfThreat, strengthOfPower, threatOfSkulls, type QuestLike } from './power';
 
 /** Where quests are, and how many days' journey each is (there and back, including the fight). */
 export const PLACES: readonly { name: string; days: number }[] = [
@@ -38,8 +39,8 @@ const S = GUILD.strength;
  * reference party, AI-played, would win strength.parWinRate of the time). Cached per enemy level, size and types.
  */
 const cache = new Map<string, { threat: number }>();
-function questPower(q: Pick<Quest, 'stage' | 'count' | 'foes'>): { threat: number } {
-  const k = `${q.stage}|${q.count}|${(q.foes ?? []).join(',')}`;
+function questPower(q: QuestLike): { threat: number } {
+  const k = `${q.stage}|${q.count}|${(q.foes ?? []).join(',')}|${q.type ?? ''}`;
   let hit = cache.get(k);
   if (!hit) {
     hit = { threat: questThreat(q) };
@@ -54,13 +55,13 @@ function questPower(q: Pick<Quest, 'stage' | 'count' | 'foes'>): { threat: numbe
  * reference party of matching strength, in strengthOfPower's units), so a group twice the size is about 3.4 times as
  * strong. Its gold and renown come from it (questRewardBase).
  */
-export const questStrength = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => strengthOfPower(Math.exp(questPower(q).threat));
+export const questStrength = (q: QuestLike) => strengthOfPower(Math.exp(questPower(q).threat));
 
 /** How many enemies a quest can be expected to field (power.ts questFighters; fractional on average). */
-export const questUnits = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => questFighters(q).reduce((s, f) => s + (f.weight ?? 1), 0);
+export const questUnits = (q: QuestLike) => questFighters(q).reduce((s, f) => s + (f.weight ?? 1), 0);
 
 /** A quest's strength per enemy: its strength over its expected number of enemies. */
-export function strengthPerUnit(q: Pick<Quest, 'stage' | 'count' | 'foes'>): number {
+export function strengthPerUnit(q: QuestLike): number {
   const units = questUnits(q);
   return units > 0 ? questStrength(q) / units : 0;
 }
@@ -69,11 +70,12 @@ export function strengthPerUnit(q: Pick<Quest, 'stage' | 'count' | 'foes'>): num
  * What a quest's gold and renown are measured in: its expected enemies x (strength per enemy)^rewardExponent, so it
  * pays for each enemy by how dangerous it is, and a quest of the same strength pays a little more for more enemies.
  */
-export const questRewardBase = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => questUnits(q) * strengthPerUnit(q) ** S.rewardExponent;
+export const questRewardBase = (q: QuestLike) =>
+  questUnits(q) * strengthPerUnit(q) ** S.rewardExponent * (q.type ? GUILD.questTypes.rewardScale[q.type] ?? 1 : 1);
 
 /**
- * Strength per enemy of a type at a level (its usual group alone, at a level within its range): what its trophy and
- * junk item are worth (loot.ts).
+ * Strength per enemy of a type at a level (its usual group alone, at a level within its range): what its drop or
+ * bounty is worth (loot.ts).
  */
 export function typeStrengthPerUnit(type: string, level: number): number {
   const d = ENEMIES[type];
@@ -83,14 +85,14 @@ export function typeStrengthPerUnit(type: string, level: number): number {
 }
 
 /** The usual gold for a quest: its reward base x goldPerReward (before the board's pay roll). */
-export const fairReward = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => questRewardBase(q) * S.goldPerReward;
+export const fairReward = (q: QuestLike) => questRewardBase(q) * S.goldPerReward;
 
 /**
  * Renown for completing a quest: its reward base x renownPerReward, then x (1 + renownPayFactor x (1 - pay)), so a
  * quest that pays below the usual rate earns more renown and one that pays above it earns less, then the travel bonus
  * (board.travel): renownShare for each day beyond the first, plus a flat renown for each day of the journey. `pay` is the quest's pay roll (1 = usual).
  */
-export function questRenown(q: Pick<Quest, 'stage' | 'count' | 'foes'> & { days?: number }, pay = 1): number {
+export function questRenown(q: QuestLike & { days?: number }, pay = 1): number {
   const base = questRewardBase(q) * S.renownPerReward * Math.max(0, 1 + S.renownPayFactor * (1 - pay));
   return Math.max(1, Math.round(base * (1 + TRAVEL.renownShare * extraDays(q)) + TRAVEL.renown * journeyDays(q)));
 }
@@ -106,7 +108,7 @@ export function expectedEnemies(q: Pick<Quest, 'count' | 'foes'>): number {
 }
 
 /** How hard a quest is: its skulls, unrounded (for sorting; see dangerRating). */
-export const questDifficulty = (q: Pick<Quest, 'stage' | 'count' | 'foes'>) => skullsOfThreat(questPower(q).threat);
+export const questDifficulty = (q: QuestLike) => skullsOfThreat(questPower(q).threat);
 
 /** Skulls per tier on a quest card: white (0.5-5), red laid over them (5.5-10), then black (10.5-15, S rank). */
 export const SKULL_TIER = 5;
@@ -117,7 +119,7 @@ export const SKULL_TIER = 5;
  * ten one that five level-20 Adventurers come out of well half the time. No top: S-rank quests go past ten.
  * Cards show 0.5-5 as white skulls, 5.5-10 as red skulls laid over them and 10.5-15 as black skulls over those.
  */
-export function dangerRating(q: Pick<Quest, 'stage' | 'count' | 'foes'>): number {
+export function dangerRating(q: QuestLike): number {
   return roundSkulls(questDifficulty(q));
 }
 
@@ -139,7 +141,7 @@ export function payRatio(q: Quest): number {
  * A quest's reward: its usual gold x the pay roll, plus the travel bonus (board.travel): goldShare for each day beyond
  * the first, plus a flat gold for each day of the journey.
  */
-export function questReward(q: Pick<Quest, 'stage' | 'count' | 'foes' | 'days'>, pay = 1): number {
+export function questReward(q: QuestLike & { days?: number }, pay = 1): number {
   return round5(fairReward(q) * pay * (1 + TRAVEL.goldShare * extraDays(q)) + TRAVEL.gold * journeyDays(q));
 }
 
@@ -150,7 +152,7 @@ export function payRating(q: Quest): 'generous' | 'fair' | 'poor' {
 }
 
 /** "Small group", "" (usual) or "Large band": the group size against its main enemy type's usual group. */
-export function groupLabel(q: Pick<Quest, 'stage' | 'count' | 'foes'>): string {
+export function groupLabel(q: QuestLike): string {
   const main = q.foes?.[0] ?? '';
   if (!ENEMIES[main]) return '';
   const usual = usualGroup(main, q.stage);
@@ -198,10 +200,12 @@ function countForThreat(level: number, foes: string[], target: number): number {
 /**
  * A quest's enemies for a target number of skulls: an enemy type (each type with a level whose usual group is
  * within GROUP_RANGE of the threat is as likely), the level of it whose usual group comes closest, its same-style
- * companions, and the group size that fits. With none in reach, the closest type and level.
+ * companions, and the group size that fits. With none in reach, the closest type and level. `scale` is how much more
+ * power the quest type makes of the group (its threatScale, and its enemyScale's extra numbers), so the group is
+ * picked for that much less.
  */
-export function enemiesForSkulls(skulls: number, rng: Rng): { stage: number; count: number; foes: string[] } {
-  const target = skullThreat(skulls);
+export function enemiesForSkulls(skulls: number, rng: Rng, scale = 1): { stage: number; count: number; foes: string[] } {
+  const target = skullThreat(skulls) - Math.log(scale);
   const k = GUILD.strength.numbersExponent;
   const reach = [k * Math.log(GROUP_RANGE[0]), k * Math.log(GROUP_RANGE[1])];
   const options: { type: string; level: number; gap: number }[] = [];
@@ -221,7 +225,7 @@ export function enemiesForSkulls(skulls: number, rng: Rng): { stage: number; cou
   return { stage: pick.level, count: countForThreat(pick.level, foes, target), foes };
 }
 
-/** A usual quest of a rank: the middle of its skulls (rival parties' promotion trials, old saves, Quick Battle). */
+/** A usual quest of a rank: the middle of its skulls (rival parties' promotion trials, Quick Battle). */
 const usualQuests = new Map<Rank, { stage: number; count: number; foes: string[] }>();
 export function usualQuest(rank: Rank): { stage: number; count: number; foes: string[] } {
   let q = usualQuests.get(rank);
@@ -236,32 +240,76 @@ export function usualQuest(rank: Rank): { stage: number; count: number; foes: st
 /** The group size of a rank's usual quest (threat points). */
 export const usualCount = (rank: Rank) => usualQuest(rank).count;
 
-export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false): Quest {
+/** What a Collect Resources quest gathers (its title and description). */
+/** A quest type for a rank, by its posting weights (questTypes.weights in guild.json). */
+export function rollQuestType(rank: Rank, rng: Rng): QuestType {
+  const w = GUILD.questTypes.weights[rank];
+  const total = QUEST_TYPES.reduce((sum, t) => sum + w[t], 0);
+  let x = rng() * total;
+  for (const t of QUEST_TYPES) {
+    x -= w[t];
+    if (x < 0) return t;
+  }
+  return 'subjugation';
+}
+
+export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, forceType?: QuestType): Quest {
   const tier = GUILD.quests[rank];
+  // A promotion quest is always a Subjugation.
+  const type = promotion ? 'subjugation' : forceType ?? rollQuestType(rank, rng);
   // Its danger first: anywhere in the rank's skulls; a promotion quest is a fair test, in the easier half, usual pay.
   const [lo, hi] = tier.skulls;
   const skulls = promotion ? lo + rng() * ((hi - lo) / 2) : lo + rng() * (hi - lo);
-  const { stage, count, foes } = enemiesForSkulls(skulls, rng);
+  // The group is picked to fit the skulls as the type sends it: for its threatScale (a Subjugation's patrols are
+  // smaller than an Assault's hideout for the same skulls) and its enemyScale (Defense sends more of them, Collect
+  // Resources fewer), so every type's skulls land in the rank's range. Skulls, gold and renown follow what it sends.
+  const T = GUILD.questTypes;
+  const scale = T.threatScale[type] * T.enemyScale[type] ** GUILD.strength.numbersExponent;
+  const rolled = enemiesForSkulls(skulls, rng, scale);
+  const { stage, foes } = rolled;
+  const count = Math.max(0.5, Math.round(rolled.count * T.enemyScale[type] * 20) / 20);
   const pay = promotion ? 1 : roll(GUILD.board.pay, rng);
   // The journey: a place whose distance is within the rank's days (the nearest distance if none is).
   const dayRoll = randInt(tier.days[0], tier.days[1], rng);
   const near = Math.min(...PLACES.map((p) => Math.abs(p.days - dayRoll)));
   const places = PLACES.filter((p) => Math.abs(p.days - dayRoll) === near);
   const { name: place, days } = places[Math.floor(rng() * places.length)];
-  const title = `${ENEMIES[foes[0]].questTitle} at ${place}`;
+  const resources = Object.values(GUILD.questTypes.collect.resources);
+  const picked = resources[Math.floor(rng() * resources.length)];
+  const resource = type === 'collect' ? picked : undefined;
+  // Assault: the main foe's lair, by kind (beasts keep a den, the dead a crypt, everyone else a hideout).
+  const main = ENEMIES[foes[0]];
+  const lair = main.ai === 'beast' ? 'Den' : main.ai === 'evil' ? 'Crypt' : 'Hideout';
+  const title = resource ? `Gather ${resource.name} at ${place}`
+    : type === 'explore' ? `Survey ${place}`
+      : type === 'assault' ? `${lair === 'Crypt' ? 'Cleanse' : 'Clear'} the ${main.name} ${lair} at ${place}`
+        : type === 'defense' ? `Defend the Village at ${place}`
+        : `${main.questTitle} at ${place}`;
   const names = foes.map((t) => `${ENEMIES[t].name.replace(/f$/, 've')}s (Lv ${stage})`);
   const group = groupLabel({ stage, count, foes });
   const size = group === 'Small group' ? ' A small group.' : group === 'Large band' ? ' A large band: expect many of them.' : '';
+  const who = names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' and ');
+  const what = resource
+    ? `Bring back ${collectNeeded()} ${itemsName(resource, collectNeeded()).toLowerCase()} from ${place} (${GUILD.questTypes.collect.onMap} are out there; keep any extras). ${who} roam the area.${size}`
+    : type === 'defense'
+      ? `${who} are coming to raid the village at ${place}, down the road and from both sides of it. Hold it: while none of you stands in it, every raider inside carries off ${Math.round(GUILD.questTypes.defense.plunderPerRaider * 100)}% of it.${size}`
+      : type === 'assault'
+      ? `Clear out the ${main.name.toLowerCase()} ${lair.toLowerCase()} at ${place}: ${who} hold it. The entrance is the only way in or out.${size}`
+      : type === 'explore'
+      ? `Map ${place} for the guild: see ${Math.round(GUILD.questTypes.fullAt.explore * 100)}% of the area. ${who} roam it in groups.${size}`
+      : `${who} reported at ${place}.${size}`;
   return {
     id: newId('q'),
+    type,
+    ...(resource ? { resource: resource.id } : {}),
     title: promotion ? `Promotion: ${title}` : title,
     rank,
     stage,
-    reward: questReward({ stage, count, foes, days }, pay),
-    renown: questRenown({ stage, count, foes, days }, pay),
+    reward: questReward({ stage, count, foes, days, type }, pay),
+    renown: questRenown({ stage, count, foes, days, type }, pay),
     days,
     expires: day + (promotion ? 365 : randInt(4, 8, rng)),
-    description: `${promotion ? `The guild's ${rank}-rank trial. ` : ''}${names.join(' and ')} reported at ${place}.${size}`,
+    description: `${promotion ? `The guild's ${rank}-rank trial. ` : ''}${what}`,
     ...(promotion ? { promotion: true } : {}),
     foes,
     count,

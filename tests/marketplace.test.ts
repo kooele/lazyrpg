@@ -21,13 +21,13 @@ function slave(s: GameState): Character {
   return c;
 }
 const junk = (s: GameState, name: string, value: number) => {
-  const i = makeLoot('junk', name, value, 'test');
+  const i = makeLoot('material', name, value, 'test');
   s.inventory.push(i);
   return i;
 };
 
 describe('the Marketplace', () => {
-  it('anyone but a mercenary can mind the stall', () => {
+  it('anyone can mind the stall', () => {
     const s = start();
     const main = s.party[0];
     const sv = slave(s);
@@ -35,42 +35,39 @@ describe('the Marketplace', () => {
     expect(canDoActivity(sv, 'marketplace')).toBe(true);
     s.schedule[main.id] = 'marketplace';
     expect(activityOf(s, main)).toBe('marketplace');
-    const merc = randomAdventurer(3, makeRng(9));
-    merc.contract = { type: 'mercenary', fee: 50, cutPct: 10 };
-    s.party.push(merc);
-    expect(canDoActivity(merc, 'marketplace')).toBe(false);
-    s.schedule[merc.id] = 'marketplace'; // e.g. a hand-edited save: falls back to the default
-    expect(activityOf(s, merc)).not.toBe('marketplace');
   });
 
-  it('List All Junk / Crude / All pick the matching stash items (never trophies)', () => {
+  it('List All Materials / Crude / All pick the matching stash items (never trophies or crystals)', () => {
     const s = start();
     s.inventory = [];
     const pelt = junk(s, 'Wolf Pelt', 18);
     const crude = addItem(s, 'weapon', gear('longbow'));
     const common = addItem(s, 'armor', gear('plate', 'common'));
-    s.inventory.push(makeLoot('trophy', 'Wolf Fang', 5, 'test'));
-    expect(listAllIds(s, 'junk')).toEqual([pelt.id]);
+    s.inventory.push(makeLoot('trophy', 'Goblin Ear', 5, 'test'), makeLoot('crystal', 'Bone Crystal', 9, 'test'));
+    expect(listAllIds(s, 'material')).toEqual([pelt.id]);
     expect(listAllIds(s, 'crude')).toEqual([crude.id]);
     expect(listAllIds(s, 'all').sort()).toEqual([pelt.id, crude.id, common.id].sort());
     expect(listItems(s, listAllIds(s, 'all'))).toBeNull();
-    expect(s.inventory.map(itemName)).toEqual(['Wolf Fang']);
+    expect(s.inventory.map(itemName)).toEqual(['Goblin Ear', 'Bone Crystal']);
   });
 
-  it('items move from the stash to the sale list and back; trophies stay out', () => {
+  it('items move from the stash to the sale list and back; trophies and crystals stay out', () => {
     const s = start();
     const a = junk(s, 'Wolf Pelt', 18);
     const bow = addItem(s, 'weapon', gear('longbow', 'common'));
-    const trophy = enemyLoot(makeEnemy('wolf', 4, makeRng(1)))[0];
-    s.inventory.push(trophy);
+    const trophy = enemyLoot(makeEnemy('goblin', 4, makeRng(1)))[0];
+    const crystal = enemyLoot(makeEnemy('skeleton', 6, makeRng(2)))[0];
+    s.inventory.push(trophy, crystal);
     expect(listItems(s, [trophy.id])).toMatch(/Trophies/);
+    expect(listItems(s, [crystal.id])).toMatch(/Crystals/);
+    s.inventory = s.inventory.filter((i) => i !== crystal);
     expect(listItems(s, [a.id, bow.id])).toBeNull();
     // Sorted by value: the Longbow is worth more.
     expect(s.marketplace.map(itemName)).toEqual(['Common Longbow', 'Wolf Pelt']);
-    expect(s.inventory.map(itemName)).toEqual(['Wolf Fang']);
+    expect(s.inventory.map(itemName)).toEqual(['Goblin Ear']);
     unlistItems(s, [bow.id]);
     expect(s.marketplace.map(itemName)).toEqual(['Wolf Pelt']);
-    expect(s.inventory.map(itemName)).toEqual(['Wolf Fang', 'Common Longbow']);
+    expect(s.inventory.map(itemName)).toEqual(['Goblin Ear', 'Common Longbow']);
   });
 
   it('identical neighbours group up; groups move up, down and to the top', () => {
@@ -122,10 +119,6 @@ describe('the Marketplace', () => {
     listItems(s, [junk(s, 'Wolf Pelt', 18).id]);
     const r = parseSave(serializeSave(s));
     expect(r.ok && r.state.marketplace).toEqual(s.marketplace);
-    const file = JSON.parse(serializeSave(s));
-    delete file.marketplace;
-    const old = parseSave(JSON.stringify(file));
-    expect(old.ok && old.state.marketplace).toEqual([]);
   });
 });
 

@@ -17,6 +17,10 @@ export interface MovementCosts {
   grass: number;
   forest: number;
   river: number;
+  /** A fence or palisade (Defense's village). */
+  barricade: number;
+  /** A dirt road (Defense's village): quicker than grass. */
+  road: number;
 }
 
 export interface MapRules {
@@ -93,7 +97,7 @@ function readTalent(v: unknown): TalentRules {
 export function parseStatConfig(data: unknown): StatConfig {
   const rec = obj(data, '(root)');
   const vision = obj(rec.vision ?? { enabled: false }, 'vision');
-  const map = obj(rec.map ?? { width: 18, height: 13 }, 'map');
+  const map = obj(rec.map ?? { width: 18, height: 18 }, 'map');
   const costs = obj(rec.movementCosts ?? { grass: 4, forest: 6, river: 8 }, 'movementCosts');
   const rounding = obj(rec.rangeRounding ?? { fromRange: 2 }, 'rangeRounding');
   const cfg: StatConfig = {
@@ -111,6 +115,8 @@ export function parseStatConfig(data: unknown): StatConfig {
       grass: num(costs.grass, 'movementCosts.grass'),
       forest: num(costs.forest, 'movementCosts.forest'),
       river: num(costs.river, 'movementCosts.river'),
+      barricade: num(costs.barricade ?? 12, 'movementCosts.barricade'),
+      road: num(costs.road ?? 3, 'movementCosts.road'),
     },
     diagonalMoveCost: num(rec.diagonalMoveCost ?? 1.414, 'diagonalMoveCost'),
     rangeRounding: { fromRange: num(rounding.fromRange, 'rangeRounding.fromRange') },

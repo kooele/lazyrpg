@@ -63,19 +63,6 @@ describe('passive slots', () => {
     expect(c.passiveIds).toBeUndefined();
   });
 
-  it('older saves: passives learned in the trees move to the Passives tab (keeping their point) while slots last', () => {
-    const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
-    const main = s.party[0];
-    main.level = 7;
-    main.skillIds = ['kick', 'fighting_spirit', 'scout'];
-    const r = parseSave(serializeSave(s));
-    if (!r.ok) throw new Error(r.error);
-    const loaded = r.state.party[0];
-    expect(loaded.skillIds).toEqual(['kick']);
-    expect(loaded.passiveIds).toEqual(['fighting_spirit']);
-    expect(pointsUsed(loaded)).toBe(2); // Scout had no slot: unlearned, its point back
-  });
-
   it('reference builds fill their passive slots by level', () => {
     expect(buildCharacter('guardian', 6, 'C', 'common').passiveIds).toBeUndefined();
     const g = buildCharacter('guardian', 14, 'C', 'common');
@@ -287,7 +274,7 @@ describe('skill adjustments', () => {
     expect(battle.isStealthed(a)).toBe(false);
   });
 
-  it('no skill points past level 25: older saves over the cap get points back, Body first', () => {
+  it('no skill points past level 25: saves over the cap get points back, Body first', () => {
     const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
     const main = s.party[0];
     main.level = 30;
