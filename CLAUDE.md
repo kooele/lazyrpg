@@ -17,3 +17,9 @@ ambiguous cases before converting them.
 - **Leave as is:** sentences (they end in . ? ! or read as one, e.g. toasts, dialogs, descriptions, the battle log),
   anything inside parentheses, instructions/hints (e.g. after "·": "Lineup 2/4 · drag members into the slots",
   "click a tile to dash to"), and bullet lines in tooltips and the Guide ("• +5 each night").
+
+## Version number
+
+Don't change `version.json` (or `package.json`'s version) unless the user asks for a new version. The build digit
+counts commits since `version.json` last changed (see `vite.config.ts`), so any edit to it resets the build count.
+Finishing a phase or feature is not a release: leave the version alone.

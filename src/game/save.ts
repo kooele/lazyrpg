@@ -102,7 +102,7 @@ function validateInventory(raw: unknown, field = 'inventory'): Item[] {
   return arr(raw, field).map((r, i) => {
     const path = `${field}[${i}]`;
     const o = obj(r, path);
-    // Saves from before v0.3.5 call materials junk.
+    // Saves from before 0.3.0.28 call materials junk.
     const kind = oneOf(o.kind === 'junk' ? 'material' : o.kind, ITEM_KINDS, `${path}.kind`);
     const id = str(o.id, `${path}.id`, 40);
     if (seen.has(id)) bad(`${path}.id`, `"${id}" is used twice`);

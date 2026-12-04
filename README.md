@@ -232,7 +232,7 @@ Every Adventurer has a **weapon** and a **body armor** (`src/data/equipment.json
 - **Evil** (skeletons, wraiths, demons, death knights, banshees, pit fiends): a **crystal** (Bone Crystal, Brimstone Crystal...) that gives a member **as much XP as a trophy would be gold** (`crystalTrophies`; a level-18 demon's: 130 XP). Use crystals from the stash in **Equipment** (Use, or Use All on a stack) on the member selected there: a way to bring on a new member or a slave.
 - **Humans** (bandits): nothing (their gear is never looted). They're only worth taking **prisoner**, for a bounty by their **wanted level** (1-5): their trophy × wanted level^1.5, 2.5 trophies on average (`loot.wanted`; a level-5 bandit: 14 to 157 gold, 35 on average). See Prisoners.
 
-Only a won battle brings loot (the battlefield can only be looted once no enemy is left on the map), though any quest gives XP for the share of the reward it earned. Loot goes to the stash, which stacks identical loot (Wolf Pelt ×3) and has a Loot filter. Saves from before v0.3.5 load their junk as materials.
+Only a won battle brings loot (the battlefield can only be looted once no enemy is left on the map), though any quest gives XP for the share of the reward it earned. Loot goes to the stash, which stacks identical loot (Wolf Pelt ×3) and has a Loot filter. Saves from before 0.3.0.28 load their junk as materials.
 
 Enemies use gear too (`loadouts` in `enemies.json`): humans roll each piece like guild hall adventurers at half the chances (5% / 2% / 0.8% a level for at least Common / at least Fine / Masterwork; `enemyGear`); goblins, orcs and skeletons carry their own Goblin-Made, Orc-Made and Rusted gear (half of Crude's base stats, enemy only). Monsters fight with their bodies: no gear and no Unarmed / No Armor penalties. A prisoner's gear stays on the battlefield.
 
@@ -427,7 +427,7 @@ npm test         # rules, save-file and AI tests (Vitest)
 npm run build    # type-check + production build into dist/
 ```
 
-**Version** (shown on the main menu): `version.json` holds `major.minor.patch.build` (now 0.2.1.0). Each build adds the number of commits since `version.json` last changed to the build digit, so the next commits build as 0.2.1.1, 0.2.1.2 and so on; rebuilding the same commit gives the same version (`vite.config.ts`). Change `version.json` by hand for a new release (e.g. 0.2.2.0) and the count starts again. `package.json` keeps the first three parts, since npm only accepts three.
+**Version** (shown on the main menu): `version.json` holds `major.minor.patch.build` (now 0.3.0.31). Each build adds the number of commits since `version.json` last changed to the build digit, so the next commits build as 0.3.0.32, 0.3.0.33 and so on; rebuilding the same commit gives the same version (`vite.config.ts`). Change `version.json` by hand only for a new release (e.g. 0.3.1.0), and the count starts again; editing it for anything else resets the build count. `package.json` keeps the first three parts, since npm only accepts three.
 
 ## Project layout
 
