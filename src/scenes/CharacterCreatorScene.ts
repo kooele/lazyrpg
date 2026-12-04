@@ -608,20 +608,24 @@ export class CharacterCreatorScene extends Phaser.Scene {
     styles.forEach((hair, i) => L.add(button(this, 100 + (i % 2) * 108, 218 + Math.floor(i / 2) * 25, 104, 22, HAIR_NAMES[hair], () => setLook({ hair }), {
       selected: look.hair === hair, fontSize: 12,
     })));
+    // The rows below the hair buttons move down as the sex's hair list grows.
+    let y = 218 + Math.ceil(styles.length / 2) * 25 + 2;
     if (look.sex === 'male') {
-      label(270, 'Facial Hair');
+      label(y, 'Facial Hair');
       // Sized to their labels so the row spans the same width as the hair buttons above.
       const widths = [38, 50, 44, 68];
       let x = 100;
       FACIAL_HAIR.forEach((facial, i) => {
-        L.add(button(this, x, 270, widths[i], 22, FACIAL_HAIR_NAMES[facial], () => setLook({ facial }), { selected: (look.facial ?? 'none') === facial, fontSize: 11 }));
+        L.add(button(this, x, y, widths[i], 22, FACIAL_HAIR_NAMES[facial], () => setLook({ facial }), { selected: (look.facial ?? 'none') === facial, fontSize: 11 }));
         x += widths[i] + 4;
       });
+      y += 28;
     }
-    label(298, 'Hair Color');
-    HAIR_COLORS.forEach((hc, i) => swatch(100 + i * 30, 298, 26, 20, HAIR_HEX[hc], look.hairColor === hc, `Hair: ${HAIR_COLOR_NAMES[hc]}`, () => setLook({ hairColor: hc })));
-    label(326, 'Clothes');
-    PALETTE.forEach((color, i) => swatch(100 + i * 27, 326, 24, 20, color, d.appearance.color === color, 'Clothes and the disc you stand on', () => {
+    label(y, 'Hair Color');
+    HAIR_COLORS.forEach((hc, i) => swatch(100 + i * 30, y, 26, 20, HAIR_HEX[hc], look.hairColor === hc, `Hair: ${HAIR_COLOR_NAMES[hc]}`, () => setLook({ hairColor: hc })));
+    y += 28;
+    label(y, 'Clothes');
+    PALETTE.forEach((color, i) => swatch(100 + i * 27, y, 24, 20, color, d.appearance.color === color, 'Clothes and the disc you stand on', () => {
       d.appearance.color = color;
       this.render();
     }));

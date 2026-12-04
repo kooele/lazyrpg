@@ -14,7 +14,10 @@ export const SKIN_NAMES: Record<SkinTone, string> = {
 };
 export const HAIR_NAMES: Record<HairStyle, string> = {
   crewCut: 'Crew Cut', bowlCut: 'Bowl Cut', permed: 'Permed', tied: 'Tied',
+  longLoose: 'Long and Loose', topknot: 'Topknot', shaggy: 'Shaggy', sidePart: 'Side Part', buzzCut: 'Buzz Cut', spiky: 'Spiky',
   bobCut: 'Bob Cut', ponytail: 'Ponytail', crownBraid: 'Crown Braid', downWithBangs: 'Down with Bangs', braided: 'Braided', bun: 'Bun',
+  longStraight: 'Long and Straight', longWaves: 'Long Waves', curtainBangs: 'Curtain Bangs', twinTails: 'Twin Tails', halfUp: 'Half Up',
+  sideShave: 'Side Shave', wavyLob: 'Wavy Lob', pixieCut: 'Pixie Cut',
 };
 export const HAIR_COLOR_NAMES: Record<HairColor, string> = {
   black: 'Black', darkBrown: 'Dark Brown', brown: 'Brown', auburn: 'Auburn', red: 'Red', blonde: 'Blonde', ash: 'Ash',

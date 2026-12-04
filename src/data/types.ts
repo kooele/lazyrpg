@@ -485,8 +485,11 @@ export type Sex = (typeof SEXES)[number];
 export const SKIN_TONES = ['pale', 'light', 'fair', 'olive', 'lightBrown', 'brown'] as const;
 export type SkinTone = (typeof SKIN_TONES)[number];
 export const HAIR_STYLES = {
-  male: ['crewCut', 'bowlCut', 'permed', 'tied'],
-  female: ['bobCut', 'ponytail', 'crownBraid', 'downWithBangs', 'braided', 'bun'],
+  male: ['crewCut', 'bowlCut', 'permed', 'tied', 'longLoose', 'topknot', 'shaggy', 'sidePart', 'buzzCut', 'spiky'],
+  female: [
+    'bobCut', 'ponytail', 'crownBraid', 'downWithBangs', 'braided', 'bun',
+    'longStraight', 'longWaves', 'curtainBangs', 'twinTails', 'halfUp', 'sideShave', 'wavyLob', 'pixieCut',
+  ],
 } as const;
 export type HairStyle = (typeof HAIR_STYLES)[Sex][number];
 export const HAIR_COLORS = ['black', 'darkBrown', 'brown', 'auburn', 'red', 'blonde', 'ash'] as const;

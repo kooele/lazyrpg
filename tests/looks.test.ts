@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { fixLook, randomFaceShape, randomFacialHair, randomLook } from '../src/game/people';
 import { makeRng } from '../src/game/character';
-import { FACE_SHAPES, FACIAL_HAIR } from '../src/data/types';
-import { FACES, HEAD_SHAPES, figureSvg, lookModel } from '../src/art/unitArt';
+import { FACE_SHAPES, FACIAL_HAIR, HAIR_STYLES } from '../src/data/types';
+import { HAIR_NAMES } from '../src/game/people';
+import { FACES, HAIR_ART, HEAD_SHAPES, figureSvg, lookModel } from '../src/art/unitArt';
 
 describe('face shapes', () => {
   it('generated people are about 50% normal, 30% narrow, 20% wide', () => {
@@ -53,5 +54,22 @@ describe('facial hair', () => {
     const svgs = FACIAL_HAIR.map((facial) => figureSvg('t', lookModel({ sex: 'male', skin: 'light', face: 1, facial, hair: 'crewCut', hairColor: 'brown' }, '#3d7be0', 'unarmed'), 'unarmed'));
     for (const svg of svgs) expect(svg).not.toMatch(/NaN|undefined/);
     expect(new Set(svgs).size).toBe(FACIAL_HAIR.length);
+  });
+});
+
+describe('hair styles', () => {
+  it('every style has a name and its own art, and draws', () => {
+    for (const sex of ['male', 'female'] as const) {
+      const arts = new Set<string>();
+      for (const hair of HAIR_STYLES[sex]) {
+        expect(HAIR_NAMES[hair]).toBeTruthy();
+        const art = (HAIR_ART as Record<string, string>)[hair];
+        expect(art).toBeTruthy();
+        arts.add(art);
+        const svg = figureSvg('t', lookModel({ sex, skin: 'light', face: 1, hair, hairColor: 'brown' }, '#3d7be0', 'unarmed'), 'unarmed');
+        expect(svg).not.toMatch(/NaN|undefined/);
+      }
+      expect(arts.size).toBe(HAIR_STYLES[sex].length);
+    }
   });
 });
