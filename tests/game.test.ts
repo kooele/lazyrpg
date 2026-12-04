@@ -174,16 +174,17 @@ describe('save files', () => {
     expect(!r2.ok && r2.error).toMatch(/mainId "nobody" is not in the party/);
   });
 
-  it('loads only saves from the same major version (0.3 while the major is 0), with a clear message', () => {
+  it('loads only saves from the same major version (the first two numbers: 0.3, 1.1), with a clear message', () => {
     expect(versionLine('0.3.0.7')).toBe('0.3');
-    expect(versionLine('1.2.0.0')).toBe('1');
+    expect(versionLine('1.2.0.0')).toBe('1.2');
+    expect(versionLine('1.1.4.9')).not.toBe(versionLine('1.2.0.0'));
     // Saves from before 0.3 had a whole-number version.
     for (const version of [3, 4]) {
       const r = parseSave(JSON.stringify({ format: 'lazyrpg-save', version, savedAt: '', party: [] }));
       expect(!r.ok && r.error).toMatch(/from before version 0\.\d+ of the game/);
     }
     const [major, minor] = GAME_VERSION.split('.').map(Number);
-    const other = major === 0 ? `0.${minor + 1}.0.0` : `${major + 1}.0.0.0`;
+    const other = `${major}.${minor + 1}.0.0`;
     const r = parseSave(JSON.stringify({ format: 'lazyrpg-save', version: other, savedAt: '', party: [] }));
     expect(!r.ok && r.error).toMatch(/same major version/);
   });

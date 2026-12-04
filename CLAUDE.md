@@ -35,8 +35,8 @@ Guide entries live in `src/game/glossary.ts`.
 
 ## Major version updates
 
-A major version update is one that changes the save line (`versionLine` in `src/game/save.ts`): while the major is 0
-the minor counts as the major (0.3 → 0.4), from 1.0 on the major (1.x → 2.0). Saves don't carry across one.
+A major version update is one that changes the second number of the version (or the first): 0.3 → 0.4, 1.0 → 1.1,
+1.9 → 2.0. That's the save line (`versionLine` in `src/game/save.ts`); saves don't carry across one.
 
 - **No save compatibility needed:** a major version starts a new game, so ids, fields and formats can change freely,
   with no migration or fallback for old saves.
