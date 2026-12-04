@@ -716,6 +716,30 @@ describe('Weapon Master', () => {
     expect(damageTo(events, b)).toBe(100);
   });
 
+  it('Power Strike: with no tile straight behind, it carries through to the one nearest the line', () => {
+    const { battle, units: [w, a] } = setup([
+      { c: hero('sword_shield', ['power_strike'], 'W'), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+    ]);
+    expect(battle.pierceTile(w, a)).toEqual({ x: 5, y: 3 }); // straight behind
+    // From a distance at an angle (a reach weapon): the neighbour nearest the line, not just its rough direction.
+    expect(battle.pierceTile(w, a, { x: 1, y: 2 })).toEqual({ x: 5, y: 3 });
+    expect(battle.pierceTile(w, a, { x: 2, y: 2 })).toEqual({ x: 5, y: 4 });
+    // At the map's edge (struck along it), nothing within 45° of the line: no follow-through.
+    expect(battle.pierceTile(w, { x: 9, y: 0 }, { x: 8, y: 1 })).toBeUndefined();
+    expect(battle.pierceTile(w, { x: 9, y: 3 }, { x: 8, y: 3 })).toBeUndefined();
+    // Rock straight behind: one of the two diagonals, the one with a unit in it (an enemy before an ally).
+    battle.map.tiles[3][5] = 'rock';
+    const ally = makeUnit(hero(), 'player', { x: 5, y: 2 });
+    const foe = makeUnit(hero(), 'enemy', { x: 5, y: 4 });
+    battle.units.push(ally, foe);
+    expect(battle.pierceVictim(w, SKILLS.power_strike, a)).toBe(foe);
+    foe.alive = false;
+    expect(battle.pierceVictim(w, SKILLS.power_strike, a)).toBe(ally);
+    const events = battle.perform(w, 'power_strike', a);
+    expect(damageTo(events, ally)).toBe(100);
+  });
+
   it('In the Zone: next turn, two basic attacks cost no AP and ignore the cooldown', () => {
     const { battle, units: [w, e] } = setup([
       { c: hero('sword_shield', ['in_the_zone'], 'W', 6), team: 'player', at: { x: 3, y: 3 } },

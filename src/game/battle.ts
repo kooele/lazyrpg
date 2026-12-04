@@ -1573,13 +1573,38 @@ export class Battle {
     return this.behindTiles(t).some((p) => p.x === from.x && p.y === from.y);
   }
 
-  /** The unit `skill` (Power Strike) also hits behind its target: the next tile on from the user, past the target. */
+  /** The unit `skill` (Power Strike) also hits behind its target (see pierceTile). */
   pierceVictim(caster: Unit, skill: SkillDef, tile: Point, from: Point = caster): Unit | undefined {
     if (!skill.pierce) return undefined;
-    const d = dirTo(from, tile);
-    if (!d.x && !d.y) return undefined;
-    const t = this.occupantFrom(caster, from, { x: tile.x + d.x, y: tile.y + d.y });
+    const behind = this.pierceTile(caster, tile, from);
+    const t = behind && this.occupantFrom(caster, from, behind);
     return t && t !== caster ? t : undefined;
+  }
+
+  /**
+   * The tile behind `tile` as struck from `from`: of the target's 8 neighbours on the map that aren't blocked (rock,
+   * wall), the one that best carries on the line from `from` through the target (at most 45° off it). Straight behind
+   * when there is such a tile; otherwise (a reach weapon striking at an angle, or rock or the map's edge straight
+   * behind) the nearest direction to it, and between two equally good ones the one with a unit in it (an enemy first).
+   */
+  pierceTile(caster: Unit, tile: Point, from: Point = caster): Point | undefined {
+    const vx = tile.x - from.x;
+    const vy = tile.y - from.y;
+    const len = Math.hypot(vx, vy);
+    if (!len) return undefined;
+    let best: { p: Point; off: number; rank: number } | undefined;
+    for (const d of DIRS8) {
+      const p = { x: tile.x + d.x, y: tile.y + d.y };
+      if (!passable(this.map, p.x, p.y)) continue;
+      const cos = (vx * d.x + vy * d.y) / (len * Math.hypot(d.x, d.y));
+      const off = Math.acos(Math.max(-1, Math.min(1, cos)));
+      if (off > Math.PI / 4 + EPS) continue;
+      const u = this.occupantFrom(caster, from, p);
+      const seen = u && u !== caster && !this.hiddenFrom(caster, u) ? u : undefined;
+      const rank = !seen ? 0 : seen.team !== caster.team ? 2 : 1;
+      if (!best || off < best.off - EPS || (Math.abs(off - best.off) <= EPS && rank > best.rank)) best = { p, off, rank };
+    }
+    return best?.p;
   }
 
   /**

@@ -868,8 +868,12 @@ export class BattleScene extends Phaser.Scene {
           const land = b.chargeDestination(caster, h, from, shown);
           if (land) outline(land, 0x4aa3ff, 1, 6);
         }
-        const behind = b.pierceVictim(caster, b.skillFor(caster, shown), h, from);
-        if (behind) fill(behind, 0xffd166, 0.35);
+        // Power Strike: the tile it carries through to (filled if someone stands there).
+        const pierce = b.skillFor(caster, shown).pierce ? b.pierceTile(caster, h, from) : undefined;
+        if (pierce) {
+          outline(pierce, 0xffd166, 0.8, 4);
+          if (b.pierceVictim(caster, b.skillFor(caster, shown), h, from)) fill(pierce, 0xffd166, 0.35);
+        }
       }
     }
 
