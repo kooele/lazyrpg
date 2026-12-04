@@ -82,9 +82,9 @@ describe('talent', () => {
     const s = talentPriceFactor({ talents: all('A') });
     expect(contractDemand(3, 1, 4, 0, s)).toBeGreaterThan(contractDemand(3, 1, 4));
     expect(slaveValue({ level: 3, talents: all('A') })).toBeGreaterThan(slaveValue({ level: 3 }));
-    // Slave value 500 + 100 x level x talent; contract worth 20 x level x talent (x1.1 at 4 weeks); slave tax weeklyTaxShare of the slave's value.
-    expect(slaveValue({ level: 10 })).toBe(1500);
-    expect(slaveValue({ level: 10, talents: all('S') })).toBeCloseTo(2100);
+    // Slave value 400 + 50 x level x talent; contract worth 20 x level x talent (x1.1 at 4 weeks); slave tax weeklyTaxShare of the slave's value.
+    expect(slaveValue({ level: 10 })).toBe(900);
+    expect(slaveValue({ level: 10, talents: all('S') })).toBeCloseTo(1200);
     expect(contractDemand(10, 1, 2)).toBe(200);
     expect(contractDemand(10, 1, 2, 0, 1.6)).toBeCloseTo(320);
     expect(contractDemand(10, 1, 4)).toBeCloseTo(220);

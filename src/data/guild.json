@@ -242,8 +242,8 @@
     "patienceAboveRank": 1
   },
   "slave": {
-    "priceBase": 500,
-    "pricePerLevel": 100,
+    "priceBase": 400,
+    "pricePerLevel": 50,
     "sellBackShare": 0.8,
     "weeklyTaxShare": 0.1,
     "priceObedienceShare": 0.5,
