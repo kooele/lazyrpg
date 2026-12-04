@@ -27,6 +27,9 @@ export interface Palette {
   accent: number;
   /** The candlelight glow around highlighted things (selected and hovered buttons, badges). */
   glow: number;
+  /** How strong the glow is (multiplies each glow's strength) and how far it spreads (multiplies its reach). */
+  glowStrength: number;
+  glowSpread: number;
   hover: number;
   selected: number;
   selectedHover: number;
@@ -85,6 +88,9 @@ export const PALETTES: Record<ThemeId, Palette> = {
     borderInner: 0xb59a6c,
     accent: 0x8e2a1f,
     glow: 0xf0a530,
+    // Amber shows faintly on tan: stronger and wider than on dark leather.
+    glowStrength: 2,
+    glowSpread: 1.4,
     hover: 0xd9c08a,
     selected: 0xf1cf85,
     selectedHover: 0xeac06a,
@@ -130,6 +136,8 @@ export const PALETTES: Record<ThemeId, Palette> = {
     borderInner: 0x5a4428,
     accent: 0xe0b44c,
     glow: 0xf0a530,
+    glowStrength: 0.75,
+    glowSpread: 1,
     hover: 0x4a3624,
     selected: 0x5a4218,
     selectedHover: 0x6b4f1e,

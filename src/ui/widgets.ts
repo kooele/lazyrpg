@@ -92,7 +92,7 @@ export function text(
 export function addGlow(obj: Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Filters, strength = 3): () => void {
   if (!obj.enableFilters) return () => {};
   obj.enableFilters();
-  const f = obj.filters?.external.addGlow(COLORS.glow, strength, 0, 1, false, 8, 8);
+  const f = obj.filters?.external.addGlow(COLORS.glow, strength * COLORS.glowStrength, 0, COLORS.glowSpread, false, 8, 8);
   if (!f) return () => {};
   return () => {
     if (obj.active) obj.filters?.external.remove(f);
