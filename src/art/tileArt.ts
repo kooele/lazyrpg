@@ -1,5 +1,5 @@
 // Battle tile art: terrain (drawn once per battle and baked into a texture) and tile effects (Firestorm, Blizzard,
-// Rain, Burning Ground, a Brutal Strike wind-up). Everything is drawn with Phaser Graphics from simple shapes, with a
+// Rain, Burning Ground, a Brutalize wind-up). Everything is drawn with Phaser Graphics from simple shapes, with a
 // per-tile seeded jitter so neighbouring tiles of the same terrain don't look stamped.
 import type Phaser from 'phaser';
 import type { Terrain } from '../game/grid';
@@ -573,7 +573,7 @@ function rain(g: G, px: number, py: number, size: number, k: number, r: () => nu
   }
 }
 
-/** A delayed strike's warning (Brutal Strike wind-up): a red target mark, pulsing with the phase. */
+/** A delayed strike's warning (Brutalize wind-up): a red target mark, pulsing with the phase. */
 function warning(g: G, px: number, py: number, size: number, k: number, phase: number): void {
   const cx = px + size / 2;
   const cy = py + size / 2;

@@ -187,7 +187,7 @@ export type BattleEvent =
   | { type: 'bump'; source: string; target: string }
   /** Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
   | { type: 'bounce'; source: string; target: string; name: string }
-  /** A passive went off on the unit (Mana Core, Berserk, Assassin, Serial, Soul Reaper): floating `text`. */
+  /** A passive went off on the unit (Mana Core, Bloodlust, Assassin, Serial, Soul Reaper): floating `text`. */
   | { type: 'passive'; target: string; name: string; text: string }
   /** A passive struck back for free (Fighting Spirit, Tooth for Tooth); its damage events follow. */
   | { type: 'counter'; source: string; target: string; name: string }
@@ -2228,7 +2228,7 @@ export class Battle {
       return part ? this.hitDamage(this.unit(z.casterUid), u, part) : 0;
     };
     for (const p of path) for (const z of this.zonesAt(p)) if (!z.def.delayed) total += hit(z, p);
-    // A wind-up (Brutal Strike) hits whoever is still on it at the start of its caster's next turn.
+    // A wind-up (Brutalize) hits whoever is still on it at the start of its caster's next turn.
     for (const z of this.zonesAt(end)) total += (z.def.delayed ? 1 : z.def.endTurnHits) * hit(z, end);
     return total;
   }
@@ -2328,7 +2328,7 @@ export class Battle {
 
   /**
    * `killer` took down `victim`, an enemy: its passives fire. Assassin, Serial and Soul Reaper give it a status
-   * (Serial only on its own turn, where the extra basic attack can be used), Berserk restores missing Health and mana.
+   * (Serial only on its own turn, where the extra basic attack can be used), Bloodlust heals a share of max Health.
    */
   private onKill(killer: Unit, victim: Unit): BattleEvent[] {
     if (!killer.alive || killer.team === victim.team) return [];
@@ -2354,12 +2354,10 @@ export class Battle {
         else killer.statuses.push({ id: def.id, name: def.name, debuff: def.debuff, stacks: Math.min(def.maxStacks ?? Infinity, stacks), amount: 0, turns, tick: def.tick });
         events.push({ type: 'passive', target: killer.uid, name: sk.name, text: def.stealth ? 'Stealthed' : def.keepsTurn ? 'Extra Attack' : def.name });
       }
-      if (sk.onKillRestoreMissing) {
-        const hp = Math.round((killer.stats.health - killer.hp) * sk.onKillRestoreMissing);
-        const mp = Math.round((killer.stats.mana - killer.mp) * sk.onKillRestoreMissing);
+      if (sk.onKillHealPct) {
+        const hp = Math.min(killer.stats.health - killer.hp, Math.round(killer.stats.health * sk.onKillHealPct));
         killer.hp += hp;
-        killer.mp += mp;
-        events.push({ type: 'passive', target: killer.uid, name: sk.name, text: [hp ? `+${hp} HP` : '', mp ? `+${mp} MP` : ''].filter(Boolean).join(' ') || sk.name });
+        events.push({ type: 'passive', target: killer.uid, name: sk.name, text: hp ? `+${hp} HP` : sk.name });
       }
     }
     return events;
@@ -3026,7 +3024,7 @@ export class Battle {
         else this.turnStart.set(u.uid, { x: u.x, y: u.y });
       }
     }
-    // Wind-ups (Brutal Strike) land at the start of their caster's next turn, on whoever stands there, then end.
+    // Wind-ups (Brutalize) land at the start of their caster's next turn, on whoever stands there, then end.
     for (const z of this.zones) {
       if (z.team !== team || !z.def.delayed) continue;
       if (this.unit(z.casterUid).alive) for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, 1));

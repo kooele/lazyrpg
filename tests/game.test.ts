@@ -2738,7 +2738,7 @@ describe('stat display', () => {
   });
 });
 
-describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutal Strike, Hit and Run, Scout vision', () => {
+describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit and Run, Scout vision', () => {
   it('Emergency Heal is free and heals 80% M.Atk + 20% of the missing HP', () => {
     const { battle, units: [cleric, ally] } = setup(openMap(), [
       { c: hero('staff', ['emergency_heal']), team: 'player', at: { x: 1, y: 1 } },
@@ -2829,7 +2829,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutal Strike,
     void e;
   });
 
-  it('Brutal Strike lands at the start of your next turn on anyone still on the tile; engaged enemies break away from it', () => {
+  it('Brutalize lands at the start of your next turn on anyone still on the tile; engaged enemies break away from it', () => {
     const { battle, units: [u, e] } = setup(openMap(), [
       { c: hero('sword_shield', ['brutal_strike']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
@@ -2845,7 +2845,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutal Strike,
     // It stays: the blow lands as the party's turn begins (200% of 100 P.Atk on Def 0), and the wind-up is gone.
     const events = battle.endPhase();
     expect(e.hp).toBe(e.stats.health - 200);
-    expect(events).toContainEqual(expect.objectContaining({ type: 'zoneHit', name: 'Brutal Strike' }));
+    expect(events).toContainEqual(expect.objectContaining({ type: 'zoneHit', name: 'Brutalize' }));
     expect(battle.zones).toHaveLength(0);
     // Stepping off in time: nothing.
     const b2 = setup(openMap(), [

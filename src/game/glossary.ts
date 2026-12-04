@@ -320,7 +320,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`
     + `Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill.`);
   add('Battle', 'Wind-Ups',
-    `Brutal Strike, Lightning Strike and Explosion! mark tiles in red. At the start of your next turn the blow lands on anyone still standing there, allies included. Walking across is safe; it's where a unit is when the blow comes that counts. Enemies step off, even breaking away from an engagement to do it.\n\n`
+    `Brutalize, Lightning Strike and Explosion! mark tiles in red. At the start of your next turn the blow lands on anyone still standing there, allies included. Walking across is safe; it's where a unit is when the blow comes that counts. Enemies step off, even breaking away from an engagement to do it.\n\n`
     + `Explosion! hits hardest at the center, and spends all your mana: the more, the bigger the blast.`);
   add('Battle', 'Ground Effects',
     `Firestorm, Blizzard and Rain cover the ground for a few turns, and an Explosion (Burn's 3rd stack) leaves 2 turns of Burning Ground under its target.\n\n`
@@ -339,7 +339,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `• Spellblade: your weapon's M.Atk penalty doesn't apply.\n`
     + `• Mana Core: +10% of your missing mana at the start of each turn.\n`
     + `• Assassin: Stealthed for a turn after each kill.\n`
-    + `• Berserk: +25% of your missing Health and mana after each kill.\n`
+    + `• Bloodlust: heal 10% of your max Health after each kill.\n`
     + `• Serial: an extra basic attack after each kill on your turn, each one weaker than the last (80%, 60%, 40%, 20%).\n`
     + `• Soul Reaper: +10% P.Atk and M.Atk per kill for the battle (up to +50%).\n`
     + `• Mana Burn: mana costs +50%, and +25% M.Atk.\n`

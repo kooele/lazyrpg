@@ -35,7 +35,7 @@
     "hpPctPerTurn": "Toggle statuses: like manaPerTurn, but a share of max HP (ignores Defense and shields), paid when switched on and at the start of each turn. It can't be switched on, and switches off, when the unit has no more HP than that.",
     "aoeRadius (emptyTile)": "For 'emptyTile' skills (Heroic Leap): the skill's hits land on every unit within this distance of the tile it lands on.",
     "selfStatusPerUnitHit": "{ status, turns }: the user gets one stack of a stacking status per unit the skill hit, allies included (Heroic Leap: Heroic Guard).",
-    "delayed": "Zones: harmless to walk through; strikes once, with `hit`, every unit it affects standing on it at the start of the caster's next turn, then it's gone (Brutal Strike).",
+    "delayed": "Zones: harmless to walk through; strikes once, with `hit`, every unit it affects standing on it at the start of the caster's next turn, then it's gone (Brutalize).",
     "bonusMove": "Statuses: the next time the unit spends its last AP (not with Wait or a reaction), it gets one free movement action: walk, or a Movement, Leap or Teleport skill (Hit and Run).",
     "refundIfUnused": "Statuses: if it runs out unused at the end of the turn, the skill that gave it refunds its mana and cooldown (Hit and Run).",
     "allMana": "true = the skill spends all the user's remaining mana; \"mana\" is then the least it needs (Explosion!).",
@@ -48,7 +48,7 @@
     "stealthMovement": "Passives: extra Movement while the unit is Stealthed (Scout).",
     "manaRegenMissing": "Passives: at the start of each of the unit's turns it gets back this share of its missing mana (Mana Core: 0.1 = 10%).",
     "onKillStatus": "Passives: list of { status, turns, stacks } the unit gets each time it kills an enemy (Assassin: Stealthed, Serial: an extra basic attack, Soul Reaper: a stack of Soul Harvest). Never resisted. turns 0 = for the rest of the battle.",
-    "onKillRestoreMissing": "Passives: each time the unit kills an enemy it gets back this share of its missing Health and missing mana (Berserk: 0.25).",
+    "onKillHealPct": "Passives: each time the unit kills an enemy it heals this share of its max Health (Bloodlust: 0.1).",
     "manaCostPct": "Passives: every mana cost the unit pays (skills, toggle upkeep, on-hit effects) goes up by this share (Mana Burn: 0.5 = +50%), rounded up.",
     "statPct (passive)": "Passives: lasting stat changes as fractions, e.g. { \"mAtk\": 0.25 } = +25% M.Atk (Mana Burn).",
     "injuryRatio": "Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5 = half the injury).",
@@ -291,6 +291,12 @@
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 60, "level": 5,
       "hits": [{ "mAtk": 0.5 }], "push": 2
     },
+    "lightning_strike": {
+      "name": "Lightning Strike", "description": "Mark a tile. At the start of your next turn, lightning strikes whoever stands there, friend or foe, and shocks them.",
+      "tags": ["debuff", "magical"],
+      "target": "ground", "affects": "any", "range": 6, "minRange": 0, "cooldown": 3, "mana": 40, "level": 5,
+      "zone": { "radius": 0, "turns": 1, "hit": { "mAtk": 2 }, "applyStatus": [{ "status": "shocked", "stacks": 1 }], "endTurnHits": 0, "delayed": true }
+    },
     "firestorm": {
       "name": "Firestorm", "description": "Cover a 3x3 area in a firestorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it burns.",
       "tags": ["area", "debuff", "magical"],
@@ -302,12 +308,6 @@
       "tags": ["area", "debuff", "magical"],
       "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
       "zone": { "element": "ice", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "chilled", "stacks": 1 }], "endTurnHits": 2, "castHits": 1 }
-    },
-    "lightning_strike": {
-      "name": "Lightning Strike", "description": "Mark a tile. At the start of your next turn, lightning strikes whoever stands there, friend or foe, and shocks them.",
-      "tags": ["debuff", "magical"],
-      "target": "ground", "affects": "any", "range": 6, "minRange": 0, "cooldown": 3, "mana": 40, "level": 5,
-      "zone": { "radius": 0, "turns": 1, "hit": { "mAtk": 2 }, "applyStatus": [{ "status": "shocked", "stacks": 1 }], "endTurnHits": 0, "delayed": true }
     },
     "explosion_spell": {
       "name": "Explosion!", "description": "The ultimate magic, the stuff of dreams! Pour all your mana into a blast that goes off at the start of your next turn, hitting everyone in a wide circle, friend or foe. It hits hardest at the center.",
@@ -416,7 +416,7 @@
       "hits": [{ "pAtk": 0.8 }], "applyStatus": [{ "status": "staggered", "turns": 1 }]
     },
     "brutal_strike": {
-      "name": "Brutal Strike", "description": "Wind up a devastating blow on an adjacent tile. It lands at the start of your next turn on whoever stands there, friend or foe.",
+      "name": "Brutalize", "description": "Wind up a devastating blow on an adjacent tile. It lands at the start of your next turn on whoever stands there, friend or foe.",
       "tags": ["physical"],
       "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 50, "level": 6,
       "zone": { "radius": 0, "turns": 1, "hit": { "pAtk": 2 }, "endTurnHits": 0, "delayed": true }
@@ -674,9 +674,9 @@
       "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "stealth", "turns": 1 }]
     },
     "berserk": {
-      "name": "Berserk", "description": "After a kill, regenerate 25% of your missing Health and missing mana.",
+      "name": "Bloodlust", "description": "After a kill, heal 10% of your max Health.",
       "tags": ["passive"],
-      "target": "passive", "affects": "ally", "range": 0, "onKillRestoreMissing": 0.25
+      "target": "passive", "affects": "ally", "range": 0, "onKillHealPct": 0.1
     },
     "serial": {
       "name": "Serial", "description": "After a kill on your turn, gain an extra basic attack: no AP, no cooldown, even after a turn-ending skill. Can trigger multiple times in a turn, each extra attack dealing 20% less than the last (80%, 60%, 40%, 20%).",
@@ -715,7 +715,7 @@
 
   "skillTrees": [
     { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "flux", "quick_cast", "explosion_spell"] },
-    { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "firestorm", "blizzard", "lightning_strike"] },
+    { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "lightning_strike", "firestorm", "blizzard"] },
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "emergency_heal", "smite", "soul_ignition", "revelation"] },
     { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "tough_it_out", "blitz", "heroic_leap"] },
     { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "sucker_punch", "brutal_strike"] },

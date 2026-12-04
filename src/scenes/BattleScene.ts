@@ -632,7 +632,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /**
-   * Tile effects (Firestorm, Blizzard, Rain, Burning Ground, a Brutal Strike wind-up), each tile drawn in detail by
+   * Tile effects (Firestorm, Blizzard, Rain, Burning Ground, a Brutalize wind-up), each tile drawn in detail by
    * its element, with a rim where the effect ends. Redrawn only when the effects change, or `animate` (the flicker timer).
    */
   private drawZones(animate = false): void {

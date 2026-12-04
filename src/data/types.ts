@@ -312,7 +312,7 @@ export interface ZoneDef {
   /** Percent stat changes for affected units standing in it (Rain: -25% P.Atk and M.Atk). */
   statPct?: Partial<Stats>;
   /**
-   * A wind-up (Brutal Strike): harmless to walk through or end a turn on; at the start of the caster's next turn it hits
+   * A wind-up (Brutalize): harmless to walk through or end a turn on; at the start of the caster's next turn it hits
    * every unit it affects standing on it once, then it's gone.
    */
   delayed?: boolean;
@@ -438,8 +438,8 @@ export interface SkillDef {
   manaRegenMissing?: number;
   /** Passives: statuses the unit gets on each kill (turns 0 = the rest of the battle). Never resisted. */
   onKillStatus?: { status: string; turns: number; stacks?: number }[];
-  /** Passives: share of missing Health and mana regained on each kill (Berserk). */
-  onKillRestoreMissing?: number;
+  /** Passives: share of max Health healed on each kill (Bloodlust). */
+  onKillHealPct?: number;
   /** Passives: extra share added to every mana cost the unit pays (Mana Burn: 0.5 = +50%). */
   manaCostPct?: number;
   /** Passives: lasting stat changes as fractions (Mana Burn: +25% M.Atk). */
