@@ -36,6 +36,8 @@ export interface JobArgs {
   plan?: string;
   /** Random-recruit parties (buildParty's `random` seeds) instead of the reference builds. */
   random?: number[];
+  /** For plan 'foeskulls': fight as this quest type. */
+  qtype?: string[];
   /** For plan 'types': target power ratios (party / quest), and the enemy types (all if missing). */
   ratio?: number[];
 }
@@ -199,7 +201,35 @@ function questTypeCells(a: JobArgs): Cell[] {
   return out;
 }
 
+/**
+ * Every enemy type that can be posted at the same skulls, side by side: `stage[i]` skulls (read as skulls) against the
+ * expected party of `level[i]` (the lists are zipped). Each type's quest is the one enemiesForSkulls would post for it.
+ * `foes` narrows the types; `qtype[0]` fights them as that quest type (default: plain edge-to-edge battles).
+ */
+function foeSkullCells(a: JobArgs): Cell[] {
+  const out: Cell[] = [];
+  const skulls = list(a.stage, [3]);
+  const levels = list(a.level, [6]);
+  skulls.forEach((sk, i) => {
+    const level = levels[Math.min(i, levels.length - 1)];
+    const seen = new Map<string, { stage: number; count: number; foes: string[] }>();
+    for (let j = 0; j < 200; j++) {
+      const q = enemiesForSkulls(sk, () => (j + 0.5) / 200);
+      if (!seen.has(q.foes[0])) seen.set(q.foes[0], q);
+    }
+    const party: PartySpec = { level, talent: 'profile', quality: 'expected', size: a.size?.[0] ?? referenceSize(level) };
+    for (const [type, q] of seen) {
+      if (a.foes?.length && !a.foes.includes(type)) continue;
+      const qtype = a.qtype?.[0] as QuestType | undefined;
+      const count = qtype ? Math.max(0.5, Math.round(q.count * GUILD.questTypes.enemyScale[qtype] * 20) / 20) : q.count;
+      out.push({ id: `${sk}sk L${level} ${q.foes.join('+')} St${q.stage} c${count}`, party, quest: { ...q, count, ...(qtype ? { type: qtype } : {}) } });
+    }
+  });
+  return out;
+}
+
 export function cells(a: JobArgs): Cell[] {
+  if (a.plan === 'foeskulls') return foeSkullCells(a);
   if (a.plan === 'questtypes') return questTypeCells(a);
   if (a.plan === 'types') return typeCells(a);
   if (a.plan === 'levels') return levelCells(a);
