@@ -3,7 +3,7 @@ import { blessingBonus } from '../game/church';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
 import type { Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
-import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch } from '../game/ai';
+import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
   AP_PER_TURN, Battle, UNDO_LIMIT, moveText, stepCost, UNDO_REVEAL_TILES, deploymentTiles, generateEnemies, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
@@ -334,7 +334,8 @@ export class BattleScene extends Phaser.Scene {
    */
   private canPick(u: Unit, id: string): boolean {
     const b = this.battle;
-    if (!b.canUseSkill(u, id) || (u.cooldowns[id] ?? 0) > 0) return false;
+    // Cooldowns as the battle sees them: a Quick Cast that's on can still be cancelled.
+    if (!b.canUseSkill(u, id) || !b.isReady(u, id)) return false;
     const s = SKILLS[id];
     if (!this.plan || s.switchMode || s.toggleStatus) return true;
     if (s.target === 'move') return false;
@@ -718,6 +719,8 @@ export class BattleScene extends Phaser.Scene {
     }
     if (u.engagedWith) tags.push('ENG');
     if (u.overwatch) tags.push(SKILLS[u.overwatch.skillId].cone?.interrupt ? 'IC' : 'OW');
+    // A human enemy that would run or surrender on its turn, as things stand.
+    if (view.container.visible && wavering(this.battle, u)) tags.push('Wavering');
     view.statusText.setText(tags.join(' '));
   }
 
@@ -1054,7 +1057,7 @@ export class BattleScene extends Phaser.Scene {
       // Quick Cast switched on and unused: it shows Cancel (a refund) instead of its cooldown.
       const cancellable = !!(u && id && b.isCancellable(u, SKILLS[id]));
       const cd = u && id && !cancellable ? u.cooldowns[id] ?? 0 : 0;
-      const usable = !!(u && id && interactive && cd <= 0 && this.canPick(u, id));
+      const usable = !!(u && id && interactive && this.canPick(u, id));
       // A toggle that's on (Arcane Weapon) stays highlighted.
       const toggledOn = !!(u && s?.toggleStatus && b.isToggledOn(u, s.toggleStatus));
       const selected = !!(id && this.mode === 'target' && this.action?.id === id) || toggledOn;
@@ -1205,6 +1208,7 @@ export class BattleScene extends Phaser.Scene {
     if (u.overwatch) effects.push(`Watching: ${SKILLS[u.overwatch.skillId].name}`);
     const opp = b.opponentOf(u);
     if (opp) effects.push(`Engaged with ${opp.character.name}`);
+    if (wavering(b, u)) effects.push('Wavering (would flee or surrender on its turn)');
     const mode = b.modeName(u);
     if (mode) effects.push(`Bow Mode: ${mode}${b.activeMode(u) !== u.weaponMode ? ` (${b.modeName(u, b.activeMode(u))} while engaged)` : ''}`);
     const tags = b.unitTags(u).map((t) => UNIT_TAGS[t]?.name ?? t);
@@ -1606,7 +1610,7 @@ export class BattleScene extends Phaser.Scene {
       if (!(await this.walkPlan(u))) return;
       const b = this.battle;
       const arrived = u.x === planned.x && u.y === planned.y;
-      if (!arrived || !b.canUseSkill(u, action.id) || (u.cooldowns[action.id] ?? 0) > 0 || !b.canAim(u, action, tile)) {
+      if (!arrived || !b.canUseSkill(u, action.id) || !b.isReady(u, action.id) || !b.canAim(u, action, tile)) {
         this.addLog(`${u.character.name} ${arrived ? "can't" : 'is stopped short and can\'t'} use ${b.skillFor(u, action).name} after the move.`);
         this.mode = 'select';
         this.selectUnit(u);

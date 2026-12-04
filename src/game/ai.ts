@@ -439,6 +439,15 @@ export function wantsToFlee(battle: Battle, u: Unit): boolean {
   }
 }
 
+/**
+ * Is this human enemy wavering: as things stand, would it run for the edge or surrender on its turn? (Camps that
+ * haven't been alerted don't think of it yet.)
+ */
+export function wavering(battle: Battle, u: Unit): boolean {
+  if (!u.alive || u.team !== 'enemy' || aiTypeOf(u) !== 'human' || u.posture === 'idle' || u.posture === 'wander') return false;
+  return wantsToFlee(battle, u);
+}
+
 /** Has this unit made it to the edge while fleeing? Then it escapes (see Battle.escape). */
 export function shouldEscape(battle: Battle, u: Unit): boolean {
   return u.alive && wantsToFlee(battle, u) && battle.canExitAt(u);
@@ -984,12 +993,15 @@ export const RAID_ENGAGE = 3;
 
 /**
  * Does a raider go for the village this turn (rather than fight)? Not when it's engaged, running for its life, or
- * knows of a party member within RAID_ENGAGE tiles.
+ * knows of a party member within RAID_ENGAGE tiles, nor once it's in the village with a party member it knows of
+ * in there too (nothing is plundered while the party holds it, so it fights for it).
  */
 export function raidsOn(battle: Battle, u: Unit): boolean {
   if (u.posture !== 'raid' || !battle.village.size || u.engagedWith || wantsToFlee(battle, u)) return false;
   if (battle.plundered >= 1 - EPS) return false; // nothing left to take: turn on the party
-  return !battle.knownFoes(u).some((f) => dist(f.at, u) <= RAID_ENGAGE + EPS);
+  const known = battle.knownFoes(u);
+  if (battle.village.has(key(u.x, u.y)) && known.some((f) => battle.village.has(key(f.at.x, f.at.y)))) return false;
+  return !known.some((f) => dist(f.at, u) <= RAID_ENGAGE + EPS);
 }
 
 /** Walking distance (tiles, ignoring units; a barricade counts as its Movement cost in tiles) to the village. */

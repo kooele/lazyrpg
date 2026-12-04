@@ -2465,6 +2465,9 @@ export class Battle {
     if (stoppedShort) targets = targets.filter((t) => dist(u, t) <= 1.5 + EPS);
     // Power Strike: whoever stands behind the target, picked before anyone is pushed or falls.
     const pierced = this.pierceVictim(u, used, tile);
+    // Draft: fire already on the tiles hit spreads before the blast lands (so the Burning Ground of an Explosion it
+    // sets off stays one tile).
+    if (used.spreadFire) events.push(...this.spreadFire(u, this.areaTiles(u, used, tile), used.spreadFire));
     this.strike(u, skill, used, targets, events);
     // Heroic Leap: a stack of Heroic Guard per unit hit (allies too).
     const perHit = used.selfStatusPerUnitHit;
@@ -2481,8 +2484,6 @@ export class Battle {
     }
     // Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
-    // Draft: fire on the tiles hit spreads.
-    if (used.spreadFire) events.push(...this.spreadFire(u, this.areaTiles(u, used, tile), used.spreadFire));
 
     // Knockback: push each surviving target away from the attacker, if there is room.
     if (used.knockback) for (const t of targets) if (t.alive) events.push(...this.pushUnit(t, dirTo(u, t), used.knockback));

@@ -356,6 +356,19 @@ describe('Elementalist', () => {
     expect(fire.tiles.size).toBe(9);
   });
 
+  it('Draft spreads the fire already there before it lands: an Explosion it sets off leaves one tile of fire', () => {
+    const { battle, units: [m, e] } = setup([
+      { c: caster(['draft']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
+    ]);
+    e.statuses.push({ id: 'burn', name: 'Burn', debuff: true, stacks: 2, amount: 0, turns: Infinity, tick: 'end' });
+    battle.perform(m, 'draft', { x: 5, y: 3 });
+    expect(e.statuses.some((s) => s.id === 'burn')).toBe(false); // exploded
+    const fire = battle.zones.filter((z) => z.element === 'fire');
+    expect(fire.map((z) => z.tiles.size)).toEqual([1]);
+    expect(battle.zonesAt({ x: 5, y: 3 })[0]).toMatchObject({ name: 'Burning Ground' });
+  });
+
   it('Rain: anyone inside (allies too) hits 25% weaker, only while inside; walking in deepens a Chill and dampens a Burn', () => {
     expect(SKILLS.rain).toMatchObject({ level: 4, zone: { turns: 3, radius: 1.5, element: 'water' } });
     const { battle, units: [m, e, ally] } = setup([

@@ -3420,6 +3420,25 @@ describe('Defense: the village, raiders and plunder', () => {
     expect(sides.size).toBeGreaterThan(1);
   });
 
+  it('the quest\'s village: 9x9, moved 2 tiles off the middle away from the road', () => {
+    const d = GUILD.questTypes.defense;
+    expect([d.villageSize, d.villageShift]).toEqual([9, 2]);
+    for (let seed = 1; seed <= 8; seed++) {
+      const map = OBJECTIVES.defense.makeMap!(makeRng(seed), 'W');
+      const v = map.village!;
+      const xs = v.map((p) => p.x);
+      const ys = v.map((p) => p.y);
+      expect(Math.max(...xs) - Math.min(...xs) + 1).toBe(9);
+      expect(Math.max(...ys) - Math.min(...ys) + 1).toBe(9);
+      // Unshifted, the yard runs 8-16 both ways.
+      const away = { N: [0, 2], S: [0, -2], W: [2, 0], E: [-2, 0] }[map.road!];
+      expect([Math.min(...xs) - 8, Math.min(...ys) - 8]).toEqual(away);
+      const setup = OBJECTIVES.defense.setup(map, 4, 9, makeRng(seed));
+      const inVillage = new Set(v.map((p) => key(p.x, p.y)));
+      for (const p of setup.party) expect(inVillage.has(key(p.x, p.y))).toBe(true);
+    }
+  });
+
   it('the raid comes down the road and from the two sides next to it, never the far side', () => {
     const map = generateVillageMap(makeRng(3), 25, 10);
     for (let seed = 1; seed <= 10; seed++) {
@@ -3485,6 +3504,19 @@ describe('Defense: the village, raiders and plunder', () => {
     expect(raidsOn(battle, r)).toBe(true);
     battle.plundered = 1;
     expect(raidsOn(battle, r)).toBe(false);
+  });
+
+  it('a raider in the village fights for it while a party member it knows of holds it, rather than waiting', () => {
+    const { battle, h, r } = field({ x: 7, y: 7 }, { x: 10, y: 10 });
+    battle.wait(h);
+    battle.endPhase();
+    expect(raidsOn(battle, r)).toBe(false);
+    const before = dist(r, h);
+    runAiTurn(battle, r);
+    expect(dist(r, h)).toBeLessThan(before);
+    // With the party out of the village, it stays to plunder.
+    const out = field({ x: 7, y: 7 }, { x: 16, y: 16 });
+    expect(raidsOn(out.battle, out.r)).toBe(true);
   });
 
   it('scoring: what is left of the village; leaving or falling loses it unless every raider left is running', () => {
