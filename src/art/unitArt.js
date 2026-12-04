@@ -135,11 +135,16 @@ export function figureSvg(id, model, weapon, scale = 1) {
     const N = 16;
     const L = [];
     const R = [];
-    for (let i = 0; i <= N; i++) {
-      const t = i / N;
+    // A round top: over the first `cap` px the lock widens along a quarter circle, so no square corner
+    // sticks out past the head where it starts.
+    const cap = Math.min(w0 * 0.6, (y1 - y0) * 0.3);
+    const tc = cap / (y1 - y0);
+    const ts = [...Array.from({ length: 6 }, (_, k) => (tc * k) / 6), ...Array.from({ length: N + 1 }, (_, i) => i / N).filter((t) => t >= tc)];
+    for (const t of ts) {
       const cx = x0 + bend * t * t + amp * Math.sin(Math.PI * 2 * waves * t + phase) * Math.min(1, t * 3);
       const y = y0 + (y1 - y0) * t;
-      const w = (w0 + (w1 - w0) * t) * (t > tip ? Math.max(0.08, 1 - ((t - tip) / (1 - tip)) ** 2) : 1);
+      const round = t < tc ? Math.sqrt(Math.max(0, 1 - (1 - t / tc) ** 2)) : 1;
+      const w = round * (w0 + (w1 - w0) * t) * (t > tip ? Math.max(0.08, 1 - ((t - tip) / (1 - tip)) ** 2) : 1);
       L.push([cx - w / 2, y]);
       R.push([cx + w / 2, y]);
     }
@@ -730,7 +735,8 @@ export function figureSvg(id, model, weapon, scale = 1) {
       break;
     case 'bangs':
       hair.push(fringe([[0.95, 0.45], [0.8, 0.45], [0.5, 0.45], [0.2, 0.45], [0, 0.45], [-0.25, 0.45], [-0.5, 0.45], [-0.8, 0.45], [-0.98, 0.5], [-1.06, 0.62]]));
-      hair.push(path(`M${at(-1.08, 0.5)} Q${at(-1.22, 1.3)} ${at(-1.05, 1.75)} L${at(-0.86, 1.7)} Q${at(-0.86, 1.0)} ${at(-0.86, 0.5)} Z M${at(1.08, 0.5)} Q${at(1.22, 1.3)} ${at(1.05, 1.75)} L${at(0.86, 1.7)} Q${at(0.86, 1.0)} ${at(0.86, 0.5)} Z`, P.hair));
+      // The side pieces leave the head higher up, along its curve, so no corner shows where they start.
+      for (const s of [-1, 1]) hair.push(path(`M${at(s * 1.0, 0.24)} Q${at(s * 1.22, 0.9)} ${at(s * 1.05, 1.75)} L${at(s * 0.86, 1.7)} Q${at(s * 0.86, 1.0)} ${at(s * 0.86, 0.5)} L${at(s * 0.9, 0.3)} Z`, P.hair));
       break;
     case 'braid': {
       hair.push(fringe([[0.95, 0.5], [0.75, 0.28], [0.4, 0.38], [0.15, 0.3], [-0.2, 0.32], [-0.55, 0.36], [-0.8, 0.4], [-0.98, 0.5], [-1.0, 0.56], [-1.06, 0.62]]));
@@ -840,15 +846,13 @@ export function figureSvg(id, model, weapon, scale = 1) {
       // Each braid runs back over the temple and opens into the loose waves behind the ear: the wave starts
       // tucked under the braid's last link, so the two join with no step.
       for (const s of [-1, 1]) hair.push(lock(32 + s * hw * 1.0, top + H * 0.64, shoulderY + 7, 2.2, 1.7, { amp: 0.6, waves: 1.6, bend: s * 1.0, phase: s > 0 ? 0 : Math.PI }));
-      // A round cap over each wave's flat top, so no corner sticks out past the head.
-      for (const s of [-1, 1]) hair.push(circle(32 + s * hw * 1.0, top + H * 0.66, 1.15, P.hair));
       for (const s of [-1, 1]) braid(hair, pa(s * 0.25, 0.1), pa(s * 0.98, 0.1), pa(s * 1.0, 0.72), 8, H * 0.085);
       break;
     }
     case 'bob3':
       // On the right, the hair comes down past the temple to meet the side piece with no gap.
       hair.push(fringe([[0.92, 0.56], [0.87, 0.44], [0.84, 0.14], [0.4, 0.08], [0.0, 0.32], [-0.6, 0.44], [-0.95, 0.46], [-1.06, 0.62]]));
-      for (const s of [-1, 1]) hair.push(path(`M${at(s * 1.08, 0.45)} Q${at(s * 1.2, 0.72)} ${at(s * 1.06, 1.0)} L${at(s * 0.84, 0.92)} Q${at(s * 0.88, 0.7)} ${at(s * 0.86, 0.48)} Z`, P.hair));
+      for (const s of [-1, 1]) hair.push(path(`M${at(s * 1.0, 0.22)} Q${at(s * 1.24, 0.6)} ${at(s * 1.06, 1.0)} L${at(s * 0.84, 0.92)} Q${at(s * 0.88, 0.7)} ${at(s * 0.86, 0.48)} L${at(s * 0.9, 0.26)} Z`, P.hair));
       hair.push(strand(`M${at(0.4, 0.08)} Q${at(-0.1, 0.12)} ${at(-0.7, 0.42)}`));
       hair.push(shine(`M${at(-0.4, -0.02)} Q${at(0.0, -0.1)} ${at(0.35, -0.06)}`));
       break;
@@ -1230,13 +1234,13 @@ export const HAIR_COLORS = {
  */
 export const HEAD_SHAPES = {
   male: {
-    wide: { w: 1.0, pts: [[0.97, 0.72], [0.8, 0.87], [0.4, 0.97]], chin: 0.99 },
-    normal: { w: 0.93, pts: [[0.965, 0.72], [0.75, 0.875], [0.35, 0.98]], chin: 1.005 },
+    wide: { w: 0.9, pts: [[0.97, 0.72], [0.8, 0.87], [0.4, 0.97]], chin: 0.99 },
+    normal: { w: 0.875, pts: [[0.965, 0.72], [0.75, 0.875], [0.35, 0.98]], chin: 1.005 },
     narrow: { w: 0.85, pts: [[0.95, 0.72], [0.64, 0.885], [0.24, 1.0]], chin: 1.04 },
   },
   female: {
-    wide: { w: 0.98, pts: [[0.97, 0.72], [0.72, 0.86], [0.26, 0.955]], chin: 0.97 },
-    normal: { w: 0.92, pts: [[0.96, 0.72], [0.67, 0.865], [0.22, 0.965]], chin: 0.985 },
+    wide: { w: 0.88, pts: [[0.97, 0.72], [0.72, 0.86], [0.26, 0.955]], chin: 0.97 },
+    normal: { w: 0.865, pts: [[0.96, 0.72], [0.67, 0.865], [0.22, 0.965]], chin: 0.985 },
     narrow: { w: 0.85, pts: [[0.94, 0.72], [0.57, 0.875], [0.15, 0.985]], chin: 1.02 },
   },
 };
