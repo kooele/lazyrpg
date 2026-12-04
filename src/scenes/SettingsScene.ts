@@ -5,7 +5,7 @@ import {
   type GraphicsSettings, type ResolutionSetting,
 } from '../game/settings';
 import { THEME_OPTIONS } from '../ui/theme';
-import { COLORS, HEIGHT, UI_SCALE, WIDTH, applyTheme, button, confirmDialog, panel, setupCamera, text, clearScene } from '../ui/widgets';
+import { CLEAR, COLORS, HEIGHT, UI_SCALE, WIDTH, applyTheme, button, confirmDialog, panel, setupCamera, text, clearScene } from '../ui/widgets';
 
 const fmtScale = (s: number) => `${Number.isInteger(s) ? s : s.toFixed(2).replace(/0$/, '')}x`;
 const pixels = (s: number) => `${Math.round(960 * s)}x${Math.round(640 * s)}`;
@@ -70,7 +70,7 @@ export class SettingsScene extends Phaser.Scene {
     if (change.frameCap !== undefined) this.game.loop.setFPSLimit(change.frameCap);
     if (change.theme !== undefined) {
       applyTheme(change.theme);
-      this.cameras.main.setBackgroundColor(COLORS.bg);
+      this.cameras.main.setBackgroundColor(CLEAR);
     }
     this.render();
   }

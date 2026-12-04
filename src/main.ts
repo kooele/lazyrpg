@@ -26,7 +26,7 @@ import { session } from './game/session';
 import { STARTUP_GRAPHICS } from './game/settings';
 import { SettingsScene } from './scenes/SettingsScene';
 import { CampaignScene } from './scenes/CampaignScene';
-import { COLORS, HEIGHT, UI_SCALE, WIDTH } from './ui/widgets';
+import { HEIGHT, UI_SCALE, WIDTH } from './ui/widgets';
 
 /**
  * Canvas text is measured when it is made, so the fonts must be ready before the first screen draws: wait for them
@@ -47,7 +47,8 @@ const game = new Phaser.Game({
   // Render at the Resolution setting; scenes zoom their camera by UI_SCALE.
   width: Math.round(WIDTH * UI_SCALE),
   height: Math.round(HEIGHT * UI_SCALE),
-  backgroundColor: COLORS.bg,
+  // Clear: the page's parchment backdrop shows behind every screen (see applyTheme).
+  transparent: true,
   antialias: true,
   // A turn-based game gains little past 60 frames a second; the player picks the cap in Settings.
   fps: { limit: STARTUP_GRAPHICS.frameCap },
