@@ -1,5 +1,6 @@
 // Sort orders for the city's lists: the quest board, the guild hall and the slave market.
 // Pure logic (no Phaser): scenes keep the chosen key and direction and call these.
+import { objectiveOf } from './objective';
 import { ENEMIES } from '../data/enemies';
 import { RANKS, type Character, type Quest } from '../data/types';
 import { dangerRating, questDifficulty } from './board';
@@ -7,9 +8,9 @@ import { talentScore } from './talent';
 
 export type SortDir = 'asc' | 'desc';
 
-export type QuestSort = 'rank' | 'gold' | 'renown' | 'difficulty' | 'enemy';
+export type QuestSort = 'rank' | 'gold' | 'renown' | 'difficulty' | 'enemy' | 'type';
 export const QUEST_SORTS: [QuestSort, string][] = [
-  ['rank', 'Rank'], ['gold', 'Gold'], ['renown', 'Renown'], ['difficulty', 'Difficulty'], ['enemy', 'Enemy Type'],
+  ['rank', 'Rank'], ['gold', 'Gold'], ['renown', 'Renown'], ['difficulty', 'Difficulty'], ['enemy', 'Enemy Type'], ['type', 'Quest Type'],
 ];
 
 export type PeopleSort = 'level' | 'talent' | 'name' | 'cost' | 'obedience';
@@ -18,7 +19,7 @@ export const PEOPLE_SORTS: [PeopleSort, string][] = [['level', 'Level'], ['talen
 export const MARKET_SORTS: [PeopleSort, string][] = [...PEOPLE_SORTS, ['obedience', 'Obedience']];
 
 /** The direction a key sorts in when first picked: names A-Z, everything else highest first. */
-export const firstDir = (key: QuestSort | PeopleSort): SortDir => (key === 'name' || key === 'enemy' ? 'asc' : 'desc');
+export const firstDir = (key: QuestSort | PeopleSort): SortDir => (key === 'name' || key === 'enemy' || key === 'type' ? 'asc' : 'desc');
 
 /** Pick `key`: picking the current key again flips its direction; a new key starts in its first direction. */
 export function nextSort<K extends QuestSort | PeopleSort>(cur: { key: K; dir: SortDir }, key: K): { key: K; dir: SortDir } {
@@ -45,6 +46,7 @@ export function sortQuests(quests: Quest[], key: QuestSort, dir: SortDir): Quest
       case 'renown': return a.renown - b.renown;
       case 'difficulty': return dangerRating(a) - dangerRating(b) || questDifficulty(a) - questDifficulty(b);
       case 'enemy': return questEnemyName(a).localeCompare(questEnemyName(b));
+      case 'type': return objectiveOf(a).name.localeCompare(objectiveOf(b).name);
     }
   };
   return [...quests].sort((a, b) => Number(!!b.promotion) - Number(!!a.promotion)

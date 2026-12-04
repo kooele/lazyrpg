@@ -2,11 +2,13 @@
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
-import { RANKS, type Character, type CompanionTerms, type GameState, type Item, type Offer, type Quest, type Rank } from '../data/types';
+import { RANKS, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
+import { LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
+import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
 import {
-  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isCompanion, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type CompanionContract, slaveContract, slavePrice, marketObedience, driftObedience,
+  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, driftObedience,
 } from './contracts';
 import {
   ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio,
@@ -15,7 +17,7 @@ import {
 } from './condition';
 import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simulateGuildDay, updateRanks } from './guild';
 import { itemName, itemValue, returnGear, stacks } from './inventory';
-import { battleLoot, bounty } from './loot';
+import { battleLoot, bounty, enslavable, rollWanted } from './loot';
 import { smithyDay } from './smithy';
 import { earn, wealthDay } from './wealth';
 import { marketplaceDay, salesPerDay } from './marketplace';
@@ -141,20 +143,20 @@ export const quitRenown = (c: Pick<Character, 'level'>) => GUILD.ranks.quitRenow
 function quit(state: GameState, c: Character): number {
   const lost = Math.min(state.renown, quitRenown(c));
   state.renown -= lost;
-  leaveParty(state, c, isCompanion(c) ? c.contract.greed : 1);
+  leaveParty(state, c, isContractMember(c) ? c.contract.greed : 1);
   return lost;
 }
 
-/** What the quest tab owes for one member: a companion's wages or a slave's tax from a payday on the road. */
+/** What the quest tab owes for one member: a contract member's wages or a slave's tax from a payday on the road. */
 export const tabOwed = (state: GameState, id: string) => (state.tab?.wages[id] ?? 0) + (state.tab?.taxes[id] ?? 0);
 
 /**
- * Release a companion, paying their wages since payday, any on the quest tab and, before their term ends, the buyout
+ * Release a contract member, paying their wages since payday, any on the quest tab and, before their term ends, the buyout
  * (releaseTotal). Returns an error message, or null.
  */
-export function releaseCompanion(state: GameState, id: string): string | null {
+export function releaseContractMember(state: GameState, id: string): string | null {
   const c = state.party.find((m) => m.id === id);
-  if (!c || !isCompanion(c)) return 'Only contract members can be released.';
+  if (!c || !isContractMember(c)) return 'Only contract members can be released.';
   if (c.contract.permanent) return `${c.name} is a Party Member: fire them instead.`;
   const cost = releaseTotal(c, state.day, state.rank) + tabOwed(state, id);
   if (state.gold < cost) return `Not enough gold to release ${c.name} (${cost} needed).`;
@@ -171,7 +173,7 @@ export function releaseCompanion(state: GameState, id: string): string | null {
 /** Why this contract member won't become a Party Member now (null if they will). */
 export function promoteBlock(state: GameState, id: string): string | null {
   const c = state.party.find((m) => m.id === id);
-  if (!c || !isCompanion(c)) return 'Only contract members can become Party Members.';
+  if (!c || !isContractMember(c)) return 'Only contract members can become Party Members.';
   if (c.contract.permanent) return `${c.name} is already a Party Member.`;
   const need = partyMemberRequirement(c.level, c.contract.greed, state.renown);
   if (need > 100) return `${c.name} won't join for good yet: your party needs more renown.`;
@@ -186,7 +188,7 @@ export function promoteBlock(state: GameState, id: string): string | null {
 export function promoteToPartyMember(state: GameState, id: string): string | null {
   const err = promoteBlock(state, id);
   if (err) return err;
-  const c = state.party.find((m) => m.id === id)! as Character & { contract: CompanionContract };
+  const c = state.party.find((m) => m.id === id)! as Character & { contract: MemberContract };
   const owed = proratedWages(c, state.day);
   const k = partyMemberContract(c, state.day, c.contract.greed);
   c.contract = { ...k, ...(owed ? { carriedWages: owed } : {}) };
@@ -346,10 +348,10 @@ export function questXpShares(q: Pick<Quest, 'stage' | 'count'> & { days?: numbe
   return members.map((c) => Math.round(trainingXp(c.level) * days + share));
 }
 
-/** Grant quest XP to the members who came back (see questXpShares) and report it. */
+/** Grant quest XP to the members who came back (see questXpShares), with `defeated` the payout share, and report it. */
 function questXpLines(q: Quest, members: Character[], defeated: number): string[] {
   const xp = questXpShares(q, members, defeated);
-  const out = [`XP${defeated < 1 ? ` (${Math.round(defeated * 100)}% of the enemies defeated)` : ''}: ${members.map((c, i) => `${c.name} +${xp[i]}`).join(', ')}.`];
+  const out = [`XP${defeated < 1 ? ` (${Math.round(defeated * 100)}% of the quest's share)` : ''}: ${members.map((c, i) => `${c.name} +${xp[i]}`).join(', ')}.`];
   for (const [i, c] of members.entries()) {
     const levels = grantXp(c, xp[i]);
     if (levels > 0) out.push(`${c.name} reached level ${c.level}! +${levels} skill point${levels > 1 ? 's' : ''}.`);
@@ -358,51 +360,69 @@ function questXpLines(q: Quest, members: Character[], defeated: number): string[
 }
 
 /**
- * Who takes a share of a reward: contract members with a loot cut, and mercenaries whose cut is worth more than the
- * fee they were paid up front (they get the larger of the two, so they take the difference). It goes to their
- * personal wealth.
+ * Who takes a share of a reward: contract members with a loot cut. It goes to their personal wealth.
  */
 export function rewardShares(members: Character[], reward: number): { id: string; name: string; amount: number }[] {
   const out: { id: string; name: string; amount: number }[] = [];
   const cut = (pct: number) => Math.round((reward * pct) / 100);
   for (const c of members) {
     const k = c.contract;
-    const amount = k?.type === 'mercenary' ? Math.max(0, cut(k.cutPct) - k.fee) : k?.type === 'companion' ? cut(k.lootPct) : 0;
+    const amount = k?.type === 'contract' ? cut(k.lootPct) : 0;
     if (amount > 0) out.push({ id: c.id, name: c.name, amount });
   }
   return out;
 }
 
-/**
- * Settle the accepted quest after its battle: injuries and deaths (from `conditions`, one per member who fought),
- * Morale, rewards. Nights on the road pass for multi-day trips; the party gets back in the evening and still needs
- * to end the day (everyone sleeps where they lodge). Enemies who `surrendered` are taken prisoner on a win. `turns` is how many turns (rounds) the battle lasted: each costs Morale. Returns report lines.
- */
 /** How the enemies fared in a quest's battle: those killed (they drop loot) and how many there were in all. */
 export interface FoeTally {
   killed: Character[];
   total: number;
 }
 
-/** Morale each member who went loses for a quest (before injuries): moralePerTurn per battle turn, and moraleFailedQuest more if it failed. */
-export const questMoraleLoss = (turns: number, outcome: 'victory' | 'defeat') =>
-  Math.round(Math.max(0, turns) * GUILD.condition.moralePerTurn) + (outcome === 'defeat' ? GUILD.condition.moraleFailedQuest : 0);
+/**
+ * Morale each member who went loses for a quest (before injuries): moralePerTurn per round of the battle, and
+ * moraleFailedQuest more for a failed quest, scaled by how far it fell short (see failShortfall: 1 = nothing done).
+ */
+export const questMoraleLoss = (turns: number, shortfall = 0) =>
+  Math.max(0, turns) * GUILD.condition.moralePerTurn + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.condition.moraleFailedQuest);
 
+const pct = (x: number) => `${Math.round(x * 100)}%`;
 
+/**
+ * Settle the accepted quest after its battle: injuries and deaths (from `conditions`, one per member who fought),
+ * Morale, rewards. Nights on the road pass for multi-day trips; the party gets back in the evening and still needs
+ * to end the day (everyone sleeps where they lodge). Returns report lines, and leaves the report for the city gate
+ * (GameState.questReport).
+ *
+ * `outcome` is how the battle ended: 'victory' (no enemy left on the map), 'left' (the party got out) or 'defeat' (it
+ * fell). `completion` (0-1) is the objective's score (objective.ts); missing, it's the share of `foes` killed or
+ * captured, or 1 for a victory / 0 otherwise when there's no tally. The quest pays that share of its reward (see
+ * payoutShare) and fails below questTypes.failBelow, with every failure penalty scaled by the shortfall. Loot and
+ * prisoners (enemies who `surrendered`) come only with a victory. `turns` is how many rounds were fought (from first
+ * contact): each costs Morale.
+ */
 export function resolveQuest(
-  state: GameState, outcome: 'victory' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
-  foes?: FoeTally, turns = 0,
+  state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
+  foes?: FoeTally, turns = 0, completion?: number,
 ): string[] {
   const q = state.quest;
   if (!q) return [];
   const went = lineupMembers(state);
   const lines: string[] = [];
   const C = GUILD.condition;
+  const type = q.type;
+  completion = Math.max(0, Math.min(1, completion
+    ?? (foes && foes.total > 0 ? (foes.killed.length + surrendered.length) / foes.total : outcome === 'victory' ? 1 : 0)));
+  const share = payoutShare(type, completion);
+  const shortfall = failShortfall(share);
+  const success = shortfall === 0;
+  const fullAt = OBJECTIVES[type].fullAt;
+  lines.push(`${OBJECTIVES[type].name}: ${pct(completion)} done${completion < fullAt ? ` (${pct(fullAt)} pays in full)` : ''}, so ${pct(share)} of the reward. ${success ? 'Quest complete.' : `Quest failed (below ${pct(GUILD.questTypes.failBelow)} of the reward).`}`);
 
   // Injuries, deaths (Health 0) and Morale.
   const dead: Character[] = [];
   for (const c of went) {
-    changeMorale(c, -questMoraleLoss(turns, outcome));
+    changeMorale(c, -questMoraleLoss(turns, shortfall));
     const r = conditions.find((x) => x.id === c.id);
     if (!r) continue;
     const loss = healthLoss(r.lowestHp, r.fell, injuryRatio(c));
@@ -432,70 +452,86 @@ export function resolveQuest(
     note(state, `${c.name} died on "${q.title}".`);
   }
   if (dead.length) for (const c of state.party) changeMorale(c, -C.moraleMemberDied * dead.length);
-  // Renown: lost for a failed quest and for every death.
-  const lostRenown = renownLoss(q.renown, outcome === 'defeat', dead.length);
+  // Renown: lost for a failed quest (scaled by the shortfall) and for every death.
+  const lostRenown = renownLoss(q.renown, shortfall, dead.length);
   if (lostRenown > 0) {
     state.renown = Math.max(0, state.renown - lostRenown);
-    lines.push(`Renown -${Math.round(lostRenown)}${dead.length ? ` (${outcome === 'defeat' ? 'a failed quest and ' : ''}${dead.length} death${dead.length > 1 ? 's' : ''})` : ' (failed quest)'}.`);
+    const why = [shortfall > 0 ? 'a failed quest' : '', dead.length ? `${dead.length} death${dead.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+    lines.push(`Renown -${Math.round(lostRenown)} (${why}).`);
   }
   const members = went.filter((c) => !dead.includes(c));
 
-  if (outcome === 'victory') {
-    state.progress.victories += 1;
-    const shares = rewardShares(members, q.reward);
-    const paid = shares.reduce((s, x) => s + x.amount, 0);
+  // The reward: its share of the gold whether or not the quest passed; renown only if it did.
+  const gold = Math.round(q.reward * share);
+  const gainedRenown = success ? Math.round(q.renown * share) : 0;
+  if (gold > 0) {
+    const shares = rewardShares(members, gold);
+    const paid = shares.reduce((sum, x) => sum + x.amount, 0);
     for (const x of shares) earn(members.find((m) => m.id === x.id)!, x.amount);
-    state.gold += q.reward - paid;
-    state.renown += q.renown;
-    lines.push(`Reward: ${q.reward} gold${paid ? ` (${shares.map((s) => `${s.name} takes ${s.amount}`).join(', ')}; you keep ${q.reward - paid})` : ''}.`);
-    lines.push(`Renown +${q.renown}.`);
+    state.gold += gold - paid;
+    lines.push(`Reward: ${gold}${gold < q.reward ? ` of ${q.reward}` : ''} gold${paid ? ` (${shares.map((x) => `${x.name} takes ${x.amount}`).join(', ')}; you keep ${gold - paid})` : ''}.`);
+  } else lines.push('No reward.');
+  if (success) {
+    state.progress.victories += 1;
+    state.renown += gainedRenown;
+    lines.push(`Renown +${gainedRenown}${gainedRenown < q.renown ? ` of ${q.renown}` : ''}.`);
     if (q.promotion && q.rank === nextRank(state.rank)) {
-      state.rank = q.rank;
-      state.belowRankSince = 0;
-      lines.push(note(state, `Your party passed the promotion quest and is now ${q.rank} rank!`));
+      if (share >= 1) {
+        state.rank = q.rank;
+        state.belowRankSince = 0;
+        lines.push(note(state, `Your party passed the promotion quest and is now ${q.rank} rank!`));
+      } else lines.push(`The guild wanted the job done in full (${pct(fullAt)}): no promotion this time.`);
     }
-    lines.push(...questXpLines(q, members, 1));
-    for (const c of members) changeRelationship(c, GUILD.companion.relationshipPerQuest);
-    // Enemies who surrendered (only humans do) are taken prisoner, to be registered at the city gate.
+    for (const c of members) changeRelationship(c, GUILD.contract.relationshipPerQuest);
+  } else {
+    state.progress.defeats += 1;
+    if (outcome === 'defeat') lines.push('The party limps home to recover.');
+    const rel = Math.round(2 * shortfall);
+    if (rel > 0) for (const c of members) changeRelationship(c, -rel);
+  }
+  // XP: a day of training's worth, and the quest's pool times the share earned.
+  lines.push(...questXpLines(q, members, share));
+  // Enemies who surrendered (only humans do) are taken prisoner, once the enemy is driven off: to be registered at
+  // the city gate.
+  if (outcome === 'victory') {
     for (const foe of surrendered) {
       // Their gear stays on the battlefield: a prisoner comes with nothing.
       const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true });
-      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', p.level) });
-      lines.push(`${p.name} (Lv ${p.level}, ${foe.name}) surrendered and was taken prisoner. Register them at the city gate.`);
+      const wanted = rollWanted(rng);
+      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', p.level, wanted), wanted });
+      lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
-  } else {
-    state.progress.defeats += 1;
-    lines.push('No reward. The party limps home to recover.');
-    // XP still counts: a day of training's worth, and the quest's pool for the share of enemies defeated.
-    const defeated = foes && foes.total > 0 ? (foes.killed.length + surrendered.length) / foes.total : 0;
-    lines.push(...questXpLines(q, members, defeated));
-    for (const c of members) changeRelationship(c, -2);
   }
-  // Loot (wins only: the battlefield can't be looted until the enemy is driven off): every foe's trophy and junk, killed
-  // or captured. Trophies are turned in at the city gate; junk sells at the marketplace.
-  const loot = battleLoot(foes?.killed ?? [], surrendered, outcome);
+  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drop, killed or
+  // captured, whether or not the quest needed them. Trophies are turned in at the city gate, materials sell at the
+  // marketplace, crystals are used on a member for XP; humans drop nothing.
+  const loot = battleLoot(foes?.killed ?? [], surrendered, outcome === 'victory' ? 'victory' : 'defeat');
   if (loot.length) {
     state.inventory.push(...loot);
-    const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((s) => `${itemName(s.item)}${s.count > 1 ? ` ×${s.count}` : ''}`).join(', ');
-    const junk = list((k) => k === 'junk');
+    const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
+    const sum = (k: Item['kind']) => loot.filter((i) => i.kind === k).reduce((t, i) => t + itemValue(i), 0);
+    const materials = list((k) => k === 'material');
     const trophyList = list((k) => k === 'trophy');
-    if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${loot.filter((i) => i.kind === 'trophy').reduce((s, i) => s + itemValue(i), 0)} gold).`);
-    if (junk) lines.push(`Junk: ${junk} (in the stash, to sell).`);
+    const crystals = list((k) => k === 'crystal');
+    if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
+    if (materials) lines.push(`Materials: ${materials} (in the stash, to sell: ${sum('material')} gold).`);
+    if (crystals) lines.push(`Crystals: ${crystals} (in the stash: use them on members in Equipment for ${sum('crystal')} XP in all).`);
   }
-  lines.push(`Morale -${questMoraleLoss(turns, outcome)} (${turns} turn${turns === 1 ? '' : 's'} of battle${outcome === 'defeat' ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${c.morale}`).join(', ')}.`);
+  // What the quest's own job brought back beyond what it needed (Collect Resources: extra items, sold as materials).
+  const haul = OBJECTIVES[type].haul?.(q, completion, outcome) ?? [];
+  if (haul.length) {
+    state.inventory.push(...haul);
+    lines.push(`Extras kept: ${stacks(haul).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ')}, materials worth ${haul.reduce((sum, i) => sum + itemValue(i), 0)} gold (in the stash, to sell).`);
+  }
+  lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...moraleDepartures(state));
-  // Mercenaries were hired for this quest only.
-  for (const c of members.filter((m) => m.contract?.type === 'mercenary')) {
-    leaveParty(state, c);
-    lines.push(`${c.name}'s mercenary contract is complete.`);
-  }
   state.quest = null;
   // A church blessing lasts one quest.
   if (state.blessing) {
     lines.push(`The church's blessing (+${state.blessing}% all stats) has faded.`);
     delete state.blessing;
   }
-  note(state, outcome === 'victory' ? `Completed "${q.title}" (${q.rank} rank): ${q.reward} gold reward.` : `Failed "${q.title}" (${q.rank} rank).`);
+  note(state, success ? `Completed "${q.title}" (${q.rank} rank, ${pct(completion)} done): ${gold} gold reward.` : `Failed "${q.title}" (${q.rank} rank, ${pct(completion)} done).`);
   const ids = members.map((c) => c.id);
   // Multi-day trips: nights on the road; the members away don't follow their schedule.
   for (let i = 1; i < q.days; i++) lines.push(...advanceDay(state, rng, 'road', ids, true));
@@ -505,6 +541,10 @@ export function resolveQuest(
   tidyLineup(state);
   lines.push(...rankNews(state));
   lines.push(`Back in ${GUILD.city} on day ${state.day}. End the day when you're ready: everyone sleeps where they lodge.`);
+  state.questReport = {
+    title: q.title, rank: q.rank, type, ending: outcome, completion, share, success,
+    gold, fullGold: q.reward, renown: gainedRenown - lostRenown, fullRenown: q.renown, lines,
+  };
   return lines;
 }
 
@@ -550,10 +590,10 @@ export function moraleDepartures(state: GameState): string[] {
   return out;
 }
 
-/** At the end of the day, companions whose relationship has fallen to 0 quit, costing renown. */
+/** At the end of the day, contract members whose relationship has fallen to 0 quit, costing renown. */
 export function relationshipDepartures(state: GameState): string[] {
   const out: string[] = [];
-  for (const c of state.party.filter((m) => isCompanion(m) && relationshipOf(m) <= 0)) {
+  for (const c of state.party.filter((m) => isContractMember(m) && relationshipOf(m) <= 0)) {
     const lost = quit(state, c);
     out.push(note(state, `${c.name} has had enough of the party (relationship 0) and quit.${lost ? ` Renown -${Math.round(lost)}.` : ''}`));
   }
@@ -573,12 +613,12 @@ function rankNews(state: GameState): string[] {
 
 /** People the party feeds and houses each day. */
 export function boarders(state: GameState): Character[] {
-  return state.party.filter((c) => c.contract?.type === 'main' || c.contract?.type === 'slave' || isCompanion(c));
+  return state.party.filter((c) => c.contract?.type === 'main' || c.contract?.type === 'slave' || isContractMember(c));
 }
 
-/** A night's lodging for one member at `where`: an inn's price, free in a residence, stablesPerPerson in the stables ('outside'). */
+/** A night's lodging for one member at `where`: an inn's price, free in a residence, stablesPerPerson in the stables. */
 export function lodgingPrice(where: CityLodging): number {
-  if (where === 'outside') return GUILD.lodging.stablesPerPerson;
+  if (where === 'stables') return GUILD.lodging.stablesPerPerson;
   return isResidence(where) ? 0 : GUILD.inns[where].pricePerPerson;
 }
 
@@ -733,19 +773,19 @@ function runSchedule(state: GameState, away: string[]): string[] {
   return out;
 }
 
-/** What the next payday's wages come to (the week ending on it, prorated for companions who joined or leave midweek, plus wages carried over from a renewal). */
+/** What the next payday's wages come to (the week ending on it, prorated for contract members who joined or leave midweek, plus wages carried over from a renewal). */
 export function weeklyWages(state: GameState): number {
   const next = lastPayday(state.day) + 7;
-  return state.party.reduce((s, c) => s + (isCompanion(c) ? paydayWages(c, next) : 0), 0);
+  return state.party.reduce((s, c) => s + (isContractMember(c) ? paydayWages(c, next) : 0), 0);
 }
 
 /**
- * Renew a companion's contract on new terms. The wages they've earned under the old terms since payday aren't paid
+ * Renew a contract member's contract on new terms. The wages they've earned under the old terms since payday aren't paid
  * now: they carry over (carriedWages) and are paid with the rest on the next payday.
  */
-export function renewContract(state: GameState, id: string, terms: CompanionTerms): string[] {
+export function renewContract(state: GameState, id: string, terms: ContractTerms): string[] {
   const c = state.party.find((m) => m.id === id);
-  if (!c || !isCompanion(c) || c.contract.permanent) return [];
+  if (!c || !isContractMember(c) || c.contract.permanent) return [];
   const out: string[] = [];
   const owed = proratedWages(c, state.day);
   if (owed) {
@@ -794,9 +834,9 @@ export function tabTotal(state: GameState): number {
   return p.upkeep + p.wages + p.taxes;
 }
 
-/** Wages paid as the day `day` begins: on payday each companion's week (paydayWages), plus what the quest tab owes them. */
-function wagesDue(state: GameState, day: number): { c: Character & { contract: CompanionContract }; due: number }[] {
-  return state.party.filter(isCompanion)
+/** Wages paid as the day `day` begins: on payday each contract member's week (paydayWages), plus what the quest tab owes them. */
+function wagesDue(state: GameState, day: number): { c: Character & { contract: MemberContract }; due: number }[] {
+  return state.party.filter(isContractMember)
     .map((c) => ({ c, due: (isPayday(day) ? paydayWages(c, day) : 0) + (state.tab?.wages[c.id] ?? 0) }))
     .filter((w) => w.due > 0);
 }
@@ -808,11 +848,11 @@ function taxesDue(state: GameState, day: number): { c: Character; tax: number }[
     .filter((t) => t.tax > 0);
 }
 
-/** Companions whose contract lapses as the day `day` begins: it ended and the grace period is over. */
-const lapsing = (state: GameState, day: number) => state.party.filter(isCompanion).filter((c) => !c.contract.permanent && day > c.contract.endDay + GUILD.companion.graceDays);
+/** Contract members whose contract lapses as the day `day` begins: it ended and the grace period is over. */
+const lapsing = (state: GameState, day: number) => state.party.filter(isContractMember).filter((c) => !c.contract.permanent && day > c.contract.endDay + GUILD.contract.graceDays);
 
-/** A lapsing companion's final wages: the days of their term since the last payday (on payday, those were just paid). */
-const finalWages = (c: Character & { contract: CompanionContract }, day: number) => wagesBetween(c, lastPayday(day), day) + (isPayday(day) ? 0 : c.contract.carriedWages ?? 0);
+/** A lapsing contract member's final wages: the days of their term since the last payday (on payday, those were just paid). */
+const finalWages = (c: Character & { contract: MemberContract }, day: number) => wagesBetween(c, lastPayday(day), day) + (isPayday(day) ? 0 : c.contract.carriedWages ?? 0);
 
 /** What ending the day in the city will cost, and what happens if the party can't pay (see forecastNight). */
 export interface NightForecast {
@@ -826,18 +866,18 @@ export interface NightForecast {
   payday: boolean;
   wages: number;
   taxes: number;
-  /** Final wages of companions whose contract lapses tonight. */
+  /** Final wages of contract members whose contract lapses tonight. */
   lapses: { id: string; name: string; owed: number }[];
   /** Everything due, and how much gold is missing (0 if the party can pay it all). */
   total: number;
   shortfall: number;
   /** The party can't pay for food and lodging: gold goes to 0 and housed members lose relationship. */
   unfed: boolean;
-  /** Companions who won't be paid, and whether they're likely to quit over it. */
+  /** Contract members who won't be paid, and whether they're likely to quit over it. */
   unpaid: { id: string; name: string; due: number; quits: boolean; renown: number }[];
   /** Slaves whose tax can't be paid: the city seizes them. */
   seized: { id: string; name: string; tax: number }[];
-  /** Lapsing companions whose final wages can't be paid: they leave without them, costing renown. */
+  /** Lapsing contract members whose final wages can't be paid: they leave without them, costing renown. */
   unpaidFinal: { id: string; name: string; owed: number; renown: number }[];
 }
 
@@ -863,7 +903,7 @@ export function forecastNight(state: GameState): NightForecast {
     wages += due;
     if (gold >= due) gold -= due;
     else {
-      const rel = relationshipOf(c) + (unfed && isHoused(c) ? -5 : 0) + GUILD.companion.relationshipUnpaid;
+      const rel = relationshipOf(c) + (unfed && isHoused(c) ? -5 : 0) + GUILD.contract.relationshipUnpaid;
       unpaid.push({ id: c.id, name: c.name, due, quits: rel <= 0, renown: Math.min(state.renown, quitRenown(c)) });
     }
   }
@@ -945,7 +985,7 @@ export function finances(state: GameState): Finances {
     { label: 'Lodging', detail: `${lodged.length} housed`, amount: -lodgingCost(state, 'city') },
   ];
   const weekly: FinanceLine[] = [
-    { label: 'Wages', detail: `${state.party.filter(isCompanion).length} contract member${state.party.filter(isCompanion).length === 1 ? '' : 's'}`, amount: -weeklyWages(state) },
+    { label: 'Wages', detail: `${state.party.filter(isContractMember).length} contract member${state.party.filter(isContractMember).length === 1 ? '' : 's'}`, amount: -weeklyWages(state) },
     { label: 'Slave Tax', detail: `${state.party.filter(isSlave).length} slave${state.party.filter(isSlave).length === 1 ? '' : 's'}`, amount: -weeklyTaxes(state) },
   ];
   return {
@@ -966,7 +1006,7 @@ export function advanceDays(state: GameState, days: number, rng: Rng): string[] 
 
 /**
  * End the day with a night in the city (each housed member where they lodge) or on the road (a multi-day quest),
- * then start the next one: the day's schedule and recovery, upkeep, housed companions' and slaves' feelings about
+ * then start the next one: the day's schedule and recovery, upkeep, housed contract members' and slaves' feelings about
  * their food and where they slept, payday, contracts, the rest of the guild, the board and the market.
  * `away`: on a road night, the members out on the quest: they sleep on the road for free and don't follow their
  * schedule, while everyone else lives a normal city day and night. Without it, the whole party is on the road.
@@ -1008,13 +1048,13 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       for (const c of cityBoarders(state, night, away)) {
         const where = lodgingOf(state, c);
         const d = moraleChange(c, lodgingMorale(c, where));
-        if (d) moods.push(`${c.name} ${d > 0 ? '+' : ''}${d} (${where === 'outside' ? 'slept in the stables' : `at ${lodgingName(where)}`}; expects ${QUALITY_TEXT[expectedQuality(c)]})`);
+        if (d) moods.push(`${c.name} ${d > 0 ? '+' : ''}${d} (${where === 'stables' ? 'slept in the stables' : `at ${lodgingName(where)}`}; expects ${QUALITY_TEXT[expectedQuality(c)]})`);
       }
       if (moods.length) say(`The night. Morale: ${moods.join(', ')}.`);
     }
   }
 
-  // Low Morale sours companions and slaves a little more every day; at 0 Morale, members leave.
+  // Low Morale sours contract members and slaves a little more every day; at 0 Morale, members leave.
   const sour: string[] = [];
   for (const c of state.party) {
     if (!isBonded(c) || moraleOf(c) >= GUILD.condition.lowMorale) continue;
@@ -1039,11 +1079,11 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       let wages = 0;
       let taxes = 0;
       for (const c of state.party) {
-        const due = isCompanion(c) ? paydayWages(c, state.day) : isSlave(c) ? slaveTax(c) : 0;
+        const due = isContractMember(c) ? paydayWages(c, state.day) : isSlave(c) ? slaveTax(c) : 0;
         if (!due) continue;
-        const book = isCompanion(c) ? tab.wages : tab.taxes;
+        const book = isContractMember(c) ? tab.wages : tab.taxes;
         book[c.id] = (book[c.id] ?? 0) + due;
-        if (isCompanion(c)) {
+        if (isContractMember(c)) {
           wages += due;
           delete c.contract.carriedWages;
         } else taxes += due;
@@ -1061,7 +1101,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
         earn(c, due);
         paid += due;
       } else {
-        setRelationship(c, relationshipOf(c) + GUILD.companion.relationshipUnpaid);
+        setRelationship(c, relationshipOf(c) + GUILD.contract.relationshipUnpaid);
         say(`You couldn't pay ${c.name} (${due} gold).`);
         if (relationshipOf(c) <= 0) {
           const lost = quit(state, c);
@@ -1069,7 +1109,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
         }
       }
     }
-    if (isPayday(state.day)) for (const c of state.party.filter(isCompanion)) delete c.contract.carriedWages;
+    if (isPayday(state.day)) for (const c of state.party.filter(isContractMember)) delete c.contract.carriedWages;
     if (paid) {
       say(isPayday(state.day)
         ? `Payday: ${paid} gold in wages${fromTab.wages ? `, ${Math.min(paid, fromTab.wages)} of it the ${tabLabel('wages')}` : ''}.`
@@ -1095,9 +1135,9 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   }
 
   // Contracts running out (lapses wait until the party is back from a multi-day quest).
-  for (const c of state.party.filter(isCompanion)) {
+  for (const c of state.party.filter(isContractMember)) {
     const k = c.contract;
-    if (!k.permanent && k.endDay === state.day) say(`${c.name}'s contract has ended. Renew it within ${GUILD.companion.graceDays} days (Party screen) or they will leave.`);
+    if (!k.permanent && k.endDay === state.day) say(`${c.name}'s contract has ended. Renew it within ${GUILD.contract.graceDays} days (Party screen) or they will leave.`);
   }
   if (!tab) {
     for (const c of lapsing(state, state.day)) {
@@ -1127,25 +1167,24 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
 
 // ---- the slave market --------------------------------------------------------------------------------------
 
-/** Levels of slaves for sale: around the party's rank's adventurers. */
-const MARKET_LEVELS: Record<Rank, [number, number]> = { D: [1, 5], C: [4, 10], B: [9, 15], A: [14, 20], S: [19, 25] };
 const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 
-/** A slave for sale: a random adventurer near the party's rank, valued by level and talent, with a rolled Obedience. */
-function marketSlave(state: GameState, rng: Rng): Offer {
-  const [lo, hi] = MARKET_LEVELS[state.rank];
-  const c = randomAdventurer(randInt(lo, hi, rng), rng, { unarmed: true });
+/**
+ * A slave for sale: a random adventurer, mostly level 1 and rarely high (marketSlaveLevel: whatever the party's rank),
+ * valued by level and talent, with a rolled Obedience.
+ */
+function marketSlave(_state: GameState, rng: Rng): Offer {
+  const c = randomAdventurer(marketSlaveLevel(rng), rng, { unarmed: true });
   const obedience = marketObedience(rng);
   return { character: c, price: round5(slavePrice(c, obedience)), obedience };
 }
 
-/** A slave's Obedience on the market (an older save's offer without one: 50). */
+/** A slave's Obedience on the market (an offer without one, as hand-edited into a save: 50). */
 export const offerObedience = (o: Offer) => o.obedience ?? 50;
 
 /**
  * Asking price of a slave for sale: its price at its Obedience (slavePrice) x the market's price index. Worked out
- * from the slave itself, not the offer's stored price, so it always matches the value shown once they're bought
- * (and older saves' stored prices don't matter).
+ * from the slave itself, not the offer's stored price, so it always matches the value shown once they're bought.
  */
 export const askingPrice = (state: GameState, o: Offer) => round5(slavePrice(o.character, offerObedience(o)) * state.market.priceIndex);
 
@@ -1256,12 +1295,22 @@ function seizeSlave(state: GameState, c: Character): void {
 /** Prisoners waiting at the city gate: the party can't do anything else in the city until each one is registered. */
 export const prisonersAtGate = (state: GameState) => state.prisoners.length > 0;
 
-/** Turn a prisoner in for the bounty. Returns the gold received (0 if unknown). */
+/** A prisoner's wanted level. A prisoner from a save before wanted levels counts as just enslavable. */
+export const prisonerWanted = (p: Offer) => p.wanted ?? LOOT.wanted.slaveFrom;
+
+/** May this prisoner be registered as the party's slave (wanted level loot.wanted.slaveFrom and up)? */
+export const canEnslave = (p: Offer) => enslavable(prisonerWanted(p));
+
+/**
+ * Turn a prisoner in for the bounty. One who could have been enslaved is sold at the slave market (at Obedience 0);
+ * the others go to prison. Returns the gold received (0 if unknown).
+ */
 export function turnInPrisoner(state: GameState, id: string): number {
   const p = state.prisoners.find((o) => o.character.id === id);
   if (!p) return 0;
   state.prisoners = state.prisoners.filter((o) => o !== p);
   state.gold += p.price;
+  if (canEnslave(p)) state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0 });
   return p.price;
 }
 
@@ -1272,6 +1321,7 @@ export function turnInPrisoner(state: GameState, id: string): number {
 export function registerPrisoner(state: GameState, id: string): string | null {
   const p = state.prisoners.find((o) => o.character.id === id);
   if (!p) return 'No such prisoner.';
+  if (!canEnslave(p)) return `Only prisoners of wanted level ${LOOT.wanted.slaveFrom} and up may be enslaved.`;
   if (state.party.length >= GUILD.maxRoster) return `Your party is full (${GUILD.maxRoster}).`;
   const fee = registrationFee(p);
   if (state.gold < fee) return `The registration fee is ${fee} gold.`;

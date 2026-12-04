@@ -1,5 +1,5 @@
 // Talent: a grade from F to S per growing stat that sets how fast it grows with level.
-// Rolled when an Adventurer is created; C (100%) for anyone without one (enemies, old saves).
+// Rolled when an Adventurer is created; C (100%) for anyone without one (enemies).
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { STAT_KEYS, TALENT_GRADES, type Character, type StatKey, type Talent, type Talents } from '../data/types';
 import type { Rng } from './character';

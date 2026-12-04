@@ -7,7 +7,9 @@ import { TRAITS } from '../data/traits';
 import { LOOT } from '../data/enemies';
 import { RANKS, type Rank } from '../data/types';
 import { lodgingName } from './condition';
-import { UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
+import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
+import { OBJECTIVES } from './objective';
+import { DEFEND_LEASH, WANDER_PACE } from './ai';
 
 export const GLOSSARY_TOPICS = ['City Life', 'Quests & Ranks', 'Experience', 'Party Members', 'Slaves', 'Battle'] as const;
 export type GlossaryTopic = (typeof GLOSSARY_TOPICS)[number];
@@ -28,7 +30,8 @@ export function glossaryEntries(): GlossaryEntry[] {
   const G = GUILD;
   const C = G.condition;
   const S = G.slave;
-  const K = G.companion;
+  const W = LOOT.wanted;
+  const K = G.contract;
   const L = G.lodging;
   const T = G.strength;
   const food = (q: number) => G.food[FOOD_TIERS[q]].pricePerPerson;
@@ -62,7 +65,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('City Life', 'Morale',
     `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. Above ${C.highMorale}: contract members and slaves gain ${C.highMoraleRelationshipPerDay} relationship a day; below ${C.lowMorale}: they lose ${C.lowMoraleRelationshipPerDay}. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
     + `Rises (×${TRAITS.protagonist.moraleGain} for the Protagonist):\n• +${G.schedule.dayOffMorale} for taking a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went)\n• +${G.food.moraleAbovePerStep} a day per level of quality above expected food\n• +${L.moraleAbovePerStep} a night per level of quality above expected lodging\n\n`
-    + `Falls:\n• −${C.moralePerTurn} per turn in battle\n• −${C.moraleFailedQuest} for failing a quest\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• −${G.food.moraleBelowPerStep} a day per level of quality below expected food\n• −${L.moraleBelowPerStep} a night per level of quality below expected lodging`);
+    + `Falls:\n• −${C.moralePerTurn} per round of a quest battle\n• Up to −${C.moraleFailedQuest} for failing a quest (less the closer it came to passing)\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• −${G.food.moraleBelowPerStep} a day per level of quality below expected food\n• −${L.moraleBelowPerStep} a night per level of quality below expected lodging`);
   add('City Life', 'Churches',
     `The Church (Outer City) and the Central Church (Inner City).\n\n`
     + `Donate for a blessing: every battle stat of everyone on the next quest goes up, and the blessing fades when that quest ends. One blessing at a time: a bigger donation replaces a smaller one.\n`
@@ -118,19 +121,29 @@ export function glossaryEntries(): GlossaryEntry[] {
     `A party whose renown stays below its own rank's threshold for ${G.ranks.demotionDays} days in a row drops a rank. The status bar turns red while you're below the line.\n\n`
     + `Climbing back above it in time resets the clock.`);
   add('Quests & Ranks', 'Failure and Deaths',
-    `A failed quest pays nothing and loses ${G.ranks.failedQuestRenown === 1 ? 'that quest\'s renown' : `${G.ranks.failedQuestRenown}× that quest's renown`}. Each member who dies loses another ${pct(G.ranks.deathRenown)} of it, whether the quest succeeded or not.\n\n`
+    `A quest fails when it earns less than ${pct(G.questTypes.failBelow)} of its reward (see Quest Completion). A failed quest still pays the share it earned, but every penalty scales with how far short it fell: nothing done costs ${G.ranks.failedQuestRenown === 1 ? 'that quest\'s renown' : `${G.ranks.failedQuestRenown}× that quest's renown`}, ${C.moraleFailedQuest} Morale and 2 relationship; halfway to passing costs half of that. Each member who dies loses another ${pct(G.ranks.deathRenown)} of the renown, whether the quest succeeded or not.\n\n`
     + `A member who quits on you (Morale 0, or a contract member's relationship 0) costs ${G.ranks.quitRenownPerLevel} renown per level. Releasing a contract member yourself doesn't (firing a Party Member does: see Party Members).\n\n`
-    + `A failed quest still gives XP for the share of enemies you defeated, but no loot.`);
+    + `A failed quest still gives XP for the share of the reward it earned, but loot only comes from a won battle.`);
+  add('Quests & Ranks', 'Quest Types',
+    `Every quest has a type, shown on its card (hover it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
+    + Object.values(OBJECTIVES).map((o) => `• ${o.name} (full reward at ${pct(o.fullAt)})`).join('\n')
+    + `\n\nA quest's skulls, gold and renown allow for its type: the same enemies are more dangerous in some than others, so each type counts their strength differently (${Object.values(OBJECTIVES).map((o) => `${o.name} ×${G.questTypes.threatScale[o.type]}`).join(', ')}), and a quest of a given danger sends a smaller or larger group to match. A Subjugation's runaways count against you; an Assault's defenders can be taken a post at a time.`);
+  for (const o of Object.values(OBJECTIVES)) add('Quests & Ranks', o.name, o.goal());
+  add('Quests & Ranks', 'Quest Completion',
+    `When a quest's battle ends, however it ends, the quest is scored from 0 to 100% done (see Quest Types), and pays that share of the full reward, up to its full mark: ${Object.values(OBJECTIVES).map((o) => `${o.name} ${pct(o.fullAt)}`).join(', ')}.\n\n`
+    + `Below the full mark the gold, renown and XP shrink in proportion (Subjugation at 50% done: ${pct(Math.min(1, 0.5 / G.questTypes.fullAt.subjugation))} of the reward). Below ${pct(G.questTypes.failBelow)} of the reward the quest fails (see Failure and Deaths). If the whole party falls, the quest is scored the same way: enemies still on the map count as escaped.\n\n`
+    + `The full report waits at the city gate when the party gets back. Promotion only comes from a quest done in full.`);
   add('Quests & Ranks', 'Shared Quest Board',
     `The Quest Board is shared with every rival party, and they take quests from it every day, the best deals first. Nothing is held back for you: in a slow week the rivals may take every quest at your rank.\n\n`
-    + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);
+    + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.\n\n`
+    + `Rivals take quests of any type, judging each by its danger. A rival's success doesn't always pay in full: the closer the call, the smaller the share of the gold and renown it brings home (a promotion quest always pays in full).`);
   add('Quests & Ranks', 'Loot, Trophies and Bounties',
-    `Enemies pay no gold themselves: they drop loot.\n\n`
-    + `• Every enemy, killed or captured, drops a trophy (an ear, a fang, a bandit's mask...) and a junk item (a pelt, its goblin-made weapon...), each worth (strength per enemy)^${LOOT.value.exponent} / ${LOOT.value.divisor} gold, rounded up, so stronger enemies drop more valuable loot. Junk is worth at least ${LOOT.value.junkMin} gold, since it takes a trip to the Marketplace to sell.\n`
-    + `• Trophies are turned in at the city gate for their value.\n`
-    + `• Junk (and spare gear) sells at the Marketplace: put it on the sale list there, and put members on Marketplace duty (Schedule). Each sells ${G.schedule.marketplaceItemsPerDay} items a day from the top of the list, at full value.\n`
-    + `• Loot only comes home from a won quest: the battlefield can't be looted until the enemy is driven off. A failed quest still gives XP for the enemies you defeated.\n\n`
-    + `A human taken prisoner is worth more than one killed: the bounty for turning them in is ${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth.`);
+    `Enemies pay no gold themselves. What they leave depends on what they are, and is worth more the stronger they are (a base of (strength per enemy)^${LOOT.value.exponent} / ${LOOT.value.divisor}):\n\n`
+    + `• Tribal (goblins, orcs, trolls...): a trophy worth ${LOOT.value.trophyFactor}× the base in gold. Turn it in at the city gate.\n`
+    + `• Wildlife (wolves, spiders, bears...): a material worth ${LOOT.value.materialFactor}× a trophy +${LOOT.value.materialBonus} gold. Sell it at the Marketplace: put it on the sale list, and members on Marketplace duty (Schedule) sell ${G.schedule.marketplaceItemsPerDay} items a day each, at full value.\n`
+    + `• Evil (the undead, demons): a crystal giving ${LOOT.value.crystalTrophies === 1 ? 'as much XP as a trophy would be gold' : `${LOOT.value.crystalTrophies}× a trophy's gold in XP`}. Use it on a member in Equipment.\n`
+    + `• Humans (bandits): nothing, as their gear is never looted. Take them prisoner instead: the bounty at the city gate depends on their wanted level (see Prisoners and the City Gate).\n\n`
+    + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated in it counts, including those beyond what the quest asked for.`);
 
   // ---- Experience -------------------------------------------------------------------------------
   add('Experience', 'Quest XP',
@@ -144,7 +157,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `A day of Training gives ${G.schedule.trainingXp.perLevel} XP per level + ${G.schedule.trainingXp.flat}: ${trainingXp(1)} at level 1, ${trainingXp(10)} at level 10.\n\n`
     + `Members who come back from a quest get a day's training XP too, on top of their share of the quest's pool.`);
   add('Experience', 'Failed Quests and XP',
-    `A failed quest still pays XP: the training XP, plus the pool's share for the fraction of enemies defeated (killed or surrendered). Beating 3 of 4 before falling back is worth 75% of the pool.`);
+    `A quest pays its XP pool times the share of the reward it earned (see Quest Completion), failed or not, on top of the training XP. A Subjugation that beat 3 of 5 enemies before falling back earns ${pct(Math.min(1, 0.6 / G.questTypes.fullAt.subjugation))} of the reward, so ${pct(Math.min(1, 0.6 / G.questTypes.fullAt.subjugation))} of the pool.`);
   add('Experience', 'Adventurer Rank',
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`
     + `It's separate from your party's rank, which comes from renown. A quest of a rank has enemies of that rank's levels.`);
@@ -173,7 +186,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `A contract member (Manage Party) or someone in the guild hall with a relationship agrees once their relationship reaches ${G.partyMember.relationshipBase}, less ${G.partyMember.perDoubling} for every doubling of your renown over what's expected at their level (more when you have less), plus ${G.partyMember.greedWeight} × (greed − 1). Above 100, they won't yet.\n\n`
     + `Firing one costs ${pct(G.partyMember.fireRenownShare)} of your renown, and their relationship falls by ${pct(1 - G.partyMember.fireRelationshipShare)}.`);
   add('Party Members', 'Remembered Relationships',
-    `Every adventurer has their own relationship with your party, and keeps it wherever they go: back to the guild hall, into a rival party (see its details on the Leaderboard), or to the slave market. Signed or bought again, they start from it (a contract member at least ${G.companion.startingRelationship}, a slave who has none ${S.startingRelationship}).\n\n`
+    `Every adventurer has their own relationship with your party, and keeps it wherever they go: back to the guild hall, into a rival party (see its details on the Leaderboard), or to the slave market. Signed or bought again, they start from it (a contract member at least ${G.contract.startingRelationship}, a slave who has none ${S.startingRelationship}).\n\n`
     + `At the guild you can buy anyone in the guild hall or a rival party a drink: ${G.guildDrink.price} gold for +${G.guildDrink.relationship} relationship, once a day each.`);
   add('Party Members', 'Rival Adventurers',
     `Rival parties are made of full adventurers like yours: talents, skills, gear and their own wealth. Their strength on quests comes from who they are. They're paid what they'd ask of a party every 7th day and take their cut of each win, spend it on upgrading their own gear, and level up, learning skills as they go. When a party breaks up, its members return to the guild hall as they are.`);
@@ -185,7 +198,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `Contract candidates want a party of standing: the renown at which a party reaches their own rank (${(['C', 'B', 'A', 'S'] as const).map((r) => `${r}-rank adventurers ${G.ranks.renown[r]}`).join(', ')}; D-rank adventurers join anyone). A party short of it pays a renown premium on top of their usual demand, up to +${pct(G.hiring.maxPremium)} at ${pct(G.hiring.hardShare)} of it, falling evenly to nothing at the full amount. Below ${pct(G.hiring.hardShare)} they won't sign at all. An adventurer whose rank is above your party's also hears ${G.hiring.patienceAboveRank} fewer offer${G.hiring.patienceAboveRank === 1 ? '' : 's'}.\n\n`
     + `Renewals, Party Members and slaves aren't affected.`);
   add('Party Members', 'Negotiation',
-    `A candidate who turns an offer down says which terms fall short (the pay, the cut, or both) and makes a counter-offer for them, usually asking a bit more than they'd really settle for (greedier adventurers ask more). An offer close to what they want is countered politely; a low one offends them, but they still name their price. Each rejected offer uses up patience (counters cost 1, insults 2); a contract member renewing has 1 more patience for every ${G.companion.patiencePerRelationship} relationship. Once it runs out they walk away and won't talk to you for a week.`);
+    `A candidate who turns an offer down says which terms fall short (the pay, the cut, or both) and makes a counter-offer for them, usually asking a bit more than they'd really settle for (greedier adventurers ask more). An offer close to what they want is countered politely; a low one offends them, but they still name their price. Each rejected offer uses up patience (counters cost 1, insults 2); a contract member renewing has 1 more patience for every ${G.contract.patiencePerRelationship} relationship. Once it runs out they walk away and won't talk to you for a week.`);
   add('Party Members', 'Contracts and Renewal',
     `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday, by the day: a contract member hired midweek gets only the days they've worked, and so does one whose term ends midweek. Renewing carries the wages earned under the old terms over to the next payday. When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party; if you don't, they leave at the End Day after, paid the days of their term since payday. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.\n\n`
     + `A good relationship lowers their demands on renewal, by up to ${pct(K.renewalDiscountAtMax)} at 100. Walking out of a renewal ends the contract on the spot.\n\n`
@@ -212,8 +225,10 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `So a slave's Obedience settles where their relationship is: treat them well to make them obedient.`);
   add('Slaves', 'Prisoners and the City Gate',
     `Human enemies who surrender are taken prisoner if you win. The city gate won't let them in until each one is registered:\n\n`
-    + `• Turned in for a bounty (${LOOT.value.bountyTrophies}× what a trophy from an enemy of their type and level would be worth), or\n• Registered as your slave (if the party has room) for a fee of their price at 0 Obedience (half their value) minus the bounty. They start at 0 Obedience.\n\n`
-    + `So enslaving a prisoner costs what buying them at a normal market would, minus the bounty you give up.`);
+    + `• Turned in for a bounty, or\n• Registered as your slave (wanted level ${W.slaveFrom}+ only, if the party has room) for a fee of their price at 0 Obedience (half their value) minus the bounty. They start at 0 Obedience.\n\n`
+    + `Each prisoner has a wanted level from 1 to ${W.levels}. The bounty is what a trophy from an enemy of their type and level would be worth × wanted level^${W.exponent}, ${W.meanTrophies}× a trophy on average:\n`
+    + W.chances.map((c, i) => `• Level ${i + 1}: ${pct(c)} of prisoners, ${Math.round((i + 1) ** W.exponent * 10) / 10}× a trophy`).join('\n') + '\n\n'
+    + `So enslaving a prisoner costs what buying them at a normal market would, minus the bounty you give up. Wanted level ${W.slaveFrom}+ prisoners you turn in are sold at the slave market.`);
   add('Slaves', 'The Slave Market',
     `Prices are each slave's price at their Obedience times a price index that drifts daily and follows supply: short stock raises it, a glut lowers it (${pct(G.market.priceIndex[0])}–${pct(G.market.priceIndex[1])} of usual). Shipments arrive twice a week; the screen shows the next one.\n\n`
     + `The market buys your slaves for ${pct(S.sellBackShare)} of the current price. It doesn't buy prisoners.`);
@@ -227,6 +242,16 @@ export function glossaryEntries(): GlossaryEntry[] {
     `Clicking a tile in a unit's move range only previews the move: a faded copy of the unit shows where it would stand, and nothing happens yet (no AP spent, no overwatch, no fog lifted).\n\n`
     + `While previewing, hover or pick the unit's skills to see what they would reach from the planned tile. Click the tile again, press Confirm Move or Enter to make the move; right-click or Esc cancels it.\n\n`
     + `Aiming a skill from the planned tile and clicking a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). Skills that need both AP (and Dash) can't follow a move, so they can't be picked while previewing. Toggles and Switch Mode are used on the spot without moving.`);
+  add('Battle', 'The Battle Map',
+    `On a quest the map is ${G.questTypes.subjugation.mapSize}×${G.questTypes.subjugation.mapSize} tiles (Collect Resources: ${G.questTypes.collect.mapSize}×${G.questTypes.collect.mapSize}; Explore and Defense: ${G.questTypes.explore.mapSize}×${G.questTypes.explore.mapSize} and ${G.questTypes.defense.mapSize}×${G.questTypes.defense.mapSize}; Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout, whose entrance is the only way out); a Quick Battle's is ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}. The party comes in from a random side (north, south, east or west). On a quest the enemies don't know you're there yet (see Patrols and Alarms); in a Quick Battle they start across from you.\n\n`
+    + `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• Click or drag on the minimap in the top bar\n\nZoom in and out with the mouse wheel (toward the pointer), the + and − keys, or the + and − buttons beside the minimap: from the whole map on the board to tiles twice their size.\n\n`
+    + `The view follows the unit you select, and the enemies you can see as they act. On the minimap, your party is blue and the enemies you can see are red.`);
+  add('Battle', 'Patrols and Alarms',
+    `On Subjugation, Collect Resources and Explore quests the enemies don't know you're there: they wander, each drifting toward a random spot nearby at ${WANDER_PACE * 100}% of its Movement (in Subjugation and Explore, in a few loose patrols), until they're alerted: when one sees a party member, or is hurt. An alerted enemy shouts, and every unaware enemy within ${SHOUT_RADIUS} tiles of it wakes up at the start of the enemy's next turn and shouts in turn, so the alarm spreads through a patrol and on to any patrol nearby. A careful party can strike from where it isn't seen, and pick off one patrol before the next arrives.\n\n`
+    + `In an Assault the enemies hold posts in their hideout: each holds its post (within ${DEFEND_LEASH} tiles of it) until it sees a party member itself or is engaged. Then it leaves its post to fight, and goes back once it loses sight of you. Below half Health it falls back to the next post and joins the group there, fighting alongside them (and falling back again if it loses half of what it had left).`);
+  add('Battle', 'Leaving the Area',
+    `On a quest, a party member standing on the map edge (marked by a faint rim; in an Assault, only the hideout's entrance) can leave the area with Leave the Area: it takes 1 AP and ends their turn, and can't be done while engaged. They're safe, and the battle goes on without them. When the last one leaves, the battle ends and the quest is scored as it stands (see Quest Completion).\n\n`
+    + `Once no enemy is left on the map, the battle is won and everyone leaves at once. If the job isn't finished yet (items left to collect, or more to explore), you can leave now or stay with no more enemy turns, and leave later with the Leave Now button in the top bar.`);
   add('Battle', 'Undo Move',
     `Undo Move takes back a unit's regular move this turn, giving back its movement AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
     + `A move is locked in (it can't be undone) once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone or bumped into a hidden enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`

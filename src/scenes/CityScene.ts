@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
+import { OBJECTIVES } from '../game/objective';
 import { GUILD } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
 import type { Character } from '../data/types';
-import { departBlock, drinkers, drinksSkipped, endDay, foodCost, forecastNight, lineupMembers, lodgingCost, prisonersAtGate, registerPrisoner, turnInPrisoner, tabLabel, tabParts, TAB_NAMES, type NightForecast } from '../game/city';
+import { departBlock, drinkers, drinksSkipped, endDay, foodCost, forecastNight, lineupMembers, lodgingCost, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted, tabLabel, tabParts, TAB_NAMES, type NightForecast } from '../game/city';
+import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
 import { isBonded, relationshipOf, registrationFee, slaveTax } from '../game/contracts';
@@ -37,7 +39,7 @@ const PLACES: Record<District, Place[]> = {
   outer: [
     { name: 'Adventurer Guild', blurb: 'Quest board, sign adventurers to contracts, the party leaderboard.', at: [350, 628], scene: 'Guild' },
     { name: 'Docks', blurb: 'Ships from across the sea.', at: [1360, 660] },
-    { name: 'Marketplace', blurb: 'Your stall: put junk and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
+    { name: 'Marketplace', blurb: 'Your stall: put materials and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
     { name: 'Slave Market', blurb: 'Buy slaves, or sell your own.', at: [1160, 613], scene: 'Market' },
     { name: 'Slums', blurb: 'The poorest quarter, crowded against the outer wall.', at: [470, 765] },
     { name: 'Customs Office', blurb: 'Duties on everything that comes through the harbour.', at: [1335, 525] },
@@ -164,12 +166,57 @@ export class CityScene extends Phaser.Scene {
     button(this, LX, HEIGHT - 60, half, 44, 'Manage Party', () => this.scene.start('Party'), { fontSize: 16 });
     button(this, LX + half + GAP, HEIGHT - 60, half, 44, `End Day (${forecastNight(requireState()).total} gold)`, () => this.endDay(), { fontSize: 16, fill: 0x2a3348 });
 
-    if (prisonersAtGate(state) || trophies(state).length) this.gate();
+    // Back from a quest: its report first, then prisoners and trophies at the gate.
+    if (state.questReport) this.questReport();
+    else if (prisonersAtGate(state) || trophies(state).length) this.gate();
+  }
+
+  /**
+   * The quest report at the city gate, when the party gets back: how much was done, what it earned of the full reward,
+   * and the whole report. Continue clears it (then the gate asks about prisoners and trophies, if any).
+   */
+  private questReport(): void {
+    const state = requireState();
+    const r = state.questReport!;
+    const obj = OBJECTIVES[r.type];
+    const layer = this.add.container(0, 0).setDepth(1000);
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.7).setOrigin(0).setInteractive());
+    const X = WIDTH / 2 - 330;
+    layer.add(panel(this, X, 40, 660, HEIGHT - 80));
+    layer.add(text(this, WIDTH / 2, 54, `Quest Report: ${r.title}`, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: 620 }, align: 'center' }).setOrigin(0.5, 0));
+    const pct = (x: number) => `${Math.round(x * 100)}%`;
+    layer.add(text(this, X + 20, 92, `${obj.name} · ${r.rank} Rank`, { fontSize: '13px', color: COLORS.dim }));
+    layer.add(text(this, X + 640, 92, `Result: ${r.success ? 'Success' : 'Failed'}`, { fontSize: '15px', color: r.success ? COLORS.good : COLORS.bad }).setOrigin(1, 0));
+    // Completion bar, with marks at the fail line and where it pays in full.
+    const bx = X + 20;
+    const by = 140;
+    const bw = 620;
+    layer.add(text(this, bx, 116, `Completion: ${pct(r.completion)}`, { fontSize: '15px' }));
+    layer.add(text(this, bx + bw, 118, `(${pct(GUILD.questTypes.failBelow * obj.fullAt)} to pass, ${pct(obj.fullAt)} pays in full)`, { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
+    const bar = this.add.graphics();
+    bar.fillStyle(COLORS.panelLight, 1).fillRect(bx, by, bw, 14);
+    bar.fillStyle(r.success ? 0x6fdc8c : 0xff6b6b, 1).fillRect(bx, by, bw * r.completion, 14);
+    for (const mark of [GUILD.questTypes.failBelow * obj.fullAt, obj.fullAt]) bar.fillStyle(0xf4ecd8, 1).fillRect(bx + bw * mark - 1, by - 3, 2, 20);
+    layer.add(bar);
+    const renown = Math.round(r.renown);
+    layer.add(text(this, bx, 164, `Reward: ${r.gold} of ${r.fullGold} Gold    Renown: ${renown >= 0 ? '+' : ''}${renown} (of ${Math.round(r.fullRenown)})`, { fontSize: '15px', color: COLORS.gold }));
+    const list = new ScrollList(this, X + 14, 194, 632, HEIGHT - 306, 4);
+    list.root.setDepth(1001);
+    list.setItems(r.lines.map((line) => {
+      const t = text(this, 0, 0, line, { fontSize: '13px', wordWrap: { width: 610 }, lineSpacing: 2 });
+      return { obj: this.add.container(0, 0, [t]), height: t.height };
+    }), 'top');
+    layer.add(button(this, WIDTH / 2 - 100, HEIGHT - 94, 200, 40, 'Continue', () => {
+      delete state.questReport;
+      markDirty();
+      this.render();
+    }, { fontSize: 15 }));
   }
 
   /**
    * The city gate: prisoners brought back from a quest must each be registered before the party goes on,
-   * turned in for the bounty or registered as the party's slave for a fee (its market value minus its bounty). The party never keeps prisoners.
+   * turned in for the bounty or (wanted level loot.wanted.slaveFrom and up) registered as the party's slave for a fee
+   * (its market value minus its bounty). The party never keeps prisoners.
    */
   private gate(): void {
     const state = requireState();
@@ -190,10 +237,12 @@ export class CityScene extends Phaser.Scene {
     layer.add(panel(this, X, 40, 660, HEIGHT - 80));
     layer.add(text(this, WIDTH / 2, 54, loot.length ? 'City Gate: Prisoners and Trophies' : 'City Gate: Register Your Prisoners', { fontSize: '22px', color: COLORS.gold }).setOrigin(0.5, 0));
     // Trophies first (one button), then the prisoners below.
-    const dy = loot.length ? this.trophyBlock(layer, X + 20, 88) : 0;
-    layer.add(text(this, X + 20, 88 + dy, `The guards won't let prisoners into ${GUILD.city} unregistered. Turn each one in for the bounty, or register them as your slave: the fee is their market value minus the bounty, and slaves are taxed weekly.${full ? ` Your party is full (${GUILD.maxRoster}), so you can only turn them in.` : ''}  Gold: ${state.gold}.`, {
+    let dy = loot.length ? this.trophyBlock(layer, X + 20, 88) : 0;
+    const intro = text(this, X + 20, 88 + dy, `The guards won't let prisoners into ${GUILD.city} unregistered. Turn each one in for the bounty (the higher their wanted level, the more it pays), or, from wanted level ${LOOT.wanted.slaveFrom}, register them as your slave: the fee is their market value minus the bounty, and slaves are taxed weekly. Those you turn in from wanted level ${LOOT.wanted.slaveFrom} are sold at the slave market.${full ? ` Your party is full (${GUILD.maxRoster}), so you can only turn them in.` : ''}  Gold: ${state.gold}.`, {
       fontSize: '13px', wordWrap: { width: 620 }, lineSpacing: 2,
-    }));
+    });
+    layer.add(intro);
+    dy += Math.max(0, intro.height - 44);
     const list = new ScrollList(this, X + 14, 140 + dy, 632, HEIGHT - 252 - dy, 4);
     list.root.setDepth(1001);
     list.setItems(state.prisoners.map((o) => {
@@ -204,7 +253,7 @@ export class CityScene extends Phaser.Scene {
       const name = text(this, 64, 6, c.name, { fontSize: '16px' });
       row.add(name);
       row.add(talentTag(this, 64 + name.width + 12, 9, c, { fontSize: 12, detail: false }));
-      row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}`, { fontSize: '13px', color: COLORS.gold }));
+      row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)} · Wanted Level ${prisonerWanted(o)}`, { fontSize: '13px', color: COLORS.gold }));
       row.add(talentTag(this, 64, 48, c, { fontSize: 11, overall: false, sep: '   ' }));
       row.add(button(this, 360, 22, 120, 36, `Bounty: ${o.price}g`, () => {
         const gold = turnInPrisoner(state, c.id);
@@ -213,6 +262,10 @@ export class CityScene extends Phaser.Scene {
         toast(this, `${c.name} is taken away. Bounty: ${gold} gold.`);
       }, { fontSize: 13 }));
       const fee = registrationFee(o);
+      if (!canEnslave(o)) {
+        row.add(button(this, 488, 22, 120, 36, `Slave: Wanted\nLevel ${LOOT.wanted.slaveFrom}+ Only`, () => {}, { fontSize: 12, enabled: false }));
+        return { obj: row, height: 80 };
+      }
       row.add(button(this, 488, 22, 120, 36, `Slave: ${fee}g\n(tax ${slaveTax(c)}g/wk)`, () => {
         const err = registerPrisoner(state, c.id);
         if (err) return toast(this, err, COLORS.bad);
@@ -300,7 +353,7 @@ export class CityScene extends Phaser.Scene {
     const effects: string[] = [];
     if (f.unfed) effects.push(`• No food or lodging: your gold goes to 0 and everyone you house loses 5 relationship.`);
     for (const u of f.unpaid) {
-      effects.push(`• ${u.name} goes unpaid (${u.due} gold): relationship ${GUILD.companion.relationshipUnpaid}${u.quits ? `, and they will quit${u.renown >= 1 ? ` (renown -${Math.round(u.renown)})` : ''}` : ''}.`);
+      effects.push(`• ${u.name} goes unpaid (${u.due} gold): relationship ${GUILD.contract.relationshipUnpaid}${u.quits ? `, and they will quit${u.renown >= 1 ? ` (renown -${Math.round(u.renown)})` : ''}` : ''}.`);
     }
     for (const s of f.seized) effects.push(`• The city seizes ${s.name} for the slave market (tax ${s.tax} gold).`);
     for (const u of f.unpaidFinal) effects.push(`• ${u.name} leaves without their final wages (${u.owed} gold)${u.renown >= 1 ? `: renown -${Math.round(u.renown)}` : ''}.`);
@@ -335,7 +388,7 @@ export class CityScene extends Phaser.Scene {
 
   private runEndDay(): void {
     const state = requireState();
-    // Before the night: gold, everyone's Morale and companions' and slaves' relationship, for the summary.
+    // Before the night: gold, everyone's Morale and contract members' and slaves' relationship, for the summary.
     const gold = state.gold;
     const before = state.party.map((c) => ({ id: c.id, name: c.name, morale: moraleOf(c), rel: isBonded(c) ? relationshipOf(c) : undefined }));
     const msgs = endDay(state, Math.random);
@@ -345,7 +398,7 @@ export class CityScene extends Phaser.Scene {
   }
 
   /**
-   * The summary after End Day: gold spent or earned, each member's Morale and each companion's and slave's
+   * The summary after End Day: gold spent or earned, each member's Morale and each contract member's and slave's
    * relationship change over the night (or that they left), and everything that happened.
    */
   private daySummary(gold: number, before: { id: string; name: string; morale: number; rel?: number }[], msgs: string[]): void {
@@ -377,7 +430,7 @@ export class CityScene extends Phaser.Scene {
       if (now) change(b.name, b.morale, moraleOf(now));
       else add(`  ${b.name}: Left the Party`, { color: COLORS.bad });
     }
-    // Relationship: one line per companion and slave.
+    // Relationship: one line per contract member and slave.
     const bonds = before.filter((b) => b.rel !== undefined);
     if (bonds.length) {
       add('Relationships', { fontSize: '15px', color: COLORS.gold });

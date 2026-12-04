@@ -8,8 +8,8 @@ import { combatPenalty } from './condition';
 import { combinePenPct, enemyGearQuality, gear, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
-  DIRS, DIRS8, EPS, TERRAIN, coneTiles, dist, hasLineOfSight, inBounds, key, passable, tilesBetween, withinRange,
-  type BattleMap, type Point,
+  DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, reachableTiles, tilesBetween, withinRange,
+  type BattleMap, type Point, type Side,
 } from './grid';
 
 export type Team = 'player' | 'enemy';
@@ -95,7 +95,61 @@ export interface Unit {
   surrendered?: boolean;
   /** Hit and Run fired: the unit has one free movement action left this turn (walk, or a Movement, Leap or Teleport skill). */
   bonusMove?: boolean;
+  /** A party member who left the map by an exit (see Battle.exit): out of the fight, safe, and not fallen. */
+  exited?: boolean;
+  /**
+   * Enemy stance. 'idle': stays at its post (a camp); 'wander': roams between random waypoints at half speed
+   * (ai.ts wanderStep). Either way, until it's alerted: it sees a party member, is hurt, or hears an ally shout. Then
+   * it fights as usual ('hunt'). 'defend' (Assault): holds its post (within DEFEND_LEASH tiles) until it makes contact
+   * with the party, then fights as usual, and goes back to its post once it loses contact (ai.ts). 'raid' (Defense):
+   * heads for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). Missing = hunt.
+   */
+  posture?: 'idle' | 'wander' | 'hunt' | 'defend' | 'raid';
+  /** A defender's post (posture 'defend'), and the posts behind it, in the order it falls back to them. */
+  post?: Point;
+  fallbackPosts?: Point[];
+  /** A defender falls back once its HP is below this (ai.ts DEFEND_FALL_BACK of what it had at its post). */
+  fallBackAt?: number;
+  /**
+   * A defender falling back, on its way to its new post: it keeps going even in contact, and joins that post's group
+   * once it gets there (ai.ts planTurn, defenderLeashed).
+   */
+  fellBack?: boolean;
+  /** A wandering enemy's current destination (ai.ts wanderStep). */
+  waypoint?: Point;
+  /** A wandering enemy's group (Explore): it roams near the rest of its group. */
+  group?: number;
+  /** Tiles this unit's current move explored for the first time (Explore): forgotten again if the move is undone. */
+  exploredByMove?: string[];
+  /** Alerted and hasn't passed the word on yet: at the start of its side's next turn it shouts to idle allies nearby. */
+  shout?: boolean;
 }
+
+/** How far (in tiles, through walls) an alerted enemy's shout carries to idle allies. */
+export const SHOUT_RADIUS = 8;
+
+/** Rules a battle can be set up with (quest types). */
+export interface BattleOptions {
+  /** Tiles units can leave the map from: enemies escaping, and (with partyCanExit) party members. Missing = every edge tile. */
+  exits?: ReadonlySet<string>;
+  /** Party members may leave the map (Exit) from an exit tile. */
+  partyCanExit?: boolean;
+  /** Does the enemy start out knowing where the party deployed? Default true; an idle camp doesn't. */
+  enemyKnowsDeployment?: boolean;
+  /** Bundles to collect (Collect Resources): a party member picks one up by walking onto its tile. */
+  bundles?: readonly Point[];
+  /** Track the tiles the party has seen (Explore): Battle.explored, out of Battle.explorable. */
+  explore?: boolean;
+  /**
+   * Defense: the village's tiles, and what each raider standing on one carries off at the end of a round while no
+   * party member stands on one (a share of the village, 0-1; see Battle.plundered).
+   */
+  village?: readonly Point[];
+  plunderPerRaider?: number;
+}
+
+/** Calm enemies (idle or wandering) haven't been alerted yet. */
+export const isCalm = (u: Pick<Unit, 'posture'>) => u.posture === 'idle' || u.posture === 'wander';
 
 /**
  * Why damage happened: a skill, a status tick (e.g. Burn), overwatch, an opportunity attack on disengage, a zone, or a
@@ -116,6 +170,10 @@ export type BattleEvent =
   | { type: 'overwatch'; source: string; skillId: string }
   | { type: 'escape'; target: string }
   | { type: 'surrender'; target: string }
+  /** An idle enemy was alerted (it saw the party, was hurt, or heard a shout): it fights from now on. */
+  | { type: 'alert'; target: string; why: 'spotted' | 'hurt' | 'shout' }
+  /** Defense: raiders in the village carried off `amount` of it at the end of the round (none of the party was there). */
+  | { type: 'plunder'; raiders: string[]; amount: number; left: number }
   | { type: 'mode'; target: string; name: string }
   /** A toggle (Arcane Weapon) switched on or off; `reason` says why it went off on its own. */
   | { type: 'toggle'; target: string; name: string; on: boolean; reason?: 'mana' | 'health' | 'turn' }
@@ -161,6 +219,8 @@ export interface MoveResult {
   /** Overwatch shots, keyed by the index in `path` where they happened. */
   triggers: { index: number; events: BattleEvent[] }[];
   interrupted: boolean;
+  /** Indexes in `path` where a bundle was picked up (Collect Resources). */
+  pickups?: number[];
 }
 
 /** Diagonal steps cost this many times the tile's Movement cost. */
@@ -357,8 +417,32 @@ export class Battle {
   phase: Team = 'player';
   round = 1;
 
-  constructor(readonly map: BattleMap, units: Unit[], readonly rng: Rng, readonly rules: StatConfig = STAT_CONFIG) {
+  /** The first round either side saw the other (null until then): Morale counts the rounds from here. */
+
+  /** Bundles still on the map (tile keys), how many there were, and how many the party has picked up. */
+  readonly bundles = new Set<string>();
+  readonly bundleCount: number;
+  collected = 0;
+  /**
+   * Explore: the tiles that count (passable and reachable from where the party starts, ignoring units), and those of
+   * them the party has seen so far. Empty unless options.explore.
+   */
+  readonly explorable = new Set<string>();
+  readonly explored = new Set<string>();
+  /** Defense: the village's tiles, and how much of it (0-1) raiders have carried off. */
+  readonly village = new Set<string>();
+  plundered = 0;
+
+  constructor(readonly map: BattleMap, units: Unit[], readonly rng: Rng, readonly rules: StatConfig = STAT_CONFIG, readonly options: BattleOptions = {}) {
     this.units = units;
+    for (const p of options.bundles ?? []) this.bundles.add(key(p.x, p.y));
+    this.bundleCount = this.bundles.size;
+    for (const p of options.village ?? []) this.village.add(key(p.x, p.y));
+    const start = units.find((u) => u.team === 'player');
+    if (options.explore && start) {
+      for (const k of reachableTiles(map, start)) this.explorable.add(k);
+      this.explore();
+    }
     // Scout: Stealthed from the start until the unit first attacks.
     for (const u of units) {
       if (!this.hasPassive(u, 'scout') || this.isStealthed(u)) continue;
@@ -366,7 +450,10 @@ export class Battle {
       u.statuses.push({ id: def.id, name: def.name, debuff: false, stacks: 1, amount: 0, turns: Infinity, tick: def.tick });
     }
     // Each side starts out knowing where the other deployed (not where Stealthed units are).
-    for (const u of units) for (const f of units) if (f.team !== u.team && !this.isStealthed(f)) this.lastSeen[u.team].set(f.uid, { x: f.x, y: f.y });
+    for (const u of units) {
+      if (u.team === 'enemy' && options.enemyKnowsDeployment === false) continue;
+      for (const f of units) if (f.team !== u.team && !this.isStealthed(f)) this.lastSeen[u.team].set(f.uid, { x: f.x, y: f.y });
+    }
     this.beginPhase('player');
   }
 
@@ -770,9 +857,30 @@ export class Battle {
     return p.x === 0 || p.y === 0 || p.x === this.map.width - 1 || p.y === this.map.height - 1;
   }
 
-  /** An enemy standing on the map edge flees the battle and is removed. Ends its turn. */
+  /** Can units leave the map from this tile? An exit tile (BattleOptions.exits), or any edge tile. */
+  canExitAt(p: Point): boolean {
+    return this.options.exits ? this.options.exits.has(key(p.x, p.y)) : this.onEdge(p);
+  }
+
+  /** Can this party member leave the map now? On an exit tile, not engaged, with an AP to spend. */
+  canExit(u: Unit): boolean {
+    return !!this.options.partyCanExit && u.team === 'player' && this.canAct(u) && u.ap >= 1 && !u.engagedWith && this.canExitAt(u);
+  }
+
+  /** A party member leaves the map (1 AP): out of the fight for good, unhurt by it. Ends its turn. */
+  exit(u: Unit): void {
+    if (!this.canExit(u)) throw new Error(`${u.character.name} can't leave from here`);
+    u.alive = false;
+    u.exited = true;
+    u.overwatch = null;
+    u.ap = 0;
+    u.acted = true;
+    this.updateSightings();
+  }
+
+  /** An enemy standing on an exit tile (see canExitAt) flees the battle and is removed. Ends its turn. */
   escape(u: Unit): BattleEvent[] {
-    if (u.team !== 'enemy' || !u.alive || !this.onEdge(u)) throw new Error(`${u.character.name} can't escape from here`);
+    if (u.team !== 'enemy' || !u.alive || !this.canExitAt(u)) throw new Error(`${u.character.name} can't escape from here`);
     const events: BattleEvent[] = [];
     const opp = this.breakEngagement(u);
     if (opp) events.push({ type: 'disengage', source: u.uid, target: opp.uid, reason: 'separated' });
@@ -802,10 +910,49 @@ export class Battle {
     return u.statuses.filter((s) => s.id === 'shield').reduce((sum, s) => sum + s.amount, 0);
   }
 
-  outcome(): 'victory' | 'defeat' | null {
+  /**
+   * How the battle ended, if it has: 'victory' when no enemy is left on the map (killed, captured or escaped);
+   * 'left' when no party member is, and at least one got out (Exit); 'defeat' when the whole party fell.
+   */
+  outcome(): 'victory' | 'left' | 'defeat' | null {
     if (this.living('enemy').length === 0) return 'victory';
-    if (this.living('player').length === 0) return 'defeat';
+    if (this.living('player').length === 0) return this.units.some((u) => u.team === 'player' && u.exited) ? 'left' : 'defeat';
     return null;
+  }
+
+  /** Can `u` see `f` with its own eyes (its Vision, line of sight, not Stealthed)? */
+  private sees(u: Unit, f: Unit): boolean {
+    if (!this.rules.vision.enabled) return true;
+    return !this.isStealthed(f) && withinRange(dist(u, f), this.stat(u, 'vision')) && hasLineOfSight(this.map, u, f);
+  }
+
+  /**
+   * Idle enemies wake up at the start of their side's turn. One that sees a party member or is hurt is alerted and
+   * shouts at once; one alerted earlier shouts now. A shout alerts idle allies within SHOUT_RADIUS, who shout in turn
+   * at the start of the next enemy turn, so the word spreads a step a turn.
+   */
+  private wakeEnemies(): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    const enemies = this.living('enemy');
+    const party = this.living('player');
+    for (const u of enemies) {
+      if (!isCalm(u)) continue;
+      const why = party.some((p) => this.sees(u, p)) ? 'spotted' : u.hp < u.stats.health ? 'hurt' : null;
+      if (!why) continue;
+      u.posture = 'hunt';
+      u.shout = true;
+      events.push({ type: 'alert', target: u.uid, why });
+    }
+    for (const u of enemies.filter((e) => e.shout)) {
+      u.shout = false;
+      for (const a of enemies) {
+        if (!isCalm(a) || dist(a, u) > SHOUT_RADIUS + EPS) continue;
+        a.posture = 'hunt';
+        a.shout = true;
+        events.push({ type: 'alert', target: a.uid, why: 'shout' });
+      }
+    }
+    return events;
   }
 
   /** Weapon skills followed by skill-tree skills. */
@@ -1101,7 +1248,9 @@ export class Battle {
       u.locked = true;
       return { path: [], triggers: [{ index: -1, events: [fail, ...this.bonusMoveCheck(u, before)] }], interrupted: false };
     }
+    u.exploredByMove = [];
     const result = this.walk(u, this.routeTo(u, dest, avoidWatch, reach));
+    u.exploredByMove.push(...this.explore());
     // A move that spots an enemy, or brings more than UNDO_REVEAL_TILES new tiles into sight, can't be taken back:
     // otherwise it would be free scouting.
     if (sightBefore && foesBefore) {
@@ -1211,6 +1360,14 @@ export class Battle {
       u.x = step.x;
       u.y = step.y;
       result.path.push(step);
+      // A bundle on the way is picked up, without stopping (and the move can't be undone after).
+      if (u.team === 'player' && this.bundles.delete(key(step.x, step.y))) {
+        this.collected += 1;
+        u.locked = true;
+        (result.pickups ??= []).push(result.path.length - 1);
+      }
+      // Explore: what the party sees from every tile on the way counts, not only where it stops.
+      if (u.team === 'player' && this.explorable.size) (u.exploredByMove ??= []).push(...this.explore());
       // Zones hit on every tile entered, even while passing through allies.
       const caught = this.zoneHits(u, step, 1);
       if (caught.length) {
@@ -1288,6 +1445,8 @@ export class Battle {
     u.walked = false;
     u.ap += 1;
     u.undoBlock = undefined;
+    for (const k of u.exploredByMove ?? []) this.explored.delete(k);
+    u.exploredByMove = undefined;
     this.undosLeft[u.team] -= 1;
   }
 
@@ -1703,17 +1862,33 @@ export class Battle {
     return u.team === team || !this.rules.vision.enabled || this.isRevealed(u) || this.visibleTiles(team).has(key(u.x, u.y));
   }
 
+  /** Explore: add the explorable tiles the party sees now to `explored`. The ones new to it. */
+  explore(): string[] {
+    if (!this.explorable.size) return [];
+    const added: string[] = [];
+    for (const k of this.visibleTiles('player')) {
+      if (this.explorable.has(k) && !this.explored.has(k)) {
+        this.explored.add(k);
+        added.push(k);
+      }
+    }
+    return added;
+  }
+
   /**
    * Update each team's memory of where its enemies are (lastSeen): units in sight are noted where they stand;
    * a remembered spot that is in sight again but empty of that unit is forgotten, and so are fallen units.
    */
   updateSightings(): void {
+    this.explore();
     for (const team of ['player', 'enemy'] as const) {
       const memory = this.lastSeen[team];
       for (const f of this.units) {
         if (f.team === team) continue;
         if (!f.alive) memory.delete(f.uid);
-        else if (this.canSee(team, f) && !this.isStealthed(f)) memory.set(f.uid, { x: f.x, y: f.y });
+        else if (this.canSee(team, f) && !this.isStealthed(f)) {
+          memory.set(f.uid, { x: f.x, y: f.y });
+        }
         else {
           const at = memory.get(f.uid);
           if (at && this.visibleTiles(team).has(key(at.x, at.y))) memory.delete(f.uid);
@@ -1752,16 +1927,17 @@ export class Battle {
       physical: (part.pAtk ?? 0) * this.stat(attacker, 'pAtk') + (part.def ?? 0) * this.stat(attacker, 'defense') + (part.missingHp ?? 0) * (target.stats.health - target.hp),
       magical: (part.mAtk ?? 0) * this.stat(attacker, 'mAtk') + (part.flatMagical ?? 0),
     };
-    const cover = projectile ? 1 - this.coverFrom(target) : 1;
+    const cover = 1 - this.coverFrom(target, projectile);
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
       type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0)) * cover)),
     }));
     return out.length ? out : [{ type: 'physical', amount: 1 }];
   }
 
-  /** Damage reduction (0-1) from projectiles for a unit on its tile: forest shelters it. */
-  coverFrom(target: Unit): number {
-    return TERRAIN[this.map.tiles[target.y][target.x]].projectileCover;
+  /** Damage reduction (0-1) for a unit on its tile: forest shelters it from projectiles, a barricade from everything. */
+  coverFrom(target: Unit, projectile = true): number {
+    const t = TERRAIN[this.map.tiles[target.y][target.x]];
+    return projectile ? t.projectileCover : t.meleeCover;
   }
 
   /**
@@ -2779,6 +2955,7 @@ export class Battle {
         const at = this.turnStart.get(f.uid);
         if (at) this.lastSeen.enemy.set(f.uid, at);
       }
+      events.push(...this.wakeEnemies());
     } else {
       for (const u of this.living('player')) {
         if (this.isStealthed(u)) this.turnStart.delete(u.uid);
@@ -2854,8 +3031,29 @@ export class Battle {
       for (const z of this.zonesAt(u)) events.push(...this.zoneHit(z, u, z.def.endTurnHits));
     }
     const next: Team = this.phase === 'player' ? 'enemy' : 'player';
-    if (next === 'player') this.round += 1;
+    if (next === 'player') {
+      events.push(...this.plunder());
+      this.round += 1;
+    }
     return [...events, ...this.beginPhase(next)];
+  }
+
+  /** Is a party member standing in the village (Defense)? Then nothing is plundered. */
+  villageHeld(): boolean {
+    return this.living('player').some((u) => this.village.has(key(u.x, u.y)));
+  }
+
+  /**
+   * End of a round (Defense): with no party member in the village, every raider standing in it carries off
+   * options.plunderPerRaider of it.
+   */
+  private plunder(): BattleEvent[] {
+    if (!this.village.size || this.villageHeld()) return [];
+    const raiders = this.living('enemy').filter((u) => this.village.has(key(u.x, u.y)));
+    if (!raiders.length || this.plundered >= 1) return [];
+    const amount = Math.min(1 - this.plundered, raiders.length * (this.options.plunderPerRaider ?? 0.1));
+    this.plundered += amount;
+    return [{ type: 'plunder', raiders: raiders.map((u) => u.uid), amount, left: 1 - this.plundered }];
   }
 }
 
@@ -2939,22 +3137,100 @@ export function generateEnemies(stage: number, rng: Rng, budget: number, foes?: 
   return out;
 }
 
-/** Deployment spots near the left (player) or right (enemy) edge. */
-export function deploymentTiles(map: BattleMap, team: Team, count: number): Point[] {
-  // The usual three columns at the edge; big encounters spill further in (up to the middle).
-  const half = Math.floor(map.width / 2);
-  const inner = [...Array(Math.max(0, half - 3)).keys()].map((i) => i + 3);
-  const cols = team === 'player' ? [1, 0, 2, ...inner] : [map.width - 2, map.width - 1, map.width - 3, ...inner.map((c) => map.width - 1 - c)];
-  const mid = Math.floor(map.height / 2);
-  // Spread units out: even offsets from the middle row first, then odd ones.
-  const offsets = [...Array(map.height).keys()].map((r) => r - mid);
-  const rows = offsets
+/**
+ * Wandering enemies' starting tiles: spread over the far two-thirds of the map from the party's side, at least 2.5
+ * tiles apart while there's room, picked at random (never on `exclude`).
+ */
+export function wanderTiles(map: BattleMap, count: number, rng: Rng, exclude: Point[] = []): Point[] {
+  const side = teamSide(map, 'player');
+  const deep = depthFrom(map, side);
+  const far: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    if (passable(map, x, y) && depthOf(map, side, { x, y }) >= deep / 3 && !exclude.some((p) => p.x === x && p.y === y)) far.push({ x, y });
+  }
+  return spreadPick(far, count, 2.5, rng);
+}
+
+/**
+ * Wandering groups (Subjugation's patrols, Explore): `count` enemies split round-robin into `groups` groups, each camped loosely around a
+ * spot in the far two-thirds of the map from the party's side, the spots as far apart as there's room for. Returns
+ * each enemy's tile and group (in the same order).
+ */
+export function groupTiles(map: BattleMap, count: number, groups: number, rng: Rng): { at: Point; group: number }[] {
+  const side = teamSide(map, 'player');
+  const deep = depthFrom(map, side);
+  const far: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    if (passable(map, x, y) && depthOf(map, side, { x, y }) >= deep / 3) far.push({ x, y });
+  }
+  const n = Math.max(1, Math.min(groups, count));
+  const centres = spreadPick(far, n, Math.max(map.width, map.height) / 2.5, rng);
+  const taken = new Set<string>();
+  const out: { at: Point; group: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const group = i % centres.length;
+    const c = centres[group];
+    // The nearest free tile to its group's spot, a little apart from the others while there's room.
+    const free = far.filter((p) => !taken.has(key(p.x, p.y)));
+    const pool = free.length ? free : [];
+    pool.sort((a, b) => dist(a, c) - dist(b, c));
+    const spot = pool.find((p) => out.every((o) => dist(o.at, p) > 1.5)) ?? pool[0];
+    if (!spot) break;
+    taken.add(key(spot.x, spot.y));
+    out.push({ at: spot, group });
+  }
+  return out;
+}
+
+/**
+ * Bundle tiles (Collect Resources): `count` passable tiles at random, at least 5 tiles from `away` (the party's
+ * deployment) and about 3 from each other, relaxed if the map can't fit them.
+ */
+export function bundleTiles(map: BattleMap, count: number, away: Point[], rng: Rng): Point[] {
+  const tiles: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (passable(map, x, y)) tiles.push({ x, y });
+  for (const keep of [5, 3, 0]) {
+    const ok = tiles.filter((p) => away.every((a) => dist(p, a) >= keep));
+    if (ok.length >= count) return spreadPick(ok, count, 3, rng);
+  }
+  return spreadPick(tiles, count, 0, rng);
+}
+
+/** `count` tiles from `tiles` in random order, each at least `gap` from those already picked while it can be. */
+function spreadPick(tiles: Point[], count: number, gap: number, rng: Rng): Point[] {
+  const pool = [...tiles];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const out: Point[] = [];
+  for (const g of [gap, gap / 2, 0]) {
+    for (const p of pool) if (out.length < count && !out.includes(p) && out.every((q) => dist(p, q) >= g)) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * Deployment spots along a team's side of the map (see teamSide), or along `side`. The usual three lines of tiles at
+ * the edge; big encounters spill further in (up to the middle). Spots spread out from the middle of the edge.
+ */
+export function deploymentTiles(map: BattleMap, where: Team | Side, count: number): Point[] {
+  const side: Side = where === 'player' || where === 'enemy' ? teamSide(map, where) : where;
+  const deep = depthFrom(map, side);
+  const across = side === 'W' || side === 'E' ? map.height : map.width;
+  const half = Math.floor(deep / 2);
+  const depths = [1, 0, 2, ...[...Array(Math.max(0, half - 3)).keys()].map((i) => i + 3)];
+  const mid = Math.floor(across / 2);
+  // Spread units out: even offsets from the middle first, then odd ones.
+  const offsets = [...Array(across).keys()].map((r) => r - mid);
+  const lanes = offsets
     .sort((a, b) => (Math.abs(a) % 2) - (Math.abs(b) % 2) || Math.abs(a) - Math.abs(b))
     .map((o) => mid + o);
   const out: Point[] = [];
-  for (const x of cols) {
-    for (const y of rows) {
-      if (out.length < count && passable(map, x, y)) out.push({ x, y });
+  for (const d of depths) {
+    for (const l of lanes) {
+      const p = fromSide(map, side, d, l);
+      if (out.length < count && passable(map, p.x, p.y)) out.push(p);
     }
   }
   return out;

@@ -1,5 +1,5 @@
 // Headless battles for balance work: an AI-played party against a quest's enemies, on random maps, seeded.
-import type { Character, QualityId, Talent } from '../../src/data/types';
+import type { Character, QualityId, QuestType, Talent } from '../../src/data/types';
 import { runAiTurn } from '../../src/game/ai';
 import { BATTLE_RULES, Battle, deploymentTiles, generateEnemies, makeUnit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
@@ -34,6 +34,8 @@ export interface QuestSpec {
   count: number;
   /** Enemy types to draw from (all fitting types if missing). */
   foes?: string[];
+  /** A quest type: fought on its own map and setup with the objective autopilot (questsim.ts). Missing: the old edge-to-edge fight. */
+  type?: QuestType;
 }
 
 export interface RunResult {

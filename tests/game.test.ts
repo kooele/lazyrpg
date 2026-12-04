@@ -8,16 +8,18 @@ import { classic } from './classic';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
-import { bestAction, holdFirmOdds, caution, holdsFirm, planTurn, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
-import { Battle, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
+import { DEFEND_LEASH, RAID_ENGAGE, WANDER_PACE, bestAction, defenderLeashed, inContact, raidsOn, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
+import { Battle, bundleTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
-import { dist, generateMap, hasLineOfSight, passable, withinRange, type BattleMap, type Point, type Terrain } from '../src/game/grid';
-import { parseSave, serializeSave } from '../src/game/save';
+import { BARRICADE_COVER, BUILDING_SPACE, OPPOSITE, SIDES, depthOf, dist, generateHideoutMap, generateMap, generateVillageMap, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Side, type Terrain } from '../src/game/grid';
+import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game/save';
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
 import { newDemo, resolveDemoBattle } from '../src/game/demo';
+import { OBJECTIVES, fightsAtRange, hideoutPosts, raidSides } from '../src/game/objective';
+import { GUILD } from '../src/data/guild';
 import { makeQuest, questDifficulty, rankForStage, usualQuest } from '../src/game/board';
 
 function openMap(w = 10, h = 7): BattleMap {
@@ -91,7 +93,7 @@ describe('stats and content files', () => {
     expect(deriveStats(c)).toMatchObject({ pAtk: 60, mAtk: 120, defense: 0 });
     c.weapon = gear(W('bow'));
     expect(deriveStats(c)).toMatchObject({ pAtk: 100, mAtk: 80, defense: 0 });
-    grantXp(c, 250);
+    grantXp(c, 270);
     expect(c.level).toBe(3);
     expect(deriveStats(c).health).toBe(600);
     // Level 6: Defense and Resist 0 + 5 x 10 = 50; a shield makes Defense x1.25.
@@ -172,12 +174,18 @@ describe('save files', () => {
     expect(!r2.ok && r2.error).toMatch(/mainId "nobody" is not in the party/);
   });
 
-  it('rejects version-1 and version-2 saves (from before the Arch City campaign) with a clear message', () => {
-    for (const version of [1, 2]) {
-      const r = parseSave(JSON.stringify({ format: 'lazyrpg-save', version, savedAt: '', progress: { stage: 2, victories: 1, defeats: 0 }, party: [] }));
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.error).toMatch(new RegExp(`Save version ${version} is from before the Arch City campaign`));
+  it('loads only saves from the same major version (0.3 while the major is 0), with a clear message', () => {
+    expect(versionLine('0.3.0.7')).toBe('0.3');
+    expect(versionLine('1.2.0.0')).toBe('1');
+    // Saves from before 0.3 had a whole-number version.
+    for (const version of [3, 4]) {
+      const r = parseSave(JSON.stringify({ format: 'lazyrpg-save', version, savedAt: '', party: [] }));
+      expect(!r.ok && r.error).toMatch(/from before version 0\.\d+ of the game/);
     }
+    const [major, minor] = GAME_VERSION.split('.').map(Number);
+    const other = major === 0 ? `0.${minor + 1}.0.0` : `${major + 1}.0.0.0`;
+    const r = parseSave(JSON.stringify({ format: 'lazyrpg-save', version: other, savedAt: '', party: [] }));
+    expect(!r.ok && r.error).toMatch(/same major version/);
   });
 });
 
@@ -1002,14 +1010,18 @@ describe('enemies', () => {
     expect(at(30)).toEqual(['banshee:25', 'death_knight:25', 'fire_drake:25', 'pit_fiend:25']); // past the last range: the toughest types, capped level
   });
 
-  it('every level from 1 to 25 has enemies, and every category shows up in every quest rank', () => {
-    for (let level = 1; level <= 25; level++) expect(enemyTypesForStage(level).length).toBeGreaterThan(0);
+  it('every level from 2 to 25 has at least 3 types; every category shows up in every quest rank (humans only to 11)', () => {
+    expect(enemyTypesForStage(1).length).toBeGreaterThan(0);
+    for (let level = 2; level <= 25; level++) expect({ level, n: enemyTypesForStage(level).length >= 3 }).toEqual({ level, n: true });
     const ranks: [number, number][] = [[3, 7], [6, 10], [11, 15], [16, 20]];
     for (const [lo, hi] of ranks) {
       const ais = new Set<string>();
       for (let l = lo; l <= hi; l++) for (const t of enemyTypesForStage(l)) ais.add(ENEMIES[t.type].ai);
-      expect([...ais].sort()).toEqual(['beast', 'evil', 'human', 'tribal']);
+      // Bandits (3-11) are the only humans: high-level prisoners, and so slaves, are rare.
+      expect([...ais].sort()).toEqual(lo <= 11 ? ['beast', 'evil', 'human', 'tribal'] : ['beast', 'evil', 'tribal']);
     }
+    const humans = Object.values(ENEMIES).filter((e) => e.ai === 'human');
+    expect(humans.map((e) => [e.id, e.levels])).toEqual([['bandit', [3, 11]]]);
   });
 
   it('an encounter has one main foe, joined only by types that fight the same way', () => {
@@ -1142,10 +1154,10 @@ describe('enemies', () => {
 });
 
 describe('progression and enemy behaviour', () => {
-  it('each level needs 25 more XP than the last: 100, 125, 150 ...', () => {
-    expect([1, 2, 3, 10, 25].map(xpToNext)).toEqual([80, 110, 150, 710, 3560]);
+  it('XP to the next level: 5 x L² + 15 x L + 100 (120, 150, 190 ...)', () => {
+    expect([1, 2, 3, 10, 25].map(xpToNext)).toEqual([120, 150, 190, 750, 3600]);
     const c = hero();
-    expect(grantXp(c, 80 + 110 + 10)).toBe(2); // two levels, and the rest carries over
+    expect(grantXp(c, 120 + 150 + 10)).toBe(2); // two levels, and the rest carries over
     expect([c.level, c.xp]).toEqual([3, 10]);
   });
 
@@ -1319,11 +1331,11 @@ describe('progression and enemy behaviour', () => {
     };
     const withCharge = (type: string) => () => {
       const c = makeEnemy(type, 3, makeRng(1));
-      c.weapon = gear('spear'); // the Sellsword Lancer's kit; no tribal kit has a charge yet, so lend the orc one
+      c.weapon = gear('spear'); // the Bandit Lancer's kit; no tribal kit has a charge yet, so lend the orc one
       c.skillIds = ['charge'];
       return c;
     };
-    for (const type of ['sellsword', 'orc']) { // human, tribal
+    for (const type of ['bandit', 'orc']) { // human, tribal
       expect(choice(withCharge(type), false)).toBe('charge');
       expect(choice(withCharge(type), true)).not.toBe('charge');
     }
@@ -1388,7 +1400,7 @@ describe('progression and enemy behaviour', () => {
       }
       return fired;
     };
-    for (const type of ['goblin', 'orc', 'troll', 'bandit', 'sellsword', 'renegade']) {
+    for (const type of ['goblin', 'orc', 'troll', 'bandit']) {
       expect(ENEMIES[type].ai === 'tribal' || ENEMIES[type].ai === 'human').toBe(true);
       expect({ type, fired: run(type, 3) }).toEqual({ type, fired: true });
       // Alone, it's fine to hold back (a goblin's War Cry sends even a lone one in).
@@ -1702,6 +1714,32 @@ describe('battles', () => {
     expect(reach.get('3,2')?.cost).toBe(8);
     expect(reach.get('1,3')?.cost).toBe(4);
     expect(reach.get('2,4')?.cost).toBeGreaterThan(4 * 1.414 * 2 - 0.01); // not squeezing past the enemy at 2,3
+  });
+
+  it('maps can face any side: the party deploys on its entry side and the enemy across from it', () => {
+    for (const entry of SIDES) {
+      for (let seed = 0; seed < 10; seed++) {
+        const map = generateMap(makeRng(seed), 18, 18, entry);
+        expect(map.entry).toBe(entry);
+        expect(teamSide(map, 'enemy')).toBe(OPPOSITE[entry]);
+        const party = deploymentTiles(map, 'player', 5);
+        const foes = deploymentTiles(map, 'enemy', 8);
+        expect(party).toHaveLength(5);
+        expect(foes).toHaveLength(8);
+        for (const p of [...party, ...foes]) expect(passable(map, p.x, p.y)).toBe(true);
+        // Within 3 tiles of their own edge.
+        const depth = (p: Point, side: string) => (side === 'W' ? p.x : side === 'E' ? 17 - p.x : side === 'N' ? p.y : 17 - p.y);
+        expect(party.every((p) => depth(p, entry) <= 2)).toBe(true);
+        expect(foes.every((p) => depth(p, OPPOSITE[entry]) <= 2)).toBe(true);
+      }
+    }
+  });
+
+  it('a map turned to face another side is the west-facing layout rotated', () => {
+    const west = generateMap(makeRng(7), 18, 12, 'W');
+    const north = generateMap(makeRng(7), 12, 18, 'N');
+    // North-facing: x runs along the party's edge, y away from it (west-facing: the other way round).
+    for (let d = 0; d < 18; d++) for (let l = 0; l < 12; l++) expect(north.tiles[d][l]).toBe(west.tiles[l][d]);
   });
 
   it('generated maps use the configured size and keep deployment zones open', () => {
@@ -2876,3 +2914,595 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutal Strike,
     expect(battle.stat(s, 'vision')).toBe(battle.stat(other, 'vision'));
   });
 });
+
+describe('quest battles: leaving the map and idle camps', () => {
+  const camp = (map: BattleMap, partyAt: Point[], foesAt: Point[], options = { partyCanExit: true, enemyKnowsDeployment: false }) => {
+    const units = [
+      ...partyAt.map((at, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', at)),
+      ...foesAt.map((at) => makeUnit(makeEnemy('wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
+    ];
+    for (const u of units) if (u.team === 'enemy') u.posture = 'idle';
+    return { battle: new Battle(map, units, makeRng(1), STAT_CONFIG, options), units };
+  };
+
+  it('party members leave from the edge (1 AP, not engaged); the battle ends as left once all are out', () => {
+    const { battle, units } = camp(openMap(18, 18), [{ x: 0, y: 5 }, { x: 3, y: 5 }], [{ x: 15, y: 9 }]);
+    const [a, b] = units;
+    expect(battle.canExit(a)).toBe(true);
+    expect(battle.canExit(b)).toBe(false); // not on the edge
+    battle.exit(a);
+    expect(a.exited).toBe(true);
+    expect(a.alive).toBe(false);
+    expect(battle.outcome()).toBeNull(); // b is still here
+    battle.move(b, { x: 0, y: 6 });
+    expect(battle.canExit(b)).toBe(true);
+    battle.exit(b);
+    expect(battle.outcome()).toBe('left');
+    // Without partyCanExit (Quick Battle), nobody can leave.
+    const quick = camp(openMap(18, 18), [{ x: 0, y: 5 }], [{ x: 15, y: 9 }], { partyCanExit: false, enemyKnowsDeployment: true });
+    expect(quick.battle.canExit(quick.units[0])).toBe(false);
+  });
+
+  it('a party that falls with nobody out is defeated; an empty enemy side is a victory', () => {
+    const { battle, units } = camp(openMap(18, 18), [{ x: 0, y: 5 }], [{ x: 15, y: 9 }]);
+    units[0].alive = false;
+    expect(battle.outcome()).toBe('defeat');
+    units[0].alive = true;
+    units[1].alive = false;
+    units[1].escaped = true;
+    expect(battle.outcome()).toBe('victory');
+  });
+
+  it('an idle camp waits; one that spots the party shouts, and the word spreads a step a turn', () => {
+    // A line of wolves 6 tiles apart: the first can see the party, the rest only hear about it.
+    const { battle, units } = camp(openMap(30, 9), [{ x: 0, y: 4 }], [{ x: 5, y: 4 }, { x: 12, y: 4 }, { x: 19, y: 4 }, { x: 27, y: 4 }]);
+    const [, w1, w2, w3, w4] = units;
+    battle.wait(units[0]);
+    const events = battle.endPhase();
+    // w1 sees the party (Vision 6) and shouts at once: w2 (7 tiles away) hears it; w3 and w4 don't yet.
+    expect(events.filter((e) => e.type === 'alert').map((e) => e.target)).toEqual([w1.uid, w2.uid]);
+    expect([w1, w2, w3, w4].map((u) => u.posture)).toEqual(['hunt', 'hunt', 'idle', 'idle']);
+    for (const u of [w3, w4]) {
+      runAiTurn(battle, u);
+      expect([u.x, u.y]).toEqual(u === w3 ? [19, 4] : [27, 4]); // idle: stays put
+    }
+    for (const u of battle.readyUnits()) battle.wait(u);
+    battle.endPhase(); // the party's turn
+    for (const u of battle.readyUnits()) battle.wait(u);
+    // Next enemy turn: w2 passes the word to w3 (7 tiles), and w3 will pass it to w4 the turn after.
+    battle.endPhase();
+    expect([w3.posture, w4.posture]).toEqual(['hunt', 'idle']);
+  });
+
+  it('an idle enemy that gets hurt is alerted', () => {
+    const { battle, units } = camp(openMap(30, 9), [{ x: 0, y: 4 }], [{ x: 20, y: 4 }]);
+    expect(battle.lastSeen.enemy.size).toBe(0); // out of sight, the camp doesn't know the party is coming
+    units[1].hp -= 1;
+    battle.wait(units[0]);
+    const events = battle.endPhase();
+    expect(events).toContainEqual({ type: 'alert', target: units[1].uid, why: 'hurt' });
+  });
+
+  it('a Subjugation: a 20x20 map, the enemies patrolling in 2-3 groups on the far two-thirds, unaware of the party', () => {
+    const S = OBJECTIVES.subjugation;
+    expect(S.mapSize).toBe(GUILD.questTypes.subjugation.mapSize);
+    expect(OBJECTIVES.collect.mapSize).toBe(GUILD.questTypes.collect.mapSize);
+    for (const entry of SIDES) {
+      const n = S.mapSize!;
+      const map = generateMap(makeRng(4), n, n, entry);
+      const setup = S.setup(map, 4, 9, makeRng(7));
+      expect(setup.foes).toHaveLength(9);
+      expect(setup.posture).toBe('wander');
+      expect(setup.options.enemyKnowsDeployment).toBe(false);
+      const groups = new Set(setup.traits!.map((t) => t.group));
+      expect(groups.size).toBeGreaterThanOrEqual(GUILD.questTypes.subjugation.groups.min);
+      expect(groups.size).toBeLessThanOrEqual(GUILD.questTypes.subjugation.groups.max);
+      const fromParty = (p: Point) => (entry === 'W' ? p.x : entry === 'E' ? n - 1 - p.x : entry === 'N' ? p.y : n - 1 - p.y);
+      for (const p of setup.foes) {
+        expect(passable(map, p.x, p.y)).toBe(true);
+        expect(fromParty(p)).toBeGreaterThanOrEqual(Math.floor(n / 3) - 1);
+      }
+    }
+  });
+});
+
+describe('Collect Resources: bundles and wandering enemies', () => {
+  const field = (bundles: Point[], foesAt: Point[] = [{ x: 16, y: 16 }], partyAt: Point[] = [{ x: 1, y: 8 }]) => {
+    const units = [
+      ...partyAt.map((at, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', at)),
+      ...foesAt.map((at) => makeUnit(makeEnemy('wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
+    ];
+    for (const u of units) if (u.team === 'enemy') u.posture = 'wander';
+    const battle = new Battle(openMap(18, 18), units, makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: false, bundles });
+    return { battle, units };
+  };
+
+  it('a party member picks up bundles by walking over them, without stopping; it can\'t be undone', () => {
+    const { battle, units: [h] } = field([{ x: 2, y: 8 }, { x: 10, y: 10 }]);
+    expect([battle.bundleCount, battle.collected]).toEqual([2, 0]);
+    const r = battle.move(h, { x: 3, y: 8 });
+    expect([h.x, h.y]).toEqual([3, 8]); // walked on past it
+    expect(r.pickups).toEqual([0]);
+    expect(battle.collected).toBe(1);
+    expect(battle.bundles.has('2,8')).toBe(false);
+    expect(battle.canUndoMove(h)).toBe(false);
+    // Enemies walk over bundles without taking them.
+    const w = battle.units[1];
+    Object.assign(w, { x: 10, y: 11 });
+    battle.wait(h);
+    battle.endPhase();
+    battle.move(w, { x: 10, y: 9 });
+    expect(battle.bundles.has('10,10')).toBe(true);
+    expect(OBJECTIVES.collect.completion(battle)).toBe(0.5);
+    expect(OBJECTIVES.collect.done(battle)).toBe(false);
+    expect(OBJECTIVES.collect.status(battle, { ...makeQuest('D', 1, makeRng(1), false, 'collect'), resource: 'salt' })).toBe('Sacks of Salt 1/2');
+  });
+
+  it('wanderers roam at half pace and wake like a camp; a cleared field is only done once every bundle is in', () => {
+    const { battle, units: [h, w] } = field([{ x: 9, y: 9 }], [{ x: 16, y: 16 }]);
+    battle.wait(h);
+    battle.endPhase();
+    const to = wanderStep(battle, w)!;
+    expect(to).not.toBeNull();
+    const cost = battle.reachable(w).get(`${to.x},${to.y}`)!.cost;
+    expect(cost).toBeLessThanOrEqual(battle.stat(w, 'movement') * WANDER_PACE + 1e-6);
+    runAiTurn(battle, w);
+    expect(w.posture).toBe('wander'); // nothing seen: still calm
+    // Hurt: alerted at the start of its next turn, then it hunts.
+    battle.endPhase();
+    w.hp -= 1;
+    battle.wait(h);
+    battle.endPhase();
+    expect(w.posture).toBe('hunt');
+    // No enemy left: the battle is won, but the job isn't done until the last bundle is in.
+    w.alive = false;
+    expect(battle.outcome()).toBe('victory');
+    expect(OBJECTIVES.collect.done(battle)).toBe(false);
+    battle.bundles.clear();
+    expect(OBJECTIVES.collect.done(battle)).toBe(true);
+  });
+
+  it('bundles lie away from the party and apart; wanderers start in the far two-thirds of the map', () => {
+    const map = openMap(18, 18);
+    map.entry = 'W';
+    const away = deploymentTiles(map, 'player', 12);
+    for (let seed = 1; seed <= 5; seed++) {
+      const bundles = bundleTiles(map, 8, away, makeRng(seed));
+      expect(bundles).toHaveLength(8);
+      for (const b of bundles) expect(Math.min(...away.map((a) => dist(a, b)))).toBeGreaterThanOrEqual(5);
+      for (const a of bundles) for (const b of bundles) if (a !== b) expect(dist(a, b)).toBeGreaterThanOrEqual(3);
+      const foes = wanderTiles(map, 6, makeRng(seed), bundles);
+      expect(foes).toHaveLength(6);
+      for (const f of foes) {
+        expect(f.x).toBeGreaterThanOrEqual(6);
+        expect(bundles.some((b) => b.x === f.x && b.y === f.y)).toBe(false);
+      }
+    }
+    const setup = OBJECTIVES.collect.setup(map, 3, 4, makeRng(2));
+    expect(setup.posture).toBe('wander');
+    expect(setup.options.bundles).toHaveLength(GUILD.questTypes.collect.onMap);
+  });
+});
+
+describe('Explore: mapping the area, wandering groups', () => {
+  const field = (size = 25, foesAt: Point[] = [{ x: 22, y: 22 }]) => {
+    const units = [
+      makeUnit(hero('sword_shield', [], 'H'), 'player', { x: 1, y: 12 }),
+      ...foesAt.map((at) => makeUnit(makeEnemy('wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
+    ];
+    for (const u of units) if (u.team === 'enemy') u.posture = 'wander';
+    const map = openMap(size, size);
+    map.tiles[0][size - 1] = 'rock'; // walled off: not explorable
+    map.tiles[1][size - 2] = 'rock';
+    map.tiles[0][size - 2] = 'rock';
+    map.tiles[1][size - 1] = 'grass';
+    map.tiles[2][size - 1] = 'rock';
+    const battle = new Battle(map, units, makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: false, explore: true });
+    return { battle, units };
+  };
+
+  it('counts every tile the party has seen, even mid-walk, out of the passable tiles it can reach', () => {
+    const { battle, units: [h] } = field();
+    // 25x25 less 4 rock tiles and the pocket they wall off (24,1).
+    expect(battle.explorable.size).toBe(25 * 25 - 5);
+    expect(battle.explorable.has('24,1')).toBe(false);
+    const v = battle.stat(h, 'vision');
+    const near = (a: Point, b: Point) => withinRange(dist(a, b), v);
+    expect(battle.explored.size).toBeGreaterThan(0);
+    for (const k of battle.explored) {
+      const [x, y] = k.split(',').map(Number);
+      expect(near(h, { x, y })).toBe(true);
+    }
+    const before = new Set(battle.explored);
+    // The party's sight is counted on every tile of the walk, not only where it stops.
+    const at: string[] = [];
+    const explore = battle.explore.bind(battle);
+    battle.explore = () => { at.push(key(h.x, h.y)); return explore(); };
+    const r = battle.move(h, { x: 4, y: 12 });
+    battle.explore = explore;
+    expect(r.path).toHaveLength(3);
+    for (const p of r.path) expect(at).toContain(key(p.x, p.y));
+    for (const p of r.path) {
+      Object.assign(h, { x: p.x, y: p.y });
+      for (const k of battle.visibleTiles('player')) if (battle.explorable.has(k)) expect(battle.explored.has(k)).toBe(true);
+    }
+    expect(battle.explored.size).toBeGreaterThan(before.size);
+    expect(OBJECTIVES.explore.completion(battle)).toBeCloseTo(battle.explored.size / battle.explorable.size);
+    expect(OBJECTIVES.explore.status(battle)).toMatch(/^Explored \d+% · 90% needed$/);
+    // Undoing the move forgets what it mapped (no free scouting).
+    Object.assign(h, { locked: false, undoBlock: undefined });
+    battle.undoMove(h);
+    expect(battle.explored).toEqual(before);
+    // Everything seen: done.
+    for (const k of battle.explorable) battle.explored.add(k);
+    expect(OBJECTIVES.explore.completion(battle)).toBe(1);
+    expect(OBJECTIVES.explore.done(battle)).toBe(true);
+  });
+
+  it('enemies start in 2-3 groups in the far two-thirds, and a group roams together', () => {
+    const map = openMap(25, 25);
+    map.entry = 'W';
+    for (let seed = 1; seed <= 5; seed++) {
+      const setup = OBJECTIVES.explore.setup(map, 3, 9, makeRng(seed));
+      expect(setup.posture).toBe('wander');
+      expect(setup.options.explore).toBe(true);
+      expect(setup.foes).toHaveLength(9);
+      const groups = new Set(setup.traits!.map((t) => t.group));
+      expect(groups.size).toBeGreaterThanOrEqual(GUILD.questTypes.explore.groups.min);
+      expect(groups.size).toBeLessThanOrEqual(GUILD.questTypes.explore.groups.max);
+      for (const f of setup.foes) expect(f.x).toBeGreaterThanOrEqual(8);
+      // Groupmates start close together.
+      for (const g of groups) {
+        const mates = setup.foes.filter((_, i) => setup.traits![i].group === g);
+        for (const a of mates) for (const b of mates) expect(dist(a, b)).toBeLessThan(6);
+      }
+    }
+    // A group of 3 wandering for 12 rounds stays loosely together.
+    const { battle, units } = field(25, [{ x: 18, y: 12 }, { x: 19, y: 13 }, { x: 18, y: 14 }]);
+    const foes = units.filter((u) => u.team === 'enemy');
+    for (const f of foes) f.group = 0;
+    const start = { x: 18.3, y: 13 };
+    let moved = 0;
+    for (let r = 0; r < 12; r++) {
+      battle.wait(units[0]);
+      battle.endPhase();
+      for (const f of foes) {
+        const to = wanderStep(battle, f);
+        if (to) { battle.move(f, to); moved++; }
+        if (battle.canAct(f)) battle.wait(f);
+      }
+      battle.endPhase();
+      units[0].x = 1; // the hero stays out of sight
+    }
+    expect(moved).toBeGreaterThan(5);
+    expect(foes.every((f) => f.posture === 'wander')).toBe(true);
+    for (const a of foes) for (const b of foes) expect(dist(a, b)).toBeLessThan(9);
+    expect(foes.some((f) => dist(f, start) > 0.5)).toBe(true);
+  });
+});
+
+describe('Assault: the hideout, its posts and defenders', () => {
+  it('a hideout is long and walled, with one 3-tile entrance, chokepoints across, and every floor tile connected', () => {
+    for (const entry of SIDES) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const { map, exits } = generateHideoutMap(makeRng(seed), 30, 10, entry);
+        const across = entry === 'N' || entry === 'S';
+        expect([map.width, map.height]).toEqual(across ? [10, 30] : [30, 10]);
+        expect(map.entry).toBe(entry);
+        expect(exits.size).toBe(3);
+        let floor = 0;
+        for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+          const edge = x === 0 || y === 0 || x === map.width - 1 || y === map.height - 1;
+          if (passable(map, x, y)) floor++;
+          // The only open tiles on the outer edge are the entrance's, at the entry end.
+          if (edge) expect(passable(map, x, y)).toBe(exits.has(key(x, y)));
+        }
+        for (const k of exits) {
+          const [x, y] = k.split(',').map(Number);
+          expect(depthOf(map, entry, { x, y })).toBe(0);
+        }
+        const [ex, ey] = [...exits][1].split(',').map(Number);
+        expect(reachableTiles(map, { x: ex, y: ey }).size).toBe(floor);
+        // Walls across with a 2-tile gap: at least 2 lines deep in where only 2 tiles are open.
+        let cuts = 0;
+        for (let d = 4; d < 28; d++) {
+          let open = 0;
+          for (let l = 0; l < 10; l++) {
+            const p = across ? { x: l, y: entry === 'N' ? d : 29 - d } : { x: entry === 'W' ? d : 29 - d, y: l };
+            if (passable(map, p.x, p.y)) open++;
+          }
+          if (open === 2) cuts++;
+        }
+        expect(cuts).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it('the enemies hold three posts: ranged and high levels at the back, the lowest as sentries, each falling back to the next', () => {
+    const { map } = generateHideoutMap(makeRng(3), 30, 10, 'W');
+    const levels = [5, 5, 6, 5, 7, 5, 5, 6, 5, 5];
+    const ranged = [false, true, false, false, false, false, true, false, false, false];
+    const placed = hideoutPosts(map, levels.map((level) => ({ level })), ranged);
+    expect(placed).toHaveLength(10);
+    const posts = [...new Set(placed.map((p) => key(p.post.x, p.post.y)))].map((k) => k.split(',').map(Number)).map(([x, y]) => ({ x, y }));
+    expect(posts).toHaveLength(3);
+    posts.sort((a, b) => a.x - b.x);
+    const postIndex = (p: { post: Point }) => posts.findIndex((q) => q.x === p.post.x && q.y === p.post.y);
+    // 3 at the back: both archers and the level 7.
+    expect(placed.filter((p) => postIndex(p) === 2)).toHaveLength(3);
+    for (const i of [1, 4, 6]) expect(postIndex(placed[i])).toBe(2);
+    // Sentries (a quarter, rounded): the lowest levels, at the first post.
+    expect(placed.filter((p) => postIndex(p) === 0).length).toBe(3);
+    for (const p of placed) {
+      expect(passable(map, p.at.x, p.at.y)).toBe(true);
+      expect(p.at.x).toBeGreaterThanOrEqual(3); // never at the entrance
+      expect(dist(p.at, p.post)).toBeLessThan(5);
+      const i = postIndex(p);
+      expect(p.fallbackPosts).toEqual(posts.slice(i + 1));
+    }
+    expect(new Set(placed.map((p) => key(p.at.x, p.at.y))).size).toBe(10);
+    expect(fightsAtRange(hero('bow'))).toBe(true);
+    expect(fightsAtRange(hero('sword_shield'))).toBe(false);
+  });
+
+  it('defenders hold their post until contact, chase while in contact, go back when they lose it, and fall back when hurt', () => {
+    const map = openMap(30, 10);
+    map.entry = 'W';
+    const exits = new Set(['0,4', '0,5', '0,6']);
+    const h = makeUnit(hero('sword_shield'), 'player', { x: 1, y: 5 });
+    // (No leaping skills: an attack that carries it forward, like a wolf's Pounce, may take it past its leash for a turn.)
+    const d = makeUnit(hero('sword_shield', [], 'D'), 'enemy', { x: 16, y: 5 });
+    Object.assign(d, { posture: 'defend', post: { x: 16, y: 5 }, fallbackPosts: [{ x: 26, y: 5 }] });
+    const battle = new Battle(map, [h, d], makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: true, exits });
+    expect(battle.canExitAt({ x: 0, y: 5 })).toBe(true);
+    expect(battle.canExitAt({ x: 0, y: 1 })).toBe(false);
+    expect(battle.canExitAt({ x: 29, y: 5 })).toBe(false);
+    const enemyTurn = () => {
+      battle.wait(h);
+      battle.endPhase();
+      battle.updateSightings();
+      runAiTurn(battle, d);
+      battle.endPhase();
+    };
+    // Out of its sight (though its side knows where the party came in): it holds its post.
+    expect(inContact(battle, d)).toBe(false);
+    expect(defenderLeashed(battle, d)).toBe(true);
+    enemyTurn();
+    expect(dist(d, { x: 16, y: 5 })).toBeLessThanOrEqual(DEFEND_LEASH + 1e-9);
+    // In sight: contact. It leaves its post and goes for the hero.
+    Object.assign(d, { x: 16, y: 5 });
+    Object.assign(h, { x: 16 - battle.stat(d, 'vision') + 1, y: 5 });
+    d.post = { x: 20, y: 5 }; // already at the edge of its leash: any step toward the hero takes it further
+    expect(inContact(battle, d)).toBe(true);
+    expect(defenderLeashed(battle, d)).toBe(false);
+    enemyTurn();
+    expect(dist(d, d.post)).toBeGreaterThan(4 + 1e-9);
+    // Contact lost (the hero is gone from its sight): it heads back to its post.
+    Object.assign(h, { x: 1, y: 5 });
+    d.engagedWith = null;
+    h.engagedWith = null;
+    const away = dist(d, d.post);
+    expect(inContact(battle, d)).toBe(false);
+    enemyTurn();
+    expect(dist(d, d.post)).toBeLessThan(away);
+    // Badly hurt: it falls back to the next post, and holds that one even with the hero in sight.
+    Object.assign(h, { x: d.x - 3, y: 5 });
+    d.hp = Math.floor(d.stats.health * 0.4);
+    const before = dist(d, { x: 26, y: 5 });
+    expect(inContact(battle, d)).toBe(true);
+    enemyTurn();
+    expect(d.post).toEqual({ x: 26, y: 5 });
+    expect(d.fallbackPosts).toEqual([]);
+    expect(d.fellBack).toBe(true);
+    Object.assign(h, { x: d.x - 3, y: 5 });
+    expect(inContact(battle, d)).toBe(true);
+    expect(dist(d, { x: 26, y: 5 })).toBeLessThan(before);
+    expect(defenderLeashed(battle, d)).toBe(true); // on its way: it keeps going even in contact
+    // At the new post it joins the group there: in contact, it fights with them.
+    Object.assign(d, { x: 25, y: 5 });
+    Object.assign(h, { x: 22, y: 5 });
+    planTurn(battle, d);
+    expect(d.fellBack).toBe(false);
+    expect(d.fallBackAt).toBe(d.hp * 0.5);
+    expect(defenderLeashed(battle, d)).toBe(false);
+  });
+
+  it('a defender falls back post by post: it joins each group, and falls back again after losing half of what it arrived with', () => {
+    const map = openMap(30, 10);
+    const h = makeUnit(hero('sword_shield'), 'player', { x: 1, y: 5 });
+    const d = makeUnit(hero('sword_shield', [], 'D'), 'enemy', { x: 10, y: 5 });
+    const [main, back] = [{ x: 18, y: 5 }, { x: 26, y: 5 }];
+    Object.assign(d, { posture: 'defend', post: { x: 10, y: 5 }, fallbackPosts: [main, back] });
+    const battle = new Battle(map, [h, d], makeRng(1), STAT_CONFIG, { enemyKnowsDeployment: false });
+    d.hp = Math.floor(d.stats.health * 0.45);
+    planTurn(battle, d);
+    expect(d.post).toEqual(main);
+    expect(d.fallbackPosts).toEqual([back]);
+    // Joins the main group.
+    Object.assign(d, { x: 18, y: 6 });
+    planTurn(battle, d);
+    expect(d.fellBack).toBe(false);
+    const arrived = d.hp;
+    // A little more hurt: it stays with them; below half of what it arrived with, it falls back again.
+    d.hp = Math.ceil(arrived * 0.6);
+    planTurn(battle, d);
+    expect(d.post).toEqual(main);
+    d.hp = Math.floor(arrived * 0.45);
+    planTurn(battle, d);
+    expect(d.post).toEqual(back);
+    expect(d.fellBack).toBe(true);
+    expect(d.fallbackPosts).toEqual([]);
+  });
+
+  it('Assault quests: C rank and up, titled by lair, scored on everyone killed or captured', () => {
+    expect(GUILD.questTypes.weights.D.assault).toBe(0);
+    for (let i = 0; i < 40; i++) expect(makeQuest('D', 1, makeRng(i)).type).not.toBe('assault');
+    const q = makeQuest('B', 1, makeRng(2), false, 'assault');
+    expect(q.title).toMatch(/^(Clear|Cleanse) the .+ (Hideout|Den|Crypt) at /);
+    expect(q.description).toContain('The entrance is the only way in or out.');
+    const o = OBJECTIVES.assault;
+    expect(o.fullAt).toBe(1);
+    const map = o.makeMap!(makeRng(5), 'E');
+    expect(map.width).toBe(GUILD.questTypes.assault.length);
+    const setup = o.setup(map, 4, 6, makeRng(1), Array.from({ length: 6 }, (_, i) => makeEnemy('bandit', 5, makeRng(i))));
+    expect(setup.posture).toBe('defend');
+    expect(setup.options.exits!.size).toBe(3);
+    expect(setup.party).toHaveLength(4);
+    for (const p of setup.party) expect(depthOf(map, 'E', p)).toBeLessThanOrEqual(2);
+    expect(setup.traits!.every((t) => t.post)).toBe(true);
+  });
+});
+
+describe('Defense: the village, raiders and plunder', () => {
+  it('a village map: a 10x10 fenced yard in the middle of 25x25, a gap on each side, 2-4 spaced houses, all connected', () => {
+    const sides = new Set<Side>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const map = generateVillageMap(makeRng(seed), 25, 10);
+      expect([map.width, map.height]).toEqual([25, 25]);
+      const village = map.village!;
+      expect(village.length).toBeGreaterThan(60);
+      for (const p of village) {
+        expect(['grass', 'road']).toContain(map.tiles[p.y][p.x]);
+        expect(Math.abs(p.x - 11.5)).toBeLessThan(5);
+        expect(Math.abs(p.y - 11.5)).toBeLessThan(5);
+      }
+      const count = (t: Terrain) => map.tiles.flat().filter((x) => x === t).length;
+      expect(count('barricade')).toBeGreaterThan(20);
+      // Houses: whole rectangles, BUILDING_SPACE tiles of yard from the fence (at 6 and 17) and from each other.
+      const houses = map.buildings!;
+      expect(houses.length).toBeGreaterThanOrEqual(2);
+      expect(houses.length).toBeLessThanOrEqual(4);
+      expect(count('building')).toBe(houses.reduce((n, b) => n + b.w * b.h, 0));
+      for (const b of houses) {
+        expect(b.x - 6 - 1).toBeGreaterThanOrEqual(BUILDING_SPACE);
+        expect(17 - (b.x + b.w)).toBeGreaterThanOrEqual(BUILDING_SPACE);
+        expect(b.y - 6 - 1).toBeGreaterThanOrEqual(BUILDING_SPACE);
+        expect(17 - (b.y + b.h)).toBeGreaterThanOrEqual(BUILDING_SPACE);
+        for (const o of houses) {
+          if (o === b) continue;
+          const apart = Math.max(o.x - (b.x + b.w), b.x - (o.x + o.w), o.y - (b.y + b.h), b.y - (o.y + o.h));
+          expect(apart).toBeGreaterThanOrEqual(BUILDING_SPACE);
+        }
+      }
+      let total = 0;
+      for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) if (passable(map, x, y)) total++;
+      expect(reachableTiles(map, village[0]).size).toBe(total);
+      // The road: 2 tiles wide, from the edge on its side to the middle of the yard, never under a house.
+      const side = map.road!;
+      const roads = [];
+      for (let y = 0; y < 25; y++) for (let x = 0; x < 25; x++) if (map.tiles[y][x] === 'road') roads.push({ x, y });
+      expect(roads).toHaveLength(2 * 13);
+      const onEdge = roads.filter((p) => (side === 'N' ? p.y === 0 : side === 'S' ? p.y === 24 : side === 'W' ? p.x === 0 : p.x === 24));
+      expect(onEdge).toHaveLength(2);
+      expect(roads.some((p) => Math.abs(p.x - 12) <= 1 && Math.abs(p.y - 12) <= 1)).toBe(true);
+      sides.add(side);
+    }
+    expect(sides.size).toBeGreaterThan(1);
+  });
+
+  it('the raid comes down the road and from the two sides next to it, never the far side', () => {
+    const map = generateVillageMap(makeRng(3), 25, 10);
+    for (let seed = 1; seed <= 10; seed++) {
+      const from = raidSides(map, makeRng(seed));
+      expect(from[0]).toBe(map.road);
+      expect(from).toHaveLength(3);
+      expect(from).not.toContain(OPPOSITE[map.road!]);
+      expect(new Set(from).size).toBe(3);
+    }
+    const setup = OBJECTIVES.defense.setup(map, 2, 9, makeRng(1));
+    const far = OPPOSITE[map.road!];
+    const onFar = (p: Point) => (far === 'N' ? p.y <= 2 : far === 'S' ? p.y >= 22 : far === 'W' ? p.x <= 2 : p.x >= 22);
+    expect(setup.foes.some(onFar)).toBe(false);
+  });
+
+  const field = (raiderAt: Point, heroAt: Point) => {
+    const map = openMap(18, 18);
+    const village: Point[] = [];
+    for (let y = 7; y <= 10; y++) for (let x = 7; x <= 10; x++) village.push({ x, y });
+    const h = makeUnit(hero('sword_shield'), 'player', heroAt);
+    const r = makeUnit(hero('sword_shield', [], 'R'), 'enemy', raiderAt);
+    r.posture = 'raid';
+    const battle = new Battle(map, [h, r], makeRng(1), STAT_CONFIG, { partyCanExit: true, village, plunderPerRaider: 0.1 });
+    return { battle, h, r };
+  };
+
+  it('raiders in the village plunder it at the end of each round, but only while no party member stands in it', () => {
+    const { battle, h, r } = field({ x: 8, y: 8 }, { x: 9, y: 9 });
+    expect(battle.villageHeld()).toBe(true);
+    battle.wait(h);
+    battle.endPhase();
+    battle.wait(r);
+    expect(battle.endPhase().some((e) => e.type === 'plunder')).toBe(false);
+    expect(battle.plundered).toBe(0);
+    // The hero steps out: the raider plunders.
+    Object.assign(h, { x: 1, y: 1 });
+    battle.wait(h);
+    battle.endPhase();
+    battle.wait(r);
+    const ev = battle.endPhase().find((e) => e.type === 'plunder');
+    expect(ev).toMatchObject({ type: 'plunder', raiders: [r.uid], amount: 0.1 });
+    expect(battle.plundered).toBeCloseTo(0.1);
+    expect(OBJECTIVES.defense.completion(battle)).toBeCloseTo(0.9);
+    expect(OBJECTIVES.defense.status(battle)).toBe('Village 90% · undefended');
+  });
+
+  it('a raider heads for the village until a party member comes near, then fights', () => {
+    const { battle, h, r } = field({ x: 1, y: 8 }, { x: 16, y: 16 });
+    battle.wait(h);
+    battle.endPhase();
+    expect(raidsOn(battle, r)).toBe(true);
+    const before = Math.min(...[...battle.village].map((k) => k.split(',').map(Number)).map(([x, y]) => dist(r, { x, y })));
+    runAiTurn(battle, r);
+    const after = Math.min(...[...battle.village].map((k) => k.split(',').map(Number)).map(([x, y]) => dist(r, { x, y })));
+    expect(after).toBeLessThan(before);
+    // A party member within reach: it fights instead.
+    Object.assign(h, { x: r.x + RAID_ENGAGE - 1, y: r.y });
+    battle.updateSightings();
+    expect(raidsOn(battle, r)).toBe(false);
+    // With the village plundered bare, it turns on the party wherever it is.
+    Object.assign(h, { x: 16, y: 16 });
+    battle.updateSightings();
+    expect(raidsOn(battle, r)).toBe(true);
+    battle.plundered = 1;
+    expect(raidsOn(battle, r)).toBe(false);
+  });
+
+  it('scoring: what is left of the village; leaving or falling loses it unless every raider left is running', () => {
+    const { battle, r } = field({ x: 8, y: 8 }, { x: 9, y: 9 });
+    battle.plundered = 0.3;
+    const o = OBJECTIVES.defense;
+    expect(o.fullAt).toBe(1);
+    expect(o.finalCompletion!(battle, 'left')).toBe(0);
+    expect(o.finalCompletion!(battle, 'defeat')).toBe(0);
+    r.alive = false;
+    expect(o.finalCompletion!(battle, 'victory')).toBeCloseTo(0.7);
+    expect(o.finalCompletion!(battle, 'left')).toBeCloseTo(0.7); // nobody left to plunder
+  });
+
+  it('setup: the party in the village, the raiders from three sides; barricades give cover', () => {
+    const o = OBJECTIVES.defense;
+    const map = o.makeMap!(makeRng(4), 'W');
+    const setup = o.setup(map, 4, 9, makeRng(2));
+    expect(setup.posture).toBe('raid');
+    const village = new Set(map.village!.map((p) => key(p.x, p.y)));
+    for (const p of setup.party) expect(village.has(key(p.x, p.y))).toBe(true);
+    expect(setup.foes).toHaveLength(9);
+    expect(map.width).toBe(GUILD.questTypes.defense.mapSize);
+    const far = map.width - 3;
+    const sideOf = (p: Point) => (p.x <= 2 ? 'W' : p.x >= far ? 'E' : p.y <= 2 ? 'N' : p.y >= far ? 'S' : '?');
+    expect(new Set(setup.foes.map(sideOf)).size).toBe(3);
+    expect(setup.foes.some((p) => sideOf(p) === '?')).toBe(false);
+    // Cover on a barricade.
+    const m = openMap(6, 3);
+    m.tiles[1][3] = 'barricade';
+    const a = makeUnit(hero('sword_shield'), 'player', { x: 2, y: 1 });
+    const t = makeUnit(hero('sword_shield', [], 'T'), 'enemy', { x: 3, y: 1 });
+    const b = new Battle(m, [a, t], makeRng(1));
+    expect(b.coverFrom(t, true)).toBe(BARRICADE_COVER.projectile);
+    expect(b.coverFrom(t, false)).toBe(BARRICADE_COVER.melee);
+    const q = makeQuest('B', 1, makeRng(2), false, 'defense');
+    expect(q.title).toMatch(/^Defend the Village at /);
+    expect(GUILD.questTypes.weights.D.defense).toBe(0);
+  });
+});
+
