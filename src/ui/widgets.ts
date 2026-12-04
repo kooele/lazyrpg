@@ -3,6 +3,7 @@ import { dressedModel, figureSvg, lookModel } from '../art/unitArt';
 import { STAT_INFO, type Appearance, type Character, type Look, type StatKey } from '../data/types';
 import type { FigureKit } from '../game/gear';
 import { STARTUP_GRAPHICS, uiScaleFor } from '../game/settings';
+import { backdropUrl, paintPaper } from './parchment';
 import { BODY_FONT, BODY_FONT_SCALE, PALETTES, TITLE_FONT, TITLE_FONT_FROM, shade, type Palette, type ThemeId } from './theme';
 import { overallTalent, overallTalentLabel, talentOf, talentStats } from '../game/talent';
 
@@ -28,9 +29,12 @@ function computeUiScale(): number {
 }
 export const UI_SCALE = computeUiScale();
 
-/** Zoom the scene camera so the 960x640 layout fills the high-resolution canvas. */
-export function setupCamera(scene: Phaser.Scene, background: number = COLORS.bg): void {
-  scene.cameras.main.setZoom(UI_SCALE).centerOn(WIDTH / 2, HEIGHT / 2).setBackgroundColor(background);
+/**
+ * Zoom the scene camera so the 960x640 layout fills the high-resolution canvas. Without a background color the
+ * camera is clear, showing the page's parchment backdrop behind the canvas (see applyTheme).
+ */
+export function setupCamera(scene: Phaser.Scene, background?: number): void {
+  scene.cameras.main.setZoom(UI_SCALE).centerOn(WIDTH / 2, HEIGHT / 2).setBackgroundColor(background ?? CLEAR);
   // Every screen calls this when it opens, after the previous screen's figures are gone.
   pruneLooks(scene);
 }
@@ -43,6 +47,9 @@ export function setupCamera(scene: Phaser.Scene, background: number = COLORS.bg)
 export function clearScene(scene: Phaser.Scene): void {
   for (const o of [...scene.children.list]) o.destroy();
 }
+
+/** A clear camera background: the backdrop behind the canvas shows through. */
+export const CLEAR = 'rgba(0,0,0,0)';
 
 /** The active theme's colors (src/ui/theme.ts). Read them when drawing, not once at load: the theme can change. */
 export const COLORS: Palette = { ...PALETTES[STARTUP_GRAPHICS.theme] };
@@ -60,7 +67,15 @@ export function applyTheme(id: ThemeId): void {
   root.setProperty('--focus', COLORS.css.focus);
   root.setProperty('--select-bg', COLORS.css.selectBg);
   root.setProperty('--select-text', COLORS.css.selectText);
+  root.setProperty('--page', COLORS.page.bg);
+  root.setProperty('--frame-line', COLORS.page.frameLine);
+  root.setProperty('--frame-band', COLORS.page.frameBand);
+  root.setProperty('--vignette', COLORS.page.vignette);
+  backdrops[id] ??= backdropUrl(css(COLORS.bg), COLORS.grain);
+  root.setProperty('--backdrop', backdrops[id] ? `url("${backdrops[id]}")` : 'none');
 }
+/** Each theme's backdrop image, made the first time it is used. */
+const backdrops: Partial<Record<ThemeId, string>> = {};
 applyTheme(STARTUP_GRAPHICS.theme);
 
 export const hex = (color: string) => parseInt(color.replace('#', ''), 16);
@@ -162,21 +177,43 @@ export function statGrid(
   return box;
 }
 
-/** Size (layout px) of a panel's corner pieces: the double border fits in them. */
-const PANEL_SLICE = 8;
+/** Size (layout px) of a panel's edge pieces: the double border and the darkened edge fit in them. */
+const PANEL_SLICE = 12;
+/** Size (layout px) of a panel's middle piece, tiled across the panel: its parchment pattern repeats this often. */
+const PANEL_TILE = 192;
 
-/** The texture of a panel's frame for a fill color in the current theme: fill, a border, and a thin inner line. */
+/**
+ * The texture of a panel for a fill color in the current theme: the fill as parchment (see paintPaper), darkening
+ * toward the edges, a border and a thin inner line. Panels tile its middle, so the paper keeps its grain at any size.
+ */
 function panelTexture(scene: Phaser.Scene, fill: number): string {
-  const key = `panel-${fill.toString(16)}-${COLORS.border.toString(16)}-${COLORS.borderInner.toString(16)}`;
+  const key = `panel-${fill.toString(16)}-${COLORS.border.toString(16)}-${COLORS.borderInner.toString(16)}-${COLORS.grain}-${COLORS.burn}`;
   if (scene.textures.exists(key)) return key;
   const k = UI_SCALE;
-  const size = Math.round(PANEL_SLICE * 3 * k);
+  const edge = Math.round(PANEL_SLICE * k);
+  const tile = Math.round(PANEL_TILE * k);
+  const size = edge * 2 + tile;
   const tex = scene.textures.createCanvas(key, size, size);
   const ctx = tex?.getContext();
   if (!tex || !ctx) return '';
   const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
   ctx.fillStyle = css(fill);
   ctx.fillRect(0, 0, size, size);
+  // One period of the pattern exactly fills the middle, so tiles meet seamlessly (the edges carry it on).
+  paintPaper(ctx, { x: 0, y: 0, w: size, h: size, period: tile, originX: edge, originY: edge, scale: k, amount: COLORS.grain, seed: fill });
+  // Aged edges: darker toward the border, fading out by the end of the edge pieces.
+  const burn = (x0: number, y0: number, x1: number, y1: number) => {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, `rgba(60, 35, 12, ${COLORS.burn})`);
+    g.addColorStop(0.5, `rgba(60, 35, 12, ${COLORS.burn * 0.3})`);
+    g.addColorStop(1, 'rgba(60, 35, 12, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) || size, Math.abs(y1 - y0) || size);
+  };
+  burn(0, 0, edge, 0);
+  burn(size, 0, size - edge, 0);
+  burn(0, 0, 0, edge);
+  burn(0, size, 0, size - edge);
   ctx.strokeStyle = css(COLORS.border);
   ctx.lineWidth = 2 * k;
   ctx.strokeRect(k, k, size - 2 * k, size - 2 * k);
@@ -197,7 +234,7 @@ export function panel(
   const key = w >= PANEL_SLICE * 2.5 && h >= PANEL_SLICE * 2.5 ? panelTexture(scene, fill) : '';
   if (!key) return scene.add.rectangle(x, y, w, h, fill).setOrigin(0).setStrokeStyle(2, COLORS.border);
   const s = Math.round(PANEL_SLICE * UI_SCALE);
-  return scene.add.nineslice(x, y, key, undefined, w * UI_SCALE, h * UI_SCALE, s, s, s, s).setOrigin(0).setScale(1 / UI_SCALE);
+  return scene.add.nineslice(x, y, key, undefined, w * UI_SCALE, h * UI_SCALE, s, s, s, s, true, true).setOrigin(0).setScale(1 / UI_SCALE);
 }
 
 /** Change a panel's size (in layout pixels). */

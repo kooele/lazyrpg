@@ -73,6 +73,15 @@ export interface Palette {
   /** Toast and label backgrounds (CSS color with alpha). */
   toastBg: string;
   /** CSS colors for the HTML inputs and text boxes laid over the canvas. */
+  /** How strongly panels and the backdrop are textured (grain, mottling, fibers): 0 is flat. */
+  grain: number;
+  /** How much a panel darkens toward its edges, like aged parchment. */
+  burn: number;
+  /**
+   * The page around the game window: its color, and the window's frame (a light inner line, a broad band and a
+   * light outer line). `vignette` darkens the backdrop toward the window's edges.
+   */
+  page: { bg: string; frameLine: string; frameBand: string; vignette: string };
   css: { inputBg: string; inputBorder: string; focus: string; selectBg: string; selectText: string };
 }
 
@@ -123,6 +132,9 @@ export const PALETTES: Record<ThemeId, Palette> = {
     barXp: 0x6a55c8,
     barRelation: 0xc8407f,
     toastBg: '#f6ecd3f0',
+    grain: 1,
+    burn: 0.32,
+    page: { bg: '#2a1d13', frameLine: '#c9a04e', frameBand: '#4a3220', vignette: 'rgba(110, 70, 30, 0.28)' },
     css: { inputBg: '#f6ecd3', inputBorder: '#7a5a36', focus: '#f0a530', selectBg: '#f0a530', selectText: '#2b1d13' },
   },
   dark: {
@@ -170,6 +182,9 @@ export const PALETTES: Record<ThemeId, Palette> = {
     barXp: 0x8d7be8,
     barRelation: 0xe05a9b,
     toastBg: '#120d08e8',
+    grain: 0.7,
+    burn: 0.3,
+    page: { bg: '#080604', frameLine: '#8a6a3e', frameBand: '#24190f', vignette: 'rgba(0, 0, 0, 0.45)' },
     css: { inputBg: '#221810', inputBorder: '#8a6a3e', focus: '#f0a530', selectBg: '#e0b44c', selectText: '#1a1410' },
   },
 };

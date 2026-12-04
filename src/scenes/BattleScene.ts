@@ -385,7 +385,7 @@ export class BattleScene extends Phaser.Scene {
     const list = this.cameras.cameras;
     list.splice(list.indexOf(cam), 1);
     list.unshift(cam);
-    // The main camera no longer paints its background over the map (the game clears to the same colour).
+    // The main camera no longer paints its background over the map (around it the page's parchment backdrop shows).
     main.setBackgroundColor('rgba(0,0,0,0)');
     this.mapCam = cam;
     const sort = () => {

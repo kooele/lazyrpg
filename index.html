@@ -6,8 +6,27 @@
     <title>L RPG</title>
     <style>
       /* Colors follow the theme (src/ui/theme.ts): applyTheme sets these variables. */
-      html, body { margin: 0; height: 100%; background: var(--bg, #dcc697); overflow: hidden; }
-      #game { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+      html, body { margin: 0; height: 100%; background: var(--page, #2a1d13); overflow: hidden; }
+      /* Room around the game window for its frame. */
+      #game { width: calc(100vw - 28px); height: calc(100vh - 28px); margin: 14px; display: flex; align-items: center; justify-content: center; }
+      /*
+       * The game window: the canvas is clear where a screen has no background, showing parchment (a repeating tile,
+       * a third of the window wide) darkened toward the edges, inside a frame drawn with shadows (they take no room,
+       * so the canvas keeps its size and pointer positions).
+       */
+      #game canvas {
+        background:
+          radial-gradient(ellipse at center, transparent 55%, var(--vignette, transparent) 100%),
+          var(--backdrop, none) 0 0 / 33.3333% auto repeat,
+          var(--bg, #dcc697);
+        box-shadow:
+          0 0 0 1px rgba(0, 0, 0, 0.55),
+          0 0 0 3px var(--frame-line, #c9a04e),
+          0 0 0 9px var(--frame-band, #4a3220),
+          0 0 0 10px var(--frame-line, #c9a04e),
+          0 0 0 11px rgba(0, 0, 0, 0.6),
+          0 8px 28px 10px rgba(0, 0, 0, 0.55);
+      }
       input.name-input {
         margin: 0; font-family: "EB Garamond", Georgia, serif;
         color: var(--text); background: var(--input-bg); border: 2px solid var(--input-border); border-style: solid; outline: none;

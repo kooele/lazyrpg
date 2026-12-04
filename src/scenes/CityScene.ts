@@ -466,8 +466,10 @@ export class CityScene extends Phaser.Scene {
     const look = (hover: boolean) => {
       const key = `city-pin-${open ? 'open' : 'closed'}-${hover ? 'hover' : 'idle'}`;
       const g = this.make.graphics({}, false);
+      // A brass stud: the same in both themes, so the texture needn't follow the theme.
       g.fillStyle(0x000000, 0.4).fillCircle(1, 2, 9);
-      g.fillStyle(open ? (hover ? 0xffd77a : COLORS.accent) : (hover ? 0xb0b6c8 : 0x7a8296), 1).fillCircle(0, 0, 8);
+      g.fillStyle(open ? (hover ? 0xffd77a : 0xd9a43c) : (hover ? 0xb0b6c8 : 0x7a8296), 1).fillCircle(0, 0, 8);
+      g.fillStyle(0xffffff, open ? 0.35 : 0.2).fillCircle(-2.5, -2.5, 3);
       g.lineStyle(2, 0x1a1410, 1).strokeCircle(0, 0, 8);
       g.fillStyle(0x1a1410, 1).fillCircle(0, 0, 2.5);
       const img = bakeGraphics(this, g, bounds, key);
