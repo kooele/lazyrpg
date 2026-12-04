@@ -23,3 +23,12 @@ ambiguous cases before converting them.
 Don't change `version.json` (or `package.json`'s version) unless the user asks for a new version. The build digit
 counts commits since `version.json` last changed (see `vite.config.ts`), so any edit to it resets the build count.
 Finishing a phase or feature is not a release: leave the version alone.
+
+## The Guide
+
+Guide entries live in `src/game/glossary.ts`.
+
+- **Only what the player needs:** what something does, what it costs, what changes it. No formulas (give a few
+  example values instead, e.g. "165 XP at half a skull, 640 at ten") and no reasoning behind the design.
+- **One subject per entry, with a short name** (one or two words where possible, e.g. "Bounties", not "Prisoners and
+  the City Gate"). Split an entry that covers two things.
