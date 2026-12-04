@@ -14,7 +14,7 @@ import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '
 import { GUILD, type ResourceLook } from '../data/guild';
 import { lineupMembers, resolveQuest } from '../game/city';
 import { rankForStage, usualCount } from '../game/board';
-import { collectNeeded, itemsName, objectiveOf, resourceOf, type Objective } from '../game/objective';
+import { collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type Objective } from '../game/objective';
 import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import {
@@ -917,7 +917,7 @@ export class BattleScene extends Phaser.Scene {
     this.topBar.add(text(this, MAP_X, 22, mine ? 'YOUR TURN' : 'ENEMY TURN', {
       fontSize: '22px', fontStyle: 'bold', color: mine ? '#8ecbff' : COLORS.bad,
     }));
-    if (this.objective) this.topBar.add(text(this, MAP_X, 51, this.objective.status(b, this.quest ?? undefined), { fontSize: '12px', color: COLORS.gold }));
+    if (this.objective) this.topBar.add(text(this, MAP_X, 51, this.objective.status(b, this.quest ?? undefined), { fontSize: '12px', color: objectiveMet(this.objective, b) ? COLORS.good : COLORS.gold }));
     const heroes = b.living('player');
     heroes.forEach((u, i) => {
       const x = MAP_X + 190 + i * 52;
@@ -1801,7 +1801,21 @@ export class BattleScene extends Phaser.Scene {
       }
       return lines.join('\n');
     }
-    if (s.zone) return `→ Place a ${s.name} Here for ${s.zone.turns} Turns`;
+    if (s.zone) {
+      const z = s.zone;
+      const lines = [`→ Place a ${s.name} Here for ${z.turns} Turns`];
+      if (z.castHits) {
+        for (const p of b.areaTiles(u, s, tile, from)) {
+          const t = shownTarget(b, p);
+          if (!t || (z.affects === 'enemy' && t.team === u.team)) continue;
+          const part = b.zoneHitPart(z, p, tile);
+          const dmg = part ? `~${z.castHits * b.hitDamage(u, t, part)} dmg` : '';
+          const st = z.applyStatus.map((a) => STATUSES[a.status].name).join(', ');
+          lines.push(`→ ${t.character.name}${t.team === u.team ? ' (ALLY!)' : ''}: ${[dmg, st].filter(Boolean).join(', ')}`);
+        }
+      }
+      return lines.join('\n');
+    }
     s = b.skillFor(u, s);
     const lines: string[] = [];
     const ap = b.apCost(u, s);

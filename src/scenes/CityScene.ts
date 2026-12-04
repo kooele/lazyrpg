@@ -358,24 +358,24 @@ export class CityScene extends Phaser.Scene {
     for (const s of f.seized) effects.push(`• The city seizes ${s.name} for the slave market (tax ${s.tax} gold).`);
     for (const u of f.unpaidFinal) effects.push(`• ${u.name} leaves without their final wages (${u.owed} gold)${u.renown >= 1 ? `: renown -${Math.round(u.renown)}` : ''}.`);
     const wrap = { wordWrap: { width: W - 48 } };
-    // Back from a quest and no round of drinks yet: the chance passes at End Day.
-    if (drinksSkipped(state)) {
-      const who = drinkers(state).map((c) => c.name).join(', ');
-      lines.push(`No round of drinks yet after today's quest: ${who} will miss the Morale boost (visit an inn first).`);
-    }
     const body = text(this, X + 24, 0, lines.join('\n'), { fontSize: '14px', lineSpacing: 3, ...wrap });
+    // Back from a quest and no round of drinks yet: the chance passes at End Day (in red, so it isn't missed).
+    const who = drinksSkipped(state) ? drinkers(state).map((c) => c.name).join(', ') : '';
+    const drinks = who ? text(this, X + 24, 0, `No round of drinks yet after today's quest: ${who} will miss the Morale boost (visit an inn first).`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
     const warn = short ? text(this, X + 24, 0, `If you end the day now:\n${effects.join('\n')}`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
     const hint = text(this, X + 24, 0, short
       ? 'In Manage Party you can move members to cheaper lodging or sell slaves to raise gold.'
       : 'Set where each member lodges in Manage Party.', { fontSize: '13px', color: COLORS.dim, ...wrap });
-    const H = 60 + body.height + 14 + (warn ? warn.height + 14 : 0) + hint.height + 20 + 46 + 20;
+    const H = 60 + body.height + 14 + (drinks ? drinks.height + 14 : 0) + (warn ? warn.height + 14 : 0) + hint.height + 20 + 46 + 20;
     const Y = Math.max(20, HEIGHT / 2 - H / 2);
     layer.add(panel(this, X, Y, W, H));
     layer.add(text(this, WIDTH / 2, Y + 16, short ? 'You can\'t pay everything that\'s due' : 'End the day?', { fontSize: '20px', color: COLORS.gold }).setOrigin(0.5, 0));
     body.setY(Y + 60);
-    if (warn) warn.setY(body.y + body.height + 14);
-    hint.setY((warn ?? body).y + (warn ?? body).height + 14);
-    layer.add([body, ...(warn ? [warn] : []), hint]);
+    if (drinks) drinks.setY(body.y + body.height + 14);
+    const above = drinks ?? body;
+    if (warn) warn.setY(above.y + above.height + 14);
+    hint.setY((warn ?? above).y + (warn ?? above).height + 14);
+    layer.add([body, ...(drinks ? [drinks] : []), ...(warn ? [warn] : []), hint]);
     const by = Y + H - 66;
     const bw = (W - 48 - 24) / 3;
     layer.add(button(this, X + 24, by, bw, 46, 'Manage Party', () => this.scene.start('Party'), { fontSize: 15 }));

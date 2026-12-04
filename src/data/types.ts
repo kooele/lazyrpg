@@ -305,6 +305,8 @@ export interface ZoneDef {
   /** Status stacks moved per hit, only on units that already have that status (Rain: +1 Chilled, -1 Burn). */
   shiftStatus?: { status: string; stacks: number }[];
   endTurnHits: number;
+  /** Hits on every affected unit standing in it when it's placed (Firestorm, Blizzard: 1). */
+  castHits?: number;
   /** Who it affects: everyone ('any', the default) or only the caster's enemies (Rain). */
   affects?: 'any' | 'enemy';
   /** Percent stat changes for affected units standing in it (Rain: -25% P.Atk and M.Atk). */

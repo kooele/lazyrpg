@@ -927,6 +927,23 @@ export class Battle {
   }
 
   /**
+   * Calm enemies that can see any of `party` right now are alerted at once (no waiting for their turn), so a patrol
+   * can't be spotted and walked away from. They shout to their allies at the start of the enemy's next turn.
+   */
+  private alertOnSight(party: Unit[]): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    const seen = party.filter((p) => p.alive && p.team === 'player');
+    if (!seen.length) return events;
+    for (const e of this.living('enemy')) {
+      if (!isCalm(e) || !seen.some((p) => this.sees(e, p))) continue;
+      e.posture = 'hunt';
+      e.shout = true;
+      events.push({ type: 'alert', target: e.uid, why: 'spotted' });
+    }
+    return events;
+  }
+
+  /**
    * Idle enemies wake up at the start of their side's turn. One that sees a party member or is hurt is alerted and
    * shouts at once; one alerted earlier shouts now. A shout alerts idle allies within SHOUT_RADIUS, who shout in turn
    * at the start of the next enemy turn, so the word spreads a step a turn.
@@ -1368,10 +1385,20 @@ export class Battle {
       }
       // Explore: what the party sees from every tile on the way counts, not only where it stops.
       if (u.team === 'player' && this.explorable.size) (u.exploredByMove ??= []).push(...this.explore());
+      // A calm enemy that sees the mover on the way is alerted there and then (and the move can't be undone).
+      if (u.team === 'player') {
+        const alerts = this.alertOnSight([u]);
+        if (alerts.length) {
+          result.triggers.push({ index: result.path.length - 1, events: alerts });
+          u.locked = true;
+        }
+      }
       // Zones hit on every tile entered, even while passing through allies.
       const caught = this.zoneHits(u, step, 1);
       if (caught.length) {
-        result.triggers.push({ index: result.path.length - 1, events: caught });
+        const same = result.triggers.find((t) => t.index === result.path.length - 1);
+        if (same) same.events.push(...caught);
+        else result.triggers.push({ index: result.path.length - 1, events: caught });
         u.locked = true;
         if (!u.alive) {
           u.acted = true;
@@ -2409,7 +2436,16 @@ export class Battle {
         return events;
       }
     }
-    if (skill.zone) events.push(this.addZone(skillId, skill.name, u, skill.zone, this.zoneTiles(skill.zone, tile), tile, spent));
+    if (skill.zone) {
+      const placed = this.zoneTiles(skill.zone, tile);
+      events.push(this.addZone(skillId, skill.name, u, skill.zone, placed, tile, spent));
+      // Some zones (Firestorm, Blizzard) hit everyone inside once as they land.
+      const castHits = skill.zone.castHits ?? 0;
+      if (castHits > 0) {
+        const z = this.zones[this.zones.length - 1];
+        if (z?.skillId === skillId && z.casterUid === u.uid) for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, castHits));
+      }
+    }
     if (skill.cone) {
       u.overwatch = {
         skillId,
@@ -2484,6 +2520,8 @@ export class Battle {
     events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff || !!skill.cooldownWhenSpent));
     // Serial: an extra basic attack from a kill keeps the turn open (for free actions), even after a turn-ending skill.
     if (u.alive && u.acted && u.statuses.some((st) => STATUSES[st.id]?.keepsTurn && st.stacks > 0)) u.acted = false;
+    // Landing in sight (Teleport, Leap, a charge) or stepping out of Stealth alerts calm enemies at once.
+    if (u.team === 'player') events.push(...this.alertOnSight(this.living('player')));
     this.updateSightings();
     return events;
   }

@@ -129,6 +129,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       applyStatus: o.applyStatus === undefined ? [] : statusList(o.applyStatus, `${path}.applyStatus`),
       shiftStatus: o.shiftStatus === undefined ? undefined : shiftList(o.shiftStatus, `${path}.shiftStatus`),
       endTurnHits: S.num(o.endTurnHits ?? 1, `${path}.endTurnHits`),
+      castHits: S.optNum(o.castHits, `${path}.castHits`),
       affects: S.oneOf(o.affects ?? 'any', `${path}.affects`, ['any', 'enemy'] as const),
       statPct: o.statPct === undefined ? undefined : S.stats(o.statPct, `${path}.statPct`),
       delayed: S.bool(o.delayed, `${path}.delayed`) || undefined,
@@ -612,7 +613,8 @@ export function zoneText(z: ZoneDef): string {
   const who = z.affects === 'enemy' ? ' (enemies only)' : '';
   const inside = z.statPct ? `. Inside: ${Object.entries(z.statPct).map(([k, v]) => `${(v ?? 0) > 0 ? '+' : ''}${pct(v ?? 0)} ${STAT_INFO[k as keyof Stats].short}`).join(', ')}` : '';
   const end = z.endTurnHits ? `. Ending a turn inside: ${z.endTurnHits} hit${z.endTurnHits === 1 ? '' : 's'}` : '';
-  return `${side}x${side} zone for ${turns(z.turns)}${who}${inside}. Each tile entered: ${hit}${end}`;
+  const cast = z.castHits ? `. When cast: ${z.castHits} hit${z.castHits === 1 ? '' : 's'} on anyone inside` : '';
+  return `${side}x${side} zone for ${turns(z.turns)}${who}${inside}${cast}. Each tile entered: ${hit}${end}`;
 }
 
 /** Display names of unit tags (enemies.json "unitTags"), filled in by enemies.ts. */

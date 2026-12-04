@@ -29,7 +29,7 @@
     "instantDamagePctMaxHp": "Statuses: applying it deals this share of max Health at once, ignoring Defense and shields, and it isn't kept (Explosion, Burn's overflow).",
     "recoilIfSurvives": "{ pAtk, mAtk, ... } damage the user takes (after its own Defense) if the target survives the hits",
     "optional": "heal { mAtk }, shield { maxHpPct and/or mAtk, turns }, knockback (tiles), cleanse, teleport, charge (with teleport: appear next to the target instead of dashing), aoeRadius (a 'weapon' self skill without one uses the weapon's range), cone { angle, radius, interrupt, los } (radius defaults to the skill's range, so 'weapon' cones reach as far as the weapon; a cone skill without hits attacks with the user's basic attack)",
-    "zone": "For target 'ground': { radius (1.5 = 3x3), turns (the caster's team's turns it lasts), hit { pAtk, mAtk } per hit, applyStatus per hit, endTurnHits }. Each tile a unit enters inside it = 1 hit; ending a turn inside = endTurnHits hits. Hits everyone, allies included.",
+    "zone": "For target 'ground': { radius (1.5 = 3x3), turns (the caster's team's turns it lasts), hit { pAtk, mAtk } per hit, applyStatus per hit, endTurnHits, castHits (hits on everyone inside when it's placed) }. Each tile a unit enters inside it = 1 hit; ending a turn inside = endTurnHits hits. Hits everyone, allies included.",
     "heal": "{ mAtk, missingHp }: heals mAtk x the caster's M.Atk plus missingHp x the target's missing HP (Emergency Heal).",
     "cooldownAfterOff": "Toggles: the cooldown starts when the toggle switches off (by hand or because it can't be paid), not when it's switched on (Soul Ignition).",
     "hpPctPerTurn": "Toggle statuses: like manaPerTurn, but a share of max HP (ignores Defense and shields), paid when switched on and at the start of each turn. It can't be switched on, and switches off, when the unit has no more HP than that.",
@@ -207,7 +207,7 @@
     "arcane_pulse": {
       "name": "Arcane Pulse", "description": "Blast an enemy and knock it away.",
       "tags": ["knockback", "magical"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 60, "level": 3,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 50, "level": 3,
       "hits": [{ "mAtk": 1 }], "knockback": 2
     },
     "arcane_shift": {
@@ -219,7 +219,7 @@
     "arcane_weapon": {
       "name": "Arcane Weapon", "description": "Empower your weapon with arcane force. Use it again to switch it off. Switching it on ends Fire Weapon or Ice Weapon.",
       "tags": ["free", "toggle", "magical"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 0, "mana": 10, "level": 3,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 0, "mana": 0, "level": 3,
       "toggleStatus": "arcane_weapon"
     },
     "spellblade": {
@@ -236,13 +236,13 @@
     "fire_weapon": {
       "name": "Fire Weapon", "description": "Wreathe your weapon in flame. Use it again to switch it off. Switching it on ends Arcane Weapon or Ice Weapon.",
       "tags": ["free", "toggle", "magical", "debuff"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 0, "mana": 10, "level": 3,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 0, "mana": 0, "level": 3,
       "toggleStatus": "fire_weapon"
     },
     "ice_weapon": {
       "name": "Ice Weapon", "description": "Coat your weapon in frost. Use it again to switch it off. Switching it on ends Arcane Weapon or Fire Weapon.",
       "tags": ["free", "toggle", "magical", "debuff"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 0, "mana": 10, "level": 3,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 0, "mana": 0, "level": 3,
       "toggleStatus": "ice_weapon"
     },
     "ignite": {
@@ -292,16 +292,16 @@
       "hits": [{ "mAtk": 0.5 }], "push": 2
     },
     "firestorm": {
-      "name": "Firestorm", "description": "Cover a 3x3 area in a firestorm for 3 turns. Anyone moving through it or ending a turn in it burns.",
+      "name": "Firestorm", "description": "Cover a 3x3 area in a firestorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it burns.",
       "tags": ["area", "debuff", "magical"],
       "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
-      "zone": { "element": "fire", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 2 }
+      "zone": { "element": "fire", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 2, "castHits": 1 }
     },
     "blizzard": {
-      "name": "Blizzard", "description": "Cover a 3x3 area in a snowstorm for 3 turns. Anyone moving through it or ending a turn in it is chilled, and can freeze.",
+      "name": "Blizzard", "description": "Cover a 3x3 area in a snowstorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it is chilled, and can freeze.",
       "tags": ["area", "debuff", "magical"],
       "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
-      "zone": { "element": "ice", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "chilled", "stacks": 1 }], "endTurnHits": 2 }
+      "zone": { "element": "ice", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "chilled", "stacks": 1 }], "endTurnHits": 2, "castHits": 1 }
     },
     "lightning_strike": {
       "name": "Lightning Strike", "description": "Mark a tile. At the start of your next turn, lightning strikes whoever stands there, friend or foe, and shocks them.",

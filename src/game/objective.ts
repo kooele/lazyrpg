@@ -7,6 +7,8 @@ import type { Character, LootItem, Quest, QuestType } from '../data/types';
 import { bundleTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
 import { allSkills, type Rng } from './character';
 import { makeLoot } from './inventory';
+import { ENEMIES } from '../data/enemies';
+import { lootValue } from './loot';
 import { OPPOSITE, SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
 import { wantsToFlee } from './ai';
 
@@ -44,6 +46,8 @@ export interface Objective {
    * (until then the party keeps going with no enemy turns, or leaves now).
    */
   done(b: Battle): boolean;
+  /** Has the party done enough for the full reward (completion reached fullAt)? Defense: never (it has no goal to reach). */
+  met?(b: Battle): boolean;
   /** The battle's objective tracker, e.g. "Defeated 6/10 · 80% needed". */
   status(b: Battle, q?: Quest): string;
   /** What the party brings home besides the reward (Collect Resources: the items past what the job needs). */
@@ -138,10 +142,21 @@ const COLLECT: Objective = {
     const extra = Math.round(completion * C.onMap) - collectNeeded();
     if (extra <= 0) return [];
     const r = resourceOf(q);
-    const value = Math.max(1, Math.round((C.extraValue * q.reward) / collectNeeded()));
+    // Worth what a wild animal's material is at the quest's level (the main foe's type, valued as wildlife).
+    const value = collectExtraValue(q);
     return Array.from({ length: extra }, () => makeLoot('material', r.item, value, `resource:${r.id}`));
   },
 };
+
+/**
+ * What an extra item from a Collect Resources quest is worth: a wild animal's material at the quest's level (enemies.json
+ * loot.value), valued by the quest's main foe (old quests without one: the wildlife that fits the level).
+ */
+export function collectExtraValue(q: Pick<Quest, 'foes' | 'stage'>): number {
+  const beasts = Object.keys(ENEMIES).filter((t) => ENEMIES[t].ai === 'beast');
+  const type = q.foes?.find((t) => ENEMIES[t]) ?? beasts.find((t) => q.stage <= ENEMIES[t].levels[1]) ?? beasts[beasts.length - 1];
+  return lootValue('material', type, q.stage);
+}
 
 /** The resource a Collect Resources quest asks for (the first one listed for a quest that has none). */
 export function resourceOf(q?: Pick<Quest, 'resource'>): ResourceDef {
@@ -344,6 +359,7 @@ const DEFENSE: Objective = {
     return b.living('enemy').every((u) => wantsToFlee(b, u)) ? left : 0;
   },
   done: () => true,
+  met: () => false,
   status(b) {
     return `Village ${Math.round(this.completion(b) * 100)}%${b.villageHeld() ? '' : ' · undefended'}`;
   },
@@ -352,6 +368,11 @@ const DEFENSE: Objective = {
 export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION, collect: COLLECT, explore: EXPLORE, assault: ASSAULT, defense: DEFENSE };
 
 export const objectiveOf = (q: Pick<Quest, 'type'>): Objective => OBJECTIVES[q.type];
+
+/** Is `o`'s goal met in `b` (the full reward reached)? The battle tracker shows it in green then. */
+export function objectiveMet(o: Objective, b: Battle): boolean {
+  return o.met ? o.met(b) : o.completion(b) >= o.fullAt - 1e-9;
+}
 
 /** The share of the reward a completion earns: completion / the type's fullAt, at most 1. */
 export function payoutShare(type: QuestType, completion: number): number {

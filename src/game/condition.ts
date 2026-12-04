@@ -131,7 +131,7 @@ export const ACTIVITY_INFO: Record<Activity, { name: string; describe: () => str
   training: { name: 'Training', describe: () => `Drills and sparring: +${GUILD.schedule.trainingXp.perLevel} XP per level +${GUILD.schedule.trainingXp.flat} a day.` },
   oddJobs: {
     name: 'Odd Jobs',
-    describe: () => `Work around the city: ${Math.round(GUILD.schedule.oddJobsShare * 100)}% of a day of training's XP, in gold (${oddJobsGold(1)} at level 1, ${oddJobsGold(25)} at level 25). Slaves need ${GUILD.slave.workObedience} Obedience.`,
+    describe: () => `Work around the city: ${oddJobsGold()} gold a day, at any level. Slaves need ${GUILD.slave.workObedience} Obedience.`,
   },
   dayOff: { name: 'Day Off', describe: () => `Take it easy: +${GUILD.schedule.dayOffMorale} Morale a day.` },
   marketplace: {

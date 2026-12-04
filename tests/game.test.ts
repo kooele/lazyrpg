@@ -1943,7 +1943,7 @@ describe('action points, mana and Dash', () => {
   });
 
   it('skills cost mana; without enough mana they are unusable', () => {
-    expect(SKILLS.arcane_pulse.mana).toBe(60);
+    expect(SKILLS.arcane_pulse.mana).toBe(50);
     expect(SKILLS.kick).toMatchObject({ mana: 15, ap: 0 });
     const { battle, units: [a] } = setup(openMap(), [
       { c: hero('staff', ['arcane_bolt']), team: 'player', at: { x: 1, y: 1 } },
@@ -2351,11 +2351,16 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     expect(battle.canMove(e)).toBe(true);
   });
 
-  it("Firestorm: ending a turn inside hits twice (2 Burn stacks); it lasts 3 of the caster's turns", () => {
+  it("Firestorm: one hit on cast, ending a turn inside hits twice (2 Burn stacks); it lasts 3 of the caster's turns", () => {
     const { battle, m, e } = zoned('firestorm');
     e.x = 6;
     e.y = 3;
-    battle.perform(m, 'firestorm', { x: 6, y: 3 });
+    const hp0 = e.hp;
+    const cast = battle.perform(m, 'firestorm', { x: 6, y: 3 }).filter((ev) => ev.type === 'damage' && ev.cause === 'zone');
+    expect(cast).toHaveLength(1);
+    expect(hp0 - e.hp).toBe(cast[0].type === 'damage' ? cast[0].amount : 0);
+    expect(e.statuses.find((st) => st.id === 'burn')?.stacks).toBe(1);
+    e.statuses = e.statuses.filter((st) => st.id !== 'burn');
     battle.endPhase();
     const hp = e.hp;
     const end = battle.endPhase(); // the enemy ends its turn standing in the fire
@@ -2395,7 +2400,7 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     battle.endPhase(); // it ends: down to 1 stack, not gone
     expect(e.statuses.find((st) => st.id === 'chilled')?.stacks).toBe(1);
     expect(battle.stat(e, 'movement')).toBe(base * 0.75);
-    expect(skillEffect(SKILLS.firestorm)).toBe('3x3 zone for 3 turns. Each tile entered: 50% M.Atk, a stack of Burn. Ending a turn inside: 2 hits');
+    expect(skillEffect(SKILLS.firestorm)).toBe('3x3 zone for 3 turns. When cast: 1 hit on anyone inside. Each tile entered: 50% M.Atk, a stack of Burn. Ending a turn inside: 2 hits');
   });
 
   it('Slow (Web, Sticky Spit) is -25% Movement for 1 turn, renews instead of stacking, and never Freezes', () => {
@@ -2588,13 +2593,13 @@ describe('Arcane Weapon (toggle)', () => {
     return { battle: new Battle(openMap(), [a, e], () => 0.99), a, e };
   };
 
-  it('switches on for 10 mana as a free action, adds 50% M.Atk to each weapon attack for 10 mana a hit, and off again for free', () => {
-    expect(SKILLS.arcane_weapon).toMatchObject({ ap: 0, mana: 10, level: 3, toggleStatus: 'arcane_weapon' });
+  it('switches on for free as a free action, adds 50% M.Atk to each weapon attack for 10 mana a hit, and off again for free', () => {
+    expect(SKILLS.arcane_weapon).toMatchObject({ ap: 0, mana: 0, level: 3, toggleStatus: 'arcane_weapon' });
     const { battle, a, e } = setupAw();
     const mp = a.mp;
     const on = battle.perform(a, 'arcane_weapon', { x: 3, y: 3 });
     expect(on).toContainEqual({ type: 'toggle', target: a.uid, name: 'Arcane Weapon', on: true });
-    expect(a).toMatchObject({ mp: mp - 10, ap: 2, acted: false });
+    expect(a).toMatchObject({ mp, ap: 2, acted: false });
     expect(battle.usableFreeActions(a)).not.toContain('arcane_weapon'); // never keeps the turn open
     // Level 3: Sword Slash 120 P.Atk (Physical), then 50% of 96 M.Atk = 48 (Magical), on a level-1 bow user (Def 0).
     expect(battle.previewHits(a, SKILLS.basic_attack, e)).toEqual([120, 48]);
@@ -2603,15 +2608,15 @@ describe('Arcane Weapon (toggle)', () => {
       expect.objectContaining({ amount: 120, damageType: 'physical' }),
       expect.objectContaining({ amount: 48, damageType: 'magical' }),
     ]);
-    expect(a.mp).toBe(mp - 20);
+    expect(a.mp).toBe(mp - 10);
     // Next turn: no upkeep for keeping it on; switching off is free.
     battle.endPhase();
     battle.endPhase();
-    expect(a.mp).toBe(mp - 20);
+    expect(a.mp).toBe(mp - 10);
     expect(battle.isToggledOn(a, 'arcane_weapon')).toBe(true);
     const off = battle.perform(a, 'arcane_weapon', { x: 3, y: 3 });
     expect(off).toContainEqual({ type: 'toggle', target: a.uid, name: 'Arcane Weapon', on: false });
-    expect(a.mp).toBe(mp - 20);
+    expect(a.mp).toBe(mp - 10);
     expect(battle.isToggledOn(a, 'arcane_weapon')).toBe(false);
   });
 
@@ -2974,6 +2979,21 @@ describe('quest battles: leaving the map and idle camps', () => {
     expect([w3.posture, w4.posture]).toEqual(['hunt', 'idle']);
   });
 
+  it('a calm enemy that sees a party member mid-move is alerted at once, and the move cannot be undone', () => {
+    const { battle, units } = camp(openMap(30, 9), [{ x: 0, y: 4 }], [{ x: 9, y: 4 }, { x: 16, y: 4 }]);
+    const [a, w1, w2] = units;
+    expect(w1.posture).toBe('idle');
+    const result = battle.move(a, { x: 3, y: 4 }); // 6 tiles from w1: within its Vision
+    expect(result.triggers.flatMap((t) => t.events)).toContainEqual({ type: 'alert', target: w1.uid, why: 'spotted' });
+    expect(w1.posture).toBe('hunt');
+    expect(w2.posture).toBe('idle'); // the shout comes at the start of the enemy's turn
+    expect(battle.canUndoMove(a)).toBe(false);
+    // Stepping back out of sight doesn't calm it down; it passes the word on as its turn starts.
+    battle.dash(a, { x: 0, y: 4 });
+    const events = battle.endPhase();
+    expect(events).toContainEqual({ type: 'alert', target: w2.uid, why: 'shout' });
+  });
+
   it('an idle enemy that gets hurt is alerted', () => {
     const { battle, units } = camp(openMap(30, 9), [{ x: 0, y: 4 }], [{ x: 20, y: 4 }]);
     expect(battle.lastSeen.enemy.size).toBe(0); // out of sight, the camp doesn't know the party is coming
@@ -3128,7 +3148,7 @@ describe('Explore: mapping the area, wandering groups', () => {
     }
     expect(battle.explored.size).toBeGreaterThan(before.size);
     expect(OBJECTIVES.explore.completion(battle)).toBeCloseTo(battle.explored.size / battle.explorable.size);
-    expect(OBJECTIVES.explore.status(battle)).toMatch(/^Explored \d+% · 90% needed$/);
+    expect(OBJECTIVES.explore.status(battle)).toMatch(/^Explored \d+% · 80% needed$/);
     // Undoing the move forgets what it mapped (no free scouting).
     Object.assign(h, { locked: false, undoBlock: undefined });
     battle.undoMove(h);

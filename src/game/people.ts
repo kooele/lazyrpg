@@ -123,16 +123,56 @@ export function randomName(sex: Sex, rng: Rng, avoid: ReadonlySet<string> = new 
   return pick(free.length ? free : NAMES[sex], rng);
 }
 
+/** "Company of the Oak": what the group calls itself, and the singular things it gathers under. */
+const PARTY_GROUP = ['Company', 'Order', 'Fellowship', 'Band', 'Brotherhood', 'Sisterhood', 'Circle', 'Guard', 'Free Company', 'Society'];
+const PARTY_EMBLEM = ['Oak', 'Lantern', 'Rose', 'Anvil', 'Crow', 'Dawn', 'Tide', 'Hearth', 'Star', 'Thorn', 'Gate', 'Bell', 'Flame',
+  'Stag', 'Moon', 'Road', 'Key', 'Wolf', 'Shield', 'Spire'];
+/** "The Wardens of Greywater": where a party says it hails from. */
+const PARTY_PLACE = ['Greywater', 'Ashford', 'the North Road', 'Highmoor', 'the Vale', 'Stonebridge', 'Redfern', 'the Marches',
+  'Dunholm', 'Briar Hill', 'the Old Wall', 'Saltmere', 'Elderwood', 'the Low Fields'];
+/** "The Stormbreakers": one word, a prefix and a doer. */
+const PARTY_PREFIX = ['Storm', 'Iron', 'Ash', 'Oath', 'Dawn', 'Night', 'Stone', 'Wolf', 'Frost', 'Fire', 'Shadow', 'Steel', 'Star', 'Thorn'];
+const PARTY_SUFFIX = ['breakers', 'walkers', 'hearts', 'blades', 'wardens', 'seekers', 'riders', 'binders', 'hammers', 'keepers', 'callers', 'brands'];
+/** "Last Light": short names that are just a phrase. */
+const PARTY_PHRASE = ['Last Light', 'Second Dawn', 'Long Road', 'Open Hand', 'Lucky Few', 'High Tide', 'Fair Wind', 'Broken Chain',
+  'Old Guard', 'Lost Cause', 'Bitter End', 'Good Hope', 'Northern Star', 'Burning Bridge'];
+/** Little words that don't make two names look alike. */
+const NAME_FILLER = new Set(['The', 'the', 'of', 'Company', 'Free']);
+
+/**
+ * A party name, in one of several shapes: "The Iron Wolves", "Company of the Oak", "The Wardens of Greywater",
+ * "The Stormbreakers", "Mira's Lanterns", "Last Light".
+ */
+function partyNameShape(rng: Rng): string {
+  const r = rng();
+  if (r < 0.35) return `The ${pick(PARTY_ADJ, rng)} ${pick(PARTY_NOUN, rng)}`;
+  if (r < 0.5) return `${pick(PARTY_GROUP, rng)} of the ${pick(PARTY_EMBLEM, rng)}`;
+  if (r < 0.62) return `The ${pick(PARTY_NOUN, rng)} of ${pick(PARTY_PLACE, rng)}`;
+  if (r < 0.76) {
+    const prefix = pick(PARTY_PREFIX, rng);
+    const suffix = pick(PARTY_SUFFIX.filter((s) => !s.startsWith(prefix.toLowerCase())), rng);
+    return `The ${prefix}${suffix}`;
+  }
+  if (r < 0.88) return `${pick(NAMES[rng() < 0.5 ? 'male' : 'female'], rng)}'s ${pick(PARTY_NOUN, rng)}`;
+  return pick(PARTY_PHRASE, rng);
+}
+
+/** The words that make a name what it is ("Mira's Lanterns": Mira, Lanterns). */
+const nameWords = (name: string) => name.replace(/'s\b/g, '').split(' ').filter((w) => !NAME_FILLER.has(w)).flatMap((w) => {
+  // A compound ("Stormbreakers") counts as its two halves, so "The Stormseekers" doesn't follow it.
+  const prefix = PARTY_PREFIX.find((p) => w.startsWith(p) && PARTY_SUFFIX.includes(w.slice(p.length)));
+  return prefix ? [prefix, w.slice(prefix.length)] : [w];
+});
+
 export function randomPartyName(rng: Rng, avoid: ReadonlySet<string> = new Set()): string {
   // Prefer words no other party uses yet ("The Wild Hawks" and "The Wild Spears" read like twins).
-  const used = new Set([...avoid].flatMap((n) => n.split(' ')));
+  const used = new Set([...avoid].flatMap(nameWords));
   for (let i = 0; i < 80; i++) {
-    const adj = pick(PARTY_ADJ, rng);
-    const noun = pick(PARTY_NOUN, rng);
-    if (!used.has(adj) && !used.has(noun)) return `The ${adj} ${noun}`;
+    const name = partyNameShape(rng);
+    if (!avoid.has(name) && !nameWords(name).some((w) => used.has(w))) return name;
   }
   for (let i = 0; i < 50; i++) {
-    const name = `The ${pick(PARTY_ADJ, rng)} ${pick(PARTY_NOUN, rng)}`;
+    const name = partyNameShape(rng);
     if (!avoid.has(name)) return name;
   }
   return `The ${pick(PARTY_ADJ, rng)} ${pick(PARTY_NOUN, rng)} ${randInt(2, 9, rng)}`;

@@ -927,7 +927,7 @@ export function forecastNight(state: GameState): NightForecast {
 }
 
 /**
- * What the party earns at the next End Day: odd jobs (oddJobsGold by level) and the Marketplace (the items at the top of
+ * What the party earns at the next End Day: odd jobs (oddJobsGold each) and the Marketplace (the items at the top of
  * the sale list that today's sellers will sell), with who earns it.
  */
 export function dayIncome(state: GameState): {

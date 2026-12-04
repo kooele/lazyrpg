@@ -347,7 +347,7 @@ describe('ranks and the leaderboard', () => {
     expect(objectiveOf(c).name).toBe('Collect Resources');
     const e = makeQuest('D', 1, makeRng(3), false, 'explore');
     expect(e.title).toMatch(/^Survey /);
-    expect(e.description).toContain('see 90% of the area');
+    expect(e.description).toContain('see 80% of the area');
     expect(objectiveOf(e).mapSize).toBe(GUILD.questTypes.explore.mapSize);
   });
 
@@ -390,7 +390,7 @@ describe('ranks and the leaderboard', () => {
     const { q, lines, extras } = run(1, 'left', 7);
     expect(s.questReport).toMatchObject({ success: true, share: 1 });
     expect(extras).toHaveLength(2);
-    const each = Math.max(1, Math.round(GUILD.questTypes.collect.extraValue * q.reward / 8));
+    const each = lootValue('material', q.foes![0], q.stage);
     for (const i of extras) expect(itemValue(i)).toBe(each);
     expect(lines.join('\n')).toContain(`Extras kept: ${resourceOf(q).item} ×2, materials worth ${2 * each} gold`);
     expect(run(0.8, 'left', 8).extras).toHaveLength(0);
@@ -821,8 +821,8 @@ describe('contracts', () => {
     const s = start();
     const cap = GUILD.residences.capacity;
     expect(cap).toBe(6);
-    expect([GUILD.inns.standard.pricePerPerson, GUILD.inns.highEnd.pricePerPerson, GUILD.inns.luxury.pricePerPerson]).toEqual([12, 24, 48]);
-    expect(FOOD_TIERS.map((t) => GUILD.food[t].pricePerPerson)).toEqual([3, 6, 12, 24]);
+    expect([GUILD.inns.standard.pricePerPerson, GUILD.inns.highEnd.pricePerPerson, GUILD.inns.luxury.pricePerPerson]).toEqual([8, 16, 32]);
+    expect(FOOD_TIERS.map((t) => GUILD.food[t].pricePerPerson)).toEqual([2, 4, 8, 16]);
     expect([GUILD.residences.outer.price, GUILD.residences.middle.price, GUILD.residences.inner.price]).toEqual([4000, 10000, 25000]);
     const main = mainCharacter(s);
     const slaves = Array.from({ length: cap }, (_, i) => {
@@ -838,7 +838,7 @@ describe('contracts', () => {
     expect(slaves.map((c) => lodgingOf(s, c))).toEqual(Array(cap).fill('stables'));
     expect(s.lodging).toEqual({});
     const stables = GUILD.lodging.stablesPerPerson;
-    expect(lodgingCost(s, 'city')).toBe(12 + slaves.length * stables);
+    expect(lodgingCost(s, 'city')).toBe(8 + slaves.length * stables);
     // Choosing someone's default clears it; anything else is stored, the stables included for an adventurer.
     expect(setLodging(s, main.id, 'stables')).toBeNull();
     expect(s.lodging[main.id]).toBe('stables');
@@ -847,7 +847,7 @@ describe('contracts', () => {
     // Each member pays for their own inn.
     setLodging(s, main.id, 'luxury');
     setLodging(s, slaves[0].id, 'standard');
-    expect(lodgingCost(s, 'city')).toBe(48 + 12 + (slaves.length - 1) * stables);
+    expect(lodgingCost(s, 'city')).toBe(32 + 8 + (slaves.length - 1) * stables);
     expect(lodgingCost(s, 'road')).toBe(0);
     // A residence: free, but only 6 residents, whatever its tier.
     s.residences = ['outer'];
@@ -855,13 +855,13 @@ describe('contracts', () => {
     expect(residents(s, 'outer')).toHaveLength(cap);
     expect(setLodging(s, main.id, 'outer')).toMatch(/full/);
     expect(setLodging(s, slaves[0].id, 'outer')).toBeNull(); // already living there
-    expect(lodgingCost(s, 'city')).toBe(48);
+    expect(lodgingCost(s, 'city')).toBe(32);
     // End Day charges each member's night, and saves keep where everyone lodges.
     s.gold = 1000;
     const before = s.gold;
     const food = foodCost(s);
     endDay(s, makeRng(1));
-    expect(s.gold).toBe(before - 48 - food);
+    expect(s.gold).toBe(before - 32 - food);
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
     expect(r.state.lodging).toEqual(s.lodging);
@@ -1101,7 +1101,7 @@ describe('contracts', () => {
     const train = trainingXp(c.level);
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(c.xp).toBe(xp + train);
-    expect(oddJobsGold(mainCharacter(s).level)).toBe(Math.round(trainingXp(mainCharacter(s).level) / 2));
+    expect(oddJobsGold(mainCharacter(s).level)).toBe(10);
     // The contract member lodges at the inn too (food & lodging is always included).
     expect(s.gold).toBe(1000 + oddJobsGold(mainCharacter(s).level) - 2 * GUILD.inns.standard.pricePerPerson - foodCost(s));
     // The main character goes on a quest: no odd jobs for them that day, but the contract member still trains.

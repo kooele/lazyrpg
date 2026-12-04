@@ -102,8 +102,6 @@ export interface CollectConfig {
   mapSize: number;
   /** Items on the map. */
   onMap: number;
-  /** An extra item's worth, as a share of the quest's full reward per item it needs. */
-  extraValue: number;
   resources: Record<string, ResourceDef>;
 }
 
@@ -193,7 +191,7 @@ export interface GuildConfig {
   /** Quest XP: each member gets a day of training XP plus an equal share of the pool (a x skulls^2 + b x skulls + c). */
   xp: { pool: { a: number; b: number; c: number } };
   /** trainingXp: XP for a day of training, perLevel x level + flat (see trainingXp()). */
-  schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; /** Odd Jobs pay this share of a day of training's XP (trainingXp), in gold. */ oddJobsShare: number; dayOffMorale: number; marketplaceItemsPerDay: number };
+  schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; /** Gold a day of Odd Jobs pays, at any level. */ oddJobsGold: number; dayOffMorale: number; marketplaceItemsPerDay: number };
   /** Price multiplier from talent: max(min, 1 + weight x (average growth rate - 1)). */
   /** Party Members (see guild.json partyMember). */
   partyMember: { relationshipBase: number; perDoubling: number; greedWeight: number; minGreed: number; fireRenownShare: number; fireRelationshipShare: number };
@@ -528,7 +526,6 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           return {
             mapSize: Math.round(num(c.mapSize, 'questTypes.collect.mapSize', 8, 60)),
             onMap: Math.round(num(c.onMap, 'questTypes.collect.onMap', 1, 30)),
-            extraValue: num(c.extraValue, 'questTypes.collect.extraValue', 0, 10),
             resources,
           };
         })(),
@@ -574,7 +571,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       pool: numbers(obj(d.xp, 'xp').pool, 'xp.pool', ['a', 'b', 'c']),
     },
     schedule: {
-      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp'>>(d.schedule, 'schedule', ['recoverMultiplier', 'oddJobsShare', 'dayOffMorale', 'marketplaceItemsPerDay']),
+      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp'>>(d.schedule, 'schedule', ['recoverMultiplier', 'oddJobsGold', 'dayOffMorale', 'marketplaceItemsPerDay']),
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
     },
     partyMember: (() => {
@@ -647,5 +644,5 @@ export const trainingXp = (level: number) => {
   return Math.round(perLevel * Math.max(1, level) + flat);
 };
 
-/** Gold for a day of Odd Jobs at `level`: schedule.oddJobsShare of a day of training's XP (11 at level 1). */
-export const oddJobsGold = (level: number) => Math.round(trainingXp(level) * GUILD.schedule.oddJobsShare);
+/** Gold for a day of Odd Jobs: schedule.oddJobsGold, the same at any level (`level` is kept for callers). */
+export const oddJobsGold = (_level?: number) => GUILD.schedule.oddJobsGold;
