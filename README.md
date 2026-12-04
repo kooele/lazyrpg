@@ -27,7 +27,7 @@ Time passes in days. **End Day** (the city's bottom bar) ends the day: everyone 
 
 **Inns** are otherwise just for **drinks** (a round for the whole party, once a day); more is coming there later.
 
-**Churches** (`churches` in `guild.json`, `src/game/church.ts`): **donate** for a **blessing** on the next quest, +X% to every battle stat of everyone who goes (Church: 20 gold for +2%, 60 for +4%, 120 for +6%; Central Church: 200 for +8%, 300 for +10%, 420 for +12%). One blessing at a time: a bigger donation replaces a smaller one, and it fades when the quest ends. Or pay for **healing**, Health restored at once (Church: +10 for 25 gold; Central Church: +20 for 100 gold); a healed member can't be healed again at either church for **7 days**.
+**Churches** (`churches` in `guild.json`, `src/game/church.ts`): **donate** for a **blessing** on the next quest, +X% to every battle stat of everyone who goes (Church: 20 gold for +2%, 60 for +4%, 120 for +6%; Central Church: 200 for +8%, 300 for +10%, 420 for +12%). One blessing at a time: a bigger donation replaces a smaller one, and it fades when the quest ends. Or pay for **healing**, Health restored at once (Church: +20 for 25 gold; Central Church: +40 for 100 gold); a healed member can't be healed again at either church for **7 days**.
 
 **Food** is paid every day (in the city and on the road) and set per member in **Manage Party** (`food` in `guild.json`):
 

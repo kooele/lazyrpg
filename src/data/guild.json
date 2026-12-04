@@ -149,12 +149,12 @@
     "church": {
       "name": "Church",
       "donations": [{ "gold": 20, "blessingPct": 2 }, { "gold": 60, "blessingPct": 4 }, { "gold": 120, "blessingPct": 6 }],
-      "heal": { "gold": 25, "health": 10 }
+      "heal": { "gold": 25, "health": 20 }
     },
     "central": {
       "name": "Central Church",
       "donations": [{ "gold": 200, "blessingPct": 8 }, { "gold": 300, "blessingPct": 10 }, { "gold": 420, "blessingPct": 12 }],
-      "heal": { "gold": 100, "health": 20 }
+      "heal": { "gold": 100, "health": 40 }
     }
   },
   "condition": {

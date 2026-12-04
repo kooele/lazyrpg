@@ -2017,15 +2017,16 @@ describe('churches', () => {
     expect(heal(s, 'church', main.id)).toMatch(/full Health/);
     main.health = 50;
     expect(heal(s, 'church', main.id)).toBeNull();
-    expect(healthOf(main)).toBe(60); // not multiplied by the Protagonist trait
+    expect(healthOf(main)).toBe(50 + GUILD.churches.church.heal.health); // not multiplied by the Protagonist trait
     expect(s.gold).toBe(1000 - GUILD.churches.church.heal.gold);
     expect(healCooldown(s, main)).toBe(GUILD.churches.healCooldownDays);
     expect(heal(s, 'central', main.id)).toMatch(/healed recently/);
     s.day += GUILD.churches.healCooldownDays - 1;
     expect(heal(s, 'central', main.id)).toMatch(/again in 1 day\./);
     s.day += 1;
+    main.health = 40;
     expect(heal(s, 'central', main.id)).toBeNull();
-    expect(healthOf(main)).toBe(80);
+    expect(healthOf(main)).toBe(40 + GUILD.churches.central.heal.health);
     main.health = 95;
     s.day += GUILD.churches.healCooldownDays;
     expect(heal(s, 'central', main.id)).toBeNull();
