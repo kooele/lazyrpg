@@ -10,8 +10,8 @@ import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, clearScene, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
 
 /** Name colour: materials grey, gear by quality. */
-const QUALITY_COLOR: Record<string, string> = { crude: '#a8adb8', common: COLORS.text, fine: '#6fdc8c', masterwork: '#e0b44c' };
-const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR[i.quality] ?? COLORS.text : '#a8adb8');
+const QUALITY_COLOR = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
+const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR(i.quality) : COLORS.grey);
 const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : 'Material');
 
 /**

@@ -40,7 +40,7 @@ export class MarketScene extends Phaser.Scene {
     const mood = idx >= 1.15 ? 'high' : idx <= 0.87 ? 'low' : 'usual';
     const next = nextShipmentDay(state.day + 1);
     text(this, 20, 96, `${state.market.slaves.length} for Sale · Prices ${Math.round(idx * 100)}% of Usual (${mood}) · Next Shipment Day ${next} · Party ${state.party.length}/${GUILD.maxRoster}`, {
-      fontSize: '12px', color: mood === 'high' ? '#e08a5a' : mood === 'low' ? '#6fdc8c' : COLORS.dim,
+      fontSize: '12px', color: mood === 'high' ? COLORS.warn : mood === 'low' ? COLORS.good : COLORS.dim,
     });
 
     panel(this, 16, 118, 560, HEIGHT - 134);

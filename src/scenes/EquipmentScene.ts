@@ -6,12 +6,11 @@ import { deriveStats } from '../game/character';
 import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, weaponOf } from '../game/gear';
 import { equipBlock, equipItem, equipOwn, itemName, keepsOwnGear, itemValue, sortedInventory, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
-import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberKind } from '../ui/hud';
+import { MEMBER_LABEL, memberColor, cityHeader, memberKind } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
 
-/** Name colour by quality: Crude grey, Common white, Fine green, Masterwork gold. */
-const QUALITY_COLOR: Record<string, string> = { crude: '#a8adb8', common: COLORS.text, fine: '#6fdc8c', masterwork: '#e0b44c' };
-const qualityColor = (q: string) => QUALITY_COLOR[q] ?? COLORS.text;
+/** Name color by quality: Crude grey, Common plain, Fine green, Masterwork gold. */
+const qualityColor = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
 
 /** The stash's tabs: everything, a gear kind, or loot (materials, trophies and crystals). */
 type StashFilter = 'all' | 'weapon' | 'armor' | 'loot';
@@ -23,10 +22,10 @@ const FILTERS: { id: StashFilter; name: string }[] = [
 ];
 
 /** Name colour and tag of each kind of loot. */
-const LOOT_LOOK: Record<LootItem['kind'], { color: string; tag: string; what: string }> = {
-  material: { color: '#a8adb8', tag: 'Material', what: 'Material: sell it at the marketplace.' },
-  trophy: { color: COLORS.gold, tag: 'Trophy', what: 'Trophy: turn it in at the city gate for its value.' },
-  crystal: { color: '#b48cf0', tag: 'Crystal', what: 'Crystal: use it on a member for XP.' },
+const LOOT_LOOK: Record<LootItem['kind'], { color: () => string; tag: string; what: string }> = {
+  material: { color: () => COLORS.grey, tag: 'Material', what: 'Material: sell it at the marketplace.' },
+  trophy: { color: () => COLORS.gold, tag: 'Trophy', what: 'Trophy: turn it in at the city gate for its value.' },
+  crystal: { color: () => COLORS.purple, tag: 'Crystal', what: 'Crystal: use it on a member for XP.' },
 };
 
 /** What a piece is: "Bow · Range 6" for weapons, "Body Armor" for armor. */
@@ -107,7 +106,7 @@ export class EquipmentScene extends Phaser.Scene {
       make: () => {
         const row = this.add.container(0, 0);
         const sel = m.id === this.selected;
-        const bg = this.add.rectangle(0, 0, 200, 58, sel ? COLORS.accent : COLORS.panelLight, sel ? 0.35 : 0.5).setOrigin(0);
+        const bg = this.add.rectangle(0, 0, 200, 58, sel ? COLORS.selected : COLORS.panelLight, sel ? 1 : 0.5).setOrigin(0);
         bg.setInteractive({ useHandCursor: true }).on('pointerup', () => {
           this.selected = m.id;
           this.render();
@@ -115,7 +114,7 @@ export class EquipmentScene extends Phaser.Scene {
         row.add(bg);
         row.add(figure(this, 22, 54, 50, m.appearance, figureKit(m), { base: false }));
         row.add(text(this, 46, 4, m.name, { fontSize: '14px' }));
-        row.add(text(this, 196, 6, MEMBER_LABEL[memberKind(m)], { fontSize: '10px', color: MEMBER_COLOR[memberKind(m)] }).setOrigin(1, 0));
+        row.add(text(this, 196, 6, MEMBER_LABEL[memberKind(m)], { fontSize: '10px', color: memberColor(memberKind(m)) }).setOrigin(1, 0));
         row.add(text(this, 46, 23, weaponName(m), { fontSize: '11px', color: qualityColor(m.weapon?.quality ?? 'crude') }));
         row.add(text(this, 46, 38, armorName(m), { fontSize: '11px', color: qualityColor(m.armor?.quality ?? 'crude') }));
         return row;
@@ -227,7 +226,7 @@ export class EquipmentScene extends Phaser.Scene {
     const bg = this.add.rectangle(0, 0, 330, 44, COLORS.panelLight, 0.35).setOrigin(0).setInteractive();
     bg.on('pointerover', () => this.tip.show(tip)).on('pointerout', () => this.tip.hide());
     row.add(bg);
-    row.add(text(this, 10, 5, `${item.name}${count > 1 ? `  ×${count}` : ''}`, { fontSize: '14px', color: look.color }));
+    row.add(text(this, 10, 5, `${item.name}${count > 1 ? `  ×${count}` : ''}`, { fontSize: '14px', color: look.color() }));
     row.add(text(this, 10, 25, `${look.tag} · ${item.value}${crystal ? ' XP' : 'g'}${count > 1 ? ' each' : ''}`, { fontSize: '11px', color: COLORS.dim }));
     if (crystal) {
       const use = (n: number) => {

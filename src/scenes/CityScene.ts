@@ -10,7 +10,7 @@ import { isInjured, moraleOf } from '../game/condition';
 import { isBonded, relationshipOf, registrationFee, slaveTax } from '../game/contracts';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
+import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
 
@@ -123,7 +123,7 @@ export class CityScene extends Phaser.Scene {
     const places = PLACES[this.district];
     for (const p of places) this.pin(p, ...toMap(...p.at));
     this.tip = text(this, MX + 8, MY + MH - 30, 'Click a location.', {
-      fontSize: '13px', color: COLORS.text, backgroundColor: '#000000b0', padding: { x: 8, y: 4 }, wordWrap: { width: MW - 40 },
+      fontSize: '13px', color: '#f4ecd8', backgroundColor: '#000000b0', padding: { x: 8, y: 4 }, wordWrap: { width: MW - 40 },
     }).setDepth(10);
 
     // Every location in the district as a button too (greyed out until it opens).
@@ -144,7 +144,7 @@ export class CityScene extends Phaser.Scene {
       text(this, RX + 12, 170, `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
       const block = departBlock(state);
       button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : state.lastQuestDay === state.day ? 'Back from a Quest Today: Rest First' : 'No Adventurers in the Lineup', () => this.depart(), {
-        fill: 0x4a2a22, fontSize: 14, enabled: !block,
+        fill: COLORS.fillDanger, fontSize: 14, enabled: !block,
       });
     } else {
       const done = state.lastQuestDay === state.day;
@@ -164,7 +164,7 @@ export class CityScene extends Phaser.Scene {
     // ---- bottom ---------------------------------------------------------------------------------
     // Bottom edge level with the right panels' (HEIGHT - 16).
     button(this, LX, HEIGHT - 60, half, 44, 'Manage Party', () => this.scene.start('Party'), { fontSize: 16 });
-    button(this, LX + half + GAP, HEIGHT - 60, half, 44, `End Day (${forecastNight(requireState()).total} gold)`, () => this.endDay(), { fontSize: 16, fill: 0x2a3348 });
+    button(this, LX + half + GAP, HEIGHT - 60, half, 44, `End Day (${forecastNight(requireState()).total} gold)`, () => this.endDay(), { fontSize: 16, fill: COLORS.fillCool });
 
     // Back from a quest: its report first, then prisoners and trophies at the gate.
     if (state.questReport) this.questReport();
@@ -180,7 +180,7 @@ export class CityScene extends Phaser.Scene {
     const r = state.questReport!;
     const obj = OBJECTIVES[r.type];
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.7).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     const X = WIDTH / 2 - 330;
     layer.add(panel(this, X, 40, 660, HEIGHT - 80));
     layer.add(text(this, WIDTH / 2, 54, `Quest Report: ${r.title}`, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: 620 }, align: 'center' }).setOrigin(0.5, 0));
@@ -195,8 +195,8 @@ export class CityScene extends Phaser.Scene {
     layer.add(text(this, bx + bw, 118, `(${pct(GUILD.questTypes.failBelow * obj.fullAt)} to pass, ${pct(obj.fullAt)} pays in full)`, { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
     const bar = this.add.graphics();
     bar.fillStyle(COLORS.panelLight, 1).fillRect(bx, by, bw, 14);
-    bar.fillStyle(r.success ? 0x6fdc8c : 0xff6b6b, 1).fillRect(bx, by, bw * r.completion, 14);
-    for (const mark of [GUILD.questTypes.failBelow * obj.fullAt, obj.fullAt]) bar.fillStyle(0xf4ecd8, 1).fillRect(bx + bw * mark - 1, by - 3, 2, 20);
+    bar.fillStyle(hex(r.success ? COLORS.good : COLORS.bad), 1).fillRect(bx, by, bw * r.completion, 14);
+    for (const mark of [GUILD.questTypes.failBelow * obj.fullAt, obj.fullAt]) bar.fillStyle(hex(COLORS.text), 1).fillRect(bx + bw * mark - 1, by - 3, 2, 20);
     layer.add(bar);
     const renown = Math.round(r.renown);
     layer.add(text(this, bx, 164, `Reward: ${r.gold} of ${r.fullGold} Gold    Renown: ${renown >= 0 ? '+' : ''}${renown} (of ${Math.round(r.fullRenown)})`, { fontSize: '15px', color: COLORS.gold }));
@@ -222,7 +222,7 @@ export class CityScene extends Phaser.Scene {
     const state = requireState();
     const full = state.party.length >= GUILD.maxRoster;
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.7).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     const X = WIDTH / 2 - 330;
     const hasPrisoners = state.prisoners.length > 0;
     const loot = trophies(state);
@@ -231,7 +231,7 @@ export class CityScene extends Phaser.Scene {
       const box = panel(this, X, 220, 660, 100);
       layer.add(box);
       layer.add(text(this, WIDTH / 2, 234, 'City Gate: Turn In Your Trophies', { fontSize: '22px', color: COLORS.gold }).setOrigin(0.5, 0));
-      box.setSize(660, 64 + this.trophyBlock(layer, X + 20, 272));
+      resizePanel(box, 660, 64 + this.trophyBlock(layer, X + 20, 272));
       return;
     }
     layer.add(panel(this, X, 40, 660, HEIGHT - 80));
@@ -299,7 +299,7 @@ export class CityScene extends Phaser.Scene {
       markDirty();
       this.render();
       toast(this, `Trophies turned in: ${gold} gold.`);
-    }, { fontSize: 13, fill: 0x2c4a2f }));
+    }, { fontSize: 13, fill: COLORS.fillGo }));
     return Math.max(48, t.height + 12);
   }
 
@@ -313,7 +313,7 @@ export class CityScene extends Phaser.Scene {
       ['Main Menu', () => this.scene.start('MainMenu')],
     ];
     const layer = this.add.container(0, 0).setDepth(900);
-    const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.35).setOrigin(0).setInteractive();
+    const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha * 0.6).setOrigin(0).setInteractive();
     shade.on('pointerup', () => layer.destroy());
     layer.add([shade, panel(this, 12, 58, 200, items.length * 44 + 12)]);
     items.forEach(([label, go], i) => layer.add(button(this, 18, 64 + i * 44, 188, 38, label, () => {
@@ -336,7 +336,7 @@ export class CityScene extends Phaser.Scene {
     const state = requireState();
     const short = f.shortfall > 0;
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.7).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     const W = 560;
     const X = WIDTH / 2 - W / 2;
     const tabs = tabParts(state);
@@ -383,7 +383,7 @@ export class CityScene extends Phaser.Scene {
     layer.add(button(this, X + 24 + (bw + 12) * 2, by, bw, 46, short ? 'End Day Anyway' : 'End Day', () => {
       layer.destroy();
       this.runEndDay();
-    }, { fontSize: 15, fill: short ? 0x4a2a22 : 0x2a3348 }));
+    }, { fontSize: 15, fill: short ? COLORS.fillDanger : COLORS.fillCool }));
   }
 
   private runEndDay(): void {
@@ -404,7 +404,7 @@ export class CityScene extends Phaser.Scene {
   private daySummary(gold: number, before: { id: string; name: string; morale: number; rel?: number }[], msgs: string[]): void {
     const state = requireState();
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.7).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     const W = 600;
     const X = WIDTH / 2 - W / 2;
     layer.add(panel(this, X, 40, W, HEIGHT - 80));
@@ -520,7 +520,7 @@ export class CityScene extends Phaser.Scene {
     const X = WIDTH / 2 - W / 2;
     const Y = HEIGHT / 2 - H / 2;
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.6).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     layer.add(panel(this, X, Y, W, H));
     layer.add(text(this, WIDTH / 2, Y + 18, `Set Out: ${title}?`, { fontSize: '18px', color: COLORS.gold, align: 'center', wordWrap: { width: W - 40 } }).setOrigin(0.5, 0));
     const left = WIDTH / 2 - (MAX_PARTY_SIZE * (SW + GAP) - GAP) / 2;
@@ -528,7 +528,7 @@ export class CityScene extends Phaser.Scene {
     for (let i = 0; i < MAX_PARTY_SIZE; i++) {
       const x = left + i * (SW + GAP);
       const c = members[i];
-      layer.add(this.add.rectangle(x, top, SW, SH, c ? COLORS.panelLight : 0x0b0d14, c ? 0.7 : 0.6).setOrigin(0).setStrokeStyle(2, COLORS.border));
+      layer.add(this.add.rectangle(x, top, SW, SH, c ? COLORS.panelLight : COLORS.panelDeep, c ? 0.7 : 0.6).setOrigin(0).setStrokeStyle(2, COLORS.border));
       layer.add(text(this, x + 4, top + 2, `${i + 1}`, { fontSize: '11px', color: c ? COLORS.gold : COLORS.dim }));
       if (!c) {
         layer.add(text(this, x + SW / 2, top + SH / 2, 'Empty', { fontSize: '11px', color: COLORS.dim }).setOrigin(0.5));

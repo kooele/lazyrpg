@@ -66,7 +66,3 @@ export function overallTalentLabel(c: Pick<Character, 'talents'>, cfg: StatConfi
   return `${g}${diff > 0 ? '+' : '-'}`;
 }
 
-/** Text color for a grade. */
-export const TALENT_COLORS: Record<Talent, string> = {
-  S: '#ff9f43', A: '#e0b44c', B: '#6fdc8c', C: '#f4ecd8', D: '#9aa3bd', F: '#ff6b6b',
-};

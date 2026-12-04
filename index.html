@@ -5,19 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>L RPG</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #0e1018; overflow: hidden; }
+      /* Colors follow the theme (src/ui/theme.ts): applyTheme sets these variables. */
+      html, body { margin: 0; height: 100%; background: var(--bg, #dcc697); overflow: hidden; }
       #game { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
       input.name-input {
-        margin: 0; font-family: 'Trebuchet MS', sans-serif;
-        color: #f4ecd8; background: #1b2033; border: 2px solid #4b5578; border-style: solid; outline: none;
+        margin: 0; font-family: "EB Garamond", Georgia, serif;
+        color: var(--text); background: var(--input-bg); border: 2px solid var(--input-border); border-style: solid; outline: none;
       }
-      input.name-input:focus { border-color: #e0b44c; }
+      input.name-input:focus { border-color: var(--focus); }
       div.overlay-text {
         margin: 0; padding: 0; overflow-y: auto; white-space: pre-wrap; overflow-wrap: break-word;
-        font-family: "Trebuchet MS", "Segoe UI", sans-serif; color: #f4ecd8;
+        font-family: "EB Garamond", Georgia, serif; color: var(--text);
         user-select: text; -webkit-user-select: text; cursor: text;
       }
-      div.overlay-text::selection { background: #e0b44c; color: #1a1410; }
+      div.overlay-text::selection { background: var(--select-bg); color: var(--select-text); }
     </style>
   </head>
   <body>

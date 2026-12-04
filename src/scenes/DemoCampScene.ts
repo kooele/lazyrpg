@@ -4,7 +4,7 @@ import { SKILLS } from '../data/content';
 import type { Character } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
 import { DEMO_LEVELS, DEMO_PARTY_SIZE, MOB_MULTIPLIER, autoMultiplier, newDemo, partyChanged, requireDemo, setDemoLevel } from '../game/demo';
-import { COLORS, HEIGHT, WIDTH, button, confirmDialog, figure, fittedList, panel, talentTag, text, setupCamera, clearScene } from '../ui/widgets';
+import { COLORS, hex, HEIGHT, WIDTH, button, confirmDialog, figure, fittedList, panel, talentTag, text, setupCamera, clearScene } from '../ui/widgets';
 import { figureKit, weaponName, weaponOf } from '../game/gear';
 
 /** Quick Battle (demo) camp: recruit, customize and dismiss up to 4 Adventurers, pick their level, then fight. */
@@ -53,13 +53,13 @@ export class DemoCampScene extends Phaser.Scene {
     text(this, x - 12, y - 8, 'Enemies', { color: COLORS.dim, fontSize: '13px' }).setOrigin(1, 0.5);
     text(this, x - 12, y + 8, `${d.mobMultiplier}x`, { color: d.mobMultiplier > autoMultiplier(d) ? COLORS.bad : COLORS.text, fontSize: '15px', fontStyle: 'bold' }).setOrigin(1, 0.5);
     const g = this.add.graphics();
-    g.fillStyle(0x0b0d14).fillRect(x, y - 3, w, 6);
-    g.fillStyle(0xc0392b).fillRect(x, y - 3, pos(d.mobMultiplier) - x, 6);
+    g.fillStyle(COLORS.barTrack).fillRect(x, y - 3, w, 6);
+    g.fillStyle(hex(COLORS.bad)).fillRect(x, y - 3, pos(d.mobMultiplier) - x, 6);
     for (let v: number = min; v <= max + 1e-9; v += step) {
-      g.fillStyle(Number.isInteger(v) ? 0x9aa3bd : 0x3a4566).fillRect(pos(v) - 1, y + 6, 2, Number.isInteger(v) ? 6 : 3);
+      g.fillStyle(Number.isInteger(v) ? hex(COLORS.dim) : COLORS.borderInner).fillRect(pos(v) - 1, y + 6, 2, Number.isInteger(v) ? 6 : 3);
       if (Number.isInteger(v)) text(this, pos(v), y + 13, `${v}x`, { color: COLORS.dim, fontSize: '10px' }).setOrigin(0.5, 0);
     }
-    this.add.circle(pos(d.mobMultiplier), y, 9, 0xe0b44c).setStrokeStyle(2, 0x0b0d14);
+    this.add.circle(pos(d.mobMultiplier), y, 9, hex(COLORS.gold)).setStrokeStyle(2, COLORS.border);
     // A generous hit area so the slider is easy to grab.
     const hit = this.add.rectangle(x - 10, y - 14, w + 20, 28, 0xffffff, 0).setOrigin(0).setInteractive({ useHandCursor: true });
     hit.on('pointerdown', (p: Phaser.Input.Pointer) => {
@@ -97,7 +97,7 @@ export class DemoCampScene extends Phaser.Scene {
       const c = party[i];
       if (c) this.card(c, x, y);
       else {
-        panel(this, x, y, 216, 440, 0x131726);
+        panel(this, x, y, 216, 440, COLORS.header);
         // Only the first empty slot recruits (the party fills left to right).
         if (i === party.length) button(this, x + 28, y + 196, 160, 48, '+ Recruit', () => this.scene.start('CharacterCreator', { mode: 'demo' }), { fontSize: 18 });
       }
@@ -109,7 +109,7 @@ export class DemoCampScene extends Phaser.Scene {
       this.render();
     }, 'Restart'));
     button(this, WIDTH - 324, HEIGHT - 84, 300, 56, `Start Battle — Level ${d.level}`, () => this.scene.start('Battle', { demo: true }), {
-      enabled: party.length > 0, fill: 0x4a2a22, fontSize: 18,
+      enabled: party.length > 0, fill: COLORS.fillDanger, fontSize: 18,
     });
     if (party.length === 0) {
       text(this, WIDTH - 174, HEIGHT - 20, 'Recruit at least one hero.', { color: COLORS.dim, fontSize: '13px' }).setOrigin(0.5);

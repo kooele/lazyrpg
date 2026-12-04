@@ -49,7 +49,7 @@ export class MainMenuScene extends Phaser.Scene {
 
   private drawBackdrop(): void {
     const g = this.add.graphics();
-    g.lineStyle(1, 0x1d2338, 1);
+    g.lineStyle(1, COLORS.bgLine, 1);
     for (let x = 0; x <= WIDTH; x += 48) g.lineBetween(x, 0, x, HEIGHT);
     for (let y = 0; y <= HEIGHT; y += 48) g.lineBetween(0, y, WIDTH, y);
     // A little standoff: two adventurers facing two bandits.

@@ -17,7 +17,7 @@ import { markDirty, requireState, session } from '../game/session';
 import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
 import { skillShape, type ReachContext } from '../game/reach';
-import { TALENT_COLORS, growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
+import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
 import { figureKit, gear, gearBase, gearModifier, gearTooltip, weaponName, weaponOf } from '../game/gear';
 
 interface CreatorData {
@@ -104,7 +104,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (!this.canReroll || !talentStats().includes(k)) return;
     const g = talentOf(this.draft, k);
     const arrow = (ax: number, label: string, delta: number, enabled: boolean) => {
-      const t = text(this, ax, y - 1, label, { fontSize: `${size + 2}px`, color: enabled ? COLORS.gold : '#3a4058', fontStyle: 'bold' }).setOrigin(0.5, 0);
+      const t = text(this, ax, y - 1, label, { fontSize: `${size + 2}px`, color: enabled ? COLORS.gold : COLORS.faint, fontStyle: 'bold' }).setOrigin(0.5, 0);
       if (enabled) {
         t.setInteractive({ useHandCursor: true });
         t.on('pointerup', () => this.stepTalent(k, delta));
@@ -143,7 +143,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private grade(L: Phaser.GameObjects.Container, k: StatKey, x: number, y: number, size: number): void {
     if (!talentStats().includes(k)) return;
     const g = talentOf(this.draft, k);
-    L.add(text(this, x, y, g, { fontSize: `${size}px`, color: TALENT_COLORS[g], fontStyle: 'bold' }).setOrigin(0.5, 0));
+    L.add(text(this, x, y, g, { fontSize: `${size}px`, color: COLORS.talent[g], fontStyle: 'bold' }).setOrigin(0.5, 0));
   }
 
   private hoverTip(info: () => string) {
@@ -195,7 +195,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
   }
 
   create(): void {
-    setupCamera(this, 0x111522);
+    setupCamera(this);
     this.skillList = null;
     this.tabList = null;
     this.tabScroll = {};
@@ -283,7 +283,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
     // ---- Bottom buttons -------------------------------------------------------------
     L.add(button(this, 330, 560, 290, 50, 'Cancel', () => this.leave()));
-    L.add(button(this, 636, 560, 300, 50, this.mode === 'main' ? `Begin in ${GUILD.city}` : this.mode === 'demo' ? 'Recruit' : 'Save Changes', () => this.confirm(), { fill: 0x2c4a2f, fontSize: 18 }));
+    L.add(button(this, 636, 560, 300, 50, this.mode === 'main' ? `Begin in ${GUILD.city}` : this.mode === 'demo' ? 'Recruit' : 'Save Changes', () => this.confirm(), { fill: COLORS.fillGo, fontSize: 18 }));
   }
 
   // ---- Customize page: name, look, preview, stats ------------------------------------------
@@ -343,7 +343,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const d = this.draft;
     L.add(panel(this, x, y, w, h));
     L.add(text(this, x + 12, y + 8, 'Stats', { color: COLORS.dim, fontSize: '14px' }));
-    if (withTalent) L.add(text(this, x + w - 12, y + 8, `Talent ${overallTalentLabel(d)}`, { color: TALENT_COLORS[overallTalent(d)], fontSize: '14px' }).setOrigin(1, 0));
+    if (withTalent) L.add(text(this, x + w - 12, y + 8, `Talent ${overallTalentLabel(d)}`, { color: COLORS.talent[overallTalent(d)], fontSize: '14px' }).setOrigin(1, 0));
     let top = y + 34;
     if (withTalent && this.canReroll) {
       L.add(button(this, x + 12, top, 110, 24, 'Reroll Talent', () => this.reroll(), {
@@ -590,7 +590,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     };
     const label = (y: number, t: string) => L.add(text(this, 24, y + 3, t, { color: COLORS.dim, fontSize: '13px' }));
     const swatch = (x: number, y: number, w: number, h: number, color: string, selected: boolean, info: string, onPick: () => void) => {
-      const r = this.add.rectangle(x, y, w, h, hex(color)).setOrigin(0).setStrokeStyle(3, selected ? 0xffffff : 0x222222);
+      const r = this.add.rectangle(x, y, w, h, hex(color)).setOrigin(0).setStrokeStyle(3, selected ? COLORS.accent : COLORS.border);
       this.tip(r, () => info).on('pointerup', onPick);
       r.input!.cursor = 'pointer';
       L.add(r);

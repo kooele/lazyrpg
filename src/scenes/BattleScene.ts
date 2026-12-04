@@ -922,14 +922,14 @@ export class BattleScene extends Phaser.Scene {
     const mine = b.phase === 'player';
     this.topBar.add(text(this, MAP_X, 8, `Round ${b.round}`, { color: COLORS.dim, fontSize: '13px' }));
     this.topBar.add(text(this, MAP_X, 22, mine ? 'YOUR TURN' : 'ENEMY TURN', {
-      fontSize: '22px', fontStyle: 'bold', color: mine ? '#8ecbff' : COLORS.bad,
+      fontSize: '22px', fontStyle: 'bold', color: mine ? COLORS.info : COLORS.bad,
     }));
     if (this.objective) this.topBar.add(text(this, MAP_X, 51, this.objective.status(b, this.quest ?? undefined), { fontSize: '12px', color: objectiveMet(this.objective, b) ? COLORS.good : COLORS.gold }));
     const heroes = b.living('player');
     heroes.forEach((u, i) => {
       const x = MAP_X + 190 + i * 52;
       const ready = mine && !u.acted && u.ap > 0;
-      if (u.uid === this.selectedUid) this.topBar.add(this.add.rectangle(x, 36, 44, 56, 0xffd166, 0.18).setStrokeStyle(2, 0xffd166));
+      if (u.uid === this.selectedUid) this.topBar.add(this.add.rectangle(x, 36, 44, 56, COLORS.selected, 0.5).setStrokeStyle(2, COLORS.accent));
       this.topBar.add(figure(this, x, 58, 46, u.character.appearance, this.unitKit(u)).setAlpha(ready ? 1 : 0.35));
       const hit = this.add.zone(x, 36, 44, 56).setInteractive({ useHandCursor: true });
       hit.on('pointerup', () => this.selectUnit(u));
@@ -999,7 +999,7 @@ export class BattleScene extends Phaser.Scene {
       const opp = b.opponentOf(u);
       if (opp) {
         S.add(button(this, SIDE_X, y, 116, 30, 'Disengage', () => void this.disengageUnit(), {
-          enabled: canAct, fontSize: 14, fill: 0x4a3418,
+          enabled: canAct, fontSize: 14, fill: COLORS.fillAmber,
           onHover: () => {
             const dmg = b.previewHits(opp, b.basicAttack(opp), u).reduce((a, c) => a + c, 0);
             this.showInfo(`Break away from ${opp.character.name}. They get a free ${b.basicAttack(opp).name} (~${dmg} dmg). You can then move and act normally.`);
@@ -1007,7 +1007,7 @@ export class BattleScene extends Phaser.Scene {
         }));
       } else if (this.plan) {
         S.add(button(this, SIDE_X, y, 116, 30, 'Confirm Move', () => void this.confirmMove(), {
-          enabled: interactive, fontSize: 14, fill: 0x1f4a2a, selected: true,
+          enabled: interactive, fontSize: 14, fill: COLORS.fillGo, selected: true,
           onHover: () => this.showInfo('Make the planned move (or click the tile again, or press Enter). Until then nothing happens and nothing new is revealed. Right-click / Esc cancels it.'),
         }));
       } else {
@@ -1024,7 +1024,7 @@ export class BattleScene extends Phaser.Scene {
     const endX = u && u.team === 'player' ? SIDE_X + 124 : SIDE_X;
     const endW = u && u.team === 'player' ? 116 : SIDE_W;
     S.add(button(this, endX, y, endW, 30, 'End Turn', () => this.endPlayerPhase(), {
-      enabled: interactive, fill: 0x4a2a22, fontSize: 14, selected: interactive && b.readyUnits().length === 0,
+      enabled: interactive, fill: COLORS.fillDanger, fontSize: 14, selected: interactive && b.readyUnits().length === 0,
       onHover: () => this.showInfo('End your turn. Units that have not acted give up their action, and the enemy moves next.'),
     }));
   }
@@ -1065,13 +1065,13 @@ export class BattleScene extends Phaser.Scene {
       // A toggle that's on (Arcane Weapon) stays highlighted.
       const toggledOn = !!(u && s?.toggleStatus && b.isToggledOn(u, s.toggleStatus));
       const selected = !!(id && this.mode === 'target' && this.action?.id === id) || toggledOn;
-      const bg = this.add.rectangle(x, y, SLOT_W, SLOT_H, selected ? 0x4a3d1c : s ? (usable ? COLORS.panelLight : 0x161a28) : 0x10131d)
-        .setOrigin(0).setStrokeStyle(2, selected ? COLORS.accent : usable ? COLORS.border : 0x262c40);
+      const bg = this.add.rectangle(x, y, SLOT_W, SLOT_H, selected ? COLORS.selected : s ? (usable ? COLORS.panelLight : COLORS.panelDeep) : COLORS.panelDeep)
+        .setOrigin(0).setStrokeStyle(2, selected ? COLORS.accent : usable ? COLORS.border : COLORS.borderInner);
       B.add(bg);
       B.add(text(this, x + 4, y + 2, String((i + 1) % 10), { fontSize: '11px', color: COLORS.gold }));
       if (s && u) {
         B.add(text(this, x + SLOT_W / 2, y + 30, s.name, {
-          fontSize: '11px', color: usable ? COLORS.text : '#5d6480', align: 'center', wordWrap: { width: SLOT_W - 6 },
+          fontSize: '11px', color: usable ? COLORS.text : COLORS.faint, align: 'center', wordWrap: { width: SLOT_W - 6 },
         }).setOrigin(0.5));
         // AP along the bottom ("Ends Turn" for turn-ending skills), mana at the top between the hotkey and the cooldown.
         // What it costs this unit now (Quick Cast and In the Zone lower it).
@@ -1165,7 +1165,7 @@ export class BattleScene extends Phaser.Scene {
       const u = this.barUnit;
       const id = u ? skillBarLayout(u.character)[d.from] : null;
       d.ghost = text(this, 0, 0, id ? SKILLS[id].name : '', {
-        fontSize: '12px', backgroundColor: '#4a3d1c', padding: { x: 6, y: 4 },
+        fontSize: '12px', backgroundColor: `#${COLORS.selected.toString(16).padStart(6, '0')}`, padding: { x: 6, y: 4 },
       }).setDepth(1000).setOrigin(0.5);
     }
     if (!d.dragging || !d.ghost) return;
@@ -2374,7 +2374,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.65).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     layer.add(panel(this, WIDTH / 2 - 300, 60, 600, 520));
     layer.add(text(this, WIDTH / 2, 100, title, {
       fontSize: '36px', color: win ? COLORS.gold : COLORS.bad,
