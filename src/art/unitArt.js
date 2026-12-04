@@ -528,16 +528,17 @@ export function figureSvg(id, model, weapon, scale = 1) {
       } else {
         const E = EYE_SHAPES[F.eyes] ?? EYE_SHAPES.almond;
         const w = E.w * H * eyeScale;
-        const h = E.h * H * eyeScale * (female ? 1.25 : 1.12);
+        const h = E.h * H * eyeScale * (female ? 1.25 : 0.92);
         // A soft trapezoid, as in anime eyes: a long, flat upper lid, an outer corner that slants down to a
         // shorter, flatter lower lid, and a slanted inner corner. u runs outward (x w), v down (x h).
         // A heavy lid (E.lid) lowers the upper lid instead of covering the eye.
         const lid = 1 - (E.lid ?? 0);
         const P2 = ([u, v]) => [x + s * u * w, ey + v * h];
         const inner = P2([-1, E.inn]);
-        const outer = P2([1, E.out * lid + (1 - lid) * 0.1]);
-        const top = [P2([-0.7, E.t1 * lid]), P2([0.74, E.t2 * lid])];
-        const bot = [P2([0.5, E.b2]), P2([-0.55, E.b1])];
+        // Men's eyes are boxier: the lids run further toward the corners and the outer corner slants less.
+        const outer = P2([1, (E.out * (female ? 1 : 0.7)) * lid + (1 - lid) * 0.1]);
+        const top = female ? [P2([-0.7, E.t1 * lid]), P2([0.74, E.t2 * lid])] : [P2([-0.8, E.t1 * lid]), P2([0.84, E.t2 * lid])];
+        const bot = female ? [P2([0.5, E.b2]), P2([-0.55, E.b1])] : [P2([0.66, E.b2]), P2([-0.7, E.b1])];
         const ring = [inner, top[0], top[1], outer, bot[0], bot[1]];
         const at2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
         const round = (pts, t, closed) => {
@@ -555,7 +556,8 @@ export function figureSvg(id, model, weapon, scale = 1) {
           }
           return closed ? `${d} Z` : d;
         };
-        const shapeD = round(ring, 0.42, true);
+        const corner0 = female ? 0.42 : 0.3;
+        const shapeD = round(ring, corner0, true);
         const topY = Math.min(top[0][1], top[1][1]);
         const id = `e${s < 0 ? 'l' : 'r'}`;
         const ix = x + (F.look ?? 0) * w;
@@ -567,7 +569,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
         face.push(`<g clip-path="url(#${id})">${ell(ix, iy, rx, ry, P.eyes)}${ell(ix, iy - ry * 0.55, rx, ry * 0.6, dark(P.eyes, 0.45), 'opacity="0.55"')}${ell(ix, iy + ry * 0.05, rx * 0.38, ry * 0.45, '#1e1618')}${ell(ix, iy + ry * 0.55, rx * 0.6, ry * 0.3, light(P.eyes, 0.35), 'opacity="0.6"')}${circle(ix - rx * 0.4, iy - ry * 0.35, rx * 0.3, '#ffffff')}${circle(ix + rx * 0.35, iy + ry * 0.35, rx * 0.12, '#ffffff', 'opacity="0.85"')}${path(`M${pt(x - w * 1.3, ey - h * 3)} L${pt(x + w * 1.3, ey - h * 3)} L${pt(x + w * 1.3, topY + h * 0.7)} L${pt(x - w * 1.3, topY + h * 0.7)} Z`, dark(P.skin, 0.35), 'opacity="0.22"')}</g>`);
         const lidW = female ? 0.011 : 0.016;
         // Upper lash line along the lid, and a faint short lower one at the outer side.
-        ln(round([at2(inner, top[0], 0.55), top[0], top[1], outer], 0.42, false), female ? mix(lidInk, P.eyes, 0.25) : lidInk, lidW);
+        ln(round([at2(inner, top[0], 0.55), top[0], top[1], outer], corner0, false), female ? mix(lidInk, P.eyes, 0.25) : lidInk, lidW);
         ln(`M${pt(...at2(bot[0], outer, 0.25))} Q${pt(...bot[0])} ${pt(...at2(bot[0], bot[1], 0.45))}`, lidInk, lidW * 0.6, 'opacity="0.4"');
         if (E.lid) ln(`M${pt(...P2([-0.7, -1.05]))} Q${pt(...P2([0, -1.45]))} ${pt(...P2([0.75, -1.0]))}`, dark(P.skin, 0.22), 0.014, 'opacity="0.7"');
         if (F.bags) ln(`M${pt(x - w * 0.7, ey + h * 1.15)} Q${pt(x, ey + h * 1.6)} ${pt(x + w * 0.8, ey + h * 1.05)}`, dark(P.skin, 0.25), 0.014, 'opacity="0.6"');
