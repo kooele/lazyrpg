@@ -2,8 +2,8 @@
 import { ADVENTURER_GEAR, PALETTE, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPON_TYPES, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { gear, rollGearQuality } from './gear';
 import {
-  FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
-  type BodyInvestment, type StatKey, type BodyModel, type Character, type FaceShape, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
+  FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
+  type BodyInvestment, type StatKey, type BodyModel, type Character, type FaceShape, type FacialHair, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
 } from '../data/types';
 import { bodyStats, freePoints, newId, type Rng } from './character';
 import { rollTalents } from './talent';
@@ -32,6 +32,14 @@ export function randomFaceShape(rng: Rng): FaceShape {
   return r < 0.5 ? 'normal' : r < 0.8 ? 'narrow' : 'wide';
 }
 
+export const FACIAL_HAIR_NAMES: Record<FacialHair, string> = { none: 'None', stubble: 'Stubble', beard: 'Beard', moustache: 'Moustache' };
+
+/** Facial hair for generated men: 40% none, 20% each of stubble, beard and moustache. */
+export function randomFacialHair(rng: Rng): FacialHair {
+  const r = rng();
+  return r < 0.4 ? 'none' : FACIAL_HAIR[1 + Math.min(2, Math.floor((r - 0.4) / 0.2))];
+}
+
 export function randomLook(rng: Rng, sex: Sex = pick(SEXES, rng)): Look {
   return {
     sex,
@@ -40,13 +48,15 @@ export function randomLook(rng: Rng, sex: Sex = pick(SEXES, rng)): Look {
     faceShape: randomFaceShape(rng),
     hair: pick(HAIR_STYLES[sex], rng),
     hairColor: pick(HAIR_COLORS, rng),
+    ...(sex === 'male' ? { facial: randomFacialHair(rng) } : {}),
   };
 }
 
 /** Keep a look valid when its sex changes (hair styles differ by sex). */
 export function fixLook(look: Look): Look {
   const styles: readonly string[] = HAIR_STYLES[look.sex];
-  return { ...look, hair: styles.includes(look.hair) ? look.hair : HAIR_STYLES[look.sex][0] };
+  const { facial, ...rest } = look;
+  return { ...rest, hair: styles.includes(look.hair) ? look.hair : HAIR_STYLES[look.sex][0], ...(look.sex === 'male' && facial ? { facial } : {}) };
 }
 
 /** The custom look closest to one of the old fixed body models (for old saves). */

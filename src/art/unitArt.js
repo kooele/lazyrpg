@@ -1457,6 +1457,9 @@ export function dressedModel(id, armorOutfit, weapon) {
   const model = MODELS[id] ?? BANDITS[id] ?? HUMANOIDS[id] ?? MODELS.m1;
   return { ...model, outfit: outfitFor(model, armorOutfit, weapon) };
 }
+/** Men's facial hair options (Look.facial) as model fields: the beard is the trimmed one, joined to a moustache. */
+const FACIAL_ART = { stubble: { facial: 'stubble', stubble: true }, beard: { facial: 'short', stubble: true }, moustache: { facial: 'mustache' } };
+export const FACIAL_HAIR = ['none', 'stubble', 'beard', 'moustache'];
 const EYES_BY_HAIR = { black: '#3a2418', darkBrown: '#4a3020', brown: '#4a3020', auburn: '#4a7a3a', red: '#4a7a3a', blonde: '#3d6fb8', ash: '#4f6a8a' };
 
 /** A body model for figureSvg from a custom look ({ sex, skin, face, hair, hairColor }) and outfit colour. */
@@ -1479,6 +1482,7 @@ export function lookModel(look, clothColor, weapon, armorOutfit = '') {
     face,
     beard: false,
     stubble: false,
+    ...(female ? {} : FACIAL_ART[look.facial] ?? {}),
     faceShape: look.faceShape ?? 'normal',
   };
 }

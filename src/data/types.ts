@@ -495,6 +495,9 @@ export const FACE_COUNT = 4;
 /** Head shapes (src/art/unitArt.js HEAD_SHAPES); each sex has its own take on each. */
 export const FACE_SHAPES = ['normal', 'narrow', 'wide'] as const;
 export type FaceShape = (typeof FACE_SHAPES)[number];
+/** Men's facial hair (src/art/unitArt.js lookModel). */
+export const FACIAL_HAIR = ['none', 'stubble', 'beard', 'moustache'] as const;
+export type FacialHair = (typeof FACIAL_HAIR)[number];
 
 /** A custom look, drawn at runtime by src/art/unitArt.js. */
 export interface Look {
@@ -504,6 +507,8 @@ export interface Look {
   face: number;
   /** Head shape; old saves have none and are drawn 'normal'. */
   faceShape?: FaceShape;
+  /** Men only; old saves have none and are drawn clean-shaven. */
+  facial?: FacialHair;
   hair: HairStyle;
   hairColor: HairColor;
 }

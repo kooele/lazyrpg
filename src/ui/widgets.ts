@@ -423,7 +423,7 @@ function baseImage(scene: Phaser.Scene, b: BaseSpec): Phaser.GameObjects.Image |
 
 /** Texture key of a custom look holding a weapon and wearing an outfit. */
 export const lookKey = (l: Look, color: string, kit: FigureKit) =>
-  `look-${l.sex}-${l.skin}-${l.face}-${l.faceShape ?? 'normal'}-${l.hair}-${l.hairColor}-${color.replace('#', '')}-${kit.art}-${kit.outfit}`;
+  `look-${l.sex}-${l.skin}-${l.face}-${l.faceShape ?? 'normal'}-${l.facial ?? 'none'}-${l.hair}-${l.hairColor}-${color.replace('#', '')}-${kit.art}-${kit.outfit}`;
 
 const lookLoads = new Map<string, Promise<boolean>>();
 
