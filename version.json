@@ -1,4 +1,4 @@
 {
   "_comment": "The game's version, major.minor.patch.build. Set it by hand; each build adds the number of commits since this file last changed to the build digit (see vite.config.ts), so 0.3.0.0 builds as 0.3.0.0, 0.3.0.1, 0.3.0.2... Any edit to this file restarts the count, so change it only for a release the owner asks for.",
-  "version": "0.3.0.31"
+  "version": "0.3.1.0"
 }
