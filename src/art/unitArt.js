@@ -65,11 +65,6 @@ const WOOD = '#8a5a34';
  * `scale` sets the SVG's pixel size (the viewBox stays 64x80) so it rasterizes sharply.
  */
 export function figureSvg(id, model, weapon, scale = 1) {
-  if (model.hairStyle?.includes('+')) {
-    // Men's styles can carry facial hair: 'crew+stubble', 'longM+full', ...
-    const [style, facial] = model.hairStyle.split('+');
-    model = { ...model, hairStyle: style, facial, beard: facial === 'full', stubble: facial === 'stubble' || facial === 'short' };
-  }
   const P = {};
   for (const k of ['skin', 'hair', 'eyes', 'cloth', 'accent', 'legs', 'boots', 'hood', 'mask', 'leather', 'headscarf']) if (model[k]) P[k] = paint(model[k]);
   const metal = paint(METAL);
@@ -212,56 +207,21 @@ export function figureSvg(id, model, weapon, scale = 1) {
   if (model.hairStyle === 'permed') {
     for (const [u, v] of [[-1.12, 0.62], [1.12, 0.62]]) back.push(circle(32 + u * hw, top + v * H, H * 0.15, dark(P.hair, 0.12)));
   }
-  // ---- drafted styles: hair behind the head and body ----
+  // ---- newer styles: hair behind the head and body ----
   switch (model.hairStyle) {
     case 'longM': back.push(backMass(shoulderY + 6, 2.2)); break;
     case 'shaggy': back.push(backMass(top + H * 1.12, 1.3, { jag: 1.1 })); break;
     case 'topknot': back.push(circle(32, top - H * 0.1, H * 0.19, dark(P.hair, 0.05))); break;
-    case 'locs':
-      back.push(backMass(top + H * 0.95, 0.5));
-      for (let i = 0; i < (female ? 11 : 9); i++) {
-        const u = -1.15 + (2.3 * i) / ((female ? 11 : 9) - 1);
-        const [x, y] = pa(u, 0.45);
-        back.push(limb([[x, y], [x + u * 1.6, (female ? hipY - 2 : shoulderY + 6) - Math.abs(u) * 1.5]], H * (female ? 0.09 : 0.11), dark(P.hair, 0.15)));
-      }
-      break;
-    case 'warrior': back.push(backMass(female ? hipY - 3 : shoulderY + 4, 1.8)); break;
-    case 'afro': {
-      const [cx, cy] = pa(0, 0.42);
-      const R = H * 0.6;
-      back.push(circle(cx, cy, R, dark(P.hair, 0.1)));
-      for (let i = 0; i < 16; i++) {
-        const a = (Math.PI * 2 * i) / 16;
-        back.push(circle(cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.95, H * 0.17, i % 2 ? dark(P.hair, 0.1) : dark(P.hair, 0.04)));
-      }
-      break;
-    }
     case 'straight': back.push(backMass(hipY - 1, 2.4)); break;
     case 'wavy': back.push(backMass(hipY - 2, 2.4, { amp: 1.0, waves: 2.2 })); break;
-    case 'curly': {
-      back.push(backMass(shoulderY + 10, 2.4, { amp: 0.5, waves: 3 }));
-      for (let i = 0; i <= 10; i++) {
-        const t = i / 10;
-        for (const s of [-1, 1]) back.push(circle(32 + s * (hw * 1.08 + 2.4 * t + 0.4), top + H * 0.2 + (shoulderY + 10 - top - H * 0.2) * t, H * 0.14, i % 2 ? dark(P.hair, 0.15) : dark(P.hair, 0.08)));
-      }
-      for (const u of [-0.9, -0.45, 0, 0.45, 0.9]) back.push(circle(...pa(u, -0.08), H * 0.18, dark(P.hair, 0.1)));
-      break;
-    }
-    case 'twinBraids': back.push(backMass(top + H * 1.0, 0.6)); break;
     case 'halfUp':
       back.push(backMass(hipY - 2, 2.2));
       back.push(circle(32, top - H * 0.03, H * 0.2, dark(P.hair, 0.06)));
       break;
-    case 'updo': back.push(`<ellipse cx="32" cy="${n(top + H * 0.08)}" rx="${n(hw * 1.08)}" ry="${n(H * 0.36)}" fill="${dark(P.hair, 0.1)}"/>`); break;
     case 'curtain': back.push(backMass(hipY - 3, 2.3)); break;
-    case 'wolf': back.push(backMass(shoulderY + 3.5, 2.6, { jag: 1.4 })); break;
     case 'lob': back.push(backMass(shoulderY + 2.5, 2.0, { amp: 0.6, waves: 1.5 })); break;
     case 'sideShave': back.push(lock(32 - hw * 0.6, top + H * 0.55, hipY - 3, 6, 2.4, { bend: -3.4, amp: 0.7, waves: 1.4, fill: dark(P.hair, 0.15), tip: 0.5 })); break;
-    case 'crown2':
     case 'crown3': back.push(backMass(hipY - 2, 2.4, { amp: 0.8, waves: 2 })); break;
-    case 'bob2':
-      back.push(path(`M${at(-1.1, 0.46)} Q${at(-1.25, -0.08)} ${at(0, -0.08)} Q${at(1.25, -0.08)} ${at(1.1, 0.46)} L${at(1.17, 0.84)} Q${at(1.16, 0.97)} ${at(0.9, 0.95)} L${at(-0.9, 0.95)} Q${at(-1.16, 0.97)} ${at(-1.17, 0.84)} Z`, dark(P.hair, 0.15)));
-      break;
     case 'bob3':
       back.push(path(`M${at(-1.1, 0.46)} Q${at(-1.25, -0.08)} ${at(0, -0.08)} Q${at(1.25, -0.08)} ${at(1.1, 0.46)} L${at(1.15, 0.78)} L${at(-1.15, 0.78)} Z`, dark(P.hair, 0.15)));
       break;
@@ -682,11 +642,8 @@ export function figureSvg(id, model, weapon, scale = 1) {
     if (F.dimples) for (const s of [-1, 1]) ln(`M${pt(32 + s * H * 0.11, my - H * 0.03)} q${n(s * H * 0.02)} ${n(H * 0.02)} 0 ${n(H * 0.045)}`, dark(P.skin, 0.28), 0.013, 'opacity="0.7"');
     // ---- moustaches (over the mouth) ----
     const fh = model.facial;
-    if (fh === 'mustache' || fh === 'handlebar' || fh === 'goatee') {
-      const t = fh === 'goatee' ? 0.6 : 1;
-      face.push(path(`M${pt(32 - H * 0.12 * t, my + H * 0.015)} Q${pt(32 - H * 0.1, my - H * 0.07 * t)} ${pt(32, my - H * 0.05)} Q${pt(32 + H * 0.1, my - H * 0.07 * t)} ${pt(32 + H * 0.12 * t, my + H * 0.015)} Q${pt(32 + H * 0.06, my - H * 0.015)} ${pt(32, my - H * 0.01)} Q${pt(32 - H * 0.06, my - H * 0.015)} ${pt(32 - H * 0.12 * t, my + H * 0.015)} Z`, P.hair));
-      if (fh === 'handlebar') for (const s of [-1, 1]) ln(`M${pt(32 + s * H * 0.11, my + H * 0.01)} q${n(s * H * 0.06)} ${n(H * 0.0)} ${n(s * H * 0.06)} ${n(-H * 0.07)}`, P.hair, 0.03);
-      if (fh === 'goatee') face.push(path(`M${pt(32 - H * 0.05, my + H * 0.065)} Q${pt(32, my + H * 0.045)} ${pt(32 + H * 0.05, my + H * 0.065)} L${pt(32 + H * 0.03, my + H * 0.15)} Q${pt(32, my + H * 0.19)} ${pt(32 - H * 0.03, my + H * 0.15)} Z`, P.hair));
+    if (fh === 'mustache') {
+            face.push(path(`M${pt(32 - H * 0.12, my + H * 0.015)} Q${pt(32 - H * 0.1, my - H * 0.07)} ${pt(32, my - H * 0.05)} Q${pt(32 + H * 0.1, my - H * 0.07)} ${pt(32 + H * 0.12, my + H * 0.015)} Q${pt(32 + H * 0.06, my - H * 0.015)} ${pt(32, my - H * 0.01)} Q${pt(32 - H * 0.06, my - H * 0.015)} ${pt(32 - H * 0.12, my + H * 0.015)} Z`, P.hair));
     }
   }
   if (model.scar) face.push(`<path d="M${at(-0.62, 0.42)} L${at(-0.3, 0.8)} M${at(-0.56, 0.58)} L${at(-0.4, 0.55)} M${at(-0.47, 0.7)} L${at(-0.32, 0.66)}" stroke="${dark(P.skin, 0.3)}" stroke-width="${n(H * 0.022)}" stroke-linecap="round" opacity="0.8"/>`);
@@ -773,19 +730,6 @@ export function figureSvg(id, model, weapon, scale = 1) {
       hair.push(fringe([[0.95, 0.45], [0.8, 0.45], [0.5, 0.45], [0.2, 0.45], [0, 0.45], [-0.25, 0.45], [-0.5, 0.45], [-0.8, 0.45], [-0.98, 0.5], [-1.06, 0.62]]));
       hair.push(path(`M${at(-1.08, 0.5)} Q${at(-1.22, 1.3)} ${at(-1.05, 1.75)} L${at(-0.86, 1.7)} Q${at(-0.86, 1.0)} ${at(-0.86, 0.5)} Z M${at(1.08, 0.5)} Q${at(1.22, 1.3)} ${at(1.05, 1.75)} L${at(0.86, 1.7)} Q${at(0.86, 1.0)} ${at(0.86, 0.5)} Z`, P.hair));
       break;
-    case 'crown': {
-      hair.push(fringe([[0.98, 0.45], [0.8, 0.26], [0.35, 0.22], [0, 0.22], [-0.35, 0.22], [-0.8, 0.26], [-0.98, 0.45], [-1.06, 0.62]]));
-      // A braid wound over the top of the head like a crown.
-      const cy = top + H * 0.5;
-      for (let i = 0; i <= 9; i++) {
-        const a = Math.PI * (1.02 + (i / 9) * 0.96);
-        const x = 32 + Math.cos(a) * hw * 1.0;
-        const y = cy + Math.sin(a) * H * 0.48;
-        const deg = (a * 180) / Math.PI + 90 + (i % 2 ? 25 : -25);
-        hair.push(`<ellipse cx="${n(x)}" cy="${n(y)}" rx="${n(H * 0.13)}" ry="${n(H * 0.085)}" fill="${i % 2 ? light(P.hair, 0.12) : P.hair}" transform="rotate(${n(deg)} ${n(x)} ${n(y)})"/>`);
-      }
-      break;
-    }
     case 'braid': {
       hair.push(fringe([[0.95, 0.5], [0.75, 0.28], [0.4, 0.38], [0.15, 0.3], [-0.2, 0.32], [-0.55, 0.36], [-0.8, 0.4], [-0.98, 0.5], [-1.0, 0.56], [-1.06, 0.62]]));
       // A single braid over the shoulder.
@@ -801,30 +745,12 @@ export function figureSvg(id, model, weapon, scale = 1) {
       hair.push(path(`M${n(x0 + 0.8 - H * 0.07)} ${n(y0 + len + H * 0.1)} L${n(x0 + 0.8 + H * 0.07)} ${n(y0 + len + H * 0.1)} L${n(x0 + 0.8)} ${n(y0 + len + H * 0.3)} Z`, P.hair));
       break;
     }
-    // ---- drafted styles (front) ----
+    // ---- newer styles (front) ----
     case 'longM': {
       hair.push(fringe([[0.85, 0.14], [0.02, 0.1], [-0.85, 0.14], [-1.06, 0.62]]));
       for (const s of [-1, 1]) hair.push(lock(32 + s * hw * 1.02, top + H * 0.35, shoulderY + 4.5, 2.2, 1.6, { bend: s * 1.4, tip: 0.7 }));
       hair.push(strand(`M${at(0.02, 0.1)} Q${at(0.5, 0.0)} ${at(0.95, 0.4)} M${at(0.02, 0.1)} Q${at(-0.5, 0.0)} ${at(-0.95, 0.4)} M${at(0.3, -0.05)} Q${at(0.8, 0.05)} ${at(1.05, 0.7)}`));
       hair.push(shine(`M${at(-0.7, 0.05)} Q${at(-0.4, -0.06)} ${at(-0.15, -0.05)}`));
-      break;
-    }
-    case 'slick':
-      hair.push(path(`M${at(-0.95, 0.15)} Q${at(-0.95, -0.3)} ${at(0, -0.32)} Q${at(0.95, -0.3)} ${at(0.95, 0.15)} Z`, P.hair));
-      hair.push(fringe([[1.0, 0.38], [0.8, 0.15], [0.3, 0.08], [0, 0.09], [-0.3, 0.08], [-0.8, 0.15], [-1.0, 0.38], [-1.06, 0.62]]));
-      for (const u of [-0.6, -0.25, 0.1, 0.45, 0.75]) hair.push(strand(`M${at(u, 0.12)} Q${at(u * 1.1, -0.08)} ${at(u * 1.2, -0.25)}`));
-      hair.push(shine(`M${at(-0.55, -0.05)} Q${at(-0.3, -0.22)} ${at(0.05, -0.26)}`));
-      break;
-    case 'undercut':
-      hair.push(fringe([[1.0, 0.4], [0.8, 0.25], [0.3, 0.2], [0, 0.2], [-0.3, 0.2], [-0.8, 0.25], [-1.0, 0.4], [-1.06, 0.62]], shaved()));
-      hair.push(path(`M${at(-0.74, 0.28)} Q${at(-0.88, -0.22)} ${at(-0.1, -0.3)} Q${at(0.78, -0.33)} ${at(0.96, 0.04)} Q${at(1.04, 0.38)} ${at(0.9, 0.6)} Q${at(0.8, 0.36)} ${at(0.55, 0.3)} Q${at(0.1, 0.3)} ${at(-0.3, 0.22)} Q${at(-0.58, 0.18)} ${at(-0.74, 0.28)} Z`, P.hair));
-      hair.push(strand(`M${at(-0.55, 0.12)} Q${at(0.2, -0.2)} ${at(0.9, 0.25)} M${at(-0.3, -0.12)} Q${at(0.5, -0.25)} ${at(0.92, 0.05)} M${at(0.0, 0.22)} Q${at(0.6, 0.1)} ${at(0.88, 0.5)}`));
-      hair.push(shine(`M${at(-0.6, -0.1)} Q${at(-0.2, -0.27)} ${at(0.3, -0.25)}`));
-      break;
-    case 'mohawk': {
-      hair.push(fringe([[1.0, 0.4], [0.8, 0.25], [0.3, 0.2], [0, 0.2], [-0.3, 0.2], [-0.8, 0.25], [-1.0, 0.4], [-1.06, 0.62]], shaved()));
-      hair.push(path(`M${at(-0.3, 0.24)} L${at(-0.4, -0.05)} L${at(-0.24, -0.08)} L${at(-0.34, -0.3)} L${at(-0.12, -0.24)} L${at(-0.1, -0.42)} L${at(0.06, -0.26)} L${at(0.2, -0.42)} L${at(0.24, -0.2)} L${at(0.4, -0.26)} L${at(0.32, -0.04)} L${at(0.42, 0.0)} L${at(0.3, 0.24)} Q${at(0, 0.18)} ${at(-0.3, 0.24)} Z`, P.hair));
-      hair.push(strand(`M${at(-0.05, 0.18)} L${at(-0.08, -0.2)} M${at(0.12, 0.18)} L${at(0.14, -0.22)}`));
       break;
     }
     case 'topknot': {
@@ -837,43 +763,6 @@ export function figureSvg(id, model, weapon, scale = 1) {
     }
     case 'buzz':
       hair.push(fringe([[1.0, 0.36], [0.72, 0.2], [0.3, 0.17], [0, 0.17], [-0.3, 0.17], [-0.72, 0.2], [-1.0, 0.36], [-1.06, 0.62]], mix(P.hair, P.skin, 0.38)));
-      break;
-    case 'quiff':
-      hair.push(fringe([[1.0, 0.36], [0.8, 0.22], [0.4, 0.2], [0, 0.22], [-0.4, 0.22], [-0.8, 0.24], [-1.0, 0.38], [-1.06, 0.62]]));
-      hair.push(path(`M${at(-0.82, 0.26)} Q${at(-0.98, -0.12)} ${at(-0.45, -0.28)} Q${at(0.25, -0.38)} ${at(0.82, -0.22)} Q${at(1.12, -0.06)} ${at(0.86, 0.14)} Q${at(0.66, -0.06)} ${at(0.2, 0.02)} Q${at(-0.3, 0.12)} ${at(-0.82, 0.26)} Z`, P.hair));
-      hair.push(strand(`M${at(-0.7, 0.18)} Q${at(-0.5, -0.22)} ${at(0.5, -0.3)} Q${at(0.9, -0.2)} ${at(0.9, 0.0)} M${at(-0.4, 0.12)} Q${at(0.0, -0.18)} ${at(0.6, -0.12)}`));
-      hair.push(shine(`M${at(-0.55, -0.12)} Q${at(-0.2, -0.33)} ${at(0.3, -0.34)}`));
-      break;
-    case 'locs': {
-      hair.push(fringe([[0.95, 0.4], [0.6, 0.24], [0.2, 0.2], [-0.2, 0.2], [-0.6, 0.24], [-0.95, 0.4]]));
-      for (const u of [-0.7, -0.35, 0, 0.35, 0.7]) hair.push(strand(`M${at(u, 0.22)} Q${at(u * 1.1, 0.0)} ${at(u * 1.15, -0.06)}`, 0.03, 0.5));
-      const end = female ? hipY - 3 : shoulderY + 4;
-      for (const [u, du] of [[-1.05, -0.9], [-0.85, -0.4], [0.85, 0.4], [1.05, 0.9]]) {
-        const [x, y] = pa(u, 0.35);
-        const pts = [[x, y], [x + du * 1.2, end - Math.abs(du) * 1.5]];
-        const w = H * (female ? 0.09 : 0.11);
-        hair.push(limb(pts, w, P.hair));
-        hair.push(`<path d="M${n(pts[0][0])} ${n(pts[0][1])} L${n(pts[1][0])} ${n(pts[1][1])}" stroke="${light(P.hair, 0.18)}" stroke-width="${n(w * 0.55)}" stroke-dasharray="0.5 0.9" fill="none"/>`);
-      }
-      break;
-    }
-    case 'warrior': {
-      hair.push(fringe([[0.95, 0.4], [0.7, 0.16], [0.2, 0.12], [-0.2, 0.12], [-0.7, 0.16], [-0.95, 0.4]]));
-      for (const u of [-0.6, -0.2, 0.2, 0.6]) hair.push(strand(`M${at(u, 0.15)} Q${at(u * 1.05, -0.02)} ${at(u * 1.1, -0.1)}`));
-      for (const s of [-1, 1]) {
-        const p0 = pa(s * 0.98, 0.42);
-        const p1 = pa(s * 1.12, female ? 1.75 : 1.45);
-        braid(hair, p0, pa(s * 1.15, 0.9), p1, female ? 9 : 7, H * 0.085);
-        tie(hair, p1[0], p1[1] + H * 0.05);
-        hair.push(path(`M${n(p1[0] - H * 0.06)} ${n(p1[1] + H * 0.08)} L${n(p1[0] + H * 0.06)} ${n(p1[1] + H * 0.08)} L${n(p1[0])} ${n(p1[1] + H * 0.26)} Z`, P.hair));
-      }
-      hair.push(shine(`M${at(-0.6, 0.02)} Q${at(-0.3, -0.07)} ${at(0.0, -0.07)}`));
-      break;
-    }
-    case 'afro':
-      hair.push(fringe([[0.95, 0.4], [0.6, 0.18], [0, 0.18], [-0.6, 0.18], [-0.95, 0.4]]));
-      for (const u of [-0.75, -0.4, 0, 0.4, 0.75]) hair.push(circle(...pa(u, 0.16 + Math.abs(u) * 0.05), H * 0.1, P.hair));
-      for (const [u, v] of [[-0.9, -0.2], [-0.3, -0.35], [0.4, -0.3], [1.0, 0.0], [-1.2, 0.4], [1.25, 0.5], [0.2, -0.05], [-0.55, 0.0]]) hair.push(strand(`M${at(u, v)} q${n(H * 0.05)} ${n(-H * 0.05)} ${n(H * 0.1)} 0`, 0.022, 0.5));
       break;
     case 'sidePart':
       // An even cap parted on the left: the hairline dips to a notch at the part, and the hair is combed
@@ -905,12 +794,6 @@ export function figureSvg(id, model, weapon, scale = 1) {
       hair.push(strand(`M${at(0.45, 0.08)} Q${at(0.0, 0.15)} ${at(-0.5, 0.36)} M${at(0.4, -0.02)} Q${at(-0.2, 0.0)} ${at(-0.85, 0.35)}`));
       hair.push(shine(`M${at(-0.4, -0.02)} Q${at(0.0, -0.1)} ${at(0.35, -0.06)}`));
       break;
-    case 'curly':
-      hair.push(fringe([[0.95, 0.42], [0.6, 0.22], [0, 0.2], [-0.6, 0.22], [-0.95, 0.42]]));
-      for (const u of [-0.85, -0.5, -0.15, 0.2, 0.55, 0.88]) hair.push(circle(...pa(u, 0.2 + Math.abs(u) * 0.12), H * 0.11, Math.round(u * 10) % 2 ? P.hair : light(P.hair, 0.06)));
-      for (const s of [-1, 1]) hair.push(lock(32 + s * hw * 1.05, top + H * 0.4, shoulderY + 7, 2.6, 2.0, { amp: 0.8, waves: 3, bend: s * 1.2 }));
-      for (const [u, v] of [[-1.1, 0.8], [1.12, 1.0], [-1.25, 1.4], [1.3, 1.6], [-0.4, -0.05], [0.4, 0.0]]) hair.push(strand(`M${at(u, v)} q${n(H * 0.05)} ${n(-H * 0.05)} ${n(H * 0.1)} 0`, 0.022, 0.5));
-      break;
     case 'pixie':
       hair.push(path(`M${at(-1.02, 0.6)} Q${at(-1.16, -0.08)} ${at(0, -0.1)} Q${at(1.16, -0.08)} ${at(1.04, 0.58)} L${at(0.95, 0.4)} Q${at(0.85, 0.22)} ${at(0.35, 0.2)} Q${at(-0.2, 0.26)} ${at(-0.6, 0.5)} Q${at(-0.85, 0.5)} ${at(-1.02, 0.6)} Z`, P.hair));
       for (const s of [-1, 1]) hair.push(path(`M${at(s * 1.04, 0.42)} L${at(s * 1.0, 0.78)} L${at(s * 0.9, 0.48)} Z`, P.hair));
@@ -925,61 +808,18 @@ export function figureSvg(id, model, weapon, scale = 1) {
         tie(hair, ...pa(s * 1.08, 0.3));
       }
       break;
-    case 'twinBraids':
-      hair.push(fringe([[0.85, 0.14], [0.02, 0.1], [-0.85, 0.14], [-1.06, 0.62]]));
-      for (const s of [-1, 1]) {
-        const p0 = pa(s * 0.98, 0.72);
-        const p1 = [32 + s * (hw + 1.4), shoulderY + 11];
-        braid(hair, p0, [32 + s * (hw + 1.8), shoulderY + 2], p1, 9, H * 0.11);
-        tie(hair, p1[0], p1[1] + H * 0.05);
-        hair.push(path(`M${n(p1[0] - H * 0.08)} ${n(p1[1] + H * 0.08)} L${n(p1[0] + H * 0.08)} ${n(p1[1] + H * 0.08)} L${n(p1[0])} ${n(p1[1] + H * 0.3)} Z`, P.hair));
-      }
-      hair.push(strand(`M${at(0.02, 0.1)} Q${at(0.5, 0.02)} ${at(0.95, 0.4)} M${at(0.02, 0.1)} Q${at(-0.5, 0.02)} ${at(-0.95, 0.4)}`));
-      break;
     case 'halfUp':
       hair.push(fringe([[1.0, 0.3], [0.5, 0.12], [0.0, 0.3], [-0.5, 0.38], [-0.95, 0.42], [-1.06, 0.62]]));
       for (const s of [-1, 1]) hair.push(lock(32 + s * hw * 1.02, top + H * 0.42, shoulderY + 7, 2.2, 1.7, { bend: s * 1.0, amp: 0.3, waves: 1.2 }));
       hair.push(strand(`M${at(0.9, 0.3)} Q${at(0.4, -0.02)} ${at(0.0, -0.08)} M${at(-0.9, 0.3)} Q${at(-0.4, -0.02)} ${at(0.0, -0.08)}`));
       tie(hair, ...pa(0, -0.06), H * 0.05);
       break;
-    case 'spaceBuns':
-      for (const s of [-1, 1]) {
-        const [x, y] = pa(s * 0.68, -0.02);
-        hair.push(circle(x, y, H * 0.26, P.hair));
-        hair.push(strand(`M${n(x - H * 0.15)} ${n(y + H * 0.02)} A${n(H * 0.15)} ${n(H * 0.15)} 0 1 1 ${n(x + H * 0.05)} ${n(y + H * 0.12)} M${n(x - H * 0.05)} ${n(y)} A${n(H * 0.06)} ${n(H * 0.06)} 0 1 1 ${n(x + H * 0.04)} ${n(y + H * 0.05)}`, 0.02, 0.6));
-      }
-      hair.push(fringe([[0.95, 0.5], [0.75, 0.38], [0.5, 0.44], [0.25, 0.36], [0, 0.44], [-0.25, 0.36], [-0.5, 0.44], [-0.75, 0.38], [-0.95, 0.5], [-1.06, 0.62]]));
-      break;
-    case 'updo': {
-      const [bx, by] = pa(0.05, -0.12);
-      hair.push(`<ellipse cx="${n(bx)}" cy="${n(by)}" rx="${n(H * 0.34)}" ry="${n(H * 0.18)}" fill="${P.hair}"/>`);
-      hair.push(strand(`M${n(bx - H * 0.25)} ${n(by + H * 0.04)} Q${n(bx)} ${n(by - H * 0.2)} ${n(bx + H * 0.26)} ${n(by + H * 0.02)} M${n(bx - H * 0.14)} ${n(by + H * 0.08)} Q${n(bx + H * 0.05)} ${n(by - H * 0.08)} ${n(bx + H * 0.18)} ${n(by + H * 0.08)}`));
-      for (const [dx, dy] of [[0, 0], [0.05, -0.04], [0.05, 0.04], [0.1, 0]]) hair.push(circle(bx + H * (0.3 + dx), by + H * dy, H * 0.045, light(P.accent, 0.2)));
-      hair.push(circle(bx + H * 0.35, by, H * 0.03, dark(P.accent, 0.2)));
-      hair.push(fringe([[0.95, 0.4], [0.7, 0.15], [0.2, 0.1], [-0.2, 0.1], [-0.7, 0.15], [-0.95, 0.4]]));
-      for (const u of [-0.7, -0.3, 0.3, 0.7]) hair.push(strand(`M${at(u, 0.18)} Q${at(u * 0.8, -0.02)} ${at(u * 0.4, -0.12)}`));
-      for (const s of [-1, 1]) hair.push(`<path d="M${at(s * 0.95, 0.36)} Q${at(s * 1.12, 0.62)} ${at(s * 1.0, 0.78)} Q${at(s * 0.9, 0.92)} ${at(s * 1.02, 1.08)}" stroke="${P.hair}" stroke-width="${n(H * 0.04)}" fill="none" stroke-linecap="round"/>`);
-      break;
-    }
     case 'curtain':
       hair.push(fringe([[0.98, 0.62], [0.72, 0.52], [0.3, 0.46], [0.04, 0.12], [-0.3, 0.46], [-0.72, 0.52], [-0.98, 0.62], [-1.06, 0.62]]));
       for (const s of [-1, 1]) hair.push(lock(32 + s * hw * 1.0, top + H * 0.45, shoulderY + 5, 2.4, 1.6, { bend: s * 2.2, tip: 0.6 }));
       hair.push(strand(`M${at(0.04, 0.12)} Q${at(0.35, 0.3)} ${at(0.75, 0.5)} M${at(0.04, 0.12)} Q${at(-0.35, 0.3)} ${at(-0.75, 0.5)}`));
       hair.push(shine(`M${at(-0.7, 0.05)} Q${at(-0.4, -0.06)} ${at(-0.1, -0.06)}`));
       break;
-    case 'wolf': {
-      hair.push(path(`M${at(-0.95, 0.2)} Q${at(-1.0, -0.3)} ${at(0, -0.3)} Q${at(1.0, -0.3)} ${at(0.95, 0.2)} Z`, P.hair));
-      let d = `M${at(-1.06, 0.62)} Q${at(-1.2, -0.1)} ${at(0, -0.12)} Q${at(1.2, -0.1)} ${at(1.06, 0.62)}`;
-      for (const [u, v] of [[0.88, 0.42], [0.72, 0.5], [0.58, 0.3], [0.4, 0.46], [0.22, 0.28], [0.05, 0.44], [-0.12, 0.26], [-0.3, 0.45], [-0.48, 0.28], [-0.65, 0.48], [-0.82, 0.38], [-0.95, 0.5]]) d += ` L${at(u, v)}`;
-      hair.push(path(`${d} Z`, P.hair));
-      for (const s of [-1, 1]) {
-        hair.push(lock(32 + s * hw * 1.02, top + H * 0.4, shoulderY + 2.5, 2.4, 1.6, { bend: s * 2.6, tip: 0.5 }));
-        hair.push(lock(32 + s * hw * 0.95, top + H * 0.5, top + H * 1.05, 1.6, 1.0, { bend: s * 0.6, tip: 0.4 }));
-      }
-      hair.push(strand(`M${at(-0.5, -0.2)} L${at(-0.45, 0.2)} M${at(0.1, -0.24)} L${at(0.15, 0.25)} M${at(0.6, -0.18)} L${at(0.62, 0.2)}`));
-      hair.push(shine(`M${at(-0.55, -0.1)} Q${at(-0.25, -0.24)} ${at(0.1, -0.24)}`));
-      break;
-    }
     case 'lob':
       hair.push(fringe([[1.0, 0.22], [0.45, 0.08], [0.05, 0.3], [-0.55, 0.36], [-0.95, 0.42], [-1.06, 0.66]]));
       for (const s of [-1, 1]) hair.push(lock(32 + s * hw * 1.03, top + H * 0.4, shoulderY + 2.5, 2.4, 2.2, { amp: 0.6, waves: 1.3, bend: s * 1.0, tip: 0.8, phase: s > 0 ? 0 : Math.PI }));
@@ -993,13 +833,6 @@ export function figureSvg(id, model, weapon, scale = 1) {
       hair.push(strand(`M${at(0.75, 0.0)} Q${at(0.1, 0.05)} ${at(-0.55, 0.48)} M${at(0.4, -0.12)} Q${at(-0.3, -0.05)} ${at(-0.95, 0.5)}`));
       hair.push(shine(`M${at(-0.5, -0.04)} Q${at(-0.1, -0.16)} ${at(0.35, -0.12)}`));
       break;
-    case 'crown2': {
-      hair.push(fringe([[0.95, 0.5], [0.6, 0.3], [0.04, 0.26], [-0.6, 0.3], [-0.95, 0.5], [-1.06, 0.62]]));
-      for (const s of [-1, 1]) hair.push(lock(32 + s * hw * 1.02, top + H * 0.5, shoulderY + 7, 2.2, 1.7, { amp: 0.6, waves: 1.6, bend: s * 1.0, phase: s > 0 ? 0 : Math.PI }));
-      braid(hair, pa(-1.0, 0.55), pa(0, -0.42), pa(1.0, 0.55), 12, H * 0.095);
-      hair.push(strand(`M${at(0.04, 0.26)} Q${at(0.4, 0.3)} ${at(0.85, 0.5)} M${at(0.04, 0.26)} Q${at(-0.4, 0.3)} ${at(-0.85, 0.5)}`));
-      break;
-    }
     case 'crown3': {
       hair.push(fringe([[0.85, 0.14], [0.02, 0.1], [-0.85, 0.14], [-1.06, 0.62]]));
       // Each braid runs back over the temple and opens into the loose waves behind the ear: the wave starts
@@ -1010,12 +843,6 @@ export function figureSvg(id, model, weapon, scale = 1) {
       for (const s of [-1, 1]) braid(hair, pa(s * 0.25, 0.1), pa(s * 0.98, 0.1), pa(s * 1.0, 0.72), 8, H * 0.085);
       break;
     }
-    case 'bob2':
-      hair.push(fringe([[0.95, 0.5], [0.8, 0.42], [0.5, 0.42], [0.2, 0.42], [0, 0.42], [-0.25, 0.42], [-0.5, 0.42], [-0.8, 0.42], [-0.98, 0.5], [-1.06, 0.62]]));
-      for (const s of [-1, 1]) hair.push(path(`M${at(s * 1.08, 0.5)} Q${at(s * 1.2, 0.78)} ${at(s * 1.14, 0.9)} Q${at(s * 1.02, 0.99)} ${at(s * 0.84, 0.9)} Q${at(s * 0.86, 0.7)} ${at(s * 0.86, 0.5)} Z`, P.hair));
-      hair.push(strand(`M${at(-0.5, 0.0)} L${at(-0.55, 0.38)} M${at(0.0, -0.05)} L${at(0.0, 0.38)} M${at(0.5, 0.0)} L${at(0.55, 0.38)}`, 0.016, 0.45));
-      hair.push(shine(`M${at(-0.6, 0.05)} Q${at(-0.3, -0.08)} ${at(0.05, -0.08)}`));
-      break;
     case 'bob3':
       // On the right, the hair comes down past the temple to meet the side piece with no gap.
       hair.push(fringe([[0.92, 0.56], [0.87, 0.44], [0.84, 0.14], [0.4, 0.08], [0.0, 0.32], [-0.6, 0.44], [-0.95, 0.46], [-1.06, 0.62]]));
@@ -1050,7 +877,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
     hair.push(path(`M${at(-0.98, 0.68)} Q${at(-1.0, 1.08)} ${at(0, 1.25)} Q${at(1.0, 1.08)} ${at(0.98, 0.68)} Q${at(0.75, 0.88)} ${at(0.3, 0.84)} Q${at(0, 0.79)} ${at(-0.3, 0.84)} Q${at(-0.75, 0.88)} ${at(-0.98, 0.68)} Z`, P.hair));
     hair.push(`<path d="M${at(-0.17, 0.93)} Q${at(0, 0.97)} ${at(0.17, 0.93)}" stroke="${dark(P.skin, 0.45)}" stroke-width="${n(H * 0.03)}" fill="none" stroke-linecap="round"/>`);
   }
-  if (!['bald', 'hood', 'crown', 'permed'].includes(model.hairStyle) && !model.headscarf) {
+  if (!['bald', 'hood', 'permed'].includes(model.hairStyle) && !model.headscarf) {
     hair.push(`<path d="M${at(-0.55, 0.12)} Q${at(0, -0.02)} ${at(0.5, 0.12)}" stroke="${light(P.hair, 0.4)}" stroke-width="${n(H * 0.04)}" fill="none" stroke-linecap="round" opacity="0.7"/>`);
   }
 
@@ -1462,8 +1289,8 @@ export const FACES = {
   female: EXPRESSIONS.map((e) => ({ name: e.name, ...e.female })),
 };
 /** Hair styles drawn over the ears (male), and the short styles that show the ears (female). */
-const EARS_HIDDEN_M = ['long', 'hood', 'bowl', 'permed', 'longM', 'shaggy', 'afro', 'locs', 'warrior', 'wolf'];
-const EARS_SHOWN_F = ['pixie', 'buzz', 'undercut', 'sideShave'];
+const EARS_HIDDEN_M = ['long', 'hood', 'bowl', 'permed', 'longM', 'shaggy'];
+const EARS_SHOWN_F = ['pixie', 'buzz', 'sideShave'];
 /** Hair style ids used by the art for each look option. */
 export const HAIR_ART = {
   crewCut: 'crew', bowlCut: 'bowl', permed: 'permed', tied: 'tied',
