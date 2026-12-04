@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { gainFor } from '../game/campaign';
 import { ARMORS, SKILLS, WEAPONS, xpToNext } from '../data/content';
 import { STAT_INFO, isGearItem, type Character, type Gear, type GearItem, type GearKind, type LootItem } from '../data/types';
 import { penLine, statText } from '../game/battle';
@@ -222,12 +223,14 @@ export class EquipmentScene extends Phaser.Scene {
     const look = LOOT_LOOK[item.kind];
     const crystal = item.kind === 'crystal';
     const unit = crystal ? 'XP' : 'Gold';
-    const tip = `${item.name}${count > 1 ? ` ×${count}` : ''}\n${look.what}\n${crystal ? 'XP' : 'Value'}: ${item.value} ${unit}${count > 1 ? ` Each (${item.value * count} in All)` : ''}`;
+    // A crystal's XP is what the campaign's Game Speed gives.
+    const amount = crystal ? gainFor(requireState(), item.value) : item.value;
+    const tip = `${item.name}${count > 1 ? ` ×${count}` : ''}\n${look.what}\n${crystal ? 'XP' : 'Value'}: ${amount} ${unit}${count > 1 ? ` Each (${amount * count} in All)` : ''}`;
     const bg = this.add.rectangle(0, 0, 330, 44, COLORS.panelLight, 0.35).setOrigin(0).setInteractive();
     bg.on('pointerover', () => this.tip.show(tip)).on('pointerout', () => this.tip.hide());
     row.add(bg);
     row.add(text(this, 10, 5, `${item.name}${count > 1 ? `  ×${count}` : ''}`, { fontSize: '14px', color: look.color() }));
-    row.add(text(this, 10, 25, `${look.tag} · ${item.value}${crystal ? ' XP' : 'g'}${count > 1 ? ' each' : ''}`, { fontSize: '11px', color: COLORS.dim }));
+    row.add(text(this, 10, 25, `${look.tag} · ${amount}${crystal ? ' XP' : 'g'}${count > 1 ? ' each' : ''}`, { fontSize: '11px', color: COLORS.dim }));
     if (crystal) {
       const use = (n: number) => {
         const r = useCrystals(requireState(), c.id, ids.slice(0, n));

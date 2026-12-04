@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { incomeFor } from '../game/campaign';
 import { GUILD } from '../data/guild';
 import { isGearItem, type Item } from '../data/types';
 import { activityOf } from '../game/condition';
@@ -80,7 +81,7 @@ export class MarketplaceScene extends Phaser.Scene {
         const row = this.add.container(0, 0);
         row.add(this.add.rectangle(0, 0, 434, 46, COLORS.panelLight, 0.4).setOrigin(0));
         row.add(text(this, 10, 5, `${itemName(st.item)}${st.count > 1 ? `  ×${st.count}` : ''}`, { fontSize: '14px', color: colorOf(st.item) }));
-        row.add(text(this, 10, 26, `${kindName(st.item)} · ${itemValue(st.item)}g${st.count > 1 ? ' each' : ''}`, { fontSize: '11px', color: COLORS.dim }));
+        row.add(text(this, 10, 26, `${kindName(st.item)} · ${incomeFor(state, itemValue(st.item))}g${st.count > 1 ? ' each' : ''}`, { fontSize: '11px', color: COLORS.dim }));
         if (st.count > 1) row.add(button(this, 272, 9, 76, 28, 'List All', () => sell(st.ids), { fontSize: 12 }));
         row.add(button(this, 354, 9, 72, 28, 'List 1', () => sell([st.ids[0]]), { fontSize: 12 }));
         return row;
@@ -97,7 +98,7 @@ export class MarketplaceScene extends Phaser.Scene {
     const state = requireState();
     const X = 480;
     panel(this, X, 118, 464, HEIGHT - 134);
-    const total = state.marketplace.reduce((s, i) => s + itemValue(i), 0);
+    const total = incomeFor(state, state.marketplace.reduce((s, i) => s + itemValue(i), 0));
     text(this, X + 12, 126, `For Sale (${state.marketplace.length}) · ${total} Gold`, { fontSize: '16px', color: COLORS.gold });
     text(this, X + 452, 129, 'top sells first', { fontSize: '11px', color: COLORS.dim }).setOrigin(1, 0);
     const groups = saleGroups(state);
@@ -113,7 +114,7 @@ export class MarketplaceScene extends Phaser.Scene {
         const row = this.add.container(0, 0);
         row.add(this.add.rectangle(0, 0, 442, 46, COLORS.panelLight, 0.5).setOrigin(0));
         row.add(text(this, 8, 5, `${i + 1}. ${itemName(g.item)}${g.ids.length > 1 ? `  ×${g.ids.length}` : ''}`, { fontSize: '14px', color: colorOf(g.item) }));
-        row.add(text(this, 8, 26, `${kindName(g.item)} · ${itemValue(g.item) * g.ids.length}g`, { fontSize: '11px', color: COLORS.dim }));
+        row.add(text(this, 8, 26, `${kindName(g.item)} · ${incomeFor(state, itemValue(g.item) * g.ids.length)}g`, { fontSize: '11px', color: COLORS.dim }));
         const bx = 236;
         row.add(button(this, bx, 9, 30, 28, '⤒', () => move(i, 'top'), { fontSize: 14, enabled: i > 0 }));
         row.add(button(this, bx + 34, 9, 30, 28, '▲', () => move(i, -1), { fontSize: 12, enabled: i > 0 }));

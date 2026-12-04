@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { blessingBonus } from '../game/church';
+import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
 import type { Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
@@ -231,7 +232,7 @@ export class BattleScene extends Phaser.Scene {
     const foes = generated.slice(0, eSpots.length); // never more than there is room for
     const units = [
       ...party.map((c, i) => makeUnit(c, 'player', pSpots[i], d ? 0 : blessingBonus(requireState()))),
-      ...foes.map((c, i) => makeUnit(c, 'enemy', eSpots[i])),
+      ...foes.map((c, i) => makeUnit(c, 'enemy', eSpots[i], 0, d ? 0 : enemyBoost(requireState()))),
     ];
     if (setup) {
       units.filter((u) => u.team === 'enemy').forEach((u, i) => {

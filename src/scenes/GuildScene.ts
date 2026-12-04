@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { gainFor, incomeFor } from '../game/campaign';
 import { objectiveOf } from '../game/objective';
 import { MAX_PARTY_SIZE, SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
@@ -272,10 +273,10 @@ export class GuildScene extends Phaser.Scene {
     const left = q.expires - state.day;
     const expiry = q.promotion ? 'Open' : left <= 0 ? 'Today' : `${left} Day${left === 1 ? '' : 's'}`;
     c.add(text(this, 10, 74, `Journey: ${q.days} Day${q.days === 1 ? '' : 's'} · Expiry: ${expiry}`, { fontSize: '12px', color: COLORS.dim }));
-    c.add(text(this, 10, 98, `${q.reward} Gold`, { fontSize: '17px', color: COLORS.gold }));
+    c.add(text(this, 10, 98, `${incomeFor(state, q.reward)} Gold`, { fontSize: '17px', color: COLORS.gold }));
     const pay = payRating(q);
     if (pay !== 'fair') c.add(text(this, 100, 104, pay === 'generous' ? 'Generous Pay' : 'Poor Pay', { fontSize: '12px', color: pay === 'generous' ? COLORS.good : COLORS.bad }));
-    c.add(text(this, 196, 104, `Renown +${q.renown}`, { fontSize: '12px', color: COLORS.dim }));
+    c.add(text(this, 196, 104, `Renown +${gainFor(state, q.renown)}`, { fontSize: '12px', color: COLORS.dim }));
     if (!allowed) {
       c.add(text(this, W - 10, 104, q.promotion ? `Needs ${rankThreshold(q.rank)} Renown` : `Requires ${q.rank} Rank`, { fontSize: '12px', color: COLORS.bad }).setOrigin(1, 0));
       return c;

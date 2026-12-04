@@ -39,7 +39,7 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private newGame(): void {
-    const start = () => this.scene.start('CharacterCreator', { mode: 'main' });
+    const start = () => this.scene.start('Campaign', { mode: 'new' });
     if (session.state && session.dirty) {
       confirmDialog(this, 'Start a new game?\nUnsaved progress will be lost.', start, 'New Game');
     } else {

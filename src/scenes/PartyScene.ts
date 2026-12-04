@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { gainFor, incomeFor } from '../game/campaign';
 import { penLine, statText } from '../game/battle';
 import { MAX_PARTY_SIZE, SKILLS, xpToNext } from '../data/content';
 import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQuality, isResidence, type Activity, type CityLodging, type FoodTier, oddJobsGold, trainingXp } from '../data/guild';
@@ -662,10 +663,11 @@ interface MenuOption {
 /** What a schedule activity does for `c` each day, for the dropdown. */
 function activityEffect(c: Character, a: Activity): string {
   const S = GUILD.schedule;
+  const state = requireState();
   if (a === 'recover') return `+${S.recoverMultiplier * GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery')} Health a Day (instead of +${GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery')})`;
-  if (a === 'training') return `+${trainingXp(c.level)} XP a Day`;
+  if (a === 'training') return `+${gainFor(state, trainingXp(c.level))} XP a Day`;
   if (isWork(a) && !obedientEnoughToWork(c)) return `Needs ${GUILD.slave.workObedience} Obedience`;
-  if (a === 'oddJobs') return `+${oddJobsGold(c.level)} Gold a Day`;
+  if (a === 'oddJobs') return `+${incomeFor(state, oddJobsGold(c.level))} Gold a Day`;
   if (a === 'marketplace') return `Sells ${S.marketplaceItemsPerDay} Items a Day`;
   return `+${S.dayOffMorale * traitFactor(c, 'moraleGain')} Morale a Day`;
 }

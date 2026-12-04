@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { incomeFor } from '../game/campaign';
 import { OBJECTIVES } from '../game/objective';
 import { GUILD } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
@@ -140,7 +141,7 @@ export class CityScene extends Phaser.Scene {
       const q = state.quest;
       rankBadge(this, RX + 12, 106, q.rank, 24);
       text(this, RX + 44, 106, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
-      text(this, RX + 12, 150, `${q.reward} Gold · ${q.days} Day${q.days > 1 ? 's' : ''} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
+      text(this, RX + 12, 150, `${incomeFor(state, q.reward)} Gold · ${q.days} Day${q.days > 1 ? 's' : ''} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
       text(this, RX + 12, 170, `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
       const block = departBlock(state);
       button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : state.lastQuestDay === state.day ? 'Back from a Quest Today: Rest First' : 'No Adventurers in the Lineup', () => this.depart(), {
@@ -255,7 +256,7 @@ export class CityScene extends Phaser.Scene {
       row.add(talentTag(this, 64 + name.width + 12, 9, c, { fontSize: 12, detail: false }));
       row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)} · Wanted Level ${prisonerWanted(o)}`, { fontSize: '13px', color: COLORS.gold }));
       row.add(talentTag(this, 64, 48, c, { fontSize: 11, overall: false, sep: '   ' }));
-      row.add(button(this, 360, 22, 120, 36, `Bounty: ${o.price}g`, () => {
+      row.add(button(this, 360, 22, 120, 36, `Bounty: ${incomeFor(state, o.price)}g`, () => {
         const gold = turnInPrisoner(state, c.id);
         markDirty();
         this.render();
@@ -275,7 +276,7 @@ export class CityScene extends Phaser.Scene {
       }, { fontSize: 12, enabled: !full && state.gold >= fee }));
       return { obj: row, height: 80 };
     }), 'top');
-    const total = state.prisoners.reduce((sum, o) => sum + o.price, 0);
+    const total = state.prisoners.reduce((sum, o) => sum + incomeFor(state, o.price), 0);
     layer.add(button(this, WIDTH / 2 - 140, HEIGHT - 94, 280, 40, `Turn Them All In: ${total} Gold`, () => {
       const names = state.prisoners.map((o) => o.character.id);
       let gold = 0;
@@ -290,7 +291,7 @@ export class CityScene extends Phaser.Scene {
   private trophyBlock(layer: Phaser.GameObjects.Container, x: number, y: number): number {
     const state = requireState();
     const loot = trophies(state);
-    const total = loot.reduce((sum, t) => sum + t.value, 0);
+    const total = incomeFor(state, loot.reduce((sum, t) => sum + t.value, 0));
     const list = stacks(loot).map((s) => `${itemName(s.item)}${s.count > 1 ? ` ×${s.count}` : ''}`).join(', ');
     const t = text(this, x, y, `The city pays for proof of what you killed. Trophies: ${list}.`, { fontSize: '13px', wordWrap: { width: 440 }, lineSpacing: 2 });
     layer.add(t);
@@ -303,11 +304,12 @@ export class CityScene extends Phaser.Scene {
     return Math.max(48, t.height + 12);
   }
 
-  /** The ☰ menu under the header's menu button: save, load, the guide, settings, or back to the title screen. Click outside to close. */
+  /** The ☰ menu under the header's menu button: save, load, the campaign's difficulty, the guide, settings, or back to the title screen. Click outside to close. */
   private menu(): void {
     const items: [string, () => void][] = [
       ['Save Game', () => this.scene.start('SaveLoad', { mode: 'save', returnTo: 'City' })],
       ['Load Game', () => this.scene.start('SaveLoad', { mode: 'load', returnTo: 'City' })],
+      ['Campaign', () => this.scene.start('Campaign', { mode: 'view' })],
       ['Guide', () => this.scene.start('Glossary', { returnTo: 'City' })],
       ['Settings', () => this.scene.start('Settings', { returnTo: 'City' })],
       ['Main Menu', () => this.scene.start('MainMenu')],

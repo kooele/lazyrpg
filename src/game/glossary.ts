@@ -14,6 +14,7 @@ import { RANKS, type Rank } from '../data/types';
 import { lodgingName } from './condition';
 import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
 import { OBJECTIVES } from './objective';
+import { SPEED_OPTIONS, STRATEGY_OPTIONS, TACTICS_OPTIONS } from './campaign';
 import { DEFEND_LEASH, WANDER_PACE } from './ai';
 
 export const GLOSSARY_TOPICS = ['City', 'Quests', 'Rewards', 'Ranks', 'Experience', 'Party', 'Slaves', 'Battle'] as const;
@@ -109,6 +110,18 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Party members with their own gold may also have their gear made there, sharing the Smithy's workers with yours (see Wealth).`);
   add('City', 'Marketplace',
     `Sell materials and other loot here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
+  // Campaign difficulty: chosen for a new campaign, seen from the city menu's Campaign.
+  const opts = (list: { label: string; effect: string }[]) => list.map((o) => `• ${o.label}: ${o.effect}`).join('\n');
+  add('City', 'Game Speed',
+    `How long the grind is. Set when a campaign begins (see Campaign in the city menu); it can't be changed later.\n${opts(SPEED_OPTIONS)}\n\n`
+    + 'It cuts the XP members gain from quests, Training and crystals, and the renown the party gains. Renown lost is not cut.');
+  add('City', 'Strategy Layer',
+    `How hard it is to stay afloat. Set when a campaign begins; it can't be changed later.\n${opts(STRATEGY_OPTIONS)}\n\n`
+    + 'Income is the gold from quest rewards, Odd Jobs, Marketplace sales, bounties and trophies. Selling back a residence or a slave, and refunds, are not cut. The amounts shown in the city already include the cut.');
+  add('City', 'Tactical Layer',
+    `How hard battles are. Set when a campaign begins; it can't be changed later.\n${opts(TACTICS_OPTIONS)}\n\n`
+    + 'Quest skulls rate the enemies as they are on Normal. Quick Battle always plays on Normal.');
+
 
   // ---- Quests -----------------------------------------------------------------------------------
   add('Quests', 'Skulls',

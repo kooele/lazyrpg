@@ -1,4 +1,5 @@
 // The party's stash and equipping: weapons, armor and loot nobody is using, and moving gear on and off members.
+import { gainFor, incomeFor } from './campaign';
 import { ARMORS, QUALITIES, WEAPONS } from '../data/content';
 import {
   GEAR_KINDS, ITEM_KINDS, STAT_KEYS, isGearItem,
@@ -70,7 +71,7 @@ export const trophies = (state: GameState) => state.inventory.filter((i): i is L
 /** Turn every trophy in at the city gate. Returns the gold received. */
 export function turnInTrophies(state: GameState): number {
   const list = trophies(state);
-  const gold = list.reduce((sum, t) => sum + t.value, 0);
+  const gold = incomeFor(state, list.reduce((sum, t) => sum + t.value, 0));
   if (!list.length) return 0;
   state.inventory = state.inventory.filter((i) => i.kind !== 'trophy');
   state.gold += gold;
@@ -89,7 +90,7 @@ export function useCrystals(state: GameState, memberId: string, itemIds: string[
   const ids = new Set(itemIds);
   const used = state.inventory.filter((i): i is LootItem => ids.has(i.id) && i.kind === 'crystal');
   if (!used.length) return 'No crystal to use.';
-  const xp = used.reduce((t, i) => t + i.value, 0);
+  const xp = gainFor(state, used.reduce((t, i) => t + i.value, 0));
   const levels = grantXp(c, xp);
   state.inventory = state.inventory.filter((i) => !used.includes(i as LootItem));
   state.log.push({ day: state.day, text: `${c.name} absorbed ${used.length} crystal${used.length > 1 ? 's' : ''}: +${xp} XP${levels ? `, now level ${c.level}` : ''}.` });

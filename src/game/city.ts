@@ -2,7 +2,7 @@
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
-import { RANKS, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
+import { RANKS, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
 import { LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
@@ -22,14 +22,16 @@ import { smithyDay } from './smithy';
 import { earn, wealthDay } from './wealth';
 import { marketplaceDay, salesPerDay } from './marketplace';
 import { randInt, randomAdventurer } from './people';
+import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
 
 // ---- a new campaign -----------------------------------------------------------------------------
 
-export function newCampaign(main: Character, partyName: string, rng: Rng): GameState {
+export function newCampaign(main: Character, partyName: string, rng: Rng, campaign: CampaignSettings = DEFAULT_CAMPAIGN): GameState {
   main.contract = { type: 'main' };
   if (!main.traits?.includes('protagonist')) main.traits = [...(main.traits ?? []), 'protagonist'];
   const state: GameState = {
     progress: { victories: 0, defeats: 0 },
+    campaign: { ...campaign },
     day: 1,
     gold: GUILD.startingGold,
     partyName,
@@ -349,8 +351,8 @@ export function questXpShares(q: Pick<Quest, 'stage' | 'count'> & { days?: numbe
 }
 
 /** Grant quest XP to the members who came back (see questXpShares), with `defeated` the payout share, and report it. */
-function questXpLines(q: Quest, members: Character[], defeated: number): string[] {
-  const xp = questXpShares(q, members, defeated);
+function questXpLines(state: GameState, q: Quest, members: Character[], defeated: number): string[] {
+  const xp = questXpShares(q, members, defeated).map((n) => gainFor(state, n));
   const out = [`XP${defeated < 1 ? ` (${Math.round(defeated * 100)}% of the quest's share)` : ''}: ${members.map((c, i) => `${c.name} +${xp[i]}`).join(', ')}.`];
   for (const [i, c] of members.entries()) {
     const levels = grantXp(c, xp[i]);
@@ -462,19 +464,22 @@ export function resolveQuest(
   const members = went.filter((c) => !dead.includes(c));
 
   // The reward: its share of the gold whether or not the quest passed; renown only if it did.
-  const gold = Math.round(q.reward * share);
-  const gainedRenown = success ? Math.round(q.renown * share) : 0;
+  // What the campaign's Game Speed and Strategy Layer let the party gain from it.
+  const fullGold = incomeFor(state, q.reward);
+  const fullRenown = gainFor(state, q.renown);
+  const gold = Math.round(fullGold * share);
+  const gainedRenown = success ? Math.round(fullRenown * share) : 0;
   if (gold > 0) {
     const shares = rewardShares(members, gold);
     const paid = shares.reduce((sum, x) => sum + x.amount, 0);
     for (const x of shares) earn(members.find((m) => m.id === x.id)!, x.amount);
     state.gold += gold - paid;
-    lines.push(`Reward: ${gold}${gold < q.reward ? ` of ${q.reward}` : ''} gold${paid ? ` (${shares.map((x) => `${x.name} takes ${x.amount}`).join(', ')}; you keep ${gold - paid})` : ''}.`);
+    lines.push(`Reward: ${gold}${gold < fullGold ? ` of ${fullGold}` : ''} gold${paid ? ` (${shares.map((x) => `${x.name} takes ${x.amount}`).join(', ')}; you keep ${gold - paid})` : ''}.`);
   } else lines.push('No reward.');
   if (success) {
     state.progress.victories += 1;
     state.renown += gainedRenown;
-    lines.push(`Renown +${gainedRenown}${gainedRenown < q.renown ? ` of ${q.renown}` : ''}.`);
+    lines.push(`Renown +${gainedRenown}${gainedRenown < fullRenown ? ` of ${fullRenown}` : ''}.`);
     if (q.promotion && q.rank === nextRank(state.rank)) {
       if (share >= 1) {
         state.rank = q.rank;
@@ -490,7 +495,7 @@ export function resolveQuest(
     if (rel > 0) for (const c of members) changeRelationship(c, -rel);
   }
   // XP: a day of training's worth, and the quest's pool times the share earned.
-  lines.push(...questXpLines(q, members, share));
+  lines.push(...questXpLines(state, q, members, share));
   // Enemies who surrendered (only humans do) are taken prisoner, once the enemy is driven off: to be registered at
   // the city gate.
   if (outcome === 'victory') {
@@ -543,7 +548,7 @@ export function resolveQuest(
   lines.push(`Back in ${GUILD.city} on day ${state.day}. End the day when you're ready: everyone sleeps where they lodge.`);
   state.questReport = {
     title: q.title, rank: q.rank, type, ending: outcome, completion, share, success,
-    gold, fullGold: q.reward, renown: gainedRenown - lostRenown, fullRenown: q.renown, lines,
+    gold, fullGold, renown: gainedRenown - lostRenown, fullRenown, lines,
   };
   return lines;
 }
@@ -760,9 +765,9 @@ function runSchedule(state: GameState, away: string[]): string[] {
     }
     if (!act) continue;
     if (act === 'training') {
-      const levels = grantXp(c, trainingXp(c.level));
+      const levels = grantXp(c, gainFor(state, trainingXp(c.level)));
       if (levels > 0) out.push(`${c.name} reached level ${c.level} through training! +${levels} skill point${levels > 1 ? 's' : ''}.`);
-    } else if (act === 'oddJobs') state.gold += oddJobsGold(c.level);
+    } else if (act === 'oddJobs') state.gold += incomeFor(state, oddJobsGold(c.level));
     else if (act === 'dayOff') changeMorale(c, S.dayOffMorale);
     (done[act] ??= []).push(c.name);
   }
@@ -940,8 +945,8 @@ export function dayIncome(state: GameState): {
   const sellers = doing('marketplace');
   const sold = state.marketplace.slice(0, salesPerDay(sellers.length));
   return {
-    oddJobs: { names: jobs.map((c) => c.name), gold: jobs.reduce((s, c) => s + oddJobsGold(c.level), 0) },
-    marketplace: { names: sellers.map((c) => c.name), items: sold.length, gold: sold.reduce((s, i) => s + itemValue(i), 0) },
+    oddJobs: { names: jobs.map((c) => c.name), gold: jobs.reduce((s, c) => s + incomeFor(state, oddJobsGold(c.level)), 0) },
+    marketplace: { names: sellers.map((c) => c.name), items: sold.length, gold: incomeFor(state, sold.reduce((s, i) => s + itemValue(i), 0)) },
   };
 }
 
@@ -993,7 +998,7 @@ export function finances(state: GameState): Finances {
     net: [...income, ...expenses].reduce((s, l) => s + l.amount, 0),
     paydayIn: (7 - (state.day % 7)) % 7,
     tab: tabTotal(state),
-    stall: { items: state.marketplace.length, gold: state.marketplace.reduce((s, i) => s + itemValue(i), 0) },
+    stall: { items: state.marketplace.length, gold: incomeFor(state, state.marketplace.reduce((s, i) => s + itemValue(i), 0)) },
   };
 }
 
@@ -1303,15 +1308,16 @@ export const canEnslave = (p: Offer) => enslavable(prisonerWanted(p));
 
 /**
  * Turn a prisoner in for the bounty. One who could have been enslaved is sold at the slave market (at Obedience 0);
- * the others go to prison. Returns the gold received (0 if unknown).
+ * the others go to prison. Returns the gold received (the bounty less the campaign's income cut; 0 if unknown).
  */
 export function turnInPrisoner(state: GameState, id: string): number {
   const p = state.prisoners.find((o) => o.character.id === id);
   if (!p) return 0;
   state.prisoners = state.prisoners.filter((o) => o !== p);
-  state.gold += p.price;
+  const gold = incomeFor(state, p.price);
+  state.gold += gold;
   if (canEnslave(p)) state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0 });
-  return p.price;
+  return gold;
 }
 
 /**

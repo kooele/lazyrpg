@@ -849,8 +849,25 @@ export interface QuestTab {
   taxes: Record<string, number>;
 }
 
+export type GameSpeed = 'normal' | 'slow' | 'verySlow';
+export type LayerDifficulty = 'normal' | 'hard' | 'veryHard';
+export const GAME_SPEEDS = ['normal', 'slow', 'verySlow'] as const;
+export const LAYER_DIFFICULTIES = ['normal', 'hard', 'veryHard'] as const;
+
+/** A campaign's difficulty (src/game/campaign.ts): chosen when it starts, kept in its save. */
+export interface CampaignSettings {
+  /** Game Speed: XP and renown gained. */
+  speed: GameSpeed;
+  /** Strategy Layer: gold earned. */
+  strategy: LayerDifficulty;
+  /** Tactical Layer: enemy strength. */
+  tactics: LayerDifficulty;
+}
+
 export interface GameState {
   progress: Progress;
+  /** Difficulty, fixed for the campaign (missing in older saves = all Normal). */
+  campaign: CampaignSettings;
   /** Day 1 is the first day in Arch City. */
   day: number;
   gold: number;
