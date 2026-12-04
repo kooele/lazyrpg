@@ -691,6 +691,9 @@ export function figureSvg(id, model, weapon, scale = 1) {
   // ---- hair (front) ----
   const fringe = (pts, fill = P.hair) => {
     // pts: list of [u, v] along the fringe, from the right temple to the left one.
+    // The bigger eyes leave more forehead, so hairlines sit a bit lower: the higher a point, the more it drops,
+    // tapering to nothing at the temples. Low fringes (bangs) barely move.
+    pts = pts.map(([u, v]) => [u, v + 0.25 * Math.max(0, 0.48 - v) * Math.min(1, Math.max(0, (1.06 - Math.abs(u)) / 0.21))]);
     let d = `M${at(-1.06, 0.62)} Q${at(-1.18, -0.08)} ${at(0, -0.09)} Q${at(1.18, -0.08)} ${at(1.06, 0.62)}`;
     for (let i = 0; i < pts.length; i += 2) d += pts[i + 1] ? ` Q${at(...pts[i])} ${at(...pts[i + 1])}` : ` L${at(...pts[i])}`;
     return path(`${d} Z`, fill);
