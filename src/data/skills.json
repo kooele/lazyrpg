@@ -28,7 +28,7 @@
     "toggleStatus": "A status with \"toggle\": true. Using the skill switches it on (paying the skill's mana) or, if it's already on, off (free). Toggle statuses can set manaPerTurn (paid at the start of each of the unit's turns), weaponOnHit { pAtk, mAtk } (an extra hit on each target of a weapon attack: basic attacks, Overwatch, opportunity attacks, 'weapon' skills), weaponOnHitStatus and manaPerHit (paid per extra hit). The extra hit and the chance to apply weaponOnHitStatus are scaled by the swing's damage modifier: its P.Atk ratio against a 100% basic attack (Direct Shot 80%, Double Strike's second swing 50%; a chance is capped at 100%). Out of mana, the status switches off.",
     "instantDamagePctMaxHp": "Statuses: applying it deals this share of max Health at once, ignoring Defense and shields, and it isn't kept (Explosion, Burn's overflow).",
     "recoilIfSurvives": "{ pAtk, mAtk, ... } damage the user takes (after its own Defense) if the target survives the hits",
-    "optional": "heal { mAtk }, shield { maxHpPct and/or mAtk, turns }, knockback (tiles), cleanse, teleport, charge (with teleport: appear next to the target instead of dashing), aoeRadius (a 'weapon' self skill without one uses the weapon's range), cone { angle, radius, interrupt, los } (radius defaults to the skill's range, so 'weapon' cones reach as far as the weapon; a cone skill without hits attacks with the user's basic attack)",
+    "optional": "heal { mAtk }, shield { maxHpPct, missingHpPct and/or mAtk, turns }, knockback (tiles), cleanse, teleport, charge (with teleport: appear next to the target instead of dashing), aoeRadius (a 'weapon' self skill without one uses the weapon's range), cone { angle, radius, interrupt, los } (radius defaults to the skill's range, so 'weapon' cones reach as far as the weapon; a cone skill without hits attacks with the user's basic attack)",
     "zone": "For target 'ground': { radius (1.5 = 3x3), turns (the caster's team's turns it lasts), hit { pAtk, mAtk } per hit, applyStatus per hit, endTurnHits, castHits (hits on everyone inside when it's placed) }. Each tile a unit enters inside it = 1 hit; ending a turn inside = endTurnHits hits. Hits everyone, allies included.",
     "heal": "{ mAtk, missingHp }: heals mAtk x the caster's M.Atk plus missingHp x the target's missing HP (Emergency Heal).",
     "cooldownAfterOff": "Toggles: the cooldown starts when the toggle switches off (by hand or because it can't be paid), not when it's switched on (Soul Ignition).",
@@ -366,7 +366,7 @@
     "engage": {
       "name": "Engage", "description": "Engage an adjacent enemy without attacking it. If it is engaged with someone else, you steal the engagement.",
       "tags": ["engage"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2, "ap": 1, "mana": 20, "level": 3, "stealEngagement": true
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2, "ap": 1, "mana": 15, "level": 3, "stealEngagement": true
     },
     "charge": {
       "name": "Charge", "description": "Dash next to an enemy and strike it.",
@@ -377,13 +377,13 @@
     "tough_it_out": {
       "name": "Tough It Out", "description": "Grit your teeth: gain a shield and shrug off every debuff until your next turn.",
       "tags": ["support"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 3, "mana": 40, "level": 3,
-      "shield": { "maxHpPct": 0.1, "turns": 1 }, "applyStatus": [{ "status": "unyielding", "turns": 1 }]
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 3, "mana": 30, "level": 3,
+      "shield": { "maxHpPct": 0.1, "missingHpPct": 0.1, "turns": 1 }, "applyStatus": [{ "status": "unyielding", "turns": 1 }]
     },
     "blitz": {
       "name": "Blitz", "description": "Dash in and strike an enemy, then break away for free and dash at another one. No second strike if no other enemy can be reached.",
       "tags": ["weapon", "physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "mana": 50, "level": 5,
+      "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "mana": 40, "level": 5,
       "hits": [{ "pAtk": 1 }], "charge": true, "followUp": true
     },
     "heroic_leap": {
@@ -400,8 +400,8 @@
     "kick": {
       "name": "Kick", "description": "Kick an adjacent enemy.",
       "tags": ["physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 15, "ap": 0,
-      "hits": [{ "pAtk": 0.6 }]
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 15, "ap": 1,
+      "hits": [{ "pAtk": 0.75 }]
     },
     "pocket_sand": {
       "name": "Pocket Sand", "description": "Throw sand in an enemy's eyes to blind it.",
@@ -418,7 +418,7 @@
     "brutal_strike": {
       "name": "Brutalize", "description": "Wind up a devastating blow on an adjacent tile. It lands at the start of your next turn on whoever stands there, friend or foe.",
       "tags": ["physical"],
-      "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 50, "level": 6,
+      "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 40, "level": 6,
       "zone": { "radius": 0, "turns": 1, "hit": { "pAtk": 2 }, "endTurnHits": 0, "delayed": true }
     },
     "tooth_for_tooth": {
@@ -429,7 +429,7 @@
     "shadow_step": {
       "name": "Shadow Step", "description": "Teleport a short distance and slip out of sight.",
       "tags": ["disengage", "teleport", "stealth"],
-      "target": "emptyTile", "affects": "ally", "range": 1.5, "minRange": 1, "cooldown": 4, "ap": 1, "mana": 40,
+      "target": "emptyTile", "affects": "ally", "range": 1.5, "minRange": 1, "cooldown": 4, "ap": 1, "mana": 40, "level": 2,
       "teleport": true, "selfStatus": [{ "status": "stealth", "turns": 1 }]
     },
     "stealth": {
@@ -447,7 +447,7 @@
     "backstab": {
       "name": "Backstab", "description": "Strike the back of an enemy that is busy fighting someone else.",
       "tags": ["weapon", "melee", "physical"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "mana": 20, "level": 2,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "mana": 20,
       "hits": [{ "pAtk": 1.5 }], "pPenPct": 25, "backstab": true
     },
     "scout": {
@@ -489,7 +489,7 @@
     "power_strike": {
       "name": "Power Strike", "description": "A heavy blow with your weapon that carries through to whoever stands behind the target, allies included.",
       "tags": ["weapon"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 50, "level": 4,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 40, "level": 4,
       "basicAttack": 1, "basicAttackDamage": [1.5], "pierce": 1
     },
     "in_the_zone": {
@@ -540,7 +540,7 @@
     "pounce": {
       "name": "Pounce", "description": "Leap next to an enemy and strike it.",
       "tags": ["monster", "leap", "melee", "engage", "physical"],
-      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3,
+      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 0.8, "minRange": 1, "cooldown": 3,
       "hits": [{ "pAtk": 0.9 }], "charge": true
     },
     "howl": {
@@ -719,7 +719,7 @@
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "emergency_heal", "smite", "soul_ignition", "revelation"] },
     { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "tough_it_out", "blitz", "heroic_leap"] },
     { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "sucker_punch", "brutal_strike"] },
-    { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["stealth", "shadow_step", "backstab", "flicker_strike", "hit_and_run", "life_risking_strike"] },
+    { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["stealth", "backstab", "shadow_step", "flicker_strike", "hit_and_run", "life_risking_strike"] },
     { "id": "weapon_master", "name": "Weapon Master", "tab": "warrior", "skills": ["double_strike", "execute", "power_strike", "in_the_zone"] }
   ]
 }

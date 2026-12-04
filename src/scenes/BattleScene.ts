@@ -777,6 +777,24 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
+    // Sight Overlay: where unalerted enemies the party can see are looking. Being seen there alerts them.
+    const watched = b.calmSight();
+    if (watched.size) {
+      const color = 0xffe08a;
+      for (const k of watched) {
+        const [x, y] = k.split(',').map(Number);
+        fill({ x, y }, color, 0.22);
+        // Outline only the edge of the watched area, so overlapping enemies read as one region.
+        const px = MAP_X + x * TILE;
+        const py = MAP_Y + y * TILE;
+        g.lineStyle(3, color, 0.9);
+        if (!watched.has(key(x, y - 1))) g.lineBetween(px, py, px + TILE, py);
+        if (!watched.has(key(x, y + 1))) g.lineBetween(px, py + TILE, px + TILE, py + TILE);
+        if (!watched.has(key(x - 1, y))) g.lineBetween(px, py, px, py + TILE);
+        if (!watched.has(key(x + 1, y))) g.lineBetween(px + TILE, py, px + TILE, py + TILE);
+      }
+    }
+
     // Tile effects (Firestorm, Blizzard, Rain...) are drawn on their own layer under this one.
     this.drawZones();
     this.drawMinimap();
@@ -787,7 +805,7 @@ export class BattleScene extends Phaser.Scene {
       const color = u.team === 'player' ? 0x8ecbff : 0xff8a8a;
       for (const k of u.overwatch.tiles) {
         const [x, y] = k.split(',').map(Number);
-        fill({ x, y }, color, 0.1);
+        fill({ x, y }, color, 0.22);
         outline({ x, y }, color, 0.35, 8);
       }
     }

@@ -254,8 +254,8 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       })(),
       shield: r.shield === undefined ? undefined : (() => {
         const o = S.obj(r.shield, `${p}.shield`);
-        const shield = { maxHpPct: S.optNum(o.maxHpPct, `${p}.shield.maxHpPct`), mAtk: S.optNum(o.mAtk, `${p}.shield.mAtk`), turns: S.num(o.turns, `${p}.shield.turns`) };
-        if (!shield.maxHpPct && !shield.mAtk) fail('skills.json', `${p}.shield`, 'needs maxHpPct and/or mAtk');
+        const shield = { maxHpPct: S.optNum(o.maxHpPct, `${p}.shield.maxHpPct`), missingHpPct: S.optNum(o.missingHpPct, `${p}.shield.missingHpPct`), mAtk: S.optNum(o.mAtk, `${p}.shield.mAtk`), turns: S.num(o.turns, `${p}.shield.turns`) };
+        if (!shield.maxHpPct && !shield.missingHpPct && !shield.mAtk) fail('skills.json', `${p}.shield`, 'needs maxHpPct, missingHpPct and/or mAtk');
         return shield;
       })(),
       applyStatus: r.applyStatus === undefined ? undefined : statusList(r.applyStatus, `${p}.applyStatus`),
@@ -639,7 +639,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.heal) parts.push(`Heal ${[s.heal.mAtk ? `${pct(s.heal.mAtk)} ${STAT_INFO.mAtk.short}` : '', s.heal.missingHp ? `${pct(s.heal.missingHp)} of target's missing HP` : ''].filter(Boolean).join(' + ')}`);
   if (s.shield) {
     const sh = s.shield;
-    const amount = [sh.maxHpPct ? `${pct(sh.maxHpPct)} of max HP` : '', sh.mAtk ? `${pct(sh.mAtk)} ${STAT_INFO.mAtk.short}` : ''].filter(Boolean).join(' + ');
+    const amount = [sh.maxHpPct ? `${pct(sh.maxHpPct)} of max HP` : '', sh.missingHpPct ? `${pct(sh.missingHpPct)} of missing HP` : '', sh.mAtk ? `${pct(sh.mAtk)} ${STAT_INFO.mAtk.short}` : ''].filter(Boolean).join(' + ');
     parts.push(`Shield ${amount} (${turns(sh.turns)})`);
   }
   for (const a of s.applyStatus ?? []) {

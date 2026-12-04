@@ -373,8 +373,8 @@ export interface SkillDef {
   hits?: DamagePart[];
   /** Heals mAtk x the caster's M.Atk, plus missingHp x the target's missing HP (Emergency Heal). */
   heal?: { mAtk: number; missingHp?: number };
-  /** Shield points: a fraction of the target's max HP and/or of the caster's M.Atk. */
-  shield?: { maxHpPct?: number; mAtk?: number; turns: number };
+  /** Shield points: a fraction of the target's max HP, of its missing HP and/or of the caster's M.Atk. */
+  shield?: { maxHpPct?: number; missingHpPct?: number; mAtk?: number; turns: number };
   applyStatus?: { status: string; turns: number; stacks?: number }[];
   knockback?: number;
   cleanse?: boolean;

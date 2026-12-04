@@ -498,10 +498,10 @@ describe('skills', () => {
 
   it('a turn-ending skill ends the turn: no free actions afterwards', () => {
     const { battle, units: [k] } = setup(openMap(), [
-      { c: hero('sword_shield', ['kick']), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero('sword_shield', ['pocket_sand']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 1 } },
     ]);
-    battle.perform(k, 'kick', { x: 2, y: 1 }); // free: before the attack
+    battle.perform(k, 'pocket_sand', { x: 2, y: 1 }); // free: before the attack
     expect(k).toMatchObject({ ap: 2, acted: false });
     battle.perform(k, 'basic_attack', { x: 2, y: 1 });
     expect(k).toMatchObject({ ap: 0, acted: true });
@@ -669,13 +669,13 @@ describe('skills', () => {
     expect(u.cooldowns.charge).toBeGreaterThan(0); // the charge is still spent
   });
 
-  it('kick is free: the unit can still act afterwards', () => {
+  it('kick costs 1 AP: the unit can still act afterwards, but not move', () => {
     const { battle, units: [k] } = setup(openMap(), [
       { c: hero('sword_shield', ['kick']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 1 } },
     ]);
     battle.perform(k, 'kick', { x: 2, y: 1 });
-    expect(k.acted).toBe(false);
+    expect(k).toMatchObject({ ap: 1, moved: true, acted: false });
     battle.perform(k, 'basic_attack', { x: 2, y: 1 });
     expect(k.acted).toBe(true);
   });
@@ -760,7 +760,7 @@ describe('engagement', () => {
     const { battle, units: [a, e] } = duel();
     a.character.skillIds = ['engage'];
     a.character.level = 3;
-    expect(SKILLS.engage).toMatchObject({ ap: 1, mana: 20, cooldown: 2, level: 3 });
+    expect(SKILLS.engage).toMatchObject({ ap: 1, mana: 15, cooldown: 2, level: 3 });
     battle.perform(a, 'engage', { x: 4, y: 3 });
     expect(a.engagedWith).toBe(e.uid);
     expect(a.ap).toBe(1);
@@ -1143,12 +1143,12 @@ describe('enemies', () => {
   });
 
   it('monsters fight with their own basic attack and use their skills in battle', () => {
-    const wolf = makeUnit(makeEnemy('wolf', 4, makeRng(1)), 'enemy', { x: 6, y: 3 });
+    const wolf = makeUnit(makeEnemy('wolf', 4, makeRng(1)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 1, y: 3 });
     const battle = new Battle(openMap(), [a, wolf], makeRng(1));
     expect(battle.basicAttack(wolf).id).toBe('bite');
     battle.endPhase();
-    battle.perform(wolf, 'pounce', { x: 1, y: 3 }); // leaps 4 tiles (Movement 24 / 4 = 6 max)
+    battle.perform(wolf, 'pounce', { x: 1, y: 3 }); // leaps 3 tiles (80% of Movement 24 / 4 = 4 max)
     expect(a.hp).toBeLessThan(500);
     expect(a.engagedWith).toBe(wolf.uid);
   });
@@ -1700,6 +1700,21 @@ describe('battles', () => {
     expect(battle.pathTo(reach, { x: 3, y: 0 })).toHaveLength(3);
   });
 
+  it('units block walking and dashes, friend or foe; leaps fly over them', () => {
+    const { battle, units: [v, , , wolf] } = setup(openMap(10, 1), [
+      { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 0, y: 0 } },
+      { c: hero(), team: 'player', at: { x: 1, y: 0 } },
+      { c: hero(), team: 'enemy', at: { x: 4, y: 0 } },
+      { c: makeEnemy('wolf', 1, makeRng(3)), team: 'enemy', at: { x: 5, y: 0 } },
+    ]);
+    expect([...battle.reachable(v).keys()]).toEqual(['0,0']); // the ally in the way can't be walked through
+    expect(battle.chargeDestination(v, { x: 4, y: 0 }, v, SKILLS.charge)).toBeNull(); // nor dashed through
+    battle.endPhase();
+    expect([...battle.reachable(wolf).keys()].sort()).toEqual(['5,0', '6,0', '7,0', '8,0', '9,0']); // its friend blocks the way west
+    battle.perform(wolf, 'pounce', { x: 1, y: 0 }); // but a leap flies over it
+    expect(wolf).toMatchObject({ x: 2, y: 0 });
+  });
+
   it('movement is fractional and rounds up the Movement left for a step (3.5 left allows a 4-cost step)', () => {
     const { battle, units: [u] } = setup(openMap(12, 5), [
       { c: hero(), team: 'player', at: { x: 0, y: 2 } },
@@ -1930,7 +1945,7 @@ describe('action points, mana and Dash', () => {
 
   it('1 AP uses the movement AP first and keeps the turn going; 2 AP uses both but allows free actions', () => {
     const { battle, units: [a] } = setup(openMap(), [
-      { c: hero('bow', ['kick']), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero('bow', ['pocket_sand']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero(), team: 'enemy', at: { x: 2, y: 1 } },
     ]);
     const original = { ...SKILLS.bow_attack };
@@ -1942,7 +1957,7 @@ describe('action points, mana and Dash', () => {
       battle.perform(a, 'bow_attack', { x: 2, y: 1 });
       expect(a).toMatchObject({ ap: 0, acted: false });
       expect(battle.canUseSkill(a, 'bow_attack')).toBe(false);
-      expect(battle.canUseSkill(a, 'kick')).toBe(true); // still a free action
+      expect(battle.canUseSkill(a, 'pocket_sand')).toBe(true); // still a free action
       battle.endPhase();
       battle.endPhase();
       Object.assign(SKILLS.bow_attack, skill('bow_attack', { ap: 2 }));
@@ -1952,7 +1967,7 @@ describe('action points, mana and Dash', () => {
       expect(a.ap).toBe(2);
       battle.perform(a, 'bow_attack', { x: 2, y: 1 });
       expect(a).toMatchObject({ ap: 0, acted: false });
-      expect(battle.canUseSkill(a, 'kick')).toBe(true);
+      expect(battle.canUseSkill(a, 'pocket_sand')).toBe(true);
     } finally {
       Object.assign(SKILLS.bow_attack, original);
     }
@@ -1960,7 +1975,7 @@ describe('action points, mana and Dash', () => {
 
   it('skills cost mana; without enough mana they are unusable', () => {
     expect(SKILLS.arcane_pulse.mana).toBe(50);
-    expect(SKILLS.kick).toMatchObject({ mana: 15, ap: 0 });
+    expect(SKILLS.kick).toMatchObject({ mana: 15, ap: 1 });
     const { battle, units: [a] } = setup(openMap(), [
       { c: hero('staff', ['arcane_bolt']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 1 } },
@@ -2075,7 +2090,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     expect(a.engagedWith).toBe(e.uid);
     expect(e.engagedWith).toBe(a.uid);
     expect(a.acted).toBe(false);
-    expect(a.mp).toBe(a.stats.mana - 20);
+    expect(a.mp).toBe(a.stats.mana - 15);
   });
 
   it('Disengage skills work while engaged, on anyone, and end the engagement with no free attack', () => {
@@ -2962,6 +2977,23 @@ describe('quest battles: leaving the map and idle camps', () => {
     // Without partyCanExit (Quick Battle), nobody can leave.
     const quick = camp(openMap(18, 18), [{ x: 0, y: 5 }], [{ x: 15, y: 9 }], { partyCanExit: false, enemyKnowsDeployment: true });
     expect(quick.battle.canExit(quick.units[0])).toBe(false);
+  });
+
+  it('Sight Overlay: the tiles unalerted enemies the party can see are watching (rocks block it)', () => {
+    const map = openMap(30, 18);
+    map.tiles[5][7] = 'rock';
+    const { battle, units: [, wolf, hidden] } = camp(map, [{ x: 0, y: 5 }], [{ x: 6, y: 5 }, { x: 28, y: 15 }]);
+    const r = Math.floor(battle.stat(wolf, 'vision'));
+    expect(battle.canSee('player', wolf)).toBe(true);
+    expect(battle.canSee('player', hidden)).toBe(false);
+    const sight = battle.calmSight();
+    expect(sight.has('6,5')).toBe(true);
+    expect(sight.has(`6,${5 + r}`)).toBe(true); // as far as its Vision reaches
+    expect(sight.has(`6,${5 + r + 1}`)).toBe(false);
+    expect(sight.has('8,5')).toBe(false); // behind the rock
+    expect([...sight].some((k) => k.startsWith('28,') || k.startsWith('27,'))).toBe(false); // an enemy the party can't see shows nothing
+    wolf.posture = 'hunt';
+    expect(battle.calmSight().size).toBe(0); // alerted: no longer shown
   });
 
   it('a party that falls with nobody out is defeated; an empty enemy side is a victory', () => {
