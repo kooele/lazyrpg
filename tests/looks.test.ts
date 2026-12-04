@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fixLook, randomFaceShape, randomFacialHair, randomLook } from '../src/game/people';
 import { makeRng } from '../src/game/character';
-import { FACE_SHAPES, FACIAL_HAIR, HAIR_STYLES } from '../src/data/types';
-import { HAIR_NAMES } from '../src/game/people';
+import { FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_STYLES } from '../src/data/types';
+import { FACE_NAMES, HAIR_NAMES } from '../src/game/people';
 import { FACES, HAIR_ART, HEAD_SHAPES, figureSvg, lookModel } from '../src/art/unitArt';
 
 describe('face shapes', () => {
@@ -70,6 +70,15 @@ describe('hair styles', () => {
         expect(svg).not.toMatch(/NaN|undefined/);
       }
       expect(arts.size).toBe(HAIR_STYLES[sex].length);
+    }
+  });
+});
+
+describe('expressions', () => {
+  it('the creator offers every expression, with its name', () => {
+    for (const sex of ['male', 'female'] as const) {
+      expect(FACES[sex]).toHaveLength(FACE_COUNT);
+      expect(FACE_NAMES[sex]).toEqual(FACES[sex].map((f) => f.name));
     }
   });
 });

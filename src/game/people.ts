@@ -35,6 +35,7 @@ export function randomFaceShape(rng: Rng): FaceShape {
   return r < 0.5 ? 'normal' : r < 0.8 ? 'narrow' : 'wide';
 }
 
+export const FACE_SHAPE_NAMES: Record<FaceShape, string> = { normal: 'Normal', narrow: 'Narrow', wide: 'Wide' };
 export const FACIAL_HAIR_NAMES: Record<FacialHair, string> = { none: 'None', stubble: 'Stubble', beard: 'Beard', moustache: 'Moustache' };
 
 /** Facial hair for generated men: 40% none, 20% each of stubble, beard and moustache. */

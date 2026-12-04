@@ -11,7 +11,7 @@ import { HAIR_COLORS as HAIR_HEX, SKIN_TONES as SKIN_HEX } from '../art/unitArt'
 import { bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, isUnlocked, levelStats, passiveSlots, pointsUsed, skillPoints } from '../game/character';
 import { newCampaign } from '../game/city';
 import { PARTY_NAME_MAX_LENGTH } from '../game/save';
-import { FACE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
+import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
 import { markDirty, requireState, session } from '../game/session';
 import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
@@ -599,17 +599,25 @@ export class CharacterCreatorScene extends Phaser.Scene {
     SEXES.forEach((sex, i) => L.add(button(this, 100 + i * 108, 128, 104, 24, SEX_NAMES[sex], () => setLook({ sex }), { selected: look.sex === sex, fontSize: 13 })));
     label(158, 'Skin');
     SKIN_TONES.forEach((skin, i) => swatch(100 + i * 36, 158, 32, 22, SKIN_HEX[skin], look.skin === skin, `Skin: ${SKIN_NAMES[skin]}`, () => setLook({ skin })));
+    // Expressions, four to a row.
     label(188, 'Face');
     for (let f = 1; f <= FACE_COUNT; f++) {
-      L.add(button(this, 100 + (f - 1) * 54, 188, 50, 24, FACE_NAMES[look.sex][f - 1], () => setLook({ face: f }), { selected: look.face === f, fontSize: 11 }));
+      L.add(button(this, 100 + ((f - 1) % 4) * 54, 188 + Math.floor((f - 1) / 4) * 25, 50, 22, FACE_NAMES[look.sex][f - 1], () => setLook({ face: f }), { selected: look.face === f, fontSize: 11 }));
     }
-    label(218, 'Hair');
+    let y = 188 + Math.ceil(FACE_COUNT / 4) * 25 + 2;
+    label(y, 'Face Shape');
+    (['narrow', 'normal', 'wide'] as const).forEach((faceShape, i) => L.add(button(this, 100 + i * 72, y, 68, 22, FACE_SHAPE_NAMES[faceShape], () => setLook({ faceShape }), {
+      selected: (look.faceShape ?? 'normal') === faceShape, fontSize: 12,
+    })));
+    y += 28;
+    label(y, 'Hair');
     const styles = HAIR_STYLES[look.sex];
-    styles.forEach((hair, i) => L.add(button(this, 100 + (i % 2) * 108, 218 + Math.floor(i / 2) * 25, 104, 22, HAIR_NAMES[hair], () => setLook({ hair }), {
+    const hairY = y;
+    styles.forEach((hair, i) => L.add(button(this, 100 + (i % 2) * 108, hairY + Math.floor(i / 2) * 25, 104, 22, HAIR_NAMES[hair], () => setLook({ hair }), {
       selected: look.hair === hair, fontSize: 12,
     })));
     // The rows below the hair buttons move down as the sex's hair list grows.
-    let y = 218 + Math.ceil(styles.length / 2) * 25 + 2;
+    y += Math.ceil(styles.length / 2) * 25 + 2;
     if (look.sex === 'male') {
       label(y, 'Facial Hair');
       // Sized to their labels so the row spans the same width as the hair buttons above.

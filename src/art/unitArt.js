@@ -606,6 +606,8 @@ export function figureSvg(id, model, weapon, scale = 1) {
         ln(`M${pt(32 + s * H * 0.08, ey + H * 0.16)} Q${pt(32 + s * H * 0.13, ey + H * 0.22)} ${pt(32 + s * H * 0.12, ey + H * 0.28)}`, dark(P.skin, 0.25), 0.014, 'opacity="0.6"');
       }
     }
+    // A frown crease: two short furrows between the brows.
+    if (F.crease) ln(`M${pt(32 - H * 0.022, by + H * 0.02)} l${n(H * 0.006)} ${n(H * 0.05)} M${pt(32 + H * 0.022, by + H * 0.02)} l${n(-H * 0.006)} ${n(H * 0.05)}`, dark(P.skin, 0.3), 0.012, 'opacity="0.7"');
     if (F.brows === 'unibrow') ln(`M${pt(32 - H * 0.04, by + H * 0.03)} Q${pt(32, by + H * 0.01)} ${pt(32 + H * 0.04, by + H * 0.03)}`, browInk, 0.035);
     if (F.scarEye) {
       const x = 32 - hw * 0.42;
@@ -660,14 +662,21 @@ export function figureSvg(id, model, weapon, scale = 1) {
       ln(`M${pt(32 + H * 0.085, my - H * 0.04)} l${n(H * 0.012)} ${n(H * 0.025)}`, dark(P.skin, 0.3), 0.012, 'opacity="0.7"');
     } else if (mouth === 'frown') {
       ln(`M${pt(32 - H * 0.065, my + H * 0.03)} Q${pt(32, my - H * 0.02)} ${pt(32 + H * 0.065, my + H * 0.03)}`, lip, 0.03);
+    } else if (mouth === 'slightFrown') {
+      ln(`M${pt(32 - H * 0.058, my + H * 0.018)} Q${pt(32, my - H * 0.002)} ${pt(32 + H * 0.058, my + H * 0.018)}`, lip, 0.03);
+    } else if (mouth === 'grimLine') {
+      // A long, flat line with corners turned down.
+      ln(`M${pt(32 - H * 0.08, my + H * 0.035)} Q${pt(32 - H * 0.065, my + H * 0.008)} ${pt(32 - H * 0.04, my + H * 0.008)} L${pt(32 + H * 0.04, my + H * 0.008)} Q${pt(32 + H * 0.065, my + H * 0.008)} ${pt(32 + H * 0.08, my + H * 0.035)}`, lip, 0.03);
     } else if (mouth === 'pout') {
       const pl = female ? paint('#c25e6c') : dark(P.skin, 0.3);
       face.push(path(`M${pt(32 - H * 0.075, my + H * 0.01)} Q${pt(32 - H * 0.035, my - H * 0.04)} ${pt(32, my - H * 0.01)} Q${pt(32 + H * 0.035, my - H * 0.04)} ${pt(32 + H * 0.075, my + H * 0.01)} Q${pt(32, my + H * 0.08)} ${pt(32 - H * 0.075, my + H * 0.01)} Z`, pl));
       ln(`M${pt(32 - H * 0.06, my + H * 0.01)} Q${pt(32, my + H * 0.025)} ${pt(32 + H * 0.06, my + H * 0.01)}`, dark(pl, 0.35), 0.014);
       face.push(`<ellipse cx="${n(32 - H * 0.015)}" cy="${n(my + H * 0.04)}" rx="${n(H * 0.025)}" ry="${n(H * 0.01)}" fill="#ffffff" opacity="0.45"/>`);
     } else {
-      const mw = mouth === 'small' ? H * 0.035 : H * 0.055;
-      ln(`M${pt(32 - mw, my)} Q${pt(32, my + H * 0.04)} ${pt(32 + mw, my)}`, lip, 0.03);
+      // Smiles, from small to wide: [half width, depth] in head heights.
+      const [sw, sd] = { small: [0.035, 0.04], softSmile: [0.046, 0.045], bigSmile: [0.066, 0.055], cheery: [0.074, 0.065] }[mouth] ?? [0.055, 0.04];
+      const mw = H * sw;
+      ln(`M${pt(32 - mw, my - (mouth === 'cheery' ? H * 0.008 : 0))} Q${pt(32, my + H * sd)} ${pt(32 + mw, my - (mouth === 'cheery' ? H * 0.008 : 0))}`, lip, 0.03);
       if (mouth === 'gentle') ln(`M${pt(32 - H * 0.03, my + H * 0.055)} L${pt(32 + H * 0.03, my + H * 0.055)}`, dark(P.skin, 0.18), 0.018, 'opacity="0.5"');
     }
     if (F.dimples) for (const s of [-1, 1]) ln(`M${pt(32 + s * H * 0.11, my - H * 0.03)} q${n(s * H * 0.02)} ${n(H * 0.02)} 0 ${n(H * 0.045)}`, dark(P.skin, 0.28), 0.013, 'opacity="0.7"');
@@ -1420,11 +1429,11 @@ const EYE_SHAPES = {
  */
 export const EXPRESSIONS = [
   { name: 'Earnest',
-    male: { eyes: 'round', brows: 'straight', browDy: 0.01, nose: 'button', mouth: 'smile' },
-    female: { eyes: 'round', brows: 'soft', browDy: 0.01, nose: 'button', mouth: 'smile', lashes: 1 } },
+    male: { eyes: 'round', brows: 'soft', browDy: 0.02, nose: 'button', mouth: 'cheery' },
+    female: { eyes: 'round', brows: 'soft', browDy: 0.01, nose: 'button', mouth: 'bigSmile', lashes: 1 } },
   { name: 'Gentle',
-    male: { eyes: 'downturned', brows: 'soft', nose: 'button', mouth: 'small' },
-    female: { eyes: 'downturned', brows: 'arched', nose: 'button', mouth: 'small', lashes: 1 } },
+    male: { eyes: 'downturned', brows: 'soft', nose: 'button', mouth: 'softSmile' },
+    female: { eyes: 'downturned', brows: 'arched', nose: 'button', mouth: 'softSmile', lashes: 1 } },
   { name: 'Stern',
     male: { eyes: 'narrow', brows: 'heavy', browDy: -0.015, nose: 'strong', mouth: 'firm' },
     female: { eyes: 'narrow', brows: 'straight', browDy: -0.01, nose: 'line', mouth: 'firm', lashes: 1 } },
@@ -1441,8 +1450,8 @@ export const EXPRESSIONS = [
     male: { eyes: 'almond', look: -0.35, brows: 'thin', browDy: 0.025, nose: 'line', mouth: 'flat' },
     female: { eyes: 'almond', look: -0.35, brows: 'thin', browDy: 0.025, nose: 'line', mouth: 'pout', lashes: 1 } },
   { name: 'Grim',
-    male: { eyes: 'narrow', brows: 'heavy', browDy: -0.025, nose: 'strong', mouth: 'frown', bags: true },
-    female: { eyes: 'downturned', brows: 'straight', browDy: -0.02, nose: 'line', mouth: 'frown', lashes: 1, bags: true } },
+    male: { eyes: 'hooded', brows: 'heavy', browDy: -0.03, nose: 'strong', mouth: 'grimLine', bags: true, crease: true },
+    female: { eyes: 'downturned', brows: 'straight', browDy: -0.02, nose: 'line', mouth: 'slightFrown', lashes: 1, bags: true } },
 ];
 export const FACES = {
   male: EXPRESSIONS.map((e) => ({ name: e.name, ...e.male })),
