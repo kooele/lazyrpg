@@ -1423,6 +1423,21 @@ describe('progression and enemy behaviour', () => {
     expect(wantsToFlee(b2, bandit)).toBe(false);
   });
 
+  it('a fleeing wolf doesn\'t Pounce back in when its run ends within reach', () => {
+    const map = openMap(41, 41);
+    const wolf = makeUnit(makeEnemy('wolf', 3, makeRng(1)), 'enemy', { x: 20, y: 20 });
+    const h = makeUnit(hero('sword_shield'), 'player', { x: 17, y: 20 });
+    const battle = new Battle(map, [wolf, h], makeRng(1));
+    battle.endPhase();
+    // Its run is spent (cut short) with the hero in Pounce's reach.
+    battle.move(wolf, { x: 20, y: 21 });
+    expect(battle.canAim(wolf, SKILLS.pounce, h)).toBe(true);
+    expect(bestAction(battle, wolf)?.id).toBe('pounce'); // unhurt, it would
+    wolf.hp = Math.round(wolf.stats.health * 0.38);
+    expect(wantsToFlee(battle, wolf)).toBe(true);
+    expect(bestAction(battle, wolf)?.id).not.toBe('pounce');
+  });
+
   it('evil: never flees, ignores danger, and goes for the most hurt target', () => {
     const map = openMap(20, 13);
     const skel = makeUnit(makeEnemy('skeleton', 6, makeRng(1)), 'enemy', { x: 0, y: 6 }); // on the edge

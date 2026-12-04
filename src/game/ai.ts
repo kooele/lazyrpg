@@ -235,14 +235,20 @@ function buffValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, t: Uni
   });
 }
 
+/** Does using `skill` move its user (a charge, leap or teleport)? */
+const movesUser = (skill: SkillDef) => !!skill.charge || !!skill.teleport || hasTag(skill, 'leap');
+
 function bestFrom(
   battle: Battle, u: Unit, from: Point, wantFree: boolean, includeDefensive = true,
 ): { action: AiAction; score: number } | null {
   let best: { action: AiAction; score: number } | null = null;
+  let fleeing: boolean | undefined; // worked out only if a skill would need it
   for (const id of battle.skillIds(u)) {
     const skill = SKILLS[id];
     if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || (battle.apCost(u, skill) === 0) !== wantFree || skill.cone || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive') continue;
     if (!includeDefensive && skill.shield) continue;
+    // Running away: nothing that carries it back toward its foes (a Pounce, a charge, a leap).
+    if (movesUser(skill) && (fleeing ??= wantsToFlee(battle, u))) continue;
     for (const aim of aimPoints(battle, u, skill, from)) {
       if (!battle.canAim(u, skill, aim, from)) continue;
       const score = scoreSkill(battle, u, skill, from, aim) - chargeRisk(battle, u, skill, from, aim);
