@@ -1002,9 +1002,12 @@ export function figureSvg(id, model, weapon, scale = 1) {
     }
     case 'crown3': {
       hair.push(fringe([[0.85, 0.14], [0.02, 0.1], [-0.85, 0.14], [-1.06, 0.62]]));
-      for (const s of [-1, 1]) hair.push(lock(32 + s * hw * 1.02, top + H * 0.55, shoulderY + 7, 2.2, 1.7, { amp: 0.6, waves: 1.6, bend: s * 1.0, phase: s > 0 ? 0 : Math.PI }));
-      for (const s of [-1, 1]) braid(hair, pa(s * 0.25, 0.1), pa(s * 0.95, 0.05), pa(s * 1.08, 0.6), 7, H * 0.085);
-      for (const s of [-1, 1]) hair.push(`<path d="M${at(s * 0.95, 0.5)} Q${at(s * 1.05, 0.75)} ${at(s * 0.95, 0.95)}" stroke="${P.hair}" stroke-width="${n(H * 0.035)}" fill="none" stroke-linecap="round"/>`);
+      // Each braid runs back over the temple and opens into the loose waves behind the ear: the wave starts
+      // tucked under the braid's last link, so the two join with no step.
+      for (const s of [-1, 1]) hair.push(lock(32 + s * hw * 1.0, top + H * 0.64, shoulderY + 7, 2.2, 1.7, { amp: 0.6, waves: 1.6, bend: s * 1.0, phase: s > 0 ? 0 : Math.PI }));
+      // A round cap over each wave's flat top, so no corner sticks out past the head.
+      for (const s of [-1, 1]) hair.push(circle(32 + s * hw * 1.0, top + H * 0.66, 1.15, P.hair));
+      for (const s of [-1, 1]) braid(hair, pa(s * 0.25, 0.1), pa(s * 0.98, 0.1), pa(s * 1.0, 0.72), 8, H * 0.085);
       break;
     }
     case 'bob2':
@@ -1014,7 +1017,8 @@ export function figureSvg(id, model, weapon, scale = 1) {
       hair.push(shine(`M${at(-0.6, 0.05)} Q${at(-0.3, -0.08)} ${at(0.05, -0.08)}`));
       break;
     case 'bob3':
-      hair.push(fringe([[1.0, 0.22], [0.4, 0.08], [0.0, 0.32], [-0.6, 0.44], [-0.95, 0.46], [-1.06, 0.62]]));
+      // On the right, the hair comes down past the temple to meet the side piece with no gap.
+      hair.push(fringe([[0.92, 0.56], [0.87, 0.44], [0.84, 0.14], [0.4, 0.08], [0.0, 0.32], [-0.6, 0.44], [-0.95, 0.46], [-1.06, 0.62]]));
       for (const s of [-1, 1]) hair.push(path(`M${at(s * 1.08, 0.45)} Q${at(s * 1.2, 0.72)} ${at(s * 1.06, 1.0)} L${at(s * 0.84, 0.92)} Q${at(s * 0.88, 0.7)} ${at(s * 0.86, 0.48)} Z`, P.hair));
       hair.push(strand(`M${at(0.4, 0.08)} Q${at(-0.1, 0.12)} ${at(-0.7, 0.42)}`));
       hair.push(shine(`M${at(-0.4, -0.02)} Q${at(0.0, -0.1)} ${at(0.35, -0.06)}`));
@@ -1464,7 +1468,7 @@ const EARS_SHOWN_F = ['pixie', 'buzz', 'undercut', 'sideShave'];
 export const HAIR_ART = {
   crewCut: 'crew', bowlCut: 'bowl', permed: 'permed', tied: 'tied',
   longLoose: 'longM', topknot: 'topknot', shaggy: 'shaggy', sidePart: 'sidePart', buzzCut: 'buzz', spiky: 'sweptSpiky',
-  bobCut: 'bob', ponytail: 'ponytail', crownBraid: 'crown', downWithBangs: 'bangs', braided: 'braid', bun: 'bun',
+  bobCut: 'bob3', ponytail: 'ponytail', crownBraid: 'crown3', downWithBangs: 'bangs', braided: 'braid', bun: 'bun',
   longStraight: 'straight', longWaves: 'wavy', curtainBangs: 'curtain', twinTails: 'twinTails', halfUp: 'halfUp',
   sideShave: 'sideShave', wavyLob: 'lob', pixieCut: 'pixie',
 };
