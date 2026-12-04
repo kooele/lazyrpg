@@ -87,10 +87,12 @@ export function figureSvg(id, model, weapon, scale = 1) {
   const hipY = shoulderY + (b - H * 0.17) * 0.45;
   const kneeY = shoulderY + (b - H * 0.17) * 0.72;
   const ankleY = 74;
-  const sW = (H * 0.69 + 3) * (female ? 0.86 : 1); // shoulder half-width
+  // Shoulder half-width: slim enough that the big anime head reads as the focus. The waist, hips, arms and legs
+  // all scale from it.
+  const sW = (H * 0.69 + 3) * (female ? 0.76 : 0.88);
   const wW = sW * (female ? 0.62 : 0.74);
   const hipW = sW * (female ? 0.84 : 0.76);
-  const armW = Math.max(2.6, sW * 0.33);
+  const armW = Math.max(2.3, sW * 0.31);
   const legW = sW * (female ? 0.4 : 0.44);
   const legX = hipW * 0.5;
   const at = (u, v) => `${n(32 + u * hw)} ${n(top + v * H)}`; // head-space point
