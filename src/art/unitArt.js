@@ -528,12 +528,35 @@ export function figureSvg(id, model, weapon, scale = 1) {
       } else {
         const E = EYE_SHAPES[F.eyes] ?? EYE_SHAPES.almond;
         const w = E.w * H * eyeScale;
-        const h = E.h * H * eyeScale * (female ? 1.4 : 1.25);
-        const inner = [x - s * w, ey + E.inDy * H];
-        const outer = [x + s * w, ey + E.outDy * H];
-        // A heavy lid (E.lid) lowers the top of the eye instead of covering it.
-        const topY = ey - h * 1.9 * (1 - (E.lid ?? 0));
-        const shapeD = `M${pt(...inner)} Q${pt(x, topY)} ${pt(...outer)} Q${pt(x, ey + h * 1.5)} ${pt(...inner)} Z`;
+        const h = E.h * H * eyeScale * (female ? 1.25 : 1.12);
+        // A soft trapezoid, as in anime eyes: a long, flat upper lid, an outer corner that slants down to a
+        // shorter, flatter lower lid, and a slanted inner corner. u runs outward (x w), v down (x h).
+        // A heavy lid (E.lid) lowers the upper lid instead of covering the eye.
+        const lid = 1 - (E.lid ?? 0);
+        const P2 = ([u, v]) => [x + s * u * w, ey + v * h];
+        const inner = P2([-1, E.inn]);
+        const outer = P2([1, E.out * lid + (1 - lid) * 0.1]);
+        const top = [P2([-0.7, E.t1 * lid]), P2([0.74, E.t2 * lid])];
+        const bot = [P2([0.5, E.b2]), P2([-0.55, E.b1])];
+        const ring = [inner, top[0], top[1], outer, bot[0], bot[1]];
+        const at2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        const round = (pts, t, closed) => {
+          // Straight sides with rounded corners (t = how much of each side the rounding takes).
+          let d = '';
+          const N = pts.length;
+          for (let i = 0; i < N; i++) {
+            const v = pts[i];
+            const a = pts[(i - 1 + N) % N];
+            const b = pts[(i + 1) % N];
+            if (!closed && (i === 0 || i === N - 1)) { d += `${i ? ' L' : 'M'}${pt(...v)}`; continue; }
+            const p1 = at2(v, a, t);
+            const p2 = at2(v, b, t);
+            d += `${d ? ' L' : 'M'}${pt(...p1)} Q${pt(...v)} ${pt(...p2)}`;
+          }
+          return closed ? `${d} Z` : d;
+        };
+        const shapeD = round(ring, 0.42, true);
+        const topY = Math.min(top[0][1], top[1][1]);
         const id = `e${s < 0 ? 'l' : 'r'}`;
         const ix = x + (F.look ?? 0) * w;
         const iy = ey + h * 0.12;
@@ -541,10 +564,12 @@ export function figureSvg(id, model, weapon, scale = 1) {
         const ry = Math.max(h * 1.25, rx * 0.9);
         const ell = (cx, cy, ax, ay, fill, extra = '') => `<ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(ax)}" ry="${n(ay)}" fill="${fill}" ${extra}/>`;
         face.push(`<clipPath id="${id}"><path d="${shapeD}"/></clipPath><path d="${shapeD}" fill="#f8f1e6"/>`);
-        face.push(`<g clip-path="url(#${id})">${ell(ix, iy, rx, ry, P.eyes)}${ell(ix, iy - ry * 0.55, rx, ry * 0.6, dark(P.eyes, 0.45), 'opacity="0.55"')}${ell(ix, iy + ry * 0.05, rx * 0.38, ry * 0.45, '#1e1618')}${ell(ix, iy + ry * 0.55, rx * 0.6, ry * 0.3, light(P.eyes, 0.35), 'opacity="0.6"')}${circle(ix - rx * 0.4, iy - ry * 0.35, rx * 0.3, '#ffffff')}${circle(ix + rx * 0.35, iy + ry * 0.35, rx * 0.12, '#ffffff', 'opacity="0.85"')}${path(`M${pt(x - w * 1.2, ey - h * 3)} L${pt(x + w * 1.2, ey - h * 3)} L${pt(x + w * 1.2, topY + h * 0.55)} Q${pt(x, topY + h * 0.95)} ${pt(x - w * 1.2, topY + h * 0.55)} Z`, dark(P.skin, 0.35), 'opacity="0.22"')}</g>`);
+        face.push(`<g clip-path="url(#${id})">${ell(ix, iy, rx, ry, P.eyes)}${ell(ix, iy - ry * 0.55, rx, ry * 0.6, dark(P.eyes, 0.45), 'opacity="0.55"')}${ell(ix, iy + ry * 0.05, rx * 0.38, ry * 0.45, '#1e1618')}${ell(ix, iy + ry * 0.55, rx * 0.6, ry * 0.3, light(P.eyes, 0.35), 'opacity="0.6"')}${circle(ix - rx * 0.4, iy - ry * 0.35, rx * 0.3, '#ffffff')}${circle(ix + rx * 0.35, iy + ry * 0.35, rx * 0.12, '#ffffff', 'opacity="0.85"')}${path(`M${pt(x - w * 1.3, ey - h * 3)} L${pt(x + w * 1.3, ey - h * 3)} L${pt(x + w * 1.3, topY + h * 0.7)} L${pt(x - w * 1.3, topY + h * 0.7)} Z`, dark(P.skin, 0.35), 'opacity="0.22"')}</g>`);
         const lidW = female ? 0.011 : 0.016;
-        ln(`M${pt(...inner)} Q${pt(x, topY)} ${pt(...outer)}`, female ? mix(lidInk, P.eyes, 0.25) : lidInk, lidW);
-        if (E.lid) ln(`M${pt(x - w * 0.85, ey - h * 0.85)} Q${pt(x, ey - h * 1.75)} ${pt(x + w * 0.85, ey - h * 0.8)}`, dark(P.skin, 0.22), 0.014, 'opacity="0.7"');
+        // Upper lash line along the lid, and a faint short lower one at the outer side.
+        ln(round([at2(inner, top[0], 0.55), top[0], top[1], outer], 0.42, false), female ? mix(lidInk, P.eyes, 0.25) : lidInk, lidW);
+        ln(`M${pt(...at2(bot[0], outer, 0.25))} Q${pt(...bot[0])} ${pt(...at2(bot[0], bot[1], 0.45))}`, lidInk, lidW * 0.6, 'opacity="0.4"');
+        if (E.lid) ln(`M${pt(...P2([-0.7, -1.05]))} Q${pt(...P2([0, -1.45]))} ${pt(...P2([0.75, -1.0]))}`, dark(P.skin, 0.22), 0.014, 'opacity="0.7"');
         if (F.bags) ln(`M${pt(x - w * 0.7, ey + h * 1.15)} Q${pt(x, ey + h * 1.6)} ${pt(x + w * 0.8, ey + h * 1.05)}`, dark(P.skin, 0.25), 0.014, 'opacity="0.6"');
         corner = outer;
       }
@@ -1353,13 +1378,15 @@ export const HEAD_SHAPES = {
 export const FACE_SHAPES = ['normal', 'narrow', 'wide'];
 /** Eye shapes: half-width and height (x head height), inner and outer corner drop, and how far a heavy lid covers it. */
 const EYE_SHAPES = {
-  round: { w: 0.08, h: 0.066, inDy: 0, outDy: 0 },
-  almond: { w: 0.085, h: 0.05, inDy: 0, outDy: -0.006 },
-  narrow: { w: 0.085, h: 0.034, inDy: 0.004, outDy: -0.004 },
-  upturned: { w: 0.085, h: 0.046, inDy: 0.014, outDy: -0.026 },
-  downturned: { w: 0.08, h: 0.052, inDy: -0.01, outDy: 0.024 },
-  hooded: { w: 0.085, h: 0.05, inDy: 0, outDy: 0.004, lid: 0.45 },
-  sleepy: { w: 0.08, h: 0.052, inDy: 0, outDy: 0.004, lid: 0.6 },
+  // inn / out: inner and outer corner heights; t1 / t2: inner and outer ends of the upper lid; b2 / b1: outer and
+  // inner ends of the lower lid (all in eye half-heights, + is down). Lid lowers the upper lid (0-1).
+  round: { w: 0.08, h: 0.06, inn: 0.15, t1: -1.0, t2: -1.0, out: -0.45, b2: 0.95, b1: 0.9 },
+  almond: { w: 0.085, h: 0.048, inn: 0.2, t1: -0.9, t2: -0.95, out: -0.55, b2: 0.8, b1: 0.75 },
+  narrow: { w: 0.085, h: 0.034, inn: 0.2, t1: -0.9, t2: -0.95, out: -0.55, b2: 0.8, b1: 0.75 },
+  upturned: { w: 0.085, h: 0.046, inn: 0.35, t1: -0.75, t2: -1.05, out: -0.85, b2: 0.6, b1: 0.8 },
+  downturned: { w: 0.08, h: 0.05, inn: -0.1, t1: -1.0, t2: -0.85, out: -0.2, b2: 0.95, b1: 0.7 },
+  hooded: { w: 0.085, h: 0.05, inn: 0.2, t1: -0.9, t2: -0.95, out: -0.5, b2: 0.8, b1: 0.75, lid: 0.45 },
+  sleepy: { w: 0.08, h: 0.052, inn: 0.2, t1: -0.9, t2: -0.95, out: -0.45, b2: 0.8, b1: 0.75, lid: 0.6 },
 };
 /**
  * Expressions, shared by both sexes but drawn a little differently for each (1-based in looks; the head shape is
