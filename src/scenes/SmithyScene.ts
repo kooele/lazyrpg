@@ -82,11 +82,11 @@ export class SmithyScene extends Phaser.Scene {
       const q = QUALITIES[r.quality];
       const base = gearStatLines(def, r.quality)[0].replace(/^Base: /, '');
       panel(this, X + 8, y, 304, 74, COLORS.panelLight);
-      text(this, X + 16, y + 6, `${q.name} ${def.name}`, { fontSize: '14px', color: r.days ? '#6fdc8c' : COLORS.text });
+      text(this, X + 16, y + 6, `${q.name} ${def.name}`, { fontSize: '14px', color: r.days ? COLORS.good : COLORS.text });
       text(this, X + 16, y + 26, base, { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 170 } });
       const label = r.days ? `Order: ${r.price}g\n${r.days} Days` : `Buy: ${r.price}g`;
       button(this, X + 196, y + 14, 108, 44, label, () => this.buy(kind, type, r.quality, r.price, r.days), {
-        fontSize: 13, enabled: state.gold >= r.price, fill: r.days ? 0x2a3348 : 0x2c4a2f,
+        fontSize: 13, enabled: state.gold >= r.price, fill: r.days ? COLORS.fillCool : COLORS.fillGo,
       });
       y += 80;
     }
@@ -130,7 +130,7 @@ export class SmithyScene extends Phaser.Scene {
         const working = inProgress(state, o);
         row.add(this.add.rectangle(0, 0, 280, 62, COLORS.panelLight, working ? 0.6 : 0.3).setOrigin(0));
         const owner = o.owner ? state.party.find((m) => m.id === o.owner)?.name ?? state.guild.pool.find((a) => a.character.id === o.owner)?.character.name ?? 'Someone' : '';
-        row.add(text(this, 8, 5, owner ? `${gearName(o, o.kind)} · ${owner}'s Own` : gearName(o, o.kind), { fontSize: '13px', color: owner ? COLORS.gold : '#6fdc8c' }));
+        row.add(text(this, 8, 5, owner ? `${gearName(o, o.kind)} · ${owner}'s Own` : gearName(o, o.kind), { fontSize: '13px', color: owner ? COLORS.gold : COLORS.good }));
         const eta = etas[o.id];
         row.add(text(this, 8, 24, working ? `In Progress: ${o.worked}/${orderDays(o)} Days` : `Queued (#${i + 1 - SMITHY.workers} in Line)`, { fontSize: '11px', color: working ? COLORS.text : COLORS.dim }));
         row.add(text(this, 8, 40, `Ready Day ${state.day + eta} (in ${eta} day${eta === 1 ? '' : 's'})`, { fontSize: '11px', color: COLORS.dim }));

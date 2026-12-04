@@ -1,4 +1,9 @@
 import Phaser from 'phaser';
+import '@fontsource/eb-garamond/400.css';
+import '@fontsource/eb-garamond/400-italic.css';
+import '@fontsource/eb-garamond/600.css';
+import '@fontsource/eb-garamond/700.css';
+import '@fontsource/cinzel/700.css';
 import { BattleScene } from './scenes/BattleScene';
 import { BootScene } from './scenes/BootScene';
 import { CharacterCreatorScene } from './scenes/CharacterCreatorScene';
@@ -20,7 +25,21 @@ import { MarketplaceScene } from './scenes/MarketplaceScene';
 import { session } from './game/session';
 import { STARTUP_GRAPHICS } from './game/settings';
 import { SettingsScene } from './scenes/SettingsScene';
+import { CampaignScene } from './scenes/CampaignScene';
 import { COLORS, HEIGHT, UI_SCALE, WIDTH } from './ui/widgets';
+
+/**
+ * Canvas text is measured when it is made, so the fonts must be ready before the first screen draws: wait for them
+ * (but not forever: without them the game falls back to Georgia).
+ */
+async function loadFonts(): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts) return;
+  const fonts = ['16px "EB Garamond"', 'italic 16px "EB Garamond"', '600 16px "EB Garamond"', 'bold 16px "EB Garamond"', 'bold 16px "Cinzel"'];
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, 3000));
+  await Promise.race([Promise.all(fonts.map((f) => document.fonts.load(f))).then(() => undefined), timeout]).catch(() => undefined);
+}
+
+await loadFonts();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -35,7 +54,7 @@ const game = new Phaser.Game({
   // Which graphics chip to ask for on computers with two (Settings).
   render: { powerPreference: STARTUP_GRAPHICS.gpu },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, MainMenuScene, CityScene, GuildScene, MarketScene, InnScene, ChurchScene, EstateScene, NegotiateScene, PartyScene, EquipmentScene, SmithyScene, MarketplaceScene, DemoCampScene, CharacterCreatorScene, SaveLoadScene, GlossaryScene, SettingsScene, BattleScene],
+  scene: [BootScene, MainMenuScene, CityScene, GuildScene, MarketScene, InnScene, ChurchScene, EstateScene, NegotiateScene, PartyScene, EquipmentScene, SmithyScene, MarketplaceScene, DemoCampScene, CharacterCreatorScene, SaveLoadScene, GlossaryScene, SettingsScene, CampaignScene, BattleScene],
 });
 
 // Handy for debugging from the browser console: `lazyrpg.scene.getScenes(true)`,

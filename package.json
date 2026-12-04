@@ -1,7 +1,7 @@
 {
   "name": "lazyrpg",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,8 @@
     "balance": "node tools/balance/run.mjs"
   },
   "dependencies": {
+    "@fontsource/cinzel": "^5.3.0",
+    "@fontsource/eb-garamond": "^5.3.0",
     "phaser": "^4.2.1"
   },
   "devDependencies": {

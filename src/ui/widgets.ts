@@ -3,11 +3,12 @@ import { dressedModel, figureSvg, lookModel } from '../art/unitArt';
 import { STAT_INFO, type Appearance, type Character, type Look, type StatKey } from '../data/types';
 import type { FigureKit } from '../game/gear';
 import { STARTUP_GRAPHICS, uiScaleFor } from '../game/settings';
-import { TALENT_COLORS, overallTalent, overallTalentLabel, talentOf, talentStats } from '../game/talent';
+import { BODY_FONT, BODY_FONT_SCALE, PALETTES, TITLE_FONT, TITLE_FONT_FROM, shade, type Palette, type ThemeId } from './theme';
+import { overallTalent, overallTalentLabel, talentOf, talentStats } from '../game/talent';
 
 export const WIDTH = 960;
 export const HEIGHT = 640;
-export const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
+export const FONT = BODY_FONT;
 
 /**
  * The game is laid out in a fixed 960x640 coordinate space but rendered at more real pixels so it stays sharp
@@ -28,7 +29,7 @@ function computeUiScale(): number {
 export const UI_SCALE = computeUiScale();
 
 /** Zoom the scene camera so the 960x640 layout fills the high-resolution canvas. */
-export function setupCamera(scene: Phaser.Scene, background: number = 0x0e1018): void {
+export function setupCamera(scene: Phaser.Scene, background: number = COLORS.bg): void {
   scene.cameras.main.setZoom(UI_SCALE).centerOn(WIDTH / 2, HEIGHT / 2).setBackgroundColor(background);
   // Every screen calls this when it opens, after the previous screen's figures are gone.
   pruneLooks(scene);
@@ -43,18 +44,24 @@ export function clearScene(scene: Phaser.Scene): void {
   for (const o of [...scene.children.list]) o.destroy();
 }
 
-export const COLORS = {
-  bg: 0x0e1018,
-  panel: 0x181c2b,
-  panelLight: 0x232a40,
-  border: 0x3a4566,
-  accent: 0xe0b44c,
-  text: '#f4ecd8',
-  dim: '#9aa3bd',
-  good: '#6fdc8c',
-  bad: '#ff6b6b',
-  gold: '#e0b44c',
-};
+/** The active theme's colors (src/ui/theme.ts). Read them when drawing, not once at load: the theme can change. */
+export const COLORS: Palette = { ...PALETTES[STARTUP_GRAPHICS.theme] };
+
+/** Switch the theme: screens drawn from now on use its colors (redraw the current one). */
+export function applyTheme(id: ThemeId): void {
+  Object.assign(COLORS, PALETTES[id]);
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement.style;
+  const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+  root.setProperty('--bg', css(COLORS.bg));
+  root.setProperty('--text', COLORS.text);
+  root.setProperty('--input-bg', COLORS.css.inputBg);
+  root.setProperty('--input-border', COLORS.css.inputBorder);
+  root.setProperty('--focus', COLORS.css.focus);
+  root.setProperty('--select-bg', COLORS.css.selectBg);
+  root.setProperty('--select-text', COLORS.css.selectText);
+}
+applyTheme(STARTUP_GRAPHICS.theme);
 
 export const hex = (color: string) => parseInt(color.replace('#', ''), 16);
 
@@ -62,7 +69,34 @@ export function text(
   scene: Phaser.Scene, x: number, y: number, value: string,
   style: Partial<Phaser.Types.GameObjects.Text.TextStyle> = {},
 ): Phaser.GameObjects.Text {
-  return scene.add.text(x, y, value, { fontFamily: FONT, fontSize: '16px', color: COLORS.text, resolution: UI_SCALE, ...style });
+  // Large text is drawn in the title font; body text a little larger than asked (see BODY_FONT_SCALE).
+  let { fontFamily, fontStyle } = style;
+  let fontSize = style.fontSize ?? '16px';
+  if (!fontFamily) {
+    const px = typeof fontSize === 'number' ? fontSize : parseFloat(fontSize) || 16;
+    if (px >= TITLE_FONT_FROM) {
+      fontFamily = TITLE_FONT;
+      fontStyle ??= 'bold';
+    } else {
+      fontFamily = BODY_FONT;
+      fontSize = `${Math.round(px * BODY_FONT_SCALE * 2) / 2}px`;
+    }
+  }
+  return scene.add.text(x, y, value, { color: COLORS.text, resolution: UI_SCALE, ...style, fontFamily, fontSize, fontStyle });
+}
+
+/**
+ * The candlelight glow (the theme's glow color) around a game object, for highlighted things. Returns a function
+ * that takes it off. Does nothing where filters aren't available (the Canvas renderer).
+ */
+export function addGlow(obj: Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Filters, strength = 3): () => void {
+  if (!obj.enableFilters) return () => {};
+  obj.enableFilters();
+  const f = obj.filters?.external.addGlow(COLORS.glow, strength * COLORS.glowStrength, 0, COLORS.glowSpread, false, 8, 8);
+  if (!f) return () => {};
+  return () => {
+    if (obj.active) obj.filters?.external.remove(f);
+  };
 }
 
 /**
@@ -128,8 +162,50 @@ export function statGrid(
   return box;
 }
 
-export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill = COLORS.panel) {
-  return scene.add.rectangle(x, y, w, h, fill).setOrigin(0).setStrokeStyle(2, COLORS.border);
+/** Size (layout px) of a panel's corner pieces: the double border fits in them. */
+const PANEL_SLICE = 8;
+
+/** The texture of a panel's frame for a fill color in the current theme: fill, a border, and a thin inner line. */
+function panelTexture(scene: Phaser.Scene, fill: number): string {
+  const key = `panel-${fill.toString(16)}-${COLORS.border.toString(16)}-${COLORS.borderInner.toString(16)}`;
+  if (scene.textures.exists(key)) return key;
+  const k = UI_SCALE;
+  const size = Math.round(PANEL_SLICE * 3 * k);
+  const tex = scene.textures.createCanvas(key, size, size);
+  const ctx = tex?.getContext();
+  if (!tex || !ctx) return '';
+  const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+  ctx.fillStyle = css(fill);
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = css(COLORS.border);
+  ctx.lineWidth = 2 * k;
+  ctx.strokeRect(k, k, size - 2 * k, size - 2 * k);
+  ctx.strokeStyle = css(COLORS.borderInner);
+  ctx.lineWidth = Math.max(1, k);
+  ctx.strokeRect(4.5 * k, 4.5 * k, size - 9 * k, size - 9 * k);
+  tex.refresh();
+  return key;
+}
+
+/**
+ * A panel: a filled box with a double border. (x, y) is the top-left corner. Change its size with resizePanel,
+ * not setSize (it is drawn scaled to the render resolution).
+ */
+export function panel(
+  scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill = COLORS.panel,
+): Phaser.GameObjects.NineSlice | Phaser.GameObjects.Rectangle {
+  const key = w >= PANEL_SLICE * 2.5 && h >= PANEL_SLICE * 2.5 ? panelTexture(scene, fill) : '';
+  if (!key) return scene.add.rectangle(x, y, w, h, fill).setOrigin(0).setStrokeStyle(2, COLORS.border);
+  const s = Math.round(PANEL_SLICE * UI_SCALE);
+  return scene.add.nineslice(x, y, key, undefined, w * UI_SCALE, h * UI_SCALE, s, s, s, s).setOrigin(0).setScale(1 / UI_SCALE);
+}
+
+/** Change a panel's size (in layout pixels). */
+export function resizePanel(p: Phaser.GameObjects.NineSlice | Phaser.GameObjects.Rectangle, w: number, h: number): void {
+  if (p instanceof Phaser.GameObjects.NineSlice) {
+    p.setSize(w * UI_SCALE, h * UI_SCALE);
+    (p.input?.hitArea as Phaser.Geom.Rectangle | undefined)?.setSize(w * UI_SCALE, h * UI_SCALE);
+  } else p.setSize(w, h);
 }
 
 export interface ButtonOptions {
@@ -143,28 +219,43 @@ export interface ButtonOptions {
   onOut?: () => void;
 }
 
-/** A simple rectangular button. (x, y) is the top-left corner. */
+/**
+ * A simple rectangular button. (x, y) is the top-left corner. A selected button glows; so does any enabled button
+ * under the pointer. Labels of 18px or more are drawn in the title font when they fit.
+ */
 export function button(
   scene: Phaser.Scene, x: number, y: number, w: number, h: number, label: string,
   onClick: () => void, opts: ButtonOptions = {},
 ): Phaser.GameObjects.Container {
   const enabled = opts.enabled ?? true;
-  const baseFill = opts.selected ? 0x4a3d1c : (opts.fill ?? COLORS.panelLight);
+  const baseFill = opts.selected ? COLORS.selected : (opts.fill ?? COLORS.panelLight);
+  const hoverFill = opts.selected ? COLORS.selectedHover : opts.fill === undefined ? COLORS.hover : shade(opts.fill, COLORS.bg > 0x808080 ? -0.08 : 0.12);
   const bg = scene.add.rectangle(0, 0, w, h, baseFill).setOrigin(0)
-    .setStrokeStyle(2, opts.selected ? COLORS.accent : COLORS.border);
-  const t = text(scene, w / 2, h / 2, label, {
-    fontSize: `${opts.fontSize ?? 16}px`,
-    color: enabled ? COLORS.text : '#5d6480',
-    align: 'center',
-  }).setOrigin(0.5);
+    .setStrokeStyle(opts.selected ? 2 : 1.5, opts.selected ? COLORS.accent : COLORS.border);
+  const size = opts.fontSize ?? 16;
+  const style = { color: enabled ? COLORS.text : COLORS.faint, align: 'center' };
+  let t = size >= 18
+    ? text(scene, w / 2, h / 2, label, { ...style, fontSize: `${size}px`, fontFamily: TITLE_FONT, fontStyle: 'bold' }).setOrigin(0.5)
+    : null;
+  if (!t || t.width > w - 12 || t.height > h) {
+    t?.destroy();
+    t = text(scene, w / 2, h / 2, label, { ...style, fontSize: `${size}px`, fontStyle: enabled ? '600' : 'normal' }).setOrigin(0.5);
+  }
   const c = scene.add.container(x, y, [bg, t]);
+  if (opts.selected && enabled) addGlow(bg, 2.5);
+  let unglow: (() => void) | null = null;
   bg.setInteractive({ useHandCursor: enabled });
   bg.on('pointerover', () => {
-    if (enabled) bg.setFillStyle(opts.selected ? 0x5c4b22 : 0x2f3956);
+    if (enabled) {
+      bg.setFillStyle(hoverFill);
+      if (!opts.selected) unglow ??= addGlow(bg, 2);
+    }
     opts.onHover?.();
   });
   bg.on('pointerout', () => {
     bg.setFillStyle(baseFill);
+    unglow?.();
+    unglow = null;
     opts.onOut?.();
   });
   bg.on('pointerup', () => {
@@ -197,7 +288,7 @@ export function sortBar<K extends string>(
 /** Modal yes/no dialog drawn on top of the scene. */
 export function confirmDialog(scene: Phaser.Scene, message: string, onYes: () => void, yesLabel = 'Yes', onNo?: () => void, noLabel = 'Cancel'): void {
   const layer = scene.add.container(0, 0).setDepth(1000);
-  const shade = scene.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.6).setOrigin(0).setInteractive();
+  const shadow = scene.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha).setOrigin(0).setInteractive();
   const box = panel(scene, WIDTH / 2 - 220, HEIGHT / 2 - 90, 440, 180);
   const msg = text(scene, WIDTH / 2, HEIGHT / 2 - 40, message, { align: 'center', wordWrap: { width: 400 } }).setOrigin(0.5);
   const yes = button(scene, WIDTH / 2 - 170, HEIGHT / 2 + 20, 150, 44, yesLabel, () => {
@@ -208,13 +299,13 @@ export function confirmDialog(scene: Phaser.Scene, message: string, onYes: () =>
     layer.destroy();
     onNo?.();
   });
-  layer.add([shade, box, msg, yes, no]);
+  layer.add([shadow, box, msg, yes, no]);
 }
 
 /** Short message that fades out. */
 export function toast(scene: Phaser.Scene, message: string, color = COLORS.text): void {
   const t = text(scene, WIDTH / 2, HEIGHT - 40, message, {
-    color, backgroundColor: '#000000c0', padding: { x: 12, y: 6 }, align: 'center', wordWrap: { width: 800 },
+    color, backgroundColor: COLORS.toastBg, padding: { x: 12, y: 6 }, align: 'center', wordWrap: { width: 800 },
   }).setOrigin(0.5).setDepth(2000);
   scene.tweens.add({ targets: t, alpha: 0, delay: 2600, duration: 600, onComplete: () => t.destroy() });
 }
@@ -498,7 +589,7 @@ export class Tooltip {
   onPlace: ((box: { x: number; y: number; w: number; h: number } | null) => void) | null = null;
 
   constructor(private readonly scene: Phaser.Scene, private readonly width = 280) {
-    this.bg = scene.add.rectangle(0, 0, width, 10, 0x0b0e18, 0.96).setOrigin(0).setStrokeStyle(1.5, COLORS.accent);
+    this.bg = scene.add.rectangle(0, 0, width, 10, COLORS.tooltip, 0.97).setOrigin(0).setStrokeStyle(1.5, COLORS.border);
     this.label = text(scene, 10, 8, '', { fontSize: '13px', wordWrap: { width: width - 20 }, lineSpacing: 3 });
     this.box = scene.add.container(0, 0, [this.bg, this.label]).setDepth(5000).setVisible(false);
     const follow = () => this.box.visible && this.place();
@@ -563,13 +654,13 @@ export function reachDiagram(
   const size = cell * n;
   const covered = new Set(shape.tiles.map((t) => `${t.x},${t.y}`));
   const g = scene.add.graphics();
-  const color = support ? 0x6fdc8c : 0xff6b6b;
+  const color = support ? hex(COLORS.good) : hex(COLORS.bad);
   for (let y = -R; y <= R; y++) {
     for (let x = -R; x <= R; x++) {
       const px = (x + R) * cell;
       const py = (y + R) * cell;
       const center = x === 0 && y === 0;
-      g.fillStyle(center ? 0xffd166 : covered.has(`${x},${y}`) ? color : 0x2a3148, center || covered.has(`${x},${y}`) ? 0.9 : 0.7);
+      g.fillStyle(center ? COLORS.glow : covered.has(`${x},${y}`) ? color : COLORS.panelDeep, center || covered.has(`${x},${y}`) ? 0.9 : 0.7);
       g.fillRect(px + 1, py + 1, cell - 2, cell - 2);
     }
   }
@@ -618,7 +709,7 @@ export class ScrollList {
     private readonly gap = 4,
   ) {
     this.root = scene.add.container(x, y);
-    this.track = scene.add.rectangle(w - 6, 0, 6, h, 0xffffff, 0.06).setOrigin(0).setInteractive({ useHandCursor: true });
+    this.track = scene.add.rectangle(w - 6, 0, 6, h, COLORS.panelDeep, 0.6).setOrigin(0).setInteractive({ useHandCursor: true });
     this.bar = scene.add.graphics();
     this.root.add([this.track, this.bar]);
     this.maskShape = scene.make.graphics({}, false);
@@ -786,14 +877,14 @@ export function talentTag(
   if (opts.overall ?? true) {
     const overall = overallTalent(c);
     put('Talent ', COLORS.dim);
-    put(overallTalentLabel(c), TALENT_COLORS[overall], true, size * 0.8);
+    put(overallTalentLabel(c), COLORS.talent[overall], true, size * 0.8);
   }
   if (opts.detail ?? true) {
     talentStats().forEach((k, i) => {
       if (i > 0) put(opts.sep ?? ' · ', COLORS.dim);
       put(`${STAT_INFO[k].short} `, COLORS.dim);
       const g = talentOf(c, k);
-      put(g, TALENT_COLORS[g], true);
+      put(g, COLORS.talent[g], true);
     });
   }
   box.setSize(cx, size + 4);

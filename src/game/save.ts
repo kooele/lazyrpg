@@ -3,7 +3,7 @@ import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKI
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
 import { ENEMIES, LOOT } from '../data/enemies';
 import {
-  BODY_MODELS, ENEMY_MODELS, QUEST_TYPES, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
+  BODY_MODELS, ENEMY_MODELS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
   type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestTab, type QuestType, type Rank, type RivalMember, type RivalParty,
 } from '../data/types';
 import gameVersion from '../../version.json';
@@ -441,8 +441,15 @@ function validateState(raw: Record<string, unknown>): GameState {
   if (lineup.length > MAX_PARTY_SIZE) bad('lineup', `can have at most ${MAX_PARTY_SIZE} members`);
   const guild = obj(raw.guild, 'guild');
   const market = obj(raw.market, 'market');
+  const campaign = raw.campaign === undefined ? {} : obj(raw.campaign, 'campaign');
   const state: GameState = {
     progress: { victories: int(progress.victories, 'progress.victories'), defeats: int(progress.defeats, 'progress.defeats') },
+    // Saves from before campaign difficulty existed play on Normal.
+    campaign: {
+      speed: campaign.speed === undefined ? 'normal' : oneOf(campaign.speed, GAME_SPEEDS, 'campaign.speed'),
+      strategy: campaign.strategy === undefined ? 'normal' : oneOf(campaign.strategy, LAYER_DIFFICULTIES, 'campaign.strategy'),
+      tactics: campaign.tactics === undefined ? 'normal' : oneOf(campaign.tactics, LAYER_DIFFICULTIES, 'campaign.tactics'),
+    },
     day: int(raw.day, 'day', 1),
     gold: int(raw.gold, 'gold'),
     partyName: str(raw.partyName, 'partyName', PARTY_NAME_MAX_LENGTH),

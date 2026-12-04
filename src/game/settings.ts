@@ -1,9 +1,12 @@
+import { THEME_OPTIONS, type ThemeId } from '../ui/theme';
+
 /**
  * Graphics settings, chosen in the Settings screen and kept in the browser (not in save files).
  *
  * Resolution is how many real pixels the game draws per unit of its 960x640 layout. It is fixed when the game
  * starts (the canvas and the unit art are made at that size), so a change applies after a reload. So does the
- * graphics chip preference, which is asked for when the WebGL context is created. The frame cap applies at once.
+ * graphics chip preference, which is asked for when the WebGL context is created. The frame cap and the theme
+ * (parchment or dark) apply at once.
  */
 
 export type ResolutionSetting = 'auto' | 'low' | 'medium' | 'high' | 'ultra';
@@ -16,9 +19,10 @@ export interface GraphicsSettings {
   /** Frames per second; 0 = as fast as the display refreshes. */
   frameCap: FrameCapSetting;
   gpu: GpuSetting;
+  theme: ThemeId;
 }
 
-export const DEFAULT_GRAPHICS: GraphicsSettings = { resolution: 'auto', frameCap: 60, gpu: 'default' };
+export const DEFAULT_GRAPHICS: GraphicsSettings = { resolution: 'auto', frameCap: 60, gpu: 'default', theme: 'parchment' };
 
 export const RESOLUTION_OPTIONS: { id: ResolutionSetting; label: string; hint: string }[] = [
   { id: 'auto', label: 'Auto', hint: 'Matches the browser window, up to 2x. Sharp and fast on most screens.' },
@@ -79,6 +83,7 @@ export function parseGraphics(raw: string | null | undefined): GraphicsSettings 
     if (RESOLUTION_OPTIONS.some((o) => o.id === v.resolution)) out.resolution = v.resolution!;
     if (FRAME_CAP_OPTIONS.some((o) => o.id === v.frameCap)) out.frameCap = v.frameCap!;
     if (GPU_OPTIONS.some((o) => o.id === v.gpu)) out.gpu = v.gpu!;
+    if (THEME_OPTIONS.some((o) => o.id === v.theme)) out.theme = v.theme!;
   } catch {
     // Keep the defaults.
   }

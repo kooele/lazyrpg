@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { gainFor, incomeFor } from '../game/campaign';
 import { objectiveOf } from '../game/objective';
 import { MAX_PARTY_SIZE, SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
@@ -8,12 +9,14 @@ import { greedWord } from '../game/people';
 import { acceptQuest, buyGuildDrink, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
 import { contractDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
-import { SKULL_TIER, dangerRating, expectedEnemies, payRating } from '../game/board';
+import { SKULL_TIER, dangerRating, expectedEnemies, groupLabel, payRating } from '../game/board';
+import { titleCase } from '../game/titleCase';
+import { BODY_FONT_SCALE } from '../ui/theme';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { ART_H, COLORS, HEIGHT, MONSTER_W, ScrollList, Tooltip, WIDTH, bakeGraphics, button, confirmDialog, monsterKey, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
+import { ART_H, COLORS, HEIGHT, hex, MONSTER_W, ScrollList, Tooltip, WIDTH, bakeGraphics, button, confirmDialog, monsterKey, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
 import { armorName, figureKit, weaponName } from '../game/gear';
 
 type Tab = 'board' | 'hall' | 'ranks' | 'news';
@@ -106,7 +109,7 @@ export class GuildScene extends Phaser.Scene {
     list.setItems(rows, 'keep');
     if (quests.length === 0) text(this, WIDTH / 2, 320, 'No quests you can take right now. Check back tomorrow.', { color: COLORS.dim }).setOrigin(0.5);
     if (state.quest) {
-      button(this, WIDTH - 196, 112, 180, 36, 'Set Out Now', () => this.scene.start('City'), { fill: 0x4a2a22, fontSize: 14 });
+      button(this, WIDTH - 196, 112, 180, 36, 'Set Out Now', () => this.scene.start('City'), { fill: COLORS.fillDanger, fontSize: 14 });
     }
   }
 
@@ -185,11 +188,15 @@ export class GuildScene extends Phaser.Scene {
     // Skulls: white up to `danger` (in halves) for 0.5-5, then red laid over them for 5.5-10 and black over those
     // for 10.5-15 (rimmed, with glowing eyes); the rest dark.
     const fromX = cardW - 12 - SKULL_TIER * 18;
-    const white = !allowed ? 0x9aa3bd : 0xe8dcc0;
+    const white = !allowed ? hex(COLORS.faint) : 0xf3ead2;
     const red = !allowed ? 0x7a6470 : 0xe0503c;
     const black = 0x0c0d12;
-    const dark = !allowed ? 0x4a5066 : 0x3a4158;
+    const dark = COLORS.panelDeep;
     const skull = (cx: number, color: number, half: boolean) => {
+      // A thin rim keeps bone-white skulls apart from a light card.
+      g.lineStyle(1, COLORS.border, 0.8);
+      if (half) g.beginPath().arc(cx, y - 1, 6.5, Math.PI / 2, (3 * Math.PI) / 2).strokePath();
+      else g.strokeCircle(cx, y - 1, 6.5);
       if (half) {
         g.fillStyle(color, 1).slice(cx, y - 1, 6, Math.PI / 2, (3 * Math.PI) / 2).fillPath();
         g.fillRect(cx - 3.5, y + 2, 3.5, 5);
@@ -221,7 +228,7 @@ export class GuildScene extends Phaser.Scene {
       g.fillStyle(0x181c2b, 1).fillRect(cx - 2, y + 4.5, 1, 2.5).fillRect(cx + 1, y + 4.5, 1, 2.5);
     }
     // Past the third tier: the number of skulls in front of them.
-    if (danger > 3 * T) box.add(text(this, fromX - 2, y, `${String(Math.floor(danger))}${danger % 1 ? '½' : ''}`, { fontSize: '12px', color: allowed ? '#e0503c' : COLORS.dim }).setOrigin(1, 0.5));
+    if (danger > 3 * T) box.add(text(this, fromX - 2, y, `${String(Math.floor(danger))}${danger % 1 ? '½' : ''}`, { fontSize: '12px', color: allowed ? COLORS.bad : COLORS.dim }).setOrigin(1, 0.5));
     // Badges reach from x - 3 (goblin ears) to the last skull at cardW - 16, and y - 9 to y + 8.
     box.addAt(bakeGraphics(this, g, { x: x - 4, y: y - 11, w: cardW - x + 4, h: 22 }), 0);
     return box;
@@ -232,28 +239,44 @@ export class GuildScene extends Phaser.Scene {
     const allowed = canTakeQuest(state, q);
     const W = 452;
     const c = this.add.container(x, y);
-    c.add(panel(this, 0, 0, W, CARD_H, allowed ? COLORS.panel : 0x141722));
+    c.add(panel(this, 0, 0, W, CARD_H, allowed ? COLORS.panel : COLORS.panelLocked));
     if (q.promotion) c.add(this.add.rectangle(0, 0, W, CARD_H).setOrigin(0).setStrokeStyle(2, COLORS.accent));
     c.add(rankBadge(this, 10, 10, q.rank, 26));
-    c.add(text(this, 44, 10, q.title, { fontSize: '16px', color: allowed ? COLORS.text : COLORS.dim, wordWrap: { width: W - 150 } }));
-    // The quest's type, top right.
+    // The quest's type, top right; its tooltip has the full notice.
     const obj = objectiveOf(q);
     const tag = text(this, W - 10, 12, `${obj.name} ⓘ`, { fontSize: '12px', color: allowed ? COLORS.gold : COLORS.dim }).setOrigin(1, 0).setInteractive();
-    tag.on('pointerover', () => this.tip.show(`${obj.name}: ${obj.goal(q)}\n\nBelow ${Math.round(GUILD.questTypes.failBelow * 100)}% of the reward, the quest fails.`));
+    const notice = `${q.title}\n\n${q.description}\n\n${obj.name}: ${obj.goal(q)}\n\nBelow ${Math.round(GUILD.questTypes.failBelow * 100)}% of the reward, the quest fails.`;
+    tag.on('pointerover', () => this.tip.show(notice));
     tag.on('pointerout', () => this.tip.hide());
     c.add(tag);
+    // The title on one line: smaller, then cut short (the tooltip has it whole) when it doesn't fit.
+    const room = W - 44 - tag.width - 18;
+    const title = text(this, 44, 11, q.title, { fontSize: '16px', color: allowed ? COLORS.text : COLORS.dim });
+    if (title.width > room) title.setFontSize(`${Math.round(14 * BODY_FONT_SCALE)}px`).setY(13);
+    if (title.width > room) {
+      let t = q.title;
+      while (t.length > 4 && title.width > room) title.setText(`${(t = t.slice(0, -1)).trimEnd()}…`);
+      title.setInteractive().on('pointerover', () => this.tip.show(notice)).on('pointerout', () => this.tip.hide());
+    }
+    c.add(title);
     // The foes at a glance: an icon per enemy expected, and skulls (white, then red, then black) for how hard the quest is.
     const enemies = expectedEnemies(q);
     const danger = dangerRating(q);
     c.add(this.questIcons(44, 40, enemies, danger, W, allowed, q.foes?.length ? q.foes : ['bandit']));
-    c.add(text(this, 10, 56, q.description, { fontSize: '12px', wordWrap: { width: W - 20 }, color: allowed ? COLORS.text : COLORS.dim }));
-    const days = ['', "A day's", 'A two-day', 'A three-day', 'A four-day', 'A five-day'][q.days] ?? `A ${q.days}-day`;
-    const when = q.promotion ? 'The guild holds this trial open' : `The notice comes down after day ${q.expires}`;
-    c.add(text(this, 10, 86, `${days} journey · ${when}.`, { fontSize: '11px', color: COLORS.dim, fontStyle: 'italic', wordWrap: { width: W - 140 } }));
-    c.add(text(this, 10, 100, `${q.reward} Gold`, { fontSize: '17px', color: COLORS.gold }));
+    // Two short lines: who they'll meet, and how long it takes and stays up.
+    const ink = allowed ? COLORS.text : COLORS.dim;
+    const group = titleCase(groupLabel(q));
+    const foes = (q.foes ?? []).map((t) => `${ENEMIES[t]?.name.replace(/f$/, 've') ?? t}s`);
+    c.add(fittedList(this, 10, 56, foes, 1, { fontSize: '12px', color: ink, wordWrap: { width: W - 20 } },
+      (shown, hidden) => `Foes: ${shown.join(', ')}${hidden ? ` +${hidden} More` : ''} · Lv ${q.stage}${group ? ` · ${group}` : ''}`,
+      'Foes: Unknown'));
+    const left = q.expires - state.day;
+    const expiry = q.promotion ? 'Open' : left <= 0 ? 'Today' : `${left} Day${left === 1 ? '' : 's'}`;
+    c.add(text(this, 10, 74, `Journey: ${q.days} Day${q.days === 1 ? '' : 's'} · Expiry: ${expiry}`, { fontSize: '12px', color: COLORS.dim }));
+    c.add(text(this, 10, 98, `${incomeFor(state, q.reward)} Gold`, { fontSize: '17px', color: COLORS.gold }));
     const pay = payRating(q);
-    if (pay !== 'fair') c.add(text(this, 100, 104, pay === 'generous' ? 'Generous Pay' : 'Poor Pay', { fontSize: '12px', color: pay === 'generous' ? '#6fdc8c' : COLORS.bad }));
-    c.add(text(this, 196, 104, `Renown +${q.renown}`, { fontSize: '12px', color: COLORS.dim }));
+    if (pay !== 'fair') c.add(text(this, 100, 104, pay === 'generous' ? 'Generous Pay' : 'Poor Pay', { fontSize: '12px', color: pay === 'generous' ? COLORS.good : COLORS.bad }));
+    c.add(text(this, 196, 104, `Renown +${gainFor(state, q.renown)}`, { fontSize: '12px', color: COLORS.dim }));
     if (!allowed) {
       c.add(text(this, W - 10, 104, q.promotion ? `Needs ${rankThreshold(q.rank)} Renown` : `Requires ${q.rank} Rank`, { fontSize: '12px', color: COLORS.bad }).setOrigin(1, 0));
       return c;
@@ -353,11 +376,11 @@ export class GuildScene extends Phaser.Scene {
     list.setItems(board.map((e, i) => {
       const row = this.add.container(0, 0);
       const color = e.isPlayer ? COLORS.gold : COLORS.text;
-      if (e.isPlayer) row.add(this.add.rectangle(0, 0, WIDTH - 54, 24, 0x4a3d1c, 0.6).setOrigin(0));
+      if (e.isPlayer) row.add(this.add.rectangle(0, 0, WIDTH - 54, 24, COLORS.selected, 0.6).setOrigin(0));
       else {
         const hit = this.add.rectangle(0, 0, WIDTH - 54, 24, 0xffffff, 0).setOrigin(0).setInteractive({ useHandCursor: true });
-        hit.on('pointerover', () => hit.setFillStyle(0xffffff, 0.06));
-        hit.on('pointerout', () => hit.setFillStyle(0xffffff, 0));
+        hit.on('pointerover', () => hit.setFillStyle(COLORS.hover, 0.5));
+        hit.on('pointerout', () => hit.setFillStyle(COLORS.hover, 0));
         hit.on('pointerup', () => {
           this.rivalId = e.id;
           this.render();

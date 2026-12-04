@@ -57,7 +57,7 @@ export class ChurchScene extends Phaser.Scene {
         markDirty();
         this.render();
         toast(this, `The party is blessed: +${d.blessingPct}% to every stat on the next quest.`);
-      }, { fontSize: 13, enabled: !covered && state.gold >= d.gold, fill: 0x2c3a4a });
+      }, { fontSize: 13, enabled: !covered && state.gold >= d.gold, fill: COLORS.fillCool });
     });
     text(this, 30, 216, 'Raises every battle stat of everyone who goes on the next quest, and fades when it ends. A bigger donation replaces a smaller blessing.', {
       fontSize: '12px', color: COLORS.dim, wordWrap: { width: WIDTH - 60 },
@@ -87,7 +87,7 @@ export class ChurchScene extends Phaser.Scene {
         markDirty();
         this.render();
         toast(this, `${c.name} is healed: Health ${healthOf(c)}/${MAX_HEALTH}.`);
-      }, { fontSize: 13, enabled: !block, fill: 0x2c4a2f }));
+      }, { fontSize: 13, enabled: !block, fill: COLORS.fillGo }));
       return { obj: row, height: 64 };
     }), 'top');
   }

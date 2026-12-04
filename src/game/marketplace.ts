@@ -1,5 +1,6 @@
 // The Marketplace (Outer City): the party's stall. Items put up for sale (moved out of the stash) are sold, top of the
 // list first, by members on Marketplace duty: each sells up to schedule.marketplaceItemsPerDay a day, at full value.
+import { incomeFor } from './campaign';
 import { GUILD } from '../data/guild';
 import { isGearItem, type Character, type GameState, type Item } from '../data/types';
 import { itemName, itemValue } from './inventory';
@@ -76,7 +77,7 @@ export function marketplaceDay(state: GameState, sellers: Character[]): string |
   if (!sellers.length) return null;
   if (!n) return `Nothing on sale at the Marketplace: ${sellers.map((c) => c.name).join(', ')} minded an empty stall.`;
   const sold = state.marketplace.splice(0, n);
-  const gold = sold.reduce((s, i) => s + itemValue(i), 0);
+  const gold = incomeFor(state, sold.reduce((s, i) => s + itemValue(i), 0));
   state.gold += gold;
   const names = new Map<string, number>();
   for (const i of sold) names.set(itemName(i), (names.get(itemName(i)) ?? 0) + 1);

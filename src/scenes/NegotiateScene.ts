@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import { STAT_INFO, type Character, type ContractTerms, type FreeAdventurer } from '../data/types';
-import { TALENT_COLORS, talentOf, talentStats } from '../game/talent';
+import { talentOf, talentStats } from '../game/talent';
 import { renewContract, toggleLineup } from '../game/city';
 import {
   memberContract, relationshipOf, evaluateOffer, talentPriceFactor, isContractMember, joinParty, leaveParty, lootValue, maxPatience, openingTerms, patienceCost, rosterFull,
@@ -133,15 +133,15 @@ export class NegotiateScene extends Phaser.Scene {
     talentStats().forEach((k, i) => {
       const g = talentOf(c, k);
       text(this, 170, 212 + i * 16, STAT_INFO[k].short, { fontSize: '12px', color: COLORS.dim });
-      text(this, 220, 212 + i * 16, g, { fontSize: '12px', color: TALENT_COLORS[g], fontStyle: 'bold' });
+      text(this, 220, 212 + i * 16, g, { fontSize: '12px', color: COLORS.talent[g], fontStyle: 'bold' });
     });
     fittedList(this, 30, 314, c.skillIds.map((s) => SKILLS[s].name), 2, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 272 } },
       (shown, hidden) => `Skills: ${shown.join(', ')}${hidden ? ` +${hidden} More` : ''}`, 'Skills: None Yet');
     if (this.mode === 'renew') {
       text(this, 30, 350, `Relationship ${Math.round(who.relationship)}/100`, { fontSize: '14px' });
       const g = this.add.graphics();
-      g.fillStyle(0x0b0d14).fillRect(30, 372, 272, 10);
-      g.fillStyle(0xe05a9b).fillRect(30, 372, 2.72 * who.relationship, 10);
+      g.fillStyle(COLORS.barTrack).fillRect(30, 372, 272, 10);
+      g.fillStyle(COLORS.barRelation).fillRect(30, 372, 2.72 * who.relationship, 10);
       text(this, 30, 386, `Quests together raise it. A good relationship lowers what they ask on renewal, and gives them 1 more patience per ${GUILD.contract.patiencePerRelationship}.`, { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 272 } });
     }
     if (this.mode === 'hire') {
@@ -190,7 +190,7 @@ export class NegotiateScene extends Phaser.Scene {
       `Costs You ${t.basePay} Gold a Week`,
       `+ ${t.lootPct}% of Rewards · ${t.basePay * t.termWeeks} Gold over ${t.termWeeks} Weeks`,
     ].join('\n'), { fontSize: '13px', lineSpacing: 4, wordWrap: { width: 292 } });
-    button(this, X + 14, 456, 292, 46, 'Make Offer', () => this.offer(), { fill: 0x2c4a2f, fontSize: 18, enabled: !this.done });
+    button(this, X + 14, 456, 292, 46, 'Make Offer', () => this.offer(), { fill: COLORS.fillGo, fontSize: 18, enabled: !this.done });
     button(this, X + 14, 510, 292, 40, this.done ? 'Done' : 'Leave the Table', () => this.leave(), { fontSize: 15 });
 
     // ---- right: the conversation ----

@@ -245,9 +245,16 @@ export interface ReachInfo {
   hazards?: number;
 }
 
-/** `blessing`: a church blessing's share added to every stat (0.06 = +6%), on top of any penalty. */
-export function makeUnit(character: Character, team: Team, pos: Point, blessing = 0): Unit {
+/** Stats the campaign's Tactical Layer raises for enemies (see campaign.ts enemyBoost). */
+const BOOSTED: StatKey[] = ['health', 'pAtk', 'mAtk', 'defense'];
+
+/**
+ * A unit for battle. `blessing`: a church blessing's share added to every stat (0.06 = +6%), on top of any penalty.
+ * `boost` raises Health, P.Atk, M.Atk and Defense by that share (enemies, for the campaign's Tactical Layer).
+ */
+export function makeUnit(character: Character, team: Team, pos: Point, blessing = 0, boost = 0): Unit {
   const stats = deriveStats(character);
+  if (boost) for (const k of BOOSTED) stats[k] = Math.round(stats[k] * (1 + boost));
   // Party members fight with every stat lowered by injuries, low Morale and (slaves) low Obedience, and raised by a
   // church blessing (not penetration: that's the weapon's, not the fighter's).
   const penalty = character.enemyType ? 0 : combatPenalty(character);

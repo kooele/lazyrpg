@@ -6,21 +6,29 @@ import { finances, isPayday, tabTotal, type FinanceLine } from '../game/city';
 import { daysLeft, isContractMember, isPartyMember, slavePrice, slaveTax } from '../game/contracts';
 import { nextRank, rankThreshold } from '../game/guild';
 import { session } from '../game/session';
-import { COLORS, WIDTH, button, panel, text } from './widgets';
+import { COLORS, WIDTH, addGlow, button, panel, resizePanel, text } from './widgets';
 
-export const RANK_COLORS: Record<Rank, number> = { S: 0xb87fe0, A: 0xe0b44c, B: 0x9fb7d8, C: 0xc08a5a, D: 0x7a8296 };
-
-/** A small square badge with the rank letter. (x, y) is the top-left corner. */
+/** A small shield with the rank letter (glowing when large), `size` wide and a little taller. (x, y) is the top-left corner. */
 export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank, size = 26): Phaser.GameObjects.Container {
-  const bg = scene.add.rectangle(0, 0, size, size, RANK_COLORS[rank]).setOrigin(0).setStrokeStyle(2, 0x0e1018);
-  const t = text(scene, size / 2, size / 2, rank, { fontSize: `${Math.round(size * 0.62)}px`, color: '#1a1410', fontStyle: 'bold' }).setOrigin(0.5);
-  return scene.add.container(x, y, [bg, t]);
+  const h = size * 1.12;
+  const shield = [0, 0, size, 0, size, h * 0.58, size / 2, h, 0, h * 0.58].reduce<Phaser.Math.Vector2[]>(
+    (pts, v, i, a) => (i % 2 ? pts : [...pts, new Phaser.Math.Vector2(v, a[i + 1])]), []);
+  const bg = scene.add.graphics().fillStyle(COLORS.rank[rank], 1).fillPoints(shield, true)
+    .lineStyle(1.5, COLORS.border, 1).strokePoints(shield, true);
+  const t = text(scene, size / 2, h * 0.42, rank, { fontSize: `${Math.round(size * 0.62)}px`, color: COLORS.rankText, fontFamily: '"Cinzel", serif', fontStyle: 'bold' }).setOrigin(0.5);
+  const c = scene.add.container(x, y, [bg, t]);
+  // Only the large badges glow (headers, the guild's own): lists show many small ones, and each glow costs a little.
+  if (size >= 30) addGlow(c, 1.5);
+  return c;
 }
 
 export const MEMBER_LABEL: Record<string, string> = { main: 'Leader', contract: 'Contract', partyMember: 'Party Member', slave: 'Slave' };
-export const MEMBER_COLOR: Record<string, string> = { main: '#e0b44c', contract: '#6fdc8c', partyMember: '#6cc6f0', slave: '#b9a3e3' };
+/** Text color for a kind of member (memberKind). */
+export function memberColor(kind: string): string {
+  return kind === 'contract' ? COLORS.good : kind === 'partyMember' ? COLORS.info : kind === 'slave' ? COLORS.purple : COLORS.gold;
+}
 
-/** A member's kind for MEMBER_LABEL and MEMBER_COLOR: their contract type, or partyMember for a Party Member. */
+/** A member's kind for MEMBER_LABEL and memberColor: their contract type, or partyMember for a Party Member. */
 export const memberKind = (c: Character) => (isPartyMember(c) ? 'partyMember' : c.contract?.type ?? 'main');
 
 /** "Contract · 12 Days Left" etc. */
@@ -38,7 +46,7 @@ export function memberStatus(state: GameState, c: Character): string {
 
 /** The status bar along the top of every city screen. With `onMenu`, a ☰ menu button sits at its left. */
 export function cityHeader(scene: Phaser.Scene, state: GameState, title: string, onMenu?: () => void): void {
-  panel(scene, 0, 0, WIDTH, 64, 0x131726);
+  panel(scene, 0, 0, WIDTH, 64, COLORS.header);
   const left = onMenu ? 64 : 20;
   if (onMenu) button(scene, 12, 12, 40, 40, '☰', onMenu, { fontSize: 22 });
   text(scene, left, title.length > 18 ? 14 : 10, title, { fontSize: title.length > 18 ? '22px' : '28px', color: COLORS.gold });
@@ -52,7 +60,7 @@ export function cityHeader(scene: Phaser.Scene, state: GameState, title: string,
   const f = finances(state);
   const FW = 190;
   button(scene, WIDTH - 20 - FW, 34, FW, 24, `Finances: ${f.net >= 0 ? '+' : '−'}${Math.abs(f.net)}g/day ▾`, () => financesPanel(scene, state), {
-    fontSize: 12, fill: 0x1c2234,
+    fontSize: 12, fill: COLORS.panel,
   });
   // Middle: the party, with an "unsaved" tag beside its name, and its rank and renown underneath.
   rankBadge(scene, 330, 16, state.rank, 32);
@@ -72,9 +80,9 @@ export function cityHeader(scene: Phaser.Scene, state: GameState, title: string,
 export function financesPanel(scene: Phaser.Scene, state: GameState): void {
   const f = finances(state);
   const layer = scene.add.container(0, 0).setDepth(4000);
-  const shade = scene.add.rectangle(0, 0, WIDTH, 2000, 0x000000, 0.35).setOrigin(0).setInteractive();
-  shade.on('pointerup', () => layer.destroy());
-  layer.add(shade);
+  const shadow = scene.add.rectangle(0, 0, WIDTH, 2000, COLORS.shade, COLORS.shadeAlpha * 0.6).setOrigin(0).setInteractive();
+  shadow.on('pointerup', () => layer.destroy());
+  layer.add(shadow);
   const W = 380;
   const X = WIDTH - W - 12;
   const box = panel(scene, X, 66, W, 100).setInteractive();
@@ -123,5 +131,5 @@ export function financesPanel(scene: Phaser.Scene, state: GameState): void {
   }
   add(text(scene, X + 14, y, 'Click anywhere to close.', { fontSize: '11px', color: COLORS.dim }));
   y += 18;
-  box.setSize(W, y - 66 + 6);
+  resizePanel(box, W, y - 66 + 6);
 }

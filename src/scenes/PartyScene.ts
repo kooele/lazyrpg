@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { gainFor, incomeFor } from '../game/campaign';
 import { penLine, statText } from '../game/battle';
 import { MAX_PARTY_SIZE, SKILLS, xpToNext } from '../data/content';
 import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQuality, isResidence, type Activity, type CityLodging, type FoodTier, oddJobsGold, trainingXp } from '../data/guild';
@@ -13,7 +14,7 @@ import {
 import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isContractMember, isHoused, isSlave, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
-import { MEMBER_COLOR, MEMBER_LABEL, cityHeader, memberKind, memberStatus } from '../ui/hud';
+import { MEMBER_LABEL, memberColor, cityHeader, memberKind, memberStatus } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
 import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
 import { hasWealth, nextUpgrade, pendingUpgrade, wealthWord } from '../game/wealth';
@@ -97,10 +98,10 @@ export class PartyScene extends Phaser.Scene {
       grabY = p.worldY;
       list.root.bringToTop(row);
       list.root.add(marker);
-      handle.setFillStyle(0x2f3956, 1);
+      handle.setFillStyle(COLORS.hover, 1);
       const c = requireState().party.find((m) => m.id === id);
       ghost = text(this, p.worldX, p.worldY, `⚔ ${c?.name ?? ''}`, {
-        fontSize: '13px', color: COLORS.gold, backgroundColor: '#14182ae0', padding: { x: 6, y: 3 },
+        fontSize: '13px', color: COLORS.gold, backgroundColor: COLORS.toastBg, padding: { x: 6, y: 3 },
       }).setOrigin(0.5).setDepth(100).setVisible(false);
     });
     handle.on('drag', (p: Phaser.Input.Pointer) => {
@@ -150,7 +151,7 @@ export class PartyScene extends Phaser.Scene {
     for (let i = 0; i < MAX_PARTY_SIZE; i++) {
       const x = SLOT_X + i * (SLOT_W + SLOT_GAP);
       const c = lineup[i];
-      const frame = this.add.rectangle(x, SLOT_Y, SLOT_W, SLOT_H, c ? COLORS.panelLight : 0x0b0d14, c ? 0.7 : 0.6).setOrigin(0)
+      const frame = this.add.rectangle(x, SLOT_Y, SLOT_W, SLOT_H, c ? COLORS.panelLight : COLORS.panelDeep, c ? 0.7 : 0.6).setOrigin(0)
         .setStrokeStyle(2, COLORS.border);
       this.slotFrames.push(frame);
       if (!c) {
@@ -159,7 +160,7 @@ export class PartyScene extends Phaser.Scene {
       }
       const card = this.add.container(x, SLOT_Y);
       const hit = this.add.rectangle(0, 0, SLOT_W, SLOT_H, 0xffffff, 0.001).setOrigin(0).setInteractive({ useHandCursor: true, draggable: true });
-      if (c.id === this.selected) frame.setFillStyle(0x4a3d1c, 1);
+      if (c.id === this.selected) frame.setFillStyle(COLORS.selected, 1);
       card.add(hit);
       card.add(figure(this, SLOT_W / 2, SLOT_H - 16, 50, c.appearance, figureKit(c), { base: false }));
       card.add(text(this, 4, 2, `${i + 1}`, { fontSize: '11px', color: COLORS.gold }));
@@ -214,7 +215,7 @@ export class PartyScene extends Phaser.Scene {
     const rows = state.party.map((c) => {
       const row = this.add.container(0, 0);
       const sel = c.id === this.selected;
-      const bg = this.add.rectangle(0, 0, 308, ROW_H, sel ? 0x4a3d1c : COLORS.panelLight, sel ? 1 : 0.5).setOrigin(0)
+      const bg = this.add.rectangle(0, 0, 308, ROW_H, sel ? COLORS.selected : COLORS.panelLight, sel ? 1 : 0.5).setOrigin(0)
         .setStrokeStyle(2, sel ? COLORS.accent : COLORS.border).setInteractive({ useHandCursor: true, draggable: true });
       bg.on('pointerup', () => {
         if (this.dragging) return;
@@ -225,7 +226,7 @@ export class PartyScene extends Phaser.Scene {
       row.add(bg);
       row.add(figure(this, 28, 56, 52, c.appearance, figureKit(c), { base: false }));
       row.add(text(this, 58, 6, `${c.name}  Lv ${c.level} (${adventurerRank(c.level)})`, { fontSize: '15px' }));
-      row.add(text(this, 58, 26, memberStatus(state, c), { fontSize: '11px', color: MEMBER_COLOR[memberKind(c)], wordWrap: { width: 200 } }));
+      row.add(text(this, 58, 26, memberStatus(state, c), { fontSize: '11px', color: memberColor(memberKind(c)), wordWrap: { width: 200 } }));
       if (lineup.has(c.id)) row.add(text(this, 284, 6, `⚔ Slot ${members.findIndex((m) => m.id === c.id) + 1}`, { fontSize: '11px', color: COLORS.gold }).setOrigin(1, 0));
       else if (!canFight(state, c)) row.add(text(this, 284, 6, 'Can\'t Go', { fontSize: '11px', color: COLORS.bad }).setOrigin(1, 0));
       // A grip: rows can be dragged into the lineup slots, or up and down to reorder the roster.
@@ -254,29 +255,29 @@ export class PartyScene extends Phaser.Scene {
     figure(this, X + 70, 250, 150, c.appearance, figureKit(c));
     text(this, X + 150, 90, c.name, { fontSize: '26px' });
     const type = memberKind(c);
-    text(this, X + 150, 124, `Level ${c.level} · ${adventurerRank(c.level)}-Rank · ${MEMBER_LABEL[type]}`, { fontSize: '15px', color: MEMBER_COLOR[type] });
+    text(this, X + 150, 124, `Level ${c.level} · ${adventurerRank(c.level)}-Rank · ${MEMBER_LABEL[type]}`, { fontSize: '15px', color: memberColor(type) });
     const g = this.add.graphics();
-    g.fillStyle(0x0b0d14).fillRect(X + 150, 150, 200, 8);
-    g.fillStyle(0x7d6bd8).fillRect(X + 150, 150, 200 * Math.min(1, c.xp / xpToNext(c.level)), 8);
+    g.fillStyle(COLORS.barTrack).fillRect(X + 150, 150, 200, 8);
+    g.fillStyle(COLORS.barXp).fillRect(X + 150, 150, 200 * Math.min(1, c.xp / xpToNext(c.level)), 8);
     text(this, X + 356, 146, `${c.xp}/${xpToNext(c.level)} XP`, { fontSize: '11px', color: COLORS.dim });
     // Strategic Layer condition: Health (not battle HP) and Morale.
     const bar = (y: number, label: string, v: number, color: number, warn: boolean, note: string, tip: () => string, change = '') => {
       text(this, X + 420, y, `${label} ${Math.round(v)}/100${note ? ` · ${note}` : ''} ⓘ`, { fontSize: '11px', color: warn ? COLORS.bad : COLORS.text });
-      g.fillStyle(0x0b0d14).fillRect(X + 420, y + 17, 150, 6);
+      g.fillStyle(COLORS.barTrack).fillRect(X + 420, y + 17, 150, 6);
       g.fillStyle(color).fillRect(X + 420, y + 17, 1.5 * v, 6);
-      if (change) text(this, X + 568, y + 20, change, { fontSize: '10px', color: change.startsWith('+') ? COLORS.good : COLORS.bad, stroke: '#000000', strokeThickness: 3 }).setOrigin(1, 0.5);
+      if (change) text(this, X + 568, y + 20, change, { fontSize: '10px', color: change.startsWith('+') ? COLORS.good : COLORS.bad, stroke: COLORS.toastBg.slice(0, 7), strokeThickness: 3 }).setOrigin(1, 0.5);
       this.hoverTip(X + 416, y - 2, 158, 28, tip);
     };
     // Each bar names its state; the battle penalty they add up to is shown once, below them.
-    bar(88, 'Health', healthOf(c), 0x6fdc8c, isInjured(c), isInjured(c) ? 'Injured' : '', () => this.healthTip(c));
+    bar(88, 'Health', healthOf(c), COLORS.barHealth, isInjured(c), isInjured(c) ? 'Injured' : '', () => this.healthTip(c));
     const unhappy = c.id !== state.mainId && moraleOf(c) < GUILD.condition.lowMorale;
-    bar(116, 'Morale', moraleOf(c), 0xe0b44c, unhappy, unhappy ? 'Unhappy' : '', () => this.moraleTip(c));
+    bar(116, 'Morale', moraleOf(c), COLORS.barMorale, unhappy, unhappy ? 'Unhappy' : '', () => this.moraleTip(c));
     let penY = 144;
     if (isSlave(c)) {
       const ob = c.contract.obedience;
       const trend = obedienceTrend(ob, relationshipOf(c));
       const unruly = ob < GUILD.slave.workObedience;
-      bar(144, 'Obedience', Math.floor(ob), 0x9fb7d8, ob < 50 || trend.startsWith('-'), unruly ? 'Unruly' : '', () => this.obedienceTip(c), trend);
+      bar(144, 'Obedience', Math.floor(ob), COLORS.barObedience, ob < 50 || trend.startsWith('-'), unruly ? 'Unruly' : '', () => this.obedienceTip(c), trend);
       penY = 172;
     }
     const pen = combatPenalty(c);
@@ -345,8 +346,8 @@ export class PartyScene extends Phaser.Scene {
     if (isContractMember(c)) {
       const rel = relationshipOf(c);
       text(this, X + 16, y0 + 92, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
-      g.fillStyle(0x0b0d14).fillRect(X + 170, y0 + 96, 220, 10);
-      g.fillStyle(0xe05a9b).fillRect(X + 170, y0 + 96, 2.2 * rel, 10);
+      g.fillStyle(COLORS.barTrack).fillRect(X + 170, y0 + 96, 220, 10);
+      g.fillStyle(COLORS.barRelation).fillRect(X + 170, y0 + 96, 2.2 * rel, 10);
       this.hoverTip(X + 12, y0 + 88, 382, 22, () => this.relationshipTip(c));
       if (!c.contract.permanent) {
         const block = promoteBlock(state, c.id);
@@ -367,8 +368,8 @@ export class PartyScene extends Phaser.Scene {
     } else if (isSlave(c)) {
       const rel = relationshipOf(c);
       text(this, X + 16, y0 + 70, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
-      g.fillStyle(0x0b0d14).fillRect(X + 170, y0 + 74, 220, 10);
-      g.fillStyle(0xe05a9b).fillRect(X + 170, y0 + 74, 2.2 * rel, 10);
+      g.fillStyle(COLORS.barTrack).fillRect(X + 170, y0 + 74, 220, 10);
+      g.fillStyle(COLORS.barRelation).fillRect(X + 170, y0 + 74, 2.2 * rel, 10);
       this.hoverTip(X + 12, y0 + 66, 382, 22, () => this.relationshipTip(c));
     }
 
@@ -491,8 +492,8 @@ export class PartyScene extends Phaser.Scene {
   private optionRow(x: number, y: number, w: number, h: number, o: MenuOption, onClick: () => void, arrow = false): Phaser.GameObjects.Container {
     const enabled = o.enabled ?? true;
     const row = button(this, x, y, w, h, '', onClick, { fontSize: 12, selected: o.selected && !arrow, enabled });
-    row.add(text(this, 10, h / 2, o.label, { fontSize: '12px', color: enabled ? COLORS.text : '#5d6480' }).setOrigin(0, 0.5));
-    row.add(text(this, w - (arrow ? 24 : 10), h / 2, o.effect, { fontSize: '11px', color: enabled ? o.color : '#5d6480' }).setOrigin(1, 0.5));
+    row.add(text(this, 10, h / 2, o.label, { fontSize: '12px', color: enabled ? COLORS.text : COLORS.faint }).setOrigin(0, 0.5));
+    row.add(text(this, w - (arrow ? 24 : 10), h / 2, o.effect, { fontSize: '11px', color: enabled ? o.color : COLORS.faint }).setOrigin(1, 0.5));
     if (arrow) row.add(text(this, w - 8, h / 2, '▾', { fontSize: '12px' }).setOrigin(1, 0.5));
     return row;
   }
@@ -512,7 +513,7 @@ export class PartyScene extends Phaser.Scene {
       const h = opts.length * rowH + 12;
       const top = y - h - 4;
       const layer = this.add.container(0, 0).setDepth(900);
-      const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.35).setOrigin(0).setInteractive();
+      const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha * 0.6).setOrigin(0).setInteractive();
       shade.on('pointerup', () => layer.destroy());
       layer.add([shade, panel(this, x - 6, top, w + 12, h)]);
       opts.forEach((o, i) => layer.add(this.optionRow(x, top + 6 + i * rowH, w, rowH - 4, o, () => {
@@ -662,10 +663,11 @@ interface MenuOption {
 /** What a schedule activity does for `c` each day, for the dropdown. */
 function activityEffect(c: Character, a: Activity): string {
   const S = GUILD.schedule;
+  const state = requireState();
   if (a === 'recover') return `+${S.recoverMultiplier * GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery')} Health a Day (instead of +${GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery')})`;
-  if (a === 'training') return `+${trainingXp(c.level)} XP a Day`;
+  if (a === 'training') return `+${gainFor(state, trainingXp(c.level))} XP a Day`;
   if (isWork(a) && !obedientEnoughToWork(c)) return `Needs ${GUILD.slave.workObedience} Obedience`;
-  if (a === 'oddJobs') return `+${oddJobsGold(c.level)} Gold a Day`;
+  if (a === 'oddJobs') return `+${incomeFor(state, oddJobsGold(c.level))} Gold a Day`;
   if (a === 'marketplace') return `Sells ${S.marketplaceItemsPerDay} Items a Day`;
   return `+${S.dayOffMorale * traitFactor(c, 'moraleGain')} Morale a Day`;
 }
