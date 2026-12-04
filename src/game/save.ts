@@ -3,7 +3,7 @@ import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKI
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
 import { ENEMIES, LOOT } from '../data/enemies';
 import {
-  BODY_MODELS, ENEMY_MODELS, QUEST_TYPES, FACE_COUNT, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
+  BODY_MODELS, ENEMY_MODELS, QUEST_TYPES, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
   type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestTab, type QuestType, type Rank, type RivalMember, type RivalParty,
 } from '../data/types';
 import gameVersion from '../../version.json';
@@ -122,8 +122,10 @@ function validateLook(raw: unknown, path: string): Look {
     sex,
     skin: oneOf(o.skin, SKIN_TONES, `${path}.skin`),
     face: int(o.face, `${path}.face`, 1, FACE_COUNT),
+    ...(o.faceShape === undefined ? {} : { faceShape: oneOf(o.faceShape, FACE_SHAPES, `${path}.faceShape`) }),
     hair: oneOf(o.hair, HAIR_STYLES[sex], `${path}.hair`),
     hairColor: oneOf(o.hairColor, HAIR_COLORS, `${path}.hairColor`),
+    ...(o.facial === undefined || sex !== 'male' ? {} : { facial: oneOf(o.facial, FACIAL_HAIR, `${path}.facial`) }),
   };
 }
 
