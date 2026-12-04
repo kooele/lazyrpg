@@ -489,20 +489,33 @@ export type Sex = (typeof SEXES)[number];
 export const SKIN_TONES = ['pale', 'light', 'fair', 'olive', 'lightBrown', 'brown'] as const;
 export type SkinTone = (typeof SKIN_TONES)[number];
 export const HAIR_STYLES = {
-  male: ['crewCut', 'bowlCut', 'permed', 'tied'],
-  female: ['bobCut', 'ponytail', 'crownBraid', 'downWithBangs', 'braided', 'bun'],
+  male: ['crewCut', 'bowlCut', 'permed', 'tied', 'longLoose', 'topknot', 'shaggy', 'sidePart', 'buzzCut', 'spiky'],
+  female: [
+    'bobCut', 'ponytail', 'crownBraid', 'downWithBangs', 'braided', 'bun',
+    'longStraight', 'longWaves', 'curtainBangs', 'twinTails', 'halfUp', 'sideShave', 'wavyLob', 'pixieCut',
+  ],
 } as const;
 export type HairStyle = (typeof HAIR_STYLES)[Sex][number];
 export const HAIR_COLORS = ['black', 'darkBrown', 'brown', 'auburn', 'red', 'blonde', 'ash'] as const;
 export type HairColor = (typeof HAIR_COLORS)[number];
-export const FACE_COUNT = 4;
+export const FACE_COUNT = 8;
+/** Head shapes (src/art/unitArt.js HEAD_SHAPES); each sex has its own take on each. */
+export const FACE_SHAPES = ['normal', 'narrow', 'wide'] as const;
+export type FaceShape = (typeof FACE_SHAPES)[number];
+/** Men's facial hair (src/art/unitArt.js lookModel). */
+export const FACIAL_HAIR = ['none', 'stubble', 'beard', 'moustache'] as const;
+export type FacialHair = (typeof FACIAL_HAIR)[number];
 
 /** A custom look, drawn at runtime by src/art/unitArt.js. */
 export interface Look {
   sex: Sex;
   skin: SkinTone;
-  /** 1-4 (each sex has its own four faces). */
+  /** Expression, 1-8 (src/art/unitArt.js EXPRESSIONS; shared by both sexes, drawn differently for each). */
   face: number;
+  /** Head shape; old saves have none and are drawn 'normal'. */
+  faceShape?: FaceShape;
+  /** Men only; old saves have none and are drawn clean-shaven. */
+  facial?: FacialHair;
   hair: HairStyle;
   hairColor: HairColor;
 }

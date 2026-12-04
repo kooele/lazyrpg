@@ -2,8 +2,8 @@
 import { ADVENTURER_GEAR, PALETTE, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPON_TYPES, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { gear, rollGearQuality } from './gear';
 import {
-  FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
-  type BodyInvestment, type StatKey, type BodyModel, type Character, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
+  FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
+  type BodyInvestment, type StatKey, type BodyModel, type Character, type FaceShape, type FacialHair, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
 } from '../data/types';
 import { bodyStats, freePoints, newId, type Rng } from './character';
 import { rollTalents } from './talent';
@@ -14,33 +14,53 @@ export const SKIN_NAMES: Record<SkinTone, string> = {
 };
 export const HAIR_NAMES: Record<HairStyle, string> = {
   crewCut: 'Crew Cut', bowlCut: 'Bowl Cut', permed: 'Permed', tied: 'Tied',
+  longLoose: 'Long and Loose', topknot: 'Topknot', shaggy: 'Shaggy', sidePart: 'Side Part', buzzCut: 'Buzz Cut', spiky: 'Spiky',
   bobCut: 'Bob Cut', ponytail: 'Ponytail', crownBraid: 'Crown Braid', downWithBangs: 'Down with Bangs', braided: 'Braided', bun: 'Bun',
+  longStraight: 'Long and Straight', longWaves: 'Long Waves', curtainBangs: 'Curtain Bangs', twinTails: 'Twin Tails', halfUp: 'Half Up',
+  sideShave: 'Side Shave', wavyLob: 'Wavy Lob', pixieCut: 'Pixie Cut',
 };
 export const HAIR_COLOR_NAMES: Record<HairColor, string> = {
   black: 'Black', darkBrown: 'Dark Brown', brown: 'Brown', auburn: 'Auburn', red: 'Red', blonde: 'Blonde', ash: 'Ash',
 };
-export const FACE_NAMES: Record<Sex, string[]> = {
-  male: ['Earnest', 'Stern', 'Bearded', 'Cheery'],
-  female: ['Gentle', 'Bright', 'Fierce', 'Calm'],
-};
+/** Expression names (src/art/unitArt.js EXPRESSIONS), shared by both sexes. */
+const EXPRESSION_NAMES = ['Earnest', 'Gentle', 'Stern', 'Fierce', 'Calm', 'Sly', 'Aloof', 'Grim'];
+export const FACE_NAMES: Record<Sex, string[]> = { male: EXPRESSION_NAMES, female: EXPRESSION_NAMES };
 
 const pick = <T>(list: readonly T[], rng: Rng): T => list[Math.floor(rng() * list.length)];
 export const randInt = (lo: number, hi: number, rng: Rng) => lo + Math.floor(rng() * (hi - lo + 1));
+
+/** Head shape for generated people: 50% normal, 30% narrow, 20% wide. */
+export function randomFaceShape(rng: Rng): FaceShape {
+  const r = rng();
+  return r < 0.5 ? 'normal' : r < 0.8 ? 'narrow' : 'wide';
+}
+
+export const FACE_SHAPE_NAMES: Record<FaceShape, string> = { normal: 'Normal', narrow: 'Narrow', wide: 'Wide' };
+export const FACIAL_HAIR_NAMES: Record<FacialHair, string> = { none: 'None', stubble: 'Stubble', beard: 'Beard', moustache: 'Moustache' };
+
+/** Facial hair for generated men: 40% none, 20% each of stubble, beard and moustache. */
+export function randomFacialHair(rng: Rng): FacialHair {
+  const r = rng();
+  return r < 0.4 ? 'none' : FACIAL_HAIR[1 + Math.min(2, Math.floor((r - 0.4) / 0.2))];
+}
 
 export function randomLook(rng: Rng, sex: Sex = pick(SEXES, rng)): Look {
   return {
     sex,
     skin: pick(SKIN_TONES, rng),
     face: randInt(1, FACE_COUNT, rng),
+    faceShape: randomFaceShape(rng),
     hair: pick(HAIR_STYLES[sex], rng),
     hairColor: pick(HAIR_COLORS, rng),
+    ...(sex === 'male' ? { facial: randomFacialHair(rng) } : {}),
   };
 }
 
 /** Keep a look valid when its sex changes (hair styles differ by sex). */
 export function fixLook(look: Look): Look {
   const styles: readonly string[] = HAIR_STYLES[look.sex];
-  return { ...look, hair: styles.includes(look.hair) ? look.hair : HAIR_STYLES[look.sex][0] };
+  const { facial, ...rest } = look;
+  return { ...rest, hair: styles.includes(look.hair) ? look.hair : HAIR_STYLES[look.sex][0], ...(look.sex === 'male' && facial ? { facial } : {}) };
 }
 
 /** The custom look closest to one of the fixed body models (for characters made without a look). */

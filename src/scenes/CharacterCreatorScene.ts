@@ -5,13 +5,13 @@ import {
 } from '../data/content';
 import { STAT_CONFIG, visibleStatKeys } from '../data/stats';
 import {
-  FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES, STAT_INFO, TALENT_GRADES, type Character, type Look, type SkillDef, type SkillTab, type StatKey,
+  FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES, STAT_INFO, TALENT_GRADES, type Character, type Look, type SkillDef, type SkillTab, type StatKey,
 } from '../data/types';
 import { HAIR_COLORS as HAIR_HEX, SKIN_TONES as SKIN_HEX } from '../art/unitArt';
 import { bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, isUnlocked, levelStats, passiveSlots, pointsUsed, skillPoints } from '../game/character';
 import { newCampaign } from '../game/city';
 import { PARTY_NAME_MAX_LENGTH } from '../game/save';
-import { FACE_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
+import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
 import { markDirty, requireState, session } from '../game/session';
 import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
@@ -599,19 +599,41 @@ export class CharacterCreatorScene extends Phaser.Scene {
     SEXES.forEach((sex, i) => L.add(button(this, 100 + i * 108, 128, 104, 24, SEX_NAMES[sex], () => setLook({ sex }), { selected: look.sex === sex, fontSize: 13 })));
     label(158, 'Skin');
     SKIN_TONES.forEach((skin, i) => swatch(100 + i * 36, 158, 32, 22, SKIN_HEX[skin], look.skin === skin, `Skin: ${SKIN_NAMES[skin]}`, () => setLook({ skin })));
+    // Expressions, four to a row.
     label(188, 'Face');
     for (let f = 1; f <= FACE_COUNT; f++) {
-      L.add(button(this, 100 + (f - 1) * 54, 188, 50, 24, FACE_NAMES[look.sex][f - 1], () => setLook({ face: f }), { selected: look.face === f, fontSize: 11 }));
+      L.add(button(this, 100 + ((f - 1) % 4) * 54, 188 + Math.floor((f - 1) / 4) * 25, 50, 22, FACE_NAMES[look.sex][f - 1], () => setLook({ face: f }), { selected: look.face === f, fontSize: 11 }));
     }
-    label(218, 'Hair');
+    let y = 188 + Math.ceil(FACE_COUNT / 4) * 25 + 2;
+    label(y, 'Face Shape');
+    (['narrow', 'normal', 'wide'] as const).forEach((faceShape, i) => L.add(button(this, 100 + i * 72, y, 68, 22, FACE_SHAPE_NAMES[faceShape], () => setLook({ faceShape }), {
+      selected: (look.faceShape ?? 'normal') === faceShape, fontSize: 12,
+    })));
+    y += 28;
+    label(y, 'Hair');
     const styles = HAIR_STYLES[look.sex];
-    styles.forEach((hair, i) => L.add(button(this, 100 + (i % 2) * 108, 218 + Math.floor(i / 2) * 25, 104, 22, HAIR_NAMES[hair], () => setLook({ hair }), {
+    const hairY = y;
+    styles.forEach((hair, i) => L.add(button(this, 100 + (i % 2) * 108, hairY + Math.floor(i / 2) * 25, 104, 22, HAIR_NAMES[hair], () => setLook({ hair }), {
       selected: look.hair === hair, fontSize: 12,
     })));
-    label(298, 'Hair Color');
-    HAIR_COLORS.forEach((hc, i) => swatch(100 + i * 30, 298, 26, 20, HAIR_HEX[hc], look.hairColor === hc, `Hair: ${HAIR_COLOR_NAMES[hc]}`, () => setLook({ hairColor: hc })));
-    label(326, 'Clothes');
-    PALETTE.forEach((color, i) => swatch(100 + i * 27, 326, 24, 20, color, d.appearance.color === color, 'Clothes and the disc you stand on', () => {
+    // The rows below the hair buttons move down as the sex's hair list grows.
+    y += Math.ceil(styles.length / 2) * 25 + 2;
+    if (look.sex === 'male') {
+      label(y, 'Facial Hair');
+      // Sized to their labels so the row spans the same width as the hair buttons above.
+      const widths = [38, 50, 44, 68];
+      let x = 100;
+      FACIAL_HAIR.forEach((facial, i) => {
+        L.add(button(this, x, y, widths[i], 22, FACIAL_HAIR_NAMES[facial], () => setLook({ facial }), { selected: (look.facial ?? 'none') === facial, fontSize: 11 }));
+        x += widths[i] + 4;
+      });
+      y += 28;
+    }
+    label(y, 'Hair Color');
+    HAIR_COLORS.forEach((hc, i) => swatch(100 + i * 30, y, 26, 20, HAIR_HEX[hc], look.hairColor === hc, `Hair: ${HAIR_COLOR_NAMES[hc]}`, () => setLook({ hairColor: hc })));
+    y += 28;
+    label(y, 'Clothes');
+    PALETTE.forEach((color, i) => swatch(100 + i * 27, y, 24, 20, color, d.appearance.color === color, 'Clothes and the disc you stand on', () => {
       d.appearance.color = color;
       this.render();
     }));
