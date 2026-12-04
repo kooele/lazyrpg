@@ -285,7 +285,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Dash and movement skills can never be undone. Hover the button to see why a move is locked.`);
   add('Battle', 'Movement',
     `Movement points are spent on each tile entered: grass ${STAT_CONFIG.movementCosts.grass}, forest ${STAT_CONFIG.movementCosts.forest}, river ${STAT_CONFIG.movementCosts.river}; rock and deep water can't be entered.\n\n`
-    + `• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}× the tile's cost, but not past the corner of rock, deep water or an enemy.\n• Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\nHover a tile in a unit's move range to see what getting there costs.`);
+    + `• Units can't walk through other units, friend or foe; only leaps and teleports get past them.\n• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}× the tile's cost, but not past the corner of rock, deep water or another unit.\n• Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\nHover a tile in a unit's move range to see what getting there costs.`);
   add('Battle', 'Forest',
     `Forest costs ${STAT_CONFIG.movementCosts.forest} Movement to enter. A unit standing in forest takes ${Math.round(STAT_CONFIG.forestProjectileReduction * 100)}% less damage from projectiles: arrows and shots (Direct and Indirect) and thrown spells like Magic Bolt and Fireball. Melee attacks, area spells and zones hit it as usual.`);
   add('Battle', 'Map',
@@ -301,6 +301,8 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `A careful party can strike from where it isn't seen, and pick off one patrol before the next arrives.`);
   add('Battle', 'Alarms',
     `An enemy is alerted the moment it sees a party member, even in the middle of your move, or at the start of its turn if it was hurt. It shouts, and every unaware enemy within ${SHOUT_RADIUS} tiles wakes up at the start of the enemy's next turn and shouts in turn, so the alarm spreads through a patrol and on to any patrol nearby.`);
+  add('Battle', 'Enemy Sight',
+    `While enemies are unaware of you, the tiles each one you can see is watching are tinted yellow. A party member seen standing on one alerts it (see Alarms), so stay outside the yellow to sneak up. Rocks block an enemy's sight, and Stealthed units aren't seen.`);
   add('Battle', 'Posts',
     `In an Assault the enemies hold posts in their hideout: each stays within ${DEFEND_LEASH} tiles of its post until it sees a party member itself or is engaged. Then it leaves to fight, and goes back once it loses sight of you.\n\n`
     + `Below half Health it falls back to the next post and fights alongside the group there (and falls back again if it loses half of what it had left).`);

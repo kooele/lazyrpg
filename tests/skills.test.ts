@@ -510,13 +510,14 @@ describe('Cleric', () => {
 });
 
 describe('Vanguard', () => {
-  it('Tough It Out: a 10% max Health shield and immunity to debuffs until the next turn', () => {
+  it('Tough It Out: a shield of 10% max Health + 10% missing Health, and immunity to debuffs until the next turn', () => {
     const { battle, units: [v, e] } = setup([
       { c: hero('sword_shield', ['tough_it_out'], 'V', 3), team: 'player', at: { x: 3, y: 3 } },
       { c: hero('staff', ['ignite']), team: 'enemy', at: { x: 6, y: 3 } },
     ]);
+    v.hp = v.stats.health - 200;
     battle.perform(v, 'tough_it_out', v);
-    expect(battle.shieldOf(v)).toBe(Math.round(v.stats.health * 0.1));
+    expect(battle.shieldOf(v)).toBe(Math.round(v.stats.health * 0.1 + 200 * 0.1));
     expect(v.acted).toBe(true);
     battle.endPhase();
     const events = battle.perform(e, 'ignite', v);
@@ -688,7 +689,7 @@ describe('Assassin', () => {
     expect(magical(e)).toEqual([Math.round(0.75 * mAtk)]); // 50% x 150%
     expect(magical(behind)).toEqual([Math.round(0.5 * mAtk)]); // 50% x 100%
     expect(damageTo(events, behind)).toBe(preview);
-    expect(mp - a.mp).toBe(50 + 15 + 10); // the skill, then 15 and 10 mana for the two procs
+    expect(mp - a.mp).toBe(40 + 15 + 10); // the skill, then 15 and 10 mana for the two procs
   });
 
   it('Ignite and Freeze put 2 stacks, each rolling Resist on its own', () => {

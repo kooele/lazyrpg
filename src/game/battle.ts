@@ -419,6 +419,8 @@ export class Battle {
   private turnStart = new Map<string, Point>();
   /** visibleTiles results per team, valid while its units stand where they did (see sightKey). */
   private sight: Partial<Record<Team, { key: string; tiles: Set<string> }>> = {};
+  /** calmSight result, valid while the calm enemies the party sees stand where they did. */
+  private calmSightCache: { key: string; tiles: Set<string> } | null = null;
   /** Ground effects in play (Firestorm, Blizzard). */
   zones: Zone[] = [];
   phase: Team = 'player';
@@ -934,6 +936,32 @@ export class Battle {
   }
 
   /**
+   * The Sight Overlay: tiles that calm (unalerted) enemies the party can see are watching. A party member who is
+   * seen on one of them (not Stealthed) alerts the enemy. Empty while fog of war is off.
+   */
+  calmSight(): Set<string> {
+    if (!this.rules.vision.enabled) return new Set();
+    const watchers = this.living('enemy').filter((e) => isCalm(e) && this.canSee('player', e) && !this.isStealthed(e));
+    const sightKey = watchers.map((e) => `${e.uid}@${e.x},${e.y},${this.stat(e, 'vision')}`).join('|');
+    if (this.calmSightCache?.key === sightKey) return this.calmSightCache.tiles;
+    const tiles = new Set<string>();
+    for (const e of watchers) {
+      const r = this.stat(e, 'vision');
+      const R = Math.ceil(r);
+      for (let y = Math.max(0, e.y - R); y <= Math.min(this.map.height - 1, e.y + R); y++) {
+        for (let x = Math.max(0, e.x - R); x <= Math.min(this.map.width - 1, e.x + R); x++) {
+          const k = key(x, y);
+          if (tiles.has(k)) continue;
+          const p = { x, y };
+          if (withinRange(dist(e, p), r) && hasLineOfSight(this.map, e, p)) tiles.add(k);
+        }
+      }
+    }
+    this.calmSightCache = { key: sightKey, tiles };
+    return tiles;
+  }
+
+  /**
    * Calm enemies that can see any of `party` right now are alerted at once (no waiting for their turn), so a patrol
    * can't be spotted and walked away from. They shout to their allies at the start of the enemy's next turn.
    */
@@ -1101,20 +1129,20 @@ export class Battle {
 
   /**
    * Tiles the unit can end its move on (including where it stands). Diagonal steps are allowed and cost
-   * DIAGONAL_COST x the tile's cost; they can't cut the corner of impassable terrain or an enemy. Costs are
-   * fractional: a step can be taken while the Movement left, rounded up, covers it (3.5 left allows a 4-cost step).
-   * `avoid`: tiles it won't step onto (it may still pass through an ally standing on one), e.g. enemy overwatch arcs
-   * (see watchedTiles).
+   * DIAGONAL_COST x the tile's cost; they can't cut the corner of impassable terrain or a unit. Units block: walking
+   * can't pass through anyone, friend or foe (only leaps and teleports get past). Costs are fractional: a step can be
+   * taken while the Movement left, rounded up, covers it (3.5 left allows a 4-cost step).
+   * `avoid`: tiles it won't step onto, e.g. enemy overwatch arcs (see watchedTiles).
    */
   reachable(u: Unit, avoid?: Set<string>): Map<string, ReachInfo> {
     const budget = this.stat(u, 'movement');
     const result = new Map<string, ReachInfo>([[key(u.x, u.y), { cost: 0, prev: null, hazards: 0 }]]);
     const frontier: { x: number; y: number; cost: number; hazards: number }[] = [{ x: u.x, y: u.y, cost: 0, hazards: 0 }];
-    // Enemies block, unless the unit doesn't know they're there (Stealthed, or in fog of war): it plans as if the
+    // Units block, except enemies the unit doesn't know are there (Stealthed, or in fog of war): it plans as if the
     // tile were empty and bumps into them on the way (see walk).
-    const knownEnemy = (x: number, y: number) => {
+    const blocked = (x: number, y: number) => {
       const seen = this.unitAt(x, y);
-      return !!seen && seen.team !== u.team && !this.hiddenFrom(u, seen);
+      return !!seen && seen !== u && !(seen.team !== u.team && this.hiddenFrom(u, seen));
     };
     while (frontier.length) {
       frontier.sort((a, b) => a.cost - b.cost || a.hazards - b.hazards);
@@ -1126,12 +1154,11 @@ export class Battle {
         const nx = cur.x + d.x;
         const ny = cur.y + d.y;
         if (!passable(this.map, nx, ny)) continue;
-        if (knownEnemy(nx, ny)) continue; // can't pass through enemies
+        if (blocked(nx, ny)) continue; // can't pass through units
         const diagonal = d.x !== 0 && d.y !== 0;
-        // No cutting corners: both tiles beside a diagonal step must be passable and free of enemies.
-        if (diagonal && [{ x: cur.x + d.x, y: cur.y }, { x: cur.x, y: cur.y + d.y }].some((p) => !passable(this.map, p.x, p.y) || knownEnemy(p.x, p.y))) continue;
-        const occupant = this.unitAt(nx, ny);
-        if (!occupant && avoid?.has(key(nx, ny))) continue; // overwatch doesn't fire while passing through an ally
+        // No cutting corners: both tiles beside a diagonal step must be passable and free of units.
+        if (diagonal && [{ x: cur.x + d.x, y: cur.y }, { x: cur.x, y: cur.y + d.y }].some((p) => !passable(this.map, p.x, p.y) || blocked(p.x, p.y))) continue;
+        if (avoid?.has(key(nx, ny))) continue;
         const step = stepCost(TERRAIN[this.map.tiles[ny][nx]].moveCost ?? 99, diagonal);
         if (step > left + EPS) continue;
         const cost = cur.cost + step;
@@ -1142,12 +1169,6 @@ export class Battle {
         result.set(k, { cost, prev: key(cur.x, cur.y), hazards });
         frontier.push({ x: nx, y: ny, cost, hazards });
       }
-    }
-    // Can pass through allies but not stop on them (unseen enemies' tiles look empty).
-    for (const k of [...result.keys()]) {
-      const [x, y] = k.split(',').map(Number);
-      const occupant = this.unitAt(x, y);
-      if (occupant && occupant !== u && !(occupant.team !== u.team && this.hiddenFrom(u, occupant))) result.delete(k);
     }
     return result;
   }
@@ -1400,7 +1421,7 @@ export class Battle {
           u.locked = true;
         }
       }
-      // Zones hit on every tile entered, even while passing through allies.
+      // Zones hit on every tile entered.
       const caught = this.zoneHits(u, step, 1);
       if (caught.length) {
         const same = result.triggers.find((t) => t.index === result.path.length - 1);
@@ -1412,8 +1433,6 @@ export class Battle {
           break;
         }
       }
-      // Overwatch (and Frozen stopping the walk) only happen on tiles the unit could stop on (not while passing through allies).
-      if (this.units.some((o) => o !== u && o.alive && o.x === step.x && o.y === step.y)) continue;
       const { events, interrupted } = this.triggerOverwatch(u);
       if (events.length) {
         const same = result.triggers.find((t) => t.index === result.path.length - 1);
@@ -1860,7 +1879,7 @@ export class Battle {
         const n = { x: p.x + d.x, y: p.y + d.y };
         if (!passable(this.map, n.x, n.y) || seen.has(key(n.x, n.y))) continue;
         const occ = this.occupantFrom(caster, from, n);
-        if (occ && occ.team !== caster.team && !this.hiddenFrom(caster, occ)) continue;
+        if (occ && occ !== caster && !(occ.team !== caster.team && this.hiddenFrom(caster, occ))) continue; // units block a dash
         seen.set(key(n.x, n.y), steps + 1);
         prev.set(key(n.x, n.y), p);
         queue.push(n);
@@ -2299,7 +2318,7 @@ export class Battle {
   shieldAmount(caster: Unit, skill: SkillDef, target: Unit): number {
     const sh = skill.shield;
     if (!sh) return 0;
-    return Math.round(target.stats.health * (sh.maxHpPct ?? 0) + this.stat(caster, 'mAtk') * (sh.mAtk ?? 0));
+    return Math.round(target.stats.health * (sh.maxHpPct ?? 0) + (target.stats.health - target.hp) * (sh.missingHpPct ?? 0) + this.stat(caster, 'mAtk') * (sh.mAtk ?? 0));
   }
 
   /** What `skill` heals: its share of the caster's M.Atk, plus (Emergency Heal) a share of `target`'s missing HP. */
