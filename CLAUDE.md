@@ -32,3 +32,18 @@ Guide entries live in `src/game/glossary.ts`.
   example values instead, e.g. "165 XP at half a skull, 640 at ten") and no reasoning behind the design.
 - **One subject per entry, with a short name** (one or two words where possible, e.g. "Bounties", not "Prisoners and
   the City Gate"). Split an entry that covers two things.
+
+## Major version updates
+
+A major version update is one that changes the second number of the version (or the first): 0.3 → 0.4, 1.0 → 1.1,
+1.9 → 2.0. That's the save line (`versionLine` in `src/game/save.ts`); saves don't carry across one.
+
+- **No save compatibility needed:** a major version starts a new game, so ids, fields and formats can change freely,
+  with no migration or fallback for old saves.
+- **Check the save file's references:** every major update must come with a check that what a save stores still
+  points at the game's data as it now is (skill, status, item, enemy and trait ids; skill bar layouts; anything else
+  `src/game/save.ts` writes or tidies on load), and that tidying code kept only for older saves is removed.
+- **Pending renames for the next one:** these skill ids were kept when their skills were renamed, to keep saves
+  loading. Rename them to match the names in the game (and every reference: data, code, tests, tools):
+  - `berserk` → `bloodlust` (Bloodlust)
+  - `brutal_strike` → `brutalize` (Brutalize)

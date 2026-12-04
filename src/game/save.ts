@@ -12,18 +12,14 @@ import { tidyLineup } from './city';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
 /**
- * A save records the game version it was written by (version.json), and loads only in the same major version: 0.3.x
- * saves in any 0.3 game (while the major is 0, the minor counts as the major: 0.3 and 0.4 don't share saves; from 1.0,
- * 1.x and 2.x don't). Nothing is converted from an earlier major version: a new major version starts a new game, so
+ * A save records the game version it was written by (version.json), and loads only in the same major version, its first two
+ * numbers: 0.3.x saves in any 0.3 game, but 0.3 and 0.4 don't share saves, nor do 1.0 and 1.1. Nothing is converted from an earlier major version: a new major version starts a new game, so
  * its save format can drop old fields freely. Within one, a save may still meet changed game data (skills, enemy
  * types, level requirements...): those are tidied on load (see below), never rejected.
  */
 export const GAME_VERSION: string = gameVersion.version;
-/** The part of a version that must match for a save to load: "0.3" for 0.3.x.y, "1" for 1.x.y.z. */
-export const versionLine = (v: string): string => {
-  const [major, minor] = v.split('.');
-  return major === '0' ? `0.${minor}` : major;
-};
+/** The part of a version that must match for a save to load (its major version): "0.3" for 0.3.x.y, "1.1" for 1.1.x.y. */
+export const versionLine = (v: string): string => v.split('.').slice(0, 2).join('.');
 export const SLOT_COUNT = 3;
 const SLOT_KEY_PREFIX = 'lazyrpg.save.slot';
 export const PARTY_NAME_MAX_LENGTH = 28;

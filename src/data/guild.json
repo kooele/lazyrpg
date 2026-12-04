@@ -52,9 +52,10 @@
     "_rewardScale": "Each type's gold and renown on top of what its (scaled) strength pays: for what its strength doesn't show (a long walk to map an area, loot left behind).",
     "rewardScale": { "subjugation": 1, "collect": 1, "explore": 1, "assault": 1, "defense": 1 },
     "defense": {
-      "_comment": "Defense: the village sits in the middle of the map (src/game/grid.ts generateVillageMap), fenced, and the party starts in it. The raiders come in one wave, down the village's road and from the two sides next to it, and head for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). At the end of each round, if no party member stands in the village, every raider in it carries off plunderPerRaider of it. Completion is the share of the village left (fullAt.defense pays in full). The battle is won once every raider is killed, captured or has fled. If the party leaves early or falls, the village is lost (completion 0), unless every raider still on the map was already running: then it's scored as it stands. mapSize: the map's side in tiles; villageSize: the side of the fenced yard inside the fence, in tiles.",
+      "_comment": "Defense: the village sits near the middle of the map (src/game/grid.ts generateVillageMap), fenced, and the party starts in it. The raiders come in one wave, down the village's road and from the two sides next to it, and head for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). At the end of each round, if no party member stands in the village, every raider in it carries off plunderPerRaider of it. Completion is the share of the village left (fullAt.defense pays in full). The battle is won once every raider is killed, captured or has fled. If the party leaves early or falls, the village is lost (completion 0), unless every raider still on the map was already running: then it's scored as it stands. mapSize: the map's side in tiles; villageSize: the side of the fenced yard inside the fence, in tiles; villageShift: how many tiles the village sits off the map's middle, away from the road (toward the side the raiders don't come from).",
       "mapSize": 25,
-      "villageSize": 10,
+      "villageSize": 9,
+      "villageShift": 2,
       "plunderPerRaider": 0.1
     },
     "assault": {
@@ -241,8 +242,8 @@
     "patienceAboveRank": 1
   },
   "slave": {
-    "priceBase": 500,
-    "pricePerLevel": 100,
+    "priceBase": 400,
+    "pricePerLevel": 50,
     "sellBackShare": 0.8,
     "weeklyTaxShare": 0.1,
     "priceObedienceShare": 0.5,

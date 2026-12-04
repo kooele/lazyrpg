@@ -234,20 +234,27 @@ export function generateMap(rng: Rng, width = STAT_CONFIG.map.width, height = ST
 export const BUILDING_SPACE = 1;
 
 /**
- * A village (Defense) on a `size`-square map: a fence ring round a `yard`-square yard in the middle, with a 2-tile gap
- * near the middle of each side and the odd broken stretch, and 2-4 houses (2x2, 3x2 or 2x3) standing at least
- * `space` tiles of yard (default `BUILDING_SPACE`) from the fence and from each other. A 2-tile dirt road comes in from
- * one random side, from the map edge through that side's gap to the middle of the yard. The village is the yard's
- * open tiles (road included). Woods and
- * rocks dot the countryside, kept 2 tiles clear of the fence. Every passable tile is reachable.
+ * A village (Defense) on a `size`-square map: a fence ring round a `yard`-square yard, with a 2-tile gap near the
+ * middle of each side and the odd broken stretch, and 2-4 houses (2x2, 3x2 or 2x3) standing at least `space` tiles of
+ * yard (default `BUILDING_SPACE`) from the fence and from each other. A 2-tile dirt road comes in from one random side,
+ * from the map edge through that side's gap to the middle of the yard. The yard sits in the middle of the map, moved
+ * `shift` tiles away from the road (toward the side the raiders don't come from). The village is the yard's open
+ * tiles (road included). Woods and rocks dot the countryside, kept 2 tiles clear of the fence. Every passable tile is
+ * reachable.
  */
-export function generateVillageMap(rng: Rng, size: number, yard = 10, space = BUILDING_SPACE): BattleMap {
-  const lo = Math.floor((size - yard) / 2) - 1; // the fence
-  const hi = lo + yard + 1;
-  const inYard = (x: number, y: number) => x > lo && x < hi && y > lo && y < hi;
-  const nearRing = (x: number, y: number) => x >= lo - 2 && x <= hi + 2 && y >= lo - 2 && y <= hi + 2;
-  const gapAt = lo + 1 + Math.floor((yard - 2) / 2);
+export function generateVillageMap(rng: Rng, size: number, yard = 10, space = BUILDING_SPACE, shift = 0): BattleMap {
+  const base = Math.floor((size - yard) / 2) - 1; // the fence, before the shift
   for (let attempt = 0; attempt < 200; attempt++) {
+    // The road's side first: the yard moves away from it.
+    const road = SIDES[Math.floor(rng() * 4)];
+    const dx = road === 'W' ? shift : road === 'E' ? -shift : 0;
+    const dy = road === 'N' ? shift : road === 'S' ? -shift : 0;
+    const lx = base + dx;
+    const ly = base + dy;
+    const hx = lx + yard + 1;
+    const hy = ly + yard + 1;
+    const inYard = (x: number, y: number) => x > lx && x < hx && y > ly && y < hy;
+    const nearRing = (x: number, y: number) => x >= lx - 2 && x <= hx + 2 && y >= ly - 2 && y <= hy + 2;
     const tiles: Terrain[][] = Array.from({ length: size }, () => Array<Terrain>(size).fill('grass'));
     // The countryside: woods and rocks, kept clear of the village and its approaches.
     const density = (size * size) / (12 * 9);
@@ -269,38 +276,39 @@ export function generateVillageMap(rng: Rng, size: number, yard = 10, space = BU
     const gaps = new Set<string>();
     const gapOn: Record<Side, number> = { N: 0, S: 0, E: 0, W: 0 };
     for (const side of ['N', 'S', 'W', 'E'] as const) {
-      const at = gapAt - 1 + Math.floor(rng() * 3);
+      const along = side === 'N' || side === 'S' ? lx : ly; // the gap runs along x on N/S, along y on W/E
+      const at = along + Math.floor((yard - 2) / 2) + Math.floor(rng() * 3);
       gapOn[side] = at;
       for (const t of [at, at + 1]) {
-        const p = side === 'N' ? { x: t, y: lo } : side === 'S' ? { x: t, y: hi } : side === 'W' ? { x: lo, y: t } : { x: hi, y: t };
+        const p = side === 'N' ? { x: t, y: ly } : side === 'S' ? { x: t, y: hy } : side === 'W' ? { x: lx, y: t } : { x: hx, y: t };
         gaps.add(key(p.x, p.y));
       }
     }
-    // The road: from the map edge on one side, through its gap, to the middle of the yard.
-    const road = SIDES[Math.floor(rng() * 4)];
-    const mid = Math.floor(size / 2);
+    // The road: from the map edge on its side, through its gap, to the middle of the yard.
+    const mid = Math.floor(size / 2) + (road === 'N' || road === 'S' ? dy : dx);
+    const len = road === 'N' || road === 'W' ? mid : size - 1 - mid;
     for (const lane of [gapOn[road], gapOn[road] + 1]) {
-      for (let d = 0; d <= mid; d++) {
+      for (let d = 0; d <= len; d++) {
         const p = road === 'N' ? { x: lane, y: d } : road === 'S' ? { x: lane, y: size - 1 - d } : road === 'W' ? { x: d, y: lane } : { x: size - 1 - d, y: lane };
         tiles[p.y][p.x] = 'road';
         gaps.add(key(p.x, p.y));
       }
     }
-    for (let y = lo; y <= hi; y++) for (let x = lo; x <= hi; x++) {
-      const ring = x === lo || x === hi || y === lo || y === hi;
+    for (let y = ly; y <= hy; y++) for (let x = lx; x <= hx; x++) {
+      const ring = x === lx || x === hx || y === ly || y === hy;
       if (ring && !gaps.has(key(x, y)) && rng() > 0.1) tiles[y][x] = 'barricade';
     }
     // Houses: 2-4 of them, with BUILDING_SPACE tiles of yard between them and the fence, and between each other.
     const want = 2 + Math.floor(rng() * 3);
-    const inner = { lo: lo + 1 + space, hi: hi - 1 - space }; // where a house may stand
+    const inner = { x: lx + 1 + space, y: ly + 1 + space, span: yard - 2 * space }; // where a house may stand
     const built: Rect[] = [];
     for (let tries = 0; tries < 120 && built.length < want; tries++) {
       const shape = [{ w: 2, h: 2 }, { w: 3, h: 2 }, { w: 2, h: 3 }][Math.floor(rng() * 3)];
       const { w, h } = shape;
-      const span = inner.hi - inner.lo + 1;
+      const span = inner.span;
       if (w > span || h > span) continue;
-      const x = inner.lo + Math.floor(rng() * (span - w + 1));
-      const y = inner.lo + Math.floor(rng() * (span - h + 1));
+      const x = inner.x + Math.floor(rng() * (span - w + 1));
+      const y = inner.y + Math.floor(rng() * (span - h + 1));
       const gap = space;
       if (built.some((b) => x < b.x + b.w + gap && b.x < x + w + gap && y < b.y + b.h + gap && b.y < y + h + gap)) continue;
       let onRoad = false; // a house keeps the road clear, with a tile of yard beside it
@@ -315,13 +323,13 @@ export function generateVillageMap(rng: Rng, size: number, yard = 10, space = BU
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (passable(map, x, y)) total++;
     if (!passable(map, 0, 0) || reachableTiles(map, { x: 0, y: 0 }).size !== total) continue;
     const village: Point[] = [];
-    for (let y = lo + 1; y < hi; y++) for (let x = lo + 1; x < hi; x++) if (inYard(x, y) && (tiles[y][x] === 'grass' || tiles[y][x] === 'road')) village.push({ x, y });
+    for (let y = ly + 1; y < hy; y++) for (let x = lx + 1; x < hx; x++) if (inYard(x, y) && (tiles[y][x] === 'grass' || tiles[y][x] === 'road')) village.push({ x, y });
     return { ...map, village, buildings: built, road };
   }
   // Fallback: an open field with an unfenced yard in the middle.
   const tiles = Array.from({ length: size }, () => Array<Terrain>(size).fill('grass'));
   const village: Point[] = [];
-  for (let y = lo + 1; y < hi; y++) for (let x = lo + 1; x < hi; x++) village.push({ x, y });
+  for (let y = base + 1; y <= base + yard; y++) for (let x = base + 1; x <= base + yard; x++) village.push({ x, y });
   return { width: size, height: size, tiles, village, buildings: [] };
 }
 

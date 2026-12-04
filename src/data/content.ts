@@ -315,13 +315,13 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       })(),
       manaRegenMissing: S.optNum(r.manaRegenMissing, `${p}.manaRegenMissing`),
       onKillStatus: r.onKillStatus === undefined ? undefined : statusList(r.onKillStatus, `${p}.onKillStatus`),
-      onKillRestoreMissing: S.optNum(r.onKillRestoreMissing, `${p}.onKillRestoreMissing`),
+      onKillHealPct: S.optNum(r.onKillHealPct, `${p}.onKillHealPct`),
       manaCostPct: S.optNum(r.manaCostPct, `${p}.manaCostPct`),
       statPct: r.statPct === undefined ? undefined : S.stats(r.statPct, `${p}.statPct`),
       injuryRatio: S.optNum(r.injuryRatio, `${p}.injuryRatio`),
       defensePerMissingHp: S.optNum(r.defensePerMissingHp, `${p}.defensePerMissingHp`),
     };
-    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillRestoreMissing', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp'] as const;
+    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp'] as const;
     for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
     if (skill.basicAttackDamage && skill.basicAttackDamage.length !== skill.basicAttack) fail('skills.json', `${p}.basicAttackDamage`, 'needs one multiplier per basic attack (and "basicAttack")');

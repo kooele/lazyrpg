@@ -113,18 +113,19 @@ describe('passive effects', () => {
     expect(battle.isStealthed(a)).toBe(false);
   });
 
-  it('Berserk: a kill restores 25% of missing Health and mana', () => {
+  it('Bloodlust: a kill heals 10% of max Health (not past full), and no mana', () => {
     const { battle, units: [b, e] } = setup([
       { c: hero('sword_shield', ['berserk']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
     ]);
-    b.hp = b.stats.health - 100;
+    const heal = Math.round(b.stats.health * 0.1);
+    b.hp = b.stats.health - heal - 50;
     b.mp = b.stats.mana - 40;
     e.hp = 1;
     battle.perform(b, 'basic_attack', e);
-    expect(b.hp).toBe(b.stats.health - 75);
-    expect(b.mp).toBe(b.stats.mana - 30);
+    expect(b.hp).toBe(b.stats.health - 50);
+    expect(b.mp).toBe(b.stats.mana - 40);
   });
 
   it('Serial: each kill on your turn gives an extra basic attack, even after a turn-ending one', () => {

@@ -174,16 +174,17 @@ describe('save files', () => {
     expect(!r2.ok && r2.error).toMatch(/mainId "nobody" is not in the party/);
   });
 
-  it('loads only saves from the same major version (0.3 while the major is 0), with a clear message', () => {
+  it('loads only saves from the same major version (the first two numbers: 0.3, 1.1), with a clear message', () => {
     expect(versionLine('0.3.0.7')).toBe('0.3');
-    expect(versionLine('1.2.0.0')).toBe('1');
+    expect(versionLine('1.2.0.0')).toBe('1.2');
+    expect(versionLine('1.1.4.9')).not.toBe(versionLine('1.2.0.0'));
     // Saves from before 0.3 had a whole-number version.
     for (const version of [3, 4]) {
       const r = parseSave(JSON.stringify({ format: 'lazyrpg-save', version, savedAt: '', party: [] }));
       expect(!r.ok && r.error).toMatch(/from before version 0\.\d+ of the game/);
     }
     const [major, minor] = GAME_VERSION.split('.').map(Number);
-    const other = major === 0 ? `0.${minor + 1}.0.0` : `${major + 1}.0.0.0`;
+    const other = `${major}.${minor + 1}.0.0`;
     const r = parseSave(JSON.stringify({ format: 'lazyrpg-save', version: other, savedAt: '', party: [] }));
     expect(!r.ok && r.error).toMatch(/same major version/);
   });
@@ -1421,6 +1422,21 @@ describe('progression and enemy behaviour', () => {
     b2.endPhase();
     bandit.hp = Math.round(bandit.stats.health * 0.38);
     expect(wantsToFlee(b2, bandit)).toBe(false);
+  });
+
+  it('a fleeing wolf doesn\'t Pounce back in when its run ends within reach', () => {
+    const map = openMap(41, 41);
+    const wolf = makeUnit(makeEnemy('wolf', 3, makeRng(1)), 'enemy', { x: 20, y: 20 });
+    const h = makeUnit(hero('sword_shield'), 'player', { x: 17, y: 20 });
+    const battle = new Battle(map, [wolf, h], makeRng(1));
+    battle.endPhase();
+    // Its run is spent (cut short) with the hero in Pounce's reach.
+    battle.move(wolf, { x: 20, y: 21 });
+    expect(battle.canAim(wolf, SKILLS.pounce, h)).toBe(true);
+    expect(bestAction(battle, wolf)?.id).toBe('pounce'); // unhurt, it would
+    wolf.hp = Math.round(wolf.stats.health * 0.38);
+    expect(wantsToFlee(battle, wolf)).toBe(true);
+    expect(bestAction(battle, wolf)?.id).not.toBe('pounce');
   });
 
   it('evil: never flees, ignores danger, and goes for the most hurt target', () => {
@@ -2723,7 +2739,7 @@ describe('stat display', () => {
   });
 });
 
-describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutal Strike, Hit and Run, Scout vision', () => {
+describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit and Run, Scout vision', () => {
   it('Emergency Heal is free and heals 80% M.Atk + 20% of the missing HP', () => {
     const { battle, units: [cleric, ally] } = setup(openMap(), [
       { c: hero('staff', ['emergency_heal']), team: 'player', at: { x: 1, y: 1 } },
@@ -2814,7 +2830,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutal Strike,
     void e;
   });
 
-  it('Brutal Strike lands at the start of your next turn on anyone still on the tile; engaged enemies break away from it', () => {
+  it('Brutalize lands at the start of your next turn on anyone still on the tile; engaged enemies break away from it', () => {
     const { battle, units: [u, e] } = setup(openMap(), [
       { c: hero('sword_shield', ['brutal_strike']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
@@ -2830,7 +2846,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutal Strike,
     // It stays: the blow lands as the party's turn begins (200% of 100 P.Atk on Def 0), and the wind-up is gone.
     const events = battle.endPhase();
     expect(e.hp).toBe(e.stats.health - 200);
-    expect(events).toContainEqual(expect.objectContaining({ type: 'zoneHit', name: 'Brutal Strike' }));
+    expect(events).toContainEqual(expect.objectContaining({ type: 'zoneHit', name: 'Brutalize' }));
     expect(battle.zones).toHaveLength(0);
     // Stepping off in time: nothing.
     const b2 = setup(openMap(), [
@@ -3420,6 +3436,25 @@ describe('Defense: the village, raiders and plunder', () => {
     expect(sides.size).toBeGreaterThan(1);
   });
 
+  it('the quest\'s village: 9x9, moved 2 tiles off the middle away from the road', () => {
+    const d = GUILD.questTypes.defense;
+    expect([d.villageSize, d.villageShift]).toEqual([9, 2]);
+    for (let seed = 1; seed <= 8; seed++) {
+      const map = OBJECTIVES.defense.makeMap!(makeRng(seed), 'W');
+      const v = map.village!;
+      const xs = v.map((p) => p.x);
+      const ys = v.map((p) => p.y);
+      expect(Math.max(...xs) - Math.min(...xs) + 1).toBe(9);
+      expect(Math.max(...ys) - Math.min(...ys) + 1).toBe(9);
+      // Unshifted, the yard runs 8-16 both ways.
+      const away = { N: [0, 2], S: [0, -2], W: [2, 0], E: [-2, 0] }[map.road!];
+      expect([Math.min(...xs) - 8, Math.min(...ys) - 8]).toEqual(away);
+      const setup = OBJECTIVES.defense.setup(map, 4, 9, makeRng(seed));
+      const inVillage = new Set(v.map((p) => key(p.x, p.y)));
+      for (const p of setup.party) expect(inVillage.has(key(p.x, p.y))).toBe(true);
+    }
+  });
+
   it('the raid comes down the road and from the two sides next to it, never the far side', () => {
     const map = generateVillageMap(makeRng(3), 25, 10);
     for (let seed = 1; seed <= 10; seed++) {
@@ -3485,6 +3520,19 @@ describe('Defense: the village, raiders and plunder', () => {
     expect(raidsOn(battle, r)).toBe(true);
     battle.plundered = 1;
     expect(raidsOn(battle, r)).toBe(false);
+  });
+
+  it('a raider in the village fights for it while a party member it knows of holds it, rather than waiting', () => {
+    const { battle, h, r } = field({ x: 7, y: 7 }, { x: 10, y: 10 });
+    battle.wait(h);
+    battle.endPhase();
+    expect(raidsOn(battle, r)).toBe(false);
+    const before = dist(r, h);
+    runAiTurn(battle, r);
+    expect(dist(r, h)).toBeLessThan(before);
+    // With the party out of the village, it stays to plunder.
+    const out = field({ x: 7, y: 7 }, { x: 16, y: 16 });
+    expect(raidsOn(out.battle, out.r)).toBe(true);
   });
 
   it('scoring: what is left of the village; leaving or falling loses it unless every raider left is running', () => {

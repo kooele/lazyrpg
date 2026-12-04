@@ -235,14 +235,20 @@ function buffValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, t: Uni
   });
 }
 
+/** Does using `skill` move its user (a charge, leap or teleport)? */
+const movesUser = (skill: SkillDef) => !!skill.charge || !!skill.teleport || hasTag(skill, 'leap');
+
 function bestFrom(
   battle: Battle, u: Unit, from: Point, wantFree: boolean, includeDefensive = true,
 ): { action: AiAction; score: number } | null {
   let best: { action: AiAction; score: number } | null = null;
+  let fleeing: boolean | undefined; // worked out only if a skill would need it
   for (const id of battle.skillIds(u)) {
     const skill = SKILLS[id];
     if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || (battle.apCost(u, skill) === 0) !== wantFree || skill.cone || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive') continue;
     if (!includeDefensive && skill.shield) continue;
+    // Running away: nothing that carries it back toward its foes (a Pounce, a charge, a leap).
+    if (movesUser(skill) && (fleeing ??= wantsToFlee(battle, u))) continue;
     for (const aim of aimPoints(battle, u, skill, from)) {
       if (!battle.canAim(u, skill, aim, from)) continue;
       const score = scoreSkill(battle, u, skill, from, aim) - chargeRisk(battle, u, skill, from, aim);
@@ -439,6 +445,15 @@ export function wantsToFlee(battle: Battle, u: Unit): boolean {
   }
 }
 
+/**
+ * Is this human enemy wavering: as things stand, would it run for the edge or surrender on its turn? (Camps that
+ * haven't been alerted don't think of it yet.)
+ */
+export function wavering(battle: Battle, u: Unit): boolean {
+  if (!u.alive || u.team !== 'enemy' || aiTypeOf(u) !== 'human' || u.posture === 'idle' || u.posture === 'wander') return false;
+  return wantsToFlee(battle, u);
+}
+
 /** Has this unit made it to the edge while fleeing? Then it escapes (see Battle.escape). */
 export function shouldEscape(battle: Battle, u: Unit): boolean {
   return u.alive && wantsToFlee(battle, u) && battle.canExitAt(u);
@@ -548,7 +563,7 @@ export function shouldDisengage(battle: Battle, u: Unit): boolean {
   if (!canGetAway(battle, u, opp)) return false;
   const ranged = isRanged(battle, u);
   const hit = battle.previewHits(opp, battle.basicAttack(opp), u).reduce((a, b) => a + b, 0);
-  // A wind-up (Brutal Strike) where it stands: worth taking the free hit to get off that tile.
+  // A wind-up (Brutalize) where it stands: worth taking the free hit to get off that tile.
   const windUp = battle.zonesAt(u).some((z) => z.def.delayed) ? battle.zoneDanger(u, []) : 0;
   if (windUp > hit && u.hp - hit > 0) return true;
   let wants: boolean;
@@ -984,12 +999,15 @@ export const RAID_ENGAGE = 3;
 
 /**
  * Does a raider go for the village this turn (rather than fight)? Not when it's engaged, running for its life, or
- * knows of a party member within RAID_ENGAGE tiles.
+ * knows of a party member within RAID_ENGAGE tiles, nor once it's in the village with a party member it knows of
+ * in there too (nothing is plundered while the party holds it, so it fights for it).
  */
 export function raidsOn(battle: Battle, u: Unit): boolean {
   if (u.posture !== 'raid' || !battle.village.size || u.engagedWith || wantsToFlee(battle, u)) return false;
   if (battle.plundered >= 1 - EPS) return false; // nothing left to take: turn on the party
-  return !battle.knownFoes(u).some((f) => dist(f.at, u) <= RAID_ENGAGE + EPS);
+  const known = battle.knownFoes(u);
+  if (battle.village.has(key(u.x, u.y)) && known.some((f) => battle.village.has(key(f.at.x, f.at.y)))) return false;
+  return !known.some((f) => dist(f.at, u) <= RAID_ENGAGE + EPS);
 }
 
 /** Walking distance (tiles, ignoring units; a barricade counts as its Movement cost in tiles) to the village. */

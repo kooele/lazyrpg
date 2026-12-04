@@ -187,7 +187,7 @@ export type BattleEvent =
   | { type: 'bump'; source: string; target: string }
   /** Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
   | { type: 'bounce'; source: string; target: string; name: string }
-  /** A passive went off on the unit (Mana Core, Berserk, Assassin, Serial, Soul Reaper): floating `text`. */
+  /** A passive went off on the unit (Mana Core, Bloodlust, Assassin, Serial, Soul Reaper): floating `text`. */
   | { type: 'passive'; target: string; name: string; text: string }
   /** A passive struck back for free (Fighting Spirit, Tooth for Tooth); its damage events follow. */
   | { type: 'counter'; source: string; target: string; name: string }
@@ -1573,13 +1573,38 @@ export class Battle {
     return this.behindTiles(t).some((p) => p.x === from.x && p.y === from.y);
   }
 
-  /** The unit `skill` (Power Strike) also hits behind its target: the next tile on from the user, past the target. */
+  /** The unit `skill` (Power Strike) also hits behind its target (see pierceTile). */
   pierceVictim(caster: Unit, skill: SkillDef, tile: Point, from: Point = caster): Unit | undefined {
     if (!skill.pierce) return undefined;
-    const d = dirTo(from, tile);
-    if (!d.x && !d.y) return undefined;
-    const t = this.occupantFrom(caster, from, { x: tile.x + d.x, y: tile.y + d.y });
+    const behind = this.pierceTile(caster, tile, from);
+    const t = behind && this.occupantFrom(caster, from, behind);
     return t && t !== caster ? t : undefined;
+  }
+
+  /**
+   * The tile behind `tile` as struck from `from`: of the target's 8 neighbours on the map that aren't blocked (rock,
+   * wall), the one that best carries on the line from `from` through the target (at most 45° off it). Straight behind
+   * when there is such a tile; otherwise (a reach weapon striking at an angle, or rock or the map's edge straight
+   * behind) the nearest direction to it, and between two equally good ones the one with a unit in it (an enemy first).
+   */
+  pierceTile(caster: Unit, tile: Point, from: Point = caster): Point | undefined {
+    const vx = tile.x - from.x;
+    const vy = tile.y - from.y;
+    const len = Math.hypot(vx, vy);
+    if (!len) return undefined;
+    let best: { p: Point; off: number; rank: number } | undefined;
+    for (const d of DIRS8) {
+      const p = { x: tile.x + d.x, y: tile.y + d.y };
+      if (!passable(this.map, p.x, p.y)) continue;
+      const cos = (vx * d.x + vy * d.y) / (len * Math.hypot(d.x, d.y));
+      const off = Math.acos(Math.max(-1, Math.min(1, cos)));
+      if (off > Math.PI / 4 + EPS) continue;
+      const u = this.occupantFrom(caster, from, p);
+      const seen = u && u !== caster && !this.hiddenFrom(caster, u) ? u : undefined;
+      const rank = !seen ? 0 : seen.team !== caster.team ? 2 : 1;
+      if (!best || off < best.off - EPS || (Math.abs(off - best.off) <= EPS && rank > best.rank)) best = { p, off, rank };
+    }
+    return best?.p;
   }
 
   /**
@@ -2203,7 +2228,7 @@ export class Battle {
       return part ? this.hitDamage(this.unit(z.casterUid), u, part) : 0;
     };
     for (const p of path) for (const z of this.zonesAt(p)) if (!z.def.delayed) total += hit(z, p);
-    // A wind-up (Brutal Strike) hits whoever is still on it at the start of its caster's next turn.
+    // A wind-up (Brutalize) hits whoever is still on it at the start of its caster's next turn.
     for (const z of this.zonesAt(end)) total += (z.def.delayed ? 1 : z.def.endTurnHits) * hit(z, end);
     return total;
   }
@@ -2303,7 +2328,7 @@ export class Battle {
 
   /**
    * `killer` took down `victim`, an enemy: its passives fire. Assassin, Serial and Soul Reaper give it a status
-   * (Serial only on its own turn, where the extra basic attack can be used), Berserk restores missing Health and mana.
+   * (Serial only on its own turn, where the extra basic attack can be used), Bloodlust heals a share of max Health.
    */
   private onKill(killer: Unit, victim: Unit): BattleEvent[] {
     if (!killer.alive || killer.team === victim.team) return [];
@@ -2329,12 +2354,10 @@ export class Battle {
         else killer.statuses.push({ id: def.id, name: def.name, debuff: def.debuff, stacks: Math.min(def.maxStacks ?? Infinity, stacks), amount: 0, turns, tick: def.tick });
         events.push({ type: 'passive', target: killer.uid, name: sk.name, text: def.stealth ? 'Stealthed' : def.keepsTurn ? 'Extra Attack' : def.name });
       }
-      if (sk.onKillRestoreMissing) {
-        const hp = Math.round((killer.stats.health - killer.hp) * sk.onKillRestoreMissing);
-        const mp = Math.round((killer.stats.mana - killer.mp) * sk.onKillRestoreMissing);
+      if (sk.onKillHealPct) {
+        const hp = Math.min(killer.stats.health - killer.hp, Math.round(killer.stats.health * sk.onKillHealPct));
         killer.hp += hp;
-        killer.mp += mp;
-        events.push({ type: 'passive', target: killer.uid, name: sk.name, text: [hp ? `+${hp} HP` : '', mp ? `+${mp} MP` : ''].filter(Boolean).join(' ') || sk.name });
+        events.push({ type: 'passive', target: killer.uid, name: sk.name, text: hp ? `+${hp} HP` : sk.name });
       }
     }
     return events;
@@ -2465,6 +2488,9 @@ export class Battle {
     if (stoppedShort) targets = targets.filter((t) => dist(u, t) <= 1.5 + EPS);
     // Power Strike: whoever stands behind the target, picked before anyone is pushed or falls.
     const pierced = this.pierceVictim(u, used, tile);
+    // Draft: fire already on the tiles hit spreads before the blast lands (so the Burning Ground of an Explosion it
+    // sets off stays one tile).
+    if (used.spreadFire) events.push(...this.spreadFire(u, this.areaTiles(u, used, tile), used.spreadFire));
     this.strike(u, skill, used, targets, events);
     // Heroic Leap: a stack of Heroic Guard per unit hit (allies too).
     const perHit = used.selfStatusPerUnitHit;
@@ -2481,8 +2507,6 @@ export class Battle {
     }
     // Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
-    // Draft: fire on the tiles hit spreads.
-    if (used.spreadFire) events.push(...this.spreadFire(u, this.areaTiles(u, used, tile), used.spreadFire));
 
     // Knockback: push each surviving target away from the attacker, if there is room.
     if (used.knockback) for (const t of targets) if (t.alive) events.push(...this.pushUnit(t, dirTo(u, t), used.knockback));
@@ -3000,7 +3024,7 @@ export class Battle {
         else this.turnStart.set(u.uid, { x: u.x, y: u.y });
       }
     }
-    // Wind-ups (Brutal Strike) land at the start of their caster's next turn, on whoever stands there, then end.
+    // Wind-ups (Brutalize) land at the start of their caster's next turn, on whoever stands there, then end.
     for (const z of this.zones) {
       if (z.team !== team || !z.def.delayed) continue;
       if (this.unit(z.casterUid).alive) for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, 1));

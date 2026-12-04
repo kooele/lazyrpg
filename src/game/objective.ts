@@ -328,12 +328,15 @@ const DEFENSE: Objective = {
   },
   makeMap(rng) {
     const d = GUILD.questTypes.defense;
-    return generateVillageMap(rng, d.mapSize, d.villageSize);
+    return generateVillageMap(rng, d.mapSize, d.villageSize, undefined, d.villageShift);
   },
   // The party starts in the village; the raiders come in one wave, split across the road's side and the two next to it.
   setup(map, partyCount, foeCount, rng) {
     const village = map.village ?? [];
-    const mid = { x: (map.width - 1) / 2, y: (map.height - 1) / 2 };
+    // The middle of the village (it sits off the map's middle, away from the road).
+    const mid = village.length
+      ? { x: village.reduce((a, p) => a + p.x, 0) / village.length, y: village.reduce((a, p) => a + p.y, 0) / village.length }
+      : { x: (map.width - 1) / 2, y: (map.height - 1) / 2 };
     const party = [...village].sort((a, b) => dist(a, mid) - dist(b, mid) || a.y - b.y || a.x - b.x).slice(0, partyCount);
     const from = raidSides(map, rng);
     const counts = from.map((_, i) => Math.floor(foeCount / 3) + (i < foeCount % 3 ? 1 : 0));
