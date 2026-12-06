@@ -127,10 +127,38 @@ export function text(
 }
 
 /**
+ * Phones and tablets draw glows as soft layered outlines instead of a filter: a glow filter draws its object again
+ * off-screen every frame, and a few of them on one screen made phones take seconds to answer a tap.
+ */
+export const CHEAP_GLOW = TOUCH;
+
+/** Stroke `path` as a glow: wide faint strokes under narrower ones, so it fades out from the edge. */
+export function strokeGlow(g: Phaser.GameObjects.Graphics, strength: number, path: (g: Phaser.GameObjects.Graphics) => void): void {
+  const layers = 5;
+  const reach = 2.2 * strength * COLORS.glowSpread;
+  const alpha = Math.min(0.25, 0.03 * strength * COLORS.glowStrength);
+  for (let i = layers; i >= 1; i--) {
+    g.lineStyle((2 * reach * i) / layers, COLORS.glow, alpha);
+    path(g);
+  }
+}
+
+/** The outline glow (CHEAP_GLOW) for a rectangle in a container, such as a button's face: drawn just under it. */
+function outlineGlow(obj: Phaser.GameObjects.GameObject, strength: number): () => void {
+  const parent = obj.parentContainer;
+  if (!(obj instanceof Phaser.GameObjects.Rectangle) || !parent) return () => {};
+  const g = obj.scene.add.graphics();
+  strokeGlow(g, strength, (gg) => gg.strokeRect(obj.x - obj.originX * obj.width, obj.y - obj.originY * obj.height, obj.width, obj.height));
+  parent.addAt(g, parent.getIndex(obj));
+  return () => g.destroy();
+}
+
+/**
  * The candlelight glow (the theme's glow color) around a game object, for highlighted things. Returns a function
  * that takes it off. Does nothing where filters aren't available (the Canvas renderer).
  */
 export function addGlow(obj: Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Filters, strength = 3): () => void {
+  if (CHEAP_GLOW) return outlineGlow(obj, strength);
   if (!obj.enableFilters) return () => {};
   obj.enableFilters();
   const f = obj.filters?.external.addGlow(COLORS.glow, strength * COLORS.glowStrength, 0, COLORS.glowSpread, false, 8, 8);
@@ -308,8 +336,9 @@ export function button(
   if (opts.selected && enabled) addGlow(bg, 2.5);
   let unglow: (() => void) | null = null;
   bg.setInteractive({ useHandCursor: enabled });
-  bg.on('pointerover', () => {
-    if (enabled) {
+  bg.on('pointerover', (p: Phaser.Input.Pointer) => {
+    // No hover look for a finger: it would only flash (and cost a moment) as the tap goes through.
+    if (enabled && !p.wasTouch) {
       bg.setFillStyle(hoverFill);
       if (!opts.selected) unglow ??= addGlow(bg, 2);
     }
@@ -890,8 +919,10 @@ export class ScrollList {
     let yy = 0;
     let bottom = 0;
     this.items.forEach((it, i) => {
-      // Items from the offset down; the last one may be cut off by the mask.
-      const visible = i >= this.offset && yy < this.h;
+      // Items from the offset down; the last one may be cut off by the mask. Phones and tablets show whole items
+      // only, so the mask (an off-screen pass every frame) is never needed there.
+      const fits = CHEAP_GLOW ? yy + it.height <= this.h + 0.5 || yy === 0 : yy < this.h;
+      const visible = i >= this.offset && fits;
       if (visible && !it.obj && it.make) {
         it.obj = it.make();
         this.root.add(it.obj);
