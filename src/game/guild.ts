@@ -171,6 +171,19 @@ export function newcomerLevel(rng: Rng, day = 1): number {
   return randInt(lo, hi, rng);
 }
 
+/**
+ * Debug: replace everyone in the guild hall with a new crowd, as many as a new game starts with (fresh recruits
+ * and a few veterans), named apart from the rival parties and the player's party.
+ */
+export function refreshHall(state: GameState, rng: Rng): void {
+  const avoid = new Set<string>([...state.guild.rivals.flatMap((p) => p.members.map((m) => m.character.name)), ...state.party.map((c) => c.name)]);
+  state.guild.pool = Array.from({ length: SIM.poolTarget }, () => {
+    const a = freeAdventurer(rng() < 0.85 ? randInt(1, 3, rng) : randInt(4, 10, rng), rng, avoid);
+    avoid.add(a.character.name);
+    return a;
+  });
+}
+
 /** A fresh guild: rival parties spread over the ranks (the player fills a D slot), and free adventurers. */
 export function createGuild(rng: Rng, day = 1): GuildState {
   const n = SIM.targetParties;
