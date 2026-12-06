@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { debugMode, setDebugMode } from '../game/debug';
 import { session } from '../game/session';
 import {
   FRAME_CAP_OPTIONS, GPU_OPTIONS, RESOLUTION_OPTIONS, STARTUP_GRAPHICS, loadGraphics, saveGraphics, uiScaleFor,
@@ -79,6 +80,13 @@ export class SettingsScene extends Phaser.Scene {
     clearScene(this);
     text(this, 24, 14, 'Settings', { fontSize: '30px', color: COLORS.gold });
     text(this, 180, 28, 'How the game looks, and graphics quality. Lower quality runs faster and uses less battery.', { fontSize: '14px', color: COLORS.dim });
+    // Debug mode: refresh the guild hall and slave market, edit any member's look and talent, set gold and renown.
+    button(this, WIDTH - 24 - 170, 16, 170, 34, `Debug Mode: ${debugMode() ? 'On' : 'Off'}`, () => {
+      setDebugMode(!debugMode());
+      this.render();
+    }, {
+      selected: debugMode(), fontSize: 14,
+    });
 
     const X = 24;
     const W = WIDTH - 48;

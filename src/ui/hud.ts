@@ -5,8 +5,9 @@ import type { Character, GameState, Rank } from '../data/types';
 import { finances, isPayday, tabTotal, type FinanceLine } from '../game/city';
 import { daysLeft, isContractMember, isPartyMember, slavePrice, slaveTax } from '../game/contracts';
 import { nextRank, rankThreshold } from '../game/guild';
-import { session } from '../game/session';
-import { CHEAP_GLOW, COLORS, WIDTH, addGlow, strokeGlow, button, panel, resizePanel, text, usingTouch } from './widgets';
+import { debugMode } from '../game/debug';
+import { markDirty, session } from '../game/session';
+import { CHEAP_GLOW, COLORS, WIDTH, addGlow, strokeGlow, button, numberDialog, panel, resizePanel, text, usingTouch } from './widgets';
 
 /** A small shield with the rank letter (glowing when large), `size` wide and a little taller. (x, y) is the top-left corner. */
 export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank, size = 26): Phaser.GameObjects.Container {
@@ -57,7 +58,9 @@ export function cityHeader(scene: Phaser.Scene, state: GameState, title: string,
   const sub = `${GUILD.city}  ·  Day ${state.day} (week ${Math.ceil(state.day / 7)})`;
   text(scene, left + 2, 42, sub, { fontSize: '13px', color: COLORS.dim });
   // Right: gold, and a Finances button (the day's net) that opens the full breakdown.
-  const gold = text(scene, WIDTH - 20, 6, `${state.gold} Gold`, { fontSize: '20px', color: COLORS.gold }).setOrigin(1, 0);
+  const debug = debugMode();
+  const gold = text(scene, WIDTH - 20, 6, `${state.gold} Gold${debug ? ' ✎' : ''}`, { fontSize: '20px', color: COLORS.gold }).setOrigin(1, 0);
+  if (debug) debugEdit(scene, gold, 'Set the party\'s gold:', state.gold, (n) => (state.gold = n));
   // What a multi-day quest ran up, due at the next End Day.
   const tab = tabTotal(state);
   if (tab) text(scene, WIDTH - 30 - gold.width, 12, `Tabs: ${tab}g Due at End Day`, { fontSize: '12px', color: tab > state.gold ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
@@ -69,12 +72,24 @@ export function cityHeader(scene: Phaser.Scene, state: GameState, title: string,
   // Middle: the party, with an "unsaved" tag beside its name, and its rank and renown underneath.
   rankBadge(scene, 330, 16, state.rank, 32);
   const name = text(scene, 372, 12, state.partyName, { fontSize: '15px' });
-  if (session.dirty) text(scene, name.x + name.width + 8, 15, 'Unsaved', { fontSize: '11px', color: COLORS.dim, fontStyle: 'italic' });
+  const tags = [session.dirty ? 'Unsaved' : '', debug ? 'Debug Mode' : ''].filter(Boolean).join(' · ');
+  if (tags) text(scene, name.x + name.width + 8, 15, tags, { fontSize: '11px', color: COLORS.dim, fontStyle: 'italic' });
   const up = nextRank(state.rank);
   const below = state.renown < rankThreshold(state.rank);
   const renown = `Renown ${Math.round(state.renown)}${up ? `/${rankThreshold(up)}` : ''}${below ? ` · Below ${state.rank} (${rankThreshold(state.rank)})!` : ''}`;
   const room = WIDTH - 20 - Math.max(FW, gold.width) - 16 - 372;
-  text(scene, 372, 34, `${state.rank}-Rank Party · ${renown}`, { fontSize: '12px', color: below ? COLORS.bad : COLORS.dim, wordWrap: { width: Math.max(120, room) } });
+  const line = text(scene, 372, 34, `${state.rank}-Rank Party · ${renown}${debug ? ' ✎' : ''}`, { fontSize: '12px', color: below ? COLORS.bad : COLORS.dim, wordWrap: { width: Math.max(120, room) } });
+  if (debug) debugEdit(scene, line, 'Set the party\'s renown:', Math.round(state.renown), (n) => (state.renown = n));
+}
+
+/** Debug mode: clicking `t` asks for a new value, sets it, and redraws the screen. */
+function debugEdit(scene: Phaser.Scene, t: Phaser.GameObjects.Text, message: string, value: number, set: (n: number) => void): void {
+  t.setInteractive({ useHandCursor: true });
+  t.on('pointerup', () => numberDialog(scene, message, value, (n) => {
+    set(n);
+    markDirty();
+    scene.scene.restart();
+  }));
 }
 
 /**

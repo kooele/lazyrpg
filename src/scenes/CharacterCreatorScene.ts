@@ -15,6 +15,7 @@ import { DEFAULT_CAMPAIGN } from '../game/campaign';
 import { PARTY_NAME_MAX_LENGTH } from '../game/save';
 import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
+import { debugMode } from '../game/debug';
 import { markDirty, requireState, session } from '../game/session';
 import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
@@ -91,10 +92,12 @@ export class CharacterCreatorScene extends Phaser.Scene {
     }
   }
 
-  /** Talents can be rerolled while making a new character (main character or Quick Battle recruit). */
-  /** Talent grades can be rerolled or set by hand when creating a character and in Quick Battle (not in the campaign's Customize). */
+  /**
+   * Talent grades can be rerolled or set by hand when creating a character and in Quick Battle; in the campaign's
+   * Customize only in debug mode.
+   */
   private get canReroll(): boolean {
-    return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit';
+    return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit' || (this.mode === 'edit' && debugMode());
   }
 
   /** Raise (+1) or lower (-1) one stat's talent grade, F to S. */
@@ -195,9 +198,9 @@ export class CharacterCreatorScene extends Phaser.Scene {
     this.render();
   }
 
-  /** Only your own character's look can change. */
+  /** Only your own character's look can change (in debug mode, anyone's). */
   private get lookEditable(): boolean {
-    return this.mode !== 'edit' || (session.state?.mainId === this.draft.id);
+    return this.mode !== 'edit' || debugMode() || (session.state?.mainId === this.draft.id);
   }
 
   create(): void {

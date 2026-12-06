@@ -395,6 +395,49 @@ export function confirmDialog(scene: Phaser.Scene, message: string, onYes: () =>
   layer.add([shadow, box, msg, yes, no]);
 }
 
+/**
+ * A dialog asking for a whole number (debug mode's gold and renown), with `value` filled in. Set (or Enter) calls
+ * `onSet` with the number typed, if it is one; Cancel (or Esc in the field) closes it.
+ */
+export function numberDialog(scene: Phaser.Scene, message: string, value: number, onSet: (n: number) => void, min = 0): void {
+  const layer = scene.add.container(0, 0).setDepth(1000);
+  const shadow = scene.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha).setOrigin(0).setInteractive();
+  const box = panel(scene, WIDTH / 2 - 220, HEIGHT / 2 - 90, 440, 180);
+  const msg = text(scene, WIDTH / 2, HEIGHT / 2 - 66, message, { align: 'center', wordWrap: { width: 400 } }).setOrigin(0.5);
+  const input = document.createElement('input');
+  input.className = 'name-input';
+  input.type = 'number';
+  input.min = String(min);
+  input.step = '1';
+  input.value = String(Math.round(value));
+  const removeInput = overlay(scene, input, WIDTH / 2 - 120, HEIGHT / 2 - 44, 240, 40, (k) => {
+    input.style.fontSize = `${18 * k}px`;
+    input.style.padding = `0 ${10 * k}px`;
+    input.style.borderWidth = `${Math.max(1, 2 * k)}px`;
+    input.style.borderRadius = `${4 * k}px`;
+  });
+  const close = () => {
+    removeInput();
+    layer.destroy();
+  };
+  const set = () => {
+    const n = Math.round(Number(input.value));
+    if (input.value.trim() === '' || !Number.isFinite(n)) return;
+    close();
+    onSet(Math.max(min, n));
+  };
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') set();
+    else if (e.key === 'Escape') close();
+  });
+  const yes = button(scene, WIDTH / 2 - 170, HEIGHT / 2 + 20, 150, 44, 'Set', set);
+  const no = button(scene, WIDTH / 2 + 20, HEIGHT / 2 + 20, 150, 44, 'Cancel', close);
+  layer.add([shadow, box, msg, yes, no]);
+  input.focus();
+  input.select();
+}
+
 /** Short message that fades out. */
 export function toast(scene: Phaser.Scene, message: string, color = COLORS.text): void {
   const t = text(scene, WIDTH / 2, HEIGHT - 40, message, {
