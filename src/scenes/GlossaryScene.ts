@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GLOSSARY_TOPICS, glossaryEntries, type GlossaryEntry, type GlossaryTopic } from '../game/glossary';
-import { COLORS, HEIGHT, WIDTH, ScrollList, button, overlayText, panel, setupCamera, text, clearScene } from '../ui/widgets';
+import { COLORS, HEIGHT, WIDTH, ScrollList, button, overlayText, panel, setupCamera, text, usingTouch, clearScene } from '../ui/widgets';
 
 /**
  * The Guide: explanations of the game's less obvious rules, by topic. Opened from the main menu and the city;
@@ -25,7 +25,7 @@ export class GlossaryScene extends Phaser.Scene {
 
   create(): void {
     setupCamera(this);
-    this.entries = glossaryEntries();
+    this.entries = glossaryEntries(usingTouch());
     this.input.keyboard?.on('keydown-ESC', () => this.scene.start(this.returnTo));
     this.render();
   }

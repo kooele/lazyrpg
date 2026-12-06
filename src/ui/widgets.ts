@@ -35,6 +35,21 @@ export const UI_SCALE = computeUiScale();
  */
 export const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
+/** Was the last press a finger? Hints are worded for it (tap, not click). Starts from the kind of screen. */
+let lastPressTouch = TOUCH;
+if (typeof window !== 'undefined') {
+  // Before the game sees the press, so a screen drawn because of it already has the right words.
+  window.addEventListener('pointerdown', (e) => { lastPressTouch = e.pointerType === 'touch'; }, { capture: true });
+}
+
+/**
+ * Is the player playing by touch? Follows their last press, so a laptop with a touchscreen gets the hints for
+ * whichever they are using. Read it when drawing the hint.
+ */
+export function usingTouch(): boolean {
+  return lastPressTouch;
+}
+
 /** Did a finger lift away from where it went down (a swipe, e.g. to scroll a list, rather than a tap)? */
 export function swiped(p: Phaser.Input.Pointer): boolean {
   return p.wasTouch && Math.hypot(p.upX - p.downX, p.upY - p.downY) >= 12 * UI_SCALE;

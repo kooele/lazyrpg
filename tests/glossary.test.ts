@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY_TOPICS, glossaryEntries } from '../src/game/glossary';
 
-describe('guide', () => {
-  const entries = glossaryEntries();
+describe.each([['mouse', false], ['touch', true]])('guide (%s)', (_how, touch) => {
+  const entries = glossaryEntries(touch);
 
   it('every topic has entries, and terms are unique', () => {
     for (const t of GLOSSARY_TOPICS) expect(entries.filter((e) => e.topic === t).length).toBeGreaterThan(0);

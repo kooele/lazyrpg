@@ -6,7 +6,7 @@ import { finances, isPayday, tabTotal, type FinanceLine } from '../game/city';
 import { daysLeft, isContractMember, isPartyMember, slavePrice, slaveTax } from '../game/contracts';
 import { nextRank, rankThreshold } from '../game/guild';
 import { session } from '../game/session';
-import { COLORS, WIDTH, addGlow, button, panel, resizePanel, text } from './widgets';
+import { COLORS, WIDTH, addGlow, button, panel, resizePanel, text, usingTouch } from './widgets';
 
 /** A small shield with the rank letter (glowing when large), `size` wide and a little taller. (x, y) is the top-left corner. */
 export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank, size = 26): Phaser.GameObjects.Container {
@@ -129,7 +129,7 @@ export function financesPanel(scene: Phaser.Scene, state: GameState): void {
     add(text(scene, X + 14, y, `On sale at the Marketplace: ${f.stall.items} item${f.stall.items === 1 ? '' : 's'} worth ${f.stall.gold} gold.`, { fontSize: '11px', color: COLORS.dim, wordWrap: { width: W - 28 } }));
     y += 20;
   }
-  add(text(scene, X + 14, y, 'Click anywhere to close.', { fontSize: '11px', color: COLORS.dim }));
+  add(text(scene, X + 14, y, usingTouch() ? 'Tap anywhere to close.' : 'Click anywhere to close.', { fontSize: '11px', color: COLORS.dim }));
   y += 18;
   resizePanel(box, W, y - 66 + 6);
 }

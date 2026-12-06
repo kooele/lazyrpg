@@ -16,7 +16,7 @@ import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold }
 import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { ART_H, COLORS, HEIGHT, hex, MONSTER_W, ScrollList, Tooltip, WIDTH, bakeGraphics, button, confirmDialog, monsterKey, figure, fittedList, panel, setupCamera, sortBar, swiped, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
+import { ART_H, COLORS, HEIGHT, hex, MONSTER_W, ScrollList, Tooltip, WIDTH, bakeGraphics, button, confirmDialog, monsterKey, figure, fittedList, panel, setupCamera, sortBar, swiped, talentTag, text, usingTouch, toast, type ScrollItem, clearScene } from '../ui/widgets';
 import { armorName, figureKit, weaponName } from '../game/gear';
 
 type Tab = 'board' | 'hall' | 'ranks' | 'news';
@@ -366,7 +366,7 @@ export class GuildScene extends Phaser.Scene {
     const board = leaderboard(state);
     const counts = { S: 0, A: 0, B: 0, C: 0, D: 0 };
     for (const e of board) counts[e.rank] += 1;
-    text(this, 20, 118, `Click a party for its details. ${board.length} parties · ${adventurerCount(state)} active adventurers · S ${counts.S}, A ${counts.A}, B ${counts.B}, C ${counts.C}, D ${counts.D}. Rank up at C ${GUILD.ranks.renown.C} / B ${GUILD.ranks.renown.B} / A ${GUILD.ranks.renown.A} / S ${GUILD.ranks.renown.S} renown + a promotion quest.`, {
+    text(this, 20, 118, `${usingTouch() ? 'Tap' : 'Click'} a party for its details. ${board.length} parties · ${adventurerCount(state)} active adventurers · S ${counts.S}, A ${counts.A}, B ${counts.B}, C ${counts.C}, D ${counts.D}. Rank up at C ${GUILD.ranks.renown.C} / B ${GUILD.ranks.renown.B} / A ${GUILD.ranks.renown.A} / S ${GUILD.ranks.renown.S} renown + a promotion quest.`, {
       fontSize: '13px', wordWrap: { width: 920 },
     });
     panel(this, 16, 144, WIDTH - 32, HEIGHT - 160);

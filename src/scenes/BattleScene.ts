@@ -19,7 +19,7 @@ import { collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type O
 import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import {
-  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, figure, monsterFigure, panel, setupCamera, statGrid, text,
+  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, figure, monsterFigure, panel, setupCamera, statGrid, text, usingTouch,
   type StatCell,
 } from '../ui/widgets';
 import { ENCOUNTER, ENEMIES, UNIT_TAGS } from '../data/enemies';
@@ -1033,7 +1033,8 @@ export class BattleScene extends Phaser.Scene {
       this.topBar.add(hit);
     });
     if (mine) {
-      this.topBar.add(text(this, MAP_X + 176 + heroes.length * 52, 30, 'Tab: next', { color: COLORS.dim, fontSize: '12px' }));
+      // No Tab key on a phone: tapping a portrait picks that unit.
+      this.topBar.add(text(this, MAP_X + 176 + heroes.length * 52, 30, usingTouch() ? 'Tap to pick' : 'Tab: next', { color: COLORS.dim, fontSize: '12px' }));
     }
     if (!b.options.partyCanExit) {
       this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, 'Retreat', () => this.retreat(), {
@@ -1105,7 +1106,9 @@ export class BattleScene extends Phaser.Scene {
       } else if (this.plan) {
         S.add(button(this, SIDE_X, y, 116, 30, 'Confirm Move', () => void this.confirmMove(), {
           enabled: interactive, fontSize: 14, fill: COLORS.fillGo, selected: true,
-          onHover: () => this.showInfo('Make the planned move (or click the tile again, or press Enter). Until then nothing happens and nothing new is revealed. Right-click / Esc cancels it.'),
+          onHover: () => this.showInfo(usingTouch()
+            ? 'Make the planned move (or tap the tile again). Until then nothing happens and nothing new is revealed. Tapping the unit cancels it.'
+            : 'Make the planned move (or click the tile again, or press Enter). Until then nothing happens and nothing new is revealed. Right-click / Esc cancels it.'),
         }));
       } else {
         S.add(button(this, SIDE_X, y, 116, 30, `Undo Move (${b.undosLeft.player})`, () => this.undoMove(), {
@@ -1298,6 +1301,16 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     this.renderSkillBar();
+  }
+
+  /** "click", or "tap" for a player using touch. */
+  private get clickWord(): string {
+    return usingTouch() ? 'tap' : 'click';
+  }
+
+  /** How to back out of aiming: "right-click / Esc to cancel", or by touch "tap off the highlighted tiles to cancel". */
+  private backHint(what: 'cancel' | 'go back'): string {
+    return usingTouch() ? `tap off the highlighted tiles to ${what}` : `right-click / Esc to ${what}`;
   }
 
   /** Statuses, engagement, bow mode and (enemies) skills: the line under a unit's stat grid. */
@@ -1508,14 +1521,16 @@ export class BattleScene extends Phaser.Scene {
     }
     this.renderSidebar();
     this.drawOverlay();
-    const how = this.action.target === 'cone' ? 'click to aim the cone'
-      : this.action.target === 'move' ? 'click a tile to dash to'
-      : this.action.target === 'line' ? 'click a tile to thrust toward'
-        : this.action.target === 'self' ? 'click inside the box to use it'
-          : this.action.push ? 'click a target, then the direction to push it'
-            : this.action.followUp ? 'click a target, then a second one' : 'click a tile in the box';
+    const c = this.clickWord;
+    const how = this.action.target === 'cone' ? `${c} to aim the cone`
+      : this.action.target === 'move' ? `${c} a tile to dash to`
+      : this.action.target === 'line' ? `${c} a tile to thrust toward`
+        : this.action.target === 'self' ? `${c} inside the box to use it`
+          : this.action.push ? `${c} a target, then the direction to push it`
+            : this.action.followUp ? `${c} a target, then a second one` : `${c} a tile in the box`;
     const then = this.plan ? '; the unit makes the planned move first' : '';
-    this.showInfo(`${this.battle.skillFor(u, this.action).name}: ${how}${then} (right-click / Esc to cancel).`);
+    const confirm = usingTouch() ? ', then tap it again to confirm' : '';
+    this.showInfo(`${this.battle.skillFor(u, this.action).name}: ${how}${confirm}${then} (${this.backHint('cancel')}).`);
   }
 
   private cancel(): void {
@@ -1614,9 +1629,11 @@ export class BattleScene extends Phaser.Scene {
         if (second) {
           this.pending = second;
           this.drawOverlay();
-          this.showInfo(second.kind === 'push' ? `${action.name}: click a tile next to the target to push it that way (right-click / Esc to go back).`
-            : second.kind === 'land' ? `${action.name}: click a tile next to the target to appear on (right-click / Esc to go back).`
-              : `${action.name}: click a second enemy to dash at (right-click / Esc to go back).`);
+          const c = this.clickWord;
+          const back = this.backHint('go back');
+          this.showInfo(second.kind === 'push' ? `${action.name}: ${c} a tile next to the target to push it that way (${back}).`
+            : second.kind === 'land' ? `${action.name}: ${c} a tile next to the target to appear on (${back}).`
+              : `${action.name}: ${c} a second enemy to dash at (${back}).`);
           return;
         }
         void this.useSkill(u, action, tile);
@@ -1759,7 +1776,9 @@ export class BattleScene extends Phaser.Scene {
     this.setPlan(tile);
     this.renderSidebar();
     this.drawOverlay();
-    this.showInfo('Move preview: hover or pick skills to see what they would reach from here. Click the tile again or Confirm Move to go (right-click / Esc to cancel).');
+    this.showInfo(usingTouch()
+      ? 'Move preview: pick skills to see what they would reach from here. Tap the tile again or Confirm Move to go (tap the unit to cancel).'
+      : 'Move preview: hover or pick skills to see what they would reach from here. Click the tile again or Confirm Move to go (right-click / Esc to cancel).');
   }
 
   /** Show (tile) or clear (null) the selected unit's planned move and its ghost. */
@@ -1825,7 +1844,7 @@ export class BattleScene extends Phaser.Scene {
     const t = this.battle.threat(e);
     const moves = e.engagedWith ? "can't move (engaged)" : 'moves within orange';
     const reach = t.skill ? `${t.skill.name} (range ${Number(t.range.toFixed(1))}) reaches red` : 'no attack ready';
-    const label = `${e.character.name} next turn: ${moves}; ${reach}. Click again to hide.`;
+    const label = `${e.character.name} next turn: ${moves}; ${reach}. ${usingTouch() ? 'Tap' : 'Click'} again to hide.`;
     this.threat = { uid: e.uid, move: new Set(t.move.map((p) => key(p.x, p.y))), attack: t.attack, label };
     this.drawOverlay();
     this.showInfo(label);
@@ -1853,7 +1872,7 @@ export class BattleScene extends Phaser.Scene {
         ? (t ? `→ Push ${t.character.name} ${b.pushPath(t, { x: Math.sign(tile.x - t.x), y: Math.sign(tile.y - t.y) }, b.skillFor(u, this.action).push ?? 0).length} Tile(s) This Way` : '')
         : this.pending.kind === 'land' ? '→ Appear Here, Then Strike'
           : (shownTarget(b, tile) ? `→ Then Dash at ${shownTarget(b, tile)!.character.name}` : '');
-      info = pick ? `${what}\n${info}` : `Pick a highlighted tile (right-click / Esc to go back).\n${info}`;
+      info = pick ? `${what}\n${info}` : `Pick a highlighted tile (${this.backHint('go back')}).\n${info}`;
     } else if (this.mode === 'target' && this.action && u) {
       const from = this.aimFrom(u);
       const blocked = b.blockedTiles(u, this.action, from).some((p) => p.x === tile.x && p.y === tile.y);
@@ -1862,7 +1881,7 @@ export class BattleScene extends Phaser.Scene {
       const inReach = b.canTarget(u, this.action, tile, from);
       const why = engaged ?? (blocked
         ? los === 'fire' ? 'No line of fire: a rock or unit is in the way.' : 'No line of sight: a rock is in the way.'
-        : inReach ? `${b.targetError(u, this.action, tile, from)} Click to cancel.` : "Can't aim there — click to cancel.");
+        : inReach ? `${b.targetError(u, this.action, tile, from)} ${usingTouch() ? 'Tap' : 'Click'} to cancel.` : `Can't aim there — ${this.clickWord} to cancel.`);
       const plan = this.plan ? '(Moves to the planned tile first.)\n' : '';
       info = b.canAim(u, this.action, tile, from) ? `${plan}${this.preview(u, this.action, tile, from)}\n${info}` : `${why}\n${info}`;
     }

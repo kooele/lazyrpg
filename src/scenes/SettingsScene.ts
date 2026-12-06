@@ -5,7 +5,7 @@ import {
   type GraphicsSettings, type ResolutionSetting,
 } from '../game/settings';
 import { THEME_OPTIONS } from '../ui/theme';
-import { CLEAR, COLORS, HEIGHT, UI_SCALE, WIDTH, applyTheme, button, confirmDialog, panel, setupCamera, text, clearScene } from '../ui/widgets';
+import { CLEAR, COLORS, HEIGHT, UI_SCALE, WIDTH, applyTheme, button, confirmDialog, panel, setupCamera, text, usingTouch, clearScene } from '../ui/widgets';
 
 const fmtScale = (s: number) => `${Number.isInteger(s) ? s : s.toFixed(2).replace(/0$/, '')}x`;
 const pixels = (s: number) => `${Math.round(960 * s)}x${Math.round(640 * s)}`;
@@ -131,7 +131,7 @@ export class SettingsScene extends Phaser.Scene {
       text(this, 220, HEIGHT - 43, 'Reload the game to apply the new resolution or graphics chip.', { fontSize: '14px', color: COLORS.gold });
       button(this, WIDTH - 24 - 150, HEIGHT - 54, 150, 40, 'Reload Now', () => this.reload(), { fontSize: 15 });
     } else {
-      text(this, 220, HEIGHT - 42, 'Esc also goes back. Settings are kept in this browser, not in save files.', { fontSize: '13px', color: COLORS.dim });
+      text(this, 220, HEIGHT - 42, `${usingTouch() ? '' : 'Esc also goes back. '}Settings are kept in this browser, not in save files.`, { fontSize: '13px', color: COLORS.dim });
     }
   }
 

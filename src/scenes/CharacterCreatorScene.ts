@@ -16,7 +16,7 @@ import { PARTY_NAME_MAX_LENGTH } from '../game/save';
 import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
 import { markDirty, requireState, session } from '../game/session';
-import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
+import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
 import { skillShape, type ReachContext } from '../game/reach';
 import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
@@ -447,7 +447,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const D = this.detail;
     D.add(panel(this, 636, 66, 300, 482));
     if (!s) {
-      D.add(text(this, 786, 280, 'Hover a skill to see\nits details here.', { color: COLORS.dim, align: 'center', fontSize: '14px' }).setOrigin(0.5));
+      D.add(text(this, 786, 280, usingTouch() ? 'Tap a skill to pick it\nand see its details here.' : 'Hover a skill to see\nits details here.', { color: COLORS.dim, align: 'center', fontSize: '14px' }).setOrigin(0.5));
       return;
     }
     D.add(text(this, 650, 76, s.name, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: 272 } }));

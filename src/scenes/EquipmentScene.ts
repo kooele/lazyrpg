@@ -8,7 +8,7 @@ import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, wea
 import { equipBlock, equipItem, equipOwn, itemName, keepsOwnGear, itemValue, sortedInventory, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, swiped, text, toast, type ScrollItem } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, swiped, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 
 /** Name color by quality: Crude grey, Common plain, Fine green, Masterwork gold. */
 const qualityColor = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
@@ -88,7 +88,7 @@ export class EquipmentScene extends Phaser.Scene {
     cityHeader(this, state, 'Equipment');
     this.tip = new Tooltip(this, 360);
     button(this, WIDTH - 176, 74, 160, 34, 'Back to Party', () => this.back(), { fontSize: 14 });
-    text(this, 20, 82, 'Pick a member, then equip gear or use crystals from the stash · hover an item to compare', { fontSize: '12px', color: COLORS.dim });
+    text(this, 20, 82, `Pick a member, then equip gear or use crystals from the stash · ${usingTouch() ? 'tap' : 'hover'} an item to compare`, { fontSize: '12px', color: COLORS.dim });
     const c = this.member();
     this.members();
     this.loadout(c);

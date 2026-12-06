@@ -31,7 +31,11 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const at = (f: { a: number; b: number; c: number }, x: number) => f.a * x * x + f.b * x + f.c;
 
 /** Every Guide entry, grouped by topic in display order. */
-export function glossaryEntries(): GlossaryEntry[] {
+/** The Guide's entries. `touch`: the controls are described for a touch screen (tap, drag, pinch) instead of mouse and keyboard. */
+export function glossaryEntries(touch = false): GlossaryEntry[] {
+  const Click = touch ? 'Tap' : 'Click';
+  const hover = touch ? 'tap' : 'hover';
+  const Hover = touch ? 'Tap' : 'Hover';
   const G = GUILD;
   const C = G.condition;
   const S = G.slave;
@@ -140,7 +144,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     `Rival parties are made of adventurers like yours: they're paid, take their cut of each win, buy better gear, level up and learn skills. See them on the Leaderboard.\n\n`
     + `When a rival party breaks up, its members return to the guild hall, where you can hire them.`);
   add('Quests', 'Quest Types',
-    `Every quest has a type, shown on its card (hover it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
+    `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
   for (const o of Object.values(OBJECTIVES)) add('Quests', o.name, o.goal());
   add('Quests', 'Completion',
@@ -255,7 +259,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
     + `In the guild hall, they live on odd jobs and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`
-    + `Each End Day in the city, a party member may upgrade their own weapon or armor one quality at the Smithy, if they can afford it. Hover Wealth in Manage Party to see what they're saving for.`);
+    + `Each End Day in the city, a party member may upgrade their own weapon or armor one quality at the Smithy, if they can afford it. ${Hover} Wealth in Manage Party to see what they're saving for.`);
 
   // ---- Slaves -----------------------------------------------------------------------------------
   add('Slaves', 'Slave Prices',
@@ -276,21 +280,33 @@ export function glossaryEntries(): GlossaryEntry[] {
     `Every unit gets 2 AP a turn: a movement AP and an action AP.\n\n`
     + `• Free skills cost nothing and work until the turn ends.\n• 1 AP skills use the movement AP if it's unspent, otherwise the action AP.\n• 2 AP skills use both, so they can't follow a move.\n• Ends-turn skills (most attacks) use whatever is left.\n• Quick Cast makes your next 2 AP or Ends-turn Mage spell this turn cost 1 AP (use it again to cancel for a refund); In the Zone makes two basic attacks free.`);
   add('Battle', 'Move Preview',
-    `Clicking a tile in a unit's move range only previews the move: a faded copy of the unit shows where it would stand, and nothing happens yet.\n\n`
-    + `While previewing, hover or pick the unit's skills to see what they would reach from the planned tile. Click the tile again, press Confirm Move or Enter to make the move; right-click or Esc cancels it.\n\n`
-    + `Aiming a skill from the planned tile and clicking a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). Skills that need both AP (and Dash) can't follow a move. Toggles and Switch Mode are used on the spot without moving.`);
+    `${touch ? 'Tapping' : 'Clicking'} a tile in a unit's move range only previews the move: a faded copy of the unit shows where it would stand, and nothing happens yet.\n\n`
+    + (touch
+      ? `While previewing, pick the unit's skills to see what they would reach from the planned tile. Tap the tile again or press Confirm Move to make the move; tapping the unit cancels it.\n\n`
+      : `While previewing, hover or pick the unit's skills to see what they would reach from the planned tile. Click the tile again, press Confirm Move or Enter to make the move; right-click or Esc cancels it.\n\n`)
+    + `Aiming a skill from the planned tile and ${touch ? 'confirming' : 'clicking'} a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). Skills that need both AP (and Dash) can't follow a move. Toggles and Switch Mode are used on the spot without moving.`);
+  if (touch) {
+    add('Battle', 'Touch Controls',
+      `• Tap a unit to select it, and a tile in its move range to preview the move; tap the tile again to make it.\n`
+      + `• Tap a skill, then a target to preview the skill on it; tap the target again to use it. Tapping off the highlighted tiles cancels.\n`
+      + `• Drag the map with one finger to scroll it, and pinch to zoom.\n`
+      + `• Tap anything to see its details; the next tap closes them.\n`
+      + `• Swipe a list to scroll it.`);
+  }
   add('Battle', 'Undo',
     `Undo Move takes back a unit's regular move this turn, giving back its movement AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
     + `A move is locked in once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone, bumped into a hidden enemy or was seen by an unaware enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`
-    + `Dash and movement skills can never be undone. Hover the button to see why a move is locked.`);
+    + `Dash and movement skills can never be undone. ${Hover} the button to see why a move is locked.`);
   add('Battle', 'Movement',
     `Movement points are spent on each tile entered: grass ${STAT_CONFIG.movementCosts.grass}, forest ${STAT_CONFIG.movementCosts.forest}, river ${STAT_CONFIG.movementCosts.river}; rock and deep water can't be entered.\n\n`
-    + `• Units can't walk through other units, friend or foe; only leaps and teleports get past them.\n• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}× the tile's cost, but not past the corner of rock, deep water or another unit.\n• Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\nHover a tile in a unit's move range to see what getting there costs.`);
+    + `• Units can't walk through other units, friend or foe; only leaps and teleports get past them.\n• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}× the tile's cost, but not past the corner of rock, deep water or another unit.\n• Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\n${Hover} a tile in a unit's move range to see what getting there costs.`);
   add('Battle', 'Forest',
     `Forest costs ${STAT_CONFIG.movementCosts.forest} Movement to enter. A unit standing in forest takes ${Math.round(STAT_CONFIG.forestProjectileReduction * 100)}% less damage from projectiles: arrows and shots (Direct and Indirect) and thrown spells like Magic Bolt and Fireball. Melee attacks, area spells and zones hit it as usual.`);
   add('Battle', 'Map',
     `On a quest the map is ${G.questTypes.subjugation.mapSize}×${G.questTypes.subjugation.mapSize} tiles (Collect Resources: ${G.questTypes.collect.mapSize}×${G.questTypes.collect.mapSize}; Explore and Defense: ${G.questTypes.explore.mapSize}×${G.questTypes.explore.mapSize} and ${G.questTypes.defense.mapSize}×${G.questTypes.defense.mapSize}; Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout); a Quick Battle's is ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}. The party comes in from a random side.\n\n`
-    + `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• Click or drag on the minimap in the top bar\n\nZoom with the mouse wheel, the + and − keys, or the + and − buttons beside the minimap.\n\n`
+    + (touch
+      ? `Maps bigger than the board scroll:\n• Drag the map with one finger\n• Tap or drag on the minimap in the top bar\n\nZoom by pinching the map, or with the + and − buttons beside the minimap.\n\n`
+      : `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• Click or drag on the minimap in the top bar\n\nZoom with the mouse wheel, the + and − keys, or the + and − buttons beside the minimap.\n\n`)
     + `The view follows the unit you select, and the enemies you can see as they act. On the minimap, your party is blue and the enemies you can see are red.`);
   add('Battle', 'Fog of War',
     `Each side sees only the tiles within its units' Vision (${STAT_CONFIG.base.vision} tiles) that they have line of sight to: rocks block it. Enemies outside that are hidden, and the map shows those tiles darkened.\n\n`
@@ -308,7 +324,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Below half Health it falls back to the next post and fights alongside the group there (and falls back again if it loses half of what it had left).`);
   add('Battle', 'Enemy Behavior',
     `• Beasts act alone, go for the nearest target and flee when badly hurt.\n• Tribal enemies fight as a group, and the whole group runs once only a third of it is left (or the survivors are badly hurt).\n• Humans use cover and pick off the weak. When hurt and outmatched they run for the edge, and if cornered they surrender (you take them prisoner if you win). One marked Wavering would run or surrender on its turn as things stand.\n• Evil enemies never flee and go for kills.\n• Humans and tribal enemies steer around your overwatch when they can; beasts and evil run and leap straight through it.\n\n`
-    + `Click an enemy to see where it can move and hit next turn.`);
+    + `${Click} an enemy to see where it can move and hit next turn.`);
   add('Battle', 'Ranges',
     `Ranges use straight-line distance. Ranges of 2 or more round to the nearest tile, so shapes are roundish. Range 1 is the 4 neighbours; 1.5 adds the diagonals.`);
   add('Battle', 'Cooldowns',

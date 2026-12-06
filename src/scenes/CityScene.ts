@@ -11,7 +11,7 @@ import { isInjured, moraleOf } from '../game/condition';
 import { isBonded, relationshipOf, registrationFee, slaveTax } from '../game/contracts';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
+import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, usingTouch, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
 
@@ -123,7 +123,7 @@ export class CityScene extends Phaser.Scene {
 
     const places = PLACES[this.district];
     for (const p of places) this.pin(p, ...toMap(...p.at));
-    this.tip = text(this, MX + 8, MY + MH - 30, 'Click a location.', {
+    this.tip = text(this, MX + 8, MY + MH - 30, usingTouch() ? 'Tap a location.' : 'Click a location.', {
       fontSize: '13px', color: '#f4ecd8', backgroundColor: '#000000b0', padding: { x: 8, y: 4 }, wordWrap: { width: MW - 40 },
     }).setDepth(10);
 
@@ -495,7 +495,7 @@ export class CityScene extends Phaser.Scene {
       });
       o.on('pointerout', () => {
         draw(false);
-        this.tip.setText('Click a location.');
+        this.tip.setText(usingTouch() ? 'Tap a location.' : 'Click a location.');
       });
       o.on('pointerup', () => this.visit(p));
     }
