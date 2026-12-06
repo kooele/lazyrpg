@@ -54,7 +54,9 @@ const game = new Phaser.Game({
   fps: { limit: STARTUP_GRAPHICS.frameCap },
   // Which graphics chip to ask for on computers with two (Settings).
   render: { powerPreference: STARTUP_GRAPHICS.gpu },
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  // FIT sizes the canvas; the page (#game, a centred flexbox) centres it. Phaser's own centring would add margins on
+  // top of that and push the canvas off-centre, down past the bottom on tall screens.
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.NO_CENTER },
   // Two fingers: pinch to zoom the battle map.
   input: { activePointers: 2 },
   scene: [BootScene, MainMenuScene, CityScene, GuildScene, MarketScene, InnScene, ChurchScene, EstateScene, NegotiateScene, PartyScene, EquipmentScene, SmithyScene, MarketplaceScene, DemoCampScene, CharacterCreatorScene, SaveLoadScene, GlossaryScene, SettingsScene, CampaignScene, BattleScene],
