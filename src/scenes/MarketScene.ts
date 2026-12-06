@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import type { Character, Offer } from '../data/types';
-import { askingPrice, buySlave, marketBuyPrice, nextShipmentDay, offerObedience, sellSlave } from '../game/city';
+import { askingPrice, buySlave, marketBuyPrice, nextShipmentDay, offerObedience, refreshMarket, sellSlave } from '../game/city';
+import { debugMode } from '../game/debug';
 import { isSlave } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
@@ -49,6 +50,11 @@ export class MarketScene extends Phaser.Scene {
       this.sort = nextSort(this.sort, key);
       this.render();
     }, { h: 24, fontSize: 11, widths: { level: 62, talent: 64, name: 58, cost: 54, obedience: 88 } });
+    if (debugMode()) button(this, WIDTH - 176 - 150, 74, 140, 34, 'Refresh Market', () => {
+      refreshMarket(state, Math.random);
+      markDirty();
+      this.render();
+    }, { fontSize: 14 });
     const list = new ScrollList(this, 24, 150, 544, HEIGHT - 174, 4);
     const stock = sortPeople(state.market.slaves, (o) => o.character, (o) => askingPrice(state, o), this.sort.key, this.sort.dir, offerObedience);
     list.setItems(stock.map((o) => this.row(o, 544, [

@@ -6,13 +6,14 @@ import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import type { Character, FreeAdventurer, Quest, RivalParty } from '../data/types';
 import { greedWord } from '../game/people';
+import { debugMode } from '../game/debug';
 import { acceptQuest, buyGuildDrink, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
 import { contractDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { SKULL_TIER, dangerRating, expectedEnemies, groupLabel, payRating } from '../game/board';
 import { titleCase } from '../game/titleCase';
 import { BODY_FONT_SCALE } from '../ui/theme';
-import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold } from '../game/guild';
+import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold, refreshHall } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
 import { cityHeader, rankBadge } from '../ui/hud';
@@ -302,6 +303,11 @@ export class GuildScene extends Phaser.Scene {
       fontSize: '13px', wordWrap: { width: 920 },
     });
     text(this, 20, 138, `Your Party: ${state.party.length}/${GUILD.maxRoster} Members · ${state.gold} Gold`, { fontSize: '12px', color: COLORS.dim });
+    if (debugMode()) button(this, WIDTH - 16 - 318 - 130, 134, 120, 22, 'Refresh Hall', () => {
+      refreshHall(state, Math.random);
+      markDirty();
+      this.render();
+    }, { fontSize: 11 });
     sortBar(this, WIDTH - 16 - 318, 134, PEOPLE_SORTS, this.hallSort, (key) => {
       this.hallSort = nextSort(this.hallSort, key);
       this.render();

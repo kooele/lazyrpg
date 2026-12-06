@@ -1224,6 +1224,13 @@ export function restockMarket(state: GameState, rng: Rng): void {
   state.market.priceIndex = 1;
 }
 
+/** Debug: a new stock of slaves for sale, as at the start of a game, keeping today's prices. */
+export function refreshMarket(state: GameState, rng: Rng): void {
+  const idx = state.market.priceIndex;
+  restockMarket(state, rng);
+  state.market.priceIndex = idx;
+}
+
 /** Keep the market's price index in step with supply (stock) and a little random demand. */
 function updatePrices(state: GameState, rng: Rng): void {
   const M = GUILD.market;
