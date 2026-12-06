@@ -2,11 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>L RPG</title>
     <style>
       /* Colors follow the theme (src/ui/theme.ts): applyTheme sets these variables. */
-      html, body { margin: 0; height: 100%; background: var(--page, #2a1d13); overflow: hidden; }
+      html, body { margin: 0; height: 100%; background: var(--page, #2a1d13); overflow: hidden; overscroll-behavior: none; }
       /* Room around the game window for its frame. */
       #game { width: calc(100vw - 28px); height: calc(100vh - 28px); margin: 14px; display: flex; align-items: center; justify-content: center; }
       /*
@@ -27,6 +29,20 @@
           0 0 0 11px rgba(0, 0, 0, 0.6),
           0 8px 28px 10px rgba(0, 0, 0, 0.55);
       }
+      /* Touch: no browser gestures (scrolling, double-tap zoom, the long-press menu) on the game itself. */
+      #game canvas { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+      /* Phones and tablets: a thin frame, so the game gets as much of the small screen as it can. */
+      @media (pointer: coarse) {
+        #game { width: calc(100vw - 8px); height: calc(100vh - 8px); height: calc(100dvh - 8px); margin: 4px; }
+      }
+      /* The game is wide: on a phone held upright, ask for it sideways. */
+      #rotate { display: none; }
+      @media (pointer: coarse) and (orientation: portrait) and (max-width: 700px) {
+        #rotate {
+          display: flex; position: fixed; inset: 0; z-index: 10; align-items: center; justify-content: center; padding: 32px;
+          text-align: center; font: 22px "EB Garamond", Georgia, serif; color: var(--frame-line, #c9a04e); background: var(--page, #2a1d13);
+        }
+      }
       input.name-input {
         margin: 0; font-family: "EB Garamond", Georgia, serif;
         color: var(--text); background: var(--input-bg); border: 2px solid var(--input-border); border-style: solid; outline: none;
@@ -42,6 +58,7 @@
   </head>
   <body>
     <div id="game"></div>
+    <div id="rotate">Turn your device sideways to play.</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -136,6 +136,12 @@ export class BattleScene extends Phaser.Scene {
   /** The selected unit's faded figure on the planned tile. */
   private ghost: Phaser.GameObjects.Container | null = null;
   private hoverTile: Point | null = null;
+  /** A finger on the board: a tap, a drag that scrolls the map, or (`pinch`: the fingers' distance) a pinch that zooms it. */
+  private touch: { x: number; y: number; moved: boolean; pinch?: number } | null = null;
+  /** Touch has no hover: the first tap on a target previews it (this is its key) and a second tap on it confirms. */
+  private armed: string | null = null;
+  /** Put before the info box's text (the touch confirm hint). */
+  private infoPrefix = '';
   /** Tile effects layer (see drawZones), what it last drew, and the flicker animation's phase. */
   private zoneLayer!: Phaser.GameObjects.Graphics;
   private zoneKey = '';
@@ -193,6 +199,9 @@ export class BattleScene extends Phaser.Scene {
     this.plan = null;
     this.ghost = null;
     this.hoverTile = null;
+    this.touch = null;
+    this.armed = null;
+    this.infoPrefix = '';
     this.dialogOpen = false;
     this.minimap = null;
     this.drag = null;
@@ -279,17 +288,20 @@ export class BattleScene extends Phaser.Scene {
     this.logList = new ScrollList(this, SIDE_X + 8, LOG_Y + 6, SIDE_W - 14, LOG_H - 12, 1);
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (p.wasTouch) return this.onTouchMove(p);
       if (this.drag && this.dragMap(p)) return;
       this.onHover(this.tileAt(p));
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (p.rightButtonDown()) {
+      if (p.wasTouch) this.onTouchDown(p);
+      else if (p.rightButtonDown()) {
         // Right-drag on the map scrolls it; a right-click without a drag cancels (on release).
         if (this.inBoard(p)) this.drag = { x: p.x, y: p.y, moved: false };
         else this.cancel();
       } else void this.onClick(this.tileAt(p));
     });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (p.wasTouch) return this.onTouchUp(p);
       if (p.button !== 2 || !this.drag) return;
       if (!this.drag.moved) this.cancel();
       this.drag = null;
@@ -485,6 +497,72 @@ export class BattleScene extends Phaser.Scene {
     return true;
   }
 
+  // ---- touch: drag to scroll, pinch to zoom, tap twice to confirm a target ----------------
+
+  private onTouchDown(p: Phaser.Input.Pointer): void {
+    const other = [this.input.pointer1, this.input.pointer2].find((q) => q && q !== p && q.isDown);
+    // A second finger on the board: pinch.
+    if (other && this.touch) {
+      this.touch.pinch = Math.hypot(p.x - other.x, p.y - other.y);
+      this.touch.moved = true;
+      return;
+    }
+    this.touch = this.inBoard(p) && !this.dialogOpen ? { x: p.x, y: p.y, moved: false } : null;
+  }
+
+  private onTouchMove(p: Phaser.Input.Pointer): void {
+    const t = this.touch;
+    if (!t || !p.isDown) return;
+    const a = this.input.pointer1;
+    const b = this.input.pointer2;
+    if (t.pinch !== undefined) {
+      if (!a?.isDown || !b?.isDown) return;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (t.pinch > 0 && d > 0) this.zoomBy(d / t.pinch, this.mapCam.getWorldPoint((a.x + b.x) / 2, (a.y + b.y) / 2));
+      t.pinch = d;
+      return;
+    }
+    if (!t.moved && Math.hypot(p.x - t.x, p.y - t.y) < 12 * UI_SCALE) return;
+    t.moved = true;
+    const dx = (p.x - t.x) / UI_SCALE / this.zoom;
+    const dy = (p.y - t.y) / UI_SCALE / this.zoom;
+    t.x = p.x;
+    t.y = p.y;
+    if (this.scrolls) this.scrollTo({ x: this.viewCenter.x - dx, y: this.viewCenter.y - dy });
+  }
+
+  private onTouchUp(p: Phaser.Input.Pointer): void {
+    const t = this.touch;
+    // After a pinch the other finger's lift and moves do nothing either.
+    this.touch = null;
+    if (t && !t.moved) void this.onTap(this.tileAt(p));
+  }
+
+  /**
+   * A tap on the board. With no hover, it first shows what's there (the info box, the preview); a tap on a target
+   * (or a second pick) only previews it, and a second tap on the same tile uses the skill.
+   */
+  private async onTap(tile: Point | null): Promise<void> {
+    if (!tile) return;
+    this.hoverTile = null; // show it again even if it's the tile already shown
+    const u = this.selected;
+    const b = this.battle;
+    if (this.mode === 'target' && this.action && u && b.phase === 'player' && !this.dialogOpen) {
+      const valid = this.pending ? this.pending.options.some((q) => q.x === tile.x && q.y === tile.y) : b.canAim(u, this.action, tile, this.aimFrom(u));
+      const k = `${this.action.id}|${this.pending ? `${this.pending.kind}@${key(this.pending.tile.x, this.pending.tile.y)}` : ''}|${key(tile.x, tile.y)}`;
+      if (valid && this.armed !== k) {
+        this.armed = k;
+        this.infoPrefix = 'Tap again to confirm (tap elsewhere to cancel).\n';
+        this.onHover(tile);
+        this.infoPrefix = '';
+        return;
+      }
+    }
+    this.armed = null;
+    this.onHover(tile);
+    await this.onClick(tile);
+  }
+
   /** WASD and the arrow keys scroll the map. */
   update(_time: number, delta: number): void {
     if (!this.mapCam || !this.scrolls || this.dialogOpen) return;
@@ -510,7 +588,7 @@ export class BattleScene extends Phaser.Scene {
     this.minimap = { g, view, x, y, scale };
     const hit = this.add.zone(x, y, map.width * scale, map.height * scale).setOrigin(0).setDepth(852).setInteractive();
     const jump = (p: Phaser.Input.Pointer) => {
-      if (!p.leftButtonDown() || this.dialogOpen) return;
+      if ((!p.leftButtonDown() && !(p.wasTouch && p.isDown)) || this.dialogOpen) return;
       const mx = (p.x / UI_SCALE - x) / scale;
       const my = (p.y / UI_SCALE - y) / scale;
       this.scrollTo({ x: MAP_X + mx * TILE, y: MAP_Y + my * TILE });
@@ -1305,7 +1383,7 @@ export class BattleScene extends Phaser.Scene {
    * goes through here so a unit's grid never lingers under other text.
    */
   private showInfo(head: string, u?: Unit): void {
-    this.hoverText.setText(head);
+    this.hoverText.setText(this.infoPrefix + head);
     this.hoverGrid?.destroy();
     this.hoverGrid = null;
     this.hoverTail.setText('');
@@ -1442,6 +1520,7 @@ export class BattleScene extends Phaser.Scene {
 
   private cancel(): void {
     if (this.dialogOpen) return;
+    this.armed = null;
     // Out of targeting, right-click / Esc drops a previewed move.
     if (this.mode === 'select' && this.plan) {
       this.setPlan(null);

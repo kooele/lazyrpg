@@ -55,6 +55,8 @@ const game = new Phaser.Game({
   // Which graphics chip to ask for on computers with two (Settings).
   render: { powerPreference: STARTUP_GRAPHICS.gpu },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  // Two fingers: pinch to zoom the battle map.
+  input: { activePointers: 2 },
   scene: [BootScene, MainMenuScene, CityScene, GuildScene, MarketScene, InnScene, ChurchScene, EstateScene, NegotiateScene, PartyScene, EquipmentScene, SmithyScene, MarketplaceScene, DemoCampScene, CharacterCreatorScene, SaveLoadScene, GlossaryScene, SettingsScene, CampaignScene, BattleScene],
 });
 

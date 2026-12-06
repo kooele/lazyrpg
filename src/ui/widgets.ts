@@ -30,6 +30,17 @@ function computeUiScale(): number {
 export const UI_SCALE = computeUiScale();
 
 /**
+ * Is the main pointer a finger (a phone or tablet)? Touch has no hover: tooltips stay up after a tap, lists scroll
+ * with a swipe, and the battle map pans with a drag and zooms with a pinch.
+ */
+export const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+
+/** Did a finger lift away from where it went down (a swipe, e.g. to scroll a list, rather than a tap)? */
+export function swiped(p: Phaser.Input.Pointer): boolean {
+  return p.wasTouch && Math.hypot(p.upX - p.downX, p.upY - p.downY) >= 12 * UI_SCALE;
+}
+
+/**
  * Zoom the scene camera so the 960x640 layout fills the high-resolution canvas. Without a background color the
  * camera is clear, showing the page's parchment backdrop behind the canvas (see applyTheme).
  */
@@ -295,8 +306,9 @@ export function button(
     unglow = null;
     opts.onOut?.();
   });
-  bg.on('pointerup', () => {
-    if (enabled) onClick();
+  // A finger that swiped (to scroll a list) and lifted over the button doesn't press it.
+  bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+    if (enabled && !swiped(p)) onClick();
   });
   return c;
 }
@@ -615,7 +627,8 @@ export function svgIconTexture(scene: Phaser.Scene, key: string, svg: string, si
 
 /**
  * A floating tooltip that follows the pointer. Call `show(text)` on hover and
- * `hide()` on pointer-out. It flips sides to stay on screen.
+ * `hide()` on pointer-out. It flips sides to stay on screen. Shown by a tap, it stays up (the finger lifting doesn't
+ * hide it) until the next tap.
  */
 export class Tooltip {
   private readonly box: Phaser.GameObjects.Container;
@@ -624,15 +637,27 @@ export class Tooltip {
   private extra: Phaser.GameObjects.Container | null = null;
   /** Called with the tooltip's box (in layout pixels) whenever it moves, and with null when it hides. */
   onPlace: ((box: { x: number; y: number; w: number; h: number } | null) => void) | null = null;
+  /** Shown by a tap: hide() waits for the next tap. */
+  private sticky = false;
 
   constructor(private readonly scene: Phaser.Scene, private readonly width = 280) {
     this.bg = scene.add.rectangle(0, 0, width, 10, COLORS.tooltip, 0.97).setOrigin(0).setStrokeStyle(1.5, COLORS.border);
     this.label = text(scene, 10, 8, '', { fontSize: '13px', wordWrap: { width: width - 20 }, lineSpacing: 3 });
     this.box = scene.add.container(0, 0, [this.bg, this.label]).setDepth(5000).setVisible(false);
     const follow = () => this.box.visible && this.place();
+    // The next tap hides a tooltip a tap showed (it comes before that tap's own pointerover, which may show another).
+    const unstick = () => {
+      if (!this.sticky) return;
+      this.sticky = false;
+      this.hide();
+    };
     scene.input.on('pointermove', follow);
+    scene.input.on('pointerdown', unstick);
     // Scenes that redraw by destroying their children take the tooltip with them: stop following then.
-    this.box.once('destroy', () => scene.input.off('pointermove', follow));
+    this.box.once('destroy', () => {
+      scene.input.off('pointermove', follow);
+      scene.input.off('pointerdown', unstick);
+    });
   }
 
   /** Show text, optionally followed by a diagram (e.g. from `reachDiagram`). */
@@ -649,10 +674,12 @@ export class Tooltip {
     }
     this.bg.setSize(this.width, h);
     this.box.setVisible(true);
+    this.sticky = this.scene.input.activePointer.wasTouch;
     this.place();
   }
 
   hide(): void {
+    if (this.sticky) return;
     this.box.setVisible(false);
     this.extra?.destroy();
     this.extra = null;
@@ -663,7 +690,9 @@ export class Tooltip {
     const p = this.scene.input.activePointer;
     const h = this.bg.height;
     let x = p.worldX + 16;
-    let y = p.worldY + 18;
+    // Above a finger, which would cover it.
+    let y = p.wasTouch ? p.worldY - h - 30 : p.worldY + 18;
+    if (y < 4) y = p.worldY + 30;
     if (x + this.width > WIDTH - 4) x = p.worldX - this.width - 12;
     if (y + h > HEIGHT - 4) y = p.worldY - h - 10;
     this.box.setPosition(Math.max(4, x), Math.max(4, y));
@@ -720,7 +749,7 @@ interface ListEntry {
 
 /**
  * A vertical list that shows as many whole items as fit in (x, y, w, h) and scrolls
- * one item at a time with the mouse wheel or by dragging the scroll bar on the right.
+ * one item at a time with the mouse wheel, by dragging the scroll bar on the right, or (touch) by swiping the list.
  * Items are containers laid out at their top-left; the list owns and destroys them.
  * Destroying `root` (e.g. with clearScene) cleans up the whole list, input listeners included.
  */
@@ -733,11 +762,14 @@ export class ScrollList {
   /** Clips items to the list's box, so an item cut off at the bottom shows partly (a hint there is more). */
   private readonly maskShape: Phaser.GameObjects.Graphics;
   private dragging = false;
+  /** A finger swiping the list: where it went down and the offset then. */
+  private swipe: { y: number; offset: number } | null = null;
   /** Called whenever the scroll position changes. */
   onChange: ((offset: number) => void) | null = null;
   private readonly onWheel: (p: Phaser.Input.Pointer, over: unknown, dx: number, dy: number) => void;
   private readonly onMove: (p: Phaser.Input.Pointer) => void;
   private readonly onUp: () => void;
+  private readonly onDown: (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => void;
   private readonly onShutdown = () => this.destroy();
 
   constructor(
@@ -759,9 +791,15 @@ export class ScrollList {
     };
     this.onMove = (p) => {
       if (this.dragging) this.scrollToY(p.worldY);
+      else if (this.swipe && p.isDown) this.swipeTo(p.worldY);
     };
     this.onUp = () => {
       this.dragging = false;
+      this.swipe = null;
+    };
+    // Not on a row that drags somewhere else (e.g. into the lineup): that finger moves the row.
+    this.onDown = (p, over) => {
+      if (p.wasTouch && !over.some((o) => o.input?.draggable) && !this.dragging && this.root.visible && this.contains(p)) this.swipe = { y: p.worldY, offset: this.offset };
     };
     this.track.on('pointerdown', (p: Phaser.Input.Pointer) => {
       this.dragging = true;
@@ -770,6 +808,7 @@ export class ScrollList {
     scene.input.on('wheel', this.onWheel);
     scene.input.on('pointermove', this.onMove);
     scene.input.on('pointerup', this.onUp);
+    scene.input.on('pointerdown', this.onDown);
     scene.events.once('shutdown', this.onShutdown);
     // However the list goes away (destroy(), clearScene, scene shutdown), stop listening to the scene's input.
     this.root.once('destroy', () => this.release());
@@ -820,6 +859,16 @@ export class ScrollList {
     this.layout();
   }
 
+  /** Follow a swiping finger: the list moves with it, an item at a time. */
+  private swipeTo(worldY: number): void {
+    const s = this.swipe!;
+    const avg = this.items.length ? this.items.reduce((a, it) => a + it.height, 0) / this.items.length + this.gap : 1;
+    const to = Math.max(0, Math.min(this.maxOffset(), s.offset - Math.round((worldY - s.y) / avg)));
+    if (to === this.offset) return;
+    this.offset = to;
+    this.layout();
+  }
+
   private layout(): void {
     if (!this.root.active) return;
     this.offset = Math.max(0, Math.min(this.maxOffset(), this.offset));
@@ -860,6 +909,7 @@ export class ScrollList {
     this.scene.input?.off('wheel', this.onWheel);
     this.scene.input?.off('pointermove', this.onMove);
     this.scene.input?.off('pointerup', this.onUp);
+    this.scene.input?.off('pointerdown', this.onDown);
     this.scene.events.off('shutdown', this.onShutdown);
     this.items = [];
     this.maskShape.destroy();

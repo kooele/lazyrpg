@@ -16,7 +16,7 @@ import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold }
 import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { ART_H, COLORS, HEIGHT, hex, MONSTER_W, ScrollList, Tooltip, WIDTH, bakeGraphics, button, confirmDialog, monsterKey, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
+import { ART_H, COLORS, HEIGHT, hex, MONSTER_W, ScrollList, Tooltip, WIDTH, bakeGraphics, button, confirmDialog, monsterKey, figure, fittedList, panel, setupCamera, sortBar, swiped, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
 import { armorName, figureKit, weaponName } from '../game/gear';
 
 type Tab = 'board' | 'hall' | 'ranks' | 'news';
@@ -381,7 +381,8 @@ export class GuildScene extends Phaser.Scene {
         const hit = this.add.rectangle(0, 0, WIDTH - 54, 24, 0xffffff, 0).setOrigin(0).setInteractive({ useHandCursor: true });
         hit.on('pointerover', () => hit.setFillStyle(COLORS.hover, 0.5));
         hit.on('pointerout', () => hit.setFillStyle(COLORS.hover, 0));
-        hit.on('pointerup', () => {
+        hit.on('pointerup', (p: Phaser.Input.Pointer) => {
+          if (swiped(p)) return;
           this.rivalId = e.id;
           this.render();
         });

@@ -8,7 +8,7 @@ import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, wea
 import { equipBlock, equipItem, equipOwn, itemName, keepsOwnGear, itemValue, sortedInventory, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, swiped, text, toast, type ScrollItem } from '../ui/widgets';
 
 /** Name color by quality: Crude grey, Common plain, Fine green, Masterwork gold. */
 const qualityColor = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
@@ -108,7 +108,8 @@ export class EquipmentScene extends Phaser.Scene {
         const row = this.add.container(0, 0);
         const sel = m.id === this.selected;
         const bg = this.add.rectangle(0, 0, 200, 58, sel ? COLORS.selected : COLORS.panelLight, sel ? 1 : 0.5).setOrigin(0);
-        bg.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+        bg.setInteractive({ useHandCursor: true }).on('pointerup', (p: Phaser.Input.Pointer) => {
+          if (swiped(p)) return;
           this.selected = m.id;
           this.render();
         });
