@@ -79,7 +79,10 @@ export class SettingsScene extends Phaser.Scene {
   private render(): void {
     clearScene(this);
     text(this, 24, 14, 'Settings', { fontSize: '30px', color: COLORS.gold });
-    text(this, 180, 28, 'How the game looks, and graphics quality. Lower quality runs faster and uses less battery.', { fontSize: '14px', color: COLORS.dim });
+    // What helps most when the game is slow, biggest first (glow filters and resolution, as measured on phones).
+    text(this, 180, 17, 'How the game looks, and graphics quality.\nIf the game is slow: Glow Simple, then a lower Resolution, List Edges Whole Rows and 30 FPS.', {
+      fontSize: '13px', color: COLORS.dim, lineSpacing: 1,
+    });
     // Debug mode: refresh the guild hall and slave market, edit any member's look and talent, set gold and renown.
     button(this, WIDTH - 24 - 170, 16, 170, 34, `Debug Mode: ${debugMode() ? 'On' : 'Off'}`, () => {
       setDebugMode(!debugMode());
