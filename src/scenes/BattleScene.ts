@@ -125,7 +125,8 @@ export class BattleScene extends Phaser.Scene {
    * A two-step skill's first pick is made and it waits for the second: Sonic Boom's push direction (a tile next to
    * the target) or Blitz's second target. `options` are the tiles that can be clicked.
    */
-  private pending: { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[] } | null = null;
+  /** `from`: where the second pick is aimed from, when that isn't the user's tile (Blitz: where the first dash lands). */
+  private pending: { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[]; from?: Point } | null = null;
   /** Skill whose range is previewed while hovering its button. */
   private previewAction: SkillDef | null = null;
   /**
@@ -934,7 +935,9 @@ export class BattleScene extends Phaser.Scene {
     // An enemy acting out of sight (fog of war, Stealth) shows nothing: no attack box, no target.
     const caster = this.casterUid ? this.visibleCaster() : sel;
     if (shown && caster) {
-      const from = this.aimFrom(caster);
+      const pend = this.mode === 'target' ? this.pending : null;
+      // Blitz's second target is picked from where the first dash lands, so its box is drawn around there.
+      const from = pend?.from ?? this.aimFrom(caster);
       const color = isSupport(shown) ? 0x6fdc8c : 0xff6b6b;
       for (const p of b.rangeTiles(caster, shown, from)) {
         fill(p, color, 0.2);
@@ -948,7 +951,6 @@ export class BattleScene extends Phaser.Scene {
         g.lineStyle(2, 0x9aa3bd, 0.6).lineBetween(px + 18 * K, py + 18 * K, px + TILE - 18 * K, py + TILE - 18 * K).lineBetween(px + TILE - 18 * K, py + 18 * K, px + 18 * K, py + TILE - 18 * K);
       }
       const h = this.hoverTile;
-      const pend = this.mode === 'target' ? this.pending : null;
       if (pend) {
         // The first pick, then the tiles to pick next: push directions (and where the push would end) or second targets.
         fill(pend.tile, 0xffd166, 0.5);
@@ -961,7 +963,8 @@ export class BattleScene extends Phaser.Scene {
         } else if (pick) fill(pick, 0xffd166, 0.5);
       } else if (this.mode === 'target' && h && b.canAim(caster, shown, h, from)) {
         for (const p of b.areaTiles(caster, shown, h, from)) fill(p, 0xffd166, 0.5);
-        if (shown.charge) {
+        // Where the dash ends (not for a teleport strike that lets the player pick among several tiles next).
+        if (shown.charge && !(shown.teleport && b.teleportLandings(caster, h, from).length > 1)) {
           const land = b.chargeDestination(caster, h, from, shown);
           if (land) outline(land, 0x4aa3ff, 1, 6);
         }
@@ -1667,7 +1670,7 @@ export class BattleScene extends Phaser.Scene {
    * second strike, so it goes at once), or where Flicker Strike appears (the free tiles around the target; only one =
    * no choice, so it goes at once).
    */
-  private secondPick(u: Unit, s: SkillDef, tile: Point, from: Point = u): { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[] } | null {
+  private secondPick(u: Unit, s: SkillDef, tile: Point, from: Point = u): { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[]; from?: Point } | null {
     const b = this.battle;
     const used = b.skillFor(u, s);
     const target = b.targetsOf(u, used, tile, from)[0];
@@ -1684,7 +1687,7 @@ export class BattleScene extends Phaser.Scene {
     if (used.followUp) {
       const land = b.chargeDestination(u, tile, from, used);
       const options = land ? b.followUpTargets(u, used, target, land) : [];
-      return options.length ? { tile, kind: 'followUp', options } : null;
+      return options.length && land ? { tile, kind: 'followUp', options, from: land } : null;
     }
     return null;
   }
