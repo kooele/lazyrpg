@@ -74,7 +74,7 @@ export class MarketplaceScene extends Phaser.Scene {
       const ids = listAllIds(state, g);
       button(this, 28 + i * 146, 150, 140, 28, label, () => sell(ids), { fontSize: 12, enabled: ids.length > 0 });
     });
-    const list = new ScrollList(this, 22, 186, 444, HEIGHT - 208, 4);
+    const list = new ScrollList(this, 22, 186, 444, HEIGHT - 208, 4, 'stash');
     list.setItems(stacks(sellable).map((st): ScrollItem => ({
       height: 46,
       make: () => {
@@ -102,7 +102,7 @@ export class MarketplaceScene extends Phaser.Scene {
     text(this, X + 12, 126, `For Sale (${state.marketplace.length}) · ${total} Gold`, { fontSize: '16px', color: COLORS.gold });
     text(this, X + 452, 129, 'top sells first', { fontSize: '11px', color: COLORS.dim }).setOrigin(1, 0);
     const groups = saleGroups(state);
-    const list = new ScrollList(this, X + 6, 152, 452, HEIGHT - 174, 4);
+    const list = new ScrollList(this, X + 6, 152, 452, HEIGHT - 174, 4, 'sale');
     const move = (i: number, to: -1 | 1 | 'top' | 'bottom') => {
       moveGroup(state, i, to);
       markDirty();

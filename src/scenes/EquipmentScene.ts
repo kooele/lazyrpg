@@ -101,7 +101,7 @@ export class EquipmentScene extends Phaser.Scene {
     const state = requireState();
     panel(this, 16, 110, 220, HEIGHT - 126);
     text(this, 28, 118, 'Members', { fontSize: '16px', color: COLORS.gold });
-    const list = new ScrollList(this, 22, 142, 210, HEIGHT - 164, 4);
+    const list = new ScrollList(this, 22, 142, 210, HEIGHT - 164, 4, 'members');
     list.setItems(state.party.map((m): ScrollItem => ({
       height: 58,
       make: () => {
@@ -203,7 +203,7 @@ export class EquipmentScene extends Phaser.Scene {
     const f = this.filter;
     const items = sortedInventory(state).filter((i) => f === 'all' || (f === 'loot' ? !isGearItem(i) : i.kind === f));
     const canChange = !equipBlock(c);
-    const list = new ScrollList(this, X + 6, 148, 340, HEIGHT - 170, 4);
+    const list = new ScrollList(this, X + 6, 148, 340, HEIGHT - 170, 4, `stash/${f}`);
     // Gear one by one (each can be equipped); loot stacked ("Wolf Pelt ×3").
     const gear = items.filter(isGearItem);
     const loot = stacks(items.filter((i): i is LootItem => !isGearItem(i)));

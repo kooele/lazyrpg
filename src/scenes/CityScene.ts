@@ -155,7 +155,7 @@ export class CityScene extends Phaser.Scene {
 
     panel(this, RX, 246, RW, HEIGHT - 262);
     text(this, RX + 12, 254, 'Recent Events', { fontSize: '13px', color: COLORS.dim });
-    const list = new ScrollList(this, RX + 10, 276, RW - 16, HEIGHT - 300, 6);
+    const list = new ScrollList(this, RX + 10, 276, RW - 16, HEIGHT - 300, 6, 'events');
     const entries = [...state.log].reverse();
     list.setItems(entries.map((n) => {
       const t = text(this, 0, 0, `Day ${n.day}: ${n.text}`, { fontSize: '12px', wordWrap: { width: RW - 30 }, lineSpacing: 1 });
@@ -244,7 +244,7 @@ export class CityScene extends Phaser.Scene {
     });
     layer.add(intro);
     dy += Math.max(0, intro.height - 44);
-    const list = new ScrollList(this, X + 14, 140 + dy, 632, HEIGHT - 252 - dy, 4);
+    const list = new ScrollList(this, X + 14, 140 + dy, 632, HEIGHT - 252 - dy, 4, 'prisoners');
     list.root.setDepth(1001);
     list.setItems(state.prisoners.map((o) => {
       const c = o.character;

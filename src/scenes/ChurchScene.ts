@@ -69,7 +69,7 @@ export class ChurchScene extends Phaser.Scene {
     panel(this, 16, top, WIDTH - 32, HEIGHT - top - 16);
     text(this, 30, top + 10, 'Healing', { fontSize: '16px', color: COLORS.gold });
     text(this, 120, top + 13, `+${h.health} Health at once for ${h.gold} gold. Each member once every ${GUILD.churches.healCooldownDays} days, at either church.`, { fontSize: '12px', color: COLORS.dim });
-    const list = new ScrollList(this, 26, top + 40, WIDTH - 52, HEIGHT - top - 66, 6);
+    const list = new ScrollList(this, 26, top + 40, WIDTH - 52, HEIGHT - top - 66, 6, 'party');
     const RW = WIDTH - 70;
     list.setItems(state.party.map((c) => {
       const row = this.add.container(0, 0);

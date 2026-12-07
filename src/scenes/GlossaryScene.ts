@@ -53,14 +53,14 @@ export class GlossaryScene extends Phaser.Scene {
     const TOP = 106;
     const H = HEIGHT - TOP - 70;
     panel(this, 24, TOP, 268, H);
-    const list = new ScrollList(this, 32, TOP + 8, 252, H - 16, 4);
+    const list = new ScrollList(this, 32, TOP + 8, 252, H - 16, 4, `topic/${this.topic}`);
     list.setItems(inTopic.map((e) => ({
       obj: this.add.container(0, 0, [button(this, 0, 0, 240, 32, e.term, () => {
         this.selected = e.term;
         this.render();
       }, { selected: e.term === this.selected, fontSize: e.term.length > 26 ? 12 : 14 })]),
       height: 32,
-    })), 'top');
+    })), 'keep');
 
     // Right: the selected entry.
     const RX = 304;

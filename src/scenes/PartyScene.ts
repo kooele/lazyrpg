@@ -211,7 +211,7 @@ export class PartyScene extends Phaser.Scene {
     text(this, 28, 84, `Lineup ${lineup.size}/${MAX_PARTY_SIZE} · drag members into the slots`, { fontSize: '13px', color: COLORS.dim });
     this.lineupSlots(members);
     text(this, 28, LIST_Y - 20, `Members ${state.party.length}/${GUILD.maxRoster} · drag off the slots to bench`, { fontSize: '13px', color: COLORS.dim });
-    const list = new ScrollList(this, 22, LIST_Y, 318, HEIGHT - 78 - LIST_Y, ROW_GAP);
+    const list = new ScrollList(this, 22, LIST_Y, 318, HEIGHT - 78 - LIST_Y, ROW_GAP, 'roster');
     const rows = state.party.map((c) => {
       const row = this.add.container(0, 0);
       const sel = c.id === this.selected;

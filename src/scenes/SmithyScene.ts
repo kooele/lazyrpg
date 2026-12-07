@@ -122,7 +122,7 @@ export class SmithyScene extends Phaser.Scene {
     panel(this, X, 110, 302, HEIGHT - 126);
     text(this, X + 12, 118, `Orders (${state.smithyOrders.length})`, { fontSize: '15px', color: COLORS.gold });
     const etas = orderEtas(state);
-    const list = new ScrollList(this, X + 6, 144, 290, HEIGHT - 166, 4);
+    const list = new ScrollList(this, X + 6, 144, 290, HEIGHT - 166, 4, 'orders');
     list.setItems(state.smithyOrders.map((o, i): ScrollItem => ({
       height: 62,
       make: () => {

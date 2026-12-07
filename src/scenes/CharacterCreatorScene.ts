@@ -64,9 +64,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private focus: string | null = null;
   private detail: Phaser.GameObjects.Container | null = null;
   private skillList: ScrollList | null = null;
-  /** The scrolling button list on a skill tree or the Passives tab, and where each one was scrolled to. */
+  /** The scrolling button list on a skill tree or the Passives tab (each keeps its scroll position across re-renders). */
   private tabList: ScrollList | null = null;
-  private tabScroll: Record<string, number> = {};
 
   constructor() {
     super('CharacterCreator');
@@ -207,7 +206,6 @@ export class CharacterCreatorScene extends Phaser.Scene {
     setupCamera(this);
     this.skillList = null;
     this.tabList = null;
-    this.tabScroll = {};
     this.page = this.fixedPage ?? (this.mode === 'demoEdit' ? 'skills' : 'customize');
     this.focus = null;
 
@@ -394,8 +392,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
     weaponOf(d)!.skills.forEach(skillItem);
     items.push({ height: 22, obj: this.add.container(0, 0, [text(this, 0, 4, 'Basic Abilities (everyone)', { fontSize: '13px', color: COLORS.gold })]) });
     BASIC_SKILLS.forEach(skillItem);
-    this.skillList = new ScrollList(this, 32, 98, 278, 442, 8);
-    this.skillList.setItems(items, 'top');
+    this.skillList = new ScrollList(this, 32, 98, 278, 442, 8, 'weapon');
+    this.skillList.setItems(items, 'keep');
 
     // Middle: skill trees and the Body tab.
     const points = skillPoints(d);
@@ -536,10 +534,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
       obj: button(this, 0, 0, bw, btnH, r.label, r.onClick, { selected: r.selected, enabled: r.enabled, fontSize: 14, onHover: r.onHover }),
     }));
     const shown = Math.min(rows.length, fit);
-    this.tabList = new ScrollList(this, x, top, w, shown * btnH + Math.max(0, shown - 1) * gap, gap);
-    this.tabList.setItems(items, 'top');
-    this.tabList.scrollBy(this.tabScroll[key] ?? 0);
-    this.tabList.onChange = (o) => { this.tabScroll[key] = o; };
+    this.tabList = new ScrollList(this, x, top, w, shown * btnH + Math.max(0, shown - 1) * gap, gap, `tree/${key}`);
+    this.tabList.setItems(items, 'keep');
     return top + shown * (btnH + gap);
   }
 

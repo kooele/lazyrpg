@@ -494,6 +494,16 @@ export function overlayInput(scene: Phaser.Scene, x: number, y: number, w: numbe
     input.style.borderWidth = `${Math.max(1, 2 * k)}px`;
     input.style.borderRadius = `${4 * k}px`;
   });
+  // Touches on the canvas don't move focus (the game takes them), so a field once tapped would stay focused and
+  // bring the on-screen keyboard back with every redraw. Let go of it whenever the canvas is pressed.
+  const canvas = scene.game.canvas;
+  const release = () => {
+    if (document.activeElement !== input) return;
+    input.blur();
+    window.getSelection()?.removeAllRanges();
+  };
+  canvas.addEventListener('pointerdown', release);
+  scene.events.once('shutdown', () => canvas.removeEventListener('pointerdown', release));
   return input;
 }
 
@@ -840,6 +850,18 @@ interface ListEntry {
  * Items are containers laid out at their top-left; the list owns and destroys them.
  * Destroying `root` (e.g. with clearScene) cleans up the whole list, input listeners included.
  */
+/** Where each keyed ScrollList of a scene was scrolled to; forgotten when the scene shuts down. */
+const scrollOffsets = new WeakMap<Phaser.Scene, Map<string, number>>();
+function scrollMemory(scene: Phaser.Scene): Map<string, number> {
+  let m = scrollOffsets.get(scene);
+  if (!m) {
+    m = new Map();
+    scrollOffsets.set(scene, m);
+    scene.events.once('shutdown', () => scrollOffsets.delete(scene));
+  }
+  return m;
+}
+
 export class ScrollList {
   readonly root: Phaser.GameObjects.Container;
   private items: ListEntry[] = [];
@@ -859,11 +881,17 @@ export class ScrollList {
   private readonly onDown: (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => void;
   private readonly onShutdown = () => this.destroy();
 
+  /**
+   * `key` names the list so a screen redrawn with a new list (e.g. after picking a row) keeps its scroll position:
+   * `setItems(…, 'keep')` on a new list with the same key starts where the last one was, until the scene ends.
+   */
   constructor(
     private readonly scene: Phaser.Scene,
     readonly x: number, readonly y: number, readonly w: number, readonly h: number,
     private readonly gap = 4,
+    private readonly key?: string,
   ) {
+    if (key) this.offset = scrollMemory(scene).get(key) ?? 0;
     this.root = scene.add.container(x, y);
     this.track = scene.add.rectangle(w - 6, 0, 6, h, COLORS.panelDeep, 0.6).setOrigin(0).setInteractive({ useHandCursor: true });
     this.bar = scene.add.graphics();
@@ -990,6 +1018,7 @@ export class ScrollList {
       const thumbY = ((this.h - thumbH) * this.offset) / max;
       this.bar.fillStyle(COLORS.accent, 0.8).fillRoundedRect(this.w - 6, thumbY, 6, thumbH, 3);
     }
+    if (this.key) scrollMemory(this.scene).set(this.key, this.offset);
     this.onChange?.(this.offset);
   }
 

@@ -55,7 +55,7 @@ export class MarketScene extends Phaser.Scene {
       markDirty();
       this.render();
     }, { fontSize: 14 });
-    const list = new ScrollList(this, 24, 150, 544, HEIGHT - 174, 4);
+    const list = new ScrollList(this, 24, 150, 544, HEIGHT - 174, 4, `stock/${this.sort.key}/${this.sort.dir}`);
     const stock = sortPeople(state.market.slaves, (o) => o.character, (o) => askingPrice(state, o), this.sort.key, this.sort.dir, offerObedience);
     list.setItems(stock.map((o) => this.row(o, 544, [
       { label: `Buy: ${askingPrice(state, o)} Gold`, enabled: state.gold >= askingPrice(state, o), act: () => this.buy(o) },
@@ -68,7 +68,7 @@ export class MarketScene extends Phaser.Scene {
       fontSize: '12px', color: COLORS.dim, wordWrap: { width: 332 },
     });
     const mine = state.party.filter(isSlave);
-    const slist = new ScrollList(this, 596, 206, 340, HEIGHT - 230, 4);
+    const slist = new ScrollList(this, 596, 206, 340, HEIGHT - 230, 4, 'mine');
     slist.setItems(mine.map((c) => this.row({ character: c, price: 0, obedience: c.contract.obedience }, 340, [
       { label: `Sell ${marketBuyPrice(state, c)}g`, enabled: true, act: () => this.sell(c) },
     ], true)), 'top');
