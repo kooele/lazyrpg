@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { dressedModel, figureSvg, lookModel } from '../art/unitArt';
 import { STAT_INFO, type Appearance, type Character, type Look, type StatKey } from '../data/types';
 import type { FigureKit } from '../game/gear';
-import { STARTUP_GRAPHICS, uiScaleFor } from '../game/settings';
+import { LIVE_GRAPHICS, STARTUP_GRAPHICS, uiScaleFor } from '../game/settings';
 import { backdropUrl, paintPaper } from './parchment';
 import { BODY_FONT, BODY_FONT_SCALE, PALETTES, TITLE_FONT, TITLE_FONT_FROM, shade, type Palette, type ThemeId } from './theme';
 import { overallTalent, overallTalentLabel, talentOf, talentStats } from '../game/talent';
@@ -127,10 +127,23 @@ export function text(
 }
 
 /**
- * Phones and tablets draw glows as soft layered outlines instead of a filter: a glow filter draws its object again
- * off-screen every frame, and a few of them on one screen made phones take seconds to answer a tap.
+ * Draw glows as layered outlines instead of a filter (the Glow setting; auto: on phones and tablets)? A glow filter
+ * draws its object again off-screen every frame, and a few of them on one screen made phones take seconds to answer
+ * a tap.
  */
-export const CHEAP_GLOW = TOUCH;
+export function simpleGlow(): boolean {
+  const g = LIVE_GRAPHICS.glow;
+  return g === 'auto' ? TOUCH : g === 'simple';
+}
+
+/**
+ * Do scroll lists show whole rows only (the List Edges setting; auto: on phones and tablets)? A row cut off at the
+ * bottom needs a mask, an off-screen pass every frame while it shows.
+ */
+function wholeRows(): boolean {
+  const e = LIVE_GRAPHICS.listEdges;
+  return e === 'auto' ? TOUCH : e === 'whole';
+}
 
 /** Stroke `path` as a glow: wide faint strokes under narrower ones, so it fades out from the edge. */
 export function strokeGlow(g: Phaser.GameObjects.Graphics, strength: number, path: (g: Phaser.GameObjects.Graphics) => void): void {
@@ -143,7 +156,7 @@ export function strokeGlow(g: Phaser.GameObjects.Graphics, strength: number, pat
   }
 }
 
-/** The outline glow (CHEAP_GLOW) for a rectangle in a container, such as a button's face: drawn just under it. */
+/** The outline glow (simpleGlow) for a rectangle in a container, such as a button's face: drawn just under it. */
 function outlineGlow(obj: Phaser.GameObjects.GameObject, strength: number): () => void {
   const parent = obj.parentContainer;
   if (!(obj instanceof Phaser.GameObjects.Rectangle) || !parent) return () => {};
@@ -158,7 +171,7 @@ function outlineGlow(obj: Phaser.GameObjects.GameObject, strength: number): () =
  * that takes it off. Does nothing where filters aren't available (the Canvas renderer).
  */
 export function addGlow(obj: Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Filters, strength = 3): () => void {
-  if (CHEAP_GLOW) return outlineGlow(obj, strength);
+  if (simpleGlow()) return outlineGlow(obj, strength);
   if (!obj.enableFilters) return () => {};
   obj.enableFilters();
   const f = obj.filters?.external.addGlow(COLORS.glow, strength * COLORS.glowStrength, 0, COLORS.glowSpread, false, 8, 8);
@@ -990,9 +1003,9 @@ export class ScrollList {
     let yy = 0;
     let bottom = 0;
     this.items.forEach((it, i) => {
-      // Items from the offset down; the last one may be cut off by the mask. Phones and tablets show whole items
-      // only, so the mask (an off-screen pass every frame) is never needed there.
-      const fits = CHEAP_GLOW ? yy + it.height <= this.h + 0.5 || yy === 0 : yy < this.h;
+      // Items from the offset down; the last one may be cut off by the mask, unless lists show whole rows only
+      // (then the mask, an off-screen pass every frame, is never needed).
+      const fits = wholeRows() ? yy + it.height <= this.h + 0.5 || yy === 0 : yy < this.h;
       const visible = i >= this.offset && fits;
       if (visible && !it.obj && it.make) {
         it.obj = it.make();

@@ -37,9 +37,10 @@ describe('graphics settings', () => {
     expect(parseGraphics(null)).toEqual(DEFAULT_GRAPHICS);
     expect(parseGraphics('not json')).toEqual(DEFAULT_GRAPHICS);
     expect(parseGraphics('{"resolution":"high","frameCap":30,"gpu":"high-performance","theme":"dark"}'))
-      .toEqual({ resolution: 'high', frameCap: 30, gpu: 'high-performance', theme: 'dark' });
-    expect(parseGraphics('{"resolution":"huge","frameCap":45,"gpu":"turbo","theme":"neon"}')).toEqual(DEFAULT_GRAPHICS);
-    // Settings saved before the graphics chip and theme options existed.
-    expect(parseGraphics('{"resolution":"low","frameCap":0}')).toEqual({ resolution: 'low', frameCap: 0, gpu: 'default', theme: 'parchment' });
+      .toEqual({ ...DEFAULT_GRAPHICS, resolution: 'high', frameCap: 30, gpu: 'high-performance', theme: 'dark' });
+    expect(parseGraphics('{"glow":"simple","listEdges":"cut"}')).toEqual({ ...DEFAULT_GRAPHICS, glow: 'simple', listEdges: 'cut' });
+    expect(parseGraphics('{"resolution":"huge","frameCap":45,"gpu":"turbo","theme":"neon","glow":"bright","listEdges":"fade"}')).toEqual(DEFAULT_GRAPHICS);
+    // Settings saved before the graphics chip, theme, glow and list-edge options existed.
+    expect(parseGraphics('{"resolution":"low","frameCap":0}')).toEqual({ ...DEFAULT_GRAPHICS, resolution: 'low', frameCap: 0 });
   });
 });

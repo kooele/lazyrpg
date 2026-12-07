@@ -7,7 +7,7 @@ import { daysLeft, isContractMember, isPartyMember, slavePrice, slaveTax } from 
 import { nextRank, rankThreshold } from '../game/guild';
 import { debugMode } from '../game/debug';
 import { markDirty, session } from '../game/session';
-import { CHEAP_GLOW, COLORS, WIDTH, addGlow, strokeGlow, button, numberDialog, panel, resizePanel, text, usingTouch } from './widgets';
+import { COLORS, WIDTH, addGlow, strokeGlow, button, numberDialog, panel, resizePanel, simpleGlow, text, usingTouch } from './widgets';
 
 /** A small shield with the rank letter (glowing when large), `size` wide and a little taller. (x, y) is the top-left corner. */
 export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank, size = 26): Phaser.GameObjects.Container {
@@ -19,7 +19,7 @@ export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank,
   const t = text(scene, size / 2, h * 0.42, rank, { fontSize: `${Math.round(size * 0.62)}px`, color: COLORS.rankText, fontFamily: '"Cinzel", serif', fontStyle: 'bold' }).setOrigin(0.5);
   const c = scene.add.container(x, y, [bg, t]);
   // Only the large badges glow (headers, the guild's own): lists show many small ones, and each glow costs a little.
-  if (size >= 30 && CHEAP_GLOW) {
+  if (size >= 30 && simpleGlow()) {
     const glow = scene.add.graphics();
     strokeGlow(glow, 1.5, (g) => g.strokePoints(shield, true));
     c.addAt(glow, 0);

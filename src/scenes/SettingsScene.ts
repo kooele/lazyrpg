@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { debugMode, setDebugMode } from '../game/debug';
 import { session } from '../game/session';
 import {
-  FRAME_CAP_OPTIONS, GPU_OPTIONS, RESOLUTION_OPTIONS, STARTUP_GRAPHICS, loadGraphics, saveGraphics, uiScaleFor,
+  FRAME_CAP_OPTIONS, GLOW_OPTIONS, GPU_OPTIONS, LIST_EDGE_OPTIONS, RESOLUTION_OPTIONS, STARTUP_GRAPHICS, loadGraphics, saveGraphics, uiScaleFor,
   type GraphicsSettings, type ResolutionSetting,
 } from '../game/settings';
 import { THEME_OPTIONS } from '../ui/theme';
@@ -12,7 +12,7 @@ const fmtScale = (s: number) => `${Number.isInteger(s) ? s : s.toFixed(2).replac
 const pixels = (s: number) => `${Math.round(960 * s)}x${Math.round(640 * s)}`;
 
 /**
- * Settings: the theme (parchment or dark) and graphics quality (resolution, frame cap, graphics chip). Kept in the
+ * Settings: the theme (parchment or dark) and graphics quality (glow, list edges, resolution, frame cap, graphics chip). Kept in the
  * browser, not in save files.
  * Opened from the main menu; `returnTo` is the scene to go back to.
  */
@@ -91,9 +91,9 @@ export class SettingsScene extends Phaser.Scene {
     const X = 24;
     const W = WIDTH - 48;
     const GAP = 8;
-    const row = <T>(y: number, h: number, opts: { id: T; label: string }[], cur: T, label: (o: { id: T; label: string }) => string, pick: (id: T) => void, fontSize: number) => {
-      const bw = (W - 32 - (opts.length - 1) * GAP) / opts.length;
-      opts.forEach((o, i) => button(this, X + 16 + i * (bw + GAP), y, bw, h, label(o), () => pick(o.id), { selected: cur === o.id, fontSize }));
+    const row = <T>(y: number, h: number, opts: { id: T; label: string }[], cur: T, label: (o: { id: T; label: string }) => string, pick: (id: T) => void, fontSize: number, x = X, w = W) => {
+      const bw = (w - 32 - (opts.length - 1) * GAP) / opts.length;
+      opts.forEach((o, i) => button(this, x + 16 + i * (bw + GAP), y, bw, h, label(o), () => pick(o.id), { selected: cur === o.id, fontSize }));
     };
     const section = (y: number, h: number, title: string, note: string) => {
       panel(this, X, y, W, h);
@@ -101,34 +101,42 @@ export class SettingsScene extends Phaser.Scene {
       return text(this, X + 30 + t.width, y + 16, note, { fontSize: '14px', color: COLORS.dim });
     };
 
-    // ---- theme (at once) ----
+    // ---- theme, glow and list edges (at once), side by side ----
     let y = 62;
-    const theme = THEME_OPTIONS.find((o) => o.id === this.settings.theme)!;
-    section(y, 96, 'Theme', `${theme.hint} Applies at once.`);
-    row(y + 46, 38, THEME_OPTIONS, this.settings.theme, (o) => o.label, (id) => this.set({ theme: id }), 16);
+    const third = (W - 2 * GAP) / 3;
+    const small = <T>(i: number, title: string, opts: { id: T; label: string; hint: string }[], cur: T, pick: (id: T) => void) => {
+      const x = X + i * (third + GAP);
+      panel(this, x, y, third, 120);
+      text(this, x + 16, y + 10, title, { fontSize: '20px', color: COLORS.gold });
+      row(y + 42, 34, opts, cur, (o) => o.label, pick, 13, x, third);
+      text(this, x + 16, y + 82, opts.find((o) => o.id === cur)!.hint, { fontSize: '13px', wordWrap: { width: third - 32 }, lineSpacing: -1 });
+    };
+    small(0, 'Theme', THEME_OPTIONS, this.settings.theme, (id) => this.set({ theme: id }));
+    small(1, 'Glow', GLOW_OPTIONS, this.settings.glow, (id) => this.set({ glow: id }));
+    small(2, 'List Edges', LIST_EDGE_OPTIONS, this.settings.listEdges, (id) => this.set({ listEdges: id }));
 
     // ---- resolution (on reload) ----
-    y = 166;
-    section(y, 148, 'Resolution', `Now drawing ${pixels(UI_SCALE)} pixels (${fmtScale(UI_SCALE)}). Applies on reload.`);
-    row(y + 46, 54, RESOLUTION_OPTIONS, this.settings.resolution, (o) => `${o.label}\n${pixels(this.scaleOf(o.id))}`, (id) => this.set({ resolution: id }), 15);
+    y = 190;
+    section(y, 140, 'Resolution', `Now drawing ${pixels(UI_SCALE)} pixels (${fmtScale(UI_SCALE)}). Applies on reload.`);
+    row(y + 44, 54, RESOLUTION_OPTIONS, this.settings.resolution, (o) => `${o.label}\n${pixels(this.scaleOf(o.id))}`, (id) => this.set({ resolution: id }), 15);
     const res = RESOLUTION_OPTIONS.find((o) => o.id === this.settings.resolution)!;
-    text(this, X + 16, y + 110, res.hint, { fontSize: '14px', wordWrap: { width: W - 32 } });
+    text(this, X + 16, y + 106, res.hint, { fontSize: '14px', wordWrap: { width: W - 32 } });
 
     // ---- frame cap (at once) ----
-    y = 322;
-    this.fpsText = section(y, 114, 'Frame Rate Cap', 'Measuring FPS…');
+    y = 338;
+    this.fpsText = section(y, 106, 'Frame Rate Cap', 'Measuring FPS…');
     this.fpsFrames = 0;
     this.fpsSince = performance.now();
-    row(y + 46, 36, FRAME_CAP_OPTIONS, this.settings.frameCap, (o) => o.label, (id) => this.set({ frameCap: id }), 16);
+    row(y + 42, 34, FRAME_CAP_OPTIONS, this.settings.frameCap, (o) => o.label, (id) => this.set({ frameCap: id }), 16);
     const cap = FRAME_CAP_OPTIONS.find((o) => o.id === this.settings.frameCap)!;
-    text(this, X + 16, y + 88, `${cap.hint} Applies at once.`, { fontSize: '14px', wordWrap: { width: W - 32 } });
+    text(this, X + 16, y + 82, `${cap.hint} Applies at once.`, { fontSize: '14px', wordWrap: { width: W - 32 } });
 
     // ---- graphics chip (on reload) ----
-    y = 444;
-    section(y, 114, 'Graphics Chip', 'For laptops with two graphics chips. Applies on reload.');
-    row(y + 46, 36, GPU_OPTIONS, this.settings.gpu, (o) => o.label, (id) => this.set({ gpu: id }), 16);
+    y = 452;
+    section(y, 106, 'Graphics Chip', 'For laptops with two graphics chips. Applies on reload.');
+    row(y + 42, 34, GPU_OPTIONS, this.settings.gpu, (o) => o.label, (id) => this.set({ gpu: id }), 16);
     const gpu = GPU_OPTIONS.find((o) => o.id === this.settings.gpu)!;
-    text(this, X + 16, y + 88, `${gpu.hint} The browser may ignore this.`, { fontSize: '14px', wordWrap: { width: W - 32 } });
+    text(this, X + 16, y + 82, `${gpu.hint} The browser may ignore this.`, { fontSize: '14px', wordWrap: { width: W - 32 } });
 
     // ---- back, and reload ----
     button(this, 24, HEIGHT - 54, 180, 40, 'Back', () => this.scene.start(this.returnTo), { fontSize: 16 });

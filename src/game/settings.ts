@@ -6,13 +6,17 @@ import { THEME_OPTIONS, type ThemeId } from '../ui/theme';
  * Resolution is how many real pixels the game draws per unit of its 960x640 layout. It is fixed when the game
  * starts (the canvas and the unit art are made at that size), so a change applies after a reload. So does the
  * graphics chip preference, which is asked for when the WebGL context is created. The frame cap and the theme
- * (parchment or dark) apply at once.
+ * (parchment or dark) apply at once, as do the glow and list-edge choices (screens drawn from then on use them).
  */
 
 export type ResolutionSetting = 'auto' | 'low' | 'medium' | 'high' | 'ultra';
 export type FrameCapSetting = 30 | 60 | 0;
 /** WebGL's powerPreference: which graphics chip a computer with two should use. */
 export type GpuSetting = 'default' | 'high-performance' | 'low-power';
+/** How highlighted things glow: a blurred filter (soft), layered outlines (simple), or auto (simple on touch screens). */
+export type GlowSetting = 'auto' | 'soft' | 'simple';
+/** Scroll lists: show a row cut off at the bottom (cut), whole rows only (whole), or auto (whole on touch screens). */
+export type ListEdgeSetting = 'auto' | 'cut' | 'whole';
 
 export interface GraphicsSettings {
   resolution: ResolutionSetting;
@@ -20,9 +24,11 @@ export interface GraphicsSettings {
   frameCap: FrameCapSetting;
   gpu: GpuSetting;
   theme: ThemeId;
+  glow: GlowSetting;
+  listEdges: ListEdgeSetting;
 }
 
-export const DEFAULT_GRAPHICS: GraphicsSettings = { resolution: 'auto', frameCap: 60, gpu: 'default', theme: 'parchment' };
+export const DEFAULT_GRAPHICS: GraphicsSettings = { resolution: 'auto', frameCap: 60, gpu: 'default', theme: 'parchment', glow: 'auto', listEdges: 'auto' };
 
 export const RESOLUTION_OPTIONS: { id: ResolutionSetting; label: string; hint: string }[] = [
   { id: 'auto', label: 'Auto', hint: 'Matches the browser window, up to 2x. Sharp and fast on most screens.' },
@@ -42,6 +48,18 @@ export const GPU_OPTIONS: { id: GpuSetting; label: string; hint: string }[] = [
   { id: 'default', label: 'Automatic', hint: 'The browser decides; on laptops with two graphics chips this is usually the slower, built-in one.' },
   { id: 'high-performance', label: 'Fast', hint: 'Asks for the faster graphics chip on laptops that have two (e.g. older MacBook Pros). Runs hotter and uses more battery.' },
   { id: 'low-power', label: 'Battery Saver', hint: 'Asks for the built-in graphics chip, to save battery and heat.' },
+];
+
+export const GLOW_OPTIONS: { id: GlowSetting; label: string; hint: string }[] = [
+  { id: 'auto', label: 'Auto', hint: 'Simple on phones and tablets, Soft elsewhere.' },
+  { id: 'soft', label: 'Soft', hint: 'A blurred glow. Each one costs a little every frame: slow on phones.' },
+  { id: 'simple', label: 'Simple', hint: 'Layered outlines. Almost free.' },
+];
+
+export const LIST_EDGE_OPTIONS: { id: ListEdgeSetting; label: string; hint: string }[] = [
+  { id: 'auto', label: 'Auto', hint: 'Whole rows on phones and tablets, Cut Off elsewhere.' },
+  { id: 'cut', label: 'Cut Off', hint: 'A row that doesn\'t fit shows partly, a hint there\'s more. Costs a little every frame.' },
+  { id: 'whole', label: 'Whole Rows', hint: 'Lists show only rows that fit. Faster.' },
 ];
 
 const FIXED_SCALE: Partial<Record<ResolutionSetting, number>> = { low: 1, medium: 1.5, high: 2 };
@@ -84,6 +102,8 @@ export function parseGraphics(raw: string | null | undefined): GraphicsSettings 
     if (FRAME_CAP_OPTIONS.some((o) => o.id === v.frameCap)) out.frameCap = v.frameCap!;
     if (GPU_OPTIONS.some((o) => o.id === v.gpu)) out.gpu = v.gpu!;
     if (THEME_OPTIONS.some((o) => o.id === v.theme)) out.theme = v.theme!;
+    if (GLOW_OPTIONS.some((o) => o.id === v.glow)) out.glow = v.glow!;
+    if (LIST_EDGE_OPTIONS.some((o) => o.id === v.listEdges)) out.listEdges = v.listEdges!;
   } catch {
     // Keep the defaults.
   }
@@ -110,6 +130,7 @@ export function loadGraphics(): GraphicsSettings {
 
 /** Saves the settings; false if the browser won't store them (they then last until the page is closed). */
 export function saveGraphics(s: GraphicsSettings): boolean {
+  Object.assign(LIVE_GRAPHICS, s);
   try {
     const st = storage();
     if (!st) return false;
@@ -122,3 +143,6 @@ export function saveGraphics(s: GraphicsSettings): boolean {
 
 /** The settings the game started with: resolution and graphics chip can only change on a reload. */
 export const STARTUP_GRAPHICS: Readonly<GraphicsSettings> = loadGraphics();
+
+/** The settings as they are now (saveGraphics keeps it up to date): what the ones that apply at once read. */
+export const LIVE_GRAPHICS: GraphicsSettings = { ...STARTUP_GRAPHICS };
