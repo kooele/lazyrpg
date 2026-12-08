@@ -474,7 +474,7 @@ export interface SkillDef {
   push?: number;
   /** After the first strike, break away for free and charge this many more targets, one after another, each within range of where you landed (Blitz). */
   followUp?: number;
-  /** The user's basic attack becomes this skill while it has the mana for it (Charge Mastery rank 3): the strike is this skill's, the AP and cooldown are the basic attack's, so In the Zone and Overwatch use it too. */
+  /** The user's basic attack becomes this skill while it has the mana for it (Charge (Mastery) rank 3): the strike is this skill's, the AP and cooldown are the basic attack's, so In the Zone and Overwatch use it too. */
   replacesBasicAttack?: boolean;
   /** Only on an engaged target (engaged with someone else), from one of the 3 tiles behind it (Backstab). */
   backstab?: boolean;

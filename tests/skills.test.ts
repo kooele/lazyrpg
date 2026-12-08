@@ -575,14 +575,14 @@ describe('Vanguard', () => {
     }
   });
 
-  it('Charge Mastery: an upgrade of Charge (a pick-one choice with Blitz); cooldown 2, then 1; rank 3 replaces the basic attack', () => {
+  it('Charge (Mastery): an upgrade of Charge (a pick-one choice with Blitz); cooldown 2, then 1; rank 3 replaces the basic attack', () => {
     const ranks = [SKILLS.charge_mastery, ...SKILLS.charge_mastery.higherRanks!];
     expect(ranks.map((r) => [r.cooldown, !!r.replacesBasicAttack, r.mana, r.hits![0].pAtk])).toEqual([[2, false, 20, 0.6], [1, false, 20, 0.6], [1, true, 20, 0.6]]);
     expect(SKILLS.charge_mastery).toMatchObject({ upgradeOf: 'charge', choice: 'charge_upgrade' });
     expect(SKILLS.blitz.choice).toBe('charge_upgrade');
   });
 
-  describe('Charge Mastery rank 3: the basic attack is a Charge while there is mana for it', () => {
+  describe('Charge (Mastery) rank 3: the basic attack is a Charge while there is mana for it', () => {
     // Until ranks are tracked in battle, lend rank 3 to the skill.
     const withRank3 = (fn: () => void) => {
       const rank1 = SKILLS.charge_mastery;
