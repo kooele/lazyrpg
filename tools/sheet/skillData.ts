@@ -4,7 +4,6 @@ import type { SkillDef } from '../../src/data/types';
 
 /** Skill Data columns, in order. The sheet is a reference; import.sim.ts reads some columns back only when asked to. */
 export const SKILL_DATA_COLUMNS = ['Skill ID', 'Class', 'Tree', 'Level Unlock', 'Skill', 'Rank', 'Requires', 'Upgrade Of', 'Choice', 'Effect', 'Power Factor', 'Tags', 'Status Applied', 'Target', 'Affects', 'Range', 'Min Range', 'AP Cost', 'Mana Cost', 'Cooldown', 'Knockback', 'P.Atk %', 'M.Atk %', 'Line of Sight'] as const;
-export const SKILL_DATA_GENERATED = ['Class', 'Power Factor', 'Tags', 'Status Applied', 'Target', 'Affects', 'Line of Sight'];
 
 /** "Engage 2", "Charge", "Double Strike Max": a requirement as the sheet writes it. */
 export const requirementText = (skills: Record<string, SkillDef>, id: string, req: number | 'max') => `${skills[id].name}${req === 'max' ? ' Max' : req > 1 ? ` ${req}` : ''}`;
@@ -77,7 +76,8 @@ function rankRows(c: GameContent, cls: string, tree: string, s: SkillDef): unkno
       const col = SKILL_DATA_COLUMNS[k];
       if (col === 'Skill ID' || col === 'Rank' || col === 'Power Factor') return v;
       if (col === 'Class' || col === 'Tree' || col === 'Skill') return v; // shown for reading; not read from rank rows
-      if (SKILL_DATA_GENERATED.includes(col) || ['Level Unlock', 'Requires', 'Upgrade Of', 'Choice'].includes(col)) return '';
+      if (['Level Unlock', 'Requires', 'Upgrade Of', 'Choice'].includes(col)) return '';
+      // Generated columns (Tags, Status Applied) show only when the rank changes them, like the rest.
       return String(v) === String(prev[k]) ? '' : v;
     });
     rows.push(row);

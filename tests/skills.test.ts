@@ -346,6 +346,13 @@ describe('Arcanist', () => {
 });
 
 describe('Elementalist', () => {
+  it('Ignite and Freeze ranks: +1 stack (each resisted separately) and +10 mana each', () => {
+    for (const id of ['ignite', 'freeze']) {
+      expect([SKILLS[id], ...SKILLS[id].higherRanks!].map((r) => [r.applyStatus![0].stacks, r.mana])).toEqual([[2, 30], [3, 40], [4, 50]]);
+    }
+    expect(skillEffect(SKILLS.ignite.higherRanks![1])).toMatch(/4 stacks of Burn/);
+  });
+
   const caster = (skills: string[], level = 7) => hero('staff', skills, 'M', level);
 
   it('levels: Fireball and Iceblast 2 (2-turn cooldown); Sonic Boom 5; Firestorm and Blizzard 6, 2 AP and 3 turns', () => {

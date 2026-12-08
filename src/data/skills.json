@@ -268,14 +268,16 @@
       "tags": ["debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "ap": 1, "cooldown": 1, "mana": 30,
       "hits": [{ "mAtk": 0.2 }],
-      "applyStatus": [{ "status": "burn", "stacks": 2 }]
+      "applyStatus": [{ "status": "burn", "stacks": 2 }],
+      "ranks": [{ "applyStatus": [{ "status": "burn", "stacks": 3 }], "mana": 40 }, { "applyStatus": [{ "status": "burn", "stacks": 4 }], "mana": 50 }]
     },
     "freeze": {
       "name": "Freeze", "description": "Chill an enemy, slowing it down.",
       "tags": ["debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "ap": 1, "cooldown": 1, "mana": 30,
       "hits": [{ "mAtk": 0.2 }],
-      "applyStatus": [{ "status": "chilled", "stacks": 2 }]
+      "applyStatus": [{ "status": "chilled", "stacks": 2 }],
+      "ranks": [{ "applyStatus": [{ "status": "chilled", "stacks": 3 }], "mana": 40 }, { "applyStatus": [{ "status": "chilled", "stacks": 4 }], "mana": 50 }]
     },
     "fireball": {
       "name": "Fireball", "description": "Hurl a fireball that sets an enemy alight.",
