@@ -1,7 +1,7 @@
 // The skill expansion: new Arcanist, Elementalist, Cleric, Vanguard, Infighter, Assassin and Weapon Master skills,
 // elemental tiles, the Stealth rules and fog of war (Vision).
 import { describe, expect, it } from 'vitest';
-import { ARMORS, SKILLS, STATUSES, WEAPONS, skillEffect } from '../src/data/content';
+import { ARMORS, SKILLS, STATUSES, WEAPONS, prerequisites, skillEffect } from '../src/data/content';
 import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
 import { bestAction, planTurn } from '../src/game/ai';
@@ -237,6 +237,47 @@ describe('Stealth rules', () => {
 });
 
 describe('Arcanist', () => {
+  it('Arcane Bolt ranks: +25% M.Atk and +10 mana each; Arcane Bolt (Mastery) is a one-rank mastery that needs it at max rank', () => {
+    expect([SKILLS.arcane_bolt, ...SKILLS.arcane_bolt.higherRanks!].map((r) => [r.hits![0].mAtk, r.mana])).toEqual([[1, 30], [1.25, 40], [1.5, 50]]);
+    const m = SKILLS.arcane_bolt_mastery;
+    expect(m).toMatchObject({ name: 'Arcane Bolt (Mastery)', upgradeOf: 'arcane_bolt', mastery: true, replacesBasicAttack: true, maxRank: 1, mana: 30 });
+    expect(m.hits).toEqual(SKILLS.arcane_bolt.hits);
+    expect(prerequisites(SKILLS, m)).toEqual({ arcane_bolt: 3 });
+  });
+
+  it('Arcane Bolt (Mastery): the basic attack is an Arcane Bolt while there is mana for it, Overwatch included', () => {
+    const mage = () => hero('staff', ['arcane_bolt', 'arcane_bolt_mastery'], 'M');
+    const shot = (skillId: string, mana?: number) => {
+      const { battle, units: [m, e] } = setup([{ c: mage(), team: 'player', at: { x: 1, y: 3 } }, { c: hero(), team: 'enemy', at: { x: 3, y: 3 } }], openMap(12, 7), NO_FOG);
+      if (mana !== undefined) m.mp = mana;
+      const before = m.mp;
+      const events = battle.perform(m, skillId, e);
+      return { m, dmg: damageTo(events, e), spent: before - m.mp };
+    };
+    const bolt = shot('arcane_bolt');
+    const basic = shot('basic_attack');
+    expect(basic.dmg).toBe(bolt.dmg);
+    expect(basic.spent).toBe(30);
+    expect(basic.m.acted).toBe(true);
+    expect(basic.m.cooldowns.arcane_bolt ?? 0).toBe(0); // Arcane Bolt itself is still ready
+    // Without the mana: the staff's own Magic Bolt.
+    const dry = shot('basic_attack', 29);
+    expect(dry.spent).toBe(0);
+    expect(dry.dmg).toBeLessThan(bolt.dmg);
+
+    // Overwatch reaches as far as Arcane Bolt (5 tiles) and fires it.
+    const { battle, units: [m, e] } = setup([{ c: mage(), team: 'player', at: { x: 1, y: 3 } }, { c: hero(), team: 'enemy', at: { x: 9, y: 3 } }], openMap(12, 7), NO_FOG);
+    battle.perform(m, 'overwatch', { x: 2, y: 3 });
+    expect(m.overwatch!.tiles.has('6,3')).toBe(true);
+    battle.endPhase();
+    const mp = m.mp;
+    battle.move(e, { x: 5, y: 3 });
+    expect(e.hp).toBe(e.stats.health - bolt.dmg);
+    expect(m.mp).toBe(mp - 30);
+    expect(m.overwatch).toBeNull();
+    expect(e).toMatchObject({ x: 5, y: 3 }); // a bolt doesn't stop it
+  });
+
   it('Spellblade (passive): ignores the weapon\'s M.Atk penalty, not its bonus', () => {
     const c = hero('sword_shield', [], 'S', 5);
     const before = deriveStats(c).mAtk; // x0.8

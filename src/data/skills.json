@@ -205,7 +205,16 @@
       "name": "Arcane Bolt", "description": "Fire an arcane bolt at an enemy.",
       "tags": ["projectile", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 1, "mana": 30,
-      "hits": [{ "mAtk": 1 }]
+      "hits": [{ "mAtk": 1 }],
+      "ranks": [{ "hits": [{ "mAtk": 1.25 }], "mana": 40 }, { "hits": [{ "mAtk": 1.5 }], "mana": 50 }]
+    },
+    "arcane_bolt_mastery": {
+      "name": "Arcane Bolt (Mastery)", "description": "Fire an arcane bolt at an enemy. It replaces Arcane Bolt, and your basic attack becomes an Arcane Bolt while you have the mana for it.",
+      "tags": ["projectile", "magical"],
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 1, "mana": 30, "level": 5,
+      "mastery": true, "replacesBasicAttack": true,
+      "upgradeOf": "arcane_bolt",
+      "inherits": ["hits", "mana"]
     },
     "flux": {
       "name": "Flux", "description": "Fire a bolt of arcane flux at an enemy. It bounces on to the nearest other enemy within 2 tiles, losing 20% of its damage with each bounce, until it would do none.",
@@ -737,7 +746,7 @@
   ],
 
   "skillTrees": [
-    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "flux", "quick_cast", "explosion_spell"] },
+    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "flux", "quick_cast", "arcane_bolt_mastery", "explosion_spell"] },
     { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "lightning_strike", "firestorm", "blizzard"] },
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "emergency_heal", "smite", "soul_ignition", "revelation"] },
     { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "tough_it_out", "blitz", "charge_mastery", "heroic_leap"] },

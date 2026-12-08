@@ -795,7 +795,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.knockback) parts.push(`Knockback ${tiles(s.knockback)}`);
   if (s.push) parts.push(`Push ${tiles(s.push)} in a direction you pick`);
   if (s.followUp) parts.push(`Then break away for free and charge ${s.followUp === 1 ? 'another enemy' : `${s.followUp} more enemies, one after another,`} within ${s.rangeScale !== undefined ? 'the same range' : tiles(s.range)} for the same`);
-  if (s.replacesBasicAttack) parts.push('Your basic attack becomes this charge while you have the mana for it (In the Zone and Overwatch included)');
+  if (s.replacesBasicAttack) parts.push(`Your basic attack becomes this ${s.charge ? 'charge' : 'skill'} while you have the mana for it (In the Zone and Overwatch included)`);
   if (s.backstab) parts.push('Only on an engaged enemy, from one of the 3 tiles behind it');
   if (s.bounce) parts.push(`Bounces to the nearest other enemy within ${tiles(s.bounce.range)}, ${pct(s.bounce.falloff)} less damage each bounce (${bounceScales(s.bounce.falloff).map(pct).join(', ')})`);
   if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");
