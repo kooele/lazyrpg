@@ -81,7 +81,7 @@ const entries = (o: Record<string, unknown>) => Object.entries(o).filter(([k]) =
 // ---- parsing ---------------------------------------------------------------------------
 
 /** skills.json fields that only skill-tree skills have (they can't change between ranks). */
-const TREE_FIELDS = ['requires', 'upgradeOf', 'choice', 'inherits', 'inheritBonus'] as const;
+const TREE_FIELDS = ['requires', 'upgradeOf', 'choice', 'inherits', 'inheritBonus', 'mastery'] as const;
 
 /** Fields an upgrade can't take from the skill it replaces (they say what the skill is, not what it does). */
 const NOT_INHERITED = ['id', 'name', 'description', 'level', 'maxRank', 'higherRanks', 'modes', ...TREE_FIELDS];
@@ -144,6 +144,7 @@ function checkTreeLinks(skills: Record<string, SkillDef>, trees: SkillTreeDef[])
         if ((skills[s.upgradeOf!] as unknown as Record<string, unknown>)[f] === undefined) fail('skills.json', `${p}.inherits[${i}]`, `"${s.upgradeOf}" has no "${f}" to inherit`);
       });
     }
+    if (s.mastery && !s.upgradeOf) fail('skills.json', `${p}.mastery`, 'goes with "upgradeOf" (a mastery replaces its skill)');
     for (const f of Object.keys(s.inheritBonus ?? {})) {
       if (!s.inherits?.includes(f)) fail('skills.json', `${p}.inheritBonus.${f}`, `adds to an inherited number: list "${f}" in "inherits"`);
       if (typeof (skills[s.upgradeOf!] as unknown as Record<string, unknown>)[f] !== 'number') fail('skills.json', `${p}.inheritBonus.${f}`, `"${s.upgradeOf}"'s "${f}" isn't a number`);
@@ -329,8 +330,9 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     skill.upgradeOf = r.upgradeOf === undefined ? undefined : S.str(r.upgradeOf, `${p}.upgradeOf`);
     skill.choice = r.choice === undefined ? undefined : S.str(r.choice, `${p}.choice`);
     skill.inherits = r.inherits === undefined ? undefined : S.arr(r.inherits, `${p}.inherits`).map((f, i) => S.str(f, `${p}.inherits[${i}]`));
+    skill.mastery = S.bool(r.mastery, `${p}.mastery`) || undefined;
     skill.inheritBonus = r.inheritBonus === undefined ? undefined : Object.fromEntries(entries(S.obj(r.inheritBonus, `${p}.inheritBonus`)).map(([f, v]) => [f, S.num(v, `${p}.inheritBonus.${f}`)]));
-    if (skill.higherRanks) for (const h of skill.higherRanks) Object.assign(h, { requires: skill.requires, upgradeOf: skill.upgradeOf, choice: skill.choice, inherits: skill.inherits, inheritBonus: skill.inheritBonus });
+    if (skill.higherRanks) for (const h of skill.higherRanks) Object.assign(h, { requires: skill.requires, upgradeOf: skill.upgradeOf, choice: skill.choice, inherits: skill.inherits, inheritBonus: skill.inheritBonus, mastery: skill.mastery });
     skills[id] = skill;
   }
 

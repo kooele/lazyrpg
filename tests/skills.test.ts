@@ -575,18 +575,18 @@ describe('Vanguard', () => {
     }
   });
 
-  it('Charge (Mastery): an upgrade of Charge (a pick-one choice with Blitz); cooldown 2, then 1; rank 3 replaces the basic attack', () => {
+  it('Charge (Mastery): a mastery upgrade of Charge (a pick-one choice with Blitz); 1-turn cooldown; rank 2 replaces the basic attack', () => {
     const ranks = [SKILLS.charge_mastery, ...SKILLS.charge_mastery.higherRanks!];
-    expect(ranks.map((r) => [r.cooldown, !!r.replacesBasicAttack, r.mana, r.hits![0].pAtk])).toEqual([[2, false, 20, 0.6], [1, false, 20, 0.6], [1, true, 20, 0.6]]);
-    expect(SKILLS.charge_mastery).toMatchObject({ upgradeOf: 'charge', choice: 'charge_upgrade' });
+    expect(ranks.map((r) => [r.cooldown, !!r.replacesBasicAttack, r.mana, r.hits![0].pAtk])).toEqual([[1, false, 20, 0.6], [1, true, 20, 0.6]]);
+    expect(SKILLS.charge_mastery).toMatchObject({ upgradeOf: 'charge', choice: 'charge_upgrade', mastery: true, maxRank: 2 });
     expect(SKILLS.blitz.choice).toBe('charge_upgrade');
   });
 
-  describe('Charge (Mastery) rank 3: the basic attack is a Charge while there is mana for it', () => {
-    // Until ranks are tracked in battle, lend rank 3 to the skill.
-    const withRank3 = (fn: () => void) => {
+  describe('Charge (Mastery) rank 2: the basic attack is a Charge while there is mana for it', () => {
+    // Until ranks are tracked in battle, lend rank 2 to the skill.
+    const withRank2 = (fn: () => void) => {
       const rank1 = SKILLS.charge_mastery;
-      SKILLS.charge_mastery = SKILLS.charge_mastery.higherRanks![1];
+      SKILLS.charge_mastery = SKILLS.charge_mastery.higherRanks![0];
       try {
         fn();
       } finally {
@@ -594,7 +594,7 @@ describe('Vanguard', () => {
       }
     };
 
-    it('dashes in and strikes like Charge, for its mana, ending the turn like a basic attack', () => withRank3(() => {
+    it('dashes in and strikes like Charge, for its mana, ending the turn like a basic attack', () => withRank2(() => {
       const { battle, units: [v, e] } = setup([
         { c: hero('sword_shield', ['charge', 'charge_mastery'], 'V'), team: 'player', at: { x: 1, y: 3 } },
         { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
@@ -609,7 +609,7 @@ describe('Vanguard', () => {
       expect(v.cooldowns.charge ?? 0).toBe(0); // Charge itself is still ready
     }));
 
-    it('without the mana it is the regular basic attack', () => withRank3(() => {
+    it('without the mana it is the regular basic attack', () => withRank2(() => {
       const { battle, units: [v, e] } = setup([
         { c: hero('sword_shield', ['charge', 'charge_mastery'], 'V'), team: 'player', at: { x: 1, y: 3 } },
         { c: hero(), team: 'enemy', at: { x: 2, y: 3 } },
@@ -621,7 +621,7 @@ describe('Vanguard', () => {
       expect(v.mp).toBe(19);
     }));
 
-    it('In the Zone makes the charges free', () => withRank3(() => {
+    it('In the Zone makes the charges free', () => withRank2(() => {
       const { battle, units: [v, a] } = setup([
         { c: hero('sword_shield', ['charge', 'charge_mastery', 'in_the_zone'], 'V', 6), team: 'player', at: { x: 1, y: 3 } },
         { c: hero('sword_shield', [], 'A'), team: 'enemy', at: { x: 4, y: 3 } },
@@ -637,7 +637,7 @@ describe('Vanguard', () => {
       expect(v.mp).toBe(mp - 20);
     }));
 
-    it('Overwatch watches as far as the charge reaches, then charges whoever steps in and engages it', () => withRank3(() => {
+    it('Overwatch watches as far as the charge reaches, then charges whoever steps in and engages it', () => withRank2(() => {
       const watch = (mana?: number) => {
         const { battle, units: [v, e] } = setup([
           { c: hero('sword_shield', ['charge', 'charge_mastery'], 'V'), team: 'player', at: { x: 1, y: 3 } },

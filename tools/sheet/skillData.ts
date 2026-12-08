@@ -64,7 +64,7 @@ function skillRow(c: GameContent, cls: string, tree: string, level: string | num
   const k = cols(s);
   const requires = Object.entries(s.requires ?? {}).map(([id, req]) => requirementText(c.skills, id, req)).join(', ');
   return [s.id, cls, tree, level, s.name, rank, requires, s.upgradeOf ? c.skills[s.upgradeOf].name : '', s.choice ?? '',
-    s.description, skillEffect(s), tagNames(s).join(', '), statusApplied(s), k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], hitPct(s, 'pAtk'), hitPct(s, 'mAtk'), k[8]];
+    s.description, skillEffect(s), [...(s.mastery ? ['Mastery'] : []), ...tagNames(s)].join(', '), statusApplied(s), k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], hitPct(s, 'pAtk'), hitPct(s, 'mAtk'), k[8]];
 }
 
 /** Rank 2+ rows: the id, the rank and Power Factor, plus only the editable cells that differ from the rank before. */

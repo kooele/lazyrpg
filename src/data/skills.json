@@ -19,7 +19,8 @@
     "upgradeOf": "Skill-tree skills: the skill this one replaces once learned (Double Strike II: \"double_strike\"). Same tree. Needs that skill at max rank, unless \"requires\" names it with a lower rank. Several upgrades of one skill must share a \"choice\".",
     "inherits": "Upgrades: fields taken from the skill they replace, at the rank it was learned to (Blitz: [\"rangeScale\", \"hits\"] from Charge).",
     "inheritBonus": "Upgrades: added to an inherited number (Blitz: { \"mana\": 20 } costs Charge's mana + 20). Each key must be in \"inherits\".",
-    "replacesBasicAttack": "The basic attack becomes this skill while the user has its mana (Charge (Mastery) rank 3). It keeps the basic attack's AP and cooldown, so In the Zone and Overwatch use it too; without the mana it is the regular basic attack.",
+    "replacesBasicAttack": "The basic attack becomes this skill while the user has its mana (Charge (Mastery) rank 2). It keeps the basic attack's AP and cooldown, so In the Zone and Overwatch use it too; without the mana it is the regular basic attack.",
+    "mastery": "A mastery skill (named \"<Skill> (Mastery)\"): an upgrade that replaces its skill. A character can learn only one mastery.",
     "followUp": "After the first strike, break away for free and charge this many more enemies, one after another (Blitz). Needs \"charge\".",
     "choice": "Skill-tree skills: skills with the same choice name exclude each other (only one can be learned). Any name; at least two skills share it.",
     "modes": "A weapon basic attack with switchable modes (the Bow): list of skill ids, the first is the default. The unit's current mode decides which one is used; Switch Mode cycles them. Overwatch and 'weapon' skills follow the current mode.",
@@ -399,13 +400,13 @@
       "ranks": [{ "followUp": 2 }, { "followUp": 3 }]
     },
     "charge_mastery": {
-      "name": "Charge (Mastery)", "description": "Dash next to an enemy and strike it. It replaces Charge and comes back sooner, and at the last rank your basic attack becomes a Charge while you have the mana for it.",
+      "name": "Charge (Mastery)", "description": "Dash next to an enemy and strike it. It replaces Charge and comes back sooner, and at rank 2 your basic attack becomes a Charge while you have the mana for it.",
       "tags": ["weapon", "physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "cooldown": 2, "ap": 1, "mana": 20, "level": 5,
-      "charge": true,
+      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "cooldown": 1, "ap": 1, "mana": 20, "level": 5,
+      "charge": true, "mastery": true,
       "upgradeOf": "charge", "requires": { "charge": 1 }, "choice": "charge_upgrade",
       "inherits": ["rangeScale", "hits", "mana"],
-      "ranks": [{ "cooldown": 1 }, { "replacesBasicAttack": true }]
+      "ranks": [{ "replacesBasicAttack": true }]
     },
     "heroic_leap": {
       "name": "Heroic Leap", "description": "Leap to a tile and slam down, striking everyone around where you land. Each unit hit hardens your guard.",

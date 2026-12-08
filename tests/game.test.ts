@@ -138,6 +138,7 @@ describe('stats and content files', () => {
       // Blitz costs Charge's mana + 20 at every rank of its own.
       expect([SKILLS.blitz, ...SKILLS.blitz.higherRanks!].map((r) => r.mana)).toEqual([40, 40, 40]);
       expect(() => parseContent(withSkills({ blitz: { inheritBonus: { cooldown: 1 } } }), equipmentJson)).toThrow(/inheritBonus.cooldown.*list "cooldown" in "inherits"/);
+      expect(() => parseContent(withSkills({ engage: { mastery: true } }), equipmentJson)).toThrow(/engage.mastery.*goes with "upgradeOf"/);
       expect(SKILLS.blitz.upgradeOf).toBe('charge');
       expect(prerequisites(SKILLS, SKILLS.blitz)).toEqual({ charge: 1 });
       expect(() => parseContent(withSkills({ blitz: { inherits: ['heal'] } }), equipmentJson)).toThrow(/inherits/);
