@@ -161,7 +161,9 @@ describe('stats and content files', () => {
         double_strike_ii: { ...skillsJson.skills.double_strike, name: 'Double Strike II', level: 10, upgradeOf: 'double_strike' },
       }, (ts) => tree(ts, 'weapon_master').skills.push('double_strike_ii')), equipmentJson);
       expect(prerequisites(ok.skills, ok.skills.blitz)).toEqual({ engage: 1, charge: 2 });
-      expect(prerequisites(ok.skills, ok.skills.double_strike_ii)).toEqual({ double_strike: 3 });
+      expect(prerequisites(ok.skills, ok.skills.double_strike_ii)).toEqual({ double_strike: 1 }); // an upgrade needs any rank
+      const atMax = parseContent(withSkills({ double_strike_ii: { ...skillsJson.skills.double_strike, name: 'Double Strike II', level: 10, upgradeOf: 'double_strike', requires: { double_strike: 'max' } } }, (ts) => tree(ts, 'weapon_master').skills.push('double_strike_ii')), equipmentJson);
+      expect(prerequisites(atMax.skills, atMax.skills.double_strike_ii)).toEqual({ double_strike: 3 }); // unless it asks for more
       expect(() => parseContent(withSkills({ blitz: { requires: { engage: 2 } } }), equipmentJson)).toThrow(/blitz.requires.engage.*asks for rank 2, but "engage" has 1/);
       expect(() => parseContent(withSkills({ blitz: { requires: { fireball: 1 } } }), equipmentJson)).not.toThrow();
       expect(() => parseContent(withSkills({ blitz: { requires: { overwatch: 1 } } }), equipmentJson)).toThrow(/not a skill-tree skill/);

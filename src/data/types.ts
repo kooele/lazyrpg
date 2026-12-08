@@ -394,7 +394,7 @@ export interface SkillDef {
   higherRanks?: SkillDef[];
   /** Skill-tree skills needed first: skill id → rank (a number, or 'max'; see requiredRank in content.ts). */
   requires?: Record<string, number | 'max'>;
-  /** The skill this upgrade replaces once learned (Double Strike II → Double Strike). Implies requiring it at max rank. */
+  /** The skill this upgrade replaces once learned (Double Strike II → Double Strike). Implies requiring it at any rank (rank 1). */
   upgradeOf?: string;
   /** Upgrades: fields taken from the skill they replace, at its rank (Blitz uses Charge's rangeScale and hits). */
   inherits?: string[];

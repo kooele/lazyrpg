@@ -99,10 +99,10 @@ export function requiredRank(skills: Record<string, SkillDef>, id: string, req: 
   return req === 'max' ? skills[id].maxRank : req;
 }
 
-/** Everything a tree skill needs first: its `requires`, plus the skill it upgrades at max rank unless `requires` names it. */
+/** Everything a tree skill needs first: its `requires`, plus the skill it upgrades at any rank (rank 1) unless `requires` names it. */
 export function prerequisites(skills: Record<string, SkillDef>, s: SkillDef): Record<string, number> {
   const out: Record<string, number> = {};
-  if (s.upgradeOf) out[s.upgradeOf] = skills[s.upgradeOf].maxRank;
+  if (s.upgradeOf) out[s.upgradeOf] = 1; // any rank of the skill it replaces
   for (const [id, req] of Object.entries(s.requires ?? {})) out[id] = requiredRank(skills, id, req);
   return out;
 }

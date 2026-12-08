@@ -237,12 +237,12 @@ describe('Stealth rules', () => {
 });
 
 describe('Arcanist', () => {
-  it('Arcane Bolt ranks: +25% M.Atk and +10 mana each; Arcane Bolt (Mastery) is a one-rank mastery that needs it at max rank', () => {
+  it('Arcane Bolt ranks: +25% M.Atk and +10 mana each; Arcane Bolt (Mastery) is a one-rank mastery, learnable at any Arcane Bolt rank', () => {
     expect([SKILLS.arcane_bolt, ...SKILLS.arcane_bolt.higherRanks!].map((r) => [r.hits![0].mAtk, r.mana])).toEqual([[1, 30], [1.25, 40], [1.5, 50]]);
     const m = SKILLS.arcane_bolt_mastery;
     expect(m).toMatchObject({ name: 'Arcane Bolt (Mastery)', upgradeOf: 'arcane_bolt', mastery: true, replacesBasicAttack: true, maxRank: 1, mana: 30 });
     expect(m.hits).toEqual(SKILLS.arcane_bolt.hits);
-    expect(prerequisites(SKILLS, m)).toEqual({ arcane_bolt: 3 });
+    expect(prerequisites(SKILLS, m)).toEqual({ arcane_bolt: 1 });
   });
 
   it('Arcane Bolt (Mastery): the basic attack is an Arcane Bolt while there is mana for it, Overwatch included', () => {
