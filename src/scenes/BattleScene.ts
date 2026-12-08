@@ -1530,7 +1530,7 @@ export class BattleScene extends Phaser.Scene {
       : this.action.target === 'line' ? `${c} a tile to thrust toward`
         : this.action.target === 'self' ? `${c} inside the box to use it`
           : this.action.push ? `${c} a target, then the direction to push it`
-            : this.action.followUp ? `${c} a target, then a second one` : `${c} a tile in the box`;
+            : this.action.followUp ? `${c} a target, then a second one${this.action.followUp > 1 ? ' (later ones go for the nearest)' : ''}` : `${c} a tile in the box`;
     const then = this.plan ? '; the unit makes the planned move first' : '';
     const confirm = usingTouch() ? ', then tap it again to confirm' : '';
     this.showInfo(`${this.battle.skillFor(u, this.action).name}: ${how}${confirm}${then} (${this.backHint('cancel')}).`);
@@ -1993,7 +1993,7 @@ export class BattleScene extends Phaser.Scene {
       const fires = b.areaTiles(u, s, tile, from).filter((p) => b.zonesAt(p).some((z) => z.element === 'fire')).length;
       if (fires) lines.push(`→ Fans the Flames on ${fires} Fire Tile${fires === 1 ? '' : 's'}`);
     }
-    if (s.followUp) lines.push('→ Then Break Away and Dash at a Second Enemy');
+    if (s.followUp) lines.push(s.followUp === 1 ? '→ Then Break Away and Dash at a Second Enemy' : `→ Then Break Away and Dash at ${s.followUp} More Enemies`);
     if (s.selfStatusPerUnitHit) {
       const n = targets.filter((t) => t !== u).length;
       const pct = Math.round((STATUSES[s.selfStatusPerUnitHit.status].statPct?.defense ?? 0) * 100 * n);

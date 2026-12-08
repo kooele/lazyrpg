@@ -2,7 +2,7 @@
 import { CONTENT, STATUSES, hasTag, skillEffect, tagNames, type GameContent } from '../../src/data/content';
 import type { SkillDef } from '../../src/data/types';
 
-/** Skill Data columns, in order. The editable ones are read back by import.sim.ts; the rest are generated. */
+/** Skill Data columns, in order. The sheet is a reference; import.sim.ts reads some columns back only when asked to. */
 export const SKILL_DATA_COLUMNS = ['Skill ID', 'Class', 'Tree', 'Level Unlock', 'Skill', 'Rank', 'Requires', 'Upgrade Of', 'Choice', 'Effect', 'Power Factor', 'Tags', 'Status Applied', 'Target', 'Affects', 'Range', 'Min Range', 'AP Cost', 'Mana Cost', 'Cooldown', 'Knockback', 'P.Atk %', 'M.Atk %', 'Line of Sight'] as const;
 export const SKILL_DATA_GENERATED = ['Class', 'Power Factor', 'Tags', 'Status Applied', 'Target', 'Affects', 'Line of Sight'];
 
@@ -38,7 +38,9 @@ function target(s: SkillDef): string {
 function range(s: SkillDef): string | number {
   if (s.target === 'passive') return '—';
   if (s.target === 'self') return s.aoeRadius ? `Self (${s.aoeRadius} radius)` : 'Self';
-  if (s.target === 'move' || hasTag(s, 'movement') || (s.charge && hasTag(s, 'leap'))) return 'Movement';
+  if (s.target === 'move' || hasTag(s, 'movement') || (s.charge && (hasTag(s, 'leap') || s.rangeScale !== undefined))) {
+    return s.rangeScale !== undefined ? `${Math.round(s.rangeScale * 100)}% Movement` : 'Movement';
+  }
   if (s.weaponRange !== undefined || s.basicAttack !== undefined || s.target === 'cone') return 'Weapon';
   return s.range;
 }
@@ -88,7 +90,7 @@ function rankRows(c: GameContent, cls: string, tree: string, s: SkillDef): unkno
 /** The Skill Data tab: tree skills (with a row per extra rank), passives, weapon skills and basic abilities. */
 export function skillDataRows(c: GameContent = CONTENT): unknown[][] {
   const SKILLS = c.skills;
-  const sd: unknown[][] = [['Edit the white columns, then download this tab as CSV and run: npm run sheet:import -- <file>. Grey columns are generated (edit them in skills.json). Rank 2+ rows list only what changes from the rank before. Requires: skill names with a rank, e.g. "Engage 2, Charge, Double Strike Max". Rows with the same Choice are a pick-one choice.'], [...SKILL_DATA_COLUMNS]];
+  const sd: unknown[][] = [['Reference only: generated from skills.json, which is the source. Edits here don\'t change the game and are overwritten on the next export. Rank 2+ rows list only what changes from the rank before. Requires: skill names with a rank, e.g. "Charge", "Engage 2", "Double Strike Max". Rows with the same Choice are a pick-one choice.'], [...SKILL_DATA_COLUMNS]];
   for (const tab of [...c.skillTabs].sort((a, b) => (a.id === 'warrior' ? -1 : b.id === 'warrior' ? 1 : 0))) {
     for (const tree of c.skillTrees.filter((t) => t.tab === tab.id)) {
       const skills = tree.skills.map((id) => SKILLS[id]).sort((a, b) => (a.level ?? 1) - (b.level ?? 1));

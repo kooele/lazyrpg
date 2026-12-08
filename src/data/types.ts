@@ -396,6 +396,8 @@ export interface SkillDef {
   requires?: Record<string, number | 'max'>;
   /** The skill this upgrade replaces once learned (Double Strike II → Double Strike). Implies requiring it at max rank. */
   upgradeOf?: string;
+  /** Upgrades: fields taken from the skill they replace, at its rank (Blitz uses Charge's rangeScale and hits). */
+  inherits?: string[];
   /** Skills sharing a choice name exclude each other: only one of them can be learned. */
   choice?: string;
   /** Hit with the user's weapon basic attack this many times (in place of `hits`). */
@@ -468,8 +470,8 @@ export interface SkillDef {
   spreadFire?: number;
   /** After hitting the target, push it this many tiles in a direction the user picks (Sonic Boom). */
   push?: number;
-  /** After the first strike, break away for free and charge a second target within `range` of where you landed (Blitz). */
-  followUp?: boolean;
+  /** After the first strike, break away for free and charge this many more targets, one after another, each within range of where you landed (Blitz). */
+  followUp?: number;
   /** Only on an engaged target (engaged with someone else), from one of the 3 tiles behind it (Backstab). */
   backstab?: boolean;
   /** Extra Physical Penetration % on this skill's hits, combined multiplicatively with the user's own. */

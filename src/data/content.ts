@@ -81,7 +81,17 @@ const entries = (o: Record<string, unknown>) => Object.entries(o).filter(([k]) =
 // ---- parsing ---------------------------------------------------------------------------
 
 /** skills.json fields that only skill-tree skills have (they can't change between ranks). */
-const TREE_FIELDS = ['requires', 'upgradeOf', 'choice'] as const;
+const TREE_FIELDS = ['requires', 'upgradeOf', 'choice', 'inherits'] as const;
+
+/** Fields an upgrade can't take from the skill it replaces (they say what the skill is, not what it does). */
+const NOT_INHERITED = ['id', 'name', 'description', 'level', 'maxRank', 'higherRanks', 'modes', ...TREE_FIELDS];
+
+/** Sets the fields `upgrade` inherits (its `inherits` list) from `orig`, the skill it replaces at the rank to use. */
+export function inheritFrom(upgrade: SkillDef, orig: SkillDef): SkillDef {
+  const u = upgrade as unknown as Record<string, unknown>;
+  for (const f of upgrade.inherits ?? []) u[f] = (orig as unknown as Record<string, unknown>)[f];
+  return upgrade;
+}
 
 /** The rank `req` asks of skill `id` ('max' = all its ranks). */
 export function requiredRank(skills: Record<string, SkillDef>, id: string, req: number | 'max'): number {
@@ -126,6 +136,13 @@ function checkTreeLinks(skills: Record<string, SkillDef>, trees: SkillTreeDef[])
       (upgrades[s.upgradeOf] ??= []).push(s.id);
     }
     if (s.choice !== undefined) (choices[s.choice] ??= []).push(s.id);
+    if (s.inherits) {
+      if (!s.upgradeOf) fail('skills.json', `${p}.inherits`, 'goes with "upgradeOf" (it takes fields from the skill it upgrades)');
+      s.inherits.forEach((f, i) => {
+        if (NOT_INHERITED.includes(f)) fail('skills.json', `${p}.inherits[${i}]`, `"${f}" can't be inherited`);
+        if ((skills[s.upgradeOf!] as unknown as Record<string, unknown>)[f] === undefined) fail('skills.json', `${p}.inherits[${i}]`, `"${s.upgradeOf}" has no "${f}" to inherit`);
+      });
+    }
   }
   for (const [name, ids] of Object.entries(choices)) {
     if (ids.length < 2) fail('skills.json', `skills.${ids[0]}.choice`, `"${name}" needs at least two skills (it is a pick-one choice)`);
@@ -306,7 +323,8 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     }));
     skill.upgradeOf = r.upgradeOf === undefined ? undefined : S.str(r.upgradeOf, `${p}.upgradeOf`);
     skill.choice = r.choice === undefined ? undefined : S.str(r.choice, `${p}.choice`);
-    if (skill.higherRanks) for (const h of skill.higherRanks) Object.assign(h, { requires: skill.requires, upgradeOf: skill.upgradeOf, choice: skill.choice });
+    skill.inherits = r.inherits === undefined ? undefined : S.arr(r.inherits, `${p}.inherits`).map((f, i) => S.str(f, `${p}.inherits[${i}]`));
+    if (skill.higherRanks) for (const h of skill.higherRanks) Object.assign(h, { requires: skill.requires, upgradeOf: skill.upgradeOf, choice: skill.choice, inherits: skill.inherits });
     skills[id] = skill;
   }
 
@@ -393,7 +411,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       shiftStatus: r.shiftStatus === undefined ? undefined : shiftList(r.shiftStatus, `${p}.shiftStatus`),
       spreadFire: S.optNum(r.spreadFire, `${p}.spreadFire`),
       push: S.optNum(r.push, `${p}.push`),
-      followUp: S.bool(r.followUp, `${p}.followUp`) || undefined,
+      followUp: r.followUp === undefined ? undefined : (Number.isInteger(r.followUp) && (r.followUp as number) >= 1 ? r.followUp as number : fail('skills.json', `${p}.followUp`, 'must be how many more targets to charge (1 or more)')),
       backstab: S.bool(r.backstab, `${p}.backstab`) || undefined,
       pPenPct: S.optNum(r.pPenPct, `${p}.pPenPct`),
       pierce: S.optNum(r.pierce, `${p}.pierce`),
@@ -498,6 +516,9 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     });
   }
   checkTreeLinks(skills, skillTrees);
+  // Upgrades that use fields of the skill they replace (Blitz: Charge's range and damage). The game has no ranks yet,
+  // so they take the original's rank 1; inheritFrom gives any other rank.
+  for (const s of Object.values(skills)) if (s.inherits) for (const d of [s, ...(s.higherRanks ?? [])]) inheritFrom(d, skills[s.upgradeOf!]);
 
   const basicSkills = S.arr(root.basicSkills ?? [], 'basicSkills').map((sid, i) => {
     const id = S.str(sid, `basicSkills[${i}]`);
@@ -763,7 +784,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.spreadFire) parts.push(`Fire tiles hit spread ${tiles(s.spreadFire)} (same duration)`);
   if (s.knockback) parts.push(`Knockback ${tiles(s.knockback)}`);
   if (s.push) parts.push(`Push ${tiles(s.push)} in a direction you pick`);
-  if (s.followUp) parts.push(`Then break away for free and charge another enemy within ${tiles(s.range)} for the same`);
+  if (s.followUp) parts.push(`Then break away for free and charge ${s.followUp === 1 ? 'another enemy' : `${s.followUp} more enemies, one after another,`} within ${s.rangeScale !== undefined ? 'the same range' : tiles(s.range)} for the same`);
   if (s.backstab) parts.push('Only on an engaged enemy, from one of the 3 tiles behind it');
   if (s.bounce) parts.push(`Bounces to the nearest other enemy within ${tiles(s.bounce.range)}, ${pct(s.bounce.falloff)} less damage each bounce (${bounceScales(s.bounce.falloff).map(pct).join(', ')})`);
   if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");

@@ -17,6 +17,8 @@
     "ranks": "Skill-tree skills: rank 2, 3, ... as a list of what each changes, applied over the rank before ([{ \"range\": 4 }, { \"range\": 5, \"knockback\": 1 }] = 3 ranks). A field listed replaces that field whole (list all of \"hits\"). Leave it out for a one-rank skill. Each rank costs a skill point.",
     "requires": "Skill-tree skills: other tree skills needed first, skill id -> rank (a number, or \"max\"): { \"engage\": 2 }. Leave it out when the level is all it needs.",
     "upgradeOf": "Skill-tree skills: the skill this one replaces once learned (Double Strike II: \"double_strike\"). Same tree. Needs that skill at max rank, unless \"requires\" names it with a lower rank. Several upgrades of one skill must share a \"choice\".",
+    "inherits": "Upgrades: fields taken from the skill they replace, at the rank it was learned to (Blitz: [\"rangeScale\", \"hits\"] from Charge).",
+    "followUp": "After the first strike, break away for free and charge this many more enemies, one after another (Blitz). Needs \"charge\".",
     "choice": "Skill-tree skills: skills with the same choice name exclude each other (only one can be learned). Any name; at least two skills share it.",
     "modes": "A weapon basic attack with switchable modes (the Bow): list of skill ids, the first is the default. The unit's current mode decides which one is used; Switch Mode cycles them. Overwatch and 'weapon' skills follow the current mode.",
     "modeName": "Short name of a mode skill (Direct, Indirect, Melee)",
@@ -375,8 +377,9 @@
     "charge": {
       "name": "Charge", "description": "Dash next to an enemy and strike it.",
       "tags": ["movement", "weapon", "physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30,
-      "hits": [{ "pAtk": 0.6 }], "charge": true
+      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 0.75, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30,
+      "hits": [{ "pAtk": 0.6 }], "charge": true,
+      "ranks": [{ "rangeScale": 1, "hits": [{ "pAtk": 0.8 }] }, { "rangeScale": 1.25, "hits": [{ "pAtk": 1 }] }]
     },
     "tough_it_out": {
       "name": "Tough It Out", "description": "Grit your teeth: gain a shield and shrug off every debuff until your next turn.",
@@ -385,10 +388,12 @@
       "shield": { "maxHpPct": 0.1, "missingHpPct": 0.1, "turns": 1 }, "applyStatus": [{ "status": "unyielding", "turns": 1 }]
     },
     "blitz": {
-      "name": "Blitz", "description": "Dash in and strike an enemy, then break away for free and dash at another one. No second strike if no other enemy can be reached.",
+      "name": "Blitz", "description": "Dash in and strike an enemy, then break away for free and dash at the next one, with Charge's reach and force. It stops when no other enemy can be reached.",
       "tags": ["weapon", "physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "mana": 40, "level": 5,
-      "hits": [{ "pAtk": 1 }], "charge": true, "followUp": true
+      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "cooldown": 3, "mana": 40, "level": 5,
+      "charge": true, "followUp": 1,
+      "upgradeOf": "charge", "requires": { "charge": 1 }, "inherits": ["rangeScale", "hits"],
+      "ranks": [{ "followUp": 2 }, { "followUp": 3 }]
     },
     "heroic_leap": {
       "name": "Heroic Leap", "description": "Leap to a tile and slam down, striking everyone around where you land. Each unit hit hardens your guard.",
@@ -482,7 +487,8 @@
       "name": "Double Strike", "description": "Hit an enemy with your basic attack twice, the second time at half strength.",
       "tags": ["weapon"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 20,
-      "basicAttack": 2, "basicAttackDamage": [1, 0.5]
+      "basicAttack": 2, "basicAttackDamage": [1, 0.5],
+      "ranks": [{ "basicAttackDamage": [1, 0.75], "cooldown": 2 }, { "basicAttackDamage": [1, 1], "cooldown": 1 }]
     },
     "execute": {
       "name": "Execute", "description": "Hit an enemy with your basic attack, dealing more damage the more Health it has lost.",

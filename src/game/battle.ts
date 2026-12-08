@@ -2545,19 +2545,23 @@ export class Battle {
       }
     }
 
-    // Blitz: break away for free, then charge a second enemy within range of where the first strike landed.
+    // Blitz: break away for free, then charge the next enemy within range of where the last strike landed, as many
+    // times as it has follow-ups (the player picks the first; later ones go for the nearest). Each enemy once.
     if (used.followUp && u.alive) {
-      const first = targets[0];
-      const opp = this.opponentOf(u);
-      if (opp) {
-        this.breakEngagement(u);
-        events.push({ type: 'disengage', source: u.uid, target: opp.uid, reason: 'escaped' });
-      }
-      const next = this.followUpTarget(u, skill, first, aim2);
-      if (next) {
+      const struck: Unit[] = targets.slice(0, 1);
+      for (let n = 0; n < used.followUp && u.alive; n++) {
+        const opp = this.opponentOf(u);
+        if (opp) {
+          this.breakEngagement(u);
+          events.push({ type: 'disengage', source: u.uid, target: opp.uid, reason: 'escaped' });
+        }
+        const next = this.followUpTarget(u, skill, struck, n === 0 ? aim2 : undefined);
+        if (!next) break;
         const short = this.chargeTo(u, skill, next, events);
         const t2 = this.unitAt(next.x, next.y);
-        if (u.alive && t2 && (!short || dist(u, t2) <= 1.5 + EPS)) this.strike(u, skill, used, [t2], events);
+        if (!u.alive || !t2 || (short && dist(u, t2) > 1.5 + EPS)) break;
+        this.strike(u, skill, used, [t2], events);
+        struck.push(t2);
       }
     }
 
@@ -2639,8 +2643,8 @@ export class Battle {
    * Blitz's second target: the enemy on `aim2` if it can still be reached from where the user stands, else the
    * nearest one that can (never `first`). Null if there's none.
    */
-  private followUpTarget(u: Unit, skill: SkillDef, first: Unit | undefined, aim2?: Point): Point | null {
-    const options = this.followUpTargets(u, skill, first);
+  private followUpTarget(u: Unit, skill: SkillDef, struck: Unit[], aim2?: Point): Point | null {
+    const options = this.followUpTargets(u, skill, struck);
     if (aim2) {
       const pick = options.find((p) => p.x === aim2.x && p.y === aim2.y);
       if (pick) return pick;
@@ -2649,12 +2653,13 @@ export class Battle {
   }
 
   /**
-   * Enemies a follow-up (Blitz) could charge next from `from`: in range, visible, reachable, and not `first`.
+   * Enemies a follow-up (Blitz) could charge next from `from`: in range, visible, reachable, and not already struck.
    * Used for the player's second pick (with `from` = where the first charge lands).
    */
-  followUpTargets(u: Unit, skill: SkillDef, first: Unit | undefined, from: Point = u): Point[] {
+  followUpTargets(u: Unit, skill: SkillDef, struck: Unit | Unit[] | undefined, from: Point = u): Point[] {
     const range = this.skillRange(u, skill);
-    return this.living().filter((t) => t !== first && t.team !== u.team && !this.hiddenFrom(u, t)
+    const done = Array.isArray(struck) ? struck : struck ? [struck] : [];
+    return this.living().filter((t) => !done.includes(t) && t.team !== u.team && !this.hiddenFrom(u, t)
       && withinRange(dist(from, t), range) && this.chargePath(u, t, from, skill) !== null).map((t) => ({ x: t.x, y: t.y }));
   }
 

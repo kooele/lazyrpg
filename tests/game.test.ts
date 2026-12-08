@@ -130,6 +130,16 @@ describe('stats and content files', () => {
     };
     const tree = (ts: { id: string; skills: string[] }[], id: string) => ts.find((t) => t.id === id)!;
 
+    it('Double Strike and Charge ranks; Blitz upgrades Charge at any rank', () => {
+      const ds = [SKILLS.double_strike, ...SKILLS.double_strike.higherRanks!];
+      expect(ds.map((r) => [r.basicAttackDamage, r.cooldown])).toEqual([[[1, 0.5], 3], [[1, 0.75], 2], [[1, 1], 1]]);
+      const ch = [SKILLS.charge, ...SKILLS.charge.higherRanks!];
+      expect(ch.map((r) => [r.rangeScale, r.hits![0].pAtk])).toEqual([[0.75, 0.6], [1, 0.8], [1.25, 1]]);
+      expect(SKILLS.blitz.upgradeOf).toBe('charge');
+      expect(prerequisites(SKILLS, SKILLS.blitz)).toEqual({ charge: 1 });
+      expect(() => parseContent(withSkills({ blitz: { inherits: ['heal'] } }), equipmentJson)).toThrow(/inherits/);
+    });
+
     it('ranks list only what changes, each over the rank before', () => {
       const c = parseContent(withSkills({ charge: { ranks: [{ range: 4, mana: 25 }, { range: 5 }] } }), equipmentJson);
       const charge = c.skills.charge;
@@ -147,7 +157,7 @@ describe('stats and content files', () => {
         double_strike_ii: { ...skillsJson.skills.double_strike, name: 'Double Strike II', level: 10, upgradeOf: 'double_strike' },
       }, (ts) => tree(ts, 'weapon_master').skills.push('double_strike_ii')), equipmentJson);
       expect(prerequisites(ok.skills, ok.skills.blitz)).toEqual({ engage: 1, charge: 2 });
-      expect(prerequisites(ok.skills, ok.skills.double_strike_ii)).toEqual({ double_strike: 1 });
+      expect(prerequisites(ok.skills, ok.skills.double_strike_ii)).toEqual({ double_strike: 3 });
       expect(() => parseContent(withSkills({ blitz: { requires: { engage: 2 } } }), equipmentJson)).toThrow(/blitz.requires.engage.*asks for rank 2, but "engage" has 1/);
       expect(() => parseContent(withSkills({ blitz: { requires: { fireball: 1 } } }), equipmentJson)).not.toThrow();
       expect(() => parseContent(withSkills({ blitz: { requires: { overwatch: 1 } } }), equipmentJson)).toThrow(/not a skill-tree skill/);
@@ -302,7 +312,7 @@ describe('ranges, lines and tags', () => {
       { c: hero('staff', ['arcane_shift', 'charge']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('staff', ['freeze']), team: 'enemy', at: { x: 6, y: 1 } },
     ]);
-    expect(battle.skillRange(m, SKILLS.charge)).toBe(4);
+    expect(battle.skillRange(m, SKILLS.charge)).toBe(3); // rank 1: 75% of Movement 16 = 12, / 4 per tile
     expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(2);
     expect(battle.canTarget(m, SKILLS.arcane_shift, { x: 3, y: 2 })).toBe(true); // 2.24 rounds to 2
     expect(battle.canTarget(m, SKILLS.arcane_shift, { x: 3, y: 3 })).toBe(false); // 2.83 rounds to 3
@@ -311,7 +321,7 @@ describe('ranges, lines and tags', () => {
     battle.perform(e, 'freeze', { x: 1, y: 1 });
     battle.endPhase();
     expect(battle.stat(m, 'movement')).toBe(12);
-    expect(battle.skillRange(m, SKILLS.charge)).toBe(3); // 75% of 16 = 12, / 4 per tile
+    expect(battle.skillRange(m, SKILLS.charge)).toBe(2); // 75% of Movement 12 = 9, / 4 per tile, rounded down
     expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(2);
   });
 
@@ -651,10 +661,10 @@ describe('skills', () => {
   it('charge dashes next to an enemy within Movement and strikes for 60% P.Atk, 30 mana', () => {
     const { battle, units: [v, e] } = setup(openMap(), [
       { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero('bow'), team: 'enemy', at: { x: 5, y: 3 } },
+      { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
-    battle.perform(v, 'charge', { x: 5, y: 3 });
-    expect(Math.hypot(v.x - 5, v.y - 3)).toBeLessThanOrEqual(1.5);
+    battle.perform(v, 'charge', { x: 4, y: 3 });
+    expect(Math.hypot(v.x - 4, v.y - 3)).toBeLessThanOrEqual(1.5);
     expect(e.hp).toBe(500 - 60); // 60% P.Atk on Def 0
     expect(v.mp).toBe(v.stats.mana - 30);
     expect(v.acted).toBe(false); // 1 AP: the action AP is still there
@@ -689,7 +699,7 @@ describe('skills', () => {
     expect(pounce.events[0]).toMatchObject({ type: 'move', kind: 'leap', from: { x: 7, y: 3 }, to: { x: 4, y: 3 } });
 
     // The player's Charge works the same way.
-    const charge = watched(hero('sword_shield', ['charge']), 'charge');
+    const charge = watched(hero('sword_shield', ['charge']), 'charge', 6); // range 3
     expect(charge.shot).toBe(80); // Direct Shot: 80% of 100 P.Atk on Def 0
     expect(charge.struck).toBeGreaterThan(0);
 
@@ -702,14 +712,14 @@ describe('skills', () => {
     // An interrupting watch stops the charge short: no strike if it no longer reaches.
     const { battle, units: [archer, target, u] } = setup(openMap(12, 7), [
       { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero('sword_shield'), team: 'player', at: { x: 2, y: 3 } },
+      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 3 } },
       { c: hero('sword_shield', ['charge']), team: 'enemy', at: { x: 6, y: 3 } },
     ]);
     battle.perform(archer, 'overwatch', { x: 5, y: 3 });
     archer.overwatch!.interrupt = true; // no watch interrupts yet; the rules support it
     battle.endPhase();
-    battle.perform(u, 'charge', { x: 2, y: 3 });
-    expect(u).toMatchObject({ x: 5, y: 3 }); // stopped at its first step, short of (3,3)
+    battle.perform(u, 'charge', { x: 3, y: 3 });
+    expect(u).toMatchObject({ x: 5, y: 3 }); // stopped at its first step, short of (4,3)
     expect(target.hp).toBe(500);
     expect(u.cooldowns.charge).toBeGreaterThan(0); // the charge is still spent
   });
@@ -1361,12 +1371,12 @@ describe('progression and enemy behaviour', () => {
   });
 
   it('humans and tribal fighters weigh overwatch before charging through it; beasts and evil charge anyway', () => {
-    // A deadly watch (boosted archer at (1,3)) covers the route to the target at (3,3); the charger starts at (7,3).
+    // A deadly watch (boosted archer at (1,3)) covers the route to the target at (3,3); the charger starts at (6,3).
     const choice = (make: () => Character, watched: boolean) => {
       const { battle, units: [archer, , u] } = setup(openMap(12, 7), [
         { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
         { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 3 } },
-        { c: make(), team: 'enemy', at: { x: 7, y: 3 } },
+        { c: make(), team: 'enemy', at: { x: 6, y: 3 } },
       ]);
       if (watched) {
         battle.perform(archer, 'overwatch', { x: 5, y: 3 });
