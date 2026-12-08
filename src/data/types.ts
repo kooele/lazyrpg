@@ -388,6 +388,16 @@ export interface SkillDef {
   charge?: boolean;
   /** Skill-tree skills: the character level needed to learn it (1 = from the start). */
   level: number;
+  /** Skill-tree skills: how many ranks it has (1 + the `ranks` list in skills.json). Each rank costs a skill point. */
+  maxRank: number;
+  /** The skill at rank 2, 3, ... (index 0 = rank 2): `ranks[i]` from skills.json applied over the rank before. */
+  higherRanks?: SkillDef[];
+  /** Skill-tree skills needed first: skill id → rank (a number, or 'max'; see requiredRank in content.ts). */
+  requires?: Record<string, number | 'max'>;
+  /** The skill this upgrade replaces once learned (Double Strike II → Double Strike). Implies requiring it at max rank. */
+  upgradeOf?: string;
+  /** Skills sharing a choice name exclude each other: only one of them can be learned. */
+  choice?: string;
   /** Hit with the user's weapon basic attack this many times (in place of `hits`). */
   basicAttack?: number;
   /** For `basicAttack` skills: damage multiplier for each swing in order (Double Strike: [1, 0.5]). Missing = 1. */

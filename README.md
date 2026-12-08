@@ -160,6 +160,10 @@ Everything gameplay-related lives in plain JSON files in `src/data/`. Each file 
 
 Tooltips show a formula line generated from the numbers (e.g. "80% P.Atk, then 40% P.Atk + 100% Def"), so it stays correct even if a description is out of date.
 
+**Skill trees** (`skills.json`): a tree skill can also have **ranks** (`ranks`: what rank 2, 3, ... change), **prerequisites** (`requires`: other tree skills at a rank), be an **upgrade** that replaces another skill (`upgradeOf`), or be part of a pick-one **choice** (`choice`). The loader checks these (unknown skills, ranks a skill doesn't have, loops, upgrades in another tree). The game doesn't use them yet: they are data for the coming skill tree rework (`docs/plans/v0.4-skill-trees.md`).
+
+**The design sheet's Skill Data tab** can be edited and read back: `npm run sheet:export` writes the tabs' rows to `tools/sheet/out.json` (for pasting into the sheet), and `npm run sheet:import -- "<Skill Data.csv>"` applies the tab, downloaded as CSV, to `skills.json` (add `--dry-run` to only list the changes). Only the white columns are read: Tree, Level Unlock, Skill, Rank, Requires, Upgrade Of, Choice, Effect (the description), Range, Min Range, AP Cost, Mana Cost, Cooldown, Knockback, P.Atk % and M.Atk % (single-hit skills). A rank 2+ row lists only what changes from the rank before. A tree name that doesn't exist makes a new tree in the row's Class; a tree left empty is removed. New skills, statuses and other mechanics are added in `skills.json`. `skills.json` stays the source: import sheet edits before exporting again, or they are overwritten.
+
 ### Stats
 
 | Stat | Default | Meaning |
@@ -425,6 +429,8 @@ npm install
 npm run dev      # local dev server with hot reload
 npm test         # rules, save-file and AI tests (Vitest)
 npm run build    # type-check + production build into dist/
+npm run sheet:export                  # design sheet rows -> tools/sheet/out.json
+npm run sheet:import -- <file.csv>    # Skill Data tab (CSV) -> src/data/skills.json
 ```
 
 **Version** (shown on the main menu): `version.json` holds `major.minor.patch.build` (now 0.3.1.0). Each build adds the number of commits since `version.json` last changed to the build digit, so the next commits build as 0.3.1.1, 0.3.1.2 and so on; rebuilding the same commit gives the same version (`vite.config.ts`). Change `version.json` by hand only for a new release (e.g. 0.3.2.0), and the count starts again; editing it for anything else resets the build count. `package.json` keeps the first three parts, since npm only accepts three.

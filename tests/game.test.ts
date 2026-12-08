@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import skillsJson from '../src/data/skills.json';
 import equipmentJson from '../src/data/equipment.json';
-import { ARMORS, SKILLS, STATUSES, TREE_SKILLS, WEAPONS, maxBodyRank, modeWithTag, parseContent, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
+import { ARMORS, SKILLS, STATUSES, TREE_SKILLS, WEAPONS, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
 import enemiesJson from '../src/data/enemies.json';
 import { ENEMIES, parseEnemies } from '../src/data/enemies';
 import { classic } from './classic';
@@ -118,6 +118,51 @@ describe('stats and content files', () => {
     const badA = clone(equipmentJson) as Record<string, any>;
     badA.armors.leather.builtIn = true;
     expect(() => parseContent(skillsJson, badA)).toThrow(/armors.*exactly one "builtIn"/);
+  });
+
+  describe('skill ranks, prerequisites, upgrades and choices', () => {
+    /** skills.json with some skills changed (each a partial skill merged over the real one, or a whole new skill). */
+    const withSkills = (changes: Record<string, Record<string, unknown>>, trees?: (t: { id: string; skills: string[] }[]) => void) => {
+      const d = clone(skillsJson) as Record<string, any>;
+      for (const [id, c] of Object.entries(changes)) d.skills[id] = { ...(d.skills[id] ?? {}), ...c };
+      trees?.(d.skillTrees);
+      return d;
+    };
+    const tree = (ts: { id: string; skills: string[] }[], id: string) => ts.find((t) => t.id === id)!;
+
+    it('ranks list only what changes, each over the rank before', () => {
+      const c = parseContent(withSkills({ charge: { ranks: [{ range: 4, mana: 25 }, { range: 5 }] } }), equipmentJson);
+      const charge = c.skills.charge;
+      expect(charge.maxRank).toBe(3);
+      expect(charge.higherRanks!.map((s) => [s.range, s.mana])).toEqual([[4, 25], [5, 25]]);
+      expect(c.skills.kick.maxRank).toBe(1);
+      expect(() => parseContent(withSkills({ charge: { ranks: [{ level: 4 }] } }), equipmentJson)).toThrow(/charge.ranks\[0\].level.*can't change between ranks/);
+      expect(() => parseContent(withSkills({ charge: { ranks: [{ range: 'far' }] } }), equipmentJson)).toThrow(/charge.ranks\[0\].range/);
+    });
+
+    it('requires and upgradeOf name tree skills, at ranks they have, with no loops', () => {
+      const ok = parseContent(withSkills({
+        charge: { ranks: [{ range: 4 }] },
+        blitz: { requires: { engage: 1, charge: 'max' } },
+        double_strike_ii: { ...skillsJson.skills.double_strike, name: 'Double Strike II', level: 10, upgradeOf: 'double_strike' },
+      }, (ts) => tree(ts, 'weapon_master').skills.push('double_strike_ii')), equipmentJson);
+      expect(prerequisites(ok.skills, ok.skills.blitz)).toEqual({ engage: 1, charge: 2 });
+      expect(prerequisites(ok.skills, ok.skills.double_strike_ii)).toEqual({ double_strike: 1 });
+      expect(() => parseContent(withSkills({ blitz: { requires: { engage: 2 } } }), equipmentJson)).toThrow(/blitz.requires.engage.*asks for rank 2, but "engage" has 1/);
+      expect(() => parseContent(withSkills({ blitz: { requires: { fireball: 1 } } }), equipmentJson)).not.toThrow();
+      expect(() => parseContent(withSkills({ blitz: { requires: { overwatch: 1 } } }), equipmentJson)).toThrow(/not a skill-tree skill/);
+      expect(() => parseContent(withSkills({ blitz: { upgradeOf: 'kick' } }), equipmentJson)).toThrow(/blitz.upgradeOf.*same tree/);
+      expect(() => parseContent(withSkills({ engage: { requires: { blitz: 1 } }, blitz: { requires: { engage: 1 } } }), equipmentJson)).toThrow(/loops back to itself/);
+      expect(() => parseContent(withSkills({ fighting_spirit: { choice: 'x' } }), equipmentJson)).toThrow(/doesn't go with passives/);
+    });
+
+    it('a choice needs two or more skills, none needing another; several upgrades of a skill must be a choice', () => {
+      expect(() => parseContent(withSkills({ engage: { choice: 'opener' }, tough_it_out: { choice: 'opener' } }), equipmentJson)).not.toThrow();
+      expect(() => parseContent(withSkills({ engage: { choice: 'opener' } }), equipmentJson)).toThrow(/"opener" needs at least two skills/);
+      expect(() => parseContent(withSkills({ engage: { choice: 'opener' }, blitz: { choice: 'opener', requires: { engage: 1 } } }), equipmentJson)).toThrow(/same choice/);
+      expect(() => parseContent(withSkills({ execute: { upgradeOf: 'double_strike' }, power_strike: { upgradeOf: 'double_strike' } }), equipmentJson)).toThrow(/several upgrades/);
+      expect(() => parseContent(withSkills({ execute: { upgradeOf: 'double_strike', choice: 'ds' }, power_strike: { upgradeOf: 'double_strike', choice: 'ds' } }), equipmentJson)).not.toThrow();
+    });
   });
 
   it('every weapon grants defined skills; formulas are generated from the data', () => {
