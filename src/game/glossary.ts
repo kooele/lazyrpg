@@ -345,7 +345,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `An engaged unit has its back to the 3 tiles on the far side from its opponent: Backstab strikes from there.`);
   add('Battle', 'Overwatch',
     `Overwatch ends the turn and watches a 60° arc as far as your weapon reaches. The first enemy to move into it takes your basic attack and keeps moving.\n\n`
-    + `• Walking, Dash and running movement skills (Charge, Blitz) can be caught on any tile of the way, and so can a unit knocked back or pushed through the arc.\n• Leaps (Heroic Leap, Pounce, Dive, Infernal Leap) are shot at as they pass over the arc, but not stopped.\n• Teleports (Arcane Shift, Shadow Step, Flicker Strike) can't be caught.`);
+    + `• Walking, Dash and running movement skills (Charge, Blitz, Charge Mastery) can be caught on any tile of the way, and so can a unit knocked back or pushed through the arc.\n• Leaps (Heroic Leap, Pounce, Dive, Infernal Leap) are shot at as they pass over the arc, but not stopped.\n• Teleports (Arcane Shift, Shadow Step, Flicker Strike) can't be caught.`);
   add('Battle', 'Stealth',
     `A Stealthed unit can't be targeted directly or set off overwatch; area attacks still hit it. It stays hidden until it attacks.\n\n`
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`

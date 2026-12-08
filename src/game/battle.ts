@@ -39,6 +39,12 @@ export interface Overwatch {
   weapon?: boolean;
   /** Its shots are projectiles (a bow's Direct or Indirect mode): forest shelters the target. */
   projectile?: boolean;
+  /**
+   * The basic attack it fires is replaced (Charge Mastery rank 3): it charges at whoever steps in. Without the mana by
+   * then, it fires the regular basic attack, and only within `reach`.
+   */
+  charge?: boolean;
+  reach?: number;
 }
 
 /** Action points every unit gets each turn: one movement AP and one action AP. */
@@ -496,7 +502,8 @@ export class Battle {
 
   /** A skill's mana cost for `u` (see manaCost). */
   skillMana(u: Unit, skill: SkillDef): number {
-    return this.manaCost(u, skill.mana);
+    // A basic attack replaced by a charge (Charge Mastery rank 3) costs the charge's mana.
+    return this.manaCost(u, (this.basicAsReplaced(u, skill) ?? skill).mana);
   }
 
   /** The unit's tags ("evil"), from its enemy type. */
@@ -563,7 +570,25 @@ export class Battle {
 
   /** The weapon's basic attack (first weapon skill). */
   basicAttack(u: Unit): SkillDef {
-    return this.skillFor(u, this.rawBasic(u));
+    return this.resolveSkill(u, this.rawBasic(u));
+  }
+
+  /** The unit's skill that its basic attack becomes (Charge Mastery rank 3: replacesBasicAttack), if it has one. */
+  basicReplacer(u: Unit): SkillDef | undefined {
+    for (const id of this.skillIds(u)) if (SKILLS[id]?.replacesBasicAttack) return SKILLS[id];
+    return undefined;
+  }
+
+  /**
+   * The basic attack `s` (as listed) as `u` uses it when it has replacesBasicAttack (Charge Mastery rank 3): that
+   * skill's strike, mana and range, with the basic attack's id, AP and cooldown (so In the Zone makes it free). Null
+   * when `s` isn't the unit's basic attack, without such a skill, without the mana for it, or with the Hand Bow ready.
+   */
+  basicAsReplaced(u: Unit, s: SkillDef): SkillDef | null {
+    if (SKILLS[s.id] !== s || !this.isBasic(u, s) || this.weaponSwap(u)) return null;
+    const r = this.basicReplacer(u);
+    if (!r || u.mp < this.skillMana(u, r)) return null;
+    return { ...r, id: s.id, name: (r.upgradeOf && SKILLS[r.upgradeOf]?.name) || r.name, ap: s.ap, cooldown: s.cooldown, replacesBasicAttack: undefined };
   }
 
   /** The basic attack as listed (a bow's is its moded Basic Attack, whatever the mode). */
@@ -615,6 +640,11 @@ export class Battle {
    * and a 'weapon' self-centered area without its own radius reaches as far as the weapon.
    */
   skillFor(u: Unit, s: SkillDef): SkillDef {
+    return this.basicAsReplaced(u, s) ?? this.resolveSkill(u, s);
+  }
+
+  /** skillFor without a replaced basic attack: the weapon's own (basicAttack uses it). */
+  private resolveSkill(u: Unit, s: SkillDef): SkillDef {
     const areaFromWeapon = s.target === 'self' && hasTag(s, 'weapon') && s.aoeRadius === undefined;
     if (!s.modes && s.weaponRange === undefined && !s.basicAttack && !areaFromWeapon) return s;
     const mode = this.activeMode(u);
@@ -1461,6 +1491,18 @@ export class Battle {
       if (!w.overwatch.tiles.has(key(mover.x, mover.y)) || this.hiddenFrom(w, mover)) continue;
       if (w.overwatch.los && !this.clearLine(w, mover, w.overwatch.los, w)) continue;
       const ow = w.overwatch;
+      if (ow.charge) {
+        const c = this.basicAsReplaced(w, this.rawBasic(w));
+        if (c) {
+          w.overwatch = null;
+          events.push(...this.overwatchCharge(w, mover, c));
+          // Engaged, the mover can't walk on.
+          if (mover.engagedWith === w.uid) interrupted = true;
+          continue;
+        }
+        // Out of mana: the regular basic attack, which reaches less far (the watch waits if it can't reach).
+        if (!withinRange(dist(w, mover), ow.reach ?? 0)) continue;
+      }
       w.overwatch = null;
       for (const part of ow.hits) {
         if (!mover.alive) break;
@@ -1725,7 +1767,10 @@ export class Battle {
 
   /** A cone's reach: its own radius, or the skill's range (a 'weapon' cone reaches as far as the weapon). */
   coneRadius(u: Unit, skill: SkillDef): number {
-    return skill.cone?.radius ?? this.skillRange(u, skill);
+    const own = skill.cone?.radius ?? this.skillRange(u, skill);
+    // Overwatch firing a replaced basic attack (Charge Mastery rank 3) watches as far as the charge reaches.
+    const replaced = !skill.hits && this.basicAsReplaced(u, this.rawBasic(u));
+    return replaced ? Math.max(own, this.skillRange(u, replaced)) : own;
   }
 
   /** Who stands on `p` if `caster` were standing on `from` instead of its real tile. */
@@ -2398,8 +2443,9 @@ export class Battle {
    * (Blitz). Without it a push goes straight away from the user and a follow-up picks the nearest enemy it can reach.
    */
   perform(u: Unit, skillId: string, tile: Point, aim2?: Point): BattleEvent[] {
-    const skill = SKILLS[skillId];
-    if (!skill) throw new Error(`Unknown skill ${skillId}`);
+    if (!SKILLS[skillId]) throw new Error(`Unknown skill ${skillId}`);
+    // Charge Mastery rank 3: the basic attack is a Charge while there's mana for it.
+    const skill = this.basicAsReplaced(u, SKILLS[skillId]) ?? SKILLS[skillId];
     if (!this.canAct(u)) throw new Error(`${u.character.name}'s turn is over`);
     if (skill.target === 'move') throw new Error('Use dash() to dash');
     if (skill.target === 'passive') throw new Error(`${skill.name} is a passive skill`);
@@ -2505,6 +2551,8 @@ export class Battle {
         hits: skill.hits ?? this.basicAttack(u).hits ?? [],
         weapon: !skill.hits,
         projectile: isProjectile(skill.hits ? skill : this.basicAttack(u)),
+        charge: !skill.hits && !!this.basicAsReplaced(u, this.rawBasic(u)),
+        reach: skill.cone.radius ?? this.skillRange(u, skill),
       };
       events.push({ type: 'overwatch', source: u.uid, skillId });
     }
@@ -2577,6 +2625,25 @@ export class Battle {
     // Landing in sight (Teleport, Leap, a charge) or stepping out of Stealth alerts calm enemies at once.
     if (u.team === 'player') events.push(...this.alertOnSight(this.living('player')));
     this.updateSightings();
+    return events;
+  }
+
+  /**
+   * A watch firing a replaced basic attack (Charge Mastery rank 3): the watcher pays its mana, charges at the unit
+   * that stepped in (a run like any charge: overwatch on the way fires at it too) and, if it gets next to it, strikes
+   * and engages it.
+   */
+  private overwatchCharge(w: Unit, mover: Unit, c: SkillDef): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    w.mp -= this.skillMana(w, c);
+    const short = this.chargeTo(w, c, mover, events);
+    if (short || !w.alive || !mover.alive || dist(w, mover) > 1.5 + EPS) return events;
+    for (const part of c.hits ?? []) {
+      if (!mover.alive) break;
+      events.push(...this.dealHit(w, mover, part, 'overwatch', false, c.pPenPct ?? 0));
+    }
+    if (mover.alive) events.push(...this.weaponProcs(w, mover, 'overwatch', false, swingModifier(c.hits)));
+    if (mover.alive && w.alive && hasTag(c, 'engage') && !w.engagedWith && !mover.engagedWith) events.push(...this.engagePair(w, mover));
     return events;
   }
 

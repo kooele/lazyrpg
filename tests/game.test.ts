@@ -132,9 +132,12 @@ describe('stats and content files', () => {
 
     it('Double Strike and Charge ranks; Blitz upgrades Charge at any rank', () => {
       const ds = [SKILLS.double_strike, ...SKILLS.double_strike.higherRanks!];
-      expect(ds.map((r) => [r.basicAttackDamage, r.cooldown])).toEqual([[[1, 0.5], 3], [[1, 0.75], 2], [[1, 1], 1]]);
+      expect(ds.map((r) => [r.basicAttackDamage, r.cooldown, r.mana])).toEqual([[[1, 0.5], 3, 20], [[1, 0.75], 2, 30], [[1, 1], 1, 40]]);
       const ch = [SKILLS.charge, ...SKILLS.charge.higherRanks!];
-      expect(ch.map((r) => [r.rangeScale, r.hits![0].pAtk])).toEqual([[0.75, 0.6], [1, 0.8], [1.25, 1]]);
+      expect(ch.map((r) => [r.rangeScale, r.hits![0].pAtk, r.mana])).toEqual([[0.75, 0.6, 20], [1, 0.8, 30], [1.25, 1, 40]]);
+      // Blitz costs Charge's mana + 20 at every rank of its own.
+      expect([SKILLS.blitz, ...SKILLS.blitz.higherRanks!].map((r) => r.mana)).toEqual([40, 40, 40]);
+      expect(() => parseContent(withSkills({ blitz: { inheritBonus: { cooldown: 1 } } }), equipmentJson)).toThrow(/inheritBonus.cooldown.*list "cooldown" in "inherits"/);
       expect(SKILLS.blitz.upgradeOf).toBe('charge');
       expect(prerequisites(SKILLS, SKILLS.blitz)).toEqual({ charge: 1 });
       expect(() => parseContent(withSkills({ blitz: { inherits: ['heal'] } }), equipmentJson)).toThrow(/inherits/);
@@ -658,7 +661,7 @@ describe('skills', () => {
     expect(moveOnEnemyTurns).toEqual([12, 12, 16]);
   });
 
-  it('charge dashes next to an enemy within Movement and strikes for 60% P.Atk, 30 mana', () => {
+  it('charge dashes next to an enemy within Movement and strikes for 60% P.Atk, 20 mana', () => {
     const { battle, units: [v, e] } = setup(openMap(), [
       { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
@@ -666,7 +669,7 @@ describe('skills', () => {
     battle.perform(v, 'charge', { x: 4, y: 3 });
     expect(Math.hypot(v.x - 4, v.y - 3)).toBeLessThanOrEqual(1.5);
     expect(e.hp).toBe(500 - 60); // 60% P.Atk on Def 0
-    expect(v.mp).toBe(v.stats.mana - 30);
+    expect(v.mp).toBe(v.stats.mana - 20);
     expect(v.acted).toBe(false); // 1 AP: the action AP is still there
   });
 

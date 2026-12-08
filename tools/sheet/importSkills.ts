@@ -40,7 +40,10 @@ const leadingNum = (cell: string): number | undefined => {
   const m = /^(-?\d+(?:\.\d+)?)(\s*\(.*\))?$/.exec(cell);
   return m ? Number(m[1]) : undefined;
 };
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** JSON with object keys sorted, so key order doesn't count as a change. */
+const sorted = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(sorted) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, sorted(x)])) : v;
+const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 const round = (v: number) => Math.round(v * 10000) / 10000;
 
 /** An editable column that can change between ranks. */
