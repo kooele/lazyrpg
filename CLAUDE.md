@@ -47,3 +47,4 @@ A major version update is one that changes the second number of the version (or 
   loading. Rename them to match the names in the game (and every reference: data, code, tests, tools):
   - `berserk` → `bloodlust` (Bloodlust)
   - `brutal_strike` → `brutalize` (Brutalize)
+  - `flux` → `arcane_flux` (Arcane Flux)

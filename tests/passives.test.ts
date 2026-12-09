@@ -235,7 +235,7 @@ describe('passive effects', () => {
 });
 
 describe('skill adjustments', () => {
-  it('Flux: 100% M.Atk, then bounces to the nearest other enemy within 2 tiles, 20% less of the full hit each time, until none', () => {
+  it('Arcane Flux: 100% M.Atk, then bounces to the nearest other enemy within 2 tiles, 20% less of the full hit each time, until none', () => {
     expect(SKILLS.flux).toMatchObject({ ap: 'end', mana: 60, cooldown: 3, level: 4, range: 5, hits: [{ mAtk: 1 }] });
     expect(bounceScales(0.2)).toEqual([0.8, 0.6, 0.4, 0.2]);
     expect(SKILL_TREES.find((t) => t.id === 'arcanist')!.skills).toEqual(expect.arrayContaining(['flux', 'explosion_spell']));

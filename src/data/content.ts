@@ -821,7 +821,7 @@ export function skillEffect(s: SkillDef): string {
   return parts.length ? parts.join(', ') : s.description;
 }
 
-/** Damage share of each bounce (Flux, falloff 0.2: 0.8, 0.6, 0.4, 0.2): the full hit less `falloff` per bounce, while above 0. */
+/** Damage share of each bounce (Arcane Flux, falloff 0.2: 0.8, 0.6, 0.4, 0.2): the full hit less `falloff` per bounce, while above 0. */
 export function bounceScales(falloff: number): number[] {
   const out: number[] = [];
   for (let n = 1; 1 - falloff * n > 1e-9; n++) out.push(Math.round((1 - falloff * n) * 1000) / 1000);

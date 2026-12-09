@@ -97,13 +97,13 @@ describe('sheet import', () => {
   it('moves skills between trees, makes new trees and drops emptied ones', () => {
     const r = importSkillData(sheet((rows, col) => {
       rowOf(rows, 'execute')[col('Tree')] = 'Vanguard';
-      for (const id of ['kick', 'pocket_sand', 'sucker_punch', 'brutal_strike']) rowOf(rows, id)[col('Tree')] = 'Brawler';
+      for (const id of ['kick', 'pocket_sand', 'tough_it_out', 'sucker_punch', 'brutal_strike']) rowOf(rows, id)[col('Tree')] = 'Brawler';
     }), JSON_TEXT);
     const c = load(r.text);
     const tree = (id: string) => c.skillTrees.find((t) => t.id === id);
     expect(tree('vanguard')!.skills).toContain('execute');
     expect(tree('weapon_master')!.skills).not.toContain('execute');
-    expect(tree('brawler')).toMatchObject({ name: 'Brawler', tab: 'warrior', skills: ['kick', 'pocket_sand', 'sucker_punch', 'brutal_strike'] });
+    expect(tree('brawler')).toMatchObject({ name: 'Brawler', tab: 'warrior', skills: ['kick', 'pocket_sand', 'tough_it_out', 'sucker_punch', 'brutal_strike'] });
     expect(tree('infighter')).toBeUndefined();
     expect(() => find(r.text, ['skillTrees'])).not.toThrow();
   });

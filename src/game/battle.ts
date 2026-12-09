@@ -185,7 +185,7 @@ export type BattleEvent =
   | { type: 'zoneHit'; source: string; target: string; name: string }
   /** A unit walked into an enemy it couldn't see (Stealthed, or in fog of war): it stops, and the hidden unit is found. */
   | { type: 'bump'; source: string; target: string }
-  /** Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
+  /** Arcane Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
   | { type: 'bounce'; source: string; target: string; name: string }
   /** A passive went off on the unit (Mana Core, Bloodlust, Assassin, Serial, Soul Reaper): floating `text`. */
   | { type: 'passive'; target: string; name: string; text: string }
@@ -2539,7 +2539,7 @@ export class Battle {
       // Weapon enchantments (Arcane Weapon) carry through too, at the weapon's ratio (not the follow-through's share).
       if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', isProjectile(used), swingModifier(basic.hits)));
     }
-    // Flux: bounces on from the last unit hit.
+    // Arcane Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
 
     // Knockback: push each surviving target away from the attacker, if there is room.
@@ -2730,7 +2730,7 @@ export class Battle {
   }
 
   /**
-   * Flux: from `from` (the unit just hit), jump to the nearest other enemy within the bounce range (one the user's side
+   * Arcane Flux: from `from` (the unit just hit), jump to the nearest other enemy within the bounce range (one the user's side
    * can see, never one already hit). Each jump does `falloff` less of the full damage (80%, 60%...), and it stops
    * before one that would do none (see bounceScales).
    */

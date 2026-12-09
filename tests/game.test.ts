@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import skillsJson from '../src/data/skills.json';
 import equipmentJson from '../src/data/equipment.json';
-import { ARMORS, SKILLS, STATUSES, TREE_SKILLS, WEAPONS, hasTag, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
+import { ARMORS, SKILLS, SKILL_TREES, STATUSES, TREE_SKILLS, WEAPONS, hasTag, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
 import enemiesJson from '../src/data/enemies.json';
 import { ENEMIES, parseEnemies } from '../src/data/enemies';
 import { classic } from './classic';
@@ -130,11 +130,19 @@ describe('stats and content files', () => {
     };
     const tree = (ts: { id: string; skills: string[] }[], id: string) => ts.find((t) => t.id === id)!;
 
-    it('Double Strike, Charge and Kick ranks; Blitz and Heroic Leap upgrade Charge at any rank, one or the other', () => {
+    it('Double Strike, Execute, Charge, Kick and Tough It Out ranks; Blitz and Heroic Leap upgrade Charge at any rank, one or the other', () => {
       const ds = [SKILLS.double_strike, ...SKILLS.double_strike.higherRanks!];
       expect(ds.map((r) => [r.basicAttackDamage, r.cooldown, r.mana])).toEqual([[[1, 0.5], 3, 20], [[1, 0.75], 2, 30], [[1, 1], 1, 40]]);
       const ch = [SKILLS.charge, ...SKILLS.charge.higherRanks!];
       expect(ch.map((r) => [r.rangeScale, r.hits![0].pAtk, r.mana])).toEqual([[0.75, 0.8, 20], [1, 1, 30], [1.25, 1.2, 40]]);
+      const ex = [SKILLS.execute, ...SKILLS.execute.higherRanks!];
+      expect(ex.map((r) => [r.missingHpBonus!.max, r.mana])).toEqual([[2, 20], [2.5, 30]]);
+      const tio = [SKILLS.tough_it_out, ...SKILLS.tough_it_out.higherRanks!];
+      expect(tio.map((r) => [r.shield!.maxHpPct, r.shield!.missingHpPct, r.mana])).toEqual([[0.1, 0.1, 30], [0.15, 0.15, 45]]);
+      expect(SKILL_TREES.find((t) => t.id === 'infighter')!.skills).toContain('tough_it_out');
+      expect(SKILL_TREES.find((t) => t.id === 'vanguard')!.skills).not.toContain('tough_it_out');
+      expect([SKILLS.flicker_strike.level, SKILLS.hit_and_run.level, SKILLS.arcane_shift.level]).toEqual([2, 3, 2]);
+      expect(SKILLS.flux.name).toBe('Arcane Flux');
       const kick = [SKILLS.kick, ...SKILLS.kick.higherRanks!];
       expect(kick.map((r) => [r.hits![0].pAtk, r.mana])).toEqual([[0.6, 15], [0.8, 20], [1, 25]]);
       // Blitz costs Charge's mana + 20; both take Charge's reach and force.

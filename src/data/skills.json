@@ -60,7 +60,7 @@
     "injuryRatio": "Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5 = half the injury).",
     "defensePerMissingHp": "Passives: + this share of the unit's base Defense (from its stats) per share of missing HP, as a flat bonus before percentage changes (Iron Will: 1 = +1% of base Defense per 1% missing Health).",
     "stealEngagement": "Engage skills: the target may already be engaged with someone else; that engagement breaks and the user takes its place (Engage).",
-    "bounce": "{ range, falloff }: after the hit, the skill jumps to the nearest other enemy within range tiles of the last one hit (not one hit already). Each jump takes falloff of the full damage off (0.2: 80%, 60%, 40%, 20%), and it stops before a jump that would do none (Flux: 4 bounces).",
+    "bounce": "{ range, falloff }: after the hit, the skill jumps to the nearest other enemy within range tiles of the last one hit (not one hit already). Each jump takes falloff of the full damage off (0.2: 80%, 60%, 40%, 20%), and it stops before a jump that would do none (Arcane Flux: 4 bounces).",
     "keepsTurn": "Statuses: while the unit has it, a turn-ending skill leaves its turn open for free actions (Serial's extra basic attack).",
     "passives": "Passive skills: picked on the Passives tab, never on the skill bar. One slot opens at each level in \"levels\"; each costs a skill point.",
     "basicSkills": "abilities every Adventurer has on top of weapon and tree skills"
@@ -206,7 +206,7 @@
       "ranks": [{ "hits": [{ "mAtk": 1.25 }], "mana": 40 }, { "hits": [{ "mAtk": 1.5 }], "mana": 50 }]
     },
     "flux": {
-      "name": "Flux", "description": "Fire a bolt of arcane flux at an enemy. It bounces on to the nearest other enemy within 2 tiles, losing 20% of its damage with each bounce, until it would do none.",
+      "name": "Arcane Flux", "description": "Fire a bolt of arcane flux at an enemy. It bounces on to the nearest other enemy within 2 tiles, losing 20% of its damage with each bounce, until it would do none.",
       "tags": ["projectile", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 60, "level": 4,
       "hits": [{ "mAtk": 1 }], "bounce": { "range": 2, "falloff": 0.2 }
@@ -220,7 +220,7 @@
     "arcane_shift": {
       "name": "Arcane Shift", "description": "Teleport to an empty tile.",
       "tags": ["disengage", "teleport"],
-      "target": "emptyTile", "affects": "ally", "range": 3, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30, "level": 3,
+      "target": "emptyTile", "affects": "ally", "range": 3, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30, "level": 2,
       "teleport": true,
       "ranks": [{ "range": 5, "mana": 50 }, { "range": 7, "mana": 70 }]
     },
@@ -389,7 +389,8 @@
       "name": "Tough It Out", "description": "Grit your teeth: gain a shield and shrug off every debuff until your next turn.",
       "tags": ["support"],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 3, "mana": 30, "level": 3,
-      "shield": { "maxHpPct": 0.1, "missingHpPct": 0.1, "turns": 1 }, "applyStatus": [{ "status": "unyielding", "turns": 1 }]
+      "shield": { "maxHpPct": 0.1, "missingHpPct": 0.1, "turns": 1 }, "applyStatus": [{ "status": "unyielding", "turns": 1 }],
+      "ranks": [{ "shield": { "maxHpPct": 0.15, "missingHpPct": 0.15, "turns": 1 }, "mana": 45 }]
     },
     "blitz": {
       "name": "Blitz", "description": "Dash in and strike an enemy, then break away for free and dash at the next one, with Charge's reach and force. It stops when no other enemy can be reached.",
@@ -457,7 +458,7 @@
     "flicker_strike": {
       "name": "Flicker Strike", "description": "Teleport to a tile of your choice next to an enemy and strike it, leaving you an action.",
       "tags": ["teleport", "weapon", "physical"],
-      "target": "unit", "affects": "enemy", "range": 2, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 20, "level": 3,
+      "target": "unit", "affects": "enemy", "range": 2, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 20, "level": 2,
       "hits": [{ "pAtk": 0.4 }], "charge": true, "teleport": true,
       "ranks": [{ "range": 3, "hits": [{ "pAtk": 0.5 }], "mana": 30 }, { "range": 4, "hits": [{ "pAtk": 0.6 }], "mana": 40 }]
     },
@@ -476,7 +477,7 @@
     "hit_and_run": {
       "name": "Hit and Run", "description": "Strike, then slip away: the next time you use up your last AP this turn, you get a free movement action. Refunded if the turn ends without it (Wait, Overwatch or End Turn).",
       "tags": ["free"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "mana": 20, "level": 4,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "mana": 20, "level": 3,
       "applyStatus": [{ "status": "hit_and_run", "turns": 1 }]
     },
     "life_risking_strike": {
@@ -503,7 +504,8 @@
       "name": "Execute", "description": "Hit an enemy with your basic attack, dealing more damage the more Health it has lost.",
       "tags": ["weapon"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 20, "level": 3,
-      "basicAttack": 1, "missingHpBonus": { "max": 2, "atHealth": 0.25 }
+      "basicAttack": 1, "missingHpBonus": { "max": 2, "atHealth": 0.25 },
+      "ranks": [{ "missingHpBonus": { "max": 2.5, "atHealth": 0.25 }, "mana": 30 }]
     },
     "power_strike": {
       "name": "Power Strike", "description": "A heavy blow with your weapon that carries through to whoever stands behind the target, allies included.",
@@ -733,11 +735,11 @@
   ],
 
   "skillTrees": [
-    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_weapon", "arcane_shift", "flux", "quick_cast", "explosion_spell"] },
+    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_shift", "arcane_pulse", "arcane_weapon", "flux", "quick_cast", "explosion_spell"] },
     { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "lightning_strike", "firestorm", "blizzard"] },
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "emergency_heal", "smite", "soul_ignition", "revelation"] },
-    { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "tough_it_out", "blitz", "heroic_leap"] },
-    { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "sucker_punch", "brutal_strike"] },
+    { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "blitz", "heroic_leap"] },
+    { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "tough_it_out", "sucker_punch", "brutal_strike"] },
     { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["stealth", "backstab", "shadow_step", "flicker_strike", "hit_and_run", "life_risking_strike"] },
     { "id": "weapon_master", "name": "Weapon Master", "tab": "warrior", "skills": ["double_strike", "execute", "power_strike", "in_the_zone"] }
   ]
