@@ -407,8 +407,9 @@ export interface SkillDef {
   /** For `basicAttack` skills: damage multiplier for each swing in order (Double Strike: [1, 0.5]). Missing = 1. */
   basicAttackDamage?: number[];
   /**
-   * Set by Battle.skillFor on weapon attacks, not in skills.json: each swing's damage modifier, its P.Atk ratio
-   * against a 100% basic attack (Direct Shot 0.8; Double Strike [1, 0.5]). Weapon on-hit effects scale by it.
+   * Set by Battle.skillFor on weapon attacks, not in skills.json: the weapon's basic-attack ratio for each swing, its
+   * P.Atk ratio against a 100% basic attack (Direct Shot 0.8; Double Strike [1, 1], whatever its own damage). Weapon
+   * on-hit effects scale by it.
    */
   swingDamage?: number[];
   /**

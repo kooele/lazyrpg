@@ -357,8 +357,8 @@ function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
 }
 
 /**
- * A weapon swing's damage modifier: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
- * effects (Arcane Weapon) scale by it. Hits without P.Atk count as a full swing.
+ * A weapon's basic-attack ratio: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
+ * effects (Arcane Weapon) scale by it, whatever the skill that swings the weapon. Hits without P.Atk count as 100%.
  */
 /**
  * Rules the balance tools can switch off to measure the game as it was tuned (tools/balance/sim.ts):
@@ -381,8 +381,8 @@ export function freeAttackScale(falloff: number, used: number): number {
 }
 
 /**
- * The mana a weapon on-hit effect (Arcane Weapon) costs for one swing: its manaPerHit scaled by the swing's damage
- * modifier, like its hit (a 50% counter pays half, a 150% Power Strike half again), rounded to whole mana.
+ * The mana a weapon on-hit effect (Arcane Weapon) costs for one hit: its manaPerHit scaled by the weapon's
+ * basic-attack ratio, like its hit (a Direct Shot at 80% pays 8 of 10), rounded to whole mana.
  */
 export function procCost(manaPerHit: number | undefined, mod: number): number {
   return BATTLE_RULES.scaledProcMana ? Math.round((manaPerHit ?? 0) * mod) : manaPerHit ?? 0;
@@ -633,7 +633,7 @@ export class Battle {
         out = {
           ...out,
           hits: out.basicAttack ? Array.from({ length: out.basicAttack }, (_, i) => scaleHits(basic.hits ?? [], out!.basicAttackDamage?.[i] ?? 1)).flat() : out.hits,
-          swingDamage: out.basicAttack ? Array.from({ length: out.basicAttack }, (_, i) => swing * (out!.basicAttackDamage?.[i] ?? 1)) : undefined,
+          swingDamage: out.basicAttack ? Array.from({ length: out.basicAttack }, () => swing) : undefined,
           aoeRadius: areaFromWeapon ? basic.range + (out.weaponRangeBonus ?? 0) : out.aoeRadius,
         };
         // A basic attack skill (Double Strike, Execute) engages like the basic attack it swings: an adjacent target
@@ -823,8 +823,8 @@ export class Battle {
   }
 
   /**
-   * A free basic attack at `scale` of its damage (opportunity attacks; counters at half): its hits and weapon
-   * on-hit effects, scaled alike. A ready Hand Bow fires (projectile, its P.Pen) and is spent, like any attack.
+   * A free basic attack at `scale` of its damage (opportunity attacks; counters at half). Weapon on-hit effects
+   * aren't scaled by it. A ready Hand Bow fires (projectile, its P.Pen) and is spent, like any attack.
    */
   private freeBasic(attacker: Unit, victim: Unit, cause: DamageCause, scale: number): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
@@ -836,7 +836,7 @@ export class Battle {
       if (!victim.alive) break;
       events.push(...this.dealHit(attacker, victim, part, cause, projectile, basic.pPenPct ?? 0));
     }
-    events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits) * scale));
+    events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits)));
     if (swap) this.spendWeaponSwap(attacker);
     return events;
   }
@@ -1072,11 +1072,11 @@ export class Battle {
     return { name: st.name, scale: falloff ? freeAttackScale(falloff, u.freeAttacksUsed ?? 0) : 1 };
   }
 
-  /** `used` (the skill as `u` uses it) at the free attack's damage share (Serial), hits and on-hit effects alike. */
+  /** `used` (the skill as `u` uses it) at the free attack's damage share (Serial); weapon on-hit effects aren't scaled. */
   private atFreeAttackScale(u: Unit, skill: SkillDef, used: SkillDef): SkillDef {
     const scale = this.freeAttack(u, skill)?.scale ?? 1;
     if (scale === 1) return used;
-    return { ...used, hits: scaleHits(used.hits ?? [], scale), swingDamage: used.swingDamage?.map((m) => m * scale) };
+    return { ...used, hits: scaleHits(used.hits ?? [], scale) };
   }
 
   /** Units of the current team that still have AP this turn. */
@@ -2069,7 +2069,7 @@ export class Battle {
   previewHits(attacker: Unit, skill: SkillDef, target: Unit): number[] {
     const weaponAttack = this.isWeaponAttack(attacker, skill);
     skill = this.atFreeAttackScale(attacker, skill, this.skillFor(attacker, skill));
-    const swings = weaponAttack ? this.swingDamages(skill) : [];
+    const swings = weaponAttack ? this.swingDamages(attacker, skill) : [];
     // Execute: the multiplier comes from Health before the hit, and leaves on-hit effects alone.
     const mult = this.hitMultiplier(skill, target);
     if (mult !== 1) skill = { ...skill, hits: scaleHits(skill.hits ?? [], mult) };
@@ -2101,9 +2101,9 @@ export class Battle {
     const basic = this.basicAttack(attacker);
     const parts = [...scaleHits(basic.hits ?? [], used.pierce)]; // a copy: at 100% scaleHits hands back the skill's own list
     if (this.isWeaponAttack(attacker, skill)) {
-      const main = this.swingDamages(used);
+      const main = this.swingDamages(attacker, used);
       const reserved = this.skillMana(attacker, skill);
-      parts.push(...this.procParts(attacker, [...main, swingModifier(basic.hits) * used.pierce], reserved).slice(this.procParts(attacker, main, reserved).length));
+      parts.push(...this.procParts(attacker, [...main, swingModifier(basic.hits)], reserved).slice(this.procParts(attacker, main, reserved).length));
     }
     return parts.reduce((a, part) => a + this.hitDamage(attacker, behind, part, isProjectile(used), used.pPenPct ?? 0), 0);
   }
@@ -2528,8 +2528,8 @@ export class Battle {
         if (!pierced.alive) break;
         events.push(...this.dealHit(u, pierced, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
       }
-      // Weapon enchantments (Arcane Weapon) carry through too, scaled like the follow-through's damage.
-      if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', isProjectile(used), swingModifier(basic.hits) * used.pierce));
+      // Weapon enchantments (Arcane Weapon) carry through too, at the weapon's ratio (not the follow-through's share).
+      if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', isProjectile(used), swingModifier(basic.hits)));
     }
     // Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
@@ -2668,9 +2668,9 @@ export class Battle {
    * shields and cleanses, and the target striking back (Tooth for Tooth).
    */
   private strike(u: Unit, skill: SkillDef, used: SkillDef, targets: Unit[], events: BattleEvent[]): void {
-    // Weapon attacks carry on-hit effects (Arcane Weapon): one per swing (Double Strike swings twice), each scaled
-    // by the swing's damage modifier.
-    const swings = this.isWeaponAttack(u, skill) ? this.swingDamages(used) : [];
+    // Weapon attacks carry on-hit effects (Arcane Weapon): one per swing (Double Strike swings twice), each at the
+    // weapon's basic-attack ratio, whatever the skill's own damage.
+    const swings = this.isWeaponAttack(u, skill) ? this.swingDamages(u, used) : [];
     for (const t of targets) {
       // Tooth for Tooth answers its opponent only (engaged before this attack).
       const wasEngaged = t !== u && t.engagedWith === u.uid;
@@ -2978,14 +2978,17 @@ export class Battle {
     return { type: 'toggle', target: u.uid, name: STATUSES[id].name, on: false, ...(reason ? { reason } : {}) };
   }
 
-  /** Each swing's damage modifier of a weapon attack as the unit uses it (see swingModifier): one per swing. */
-  private swingDamages(used: SkillDef): number[] {
-    return used.swingDamage ?? [swingModifier(used.hits)];
+  /**
+   * The weapon ratio (see swingModifier) for each swing of a weapon attack as `u` uses it: one per swing. A skill with
+   * its own hits (Charge, Backstab) swings once at the ratio of the unit's basic attack.
+   */
+  private swingDamages(u: Unit, used: SkillDef): number[] {
+    return used.swingDamage ?? [swingModifier(this.basicAttack(u).hits)];
   }
 
   /**
    * A weapon attack landed on `t` (one per swing): each active on-hit effect adds its hit, paying its mana.
-   * Without the mana for it, the effect switches off. `mod`: the swing's damage modifier (see swingModifier): it
+   * Without the mana for it, the effect switches off. `mod`: the weapon's basic-attack ratio (see swingModifier): it
    * scales the extra hit, its mana (procCost) and the chance to apply the effect's statuses (at most 100%, before
    * Resist).
    */

@@ -464,7 +464,7 @@ describe('Elementalist', () => {
     expect(u.statuses.filter((s) => s.id.endsWith('_weapon')).map((s) => s.id)).toEqual(['arcane_weapon']);
   });
 
-  it("enchantments scale with each swing's damage modifier: the extra hit, and below 100% the chance to apply", () => {
+  it("enchantments scale with the weapon's basic-attack ratio, not the skill's: the extra hit, and below 100% the chance to apply", () => {
     const magical = (events: ReturnType<Battle['perform']>) => events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' ? ev.amount : 0);
     // Arcane Weapon on a Longbow's Direct Shot (80%): 50% x 0.8 = 40% M.Atk.
     const bow = setup([
@@ -476,7 +476,7 @@ describe('Elementalist', () => {
     const mAtk = bow.battle.stat(archer, 'mAtk');
     expect(bow.battle.previewHits(archer, SKILLS.bow_attack, target)[1]).toBe(Math.round(0.4 * mAtk));
     expect(magical(bow.battle.perform(archer, 'bow_attack', target))).toEqual([Math.round(0.4 * mAtk)]);
-    // Double Strike swings at 100% then 50%: 50% then 25% M.Atk.
+    // Double Strike swings at 100% then 50%: the skill's ratio doesn't count, so 50% M.Atk each time.
     const ds = setup([
       { c: hero('sword_shield', ['arcane_weapon', 'double_strike'], 'D', 3), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
@@ -484,23 +484,23 @@ describe('Elementalist', () => {
     const [d, foe] = ds.units;
     ds.battle.perform(d, 'arcane_weapon', d);
     const dm = ds.battle.stat(d, 'mAtk');
-    expect(magical(ds.battle.perform(d, 'double_strike', foe))).toEqual([Math.round(0.5 * dm), Math.round(0.25 * dm)]);
-    // Fire Weapon on Quick Attack (80%): 16% M.Atk, and Burn only on a roll under 80% (before Resist, which is 0 here).
+    expect(magical(ds.battle.perform(d, 'double_strike', foe))).toEqual([Math.round(0.5 * dm), Math.round(0.5 * dm)]);
+    // Fire Weapon on a Longbow's Direct Shot (80%): 16% M.Atk, and Burn only on a roll under 80% (before Resist, which is 0 here).
     for (const [roll, burns] of [[0.79, true], [0.81, false]] as const) {
-      const u = makeUnit(hero('twin_daggers', ['fire_weapon'], 'F', 3), 'player', { x: 3, y: 3 });
-      const e = makeUnit(hero(), 'enemy', { x: 4, y: 3 });
+      const u = makeUnit(hero('longbow', ['fire_weapon'], 'F', 3), 'player', { x: 1, y: 3 });
+      const e = makeUnit(hero(), 'enemy', { x: 5, y: 3 });
       const battle = new Battle(openMap(), [u, e], () => roll);
       battle.perform(u, 'fire_weapon', u);
-      const events = battle.perform(u, 'quick_attack', e);
+      const events = battle.perform(u, 'bow_attack', e);
       expect(magical(events), `roll ${roll}`).toEqual([Math.round(0.2 * 0.8 * battle.stat(u, 'mAtk'))]);
       expect(e.statuses.some((st) => st.id === 'burn'), `roll ${roll}`).toBe(burns);
     }
-    // A full swing (the Basic Attack) always tries, whatever the roll.
-    const u = makeUnit(hero('twin_daggers', ['fire_weapon'], 'F', 3), 'player', { x: 3, y: 3 });
+    // Quick Attack swings Twin Daggers (100%) at 80% damage: the enchantment is a full one, 20% M.Atk, and always tries.
+    const u = makeUnit(hero('twin_daggers', ['fire_weapon', 'quick_attack'], 'F', 3), 'player', { x: 3, y: 3 });
     const e = makeUnit(hero(), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], () => 0.99);
     battle.perform(u, 'fire_weapon', u);
-    battle.perform(u, 'basic_attack', e);
+    expect(magical(battle.perform(u, 'quick_attack', e))).toEqual([Math.round(0.2 * battle.stat(u, 'mAtk'))]);
     expect(e.statuses.some((st) => st.id === 'burn')).toBe(true);
   });
 });
@@ -692,7 +692,7 @@ describe('Assassin', () => {
     for (const id of ['charge', 'blitz', 'flicker_strike', 'life_risking_strike', 'fighting_spirit', 'tooth_for_tooth']) expect(SKILLS[id].tags, id).not.toContain('melee');
     for (const id of ['backstab', 'shield_slam', 'circle_swing', 'circle_swing_spear']) expect(SKILLS[id].tags, id).toContain('melee');
     expect(SKILLS.sucker_punch.tags).not.toContain('weapon');
-    // A longbow user's Flicker Strike still reaches 2 tiles (not the bow's range), and Arcane Weapon adds 50% x 40%.
+    // A longbow user's Flicker Strike still reaches 2 tiles (not the bow's range), and Arcane Weapon adds 50% x 80% (the bow's Direct Shot ratio, not Flicker Strike's 40%).
     const { battle, units: [a, e] } = setup([
       { c: hero('longbow', ['arcane_weapon', 'flicker_strike'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 3, y: 3 } },
@@ -701,7 +701,7 @@ describe('Assassin', () => {
     battle.perform(a, 'arcane_weapon', a);
     const mAtk = battle.stat(a, 'mAtk');
     const events = battle.perform(a, 'flicker_strike', e);
-    expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.2 * mAtk)]);
+    expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.4 * mAtk)]);
     // Charge with the Hand Bow ready: still a dash and a strike that engages; the crossbow stays ready.
     const d = setup([
       { c: hero('dagger', ['swap_crossbow', 'charge'], 'D', 5), team: 'player', at: { x: 1, y: 3 } },
@@ -715,7 +715,7 @@ describe('Assassin', () => {
     expect(d.battle.isToggledOn(dagger, 'hand_crossbow')).toBe(true);
   });
 
-  it("Power Strike's follow-through carries the enchantment too, scaled like its damage (and previewed)", () => {
+  it("Power Strike's follow-through carries the enchantment too, at the weapon's ratio like the main hit (and previewed)", () => {
     const { battle, units: [a, e, behind] } = setup([
       { c: hero('sword_shield', ['arcane_weapon', 'power_strike'], 'A', 4), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
@@ -727,10 +727,10 @@ describe('Assassin', () => {
     const mp = a.mp;
     const events = battle.perform(a, 'power_strike', e);
     const magical = (t: Unit) => events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical' && ev.target === t.uid).map((ev) => ev.type === 'damage' && ev.amount);
-    expect(magical(e)).toEqual([Math.round(0.75 * mAtk)]); // 50% x 150%
-    expect(magical(behind)).toEqual([Math.round(0.5 * mAtk)]); // 50% x 100%
+    expect(magical(e)).toEqual([Math.round(0.5 * mAtk)]); // Power Strike's 150% doesn't scale it
+    expect(magical(behind)).toEqual([Math.round(0.5 * mAtk)]);
     expect(damageTo(events, behind)).toBe(preview);
-    expect(mp - a.mp).toBe(40 + 15 + 10); // the skill, then 15 and 10 mana for the two procs
+    expect(mp - a.mp).toBe(40 + 10 + 10); // the skill, then 10 mana for each proc
   });
 
   it('Ignite and Freeze put 2 stacks, each rolling Resist on its own', () => {
