@@ -429,8 +429,6 @@ export interface SkillDef {
   modeName?: string;
   /** Range as a multiple of the weapon's range (needs `range` on the weapon). */
   weaponRange?: number;
-  /** For `basicAttack` skills: use the weapon mode with this tag (e.g. 'melee') instead of the current mode. */
-  basicMode?: string;
   /** Cycles the user's weapon to its next mode. */
   switchMode?: boolean;
   /** Switch this status on (paying the skill's mana) or, if it's on, off again (free). */

@@ -24,7 +24,6 @@
     "modes": "A weapon basic attack with switchable modes (the Bow): list of skill ids, the first is the default. The unit's current mode decides which one is used; Switch Mode cycles them. Overwatch and 'weapon' skills follow the current mode.",
     "modeName": "Short name of a mode skill (Direct, Indirect, Melee)",
     "weaponRange": "Range as a multiple of the weapon's range (equipment.json \"range\"), e.g. 1.5 = Weapon Range x 1.5",
-    "basicMode": "For 'basicAttack' skills: use the weapon mode with this tag (e.g. \"melee\") instead of the current one",
     "switchMode": "true = cycles the user's weapon to its next mode",
     "damageTypes": "Each hit is split by what it scales with: P.Atk, Def and missing HP are Physical damage, M.Atk is Magical damage. Tag skills 'physical' / 'magical' to match (a test checks it).",
     "basicAttack": "Hit with the user's weapon basic attack this many times (instead of 'hits'). Used by Double Strike and Circle Swing.",
@@ -68,7 +67,7 @@
   },
 
   "tags": {
-    "melee": { "name": "Melee", "description": "Close-range attack. No line of sight needed." },
+    "melee": { "name": "Melee", "description": "Close-range attack. While engaged, Melee attacks are the only attacks you can make, besides your basic attack and skills that swing it. A Melee Weapon skill swings a bow in Melee mode." },
     "engage": { "name": "Engage", "description": "On hit, you and the target become engaged (unless the target is already engaged). Engaged units can't move (but can Charge each other), can only attack each other (area attacks just need to hit the opponent), and can only heal or cleanse themselves. Breaking away (disengaging, or being knocked back) gives the opponent a free basic attack." },
     "projectile": { "name": "Projectile", "description": "Needs a clear line to the target: line of sight (rocks block) or line of fire (rocks and units block)." },
     "indirect": { "name": "Indirect", "description": "Arcs over obstacles. No line of sight needed." },
@@ -82,7 +81,7 @@
     "teleport": { "name": "Teleport", "description": "Moves you instantly, ignoring terrain and units in the way." },
     "movement": { "name": "Movement", "description": "Range scales with your Movement: every 4 Movement (one grass tile) = 1 tile, rounded down. Slow shortens it." },
     "leap": { "name": "Leap", "description": "Jumps in a straight line: range scales with your Movement like a Movement skill, and it flies over terrain and units (no terrain costs, rocks and water don't block). Enemy overwatch still fires as you pass through its arc. Can't be used while engaged or Frozen." },
-    "weapon": { "name": "Weapon", "description": "A weapon attack: weapon enchantments (Arcane Weapon, Fire Weapon, Ice Weapon) add their effect each hit, scaled by its damage. Skills that swing your basic attack use its range and line rules. Unusable while your weapon is disabled." },
+    "weapon": { "name": "Weapon", "description": "A weapon attack: weapon enchantments (Arcane Weapon, Fire Weapon, Ice Weapon) add their effect each hit, scaled by your weapon's basic attack (a Direct Shot 80%), not the skill. Skills that swing your basic attack use its range and line rules. Unusable while your weapon is disabled." },
     "free": { "name": "Free Action", "description": "Costs 0 AP. Usable any time until the unit's turn ends." },
     "debuff": { "name": "Debuff", "description": "Applies a harmful effect that Cleanse can remove." },
     "monster": { "name": "Monster", "description": "A natural attack used by monsters." },
@@ -381,7 +380,7 @@
     },
     "charge": {
       "name": "Charge", "description": "Dash next to an enemy and strike it.",
-      "tags": ["movement", "weapon", "physical", "engage"],
+      "tags": ["movement", "weapon", "melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 0.75, "minRange": 1, "cooldown": 2, "mana": 20,
       "hits": [{ "pAtk": 0.8 }], "charge": true,
       "ranks": [{ "rangeScale": 1, "hits": [{ "pAtk": 1 }], "mana": 30 }, { "rangeScale": 1.25, "hits": [{ "pAtk": 1.2 }], "mana": 40 }]
@@ -394,7 +393,7 @@
     },
     "blitz": {
       "name": "Blitz", "description": "Dash in and strike an enemy, then break away for free and dash at the next one, with Charge's reach and force. It stops when no other enemy can be reached.",
-      "tags": ["weapon", "physical", "engage"],
+      "tags": ["weapon", "melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "cooldown": 3, "mana": 40, "level": 5,
       "charge": true, "followUp": 1,
       "upgradeOf": "charge",
@@ -414,7 +413,7 @@
     },
     "kick": {
       "name": "Kick", "description": "Kick an adjacent enemy.",
-      "tags": ["physical", "engage"],
+      "tags": ["melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 15, "ap": 1,
       "hits": [{ "pAtk": 0.75 }]
     },
@@ -480,7 +479,7 @@
     },
     "life_risking_strike": {
       "name": "Life-Risking Strike", "description": "Drop your guard for a devastating strike. If the enemy survives, the blow hurts you too.",
-      "tags": ["weapon", "physical", "engage"],
+      "tags": ["weapon", "melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 4, "mana": 40, "level": 5,
       "selfStatus": [{ "status": "exposed", "turns": 1 }],
       "hits": [{ "pAtk": 2.5 }], "pPenPct": 25, "recoilIfSurvives": { "pAtk": 1 }
@@ -520,13 +519,13 @@
       "name": "Circle Swing", "description": "Swing at every unit next to you, allies included, and knock them back.",
       "tags": ["weapon", "melee", "area", "knockback"],
       "target": "self", "affects": "any", "range": 0, "minRange": 0, "cooldown": 4, "mana": 50,
-      "basicAttack": 1, "basicMode": "melee", "knockback": 1
+      "basicAttack": 1, "knockback": 1
     },
     "circle_swing_spear": {
       "name": "Circle Swing (Spear)", "description": "Sweep the spear around you at a shorter reach but with more force, hitting every unit in reach, allies included, and knocking them back.",
       "tags": ["weapon", "melee", "area", "knockback"],
       "target": "self", "affects": "any", "range": 0, "minRange": 0, "cooldown": 4, "mana": 50, "weaponRangeBonus": -0.5,
-      "basicAttack": 1, "basicAttackDamage": [1.25], "basicMode": "melee", "knockback": 1
+      "basicAttack": 1, "basicAttackDamage": [1.25], "knockback": 1
     },
 
     "_monsters": "Skills used only by monsters (see enemies.json). They are not in any skill tree.",

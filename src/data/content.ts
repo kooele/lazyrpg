@@ -402,7 +402,6 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       recoilIfSurvives: r.recoilIfSurvives === undefined ? undefined : part(r.recoilIfSurvives, `${p}.recoilIfSurvives`),
       modeName: r.modeName === undefined ? undefined : S.str(r.modeName, `${p}.modeName`),
       weaponRange: S.optNum(r.weaponRange, `${p}.weaponRange`),
-      basicMode: r.basicMode === undefined ? undefined : S.str(r.basicMode, `${p}.basicMode`),
       switchMode: S.bool(r.switchMode, `${p}.switchMode`) || undefined,
       toggleStatus: r.toggleStatus === undefined ? undefined : (() => {
         const st = S.str(r.toggleStatus, `${p}.toggleStatus`);
@@ -671,6 +670,9 @@ export function resolveWeaponSkill(s: SkillDef, weapon: WeaponDef | undefined, m
   if (out.weaponRange !== undefined && weapon) out = { ...out, range: out.weaponRange * weapon.range };
   return out;
 }
+
+/** A Melee Weapon skill (Circle Swing, Backstab, Charge) always swings a bow in its Melee mode: that mode's tag. */
+export const forcedMode = (s: SkillDef): string | undefined => (hasTag(s, 'weapon') && hasTag(s, 'melee') ? 'melee' : undefined);
 
 /** The weapon mode skill with `tag` (e.g. Circle Swing's 'melee'), if the basic attack has modes. */
 export function modeWithTag(basic: SkillDef, tag: string): SkillDef | undefined {

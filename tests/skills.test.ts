@@ -689,8 +689,8 @@ describe('Assassin', () => {
     for (const id of ['charge', 'blitz', 'flicker_strike', 'backstab', 'life_risking_strike', 'shield_slam', 'fighting_spirit', 'tooth_for_tooth']) {
       expect(SKILLS[id].tags, id).toContain('weapon');
     }
-    for (const id of ['charge', 'blitz', 'flicker_strike', 'life_risking_strike', 'fighting_spirit', 'tooth_for_tooth']) expect(SKILLS[id].tags, id).not.toContain('melee');
-    for (const id of ['backstab', 'shield_slam', 'circle_swing', 'circle_swing_spear']) expect(SKILLS[id].tags, id).toContain('melee');
+    for (const id of ['flicker_strike', 'fighting_spirit', 'tooth_for_tooth', 'double_strike', 'execute', 'power_strike', 'quick_attack']) expect(SKILLS[id].tags, id).not.toContain('melee');
+    for (const id of ['backstab', 'shield_slam', 'circle_swing', 'circle_swing_spear', 'charge', 'blitz', 'life_risking_strike', 'kick']) expect(SKILLS[id].tags, id).toContain('melee');
     expect(SKILLS.sucker_punch.tags).not.toContain('weapon');
     // A longbow user's Flicker Strike still reaches 2 tiles (not the bow's range), and Arcane Weapon adds 50% x 80% (the bow's Direct Shot ratio, not Flicker Strike's 40%).
     const { battle, units: [a, e] } = setup([
@@ -713,6 +713,20 @@ describe('Assassin', () => {
     d.battle.perform(dagger, 'charge', foe);
     expect(dagger.engagedWith).toBe(foe.uid);
     expect(d.battle.isToggledOn(dagger, 'hand_crossbow')).toBe(true);
+  });
+
+  it('Melee Weapon skills swing a bow in its Melee mode, whatever mode is selected (Charge with Arcane Weapon: 50% x 70%)', () => {
+    const { battle, units: [a, e] } = setup([
+      { c: hero('longbow', ['arcane_weapon', 'charge'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 3, y: 3 } },
+    ]);
+    expect(battle.modeName(a)).toBe('Direct');
+    battle.perform(a, 'arcane_weapon', a);
+    const mAtk = battle.stat(a, 'mAtk');
+    const mp = a.mp;
+    const events = battle.perform(a, 'charge', e);
+    expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.35 * mAtk)]);
+    expect(mp - a.mp).toBe(SKILLS.charge.mana + 7); // Bow Strike's 70% of 10 mana
   });
 
   it("Power Strike's follow-through carries the enchantment too, at the weapon's ratio like the main hit (and previewed)", () => {

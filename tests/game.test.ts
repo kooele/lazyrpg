@@ -108,7 +108,7 @@ describe('stats and content files', () => {
   it('skills.json and equipment.json are validated with precise errors', () => {
     const bad = clone(skillsJson) as Record<string, any>;
     bad.skills.kick.tags.push('flying');
-    expect(() => parseContent(bad, equipmentJson)).toThrow(/skills.kick.tags\[2\].*"flying" is not defined/);
+    expect(() => parseContent(bad, equipmentJson)).toThrow(/skills.kick.tags\[3\].*"flying" is not defined/);
     const bad2 = clone(skillsJson) as Record<string, any>;
     bad2.skills.fireball.applyStatus[0].status = 'toxin';
     expect(() => parseContent(bad2, equipmentJson)).toThrow(/fireball.applyStatus\[0\].status/);
@@ -2171,57 +2171,61 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     expect(e.engagedWith).toBeNull();
   });
 
-  it("Arcane Pulse that can't push its opponent (rock or unit behind it) keeps the engagement, with no free hit", () => {
+  it("Arcane Pulse on an engaged enemy that it can't push (rock or unit behind it) keeps the engagement, with no free hit", () => {
     const pulse = (behind: 'rock' | 'unit' | 'one tile') => {
       const map = openMap();
-      if (behind === 'rock') map.tiles[3][5] = 'rock';
-      if (behind === 'one tile') map.tiles[3][6] = 'rock';
-      const a = makeUnit(hero('staff', ['arcane_pulse']), 'player', { x: 3, y: 3 });
+      if (behind === 'rock') map.tiles[4][4] = 'rock';
+      if (behind === 'one tile') map.tiles[5][4] = 'rock';
+      const a = makeUnit(hero('staff', ['arcane_pulse']), 'player', { x: 4, y: 2 });
+      const k = makeUnit(hero('sword_shield', [], 'K'), 'player', { x: 3, y: 3 });
       const e = makeUnit(hero('sword_shield'), 'enemy', { x: 4, y: 3 });
-      const units = [a, e];
-      if (behind === 'unit') units.push(makeUnit(hero('bow', [], 'B'), 'enemy', { x: 5, y: 3 }));
+      const units = [a, k, e];
+      if (behind === 'unit') units.push(makeUnit(hero('bow', [], 'B'), 'enemy', { x: 4, y: 4 }));
       const battle = new Battle(map, units, makeRng(1));
-      a.engagedWith = e.uid;
-      e.engagedWith = a.uid;
+      k.engagedWith = e.uid;
+      e.engagedWith = k.uid;
       const events = battle.perform(a, 'arcane_pulse', { x: 4, y: 3 });
-      return { a, e, events };
+      return { k, e, events };
     };
     for (const behind of ['rock', 'unit'] as const) {
-      const { a, e, events } = pulse(behind);
+      const { k, e, events } = pulse(behind);
       expect(e, behind).toMatchObject({ x: 4, y: 3 });
-      expect(a.engagedWith, behind).toBe(e.uid);
-      expect(e.engagedWith, behind).toBe(a.uid);
+      expect(k.engagedWith, behind).toBe(e.uid);
+      expect(e.engagedWith, behind).toBe(k.uid);
       expect(events.some((ev) => ev.type === 'disengage'), behind).toBe(false);
       expect(events.some((ev) => ev.type === 'damage' && ev.cause === 'opportunity'), behind).toBe(false);
     }
-    // Pushed only 1 of its 2 tiles: it still moved, so the engagement breaks (with the free hit).
-    const { a, e, events } = pulse('one tile');
-    expect(e).toMatchObject({ x: 5, y: 3 });
-    expect(a.engagedWith).toBeNull();
-    expect(events).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'opportunity', source: a.uid, target: e.uid }));
+    // Pushed only 1 of its 2 tiles: it still moved, so the engagement breaks (with the free hit from its opponent).
+    const { k, e, events } = pulse('one tile');
+    expect(e).toMatchObject({ x: 4, y: 4 });
+    expect(k.engagedWith).toBeNull();
+    expect(events).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'opportunity', source: k.uid, target: e.uid }));
   });
 
-  it('Arcane Pulse is not a disengage: engaged, it only hits the opponent, and the push gives the caster a free hit', () => {
-    const { battle, units: [a, e, f] } = setup(openMap(), [
-      { c: hero('staff', ['arcane_pulse']), team: 'player', at: { x: 3, y: 3 } },
+  it('engaged, only Melee attacks or the weapon: Kick, the basic attack and Double Strike yes; spells and bow shots no; buffs and Disengage skills still work', () => {
+    const { battle, units: [a, e] } = setup(openMap(), [
+      { c: hero('longbow', ['kick', 'double_strike', 'arcane_bolt', 'arcane_shift', 'tough_it_out', 'arcane_weapon']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
-      { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
     ]);
     a.engagedWith = e.uid;
     e.engagedWith = a.uid;
-    expect(battle.canTarget(a, SKILLS.arcane_pulse, { x: 2, y: 3 })).toBe(false); // not the opponent
-    expect(battle.canTarget(a, SKILLS.arcane_pulse, { x: 4, y: 3 })).toBe(true);
-    const hp = a.hp;
-    const events = battle.perform(a, 'arcane_pulse', { x: 4, y: 3 });
-    expect(events.some((ev) => ev.type === 'disengage' && ev.reason === 'escaped')).toBe(false);
-    expect(events).toContainEqual(expect.objectContaining({ type: 'disengage', reason: 'displaced', source: e.uid, target: a.uid }));
-    // The pushed opponent takes the caster's free basic attack; the caster takes none.
-    expect(events).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'opportunity', source: a.uid, target: e.uid }));
-    expect(a.hp).toBe(hp);
-    expect(e).toMatchObject({ x: 6, y: 3 });
-    expect(a.engagedWith).toBeNull();
-    expect(e.engagedWith).toBeNull();
-    expect(f).toMatchObject({ x: 2, y: 3 });
+    for (const id of ['kick', 'double_strike', 'bow_attack']) expect(battle.canTarget(a, SKILLS[id], e), id).toBe(true);
+    expect(battle.skillFor(a, SKILLS.bow_attack).id).toBe('bow_strike'); // engaged, the bow fights in Melee mode
+    expect(battle.engagementBlock(a, SKILLS.arcane_bolt, e)).toMatch(/only Melee attacks/);
+    for (const id of ['tough_it_out', 'arcane_weapon']) expect(battle.engagementBlock(a, SKILLS[id], a), id).toBeNull();
+    expect(battle.engagementBlock(a, SKILLS.arcane_shift, { x: 1, y: 3 })).toBeNull();
+  });
+
+  it('Arcane Pulse is not Melee: an engaged caster can\'t use it, not even on its opponent', () => {
+    const { battle, units: [a, e] } = setup(openMap(), [
+      { c: hero('staff', ['arcane_pulse']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
+    ]);
+    a.engagedWith = e.uid;
+    e.engagedWith = a.uid;
+    expect(battle.canTarget(a, SKILLS.arcane_pulse, { x: 4, y: 3 })).toBe(false);
+    expect(battle.engagementBlock(a, SKILLS.arcane_pulse, { x: 4, y: 3 })).toMatch(/only Melee attacks/);
+    expect(() => battle.perform(a, 'arcane_pulse', { x: 4, y: 3 })).toThrow(/only Melee attacks/);
   });
 
   it('Pocket Sand blinds: -30% P.Atk and M.Atk through the enemy turn', () => {
@@ -2720,6 +2724,8 @@ describe('Arcane Weapon (toggle)', () => {
     battle.endPhase();
     battle.endPhase();
     const mp = a.mp;
+    a.engagedWith = null; // Double Strike engaged them; a spell needs no engagement
+    e.engagedWith = null;
     battle.perform(a, 'arcane_bolt', { x: 4, y: 3 });
     expect(a.mp).toBe(mp - SKILLS.arcane_bolt.mana); // a spell: no proc
     // Engaged foe breaks away: the opportunity attack procs too.

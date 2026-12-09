@@ -1,6 +1,6 @@
 // Pure helpers for what a skill can reach, independent of a battle. Used by the
 // battle rules and by the UI's tile diagrams.
-import { hasTag, usesWeaponReach } from '../data/content';
+import { forcedMode, hasTag, usesWeaponReach } from '../data/content';
 import type { LosRule, SkillDef } from '../data/types';
 import { EPS, MOVEMENT_PER_TILE, dist, withinRange, type Point } from './grid';
 
@@ -9,13 +9,14 @@ export interface ReachContext {
   movement: number;
   /** The user's weapon basic attack (for 'weapon' skills that take their reach from it, see usesWeaponReach). */
   basic: SkillDef;
-  /** The weapon mode with a tag (Circle Swing always swings a bow in its 'melee' mode). */
+  /** The weapon mode with a tag (Melee Weapon skills always swing a bow in its 'melee' mode). */
   basicMode?: (tag: string) => SkillDef | undefined;
 }
 
-/** The basic attack a 'weapon' skill uses: its forced mode ('basicMode') if it has one, else the current one. */
+/** The basic attack a 'weapon' skill uses: a bow's Melee mode for a Melee skill (forcedMode), else the current one. */
 function basicFor(s: SkillDef, ctx: ReachContext): SkillDef {
-  return (s.basicMode && ctx.basicMode?.(s.basicMode)) || ctx.basic;
+  const mode = forcedMode(s);
+  return (mode && ctx.basicMode?.(mode)) || ctx.basic;
 }
 
 export function rangeFor(s: SkillDef, ctx: ReachContext): number {

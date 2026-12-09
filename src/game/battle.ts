@@ -1,5 +1,5 @@
 // Pure battle rules (no rendering). BattleScene drives this and animates the events it returns.
-import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, bounceScales, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
+import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type ZoneDef, type ZoneElement } from '../data/types';
@@ -626,9 +626,8 @@ export class Battle {
       const weapon = weaponOf(u.character);
       out = resolveWeaponSkill(s, weapon, mode);
       if (out.basicAttack || areaFromWeapon) {
-        // Circle Swing always swings a bow in Melee mode ('basicMode').
-        const forced = out.basicMode ? modeWithTag(this.rawBasic(u), out.basicMode) : undefined;
-        const basic = forced ? resolveWeaponSkill(forced, weapon) : this.basicAttack(u);
+        // Melee Weapon skills (Circle Swing) always swing a bow in Melee mode.
+        const basic = this.weaponBasic(u, out);
         const swing = swingModifier(basic.hits);
         out = {
           ...out,
@@ -785,13 +784,16 @@ export class Battle {
 
   /**
    * Why an engaged unit can't use `skill` on `tile` (null if it can): engaged units
-   * can't move (incl. Movement skills), attack anyone but their opponent, or heal/cleanse/shield/buff anyone but themselves.
+   * can't move (incl. Movement skills), attack anyone but their opponent, attack with anything but a Melee skill or
+   * the weapon (the basic attack and skills that swing it, a bow in Melee mode), or heal/cleanse/shield/buff anyone
+   * but themselves.
    */
   engagementBlock(caster: Unit, skill: SkillDef, tile: Point, from: Point = caster): string | null {
     const opp = this.opponentOf(caster);
     if (!opp) return null;
     // Disengage skills (Arcane Shift, Shadow Step) work anyway: they end the engagement for free.
     if (hasTag(skill, 'disengage')) return null;
+    const melee = hasTag(skill, 'melee') || this.isBasic(caster, skill) || skill.basicAttack !== undefined;
     skill = this.skillFor(caster, skill);
     if (skill.teleport && !skill.charge) return `Engaged with ${opp.character.name}: disengage before moving.`;
     const busy = `Engaged with ${opp.character.name}: you can't target anyone else until you disengage.`;
@@ -807,6 +809,7 @@ export class Battle {
     if (skill.target === 'unit' && helps && targets.some((t) => t !== caster)) return busy;
     if (!this.isAttack(skill)) return null;
     if (skill.cone) return `Engaged with ${opp.character.name}: can't watch other enemies.`;
+    if (!melee) return `Engaged with ${opp.character.name}: only Melee attacks until you disengage.`;
     // Area attacks (Circle Swing, Smite) are fine as long as they hit the opponent;
     // aimed attacks must hit exactly the opponent.
     const area = skill.target === 'self' || skill.target === 'ground';
@@ -2983,7 +2986,17 @@ export class Battle {
    * its own hits (Charge, Backstab) swings once at the ratio of the unit's basic attack.
    */
   private swingDamages(u: Unit, used: SkillDef): number[] {
-    return used.swingDamage ?? [swingModifier(this.basicAttack(u).hits)];
+    return used.swingDamage ?? [swingModifier(this.weaponBasic(u, used).hits)];
+  }
+
+  /**
+   * The basic attack a weapon skill swings or takes its enchantment ratio from: a bow's Melee mode for a Melee skill
+   * (Circle Swing, Backstab, Charge), whatever mode is selected; otherwise the basic attack as the unit uses it now.
+   */
+  private weaponBasic(u: Unit, s: SkillDef): SkillDef {
+    const mode = forcedMode(s);
+    const forced = mode ? modeWithTag(this.rawBasic(u), mode) : undefined;
+    return forced ? resolveWeaponSkill(forced, weaponOf(u.character)) : this.basicAttack(u);
   }
 
   /**
