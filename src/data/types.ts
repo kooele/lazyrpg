@@ -400,8 +400,6 @@ export interface SkillDef {
   inherits?: string[];
   /** Upgrades: added to an inherited number (Blitz costs Charge's mana + 20). Each key must be in `inherits`. */
   inheritBonus?: Record<string, number>;
-  /** A mastery (Charge (Mastery)): an upgrade that replaces its skill. A character can learn only one mastery. */
-  mastery?: boolean;
   /** Skills sharing a choice name exclude each other: only one of them can be learned. */
   choice?: string;
   /** Hit with the user's weapon basic attack this many times (in place of `hits`). */
@@ -476,8 +474,6 @@ export interface SkillDef {
   push?: number;
   /** After the first strike, break away for free and charge this many more targets, one after another, each within range of where you landed (Blitz). */
   followUp?: number;
-  /** The user's basic attack becomes this skill while it has the mana for it (Charge (Mastery) rank 2): the strike is this skill's, the AP and cooldown are the basic attack's, so In the Zone and Overwatch use it too. */
-  replacesBasicAttack?: boolean;
   /** Only on an engaged target (engaged with someone else), from one of the 3 tiles behind it (Backstab). */
   backstab?: boolean;
   /** Extra Physical Penetration % on this skill's hits, combined multiplicatively with the user's own. */

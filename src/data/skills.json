@@ -19,8 +19,6 @@
     "upgradeOf": "Skill-tree skills: the skill this one replaces once learned (Double Strike II: \"double_strike\"). Same tree. Needs that skill at any rank, unless \"requires\" names it with a higher one (a number, or \"max\"). Several upgrades of one skill must share a \"choice\".",
     "inherits": "Upgrades: fields taken from the skill they replace, at the rank it was learned to (Blitz: [\"rangeScale\", \"hits\"] from Charge).",
     "inheritBonus": "Upgrades: added to an inherited number (Blitz: { \"mana\": 20 } costs Charge's mana + 20). Each key must be in \"inherits\".",
-    "replacesBasicAttack": "The basic attack becomes this skill while the user has its mana (Charge (Mastery) rank 2). It keeps the basic attack's AP and cooldown, so In the Zone and Overwatch use it too; without the mana it is the regular basic attack.",
-    "mastery": "A mastery skill (named \"<Skill> (Mastery)\"): an upgrade that replaces its skill. A character can learn only one mastery.",
     "followUp": "After the first strike, break away for free and charge this many more enemies, one after another (Blitz). Needs \"charge\".",
     "choice": "Skill-tree skills: skills with the same choice name exclude each other (only one can be learned). Any name; at least two skills share it.",
     "modes": "A weapon basic attack with switchable modes (the Bow): list of skill ids, the first is the default. The unit's current mode decides which one is used; Switch Mode cycles them. Overwatch and 'weapon' skills follow the current mode.",
@@ -208,14 +206,6 @@
       "hits": [{ "mAtk": 1 }],
       "ranks": [{ "hits": [{ "mAtk": 1.25 }], "mana": 40 }, { "hits": [{ "mAtk": 1.5 }], "mana": 50 }]
     },
-    "arcane_bolt_mastery": {
-      "name": "Arcane Bolt (Mastery)", "description": "Fire an arcane bolt at an enemy. It replaces Arcane Bolt, and your basic attack becomes an Arcane Bolt while you have the mana for it.",
-      "tags": ["projectile", "magical"],
-      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 1, "mana": 30, "level": 5,
-      "mastery": true, "replacesBasicAttack": true,
-      "upgradeOf": "arcane_bolt",
-      "inherits": ["hits", "mana"]
-    },
     "flux": {
       "name": "Flux", "description": "Fire a bolt of arcane flux at an enemy. It bounces on to the nearest other enemy within 2 tiles, losing 20% of its damage with each bounce, until it would do none.",
       "tags": ["projectile", "magical"],
@@ -225,14 +215,15 @@
     "arcane_pulse": {
       "name": "Arcane Pulse", "description": "Blast an enemy and knock it away.",
       "tags": ["knockback", "magical"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 50, "level": 3,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 40, "level": 3,
       "hits": [{ "mAtk": 1 }], "knockback": 2
     },
     "arcane_shift": {
       "name": "Arcane Shift", "description": "Teleport to an empty tile.",
       "tags": ["disengage", "teleport"],
-      "target": "emptyTile", "affects": "ally", "range": 2, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 40, "level": 3,
-      "teleport": true
+      "target": "emptyTile", "affects": "ally", "range": 3, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 30, "level": 3,
+      "teleport": true,
+      "ranks": [{ "range": 5, "mana": 50 }, { "range": 7, "mana": 70 }]
     },
     "arcane_weapon": {
       "name": "Arcane Weapon", "description": "Empower your weapon with arcane force. Use it again to switch it off. Switching it on ends Fire Weapon or Ice Weapon.",
@@ -391,9 +382,9 @@
     "charge": {
       "name": "Charge", "description": "Dash next to an enemy and strike it.",
       "tags": ["movement", "weapon", "physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 0.75, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 20,
-      "hits": [{ "pAtk": 0.6 }], "charge": true,
-      "ranks": [{ "rangeScale": 1, "hits": [{ "pAtk": 0.8 }], "mana": 30 }, { "rangeScale": 1.25, "hits": [{ "pAtk": 1 }], "mana": 40 }]
+      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 0.75, "minRange": 1, "cooldown": 2, "mana": 20,
+      "hits": [{ "pAtk": 0.8 }], "charge": true,
+      "ranks": [{ "rangeScale": 1, "hits": [{ "pAtk": 1 }], "mana": 30 }, { "rangeScale": 1.25, "hits": [{ "pAtk": 1.2 }], "mana": 40 }]
     },
     "tough_it_out": {
       "name": "Tough It Out", "description": "Grit your teeth: gain a shield and shrug off every debuff until your next turn.",
@@ -406,18 +397,9 @@
       "tags": ["weapon", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "cooldown": 3, "mana": 40, "level": 5,
       "charge": true, "followUp": 1,
-      "upgradeOf": "charge", "choice": "charge_upgrade",
+      "upgradeOf": "charge",
       "inherits": ["rangeScale", "hits", "mana"], "inheritBonus": { "mana": 20 },
       "ranks": [{ "followUp": 2 }, { "followUp": 3 }]
-    },
-    "charge_mastery": {
-      "name": "Charge (Mastery)", "description": "Dash next to an enemy and strike it. It replaces Charge and comes back sooner, and at rank 2 your basic attack becomes a Charge while you have the mana for it.",
-      "tags": ["weapon", "physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "cooldown": 1, "ap": 1, "mana": 20, "level": 5,
-      "charge": true, "mastery": true,
-      "upgradeOf": "charge", "choice": "charge_upgrade",
-      "inherits": ["rangeScale", "hits", "mana"],
-      "ranks": [{ "replacesBasicAttack": true }]
     },
     "heroic_leap": {
       "name": "Heroic Leap", "description": "Leap to a tile and slam down, striking everyone around where you land. Each unit hit hardens your guard.",
@@ -474,14 +456,16 @@
     "flicker_strike": {
       "name": "Flicker Strike", "description": "Teleport to a tile of your choice next to an enemy and strike it, leaving you an action.",
       "tags": ["teleport", "weapon", "physical"],
-      "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 40, "level": 3,
-      "hits": [{ "pAtk": 0.6 }], "charge": true, "teleport": true
+      "target": "unit", "affects": "enemy", "range": 2, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 20, "level": 3,
+      "hits": [{ "pAtk": 0.4 }], "charge": true, "teleport": true,
+      "ranks": [{ "range": 3, "hits": [{ "pAtk": 0.5 }], "mana": 30 }, { "range": 4, "hits": [{ "pAtk": 0.6 }], "mana": 40 }]
     },
     "backstab": {
       "name": "Backstab", "description": "Strike the back of an enemy that is busy fighting someone else.",
       "tags": ["weapon", "melee", "physical"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "mana": 20,
-      "hits": [{ "pAtk": 1.5 }], "pPenPct": 25, "backstab": true
+      "hits": [{ "pAtk": 1.5 }], "pPenPct": 20, "backstab": true,
+      "ranks": [{ "hits": [{ "pAtk": 1.75 }], "pPenPct": 30, "mana": 30 }, { "hits": [{ "pAtk": 2 }], "pPenPct": 40, "mana": 40 }]
     },
     "scout": {
       "name": "Scout", "description": "You start every battle Stealthed, and stay hidden until you first attack. While Stealthed you see 2 tiles further and have +4 Movement.",
@@ -748,10 +732,10 @@
   ],
 
   "skillTrees": [
-    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "flux", "quick_cast", "arcane_bolt_mastery", "explosion_spell"] },
+    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "flux", "quick_cast", "explosion_spell"] },
     { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "lightning_strike", "firestorm", "blizzard"] },
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "emergency_heal", "smite", "soul_ignition", "revelation"] },
-    { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "tough_it_out", "blitz", "charge_mastery", "heroic_leap"] },
+    { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "tough_it_out", "blitz", "heroic_leap"] },
     { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "sucker_punch", "brutal_strike"] },
     { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["stealth", "backstab", "shadow_step", "flicker_strike", "hit_and_run", "life_risking_strike"] },
     { "id": "weapon_master", "name": "Weapon Master", "tab": "warrior", "skills": ["double_strike", "execute", "power_strike", "in_the_zone"] }

@@ -134,11 +134,10 @@ describe('stats and content files', () => {
       const ds = [SKILLS.double_strike, ...SKILLS.double_strike.higherRanks!];
       expect(ds.map((r) => [r.basicAttackDamage, r.cooldown, r.mana])).toEqual([[[1, 0.5], 3, 20], [[1, 0.75], 2, 30], [[1, 1], 1, 40]]);
       const ch = [SKILLS.charge, ...SKILLS.charge.higherRanks!];
-      expect(ch.map((r) => [r.rangeScale, r.hits![0].pAtk, r.mana])).toEqual([[0.75, 0.6, 20], [1, 0.8, 30], [1.25, 1, 40]]);
+      expect(ch.map((r) => [r.rangeScale, r.hits![0].pAtk, r.mana])).toEqual([[0.75, 0.8, 20], [1, 1, 30], [1.25, 1.2, 40]]);
       // Blitz costs Charge's mana + 20 at every rank of its own.
       expect([SKILLS.blitz, ...SKILLS.blitz.higherRanks!].map((r) => r.mana)).toEqual([40, 40, 40]);
       expect(() => parseContent(withSkills({ blitz: { inheritBonus: { cooldown: 1 } } }), equipmentJson)).toThrow(/inheritBonus.cooldown.*list "cooldown" in "inherits"/);
-      expect(() => parseContent(withSkills({ engage: { mastery: true } }), equipmentJson)).toThrow(/engage.mastery.*goes with "upgradeOf"/);
       expect(SKILLS.blitz.upgradeOf).toBe('charge');
       expect(prerequisites(SKILLS, SKILLS.blitz)).toEqual({ charge: 1 });
       expect(() => parseContent(withSkills({ blitz: { inherits: ['heal'] } }), equipmentJson)).toThrow(/inherits/);
@@ -313,22 +312,22 @@ describe('ranges, lines and tags', () => {
     expect(hasLineOfSight(map, { x: 1, y: 3 }, { x: 5, y: 3 })).toBe(false);
   });
 
-  it('Movement tag: Charge range = Movement (Chilled shrinks it); Arcane Shift is a fixed range 2', () => {
+  it('Movement tag: Charge range = Movement (Chilled shrinks it); Arcane Shift is a fixed range 3', () => {
     const { battle, units: [m, e] } = setup(openMap(), [
       { c: hero('staff', ['arcane_shift', 'charge']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('staff', ['freeze']), team: 'enemy', at: { x: 6, y: 1 } },
     ]);
     expect(battle.skillRange(m, SKILLS.charge)).toBe(3); // rank 1: 75% of Movement 16 = 12, / 4 per tile
-    expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(2);
-    expect(battle.canTarget(m, SKILLS.arcane_shift, { x: 3, y: 2 })).toBe(true); // 2.24 rounds to 2
-    expect(battle.canTarget(m, SKILLS.arcane_shift, { x: 3, y: 3 })).toBe(false); // 2.83 rounds to 3
+    expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(3);
+    expect(battle.canTarget(m, SKILLS.arcane_shift, { x: 3, y: 3 })).toBe(true); // 2.83 rounds to 3
+    expect(battle.canTarget(m, SKILLS.arcane_shift, { x: 4, y: 3 })).toBe(false); // 3.61 rounds to 4
     battle.wait(m);
     battle.endPhase();
     battle.perform(e, 'freeze', { x: 1, y: 1 });
     battle.endPhase();
     expect(battle.stat(m, 'movement')).toBe(12);
     expect(battle.skillRange(m, SKILLS.charge)).toBe(2); // 75% of Movement 12 = 9, / 4 per tile, rounded down
-    expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(2);
+    expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(3);
   });
 
   it('Weapon tag: Execute uses the weapon range and needs a usable weapon', () => {
@@ -664,16 +663,17 @@ describe('skills', () => {
     expect(moveOnEnemyTurns).toEqual([12, 12, 16]);
   });
 
-  it('charge dashes next to an enemy within Movement and strikes for 60% P.Atk, 20 mana', () => {
+  it('charge dashes next to an enemy within Movement and strikes for 80% P.Atk, 20 mana, ending the turn', () => {
     const { battle, units: [v, e] } = setup(openMap(), [
       { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     battle.perform(v, 'charge', { x: 4, y: 3 });
     expect(Math.hypot(v.x - 4, v.y - 3)).toBeLessThanOrEqual(1.5);
-    expect(e.hp).toBe(500 - 60); // 60% P.Atk on Def 0
+    expect(e.hp).toBe(500 - 80); // 80% P.Atk on Def 0
     expect(v.mp).toBe(v.stats.mana - 20);
-    expect(v.acted).toBe(false); // 1 AP: the action AP is still there
+    expect(v.acted).toBe(true);
+    expect(SKILLS.charge.cooldown).toBe(2);
   });
 
   it('charges run their path like a walk: enemy overwatch fires on the way; teleports slip past', () => {
@@ -710,7 +710,7 @@ describe('skills', () => {
     expect(charge.struck).toBeGreaterThan(0);
 
     // Teleport strikes don't cross the ground in between: no overwatch.
-    const flicker = watched(hero('sword_shield', ['flicker_strike']), 'flicker_strike', 6); // range 3
+    const flicker = watched(hero('sword_shield', ['flicker_strike']), 'flicker_strike', 5); // range 2
     expect(flicker.u).toMatchObject({ x: 4, y: 3 }); // appeared inside the arc
     expect(flicker.shot).toBe(0);
     expect(flicker.archer.overwatch).not.toBeNull();
@@ -2035,7 +2035,7 @@ describe('action points, mana and Dash', () => {
   });
 
   it('skills cost mana; without enough mana they are unusable', () => {
-    expect(SKILLS.arcane_pulse.mana).toBe(50);
+    expect(SKILLS.arcane_pulse.mana).toBe(40);
     expect(SKILLS.kick).toMatchObject({ mana: 15, ap: 1 });
     const { battle, units: [a] } = setup(openMap(), [
       { c: hero('staff', ['arcane_bolt']), team: 'player', at: { x: 1, y: 1 } },
@@ -2269,18 +2269,18 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     expect(battle.isStealthed(a)).toBe(false);
   });
 
-  it('Flicker Strike teleports next to an enemy up to 3 tiles away and strikes for 60% (1 AP, no engage)', () => {
+  it('Flicker Strike teleports next to an enemy up to 2 tiles away and strikes for 40% (1 AP, no engage)', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
-      { c: hero('sword_shield', ['flicker_strike']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword_shield', ['flicker_strike']), team: 'player', at: { x: 2, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 1 } },
     ]);
-    expect(battle.canTarget(a, SKILLS.flicker_strike, { x: 5, y: 1 })).toBe(false); // 4.5 tiles
+    expect(battle.canTarget(a, SKILLS.flicker_strike, { x: 5, y: 1 })).toBe(false); // 3.6 tiles
     expect(battle.canTarget(a, SKILLS.flicker_strike, { x: 3, y: 1 })).toBe(false); // nobody there
     const events = battle.perform(a, 'flicker_strike', { x: 4, y: 3 });
     expect(events).toContainEqual(expect.objectContaining({ type: 'move', kind: 'teleport' }));
     expect(a).toMatchObject({ x: 3, y: 3 });
-    expect(e.hp).toBe(500 - 60);
+    expect(e.hp).toBe(500 - 40);
     expect(a.engagedWith).toBeNull();
     expect(a).toMatchObject({ ap: 1, acted: false });
   });

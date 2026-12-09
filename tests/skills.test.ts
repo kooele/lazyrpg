@@ -1,7 +1,7 @@
 // The skill expansion: new Arcanist, Elementalist, Cleric, Vanguard, Infighter, Assassin and Weapon Master skills,
 // elemental tiles, the Stealth rules and fog of war (Vision).
 import { describe, expect, it } from 'vitest';
-import { ARMORS, SKILLS, STATUSES, WEAPONS, prerequisites, skillEffect } from '../src/data/content';
+import { ARMORS, SKILLS, STATUSES, WEAPONS, skillEffect } from '../src/data/content';
 import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
 import { bestAction, planTurn } from '../src/game/ai';
@@ -237,45 +237,13 @@ describe('Stealth rules', () => {
 });
 
 describe('Arcanist', () => {
-  it('Arcane Bolt ranks: +25% M.Atk and +10 mana each; Arcane Bolt (Mastery) is a one-rank mastery, learnable at any Arcane Bolt rank', () => {
+  it('Arcane Bolt ranks: +25% M.Atk and +10 mana each', () => {
     expect([SKILLS.arcane_bolt, ...SKILLS.arcane_bolt.higherRanks!].map((r) => [r.hits![0].mAtk, r.mana])).toEqual([[1, 30], [1.25, 40], [1.5, 50]]);
-    const m = SKILLS.arcane_bolt_mastery;
-    expect(m).toMatchObject({ name: 'Arcane Bolt (Mastery)', upgradeOf: 'arcane_bolt', mastery: true, replacesBasicAttack: true, maxRank: 1, mana: 30 });
-    expect(m.hits).toEqual(SKILLS.arcane_bolt.hits);
-    expect(prerequisites(SKILLS, m)).toEqual({ arcane_bolt: 1 });
   });
 
-  it('Arcane Bolt (Mastery): the basic attack is an Arcane Bolt while there is mana for it, Overwatch included', () => {
-    const mage = () => hero('staff', ['arcane_bolt', 'arcane_bolt_mastery'], 'M');
-    const shot = (skillId: string, mana?: number) => {
-      const { battle, units: [m, e] } = setup([{ c: mage(), team: 'player', at: { x: 1, y: 3 } }, { c: hero(), team: 'enemy', at: { x: 3, y: 3 } }], openMap(12, 7), NO_FOG);
-      if (mana !== undefined) m.mp = mana;
-      const before = m.mp;
-      const events = battle.perform(m, skillId, e);
-      return { m, dmg: damageTo(events, e), spent: before - m.mp };
-    };
-    const bolt = shot('arcane_bolt');
-    const basic = shot('basic_attack');
-    expect(basic.dmg).toBe(bolt.dmg);
-    expect(basic.spent).toBe(30);
-    expect(basic.m.acted).toBe(true);
-    expect(basic.m.cooldowns.arcane_bolt ?? 0).toBe(0); // Arcane Bolt itself is still ready
-    // Without the mana: the staff's own Magic Bolt.
-    const dry = shot('basic_attack', 29);
-    expect(dry.spent).toBe(0);
-    expect(dry.dmg).toBeLessThan(bolt.dmg);
-
-    // Overwatch reaches as far as Arcane Bolt (5 tiles) and fires it.
-    const { battle, units: [m, e] } = setup([{ c: mage(), team: 'player', at: { x: 1, y: 3 } }, { c: hero(), team: 'enemy', at: { x: 9, y: 3 } }], openMap(12, 7), NO_FOG);
-    battle.perform(m, 'overwatch', { x: 2, y: 3 });
-    expect(m.overwatch!.tiles.has('6,3')).toBe(true);
-    battle.endPhase();
-    const mp = m.mp;
-    battle.move(e, { x: 5, y: 3 });
-    expect(e.hp).toBe(e.stats.health - bolt.dmg);
-    expect(m.mp).toBe(mp - 30);
-    expect(m.overwatch).toBeNull();
-    expect(e).toMatchObject({ x: 5, y: 3 }); // a bolt doesn't stop it
+  it('Arcane Pulse costs 40 mana; Arcane Shift ranks: range 3 / 5 / 7 for 30 / 50 / 70 mana', () => {
+    expect(SKILLS.arcane_pulse.mana).toBe(40);
+    expect([SKILLS.arcane_shift, ...SKILLS.arcane_shift.higherRanks!].map((r) => [r.range, r.mana])).toEqual([[3, 30], [5, 50], [7, 70]]);
   });
 
   it('Spellblade (passive): ignores the weapon\'s M.Atk penalty, not its bonus', () => {
@@ -582,8 +550,8 @@ describe('Vanguard', () => {
       { c: hero('sword_shield', [], 'B'), team: 'enemy', at: { x: 5, y: 5 } },
     ]);
     const events = battle.perform(v, 'blitz', a, b);
-    expect(a.hp).toBe(a.stats.health - 60); // Charge rank 1's 60% P.Atk
-    expect(b.hp).toBe(b.stats.health - 60);
+    expect(a.hp).toBe(a.stats.health - 80); // Charge rank 1's 80% P.Atk
+    expect(b.hp).toBe(b.stats.health - 80);
     expect(events.filter((e) => e.type === 'engage').map((e) => e.type === 'engage' && e.target)).toEqual([a.uid, b.uid]);
     expect(events.filter((e) => e.type === 'damage' && e.cause === 'opportunity')).toHaveLength(0); // free break-away
     expect(v.engagedWith).toBe(b.uid);
@@ -597,13 +565,13 @@ describe('Vanguard', () => {
     ]);
     battle.perform(v, 'blitz', a);
     expect(v.engagedWith).toBeNull(); // broke away, nothing to strike next
-    expect(a.hp).toBe(a.stats.health - 60);
+    expect(a.hp).toBe(a.stats.health - 80);
   });
 
   it('Blitz ranks: each adds a target; later ones go for the nearest; it takes Charge\'s reach and force', () => {
     expect(SKILLS.blitz.maxRank).toBe(3);
     expect([SKILLS.blitz, ...SKILLS.blitz.higherRanks!].map((r) => r.followUp)).toEqual([1, 2, 3]);
-    expect([SKILLS.blitz, ...SKILLS.blitz.higherRanks!].map((r) => [r.rangeScale, r.hits![0].pAtk])).toEqual([[0.75, 0.6], [0.75, 0.6], [0.75, 0.6]]);
+    expect([SKILLS.blitz, ...SKILLS.blitz.higherRanks!].map((r) => [r.rangeScale, r.hits![0].pAtk])).toEqual([[0.75, 0.8], [0.75, 0.8], [0.75, 0.8]]);
     // Rank 3 (until ranks are tracked in battle, lend rank 3's follow-ups to the skill).
     const rank1 = SKILLS.blitz;
     SKILLS.blitz = SKILLS.blitz.higherRanks![1];
@@ -616,101 +584,11 @@ describe('Vanguard', () => {
       ]);
       const events = battle.perform(v, 'blitz', a, b);
       expect(events.filter((e) => e.type === 'engage').map((e) => e.type === 'engage' && e.target)).toEqual([a.uid, b.uid, c.uid]);
-      for (const u of [a, b, c]) expect(u.hp).toBe(u.stats.health - 60);
+      for (const u of [a, b, c]) expect(u.hp).toBe(u.stats.health - 80);
       expect(v.engagedWith).toBeNull(); // a third follow-up broke away and found nobody left
     } finally {
       SKILLS.blitz = rank1;
     }
-  });
-
-  it('Charge (Mastery): a mastery upgrade of Charge (a pick-one choice with Blitz); 1-turn cooldown; rank 2 replaces the basic attack', () => {
-    const ranks = [SKILLS.charge_mastery, ...SKILLS.charge_mastery.higherRanks!];
-    expect(ranks.map((r) => [r.cooldown, !!r.replacesBasicAttack, r.mana, r.hits![0].pAtk])).toEqual([[1, false, 20, 0.6], [1, true, 20, 0.6]]);
-    expect(SKILLS.charge_mastery).toMatchObject({ upgradeOf: 'charge', choice: 'charge_upgrade', mastery: true, maxRank: 2 });
-    expect(SKILLS.blitz.choice).toBe('charge_upgrade');
-  });
-
-  describe('Charge (Mastery) rank 2: the basic attack is a Charge while there is mana for it', () => {
-    // Until ranks are tracked in battle, lend rank 2 to the skill.
-    const withRank2 = (fn: () => void) => {
-      const rank1 = SKILLS.charge_mastery;
-      SKILLS.charge_mastery = SKILLS.charge_mastery.higherRanks![0];
-      try {
-        fn();
-      } finally {
-        SKILLS.charge_mastery = rank1;
-      }
-    };
-
-    it('dashes in and strikes like Charge, for its mana, ending the turn like a basic attack', () => withRank2(() => {
-      const { battle, units: [v, e] } = setup([
-        { c: hero('sword_shield', ['charge', 'charge_mastery'], 'V'), team: 'player', at: { x: 1, y: 3 } },
-        { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
-      ]);
-      expect(battle.skillRange(v, SKILLS.basic_attack)).toBe(3);
-      expect(battle.skillMana(v, SKILLS.basic_attack)).toBe(20);
-      battle.perform(v, 'basic_attack', e);
-      expect(v).toMatchObject({ x: 3, y: 3, acted: true });
-      expect(e.hp).toBe(e.stats.health - 60);
-      expect(v.mp).toBe(v.stats.mana - 20);
-      expect(v.engagedWith).toBe(e.uid);
-      expect(v.cooldowns.charge ?? 0).toBe(0); // Charge itself is still ready
-    }));
-
-    it('without the mana it is the regular basic attack', () => withRank2(() => {
-      const { battle, units: [v, e] } = setup([
-        { c: hero('sword_shield', ['charge', 'charge_mastery'], 'V'), team: 'player', at: { x: 1, y: 3 } },
-        { c: hero(), team: 'enemy', at: { x: 2, y: 3 } },
-      ]);
-      v.mp = 19;
-      expect(battle.skillRange(v, SKILLS.basic_attack)).toBe(1.5);
-      battle.perform(v, 'basic_attack', e);
-      expect(e.hp).toBe(e.stats.health - 100);
-      expect(v.mp).toBe(19);
-    }));
-
-    it('In the Zone makes the charges free', () => withRank2(() => {
-      const { battle, units: [v, a] } = setup([
-        { c: hero('sword_shield', ['charge', 'charge_mastery', 'in_the_zone'], 'V', 6), team: 'player', at: { x: 1, y: 3 } },
-        { c: hero('sword_shield', [], 'A'), team: 'enemy', at: { x: 4, y: 3 } },
-        { c: hero('sword_shield', [], 'B'), team: 'enemy', at: { x: 4, y: 6 } },
-      ]);
-      battle.perform(v, 'in_the_zone', v);
-      battle.endPhase();
-      battle.endPhase();
-      const mp = v.mp;
-      battle.perform(v, 'basic_attack', a);
-      expect(v).toMatchObject({ x: 3, y: 3, ap: 2, acted: false });
-      expect(a.hp).toBe(a.stats.health - Math.round(0.6 * v.stats.pAtk)); // Charge's 60% P.Atk (Def 0)
-      expect(v.mp).toBe(mp - 20);
-    }));
-
-    it('Overwatch watches as far as the charge reaches, then charges whoever steps in and engages it', () => withRank2(() => {
-      const watch = (mana?: number) => {
-        const { battle, units: [v, e] } = setup([
-          { c: hero('sword_shield', ['charge', 'charge_mastery'], 'V'), team: 'player', at: { x: 1, y: 3 } },
-          { c: hero(), team: 'enemy', at: { x: 6, y: 3 } },
-        ]);
-        battle.perform(v, 'overwatch', { x: 2, y: 3 }); // aimed east
-        expect(v.overwatch!.tiles.has('4,3')).toBe(true); // 3 tiles: the charge's reach
-        battle.endPhase();
-        if (mana !== undefined) v.mp = mana;
-        battle.move(e, { x: 2, y: 3 });
-        return { v, e };
-      };
-      const { v, e } = watch();
-      expect(v).toMatchObject({ x: 3, y: 3 });
-      expect(e).toMatchObject({ x: 4, y: 3 }); // stopped where it was caught
-      expect(e.hp).toBe(e.stats.health - 60);
-      expect(e.engagedWith).toBe(v.uid);
-      expect(v.mp).toBe(v.stats.mana - 20);
-      // Out of mana: the regular basic attack, once the enemy comes within the sword's reach.
-      const dry = watch(0);
-      expect(dry.v).toMatchObject({ x: 1, y: 3 });
-      expect(dry.e).toMatchObject({ x: 2, y: 3 });
-      expect(dry.e.hp).toBe(dry.e.stats.health - 100);
-      expect(dry.v.overwatch).toBeNull();
-    }));
   });
 
   it('Fighting Spirit: every new engagement, either way, earns a free 50% basic attack', () => {
@@ -762,7 +640,8 @@ describe('Assassin', () => {
     expect(combinePenPct(100, 25)).toBe(100);
   });
 
-  it('Backstab: only from the 3 tiles behind an enemy engaged with someone else; 150% P.Atk, +25% P.Pen', () => {
+  it('Backstab: only from the 3 tiles behind an enemy engaged with someone else; 150% P.Atk, +20% P.Pen (ranks: 175% / 200%, +30% / +40%, 30 / 40 mana)', () => {
+    expect([SKILLS.backstab, ...SKILLS.backstab.higherRanks!].map((r) => [r.hits![0].pAtk, r.pPenPct, r.mana])).toEqual([[1.5, 20, 20], [1.75, 30, 30], [2, 40, 40]]);
     const tank = hero('sword_shield', [], 'T', 6); // Defense 63
     const { battle, units: [a, t, k] } = setup([
       { c: hero('dagger', ['backstab'], 'A', 2), team: 'player', at: { x: 5, y: 4 } },
@@ -778,31 +657,32 @@ describe('Assassin', () => {
     const def = battle.stat(t, 'defense');
     const pAtk = battle.stat(a, 'pAtk');
     const events = battle.perform(a, 'backstab', t);
-    expect(damageTo(events, t)).toBe(Math.round(1.5 * pAtk * 100 / (100 + def * 0.75)));
+    expect(damageTo(events, t)).toBe(Math.round(1.5 * pAtk * 100 / (100 + def * 0.8)));
   });
 
-  it('Flicker Strike: 1 AP, 60% P.Atk, no engagement', () => {
-    expect(SKILLS.flicker_strike).toMatchObject({ ap: 1, hits: [{ pAtk: 0.6 }] });
+  it('Flicker Strike: 1 AP, no engagement; ranks: range 2 / 3 / 4, 40% / 50% / 60% P.Atk, 20 / 30 / 40 mana', () => {
+    expect(SKILLS.flicker_strike).toMatchObject({ ap: 1, hits: [{ pAtk: 0.4 }] });
+    expect([SKILLS.flicker_strike, ...SKILLS.flicker_strike.higherRanks!].map((r) => [r.range, r.hits![0].pAtk, r.mana])).toEqual([[2, 0.4, 20], [3, 0.5, 30], [4, 0.6, 40]]);
     expect(SKILLS.flicker_strike.tags).not.toContain('engage');
   });
 
   it('Flicker Strike appears on the tile the player picks next to the target (else the closest one)', () => {
     const { battle, units: [a, e] } = setup([
       { c: hero('sword_shield', ['flicker_strike'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 3, y: 3 } },
     ]);
     const landings = battle.teleportLandings(a, e);
     expect(landings).toHaveLength(8);
-    expect(landings).toContainEqual({ x: 5, y: 4 });
-    battle.perform(a, 'flicker_strike', e, { x: 5, y: 4 });
-    expect(a).toMatchObject({ x: 5, y: 4 });
+    expect(landings).toContainEqual({ x: 4, y: 4 });
+    battle.perform(a, 'flicker_strike', e, { x: 4, y: 4 });
+    expect(a).toMatchObject({ x: 4, y: 4 });
     // A pick that isn't a free tile next to the target falls back to the closest one.
     const b = setup([
       { c: hero('sword_shield', ['flicker_strike'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 3, y: 3 } },
     ]);
     b.battle.perform(b.units[0], 'flicker_strike', b.units[1], { x: 7, y: 3 });
-    expect(b.units[0]).toMatchObject({ x: 3, y: 3 });
+    expect(b.units[0]).toMatchObject({ x: 2, y: 3 });
   });
 
   it('Weapon strikes with their own hits (Charge, Blitz, Flicker Strike, Backstab, Life-Risking Strike, Shield Slam) keep their own range, carry enchantments, and never fire a Hand Bow', () => {
@@ -812,16 +692,16 @@ describe('Assassin', () => {
     for (const id of ['charge', 'blitz', 'flicker_strike', 'life_risking_strike', 'fighting_spirit', 'tooth_for_tooth']) expect(SKILLS[id].tags, id).not.toContain('melee');
     for (const id of ['backstab', 'shield_slam', 'circle_swing', 'circle_swing_spear']) expect(SKILLS[id].tags, id).toContain('melee');
     expect(SKILLS.sucker_punch.tags).not.toContain('weapon');
-    // A longbow user's Flicker Strike still reaches 3 tiles (not the bow's range), and Arcane Weapon adds 50% x 60%.
+    // A longbow user's Flicker Strike still reaches 2 tiles (not the bow's range), and Arcane Weapon adds 50% x 40%.
     const { battle, units: [a, e] } = setup([
       { c: hero('longbow', ['arcane_weapon', 'flicker_strike'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 3, y: 3 } },
     ]);
-    expect(battle.skillRange(a, SKILLS.flicker_strike)).toBe(3);
+    expect(battle.skillRange(a, SKILLS.flicker_strike)).toBe(2);
     battle.perform(a, 'arcane_weapon', a);
     const mAtk = battle.stat(a, 'mAtk');
     const events = battle.perform(a, 'flicker_strike', e);
-    expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.3 * mAtk)]);
+    expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.2 * mAtk)]);
     // Charge with the Hand Bow ready: still a dash and a strike that engages; the crossbow stays ready.
     const d = setup([
       { c: hero('dagger', ['swap_crossbow', 'charge'], 'D', 5), team: 'player', at: { x: 1, y: 3 } },
