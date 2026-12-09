@@ -402,10 +402,10 @@
     "heroic_leap": {
       "name": "Heroic Leap", "description": "Leap to a tile and slam down, striking everyone around where you land, with Charge's reach and force. Each unit hit hardens your guard.",
       "tags": ["leap", "area", "physical"],
-      "target": "emptyTile", "affects": "any", "range": 4, "minRange": 1, "cooldown": 3, "mana": 80, "level": 5,
+      "target": "emptyTile", "affects": "any", "range": 4, "minRange": 1, "cooldown": 3, "level": 5,
       "aoeRadius": 1.5, "selfStatusPerUnitHit": { "status": "heroic_guard", "turns": 1 },
       "upgradeOf": "charge", "choice": "charge_upgrade",
-      "inherits": ["rangeScale", "hits"]
+      "inherits": ["rangeScale", "hits", "mana"], "inheritBonus": { "mana": 30 }
     },
     "fighting_spirit": {
       "name": "Fighting Spirit", "description": "Whenever you become engaged with an enemy (whoever started it), you hit them with a free basic attack at 50% damage.",

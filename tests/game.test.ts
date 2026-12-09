@@ -140,7 +140,7 @@ describe('stats and content files', () => {
       // Blitz costs Charge's mana + 20; both take Charge's reach and force.
       expect(SKILLS.blitz.maxRank).toBe(1);
       expect(SKILLS.blitz.mana).toBe(40);
-      expect([SKILLS.heroic_leap.rangeScale, SKILLS.heroic_leap.hits, SKILLS.heroic_leap.mana]).toEqual([0.75, [{ pAtk: 0.8 }], 80]);
+      expect([SKILLS.heroic_leap.rangeScale, SKILLS.heroic_leap.hits, SKILLS.heroic_leap.mana]).toEqual([0.75, [{ pAtk: 0.8 }], 50]); // Charge's mana + 30
       expect(SKILLS.heroic_leap.upgradeOf).toBe('charge');
       expect(SKILLS.heroic_leap.choice).toBe(SKILLS.blitz.choice);
       expect([SKILLS.charge.cooldown, SKILLS.heroic_leap.cooldown]).toEqual([3, 3]);
@@ -2908,7 +2908,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     for (const t of [ally, e1, e2]) expect(t.hp).toBeLessThan(t.stats.health);
     expect(u.statuses.find((s) => s.id === 'heroic_guard')?.stacks).toBe(3); // the ally counts too
     expect(battle.stat(u, 'defense')).toBe(Math.round(def * 1.6));
-    expect(u.mp).toBe(u.stats.mana - 80);
+    expect(u.mp).toBe(u.stats.mana - 50); // Charge's 20 + 30
   });
 
   it("Heroic Leap can't be used while engaged, and enemy overwatch fires as it flies past", () => {
