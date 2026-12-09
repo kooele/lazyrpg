@@ -340,7 +340,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Percents from different sources don't simply add up: each takes its share of the Defense the others left.\n\n`
     + `Penetration never takes Defense below 0.`);
   add('Battle', 'Engagement',
-    `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can't move, and you can only attack your opponent, with Melee attacks, your basic attack or skills that swing it (and heal or cleanse yourself). Spells and other ranged attacks wait until you break free.\n\n`
+    `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can't move, and you can only attack your opponent, with Melee attacks, your basic attack or skills that swing it (and heal or cleanse yourself). Spells, other ranged attacks and the Hand Bow wait until you break free.\n\n`
     + `Disengage breaks free, but your opponent gets a free basic attack. Disengage skills (like Shadow Step) slip out with no free attack. Knockbacks, pushes (Sonic Boom) and falling also end it.\n\n`
     + `An engaged unit has its back to the 3 tiles on the far side from its opponent: Backstab strikes from there.`);
   add('Battle', 'Overwatch',

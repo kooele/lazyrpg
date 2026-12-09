@@ -255,54 +255,65 @@ describe('weapon skills', () => {
     expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5);
   });
 
-  it('the first attack after readying the Hand Bow uses it up, free ones included (Fighting Spirit, Tooth for Tooth, opportunity attacks)', () => {
+  it('engaged, the Hand Bow can\'t be readied or fired: Fighting Spirit, Tooth for Tooth and opportunity attacks strike with the weapon, and it stays ready', () => {
     const counterer = (passive: string) => {
       const c = kit('dagger');
       c.level = 5;
       c.skillIds = ['swap_crossbow', passive];
       return c;
     };
-    // Fighting Spirit on its own turn: it engages, the free hit is the crossbow shot, and the swap is spent.
+    // Engaged: it can't be readied at all.
+    {
+      const u = makeUnit(counterer('fighting_spirit'), 'player', { x: 3, y: 3 });
+      const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
+      const battle = new Battle(openMap(), [u, e], makeRng(1));
+      u.engagedWith = e.uid;
+      e.engagedWith = u.uid;
+      expect(battle.isUsable(u, 'swap_crossbow')).toBe(false);
+      expect(battle.engagementBlock(u, SKILLS.swap_crossbow, u)).toMatch(/Hand Bow can't be used until you disengage/);
+      expect(() => battle.perform(u, 'swap_crossbow', u)).toThrow();
+    }
+    // Fighting Spirit: readied, then engaged: the free hit is the dagger, and the crossbow stays ready (and put away is free).
     {
       const u = makeUnit(counterer('fighting_spirit'), 'player', { x: 3, y: 3 });
       const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
       const battle = new Battle(openMap(), [u, e], makeRng(1));
       battle.perform(u, 'swap_crossbow', u);
-      u.engagedWith = null;
       (battle as unknown as { engagePair(a: Unit, b: Unit): unknown }).engagePair(e, u);
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
-      expect(u.cooldowns.swap_crossbow).toBe(3);
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
+      expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5); // engaged: the dagger
+      expect(u.cooldowns.swap_crossbow ?? 0).toBe(0);
+      expect(battle.isUsable(u, 'swap_crossbow')).toBe(true); // switching it off is fine
     }
-    // Tooth for Tooth: the engaged opponent attacks; the answer fires the ready crossbow and spends it.
+    // Tooth for Tooth, engaged: the answer is the dagger; the crossbow stays ready.
     {
       const u = makeUnit(counterer('tooth_for_tooth'), 'player', { x: 3, y: 3 });
       const e = makeUnit(kit('sword_shield', ''), 'enemy', { x: 4, y: 3 });
       const battle = new Battle(openMap(), [u, e], makeRng(1));
+      battle.perform(u, 'swap_crossbow', u);
+      u.statuses.find((s) => s.id === 'hand_crossbow')!.turns = Infinity;
       u.engagedWith = e.uid;
       e.engagedWith = u.uid;
-      battle.perform(u, 'swap_crossbow', u);
-      u.statuses.find((s) => s.id === 'hand_crossbow')!.turns = Infinity; // as if still up on the enemy's turn
       battle.endPhase();
       const ev = battle.perform(e, 'basic_attack', u);
       expect(ev).toContainEqual(expect.objectContaining({ type: 'counter', name: 'Tooth for Tooth' }));
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
-      expect(u.cooldowns.swap_crossbow).toBe(3);
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
     }
-    // Opportunity attack: the foe breaks away, the shot fires and the swap is spent.
+    // Opportunity attack: the foe breaks away and takes the dagger; the crossbow stays ready.
     {
       const u = makeUnit(kit('dagger'), 'player', { x: 3, y: 3 });
       const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
       const battle = new Battle(openMap(), [u, e], makeRng(1));
-      u.engagedWith = e.uid;
-      e.engagedWith = u.uid;
       battle.perform(u, 'swap_crossbow', u);
       u.statuses.find((s) => s.id === 'hand_crossbow')!.turns = Infinity;
+      u.engagedWith = e.uid;
+      e.engagedWith = u.uid;
       battle.endPhase();
       const hp = e.hp;
-      battle.disengage(e);
+      const ev = battle.disengage(e);
       expect(e.hp).toBeLessThan(hp);
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
-      expect(u.cooldowns.swap_crossbow).toBe(3);
+      expect(ev).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'opportunity' }));
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
     }
   });
 

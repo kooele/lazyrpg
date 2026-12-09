@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import skillsJson from '../src/data/skills.json';
 import equipmentJson from '../src/data/equipment.json';
-import { ARMORS, SKILLS, STATUSES, TREE_SKILLS, WEAPONS, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
+import { ARMORS, SKILLS, STATUSES, TREE_SKILLS, WEAPONS, hasTag, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
 import enemiesJson from '../src/data/enemies.json';
 import { ENEMIES, parseEnemies } from '../src/data/enemies';
 import { classic } from './classic';
@@ -130,13 +130,20 @@ describe('stats and content files', () => {
     };
     const tree = (ts: { id: string; skills: string[] }[], id: string) => ts.find((t) => t.id === id)!;
 
-    it('Double Strike and Charge ranks; Blitz upgrades Charge at any rank', () => {
+    it('Double Strike, Charge and Kick ranks; Blitz and Heroic Leap upgrade Charge at any rank, one or the other', () => {
       const ds = [SKILLS.double_strike, ...SKILLS.double_strike.higherRanks!];
       expect(ds.map((r) => [r.basicAttackDamage, r.cooldown, r.mana])).toEqual([[[1, 0.5], 3, 20], [[1, 0.75], 2, 30], [[1, 1], 1, 40]]);
       const ch = [SKILLS.charge, ...SKILLS.charge.higherRanks!];
       expect(ch.map((r) => [r.rangeScale, r.hits![0].pAtk, r.mana])).toEqual([[0.75, 0.8, 20], [1, 1, 30], [1.25, 1.2, 40]]);
-      // Blitz costs Charge's mana + 20 at every rank of its own.
-      expect([SKILLS.blitz, ...SKILLS.blitz.higherRanks!].map((r) => r.mana)).toEqual([40, 40, 40]);
+      const kick = [SKILLS.kick, ...SKILLS.kick.higherRanks!];
+      expect(kick.map((r) => [r.hits![0].pAtk, r.mana])).toEqual([[0.6, 15], [0.8, 20], [1, 25]]);
+      // Blitz costs Charge's mana + 20; both take Charge's reach and force.
+      expect(SKILLS.blitz.maxRank).toBe(1);
+      expect(SKILLS.blitz.mana).toBe(40);
+      expect([SKILLS.heroic_leap.rangeScale, SKILLS.heroic_leap.hits, SKILLS.heroic_leap.mana]).toEqual([0.75, [{ pAtk: 0.8 }], 80]);
+      expect(SKILLS.heroic_leap.upgradeOf).toBe('charge');
+      expect(SKILLS.heroic_leap.choice).toBe(SKILLS.blitz.choice);
+      expect([SKILLS.charge.cooldown, SKILLS.heroic_leap.cooldown]).toEqual([3, 3]);
       expect(() => parseContent(withSkills({ blitz: { inheritBonus: { cooldown: 1 } } }), equipmentJson)).toThrow(/inheritBonus.cooldown.*list "cooldown" in "inherits"/);
       expect(SKILLS.blitz.upgradeOf).toBe('charge');
       expect(prerequisites(SKILLS, SKILLS.blitz)).toEqual({ charge: 1 });
@@ -148,7 +155,7 @@ describe('stats and content files', () => {
       const charge = c.skills.charge;
       expect(charge.maxRank).toBe(3);
       expect(charge.higherRanks!.map((s) => [s.range, s.mana])).toEqual([[4, 25], [5, 25]]);
-      expect(c.skills.kick.maxRank).toBe(1);
+      expect(c.skills.engage.maxRank).toBe(1);
       expect(() => parseContent(withSkills({ charge: { ranks: [{ level: 4 }] } }), equipmentJson)).toThrow(/charge.ranks\[0\].level.*can't change between ranks/);
       expect(() => parseContent(withSkills({ charge: { ranks: [{ range: 'far' }] } }), equipmentJson)).toThrow(/charge.ranks\[0\].range/);
     });
@@ -663,7 +670,7 @@ describe('skills', () => {
     expect(moveOnEnemyTurns).toEqual([12, 12, 16]);
   });
 
-  it('charge dashes next to an enemy within Movement and strikes for 80% P.Atk, 20 mana, ending the turn', () => {
+  it('charge dashes next to an enemy within Movement and strikes for 80% P.Atk, 20 mana, ending the turn (cooldown 3)', () => {
     const { battle, units: [v, e] } = setup(openMap(), [
       { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
@@ -673,7 +680,7 @@ describe('skills', () => {
     expect(e.hp).toBe(500 - 80); // 80% P.Atk on Def 0
     expect(v.mp).toBe(v.stats.mana - 20);
     expect(v.acted).toBe(true);
-    expect(SKILLS.charge.cooldown).toBe(2);
+    expect(SKILLS.charge.cooldown).toBe(3);
   });
 
   it('charges run their path like a walk: enemy overwatch fires on the way; teleports slip past', () => {
@@ -2216,24 +2223,37 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     expect(battle.engagementBlock(a, SKILLS.arcane_shift, { x: 1, y: 3 })).toBeNull();
   });
 
-  it('Arcane Pulse is not Melee: an engaged caster can\'t use it, not even on its opponent', () => {
-    const { battle, units: [a, e] } = setup(openMap(), [
+  it('Arcane Pulse is Melee, not a disengage: engaged, it only hits the opponent, and the push gives the caster a free hit', () => {
+    const { battle, units: [a, e, f] } = setup(openMap(), [
       { c: hero('staff', ['arcane_pulse']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
     ]);
     a.engagedWith = e.uid;
     e.engagedWith = a.uid;
-    expect(battle.canTarget(a, SKILLS.arcane_pulse, { x: 4, y: 3 })).toBe(false);
-    expect(battle.engagementBlock(a, SKILLS.arcane_pulse, { x: 4, y: 3 })).toMatch(/only Melee attacks/);
-    expect(() => battle.perform(a, 'arcane_pulse', { x: 4, y: 3 })).toThrow(/only Melee attacks/);
+    expect(battle.canTarget(a, SKILLS.arcane_pulse, { x: 2, y: 3 })).toBe(false); // not the opponent
+    expect(battle.canTarget(a, SKILLS.arcane_pulse, { x: 4, y: 3 })).toBe(true);
+    const hp = a.hp;
+    const events = battle.perform(a, 'arcane_pulse', { x: 4, y: 3 });
+    expect(events.some((ev) => ev.type === 'disengage' && ev.reason === 'escaped')).toBe(false);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'disengage', reason: 'displaced', source: e.uid, target: a.uid }));
+    // The pushed opponent takes the caster's free basic attack; the caster takes none.
+    expect(events).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'opportunity', source: a.uid, target: e.uid }));
+    expect(a.hp).toBe(hp);
+    expect(e).toMatchObject({ x: 6, y: 3 });
+    expect(a.engagedWith).toBeNull();
+    expect(e.engagedWith).toBeNull();
+    expect(f).toMatchObject({ x: 2, y: 3 });
   });
 
-  it('Pocket Sand blinds: -30% P.Atk and M.Atk through the enemy turn', () => {
+  it('Pocket Sand blinds an adjacent enemy (Melee): -30% P.Atk and M.Atk through the enemy turn', () => {
     const map = openMap();
-    const a = makeUnit(hero('sword_shield', ['pocket_sand']), 'player', { x: 1, y: 3 });
+    const a = makeUnit(hero('sword_shield', ['pocket_sand']), 'player', { x: 3, y: 3 });
     const e = makeUnit(hero('bow'), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(map, [a, e], () => 0.99); // never resisted
     const before = battle.stat(e, 'pAtk');
+    expect(battle.canTarget(a, SKILLS.pocket_sand, { x: 5, y: 3 })).toBe(false); // range 1.5
+    expect(hasTag(SKILLS.pocket_sand, 'melee')).toBe(true);
     battle.perform(a, 'pocket_sand', { x: 4, y: 3 });
     expect(battle.stat(e, 'pAtk')).toBe(Math.round(before * 0.7));
     expect(a.acted).toBe(false); // 1 AP
@@ -2873,12 +2893,14 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     const map = openMap();
     for (let y = 0; y < map.height; y++) map.tiles[y][3] = 'rock'; // a wall nobody can walk through
     const { battle, units: [u, ally, e1, e2] } = setup(map, [
-      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 2, y: 3 } },
       { c: hero('bow'), team: 'player', at: { x: 5, y: 2 } },
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 4 } },
       { c: hero('bow'), team: 'enemy', at: { x: 6, y: 3 } },
     ]);
-    expect(battle.skillRange(u, SKILLS.heroic_leap)).toBe(Math.floor(battle.stat(u, 'movement') / 4));
+    // Charge's reach and force (rank 1: 75% of Movement, 80% P.Atk).
+    expect(battle.skillRange(u, SKILLS.heroic_leap)).toBe(battle.skillRange(u, SKILLS.charge));
+    expect(battle.skillRange(u, SKILLS.heroic_leap)).toBe(3);
     const def = battle.stat(u, 'defense');
     const events = battle.perform(u, 'heroic_leap', { x: 5, y: 3 });
     expect(u).toMatchObject({ x: 5, y: 3, acted: true });
@@ -2892,7 +2914,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
   it("Heroic Leap can't be used while engaged, and enemy overwatch fires as it flies past", () => {
     const { battle, units: [archer, u, e] } = setup(openMap(12, 7), [
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 0 } },
-      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 2, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 10, y: 6 } },
     ]);
     archer.overwatch = { skillId: 'overwatch', tiles: new Set(['3,3']), interrupt: true, hits: [{ pAtk: 1 }] };

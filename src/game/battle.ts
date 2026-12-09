@@ -562,8 +562,8 @@ export class Battle {
   // ---- skill properties that depend on the user (tags) ----------------------------
 
   /** The weapon's basic attack (first weapon skill). */
-  basicAttack(u: Unit): SkillDef {
-    return this.skillFor(u, this.rawBasic(u));
+  basicAttack(u: Unit, swap = true): SkillDef {
+    return this.skillFor(u, this.rawBasic(u), swap);
   }
 
   /** The basic attack as listed (a bow's is its moded Basic Attack, whatever the mode). */
@@ -614,7 +614,7 @@ export class Battle {
    * The skill as `u` uses it: 'basicAttack' skills take their hits from the user's weapon,
    * and a 'weapon' self-centered area without its own radius reaches as far as the weapon.
    */
-  skillFor(u: Unit, s: SkillDef): SkillDef {
+  skillFor(u: Unit, s: SkillDef, swap = true): SkillDef {
     const areaFromWeapon = s.target === 'self' && hasTag(s, 'weapon') && s.aoeRadius === undefined;
     if (!s.modes && s.weaponRange === undefined && !s.basicAttack && !areaFromWeapon) return s;
     const mode = this.activeMode(u);
@@ -644,11 +644,12 @@ export class Battle {
       }
       perSkill.set(cacheKey, out);
     }
-    return this.withWeaponSwap(u, s, out);
+    return swap ? this.withWeaponSwap(u, s, out) : out;
   }
 
-  /** The unit's weapon swap (Hand Bow), if it has one ready. */
+  /** The unit's weapon swap (Hand Bow), if it has one ready. It can't be used while engaged: it stays ready. */
   weaponSwap(u: Unit): { range: number; pPenPct: number } | undefined {
+    if (u.engagedWith) return undefined;
     for (const st of u.statuses) if (STATUSES[st.id]?.weaponSwap) return STATUSES[st.id].weaponSwap;
     return undefined;
   }
@@ -711,7 +712,7 @@ export class Battle {
     return losFor(this.skillFor(u, s), this.reachContext(u));
   }
 
-  /** Off cooldown, enough mana, and not blocked by a disabled weapon. */
+  /** Off cooldown, enough mana, and not blocked by a disabled weapon (or, for the Hand Bow, an engagement). */
   isUsable(u: Unit, skillId: string): boolean {
     const s = SKILLS[skillId];
     // Switching a toggle off is free.
@@ -719,6 +720,8 @@ export class Battle {
     const mana = s.toggleStatus && !switchingOn ? 0 : this.skillMana(u, s);
     // Soul Ignition: switching on also costs Health, and needs more than that left.
     if (switchingOn && u.hp <= this.toggleHpCost(u, s.toggleStatus!)) return false;
+    // The Hand Bow can't be readied while engaged.
+    if (switchingOn && u.engagedWith && STATUSES[s.toggleStatus!]?.weaponSwap) return false;
     return this.isReady(u, skillId) && u.mp >= mana && !(u.weaponDisabled && hasTag(s, 'weapon')) && !(this.isFrozen(u) && this.movesUser(s));
   }
 
@@ -793,6 +796,9 @@ export class Battle {
     if (!opp) return null;
     // Disengage skills (Arcane Shift, Shadow Step) work anyway: they end the engagement for free.
     if (hasTag(skill, 'disengage')) return null;
+    // The Hand Bow can't be readied while engaged (putting it away is fine).
+    const swapStatus = skill.toggleStatus && STATUSES[skill.toggleStatus];
+    if (swapStatus && swapStatus.weaponSwap && !this.isToggledOn(caster, skill.toggleStatus!)) return `Engaged with ${opp.character.name}: the ${swapStatus.name} can't be used until you disengage.`;
     const melee = hasTag(skill, 'melee') || this.isBasic(caster, skill) || skill.basicAttack !== undefined;
     skill = this.skillFor(caster, skill);
     if (skill.teleport && !skill.charge) return `Engaged with ${opp.character.name}: disengage before moving.`;
@@ -818,8 +824,8 @@ export class Battle {
   }
 
   /**
-   * The opponent's free basic attack when someone breaks away from an engagement (ignores range). With the Hand Bow
-   * ready it's the crossbow shot, and that uses it up (freeBasic).
+   * The opponent's free basic attack when someone breaks away from an engagement (ignores range). It's struck as the
+   * engagement breaks, so a ready Hand Bow doesn't fire (freeBasic).
    */
   private opportunityAttack(attacker: Unit, victim: Unit): BattleEvent[] {
     return this.freeBasic(attacker, victim, 'opportunity', 1);
@@ -827,12 +833,12 @@ export class Battle {
 
   /**
    * A free basic attack at `scale` of its damage (opportunity attacks; counters at half). Weapon on-hit effects
-   * aren't scaled by it. A ready Hand Bow fires (projectile, its P.Pen) and is spent, like any attack.
+   * aren't scaled by it. Each is struck in an engagement (counters only answer the opponent, opportunity attacks the
+   * one breaking away), so a ready Hand Bow never fires: it stays ready.
    */
   private freeBasic(attacker: Unit, victim: Unit, cause: DamageCause, scale: number): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
-    const basic = this.basicAttack(attacker);
-    const swap = !!this.weaponSwap(attacker);
+    const basic = this.basicAttack(attacker, false);
     const projectile = isProjectile(basic);
     const events: BattleEvent[] = [];
     for (const part of scaleHits(basic.hits ?? [], scale)) {
@@ -840,7 +846,6 @@ export class Battle {
       events.push(...this.dealHit(attacker, victim, part, cause, projectile, basic.pPenPct ?? 0));
     }
     events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits)));
-    if (swap) this.spendWeaponSwap(attacker);
     return events;
   }
 

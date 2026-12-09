@@ -119,7 +119,7 @@
     "in_the_zone": { "name": "In the Zone", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "description": "Your basic attacks cost no AP and ignore their cooldown, one stack per attack." },
     "serial": { "name": "Serial", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "freeAttackFalloff": 0.2, "keepsTurn": true, "description": "An extra basic attack this turn (one per stack): it costs no AP, ignores its cooldown and can be used even after a turn-ending skill. Each extra attack deals 20% less than the one before it this turn (80%, 60%, 40%, 20%), and no more are gained once one would deal nothing. Unused stacks are lost at the end of the turn." },
     "soul_harvest": { "name": "Soul Harvest", "debuff": false, "stacking": true, "maxStacks": 5, "tick": "end", "statPct": { "pAtk": 0.1, "mAtk": 0.1 }, "description": "+10% P.Atk and M.Atk per stack (one per kill, up to 5) for the rest of the battle." },
-    "hand_crossbow": { "name": "Hand Bow", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "weaponSwap": { "range": 4 }, "description": "Your next basic-attack swing (Basic Attack, a Weapon skill that swings it, Overwatch, or a free counter or opportunity attack) is a crossbow shot: 4 tiles of range, needs line of sight. Firing puts the crossbow back on your belt; so does the end of your turn if you haven't fired it (no cooldown)." },
+    "hand_crossbow": { "name": "Hand Bow", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "weaponSwap": { "range": 4 }, "description": "Your next basic-attack swing (Basic Attack, a Weapon skill that swings it, or Overwatch) is a crossbow shot: 4 tiles of range, needs line of sight. It can't be used while engaged. Firing puts the crossbow back on your belt; so does the end of your turn if you haven't fired it (no cooldown)." },
     "poison": { "name": "Poison", "debuff": true, "stacking": true, "tick": "start", "damagePctMaxHpPerStack": 0.03, "description": "Lose 3% of max Health per stack at the start of each turn. Ignores Defense and shields." }
   },
 
@@ -213,7 +213,7 @@
     },
     "arcane_pulse": {
       "name": "Arcane Pulse", "description": "Blast an enemy and knock it away.",
-      "tags": ["knockback", "magical"],
+      "tags": ["melee", "knockback", "magical"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 40, "level": 3,
       "hits": [{ "mAtk": 1 }], "knockback": 2
     },
@@ -381,7 +381,7 @@
     "charge": {
       "name": "Charge", "description": "Dash next to an enemy and strike it.",
       "tags": ["movement", "weapon", "melee", "physical", "engage"],
-      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 0.75, "minRange": 1, "cooldown": 2, "mana": 20,
+      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 0.75, "minRange": 1, "cooldown": 3, "mana": 20,
       "hits": [{ "pAtk": 0.8 }], "charge": true,
       "ranks": [{ "rangeScale": 1, "hits": [{ "pAtk": 1 }], "mana": 30 }, { "rangeScale": 1.25, "hits": [{ "pAtk": 1.2 }], "mana": 40 }]
     },
@@ -396,15 +396,16 @@
       "tags": ["weapon", "melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "cooldown": 3, "mana": 40, "level": 5,
       "charge": true, "followUp": 1,
-      "upgradeOf": "charge",
-      "inherits": ["rangeScale", "hits", "mana"], "inheritBonus": { "mana": 20 },
-      "ranks": [{ "followUp": 2 }, { "followUp": 3 }]
+      "upgradeOf": "charge", "choice": "charge_upgrade",
+      "inherits": ["rangeScale", "hits", "mana"], "inheritBonus": { "mana": 20 }
     },
     "heroic_leap": {
-      "name": "Heroic Leap", "description": "Leap to a tile and slam down, striking everyone around where you land. Each unit hit hardens your guard.",
+      "name": "Heroic Leap", "description": "Leap to a tile and slam down, striking everyone around where you land, with Charge's reach and force. Each unit hit hardens your guard.",
       "tags": ["leap", "area", "physical"],
-      "target": "emptyTile", "affects": "any", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 4, "mana": 80, "level": 5,
-      "aoeRadius": 1.5, "hits": [{ "pAtk": 1 }], "selfStatusPerUnitHit": { "status": "heroic_guard", "turns": 1 }
+      "target": "emptyTile", "affects": "any", "range": 4, "minRange": 1, "cooldown": 3, "mana": 80, "level": 5,
+      "aoeRadius": 1.5, "selfStatusPerUnitHit": { "status": "heroic_guard", "turns": 1 },
+      "upgradeOf": "charge", "choice": "charge_upgrade",
+      "inherits": ["rangeScale", "hits"]
     },
     "fighting_spirit": {
       "name": "Fighting Spirit", "description": "Whenever you become engaged with an enemy (whoever started it), you hit them with a free basic attack at 50% damage.",
@@ -415,12 +416,13 @@
       "name": "Kick", "description": "Kick an adjacent enemy.",
       "tags": ["melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 15, "ap": 1,
-      "hits": [{ "pAtk": 0.75 }]
+      "hits": [{ "pAtk": 0.6 }],
+      "ranks": [{ "hits": [{ "pAtk": 0.8 }], "mana": 20 }, { "hits": [{ "pAtk": 1 }], "mana": 25 }]
     },
     "pocket_sand": {
       "name": "Pocket Sand", "description": "Throw sand in an enemy's eyes to blind it.",
-      "tags": ["projectile", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "los": "sight", "cooldown": 3, "ap": 0, "mana": 20, "level": 2,
+      "tags": ["melee", "debuff"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "ap": 0, "mana": 20, "level": 2,
       "applyStatus": [{ "status": "blind", "turns": 1 }]
     },
     "sucker_punch": {
@@ -485,7 +487,7 @@
       "hits": [{ "pAtk": 2.5 }], "pPenPct": 25, "recoilIfSurvives": { "pAtk": 1 }
     },
     "swap_crossbow": {
-      "name": "Swap to Hand Bow", "description": "Ready the hand crossbow from your belt: your next basic-attack swing is a long-range shot. Use it again to put it away for free; it also goes back on your belt at the end of your turn if unused. The cooldown only starts once you fire.",
+      "name": "Swap to Hand Bow", "description": "Ready the hand crossbow from your belt: your next basic-attack swing is a long-range shot. Use it again to put it away for free; it also goes back on your belt at the end of your turn if unused. The cooldown only starts once you fire. It can't be readied or fired while engaged.",
       "tags": ["free", "toggle"],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "cooldownWhenSpent": true,
       "toggleStatus": "hand_crossbow"
@@ -731,7 +733,7 @@
   ],
 
   "skillTrees": [
-    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_shift", "arcane_weapon", "flux", "quick_cast", "explosion_spell"] },
+    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_pulse", "arcane_weapon", "arcane_shift", "flux", "quick_cast", "explosion_spell"] },
     { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "lightning_strike", "firestorm", "blizzard"] },
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "emergency_heal", "smite", "soul_ignition", "revelation"] },
     { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "tough_it_out", "blitz", "heroic_leap"] },

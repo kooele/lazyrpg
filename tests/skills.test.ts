@@ -568,27 +568,10 @@ describe('Vanguard', () => {
     expect(a.hp).toBe(a.stats.health - 80);
   });
 
-  it('Blitz ranks: each adds a target; later ones go for the nearest; it takes Charge\'s reach and force', () => {
-    expect(SKILLS.blitz.maxRank).toBe(3);
-    expect([SKILLS.blitz, ...SKILLS.blitz.higherRanks!].map((r) => r.followUp)).toEqual([1, 2, 3]);
-    expect([SKILLS.blitz, ...SKILLS.blitz.higherRanks!].map((r) => [r.rangeScale, r.hits![0].pAtk])).toEqual([[0.75, 0.8], [0.75, 0.8], [0.75, 0.8]]);
-    // Rank 3 (until ranks are tracked in battle, lend rank 3's follow-ups to the skill).
-    const rank1 = SKILLS.blitz;
-    SKILLS.blitz = SKILLS.blitz.higherRanks![1];
-    try {
-      const { battle, units: [v, a, b, c] } = setup([
-        { c: hero('sword_shield', ['blitz'], 'V'), team: 'player', at: { x: 1, y: 3 } },
-        { c: hero('sword_shield', [], 'A'), team: 'enemy', at: { x: 4, y: 3 } },
-        { c: hero('sword_shield', [], 'B'), team: 'enemy', at: { x: 5, y: 5 } },
-        { c: hero('sword_shield', [], 'C'), team: 'enemy', at: { x: 7, y: 5 } },
-      ]);
-      const events = battle.perform(v, 'blitz', a, b);
-      expect(events.filter((e) => e.type === 'engage').map((e) => e.type === 'engage' && e.target)).toEqual([a.uid, b.uid, c.uid]);
-      for (const u of [a, b, c]) expect(u.hp).toBe(u.stats.health - 80);
-      expect(v.engagedWith).toBeNull(); // a third follow-up broke away and found nobody left
-    } finally {
-      SKILLS.blitz = rank1;
-    }
+  it('Blitz has a single rank (one follow-up) and takes Charge\'s reach and force', () => {
+    expect(SKILLS.blitz.maxRank).toBe(1);
+    expect(SKILLS.blitz.followUp).toBe(1);
+    expect([SKILLS.blitz.rangeScale, SKILLS.blitz.hits![0].pAtk]).toEqual([0.75, 0.8]);
   });
 
   it('Fighting Spirit: every new engagement, either way, earns a free 50% basic attack', () => {

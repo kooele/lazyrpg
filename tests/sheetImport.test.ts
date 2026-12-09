@@ -53,21 +53,21 @@ describe('sheet import', () => {
 
   it('rank rows become "ranks": only what changes from the rank before', () => {
     const r = importSkillData(sheet((rows, col) => {
-      const at = rows.indexOf(rowOf(rows, 'kick'));
+      const at = rows.indexOf(rowOf(rows, 'sucker_punch'));
       const r2 = rows[at].map(() => '');
-      r2[col('Skill ID')] = 'kick';
+      r2[col('Skill ID')] = 'sucker_punch';
       r2[col('Rank')] = '2';
       r2[col('Mana Cost')] = '35';
       const r3 = rows[at].map(() => '');
-      r3[col('Skill ID')] = 'kick';
+      r3[col('Skill ID')] = 'sucker_punch';
       r3[col('Rank')] = '3';
-      r3[col('P.Atk %')] = '80';
+      r3[col('P.Atk %')] = '90';
       rows.splice(at + 1, 0, r2, r3);
     }), JSON_TEXT);
-    expect(JSON.parse(r.text).skills.kick.ranks).toEqual([{ mana: 35 }, { hits: [{ pAtk: 0.8 }] }]);
-    const kick = load(r.text).skills.kick;
-    expect(kick.maxRank).toBe(3);
-    expect(kick.higherRanks!.map((s) => [s.mana, s.hits![0].pAtk])).toEqual([[35, 0.75], [35, 0.8]]);
+    expect(JSON.parse(r.text).skills.sucker_punch.ranks).toEqual([{ mana: 35 }, { hits: [{ pAtk: 0.9 }] }]);
+    const sp = load(r.text).skills.sucker_punch;
+    expect(sp.maxRank).toBe(3);
+    expect(sp.higherRanks!.map((s) => [s.mana, s.hits![0].pAtk])).toEqual([[35, 0.8], [35, 0.9]]);
     // Exported again, then imported: no further changes.
     expect(importSkillData(sheet(undefined, r.text), r.text).changes).toEqual([]);
   });
