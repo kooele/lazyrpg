@@ -5,7 +5,7 @@
 // - Only what the player needs to play: what something does, what it costs, what changes it. No formulas (give a few
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
-import { MAX_PARTY_SIZE, PASSIVE_LEVELS, STATUSES, xpToNext } from '../data/content';
+import { MAX_PARTY_SIZE, PASSIVE_LEVELS, SKILLS, STATUSES, xpToNext } from '../data/content';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, oddJobsGold, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
 import { TRAITS } from '../data/traits';
@@ -329,6 +329,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Ranges use straight-line distance. Ranges of 2 or more round to the nearest tile, so shapes are roundish. Range 1 is the 4 neighbours; 1.5 adds the diagonals.`);
   add('Battle', 'Cooldowns',
     `Cooldowns count from the turn a skill is used. A cooldown of 1 means the skill can't be used again that turn, but it's ready on your next turn; a cooldown of 2 means it skips your next turn and is ready the turn after.`);
+  add('Battle', 'Limited Uses',
+    `Some skills can only be used a few times in each battle, whatever mana you have left: Heal ${SKILLS.heal.uses} times (${(SKILLS.heal.higherRanks ?? []).map((r) => r.uses).join(' and ')} at higher ranks), Emergency Heal ${SKILLS.emergency_heal.uses} times. The skill bar shows how many uses are left, and they come back for the next battle.`);
   add('Battle', 'Mana',
     `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana.`);
   add('Battle', 'Defense Stat',

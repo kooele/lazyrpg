@@ -207,7 +207,7 @@ describe('stats and content files', () => {
       const labels = skillStats(s).map((r) => r.label);
       const c = s.modes ? SKILLS[s.modes[0]] : s;
       // Passives are never used: no AP, mana or cooldown.
-      const want = ['Effect', ...(s.tags.length ? ['Tags'] : []), ...(c.target === 'passive' ? [] : ['AP', ...(c.mana ? ['Mana'] : []), ...(c.cooldown > 0 ? ['Cooldown'] : [])])];
+      const want = ['Effect', ...(s.tags.length ? ['Tags'] : []), ...(c.target === 'passive' ? [] : ['AP', ...(c.mana ? ['Mana'] : []), ...(c.cooldown > 0 ? ['Cooldown'] : []), ...(c.uses ? ['Uses'] : [])])];
       expect(labels, id).toEqual(want);
     }
     expect(skillStatText(SKILLS.fireball)).toBe(
@@ -2858,8 +2858,60 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     battle.perform(cleric, 'emergency_heal', { x: 3, y: 1 });
     expect(ally.hp).toBe(100 + expected);
     expect(cleric.ap).toBe(2); // 0 AP
-    expect(cleric.cooldowns.emergency_heal).toBe(5);
+    expect(cleric.cooldowns.emergency_heal).toBe(3);
     expect(skillEffect(SKILLS.emergency_heal)).toBe("Heal 80% M.Atk + 20% of target's missing HP");
+  });
+
+  it('Heal has 4 / 7 / 10 uses a battle by rank; Emergency Heal has 2 and a 3-turn cooldown', () => {
+    const { battle, units: [c, ally] } = setup(openMap(), [
+      { c: hero('staff', ['heal', 'emergency_heal']), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 1 } },
+    ]);
+    expect(SKILLS.heal.uses).toBe(4);
+    expect(SKILLS.heal.higherRanks!.map((r) => r.uses)).toEqual([7, 10]);
+    expect(SKILLS.emergency_heal.uses).toBe(2);
+    expect(SKILLS.emergency_heal.cooldown).toBe(3);
+    expect(skillStatText(SKILLS.heal)).toContain('Uses: 4 per Battle');
+    const ready = () => { c.ap = 2; c.acted = false; c.mp = 999; c.cooldowns = {}; };
+    for (let i = 0; i < 4; i++) {
+      expect(battle.usesLeft(c, 'heal')).toBe(4 - i);
+      ready();
+      ally.hp = 100;
+      battle.perform(c, 'heal', { x: 3, y: 1 });
+      expect(ally.hp).toBeGreaterThan(100);
+    }
+    ready();
+    expect(battle.usesLeft(c, 'heal')).toBe(0);
+    expect(battle.isUsable(c, 'heal')).toBe(false);
+    expect(() => battle.perform(c, 'heal', { x: 3, y: 1 })).toThrow('Heal has no uses left this battle');
+    for (let i = 0; i < 2; i++) { ready(); battle.perform(c, 'emergency_heal', { x: 3, y: 1 }); }
+    ready();
+    expect(battle.isUsable(c, 'emergency_heal')).toBe(false);
+    expect(battle.usesLeft(c, 'basic_attack')).toBeUndefined();
+  });
+
+  it('Quick Cleanse and Deep Cleanse replace Cleanse at Lv 4: 1 AP, or +100 Resist for 2 turns, both 30 mana', () => {
+    for (const id of ['quick_cleanse', 'deep_cleanse']) {
+      expect(SKILLS[id]).toMatchObject({ upgradeOf: 'cleanse', choice: 'cleanse_upgrade', level: 4, mana: 30, cleanse: true });
+      expect(SKILL_TREES.find((t) => t.id === 'cleric')!.skills).toContain(id);
+    }
+    expect(SKILLS.quick_cleanse.ap).toBe(1);
+    expect(SKILLS.deep_cleanse.ap).toBe('end');
+    const { battle, units: [c, ally] } = setup(openMap(), [
+      { c: hero('staff', ['quick_cleanse', 'deep_cleanse']), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 1 } },
+    ]);
+    const burn = () => ally.statuses.push({ id: 'burn', name: 'Burn', debuff: true, stacks: 1, amount: 0, turns: Infinity, tick: 'end' });
+    burn();
+    battle.perform(c, 'quick_cleanse', { x: 3, y: 1 });
+    expect(ally.statuses).toEqual([]);
+    expect(c.ap).toBe(1);
+    burn();
+    const resist = battle.stat(ally, 'resist');
+    battle.perform(c, 'deep_cleanse', { x: 3, y: 1 });
+    expect(ally.statuses.map((x) => x.id)).toEqual(['purified']);
+    expect(ally.statuses[0].turns).toBe(2);
+    expect(battle.stat(ally, 'resist')).toBe(resist + 100);
   });
 
   it('Soul Ignition costs HP and mana on and every turn, buffs Movement and M.Atk, and its cooldown starts when it goes off', () => {

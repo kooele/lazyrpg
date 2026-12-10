@@ -359,6 +359,8 @@ export interface SkillDef {
   los?: LosRule;
   /** Turns the skill is unavailable after use (1 = can't be used next turn; 0 = every turn). */
   cooldown: number;
+  /** Limited use: how many times a unit can use it in one battle (Heal, Emergency Heal). Leave out for no limit. */
+  uses?: number;
   /** Action points it costs (see ApCost). */
   ap: ApCost;
   /** Mana spent on use. */

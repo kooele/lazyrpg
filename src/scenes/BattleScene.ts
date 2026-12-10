@@ -1173,7 +1173,10 @@ export class BattleScene extends Phaser.Scene {
       B.add(bg);
       B.add(text(this, x + 4, y + 2, String((i + 1) % 10), { fontSize: '11px', color: COLORS.gold }));
       if (s && u) {
-        B.add(text(this, x + SLOT_W / 2, y + 30, s.name, {
+        // Limited use (Heal): uses left this battle under the mana cost, with the name moved down to make room.
+        const left = id ? b.usesLeft(u, id) : undefined;
+        if (left !== undefined) B.add(text(this, x + SLOT_W / 2, y + 14, `${left}/${SKILLS[id!].uses} Left`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
+        B.add(text(this, x + SLOT_W / 2, left !== undefined ? y + 36 : y + 30, s.name, {
           fontSize: '11px', color: usable ? COLORS.text : COLORS.faint, align: 'center', wordWrap: { width: SLOT_W - 6 },
         }).setOrigin(0.5));
         // AP along the bottom ("Ends Turn" for turn-ending skills), mana at the top between the hotkey and the cooldown.
@@ -1226,9 +1229,11 @@ export class BattleScene extends Phaser.Scene {
     const why = !interactive || usable ? '' : u.bonusMove && !b.isMovementSkill(raw) ? "\nHit and Run's free move: only walking, or a Movement, Leap or Teleport skill." : this.plan && b.canUseSkill(u, id) ? "\nCan't follow the planned move (not enough AP left after it)." : u.mp < b.skillMana(u, s) ? `\nNot enough mana (${u.mp}/${b.skillMana(u, s)}).`
       : s.target === 'move' && !u.moved ? '\nUse your regular move first.' : !b.canAct(u) ? '\nThis unit\'s turn is over.' : !b.canPay(u, s) ? '\nNot enough AP.' : '';
     const modeLine = raw.modes ? `\nBow Mode: ${b.modeName(u)} (Switch Mode changes it)` : raw.switchMode && b.modesOf(u) ? `\nNow: ${b.modeName(u)}. Next: ${SKILLS[b.modesOf(u)![(u.weaponMode + 1) % b.modesOf(u)!.length]].modeName}` : '';
+    const left = b.usesLeft(u, id);
+    const uses = left === undefined ? '' : left === 0 ? '\nNo uses left this battle.' : `\n${left} of ${raw.uses} uses left this battle.`;
     const cancel = b.isCancellable(u, raw) ? `\nOn this turn. Use again to cancel: refunds ${b.skillMana(u, raw)} mana and the cooldown.` : '';
     const burn = s.mana && b.skillMana(u, s) !== s.mana ? `\nMana Burn: Costs ${b.skillMana(u, s)} Mana` : '';
-    this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${why}`);
+    this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${uses}${why}`);
   }
 
   /** Page up/down. While dragging a skill, ▼ past the last page opens an empty one to drop it on. */

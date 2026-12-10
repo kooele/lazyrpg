@@ -48,6 +48,7 @@
     "hitPerMana": "Zones: extra Magical damage per hit for each point of mana the skill spent (Explosion!: 1.5 per mana).",
     "edgeDamage": "Zones: the hit falls off with distance from the aimed tile, down to this share at the zone's edge (Explosion!: 1/3).",
     "weaponSwap": "Toggle statuses: { range, pPenPct (optional) }: the unit's next basic-attack swing (Basic Attack, Weapon skills that swing it, Overwatch, free counters and opportunity attacks; not Weapon skills with hits of their own) becomes a projectile shot with this range, line of sight and extra P.Pen %; it switches off once used (Hand Bow).",
+    "uses": "Limited use: how many times a unit can use the skill in one battle (Heal 4 / 7 / 10 by rank). Leave it out for no limit.",
     "cooldownWhenSpent": "Toggles: no cooldown for switching on or off; it starts when the toggle's effect is used up (Swap to Crossbow).",
     "failChance": "Statuses: each move (walk, Dash) and skill the unit uses, toggles aside, fails with this chance; its AP, mana and cooldown are still spent (Shocked).",
     "stealthVision": "Passives: extra Vision (tiles) while the unit is Stealthed (Scout).",
@@ -110,6 +111,7 @@
     "protected": { "name": "Protected", "debuff": false, "stacking": false, "tick": "end", "casterScaled": { "stat": "defense", "mAtk": 0.25 }, "description": "+Defense equal to 25% of the caster's M.Atk." },
     "corrode": { "name": "Corrode", "debuff": true, "stacking": false, "tick": "end", "statPct": { "defense": -0.25 }, "description": "-25% Defense." },
     "revealed": { "name": "Revealed", "debuff": true, "stacking": false, "tick": "end", "unresisted": true, "reveals": true, "description": "Seen by the other side through fog of war, and can't be Stealthed (Stealth is removed). Can't be resisted." },
+    "purified": { "name": "Purified", "debuff": false, "stacking": false, "tick": "start", "statMods": { "resist": 100 }, "description": "+100 Resist until the start of your turn after next (from Deep Cleanse)." },
     "unyielding": { "name": "Unyielding", "debuff": false, "stacking": false, "tick": "start", "debuffImmune": true, "description": "Immune to debuffs (status effects) until the start of your next turn." },
     "staggered": { "name": "Staggered", "debuff": true, "stacking": false, "tick": "end", "apLoss": 1, "description": "Loses 1 AP at the start of its next turn: the movement AP if it still has it." },
     "quick_cast": { "name": "Quick Cast", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "quickCast": true, "description": "Your next Mage spell this turn that costs 2 AP or ends your turn costs 1 AP instead. Using Quick Cast again cancels it, refunding its mana and cooldown; it also switches off (refunded) at the end of your turn if unused." },
@@ -328,14 +330,29 @@
     "heal": {
       "name": "Heal", "description": "Heal a unit.",
       "tags": ["support"],
-      "target": "unit", "affects": "ally", "range": 5, "minRange": 0, "cooldown": 1, "mana": 40,
-      "heal": { "mAtk": 0.8 }
+      "target": "unit", "affects": "ally", "range": 5, "minRange": 0, "cooldown": 1, "mana": 40, "uses": 4,
+      "heal": { "mAtk": 0.8 },
+      "ranks": [{ "uses": 7 }, { "uses": 10 }]
     },
     "cleanse": {
       "name": "Cleanse", "description": "Remove all debuffs from a unit.",
       "tags": ["support"],
       "target": "unit", "affects": "ally", "range": 5, "minRange": 0, "cooldown": 1, "mana": 20,
       "cleanse": true
+    },
+    "quick_cleanse": {
+      "name": "Quick Cleanse", "description": "Remove all debuffs from a unit, quickly enough to act again.",
+      "tags": ["support"],
+      "target": "unit", "affects": "ally", "range": 5, "minRange": 0, "cooldown": 1, "ap": 1, "mana": 30, "level": 4,
+      "cleanse": true,
+      "upgradeOf": "cleanse", "choice": "cleanse_upgrade"
+    },
+    "deep_cleanse": {
+      "name": "Deep Cleanse", "description": "Remove all debuffs from a unit and ward it against new ones.",
+      "tags": ["support"],
+      "target": "unit", "affects": "ally", "range": 5, "minRange": 0, "cooldown": 1, "mana": 30, "level": 4,
+      "cleanse": true, "applyStatus": [{ "status": "purified", "turns": 2 }],
+      "upgradeOf": "cleanse", "choice": "cleanse_upgrade"
     },
     "protection": {
       "name": "Protection", "description": "Grant a unit Defense equal to 25% of your M.Atk for 3 turns.",
@@ -352,7 +369,7 @@
     "emergency_heal": {
       "name": "Emergency Heal", "description": "A desperate burst of healing that works best on the badly hurt.",
       "tags": ["support", "free"],
-      "target": "unit", "affects": "ally", "range": 5, "minRange": 0, "cooldown": 5, "mana": 120, "level": 5,
+      "target": "unit", "affects": "ally", "range": 5, "minRange": 0, "cooldown": 3, "mana": 120, "level": 5, "uses": 2,
       "heal": { "mAtk": 0.8, "missingHp": 0.2 }
     },
     "soul_ignition": {
@@ -737,7 +754,7 @@
   "skillTrees": [
     { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_shift", "arcane_pulse", "arcane_weapon", "flux", "quick_cast", "explosion_spell"] },
     { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "lightning_strike", "firestorm", "blizzard"] },
-    { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "emergency_heal", "smite", "soul_ignition", "revelation"] },
+    { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "quick_cleanse", "deep_cleanse", "emergency_heal", "smite", "soul_ignition", "revelation"] },
     { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "blitz", "heroic_leap"] },
     { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "tough_it_out", "sucker_punch", "brutal_strike"] },
     { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["stealth", "backstab", "shadow_step", "flicker_strike", "hit_and_run", "life_risking_strike"] },

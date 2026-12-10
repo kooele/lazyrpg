@@ -362,6 +362,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       rangeScale: S.optNum(r.rangeScale, `${p}.rangeScale`),
       los: r.los === undefined ? undefined : S.oneOf(r.los, `${p}.los`, LOS),
       cooldown: S.num(r.cooldown ?? 0, `${p}.cooldown`),
+      uses: S.optNum(r.uses, `${p}.uses`),
       ap: (AP_COSTS as readonly unknown[]).includes(r.ap ?? (skillTags.includes('free') ? 0 : 'end'))
         ? (r.ap ?? (skillTags.includes('free') ? 0 : 'end')) as ApCost
         : fail('skills.json', `${p}.ap`, 'must be 0, 1, 2 or "end"'),
@@ -455,6 +456,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.followUp && !skill.charge) fail('skills.json', `${p}.followUp`, 'needs "charge" (the follow-up is a second charge)');
     if ((skillTags.includes('movement') || skillTags.includes('leap')) && skill.rangeScale === undefined && !(Array.isArray(r.inherits) && r.inherits.includes('rangeScale'))) fail('skills.json', `${p}.rangeScale`, 'is required for "movement" and "leap" skills');
     if (skillTags.includes('movement') && skillTags.includes('leap')) fail('skills.json', `${p}.tags`, 'a skill is either "movement" or "leap", not both');
+    if (skill.uses !== undefined && (skill.uses < 1 || !Number.isInteger(skill.uses))) fail('skills.json', `${p}.uses`, 'must be a whole number of 1 or more (uses per battle)');
     if (skill.cooldownWhenSpent && !skill.toggleStatus) fail('skills.json', `${p}.cooldownWhenSpent`, 'goes with "toggleStatus"');
     if (skill.cooldownAfterOff && !skill.toggleStatus) fail('skills.json', `${p}.cooldownAfterOff`, 'goes with "toggleStatus"');
     if (skill.selfStatusPerUnitHit && !statuses[skill.selfStatusPerUnitHit.status].stacking) fail('skills.json', `${p}.selfStatusPerUnitHit`, 'needs a stacking status (a stack per unit hit)');
@@ -846,6 +848,7 @@ export function skillStats(s: SkillDef): SkillStat[] {
   if (c.allMana) rows.push({ label: 'Mana', value: `All (min ${c.mana})` });
   else if (c.mana) rows.push({ label: 'Mana', value: String(c.mana) });
   if (c.cooldown > 0) rows.push({ label: 'Cooldown', value: `${c.cooldown} Turn${c.cooldown === 1 ? '' : 's'}` });
+  if (c.uses) rows.push({ label: 'Uses', value: `${c.uses} per Battle` });
   return rows;
 }
 

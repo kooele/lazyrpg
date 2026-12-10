@@ -62,6 +62,8 @@ export interface Unit {
   y: number;
   alive: boolean;
   cooldowns: Record<string, number>;
+  /** Times each limited-use skill (Heal) has been used this battle. */
+  used: Record<string, number>;
   statuses: Status[];
   /** Action points left this turn (AP_PER_TURN at the start of its turn). */
   ap: number;
@@ -271,6 +273,7 @@ export function makeUnit(character: Character, team: Team, pos: Point, blessing 
     y: pos.y,
     alive: true,
     cooldowns: {},
+    used: {},
     statuses: [],
     ap: AP_PER_TURN,
     moved: false,
@@ -712,7 +715,13 @@ export class Battle {
     return losFor(this.skillFor(u, s), this.reachContext(u));
   }
 
-  /** Off cooldown, enough mana, and not blocked by a disabled weapon (or, for the Hand Bow, an engagement). */
+  /** Uses left this battle for a limited-use skill (Heal), or undefined for one with no limit. */
+  usesLeft(u: Unit, skillId: string): number | undefined {
+    const max = SKILLS[skillId]?.uses;
+    return max === undefined ? undefined : Math.max(0, max - (u.used[skillId] ?? 0));
+  }
+
+  /** Off cooldown, enough mana, uses left, and not blocked by a disabled weapon (or, for the Hand Bow, an engagement). */
   isUsable(u: Unit, skillId: string): boolean {
     const s = SKILLS[skillId];
     // Switching a toggle off is free.
@@ -722,6 +731,7 @@ export class Battle {
     if (switchingOn && u.hp <= this.toggleHpCost(u, s.toggleStatus!)) return false;
     // The Hand Bow can't be readied while engaged.
     if (switchingOn && u.engagedWith && STATUSES[s.toggleStatus!]?.weaponSwap) return false;
+    if (this.usesLeft(u, skillId) === 0) return false;
     return this.isReady(u, skillId) && u.mp >= mana && !(u.weaponDisabled && hasTag(s, 'weapon')) && !(this.isFrozen(u) && this.movesUser(s));
   }
 
@@ -1187,7 +1197,7 @@ export class Battle {
   readyNextTurn(u: Unit, skillId: string): boolean {
     const left = u.cooldowns[skillId] ?? 0;
     const ticks = u.team === this.phase ? 0 : 1;
-    return left - ticks <= 0 && !(u.weaponDisabled && hasTag(SKILLS[skillId], 'weapon'));
+    return left - ticks <= 0 && this.usesLeft(u, skillId) !== 0 && !(u.weaponDisabled && hasTag(SKILLS[skillId], 'weapon'));
   }
 
   /** How far a skill reaches from where the user stands (cones and self-centered areas included). */
@@ -1354,6 +1364,7 @@ export class Battle {
     const before = u.ap;
     this.spendAp(u, ap);
     if (!noMana) u.mp -= this.skillMana(u, skill);
+    if (skill.uses !== undefined) u.used[skillId] = (u.used[skillId] ?? 0) + 1;
     const free = ap === 0 && skill.ap !== 0 ? this.statusWith(u, 'freeBasicAttacks') : undefined;
     const quick = ap === 1 && skill.ap !== 1 ? this.statusWith(u, 'quickCast') : undefined;
     if (free) {
@@ -2417,6 +2428,7 @@ export class Battle {
     if (!this.isReady(u, skillId)) throw new Error(`${skill.name} is on cooldown`);
     const switchingOff = !!skill.toggleStatus && this.isToggledOn(u, skill.toggleStatus);
     if (u.mp < this.skillMana(u, skill) && !switchingOff) throw new Error(`${skill.name} needs ${this.skillMana(u, skill)} mana`);
+    if (this.usesLeft(u, skillId) === 0) throw new Error(`${skill.name} has no uses left this battle`);
     if (!this.isUsable(u, skillId)) throw new Error(`${skill.name} needs a weapon`);
     const block = this.engagementBlock(u, skill, tile);
     if (block) throw new Error(block);
@@ -2932,6 +2944,7 @@ export class Battle {
         if (id) {
           u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, SKILLS[id]));
           delete u.cooldowns[id];
+          this.refundUse(u, id);
         }
         events.push({ type: 'toggle', target: u.uid, name: s.name, on: false, reason: 'turn' });
       }
@@ -2970,6 +2983,12 @@ export class Battle {
     if (!id) return;
     u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, SKILLS[id]));
     delete u.cooldowns[id];
+    this.refundUse(u, id);
+  }
+
+  /** A refunded skill gives its use back (limited-use skills). */
+  private refundUse(u: Unit, id: string): void {
+    if (u.used[id]) u.used[id] -= 1;
   }
 
   /** Is this skill a toggle that's on and can be cancelled for a refund (Quick Cast, before it's used)? */
