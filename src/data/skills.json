@@ -453,7 +453,7 @@
       "name": "Brutalize", "description": "Wind up a devastating blow on an adjacent tile. It lands at the start of your next turn on whoever stands there, friend or foe.",
       "tags": ["physical"],
       "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 40, "level": 6,
-      "zone": { "radius": 0, "turns": 1, "hit": { "pAtk": 2 }, "endTurnHits": 0, "delayed": true }
+      "zone": { "radius": 0, "turns": 1, "hit": { "pAtk": 2.5 }, "endTurnHits": 0, "delayed": true }
     },
     "tooth_for_tooth": {
       "name": "Tooth for Tooth", "description": "When the enemy you're engaged with attacks you, you hit back with a free basic attack at 50% damage.",
@@ -533,7 +533,7 @@
     "in_the_zone": {
       "name": "In the Zone", "description": "Focus: next turn, two of your basic attacks are free.",
       "tags": [],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 3, "mana": 40, "level": 6,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 3, "mana": 60, "level": 6,
       "applyStatus": [{ "status": "in_the_zone", "turns": 2, "stacks": 2 }]
     },
     "circle_swing": {

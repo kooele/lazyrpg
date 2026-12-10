@@ -3005,9 +3005,9 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     // The engaged foe would rather take the free hit than the blow.
     battle.endPhase();
     expect(shouldDisengage(battle, e)).toBe(true);
-    // It stays: the blow lands as the party's turn begins (200% of 100 P.Atk on Def 0), and the wind-up is gone.
+    // It stays: the blow lands as the party's turn begins (250% of 100 P.Atk on Def 0), and the wind-up is gone.
     const events = battle.endPhase();
-    expect(e.hp).toBe(e.stats.health - 200);
+    expect(e.hp).toBe(e.stats.health - 250);
     expect(events).toContainEqual(expect.objectContaining({ type: 'zoneHit', name: 'Brutalize' }));
     expect(battle.zones).toHaveLength(0);
     // Stepping off in time: nothing.
@@ -3016,7 +3016,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
     ]);
     b2.battle.perform(b2.units[0], 'brutal_strike', { x: 2, y: 3 });
-    expect(b2.battle.zoneDanger(b2.units[1], [])).toBe(200);
+    expect(b2.battle.zoneDanger(b2.units[1], [])).toBe(250);
     b2.battle.endPhase();
     b2.battle.move(b2.units[1], { x: 4, y: 3 });
     b2.battle.endPhase();
@@ -3029,7 +3029,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     b3.battle.perform(b3.units[0], 'brutal_strike', { x: 2, y: 3 });
     b3.battle.endPhase();
     b3.battle.endPhase();
-    expect(b3.units[1].hp).toBe(b3.units[1].stats.health - 200);
+    expect(b3.units[1].hp).toBe(b3.units[1].stats.health - 250);
   });
 
   it('Hit and Run: spending the last AP gives one free movement action (walk or a movement skill only)', () => {
