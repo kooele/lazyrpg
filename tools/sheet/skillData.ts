@@ -3,7 +3,7 @@ import { CONTENT, STATUSES, hasTag, skillEffect, tagNames, type GameContent } fr
 import type { SkillDef } from '../../src/data/types';
 
 /** Skill Data columns, in order. The sheet is a reference; import.sim.ts reads some columns back only when asked to. */
-export const SKILL_DATA_COLUMNS = ['Skill ID', 'Class', 'Tree', 'Level Unlock', 'Skill', 'Rank', 'Requires', 'Upgrade Of', 'Choice', 'Effect', 'Power Factor', 'Tags', 'Status Applied', 'Target', 'Affects', 'Range', 'Min Range', 'AP Cost', 'Mana Cost', 'Cooldown', 'Knockback', 'P.Atk %', 'M.Atk %', 'Line of Sight'] as const;
+export const SKILL_DATA_COLUMNS = ['Skill ID', 'Class', 'Tree', 'Level Unlock', 'Skill', 'Rank', 'Requires', 'Upgrade Of', 'Choice', 'Effect', 'Power Factor', 'Tags', 'Status Applied', 'Target', 'Affects', 'Range', 'Min Range', 'AP Cost', 'Mana Cost', 'Cooldown', 'Knockback', 'P.Atk %', 'M.Atk %', 'Line of Sight', 'Uses'] as const;
 
 /** "Engage 2", "Charge", "Double Strike Max": a requirement as the sheet writes it. */
 export const requirementText = (skills: Record<string, SkillDef>, id: string, req: number | 'max') => `${skills[id].name}${req === 'max' ? ' Max' : req > 1 ? ` ${req}` : ''}`;
@@ -63,7 +63,7 @@ function skillRow(c: GameContent, cls: string, tree: string, level: string | num
   const k = cols(s);
   const requires = Object.entries(s.requires ?? {}).map(([id, req]) => requirementText(c.skills, id, req)).join(', ');
   return [s.id, cls, tree, level, s.name, rank, requires, s.upgradeOf ? c.skills[s.upgradeOf].name : '', s.choice ?? '',
-    s.description, skillEffect(s), tagNames(s).join(', '), statusApplied(s), k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], hitPct(s, 'pAtk'), hitPct(s, 'mAtk'), k[8]];
+    s.description, skillEffect(s), tagNames(s).join(', '), statusApplied(s), k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], hitPct(s, 'pAtk'), hitPct(s, 'mAtk'), k[8], s.uses ?? ''];
 }
 
 /** Rank 2+ rows: the id, the rank and Power Factor, plus only the editable cells that differ from the rank before. */
