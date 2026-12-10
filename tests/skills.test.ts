@@ -267,7 +267,7 @@ describe('Arcanist', () => {
   });
 
   it('Quick Cast: the next Mage spell of 2 AP or Ends Turn this turn costs 1 AP instead', () => {
-    expect(SKILLS.quick_cast).toMatchObject({ ap: 0, mana: 30, cooldown: 3, level: 5, toggleStatus: 'quick_cast' });
+    expect(SKILLS.quick_cast).toMatchObject({ ap: 0, mana: 30, cooldown: 2, uses: 3, level: 5, toggleStatus: 'quick_cast' });
     const { battle, units: [m, e] } = setup([
       { c: hero('staff', ['quick_cast', 'fireball', 'arcane_bolt'], 'M', 5), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
@@ -309,7 +309,31 @@ describe('Arcanist', () => {
     battle.perform(m, 'quick_cast', m);
     battle.perform(m, 'fireball', { x: 3, y: 3 });
     expect(battle.isCancellable(m, SKILLS.quick_cast)).toBe(false);
-    expect(m.cooldowns.quick_cast).toBe(3);
+    expect(m.cooldowns.quick_cast).toBe(2);
+    expect(battle.usesLeft(m, 'quick_cast')).toBe(2); // the cancelled and refunded casts gave their uses back
+  });
+
+  it('Quick Cast has 3 uses a battle; the last one can still be cancelled, which gives it back', () => {
+    const { battle, units: [m] } = setup([
+      { c: hero('staff', ['quick_cast', 'fireball'], 'M', 5), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
+    ]);
+    m.mp = 999;
+    for (let i = 0; i < 2; i++) { m.cooldowns = {}; battle.perform(m, 'quick_cast', m); m.statuses = []; }
+    m.cooldowns = {};
+    battle.perform(m, 'quick_cast', m);
+    expect(battle.usesLeft(m, 'quick_cast')).toBe(0);
+    expect(battle.canUseSkill(m, 'quick_cast')).toBe(true); // to cancel it
+    battle.perform(m, 'quick_cast', m);
+    expect(battle.isToggledOn(m, 'quick_cast')).toBe(false);
+    expect(battle.usesLeft(m, 'quick_cast')).toBe(1);
+    m.cooldowns = {};
+    battle.perform(m, 'quick_cast', m);
+    m.statuses = [];
+    expect(battle.usesLeft(m, 'quick_cast')).toBe(0);
+    m.cooldowns = {};
+    expect(battle.canUseSkill(m, 'quick_cast')).toBe(false);
+    expect(() => battle.perform(m, 'quick_cast', m)).toThrow('Quick Cast has no uses left this battle');
   });
 });
 

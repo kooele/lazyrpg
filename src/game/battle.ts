@@ -731,7 +731,8 @@ export class Battle {
     if (switchingOn && u.hp <= this.toggleHpCost(u, s.toggleStatus!)) return false;
     // The Hand Bow can't be readied while engaged.
     if (switchingOn && u.engagedWith && STATUSES[s.toggleStatus!]?.weaponSwap) return false;
-    if (this.usesLeft(u, skillId) === 0) return false;
+    // Out of uses: it can't be switched on or used again (a toggle that's on can still be switched off).
+    if (this.usesLeft(u, skillId) === 0 && (switchingOn || !s.toggleStatus)) return false;
     return this.isReady(u, skillId) && u.mp >= mana && !(u.weaponDisabled && hasTag(s, 'weapon')) && !(this.isFrozen(u) && this.movesUser(s));
   }
 
@@ -1359,12 +1360,12 @@ export class Battle {
    * Spend a skill's AP (`ap`: its cost worked out before it was used, see apCost), mana and cooldown, and use up
    * what lowered the cost (a free basic attack doesn't start the cooldown). Using a skill can't be undone.
    */
-  private payFor(u: Unit, skillId: string, noMana = false, ap: ApCost = this.apCost(u, SKILLS[skillId]), noCooldown = false): BattleEvent[] {
+  private payFor(u: Unit, skillId: string, noMana = false, ap: ApCost = this.apCost(u, SKILLS[skillId]), noCooldown = false, noUse = false): BattleEvent[] {
     const skill = SKILLS[skillId];
     const before = u.ap;
     this.spendAp(u, ap);
     if (!noMana) u.mp -= this.skillMana(u, skill);
-    if (skill.uses !== undefined) u.used[skillId] = (u.used[skillId] ?? 0) + 1;
+    if (skill.uses !== undefined && !noUse) u.used[skillId] = (u.used[skillId] ?? 0) + 1;
     const free = ap === 0 && skill.ap !== 0 ? this.statusWith(u, 'freeBasicAttacks') : undefined;
     const quick = ap === 1 && skill.ap !== 1 ? this.statusWith(u, 'quickCast') : undefined;
     if (free) {
@@ -2428,7 +2429,7 @@ export class Battle {
     if (!this.isReady(u, skillId)) throw new Error(`${skill.name} is on cooldown`);
     const switchingOff = !!skill.toggleStatus && this.isToggledOn(u, skill.toggleStatus);
     if (u.mp < this.skillMana(u, skill) && !switchingOff) throw new Error(`${skill.name} needs ${this.skillMana(u, skill)} mana`);
-    if (this.usesLeft(u, skillId) === 0) throw new Error(`${skill.name} has no uses left this battle`);
+    if (this.usesLeft(u, skillId) === 0 && !switchingOff) throw new Error(`${skill.name} has no uses left this battle`);
     if (!this.isUsable(u, skillId)) throw new Error(`${skill.name} needs a weapon`);
     const block = this.engagementBlock(u, skill, tile);
     if (block) throw new Error(block);
@@ -2591,7 +2592,7 @@ export class Battle {
     if (this.isAttack(used) && used.affects !== 'ally') u.statuses = u.statuses.filter((st) => !stealthBefore.includes(st));
     if (!u.alive) u.acted = true;
     // Mana was paid up front (none when switching a toggle off); switching a toggle off doesn't restart its cooldown.
-    events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff || !!skill.cooldownWhenSpent));
+    events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff || !!skill.cooldownWhenSpent, switchingOff));
     // Serial: an extra basic attack from a kill keeps the turn open (for free actions), even after a turn-ending skill.
     if (u.alive && u.acted && u.statuses.some((st) => STATUSES[st.id]?.keepsTurn && st.stacks > 0)) u.acted = false;
     // Landing in sight (Teleport, Leap, a charge) or stepping out of Stealth alerts calm enemies at once.

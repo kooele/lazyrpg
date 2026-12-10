@@ -240,7 +240,7 @@
     "quick_cast": {
       "name": "Quick Cast", "description": "Your next Mage spell this turn that would cost 2 AP or end your turn costs 1 AP instead. Use it again to cancel for a refund; it ends with your turn (refunded) if unused.",
       "tags": ["free", "toggle"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "mana": 30, "level": 5,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 2, "mana": 30, "level": 5, "uses": 3,
       "toggleStatus": "quick_cast"
     },
     "fire_weapon": {
