@@ -549,6 +549,61 @@
       "basicAttack": 1, "basicAttackDamage": [1.25], "knockback": 1
     },
 
+    "_enemies": "Skills used only by humanoid enemies (see enemies.json loadouts and skillsByLevel), kept apart from the adventurers' skills so that tuning one side never changes the other. They are not in any skill tree and have no ranks.",
+    "low_kick": {
+      "name": "Low Kick", "description": "Kick an adjacent enemy.",
+      "tags": ["melee", "physical", "engage"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 15, "ap": 1,
+      "hits": [{ "pAtk": 0.6 }]
+    },
+    "flurry": {
+      "name": "Flurry", "description": "Hit an enemy with your basic attack twice, the second time at half strength.",
+      "tags": ["weapon"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 20,
+      "basicAttack": 2, "basicAttackDamage": [1, 0.5]
+    },
+    "finishing_blow": {
+      "name": "Finishing Blow", "description": "Hit an enemy with your basic attack, dealing more damage the more Health it has lost.",
+      "tags": ["weapon"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 20,
+      "basicAttack": 1, "missingHpBonus": { "max": 2, "atHealth": 0.25 }
+    },
+    "firebolt": {
+      "name": "Firebolt", "description": "Hurl a bolt of fire that sets an enemy alight.",
+      "tags": ["projectile", "debuff", "magical"],
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "mana": 40,
+      "hits": [{ "mAtk": 1.2 }],
+      "applyStatus": [{ "status": "burn", "stacks": 1 }]
+    },
+    "shield_bash": {
+      "name": "Shield Bash", "description": "Bash an enemy within your weapon's range with your shield.",
+      "tags": ["weapon", "melee", "engage", "physical"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "weaponRange": 1, "minRange": 1, "cooldown": 2, "mana": 30,
+      "hits": [{ "pAtk": 0.6, "def": 1.2 }]
+    },
+    "challenge": {
+      "name": "Challenge", "description": "Engage an adjacent enemy without attacking it. If it is engaged with someone else, you steal the engagement.",
+      "tags": ["engage"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2, "ap": 1, "mana": 15, "stealEngagement": true
+    },
+    "rush": {
+      "name": "Rush", "description": "Dash next to an enemy and strike it.",
+      "tags": ["movement", "weapon", "melee", "physical", "engage"],
+      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 0.75, "minRange": 1, "cooldown": 3, "mana": 20,
+      "hits": [{ "pAtk": 0.8 }], "charge": true
+    },
+    "sweep": {
+      "name": "Sweep", "description": "Swing at every unit next to you, allies included, and knock them back.",
+      "tags": ["weapon", "melee", "area", "knockback"],
+      "target": "self", "affects": "any", "range": 0, "minRange": 0, "cooldown": 4, "mana": 50,
+      "basicAttack": 1, "knockback": 1
+    },
+    "spear_sweep": {
+      "name": "Spear Sweep", "description": "Sweep the spear around you at a shorter reach but with more force, hitting every unit in reach, allies included, and knocking them back.",
+      "tags": ["weapon", "melee", "area", "knockback"],
+      "target": "self", "affects": "any", "range": 0, "minRange": 0, "cooldown": 4, "mana": 50, "weaponRangeBonus": -0.5,
+      "basicAttack": 1, "basicAttackDamage": [1.25], "knockback": 1
+    },
     "_monsters": "Skills used only by monsters (see enemies.json). They are not in any skill tree.",
     "gnaw": {
       "name": "Gnaw", "description": "Gnaw an adjacent enemy.",

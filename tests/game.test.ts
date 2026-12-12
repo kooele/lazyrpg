@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import skillsJson from '../src/data/skills.json';
 import equipmentJson from '../src/data/equipment.json';
-import { ARMORS, SKILLS, SKILL_TREES, STATUSES, TREE_SKILLS, WEAPONS, hasTag, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
+import { ARMORS, BASIC_SKILLS, PASSIVE_SKILLS, SKILLS, SKILL_TREES, STATUSES, TREE_SKILLS, WEAPONS, hasTag, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
 import enemiesJson from '../src/data/enemies.json';
 import { ENEMIES, parseEnemies } from '../src/data/enemies';
 import { classic } from './classic';
@@ -1173,13 +1173,27 @@ describe('enemies', () => {
       expect(w && !w.builtIn).toBe(true);
       expect(b.weapon?.quality).toMatch(/^(crude|common|fine|masterwork)$/);
       expect(allSkills(b)[0]).toBe(w.skills[0]);
-      expect(allSkills(b)).toContain('kick'); // unlocked at level 5
+      expect(allSkills(b)).toContain('low_kick'); // unlocked at level 5
       expect(b.name).toMatch(/^Bandit /);
       // Only the weapon's basic attack: no Slash and Smash, Circle Swing, Intercept, Overwatch...
       const others = w.skills.slice(1);
       for (const s of others) if (!b.skillIds.includes(s) && s !== 'switch_mode') expect(allSkills(b)).not.toContain(s);
-      // Thugs carry a shield: they Shield Slam.
-      if (w.id === 'sword_shield') expect(allSkills(b)).toContain('shield_slam');
+      // Thugs carry a shield: they Shield Bash (their own version of Shield Slam).
+      if (w.id === 'sword_shield') expect(allSkills(b)).toContain('shield_bash');
+    }
+  });
+
+  it("enemies never use an adventurer's skill, only their weapon's own attacks and free toggles (no mana, no ranks)", () => {
+    const adventurers = new Set([...SKILL_TREES.flatMap((t) => t.skills), ...BASIC_SKILLS, ...PASSIVE_SKILLS]);
+    for (const w of Object.values(WEAPONS)) for (const id of w.skills) if (SKILLS[id].mana || SKILLS[id].higherRanks) adventurers.add(id);
+    for (const e of Object.values(ENEMIES)) {
+      const loadouts = e.loadouts.length ? e.loadouts : [{ weapon: '', skills: [] as string[] }];
+      for (const l of loadouts) {
+        const weaponSkills = WEAPONS[l.weapon]?.skills ?? [];
+        const fromWeapon = e.weaponSkillUse === 'basic' ? weaponSkills.filter((id, i) => i === 0 || SKILLS[id].switchMode) : weaponSkills;
+        const used = [...fromWeapon, ...e.skills, ...l.skills, ...Object.values(e.skillsByLevel).flat()];
+        for (const id of used) expect(adventurers.has(id), `${e.id}: ${id}`).toBe(false);
+      }
     }
   });
 
