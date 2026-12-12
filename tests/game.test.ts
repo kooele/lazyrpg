@@ -1173,13 +1173,13 @@ describe('enemies', () => {
       expect(w && !w.builtIn).toBe(true);
       expect(b.weapon?.quality).toMatch(/^(crude|common|fine|masterwork)$/);
       expect(allSkills(b)[0]).toBe(w.skills[0]);
-      expect(allSkills(b)).toContain('low_kick'); // unlocked at level 5
+      expect(allSkills(b)).toContain('throw_knife'); // unlocked at level 5
       expect(b.name).toMatch(/^Bandit /);
       // Only the weapon's basic attack: no Slash and Smash, Circle Swing, Intercept, Overwatch...
       const others = w.skills.slice(1);
       for (const s of others) if (!b.skillIds.includes(s) && s !== 'switch_mode') expect(allSkills(b)).not.toContain(s);
-      // Thugs carry a shield: they Shield Bash (their own version of Shield Slam).
-      if (w.id === 'sword_shield') expect(allSkills(b)).toContain('shield_bash');
+      // Thugs Shove.
+      if (w.id === 'sword_shield') expect(allSkills(b)).toContain('shove');
     }
   });
 
@@ -1230,6 +1230,52 @@ describe('enemies', () => {
     const bad = JSON.parse(JSON.stringify(enemiesJson));
     bad.enemies.rat.skills = ['laser_eyes'];
     expect(() => parseEnemies(bad)).toThrow(/enemies.rat.skills\[0\].*laser_eyes/);
+  });
+
+  it("humanoid enemies' own skills work in battle: Ride Down, Shove, Death Mark, Grim Harvest, Shield Wall", () => {
+    const knight = (skillIds: string[]) => { const c = makeEnemy('death_knight', 19, makeRng(1)); c.skillIds = skillIds; return c; };
+    const fight = (skills: string[], heroAt: Point, foeAt: Point, more: { c: Character; team: Team; at: Point }[] = []) => {
+      const { battle, units } = setup(openMap(), [{ c: tank(), team: 'player', at: heroAt }, { c: knight(skills), team: 'enemy', at: foeAt }, ...more]);
+      battle.endPhase();
+      return { battle, a: units[0], k: units[1], units };
+    };
+
+    // Ride Down: dashes next to the target, strikes and knocks it back a tile (no engagement).
+    const ride = fight(['ride_down'], { x: 3, y: 3 }, { x: 6, y: 3 });
+    ride.battle.perform(ride.k, 'ride_down', { x: 3, y: 3 });
+    expect(ride.k).toMatchObject({ x: 4, y: 3 });
+    expect(ride.a).toMatchObject({ x: 2, y: 3 });
+    expect(ride.a.hp).toBeLessThan(750);
+    expect(ride.a.engagedWith).toBeFalsy();
+
+    // Shove: 1 AP, pushes the target 2 tiles.
+    const shove = fight(['shove'], { x: 4, y: 3 }, { x: 5, y: 3 });
+    shove.battle.perform(shove.k, 'shove', { x: 4, y: 3 });
+    expect(shove.a).toMatchObject({ x: 2, y: 3 });
+    expect(shove.k.ap).toBe(1);
+
+    // Death Mark: no Defense until the target's next turn.
+    const mark = fight(['death_mark'], { x: 2, y: 3 }, { x: 5, y: 3 });
+    expect(mark.battle.stat(mark.a, 'defense')).toBeGreaterThan(0);
+    mark.battle.perform(mark.k, 'death_mark', { x: 2, y: 3 });
+    expect(mark.battle.stat(mark.a, 'defense')).toBe(0);
+
+    // Grim Harvest: hits harder the more Health the target has lost.
+    const harvest = (hp: number) => {
+      const h = fight(['grim_harvest'], { x: 4, y: 3 }, { x: 5, y: 3 });
+      h.a.hp = hp;
+      h.battle.perform(h.k, 'grim_harvest', { x: 4, y: 3 });
+      return hp - h.a.hp;
+    };
+    expect(harvest(300)).toBeGreaterThan(harvest(750));
+
+    // Shield Wall: the knight and the allies around it are Braced (+30% Defense).
+    const wall = fight(['shield_wall'], { x: 1, y: 1 }, { x: 5, y: 3 }, [{ c: knight([]), team: 'enemy', at: { x: 6, y: 3 } }, { c: knight([]), team: 'enemy', at: { x: 8, y: 3 } }]);
+    const [, , near, far] = wall.units;
+    const before = wall.battle.stat(near, 'defense');
+    wall.battle.perform(wall.k, 'shield_wall', wall.k);
+    expect(wall.battle.stat(near, 'defense')).toBe(Math.round(before * 1.3));
+    expect(wall.battle.stat(far, 'defense')).toBe(before);
   });
 
   it('monsters fight with their own basic attack and use their skills in battle', () => {
