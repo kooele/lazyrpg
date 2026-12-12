@@ -609,10 +609,10 @@
       "applyStatus": [{ "status": "corrode", "turns": 2 }]
     },
     "death_mark": {
-      "name": "Death Mark", "description": "Mark an enemy for death: its armor fails it until its next turn.",
+      "name": "Death Mark", "description": "Mark an enemy for death: its armor fails it until its turn after next.",
       "tags": ["debuff"],
       "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 3,
-      "applyStatus": [{ "status": "exposed", "turns": 1 }]
+      "applyStatus": [{ "status": "exposed", "turns": 2 }]
     },
     "grim_harvest": {
       "name": "Grim Harvest", "description": "Strike an adjacent enemy, harder the more it has already bled.",

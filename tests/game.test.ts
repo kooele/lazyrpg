@@ -1254,7 +1254,7 @@ describe('enemies', () => {
     expect(shove.a).toMatchObject({ x: 2, y: 3 });
     expect(shove.k.ap).toBe(1);
 
-    // Death Mark: no Defense until the target's next turn.
+    // Death Mark: no Defense until the target's turn after next.
     const mark = fight(['death_mark'], { x: 2, y: 3 }, { x: 5, y: 3 });
     expect(mark.battle.stat(mark.a, 'defense')).toBeGreaterThan(0);
     mark.battle.perform(mark.k, 'death_mark', { x: 2, y: 3 });
