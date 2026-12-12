@@ -434,8 +434,8 @@
       "name": "Kick", "description": "Kick an adjacent enemy.",
       "tags": ["melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 15, "ap": 1,
-      "hits": [{ "pAtk": 0.6 }],
-      "ranks": [{ "hits": [{ "pAtk": 0.8 }], "mana": 20 }, { "hits": [{ "pAtk": 1 }], "mana": 25 }]
+      "hits": [{ "pAtk": 0.4 }],
+      "ranks": [{ "hits": [{ "pAtk": 0.6 }], "mana": 20 }, { "hits": [{ "pAtk": 0.8 }], "mana": 25 }]
     },
     "pocket_sand": {
       "name": "Pocket Sand", "description": "Throw sand in an enemy's eyes to blind it.",
@@ -502,7 +502,7 @@
       "tags": ["weapon", "melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 4, "mana": 40, "level": 5,
       "selfStatus": [{ "status": "exposed", "turns": 1 }],
-      "hits": [{ "pAtk": 2.5 }], "pPenPct": 25, "recoilIfSurvives": { "pAtk": 1 }
+      "hits": [{ "pAtk": 2.5 }], "pPenPct": 40, "recoilIfSurvives": { "pAtk": 1 }
     },
     "swap_crossbow": {
       "name": "Swap to Hand Bow", "description": "Ready the hand crossbow from your belt: your next basic-attack swing is a long-range shot. Use it again to put it away for free; it also goes back on your belt at the end of your turn if unused. The cooldown only starts once you fire. It can't be readied or fired while engaged.",

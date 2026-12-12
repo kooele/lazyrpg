@@ -144,7 +144,7 @@ describe('stats and content files', () => {
       expect([SKILLS.flicker_strike.level, SKILLS.hit_and_run.level, SKILLS.arcane_shift.level]).toEqual([2, 3, 2]);
       expect(SKILLS.flux.name).toBe('Arcane Flux');
       const kick = [SKILLS.kick, ...SKILLS.kick.higherRanks!];
-      expect(kick.map((r) => [r.hits![0].pAtk, r.mana])).toEqual([[0.6, 15], [0.8, 20], [1, 25]]);
+      expect(kick.map((r) => [r.hits![0].pAtk, r.mana])).toEqual([[0.4, 15], [0.6, 20], [0.8, 25]]);
       // Blitz costs Charge's mana + 20; both take Charge's reach and force.
       expect(SKILLS.blitz.maxRank).toBe(1);
       expect(SKILLS.blitz.mana).toBe(40);
@@ -199,7 +199,7 @@ describe('stats and content files', () => {
     for (const w of Object.values(WEAPONS)) for (const s of w.skills) expect(SKILLS[s]).toBeDefined();
     expect(skillEffect(SKILLS.execute)).toBe("Basic attack, x1 to x2 damage by the target's missing Health (x2 at 25% Health or less)");
     expect(skillEffect(SKILLS.double_strike)).toBe('Basic attack x2 (100%, then 50% damage)');
-    expect(skillEffect(SKILLS.life_risking_strike)).toBe('250% P.Atk, +25% P.Pen, You: Exposed (1 turn), 100% P.Atk recoil if the target survives');
+    expect(skillEffect(SKILLS.life_risking_strike)).toBe('250% P.Atk, +40% P.Pen, You: Exposed (1 turn), 100% P.Atk recoil if the target survives');
   });
 
   it('skill info shows Effect, Tags, AP, Mana and Cooldown, leaving out a 0 mana cost or no cooldown', () => {
@@ -2323,7 +2323,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
       { c: tank('E'), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     battle.perform(a, 'life_risking_strike', { x: 4, y: 3 });
-    expect(e.hp).toBe(750 - 255); // 250% of 150 P.Atk x 100/(100 + 63 x 75%): +25% P.Pen
+    expect(e.hp).toBe(750 - 272); // 250% of 150 P.Atk x 100/(100 + 63 x 60%): +40% P.Pen
     expect(battle.stat(a, 'defense')).toBe(0);
     expect(a.hp).toBe(750 - 150); // 100% of own P.Atk, no Defense
     battle.endPhase();
