@@ -17,7 +17,7 @@ import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
 import { debugMode } from '../game/debug';
 import { markDirty, requireState, session } from '../game/session';
-import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
+import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
 import { skillShape, type ReachContext } from '../game/reach';
 import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
@@ -429,15 +429,18 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private skillRow(sid: string): { obj: Phaser.GameObjects.Container; height: number } {
     const s = SKILLS[sid];
     const c = this.add.container(0, 0);
-    const name = text(this, 0, 0, s.name, { fontSize: '15px' }).setInteractive();
+    // The icon, as this weapon draws it, before the name.
+    const icon = skillIconImage(this, 11, 10, 22, sid, weaponOf(this.draft)?.id);
+    if (icon) c.add(icon);
+    const name = text(this, icon ? 28 : 0, 0, s.name, { fontSize: '15px' }).setInteractive();
     name.on('pointerover', () => this.showDetail(s));
     c.add(name);
-    const stats = text(this, 0, 21, skillStatText(s), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 196 }, lineSpacing: 1 });
+    const stats = text(this, 0, 24, skillStatText(s), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 196 }, lineSpacing: 1 });
     c.add(stats);
     const mini = this.diagram(s, 56);
     mini.container.setPosition(266 - mini.size, 2);
     c.add(mini.container);
-    return { obj: c, height: Math.max(28 + stats.height, mini.size + 6) };
+    return { obj: c, height: Math.max(31 + stats.height, mini.size + 6) };
   }
 
   /** The details panel on the Skills page: a skill's name, numbers, description and a big range diagram. */
@@ -451,12 +454,16 @@ export class CharacterCreatorScene extends Phaser.Scene {
       D.add(text(this, 786, 280, usingTouch() ? 'Tap a skill to pick it\nand see its details here.' : 'Hover a skill to see\nits details here.', { color: COLORS.dim, align: 'center', fontSize: '14px' }).setOrigin(0.5));
       return;
     }
-    D.add(text(this, 650, 76, s.name, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: 272 } }));
-    const desc = text(this, 650, 108, s.description, { fontSize: '13px', color: COLORS.dim, wordWrap: { width: 272 } });
+    // The icon (as the draft's weapon draws it) before the name.
+    const icon = skillIconImage(this, 666, 89, 30, s.id, weaponOf(this.draft)?.id, COLORS.gold);
+    if (icon) D.add(icon);
+    const title = text(this, icon ? 690 : 650, 76, s.name, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: icon ? 232 : 272 } });
+    D.add(title);
+    const desc = text(this, 650, Math.max(108, 82 + title.height), s.description, { fontSize: '13px', color: COLORS.dim, wordWrap: { width: 272 } });
     D.add(desc);
-    const stats = text(this, 650, 116 + desc.height, skillStatText(s), { fontSize: '13px', wordWrap: { width: 272 }, lineSpacing: 3 });
+    const stats = text(this, 650, desc.y + 8 + desc.height, skillStatText(s), { fontSize: '13px', wordWrap: { width: 272 }, lineSpacing: 3 });
     D.add(stats);
-    const top = 128 + desc.height + stats.height;
+    const top = desc.y + 20 + desc.height + stats.height;
     const room = 540 - top;
     if (room > 60) {
       const dia = this.diagram(s, Math.min(200, room));
@@ -489,7 +496,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const on = d.skillIds.includes(sid);
       const locked = !isUnlocked(d, sid);
       const label = locked ? `${s.name}  (Lv ${s.level} Req.)` : `${on ? '✔ ' : ''}${s.name}${s.level > 1 ? ` (Lv ${s.level})` : ''}`;
-      return { label, onClick: () => this.toggleSkill(sid), selected: on, enabled: !locked, onHover: () => this.showDetail(s) };
+      return { label, icon: sid, onClick: () => this.toggleSkill(sid), selected: on, enabled: !locked, onHover: () => this.showDetail(s) };
     }));
     if (otherPicks.length) {
       const where = (sid: string) => SKILL_TREES.find((t) => t.skills.includes(sid))!.name;
@@ -513,7 +520,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const s = SKILLS[sid];
       const on = picked.includes(sid);
       return {
-        label: `${on ? '✔ ' : ''}${s.name}`, onClick: () => this.togglePassive(sid),
+        label: `${on ? '✔ ' : ''}${s.name}`, icon: sid, onClick: () => this.togglePassive(sid),
         selected: on, enabled: on || (slots > picked.length && freePoints(d) > 0), onHover: () => this.showDetail(s),
       };
     }));
@@ -523,7 +530,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
    * A column of fixed-size skill buttons from `top`, scrolling when they don't fit above `bottom`
    * (the scroll position is kept per `key` across re-renders). Returns the y just below the list.
    */
-  private buttonList(key: string, top: number, bottom: number, rows: { label: string; onClick: () => void; selected: boolean; enabled: boolean; onHover: () => void }[]): number {
+  private buttonList(key: string, top: number, bottom: number, rows: { label: string; icon?: string; onClick: () => void; selected: boolean; enabled: boolean; onHover: () => void }[]): number {
     const x = 330, w = 290, btnH = 30, gap = 4;
     // Whole rows only, so no half-hidden button sits past the list's edge.
     const fit = Math.max(1, Math.floor((bottom - top + gap) / (btnH + gap)));
@@ -531,7 +538,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const bw = scrolls ? w - 12 : w;
     const items: ScrollItem[] = rows.map((r) => ({
       height: btnH,
-      obj: button(this, 0, 0, bw, btnH, r.label, r.onClick, { selected: r.selected, enabled: r.enabled, fontSize: 14, onHover: r.onHover }),
+      obj: button(this, 0, 0, bw, btnH, r.label, r.onClick, { selected: r.selected, enabled: r.enabled, fontSize: 14, onHover: r.onHover, icon: r.icon ? { skill: r.icon } : undefined }),
     }));
     const shown = Math.min(rows.length, fit);
     this.tabList = new ScrollList(this, x, top, w, shown * btnH + Math.max(0, shown - 1) * gap, gap, `tree/${key}`);

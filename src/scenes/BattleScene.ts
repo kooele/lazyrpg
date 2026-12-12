@@ -19,11 +19,11 @@ import { collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type O
 import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import {
-  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, figure, monsterFigure, panel, setupCamera, statGrid, text, usingTouch,
+  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
   type StatCell,
 } from '../ui/widgets';
 import { ENCOUNTER, ENEMIES, UNIT_TAGS } from '../data/enemies';
-import { figureKit, weaponName, type FigureKit } from '../game/gear';
+import { figureKit, weaponName, weaponOf, type FigureKit } from '../game/gear';
 
 /**
  * Tile size in layout pixels, set per battle: small maps grow to fill the 672x488 board, and maps that would need
@@ -1173,12 +1173,19 @@ export class BattleScene extends Phaser.Scene {
       B.add(bg);
       B.add(text(this, x + 4, y + 2, String((i + 1) % 10), { fontSize: '11px', color: COLORS.gold }));
       if (s && u) {
-        // Limited use (Heal): uses left this battle under the mana cost, with the name moved down to make room.
+        // The skill's icon (its name shows in the info panel on hover), or its name if it has none.
+        // Limited use (Heal): uses left this battle, beside the icon.
         const left = id ? b.usesLeft(u, id) : undefined;
-        if (left !== undefined) B.add(text(this, x + SLOT_W / 2, y + 14, `${left}/${SKILLS[id!].uses} Left`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
-        B.add(text(this, x + SLOT_W / 2, left !== undefined ? y + 36 : y + 30, s.name, {
-          fontSize: '11px', color: usable ? COLORS.text : COLORS.faint, align: 'center', wordWrap: { width: SLOT_W - 6 },
-        }).setOrigin(0.5));
+        const icon = skillIconImage(this, x + SLOT_W / 2, y + 31, 30, id!, weaponOf(u.character)?.id, usable ? COLORS.text : COLORS.faint);
+        if (icon) {
+          B.add(icon);
+          if (left !== undefined) B.add(text(this, x + SLOT_W - 3, y + 44, `${left}/${SKILLS[id!].uses}`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold, fontStyle: 'bold' }).setOrigin(1, 0.5));
+        } else {
+          if (left !== undefined) B.add(text(this, x + SLOT_W / 2, y + 14, `${left}/${SKILLS[id!].uses} Left`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
+          B.add(text(this, x + SLOT_W / 2, left !== undefined ? y + 36 : y + 30, s.name, {
+            fontSize: '11px', color: usable ? COLORS.text : COLORS.faint, align: 'center', wordWrap: { width: SLOT_W - 6 },
+          }).setOrigin(0.5));
+        }
         // AP along the bottom ("Ends Turn" for turn-ending skills), mana at the top between the hotkey and the cooldown.
         // What it costs this unit now (Quick Cast and In the Zone lower it).
         const cost = b.apCost(u, s);
