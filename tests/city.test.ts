@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import guildJson from '../src/data/guild.json';
-import { FOOD_TIERS, GUILD, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
+import { FOOD_TIERS, GUILD, LODGING_QUALITY, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
 import { TRAITS } from '../src/data/traits';
 import type { Character, GameState, Quest } from '../src/data/types';
 import { createCharacter, deriveStats, makeRng } from '../src/game/character';
@@ -876,6 +876,15 @@ describe('contracts', () => {
     expect(setLodging(s, main.id, 'outer')).toMatch(/full/);
     expect(setLodging(s, slaves[0].id, 'outer')).toBeNull(); // already living there
     expect(lodgingCost(s, 'city')).toBe(32);
+    // The second Outer City House is the same as the first: its own 6 rooms, free nights of quality 1.
+    expect(GUILD.residences.outer2.price).toBe(GUILD.residences.outer.price);
+    expect(LODGING_QUALITY.outer2).toBe(LODGING_QUALITY.outer);
+    expect(setLodging(s, main.id, 'outer2')).toMatch(/don't own/);
+    s.residences = ['outer', 'outer2'];
+    expect(setLodging(s, main.id, 'outer2')).toBeNull();
+    expect(residents(s, 'outer2')).toEqual([main]);
+    expect(lodgingCost(s, 'city')).toBe(0);
+    expect(setLodging(s, main.id, 'luxury')).toBeNull();
     // End Day charges each member's night, and saves keep where everyone lodges.
     s.gold = 1000;
     const before = s.gold;

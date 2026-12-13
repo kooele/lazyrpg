@@ -8,9 +8,10 @@ import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, WIDTH, button, confirmDialog, panel, setupCamera, text, toast, clearScene } from '../ui/widgets';
 
 /** Which part of the city each residence is in (the townhouse and the mansion are both in the Inner City). */
-const DISTRICT: Record<Ring, string> = { outer: 'Outer City', middle: 'Inner City', inner: 'Inner City' };
+const DISTRICT: Record<Ring, string> = { outer: 'Outer City', outer2: 'Outer City', middle: 'Inner City', inner: 'Inner City' };
 const BLURB: Record<Ring, string> = {
   outer: 'A sturdy townhouse inside the outer wall, a short walk from the guild.',
+  outer2: 'Another sturdy townhouse inside the outer wall, on a quiet lane near the river.',
   middle: 'A handsome townhouse inside the inner wall, among merchants and guild masters.',
   inner: 'A mansion in the heart of the Inner City, a street away from the Lord\'s Manor.',
 };
@@ -43,9 +44,9 @@ export class EstateScene extends Phaser.Scene {
     RINGS.forEach((ring, i) => {
       const home = GUILD.residences[ring];
       const owned = state.residences.includes(ring);
-      const x = 16 + i * 312;
+      const x = 16 + i * 236;
       const y = 130;
-      const w = 300;
+      const w = 228;
       panel(this, x, y, w, HEIGHT - 146, owned ? COLORS.panelOwned : COLORS.panel);
       text(this, x + 14, y + 12, home.name, { fontSize: '19px', color: owned ? COLORS.good : COLORS.text, wordWrap: { width: w - 28 } });
       text(this, x + 14, y + 40, DISTRICT[ring], { fontSize: '13px', color: COLORS.dim });

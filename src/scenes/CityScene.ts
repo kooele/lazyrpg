@@ -50,6 +50,7 @@ const PLACES: Record<District, Place[]> = {
     { name: 'Church', blurb: `Donate for a blessing on the next quest (up to +${maxBlessing('church')}% all stats), or pay for healing (+${GUILD.churches.church.heal.health} Health).`, at: [438, 287], scene: 'Church', data: { church: 'church' } },
     { name: GUILD.inns.standard.name, blurb: `Inn: drinks after a quest. Members can lodge here for ${GUILD.inns.standard.pricePerPerson} gold a night (Manage Party); what adventurers expect.`, at: [255, 480], scene: 'Inn', data: { tier: 'standard' } },
     { name: GUILD.residences.outer.name, blurb: `A home of your own (${GUILD.residences.outer.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as an inn.`, at: [900, 805], scene: 'Inn', data: { ring: 'outer' } },
+    { name: GUILD.residences.outer2.name, blurb: `A second home in the Outer City (${GUILD.residences.outer2.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as an inn.`, at: [560, 790], scene: 'Inn', data: { ring: 'outer2' } },
   ],
   inner: [
     { name: "Lord's Manor", blurb: 'Seat of the Lord of Arch City.', at: [860, 378], label: 'below' },

@@ -99,8 +99,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('City', 'Stables',
     `The cheapest lodging: ${L.stablesPerPerson} gold a night per person, quality 0. Slaves are content there; adventurers, the main character included, lose ${L.moraleBelowPerStep} Morale for each night in it.`);
   add('City', 'Residences',
-    `Bought at the Estate Office: the ${G.residences.outer.name} (${n(G.residences.outer.price)} gold), the ${G.residences.middle.name} (${n(G.residences.middle.price)}) and the ${G.residences.inner.name} (${n(G.residences.inner.price)}).\n\n`
-    + `Nights there are free and count as quality 1, 2 and 3, as good as the matching inn. Each houses at most ${G.residences.capacity} residents. Food still costs.\n\n`
+    `Bought at the Estate Office: the ${G.residences.outer.name} and the ${G.residences.outer2.name} (${n(G.residences.outer.price)} gold each), the ${G.residences.middle.name} (${n(G.residences.middle.price)}) and the ${G.residences.inner.name} (${n(G.residences.inner.price)}).\n\n`
+    + `Nights there are free and count as quality 1 (both Outer City houses), 2 and 3, as good as the matching inn. Each houses at most ${G.residences.capacity} residents. Food still costs.\n\n`
     + `The office buys a residence back for ${pct(G.residences.sellShare)} of its price. Members living there go back to their default lodging until you move them.`);
   add('City', 'Blessings',
     `Donate at a church for a blessing: every battle stat of everyone on the next quest goes up, and the blessing fades when that quest ends. One blessing at a time: a bigger donation replaces a smaller one.\n`

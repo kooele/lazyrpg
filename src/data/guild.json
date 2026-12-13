@@ -3,7 +3,7 @@
   "city": "Arch City",
   "startingGold": 500,
   "startingRenown": 0,
-  "maxRoster": 12,
+  "maxRoster": 18,
   "partyRankWeights": { "S": 1, "A": 5, "B": 20, "C": 60, "D": 40 },
   "_partyRankWeights": "How the rival parties are spread over the ranks when a new game starts, as relative weights (a rank's share is its weight over the total: D is 40/126, about 32%); there is always at least one A-rank party. After that, ranks follow renown (see ranks). Quest postings have their own weights (board.rankWeights).",
   "ranks": {
@@ -126,7 +126,7 @@
   },
   "_inns": "pricePerPerson: a night's lodging for one member assigned to the inn (Manage Party). drinksPerPerson / drinksMorale: a round of drinks (only the day the party is back from a quest, once, for the members who went) costs drinksPerPerson per member who went and raises their Morale by drinksMorale.",
   "lodging": {
-    "_comment": "Every day ends (End Day on the city screen) with a night for each housed member where they lodge, set per member in Manage Party: an inn, a residence the party owns (free; at most residences.capacity residents each), or the stables (stablesPerPerson). Members nobody has placed lodge at adventurerDefault (slaves: slaveDefault): 'stables' or an inn (standard, highEnd, luxury); so do the residents of a residence that is sold. Night quality: the stables 0; the Sleeping Griffin or the Outer City House 1; the Silver Lantern or the Inner City Townhouse 2; the Gilded Crown or the Inner City Mansion 3. expectedQuality is the food and night quality adventurers expect (1: common food and an inn); slaves expect slaveExpectedQuality instead (0: poor food, the stables). Each night, every housed member (the main character, slaves, and contract members) gains moraleAbovePerStep Morale for each step better than they expect, and loses moraleBelowPerStep for each step worse. Nights on the road during multi-day quests are free (food is still paid) and don't count.",
+    "_comment": "Every day ends (End Day on the city screen) with a night for each housed member where they lodge, set per member in Manage Party: an inn, a residence the party owns (free; at most residences.capacity residents each), or the stables (stablesPerPerson). Members nobody has placed lodge at adventurerDefault (slaves: slaveDefault): 'stables' or an inn (standard, highEnd, luxury); so do the residents of a residence that is sold. Night quality: the stables 0; the Sleeping Griffin or either Outer City House 1; the Silver Lantern or the Inner City Townhouse 2; the Gilded Crown or the Inner City Mansion 3. expectedQuality is the food and night quality adventurers expect (1: common food and an inn); slaves expect slaveExpectedQuality instead (0: poor food, the stables). Each night, every housed member (the main character, slaves, and contract members) gains moraleAbovePerStep Morale for each step better than they expect, and loses moraleBelowPerStep for each step worse. Nights on the road during multi-day quests are free (food is still paid) and don't count.",
     "expectedQuality": 1,
     "slaveExpectedQuality": 0,
     "adventurerDefault": "standard",
@@ -136,10 +136,11 @@
     "stablesPerPerson": 4
   },
   "residences": {
-    "_comment": "Homes the party can buy and sell at the Estate Office (Inner City): one in the Outer City (key outer) and two in the Inner City (keys middle and inner; the keys are kept for old saves). Nights there are free and count as quality 1, 2 and 3 (see lodging). Each houses at most capacity residents, whatever its tier. The office buys a residence back for sellShare of its price.",
+    "_comment": "Homes the party can buy and sell at the Estate Office (Inner City): two in the Outer City (keys outer and outer2, alike in all but name) and two in the Inner City (keys middle and inner; the keys are kept for old saves). Nights there are free and count as quality 1, 2 and 3 (see lodging). Each houses at most capacity residents, whatever its tier. The office buys a residence back for sellShare of its price.",
     "sellShare": 0.7,
     "capacity": 6,
     "outer": { "name": "Outer City House", "price": 4000 },
+    "outer2": { "name": "Outer City House II", "price": 4000 },
     "middle": { "name": "Inner City Townhouse", "price": 10000 },
     "inner": { "name": "Inner City Mansion", "price": 25000 }
   },

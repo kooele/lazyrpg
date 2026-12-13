@@ -939,7 +939,7 @@ export interface GameState {
   /** Food quality for each member the party feeds (by character id; missing = food.default in guild.json). */
   food: Record<string, 'poor' | 'common' | 'fine' | 'luxury'>;
   /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): the stables, an inn tier or an owned residence. */
-  lodging: Record<string, 'stables' | 'standard' | 'highEnd' | 'luxury' | 'outer' | 'middle' | 'inner'>;
+  lodging: Record<string, 'stables' | 'standard' | 'highEnd' | 'luxury' | 'outer' | 'outer2' | 'middle' | 'inner'>;
   /** A church blessing on the next quest: +this % to every battle stat of everyone who goes (0 or missing = none). */
   blessing?: number;
   /** Day each member was last healed at a church (by character id): they can't be healed again for churches.healCooldownDays. */
@@ -949,7 +949,7 @@ export interface GameState {
   /** First day of the current stretch below the rank's renown threshold (0 = not below). A full week drops a rank. */
   belowRankSince: number;
   /** City rings where the party owns a residence. */
-  residences: ('outer' | 'middle' | 'inner')[];
+  residences: ('outer' | 'outer2' | 'middle' | 'inner')[];
   /**
    * What the party ran up on the road during a multi-day quest, settled at the next End Day: food and lodging, and the
    * wages (contract members) and property tax (slaves) of any payday that fell on the trip, by character id.
