@@ -866,7 +866,7 @@ export const PALETTE = ['#3d7be0', '#36b37e', '#e0b44c', '#9b59d0', '#e07b3d', '
 export const ENEMY_COLOR = '#c0392b';
 
 export const MAX_PARTY_SIZE = 5;
-/** XP to go from `level` to the next: stats.json xpPerLevel, a x L^2 + b x L + c (80 at level 1, 3560 at level 25). */
+/** XP to go from `level` to the next: stats.json xpPerLevel, a x L^2 + b x L + c (120 at level 1, 3600 at level 25). */
 export const xpToNext = (level: number) => {
   const { a, b, c } = STAT_CONFIG.xpPerLevel;
   const L = Math.max(1, level);

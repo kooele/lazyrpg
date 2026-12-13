@@ -255,7 +255,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Each adventurer's relationship with your party, out of 100. They keep it wherever they go (the guild hall, a rival party, the slave market), and start from it if you sign or buy them again.\n\n`
     + `Contract members: lowers their demands when you renew, and decides when they'll become a Party Member. At 0 they quit. Slaves: their Obedience follows it.\n\n`
     + `Rises:\n• +${K.relationshipPerQuest} per quest completed together\n• +${C.highMoraleRelationshipPerDay} a day while Morale is above ${C.highMorale}\n• +${G.guildDrink.relationship} for a drink at the guild (${G.guildDrink.price} gold, once a day each, for anyone in the hall or a rival party)\n\n`
-    + `Falls:\n• −2 per failed quest together\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −5 a day the party can't pay food and lodging\n• −${-K.relationshipUnpaid} per missed payday (contract members)\n• Halved when you fire a Party Member`);
+    + `Falls:\n• Up to −2 per failed quest together (less the closer it came to passing)\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −5 a day the party can't pay food and lodging\n• −${-K.relationshipUnpaid} per missed payday (contract members)\n• Halved when you fire a Party Member`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
     + `In the guild hall, they live on odd jobs and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`
@@ -293,6 +293,11 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
       + `• Tap anything to see its details; the next tap closes them.\n`
       + `• Swipe a list to scroll it.`);
   }
+  add('Battle', 'Skill Bar',
+    `The bar under the board holds the selected member's skills, each shown by its icon with its cost: mana at the top, AP at the bottom, and a red number while it's on cooldown. ${Hover} a slot to see the skill's name and details.\n\n`
+    + (touch
+      ? `Drag a slot onto another to swap them, and use ▲ ▼ beside the bar for more pages.`
+      : `Keys 1 to 0 pick a slot. Drag a slot onto another to swap them, and use ▲ ▼ beside the bar (or [ and ]) for more pages.`));
   add('Battle', 'Undo',
     `Undo Move takes back a unit's regular move this turn, giving back its movement AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
     + `A move is locked in once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone, bumped into a hidden enemy or was seen by an unaware enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`
@@ -351,7 +356,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Stealth',
     `A Stealthed unit can't be targeted directly or set off overwatch; area attacks still hit it. It stays hidden until it attacks.\n\n`
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`
-    + `Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill.`);
+    + `Stealth (Assassin) hides you until the start of your turn after next; Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill.`);
   add('Battle', 'Wind-Ups',
     `Brutalize, Lightning Strike and Explosion! mark tiles in red. At the start of your next turn the blow lands on anyone still standing there, allies included. Walking across is safe; it's where a unit is when the blow comes that counts. Enemies step off, even breaking away from an engagement to do it.\n\n`
     + `Explosion! hits hardest at the center, and spends all your mana: the more, the bigger the blast.`);
@@ -359,10 +364,11 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Firestorm, Blizzard and Rain cover the ground for a few turns, and an Explosion (Burn's 3rd stack) leaves 2 turns of Burning Ground under its target.\n\n`
     + `• A tile holds one of these at a time: a new one replaces the old there.\n• Firestorm, Blizzard and Burning Ground hit anyone who enters or ends a turn on them.\n• Rain: −25% P.Atk and M.Atk while standing in it, and walking in adds a Chilled stack (if chilled) and removes a Burn stack.\n• Draft spreads fire on the tiles it hits 1.5 tiles around.`);
   add('Battle', 'Stacks',
-    `Burn, Chilled and Shocked come in stacks. Stacks don't last a set number of turns: the unit loses one each turn. A unit with 2 stacks is affected just as much as with 1, for one more turn; a status shows its stacks as Burn (2).`);
+    `Burn, Chilled and Shocked come in stacks. Stacks don't last a set number of turns: the unit loses one each turn. A unit with 2 stacks is affected just as much as with 1, for one more turn; a status shows its stacks as Burn (2).\n\n`
+    + `Poison (spiders, wyverns) stacks too, but each stack adds to its damage.`);
   add('Battle', burn?.name ?? 'Burn', `From fire skills. ${burn?.description ?? ''}`);
   add('Battle', chilled?.name ?? 'Chilled', `From ice skills. ${chilled?.description ?? ''}`);
-  add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike. ${shocked?.description ?? ''}`);
+  add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike, and goblin shamans' Jinx. ${shocked?.description ?? ''}`);
   add('Battle', slow?.name ?? 'Slow', `From webs, goo and other non-ice effects. ${slow?.description ?? ''}\n\nSlow and Chilled are separate, and a unit with both is slowed by each.`);
   add('Battle', 'Passives',
     `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. Each costs a skill point.\n\n`
