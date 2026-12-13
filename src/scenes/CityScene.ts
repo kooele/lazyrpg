@@ -18,7 +18,7 @@ import { clock, hourOf, setOut } from '../game/travel';
 
 export const CITY_MAP_KEY = 'city-map';
 
-/** The two parts of the city, split by the inner wall (each is a map tab). */
+/** The two parts of the city, split by the inner wall (each is a map tab: it shows that part's locations). */
 type District = 'outer' | 'inner';
 const DISTRICTS: [District, string][] = [['outer', 'Outer City'], ['inner', 'Inner City']];
 
@@ -30,10 +30,12 @@ interface Place {
   /** Scene to open (and its data); places without one aren't open yet. */
   scene?: string;
   data?: object;
+  /** Where its name goes beside its pin (default: above), where pins crowd together. */
+  label?: 'left' | 'right' | 'below';
 }
 
 /**
- * Locations by district. Outer City: between the outer and inner walls, plus the harbour to the east
+ * Locations by district (pin positions on the whole map). Outer City: between the outer and inner walls, plus the harbour to the east
  * (the Adventurer Guild is the domed hall on the plaza in the south-west). Inner City: inside the inner wall,
  * with the cathedral, the manor and a triumphal arch (a monument, not a location) at its centre.
  */
@@ -43,24 +45,20 @@ const PLACES: Record<District, Place[]> = {
     { name: 'Docks', blurb: 'Ships from across the sea.', at: [1360, 660] },
     { name: 'Marketplace', blurb: 'Your stall: put materials and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
     { name: 'Slave Market', blurb: 'Buy slaves, or sell your own.', at: [1160, 613], scene: 'Market' },
-    { name: 'Slums', blurb: 'The poorest quarter, crowded against the outer wall.', at: [470, 765] },
     { name: 'Customs Office', blurb: 'Duties on everything that comes through the harbour.', at: [1335, 525] },
     { name: 'Smithy', blurb: 'Common weapons and armor on the spot; Fine and Masterwork made to order.', at: [690, 120], scene: 'Smithy' },
-    { name: 'Auction House', blurb: 'Rare goods to the highest bidder.', at: [1010, 173] },
     { name: 'Church', blurb: `Donate for a blessing on the next quest (up to +${maxBlessing('church')}% all stats), or pay for healing (+${GUILD.churches.church.heal.health} Health).`, at: [438, 287], scene: 'Church', data: { church: 'church' } },
     { name: GUILD.inns.standard.name, blurb: `Inn: drinks after a quest. Members can lodge here for ${GUILD.inns.standard.pricePerPerson} gold a night (Manage Party); what adventurers expect.`, at: [255, 480], scene: 'Inn', data: { tier: 'standard' } },
     { name: GUILD.residences.outer.name, blurb: `A home of your own (${GUILD.residences.outer.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as an inn.`, at: [900, 805], scene: 'Inn', data: { ring: 'outer' } },
   ],
   inner: [
-    { name: "Lord's Manor", blurb: 'Seat of the Lord of Arch City.', at: [860, 378] },
-    { name: 'Central Church', blurb: `The great cathedral at the heart of the city: stronger blessings (up to +${maxBlessing('central')}% all stats) and healing (+${GUILD.churches.central.heal.health} Health).`, at: [655, 375], scene: 'Church', data: { church: 'central' } },
-    { name: 'Central Government Office', blurb: 'Permits, taxes and the city\'s business, in the long hall beside the Lord\'s Manor.', at: [890, 425] },
-    { name: 'Library', blurb: 'Books, maps and old records.', at: [530, 300] },
-    { name: 'Estate Office', blurb: 'Buy and sell residences across the city.', at: [990, 330], scene: 'Estate' },
-    { name: GUILD.inns.highEnd.name, blurb: `High-end inn: drinks after a quest. Lodging ${GUILD.inns.highEnd.pricePerPerson} gold a night (Manage Party); better than adventurers expect.`, at: [995, 570], scene: 'Inn', data: { tier: 'highEnd' } },
-    { name: GUILD.inns.luxury.name, blurb: `Luxury inn: drinks after a quest. Lodging ${GUILD.inns.luxury.pricePerPerson} gold a night (Manage Party); far better than adventurers expect.`, at: [880, 500], scene: 'Inn', data: { tier: 'luxury' } },
-    { name: GUILD.residences.middle.name, blurb: `A townhouse inside the inner wall (${GUILD.residences.middle.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as a high-end inn.`, at: [520, 585], scene: 'Inn', data: { ring: 'middle' } },
-    { name: GUILD.residences.inner.name, blurb: `A mansion by the cathedral (${GUILD.residences.inner.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as a luxury inn.`, at: [640, 505], scene: 'Inn', data: { ring: 'inner' } },
+    { name: "Lord's Manor", blurb: 'Seat of the Lord of Arch City.', at: [860, 378], label: 'below' },
+    { name: 'Central Church', blurb: `The great cathedral at the heart of the city: stronger blessings (up to +${maxBlessing('central')}% all stats) and healing (+${GUILD.churches.central.heal.health} Health).`, at: [655, 375], scene: 'Church', data: { church: 'central' }, label: 'left' },
+    { name: 'Estate Office', blurb: 'Buy and sell residences across the city.', at: [990, 330], scene: 'Estate', label: 'right' },
+    { name: GUILD.inns.highEnd.name, blurb: `High-end inn: drinks after a quest. Lodging ${GUILD.inns.highEnd.pricePerPerson} gold a night (Manage Party); better than adventurers expect.`, at: [995, 570], scene: 'Inn', data: { tier: 'highEnd' }, label: 'right' },
+    { name: GUILD.inns.luxury.name, blurb: `Luxury inn: drinks after a quest. Lodging ${GUILD.inns.luxury.pricePerPerson} gold a night (Manage Party); far better than adventurers expect.`, at: [880, 500], scene: 'Inn', data: { tier: 'luxury' }, label: 'right' },
+    { name: GUILD.residences.middle.name, blurb: `A townhouse inside the inner wall (${GUILD.residences.middle.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as a high-end inn.`, at: [520, 585], scene: 'Inn', data: { ring: 'middle' }, label: 'left' },
+    { name: GUILD.residences.inner.name, blurb: `A mansion by the cathedral (${GUILD.residences.inner.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as a luxury inn.`, at: [640, 505], scene: 'Inn', data: { ring: 'inner' }, label: 'left' },
   ],
 };
 
@@ -68,12 +66,6 @@ const PLACES: Record<District, Place[]> = {
 function maxBlessing(id: 'church' | 'central'): number {
   return Math.max(...GUILD.churches[id].donations.map((d) => d.blessingPct));
 }
-
-/** Part of the map image each tab shows (x, y, width; height follows the frame). */
-const VIEWS: Record<District, { x: number; y: number; w: number }> = {
-  outer: { x: 0, y: 0, w: 1536 },
-  inner: { x: 380, y: 190, w: 760 },
-};
 
 /** Arch City: the hub. Pick a district and a location, end the day, or set out on an accepted quest. */
 export class CityScene extends Phaser.Scene {
@@ -124,13 +116,10 @@ export class CityScene extends Phaser.Scene {
     const MY = 110;
     const MW = LW;
     const MH = Math.round((MW * 1024) / 1536);
-    const view = VIEWS[this.district];
-    const k = MW / view.w;
-    const toMap = (x: number, y: number): [number, number] => [MX + (x - view.x) * k, MY + (y - view.y) * k];
-    if (this.textures.exists(CITY_MAP_KEY)) {
-      this.add.image(MX - view.x * k, MY - view.y * k, CITY_MAP_KEY).setOrigin(0).setScale(k)
-        .setCrop(view.x, view.y, view.w, view.w * (MH / MW));
-    }
+    // The whole city on the map; the tabs only pick which district's locations are pinned on it.
+    const k = MW / 1536;
+    const toMap = (x: number, y: number): [number, number] => [MX + x * k, MY + y * k];
+    if (this.textures.exists(CITY_MAP_KEY)) this.add.image(MX, MY, CITY_MAP_KEY).setOrigin(0).setScale(k);
     this.add.rectangle(MX, MY, MW, MH).setOrigin(0).setStrokeStyle(2, COLORS.border);
 
     const places = PLACES[this.district];
@@ -531,9 +520,10 @@ export class CityScene extends Phaser.Scene {
     const draw = (hover: boolean) => {
       if (this.textures.exists(idle)) pinImg.setTexture(hover ? hovered : idle);
     };
-    const label = text(this, x, y - 12, p.name, {
+    const [lx, ly, ox, oy] = p.label === 'left' ? [x - 12, y, 1, 0.5] : p.label === 'right' ? [x + 12, y, 0, 0.5] : p.label === 'below' ? [x, y + 12, 0.5, 0] : [x, y - 12, 0.5, 1];
+    const label = text(this, lx, ly, p.name, {
       fontSize: '12px', color: open ? '#f4ecd8' : '#b8bccb', backgroundColor: '#14182acc', padding: { x: 5, y: 2 },
-    }).setOrigin(0.5, 1);
+    }).setOrigin(ox, oy);
     // A zone, not an invisible circle: zones aren't drawn.
     const hit = this.add.zone(x, y, 28, 28).setInteractive({ hitArea: new Phaser.Geom.Circle(14, 14, 14), hitAreaCallback: Phaser.Geom.Circle.Contains, useHandCursor: true });
     for (const o of [hit, label.setInteractive({ useHandCursor: true })]) {
