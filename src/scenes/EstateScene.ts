@@ -8,11 +8,11 @@ import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, WIDTH, button, confirmDialog, panel, setupCamera, text, toast, clearScene } from '../ui/widgets';
 
 /** Which part of the city each residence is in (the townhouse and the mansion are both in the Inner City). */
-const DISTRICT: Record<Ring, string> = { outer: 'Outer City', outer2: 'Outer City', middle: 'Inner City', inner: 'Inner City' };
+const DISTRICT: Record<Ring, string> = { outer: 'Outer City Residence', outer2: 'Outer City Residence', middle: 'Inner City Residence', inner: 'Inner City Residence' };
 const BLURB: Record<Ring, string> = {
-  outer: 'A sturdy townhouse by the docks, with the masts of the harbour outside its windows.',
-  outer2: 'A sturdy townhouse on a quiet lane by the river, a short walk from the guild.',
-  middle: 'A handsome townhouse inside the inner wall, among merchants and guild masters.',
+  outer: 'A sturdy house a few streets up from the harbour, with the masts in view from its upper windows.',
+  outer2: 'A sturdy house on a quiet lane by the river, a short walk from the guild.',
+  middle: 'A handsome townhouse facing a little park inside the inner wall, among merchants and guild masters.',
   inner: 'A mansion in the heart of the Inner City, a street away from the Lord\'s Manor.',
 };
 
@@ -51,15 +51,22 @@ export class EstateScene extends Phaser.Scene {
       const title = text(this, x + 14, y + 12, home.name, { fontSize: '19px', color: owned ? COLORS.good : COLORS.text });
       for (let size = 18; title.width > w - 28 && size >= 13; size--) title.setFontSize(size).setY(y + 12 + (19 - size) / 2);
       text(this, x + 14, y + 40, DISTRICT[ring], { fontSize: '13px', color: COLORS.dim });
-      text(this, x + 14, y + 70, BLURB[ring], { fontSize: '13px', wordWrap: { width: w - 28 }, lineSpacing: 3 });
+      // Each line goes below the one before, however far the text wraps.
+      let ty = y + 70;
+      const line = (t: string, style: Phaser.Types.GameObjects.Text.TextStyle, gap: number) => {
+        const o = text(this, x + 14, ty, t, { wordWrap: { width: w - 28 }, ...style });
+        ty += o.height + gap;
+        return o;
+      };
+      line(BLURB[ring], { fontSize: '13px', lineSpacing: 3 }, 10);
       const q = LODGING_QUALITY[ring];
-      text(this, x + 14, y + 140, titleCase(`Night quality ${q} of 3: counts as ${QUALITY_TEXT[q]}`), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: w - 28 } });
-      text(this, x + 14, y + 190, `Price: ${home.price} Gold`, { fontSize: '18px', color: COLORS.gold });
-      text(this, x + 14, y + 216, `Sells Back for ${residenceSellPrice(ring)} Gold`, { fontSize: '12px', color: COLORS.dim });
+      line(titleCase(`Night quality ${q} of 3: counts as ${QUALITY_TEXT[q]}`), { fontSize: '12px', color: COLORS.dim }, 14);
+      line(`Price: ${home.price} Gold`, { fontSize: '18px', color: COLORS.gold }, 4);
+      line(`Sells Back for ${residenceSellPrice(ring)} Gold`, { fontSize: '12px', color: COLORS.dim }, 18);
       if (owned) {
-        text(this, x + 14, y + 250, 'You own this residence.', { fontSize: '14px', color: COLORS.good });
+        line('You own this residence.', { fontSize: '14px', color: COLORS.good }, 6);
         const people = residents(state, ring);
-        text(this, x + 14, y + 274, `Residents ${people.length}/${GUILD.residences.capacity}: ${people.map((c) => c.name).join(', ') || 'Nobody Yet'}`, {
+        text(this, x + 14, ty, `Residents ${people.length}/${GUILD.residences.capacity}: ${people.map((c) => c.name).join(', ') || 'Nobody Yet'}`, {
           fontSize: '12px', color: COLORS.dim, wordWrap: { width: w - 28 }, lineSpacing: 2,
         });
         button(this, x + 14, HEIGHT - 120, w - 28, 40, 'Go There', () => this.scene.start('Inn', { ring }), { fontSize: 14, fill: COLORS.fillGo });

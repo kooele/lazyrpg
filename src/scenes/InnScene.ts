@@ -14,9 +14,9 @@ const BLURB: Record<Place, string> = {
   standard: 'A busy common-room inn by the outer wall: stew, ale and a roaring fire.',
   highEnd: 'A respectable Inner City inn just inside the inner wall, with a decent wine list.',
   luxury: 'The finest house in the Inner City: a cellar to match its feather beds and hot baths.',
-  outer: 'A sturdy townhouse by the docks. Your own roof: nights here cost nothing.',
-  outer2: 'A sturdy townhouse on a quiet lane by the river. Your own roof: nights here cost nothing.',
-  middle: 'A handsome townhouse inside the inner wall, among merchants and guild masters. Nights here cost nothing.',
+  outer: 'A sturdy house a few streets up from the harbour. Your own roof: nights here cost nothing.',
+  outer2: 'A sturdy house on a quiet lane by the river. Your own roof: nights here cost nothing.',
+  middle: 'A handsome townhouse facing a little park inside the inner wall, among merchants and guild masters. Nights here cost nothing.',
   inner: 'A mansion in the heart of the Inner City, a street away from the Lord\'s Manor. Nights here cost nothing.',
 };
 

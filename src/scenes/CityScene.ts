@@ -49,7 +49,7 @@ const PLACES: Record<District, Place[]> = {
     { name: 'Smithy', blurb: 'Common weapons and armor on the spot; Fine and Masterwork made to order.', at: [690, 120], scene: 'Smithy' },
     { name: 'Church', blurb: `Donate for a blessing on the next quest (up to +${maxBlessing('church')}% all stats), or pay for healing (+${GUILD.churches.church.heal.health} Health).`, at: [438, 287], scene: 'Church', data: { church: 'church' } },
     { name: GUILD.inns.standard.name, blurb: `Inn: drinks after a quest. Members can lodge here for ${GUILD.inns.standard.pricePerPerson} gold a night (Manage Party); what adventurers expect.`, at: [255, 480], scene: 'Inn', data: { tier: 'standard' } },
-    { name: GUILD.residences.outer.name, blurb: `A home of your own by the docks (${GUILD.residences.outer.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as an inn.`, at: [1290, 760], scene: 'Inn', data: { ring: 'outer' } },
+    { name: GUILD.residences.outer.name, blurb: `A home of your own near the harbour (${GUILD.residences.outer.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as an inn.`, at: [1110, 800], scene: 'Inn', data: { ring: 'outer' } },
     { name: GUILD.residences.outer2.name, blurb: `A home of your own by the river (${GUILD.residences.outer2.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as an inn.`, at: [560, 790], scene: 'Inn', data: { ring: 'outer2' } },
   ],
   inner: [
