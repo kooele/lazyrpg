@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { CITY_NODE, DAWN, DUSK, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeHours, hoursFromCity, regionNode, siteFromTitle, tripDays } from '../src/data/region';
+import type { GameState } from '../src/data/types';
+import { PLACES } from '../src/game/board';
+import { createCharacter, makeRng } from '../src/game/character';
+import { acceptQuest, canTakeQuest, departBlock, newCampaign, resolveQuest } from '../src/game/city';
+import { parseSave, serializeSave } from '../src/game/save';
+import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelPoint, travelToward, waitHour } from '../src/game/travel';
+
+const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
+const withQuest = (place: string): GameState => {
+  const s = start();
+  acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
+  s.quest!.place = place;
+  return s;
+};
+
+describe('the regional map', () => {
+  it('every road joins two known places, and every place can be reached from the city', () => {
+    const ids = new Set(REGION_NODES.map((n) => n.id));
+    for (const e of REGION_EDGES) {
+      expect(ids.has(e.a) && ids.has(e.b)).toBe(true);
+      expect(edgeHours(e)).toBeGreaterThan(0);
+    }
+    for (const n of REGION_NODES) expect(hoursFromCity(n.id)).toBeLessThan(Infinity);
+  });
+
+  it('quest sites are 1 to 5 days away, and the quest board uses them', () => {
+    const counts = [1, 2, 3, 4, 5].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
+    expect(counts).toEqual([5, 5, 5, 3, 2]);
+    expect(PLACES.map((p) => p.id).sort()).toEqual(QUEST_SITES.map((n) => n.id).sort());
+    const s = start();
+    for (const q of s.guild.board) {
+      expect(q.place).toBeDefined();
+      expect(tripDays(q.place!)).toBe(q.days);
+      expect(q.title).toContain(regionNode(q.place!).name);
+    }
+  });
+
+  it('older quests find their place from their title', () => {
+    expect(siteFromTitle('Goblin Raid at the Old Sewers')).toBe('saltings');
+    expect(siteFromTitle('Wolves at Thornfield')).toBe('thornfield');
+    expect(siteFromTitle("Bandits at Saint Avel's Chapel")).toBe('saintAvel');
+    expect(siteFromTitle('Nowhere')).toBeNull();
+  });
+});
+
+describe('travel', () => {
+  it('setting out puts the party at the city gate; travel stops at dusk, partway along the road', () => {
+    const s = withQuest('towerSeven');
+    expect(setOut(s).ok).toBe(true);
+    expect(departBlock(s)).toMatch(/already out/);
+    expect(s.travel!.at).toBe(CITY_NODE);
+    const r = travelToward(s, 'towerSeven');
+    expect(r.arrived).toBe(false);
+    expect(hourOf(s)).toBe(DUSK);
+    expect(r.hours).toBeCloseTo(DUSK - DAWN);
+    // On the road, between two places.
+    expect(s.travel!.to).toBeDefined();
+    const left = routeTo(s.travel!, 'towerSeven')!.hours;
+    expect(left).toBeCloseTo(hoursFromCity('towerSeven') - (DUSK - DAWN));
+    expect(travelToward(s, 'towerSeven').arrived).toBe(false);
+    expect(waitHour(s)[0]).toMatch(/Night has fallen/);
+    // Camp: the next day starts at dawn, and the party carries on.
+    const day = s.day;
+    makeCamp(s, makeRng(1));
+    expect(s.day).toBe(day + 1);
+    expect(hourOf(s)).toBe(DAWN);
+    expect(s.tab).toBeDefined();
+    expect(travelToward(s, 'towerSeven').arrived).toBe(true);
+    expect(hourOf(s)).toBeCloseTo(DAWN + left);
+    expect(attackBlock(s)).toBeNull();
+  });
+
+  it('the party can turn back partway along a road', () => {
+    const s = withQuest('thornfield');
+    setOut(s);
+    s.hour = DUSK - 3;
+    travelToward(s, 'thornfield');
+    const mid = travelPoint(s.travel!);
+    makeCamp(s, makeRng(1));
+    // Back home the way it came: 3 hours.
+    expect(routeTo(s.travel!, CITY_NODE)!.hours).toBeCloseTo(3);
+    expect(travelPoint(s.travel!)).toEqual(mid);
+    const r = travelToward(s, CITY_NODE);
+    expect(r.arrived).toBe(true);
+    expect(r.hours).toBeCloseTo(3);
+    expect(s.travel).toBeUndefined();
+    // The quest wasn't fought: it's still waiting.
+    expect(s.quest).not.toBeNull();
+  });
+
+  it('only at the quest site, and once: the battle takes two hours, then the party heads home', () => {
+    const s = withQuest('kestrelFord');
+    setOut(s);
+    expect(attackBlock(s)).toMatch(/Kestrel Ford/);
+    travelToward(s, questSite(s.quest!));
+    expect(attackBlock(s)).toBeNull();
+    const hour = hourOf(s);
+    resolveQuest(s, 'victory', makeRng(3));
+    expect(hourOf(s)).toBeCloseTo(hour + 2);
+    expect(s.travel!.fought).toBe(true);
+    expect(attackBlock(s)).toMatch(/done/);
+    expect(travelToward(s, CITY_NODE).arrived).toBe(true);
+    expect(s.lastQuestDay).toBe(s.day);
+  });
+
+  it('arrival estimates count the nights on the road', () => {
+    const s = start();
+    s.hour = 18;
+    expect(arrival(s, 1)).toEqual({ days: 0, hour: 19 });
+    expect(arrival(s, 5)).toEqual({ days: 1, hour: 9 });
+    expect(arrival(s, 2 + 14 + 1)).toEqual({ days: 2, hour: 7 });
+  });
+
+  it('travel and the hour survive a save', () => {
+    const s = withQuest('thornfield');
+    setOut(s);
+    s.hour = 15;
+    travelToward(s, 'thornfield');
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.travel).toEqual(s.travel);
+    expect(r.state.hour).toBe(s.hour);
+    expect(r.state.quest!.place).toBe('thornfield');
+    // An older quest with no place gets one from its title.
+    const old = JSON.parse(serializeSave(s));
+    delete old.quest.place;
+    old.quest.title = 'Wolves at the Ruined Chapel';
+    const r2 = parseSave(JSON.stringify(old));
+    if (!r2.ok) throw new Error(r2.error);
+    expect(r2.state.quest!.place).toBe('saintAvel');
+  });
+});

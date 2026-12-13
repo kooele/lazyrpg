@@ -11,6 +11,8 @@ import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
+import { clock, hourOf, setOut } from '../game/travel';
+import { DUSK } from '../data/region';
 
 export const CITY_MAP_KEY = 'city-map';
 
@@ -85,6 +87,11 @@ export class CityScene extends Phaser.Scene {
       this.scene.start('MainMenu');
       return;
     }
+    // Out on the regional map: the party isn't in the city.
+    if (session.state.travel) {
+      this.scene.start('Region');
+      return;
+    }
     setupCamera(this);
     this.input.keyboard?.on('keydown-ESC', () => this.scene.start('MainMenu'));
     this.render();
@@ -138,15 +145,15 @@ export class CityScene extends Phaser.Scene {
       const q = state.quest;
       rankBadge(this, RX + 12, 106, q.rank, 24);
       text(this, RX + 44, 106, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
-      text(this, RX + 12, 150, `${q.reward} Gold · ${q.days} Day${q.days > 1 ? 's' : ''} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
+      text(this, RX + 12, 150, `${q.reward} Gold · ${q.days} Day${q.days > 1 ? 's' : ''} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
       text(this, RX + 12, 170, `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
       const block = departBlock(state);
-      button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : state.lastQuestDay === state.day ? 'Back from a Quest Today: Rest First' : 'No Adventurers in the Lineup', () => this.depart(), {
+      button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : hourOf(state) >= DUSK ? 'Night Has Fallen: Set Out at Dawn' : 'No Adventurers in the Lineup', () => this.depart(), {
         fill: 0x4a2a22, fontSize: 14, enabled: !block,
       });
     } else {
       const done = state.lastQuestDay === state.day;
-      text(this, RX + 12, 106, done ? 'Back from a quest today. Accept the next one any time; you can set out tomorrow.' : 'None. Visit the Adventurer Guild\'s quest board (Outer City).', { fontSize: '14px', wordWrap: { width: RW - 24 } });
+      text(this, RX + 12, 106, done ? `Back from a quest today. Accept the next one any time; ${hourOf(state) >= DUSK ? 'night has fallen, so you set out tomorrow.' : 'there is still daylight to set out.'}` : 'None. Visit the Adventurer Guild\'s quest board (Outer City).', { fontSize: '14px', wordWrap: { width: RW - 24 } });
       button(this, RX + 12, 196, RW - 24, 32, 'Go to the Adventurer Guild', () => this.scene.start('Guild'), { fontSize: 14 });
     }
 
@@ -487,7 +494,10 @@ export class CityScene extends Phaser.Scene {
     }
     layer.add(button(this, WIDTH / 2 - 170, Y + H - 64, 150, 44, 'Set Out', () => {
       layer.destroy();
-      this.scene.start('Battle');
+      const r = setOut(requireState());
+      if (!r.ok) return toast(this, r.reason, COLORS.bad);
+      markDirty();
+      this.scene.start('Region');
     }));
     layer.add(button(this, WIDTH / 2 + 20, Y + H - 64, 150, 44, 'Cancel', () => layer.destroy()));
   }

@@ -5,6 +5,7 @@ import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, oddJobsGold, trainingXp } from 
 import { STAT_CONFIG } from '../data/stats';
 import { TRAITS } from '../data/traits';
 import { LOOT } from '../data/enemies';
+import { DAWN, DUSK } from '../data/region';
 import { RANKS, type Rank } from '../data/types';
 import { lodgingName } from './condition';
 import { UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
@@ -49,8 +50,8 @@ export function glossaryEntries(): GlossaryEntry[] {
 
   // ---- City life -------------------------------------------------------------------------------
   add('City Life', 'Days and End Day',
-    `Time only passes when you press End Day. Everyone the party houses eats and sleeps where you lodge them, and the schedule runs for members who didn't quest that day.\n\n`
-    + `One quest a day: coming back doesn't end the day, but the next quest waits until tomorrow. Multi-day quests spend their nights on the road (free lodging for those on the quest); members at home live those days as usual.\n\n`
+    `Days only pass when you press End Day (or Make Camp out on the road). Everyone the party houses eats and sleeps where you lodge them, and the schedule runs for members who didn't quest that day.\n\n`
+    + `Quests are journeys on the regional map. Days start at dawn (${DAWN}:00) and travel stops at dusk (${DUSK}:00). Out on the road, Make Camp ends the day: the travellers sleep on the road for free; members at home live the day as usual. Back before dusk, the party can set out again the same day.\n\n`
     + `Every 7th day is payday and tax day: contract members' wages and slave tax are due.\n\n`
     + `Nothing is paid on the road. It goes on tabs settled at the next End Day: the Food and Lodging Tab (the quest's nights), the Owed Wages Tab (payday on the quest) and the Slave Tax Tab (tax day on the quest). Releasing, firing or selling a member pays their tab. Contracts only lapse at End Day in the city.\n\n`
     + `End Day warns you when you can't pay everything due, and what will happen.`);

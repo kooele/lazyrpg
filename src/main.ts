@@ -11,6 +11,7 @@ import { ChurchScene } from './scenes/ChurchScene';
 import { MarketScene } from './scenes/MarketScene';
 import { NegotiateScene } from './scenes/NegotiateScene';
 import { PartyScene } from './scenes/PartyScene';
+import { RegionScene } from './scenes/RegionScene';
 import { MainMenuScene } from './scenes/MainMenuScene';
 import { SaveLoadScene } from './scenes/SaveLoadScene';
 import { GlossaryScene } from './scenes/GlossaryScene';
@@ -35,7 +36,7 @@ const game = new Phaser.Game({
   // Which graphics chip to ask for on computers with two (Settings).
   render: { powerPreference: STARTUP_GRAPHICS.gpu },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, MainMenuScene, CityScene, GuildScene, MarketScene, InnScene, ChurchScene, EstateScene, NegotiateScene, PartyScene, EquipmentScene, SmithyScene, MarketplaceScene, DemoCampScene, CharacterCreatorScene, SaveLoadScene, GlossaryScene, SettingsScene, BattleScene],
+  scene: [BootScene, MainMenuScene, CityScene, GuildScene, MarketScene, InnScene, ChurchScene, EstateScene, NegotiateScene, PartyScene, EquipmentScene, SmithyScene, MarketplaceScene, DemoCampScene, RegionScene, CharacterCreatorScene, SaveLoadScene, GlossaryScene, SettingsScene, BattleScene],
 });
 
 // Handy for debugging from the browser console: `lazyrpg.scene.getScenes(true)`,

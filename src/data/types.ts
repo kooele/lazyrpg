@@ -750,8 +750,10 @@ export interface Quest {
   stage: number;
   reward: number;
   renown: number;
-  /** Days the trip takes (time passes when it's done). */
+  /** Days the trip takes there and back (what the travel bonus pays for). */
   days: number;
+  /** Where it is: a quest site on the regional map (src/data/region.ts). Missing in older saves: see questSite. */
+  place?: string;
   /** Last day it can be accepted. */
   expires: number;
   description: string;
@@ -801,6 +803,23 @@ export interface QuestTab {
   taxes: Record<string, number>;
 }
 
+/**
+ * The party out on the regional map (src/data/region.ts): at a node, or partway along the road (or sea lane) from it to
+ * a neighbouring node.
+ */
+export interface Travel {
+  /** The node the party is at, or the one it is coming from. */
+  at: string;
+  /** The node it is heading to along the road from `at` (missing = at `at`). */
+  to?: string;
+  /** Hours travelled from `at` toward `to`. */
+  along?: number;
+  /** Who is travelling (character ids): the lineup when it set out, less anyone lost on the way. */
+  members: string[];
+  /** The quest's battle has been fought (won or lost): the party is heading home. */
+  fought?: boolean;
+}
+
 export interface GameState {
   progress: Progress;
   /** Day 1 is the first day in Arch City. */
@@ -830,7 +849,7 @@ export interface GameState {
   smithyOrders: SmithyOrder[];
   /** The quest the party has accepted and not yet fought. */
   quest: Quest | null;
-  /** Day the party last came back from a quest (one quest a day), and who went. */
+  /** Day the party last came back from a quest, and who went. */
   lastQuestDay: number;
   questMembers: string[];
   /** What each member does on days they aren't on a quest (by character id; see activityOf for the default). */
@@ -854,6 +873,10 @@ export interface GameState {
    * wages (companions) and property tax (slaves) of any payday that fell on the trip, by character id.
    */
   tab?: QuestTab;
+  /** The hour of the day (6 = dawn, when every day starts; 20 = dusk, when travel stops). Missing = dawn. */
+  hour?: number;
+  /** The party out on the regional map (missing = in the city). */
+  travel?: Travel;
   /** Messages for the player (newest last). */
   log: NewsItem[];
 }

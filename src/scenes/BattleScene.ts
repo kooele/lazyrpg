@@ -1873,6 +1873,8 @@ export class BattleScene extends Phaser.Scene {
     }), 'top');
     layer.add(this.demo
       ? button(this, WIDTH / 2 - 120, 510, 240, 50, 'Return to Camp', () => this.scene.start('DemoCamp'), { fontSize: 18 })
-      : button(this, WIDTH / 2 - 120, 510, 240, 50, `Return to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 18 }));
+      : requireState().travel
+        ? button(this, WIDTH / 2 - 120, 510, 240, 50, 'Back to the Road', () => this.scene.start('Region'), { fontSize: 18 })
+        : button(this, WIDTH / 2 - 120, 510, 240, 50, `Return to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 18 }));
   }
 }

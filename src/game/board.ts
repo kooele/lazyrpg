@@ -2,20 +2,15 @@
 // Pure logic (no Phaser). Quests are posted daily; rivals take some (see guild.ts), the rest expire.
 import { ENCOUNTER, ENEMIES, usualGroup } from '../data/enemies';
 import { GUILD } from '../data/guild';
+import { QUEST_SITES, tripDays } from '../data/region';
 import { RANKS, type GameState, type Quest, type Rank } from '../data/types';
 import { enemyTypesForStage } from './battle';
 import { newId, type Rng } from './character';
 import { randInt } from './people';
 import { questFighters, questThreat, skullsOfThreat, strengthOfPower, threatOfSkulls } from './power';
 
-/** Where quests are, and how many days' journey each is (there and back, including the fight). */
-export const PLACES: readonly { name: string; days: number }[] = [
-  { name: 'the Old Sewers', days: 1 }, { name: 'Mill Road', days: 1 }, { name: 'Briar Farm', days: 1 }, { name: 'the North Gate', days: 1 },
-  { name: 'Kestrel Ford', days: 1 }, { name: 'the Eastern Woods', days: 2 }, { name: 'Hollow Creek', days: 2 }, { name: 'Thornfield', days: 2 },
-  { name: 'Lantern Hill', days: 2 }, { name: 'the Ruined Chapel', days: 2 }, { name: "Gallow's Pass", days: 3 }, { name: 'the Salt Marsh', days: 3 },
-  { name: 'the Quarry', days: 3 }, { name: 'the Old Watchtower', days: 3 }, { name: 'Greywater Bridge', days: 3 }, { name: 'Ashford Mine', days: 4 },
-  { name: 'the Sunken Road', days: 4 }, { name: 'Raven Hollow', days: 4 }, { name: 'the Bone Fields', days: 5 }, { name: 'the High Moor', days: 5 },
-];
+/** Where quests are (the regional map's quest sites), and how many days a quest there takes (there and back, including the fight). */
+export const PLACES: readonly { id: string; name: string; days: number }[] = QUEST_SITES.map((n) => ({ id: n.id, name: n.name, days: tripDays(n.id) }));
 
 const TRAVEL = GUILD.board.travel;
 /** Days of a quest's journey, the first included (what the flat travel bonus pays for). */
@@ -247,7 +242,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false):
   const dayRoll = randInt(tier.days[0], tier.days[1], rng);
   const near = Math.min(...PLACES.map((p) => Math.abs(p.days - dayRoll)));
   const places = PLACES.filter((p) => Math.abs(p.days - dayRoll) === near);
-  const { name: place, days } = places[Math.floor(rng() * places.length)];
+  const { id: placeId, name: place, days } = places[Math.floor(rng() * places.length)];
   const title = `${ENEMIES[foes[0]].questTitle} at ${place}`;
   const names = foes.map((t) => `${ENEMIES[t].name.replace(/f$/, 've')}s (Lv ${stage})`);
   const group = groupLabel({ stage, count, foes });
@@ -260,6 +255,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false):
     reward: questReward({ stage, count, foes, days }, pay),
     renown: questRenown({ stage, count, foes, days }, pay),
     days,
+    place: placeId,
     expires: day + (promotion ? 365 : randInt(4, 8, rng)),
     description: `${promotion ? `The guild's ${rank}-rank trial. ` : ''}${names.join(' and ')} reported at ${place}.${size}`,
     ...(promotion ? { promotion: true } : {}),

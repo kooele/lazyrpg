@@ -11,6 +11,7 @@ import {
 } from '../src/game/city';
 import { activityOf, canDoActivity, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
+import { attackBlock, hourOf, makeCamp, questSite, setOut, travelToward } from '../src/game/travel';
 import { blessingBonus, donate, heal, healCooldown } from '../src/game/church';
 import {
   companionContract, companionDemand, counterMarkup, companionExpectations, evaluateOffer, joinParty, mercenaryRates, offerValue, openingTerms, driftObedience, marketObedience, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isCompanion, releaseCost, proratedWages, wagesBetween,
@@ -31,6 +32,21 @@ const nightsAt = (s: GameState, where: Parameters<typeof setLodging>[2], n: numb
   }
   const out: string[] = [];
   for (let i = 0; i < n; i++) out.push(...endDay(s, rng));
+  return out;
+};
+/** Set out on the accepted quest, travel to it (camping at dusk), fight it, and travel home. */
+const goOnQuest = (s: GameState, outcome: 'victory' | 'defeat', rng = makeRng(3)): string[] => {
+  const r = setOut(s);
+  if (!r.ok) throw new Error(r.reason);
+  const out: string[] = [];
+  const go = (to: string) => {
+    for (let i = 0; i < 20 && !travelToward(s, to).arrived; i++) out.push(...makeCamp(s, rng));
+  };
+  go(questSite(s.quest!));
+  if (attackBlock(s)) out.push(...makeCamp(s, rng));
+  out.push(...resolveQuest(s, outcome, rng));
+  if (hourOf(s) >= 20) out.push(...makeCamp(s, rng));
+  go('city');
   return out;
 };
 const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
@@ -744,23 +760,28 @@ describe('contracts', () => {
     expect(lodgingOf(r.state, main)).toBe('luxury');
   });
 
-  it('quests do not end the day, and only one quest a day', () => {
+  it('a quest is a journey on the regional map: there, the battle, and back; set out again while there is daylight', () => {
     const s = start();
     const q = s.guild.board.find((x) => canTakeQuest(s, x))!;
-    q.days = 1;
     acceptQuest(s, q.id);
-    expect(departBlock(s)).toBeNull();
+    s.quest!.place = 'millbrook';
     const day = s.day;
-    const lines = resolveQuest(s, 'victory', makeRng(3));
+    goOnQuest(s, 'victory');
+    // Millbrook is a 1-day quest: there by noon, the battle, and back by dusk the same day.
     expect(s.day).toBe(day);
-    expect(lines.some((l) => /End the day/.test(l))).toBe(true);
+    expect(s.travel).toBeUndefined();
+    expect(s.lastQuestDay).toBe(s.day);
+    expect(hourOf(s)).toBeCloseTo(6 + 5.6 * 2 + 2, 1);
+    // Back before dusk: there is daylight left for the next quest; after dusk, it waits until tomorrow.
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
-    expect(departBlock(s)).toMatch(/One quest a day/);
+    expect(departBlock(s)).toBeNull();
+    s.hour = 20;
+    expect(departBlock(s)).toMatch(/Night has fallen/);
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(departBlock(s)).toBeNull();
-    // A 3-day trip: two nights on the road, back on the evening of the third day.
-    s.quest!.days = 3;
-    resolveQuest(s, 'victory', makeRng(3));
+    // A 3-day quest: two nights on the road, back on the third day.
+    s.quest!.place = 'towerSeven';
+    goOnQuest(s, 'victory');
     expect(s.day).toBe(day + 3);
     expect(s.lastQuestDay).toBe(s.day);
   });
@@ -1440,10 +1461,11 @@ describe('contracts', () => {
     s.gold = 1000;
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 2;
+    s.quest!.place = 'thornfield';
     expect(departBlock(s)).toBeNull();
     const before = moraleOf(main);
     const xp = main.xp;
-    resolveQuest(s, 'victory', makeRng(3));
+    goOnQuest(s, 'victory');
     // The main character stayed home: no quest Morale loss or XP, and the night on the road was spent recovering.
     expect(moraleOf(main)).toBeGreaterThanOrEqual(before);
     expect(main.xp).toBe(xp);

@@ -1,0 +1,230 @@
+// Regional travel: the party walks (or sails) the Grey Coast map to its quest site and back, by the hour.
+// Pure logic (no Phaser). The map and its roads are in src/data/region.ts.
+import { GUILD } from '../data/guild';
+import { CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, regionNode, shortestPaths, siteFromTitle, type RegionNode } from '../data/region';
+import type { Character, GameState, Quest, Travel } from '../data/types';
+import { PLACES } from './board';
+import type { Rng } from './character';
+import { advanceDay, departBlock, lineupMembers, note, tabList, tidyLineup } from './city';
+
+/** The hour of the day (dawn if not set). */
+export const hourOf = (state: GameState) => state.hour ?? DAWN;
+
+/** "14:30" for an hour of the day. */
+export function clock(hour: number): string {
+  const m = Math.round(hour * 60);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** "5 h", "1 h 30 min", "45 min" for a span of hours. */
+export function duration(hours: number): string {
+  const m = Math.round(hours * 60);
+  const h = Math.floor(m / 60);
+  const min = m % 60;
+  return h && min ? `${h} h ${min} min` : h ? `${h} h` : `${min} min`;
+}
+
+/** The quest site a quest is at (older quests: the place its title names, else any site as many days away). */
+export function questSite(q: Quest): string {
+  if (q.place) return q.place;
+  const named = siteFromTitle(q.title);
+  if (named) return named;
+  const near = Math.min(...PLACES.map((p) => Math.abs(p.days - q.days)));
+  return PLACES.find((p) => Math.abs(p.days - q.days) === near)!.id;
+}
+
+/** The members out on the road (those still in the party). */
+export function travellers(state: GameState): Character[] {
+  const t = state.travel;
+  return t ? t.members.map((id) => state.party.find((c) => c.id === id)).filter((c): c is Character => !!c) : [];
+}
+
+/** Whether the party is at a node (not partway along a road). */
+export const atNode = (t: Travel): string | null => (t.to === undefined ? t.at : null);
+
+/** Where the party is on the map, in image pixels. */
+export function travelPoint(t: Travel): { x: number; y: number } {
+  const a = regionNode(t.at);
+  if (t.to === undefined) return { x: a.x, y: a.y };
+  const b = regionNode(t.to);
+  const e = edgeBetween(t.at, t.to)!;
+  const f = Math.min(1, Math.max(0, (t.along ?? 0) / edgeHours(e)));
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+}
+
+/** Whether the party is out at sea (partway along a sea lane). */
+export function atSea(t: Travel): boolean {
+  return t.to !== undefined && edgeBetween(t.at, t.to)?.sea !== undefined;
+}
+
+/** A short description of where the party is ("at Millbrook", "on the road to Thornfield", "at sea, bound for the Holm"). */
+export function whereText(t: Travel): string {
+  if (t.to === undefined) return `at ${regionNode(t.at).name}`;
+  const to = regionNode(t.to);
+  const from = regionNode(t.at);
+  return atSea(t) ? `at sea between ${from.name} and ${to.name}` : `on the road between ${from.name} and ${to.name}`;
+}
+
+export interface Route {
+  /** Hours to the destination. */
+  hours: number;
+  /** The nodes on the way, in order, ending at the destination (the first is the next one reached). */
+  nodes: string[];
+}
+
+/** The quickest route from where the party is to a node (null if it's unreachable). */
+export function routeTo(t: Travel, target: string): Route | null {
+  const starts = t.to === undefined
+    ? [{ id: t.at, hours: 0 }]
+    : [{ id: t.at, hours: t.along ?? 0 }, { id: t.to, hours: edgeHours(edgeBetween(t.at, t.to)!) - (t.along ?? 0) }];
+  const { hours, prev } = shortestPaths(starts);
+  const h = hours.get(target);
+  if (h === undefined) return null;
+  const nodes: string[] = [];
+  for (let n: string | null = target; n !== null; n = prev.get(n) ?? null) nodes.unshift(n);
+  // At a node, the first node of the route is where the party stands: drop it.
+  if (t.to === undefined && nodes[0] === t.at) nodes.shift();
+  return { hours: h, nodes };
+}
+
+/** Why the party can't travel right now (null if it can). */
+export function travelBlock(state: GameState): string | null {
+  if (!state.travel) return 'The party is in the city.';
+  if (hourOf(state) >= DUSK) return 'Night has fallen. Make camp and travel on at dawn.';
+  return null;
+}
+
+/** Set out from the city gate on the accepted quest (the lineup goes). Returns messages, or a reason it can't. */
+export function setOut(state: GameState): { ok: true; lines: string[] } | { ok: false; reason: string } {
+  const block = departBlock(state);
+  if (block || !state.quest) return { ok: false, reason: block ?? 'Accept a quest at the Adventurer Guild first.' };
+  const members = lineupMembers(state);
+  state.travel = { at: CITY_NODE, members: members.map((c) => c.id) };
+  const site = regionNode(questSite(state.quest));
+  return { ok: true, lines: [note(state, `Set out from ${GUILD.city} at ${clock(hourOf(state))} for "${state.quest.title}" at ${site.name}.`)] };
+}
+
+export interface MoveResult {
+  /** Reached the destination. */
+  arrived: boolean;
+  /** Hours spent on the way. */
+  hours: number;
+  lines: string[];
+}
+
+/**
+ * Travel toward a node along the quickest route until the party gets there or dusk falls (it stops wherever it is,
+ * partway along a road if need be). Arriving at the city ends the journey (see returnHome).
+ */
+export function travelToward(state: GameState, target: string): MoveResult {
+  const t = state.travel;
+  const block = travelBlock(state);
+  if (!t || block) return { arrived: false, hours: 0, lines: [block ?? 'The party is in the city.'] };
+  const route = routeTo(t, target);
+  if (!route) return { arrived: false, hours: 0, lines: [`There is no way to ${regionNode(target).name} from here.`] };
+  const start = hourOf(state);
+  let left = DUSK - start;
+  for (const next of route.nodes) {
+    // Partway along a road: carry on to `next` (one of its ends), turning back if it's the end we came from.
+    if (t.to !== undefined && next === t.at) {
+      const len = edgeHours(edgeBetween(t.at, t.to)!);
+      t.along = len - (t.along ?? 0);
+      [t.at, t.to] = [t.to, t.at];
+    } else if (t.to === undefined) {
+      t.to = next;
+      t.along = 0;
+    }
+    const len = edgeHours(edgeBetween(t.at, t.to!)!);
+    const need = len - (t.along ?? 0);
+    if (need > left + 1e-9) {
+      t.along = (t.along ?? 0) + left;
+      left = 0;
+      break;
+    }
+    left -= need;
+    t.at = t.to!;
+    delete t.to;
+    delete t.along;
+  }
+  const spent = DUSK - start - left;
+  state.hour = start + spent;
+  const arrived = t.to === undefined && t.at === target;
+  const lines: string[] = [];
+  if (arrived && target === CITY_NODE) lines.push(...returnHome(state));
+  else if (arrived) lines.push(`Reached ${regionNode(target).name} at ${clock(hourOf(state))} (${duration(spent)} on the way).`);
+  else lines.push(`Dusk falls ${whereText(t)}: ${duration(routeTo(t, target)!.hours)} still to go. Make camp for the night.`);
+  return { arrived, hours: spent, lines };
+}
+
+/** Pass an hour where the party is (no later than dusk). */
+export function waitHour(state: GameState): string[] {
+  const block = travelBlock(state);
+  if (block) return [block];
+  state.hour = Math.min(DUSK, Math.floor(hourOf(state)) + 1);
+  return [`The party rests until ${clock(hourOf(state))}.`];
+}
+
+/**
+ * End the day out on the road: a night camped (or aboard ship) wherever the party is. The members away sleep on the
+ * road for free while everyone in the city lives the day as usual; food, lodging and any payday go on the quest tab
+ * (see advanceDay). The next day starts at dawn.
+ */
+export function makeCamp(state: GameState, rng: Rng): string[] {
+  const t = state.travel;
+  if (!t) return [];
+  t.members = travellers(state).map((c) => c.id);
+  const lines = [note(state, `${atSea(t) ? 'A night aboard ship' : 'A night camped'} ${whereText(t)}.`)];
+  lines.push(...advanceDay(state, rng, 'road', t.members, true));
+  return lines;
+}
+
+/** Back through the city gate: the journey ends. */
+export function returnHome(state: GameState): string[] {
+  const t = state.travel;
+  if (!t) return [];
+  const members = travellers(state).map((c) => c.id);
+  delete state.travel;
+  if (t.fought) {
+    state.lastQuestDay = state.day;
+    state.questMembers = members;
+  }
+  tidyLineup(state);
+  const lines = [note(state, `Back in ${GUILD.city} at ${clock(hourOf(state))} on day ${state.day}.`)];
+  if (state.tab) lines.push(`Due at the next End Day: ${tabList(state, ' gold')}.`);
+  lines.push(hourOf(state) >= DUSK ? 'Night has fallen. End the day when you\'re ready: everyone sleeps where they lodge.' : 'End the day when you\'re ready: everyone sleeps where they lodge.');
+  return lines;
+}
+
+/** Whether the party can attack its quest now: at the quest site, not yet fought, before dusk. */
+export function attackBlock(state: GameState): string | null {
+  const t = state.travel;
+  if (t?.fought) return 'The quest is done. Head back to the city.';
+  if (!t || !state.quest) return 'No quest to attack.';
+  if (atNode(t) !== questSite(state.quest)) return `The quest is at ${regionNode(questSite(state.quest)).name}.`;
+  if (hourOf(state) >= DUSK) return 'Night has fallen. Make camp and attack at dawn.';
+  if (travellers(state).length === 0) return 'Nobody is left to fight.';
+  return null;
+}
+
+/** The place the party is heading for: the quest site, or home once it's fought. */
+export function destination(state: GameState): RegionNode {
+  const t = state.travel;
+  return regionNode(t && !t.fought && state.quest ? questSite(state.quest) : CITY_NODE);
+}
+
+/** When the party would arrive after `hours` of travel from now, camping each night at dusk: days from today, and the hour. */
+export function arrival(state: GameState, hours: number): { days: number; hour: number } {
+  let h = hourOf(state);
+  let left = hours;
+  let days = 0;
+  if (h >= DUSK && left > 0) {
+    days += 1;
+    h = DAWN;
+  }
+  while (left > DUSK - h + 1e-9) {
+    left -= DUSK - h;
+    days += 1;
+    h = DAWN;
+  }
+  return { days, hour: h + left };
+}

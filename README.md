@@ -14,7 +14,7 @@ A small turn-based tactical RPG that runs in the browser, built with [Phaser 4](
 
 The management and simulation side of the game (Arch City, the guild, contracts, days) is the **Strategic Layer**; battles are the **Tactical Layer**.
 
-Time passes in days. **End Day** (the city's bottom bar) ends the day: everyone the party houses (the main character, slaves, and contract members, whose contract always includes food and lodging) spends the night **where they lodge**, set per member in **Manage Party**: the **stables**, one of the three **inns**, or a **residence** the party owns. Each member pays for their own night. A quest doesn't end the day: the party comes back in the evening, and you can only go on **one quest a day** (you can accept the next one, but set out tomorrow). A quest that takes several days spends the nights before the last on the road. Lodging:
+Time passes in days. **End Day** (the city's bottom bar) ends the day: everyone the party houses (the main character, slaves, and contract members, whose contract always includes food and lodging) spends the night **where they lodge**, set per member in **Manage Party**: the **stables**, one of the three **inns**, or a **residence** the party owns. Each member pays for their own night. Quests are journeys on the **regional map** (see [Regional travel](#regional-travel)): setting out doesn't end the day, the party travels hour by hour, and each night on the way is spent on the road. Back before dusk, the party can set out again the same day. Lodging:
 
 | Where | Per person per night | Quality |
 |---|---|---|
@@ -96,9 +96,17 @@ The balance is tuned (by `tools/balance`, which fights thousands of AI-vs-AI bat
 | A | 7½–10 | 2–4 | about 1,030 | about 255 |
 | S | 10 | 3–5 | about 2,020 | about 500 |
 
-**Journeys**: every place is a fixed number of days away (1 to 5: the Old Sewers 1, the Eastern Woods 2, Gallow's Pass 3, Ashford Mine 4, the High Moor 5...; `PLACES` in `src/game/board.ts`), and a quest picks a place whose distance fits its rank's days. Each day of the journey, the first included, adds **10 gold**, **1 renown** and a **day of training XP** for each member; each day beyond the first also adds **10% of the quest's gold** and **10% of its renown** (they can't train in the city while away; `board.travel` in `guild.json`).
+**Journeys**: every quest is at a **quest site** on the regional map, a fixed number of days away (1 to 5: Millbrook 1, Cutter's Cove 2, Gallow's Gap 3, Ashford Mine 4, Merrow 5...; `PLACES` in `src/game/board.ts`, from `src/data/region.ts`), and a quest picks a site whose distance fits its rank's days. A site's days are what the trip takes at the usual pace (see [Regional travel](#regional-travel)); dawdling on the way doesn't change the pay. Each day of the journey, the first included, adds **10 gold**, **1 renown** and a **day of training XP** for each member; each day beyond the first also adds **10% of the quest's gold** and **10% of its renown** (they can't train in the city while away; `board.travel` in `guild.json`).
 
 Promotion quests come from the easier half of the rank's skulls, at usual pay.
+
+### Regional travel
+
+**The Grey Coast** (`public/art/region/region.webp`, `src/data/region.ts`, `src/game/travel.ts`, `src/scenes/RegionScene.ts`) is the land around Arch City: 20 quest sites, the roads between them, the sea lanes from the harbour by way of Corin's Roads (to the Holm and the Black Holms) and Bastion, the fortress holding the pass through the mountains. **Set Out from the City Gate** puts the lineup on the map, and the party's place on it is tracked and saved (`GameState.travel`), down to how far along a road it is.
+
+- **Time**: every day starts at **dawn (6:00)**; travel stops at **dusk (20:00)**, partway along a road if need be (`hour` in the save). The party walks **12 map pixels an hour** on roads and tracks alike; sea lanes take a set number of hours (2 to the Roads, then 3 to the Holm or 18 to the Black Holms).
+- **Travel**: click any place on the map to plan the quickest route (with how long it takes and when the party would arrive), then **Travel**. The party can turn back partway along a road. **Wait 1 Hour** passes time. **Make Camp: End Day** (or **Sleep Aboard** at sea) ends the day on the road: the travellers sleep for free while everyone at home lives the day as usual, and food, lodging and any payday go on the quest tab, settled at the next End Day in the city.
+- **The quest**: at its site, **Attack** starts the battle (before dusk). It takes **2 hours**; then the party heads home. Reaching Arch City ends the journey; if it fought, those members skip the next schedule like any day's questers. A party that comes home without fighting keeps its quest. You can't manage the party while it's out.
 
 **XP** from a quest: every member who comes back gets a day of Training's XP (2 x their level + 20) plus an **equal share of the quest's XP pool**, so smaller parties learn faster. The pool grows with the quest's skulls (D, 0.5 to 10): **120 x D + 240** (`xp.pool`), and members also get a day of training XP for each day of the journey beyond the first. With it, the expected party reaches level 6 after its D quests, 11 after C, 16 after B and 20 after about 20 A quests. A **failed quest** pays no reward, but still gives the training XP plus the pool's share for the fraction of enemies defeated (killed or surrendered): beating 3 of 4 before falling back is worth 75% of it. (`xp` in `guild.json`.)
 

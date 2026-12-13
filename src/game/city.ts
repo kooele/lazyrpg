@@ -1,6 +1,7 @@
 // Arch City: the calendar, the quest board, food, upkeep and pay, the slave market and prisoners.
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
+import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
 import { RANKS, type Character, type CompanionTerms, type GameState, type Item, type Offer, type Quest, type Rank } from '../data/types';
 import { dangerRating, makeQuest, postQuests } from './board';
@@ -286,7 +287,8 @@ function adjustPartyMemberPay(state: GameState): string[] {
 /** Why the party can't set out on its quest right now (null if it can). */
 export function departBlock(state: GameState): string | null {
   if (!state.quest) return 'Accept a quest at the Adventurer Guild first.';
-  if (state.lastQuestDay === state.day) return 'One quest a day: the party is back from a quest today. End the day first.';
+  if (state.travel) return 'The party is already out on the road.';
+  if ((state.hour ?? DAWN) >= DUSK) return 'Night has fallen: the party sets out at dawn. End the day first.';
   if (lineupMembers(state).length === 0) return 'No adventurers in the lineup. Pick who goes in Manage Party.';
   return null;
 }
@@ -496,15 +498,19 @@ export function resolveQuest(
     delete state.blessing;
   }
   note(state, outcome === 'victory' ? `Completed "${q.title}" (${q.rank} rank): ${q.reward} gold reward.` : `Failed "${q.title}" (${q.rank} rank).`);
-  const ids = members.map((c) => c.id);
-  // Multi-day trips: nights on the road; the members away don't follow their schedule.
-  for (let i = 1; i < q.days; i++) lines.push(...advanceDay(state, rng, 'road', ids, true));
-  if (state.tab) lines.push(`Due at the next End Day: ${tabList(state, ' gold')}.`);
-  state.lastQuestDay = state.day;
-  state.questMembers = ids.filter((id) => state.party.some((c) => c.id === id));
+  const ids = members.map((c) => c.id).filter((id) => state.party.some((c) => c.id === id));
   tidyLineup(state);
   lines.push(...rankNews(state));
-  lines.push(`Back in ${GUILD.city} on day ${state.day}. End the day when you're ready: everyone sleeps where they lodge.`);
+  if (state.travel) {
+    // Out on the regional map: the battle takes a couple of hours, then the party heads home (see travel.ts).
+    state.travel.fought = true;
+    state.travel.members = state.travel.members.filter((id) => ids.includes(id));
+    state.hour = (state.hour ?? DAWN) + BATTLE_HOURS;
+    lines.push(`The battle took ${BATTLE_HOURS} hours. Head back to ${GUILD.city} on the regional map.`);
+  } else {
+    state.lastQuestDay = state.day;
+    state.questMembers = ids;
+  }
   return lines;
 }
 
@@ -978,6 +984,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   const say = (t: string) => out.push(note(state, t));
   for (const t of runSchedule(state, away ?? [])) say(t);
   state.day += 1;
+  state.hour = DAWN;
   for (const t of smithyDay(state)) say(t);
   const tab = onTab ? (state.tab ??= { upkeep: 0, wages: {}, taxes: {} }) : null;
 

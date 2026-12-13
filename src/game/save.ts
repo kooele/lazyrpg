@@ -4,9 +4,10 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../
 import { ENEMIES } from '../data/enemies';
 import {
   BODY_MODELS, ENEMY_MODELS, FACE_COUNT, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestTab, type Rank, type RivalMember, type RivalParty,
+  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestTab, type Rank, type Travel, type RivalMember, type RivalParty,
 } from '../data/types';
-import { usualCount } from './board';
+import { edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
+import { PLACES, usualCount } from './board';
 import { bodyStats, makeRng, modelFor } from './character';
 import { gear } from './gear';
 import { tidyLineup } from './city';
@@ -339,6 +340,28 @@ function validateOffer(raw: unknown, path: string): Offer {
   };
 }
 
+/** The quest site of a quest from an older save: the place its title names, else the first site as many days away. */
+function questSiteFor(title: string, days: number): string {
+  const named = siteFromTitle(title);
+  if (named) return named;
+  const near = Math.min(...PLACES.map((p) => Math.abs(p.days - days)));
+  return PLACES.find((p) => Math.abs(p.days - days) === near)!.id;
+}
+
+function validateTravel(raw: unknown, party: Character[]): Travel {
+  const o = obj(raw, 'travel');
+  const at = isRegionNode(o.at) ? o.at : bad('travel.at', 'must be a place on the regional map');
+  const to = o.to === undefined ? undefined : isRegionNode(o.to) && edgeBetween(at, o.to) ? o.to : bad('travel.to', 'must be a place next to travel.at');
+  const along = to === undefined ? undefined : num(o.along ?? 0, 'travel.along', 0, edgeHours(edgeBetween(at, to)!));
+  const ids = new Set(party.map((c) => c.id));
+  return {
+    at,
+    ...(to === undefined ? {} : { to, along }),
+    members: arr(o.members, 'travel.members').filter((id): id is string => typeof id === 'string' && ids.has(id)),
+    ...(o.fought === true ? { fought: true } : {}),
+  };
+}
+
 function validateQuest(raw: unknown, path: string): Quest {
   const o = obj(raw, path);
   return {
@@ -349,6 +372,8 @@ function validateQuest(raw: unknown, path: string): Quest {
     reward: int(o.reward, `${path}.reward`),
     renown: num(o.renown, `${path}.renown`),
     days: int(o.days, `${path}.days`, 1, 60),
+    // Its quest site; older saves only name it in the title (or a place that has since moved: any site as far away).
+    place: isRegionNode(o.place) && regionNode(o.place).kind === 'site' ? o.place : questSiteFor(str(o.title, `${path}.title`), int(o.days, `${path}.days`, 1, 60)),
     expires: int(o.expires, `${path}.expires`),
     description: typeof o.description === 'string' ? o.description : '',
     ...(o.promotion === true ? { promotion: true } : {}),
@@ -542,6 +567,8 @@ function validateState(raw: Record<string, unknown>): GameState {
     residences: raw.residences === undefined ? [] : [...new Set(arr(raw.residences, 'residences').map((r, i) => oneOf(r, RINGS, `residences[${i}]`)))],
     log: validateNews(raw.log ?? [], 'log'),
     ...(raw.tab === undefined ? {} : { tab: validateTab(raw.tab, party) }),
+    ...(raw.hour === undefined ? {} : { hour: num(raw.hour, 'hour', 0, 48) }),
+    ...(raw.travel === undefined || raw.travel === null ? {} : { travel: validateTravel(raw.travel, party) }),
   };
   tidyLineup(state);
   return state;

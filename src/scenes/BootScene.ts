@@ -3,6 +3,7 @@ import { ENEMIES } from '../data/enemies';
 import { STAT_ICONS } from '../data/types';
 import { STAT_ICON_SVG } from '../art/statIcons';
 import { CITY_MAP_KEY } from './CityScene';
+import { REGION_MAP_KEY } from './RegionScene';
 import { ART_H, ART_TEXTURE_SCALE, ART_W, COLORS, HEIGHT, MONSTER_W, STAT_ICON_TEXTURE, UI_SCALE, WIDTH, monsterKey, setupCamera, statIconKey, svgIconTexture, text } from '../ui/widgets';
 
 /** Loads the monster art and icons (SVG, rasterized at the screen's resolution), then opens the main menu. People are drawn at runtime. */
@@ -19,6 +20,7 @@ export class BootScene extends Phaser.Scene {
     const monsterSize = { width: Math.round(MONSTER_W * ART_TEXTURE_SCALE * UI_SCALE), height: size.height };
     for (const d of Object.values(ENEMIES)) if (d.art.kind !== 'human') this.load.svg(monsterKey(d.id), `art/monsters/${d.id}.svg`, monsterSize);
     this.load.image(CITY_MAP_KEY, 'art/city/arch-city.webp');
+    this.load.image(REGION_MAP_KEY, 'art/region/region.webp');
   }
 
   create(): void {
