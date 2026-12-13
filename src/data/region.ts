@@ -228,11 +228,12 @@ export const OLD_PLACE_NAMES: Readonly<Record<string, string>> = {
   'Raven Hollow': 'ravenHollow', 'the Bone Fields': 'boneFields', 'the High Moor': 'merrow',
 };
 
-/** The quest site a quest title names ("... at <place>"), today's names or older ones; null if none. */
+/** The quest site a quest title names ("... at <place>", or "Survey <place>"), today's names or older ones; null if none. */
 export function siteFromTitle(title: string): string | null {
-  const at = title.lastIndexOf(' at ');
-  if (at < 0) return null;
-  const name = title.slice(at + 4).trim();
+  const t = title.replace(/^Promotion: /, '');
+  const at = t.lastIndexOf(' at ');
+  const name = (at >= 0 ? t.slice(at + 4) : t.startsWith('Survey ') ? t.slice(7) : '').trim();
+  if (!name) return null;
   const site = QUEST_SITES.find((n) => n.name === name);
   return site?.id ?? OLD_PLACE_NAMES[name] ?? null;
 }

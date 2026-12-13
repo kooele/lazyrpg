@@ -46,8 +46,8 @@ export class EstateScene extends Phaser.Scene {
       const x = 16 + i * 312;
       const y = 130;
       const w = 300;
-      panel(this, x, y, w, HEIGHT - 146, owned ? 0x1f2a1f : COLORS.panel);
-      text(this, x + 14, y + 12, home.name, { fontSize: '19px', color: owned ? '#6fdc8c' : COLORS.text, wordWrap: { width: w - 28 } });
+      panel(this, x, y, w, HEIGHT - 146, owned ? COLORS.panelOwned : COLORS.panel);
+      text(this, x + 14, y + 12, home.name, { fontSize: '19px', color: owned ? COLORS.good : COLORS.text, wordWrap: { width: w - 28 } });
       text(this, x + 14, y + 40, DISTRICT[ring], { fontSize: '13px', color: COLORS.dim });
       text(this, x + 14, y + 70, BLURB[ring], { fontSize: '13px', wordWrap: { width: w - 28 }, lineSpacing: 3 });
       const q = LODGING_QUALITY[ring];
@@ -55,12 +55,12 @@ export class EstateScene extends Phaser.Scene {
       text(this, x + 14, y + 190, `Price: ${home.price} Gold`, { fontSize: '18px', color: COLORS.gold });
       text(this, x + 14, y + 216, `Sells Back for ${residenceSellPrice(ring)} Gold`, { fontSize: '12px', color: COLORS.dim });
       if (owned) {
-        text(this, x + 14, y + 250, 'You own this residence.', { fontSize: '14px', color: '#6fdc8c' });
+        text(this, x + 14, y + 250, 'You own this residence.', { fontSize: '14px', color: COLORS.good });
         const people = residents(state, ring);
         text(this, x + 14, y + 274, `Residents ${people.length}/${GUILD.residences.capacity}: ${people.map((c) => c.name).join(', ') || 'Nobody Yet'}`, {
           fontSize: '12px', color: COLORS.dim, wordWrap: { width: w - 28 }, lineSpacing: 2,
         });
-        button(this, x + 14, HEIGHT - 120, w - 28, 40, 'Go There', () => this.scene.start('Inn', { ring }), { fontSize: 14, fill: 0x2c4a2f });
+        button(this, x + 14, HEIGHT - 120, w - 28, 40, 'Go There', () => this.scene.start('Inn', { ring }), { fontSize: 14, fill: COLORS.fillGo });
         button(this, x + 14, HEIGHT - 72, w - 28, 40, `Sell for ${residenceSellPrice(ring)} Gold`, () => confirmDialog(this,
           `Sell the ${home.name} for ${residenceSellPrice(ring)} gold?${residents(state, ring).length ? `\nIts residents go back to their default lodging (adventurers: ${lodgingName(GUILD.lodging.adventurerDefault)}, slaves: ${lodgingName(GUILD.lodging.slaveDefault)}) until you move them.` : ''}`, () => {
             const gold = sellResidence(state, ring);
@@ -75,7 +75,7 @@ export class EstateScene extends Phaser.Scene {
           markDirty();
           this.render();
           toast(this, 'The keys are yours. Move members in from Manage Party.');
-        }, 'Buy'), { fontSize: 14, enabled: state.gold >= home.price, fill: 0x2c4a2f });
+        }, 'Buy'), { fontSize: 14, enabled: state.gold >= home.price, fill: COLORS.fillGo });
         if (state.gold < home.price) text(this, x + 14, HEIGHT - 96, `You need ${home.price - state.gold} more gold.`, { fontSize: '12px', color: COLORS.bad });
       }
     });

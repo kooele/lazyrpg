@@ -1,13 +1,16 @@
 import Phaser from 'phaser';
 import { dressedModel, figureSvg, lookModel } from '../art/unitArt';
+import { skillIconKey } from '../art/skillIcons';
 import { STAT_INFO, type Appearance, type Character, type Look, type StatKey } from '../data/types';
 import type { FigureKit } from '../game/gear';
-import { STARTUP_GRAPHICS, uiScaleFor } from '../game/settings';
-import { TALENT_COLORS, overallTalent, overallTalentLabel, talentOf, talentStats } from '../game/talent';
+import { LIVE_GRAPHICS, STARTUP_GRAPHICS, uiScaleFor } from '../game/settings';
+import { backdropUrl, paintPaper } from './parchment';
+import { BODY_FONT, BODY_FONT_SCALE, PALETTES, TITLE_FONT, TITLE_FONT_FROM, shade, type Palette, type ThemeId } from './theme';
+import { overallTalent, overallTalentLabel, talentOf, talentStats } from '../game/talent';
 
 export const WIDTH = 960;
 export const HEIGHT = 640;
-export const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
+export const FONT = BODY_FONT;
 
 /**
  * The game is laid out in a fixed 960x640 coordinate space but rendered at more real pixels so it stays sharp
@@ -27,9 +30,38 @@ function computeUiScale(): number {
 }
 export const UI_SCALE = computeUiScale();
 
-/** Zoom the scene camera so the 960x640 layout fills the high-resolution canvas. */
-export function setupCamera(scene: Phaser.Scene, background: number = 0x0e1018): void {
-  scene.cameras.main.setZoom(UI_SCALE).centerOn(WIDTH / 2, HEIGHT / 2).setBackgroundColor(background);
+/**
+ * Is the main pointer a finger (a phone or tablet)? Touch has no hover: tooltips stay up after a tap, lists scroll
+ * with a swipe, and the battle map pans with a drag and zooms with a pinch.
+ */
+export const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+
+/** Was the last press a finger? Hints are worded for it (tap, not click). Starts from the kind of screen. */
+let lastPressTouch = TOUCH;
+if (typeof window !== 'undefined') {
+  // Before the game sees the press, so a screen drawn because of it already has the right words.
+  window.addEventListener('pointerdown', (e) => { lastPressTouch = e.pointerType === 'touch'; }, { capture: true });
+}
+
+/**
+ * Is the player playing by touch? Follows their last press, so a laptop with a touchscreen gets the hints for
+ * whichever they are using. Read it when drawing the hint.
+ */
+export function usingTouch(): boolean {
+  return lastPressTouch;
+}
+
+/** Did a finger lift away from where it went down (a swipe, e.g. to scroll a list, rather than a tap)? */
+export function swiped(p: Phaser.Input.Pointer): boolean {
+  return p.wasTouch && Math.hypot(p.upX - p.downX, p.upY - p.downY) >= 12 * UI_SCALE;
+}
+
+/**
+ * Zoom the scene camera so the 960x640 layout fills the high-resolution canvas. Without a background color the
+ * camera is clear, showing the page's parchment backdrop behind the canvas (see applyTheme).
+ */
+export function setupCamera(scene: Phaser.Scene, background?: number): void {
+  scene.cameras.main.setZoom(UI_SCALE).centerOn(WIDTH / 2, HEIGHT / 2).setBackgroundColor(background ?? CLEAR);
   // Every screen calls this when it opens, after the previous screen's figures are gone.
   pruneLooks(scene);
 }
@@ -43,18 +75,35 @@ export function clearScene(scene: Phaser.Scene): void {
   for (const o of [...scene.children.list]) o.destroy();
 }
 
-export const COLORS = {
-  bg: 0x0e1018,
-  panel: 0x181c2b,
-  panelLight: 0x232a40,
-  border: 0x3a4566,
-  accent: 0xe0b44c,
-  text: '#f4ecd8',
-  dim: '#9aa3bd',
-  good: '#6fdc8c',
-  bad: '#ff6b6b',
-  gold: '#e0b44c',
-};
+/** A clear camera background: the backdrop behind the canvas shows through. */
+export const CLEAR = 'rgba(0,0,0,0)';
+
+/** The active theme's colors (src/ui/theme.ts). Read them when drawing, not once at load: the theme can change. */
+export const COLORS: Palette = { ...PALETTES[STARTUP_GRAPHICS.theme] };
+
+/** Switch the theme: screens drawn from now on use its colors (redraw the current one). */
+export function applyTheme(id: ThemeId): void {
+  Object.assign(COLORS, PALETTES[id]);
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement.style;
+  const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+  root.setProperty('--bg', css(COLORS.bg));
+  root.setProperty('--text', COLORS.text);
+  root.setProperty('--input-bg', COLORS.css.inputBg);
+  root.setProperty('--input-border', COLORS.css.inputBorder);
+  root.setProperty('--focus', COLORS.css.focus);
+  root.setProperty('--select-bg', COLORS.css.selectBg);
+  root.setProperty('--select-text', COLORS.css.selectText);
+  root.setProperty('--page', COLORS.page.bg);
+  root.setProperty('--frame-line', COLORS.page.frameLine);
+  root.setProperty('--frame-band', COLORS.page.frameBand);
+  root.setProperty('--vignette', COLORS.page.vignette);
+  backdrops[id] ??= backdropUrl(css(COLORS.bg), COLORS.grain);
+  root.setProperty('--backdrop', backdrops[id] ? `url("${backdrops[id]}")` : 'none');
+}
+/** Each theme's backdrop image, made the first time it is used. */
+const backdrops: Partial<Record<ThemeId, string>> = {};
+applyTheme(STARTUP_GRAPHICS.theme);
 
 export const hex = (color: string) => parseInt(color.replace('#', ''), 16);
 
@@ -62,7 +111,75 @@ export function text(
   scene: Phaser.Scene, x: number, y: number, value: string,
   style: Partial<Phaser.Types.GameObjects.Text.TextStyle> = {},
 ): Phaser.GameObjects.Text {
-  return scene.add.text(x, y, value, { fontFamily: FONT, fontSize: '16px', color: COLORS.text, resolution: UI_SCALE, ...style });
+  // Large text is drawn in the title font; body text a little larger than asked (see BODY_FONT_SCALE).
+  let { fontFamily, fontStyle } = style;
+  let fontSize = style.fontSize ?? '16px';
+  if (!fontFamily) {
+    const px = typeof fontSize === 'number' ? fontSize : parseFloat(fontSize) || 16;
+    if (px >= TITLE_FONT_FROM) {
+      fontFamily = TITLE_FONT;
+      fontStyle ??= 'bold';
+    } else {
+      fontFamily = BODY_FONT;
+      fontSize = `${Math.round(px * BODY_FONT_SCALE * 2) / 2}px`;
+    }
+  }
+  return scene.add.text(x, y, value, { color: COLORS.text, resolution: UI_SCALE, ...style, fontFamily, fontSize, fontStyle });
+}
+
+/**
+ * Draw glows as layered outlines instead of a filter (the Glow setting; auto: on phones and tablets)? A glow filter
+ * draws its object again off-screen every frame, and a few of them on one screen made phones take seconds to answer
+ * a tap.
+ */
+export function simpleGlow(): boolean {
+  const g = LIVE_GRAPHICS.glow;
+  return g === 'auto' ? TOUCH : g === 'simple';
+}
+
+/**
+ * Do scroll lists show whole rows only (the List Edges setting; auto: on phones and tablets)? A row cut off at the
+ * bottom needs a mask, an off-screen pass every frame while it shows.
+ */
+function wholeRows(): boolean {
+  const e = LIVE_GRAPHICS.listEdges;
+  return e === 'auto' ? TOUCH : e === 'whole';
+}
+
+/** Stroke `path` as a glow: wide faint strokes under narrower ones, so it fades out from the edge. */
+export function strokeGlow(g: Phaser.GameObjects.Graphics, strength: number, path: (g: Phaser.GameObjects.Graphics) => void): void {
+  const layers = 5;
+  const reach = 2.2 * strength * COLORS.glowSpread;
+  const alpha = Math.min(0.25, 0.03 * strength * COLORS.glowStrength);
+  for (let i = layers; i >= 1; i--) {
+    g.lineStyle((2 * reach * i) / layers, COLORS.glow, alpha);
+    path(g);
+  }
+}
+
+/** The outline glow (simpleGlow) for a rectangle in a container, such as a button's face: drawn just under it. */
+function outlineGlow(obj: Phaser.GameObjects.GameObject, strength: number): () => void {
+  const parent = obj.parentContainer;
+  if (!(obj instanceof Phaser.GameObjects.Rectangle) || !parent) return () => {};
+  const g = obj.scene.add.graphics();
+  strokeGlow(g, strength, (gg) => gg.strokeRect(obj.x - obj.originX * obj.width, obj.y - obj.originY * obj.height, obj.width, obj.height));
+  parent.addAt(g, parent.getIndex(obj));
+  return () => g.destroy();
+}
+
+/**
+ * The candlelight glow (the theme's glow color) around a game object, for highlighted things. Returns a function
+ * that takes it off. Does nothing where filters aren't available (the Canvas renderer).
+ */
+export function addGlow(obj: Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Filters, strength = 3): () => void {
+  if (simpleGlow()) return outlineGlow(obj, strength);
+  if (!obj.enableFilters) return () => {};
+  obj.enableFilters();
+  const f = obj.filters?.external.addGlow(COLORS.glow, strength * COLORS.glowStrength, 0, COLORS.glowSpread, false, 8, 8);
+  if (!f) return () => {};
+  return () => {
+    if (obj.active) obj.filters?.external.remove(f);
+  };
 }
 
 /**
@@ -88,6 +205,18 @@ export function fittedList(
 export const statIconKey = (stat: StatKey) => `stat-${stat}`;
 /** Size the stat icons are rasterized at (drawn smaller, so they stay crisp). */
 export const STAT_ICON_TEXTURE = 32;
+/** Size the skill icons are rasterized at (src/art/skillIcons.ts; drawn smaller, so they stay crisp). */
+export const SKILL_ICON_TEXTURE = 48;
+
+/**
+ * A skill's icon (as the given weapon uses it) centered on (x, y), `size` pixels square, in `color` (the text color by
+ * default). Null if the skill has no icon or it failed to draw.
+ */
+export function skillIconImage(scene: Phaser.Scene, x: number, y: number, size: number, skillId: string, weaponId?: string, color = COLORS.text): Phaser.GameObjects.Image | null {
+  const key = skillIconKey(skillId, weaponId);
+  if (!key || !scene.textures.exists(key)) return null;
+  return scene.add.image(x, y, key).setDisplaySize(size, size).setTint(hex(color));
+}
 
 export interface StatCell {
   stat: StatKey;
@@ -128,8 +257,72 @@ export function statGrid(
   return box;
 }
 
-export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill = COLORS.panel) {
-  return scene.add.rectangle(x, y, w, h, fill).setOrigin(0).setStrokeStyle(2, COLORS.border);
+/** Size (layout px) of a panel's edge pieces: the double border and the darkened edge fit in them. */
+const PANEL_SLICE = 12;
+/** Size (layout px) of a panel's middle piece, tiled across the panel: its parchment pattern repeats this often. */
+const PANEL_TILE = 192;
+
+/**
+ * The texture of a panel for a fill color in the current theme: the fill as parchment (see paintPaper), darkening
+ * toward the edges, a border and a thin inner line. Panels tile its middle, so the paper keeps its grain at any size.
+ */
+function panelTexture(scene: Phaser.Scene, fill: number): string {
+  const key = `panel-${fill.toString(16)}-${COLORS.border.toString(16)}-${COLORS.borderInner.toString(16)}-${COLORS.grain}-${COLORS.burn}`;
+  if (scene.textures.exists(key)) return key;
+  const k = UI_SCALE;
+  const edge = Math.round(PANEL_SLICE * k);
+  const tile = Math.round(PANEL_TILE * k);
+  const size = edge * 2 + tile;
+  const tex = scene.textures.createCanvas(key, size, size);
+  const ctx = tex?.getContext();
+  if (!tex || !ctx) return '';
+  const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+  ctx.fillStyle = css(fill);
+  ctx.fillRect(0, 0, size, size);
+  // One period of the pattern exactly fills the middle, so tiles meet seamlessly (the edges carry it on).
+  paintPaper(ctx, { x: 0, y: 0, w: size, h: size, period: tile, originX: edge, originY: edge, scale: k, amount: COLORS.grain, seed: fill });
+  // Aged edges: darker toward the border, fading out by the end of the edge pieces.
+  const burn = (x0: number, y0: number, x1: number, y1: number) => {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, `rgba(60, 35, 12, ${COLORS.burn})`);
+    g.addColorStop(0.5, `rgba(60, 35, 12, ${COLORS.burn * 0.3})`);
+    g.addColorStop(1, 'rgba(60, 35, 12, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) || size, Math.abs(y1 - y0) || size);
+  };
+  burn(0, 0, edge, 0);
+  burn(size, 0, size - edge, 0);
+  burn(0, 0, 0, edge);
+  burn(0, size, 0, size - edge);
+  ctx.strokeStyle = css(COLORS.border);
+  ctx.lineWidth = 2 * k;
+  ctx.strokeRect(k, k, size - 2 * k, size - 2 * k);
+  ctx.strokeStyle = css(COLORS.borderInner);
+  ctx.lineWidth = Math.max(1, k);
+  ctx.strokeRect(4.5 * k, 4.5 * k, size - 9 * k, size - 9 * k);
+  tex.refresh();
+  return key;
+}
+
+/**
+ * A panel: a filled box with a double border. (x, y) is the top-left corner. Change its size with resizePanel,
+ * not setSize (it is drawn scaled to the render resolution).
+ */
+export function panel(
+  scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill = COLORS.panel,
+): Phaser.GameObjects.NineSlice | Phaser.GameObjects.Rectangle {
+  const key = w >= PANEL_SLICE * 2.5 && h >= PANEL_SLICE * 2.5 ? panelTexture(scene, fill) : '';
+  if (!key) return scene.add.rectangle(x, y, w, h, fill).setOrigin(0).setStrokeStyle(2, COLORS.border);
+  const s = Math.round(PANEL_SLICE * UI_SCALE);
+  return scene.add.nineslice(x, y, key, undefined, w * UI_SCALE, h * UI_SCALE, s, s, s, s, true, true).setOrigin(0).setScale(1 / UI_SCALE);
+}
+
+/** Change a panel's size (in layout pixels). */
+export function resizePanel(p: Phaser.GameObjects.NineSlice | Phaser.GameObjects.Rectangle, w: number, h: number): void {
+  if (p instanceof Phaser.GameObjects.NineSlice) {
+    p.setSize(w * UI_SCALE, h * UI_SCALE);
+    (p.input?.hitArea as Phaser.Geom.Rectangle | undefined)?.setSize(w * UI_SCALE, h * UI_SCALE);
+  } else p.setSize(w, h);
 }
 
 export interface ButtonOptions {
@@ -141,34 +334,58 @@ export interface ButtonOptions {
   onHover?: () => void;
   /** Called when the pointer leaves the button. */
   onOut?: () => void;
+  /** A skill icon at the left of the label: the skill, and the weapon it's used with. */
+  icon?: { skill: string; weapon?: string };
 }
 
-/** A simple rectangular button. (x, y) is the top-left corner. */
+/**
+ * A simple rectangular button. (x, y) is the top-left corner. A selected button glows; so does any enabled button
+ * under the pointer. Labels of 18px or more are drawn in the title font when they fit.
+ */
 export function button(
   scene: Phaser.Scene, x: number, y: number, w: number, h: number, label: string,
   onClick: () => void, opts: ButtonOptions = {},
 ): Phaser.GameObjects.Container {
   const enabled = opts.enabled ?? true;
-  const baseFill = opts.selected ? 0x4a3d1c : (opts.fill ?? COLORS.panelLight);
+  const baseFill = opts.selected ? COLORS.selected : (opts.fill ?? COLORS.panelLight);
+  const hoverFill = opts.selected ? COLORS.selectedHover : opts.fill === undefined ? COLORS.hover : shade(opts.fill, COLORS.bg > 0x808080 ? -0.08 : 0.12);
   const bg = scene.add.rectangle(0, 0, w, h, baseFill).setOrigin(0)
-    .setStrokeStyle(2, opts.selected ? COLORS.accent : COLORS.border);
-  const t = text(scene, w / 2, h / 2, label, {
-    fontSize: `${opts.fontSize ?? 16}px`,
-    color: enabled ? COLORS.text : '#5d6480',
-    align: 'center',
-  }).setOrigin(0.5);
-  const c = scene.add.container(x, y, [bg, t]);
+    .setStrokeStyle(opts.selected ? 2 : 1.5, opts.selected ? COLORS.accent : COLORS.border);
+  const size = opts.fontSize ?? 16;
+  const style = { color: enabled ? COLORS.text : COLORS.faint, align: 'center' };
+  // With an icon at the left, the label is centered in the room beside it.
+  const iconSize = Math.min(h - 8, 24);
+  const icon = opts.icon ? skillIconImage(scene, 6 + iconSize / 2, h / 2, iconSize, opts.icon.skill, opts.icon.weapon, style.color) : null;
+  const lead = icon ? iconSize + 6 : 0;
+  const cx = lead + (w - lead) / 2;
+  let t = size >= 18
+    ? text(scene, cx, h / 2, label, { ...style, fontSize: `${size}px`, fontFamily: TITLE_FONT, fontStyle: 'bold' }).setOrigin(0.5)
+    : null;
+  if (!t || t.width > w - lead - 12 || t.height > h) {
+    t?.destroy();
+    t = text(scene, cx, h / 2, label, { ...style, fontSize: `${size}px`, fontStyle: enabled ? '600' : 'normal' }).setOrigin(0.5);
+  }
+  const c = scene.add.container(x, y, icon ? [bg, icon, t] : [bg, t]);
+  if (opts.selected && enabled) addGlow(bg, 2.5);
+  let unglow: (() => void) | null = null;
   bg.setInteractive({ useHandCursor: enabled });
-  bg.on('pointerover', () => {
-    if (enabled) bg.setFillStyle(opts.selected ? 0x5c4b22 : 0x2f3956);
+  bg.on('pointerover', (p: Phaser.Input.Pointer) => {
+    // No hover look for a finger: it would only flash (and cost a moment) as the tap goes through.
+    if (enabled && !p.wasTouch) {
+      bg.setFillStyle(hoverFill);
+      if (!opts.selected) unglow ??= addGlow(bg, 2);
+    }
     opts.onHover?.();
   });
   bg.on('pointerout', () => {
     bg.setFillStyle(baseFill);
+    unglow?.();
+    unglow = null;
     opts.onOut?.();
   });
-  bg.on('pointerup', () => {
-    if (enabled) onClick();
+  // A finger that swiped (to scroll a list) and lifted over the button doesn't press it.
+  bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+    if (enabled && !swiped(p)) onClick();
   });
   return c;
 }
@@ -195,26 +412,69 @@ export function sortBar<K extends string>(
 }
 
 /** Modal yes/no dialog drawn on top of the scene. */
-export function confirmDialog(scene: Phaser.Scene, message: string, onYes: () => void, yesLabel = 'Yes', onNo?: () => void): void {
+export function confirmDialog(scene: Phaser.Scene, message: string, onYes: () => void, yesLabel = 'Yes', onNo?: () => void, noLabel = 'Cancel'): void {
   const layer = scene.add.container(0, 0).setDepth(1000);
-  const shade = scene.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.6).setOrigin(0).setInteractive();
+  const shadow = scene.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha).setOrigin(0).setInteractive();
   const box = panel(scene, WIDTH / 2 - 220, HEIGHT / 2 - 90, 440, 180);
   const msg = text(scene, WIDTH / 2, HEIGHT / 2 - 40, message, { align: 'center', wordWrap: { width: 400 } }).setOrigin(0.5);
   const yes = button(scene, WIDTH / 2 - 170, HEIGHT / 2 + 20, 150, 44, yesLabel, () => {
     layer.destroy();
     onYes();
   });
-  const no = button(scene, WIDTH / 2 + 20, HEIGHT / 2 + 20, 150, 44, 'Cancel', () => {
+  const no = button(scene, WIDTH / 2 + 20, HEIGHT / 2 + 20, 150, 44, noLabel, () => {
     layer.destroy();
     onNo?.();
   });
-  layer.add([shade, box, msg, yes, no]);
+  layer.add([shadow, box, msg, yes, no]);
+}
+
+/**
+ * A dialog asking for a whole number (debug mode's gold and renown), with `value` filled in. Set (or Enter) calls
+ * `onSet` with the number typed, if it is one; Cancel (or Esc in the field) closes it.
+ */
+export function numberDialog(scene: Phaser.Scene, message: string, value: number, onSet: (n: number) => void, min = 0): void {
+  const layer = scene.add.container(0, 0).setDepth(1000);
+  const shadow = scene.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha).setOrigin(0).setInteractive();
+  const box = panel(scene, WIDTH / 2 - 220, HEIGHT / 2 - 90, 440, 180);
+  const msg = text(scene, WIDTH / 2, HEIGHT / 2 - 66, message, { align: 'center', wordWrap: { width: 400 } }).setOrigin(0.5);
+  const input = document.createElement('input');
+  input.className = 'name-input';
+  input.type = 'number';
+  input.min = String(min);
+  input.step = '1';
+  input.value = String(Math.round(value));
+  const removeInput = overlay(scene, input, WIDTH / 2 - 120, HEIGHT / 2 - 44, 240, 40, (k) => {
+    input.style.fontSize = `${18 * k}px`;
+    input.style.padding = `0 ${10 * k}px`;
+    input.style.borderWidth = `${Math.max(1, 2 * k)}px`;
+    input.style.borderRadius = `${4 * k}px`;
+  });
+  const close = () => {
+    removeInput();
+    layer.destroy();
+  };
+  const set = () => {
+    const n = Math.round(Number(input.value));
+    if (input.value.trim() === '' || !Number.isFinite(n)) return;
+    close();
+    onSet(Math.max(min, n));
+  };
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') set();
+    else if (e.key === 'Escape') close();
+  });
+  const yes = button(scene, WIDTH / 2 - 170, HEIGHT / 2 + 20, 150, 44, 'Set', set);
+  const no = button(scene, WIDTH / 2 + 20, HEIGHT / 2 + 20, 150, 44, 'Cancel', close);
+  layer.add([shadow, box, msg, yes, no]);
+  input.focus();
+  input.select();
 }
 
 /** Short message that fades out. */
 export function toast(scene: Phaser.Scene, message: string, color = COLORS.text): void {
   const t = text(scene, WIDTH / 2, HEIGHT - 40, message, {
-    color, backgroundColor: '#000000c0', padding: { x: 12, y: 6 }, align: 'center', wordWrap: { width: 800 },
+    color, backgroundColor: COLORS.toastBg, padding: { x: 12, y: 6 }, align: 'center', wordWrap: { width: 800 },
   }).setOrigin(0.5).setDepth(2000);
   scene.tweens.add({ targets: t, alpha: 0, delay: 2600, duration: 600, onComplete: () => t.destroy() });
 }
@@ -267,6 +527,16 @@ export function overlayInput(scene: Phaser.Scene, x: number, y: number, w: numbe
     input.style.borderWidth = `${Math.max(1, 2 * k)}px`;
     input.style.borderRadius = `${4 * k}px`;
   });
+  // Touches on the canvas don't move focus (the game takes them), so a field once tapped would stay focused and
+  // bring the on-screen keyboard back with every redraw. Let go of it whenever the canvas is pressed.
+  const canvas = scene.game.canvas;
+  const release = () => {
+    if (document.activeElement !== input) return;
+    input.blur();
+    window.getSelection()?.removeAllRanges();
+  };
+  canvas.addEventListener('pointerdown', release);
+  scene.events.once('shutdown', () => canvas.removeEventListener('pointerdown', release));
   return input;
 }
 
@@ -423,7 +693,7 @@ function baseImage(scene: Phaser.Scene, b: BaseSpec): Phaser.GameObjects.Image |
 
 /** Texture key of a custom look holding a weapon and wearing an outfit. */
 export const lookKey = (l: Look, color: string, kit: FigureKit) =>
-  `look-${l.sex}-${l.skin}-${l.face}-${l.hair}-${l.hairColor}-${color.replace('#', '')}-${kit.art}-${kit.outfit}`;
+  `look-${l.sex}-${l.skin}-${l.face}-${l.faceShape ?? 'normal'}-${l.facial ?? 'none'}-${l.hair}-${l.hairColor}-${color.replace('#', '')}-${kit.art}-${kit.outfit}`;
 
 const lookLoads = new Map<string, Promise<boolean>>();
 
@@ -487,7 +757,8 @@ export function svgIconTexture(scene: Phaser.Scene, key: string, svg: string, si
 
 /**
  * A floating tooltip that follows the pointer. Call `show(text)` on hover and
- * `hide()` on pointer-out. It flips sides to stay on screen.
+ * `hide()` on pointer-out. It flips sides to stay on screen. Shown by a tap, it stays up (the finger lifting doesn't
+ * hide it) until the next tap.
  */
 export class Tooltip {
   private readonly box: Phaser.GameObjects.Container;
@@ -496,15 +767,27 @@ export class Tooltip {
   private extra: Phaser.GameObjects.Container | null = null;
   /** Called with the tooltip's box (in layout pixels) whenever it moves, and with null when it hides. */
   onPlace: ((box: { x: number; y: number; w: number; h: number } | null) => void) | null = null;
+  /** Shown by a tap: hide() waits for the next tap. */
+  private sticky = false;
 
   constructor(private readonly scene: Phaser.Scene, private readonly width = 280) {
-    this.bg = scene.add.rectangle(0, 0, width, 10, 0x0b0e18, 0.96).setOrigin(0).setStrokeStyle(1.5, COLORS.accent);
+    this.bg = scene.add.rectangle(0, 0, width, 10, COLORS.tooltip, 0.97).setOrigin(0).setStrokeStyle(1.5, COLORS.border);
     this.label = text(scene, 10, 8, '', { fontSize: '13px', wordWrap: { width: width - 20 }, lineSpacing: 3 });
     this.box = scene.add.container(0, 0, [this.bg, this.label]).setDepth(5000).setVisible(false);
     const follow = () => this.box.visible && this.place();
+    // The next tap hides a tooltip a tap showed (it comes before that tap's own pointerover, which may show another).
+    const unstick = () => {
+      if (!this.sticky) return;
+      this.sticky = false;
+      this.hide();
+    };
     scene.input.on('pointermove', follow);
+    scene.input.on('pointerdown', unstick);
     // Scenes that redraw by destroying their children take the tooltip with them: stop following then.
-    this.box.once('destroy', () => scene.input.off('pointermove', follow));
+    this.box.once('destroy', () => {
+      scene.input.off('pointermove', follow);
+      scene.input.off('pointerdown', unstick);
+    });
   }
 
   /** Show text, optionally followed by a diagram (e.g. from `reachDiagram`). */
@@ -521,10 +804,12 @@ export class Tooltip {
     }
     this.bg.setSize(this.width, h);
     this.box.setVisible(true);
+    this.sticky = this.scene.input.activePointer.wasTouch;
     this.place();
   }
 
   hide(): void {
+    if (this.sticky) return;
     this.box.setVisible(false);
     this.extra?.destroy();
     this.extra = null;
@@ -535,7 +820,9 @@ export class Tooltip {
     const p = this.scene.input.activePointer;
     const h = this.bg.height;
     let x = p.worldX + 16;
-    let y = p.worldY + 18;
+    // Above a finger, which would cover it.
+    let y = p.wasTouch ? p.worldY - h - 30 : p.worldY + 18;
+    if (y < 4) y = p.worldY + 30;
     if (x + this.width > WIDTH - 4) x = p.worldX - this.width - 12;
     if (y + h > HEIGHT - 4) y = p.worldY - h - 10;
     this.box.setPosition(Math.max(4, x), Math.max(4, y));
@@ -563,13 +850,13 @@ export function reachDiagram(
   const size = cell * n;
   const covered = new Set(shape.tiles.map((t) => `${t.x},${t.y}`));
   const g = scene.add.graphics();
-  const color = support ? 0x6fdc8c : 0xff6b6b;
+  const color = support ? hex(COLORS.good) : hex(COLORS.bad);
   for (let y = -R; y <= R; y++) {
     for (let x = -R; x <= R; x++) {
       const px = (x + R) * cell;
       const py = (y + R) * cell;
       const center = x === 0 && y === 0;
-      g.fillStyle(center ? 0xffd166 : covered.has(`${x},${y}`) ? color : 0x2a3148, center || covered.has(`${x},${y}`) ? 0.9 : 0.7);
+      g.fillStyle(center ? COLORS.glow : covered.has(`${x},${y}`) ? color : COLORS.panelDeep, center || covered.has(`${x},${y}`) ? 0.9 : 0.7);
       g.fillRect(px + 1, py + 1, cell - 2, cell - 2);
     }
   }
@@ -592,10 +879,22 @@ interface ListEntry {
 
 /**
  * A vertical list that shows as many whole items as fit in (x, y, w, h) and scrolls
- * one item at a time with the mouse wheel or by dragging the scroll bar on the right.
+ * one item at a time with the mouse wheel, by dragging the scroll bar on the right, or (touch) by swiping the list.
  * Items are containers laid out at their top-left; the list owns and destroys them.
  * Destroying `root` (e.g. with clearScene) cleans up the whole list, input listeners included.
  */
+/** Where each keyed ScrollList of a scene was scrolled to; forgotten when the scene shuts down. */
+const scrollOffsets = new WeakMap<Phaser.Scene, Map<string, number>>();
+function scrollMemory(scene: Phaser.Scene): Map<string, number> {
+  let m = scrollOffsets.get(scene);
+  if (!m) {
+    m = new Map();
+    scrollOffsets.set(scene, m);
+    scene.events.once('shutdown', () => scrollOffsets.delete(scene));
+  }
+  return m;
+}
+
 export class ScrollList {
   readonly root: Phaser.GameObjects.Container;
   private items: ListEntry[] = [];
@@ -605,20 +904,29 @@ export class ScrollList {
   /** Clips items to the list's box, so an item cut off at the bottom shows partly (a hint there is more). */
   private readonly maskShape: Phaser.GameObjects.Graphics;
   private dragging = false;
+  /** A finger swiping the list: where it went down and the offset then. */
+  private swipe: { y: number; offset: number } | null = null;
   /** Called whenever the scroll position changes. */
   onChange: ((offset: number) => void) | null = null;
   private readonly onWheel: (p: Phaser.Input.Pointer, over: unknown, dx: number, dy: number) => void;
   private readonly onMove: (p: Phaser.Input.Pointer) => void;
   private readonly onUp: () => void;
+  private readonly onDown: (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => void;
   private readonly onShutdown = () => this.destroy();
 
+  /**
+   * `key` names the list so a screen redrawn with a new list (e.g. after picking a row) keeps its scroll position:
+   * `setItems(…, 'keep')` on a new list with the same key starts where the last one was, until the scene ends.
+   */
   constructor(
     private readonly scene: Phaser.Scene,
     readonly x: number, readonly y: number, readonly w: number, readonly h: number,
     private readonly gap = 4,
+    private readonly key?: string,
   ) {
+    if (key) this.offset = scrollMemory(scene).get(key) ?? 0;
     this.root = scene.add.container(x, y);
-    this.track = scene.add.rectangle(w - 6, 0, 6, h, 0xffffff, 0.06).setOrigin(0).setInteractive({ useHandCursor: true });
+    this.track = scene.add.rectangle(w - 6, 0, 6, h, COLORS.panelDeep, 0.6).setOrigin(0).setInteractive({ useHandCursor: true });
     this.bar = scene.add.graphics();
     this.root.add([this.track, this.bar]);
     this.maskShape = scene.make.graphics({}, false);
@@ -631,9 +939,15 @@ export class ScrollList {
     };
     this.onMove = (p) => {
       if (this.dragging) this.scrollToY(p.worldY);
+      else if (this.swipe && p.isDown) this.swipeTo(p.worldY);
     };
     this.onUp = () => {
       this.dragging = false;
+      this.swipe = null;
+    };
+    // Not on a row that drags somewhere else (e.g. into the lineup): that finger moves the row.
+    this.onDown = (p, over) => {
+      if (p.wasTouch && !over.some((o) => o.input?.draggable) && !this.dragging && this.root.visible && this.contains(p)) this.swipe = { y: p.worldY, offset: this.offset };
     };
     this.track.on('pointerdown', (p: Phaser.Input.Pointer) => {
       this.dragging = true;
@@ -642,6 +956,7 @@ export class ScrollList {
     scene.input.on('wheel', this.onWheel);
     scene.input.on('pointermove', this.onMove);
     scene.input.on('pointerup', this.onUp);
+    scene.input.on('pointerdown', this.onDown);
     scene.events.once('shutdown', this.onShutdown);
     // However the list goes away (destroy(), clearScene, scene shutdown), stop listening to the scene's input.
     this.root.once('destroy', () => this.release());
@@ -692,14 +1007,26 @@ export class ScrollList {
     this.layout();
   }
 
+  /** Follow a swiping finger: the list moves with it, an item at a time. */
+  private swipeTo(worldY: number): void {
+    const s = this.swipe!;
+    const avg = this.items.length ? this.items.reduce((a, it) => a + it.height, 0) / this.items.length + this.gap : 1;
+    const to = Math.max(0, Math.min(this.maxOffset(), s.offset - Math.round((worldY - s.y) / avg)));
+    if (to === this.offset) return;
+    this.offset = to;
+    this.layout();
+  }
+
   private layout(): void {
     if (!this.root.active) return;
     this.offset = Math.max(0, Math.min(this.maxOffset(), this.offset));
     let yy = 0;
     let bottom = 0;
     this.items.forEach((it, i) => {
-      // Items from the offset down; the last one may be cut off by the mask.
-      const visible = i >= this.offset && yy < this.h;
+      // Items from the offset down; the last one may be cut off by the mask, unless lists show whole rows only
+      // (then the mask, an off-screen pass every frame, is never needed).
+      const fits = wholeRows() ? yy + it.height <= this.h + 0.5 || yy === 0 : yy < this.h;
+      const visible = i >= this.offset && fits;
       if (visible && !it.obj && it.make) {
         it.obj = it.make();
         this.root.add(it.obj);
@@ -724,6 +1051,7 @@ export class ScrollList {
       const thumbY = ((this.h - thumbH) * this.offset) / max;
       this.bar.fillStyle(COLORS.accent, 0.8).fillRoundedRect(this.w - 6, thumbY, 6, thumbH, 3);
     }
+    if (this.key) scrollMemory(this.scene).set(this.key, this.offset);
     this.onChange?.(this.offset);
   }
 
@@ -732,6 +1060,7 @@ export class ScrollList {
     this.scene.input?.off('wheel', this.onWheel);
     this.scene.input?.off('pointermove', this.onMove);
     this.scene.input?.off('pointerup', this.onUp);
+    this.scene.input?.off('pointerdown', this.onDown);
     this.scene.events.off('shutdown', this.onShutdown);
     this.items = [];
     this.maskShape.destroy();
@@ -786,14 +1115,14 @@ export function talentTag(
   if (opts.overall ?? true) {
     const overall = overallTalent(c);
     put('Talent ', COLORS.dim);
-    put(overallTalentLabel(c), TALENT_COLORS[overall], true, size * 0.8);
+    put(overallTalentLabel(c), COLORS.talent[overall], true, size * 0.8);
   }
   if (opts.detail ?? true) {
     talentStats().forEach((k, i) => {
       if (i > 0) put(opts.sep ?? ' · ', COLORS.dim);
       put(`${STAT_INFO[k].short} `, COLORS.dim);
       const g = talentOf(c, k);
-      put(g, TALENT_COLORS[g], true);
+      put(g, COLORS.talent[g], true);
     });
   }
   box.setSize(cx, size + 4);

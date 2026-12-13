@@ -1,5 +1,5 @@
 // Pure battle rules (no rendering). BattleScene drives this and animates the events it returns.
-import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, bounceScales, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
+import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type ZoneDef, type ZoneElement } from '../data/types';
@@ -8,8 +8,8 @@ import { combatPenalty } from './condition';
 import { combinePenPct, enemyGearQuality, gear, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
-  DIRS, DIRS8, EPS, TERRAIN, coneTiles, dist, hasLineOfSight, inBounds, key, passable, tilesBetween, withinRange,
-  type BattleMap, type Point,
+  DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, reachableTiles, tilesBetween, withinRange,
+  type BattleMap, type Point, type Side,
 } from './grid';
 
 export type Team = 'player' | 'enemy';
@@ -62,6 +62,8 @@ export interface Unit {
   y: number;
   alive: boolean;
   cooldowns: Record<string, number>;
+  /** Times each limited-use skill (Heal) has been used this battle. */
+  used: Record<string, number>;
   statuses: Status[];
   /** Action points left this turn (AP_PER_TURN at the start of its turn). */
   ap: number;
@@ -95,7 +97,61 @@ export interface Unit {
   surrendered?: boolean;
   /** Hit and Run fired: the unit has one free movement action left this turn (walk, or a Movement, Leap or Teleport skill). */
   bonusMove?: boolean;
+  /** A party member who left the map by an exit (see Battle.exit): out of the fight, safe, and not fallen. */
+  exited?: boolean;
+  /**
+   * Enemy stance. 'idle': stays at its post (a camp); 'wander': roams between random waypoints at half speed
+   * (ai.ts wanderStep). Either way, until it's alerted: it sees a party member, is hurt, or hears an ally shout. Then
+   * it fights as usual ('hunt'). 'defend' (Assault): holds its post (within DEFEND_LEASH tiles) until it makes contact
+   * with the party, then fights as usual, and goes back to its post once it loses contact (ai.ts). 'raid' (Defense):
+   * heads for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). Missing = hunt.
+   */
+  posture?: 'idle' | 'wander' | 'hunt' | 'defend' | 'raid';
+  /** A defender's post (posture 'defend'), and the posts behind it, in the order it falls back to them. */
+  post?: Point;
+  fallbackPosts?: Point[];
+  /** A defender falls back once its HP is below this (ai.ts DEFEND_FALL_BACK of what it had at its post). */
+  fallBackAt?: number;
+  /**
+   * A defender falling back, on its way to its new post: it keeps going even in contact, and joins that post's group
+   * once it gets there (ai.ts planTurn, defenderLeashed).
+   */
+  fellBack?: boolean;
+  /** A wandering enemy's current destination (ai.ts wanderStep). */
+  waypoint?: Point;
+  /** A wandering enemy's group (Explore): it roams near the rest of its group. */
+  group?: number;
+  /** Tiles this unit's current move explored for the first time (Explore): forgotten again if the move is undone. */
+  exploredByMove?: string[];
+  /** Alerted and hasn't passed the word on yet: at the start of its side's next turn it shouts to idle allies nearby. */
+  shout?: boolean;
 }
+
+/** How far (in tiles, through walls) an alerted enemy's shout carries to idle allies. */
+export const SHOUT_RADIUS = 8;
+
+/** Rules a battle can be set up with (quest types). */
+export interface BattleOptions {
+  /** Tiles units can leave the map from: enemies escaping, and (with partyCanExit) party members. Missing = every edge tile. */
+  exits?: ReadonlySet<string>;
+  /** Party members may leave the map (Exit) from an exit tile. */
+  partyCanExit?: boolean;
+  /** Does the enemy start out knowing where the party deployed? Default true; an idle camp doesn't. */
+  enemyKnowsDeployment?: boolean;
+  /** Bundles to collect (Collect Resources): a party member picks one up by walking onto its tile. */
+  bundles?: readonly Point[];
+  /** Track the tiles the party has seen (Explore): Battle.explored, out of Battle.explorable. */
+  explore?: boolean;
+  /**
+   * Defense: the village's tiles, and what each raider standing on one carries off at the end of a round while no
+   * party member stands on one (a share of the village, 0-1; see Battle.plundered).
+   */
+  village?: readonly Point[];
+  plunderPerRaider?: number;
+}
+
+/** Calm enemies (idle or wandering) haven't been alerted yet. */
+export const isCalm = (u: Pick<Unit, 'posture'>) => u.posture === 'idle' || u.posture === 'wander';
 
 /**
  * Why damage happened: a skill, a status tick (e.g. Burn), overwatch, an opportunity attack on disengage, a zone, or a
@@ -116,6 +172,10 @@ export type BattleEvent =
   | { type: 'overwatch'; source: string; skillId: string }
   | { type: 'escape'; target: string }
   | { type: 'surrender'; target: string }
+  /** An idle enemy was alerted (it saw the party, was hurt, or heard a shout): it fights from now on. */
+  | { type: 'alert'; target: string; why: 'spotted' | 'hurt' | 'shout' }
+  /** Defense: raiders in the village carried off `amount` of it at the end of the round (none of the party was there). */
+  | { type: 'plunder'; raiders: string[]; amount: number; left: number }
   | { type: 'mode'; target: string; name: string }
   /** A toggle (Arcane Weapon) switched on or off; `reason` says why it went off on its own. */
   | { type: 'toggle'; target: string; name: string; on: boolean; reason?: 'mana' | 'health' | 'turn' }
@@ -127,9 +187,9 @@ export type BattleEvent =
   | { type: 'zoneHit'; source: string; target: string; name: string }
   /** A unit walked into an enemy it couldn't see (Stealthed, or in fog of war): it stops, and the hidden unit is found. */
   | { type: 'bump'; source: string; target: string }
-  /** Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
+  /** Arcane Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
   | { type: 'bounce'; source: string; target: string; name: string }
-  /** A passive went off on the unit (Mana Core, Berserk, Assassin, Serial, Soul Reaper): floating `text`. */
+  /** A passive went off on the unit (Mana Core, Bloodlust, Assassin, Serial, Soul Reaper): floating `text`. */
   | { type: 'passive'; target: string; name: string; text: string }
   /** A passive struck back for free (Fighting Spirit, Tooth for Tooth); its damage events follow. */
   | { type: 'counter'; source: string; target: string; name: string }
@@ -161,6 +221,8 @@ export interface MoveResult {
   /** Overwatch shots, keyed by the index in `path` where they happened. */
   triggers: { index: number; events: BattleEvent[] }[];
   interrupted: boolean;
+  /** Indexes in `path` where a bundle was picked up (Collect Resources). */
+  pickups?: number[];
 }
 
 /** Diagonal steps cost this many times the tile's Movement cost. */
@@ -185,9 +247,16 @@ export interface ReachInfo {
   hazards?: number;
 }
 
-/** `blessing`: a church blessing's share added to every stat (0.06 = +6%), on top of any penalty. */
-export function makeUnit(character: Character, team: Team, pos: Point, blessing = 0): Unit {
+/** Stats the campaign's Tactical Layer raises for enemies (see campaign.ts enemyBoost). */
+const BOOSTED: StatKey[] = ['health', 'pAtk', 'mAtk', 'defense'];
+
+/**
+ * A unit for battle. `blessing`: a church blessing's share added to every stat (0.06 = +6%), on top of any penalty.
+ * `boost` raises Health, P.Atk, M.Atk and Defense by that share (enemies, for the campaign's Tactical Layer).
+ */
+export function makeUnit(character: Character, team: Team, pos: Point, blessing = 0, boost = 0): Unit {
   const stats = deriveStats(character);
+  if (boost) for (const k of BOOSTED) stats[k] = Math.round(stats[k] * (1 + boost));
   // Party members fight with every stat lowered by injuries, low Morale and (slaves) low Obedience, and raised by a
   // church blessing (not penetration: that's the weapon's, not the fighter's).
   const penalty = character.enemyType ? 0 : combatPenalty(character);
@@ -204,6 +273,7 @@ export function makeUnit(character: Character, team: Team, pos: Point, blessing 
     y: pos.y,
     alive: true,
     cooldowns: {},
+    used: {},
     statuses: [],
     ap: AP_PER_TURN,
     moved: false,
@@ -290,8 +360,8 @@ function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
 }
 
 /**
- * A weapon swing's damage modifier: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
- * effects (Arcane Weapon) scale by it. Hits without P.Atk count as a full swing.
+ * A weapon's basic-attack ratio: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
+ * effects (Arcane Weapon) scale by it, whatever the skill that swings the weapon. Hits without P.Atk count as 100%.
  */
 /**
  * Rules the balance tools can switch off to measure the game as it was tuned (tools/balance/sim.ts):
@@ -314,8 +384,8 @@ export function freeAttackScale(falloff: number, used: number): number {
 }
 
 /**
- * The mana a weapon on-hit effect (Arcane Weapon) costs for one swing: its manaPerHit scaled by the swing's damage
- * modifier, like its hit (a 50% counter pays half, a 150% Power Strike half again), rounded to whole mana.
+ * The mana a weapon on-hit effect (Arcane Weapon) costs for one hit: its manaPerHit scaled by the weapon's
+ * basic-attack ratio, like its hit (a Direct Shot at 80% pays 8 of 10), rounded to whole mana.
  */
 export function procCost(manaPerHit: number | undefined, mod: number): number {
   return BATTLE_RULES.scaledProcMana ? Math.round((manaPerHit ?? 0) * mod) : manaPerHit ?? 0;
@@ -352,13 +422,39 @@ export class Battle {
   private turnStart = new Map<string, Point>();
   /** visibleTiles results per team, valid while its units stand where they did (see sightKey). */
   private sight: Partial<Record<Team, { key: string; tiles: Set<string> }>> = {};
+  /** calmSight result, valid while the calm enemies the party sees stand where they did. */
+  private calmSightCache: { key: string; tiles: Set<string> } | null = null;
   /** Ground effects in play (Firestorm, Blizzard). */
   zones: Zone[] = [];
   phase: Team = 'player';
   round = 1;
 
-  constructor(readonly map: BattleMap, units: Unit[], readonly rng: Rng, readonly rules: StatConfig = STAT_CONFIG) {
+  /** The first round either side saw the other (null until then): Morale counts the rounds from here. */
+
+  /** Bundles still on the map (tile keys), how many there were, and how many the party has picked up. */
+  readonly bundles = new Set<string>();
+  readonly bundleCount: number;
+  collected = 0;
+  /**
+   * Explore: the tiles that count (passable and reachable from where the party starts, ignoring units), and those of
+   * them the party has seen so far. Empty unless options.explore.
+   */
+  readonly explorable = new Set<string>();
+  readonly explored = new Set<string>();
+  /** Defense: the village's tiles, and how much of it (0-1) raiders have carried off. */
+  readonly village = new Set<string>();
+  plundered = 0;
+
+  constructor(readonly map: BattleMap, units: Unit[], readonly rng: Rng, readonly rules: StatConfig = STAT_CONFIG, readonly options: BattleOptions = {}) {
     this.units = units;
+    for (const p of options.bundles ?? []) this.bundles.add(key(p.x, p.y));
+    this.bundleCount = this.bundles.size;
+    for (const p of options.village ?? []) this.village.add(key(p.x, p.y));
+    const start = units.find((u) => u.team === 'player');
+    if (options.explore && start) {
+      for (const k of reachableTiles(map, start)) this.explorable.add(k);
+      this.explore();
+    }
     // Scout: Stealthed from the start until the unit first attacks.
     for (const u of units) {
       if (!this.hasPassive(u, 'scout') || this.isStealthed(u)) continue;
@@ -366,7 +462,10 @@ export class Battle {
       u.statuses.push({ id: def.id, name: def.name, debuff: false, stacks: 1, amount: 0, turns: Infinity, tick: def.tick });
     }
     // Each side starts out knowing where the other deployed (not where Stealthed units are).
-    for (const u of units) for (const f of units) if (f.team !== u.team && !this.isStealthed(f)) this.lastSeen[u.team].set(f.uid, { x: f.x, y: f.y });
+    for (const u of units) {
+      if (u.team === 'enemy' && options.enemyKnowsDeployment === false) continue;
+      for (const f of units) if (f.team !== u.team && !this.isStealthed(f)) this.lastSeen[u.team].set(f.uid, { x: f.x, y: f.y });
+    }
     this.beginPhase('player');
   }
 
@@ -466,8 +565,8 @@ export class Battle {
   // ---- skill properties that depend on the user (tags) ----------------------------
 
   /** The weapon's basic attack (first weapon skill). */
-  basicAttack(u: Unit): SkillDef {
-    return this.skillFor(u, this.rawBasic(u));
+  basicAttack(u: Unit, swap = true): SkillDef {
+    return this.skillFor(u, this.rawBasic(u), swap);
   }
 
   /** The basic attack as listed (a bow's is its moded Basic Attack, whatever the mode). */
@@ -518,7 +617,7 @@ export class Battle {
    * The skill as `u` uses it: 'basicAttack' skills take their hits from the user's weapon,
    * and a 'weapon' self-centered area without its own radius reaches as far as the weapon.
    */
-  skillFor(u: Unit, s: SkillDef): SkillDef {
+  skillFor(u: Unit, s: SkillDef, swap = true): SkillDef {
     const areaFromWeapon = s.target === 'self' && hasTag(s, 'weapon') && s.aoeRadius === undefined;
     if (!s.modes && s.weaponRange === undefined && !s.basicAttack && !areaFromWeapon) return s;
     const mode = this.activeMode(u);
@@ -530,14 +629,13 @@ export class Battle {
       const weapon = weaponOf(u.character);
       out = resolveWeaponSkill(s, weapon, mode);
       if (out.basicAttack || areaFromWeapon) {
-        // Circle Swing always swings a bow in Melee mode ('basicMode').
-        const forced = out.basicMode ? modeWithTag(this.rawBasic(u), out.basicMode) : undefined;
-        const basic = forced ? resolveWeaponSkill(forced, weapon) : this.basicAttack(u);
+        // Melee Weapon skills (Circle Swing) always swing a bow in Melee mode.
+        const basic = this.weaponBasic(u, out);
         const swing = swingModifier(basic.hits);
         out = {
           ...out,
           hits: out.basicAttack ? Array.from({ length: out.basicAttack }, (_, i) => scaleHits(basic.hits ?? [], out!.basicAttackDamage?.[i] ?? 1)).flat() : out.hits,
-          swingDamage: out.basicAttack ? Array.from({ length: out.basicAttack }, (_, i) => swing * (out!.basicAttackDamage?.[i] ?? 1)) : undefined,
+          swingDamage: out.basicAttack ? Array.from({ length: out.basicAttack }, () => swing) : undefined,
           aoeRadius: areaFromWeapon ? basic.range + (out.weaponRangeBonus ?? 0) : out.aoeRadius,
         };
         // A basic attack skill (Double Strike, Execute) engages like the basic attack it swings: an adjacent target
@@ -549,11 +647,12 @@ export class Battle {
       }
       perSkill.set(cacheKey, out);
     }
-    return this.withWeaponSwap(u, s, out);
+    return swap ? this.withWeaponSwap(u, s, out) : out;
   }
 
-  /** The unit's weapon swap (Hand Bow), if it has one ready. */
+  /** The unit's weapon swap (Hand Bow), if it has one ready. It can't be used while engaged: it stays ready. */
   weaponSwap(u: Unit): { range: number; pPenPct: number } | undefined {
+    if (u.engagedWith) return undefined;
     for (const st of u.statuses) if (STATUSES[st.id]?.weaponSwap) return STATUSES[st.id].weaponSwap;
     return undefined;
   }
@@ -616,7 +715,13 @@ export class Battle {
     return losFor(this.skillFor(u, s), this.reachContext(u));
   }
 
-  /** Off cooldown, enough mana, and not blocked by a disabled weapon. */
+  /** Uses left this battle for a limited-use skill (Heal), or undefined for one with no limit. */
+  usesLeft(u: Unit, skillId: string): number | undefined {
+    const max = SKILLS[skillId]?.uses;
+    return max === undefined ? undefined : Math.max(0, max - (u.used[skillId] ?? 0));
+  }
+
+  /** Off cooldown, enough mana, uses left, and not blocked by a disabled weapon (or, for the Hand Bow, an engagement). */
   isUsable(u: Unit, skillId: string): boolean {
     const s = SKILLS[skillId];
     // Switching a toggle off is free.
@@ -624,6 +729,10 @@ export class Battle {
     const mana = s.toggleStatus && !switchingOn ? 0 : this.skillMana(u, s);
     // Soul Ignition: switching on also costs Health, and needs more than that left.
     if (switchingOn && u.hp <= this.toggleHpCost(u, s.toggleStatus!)) return false;
+    // The Hand Bow can't be readied while engaged.
+    if (switchingOn && u.engagedWith && STATUSES[s.toggleStatus!]?.weaponSwap) return false;
+    // Out of uses: it can't be switched on or used again (a toggle that's on can still be switched off).
+    if (this.usesLeft(u, skillId) === 0 && (switchingOn || !s.toggleStatus)) return false;
     return this.isReady(u, skillId) && u.mp >= mana && !(u.weaponDisabled && hasTag(s, 'weapon')) && !(this.isFrozen(u) && this.movesUser(s));
   }
 
@@ -689,13 +798,19 @@ export class Battle {
 
   /**
    * Why an engaged unit can't use `skill` on `tile` (null if it can): engaged units
-   * can't move (incl. Movement skills), attack anyone but their opponent, or heal/cleanse/shield/buff anyone but themselves.
+   * can't move (incl. Movement skills), attack anyone but their opponent, attack with anything but a Melee skill or
+   * the weapon (the basic attack and skills that swing it, a bow in Melee mode), or heal/cleanse/shield/buff anyone
+   * but themselves.
    */
   engagementBlock(caster: Unit, skill: SkillDef, tile: Point, from: Point = caster): string | null {
     const opp = this.opponentOf(caster);
     if (!opp) return null;
     // Disengage skills (Arcane Shift, Shadow Step) work anyway: they end the engagement for free.
     if (hasTag(skill, 'disengage')) return null;
+    // The Hand Bow can't be readied while engaged (putting it away is fine).
+    const swapStatus = skill.toggleStatus && STATUSES[skill.toggleStatus];
+    if (swapStatus && swapStatus.weaponSwap && !this.isToggledOn(caster, skill.toggleStatus!)) return `Engaged with ${opp.character.name}: the ${swapStatus.name} can't be used until you disengage.`;
+    const melee = hasTag(skill, 'melee') || this.isBasic(caster, skill) || skill.basicAttack !== undefined;
     skill = this.skillFor(caster, skill);
     if (skill.teleport && !skill.charge) return `Engaged with ${opp.character.name}: disengage before moving.`;
     const busy = `Engaged with ${opp.character.name}: you can't target anyone else until you disengage.`;
@@ -711,6 +826,7 @@ export class Battle {
     if (skill.target === 'unit' && helps && targets.some((t) => t !== caster)) return busy;
     if (!this.isAttack(skill)) return null;
     if (skill.cone) return `Engaged with ${opp.character.name}: can't watch other enemies.`;
+    if (!melee) return `Engaged with ${opp.character.name}: only Melee attacks until you disengage.`;
     // Area attacks (Circle Swing, Smite) are fine as long as they hit the opponent;
     // aimed attacks must hit exactly the opponent.
     const area = skill.target === 'self' || skill.target === 'ground';
@@ -719,29 +835,28 @@ export class Battle {
   }
 
   /**
-   * The opponent's free basic attack when someone breaks away from an engagement (ignores range). With the Hand Bow
-   * ready it's the crossbow shot, and that uses it up (freeBasic).
+   * The opponent's free basic attack when someone breaks away from an engagement (ignores range). It's struck as the
+   * engagement breaks, so a ready Hand Bow doesn't fire (freeBasic).
    */
   private opportunityAttack(attacker: Unit, victim: Unit): BattleEvent[] {
     return this.freeBasic(attacker, victim, 'opportunity', 1);
   }
 
   /**
-   * A free basic attack at `scale` of its damage (opportunity attacks; counters at half): its hits and weapon
-   * on-hit effects, scaled alike. A ready Hand Bow fires (projectile, its P.Pen) and is spent, like any attack.
+   * A free basic attack at `scale` of its damage (opportunity attacks; counters at half). Weapon on-hit effects
+   * aren't scaled by it. Each is struck in an engagement (counters only answer the opponent, opportunity attacks the
+   * one breaking away), so a ready Hand Bow never fires: it stays ready.
    */
   private freeBasic(attacker: Unit, victim: Unit, cause: DamageCause, scale: number): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
-    const basic = this.basicAttack(attacker);
-    const swap = !!this.weaponSwap(attacker);
+    const basic = this.basicAttack(attacker, false);
     const projectile = isProjectile(basic);
     const events: BattleEvent[] = [];
     for (const part of scaleHits(basic.hits ?? [], scale)) {
       if (!victim.alive) break;
       events.push(...this.dealHit(attacker, victim, part, cause, projectile, basic.pPenPct ?? 0));
     }
-    events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits) * scale));
-    if (swap) this.spendWeaponSwap(attacker);
+    events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits)));
     return events;
   }
 
@@ -770,9 +885,30 @@ export class Battle {
     return p.x === 0 || p.y === 0 || p.x === this.map.width - 1 || p.y === this.map.height - 1;
   }
 
-  /** An enemy standing on the map edge flees the battle and is removed. Ends its turn. */
+  /** Can units leave the map from this tile? An exit tile (BattleOptions.exits), or any edge tile. */
+  canExitAt(p: Point): boolean {
+    return this.options.exits ? this.options.exits.has(key(p.x, p.y)) : this.onEdge(p);
+  }
+
+  /** Can this party member leave the map now? On an exit tile, not engaged, with an AP to spend. */
+  canExit(u: Unit): boolean {
+    return !!this.options.partyCanExit && u.team === 'player' && this.canAct(u) && u.ap >= 1 && !u.engagedWith && this.canExitAt(u);
+  }
+
+  /** A party member leaves the map (1 AP): out of the fight for good, unhurt by it. Ends its turn. */
+  exit(u: Unit): void {
+    if (!this.canExit(u)) throw new Error(`${u.character.name} can't leave from here`);
+    u.alive = false;
+    u.exited = true;
+    u.overwatch = null;
+    u.ap = 0;
+    u.acted = true;
+    this.updateSightings();
+  }
+
+  /** An enemy standing on an exit tile (see canExitAt) flees the battle and is removed. Ends its turn. */
   escape(u: Unit): BattleEvent[] {
-    if (u.team !== 'enemy' || !u.alive || !this.onEdge(u)) throw new Error(`${u.character.name} can't escape from here`);
+    if (u.team !== 'enemy' || !u.alive || !this.canExitAt(u)) throw new Error(`${u.character.name} can't escape from here`);
     const events: BattleEvent[] = [];
     const opp = this.breakEngagement(u);
     if (opp) events.push({ type: 'disengage', source: u.uid, target: opp.uid, reason: 'separated' });
@@ -802,10 +938,92 @@ export class Battle {
     return u.statuses.filter((s) => s.id === 'shield').reduce((sum, s) => sum + s.amount, 0);
   }
 
-  outcome(): 'victory' | 'defeat' | null {
+  /**
+   * How the battle ended, if it has: 'victory' when no enemy is left on the map (killed, captured or escaped);
+   * 'left' when no party member is, and at least one got out (Exit); 'defeat' when the whole party fell.
+   */
+  outcome(): 'victory' | 'left' | 'defeat' | null {
     if (this.living('enemy').length === 0) return 'victory';
-    if (this.living('player').length === 0) return 'defeat';
+    if (this.living('player').length === 0) return this.units.some((u) => u.team === 'player' && u.exited) ? 'left' : 'defeat';
     return null;
+  }
+
+  /** Can `u` see `f` with its own eyes (its Vision, line of sight, not Stealthed)? */
+  private sees(u: Unit, f: Unit): boolean {
+    if (!this.rules.vision.enabled) return true;
+    return !this.isStealthed(f) && withinRange(dist(u, f), this.stat(u, 'vision')) && hasLineOfSight(this.map, u, f);
+  }
+
+  /**
+   * The Sight Overlay: tiles that calm (unalerted) enemies the party can see are watching. A party member who is
+   * seen on one of them (not Stealthed) alerts the enemy. Empty while fog of war is off.
+   */
+  calmSight(): Set<string> {
+    if (!this.rules.vision.enabled) return new Set();
+    const watchers = this.living('enemy').filter((e) => isCalm(e) && this.canSee('player', e) && !this.isStealthed(e));
+    const sightKey = watchers.map((e) => `${e.uid}@${e.x},${e.y},${this.stat(e, 'vision')}`).join('|');
+    if (this.calmSightCache?.key === sightKey) return this.calmSightCache.tiles;
+    const tiles = new Set<string>();
+    for (const e of watchers) {
+      const r = this.stat(e, 'vision');
+      const R = Math.ceil(r);
+      for (let y = Math.max(0, e.y - R); y <= Math.min(this.map.height - 1, e.y + R); y++) {
+        for (let x = Math.max(0, e.x - R); x <= Math.min(this.map.width - 1, e.x + R); x++) {
+          const k = key(x, y);
+          if (tiles.has(k)) continue;
+          const p = { x, y };
+          if (withinRange(dist(e, p), r) && hasLineOfSight(this.map, e, p)) tiles.add(k);
+        }
+      }
+    }
+    this.calmSightCache = { key: sightKey, tiles };
+    return tiles;
+  }
+
+  /**
+   * Calm enemies that can see any of `party` right now are alerted at once (no waiting for their turn), so a patrol
+   * can't be spotted and walked away from. They shout to their allies at the start of the enemy's next turn.
+   */
+  private alertOnSight(party: Unit[]): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    const seen = party.filter((p) => p.alive && p.team === 'player');
+    if (!seen.length) return events;
+    for (const e of this.living('enemy')) {
+      if (!isCalm(e) || !seen.some((p) => this.sees(e, p))) continue;
+      e.posture = 'hunt';
+      e.shout = true;
+      events.push({ type: 'alert', target: e.uid, why: 'spotted' });
+    }
+    return events;
+  }
+
+  /**
+   * Idle enemies wake up at the start of their side's turn. One that sees a party member or is hurt is alerted and
+   * shouts at once; one alerted earlier shouts now. A shout alerts idle allies within SHOUT_RADIUS, who shout in turn
+   * at the start of the next enemy turn, so the word spreads a step a turn.
+   */
+  private wakeEnemies(): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    const enemies = this.living('enemy');
+    const party = this.living('player');
+    for (const u of enemies) {
+      if (!isCalm(u)) continue;
+      const why = party.some((p) => this.sees(u, p)) ? 'spotted' : u.hp < u.stats.health ? 'hurt' : null;
+      if (!why) continue;
+      u.posture = 'hunt';
+      u.shout = true;
+      events.push({ type: 'alert', target: u.uid, why });
+    }
+    for (const u of enemies.filter((e) => e.shout)) {
+      u.shout = false;
+      for (const a of enemies) {
+        if (!isCalm(a) || dist(a, u) > SHOUT_RADIUS + EPS) continue;
+        a.posture = 'hunt';
+        a.shout = true;
+        events.push({ type: 'alert', target: a.uid, why: 'shout' });
+      }
+    }
+    return events;
   }
 
   /** Weapon skills followed by skill-tree skills. */
@@ -873,11 +1091,11 @@ export class Battle {
     return { name: st.name, scale: falloff ? freeAttackScale(falloff, u.freeAttacksUsed ?? 0) : 1 };
   }
 
-  /** `used` (the skill as `u` uses it) at the free attack's damage share (Serial), hits and on-hit effects alike. */
+  /** `used` (the skill as `u` uses it) at the free attack's damage share (Serial); weapon on-hit effects aren't scaled. */
   private atFreeAttackScale(u: Unit, skill: SkillDef, used: SkillDef): SkillDef {
     const scale = this.freeAttack(u, skill)?.scale ?? 1;
     if (scale === 1) return used;
-    return { ...used, hits: scaleHits(used.hits ?? [], scale), swingDamage: used.swingDamage?.map((m) => m * scale) };
+    return { ...used, hits: scaleHits(used.hits ?? [], scale) };
   }
 
   /** Units of the current team that still have AP this turn. */
@@ -930,20 +1148,20 @@ export class Battle {
 
   /**
    * Tiles the unit can end its move on (including where it stands). Diagonal steps are allowed and cost
-   * DIAGONAL_COST x the tile's cost; they can't cut the corner of impassable terrain or an enemy. Costs are
-   * fractional: a step can be taken while the Movement left, rounded up, covers it (3.5 left allows a 4-cost step).
-   * `avoid`: tiles it won't step onto (it may still pass through an ally standing on one), e.g. enemy overwatch arcs
-   * (see watchedTiles).
+   * DIAGONAL_COST x the tile's cost; they can't cut the corner of impassable terrain or a unit. Units block: walking
+   * can't pass through anyone, friend or foe (only leaps and teleports get past). Costs are fractional: a step can be
+   * taken while the Movement left, rounded up, covers it (3.5 left allows a 4-cost step).
+   * `avoid`: tiles it won't step onto, e.g. enemy overwatch arcs (see watchedTiles).
    */
   reachable(u: Unit, avoid?: Set<string>): Map<string, ReachInfo> {
     const budget = this.stat(u, 'movement');
     const result = new Map<string, ReachInfo>([[key(u.x, u.y), { cost: 0, prev: null, hazards: 0 }]]);
     const frontier: { x: number; y: number; cost: number; hazards: number }[] = [{ x: u.x, y: u.y, cost: 0, hazards: 0 }];
-    // Enemies block, unless the unit doesn't know they're there (Stealthed, or in fog of war): it plans as if the
+    // Units block, except enemies the unit doesn't know are there (Stealthed, or in fog of war): it plans as if the
     // tile were empty and bumps into them on the way (see walk).
-    const knownEnemy = (x: number, y: number) => {
+    const blocked = (x: number, y: number) => {
       const seen = this.unitAt(x, y);
-      return !!seen && seen.team !== u.team && !this.hiddenFrom(u, seen);
+      return !!seen && seen !== u && !(seen.team !== u.team && this.hiddenFrom(u, seen));
     };
     while (frontier.length) {
       frontier.sort((a, b) => a.cost - b.cost || a.hazards - b.hazards);
@@ -955,12 +1173,11 @@ export class Battle {
         const nx = cur.x + d.x;
         const ny = cur.y + d.y;
         if (!passable(this.map, nx, ny)) continue;
-        if (knownEnemy(nx, ny)) continue; // can't pass through enemies
+        if (blocked(nx, ny)) continue; // can't pass through units
         const diagonal = d.x !== 0 && d.y !== 0;
-        // No cutting corners: both tiles beside a diagonal step must be passable and free of enemies.
-        if (diagonal && [{ x: cur.x + d.x, y: cur.y }, { x: cur.x, y: cur.y + d.y }].some((p) => !passable(this.map, p.x, p.y) || knownEnemy(p.x, p.y))) continue;
-        const occupant = this.unitAt(nx, ny);
-        if (!occupant && avoid?.has(key(nx, ny))) continue; // overwatch doesn't fire while passing through an ally
+        // No cutting corners: both tiles beside a diagonal step must be passable and free of units.
+        if (diagonal && [{ x: cur.x + d.x, y: cur.y }, { x: cur.x, y: cur.y + d.y }].some((p) => !passable(this.map, p.x, p.y) || blocked(p.x, p.y))) continue;
+        if (avoid?.has(key(nx, ny))) continue;
         const step = stepCost(TERRAIN[this.map.tiles[ny][nx]].moveCost ?? 99, diagonal);
         if (step > left + EPS) continue;
         const cost = cur.cost + step;
@@ -972,12 +1189,6 @@ export class Battle {
         frontier.push({ x: nx, y: ny, cost, hazards });
       }
     }
-    // Can pass through allies but not stop on them (unseen enemies' tiles look empty).
-    for (const k of [...result.keys()]) {
-      const [x, y] = k.split(',').map(Number);
-      const occupant = this.unitAt(x, y);
-      if (occupant && occupant !== u && !(occupant.team !== u.team && this.hiddenFrom(u, occupant))) result.delete(k);
-    }
     return result;
   }
 
@@ -987,7 +1198,7 @@ export class Battle {
   readyNextTurn(u: Unit, skillId: string): boolean {
     const left = u.cooldowns[skillId] ?? 0;
     const ticks = u.team === this.phase ? 0 : 1;
-    return left - ticks <= 0 && !(u.weaponDisabled && hasTag(SKILLS[skillId], 'weapon'));
+    return left - ticks <= 0 && this.usesLeft(u, skillId) !== 0 && !(u.weaponDisabled && hasTag(SKILLS[skillId], 'weapon'));
   }
 
   /** How far a skill reaches from where the user stands (cones and self-centered areas included). */
@@ -1101,7 +1312,9 @@ export class Battle {
       u.locked = true;
       return { path: [], triggers: [{ index: -1, events: [fail, ...this.bonusMoveCheck(u, before)] }], interrupted: false };
     }
+    u.exploredByMove = [];
     const result = this.walk(u, this.routeTo(u, dest, avoidWatch, reach));
+    u.exploredByMove.push(...this.explore());
     // A move that spots an enemy, or brings more than UNDO_REVEAL_TILES new tiles into sight, can't be taken back:
     // otherwise it would be free scouting.
     if (sightBefore && foesBefore) {
@@ -1147,11 +1360,12 @@ export class Battle {
    * Spend a skill's AP (`ap`: its cost worked out before it was used, see apCost), mana and cooldown, and use up
    * what lowered the cost (a free basic attack doesn't start the cooldown). Using a skill can't be undone.
    */
-  private payFor(u: Unit, skillId: string, noMana = false, ap: ApCost = this.apCost(u, SKILLS[skillId]), noCooldown = false): BattleEvent[] {
+  private payFor(u: Unit, skillId: string, noMana = false, ap: ApCost = this.apCost(u, SKILLS[skillId]), noCooldown = false, noUse = false): BattleEvent[] {
     const skill = SKILLS[skillId];
     const before = u.ap;
     this.spendAp(u, ap);
     if (!noMana) u.mp -= this.skillMana(u, skill);
+    if (skill.uses !== undefined && !noUse) u.used[skillId] = (u.used[skillId] ?? 0) + 1;
     const free = ap === 0 && skill.ap !== 0 ? this.statusWith(u, 'freeBasicAttacks') : undefined;
     const quick = ap === 1 && skill.ap !== 1 ? this.statusWith(u, 'quickCast') : undefined;
     if (free) {
@@ -1211,18 +1425,34 @@ export class Battle {
       u.x = step.x;
       u.y = step.y;
       result.path.push(step);
-      // Zones hit on every tile entered, even while passing through allies.
+      // A bundle on the way is picked up, without stopping (and the move can't be undone after).
+      if (u.team === 'player' && this.bundles.delete(key(step.x, step.y))) {
+        this.collected += 1;
+        u.locked = true;
+        (result.pickups ??= []).push(result.path.length - 1);
+      }
+      // Explore: what the party sees from every tile on the way counts, not only where it stops.
+      if (u.team === 'player' && this.explorable.size) (u.exploredByMove ??= []).push(...this.explore());
+      // A calm enemy that sees the mover on the way is alerted there and then (and the move can't be undone).
+      if (u.team === 'player') {
+        const alerts = this.alertOnSight([u]);
+        if (alerts.length) {
+          result.triggers.push({ index: result.path.length - 1, events: alerts });
+          u.locked = true;
+        }
+      }
+      // Zones hit on every tile entered.
       const caught = this.zoneHits(u, step, 1);
       if (caught.length) {
-        result.triggers.push({ index: result.path.length - 1, events: caught });
+        const same = result.triggers.find((t) => t.index === result.path.length - 1);
+        if (same) same.events.push(...caught);
+        else result.triggers.push({ index: result.path.length - 1, events: caught });
         u.locked = true;
         if (!u.alive) {
           u.acted = true;
           break;
         }
       }
-      // Overwatch (and Frozen stopping the walk) only happen on tiles the unit could stop on (not while passing through allies).
-      if (this.units.some((o) => o !== u && o.alive && o.x === step.x && o.y === step.y)) continue;
       const { events, interrupted } = this.triggerOverwatch(u);
       if (events.length) {
         const same = result.triggers.find((t) => t.index === result.path.length - 1);
@@ -1288,6 +1518,8 @@ export class Battle {
     u.walked = false;
     u.ap += 1;
     u.undoBlock = undefined;
+    for (const k of u.exploredByMove ?? []) this.explored.delete(k);
+    u.exploredByMove = undefined;
     this.undosLeft[u.team] -= 1;
   }
 
@@ -1387,13 +1619,38 @@ export class Battle {
     return this.behindTiles(t).some((p) => p.x === from.x && p.y === from.y);
   }
 
-  /** The unit `skill` (Power Strike) also hits behind its target: the next tile on from the user, past the target. */
+  /** The unit `skill` (Power Strike) also hits behind its target (see pierceTile). */
   pierceVictim(caster: Unit, skill: SkillDef, tile: Point, from: Point = caster): Unit | undefined {
     if (!skill.pierce) return undefined;
-    const d = dirTo(from, tile);
-    if (!d.x && !d.y) return undefined;
-    const t = this.occupantFrom(caster, from, { x: tile.x + d.x, y: tile.y + d.y });
+    const behind = this.pierceTile(caster, tile, from);
+    const t = behind && this.occupantFrom(caster, from, behind);
     return t && t !== caster ? t : undefined;
+  }
+
+  /**
+   * The tile behind `tile` as struck from `from`: of the target's 8 neighbours on the map that aren't blocked (rock,
+   * wall), the one that best carries on the line from `from` through the target (at most 45° off it). Straight behind
+   * when there is such a tile; otherwise (a reach weapon striking at an angle, or rock or the map's edge straight
+   * behind) the nearest direction to it, and between two equally good ones the one with a unit in it (an enemy first).
+   */
+  pierceTile(caster: Unit, tile: Point, from: Point = caster): Point | undefined {
+    const vx = tile.x - from.x;
+    const vy = tile.y - from.y;
+    const len = Math.hypot(vx, vy);
+    if (!len) return undefined;
+    let best: { p: Point; off: number; rank: number } | undefined;
+    for (const d of DIRS8) {
+      const p = { x: tile.x + d.x, y: tile.y + d.y };
+      if (!passable(this.map, p.x, p.y)) continue;
+      const cos = (vx * d.x + vy * d.y) / (len * Math.hypot(d.x, d.y));
+      const off = Math.acos(Math.max(-1, Math.min(1, cos)));
+      if (off > Math.PI / 4 + EPS) continue;
+      const u = this.occupantFrom(caster, from, p);
+      const seen = u && u !== caster && !this.hiddenFrom(caster, u) ? u : undefined;
+      const rank = !seen ? 0 : seen.team !== caster.team ? 2 : 1;
+      if (!best || off < best.off - EPS || (Math.abs(off - best.off) <= EPS && rank > best.rank)) best = { p, off, rank };
+    }
+    return best?.p;
   }
 
   /**
@@ -1642,7 +1899,7 @@ export class Battle {
         const n = { x: p.x + d.x, y: p.y + d.y };
         if (!passable(this.map, n.x, n.y) || seen.has(key(n.x, n.y))) continue;
         const occ = this.occupantFrom(caster, from, n);
-        if (occ && occ.team !== caster.team && !this.hiddenFrom(caster, occ)) continue;
+        if (occ && occ !== caster && !(occ.team !== caster.team && this.hiddenFrom(caster, occ))) continue; // units block a dash
         seen.set(key(n.x, n.y), steps + 1);
         prev.set(key(n.x, n.y), p);
         queue.push(n);
@@ -1703,17 +1960,33 @@ export class Battle {
     return u.team === team || !this.rules.vision.enabled || this.isRevealed(u) || this.visibleTiles(team).has(key(u.x, u.y));
   }
 
+  /** Explore: add the explorable tiles the party sees now to `explored`. The ones new to it. */
+  explore(): string[] {
+    if (!this.explorable.size) return [];
+    const added: string[] = [];
+    for (const k of this.visibleTiles('player')) {
+      if (this.explorable.has(k) && !this.explored.has(k)) {
+        this.explored.add(k);
+        added.push(k);
+      }
+    }
+    return added;
+  }
+
   /**
    * Update each team's memory of where its enemies are (lastSeen): units in sight are noted where they stand;
    * a remembered spot that is in sight again but empty of that unit is forgotten, and so are fallen units.
    */
   updateSightings(): void {
+    this.explore();
     for (const team of ['player', 'enemy'] as const) {
       const memory = this.lastSeen[team];
       for (const f of this.units) {
         if (f.team === team) continue;
         if (!f.alive) memory.delete(f.uid);
-        else if (this.canSee(team, f) && !this.isStealthed(f)) memory.set(f.uid, { x: f.x, y: f.y });
+        else if (this.canSee(team, f) && !this.isStealthed(f)) {
+          memory.set(f.uid, { x: f.x, y: f.y });
+        }
         else {
           const at = memory.get(f.uid);
           if (at && this.visibleTiles(team).has(key(at.x, at.y))) memory.delete(f.uid);
@@ -1752,16 +2025,17 @@ export class Battle {
       physical: (part.pAtk ?? 0) * this.stat(attacker, 'pAtk') + (part.def ?? 0) * this.stat(attacker, 'defense') + (part.missingHp ?? 0) * (target.stats.health - target.hp),
       magical: (part.mAtk ?? 0) * this.stat(attacker, 'mAtk') + (part.flatMagical ?? 0),
     };
-    const cover = projectile ? 1 - this.coverFrom(target) : 1;
+    const cover = 1 - this.coverFrom(target, projectile);
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
       type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0)) * cover)),
     }));
     return out.length ? out : [{ type: 'physical', amount: 1 }];
   }
 
-  /** Damage reduction (0-1) from projectiles for a unit on its tile: forest shelters it. */
-  coverFrom(target: Unit): number {
-    return TERRAIN[this.map.tiles[target.y][target.x]].projectileCover;
+  /** Damage reduction (0-1) for a unit on its tile: forest shelters it from projectiles, a barricade from everything. */
+  coverFrom(target: Unit, projectile = true): number {
+    const t = TERRAIN[this.map.tiles[target.y][target.x]];
+    return projectile ? t.projectileCover : t.meleeCover;
   }
 
   /**
@@ -1815,7 +2089,7 @@ export class Battle {
   previewHits(attacker: Unit, skill: SkillDef, target: Unit): number[] {
     const weaponAttack = this.isWeaponAttack(attacker, skill);
     skill = this.atFreeAttackScale(attacker, skill, this.skillFor(attacker, skill));
-    const swings = weaponAttack ? this.swingDamages(skill) : [];
+    const swings = weaponAttack ? this.swingDamages(attacker, skill) : [];
     // Execute: the multiplier comes from Health before the hit, and leaves on-hit effects alone.
     const mult = this.hitMultiplier(skill, target);
     if (mult !== 1) skill = { ...skill, hits: scaleHits(skill.hits ?? [], mult) };
@@ -1847,9 +2121,9 @@ export class Battle {
     const basic = this.basicAttack(attacker);
     const parts = [...scaleHits(basic.hits ?? [], used.pierce)]; // a copy: at 100% scaleHits hands back the skill's own list
     if (this.isWeaponAttack(attacker, skill)) {
-      const main = this.swingDamages(used);
+      const main = this.swingDamages(attacker, used);
       const reserved = this.skillMana(attacker, skill);
-      parts.push(...this.procParts(attacker, [...main, swingModifier(basic.hits) * used.pierce], reserved).slice(this.procParts(attacker, main, reserved).length));
+      parts.push(...this.procParts(attacker, [...main, swingModifier(basic.hits)], reserved).slice(this.procParts(attacker, main, reserved).length));
     }
     return parts.reduce((a, part) => a + this.hitDamage(attacker, behind, part, isProjectile(used), used.pPenPct ?? 0), 0);
   }
@@ -2000,7 +2274,7 @@ export class Battle {
       return part ? this.hitDamage(this.unit(z.casterUid), u, part) : 0;
     };
     for (const p of path) for (const z of this.zonesAt(p)) if (!z.def.delayed) total += hit(z, p);
-    // A wind-up (Brutal Strike) hits whoever is still on it at the start of its caster's next turn.
+    // A wind-up (Brutalize) hits whoever is still on it at the start of its caster's next turn.
     for (const z of this.zonesAt(end)) total += (z.def.delayed ? 1 : z.def.endTurnHits) * hit(z, end);
     return total;
   }
@@ -2064,7 +2338,7 @@ export class Battle {
   shieldAmount(caster: Unit, skill: SkillDef, target: Unit): number {
     const sh = skill.shield;
     if (!sh) return 0;
-    return Math.round(target.stats.health * (sh.maxHpPct ?? 0) + this.stat(caster, 'mAtk') * (sh.mAtk ?? 0));
+    return Math.round(target.stats.health * (sh.maxHpPct ?? 0) + (target.stats.health - target.hp) * (sh.missingHpPct ?? 0) + this.stat(caster, 'mAtk') * (sh.mAtk ?? 0));
   }
 
   /** What `skill` heals: its share of the caster's M.Atk, plus (Emergency Heal) a share of `target`'s missing HP. */
@@ -2100,7 +2374,7 @@ export class Battle {
 
   /**
    * `killer` took down `victim`, an enemy: its passives fire. Assassin, Serial and Soul Reaper give it a status
-   * (Serial only on its own turn, where the extra basic attack can be used), Berserk restores missing Health and mana.
+   * (Serial only on its own turn, where the extra basic attack can be used), Bloodlust heals a share of max Health.
    */
   private onKill(killer: Unit, victim: Unit): BattleEvent[] {
     if (!killer.alive || killer.team === victim.team) return [];
@@ -2126,12 +2400,10 @@ export class Battle {
         else killer.statuses.push({ id: def.id, name: def.name, debuff: def.debuff, stacks: Math.min(def.maxStacks ?? Infinity, stacks), amount: 0, turns, tick: def.tick });
         events.push({ type: 'passive', target: killer.uid, name: sk.name, text: def.stealth ? 'Stealthed' : def.keepsTurn ? 'Extra Attack' : def.name });
       }
-      if (sk.onKillRestoreMissing) {
-        const hp = Math.round((killer.stats.health - killer.hp) * sk.onKillRestoreMissing);
-        const mp = Math.round((killer.stats.mana - killer.mp) * sk.onKillRestoreMissing);
+      if (sk.onKillHealPct) {
+        const hp = Math.min(killer.stats.health - killer.hp, Math.round(killer.stats.health * sk.onKillHealPct));
         killer.hp += hp;
-        killer.mp += mp;
-        events.push({ type: 'passive', target: killer.uid, name: sk.name, text: [hp ? `+${hp} HP` : '', mp ? `+${mp} MP` : ''].filter(Boolean).join(' ') || sk.name });
+        events.push({ type: 'passive', target: killer.uid, name: sk.name, text: hp ? `+${hp} HP` : sk.name });
       }
     }
     return events;
@@ -2157,6 +2429,7 @@ export class Battle {
     if (!this.isReady(u, skillId)) throw new Error(`${skill.name} is on cooldown`);
     const switchingOff = !!skill.toggleStatus && this.isToggledOn(u, skill.toggleStatus);
     if (u.mp < this.skillMana(u, skill) && !switchingOff) throw new Error(`${skill.name} needs ${this.skillMana(u, skill)} mana`);
+    if (this.usesLeft(u, skillId) === 0 && !switchingOff) throw new Error(`${skill.name} has no uses left this battle`);
     if (!this.isUsable(u, skillId)) throw new Error(`${skill.name} needs a weapon`);
     const block = this.engagementBlock(u, skill, tile);
     if (block) throw new Error(block);
@@ -2233,7 +2506,16 @@ export class Battle {
         return events;
       }
     }
-    if (skill.zone) events.push(this.addZone(skillId, skill.name, u, skill.zone, this.zoneTiles(skill.zone, tile), tile, spent));
+    if (skill.zone) {
+      const placed = this.zoneTiles(skill.zone, tile);
+      events.push(this.addZone(skillId, skill.name, u, skill.zone, placed, tile, spent));
+      // Some zones (Firestorm, Blizzard) hit everyone inside once as they land.
+      const castHits = skill.zone.castHits ?? 0;
+      if (castHits > 0) {
+        const z = this.zones[this.zones.length - 1];
+        if (z?.skillId === skillId && z.casterUid === u.uid) for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, castHits));
+      }
+    }
     if (skill.cone) {
       u.overwatch = {
         skillId,
@@ -2253,6 +2535,9 @@ export class Battle {
     if (stoppedShort) targets = targets.filter((t) => dist(u, t) <= 1.5 + EPS);
     // Power Strike: whoever stands behind the target, picked before anyone is pushed or falls.
     const pierced = this.pierceVictim(u, used, tile);
+    // Draft: fire already on the tiles hit spreads before the blast lands (so the Burning Ground of an Explosion it
+    // sets off stays one tile).
+    if (used.spreadFire) events.push(...this.spreadFire(u, this.areaTiles(u, used, tile), used.spreadFire));
     this.strike(u, skill, used, targets, events);
     // Heroic Leap: a stack of Heroic Guard per unit hit (allies too).
     const perHit = used.selfStatusPerUnitHit;
@@ -2264,13 +2549,11 @@ export class Battle {
         if (!pierced.alive) break;
         events.push(...this.dealHit(u, pierced, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
       }
-      // Weapon enchantments (Arcane Weapon) carry through too, scaled like the follow-through's damage.
-      if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', isProjectile(used), swingModifier(basic.hits) * used.pierce));
+      // Weapon enchantments (Arcane Weapon) carry through too, at the weapon's ratio (not the follow-through's share).
+      if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', isProjectile(used), swingModifier(basic.hits)));
     }
-    // Flux: bounces on from the last unit hit.
+    // Arcane Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
-    // Draft: fire on the tiles hit spreads.
-    if (used.spreadFire) events.push(...this.spreadFire(u, this.areaTiles(u, used, tile), used.spreadFire));
 
     // Knockback: push each surviving target away from the attacker, if there is room.
     if (used.knockback) for (const t of targets) if (t.alive) events.push(...this.pushUnit(t, dirTo(u, t), used.knockback));
@@ -2283,19 +2566,23 @@ export class Battle {
       }
     }
 
-    // Blitz: break away for free, then charge a second enemy within range of where the first strike landed.
+    // Blitz: break away for free, then charge the next enemy within range of where the last strike landed, as many
+    // times as it has follow-ups (the player picks the first; later ones go for the nearest). Each enemy once.
     if (used.followUp && u.alive) {
-      const first = targets[0];
-      const opp = this.opponentOf(u);
-      if (opp) {
-        this.breakEngagement(u);
-        events.push({ type: 'disengage', source: u.uid, target: opp.uid, reason: 'escaped' });
-      }
-      const next = this.followUpTarget(u, skill, first, aim2);
-      if (next) {
+      const struck: Unit[] = targets.slice(0, 1);
+      for (let n = 0; n < used.followUp && u.alive; n++) {
+        const opp = this.opponentOf(u);
+        if (opp) {
+          this.breakEngagement(u);
+          events.push({ type: 'disengage', source: u.uid, target: opp.uid, reason: 'escaped' });
+        }
+        const next = this.followUpTarget(u, skill, struck, n === 0 ? aim2 : undefined);
+        if (!next) break;
         const short = this.chargeTo(u, skill, next, events);
         const t2 = this.unitAt(next.x, next.y);
-        if (u.alive && t2 && (!short || dist(u, t2) <= 1.5 + EPS)) this.strike(u, skill, used, [t2], events);
+        if (!u.alive || !t2 || (short && dist(u, t2) > 1.5 + EPS)) break;
+        this.strike(u, skill, used, [t2], events);
+        struck.push(t2);
       }
     }
 
@@ -2305,9 +2592,11 @@ export class Battle {
     if (this.isAttack(used) && used.affects !== 'ally') u.statuses = u.statuses.filter((st) => !stealthBefore.includes(st));
     if (!u.alive) u.acted = true;
     // Mana was paid up front (none when switching a toggle off); switching a toggle off doesn't restart its cooldown.
-    events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff || !!skill.cooldownWhenSpent));
+    events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff || !!skill.cooldownWhenSpent, switchingOff));
     // Serial: an extra basic attack from a kill keeps the turn open (for free actions), even after a turn-ending skill.
     if (u.alive && u.acted && u.statuses.some((st) => STATUSES[st.id]?.keepsTurn && st.stacks > 0)) u.acted = false;
+    // Landing in sight (Teleport, Leap, a charge) or stepping out of Stealth alerts calm enemies at once.
+    if (u.team === 'player') events.push(...this.alertOnSight(this.living('player')));
     this.updateSightings();
     return events;
   }
@@ -2375,8 +2664,8 @@ export class Battle {
    * Blitz's second target: the enemy on `aim2` if it can still be reached from where the user stands, else the
    * nearest one that can (never `first`). Null if there's none.
    */
-  private followUpTarget(u: Unit, skill: SkillDef, first: Unit | undefined, aim2?: Point): Point | null {
-    const options = this.followUpTargets(u, skill, first);
+  private followUpTarget(u: Unit, skill: SkillDef, struck: Unit[], aim2?: Point): Point | null {
+    const options = this.followUpTargets(u, skill, struck);
     if (aim2) {
       const pick = options.find((p) => p.x === aim2.x && p.y === aim2.y);
       if (pick) return pick;
@@ -2385,12 +2674,13 @@ export class Battle {
   }
 
   /**
-   * Enemies a follow-up (Blitz) could charge next from `from`: in range, visible, reachable, and not `first`.
+   * Enemies a follow-up (Blitz) could charge next from `from`: in range, visible, reachable, and not already struck.
    * Used for the player's second pick (with `from` = where the first charge lands).
    */
-  followUpTargets(u: Unit, skill: SkillDef, first: Unit | undefined, from: Point = u): Point[] {
+  followUpTargets(u: Unit, skill: SkillDef, struck: Unit | Unit[] | undefined, from: Point = u): Point[] {
     const range = this.skillRange(u, skill);
-    return this.living().filter((t) => t !== first && t.team !== u.team && !this.hiddenFrom(u, t)
+    const done = Array.isArray(struck) ? struck : struck ? [struck] : [];
+    return this.living().filter((t) => !done.includes(t) && t.team !== u.team && !this.hiddenFrom(u, t)
       && withinRange(dist(from, t), range) && this.chargePath(u, t, from, skill) !== null).map((t) => ({ x: t.x, y: t.y }));
   }
 
@@ -2399,9 +2689,9 @@ export class Battle {
    * shields and cleanses, and the target striking back (Tooth for Tooth).
    */
   private strike(u: Unit, skill: SkillDef, used: SkillDef, targets: Unit[], events: BattleEvent[]): void {
-    // Weapon attacks carry on-hit effects (Arcane Weapon): one per swing (Double Strike swings twice), each scaled
-    // by the swing's damage modifier.
-    const swings = this.isWeaponAttack(u, skill) ? this.swingDamages(used) : [];
+    // Weapon attacks carry on-hit effects (Arcane Weapon): one per swing (Double Strike swings twice), each at the
+    // weapon's basic-attack ratio, whatever the skill's own damage.
+    const swings = this.isWeaponAttack(u, skill) ? this.swingDamages(u, used) : [];
     for (const t of targets) {
       // Tooth for Tooth answers its opponent only (engaged before this attack).
       const wasEngaged = t !== u && t.engagedWith === u.uid;
@@ -2453,7 +2743,7 @@ export class Battle {
   }
 
   /**
-   * Flux: from `from` (the unit just hit), jump to the nearest other enemy within the bounce range (one the user's side
+   * Arcane Flux: from `from` (the unit just hit), jump to the nearest other enemy within the bounce range (one the user's side
    * can see, never one already hit). Each jump does `falloff` less of the full damage (80%, 60%...), and it stops
    * before one that would do none (see bounceScales).
    */
@@ -2655,6 +2945,7 @@ export class Battle {
         if (id) {
           u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, SKILLS[id]));
           delete u.cooldowns[id];
+          this.refundUse(u, id);
         }
         events.push({ type: 'toggle', target: u.uid, name: s.name, on: false, reason: 'turn' });
       }
@@ -2693,6 +2984,12 @@ export class Battle {
     if (!id) return;
     u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, SKILLS[id]));
     delete u.cooldowns[id];
+    this.refundUse(u, id);
+  }
+
+  /** A refunded skill gives its use back (limited-use skills). */
+  private refundUse(u: Unit, id: string): void {
+    if (u.used[id]) u.used[id] -= 1;
   }
 
   /** Is this skill a toggle that's on and can be cancelled for a refund (Quick Cast, before it's used)? */
@@ -2709,14 +3006,27 @@ export class Battle {
     return { type: 'toggle', target: u.uid, name: STATUSES[id].name, on: false, ...(reason ? { reason } : {}) };
   }
 
-  /** Each swing's damage modifier of a weapon attack as the unit uses it (see swingModifier): one per swing. */
-  private swingDamages(used: SkillDef): number[] {
-    return used.swingDamage ?? [swingModifier(used.hits)];
+  /**
+   * The weapon ratio (see swingModifier) for each swing of a weapon attack as `u` uses it: one per swing. A skill with
+   * its own hits (Charge, Backstab) swings once at the ratio of the unit's basic attack.
+   */
+  private swingDamages(u: Unit, used: SkillDef): number[] {
+    return used.swingDamage ?? [swingModifier(this.weaponBasic(u, used).hits)];
+  }
+
+  /**
+   * The basic attack a weapon skill swings or takes its enchantment ratio from: a bow's Melee mode for a Melee skill
+   * (Circle Swing, Backstab, Charge), whatever mode is selected; otherwise the basic attack as the unit uses it now.
+   */
+  private weaponBasic(u: Unit, s: SkillDef): SkillDef {
+    const mode = forcedMode(s);
+    const forced = mode ? modeWithTag(this.rawBasic(u), mode) : undefined;
+    return forced ? resolveWeaponSkill(forced, weaponOf(u.character)) : this.basicAttack(u);
   }
 
   /**
    * A weapon attack landed on `t` (one per swing): each active on-hit effect adds its hit, paying its mana.
-   * Without the mana for it, the effect switches off. `mod`: the swing's damage modifier (see swingModifier): it
+   * Without the mana for it, the effect switches off. `mod`: the weapon's basic-attack ratio (see swingModifier): it
    * scales the extra hit, its mana (procCost) and the chance to apply the effect's statuses (at most 100%, before
    * Resist).
    */
@@ -2779,13 +3089,14 @@ export class Battle {
         const at = this.turnStart.get(f.uid);
         if (at) this.lastSeen.enemy.set(f.uid, at);
       }
+      events.push(...this.wakeEnemies());
     } else {
       for (const u of this.living('player')) {
         if (this.isStealthed(u)) this.turnStart.delete(u.uid);
         else this.turnStart.set(u.uid, { x: u.x, y: u.y });
       }
     }
-    // Wind-ups (Brutal Strike) land at the start of their caster's next turn, on whoever stands there, then end.
+    // Wind-ups (Brutalize) land at the start of their caster's next turn, on whoever stands there, then end.
     for (const z of this.zones) {
       if (z.team !== team || !z.def.delayed) continue;
       if (this.unit(z.casterUid).alive) for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, 1));
@@ -2854,8 +3165,29 @@ export class Battle {
       for (const z of this.zonesAt(u)) events.push(...this.zoneHit(z, u, z.def.endTurnHits));
     }
     const next: Team = this.phase === 'player' ? 'enemy' : 'player';
-    if (next === 'player') this.round += 1;
+    if (next === 'player') {
+      events.push(...this.plunder());
+      this.round += 1;
+    }
     return [...events, ...this.beginPhase(next)];
+  }
+
+  /** Is a party member standing in the village (Defense)? Then nothing is plundered. */
+  villageHeld(): boolean {
+    return this.living('player').some((u) => this.village.has(key(u.x, u.y)));
+  }
+
+  /**
+   * End of a round (Defense): with no party member in the village, every raider standing in it carries off
+   * options.plunderPerRaider of it.
+   */
+  private plunder(): BattleEvent[] {
+    if (!this.village.size || this.villageHeld()) return [];
+    const raiders = this.living('enemy').filter((u) => this.village.has(key(u.x, u.y)));
+    if (!raiders.length || this.plundered >= 1) return [];
+    const amount = Math.min(1 - this.plundered, raiders.length * (this.options.plunderPerRaider ?? 0.1));
+    this.plundered += amount;
+    return [{ type: 'plunder', raiders: raiders.map((u) => u.uid), amount, left: 1 - this.plundered }];
   }
 }
 
@@ -2939,22 +3271,100 @@ export function generateEnemies(stage: number, rng: Rng, budget: number, foes?: 
   return out;
 }
 
-/** Deployment spots near the left (player) or right (enemy) edge. */
-export function deploymentTiles(map: BattleMap, team: Team, count: number): Point[] {
-  // The usual three columns at the edge; big encounters spill further in (up to the middle).
-  const half = Math.floor(map.width / 2);
-  const inner = [...Array(Math.max(0, half - 3)).keys()].map((i) => i + 3);
-  const cols = team === 'player' ? [1, 0, 2, ...inner] : [map.width - 2, map.width - 1, map.width - 3, ...inner.map((c) => map.width - 1 - c)];
-  const mid = Math.floor(map.height / 2);
-  // Spread units out: even offsets from the middle row first, then odd ones.
-  const offsets = [...Array(map.height).keys()].map((r) => r - mid);
-  const rows = offsets
+/**
+ * Wandering enemies' starting tiles: spread over the far two-thirds of the map from the party's side, at least 2.5
+ * tiles apart while there's room, picked at random (never on `exclude`).
+ */
+export function wanderTiles(map: BattleMap, count: number, rng: Rng, exclude: Point[] = []): Point[] {
+  const side = teamSide(map, 'player');
+  const deep = depthFrom(map, side);
+  const far: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    if (passable(map, x, y) && depthOf(map, side, { x, y }) >= deep / 3 && !exclude.some((p) => p.x === x && p.y === y)) far.push({ x, y });
+  }
+  return spreadPick(far, count, 2.5, rng);
+}
+
+/**
+ * Wandering groups (Subjugation's patrols, Explore): `count` enemies split round-robin into `groups` groups, each camped loosely around a
+ * spot in the far two-thirds of the map from the party's side, the spots as far apart as there's room for. Returns
+ * each enemy's tile and group (in the same order).
+ */
+export function groupTiles(map: BattleMap, count: number, groups: number, rng: Rng): { at: Point; group: number }[] {
+  const side = teamSide(map, 'player');
+  const deep = depthFrom(map, side);
+  const far: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+    if (passable(map, x, y) && depthOf(map, side, { x, y }) >= deep / 3) far.push({ x, y });
+  }
+  const n = Math.max(1, Math.min(groups, count));
+  const centres = spreadPick(far, n, Math.max(map.width, map.height) / 2.5, rng);
+  const taken = new Set<string>();
+  const out: { at: Point; group: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const group = i % centres.length;
+    const c = centres[group];
+    // The nearest free tile to its group's spot, a little apart from the others while there's room.
+    const free = far.filter((p) => !taken.has(key(p.x, p.y)));
+    const pool = free.length ? free : [];
+    pool.sort((a, b) => dist(a, c) - dist(b, c));
+    const spot = pool.find((p) => out.every((o) => dist(o.at, p) > 1.5)) ?? pool[0];
+    if (!spot) break;
+    taken.add(key(spot.x, spot.y));
+    out.push({ at: spot, group });
+  }
+  return out;
+}
+
+/**
+ * Bundle tiles (Collect Resources): `count` passable tiles at random, at least 5 tiles from `away` (the party's
+ * deployment) and about 3 from each other, relaxed if the map can't fit them.
+ */
+export function bundleTiles(map: BattleMap, count: number, away: Point[], rng: Rng): Point[] {
+  const tiles: Point[] = [];
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (passable(map, x, y)) tiles.push({ x, y });
+  for (const keep of [5, 3, 0]) {
+    const ok = tiles.filter((p) => away.every((a) => dist(p, a) >= keep));
+    if (ok.length >= count) return spreadPick(ok, count, 3, rng);
+  }
+  return spreadPick(tiles, count, 0, rng);
+}
+
+/** `count` tiles from `tiles` in random order, each at least `gap` from those already picked while it can be. */
+function spreadPick(tiles: Point[], count: number, gap: number, rng: Rng): Point[] {
+  const pool = [...tiles];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const out: Point[] = [];
+  for (const g of [gap, gap / 2, 0]) {
+    for (const p of pool) if (out.length < count && !out.includes(p) && out.every((q) => dist(p, q) >= g)) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * Deployment spots along a team's side of the map (see teamSide), or along `side`. The usual three lines of tiles at
+ * the edge; big encounters spill further in (up to the middle). Spots spread out from the middle of the edge.
+ */
+export function deploymentTiles(map: BattleMap, where: Team | Side, count: number): Point[] {
+  const side: Side = where === 'player' || where === 'enemy' ? teamSide(map, where) : where;
+  const deep = depthFrom(map, side);
+  const across = side === 'W' || side === 'E' ? map.height : map.width;
+  const half = Math.floor(deep / 2);
+  const depths = [1, 0, 2, ...[...Array(Math.max(0, half - 3)).keys()].map((i) => i + 3)];
+  const mid = Math.floor(across / 2);
+  // Spread units out: even offsets from the middle first, then odd ones.
+  const offsets = [...Array(across).keys()].map((r) => r - mid);
+  const lanes = offsets
     .sort((a, b) => (Math.abs(a) % 2) - (Math.abs(b) % 2) || Math.abs(a) - Math.abs(b))
     .map((o) => mid + o);
   const out: Point[] = [];
-  for (const x of cols) {
-    for (const y of rows) {
-      if (out.length < count && passable(map, x, y)) out.push({ x, y });
+  for (const d of depths) {
+    for (const l of lanes) {
+      const p = fromSide(map, side, d, l);
+      if (out.length < count && passable(map, p.x, p.y)) out.push(p);
     }
   }
   return out;

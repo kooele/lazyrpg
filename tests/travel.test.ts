@@ -41,6 +41,8 @@ describe('the regional map', () => {
     expect(siteFromTitle('Goblin Raid at the Old Sewers')).toBe('saltings');
     expect(siteFromTitle('Wolves at Thornfield')).toBe('thornfield');
     expect(siteFromTitle("Bandits at Saint Avel's Chapel")).toBe('saintAvel');
+    expect(siteFromTitle('Survey the High Moor')).toBe('merrow');
+    expect(siteFromTitle('Promotion: Gather Herbs at Hollow Creek')).toBe('hollowCreek');
     expect(siteFromTitle('Nowhere')).toBeNull();
   });
 });

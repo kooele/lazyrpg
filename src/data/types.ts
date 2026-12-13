@@ -101,8 +101,11 @@ export interface Gear {
 /** Kinds of equipment (and of the slots a character wears them in). */
 export const GEAR_KINDS = ['weapon', 'armor'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
-/** Kinds of item in the party's stash: equipment, junk (sold at the marketplace) and trophies (turned in at the city gate). */
-export const ITEM_KINDS = [...GEAR_KINDS, 'junk', 'trophy'] as const;
+/**
+ * Kinds of item in the party's stash: equipment, materials (sold at the marketplace), trophies (turned in at the city
+ * gate) and crystals (used on a member for XP).
+ */
+export const ITEM_KINDS = [...GEAR_KINDS, 'material', 'trophy', 'crystal'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
 /** A piece of equipment in the party's stash. */
@@ -114,16 +117,17 @@ export interface GearItem {
 }
 
 /**
- * Loot that isn't equipment: junk (pelts, goblin-made weapons, stolen trinkets...) to sell, or a trophy (an ear, a fang...)
- * to turn in at the city gate. Name and value are fixed when it drops.
+ * Loot that isn't equipment: a material (a pelt, spider silk, a Collect Resources quest's extra herbs...) to sell, a
+ * trophy (an ear, a tusk...) to turn in at the city gate, or a crystal to use on a member for XP. Name and value are
+ * fixed when it drops.
  */
 export interface LootItem {
   id: string;
-  kind: 'junk' | 'trophy';
+  kind: 'material' | 'trophy' | 'crystal';
   name: string;
-  /** Gold it's worth. */
+  /** Gold it's worth (a crystal: the XP it gives). */
   value: number;
-  /** Where it came from: the enemy type ("broken" on broken gear from old saves). */
+  /** Where it came from: the enemy type. */
   source: string;
 }
 
@@ -301,12 +305,14 @@ export interface ZoneDef {
   /** Status stacks moved per hit, only on units that already have that status (Rain: +1 Chilled, -1 Burn). */
   shiftStatus?: { status: string; stacks: number }[];
   endTurnHits: number;
+  /** Hits on every affected unit standing in it when it's placed (Firestorm, Blizzard: 1). */
+  castHits?: number;
   /** Who it affects: everyone ('any', the default) or only the caster's enemies (Rain). */
   affects?: 'any' | 'enemy';
   /** Percent stat changes for affected units standing in it (Rain: -25% P.Atk and M.Atk). */
   statPct?: Partial<Stats>;
   /**
-   * A wind-up (Brutal Strike): harmless to walk through or end a turn on; at the start of the caster's next turn it hits
+   * A wind-up (Brutalize): harmless to walk through or end a turn on; at the start of the caster's next turn it hits
    * every unit it affects standing on it once, then it's gone.
    */
   delayed?: boolean;
@@ -353,6 +359,8 @@ export interface SkillDef {
   los?: LosRule;
   /** Turns the skill is unavailable after use (1 = can't be used next turn; 0 = every turn). */
   cooldown: number;
+  /** Limited use: how many times a unit can use it in one battle (Heal, Emergency Heal). Leave out for no limit. */
+  uses?: number;
   /** Action points it costs (see ApCost). */
   ap: ApCost;
   /** Mana spent on use. */
@@ -367,8 +375,8 @@ export interface SkillDef {
   hits?: DamagePart[];
   /** Heals mAtk x the caster's M.Atk, plus missingHp x the target's missing HP (Emergency Heal). */
   heal?: { mAtk: number; missingHp?: number };
-  /** Shield points: a fraction of the target's max HP and/or of the caster's M.Atk. */
-  shield?: { maxHpPct?: number; mAtk?: number; turns: number };
+  /** Shield points: a fraction of the target's max HP, of its missing HP and/or of the caster's M.Atk. */
+  shield?: { maxHpPct?: number; missingHpPct?: number; mAtk?: number; turns: number };
   applyStatus?: { status: string; turns: number; stacks?: number }[];
   knockback?: number;
   cleanse?: boolean;
@@ -382,13 +390,28 @@ export interface SkillDef {
   charge?: boolean;
   /** Skill-tree skills: the character level needed to learn it (1 = from the start). */
   level: number;
+  /** Skill-tree skills: how many ranks it has (1 + the `ranks` list in skills.json). Each rank costs a skill point. */
+  maxRank: number;
+  /** The skill at rank 2, 3, ... (index 0 = rank 2): `ranks[i]` from skills.json applied over the rank before. */
+  higherRanks?: SkillDef[];
+  /** Skill-tree skills needed first: skill id → rank (a number, or 'max'; see requiredRank in content.ts). */
+  requires?: Record<string, number | 'max'>;
+  /** The skill this upgrade replaces once learned (Double Strike II → Double Strike). Implies requiring it at any rank (rank 1). */
+  upgradeOf?: string;
+  /** Upgrades: fields taken from the skill they replace, at its rank (Blitz uses Charge's rangeScale and hits). */
+  inherits?: string[];
+  /** Upgrades: added to an inherited number (Blitz costs Charge's mana + 20). Each key must be in `inherits`. */
+  inheritBonus?: Record<string, number>;
+  /** Skills sharing a choice name exclude each other: only one of them can be learned. */
+  choice?: string;
   /** Hit with the user's weapon basic attack this many times (in place of `hits`). */
   basicAttack?: number;
   /** For `basicAttack` skills: damage multiplier for each swing in order (Double Strike: [1, 0.5]). Missing = 1. */
   basicAttackDamage?: number[];
   /**
-   * Set by Battle.skillFor on weapon attacks, not in skills.json: each swing's damage modifier, its P.Atk ratio
-   * against a 100% basic attack (Direct Shot 0.8; Double Strike [1, 0.5]). Weapon on-hit effects scale by it.
+   * Set by Battle.skillFor on weapon attacks, not in skills.json: the weapon's basic-attack ratio for each swing, its
+   * P.Atk ratio against a 100% basic attack (Direct Shot 0.8; Double Strike [1, 1], whatever its own damage). Weapon
+   * on-hit effects scale by it.
    */
   swingDamage?: number[];
   /**
@@ -408,8 +431,6 @@ export interface SkillDef {
   modeName?: string;
   /** Range as a multiple of the weapon's range (needs `range` on the weapon). */
   weaponRange?: number;
-  /** For `basicAttack` skills: use the weapon mode with this tag (e.g. 'melee') instead of the current mode. */
-  basicMode?: string;
   /** Cycles the user's weapon to its next mode. */
   switchMode?: boolean;
   /** Switch this status on (paying the skill's mana) or, if it's on, off again (free). */
@@ -424,7 +445,7 @@ export interface SkillDef {
   stealthVision?: number;
   /** Engage skills: may target a unit engaged with someone else, taking over that engagement (Engage). */
   stealEngagement?: boolean;
-  /** After the hit, jump to the nearest other enemy within `range` of the last unit hit; each jump does `falloff` less of the full damage, stopping before one that would do none (Flux). */
+  /** After the hit, jump to the nearest other enemy within `range` of the last unit hit; each jump does `falloff` less of the full damage, stopping before one that would do none (Arcane Flux). */
   bounce?: { range: number; falloff: number };
   /** Passives: extra Movement while Stealthed (Scout). */
   stealthMovement?: number;
@@ -432,8 +453,8 @@ export interface SkillDef {
   manaRegenMissing?: number;
   /** Passives: statuses the unit gets on each kill (turns 0 = the rest of the battle). Never resisted. */
   onKillStatus?: { status: string; turns: number; stacks?: number }[];
-  /** Passives: share of missing Health and mana regained on each kill (Berserk). */
-  onKillRestoreMissing?: number;
+  /** Passives: share of max Health healed on each kill (Bloodlust). */
+  onKillHealPct?: number;
   /** Passives: extra share added to every mana cost the unit pays (Mana Burn: 0.5 = +50%). */
   manaCostPct?: number;
   /** Passives: lasting stat changes as fractions (Mana Burn: +25% M.Atk). */
@@ -452,8 +473,8 @@ export interface SkillDef {
   spreadFire?: number;
   /** After hitting the target, push it this many tiles in a direction the user picks (Sonic Boom). */
   push?: number;
-  /** After the first strike, break away for free and charge a second target within `range` of where you landed (Blitz). */
-  followUp?: boolean;
+  /** After the first strike, break away for free and charge this many more targets, one after another, each within range of where you landed (Blitz). */
+  followUp?: number;
   /** Only on an engaged target (engaged with someone else), from one of the 3 tiles behind it (Backstab). */
   backstab?: boolean;
   /** Extra Physical Penetration % on this skill's hits, combined multiplicatively with the user's own. */
@@ -485,20 +506,33 @@ export type Sex = (typeof SEXES)[number];
 export const SKIN_TONES = ['pale', 'light', 'fair', 'olive', 'lightBrown', 'brown'] as const;
 export type SkinTone = (typeof SKIN_TONES)[number];
 export const HAIR_STYLES = {
-  male: ['crewCut', 'bowlCut', 'permed', 'tied'],
-  female: ['bobCut', 'ponytail', 'crownBraid', 'downWithBangs', 'braided', 'bun'],
+  male: ['crewCut', 'bowlCut', 'permed', 'tied', 'longLoose', 'topknot', 'shaggy', 'sidePart', 'buzzCut', 'spiky'],
+  female: [
+    'bobCut', 'ponytail', 'crownBraid', 'downWithBangs', 'braided', 'bun',
+    'longStraight', 'longWaves', 'curtainBangs', 'twinTails', 'halfUp', 'sideShave', 'wavyLob', 'pixieCut',
+  ],
 } as const;
 export type HairStyle = (typeof HAIR_STYLES)[Sex][number];
 export const HAIR_COLORS = ['black', 'darkBrown', 'brown', 'auburn', 'red', 'blonde', 'ash'] as const;
 export type HairColor = (typeof HAIR_COLORS)[number];
-export const FACE_COUNT = 4;
+export const FACE_COUNT = 8;
+/** Head shapes (src/art/unitArt.js HEAD_SHAPES); each sex has its own take on each. */
+export const FACE_SHAPES = ['normal', 'narrow', 'wide'] as const;
+export type FaceShape = (typeof FACE_SHAPES)[number];
+/** Men's facial hair (src/art/unitArt.js lookModel). */
+export const FACIAL_HAIR = ['none', 'stubble', 'beard', 'moustache'] as const;
+export type FacialHair = (typeof FACIAL_HAIR)[number];
 
 /** A custom look, drawn at runtime by src/art/unitArt.js. */
 export interface Look {
   sex: Sex;
   skin: SkinTone;
-  /** 1-4 (each sex has its own four faces). */
+  /** Expression, 1-8 (src/art/unitArt.js EXPRESSIONS; shared by both sexes, drawn differently for each). */
   face: number;
+  /** Head shape; old saves have none and are drawn 'normal'. */
+  faceShape?: FaceShape;
+  /** Men only; old saves have none and are drawn clean-shaven. */
+  facial?: FacialHair;
   hair: HairStyle;
   hairColor: HairColor;
 }
@@ -574,8 +608,11 @@ export interface EnemyDef {
   weaponSkillUse: 'basic' | 'all';
   /** Unit tags ("evil"): see enemies.json "unitTags". Skills can do more against some (Smite vs Evil). */
   tags: string[];
-  /** The trophy and junk item it drops ("{weapon}" in the junk name = its weapon's name). Required for every type. */
-  drops?: { trophy: string; junk: string };
+  /**
+   * What it drops, by its AI type: wildlife (beast) a material, tribal a trophy, evil a crystal; humans nothing (they
+   * pay only as prisoners). "{weapon}" in a name is its weapon's name.
+   */
+  drops?: { material?: string; trophy?: string; crystal?: string };
 }
 
 /** One way a humanoid enemy type can be equipped. */
@@ -608,7 +645,7 @@ export interface Character {
   /** Equipped armor (missing / null = No Armor). */
   armor?: Gear | null;
   /**
-   * A companion's own gear they took off for a piece from the party's stash: it stays in their own pack (the party
+   * A contract member's own gear they took off for a piece from the party's stash: it stays in their own pack (the party
    * can't take it), and they put it back on when they leave.
    */
   ownGear?: { weapon?: Gear; armor?: Gear };
@@ -658,22 +695,14 @@ export type AdventurerRank = 'S' | Rank;
 
 /**
  * main      – the player's own character: permanent, can't be dismissed.
- * mercenary – (older saves only: hiring them is off for now) hired for the next quest only: paid the larger of a fixed fee (up front) and a % of the reward (topped up after a win).
- * companion – permanent member under a negotiated contract (weekly pay, loot cut, term; food & lodging always included).
+ * contract – permanent member under a negotiated contract (weekly pay, loot cut, term; food & lodging always included).
  *             The UI calls them contract members.
  * slave     – permanent member bought at the market or registered from a prisoner: no pay, but needs food & lodging.
  */
 export type Contract =
   | { type: 'main' }
   | {
-    type: 'mercenary';
-    /** Gold paid up front when hired. */
-    fee: number;
-    /** % of the quest reward. After a win they take whatever their cut is worth beyond the fee. */
-    cutPct: number;
-  }
-  | {
-    type: 'companion';
+    type: 'contract';
     /** Gold paid every 7th day. */
     basePay: number;
     /** % of each quest reward. */
@@ -700,8 +729,8 @@ export type Contract =
     obedience: number;
   };
 
-/** Terms of a companion contract while negotiating. */
-export interface CompanionTerms {
+/** Terms of a contract while negotiating. */
+export interface ContractTerms {
   basePay: number;
   lootPct: number;
   termWeeks: number;
@@ -742,8 +771,38 @@ export interface FreeAdventurer {
   refusedUntil: number;
 }
 
+/** What a quest asks of the party (see src/game/objective.ts). More types are coming (docs/plans/v0.3-quest-types.md). */
+export type QuestType = 'subjugation' | 'collect' | 'explore' | 'assault' | 'defense';
+export const QUEST_TYPES: readonly QuestType[] = ['subjugation', 'collect', 'explore', 'assault', 'defense'];
+
+/**
+ * How a quest went, for the report at the city gate (GameState.questReport). Gold, renown and the full amounts are
+ * the party's whole reward (before members' cuts).
+ */
+export interface QuestReport {
+  title: string;
+  rank: Rank;
+  type: QuestType;
+  /** How the battle ended: the enemy driven off, the party got out, or it fell. */
+  ending: 'victory' | 'left' | 'defeat';
+  /** 0-1: how much of the quest was done. */
+  completion: number;
+  /** 0-1: the share of the reward it earned (completion / the type's fullAt, at most 1). */
+  share: number;
+  success: boolean;
+  gold: number;
+  fullGold: number;
+  /** Renown gained (negative: lost, deaths included). */
+  renown: number;
+  fullRenown: number;
+  /** The quest's whole report, line by line (injuries, XP, loot, the way home). */
+  lines: string[];
+}
+
 export interface Quest {
   id: string;
+  /** What it asks of the party (objective.ts). */
+  type: QuestType;
   title: string;
   rank: Rank;
   /** Enemy strength (the battle stage: enemy types and levels). */
@@ -763,6 +822,8 @@ export interface Quest {
   foes?: string[];
   /** Size of the enemy group in threat points (enemies.json threat per unit), rolled from its rank's count range. */
   count: number;
+  /** Collect Resources: the resource it asks for (questTypes.collect.resources in guild.json). */
+  resource?: string;
 }
 
 export interface NewsItem {
@@ -783,6 +844,8 @@ export interface Offer {
   price: number;
   /** Slaves for sale: their Obedience (0-100), kept when bought. Prisoners have none: they count as 0. */
   obedience?: number;
+  /** Prisoners: their wanted level (1-5, enemies.json loot.wanted), which sets the bounty and whether they may be enslaved. */
+  wanted?: number;
 }
 
 export interface MarketState {
@@ -820,8 +883,25 @@ export interface Travel {
   fought?: boolean;
 }
 
+export type GameSpeed = 'normal' | 'slow' | 'verySlow';
+export type LayerDifficulty = 'normal' | 'hard' | 'veryHard';
+export const GAME_SPEEDS = ['normal', 'slow', 'verySlow'] as const;
+export const LAYER_DIFFICULTIES = ['normal', 'hard', 'veryHard'] as const;
+
+/** A campaign's difficulty (src/game/campaign.ts): chosen when it starts, kept in its save. */
+export interface CampaignSettings {
+  /** Game Speed: XP and renown gained. */
+  speed: GameSpeed;
+  /** Strategy Layer: gold earned. */
+  strategy: LayerDifficulty;
+  /** Tactical Layer: enemy strength. */
+  tactics: LayerDifficulty;
+}
+
 export interface GameState {
   progress: Progress;
+  /** Difficulty, fixed for the campaign (missing in older saves = all Normal). */
+  campaign: CampaignSettings;
   /** Day 1 is the first day in Arch City. */
   day: number;
   gold: number;
@@ -830,7 +910,7 @@ export interface GameState {
   rank: Rank;
   /** The player's main character (permanent). */
   mainId: string;
-  /** Everyone in the party: main character, companions, slaves and hired mercenaries. */
+  /** Everyone in the party: main character, contract members and slaves. */
   party: Character[];
   /** Ids of the members who go on the next quest (at most MAX_PARTY_SIZE). */
   lineup: string[];
@@ -847,6 +927,8 @@ export interface GameState {
   marketplace: Item[];
   /** Gear ordered from the Smithy, in queue order (the first few are being worked on). */
   smithyOrders: SmithyOrder[];
+  /** How the last quest went, shown at the city gate when the party gets back (cleared once seen). */
+  questReport?: QuestReport;
   /** The quest the party has accepted and not yet fought. */
   quest: Quest | null;
   /** Day the party last came back from a quest, and who went. */
@@ -856,8 +938,8 @@ export interface GameState {
   schedule: Record<string, 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace'>;
   /** Food quality for each member the party feeds (by character id; missing = food.default in guild.json). */
   food: Record<string, 'poor' | 'common' | 'fine' | 'luxury'>;
-  /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): the stables ('outside'), an inn tier or an owned residence. */
-  lodging: Record<string, 'outside' | 'standard' | 'highEnd' | 'luxury' | 'outer' | 'middle' | 'inner'>;
+  /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): the stables, an inn tier or an owned residence. */
+  lodging: Record<string, 'stables' | 'standard' | 'highEnd' | 'luxury' | 'outer' | 'middle' | 'inner'>;
   /** A church blessing on the next quest: +this % to every battle stat of everyone who goes (0 or missing = none). */
   blessing?: number;
   /** Day each member was last healed at a church (by character id): they can't be healed again for churches.healCooldownDays. */
@@ -870,7 +952,7 @@ export interface GameState {
   residences: ('outer' | 'middle' | 'inner')[];
   /**
    * What the party ran up on the road during a multi-day quest, settled at the next End Day: food and lodging, and the
-   * wages (companions) and property tax (slaves) of any payday that fell on the trip, by character id.
+   * wages (contract members) and property tax (slaves) of any payday that fell on the trip, by character id.
    */
   tab?: QuestTab;
   /** The hour of the day (6 = dawn, when every day starts; 20 = dusk, when travel stops). Missing = dawn. */

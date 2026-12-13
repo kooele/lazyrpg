@@ -5,7 +5,7 @@ import { nextSort, questEnemyName, sortPeople, sortQuests } from '../src/game/so
 import { dangerRating } from '../src/game/board';
 
 const quest = (id: string, over: Partial<Quest>): Quest => ({
-  id, title: id, rank: 'D', stage: 1, reward: 50, renown: 5, days: 1, expires: 10, description: '', foes: ['bandit'], count: 3, ...over,
+  id, type: 'subjugation', title: id, rank: 'D', stage: 1, reward: 50, renown: 5, days: 1, expires: 10, description: '', foes: ['bandit'], count: 3, ...over,
 });
 
 describe('quest board sorting', () => {

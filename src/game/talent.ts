@@ -1,5 +1,5 @@
 // Talent: a grade from F to S per growing stat that sets how fast it grows with level.
-// Rolled when an Adventurer is created; C (100%) for anyone without one (enemies, old saves).
+// Rolled when an Adventurer is created; C (100%) for anyone without one (enemies).
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { STAT_KEYS, TALENT_GRADES, type Character, type StatKey, type Talent, type Talents } from '../data/types';
 import type { Rng } from './character';
@@ -50,8 +50,9 @@ export function overallTalent(c: Pick<Character, 'talents'>, cfg: StatConfig = S
 }
 
 /**
- * The overall talent with a + or - for a more precise reading: each grade's band (halfway to the next grade either
- * side) is split in thirds, so an average just above a grade reads "C+" and just below the next one "B-".
+ * The overall talent with a + or - for a more precise reading. A grade's band reaches halfway to the next grade
+ * either side; its middle half is the plain grade and the outer quarters get + or -. With growth rates 20% apart,
+ * C is 95% to 105%, C+ above that up to 110%, B- from 110% to 115% and B 115% to 125%.
  * S can't go above S (+) and F can't go below F (-), since no stat grows faster or slower than those.
  */
 export function overallTalentLabel(c: Pick<Character, 'talents'>, cfg: StatConfig = STAT_CONFIG): string {
@@ -62,11 +63,7 @@ export function overallTalentLabel(c: Pick<Character, 'talents'>, cfg: StatConfi
   const next = diff > 0 ? TALENT_GRADES[i + 1] : TALENT_GRADES[i - 1];
   if (!next || Math.abs(diff) < 1e-9) return g;
   const gap = Math.abs(growthRate(next, cfg) - growthRate(g, cfg));
-  if (Math.abs(diff) < gap / 6 - 1e-9) return g;
+  if (Math.abs(diff) <= gap / 4 + 1e-9) return g;
   return `${g}${diff > 0 ? '+' : '-'}`;
 }
 
-/** Text color for a grade. */
-export const TALENT_COLORS: Record<Talent, string> = {
-  S: '#ff9f43', A: '#e0b44c', B: '#6fdc8c', C: '#f4ecd8', D: '#9aa3bd', F: '#ff6b6b',
-};

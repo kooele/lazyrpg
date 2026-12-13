@@ -1,15 +1,28 @@
 // Types for unitArt.js (plain JS so tools/generate-art.mjs can import it without a build step).
 export interface FaceSpec {
-  eyes: 'dot' | 'round' | 'narrow' | 'sleepy';
-  brows: 'soft' | 'heavy' | 'angled' | 'arched';
-  mouth: 'smile' | 'flat' | 'grin' | 'small';
-  lashes?: boolean;
+  name: string;
+  eyes: string;
+  brows: string;
+  mouth: string;
+  nose?: string;
+  facial?: string;
+  lashes?: number;
+  liner?: boolean;
   freckles?: boolean;
-  mole?: boolean;
+  mole?: boolean | 'lip';
   blush?: number;
-  beard?: boolean;
-  stubble?: boolean;
+  cheekbones?: boolean;
+  lines?: boolean;
+  dimples?: boolean;
+  chinCleft?: boolean;
+  scarEye?: boolean;
+  noseScar?: boolean;
+  bandage?: boolean;
 }
+export interface HeadShape { w: number; pts: [number, number][]; chin: number }
+export const HEAD_SHAPES: { male: Record<string, HeadShape>; female: Record<string, HeadShape> };
+export const FACE_SHAPES: string[];
+export const FACIAL_HAIR: string[];
 export type ArtModel = Record<string, unknown>;
 export const MODELS: Record<string, ArtModel>;
 export const BANDITS: Record<string, ArtModel>;
@@ -22,7 +35,7 @@ export const HAIR_COLORS: Record<string, string>;
 export const FACES: { male: FaceSpec[]; female: FaceSpec[] };
 export const HAIR_ART: Record<string, string>;
 export function lookModel(
-  look: { sex: string; skin: string; face: number; hair: string; hairColor: string },
+  look: { sex: string; skin: string; face: number; faceShape?: string; facial?: string; hair: string; hairColor: string },
   clothColor: string,
   weapon: string,
   armorOutfit?: string,

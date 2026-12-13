@@ -1,14 +1,17 @@
 import Phaser from 'phaser';
+import { incomeFor } from '../game/campaign';
+import { OBJECTIVES } from '../game/objective';
 import { GUILD, INN_TIERS } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
 import type { Character } from '../data/types';
-import { buyDrinks, departBlock, drinkers, drinksCost, drinksSkipped, endDay, foodCost, forecastNight, lineupMembers, lodgingCost, prisonersAtGate, registerPrisoner, turnInPrisoner, tabLabel, tabParts, TAB_NAMES, type NightForecast } from '../game/city';
+import { buyDrinks, departBlock, drinkers, drinksCost, drinksSkipped, endDay, foodCost, forecastNight, lineupMembers, lodgingCost, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted, tabLabel, tabParts, TAB_NAMES, type NightForecast } from '../game/city';
+import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
 import { isBonded, relationshipOf, registrationFee, slaveTax } from '../game/contracts';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
+import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, usingTouch, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
 import { clock, hourOf, setOut } from '../game/travel';
@@ -38,7 +41,7 @@ const PLACES: Record<District, Place[]> = {
   outer: [
     { name: 'Adventurer Guild', blurb: 'Quest board, sign adventurers to contracts, the party leaderboard.', at: [350, 628], scene: 'Guild' },
     { name: 'Docks', blurb: 'Ships from across the sea.', at: [1360, 660] },
-    { name: 'Marketplace', blurb: 'Your stall: put junk and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
+    { name: 'Marketplace', blurb: 'Your stall: put materials and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
     { name: 'Slave Market', blurb: 'Buy slaves, or sell your own.', at: [1160, 613], scene: 'Market' },
     { name: 'Slums', blurb: 'The poorest quarter, crowded against the outer wall.', at: [470, 765] },
     { name: 'Customs Office', blurb: 'Duties on everything that comes through the harbour.', at: [1335, 525] },
@@ -132,8 +135,8 @@ export class CityScene extends Phaser.Scene {
 
     const places = PLACES[this.district];
     for (const p of places) this.pin(p, ...toMap(...p.at));
-    this.tip = text(this, MX + 8, MY + MH - 30, 'Click a location.', {
-      fontSize: '13px', color: COLORS.text, backgroundColor: '#000000b0', padding: { x: 8, y: 4 }, wordWrap: { width: MW - 40 },
+    this.tip = text(this, MX + 8, MY + MH - 30, usingTouch() ? 'Tap a location.' : 'Click a location.', {
+      fontSize: '13px', color: '#f4ecd8', backgroundColor: '#000000b0', padding: { x: 8, y: 4 }, wordWrap: { width: MW - 40 },
     }).setDepth(10);
 
     // Every location in the district as a button too (greyed out until it opens).
@@ -150,11 +153,11 @@ export class CityScene extends Phaser.Scene {
       const q = state.quest;
       rankBadge(this, RX + 12, 106, q.rank, 24);
       text(this, RX + 44, 106, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
-      text(this, RX + 12, 150, `${q.reward} Gold · ${q.days} Day${q.days > 1 ? 's' : ''} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
+      text(this, RX + 12, 150, `${incomeFor(state, q.reward)} Gold · ${q.days} Day${q.days > 1 ? 's' : ''} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
       text(this, RX + 12, 170, `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
       const block = departBlock(state);
       button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {
-        fill: 0x4a2a22, fontSize: 14, enabled: !block,
+        fill: COLORS.fillDanger, fontSize: 14, enabled: !block,
       });
     } else {
       const done = state.lastQuestDay === state.day;
@@ -164,7 +167,7 @@ export class CityScene extends Phaser.Scene {
 
     panel(this, RX, 246, RW, HEIGHT - 262);
     text(this, RX + 12, 254, 'Recent Events', { fontSize: '13px', color: COLORS.dim });
-    const list = new ScrollList(this, RX + 10, 276, RW - 16, HEIGHT - 300, 6);
+    const list = new ScrollList(this, RX + 10, 276, RW - 16, HEIGHT - 300, 6, 'events');
     const entries = [...state.log].reverse();
     list.setItems(entries.map((n) => {
       const t = text(this, 0, 0, `Day ${n.day}: ${n.text}`, { fontSize: '12px', wordWrap: { width: RW - 30 }, lineSpacing: 1 });
@@ -174,21 +177,66 @@ export class CityScene extends Phaser.Scene {
     // ---- bottom ---------------------------------------------------------------------------------
     // Bottom edge level with the right panels' (HEIGHT - 16).
     button(this, LX, HEIGHT - 60, half, 44, 'Manage Party', () => this.scene.start('Party'), { fontSize: 16 });
-    button(this, LX + half + GAP, HEIGHT - 60, half, 44, `End Day (${forecastNight(requireState()).total} gold)`, () => this.endDay(), { fontSize: 16, fill: 0x2a3348 });
+    button(this, LX + half + GAP, HEIGHT - 60, half, 44, `End Day (${forecastNight(requireState()).total} gold)`, () => this.endDay(), { fontSize: 16, fill: COLORS.fillCool });
 
+    // Back from a quest: its report first, then drinks, prisoners and trophies at the gate.
     const drinks = this.arrived && drinkers(state).length > 0;
-    if (prisonersAtGate(state) || trophies(state).length || drinks) this.gate(drinks);
+    if (state.questReport) this.questReport();
+    else if (prisonersAtGate(state) || trophies(state).length || drinks) this.gate(drinks);
+  }
+
+  /**
+   * The quest report at the city gate, when the party gets back: how much was done, what it earned of the full reward,
+   * and the whole report. Continue clears it (then the gate asks about prisoners and trophies, if any).
+   */
+  private questReport(): void {
+    const state = requireState();
+    const r = state.questReport!;
+    const obj = OBJECTIVES[r.type];
+    const layer = this.add.container(0, 0).setDepth(1000);
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
+    const X = WIDTH / 2 - 330;
+    layer.add(panel(this, X, 40, 660, HEIGHT - 80));
+    layer.add(text(this, WIDTH / 2, 54, `Quest Report: ${r.title}`, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: 620 }, align: 'center' }).setOrigin(0.5, 0));
+    const pct = (x: number) => `${Math.round(x * 100)}%`;
+    layer.add(text(this, X + 20, 92, `${obj.name} · ${r.rank} Rank`, { fontSize: '13px', color: COLORS.dim }));
+    layer.add(text(this, X + 640, 92, `Result: ${r.success ? 'Success' : 'Failed'}`, { fontSize: '15px', color: r.success ? COLORS.good : COLORS.bad }).setOrigin(1, 0));
+    // Completion bar, with marks at the fail line and where it pays in full.
+    const bx = X + 20;
+    const by = 140;
+    const bw = 620;
+    layer.add(text(this, bx, 116, `Completion: ${pct(r.completion)}`, { fontSize: '15px' }));
+    layer.add(text(this, bx + bw, 118, `(${pct(GUILD.questTypes.failBelow * obj.fullAt)} to pass, ${pct(obj.fullAt)} pays in full)`, { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
+    const bar = this.add.graphics();
+    bar.fillStyle(COLORS.panelLight, 1).fillRect(bx, by, bw, 14);
+    bar.fillStyle(hex(r.success ? COLORS.good : COLORS.bad), 1).fillRect(bx, by, bw * r.completion, 14);
+    for (const mark of [GUILD.questTypes.failBelow * obj.fullAt, obj.fullAt]) bar.fillStyle(hex(COLORS.text), 1).fillRect(bx + bw * mark - 1, by - 3, 2, 20);
+    layer.add(bar);
+    const renown = Math.round(r.renown);
+    layer.add(text(this, bx, 164, `Reward: ${r.gold} of ${r.fullGold} Gold    Renown: ${renown >= 0 ? '+' : ''}${renown} (of ${Math.round(r.fullRenown)})`, { fontSize: '15px', color: COLORS.gold }));
+    const list = new ScrollList(this, X + 14, 194, 632, HEIGHT - 306, 4);
+    list.root.setDepth(1001);
+    list.setItems(r.lines.map((line) => {
+      const t = text(this, 0, 0, line, { fontSize: '13px', wordWrap: { width: 610 }, lineSpacing: 2 });
+      return { obj: this.add.container(0, 0, [t]), height: t.height };
+    }), 'top');
+    layer.add(button(this, WIDTH / 2 - 100, HEIGHT - 94, 200, 40, 'Continue', () => {
+      delete state.questReport;
+      markDirty();
+      this.render();
+    }, { fontSize: 15 }));
   }
 
   /**
    * The city gate: prisoners brought back from a quest must each be registered before the party goes on,
-   * turned in for the bounty or registered as the party's slave for a fee (its market value minus its bounty). The party never keeps prisoners.
+   * turned in for the bounty or (wanted level loot.wanted.slaveFrom and up) registered as the party's slave for a fee
+   * (its market value minus its bounty). The party never keeps prisoners.
    */
   private gate(drinks: boolean): void {
     const state = requireState();
     const full = state.party.length >= GUILD.maxRoster;
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.7).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     const X = WIDTH / 2 - 330;
     const hasPrisoners = state.prisoners.length > 0;
     const loot = trophies(state);
@@ -207,7 +255,7 @@ export class CityScene extends Phaser.Scene {
         }, { fontSize: 14 }));
         y += 50;
       }
-      box.setSize(660, y - 160);
+      resizePanel(box, 660, y - 160);
       return;
     }
     layer.add(panel(this, X, 40, 660, HEIGHT - 80));
@@ -215,10 +263,12 @@ export class CityScene extends Phaser.Scene {
     // Drinks and trophies first, then the prisoners below.
     let dy = drinks ? this.drinksBlock(layer, X + 20, 88) + 8 : 0;
     if (loot.length) dy += this.trophyBlock(layer, X + 20, 88 + dy);
-    layer.add(text(this, X + 20, 88 + dy, `The guards won't let prisoners into ${GUILD.city} unregistered. Turn each one in for the bounty, or register them as your slave: the fee is their market value minus the bounty, and slaves are taxed weekly.${full ? ` Your party is full (${GUILD.maxRoster}), so you can only turn them in.` : ''}  Gold: ${state.gold}.`, {
+    const intro = text(this, X + 20, 88 + dy, `The guards won't let prisoners into ${GUILD.city} unregistered. Turn each one in for the bounty (the higher their wanted level, the more it pays), or, from wanted level ${LOOT.wanted.slaveFrom}, register them as your slave: the fee is their market value minus the bounty, and slaves are taxed weekly. Those you turn in from wanted level ${LOOT.wanted.slaveFrom} are sold at the slave market.${full ? ` Your party is full (${GUILD.maxRoster}), so you can only turn them in.` : ''}  Gold: ${state.gold}.`, {
       fontSize: '13px', wordWrap: { width: 620 }, lineSpacing: 2,
-    }));
-    const list = new ScrollList(this, X + 14, 140 + dy, 632, HEIGHT - 252 - dy, 4);
+    });
+    layer.add(intro);
+    dy += Math.max(0, intro.height - 44);
+    const list = new ScrollList(this, X + 14, 140 + dy, 632, HEIGHT - 252 - dy, 4, 'prisoners');
     list.root.setDepth(1001);
     list.setItems(state.prisoners.map((o) => {
       const c = o.character;
@@ -228,15 +278,19 @@ export class CityScene extends Phaser.Scene {
       const name = text(this, 64, 6, c.name, { fontSize: '16px' });
       row.add(name);
       row.add(talentTag(this, 64 + name.width + 12, 9, c, { fontSize: 12, detail: false }));
-      row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}`, { fontSize: '13px', color: COLORS.gold }));
+      row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)} · Wanted Level ${prisonerWanted(o)}`, { fontSize: '13px', color: COLORS.gold }));
       row.add(talentTag(this, 64, 48, c, { fontSize: 11, overall: false, sep: '   ' }));
-      row.add(button(this, 360, 22, 120, 36, `Bounty: ${o.price}g`, () => {
+      row.add(button(this, 360, 22, 120, 36, `Bounty: ${incomeFor(state, o.price)}g`, () => {
         const gold = turnInPrisoner(state, c.id);
         markDirty();
         this.render();
         toast(this, `${c.name} is taken away. Bounty: ${gold} gold.`);
       }, { fontSize: 13 }));
       const fee = registrationFee(o);
+      if (!canEnslave(o)) {
+        row.add(button(this, 488, 22, 120, 36, `Slave: Wanted\nLevel ${LOOT.wanted.slaveFrom}+ Only`, () => {}, { fontSize: 12, enabled: false }));
+        return { obj: row, height: 80 };
+      }
       row.add(button(this, 488, 22, 120, 36, `Slave: ${fee}g\n(tax ${slaveTax(c)}g/wk)`, () => {
         const err = registerPrisoner(state, c.id);
         if (err) return toast(this, err, COLORS.bad);
@@ -246,7 +300,7 @@ export class CityScene extends Phaser.Scene {
       }, { fontSize: 12, enabled: !full && state.gold >= fee }));
       return { obj: row, height: 80 };
     }), 'top');
-    const total = state.prisoners.reduce((sum, o) => sum + o.price, 0);
+    const total = state.prisoners.reduce((sum, o) => sum + incomeFor(state, o.price), 0);
     layer.add(button(this, WIDTH / 2 - 140, HEIGHT - 94, 280, 40, `Turn Them All In: ${total} Gold`, () => {
       const names = state.prisoners.map((o) => o.character.id);
       let gold = 0;
@@ -276,7 +330,7 @@ export class CityScene extends Phaser.Scene {
         markDirty();
         this.render();
         toast(this, `A round at ${inn.name}: Morale +${inn.drinksMorale} for ${who.map((c) => c.name).join(', ')}.`);
-      }, { fontSize: 12, enabled: state.gold >= cost, fill: 0x3a2c1c }));
+      }, { fontSize: 12, enabled: state.gold >= cost, fill: COLORS.fillAmber }));
     });
     return t.height + 52;
   }
@@ -285,7 +339,7 @@ export class CityScene extends Phaser.Scene {
   private trophyBlock(layer: Phaser.GameObjects.Container, x: number, y: number): number {
     const state = requireState();
     const loot = trophies(state);
-    const total = loot.reduce((sum, t) => sum + t.value, 0);
+    const total = incomeFor(state, loot.reduce((sum, t) => sum + t.value, 0));
     const list = stacks(loot).map((s) => `${itemName(s.item)}${s.count > 1 ? ` ×${s.count}` : ''}`).join(', ');
     const t = text(this, x, y, `The city pays for proof of what you killed. Trophies: ${list}.`, { fontSize: '13px', wordWrap: { width: 440 }, lineSpacing: 2 });
     layer.add(t);
@@ -294,21 +348,22 @@ export class CityScene extends Phaser.Scene {
       markDirty();
       this.render();
       toast(this, `Trophies turned in: ${gold} gold.`);
-    }, { fontSize: 13, fill: 0x2c4a2f }));
+    }, { fontSize: 13, fill: COLORS.fillGo }));
     return Math.max(48, t.height + 12);
   }
 
-  /** The ☰ menu under the header's menu button: save, load, the guide, settings, or back to the title screen. Click outside to close. */
+  /** The ☰ menu under the header's menu button: save, load, the campaign's difficulty, the guide, settings, or back to the title screen. Click outside to close. */
   private menu(): void {
     const items: [string, () => void][] = [
       ['Save Game', () => this.scene.start('SaveLoad', { mode: 'save', returnTo: 'City' })],
       ['Load Game', () => this.scene.start('SaveLoad', { mode: 'load', returnTo: 'City' })],
+      ['Campaign', () => this.scene.start('Campaign', { mode: 'view' })],
       ['Guide', () => this.scene.start('Glossary', { returnTo: 'City' })],
       ['Settings', () => this.scene.start('Settings', { returnTo: 'City' })],
       ['Main Menu', () => this.scene.start('MainMenu')],
     ];
     const layer = this.add.container(0, 0).setDepth(900);
-    const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.35).setOrigin(0).setInteractive();
+    const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha * 0.6).setOrigin(0).setInteractive();
     shade.on('pointerup', () => layer.destroy());
     layer.add([shade, panel(this, 12, 58, 200, items.length * 44 + 12)]);
     items.forEach(([label, go], i) => layer.add(button(this, 18, 64 + i * 44, 188, 38, label, () => {
@@ -331,7 +386,7 @@ export class CityScene extends Phaser.Scene {
     const state = requireState();
     const short = f.shortfall > 0;
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.7).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     const W = 560;
     const X = WIDTH / 2 - W / 2;
     const tabs = tabParts(state);
@@ -348,29 +403,29 @@ export class CityScene extends Phaser.Scene {
     const effects: string[] = [];
     if (f.unfed) effects.push(`• No food or lodging: your gold goes to 0 and everyone you house loses 5 relationship.`);
     for (const u of f.unpaid) {
-      effects.push(`• ${u.name} goes unpaid (${u.due} gold): relationship ${GUILD.companion.relationshipUnpaid}${u.quits ? `, and they will quit${u.renown >= 1 ? ` (renown -${Math.round(u.renown)})` : ''}` : ''}.`);
+      effects.push(`• ${u.name} goes unpaid (${u.due} gold): relationship ${GUILD.contract.relationshipUnpaid}${u.quits ? `, and they will quit${u.renown >= 1 ? ` (renown -${Math.round(u.renown)})` : ''}` : ''}.`);
     }
     for (const s of f.seized) effects.push(`• The city seizes ${s.name} for the slave market (tax ${s.tax} gold).`);
     for (const u of f.unpaidFinal) effects.push(`• ${u.name} leaves without their final wages (${u.owed} gold)${u.renown >= 1 ? `: renown -${Math.round(u.renown)}` : ''}.`);
     const wrap = { wordWrap: { width: W - 48 } };
-    // Back from a quest and no round of drinks yet: the chance passes at End Day.
-    if (drinksSkipped(state)) {
-      const who = drinkers(state).map((c) => c.name).join(', ');
-      lines.push(`No round of drinks yet after today's quest: ${who} will miss the Morale boost (visit an inn first).`);
-    }
     const body = text(this, X + 24, 0, lines.join('\n'), { fontSize: '14px', lineSpacing: 3, ...wrap });
+    // Back from a quest and no round of drinks yet: the chance passes at End Day (in red, so it isn't missed).
+    const who = drinksSkipped(state) ? drinkers(state).map((c) => c.name).join(', ') : '';
+    const drinks = who ? text(this, X + 24, 0, `No round of drinks yet after today's quest: ${who} will miss the Morale boost (visit an inn first).`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
     const warn = short ? text(this, X + 24, 0, `If you end the day now:\n${effects.join('\n')}`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
     const hint = text(this, X + 24, 0, short
       ? 'In Manage Party you can move members to cheaper lodging or sell slaves to raise gold.'
       : 'Set where each member lodges in Manage Party.', { fontSize: '13px', color: COLORS.dim, ...wrap });
-    const H = 60 + body.height + 14 + (warn ? warn.height + 14 : 0) + hint.height + 20 + 46 + 20;
+    const H = 60 + body.height + 14 + (drinks ? drinks.height + 14 : 0) + (warn ? warn.height + 14 : 0) + hint.height + 20 + 46 + 20;
     const Y = Math.max(20, HEIGHT / 2 - H / 2);
     layer.add(panel(this, X, Y, W, H));
     layer.add(text(this, WIDTH / 2, Y + 16, short ? 'You can\'t pay everything that\'s due' : 'End the day?', { fontSize: '20px', color: COLORS.gold }).setOrigin(0.5, 0));
     body.setY(Y + 60);
-    if (warn) warn.setY(body.y + body.height + 14);
-    hint.setY((warn ?? body).y + (warn ?? body).height + 14);
-    layer.add([body, ...(warn ? [warn] : []), hint]);
+    if (drinks) drinks.setY(body.y + body.height + 14);
+    const above = drinks ?? body;
+    if (warn) warn.setY(above.y + above.height + 14);
+    hint.setY((warn ?? above).y + (warn ?? above).height + 14);
+    layer.add([body, ...(drinks ? [drinks] : []), ...(warn ? [warn] : []), hint]);
     const by = Y + H - 66;
     const bw = (W - 48 - 24) / 3;
     layer.add(button(this, X + 24, by, bw, 46, 'Manage Party', () => this.scene.start('Party'), { fontSize: 15 }));
@@ -378,12 +433,12 @@ export class CityScene extends Phaser.Scene {
     layer.add(button(this, X + 24 + (bw + 12) * 2, by, bw, 46, short ? 'End Day Anyway' : 'End Day', () => {
       layer.destroy();
       this.runEndDay();
-    }, { fontSize: 15, fill: short ? 0x4a2a22 : 0x2a3348 }));
+    }, { fontSize: 15, fill: short ? COLORS.fillDanger : COLORS.fillCool }));
   }
 
   private runEndDay(): void {
     const state = requireState();
-    // Before the night: gold, everyone's Morale and companions' and slaves' relationship, for the summary.
+    // Before the night: gold, everyone's Morale and contract members' and slaves' relationship, for the summary.
     const gold = state.gold;
     const before = state.party.map((c) => ({ id: c.id, name: c.name, morale: moraleOf(c), rel: isBonded(c) ? relationshipOf(c) : undefined }));
     const msgs = endDay(state, Math.random);
@@ -393,13 +448,13 @@ export class CityScene extends Phaser.Scene {
   }
 
   /**
-   * The summary after End Day: gold spent or earned, each member's Morale and each companion's and slave's
+   * The summary after End Day: gold spent or earned, each member's Morale and each contract member's and slave's
    * relationship change over the night (or that they left), and everything that happened.
    */
   private daySummary(gold: number, before: { id: string; name: string; morale: number; rel?: number }[], msgs: string[]): void {
     const state = requireState();
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.7).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     const W = 600;
     const X = WIDTH / 2 - W / 2;
     layer.add(panel(this, X, 40, W, HEIGHT - 80));
@@ -425,7 +480,7 @@ export class CityScene extends Phaser.Scene {
       if (now) change(b.name, b.morale, moraleOf(now));
       else add(`  ${b.name}: Left the Party`, { color: COLORS.bad });
     }
-    // Relationship: one line per companion and slave.
+    // Relationship: one line per contract member and slave.
     const bonds = before.filter((b) => b.rel !== undefined);
     if (bonds.length) {
       add('Relationships', { fontSize: '15px', color: COLORS.gold });
@@ -459,8 +514,10 @@ export class CityScene extends Phaser.Scene {
     const look = (hover: boolean) => {
       const key = `city-pin-${open ? 'open' : 'closed'}-${hover ? 'hover' : 'idle'}`;
       const g = this.make.graphics({}, false);
+      // A brass stud: the same in both themes, so the texture needn't follow the theme.
       g.fillStyle(0x000000, 0.4).fillCircle(1, 2, 9);
-      g.fillStyle(open ? (hover ? 0xffd77a : COLORS.accent) : (hover ? 0xb0b6c8 : 0x7a8296), 1).fillCircle(0, 0, 8);
+      g.fillStyle(open ? (hover ? 0xffd77a : 0xd9a43c) : (hover ? 0xb0b6c8 : 0x7a8296), 1).fillCircle(0, 0, 8);
+      g.fillStyle(0xffffff, open ? 0.35 : 0.2).fillCircle(-2.5, -2.5, 3);
       g.lineStyle(2, 0x1a1410, 1).strokeCircle(0, 0, 8);
       g.fillStyle(0x1a1410, 1).fillCircle(0, 0, 2.5);
       const img = bakeGraphics(this, g, bounds, key);
@@ -486,7 +543,7 @@ export class CityScene extends Phaser.Scene {
       });
       o.on('pointerout', () => {
         draw(false);
-        this.tip.setText('Click a location.');
+        this.tip.setText(usingTouch() ? 'Tap a location.' : 'Click a location.');
       });
       o.on('pointerup', () => this.visit(p));
     }
@@ -515,7 +572,7 @@ export class CityScene extends Phaser.Scene {
     const X = WIDTH / 2 - W / 2;
     const Y = HEIGHT / 2 - H / 2;
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.6).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     layer.add(panel(this, X, Y, W, H));
     layer.add(text(this, WIDTH / 2, Y + 18, `Set Out: ${title}?`, { fontSize: '18px', color: COLORS.gold, align: 'center', wordWrap: { width: W - 40 } }).setOrigin(0.5, 0));
     const left = WIDTH / 2 - (MAX_PARTY_SIZE * (SW + GAP) - GAP) / 2;
@@ -523,7 +580,7 @@ export class CityScene extends Phaser.Scene {
     for (let i = 0; i < MAX_PARTY_SIZE; i++) {
       const x = left + i * (SW + GAP);
       const c = members[i];
-      layer.add(this.add.rectangle(x, top, SW, SH, c ? COLORS.panelLight : 0x0b0d14, c ? 0.7 : 0.6).setOrigin(0).setStrokeStyle(2, COLORS.border));
+      layer.add(this.add.rectangle(x, top, SW, SH, c ? COLORS.panelLight : COLORS.panelDeep, c ? 0.7 : 0.6).setOrigin(0).setStrokeStyle(2, COLORS.border));
       layer.add(text(this, x + 4, top + 2, `${i + 1}`, { fontSize: '11px', color: c ? COLORS.gold : COLORS.dim }));
       if (!c) {
         layer.add(text(this, x + SW / 2, top + SH / 2, 'Empty', { fontSize: '11px', color: COLORS.dim }).setOrigin(0.5));

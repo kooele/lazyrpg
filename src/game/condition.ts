@@ -83,7 +83,7 @@ export const QUALITY_TEXT = ['the stables', 'an inn or the Outer City House', 'a
 
 /** Name of a place to spend the night. */
 export function lodgingName(l: Lodging): string {
-  if (l === 'outside') return 'the stables';
+  if (l === 'stables') return 'the stables';
   if (l === 'road') return 'on the road';
   return isResidence(l) ? `your ${GUILD.residences[l].name}` : GUILD.inns[l].name;
 }
@@ -131,7 +131,7 @@ export const ACTIVITY_INFO: Record<Activity, { name: string; describe: () => str
   training: { name: 'Training', describe: () => `Drills and sparring: +${GUILD.schedule.trainingXp.perLevel} XP per level +${GUILD.schedule.trainingXp.flat} a day.` },
   oddJobs: {
     name: 'Odd Jobs',
-    describe: () => `Work around the city: ${Math.round(GUILD.schedule.oddJobsShare * 100)}% of a day of training's XP, in gold (${oddJobsGold(1)} at level 1, ${oddJobsGold(25)} at level 25). Slaves need ${GUILD.slave.workObedience} Obedience.`,
+    describe: () => `Work around the city: ${oddJobsGold()} gold a day, at any level. Slaves need ${GUILD.slave.workObedience} Obedience.`,
   },
   dayOff: { name: 'Day Off', describe: () => `Take it easy: +${GUILD.schedule.dayOffMorale} Morale a day.` },
   marketplace: {
@@ -147,11 +147,9 @@ export const isWork = (a: Activity) => a === 'oddJobs' || a === 'marketplace';
 export const obedientEnoughToWork = (c: Character) => c.contract?.type !== 'slave' || c.contract.obedience >= GUILD.slave.workObedience;
 
 /**
- * Can this member do this activity? Anyone but a mercenary can mind the Marketplace stall, and a slave below
- * slave.workObedience can't work (Odd Jobs, the Marketplace). A schedule they can't keep falls back to the default.
+ * Can this member do this activity? A slave below slave.workObedience can't work (Odd Jobs, the Marketplace). A schedule they can't keep falls back to the default.
  */
 export function canDoActivity(c: Character, a: Activity): boolean {
-  if (a === 'marketplace' && c.contract?.type === 'mercenary') return false;
   return !isWork(a) || obedientEnoughToWork(c);
 }
 

@@ -3,7 +3,7 @@ import { GUILD } from '../src/data/guild';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import { TALENT_GRADES, type Talent } from '../src/data/types';
 import { createCharacter, deriveStats, levelStats, makeRng } from '../src/game/character';
-import { companionDemand, mercenaryRates, slaveTax, slaveValue, talentPriceFactor } from '../src/game/contracts';
+import { contractDemand, slaveTax, slaveValue, talentPriceFactor } from '../src/game/contracts';
 import { newCampaign } from '../src/game/city';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -59,16 +59,20 @@ describe('talent', () => {
     expect(overallTalent({ talents: { health: 'S', mana: 'C', pAtk: 'S', mAtk: 'C', defense: 'C', resist: 'C' } })).toBe('B'); // 1.2
   });
 
-  it('the overall label adds + or - within a grade: A+ just under S, S- just under all-S', () => {
+  it('the overall label adds + or - in the outer quarters of a grade\'s band', () => {
     const t = (...g: Talent[]) => ({ talents: { health: g[0], mana: g[1], pAtk: g[2], mAtk: g[3], defense: g[4], resist: g[5] } });
     expect(overallTalentLabel({})).toBe('C');
     expect(overallTalentLabel({ talents: all('S') })).toBe('S'); // nothing above S
     expect(overallTalentLabel({ talents: all('F') })).toBe('F'); // nothing below F
-    expect(overallTalentLabel(t('S', 'S', 'S', 'S', 'S', 'A'))).toBe('S-'); // 1.567
+    // The plain grade is the middle half of its band (within 5% of its rate); + and - the outer quarters.
+    expect(overallTalentLabel(t('S', 'S', 'S', 'S', 'S', 'A'))).toBe('S'); // 1.567
+    expect(overallTalentLabel(t('S', 'S', 'S', 'S', 'A', 'A'))).toBe('S-'); // 1.533
     expect(overallTalentLabel(t('A', 'A', 'A', 'A', 'S', 'S'))).toBe('A+'); // 1.467
-    expect(overallTalentLabel(t('B', 'C', 'C', 'C', 'C', 'C'))).toBe('C+'); // 1.033
-    expect(overallTalentLabel(t('D', 'C', 'C', 'C', 'C', 'C'))).toBe('C-'); // 0.967
-    expect(overallTalentLabel(t('A', 'C', 'C', 'C', 'C', 'D'))).toBe('C+'); // 1.033
+    expect(overallTalentLabel(t('B', 'C', 'C', 'C', 'C', 'C'))).toBe('C'); // 1.033
+    expect(overallTalentLabel(t('D', 'C', 'C', 'C', 'C', 'C'))).toBe('C'); // 0.967
+    expect(overallTalentLabel(t('A', 'C', 'C', 'C', 'C', 'D'))).toBe('C'); // 1.033
+    expect(overallTalentLabel(t('B', 'B', 'C', 'C', 'C', 'C'))).toBe('C+'); // 1.067
+    expect(overallTalentLabel(t('D', 'D', 'C', 'C', 'C', 'C'))).toBe('C-'); // 0.933
     expect(overallTalentLabel(t('B', 'B', 'B', 'C', 'C', 'C'))).toBe('C+'); // 1.1: halfway, rounds to C
     expect(overallTalentLabel(t('B', 'B', 'B', 'B', 'C', 'C'))).toBe('B-'); // 1.133
     expect(overallTalentLabel(t('B', 'B', 'B', 'B', 'B', 'B'))).toBe('B');
@@ -80,30 +84,18 @@ describe('talent', () => {
     expect(talentPriceFactor({ talents: all('S') })).toBeCloseTo(1.6);
     expect(talentPriceFactor({ talents: all('F') })).toBeCloseTo(0.6);
     const s = talentPriceFactor({ talents: all('A') });
-    expect(mercenaryRates(3, 1, s).fee).toBeGreaterThan(mercenaryRates(3, 1).fee);
-    expect(companionDemand(3, 1, 4, 0, s)).toBeGreaterThan(companionDemand(3, 1, 4));
+    expect(contractDemand(3, 1, 4, 0, s)).toBeGreaterThan(contractDemand(3, 1, 4));
     expect(slaveValue({ level: 3, talents: all('A') })).toBeGreaterThan(slaveValue({ level: 3 }));
-    // Slave value 500 + 100 x level x talent; contract worth 20 x level x talent (x1.1 at 4 weeks); slave tax weeklyTaxShare of the slave's value.
-    expect(slaveValue({ level: 10 })).toBe(1500);
-    expect(slaveValue({ level: 10, talents: all('S') })).toBeCloseTo(2100);
-    expect(companionDemand(10, 1, 2)).toBe(200);
-    expect(companionDemand(10, 1, 2, 0, 1.6)).toBeCloseTo(320);
-    expect(companionDemand(10, 1, 4)).toBeCloseTo(220);
+    // Slave value 400 + 50 x level x talent; contract worth 20 x level x talent (x1.1 at 4 weeks); slave tax weeklyTaxShare of the slave's value.
+    expect(slaveValue({ level: 10 })).toBe(900);
+    expect(slaveValue({ level: 10, talents: all('S') })).toBeCloseTo(1200);
+    expect(contractDemand(10, 1, 2)).toBe(200);
+    expect(contractDemand(10, 1, 2, 0, 1.6)).toBeCloseTo(320);
+    expect(contractDemand(10, 1, 4)).toBeCloseTo(220);
     for (const level of [1, 5, 10, 20]) expect(slaveTax({ level })).toBe(Math.round(slaveValue({ level }) * GUILD.slave.weeklyTaxShare));
   });
 
-  it('older saves with Accuracy / Evasion talents and Body points still load (those are dropped)', () => {
-    const c = createCharacter('Main', '#3d7be0', 'longbow', undefined, { health: 'A' });
-    const file = JSON.parse(serializeSave(newCampaign(c, 'Testers', makeRng(3))));
-    file.party[0].talents = { health: 'A', accuracy: 'S', evasion: 'F' };
-    file.party[0].body = { accuracy: 1, evasion: 1 };
-    const r = parseSave(JSON.stringify(file));
-    expect(r.ok).toBe(true);
-    expect(r.ok && r.state.party[0].talents).toEqual({ health: 'A' });
-    expect(r.ok && r.state.party[0].body).toBeUndefined();
-  });
-
-  it('talents survive a save and load; bad grades are rejected; old saves are all C', () => {
+  it('talents survive a save and load; bad grades are rejected; no talents are all C', () => {
     const main = createCharacter('Main', '#3d7be0', 'longbow', undefined, { health: 'S', mana: 'A', pAtk: 'F', mAtk: 'B', defense: 'D', resist: 'B' });
     const state = newCampaign(main, 'Testers', makeRng(3));
     const r = parseSave(serializeSave(state));

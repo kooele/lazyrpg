@@ -1,11 +1,13 @@
 // The Marketplace (Outer City): the party's stall. Items put up for sale (moved out of the stash) are sold, top of the
 // list first, by members on Marketplace duty: each sells up to schedule.marketplaceItemsPerDay a day, at full value.
+import { incomeFor } from './campaign';
 import { GUILD } from '../data/guild';
 import { isGearItem, type Character, type GameState, type Item } from '../data/types';
 import { itemName, itemValue } from './inventory';
 
 /** Can this item go up for sale? Everything but trophies (those are turned in at the city gate). */
-export const canSell = (item: Item) => item.kind !== 'trophy';
+/** Gear and materials sell; trophies go to the city gate and crystals are used. */
+export const canSell = (item: Item) => item.kind !== 'trophy' && item.kind !== 'crystal';
 
 /** Put the sale list in order of value: the most valuable items first (ties by name, so identical items stay together). */
 export function sortSaleList(state: GameState): void {
@@ -16,18 +18,19 @@ export function sortSaleList(state: GameState): void {
 export function listItems(state: GameState, ids: string[]): string | null {
   const items = ids.map((id) => state.inventory.find((i) => i.id === id));
   if (items.some((i) => !i)) return 'That item is no longer in the stash.';
-  if (items.some((i) => !canSell(i!))) return 'Trophies are turned in at the city gate, not sold.';
+  if (items.some((i) => i!.kind === 'trophy')) return 'Trophies are turned in at the city gate, not sold.';
+  if (items.some((i) => i!.kind === 'crystal')) return 'Crystals are used on members (Equipment), not sold.';
   state.inventory = state.inventory.filter((i) => !ids.includes(i.id));
   state.marketplace.push(...(items as Item[]));
   sortSaleList(state);
   return null;
 }
 
-/** Groups of stash items the Marketplace can list in one go: all junk, all Crude gear, or everything that can be sold. */
-export type ListAllGroup = 'junk' | 'crude' | 'all';
+/** Groups of stash items the Marketplace can list in one go: all materials, all Crude gear, or everything that can be sold. */
+export type ListAllGroup = 'material' | 'crude' | 'all';
 export function listAllIds(state: GameState, group: ListAllGroup): string[] {
   return state.inventory
-    .filter((i) => canSell(i) && (group === 'all' || (group === 'junk' ? i.kind === 'junk' : isGearItem(i) && i.quality === 'crude')))
+    .filter((i) => canSell(i) && (group === 'all' || (group === 'material' ? i.kind === 'material' : isGearItem(i) && i.quality === 'crude')))
     .map((i) => i.id);
 }
 
@@ -74,7 +77,7 @@ export function marketplaceDay(state: GameState, sellers: Character[]): string |
   if (!sellers.length) return null;
   if (!n) return `Nothing on sale at the Marketplace: ${sellers.map((c) => c.name).join(', ')} minded an empty stall.`;
   const sold = state.marketplace.splice(0, n);
-  const gold = sold.reduce((s, i) => s + itemValue(i), 0);
+  const gold = incomeFor(state, sold.reduce((s, i) => s + itemValue(i), 0));
   state.gold += gold;
   const names = new Map<string, number>();
   for (const i of sold) names.set(itemName(i), (names.get(itemName(i)) ?? 0) + 1);

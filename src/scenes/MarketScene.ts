@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import type { Character, Offer } from '../data/types';
-import { askingPrice, buySlave, marketBuyPrice, nextShipmentDay, offerObedience, sellSlave } from '../game/city';
+import { askingPrice, buySlave, marketBuyPrice, nextShipmentDay, offerObedience, refreshMarket, sellSlave } from '../game/city';
+import { debugMode } from '../game/debug';
 import { isSlave } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
@@ -40,7 +41,7 @@ export class MarketScene extends Phaser.Scene {
     const mood = idx >= 1.15 ? 'high' : idx <= 0.87 ? 'low' : 'usual';
     const next = nextShipmentDay(state.day + 1);
     text(this, 20, 96, `${state.market.slaves.length} for Sale · Prices ${Math.round(idx * 100)}% of Usual (${mood}) · Next Shipment Day ${next} · Party ${state.party.length}/${GUILD.maxRoster}`, {
-      fontSize: '12px', color: mood === 'high' ? '#e08a5a' : mood === 'low' ? '#6fdc8c' : COLORS.dim,
+      fontSize: '12px', color: mood === 'high' ? COLORS.warn : mood === 'low' ? COLORS.good : COLORS.dim,
     });
 
     panel(this, 16, 118, 560, HEIGHT - 134);
@@ -49,7 +50,12 @@ export class MarketScene extends Phaser.Scene {
       this.sort = nextSort(this.sort, key);
       this.render();
     }, { h: 24, fontSize: 11, widths: { level: 62, talent: 64, name: 58, cost: 54, obedience: 88 } });
-    const list = new ScrollList(this, 24, 150, 544, HEIGHT - 174, 4);
+    if (debugMode()) button(this, WIDTH - 176 - 150, 74, 140, 34, 'Refresh Market', () => {
+      refreshMarket(state, Math.random);
+      markDirty();
+      this.render();
+    }, { fontSize: 14 });
+    const list = new ScrollList(this, 24, 150, 544, HEIGHT - 174, 4, `stock/${this.sort.key}/${this.sort.dir}`);
     const stock = sortPeople(state.market.slaves, (o) => o.character, (o) => askingPrice(state, o), this.sort.key, this.sort.dir, offerObedience);
     list.setItems(stock.map((o) => this.row(o, 544, [
       { label: `Buy: ${askingPrice(state, o)} Gold`, enabled: state.gold >= askingPrice(state, o), act: () => this.buy(o) },
@@ -62,7 +68,7 @@ export class MarketScene extends Phaser.Scene {
       fontSize: '12px', color: COLORS.dim, wordWrap: { width: 332 },
     });
     const mine = state.party.filter(isSlave);
-    const slist = new ScrollList(this, 596, 206, 340, HEIGHT - 230, 4);
+    const slist = new ScrollList(this, 596, 206, 340, HEIGHT - 230, 4, 'mine');
     slist.setItems(mine.map((c) => this.row({ character: c, price: 0, obedience: c.contract.obedience }, 340, [
       { label: `Sell ${marketBuyPrice(state, c)}g`, enabled: true, act: () => this.sell(c) },
     ], true)), 'top');

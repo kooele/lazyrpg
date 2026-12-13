@@ -5,7 +5,7 @@ import { ENCOUNTER, ENEMIES } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
 import { QUALITIES } from '../../src/data/content';
 import { partyFighters, powerRatio, questFighters, referenceGearMultiplier, referenceParty, referenceSize } from '../../src/game/power';
-import { RANKS } from '../../src/data/types';
+import { QUEST_TYPES, RANKS, type QuestType } from '../../src/data/types';
 import { enemiesForSkulls, makeQuest } from '../../src/game/board';
 import { adventurerRank } from '../../src/game/guild';
 import { makeRng } from '../../src/game/character';
@@ -36,6 +36,8 @@ export interface JobArgs {
   plan?: string;
   /** Random-recruit parties (buildParty's `random` seeds) instead of the reference builds. */
   random?: number[];
+  /** For plan 'foeskulls': fight as this quest type. */
+  qtype?: string[];
   /** For plan 'types': target power ratios (party / quest), and the enemy types (all if missing). */
   ratio?: number[];
 }
@@ -173,7 +175,62 @@ function levelCells(a: JobArgs): Cell[] {
   return out;
 }
 
+/**
+ * Quest types (Phase 5): for each `level`, `count[0]` (default 10) quests posted for its adventurer rank, each fought
+ * as every quest type (`foes` narrows the types: subjugation, collect...), with the type's enemy share
+ * (questTypes.enemyScale) as makeQuest gives it, by the expected party (`foes` plain: also fought edge to edge, untyped). The same base quests and seeds for every
+ * type, so the types compare like for like.
+ */
+function questTypeCells(a: JobArgs): Cell[] {
+  const out: Cell[] = [];
+  const per = a.count?.[0] ?? 10;
+  const types = (a.foes?.length ? a.foes : QUEST_TYPES) as QuestType[];
+  for (const level of list(a.level, [2, 5, 8, 11, 14, 17, 20])) {
+    const rank = adventurerRank(level);
+    for (let i = 0; i < per; i++) {
+      const q = makeQuest(rank, 1, makeRng(7000 + i * 31 + level), false, 'subjugation');
+      const party: PartySpec = { level, talent: 'profile', quality: 'expected', size: a.size?.[0] ?? referenceSize(level) };
+      for (const type of types) {
+        const count = Math.max(0.5, Math.round(q.count * GUILD.questTypes.enemyScale[type] * 20) / 20);
+        // 'plain': the same quest fought the old way (edge to edge, no objective), the model's own yardstick.
+        if ((type as string) === 'plain') out.push({ id: `L${level} ${rank} q${i} plain ${q.foes?.join('+')} St${q.stage} c${q.count}`, party, quest: { stage: q.stage, count: q.count, foes: q.foes } });
+        else out.push({ id: `L${level} ${rank} q${i} ${type} ${q.foes?.join('+')} St${q.stage} c${count}`, party, quest: { stage: q.stage, count, foes: q.foes, type } });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Every enemy type that can be posted at the same skulls, side by side: `stage[i]` skulls (read as skulls) against the
+ * expected party of `level[i]` (the lists are zipped). Each type's quest is the one enemiesForSkulls would post for it.
+ * `foes` narrows the types; `qtype[0]` fights them as that quest type (default: plain edge-to-edge battles).
+ */
+function foeSkullCells(a: JobArgs): Cell[] {
+  const out: Cell[] = [];
+  const skulls = list(a.stage, [3]);
+  const levels = list(a.level, [6]);
+  skulls.forEach((sk, i) => {
+    const level = levels[Math.min(i, levels.length - 1)];
+    const seen = new Map<string, { stage: number; count: number; foes: string[] }>();
+    for (let j = 0; j < 200; j++) {
+      const q = enemiesForSkulls(sk, () => (j + 0.5) / 200);
+      if (!seen.has(q.foes[0])) seen.set(q.foes[0], q);
+    }
+    const party: PartySpec = { level, talent: 'profile', quality: 'expected', size: a.size?.[0] ?? referenceSize(level) };
+    for (const [type, q] of seen) {
+      if (a.foes?.length && !a.foes.includes(type)) continue;
+      const qtype = a.qtype?.[0] as QuestType | undefined;
+      const count = qtype ? Math.max(0.5, Math.round(q.count * GUILD.questTypes.enemyScale[qtype] * 20) / 20) : q.count;
+      out.push({ id: `${sk}sk L${level} ${q.foes.join('+')} St${q.stage} c${count}`, party, quest: { ...q, count, ...(qtype ? { type: qtype } : {}) } });
+    }
+  });
+  return out;
+}
+
 export function cells(a: JobArgs): Cell[] {
+  if (a.plan === 'foeskulls') return foeSkullCells(a);
+  if (a.plan === 'questtypes') return questTypeCells(a);
   if (a.plan === 'types') return typeCells(a);
   if (a.plan === 'levels') return levelCells(a);
   if (a.plan === 'ranks') return rankCells(a);

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { incomeFor } from '../game/campaign';
 import { GUILD } from '../data/guild';
 import { isGearItem, type Item } from '../data/types';
 import { activityOf } from '../game/condition';
@@ -9,13 +10,13 @@ import { markDirty, requireState, session } from '../game/session';
 import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, clearScene, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
 
-/** Name colour: junk grey, gear by quality. */
-const QUALITY_COLOR: Record<string, string> = { crude: '#a8adb8', common: COLORS.text, fine: '#6fdc8c', masterwork: '#e0b44c' };
-const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR[i.quality] ?? COLORS.text : '#a8adb8');
-const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : 'Junk');
+/** Name colour: materials grey, gear by quality. */
+const QUALITY_COLOR = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
+const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR(i.quality) : COLORS.grey);
+const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : 'Material');
 
 /**
- * The Marketplace: the party's stall. Move junk and spare gear from the stash onto the sale list and put it in order;
+ * The Marketplace: the party's stall. Move materials and spare gear from the stash onto the sale list and put it in order;
  * members on Marketplace duty (Manage Party > Schedule) sell it from the top, a few items each a day, at full value.
  */
 export class MarketplaceScene extends Phaser.Scene {
@@ -68,26 +69,26 @@ export class MarketplaceScene extends Phaser.Scene {
       this.render();
     };
     // List a whole group at once.
-    const groups: [ListAllGroup, string][] = [['junk', 'List All Junk'], ['crude', 'List All Crude'], ['all', 'List All']];
+    const groups: [ListAllGroup, string][] = [['material', 'List All Materials'], ['crude', 'List All Crude'], ['all', 'List All']];
     groups.forEach(([g, label], i) => {
       const ids = listAllIds(state, g);
       button(this, 28 + i * 146, 150, 140, 28, label, () => sell(ids), { fontSize: 12, enabled: ids.length > 0 });
     });
-    const list = new ScrollList(this, 22, 186, 444, HEIGHT - 208, 4);
+    const list = new ScrollList(this, 22, 186, 444, HEIGHT - 208, 4, 'stash');
     list.setItems(stacks(sellable).map((st): ScrollItem => ({
       height: 46,
       make: () => {
         const row = this.add.container(0, 0);
         row.add(this.add.rectangle(0, 0, 434, 46, COLORS.panelLight, 0.4).setOrigin(0));
         row.add(text(this, 10, 5, `${itemName(st.item)}${st.count > 1 ? `  ×${st.count}` : ''}`, { fontSize: '14px', color: colorOf(st.item) }));
-        row.add(text(this, 10, 26, `${kindName(st.item)} · ${itemValue(st.item)}g${st.count > 1 ? ' each' : ''}`, { fontSize: '11px', color: COLORS.dim }));
+        row.add(text(this, 10, 26, `${kindName(st.item)} · ${incomeFor(state, itemValue(st.item))}g${st.count > 1 ? ' each' : ''}`, { fontSize: '11px', color: COLORS.dim }));
         if (st.count > 1) row.add(button(this, 272, 9, 76, 28, 'List All', () => sell(st.ids), { fontSize: 12 }));
         row.add(button(this, 354, 9, 72, 28, 'List 1', () => sell([st.ids[0]]), { fontSize: 12 }));
         return row;
       },
     })), 'keep');
     if (!sellable.length) {
-      text(this, 244, 320, 'Nothing to sell.\nJunk and spare gear from the stash\ncan be put up for sale here.', { color: COLORS.dim, align: 'center', fontSize: '13px' }).setOrigin(0.5);
+      text(this, 244, 320, 'Nothing to sell.\nMaterials and spare gear from the stash\ncan be put up for sale here.', { color: COLORS.dim, align: 'center', fontSize: '13px' }).setOrigin(0.5);
     }
   }
 
@@ -97,11 +98,11 @@ export class MarketplaceScene extends Phaser.Scene {
     const state = requireState();
     const X = 480;
     panel(this, X, 118, 464, HEIGHT - 134);
-    const total = state.marketplace.reduce((s, i) => s + itemValue(i), 0);
+    const total = incomeFor(state, state.marketplace.reduce((s, i) => s + itemValue(i), 0));
     text(this, X + 12, 126, `For Sale (${state.marketplace.length}) · ${total} Gold`, { fontSize: '16px', color: COLORS.gold });
     text(this, X + 452, 129, 'top sells first', { fontSize: '11px', color: COLORS.dim }).setOrigin(1, 0);
     const groups = saleGroups(state);
-    const list = new ScrollList(this, X + 6, 152, 452, HEIGHT - 174, 4);
+    const list = new ScrollList(this, X + 6, 152, 452, HEIGHT - 174, 4, 'sale');
     const move = (i: number, to: -1 | 1 | 'top' | 'bottom') => {
       moveGroup(state, i, to);
       markDirty();
@@ -113,7 +114,7 @@ export class MarketplaceScene extends Phaser.Scene {
         const row = this.add.container(0, 0);
         row.add(this.add.rectangle(0, 0, 442, 46, COLORS.panelLight, 0.5).setOrigin(0));
         row.add(text(this, 8, 5, `${i + 1}. ${itemName(g.item)}${g.ids.length > 1 ? `  ×${g.ids.length}` : ''}`, { fontSize: '14px', color: colorOf(g.item) }));
-        row.add(text(this, 8, 26, `${kindName(g.item)} · ${itemValue(g.item) * g.ids.length}g`, { fontSize: '11px', color: COLORS.dim }));
+        row.add(text(this, 8, 26, `${kindName(g.item)} · ${incomeFor(state, itemValue(g.item) * g.ids.length)}g`, { fontSize: '11px', color: COLORS.dim }));
         const bx = 236;
         row.add(button(this, bx, 9, 30, 28, '⤒', () => move(i, 'top'), { fontSize: 14, enabled: i > 0 }));
         row.add(button(this, bx + 34, 9, 30, 28, '▲', () => move(i, -1), { fontSize: 12, enabled: i > 0 }));

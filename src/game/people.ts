@@ -2,8 +2,8 @@
 import { ADVENTURER_GEAR, PALETTE, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPON_TYPES, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { gear, rollGearQuality } from './gear';
 import {
-  FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
-  type BodyInvestment, type StatKey, type BodyModel, type Character, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
+  FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
+  type BodyInvestment, type StatKey, type BodyModel, type Character, type FaceShape, type FacialHair, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
 } from '../data/types';
 import { bodyStats, freePoints, newId, type Rng } from './character';
 import { rollTalents } from './talent';
@@ -14,36 +14,56 @@ export const SKIN_NAMES: Record<SkinTone, string> = {
 };
 export const HAIR_NAMES: Record<HairStyle, string> = {
   crewCut: 'Crew Cut', bowlCut: 'Bowl Cut', permed: 'Permed', tied: 'Tied',
+  longLoose: 'Long and Loose', topknot: 'Topknot', shaggy: 'Shaggy', sidePart: 'Side Part', buzzCut: 'Buzz Cut', spiky: 'Spiky',
   bobCut: 'Bob Cut', ponytail: 'Ponytail', crownBraid: 'Crown Braid', downWithBangs: 'Down with Bangs', braided: 'Braided', bun: 'Bun',
+  longStraight: 'Long and Straight', longWaves: 'Long Waves', curtainBangs: 'Curtain Bangs', twinTails: 'Twin Tails', halfUp: 'Half Up',
+  sideShave: 'Side Shave', wavyLob: 'Wavy Lob', pixieCut: 'Pixie Cut',
 };
 export const HAIR_COLOR_NAMES: Record<HairColor, string> = {
   black: 'Black', darkBrown: 'Dark Brown', brown: 'Brown', auburn: 'Auburn', red: 'Red', blonde: 'Blonde', ash: 'Ash',
 };
-export const FACE_NAMES: Record<Sex, string[]> = {
-  male: ['Earnest', 'Stern', 'Bearded', 'Cheery'],
-  female: ['Gentle', 'Bright', 'Fierce', 'Calm'],
-};
+/** Expression names (src/art/unitArt.js EXPRESSIONS), shared by both sexes. */
+const EXPRESSION_NAMES = ['Earnest', 'Gentle', 'Stern', 'Fierce', 'Calm', 'Sly', 'Aloof', 'Grim'];
+export const FACE_NAMES: Record<Sex, string[]> = { male: EXPRESSION_NAMES, female: EXPRESSION_NAMES };
 
 const pick = <T>(list: readonly T[], rng: Rng): T => list[Math.floor(rng() * list.length)];
 export const randInt = (lo: number, hi: number, rng: Rng) => lo + Math.floor(rng() * (hi - lo + 1));
+
+/** Head shape for generated people: 50% normal, 30% narrow, 20% wide. */
+export function randomFaceShape(rng: Rng): FaceShape {
+  const r = rng();
+  return r < 0.5 ? 'normal' : r < 0.8 ? 'narrow' : 'wide';
+}
+
+export const FACE_SHAPE_NAMES: Record<FaceShape, string> = { normal: 'Normal', narrow: 'Narrow', wide: 'Wide' };
+export const FACIAL_HAIR_NAMES: Record<FacialHair, string> = { none: 'None', stubble: 'Stubble', beard: 'Beard', moustache: 'Moustache' };
+
+/** Facial hair for generated men: 40% none, 20% each of stubble, beard and moustache. */
+export function randomFacialHair(rng: Rng): FacialHair {
+  const r = rng();
+  return r < 0.4 ? 'none' : FACIAL_HAIR[1 + Math.min(2, Math.floor((r - 0.4) / 0.2))];
+}
 
 export function randomLook(rng: Rng, sex: Sex = pick(SEXES, rng)): Look {
   return {
     sex,
     skin: pick(SKIN_TONES, rng),
     face: randInt(1, FACE_COUNT, rng),
+    faceShape: randomFaceShape(rng),
     hair: pick(HAIR_STYLES[sex], rng),
     hairColor: pick(HAIR_COLORS, rng),
+    ...(sex === 'male' ? { facial: randomFacialHair(rng) } : {}),
   };
 }
 
 /** Keep a look valid when its sex changes (hair styles differ by sex). */
 export function fixLook(look: Look): Look {
   const styles: readonly string[] = HAIR_STYLES[look.sex];
-  return { ...look, hair: styles.includes(look.hair) ? look.hair : HAIR_STYLES[look.sex][0] };
+  const { facial, ...rest } = look;
+  return { ...rest, hair: styles.includes(look.hair) ? look.hair : HAIR_STYLES[look.sex][0], ...(look.sex === 'male' && facial ? { facial } : {}) };
 }
 
-/** The custom look closest to one of the old fixed body models (for old saves). */
+/** The custom look closest to one of the fixed body models (for characters made without a look). */
 export function lookFromModel(model: BodyModel | string | undefined): Look {
   const table: Record<string, Look> = {
     m1: { sex: 'male', skin: 'light', face: 1, hair: 'crewCut', hairColor: 'brown' },
@@ -103,16 +123,56 @@ export function randomName(sex: Sex, rng: Rng, avoid: ReadonlySet<string> = new 
   return pick(free.length ? free : NAMES[sex], rng);
 }
 
+/** "Company of the Oak": what the group calls itself, and the singular things it gathers under. */
+const PARTY_GROUP = ['Company', 'Order', 'Fellowship', 'Band', 'Brotherhood', 'Sisterhood', 'Circle', 'Guard', 'Free Company', 'Society'];
+const PARTY_EMBLEM = ['Oak', 'Lantern', 'Rose', 'Anvil', 'Crow', 'Dawn', 'Tide', 'Hearth', 'Star', 'Thorn', 'Gate', 'Bell', 'Flame',
+  'Stag', 'Moon', 'Road', 'Key', 'Wolf', 'Shield', 'Spire'];
+/** "The Wardens of Greywater": where a party says it hails from. */
+const PARTY_PLACE = ['Greywater', 'Ashford', 'the North Road', 'Highmoor', 'the Vale', 'Stonebridge', 'Redfern', 'the Marches',
+  'Dunholm', 'Briar Hill', 'the Old Wall', 'Saltmere', 'Elderwood', 'the Low Fields'];
+/** "The Stormbreakers": one word, a prefix and a doer. */
+const PARTY_PREFIX = ['Storm', 'Iron', 'Ash', 'Oath', 'Dawn', 'Night', 'Stone', 'Wolf', 'Frost', 'Fire', 'Shadow', 'Steel', 'Star', 'Thorn'];
+const PARTY_SUFFIX = ['breakers', 'walkers', 'hearts', 'blades', 'wardens', 'seekers', 'riders', 'binders', 'hammers', 'keepers', 'callers', 'brands'];
+/** "Last Light": short names that are just a phrase. */
+const PARTY_PHRASE = ['Last Light', 'Second Dawn', 'Long Road', 'Open Hand', 'Lucky Few', 'High Tide', 'Fair Wind', 'Broken Chain',
+  'Old Guard', 'Lost Cause', 'Bitter End', 'Good Hope', 'Northern Star', 'Burning Bridge'];
+/** Little words that don't make two names look alike. */
+const NAME_FILLER = new Set(['The', 'the', 'of', 'Company', 'Free']);
+
+/**
+ * A party name, in one of several shapes: "The Iron Wolves", "Company of the Oak", "The Wardens of Greywater",
+ * "The Stormbreakers", "Mira's Lanterns", "Last Light".
+ */
+function partyNameShape(rng: Rng): string {
+  const r = rng();
+  if (r < 0.35) return `The ${pick(PARTY_ADJ, rng)} ${pick(PARTY_NOUN, rng)}`;
+  if (r < 0.5) return `${pick(PARTY_GROUP, rng)} of the ${pick(PARTY_EMBLEM, rng)}`;
+  if (r < 0.62) return `The ${pick(PARTY_NOUN, rng)} of ${pick(PARTY_PLACE, rng)}`;
+  if (r < 0.76) {
+    const prefix = pick(PARTY_PREFIX, rng);
+    const suffix = pick(PARTY_SUFFIX.filter((s) => !s.startsWith(prefix.toLowerCase())), rng);
+    return `The ${prefix}${suffix}`;
+  }
+  if (r < 0.88) return `${pick(NAMES[rng() < 0.5 ? 'male' : 'female'], rng)}'s ${pick(PARTY_NOUN, rng)}`;
+  return pick(PARTY_PHRASE, rng);
+}
+
+/** The words that make a name what it is ("Mira's Lanterns": Mira, Lanterns). */
+const nameWords = (name: string) => name.replace(/'s\b/g, '').split(' ').filter((w) => !NAME_FILLER.has(w)).flatMap((w) => {
+  // A compound ("Stormbreakers") counts as its two halves, so "The Stormseekers" doesn't follow it.
+  const prefix = PARTY_PREFIX.find((p) => w.startsWith(p) && PARTY_SUFFIX.includes(w.slice(p.length)));
+  return prefix ? [prefix, w.slice(prefix.length)] : [w];
+});
+
 export function randomPartyName(rng: Rng, avoid: ReadonlySet<string> = new Set()): string {
   // Prefer words no other party uses yet ("The Wild Hawks" and "The Wild Spears" read like twins).
-  const used = new Set([...avoid].flatMap((n) => n.split(' ')));
+  const used = new Set([...avoid].flatMap(nameWords));
   for (let i = 0; i < 80; i++) {
-    const adj = pick(PARTY_ADJ, rng);
-    const noun = pick(PARTY_NOUN, rng);
-    if (!used.has(adj) && !used.has(noun)) return `The ${adj} ${noun}`;
+    const name = partyNameShape(rng);
+    if (!avoid.has(name) && !nameWords(name).some((w) => used.has(w))) return name;
   }
   for (let i = 0; i < 50; i++) {
-    const name = `The ${pick(PARTY_ADJ, rng)} ${pick(PARTY_NOUN, rng)}`;
+    const name = partyNameShape(rng);
     if (!avoid.has(name)) return name;
   }
   return `The ${pick(PARTY_ADJ, rng)} ${pick(PARTY_NOUN, rng)} ${randInt(2, 9, rng)}`;

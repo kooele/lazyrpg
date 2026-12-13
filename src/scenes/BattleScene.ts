@@ -1,30 +1,44 @@
 import Phaser from 'phaser';
 import { blessingBonus } from '../game/church';
+import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
-import type { SkillDef, StatKey, Stats } from '../data/types';
+import type { Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
-import { bestAction, bestFreeAction, planTurn, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch } from '../game/ai';
+import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
   AP_PER_TURN, Battle, UNDO_LIMIT, moveText, stepCost, UNDO_REVEAL_TILES, deploymentTiles, generateEnemies, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
 } from '../game/battle';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
-import { TERRAIN, generateMap, key, type Point } from '../game/grid';
-import { drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
-import { GUILD } from '../data/guild';
+import { SIDES, TERRAIN, generateMap, key, type Point } from '../game/grid';
+import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
+import { GUILD, type ResourceLook } from '../data/guild';
 import { lineupMembers, resolveQuest } from '../game/city';
 import { rankForStage, usualCount } from '../game/board';
+import { collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type Objective } from '../game/objective';
 import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import {
-  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, figure, monsterFigure, panel, setupCamera, statGrid, text,
+  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
   type StatCell,
 } from '../ui/widgets';
 import { ENCOUNTER, ENEMIES, UNIT_TAGS } from '../data/enemies';
-import { figureKit, weaponName, type FigureKit } from '../game/gear';
+import { figureKit, weaponName, weaponOf, type FigureKit } from '../game/gear';
 
-/** Tile size in layout pixels; set per battle so the map fits the 672x500 board area. */
+/**
+ * Tile size in layout pixels, set per battle: small maps grow to fill the 672x488 board, and maps that would need
+ * tiles smaller than MIN_TILE keep that size and scroll instead.
+ */
 let TILE = 56;
+/** The smallest tile size (what an 18x13 map gets on the board). */
+const MIN_TILE = 37;
+/** The minimap's longest side (layout pixels), in the top bar beside Retreat on maps that scroll. */
+const MINI_MAX = 66;
+/** How fast WASD and the arrow keys scroll the map (layout pixels per millisecond). */
+const PAN_SPEED = 0.7;
+/** Map zoom: the closest it goes (2 = tiles twice their size), and the step per wheel notch or +/- press. It zooms out until the whole map fits the board. */
+const ZOOM_MAX = 2;
+const ZOOM_STEP = 1.15;
 /** Scale factor relative to the original 56px tiles (for sizes drawn inside a tile). */
 let K = 1;
 const BOARD_W = 672;
@@ -80,6 +94,12 @@ export class BattleScene extends Phaser.Scene {
   private views = new Map<string, UnitView>();
   private overlay!: Phaser.GameObjects.Graphics;
   private rings!: Phaser.GameObjects.Graphics;
+  /** Bundles on the map (Collect Resources), above the fog: they're known from the start. */
+  private bundleLayer!: Phaser.GameObjects.Graphics;
+  /** The bundles drawn: a picked-up one disappears when its carrier's walk reaches it (animateMove). */
+  private shownBundles = new Set<string>();
+  /** No enemy is left, but the objective isn't done: the party may keep going (no enemy turns) or leave now. */
+  private allClear = false;
   private sidebar!: Phaser.GameObjects.Container;
   private bar!: Phaser.GameObjects.Container;
   /** Skill-bar page shown (0-based). */
@@ -105,7 +125,8 @@ export class BattleScene extends Phaser.Scene {
    * A two-step skill's first pick is made and it waits for the second: Sonic Boom's push direction (a tile next to
    * the target) or Blitz's second target. `options` are the tiles that can be clicked.
    */
-  private pending: { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[] } | null = null;
+  /** `from`: where the second pick is aimed from, when that isn't the user's tile (Blitz: where the first dash lands). */
+  private pending: { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[]; from?: Point } | null = null;
   /** Skill whose range is previewed while hovering its button. */
   private previewAction: SkillDef | null = null;
   /**
@@ -116,6 +137,12 @@ export class BattleScene extends Phaser.Scene {
   /** The selected unit's faded figure on the planned tile. */
   private ghost: Phaser.GameObjects.Container | null = null;
   private hoverTile: Point | null = null;
+  /** A finger on the board: a tap, a drag that scrolls the map, or (`pinch`: the fingers' distance) a pinch that zooms it. */
+  private touch: { x: number; y: number; moved: boolean; pinch?: number } | null = null;
+  /** Touch has no hover: the first tap on a target previews it (this is its key) and a second tap on it confirms. */
+  private armed: string | null = null;
+  /** Put before the info box's text (the touch confirm hint). */
+  private infoPrefix = '';
   /** Tile effects layer (see drawZones), what it last drew, and the flicker animation's phase. */
   private zoneLayer!: Phaser.GameObjects.Graphics;
   private zoneKey = '';
@@ -127,6 +154,29 @@ export class BattleScene extends Phaser.Scene {
 
   /** Quick Battle (demo) instead of a campaign quest. */
   private demo = false;
+  /** The quest's objective (campaign only): how it's set up and scored, and the tracker in the top bar. */
+  private objective: Objective | null = null;
+  /** The quest being fought (null in Quick Battle). */
+  private quest: Quest | null = null;
+
+  // ---- the map view: the map has its own camera, clipped to the board, that scrolls over maps bigger than it ----
+  private mapCam!: Phaser.Cameras.Scene2D.Camera;
+  /** Objects drawn on the map (by mapCam, scrolled with it); everything else is UI, drawn by the main camera. */
+  private mapObjs = new WeakSet<Phaser.GameObjects.GameObject>();
+  /** The part of the board the map shows (layout pixels): the whole board, or less when the map is smaller. */
+  private viewW = BOARD_W;
+  private viewH = BOARD_H;
+  /** The map point in the middle of the view. */
+  private viewCenter = { x: 0, y: 0 };
+  /** The map's zoom (1 = tiles at TILE): the view shows viewW / zoom by viewH / zoom of the map. */
+  private zoom = 1;
+  private panKeys: Phaser.Input.Keyboard.Key[][] = [];
+  /** A right-button press on the map: a drag scrolls the map; a click (no drag) cancels, as right-click always did. */
+  private drag: { x: number; y: number; moved: boolean } | null = null;
+  /** The + and - zoom buttons beside the minimap. */
+  private zoomButtons: Phaser.GameObjects.Container[] = [];
+  /** The minimap, on maps that scroll. */
+  private minimap: { g: Phaser.GameObjects.Graphics; view: Phaser.GameObjects.Graphics; x: number; y: number; scale: number } | null = null;
 
   constructor() {
     super('Battle');
@@ -137,6 +187,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.zoom = 1;
+    this.zoomButtons = [];
     this.views.clear();
     this.log = [];
     this.mode = 'busy';
@@ -148,7 +200,12 @@ export class BattleScene extends Phaser.Scene {
     this.plan = null;
     this.ghost = null;
     this.hoverTile = null;
+    this.touch = null;
+    this.armed = null;
+    this.infoPrefix = '';
     this.dialogOpen = false;
+    this.minimap = null;
+    this.drag = null;
     setupCamera(this);
 
     // Quick Battle (demo) fights random enemies at the party's chosen level; the campaign fights the accepted quest.
@@ -160,29 +217,44 @@ export class BattleScene extends Phaser.Scene {
     }
     const stage = d ? d.level : quest!.stage;
     const rng = makeRng(Date.now() & 0xffffffff);
-    const map = generateMap(rng);
-    TILE = Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height));
+    // The party comes in from any side. Some quests have a bigger map (Explore), or their own kind (Assault: a hideout).
+    const obj = quest ? objectiveOf(quest) : null;
+    const entry = SIDES[Math.floor(rng() * SIDES.length)];
+    const map = obj?.makeMap ? obj.makeMap(rng, entry) : generateMap(rng, obj?.mapSize, obj?.mapSize, entry);
+    TILE = Math.max(MIN_TILE, Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height)));
     K = TILE / 56;
     FEET_Y = Math.round(14 * K);
     HP_Y = Math.round(18 * K);
     const party = d ? d.party : lineupMembers(requireState());
-    const pSpots = deploymentTiles(map, 'player', party.length);
     // Encounter size comes from the quest (its rolled group size), never from the party. Quick Battle uses the usual
     // group of the rank its stage falls in: 1x on its Enemies slider is half of it (see demoEncounter).
     const quick = d ? demoEncounter(d, usualCount(rankForStage(stage)), ENCOUNTER.maxEnemies) : null;
     const generated = d
       ? generateEnemies(stage, rng, quick!.budget, undefined, quick!.cap)
       : generateEnemies(stage, rng, quest!.count, quest!.foes);
-    const eSpots = deploymentTiles(map, 'enemy', generated.length);
+    // A quest's objective sets the battle up (Subjugation: the enemy camped in the middle, idle until alerted); Quick
+    // Battle is the original fight, both sides from their edges.
+    this.quest = quest ?? null;
+    this.objective = quest ? objectiveOf(quest) : null;
+    const setup = this.objective?.setup(map, party.length, generated.length, rng, generated);
+    const pSpots = setup?.party ?? deploymentTiles(map, 'player', party.length);
+    const eSpots = setup?.foes ?? deploymentTiles(map, 'enemy', generated.length);
     const foes = generated.slice(0, eSpots.length); // never more than there is room for
     const units = [
       ...party.map((c, i) => makeUnit(c, 'player', pSpots[i], d ? 0 : blessingBonus(requireState()))),
-      ...foes.map((c, i) => makeUnit(c, 'enemy', eSpots[i])),
+      ...foes.map((c, i) => makeUnit(c, 'enemy', eSpots[i], 0, d ? 0 : enemyBoost(requireState()))),
     ];
-    this.battle = new Battle(map, units, rng);
+    if (setup) {
+      units.filter((u) => u.team === 'enemy').forEach((u, i) => {
+        u.posture = setup.posture;
+        Object.assign(u, setup.traits?.[i] ?? {});
+      });
+    }
+    this.battle = new Battle(map, units, rng, undefined, setup?.options);
 
+    this.setupMapView();
     this.drawMap();
-    this.zoneLayer = this.add.graphics();
+    this.zoneLayer = this.onMap(this.add.graphics());
     this.zoneKey = '';
     this.zonePhase = 0;
     // Tile effects flicker a little (flames, falling rain): redraw them a few times a second while there are any.
@@ -191,9 +263,19 @@ export class BattleScene extends Phaser.Scene {
       this.zonePhase = (this.zonePhase + 0.125) % 1;
       this.drawZones(true);
     } });
-    this.overlay = this.add.graphics();
-    this.rings = this.add.graphics();
+    this.overlay = this.onMap(this.add.graphics());
+    this.bundleLayer = this.onMap(this.add.graphics());
+    this.shownBundles = new Set(this.battle.bundles);
+    this.allClear = false;
+    this.drawBundles();
+    this.rings = this.onMap(this.add.graphics());
     for (const u of units) this.createUnitView(u);
+    this.createMinimap();
+    // Start looking at the party.
+    const heroes = units.filter((u) => u.team === 'player');
+    const n = Math.max(1, heroes.length);
+    this.scrollTo(heroes.length ? this.tileCenter({ x: heroes.reduce((a, u) => a + u.x, 0) / n, y: heroes.reduce((a, u) => a + u.y, 0) / n })
+      : this.tileCenter({ x: (map.width - 1) / 2, y: (map.height - 1) / 2 }));
 
     this.topBar = this.add.container(0, 0);
     this.sidebar = this.add.container(0, 0);
@@ -206,11 +288,35 @@ export class BattleScene extends Phaser.Scene {
     panel(this, SIDE_X, LOG_Y, SIDE_W, LOG_H);
     this.logList = new ScrollList(this, SIDE_X + 8, LOG_Y + 6, SIDE_W - 14, LOG_H - 12, 1);
 
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onHover(this.tileAt(p)));
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (p.rightButtonDown()) this.cancel();
-      else void this.onClick(this.tileAt(p));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (p.wasTouch) return this.onTouchMove(p);
+      if (this.drag && this.dragMap(p)) return;
+      this.onHover(this.tileAt(p));
     });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (p.wasTouch) this.onTouchDown(p);
+      else if (p.rightButtonDown()) {
+        // Right-drag on the map scrolls it; a right-click without a drag cancels (on release).
+        if (this.inBoard(p)) this.drag = { x: p.x, y: p.y, moved: false };
+        else this.cancel();
+      } else void this.onClick(this.tileAt(p));
+    });
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (p.wasTouch) return this.onTouchUp(p);
+      if (p.button !== 2 || !this.drag) return;
+      if (!this.drag.moved) this.cancel();
+      this.drag = null;
+    });
+    // The wheel zooms the map, toward the pointer.
+    this.input.on('wheel', (p: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
+      if (!this.inBoard(p) || this.dialogOpen || !dy) return;
+      this.zoomBy(dy < 0 ? ZOOM_STEP : 1 / ZOOM_STEP, this.mapCam.getWorldPoint(p.x, p.y));
+    });
+    // + and - zoom on the middle of the view.
+    for (const k of ['PLUS', 'NUMPAD_ADD']) this.input.keyboard?.on(`keydown-${k}`, () => this.zoomBy(ZOOM_STEP));
+    for (const k of ['MINUS', 'NUMPAD_SUBTRACT']) this.input.keyboard?.on(`keydown-${k}`, () => this.zoomBy(1 / ZOOM_STEP));
+    const keys = this.input.keyboard;
+    this.panKeys = keys ? [['W', 'UP'], ['S', 'DOWN'], ['A', 'LEFT'], ['D', 'RIGHT']].map((ks) => ks.map((k) => keys.addKey(k))) : [];
     this.input.mouse?.disableContextMenu();
     this.input.keyboard?.on('keydown-ESC', () => this.cancel());
     this.input.keyboard?.on('keydown-ENTER', () => void this.confirmMove());
@@ -242,7 +348,8 @@ export class BattleScene extends Phaser.Scene {
    */
   private canPick(u: Unit, id: string): boolean {
     const b = this.battle;
-    if (!b.canUseSkill(u, id) || (u.cooldowns[id] ?? 0) > 0) return false;
+    // Cooldowns as the battle sees them: a Quick Cast that's on can still be cancelled.
+    if (!b.canUseSkill(u, id) || !b.isReady(u, id)) return false;
     const s = SKILLS[id];
     if (!this.plan || s.switchMode || s.toggleStatus) return true;
     if (s.target === 'move') return false;
@@ -260,10 +367,296 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private tileAt(p: Phaser.Input.Pointer): Point | null {
-    // worldX/Y account for the camera zoom used for high-resolution rendering.
-    const x = Math.floor((p.worldX - MAP_X) / TILE);
-    const y = Math.floor((p.worldY - MAP_Y) / TILE);
+    if (!this.inBoard(p)) return null;
+    // The map camera's scroll and zoom (for high-resolution rendering) turn screen points into map points.
+    const wp = this.mapCam.getWorldPoint(p.x, p.y);
+    const x = Math.floor((wp.x - MAP_X) / TILE);
+    const y = Math.floor((wp.y - MAP_Y) / TILE);
     return x >= 0 && y >= 0 && x < this.battle.map.width && y < this.battle.map.height ? { x, y } : null;
+  }
+
+  // ---- the map view -------------------------------------------------------------------
+
+  /** Mark a game object as part of the map: drawn by the map camera, which scrolls, instead of with the UI. */
+  private onMap<T extends Phaser.GameObjects.GameObject>(o: T): T {
+    this.mapObjs.add(o);
+    return o;
+  }
+
+  /**
+   * The map's camera: it covers the board (or less, for a map smaller than the board) and renders before the main
+   * camera, so dialogs and the end screen still cover the map. Each frame, before drawing, every top-level object is
+   * shown to one camera only: map objects (onMap) to the map camera, the rest to the main one.
+   */
+  private setupMapView(): void {
+    const { map } = this.battle;
+    this.viewW = Math.min(BOARD_W, map.width * TILE);
+    this.viewH = Math.min(BOARD_H, map.height * TILE);
+    const main = this.cameras.main;
+    const cam = this.cameras.add(MAP_X * UI_SCALE, MAP_Y * UI_SCALE, this.viewW * UI_SCALE, this.viewH * UI_SCALE)
+      .setZoom(UI_SCALE).setBackgroundColor(COLORS.bg);
+    const list = this.cameras.cameras;
+    list.splice(list.indexOf(cam), 1);
+    list.unshift(cam);
+    // The main camera no longer paints its background over the map (around it the page's parchment backdrop shows).
+    main.setBackgroundColor('rgba(0,0,0,0)');
+    this.mapCam = cam;
+    const sort = () => {
+      for (const o of this.children.list) o.cameraFilter = this.mapObjs.has(o) ? main.id : cam.id;
+    };
+    this.events.on(Phaser.Scenes.Events.PRE_RENDER, sort);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.PRE_RENDER, sort));
+  }
+
+  /** How much of the map the view shows at the current zoom (layout pixels of the map). */
+  private get visW(): number {
+    return this.viewW / this.zoom;
+  }
+
+  private get visH(): number {
+    return this.viewH / this.zoom;
+  }
+
+  /** Does the map scroll (is it bigger than the view at this zoom)? */
+  private get scrolls(): boolean {
+    return this.battle.map.width * TILE > this.visW + 0.5 || this.battle.map.height * TILE > this.visH + 0.5;
+  }
+
+  /** The furthest the map zooms out: until all of it fits the view (never past 1 on a map that already fits). */
+  private get zoomMin(): number {
+    return Math.min(1, this.viewW / (this.battle.map.width * TILE), this.viewH / (this.battle.map.height * TILE));
+  }
+
+  /** Zoom the map by a factor, keeping the map point `at` (default: the middle of the view) where it is on screen. */
+  private zoomBy(factor: number, at: Point = this.viewCenter): void {
+    if (!this.mapCam || this.dialogOpen) return;
+    const z = Math.max(this.zoomMin, Math.min(ZOOM_MAX, this.zoom * factor));
+    if (Math.abs(z - this.zoom) < 1e-6) return;
+    const k = this.zoom / z;
+    const c = this.viewCenter;
+    this.zoom = z;
+    this.mapCam.setZoom(UI_SCALE * z);
+    this.scrollTo({ x: at.x + (c.x - at.x) * k, y: at.y + (c.y - at.y) * k });
+    this.drawZoomButtons();
+  }
+
+  /** Is the pointer over the map's part of the board (not the minimap)? */
+  private inBoard(p: Phaser.Input.Pointer): boolean {
+    const c = this.mapCam;
+    if (!c || p.x < c.x || p.y < c.y || p.x >= c.x + c.width || p.y >= c.y + c.height) return false;
+    const m = this.minimap;
+    if (m) {
+      const lx = p.x / UI_SCALE;
+      const ly = p.y / UI_SCALE;
+      if (lx >= m.x - 3 && ly >= m.y - 3 && lx < m.x + this.battle.map.width * m.scale + 3 && ly < m.y + this.battle.map.height * m.scale + 3) return false;
+    }
+    return true;
+  }
+
+  /** Centre the view on a map point (layout pixels), as far as the map's edges allow. */
+  private scrollTo(at: Point): void {
+    const mapW = this.battle.map.width * TILE;
+    const mapH = this.battle.map.height * TILE;
+    const clamp = (v: number, view: number, size: number, origin: number) => (size <= view ? origin + size / 2 : Math.max(origin + view / 2, Math.min(origin + size - view / 2, v)));
+    this.viewCenter = { x: clamp(at.x, this.visW, mapW, MAP_X), y: clamp(at.y, this.visH, mapH, MAP_Y) };
+    this.mapCam.centerOn(this.viewCenter.x, this.viewCenter.y);
+    this.drawMinimapView();
+  }
+
+  /**
+   * Bring a tile into view if it's near or past the edge of the board, gliding there. `margin` is how many tiles
+   * from the edge still count as in view.
+   */
+  private async lookAt(tile: Point, margin = 1.5): Promise<void> {
+    if (!this.scrolls) return;
+    const c = this.tileCenter(tile);
+    const m = margin * TILE;
+    const v = this.viewCenter;
+    if (Math.abs(c.x - v.x) <= this.visW / 2 - m && Math.abs(c.y - v.y) <= this.visH / 2 - m) return;
+    const from = { ...v };
+    const pos = { t: 0 };
+    await this.tween({
+      targets: pos, t: 1, duration: 260, ease: 'Sine.easeInOut',
+      onUpdate: () => this.scrollTo({ x: from.x + (c.x - from.x) * pos.t, y: from.y + (c.y - from.y) * pos.t }),
+    });
+  }
+
+  /** Right-drag: scroll the map with the pointer. Returns true while dragging (no hover then). */
+  private dragMap(p: Phaser.Input.Pointer): boolean {
+    const d = this.drag!;
+    if (!p.rightButtonDown()) {
+      this.drag = null;
+      return false;
+    }
+    const dx = (p.x - d.x) / UI_SCALE / this.zoom;
+    const dy = (p.y - d.y) / UI_SCALE / this.zoom;
+    if (!d.moved && Math.hypot(dx, dy) * this.zoom < 6) return false;
+    d.moved = true;
+    d.x = p.x;
+    d.y = p.y;
+    this.scrollTo({ x: this.viewCenter.x - dx, y: this.viewCenter.y - dy });
+    return true;
+  }
+
+  // ---- touch: drag to scroll, pinch to zoom, tap twice to confirm a target ----------------
+
+  private onTouchDown(p: Phaser.Input.Pointer): void {
+    const other = [this.input.pointer1, this.input.pointer2].find((q) => q && q !== p && q.isDown);
+    // A second finger on the board: pinch.
+    if (other && this.touch) {
+      this.touch.pinch = Math.hypot(p.x - other.x, p.y - other.y);
+      this.touch.moved = true;
+      return;
+    }
+    this.touch = this.inBoard(p) && !this.dialogOpen ? { x: p.x, y: p.y, moved: false } : null;
+  }
+
+  private onTouchMove(p: Phaser.Input.Pointer): void {
+    const t = this.touch;
+    if (!t || !p.isDown) return;
+    const a = this.input.pointer1;
+    const b = this.input.pointer2;
+    if (t.pinch !== undefined) {
+      if (!a?.isDown || !b?.isDown) return;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (t.pinch > 0 && d > 0) this.zoomBy(d / t.pinch, this.mapCam.getWorldPoint((a.x + b.x) / 2, (a.y + b.y) / 2));
+      t.pinch = d;
+      return;
+    }
+    if (!t.moved && Math.hypot(p.x - t.x, p.y - t.y) < 12 * UI_SCALE) return;
+    t.moved = true;
+    const dx = (p.x - t.x) / UI_SCALE / this.zoom;
+    const dy = (p.y - t.y) / UI_SCALE / this.zoom;
+    t.x = p.x;
+    t.y = p.y;
+    if (this.scrolls) this.scrollTo({ x: this.viewCenter.x - dx, y: this.viewCenter.y - dy });
+  }
+
+  private onTouchUp(p: Phaser.Input.Pointer): void {
+    const t = this.touch;
+    // After a pinch the other finger's lift and moves do nothing either.
+    this.touch = null;
+    if (t && !t.moved) void this.onTap(this.tileAt(p));
+  }
+
+  /**
+   * A tap on the board. With no hover, it first shows what's there (the info box, the preview); a tap on a target
+   * (or a second pick) only previews it, and a second tap on the same tile uses the skill.
+   */
+  private async onTap(tile: Point | null): Promise<void> {
+    if (!tile) return;
+    this.hoverTile = null; // show it again even if it's the tile already shown
+    const u = this.selected;
+    const b = this.battle;
+    if (this.mode === 'target' && this.action && u && b.phase === 'player' && !this.dialogOpen) {
+      const valid = this.pending ? this.pending.options.some((q) => q.x === tile.x && q.y === tile.y) : b.canAim(u, this.action, tile, this.aimFrom(u));
+      const k = `${this.action.id}|${this.pending ? `${this.pending.kind}@${key(this.pending.tile.x, this.pending.tile.y)}` : ''}|${key(tile.x, tile.y)}`;
+      if (valid && this.armed !== k) {
+        this.armed = k;
+        this.infoPrefix = 'Tap again to confirm (tap elsewhere to cancel).\n';
+        this.onHover(tile);
+        this.infoPrefix = '';
+        return;
+      }
+    }
+    this.armed = null;
+    this.onHover(tile);
+    await this.onClick(tile);
+  }
+
+  /** WASD and the arrow keys scroll the map. */
+  update(_time: number, delta: number): void {
+    if (!this.mapCam || !this.scrolls || this.dialogOpen) return;
+    const [up, down, left, right] = this.panKeys.map((ks) => ks.some((k) => k.isDown));
+    const step = (PAN_SPEED * delta) / this.zoom;
+    const dx = (right ? step : 0) - (left ? step : 0);
+    const dy = (down ? step : 0) - (up ? step : 0);
+    if (dx || dy) this.scrollTo({ x: this.viewCenter.x + dx, y: this.viewCenter.y + dy });
+  }
+
+  /**
+   * The minimap in the top bar, left of Retreat, with the zoom buttons beside it: click or drag the minimap to look
+   * somewhere else. Maps that fit the board without zooming in have neither until zoomed (the buttons are always there).
+   */
+  private createMinimap(): void {
+    this.minimap = null;
+    const { map } = this.battle;
+    const scale = Math.max(2, Math.floor(Math.min(MINI_MAX / map.width, MINI_MAX / map.height)));
+    const x = MAP_X + this.viewW - 96 - 14 - map.width * scale;
+    const y = Math.round((MAP_Y - map.height * scale) / 2);
+    const g = this.add.graphics().setDepth(850);
+    const view = this.add.graphics().setDepth(851);
+    this.minimap = { g, view, x, y, scale };
+    const hit = this.add.zone(x, y, map.width * scale, map.height * scale).setOrigin(0).setDepth(852).setInteractive();
+    const jump = (p: Phaser.Input.Pointer) => {
+      if ((!p.leftButtonDown() && !(p.wasTouch && p.isDown)) || this.dialogOpen) return;
+      const mx = (p.x / UI_SCALE - x) / scale;
+      const my = (p.y / UI_SCALE - y) / scale;
+      this.scrollTo({ x: MAP_X + mx * TILE, y: MAP_Y + my * TILE });
+    };
+    hit.on('pointerdown', jump);
+    hit.on('pointermove', jump);
+    // Zoom buttons, left of the minimap.
+    const bx = x - 34;
+    const by = Math.round(MAP_Y / 2);
+    this.zoomButtons = [
+      button(this, bx, by - 27, 26, 26, '+', () => this.zoomBy(ZOOM_STEP), { fontSize: 16 }).setDepth(852),
+      button(this, bx, by + 1, 26, 26, '−', () => this.zoomBy(1 / ZOOM_STEP), { fontSize: 16 }).setDepth(852),
+    ];
+    this.drawMinimap();
+    this.drawZoomButtons();
+  }
+
+  /** The zoom buttons fade at the ends of the range. */
+  private drawZoomButtons(): void {
+    const [zin, zout] = this.zoomButtons;
+    zin?.setAlpha(this.zoom < ZOOM_MAX - 1e-6 ? 1 : 0.4);
+    zout?.setAlpha(this.zoom > this.zoomMin + 1e-6 ? 1 : 0.4);
+  }
+
+  /** Terrain, fog of war, the party and the enemies it can see. */
+  private drawMinimap(): void {
+    const m = this.minimap;
+    if (!m) return;
+    const b = this.battle;
+    const { g, x: ox, y: oy, scale: s } = m;
+    g.clear();
+    g.fillStyle(0x000000, 0.6).fillRect(ox - 3, oy - 3, b.map.width * s + 6, b.map.height * s + 6);
+    g.lineStyle(1, COLORS.border, 1).strokeRect(ox - 3, oy - 3, b.map.width * s + 6, b.map.height * s + 6);
+    const seen = b.rules.vision.enabled ? b.visibleTiles('player') : null;
+    for (let y = 0; y < b.map.height; y++) {
+      for (let x = 0; x < b.map.width; x++) {
+        g.fillStyle(TERRAIN[b.map.tiles[y][x]].color, 0.9).fillRect(ox + x * s, oy + y * s, s, s);
+        if (seen && !seen.has(key(x, y))) {
+          if (b.explored.has(key(x, y))) g.fillStyle(0x0d1830, 0.4).fillRect(ox + x * s, oy + y * s, s, s);
+          else g.fillStyle(0x05060a, b.explorable.size ? 0.82 : 0.55).fillRect(ox + x * s, oy + y * s, s, s);
+        }
+      }
+    }
+    for (const k of b.village) {
+      const [x, y] = k.split(',').map(Number);
+      g.fillStyle(0xffd166, 0.35).fillRect(ox + x * s, oy + y * s, s, s);
+    }
+    for (const k of this.shownBundles) {
+      const [x, y] = k.split(',').map(Number);
+      g.fillStyle(0xffd166, 1).fillRect(ox + x * s + s / 4, oy + y * s + s / 4, s / 2, s / 2);
+    }
+    for (const u of b.living()) {
+      if (u.team === 'enemy' && !b.canSee('player', u)) continue;
+      g.fillStyle(u.team === 'player' ? 0x8ecbff : 0xff6b6b, 1).fillRect(ox + u.x * s, oy + u.y * s, s, s);
+    }
+  }
+
+  /** The minimap's outline of what the board shows. */
+  private drawMinimapView(): void {
+    const m = this.minimap;
+    if (!m) return;
+    const k = m.scale / TILE;
+    const w = Math.min(this.visW, this.battle.map.width * TILE);
+    const h = Math.min(this.visH, this.battle.map.height * TILE);
+    const left = (this.viewCenter.x - w / 2 - MAP_X) * k;
+    const top = (this.viewCenter.y - h / 2 - MAP_Y) * k;
+    m.view.clear().lineStyle(1, 0xffffff, 0.9).strokeRect(m.x + left, m.y + top, w * k, h * k);
   }
 
   private wait(ms: number): Promise<void> {
@@ -280,22 +673,46 @@ export class BattleScene extends Phaser.Scene {
     const { map } = this.battle;
     const g = this.add.graphics();
     const wet = (x: number, y: number) => x < 0 || y < 0 || x >= map.width || y >= map.height || map.tiles[y][x] === 'river' || map.tiles[y][x] === 'water';
+    // A road runs on off the map's edge.
+    const roadAt = (x: number, y: number) => x < 0 || y < 0 || x >= map.width || y >= map.height || map.tiles[y][x] === 'road';
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const px = MAP_X + x * TILE;
         const py = MAP_Y + y * TILE;
-        drawTerrainTile(g, map.tiles[y][x], px, py, TILE, x, y, { n: wet(x, y - 1), s: wet(x, y + 1), w: wet(x - 1, y), e: wet(x + 1, y) });
+        // A village's houses are drawn whole below; their tiles get grass underneath.
+        const terrain = map.buildings && map.tiles[y][x] === 'building' ? 'grass' : map.tiles[y][x];
+        const near = terrain === 'road' ? roadAt : wet;
+        drawTerrainTile(g, terrain, px, py, TILE, x, y, { n: near(x, y - 1), s: near(x, y + 1), w: near(x - 1, y), e: near(x + 1, y) });
         if ((x + y) % 2 === 0) g.fillStyle(0xffffff, 0.025).fillRect(px, py, TILE, TILE);
+      }
+    }
+    for (const b of map.buildings ?? []) drawBuilding(g, MAP_X + b.x * TILE, MAP_Y + b.y * TILE, b.w, b.h, TILE, b.x * 31 + b.y);
+    // Defense: the village's tiles, faintly gilded.
+    for (const p of map.village ?? []) g.fillStyle(0xffd166, 0.12).fillRect(MAP_X + p.x * TILE, MAP_Y + p.y * TILE, TILE, TILE);
+    // Where the party can leave the map: a faint light rim on the outer side of each exit tile.
+    if (this.battle.options.partyCanExit) {
+      for (let y = 0; y < map.height; y++) {
+        for (let x = 0; x < map.width; x++) {
+          if (!this.battle.canExitAt({ x, y }) || !TERRAIN[map.tiles[y][x]].moveCost) continue;
+          const px = MAP_X + x * TILE;
+          const py = MAP_Y + y * TILE;
+          const w = Math.max(2, Math.round(3 * K));
+          g.fillStyle(0xf4ecd8, 0.18);
+          if (x === 0) g.fillRect(px, py, w, TILE);
+          if (y === 0) g.fillRect(px, py, TILE, w);
+          if (x === map.width - 1) g.fillRect(px + TILE - w, py, w, TILE);
+          if (y === map.height - 1) g.fillRect(px, py + TILE - w, TILE, w);
+        }
       }
     }
     g.lineStyle(1, 0x000000, 0.22);
     for (let x = 0; x <= map.width; x++) g.lineBetween(MAP_X + x * TILE, MAP_Y, MAP_X + x * TILE, MAP_Y + map.height * TILE);
     for (let y = 0; y <= map.height; y++) g.lineBetween(MAP_X, MAP_Y + y * TILE, MAP_X + map.width * TILE, MAP_Y + y * TILE);
-    this.bakeMap(g, map.width * TILE, map.height * TILE);
+    this.onMap(this.bakeMap(g, map.width * TILE, map.height * TILE));
   }
 
   /**
-   * Tile effects (Firestorm, Blizzard, Rain, Burning Ground, a Brutal Strike wind-up), each tile drawn in detail by
+   * Tile effects (Firestorm, Blizzard, Rain, Burning Ground, a Brutalize wind-up), each tile drawn in detail by
    * its element, with a rim where the effect ends. Redrawn only when the effects change, or `animate` (the flicker timer).
    */
   private drawZones(animate = false): void {
@@ -316,8 +733,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** The map never changes during a battle: draw it once into a texture (see bakeGraphics). */
-  private bakeMap(g: Phaser.GameObjects.Graphics, w: number, h: number): void {
-    bakeGraphics(this, g, { x: MAP_X, y: MAP_Y, w, h });
+  private bakeMap(g: Phaser.GameObjects.Graphics, w: number, h: number): Phaser.GameObjects.Image | Phaser.GameObjects.Graphics {
+    return bakeGraphics(this, g, { x: MAP_X, y: MAP_Y, w, h });
   }
 
   /** Adventurers and human enemies use the body art; monsters use their own figure. */
@@ -340,7 +757,7 @@ export class BattleScene extends Phaser.Scene {
     const fig = this.unitFigure(u, 0, FEET_Y, 52 * K);
     const statusText = text(this, -27 * K, 4 * K, '', { fontSize: '9px', fontStyle: 'bold', color: '#ffb35c', stroke: '#000000', strokeThickness: 3 }).setOrigin(0, 1);
     const hpBar = this.add.graphics();
-    const container = this.add.container(c.x, c.y, [fig, statusText, hpBar]);
+    const container = this.onMap(this.add.container(c.x, c.y, [fig, statusText, hpBar]));
     this.views.set(u.uid, { container, hpBar, statusText, fig, art: this.unitKit(u).art });
     this.drawHp(u);
   }
@@ -382,6 +799,8 @@ export class BattleScene extends Phaser.Scene {
     }
     if (u.engagedWith) tags.push('ENG');
     if (u.overwatch) tags.push(SKILLS[u.overwatch.skillId].cone?.interrupt ? 'IC' : 'OW');
+    // A human enemy that would run or surrender on its turn, as things stand.
+    if (view.container.visible && wavering(this.battle, u)) tags.push('Wavering');
     view.statusText.setText(tags.join(' '));
   }
 
@@ -393,6 +812,22 @@ export class BattleScene extends Phaser.Scene {
       const done = u.team === this.battle.phase && (u.acted || (u.ap === 0 && this.battle.usableFreeActions(u).length === 0));
       this.views.get(u.uid)?.container.setAlpha(done ? 0.5 : 1);
       this.drawHp(u);
+    }
+  }
+
+  /** The resource items still to pick up, each drawn by its look and ringed in gold. */
+  private drawBundles(): void {
+    const g = this.bundleLayer;
+    g.clear();
+    const look = resourceOf(this.quest ?? undefined).look;
+    for (const k of this.shownBundles) {
+      const [x, y] = k.split(',').map(Number);
+      const cx = MAP_X + x * TILE + TILE / 2;
+      const cy = MAP_Y + y * TILE + TILE / 2;
+      const r = TILE * 0.2;
+      g.fillStyle(0x000000, 0.35).fillEllipse(cx, cy + r * 1.05, r * 2.4, r * 0.7);
+      drawResource(g, look, cx, cy, r);
+      g.lineStyle(2, 0xffd166, 0.9).strokeCircle(cx, cy, TILE * 0.4);
     }
   }
 
@@ -411,13 +846,37 @@ export class BattleScene extends Phaser.Scene {
     // Fog of war (only when vision is enabled in stats.json).
     if (b.rules.vision.enabled) {
       const seen = b.visibleTiles('player');
+      // Explore: tiles the party has seen before stay a little lighter (mapped), with a faint blue tint.
       for (let y = 0; y < b.map.height; y++) {
-        for (let x = 0; x < b.map.width; x++) if (!seen.has(key(x, y))) fill({ x, y }, 0x05060a, 0.55);
+        for (let x = 0; x < b.map.width; x++) {
+          if (seen.has(key(x, y))) continue;
+          if (b.explored.has(key(x, y))) fill({ x, y }, 0x0d1830, 0.35);
+          else fill({ x, y }, 0x05060a, b.explorable.size ? 0.82 : 0.55);
+        }
+      }
+    }
+
+    // Sight Overlay: where unalerted enemies the party can see are looking. Being seen there alerts them.
+    const watched = b.calmSight();
+    if (watched.size) {
+      const color = 0xffe08a;
+      for (const k of watched) {
+        const [x, y] = k.split(',').map(Number);
+        fill({ x, y }, color, 0.22);
+        // Outline only the edge of the watched area, so overlapping enemies read as one region.
+        const px = MAP_X + x * TILE;
+        const py = MAP_Y + y * TILE;
+        g.lineStyle(3, color, 0.9);
+        if (!watched.has(key(x, y - 1))) g.lineBetween(px, py, px + TILE, py);
+        if (!watched.has(key(x, y + 1))) g.lineBetween(px, py + TILE, px + TILE, py + TILE);
+        if (!watched.has(key(x - 1, y))) g.lineBetween(px, py, px, py + TILE);
+        if (!watched.has(key(x + 1, y))) g.lineBetween(px + TILE, py, px + TILE, py + TILE);
       }
     }
 
     // Tile effects (Firestorm, Blizzard, Rain...) are drawn on their own layer under this one.
     this.drawZones();
+    this.drawMinimap();
 
     // Standing overwatch / intercept cones (enemy ones only when the watcher can be seen).
     for (const u of b.living()) {
@@ -425,7 +884,7 @@ export class BattleScene extends Phaser.Scene {
       const color = u.team === 'player' ? 0x8ecbff : 0xff8a8a;
       for (const k of u.overwatch.tiles) {
         const [x, y] = k.split(',').map(Number);
-        fill({ x, y }, color, 0.1);
+        fill({ x, y }, color, 0.22);
         outline({ x, y }, color, 0.35, 8);
       }
     }
@@ -476,7 +935,9 @@ export class BattleScene extends Phaser.Scene {
     // An enemy acting out of sight (fog of war, Stealth) shows nothing: no attack box, no target.
     const caster = this.casterUid ? this.visibleCaster() : sel;
     if (shown && caster) {
-      const from = this.aimFrom(caster);
+      const pend = this.mode === 'target' ? this.pending : null;
+      // Blitz's second target is picked from where the first dash lands, so its box is drawn around there.
+      const from = pend?.from ?? this.aimFrom(caster);
       const color = isSupport(shown) ? 0x6fdc8c : 0xff6b6b;
       for (const p of b.rangeTiles(caster, shown, from)) {
         fill(p, color, 0.2);
@@ -490,7 +951,6 @@ export class BattleScene extends Phaser.Scene {
         g.lineStyle(2, 0x9aa3bd, 0.6).lineBetween(px + 18 * K, py + 18 * K, px + TILE - 18 * K, py + TILE - 18 * K).lineBetween(px + TILE - 18 * K, py + 18 * K, px + 18 * K, py + TILE - 18 * K);
       }
       const h = this.hoverTile;
-      const pend = this.mode === 'target' ? this.pending : null;
       if (pend) {
         // The first pick, then the tiles to pick next: push directions (and where the push would end) or second targets.
         fill(pend.tile, 0xffd166, 0.5);
@@ -503,12 +963,17 @@ export class BattleScene extends Phaser.Scene {
         } else if (pick) fill(pick, 0xffd166, 0.5);
       } else if (this.mode === 'target' && h && b.canAim(caster, shown, h, from)) {
         for (const p of b.areaTiles(caster, shown, h, from)) fill(p, 0xffd166, 0.5);
-        if (shown.charge) {
+        // Where the dash ends (not for a teleport strike that lets the player pick among several tiles next).
+        if (shown.charge && !(shown.teleport && b.teleportLandings(caster, h, from).length > 1)) {
           const land = b.chargeDestination(caster, h, from, shown);
           if (land) outline(land, 0x4aa3ff, 1, 6);
         }
-        const behind = b.pierceVictim(caster, b.skillFor(caster, shown), h, from);
-        if (behind) fill(behind, 0xffd166, 0.35);
+        // Power Strike: the tile it carries through to (filled if someone stands there).
+        const pierce = b.skillFor(caster, shown).pierce ? b.pierceTile(caster, h, from) : undefined;
+        if (pierce) {
+          outline(pierce, 0xffd166, 0.8, 4);
+          if (b.pierceVictim(caster, b.skillFor(caster, shown), h, from)) fill(pierce, 0xffd166, 0.35);
+        }
       }
     }
 
@@ -556,24 +1021,46 @@ export class BattleScene extends Phaser.Scene {
     const b = this.battle;
     const mine = b.phase === 'player';
     this.topBar.add(text(this, MAP_X, 8, `Round ${b.round}`, { color: COLORS.dim, fontSize: '13px' }));
-    this.topBar.add(text(this, MAP_X, 26, mine ? 'YOUR TURN' : 'ENEMY TURN', {
-      fontSize: '22px', fontStyle: 'bold', color: mine ? '#8ecbff' : COLORS.bad,
+    this.topBar.add(text(this, MAP_X, 22, mine ? 'YOUR TURN' : 'ENEMY TURN', {
+      fontSize: '22px', fontStyle: 'bold', color: mine ? COLORS.info : COLORS.bad,
     }));
+    if (this.objective) this.topBar.add(text(this, MAP_X, 51, this.objective.status(b, this.quest ?? undefined), { fontSize: '12px', color: objectiveMet(this.objective, b) ? COLORS.good : COLORS.gold }));
     const heroes = b.living('player');
     heroes.forEach((u, i) => {
       const x = MAP_X + 190 + i * 52;
       const ready = mine && !u.acted && u.ap > 0;
-      if (u.uid === this.selectedUid) this.topBar.add(this.add.rectangle(x, 36, 44, 56, 0xffd166, 0.18).setStrokeStyle(2, 0xffd166));
+      if (u.uid === this.selectedUid) this.topBar.add(this.add.rectangle(x, 36, 44, 56, COLORS.selected, 0.5).setStrokeStyle(2, COLORS.accent));
       this.topBar.add(figure(this, x, 58, 46, u.character.appearance, this.unitKit(u)).setAlpha(ready ? 1 : 0.35));
       const hit = this.add.zone(x, 36, 44, 56).setInteractive({ useHandCursor: true });
       hit.on('pointerup', () => this.selectUnit(u));
       this.topBar.add(hit);
     });
     if (mine) {
-      this.topBar.add(text(this, MAP_X + 176 + heroes.length * 52, 30, 'Tab: next', { color: COLORS.dim, fontSize: '12px' }));
+      // No Tab key on a phone: tapping a portrait picks that unit.
+      this.topBar.add(text(this, MAP_X + 176 + heroes.length * 52, 30, usingTouch() ? 'Tap to pick' : 'Tab: next', { color: COLORS.dim, fontSize: '12px' }));
     }
-    this.topBar.add(button(this, MAP_X + TILE * b.map.width - 96, 16, 96, 40, 'Retreat', () => this.retreat(), {
-      fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
+    if (!b.options.partyCanExit) {
+      this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, 'Retreat', () => this.retreat(), {
+        fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
+      }));
+      return;
+    }
+    // The area is clear: leave at once (the battle is won), giving up what's left of the job.
+    if (this.allClear) {
+      this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, 'Leave Now', () => this.leaveNow(), {
+        fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
+        onHover: () => this.showInfo('No enemy is left: leave the area now. The quest is scored on what was done.'),
+      }));
+      return;
+    }
+    // Leaving: each party member walks to the map edge and leaves from there.
+    const u = this.selected;
+    const interactive = this.mode === 'select' || this.mode === 'target';
+    const can = !!u && interactive && b.canExit(u);
+    const label = can ? 'Leave the Area' : !u || !b.canExitAt(u) ? (b.options.exits ? 'Not at the Exit' : 'Not at the Edge') : u.engagedWith ? 'Engaged' : 'No AP Left';
+    this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, label, () => this.leaveArea(), {
+      fontSize: 12, enabled: can,
+      onHover: () => this.showInfo('Leave the battle with this unit (1 AP): walk to the edge of the map first. Once everyone still standing has left, the battle ends and the quest is scored on what was done.'),
     }));
   }
 
@@ -613,7 +1100,7 @@ export class BattleScene extends Phaser.Scene {
       const opp = b.opponentOf(u);
       if (opp) {
         S.add(button(this, SIDE_X, y, 116, 30, 'Disengage', () => void this.disengageUnit(), {
-          enabled: canAct, fontSize: 14, fill: 0x4a3418,
+          enabled: canAct, fontSize: 14, fill: COLORS.fillAmber,
           onHover: () => {
             const dmg = b.previewHits(opp, b.basicAttack(opp), u).reduce((a, c) => a + c, 0);
             this.showInfo(`Break away from ${opp.character.name}. They get a free ${b.basicAttack(opp).name} (~${dmg} dmg). You can then move and act normally.`);
@@ -621,8 +1108,10 @@ export class BattleScene extends Phaser.Scene {
         }));
       } else if (this.plan) {
         S.add(button(this, SIDE_X, y, 116, 30, 'Confirm Move', () => void this.confirmMove(), {
-          enabled: interactive, fontSize: 14, fill: 0x1f4a2a, selected: true,
-          onHover: () => this.showInfo('Make the planned move (or click the tile again, or press Enter). Until then nothing happens and nothing new is revealed. Right-click / Esc cancels it.'),
+          enabled: interactive, fontSize: 14, fill: COLORS.fillGo, selected: true,
+          onHover: () => this.showInfo(usingTouch()
+            ? 'Make the planned move (or tap the tile again). Until then nothing happens and nothing new is revealed. Tapping the unit cancels it.'
+            : 'Make the planned move (or click the tile again, or press Enter). Until then nothing happens and nothing new is revealed. Right-click / Esc cancels it.'),
         }));
       } else {
         S.add(button(this, SIDE_X, y, 116, 30, `Undo Move (${b.undosLeft.player})`, () => this.undoMove(), {
@@ -638,7 +1127,7 @@ export class BattleScene extends Phaser.Scene {
     const endX = u && u.team === 'player' ? SIDE_X + 124 : SIDE_X;
     const endW = u && u.team === 'player' ? 116 : SIDE_W;
     S.add(button(this, endX, y, endW, 30, 'End Turn', () => this.endPlayerPhase(), {
-      enabled: interactive, fill: 0x4a2a22, fontSize: 14, selected: interactive && b.readyUnits().length === 0,
+      enabled: interactive, fill: COLORS.fillDanger, fontSize: 14, selected: interactive && b.readyUnits().length === 0,
       onHover: () => this.showInfo('End your turn. Units that have not acted give up their action, and the enemy moves next.'),
     }));
   }
@@ -675,18 +1164,28 @@ export class BattleScene extends Phaser.Scene {
       // Quick Cast switched on and unused: it shows Cancel (a refund) instead of its cooldown.
       const cancellable = !!(u && id && b.isCancellable(u, SKILLS[id]));
       const cd = u && id && !cancellable ? u.cooldowns[id] ?? 0 : 0;
-      const usable = !!(u && id && interactive && cd <= 0 && this.canPick(u, id));
+      const usable = !!(u && id && interactive && this.canPick(u, id));
       // A toggle that's on (Arcane Weapon) stays highlighted.
       const toggledOn = !!(u && s?.toggleStatus && b.isToggledOn(u, s.toggleStatus));
       const selected = !!(id && this.mode === 'target' && this.action?.id === id) || toggledOn;
-      const bg = this.add.rectangle(x, y, SLOT_W, SLOT_H, selected ? 0x4a3d1c : s ? (usable ? COLORS.panelLight : 0x161a28) : 0x10131d)
-        .setOrigin(0).setStrokeStyle(2, selected ? COLORS.accent : usable ? COLORS.border : 0x262c40);
+      const bg = this.add.rectangle(x, y, SLOT_W, SLOT_H, selected ? COLORS.selected : s ? (usable ? COLORS.panelLight : COLORS.panelDeep) : COLORS.panelDeep)
+        .setOrigin(0).setStrokeStyle(2, selected ? COLORS.accent : usable ? COLORS.border : COLORS.borderInner);
       B.add(bg);
       B.add(text(this, x + 4, y + 2, String((i + 1) % 10), { fontSize: '11px', color: COLORS.gold }));
       if (s && u) {
-        B.add(text(this, x + SLOT_W / 2, y + 30, s.name, {
-          fontSize: '11px', color: usable ? COLORS.text : '#5d6480', align: 'center', wordWrap: { width: SLOT_W - 6 },
-        }).setOrigin(0.5));
+        // The skill's icon (its name shows in the info panel on hover), or its name if it has none.
+        // Limited use (Heal): uses left this battle, beside the icon.
+        const left = id ? b.usesLeft(u, id) : undefined;
+        const icon = skillIconImage(this, x + SLOT_W / 2, y + 31, 30, id!, weaponOf(u.character)?.id, usable ? COLORS.text : COLORS.faint);
+        if (icon) {
+          B.add(icon);
+          if (left !== undefined) B.add(text(this, x + SLOT_W - 3, y + 44, `${left}/${SKILLS[id!].uses}`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold, fontStyle: 'bold' }).setOrigin(1, 0.5));
+        } else {
+          if (left !== undefined) B.add(text(this, x + SLOT_W / 2, y + 14, `${left}/${SKILLS[id!].uses} Left`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
+          B.add(text(this, x + SLOT_W / 2, left !== undefined ? y + 36 : y + 30, s.name, {
+            fontSize: '11px', color: usable ? COLORS.text : COLORS.faint, align: 'center', wordWrap: { width: SLOT_W - 6 },
+          }).setOrigin(0.5));
+        }
         // AP along the bottom ("Ends Turn" for turn-ending skills), mana at the top between the hotkey and the cooldown.
         // What it costs this unit now (Quick Cast and In the Zone lower it).
         const cost = b.apCost(u, s);
@@ -737,9 +1236,11 @@ export class BattleScene extends Phaser.Scene {
     const why = !interactive || usable ? '' : u.bonusMove && !b.isMovementSkill(raw) ? "\nHit and Run's free move: only walking, or a Movement, Leap or Teleport skill." : this.plan && b.canUseSkill(u, id) ? "\nCan't follow the planned move (not enough AP left after it)." : u.mp < b.skillMana(u, s) ? `\nNot enough mana (${u.mp}/${b.skillMana(u, s)}).`
       : s.target === 'move' && !u.moved ? '\nUse your regular move first.' : !b.canAct(u) ? '\nThis unit\'s turn is over.' : !b.canPay(u, s) ? '\nNot enough AP.' : '';
     const modeLine = raw.modes ? `\nBow Mode: ${b.modeName(u)} (Switch Mode changes it)` : raw.switchMode && b.modesOf(u) ? `\nNow: ${b.modeName(u)}. Next: ${SKILLS[b.modesOf(u)![(u.weaponMode + 1) % b.modesOf(u)!.length]].modeName}` : '';
+    const left = b.usesLeft(u, id);
+    const uses = left === undefined ? '' : left === 0 ? '\nNo uses left this battle.' : `\n${left} of ${raw.uses} uses left this battle.`;
     const cancel = b.isCancellable(u, raw) ? `\nOn this turn. Use again to cancel: refunds ${b.skillMana(u, raw)} mana and the cooldown.` : '';
     const burn = s.mana && b.skillMana(u, s) !== s.mana ? `\nMana Burn: Costs ${b.skillMana(u, s)} Mana` : '';
-    this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${why}`);
+    this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${uses}${why}`);
   }
 
   /** Page up/down. While dragging a skill, ▼ past the last page opens an empty one to drop it on. */
@@ -779,7 +1280,7 @@ export class BattleScene extends Phaser.Scene {
       const u = this.barUnit;
       const id = u ? skillBarLayout(u.character)[d.from] : null;
       d.ghost = text(this, 0, 0, id ? SKILLS[id].name : '', {
-        fontSize: '12px', backgroundColor: '#4a3d1c', padding: { x: 6, y: 4 },
+        fontSize: '12px', backgroundColor: `#${COLORS.selected.toString(16).padStart(6, '0')}`, padding: { x: 6, y: 4 },
       }).setDepth(1000).setOrigin(0.5);
     }
     if (!d.dragging || !d.ghost) return;
@@ -817,6 +1318,16 @@ export class BattleScene extends Phaser.Scene {
     this.renderSkillBar();
   }
 
+  /** "click", or "tap" for a player using touch. */
+  private get clickWord(): string {
+    return usingTouch() ? 'tap' : 'click';
+  }
+
+  /** How to back out of aiming: "right-click / Esc to cancel", or by touch "tap off the highlighted tiles to cancel". */
+  private backHint(what: 'cancel' | 'go back'): string {
+    return usingTouch() ? `tap off the highlighted tiles to ${what}` : `right-click / Esc to ${what}`;
+  }
+
   /** Statuses, engagement, bow mode and (enemies) skills: the line under a unit's stat grid. */
   private unitEffects(u: Unit): string {
     const b = this.battle;
@@ -826,6 +1337,7 @@ export class BattleScene extends Phaser.Scene {
     if (u.overwatch) effects.push(`Watching: ${SKILLS[u.overwatch.skillId].name}`);
     const opp = b.opponentOf(u);
     if (opp) effects.push(`Engaged with ${opp.character.name}`);
+    if (wavering(b, u)) effects.push('Wavering (would flee or surrender on its turn)');
     const mode = b.modeName(u);
     if (mode) effects.push(`Bow Mode: ${mode}${b.activeMode(u) !== u.weaponMode ? ` (${b.modeName(u, b.activeMode(u))} while engaged)` : ''}`);
     const tags = b.unitTags(u).map((t) => UNIT_TAGS[t]?.name ?? t);
@@ -899,7 +1411,7 @@ export class BattleScene extends Phaser.Scene {
    * goes through here so a unit's grid never lingers under other text.
    */
   private showInfo(head: string, u?: Unit): void {
-    this.hoverText.setText(head);
+    this.hoverText.setText(this.infoPrefix + head);
     this.hoverGrid?.destroy();
     this.hoverGrid = null;
     this.hoverTail.setText('');
@@ -930,7 +1442,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private async banner(label: string, color: string): Promise<void> {
-    const t = text(this, MAP_X + (TILE * this.battle.map.width) / 2, MAP_Y + (TILE * this.battle.map.height) / 2, label, {
+    const t = text(this, MAP_X + this.viewW / 2, MAP_Y + this.viewH / 2, label, {
       fontSize: '44px', fontStyle: 'bold', color, stroke: '#000000', strokeThickness: 6,
     }).setOrigin(0.5).setDepth(900).setAlpha(0);
     this.tweens.add({ targets: t, alpha: 1, duration: 200, yoyo: true, hold: 600, onComplete: () => t.destroy() });
@@ -955,16 +1467,32 @@ export class BattleScene extends Phaser.Scene {
     if (events.length) {
       const summary: string[] = [];
       for (const e of events) this.showEvent(e, summary, 0);
-      this.addLog(`Turn effects: ${summary.join(', ')}`);
+      if (summary.length) this.addLog(`Turn effects: ${summary.join(', ')}`);
       this.refresh();
       await this.wait(800);
     }
+    return this.checkEnd();
+  }
+
+  /**
+   * End the battle if it's over (see Battle.outcome). With no enemy left but the objective not done (bundles still on
+   * the map), it isn't: the party keeps going with no enemy turns, and can leave now (asked once, then a button).
+   * Returns true if the battle ended.
+   */
+  private checkEnd(): boolean {
     const outcome = this.battle.outcome();
-    if (outcome) {
-      this.endBattle(outcome);
-      return true;
+    if (!outcome) return false;
+    if (outcome === 'victory' && this.objective && !this.objective.done(this.battle)) {
+      if (!this.allClear) {
+        this.allClear = true;
+        this.addLog('The area is clear: no enemy is left. Finish the job, or leave now.');
+        this.renderTopBar();
+        this.ask('The area is clear.\nLeave now, or stay and finish the job?\n(No enemy turns while you stay.)', () => this.endBattle('victory'), 'Leave Now', 'Stay');
+      }
+      return false;
     }
-    return false;
+    this.endBattle(outcome);
+    return true;
   }
 
   private selectUnit(u: Unit | undefined): void {
@@ -982,6 +1510,7 @@ export class BattleScene extends Phaser.Scene {
     this.reach = this.battle.canMove(u) ? this.battle.reachable(u) : new Map();
     this.setPlan(keepPlan && this.reach.has(key(keepPlan.tile.x, keepPlan.tile.y)) ? keepPlan.tile : null);
     this.refresh();
+    void this.lookAt(u, 2);
   }
 
   private cycleUnit(): void {
@@ -1007,18 +1536,21 @@ export class BattleScene extends Phaser.Scene {
     }
     this.renderSidebar();
     this.drawOverlay();
-    const how = this.action.target === 'cone' ? 'click to aim the cone'
-      : this.action.target === 'move' ? 'click a tile to dash to'
-      : this.action.target === 'line' ? 'click a tile to thrust toward'
-        : this.action.target === 'self' ? 'click inside the box to use it'
-          : this.action.push ? 'click a target, then the direction to push it'
-            : this.action.followUp ? 'click a target, then a second one' : 'click a tile in the box';
+    const c = this.clickWord;
+    const how = this.action.target === 'cone' ? `${c} to aim the cone`
+      : this.action.target === 'move' ? `${c} a tile to dash to`
+      : this.action.target === 'line' ? `${c} a tile to thrust toward`
+        : this.action.target === 'self' ? `${c} inside the box to use it`
+          : this.action.push ? `${c} a target, then the direction to push it`
+            : this.action.followUp ? `${c} a target, then a second one${this.action.followUp > 1 ? ' (later ones go for the nearest)' : ''}` : `${c} a tile in the box`;
     const then = this.plan ? '; the unit makes the planned move first' : '';
-    this.showInfo(`${this.battle.skillFor(u, this.action).name}: ${how}${then} (right-click / Esc to cancel).`);
+    const confirm = usingTouch() ? ', then tap it again to confirm' : '';
+    this.showInfo(`${this.battle.skillFor(u, this.action).name}: ${how}${confirm}${then} (${this.backHint('cancel')}).`);
   }
 
   private cancel(): void {
     if (this.dialogOpen) return;
+    this.armed = null;
     // Out of targeting, right-click / Esc drops a previewed move.
     if (this.mode === 'select' && this.plan) {
       this.setPlan(null);
@@ -1075,8 +1607,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** After a hero acts: keep them selected if they can still act (free skill), else go to the next ready hero. */
   private afterUnitDone(): void {
-    const outcome = this.battle.outcome();
-    if (outcome) return this.endBattle(outcome);
+    if (this.checkEnd()) return;
     this.mode = 'select';
     this.action = null;
     // Stay on the current unit while it can still do something (incl. a free action like Kick);
@@ -1113,9 +1644,11 @@ export class BattleScene extends Phaser.Scene {
         if (second) {
           this.pending = second;
           this.drawOverlay();
-          this.showInfo(second.kind === 'push' ? `${action.name}: click a tile next to the target to push it that way (right-click / Esc to go back).`
-            : second.kind === 'land' ? `${action.name}: click a tile next to the target to appear on (right-click / Esc to go back).`
-              : `${action.name}: click a second enemy to dash at (right-click / Esc to go back).`);
+          const c = this.clickWord;
+          const back = this.backHint('go back');
+          this.showInfo(second.kind === 'push' ? `${action.name}: ${c} a tile next to the target to push it that way (${back}).`
+            : second.kind === 'land' ? `${action.name}: ${c} a tile next to the target to appear on (${back}).`
+              : `${action.name}: ${c} a second enemy to dash at (${back}).`);
           return;
         }
         void this.useSkill(u, action, tile);
@@ -1133,14 +1666,14 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Open a confirm dialog that blocks board input while it's up. */
-  private ask(message: string, onYes: () => void, yesLabel: string): void {
+  private ask(message: string, onYes: () => void, yesLabel: string, noLabel = 'Cancel'): void {
     this.dialogOpen = true;
     confirmDialog(this, message, () => {
       this.dialogOpen = false;
       onYes();
     }, yesLabel, () => {
       this.dialogOpen = false;
-    });
+    }, noLabel);
   }
 
   /**
@@ -1149,7 +1682,7 @@ export class BattleScene extends Phaser.Scene {
    * second strike, so it goes at once), or where Flicker Strike appears (the free tiles around the target; only one =
    * no choice, so it goes at once).
    */
-  private secondPick(u: Unit, s: SkillDef, tile: Point, from: Point = u): { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[] } | null {
+  private secondPick(u: Unit, s: SkillDef, tile: Point, from: Point = u): { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[]; from?: Point } | null {
     const b = this.battle;
     const used = b.skillFor(u, s);
     const target = b.targetsOf(u, used, tile, from)[0];
@@ -1166,7 +1699,7 @@ export class BattleScene extends Phaser.Scene {
     if (used.followUp) {
       const land = b.chargeDestination(u, tile, from, used);
       const options = land ? b.followUpTargets(u, used, target, land) : [];
-      return options.length ? { tile, kind: 'followUp', options } : null;
+      return options.length && land ? { tile, kind: 'followUp', options, from: land } : null;
     }
     return null;
   }
@@ -1211,7 +1744,7 @@ export class BattleScene extends Phaser.Scene {
       if (!(await this.walkPlan(u))) return;
       const b = this.battle;
       const arrived = u.x === planned.x && u.y === planned.y;
-      if (!arrived || !b.canUseSkill(u, action.id) || (u.cooldowns[action.id] ?? 0) > 0 || !b.canAim(u, action, tile)) {
+      if (!arrived || !b.canUseSkill(u, action.id) || !b.isReady(u, action.id) || !b.canAim(u, action, tile)) {
         this.addLog(`${u.character.name} ${arrived ? "can't" : 'is stopped short and can\'t'} use ${b.skillFor(u, action).name} after the move.`);
         this.mode = 'select';
         this.selectUnit(u);
@@ -1258,7 +1791,9 @@ export class BattleScene extends Phaser.Scene {
     this.setPlan(tile);
     this.renderSidebar();
     this.drawOverlay();
-    this.showInfo('Move preview: hover or pick skills to see what they would reach from here. Click the tile again or Confirm Move to go (right-click / Esc to cancel).');
+    this.showInfo(usingTouch()
+      ? 'Move preview: pick skills to see what they would reach from here. Tap the tile again or Confirm Move to go (tap the unit to cancel).'
+      : 'Move preview: hover or pick skills to see what they would reach from here. Click the tile again or Confirm Move to go (right-click / Esc to cancel).');
   }
 
   /** Show (tile) or clear (null) the selected unit's planned move and its ghost. */
@@ -1272,7 +1807,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.plan = { tile: { x: tile.x, y: tile.y }, path: this.battle.pathTo(this.reach, tile) };
     const c = this.tileCenter(tile);
-    this.ghost = this.add.container(c.x, c.y, [this.unitFigure(u, 0, FEET_Y, 52 * K)]).setAlpha(0.5);
+    this.ghost = this.onMap(this.add.container(c.x, c.y, [this.unitFigure(u, 0, FEET_Y, 52 * K)]).setAlpha(0.5));
   }
 
   /** Make the previewed move. */
@@ -1324,7 +1859,7 @@ export class BattleScene extends Phaser.Scene {
     const t = this.battle.threat(e);
     const moves = e.engagedWith ? "can't move (engaged)" : 'moves within orange';
     const reach = t.skill ? `${t.skill.name} (range ${Number(t.range.toFixed(1))}) reaches red` : 'no attack ready';
-    const label = `${e.character.name} next turn: ${moves}; ${reach}. Click again to hide.`;
+    const label = `${e.character.name} next turn: ${moves}; ${reach}. ${usingTouch() ? 'Tap' : 'Click'} again to hide.`;
     this.threat = { uid: e.uid, move: new Set(t.move.map((p) => key(p.x, p.y))), attack: t.attack, label };
     this.drawOverlay();
     this.showInfo(label);
@@ -1339,8 +1874,10 @@ export class BattleScene extends Phaser.Scene {
     const b = this.battle;
     const target = b.unitAt(tile.x, tile.y);
     const terrain = TERRAIN[b.map.tiles[tile.y][tile.x]];
-    let info = `${terrain.name}${terrain.moveCost === null ? ' (impassable)' : ` (move cost ${terrain.moveCost}, ${moveText(stepCost(terrain.moveCost, true))} diagonally${terrain.projectileCover ? `, -${Math.round(terrain.projectileCover * 100)}% damage from projectiles` : ''})`}${terrain.blocksSight ? ', Blocks Sight' : ''}`;
+    let info = `${terrain.name}${terrain.moveCost === null ? ' (impassable)' : ` (move cost ${terrain.moveCost}, ${moveText(stepCost(terrain.moveCost, true))} diagonally${terrain.meleeCover ? `, -${Math.round(terrain.projectileCover * 100)}% damage from projectiles and -${Math.round(terrain.meleeCover * 100)}% from other hits` : terrain.projectileCover ? `, -${Math.round(terrain.projectileCover * 100)}% damage from projectiles` : ''})`}${terrain.blocksSight ? ', Blocks Sight' : ''}`;
     const shown = target && b.canSee('player', target) ? target : undefined;
+    if (b.village.has(key(tile.x, tile.y))) info += '\nThe village: while none of the party stands in it, raiders here plunder it.';
+    if (b.options.partyCanExit && b.canExitAt(tile) && terrain.moveCost !== null) info += b.options.exits ? '\nThe way out: party members can leave the area from here.' : '\nMap edge: party members can leave the area from here.';
     if (shown) info = `${shown.character.name} — Lv ${shown.character.level}`;
     const u = this.selected;
     if (this.mode === 'target' && this.action && u && this.pending) {
@@ -1350,7 +1887,7 @@ export class BattleScene extends Phaser.Scene {
         ? (t ? `→ Push ${t.character.name} ${b.pushPath(t, { x: Math.sign(tile.x - t.x), y: Math.sign(tile.y - t.y) }, b.skillFor(u, this.action).push ?? 0).length} Tile(s) This Way` : '')
         : this.pending.kind === 'land' ? '→ Appear Here, Then Strike'
           : (shownTarget(b, tile) ? `→ Then Dash at ${shownTarget(b, tile)!.character.name}` : '');
-      info = pick ? `${what}\n${info}` : `Pick a highlighted tile (right-click / Esc to go back).\n${info}`;
+      info = pick ? `${what}\n${info}` : `Pick a highlighted tile (${this.backHint('go back')}).\n${info}`;
     } else if (this.mode === 'target' && this.action && u) {
       const from = this.aimFrom(u);
       const blocked = b.blockedTiles(u, this.action, from).some((p) => p.x === tile.x && p.y === tile.y);
@@ -1359,7 +1896,7 @@ export class BattleScene extends Phaser.Scene {
       const inReach = b.canTarget(u, this.action, tile, from);
       const why = engaged ?? (blocked
         ? los === 'fire' ? 'No line of fire: a rock or unit is in the way.' : 'No line of sight: a rock is in the way.'
-        : inReach ? `${b.targetError(u, this.action, tile, from)} Click to cancel.` : "Can't aim there — click to cancel.");
+        : inReach ? `${b.targetError(u, this.action, tile, from)} ${usingTouch() ? 'Tap' : 'Click'} to cancel.` : `Can't aim there — ${this.clickWord} to cancel.`);
       const plan = this.plan ? '(Moves to the planned tile first.)\n' : '';
       info = b.canAim(u, this.action, tile, from) ? `${plan}${this.preview(u, this.action, tile, from)}\n${info}` : `${why}\n${info}`;
     }
@@ -1404,7 +1941,21 @@ export class BattleScene extends Phaser.Scene {
       }
       return lines.join('\n');
     }
-    if (s.zone) return `→ Place a ${s.name} Here for ${s.zone.turns} Turns`;
+    if (s.zone) {
+      const z = s.zone;
+      const lines = [`→ Place a ${s.name} Here for ${z.turns} Turns`];
+      if (z.castHits) {
+        for (const p of b.areaTiles(u, s, tile, from)) {
+          const t = shownTarget(b, p);
+          if (!t || (z.affects === 'enemy' && t.team === u.team)) continue;
+          const part = b.zoneHitPart(z, p, tile);
+          const dmg = part ? `~${z.castHits * b.hitDamage(u, t, part)} dmg` : '';
+          const st = z.applyStatus.map((a) => STATUSES[a.status].name).join(', ');
+          lines.push(`→ ${t.character.name}${t.team === u.team ? ' (ALLY!)' : ''}: ${[dmg, st].filter(Boolean).join(', ')}`);
+        }
+      }
+      return lines.join('\n');
+    }
     s = b.skillFor(u, s);
     const lines: string[] = [];
     const ap = b.apCost(u, s);
@@ -1454,7 +2005,7 @@ export class BattleScene extends Phaser.Scene {
       const fires = b.areaTiles(u, s, tile, from).filter((p) => b.zonesAt(p).some((z) => z.element === 'fire')).length;
       if (fires) lines.push(`→ Fans the Flames on ${fires} Fire Tile${fires === 1 ? '' : 's'}`);
     }
-    if (s.followUp) lines.push('→ Then Break Away and Dash at a Second Enemy');
+    if (s.followUp) lines.push(s.followUp === 1 ? '→ Then Break Away and Dash at a Second Enemy' : `→ Then Break Away and Dash at ${s.followUp} More Enemies`);
     if (s.selfStatusPerUnitHit) {
       const n = targets.filter((t) => t !== u).length;
       const pct = Math.round((STATUSES[s.selfStatusPerUnitHit.status].statPct?.defense ?? 0) * 100 * n);
@@ -1478,14 +2029,34 @@ export class BattleScene extends Phaser.Scene {
 
   private async runEnemyPhase(startEvents: BattleEvent[]): Promise<void> {
     const b = this.battle;
+    // Nobody left to take a turn (the area is clear): straight back to the party.
+    if (!b.living('enemy').length) {
+      void this.startPlayerPhase(b.endPhase());
+      return;
+    }
     this.refresh();
     await this.banner('ENEMY TURN', COLORS.bad);
     if (await this.showTurnStartEvents(startEvents)) return;
     for (const u of [...b.readyUnits()]) {
       if (!u.alive || b.outcome()) continue;
+      // An idle camp waits until it's alerted (see Battle.wakeEnemies); wanderers roam at half pace.
+      if (u.posture === 'idle' || u.posture === 'wander') {
+        const to = u.posture === 'wander' ? wanderStep(b, u) : null;
+        if (to) {
+          const visible = this.seen(u) || b.visibleTiles('player').has(key(to.x, to.y));
+          if (visible) await this.lookAt(to);
+          await this.animateMove(u, b.move(u, to));
+        }
+        if (u.alive && b.canAct(u)) b.wait(u);
+        this.refreshUnits();
+        continue;
+      }
       this.casterUid = u.uid;
       this.refresh();
-      await this.wait(250);
+      if (this.seen(u)) await this.lookAt(u);
+      // A defender holding its post out of sight (Assault) goes by without a pause or a log line.
+      const quiet = u.posture === 'defend' && !this.seen(u);
+      if (!quiet) await this.wait(250);
       const start = { x: u.x, y: u.y };
       if (shouldSurrender(b, u)) {
         b.surrender(u);
@@ -1515,6 +2086,7 @@ export class BattleScene extends Phaser.Scene {
       }
       const plan = planTurn(b, u);
       if (b.canMove(u) && (plan.moveTo.x !== u.x || plan.moveTo.y !== u.y)) {
+        if (b.visibleTiles('player').has(key(plan.moveTo.x, plan.moveTo.y))) await this.lookAt(plan.moveTo);
         const result = b.move(u, plan.moveTo, watchesForOverwatch(u));
         await this.animateMove(u, result);
       }
@@ -1536,7 +2108,7 @@ export class BattleScene extends Phaser.Scene {
       else {
         b.wait(u);
         // Out of sight, whether it moved is hidden too.
-        this.addLog(`${this.who(u)} ${!this.seen(u) ? 'acts' : u.x !== start.x || u.y !== start.y ? 'advances' : 'waits'}.`);
+        if (!(quiet && !this.seen(u))) this.addLog(`${this.who(u)} ${!this.seen(u) ? 'acts' : u.x !== start.x || u.y !== start.y ? 'advances' : 'waits'}.`);
       }
       // Free actions still work if the turn didn't end.
       if (!free && u.alive && !b.outcome()) {
@@ -1546,12 +2118,12 @@ export class BattleScene extends Phaser.Scene {
       this.refreshUnits();
     }
     this.casterUid = null;
-    const outcome = b.outcome();
-    if (outcome) return this.endBattle(outcome);
+    if (this.checkEnd()) return;
     void this.startPlayerPhase(b.endPhase());
   }
 
   private async enemyUse(u: Unit, id: string, target: Point): Promise<void> {
+    if (this.seen(u) || this.battle.visibleTiles('player').has(key(target.x, target.y))) await this.lookAt(target);
     this.action = SKILLS[id];
     this.mode = 'target';
     this.hoverTile = target;
@@ -1576,6 +2148,21 @@ export class BattleScene extends Phaser.Scene {
         view.container.setVisible(u.alive && visibleAt(result.path[i]));
         await this.tween({ targets: view.container, x: c.x, y: c.y, duration: 110 });
       }
+      if (i >= 0 && result.pickups?.includes(i)) {
+        const b = this.battle;
+        const n = b.collected - result.pickups.length + result.pickups.indexOf(i) + 1;
+        this.shownBundles.delete(key(result.path[i].x, result.path[i].y));
+        this.drawBundles();
+        this.drawMinimap();
+        const r = resourceOf(this.quest ?? undefined);
+        const need = collectNeeded(b.bundleCount);
+        const item = r.item.toLowerCase();
+        this.floatText(u, n > need ? `Extra ${r.item}` : `${r.item} ${n}/${need}`, '#ffd166');
+        this.addLog(`${this.who(u)} picks up ${/^[aeiou]/.test(item) ? 'an' : 'a'} ${item} (${n > need ? `an extra: ${n - need} so far` : `${n}/${need}`}).`);
+        if (n === need) this.addLog(`That's ${need} ${itemsName(r, need).toLowerCase()}, enough for the full reward. Any more come home as materials to sell${b.living('enemy').length ? '; or head for the map edge to leave the area' : ''}.`);
+        else if (n === b.bundleCount && b.living('enemy').length) this.addLog(`Every ${item} is collected: head for the map edge to leave the area.`);
+        this.renderTopBar();
+      }
       const trigger = result.triggers.find((t) => t.index === i);
       if (trigger) {
         const summary: string[] = [];
@@ -1593,6 +2180,8 @@ export class BattleScene extends Phaser.Scene {
         await this.wait(700);
       }
     }
+    this.shownBundles = new Set(this.battle.bundles);
+    this.drawBundles();
     this.drawOverlay();
   }
 
@@ -1600,7 +2189,7 @@ export class BattleScene extends Phaser.Scene {
     // Nothing floats over units hidden in fog of war (that would give them away).
     if (u.alive && !this.battle.canSee('player', u)) return;
     const c = this.tileCenter(u);
-    const t = text(this, c.x, c.y - 20, value, { fontSize: '18px', fontStyle: 'bold', color, stroke: '#000000', strokeThickness: 4 })
+    const t = this.onMap(text(this, c.x, c.y - 20, value, { fontSize: '18px', fontStyle: 'bold', color, stroke: '#000000', strokeThickness: 4 }))
       .setOrigin(0.5).setDepth(500).setAlpha(delay ? 0 : 1);
     this.tweens.add({ targets: t, y: c.y - 58, alpha: { from: 1, to: 0 }, delay, duration: 1100, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
@@ -1705,7 +2294,7 @@ export class BattleScene extends Phaser.Scene {
   private flashArea(s: SkillDef, caster: Unit, target: Point): void {
     if (s.cone) return;
     s = this.battle.skillFor(caster, s);
-    const g = this.add.graphics().setDepth(400);
+    const g = this.onMap(this.add.graphics().setDepth(400));
     const color = isSupport(s) ? 0x6fdc8c : 0xffd166;
     const tiles = s.target === 'self' && !s.aoeRadius ? [{ x: caster.x, y: caster.y }] : this.battle.areaTiles(caster, s, target);
     for (const p of tiles) g.fillStyle(color, 0.5).fillRect(MAP_X + p.x * TILE + 1, MAP_Y + p.y * TILE + 1, TILE - 2, TILE - 2);
@@ -1722,6 +2311,19 @@ export class BattleScene extends Phaser.Scene {
     if (e.type === 'fail') {
       this.floatText(this.battle.unit(e.target), 'Fails!', '#ffe066', index * 180);
       summary.push(`${e.name} fails (${e.status})`);
+      return;
+    }
+    if (e.type === 'plunder') {
+      for (const uid of e.raiders) this.floatText(this.battle.unit(uid), 'Plunders', '#ff8a5c', index * 120);
+      const n = e.raiders.length;
+      summary.push(`${n === 1 ? 'a raider plunders' : `${n} raiders plunder`} the village (-${Math.round(e.amount * 100)}%, ${Math.round(e.left * 100)}% left)`);
+      this.renderTopBar();
+      return;
+    }
+    if (e.type === 'alert') {
+      const t = this.battle.unit(e.target);
+      this.floatText(t, e.why === 'shout' ? 'Hears the Alarm' : 'Alerted!', '#ffe066', index * 120);
+      if (this.seen(t)) summary.push(`${t.character.name} ${e.why === 'spotted' ? 'spots the party' : e.why === 'hurt' ? 'is roused by the attack' : 'hears the alarm'}`);
       return;
     }
     if (e.type === 'counter') {
@@ -1827,13 +2429,42 @@ export class BattleScene extends Phaser.Scene {
 
   // ---- end of battle -------------------------------------------------------------
 
+  /** The selected party member leaves the map from the edge (see Battle.exit). */
+  private leaveArea(): void {
+    const u = this.selected;
+    if (!u || (this.mode !== 'select' && this.mode !== 'target') || this.dialogOpen || !this.battle.canExit(u)) return;
+    const left = this.battle.living('player').length === 1;
+    const go = () => {
+      this.battle.exit(u);
+      const v = this.views.get(u.uid)!;
+      this.mode = 'busy';
+      this.selectedUid = null;
+      this.plan = null;
+      this.ghost?.destroy();
+      this.ghost = null;
+      this.addLog(`${u.character.name} leaves the area.`);
+      this.tweens.add({ targets: v.container, alpha: 0, duration: 350, onComplete: () => {
+        v.container.setVisible(false);
+        this.afterUnitDone();
+      } });
+    };
+    if (left) this.ask(`${u.character.name} is the last one here.\nLeave and end the battle?`, go, 'Leave');
+    else go();
+  }
+
+  private leaveNow(): void {
+    if ((this.mode !== 'select' && this.mode !== 'target') || this.dialogOpen) return;
+    const o = this.objective!;
+    this.ask(`Leave the area now?\nCompletion: ${Math.round(o.completion(this.battle) * 100)}%.`, () => this.endBattle('victory'), 'Leave Now');
+  }
+
   private retreat(): void {
     if (this.mode !== 'select' && this.mode !== 'target') return;
     if (this.dialogOpen) return;
     this.ask(this.demo ? 'Retreat to camp?\nThis counts as a defeat.' : 'Retreat to the city?\nThe quest fails (no reward, no XP).', () => this.endBattle('defeat'), 'Retreat');
   }
 
-  private endBattle(outcome: 'victory' | 'defeat'): void {
+  private endBattle(outcome: 'victory' | 'left' | 'defeat'): void {
     if (this.mode === 'over') return;
     this.mode = 'over';
     this.selectedUid = null;
@@ -1843,26 +2474,42 @@ export class BattleScene extends Phaser.Scene {
     this.renderSidebar();
     this.renderTopBar();
     let lines: string[];
+    let title: string;
+    let win: boolean;
     if (this.demo) {
-      lines = resolveDemoBattle(requireDemo(), outcome);
+      win = outcome === 'victory';
+      lines = resolveDemoBattle(requireDemo(), win ? 'victory' : 'defeat');
+      title = win ? 'Victory!' : 'Defeat';
     } else {
       const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive }));
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
       const enemies = this.battle.units.filter((u) => u.team === 'enemy');
       const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
-      // Killed: fell in battle (not fled, not surrendered). Each is worth a bounty, and on a failed quest the share of
-      // enemies killed or captured sets the XP.
+      // Killed: fell in battle (not fled, not surrendered). They leave loot once the enemy is driven off.
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
-      lines = resolveQuest(requireState(), outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length }, this.battle.round);
+      const state = requireState();
+      resolveQuest(state, outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length },
+        this.battle.round, this.objective!.finalCompletion?.(this.battle, outcome) ?? this.objective!.completion(this.battle));
       markDirty();
+      // The short version here; the full report waits at the city gate.
+      const r = state.questReport!;
+      win = r.success;
+      title = r.success ? 'Quest Complete!' : 'Quest Failed';
+      const how = outcome === 'victory' ? 'The enemy is driven off.' : outcome === 'left' ? 'The party has left the area.' : 'The party has fallen.';
+      lines = [
+        how,
+        `Completion: ${Math.round(r.completion * 100)}% (${Math.round(this.objective!.fullAt * 100)}% pays in full)`,
+        `Reward: ${r.gold} of ${r.fullGold} Gold`,
+        `Renown: ${r.renown >= 0 ? '+' : ''}${Math.round(r.renown)}`,
+        'The full report is waiting at the city gate.',
+      ];
     }
-    const title = this.demo ? (outcome === 'victory' ? 'Victory!' : 'Defeat') : (outcome === 'victory' ? 'Quest Complete!' : 'Quest Failed');
 
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.65).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     layer.add(panel(this, WIDTH / 2 - 300, 60, 600, 520));
     layer.add(text(this, WIDTH / 2, 100, title, {
-      fontSize: '36px', color: outcome === 'victory' ? COLORS.gold : COLORS.bad,
+      fontSize: '36px', color: win ? COLORS.gold : COLORS.bad,
     }).setOrigin(0.5));
     // The report can be long (days pass on the way home): show it in a scrolling list.
     const report = new ScrollList(this, WIDTH / 2 - 280, 136, 560, 360, 4);
@@ -1876,5 +2523,49 @@ export class BattleScene extends Phaser.Scene {
       : requireState().travel
         ? button(this, WIDTH / 2 - 120, 510, 240, 50, 'Back to the Road', () => this.scene.start('Region'), { fontSize: 18 })
         : button(this, WIDTH / 2 - 120, 510, 240, 50, `Return to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 18 }));
+  }
+}
+
+/** A Collect Resources item at (cx, cy), about 2r across, by its look (questTypes.collect.resources in guild.json). */
+function drawResource(g: Phaser.GameObjects.Graphics, look: ResourceLook, cx: number, cy: number, r: number): void {
+  switch (look) {
+    case 'herb':
+      g.fillStyle(0x3f8f3a, 1).fillEllipse(cx - r * 0.45, cy - r * 0.1, r * 0.8, r * 1.5).fillEllipse(cx + r * 0.45, cy - r * 0.1, r * 0.8, r * 1.5);
+      g.fillStyle(0x5cbf4f, 1).fillEllipse(cx, cy - r * 0.35, r * 0.8, r * 1.6);
+      g.fillStyle(0xc9a15a, 1).fillRect(cx - r * 0.5, cy + r * 0.45, r, r * 0.3);
+      break;
+    case 'mushroom':
+      g.fillStyle(0xe8dcc0, 1).fillRect(cx - r * 0.25, cy - r * 0.1, r * 0.5, r * 1.0);
+      g.fillStyle(0xc0392b, 1).fillEllipse(cx, cy - r * 0.2, r * 1.9, r * 1.1);
+      g.fillStyle(0xffffff, 1).fillCircle(cx - r * 0.4, cy - r * 0.35, r * 0.15).fillCircle(cx + r * 0.3, cy - r * 0.45, r * 0.12);
+      break;
+    case 'ore':
+      g.fillStyle(0x6d6f78, 1).fillTriangle(cx - r, cy + r * 0.7, cx + r, cy + r * 0.7, cx - r * 0.2, cy - r * 0.9);
+      g.fillStyle(0x8a8d97, 1).fillTriangle(cx - r * 0.2, cy - r * 0.9, cx + r, cy + r * 0.7, cx + r * 0.6, cy - r * 0.3);
+      g.fillStyle(0xd98b3a, 1).fillCircle(cx - r * 0.2, cy + r * 0.1, r * 0.17).fillCircle(cx + r * 0.35, cy + r * 0.35, r * 0.13);
+      break;
+    case 'logs':
+      g.fillStyle(0x7a4e2a, 1).fillRect(cx - r, cy - r * 0.15, r * 2, r * 0.55).fillRect(cx - r * 0.8, cy - r * 0.75, r * 1.8, r * 0.55);
+      g.fillStyle(0xd6aa6a, 1).fillCircle(cx + r, cy + r * 0.12, r * 0.28).fillCircle(cx + r, cy - r * 0.48, r * 0.28);
+      break;
+    case 'crystal':
+      g.fillStyle(0x5fd3e8, 1).fillTriangle(cx, cy - r * 1.1, cx - r * 0.55, cy + r * 0.1, cx + r * 0.55, cy + r * 0.1);
+      g.fillStyle(0x3aa6c2, 1).fillTriangle(cx - r * 0.55, cy + r * 0.1, cx + r * 0.55, cy + r * 0.1, cx, cy + r * 0.8);
+      g.fillStyle(0xb8f2ff, 1).fillTriangle(cx - r * 0.15, cy - r * 0.6, cx - r * 0.35, cy, cx, cy);
+      break;
+    case 'roots':
+      g.lineStyle(Math.max(2, r * 0.22), 0xb08455, 1);
+      g.lineBetween(cx, cy - r * 0.6, cx - r * 0.6, cy + r * 0.8).lineBetween(cx, cy - r * 0.6, cx + r * 0.1, cy + r * 0.9).lineBetween(cx, cy - r * 0.6, cx + r * 0.7, cy + r * 0.6);
+      g.fillStyle(0x5cbf4f, 1).fillEllipse(cx - r * 0.25, cy - r * 0.85, r * 0.5, r * 0.8).fillEllipse(cx + r * 0.25, cy - r * 0.85, r * 0.5, r * 0.8);
+      break;
+    case 'crate':
+      g.fillStyle(0x9a6b3a, 1).fillRect(cx - r * 0.9, cy - r * 0.8, r * 1.8, r * 1.6);
+      g.lineStyle(Math.max(1, r * 0.15), 0x6b4522, 1).strokeRect(cx - r * 0.9, cy - r * 0.8, r * 1.8, r * 1.6)
+        .lineBetween(cx - r * 0.9, cy - r * 0.8, cx + r * 0.9, cy + r * 0.8).lineBetween(cx + r * 0.9, cy - r * 0.8, cx - r * 0.9, cy + r * 0.8);
+      break;
+    default: // sack
+      g.fillStyle(0xd8d2c2, 1).fillCircle(cx, cy + r * 0.2, r);
+      g.fillStyle(0xb8b09c, 1).fillTriangle(cx - r * 0.55, cy - r * 1.05, cx + r * 0.55, cy - r * 1.05, cx, cy - r * 0.45);
+      g.fillStyle(0x8a6a3a, 1).fillRect(cx - r * 0.45, cy - r * 0.6, r * 0.9, r * 0.22);
   }
 }

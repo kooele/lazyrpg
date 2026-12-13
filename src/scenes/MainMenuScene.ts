@@ -3,7 +3,7 @@ import { session } from '../game/session';
 
 /** Shown on the main menu: version.json, with the build digit counted up at build time (vite.config.ts). */
 const GAME_VERSION = __GAME_VERSION__;
-import { COLORS, HEIGHT, WIDTH, button, confirmDialog, figure, text, setupCamera } from '../ui/widgets';
+import { COLORS, HEIGHT, TOUCH, WIDTH, button, confirmDialog, figure, text, setupCamera } from '../ui/widgets';
 
 export class MainMenuScene extends Phaser.Scene {
   constructor() {
@@ -35,11 +35,31 @@ export class MainMenuScene extends Phaser.Scene {
     if (inGame && session.dirty) {
       text(this, WIDTH / 2, y + 4, 'You have unsaved progress.', { color: COLORS.dim, fontSize: '14px' }).setOrigin(0.5);
     }
+    // Phones and tablets: the browser's bars take room the game could use.
+    if (TOUCH && this.scale.fullscreen.available) {
+      const full = this.scale.isFullscreen;
+      button(this, WIDTH - 164, 14, 150, 34, full ? 'Exit Full Screen' : 'Full Screen', () => {
+        if (full) this.scale.stopFullscreen();
+        else {
+          this.scale.startFullscreen();
+          // Where the browser allows it, keep the screen sideways.
+          (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => undefined);
+        }
+      }, { fontSize: 14 });
+      // Relabel the button however full screen starts or ends (the browser's back gesture ends it too).
+      const relabel = () => this.scene.restart();
+      this.scale.on(Phaser.Scale.Events.ENTER_FULLSCREEN, relabel);
+      this.scale.on(Phaser.Scale.Events.LEAVE_FULLSCREEN, relabel);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.scale.off(Phaser.Scale.Events.ENTER_FULLSCREEN, relabel);
+        this.scale.off(Phaser.Scale.Events.LEAVE_FULLSCREEN, relabel);
+      });
+    }
     text(this, WIDTH / 2, HEIGHT - 24, `Version ${GAME_VERSION}`, { fontSize: '13px', color: COLORS.dim }).setOrigin(0.5);
   }
 
   private newGame(): void {
-    const start = () => this.scene.start('CharacterCreator', { mode: 'main' });
+    const start = () => this.scene.start('Campaign', { mode: 'new' });
     if (session.state && session.dirty) {
       confirmDialog(this, 'Start a new game?\nUnsaved progress will be lost.', start, 'New Game');
     } else {
@@ -49,7 +69,7 @@ export class MainMenuScene extends Phaser.Scene {
 
   private drawBackdrop(): void {
     const g = this.add.graphics();
-    g.lineStyle(1, 0x1d2338, 1);
+    g.lineStyle(1, COLORS.bgLine, 1);
     for (let x = 0; x <= WIDTH; x += 48) g.lineBetween(x, 0, x, HEIGHT);
     for (let y = 0; y <= HEIGHT; y += 48) g.lineBetween(0, y, WIDTH, y);
     // A little standoff: two adventurers facing two bandits.

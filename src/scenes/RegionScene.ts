@@ -11,6 +11,8 @@ import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, clearScene, panel, setupCamera, text } from '../ui/widgets';
 
 export const REGION_MAP_KEY = 'region-map';
+/** Labels drawn on the map image: light on a dark plate, whatever the theme (as on the city map). */
+const MAP_TEXT = '#f4ecd8';
 
 /** The part of the map image shown (image pixels): the city, its quest sites and Bastion. */
 const VIEW = { x: 500, y: 40, w: 920 };
@@ -97,7 +99,7 @@ export class RegionScene extends Phaser.Scene {
     // Roads leaving the map.
     for (const x of REGION_EXITS) {
       const [mx, my] = toMap(Math.max(VIEW.x + 40, x.x), Math.max(VIEW.y + 20, x.y));
-      text(this, Math.min(mx, LX + MW - 8), my, x.x < VIEW.x ? `← ${x.name}` : `↑ ${x.name}`, { fontSize: '11px', color: COLORS.text, backgroundColor: '#00000090', padding: { x: 4, y: 2 } })
+      text(this, Math.min(mx, LX + MW - 8), my, x.x < VIEW.x ? `← ${x.name}` : `↑ ${x.name}`, { fontSize: '11px', color: MAP_TEXT, backgroundColor: '#00000090', padding: { x: 4, y: 2 } })
         .setOrigin(x.x < VIEW.x ? 0 : 0.5, 0.5);
     }
     // Places: the city, Bastion and the quest sites (the quest's own is red).
@@ -116,7 +118,7 @@ export class RegionScene extends Phaser.Scene {
     this.tweens.add({ targets: marker.list[0], scale: 1.8, alpha: 0, duration: 1200, repeat: -1 });
     this.add.rectangle(LX, MY, MW, MH).setOrigin(0).setStrokeStyle(2, COLORS.border);
     this.tip = text(this, LX + 8, MY + MH - 8, 'Click a place to plan a route.', {
-      fontSize: '12px', color: COLORS.text, backgroundColor: '#000000b0', padding: { x: 6, y: 3 }, wordWrap: { width: MW - 30 },
+      fontSize: '12px', color: MAP_TEXT, backgroundColor: '#000000b0', padding: { x: 6, y: 3 }, wordWrap: { width: MW - 30 },
     }).setOrigin(0, 1).setDepth(10);
 
     // ---- the right panel ---------------------------------------------------------------------------------------
@@ -174,17 +176,17 @@ export class RegionScene extends Phaser.Scene {
     const attack = attackBlock(state);
     const block = travelBlock(state);
     if (!attack) {
-      button(this, RX, by, RW, BH, 'Attack', () => this.scene.start('Battle'), { fill: 0x4a2a22, fontSize: 15 });
+      button(this, RX, by, RW, BH, 'Attack', () => this.scene.start('Battle'), { fill: COLORS.fillDanger, fontSize: 15 });
     } else {
       const here = atNode(t) === target;
       const label = here ? `At ${goal.name}` : target === CITY_NODE ? `Travel Back to ${GUILD.city}` : `Travel to ${goal.name}`;
       button(this, RX, by, RW, BH, block && !here ? 'Night Has Fallen: Make Camp' : label, () => this.travel(target), {
-        enabled: !block && !here, fill: 0x2c3a52, fontSize: label.length > 30 ? 12 : 14,
+        enabled: !block && !here, fill: COLORS.fillGo, fontSize: label.length > 30 ? 12 : 14,
       });
     }
     by += BH + 6;
     button(this, RX, by, half, BH, 'Wait 1 Hour', () => this.act(waitHour(requireState())), { enabled: !block, fontSize: 13 });
-    button(this, RX + half + 6, by, half, BH, atSea(t) ? 'Sleep Aboard: End Day' : 'Make Camp: End Day', () => this.camp(), { fontSize: 12, fill: 0x2a3348 });
+    button(this, RX + half + 6, by, half, BH, atSea(t) ? 'Sleep Aboard: End Day' : 'Make Camp: End Day', () => this.camp(), { fontSize: 12, fill: COLORS.fillCool });
     by += BH + 6;
     const homeLeg = target !== CITY_NODE && !(t.fought && target === dest.id);
     button(this, RX, by, RW, BH, homeLeg ? `Plan the Way Back to ${GUILD.city}` : state.quest && !t.fought ? 'Plan the Way to the Quest' : 'Plan the Way Home', () => {
@@ -205,7 +207,7 @@ export class RegionScene extends Phaser.Scene {
     const side = n.label ?? 'below';
     const [lx, ly, ox, oy] = side === 'left' ? [x - r - 3, y, 1, 0.5] : side === 'right' ? [x + r + 3, y, 0, 0.5] : side === 'above' ? [x, y - r - 2, 0.5, 1] : [x, y + r + 2, 0.5, 0];
     const name = text(this, lx, ly, cap(n.name), {
-      fontSize: n.kind === 'site' ? '10px' : '12px', color: quest ? '#ffd0d0' : COLORS.text, backgroundColor: '#00000080', padding: { x: 3, y: 1 },
+      fontSize: n.kind === 'site' ? '10px' : '12px', color: quest ? '#ffd0d0' : MAP_TEXT, backgroundColor: '#00000080', padding: { x: 3, y: 1 },
     }).setOrigin(ox, oy).setDepth(3);
     if (!quest && !picked && n.kind === 'site') name.setAlpha(0.8);
     dot.setInteractive({ useHandCursor: true });
@@ -252,7 +254,7 @@ export class RegionScene extends Phaser.Scene {
     this.lines = [];
     this.render();
     const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.7).setOrigin(0).setInteractive());
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     const W = 600;
     const X = WIDTH / 2 - W / 2;
     const items = lines.map((line) => {
@@ -285,7 +287,7 @@ export class RegionScene extends Phaser.Scene {
       ['Main Menu', () => this.scene.start('MainMenu')],
     ];
     const layer = this.add.container(0, 0).setDepth(900);
-    const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.35).setOrigin(0).setInteractive();
+    const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha * 0.6).setOrigin(0).setInteractive();
     shade.on('pointerup', () => layer.destroy());
     layer.add([shade, panel(this, 12, 58, 200, items.length * 44 + 12)]);
     items.forEach(([label, go], i) => layer.add(button(this, 18, 64 + i * 44, 188, 38, label, () => {

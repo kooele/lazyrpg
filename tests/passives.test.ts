@@ -63,19 +63,6 @@ describe('passive slots', () => {
     expect(c.passiveIds).toBeUndefined();
   });
 
-  it('older saves: passives learned in the trees move to the Passives tab (keeping their point) while slots last', () => {
-    const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
-    const main = s.party[0];
-    main.level = 7;
-    main.skillIds = ['kick', 'fighting_spirit', 'scout'];
-    const r = parseSave(serializeSave(s));
-    if (!r.ok) throw new Error(r.error);
-    const loaded = r.state.party[0];
-    expect(loaded.skillIds).toEqual(['kick']);
-    expect(loaded.passiveIds).toEqual(['fighting_spirit']);
-    expect(pointsUsed(loaded)).toBe(2); // Scout had no slot: unlearned, its point back
-  });
-
   it('reference builds fill their passive slots by level', () => {
     expect(buildCharacter('guardian', 6, 'C', 'common').passiveIds).toBeUndefined();
     const g = buildCharacter('guardian', 14, 'C', 'common');
@@ -126,18 +113,19 @@ describe('passive effects', () => {
     expect(battle.isStealthed(a)).toBe(false);
   });
 
-  it('Berserk: a kill restores 25% of missing Health and mana', () => {
+  it('Bloodlust: a kill heals 10% of max Health (not past full), and no mana', () => {
     const { battle, units: [b, e] } = setup([
       { c: hero('sword_shield', ['berserk']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
     ]);
-    b.hp = b.stats.health - 100;
+    const heal = Math.round(b.stats.health * 0.1);
+    b.hp = b.stats.health - heal - 50;
     b.mp = b.stats.mana - 40;
     e.hp = 1;
     battle.perform(b, 'basic_attack', e);
-    expect(b.hp).toBe(b.stats.health - 75);
-    expect(b.mp).toBe(b.stats.mana - 30);
+    expect(b.hp).toBe(b.stats.health - 50);
+    expect(b.mp).toBe(b.stats.mana - 40);
   });
 
   it('Serial: each kill on your turn gives an extra basic attack, even after a turn-ending one', () => {
@@ -247,7 +235,7 @@ describe('passive effects', () => {
 });
 
 describe('skill adjustments', () => {
-  it('Flux: 100% M.Atk, then bounces to the nearest other enemy within 2 tiles, 20% less of the full hit each time, until none', () => {
+  it('Arcane Flux: 100% M.Atk, then bounces to the nearest other enemy within 2 tiles, 20% less of the full hit each time, until none', () => {
     expect(SKILLS.flux).toMatchObject({ ap: 'end', mana: 60, cooldown: 3, level: 4, range: 5, hits: [{ mAtk: 1 }] });
     expect(bounceScales(0.2)).toEqual([0.8, 0.6, 0.4, 0.2]);
     expect(SKILL_TREES.find((t) => t.id === 'arcanist')!.skills).toEqual(expect.arrayContaining(['flux', 'explosion_spell']));
@@ -287,7 +275,7 @@ describe('skill adjustments', () => {
     expect(battle.isStealthed(a)).toBe(false);
   });
 
-  it('no skill points past level 25: older saves over the cap get points back, Body first', () => {
+  it('no skill points past level 25: saves over the cap get points back, Body first', () => {
     const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
     const main = s.party[0];
     main.level = 30;

@@ -5,19 +5,22 @@ import {
 } from '../data/content';
 import { STAT_CONFIG, visibleStatKeys } from '../data/stats';
 import {
-  FACE_COUNT, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES, STAT_INFO, TALENT_GRADES, type Character, type Look, type SkillDef, type SkillTab, type StatKey,
+  FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES, STAT_INFO, TALENT_GRADES, type Character, type Look, type SkillDef, type SkillTab, type StatKey,
+  type CampaignSettings,
 } from '../data/types';
 import { HAIR_COLORS as HAIR_HEX, SKIN_TONES as SKIN_HEX } from '../art/unitArt';
 import { bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, isUnlocked, levelStats, passiveSlots, pointsUsed, skillPoints } from '../game/character';
 import { newCampaign } from '../game/city';
+import { DEFAULT_CAMPAIGN } from '../game/campaign';
 import { PARTY_NAME_MAX_LENGTH } from '../game/save';
-import { FACE_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
+import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
+import { debugMode } from '../game/debug';
 import { markDirty, requireState, session } from '../game/session';
-import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
+import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
 import { skillShape, type ReachContext } from '../game/reach';
-import { TALENT_COLORS, growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
+import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
 import { figureKit, gear, gearBase, gearModifier, gearTooltip, weaponName, weaponOf } from '../game/gear';
 
 interface CreatorData {
@@ -26,6 +29,8 @@ interface CreatorData {
   /** edit: which screen (Customize or Skills); there are no page tabs then. */
   page?: Page;
   characterId?: string;
+  /** main: the new campaign's difficulty (picked on the Campaign screen). */
+  campaign?: CampaignSettings;
 }
 
 /** "x0.8" style multiplier label. */
@@ -41,6 +46,7 @@ const PAGE_NAMES: Record<Page, string> = { customize: 'Customize', skills: 'Skil
  */
 export class CharacterCreatorScene extends Phaser.Scene {
   private mode: CreatorData['mode'] = 'main';
+  private campaign: CampaignSettings = DEFAULT_CAMPAIGN;
   private partyName = '';
   private partyInput: HTMLInputElement | null = null;
   private draft!: Character;
@@ -58,9 +64,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private focus: string | null = null;
   private detail: Phaser.GameObjects.Container | null = null;
   private skillList: ScrollList | null = null;
-  /** The scrolling button list on a skill tree or the Passives tab, and where each one was scrolled to. */
+  /** The scrolling button list on a skill tree or the Passives tab (each keeps its scroll position across re-renders). */
   private tabList: ScrollList | null = null;
-  private tabScroll: Record<string, number> = {};
 
   constructor() {
     super('CharacterCreator');
@@ -68,6 +73,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
   init(data: CreatorData): void {
     this.mode = data.mode ?? 'main';
+    this.campaign = data.campaign ?? DEFAULT_CAMPAIGN;
     this.fixedPage = this.mode === 'edit' ? (data.page ?? 'skills') : null;
     if (this.mode === 'edit' || this.mode === 'demoEdit') {
       const list = this.mode === 'edit' ? requireState().party : requireDemo().party;
@@ -85,10 +91,12 @@ export class CharacterCreatorScene extends Phaser.Scene {
     }
   }
 
-  /** Talents can be rerolled while making a new character (main character or Quick Battle recruit). */
-  /** Talent grades can be rerolled or set by hand when creating a character and in Quick Battle (not in the campaign's Customize). */
+  /**
+   * Talent grades can be rerolled or set by hand when creating a character and in Quick Battle; in the campaign's
+   * Customize only in debug mode.
+   */
   private get canReroll(): boolean {
-    return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit';
+    return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit' || (this.mode === 'edit' && debugMode());
   }
 
   /** Raise (+1) or lower (-1) one stat's talent grade, F to S. */
@@ -104,7 +112,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (!this.canReroll || !talentStats().includes(k)) return;
     const g = talentOf(this.draft, k);
     const arrow = (ax: number, label: string, delta: number, enabled: boolean) => {
-      const t = text(this, ax, y - 1, label, { fontSize: `${size + 2}px`, color: enabled ? COLORS.gold : '#3a4058', fontStyle: 'bold' }).setOrigin(0.5, 0);
+      const t = text(this, ax, y - 1, label, { fontSize: `${size + 2}px`, color: enabled ? COLORS.gold : COLORS.faint, fontStyle: 'bold' }).setOrigin(0.5, 0);
       if (enabled) {
         t.setInteractive({ useHandCursor: true });
         t.on('pointerup', () => this.stepTalent(k, delta));
@@ -143,7 +151,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private grade(L: Phaser.GameObjects.Container, k: StatKey, x: number, y: number, size: number): void {
     if (!talentStats().includes(k)) return;
     const g = talentOf(this.draft, k);
-    L.add(text(this, x, y, g, { fontSize: `${size}px`, color: TALENT_COLORS[g], fontStyle: 'bold' }).setOrigin(0.5, 0));
+    L.add(text(this, x, y, g, { fontSize: `${size}px`, color: COLORS.talent[g], fontStyle: 'bold' }).setOrigin(0.5, 0));
   }
 
   private hoverTip(info: () => string) {
@@ -189,16 +197,15 @@ export class CharacterCreatorScene extends Phaser.Scene {
     this.render();
   }
 
-  /** Only your own character's look can change. */
+  /** Only your own character's look can change (in debug mode, anyone's). */
   private get lookEditable(): boolean {
-    return this.mode !== 'edit' || (session.state?.mainId === this.draft.id);
+    return this.mode !== 'edit' || debugMode() || (session.state?.mainId === this.draft.id);
   }
 
   create(): void {
-    setupCamera(this, 0x111522);
+    setupCamera(this);
     this.skillList = null;
     this.tabList = null;
-    this.tabScroll = {};
     this.page = this.fixedPage ?? (this.mode === 'demoEdit' ? 'skills' : 'customize');
     this.focus = null;
 
@@ -283,7 +290,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
     // ---- Bottom buttons -------------------------------------------------------------
     L.add(button(this, 330, 560, 290, 50, 'Cancel', () => this.leave()));
-    L.add(button(this, 636, 560, 300, 50, this.mode === 'main' ? `Begin in ${GUILD.city}` : this.mode === 'demo' ? 'Recruit' : 'Save Changes', () => this.confirm(), { fill: 0x2c4a2f, fontSize: 18 }));
+    L.add(button(this, 636, 560, 300, 50, this.mode === 'main' ? `Begin in ${GUILD.city}` : this.mode === 'demo' ? 'Recruit' : 'Save Changes', () => this.confirm(), { fill: COLORS.fillGo, fontSize: 18 }));
   }
 
   // ---- Customize page: name, look, preview, stats ------------------------------------------
@@ -343,7 +350,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const d = this.draft;
     L.add(panel(this, x, y, w, h));
     L.add(text(this, x + 12, y + 8, 'Stats', { color: COLORS.dim, fontSize: '14px' }));
-    if (withTalent) L.add(text(this, x + w - 12, y + 8, `Talent ${overallTalentLabel(d)}`, { color: TALENT_COLORS[overallTalent(d)], fontSize: '14px' }).setOrigin(1, 0));
+    if (withTalent) L.add(text(this, x + w - 12, y + 8, `Talent ${overallTalentLabel(d)}`, { color: COLORS.talent[overallTalent(d)], fontSize: '14px' }).setOrigin(1, 0));
     let top = y + 34;
     if (withTalent && this.canReroll) {
       L.add(button(this, x + 12, top, 110, 24, 'Reroll Talent', () => this.reroll(), {
@@ -385,8 +392,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
     weaponOf(d)!.skills.forEach(skillItem);
     items.push({ height: 22, obj: this.add.container(0, 0, [text(this, 0, 4, 'Basic Abilities (everyone)', { fontSize: '13px', color: COLORS.gold })]) });
     BASIC_SKILLS.forEach(skillItem);
-    this.skillList = new ScrollList(this, 32, 98, 278, 442, 8);
-    this.skillList.setItems(items, 'top');
+    this.skillList = new ScrollList(this, 32, 98, 278, 442, 8, 'weapon');
+    this.skillList.setItems(items, 'keep');
 
     // Middle: skill trees and the Body tab.
     const points = skillPoints(d);
@@ -422,15 +429,18 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private skillRow(sid: string): { obj: Phaser.GameObjects.Container; height: number } {
     const s = SKILLS[sid];
     const c = this.add.container(0, 0);
-    const name = text(this, 0, 0, s.name, { fontSize: '15px' }).setInteractive();
+    // The icon, as this weapon draws it, before the name.
+    const icon = skillIconImage(this, 11, 10, 22, sid, weaponOf(this.draft)?.id);
+    if (icon) c.add(icon);
+    const name = text(this, icon ? 28 : 0, 0, s.name, { fontSize: '15px' }).setInteractive();
     name.on('pointerover', () => this.showDetail(s));
     c.add(name);
-    const stats = text(this, 0, 21, skillStatText(s), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 196 }, lineSpacing: 1 });
+    const stats = text(this, 0, 24, skillStatText(s), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 196 }, lineSpacing: 1 });
     c.add(stats);
     const mini = this.diagram(s, 56);
     mini.container.setPosition(266 - mini.size, 2);
     c.add(mini.container);
-    return { obj: c, height: Math.max(28 + stats.height, mini.size + 6) };
+    return { obj: c, height: Math.max(31 + stats.height, mini.size + 6) };
   }
 
   /** The details panel on the Skills page: a skill's name, numbers, description and a big range diagram. */
@@ -441,15 +451,19 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const D = this.detail;
     D.add(panel(this, 636, 66, 300, 482));
     if (!s) {
-      D.add(text(this, 786, 280, 'Hover a skill to see\nits details here.', { color: COLORS.dim, align: 'center', fontSize: '14px' }).setOrigin(0.5));
+      D.add(text(this, 786, 280, usingTouch() ? 'Tap a skill to pick it\nand see its details here.' : 'Hover a skill to see\nits details here.', { color: COLORS.dim, align: 'center', fontSize: '14px' }).setOrigin(0.5));
       return;
     }
-    D.add(text(this, 650, 76, s.name, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: 272 } }));
-    const desc = text(this, 650, 108, s.description, { fontSize: '13px', color: COLORS.dim, wordWrap: { width: 272 } });
+    // The icon (as the draft's weapon draws it) before the name.
+    const icon = skillIconImage(this, 666, 89, 30, s.id, weaponOf(this.draft)?.id, COLORS.gold);
+    if (icon) D.add(icon);
+    const title = text(this, icon ? 690 : 650, 76, s.name, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: icon ? 232 : 272 } });
+    D.add(title);
+    const desc = text(this, 650, Math.max(108, 82 + title.height), s.description, { fontSize: '13px', color: COLORS.dim, wordWrap: { width: 272 } });
     D.add(desc);
-    const stats = text(this, 650, 116 + desc.height, skillStatText(s), { fontSize: '13px', wordWrap: { width: 272 }, lineSpacing: 3 });
+    const stats = text(this, 650, desc.y + 8 + desc.height, skillStatText(s), { fontSize: '13px', wordWrap: { width: 272 }, lineSpacing: 3 });
     D.add(stats);
-    const top = 128 + desc.height + stats.height;
+    const top = desc.y + 20 + desc.height + stats.height;
     const room = 540 - top;
     if (room > 60) {
       const dia = this.diagram(s, Math.min(200, room));
@@ -482,7 +496,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const on = d.skillIds.includes(sid);
       const locked = !isUnlocked(d, sid);
       const label = locked ? `${s.name}  (Lv ${s.level} Req.)` : `${on ? '✔ ' : ''}${s.name}${s.level > 1 ? ` (Lv ${s.level})` : ''}`;
-      return { label, onClick: () => this.toggleSkill(sid), selected: on, enabled: !locked, onHover: () => this.showDetail(s) };
+      return { label, icon: sid, onClick: () => this.toggleSkill(sid), selected: on, enabled: !locked, onHover: () => this.showDetail(s) };
     }));
     if (otherPicks.length) {
       const where = (sid: string) => SKILL_TREES.find((t) => t.skills.includes(sid))!.name;
@@ -506,7 +520,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const s = SKILLS[sid];
       const on = picked.includes(sid);
       return {
-        label: `${on ? '✔ ' : ''}${s.name}`, onClick: () => this.togglePassive(sid),
+        label: `${on ? '✔ ' : ''}${s.name}`, icon: sid, onClick: () => this.togglePassive(sid),
         selected: on, enabled: on || (slots > picked.length && freePoints(d) > 0), onHover: () => this.showDetail(s),
       };
     }));
@@ -516,7 +530,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
    * A column of fixed-size skill buttons from `top`, scrolling when they don't fit above `bottom`
    * (the scroll position is kept per `key` across re-renders). Returns the y just below the list.
    */
-  private buttonList(key: string, top: number, bottom: number, rows: { label: string; onClick: () => void; selected: boolean; enabled: boolean; onHover: () => void }[]): number {
+  private buttonList(key: string, top: number, bottom: number, rows: { label: string; icon?: string; onClick: () => void; selected: boolean; enabled: boolean; onHover: () => void }[]): number {
     const x = 330, w = 290, btnH = 30, gap = 4;
     // Whole rows only, so no half-hidden button sits past the list's edge.
     const fit = Math.max(1, Math.floor((bottom - top + gap) / (btnH + gap)));
@@ -524,13 +538,11 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const bw = scrolls ? w - 12 : w;
     const items: ScrollItem[] = rows.map((r) => ({
       height: btnH,
-      obj: button(this, 0, 0, bw, btnH, r.label, r.onClick, { selected: r.selected, enabled: r.enabled, fontSize: 14, onHover: r.onHover }),
+      obj: button(this, 0, 0, bw, btnH, r.label, r.onClick, { selected: r.selected, enabled: r.enabled, fontSize: 14, onHover: r.onHover, icon: r.icon ? { skill: r.icon } : undefined }),
     }));
     const shown = Math.min(rows.length, fit);
-    this.tabList = new ScrollList(this, x, top, w, shown * btnH + Math.max(0, shown - 1) * gap, gap);
-    this.tabList.setItems(items, 'top');
-    this.tabList.scrollBy(this.tabScroll[key] ?? 0);
-    this.tabList.onChange = (o) => { this.tabScroll[key] = o; };
+    this.tabList = new ScrollList(this, x, top, w, shown * btnH + Math.max(0, shown - 1) * gap, gap, `tree/${key}`);
+    this.tabList.setItems(items, 'keep');
     return top + shown * (btnH + gap);
   }
 
@@ -590,7 +602,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     };
     const label = (y: number, t: string) => L.add(text(this, 24, y + 3, t, { color: COLORS.dim, fontSize: '13px' }));
     const swatch = (x: number, y: number, w: number, h: number, color: string, selected: boolean, info: string, onPick: () => void) => {
-      const r = this.add.rectangle(x, y, w, h, hex(color)).setOrigin(0).setStrokeStyle(3, selected ? 0xffffff : 0x222222);
+      const r = this.add.rectangle(x, y, w, h, hex(color)).setOrigin(0).setStrokeStyle(3, selected ? COLORS.accent : COLORS.border);
       this.tip(r, () => info).on('pointerup', onPick);
       r.input!.cursor = 'pointer';
       L.add(r);
@@ -599,19 +611,41 @@ export class CharacterCreatorScene extends Phaser.Scene {
     SEXES.forEach((sex, i) => L.add(button(this, 100 + i * 108, 128, 104, 24, SEX_NAMES[sex], () => setLook({ sex }), { selected: look.sex === sex, fontSize: 13 })));
     label(158, 'Skin');
     SKIN_TONES.forEach((skin, i) => swatch(100 + i * 36, 158, 32, 22, SKIN_HEX[skin], look.skin === skin, `Skin: ${SKIN_NAMES[skin]}`, () => setLook({ skin })));
+    // Expressions, four to a row.
     label(188, 'Face');
     for (let f = 1; f <= FACE_COUNT; f++) {
-      L.add(button(this, 100 + (f - 1) * 54, 188, 50, 24, FACE_NAMES[look.sex][f - 1], () => setLook({ face: f }), { selected: look.face === f, fontSize: 11 }));
+      L.add(button(this, 100 + ((f - 1) % 4) * 54, 188 + Math.floor((f - 1) / 4) * 25, 50, 22, FACE_NAMES[look.sex][f - 1], () => setLook({ face: f }), { selected: look.face === f, fontSize: 11 }));
     }
-    label(218, 'Hair');
+    let y = 188 + Math.ceil(FACE_COUNT / 4) * 25 + 2;
+    label(y, 'Face Shape');
+    (['narrow', 'normal', 'wide'] as const).forEach((faceShape, i) => L.add(button(this, 100 + i * 72, y, 68, 22, FACE_SHAPE_NAMES[faceShape], () => setLook({ faceShape }), {
+      selected: (look.faceShape ?? 'normal') === faceShape, fontSize: 12,
+    })));
+    y += 28;
+    label(y, 'Hair');
     const styles = HAIR_STYLES[look.sex];
-    styles.forEach((hair, i) => L.add(button(this, 100 + (i % 2) * 108, 218 + Math.floor(i / 2) * 25, 104, 22, HAIR_NAMES[hair], () => setLook({ hair }), {
+    const hairY = y;
+    styles.forEach((hair, i) => L.add(button(this, 100 + (i % 2) * 108, hairY + Math.floor(i / 2) * 25, 104, 22, HAIR_NAMES[hair], () => setLook({ hair }), {
       selected: look.hair === hair, fontSize: 12,
     })));
-    label(298, 'Hair Color');
-    HAIR_COLORS.forEach((hc, i) => swatch(100 + i * 30, 298, 26, 20, HAIR_HEX[hc], look.hairColor === hc, `Hair: ${HAIR_COLOR_NAMES[hc]}`, () => setLook({ hairColor: hc })));
-    label(326, 'Clothes');
-    PALETTE.forEach((color, i) => swatch(100 + i * 27, 326, 24, 20, color, d.appearance.color === color, 'Clothes and the disc you stand on', () => {
+    // The rows below the hair buttons move down as the sex's hair list grows.
+    y += Math.ceil(styles.length / 2) * 25 + 2;
+    if (look.sex === 'male') {
+      label(y, 'Facial Hair');
+      // Sized to their labels so the row spans the same width as the hair buttons above.
+      const widths = [38, 50, 44, 68];
+      let x = 100;
+      FACIAL_HAIR.forEach((facial, i) => {
+        L.add(button(this, x, y, widths[i], 22, FACIAL_HAIR_NAMES[facial], () => setLook({ facial }), { selected: (look.facial ?? 'none') === facial, fontSize: 11 }));
+        x += widths[i] + 4;
+      });
+      y += 28;
+    }
+    label(y, 'Hair Color');
+    HAIR_COLORS.forEach((hc, i) => swatch(100 + i * 30, y, 26, 20, HAIR_HEX[hc], look.hairColor === hc, `Hair: ${HAIR_COLOR_NAMES[hc]}`, () => setLook({ hairColor: hc })));
+    y += 28;
+    label(y, 'Clothes');
+    PALETTE.forEach((color, i) => swatch(100 + i * 27, y, 24, 20, color, d.appearance.color === color, 'Clothes and the disc you stand on', () => {
       d.appearance.color = color;
       this.render();
     }));
@@ -652,7 +686,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
   }
 
   private leave(): void {
-    if (this.mode === 'main') this.scene.start('MainMenu');
+    if (this.mode === 'main') this.scene.start('Campaign', { mode: 'new', campaign: this.campaign });
     else if (this.mode === 'demo' || this.mode === 'demoEdit') this.scene.start('DemoCamp');
     else this.scene.start('Party', { selected: this.draft.id });
   }
@@ -664,7 +698,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (this.mode === 'main') {
       const partyName = (this.partyInput?.value ?? this.partyName).trim();
       if (!partyName) return toast(this, 'Give your party a name.', COLORS.bad);
-      session.state = newCampaign(d, partyName, Math.random);
+      session.state = newCampaign(d, partyName, Math.random, this.campaign);
       session.dirty = true;
       this.scene.start('City');
       return;

@@ -86,7 +86,7 @@ export class InnScene extends Phaser.Scene {
     const q = LODGING_QUALITY[ring];
     panel(this, 16, 130, WIDTH - 32, HEIGHT - 146);
     text(this, 30, 140, owned ? 'Yours: nights here are free (food still costs).' : `For Sale at the Estate Office: ${home.price} Gold`, {
-      fontSize: '16px', color: owned ? '#6fdc8c' : COLORS.gold,
+      fontSize: '16px', color: owned ? COLORS.good : COLORS.gold,
     });
     text(this, 30, 164, titleCase(`Night quality ${q} of 3: counts as ${QUALITY_TEXT[q]} · room for ${GUILD.residences.capacity} residents`), { fontSize: '12px', color: COLORS.dim });
     if (!owned) {

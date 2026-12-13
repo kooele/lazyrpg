@@ -65,7 +65,7 @@ export function deriveStats(c: Character): Stats {
   return out;
 }
 
-/** Pick a body model deterministically from an id (used for old saves and enemies). */
+/** Pick a body model deterministically from an id (for enemies, and characters made without a look). */
 export function modelFor(seed: string): BodyModel;
 export function modelFor(seed: string, models?: readonly UnitModel[]): UnitModel;
 export function modelFor(seed: string, models: readonly UnitModel[] = BODY_MODELS): UnitModel {

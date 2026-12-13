@@ -1,4 +1,5 @@
-// XP vs renown pace for a fixed-size party: it takes quests of its rank one after another (all won), gains XP as the
+// XP vs renown pace for a fixed-size party: it takes quests of its rank one after another (all won), each the one of
+// a few on the board that suits its level best (pace.ts pickQuest), gains XP as the
 // game pays it (questXpShares: a day of training per journey day + its share of the XP pool) and renown (the quest's
 // renown, pay roll included), and takes its promotion quest as soon as it has the next rank's renown. Prints, per
 // party size, the level reached at each promotion (vs the level the next rank's quests are for), quests and days.
@@ -8,9 +9,9 @@ import { test } from 'vitest';
 import { xpToNext } from '../../src/data/content';
 import { GUILD } from '../../src/data/guild';
 import { RANKS, type Rank } from '../../src/data/types';
-import { makeQuest } from '../../src/game/board';
 import { makeRng } from '../../src/game/character';
 import { questXpShares } from '../../src/game/city';
+import { pickQuest } from './pace';
 
 const RUNS = 300;
 const MAX_LEVEL = 25;
@@ -31,7 +32,7 @@ function campaign(size: number, seed: number, trace?: string[]): Promo[] {
   while (rank !== 'A' && n < 500) {
     const up = next(rank);
     const promotion = renown >= threshold(up);
-    const q = makeQuest(promotion ? up : rank, day, rng, promotion);
+    const q = pickQuest(promotion ? up : rank, level, day, rng, promotion);
     const gain = questXpShares(q, Array.from({ length: size }, () => ({ level })))[0];
     xp += gain;
     const before = level;

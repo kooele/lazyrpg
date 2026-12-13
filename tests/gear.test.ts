@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ARMORS, QUALITIES, SKILLS, STATUSES, SKILL_TREES, WEAPONS } from '../src/data/content';
 import { ENEMIES } from '../src/data/enemies';
 import { preferredSwap, runAiTurn } from '../src/game/ai';
-import type { Character, Gear } from '../src/data/types';
+import type { Character } from '../src/data/types';
 import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate, type Unit } from '../src/game/battle';
 import { createCharacter, deriveStats, makeRng, sanitizeLoadout, skillBarLayout } from '../src/game/character';
 import { newCampaign } from '../src/game/city';
@@ -255,54 +255,65 @@ describe('weapon skills', () => {
     expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5);
   });
 
-  it('the first attack after readying the Hand Bow uses it up, free ones included (Fighting Spirit, Tooth for Tooth, opportunity attacks)', () => {
+  it('engaged, the Hand Bow can\'t be readied or fired: Fighting Spirit, Tooth for Tooth and opportunity attacks strike with the weapon, and it stays ready', () => {
     const counterer = (passive: string) => {
       const c = kit('dagger');
       c.level = 5;
       c.skillIds = ['swap_crossbow', passive];
       return c;
     };
-    // Fighting Spirit on its own turn: it engages, the free hit is the crossbow shot, and the swap is spent.
+    // Engaged: it can't be readied at all.
+    {
+      const u = makeUnit(counterer('fighting_spirit'), 'player', { x: 3, y: 3 });
+      const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
+      const battle = new Battle(openMap(), [u, e], makeRng(1));
+      u.engagedWith = e.uid;
+      e.engagedWith = u.uid;
+      expect(battle.isUsable(u, 'swap_crossbow')).toBe(false);
+      expect(battle.engagementBlock(u, SKILLS.swap_crossbow, u)).toMatch(/Hand Bow can't be used until you disengage/);
+      expect(() => battle.perform(u, 'swap_crossbow', u)).toThrow();
+    }
+    // Fighting Spirit: readied, then engaged: the free hit is the dagger, and the crossbow stays ready (and put away is free).
     {
       const u = makeUnit(counterer('fighting_spirit'), 'player', { x: 3, y: 3 });
       const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
       const battle = new Battle(openMap(), [u, e], makeRng(1));
       battle.perform(u, 'swap_crossbow', u);
-      u.engagedWith = null;
       (battle as unknown as { engagePair(a: Unit, b: Unit): unknown }).engagePair(e, u);
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
-      expect(u.cooldowns.swap_crossbow).toBe(3);
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
+      expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5); // engaged: the dagger
+      expect(u.cooldowns.swap_crossbow ?? 0).toBe(0);
+      expect(battle.isUsable(u, 'swap_crossbow')).toBe(true); // switching it off is fine
     }
-    // Tooth for Tooth: the engaged opponent attacks; the answer fires the ready crossbow and spends it.
+    // Tooth for Tooth, engaged: the answer is the dagger; the crossbow stays ready.
     {
       const u = makeUnit(counterer('tooth_for_tooth'), 'player', { x: 3, y: 3 });
       const e = makeUnit(kit('sword_shield', ''), 'enemy', { x: 4, y: 3 });
       const battle = new Battle(openMap(), [u, e], makeRng(1));
+      battle.perform(u, 'swap_crossbow', u);
+      u.statuses.find((s) => s.id === 'hand_crossbow')!.turns = Infinity;
       u.engagedWith = e.uid;
       e.engagedWith = u.uid;
-      battle.perform(u, 'swap_crossbow', u);
-      u.statuses.find((s) => s.id === 'hand_crossbow')!.turns = Infinity; // as if still up on the enemy's turn
       battle.endPhase();
       const ev = battle.perform(e, 'basic_attack', u);
       expect(ev).toContainEqual(expect.objectContaining({ type: 'counter', name: 'Tooth for Tooth' }));
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
-      expect(u.cooldowns.swap_crossbow).toBe(3);
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
     }
-    // Opportunity attack: the foe breaks away, the shot fires and the swap is spent.
+    // Opportunity attack: the foe breaks away and takes the dagger; the crossbow stays ready.
     {
       const u = makeUnit(kit('dagger'), 'player', { x: 3, y: 3 });
       const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
       const battle = new Battle(openMap(), [u, e], makeRng(1));
-      u.engagedWith = e.uid;
-      e.engagedWith = u.uid;
       battle.perform(u, 'swap_crossbow', u);
       u.statuses.find((s) => s.id === 'hand_crossbow')!.turns = Infinity;
+      u.engagedWith = e.uid;
+      e.engagedWith = u.uid;
       battle.endPhase();
       const hp = e.hp;
-      battle.disengage(e);
+      const ev = battle.disengage(e);
       expect(e.hp).toBeLessThan(hp);
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
-      expect(u.cooldowns.swap_crossbow).toBe(3);
+      expect(ev).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'opportunity' }));
+      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
     }
   });
 
@@ -388,8 +399,8 @@ describe('who gets what gear', () => {
     expect(makeEnemy('goblin', 5, makeRng(1)).weapon?.quality).toBe('goblin');
     expect(makeEnemy('orc', 9, makeRng(1)).weapon?.quality).toBe('orc');
     expect(makeEnemy('skeleton', 8, makeRng(1)).weapon?.quality).toBe('rusted');
-    const knight = Array.from({ length: 40 }, (_, i) => makeEnemy('renegade', 20, makeRng(i))).find((e) => e.weapon?.type === 'mace_shield')!;
-    expect(knight).toMatchObject({ name: 'Renegade Knight', armor: { type: 'plate' } });
+    const knight = Array.from({ length: 40 }, (_, i) => makeEnemy('death_knight', 20, makeRng(i))).find((e) => e.weapon?.type === 'mace_shield')!;
+    expect(knight).toMatchObject({ name: 'Death Knight', armor: { type: 'plate' } });
   });
 
   it("party gear can't be an enemy-only quality or a built-in", () => {
@@ -402,30 +413,12 @@ describe('who gets what gear', () => {
 });
 
 describe('saves', () => {
-  it('keep gear; older saves get a Crude weapon of their type and Crude Leather (slaves: none; slaves for sale: nothing)', () => {
+  it('keep gear; bad gear is rejected', () => {
     const main = createCharacter('Main', '#3d7be0', 'crystal', undefined, undefined, 'mail');
     main.weapon!.quality = 'fine';
     const state = newCampaign(main, 'Testers', makeRng(3));
     const r = parseSave(serializeSave(state));
     expect(r.ok && r.state.party[0]).toMatchObject({ weapon: { type: 'crystal', quality: 'fine' }, armor: { type: 'mail', quality: 'crude' } });
-
-    const file = JSON.parse(serializeSave(state));
-    const old = (c: Record<string, unknown>, weaponId: string) => {
-      delete c.weapon;
-      delete c.armor;
-      c.weaponId = weaponId;
-    };
-    old(file.party[0], 'bow');
-    file.party.push({ ...JSON.parse(JSON.stringify(file.party[0])), id: 'c_slave', name: 'Slave', contract: { type: 'slave', price: 500, origin: 'market', relationship: 50, obedience: 50 } });
-    old(file.market.slaves[0].character, 'spear');
-    file.version = 3;
-    const r2 = parseSave(JSON.stringify(file));
-    expect(r2.ok).toBe(true);
-    if (!r2.ok) return;
-    const expectGear = (c: Character, weapon: Gear | null, armor: Gear | null) => expect([c.weapon, c.armor]).toEqual([weapon, armor]);
-    expectGear(r2.state.party[0], gear('longbow'), gear('leather'));
-    expectGear(r2.state.party.find((c) => c.id === 'c_slave')!, gear('longbow'), null);
-    expectGear(r2.state.market.slaves[0].character, null, null);
 
     const bad = JSON.parse(serializeSave(state));
     bad.party[0].weapon.quality = 'goblin';
