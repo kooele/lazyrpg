@@ -760,7 +760,7 @@ describe('contracts', () => {
     expect(lodgingOf(r.state, main)).toBe('luxury');
   });
 
-  it('a quest is a journey on the regional map: there, the battle, and back; set out again while there is daylight', () => {
+  it('a quest is a journey on the regional map: there, the battle, and back; set out again at once', () => {
     const s = start();
     const q = s.guild.board.find((x) => canTakeQuest(s, x))!;
     acceptQuest(s, q.id);
@@ -772,11 +772,11 @@ describe('contracts', () => {
     expect(s.travel).toBeUndefined();
     expect(s.lastQuestDay).toBe(s.day);
     expect(hourOf(s)).toBeCloseTo(6 + 5.6 * 2 + 2, 1);
-    // Back before dusk: there is daylight left for the next quest; after dusk, it waits until tomorrow.
+    // No rest needed: the next quest can set out at once, even after dusk.
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     expect(departBlock(s)).toBeNull();
-    s.hour = 20;
-    expect(departBlock(s)).toMatch(/Night has fallen/);
+    s.hour = 21;
+    expect(departBlock(s)).toBeNull();
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(departBlock(s)).toBeNull();
     // A 3-day quest: two nights on the road, back on the third day.

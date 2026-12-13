@@ -158,7 +158,7 @@ export class RegionScene extends Phaser.Scene {
     // What happened on the last move.
     y += partyH + 8;
     const BH = 34;
-    const buttonsTop = HEIGHT - 16 - BH * 3 - 12;
+    const buttonsTop = HEIGHT - 16 - BH * 4 - 18;
     if (this.lines.length && buttonsTop - y > 30) {
       panel(this, RX, y, RW, buttonsTop - y - 8);
       const list = new ScrollList(this, RX + 8, y + 6, RW - 14, buttonsTop - y - 20, 4);
@@ -191,6 +191,9 @@ export class RegionScene extends Phaser.Scene {
       this.target = homeLeg ? CITY_NODE : undefined;
       this.render();
     }, { fontSize: 13, enabled: homeLeg || (!!state.quest && !t.fought && target !== dest.id) });
+    by += BH + 6;
+    // Schedules, food and lodging can still be changed from the road (not the lineup).
+    button(this, RX, by, RW, BH, 'Manage Party', () => this.scene.start('Party'), { fontSize: 13 });
   }
 
   /** A place on the map: click to plan a route there. */
@@ -227,7 +230,7 @@ export class RegionScene extends Phaser.Scene {
     markDirty();
     if (!state.travel) {
       // Through the city gate.
-      this.scene.start('City');
+      this.scene.start('City', { arrived: true });
       return;
     }
     if (r.arrived) this.target = undefined;

@@ -3,7 +3,7 @@ import { CITY_NODE, DAWN, DUSK, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeHou
 import type { GameState } from '../src/data/types';
 import { PLACES } from '../src/game/board';
 import { createCharacter, makeRng } from '../src/game/character';
-import { acceptQuest, canTakeQuest, departBlock, newCampaign, resolveQuest } from '../src/game/city';
+import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
 import { parseSave, serializeSave } from '../src/game/save';
 import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelPoint, travelToward, waitHour } from '../src/game/travel';
 
@@ -103,6 +103,23 @@ describe('travel', () => {
     expect(attackBlock(s)).toMatch(/done/);
     expect(travelToward(s, CITY_NODE).arrived).toBe(true);
     expect(s.lastQuestDay).toBe(s.day);
+    // Back through the gate: a round of drinks for those who went.
+    expect(drinkers(s).map((c) => c.id)).toEqual([s.mainId]);
+    expect(buyDrinks(s, 'standard')).toBeNull();
+    expect(drinkers(s)).toEqual([]);
+  });
+
+  it('the lineup is fixed on the road; schedules are not', () => {
+    const s = withQuest('thornfield');
+    setOut(s);
+    expect(benchMember(s, s.mainId)).toMatch(/on the road/);
+    expect(toggleLineup(s, s.mainId)).toMatch(/on the road/);
+    expect(setLineupSlot(s, s.mainId, 1)).toMatch(/on the road/);
+    expect(s.lineup).toEqual([s.mainId]);
+    s.schedule[s.mainId] = 'training';
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.schedule[s.mainId]).toBe('training');
   });
 
   it('arrival estimates count the nights on the road', () => {

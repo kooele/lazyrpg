@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
-import { GUILD } from '../data/guild';
+import { GUILD, INN_TIERS } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
 import type { Character } from '../data/types';
-import { departBlock, drinkers, drinksSkipped, endDay, foodCost, forecastNight, lineupMembers, lodgingCost, prisonersAtGate, registerPrisoner, turnInPrisoner, tabLabel, tabParts, TAB_NAMES, type NightForecast } from '../game/city';
+import { buyDrinks, departBlock, drinkers, drinksCost, drinksSkipped, endDay, foodCost, forecastNight, lineupMembers, lodgingCost, prisonersAtGate, registerPrisoner, turnInPrisoner, tabLabel, tabParts, TAB_NAMES, type NightForecast } from '../game/city';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
 import { isBonded, relationshipOf, registrationFee, slaveTax } from '../game/contracts';
@@ -12,7 +12,6 @@ import { COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figu
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
 import { clock, hourOf, setOut } from '../game/travel';
-import { DUSK } from '../data/region';
 
 export const CITY_MAP_KEY = 'city-map';
 
@@ -77,9 +76,15 @@ const VIEWS: Record<District, { x: number; y: number; w: number }> = {
 export class CityScene extends Phaser.Scene {
   private tip!: Phaser.GameObjects.Text;
   private district: District = 'outer';
+  /** Just back through the city gate from the regional map: the gate offers a round of drinks. */
+  private arrived = false;
 
   constructor() {
     super('City');
+  }
+
+  init(data?: { arrived?: boolean }): void {
+    this.arrived = !!data?.arrived;
   }
 
   create(): void {
@@ -148,12 +153,12 @@ export class CityScene extends Phaser.Scene {
       text(this, RX + 12, 150, `${q.reward} Gold · ${q.days} Day${q.days > 1 ? 's' : ''} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
       text(this, RX + 12, 170, `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
       const block = departBlock(state);
-      button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : hourOf(state) >= DUSK ? 'Night Has Fallen: Set Out at Dawn' : 'No Adventurers in the Lineup', () => this.depart(), {
+      button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {
         fill: 0x4a2a22, fontSize: 14, enabled: !block,
       });
     } else {
       const done = state.lastQuestDay === state.day;
-      text(this, RX + 12, 106, done ? `Back from a quest today. Accept the next one any time; ${hourOf(state) >= DUSK ? 'night has fallen, so you set out tomorrow.' : 'there is still daylight to set out.'}` : 'None. Visit the Adventurer Guild\'s quest board (Outer City).', { fontSize: '14px', wordWrap: { width: RW - 24 } });
+      text(this, RX + 12, 106, done ? 'Back from a quest today. Accept the next one at the Adventurer Guild and set out whenever you\'re ready.' : 'None. Visit the Adventurer Guild\'s quest board (Outer City).', { fontSize: '14px', wordWrap: { width: RW - 24 } });
       button(this, RX + 12, 196, RW - 24, 32, 'Go to the Adventurer Guild', () => this.scene.start('Guild'), { fontSize: 14 });
     }
 
@@ -171,14 +176,15 @@ export class CityScene extends Phaser.Scene {
     button(this, LX, HEIGHT - 60, half, 44, 'Manage Party', () => this.scene.start('Party'), { fontSize: 16 });
     button(this, LX + half + GAP, HEIGHT - 60, half, 44, `End Day (${forecastNight(requireState()).total} gold)`, () => this.endDay(), { fontSize: 16, fill: 0x2a3348 });
 
-    if (prisonersAtGate(state) || trophies(state).length) this.gate();
+    const drinks = this.arrived && drinkers(state).length > 0;
+    if (prisonersAtGate(state) || trophies(state).length || drinks) this.gate(drinks);
   }
 
   /**
    * The city gate: prisoners brought back from a quest must each be registered before the party goes on,
    * turned in for the bounty or registered as the party's slave for a fee (its market value minus its bounty). The party never keeps prisoners.
    */
-  private gate(): void {
+  private gate(drinks: boolean): void {
     const state = requireState();
     const full = state.party.length >= GUILD.maxRoster;
     const layer = this.add.container(0, 0).setDepth(1000);
@@ -186,18 +192,29 @@ export class CityScene extends Phaser.Scene {
     const X = WIDTH / 2 - 330;
     const hasPrisoners = state.prisoners.length > 0;
     const loot = trophies(state);
-    // Trophies only: a small window with one button.
+    // No prisoners: a small window with the drinks and the trophies (turning those in isn't optional).
     if (!hasPrisoners) {
-      const box = panel(this, X, 220, 660, 100);
+      const box = panel(this, X, 160, 660, 100);
       layer.add(box);
-      layer.add(text(this, WIDTH / 2, 234, 'City Gate: Turn In Your Trophies', { fontSize: '22px', color: COLORS.gold }).setOrigin(0.5, 0));
-      box.setSize(660, 64 + this.trophyBlock(layer, X + 20, 272));
+      layer.add(text(this, WIDTH / 2, 174, drinks ? `City Gate: Welcome Back to ${GUILD.city}` : 'City Gate: Turn In Your Trophies', { fontSize: '22px', color: COLORS.gold }).setOrigin(0.5, 0));
+      let y = 212;
+      if (drinks) y += this.drinksBlock(layer, X + 20, y) + 10;
+      if (loot.length) y += this.trophyBlock(layer, X + 20, y) + 10;
+      else {
+        layer.add(button(this, WIDTH / 2 - 100, y, 200, 40, 'Into the City', () => {
+          this.arrived = false;
+          this.render();
+        }, { fontSize: 14 }));
+        y += 50;
+      }
+      box.setSize(660, y - 160);
       return;
     }
     layer.add(panel(this, X, 40, 660, HEIGHT - 80));
     layer.add(text(this, WIDTH / 2, 54, loot.length ? 'City Gate: Prisoners and Trophies' : 'City Gate: Register Your Prisoners', { fontSize: '22px', color: COLORS.gold }).setOrigin(0.5, 0));
-    // Trophies first (one button), then the prisoners below.
-    const dy = loot.length ? this.trophyBlock(layer, X + 20, 88) : 0;
+    // Drinks and trophies first, then the prisoners below.
+    let dy = drinks ? this.drinksBlock(layer, X + 20, 88) + 8 : 0;
+    if (loot.length) dy += this.trophyBlock(layer, X + 20, 88 + dy);
     layer.add(text(this, X + 20, 88 + dy, `The guards won't let prisoners into ${GUILD.city} unregistered. Turn each one in for the bounty, or register them as your slave: the fee is their market value minus the bounty, and slaves are taxed weekly.${full ? ` Your party is full (${GUILD.maxRoster}), so you can only turn them in.` : ''}  Gold: ${state.gold}.`, {
       fontSize: '13px', wordWrap: { width: 620 }, lineSpacing: 2,
     }));
@@ -238,6 +255,30 @@ export class CityScene extends Phaser.Scene {
       this.render();
       toast(this, `Bounties: ${gold} gold.`);
     }, { fontSize: 14 }));
+  }
+
+  /** A round of drinks for those back from the quest, at any of the three inns. Returns the height used. */
+  private drinksBlock(layer: Phaser.GameObjects.Container, x: number, y: number): number {
+    const state = requireState();
+    const who = drinkers(state);
+    const t = text(this, x, y, `Go for drinks? A round for those back from the quest (${who.map((c) => `${c.name} ${moraleOf(c)}`).join(', ')}), once, today only.`, {
+      fontSize: '13px', wordWrap: { width: 620 }, lineSpacing: 2,
+    });
+    layer.add(t);
+    const by = y + t.height + 6;
+    const W = (620 - 2 * 8) / 3;
+    INN_TIERS.forEach((tier, i) => {
+      const inn = GUILD.inns[tier];
+      const cost = drinksCost(state, tier);
+      layer.add(button(this, x + i * (W + 8), by, W, 40, `${inn.name}\n${cost} Gold · Morale +${inn.drinksMorale}`, () => {
+        const err = buyDrinks(state, tier);
+        if (err) return toast(this, err, COLORS.bad);
+        markDirty();
+        this.render();
+        toast(this, `A round at ${inn.name}: Morale +${inn.drinksMorale} for ${who.map((c) => c.name).join(', ')}.`);
+      }, { fontSize: 12, enabled: state.gold >= cost, fill: 0x3a2c1c }));
+    });
+    return t.height + 52;
   }
 
   /** The trophies brought back, and a button to turn them all in. Returns the height used. */

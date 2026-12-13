@@ -53,7 +53,7 @@ export class PartyScene extends Phaser.Scene {
     setupCamera(this);
     // A click that wanders a little still selects; past this, it drags the row.
     this.input.dragDistanceThreshold = 8;
-    this.input.keyboard?.on('keydown-ESC', () => this.scene.start('City'));
+    this.input.keyboard?.on('keydown-ESC', () => this.back());
     this.render();
   }
 
@@ -187,9 +187,9 @@ export class PartyScene extends Phaser.Scene {
         this.time.delayedCall(0, () => {
           this.dragging = false;
           const state = requireState();
-          if (target < 0) benchMember(state, c.id);
-          else if (target !== i) setLineupSlot(state, c.id, target);
-          if (target !== i) markDirty();
+          const err = target < 0 ? benchMember(state, c.id) : target !== i ? setLineupSlot(state, c.id, target) : null;
+          if (err) toast(this, err, COLORS.bad);
+          else if (target !== i) markDirty();
           this.render();
         });
       });
@@ -242,8 +242,14 @@ export class PartyScene extends Phaser.Scene {
     const c = state.party.find((m) => m.id === this.selected)!;
     this.detail(c);
 
-    button(this, 16, HEIGHT - 60, 200, 46, `Back to ${GUILD.city}`, () => this.scene.start('City'));
-    button(this, 226, HEIGHT - 60, 120, 46, 'Hire', () => this.scene.start('Guild', { tab: 'hall' }), { fontSize: 15 });
+    button(this, 16, HEIGHT - 60, 200, 46, state.travel ? 'Back to the Road' : `Back to ${GUILD.city}`, () => this.back());
+    if (!state.travel) button(this, 226, HEIGHT - 60, 120, 46, 'Hire', () => this.scene.start('Guild', { tab: 'hall' }), { fontSize: 15 });
+    else text(this, 226, HEIGHT - 58, 'On the road: the lineup\nand travellers\' gear wait\nuntil you\'re back.', { fontSize: '11px', color: COLORS.dim, lineSpacing: 1 });
+  }
+
+  /** Back to the city, or to the regional map while the party is out. */
+  private back(): void {
+    this.scene.start(requireState().travel ? 'Region' : 'City');
   }
 
   private detail(c: Character): void {
@@ -442,12 +448,15 @@ export class PartyScene extends Phaser.Scene {
     const by = HEIGHT - 76;
     // The member's own screens (Customize, Equipment, Skills), then contract actions on the right.
     const merc = k?.type === 'mercenary';
+    // Out on the road with the party: their gear and contract wait until they're back in the city.
+    const away = !!state.travel?.members.includes(c.id);
+    const roadTip = away ? { enabled: false, onHover: () => this.tip.show(`${c.name} is out on the road: this waits until they're back in the city.`), onOut: () => this.tip.hide() } : {};
     const mercTip = (what: string) => (merc ? { onHover: () => this.tip.show(`Mercenaries come as they are: no changes to their ${what}.`), onOut: () => this.tip.hide() } : {});
     button(this, X + 16, by, 104, 44, 'Customize', () => this.scene.start('CharacterCreator', { mode: 'edit', page: 'customize', characterId: c.id }), {
       enabled: !merc, fontSize: 14, ...mercTip('look'),
     });
     button(this, X + 126, by, 104, 44, 'Equipment', () => this.scene.start('Equipment', { selected: c.id }), {
-      fontSize: 14, ...(merc ? { onHover: () => this.tip.show('Mercenaries fight with their own gear.'), onOut: () => this.tip.hide() } : {}),
+      fontSize: 14, ...(merc ? { onHover: () => this.tip.show('Mercenaries fight with their own gear.'), onOut: () => this.tip.hide() } : {}), ...roadTip,
     });
     button(this, X + 236, by, 104, 44, free > 0 && !merc ? `Skills (${free})` : 'Skills', () => this.scene.start('CharacterCreator', { mode: 'edit', page: 'skills', characterId: c.id }), {
       enabled: !merc, fontSize: 14, selected: free > 0 && !merc, ...mercTip('skills'),
@@ -463,11 +472,11 @@ export class PartyScene extends Phaser.Scene {
           if (err) return toast(this, err, COLORS.bad);
           markDirty();
           this.render();
-        }, 'Fire'), { fontSize: wages ? 12 : 14 });
+        }, 'Fire'), { fontSize: wages ? 12 : 14, ...roadTip });
     } else if (isCompanion(c)) {
       const left = daysLeft(c.contract, state.day);
       button(this, AX, by, 100, 44, 'Renew', () => this.scene.start('Negotiate', { mode: 'renew', id: c.id }), {
-        enabled: left <= 7, fontSize: 14, selected: left <= 0,
+        enabled: left <= 7, fontSize: 14, selected: left <= 0, ...roadTip,
       });
       const wages = proratedWages(c, state.day);
       const owed = tabOwed(state, c.id);
@@ -483,7 +492,7 @@ export class PartyScene extends Phaser.Scene {
         if (err) return toast(this, err, COLORS.bad);
         markDirty();
         this.render();
-      }, 'Release'), { fontSize: cost ? 12 : 14 });
+      }, 'Release'), { fontSize: cost ? 12 : 14, ...roadTip });
       if (left > 7) text(this, AX, by - 18, 'Renewal opens in the last week.', { fontSize: '11px', color: COLORS.dim });
     } else if (k?.type === 'slave') {
       button(this, AX, by, 100, 44, 'Sell', () => confirmDialog(this, `Sell ${c.name} to the slave market for ${marketBuyPrice(state, c)} gold?${tabOwed(state, c.id) ? `\nTheir ${tabLabel('taxes')}, ${tabOwed(state, c.id)} gold, comes out of it.` : ''}`, () => {
@@ -491,13 +500,13 @@ export class PartyScene extends Phaser.Scene {
         markDirty();
         this.render();
         toast(this, `Sold for ${gold} gold.`);
-      }, 'Sell'), { fontSize: 14 });
+      }, 'Sell'), { fontSize: 14, ...roadTip });
     } else if (k?.type === 'mercenary') {
       button(this, AX + 106, by, 110, 44, 'Dismiss', () => confirmDialog(this, `Dismiss ${c.name}? No refund.`, () => {
         leaveParty(state, c);
         markDirty();
         this.render();
-      }, 'Dismiss'), { fontSize: 14 });
+      }, 'Dismiss'), { fontSize: 14, ...roadTip });
     }
   }
 

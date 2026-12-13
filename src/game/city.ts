@@ -1,7 +1,7 @@
 // Arch City: the calendar, the quest board, food, upkeep and pay, the slave market and prisoners.
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
-import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
+import { BATTLE_HOURS, DAWN } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
 import { RANKS, type Character, type CompanionTerms, type GameState, type Item, type Offer, type Quest, type Rank } from '../data/types';
 import { dangerRating, makeQuest, postQuests } from './board';
@@ -82,6 +82,7 @@ export function lineupMembers(state: GameState): Character[] {
 
 /** Put a member in or out of the lineup (joining at the end). Returns an error message if it can't be done. */
 export function toggleLineup(state: GameState, id: string): string | null {
+  if (state.travel) return ON_THE_ROAD;
   if (state.lineup.includes(id)) {
     state.lineup = state.lineup.filter((x) => x !== id);
     return null;
@@ -103,6 +104,7 @@ export function toggleLineup(state: GameState, id: string): string | null {
 export function setLineupSlot(state: GameState, id: string, slot: number): string | null {
   const c = state.party.find((m) => m.id === id);
   if (!c) return 'Not in the party.';
+  if (state.travel) return ON_THE_ROAD;
   if (!canFight(state, c)) return `${c.name}'s contract has run out. Renew it first.`;
   tidyLineup(state);
   const line = state.lineup;
@@ -118,9 +120,14 @@ export function setLineupSlot(state: GameState, id: string, slot: number): strin
 }
 
 /** Bench a member: take them out of the lineup. */
-export function benchMember(state: GameState, id: string): void {
+export function benchMember(state: GameState, id: string): string | null {
+  if (state.travel) return ON_THE_ROAD;
   state.lineup = state.lineup.filter((x) => x !== id);
+  return null;
 }
+
+/** Why the lineup can't change while the party is out on the regional map. */
+export const ON_THE_ROAD = 'The party is out on the road: the lineup stays as it is until it\'s back in the city.';
 
 /** Move a party member to position `to` in the party list (the roster order; the lineup keeps its own order). */
 export function moveMember(state: GameState, id: string, to: number): void {
@@ -288,7 +295,6 @@ function adjustPartyMemberPay(state: GameState): string[] {
 export function departBlock(state: GameState): string | null {
   if (!state.quest) return 'Accept a quest at the Adventurer Guild first.';
   if (state.travel) return 'The party is already out on the road.';
-  if ((state.hour ?? DAWN) >= DUSK) return 'Night has fallen: the party sets out at dawn. End the day first.';
   if (lineupMembers(state).length === 0) return 'No adventurers in the lineup. Pick who goes in Manage Party.';
   return null;
 }

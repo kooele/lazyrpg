@@ -51,7 +51,7 @@ export function glossaryEntries(): GlossaryEntry[] {
   // ---- City life -------------------------------------------------------------------------------
   add('City Life', 'Days and End Day',
     `Days only pass when you press End Day (or Make Camp out on the road). Everyone the party houses eats and sleeps where you lodge them, and the schedule runs for members who didn't quest that day.\n\n`
-    + `Quests are journeys on the regional map. Days start at dawn (${DAWN}:00) and travel stops at dusk (${DUSK}:00). Out on the road, Make Camp ends the day: the travellers sleep on the road for free; members at home live the day as usual. Back before dusk, the party can set out again the same day.\n\n`
+    + `Quests are journeys on the regional map. Days start at dawn (${DAWN}:00) and travel stops at dusk (${DUSK}:00). Out on the road, Make Camp ends the day: the travellers sleep on the road for free; members at home live the day as usual. Schedules, food and lodging can still be changed in Manage Party. There's no rest needed between quests: set out again whenever the party is back.\n\n`
     + `Every 7th day is payday and tax day: contract members' wages and slave tax are due.\n\n`
     + `Nothing is paid on the road. It goes on tabs settled at the next End Day: the Food and Lodging Tab (the quest's nights), the Owed Wages Tab (payday on the quest) and the Slave Tax Tab (tax day on the quest). Releasing, firing or selling a member pays their tab. Contracts only lapse at End Day in the city.\n\n`
     + `End Day warns you when you can't pay everything due, and what will happen.`);
@@ -62,7 +62,7 @@ export function glossaryEntries(): GlossaryEntry[] {
     + `Falls:\n• Up to −${C.maxHealthLoss} after each battle, the lower their HP fell (−${C.maxHealthLoss} if they fell)`);
   add('City Life', 'Morale',
     `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. Above ${C.highMorale}: contract members and slaves gain ${C.highMoraleRelationshipPerDay} relationship a day; below ${C.lowMorale}: they lose ${C.lowMoraleRelationshipPerDay}. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
-    + `Rises (×${TRAITS.protagonist.moraleGain} for the Protagonist):\n• +${G.schedule.dayOffMorale} for taking a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went)\n• +${G.food.moraleAbovePerStep} a day per level of quality above expected food\n• +${L.moraleAbovePerStep} a night per level of quality above expected lodging\n\n`
+    + `Rises (×${TRAITS.protagonist.moraleGain} for the Protagonist):\n• +${G.schedule.dayOffMorale} for taking a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went: offered at the city gate on the way in)\n• +${G.food.moraleAbovePerStep} a day per level of quality above expected food\n• +${L.moraleAbovePerStep} a night per level of quality above expected lodging\n\n`
     + `Falls:\n• −${C.moralePerTurn} per turn in battle\n• −${C.moraleFailedQuest} for failing a quest\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• −${G.food.moraleBelowPerStep} a day per level of quality below expected food\n• −${L.moraleBelowPerStep} a night per level of quality below expected lodging`);
   add('City Life', 'Churches',
     `The Church (Outer City) and the Central Church (Inner City).\n\n`
