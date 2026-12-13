@@ -690,7 +690,7 @@ function effectOf(c: Character, quality: number, morale: number, per: 'day' | 'n
   };
 }
 
-/** "Silver Lantern Inn · 24g", "Outer City House · 3/6" (residents), "Stables · 6g". */
+/** "Silver Lantern Inn · 24g", "Riverside House · 3/6" (residents), "Stables · 6g". */
 function lodgingLabel(state: GameState, where: CityLodging): string {
   if (where === 'stables') return GUILD.lodging.stablesPerPerson ? `Stables · ${GUILD.lodging.stablesPerPerson}g` : 'Stables · Free';
   if (isResidence(where)) return `${GUILD.residences[where].name} · ${residents(state, where).length}/${GUILD.residences.capacity}`;

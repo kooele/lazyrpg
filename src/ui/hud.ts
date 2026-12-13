@@ -54,7 +54,9 @@ export function cityHeader(scene: Phaser.Scene, state: GameState, title: string,
   panel(scene, 0, 0, WIDTH, 64, COLORS.header);
   const left = onMenu ? 64 : 20;
   if (onMenu) button(scene, 12, 12, 40, 40, '☰', onMenu, { fontSize: 22 });
-  text(scene, left, title.length > 18 ? 14 : 10, title, { fontSize: title.length > 18 ? '22px' : '28px', color: COLORS.gold });
+  // The title shrinks until it fits left of the party's badge.
+  const head = text(scene, left, 10, title, { fontSize: '28px', color: COLORS.gold });
+  for (let size = 26; head.width > 320 - left && size >= 16; size -= 2) head.setFontSize(size).setY(10 + (28 - size) / 2);
   const sub = `${GUILD.city}  ·  Day ${state.day} (week ${Math.ceil(state.day / 7)})`;
   text(scene, left + 2, 42, sub, { fontSize: '13px', color: COLORS.dim });
   // Right: gold, and a Finances button (the day's net) that opens the full breakdown.

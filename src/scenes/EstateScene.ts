@@ -10,8 +10,8 @@ import { COLORS, HEIGHT, WIDTH, button, confirmDialog, panel, setupCamera, text,
 /** Which part of the city each residence is in (the townhouse and the mansion are both in the Inner City). */
 const DISTRICT: Record<Ring, string> = { outer: 'Outer City', outer2: 'Outer City', middle: 'Inner City', inner: 'Inner City' };
 const BLURB: Record<Ring, string> = {
-  outer: 'A sturdy townhouse inside the outer wall, a short walk from the guild.',
-  outer2: 'Another sturdy townhouse inside the outer wall, on a quiet lane near the river.',
+  outer: 'A sturdy townhouse by the docks, with the masts of the harbour outside its windows.',
+  outer2: 'A sturdy townhouse on a quiet lane by the river, a short walk from the guild.',
   middle: 'A handsome townhouse inside the inner wall, among merchants and guild masters.',
   inner: 'A mansion in the heart of the Inner City, a street away from the Lord\'s Manor.',
 };
@@ -48,7 +48,8 @@ export class EstateScene extends Phaser.Scene {
       const y = 130;
       const w = 228;
       panel(this, x, y, w, HEIGHT - 146, owned ? COLORS.panelOwned : COLORS.panel);
-      text(this, x + 14, y + 12, home.name, { fontSize: '19px', color: owned ? COLORS.good : COLORS.text, wordWrap: { width: w - 28 } });
+      const title = text(this, x + 14, y + 12, home.name, { fontSize: '19px', color: owned ? COLORS.good : COLORS.text });
+      for (let size = 18; title.width > w - 28 && size >= 13; size--) title.setFontSize(size).setY(y + 12 + (19 - size) / 2);
       text(this, x + 14, y + 40, DISTRICT[ring], { fontSize: '13px', color: COLORS.dim });
       text(this, x + 14, y + 70, BLURB[ring], { fontSize: '13px', wordWrap: { width: w - 28 }, lineSpacing: 3 });
       const q = LODGING_QUALITY[ring];
