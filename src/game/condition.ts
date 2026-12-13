@@ -79,7 +79,7 @@ export function defaultLodging(c: Pick<Character, 'contract'>): CityLodging {
 }
 
 /** What a night quality means, for the UI. */
-export const QUALITY_TEXT = ['the stables', 'an inn or the Harbourside or Riverside House', 'a high-end inn or the Parkside Townhouse', 'a luxury inn or the Manorside Mansion'];
+export const QUALITY_TEXT = ['the stables', 'an inn or the Harbour Street or Riverside House', 'a high-end inn or the Park Lane Townhouse', 'a luxury inn or the Cathedral Square Mansion'];
 
 /** Name of a place to spend the night. */
 export function lodgingName(l: Lodging): string {

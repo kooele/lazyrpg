@@ -13,7 +13,7 @@ const BLURB: Record<Ring, string> = {
   outer: 'A sturdy house a few streets up from the harbour, with the masts in view from its upper windows.',
   outer2: 'A sturdy house on a quiet lane by the river, a short walk from the guild.',
   middle: 'A handsome townhouse facing a little park inside the inner wall, among merchants and guild masters.',
-  inner: 'A mansion in the heart of the Inner City, a street away from the Lord\'s Manor.',
+  inner: 'A mansion on the square before the cathedral, a street away from the Lord\'s Manor.',
 };
 
 /** The Estate Office (Inner City): buy and sell the party's residences. */

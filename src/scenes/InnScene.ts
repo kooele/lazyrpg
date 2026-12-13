@@ -17,7 +17,7 @@ const BLURB: Record<Place, string> = {
   outer: 'A sturdy house a few streets up from the harbour. Your own roof: nights here cost nothing.',
   outer2: 'A sturdy house on a quiet lane by the river. Your own roof: nights here cost nothing.',
   middle: 'A handsome townhouse facing a little park inside the inner wall, among merchants and guild masters. Nights here cost nothing.',
-  inner: 'A mansion in the heart of the Inner City, a street away from the Lord\'s Manor. Nights here cost nothing.',
+  inner: 'A mansion on the square before the cathedral, a street away from the Lord\'s Manor. Nights here cost nothing.',
 };
 
 /**

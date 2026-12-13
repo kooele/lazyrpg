@@ -817,7 +817,7 @@ describe('contracts', () => {
     expect(buyResidence(s, 'middle')).toBeNull();
     expect(s.gold).toBe(0);
     expect(setLodging(s, c.id, 'inner')).toMatch(/don't own/);
-    c.level = 12; // expects an inn: the Harbourside House is as good, the Parkside Townhouse better
+    c.level = 12; // expects an inn: the Harbour Street House is as good, the Park Lane Townhouse better
     neutralFood(s);
     c.morale = 60;
     s.gold = 100;
@@ -876,7 +876,7 @@ describe('contracts', () => {
     expect(setLodging(s, main.id, 'outer')).toMatch(/full/);
     expect(setLodging(s, slaves[0].id, 'outer')).toBeNull(); // already living there
     expect(lodgingCost(s, 'city')).toBe(32);
-    // The Riverside House is the same as the Harbourside House: its own 6 rooms, free nights of quality 1.
+    // The Riverside House is the same as the Harbour Street House: its own 6 rooms, free nights of quality 1.
     expect(GUILD.residences.outer2.price).toBe(GUILD.residences.outer.price);
     expect(LODGING_QUALITY.outer2).toBe(LODGING_QUALITY.outer);
     expect(setLodging(s, main.id, 'outer2')).toMatch(/don't own/);
