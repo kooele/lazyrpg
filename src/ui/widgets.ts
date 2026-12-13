@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { dressedModel, figureSvg, lookModel } from '../art/unitArt';
+import { skillIconKey } from '../art/skillIcons';
 import { STAT_INFO, type Appearance, type Character, type Look, type StatKey } from '../data/types';
 import type { FigureKit } from '../game/gear';
 import { LIVE_GRAPHICS, STARTUP_GRAPHICS, uiScaleFor } from '../game/settings';
@@ -204,6 +205,18 @@ export function fittedList(
 export const statIconKey = (stat: StatKey) => `stat-${stat}`;
 /** Size the stat icons are rasterized at (drawn smaller, so they stay crisp). */
 export const STAT_ICON_TEXTURE = 32;
+/** Size the skill icons are rasterized at (src/art/skillIcons.ts; drawn smaller, so they stay crisp). */
+export const SKILL_ICON_TEXTURE = 48;
+
+/**
+ * A skill's icon (as the given weapon uses it) centered on (x, y), `size` pixels square, in `color` (the text color by
+ * default). Null if the skill has no icon or it failed to draw.
+ */
+export function skillIconImage(scene: Phaser.Scene, x: number, y: number, size: number, skillId: string, weaponId?: string, color = COLORS.text): Phaser.GameObjects.Image | null {
+  const key = skillIconKey(skillId, weaponId);
+  if (!key || !scene.textures.exists(key)) return null;
+  return scene.add.image(x, y, key).setDisplaySize(size, size).setTint(hex(color));
+}
 
 export interface StatCell {
   stat: StatKey;
@@ -321,6 +334,8 @@ export interface ButtonOptions {
   onHover?: () => void;
   /** Called when the pointer leaves the button. */
   onOut?: () => void;
+  /** A skill icon at the left of the label: the skill, and the weapon it's used with. */
+  icon?: { skill: string; weapon?: string };
 }
 
 /**
@@ -338,14 +353,19 @@ export function button(
     .setStrokeStyle(opts.selected ? 2 : 1.5, opts.selected ? COLORS.accent : COLORS.border);
   const size = opts.fontSize ?? 16;
   const style = { color: enabled ? COLORS.text : COLORS.faint, align: 'center' };
+  // With an icon at the left, the label is centered in the room beside it.
+  const iconSize = Math.min(h - 8, 24);
+  const icon = opts.icon ? skillIconImage(scene, 6 + iconSize / 2, h / 2, iconSize, opts.icon.skill, opts.icon.weapon, style.color) : null;
+  const lead = icon ? iconSize + 6 : 0;
+  const cx = lead + (w - lead) / 2;
   let t = size >= 18
-    ? text(scene, w / 2, h / 2, label, { ...style, fontSize: `${size}px`, fontFamily: TITLE_FONT, fontStyle: 'bold' }).setOrigin(0.5)
+    ? text(scene, cx, h / 2, label, { ...style, fontSize: `${size}px`, fontFamily: TITLE_FONT, fontStyle: 'bold' }).setOrigin(0.5)
     : null;
-  if (!t || t.width > w - 12 || t.height > h) {
+  if (!t || t.width > w - lead - 12 || t.height > h) {
     t?.destroy();
-    t = text(scene, w / 2, h / 2, label, { ...style, fontSize: `${size}px`, fontStyle: enabled ? '600' : 'normal' }).setOrigin(0.5);
+    t = text(scene, cx, h / 2, label, { ...style, fontSize: `${size}px`, fontStyle: enabled ? '600' : 'normal' }).setOrigin(0.5);
   }
-  const c = scene.add.container(x, y, [bg, t]);
+  const c = scene.add.container(x, y, icon ? [bg, icon, t] : [bg, t]);
   if (opts.selected && enabled) addGlow(bg, 2.5);
   let unglow: (() => void) | null = null;
   bg.setInteractive({ useHandCursor: enabled });

@@ -3,88 +3,18 @@
 // Writes tools/sheet/out.json: { [tab]: rows }.
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { BASIC_SKILLS, PASSIVE_LEVELS, PASSIVE_SKILLS, SKILLS, SKILL_TABS, SKILL_TREES, STATUSES, WEAPONS, hasTag, skillEffect, tagNames, zoneText } from '../../src/data/content';
+import { SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
 import { DROP_OF, ENEMIES, LOOT, UNIT_TAGS, usualGroup } from '../../src/data/enemies';
 import type { SkillDef, StatusDef } from '../../src/data/types';
 import { enemyLevelStats } from '../../src/game/character';
 import { bounty, lootValue } from '../../src/game/loot';
+import { cap, cols, r2, r3, skillDataRows, statusApplied } from './skillData';
 import { typeStrengthPerUnit } from '../../src/game/board';
-
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const words = (s: string) => s.replace(/([A-Z])/g, ' $1').split(' ').map(cap).join(' ');
-const turns = (n: number) => (n === Infinity ? 'until switched off' : `${n} turn${n === 1 ? '' : 's'}`);
-const r2 = (n: number) => Math.round(n * 100) / 100;
-const r3 = (n: number) => Math.round(n * 1000) / 1000;
-
-function statusApplied(s: SkillDef): string {
-  const out: string[] = [];
-  for (const a of s.applyStatus ?? []) out.push(`${STATUSES[a.status].name}${a.stacks && a.stacks > 1 ? ` x${a.stacks}` : ''}${STATUSES[a.status].decay ? '' : ` (${turns(a.turns)})`}`);
-  for (const a of s.selfStatus ?? []) out.push(`Self: ${STATUSES[a.status].name} (${turns(a.turns)})`);
-  if (s.selfStatusPerUnitHit) out.push(`Self: ${STATUSES[s.selfStatusPerUnitHit.status].name} (1 stack per unit hit, ${turns(s.selfStatusPerUnitHit.turns)})`);
-  if (s.toggleStatus) out.push(`Self: ${STATUSES[s.toggleStatus].name} (${STATUSES[s.toggleStatus].thisTurnOnly ? 'this turn' : 'until switched off'})`);
-  for (const a of s.zone?.applyStatus ?? []) out.push(`Per hit: ${STATUSES[a.status].name}`);
-  for (const sh of [...(s.shiftStatus ?? []), ...(s.zone?.shiftStatus ?? [])]) out.push(`${sh.stacks > 0 ? '+' : ''}${sh.stacks} ${STATUSES[sh.status].name} if it has it`);
-  return out.join('; ');
-}
-
-function target(s: SkillDef): string {
-  if (s.target === 'ground' && s.zone) {
-    const side = 2 * Math.floor(s.zone.radius) + 1;
-    return s.zone.delayed ? `Ground (${s.zone.edgeDamage !== undefined ? `${s.zone.radius}-tile radius` : side === 1 ? '1 tile' : `${side}x${side}`}, next turn)` : `Ground (${side}x${side} zone, ${s.zone.turns} turns)`;
-  }
-  if (s.target === 'ground' && s.shape === 'cross') return 'Ground (5-tile cross)';
-  return words(s.target);
-}
-
-function range(s: SkillDef): string | number {
-  if (s.target === 'passive') return '—';
-  if (s.target === 'self') return s.aoeRadius ? `Self (${s.aoeRadius} radius)` : 'Self';
-  if (s.target === 'move' || hasTag(s, 'movement') || (s.charge && hasTag(s, 'leap'))) return 'Movement';
-  if (s.weaponRange !== undefined || s.basicAttack !== undefined || s.target === 'cone') return 'Weapon';
-  return s.range;
-}
-
-/** The shared columns from Target to Line of Sight (Skill Data and Monster Skills). */
-function cols(s: SkillDef) {
-  if (s.target === 'passive') return ['Passive', cap(s.affects), '—', '—', '—', '—', '—', '—', '—'];
-  const ap = s.ap === 'end' ? 'End' : String(s.ap);
-  const mana = s.allMana ? `All (at least ${s.mana})` : String(s.mana ?? 0);
-  const cd = `${s.cooldown}${s.cooldownAfterOff ? ' (starts when it switches off)' : s.cooldownWhenSpent ? ' (starts when used up)' : ''}`;
-  const kb = s.knockback ?? (s.push ? `${s.push} (direction you pick)` : 0);
-  const los = s.los ? cap(s.los) : 'None';
-  return [target(s), cap(s.affects), range(s), s.minRange ?? 0, ap, mana, cd, kb, los];
-}
-
-const skillRow = (cls: string, tree: string, level: string | number, s: SkillDef) =>
-  [cls, tree, level, s.name, s.description, skillEffect(s), tagNames(s).join(', '), statusApplied(s), ...cols(s)];
 
 it('exports the sheet rows', () => {
   const out: Record<string, unknown[][]> = {};
 
-  // ---- Skill Data -------------------------------------------------------------------------
-  const sd: unknown[][] = [[], ['Class', 'Tree', 'Level Unlock', 'Skill', 'Effect', 'Power Factor', 'Tags', 'Status Applied', 'Target', 'Affects', 'Range', 'Min Range', 'AP Cost', 'Mana Cost', 'Cooldown', 'Knockback', 'Line of Sight']];
-  for (const tab of [...SKILL_TABS].sort((a, b) => (a.id === 'warrior' ? -1 : b.id === 'warrior' ? 1 : 0))) {
-    for (const tree of SKILL_TREES.filter((t) => t.tab === tab.id)) {
-      const skills = tree.skills.map((id) => SKILLS[id]).sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
-      for (const s of skills) sd.push(skillRow(tab.name, tree.name, s.level ?? 1, s));
-    }
-    sd.push([]);
-  }
-  for (const id of PASSIVE_SKILLS) sd.push(skillRow('Passive', 'Any', `Slot (${PASSIVE_LEVELS.join(', ')})`, SKILLS[id]));
-  sd.push([]);
-  // Weapon skills: each with the weapons that give it (moded basic attacks listed per mode).
-  const byWeapon = new Map<string, string[]>();
-  for (const w of Object.values(WEAPONS)) {
-    if (w.builtIn) continue;
-    for (const id of w.skills) {
-      const ids = SKILLS[id].modes ?? [id];
-      for (const m of ids) byWeapon.set(m, [...(byWeapon.get(m) ?? []), w.name]);
-    }
-  }
-  for (const [id, ws] of byWeapon) sd.push(skillRow('Weapon', [...new Set(ws)].join(', '), 'N/A', SKILLS[id]));
-  sd.push([]);
-  for (const id of BASIC_SKILLS) sd.push(skillRow('Basic', 'All Adventurers', 'N/A', SKILLS[id]));
-  out['Skill Data'] = sd;
+  out['Skill Data'] = skillDataRows();
 
   // ---- Status Effects and ground effects --------------------------------------------------
   const sources = new Map<string, string[]>();

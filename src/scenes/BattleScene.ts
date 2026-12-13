@@ -19,11 +19,11 @@ import { collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type O
 import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import {
-  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, figure, monsterFigure, panel, setupCamera, statGrid, text, usingTouch,
+  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
   type StatCell,
 } from '../ui/widgets';
 import { ENCOUNTER, ENEMIES, UNIT_TAGS } from '../data/enemies';
-import { figureKit, weaponName, type FigureKit } from '../game/gear';
+import { figureKit, weaponName, weaponOf, type FigureKit } from '../game/gear';
 
 /**
  * Tile size in layout pixels, set per battle: small maps grow to fill the 672x488 board, and maps that would need
@@ -1173,9 +1173,19 @@ export class BattleScene extends Phaser.Scene {
       B.add(bg);
       B.add(text(this, x + 4, y + 2, String((i + 1) % 10), { fontSize: '11px', color: COLORS.gold }));
       if (s && u) {
-        B.add(text(this, x + SLOT_W / 2, y + 30, s.name, {
-          fontSize: '11px', color: usable ? COLORS.text : COLORS.faint, align: 'center', wordWrap: { width: SLOT_W - 6 },
-        }).setOrigin(0.5));
+        // The skill's icon (its name shows in the info panel on hover), or its name if it has none.
+        // Limited use (Heal): uses left this battle, beside the icon.
+        const left = id ? b.usesLeft(u, id) : undefined;
+        const icon = skillIconImage(this, x + SLOT_W / 2, y + 31, 30, id!, weaponOf(u.character)?.id, usable ? COLORS.text : COLORS.faint);
+        if (icon) {
+          B.add(icon);
+          if (left !== undefined) B.add(text(this, x + SLOT_W - 3, y + 44, `${left}/${SKILLS[id!].uses}`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold, fontStyle: 'bold' }).setOrigin(1, 0.5));
+        } else {
+          if (left !== undefined) B.add(text(this, x + SLOT_W / 2, y + 14, `${left}/${SKILLS[id!].uses} Left`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
+          B.add(text(this, x + SLOT_W / 2, left !== undefined ? y + 36 : y + 30, s.name, {
+            fontSize: '11px', color: usable ? COLORS.text : COLORS.faint, align: 'center', wordWrap: { width: SLOT_W - 6 },
+          }).setOrigin(0.5));
+        }
         // AP along the bottom ("Ends Turn" for turn-ending skills), mana at the top between the hotkey and the cooldown.
         // What it costs this unit now (Quick Cast and In the Zone lower it).
         const cost = b.apCost(u, s);
@@ -1226,9 +1236,11 @@ export class BattleScene extends Phaser.Scene {
     const why = !interactive || usable ? '' : u.bonusMove && !b.isMovementSkill(raw) ? "\nHit and Run's free move: only walking, or a Movement, Leap or Teleport skill." : this.plan && b.canUseSkill(u, id) ? "\nCan't follow the planned move (not enough AP left after it)." : u.mp < b.skillMana(u, s) ? `\nNot enough mana (${u.mp}/${b.skillMana(u, s)}).`
       : s.target === 'move' && !u.moved ? '\nUse your regular move first.' : !b.canAct(u) ? '\nThis unit\'s turn is over.' : !b.canPay(u, s) ? '\nNot enough AP.' : '';
     const modeLine = raw.modes ? `\nBow Mode: ${b.modeName(u)} (Switch Mode changes it)` : raw.switchMode && b.modesOf(u) ? `\nNow: ${b.modeName(u)}. Next: ${SKILLS[b.modesOf(u)![(u.weaponMode + 1) % b.modesOf(u)!.length]].modeName}` : '';
+    const left = b.usesLeft(u, id);
+    const uses = left === undefined ? '' : left === 0 ? '\nNo uses left this battle.' : `\n${left} of ${raw.uses} uses left this battle.`;
     const cancel = b.isCancellable(u, raw) ? `\nOn this turn. Use again to cancel: refunds ${b.skillMana(u, raw)} mana and the cooldown.` : '';
     const burn = s.mana && b.skillMana(u, s) !== s.mana ? `\nMana Burn: Costs ${b.skillMana(u, s)} Mana` : '';
-    this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${why}`);
+    this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${uses}${why}`);
   }
 
   /** Page up/down. While dragging a skill, ▼ past the last page opens an empty one to drop it on. */
@@ -1530,7 +1542,7 @@ export class BattleScene extends Phaser.Scene {
       : this.action.target === 'line' ? `${c} a tile to thrust toward`
         : this.action.target === 'self' ? `${c} inside the box to use it`
           : this.action.push ? `${c} a target, then the direction to push it`
-            : this.action.followUp ? `${c} a target, then a second one` : `${c} a tile in the box`;
+            : this.action.followUp ? `${c} a target, then a second one${this.action.followUp > 1 ? ' (later ones go for the nearest)' : ''}` : `${c} a tile in the box`;
     const then = this.plan ? '; the unit makes the planned move first' : '';
     const confirm = usingTouch() ? ', then tap it again to confirm' : '';
     this.showInfo(`${this.battle.skillFor(u, this.action).name}: ${how}${confirm}${then} (${this.backHint('cancel')}).`);
@@ -1993,7 +2005,7 @@ export class BattleScene extends Phaser.Scene {
       const fires = b.areaTiles(u, s, tile, from).filter((p) => b.zonesAt(p).some((z) => z.element === 'fire')).length;
       if (fires) lines.push(`→ Fans the Flames on ${fires} Fire Tile${fires === 1 ? '' : 's'}`);
     }
-    if (s.followUp) lines.push('→ Then Break Away and Dash at a Second Enemy');
+    if (s.followUp) lines.push(s.followUp === 1 ? '→ Then Break Away and Dash at a Second Enemy' : `→ Then Break Away and Dash at ${s.followUp} More Enemies`);
     if (s.selfStatusPerUnitHit) {
       const n = targets.filter((t) => t !== u).length;
       const pct = Math.round((STATUSES[s.selfStatusPerUnitHit.status].statPct?.defense ?? 0) * 100 * n);

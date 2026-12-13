@@ -1,5 +1,5 @@
 // Pure battle rules (no rendering). BattleScene drives this and animates the events it returns.
-import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, bounceScales, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
+import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type ZoneDef, type ZoneElement } from '../data/types';
@@ -62,6 +62,8 @@ export interface Unit {
   y: number;
   alive: boolean;
   cooldowns: Record<string, number>;
+  /** Times each limited-use skill (Heal) has been used this battle. */
+  used: Record<string, number>;
   statuses: Status[];
   /** Action points left this turn (AP_PER_TURN at the start of its turn). */
   ap: number;
@@ -185,7 +187,7 @@ export type BattleEvent =
   | { type: 'zoneHit'; source: string; target: string; name: string }
   /** A unit walked into an enemy it couldn't see (Stealthed, or in fog of war): it stops, and the hidden unit is found. */
   | { type: 'bump'; source: string; target: string }
-  /** Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
+  /** Arcane Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
   | { type: 'bounce'; source: string; target: string; name: string }
   /** A passive went off on the unit (Mana Core, Bloodlust, Assassin, Serial, Soul Reaper): floating `text`. */
   | { type: 'passive'; target: string; name: string; text: string }
@@ -271,6 +273,7 @@ export function makeUnit(character: Character, team: Team, pos: Point, blessing 
     y: pos.y,
     alive: true,
     cooldowns: {},
+    used: {},
     statuses: [],
     ap: AP_PER_TURN,
     moved: false,
@@ -357,8 +360,8 @@ function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
 }
 
 /**
- * A weapon swing's damage modifier: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
- * effects (Arcane Weapon) scale by it. Hits without P.Atk count as a full swing.
+ * A weapon's basic-attack ratio: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
+ * effects (Arcane Weapon) scale by it, whatever the skill that swings the weapon. Hits without P.Atk count as 100%.
  */
 /**
  * Rules the balance tools can switch off to measure the game as it was tuned (tools/balance/sim.ts):
@@ -381,8 +384,8 @@ export function freeAttackScale(falloff: number, used: number): number {
 }
 
 /**
- * The mana a weapon on-hit effect (Arcane Weapon) costs for one swing: its manaPerHit scaled by the swing's damage
- * modifier, like its hit (a 50% counter pays half, a 150% Power Strike half again), rounded to whole mana.
+ * The mana a weapon on-hit effect (Arcane Weapon) costs for one hit: its manaPerHit scaled by the weapon's
+ * basic-attack ratio, like its hit (a Direct Shot at 80% pays 8 of 10), rounded to whole mana.
  */
 export function procCost(manaPerHit: number | undefined, mod: number): number {
   return BATTLE_RULES.scaledProcMana ? Math.round((manaPerHit ?? 0) * mod) : manaPerHit ?? 0;
@@ -562,8 +565,8 @@ export class Battle {
   // ---- skill properties that depend on the user (tags) ----------------------------
 
   /** The weapon's basic attack (first weapon skill). */
-  basicAttack(u: Unit): SkillDef {
-    return this.skillFor(u, this.rawBasic(u));
+  basicAttack(u: Unit, swap = true): SkillDef {
+    return this.skillFor(u, this.rawBasic(u), swap);
   }
 
   /** The basic attack as listed (a bow's is its moded Basic Attack, whatever the mode). */
@@ -614,7 +617,7 @@ export class Battle {
    * The skill as `u` uses it: 'basicAttack' skills take their hits from the user's weapon,
    * and a 'weapon' self-centered area without its own radius reaches as far as the weapon.
    */
-  skillFor(u: Unit, s: SkillDef): SkillDef {
+  skillFor(u: Unit, s: SkillDef, swap = true): SkillDef {
     const areaFromWeapon = s.target === 'self' && hasTag(s, 'weapon') && s.aoeRadius === undefined;
     if (!s.modes && s.weaponRange === undefined && !s.basicAttack && !areaFromWeapon) return s;
     const mode = this.activeMode(u);
@@ -626,14 +629,13 @@ export class Battle {
       const weapon = weaponOf(u.character);
       out = resolveWeaponSkill(s, weapon, mode);
       if (out.basicAttack || areaFromWeapon) {
-        // Circle Swing always swings a bow in Melee mode ('basicMode').
-        const forced = out.basicMode ? modeWithTag(this.rawBasic(u), out.basicMode) : undefined;
-        const basic = forced ? resolveWeaponSkill(forced, weapon) : this.basicAttack(u);
+        // Melee Weapon skills (Circle Swing) always swing a bow in Melee mode.
+        const basic = this.weaponBasic(u, out);
         const swing = swingModifier(basic.hits);
         out = {
           ...out,
           hits: out.basicAttack ? Array.from({ length: out.basicAttack }, (_, i) => scaleHits(basic.hits ?? [], out!.basicAttackDamage?.[i] ?? 1)).flat() : out.hits,
-          swingDamage: out.basicAttack ? Array.from({ length: out.basicAttack }, (_, i) => swing * (out!.basicAttackDamage?.[i] ?? 1)) : undefined,
+          swingDamage: out.basicAttack ? Array.from({ length: out.basicAttack }, () => swing) : undefined,
           aoeRadius: areaFromWeapon ? basic.range + (out.weaponRangeBonus ?? 0) : out.aoeRadius,
         };
         // A basic attack skill (Double Strike, Execute) engages like the basic attack it swings: an adjacent target
@@ -645,11 +647,12 @@ export class Battle {
       }
       perSkill.set(cacheKey, out);
     }
-    return this.withWeaponSwap(u, s, out);
+    return swap ? this.withWeaponSwap(u, s, out) : out;
   }
 
-  /** The unit's weapon swap (Hand Bow), if it has one ready. */
+  /** The unit's weapon swap (Hand Bow), if it has one ready. It can't be used while engaged: it stays ready. */
   weaponSwap(u: Unit): { range: number; pPenPct: number } | undefined {
+    if (u.engagedWith) return undefined;
     for (const st of u.statuses) if (STATUSES[st.id]?.weaponSwap) return STATUSES[st.id].weaponSwap;
     return undefined;
   }
@@ -712,7 +715,13 @@ export class Battle {
     return losFor(this.skillFor(u, s), this.reachContext(u));
   }
 
-  /** Off cooldown, enough mana, and not blocked by a disabled weapon. */
+  /** Uses left this battle for a limited-use skill (Heal), or undefined for one with no limit. */
+  usesLeft(u: Unit, skillId: string): number | undefined {
+    const max = SKILLS[skillId]?.uses;
+    return max === undefined ? undefined : Math.max(0, max - (u.used[skillId] ?? 0));
+  }
+
+  /** Off cooldown, enough mana, uses left, and not blocked by a disabled weapon (or, for the Hand Bow, an engagement). */
   isUsable(u: Unit, skillId: string): boolean {
     const s = SKILLS[skillId];
     // Switching a toggle off is free.
@@ -720,6 +729,10 @@ export class Battle {
     const mana = s.toggleStatus && !switchingOn ? 0 : this.skillMana(u, s);
     // Soul Ignition: switching on also costs Health, and needs more than that left.
     if (switchingOn && u.hp <= this.toggleHpCost(u, s.toggleStatus!)) return false;
+    // The Hand Bow can't be readied while engaged.
+    if (switchingOn && u.engagedWith && STATUSES[s.toggleStatus!]?.weaponSwap) return false;
+    // Out of uses: it can't be switched on or used again (a toggle that's on can still be switched off).
+    if (this.usesLeft(u, skillId) === 0 && (switchingOn || !s.toggleStatus)) return false;
     return this.isReady(u, skillId) && u.mp >= mana && !(u.weaponDisabled && hasTag(s, 'weapon')) && !(this.isFrozen(u) && this.movesUser(s));
   }
 
@@ -785,13 +798,19 @@ export class Battle {
 
   /**
    * Why an engaged unit can't use `skill` on `tile` (null if it can): engaged units
-   * can't move (incl. Movement skills), attack anyone but their opponent, or heal/cleanse/shield/buff anyone but themselves.
+   * can't move (incl. Movement skills), attack anyone but their opponent, attack with anything but a Melee skill or
+   * the weapon (the basic attack and skills that swing it, a bow in Melee mode), or heal/cleanse/shield/buff anyone
+   * but themselves.
    */
   engagementBlock(caster: Unit, skill: SkillDef, tile: Point, from: Point = caster): string | null {
     const opp = this.opponentOf(caster);
     if (!opp) return null;
     // Disengage skills (Arcane Shift, Shadow Step) work anyway: they end the engagement for free.
     if (hasTag(skill, 'disengage')) return null;
+    // The Hand Bow can't be readied while engaged (putting it away is fine).
+    const swapStatus = skill.toggleStatus && STATUSES[skill.toggleStatus];
+    if (swapStatus && swapStatus.weaponSwap && !this.isToggledOn(caster, skill.toggleStatus!)) return `Engaged with ${opp.character.name}: the ${swapStatus.name} can't be used until you disengage.`;
+    const melee = hasTag(skill, 'melee') || this.isBasic(caster, skill) || skill.basicAttack !== undefined;
     skill = this.skillFor(caster, skill);
     if (skill.teleport && !skill.charge) return `Engaged with ${opp.character.name}: disengage before moving.`;
     const busy = `Engaged with ${opp.character.name}: you can't target anyone else until you disengage.`;
@@ -807,6 +826,7 @@ export class Battle {
     if (skill.target === 'unit' && helps && targets.some((t) => t !== caster)) return busy;
     if (!this.isAttack(skill)) return null;
     if (skill.cone) return `Engaged with ${opp.character.name}: can't watch other enemies.`;
+    if (!melee) return `Engaged with ${opp.character.name}: only Melee attacks until you disengage.`;
     // Area attacks (Circle Swing, Smite) are fine as long as they hit the opponent;
     // aimed attacks must hit exactly the opponent.
     const area = skill.target === 'self' || skill.target === 'ground';
@@ -815,29 +835,28 @@ export class Battle {
   }
 
   /**
-   * The opponent's free basic attack when someone breaks away from an engagement (ignores range). With the Hand Bow
-   * ready it's the crossbow shot, and that uses it up (freeBasic).
+   * The opponent's free basic attack when someone breaks away from an engagement (ignores range). It's struck as the
+   * engagement breaks, so a ready Hand Bow doesn't fire (freeBasic).
    */
   private opportunityAttack(attacker: Unit, victim: Unit): BattleEvent[] {
     return this.freeBasic(attacker, victim, 'opportunity', 1);
   }
 
   /**
-   * A free basic attack at `scale` of its damage (opportunity attacks; counters at half): its hits and weapon
-   * on-hit effects, scaled alike. A ready Hand Bow fires (projectile, its P.Pen) and is spent, like any attack.
+   * A free basic attack at `scale` of its damage (opportunity attacks; counters at half). Weapon on-hit effects
+   * aren't scaled by it. Each is struck in an engagement (counters only answer the opponent, opportunity attacks the
+   * one breaking away), so a ready Hand Bow never fires: it stays ready.
    */
   private freeBasic(attacker: Unit, victim: Unit, cause: DamageCause, scale: number): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
-    const basic = this.basicAttack(attacker);
-    const swap = !!this.weaponSwap(attacker);
+    const basic = this.basicAttack(attacker, false);
     const projectile = isProjectile(basic);
     const events: BattleEvent[] = [];
     for (const part of scaleHits(basic.hits ?? [], scale)) {
       if (!victim.alive) break;
       events.push(...this.dealHit(attacker, victim, part, cause, projectile, basic.pPenPct ?? 0));
     }
-    events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits) * scale));
-    if (swap) this.spendWeaponSwap(attacker);
+    events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits)));
     return events;
   }
 
@@ -1072,11 +1091,11 @@ export class Battle {
     return { name: st.name, scale: falloff ? freeAttackScale(falloff, u.freeAttacksUsed ?? 0) : 1 };
   }
 
-  /** `used` (the skill as `u` uses it) at the free attack's damage share (Serial), hits and on-hit effects alike. */
+  /** `used` (the skill as `u` uses it) at the free attack's damage share (Serial); weapon on-hit effects aren't scaled. */
   private atFreeAttackScale(u: Unit, skill: SkillDef, used: SkillDef): SkillDef {
     const scale = this.freeAttack(u, skill)?.scale ?? 1;
     if (scale === 1) return used;
-    return { ...used, hits: scaleHits(used.hits ?? [], scale), swingDamage: used.swingDamage?.map((m) => m * scale) };
+    return { ...used, hits: scaleHits(used.hits ?? [], scale) };
   }
 
   /** Units of the current team that still have AP this turn. */
@@ -1179,7 +1198,7 @@ export class Battle {
   readyNextTurn(u: Unit, skillId: string): boolean {
     const left = u.cooldowns[skillId] ?? 0;
     const ticks = u.team === this.phase ? 0 : 1;
-    return left - ticks <= 0 && !(u.weaponDisabled && hasTag(SKILLS[skillId], 'weapon'));
+    return left - ticks <= 0 && this.usesLeft(u, skillId) !== 0 && !(u.weaponDisabled && hasTag(SKILLS[skillId], 'weapon'));
   }
 
   /** How far a skill reaches from where the user stands (cones and self-centered areas included). */
@@ -1341,11 +1360,12 @@ export class Battle {
    * Spend a skill's AP (`ap`: its cost worked out before it was used, see apCost), mana and cooldown, and use up
    * what lowered the cost (a free basic attack doesn't start the cooldown). Using a skill can't be undone.
    */
-  private payFor(u: Unit, skillId: string, noMana = false, ap: ApCost = this.apCost(u, SKILLS[skillId]), noCooldown = false): BattleEvent[] {
+  private payFor(u: Unit, skillId: string, noMana = false, ap: ApCost = this.apCost(u, SKILLS[skillId]), noCooldown = false, noUse = false): BattleEvent[] {
     const skill = SKILLS[skillId];
     const before = u.ap;
     this.spendAp(u, ap);
     if (!noMana) u.mp -= this.skillMana(u, skill);
+    if (skill.uses !== undefined && !noUse) u.used[skillId] = (u.used[skillId] ?? 0) + 1;
     const free = ap === 0 && skill.ap !== 0 ? this.statusWith(u, 'freeBasicAttacks') : undefined;
     const quick = ap === 1 && skill.ap !== 1 ? this.statusWith(u, 'quickCast') : undefined;
     if (free) {
@@ -2069,7 +2089,7 @@ export class Battle {
   previewHits(attacker: Unit, skill: SkillDef, target: Unit): number[] {
     const weaponAttack = this.isWeaponAttack(attacker, skill);
     skill = this.atFreeAttackScale(attacker, skill, this.skillFor(attacker, skill));
-    const swings = weaponAttack ? this.swingDamages(skill) : [];
+    const swings = weaponAttack ? this.swingDamages(attacker, skill) : [];
     // Execute: the multiplier comes from Health before the hit, and leaves on-hit effects alone.
     const mult = this.hitMultiplier(skill, target);
     if (mult !== 1) skill = { ...skill, hits: scaleHits(skill.hits ?? [], mult) };
@@ -2101,9 +2121,9 @@ export class Battle {
     const basic = this.basicAttack(attacker);
     const parts = [...scaleHits(basic.hits ?? [], used.pierce)]; // a copy: at 100% scaleHits hands back the skill's own list
     if (this.isWeaponAttack(attacker, skill)) {
-      const main = this.swingDamages(used);
+      const main = this.swingDamages(attacker, used);
       const reserved = this.skillMana(attacker, skill);
-      parts.push(...this.procParts(attacker, [...main, swingModifier(basic.hits) * used.pierce], reserved).slice(this.procParts(attacker, main, reserved).length));
+      parts.push(...this.procParts(attacker, [...main, swingModifier(basic.hits)], reserved).slice(this.procParts(attacker, main, reserved).length));
     }
     return parts.reduce((a, part) => a + this.hitDamage(attacker, behind, part, isProjectile(used), used.pPenPct ?? 0), 0);
   }
@@ -2409,6 +2429,7 @@ export class Battle {
     if (!this.isReady(u, skillId)) throw new Error(`${skill.name} is on cooldown`);
     const switchingOff = !!skill.toggleStatus && this.isToggledOn(u, skill.toggleStatus);
     if (u.mp < this.skillMana(u, skill) && !switchingOff) throw new Error(`${skill.name} needs ${this.skillMana(u, skill)} mana`);
+    if (this.usesLeft(u, skillId) === 0 && !switchingOff) throw new Error(`${skill.name} has no uses left this battle`);
     if (!this.isUsable(u, skillId)) throw new Error(`${skill.name} needs a weapon`);
     const block = this.engagementBlock(u, skill, tile);
     if (block) throw new Error(block);
@@ -2528,10 +2549,10 @@ export class Battle {
         if (!pierced.alive) break;
         events.push(...this.dealHit(u, pierced, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
       }
-      // Weapon enchantments (Arcane Weapon) carry through too, scaled like the follow-through's damage.
-      if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', isProjectile(used), swingModifier(basic.hits) * used.pierce));
+      // Weapon enchantments (Arcane Weapon) carry through too, at the weapon's ratio (not the follow-through's share).
+      if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', isProjectile(used), swingModifier(basic.hits)));
     }
-    // Flux: bounces on from the last unit hit.
+    // Arcane Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
 
     // Knockback: push each surviving target away from the attacker, if there is room.
@@ -2545,19 +2566,23 @@ export class Battle {
       }
     }
 
-    // Blitz: break away for free, then charge a second enemy within range of where the first strike landed.
+    // Blitz: break away for free, then charge the next enemy within range of where the last strike landed, as many
+    // times as it has follow-ups (the player picks the first; later ones go for the nearest). Each enemy once.
     if (used.followUp && u.alive) {
-      const first = targets[0];
-      const opp = this.opponentOf(u);
-      if (opp) {
-        this.breakEngagement(u);
-        events.push({ type: 'disengage', source: u.uid, target: opp.uid, reason: 'escaped' });
-      }
-      const next = this.followUpTarget(u, skill, first, aim2);
-      if (next) {
+      const struck: Unit[] = targets.slice(0, 1);
+      for (let n = 0; n < used.followUp && u.alive; n++) {
+        const opp = this.opponentOf(u);
+        if (opp) {
+          this.breakEngagement(u);
+          events.push({ type: 'disengage', source: u.uid, target: opp.uid, reason: 'escaped' });
+        }
+        const next = this.followUpTarget(u, skill, struck, n === 0 ? aim2 : undefined);
+        if (!next) break;
         const short = this.chargeTo(u, skill, next, events);
         const t2 = this.unitAt(next.x, next.y);
-        if (u.alive && t2 && (!short || dist(u, t2) <= 1.5 + EPS)) this.strike(u, skill, used, [t2], events);
+        if (!u.alive || !t2 || (short && dist(u, t2) > 1.5 + EPS)) break;
+        this.strike(u, skill, used, [t2], events);
+        struck.push(t2);
       }
     }
 
@@ -2567,7 +2592,7 @@ export class Battle {
     if (this.isAttack(used) && used.affects !== 'ally') u.statuses = u.statuses.filter((st) => !stealthBefore.includes(st));
     if (!u.alive) u.acted = true;
     // Mana was paid up front (none when switching a toggle off); switching a toggle off doesn't restart its cooldown.
-    events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff || !!skill.cooldownWhenSpent));
+    events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff || !!skill.cooldownWhenSpent, switchingOff));
     // Serial: an extra basic attack from a kill keeps the turn open (for free actions), even after a turn-ending skill.
     if (u.alive && u.acted && u.statuses.some((st) => STATUSES[st.id]?.keepsTurn && st.stacks > 0)) u.acted = false;
     // Landing in sight (Teleport, Leap, a charge) or stepping out of Stealth alerts calm enemies at once.
@@ -2639,8 +2664,8 @@ export class Battle {
    * Blitz's second target: the enemy on `aim2` if it can still be reached from where the user stands, else the
    * nearest one that can (never `first`). Null if there's none.
    */
-  private followUpTarget(u: Unit, skill: SkillDef, first: Unit | undefined, aim2?: Point): Point | null {
-    const options = this.followUpTargets(u, skill, first);
+  private followUpTarget(u: Unit, skill: SkillDef, struck: Unit[], aim2?: Point): Point | null {
+    const options = this.followUpTargets(u, skill, struck);
     if (aim2) {
       const pick = options.find((p) => p.x === aim2.x && p.y === aim2.y);
       if (pick) return pick;
@@ -2649,12 +2674,13 @@ export class Battle {
   }
 
   /**
-   * Enemies a follow-up (Blitz) could charge next from `from`: in range, visible, reachable, and not `first`.
+   * Enemies a follow-up (Blitz) could charge next from `from`: in range, visible, reachable, and not already struck.
    * Used for the player's second pick (with `from` = where the first charge lands).
    */
-  followUpTargets(u: Unit, skill: SkillDef, first: Unit | undefined, from: Point = u): Point[] {
+  followUpTargets(u: Unit, skill: SkillDef, struck: Unit | Unit[] | undefined, from: Point = u): Point[] {
     const range = this.skillRange(u, skill);
-    return this.living().filter((t) => t !== first && t.team !== u.team && !this.hiddenFrom(u, t)
+    const done = Array.isArray(struck) ? struck : struck ? [struck] : [];
+    return this.living().filter((t) => !done.includes(t) && t.team !== u.team && !this.hiddenFrom(u, t)
       && withinRange(dist(from, t), range) && this.chargePath(u, t, from, skill) !== null).map((t) => ({ x: t.x, y: t.y }));
   }
 
@@ -2663,9 +2689,9 @@ export class Battle {
    * shields and cleanses, and the target striking back (Tooth for Tooth).
    */
   private strike(u: Unit, skill: SkillDef, used: SkillDef, targets: Unit[], events: BattleEvent[]): void {
-    // Weapon attacks carry on-hit effects (Arcane Weapon): one per swing (Double Strike swings twice), each scaled
-    // by the swing's damage modifier.
-    const swings = this.isWeaponAttack(u, skill) ? this.swingDamages(used) : [];
+    // Weapon attacks carry on-hit effects (Arcane Weapon): one per swing (Double Strike swings twice), each at the
+    // weapon's basic-attack ratio, whatever the skill's own damage.
+    const swings = this.isWeaponAttack(u, skill) ? this.swingDamages(u, used) : [];
     for (const t of targets) {
       // Tooth for Tooth answers its opponent only (engaged before this attack).
       const wasEngaged = t !== u && t.engagedWith === u.uid;
@@ -2717,7 +2743,7 @@ export class Battle {
   }
 
   /**
-   * Flux: from `from` (the unit just hit), jump to the nearest other enemy within the bounce range (one the user's side
+   * Arcane Flux: from `from` (the unit just hit), jump to the nearest other enemy within the bounce range (one the user's side
    * can see, never one already hit). Each jump does `falloff` less of the full damage (80%, 60%...), and it stops
    * before one that would do none (see bounceScales).
    */
@@ -2919,6 +2945,7 @@ export class Battle {
         if (id) {
           u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, SKILLS[id]));
           delete u.cooldowns[id];
+          this.refundUse(u, id);
         }
         events.push({ type: 'toggle', target: u.uid, name: s.name, on: false, reason: 'turn' });
       }
@@ -2957,6 +2984,12 @@ export class Battle {
     if (!id) return;
     u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, SKILLS[id]));
     delete u.cooldowns[id];
+    this.refundUse(u, id);
+  }
+
+  /** A refunded skill gives its use back (limited-use skills). */
+  private refundUse(u: Unit, id: string): void {
+    if (u.used[id]) u.used[id] -= 1;
   }
 
   /** Is this skill a toggle that's on and can be cancelled for a refund (Quick Cast, before it's used)? */
@@ -2973,14 +3006,27 @@ export class Battle {
     return { type: 'toggle', target: u.uid, name: STATUSES[id].name, on: false, ...(reason ? { reason } : {}) };
   }
 
-  /** Each swing's damage modifier of a weapon attack as the unit uses it (see swingModifier): one per swing. */
-  private swingDamages(used: SkillDef): number[] {
-    return used.swingDamage ?? [swingModifier(used.hits)];
+  /**
+   * The weapon ratio (see swingModifier) for each swing of a weapon attack as `u` uses it: one per swing. A skill with
+   * its own hits (Charge, Backstab) swings once at the ratio of the unit's basic attack.
+   */
+  private swingDamages(u: Unit, used: SkillDef): number[] {
+    return used.swingDamage ?? [swingModifier(this.weaponBasic(u, used).hits)];
+  }
+
+  /**
+   * The basic attack a weapon skill swings or takes its enchantment ratio from: a bow's Melee mode for a Melee skill
+   * (Circle Swing, Backstab, Charge), whatever mode is selected; otherwise the basic attack as the unit uses it now.
+   */
+  private weaponBasic(u: Unit, s: SkillDef): SkillDef {
+    const mode = forcedMode(s);
+    const forced = mode ? modeWithTag(this.rawBasic(u), mode) : undefined;
+    return forced ? resolveWeaponSkill(forced, weaponOf(u.character)) : this.basicAttack(u);
   }
 
   /**
    * A weapon attack landed on `t` (one per swing): each active on-hit effect adds its hit, paying its mana.
-   * Without the mana for it, the effect switches off. `mod`: the swing's damage modifier (see swingModifier): it
+   * Without the mana for it, the effect switches off. `mod`: the weapon's basic-attack ratio (see swingModifier): it
    * scales the extra hit, its mana (procCost) and the chance to apply the effect's statuses (at most 100%, before
    * Resist).
    */

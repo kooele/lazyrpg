@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import skillsJson from '../src/data/skills.json';
 import equipmentJson from '../src/data/equipment.json';
-import { ARMORS, SKILLS, STATUSES, TREE_SKILLS, WEAPONS, maxBodyRank, modeWithTag, parseContent, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
+import { ARMORS, BASIC_SKILLS, PASSIVE_SKILLS, SKILLS, SKILL_TREES, STATUSES, TREE_SKILLS, WEAPONS, hasTag, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
 import enemiesJson from '../src/data/enemies.json';
 import { ENEMIES, parseEnemies } from '../src/data/enemies';
 import { classic } from './classic';
@@ -108,7 +108,7 @@ describe('stats and content files', () => {
   it('skills.json and equipment.json are validated with precise errors', () => {
     const bad = clone(skillsJson) as Record<string, any>;
     bad.skills.kick.tags.push('flying');
-    expect(() => parseContent(bad, equipmentJson)).toThrow(/skills.kick.tags\[2\].*"flying" is not defined/);
+    expect(() => parseContent(bad, equipmentJson)).toThrow(/skills.kick.tags\[3\].*"flying" is not defined/);
     const bad2 = clone(skillsJson) as Record<string, any>;
     bad2.skills.fireball.applyStatus[0].status = 'toxin';
     expect(() => parseContent(bad2, equipmentJson)).toThrow(/fireball.applyStatus\[0\].status/);
@@ -120,11 +120,86 @@ describe('stats and content files', () => {
     expect(() => parseContent(skillsJson, badA)).toThrow(/armors.*exactly one "builtIn"/);
   });
 
+  describe('skill ranks, prerequisites, upgrades and choices', () => {
+    /** skills.json with some skills changed (each a partial skill merged over the real one, or a whole new skill). */
+    const withSkills = (changes: Record<string, Record<string, unknown>>, trees?: (t: { id: string; skills: string[] }[]) => void) => {
+      const d = clone(skillsJson) as Record<string, any>;
+      for (const [id, c] of Object.entries(changes)) d.skills[id] = { ...(d.skills[id] ?? {}), ...c };
+      trees?.(d.skillTrees);
+      return d;
+    };
+    const tree = (ts: { id: string; skills: string[] }[], id: string) => ts.find((t) => t.id === id)!;
+
+    it('Double Strike, Execute, Charge, Kick and Tough It Out ranks; Blitz and Heroic Leap upgrade Charge at any rank, one or the other', () => {
+      const ds = [SKILLS.double_strike, ...SKILLS.double_strike.higherRanks!];
+      expect(ds.map((r) => [r.basicAttackDamage, r.cooldown, r.mana])).toEqual([[[1, 0.5], 3, 20], [[1, 0.75], 2, 30], [[1, 1], 1, 40]]);
+      const ch = [SKILLS.charge, ...SKILLS.charge.higherRanks!];
+      expect(ch.map((r) => [r.rangeScale, r.hits![0].pAtk, r.mana])).toEqual([[0.75, 0.8, 20], [1, 1, 30], [1.25, 1.2, 40]]);
+      const ex = [SKILLS.execute, ...SKILLS.execute.higherRanks!];
+      expect(ex.map((r) => [r.missingHpBonus!.max, r.mana])).toEqual([[2, 20], [2.5, 30]]);
+      const tio = [SKILLS.tough_it_out, ...SKILLS.tough_it_out.higherRanks!];
+      expect(tio.map((r) => [r.shield!.maxHpPct, r.shield!.missingHpPct, r.mana])).toEqual([[0.1, 0.1, 30], [0.15, 0.15, 45]]);
+      expect(SKILL_TREES.find((t) => t.id === 'infighter')!.skills).toContain('tough_it_out');
+      expect(SKILL_TREES.find((t) => t.id === 'vanguard')!.skills).not.toContain('tough_it_out');
+      expect([SKILLS.flicker_strike.level, SKILLS.hit_and_run.level, SKILLS.arcane_shift.level]).toEqual([2, 3, 2]);
+      expect(SKILLS.flux.name).toBe('Arcane Flux');
+      const kick = [SKILLS.kick, ...SKILLS.kick.higherRanks!];
+      expect(kick.map((r) => [r.hits![0].pAtk, r.mana])).toEqual([[0.4, 15], [0.6, 20], [0.8, 25]]);
+      // Blitz costs Charge's mana + 20; both take Charge's reach and force.
+      expect(SKILLS.blitz.maxRank).toBe(1);
+      expect(SKILLS.blitz.mana).toBe(40);
+      expect([SKILLS.heroic_leap.rangeScale, SKILLS.heroic_leap.hits, SKILLS.heroic_leap.mana]).toEqual([0.75, [{ pAtk: 0.8 }], 50]); // Charge's mana + 30
+      expect(SKILLS.heroic_leap.upgradeOf).toBe('charge');
+      expect(SKILLS.heroic_leap.choice).toBe(SKILLS.blitz.choice);
+      expect([SKILLS.charge.cooldown, SKILLS.heroic_leap.cooldown]).toEqual([3, 3]);
+      expect(() => parseContent(withSkills({ blitz: { inheritBonus: { cooldown: 1 } } }), equipmentJson)).toThrow(/inheritBonus.cooldown.*list "cooldown" in "inherits"/);
+      expect(SKILLS.blitz.upgradeOf).toBe('charge');
+      expect(prerequisites(SKILLS, SKILLS.blitz)).toEqual({ charge: 1 });
+      expect(() => parseContent(withSkills({ blitz: { inherits: ['heal'] } }), equipmentJson)).toThrow(/inherits/);
+    });
+
+    it('ranks list only what changes, each over the rank before', () => {
+      const c = parseContent(withSkills({ charge: { ranks: [{ range: 4, mana: 25 }, { range: 5 }] } }), equipmentJson);
+      const charge = c.skills.charge;
+      expect(charge.maxRank).toBe(3);
+      expect(charge.higherRanks!.map((s) => [s.range, s.mana])).toEqual([[4, 25], [5, 25]]);
+      expect(c.skills.engage.maxRank).toBe(1);
+      expect(() => parseContent(withSkills({ charge: { ranks: [{ level: 4 }] } }), equipmentJson)).toThrow(/charge.ranks\[0\].level.*can't change between ranks/);
+      expect(() => parseContent(withSkills({ charge: { ranks: [{ range: 'far' }] } }), equipmentJson)).toThrow(/charge.ranks\[0\].range/);
+    });
+
+    it('requires and upgradeOf name tree skills, at ranks they have, with no loops', () => {
+      const ok = parseContent(withSkills({
+        charge: { ranks: [{ range: 4 }] },
+        blitz: { requires: { engage: 1, charge: 'max' } },
+        double_strike_ii: { ...skillsJson.skills.double_strike, name: 'Double Strike II', level: 10, upgradeOf: 'double_strike' },
+      }, (ts) => tree(ts, 'weapon_master').skills.push('double_strike_ii')), equipmentJson);
+      expect(prerequisites(ok.skills, ok.skills.blitz)).toEqual({ engage: 1, charge: 2 });
+      expect(prerequisites(ok.skills, ok.skills.double_strike_ii)).toEqual({ double_strike: 1 }); // an upgrade needs any rank
+      const atMax = parseContent(withSkills({ double_strike_ii: { ...skillsJson.skills.double_strike, name: 'Double Strike II', level: 10, upgradeOf: 'double_strike', requires: { double_strike: 'max' } } }, (ts) => tree(ts, 'weapon_master').skills.push('double_strike_ii')), equipmentJson);
+      expect(prerequisites(atMax.skills, atMax.skills.double_strike_ii)).toEqual({ double_strike: 3 }); // unless it asks for more
+      expect(() => parseContent(withSkills({ blitz: { requires: { engage: 2 } } }), equipmentJson)).toThrow(/blitz.requires.engage.*asks for rank 2, but "engage" has 1/);
+      expect(() => parseContent(withSkills({ blitz: { requires: { fireball: 1 } } }), equipmentJson)).not.toThrow();
+      expect(() => parseContent(withSkills({ blitz: { requires: { overwatch: 1 } } }), equipmentJson)).toThrow(/not a skill-tree skill/);
+      expect(() => parseContent(withSkills({ blitz: { upgradeOf: 'kick' } }), equipmentJson)).toThrow(/blitz.upgradeOf.*same tree/);
+      expect(() => parseContent(withSkills({ engage: { requires: { blitz: 1 } }, blitz: { requires: { engage: 1 } } }), equipmentJson)).toThrow(/loops back to itself/);
+      expect(() => parseContent(withSkills({ fighting_spirit: { choice: 'x' } }), equipmentJson)).toThrow(/doesn't go with passives/);
+    });
+
+    it('a choice needs two or more skills, none needing another; several upgrades of a skill must be a choice', () => {
+      expect(() => parseContent(withSkills({ engage: { choice: 'opener' }, tough_it_out: { choice: 'opener' } }), equipmentJson)).not.toThrow();
+      expect(() => parseContent(withSkills({ engage: { choice: 'opener' } }), equipmentJson)).toThrow(/"opener" needs at least two skills/);
+      expect(() => parseContent(withSkills({ engage: { choice: 'opener' }, blitz: { choice: 'opener', requires: { engage: 1 } } }), equipmentJson)).toThrow(/same choice/);
+      expect(() => parseContent(withSkills({ execute: { upgradeOf: 'double_strike' }, power_strike: { upgradeOf: 'double_strike' } }), equipmentJson)).toThrow(/several upgrades/);
+      expect(() => parseContent(withSkills({ execute: { upgradeOf: 'double_strike', choice: 'ds' }, power_strike: { upgradeOf: 'double_strike', choice: 'ds' } }), equipmentJson)).not.toThrow();
+    });
+  });
+
   it('every weapon grants defined skills; formulas are generated from the data', () => {
     for (const w of Object.values(WEAPONS)) for (const s of w.skills) expect(SKILLS[s]).toBeDefined();
     expect(skillEffect(SKILLS.execute)).toBe("Basic attack, x1 to x2 damage by the target's missing Health (x2 at 25% Health or less)");
     expect(skillEffect(SKILLS.double_strike)).toBe('Basic attack x2 (100%, then 50% damage)');
-    expect(skillEffect(SKILLS.life_risking_strike)).toBe('250% P.Atk, +25% P.Pen, You: Exposed (1 turn), 100% P.Atk recoil if the target survives');
+    expect(skillEffect(SKILLS.life_risking_strike)).toBe('250% P.Atk, +40% P.Pen, You: Exposed (1 turn), 100% P.Atk recoil if the target survives');
   });
 
   it('skill info shows Effect, Tags, AP, Mana and Cooldown, leaving out a 0 mana cost or no cooldown', () => {
@@ -132,7 +207,7 @@ describe('stats and content files', () => {
       const labels = skillStats(s).map((r) => r.label);
       const c = s.modes ? SKILLS[s.modes[0]] : s;
       // Passives are never used: no AP, mana or cooldown.
-      const want = ['Effect', ...(s.tags.length ? ['Tags'] : []), ...(c.target === 'passive' ? [] : ['AP', ...(c.mana ? ['Mana'] : []), ...(c.cooldown > 0 ? ['Cooldown'] : [])])];
+      const want = ['Effect', ...(s.tags.length ? ['Tags'] : []), ...(c.target === 'passive' ? [] : ['AP', ...(c.mana ? ['Mana'] : []), ...(c.cooldown > 0 ? ['Cooldown'] : []), ...(c.uses ? ['Uses'] : [])])];
       expect(labels, id).toEqual(want);
     }
     expect(skillStatText(SKILLS.fireball)).toBe(
@@ -252,22 +327,22 @@ describe('ranges, lines and tags', () => {
     expect(hasLineOfSight(map, { x: 1, y: 3 }, { x: 5, y: 3 })).toBe(false);
   });
 
-  it('Movement tag: Charge range = Movement (Chilled shrinks it); Arcane Shift is a fixed range 2', () => {
+  it('Movement tag: Charge range = Movement (Chilled shrinks it); Arcane Shift is a fixed range 3', () => {
     const { battle, units: [m, e] } = setup(openMap(), [
       { c: hero('staff', ['arcane_shift', 'charge']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('staff', ['freeze']), team: 'enemy', at: { x: 6, y: 1 } },
     ]);
-    expect(battle.skillRange(m, SKILLS.charge)).toBe(4);
-    expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(2);
-    expect(battle.canTarget(m, SKILLS.arcane_shift, { x: 3, y: 2 })).toBe(true); // 2.24 rounds to 2
-    expect(battle.canTarget(m, SKILLS.arcane_shift, { x: 3, y: 3 })).toBe(false); // 2.83 rounds to 3
+    expect(battle.skillRange(m, SKILLS.charge)).toBe(3); // rank 1: 75% of Movement 16 = 12, / 4 per tile
+    expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(3);
+    expect(battle.canTarget(m, SKILLS.arcane_shift, { x: 3, y: 3 })).toBe(true); // 2.83 rounds to 3
+    expect(battle.canTarget(m, SKILLS.arcane_shift, { x: 4, y: 3 })).toBe(false); // 3.61 rounds to 4
     battle.wait(m);
     battle.endPhase();
     battle.perform(e, 'freeze', { x: 1, y: 1 });
     battle.endPhase();
     expect(battle.stat(m, 'movement')).toBe(12);
-    expect(battle.skillRange(m, SKILLS.charge)).toBe(3); // 75% of 16 = 12, / 4 per tile
-    expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(2);
+    expect(battle.skillRange(m, SKILLS.charge)).toBe(2); // 75% of Movement 12 = 9, / 4 per tile, rounded down
+    expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(3);
   });
 
   it('Weapon tag: Execute uses the weapon range and needs a usable weapon', () => {
@@ -603,16 +678,17 @@ describe('skills', () => {
     expect(moveOnEnemyTurns).toEqual([12, 12, 16]);
   });
 
-  it('charge dashes next to an enemy within Movement and strikes for 60% P.Atk, 30 mana', () => {
+  it('charge dashes next to an enemy within Movement and strikes for 80% P.Atk, 20 mana, ending the turn (cooldown 3)', () => {
     const { battle, units: [v, e] } = setup(openMap(), [
       { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero('bow'), team: 'enemy', at: { x: 5, y: 3 } },
+      { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
-    battle.perform(v, 'charge', { x: 5, y: 3 });
-    expect(Math.hypot(v.x - 5, v.y - 3)).toBeLessThanOrEqual(1.5);
-    expect(e.hp).toBe(500 - 60); // 60% P.Atk on Def 0
-    expect(v.mp).toBe(v.stats.mana - 30);
-    expect(v.acted).toBe(false); // 1 AP: the action AP is still there
+    battle.perform(v, 'charge', { x: 4, y: 3 });
+    expect(Math.hypot(v.x - 4, v.y - 3)).toBeLessThanOrEqual(1.5);
+    expect(e.hp).toBe(500 - 80); // 80% P.Atk on Def 0
+    expect(v.mp).toBe(v.stats.mana - 20);
+    expect(v.acted).toBe(true);
+    expect(SKILLS.charge.cooldown).toBe(3);
   });
 
   it('charges run their path like a walk: enemy overwatch fires on the way; teleports slip past', () => {
@@ -644,12 +720,12 @@ describe('skills', () => {
     expect(pounce.events[0]).toMatchObject({ type: 'move', kind: 'leap', from: { x: 7, y: 3 }, to: { x: 4, y: 3 } });
 
     // The player's Charge works the same way.
-    const charge = watched(hero('sword_shield', ['charge']), 'charge');
+    const charge = watched(hero('sword_shield', ['charge']), 'charge', 6); // range 3
     expect(charge.shot).toBe(80); // Direct Shot: 80% of 100 P.Atk on Def 0
     expect(charge.struck).toBeGreaterThan(0);
 
     // Teleport strikes don't cross the ground in between: no overwatch.
-    const flicker = watched(hero('sword_shield', ['flicker_strike']), 'flicker_strike', 6); // range 3
+    const flicker = watched(hero('sword_shield', ['flicker_strike']), 'flicker_strike', 5); // range 2
     expect(flicker.u).toMatchObject({ x: 4, y: 3 }); // appeared inside the arc
     expect(flicker.shot).toBe(0);
     expect(flicker.archer.overwatch).not.toBeNull();
@@ -657,14 +733,14 @@ describe('skills', () => {
     // An interrupting watch stops the charge short: no strike if it no longer reaches.
     const { battle, units: [archer, target, u] } = setup(openMap(12, 7), [
       { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero('sword_shield'), team: 'player', at: { x: 2, y: 3 } },
+      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 3 } },
       { c: hero('sword_shield', ['charge']), team: 'enemy', at: { x: 6, y: 3 } },
     ]);
     battle.perform(archer, 'overwatch', { x: 5, y: 3 });
     archer.overwatch!.interrupt = true; // no watch interrupts yet; the rules support it
     battle.endPhase();
-    battle.perform(u, 'charge', { x: 2, y: 3 });
-    expect(u).toMatchObject({ x: 5, y: 3 }); // stopped at its first step, short of (3,3)
+    battle.perform(u, 'charge', { x: 3, y: 3 });
+    expect(u).toMatchObject({ x: 5, y: 3 }); // stopped at its first step, short of (4,3)
     expect(target.hp).toBe(500);
     expect(u.cooldowns.charge).toBeGreaterThan(0); // the charge is still spent
   });
@@ -1097,13 +1173,27 @@ describe('enemies', () => {
       expect(w && !w.builtIn).toBe(true);
       expect(b.weapon?.quality).toMatch(/^(crude|common|fine|masterwork)$/);
       expect(allSkills(b)[0]).toBe(w.skills[0]);
-      expect(allSkills(b)).toContain('kick'); // unlocked at level 5
+      expect(allSkills(b)).toContain('throw_knife'); // unlocked at level 5
       expect(b.name).toMatch(/^Bandit /);
       // Only the weapon's basic attack: no Slash and Smash, Circle Swing, Intercept, Overwatch...
       const others = w.skills.slice(1);
       for (const s of others) if (!b.skillIds.includes(s) && s !== 'switch_mode') expect(allSkills(b)).not.toContain(s);
-      // Thugs carry a shield: they Shield Slam.
-      if (w.id === 'sword_shield') expect(allSkills(b)).toContain('shield_slam');
+      // Thugs Shove.
+      if (w.id === 'sword_shield') expect(allSkills(b)).toContain('shove');
+    }
+  });
+
+  it("enemies never use an adventurer's skill, only their weapon's own attacks and free toggles (no mana, no ranks)", () => {
+    const adventurers = new Set([...SKILL_TREES.flatMap((t) => t.skills), ...BASIC_SKILLS, ...PASSIVE_SKILLS]);
+    for (const w of Object.values(WEAPONS)) for (const id of w.skills) if (SKILLS[id].mana || SKILLS[id].higherRanks) adventurers.add(id);
+    for (const e of Object.values(ENEMIES)) {
+      const loadouts = e.loadouts.length ? e.loadouts : [{ weapon: '', skills: [] as string[] }];
+      for (const l of loadouts) {
+        const weaponSkills = WEAPONS[l.weapon]?.skills ?? [];
+        const fromWeapon = e.weaponSkillUse === 'basic' ? weaponSkills.filter((id, i) => i === 0 || SKILLS[id].switchMode) : weaponSkills;
+        const used = [...fromWeapon, ...e.skills, ...l.skills, ...Object.values(e.skillsByLevel).flat()];
+        for (const id of used) expect(adventurers.has(id), `${e.id}: ${id}`).toBe(false);
+      }
     }
   });
 
@@ -1140,6 +1230,52 @@ describe('enemies', () => {
     const bad = JSON.parse(JSON.stringify(enemiesJson));
     bad.enemies.rat.skills = ['laser_eyes'];
     expect(() => parseEnemies(bad)).toThrow(/enemies.rat.skills\[0\].*laser_eyes/);
+  });
+
+  it("humanoid enemies' own skills work in battle: Ride Down, Shove, Death Mark, Grim Harvest, Shield Wall", () => {
+    const knight = (skillIds: string[]) => { const c = makeEnemy('death_knight', 19, makeRng(1)); c.skillIds = skillIds; return c; };
+    const fight = (skills: string[], heroAt: Point, foeAt: Point, more: { c: Character; team: Team; at: Point }[] = []) => {
+      const { battle, units } = setup(openMap(), [{ c: tank(), team: 'player', at: heroAt }, { c: knight(skills), team: 'enemy', at: foeAt }, ...more]);
+      battle.endPhase();
+      return { battle, a: units[0], k: units[1], units };
+    };
+
+    // Ride Down: dashes next to the target, strikes and knocks it back a tile (no engagement).
+    const ride = fight(['ride_down'], { x: 3, y: 3 }, { x: 6, y: 3 });
+    ride.battle.perform(ride.k, 'ride_down', { x: 3, y: 3 });
+    expect(ride.k).toMatchObject({ x: 4, y: 3 });
+    expect(ride.a).toMatchObject({ x: 2, y: 3 });
+    expect(ride.a.hp).toBeLessThan(750);
+    expect(ride.a.engagedWith).toBeFalsy();
+
+    // Shove: 1 AP, pushes the target 2 tiles.
+    const shove = fight(['shove'], { x: 4, y: 3 }, { x: 5, y: 3 });
+    shove.battle.perform(shove.k, 'shove', { x: 4, y: 3 });
+    expect(shove.a).toMatchObject({ x: 2, y: 3 });
+    expect(shove.k.ap).toBe(1);
+
+    // Death Mark: no Defense until the target's turn after next.
+    const mark = fight(['death_mark'], { x: 2, y: 3 }, { x: 5, y: 3 });
+    expect(mark.battle.stat(mark.a, 'defense')).toBeGreaterThan(0);
+    mark.battle.perform(mark.k, 'death_mark', { x: 2, y: 3 });
+    expect(mark.battle.stat(mark.a, 'defense')).toBe(0);
+
+    // Grim Harvest: hits harder the more Health the target has lost.
+    const harvest = (hp: number) => {
+      const h = fight(['grim_harvest'], { x: 4, y: 3 }, { x: 5, y: 3 });
+      h.a.hp = hp;
+      h.battle.perform(h.k, 'grim_harvest', { x: 4, y: 3 });
+      return hp - h.a.hp;
+    };
+    expect(harvest(300)).toBeGreaterThan(harvest(750));
+
+    // Shield Wall: the knight and the allies around it are Braced (+30% Defense).
+    const wall = fight(['shield_wall'], { x: 1, y: 1 }, { x: 5, y: 3 }, [{ c: knight([]), team: 'enemy', at: { x: 6, y: 3 } }, { c: knight([]), team: 'enemy', at: { x: 8, y: 3 } }]);
+    const [, , near, far] = wall.units;
+    const before = wall.battle.stat(near, 'defense');
+    wall.battle.perform(wall.k, 'shield_wall', wall.k);
+    expect(wall.battle.stat(near, 'defense')).toBe(Math.round(before * 1.3));
+    expect(wall.battle.stat(far, 'defense')).toBe(before);
   });
 
   it('monsters fight with their own basic attack and use their skills in battle', () => {
@@ -1316,12 +1452,12 @@ describe('progression and enemy behaviour', () => {
   });
 
   it('humans and tribal fighters weigh overwatch before charging through it; beasts and evil charge anyway', () => {
-    // A deadly watch (boosted archer at (1,3)) covers the route to the target at (3,3); the charger starts at (7,3).
+    // A deadly watch (boosted archer at (1,3)) covers the route to the target at (3,3); the charger starts at (6,3).
     const choice = (make: () => Character, watched: boolean) => {
       const { battle, units: [archer, , u] } = setup(openMap(12, 7), [
         { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
         { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 3 } },
-        { c: make(), team: 'enemy', at: { x: 7, y: 3 } },
+        { c: make(), team: 'enemy', at: { x: 6, y: 3 } },
       ]);
       if (watched) {
         battle.perform(archer, 'overwatch', { x: 5, y: 3 });
@@ -1974,7 +2110,7 @@ describe('action points, mana and Dash', () => {
   });
 
   it('skills cost mana; without enough mana they are unusable', () => {
-    expect(SKILLS.arcane_pulse.mana).toBe(50);
+    expect(SKILLS.arcane_pulse.mana).toBe(40);
     expect(SKILLS.kick).toMatchObject({ mana: 15, ap: 1 });
     const { battle, units: [a] } = setup(openMap(), [
       { c: hero('staff', ['arcane_bolt']), team: 'player', at: { x: 1, y: 1 } },
@@ -2110,37 +2246,52 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     expect(e.engagedWith).toBeNull();
   });
 
-  it("Arcane Pulse that can't push its opponent (rock or unit behind it) keeps the engagement, with no free hit", () => {
+  it("Arcane Pulse on an engaged enemy that it can't push (rock or unit behind it) keeps the engagement, with no free hit", () => {
     const pulse = (behind: 'rock' | 'unit' | 'one tile') => {
       const map = openMap();
-      if (behind === 'rock') map.tiles[3][5] = 'rock';
-      if (behind === 'one tile') map.tiles[3][6] = 'rock';
-      const a = makeUnit(hero('staff', ['arcane_pulse']), 'player', { x: 3, y: 3 });
+      if (behind === 'rock') map.tiles[4][4] = 'rock';
+      if (behind === 'one tile') map.tiles[5][4] = 'rock';
+      const a = makeUnit(hero('staff', ['arcane_pulse']), 'player', { x: 4, y: 2 });
+      const k = makeUnit(hero('sword_shield', [], 'K'), 'player', { x: 3, y: 3 });
       const e = makeUnit(hero('sword_shield'), 'enemy', { x: 4, y: 3 });
-      const units = [a, e];
-      if (behind === 'unit') units.push(makeUnit(hero('bow', [], 'B'), 'enemy', { x: 5, y: 3 }));
+      const units = [a, k, e];
+      if (behind === 'unit') units.push(makeUnit(hero('bow', [], 'B'), 'enemy', { x: 4, y: 4 }));
       const battle = new Battle(map, units, makeRng(1));
-      a.engagedWith = e.uid;
-      e.engagedWith = a.uid;
+      k.engagedWith = e.uid;
+      e.engagedWith = k.uid;
       const events = battle.perform(a, 'arcane_pulse', { x: 4, y: 3 });
-      return { a, e, events };
+      return { k, e, events };
     };
     for (const behind of ['rock', 'unit'] as const) {
-      const { a, e, events } = pulse(behind);
+      const { k, e, events } = pulse(behind);
       expect(e, behind).toMatchObject({ x: 4, y: 3 });
-      expect(a.engagedWith, behind).toBe(e.uid);
-      expect(e.engagedWith, behind).toBe(a.uid);
+      expect(k.engagedWith, behind).toBe(e.uid);
+      expect(e.engagedWith, behind).toBe(k.uid);
       expect(events.some((ev) => ev.type === 'disengage'), behind).toBe(false);
       expect(events.some((ev) => ev.type === 'damage' && ev.cause === 'opportunity'), behind).toBe(false);
     }
-    // Pushed only 1 of its 2 tiles: it still moved, so the engagement breaks (with the free hit).
-    const { a, e, events } = pulse('one tile');
-    expect(e).toMatchObject({ x: 5, y: 3 });
-    expect(a.engagedWith).toBeNull();
-    expect(events).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'opportunity', source: a.uid, target: e.uid }));
+    // Pushed only 1 of its 2 tiles: it still moved, so the engagement breaks (with the free hit from its opponent).
+    const { k, e, events } = pulse('one tile');
+    expect(e).toMatchObject({ x: 4, y: 4 });
+    expect(k.engagedWith).toBeNull();
+    expect(events).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'opportunity', source: k.uid, target: e.uid }));
   });
 
-  it('Arcane Pulse is not a disengage: engaged, it only hits the opponent, and the push gives the caster a free hit', () => {
+  it('engaged, only Melee attacks or the weapon: Kick, the basic attack and Double Strike yes; spells and bow shots no; buffs and Disengage skills still work', () => {
+    const { battle, units: [a, e] } = setup(openMap(), [
+      { c: hero('longbow', ['kick', 'double_strike', 'arcane_bolt', 'arcane_shift', 'tough_it_out', 'arcane_weapon']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
+    ]);
+    a.engagedWith = e.uid;
+    e.engagedWith = a.uid;
+    for (const id of ['kick', 'double_strike', 'bow_attack']) expect(battle.canTarget(a, SKILLS[id], e), id).toBe(true);
+    expect(battle.skillFor(a, SKILLS.bow_attack).id).toBe('bow_strike'); // engaged, the bow fights in Melee mode
+    expect(battle.engagementBlock(a, SKILLS.arcane_bolt, e)).toMatch(/only Melee attacks/);
+    for (const id of ['tough_it_out', 'arcane_weapon']) expect(battle.engagementBlock(a, SKILLS[id], a), id).toBeNull();
+    expect(battle.engagementBlock(a, SKILLS.arcane_shift, { x: 1, y: 3 })).toBeNull();
+  });
+
+  it('Arcane Pulse is Melee, not a disengage: engaged, it only hits the opponent, and the push gives the caster a free hit', () => {
     const { battle, units: [a, e, f] } = setup(openMap(), [
       { c: hero('staff', ['arcane_pulse']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
@@ -2163,12 +2314,14 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     expect(f).toMatchObject({ x: 2, y: 3 });
   });
 
-  it('Pocket Sand blinds: -30% P.Atk and M.Atk through the enemy turn', () => {
+  it('Pocket Sand blinds an adjacent enemy (Melee): -30% P.Atk and M.Atk through the enemy turn', () => {
     const map = openMap();
-    const a = makeUnit(hero('sword_shield', ['pocket_sand']), 'player', { x: 1, y: 3 });
+    const a = makeUnit(hero('sword_shield', ['pocket_sand']), 'player', { x: 3, y: 3 });
     const e = makeUnit(hero('bow'), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(map, [a, e], () => 0.99); // never resisted
     const before = battle.stat(e, 'pAtk');
+    expect(battle.canTarget(a, SKILLS.pocket_sand, { x: 5, y: 3 })).toBe(false); // range 1.5
+    expect(hasTag(SKILLS.pocket_sand, 'melee')).toBe(true);
     battle.perform(a, 'pocket_sand', { x: 4, y: 3 });
     expect(battle.stat(e, 'pAtk')).toBe(Math.round(before * 0.7));
     expect(a.acted).toBe(false); // 1 AP
@@ -2208,18 +2361,18 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     expect(battle.isStealthed(a)).toBe(false);
   });
 
-  it('Flicker Strike teleports next to an enemy up to 3 tiles away and strikes for 60% (1 AP, no engage)', () => {
+  it('Flicker Strike teleports next to an enemy up to 2 tiles away and strikes for 40% (1 AP, no engage)', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
-      { c: hero('sword_shield', ['flicker_strike']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword_shield', ['flicker_strike']), team: 'player', at: { x: 2, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 1 } },
     ]);
-    expect(battle.canTarget(a, SKILLS.flicker_strike, { x: 5, y: 1 })).toBe(false); // 4.5 tiles
+    expect(battle.canTarget(a, SKILLS.flicker_strike, { x: 5, y: 1 })).toBe(false); // 3.6 tiles
     expect(battle.canTarget(a, SKILLS.flicker_strike, { x: 3, y: 1 })).toBe(false); // nobody there
     const events = battle.perform(a, 'flicker_strike', { x: 4, y: 3 });
     expect(events).toContainEqual(expect.objectContaining({ type: 'move', kind: 'teleport' }));
     expect(a).toMatchObject({ x: 3, y: 3 });
-    expect(e.hp).toBe(500 - 60);
+    expect(e.hp).toBe(500 - 40);
     expect(a.engagedWith).toBeNull();
     expect(a).toMatchObject({ ap: 1, acted: false });
   });
@@ -2230,7 +2383,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
       { c: tank('E'), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     battle.perform(a, 'life_risking_strike', { x: 4, y: 3 });
-    expect(e.hp).toBe(750 - 255); // 250% of 150 P.Atk x 100/(100 + 63 x 75%): +25% P.Pen
+    expect(e.hp).toBe(750 - 272); // 250% of 150 P.Atk x 100/(100 + 63 x 60%): +40% P.Pen
     expect(battle.stat(a, 'defense')).toBe(0);
     expect(a.hp).toBe(750 - 150); // 100% of own P.Atk, no Defense
     battle.endPhase();
@@ -2659,6 +2812,8 @@ describe('Arcane Weapon (toggle)', () => {
     battle.endPhase();
     battle.endPhase();
     const mp = a.mp;
+    a.engagedWith = null; // Double Strike engaged them; a spell needs no engagement
+    e.engagedWith = null;
     battle.perform(a, 'arcane_bolt', { x: 4, y: 3 });
     expect(a.mp).toBe(mp - SKILLS.arcane_bolt.mana); // a spell: no proc
     // Engaged foe breaks away: the opportunity attack procs too.
@@ -2669,12 +2824,12 @@ describe('Arcane Weapon (toggle)', () => {
     expect(opp.map((ev) => ev.type === 'damage' && ev.damageType)).toEqual(['physical', 'magical']);
   });
 
-  it('costs 10 mana per full-strength hit, scaled by the swing: Double Strike pays 10 + 5, Circle Swing once per target hit', () => {
+  it('costs 10 mana a hit with a 100% weapon, whatever the skill: Double Strike pays 10 + 10, Circle Swing once per target hit', () => {
     const ds = setupAw('sword_shield', ['arcane_weapon', 'double_strike']);
     ds.battle.perform(ds.a, 'arcane_weapon', { x: 3, y: 3 });
     let mp = ds.a.mp;
     ds.battle.perform(ds.a, 'double_strike', { x: 4, y: 3 });
-    expect(ds.a.mp).toBe(mp - SKILLS.double_strike.mana - 10 - 5); // the second swing is at half strength
+    expect(ds.a.mp).toBe(mp - SKILLS.double_strike.mana - 10 - 10); // the second swing's half damage doesn't matter
     const c = hero('sword_shield', ['arcane_weapon', 'circle_swing']);
     c.level = 5;
     const a = makeUnit(c, 'player', { x: 3, y: 3 });
@@ -2696,7 +2851,7 @@ describe('Arcane Weapon (toggle)', () => {
     expect(b2.isToggledOn(a2, 'arcane_weapon')).toBe(false);
   });
 
-  it('Power Strike (150%) pays 15 mana and adds 75% M.Atk; a half-strength counter pays 5 and adds 25%', () => {
+  it('Power Strike (150%) and a half-strength counter both pay 10 mana and add 50% M.Atk (the weapon\'s ratio, not the skill\'s)', () => {
     const c = hero('sword_shield', ['arcane_weapon', 'power_strike', 'tooth_for_tooth']);
     c.level = 5;
     const a = makeUnit(c, 'player', { x: 3, y: 3 });
@@ -2706,20 +2861,18 @@ describe('Arcane Weapon (toggle)', () => {
     let mp = a.mp;
     const ps = battle.perform(a, 'power_strike', { x: 4, y: 3 }).filter((ev) => ev.type === 'damage' && ev.damageType === 'magical');
     expect(ps).toHaveLength(1);
-    expect(a.mp).toBe(mp - SKILLS.power_strike.mana - 15);
+    expect(a.mp).toBe(mp - SKILLS.power_strike.mana - 10);
     a.engagedWith = e.uid;
     e.engagedWith = a.uid;
     battle.endPhase();
     mp = a.mp;
     const tft = battle.perform(e, 'basic_attack', a);
     expect(tft).toContainEqual(expect.objectContaining({ type: 'counter', name: 'Tooth for Tooth' }));
-    expect(a.mp).toBe(mp - 5);
-    // The extra hits: 75% M.Atk on the Power Strike, 25% on the counter (3 to 1, before rounding).
+    expect(a.mp).toBe(mp - 10);
+    // The extra hits are the same: 50% M.Atk on both.
     const counterMagic = tft.filter((ev) => ev.type === 'damage' && ev.target === e.uid && ev.damageType === 'magical');
     expect(counterMagic).toHaveLength(1);
-    const ratio = (ps[0].type === 'damage' ? ps[0].amount : 0) / (counterMagic[0].type === 'damage' ? counterMagic[0].amount : 1);
-    expect(ratio).toBeGreaterThan(2.7);
-    expect(ratio).toBeLessThan(3.3);
+    expect(counterMagic[0].type === 'damage' && counterMagic[0].amount).toBe(ps[0].type === 'damage' && ps[0].amount);
   });
 
   it('switches off when it runs out of mana for a hit, and has no upkeep', () => {
@@ -2765,8 +2918,60 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     battle.perform(cleric, 'emergency_heal', { x: 3, y: 1 });
     expect(ally.hp).toBe(100 + expected);
     expect(cleric.ap).toBe(2); // 0 AP
-    expect(cleric.cooldowns.emergency_heal).toBe(5);
+    expect(cleric.cooldowns.emergency_heal).toBe(3);
     expect(skillEffect(SKILLS.emergency_heal)).toBe("Heal 80% M.Atk + 20% of target's missing HP");
+  });
+
+  it('Heal has 4 / 7 / 10 uses a battle by rank; Emergency Heal has 2 and a 3-turn cooldown', () => {
+    const { battle, units: [c, ally] } = setup(openMap(), [
+      { c: hero('staff', ['heal', 'emergency_heal']), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 1 } },
+    ]);
+    expect(SKILLS.heal.uses).toBe(4);
+    expect(SKILLS.heal.higherRanks!.map((r) => r.uses)).toEqual([7, 10]);
+    expect(SKILLS.emergency_heal.uses).toBe(2);
+    expect(SKILLS.emergency_heal.cooldown).toBe(3);
+    expect(skillStatText(SKILLS.heal)).toContain('Uses: 4 per Battle');
+    const ready = () => { c.ap = 2; c.acted = false; c.mp = 999; c.cooldowns = {}; };
+    for (let i = 0; i < 4; i++) {
+      expect(battle.usesLeft(c, 'heal')).toBe(4 - i);
+      ready();
+      ally.hp = 100;
+      battle.perform(c, 'heal', { x: 3, y: 1 });
+      expect(ally.hp).toBeGreaterThan(100);
+    }
+    ready();
+    expect(battle.usesLeft(c, 'heal')).toBe(0);
+    expect(battle.isUsable(c, 'heal')).toBe(false);
+    expect(() => battle.perform(c, 'heal', { x: 3, y: 1 })).toThrow('Heal has no uses left this battle');
+    for (let i = 0; i < 2; i++) { ready(); battle.perform(c, 'emergency_heal', { x: 3, y: 1 }); }
+    ready();
+    expect(battle.isUsable(c, 'emergency_heal')).toBe(false);
+    expect(battle.usesLeft(c, 'basic_attack')).toBeUndefined();
+  });
+
+  it('Quick Cleanse and Deep Cleanse replace Cleanse at Lv 4: 1 AP, or +100 Resist for 2 turns, both 30 mana', () => {
+    for (const id of ['quick_cleanse', 'deep_cleanse']) {
+      expect(SKILLS[id]).toMatchObject({ upgradeOf: 'cleanse', choice: 'cleanse_upgrade', level: 4, mana: 30, cleanse: true });
+      expect(SKILL_TREES.find((t) => t.id === 'cleric')!.skills).toContain(id);
+    }
+    expect(SKILLS.quick_cleanse.ap).toBe(1);
+    expect(SKILLS.deep_cleanse.ap).toBe('end');
+    const { battle, units: [c, ally] } = setup(openMap(), [
+      { c: hero('staff', ['quick_cleanse', 'deep_cleanse']), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 1 } },
+    ]);
+    const burn = () => ally.statuses.push({ id: 'burn', name: 'Burn', debuff: true, stacks: 1, amount: 0, turns: Infinity, tick: 'end' });
+    burn();
+    battle.perform(c, 'quick_cleanse', { x: 3, y: 1 });
+    expect(ally.statuses).toEqual([]);
+    expect(c.ap).toBe(1);
+    burn();
+    const resist = battle.stat(ally, 'resist');
+    battle.perform(c, 'deep_cleanse', { x: 3, y: 1 });
+    expect(ally.statuses.map((x) => x.id)).toEqual(['purified']);
+    expect(ally.statuses[0].turns).toBe(2);
+    expect(battle.stat(ally, 'resist')).toBe(resist + 100);
   });
 
   it('Soul Ignition costs HP and mana on and every turn, buffs Movement and M.Atk, and its cooldown starts when it goes off', () => {
@@ -2808,12 +3013,14 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     const map = openMap();
     for (let y = 0; y < map.height; y++) map.tiles[y][3] = 'rock'; // a wall nobody can walk through
     const { battle, units: [u, ally, e1, e2] } = setup(map, [
-      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 2, y: 3 } },
       { c: hero('bow'), team: 'player', at: { x: 5, y: 2 } },
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 4 } },
       { c: hero('bow'), team: 'enemy', at: { x: 6, y: 3 } },
     ]);
-    expect(battle.skillRange(u, SKILLS.heroic_leap)).toBe(Math.floor(battle.stat(u, 'movement') / 4));
+    // Charge's reach and force (rank 1: 75% of Movement, 80% P.Atk).
+    expect(battle.skillRange(u, SKILLS.heroic_leap)).toBe(battle.skillRange(u, SKILLS.charge));
+    expect(battle.skillRange(u, SKILLS.heroic_leap)).toBe(3);
     const def = battle.stat(u, 'defense');
     const events = battle.perform(u, 'heroic_leap', { x: 5, y: 3 });
     expect(u).toMatchObject({ x: 5, y: 3, acted: true });
@@ -2821,13 +3028,13 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     for (const t of [ally, e1, e2]) expect(t.hp).toBeLessThan(t.stats.health);
     expect(u.statuses.find((s) => s.id === 'heroic_guard')?.stacks).toBe(3); // the ally counts too
     expect(battle.stat(u, 'defense')).toBe(Math.round(def * 1.6));
-    expect(u.mp).toBe(u.stats.mana - 80);
+    expect(u.mp).toBe(u.stats.mana - 50); // Charge's 20 + 30
   });
 
   it("Heroic Leap can't be used while engaged, and enemy overwatch fires as it flies past", () => {
     const { battle, units: [archer, u, e] } = setup(openMap(12, 7), [
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 0 } },
-      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 2, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 10, y: 6 } },
     ]);
     archer.overwatch = { skillId: 'overwatch', tiles: new Set(['3,3']), interrupt: true, hits: [{ pAtk: 1 }] };
@@ -2858,9 +3065,9 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     // The engaged foe would rather take the free hit than the blow.
     battle.endPhase();
     expect(shouldDisengage(battle, e)).toBe(true);
-    // It stays: the blow lands as the party's turn begins (200% of 100 P.Atk on Def 0), and the wind-up is gone.
+    // It stays: the blow lands as the party's turn begins (250% of 100 P.Atk on Def 0), and the wind-up is gone.
     const events = battle.endPhase();
-    expect(e.hp).toBe(e.stats.health - 200);
+    expect(e.hp).toBe(e.stats.health - 250);
     expect(events).toContainEqual(expect.objectContaining({ type: 'zoneHit', name: 'Brutalize' }));
     expect(battle.zones).toHaveLength(0);
     // Stepping off in time: nothing.
@@ -2869,7 +3076,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
     ]);
     b2.battle.perform(b2.units[0], 'brutal_strike', { x: 2, y: 3 });
-    expect(b2.battle.zoneDanger(b2.units[1], [])).toBe(200);
+    expect(b2.battle.zoneDanger(b2.units[1], [])).toBe(250);
     b2.battle.endPhase();
     b2.battle.move(b2.units[1], { x: 4, y: 3 });
     b2.battle.endPhase();
@@ -2882,7 +3089,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     b3.battle.perform(b3.units[0], 'brutal_strike', { x: 2, y: 3 });
     b3.battle.endPhase();
     b3.battle.endPhase();
-    expect(b3.units[1].hp).toBe(b3.units[1].stats.health - 200);
+    expect(b3.units[1].hp).toBe(b3.units[1].stats.health - 250);
   });
 
   it('Hit and Run: spending the last AP gives one free movement action (walk or a movement skill only)', () => {

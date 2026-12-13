@@ -80,6 +80,98 @@ const entries = (o: Record<string, unknown>) => Object.entries(o).filter(([k]) =
 
 // ---- parsing ---------------------------------------------------------------------------
 
+/** skills.json fields that only skill-tree skills have (they can't change between ranks). */
+const TREE_FIELDS = ['requires', 'upgradeOf', 'choice', 'inherits', 'inheritBonus'] as const;
+
+/** Fields an upgrade can't take from the skill it replaces (they say what the skill is, not what it does). */
+const NOT_INHERITED = ['id', 'name', 'description', 'level', 'maxRank', 'higherRanks', 'modes', ...TREE_FIELDS];
+
+/** Sets the fields `upgrade` inherits (its `inherits` list) from `orig`, the skill it replaces at the rank to use. */
+export function inheritFrom(upgrade: SkillDef, orig: SkillDef): SkillDef {
+  const u = upgrade as unknown as Record<string, unknown>;
+  for (const f of upgrade.inherits ?? []) u[f] = (orig as unknown as Record<string, unknown>)[f];
+  for (const [f, add] of Object.entries(upgrade.inheritBonus ?? {})) u[f] = (u[f] as number) + add;
+  return upgrade;
+}
+
+/** The rank `req` asks of skill `id` ('max' = all its ranks). */
+export function requiredRank(skills: Record<string, SkillDef>, id: string, req: number | 'max'): number {
+  return req === 'max' ? skills[id].maxRank : req;
+}
+
+/** Everything a tree skill needs first: its `requires`, plus the skill it upgrades at any rank (rank 1) unless `requires` names it. */
+export function prerequisites(skills: Record<string, SkillDef>, s: SkillDef): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (s.upgradeOf) out[s.upgradeOf] = 1; // any rank of the skill it replaces
+  for (const [id, req] of Object.entries(s.requires ?? {})) out[id] = requiredRank(skills, id, req);
+  return out;
+}
+
+/** Checks requires, upgradeOf and choice once every skill and tree is read. */
+function checkTreeLinks(skills: Record<string, SkillDef>, trees: SkillTreeDef[]): void {
+  const treeOf: Record<string, string> = {};
+  for (const t of trees) for (const id of t.skills) {
+    if (treeOf[id]) fail('skills.json', `skillTrees.${t.id}.skills`, `"${id}" is already in the tree "${treeOf[id]}" (a skill is in one tree)`);
+    treeOf[id] = t.id;
+  }
+  const choices: Record<string, string[]> = {};
+  const upgrades: Record<string, string[]> = {};
+  for (const s of Object.values(skills)) {
+    const p = `skills.${s.id}`;
+    if (!treeOf[s.id]) {
+      for (const f of TREE_FIELDS) if (s[f] !== undefined) fail('skills.json', `${p}.${f}`, 'goes with skill-tree skills (list the skill in "skillTrees")');
+      if (s.higherRanks) fail('skills.json', `${p}.ranks`, 'goes with skill-tree skills (list the skill in "skillTrees")');
+      continue;
+    }
+    for (const [id, req] of Object.entries(s.requires ?? {})) {
+      if (!skills[id]) fail('skills.json', `${p}.requires.${id}`, `"${id}" is not defined in "skills"`);
+      if (!treeOf[id]) fail('skills.json', `${p}.requires.${id}`, `"${id}" is not a skill-tree skill`);
+      if (id === s.id) fail('skills.json', `${p}.requires.${id}`, "a skill can't require itself");
+      if (req !== 'max' && req > skills[id].maxRank) fail('skills.json', `${p}.requires.${id}`, `asks for rank ${req}, but "${id}" has ${skills[id].maxRank}`);
+    }
+    if (s.upgradeOf !== undefined) {
+      const o = skills[s.upgradeOf];
+      if (!o) fail('skills.json', `${p}.upgradeOf`, `"${s.upgradeOf}" is not defined in "skills"`);
+      if (s.upgradeOf === s.id) fail('skills.json', `${p}.upgradeOf`, "a skill can't upgrade itself");
+      if (treeOf[s.upgradeOf] !== treeOf[s.id]) fail('skills.json', `${p}.upgradeOf`, `"${s.upgradeOf}" must be in the same tree ("${treeOf[s.id]}")`);
+      (upgrades[s.upgradeOf] ??= []).push(s.id);
+    }
+    if (s.choice !== undefined) (choices[s.choice] ??= []).push(s.id);
+    if (s.inherits) {
+      if (!s.upgradeOf) fail('skills.json', `${p}.inherits`, 'goes with "upgradeOf" (it takes fields from the skill it upgrades)');
+      s.inherits.forEach((f, i) => {
+        if (NOT_INHERITED.includes(f)) fail('skills.json', `${p}.inherits[${i}]`, `"${f}" can't be inherited`);
+        if ((skills[s.upgradeOf!] as unknown as Record<string, unknown>)[f] === undefined) fail('skills.json', `${p}.inherits[${i}]`, `"${s.upgradeOf}" has no "${f}" to inherit`);
+      });
+    }
+    for (const f of Object.keys(s.inheritBonus ?? {})) {
+      if (!s.inherits?.includes(f)) fail('skills.json', `${p}.inheritBonus.${f}`, `adds to an inherited number: list "${f}" in "inherits"`);
+      if (typeof (skills[s.upgradeOf!] as unknown as Record<string, unknown>)[f] !== 'number') fail('skills.json', `${p}.inheritBonus.${f}`, `"${s.upgradeOf}"'s "${f}" isn't a number`);
+    }
+  }
+  for (const [name, ids] of Object.entries(choices)) {
+    if (ids.length < 2) fail('skills.json', `skills.${ids[0]}.choice`, `"${name}" needs at least two skills (it is a pick-one choice)`);
+    for (const id of ids) for (const other of Object.keys(prerequisites(skills, skills[id]))) {
+      if (ids.includes(other)) fail('skills.json', `skills.${id}.requires`, `needs "${other}", which is in the same choice ("${name}") and so can never be learned with it`);
+    }
+  }
+  for (const [orig, ids] of Object.entries(upgrades)) {
+    if (ids.length > 1 && (!skills[ids[0]].choice || ids.some((id) => skills[id].choice !== skills[ids[0]].choice))) {
+      fail('skills.json', `skills.${ids[1]}.upgradeOf`, `"${orig}" has several upgrades (${ids.join(', ')}): give them the same "choice" so only one can be learned`);
+    }
+  }
+  // No loops: a skill can't (through other skills) need itself.
+  const state: Record<string, 'visiting' | 'done'> = {};
+  const visit = (id: string, path: string[]): void => {
+    if (state[id] === 'done') return;
+    if (state[id] === 'visiting') fail('skills.json', `skills.${id}.requires`, `loops back to itself (${[...path, id].join(' → ')})`);
+    state[id] = 'visiting';
+    for (const dep of Object.keys(prerequisites(skills, skills[id]))) visit(dep, [...path, id]);
+    state[id] = 'done';
+  };
+  for (const id of Object.keys(treeOf)) visit(id, []);
+}
+
 export function parseContent(skillsData: unknown, equipmentData: unknown): GameContent {
   const S = reader('skills.json');
   const root = S.obj(skillsData, '(root)');
@@ -215,6 +307,34 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       moded.push([id, r]);
       continue;
     }
+    for (const f of TREE_FIELDS) if (r[f] !== undefined && r.target === 'passive') fail('skills.json', `${p}.${f}`, "doesn't go with passives (only skill-tree skills)");
+    const skill = parseSkill(id, r, p);
+    if (r.ranks !== undefined) {
+      // Each rank lists only what changes; it is applied over the rank before and read like a whole skill.
+      let prev = r;
+      skill.higherRanks = S.arr(r.ranks, `${p}.ranks`).map((patch, i) => {
+        const rp = `${p}.ranks[${i}]`;
+        const o = S.obj(patch, rp);
+        for (const f of ['ranks', 'level', 'modes', ...TREE_FIELDS]) if (o[f] !== undefined) fail('skills.json', `${rp}.${f}`, "can't change between ranks");
+        if (!entries(o).length) fail('skills.json', rp, 'changes nothing (list what rank ' + (i + 2) + ' changes)');
+        prev = { ...prev, ...Object.fromEntries(entries(o)) };
+        return { ...parseSkill(id, prev, rp), maxRank: 1 + (r.ranks as unknown[]).length };
+      });
+      skill.maxRank = 1 + skill.higherRanks.length;
+    }
+    skill.requires = r.requires === undefined ? undefined : Object.fromEntries(entries(S.obj(r.requires, `${p}.requires`)).map(([sid, v]) => {
+      if (v !== 'max' && (typeof v !== 'number' || !Number.isInteger(v) || v < 1)) fail('skills.json', `${p}.requires.${sid}`, 'must be a rank (a whole number of 1 or more) or "max"');
+      return [sid, v as number | 'max'];
+    }));
+    skill.upgradeOf = r.upgradeOf === undefined ? undefined : S.str(r.upgradeOf, `${p}.upgradeOf`);
+    skill.choice = r.choice === undefined ? undefined : S.str(r.choice, `${p}.choice`);
+    skill.inherits = r.inherits === undefined ? undefined : S.arr(r.inherits, `${p}.inherits`).map((f, i) => S.str(f, `${p}.inherits[${i}]`));
+    skill.inheritBonus = r.inheritBonus === undefined ? undefined : Object.fromEntries(entries(S.obj(r.inheritBonus, `${p}.inheritBonus`)).map(([f, v]) => [f, S.num(v, `${p}.inheritBonus.${f}`)]));
+    if (skill.higherRanks) for (const h of skill.higherRanks) Object.assign(h, { requires: skill.requires, upgradeOf: skill.upgradeOf, choice: skill.choice, inherits: skill.inherits, inheritBonus: skill.inheritBonus });
+    skills[id] = skill;
+  }
+
+  function parseSkill(id: string, r: Record<string, unknown>, p: string): SkillDef {
     const skillTags = S.arr(r.tags ?? [], `${p}.tags`).map((t, i) => {
       const tag = S.str(t, `${p}.tags[${i}]`);
       return tags[tag] ? tag : fail('skills.json', `${p}.tags[${i}]`, `"${tag}" is not defined in "tags"`);
@@ -242,6 +362,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       rangeScale: S.optNum(r.rangeScale, `${p}.rangeScale`),
       los: r.los === undefined ? undefined : S.oneOf(r.los, `${p}.los`, LOS),
       cooldown: S.num(r.cooldown ?? 0, `${p}.cooldown`),
+      uses: S.optNum(r.uses, `${p}.uses`),
       ap: (AP_COSTS as readonly unknown[]).includes(r.ap ?? (skillTags.includes('free') ? 0 : 'end'))
         ? (r.ap ?? (skillTags.includes('free') ? 0 : 'end')) as ApCost
         : fail('skills.json', `${p}.ap`, 'must be 0, 1, 2 or "end"'),
@@ -267,6 +388,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       teleport: S.bool(r.teleport, `${p}.teleport`) || undefined,
       charge: S.bool(r.charge, `${p}.charge`) || undefined,
       level: S.num(r.level ?? 1, `${p}.level`),
+      maxRank: 1,
       basicAttack: S.optNum(r.basicAttack, `${p}.basicAttack`),
       basicAttackDamage: r.basicAttackDamage === undefined ? undefined : S.arr(r.basicAttackDamage, `${p}.basicAttackDamage`).map((v, i) => S.num(v, `${p}.basicAttackDamage[${i}]`)),
       missingHpBonus: r.missingHpBonus === undefined ? undefined : (() => {
@@ -281,7 +403,6 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       recoilIfSurvives: r.recoilIfSurvives === undefined ? undefined : part(r.recoilIfSurvives, `${p}.recoilIfSurvives`),
       modeName: r.modeName === undefined ? undefined : S.str(r.modeName, `${p}.modeName`),
       weaponRange: S.optNum(r.weaponRange, `${p}.weaponRange`),
-      basicMode: r.basicMode === undefined ? undefined : S.str(r.basicMode, `${p}.basicMode`),
       switchMode: S.bool(r.switchMode, `${p}.switchMode`) || undefined,
       toggleStatus: r.toggleStatus === undefined ? undefined : (() => {
         const st = S.str(r.toggleStatus, `${p}.toggleStatus`);
@@ -296,7 +417,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       shiftStatus: r.shiftStatus === undefined ? undefined : shiftList(r.shiftStatus, `${p}.shiftStatus`),
       spreadFire: S.optNum(r.spreadFire, `${p}.spreadFire`),
       push: S.optNum(r.push, `${p}.push`),
-      followUp: S.bool(r.followUp, `${p}.followUp`) || undefined,
+      followUp: r.followUp === undefined ? undefined : (Number.isInteger(r.followUp) && (r.followUp as number) >= 1 ? r.followUp as number : fail('skills.json', `${p}.followUp`, 'must be how many more targets to charge (1 or more)')),
       backstab: S.bool(r.backstab, `${p}.backstab`) || undefined,
       pPenPct: S.optNum(r.pPenPct, `${p}.pPenPct`),
       pierce: S.optNum(r.pierce, `${p}.pierce`),
@@ -333,8 +454,9 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.zone && skill.target !== 'ground') fail('skills.json', `${p}.zone`, 'goes with target "ground"');
     if (skill.target === 'ground' && !skill.zone && !skill.shape) fail('skills.json', `${p}.zone`, 'is required for target "ground" (or a "shape" to hit)');
     if (skill.followUp && !skill.charge) fail('skills.json', `${p}.followUp`, 'needs "charge" (the follow-up is a second charge)');
-    if ((skillTags.includes('movement') || skillTags.includes('leap')) && skill.rangeScale === undefined) fail('skills.json', `${p}.rangeScale`, 'is required for "movement" and "leap" skills');
+    if ((skillTags.includes('movement') || skillTags.includes('leap')) && skill.rangeScale === undefined && !(Array.isArray(r.inherits) && r.inherits.includes('rangeScale'))) fail('skills.json', `${p}.rangeScale`, 'is required for "movement" and "leap" skills');
     if (skillTags.includes('movement') && skillTags.includes('leap')) fail('skills.json', `${p}.tags`, 'a skill is either "movement" or "leap", not both');
+    if (skill.uses !== undefined && (skill.uses < 1 || !Number.isInteger(skill.uses))) fail('skills.json', `${p}.uses`, 'must be a whole number of 1 or more (uses per battle)');
     if (skill.cooldownWhenSpent && !skill.toggleStatus) fail('skills.json', `${p}.cooldownWhenSpent`, 'goes with "toggleStatus"');
     if (skill.cooldownAfterOff && !skill.toggleStatus) fail('skills.json', `${p}.cooldownAfterOff`, 'goes with "toggleStatus"');
     if (skill.selfStatusPerUnitHit && !statuses[skill.selfStatusPerUnitHit.status].stacking) fail('skills.json', `${p}.selfStatusPerUnitHit`, 'needs a stacking status (a stack per unit hit)');
@@ -343,7 +465,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.stealEngagement && !(skillTags as string[]).includes('engage')) fail('skills.json', `${p}.stealEngagement`, 'goes with the "engage" tag');
     if (skill.bounce && (skill.target !== 'unit' || !skill.hits)) fail('skills.json', `${p}.bounce`, 'goes with target "unit" and "hits"');
     if (skill.zone?.delayed && !skill.zone.hit) fail('skills.json', `${p}.zone.hit`, 'is required for a delayed zone (its strike)');
-    skills[id] = skill;
+    return skill;
   }
 
   for (const [id, r] of moded) {
@@ -400,6 +522,10 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       if (skills[id].target === 'passive') fail('skills.json', `skillTrees.${t.id}.skills[${j}]`, `"${id}" is a passive: list it under "passives" instead`);
     });
   }
+  checkTreeLinks(skills, skillTrees);
+  // Upgrades that use fields of the skill they replace (Blitz: Charge's range and damage). The game has no ranks yet,
+  // so they take the original's rank 1; inheritFrom gives any other rank.
+  for (const s of Object.values(skills)) if (s.inherits) for (const d of [s, ...(s.higherRanks ?? [])]) inheritFrom(d, skills[s.upgradeOf!]);
 
   const basicSkills = S.arr(root.basicSkills ?? [], 'basicSkills').map((sid, i) => {
     const id = S.str(sid, `basicSkills[${i}]`);
@@ -547,6 +673,9 @@ export function resolveWeaponSkill(s: SkillDef, weapon: WeaponDef | undefined, m
   return out;
 }
 
+/** A Melee Weapon skill (Circle Swing, Backstab, Charge) always swings a bow in its Melee mode: that mode's tag. */
+export const forcedMode = (s: SkillDef): string | undefined => (hasTag(s, 'weapon') && hasTag(s, 'melee') ? 'melee' : undefined);
+
 /** The weapon mode skill with `tag` (e.g. Circle Swing's 'melee'), if the basic attack has modes. */
 export function modeWithTag(basic: SkillDef, tag: string): SkillDef | undefined {
   const id = basic.modes?.find((m) => hasTag(CONTENT.skills[m], tag));
@@ -665,7 +794,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.spreadFire) parts.push(`Fire tiles hit spread ${tiles(s.spreadFire)} (same duration)`);
   if (s.knockback) parts.push(`Knockback ${tiles(s.knockback)}`);
   if (s.push) parts.push(`Push ${tiles(s.push)} in a direction you pick`);
-  if (s.followUp) parts.push(`Then break away for free and charge another enemy within ${tiles(s.range)} for the same`);
+  if (s.followUp) parts.push(`Then break away for free and charge ${s.followUp === 1 ? 'another enemy' : `${s.followUp} more enemies, one after another,`} within ${s.rangeScale !== undefined ? 'the same range' : tiles(s.range)} for the same`);
   if (s.backstab) parts.push('Only on an engaged enemy, from one of the 3 tiles behind it');
   if (s.bounce) parts.push(`Bounces to the nearest other enemy within ${tiles(s.bounce.range)}, ${pct(s.bounce.falloff)} less damage each bounce (${bounceScales(s.bounce.falloff).map(pct).join(', ')})`);
   if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");
@@ -694,7 +823,7 @@ export function skillEffect(s: SkillDef): string {
   return parts.length ? parts.join(', ') : s.description;
 }
 
-/** Damage share of each bounce (Flux, falloff 0.2: 0.8, 0.6, 0.4, 0.2): the full hit less `falloff` per bounce, while above 0. */
+/** Damage share of each bounce (Arcane Flux, falloff 0.2: 0.8, 0.6, 0.4, 0.2): the full hit less `falloff` per bounce, while above 0. */
 export function bounceScales(falloff: number): number[] {
   const out: number[] = [];
   for (let n = 1; 1 - falloff * n > 1e-9; n++) out.push(Math.round((1 - falloff * n) * 1000) / 1000);
@@ -719,6 +848,7 @@ export function skillStats(s: SkillDef): SkillStat[] {
   if (c.allMana) rows.push({ label: 'Mana', value: `All (min ${c.mana})` });
   else if (c.mana) rows.push({ label: 'Mana', value: String(c.mana) });
   if (c.cooldown > 0) rows.push({ label: 'Cooldown', value: `${c.cooldown} Turn${c.cooldown === 1 ? '' : 's'}` });
+  if (c.uses) rows.push({ label: 'Uses', value: `${c.uses} per Battle` });
   return rows;
 }
 
@@ -736,7 +866,7 @@ export const PALETTE = ['#3d7be0', '#36b37e', '#e0b44c', '#9b59d0', '#e07b3d', '
 export const ENEMY_COLOR = '#c0392b';
 
 export const MAX_PARTY_SIZE = 5;
-/** XP to go from `level` to the next: stats.json xpPerLevel, a x L^2 + b x L + c (80 at level 1, 3560 at level 25). */
+/** XP to go from `level` to the next: stats.json xpPerLevel, a x L^2 + b x L + c (120 at level 1, 3600 at level 25). */
 export const xpToNext = (level: number) => {
   const { a, b, c } = STAT_CONFIG.xpPerLevel;
   const L = Math.max(1, level);

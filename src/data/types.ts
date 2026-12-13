@@ -359,6 +359,8 @@ export interface SkillDef {
   los?: LosRule;
   /** Turns the skill is unavailable after use (1 = can't be used next turn; 0 = every turn). */
   cooldown: number;
+  /** Limited use: how many times a unit can use it in one battle (Heal, Emergency Heal). Leave out for no limit. */
+  uses?: number;
   /** Action points it costs (see ApCost). */
   ap: ApCost;
   /** Mana spent on use. */
@@ -388,13 +390,28 @@ export interface SkillDef {
   charge?: boolean;
   /** Skill-tree skills: the character level needed to learn it (1 = from the start). */
   level: number;
+  /** Skill-tree skills: how many ranks it has (1 + the `ranks` list in skills.json). Each rank costs a skill point. */
+  maxRank: number;
+  /** The skill at rank 2, 3, ... (index 0 = rank 2): `ranks[i]` from skills.json applied over the rank before. */
+  higherRanks?: SkillDef[];
+  /** Skill-tree skills needed first: skill id → rank (a number, or 'max'; see requiredRank in content.ts). */
+  requires?: Record<string, number | 'max'>;
+  /** The skill this upgrade replaces once learned (Double Strike II → Double Strike). Implies requiring it at any rank (rank 1). */
+  upgradeOf?: string;
+  /** Upgrades: fields taken from the skill they replace, at its rank (Blitz uses Charge's rangeScale and hits). */
+  inherits?: string[];
+  /** Upgrades: added to an inherited number (Blitz costs Charge's mana + 20). Each key must be in `inherits`. */
+  inheritBonus?: Record<string, number>;
+  /** Skills sharing a choice name exclude each other: only one of them can be learned. */
+  choice?: string;
   /** Hit with the user's weapon basic attack this many times (in place of `hits`). */
   basicAttack?: number;
   /** For `basicAttack` skills: damage multiplier for each swing in order (Double Strike: [1, 0.5]). Missing = 1. */
   basicAttackDamage?: number[];
   /**
-   * Set by Battle.skillFor on weapon attacks, not in skills.json: each swing's damage modifier, its P.Atk ratio
-   * against a 100% basic attack (Direct Shot 0.8; Double Strike [1, 0.5]). Weapon on-hit effects scale by it.
+   * Set by Battle.skillFor on weapon attacks, not in skills.json: the weapon's basic-attack ratio for each swing, its
+   * P.Atk ratio against a 100% basic attack (Direct Shot 0.8; Double Strike [1, 1], whatever its own damage). Weapon
+   * on-hit effects scale by it.
    */
   swingDamage?: number[];
   /**
@@ -414,8 +431,6 @@ export interface SkillDef {
   modeName?: string;
   /** Range as a multiple of the weapon's range (needs `range` on the weapon). */
   weaponRange?: number;
-  /** For `basicAttack` skills: use the weapon mode with this tag (e.g. 'melee') instead of the current mode. */
-  basicMode?: string;
   /** Cycles the user's weapon to its next mode. */
   switchMode?: boolean;
   /** Switch this status on (paying the skill's mana) or, if it's on, off again (free). */
@@ -430,7 +445,7 @@ export interface SkillDef {
   stealthVision?: number;
   /** Engage skills: may target a unit engaged with someone else, taking over that engagement (Engage). */
   stealEngagement?: boolean;
-  /** After the hit, jump to the nearest other enemy within `range` of the last unit hit; each jump does `falloff` less of the full damage, stopping before one that would do none (Flux). */
+  /** After the hit, jump to the nearest other enemy within `range` of the last unit hit; each jump does `falloff` less of the full damage, stopping before one that would do none (Arcane Flux). */
   bounce?: { range: number; falloff: number };
   /** Passives: extra Movement while Stealthed (Scout). */
   stealthMovement?: number;
@@ -458,8 +473,8 @@ export interface SkillDef {
   spreadFire?: number;
   /** After hitting the target, push it this many tiles in a direction the user picks (Sonic Boom). */
   push?: number;
-  /** After the first strike, break away for free and charge a second target within `range` of where you landed (Blitz). */
-  followUp?: boolean;
+  /** After the first strike, break away for free and charge this many more targets, one after another, each within range of where you landed (Blitz). */
+  followUp?: number;
   /** Only on an engaged target (engaged with someone else), from one of the 3 tiles behind it (Backstab). */
   backstab?: boolean;
   /** Extra Physical Penetration % on this skill's hits, combined multiplicatively with the user's own. */
