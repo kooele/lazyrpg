@@ -26,7 +26,7 @@
     "rankWeights": { "S": 1, "A": 7, "B": 20, "C": 60, "D": 40 },
     "pay": [0.75, 1.35],
     "travel": {
-      "_comment": "Each day of a quest's journey, the first included, adds gold and renown; each day beyond the first also adds goldShare of its usual-pay gold (before the pay roll's luck, times it) and renownShare of its renown. Members also get a day of training XP per day of the journey (see xp). Places are a fixed number of days away (board.ts PLACES).",
+      "_comment": "Each day of a quest's journey adds gold and renown, and goldShare of its usual-pay gold (before the pay roll's luck, times it) and renownShare of its renown. Quests inside the city (0 days: the slums and the sewers) get none. Members also get a day of training XP per day of the journey, at least one (see xp). Places are a fixed number of days away (board.ts PLACES, from src/data/region.ts).",
       "goldShare": 0.1,
       "gold": 10,
       "renownShare": 0.1,
@@ -92,7 +92,7 @@
   },
   "quests": {
     "_comment": "Per quest rank: skulls (the range of danger its quests are posted at; above 10 is still shown as 10), stages (the party levels the rank is for, used for promotion trials and Quick Battle), and days. A quest rolls its skulls in its rank's range, then an enemy type and a level of that type whose usual group (enemies.json group) is about that dangerous, then its group size: 75% to 133% of the usual group, whatever fits the skulls. Its gold and renown come from its strength (see strength). Encounter size comes from the quest alone, never from the party that takes it.",
-    "D": { "stages": [1, 5], "skulls": [0.5, 3], "days": [1, 2] },
+    "D": { "stages": [1, 5], "skulls": [0.5, 3], "days": [0, 2] },
     "C": { "stages": [6, 10], "skulls": [2.5, 5.5], "days": [1, 3] },
     "B": { "stages": [11, 15], "skulls": [5, 8], "days": [2, 3] },
     "A": { "stages": [16, 20], "skulls": [7.5, 10], "days": [2, 4] },

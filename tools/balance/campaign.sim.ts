@@ -43,7 +43,7 @@ test('campaign', () => {
         const start = (n * 7 * CHOICES) % list.length;
         const q = nearestForLevel(Array.from({ length: CHOICES }, (_, k) => list[(start + k) % list.length]), level, (x) => x.skulls);
         renown[rank] += q.renown;
-        xp += trainingXp(level) * q.days + pool(q.skulls) / Math.sqrt(referenceSize(level));
+        xp += trainingXp(level) * Math.max(1, q.days) + pool(q.skulls) / Math.sqrt(referenceSize(level));
         while (xp >= xpToNext(level) && level < 25) {
           xp -= xpToNext(level);
           level++;

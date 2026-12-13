@@ -230,8 +230,8 @@ describe('ranks and the leaderboard', () => {
     const reward = units * (questStrength(q(8, 5)) / units) ** t.rewardExponent;
     expect(fairReward(q(8, 5))).toBeCloseTo(reward * t.goldPerReward);
     const base = reward * t.renownPerReward;
-    const tr = GUILD.board.travel; // a 1-day journey still gets one day's flat travel renown
-    const day1 = (r: number) => Math.round(r + tr.renown);
+    const tr = GUILD.board.travel; // a 1-day journey gets one day's travel renown (its share and the flat renown)
+    const day1 = (r: number) => Math.round(r * (1 + tr.renownShare) + tr.renown);
     expect(questRenown(q(8, 5))).toBe(day1(base));
     expect(questRenown(q(8, 5), 0.75)).toBe(day1(base * (1 + t.renownPayFactor * (1 - 0.75)))); // poor pay: more renown
     expect(questRenown(q(8, 5), 1.35)).toBe(day1(base * (1 + t.renownPayFactor * (1 - 1.35)))); // generous pay: less
@@ -444,7 +444,7 @@ describe('ranks and the leaderboard', () => {
     expect(dangerRating({ stage: 8, count: 6 })).toBeGreaterThanOrEqual(dangerRating({ stage: 8, count: 3 }));
   });
 
-  it('journeys: places are fixed distances; each day of the journey pays 10 gold, 1 renown and a day of training XP, each day past the first 10% gold and renown too', () => {
+  it('journeys: places are fixed distances; each day of the journey pays 10 gold, 1 renown, 10% gold and renown and a day of training XP; none in the city', () => {
     const t = GUILD.board.travel;
     for (const r of ['D', 'C', 'B', 'A', 'S'] as const) {
       for (let i = 0; i < 30; i++) {
@@ -457,12 +457,16 @@ describe('ranks and the leaderboard', () => {
     }
     const base = { stage: 8, count: 5, foes: ['bandit'] };
     const gold = fairReward(base);
-    expect(questReward({ ...base, days: 1 })).toBe(Math.max(5, Math.round((gold + t.gold) / 5) * 5));
-    expect(questReward({ ...base, days: 3 })).toBe(Math.max(5, Math.round((gold * (1 + 2 * t.goldShare) + 3 * t.gold) / 5) * 5));
+    expect(questReward({ ...base, days: 0 })).toBe(Math.max(5, Math.round(gold / 5) * 5));
+    expect(questReward({ ...base, days: 1 })).toBe(Math.max(5, Math.round((gold * (1 + t.goldShare) + t.gold) / 5) * 5));
+    expect(questReward({ ...base, days: 3 })).toBe(Math.max(5, Math.round((gold * (1 + 3 * t.goldShare) + 3 * t.gold) / 5) * 5));
     const renown = questRewardBase(base) * GUILD.strength.renownPerReward;
-    expect(questRenown({ ...base, days: 3 })).toBe(Math.round(renown * (1 + 2 * t.renownShare) + 3 * t.renown));
+    expect(questRenown({ ...base, days: 0 })).toBe(Math.round(renown));
+    expect(questRenown({ ...base, days: 3 })).toBe(Math.round(renown * (1 + 3 * t.renownShare) + 3 * t.renown));
     const pool = questXpPool(base);
     expect(questXpShares({ ...base, days: 3 }, [{ level: 8 }])).toEqual([Math.round(trainingXp(8) * 3 + pool)]);
+    // A quest in the city still takes the day: one day's training XP.
+    expect(questXpShares({ ...base, days: 0 }, [{ level: 8 }])).toEqual([Math.round(trainingXp(8) + pool)]);
   });
 
   it('newcomers: some fresh recruits, the rest at levels following the starting rank spread, tilting up over the years', () => {

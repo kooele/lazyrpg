@@ -139,8 +139,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Wait 1 Hour: pass time where you are.\n• Make Camp: end the day on the road. Those travelling sleep there for free; members at home live the day as usual.\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
     + `Back at the city gate, those who went can go for drinks. The party can set out again as soon as it's back. On the road, Manage Party still sets schedules, food and lodging; the lineup and the travellers' gear wait.`);
   add('Quests', 'Journeys',
-    `Every quest site is a set number of days away there and back, and the card says how long the journey is. Longer journeys pay more gold and renown.\n\n`
-    + `Each member also gets a day of training XP for every day of the journey. Food is still paid on the road, and contract members' wages go on.`);
+    `Every quest site is a set number of days away there and back, and the card says how long the journey is. Longer journeys pay more gold and renown: +10% and 10 gold for a 1-day journey, +30% and 30 gold for 3 days.\n\n`
+    + `Quests in the city (the slums and the sewers, D rank only) have no journey and no travel bonus.\n\n`
+    + `Each member also gets a day of training XP for every day of the journey (at least one). Food is still paid on the road, and contract members' wages go on.`);
   add('Quests', 'Quest Board',
     `The Quest Board is shared with every rival party, and they take quests from it every day, the best deals first. In a slow week the rivals may take every quest at your rank.\n\n`
     + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);

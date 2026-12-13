@@ -1,5 +1,6 @@
 // The Grey Coast: the regional map around Arch City (public/art/region/region.webp, 1536x1024), its places and roads.
 // Pure data and graph helpers (no Phaser, no game state). Positions are in the map image's pixels.
+import type { QuestType } from './types';
 
 export const REGION_MAP_W = 1536;
 export const REGION_MAP_H = 1024;
@@ -24,6 +25,14 @@ export interface RegionNode {
   about?: string;
   /** Where its name goes beside its pin on the map (default: below). */
   label?: 'left' | 'right' | 'above';
+  /** A shorter name for its label on the map (missing: its name). */
+  mapName?: string;
+  /** A quest site inside Arch City: a 0-day quest (no journey, so no travel bonus). */
+  inCity?: boolean;
+  /** Only quests whose main foe is one of these enemy types (enemies.json ids) are posted here (missing: any). */
+  foes?: readonly string[];
+  /** Only quests of these types are posted here (missing: any). */
+  types?: readonly QuestType[];
 }
 
 export interface RegionEdge {
@@ -31,6 +40,8 @@ export interface RegionEdge {
   b: string;
   /** A sea passage, `hours` long (land edges take their length / LAND_PX_PER_HOUR). */
   sea?: number;
+  /** Through the city's streets, `hours` long. */
+  streets?: number;
 }
 
 export const CITY_NODE = 'city';
@@ -40,7 +51,7 @@ const N = (id: string, name: string, x: number, y: number, kind: RegionNodeKind,
 });
 
 export const REGION_NODES: readonly RegionNode[] = [
-  N(CITY_NODE, 'Arch City', 958, 318, 'city', 'The Commonwealth\'s great trade port on the Grey.'),
+  N(CITY_NODE, 'Arch City', 958, 318, 'city', 'The Commonwealth\'s great trade port on the Grey.', 'above'),
   N('roads', "Corin's Roads", 1110, 330, 'sea', 'The anchorage behind Corin\'s Head, where the pilots wait.'),
   N('bastion', 'Bastion', 822, 780, 'fort', 'The fortress holding the only pass through the Ashen Spine.'),
   // Junctions (forks in the road; nothing to see).
@@ -49,7 +60,16 @@ export const REGION_NODES: readonly RegionNode[] = [
   N('s1', 'the South Road fork', 948, 420, 'junction'),
   N('se1', 'the Cliff Road fork', 1005, 370, 'junction'),
   N('e1', 'the Coast Track fork', 1050, 490, 'junction'),
-  // Quest sites. One day there and back.
+  // Quest sites in the city: no journey (0 days). Low-level bandits in the slums; rats and slimes in the sewers.
+  {
+    ...N('slums', 'the Arch City Slums', 934, 346, 'site', 'Shanties outside the outer wall, where bandits hide among the poor.', 'left'),
+    mapName: 'Slums', inCity: true, foes: ['bandit'], types: ['subjugation', 'explore', 'assault'],
+  },
+  {
+    ...N('sewers', 'the Arch City Sewers', 984, 346, 'site', 'The tunnels under the streets, full of rats and worse.', 'right'),
+    mapName: 'Sewers', inCity: true, foes: ['rat', 'slime'], types: ['subjugation', 'explore', 'assault'],
+  },
+  // One day there and back.
   N('saltings', 'the Saltings', 978, 252, 'site', 'Tidal flats and salt pans north of the harbour.', 'right'),
   N('northToll', 'the North Toll', 938, 252, 'site', 'The toll house on the Coast Road north.', 'above'),
   N('kestrelFord', 'Kestrel Ford', 890, 302, 'site', 'The old ford on the Grey, upriver of the city.', 'left'),
@@ -77,6 +97,8 @@ export const REGION_NODES: readonly RegionNode[] = [
 ];
 
 export const REGION_EDGES: readonly RegionEdge[] = [
+  { a: CITY_NODE, b: 'slums', streets: 1 },
+  { a: CITY_NODE, b: 'sewers', streets: 1 },
   { a: CITY_NODE, b: 'saltings' },
   { a: CITY_NODE, b: 'northToll' },
   { a: 'northToll', b: 'lanternHill' },
@@ -127,6 +149,7 @@ export const isRegionNode = (id: unknown): id is string => typeof id === 'string
 /** Hours to travel an edge. */
 export function edgeHours(e: RegionEdge): number {
   if (e.sea !== undefined) return e.sea;
+  if (e.streets !== undefined) return e.streets;
   const a = regionNode(e.a);
   const b = regionNode(e.b);
   return Math.hypot(a.x - b.x, a.y - b.y) / LAND_PX_PER_HOUR;
@@ -185,8 +208,10 @@ export const hoursFromCity = (id: string) => FROM_CITY.get(id) ?? Infinity;
 /**
  * Days a quest at a place takes, travelling the quickest route at the usual pace: setting out at dawn, walking until
  * dusk each day, fighting on arrival (BATTLE_HOURS, starting before dusk, else at the next dawn), and walking home.
+ * Sites inside the city are 0 days: there's no journey.
  */
 export function tripDays(id: string): number {
+  if (regionNode(id).inCity) return 0;
   const h = hoursFromCity(id);
   let day = 1;
   let hour = DAWN;
@@ -221,7 +246,7 @@ export const QUEST_SITES: readonly RegionNode[] = REGION_NODES.filter((n) => n.k
  * quest's title: "... at the Old Sewers").
  */
 export const OLD_PLACE_NAMES: Readonly<Record<string, string>> = {
-  'the Old Sewers': 'saltings', 'Mill Road': 'millbrook', 'Briar Farm': 'holm', 'the North Gate': 'northToll', 'Kestrel Ford': 'kestrelFord',
+  'the Old Sewers': 'sewers', 'Mill Road': 'millbrook', 'Briar Farm': 'holm', 'the North Gate': 'northToll', 'Kestrel Ford': 'kestrelFord',
   'the Eastern Woods': 'cuttersCove', 'Hollow Creek': 'hollowCreek', Thornfield: 'thornfield', 'Lantern Hill': 'lanternHill',
   'the Ruined Chapel': 'saintAvel', "Gallow's Pass": 'gallowsGap', 'the Salt Marsh': 'blackHolms', 'the Quarry': 'redstoneQuarry',
   'the Old Watchtower': 'towerSeven', 'Greywater Bridge': 'greywaterBridge', 'Ashford Mine': 'ashfordMine', 'the Sunken Road': 'fallowCross',

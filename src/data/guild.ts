@@ -411,7 +411,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     quests[r] = {
       stages: range(t.stages, `quests.${r}.stages`, 1),
       skulls: range(t.skulls, `quests.${r}.skulls`, 0.5),
-      days: range(t.days, `quests.${r}.days`, 1),
+      days: range(t.days, `quests.${r}.days`, 0),
     };
   }
   const c = obj(d.contract, 'contract');

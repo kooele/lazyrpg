@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CITY_NODE, DAWN, DUSK, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeHours, hoursFromCity, regionNode, siteFromTitle, tripDays } from '../src/data/region';
 import type { GameState } from '../src/data/types';
-import { PLACES } from '../src/game/board';
+import { PLACES, makeQuest } from '../src/game/board';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -37,8 +37,31 @@ describe('the regional map', () => {
     }
   });
 
+  it('the slums and the sewers are 0-day quests in the city, for D rank: bandits, and rats and slimes', () => {
+    expect(tripDays('slums')).toBe(0);
+    expect(tripDays('sewers')).toBe(0);
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) {
+      const q = makeQuest('D', 1, makeRng(i));
+      if (q.days !== 0) continue;
+      seen.add(q.place!);
+      expect(q.type).not.toBe('collect');
+      expect(q.type).not.toBe('defense');
+      expect(q.place === 'slums' ? ['bandit'] : ['rat', 'slime']).toContain(q.foes![0]);
+      expect(q.title).toContain(regionNode(q.place!).name);
+    }
+    expect([...seen].sort()).toEqual(['sewers', 'slums']);
+    // Other ranks never post them.
+    for (let i = 0; i < 100; i++) expect(makeQuest('C', 1, makeRng(i)).days).toBeGreaterThan(0);
+    // A quick trip: an hour through the streets each way and the battle, back the same day.
+    const s = withQuest('sewers');
+    setOut(s);
+    expect(travelToward(s, 'sewers').hours).toBe(1);
+    expect(attackBlock(s)).toBeNull();
+  });
+
   it('older quests find their place from their title', () => {
-    expect(siteFromTitle('Goblin Raid at the Old Sewers')).toBe('saltings');
+    expect(siteFromTitle('Goblin Raid at the Old Sewers')).toBe('sewers');
     expect(siteFromTitle('Wolves at Thornfield')).toBe('thornfield');
     expect(siteFromTitle("Bandits at Saint Avel's Chapel")).toBe('saintAvel');
     expect(siteFromTitle('Survey the High Moor')).toBe('merrow');

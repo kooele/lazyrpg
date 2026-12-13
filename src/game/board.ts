@@ -10,14 +10,19 @@ import { collectNeeded, itemsName } from './objective';
 import { randInt } from './people';
 import { questFighters, questThreat, skullsOfThreat, strengthOfPower, threatOfSkulls, type QuestLike } from './power';
 
-/** Where quests are (the regional map's quest sites), and how many days a quest there takes (there and back, including the fight). */
-export const PLACES: readonly { id: string; name: string; days: number }[] = QUEST_SITES.map((n) => ({ id: n.id, name: n.name, days: tripDays(n.id) }));
+/**
+ * Where quests are (the regional map's quest sites), how many days a quest there takes (there and back, including the
+ * fight; 0 inside the city), and which main foes and quest types it takes (missing: any).
+ */
+export const PLACES: readonly { id: string; name: string; days: number; foes?: readonly string[]; types?: readonly QuestType[] }[] = QUEST_SITES.map((n) => ({
+  id: n.id, name: n.name, days: tripDays(n.id), ...(n.foes ? { foes: n.foes } : {}), ...(n.types ? { types: n.types } : {}),
+}));
 
 const TRAVEL = GUILD.board.travel;
-/** Days of a quest's journey, the first included (what the flat travel bonus pays for). */
-const journeyDays = (q: { days?: number }) => Math.max(1, q.days ?? 1);
-/** Days of a quest's journey beyond the first (what the percentage travel bonus pays for). */
-const extraDays = (q: { days?: number }) => journeyDays(q) - 1;
+/** Days of a quest's journey (what the flat travel bonus pays for): 0 for a quest inside the city. */
+const journeyDays = (q: { days?: number }) => Math.max(0, q.days ?? 1);
+/** Days of the journey the percentage travel bonus pays for: counted from 0, so every day of it (none in the city). */
+const extraDays = (q: { days?: number }) => journeyDays(q);
 
 /** Quest rank whose stages contain `stage` (the lowest below them, the highest past them). */
 export function rankForStage(stage: number): Rank {
@@ -85,7 +90,7 @@ export const fairReward = (q: QuestLike) => questRewardBase(q) * S.goldPerReward
 /**
  * Renown for completing a quest: its reward base x renownPerReward, then x (1 + renownPayFactor x (1 - pay)), so a
  * quest that pays below the usual rate earns more renown and one that pays above it earns less, then the travel bonus
- * (board.travel): renownShare for each day beyond the first, plus a flat renown for each day of the journey. `pay` is the quest's pay roll (1 = usual).
+ * (board.travel): renownShare and a flat renown for each day of the journey (none for a quest in the city). `pay` is the quest's pay roll (1 = usual).
  */
 export function questRenown(q: QuestLike & { days?: number }, pay = 1): number {
   const base = questRewardBase(q) * S.renownPerReward * Math.max(0, 1 + S.renownPayFactor * (1 - pay));
@@ -133,8 +138,8 @@ export function payRatio(q: Quest): number {
 }
 
 /**
- * A quest's reward: its usual gold x the pay roll, plus the travel bonus (board.travel): goldShare for each day beyond
- * the first, plus a flat gold for each day of the journey.
+ * A quest's reward: its usual gold x the pay roll, plus the travel bonus (board.travel): goldShare and a flat gold for
+ * each day of the journey (none for a quest in the city).
  */
 export function questReward(q: QuestLike & { days?: number }, pay = 1): number {
   return round5(fairReward(q) * pay * (1 + TRAVEL.goldShare * extraDays(q)) + TRAVEL.gold * journeyDays(q));
@@ -264,10 +269,13 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const { stage, foes } = rolled;
   const count = Math.max(0.5, Math.round(rolled.count * T.enemyScale[type] * 20) / 20);
   const pay = promotion ? 1 : roll(GUILD.board.pay, rng);
-  // The journey: a place whose distance is within the rank's days (the nearest distance if none is).
-  const dayRoll = randInt(tier.days[0], tier.days[1], rng);
-  const near = Math.min(...PLACES.map((p) => Math.abs(p.days - dayRoll)));
-  const places = PLACES.filter((p) => Math.abs(p.days - dayRoll) === near);
+  // The journey: a place that takes the quest (its main foe and type), whose distance is within the rank's days (the
+  // nearest distance if none is). A roll of 0 days with no city site for these foes rolls again among the rest.
+  const fits = PLACES.filter((p) => (!p.foes || p.foes.includes(foes[0])) && (!p.types || p.types.includes(type)));
+  let dayRoll = randInt(tier.days[0], tier.days[1], rng);
+  if (dayRoll === 0 && !fits.some((p) => p.days === 0)) dayRoll = randInt(1, Math.max(1, tier.days[1]), rng);
+  const near = Math.min(...fits.map((p) => Math.abs(p.days - dayRoll)));
+  const places = fits.filter((p) => Math.abs(p.days - dayRoll) === near);
   const { id: placeId, name: place, days } = places[Math.floor(rng() * places.length)];
   const resources = Object.values(GUILD.questTypes.collect.resources);
   const picked = resources[Math.floor(rng() * resources.length)];

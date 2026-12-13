@@ -320,9 +320,9 @@ function validateQuest(raw: unknown, path: string): Quest {
     stage: int(o.stage, `${path}.stage`, 1, 99),
     reward: int(o.reward, `${path}.reward`),
     renown: num(o.renown, `${path}.renown`),
-    days: int(o.days, `${path}.days`, 1, 60),
+    days: int(o.days, `${path}.days`, 0, 60),
     // Its quest site; older saves only name it in the title (or a place that has since moved: any site as far away).
-    place: isRegionNode(o.place) && regionNode(o.place).kind === 'site' ? o.place : questSiteFor(str(o.title, `${path}.title`), int(o.days, `${path}.days`, 1, 60)),
+    place: isRegionNode(o.place) && regionNode(o.place).kind === 'site' ? o.place : questSiteFor(str(o.title, `${path}.title`), int(o.days, `${path}.days`, 0, 60)),
     expires: int(o.expires, `${path}.expires`),
     description: typeof o.description === 'string' ? o.description : '',
     type: oneOf(o.type, QUEST_TYPES, `${path}.type`),

@@ -273,7 +273,7 @@ export class GuildScene extends Phaser.Scene {
       'Foes: Unknown'));
     const left = q.expires - state.day;
     const expiry = q.promotion ? 'Open' : left <= 0 ? 'Today' : `${left} Day${left === 1 ? '' : 's'}`;
-    c.add(text(this, 10, 74, `Journey: ${q.days} Day${q.days === 1 ? '' : 's'} · Expiry: ${expiry}`, { fontSize: '12px', color: COLORS.dim }));
+    c.add(text(this, 10, 74, `Journey: ${q.days ? `${q.days} Day${q.days === 1 ? '' : 's'}` : 'In the City'} · Expiry: ${expiry}`, { fontSize: '12px', color: COLORS.dim }));
     c.add(text(this, 10, 98, `${incomeFor(state, q.reward)} Gold`, { fontSize: '17px', color: COLORS.gold }));
     const pay = payRating(q);
     if (pay !== 'fair') c.add(text(this, 100, 104, pay === 'generous' ? 'Generous Pay' : 'Poor Pay', { fontSize: '12px', color: pay === 'generous' ? COLORS.good : COLORS.bad }));

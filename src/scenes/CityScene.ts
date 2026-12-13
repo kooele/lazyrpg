@@ -153,7 +153,7 @@ export class CityScene extends Phaser.Scene {
       const q = state.quest;
       rankBadge(this, RX + 12, 106, q.rank, 24);
       text(this, RX + 44, 106, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
-      text(this, RX + 12, 150, `${incomeFor(state, q.reward)} Gold · ${q.days} Day${q.days > 1 ? 's' : ''} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
+      text(this, RX + 12, 150, `${incomeFor(state, q.reward)} Gold · ${q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City'} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
       text(this, RX + 12, 170, `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
       const block = departBlock(state);
       button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {

@@ -38,7 +38,7 @@ function campaign(size: number, seed: number, trace?: string[]): Promo[] {
     const before = level;
     while (level < MAX_LEVEL && xp >= xpToNext(level)) { xp -= xpToNext(level); level++; }
     renown += q.renown;
-    day += q.days;
+    day += Math.max(1, q.days);
     n++;
     trace?.push(`#${String(n).padStart(3)} ${promotion ? `${up} promo` : `${rank}      `} day ${String(day).padStart(3)}  +${String(gain).padStart(4)} XP  L${String(before).padStart(2)}→L${String(level).padStart(2)}  +${String(q.renown).padStart(3)} renown = ${renown}`);
     if (promotion) {

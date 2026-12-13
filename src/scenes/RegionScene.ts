@@ -206,14 +206,14 @@ export class RegionScene extends Phaser.Scene {
     const dot = this.add.circle(x, y, r, fill, 0.95).setStrokeStyle(picked ? 3 : 2, picked ? 0xffffff : 0x0e1018).setDepth(3);
     const side = n.label ?? 'below';
     const [lx, ly, ox, oy] = side === 'left' ? [x - r - 3, y, 1, 0.5] : side === 'right' ? [x + r + 3, y, 0, 0.5] : side === 'above' ? [x, y - r - 2, 0.5, 1] : [x, y + r + 2, 0.5, 0];
-    const name = text(this, lx, ly, cap(n.name), {
+    const name = text(this, lx, ly, cap(n.mapName ?? n.name), {
       fontSize: n.kind === 'site' ? '10px' : '12px', color: quest ? '#ffd0d0' : MAP_TEXT, backgroundColor: '#00000080', padding: { x: 3, y: 1 },
     }).setOrigin(ox, oy).setDepth(3);
     if (!quest && !picked && n.kind === 'site') name.setAlpha(0.8);
     dot.setInteractive({ useHandCursor: true });
     dot.on('pointerover', () => {
       dot.setScale(1.3);
-      const days = n.kind === 'site' ? ` (${tripDays(n.id)}-Day Quests)` : '';
+      const days = n.kind !== 'site' ? '' : n.inCity ? ' (In-City Quests)' : ` (${tripDays(n.id)}-Day Quests)`;
       this.tip.setText(`${cap(n.name)}${days}${n.about ? `: ${n.about}` : ''}`);
     });
     dot.on('pointerout', () => {
