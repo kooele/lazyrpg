@@ -7,7 +7,7 @@ import {
   type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty,
 } from '../data/types';
 import gameVersion from '../../version.json';
-import { bodyStats } from './character';
+import { bodyStats, tidyTreeSkills } from './character';
 import { edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
 import { PLACES } from './board';
 import { tidyLineup } from './city';
@@ -203,15 +203,26 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
     }
   }
   if (new Set(skills).size !== skills.length) bad(`${path}.skillIds`, 'contains duplicates');
-  // Skills that now need a higher level (level requirements change between versions) are unlearned, refunding the point.
+  // Ranks above 1 of learned tree skills.
+  const ranks: Record<string, number> = {};
+  if (r.skillRanks !== undefined) {
+    for (const [sid, v] of Object.entries(obj(r.skillRanks, `${path}.skillRanks`))) {
+      if (!skills.includes(sid)) bad(`${path}.skillRanks.${sid}`, 'is a rank of a skill not in skillIds');
+      ranks[sid] = int(v, `${path}.skillRanks.${sid}`, 1, 99);
+    }
+  }
+  // Ranks a skill no longer has (ranks change between versions) are refunded.
+  for (const sid of Object.keys(ranks)) ranks[sid] = Math.min(ranks[sid], SKILLS[sid].maxRank);
+  // Skills that now need a higher level (level requirements change between versions) are unlearned, refunding the points.
   skills.splice(0, skills.length, ...skills.filter((s) => SKILLS[s as string].level <= (level as number)));
+  const treeSpent = () => skills.reduce((n: number, s) => n + (ranks[s as string] ?? 1), 0);
   const points = skillPointsForLevel(level as number);
   const body = r.body === undefined ? undefined : validateBody(r.body, `${path}.body`);
   const bodySpent = Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0);
-  const spent = skills.length + passives.length + bodySpent;
+  const spent = treeSpent() + passives.length + bodySpent;
   // More than a level ever gave: not a save this game wrote.
   const uncapped = (level as number) + 1;
-  if (spent > uncapped) bad(`${path}.skillIds`, `${skills.length} skills + ${passives.length} passives + ${bodySpent} Body investments use ${spent} skill points, but level ${level} has ${points}`);
+  if (spent > uncapped) bad(`${path}.skillIds`, `${treeSpent()} skill ranks + ${passives.length} passives + ${bodySpent} Body investments use ${spent} skill points, but level ${level} has ${points}`);
   // Over the skill point cap (if skill points per level change): Body investments go back first, last stat first, then
   // tree skills and passives, last learned first.
   let over = spent - points;
@@ -222,8 +233,14 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
     if (!body![k]) delete body![k];
     over -= back;
   }
-  if (over > 0) skills.splice(Math.max(0, skills.length - over));
-  over = skills.length + passives.length + Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0) - points;
+  // Tree skills give back their last ranks first, last learned first.
+  while (over > 0 && skills.length) {
+    const last = skills[skills.length - 1] as string;
+    if ((ranks[last] ?? 1) > 1) ranks[last]--;
+    else skills.pop();
+    over--;
+  }
+  over = treeSpent() + passives.length + Object.values(body ?? {}).reduce((a, n) => a + (n ?? 0), 0) - points;
   if (over > 0) passives.splice(Math.max(0, passives.length - over));
   // Body ranks above the level's cap (if the cap changes) are refunded.
   for (const k of Object.keys(body ?? {}) as StatKey[]) body![k] = Math.min(body![k]!, maxBodyRank(level as number));
@@ -242,6 +259,10 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
     skillIds: [...(skills as string[])],
     appearance: { color: (a.color as string).toLowerCase(), look },
   };
+  const kept = Object.fromEntries(Object.entries(ranks).filter(([sid, n]) => skills.includes(sid) && n > 1));
+  if (Object.keys(kept).length) out.skillRanks = kept;
+  // Prerequisites and pick-one choices (they can change between versions): what breaks them is unlearned.
+  tidyTreeSkills(out);
   if (body && Object.keys(body).length) out.body = body;
   if (passives.length) out.passiveIds = passives;
   if (r.ownGear !== undefined) {

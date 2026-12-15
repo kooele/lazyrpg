@@ -210,8 +210,18 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `A day of Training gives ${trainingXp(1)} XP at level 1, ${trainingXp(10)} at level 10 and ${trainingXp(20)} at level 20.\n\n`
     + `Members who come back from a quest get a day's training XP too, plus a day for every day of the journey.`);
   add('Experience', 'Skill Points',
-    `Adventurers have 2 skill points at level 1 and gain 1 a level up to level 25 (26 in all). Each point learns a skill-tree skill or a passive, or goes into the Body tab.\n\n`
-    + `Points can be moved freely in Skills (Manage Party).`);
+    `Adventurers have 2 skill points at level 1 and gain 1 a level up to level 25 (26 in all). Each point learns a skill-tree skill or one more rank of it, or a passive, or goes into the Body tab.\n\n`
+    + `Points can be moved freely in Skills (Manage Party): ${touch ? 'tap a skill, then Learn or Unlearn' : 'click a skill to learn it (or its next rank), right-click to unlearn'}.`);
+  add('Experience', 'Skill Trees',
+    `The Mage and Warrior trees are split into subclasses, and anyone can learn from any of them. Each skill unlocks at the level of its row, and an upgrade also needs its original skill.\n\n`
+    + `A skill another learned skill needs can't be unlearned until that one is.`);
+  add('Experience', 'Skill Ranks',
+    `Many tree skills have ranks, shown by the diamonds under them. Each rank costs a skill point and makes the skill stronger: more damage or healing, less mana, a shorter cooldown. ${Hover} a skill to see what its next rank adds.`);
+  add('Experience', 'Upgrades',
+    `An upgrade (↑) is learned on top of its original skill and replaces it: it takes the original's place on the skill bar, and the original's points stay spent.\n\n`
+    + `Some upgrades take numbers from the original's rank: Blitz has Charge's reach and number of hits, and costs Charge's mana + 20.`);
+  add('Experience', 'Skill Choices',
+    `Some upgrades are a choice, joined by "Or" on the tree: Blitz or Heroic Leap, Quick Cleanse or Deep Cleanse. Learning one locks the other until you unlearn it.`);
   add('Experience', 'Body',
     `A skill point in the Body tab raises a stat by twice its base growth per level (talent doesn't change it).\n\n`
     + `Each Body stat takes at most a third of the adventurer's level in points (rounded up).`);

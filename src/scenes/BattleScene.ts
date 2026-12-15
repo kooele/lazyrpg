@@ -350,7 +350,7 @@ export class BattleScene extends Phaser.Scene {
     const b = this.battle;
     // Cooldowns as the battle sees them: a Quick Cast that's on can still be cancelled.
     if (!b.canUseSkill(u, id) || !b.isReady(u, id)) return false;
-    const s = SKILLS[id];
+    const s = b.def(u, id);
     if (!this.plan || s.switchMode || s.toggleStatus) return true;
     if (s.target === 'move') return false;
     const cost = b.apCost(u, s);
@@ -1179,9 +1179,9 @@ export class BattleScene extends Phaser.Scene {
         const icon = skillIconImage(this, x + SLOT_W / 2, y + 31, 30, id!, weaponOf(u.character)?.id, usable ? COLORS.text : COLORS.faint);
         if (icon) {
           B.add(icon);
-          if (left !== undefined) B.add(text(this, x + SLOT_W - 3, y + 44, `${left}/${SKILLS[id!].uses}`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold, fontStyle: 'bold' }).setOrigin(1, 0.5));
+          if (left !== undefined) B.add(text(this, x + SLOT_W - 3, y + 44, `${left}/${b.def(u!, id!).uses}`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold, fontStyle: 'bold' }).setOrigin(1, 0.5));
         } else {
-          if (left !== undefined) B.add(text(this, x + SLOT_W / 2, y + 14, `${left}/${SKILLS[id!].uses} Left`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
+          if (left !== undefined) B.add(text(this, x + SLOT_W / 2, y + 14, `${left}/${b.def(u!, id!).uses} Left`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
           B.add(text(this, x + SLOT_W / 2, left !== undefined ? y + 36 : y + 30, s.name, {
             fontSize: '11px', color: usable ? COLORS.text : COLORS.faint, align: 'center', wordWrap: { width: SLOT_W - 6 },
           }).setOrigin(0.5));
@@ -1207,7 +1207,7 @@ export class BattleScene extends Phaser.Scene {
         if (this.barDrag?.dragging || !s || !u) return;
         this.showSkillInfo(u, id!);
         if (this.mode === 'select' && usable) {
-          this.previewAction = SKILLS[id!];
+          this.previewAction = this.battle.def(u, id!);
           this.drawOverlay();
         }
       });
@@ -1229,7 +1229,7 @@ export class BattleScene extends Phaser.Scene {
   private showSkillInfo(u: Unit, id: string): void {
     const b = this.battle;
     const s = b.skillFor(u, SKILLS[id]);
-    const raw = SKILLS[id];
+    const raw = b.def(u, id);
     const cd = u.cooldowns[id] ?? 0;
     const interactive = (this.mode === 'select' || this.mode === 'target') && b.phase === 'player';
     const usable = interactive && this.canPick(u, id);
@@ -1524,7 +1524,7 @@ export class BattleScene extends Phaser.Scene {
   private selectAction(id: string): void {
     const u = this.selected;
     if (!u || (this.mode !== 'select' && this.mode !== 'target') || !this.canPick(u, id)) return;
-    this.action = SKILLS[id];
+    this.action = this.battle.def(u, id);
     this.pending = null;
     this.previewAction = null;
     this.threat = null;
@@ -2124,7 +2124,7 @@ export class BattleScene extends Phaser.Scene {
 
   private async enemyUse(u: Unit, id: string, target: Point): Promise<void> {
     if (this.seen(u) || this.battle.visibleTiles('player').has(key(target.x, target.y))) await this.lookAt(target);
-    this.action = SKILLS[id];
+    this.action = this.battle.def(u, id);
     this.mode = 'target';
     this.hoverTile = target;
     this.drawOverlay();
@@ -2132,7 +2132,7 @@ export class BattleScene extends Phaser.Scene {
     this.mode = 'busy';
     this.action = null;
     this.hoverTile = null;
-    await this.resolve(u, SKILLS[id], target);
+    await this.resolve(u, this.battle.def(u, id), target);
   }
 
   // ---- animation --------------------------------------------------------------------------

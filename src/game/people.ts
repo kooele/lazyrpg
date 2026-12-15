@@ -5,7 +5,8 @@ import {
   FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
   type BodyInvestment, type StatKey, type BodyModel, type Character, type FaceShape, type FacialHair, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
 } from '../data/types';
-import { bodyStats, freePoints, newId, type Rng } from './character';
+import { bodyStats, freePoints, newId, rankOf, type Rng } from './character';
+import { learnBlock, learnSkill } from './skillTree';
 import { rollTalents } from './talent';
 
 export const SEX_NAMES: Record<Sex, string> = { male: 'Male', female: 'Female' };
@@ -200,14 +201,16 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
   const points = skillPointsForLevel(level) - passiveIds.length;
   const skillIds: string[] = [];
   const body: BodyInvestment = {};
+  // What the picks are checked against (skill-tree rules: level, prerequisites, choices, points).
+  const draft = { level, skillIds, passiveIds, body } as unknown as Character;
   const favored = bodyStats().filter((k) => (tab === 'mage' ? ['mAtk', 'mana', 'health'] : ['pAtk', 'health', 'defense']).includes(k));
   // Each stat takes at most maxBodyRank points.
   const cap = maxBodyRank(level);
   const open_ = (ks: StatKey[]) => ks.filter((k) => (body[k] ?? 0) < cap);
   for (let i = 0; i < points; i++) {
-    const canLearn = pool.length > skillIds.length;
+    const next = nextSkillPick(draft, pool);
     const trainable = open_(favored).length ? open_(favored) : open_(bodyStats());
-    if (canLearn && (i < 2 || rng() < 0.6 || !trainable.length)) skillIds.push(pool[skillIds.length]);
+    if (next && (i < 2 || rng() < 0.6 || !trainable.length)) learnSkill(draft, pickOrRankUp(draft, next, rng));
     else if (trainable.length) {
       const k = pick(trainable, rng);
       body[k] = (body[k] ?? 0) + 1;
@@ -222,12 +225,29 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
     xp: 0,
     weapon: opts.unarmed ? null : gear(weaponType, quality()),
     armor: opts.unarmed ? null : gear('leather', quality()),
-    skillIds,
+    skillIds: draft.skillIds,
+    ...(draft.skillRanks ? { skillRanks: draft.skillRanks } : {}),
     ...(passiveIds.length ? { passiveIds } : {}),
     appearance: { color: pick(PALETTE, rng), look },
     talents: rollTalents(rng),
     ...(Object.keys(body).length ? { body } : {}),
   };
+}
+
+/**
+ * An NPC's next skill-tree pick: the first skill in `pool` (their preference order) they can learn now, else '' when
+ * only a rank of a skill they have is left, or null when there's nothing to learn.
+ */
+function nextSkillPick(c: Character, pool: string[]): string | '' | null {
+  const fresh = pool.find((id) => !rankOf(c, id) && !learnBlock(c, id));
+  if (fresh) return fresh;
+  return c.skillIds.some((id) => !learnBlock(c, id)) ? '' : null;
+}
+
+/** A new skill (`next`), or now and then (and when there's no new one) the next rank of a skill they have. */
+function pickOrRankUp(c: Character, next: string, rng: Rng): string {
+  const ups = c.skillIds.filter((id) => !learnBlock(c, id));
+  return ups.length && (!next || rng() < 0.35) ? pick(ups, rng) : next;
 }
 
 export function shuffle<T>(list: readonly T[], rng: Rng): T[] {
@@ -266,7 +286,8 @@ export function autoSpendPoints(c: Character, rng: Rng): void {
     const body = c.body ?? {};
     const trainable = favored.filter((k) => (body[k] ?? 0) < cap);
     const anyTrainable = trainable.length ? trainable : bodyStats().filter((k) => (body[k] ?? 0) < cap);
-    if (pool.length && (rng() < 0.6 || !anyTrainable.length)) c.skillIds = [...c.skillIds, pool.shift()!];
+    const next = nextSkillPick(c, pool);
+    if (next && (rng() < 0.6 || !anyTrainable.length)) learnSkill(c, pickOrRankUp(c, next, rng));
     else if (anyTrainable.length) {
       const k = pick(anyTrainable, rng);
       c.body = { ...body, [k]: (body[k] ?? 0) + 1 };

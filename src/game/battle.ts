@@ -3,7 +3,7 @@ import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, bounceScales, forcedMode, h
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type ZoneDef, type ZoneElement } from '../data/types';
-import { allSkills, deriveStats, modelFor, newId, type Rng } from './character';
+import { allSkills, deriveStats, modelFor, newId, rankedSkill, type Rng } from './character';
 import { combatPenalty } from './condition';
 import { combinePenPct, enemyGearQuality, gear, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
@@ -482,7 +482,7 @@ export class Battle {
     const c = u.character;
     const hit = this.passiveCache.get(u);
     if (hit && hit.skillIds === c.skillIds && hit.passiveIds === c.passiveIds && hit.level === c.level) return hit.list;
-    const list = this.skillIds(u).map((id) => SKILLS[id]).filter((sk) => sk?.target === 'passive');
+    const list = this.skillIds(u).map((id) => this.def(u, id)).filter((sk) => sk?.target === 'passive');
     this.passiveCache.set(u, { skillIds: c.skillIds, passiveIds: c.passiveIds, level: c.level, list });
     return list;
   }
@@ -618,6 +618,8 @@ export class Battle {
    * and a 'weapon' self-centered area without its own radius reaches as far as the weapon.
    */
   skillFor(u: Unit, s: SkillDef, swap = true): SkillDef {
+    // A skill as listed: at the unit's rank of it.
+    if (s === SKILLS[s.id]) s = this.def(u, s.id);
     const areaFromWeapon = s.target === 'self' && hasTag(s, 'weapon') && s.aoeRadius === undefined;
     if (!s.modes && s.weaponRange === undefined && !s.basicAttack && !areaFromWeapon) return s;
     const mode = this.activeMode(u);
@@ -689,8 +691,8 @@ export class Battle {
     const st = u.statuses.find((x) => STATUSES[x.id]?.weaponSwap);
     if (!st) return;
     u.statuses = u.statuses.filter((x) => x !== st);
-    const sid = this.skillIds(u).find((x) => SKILLS[x].toggleStatus === st.id);
-    if (sid && SKILLS[sid].cooldownWhenSpent) u.cooldowns[sid] = SKILLS[sid].cooldown;
+    const sid = this.skillIds(u).find((x) => this.def(u, x).toggleStatus === st.id);
+    if (sid && this.def(u, sid).cooldownWhenSpent) u.cooldowns[sid] = this.def(u, sid).cooldown;
   }
 
   /** What the unit's tag-dependent skills scale from (Movement, weapon). */
@@ -717,13 +719,13 @@ export class Battle {
 
   /** Uses left this battle for a limited-use skill (Heal), or undefined for one with no limit. */
   usesLeft(u: Unit, skillId: string): number | undefined {
-    const max = SKILLS[skillId]?.uses;
+    const max = this.def(u, skillId)?.uses;
     return max === undefined ? undefined : Math.max(0, max - (u.used[skillId] ?? 0));
   }
 
   /** Off cooldown, enough mana, uses left, and not blocked by a disabled weapon (or, for the Hand Bow, an engagement). */
   isUsable(u: Unit, skillId: string): boolean {
-    const s = SKILLS[skillId];
+    const s = this.def(u, skillId);
     // Switching a toggle off is free.
     const switchingOn = !!s.toggleStatus && !this.isToggledOn(u, s.toggleStatus);
     const mana = s.toggleStatus && !switchingOn ? 0 : this.skillMana(u, s);
@@ -1026,6 +1028,11 @@ export class Battle {
     return events;
   }
 
+  /** A skill as `u` has it: at their rank, an upgrade with what it takes from their rank of the original (see rankedSkill). */
+  def(u: Unit, id: string): SkillDef {
+    return rankedSkill(u.character, id);
+  }
+
   /** Weapon skills followed by skill-tree skills. */
   skillIds(u: Unit): string[] {
     return allSkills(u.character);
@@ -1034,10 +1041,10 @@ export class Battle {
   isReady(u: Unit, skillId: string): boolean {
     if ((u.cooldowns[skillId] ?? 0) <= 0) return true;
     // A toggle that's on can always be switched off (Quick Cast is on cooldown from the moment it's switched on).
-    const toggle = SKILLS[skillId]?.toggleStatus;
+    const toggle = this.def(u, skillId)?.toggleStatus;
     if (toggle && this.isToggledOn(u, toggle)) return true;
     // In the Zone: free basic attacks ignore the cooldown.
-    return this.isBasic(u, SKILLS[skillId]) && !!this.statusWith(u, 'freeBasicAttacks');
+    return this.isBasic(u, this.def(u, skillId)) && !!this.statusWith(u, 'freeBasicAttacks');
   }
 
   /** Regular move: needs the movement AP (and not engaged). */
@@ -1105,7 +1112,7 @@ export class Battle {
 
   /** Can `u` use this skill right now (ignoring targets)? AP, mana, cooldown and weapon permitting. */
   canUseSkill(u: Unit, skillId: string): boolean {
-    const skill = SKILLS[skillId];
+    const skill = this.def(u, skillId);
     if (skill.target === 'passive') return false;
     if (!this.canAct(u) || !this.skillIds(u).includes(skillId) || !this.isUsable(u, skillId) || !this.canPay(u, skill)) return false;
     if (u.bonusMove && !this.isMovementSkill(skill)) return false;
@@ -1131,7 +1138,7 @@ export class Battle {
   /** Free skills (e.g. Kick) the unit could use right now on at least one unit. */
   usableFreeActions(u: Unit): string[] {
     return this.skillIds(u).filter((id) => {
-      const s = SKILLS[id];
+      const s = this.def(u, id);
       // Switch Mode, toggles and self-buffs (Quick Cast) never keep a turn open on their own.
       if (this.apCost(u, s) !== 0 || s.switchMode || s.toggleStatus || !this.canUseSkill(u, id)) return false;
       if (s.target === 'self' && !s.aoeRadius && !this.isAttack(s)) return false;
@@ -1198,7 +1205,7 @@ export class Battle {
   readyNextTurn(u: Unit, skillId: string): boolean {
     const left = u.cooldowns[skillId] ?? 0;
     const ticks = u.team === this.phase ? 0 : 1;
-    return left - ticks <= 0 && this.usesLeft(u, skillId) !== 0 && !(u.weaponDisabled && hasTag(SKILLS[skillId], 'weapon'));
+    return left - ticks <= 0 && this.usesLeft(u, skillId) !== 0 && !(u.weaponDisabled && hasTag(this.def(u, skillId), 'weapon'));
   }
 
   /** How far a skill reaches from where the user stands (cones and self-centered areas included). */
@@ -1226,7 +1233,7 @@ export class Battle {
     let skill: SkillDef | null = null;
     let range = 0;
     for (const id of this.skillIds(u)) {
-      const s = SKILLS[id];
+      const s = this.def(u, id);
       if (!this.isHostile(s) || !this.readyNextTurn(u, id)) continue;
       const r = this.maxReach(u, s);
       if (!skill || r > range) {
@@ -1343,12 +1350,12 @@ export class Battle {
 
   /** Dash: after the regular move, spend the action AP (and its mana, cooldown) to move again. */
   dash(u: Unit, dest: Point): MoveResult {
-    const id = this.skillIds(u).find((s) => SKILLS[s].target === 'move');
+    const id = this.skillIds(u).find((s) => this.def(u, s).target === 'move');
     if (!id || !this.canUseSkill(u, id)) throw new Error(`${u.character.name} can't dash now`);
     const reach = this.reachable(u);
     if (!reach.has(key(dest.x, dest.y)) || (dest.x === u.x && dest.y === u.y)) throw new Error('Destination not reachable');
     const bonus = this.payFor(u, id);
-    const fail = this.shockFail(u, SKILLS[id].name);
+    const fail = this.shockFail(u, this.def(u, id).name);
     if (fail) return { path: [], triggers: [{ index: -1, events: [fail, ...bonus] }], interrupted: false };
     const result = this.walk(u, this.pathTo(reach, dest));
     if (bonus.length) result.triggers.push({ index: result.path.length - 1, events: bonus });
@@ -1360,8 +1367,8 @@ export class Battle {
    * Spend a skill's AP (`ap`: its cost worked out before it was used, see apCost), mana and cooldown, and use up
    * what lowered the cost (a free basic attack doesn't start the cooldown). Using a skill can't be undone.
    */
-  private payFor(u: Unit, skillId: string, noMana = false, ap: ApCost = this.apCost(u, SKILLS[skillId]), noCooldown = false, noUse = false): BattleEvent[] {
-    const skill = SKILLS[skillId];
+  private payFor(u: Unit, skillId: string, noMana = false, ap: ApCost = this.apCost(u, this.def(u, skillId)), noCooldown = false, noUse = false): BattleEvent[] {
+    const skill = this.def(u, skillId);
     const before = u.ap;
     this.spendAp(u, ap);
     if (!noMana) u.mp -= this.skillMana(u, skill);
@@ -2418,7 +2425,7 @@ export class Battle {
    * (Blitz). Without it a push goes straight away from the user and a follow-up picks the nearest enemy it can reach.
    */
   perform(u: Unit, skillId: string, tile: Point, aim2?: Point): BattleEvent[] {
-    const skill = SKILLS[skillId];
+    const skill = this.def(u, skillId);
     if (!skill) throw new Error(`Unknown skill ${skillId}`);
     if (!this.canAct(u)) throw new Error(`${u.character.name}'s turn is over`);
     if (skill.target === 'move') throw new Error('Use dash() to dash');
@@ -2941,9 +2948,9 @@ export class Battle {
       }
       // Hit and Run unused (the turn ended with Wait, Overwatch or End Turn): its mana and cooldown come back.
       if (def?.refundIfUnused && !this.stillActive(s)) {
-        const id = this.skillIds(u).find((sid) => SKILLS[sid].applyStatus?.some((a) => a.status === s.id));
+        const id = this.skillIds(u).find((sid) => this.def(u, sid).applyStatus?.some((a) => a.status === s.id));
         if (id) {
-          u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, SKILLS[id]));
+          u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, this.def(u, id)));
           delete u.cooldowns[id];
           this.refundUse(u, id);
         }
@@ -2980,9 +2987,9 @@ export class Battle {
 
   /** A cancellable toggle (Quick Cast) is off unused: the skill's mana comes back and its cooldown is cleared. */
   private refundToggle(u: Unit, statusId: string): void {
-    const id = this.skillIds(u).find((sid) => SKILLS[sid].toggleStatus === statusId);
+    const id = this.skillIds(u).find((sid) => this.def(u, sid).toggleStatus === statusId);
     if (!id) return;
-    u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, SKILLS[id]));
+    u.mp = Math.min(u.stats.mana, u.mp + this.skillMana(u, this.def(u, id)));
     delete u.cooldowns[id];
     this.refundUse(u, id);
   }
@@ -3001,8 +3008,8 @@ export class Battle {
   private toggleOff(u: Unit, id: string, reason?: 'mana' | 'health'): BattleEvent {
     u.statuses = u.statuses.filter((s) => s.id !== id);
     // Soul Ignition: its cooldown starts now.
-    const sid = this.skillIds(u).find((x) => SKILLS[x].toggleStatus === id && SKILLS[x].cooldownAfterOff);
-    if (sid) u.cooldowns[sid] = SKILLS[sid].cooldown;
+    const sid = this.skillIds(u).find((x) => this.def(u, x).toggleStatus === id && this.def(u, x).cooldownAfterOff);
+    if (sid) u.cooldowns[sid] = this.def(u, sid).cooldown;
     return { type: 'toggle', target: u.uid, name: STATUSES[id].name, on: false, ...(reason ? { reason } : {}) };
   }
 

@@ -662,8 +662,10 @@ export interface Character {
   relationship?: number;
   /** The last day the player's party bought them a drink at the guild (guildDrink: once a day). */
   drinkDay?: number;
-  /** Skills picked from the skill trees (weapon skills are always available). */
+  /** Skills picked from the skill trees, in the order learned (weapon skills are always available). */
   skillIds: string[];
+  /** Adventurers: ranks above 1 of learned tree skills (skill id → rank; a learned skill not listed is rank 1). */
+  skillRanks?: Record<string, number>;
   /** Adventurers: passive skills picked on the Passives tab, one per slot (a slot opens at each of passives.levels). */
   passiveIds?: string[];
   appearance: Appearance;
