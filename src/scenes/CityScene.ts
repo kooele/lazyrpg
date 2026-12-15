@@ -147,8 +147,8 @@ export class CityScene extends Phaser.Scene {
       text(this, RX + 12, 150, `${incomeFor(state, q.reward)} Gold · ${q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City'} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
       text(this, RX + 12, 170, state.travel ? `On the Road: ${travellers(state).map((c) => c.name).join(', ')}` : `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
       if (state.travel) {
-        // Out on the road: back to the world map instead of setting out.
-        button(this, RX + 12, 196, RW - 24, 32, 'Back to the World Map', () => this.toMap(), { fill: COLORS.fillGo, fontSize: 14 });
+        // Out on the road: no setting out (World Map, below, goes back to them).
+        text(this, RX + 12, 204, 'The party is out on the road.', { fontSize: '13px', color: COLORS.dim });
       } else {
         const block = departBlock(state);
         button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {
@@ -158,7 +158,6 @@ export class CityScene extends Phaser.Scene {
     } else if (state.travel) {
       // The quest is done, and the party is on its way home.
       text(this, RX + 12, 106, `The quest is done: ${travellers(state).map((c) => c.name).join(', ')} ${travellers(state).length === 1 ? 'is' : 'are'} on the way home.`, { fontSize: '14px', wordWrap: { width: RW - 24 } });
-      button(this, RX + 12, 196, RW - 24, 32, 'Back to the World Map', () => this.toMap(), { fill: COLORS.fillGo, fontSize: 14 });
     } else {
       const done = state.lastQuestDay === state.day;
       text(this, RX + 12, 106, done ? 'Back from a quest today. Accept the next one at the Adventurer Guild and set out whenever you\'re ready.' : 'None. Visit the Adventurer Guild\'s quest board (Outer City).', { fontSize: '14px', wordWrap: { width: RW - 24 } });
@@ -176,8 +175,11 @@ export class CityScene extends Phaser.Scene {
 
     // ---- bottom ---------------------------------------------------------------------------------
     // Bottom edge level with the right panels' (HEIGHT - 16).
-    button(this, LX, HEIGHT - 60, half, 44, 'Manage Party', () => this.scene.start('Party'), { fontSize: 16 });
-    button(this, LX + half + GAP, HEIGHT - 60, half, 44, `End Day (${forecastNight(requireState()).total} gold)`, () => this.endDay(), { fontSize: 16, fill: COLORS.fillCool });
+    // World Map: the party out on the road, or just a look at the land around the city.
+    const third = (LW - GAP * 2) / 3;
+    button(this, LX, HEIGHT - 60, third, 44, 'Manage Party', () => this.scene.start('Party'), { fontSize: 16 });
+    button(this, LX + third + GAP, HEIGHT - 60, third, 44, 'World Map', () => this.toMap(), { fontSize: 16, fill: state.travel ? COLORS.fillGo : undefined });
+    button(this, LX + (third + GAP) * 2, HEIGHT - 60, third, 44, `End Day (${forecastNight(requireState()).total} gold)`, () => this.endDay(), { fontSize: 15, fill: COLORS.fillCool });
 
     // Back from a quest: its report first, then drinks, prisoners and trophies at the gate.
     const drinks = this.arrived && drinkers(state).length > 0;
@@ -378,7 +380,7 @@ export class CityScene extends Phaser.Scene {
     endDayFlow(this, { run: () => (requireState().travel ? makeCamp(requireState(), Math.random) : endDay(requireState(), Math.random)), refresh: () => this.render() });
   }
 
-  /** Out on the road: back to the world map. */
+  /** The world map: back to the party out on the road, or a look at the land from the city. */
   private toMap(): void {
     session.cityView = false;
     this.scene.start('Region');

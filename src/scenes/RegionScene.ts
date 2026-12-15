@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import { CITY_NODE, DUSK, REGION_EDGES, REGION_EXITS, REGION_NODES, regionNode, tripDays, type RegionNode } from '../data/region';
+import type { Travel } from '../data/types';
 import { healthOf, moraleOf } from '../game/condition';
 import { markDirty, requireState, session } from '../game/session';
 import {
@@ -27,6 +28,7 @@ const toMap = (x: number, y: number): [number, number] => [LX + (x - VIEW.x) * K
 /**
  * The Grey Coast, the regional map: the party travels it hour by hour from the city gate to its quest site and back.
  * Click a place on the map to pick where to go; travel stops at dusk, when the party makes camp (ending the day).
+ * From the city (World Map, without setting out) it's just a look: routes and arrival times as if the party left now.
  */
 export class RegionScene extends Phaser.Scene {
   /** The place picked on the map (missing: where the party is heading). */
@@ -46,15 +48,11 @@ export class RegionScene extends Phaser.Scene {
 
   create(): void {
     const state = requireState();
-    if (!state.travel) {
-      this.scene.start('City');
-      return;
-    }
     // Showing the world map: scenes that go back to the city's screen come back here.
     session.cityView = false;
     setupCamera(this);
     // Everyone who set out fell: whoever is left at home carries on.
-    if (travellers(state).length === 0) {
+    if (state.travel && travellers(state).length === 0) {
       returnHome(state);
       markDirty();
       this.scene.start('City');
@@ -66,9 +64,11 @@ export class RegionScene extends Phaser.Scene {
   private render(): void {
     clearScene(this);
     const state = requireState();
-    const t = state.travel!;
+    // In the city, just looking: the party stands at the city gate, and the way to its quest is shown.
+    const viewing = !state.travel;
+    const t: Travel = state.travel ?? { at: CITY_NODE, members: [] };
     cityHeader(this, state, 'The Grey Coast', () => this.menu());
-    const dest = destination(state);
+    const dest = viewing && state.quest ? regionNode(questSite(state.quest)) : destination(state);
     const target = this.target ?? dest.id;
 
     // ---- the map ----------------------------------------------------------------------------------------------
@@ -131,7 +131,7 @@ export class RegionScene extends Phaser.Scene {
     panel(this, RX, MY, RW, 128);
     text(this, RX + 12, MY + 8, `Day ${state.day} · ${clock(hour)}`, { fontSize: '18px', color: COLORS.gold });
     text(this, RX + RW - 12, MY + 12, hour >= DUSK ? 'Night' : `${duration(DUSK - hour)} of Daylight`, { fontSize: '12px', color: hour >= DUSK ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
-    text(this, RX + 12, MY + 34, `The party is ${whereText(t)}.`, { fontSize: '13px', wordWrap: { width: RW - 24 } });
+    text(this, RX + 12, MY + 34, viewing ? `The party is in ${GUILD.city}.` : `The party is ${whereText(t)}.`, { fontSize: '13px', wordWrap: { width: RW - 24 } });
     if (state.quest) {
       rankBadge(this, RX + 12, MY + 76, state.quest.rank, 20);
       text(this, RX + 38, MY + 74, state.quest.title, { fontSize: '12px', color: t.fought ? COLORS.dim : COLORS.text, wordWrap: { width: RW - 50 } });
@@ -141,13 +141,22 @@ export class RegionScene extends Phaser.Scene {
     const goal = regionNode(target);
     let y = MY + 136;
     panel(this, RX, y, RW, 96);
-    text(this, RX + 12, y + 6, target === dest.id ? (t.fought || !state.quest ? 'Heading Home' : 'Heading for the Quest') : 'Planned Route', { fontSize: '12px', color: COLORS.dim });
+    text(this, RX + 12, y + 6, viewing ? (target === dest.id && state.quest ? 'Your Quest' : 'If You Set Out Now') : target === dest.id ? (t.fought || !state.quest ? 'Heading Home' : 'Heading for the Quest') : 'Planned Route', { fontSize: '12px', color: COLORS.dim });
     text(this, RX + 12, y + 24, cap(goal.name), { fontSize: '15px' });
     if (route && route.hours > 0) {
       const a = arrival(state, route.hours);
       text(this, RX + 12, y + 46, `${duration(route.hours)} Away`, { fontSize: '13px', color: COLORS.gold });
       text(this, RX + 12, y + 64, `Arrive ${a.days === 0 ? 'Today' : a.days === 1 ? 'Tomorrow' : `Day ${state.day + a.days}`} at ${clock(a.hour)}${a.days ? ` (${a.days} Night${a.days > 1 ? 's' : ''} on the Road)` : ''}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
-    } else text(this, RX + 12, y + 46, 'The party is here.', { fontSize: '13px', color: COLORS.dim });
+    } else text(this, RX + 12, y + 46, viewing ? 'Click a place on the map to see how far it is.' : 'The party is here.', { fontSize: '13px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
+
+    if (viewing) {
+      // Just looking: setting out happens at the city gate.
+      text(this, RX + 4, y + 106, state.quest ? 'Set out from the city gate to travel.' : 'Accept a quest at the Adventurer Guild, then set out from the city gate to travel.', {
+        fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 8 },
+      });
+      button(this, RX, HEIGHT - 16 - 34, RW, 34, `Back to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 14 });
+      return;
+    }
 
     // Who's travelling.
     y += 104;
