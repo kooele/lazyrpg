@@ -122,10 +122,11 @@ export const decidesToBuy = (u: Upgrade, c: Pick<Character, 'wealth'>, rng: () =
  * End Day in the city: each member who has no upgrade on order may buy their next one (upgradeChance): Crude and
  * Common on the spot, Fine and up ordered from the Smithy (delivered to them, see smithyDay). Returns messages.
  */
-export function wealthDay(state: GameState, rng: () => number): string[] {
+export function wealthDay(state: GameState, rng: () => number, away: string[] = []): string[] {
   const out: string[] = [];
   for (const c of state.party) {
-    if (!spends(c) || pendingUpgrade(state, c)) continue;
+    // Out on the road, a member can't get to the Smithy.
+    if (!spends(c) || pendingUpgrade(state, c) || away.includes(c.id)) continue;
     const u = nextUpgrade(c);
     if (!u || !decidesToBuy(u, c, rng)) continue;
     c.wealth = wealthOf(c) - u.price;

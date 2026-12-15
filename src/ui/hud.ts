@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import type { Character, GameState, Rank } from '../data/types';
-import { finances, isPayday, tabTotal, type FinanceLine } from '../game/city';
+import { finances, isPayday, type FinanceLine } from '../game/city';
 import { daysLeft, isContractMember, isPartyMember, slavePrice, slaveTax } from '../game/contracts';
 import { nextRank, rankThreshold } from '../game/guild';
 import { debugMode } from '../game/debug';
@@ -63,9 +63,6 @@ export function cityHeader(scene: Phaser.Scene, state: GameState, title: string,
   const debug = debugMode();
   const gold = text(scene, WIDTH - 20, 6, `${state.gold} Gold${debug ? ' ✎' : ''}`, { fontSize: '20px', color: COLORS.gold }).setOrigin(1, 0);
   if (debug) debugEdit(scene, gold, 'Set the party\'s gold:', state.gold, (n) => (state.gold = n));
-  // What a multi-day quest ran up, due at the next End Day.
-  const tab = tabTotal(state);
-  if (tab) text(scene, WIDTH - 30 - gold.width, 12, `Tabs: ${tab}g Due at End Day`, { fontSize: '12px', color: tab > state.gold ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
   const f = finances(state);
   const FW = 190;
   button(scene, WIDTH - 20 - FW, 34, FW, 24, `Finances: ${f.net >= 0 ? '+' : '−'}${Math.abs(f.net)}g/day ▾`, () => financesPanel(scene, state), {
@@ -96,7 +93,7 @@ function debugEdit(scene: Phaser.Scene, t: Phaser.GameObjects.Text, message: str
 
 /**
  * The Finances panel (from the header's Finances button): the next End Day's income (odd jobs, Marketplace sales) and
- * expenses (food, lodging), the daily net, payday's wages and slave tax, and the quest tab. Click anywhere to close.
+ * expenses (food, lodging), the daily net, and payday's wages and slave tax. Click anywhere to close.
  */
 export function financesPanel(scene: Phaser.Scene, state: GameState): void {
   const f = finances(state);
@@ -141,11 +138,6 @@ export function financesPanel(scene: Phaser.Scene, state: GameState): void {
   heading('Payday', isPayday(state.day) ? 'paid tonight' : `in ${f.paydayIn} day${f.paydayIn === 1 ? '' : 's'}`);
   f.weekly.forEach(row);
   total('Due on Payday', f.weekly.reduce((s, l) => s + l.amount, 0));
-  if (f.tab) {
-    heading('Quest Tab', 'due at the next End Day');
-    row({ label: 'On the Road', detail: 'food, lodging and paydays on the trip', amount: -f.tab });
-    y += 4;
-  }
   if (f.stall.items) {
     add(text(scene, X + 14, y, `On sale at the Marketplace: ${f.stall.items} item${f.stall.items === 1 ? '' : 's'} worth ${f.stall.gold} gold.`, { fontSize: '11px', color: COLORS.dim, wordWrap: { width: W - 28 } }));
     y += 20;

@@ -59,13 +59,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
 
   // ---- City -------------------------------------------------------------------------------------
   add('City', 'End Day',
-    `Days only pass when you press End Day, or Make Camp out on the road. Everyone the party houses eats and sleeps where you lodge them, and members who didn't quest that day follow their schedule.\n\n`
-    + `End Day warns you when you can't pay everything due, and what will happen.`);
+    `Days only pass when you press End Day, or Make Camp out on the road: both work the same way. Everyone the party houses eats and sleeps where you lodge them (those on the road camp for free), and members who didn't quest that day follow their schedule.\n\n`
+    + `Food, lodging and anything else due are paid that night, wherever the party is. End Day shows the bill first and warns you when you can't pay it all, and what will happen.`);
   add('City', 'Payday',
     `Every 7th day is payday: contract members' base pay and the tax on each slave you own are due (see Contracts and Slave Tax).`);
-  add('City', 'Tabs',
-    `Nothing is paid on the road. It goes on tabs settled at the next End Day in the city: the Food and Lodging Tab (the quest's nights), the Owed Wages Tab (a payday during the quest) and the Slave Tax Tab (a tax day during the quest).\n\n`
-    + `Releasing, firing or selling a member pays their tab.`);
   add('City', 'Health',
     `A member's condition between battles, out of 100. It isn't their HP in battle.\n\n`
     + `Below 100: all battle stats −1% per 3 missing (Health 70: −10%). At 0: the member dies (the main character pulls through at 1).\n\n`

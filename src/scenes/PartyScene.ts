@@ -6,7 +6,7 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQ
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { benchMember, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, tabLabel, tabOwed } from '../game/city';
+import { benchMember, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging } from '../game/city';
 import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
@@ -456,7 +456,7 @@ export class PartyScene extends Phaser.Scene {
     });
     const AX = X + 352;
     if (isPartyMember(c)) {
-      const wages = proratedWages(c, state.day) + tabOwed(state, c.id);
+      const wages = proratedWages(c, state.day);
       const lost = Math.round(fireRenown(state));
       const rel = Math.round(relationshipOf(c) * GUILD.partyMember.fireRelationshipShare);
       button(this, AX + 106, by, 110, 44, wages ? `Fire\n(${wages}g)` : 'Fire', () => confirmDialog(this,
@@ -472,12 +472,10 @@ export class PartyScene extends Phaser.Scene {
         enabled: left <= 7, fontSize: 14, selected: left <= 0, ...roadTip,
       });
       const wages = proratedWages(c, state.day);
-      const owed = tabOwed(state, c.id);
       const buyout = releaseCost(c, state.day, state.rank);
-      const cost = wages + owed + buyout;
+      const cost = wages + buyout;
       const why = [
         wages ? `Wages since payday: ${wages} gold.` : '',
-        owed ? `${tabLabel('wages')}: ${owed} gold.` : '',
         buyout ? `Breaking the contract early: ${buyout} gold.` : 'Their term is over: no buyout.',
       ].filter(Boolean).join('\n');
       button(this, AX + 106, by, 110, 44, cost ? `Release\n(${cost}g)` : 'Release', () => confirmDialog(this, `Release ${c.name} from their contract?\n${why}`, () => {
@@ -488,7 +486,7 @@ export class PartyScene extends Phaser.Scene {
       }, 'Release'), { fontSize: cost ? 12 : 14, ...roadTip });
       if (left > 7) text(this, AX, by - 18, 'Renewal opens in the last week.', { fontSize: '11px', color: COLORS.dim });
     } else if (k?.type === 'slave') {
-      button(this, AX, by, 100, 44, 'Sell', () => confirmDialog(this, `Sell ${c.name} to the slave market for ${marketBuyPrice(state, c)} gold?${tabOwed(state, c.id) ? `\nTheir ${tabLabel('taxes')}, ${tabOwed(state, c.id)} gold, comes out of it.` : ''}`, () => {
+      button(this, AX, by, 100, 44, 'Sell', () => confirmDialog(this, `Sell ${c.name} to the slave market for ${marketBuyPrice(state, c)} gold?`, () => {
         const gold = sellSlave(state, c.id);
         markDirty();
         this.render();

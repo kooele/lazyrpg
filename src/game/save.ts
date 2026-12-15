@@ -4,7 +4,7 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../
 import { ENEMIES, LOOT } from '../data/enemies';
 import {
   BODY_MODELS, ENEMY_MODELS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestTab, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty,
+  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty,
 } from '../data/types';
 import gameVersion from '../../version.json';
 import { bodyStats } from './character';
@@ -435,18 +435,6 @@ function validateLodging(raw: unknown, party: Character[]): GameState['lodging']
   return out;
 }
 
-/** The quest tab: gold amounts by member (entries for members no longer in the party are dropped). */
-function validateTab(raw: unknown, party: Character[]): QuestTab {
-  const o = obj(raw, 'tab');
-  const byMember = (v: unknown, path: string) => {
-    const out: Record<string, number> = {};
-    if (v === undefined) return out;
-    for (const [id, g] of Object.entries(obj(v, path))) if (party.some((c) => c.id === id)) out[id] = int(g, `${path}.${id}`);
-    return out;
-  };
-  return { upkeep: int(o.upkeep, 'tab.upkeep'), wages: byMember(o.wages, 'tab.wages'), taxes: byMember(o.taxes, 'tab.taxes') };
-}
-
 function validateState(raw: Record<string, unknown>): GameState {
   const progress = obj(raw.progress, 'progress');
   const party = arr(raw.party, 'party').map((c, i) => validateCharacter(c, `party[${i}]`, { member: true }));
@@ -518,7 +506,6 @@ function validateState(raw: Record<string, unknown>): GameState {
     belowRankSince: int(raw.belowRankSince, 'belowRankSince'),
     residences: [...new Set(arr(raw.residences, 'residences').map((r, i) => oneOf(r, RINGS, `residences[${i}]`)))],
     log: validateNews(raw.log, 'log'),
-    ...(raw.tab === undefined ? {} : { tab: validateTab(raw.tab, party) }),
     ...(raw.hour === undefined ? {} : { hour: num(raw.hour, 'hour', 0, 48) }),
     ...(raw.travel === undefined || raw.travel === null ? {} : { travel: validateTravel(raw.travel, party) }),
     ...(validateQuestReport(raw.questReport) ? { questReport: validateQuestReport(raw.questReport) } : {}),

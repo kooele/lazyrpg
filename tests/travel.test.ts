@@ -91,7 +91,6 @@ describe('travel', () => {
     makeCamp(s, makeRng(1));
     expect(s.day).toBe(day + 1);
     expect(hourOf(s)).toBe(DAWN);
-    expect(s.tab).toBeDefined();
     expect(travelToward(s, 'towerSeven').arrived).toBe(true);
     expect(hourOf(s)).toBeCloseTo(DAWN + left);
     expect(attackBlock(s)).toBeNull();

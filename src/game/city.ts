@@ -157,22 +157,18 @@ function quit(state: GameState, c: Character): number {
   return lost;
 }
 
-/** What the quest tab owes for one member: a contract member's wages or a slave's tax from a payday on the road. */
-export const tabOwed = (state: GameState, id: string) => (state.tab?.wages[id] ?? 0) + (state.tab?.taxes[id] ?? 0);
-
 /**
- * Release a contract member, paying their wages since payday, any on the quest tab and, before their term ends, the buyout
+ * Release a contract member, paying their wages since payday and, before their term ends, the buyout
  * (releaseTotal). Returns an error message, or null.
  */
 export function releaseContractMember(state: GameState, id: string): string | null {
   const c = state.party.find((m) => m.id === id);
   if (!c || !isContractMember(c)) return 'Only contract members can be released.';
   if (c.contract.permanent) return `${c.name} is a Party Member: fire them instead.`;
-  const cost = releaseTotal(c, state.day, state.rank) + tabOwed(state, id);
+  const cost = releaseTotal(c, state.day, state.rank);
   if (state.gold < cost) return `Not enough gold to release ${c.name} (${cost} needed).`;
   state.gold -= cost;
   earn(c, cost);
-  if (state.tab) delete state.tab.wages[id];
   leaveParty(state, c, c.contract.greed);
   note(state, cost ? `Released ${c.name} from their contract: paid ${cost} gold.` : `${c.name} was released and went back to the guild hall.`);
   return null;
@@ -262,18 +258,17 @@ export function buyGuildDrink(state: GameState, id: string): string | null {
 export const fireRenown = (state: GameState) => state.renown * GUILD.partyMember.fireRenownShare;
 
 /**
- * Fire a Party Member: pay the wages they've earned since payday and any on the quest tab, lose fireRenownShare of
+ * Fire a Party Member: pay the wages they've earned since payday, lose fireRenownShare of
  * the party's renown, and their relationship is cut by fireRelationshipShare. They go back to the guild hall with it.
  * Returns an error or null.
  */
 export function firePartyMember(state: GameState, id: string): string | null {
   const c = state.party.find((m) => m.id === id);
   if (!c || !isPartyMember(c)) return 'Only Party Members can be fired.';
-  const cost = proratedWages(c, state.day) + tabOwed(state, id);
+  const cost = proratedWages(c, state.day);
   if (state.gold < cost) return `Not enough gold to pay ${c.name}'s wages (${cost} needed).`;
   state.gold -= cost;
   earn(c, cost);
-  if (state.tab) delete state.tab.wages[id];
   const lost = fireRenown(state);
   state.renown -= lost;
   setRelationship(c, relationshipOf(c) * GUILD.partyMember.fireRelationshipShare);
@@ -720,7 +715,8 @@ export function sellResidence(state: GameState, ring: Ring): number {
 
 /** End the day in the city: every housed member spends the night where they lodge (see setLodging). Returns the messages. */
 export function endDay(state: GameState, rng: Rng): string[] {
-  return advanceDay(state, rng, 'city');
+  const { night, away } = tonight(state);
+  return advanceDay(state, rng, night, away);
 }
 
 /**
@@ -823,45 +819,25 @@ export const isPayday = (day: number) => day % 7 === 0;
 // ---- what the end of a day costs ---------------------------------------------------------------------------
 // advanceDay and forecastNight both use these, so the End Day warning names exactly what End Day will charge.
 
-/** The tabs a multi-day quest runs up (see GameState.tab), as the player sees them named. */
-export const TAB_NAMES = { upkeep: 'Food and Lodging Tab', wages: 'Owed Wages Tab', taxes: 'Slave Tax Tab' } as const;
-
-/** Where each tab comes from: the quest's nights, and a payday (wages) or tax day (slave tax; the same day) during it. */
-export const TAB_SOURCES = { upkeep: 'nights on the quest', wages: 'payday on the quest', taxes: 'tax day on the quest' } as const;
-
-/** A tab's name with where it comes from: "Owed Wages Tab (payday on the quest)". */
-export const tabLabel = (k: keyof typeof TAB_NAMES) => `${TAB_NAMES[k]} (${TAB_SOURCES[k]})`;
-
-/** What's on each tab, in gold. */
-export function tabParts(state: GameState): Record<keyof typeof TAB_NAMES, number> {
-  const t = state.tab;
-  const sum = (r: Record<string, number> = {}) => Object.values(r).reduce((s, g) => s + g, 0);
-  return { upkeep: t?.upkeep ?? 0, wages: sum(t?.wages), taxes: sum(t?.taxes) };
+/**
+ * Where tonight is spent: out on the regional map, those on the journey camp on the road (free lodging) and everyone
+ * else lives a city day and night; otherwise it's a night in the city for the whole party.
+ */
+export function tonight(state: GameState): { night: 'road' | 'city'; away?: string[] } {
+  return state.travel ? { night: 'road', away: state.travel.members } : { night: 'city' };
 }
 
-/** The tabs that have anything on them, as "Food and Lodging Tab 96, Owed Wages Tab 70" (with `unit` after each amount). */
-export function tabList(state: GameState, unit = ''): string {
-  const parts = tabParts(state);
-  return (Object.keys(TAB_NAMES) as (keyof typeof TAB_NAMES)[]).filter((k) => parts[k]).map((k) => `${TAB_NAMES[k]} ${parts[k]}${unit}`).join(', ');
-}
-
-/** Everything on the quest's tabs. */
-export function tabTotal(state: GameState): number {
-  const p = tabParts(state);
-  return p.upkeep + p.wages + p.taxes;
-}
-
-/** Wages paid as the day `day` begins: on payday each contract member's week (paydayWages), plus what the quest tab owes them. */
+/** Wages paid as the day `day` begins: on payday, each contract member's week (paydayWages). */
 function wagesDue(state: GameState, day: number): { c: Character & { contract: MemberContract }; due: number }[] {
   return state.party.filter(isContractMember)
-    .map((c) => ({ c, due: (isPayday(day) ? paydayWages(c, day) : 0) + (state.tab?.wages[c.id] ?? 0) }))
+    .map((c) => ({ c, due: isPayday(day) ? paydayWages(c, day) : 0 }))
     .filter((w) => w.due > 0);
 }
 
-/** Slave tax paid as the day `day` begins: on payday each slave's (slaveTax), plus what the quest tab owes for them. */
+/** Slave tax paid as the day `day` begins: on payday, each slave's (slaveTax). */
 function taxesDue(state: GameState, day: number): { c: Character; tax: number }[] {
   return state.party.filter(isSlave)
-    .map((c) => ({ c, tax: (isPayday(day) ? slaveTax(c) : 0) + (state.tab?.taxes[c.id] ?? 0) }))
+    .map((c) => ({ c, tax: isPayday(day) ? slaveTax(c) : 0 }))
     .filter((t) => t.tax > 0);
 }
 
@@ -871,15 +847,16 @@ const lapsing = (state: GameState, day: number) => state.party.filter(isContract
 /** A lapsing contract member's final wages: the days of their term since the last payday (on payday, those were just paid). */
 const finalWages = (c: Character & { contract: MemberContract }, day: number) => wagesBetween(c, lastPayday(day), day) + (isPayday(day) ? 0 : c.contract.carriedWages ?? 0);
 
-/** What ending the day in the city will cost, and what happens if the party can't pay (see forecastNight). */
+/** What ending the day will cost, in the city or on the road, and what happens if the party can't pay (see forecastNight). */
 export interface NightForecast {
   /** Gold the party has now, and what the day's odd jobs bring in before the bills. */
   gold: number;
   income: number;
-  /** Tonight's food and lodging, and what's on the quest tab (food, lodging, wages and tax from a multi-day quest). */
+  /** Tonight's food and lodging (nobody pays to lodge on the road). */
   upkeep: number;
-  tab: number;
-  /** Does the next day start on a payday, and the wages and slave tax due (tab included). */
+  food: number;
+  lodging: number;
+  /** Does the next day start on a payday, and the wages and slave tax due. */
   payday: boolean;
   wages: number;
   taxes: number;
@@ -899,18 +876,21 @@ export interface NightForecast {
 }
 
 /**
- * Forecast the next End Day in the city: the day's odd jobs, then food and lodging (and the quest tab's), then wages
- * and slave tax (payday's and the tab's), then lapsing contracts' final wages, in the order advanceDay charges them.
+ * Forecast the next End Day (in the city, or Make Camp on the road): the day's odd jobs, then food and lodging, then
+ * payday's wages and slave tax, then lapsing contracts' final wages, in the order advanceDay charges them.
  * Assumes nobody leaves the party during the day for other reasons.
  */
 export function forecastNight(state: GameState): NightForecast {
   const day = state.day + 1;
+  const { night, away } = tonight(state);
   const { oddJobs, marketplace } = dayIncome(state);
   const income = oddJobs.gold + marketplace.gold;
-  const upkeep = dailyUpkeep(state, 'city');
+  const food = foodCost(state);
+  const lodging = lodgingCost(state, night, away);
+  const upkeep = food + lodging;
   let gold = state.gold + income;
-  const unfed = upkeep + (state.tab?.upkeep ?? 0) > gold;
-  gold = unfed ? 0 : gold - upkeep - (state.tab?.upkeep ?? 0);
+  const unfed = upkeep > gold;
+  gold = unfed ? 0 : gold - upkeep;
   let wages = 0;
   let taxes = 0;
   const unpaid: NightForecast['unpaid'] = [];
@@ -935,10 +915,9 @@ export function forecastNight(state: GameState): NightForecast {
     if (gold >= l.owed) gold -= l.owed;
     else unpaidFinal.push({ ...l, renown: Math.min(state.renown, quitRenown(state.party.find((m) => m.id === l.id)!)) });
   }
-  const tab = tabTotal(state);
-  const total = upkeep + (state.tab?.upkeep ?? 0) + wages + taxes + lapses.reduce((s, l) => s + l.owed, 0);
+  const total = upkeep + wages + taxes + lapses.reduce((s, l) => s + l.owed, 0);
   return {
-    gold: state.gold, income, upkeep, tab, payday: isPayday(day), wages, taxes, lapses, total,
+    gold: state.gold, income, upkeep, food, lodging, payday: isPayday(day), wages, taxes, lapses, total,
     shortfall: Math.max(0, total - state.gold - income), unfed, unpaid, seized, unpaidFinal,
   };
 }
@@ -951,7 +930,7 @@ export function dayIncome(state: GameState): {
   oddJobs: { names: string[]; gold: number };
   marketplace: { names: string[]; items: number; gold: number };
 } {
-  const home = scheduledMembers(state);
+  const home = scheduledMembers(state, tonight(state).away);
   const doing = (a: string) => home.filter((c) => activityOf(state, c) === a);
   const jobs = doing('oddJobs');
   const sellers = doing('marketplace');
@@ -979,8 +958,6 @@ export interface Finances {
   weekly: FinanceLine[];
   /** Days to the next payday (0 = today). */
   paydayIn: number;
-  /** What a multi-day quest ran up, due at the next End Day. */
-  tab: number;
   /** Items on the Marketplace sale list, and what they're worth. */
   stall: { items: number; gold: number };
 }
@@ -988,7 +965,8 @@ export interface Finances {
 export function finances(state: GameState): Finances {
   const { oddJobs, marketplace } = dayIncome(state);
   const fed = boarders(state);
-  const lodged = cityBoarders(state, 'city');
+  const { night, away } = tonight(state);
+  const lodged = cityBoarders(state, night, away);
   const income: FinanceLine[] = [
     { label: 'Odd Jobs', detail: oddJobs.names.length ? oddJobs.names.join(', ') : 'Nobody', amount: oddJobs.gold },
     {
@@ -999,7 +977,7 @@ export function finances(state: GameState): Finances {
   ];
   const expenses: FinanceLine[] = [
     { label: 'Food', detail: `${fed.length} fed`, amount: -foodCost(state) },
-    { label: 'Lodging', detail: `${lodged.length} housed`, amount: -lodgingCost(state, 'city') },
+    { label: 'Lodging', detail: `${lodged.length} housed`, amount: -lodgingCost(state, night, away) },
   ];
   const weekly: FinanceLine[] = [
     { label: 'Wages', detail: `${state.party.filter(isContractMember).length} contract member${state.party.filter(isContractMember).length === 1 ? '' : 's'}`, amount: -weeklyWages(state) },
@@ -1009,7 +987,6 @@ export function finances(state: GameState): Finances {
     income, expenses, weekly,
     net: [...income, ...expenses].reduce((s, l) => s + l.amount, 0),
     paydayIn: (7 - (state.day % 7)) % 7,
-    tab: tabTotal(state),
     stall: { items: state.marketplace.length, gold: incomeFor(state, state.marketplace.reduce((s, i) => s + itemValue(i), 0)) },
   };
 }
@@ -1027,31 +1004,24 @@ export function advanceDays(state: GameState, days: number, rng: Rng): string[] 
  * their food and where they slept, payday, contracts, the rest of the guild, the board and the market.
  * `away`: on a road night, the members out on the quest: they sleep on the road for free and don't follow their
  * schedule, while everyone else lives a normal city day and night. Without it, the whole party is on the road.
- * `onTab`: a night of a multi-day quest. Nothing is paid: food, lodging and any payday go on the quest tab
- * (GameState.tab), settled at the next End Day, and contracts don't lapse until then.
+ * Everything is paid on the spot, on the road as in the city.
  */
-export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 'road', away?: string[], onTab = false): string[] {
+export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 'road', away?: string[]): string[] {
   const out: string[] = [];
   const say = (t: string) => out.push(note(state, t));
   for (const t of runSchedule(state, away ?? [])) say(t);
   state.day += 1;
   state.hour = DAWN;
   for (const t of smithyDay(state)) say(t);
-  const tab = onTab ? (state.tab ??= { upkeep: 0, wages: {}, taxes: {} }) : null;
 
-  // Food and lodging (tonight's, and the quest tab's when the party is back).
-  const upkeep = dailyUpkeep(state, night, away);
-  const owing = tab ? 0 : upkeep + (state.tab?.upkeep ?? 0);
+  // Food and lodging.
+  const owing = dailyUpkeep(state, night, away);
   if (owing > state.gold) {
-    say(`Not enough gold for food and lodging (${owing} needed${state.tab?.upkeep ? `, ${state.tab.upkeep} of it on the ${TAB_NAMES.upkeep}` : ''}). Your contract members and slaves are unhappy.`);
+    say(`Not enough gold for food and lodging (${owing} needed). Your contract members and slaves are unhappy.`);
     state.gold = 0;
     for (const c of state.party) if (isHoused(c)) changeRelationship(c, -5);
   } else {
-    if (tab) tab.upkeep += upkeep;
-    else {
-      state.gold -= owing;
-      if (state.tab?.upkeep) say(`Paid the ${tabLabel('upkeep')}: ${state.tab.upkeep} gold.`);
-    }
+    state.gold -= owing;
     // Everyone the party feeds compares the day's food with what they expect: Morale up or down.
     const meals: string[] = [];
     for (const c of state.party) {
@@ -1091,27 +1061,8 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   out.push(...obedienceDrift(state));
   out.push(...moraleDepartures(state), ...relationshipDepartures(state));
 
-  if (tab) {
-    // Payday on the road: wages and slave tax go on the tab.
-    if (isPayday(state.day)) {
-      let wages = 0;
-      let taxes = 0;
-      for (const c of state.party) {
-        const due = isContractMember(c) ? paydayWages(c, state.day) : isSlave(c) ? slaveTax(c) : 0;
-        if (!due) continue;
-        const book = isContractMember(c) ? tab.wages : tab.taxes;
-        book[c.id] = (book[c.id] ?? 0) + due;
-        if (isContractMember(c)) {
-          wages += due;
-          delete c.contract.carriedWages;
-        } else taxes += due;
-      }
-      const onto = [wages ? `${wages} gold in wages onto the ${TAB_NAMES.wages}` : '', taxes ? `${taxes} gold in slave tax onto the ${TAB_NAMES.taxes}` : ''].filter(Boolean);
-      if (onto.length) say(`${taxes ? 'Payday and tax day' : 'Payday'} on the road: ${onto.join(', ')}, until you're back in ${GUILD.city}.`);
-    }
-  } else {
-    // Wages (payday's, and the tab's), then slave property tax.
-    const fromTab = tabParts(state);
+  {
+    // Payday's wages, then slave property tax.
     let paid = 0;
     for (const { c, due } of wagesDue(state, state.day)) {
       if (state.gold >= due) {
@@ -1128,11 +1079,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       }
     }
     if (isPayday(state.day)) for (const c of state.party.filter(isContractMember)) delete c.contract.carriedWages;
-    if (paid) {
-      say(isPayday(state.day)
-        ? `Payday: ${paid} gold in wages${fromTab.wages ? `, ${Math.min(paid, fromTab.wages)} of it the ${tabLabel('wages')}` : ''}.`
-        : `Paid the ${tabLabel('wages')}: ${paid} gold.`);
-    }
+    if (paid) say(`Payday: ${paid} gold in wages.`);
     // Property tax on slaves: one the party can't pay for is seized and sold at the slave market.
     let taxed = 0;
     for (const { c, tax } of taxesDue(state, state.day)) {
@@ -1144,20 +1091,15 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
         say(`You couldn't pay the property tax on ${c.name} (${tax} gold): the city seized them for the slave market.`);
       }
     }
-    if (taxed) {
-      say(isPayday(state.day)
-        ? `Slave property tax: ${taxed} gold${fromTab.taxes ? `, ${Math.min(taxed, fromTab.taxes)} of it the ${tabLabel('taxes')}` : ''}.`
-        : `Paid the ${tabLabel('taxes')}: ${taxed} gold.`);
-    }
-    delete state.tab;
+    if (taxed) say(`Slave property tax: ${taxed} gold.`);
   }
 
-  // Contracts running out (lapses wait until the party is back from a multi-day quest).
+  // Contracts running out.
   for (const c of state.party.filter(isContractMember)) {
     const k = c.contract;
     if (!k.permanent && k.endDay === state.day) say(`${c.name}'s contract has ended. Renew it within ${GUILD.contract.graceDays} days (Party screen) or they will leave.`);
   }
-  if (!tab) {
+  {
     for (const c of lapsing(state, state.day)) {
       const owed = finalWages(c, state.day);
       if (state.gold >= owed) {
@@ -1173,8 +1115,8 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   }
   tidyLineup(state);
   for (const t of adjustPartyMemberPay(state)) say(t);
-  // Members spend their own money on their gear (not while the party is away on a multi-day quest).
-  if (!tab) for (const t of wealthDay(state, rng)) say(t);
+  // Members spend their own money on their gear.
+  for (const t of wealthDay(state, rng, away)) say(t);
 
   simulateGuildDay(state, rng);
   out.push(...rankNews(state));
@@ -1284,14 +1226,12 @@ export function buySlave(state: GameState, id: string): string | null {
 }
 
 /**
- * Sell a party slave to the market (sellBackShare of the current price). Tax on the quest tab for them comes out of
- * the sale. Returns the gold received.
+ * Sell a party slave to the market (sellBackShare of the current price). Returns the gold received.
  */
 export function sellSlave(state: GameState, id: string): number {
   const c = state.party.find((m) => m.id === id);
   if (!c || c.contract?.type !== 'slave') return 0;
-  const gold = Math.max(0, marketBuyPrice(state, c) - tabOwed(state, id));
-  if (state.tab) delete state.tab.taxes[id];
+  const gold = marketBuyPrice(state, c);
   state.gold += gold;
   // A slave is sold without their gear: it stays in the party's stash.
   returnGear(state, c, true);
