@@ -468,8 +468,9 @@ export class PartyScene extends Phaser.Scene {
         }, 'Fire'), { fontSize: wages ? 12 : 14, ...roadTip });
     } else if (isContractMember(c)) {
       const left = daysLeft(c.contract, state.day);
+      // Renewing works from the road too, so a contract that ends on a journey needn't lapse out there.
       button(this, AX, by, 100, 44, 'Renew', () => this.scene.start('Negotiate', { mode: 'renew', id: c.id }), {
-        enabled: left <= 7, fontSize: 14, selected: left <= 0, ...roadTip,
+        enabled: left <= 7, fontSize: 14, selected: left <= 0,
       });
       const wages = proratedWages(c, state.day);
       const buyout = releaseCost(c, state.day, state.rank);
