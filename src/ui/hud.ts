@@ -7,7 +7,7 @@ import { daysLeft, isContractMember, isPartyMember, slavePrice, slaveTax } from 
 import { nextRank, rankThreshold } from '../game/guild';
 import { debugMode } from '../game/debug';
 import { markDirty, session } from '../game/session';
-import { COLORS, WIDTH, addGlow, strokeGlow, button, numberDialog, panel, resizePanel, simpleGlow, text, usingTouch } from './widgets';
+import { COLORS, WIDTH, addGlow, strokeGlow, button, hex, numberDialog, panel, resizePanel, simpleGlow, text, usingTouch } from './widgets';
 
 /** A small shield with the rank letter (glowing when large), `size` wide and a little taller. (x, y) is the top-left corner. */
 export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank, size = 26): Phaser.GameObjects.Container {
@@ -49,8 +49,17 @@ export function memberStatus(state: GameState, c: Character): string {
   return 'Leader · Permanent';
 }
 
-/** The status bar along the top of every city screen. With `onMenu`, a ☰ menu button sits at its left. */
-export function cityHeader(scene: Phaser.Scene, state: GameState, title: string, onMenu?: () => void): void {
+/** Where the header's swap button (top right) goes: the world map, or the city screen. */
+export interface HeaderSwap {
+  to: 'map' | 'city';
+  go: () => void;
+}
+
+/**
+ * The status bar along the top of every city screen. With `onMenu`, a ☰ menu button sits at its left; with `swap`, a
+ * square button at its right switches between the city screen and the world map.
+ */
+export function cityHeader(scene: Phaser.Scene, state: GameState, title: string, onMenu?: () => void, swap?: HeaderSwap): void {
   panel(scene, 0, 0, WIDTH, 64, COLORS.header);
   const left = onMenu ? 64 : 20;
   if (onMenu) button(scene, 12, 12, 40, 40, '☰', onMenu, { fontSize: 22 });
@@ -59,13 +68,15 @@ export function cityHeader(scene: Phaser.Scene, state: GameState, title: string,
   for (let size = 26; head.width > 320 - left && size >= 16; size -= 2) head.setFontSize(size).setY(10 + (28 - size) / 2);
   const sub = `${GUILD.city}  ·  Day ${state.day} (week ${Math.ceil(state.day / 7)})`;
   text(scene, left + 2, 42, sub, { fontSize: '13px', color: COLORS.dim });
-  // Right: gold, and a Finances button (the day's net) that opens the full breakdown.
+  // Right: the swap button, then gold and a Finances button (the day's net) that opens the full breakdown.
+  const right = swap ? WIDTH - 12 - 40 - 12 : WIDTH - 20;
+  if (swap) swapButton(scene, WIDTH - 12 - 40, 12, swap);
   const debug = debugMode();
-  const gold = text(scene, WIDTH - 20, 6, `${state.gold} Gold${debug ? ' ✎' : ''}`, { fontSize: '20px', color: COLORS.gold }).setOrigin(1, 0);
+  const gold = text(scene, right, 6, `${state.gold} Gold${debug ? ' ✎' : ''}`, { fontSize: '20px', color: COLORS.gold }).setOrigin(1, 0);
   if (debug) debugEdit(scene, gold, 'Set the party\'s gold:', state.gold, (n) => (state.gold = n));
   const f = finances(state);
   const FW = 190;
-  button(scene, WIDTH - 20 - FW, 34, FW, 24, `Finances: ${f.net >= 0 ? '+' : '−'}${Math.abs(f.net)}g/day ▾`, () => financesPanel(scene, state), {
+  button(scene, right - FW, 34, FW, 24, `Finances: ${f.net >= 0 ? '+' : '−'}${Math.abs(f.net)}g/day ▾`, () => financesPanel(scene, state), {
     fontSize: 12, fill: COLORS.panel,
   });
   // Middle: the party, with an "unsaved" tag beside its name, and its rank and renown underneath.
@@ -76,9 +87,46 @@ export function cityHeader(scene: Phaser.Scene, state: GameState, title: string,
   const up = nextRank(state.rank);
   const below = state.renown < rankThreshold(state.rank);
   const renown = `Renown ${Math.round(state.renown)}${up ? `/${rankThreshold(up)}` : ''}${below ? ` · Below ${state.rank} (${rankThreshold(state.rank)})!` : ''}`;
-  const room = WIDTH - 20 - Math.max(FW, gold.width) - 16 - 372;
+  const room = right - Math.max(FW, gold.width) - 16 - 372;
   const line = text(scene, 372, 34, `${state.rank}-Rank Party · ${renown}${debug ? ' ✎' : ''}`, { fontSize: '12px', color: below ? COLORS.bad : COLORS.dim, wordWrap: { width: Math.max(120, room) } });
   if (debug) debugEdit(scene, line, 'Set the party\'s renown:', Math.round(state.renown), (n) => (state.renown = n));
+}
+
+/** The square swap button: a folded map (to the world map) or a walled city (to the city screen), named on hover. */
+function swapButton(scene: Phaser.Scene, x: number, y: number, swap: HeaderSwap): void {
+  const S = 40;
+  const name = swap.to === 'map' ? 'World Map' : GUILD.city;
+  let hint: Phaser.GameObjects.Text | null = null;
+  const b = button(scene, x, y, S, S, '', swap.go, {
+    onHover: () => {
+      hint ??= text(scene, x + S, y + S + 6, name, { fontSize: '12px', color: COLORS.text, backgroundColor: '#000000b0', padding: { x: 6, y: 3 } })
+        .setOrigin(1, 0).setDepth(950);
+    },
+    onOut: () => {
+      hint?.destroy();
+      hint = null;
+    },
+  });
+  const g = scene.add.graphics();
+  const c = hex(COLORS.text);
+  g.lineStyle(2, c, 1);
+  if (swap.to === 'map') {
+    // A map folded in three, with a route across it.
+    const pts = [8, 11, 16, 8, 24, 11, 32, 8, 32, 29, 24, 32, 16, 29, 8, 32];
+    g.beginPath();
+    g.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+    g.closePath();
+    g.strokePath();
+    g.lineBetween(16, 8, 16, 29).lineBetween(24, 11, 24, 32);
+    g.fillStyle(c, 1).fillCircle(12, 24, 1.6).fillCircle(20, 17, 1.6).fillCircle(28, 21, 1.6);
+  } else {
+    // A city wall between two towers, with a gate.
+    g.strokeRect(7, 14, 7, 18).strokeRect(26, 14, 7, 18).strokeRect(14, 19, 12, 13);
+    for (const tx of [7, 26]) g.lineBetween(tx, 14, tx, 11).lineBetween(tx + 3.5, 14, tx + 3.5, 11).lineBetween(tx + 7, 14, tx + 7, 11);
+    g.fillStyle(c, 1).fillRect(18, 25, 4, 7);
+  }
+  b.add(g);
 }
 
 /** Debug mode: clicking `t` asks for a new value, sets it, and redraws the screen. */

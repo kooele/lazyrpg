@@ -88,9 +88,9 @@ export class CityScene extends Phaser.Scene {
   private render(): void {
     clearScene(this);
     const state = requireState();
-    cityHeader(this, state, GUILD.city, () => this.menu());
+    cityHeader(this, state, GUILD.city, () => this.menu(), { to: 'map', go: () => this.toMap() });
 
-    // ---- left column: the map, then Manage Party / World Map / Residences / End Day (or drinks) ----
+    // ---- left column: the map, then Manage Party / Residences / End Day (or drinks) ----
     // Everything in it shares the column's edges (LX to LX + LW), top (76, with the right panels) and bottom.
     // The map fills the height down to the buttons; at that scale it's wider than the column, so a strip of
     // farmland on the left (CROP_L) and of sea on the right is cut off.
@@ -141,7 +141,7 @@ export class CityScene extends Phaser.Scene {
       const members = this.nameList(RX + 12, qy, state.travel ? 'On the Road: ' : 'Lineup: ', who.map((c) => c.name), '', { fontSize: '12px', color: COLORS.dim }, TW, 2);
       qy += members.height + 10;
       if (state.travel) {
-        // Out on the road: no setting out (World Map, below, goes back to them).
+        // Out on the road: no setting out (the world map, top right, goes back to them).
         qy += text(this, RX + 12, qy, 'The party is out on the road.', { fontSize: '13px', color: COLORS.dim }).height + 4;
       } else {
         const block = departBlock(state);
@@ -175,14 +175,12 @@ export class CityScene extends Phaser.Scene {
 
     // ---- bottom ---------------------------------------------------------------------------------
     // Bottom edge level with the right panels' (HEIGHT - 16), the buttons sharing the column's width.
-    // World Map: the party out on the road, or just a look at the land around the city.
-    // Residences: once the party owns one. Back from a quest with no round yet, End Day gives way to
+    // (The world map is the header's square button, top right.) Residences: once the party owns one. Back from a quest with no round yet, End Day gives way to
     // drinks first, or skipping them and ending the day.
     const owned = RINGS.filter((r) => state.residences.includes(r));
     const night = forecastNight(state).total;
     const row: [string, () => void, number?][] = [
       ['Manage Party', () => this.scene.start('Party')],
-      ['World Map', () => this.toMap(), state.travel ? COLORS.fillGo : undefined],
     ];
     if (owned.length) row.push(['Residences', () => this.residencesDialog()]);
     if (drinkers(state).length) {
@@ -195,7 +193,9 @@ export class CityScene extends Phaser.Scene {
     const fontSize = row.length >= 5 ? 13 : row.length === 4 ? 14 : 16;
     row.forEach(([label, go, fill], i) => button(this, LX + i * (BW + GAP), HEIGHT - 16 - BH, BW, BH, label, go, { fontSize, fill }));
 
-    // Back from a quest: its report first, then drinks, prisoners and trophies at the gate.
+    // Back from a quest: its report first, then drinks, prisoners and trophies at the gate. They wait for the party to
+    // come through the gate: looking in on the city from the road shows none of them.
+    if (state.travel) return;
     const drinks = this.arrived && drinkers(state).length > 0;
     if (state.questReport) this.questReport();
     else if (prisonersAtGate(state) || trophies(state).length || drinks) this.gate(drinks);

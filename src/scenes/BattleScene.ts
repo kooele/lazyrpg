@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { blessingBonus } from '../game/church';
 import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
-import type { Quest, SkillDef, StatKey, Stats } from '../data/types';
+import type { ApCost, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
@@ -19,7 +19,7 @@ import { collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type O
 import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import {
-  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
+  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
   type StatCell,
 } from '../ui/widgets';
 import { ENCOUNTER, ENEMIES, UNIT_TAGS } from '../data/enemies';
@@ -1171,32 +1171,39 @@ export class BattleScene extends Phaser.Scene {
       const bg = this.add.rectangle(x, y, SLOT_W, SLOT_H, selected ? COLORS.selected : s ? (usable ? COLORS.panelLight : COLORS.panelDeep) : COLORS.panelDeep)
         .setOrigin(0).setStrokeStyle(2, selected ? COLORS.accent : usable ? COLORS.border : COLORS.borderInner);
       B.add(bg);
-      B.add(text(this, x + 4, y + 2, String((i + 1) % 10), { fontSize: '11px', color: COLORS.gold }));
+      // Hotkey in the bottom-left corner.
+      B.add(text(this, x + 3, y + SLOT_H - 2, String((i + 1) % 10), { fontSize: '10px', color: COLORS.gold }).setOrigin(0, 1));
       if (s && u) {
-        // The skill's icon (its name shows in the info panel on hover), or its name if it has none.
+        // The skill's name along the top (two lines at most: a longer one drops a size), its icon under it.
+        const name = text(this, x + SLOT_W / 2, y + 2, s.name, {
+          fontSize: '10px', color: usable ? COLORS.text : COLORS.faint, fontStyle: 'bold', align: 'center', wordWrap: { width: SLOT_W - 4 }, lineSpacing: -3,
+        }).setOrigin(0.5, 0);
+        if (name.getWrappedText().length > 2) name.setFontSize(8);
+        B.add(name);
         // Limited use (Heal): uses left this battle, beside the icon.
         const left = id ? b.usesLeft(u, id) : undefined;
-        const icon = skillIconImage(this, x + SLOT_W / 2, y + 31, 30, id!, weaponOf(u.character)?.id, usable ? COLORS.text : COLORS.faint);
-        if (icon) {
-          B.add(icon);
-          if (left !== undefined) B.add(text(this, x + SLOT_W - 3, y + 44, `${left}/${b.def(u!, id!).uses}`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold, fontStyle: 'bold' }).setOrigin(1, 0.5));
-        } else {
-          if (left !== undefined) B.add(text(this, x + SLOT_W / 2, y + 14, `${left}/${b.def(u!, id!).uses} Left`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
-          B.add(text(this, x + SLOT_W / 2, left !== undefined ? y + 36 : y + 30, s.name, {
-            fontSize: '11px', color: usable ? COLORS.text : COLORS.faint, align: 'center', wordWrap: { width: SLOT_W - 6 },
-          }).setOrigin(0.5));
+        const icon = skillIconImage(this, x + SLOT_W / 2, y + 38, 22, id!, weaponOf(u.character)?.id, usable ? COLORS.text : COLORS.faint);
+        if (icon) B.add(icon);
+        if (left !== undefined) B.add(text(this, x + SLOT_W - 3, y + 38, `${left}/${b.def(u!, id!).uses}`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold, fontStyle: 'bold' }).setOrigin(1, 0.5));
+        // On cooldown: the icon is shaded, with the turns left over it.
+        if (cd > 0) {
+          B.add(this.add.rectangle(x + SLOT_W / 2, y + 38, 26, 24, 0x000000, 0.55));
+          B.add(text(this, x + SLOT_W / 2, y + 38, String(cd), { fontSize: '15px', color: COLORS.bad, fontStyle: 'bold' }).setOrigin(0.5));
         }
-        // AP along the bottom ("Ends Turn" for turn-ending skills), mana at the top between the hotkey and the cooldown.
-        // What it costs this unit now (Quick Cast and In the Zone lower it).
+        // AP along the bottom as icons, mana in blue at the bottom right: what it costs this unit now
+        // (Quick Cast and In the Zone lower it).
         const cost = b.apCost(u, s);
-        const ap = cancellable ? 'Cancel' : toggledOn ? 'ON · Free' : cost === 0 ? 'Free' : cost === 'end' ? 'Ends Turn' : `${cost}AP`;
+        const by = y + SLOT_H - 8;
         // Quick Cast is on: costs it lowers (2 AP / Ends Turn down to 1 AP) are highlighted green.
-        const quickened = !toggledOn && cost === 1 && s.ap !== 1;
-        if (quickened) B.add(this.add.rectangle(x + 3, y + SLOT_H - 16, SLOT_W - 6, 13, 0x6fdc8c, 0.22).setOrigin(0).setStrokeStyle(1, 0x6fdc8c, 0.8));
-        B.add(text(this, x + SLOT_W / 2, y + SLOT_H - 4, ap, { fontSize: '10px', color: quickened ? COLORS.good : COLORS.dim, fontStyle: quickened ? 'bold' : 'normal' }).setOrigin(0.5, 1));
+        const quickened = !toggledOn && !cancellable && cost === 1 && s.ap !== 1;
+        if (quickened) B.add(this.add.rectangle(x + SLOT_W / 2, by, 22, 12, 0x6fdc8c, 0.22).setStrokeStyle(1, 0x6fdc8c, 0.8));
+        if (cancellable || toggledOn) {
+          B.add(text(this, x + SLOT_W / 2, by, cancellable ? 'Cancel' : 'On', { fontSize: '10px', color: toggledOn ? COLORS.good : COLORS.dim, fontStyle: 'bold' }).setOrigin(0.5));
+        } else {
+          B.add(apIcon(this, x + SLOT_W / 2, by, cost, quickened ? 0x6fdc8c : hex(usable ? COLORS.text : COLORS.faint)));
+        }
         const mana = b.skillMana(u, s);
-        if (mana && !toggledOn) B.add(text(this, x + SLOT_W / 2, y + 3, `${mana}MP`, { fontSize: '10px', color: u.mp < mana ? COLORS.bad : COLORS.dim }).setOrigin(0.5, 0));
-        if (cd > 0) B.add(text(this, x + SLOT_W - 5, y + 2, String(cd), { fontSize: '13px', color: COLORS.bad, fontStyle: 'bold' }).setOrigin(1, 0));
+        if (mana && !toggledOn) B.add(text(this, x + SLOT_W - 3, y + SLOT_H - 2, String(mana), { fontSize: '11px', color: COLORS.info, fontStyle: 'bold' }).setOrigin(1, 1));
       }
       bg.setInteractive({ useHandCursor: !!s });
       bg.on('pointerdown', (p: Phaser.Input.Pointer) => {
@@ -2524,6 +2531,25 @@ export class BattleScene extends Phaser.Scene {
         ? button(this, WIDTH / 2 - 120, 510, 240, 50, 'Back to the Road', () => this.scene.start('Region'), { fontSize: 18 })
         : button(this, WIDTH / 2 - 120, 510, 240, 50, `Return to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 18 }));
   }
+}
+
+/**
+ * A skill's AP cost as an icon, centered on (x, y): a ring for free, a pip per AP (one or two), and a pip with a stop
+ * bar for skills that end the turn.
+ */
+function apIcon(scene: Phaser.Scene, x: number, y: number, cost: ApCost, color: number): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics({ x, y });
+  const R = 3.5;
+  if (cost === 0) g.lineStyle(1.5, color, 1).strokeCircle(0, 0, R);
+  else if (cost === 1) g.fillStyle(color, 1).fillCircle(0, 0, R);
+  else if (cost === 2) g.fillStyle(color, 1).fillCircle(-5, 0, R).fillCircle(5, 0, R);
+  else {
+    // Ends Turn: a pip running into a bar.
+    g.fillStyle(color, 1).fillCircle(-4, 0, R);
+    g.lineStyle(1.5, color, 1).lineBetween(0, 0, 4, 0);
+    g.fillRect(4.5, -4.5, 2, 9);
+  }
+  return g;
 }
 
 /** A Collect Resources item at (cx, cy), about 2r across, by its look (questTypes.collect.resources in guild.json). */

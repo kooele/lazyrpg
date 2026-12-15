@@ -113,17 +113,19 @@ export interface MoveResult {
 }
 
 /**
- * Travel toward a node along the quickest route until the party gets there or dusk falls (it stops wherever it is,
- * partway along a road if need be). Arriving at the city ends the journey (see returnHome).
+ * Travel toward a node along the quickest route until the party gets there, dusk falls, or `limit` hours have passed
+ * (it stops wherever it is, partway along a road if need be). Arriving at the city ends the journey (see returnHome).
+ * A step cut short by `limit` alone (the map shows the party moving a little at a time) gives no messages.
  */
-export function travelToward(state: GameState, target: string): MoveResult {
+export function travelToward(state: GameState, target: string, limit = Infinity): MoveResult {
   const t = state.travel;
   const block = travelBlock(state);
   if (!t || block) return { arrived: false, hours: 0, lines: [block ?? 'The party is in the city.'] };
   const route = routeTo(t, target);
   if (!route) return { arrived: false, hours: 0, lines: [`There is no way to ${regionNode(target).name} from here.`] };
   const start = hourOf(state);
-  let left = DUSK - start;
+  const span = Math.min(DUSK - start, limit);
+  let left = span;
   for (const next of route.nodes) {
     // Partway along a road: carry on to `next` (one of its ends), turning back if it's the end we came from.
     if (t.to !== undefined && next === t.at) {
@@ -146,22 +148,16 @@ export function travelToward(state: GameState, target: string): MoveResult {
     delete t.to;
     delete t.along;
   }
-  const spent = DUSK - start - left;
-  state.hour = start + spent;
+  const spent = span - left;
+  // Dusk exactly, not a hair short of it after many small steps.
+  state.hour = start + spent >= DUSK - 1e-6 ? DUSK : start + spent;
   const arrived = t.to === undefined && t.at === target;
   const lines: string[] = [];
   if (arrived && target === CITY_NODE) lines.push(...returnHome(state));
-  else if (arrived) lines.push(`Reached ${regionNode(target).name} at ${clock(hourOf(state))} (${duration(spent)} on the way).`);
+  else if (arrived) lines.push(`Reached ${regionNode(target).name} at ${clock(hourOf(state))}${Number.isFinite(limit) ? '' : ` (${duration(spent)} on the way)`}.`);
+  else if (hourOf(state) < DUSK) return { arrived, hours: spent, lines };
   else lines.push(`Dusk falls ${whereText(t)}: ${duration(routeTo(t, target)!.hours)} still to go. Make camp for the night.`);
   return { arrived, hours: spent, lines };
-}
-
-/** Pass an hour where the party is (no later than dusk). */
-export function waitHour(state: GameState): string[] {
-  const block = travelBlock(state);
-  if (block) return [block];
-  state.hour = Math.min(DUSK, Math.floor(hourOf(state)) + 1);
-  return [`The party rests until ${clock(hourOf(state))}.`];
 }
 
 /**

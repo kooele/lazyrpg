@@ -132,12 +132,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Enemy Groups',
     `The number of enemies comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup. More enemies, or stronger ones, add skulls.`);
   add('Quests', 'Travel',
-    `Setting out puts the party on the regional map, the land around the city. Click a place to plan a route, then travel there hour by hour. Days start at dawn (${DAWN}:00) and travel stops at dusk (${DUSK}:00), partway along a road if need be.\n\n`
-    + `• Wait 1 Hour: pass time where you are.\n• Make Camp: end the day on the road. Those travelling sleep there for free; members at home live the day as usual.\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
+    `Setting out puts the party on the regional map, the land around the city. Click a place to pick where to go, then press Travel: the party moves along the road, an hour of the day passing each second (0.5× and 2× change the speed). Press it again to stop. Days start at dawn (${DAWN}:00) and travel stops by itself on arrival or at dusk (${DUSK}:00), partway along a road if need be.\n\n`
+    + `• Make Camp: end the day on the road. Those travelling sleep there for free; members at home live the day as usual.\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
     + `Back at the city gate, those who went can go for drinks (or later that day: Go for Drinks takes End Day's place until they've had a round or skipped it). The party can set out again as soon as it's back. On the road, Manage Party still sets schedules, food and lodging, and renews contracts; the lineup and the travellers' gear wait.`);
   add('Quests', 'World Map',
-    `World Map (on the city screen) opens the regional map at any time, quest or not. Without a journey under way it's just a look: click a place to see how far it is if the party set out now.\n\n`
-    + `On the road, Arch City (on the map) switches to the city screen and World Map switches back. Everything in the city still works from the road, except:\n• Hiring and buying slaves need the main character in the city\n• Drinks after a quest are for those who went and are in the city\n• The church can't heal members out on the road`);
+    `The square button at the top right of the city screen opens the regional map at any time, quest or not. Without a journey under way it's just a look: click a place to see how far it is if the party set out now.\n\n`
+    + `On the map, the same button switches back to the city screen; the quest report and the city gate wait until the party is back. Everything in the city still works from the road, except:\n• Hiring and buying slaves need the main character in the city\n• Drinks after a quest are for those who went and are in the city\n• The church can't heal members out on the road`);
   add('Quests', 'Journeys',
     `Every quest site is a set number of days away there and back, and the card says how long the journey is. Longer journeys pay more gold and renown: +10% and 10 gold for a 1-day journey, +30% and 30 gold for 3 days.\n\n`
     + `Quests in the city (the slums and the sewers, D rank only) have no journey and no travel bonus.\n\n`
@@ -309,7 +309,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
       + `• Swipe a list to scroll it.`);
   }
   add('Battle', 'Skill Bar',
-    `The bar under the board holds the selected member's skills, each shown by its icon with its cost: mana at the top, AP at the bottom, and a red number while it's on cooldown. ${Hover} a slot to see the skill's name and details.\n\n`
+    `The bar under the board holds the selected member's skills, each shown by its name and icon, a red number over the icon while it's on cooldown, and its cost along the bottom: AP as icons and mana as a blue number. ${Hover} a slot to see the skill's details.\n\n`
+    + `• ○ Free\n• ● 1 AP\n• ●● 2 AP\n• ●| Ends the turn\n\n`
     + (touch
       ? `Drag a slot onto another to swap them, and use ▲ ▼ beside the bar for more pages.`
       : `Keys 1 to 0 pick a slot. Drag a slot onto another to swap them, and use ▲ ▼ beside the bar (or [ and ]) for more pages.`));

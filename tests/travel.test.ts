@@ -5,7 +5,7 @@ import { PLACES, makeQuest } from '../src/game/board';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
 import { parseSave, serializeSave } from '../src/game/save';
-import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelPoint, travelToward, waitHour } from '../src/game/travel';
+import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelBlock, travelPoint, travelToward } from '../src/game/travel';
 
 const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
 const withQuest = (place: string): GameState => {
@@ -85,7 +85,7 @@ describe('travel', () => {
     const left = routeTo(s.travel!, 'towerSeven')!.hours;
     expect(left).toBeCloseTo(hoursFromCity('towerSeven') - (DUSK - DAWN));
     expect(travelToward(s, 'towerSeven').arrived).toBe(false);
-    expect(waitHour(s)[0]).toMatch(/Night has fallen/);
+    expect(travelBlock(s)).toMatch(/Night has fallen/);
     // Camp: the next day starts at dawn, and the party carries on.
     const day = s.day;
     makeCamp(s, makeRng(1));
@@ -94,6 +94,24 @@ describe('travel', () => {
     expect(travelToward(s, 'towerSeven').arrived).toBe(true);
     expect(hourOf(s)).toBeCloseTo(DAWN + left);
     expect(attackBlock(s)).toBeNull();
+  });
+
+  it('travels a little at a time, stopping at dusk or on arrival', () => {
+    const s = withQuest('towerSeven');
+    setOut(s);
+    const total = hoursFromCity('towerSeven');
+    // Small steps, as the map plays them: no messages until dusk.
+    let steps = 0;
+    let r = travelToward(s, 'towerSeven', 0.25);
+    while (!r.lines.length && steps++ < 1000) r = travelToward(s, 'towerSeven', 0.25);
+    expect(hourOf(s)).toBe(DUSK);
+    expect(r.lines[0]).toMatch(/Dusk falls/);
+    expect(routeTo(s.travel!, 'towerSeven')!.hours).toBeCloseTo(total - (DUSK - DAWN));
+    makeCamp(s, makeRng(1));
+    r = travelToward(s, 'towerSeven', 0.25);
+    while (!r.arrived && steps++ < 2000) r = travelToward(s, 'towerSeven', 0.25);
+    expect(r.arrived).toBe(true);
+    expect(hourOf(s)).toBeCloseTo(DAWN + total - (DUSK - DAWN));
   });
 
   it('the party can turn back partway along a road', () => {
