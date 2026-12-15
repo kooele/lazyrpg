@@ -134,7 +134,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Travel',
     `Setting out puts the party on the regional map, the land around the city. Click a place to plan a route, then travel there hour by hour. Days start at dawn (${DAWN}:00) and travel stops at dusk (${DUSK}:00), partway along a road if need be.\n\n`
     + `• Wait 1 Hour: pass time where you are.\n• Make Camp: end the day on the road. Those travelling sleep there for free; members at home live the day as usual.\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
-    + `Back at the city gate, those who went can go for drinks. The party can set out again as soon as it's back. On the road, Manage Party still sets schedules, food and lodging; the lineup and the travellers' gear wait.`);
+    + `Back at the city gate, those who went can go for drinks. The party can set out again as soon as it's back. On the road, Manage Party still sets schedules, food and lodging, and renews contracts; the lineup and the travellers' gear wait.\n\n`
+    + `The Arch City button switches to the city (Back to the World Map returns). Everything there still works from the road, except:\n• Hiring and buying slaves need the main character in the city\n• Drinks after a quest are for those who went and are in the city\n• The church can't heal members out on the road`);
   add('Quests', 'Journeys',
     `Every quest site is a set number of days away there and back, and the card says how long the journey is. Longer journeys pay more gold and renown: +10% and 10 gold for a 1-day journey, +30% and 30 gold for 3 days.\n\n`
     + `Quests in the city (the slums and the sewers, D rank only) have no journey and no travel bonus.\n\n`

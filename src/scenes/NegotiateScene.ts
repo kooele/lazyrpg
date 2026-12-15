@@ -3,7 +3,7 @@ import { SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import { STAT_INFO, type Character, type ContractTerms, type FreeAdventurer } from '../data/types';
 import { talentOf, talentStats } from '../game/talent';
-import { renewContract, toggleLineup } from '../game/city';
+import { leaderAwayBlock, renewContract, toggleLineup } from '../game/city';
 import {
   memberContract, relationshipOf, evaluateOffer, talentPriceFactor, isContractMember, joinParty, leaveParty, lootValue, maxPatience, openingTerms, patienceCost, rosterFull,
   hirePatience, renownPremium, renownRequired, renownWanted,
@@ -215,13 +215,20 @@ export class NegotiateScene extends Phaser.Scene {
     if (res.verdict === 'accept') {
       this.done = true;
       if (this.mode === 'hire' && who.free) {
+        const away = leaderAwayBlock(state);
+        if (away) {
+          toast(this, away, COLORS.bad);
+          return;
+        }
         if (rosterFull(state)) {
           toast(this, `Your party is full (${GUILD.maxRoster}).`, COLORS.bad);
           return;
         }
         const c = joinParty(state, who.free, memberContract({ ...t }, state.day, who.greed));
         const err = toggleLineup(state, c.id);
-        this.talk.push(err ? `${c.name} joins the party. (The lineup is full; ${c.name} waits in reserve.)` : `${c.name} joins the party and the lineup.`);
+        this.talk.push(!err ? `${c.name} joins the party and the lineup.`
+          : state.travel ? `${c.name} joins the party. (The party is out on the road; ${c.name} waits in reserve.)`
+          : `${c.name} joins the party. (The lineup is full; ${c.name} waits in reserve.)`);
       } else if (who.contract) {
         this.talk.push(...renewContract(state, who.character.id, { ...t }));
         this.talk.push(`The new contract runs until day ${who.contract.endDay}.`);

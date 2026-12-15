@@ -243,14 +243,14 @@ export class PartyScene extends Phaser.Scene {
     const c = state.party.find((m) => m.id === this.selected)!;
     this.detail(c);
 
-    button(this, 16, HEIGHT - 60, 200, 46, state.travel ? 'Back to the Road' : `Back to ${GUILD.city}`, () => this.back());
+    button(this, 16, HEIGHT - 60, 200, 46, state.travel && !session.cityView ? 'Back to the Road' : `Back to ${GUILD.city}`, () => this.back());
     if (!state.travel) button(this, 226, HEIGHT - 60, 120, 46, 'Hire', () => this.scene.start('Guild', { tab: 'hall' }), { fontSize: 15 });
     else text(this, 226, HEIGHT - 58, 'On the road: the lineup\nand travellers\' gear wait\nuntil you\'re back.', { fontSize: '11px', color: COLORS.dim, lineSpacing: 1 });
   }
 
   /** Back to the city, or to the regional map while the party is out. */
   private back(): void {
-    this.scene.start(requireState().travel ? 'Region' : 'City');
+    this.scene.start(requireState().travel && !session.cityView ? 'Region' : 'City');
   }
 
   private detail(c: Character): void {

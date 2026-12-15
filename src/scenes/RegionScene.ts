@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import { CITY_NODE, DUSK, REGION_EDGES, REGION_EXITS, REGION_NODES, regionNode, tripDays, type RegionNode } from '../data/region';
 import { healthOf, moraleOf } from '../game/condition';
-import { markDirty, requireState } from '../game/session';
+import { markDirty, requireState, session } from '../game/session';
 import {
   arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, makeCamp, questSite, returnHome, routeTo, travelBlock,
   travelPoint, travelToward, travellers, waitHour, whereText,
@@ -50,6 +50,8 @@ export class RegionScene extends Phaser.Scene {
       this.scene.start('City');
       return;
     }
+    // Showing the world map: scenes that go back to the city's screen come back here.
+    session.cityView = false;
     setupCamera(this);
     // Everyone who set out fell: whoever is left at home carries on.
     if (travellers(state).length === 0) {
@@ -197,8 +199,12 @@ export class RegionScene extends Phaser.Scene {
       this.render();
     }, { fontSize: 13, enabled: homeLeg || (!!state.quest && !t.fought && target !== dest.id) });
     by += BH + 6;
-    // Schedules, food and lodging can still be changed from the road (not the lineup).
-    button(this, RX, by, RW, BH, 'Manage Party', () => this.scene.start('Party'), { fontSize: 13 });
+    // Schedules, food and lodging can still be changed from the road (not the lineup), and Arch City visited from afar.
+    button(this, RX, by, half, BH, 'Manage Party', () => this.scene.start('Party'), { fontSize: 13 });
+    button(this, RX + half + 6, by, half, BH, GUILD.city, () => {
+      session.cityView = true;
+      this.scene.start('City');
+    }, { fontSize: 13 });
   }
 
   /** A place on the map: click to plan a route there. */

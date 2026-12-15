@@ -6,7 +6,7 @@ import type { Character, GameState, Quest } from '../src/data/types';
 import { createCharacter, deriveStats, makeRng } from '../src/game/character';
 import { makeEnemy, makeUnit } from '../src/game/battle';
 import {
-  acceptQuest, tonight, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
+  acceptQuest, tonight, leaderAwayBlock, recruitBlock, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
   newCampaign, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight,
 } from '../src/game/city';
 import { activityOf, canDoActivity, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
@@ -14,7 +14,7 @@ import { parseSave, serializeSave } from '../src/game/save';
 import { attackBlock, hourOf, makeCamp, questSite, setOut, travelToward } from '../src/game/travel';
 import { collectNeeded, itemsName, objectiveOf, payoutShare, resourceOf } from '../src/game/objective';
 import { itemValue } from '../src/game/inventory';
-import { blessingBonus, donate, heal, healCooldown } from '../src/game/church';
+import { blessingBonus, donate, heal, healBlock, healCooldown } from '../src/game/church';
 import {
   memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, marketSlaveLevel, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
@@ -1763,6 +1763,33 @@ describe('contracts', () => {
     endDay(s, makeRng(1));
     expect(s.log.some((n) => n.text.includes('Payday: 90 gold in wages'))).toBe(true);
     expect(c.contract.carriedWages).toBeUndefined();
+  });
+
+  it('from the road, Arch City still works, but hiring and buying slaves need the leader there, and drinks the questers', () => {
+    const s = start();
+    s.gold = 100000;
+    const other = contractMember(s);
+    // The leader stays home while another member is out: taking people on is fine.
+    s.travel = { at: CITY_NODE, members: [other.id] };
+    expect(leaderAwayBlock(s)).toBeNull();
+    // The leader goes out on the road: no hiring and no buying slaves until they're back.
+    s.travel = { at: CITY_NODE, members: [s.mainId] };
+    expect(leaderAwayBlock(s)).toMatch(/out on the road/);
+    expect(buySlave(s, s.market.slaves[0].character.id)).toMatch(/out on the road/);
+    expect(recruitBlock(s, s.guild.pool[0].character.id)).toMatch(/out on the road/);
+    // Selling still works, and so does the rest of the city.
+    expect(buyResidence(s, 'outer')).toBeNull();
+    // A round of drinks after a quest: only for those who went and are in the city.
+    s.lastQuestDay = s.day;
+    s.questMembers = [s.mainId, other.id];
+    expect(drinkers(s).map((c) => c.id)).toEqual([other.id]);
+    // The church can't heal someone out on the road.
+    mainCharacter(s).health = 50;
+    expect(healBlock(s, 'church', mainCharacter(s))).toMatch(/out on the road/);
+    delete s.travel;
+    expect(leaderAwayBlock(s)).toBeNull();
+    expect(drinkers(s)).toHaveLength(2);
+    expect(healBlock(s, 'church', mainCharacter(s))).toBeNull();
   });
 
   it('End Day on the road is the same as in the city: food, lodging and payday are paid that night', () => {

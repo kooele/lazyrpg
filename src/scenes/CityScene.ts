@@ -14,7 +14,7 @@ import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, usingTouch, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
-import { clock, hourOf, setOut } from '../game/travel';
+import { clock, hourOf, makeCamp, setOut, travellers } from '../game/travel';
 import { endDayFlow } from '../ui/endDay';
 
 export const CITY_MAP_KEY = 'city-map';
@@ -89,8 +89,8 @@ export class CityScene extends Phaser.Scene {
       this.scene.start('MainMenu');
       return;
     }
-    // Out on the regional map: the party isn't in the city.
-    if (session.state.travel) {
+    // Out on the regional map: show the map, unless the player switched to the city (the Arch City button there).
+    if (session.state.travel && !session.cityView) {
       this.scene.start('Region');
       return;
     }
@@ -145,11 +145,20 @@ export class CityScene extends Phaser.Scene {
       rankBadge(this, RX + 12, 106, q.rank, 24);
       text(this, RX + 44, 106, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
       text(this, RX + 12, 150, `${incomeFor(state, q.reward)} Gold · ${q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City'} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
-      text(this, RX + 12, 170, `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
-      const block = departBlock(state);
-      button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {
-        fill: COLORS.fillDanger, fontSize: 14, enabled: !block,
-      });
+      text(this, RX + 12, 170, state.travel ? `On the Road: ${travellers(state).map((c) => c.name).join(', ')}` : `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
+      if (state.travel) {
+        // Out on the road: back to the world map instead of setting out.
+        button(this, RX + 12, 196, RW - 24, 32, 'Back to the World Map', () => this.toMap(), { fill: COLORS.fillGo, fontSize: 14 });
+      } else {
+        const block = departBlock(state);
+        button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {
+          fill: COLORS.fillDanger, fontSize: 14, enabled: !block,
+        });
+      }
+    } else if (state.travel) {
+      // The quest is done, and the party is on its way home.
+      text(this, RX + 12, 106, `The quest is done: ${travellers(state).map((c) => c.name).join(', ')} ${travellers(state).length === 1 ? 'is' : 'are'} on the way home.`, { fontSize: '14px', wordWrap: { width: RW - 24 } });
+      button(this, RX + 12, 196, RW - 24, 32, 'Back to the World Map', () => this.toMap(), { fill: COLORS.fillGo, fontSize: 14 });
     } else {
       const done = state.lastQuestDay === state.day;
       text(this, RX + 12, 106, done ? 'Back from a quest today. Accept the next one at the Adventurer Guild and set out whenever you\'re ready.' : 'None. Visit the Adventurer Guild\'s quest board (Outer City).', { fontSize: '14px', wordWrap: { width: RW - 24 } });
@@ -365,7 +374,14 @@ export class CityScene extends Phaser.Scene {
 
   /** End the day: everyone the party houses sleeps where they lodge (set in Manage Party), and the next day begins. */
   private endDay(): void {
-    endDayFlow(this, { run: () => endDay(requireState(), Math.random), refresh: () => this.render() });
+    // Out on the road, ending the day here is Make Camp, the same as on the world map.
+    endDayFlow(this, { run: () => (requireState().travel ? makeCamp(requireState(), Math.random) : endDay(requireState(), Math.random)), refresh: () => this.render() });
+  }
+
+  /** Out on the road: back to the world map. */
+  private toMap(): void {
+    session.cityView = false;
+    this.scene.start('Region');
   }
 
   /** A map pin: gold for open locations, grey for ones that aren't open yet. */

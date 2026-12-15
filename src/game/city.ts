@@ -130,6 +130,15 @@ export function benchMember(state: GameState, id: string): string | null {
   return null;
 }
 
+/**
+ * Why the party can't hire or buy anyone right now (null if it can): taking someone on needs the party's leader (the
+ * main character) in the city, not out on the road.
+ */
+export function leaderAwayBlock(state: GameState): string | null {
+  if (!state.travel?.members.includes(state.mainId)) return null;
+  return `${mainCharacter(state).name} is out on the road: taking anyone on waits until they're back in ${GUILD.city}.`;
+}
+
 /** Why the lineup can't change while the party is out on the regional map. */
 export const ON_THE_ROAD = 'The party is out on the road: the lineup stays as it is until it\'s back in the city.';
 
@@ -206,6 +215,8 @@ export function promoteToPartyMember(state: GameState, id: string): string | nul
 export function recruitBlock(state: GameState, id: string): string | null {
   const a = state.guild.pool.find((p) => p.character.id === id);
   if (!a) return 'They are no longer in the guild hall.';
+  const away = leaderAwayBlock(state);
+  if (away) return away;
   if (rosterFull(state)) return `Your party is full (${GUILD.maxRoster}).`;
   const rel = relationshipOf(a.character);
   const need = partyMemberRequirement(a.character.level, a.greed, state.renown);
@@ -725,8 +736,10 @@ export function endDay(state: GameState, rng: Rng): string[] {
  */
 export function drinkers(state: GameState): Character[] {
   if (state.lastQuestDay !== state.day || state.drinksDay === state.day) return [];
+  // Only those in the city: anyone already back out on the road misses the round.
   const went = new Set(state.questMembers);
-  return state.party.filter((c) => went.has(c.id));
+  const away = new Set(state.travel?.members ?? []);
+  return state.party.filter((c) => went.has(c.id) && !away.has(c.id));
 }
 
 /** Back from a quest today and the members who went haven't had their round of drinks yet (End Day warns about it). */
@@ -1216,6 +1229,8 @@ export function marketDay(state: GameState, rng: Rng): string[] {
 export function buySlave(state: GameState, id: string): string | null {
   const offer = state.market.slaves.find((o) => o.character.id === id);
   if (!offer) return 'No longer for sale.';
+  const away = leaderAwayBlock(state);
+  if (away) return away;
   if (state.party.length >= GUILD.maxRoster) return `Your party is full (${GUILD.maxRoster}).`;
   const price = askingPrice(state, offer);
   if (state.gold < price) return `Not enough gold (${price} needed).`;

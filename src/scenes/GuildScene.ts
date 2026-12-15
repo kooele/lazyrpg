@@ -7,7 +7,7 @@ import { ENEMIES } from '../data/enemies';
 import type { Character, FreeAdventurer, Quest, RivalParty } from '../data/types';
 import { greedWord } from '../game/people';
 import { debugMode } from '../game/debug';
-import { acceptQuest, buyGuildDrink, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
+import { acceptQuest, buyGuildDrink, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
 import { contractDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { SKULL_TIER, dangerRating, expectedEnemies, groupLabel, payRating } from '../game/board';
@@ -340,7 +340,7 @@ export class GuildScene extends Phaser.Scene {
     if (rel > 0) {
       const block = recruitBlock(state, c.id);
       const need = partyMemberRequirement(c.level, a.greed, state.renown);
-      row.add(button(this, 668, 46, 220, 30, block ? `Party Member: Needs ${need > 100 ? 'More Renown' : Math.ceil(need)}` : 'Recruit as Party Member', () => {
+      row.add(button(this, 668, 46, 220, 30, block ? (leaderAwayBlock(state) ? 'Leader Is Out on the Road' : `Party Member: Needs ${need > 100 ? 'More Renown' : Math.ceil(need)}`) : 'Recruit as Party Member', () => {
         const t = partyMemberTerms(c.level, talentPriceFactor(c));
         confirmDialog(this, `Recruit ${c.name} as a Party Member, for good?\nThey'll take ${t.basePay} gold a week and ${t.lootPct}% of rewards, adjusted as they level.\nFiring a Party Member costs ${Math.round(GUILD.partyMember.fireRenownShare * 100)}% of your renown.`, () => {
           const err = recruitPartyMember(state, c.id);
@@ -355,9 +355,11 @@ export class GuildScene extends Phaser.Scene {
     const premium = renownPremium(c.level, state.renown);
     const label = premium === null ? `Needs ${renownRequired(c.level)} Renown` : sulking ? `Won't Talk Until Day ${a.refusedUntil}` : 'Negotiate a Contract';
     row.add(button(this, 392, 28, 248, 32, label, () => {
+      const away = leaderAwayBlock(state);
+      if (away) return toast(this, away, COLORS.bad);
       if (rosterFull(state)) return toast(this, `Your party is full (${GUILD.maxRoster}).`, COLORS.bad);
       this.scene.start('Negotiate', { mode: 'hire', id: c.id });
-    }, { fontSize: 12, enabled: !sulking && premium !== null }));
+    }, { fontSize: 12, enabled: !sulking && premium !== null && !leaderAwayBlock(state) }));
     if (premium) row.add(text(this, 392, 64, `Asks +${Math.round(premium * 100)}% (low renown for them)`, { fontSize: '11px', color: COLORS.dim }));
     return { obj: row, height: 84 };
   }
