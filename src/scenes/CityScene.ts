@@ -95,7 +95,7 @@ export class CityScene extends Phaser.Scene {
     // The map fills the height down to the buttons; at that scale it's wider than the column, so a strip of
     // farmland on the left (CROP_L) and of sea on the right is cut off.
     const LX = 16;
-    const LW = 640;
+    const LW = 681;
     const GAP = 6;
     const BH = 44;
     const MX = LX;
@@ -103,7 +103,7 @@ export class CityScene extends Phaser.Scene {
     const MH = HEIGHT - 16 - BH - 8 - MY;
     const MW = LW;
     const k = MH / 1024;
-    const CROP_L = 160;
+    const CROP_L = 90;
     const toMap = (x: number, y: number): [number, number] => [MX + (x - CROP_L) * k, MY + y * k];
     if (this.textures.exists(CITY_MAP_KEY)) {
       this.add.image(MX - CROP_L * k, MY, CITY_MAP_KEY).setOrigin(0).setScale(k).setCrop(CROP_L, 0, MW / k, 1024);
@@ -123,7 +123,9 @@ export class CityScene extends Phaser.Scene {
     if (state.quest) {
       const q = state.quest;
       rankBadge(this, RX + 12, 106, q.rank, 24);
-      text(this, RX + 44, 106, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
+      // Two lines at most: a longer title drops to a smaller size.
+      const title = text(this, RX + 44, 106, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
+      if (title.height > 42) title.setFontSize(13);
       text(this, RX + 12, 150, `${incomeFor(state, q.reward)} Gold · ${q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City'} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
       text(this, RX + 12, 170, state.travel ? `On the Road: ${travellers(state).map((c) => c.name).join(', ')}` : `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
       if (state.travel) {
