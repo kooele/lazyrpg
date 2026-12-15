@@ -30,7 +30,7 @@ const MAGICAL: Talents = { mAtk: 'A', mana: 'A', health: 'B', resist: 'B', defen
 export const BUILDS: Record<string, Build> = {
   guardian: {
     id: 'guardian', weapon: 'sword_shield', armor: 'plate',
-    skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'execute', 'power_strike', 'blitz', 'kick', 'heroic_leap'],
+    skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'execute', 'power_strike', 'blitz', 'kick'],
     passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will'],
     body: ['health', 'defense', 'pAtk'], talents: FRONT,
   },

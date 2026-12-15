@@ -1,7 +1,7 @@
-import { ARMORS, BASIC_SKILLS, DEFAULT_WEAPON, PALETTE, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, xpToNext, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
+import { ARMORS, BASIC_SKILLS, DEFAULT_WEAPON, PALETTE, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, xpToNext, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel, inheritFrom, prerequisites } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import { STAT_CONFIG } from '../data/stats';
-import { BODY_MODELS, STAT_KEYS, type BodyModel, type BodyInvestment, type Character, type Gear, type Look, type StatKey, type Stats, type Talents, type UnitModel } from '../data/types';
+import { BODY_MODELS, STAT_KEYS, type BodyModel, type BodyInvestment, type Character, type Gear, type SkillDef, type Look, type StatKey, type Stats, type Talents, type UnitModel } from '../data/types';
 import { applyGear, gear, weaponOf } from './gear';
 import { lookFromModel } from './people';
 import { talentGrowth, talentStats } from './talent';
@@ -38,8 +38,8 @@ export const bodyGain = (k: StatKey) => STAT_CONFIG.growthPerLevel[k] * 2;
 
 export const bodyPoints = (c: Pick<Character, 'body'>) => Object.values(c.body ?? {}).reduce((s: number, n) => s + (n ?? 0), 0);
 
-/** Skill points spent: one per tree skill, one per passive, one per Body investment. */
-export const pointsUsed = (c: Character) => c.skillIds.length + (c.passiveIds?.length ?? 0) + bodyPoints(c);
+/** Skill points spent: one per rank of each tree skill, one per passive, one per Body investment. */
+export const pointsUsed = (c: Character) => treePoints(c) + (c.passiveIds?.length ?? 0) + bodyPoints(c);
 export const freePoints = (c: Character) => skillPoints(c) - pointsUsed(c);
 
 /** Stat bonuses from Body investments. */
@@ -73,6 +73,129 @@ export function modelFor(seed: string, models: readonly UnitModel[] = BODY_MODEL
   let h = 0;
   for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return list[h % list.length];
+}
+
+// ---- skill-tree ranks and upgrades --------------------------------------------------------
+
+/** The rank the character has of a tree skill: 0 if not learned, else 1 up to its max rank (skillRanks holds ranks above 1). */
+export function rankOf(c: Pick<Character, 'skillIds' | 'skillRanks'>, id: string): number {
+  if (!c.skillIds.includes(id)) return 0;
+  return Math.max(1, Math.min(SKILLS[id]?.maxRank ?? 1, c.skillRanks?.[id] ?? 1));
+}
+
+/** Skill points in tree skills: one per rank. */
+export const treePoints = (c: Pick<Character, 'skillIds' | 'skillRanks'>) => c.skillIds.reduce((n, id) => n + rankOf(c, id), 0);
+
+/** Set a learned tree skill's rank (1 drops the entry; skillRanks only holds ranks above 1). */
+export function setRank(c: Character, id: string, rank: number): void {
+  const ranks = { ...(c.skillRanks ?? {}) };
+  if (rank > 1) ranks[id] = rank;
+  else delete ranks[id];
+  if (Object.keys(ranks).length) c.skillRanks = ranks;
+  else delete c.skillRanks;
+}
+
+/** Tree skills that upgrade `id` (Blitz and Heroic Leap upgrade Charge), in tree order. */
+const UPGRADES: Record<string, string[]> = {};
+for (const id of TREE_SKILLS) {
+  const of = SKILLS[id].upgradeOf;
+  if (of) (UPGRADES[of] ??= []).push(id);
+}
+export const upgradesOf = (id: string): string[] => UPGRADES[id] ?? [];
+
+/** The upgrade of `id` the character has learned, if any: it replaces `id` on the skill bar and in battle. */
+export const learnedUpgrade = (c: Pick<Character, 'skillIds'>, id: string): string | undefined => upgradesOf(id).find((u) => c.skillIds.includes(u));
+
+/** A skill at a rank (rank 1 = the skill as listed; above it, its higherRanks). */
+export function skillAtRank(id: string, rank: number): SkillDef {
+  const s = SKILLS[id];
+  return rank > 1 ? (s.higherRanks?.[Math.min(rank, s.maxRank) - 2] ?? s) : s;
+}
+
+/** rankedSkill results, so each rank (and each rank of an upgrade's original) is one object (battle caches by object). */
+const RANKED = new Map<string, SkillDef>();
+
+/**
+ * A skill as this character has it: at their rank of it, and an upgrade with what it inherits (Blitz: Charge's range
+ * and damage) taken from their rank of the skill it replaces. Anything not a tree skill they've learned: as listed.
+ */
+export function rankedSkill(c: Pick<Character, 'skillIds' | 'skillRanks'>, id: string): SkillDef {
+  const s = SKILLS[id];
+  if (!s || !c.skillRanks) return s;
+  const rank = Math.max(1, rankOf(c, id));
+  const origRank = s.inherits && s.upgradeOf ? Math.max(1, rankOf(c, s.upgradeOf)) : 1;
+  if (rank === 1 && origRank === 1) return s;
+  const key = `${id}:${rank}:${origRank}`;
+  let out = RANKED.get(key);
+  if (!out) {
+    out = skillAtRank(id, rank);
+    if (origRank > 1) out = inheritFrom({ ...out }, skillAtRank(s.upgradeOf!, origRank));
+    RANKED.set(key, out);
+  }
+  return out;
+}
+
+/** Tree skills that need `id` at a rank above `rank` (and that the character has learned). */
+export function dependentsAbove(c: Pick<Character, 'skillIds'>, id: string, rank: number): string[] {
+  return c.skillIds.filter((o) => (prerequisites(SKILLS, SKILLS[o])[id] ?? 0) > rank);
+}
+
+/** The learned skill sharing a pick-one choice with `id`, if any. */
+export function choiceTaken(c: Pick<Character, 'skillIds'>, id: string): string | undefined {
+  const ch = SKILLS[id]?.choice;
+  return ch ? c.skillIds.find((o) => o !== id && SKILLS[o]?.choice === ch) : undefined;
+}
+
+/** Prerequisites of `id` the character doesn't meet yet: skill id → rank needed. */
+export function unmetNeeds(c: Pick<Character, 'skillIds' | 'skillRanks'>, id: string): Record<string, number> {
+  return Object.fromEntries(Object.entries(prerequisites(SKILLS, SKILLS[id])).filter(([o, r]) => rankOf(c, o) < r));
+}
+
+/**
+ * Keep the tree skills legal: known tree skills the level has unlocked, ranks within their max, prerequisites met
+ * (the skills they need at the rank they need) and one skill per pick-one choice (the first learned). Skills that
+ * break a rule are unlearned, refunding their points, and so is anything that needed them.
+ */
+export function tidyTreeSkills(c: Character): void {
+  const kept: string[] = [];
+  for (const id of new Set(c.skillIds)) {
+    if (!TREE_SKILLS.includes(id) || !isUnlocked(c, id) || choiceTaken({ skillIds: kept }, id)) continue;
+    kept.push(id);
+  }
+  c.skillIds = kept;
+  const ranks = Object.fromEntries(Object.entries(c.skillRanks ?? {}).filter(([id, r]) => kept.includes(id) && Number.isInteger(r) && r > 1)
+    .map(([id, r]) => [id, Math.min(r, SKILLS[id].maxRank)]).filter(([, r]) => (r as number) > 1));
+  if (Object.keys(ranks).length) c.skillRanks = ranks;
+  else delete c.skillRanks;
+  // Drop skills whose prerequisites aren't met, until nothing changes (a dropped skill may be another's prerequisite).
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const id of c.skillIds) {
+      if (Object.keys(unmetNeeds(c, id)).length) {
+        c.skillIds = c.skillIds.filter((s) => s !== id);
+        setRank(c, id, 1);
+        changed = true;
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * Give back tree-skill points until they use at most `points`: the last learned skill loses a rank at a time, and goes
+ * once it has none (anything needing what it gave up goes too).
+ */
+export function trimTreePoints(c: Character, points: number): void {
+  while (treePoints(c) > Math.max(0, points) && c.skillIds.length) {
+    const id = c.skillIds[c.skillIds.length - 1];
+    const r = rankOf(c, id);
+    if (r > 1) setRank(c, id, r - 1);
+    else {
+      c.skillIds = c.skillIds.slice(0, -1);
+      setRank(c, id, 1);
+    }
+    tidyTreeSkills(c);
+  }
 }
 
 /** Can the character learn this tree skill at its level? (Skills may need a minimum level.) */
@@ -110,7 +233,8 @@ export function allSkills(c: Character): string[] {
     // An enemy's skillIds are its loadout's extra skills (see makeEnemy).
     return [...new Set([...fromWeapon, ...def.skills, ...c.skillIds, ...byLevel])];
   }
-  return [...weaponSkills, ...c.skillIds.slice(0, skillPoints(c)), ...activePassives(c), ...BASIC_SKILLS];
+  // A skill with a learned upgrade gives way to it (its points stay spent).
+  return [...weaponSkills, ...c.skillIds.filter((id) => !learnedUpgrade(c, id)), ...activePassives(c), ...BASIC_SKILLS];
 }
 
 // ---- the battle skill bar ------------------------------------------------------------
@@ -138,8 +262,17 @@ export function skillBarLayout(c: Character): (string | null)[] {
   // Another weapon's basic attack (a Longbow's on a Shortbow) keeps its slot for this weapon's.
   const basic = barSkills(c)[0];
   const isBasic = (id: string) => id === 'basic_attack' || !!SKILLS[id]?.modes;
+  const saved = c.skillBar ?? [];
+  // An upgrade takes the slot of the skill it replaces, and the original gets the slot back when it's unlearned.
+  const heir = (raw: string) => {
+    const up = learnedUpgrade(c, raw);
+    if (up && owned.has(up) && !saved.includes(up)) return up;
+    const orig = SKILLS[raw]?.upgradeOf;
+    if (orig && owned.has(orig) && !saved.includes(orig)) return orig;
+    return raw;
+  };
   const bar = (c.skillBar ?? defaultSkillBar(c)).map((raw) => {
-    const id = raw && !owned.has(raw) && isBasic(raw) && basic && isBasic(basic) && !(c.skillBar ?? []).includes(basic) ? basic : raw;
+    const id = raw && !owned.has(raw) && isBasic(raw) && basic && isBasic(basic) && !saved.includes(basic) ? basic : raw && !owned.has(raw) ? heir(raw) : raw;
     if (!id || !owned.has(id) || seen.has(id)) return null;
     seen.add(id);
     return id;
@@ -208,10 +341,11 @@ function validGear(g: Gear | null | undefined, kind: 'weapon' | 'armor'): Gear |
 export function sanitizeLoadout(c: Character): void {
   c.weapon = validGear(c.weapon, 'weapon');
   c.armor = validGear(c.armor, 'armor');
-  c.skillIds = [...new Set(c.skillIds)].filter((s) => TREE_SKILLS.includes(s) && isUnlocked(c, s)).slice(0, skillPoints(c));
+  tidyTreeSkills(c);
+  trimTreePoints(c, skillPoints(c));
   // Passives: up to the level's slots, and the skill points tree skills leave.
   const passives = [...new Set(c.passiveIds ?? [])].filter((s) => PASSIVE_SKILLS.includes(s))
-    .slice(0, Math.min(passiveSlots(c), skillPoints(c) - c.skillIds.length));
+    .slice(0, Math.min(passiveSlots(c), skillPoints(c) - treePoints(c)));
   if (passives.length) c.passiveIds = passives;
   else delete c.passiveIds;
   // Body investments above the level's rank cap are refunded.
