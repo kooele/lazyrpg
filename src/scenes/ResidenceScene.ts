@@ -16,7 +16,7 @@ const BLURB: Record<Ring, string> = {
 };
 
 /**
- * One of the party's residences (from its button under the city map, or the Estate Office): who lives there.
+ * One of the party's residences (from Residences on the city screen, or the Estate Office): who lives there.
  * Where members sleep is set per member in Manage Party; the day ends with End Day on the city screen.
  */
 export class ResidenceScene extends Phaser.Scene {

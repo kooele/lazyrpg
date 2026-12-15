@@ -4,7 +4,7 @@ import { OBJECTIVES } from '../game/objective';
 import { GUILD, INN_TIERS, RINGS } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
 import type { Character } from '../data/types';
-import { buyDrinks, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
+import { buyDrinks, residents, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
 import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
@@ -36,7 +36,7 @@ interface Place {
  * plus the harbour to the east (the Adventurer Guild is the domed hall on the plaza in the south-west); the Inner City
  * is inside the inner wall, with the cathedral, the manor and a triumphal arch (a monument, not a location) at its
  * centre. Inns and residences have no pins: drinks after a quest come from the Go for Drinks button, and each
- * residence the party owns gets a button under the map (unowned ones are at the Estate Office).
+ * residence the party owns is listed under Residences in the bottom row (unowned ones are at the Estate Office).
  */
 const PLACES: Place[] = [
   { name: 'Adventurer Guild', blurb: 'Quest board, sign adventurers to contracts, the party leaderboard.', at: [350, 628], scene: 'Guild' },
@@ -90,18 +90,24 @@ export class CityScene extends Phaser.Scene {
     const state = requireState();
     cityHeader(this, state, GUILD.city, () => this.menu());
 
-    // ---- left column: the map, residences, then Manage Party / World Map / End Day (or drinks) ------
+    // ---- left column: the map, then Manage Party / World Map / Residences / End Day (or drinks) ----
     // Everything in it shares the column's edges (LX to LX + LW), top (76, with the right panels) and bottom.
+    // The map fills the height down to the buttons; at that scale it's wider than the column, so a strip of
+    // farmland on the left (CROP_L) and of sea on the right is cut off.
     const LX = 16;
-    const LW = 580;
+    const LW = 640;
     const GAP = 6;
+    const BH = 44;
     const MX = LX;
     const MY = 76;
+    const MH = HEIGHT - 16 - BH - 8 - MY;
     const MW = LW;
-    const MH = Math.round((MW * 1024) / 1536);
-    const k = MW / 1536;
-    const toMap = (x: number, y: number): [number, number] => [MX + x * k, MY + y * k];
-    if (this.textures.exists(CITY_MAP_KEY)) this.add.image(MX, MY, CITY_MAP_KEY).setOrigin(0).setScale(k);
+    const k = MH / 1024;
+    const CROP_L = 160;
+    const toMap = (x: number, y: number): [number, number] => [MX + (x - CROP_L) * k, MY + y * k];
+    if (this.textures.exists(CITY_MAP_KEY)) {
+      this.add.image(MX - CROP_L * k, MY, CITY_MAP_KEY).setOrigin(0).setScale(k).setCrop(CROP_L, 0, MW / k, 1024);
+    }
     this.add.rectangle(MX, MY, MW, MH).setOrigin(0).setStrokeStyle(2, COLORS.border);
 
     for (const p of PLACES) this.pin(p, ...toMap(...p.at));
@@ -109,22 +115,8 @@ export class CityScene extends Phaser.Scene {
       fontSize: '13px', color: '#f4ecd8', backgroundColor: '#000000b0', padding: { x: 8, y: 4 }, wordWrap: { width: MW - 40 },
     }).setDepth(10);
 
-    // Under the map: a round of drinks after a quest, and each residence the party owns.
-    const extras: [string, () => void, number?][] = [];
-    for (const ring of RINGS) if (state.residences.includes(ring)) extras.push([GUILD.residences[ring].name, () => this.scene.start('Residence', { ring })]);
-    const EW = (LW - GAP * 4) / 5;
-    // Long names wrap onto two lines, split at the space nearest the middle.
-    const wrap = (label: string) => {
-      if (label.length <= 13) return label;
-      const spaces = [...label].map((c, i) => (c === ' ' ? i : -1)).filter((i) => i > 0);
-      const at = spaces.reduce((best, i) => (Math.abs(i - label.length / 2) < Math.abs(best - label.length / 2) ? i : best), spaces[0]);
-      return label.slice(0, at) + '\n' + label.slice(at + 1);
-    };
-    extras.forEach(([label, go, fill], i) => button(this, LX + i * (EW + GAP), MY + MH + 8, EW, 40, wrap(label), go, { fontSize: 13, fill }));
-    if (!extras.length) text(this, LX + 4, MY + MH + 16, 'Residences you buy at the Estate Office get a button here.', { fontSize: '12px', color: COLORS.dim });
-
     // ---- right: the quest at hand, and recent events -----------------------------------------
-    const RX = LX + LW + 16;
+    const RX = LX + LW + 12;
     const RW = WIDTH - 16 - RX;
     panel(this, RX, 76, RW, 160);
     text(this, RX + 12, 84, 'Current Quest', { fontSize: '13px', color: COLORS.dim });
@@ -162,20 +154,26 @@ export class CityScene extends Phaser.Scene {
     }), 'top');
 
     // ---- bottom ---------------------------------------------------------------------------------
-    // Bottom edge level with the right panels' (HEIGHT - 16).
+    // Bottom edge level with the right panels' (HEIGHT - 16), the buttons sharing the column's width.
     // World Map: the party out on the road, or just a look at the land around the city.
-    const third = (LW - GAP * 2) / 3;
-    button(this, LX, HEIGHT - 60, third, 44, 'Manage Party', () => this.scene.start('Party'), { fontSize: 16 });
-    button(this, LX + third + GAP, HEIGHT - 60, third, 44, 'World Map', () => this.toMap(), { fontSize: 16, fill: state.travel ? COLORS.fillGo : undefined });
-    // Back from a quest with no round yet: drinks first, or skip them and end the day.
-    const EX = LX + (third + GAP) * 2;
+    // Residences: once the party owns one. Back from a quest with no round yet, End Day gives way to
+    // drinks first, or skipping them and ending the day.
+    const owned = RINGS.filter((r) => state.residences.includes(r));
+    const night = forecastNight(state).total;
+    const row: [string, () => void, number?][] = [
+      ['Manage Party', () => this.scene.start('Party')],
+      ['World Map', () => this.toMap(), state.travel ? COLORS.fillGo : undefined],
+    ];
+    if (owned.length) row.push(['Residences', () => this.residencesDialog()]);
     if (drinkers(state).length) {
-      const half = (third - GAP) / 2;
-      button(this, EX, HEIGHT - 60, half, 44, 'Go for\nDrinks', () => this.drinksDialog(), { fontSize: 14, fill: COLORS.fillAmber });
-      button(this, EX + half + GAP, HEIGHT - 60, half, 44, `Skip Drinks\n(End Day: ${forecastNight(state).total}g)`, () => this.endDay(), { fontSize: 12, fill: COLORS.fillCool });
+      row.push(['Go for Drinks', () => this.drinksDialog(), COLORS.fillAmber]);
+      row.push([`Skip Drinks\n(End Day: ${night} gold)`, () => this.endDay(), COLORS.fillCool]);
     } else {
-      button(this, EX, HEIGHT - 60, third, 44, `End Day (${forecastNight(state).total} gold)`, () => this.endDay(), { fontSize: 15, fill: COLORS.fillCool });
+      row.push([`End Day (${night} gold)`, () => this.endDay(), COLORS.fillCool]);
     }
+    const BW = (LW - GAP * (row.length - 1)) / row.length;
+    const fontSize = row.length >= 5 ? 13 : row.length === 4 ? 14 : 16;
+    row.forEach(([label, go, fill], i) => button(this, LX + i * (BW + GAP), HEIGHT - 16 - BH, BW, BH, label, go, { fontSize, fill }));
 
     // Back from a quest: its report first, then drinks, prisoners and trophies at the gate.
     const drinks = this.arrived && drinkers(state).length > 0;
@@ -307,6 +305,28 @@ export class CityScene extends Phaser.Scene {
       this.render();
       toast(this, `Bounties: ${gold} gold.`);
     }, { fontSize: 14 }));
+  }
+
+  /** Residences (bottom row, once the party owns one): each owned residence and who lives there, to open. */
+  private residencesDialog(): void {
+    const state = requireState();
+    const layer = this.add.container(0, 0).setDepth(1000);
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
+    const W = 420;
+    const X = WIDTH / 2 - W / 2;
+    const top = 150;
+    const box = panel(this, X, top, W, 100);
+    layer.add(box);
+    layer.add(text(this, WIDTH / 2, top + 14, 'Residences', { fontSize: '22px', color: COLORS.gold }).setOrigin(0.5, 0));
+    let y = top + 54;
+    for (const ring of RINGS.filter((r) => state.residences.includes(r))) {
+      const home = GUILD.residences[ring];
+      layer.add(button(this, X + 20, y, W - 40, 44, `${home.name}\nResidents ${residents(state, ring).length}/${GUILD.residences.capacity}`, () => this.scene.start('Residence', { ring }), { fontSize: 14 }));
+      y += 50;
+    }
+    y += 6;
+    layer.add(button(this, WIDTH / 2 - 80, y, 160, 38, 'Close', () => layer.destroy(), { fontSize: 14 }));
+    resizePanel(box, W, y + 52 - top);
   }
 
   /** Go for Drinks (in End Day's place after a quest): pick the inn for a round for those back from today's quest. */
