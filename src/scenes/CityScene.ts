@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { incomeFor } from '../game/campaign';
 import { OBJECTIVES } from '../game/objective';
-import { GUILD, INN_TIERS } from '../data/guild';
+import { GUILD, INN_TIERS, RINGS } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
 import type { Character } from '../data/types';
 import { buyDrinks, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
@@ -19,10 +19,6 @@ import { endDayFlow } from '../ui/endDay';
 
 export const CITY_MAP_KEY = 'city-map';
 
-/** The two parts of the city, split by the inner wall (each is a map tab: it shows that part's locations). */
-type District = 'outer' | 'inner';
-const DISTRICTS: [District, string][] = [['outer', 'Outer City'], ['inner', 'Inner City']];
-
 interface Place {
   name: string;
   blurb: string;
@@ -36,43 +32,33 @@ interface Place {
 }
 
 /**
- * Locations by district (pin positions on the whole map). Outer City: between the outer and inner walls, plus the harbour to the east
- * (the Adventurer Guild is the domed hall on the plaza in the south-west). Inner City: inside the inner wall,
- * with the cathedral, the manor and a triumphal arch (a monument, not a location) at its centre.
+ * The city's locations, pinned on its map (the image is 1536x1024). The Outer City lies between the outer and inner walls,
+ * plus the harbour to the east (the Adventurer Guild is the domed hall on the plaza in the south-west); the Inner City
+ * is inside the inner wall, with the cathedral, the manor and a triumphal arch (a monument, not a location) at its
+ * centre. Inns and residences have no pins: drinks after a quest come from the Go for Drinks button, and each
+ * residence the party owns gets a button under the map (unowned ones are at the Estate Office).
  */
-const PLACES: Record<District, Place[]> = {
-  outer: [
-    { name: 'Adventurer Guild', blurb: 'Quest board, sign adventurers to contracts, the party leaderboard.', at: [350, 628], scene: 'Guild' },
-    { name: 'Docks', blurb: 'Ships from across the sea.', at: [1360, 660] },
-    { name: 'Marketplace', blurb: 'Your stall: put materials and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
-    { name: 'Slave Market', blurb: 'Buy slaves, or sell your own.', at: [1160, 613], scene: 'Market' },
-    { name: 'Customs Office', blurb: 'Duties on everything that comes through the harbour.', at: [1335, 525] },
-    { name: 'Smithy', blurb: 'Common weapons and armor on the spot; Fine and Masterwork made to order.', at: [690, 120], scene: 'Smithy' },
-    { name: 'Church', blurb: `Donate for a blessing on the next quest (up to +${maxBlessing('church')}% all stats), or pay for healing (+${GUILD.churches.church.heal.health} Health).`, at: [438, 287], scene: 'Church', data: { church: 'church' } },
-    { name: GUILD.inns.standard.name, blurb: `Inn: drinks after a quest. Members can lodge here for ${GUILD.inns.standard.pricePerPerson} gold a night (Manage Party); what adventurers expect.`, at: [255, 480], scene: 'Inn', data: { tier: 'standard' } },
-    { name: GUILD.residences.outer.name, blurb: `A home of your own near the harbour (${GUILD.residences.outer.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as an inn.`, at: [1110, 800], scene: 'Inn', data: { ring: 'outer' } },
-    { name: GUILD.residences.outer2.name, blurb: `A home of your own by the river (${GUILD.residences.outer2.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as an inn.`, at: [560, 790], scene: 'Inn', data: { ring: 'outer2' } },
-  ],
-  inner: [
-    { name: "Lord's Manor", blurb: 'Seat of the Lord of Arch City.', at: [860, 378], label: 'below' },
-    { name: 'Central Church', blurb: `The great cathedral at the heart of the city: stronger blessings (up to +${maxBlessing('central')}% all stats) and healing (+${GUILD.churches.central.heal.health} Health).`, at: [655, 375], scene: 'Church', data: { church: 'central' }, label: 'left' },
-    { name: 'Estate Office', blurb: 'Buy and sell residences across the city.', at: [990, 330], scene: 'Estate', label: 'right' },
-    { name: GUILD.inns.highEnd.name, blurb: `High-end inn: drinks after a quest. Lodging ${GUILD.inns.highEnd.pricePerPerson} gold a night (Manage Party); better than adventurers expect.`, at: [995, 570], scene: 'Inn', data: { tier: 'highEnd' }, label: 'right' },
-    { name: GUILD.inns.luxury.name, blurb: `Luxury inn: drinks after a quest. Lodging ${GUILD.inns.luxury.pricePerPerson} gold a night (Manage Party); far better than adventurers expect.`, at: [880, 500], scene: 'Inn', data: { tier: 'luxury' }, label: 'right' },
-    { name: GUILD.residences.middle.name, blurb: `A townhouse inside the inner wall (${GUILD.residences.middle.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as a high-end inn.`, at: [520, 585], scene: 'Inn', data: { ring: 'middle' }, label: 'left' },
-    { name: GUILD.residences.inner.name, blurb: `A mansion by the cathedral (${GUILD.residences.inner.price} gold at the Estate Office): free nights for up to ${GUILD.residences.capacity}, as good as a luxury inn.`, at: [640, 505], scene: 'Inn', data: { ring: 'inner' }, label: 'left' },
-  ],
-};
+const PLACES: Place[] = [
+  { name: 'Adventurer Guild', blurb: 'Quest board, sign adventurers to contracts, the party leaderboard.', at: [350, 628], scene: 'Guild' },
+  { name: 'Docks', blurb: 'Ships from across the sea.', at: [1360, 660] },
+  { name: 'Marketplace', blurb: 'Your stall: put materials and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
+  { name: 'Slave Market', blurb: 'Buy slaves, or sell your own.', at: [1160, 613], scene: 'Market' },
+  { name: 'Customs Office', blurb: 'Duties on everything that comes through the harbour.', at: [1335, 525] },
+  { name: 'Smithy', blurb: 'Common weapons and armor on the spot; Fine and Masterwork made to order.', at: [690, 120], scene: 'Smithy' },
+  { name: 'Church', blurb: `Donate for a blessing on the next quest (up to +${maxBlessing('church')}% all stats), or pay for healing (+${GUILD.churches.church.heal.health} Health).`, at: [438, 287], scene: 'Church', data: { church: 'church' } },
+  { name: "Lord's Manor", blurb: 'Seat of the Lord of Arch City.', at: [860, 378], label: 'below' },
+  { name: 'Central Church', blurb: `The great cathedral at the heart of the city: stronger blessings (up to +${maxBlessing('central')}% all stats) and healing (+${GUILD.churches.central.heal.health} Health).`, at: [655, 375], scene: 'Church', data: { church: 'central' }, label: 'left' },
+  { name: 'Estate Office', blurb: 'Buy and sell residences across the city.', at: [990, 330], scene: 'Estate', label: 'right' },
+];
 
 /** Biggest blessing a church offers (%), for its blurb. */
 function maxBlessing(id: 'church' | 'central'): number {
   return Math.max(...GUILD.churches[id].donations.map((d) => d.blessingPct));
 }
 
-/** Arch City: the hub. Pick a district and a location, end the day, or set out on an accepted quest. */
+/** Arch City: the hub. Pick a location on the map, end the day, or set out on an accepted quest. */
 export class CityScene extends Phaser.Scene {
   private tip!: Phaser.GameObjects.Text;
-  private district: District = 'outer';
   /** Just back through the city gate from the regional map: the gate offers a round of drinks. */
   private arrived = false;
 
@@ -104,36 +90,39 @@ export class CityScene extends Phaser.Scene {
     const state = requireState();
     cityHeader(this, state, GUILD.city, () => this.menu());
 
-    // ---- left column: district tabs, the map, location buttons, then Manage Party / End Day ----------
+    // ---- left column: the map, drinks and residences, then Manage Party / World Map / End Day ----------
     // Everything in it shares the column's edges (LX to LX + LW), top (76, with the right panels) and bottom.
     const LX = 16;
     const LW = 580;
     const GAP = 6;
-    const half = (LW - GAP) / 2;
-    DISTRICTS.forEach(([id, label], i) => button(this, LX + i * (half + GAP), 76, half, 28, label, () => {
-      this.district = id;
-      this.render();
-    }, { selected: this.district === id, fontSize: 15 }));
     const MX = LX;
-    const MY = 110;
+    const MY = 76;
     const MW = LW;
     const MH = Math.round((MW * 1024) / 1536);
-    // The whole city on the map; the tabs only pick which district's locations are pinned on it.
     const k = MW / 1536;
     const toMap = (x: number, y: number): [number, number] => [MX + x * k, MY + y * k];
     if (this.textures.exists(CITY_MAP_KEY)) this.add.image(MX, MY, CITY_MAP_KEY).setOrigin(0).setScale(k);
     this.add.rectangle(MX, MY, MW, MH).setOrigin(0).setStrokeStyle(2, COLORS.border);
 
-    const places = PLACES[this.district];
-    for (const p of places) this.pin(p, ...toMap(...p.at));
+    for (const p of PLACES) this.pin(p, ...toMap(...p.at));
     this.tip = text(this, MX + 8, MY + MH - 30, usingTouch() ? 'Tap a location.' : 'Click a location.', {
       fontSize: '13px', color: '#f4ecd8', backgroundColor: '#000000b0', padding: { x: 8, y: 4 }, wordWrap: { width: MW - 40 },
     }).setDepth(10);
 
-    // Every location in the district as a button too (greyed out until it opens).
-    const colW = (LW - GAP * 3) / 4;
-    places.forEach((p, i) => button(this, LX + (i % 4) * (colW + GAP), MY + MH + 6 + Math.floor(i / 4) * 25, colW, 23, p.name,
-      () => this.visit(p), { fontSize: p.name.length > 20 ? 10 : 12, enabled: !!p.scene }));
+    // Under the map: a round of drinks after a quest, and each residence the party owns.
+    const extras: [string, () => void, number?][] = [];
+    if (drinkers(state).length) extras.push(['Go for Drinks', () => this.drinksDialog(), COLORS.fillAmber]);
+    for (const ring of RINGS) if (state.residences.includes(ring)) extras.push([GUILD.residences[ring].name, () => this.scene.start('Residence', { ring })]);
+    const EW = (LW - GAP * 4) / 5;
+    // Long names wrap onto two lines, split at the space nearest the middle.
+    const wrap = (label: string) => {
+      if (label.length <= 13) return label;
+      const spaces = [...label].map((c, i) => (c === ' ' ? i : -1)).filter((i) => i > 0);
+      const at = spaces.reduce((best, i) => (Math.abs(i - label.length / 2) < Math.abs(best - label.length / 2) ? i : best), spaces[0]);
+      return label.slice(0, at) + '\n' + label.slice(at + 1);
+    };
+    extras.forEach(([label, go, fill], i) => button(this, LX + i * (EW + GAP), MY + MH + 8, EW, 40, wrap(label), go, { fontSize: 13, fill }));
+    if (!extras.length) text(this, LX + 4, MY + MH + 16, 'Residences you buy at the Estate Office get a button here.', { fontSize: '12px', color: COLORS.dim });
 
     // ---- right: the quest at hand, and recent events -----------------------------------------
     const RX = LX + LW + 16;
@@ -311,6 +300,20 @@ export class CityScene extends Phaser.Scene {
       this.render();
       toast(this, `Bounties: ${gold} gold.`);
     }, { fontSize: 14 }));
+  }
+
+  /** Go for Drinks (under the map): pick the inn for a round for those back from today's quest. */
+  private drinksDialog(): void {
+    const layer = this.add.container(0, 0).setDepth(1000);
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
+    const X = WIDTH / 2 - 330;
+    const box = panel(this, X, 180, 660, 100);
+    layer.add(box);
+    layer.add(text(this, WIDTH / 2, 194, 'Go for Drinks', { fontSize: '22px', color: COLORS.gold }).setOrigin(0.5, 0));
+    let y = 232;
+    y += this.drinksBlock(layer, X + 20, y) + 10;
+    layer.add(button(this, WIDTH / 2 - 80, y, 160, 38, 'Not Now', () => layer.destroy(), { fontSize: 14 }));
+    resizePanel(box, 660, y + 50 - 180);
   }
 
   /** A round of drinks for those back from the quest, at any of the three inns. Returns the height used. */
