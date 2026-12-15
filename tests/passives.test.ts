@@ -54,7 +54,7 @@ describe('passive slots', () => {
     expect(pointsUsed(c)).toBe(2);
     expect(freePoints(c)).toBe(skillPoints(c) - 2);
     // No points left for a passive: it's dropped (tree skills keep theirs).
-    const full = hero('sword_shield', ['berserk'], 7, ['kick', 'engage', 'charge', 'tough_it_out', 'blitz', 'heroic_leap', 'pocket_sand', 'sucker_punch']);
+    const full = hero('sword_shield', ['berserk'], 7, ['kick', 'engage', 'charge', 'tough_it_out', 'blitz', 'double_strike', 'pocket_sand', 'sucker_punch']);
     sanitizeLoadout(full);
     expect(full.skillIds.length).toBe(8);
     expect(full.passiveIds).toBeUndefined();

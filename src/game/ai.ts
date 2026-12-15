@@ -244,7 +244,7 @@ function bestFrom(
   let best: { action: AiAction; score: number } | null = null;
   let fleeing: boolean | undefined; // worked out only if a skill would need it
   for (const id of battle.skillIds(u)) {
-    const skill = SKILLS[id];
+    const skill = battle.def(u, id);
     if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || (battle.apCost(u, skill) === 0) !== wantFree || skill.cone || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive') continue;
     if (!includeDefensive && skill.shield) continue;
     // Running away: nothing that carries it back toward its foes (a Pounce, a charge, a leap).
@@ -265,7 +265,7 @@ function bestFrom(
 export function bestActionOn(battle: Battle, u: Unit, from: Point, aims: Set<string>): AiAction | null {
   let best: { action: AiAction; score: number } | null = null;
   for (const id of battle.skillIds(u)) {
-    const skill = SKILLS[id];
+    const skill = battle.def(u, id);
     if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || battle.apCost(u, skill) === 0 || skill.cone || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.shield) continue;
     for (const aim of aimPoints(battle, u, skill, from)) {
       if (!aims.has(key(aim.x, aim.y)) || !battle.canAim(u, skill, aim, from)) continue;
@@ -293,7 +293,7 @@ export function bestAction(battle: Battle, u: Unit): AiAction | null {
   if (foes.length === 0) return null;
   const nearest = foes.reduce((a, b) => (dist(a, u) <= dist(b, u) ? a : b));
   for (const id of battle.skillIds(u)) {
-    const skill = SKILLS[id];
+    const skill = battle.def(u, id);
     if (!skill.cone || !battle.isReady(u, id)) continue;
     const tiles = battle.rangeTiles(u, skill);
     if (tiles.length === 0) continue;
@@ -344,7 +344,7 @@ function foeThreats(battle: Battle, u: Unit): { foe: Unit; at: Point; reach: num
   return battle.knownFoes(u).map(({ foe: f, at }) => {
     let range = battle.basicAttack(f).range;
     for (const id of battle.skillIds(f)) {
-      const sk = battle.skillFor(f, SKILLS[id]);
+      const sk = battle.skillFor(f, battle.def(f, id));
       if (sk.hits?.length && sk.affects !== 'ally') range = Math.max(range, battle.skillRange(f, sk));
     }
     const damage = battle.previewHits(f, battle.basicAttack(f), u).reduce((a, b) => a + b, 0);
@@ -668,7 +668,7 @@ function pinnedDown(battle: Battle, u: Unit): boolean {
 
 /** Overwatch shots a planned charge (from where the unit will stand) would draw. */
 function boldChargeRisk(battle: Battle, u: Unit, plan: AiPlan): number {
-  const skill = plan.action && SKILLS[plan.action.id];
+  const skill = plan.action && battle.def(u, plan.action.id);
   if (!skill || !skill.charge || skill.teleport) return 0;
   const path = battle.chargePath(u, plan.action!.target, plan.moveTo, skill);
   return path ? battle.overwatchDanger(u, path) : 0;
@@ -831,8 +831,8 @@ export function preferredMode(battle: Battle, u: Unit): number | null {
 export function preferredSwap(battle: Battle, u: Unit): string | null {
   if (battle.weaponSwap(u)) return null;
   const id = battle.skillIds(u).find((sid) => {
-    const st = SKILLS[sid].toggleStatus;
-    return st && STATUSES[st]?.weaponSwap && battle.isUsable(u, sid) && battle.canPay(u, SKILLS[sid]);
+    const st = battle.def(u, sid).toggleStatus;
+    return st && STATUSES[st]?.weaponSwap && battle.isUsable(u, sid) && battle.canPay(u, battle.def(u, sid));
   });
   if (!id) return null;
   const reach = reachFor(battle, u);
@@ -844,7 +844,7 @@ export function preferredSwap(battle: Battle, u: Unit): string | null {
   const danger = new Map(tiles.map((t) => [key(t.x, t.y), threatAt(battle, u, t, threats)]));
   const care = caution(battle, u);
   const without = attackPlan(battle, u, tiles, reach, danger, care)?.score ?? 0;
-  const st = STATUSES[SKILLS[id].toggleStatus!];
+  const st = STATUSES[battle.def(u, id).toggleStatus!];
   const trial = { id: st.id, name: st.name, debuff: false, stacks: 1, amount: 0, turns: Infinity, tick: st.tick };
   u.statuses.push(trial);
   let withSwap = 0;

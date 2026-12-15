@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { penLine, statEffectPct } from '../game/battle';
 import {
-  ARMORS, ARMOR_TYPES, BASIC_SKILLS, NAME_MAX_LENGTH, PALETTE, PASSIVE_LEVELS, PASSIVE_SKILLS, isSupport, SKILLS, SKILL_TABS, SKILL_TREES, WEAPONS, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
+  ARMORS, ARMOR_TYPES, BASIC_SKILLS, NAME_MAX_LENGTH, PALETTE, PASSIVE_LEVELS, PASSIVE_SKILLS, isSupport, prerequisites, SKILLS, SKILL_TABS, TREE_SKILLS, WEAPONS, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
 } from '../data/content';
 import { STAT_CONFIG, visibleStatKeys } from '../data/stats';
 import {
@@ -9,7 +9,9 @@ import {
   type CampaignSettings,
 } from '../data/types';
 import { HAIR_COLORS as HAIR_HEX, SKIN_TONES as SKIN_HEX } from '../art/unitArt';
-import { bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, isUnlocked, levelStats, passiveSlots, pointsUsed, skillPoints } from '../game/character';
+import { bodyBonus, bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, learnedUpgrade, levelStats, passiveSlots, pointsUsed, rankOf, rankedSkill, skillPoints, unmetNeeds } from '../game/character';
+import { learnBlock, learnSkill, needText, unlearnBlock, unlearnSkill } from '../game/skillTree';
+import { diamond, drawSkillBoard } from '../ui/skillBoard';
 import { newCampaign } from '../game/city';
 import { DEFAULT_CAMPAIGN } from '../game/campaign';
 import { PARTY_NAME_MAX_LENGTH } from '../game/save';
@@ -17,7 +19,7 @@ import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
 import { debugMode } from '../game/debug';
 import { markDirty, requireState, session } from '../game/session';
-import { COLORS, ScrollList, Tooltip, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
+import { COLORS, ScrollList, Tooltip, addGlow, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
 import { skillShape, type ReachContext } from '../game/reach';
 import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
@@ -51,8 +53,6 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private partyInput: HTMLInputElement | null = null;
   private draft!: Character;
   private tab: SkillTab = 'mage';
-  /** Selected subclass (skill tree id) under each class tab. */
-  private subTab: Partial<Record<string, string>> = {};
   private layer!: Phaser.GameObjects.Container;
   private nameInput!: HTMLInputElement;
   private tooltip!: Tooltip;
@@ -66,6 +66,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private skillList: ScrollList | null = null;
   /** The scrolling button list on a skill tree or the Passives tab (each keeps its scroll position across re-renders). */
   private tabList: ScrollList | null = null;
+  /** Touch: the board skill tapped last (the Learn / Unlearn buttons act on it). */
+  private picked: string | null = null;
 
   constructor() {
     super('CharacterCreator');
@@ -379,53 +381,121 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (pen) L.add(text(this, x + 16, top + keys.length * rowH + 4, pen, { fontSize: '13px', lineSpacing: 2 }));
   }
 
-  // ---- Skills page: weapon skills, skill trees and Body, details ----------------------------------
+  // ---- Skills page: the weapon's skills, the skill boards, passives and Body ----------------------------------
+
+  /** Where the Skills page's tabs and boards sit (below the title, above the bottom buttons). */
+  private static readonly BOARD = { x: 24, y: 100, w: 912, h: 450 };
 
   private skillsPage(L: Phaser.GameObjects.Container): void {
     const d = this.draft;
-    // Left: what the weapon gives, and the basic abilities everyone has.
-    L.add(panel(this, 24, 66, 290, 482));
-    L.add(text(this, 36, 74, 'Weapon Skills', { fontSize: '15px', color: COLORS.gold }));
-    L.add(text(this, 302, 76, weaponName(d), { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
+    this.input.mouse?.disableContextMenu();
+    // Tabs: the weapon, the classes (whole-class boards), Passives, Body.
+    const tabs = [{ id: 'weapon', name: 'Weapon' }, ...SKILL_TABS, { id: 'passives', name: 'Passives' }, { id: 'body', name: 'Body' }];
+    tabs.forEach((t, i) => L.add(button(this, 24 + i * 92, 62, 88, 30, t.name, () => {
+      this.tab = t.id;
+      this.picked = null;
+      this.render();
+    }, { selected: this.tab === t.id, fontSize: 14 })));
+    // Points, and Reset All (unlearn everything; Cancel still undoes it).
+    const points = skillPoints(d);
+    const free = freePoints(d);
+    L.add(button(this, 846, 62, 90, 28, 'Reset All', () => this.resetPoints(), { fontSize: 13, enabled: pointsUsed(d) > 0 }));
+    const pts = text(this, 836, 61, `Skill Points ${pointsUsed(d)}/${points}`, { fontSize: '15px', color: free > 0 ? COLORS.gold : COLORS.dim, fontStyle: 'bold' }).setOrigin(1, 0);
+    L.add(pts);
+    if (free > 0) L.add(text(this, 836, 79, `(${free} to spend)`, { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
+    const B = CharacterCreatorScene.BOARD;
+    if (this.tab === 'weapon') this.weaponTab(L);
+    else if (this.tab === 'passives') this.passiveTab(L);
+    else if (this.tab === 'body') this.bodyTab(L);
+    else {
+      const touch = usingTouch();
+      // Hint, or on touch the buttons for the picked skill.
+      if (touch) {
+        const id = this.picked;
+        L.add(button(this, 490, 62, 80, 28, 'Unlearn', () => id && this.unlearnTree(id), { fontSize: 13, enabled: !!id && !unlearnBlock(d, id) }));
+        L.add(button(this, 576, 62, 80, 28, 'Learn', () => id && this.learnTree(id), { fontSize: 13, enabled: !!id && !learnBlock(d, id) }));
+      } else {
+        L.add(text(this, 490, 70, 'click to learn · right-click to unlearn', { fontSize: '11px', color: COLORS.dim }));
+      }
+      drawSkillBoard(this, L, d, this.tab, B, {
+        hover: (id) => this.nodeTip(id),
+        out: () => this.hideTip(),
+        learn: (id) => this.learnTree(id),
+        unlearn: (id) => this.unlearnTree(id),
+        pick: (id) => {
+          this.picked = id;
+          this.render();
+          this.nodeTip(id);
+        },
+      }, { canSpend: free > 0, touch, picked: this.picked });
+    }
+  }
+
+  /** Learn a tree skill (or its next rank) on the board; the reason it can't, if it can't. */
+  private learnTree(id: string): void {
+    const why = learnBlock(this.draft, id);
+    if (why) return toast(this, why, COLORS.bad);
+    learnSkill(this.draft, id);
+    this.render();
+    this.nodeTip(id);
+  }
+
+  /** Unlearn a rank of a tree skill on the board; the reason it can't, if it can't. */
+  private unlearnTree(id: string): void {
+    const why = unlearnBlock(this.draft, id);
+    if (why) return toast(this, why, COLORS.bad);
+    unlearnSkill(this.draft, id);
+    this.render();
+    this.nodeTip(id);
+  }
+
+  /** A board skill's tooltip: rank, what it upgrades or is a choice with, what it does at this rank, what it needs. */
+  private nodeTip(id: string): void {
+    const d = this.draft;
+    const s = SKILLS[id];
+    const rank = rankOf(d, id);
+    // What it does at the rank owned (or rank 1), an upgrade with what it takes from the rank of its original.
+    const shown = rankedSkill({ skillIds: rank ? d.skillIds : [...d.skillIds, id], skillRanks: d.skillRanks }, id);
+    const lines = [`${s.name}    ${s.maxRank > 1 ? `Rank ${rank} of ${s.maxRank}` : rank ? 'Learned' : 'Not Learned'}`];
+    const rivals = s.choice ? TREE_SKILLS.filter((o) => o !== id && SKILLS[o].choice === s.choice).map((o) => SKILLS[o].name) : [];
+    if (s.upgradeOf) lines.push(`Upgrade: Replaces ${SKILLS[s.upgradeOf].name}${rivals.length ? ` · Or ${rivals.join(' · Or ')}` : ''}`);
+    else if (rivals.length) lines.push(`Pick One: Or ${rivals.join(' · Or ')}`);
+    const up = learnedUpgrade(d, id);
+    if (up) lines.push(`Replaced by ${SKILLS[up].name} (its points stay spent)`);
+    lines.push('', s.description, '', skillStatText(shown));
+    if (rank && rank < s.maxRank) {
+      const next = rankedSkill({ skillIds: d.skillIds, skillRanks: { ...(d.skillRanks ?? {}), [id]: rank + 1 } }, id);
+      lines.push('', `Rank ${rank + 1}:`, skillStatText(next));
+    }
+    // Requirements: its level and the skills it needs, each marked met or not.
+    const needs = Object.entries(prerequisites(SKILLS, s)).map(([o, r]) => `${needText(o, r)}${r <= 1 ? ', Any Rank' : ''}`);
+    const met = s.level <= d.level && !Object.keys(unmetNeeds(d, id)).length;
+    lines.push('', `Needs Lv ${s.level}${needs.length ? ` and ${needs.join(' and ')}` : ''} (${met ? 'Met' : 'Not Met'})`);
+    const why = rank < s.maxRank ? learnBlock(d, id) : null;
+    if (why && met) lines.push(why);
+    this.tooltip.show(lines.join('\n'), this.diagram(shown, 80));
+  }
+
+  /** The Weapon tab: what the weapon gives, and the basic abilities everyone has, with the hovered one in full. */
+  private weaponTab(L: Phaser.GameObjects.Container): void {
+    const d = this.draft;
+    const B = CharacterCreatorScene.BOARD;
+    L.add(panel(this, B.x, B.y, 444, B.h));
+    L.add(text(this, B.x + 12, B.y + 8, 'Weapon Skills', { fontSize: '15px', color: COLORS.gold }));
+    L.add(text(this, B.x + 432, B.y + 10, weaponName(d), { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
     const items: ScrollItem[] = [];
     const skillItem = (sid: string) => items.push(this.skillRow(sid));
     weaponOf(d)!.skills.forEach(skillItem);
     items.push({ height: 22, obj: this.add.container(0, 0, [text(this, 0, 4, 'Basic Abilities (everyone)', { fontSize: '13px', color: COLORS.gold })]) });
     BASIC_SKILLS.forEach(skillItem);
-    this.skillList = new ScrollList(this, 32, 98, 278, 442, 8, 'weapon');
+    this.skillList = new ScrollList(this, B.x + 8, B.y + 32, 430, B.h - 40, 8, 'weapon');
     this.skillList.setItems(items, 'keep');
-
-    // Middle: skill trees and the Body tab.
-    const points = skillPoints(d);
-    const free = freePoints(d);
-    L.add(text(this, 330, 66, `Skill Points  ${pointsUsed(d)}/${points}`, { color: free > 0 ? COLORS.gold : COLORS.dim }));
-    // Unspec: give back every point (tree skills and Body). Cancel still undoes it.
-    L.add(button(this, 530, 62, 90, 24, 'Reset All', () => this.resetPoints(), {
-      fontSize: 12, enabled: pointsUsed(d) > 0,
-    }));
-    const tabs = [...SKILL_TABS, { id: 'passives', name: 'Passives' }, { id: 'body', name: 'Body' }];
-    const tabGap = 4;
-    const tabW = (290 - tabGap * (tabs.length - 1)) / tabs.length;
-    tabs.forEach((t, i) => {
-      L.add(button(this, 330 + i * (tabW + tabGap), 90, tabW, 30, t.name, () => {
-        this.tab = t.id;
-        this.render();
-      }, { selected: this.tab === t.id, fontSize: tabW < 80 ? 13 : 14 }));
-    });
-    if (this.tab === 'body') this.bodyTab(L);
-    else if (this.tab === 'passives') this.passiveTab(L);
-    else this.skillTab(L);
-
-    // Right: the hovered skill in full (or the stats, on the Body tab).
-    if (this.tab === 'body') this.statsPanel(L, 636, 66, 300, 482, false);
-    else {
-      this.detail = this.add.container(0, 0);
-      L.add(this.detail);
-      this.showDetail(this.focus ? SKILLS[this.focus] : null);
-    }
+    this.detail = this.add.container(0, 0);
+    L.add(this.detail);
+    this.showDetail(this.focus ? SKILLS[this.focus] : null);
   }
 
-  /** A weapon skill or basic ability in the left list: name, numbers and a small range diagram. Hover for the details panel. */
+  /** A weapon skill or basic ability in the Weapon tab's list: name, numbers and a small range diagram. Hover for the details panel. */
   private skillRow(sid: string): { obj: Phaser.GameObjects.Container; height: number } {
     const s = SKILLS[sid];
     const c = this.add.container(0, 0);
@@ -435,115 +505,106 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const name = text(this, icon ? 28 : 0, 0, s.name, { fontSize: '15px' }).setInteractive();
     name.on('pointerover', () => this.showDetail(s));
     c.add(name);
-    const stats = text(this, 0, 24, skillStatText(s), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 196 }, lineSpacing: 1 });
+    const stats = text(this, 0, 24, skillStatText(s), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 330 }, lineSpacing: 1 });
     c.add(stats);
     const mini = this.diagram(s, 56);
-    mini.container.setPosition(266 - mini.size, 2);
+    mini.container.setPosition(418 - mini.size, 2);
     c.add(mini.container);
     return { obj: c, height: Math.max(31 + stats.height, mini.size + 6) };
   }
 
-  /** The details panel on the Skills page: a skill's name, numbers, description and a big range diagram. */
+  /** The Weapon tab's details panel: a skill's name, numbers, description and a big range diagram. */
   private showDetail(s: SkillDef | null): void {
     if (!this.detail?.active) return;
     this.detail.removeAll(true);
     this.focus = s?.id ?? null;
     const D = this.detail;
-    D.add(panel(this, 636, 66, 300, 482));
+    const B = CharacterCreatorScene.BOARD;
+    const x = B.x + 456, w = B.w - 456, tx = x + 14, tw = w - 28;
+    D.add(panel(this, x, B.y, w, B.h));
     if (!s) {
-      D.add(text(this, 786, 280, usingTouch() ? 'Tap a skill to pick it\nand see its details here.' : 'Hover a skill to see\nits details here.', { color: COLORS.dim, align: 'center', fontSize: '14px' }).setOrigin(0.5));
+      D.add(text(this, x + w / 2, B.y + B.h / 2, usingTouch() ? 'Tap a skill to see\nits details here.' : 'Hover a skill to see\nits details here.', { color: COLORS.dim, align: 'center', fontSize: '14px' }).setOrigin(0.5));
       return;
     }
     // The icon (as the draft's weapon draws it) before the name.
-    const icon = skillIconImage(this, 666, 89, 30, s.id, weaponOf(this.draft)?.id, COLORS.gold);
+    const icon = skillIconImage(this, tx + 16, B.y + 23, 30, s.id, weaponOf(this.draft)?.id, COLORS.gold);
     if (icon) D.add(icon);
-    const title = text(this, icon ? 690 : 650, 76, s.name, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: icon ? 232 : 272 } });
+    const title = text(this, icon ? tx + 40 : tx, B.y + 10, s.name, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: icon ? tw - 40 : tw } });
     D.add(title);
-    const desc = text(this, 650, Math.max(108, 82 + title.height), s.description, { fontSize: '13px', color: COLORS.dim, wordWrap: { width: 272 } });
+    const desc = text(this, tx, Math.max(B.y + 42, B.y + 16 + title.height), s.description, { fontSize: '13px', color: COLORS.dim, wordWrap: { width: tw } });
     D.add(desc);
-    const stats = text(this, 650, desc.y + 8 + desc.height, skillStatText(s), { fontSize: '13px', wordWrap: { width: 272 }, lineSpacing: 3 });
+    const stats = text(this, tx, desc.y + 8 + desc.height, skillStatText(s), { fontSize: '13px', wordWrap: { width: tw }, lineSpacing: 3 });
     D.add(stats);
     const top = desc.y + 20 + desc.height + stats.height;
-    const room = 540 - top;
+    const room = B.y + B.h - 10 - top;
     if (room > 60) {
       const dia = this.diagram(s, Math.min(200, room));
-      dia.container.setPosition(786 - dia.size / 2, top + (room - dia.size) / 2);
+      dia.container.setPosition(x + w / 2 - dia.size / 2, top + (room - dia.size) / 2);
       D.add(dia.container);
     }
   }
 
-  /** A class tab: a second row of subclass tabs, then the selected subclass's skills. Click a skill to learn it (1 point) or unlearn it. */
-  private skillTab(L: Phaser.GameObjects.Container): void {
-    const d = this.draft;
-    const trees = SKILL_TREES.filter((t) => t.tab === this.tab);
-    const tree = trees.find((t) => t.id === this.subTab[this.tab]) ?? trees[0];
-    if (!tree) return;
-    // Subclass tabs, lined up with the class tabs above (same edges and gap).
-    const subX = 330, subW = 290, gap = 6;
-    const w = (subW - gap * (trees.length - 1)) / trees.length;
-    trees.forEach((t, i) => {
-      const learned = t.skills.filter((sid) => d.skillIds.includes(sid)).length;
-      const label = w < 90 ? t.name.replace(' ', '\n') : t.name;
-      L.add(button(this, subX + i * (w + gap), 126, w, 34, `${label}${learned ? ` (${learned})` : ''}`, () => {
-        this.subTab[this.tab] = t.id;
-        this.render();
-      }, { selected: t.id === tree.id, fontSize: 12 }));
-    });
-    // Picks from other subclasses, so mixing is visible (below the list).
-    const otherPicks = d.skillIds.filter((sid) => !tree.skills.includes(sid) && SKILL_TREES.some((t) => t.skills.includes(sid)));
-    const ty = this.buttonList(`${this.tab}/${tree.id}`, 168, 550 - (otherPicks.length ? 44 : 0), tree.skills.map((sid) => {
-      const s = SKILLS[sid];
-      const on = d.skillIds.includes(sid);
-      const locked = !isUnlocked(d, sid);
-      const label = locked ? `${s.name}  (Lv ${s.level} Req.)` : `${on ? '✔ ' : ''}${s.name}${s.level > 1 ? ` (Lv ${s.level})` : ''}`;
-      return { label, icon: sid, onClick: () => this.toggleSkill(sid), selected: on, enabled: !locked, onHover: () => this.showDetail(s) };
-    }));
-    if (otherPicks.length) {
-      const where = (sid: string) => SKILL_TREES.find((t) => t.skills.includes(sid))!.name;
-      L.add(text(this, subX, ty + 4, `Also Equipped: ${otherPicks.map((sid) => `${SKILLS[sid].name} (${where(sid)})`).join(', ')}`, {
-        fontSize: '12px', color: COLORS.dim, wordWrap: { width: subW },
-      }));
-    }
-  }
-
-  /** The Passives tab: one passive per slot (a slot opens at each of PASSIVE_LEVELS), a skill point each. */
+  /** The Passives tab: a slot opens at each of PASSIVE_LEVELS (a skill point each); click a passive to slot or unslot it. */
   private passiveTab(L: Phaser.GameObjects.Container): void {
     const d = this.draft;
+    const B = CharacterCreatorScene.BOARD;
+    L.add(panel(this, B.x, B.y, B.w, B.h));
     const slots = passiveSlots(d);
     const picked = d.passiveIds ?? [];
-    const next = PASSIVE_LEVELS.find((l) => l > d.level);
-    L.add(text(this, 330, 126, `Passive Slots  ${picked.length}/${slots}`, { fontSize: '14px', color: slots > picked.length ? COLORS.gold : COLORS.dim }));
-    L.add(text(this, 330, 146, `One slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}${next ? ` (next at level ${next})` : ''}. Each costs a skill point.`, {
-      fontSize: '12px', color: COLORS.dim, wordWrap: { width: 290 },
-    }));
-    this.buttonList('passives', 184, 550, PASSIVE_SKILLS.map((sid) => {
+    const head = text(this, B.x + 14, B.y + 10, `Passive Slots ${picked.length}/${slots}`, { fontSize: '15px', color: slots > picked.length ? COLORS.gold : COLORS.dim, fontStyle: 'bold' });
+    L.add(head);
+    L.add(text(this, head.x + head.width + 12, B.y + 13, `one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')} · each costs a skill point · click a passive to slot it`, { fontSize: '11px', color: COLORS.dim }));
+    // The slots.
+    const slotW = (B.w - 28 - 2 * 12) / 3;
+    PASSIVE_LEVELS.forEach((lv, i) => {
+      const x = B.x + 14 + i * (slotW + 12), y = B.y + 36;
+      const id = picked[i];
+      const open = lv <= d.level;
+      const next = open && !id && picked.length === i;
+      const r = this.add.rectangle(x, y, slotW, 44, id ? COLORS.selected : open ? COLORS.panelLight : COLORS.panelDeep).setOrigin(0)
+        .setStrokeStyle(next ? 2 : 1.5, next || id ? COLORS.accent : COLORS.border);
+      L.add(r);
+      if (next) addGlow(r, 2);
+      if (id) {
+        const icon = skillIconImage(this, x + 22, y + 22, 26, id);
+        if (icon) L.add(icon);
+        L.add(text(this, x + 42, y + 6, `Slot ${i + 1} · ${SKILLS[id].name}`, { fontSize: '13px', fontStyle: 'bold' }));
+        L.add(text(this, x + 42, y + 24, 'Click it below to take it out', { fontSize: '11px', color: COLORS.dim }));
+      } else {
+        L.add(text(this, x + 14, y + 6, `Slot ${i + 1} · Lv ${lv}`, { fontSize: '13px', fontStyle: 'bold', color: open ? COLORS.text : COLORS.faint }));
+        L.add(text(this, x + 14, y + 24, open ? 'Open: Pick a Passive' : `Opens at Lv ${lv}`, { fontSize: '11px', color: open ? COLORS.gold : COLORS.faint }));
+      }
+    });
+    // The passives, four to a row.
+    const cols = 4, gap = 10;
+    const cardW = (B.w - 28 - (cols - 1) * gap) / cols;
+    const cardH = 104;
+    const canAdd = slots > picked.length && freePoints(d) > 0;
+    PASSIVE_SKILLS.forEach((sid, i) => {
       const s = SKILLS[sid];
+      const x = B.x + 14 + (i % cols) * (cardW + gap), y = B.y + 96 + Math.floor(i / cols) * (cardH + gap);
       const on = picked.includes(sid);
-      return {
-        label: `${on ? '✔ ' : ''}${s.name}`, icon: sid, onClick: () => this.togglePassive(sid),
-        selected: on, enabled: on || (slots > picked.length && freePoints(d) > 0), onHover: () => this.showDetail(s),
-      };
-    }));
-  }
-
-  /**
-   * A column of fixed-size skill buttons from `top`, scrolling when they don't fit above `bottom`
-   * (the scroll position is kept per `key` across re-renders). Returns the y just below the list.
-   */
-  private buttonList(key: string, top: number, bottom: number, rows: { label: string; icon?: string; onClick: () => void; selected: boolean; enabled: boolean; onHover: () => void }[]): number {
-    const x = 330, w = 290, btnH = 30, gap = 4;
-    // Whole rows only, so no half-hidden button sits past the list's edge.
-    const fit = Math.max(1, Math.floor((bottom - top + gap) / (btnH + gap)));
-    const scrolls = rows.length > fit;
-    const bw = scrolls ? w - 12 : w;
-    const items: ScrollItem[] = rows.map((r) => ({
-      height: btnH,
-      obj: button(this, 0, 0, bw, btnH, r.label, r.onClick, { selected: r.selected, enabled: r.enabled, fontSize: 14, onHover: r.onHover, icon: r.icon ? { skill: r.icon } : undefined }),
-    }));
-    const shown = Math.min(rows.length, fit);
-    this.tabList = new ScrollList(this, x, top, w, shown * btnH + Math.max(0, shown - 1) * gap, gap, `tree/${key}`);
-    this.tabList.setItems(items, 'keep');
-    return top + shown * (btnH + gap);
+      const usable = on || canAdd;
+      const r = this.add.rectangle(x, y, cardW, cardH, on ? COLORS.selected : usable ? COLORS.panelLight : COLORS.panelDeep).setOrigin(0)
+        .setStrokeStyle(on ? 2 : 1.5, on ? COLORS.accent : COLORS.border);
+      L.add(r);
+      if (on) addGlow(r, 2);
+      const g = this.add.graphics();
+      g.lineStyle(1.5, COLORS.border, 1).strokeRect(x + 8, y + 10, 32, 32);
+      L.add(g);
+      const icon = skillIconImage(this, x + 24, y + 26, 26, sid, undefined, usable ? COLORS.text : COLORS.faint);
+      if (icon) L.add(icon);
+      L.add(text(this, x + 48, y + 8, s.name, { fontSize: '13px', fontStyle: 'bold', color: usable ? COLORS.text : COLORS.faint }));
+      const desc = text(this, x + 48, y + 26, s.description, { fontSize: '10px', color: COLORS.dim, wordWrap: { width: cardW - 56 }, lineSpacing: 1 });
+      // A long description is cut at the card's edge with "…" (the tooltip has all of it).
+      const lines = desc.getWrappedText(s.description);
+      if (lines.length > 5) desc.setText([...lines.slice(0, 4), `${lines[4].replace(/\s*\S*$/, '')}…`].join('\n'));
+      L.add(desc);
+      r.setInteractive({ useHandCursor: true });
+      r.on('pointerover', () => this.tooltip.show(`${s.name}${on ? ' (Slotted)' : ''}\n\n${s.description}`));
+      r.on('pointerout', () => this.hideTip());
+      r.on('pointerup', () => this.togglePassive(sid));
+    });
   }
 
   private togglePassive(id: string): void {
@@ -559,24 +620,48 @@ export class CharacterCreatorScene extends Phaser.Scene {
     this.render();
   }
 
-  /** The Body tab: put skill points into stats. Each point adds twice the stat's base growth per level. */
+  /** The Body tab: put skill points into stats (each adds twice the stat's base growth per level), and the stats they make. */
   private bodyTab(L: Phaser.GameObjects.Container): void {
     const d = this.draft;
+    const B = CharacterCreatorScene.BOARD;
     const cap = maxBodyRank(d.level);
-    L.add(text(this, 330, 124, `Each point trains a stat by 2 levels of base growth. Max ${cap} per stat at level ${d.level} (level / 3, rounded up).`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 290 } }));
     const free = freePoints(d);
+    L.add(panel(this, B.x, B.y, B.w, B.h));
+    const head = text(this, B.x + 14, B.y + 10, 'Body Training', { fontSize: '15px', color: COLORS.gold, fontStyle: 'bold' });
+    L.add(head);
+    L.add(text(this, head.x + head.width + 12, B.y + 13, `each point trains a stat by 2 levels of base growth · max ${cap} per stat at Lv ${d.level} (level / 3, rounded up)`, { fontSize: '11px', color: COLORS.dim }));
+    const rowsW = 600, rowH = 58;
     bodyStats().forEach((k, i) => {
-      const y = 164 + i * 38;
+      const x = B.x + 14, y = B.y + 38 + i * (rowH + 6);
       const n = d.body?.[k] ?? 0;
       const gain = bodyGain(k);
       const info = STAT_INFO[k];
-      const row = this.add.rectangle(330, y, 290, 32, COLORS.panelLight, n ? 0.9 : 0.4).setOrigin(0).setStrokeStyle(1, n ? COLORS.accent : COLORS.border);
-      L.add(this.tip(row, () => `${info.name} (${info.short})\n${info.description}\n\nEach point: +${gain} ${info.short} (2 x base growth ${STAT_CONFIG.growthPerLevel[k]}).\n${n ? `Invested ${n}: +${gain * n} ${info.short}.` : 'Not trained yet.'}\nMax rank ${cap} at level ${d.level}.`));
-      L.add(text(this, 340, y + 8, info.name, { fontSize: '14px' }));
-      L.add(text(this, 456, y + 9, `+${gain} Each`, { fontSize: '12px', color: COLORS.dim }));
-      L.add(button(this, 526, y + 4, 26, 24, '−', () => this.invest(k, -1), { fontSize: 15, enabled: n > 0 }));
-      L.add(text(this, 572, y + 7, `${n}/${cap}`, { fontSize: '13px', color: n ? COLORS.gold : COLORS.dim }).setOrigin(0.5, 0));
-      L.add(button(this, 590, y + 4, 26, 24, '+', () => this.invest(k, 1), { fontSize: 15, enabled: free > 0 && n < cap }));
+      const row = this.add.rectangle(x, y, rowsW, rowH, n ? COLORS.selected : COLORS.panelLight, n ? 0.9 : 0.6).setOrigin(0).setStrokeStyle(1.5, n ? COLORS.accent : COLORS.border);
+      L.add(this.tip(row, () => `${info.name} (${info.short})\n${info.description}\n\nEach point: +${gain} ${info.short} (2 x base growth ${STAT_CONFIG.growthPerLevel[k]}).\n${n ? `Trained ${n}: +${gain * n} ${info.short}.` : 'Not trained yet.'}\nMax rank ${cap} at level ${d.level}.`));
+      L.add(text(this, x + 12, y + 10, info.name, { fontSize: '15px', fontStyle: 'bold' }));
+      L.add(text(this, x + 12, y + 32, `+${gain} ${info.short} Each`, { fontSize: '12px', color: COLORS.dim }));
+      const g = this.add.graphics();
+      L.add(g);
+      for (let r = 0; r < cap; r++) diamond(g, x + 190 + r * 15, y + rowH / 2, 5, r < n, r < n ? COLORS.accent : hex(COLORS.dim));
+      L.add(text(this, x + 190 + cap * 15 + 6, y + rowH / 2, `${n}/${cap}`, { fontSize: '13px', color: n ? COLORS.gold : COLORS.dim }).setOrigin(0, 0.5));
+      L.add(text(this, x + 410, y + rowH / 2, n ? `+${gain * n} ${info.short}` : 'Not Trained', { fontSize: '13px', color: n ? COLORS.good : COLORS.dim }).setOrigin(0, 0.5));
+      L.add(button(this, x + rowsW - 72, y + rowH / 2 - 14, 28, 28, '−', () => this.invest(k, -1), { fontSize: 16, enabled: n > 0 }));
+      L.add(button(this, x + rowsW - 38, y + rowH / 2 - 14, 28, 28, '+', () => this.invest(k, 1), { fontSize: 16, enabled: free > 0 && n < cap }));
+    });
+    // The stats they make (before gear), with what Body adds.
+    const sx = B.x + 14 + rowsW + 14, sw = B.x + B.w - 14 - sx;
+    L.add(panel(this, sx, B.y + 38, sw, 6 * (rowH + 6) - 6));
+    L.add(text(this, sx + 12, B.y + 48, `Stats at Lv ${d.level}`, { fontSize: '14px', fontStyle: 'bold' }));
+    L.add(text(this, sx + 12, B.y + 66, '(before gear)', { fontSize: '11px', color: COLORS.dim }));
+    const base = levelStats(d.level, d.talents);
+    const bonus = bodyBonus(d.body);
+    bodyStats().forEach((k, i) => {
+      const y = B.y + 92 + i * 30;
+      L.add(text(this, sx + 12, y, STAT_INFO[k].name, { fontSize: '14px' }));
+      const add = bonus[k] ?? 0;
+      const v = text(this, sx + sw - 12, y, String(base[k] + add), { fontSize: '14px' }).setOrigin(1, 0);
+      L.add(v);
+      if (add) L.add(text(this, v.x - v.width - 6, y + 1, `(+${add})`, { fontSize: '12px', color: COLORS.good }).setOrigin(1, 0));
     });
   }
 
@@ -663,25 +748,10 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const n = pointsUsed(d);
     if (!n) return;
     d.skillIds = [];
+    delete d.skillRanks;
     delete d.passiveIds;
     delete d.body;
     toast(this, `Reset: ${n} skill point${n === 1 ? '' : 's'} back to spend.`, COLORS.good);
-    this.render();
-  }
-
-  private toggleSkill(id: string): void {
-    const d = this.draft;
-    if (d.skillIds.includes(id)) {
-      d.skillIds = d.skillIds.filter((s) => s !== id);
-    } else if (!isUnlocked(d, id)) {
-      toast(this, `${SKILLS[id].name} unlocks at level ${SKILLS[id].level}.`, COLORS.bad);
-      return;
-    } else if (freePoints(d) > 0) {
-      d.skillIds.push(id);
-    } else {
-      toast(this, 'No skill points left. Unlearn a skill or a Body point first.', COLORS.bad);
-      return;
-    }
     this.render();
   }
 
