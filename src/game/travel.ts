@@ -5,7 +5,7 @@ import { CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, regionNode, shortestPath
 import type { Character, GameState, Quest, Travel } from '../data/types';
 import { PLACES } from './board';
 import type { Rng } from './character';
-import { advanceDay, departBlock, lineupMembers, note, tabList, tidyLineup } from './city';
+import { departBlock, endDay, lineupMembers, note, tidyLineup } from './city';
 
 /** The hour of the day (dawn if not set). */
 export const hourOf = (state: GameState) => state.hour ?? DAWN;
@@ -165,16 +165,16 @@ export function waitHour(state: GameState): string[] {
 }
 
 /**
- * End the day out on the road: a night camped (or aboard ship) wherever the party is. The members away sleep on the
- * road for free while everyone in the city lives the day as usual; food, lodging and any payday go on the quest tab
- * (see advanceDay). The next day starts at dawn.
+ * End the day out on the road: a night camped (or aboard ship) wherever the party is. It's End Day as in the city
+ * (see endDay): everything due is paid on the spot. The members away sleep on the road for free while everyone in the
+ * city lives the day as usual. The next day starts at dawn.
  */
 export function makeCamp(state: GameState, rng: Rng): string[] {
   const t = state.travel;
   if (!t) return [];
   t.members = travellers(state).map((c) => c.id);
   const lines = [note(state, `${atSea(t) ? 'A night aboard ship' : 'A night camped'} ${whereText(t)}.`)];
-  lines.push(...advanceDay(state, rng, 'road', t.members, true));
+  lines.push(...endDay(state, rng));
   return lines;
 }
 
@@ -190,7 +190,6 @@ export function returnHome(state: GameState): string[] {
   }
   tidyLineup(state);
   const lines = [note(state, `Back in ${GUILD.city} at ${clock(hourOf(state))} on day ${state.day}.`)];
-  if (state.tab) lines.push(`Due at the next End Day: ${tabList(state, ' gold')}.`);
   lines.push(hourOf(state) >= DUSK ? 'Night has fallen. End the day when you\'re ready: everyone sleeps where they lodge.' : 'End the day when you\'re ready: everyone sleeps where they lodge.');
   return lines;
 }

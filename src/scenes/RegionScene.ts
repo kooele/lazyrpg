@@ -2,11 +2,12 @@ import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import { CITY_NODE, DUSK, REGION_EDGES, REGION_EXITS, REGION_NODES, regionNode, tripDays, type RegionNode } from '../data/region';
 import { healthOf, moraleOf } from '../game/condition';
-import { markDirty, requireState } from '../game/session';
+import { markDirty, requireState, session } from '../game/session';
 import {
   arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, makeCamp, questSite, returnHome, routeTo, travelBlock,
   travelPoint, travelToward, travellers, waitHour, whereText,
 } from '../game/travel';
+import { endDayFlow } from '../ui/endDay';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, clearScene, panel, setupCamera, text } from '../ui/widgets';
 
@@ -49,6 +50,8 @@ export class RegionScene extends Phaser.Scene {
       this.scene.start('City');
       return;
     }
+    // Showing the world map: scenes that go back to the city's screen come back here.
+    session.cityView = false;
     setupCamera(this);
     // Everyone who set out fell: whoever is left at home carries on.
     if (travellers(state).length === 0) {
@@ -175,15 +178,17 @@ export class RegionScene extends Phaser.Scene {
     let by = buttonsTop;
     const attack = attackBlock(state);
     const block = travelBlock(state);
-    if (!attack) {
-      button(this, RX, by, RW, BH, 'Attack', () => this.scene.start('Battle'), { fill: COLORS.fillDanger, fontSize: 15 });
-    } else {
-      const here = atNode(t) === target;
-      const label = here ? `At ${goal.name}` : target === CITY_NODE ? `Travel Back to ${GUILD.city}` : `Travel to ${goal.name}`;
-      button(this, RX, by, RW, BH, block && !here ? 'Night Has Fallen: Make Camp' : label, () => this.travel(target), {
-        enabled: !block && !here, fill: COLORS.fillGo, fontSize: label.length > 30 ? 12 : 14,
-      });
-    }
+    // At the quest site, Attack sits beside Travel: the party can still move on (pick a place on the map).
+    const here = atNode(t) === target;
+    const tx = attack ? RX : RX + half + 6;
+    const tw = attack ? RW : half;
+    if (!attack) button(this, RX, by, half, BH, 'Attack', () => this.scene.start('Battle'), { fill: COLORS.fillDanger, fontSize: 15 });
+    const label = block && !here ? 'Night Has Fallen: Make Camp'
+      : here ? (attack ? `At ${goal.name}` : 'Pick a Place to Travel')
+      : target === CITY_NODE ? `Travel Back to ${GUILD.city}` : `Travel to ${goal.name}`;
+    button(this, tx, by, tw, BH, label, () => this.travel(target), {
+      enabled: !block && !here, fill: COLORS.fillGo, fontSize: label.length > (attack ? 30 : 16) ? 12 : 14,
+    });
     by += BH + 6;
     button(this, RX, by, half, BH, 'Wait 1 Hour', () => this.act(waitHour(requireState())), { enabled: !block, fontSize: 13 });
     button(this, RX + half + 6, by, half, BH, atSea(t) ? 'Sleep Aboard: End Day' : 'Make Camp: End Day', () => this.camp(), { fontSize: 12, fill: COLORS.fillCool });
@@ -194,8 +199,12 @@ export class RegionScene extends Phaser.Scene {
       this.render();
     }, { fontSize: 13, enabled: homeLeg || (!!state.quest && !t.fought && target !== dest.id) });
     by += BH + 6;
-    // Schedules, food and lodging can still be changed from the road (not the lineup).
-    button(this, RX, by, RW, BH, 'Manage Party', () => this.scene.start('Party'), { fontSize: 13 });
+    // Schedules, food and lodging can still be changed from the road (not the lineup), and Arch City visited from afar.
+    button(this, RX, by, half, BH, 'Manage Party', () => this.scene.start('Party'), { fontSize: 13 });
+    button(this, RX + half + 6, by, half, BH, GUILD.city, () => {
+      session.cityView = true;
+      this.scene.start('City');
+    }, { fontSize: 13 });
   }
 
   /** A place on the map: click to plan a route there. */
@@ -245,36 +254,15 @@ export class RegionScene extends Phaser.Scene {
     this.render();
   }
 
-  /** End the day on the road: show what happened overnight. */
+  /** End the day on the road: the same End Day as in the city (its bill first, then what happened overnight). */
   private camp(): void {
-    const state = requireState();
-    const gold = state.gold;
-    const lines = makeCamp(state, Math.random);
-    markDirty();
-    this.lines = [];
-    this.render();
-    const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
-    const W = 600;
-    const X = WIDTH / 2 - W / 2;
-    const items = lines.map((line) => {
-      const tx = text(this, 0, 0, line, { fontSize: '13px', wordWrap: { width: W - 60 }, lineSpacing: 2 });
-      return { obj: this.add.container(0, 0, [tx]), height: tx.height };
+    endDayFlow(this, {
+      run: () => makeCamp(requireState(), Math.random),
+      refresh: () => {
+        this.lines = [];
+        this.render();
+      },
     });
-    // As tall as what happened overnight needs, up to the whole screen.
-    const listH = Math.min(HEIGHT - 240, Math.max(40, items.reduce((h, i) => h + i.height + 4, 0)));
-    const H = listH + 160;
-    const Y = (HEIGHT - H) / 2;
-    layer.add(panel(this, X, Y, W, H));
-    layer.add(text(this, WIDTH / 2, Y + 14, `Day ${state.day} Begins on the Road`, { fontSize: '24px', color: COLORS.gold }).setOrigin(0.5, 0));
-    layer.add(text(this, WIDTH / 2, Y + 48, gold === state.gold ? 'Food, lodging and any payday go on the tab, due at the next End Day in the city.' : `Gold: ${gold} → ${state.gold}`, { fontSize: '13px', color: COLORS.dim, align: 'center', wordWrap: { width: W - 40 } }).setOrigin(0.5, 0));
-    const list = new ScrollList(this, X + 20, Y + 80, W - 40, listH, 4);
-    list.root.setDepth(1001);
-    list.setItems(items, 'top');
-    layer.add(button(this, WIDTH / 2 - 100, Y + H - 60, 200, 44, 'Travel On at Dawn', () => {
-      layer.destroy();
-      list.root.destroy();
-    }, { fontSize: 15 }));
   }
 
   /** The ☰ menu: save, load, the guide, settings, or back to the title screen. Click outside to close. */

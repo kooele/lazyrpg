@@ -862,12 +862,6 @@ export interface Progress {
   defeats: number;
 }
 
-export interface QuestTab {
-  upkeep: number;
-  wages: Record<string, number>;
-  taxes: Record<string, number>;
-}
-
 /**
  * The party out on the regional map (src/data/region.ts): at a node, or partway along the road (or sea lane) from it to
  * a neighbouring node.
@@ -952,11 +946,6 @@ export interface GameState {
   belowRankSince: number;
   /** City rings where the party owns a residence. */
   residences: ('outer' | 'outer2' | 'middle' | 'inner')[];
-  /**
-   * What the party ran up on the road during a multi-day quest, settled at the next End Day: food and lodging, and the
-   * wages (contract members) and property tax (slaves) of any payday that fell on the trip, by character id.
-   */
-  tab?: QuestTab;
   /** The hour of the day (6 = dawn, when every day starts; 20 = dusk, when travel stops). Missing = dawn. */
   hour?: number;
   /** The party out on the regional map (missing = in the city). */

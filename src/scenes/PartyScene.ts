@@ -6,7 +6,7 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQ
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { benchMember, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, tabLabel, tabOwed } from '../game/city';
+import { benchMember, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging } from '../game/city';
 import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
@@ -243,14 +243,14 @@ export class PartyScene extends Phaser.Scene {
     const c = state.party.find((m) => m.id === this.selected)!;
     this.detail(c);
 
-    button(this, 16, HEIGHT - 60, 200, 46, state.travel ? 'Back to the Road' : `Back to ${GUILD.city}`, () => this.back());
+    button(this, 16, HEIGHT - 60, 200, 46, state.travel && !session.cityView ? 'Back to the Road' : `Back to ${GUILD.city}`, () => this.back());
     if (!state.travel) button(this, 226, HEIGHT - 60, 120, 46, 'Hire', () => this.scene.start('Guild', { tab: 'hall' }), { fontSize: 15 });
     else text(this, 226, HEIGHT - 58, 'On the road: the lineup\nand travellers\' gear wait\nuntil you\'re back.', { fontSize: '11px', color: COLORS.dim, lineSpacing: 1 });
   }
 
   /** Back to the city, or to the regional map while the party is out. */
   private back(): void {
-    this.scene.start(requireState().travel ? 'Region' : 'City');
+    this.scene.start(requireState().travel && !session.cityView ? 'Region' : 'City');
   }
 
   private detail(c: Character): void {
@@ -456,7 +456,7 @@ export class PartyScene extends Phaser.Scene {
     });
     const AX = X + 352;
     if (isPartyMember(c)) {
-      const wages = proratedWages(c, state.day) + tabOwed(state, c.id);
+      const wages = proratedWages(c, state.day);
       const lost = Math.round(fireRenown(state));
       const rel = Math.round(relationshipOf(c) * GUILD.partyMember.fireRelationshipShare);
       button(this, AX + 106, by, 110, 44, wages ? `Fire\n(${wages}g)` : 'Fire', () => confirmDialog(this,
@@ -468,16 +468,15 @@ export class PartyScene extends Phaser.Scene {
         }, 'Fire'), { fontSize: wages ? 12 : 14, ...roadTip });
     } else if (isContractMember(c)) {
       const left = daysLeft(c.contract, state.day);
+      // Renewing works from the road too, so a contract that ends on a journey needn't lapse out there.
       button(this, AX, by, 100, 44, 'Renew', () => this.scene.start('Negotiate', { mode: 'renew', id: c.id }), {
-        enabled: left <= 7, fontSize: 14, selected: left <= 0, ...roadTip,
+        enabled: left <= 7, fontSize: 14, selected: left <= 0,
       });
       const wages = proratedWages(c, state.day);
-      const owed = tabOwed(state, c.id);
       const buyout = releaseCost(c, state.day, state.rank);
-      const cost = wages + owed + buyout;
+      const cost = wages + buyout;
       const why = [
         wages ? `Wages since payday: ${wages} gold.` : '',
-        owed ? `${tabLabel('wages')}: ${owed} gold.` : '',
         buyout ? `Breaking the contract early: ${buyout} gold.` : 'Their term is over: no buyout.',
       ].filter(Boolean).join('\n');
       button(this, AX + 106, by, 110, 44, cost ? `Release\n(${cost}g)` : 'Release', () => confirmDialog(this, `Release ${c.name} from their contract?\n${why}`, () => {
@@ -488,7 +487,7 @@ export class PartyScene extends Phaser.Scene {
       }, 'Release'), { fontSize: cost ? 12 : 14, ...roadTip });
       if (left > 7) text(this, AX, by - 18, 'Renewal opens in the last week.', { fontSize: '11px', color: COLORS.dim });
     } else if (k?.type === 'slave') {
-      button(this, AX, by, 100, 44, 'Sell', () => confirmDialog(this, `Sell ${c.name} to the slave market for ${marketBuyPrice(state, c)} gold?${tabOwed(state, c.id) ? `\nTheir ${tabLabel('taxes')}, ${tabOwed(state, c.id)} gold, comes out of it.` : ''}`, () => {
+      button(this, AX, by, 100, 44, 'Sell', () => confirmDialog(this, `Sell ${c.name} to the slave market for ${marketBuyPrice(state, c)} gold?`, () => {
         const gold = sellSlave(state, c.id);
         markDirty();
         this.render();

@@ -31,6 +31,7 @@ export function healCooldown(state: GameState, c: Pick<Character, 'id'>): number
 /** Why `c` can't be healed at `church` right now (null if they can). */
 export function healBlock(state: GameState, church: ChurchId, c: Character): string | null {
   const wait = healCooldown(state, c);
+  if (state.travel?.members.includes(c.id)) return `${c.name} is out on the road.`;
   if (healthOf(c) >= MAX_HEALTH) return `${c.name} is at full Health.`;
   if (wait > 0) return `${c.name} was healed recently: again in ${wait} day${wait === 1 ? '' : 's'}.`;
   const cost = GUILD.churches[church].heal.gold;

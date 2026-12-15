@@ -6,15 +6,15 @@ import type { Character, GameState, Quest } from '../src/data/types';
 import { createCharacter, deriveStats, makeRng } from '../src/game/character';
 import { makeEnemy, makeUnit } from '../src/game/battle';
 import {
-  acceptQuest, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
-  newCampaign, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight, tabTotal,
+  acceptQuest, tonight, leaderAwayBlock, recruitBlock, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
+  newCampaign, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight,
 } from '../src/game/city';
 import { activityOf, canDoActivity, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
 import { attackBlock, hourOf, makeCamp, questSite, setOut, travelToward } from '../src/game/travel';
 import { collectNeeded, itemsName, objectiveOf, payoutShare, resourceOf } from '../src/game/objective';
 import { itemValue } from '../src/game/inventory';
-import { blessingBonus, donate, heal, healCooldown } from '../src/game/church';
+import { blessingBonus, donate, heal, healBlock, healCooldown } from '../src/game/church';
 import {
   memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, marketSlaveLevel, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
@@ -23,6 +23,7 @@ import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
 import { bounty, lootValue } from '../src/game/loot';
+import { CITY_NODE } from '../src/data/region';
 import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, skullThreat } from '../src/game/board';
 import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rankDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
 
@@ -1764,7 +1765,34 @@ describe('contracts', () => {
     expect(c.contract.carriedWages).toBeUndefined();
   });
 
-  it('a multi-day quest runs up a tab: food, lodging and payday are paid at the next End Day', () => {
+  it('from the road, Arch City still works, but hiring and buying slaves need the leader there, and drinks the questers', () => {
+    const s = start();
+    s.gold = 100000;
+    const other = contractMember(s);
+    // The leader stays home while another member is out: taking people on is fine.
+    s.travel = { at: CITY_NODE, members: [other.id] };
+    expect(leaderAwayBlock(s)).toBeNull();
+    // The leader goes out on the road: no hiring and no buying slaves until they're back.
+    s.travel = { at: CITY_NODE, members: [s.mainId] };
+    expect(leaderAwayBlock(s)).toMatch(/out on the road/);
+    expect(buySlave(s, s.market.slaves[0].character.id)).toMatch(/out on the road/);
+    expect(recruitBlock(s, s.guild.pool[0].character.id)).toMatch(/out on the road/);
+    // Selling still works, and so does the rest of the city.
+    expect(buyResidence(s, 'outer')).toBeNull();
+    // A round of drinks after a quest: only for those who went and are in the city.
+    s.lastQuestDay = s.day;
+    s.questMembers = [s.mainId, other.id];
+    expect(drinkers(s).map((c) => c.id)).toEqual([other.id]);
+    // The church can't heal someone out on the road.
+    mainCharacter(s).health = 50;
+    expect(healBlock(s, 'church', mainCharacter(s))).toMatch(/out on the road/);
+    delete s.travel;
+    expect(leaderAwayBlock(s)).toBeNull();
+    expect(drinkers(s)).toHaveLength(2);
+    expect(healBlock(s, 'church', mainCharacter(s))).toBeNull();
+  });
+
+  it('End Day on the road is the same as in the city: food, lodging and payday are paid that night', () => {
     const s = start();
     const c = contractMember(s);
     if (!isContractMember(c)) throw new Error('not a contract member');
@@ -1773,40 +1801,29 @@ describe('contracts', () => {
     s.party.push({ ...slave, contract: slaveContract('market', 100, 60) });
     s.guild.pool = s.guild.pool.filter((a) => a.character.id !== slave.id);
     s.day = 5;
-    s.gold = 100;
-    const upkeep = dailyUpkeep(s, 'road', [s.mainId]);
-    // Three nights on the road, through payday (day 7): nothing is paid, everything goes on the tab.
-    for (let i = 0; i < 3; i++) advanceDay(s, makeRng(i), 'road', [s.mainId], true);
-    expect(s.day).toBe(8);
-    expect(s.gold).toBe(100);
-    expect(s.tab).toEqual({ upkeep: upkeep * 3, wages: { [c.id]: 70 }, taxes: { [slave.id]: slaveTax(slave) } });
-    expect(tabTotal(s)).toBe(upkeep * 3 + 70 + slaveTax(slave));
-    // Nobody went unpaid on the road.
-    expect(s.party.some((m) => m.id === slave.id)).toBe(true);
-    // The next End Day forecasts and settles the tab along with the night.
     s.gold = 10000;
-    const f = forecastNight(s);
-    expect(f.tab).toBe(tabTotal(s));
-    expect(f.payday).toBe(false);
-    expect(f.wages).toBe(70);
-    expect(f.taxes).toBe(slaveTax(slave));
-    expect(f.total).toBe(dailyUpkeep(s, 'city') + tabTotal(s));
-    endDay(s, makeRng(9));
-    expect(s.gold).toBe(10000 - f.total);
-    expect(s.tab).toBeUndefined();
-    // Releasing a contract member pays what the tab owes them, too.
-    for (let i = 0; i < 6; i++) advanceDay(s, makeRng(i), 'road', [s.mainId], true);
-    expect(s.tab?.wages[c.id]).toBe(70);
-    const before = s.gold;
-    expect(releaseContractMember(s, c.id)).toBeNull();
-    expect(before - s.gold).toBe(70 + proratedWages({ ...c, contract: { ...c.contract } } as typeof c, s.day) + releaseCost(c, s.day, s.rank));
-    expect(s.tab?.wages[c.id]).toBeUndefined();
-    // The tab survives a save.
-    const loaded = parseSave(serializeSave(s));
-    expect(loaded.ok && loaded.state.tab).toEqual(s.tab);
+    // The main character is out on the road: they camp for free, everyone else lodges in the city as usual.
+    s.travel = { at: CITY_NODE, members: [s.mainId] };
+    expect(tonight(s)).toEqual({ night: 'road', away: [s.mainId] });
+    const upkeep = dailyUpkeep(s, 'road', [s.mainId]);
+    expect(upkeep).toBeLessThan(dailyUpkeep(s, 'city'));
+    // Two nights, into payday (day 7): each is charged on the spot, exactly as forecast.
+    for (let i = 0; i < 2; i++) {
+      const f = forecastNight(s);
+      expect(f.upkeep).toBe(upkeep);
+      const before = s.gold;
+      endDay(s, makeRng(i));
+      expect(before + f.income - s.gold).toBe(f.total);
+    }
+    expect(s.day).toBe(7);
+    expect(s.log.some((n) => n.text.includes('Payday: 70 gold in wages'))).toBe(true);
+    expect(s.log.some((n) => n.text.includes(`Slave property tax: ${slaveTax(slave)} gold`))).toBe(true);
+    // Nothing is left owing once the party is home.
+    delete s.travel;
+    expect(forecastNight(s).total).toBe(dailyUpkeep(s, 'city'));
   });
 
-  it('can\'t pay the tab at End Day: the usual consequences (unpaid wages, seized slaves)', () => {
+  it('can\'t pay on the road: the usual consequences, that night (unpaid wages, seized slaves)', () => {
     const s = start();
     const c = contractMember(s);
     if (!isContractMember(c)) throw new Error('not a contract member');
@@ -1816,8 +1833,8 @@ describe('contracts', () => {
     s.party.push({ ...slave, contract: slaveContract('market', 100, 60) });
     s.guild.pool = s.guild.pool.filter((a) => a.character.id !== slave.id);
     s.day = 6;
-    for (let i = 0; i < 2; i++) advanceDay(s, makeRng(i), 'road', [s.mainId], true);
-    s.gold = dailyUpkeep(s, 'city') + (s.tab?.upkeep ?? 0);
+    s.travel = { at: CITY_NODE, members: [s.mainId] };
+    s.gold = dailyUpkeep(s, 'road', [s.mainId]);
     const f = forecastNight(s);
     expect(f.unpaid.map((u) => [u.id, u.quits])).toEqual([[c.id, true]]);
     expect(f.seized.map((x) => x.id)).toEqual([slave.id]);
@@ -1825,23 +1842,19 @@ describe('contracts', () => {
     endDay(s, makeRng(5));
     expect(s.party.some((m) => m.id === c.id)).toBe(false);
     expect(s.party.some((m) => m.id === slave.id)).toBe(false);
-    expect(s.tab).toBeUndefined();
   });
 
-  it('contracts lapse at End Day (not on the road), with their final wages in the bill', () => {
+  it('contracts lapse at End Day, in the city or on the road, with their final wages in the bill', () => {
     const s = start();
     const c = contractMember(s, 4);
     if (!isContractMember(c)) throw new Error('not a contract member');
     Object.assign(c.contract, { basePay: 70, startDay: 0, endDay: 15 });
     s.day = 18; // grace ends on day 18: the contract lapses as day 19 begins
-    s.gold = 1000;
-    // On the road, the lapse waits.
-    advanceDay(s, makeRng(1), 'road', [s.mainId], true);
-    expect(s.party.some((m) => m.id === c.id)).toBe(true);
-    // Back in the city, End Day (into day 20) settles it: the term since payday (day 14) ran to day 15, a day of wages.
+    // Out on the road too: the term since payday (day 14) ran to day 15, a day of wages.
+    s.travel = { at: CITY_NODE, members: [s.mainId] };
     let f = forecastNight(s);
     expect(f.lapses).toEqual([{ id: c.id, name: c.name, owed: 10 }]);
-    expect(f.total).toBe(dailyUpkeep(s, 'city') + (s.tab?.upkeep ?? 0) + 10);
+    expect(f.total).toBe(dailyUpkeep(s, 'road', [s.mainId]) + 10);
     s.gold = f.total;
     endDay(s, makeRng(2));
     expect(s.party.some((m) => m.id === c.id)).toBe(false);

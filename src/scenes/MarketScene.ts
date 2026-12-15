@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import type { Character, Offer } from '../data/types';
-import { askingPrice, buySlave, marketBuyPrice, nextShipmentDay, offerObedience, refreshMarket, sellSlave } from '../game/city';
+import { askingPrice, buySlave, leaderAwayBlock, marketBuyPrice, nextShipmentDay, offerObedience, refreshMarket, sellSlave } from '../game/city';
 import { debugMode } from '../game/debug';
 import { isSlave } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
@@ -36,7 +36,9 @@ export class MarketScene extends Phaser.Scene {
     const state = requireState();
     cityHeader(this, state, 'Slave Market');
     button(this, WIDTH - 176, 74, 160, 34, `Back to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 14 });
-    text(this, 20, 76, 'Slaves fight for no pay, but the party must feed and house them every day.', { fontSize: '13px' });
+    // Buying needs the party's leader in the city: while they're out on the road, that takes the intro's place.
+    const away = leaderAwayBlock(state);
+    text(this, 20, 76, away ?? 'Slaves fight for no pay, but the party must feed and house them every day.', { fontSize: '13px', color: away ? COLORS.bad : COLORS.text });
     const idx = state.market.priceIndex;
     const mood = idx >= 1.15 ? 'high' : idx <= 0.87 ? 'low' : 'usual';
     const next = nextShipmentDay(state.day + 1);
@@ -58,7 +60,7 @@ export class MarketScene extends Phaser.Scene {
     const list = new ScrollList(this, 24, 150, 544, HEIGHT - 174, 4, `stock/${this.sort.key}/${this.sort.dir}`);
     const stock = sortPeople(state.market.slaves, (o) => o.character, (o) => askingPrice(state, o), this.sort.key, this.sort.dir, offerObedience);
     list.setItems(stock.map((o) => this.row(o, 544, [
-      { label: `Buy: ${askingPrice(state, o)} Gold`, enabled: state.gold >= askingPrice(state, o), act: () => this.buy(o) },
+      { label: `Buy: ${askingPrice(state, o)} Gold`, enabled: !away && state.gold >= askingPrice(state, o), act: () => this.buy(o) },
     ])), 'keep');
     if (state.market.slaves.length === 0) text(this, 296, 300, 'Sold out until the next delivery.', { color: COLORS.dim }).setOrigin(0.5);
 

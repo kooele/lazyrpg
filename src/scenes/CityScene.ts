@@ -4,17 +4,18 @@ import { OBJECTIVES } from '../game/objective';
 import { GUILD, INN_TIERS } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
 import type { Character } from '../data/types';
-import { buyDrinks, departBlock, drinkers, drinksCost, drinksSkipped, endDay, foodCost, forecastNight, lineupMembers, lodgingCost, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted, tabLabel, tabParts, TAB_NAMES, type NightForecast } from '../game/city';
+import { buyDrinks, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
 import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
-import { isBonded, relationshipOf, registrationFee, slaveTax } from '../game/contracts';
+import { registrationFee, slaveTax } from '../game/contracts';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, usingTouch, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
-import { clock, hourOf, setOut } from '../game/travel';
+import { clock, hourOf, makeCamp, setOut, travellers } from '../game/travel';
+import { endDayFlow } from '../ui/endDay';
 
 export const CITY_MAP_KEY = 'city-map';
 
@@ -88,8 +89,8 @@ export class CityScene extends Phaser.Scene {
       this.scene.start('MainMenu');
       return;
     }
-    // Out on the regional map: the party isn't in the city.
-    if (session.state.travel) {
+    // Out on the regional map: show the map, unless the player switched to the city (the Arch City button there).
+    if (session.state.travel && !session.cityView) {
       this.scene.start('Region');
       return;
     }
@@ -144,11 +145,20 @@ export class CityScene extends Phaser.Scene {
       rankBadge(this, RX + 12, 106, q.rank, 24);
       text(this, RX + 44, 106, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
       text(this, RX + 12, 150, `${incomeFor(state, q.reward)} Gold · ${q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City'} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
-      text(this, RX + 12, 170, `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
-      const block = departBlock(state);
-      button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {
-        fill: COLORS.fillDanger, fontSize: 14, enabled: !block,
-      });
+      text(this, RX + 12, 170, state.travel ? `On the Road: ${travellers(state).map((c) => c.name).join(', ')}` : `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
+      if (state.travel) {
+        // Out on the road: back to the world map instead of setting out.
+        button(this, RX + 12, 196, RW - 24, 32, 'Back to the World Map', () => this.toMap(), { fill: COLORS.fillGo, fontSize: 14 });
+      } else {
+        const block = departBlock(state);
+        button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {
+          fill: COLORS.fillDanger, fontSize: 14, enabled: !block,
+        });
+      }
+    } else if (state.travel) {
+      // The quest is done, and the party is on its way home.
+      text(this, RX + 12, 106, `The quest is done: ${travellers(state).map((c) => c.name).join(', ')} ${travellers(state).length === 1 ? 'is' : 'are'} on the way home.`, { fontSize: '14px', wordWrap: { width: RW - 24 } });
+      button(this, RX + 12, 196, RW - 24, 32, 'Back to the World Map', () => this.toMap(), { fill: COLORS.fillGo, fontSize: 14 });
     } else {
       const done = state.lastQuestDay === state.day;
       text(this, RX + 12, 106, done ? 'Back from a quest today. Accept the next one at the Adventurer Guild and set out whenever you\'re ready.' : 'None. Visit the Adventurer Guild\'s quest board (Outer City).', { fontSize: '14px', wordWrap: { width: RW - 24 } });
@@ -364,136 +374,14 @@ export class CityScene extends Phaser.Scene {
 
   /** End the day: everyone the party houses sleeps where they lodge (set in Manage Party), and the next day begins. */
   private endDay(): void {
-    this.endDayDialog(forecastNight(requireState()));
+    // Out on the road, ending the day here is Make Camp, the same as on the world map.
+    endDayFlow(this, { run: () => (requireState().travel ? makeCamp(requireState(), Math.random) : endDay(requireState(), Math.random)), refresh: () => this.render() });
   }
 
-  /**
-   * Confirm End Day with its bill: tonight's food and lodging, the quest tab, payday, and contracts that lapse. When
-   * the party can't pay it all, what goes unpaid and what that will cost, with a way to Manage Party (cheaper
-   * lodging, sell slaves) before going ahead.
-   */
-  private endDayDialog(f: NightForecast): void {
-    const state = requireState();
-    const short = f.shortfall > 0;
-    const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
-    const W = 560;
-    const X = WIDTH / 2 - W / 2;
-    const tabs = tabParts(state);
-    const tabWages = tabs.wages;
-    const tabTaxes = tabs.taxes;
-    const lines = [`Tonight: ${f.upkeep} gold (lodging ${lodgingCost(state, 'city')} + food ${foodCost(state)}).`];
-    for (const k of Object.keys(TAB_NAMES) as (keyof typeof TAB_NAMES)[]) if (tabs[k]) lines.push(`${tabLabel(k)}: ${tabs[k]} gold.`);
-    const payWages = f.wages - tabWages;
-    const payTaxes = f.taxes - tabTaxes;
-    if (f.payday && payWages + payTaxes) lines.push(`Tomorrow is payday: wages ${payWages}${payTaxes ? ` + slave tax ${payTaxes}` : ''} gold.`);
-    for (const l of f.lapses) lines.push(`${l.name}'s contract lapses tonight${l.owed ? `: final wages ${l.owed} gold` : ''}.`);
-    if (f.income) lines.push(`Odd jobs and Marketplace sales bring in ${f.income} gold first.`);
-    lines.push(short ? `You have ${f.gold} gold of the ${f.total} needed: ${f.shortfall} short.` : `In all: ${f.total} gold of your ${f.gold}.`);
-    const effects: string[] = [];
-    if (f.unfed) effects.push(`• No food or lodging: your gold goes to 0 and everyone you house loses 5 relationship.`);
-    for (const u of f.unpaid) {
-      effects.push(`• ${u.name} goes unpaid (${u.due} gold): relationship ${GUILD.contract.relationshipUnpaid}${u.quits ? `, and they will quit${u.renown >= 1 ? ` (renown -${Math.round(u.renown)})` : ''}` : ''}.`);
-    }
-    for (const s of f.seized) effects.push(`• The city seizes ${s.name} for the slave market (tax ${s.tax} gold).`);
-    for (const u of f.unpaidFinal) effects.push(`• ${u.name} leaves without their final wages (${u.owed} gold)${u.renown >= 1 ? `: renown -${Math.round(u.renown)}` : ''}.`);
-    const wrap = { wordWrap: { width: W - 48 } };
-    const body = text(this, X + 24, 0, lines.join('\n'), { fontSize: '14px', lineSpacing: 3, ...wrap });
-    // Back from a quest and no round of drinks yet: the chance passes at End Day (in red, so it isn't missed).
-    const who = drinksSkipped(state) ? drinkers(state).map((c) => c.name).join(', ') : '';
-    const drinks = who ? text(this, X + 24, 0, `No round of drinks yet after today's quest: ${who} will miss the Morale boost (visit an inn first).`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
-    const warn = short ? text(this, X + 24, 0, `If you end the day now:\n${effects.join('\n')}`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
-    const hint = text(this, X + 24, 0, short
-      ? 'In Manage Party you can move members to cheaper lodging or sell slaves to raise gold.'
-      : 'Set where each member lodges in Manage Party.', { fontSize: '13px', color: COLORS.dim, ...wrap });
-    const H = 60 + body.height + 14 + (drinks ? drinks.height + 14 : 0) + (warn ? warn.height + 14 : 0) + hint.height + 20 + 46 + 20;
-    const Y = Math.max(20, HEIGHT / 2 - H / 2);
-    layer.add(panel(this, X, Y, W, H));
-    layer.add(text(this, WIDTH / 2, Y + 16, short ? 'You can\'t pay everything that\'s due' : 'End the day?', { fontSize: '20px', color: COLORS.gold }).setOrigin(0.5, 0));
-    body.setY(Y + 60);
-    if (drinks) drinks.setY(body.y + body.height + 14);
-    const above = drinks ?? body;
-    if (warn) warn.setY(above.y + above.height + 14);
-    hint.setY((warn ?? above).y + (warn ?? above).height + 14);
-    layer.add([body, ...(drinks ? [drinks] : []), ...(warn ? [warn] : []), hint]);
-    const by = Y + H - 66;
-    const bw = (W - 48 - 24) / 3;
-    layer.add(button(this, X + 24, by, bw, 46, 'Manage Party', () => this.scene.start('Party'), { fontSize: 15 }));
-    layer.add(button(this, X + 24 + bw + 12, by, bw, 46, 'Cancel', () => layer.destroy(), { fontSize: 15 }));
-    layer.add(button(this, X + 24 + (bw + 12) * 2, by, bw, 46, short ? 'End Day Anyway' : 'End Day', () => {
-      layer.destroy();
-      this.runEndDay();
-    }, { fontSize: 15, fill: short ? COLORS.fillDanger : COLORS.fillCool }));
-  }
-
-  private runEndDay(): void {
-    const state = requireState();
-    // Before the night: gold, everyone's Morale and contract members' and slaves' relationship, for the summary.
-    const gold = state.gold;
-    const before = state.party.map((c) => ({ id: c.id, name: c.name, morale: moraleOf(c), rel: isBonded(c) ? relationshipOf(c) : undefined }));
-    const msgs = endDay(state, Math.random);
-    markDirty();
-    this.render();
-    this.daySummary(gold, before, msgs);
-  }
-
-  /**
-   * The summary after End Day: gold spent or earned, each member's Morale and each contract member's and slave's
-   * relationship change over the night (or that they left), and everything that happened.
-   */
-  private daySummary(gold: number, before: { id: string; name: string; morale: number; rel?: number }[], msgs: string[]): void {
-    const state = requireState();
-    const layer = this.add.container(0, 0).setDepth(1000);
-    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
-    const W = 600;
-    const X = WIDTH / 2 - W / 2;
-    layer.add(panel(this, X, 40, W, HEIGHT - 80));
-    layer.add(text(this, WIDTH / 2, 54, `Day ${state.day} Begins`, { fontSize: '24px', color: COLORS.gold }).setOrigin(0.5, 0));
-    const dGold = state.gold - gold;
-    layer.add(text(this, WIDTH / 2, 88, `Gold: ${gold} → ${state.gold} (${dGold >= 0 ? '+' : ''}${dGold})`, {
-      fontSize: '14px', color: dGold < 0 ? COLORS.text : COLORS.good,
-    }).setOrigin(0.5, 0));
-
-    const items: { obj: Phaser.GameObjects.Container; height: number }[] = [];
-    const add = (t: string, style: Phaser.Types.GameObjects.Text.TextStyle = {}) => {
-      const obj = text(this, 0, 0, t, { fontSize: '13px', wordWrap: { width: W - 60 }, lineSpacing: 2, ...style });
-      items.push({ obj: this.add.container(0, 0, [obj]), height: obj.height });
-    };
-    const change = (name: string, from: number, to: number) => {
-      const d = Math.round(to) - Math.round(from);
-      add(`  ${name}: ${Math.round(from)} → ${Math.round(to)}  (${d > 0 ? '+' : ''}${d})`, { color: d > 0 ? COLORS.good : d < 0 ? COLORS.bad : COLORS.dim });
-    };
-    // Morale: one line per member (food, lodging and the schedule move it every day).
-    add('Morale', { fontSize: '15px', color: COLORS.gold });
-    for (const b of before) {
-      const now = state.party.find((c) => c.id === b.id);
-      if (now) change(b.name, b.morale, moraleOf(now));
-      else add(`  ${b.name}: Left the Party`, { color: COLORS.bad });
-    }
-    // Relationship: one line per contract member and slave.
-    const bonds = before.filter((b) => b.rel !== undefined);
-    if (bonds.length) {
-      add('Relationships', { fontSize: '15px', color: COLORS.gold });
-      for (const b of bonds) {
-        const now = state.party.find((c) => c.id === b.id);
-        if (!now || !isBonded(now)) {
-          add(`  ${b.name}: Left the Party`, { color: COLORS.bad });
-          continue;
-        }
-        change(b.name, b.rel!, relationshipOf(now));
-      }
-    }
-    add('What Happened', { fontSize: '15px', color: COLORS.gold });
-    if (!msgs.length) add('  A quiet night.', { color: COLORS.dim });
-    for (const m of msgs) add(`• ${m}`);
-
-    const list = new ScrollList(this, X + 20, 116, W - 30, HEIGHT - 226, 4);
-    list.root.setDepth(1001);
-    list.setItems(items, 'top');
-    layer.add(button(this, WIDTH / 2 - 80, HEIGHT - 94, 160, 40, 'Continue', () => {
-      list.destroy();
-      layer.destroy();
-    }, { fontSize: 15 }));
+  /** Out on the road: back to the world map. */
+  private toMap(): void {
+    session.cityView = false;
+    this.scene.start('Region');
   }
 
   /** A map pin: gold for open locations, grey for ones that aren't open yet. */
