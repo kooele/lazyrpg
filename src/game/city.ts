@@ -755,7 +755,7 @@ export function buyDrinks(state: GameState, inn: InnTier): string | null {
   state.gold -= cost;
   state.drinksDay = state.day;
   for (const c of who) changeMorale(c, GUILD.inns[inn].drinksMorale);
-  note(state, `A round of drinks at ${GUILD.inns[inn].name} (${cost} gold): Morale +${GUILD.inns[inn].drinksMorale} for ${who.map((c) => c.name).join(', ')}.`);
+  note(state, `A round of drinks at a ${GUILD.inns[inn].name.toLowerCase()} (${cost} gold): Morale +${GUILD.inns[inn].drinksMorale} for ${who.map((c) => c.name).join(', ')}.`);
   return null;
 }
 

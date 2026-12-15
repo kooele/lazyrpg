@@ -71,7 +71,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('City', 'Morale',
     `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
     + `Above ${C.highMorale}, contract members and slaves gain relationship each day; below ${C.lowMorale}, they lose it.\n\n`
-    + `Rises (×${TRAITS.protagonist.moraleGain} for the Protagonist):\n• +${G.schedule.dayOffMorale} for a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went: offered at the city gate, then Go for Drinks under the city map until the day ends)\n• Better food or lodging than they expect (see Food and Lodging)\n\n`
+    + `Rises (×${TRAITS.protagonist.moraleGain} for the Protagonist):\n• +${G.schedule.dayOffMorale} for a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went: offered at the city gate, then Go for Drinks in place of End Day until the day ends)\n• Better food or lodging than they expect (see Food and Lodging)\n\n`
     + `Falls:\n• −${C.moralePerTurn} per round of a quest battle\n• Up to −${C.moraleFailedQuest} for failing a quest (less the closer it came to passing)\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• Worse food or lodging than they expect`);
   add('City', 'Battle Penalties',
     `Low Health, Morale and Obedience each weaken a member in battle, and together they weaken them further:\n\n`
@@ -134,7 +134,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Travel',
     `Setting out puts the party on the regional map, the land around the city. Click a place to plan a route, then travel there hour by hour. Days start at dawn (${DAWN}:00) and travel stops at dusk (${DUSK}:00), partway along a road if need be.\n\n`
     + `• Wait 1 Hour: pass time where you are.\n• Make Camp: end the day on the road. Those travelling sleep there for free; members at home live the day as usual.\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
-    + `Back at the city gate, those who went can go for drinks (or later that day, with Go for Drinks under the city map). The party can set out again as soon as it's back. On the road, Manage Party still sets schedules, food and lodging, and renews contracts; the lineup and the travellers' gear wait.`);
+    + `Back at the city gate, those who went can go for drinks (or later that day: Go for Drinks takes End Day's place until they've had a round or skipped it). The party can set out again as soon as it's back. On the road, Manage Party still sets schedules, food and lodging, and renews contracts; the lineup and the travellers' gear wait.`);
   add('Quests', 'World Map',
     `World Map (on the city screen) opens the regional map at any time, quest or not. Without a journey under way it's just a look: click a place to see how far it is if the party set out now.\n\n`
     + `On the road, Arch City (on the map) switches to the city screen and World Map switches back. Everything in the city still works from the road, except:\n• Hiring and buying slaves need the main character in the city\n• Drinks after a quest are for those who went and are in the city\n• The church can't heal members out on the road`);

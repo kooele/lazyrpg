@@ -852,7 +852,7 @@ describe('contracts', () => {
       s.party.push(c);
       return c;
     });
-    // Until placed, adventurers lodge at the Sleeping Griffin and slaves in the stables (defaults aren't stored).
+    // Until placed, adventurers lodge at a standard inn and slaves in the stables (defaults aren't stored).
     expect(GUILD.lodging.adventurerDefault).toBe('standard');
     expect(GUILD.lodging.slaveDefault).toBe('stables');
     expect(lodgingOf(s, main)).toBe('standard');

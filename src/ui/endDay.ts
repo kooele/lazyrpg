@@ -45,7 +45,7 @@ export function endDayFlow(scene: Phaser.Scene, opts: EndDayOptions): void {
   const body = text(scene, X + 24, 0, lines.join('\n'), { fontSize: '14px', lineSpacing: 3, ...wrap });
   // Back from a quest and no round of drinks yet: the chance passes at End Day (in red, so it isn't missed).
   const who = drinksSkipped(state) ? drinkers(state).map((c) => c.name).join(', ') : '';
-  const drinks = who ? text(scene, X + 24, 0, `No round of drinks yet after today's quest: ${who} will miss the Morale boost (Go for Drinks, under the city map, first).`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
+  const drinks = who ? text(scene, X + 24, 0, `No round of drinks yet after today's quest: ${who} will miss the Morale boost (Go for Drinks first).`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
   const warn = short ? text(scene, X + 24, 0, `If you end the day now:\n${effects.join('\n')}`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
   const hint = text(scene, X + 24, 0, short
     ? 'In Manage Party you can move members to cheaper lodging or sell slaves to raise gold.'

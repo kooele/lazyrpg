@@ -90,7 +90,7 @@ export class CityScene extends Phaser.Scene {
     const state = requireState();
     cityHeader(this, state, GUILD.city, () => this.menu());
 
-    // ---- left column: the map, drinks and residences, then Manage Party / World Map / End Day ----------
+    // ---- left column: the map, residences, then Manage Party / World Map / End Day (or drinks) ------
     // Everything in it shares the column's edges (LX to LX + LW), top (76, with the right panels) and bottom.
     const LX = 16;
     const LW = 580;
@@ -111,7 +111,6 @@ export class CityScene extends Phaser.Scene {
 
     // Under the map: a round of drinks after a quest, and each residence the party owns.
     const extras: [string, () => void, number?][] = [];
-    if (drinkers(state).length) extras.push(['Go for Drinks', () => this.drinksDialog(), COLORS.fillAmber]);
     for (const ring of RINGS) if (state.residences.includes(ring)) extras.push([GUILD.residences[ring].name, () => this.scene.start('Residence', { ring })]);
     const EW = (LW - GAP * 4) / 5;
     // Long names wrap onto two lines, split at the space nearest the middle.
@@ -168,7 +167,15 @@ export class CityScene extends Phaser.Scene {
     const third = (LW - GAP * 2) / 3;
     button(this, LX, HEIGHT - 60, third, 44, 'Manage Party', () => this.scene.start('Party'), { fontSize: 16 });
     button(this, LX + third + GAP, HEIGHT - 60, third, 44, 'World Map', () => this.toMap(), { fontSize: 16, fill: state.travel ? COLORS.fillGo : undefined });
-    button(this, LX + (third + GAP) * 2, HEIGHT - 60, third, 44, `End Day (${forecastNight(requireState()).total} gold)`, () => this.endDay(), { fontSize: 15, fill: COLORS.fillCool });
+    // Back from a quest with no round yet: drinks first, or skip them and end the day.
+    const EX = LX + (third + GAP) * 2;
+    if (drinkers(state).length) {
+      const half = (third - GAP) / 2;
+      button(this, EX, HEIGHT - 60, half, 44, 'Go for\nDrinks', () => this.drinksDialog(), { fontSize: 14, fill: COLORS.fillAmber });
+      button(this, EX + half + GAP, HEIGHT - 60, half, 44, `Skip Drinks\n(End Day: ${forecastNight(state).total}g)`, () => this.endDay(), { fontSize: 12, fill: COLORS.fillCool });
+    } else {
+      button(this, EX, HEIGHT - 60, third, 44, `End Day (${forecastNight(state).total} gold)`, () => this.endDay(), { fontSize: 15, fill: COLORS.fillCool });
+    }
 
     // Back from a quest: its report first, then drinks, prisoners and trophies at the gate.
     const drinks = this.arrived && drinkers(state).length > 0;
@@ -302,7 +309,7 @@ export class CityScene extends Phaser.Scene {
     }, { fontSize: 14 }));
   }
 
-  /** Go for Drinks (under the map): pick the inn for a round for those back from today's quest. */
+  /** Go for Drinks (in End Day's place after a quest): pick the inn for a round for those back from today's quest. */
   private drinksDialog(): void {
     const layer = this.add.container(0, 0).setDepth(1000);
     layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
@@ -316,7 +323,7 @@ export class CityScene extends Phaser.Scene {
     resizePanel(box, 660, y + 50 - 180);
   }
 
-  /** A round of drinks for those back from the quest, at any of the three inns. Returns the height used. */
+  /** A round of drinks for those back from the quest, at an inn of any of the three qualities. Returns the height used. */
   private drinksBlock(layer: Phaser.GameObjects.Container, x: number, y: number): number {
     const state = requireState();
     const who = drinkers(state);
@@ -334,7 +341,7 @@ export class CityScene extends Phaser.Scene {
         if (err) return toast(this, err, COLORS.bad);
         markDirty();
         this.render();
-        toast(this, `A round at ${inn.name}: Morale +${inn.drinksMorale} for ${who.map((c) => c.name).join(', ')}.`);
+        toast(this, `A round at a ${inn.name.toLowerCase()}: Morale +${inn.drinksMorale} for ${who.map((c) => c.name).join(', ')}.`);
       }, { fontSize: 12, enabled: state.gold >= cost, fill: COLORS.fillAmber }));
     });
     return t.height + 52;
