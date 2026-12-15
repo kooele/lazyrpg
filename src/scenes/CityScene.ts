@@ -118,37 +118,55 @@ export class CityScene extends Phaser.Scene {
     // ---- right: the quest at hand, and recent events -----------------------------------------
     const RX = LX + LW + 12;
     const RW = WIDTH - 16 - RX;
-    panel(this, RX, 76, RW, 160);
+    // Laid out top to bottom; the panel fits what's in it, and Recent Events takes the rest of the column.
+    const questBox = panel(this, RX, 76, RW, 160);
     text(this, RX + 12, 84, 'Current Quest', { fontSize: '13px', color: COLORS.dim });
+    const TW = RW - 24;
+    let qy = 106;
     if (state.quest) {
       const q = state.quest;
-      rankBadge(this, RX + 12, 106, q.rank, 24);
+      rankBadge(this, RX + 12, qy, q.rank, 24);
       // Two lines at most: a longer title drops to a smaller size.
-      const title = text(this, RX + 44, 106, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
+      const title = text(this, RX + 44, qy, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
       if (title.height > 42) title.setFontSize(13);
-      text(this, RX + 12, 150, `${incomeFor(state, q.reward)} Gold · ${q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City'} · ${clock(hourOf(state))} · Stage ${q.stage}${state.blessing ? ` · Blessed: +${state.blessing}%` : ''}`, { fontSize: '13px', color: COLORS.gold });
-      text(this, RX + 12, 170, state.travel ? `On the Road: ${travellers(state).map((c) => c.name).join(', ')}` : `Lineup: ${lineupMembers(state).map((c) => c.name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
+      qy += Math.max(28, title.height) + 6;
+      // Each fact kept whole (non-breaking spaces) when the line wraps.
+      const factList = [`${incomeFor(state, q.reward)} Gold`, q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City', clock(hourOf(state)), `Stage ${q.stage}`];
+      if (state.blessing) factList.push(`Blessed: +${state.blessing}%`);
+      const facts = text(this, RX + 12, qy, factList.map((f) => f.replace(/ /g, '\u00a0')).join(' · '), {
+        fontSize: '13px', color: COLORS.gold, wordWrap: { width: TW },
+      });
+      qy += facts.height + 4;
+      const who = state.travel ? travellers(state) : lineupMembers(state);
+      const members = this.nameList(RX + 12, qy, state.travel ? 'On the Road: ' : 'Lineup: ', who.map((c) => c.name), '', { fontSize: '12px', color: COLORS.dim }, TW, 2);
+      qy += members.height + 10;
       if (state.travel) {
         // Out on the road: no setting out (World Map, below, goes back to them).
-        text(this, RX + 12, 204, 'The party is out on the road.', { fontSize: '13px', color: COLORS.dim });
+        qy += text(this, RX + 12, qy, 'The party is out on the road.', { fontSize: '13px', color: COLORS.dim }).height + 4;
       } else {
         const block = departBlock(state);
-        button(this, RX + 12, 196, RW - 24, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {
+        button(this, RX + 12, qy, TW, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {
           fill: COLORS.fillDanger, fontSize: 14, enabled: !block,
         });
+        qy += 32;
       }
     } else if (state.travel) {
       // The quest is done, and the party is on its way home.
-      text(this, RX + 12, 106, `The quest is done: ${travellers(state).map((c) => c.name).join(', ')} ${travellers(state).length === 1 ? 'is' : 'are'} on the way home.`, { fontSize: '14px', wordWrap: { width: RW - 24 } });
+      const who = travellers(state);
+      qy += this.nameList(RX + 12, qy, 'The quest is done: ', who.map((c) => c.name), ` ${who.length === 1 ? 'is' : 'are'} on the way home.`, { fontSize: '14px' }, TW, 4, 'more').height;
     } else {
       const done = state.lastQuestDay === state.day;
-      text(this, RX + 12, 106, done ? 'Back from a quest today. Accept the next one at the Adventurer Guild and set out whenever you\'re ready.' : 'None. Visit the Adventurer Guild\'s quest board (Outer City).', { fontSize: '14px', wordWrap: { width: RW - 24 } });
-      button(this, RX + 12, 196, RW - 24, 32, 'Go to the Adventurer Guild', () => this.scene.start('Guild'), { fontSize: 14 });
+      qy += text(this, RX + 12, qy, done ? 'Back from a quest today. Accept the next one at the Adventurer Guild and set out whenever you\'re ready.' : 'None. Visit the Adventurer Guild\'s quest board (Outer City).', { fontSize: '14px', wordWrap: { width: TW } }).height + 10;
+      button(this, RX + 12, qy, TW, 32, 'Go to the Adventurer Guild', () => this.scene.start('Guild'), { fontSize: 14 });
+      qy += 32;
     }
+    const questBottom = Math.max(236, qy + 12);
+    resizePanel(questBox, RW, questBottom - 76);
 
-    panel(this, RX, 246, RW, HEIGHT - 262);
-    text(this, RX + 12, 254, 'Recent Events', { fontSize: '13px', color: COLORS.dim });
-    const list = new ScrollList(this, RX + 10, 276, RW - 16, HEIGHT - 300, 6, 'events');
+    const EY = questBottom + 10;
+    panel(this, RX, EY, RW, HEIGHT - 16 - EY);
+    text(this, RX + 12, EY + 8, 'Recent Events', { fontSize: '13px', color: COLORS.dim });
+    const list = new ScrollList(this, RX + 10, EY + 30, RW - 16, HEIGHT - 16 - EY - 38, 6, 'events');
     const entries = [...state.log].reverse();
     list.setItems(entries.map((n) => {
       const t = text(this, 0, 0, `Day ${n.day}: ${n.text}`, { fontSize: '12px', wordWrap: { width: RW - 30 }, lineSpacing: 1 });
@@ -307,6 +325,25 @@ export class CityScene extends Phaser.Scene {
       this.render();
       toast(this, `Bounties: ${gold} gold.`);
     }, { fontSize: 14 }));
+  }
+
+  /**
+   * `prefix` + names + `suffix`, wrapped to at most `maxLines` lines: names that don't fit become "and N More"
+   * (or "and N more" in a sentence, `more`).
+   */
+  private nameList(
+    x: number, y: number, prefix: string, names: string[], suffix: string,
+    style: Phaser.Types.GameObjects.Text.TextStyle, width: number, maxLines: number, more = 'More',
+  ): Phaser.GameObjects.Text {
+    const t = text(this, x, y, '', { ...style, wordWrap: { width } });
+    const lineH = t.setText('X').height;
+    for (let shown = names.length; shown >= 1; shown--) {
+      const rest = names.length - shown;
+      const list = rest ? `${names.slice(0, shown).join(', ')} and ${rest} ${more}` : names.join(', ');
+      t.setText(prefix + list + suffix);
+      if (t.height <= lineH * maxLines + 2) break;
+    }
+    return t;
   }
 
   /** Residences (bottom row, once the party owns one): each owned residence and who lives there, to open. */
