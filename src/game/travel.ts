@@ -161,6 +161,19 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
 }
 
 /**
+ * Pass time where the party is, `hours` at most, no later than dusk (Travel with no destination: the map plays it a
+ * little at a time). A message only once dusk falls.
+ */
+export function waitFor(state: GameState, hours: number): string[] {
+  const t = state.travel;
+  const block = travelBlock(state);
+  if (!t || block) return [block ?? 'The party is in the city.'];
+  const h = hourOf(state) + hours;
+  state.hour = h >= DUSK - 1e-6 ? DUSK : h;
+  return hourOf(state) < DUSK ? [] : [`Dusk falls ${whereText(t)}. Make camp for the night.`];
+}
+
+/**
  * End the day out on the road: a night camped (or aboard ship) wherever the party is. It's End Day as in the city
  * (see endDay): everything due is paid on the spot. The members away sleep on the road for free while everyone in the
  * city lives the day as usual. The next day starts at dawn.

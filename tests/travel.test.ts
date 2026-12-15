@@ -5,7 +5,7 @@ import { PLACES, makeQuest } from '../src/game/board';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
 import { parseSave, serializeSave } from '../src/game/save';
-import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelBlock, travelPoint, travelToward } from '../src/game/travel';
+import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelBlock, travelPoint, travelToward, waitFor } from '../src/game/travel';
 
 const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
 const withQuest = (place: string): GameState => {
@@ -112,6 +112,18 @@ describe('travel', () => {
     while (!r.arrived && steps++ < 2000) r = travelToward(s, 'towerSeven', 0.25);
     expect(r.arrived).toBe(true);
     expect(hourOf(s)).toBeCloseTo(DAWN + total - (DUSK - DAWN));
+  });
+
+  it('waiting passes the time where the party is, until dusk', () => {
+    const s = withQuest('towerSeven');
+    setOut(s);
+    const at = { ...s.travel! };
+    expect(waitFor(s, 2)).toEqual([]);
+    expect(hourOf(s)).toBe(DAWN + 2);
+    expect(s.travel).toEqual(at);
+    expect(waitFor(s, 100)[0]).toMatch(/Dusk falls/);
+    expect(hourOf(s)).toBe(DUSK);
+    expect(waitFor(s, 1)[0]).toMatch(/Night has fallen/);
   });
 
   it('the party can turn back partway along a road', () => {
