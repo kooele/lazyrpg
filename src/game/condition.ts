@@ -68,9 +68,9 @@ export function injuryRatio(c: Character): number {
   return (c.passiveIds ?? []).slice(0, passiveSlotsForLevel(c.level)).reduce((r, id) => r * (SKILLS[id]?.injuryRatio ?? 1), 1);
 }
 
-/** The food and night quality a member expects: slaves lodging.slaveExpectedQuality, everyone else lodging.expectedQuality. */
-export function expectedQuality(c: Pick<Character, 'contract'>): number {
-  return c.contract?.type === 'slave' ? GUILD.lodging.slaveExpectedQuality : GUILD.lodging.expectedQuality;
+/** The food and night quality a member expects: lodging.expectedQuality, slaves included. */
+export function expectedQuality(_c: Pick<Character, 'contract'>): number {
+  return GUILD.lodging.expectedQuality;
 }
 
 /** Where a member sleeps when nobody has placed them: lodging.slaveDefault for slaves, lodging.adventurerDefault for everyone else. */

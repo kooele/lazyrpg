@@ -1,9 +1,9 @@
 // Arch City: the calendar, the quest board, food, upkeep and pay, the slave market and prisoners.
 // Pure logic (no Phaser): scenes call these and show the messages they return.
-import { MAX_PARTY_SIZE } from '../data/content';
+import { LINEUP_SIZE } from '../data/content';
 import { BATTLE_HOURS, DAWN } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
-import { RANKS, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
+import { RANKS, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest, type Rank } from '../data/types';
 import { LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
@@ -75,13 +75,22 @@ export const mainCharacter = (state: GameState) => state.party.find((c) => c.id 
 
 // ---- lineup -------------------------------------------------------------------------------------------
 
+/** Lineup slots the party has at its rank (LINEUP_SIZE: 3 at D, 4 at C, 5 from B up). */
+export const lineupSize = (state: Pick<GameState, 'rank'>) => LINEUP_SIZE[state.rank];
+
+/** The rank that opens lineup slot `slot` (0-based), or null if no rank does. */
+export function slotRank(slot: number): Rank | null {
+  return [...RANKS].reverse().find((r) => LINEUP_SIZE[r] > slot) ?? null;
+}
+
 /**
- * Members going on the next quest, in lineup order (the five slots in Manage Party: who deploys first in battle).
+ * Members going on the next quest, in lineup order (the slots in Manage Party: who deploys first in battle). Only as
+ * many as the party's rank allows (lineupSize).
  * Anyone can be benched, the main character too: the others can go on quests without them.
  */
 export function lineupMembers(state: GameState): Character[] {
   const byId = new Map(state.party.map((c) => [c.id, c]));
-  return state.lineup.map((id) => byId.get(id)).filter((c): c is Character => !!c && canFight(state, c)).slice(0, MAX_PARTY_SIZE);
+  return state.lineup.map((id) => byId.get(id)).filter((c): c is Character => !!c && canFight(state, c)).slice(0, lineupSize(state));
 }
 
 /** Put a member in or out of the lineup (joining at the end). Returns an error message if it can't be done. */
@@ -94,7 +103,7 @@ export function toggleLineup(state: GameState, id: string): string | null {
   const c = state.party.find((m) => m.id === id);
   if (!c) return 'Not in the party.';
   if (!canFight(state, c)) return `${c.name}'s contract has run out. Renew it first.`;
-  if (lineupMembers(state).length >= MAX_PARTY_SIZE) return `At most ${MAX_PARTY_SIZE} members can go on a quest.`;
+  if (lineupMembers(state).length >= lineupSize(state)) return `A ${state.rank}-rank party can take at most ${lineupSize(state)} members on a quest.`;
   state.lineup.push(id);
   tidyLineup(state);
   return null;
@@ -110,9 +119,13 @@ export function setLineupSlot(state: GameState, id: string, slot: number): strin
   if (!c) return 'Not in the party.';
   if (state.travel) return ON_THE_ROAD;
   if (!canFight(state, c)) return `${c.name}'s contract has run out. Renew it first.`;
+  if (slot >= lineupSize(state)) {
+    const r = slotRank(slot);
+    return r ? `Slot ${slot + 1} opens at ${r} rank.` : 'There is no such lineup slot.';
+  }
   tidyLineup(state);
   const line = state.lineup;
-  const at = Math.max(0, Math.min(MAX_PARTY_SIZE - 1, slot));
+  const at = Math.max(0, slot);
   const from = line.indexOf(id);
   if (from >= 0) {
     // Move within the lineup: swap with the slot's holder, or move to the end if the slot is empty.

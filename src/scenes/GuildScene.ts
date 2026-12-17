@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
 import { gainFor, incomeFor } from '../game/campaign';
 import { objectiveOf } from '../game/objective';
-import { MAX_PARTY_SIZE, SKILLS } from '../data/content';
+import { SKILLS } from '../data/content';
 import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import type { Character, FreeAdventurer, Quest, RivalParty } from '../data/types';
 import { greedWord } from '../game/people';
 import { debugMode } from '../game/debug';
-import { acceptQuest, buyGuildDrink, refreshBoard, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
+import { acceptQuest, buyGuildDrink, lineupSize, refreshBoard, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
 import { contractDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { SKULL_TIER, dangerRating, expectedEnemies, groupLabel, payRating } from '../game/board';
@@ -82,7 +82,7 @@ export class GuildScene extends Phaser.Scene {
       ? `Accepted: ${state.quest.title}. Set out from the city screen.`
       : `Your party is ${state.rank} rank: it can take ${state.rank}-rank quests and below.${up ? ` ${up}-rank promotion quest at ${rankThreshold(up)} renown (you have ${Math.round(state.renown)}).` : ''}`;
     text(this, 20, 116, status, { fontSize: '14px', color: state.quest ? COLORS.gold : COLORS.text });
-    text(this, 20, 136, `Lineup (${lineup.length}/${MAX_PARTY_SIZE}): ${lineup.map((c) => `${c.name} Lv${c.level}`).join(', ')}   (change it in Manage Party)`, {
+    text(this, 20, 136, `Lineup (${lineup.length}/${lineupSize(state)}): ${lineup.map((c) => `${c.name} Lv${c.level}`).join(', ')}   (change it in Manage Party)`, {
       fontSize: '12px', color: COLORS.dim,
     });
     if (debugMode()) button(this, state.quest ? WIDTH - 196 - 128 : WIDTH - 16 - 120, 134, 120, 22, 'Refresh Board', () => {

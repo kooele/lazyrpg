@@ -5,7 +5,7 @@
 // - Only what the player needs to play: what something does, what it costs, what changes it. No formulas (give a few
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
-import { MAX_PARTY_SIZE, PASSIVE_LEVELS, SKILLS, STATUSES, xpToNext } from '../data/content';
+import { LINEUP_SIZE, PASSIVE_LEVELS, SKILLS, STATUSES, xpToNext } from '../data/content';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, oddJobsGold, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
 import { TRAITS } from '../data/traits';
@@ -85,16 +85,16 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('City', 'Food',
     `Each member you house eats at a food tier you pick in Manage Party, every day, on the road too:\n`
     + FOOD_TIERS.map((t, q) => `• ${G.food[t].name}: ${food(q).pricePerPerson} gold a day (quality ${q})`).join('\n') + '\n\n'
-    + `Adventurers expect ${food(L.expectedQuality).name.toLowerCase()} food; slaves expect ${food(L.slaveExpectedQuality).name.toLowerCase()} food. Each day, a member gains ${G.food.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${G.food.moraleBelowPerStep} per level below.`);
+    + `Everyone, slaves included, expects ${food(L.expectedQuality).name.toLowerCase()} food. Each day, a member gains ${G.food.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${G.food.moraleBelowPerStep} per level below.`);
   add('City', 'Lodging',
     `Each member you house sleeps where you pick in Manage Party:\n`
     + `• The stables: ${L.stablesPerPerson} gold a night (quality 0)\n`
     + INN_TIERS.map((t, i) => `• ${G.inns[t].name}: ${G.inns[t].pricePerPerson} gold a night (quality ${i + 1})`).join('\n') + '\n'
     + `• A residence you own: free (see Residences)\n\n`
-    + `Until you pick, adventurers lodge at ${lodgingName(L.adventurerDefault)} and slaves at ${lodgingName(L.slaveDefault)}. Adventurers, the main character included, expect quality ${L.expectedQuality}; slaves expect quality ${L.slaveExpectedQuality}.\n\n`
+    + `Until you pick, adventurers lodge at ${lodgingName(L.adventurerDefault)} and slaves at ${lodgingName(L.slaveDefault)}. Everyone, the main character and slaves included, expects quality ${L.expectedQuality}.\n\n`
     + `Each night in the city, a member gains ${L.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${L.moraleBelowPerStep} per level below. On the road, those on the quest lodge for free.`);
   add('City', 'Stables',
-    `The cheapest lodging: ${L.stablesPerPerson} gold a night per person, quality 0. Slaves are content there; adventurers, the main character included, lose ${L.moraleBelowPerStep} Morale for each night in it.`);
+    `The cheapest lodging: ${L.stablesPerPerson} gold a night per person, quality 0. Everyone, slaves included, loses ${L.moraleBelowPerStep} Morale for each night in it.`);
   add('City', 'Residences',
     `Bought at the Estate Office: the ${G.residences.outer.name} and the ${G.residences.outer2.name} (${n(G.residences.outer.price)} gold each), the ${G.residences.middle.name} (${n(G.residences.middle.price)}) and the ${G.residences.inner.name} (${n(G.residences.inner.price)}).\n\n`
     + `Nights there are free and count as quality 1 (both Outer City houses), 2 and 3, as good as the matching inn. Each houses at most ${G.residences.capacity} residents. Food still costs.\n\n`
@@ -233,7 +233,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
 
   // ---- Party ------------------------------------------------------------------------------------
   add('Party', 'Lineup',
-    `The party holds up to ${G.maxRoster} members, and up to ${MAX_PARTY_SIZE} go on a quest: the lineup. In Manage Party, drag members into the ${MAX_PARTY_SIZE} lineup slots at the top; the slot order is who deploys first. Drag a member out of the slots to bench them.\n\n`
+    `The party holds up to ${G.maxRoster} members; those who go on a quest are the lineup. A D-rank party fields ${LINEUP_SIZE.D}, a C-rank party ${LINEUP_SIZE.C}, and a B-rank party or higher ${LINEUP_SIZE.B}. In Manage Party, drag members into the lineup slots at the top; the slot order is who deploys first. Drag a member out of the slots to bench them.\n\n`
     + `Anyone can be benched, the main character too, as long as one member goes. Benched members stay in the city and follow their schedule.`);
   add('Party', 'Protagonist',
     `Your main character's trait: they recover Health ${TRAITS.protagonist.healthRecovery}× as fast and gain ${TRAITS.protagonist.moraleGain}× as much Morale. Morale losses are unchanged.\n\n`
@@ -279,7 +279,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   // ---- Slaves -----------------------------------------------------------------------------------
   add('Slaves', 'Slave Prices',
     `A slave is worth more the higher their level and talent. Their price, to buy them or what the market pays for them, drops with their Obedience: −${S.priceObedienceShare}% per point below 100, so a slave at 0 Obedience costs ${pct(1 - S.priceObedienceShare)} of their full value.\n\n`
-    + `Slaves have no wage and expect only ${food(L.slaveExpectedQuality).name.toLowerCase()} food and the stables.`);
+    + `Slaves have no wage, but expect ${food(L.expectedQuality).name.toLowerCase()} food and an inn, as adventurers do.`);
   add('Slaves', 'Slave Tax',
     `Every slave you own is taxed ${pct(S.weeklyTaxShare)} of their full value each payday, whatever their Obedience. If you can't pay a slave's tax, the city seizes them and sells them at the slave market.`);
   add('Slaves', 'Obedience',

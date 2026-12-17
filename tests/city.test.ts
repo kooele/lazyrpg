@@ -7,7 +7,7 @@ import { createCharacter, deriveStats, makeRng } from '../src/game/character';
 import { makeEnemy, makeUnit } from '../src/game/battle';
 import {
   acceptQuest, tonight, leaderAwayBlock, recruitBlock, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
-  newCampaign, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight,
+  newCampaign, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, lineupSize, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight,
 } from '../src/game/city';
 import { activityOf, canDoActivity, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -774,7 +774,7 @@ describe('contracts', () => {
     expect(s.day).toBe(4);
   });
 
-  it('expectations: adventurers want an inn and common food, whatever their level; slaves poor food and the stables', () => {
+  it('expectations: everyone wants an inn and common food, whatever their level, slaves too', () => {
     const s = start();
     const c = contractMember(s);
     if (c.contract?.type !== 'contract') throw new Error('not a contract member');
@@ -785,7 +785,7 @@ describe('contracts', () => {
     const A = GUILD.lodging.moraleAbovePerStep;
     expect(expectedQuality(c)).toBe(GUILD.lodging.expectedQuality);
     expect(GUILD.lodging.expectedQuality).toBe(1);
-    expect(expectedQuality({ ...c, contract: slaveContract('market', 100, 60) })).toBe(0);
+    expect(expectedQuality({ ...c, contract: slaveContract('market', 100, 60) })).toBe(1);
     const night = (level: number, go: () => void) => {
       c.level = level;
       neutralFood(s);
@@ -1481,7 +1481,7 @@ describe('contracts', () => {
     const s = start();
     s.gold = 10000;
     const a = s.guild.pool[0];
-    a.character.level = 2; // slaves expect to sleep outside, so nights there don't move relationship
+    a.character.level = 2; // slaves expect an inn, so nights there don't move relationship
     s.market.slaves.push({ character: a.character, price: 10, obedience: 50 });
     expect(buySlave(s, a.character.id)).toBeNull();
     const slave = s.party.at(-1)!;
@@ -1493,10 +1493,10 @@ describe('contracts', () => {
     s.schedule[slave.id] = 'training';
     expect(k.obedience).toBe(50);
     slave.relationship = 80;
-    nightsAt(s, 'stables', 1, makeRng(1));
+    nightsAt(s, 'standard', 1, makeRng(1));
     expect(k.obedience).toBe(53);
     // Over time it settles at the relationship.
-    for (let i = 0; i < 60; i++) nightsAt(s, 'stables', 1, makeRng(1));
+    for (let i = 0; i < 60; i++) nightsAt(s, 'standard', 1, makeRng(1));
     expect(k.obedience).toBe(80);
     expect(slave.relationship).toBe(80);
   });
@@ -1522,7 +1522,7 @@ describe('contracts', () => {
     const s = start();
     s.gold = 10000;
     const a = s.guild.pool[0];
-    a.character.level = 8; // slaves expect the stables, whatever their level: an inn pleases them
+    a.character.level = 8; // slaves expect an inn, whatever their level: a high-end inn pleases them
     s.market.slaves.push({ character: a.character, price: 10 });
     buySlave(s, a.character.id);
     const slave = s.party.at(-1)!;
@@ -1531,11 +1531,11 @@ describe('contracts', () => {
     s.schedule[slave.id] = 'training';
     slave.morale = 60;
     const rel = slave.relationship ?? 0;
-    nightsAt(s, 'standard', 1, makeRng(1));
-    expect(slave.morale).toBe(60 + GUILD.lodging.moraleAbovePerStep); // an inn is better than the stables they expect
+    nightsAt(s, 'highEnd', 1, makeRng(1));
+    expect(slave.morale).toBe(60 + GUILD.lodging.moraleAbovePerStep); // a high-end inn is better than the inn they expect
     expect(slave.relationship).toBe(rel); // Morale 62: not high enough to warm them
     slave.morale = 100;
-    nightsAt(s, 'standard', 1, makeRng(1));
+    nightsAt(s, 'highEnd', 1, makeRng(1));
     expect(slave.relationship).toBe(rel + GUILD.condition.highMoraleRelationshipPerDay);
     toggleLineup(s, slave.id);
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
@@ -1698,7 +1698,7 @@ describe('contracts', () => {
     const b = contractMember(s);
     for (const m of [a, b]) if (m.contract?.type === 'contract') m.contract.endDay = 100;
     // An empty slot past the end appends.
-    expect(setLineupSlot(s, a.id, 4)).toBeNull();
+    expect(setLineupSlot(s, a.id, 2)).toBeNull();
     expect(s.lineup).toEqual([s.mainId, a.id]);
     // A benched member dropped on a filled slot takes it; the holder is benched.
     expect(setLineupSlot(s, b.id, 0)).toBeNull();
@@ -1711,6 +1711,27 @@ describe('contracts', () => {
     // Lapsed contracts can't be placed.
     if (a.contract?.type === 'contract') a.contract.endDay = s.day;
     expect(setLineupSlot(s, a.id, 1)).toMatch(/run out/);
+  });
+
+  it('the lineup has 3 slots at D rank, 4 at C and 5 from B up', () => {
+    const s = start();
+    const [a, b, c, d] = [contractMember(s), contractMember(s), contractMember(s), contractMember(s)];
+    for (const m of [a, b, c, d]) if (m.contract?.type === 'contract') m.contract.endDay = 100;
+    expect(s.rank).toBe('D');
+    expect(lineupSize(s)).toBe(3);
+    expect(setLineupSlot(s, a.id, 3)).toBe('Slot 4 opens at C rank.');
+    expect(setLineupSlot(s, a.id, 4)).toBe('Slot 5 opens at B rank.');
+    for (const m of [a, b]) expect(toggleLineup(s, m.id)).toBeNull();
+    expect(toggleLineup(s, c.id)).toMatch(/at most 3/);
+    s.rank = 'C';
+    expect(toggleLineup(s, c.id)).toBeNull();
+    expect(toggleLineup(s, d.id)).toMatch(/at most 4/);
+    s.rank = 'B';
+    expect(toggleLineup(s, d.id)).toBeNull();
+    expect(lineupMembers(s)).toHaveLength(5);
+    // A party that drops a rank takes only as many as its slots.
+    s.rank = 'D';
+    expect(lineupMembers(s).map((m) => m.id)).toEqual([s.mainId, a.id, b.id]);
   });
 
   it('releasing a contract member early pays half the rest of the term, at most a week', () => {

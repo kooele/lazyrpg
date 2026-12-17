@@ -150,9 +150,8 @@ export interface GuildConfig {
   food: Record<FoodTier, { name: string; pricePerPerson: number }> & { default: FoodTier; moraleAbovePerStep: number; moraleBelowPerStep: number };
   inns: Record<InnTier, InnConfig>;
   lodging: {
-    /** Food and night quality adventurers expect (slaves: slaveExpectedQuality). */
+    /** Food and night quality every member expects (adventurers and slaves alike). */
     expectedQuality: number;
-    slaveExpectedQuality: number;
     /** Where members nobody has placed sleep: the stables or an inn. */
     adventurerDefault: 'stables' | InnTier;
     slaveDefault: 'stables' | InnTier;
@@ -562,7 +561,6 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     lodging: {
       ...numbers<Pick<GuildConfig['lodging'], 'moraleAbovePerStep' | 'moraleBelowPerStep' | 'stablesPerPerson'>>(d.lodging, 'lodging', ['moraleAbovePerStep', 'moraleBelowPerStep', 'stablesPerPerson']),
       expectedQuality: num(obj(d.lodging, 'lodging').expectedQuality, 'lodging.expectedQuality', 0, 3),
-      slaveExpectedQuality: num(obj(d.lodging, 'lodging').slaveExpectedQuality ?? 0, 'lodging.slaveExpectedQuality', 0, 3),
       adventurerDefault: defaultLodging(obj(d.lodging, 'lodging').adventurerDefault, 'lodging.adventurerDefault'),
       slaveDefault: defaultLodging(obj(d.lodging, 'lodging').slaveDefault, 'lodging.slaveDefault'),
     },

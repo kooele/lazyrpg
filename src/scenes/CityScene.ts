@@ -2,9 +2,8 @@ import Phaser from 'phaser';
 import { incomeFor } from '../game/campaign';
 import { OBJECTIVES } from '../game/objective';
 import { GUILD, INN_TIERS, RINGS } from '../data/guild';
-import { MAX_PARTY_SIZE } from '../data/content';
 import type { Character } from '../data/types';
-import { buyDrinks, residents, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
+import { buyDrinks, lineupSize, residents, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
 import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
@@ -517,7 +516,8 @@ export class CityScene extends Phaser.Scene {
     const SW = 76;
     const SH = 100;
     const GAP = 8;
-    const W = Math.max(440, MAX_PARTY_SIZE * (SW + GAP) - GAP + 48);
+    const slots = lineupSize(requireState());
+    const W = Math.max(440, slots * (SW + GAP) - GAP + 48);
     const H = 270;
     const X = WIDTH / 2 - W / 2;
     const Y = HEIGHT / 2 - H / 2;
@@ -525,9 +525,9 @@ export class CityScene extends Phaser.Scene {
     layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     layer.add(panel(this, X, Y, W, H));
     layer.add(text(this, WIDTH / 2, Y + 18, `Set Out: ${title}?`, { fontSize: '18px', color: COLORS.gold, align: 'center', wordWrap: { width: W - 40 } }).setOrigin(0.5, 0));
-    const left = WIDTH / 2 - (MAX_PARTY_SIZE * (SW + GAP) - GAP) / 2;
+    const left = WIDTH / 2 - (slots * (SW + GAP) - GAP) / 2;
     const top = Y + 60;
-    for (let i = 0; i < MAX_PARTY_SIZE; i++) {
+    for (let i = 0; i < slots; i++) {
       const x = left + i * (SW + GAP);
       const c = members[i];
       layer.add(this.add.rectangle(x, top, SW, SH, c ? COLORS.panelLight : COLORS.panelDeep, c ? 0.7 : 0.6).setOrigin(0).setStrokeStyle(2, COLORS.border));

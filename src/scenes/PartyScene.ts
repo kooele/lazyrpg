@@ -6,7 +6,7 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQ
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { benchMember, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging } from '../game/city';
+import { benchMember, lineupSize, slotRank, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging } from '../game/city';
 import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
@@ -149,9 +149,16 @@ export class PartyScene extends Phaser.Scene {
    */
   private lineupSlots(lineup: Character[]): void {
     this.slotFrames = [];
+    const open = lineupSize(requireState());
     for (let i = 0; i < MAX_PARTY_SIZE; i++) {
       const x = SLOT_X + i * (SLOT_W + SLOT_GAP);
       const c = lineup[i];
+      if (i >= open) {
+        // Locked until the party reaches the rank that opens it.
+        this.slotFrames.push(this.add.rectangle(x, SLOT_Y, SLOT_W, SLOT_H, COLORS.panelDeep, 0.3).setOrigin(0).setStrokeStyle(2, COLORS.border, 0.5));
+        text(this, x + SLOT_W / 2, SLOT_Y + SLOT_H / 2, `Opens at\n${slotRank(i)}-Rank`, { fontSize: '11px', color: COLORS.dim, align: 'center' }).setOrigin(0.5);
+        continue;
+      }
       const frame = this.add.rectangle(x, SLOT_Y, SLOT_W, SLOT_H, c ? COLORS.panelLight : COLORS.panelDeep, c ? 0.7 : 0.6).setOrigin(0)
         .setStrokeStyle(2, COLORS.border);
       this.slotFrames.push(frame);
@@ -209,7 +216,7 @@ export class PartyScene extends Phaser.Scene {
 
     // ---- lineup slots, then the roster ----
     panel(this, 16, 76, 330, HEIGHT - 148);
-    text(this, 28, 84, `Lineup ${lineup.size}/${MAX_PARTY_SIZE} · drag members into the slots`, { fontSize: '13px', color: COLORS.dim });
+    text(this, 28, 84, `Lineup ${lineup.size}/${lineupSize(state)} · drag members into the slots`, { fontSize: '13px', color: COLORS.dim });
     this.lineupSlots(members);
     text(this, 28, LIST_Y - 20, `Members ${state.party.length}/${GUILD.maxRoster} · drag off the slots to bench`, { fontSize: '13px', color: COLORS.dim });
     const list = new ScrollList(this, 22, LIST_Y, 318, HEIGHT - 78 - LIST_Y, ROW_GAP, 'roster');
