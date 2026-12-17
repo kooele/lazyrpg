@@ -17,7 +17,7 @@ import { bestAction, bestActionOn, bestFreeAction, planTurn, preferredMode, pref
 import { Battle, deploymentTiles, generateEnemies, makeUnit, type Unit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
 import { DIRS, SIDES, dist, generateMap, key, passable, type Point } from '../../src/game/grid';
-import { OBJECTIVES, payoutShare } from '../../src/game/objective';
+import { OBJECTIVES, applyFoeTraits, payoutShare } from '../../src/game/objective';
 import { HEALTH_WEIGHT, ROUND_CAP, buildParty, type PartySpec, type QuestSpec, type RunResult } from './sim';
 
 /** A member with a known foe this close (tiles) fights instead of going for the objective. */
@@ -170,9 +170,9 @@ function focusFire(b: Battle, u: Unit): boolean {
 
 /** One party member's turn on a quest of `type`. */
 function partyTurn(b: Battle, u: Unit, type: QuestType): void {
-  if (type === 'collect' || type === 'explore') {
+  if (type === 'collect' || type === 'treasure' || type === 'explore') {
     if (!foeNear(b, u)) {
-      const goals = type === 'collect' ? b.bundles : [...b.explorable].filter((k) => !b.explored.has(k));
+      const goals = type === 'explore' ? [...b.explorable].filter((k) => !b.explored.has(k)) : b.bundles;
       const field = fieldTo(b, goals);
       if (field.size) {
         stepToward(b, u, field);
@@ -250,7 +250,7 @@ export function runQuestBattle(party: PartySpec, quest: QuestSpec & { type: Ques
   ];
   units.filter((u) => u.team === 'enemy').forEach((u, i) => {
     u.posture = setup.posture;
-    Object.assign(u, setup.traits?.[i] ?? {});
+    applyFoeTraits(u, setup.traits?.[i]);
   });
   const b = new Battle(map, units, rng, undefined, setup.options);
   while (!b.outcome() && b.round <= ROUND_CAP) {
@@ -263,8 +263,8 @@ export function runQuestBattle(party: PartySpec, quest: QuestSpec & { type: Ques
     b.endPhase();
   }
   const outcome = b.outcome() ?? 'left';
-  // Collect and Explore with every enemy gone: the party finishes in peace.
-  const finishes = outcome === 'victory' && (quest.type === 'collect' || quest.type === 'explore');
+  // Collect, Treasure Hunt and Explore with every enemy gone: the party finishes in peace.
+  const finishes = outcome === 'victory' && (quest.type === 'collect' || quest.type === 'treasure' || quest.type === 'explore');
   const completion = finishes ? 1 : obj.finalCompletion?.(b, outcome) ?? obj.completion(b);
   const share = payoutShare(quest.type, completion);
   const mine = b.units.filter((u) => u.team === 'player');

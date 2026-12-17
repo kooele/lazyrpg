@@ -22,6 +22,7 @@ import { SaveLoadScene } from './scenes/SaveLoadScene';
 import { GlossaryScene } from './scenes/GlossaryScene';
 import { EquipmentScene } from './scenes/EquipmentScene';
 import { SmithyScene } from './scenes/SmithyScene';
+import { HuntersGuildScene } from './scenes/HuntersGuildScene';
 import { MarketplaceScene } from './scenes/MarketplaceScene';
 import { session } from './game/session';
 import { STARTUP_GRAPHICS } from './game/settings';
@@ -60,7 +61,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.NO_CENTER },
   // Two fingers: pinch to zoom the battle map.
   input: { activePointers: 2 },
-  scene: [BootScene, MainMenuScene, CityScene, GuildScene, MarketScene, ResidenceScene, ChurchScene, EstateScene, NegotiateScene, PartyScene, EquipmentScene, SmithyScene, MarketplaceScene, DemoCampScene, RegionScene, CharacterCreatorScene, SaveLoadScene, GlossaryScene, SettingsScene, CampaignScene, BattleScene],
+  scene: [BootScene, MainMenuScene, CityScene, GuildScene, HuntersGuildScene, MarketScene, ResidenceScene, ChurchScene, EstateScene, NegotiateScene, PartyScene, EquipmentScene, SmithyScene, MarketplaceScene, DemoCampScene, RegionScene, CharacterCreatorScene, SaveLoadScene, GlossaryScene, SettingsScene, CampaignScene, BattleScene],
 });
 
 // Handy for debugging from the browser console: `lazyrpg.scene.getScenes(true)`,

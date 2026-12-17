@@ -36,8 +36,8 @@
   "questTypes": {
     "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (70% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below; Explore: fullAt.explore, the share of the map seen; Assault: fullAt.assault, the share of the enemies killed or captured; Defense: fullAt.defense, the share of the village left unplundered): the quest cards, battle tracker, report and Guide all read it from here.",
     "failBelow": 0.5,
-    "fullAt": { "subjugation": 0.7, "collect": 0.8, "explore": 0.8, "assault": 1, "defense": 1 },
-    "_weights": "How often each quest type is posted at each rank (relative; types not listed: 0). Promotion quests are always Subjugation.",
+    "fullAt": { "subjugation": 0.7, "collect": 0.8, "explore": 0.8, "assault": 1, "defense": 1, "bounty": 1, "treasure": 0.8 },
+    "_weights": "How often each quest type is posted at each rank (relative; types not listed: 0). Promotion quests are always Subjugation. Bounty Hunts and Treasure Hunts are never posted: the Hunter's Guild offers them (see huntersGuild).",
     "weights": {
       "D": { "subjugation": 40, "collect": 30, "explore": 30, "assault": 0, "defense": 0 },
       "C": { "subjugation": 30, "collect": 20, "explore": 20, "assault": 15, "defense": 15 },
@@ -46,11 +46,12 @@
       "S": { "subjugation": 35, "collect": 5, "explore": 5, "assault": 30, "defense": 25 }
     },
     "_enemyScale": "How many enemies each type sends, relative to the group its skulls would bring: Collect Resources and Explore fewer (but stronger), Defense more (but weaker), a wave of raiders. makeQuest picks the group so that what it really sends (with threatScale) fits the rolled skulls: Defense sends more but weaker raiders, not a stronger wave. Hand-set.",
-    "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1, "defense": 1.4 },
+    "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1, "defense": 1.4, "bounty": 0.85, "treasure": 0.85 },
     "_threatScale": "How dangerous each type's enemies are next to the same group fought edge to edge (the strength model's own yardstick): their power (and so the quest's skulls, gold and renown, and rival parties' chances) is multiplied by it, and makeQuest picks a smaller or bigger group to fit the rolled skulls. Fitted by tools/balance (plan questtypes with --foes plain for the yardstick, then fittypes.py --relative). Subjugation runs a little above 1: enemies that flee and escape count against it. Assault and Defense run below: the hideout's defenders hold their posts and are taken a post at a time, and raiders stay in the village instead of closing in together.",
-    "threatScale": { "subjugation": 1.07, "collect": 1, "explore": 1.14, "assault": 0.64, "defense": 0.79 },
+    "_threatScaleSpecial": "Bounty Hunt and Treasure Hunt are hand-set, not fitted: a Bounty Hunt is a Subjugation with one much tougher foe (its target, see bounty.targetBoost), a Treasure Hunt roams a bigger map like Explore.",
+    "threatScale": { "subjugation": 1.07, "collect": 1, "explore": 1.14, "assault": 0.64, "defense": 0.79, "bounty": 1.3, "treasure": 1.1 },
     "_rewardScale": "Each type's gold and renown on top of what its (scaled) strength pays: for what its strength doesn't show (a long walk to map an area, loot left behind).",
-    "rewardScale": { "subjugation": 1, "collect": 1, "explore": 1, "assault": 1, "defense": 1 },
+    "rewardScale": { "subjugation": 1, "collect": 1, "explore": 1, "assault": 1, "defense": 1, "bounty": 1.5, "treasure": 1 },
     "defense": {
       "_comment": "Defense: the village sits near the middle of the map (src/game/grid.ts generateVillageMap), fenced, and the party starts in it. The raiders come in one wave, down the village's road and from the two sides next to it, and head for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). At the end of each round, if no party member stands in the village, every raider in it carries off plunderPerRaider of it. Completion is the share of the village left (fullAt.defense pays in full). The battle is won once every raider is killed, captured or has fled. If the party leaves early or falls, the village is lost (completion 0), unless every raider still on the map was already running: then it's scored as it stands. mapSize: the map's side in tiles; villageSize: the side of the fenced yard inside the fence, in tiles; villageShift: how many tiles the village sits off the map's middle, away from the road (toward the side the raiders don't come from).",
       "mapSize": 25,
@@ -67,6 +68,22 @@
       "_comment": "Subjugation: the map is mapSize x mapSize tiles, and the enemies patrol it in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together, unaware of the party until alerted.",
       "mapSize": 20,
       "groups": { "min": 2, "max": 3 }
+    },
+    "bounty": {
+      "_comment": "Bounty Hunt (from the Hunter's Guild, never on the board): one of the enemies is the wanted target, named on the quest, with targetBoost more Health, P.Atk, M.Atk and Defense (0.5 = +50%; on top of the campaign's Tactical Layer). The map is mapSize x mapSize tiles and the enemies patrol it in groups like a Subjugation's. Taking the target down (killed, or captured if it's human) pays in full; if it escapes or is still standing when the battle ends, the quest is scored partialShare x the share of the other enemies defeated (so it fails). A captured target is a prisoner of the highest wanted level (enemies.json loot.wanted.levels).",
+      "mapSize": 20,
+      "groups": { "min": 1, "max": 2 },
+      "targetBoost": 0.5,
+      "partialShare": 0.4
+    },
+    "treasure": {
+      "_comment": "Treasure Hunt (from the Hunter's Guild, never on the board): chests treasure chests lie around a mapSize x mapSize map, guarded by enemies roaming in groups like an Explore's; a party member opens one by walking onto it. Completion is chests opened / chests (fullAt.treasure pays in full). Every chest opened holds a valuable worth chestShare of the quest's gold (a material, to sell at the Marketplace), and opening enough for the full reward also brings home the hunt's prize: a weapon or armor of prize's quality for the quest's rank. Nothing comes home if the whole party falls.",
+      "mapSize": 25,
+      "groups": { "min": 2, "max": 3 },
+      "chests": 5,
+      "chestShare": 0.15,
+      "prize": { "S": "masterwork", "A": "masterwork", "B": "fine", "C": "common", "D": "common" },
+      "valuables": ["Silver Goblet", "Jewelled Brooch", "Purse of Old Coins", "Gilded Chalice", "Ivory Figurine", "Pearl Necklace", "Ancient Signet Ring", "Enamelled Reliquary"]
     },
     "explore": {
       "_comment": "Explore: the map is mapSize x mapSize tiles (Assault: its hideout; a Quick Battle: stats.json map), and the enemies wander in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together. Completion is the share of the map's tiles the party has seen (passable ones it could reach from where it came in); fullAt.explore of them pays the full reward.",
@@ -217,6 +234,49 @@
     "fireRenownShare": 0.2,
     "fireRelationshipShare": 0.5
   },
+  "showmatch": {
+    "_comment": "Showmatches (the Leaderboard: a rival party's details): challenge a rival party to a fight on a tournament ground (mapWidth x mapHeight tiles: an oval of sand with a gate at each end and the same cover on both halves) between the lineup and up to fighters of the rival's members (its highest levels). Only parties of minRank or higher take part: the party and the rival both. Only rivals within placesApart places of the party on the leaderboard accept, not on a day they went on a quest, and each at most once every cooldownDays days. Each side bets betShare of its renown (rounded), and the winner takes the loser's bet. Injuries afterwards are injuryShare of a quest's. It takes the party's day like a quest: those who fought skip their schedule (a day of training XP instead), and can go for drinks after. No loot, prisoners or deaths among the rivals: their fallen are only knocked out.",
+    "minRank": "C",
+    "betShare": 0.1,
+    "placesApart": 3,
+    "cooldownDays": 7,
+    "injuryShare": 0.5,
+    "mapWidth": 16,
+    "mapHeight": 12,
+    "fighters": 5
+  },
+  "scouting": {
+    "_comment": "Custom recruits (the Adventurer Guild's Guild Master tab): the guild finds a level-1 adventurer made to your design (name, look, starting gear and skills, and talents). Every talent starts at startGrade; each step up costs renown: the nth step up of all of them together costs n^2 renown (from D: 1, 4, 9, 16...), so 12 steps (SSSDDD) cost 650 and 24 (SSSSSS) 4900. Finding them takes the renown spent / renownPerDay days, rounded up, at least 1. One search at a time. When found they join the party as a Party Member (greed greed, relationship relationship); with no room in the party they wait until there is.",
+    "startGrade": "D",
+    "renownPerDay": 100,
+    "greed": 1,
+    "relationship": 50
+  },
+  "huntersGuild": {
+    "_comment": "The Hunter's Guild (a location in the city) offers special quests (Bounty Hunt, Treasure Hunt) to the party: they never go on the Adventurer Guild's board, and rivals never get them. A new campaign starts with startOffers of them (on offer for staysDays / startOffers, 2x that, ... days); then every newEveryDays days (when the day is a multiple of it), one new offer at the party's rank joins the list if it holds fewer than offers; each stays staysDays days. Claiming one costs claimRenownShare of the quest's renown (the renown a board quest like it would earn), in renown (rounded up), and makes it the party's accepted quest; special quests earn no renown. weights: how often each type is offered.",
+    "offers": 10,
+    "startOffers": 5,
+    "newEveryDays": 1,
+    "staysDays": 10,
+    "claimRenownShare": 1,
+    "weights": { "bounty": 1, "treasure": 1 }
+  },
+  "sponsors": {
+    "_comment": "Sponsors (the Adventurer Guild's Sponsors tab): wealthy people who pay the party on their own terms, once its renown reaches their minRenown. The party has at most one at a time; after ending a sponsorship, no new sponsor signs for cooldownDays days. A sponsor whose minRenown the party falls below withdraws at the end of the day. pays: payday (gold every payday), quest (each quest completed; with types: only those quest types), kill (each enemy of AI kind ai killed on a quest; enemies.json ai), showmatch (each showmatch won). What they pay is gold x rankScale for the party's rank at the time, less the campaign's Strategy Layer cut.",
+    "cooldownDays": 7,
+    "rankScale": { "S": 30, "A": 16, "B": 8, "C": 3, "D": 1 },
+    "list": [
+      { "id": "marrow", "name": "Dame Isolde Marrow", "title": "Shipping Heiress", "minRenown": 30, "pays": "payday", "gold": 30 },
+      { "id": "pike", "name": "Gerold Pike", "title": "Master Furrier", "minRenown": 65, "pays": "kill", "ai": "beast", "gold": 4 },
+      { "id": "fenwick", "name": "Master Tobias Fenwick", "title": "Grain Merchant", "minRenown": 120, "pays": "quest", "gold": 15 },
+      { "id": "quill", "name": "Professor Ilsa Quill", "title": "Royal Cartographer", "minRenown": 200, "pays": "quest", "types": ["explore", "collect"], "gold": 35 },
+      { "id": "velasco", "name": "Count Orsino Velasco", "title": "Gambler", "minRenown": 250, "pays": "showmatch", "gold": 80 },
+      { "id": "rourke", "name": "Captain Hale Rourke", "title": "Retired Marshal", "minRenown": 350, "pays": "kill", "ai": "tribal", "gold": 6 },
+      { "id": "vane", "name": "Baron Aldric Vane", "title": "Landowner", "minRenown": 525, "pays": "quest", "types": ["defense", "assault"], "gold": 50 },
+      { "id": "morrow", "name": "Silas Morrow", "title": "Central Church Archdeacon", "minRenown": 800, "pays": "kill", "ai": "evil", "gold": 8 },
+      { "id": "arrowood", "name": "Mistress Yselde Arrowood", "title": "Collector of Curiosities", "minRenown": 1200, "pays": "quest", "types": ["bounty", "treasure"], "gold": 100 }
+    ]
+  },
   "guildDrink": {
     "_comment": "Buying a drink for an adventurer at the guild (in the guild hall or of a rival party): costs price gold and raises their relationship with the party by relationship (up to 100), at most once a day per adventurer.",
     "price": 4,
@@ -276,6 +336,9 @@
     "targetParties": 20,
     "poolTarget": 15,
     "partySize": [3, 6],
+    "_rankPartySize": "The members a party is expected to have at each rank (the reference party's size at the rank's levels: power.ts referenceSizes). fullPartyShare of new rival parties (at the start, and those formed later) have at least that many; the rest roll their size from partySize alone. Members lost on quests can leave them short.",
+    "rankPartySize": { "S": 5, "A": 5, "B": 5, "C": 4, "D": 3 },
+    "fullPartyShare": 0.85,
     "questChancePerDay": 0.25,
     "minSuccess": 0.05,
     "maxSuccess": 0.95,

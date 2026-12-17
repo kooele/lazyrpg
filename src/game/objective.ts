@@ -1,16 +1,20 @@
 // What a quest asks of the party: how its battle is set up and how the result is scored. One Objective per quest
 // type, so the battle, the scene and resolveQuest ask it instead of branching on the type everywhere.
 // The plan for the other types: docs/plans/v0.3-quest-types.md.
-import { GUILD, type ResourceDef } from '../data/guild';
-import { SKILLS, hasTag } from '../data/content';
-import type { Character, LootItem, Quest, QuestType } from '../data/types';
-import { bundleTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
+import { GUILD, type ResourceDef, type ResourceLook } from '../data/guild';
+import { ARMOR_TYPES, QUALITIES, SKILLS, WEAPON_TYPES, hasTag } from '../data/content';
+import type { Character, Item, Quest, QuestType } from '../data/types';
+import { boostUnit, bundleTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
 import { allSkills, type Rng } from './character';
-import { makeLoot } from './inventory';
+import { gear } from './gear';
+import { makeItem, makeLoot } from './inventory';
 import { ENEMIES } from '../data/enemies';
 import { lootValue } from './loot';
 import { OPPOSITE, SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
 import { wantsToFlee } from './ai';
+
+/** What an enemy starts with besides its posture: a wandering group, a post to defend, being a Bounty Hunt's target. */
+export type FoeTraits = Partial<Pick<Unit, 'group' | 'post' | 'fallbackPosts' | 'bountyTarget'>>;
 
 /** Where everyone starts, and the battle's rules. */
 export interface QuestSetup {
@@ -19,7 +23,7 @@ export interface QuestSetup {
   /** How the enemies start: idle (a camp) or wandering, waking when they're alerted (Battle.wakeEnemies). */
   posture: NonNullable<Unit['posture']>;
   /** What each enemy starts with besides its posture (in the order of `foes`): a wandering group, a post to defend. */
-  traits?: Partial<Pick<Unit, 'group' | 'post' | 'fallbackPosts'>>[];
+  traits?: FoeTraits[];
   options: BattleOptions;
 }
 
@@ -50,8 +54,25 @@ export interface Objective {
   met?(b: Battle): boolean;
   /** The battle's objective tracker, e.g. "Defeated 6/10 · 80% needed". */
   status(b: Battle, q?: Quest): string;
-  /** What the party brings home besides the reward (Collect Resources: the items past what the job needs). */
-  haul?(q: Quest, completion: number, outcome: 'victory' | 'left' | 'defeat'): LootItem[];
+  /**
+   * What the party brings home besides the reward (Collect Resources: the items past what the job needs; Treasure Hunt:
+   * what the chests held).
+   */
+  haul?(q: Quest, completion: number, outcome: 'victory' | 'left' | 'defeat', rng?: Rng): Item[];
+  /** Items to pick up on the map (Collect Resources' bundles, Treasure Hunt's chests): how they look and are named. */
+  pickups?(q?: Quest): Pickups;
+}
+
+/** A quest's items to pick up on the map, as the battle shows them. */
+export interface Pickups {
+  look: ResourceLook;
+  /** One of them ("Herb Bundle", "Treasure Chest"), and several ("Herb Bundles"). */
+  item: string;
+  items: string;
+  /** The verb for picking one up: "picks up", "opens". */
+  verb: string;
+  /** How many of `onMap` pay the full reward. */
+  needed(onMap: number): number;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -135,6 +156,10 @@ const COLLECT: Objective = {
     const need = collectNeeded(b.bundleCount);
     const extra = Math.max(0, b.collected - need);
     return `${itemsName(resourceOf(q), 2)} ${b.collected - extra}/${need}${extra ? ` +${extra}` : ''}`;
+  },
+  pickups(q) {
+    const r = resourceOf(q);
+    return { look: r.look, item: r.item, items: itemsName(r, 2), verb: 'picks up', needed: collectNeeded };
   },
   haul(q, completion, outcome) {
     if (outcome === 'defeat') return [];
@@ -368,7 +393,136 @@ const DEFENSE: Objective = {
   },
 };
 
-export const OBJECTIVES: Record<QuestType, Objective> = { subjugation: SUBJUGATION, collect: COLLECT, explore: EXPLORE, assault: ASSAULT, defense: DEFENSE };
+/** A Bounty Hunt's target on the map (null if it has none: an older battle setup). */
+export const bountyTarget = (b: Battle): Unit | null => b.units.find((u) => u.bountyTarget) ?? null;
+
+/** Is the target down: killed or captured, not escaped? */
+const takenDown = (u: Unit) => !u.alive && !u.escaped;
+
+const BOUNTY: Objective = {
+  type: 'bounty',
+  name: 'Bounty Hunt',
+  get fullAt() {
+    return GUILD.questTypes.fullAt.bounty;
+  },
+  get mapSize() {
+    return GUILD.questTypes.bounty.mapSize;
+  },
+  goal(q) {
+    const B = GUILD.questTypes.bounty;
+    return `Take down the wanted ${q?.target ? `${q.target}` : 'foe'}, tougher than the rest (+${pct(B.targetBoost)} Health, attack and Defense): killing them, or capturing them if they're human (a prisoner of the highest wanted level), earns the full reward. If they escape or are still standing when you leave, the rest of the band earns at most ${pct(B.partialShare)}, and the quest fails. The band patrols the area in groups.`;
+  },
+  // Patrols like a Subjugation's; the target is the strongest of the band (the highest level, the first of them).
+  setup(map, partyCount, foeCount, rng, foes) {
+    const { min, max } = GUILD.questTypes.bounty.groups;
+    const placed = groupTiles(map, foeCount, min + Math.floor(rng() * (max - min + 1)), rng);
+    const who = (foes ?? []).slice(0, placed.length);
+    const target = who.length ? who.reduce((best, c, i) => (c.level > who[best].level ? i : best), 0) : 0;
+    return {
+      party: deploymentTiles(map, 'player', partyCount),
+      foes: placed.map((p) => p.at),
+      traits: placed.map((p, i) => ({ group: p.group, ...(i === target ? { bountyTarget: true } : {}) })),
+      posture: 'wander',
+      options: { partyCanExit: true, enemyKnowsDeployment: false },
+    };
+  },
+  completion(b) {
+    const t = bountyTarget(b);
+    if (!t) return enemyTally(b).total ? enemyTally(b).defeated / enemyTally(b).total : 1;
+    if (takenDown(t)) return 1;
+    const rest = b.units.filter((u) => u.team === 'enemy' && u !== t);
+    const share = rest.length ? rest.filter(takenDown).length / rest.length : 0;
+    return GUILD.questTypes.bounty.partialShare * share;
+  },
+  done: () => true,
+  met: (b) => {
+    const t = bountyTarget(b);
+    return !!t && takenDown(t);
+  },
+  // Short, to fit beside the party's portraits: the target is tagged Wanted on the map.
+  status(b) {
+    const t = bountyTarget(b);
+    return `Wanted: ${!t ? 'Unknown' : t.surrendered ? 'Captured' : takenDown(t) ? 'Killed' : t.escaped ? 'Escaped' : 'At Large'}`;
+  },
+};
+
+/** Chests that pay a Treasure Hunt in full: fullAt.treasure of those on the map (4 of 5). */
+export const treasureNeeded = (onMap = GUILD.questTypes.treasure.chests) =>
+  Math.max(1, Math.min(onMap, Math.round(onMap * GUILD.questTypes.fullAt.treasure - 1e-9)));
+
+/** What each chest's valuable is worth: questTypes.treasure.chestShare of the quest's gold. */
+export const chestValue = (q: Pick<Quest, 'reward'>) => Math.max(1, Math.round(q.reward * GUILD.questTypes.treasure.chestShare));
+
+const TREASURE: Objective = {
+  type: 'treasure',
+  name: 'Treasure Hunt',
+  get fullAt() {
+    return GUILD.questTypes.fullAt.treasure;
+  },
+  get mapSize() {
+    return GUILD.questTypes.treasure.mapSize;
+  },
+  goal(q) {
+    const T = GUILD.questTypes.treasure;
+    const prize = q ? QUALITIES[T.prize[q.rank]]?.name ?? T.prize[q.rank] : null;
+    return `${T.chests} treasure chests lie around the map: open one by walking onto it, then leave by any edge. ${treasureNeeded()} of them earn the full reward and the hunt's prize (${prize ? `${/^[aeiou]/i.test(prize) ? 'an' : 'a'} ${prize.toLowerCase()} weapon or armor` : 'a weapon or armor, better at higher ranks'}). Every chest holds a valuable to sell${q ? ` (${chestValue(q)} gold each)` : ''}. Enemies roam the area in groups; kills add nothing, but their loot comes home if you drive them all off.`;
+  },
+  // The party comes in from its side; the chests lie all over the map, away from it; the enemies roam the far
+  // two-thirds of it in groups, off the chests, unaware of the party.
+  setup(map, partyCount, foeCount, rng) {
+    const T = GUILD.questTypes.treasure;
+    const party = deploymentTiles(map, 'player', partyCount);
+    const bundles = bundleTiles(map, T.chests, deploymentTiles(map, 'player', 12), rng);
+    const placed = groupTiles(map, foeCount, T.groups.min + Math.floor(rng() * (T.groups.max - T.groups.min + 1)), rng, bundles);
+    return {
+      party,
+      foes: placed.map((p) => p.at),
+      traits: placed.map((p) => ({ group: p.group })),
+      posture: 'wander',
+      options: { partyCanExit: true, enemyKnowsDeployment: false, bundles },
+    };
+  },
+  completion: (b) => (b.bundleCount ? b.collected / b.bundleCount : 1),
+  done: (b) => b.bundles.size === 0,
+  status(b) {
+    const need = treasureNeeded(b.bundleCount);
+    const extra = Math.max(0, b.collected - need);
+    return `Chests ${b.collected - extra}/${need}${extra ? ` +${extra}` : ''}`;
+  },
+  pickups() {
+    return { look: 'chest', item: 'Treasure Chest', items: 'Treasure Chests', verb: 'opens', needed: treasureNeeded };
+  },
+  // Every chest opened holds a valuable (a material to sell); the full reward brings the prize too. Nothing if the
+  // whole party fell.
+  haul(q, completion, outcome, rng = Math.random) {
+    if (outcome === 'defeat') return [];
+    const T = GUILD.questTypes.treasure;
+    const opened = Math.round(completion * T.chests);
+    const out: Item[] = Array.from({ length: opened }, () => makeLoot('material', T.valuables[Math.floor(rng() * T.valuables.length)], chestValue(q), 'treasure'));
+    if (completion >= this.fullAt - 1e-9) {
+      const quality = T.prize[q.rank];
+      const weapon = rng() < 0.5;
+      const types = weapon ? WEAPON_TYPES : ARMOR_TYPES;
+      out.push(makeItem(weapon ? 'weapon' : 'armor', gear(types[Math.floor(rng() * types.length)], quality)));
+    }
+    return out;
+  },
+};
+
+export const OBJECTIVES: Record<QuestType, Objective> = {
+  subjugation: SUBJUGATION, collect: COLLECT, explore: EXPLORE, assault: ASSAULT, defense: DEFENSE, bounty: BOUNTY, treasure: TREASURE,
+};
+
+/**
+ * Put a quest's setup traits on an enemy unit as the battle starts: its group, post and so on, and for a Bounty Hunt's
+ * target its boost (questTypes.bounty.targetBoost) and the wanted name.
+ */
+export function applyFoeTraits(u: Unit, traits: FoeTraits | undefined, quest?: Pick<Quest, 'target'> | null): void {
+  Object.assign(u, traits ?? {});
+  if (!u.bountyTarget) return;
+  boostUnit(u, GUILD.questTypes.bounty.targetBoost);
+  if (quest?.target) u.character.name = quest.target;
+}
 
 export const objectiveOf = (q: Pick<Quest, 'type'>): Objective => OBJECTIVES[q.type];
 

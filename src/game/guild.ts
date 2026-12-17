@@ -130,10 +130,14 @@ function rivalMember(level: number, rng: Rng, avoid: Set<string>): RivalMember {
 /** An adventurer's greed (personality): 0.8 to 1.25. */
 const rollGreed = (rng: Rng) => Math.round((0.8 + rng() * 0.45) * 100) / 100;
 
-function partySizeRoll(rng: Rng): number {
+/**
+ * A new party's size at `rank`: most have 4-5 members, and most (simulation.fullPartyShare) at least as many as a
+ * party of their rank is expected to have (simulation.rankPartySize).
+ */
+function partySizeRoll(rng: Rng, rank: Rank): number {
   const [lo, hi] = SIM.partySize;
-  // Most parties have 4-5 members.
-  return Math.max(lo, Math.min(hi, Math.round((lo + hi) / 2 + (rng() + rng() - 1) * (hi - lo) / 2)));
+  const n = Math.max(lo, Math.min(hi, Math.round((lo + hi) / 2 + (rng() + rng() - 1) * (hi - lo) / 2)));
+  return rng() < SIM.fullPartyShare ? Math.max(n, SIM.rankPartySize[rank]) : n;
 }
 
 /** A guild hall adventurer joining a rival party: the same adventurer, with their personality. */
@@ -198,7 +202,7 @@ export function createGuild(rng: Rng, day = 1): GuildState {
       names.add(name);
       const [lo, hi] = LEVELS_BY_RANK[rank];
       const [r0, r1] = startingRenown(rank);
-      const size = partySizeRoll(rng);
+      const size = partySizeRoll(rng, rank);
       rivals.push({
         id: newId('p'), name, rank, renown: randInt(r0, r1, rng),
         members: Array.from({ length: size }, () => rivalMember(randInt(lo, hi, rng), rng, people)),
@@ -435,7 +439,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
   const formChance = g.rivals.length < SIM.targetParties - 1 ? 0.5
     : g.pool.length > SIM.poolTarget * 1.5 && g.rivals.length < SIM.targetParties + 1 ? 0.2 : 0;
   if (g.pool.length >= SIM.poolTarget * 0.6 + 3 && rng() < formChance) {
-    const size = Math.min(partySizeRoll(rng), g.pool.length - 3);
+    const size = Math.min(partySizeRoll(rng, 'D'), g.pool.length - 3);
     if (size >= SIM.partySize[0]) {
       g.pool.sort(() => rng() - 0.5);
       const founders = g.pool.splice(0, size);
