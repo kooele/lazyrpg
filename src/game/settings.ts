@@ -13,7 +13,7 @@ export type ResolutionSetting = 'auto' | 'low' | 'medium' | 'high' | 'ultra';
 export type FrameCapSetting = 30 | 60 | 0;
 /** WebGL's powerPreference: which graphics chip a computer with two should use. */
 export type GpuSetting = 'default' | 'high-performance' | 'low-power';
-/** How highlighted things glow: a blurred filter (soft), layered outlines (simple), or auto (simple on touch screens). */
+/** How highlighted things glow: a blurred halo (soft), layered outlines (simple), or auto (simple on touch screens). */
 export type GlowSetting = 'auto' | 'soft' | 'simple';
 /** Scroll lists: show a row cut off at the bottom (cut), whole rows only (whole), or auto (whole on touch screens). */
 export type ListEdgeSetting = 'auto' | 'cut' | 'whole';
@@ -52,8 +52,8 @@ export const GPU_OPTIONS: { id: GpuSetting; label: string; hint: string }[] = [
 
 export const GLOW_OPTIONS: { id: GlowSetting; label: string; hint: string }[] = [
   { id: 'auto', label: 'Auto', hint: 'Simple on phones and tablets, Soft elsewhere.' },
-  { id: 'soft', label: 'Soft', hint: 'A blurred glow. Each one costs a little every frame: slow on phones.' },
-  { id: 'simple', label: 'Simple', hint: 'Layered outlines. Almost free.' },
+  { id: 'soft', label: 'Soft', hint: 'A blurred glow, drawn once and reused.' },
+  { id: 'simple', label: 'Simple', hint: 'Layered outlines.' },
 ];
 
 export const LIST_EDGE_OPTIONS: { id: ListEdgeSetting; label: string; hint: string }[] = [

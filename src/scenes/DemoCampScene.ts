@@ -4,7 +4,7 @@ import { SKILLS } from '../data/content';
 import type { Character } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
 import { DEMO_LEVELS, DEMO_PARTY_SIZE, MOB_MULTIPLIER, autoMultiplier, newDemo, partyChanged, requireDemo, setDemoLevel } from '../game/demo';
-import { COLORS, hex, HEIGHT, WIDTH, button, confirmDialog, figure, fittedList, panel, talentTag, text, setupCamera, clearScene } from '../ui/widgets';
+import { COLORS, hex, HEIGHT, WIDTH, button, circle, confirmDialog, figure, fittedList, panel, talentTag, text, setupCamera, clearScene } from '../ui/widgets';
 import { figureKit, weaponName, weaponOf } from '../game/gear';
 
 /** Quick Battle (demo) camp: recruit, customize and dismiss up to 4 Adventurers, pick their level, then fight. */
@@ -59,7 +59,7 @@ export class DemoCampScene extends Phaser.Scene {
       g.fillStyle(Number.isInteger(v) ? hex(COLORS.dim) : COLORS.borderInner).fillRect(pos(v) - 1, y + 6, 2, Number.isInteger(v) ? 6 : 3);
       if (Number.isInteger(v)) text(this, pos(v), y + 13, `${v}x`, { color: COLORS.dim, fontSize: '10px' }).setOrigin(0.5, 0);
     }
-    this.add.circle(pos(d.mobMultiplier), y, 9, hex(COLORS.gold)).setStrokeStyle(2, COLORS.border);
+    circle(this, pos(d.mobMultiplier), y, 9, hex(COLORS.gold)).setStrokeStyle(2, COLORS.border);
     // A generous hit area so the slider is easy to grab.
     const hit = this.add.rectangle(x - 10, y - 14, w + 20, 28, 0xffffff, 0).setOrigin(0).setInteractive({ useHandCursor: true });
     hit.on('pointerdown', (p: Phaser.Input.Pointer) => {

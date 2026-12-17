@@ -107,10 +107,14 @@ export class GuildScene extends Phaser.Scene {
     }, { widths: { rank: 56, gold: 52, renown: 68, difficulty: 82, enemy: 92, type: 92 } });
     const list = new ScrollList(this, 16, 192, WIDTH - 32, HEIGHT - 208, 8, `quests/${this.allQuests}/${this.questSort.key}/${this.questSort.dir}`);
     const rows: ScrollItem[] = [];
+    // Rows are built as they scroll into view: a board can hold dozens of quests.
     for (let i = 0; i < quests.length; i += 2) {
-      const row = this.add.container(0, 0);
-      quests.slice(i, i + 2).forEach((q, k) => row.add(this.questCard(q, k * 464, 0)));
-      rows.push({ obj: row, height: QUEST_CARD_H });
+      const pair = quests.slice(i, i + 2);
+      rows.push({ height: QUEST_CARD_H, make: () => {
+        const row = this.add.container(0, 0);
+        pair.forEach((q, k) => row.add(this.questCard(q, k * 464, 0)));
+        return row;
+      } });
     }
     list.setItems(rows, 'keep');
     if (quests.length === 0) text(this, WIDTH / 2, 320, 'No quests you can take right now. Check back tomorrow.', { color: COLORS.dim }).setOrigin(0.5);
@@ -263,7 +267,12 @@ export class GuildScene extends Phaser.Scene {
     if (pool.length === 0) text(this, WIDTH / 2, 300, 'Nobody is looking for work today. Come back tomorrow.', { color: COLORS.dim }).setOrigin(0.5);
   }
 
+  /** A free adventurer's row in the hall, built when it scrolls into view (the hall can hold dozens). */
   private hallRow(a: FreeAdventurer): ScrollItem {
+    return { height: 84, make: () => this.buildHallRow(a) };
+  }
+
+  private buildHallRow(a: FreeAdventurer): Phaser.GameObjects.Container {
     const state = requireState();
     const c = a.character;
     const row = this.add.container(0, 0);
@@ -306,7 +315,7 @@ export class GuildScene extends Phaser.Scene {
       this.scene.start('Negotiate', { mode: 'hire', id: c.id });
     }, { fontSize: 12, enabled: !sulking && premium !== null && !leaderAwayBlock(state) }));
     if (premium) row.add(text(this, 392, 64, `Asks +${Math.round(premium * 100)}% (low renown for them)`, { fontSize: '11px', color: COLORS.dim }));
-    return { obj: row, height: 84 };
+    return row;
   }
 
   // ---- leaderboard ----------------------------------------------------------------------------------
@@ -327,7 +336,7 @@ export class GuildScene extends Phaser.Scene {
     for (const [x, h] of cols) text(this, x, 152, h, { fontSize: '12px', color: COLORS.dim });
     text(this, WIDTH - 40, 152, showmatchRank(state.rank) ? '⚔ Would Accept a Showmatch' : `Showmatches: ${GUILD.showmatch.minRank} Rank and Up`, { fontSize: '12px', color: COLORS.gold }).setOrigin(1, 0);
     const list = new ScrollList(this, 24, 174, WIDTH - 46, HEIGHT - 196, 2, 'leaderboard');
-    list.setItems(board.map((e, i) => {
+    list.setItems(board.map((e, i): ScrollItem => ({ height: 24, make: () => {
       const row = this.add.container(0, 0);
       const color = e.isPlayer ? COLORS.gold : COLORS.text;
       if (e.isPlayer) row.add(this.add.rectangle(0, 0, WIDTH - 54, 24, COLORS.selected, 0.6).setOrigin(0));
@@ -352,8 +361,8 @@ export class GuildScene extends Phaser.Scene {
       row.add(text(this, 506, 4, e.avgLevel.toFixed(1), { fontSize: '14px', color }));
       row.add(text(this, 576, 4, `${e.wins} / ${e.losses}`, { fontSize: '14px', color }));
       row.add(text(this, 656, 5, e.last, { fontSize: '12px', color: COLORS.dim }));
-      return { obj: row, height: 24 };
-    }), 'top');
+      return row;
+    } })), 'top');
   }
 
   /** A button to buy an adventurer at the guild a drink (guildDrink: relationship for a little gold, once a day each). */
@@ -388,7 +397,7 @@ export class GuildScene extends Phaser.Scene {
     const cols = [[58, 'Member'], [260, 'Level'], [330, 'Rank'], [400, 'Gear and Wealth'], [710, 'Personality'], [840, 'Relationship']] as const;
     for (const [x, h] of cols) text(this, x, 244, h, { fontSize: '12px', color: COLORS.dim });
     const list = new ScrollList(this, 24, 266, WIDTH - 46, HEIGHT - 290, 2, `party/${p.name}`);
-    list.setItems([...p.members].sort((a, b) => b.character.level - a.character.level || a.character.name.localeCompare(b.character.name)).map((m) => {
+    list.setItems([...p.members].sort((a, b) => b.character.level - a.character.level || a.character.name.localeCompare(b.character.name)).map((m): ScrollItem => ({ height: 44, make: () => {
       const row = this.add.container(0, 0);
       const c = m.character;
       const rel = relationshipOf(c);
@@ -402,8 +411,8 @@ export class GuildScene extends Phaser.Scene {
       row.add(text(this, 686, 4, greedWord(m.greed), { fontSize: '14px', color: COLORS.dim }));
       row.add(this.drinkButton(c, 816, 22, 84, 18));
       row.add(text(this, 816, 4, rel > 0 ? `${Math.round(rel)}/100` : 'None', { fontSize: '14px', color: rel > 0 ? COLORS.text : COLORS.dim }));
-      return { obj: row, height: 44 };
-    }), 'top');
+      return row;
+    } })), 'top');
   }
 
   /** Challenge a rival to a showmatch: the bets, or why they won't accept now. */
