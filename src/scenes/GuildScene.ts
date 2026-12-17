@@ -7,7 +7,7 @@ import { ENEMIES } from '../data/enemies';
 import type { Character, FreeAdventurer, Quest, RivalParty } from '../data/types';
 import { greedWord } from '../game/people';
 import { debugMode } from '../game/debug';
-import { acceptQuest, buyGuildDrink, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
+import { acceptQuest, buyGuildDrink, refreshBoard, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
 import { contractDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { SKULL_TIER, dangerRating, expectedEnemies, groupLabel, payRating } from '../game/board';
@@ -85,6 +85,11 @@ export class GuildScene extends Phaser.Scene {
     text(this, 20, 136, `Lineup (${lineup.length}/${MAX_PARTY_SIZE}): ${lineup.map((c) => `${c.name} Lv${c.level}`).join(', ')}   (change it in Manage Party)`, {
       fontSize: '12px', color: COLORS.dim,
     });
+    if (debugMode()) button(this, state.quest ? WIDTH - 196 - 128 : WIDTH - 16 - 120, 134, 120, 22, 'Refresh Board', () => {
+      refreshBoard(state, Math.random);
+      markDirty();
+      this.render();
+    }, { fontSize: 11 });
     const all = state.guild.board;
     const mine = all.filter((q) => canTakeQuest(state, q));
     const quests = sortQuests(this.allQuests ? all : mine, this.questSort.key, this.questSort.dir);

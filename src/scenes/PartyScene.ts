@@ -13,9 +13,10 @@ import {
 } from '../game/condition';
 import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isContractMember, isHoused, isSlave, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
+import { DEBUG_RANGE, debugMode, debugSet, debugValue, type DebugField } from '../game/debug';
 import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind, memberStatus } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, numberDialog, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
 import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
 import { hasWealth, nextUpgrade, pendingUpgrade, wealthWord } from '../game/wealth';
 import { orderEtas } from '../game/smithy';
@@ -261,29 +262,31 @@ export class PartyScene extends Phaser.Scene {
     figure(this, X + 70, 250, 150, c.appearance, figureKit(c));
     text(this, X + 150, 90, c.name, { fontSize: '26px' });
     const type = memberKind(c);
-    text(this, X + 150, 124, `Level ${c.level} · ${adventurerRank(c.level)}-Rank · ${MEMBER_LABEL[type]}`, { fontSize: '15px', color: memberColor(type) });
+    const edit = debugMode() ? ' ✎' : '';
+    const level = text(this, X + 150, 124, `Level ${c.level}${edit} · ${adventurerRank(c.level)}-Rank · ${MEMBER_LABEL[type]}`, { fontSize: '15px', color: memberColor(type) });
+    this.debugClick(level, c, 'level', 'Level');
     const g = this.add.graphics();
     g.fillStyle(COLORS.barTrack).fillRect(X + 150, 150, 200, 8);
     g.fillStyle(COLORS.barXp).fillRect(X + 150, 150, 200 * Math.min(1, c.xp / xpToNext(c.level)), 8);
-    text(this, X + 356, 146, `${c.xp}/${xpToNext(c.level)} XP`, { fontSize: '11px', color: COLORS.dim });
+    this.debugClick(text(this, X + 356, 146, `${c.xp}/${xpToNext(c.level)} XP${edit}`, { fontSize: '11px', color: COLORS.dim }), c, 'xp', 'XP');
     // Strategic Layer condition: Health (not battle HP) and Morale.
-    const bar = (y: number, label: string, v: number, color: number, warn: boolean, note: string, tip: () => string, change = '') => {
-      text(this, X + 420, y, `${label} ${Math.round(v)}/100${note ? ` · ${note}` : ''} ⓘ`, { fontSize: '11px', color: warn ? COLORS.bad : COLORS.text });
+    const bar = (y: number, label: string, field: DebugField, v: number, color: number, warn: boolean, note: string, tip: () => string, change = '') => {
+      text(this, X + 420, y, `${label} ${Math.round(v)}/100${note ? ` · ${note}` : ''} ⓘ${edit}`, { fontSize: '11px', color: warn ? COLORS.bad : COLORS.text });
       g.fillStyle(COLORS.barTrack).fillRect(X + 420, y + 17, 150, 6);
       g.fillStyle(color).fillRect(X + 420, y + 17, 1.5 * v, 6);
       if (change) text(this, X + 568, y + 20, change, { fontSize: '10px', color: change.startsWith('+') ? COLORS.good : COLORS.bad, stroke: COLORS.toastBg.slice(0, 7), strokeThickness: 3 }).setOrigin(1, 0.5);
-      this.hoverTip(X + 416, y - 2, 158, 28, tip);
+      this.hoverTip(X + 416, y - 2, 158, 28, tip, this.debugEdit(c, field, label));
     };
     // Each bar names its state; the battle penalty they add up to is shown once, below them.
-    bar(88, 'Health', healthOf(c), COLORS.barHealth, isInjured(c), isInjured(c) ? 'Injured' : '', () => this.healthTip(c));
+    bar(88, 'Health', 'health', healthOf(c), COLORS.barHealth, isInjured(c), isInjured(c) ? 'Injured' : '', () => this.healthTip(c));
     const unhappy = c.id !== state.mainId && moraleOf(c) < GUILD.condition.lowMorale;
-    bar(116, 'Morale', moraleOf(c), COLORS.barMorale, unhappy, unhappy ? 'Unhappy' : '', () => this.moraleTip(c));
+    bar(116, 'Morale', 'morale', moraleOf(c), COLORS.barMorale, unhappy, unhappy ? 'Unhappy' : '', () => this.moraleTip(c));
     let penY = 144;
     if (isSlave(c)) {
       const ob = c.contract.obedience;
       const trend = obedienceTrend(ob, relationshipOf(c));
       const unruly = ob < GUILD.slave.workObedience;
-      bar(144, 'Obedience', Math.floor(ob), COLORS.barObedience, ob < 50 || trend.startsWith('-'), unruly ? 'Unruly' : '', () => this.obedienceTip(c), trend);
+      bar(144, 'Obedience', 'obedience', Math.floor(ob), COLORS.barObedience, ob < 50 || trend.startsWith('-'), unruly ? 'Unruly' : '', () => this.obedienceTip(c), trend);
       penY = 172;
     }
     const pen = combatPenalty(c);
@@ -351,10 +354,10 @@ export class PartyScene extends Phaser.Scene {
     text(this, X + 16, y0 + 24, lines.join('\n'), { fontSize: '13px', lineSpacing: 5, wordWrap: { width: W - 32 } });
     if (isContractMember(c)) {
       const rel = relationshipOf(c);
-      text(this, X + 16, y0 + 92, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
+      text(this, X + 16, y0 + 92, `Relationship ${Math.round(rel)}/100 ⓘ${edit}`, { fontSize: '13px' });
       g.fillStyle(COLORS.barTrack).fillRect(X + 170, y0 + 96, 220, 10);
       g.fillStyle(COLORS.barRelation).fillRect(X + 170, y0 + 96, 2.2 * rel, 10);
-      this.hoverTip(X + 12, y0 + 88, 382, 22, () => this.relationshipTip(c));
+      this.hoverTip(X + 12, y0 + 88, 382, 22, () => this.relationshipTip(c), this.debugEdit(c, 'relationship', 'Relationship'));
       if (!c.contract.permanent) {
         const block = promoteBlock(state, c.id);
         const need = partyMemberRequirement(c.level, c.contract.greed, state.renown);
@@ -373,10 +376,10 @@ export class PartyScene extends Phaser.Scene {
       }
     } else if (isSlave(c)) {
       const rel = relationshipOf(c);
-      text(this, X + 16, y0 + 70, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
+      text(this, X + 16, y0 + 70, `Relationship ${Math.round(rel)}/100 ⓘ${edit}`, { fontSize: '13px' });
       g.fillStyle(COLORS.barTrack).fillRect(X + 170, y0 + 74, 220, 10);
       g.fillStyle(COLORS.barRelation).fillRect(X + 170, y0 + 74, 2.2 * rel, 10);
-      this.hoverTip(X + 12, y0 + 66, 382, 22, () => this.relationshipTip(c));
+      this.hoverTip(X + 12, y0 + 66, 382, 22, () => this.relationshipTip(c), this.debugEdit(c, 'relationship', 'Relationship'));
     }
 
     // ---- schedule: what they do on days they aren't on a quest ----
@@ -532,10 +535,32 @@ export class PartyScene extends Phaser.Scene {
   }
 
   /** An invisible hover area that shows a floating tooltip. */
-  private hoverTip(x: number, y: number, w: number, h: number, tip: () => string): void {
+  private hoverTip(x: number, y: number, w: number, h: number, tip: () => string, onClick?: () => void): void {
     const zone = this.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true });
     zone.on('pointerover', () => this.tip.show(tip()));
     zone.on('pointerout', () => this.tip.hide());
+    if (onClick) zone.on('pointerup', onClick);
+  }
+
+  /** Debug mode: a dialog setting `c`'s `field` (undefined when debug mode is off). */
+  private debugEdit(c: Character, field: DebugField, label: string): (() => void) | undefined {
+    if (!debugMode()) return undefined;
+    return () => {
+      this.tip.hide();
+      numberDialog(this, `Set ${c.name}'s ${label} (${DEBUG_RANGE[field]}):`, debugValue(c, field), (n) => {
+        debugSet(c, field, n);
+        markDirty();
+        this.render();
+      });
+    };
+  }
+
+  /** Debug mode: clicking `t` sets `c`'s `field`. */
+  private debugClick(t: Phaser.GameObjects.Text, c: Character, field: DebugField, label: string): void {
+    const edit = this.debugEdit(c, field, label);
+    if (!edit) return;
+    t.setInteractive({ useHandCursor: true });
+    t.on('pointerup', edit);
   }
 
   private healthTip(c: Character): string {

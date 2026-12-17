@@ -328,6 +328,12 @@ export function refillBoard(state: GameState, rng: Rng, fill = false): void {
   g.board.sort((a, b) => Number(!!b.promotion) - Number(!!a.promotion) || RANKS.indexOf(b.rank) - RANKS.indexOf(a.rank) || a.stage - b.stage);
 }
 
+/** Debug: take every posting down and fill the board with new ones (the promotion quest stays). */
+export function refreshBoard(state: GameState, rng: Rng): void {
+  state.guild.board = state.guild.board.filter((q) => q.promotion);
+  refillBoard(state, rng, true);
+}
+
 /** Quests at the party's rank or below, and the next rank's promotion quest once the party has the renown for it. */
 export const canTakeQuest = (state: GameState, q: Quest) => (q.promotion
   ? q.rank === nextRank(state.rank) && promotionReady(state.rank, state.renown)
