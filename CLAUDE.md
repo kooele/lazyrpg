@@ -48,3 +48,21 @@ A major version update is one that changes the second number of the version (or 
   - `berserk` → `bloodlust` (Bloodlust)
   - `brutal_strike` → `brutalize` (Brutalize)
   - `flux` → `arcane_flux` (Arcane Flux)
+
+## Performance
+
+Phaser redraws everything every frame, and the game has to run on laptop graphics chips. Known issues, what was
+fixed and how to measure: `docs/performance.md`. When adding or changing screens:
+
+- **Static `Graphics` → `bakeGraphics`** (`src/ui/widgets.ts`); a static group rebuilt on change (shapes, texts,
+  icons) → `bakeChildren`; shapes that change only now and then go in a `DynamicTexture` redrawn on change. A live
+  `Graphics` is rebuilt and re-uploaded every frame.
+- **No filters (masks, glows, `enableFilters`)** on screen objects: each renders a canvas-sized offscreen pass every
+  frame. Glows use `addGlow` / `glowImage`; clipped lists use `ScrollList`.
+- **Circles via `circle()`**, not `scene.add.circle` (Phaser's default is 100 segments).
+- **Redraw in place with `clearScene(this)`**, never `this.children.removeAll(true)` (it destroys nothing).
+- **Long lists build rows on demand** (`ScrollItem` with `make`); anything that grows with play is capped.
+- **Click areas are `Zone`s**, not invisible shapes (alpha 0 is still drawn).
+- **Runtime textures are freed or come from a bounded cache** (see `bakeGraphics`, `pruneLooks`).
+- **Measure before and after** with the default desktop settings (Soft glow, Cut Off list edges), and update
+  `docs/performance.md` when a new issue is found or fixed.
