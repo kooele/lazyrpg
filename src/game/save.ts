@@ -3,14 +3,15 @@ import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKI
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
 import { ENEMIES, LOOT } from '../data/enemies';
 import {
-  GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting,
+  ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
+  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
 } from '../data/types';
 import gameVersion from '../../version.json';
-import { bodyStats, tidyTreeSkills } from './character';
+import { bodyStats, makeRng, tidyTreeSkills } from './character';
 import { edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
 import { PLACES } from './board';
 import { tidyLineup } from './city';
+import { rollSponsors } from './sponsors';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
 /**
@@ -372,11 +373,36 @@ function validateShowmatch(raw: unknown): NonNullable<GameState['showmatch']> {
   return { last, won: int(o.won, 'showmatch.won'), lost: int(o.lost, 'showmatch.lost') };
 }
 
-/** The party's sponsor; one no longer in guild.json is dropped. */
-function validateSponsor(raw: unknown): GameState['sponsor'] {
+/**
+ * The campaign's sponsors. Saves from 0.4.0 have none (every game had the same ones then): they get their own, rolled
+ * from the party's name and the day so the same save always gets the same.
+ */
+function validateSponsors(raw: unknown, partyName: string, day: number): Sponsor[] {
+  if (raw === undefined) {
+    let seed = day;
+    for (const ch of partyName) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
+    return rollSponsors(makeRng(seed >>> 0));
+  }
+  const ids = new Set<string>();
+  return arr(raw, 'sponsors').map((x, i): Sponsor => {
+    const p = `sponsors[${i}]`;
+    const o = obj(x, p);
+    const id = str(o.id, `${p}.id`);
+    if (ids.has(id)) bad(`${p}.id`, `"${id}" is used twice`);
+    ids.add(id);
+    const pays = oneOf(o.pays, SPONSOR_PAYS, `${p}.pays`);
+    const d: Sponsor = { id, name: str(o.name, `${p}.name`), title: str(o.title, `${p}.title`), minRenown: int(o.minRenown, `${p}.minRenown`), pays, gold: int(o.gold, `${p}.gold`, 1) };
+    if (pays === 'quest' && o.types !== undefined) d.types = arr(o.types, `${p}.types`).map((t, k) => oneOf(t, QUEST_TYPES, `${p}.types[${k}]`));
+    if (pays === 'kill') d.ai = oneOf(o.ai, ENEMY_AIS, `${p}.ai`);
+    return d;
+  });
+}
+
+/** The party's sponsor; one not among the campaign's sponsors is dropped. */
+function validateSponsor(raw: unknown, sponsors: readonly Sponsor[]): GameState['sponsor'] {
   const o = obj(raw, 'sponsor');
   const id = str(o.id, 'sponsor.id');
-  if (!GUILD.sponsors.list.some((d) => d.id === id)) return undefined;
+  if (!sponsors.some((d) => d.id === id)) return undefined;
   return { id, since: int(o.since, 'sponsor.since'), paid: int(o.paid, 'sponsor.paid') };
 }
 
@@ -500,6 +526,8 @@ function validateState(raw: Record<string, unknown>): GameState {
   const guild = obj(raw.guild, 'guild');
   const market = obj(raw.market, 'market');
   const campaign = obj(raw.campaign, 'campaign');
+  const sponsors = validateSponsors(raw.sponsors, str(raw.partyName, 'partyName', PARTY_NAME_MAX_LENGTH), int(raw.day, 'day', 1));
+  const sponsor = raw.sponsor === undefined || raw.sponsor === null ? undefined : validateSponsor(raw.sponsor, sponsors);
   const state: GameState = {
     progress: { victories: int(progress.victories, 'progress.victories'), defeats: int(progress.defeats, 'progress.defeats') },
     campaign: {
@@ -555,7 +583,8 @@ function validateState(raw: Record<string, unknown>): GameState {
     ...(raw.scouting === undefined || raw.scouting === null ? {} : { scouting: validateScouting(raw.scouting) }),
     ...(raw.showmatch === undefined ? {} : { showmatch: validateShowmatch(raw.showmatch) }),
     specialQuests: arr(raw.specialQuests, 'specialQuests').map((q, i) => validateQuest(q, `specialQuests[${i}]`)),
-    ...(raw.sponsor === undefined || raw.sponsor === null || !validateSponsor(raw.sponsor) ? {} : { sponsor: validateSponsor(raw.sponsor) }),
+    sponsors,
+    ...(sponsor ? { sponsor } : {}),
     ...(raw.sponsorFreeDay === undefined ? {} : { sponsorFreeDay: int(raw.sponsorFreeDay, 'sponsorFreeDay') }),
   };
   tidyLineup(state);

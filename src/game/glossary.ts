@@ -190,7 +190,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Wanted level ${W.slaveFrom}+ prisoners you turn in are sold at the slave market.`);
   const SP = G.sponsors;
   add('Rewards', 'Sponsors',
-    `Wealthy patrons (Adventurer Guild, Sponsors tab) pay a party with enough renown, each on their own terms: every payday, for each quest completed (some only for certain types), for each kill of one kind of enemy, or for each showmatch won.\n\n`
+    `Wealthy patrons at the Gilded Salon pay a party with enough renown, each on their own terms: every payday, for each quest completed (some only for certain types), for each kill of one kind of enemy, for each prisoner taken, or for each showmatch won.\n\n`
+    + `Every campaign has its own patrons, with their own names and terms, from ${Math.min(...SP.tiers.map((t) => t.minRenown))} renown up to ${Math.max(...SP.tiers.map((t) => t.minRenown))}. Those who ask for more renown pay more.\n\n`
     + `They pay more the higher your rank: ${RANKS.slice().reverse().map((r) => `${r} ×${SP.rankScale[r]}`).join(', ')}.\n\n`
     + `One sponsor at a time. A sponsor withdraws at the end of any day your renown is below what they ask. After you end a sponsorship yourself, no one signs for ${SP.cooldownDays} days.`);
   add('Rewards', 'Bounties',

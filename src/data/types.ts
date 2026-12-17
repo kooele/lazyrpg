@@ -976,10 +976,36 @@ export interface GameState {
   showmatch?: { last: Record<string, number>; won: number; lost: number };
   /** The Hunter's Guild's special quests on offer to the party (huntersGuild.ts). */
   specialQuests: Quest[];
+  /** This campaign's sponsors (sponsors.ts), rolled when it starts: who they are, and what they pay for. */
+  sponsors: Sponsor[];
   /** The party's sponsor (sponsors.ts): which one, the day they signed, and the gold they've paid. */
   sponsor?: { id: string; since: number; paid: number };
   /** No new sponsor signs before this day (after a sponsorship ended). */
   sponsorFreeDay?: number;
   /** Messages for the player (newest last). */
   log: NewsItem[];
+}
+
+/**
+ * What a sponsor pays for: every payday, each quest completed (of `types`, if listed), each kill of `ai` enemies,
+ * each prisoner taken, each showmatch won.
+ */
+export const SPONSOR_PAYS = ['payday', 'quest', 'kill', 'capture', 'showmatch'] as const;
+export type SponsorPays = (typeof SPONSOR_PAYS)[number];
+
+/** A sponsor (sponsors.ts), rolled for each campaign from guild.json sponsors: who, from what renown, and what they pay for. */
+export interface Sponsor {
+  id: string;
+  name: string;
+  /** Who they are, under the name ("Shipping Magnate"). */
+  title: string;
+  /** They offer (and stay) from this renown. */
+  minRenown: number;
+  pays: SponsorPays;
+  /** pays quest: only these quest types (missing: any quest). */
+  types?: QuestType[];
+  /** pays kill: enemies of this AI kind. */
+  ai?: EnemyAi;
+  /** Gold each time, at D rank (x sponsors.rankScale for the party's rank). */
+  gold: number;
 }

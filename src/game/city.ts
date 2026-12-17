@@ -24,7 +24,7 @@ import { earn, wealthDay } from './wealth';
 import { marketplaceDay, salesPerDay } from './marketplace';
 import { randInt, randomAdventurer } from './people';
 import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
-import { currentSponsor, paydaySponsorGold, sponsorPayday, sponsorQuestPay, sponsorWithdrawal } from './sponsors';
+import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorWithdrawal } from './sponsors';
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
 
@@ -61,12 +61,15 @@ export function newCampaign(main: Character, partyName: string, rng: Rng, campai
     residences: [],
     log: [],
     specialQuests: [],
+    sponsors: [],
   };
   updateRanks(state);
   restockMarket(state, rng);
   refillBoard(state, rng, true);
   // The Hunter's Guild starts with a few special quests on offer.
   state.specialQuests = startingOffers(state.rank, state.day, rng);
+  // The campaign's own sponsors: names, titles and terms rolled afresh.
+  state.sponsors = rollSponsors(rng);
   note(state, `Welcome to ${GUILD.city}. ${partyName} is registered at the Adventurer Guild as a ${state.rank}-rank party.`);
   return state;
 }
@@ -573,8 +576,8 @@ export function resolveQuest(
     if (materials.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(materials)}, materials worth ${materials.reduce((sum, i) => sum + itemValue(i), 0)} gold (in the stash, to sell).`);
     if (gear.length) lines.push(`The prize: ${list(gear)} (in the stash).`);
   }
-  // The party's sponsor pays for a completed quest, or for kills.
-  lines.push(...sponsorQuestPay(state, type, success, foes?.killed ?? []));
+  // The party's sponsor pays for a completed quest, for kills, or for prisoners.
+  lines.push(...sponsorQuestPay(state, { type, success, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
   lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...moraleDepartures(state));
   state.quest = null;

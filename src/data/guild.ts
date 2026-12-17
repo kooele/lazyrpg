@@ -1,6 +1,6 @@
 // Loads src/data/guild.json (management and simulation numbers) and checks every field.
 import raw from './guild.json';
-import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, TALENT_GRADES, type QuestType, type Rank, type Talent } from './types';
+import { ENEMY_AIS, QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, SPONSOR_PAYS, TALENT_GRADES, type EnemyAi, type QuestType, type Rank, type Sex, type SponsorPays, type Talent } from './types';
 
 export interface QuestTier {
   /** Enemy level range. */
@@ -84,26 +84,19 @@ export interface ChurchConfig {
 export const GEAR_QUALITY_IDS = ['crude', 'common', 'fine', 'masterwork'] as const;
 export type GearQualityId = (typeof GEAR_QUALITY_IDS)[number];
 
-/** What a sponsor pays for: every payday, each quest completed (of `types`, if listed), each kill of `ai` enemies, each showmatch won. */
-export const SPONSOR_PAYS = ['payday', 'quest', 'kill', 'showmatch'] as const;
-export type SponsorPays = (typeof SPONSOR_PAYS)[number];
-export const ENEMY_AIS = ['beast', 'tribal', 'human', 'evil'] as const;
-
-/** A sponsor (guild.json sponsors.list): who, from what renown, and what they pay for. */
-export interface SponsorDef {
-  id: string;
-  name: string;
-  /** Who they are, under the name ("Shipping Heiress"). */
-  title: string;
-  /** They offer (and stay) from this renown. */
-  minRenown: number;
+/** Sponsor terms in the pool a campaign's sponsors are rolled from (guild.json sponsors.effects). */
+export interface SponsorEffect {
   pays: SponsorPays;
   /** pays quest: only these quest types (missing: any quest). */
   types?: QuestType[];
   /** pays kill: enemies of this AI kind (enemies.json ai). */
-  ai?: (typeof ENEMY_AIS)[number];
-  /** Gold each time, at D rank (x sponsors.rankScale for the party's rank). */
+  ai?: EnemyAi;
+  /** Gold each time, at D rank and a tier scale of 1. */
   gold: number;
+  /** Only a sponsor asking for at least this much renown has these terms. */
+  fromRenown: number;
+  /** Who might offer these terms ("Royal Cartographer"). */
+  titles: string[];
 }
 
 export type Activity = 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace';
@@ -185,7 +178,10 @@ export interface GuildConfig {
   /** The Hunter's Guild's special quests (see guild.json huntersGuild). */
   huntersGuild: { offers: number; startOffers: number; newEveryDays: number; staysDays: number; claimRenownShare: number; weights: Record<QuestType, number> };
   /** Sponsors (see guild.json sponsors). */
-  sponsors: { cooldownDays: number; rankScale: Record<Rank, number>; list: SponsorDef[] };
+  sponsors: {
+    cooldownDays: number; rankScale: Record<Rank, number>; goldSpread: number; tiers: { minRenown: number; scale: number }[];
+    effects: SponsorEffect[]; honorifics: Record<Sex, string[]>; surnames: string[];
+  };
   quests: Record<Rank, QuestTier>;
   strength: StrengthConfig;
   food: Record<FoodTier, { name: string; pricePerPerson: number }> & { default: FoodTier; moraleAbovePerStep: number; moraleBelowPerStep: number };
@@ -347,29 +343,41 @@ function quality(v: unknown, path: string): GearQualityId {
 
 function parseSponsors(v: unknown): GuildConfig['sponsors'] {
   const o = obj(v, 'sponsors');
-  if (!Array.isArray(o.list) || !o.list.length) fail('sponsors.list', 'must list at least one sponsor');
-  const ids = new Set<string>();
-  const list = (o.list as unknown[]).map((x, i): SponsorDef => {
-    const p = `sponsors.list[${i}]`;
+  const names = (x: unknown, path: string, blank = false): string[] => (Array.isArray(x) && x.length
+    && x.every((n) => typeof n === 'string' && (blank || n)) ? x as string[] : fail(path, 'must be a non-empty list of names'));
+  if (!Array.isArray(o.tiers) || !o.tiers.length) fail('sponsors.tiers', 'must list at least one tier');
+  const tiers = (o.tiers as unknown[]).map((x, i) => {
+    const t = obj(x, `sponsors.tiers[${i}]`);
+    return { minRenown: num(t.minRenown, `sponsors.tiers[${i}].minRenown`), scale: num(t.scale, `sponsors.tiers[${i}].scale`) };
+  });
+  if (!Array.isArray(o.effects) || !o.effects.length) fail('sponsors.effects', 'must list at least one effect');
+  const effects = (o.effects as unknown[]).map((x, i): SponsorEffect => {
+    const p = `sponsors.effects[${i}]`;
     const d = obj(x, p);
-    const name = (k: string) => (typeof d[k] === 'string' && d[k] ? d[k] as string : fail(`${p}.${k}`, 'must be a name'));
-    const id = name('id');
-    if (ids.has(id)) fail(`${p}.id`, `"${id}" is used twice`);
-    ids.add(id);
     if (!(SPONSOR_PAYS as readonly unknown[]).includes(d.pays)) fail(`${p}.pays`, `must be one of ${SPONSOR_PAYS.join(', ')}`);
     const pays = d.pays as SponsorPays;
-    const out: SponsorDef = { id, name: name('name'), title: name('title'), minRenown: num(d.minRenown, `${p}.minRenown`), pays, gold: num(d.gold, `${p}.gold`) };
+    const out: SponsorEffect = {
+      pays, gold: num(d.gold, `${p}.gold`, 1), fromRenown: d.fromRenown === undefined ? 0 : num(d.fromRenown, `${p}.fromRenown`),
+      titles: names(d.titles, `${p}.titles`),
+    };
     if (pays === 'quest' && d.types !== undefined) {
       if (!Array.isArray(d.types) || !d.types.length) fail(`${p}.types`, 'must be a non-empty list of quest types');
       out.types = (d.types as unknown[]).map((t, k) => ((QUEST_TYPES as readonly unknown[]).includes(t) ? t as QuestType : fail(`${p}.types[${k}]`, `must be one of ${QUEST_TYPES.join(', ')}`)));
     }
     if (pays === 'kill') {
       if (!(ENEMY_AIS as readonly unknown[]).includes(d.ai)) fail(`${p}.ai`, `must be one of ${ENEMY_AIS.join(', ')}`);
-      out.ai = d.ai as SponsorDef['ai'];
+      out.ai = d.ai as EnemyAi;
     }
     return out;
   });
-  return { cooldownDays: num(o.cooldownDays, 'sponsors.cooldownDays', 0, 365), rankScale: perRank(o.rankScale, 'sponsors.rankScale'), list };
+  for (const t of tiers) if (!effects.some((e) => e.fromRenown <= t.minRenown)) fail('sponsors.effects', `has none for the ${t.minRenown}-renown tier`);
+  const h = obj(o.honorifics, 'sponsors.honorifics');
+  return {
+    cooldownDays: num(o.cooldownDays, 'sponsors.cooldownDays', 0, 365), rankScale: perRank(o.rankScale, 'sponsors.rankScale'),
+    goldSpread: num(o.goldSpread, 'sponsors.goldSpread', 0, 0.9), tiers, effects,
+    honorifics: { male: names(h.male, 'sponsors.honorifics.male', true), female: names(h.female, 'sponsors.honorifics.female', true) },
+    surnames: names(o.surnames, 'sponsors.surnames'),
+  };
 }
 
 function numbers<T>(v: unknown, path: string, keys: string[], max = Number.MAX_SAFE_INTEGER): T {
