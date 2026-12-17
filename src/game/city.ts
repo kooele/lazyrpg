@@ -24,6 +24,9 @@ import { earn, wealthDay } from './wealth';
 import { marketplaceDay, salesPerDay } from './marketplace';
 import { randInt, randomAdventurer } from './people';
 import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
+import { currentSponsor, paydaySponsorGold, sponsorPayday, sponsorQuestPay, sponsorWithdrawal } from './sponsors';
+import { scoutingDay } from './scouting';
+import { guildMasterDay, makeSpecialQuest } from './guildMaster';
 
 // ---- a new campaign -----------------------------------------------------------------------------
 
@@ -61,6 +64,8 @@ export function newCampaign(main: Character, partyName: string, rng: Rng, campai
   updateRanks(state);
   restockMarket(state, rng);
   refillBoard(state, rng, true);
+  // The guild master starts with one special quest for the party.
+  state.specialQuests = [makeSpecialQuest(state.rank, state.day, rng)];
   note(state, `Welcome to ${GUILD.city}. ${partyName} is registered at the Adventurer Guild as a ${state.rank}-rank party.`);
   return state;
 }
@@ -417,31 +422,22 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
  * prisoners (enemies who `surrendered`) come only with a victory. `turns` is how many rounds were fought (from first
  * contact): each costs Morale.
  */
-export function resolveQuest(
-  state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
-  foes?: FoeTally, turns = 0, completion?: number,
-): string[] {
-  const q = state.quest;
-  if (!q) return [];
-  const went = lineupMembers(state);
-  const lines: string[] = [];
+/**
+ * What a battle cost the members who went: each loses Health for how low they fell (healthLoss, times `injuryShare`:
+ * half in a showmatch) and Morale with it. Health 0 kills anyone but the main character, who pulls through at 1; the
+ * dead leave the party (what they carried goes back to the stash) and everyone left loses Morale over it. `occasion`
+ * ends the death note ("on \"Quest Title\""). Returns the dead and the report lines.
+ */
+export function battleInjuries(
+  state: GameState, went: Character[], conditions: BattleCondition[], occasion: string, injuryShare = 1,
+): { dead: Character[]; lines: string[] } {
   const C = GUILD.condition;
-  const type = q.type;
-  completion = Math.max(0, Math.min(1, completion
-    ?? (foes && foes.total > 0 ? (foes.killed.length + surrendered.length) / foes.total : outcome === 'victory' ? 1 : 0)));
-  const share = payoutShare(type, completion);
-  const shortfall = failShortfall(share);
-  const success = shortfall === 0;
-  const fullAt = OBJECTIVES[type].fullAt;
-  lines.push(`${OBJECTIVES[type].name}: ${pct(completion)} done${completion < fullAt ? ` (${pct(fullAt)} pays in full)` : ''}, so ${pct(share)} of the reward. ${success ? 'Quest complete.' : `Quest failed (below ${pct(GUILD.questTypes.failBelow)} of the reward).`}`);
-
-  // Injuries, deaths (Health 0) and Morale.
+  const lines: string[] = [];
   const dead: Character[] = [];
   for (const c of went) {
-    changeMorale(c, -questMoraleLoss(turns, shortfall));
     const r = conditions.find((x) => x.id === c.id);
     if (!r) continue;
-    const loss = healthLoss(r.lowestHp, r.fell, injuryRatio(c));
+    const loss = Math.round(healthLoss(r.lowestHp, r.fell, injuryRatio(c)) * injuryShare);
     if (loss <= 0) continue;
     changeHealth(c, -loss);
     if (healthOf(c) <= 0) {
@@ -465,9 +461,34 @@ export function resolveQuest(
     delete state.food[c.id];
     delete state.lodging[c.id];
     lines.push(`${c.name}'s wounds were fatal (Health 0). They did not survive.`);
-    note(state, `${c.name} died on "${q.title}".`);
+    note(state, `${c.name} died ${occasion}.`);
   }
   if (dead.length) for (const c of state.party) changeMorale(c, -C.moraleMemberDied * dead.length);
+  return { dead, lines };
+}
+
+export function resolveQuest(
+  state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
+  foes?: FoeTally, turns = 0, completion?: number,
+): string[] {
+  const q = state.quest;
+  if (!q) return [];
+  const went = lineupMembers(state);
+  const lines: string[] = [];
+  const type = q.type;
+  completion = Math.max(0, Math.min(1, completion
+    ?? (foes && foes.total > 0 ? (foes.killed.length + surrendered.length) / foes.total : outcome === 'victory' ? 1 : 0)));
+  const share = payoutShare(type, completion);
+  const shortfall = failShortfall(share);
+  const success = shortfall === 0;
+  const fullAt = OBJECTIVES[type].fullAt;
+  lines.push(`${OBJECTIVES[type].name}: ${pct(completion)} done${completion < fullAt ? ` (${pct(fullAt)} pays in full)` : ''}, so ${pct(share)} of the reward. ${success ? 'Quest complete.' : `Quest failed (below ${pct(GUILD.questTypes.failBelow)} of the reward).`}`);
+
+  // Morale for the battle, then injuries and deaths (Health 0).
+  for (const c of went) changeMorale(c, -questMoraleLoss(turns, shortfall));
+  const wounds = battleInjuries(state, went, conditions, `on "${q.title}"`);
+  const dead = wounds.dead;
+  lines.push(...wounds.lines);
   // Renown: lost for a failed quest (scaled by the shortfall) and for every death.
   const lostRenown = renownLoss(q.renown, shortfall, dead.length);
   if (lostRenown > 0) {
@@ -514,9 +535,12 @@ export function resolveQuest(
   // the city gate.
   if (outcome === 'victory') {
     for (const foe of surrendered) {
-      // Their gear stays on the battlefield: a prisoner comes with nothing.
+      // Their gear stays on the battlefield: a prisoner comes with nothing. A Bounty Hunt's target keeps their name
+      // and is wanted at the highest level.
       const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true });
-      const wanted = rollWanted(rng);
+      const target = type === 'bounty' && !!q.target && foe.name === q.target;
+      if (target) p.name = q.target!;
+      const wanted = target ? LOOT.wanted.levels : rollWanted(rng);
       state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', p.level, wanted), wanted });
       lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
@@ -537,11 +561,18 @@ export function resolveQuest(
     if (crystals) lines.push(`Crystals: ${crystals} (in the stash: use them on members in Equipment for ${sum('crystal')} XP in all).`);
   }
   // What the quest's own job brought back beyond what it needed (Collect Resources: extra items, sold as materials).
-  const haul = OBJECTIVES[type].haul?.(q, completion, outcome) ?? [];
+  // Treasure Hunt: what the chests held, and the prize.
+  const haul = OBJECTIVES[type].haul?.(q, completion, outcome, rng) ?? [];
   if (haul.length) {
     state.inventory.push(...haul);
-    lines.push(`Extras kept: ${stacks(haul).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ')}, materials worth ${haul.reduce((sum, i) => sum + itemValue(i), 0)} gold (in the stash, to sell).`);
+    const list = (xs: Item[]) => stacks(xs).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
+    const materials = haul.filter((i) => i.kind === 'material');
+    const gear = haul.filter((i) => i.kind !== 'material');
+    if (materials.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(materials)}, materials worth ${materials.reduce((sum, i) => sum + itemValue(i), 0)} gold (in the stash, to sell).`);
+    if (gear.length) lines.push(`The prize: ${list(gear)} (in the stash).`);
   }
+  // The party's sponsor pays for a completed quest, or for kills.
+  lines.push(...sponsorQuestPay(state, type, success, foes?.killed ?? []));
   lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...moraleDepartures(state));
   state.quest = null;
@@ -624,7 +655,7 @@ export function relationshipDepartures(state: GameState): string[] {
 }
 
 /** Update the leaderboard ranks; returns the player's promotion or demotion message, if any. */
-function rankNews(state: GameState): string[] {
+export function rankNews(state: GameState): string[] {
   const ranks = updateRanks(state);
   for (const t of ranks.news) state.guild.news.push({ day: state.day, text: t });
   if (!ranks.player) return [];
@@ -869,8 +900,9 @@ export interface NightForecast {
   upkeep: number;
   food: number;
   lodging: number;
-  /** Does the next day start on a payday, and the wages and slave tax due. */
+  /** Does the next day start on a payday, and the wages and slave tax due; a payday sponsor's gold comes first. */
   payday: boolean;
+  sponsor: number;
   wages: number;
   taxes: number;
   /** Final wages of contract members whose contract lapses tonight. */
@@ -904,6 +936,8 @@ export function forecastNight(state: GameState): NightForecast {
   let gold = state.gold + income;
   const unfed = upkeep > gold;
   gold = unfed ? 0 : gold - upkeep;
+  const sponsor = isPayday(day) ? paydaySponsorGold(state) : 0;
+  gold += sponsor;
   let wages = 0;
   let taxes = 0;
   const unpaid: NightForecast['unpaid'] = [];
@@ -930,8 +964,8 @@ export function forecastNight(state: GameState): NightForecast {
   }
   const total = upkeep + wages + taxes + lapses.reduce((s, l) => s + l.owed, 0);
   return {
-    gold: state.gold, income, upkeep, food, lodging, payday: isPayday(day), wages, taxes, lapses, total,
-    shortfall: Math.max(0, total - state.gold - income), unfed, unpaid, seized, unpaidFinal,
+    gold: state.gold, income, upkeep, food, lodging, payday: isPayday(day), sponsor, wages, taxes, lapses, total,
+    shortfall: Math.max(0, total - state.gold - income - (unfed ? 0 : sponsor)), unfed, unpaid, seized, unpaidFinal,
   };
 }
 
@@ -996,6 +1030,8 @@ export function finances(state: GameState): Finances {
     { label: 'Wages', detail: `${state.party.filter(isContractMember).length} contract member${state.party.filter(isContractMember).length === 1 ? '' : 's'}`, amount: -weeklyWages(state) },
     { label: 'Slave Tax', detail: `${state.party.filter(isSlave).length} slave${state.party.filter(isSlave).length === 1 ? '' : 's'}`, amount: -weeklyTaxes(state) },
   ];
+  const sponsor = currentSponsor(state);
+  if (sponsor?.pays === 'payday') weekly.unshift({ label: 'Sponsor', detail: sponsor.name, amount: paydaySponsorGold(state) });
   return {
     income, expenses, weekly,
     net: [...income, ...expenses].reduce((s, l) => s + l.amount, 0),
@@ -1075,7 +1111,8 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   out.push(...moraleDepartures(state), ...relationshipDepartures(state));
 
   {
-    // Payday's wages, then slave property tax.
+    // Payday: a payday sponsor's gold, then wages, then slave property tax.
+    if (isPayday(state.day)) for (const t of sponsorPayday(state)) say(t);
     let paid = 0;
     for (const { c, due } of wagesDue(state, state.day)) {
       if (state.gold >= due) {
@@ -1127,6 +1164,8 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
     }
   }
   tidyLineup(state);
+  // A custom recruit the guild was looking for arrives.
+  for (const t of scoutingDay(state, rng)) say(t);
   for (const t of adjustPartyMemberPay(state)) say(t);
   // Members spend their own money on their gear.
   for (const t of wealthDay(state, rng, away)) say(t);
@@ -1134,7 +1173,10 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   simulateGuildDay(state, rng);
   out.push(...rankNews(state));
   refillBoard(state, rng);
+  for (const t of guildMasterDay(state, rng)) say(t);
   out.push(...marketDay(state, rng));
+  // A sponsor whose minimum renown the party has fallen below withdraws.
+  for (const t of sponsorWithdrawal(state)) say(t);
   return out;
 }
 

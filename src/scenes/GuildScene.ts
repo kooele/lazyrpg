@@ -2,11 +2,15 @@ import Phaser from 'phaser';
 import { gainFor, incomeFor } from '../game/campaign';
 import { objectiveOf } from '../game/objective';
 import { MAX_PARTY_SIZE, SKILLS } from '../data/content';
-import { GUILD } from '../data/guild';
+import { GUILD, type SponsorDef } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import type { Character, FreeAdventurer, Quest, RivalParty } from '../data/types';
 import { greedWord } from '../game/people';
 import { debugMode } from '../game/debug';
+import { claimBlock, claimCost, claimSpecialQuest, specialOffers } from '../game/guildMaster';
+import { scoutDays, scoutFloor, stepsCost } from '../game/scouting';
+import { showmatchCheck, showmatchFee, showmatchStake, wouldAccept } from '../game/showmatch';
+import { SPONSORS, currentSponsor, endSponsorship, signBlock, signSponsor, sponsorPayout, sponsorTerms } from '../game/sponsors';
 import { acceptQuest, buyGuildDrink, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
 import { contractDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
@@ -20,11 +24,16 @@ import { cityHeader, rankBadge } from '../ui/hud';
 import { ART_H, COLORS, HEIGHT, hex, MONSTER_W, ScrollList, Tooltip, WIDTH, bakeGraphics, button, confirmDialog, monsterKey, figure, fittedList, panel, setupCamera, sortBar, swiped, talentTag, text, usingTouch, toast, type ScrollItem, clearScene } from '../ui/widgets';
 import { armorName, figureKit, weaponName } from '../game/gear';
 
-type Tab = 'board' | 'hall' | 'ranks' | 'news';
+type Tab = 'board' | 'master' | 'hall' | 'ranks' | 'sponsors' | 'news';
 const CARD_H = 132;
-const TABS: [Tab, string][] = [['board', 'Quest Board'], ['hall', 'Guild Hall'], ['ranks', 'Leaderboard'], ['news', 'Guild News']];
+const TABS: [Tab, string][] = [
+  ['board', 'Quest Board'], ['master', 'Guild Master'], ['hall', 'Guild Hall'], ['ranks', 'Leaderboard'], ['sponsors', 'Sponsors'], ['news', 'Guild News'],
+];
 
-/** The Adventurer Guild: quests, recruiting, the party leaderboard and the guild's news. */
+/**
+ * The Adventurer Guild: quests, the guild master's special quests and custom recruits, recruiting, the party
+ * leaderboard (and showmatches), sponsors and the guild's news.
+ */
 export class GuildScene extends Phaser.Scene {
   private tab: Tab = 'board';
   /** Quest board filter: every quest, or only the ones the party can take. */
@@ -60,15 +69,17 @@ export class GuildScene extends Phaser.Scene {
     this.tip = new Tooltip(this);
     const state = requireState();
     cityHeader(this, state, 'Adventurer Guild');
-    TABS.forEach(([id, label], i) => button(this, 16 + i * 158, 74, 150, 34, label, () => {
+    TABS.forEach(([id, label], i) => button(this, 16 + i * 126, 74, 120, 34, label, () => {
       this.tab = id;
       this.rivalId = null;
       this.render();
-    }, { selected: this.tab === id, fontSize: 15 }));
+    }, { selected: this.tab === id, fontSize: 14 }));
     button(this, WIDTH - 176, 74, 160, 34, `Back to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 14 });
     if (this.tab === 'board') this.board();
+    else if (this.tab === 'master') this.master();
     else if (this.tab === 'hall') this.hall();
     else if (this.tab === 'ranks') this.ranks();
+    else if (this.tab === 'sponsors') this.sponsors();
     else this.news();
   }
 
@@ -235,9 +246,10 @@ export class GuildScene extends Phaser.Scene {
     return box;
   }
 
-  private questCard(q: Quest, x: number, y: number): Phaser.GameObjects.Container {
+  /** A quest on the board, or (special) one the guild master offers, claimed for renown. */
+  private questCard(q: Quest, x: number, y: number, special = false): Phaser.GameObjects.Container {
     const state = requireState();
-    const allowed = canTakeQuest(state, q);
+    const allowed = special ? !claimBlock(state, q.id) || !!state.quest : canTakeQuest(state, q);
     const W = 452;
     const c = this.add.container(x, y);
     c.add(panel(this, 0, 0, W, CARD_H, allowed ? COLORS.panel : COLORS.panelLocked));
@@ -278,6 +290,23 @@ export class GuildScene extends Phaser.Scene {
     const pay = payRating(q);
     if (pay !== 'fair') c.add(text(this, 100, 104, pay === 'generous' ? 'Generous Pay' : 'Poor Pay', { fontSize: '12px', color: pay === 'generous' ? COLORS.good : COLORS.bad }));
     c.add(text(this, 196, 104, `Renown +${gainFor(state, q.renown)}`, { fontSize: '12px', color: COLORS.dim }));
+    if (special) {
+      const cost = claimCost(q);
+      const block = claimBlock(state, q.id);
+      c.add(button(this, W - 160, 92, 150, 32, block && !state.quest ? (state.renown < cost ? `Needs ${cost} Renown` : `Requires ${q.rank} Rank`) : `Claim: ${cost} Renown`, () => {
+        this.tip.hide();
+        const err = claimSpecialQuest(state, q.id);
+        if (err) return toast(this, err, COLORS.bad);
+        markDirty();
+        this.render();
+        toast(this, `The guild master gave you "${q.title}". Set out from the city screen when ready.`);
+      }, {
+        enabled: !block, fontSize: 13,
+        onHover: () => this.tip.show(`Claim This Quest\nThe guild master hands it to your party for ${cost} renown, paid now.${block ? `\n${block}` : ''}`),
+        onOut: () => this.tip.hide(),
+      }));
+      return c;
+    }
     if (!allowed) {
       c.add(text(this, W - 10, 104, q.promotion ? `Needs ${rankThreshold(q.rank)} Renown` : `Requires ${q.rank} Rank`, { fontSize: '12px', color: COLORS.bad }).setOrigin(1, 0));
       return c;
@@ -290,6 +319,122 @@ export class GuildScene extends Phaser.Scene {
       toast(this, `Accepted "${q.title}". Set out from the city screen when ready.`);
     }, { enabled: !state.quest, fontSize: 14 }));
     return c;
+  }
+
+  // ---- guild master: special quests and custom recruits ----------------------------------------------
+
+  private master(): void {
+    const state = requireState();
+    const G = GUILD.guildMaster;
+    text(this, 20, 116, `The guild master hands the most prized jobs (Bounty Hunts and Treasure Hunts) to parties in person, for renown: they never reach the board. A new one every ${G.newEveryDays} days, each on offer for ${G.staysDays} days.`, {
+      fontSize: '13px', wordWrap: { width: WIDTH - 40 },
+    });
+    text(this, 20, 156, 'Special Quests', { fontSize: '16px', color: COLORS.gold });
+    const offers = specialOffers(state);
+    offers.slice(0, 2).forEach((q, i) => this.questCard(q, 16 + i * 464, 180, true));
+    if (!offers.length) text(this, WIDTH / 2, 240, `No special quests on offer. The guild master has a new one every ${G.newEveryDays} days.`, { color: COLORS.dim, fontSize: '14px' }).setOrigin(0.5);
+    if (state.quest) text(this, WIDTH - 20, 158, `Accepted: ${state.quest.title}`, { fontSize: '12px', color: COLORS.gold }).setOrigin(1, 0);
+    this.recruitPanel(16, 324, WIDTH - 32, HEIGHT - 340);
+  }
+
+  /** Custom recruits: what the guild asks, the search under way, and a button to design one. */
+  private recruitPanel(x: number, y: number, w: number, h: number): void {
+    const state = requireState();
+    panel(this, x, y, w, h);
+    text(this, x + 14, y + 10, 'Custom Recruit', { fontSize: '18px', color: COLORS.gold });
+    text(this, x + 14, y + 40, `Tell the guild master who you're looking for, and the guild will find them: a level-1 adventurer of your own design (name, look, starting gear, skills and talents) who joins your party as a Party Member. Every talent starts at ${scoutFloor()}; each step up costs more renown than the last, and the search takes longer the more you spend. One search at a time.`, {
+      fontSize: '13px', wordWrap: { width: 560 }, lineSpacing: 2,
+    });
+    // What a few designs cost.
+    const tx = x + w - 300;
+    text(this, tx, y + 12, 'Talents and Cost', { fontSize: '13px', color: COLORS.dim });
+    const steps = [0, 4, 8, 12, 16, 24];
+    steps.forEach((n, i) => {
+      const grades = 'SSSSSS'.slice(0, Math.floor(n / 4)).padEnd(6, scoutFloor());
+      const cost = stepsCost(n);
+      const days = scoutDays(cost);
+      text(this, tx, y + 34 + i * 20, `${grades}: ${cost ? `${cost} Renown` : 'Free'} · ${days} Day${days === 1 ? '' : 's'}`, { fontSize: '13px', color: state.renown >= cost ? COLORS.text : COLORS.dim });
+    });
+    const s = state.scouting;
+    const by = y + h - 58;
+    if (s) {
+      const found = state.day >= s.readyDay;
+      figure(this, x + 340, by + 50, 56, s.character.appearance, figureKit(s.character), { base: false });
+      text(this, x + 372, by + 4, s.character.name, { fontSize: '15px' });
+      talentTag(this, x + 372, by + 26, s.character, { fontSize: 11, overall: false, sep: '  ' });
+      text(this, x + 14, y + 152, found
+        ? `The guild found ${s.character.name}, but your party is full (${GUILD.maxRoster}): they wait at the guild until there's room.`
+        : `The guild is looking for ${s.character.name} (${s.cost ? `${s.cost} renown` : 'free'}): expected on Day ${s.readyDay}.`, { fontSize: '13px', color: COLORS.gold, wordWrap: { width: 560 } });
+    }
+    const away = leaderAwayBlock(state);
+    const label = s ? 'Search Under Way' : away ? 'Leader Is Out on the Road' : 'Commission a Search';
+    button(this, x + 14, by, 300, 44, label, () => this.scene.start('CharacterCreator', { mode: 'scout' }), {
+      enabled: !s && !away, fill: COLORS.fillGo, fontSize: 15,
+      onHover: () => this.tip.show(`Design a Custom Recruit\nPick their name, look, starting gear, skills and talents; the cost and the days to find them show as you go.${away ? `\n${away}` : ''}`),
+      onOut: () => this.tip.hide(),
+    });
+  }
+
+  // ---- sponsors ----------------------------------------------------------------------------------------
+
+  private sponsors(): void {
+    const state = requireState();
+    const SP = GUILD.sponsors;
+    text(this, 20, 116, `Wealthy patrons pay parties they think well of, each on their own terms, and more the higher your rank. A patron offers once your renown reaches what they ask, and withdraws if it falls below. One sponsor at a time; after ending a sponsorship, no one signs for ${SP.cooldownDays} days.`, {
+      fontSize: '13px', wordWrap: { width: WIDTH - 40 },
+    });
+    // The party's sponsor.
+    const now = currentSponsor(state);
+    panel(this, 16, 160, WIDTH - 32, 64);
+    if (now && state.sponsor) {
+      text(this, 30, 168, `Your Sponsor: ${now.name}, ${now.title}`, { fontSize: '15px', color: COLORS.gold });
+      text(this, 30, 192, `${sponsorTerms(now, sponsorPayout(state, now))} Since Day ${state.sponsor.since}: ${state.sponsor.paid} gold so far.`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: WIDTH - 260 } });
+      button(this, WIDTH - 210, 174, 180, 36, 'End Sponsorship', () => {
+        confirmDialog(this, `End ${now.name}'s sponsorship?\nNo sponsor will sign for ${SP.cooldownDays} days.`, () => {
+          const err = endSponsorship(state);
+          if (err) return toast(this, err, COLORS.bad);
+          markDirty();
+          this.render();
+        }, 'End It');
+      }, { fontSize: 13, fill: COLORS.fillDanger });
+    } else {
+      text(this, 30, 168, 'Your Sponsor: None', { fontSize: '15px', color: COLORS.dim });
+      const free = state.sponsorFreeDay ?? 0;
+      text(this, 30, 192, free > state.day ? `You ended a sponsorship: no one signs before Day ${free}.` : 'Sign with any patron whose renown you meet.', { fontSize: '12px', color: COLORS.dim });
+    }
+    const list = new ScrollList(this, 16, 232, WIDTH - 32, HEIGHT - 248, 6, 'sponsors');
+    list.setItems(SPONSORS.map((d) => this.sponsorRow(d)), 'keep');
+  }
+
+  private sponsorRow(d: SponsorDef): ScrollItem {
+    const state = requireState();
+    const row = this.add.container(0, 0);
+    const met = state.renown >= d.minRenown;
+    const mine = state.sponsor?.id === d.id;
+    const W = WIDTH - 56;
+    row.add(panel(this, 0, 0, W, 66, mine ? COLORS.panelLight : met ? COLORS.panel : COLORS.panelLocked));
+    if (mine) row.add(this.add.rectangle(0, 0, W, 66).setOrigin(0).setStrokeStyle(2, COLORS.accent));
+    const ink = met ? COLORS.text : COLORS.dim;
+    const name = text(this, 12, 8, d.name, { fontSize: '16px', color: ink });
+    row.add(name);
+    row.add(text(this, 12 + name.width + 10, 11, d.title, { fontSize: '12px', color: COLORS.dim }));
+    row.add(text(this, 12, 34, sponsorTerms(d, sponsorPayout(state, d)), { fontSize: '13px', color: met ? COLORS.gold : COLORS.dim, wordWrap: { width: 560 } }));
+    row.add(text(this, 600, 10, `Needs ${d.minRenown} Renown`, { fontSize: '12px', color: met ? COLORS.good : COLORS.bad }));
+    const block = signBlock(state, d.id);
+    const free = state.sponsorFreeDay ?? 0;
+    const label = mine ? 'Your Sponsor' : !met ? 'Not Enough Renown' : currentSponsor(state) ? 'One Sponsor at a Time' : free > state.day ? `Signs from Day ${free}` : 'Sign';
+    row.add(button(this, W - 210, 15, 198, 36, label, () => {
+      const err = signSponsor(state, d.id);
+      if (err) return toast(this, err, COLORS.bad);
+      markDirty();
+      this.render();
+      toast(this, `${d.name} now sponsors your party.`, COLORS.good);
+    }, {
+      enabled: !block, selected: mine, fontSize: 13, fill: COLORS.fillGo,
+      onHover: () => this.tip.show(`${d.name}, ${d.title}\n${sponsorTerms(d, sponsorPayout(state, d))}\nAsks for a party with ${d.minRenown} renown; withdraws if yours falls below it.${block && !mine ? `\n${block}` : ''}`),
+      onOut: () => this.tip.hide(),
+    }));
+    return { obj: row, height: 66 };
   }
 
   // ---- guild hall: contracts -----------------------------------------------------------------------
@@ -380,6 +525,7 @@ export class GuildScene extends Phaser.Scene {
     panel(this, 16, 144, WIDTH - 32, HEIGHT - 160);
     const cols = [[30, '#'], [64, 'Rank'], [110, 'Party'], [370, 'Renown'], [450, 'Members'], [530, 'Avg Lv'], [600, 'W / L'], [680, 'Latest']] as const;
     for (const [x, h] of cols) text(this, x, 152, h, { fontSize: '12px', color: COLORS.dim });
+    text(this, WIDTH - 40, 152, '⚔ Would Accept a Showmatch', { fontSize: '12px', color: COLORS.gold }).setOrigin(1, 0);
     const list = new ScrollList(this, 24, 174, WIDTH - 46, HEIGHT - 196, 2, 'leaderboard');
     list.setItems(board.map((e, i) => {
       const row = this.add.container(0, 0);
@@ -398,7 +544,9 @@ export class GuildScene extends Phaser.Scene {
       }
       row.add(text(this, 6, 4, String(i + 1), { fontSize: '14px', color }));
       row.add(rankBadge(this, 46, 1, e.rank, 22));
-      row.add(text(this, 86, 4, e.isPlayer ? `${e.name} (you)` : e.name, { fontSize: '14px', color }));
+      const name = text(this, 86, 4, e.isPlayer ? `${e.name} (you)` : e.name, { fontSize: '14px', color });
+      row.add(name);
+      if (!e.isPlayer && wouldAccept(state, e.id)) row.add(text(this, 86 + name.width + 6, 4, '⚔', { fontSize: '13px', color: COLORS.gold }));
       row.add(text(this, 346, 4, String(Math.round(e.renown)), { fontSize: '14px', color }));
       row.add(text(this, 426, 4, String(e.members), { fontSize: '14px', color }));
       row.add(text(this, 506, 4, e.avgLevel.toFixed(1), { fontSize: '14px', color }));
@@ -436,6 +584,7 @@ export class GuildScene extends Phaser.Scene {
     text(this, 76, 162, p.name, { fontSize: '22px' });
     text(this, 76, 192, `#${place} on the Leaderboard · ${p.rank}-Rank · Renown ${Math.round(p.renown)} · Founded Day ${Math.max(1, p.founded)} · Wins ${p.wins} / Losses ${p.losses}`, { fontSize: '13px', color: COLORS.dim });
     if (p.last) text(this, 76, 212, `Latest: ${p.last}`, { fontSize: '13px', color: COLORS.dim });
+    this.showmatchButton(p, WIDTH - 28 - 250, 160, 250);
     const cols = [[58, 'Member'], [260, 'Level'], [330, 'Rank'], [400, 'Gear and Wealth'], [710, 'Personality'], [840, 'Relationship']] as const;
     for (const [x, h] of cols) text(this, x, 244, h, { fontSize: '12px', color: COLORS.dim });
     const list = new ScrollList(this, 24, 266, WIDTH - 46, HEIGHT - 290, 2, `party/${p.name}`);
@@ -455,6 +604,27 @@ export class GuildScene extends Phaser.Scene {
       row.add(text(this, 816, 4, rel > 0 ? `${Math.round(rel)}/100` : 'None', { fontSize: '14px', color: rel > 0 ? COLORS.text : COLORS.dim }));
       return { obj: row, height: 44 };
     }), 'top');
+  }
+
+  /** Challenge a rival to a showmatch: the fee and the stakes, or why they won't accept now. */
+  private showmatchButton(p: RivalParty, x: number, y: number, w: number): void {
+    const state = requireState();
+    const S = GUILD.showmatch;
+    const check = showmatchCheck(state, p.id);
+    const fee = showmatchFee(state);
+    const win = gainFor(state, showmatchStake(p.renown));
+    const lose = showmatchStake(Math.max(0, state.renown - fee));
+    const fighters = Math.min(S.fighters, p.members.length);
+    button(this, x, y, w, 36, check ? check.short : `Showmatch: ${fee} Renown`, () => {
+      this.tip.hide();
+      confirmDialog(this, `Challenge ${p.name} to a showmatch?\nIt costs ${fee} renown. Win and you take ${win} of theirs; lose and they take ${lose} of yours.`, () => {
+        this.scene.start('Battle', { showmatch: p.id });
+      }, 'Fight');
+    }, {
+      enabled: !check, fontSize: 13, fill: COLORS.fillDanger,
+      onHover: () => this.tip.show(`Showmatch\nYour lineup against ${p.name}'s best ${fighters} on a small field. Costs ${fee} renown. The winner takes ${Math.round(S.stakeShare * 100)}% of the loser's renown: +${win} if you win, -${lose} if you lose. Injuries are half a quest's. It takes the day, like a quest.${check ? `\n${check.why}` : ''}`),
+      onOut: () => this.tip.hide(),
+    });
   }
 
   // ---- news -------------------------------------------------------------------------------------------

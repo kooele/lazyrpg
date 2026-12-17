@@ -6,8 +6,8 @@ import { QUEST_SITES, tripDays } from '../data/region';
 import { QUEST_TYPES, RANKS, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
 import { enemyTypesForStage } from './battle';
 import { newId, type Rng } from './character';
-import { collectNeeded, itemsName } from './objective';
-import { randInt } from './people';
+import { collectNeeded, itemsName, treasureNeeded } from './objective';
+import { randInt, randomName } from './people';
 import { questFighters, questThreat, skullsOfThreat, strengthOfPower, threatOfSkulls, type QuestLike } from './power';
 
 /**
@@ -253,6 +253,19 @@ export function rollQuestType(rank: Rank, rng: Rng): QuestType {
   return 'subjugation';
 }
 
+/** Names for a wanted monster (a Bounty Hunt's target that isn't human). */
+const MONSTER_NAMES = ['Grimfang', 'Old One-Eye', 'Bloodmaw', 'Nightclaw', 'Ashjaw', 'Gutripper', 'the Widowmaker', 'Mother Rot', 'Skullsplitter',
+  'the Grey Ghost', 'Blackhide', 'Ironjaw', 'the Hollow King', 'Redeye', 'Bonegnaw', 'the Butcher of the Fens'];
+/** Bynames for a wanted outlaw (a human target). */
+const OUTLAW_BYNAMES = ['the Knife', 'Redhand', 'the Butcher', 'Blackwater', 'One-Eye', 'the Fox', 'Crowfeather', 'the Hangman', 'Silvertongue', 'the Wolf'];
+
+/** A Bounty Hunt target's name: an outlaw's name and byname ("Mara the Fox"), or a monster's ("Grimfang"). */
+export function bountyName(type: string, rng: Rng): string {
+  const pick = <T>(xs: readonly T[]) => xs[Math.floor(rng() * xs.length)];
+  if (ENEMIES[type]?.ai !== 'human') return pick(MONSTER_NAMES);
+  return `${randomName(rng() < 0.5 ? 'male' : 'female', rng)} ${pick(OUTLAW_BYNAMES)}`;
+}
+
 export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, forceType?: QuestType): Quest {
   const tier = GUILD.quests[rank];
   // A promotion quest is always a Subjugation.
@@ -283,7 +296,10 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   // Assault: the main foe's lair, by kind (beasts keep a den, the dead a crypt, everyone else a hideout).
   const main = ENEMIES[foes[0]];
   const lair = main.ai === 'beast' ? 'Den' : main.ai === 'evil' ? 'Crypt' : 'Hideout';
+  const target = type === 'bounty' ? bountyName(foes[0], rng) : undefined;
   const title = resource ? `Gather ${resource.name} at ${place}`
+    : type === 'bounty' ? `Bounty: ${target} at ${place}`
+    : type === 'treasure' ? `Treasure Hunt at ${place}`
     : type === 'explore' ? `Survey ${place}`
       : type === 'assault' ? `${lair === 'Crypt' ? 'Cleanse' : 'Clear'} the ${main.name} ${lair} at ${place}`
         : type === 'defense' ? `Defend the Village at ${place}`
@@ -292,7 +308,12 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const group = groupLabel({ stage, count, foes });
   const size = group === 'Small group' ? ' A small group.' : group === 'Large band' ? ' A large band: expect many of them.' : '';
   const who = names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(' and ');
-  const what = resource
+  const others = foes.length > 1 || count / ENEMIES[foes[0]].threat > 1.5;
+  const what = type === 'bounty'
+    ? `Wanted: ${target}, ${/^[aeiou]/i.test(main.name) ? 'an' : 'a'} ${main.name} (Lv ${stage}) tougher than the rest${others ? `, with ${who}` : ''}. Track them down at ${place} and take them down, dead${main.ai === 'human' ? ' or alive (alive, they go to the city gate as a prisoner)' : ''}. If they get away, the bounty is lost.${size}`
+    : type === 'treasure'
+      ? `An old map shows ${T.treasure.chests} treasure chests hidden at ${place}. ${who} roam the area in groups. Open ${treasureNeeded()} for the full reward and the hunt's prize; every chest holds a valuable to sell.${size}`
+    : resource
     ? `Bring back ${collectNeeded()} ${itemsName(resource, collectNeeded()).toLowerCase()} from ${place} (${GUILD.questTypes.collect.onMap} are out there; keep any extras). ${who} roam the area.${size}`
     : type === 'defense'
       ? `${who} are coming to raid the village at ${place}, down the road and from both sides of it. Hold it: while none of you stands in it, every raider inside carries off ${Math.round(GUILD.questTypes.defense.plunderPerRaider * 100)}% of it.${size}`
@@ -315,6 +336,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
     expires: day + (promotion ? 365 : randInt(4, 8, rng)),
     description: `${promotion ? `The guild's ${rank}-rank trial. ` : ''}${what}`,
     ...(promotion ? { promotion: true } : {}),
+    ...(target ? { target } : {}),
     foes,
     count,
   };

@@ -147,6 +147,8 @@ export interface SmithyOrder {
   day: number;
   /** A member's own upgrade, paid from their wealth (character id): it goes to them, not the stash, and the party can't cancel it. */
   owner?: string;
+  /** A rush order: the renown paid for it (equipment.json smithy.rush). It takes the rush days and goes ahead of other orders. */
+  rush?: number;
 }
 export const isGearItem = (i: Item): i is GearItem => i.kind === 'weapon' || i.kind === 'armor';
 
@@ -773,9 +775,15 @@ export interface FreeAdventurer {
   refusedUntil: number;
 }
 
-/** What a quest asks of the party (see src/game/objective.ts). More types are coming (docs/plans/v0.3-quest-types.md). */
-export type QuestType = 'subjugation' | 'collect' | 'explore' | 'assault' | 'defense';
-export const QUEST_TYPES: readonly QuestType[] = ['subjugation', 'collect', 'explore', 'assault', 'defense'];
+/**
+ * What a quest asks of the party (see src/game/objective.ts). More types are coming (docs/plans/v0.3-quest-types.md).
+ * Bounty Hunts and Treasure Hunts are special quests: the guild master hands them out (src/game/guildMaster.ts), the
+ * board never posts them.
+ */
+export type QuestType = 'subjugation' | 'collect' | 'explore' | 'assault' | 'defense' | 'bounty' | 'treasure';
+export const QUEST_TYPES: readonly QuestType[] = ['subjugation', 'collect', 'explore', 'assault', 'defense', 'bounty', 'treasure'];
+/** The special quest types (the guild master's), never posted on the board. */
+export const SPECIAL_QUEST_TYPES: readonly QuestType[] = ['bounty', 'treasure'];
 
 /**
  * How a quest went, for the report at the city gate (GameState.questReport). Gold, renown and the full amounts are
@@ -826,6 +834,18 @@ export interface Quest {
   count: number;
   /** Collect Resources: the resource it asks for (questTypes.collect.resources in guild.json). */
   resource?: string;
+  /** Bounty Hunt: the wanted foe's name (one of its enemies, the main foe's type, made tougher in battle). */
+  target?: string;
+}
+
+/** A custom recruit the guild is looking for (GameState.scouting). */
+export interface Scouting {
+  /** The adventurer as designed (level 1): they join the party once found. */
+  character: Character;
+  /** Renown paid for the search. */
+  cost: number;
+  /** The day they're found and join (or wait for room in the party). */
+  readyDay: number;
 }
 
 export interface NewsItem {
@@ -950,6 +970,16 @@ export interface GameState {
   hour?: number;
   /** The party out on the regional map (missing = in the city). */
   travel?: Travel;
+  /** A custom recruit the guild is looking for (scouting.ts): who, the renown paid, and the day they're found. */
+  scouting?: Scouting;
+  /** Showmatches against rival parties (showmatch.ts): the day of the last one with each rival (by id), and the record. */
+  showmatch?: { last: Record<string, number>; won: number; lost: number };
+  /** The guild master's special quests on offer to the party (guildMaster.ts). Missing = none yet. */
+  specialQuests?: Quest[];
+  /** The party's sponsor (sponsors.ts): which one, the day they signed, and the gold they've paid. */
+  sponsor?: { id: string; since: number; paid: number };
+  /** No new sponsor signs before this day (after a sponsorship ended). */
+  sponsorFreeDay?: number;
   /** Messages for the player (newest last). */
   log: NewsItem[];
 }

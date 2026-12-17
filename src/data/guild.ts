@@ -1,6 +1,6 @@
 // Loads src/data/guild.json (management and simulation numbers) and checks every field.
 import raw from './guild.json';
-import { QUEST_TYPES, RANKS, type QuestType, type Rank } from './types';
+import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, TALENT_GRADES, type QuestType, type Rank, type Talent } from './types';
 
 export interface QuestTier {
   /** Enemy level range. */
@@ -80,11 +80,37 @@ export interface ChurchConfig {
   heal: { gold: number; health: number };
 }
 
+/** Gear qualities the party can own (equipment.json qualities without enemyOnly). */
+export const GEAR_QUALITY_IDS = ['crude', 'common', 'fine', 'masterwork'] as const;
+export type GearQualityId = (typeof GEAR_QUALITY_IDS)[number];
+
+/** What a sponsor pays for: every payday, each quest completed (of `types`, if listed), each kill of `ai` enemies, each showmatch won. */
+export const SPONSOR_PAYS = ['payday', 'quest', 'kill', 'showmatch'] as const;
+export type SponsorPays = (typeof SPONSOR_PAYS)[number];
+export const ENEMY_AIS = ['beast', 'tribal', 'human', 'evil'] as const;
+
+/** A sponsor (guild.json sponsors.list): who, from what renown, and what they pay for. */
+export interface SponsorDef {
+  id: string;
+  name: string;
+  /** Who they are, under the name ("Shipping Heiress"). */
+  title: string;
+  /** They offer (and stay) from this renown. */
+  minRenown: number;
+  pays: SponsorPays;
+  /** pays quest: only these quest types (missing: any quest). */
+  types?: QuestType[];
+  /** pays kill: enemies of this AI kind (enemies.json ai). */
+  ai?: (typeof ENEMY_AIS)[number];
+  /** Gold each time, at D rank (x sponsors.rankScale for the party's rank). */
+  gold: number;
+}
+
 export type Activity = 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace';
 export const ACTIVITIES: readonly Activity[] = ['dayOff', 'recover', 'training', 'oddJobs', 'marketplace'];
 
-/** How a Collect Resources item is drawn on the map. */
-export const RESOURCE_LOOKS = ['herb', 'mushroom', 'ore', 'logs', 'crystal', 'roots', 'crate', 'sack'] as const;
+/** How a Collect Resources item (or a Treasure Hunt's chest) is drawn on the map. */
+export const RESOURCE_LOOKS = ['herb', 'mushroom', 'ore', 'logs', 'crystal', 'roots', 'crate', 'sack', 'chest'] as const;
 export type ResourceLook = (typeof RESOURCE_LOOKS)[number];
 
 /** A resource a Collect Resources quest asks for (questTypes.collect.resources in guild.json). */
@@ -144,7 +170,22 @@ export interface GuildConfig {
     subjugation: { mapSize: number; groups: { min: number; max: number } };
     /** Explore: the map's size and how many groups the enemies wander in. */
     explore: { mapSize: number; groups: { min: number; max: number } };
+    /** Bounty Hunt: patrols like a Subjugation's; the target's boost, and what's paid if it gets away. */
+    bounty: { mapSize: number; groups: { min: number; max: number }; targetBoost: number; partialShare: number };
+    /** Treasure Hunt: roaming groups like an Explore's, the chests, what each holds, and the prize per rank. */
+    treasure: {
+      mapSize: number; groups: { min: number; max: number }; chests: number; chestShare: number;
+      prize: Record<Rank, GearQualityId>; valuables: string[];
+    };
   };
+  /** Showmatches against rival parties (see guild.json showmatch). */
+  showmatch: { feeShare: number; minFee: number; stakeShare: number; placesApart: number; cooldownDays: number; injuryShare: number; mapWidth: number; mapHeight: number; fighters: number };
+  /** Custom recruits (see guild.json scouting). */
+  scouting: { startGrade: Talent; renownPerDay: number; greed: number; relationship: number };
+  /** The guild master's special quests (see guild.json guildMaster). */
+  guildMaster: { offers: number; newEveryDays: number; staysDays: number; claimRenownShare: number; weights: Record<QuestType, number> };
+  /** Sponsors (see guild.json sponsors). */
+  sponsors: { cooldownDays: number; rankScale: Record<Rank, number>; list: SponsorDef[] };
   quests: Record<Rank, QuestTier>;
   strength: StrengthConfig;
   food: Record<FoodTier, { name: string; pricePerPerson: number }> & { default: FoodTier; moraleAbovePerStep: number; moraleBelowPerStep: number };
@@ -294,6 +335,37 @@ function range(v: unknown, path: string, min = 0): [number, number] {
   return [a, b];
 }
 /** Check that every key of `shape` exists in `v` as a number (or as a nested shape). */
+function quality(v: unknown, path: string): GearQualityId {
+  return (GEAR_QUALITY_IDS as readonly unknown[]).includes(v) ? v as GearQualityId : fail(path, `must be one of ${GEAR_QUALITY_IDS.join(', ')}`);
+}
+
+function parseSponsors(v: unknown): GuildConfig['sponsors'] {
+  const o = obj(v, 'sponsors');
+  if (!Array.isArray(o.list) || !o.list.length) fail('sponsors.list', 'must list at least one sponsor');
+  const ids = new Set<string>();
+  const list = (o.list as unknown[]).map((x, i): SponsorDef => {
+    const p = `sponsors.list[${i}]`;
+    const d = obj(x, p);
+    const name = (k: string) => (typeof d[k] === 'string' && d[k] ? d[k] as string : fail(`${p}.${k}`, 'must be a name'));
+    const id = name('id');
+    if (ids.has(id)) fail(`${p}.id`, `"${id}" is used twice`);
+    ids.add(id);
+    if (!(SPONSOR_PAYS as readonly unknown[]).includes(d.pays)) fail(`${p}.pays`, `must be one of ${SPONSOR_PAYS.join(', ')}`);
+    const pays = d.pays as SponsorPays;
+    const out: SponsorDef = { id, name: name('name'), title: name('title'), minRenown: num(d.minRenown, `${p}.minRenown`), pays, gold: num(d.gold, `${p}.gold`) };
+    if (pays === 'quest' && d.types !== undefined) {
+      if (!Array.isArray(d.types) || !d.types.length) fail(`${p}.types`, 'must be a non-empty list of quest types');
+      out.types = (d.types as unknown[]).map((t, k) => ((QUEST_TYPES as readonly unknown[]).includes(t) ? t as QuestType : fail(`${p}.types[${k}]`, `must be one of ${QUEST_TYPES.join(', ')}`)));
+    }
+    if (pays === 'kill') {
+      if (!(ENEMY_AIS as readonly unknown[]).includes(d.ai)) fail(`${p}.ai`, `must be one of ${ENEMY_AIS.join(', ')}`);
+      out.ai = d.ai as SponsorDef['ai'];
+    }
+    return out;
+  });
+  return { cooldownDays: num(o.cooldownDays, 'sponsors.cooldownDays', 0, 365), rankScale: perRank(o.rankScale, 'sponsors.rankScale'), list };
+}
+
 function numbers<T>(v: unknown, path: string, keys: string[], max = Number.MAX_SAFE_INTEGER): T {
   const o = obj(v, path);
   const out: Record<string, number> = {};
@@ -467,7 +539,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       for (const r of RANKS) {
         const row = obj(w[r], `questTypes.weights.${r}`);
         weights[r] = {} as Record<QuestType, number>;
-        for (const k of QUEST_TYPES) weights[r][k] = num(row[k] ?? 0, `questTypes.weights.${r}.${k}`, 0, 1000);
+        for (const k of QUEST_TYPES) weights[r][k] = SPECIAL_QUEST_TYPES.includes(k) ? 0 : num(row[k] ?? 0, `questTypes.weights.${r}.${k}`, 0, 1000); // special quests come from the guild master only
         if (!QUEST_TYPES.some((k) => weights[r][k] > 0)) fail(`questTypes.weights.${r}`, 'needs at least one type above 0');
       }
       const es = obj(t.enemyScale, 'questTypes.enemyScale');
@@ -480,7 +552,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         return out;
       };
       /** A map size and patrol groups (Subjugation, Explore). */
-      const patrols = (type: 'subjugation' | 'explore') => {
+      const patrols = (type: 'subjugation' | 'explore' | 'bounty' | 'treasure') => {
         const e = obj(t[type], `questTypes.${type}`);
         const g = obj(e.groups, `questTypes.${type}.groups`);
         const min = Math.round(num(g.min, `questTypes.${type}.groups.min`, 1, 10));
@@ -513,6 +585,27 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         })(),
         subjugation: patrols('subjugation'),
         explore: patrols('explore'),
+        bounty: (() => {
+          const b = obj(t.bounty, 'questTypes.bounty');
+          return {
+            ...patrols('bounty'),
+            targetBoost: num(b.targetBoost, 'questTypes.bounty.targetBoost', 0, 10),
+            partialShare: num(b.partialShare, 'questTypes.bounty.partialShare', 0, 1),
+          };
+        })(),
+        treasure: (() => {
+          const tr = obj(t.treasure, 'questTypes.treasure');
+          const prize = obj(tr.prize, 'questTypes.treasure.prize');
+          const valuables = Array.isArray(tr.valuables) && tr.valuables.length && tr.valuables.every((v) => typeof v === 'string' && v)
+            ? tr.valuables as string[] : fail('questTypes.treasure.valuables', 'must be a non-empty list of names');
+          return {
+            ...patrols('treasure'),
+            chests: Math.round(num(tr.chests, 'questTypes.treasure.chests', 1, 20)),
+            chestShare: num(tr.chestShare, 'questTypes.treasure.chestShare', 0, 10),
+            prize: Object.fromEntries(RANKS.map((r) => [r, quality(prize[r], `questTypes.treasure.prize.${r}`)])) as Record<Rank, GearQualityId>,
+            valuables,
+          };
+        })(),
         collect: (() => {
           const c = obj(t.collect, 'questTypes.collect');
           const res = obj(c.resources, 'questTypes.collect.resources');
@@ -584,6 +677,38 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       return p;
     })(),
     guildDrink: numbers<GuildConfig['guildDrink']>(d.guildDrink, 'guildDrink', ['price', 'relationship']),
+    showmatch: (() => {
+      const m = numbers<GuildConfig['showmatch']>(d.showmatch, 'showmatch', ['feeShare', 'minFee', 'stakeShare', 'placesApart', 'cooldownDays', 'injuryShare', 'mapWidth', 'mapHeight', 'fighters']);
+      if (m.feeShare > 1 || m.stakeShare > 1) fail('showmatch', 'feeShare and stakeShare must be from 0 to 1');
+      if (m.mapWidth < 8 || m.mapWidth > 40 || m.mapHeight < 8 || m.mapHeight > 40) fail('showmatch', 'mapWidth and mapHeight must be from 8 to 40');
+      if (m.fighters < 1) fail('showmatch.fighters', 'must be at least 1');
+      return m;
+    })(),
+    scouting: (() => {
+      const sc = obj(d.scouting, 'scouting');
+      if (!(TALENT_GRADES as readonly unknown[]).includes(sc.startGrade)) fail('scouting.startGrade', `must be one of ${TALENT_GRADES.join(', ')}`);
+      return {
+        startGrade: sc.startGrade as Talent,
+        renownPerDay: num(sc.renownPerDay, 'scouting.renownPerDay', 1),
+        greed: num(sc.greed, 'scouting.greed', 0.1, 5),
+        relationship: num(sc.relationship, 'scouting.relationship', 0, 100),
+      };
+    })(),
+    guildMaster: (() => {
+      const g = obj(d.guildMaster, 'guildMaster');
+      const w = obj(g.weights, 'guildMaster.weights');
+      const weights = {} as Record<QuestType, number>;
+      for (const k of QUEST_TYPES) weights[k] = SPECIAL_QUEST_TYPES.includes(k) ? num(w[k] ?? 0, `guildMaster.weights.${k}`, 0, 1000) : 0;
+      if (!SPECIAL_QUEST_TYPES.some((k) => weights[k] > 0)) fail('guildMaster.weights', `needs a weight above 0 for one of ${SPECIAL_QUEST_TYPES.join(', ')}`);
+      return {
+        offers: Math.round(num(g.offers, 'guildMaster.offers', 0, 20)),
+        newEveryDays: Math.round(num(g.newEveryDays, 'guildMaster.newEveryDays', 1, 365)),
+        staysDays: Math.round(num(g.staysDays, 'guildMaster.staysDays', 1, 365)),
+        claimRenownShare: num(g.claimRenownShare, 'guildMaster.claimRenownShare', 0, 100),
+        weights,
+      };
+    })(),
+    sponsors: parseSponsors(d.sponsors),
     wealth: parseWealth(d.wealth),
     hiring: (() => {
       const h = obj(d.hiring ?? {}, 'hiring');

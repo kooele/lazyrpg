@@ -18,6 +18,7 @@ import { PARTY_NAME_MAX_LENGTH } from '../game/save';
 import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
 import { debugMode } from '../game/debug';
+import { commissionRecruit, nextStepCost, scoutCost, scoutDays, scoutFloor, scoutSteps, startingTalents } from '../game/scouting';
 import { markDirty, requireState, session } from '../game/session';
 import { COLORS, ScrollList, Tooltip, addGlow, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
@@ -26,8 +27,11 @@ import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowt
 import { figureKit, gear, gearBase, gearModifier, gearTooltip, weaponName, weaponOf } from '../game/gear';
 
 interface CreatorData {
-  /** main: create the main character for a new game. edit: change a party member's look or skills (Manage Party). */
-  mode: 'main' | 'edit' | 'demo' | 'demoEdit';
+  /**
+   * main: create the main character for a new game. edit: change a party member's look or skills (Manage Party).
+   * scout: design a custom recruit for the guild to find (Adventurer Guild, Guild Master).
+   */
+  mode: 'main' | 'edit' | 'demo' | 'demoEdit' | 'scout';
   /** edit: which screen (Customize or Skills); there are no page tabs then. */
   page?: Page;
   characterId?: string;
@@ -89,6 +93,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
       this.draft = createCharacter(randomName(look.sex, Math.random), PALETTE[Math.floor(Math.random() * PALETTE.length)], weapons[n % weapons.length], look, rollTalents(Math.random));
       // Quick Battle recruits come at the camp's chosen level (with its skill points).
       if (this.mode === 'demo') fitToLevel(this.draft, requireDemo().level);
+      // A custom recruit starts with every talent at the lowest grade the guild will look for (D).
+      if (this.mode === 'scout') this.draft.talents = startingTalents();
       this.partyName = randomPartyName(Math.random);
     }
   }
@@ -98,13 +104,18 @@ export class CharacterCreatorScene extends Phaser.Scene {
    * Customize only in debug mode.
    */
   private get canReroll(): boolean {
-    return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit' || (this.mode === 'edit' && debugMode());
+    return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit' || this.mode === 'scout' || (this.mode === 'edit' && debugMode());
   }
 
-  /** Raise (+1) or lower (-1) one stat's talent grade, F to S. */
+  /** The lowest grade a talent can be set to: F, or for a custom recruit the guild's floor (D). */
+  private get lowestGrade(): number {
+    return this.mode === 'scout' ? TALENT_GRADES.indexOf(scoutFloor()) : 0;
+  }
+
+  /** Raise (+1) or lower (-1) one stat's talent grade, F to S (a custom recruit's, D to S). */
   private stepTalent(k: StatKey, delta: number): void {
     const i = TALENT_GRADES.indexOf(talentOf(this.draft, k));
-    const next = TALENT_GRADES[Math.max(0, Math.min(TALENT_GRADES.length - 1, i + delta))];
+    const next = TALENT_GRADES[Math.max(this.lowestGrade, Math.min(TALENT_GRADES.length - 1, i + delta))];
     this.draft.talents = { ...(this.draft.talents ?? {}), [k]: next };
     this.render();
   }
@@ -118,12 +129,12 @@ export class CharacterCreatorScene extends Phaser.Scene {
       if (enabled) {
         t.setInteractive({ useHandCursor: true });
         t.on('pointerup', () => this.stepTalent(k, delta));
-        t.on('pointerover', () => this.showTip(`${delta > 0 ? 'Raise' : 'Lower'} ${STAT_INFO[k].name} talent (now ${g}).\n${this.gradeTable()}`));
+        t.on('pointerover', () => this.showTip(`${delta > 0 ? 'Raise' : 'Lower'} ${STAT_INFO[k].name} talent (now ${g}).${this.mode === 'scout' ? `\n${delta > 0 ? `The guild asks ${nextStepCost(this.draft)} renown more` : `The guild asks ${scoutSteps(this.draft) ** 2} renown less`}.` : ''}\n${this.gradeTable()}`));
         t.on('pointerout', () => this.hideTip());
       }
       L.add(t);
     };
-    arrow(x - 15, '‹', -1, g !== TALENT_GRADES[0]);
+    arrow(x - 15, '‹', -1, TALENT_GRADES.indexOf(g) > this.lowestGrade);
     arrow(x + 15, '›', 1, g !== TALENT_GRADES[TALENT_GRADES.length - 1]);
   }
 
@@ -191,7 +202,9 @@ export class CharacterCreatorScene extends Phaser.Scene {
   /** "S 160% (5%) · A 140% (10%) ..." one grade per line. */
   private gradeTable(): string {
     const t = STAT_CONFIG.talent;
-    return [...TALENT_GRADES].reverse().map((g) => `${g}: ${Math.round(t.growthRate[g] * 100)}% growth (${Math.round(t.chance[g] * 100)}% chance)`).join('\n');
+    // A custom recruit's grades are chosen, not rolled: no chances, and nothing below the guild's floor.
+    const grades = [...TALENT_GRADES].reverse().slice(0, TALENT_GRADES.length - this.lowestGrade);
+    return grades.map((g) => `${g}: ${Math.round(t.growthRate[g] * 100)}% growth${this.mode === 'scout' ? '' : ` (${Math.round(t.chance[g] * 100)}% chance)`}`).join('\n');
   }
 
   private reroll(): void {
@@ -275,7 +288,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
     // ---- Title and page tabs ------------------------------------------------------------
     const who = d.name.trim() || '(no name)';
-    const title = this.mode === 'main' ? 'Your Character' : this.mode === 'demo' ? 'New Adventurer' : this.fixedPage ? `${PAGE_NAMES[this.fixedPage]}: ${who}` : `Loadout: ${who}`;
+    const title = this.mode === 'main' ? 'Your Character' : this.mode === 'demo' ? 'New Adventurer' : this.mode === 'scout' ? 'Custom Recruit' : this.fixedPage ? `${PAGE_NAMES[this.fixedPage]}: ${who}` : `Loadout: ${who}`;
     L.add(text(this, 24, 14, title, { fontSize: '28px', color: COLORS.gold }));
     const free = freePoints(d);
     if (!this.fixedPage) PAGES.forEach((pg, i) => {
@@ -292,7 +305,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
     // ---- Bottom buttons -------------------------------------------------------------
     L.add(button(this, 330, 560, 290, 50, 'Cancel', () => this.leave()));
-    L.add(button(this, 636, 560, 300, 50, this.mode === 'main' ? `Begin in ${GUILD.city}` : this.mode === 'demo' ? 'Recruit' : 'Save Changes', () => this.confirm(), { fill: COLORS.fillGo, fontSize: 18 }));
+    const go = this.mode === 'main' ? `Begin in ${GUILD.city}` : this.mode === 'demo' ? 'Recruit' : this.mode === 'scout' ? `Commission: ${scoutCost(d)} Renown` : 'Save Changes';
+    L.add(button(this, 636, 560, 300, 50, go, () => this.confirm(), { fill: COLORS.fillGo, fontSize: 18 }));
   }
 
   // ---- Customize page: name, look, preview, stats ------------------------------------------
@@ -354,7 +368,14 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(text(this, x + 12, y + 8, 'Stats', { color: COLORS.dim, fontSize: '14px' }));
     if (withTalent) L.add(text(this, x + w - 12, y + 8, `Talent ${overallTalentLabel(d)}`, { color: COLORS.talent[overallTalent(d)], fontSize: '14px' }).setOrigin(1, 0));
     let top = y + 34;
-    if (withTalent && this.canReroll) {
+    if (withTalent && this.mode === 'scout') {
+      // A custom recruit: what the guild asks for this design, and how long finding them takes.
+      const cost = scoutCost(d);
+      const short = cost > (session.state?.renown ?? 0);
+      L.add(this.tip(text(this, x + 12, top + 3, `Cost: ${cost} Renown · Found in ${scoutDays(cost)} Day${scoutDays(cost) === 1 ? '' : 's'} ⓘ`, { fontSize: '13px', color: short ? COLORS.bad : COLORS.gold }),
+        () => `Every talent starts at ${scoutFloor()}. Each step up costs more than the last: the 1st 1 renown, the 2nd 4, the 3rd 9, the 4th 16... (SSSDDD: 650 renown; SSSSSS: 4900).\nThe search takes a day for every ${GUILD.scouting.renownPerDay} renown.\nYou have ${Math.floor(session.state?.renown ?? 0)} renown.`));
+      top += 32;
+    } else if (withTalent && this.canReroll) {
       L.add(button(this, x + 12, top, 110, 24, 'Reroll Talent', () => this.reroll(), {
         fontSize: 12, ...this.hoverTip(() => `Roll new talent grades (F to S) for every growing stat.\nOr set each one with the ‹ › arrows next to it.\nTalent sets how fast a stat grows with level:\n${this.gradeTable()}\n\nOverall talent now: ${overallTalentLabel(d)}`),
       }));
@@ -756,7 +777,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
   }
 
   private leave(): void {
-    if (this.mode === 'main') this.scene.start('Campaign', { mode: 'new', campaign: this.campaign });
+    if (this.mode === 'scout') this.scene.start('Guild', { tab: 'master' });
+    else if (this.mode === 'main') this.scene.start('Campaign', { mode: 'new', campaign: this.campaign });
     else if (this.mode === 'demo' || this.mode === 'demoEdit') this.scene.start('DemoCamp');
     else this.scene.start('Party', { selected: this.draft.id });
   }
@@ -771,6 +793,13 @@ export class CharacterCreatorScene extends Phaser.Scene {
       session.state = newCampaign(d, partyName, Math.random, this.campaign);
       session.dirty = true;
       this.scene.start('City');
+      return;
+    }
+    if (this.mode === 'scout') {
+      const err = commissionRecruit(requireState(), d);
+      if (err) return toast(this, err, COLORS.bad);
+      markDirty();
+      this.scene.start('Guild', { tab: 'master' });
       return;
     }
     if (this.mode === 'demo' || this.mode === 'demoEdit') {

@@ -4,7 +4,7 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../
 import { ENEMIES, LOOT } from '../data/enemies';
 import {
   BODY_MODELS, ENEMY_MODELS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty,
+  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting,
 } from '../data/types';
 import gameVersion from '../../version.json';
 import { bodyStats, tidyTreeSkills } from './character';
@@ -90,6 +90,7 @@ function validateOrders(raw: unknown): SmithyOrder[] {
       id: str(o.id, `${path}.id`, 40), kind, type: g.type, quality: g.quality,
       worked: int(o.worked, `${path}.worked`), paid: int(o.paid, `${path}.paid`), day: int(o.day, `${path}.day`),
       ...(o.owner !== undefined ? { owner: str(o.owner, `${path}.owner`, 40) } : {}),
+      ...(o.rush !== undefined && o.rush !== 0 ? { rush: num(o.rush, `${path}.rush`) } : {}),
     };
   });
 }
@@ -354,7 +355,32 @@ function validateQuest(raw: unknown, path: string): Quest {
     ...(Array.isArray(o.foes) && o.foes.some((f) => typeof f === 'string' && ENEMIES[f]) ? { foes: o.foes.filter((f): f is string => typeof f === 'string' && !!ENEMIES[f]) } : {}),
     // A resource no longer listed falls back to the first one (see resourceOf).
     ...(typeof o.resource === 'string' && GUILD.questTypes.collect.resources[o.resource] ? { resource: o.resource } : {}),
+    // A Bounty Hunt's wanted target.
+    ...(typeof o.target === 'string' && o.target ? { target: o.target.slice(0, 60) } : {}),
   };
+}
+
+/** The guild's search for a custom recruit (see scouting.ts): the adventurer (no contract yet), its cost and due day. */
+function validateScouting(raw: unknown): Scouting {
+  const o = obj(raw, 'scouting');
+  const { contract: _k, ...character } = validateCharacter(o.character, 'scouting.character');
+  return { character, cost: int(o.cost, 'scouting.cost'), readyDay: int(o.readyDay, 'scouting.readyDay') };
+}
+
+/** Showmatches fought: the last day against each rival, and the record. */
+function validateShowmatch(raw: unknown): NonNullable<GameState['showmatch']> {
+  const o = obj(raw, 'showmatch');
+  const last: Record<string, number> = {};
+  for (const [id, day] of Object.entries(isObj(o.last) ? o.last : {})) if (isInt(day, 0)) last[id] = day;
+  return { last, won: int(o.won, 'showmatch.won'), lost: int(o.lost, 'showmatch.lost') };
+}
+
+/** The party's sponsor; one no longer in guild.json is dropped. */
+function validateSponsor(raw: unknown): GameState['sponsor'] {
+  const o = obj(raw, 'sponsor');
+  const id = str(o.id, 'sponsor.id');
+  if (!GUILD.sponsors.list.some((d) => d.id === id)) return undefined;
+  return { id, since: int(o.since, 'sponsor.since'), paid: int(o.paid, 'sponsor.paid') };
 }
 
 /** The last quest's report, waiting at the city gate. Anything malformed is dropped (it's only a report). */
@@ -530,6 +556,11 @@ function validateState(raw: Record<string, unknown>): GameState {
     ...(raw.hour === undefined ? {} : { hour: num(raw.hour, 'hour', 0, 48) }),
     ...(raw.travel === undefined || raw.travel === null ? {} : { travel: validateTravel(raw.travel, party) }),
     ...(validateQuestReport(raw.questReport) ? { questReport: validateQuestReport(raw.questReport) } : {}),
+    ...(raw.scouting === undefined || raw.scouting === null ? {} : { scouting: validateScouting(raw.scouting) }),
+    ...(raw.showmatch === undefined ? {} : { showmatch: validateShowmatch(raw.showmatch) }),
+    ...(raw.specialQuests === undefined ? {} : { specialQuests: arr(raw.specialQuests, 'specialQuests').map((q, i) => validateQuest(q, `specialQuests[${i}]`)) }),
+    ...(raw.sponsor === undefined || raw.sponsor === null || !validateSponsor(raw.sponsor) ? {} : { sponsor: validateSponsor(raw.sponsor) }),
+    ...(raw.sponsorFreeDay === undefined ? {} : { sponsorFreeDay: int(raw.sponsorFreeDay, 'sponsorFreeDay') }),
   };
   tidyLineup(state);
   return state;
