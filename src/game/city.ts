@@ -9,7 +9,7 @@ import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
 import {
-  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, driftObedience,
+  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, driftObedience, shiftRelationship,
 } from './contracts';
 import {
   ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio,
@@ -21,7 +21,9 @@ import { itemName, itemValue, returnGear, stacks } from './inventory';
 import { battleLoot, bounty, enslavable, rollWanted } from './loot';
 import { smithyDay } from './smithy';
 import { earn, wealthDay } from './wealth';
-import { marketplaceDay, salesPerDay } from './marketplace';
+import { marketplaceDay, stallSales } from './marketplace';
+import { revealAll, revealIfMatters, revealTrait, scaleByTraits, takeReveals, traitMult, traitValueOf, traitXp, traitsWith } from './traits';
+import { TRAITS } from '../data/traits';
 import { randInt, randomAdventurer } from './people';
 import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
 import { currentSponsor, paydaySponsorGold, sponsorPayday, sponsorQuestPay, sponsorWithdrawal } from './sponsors';
@@ -68,6 +70,14 @@ export function newCampaign(main: Character, partyName: string, rng: Rng, campai
   state.specialQuests = startingOffers(state.rank, state.day, rng);
   note(state, `Welcome to ${GUILD.city}. ${partyName} is registered at the Adventurer Guild as a ${state.rank}-rank party.`);
   return state;
+}
+
+/**
+ * Hidden traits that just showed themselves (takeReveals), written to the log: for the toast after something the
+ * player did in a scene (a round of drinks, a donation, crystals used).
+ */
+export function noteReveals(state: GameState): string[] {
+  return takeReveals().map((t) => note(state, t));
 }
 
 export function note(state: GameState, text: string): string {
@@ -265,7 +275,7 @@ export function buyGuildDrink(state: GameState, id: string): string | null {
   if (err) return err;
   const c = guildAdventurer(state, id)!;
   state.gold -= GUILD.guildDrink.price;
-  setRelationship(c, relationshipOf(c) + GUILD.guildDrink.relationship);
+  shiftRelationship(c, GUILD.guildDrink.relationship);
   c.drinkDay = state.day;
   return null;
 }
@@ -371,7 +381,7 @@ export function questXpShares(q: Pick<Quest, 'stage' | 'count'> & { days?: numbe
 
 /** Grant quest XP to the members who came back (see questXpShares), with `defeated` the payout share, and report it. */
 function questXpLines(state: GameState, q: Quest, members: Character[], defeated: number): string[] {
-  const xp = questXpShares(q, members, defeated).map((n) => gainFor(state, n));
+  const xp = questXpShares(q, members, defeated).map((n, i) => traitXp(members[i], gainFor(state, n)));
   const out = [`XP${defeated < 1 ? ` (${Math.round(defeated * 100)}% of the quest's share)` : ''}: ${members.map((c, i) => `${c.name} +${xp[i]}`).join(', ')}.`];
   for (const [i, c] of members.entries()) {
     const levels = grantXp(c, xp[i]);
@@ -404,8 +414,32 @@ export interface FoeTally {
  * Morale each member who went loses for a quest (before injuries): moralePerTurn per round of the battle, and
  * moraleFailedQuest more for a failed quest, scaled by how far it fell short (see failShortfall: 1 = nothing done).
  */
-export const questMoraleLoss = (turns: number, shortfall = 0) =>
-  Math.max(0, turns) * GUILD.condition.moralePerTurn + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.condition.moraleFailedQuest);
+export const questMoraleLoss = (turns: number, shortfall = 0, roundShare = 1) =>
+  Math.max(0, turns) * GUILD.condition.moralePerTurn * roundShare + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.condition.moraleFailedQuest);
+
+/** Morale `c` loses for a quest's battle (questMoraleLoss): a Veteran's rounds cost half (and that reveals it). */
+export function memberMoraleLoss(c: Character, turns: number, shortfall = 0): number {
+  return questMoraleLoss(turns, shortfall, turns > 0 ? scaleByTraits(c, 'roundMorale', 1) : 1);
+}
+
+/**
+ * Glory Hound: Morale for the enemies a member killed in a quest battle, or a loss for killing none. Only for members
+ * whose kills were counted (`kills` in their BattleCondition). Returns the report line, if any.
+ */
+function gloryMorale(went: Character[], conditions: BattleCondition[]): string[] {
+  const out: string[] = [];
+  for (const c of went) {
+    const t = traitValueOf(c, 'killMorale');
+    const kills = conditions.find((x) => x.id === c.id)?.kills;
+    if (!t || kills === undefined) continue;
+    const d = kills > 0 ? t.value * kills : TRAITS[t.id].noKillMorale ?? 0;
+    if (!d) continue;
+    const moved = moraleChange(c, d);
+    revealTrait(c, t.id);
+    out.push(`${c.name} ${kills > 0 ? `revels in ${kills} kill${kills === 1 ? '' : 's'}` : 'sulks without a kill'}: Morale ${moved >= 0 ? '+' : ''}${moved}.`);
+  }
+  return out;
+}
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -439,6 +473,7 @@ export function battleInjuries(
     if (!r) continue;
     const loss = Math.round(healthLoss(r.lowestHp, r.fell, injuryRatio(c)) * injuryShare);
     if (loss <= 0) continue;
+    revealAll(c, traitsWith(c, 'injury'));
     changeHealth(c, -loss);
     if (healthOf(c) <= 0) {
       // The main character pulls through at 1 Health; anyone else dies.
@@ -485,7 +520,8 @@ export function resolveQuest(
   lines.push(`${OBJECTIVES[type].name}: ${pct(completion)} done${completion < fullAt ? ` (${pct(fullAt)} pays in full)` : ''}, so ${pct(share)} of the reward. ${success ? 'Quest complete.' : `Quest failed (below ${pct(GUILD.questTypes.failBelow)} of the reward).`}`);
 
   // Morale for the battle, then injuries and deaths (Health 0).
-  for (const c of went) changeMorale(c, -questMoraleLoss(turns, shortfall));
+  for (const c of went) changeMorale(c, -memberMoraleLoss(c, turns, shortfall));
+  const glory = gloryMorale(went, conditions);
   const wounds = battleInjuries(state, went, conditions, `on "${q.title}"`);
   const dead = wounds.dead;
   lines.push(...wounds.lines);
@@ -502,7 +538,11 @@ export function resolveQuest(
   // quest (Hunter's Guild). What the campaign's Game Speed and Strategy Layer let the party gain from it.
   const special = SPECIAL_QUEST_TYPES.includes(type);
   const fullGold = incomeFor(state, q.reward);
-  const fullRenown = special ? 0 : gainFor(state, q.renown);
+  // A Highborn in the party: the quest earns more renown (several don't add up).
+  const highborn = went.filter((c) => traitValueOf(c, 'renown'));
+  const renownMult = Math.max(1, ...highborn.map((c) => traitMult(c, 'renown')));
+  const fullRenown = special ? 0 : gainFor(state, q.renown * renownMult);
+  if (success && fullRenown > 0) for (const c of highborn) revealAll(c, traitsWith(c, 'renown'));
   const gold = Math.round(fullGold * share);
   const gainedRenown = success ? Math.round(fullRenown * share) : 0;
   if (gold > 0) {
@@ -575,7 +615,9 @@ export function resolveQuest(
   // The party's sponsor pays for a completed quest, or for kills.
   lines.push(...sponsorQuestPay(state, type, success, foes?.killed ?? []));
   lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
+  lines.push(...glory);
   lines.push(...moraleDepartures(state));
+  lines.push(...takeReveals());
   state.quest = null;
   // A church blessing lasts one quest.
   if (state.blessing) {
@@ -615,6 +657,8 @@ export function obedienceDrift(state: GameState): string[] {
     const k = c.contract;
     const before = k.obedience;
     k.obedience = driftObedience(before, relationshipOf(c));
+    // Stubborn: Obedience moves half as fast, as their relationship does.
+    if (k.obedience !== before && traitValueOf(c, 'relationshipLoss')) k.obedience = before + scaleByTraits(c, 'relationshipLoss', k.obedience - before);
     if (before >= work !== k.obedience >= work) {
       out.push(note(state, k.obedience >= work
         ? `${c.name}'s Obedience rose to ${Math.floor(k.obedience)}: obedient enough for Odd Jobs and the Marketplace again.`
@@ -696,9 +740,12 @@ export function lodgingCost(state: GameState, night: 'road' | 'city' = 'road', a
   return cityBoarders(state, night, away).reduce((s, c) => s + lodgingPrice(lodgingOf(state, c)), 0);
 }
 
+/** A day's food for one member: their quality's price (a Glutton's costs double). */
+export const memberFoodCost = (state: GameState, c: Character) => Math.round(GUILD.food[foodOf(state, c)].pricePerPerson * traitMult(c, 'foodCost'));
+
 /** A day's food for everyone the party feeds, each at their own quality. */
 export function foodCost(state: GameState): number {
-  return boarders(state).reduce((s, c) => s + GUILD.food[foodOf(state, c)].pricePerPerson, 0);
+  return boarders(state).reduce((s, c) => s + memberFoodCost(state, c), 0);
 }
 
 /** Food and lodging for one day and night. */
@@ -786,9 +833,31 @@ export function buyDrinks(state: GameState, inn: InnTier): string | null {
   if (state.gold < cost) return `Not enough gold (${cost} needed).`;
   state.gold -= cost;
   state.drinksDay = state.day;
-  for (const c of who) changeMorale(c, GUILD.inns[inn].drinksMorale);
-  note(state, `A round of drinks at a ${GUILD.inns[inn].name.toLowerCase()} (${cost} gold): Morale +${GUILD.inns[inn].drinksMorale} for ${who.map((c) => c.name).join(', ')}.`);
+  const base = GUILD.inns[inn].drinksMorale;
+  const extra: string[] = [];
+  for (const c of who) {
+    // A Heavy Drinker gets more out of it, and a Life of the Party lifts everyone else at the table.
+    const lift = who.filter((o) => o !== c && traitValueOf(o, 'partyDrinks'));
+    const morale = scaleByTraits(c, 'drinksMorale', base) + lift.reduce((s, o) => s + traitValueOf(o, 'partyDrinks')!.value, 0);
+    for (const o of lift) revealAll(o, traitsWith(o, 'partyDrinks'));
+    changeMorale(c, morale);
+    if (morale !== base) extra.push(`${c.name} +${morale}`);
+  }
+  note(state, `A round of drinks at a ${GUILD.inns[inn].name.toLowerCase()} (${cost} gold): Morale +${base} for ${who.map((c) => c.name).join(', ')}${extra.length ? ` (${extra.join(', ')})` : ''}.`);
   return null;
+}
+
+/** Heavy Drinkers back from today's quest who end the day without a round of drinks lose Morale. Returns the messages. */
+function missedDrinks(state: GameState): string[] {
+  const out: string[] = [];
+  for (const c of drinkers(state)) {
+    const t = traitValueOf(c, 'skippedDrinksMorale');
+    if (!t) continue;
+    const d = moraleChange(c, t.value);
+    revealTrait(c, t.id);
+    out.push(`${c.name} wanted a drink after the quest: Morale ${d}.`);
+  }
+  return out;
 }
 
 /** A round for the members back from today's quest: drinksPerPerson each. */
@@ -818,10 +887,21 @@ function runSchedule(state: GameState, away: string[]): string[] {
     }
     if (!act) continue;
     if (act === 'training') {
-      const levels = grantXp(c, gainFor(state, trainingXp(c.level)));
+      const levels = grantXp(c, traitXp(c, gainFor(state, trainingXp(c.level))));
       if (levels > 0) out.push(`${c.name} reached level ${c.level} through training! +${levels} skill point${levels > 1 ? 's' : ''}.`);
-    } else if (act === 'oddJobs') state.gold += incomeFor(state, oddJobsGold(c.level));
-    else if (act === 'dayOff') changeMorale(c, S.dayOffMorale);
+    } else if (act === 'oddJobs') state.gold += incomeFor(state, Math.round(scaleByTraits(c, 'oddJobs', oddJobsGold(c.level))));
+    else if (act === 'dayOff') {
+      // Restless: a Day Off does less for them.
+      const t = traitValueOf(c, 'dayOffMorale');
+      changeMorale(c, t?.value ?? S.dayOffMorale);
+      if (t && t.value !== S.dayOffMorale) revealTrait(c, t.id);
+    }
+    // Restless: a day's work lifts them.
+    const work = act === 'training' || act === 'oddJobs' || act === 'marketplace' ? traitValueOf(c, 'workMorale') : null;
+    if (work) {
+      changeMorale(c, work.value);
+      revealTrait(c, work.id);
+    }
     (done[act] ??= []).push(c.name);
   }
   const parts = Object.entries(done).map(([a, names]) => `${ACTIVITY_INFO[a as keyof typeof ACTIVITY_INFO].name}: ${names.join(', ')}`);
@@ -982,10 +1062,10 @@ export function dayIncome(state: GameState): {
   const doing = (a: string) => home.filter((c) => activityOf(state, c) === a);
   const jobs = doing('oddJobs');
   const sellers = doing('marketplace');
-  const sold = state.marketplace.slice(0, salesPerDay(sellers.length));
+  const sales = stallSales(state, sellers);
   return {
-    oddJobs: { names: jobs.map((c) => c.name), gold: jobs.reduce((s, c) => s + incomeFor(state, oddJobsGold(c.level)), 0) },
-    marketplace: { names: sellers.map((c) => c.name), items: sold.length, gold: incomeFor(state, sold.reduce((s, i) => s + itemValue(i), 0)) },
+    oddJobs: { names: jobs.map((c) => c.name), gold: jobs.reduce((s, c) => s + incomeFor(state, Math.round(oddJobsGold(c.level) * traitMult(c, 'oddJobs'))), 0) },
+    marketplace: { names: sellers.map((c) => c.name), items: sales.reduce((n, x) => n + x.items.length, 0), gold: incomeFor(state, sales.reduce((g, x) => g + x.value, 0)) },
   };
 }
 
@@ -1059,6 +1139,7 @@ export function advanceDays(state: GameState, days: number, rng: Rng): string[] 
 export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 'road', away?: string[]): string[] {
   const out: string[] = [];
   const say = (t: string) => out.push(note(state, t));
+  for (const t of missedDrinks(state)) say(t);
   for (const t of runSchedule(state, away ?? [])) say(t);
   state.day += 1;
   state.hour = DAWN;
@@ -1072,11 +1153,21 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
     for (const c of state.party) if (isHoused(c)) changeRelationship(c, -5);
   } else {
     state.gold -= owing;
-    // Everyone the party feeds compares the day's food with what they expect: Morale up or down.
+    // A Glutton's appetite shows in the food bill.
+    for (const c of boarders(state)) revealAll(c, traitsWith(c, 'foodCost'));
+    // Everyone the party feeds compares the day's food with what they expect: Morale up or down. On the road, a Camp
+    // Cook in the camp makes it count a step better.
+    const road = new Set(roadMembers(state, night, away).map((c) => c.id));
+    const cooks = state.party.filter((c) => road.has(c.id) && traitValueOf(c, 'roadFood'));
+    const better = Math.max(0, ...cooks.map((c) => traitValueOf(c, 'roadFood')!.value));
     const meals: string[] = [];
     for (const c of state.party) {
       if (!isHoused(c)) continue;
-      const d = moraleChange(c, foodMorale(c, foodOf(state, c)));
+      const tier = foodOf(state, c);
+      const bonus = road.has(c.id) ? better : 0;
+      const d = moraleChange(c, foodMorale(c, tier, bonus));
+      revealIfMatters(c, ['ascetic', 'highborn', 'glutton'], (x) => foodMorale(x, tier, bonus));
+      if (bonus && foodMorale(c, tier, bonus) !== foodMorale(c, tier)) for (const k of cooks) revealAll(k, traitsWith(k, 'roadFood'));
       if (d) meals.push(`${c.name} ${d > 0 ? '+' : ''}${d} (expects ${FOOD_EXPECT_TEXT[expectedQuality(c)]})`);
     }
     if (meals.length) say(`Food. Morale: ${meals.join(', ')}.`);
@@ -1086,11 +1177,13 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       for (const c of cityBoarders(state, night, away)) {
         const where = lodgingOf(state, c);
         const d = moraleChange(c, lodgingMorale(c, where));
+        revealIfMatters(c, ['ascetic', 'highborn'], (x) => lodgingMorale(x, where));
         if (d) moods.push(`${c.name} ${d > 0 ? '+' : ''}${d} (${where === 'stables' ? 'slept in the stables' : `at ${lodgingName(where)}`}; expects ${QUALITY_TEXT[expectedQuality(c)]})`);
       }
       if (moods.length) say(`The night. Morale: ${moods.join(', ')}.`);
     }
   }
+  for (const t of nightTraits(state, night, away)) say(t);
 
   // Low Morale sours contract members and slaves a little more every day; at 0 Morale, members leave.
   const sour: string[] = [];
@@ -1121,7 +1214,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
         earn(c, due);
         paid += due;
       } else {
-        setRelationship(c, relationshipOf(c) + GUILD.contract.relationshipUnpaid);
+        shiftRelationship(c, GUILD.contract.relationshipUnpaid);
         say(`You couldn't pay ${c.name} (${due} gold).`);
         if (relationshipOf(c) <= 0) {
           const lost = quit(state, c);
@@ -1178,6 +1271,61 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   out.push(...marketDay(state, rng));
   // A sponsor whose minimum renown the party has fallen below withdraws.
   for (const t of sponsorWithdrawal(state)) say(t);
+  for (const t of takeReveals()) say(t);
+  return out;
+}
+
+/** Members who spend tonight on the road: the journey's members (`away`), or with no list the whole party. */
+function roadMembers(state: GameState, night: 'road' | 'city', away?: string[]): Character[] {
+  if (night !== 'road') return [];
+  return away ? state.party.filter((c) => away.includes(c.id)) : state.party;
+}
+
+/**
+ * What a night does through traits: Wanderlust (Morale on the road, and restlessness after cityNights in a row in the
+ * city) and a Grumbler below their Morale line souring everyone who lodges with them (the same inn quality, residence
+ * or stables; on the road, the whole camp). Counts each member's nights in a row in the city. Returns the messages.
+ */
+function nightTraits(state: GameState, night: 'road' | 'city', away?: string[]): string[] {
+  const out: string[] = [];
+  const road = roadMembers(state, night, away);
+  const city = state.party.filter((c) => !road.includes(c));
+  // Who sleeps together: the road camp, and in the city everyone lodging at the same kind of place.
+  const groups = new Map<string, Character[]>();
+  if (road.length) groups.set('road', road);
+  for (const c of city) {
+    const where = isHoused(c) ? lodgingOf(state, c) : 'own';
+    if (!groups.has(where)) groups.set(where, []);
+    groups.get(where)!.push(c);
+  }
+  for (const group of groups.values()) {
+    for (const g of group) {
+      const t = traitValueOf(g, 'grumbleMorale');
+      if (!t || moraleOf(g) >= (TRAITS[t.id].grumbleBelow ?? 0)) continue;
+      const others = group.filter((o) => o !== g);
+      if (!others.length) continue;
+      for (const o of others) moraleChange(o, t.value);
+      revealTrait(g, t.id);
+      out.push(`${g.name} grumbled all night: ${others.map((o) => o.name).join(', ')} Morale ${t.value}.`);
+    }
+  }
+  for (const c of road) {
+    delete c.cityNights;
+    const t = traitValueOf(c, 'roadMorale');
+    if (!t) continue;
+    const d = moraleChange(c, t.value);
+    revealTrait(c, t.id);
+    if (d) out.push(`${c.name} loves life on the road: Morale +${d}.`);
+  }
+  for (const c of city) {
+    const t = traitValueOf(c, 'cityMorale');
+    if (!t) continue;
+    c.cityNights = (c.cityNights ?? 0) + 1;
+    if (c.cityNights <= (TRAITS[t.id].cityNights ?? 0)) continue;
+    const d = moraleChange(c, t.value);
+    revealTrait(c, t.id);
+    out.push(`${c.name} is itching to set out again (${c.cityNights} nights in the city): Morale ${d}.`);
+  }
   return out;
 }
 

@@ -6,7 +6,7 @@ import {
 import { STAT_CONFIG, visibleStatKeys } from '../data/stats';
 import {
   FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES, STAT_INFO, TALENT_GRADES, type Character, type Look, type SkillDef, type SkillTab, type StatKey,
-  type CampaignSettings,
+  type CampaignSettings, type TraitId,
 } from '../data/types';
 import { HAIR_COLORS as HAIR_HEX, SKIN_TONES as SKIN_HEX } from '../art/unitArt';
 import { bodyBonus, bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, learnedUpgrade, levelStats, passiveSlots, pointsUsed, rankOf, rankedSkill, skillPoints, unmetNeeds } from '../game/character';
@@ -18,9 +18,11 @@ import { PARTY_NAME_MAX_LENGTH } from '../game/save';
 import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
 import { debugMode } from '../game/debug';
-import { commissionRecruit, nextStepCost, scoutCost, scoutDays, scoutFloor, scoutSteps, startingTalents } from '../game/scouting';
+import { commissionRecruit, nextStepCost, scoutCost, scoutDays, scoutFloor, scoutSteps, startingTalents, traitsCost } from '../game/scouting';
+import { MAX_TRAITS, TRAITS, TRAIT_GROUPS, TRAIT_KIND_NAMES, TRAIT_RARITY_NAMES } from '../data/traits';
+import { PICKABLE_TRAITS, pickedTraits, rollTraits, traitPickBlock } from '../game/traits';
 import { markDirty, requireState, session } from '../game/session';
-import { COLORS, ScrollList, Tooltip, addGlow, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
+import { COLORS, ScrollList, Tooltip, addGlow, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, traitKindColor, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
 import { skillShape, type ReachContext } from '../game/reach';
 import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
@@ -32,7 +34,7 @@ interface CreatorData {
    * scout: design a custom recruit for the guild to find (Adventurer Guild, Guild Master).
    */
   mode: 'main' | 'edit' | 'demo' | 'demoEdit' | 'scout';
-  /** edit: which screen (Customize or Skills); there are no page tabs then. */
+  /** edit: which screen (Customize or Skills); there are no page tabs then. (Traits can't be changed in the campaign.) */
   page?: Page;
   characterId?: string;
   /** main: the new campaign's difficulty (picked on the Campaign screen). */
@@ -42,13 +44,13 @@ interface CreatorData {
 /** "x0.8" style multiplier label. */
 const mult = (m: number) => `x${Number(m.toFixed(2))}`;
 
-type Page = 'customize' | 'skills';
-const PAGES: Page[] = ['customize', 'skills'];
-const PAGE_NAMES: Record<Page, string> = { customize: 'Customize', skills: 'Skills' };
+type Page = 'customize' | 'traits' | 'skills';
+const PAGE_NAMES: Record<Page, string> = { customize: 'Customize', traits: 'Traits', skills: 'Skills' };
 
 /**
- * Create the main character (name, look, party name, starting weapon) or change a member's loadout, on two pages:
- * Customize (name, look, stats and talent) and Skills (weapon skills, skill trees, the Body tab).
+ * Create the main character (name, look, party name, starting weapon) or change a member's loadout, on up to three
+ * pages: Customize (name, look, stats and talent), Traits (picked when the character is made) and Skills (weapon
+ * skills, skill trees, the Body tab).
  */
 export class CharacterCreatorScene extends Phaser.Scene {
   private mode: CreatorData['mode'] = 'main';
@@ -93,8 +95,10 @@ export class CharacterCreatorScene extends Phaser.Scene {
       this.draft = createCharacter(randomName(look.sex, Math.random), PALETTE[Math.floor(Math.random() * PALETTE.length)], weapons[n % weapons.length], look, rollTalents(Math.random));
       // Quick Battle recruits come at the camp's chosen level (with its skill points).
       if (this.mode === 'demo') fitToLevel(this.draft, requireDemo().level);
-      // A custom recruit starts with every talent at the lowest grade the guild will look for (D).
+      // A custom recruit starts with every talent at the lowest grade the guild will look for (D), and no traits (good
+      // ones cost renown); anyone else starts with rolled traits, like their random name and look.
       if (this.mode === 'scout') this.draft.talents = startingTalents();
+      else this.draft.traits = rollTraits(this.draft.level, Math.random);
       this.partyName = randomPartyName(Math.random);
     }
   }
@@ -105,6 +109,16 @@ export class CharacterCreatorScene extends Phaser.Scene {
    */
   private get canReroll(): boolean {
     return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit' || this.mode === 'scout' || (this.mode === 'edit' && debugMode());
+  }
+
+  /** Traits are picked when a character is made (and in Quick Battle); in the campaign they're what they are. */
+  private get canPickTraits(): boolean {
+    return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit' || this.mode === 'scout';
+  }
+
+  /** The page tabs (none in the campaign's Customize / Skills). */
+  private get pages(): Page[] {
+    return this.canPickTraits ? ['customize', 'traits', 'skills'] : ['customize', 'skills'];
   }
 
   /** The lowest grade a talent can be set to: F, or for a custom recruit the guild's floor (D). */
@@ -291,8 +305,9 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const title = this.mode === 'main' ? 'Your Character' : this.mode === 'demo' ? 'New Adventurer' : this.mode === 'scout' ? 'Custom Recruit' : this.fixedPage ? `${PAGE_NAMES[this.fixedPage]}: ${who}` : `Loadout: ${who}`;
     L.add(text(this, 24, 14, title, { fontSize: '28px', color: COLORS.gold }));
     const free = freePoints(d);
-    if (!this.fixedPage) PAGES.forEach((pg, i) => {
-      L.add(button(this, 724 + i * 108, 14, 104, 34, pg === 'skills' && free > 0 ? `Skills (${free})` : PAGE_NAMES[pg], () => {
+    const pages = this.pages;
+    if (!this.fixedPage) pages.forEach((pg, i) => {
+      L.add(button(this, 936 - (pages.length - i) * 108 + 4, 14, 104, 34, pg === 'skills' && free > 0 ? `Skills (${free})` : PAGE_NAMES[pg], () => {
         this.page = pg;
         this.render();
       }, { selected: this.page === pg, fontSize: 15 }));
@@ -301,6 +316,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (this.partyInput) this.partyInput.style.display = this.page === 'customize' ? '' : 'none';
 
     if (this.page === 'customize') this.customizePage(L);
+    else if (this.page === 'traits') this.traitsPage(L);
     else this.skillsPage(L);
 
     // ---- Bottom buttons -------------------------------------------------------------
@@ -322,6 +338,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(figure(this, 475, 300, 200, d.appearance, figureKit(d)));
     L.add(text(this, 342, 74, d.name.trim() || '(no name)', { fontSize: '16px', wordWrap: { width: 266 } }));
     L.add(text(this, 342, 96, `Level ${d.level}${this.mode === 'edit' ? ` · ${d.xp}/${xpToNext(d.level)} XP` : ''}`, { color: COLORS.dim, fontSize: '12px' }));
+    this.traitLine(L, 342, 116);
     // A new character picks a Crude starting weapon and armor; after that, gear is changed in Manage Party > Equipment.
     if (this.mode !== 'edit') {
       this.weaponPicker(L, 330, 324);
@@ -332,6 +349,16 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const bottom = this.mode === 'main' ? 470 : 548;
     this.statsPanel(L, 636, 66, 300, bottom - 66, true);
     if (this.mode === 'main') L.add(text(this, 636, 478, 'Party Name (as registered at the guild)', { color: COLORS.dim, fontSize: '13px' }));
+  }
+
+  /** The character's traits, one to a line down the preview's left edge (each with its description on hover). */
+  private traitLine(L: Phaser.GameObjects.Container, x: number, y: number): void {
+    const ids = this.draft.traits ?? [];
+    ids.forEach((id, i) => {
+      const t = TRAITS[id];
+      L.add(this.tip(text(this, x, y + i * 16, t.name, { fontSize: '12px', color: traitKindColor(t.kind) }), () => `${t.name}\n${t.description}`));
+    });
+    if (!ids.length) L.add(text(this, x, y, 'No Traits', { fontSize: '12px', color: COLORS.dim }));
   }
 
   /** Starting weapon buttons (new characters only): a Crude weapon of the chosen type. */
@@ -373,7 +400,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const cost = scoutCost(d);
       const short = cost > (session.state?.renown ?? 0);
       L.add(this.tip(text(this, x + 12, top + 3, `Cost: ${cost} Renown · Found in ${scoutDays(cost)} Day${scoutDays(cost) === 1 ? '' : 's'} ⓘ`, { fontSize: '13px', color: short ? COLORS.bad : COLORS.gold }),
-        () => `Every talent starts at ${scoutFloor()}. Each step up costs more than the last: the 1st 1 renown, the 2nd 4, the 3rd 9, the 4th 16, and so on.\nThe search takes a day for every ${GUILD.scouting.renownPerDay} renown.\nYou have ${Math.floor(session.state?.renown ?? 0)} renown.`));
+        () => `Every talent starts at ${scoutFloor()}. Each step up costs more than the last: the 1st 1 renown, the 2nd 4, the 3rd 9, the 4th 16, and so on.\nGood traits cost renown too (${traitsCost(d)} for those picked now): see the Traits page.\nThe search takes a day for every ${GUILD.scouting.renownPerDay} renown.\nYou have ${Math.floor(session.state?.renown ?? 0)} renown.`));
       top += 32;
     } else if (withTalent && this.canReroll) {
       L.add(button(this, x + 12, top, 110, 24, 'Reroll Talent', () => this.reroll(), {
@@ -400,6 +427,106 @@ export class CharacterCreatorScene extends Phaser.Scene {
       if (pct !== null) L.add(text(this, x + 226, ry + 2, `(${pct}%)`, { fontSize: '12px', color: COLORS.dim }));
     });
     if (pen) L.add(text(this, x + 16, top + keys.length * rowH + 4, pen, { fontSize: '13px', lineSpacing: 2 }));
+  }
+
+  // ---- Traits page: pick up to MAX_TRAITS, grouped as in TRAIT_GROUPS ------------------------------------------
+
+  /** What picking a trait means, for its tooltip: kind and rarity, what it does, what it clashes with, its cost. */
+  private traitInfo(id: TraitId, block: string | null): string {
+    const t = TRAITS[id];
+    const lines = [`${t.name} (${TRAIT_KIND_NAMES[t.kind]}, ${TRAIT_RARITY_NAMES[t.rarity!]})`, t.description];
+    const clashes = PICKABLE_TRAITS.filter((o) => o !== id && (t.clashes?.includes(o) || TRAITS[o].clashes?.includes(id)));
+    if (clashes.length) lines.push(`Doesn't go with ${clashes.map((o) => TRAITS[o].name).join(', ')}.`);
+    if (this.mode === 'scout') {
+      lines.push(t.kind === 'good' ? `The guild asks ${GUILD.scouting.traitRenown[t.rarity!]} renown more for it.` : 'Free: only good traits cost renown.');
+    }
+    if (block && !(this.draft.traits ?? []).includes(id)) lines.push(`\n${block}`);
+    return lines.join('\n');
+  }
+
+  /** Add the trait, or take it away if they have it (with a toast for why it can't be added). */
+  private toggleTrait(id: TraitId): void {
+    const d = this.draft;
+    const list = d.traits ?? [];
+    if (list.includes(id)) d.traits = list.filter((t) => t !== id);
+    else {
+      const block = traitPickBlock(list, id, d.level);
+      if (block) return toast(this, block, COLORS.bad);
+      d.traits = [...list, id];
+    }
+    this.render();
+  }
+
+  private traitsPage(L: Phaser.GameObjects.Container): void {
+    const d = this.draft;
+    const list = d.traits ?? [];
+    const n = pickedTraits(list).length;
+    const head = text(this, 24, 66, `Traits ${n}/${MAX_TRAITS}`, { fontSize: '18px', color: COLORS.gold });
+    L.add(head);
+    L.add(text(this, 24 + head.width + 10, 70, '· pick up to three, or none', { fontSize: '13px', color: COLORS.dim }));
+    L.add(button(this, 412, 64, 100, 26, 'Roll Traits', () => {
+      d.traits = rollTraits(d.level, Math.random);
+      this.render();
+    }, { fontSize: 13, ...this.hoverTip(() => 'Roll 1 to 3 traits, the way a new adventurer gets theirs.') }));
+    L.add(button(this, 520, 64, 100, 26, 'Clear', () => {
+      d.traits = [];
+      this.render();
+    }, { fontSize: 13, enabled: n > 0 }));
+
+    // Left: every trait as a toggle, by group; a stripe at the left shows its kind.
+    const cols = 4;
+    const bw = 146;
+    const bh = 26;
+    let y = 100;
+    for (const g of TRAIT_GROUPS) {
+      const ids = PICKABLE_TRAITS.filter((t) => TRAITS[t].group === g.id);
+      if (!ids.length) continue;
+      L.add(text(this, 24, y, g.name, { fontSize: '13px', color: COLORS.dim }));
+      y += 20;
+      ids.forEach((id, i) => {
+        const t = TRAITS[id];
+        const has = list.includes(id);
+        const block = has ? null : traitPickBlock(list, id, d.level);
+        const b = button(this, 24 + (i % cols) * (bw + 4), y + Math.floor(i / cols) * (bh + 4), bw, bh, t.name, () => this.toggleTrait(id), {
+          selected: has, enabled: has || !block, fontSize: 13, ...this.hoverTip(() => this.traitInfo(id, block)),
+        });
+        b.add(this.add.rectangle(4, 5, 3, bh - 10, hex(traitKindColor(t.kind))).setOrigin(0).setAlpha(has || !block ? 1 : 0.4));
+        L.add(b);
+      });
+      y += Math.ceil(ids.length / cols) * (bh + 4) + 8;
+    }
+    L.add(text(this, 24, y, '▌Good  ', { fontSize: '12px', color: COLORS.good }));
+    L.add(text(this, 84, y, '▌Mixed  ', { fontSize: '12px', color: COLORS.gold }));
+    L.add(text(this, 150, y, '▌Bad', { fontSize: '12px', color: COLORS.bad }));
+
+    // Right: what the chosen traits do.
+    const X = 636;
+    const W = 300;
+    L.add(panel(this, X, 66, W, 482));
+    L.add(text(this, X + 12, 74, 'Chosen Traits', { fontSize: '15px', color: COLORS.dim }));
+    let ty = 100;
+    const entry = (name: string, color: string, sub: string, desc: string) => {
+      L.add(text(this, X + 12, ty, name, { fontSize: '15px', color }));
+      L.add(text(this, X + W - 12, ty + 2, sub, { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
+      const body = text(this, X + 12, ty + 20, desc, { fontSize: '12px', wordWrap: { width: W - 24 }, lineSpacing: 2 });
+      L.add(body);
+      ty += 26 + body.height;
+    };
+    for (const id of list) {
+      const t = TRAITS[id];
+      const cost = this.mode === 'scout' && t.kind === 'good' ? ` · ${GUILD.scouting.traitRenown[t.rarity!]} Renown` : '';
+      entry(t.name, traitKindColor(t.kind), `${TRAIT_KIND_NAMES[t.kind]}${t.rarity ? `, ${TRAIT_RARITY_NAMES[t.rarity]}` : ''}${cost}`, t.description);
+    }
+    if (!n) {
+      const none = text(this, X + 12, ty, 'None yet. Most traits help in one way and cost in another; good ones only help, bad ones only hurt.', { fontSize: '12px', color: COLORS.dim, wordWrap: { width: W - 24 } });
+      L.add(none);
+      ty += none.height + 12;
+    }
+    // Your own character is always the Protagonist too (it doesn't count toward the three).
+    if (this.mode === 'main') entry(TRAITS.protagonist.name, traitKindColor('good'), 'Always', TRAITS.protagonist.description);
+    if (this.mode === 'scout') {
+      L.add(text(this, X + 12, 520, `Good Traits: ${traitsCost(d)} Renown`, { fontSize: '13px', color: COLORS.gold }));
+    }
   }
 
   // ---- Skills page: the weapon's skills, the skill boards, passives and Body ----------------------------------
@@ -755,11 +882,17 @@ export class CharacterCreatorScene extends Phaser.Scene {
       d.appearance.color = color;
       this.render();
     }));
+    // Random: a new look; for a character being made, a new name and traits too.
     L.add(button(this, 236, 66, 78, 22, 'Random', () => {
       d.appearance.look = randomLook(Math.random, look.sex);
       d.appearance.color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+      if (this.canPickTraits) {
+        d.name = randomName(d.appearance.look.sex, Math.random);
+        this.nameInput.value = d.name;
+        d.traits = rollTraits(d.level, Math.random);
+      }
       this.render();
-    }, { fontSize: 12 }));
+    }, { fontSize: 12, ...this.hoverTip(() => this.canPickTraits ? 'A random name, look and traits.' : 'A random look.') }));
 
   }
 

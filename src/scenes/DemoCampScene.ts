@@ -4,7 +4,7 @@ import { SKILLS } from '../data/content';
 import type { Character } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
 import { DEMO_LEVELS, DEMO_PARTY_SIZE, MOB_MULTIPLIER, autoMultiplier, newDemo, partyChanged, requireDemo, setDemoLevel } from '../game/demo';
-import { COLORS, hex, HEIGHT, WIDTH, button, circle, confirmDialog, figure, fittedList, panel, talentTag, text, setupCamera, clearScene } from '../ui/widgets';
+import { COLORS, hex, HEIGHT, WIDTH, button, circle, confirmDialog, figure, fittedList, panel, talentTag, text, traitTag, setupCamera, clearScene } from '../ui/widgets';
 import { figureKit, weaponName, weaponOf } from '../game/gear';
 
 /** Quick Battle (demo) camp: recruit, customize and dismiss up to 4 Adventurers, pick their level, then fight. */
@@ -124,6 +124,7 @@ export class DemoCampScene extends Phaser.Scene {
     text(this, x + 76, y + 18, c.name, { fontSize: '18px', wordWrap: { width: 134 } });
     text(this, x + 76, y + 44, `Lv ${c.level} Adventurer`, { color: COLORS.dim, fontSize: '14px' });
     talentTag(this, x + 76, y + 62, c, { fontSize: 12, detail: false });
+    traitTag(this, x + 14, y + 86, c, { maxWidth: 188 });
 
 
     const lines = [

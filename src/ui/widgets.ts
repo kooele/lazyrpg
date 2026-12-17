@@ -7,6 +7,8 @@ import { LIVE_GRAPHICS, STARTUP_GRAPHICS, uiScaleFor } from '../game/settings';
 import { backdropUrl, paintPaper } from './parchment';
 import { BODY_FONT, BODY_FONT_SCALE, PALETTES, TITLE_FONT, TITLE_FONT_FROM, shade, type Palette, type ThemeId } from './theme';
 import { overallTalent, overallTalentLabel, talentOf, talentStats } from '../game/talent';
+import { TRAITS, type TraitKind } from '../data/traits';
+import { hiddenTraitCount, knownTraits } from '../game/traits';
 
 export const WIDTH = 960;
 export const HEIGHT = 640;
@@ -1203,6 +1205,56 @@ export function monsterFigure(scene: Phaser.Scene, x: number, feetY: number, hei
  * "Talent B  HP A · P.Atk C · ..." with each grade in its color. (x, y) is the top-left.
  * detail: false = only the overall grade. overall: false = only the per-stat grades. sep: between stats.
  */
+/** A trait's kind as a color: good green, mixed gold, bad red. */
+export const traitKindColor = (k: TraitKind) => (k === 'good' ? COLORS.good : k === 'bad' ? COLORS.bad : COLORS.gold);
+
+/** Tooltip for a trait the party hasn't found out yet. */
+export const HIDDEN_TRAIT_TIP = 'Hidden Trait\nYou find out what it is the first time it takes effect.';
+
+/**
+ * An adventurer's traits in a row: those the party knows by name (colored by kind), a "?" for each one still hidden.
+ * With `tip`, hovering one shows what it does. With `maxWidth`, what doesn't fit is folded into "+N".
+ */
+export function traitTag(
+  scene: Phaser.Scene, x: number, y: number, c: Pick<Character, 'traits' | 'hiddenTraits'>,
+  opts: { fontSize?: number; label?: string; maxWidth?: number; tip?: Tooltip } = {},
+): Phaser.GameObjects.Container {
+  const size = opts.fontSize ?? 12;
+  const box = scene.add.container(x, y);
+  let cx = 0;
+  const put = (s: string, color: string, info?: string) => {
+    const t = text(scene, cx, 0, s, { fontSize: `${size}px`, color });
+    box.add(t);
+    const tip = opts.tip;
+    if (info && tip) {
+      t.setInteractive();
+      t.on('pointerover', () => tip.show(info));
+      t.on('pointerout', () => tip.hide());
+    }
+    cx += t.width + Math.round(size * 0.6);
+    return t;
+  };
+  if (opts.label) put(opts.label, COLORS.dim);
+  const items = [
+    ...knownTraits(c).map((id) => ({ s: TRAITS[id].name, color: traitKindColor(TRAITS[id].kind), info: `${TRAITS[id].name}\n${TRAITS[id].description}` })),
+    ...Array.from({ length: hiddenTraitCount(c) }, () => ({ s: '?', color: COLORS.purple, info: HIDDEN_TRAIT_TIP })),
+  ];
+  if (!items.length) put('No Traits', COLORS.dim);
+  for (const [i, it] of items.entries()) {
+    const t = put(it.s, it.color, it.info);
+    // Out of room: this one and the rest become "+N" (their names in its tooltip).
+    if (opts.maxWidth !== undefined && cx > opts.maxWidth && i > 0) {
+      cx = t.x;
+      t.destroy();
+      const rest = items.slice(i);
+      put(`+${rest.length}`, COLORS.dim, rest.map((r) => r.info.split('\n')[0]).join('\n'));
+      break;
+    }
+  }
+  box.setSize(cx, size + 4);
+  return box;
+}
+
 export function talentTag(
   scene: Phaser.Scene, x: number, y: number, c: Pick<Character, 'talents'>, opts: { fontSize?: number; detail?: boolean; overall?: boolean; sep?: string } = {},
 ): Phaser.GameObjects.Container {

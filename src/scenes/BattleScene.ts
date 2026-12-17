@@ -19,6 +19,8 @@ import { applyFoeTraits, collectNeeded, itemsName, objectiveMet, objectiveOf, re
 import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import { resolveShowmatch, rivalOf, showmatchFighters } from '../game/showmatch';
+import { revealText } from '../game/traits';
+import { TRAITS } from '../data/traits';
 import {
   COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
   type StatCell,
@@ -383,7 +385,8 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onBarDragEnd(p));
 
     this.addLog(opening);
-    void this.startPlayerPhase();
+    // Hidden traits in effect from the start (Hulking, Slow Burner...) show with the first turn.
+    void this.startPlayerPhase(this.battle.takeOpening());
   }
 
   // ---- helpers ----------------------------------------------------------------------
@@ -2391,6 +2394,14 @@ export class BattleScene extends Phaser.Scene {
 
   private showEvent(e: BattleEvent, summary: string[], index: number): void {
     if (e.type === 'move' || e.type === 'overwatch' || e.type === 'escape' || e.type === 'surrender') return;
+    if (e.type === 'trait') {
+      // A hidden trait shows itself: its own line in the log, with what it does.
+      const t = this.battle.unit(e.target);
+      if (!this.seen(t)) return;
+      this.floatText(t, TRAITS[e.trait].name, '#c18cff', index * 120);
+      this.addLog(revealText(t.character, e.trait));
+      return;
+    }
     if (e.type === 'zone') {
       summary.push(`${e.tiles.length}-tile ${e.name} placed`);
       this.drawOverlay();
@@ -2573,12 +2584,20 @@ export class BattleScene extends Phaser.Scene {
       win = outcome === 'victory';
       const conditions = this.battle.units.filter((u) => u.team === 'player')
         .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
+      // The rival fought with copies of its members: what the party found out about them stays known.
+      const rival = rivalOf(requireState(), this.showmatch);
+      for (const u of this.battle.units.filter((x) => x.team === 'enemy')) {
+        const m = rival?.members.find((x) => x.character.id === u.character.id);
+        if (!m) continue;
+        if (u.character.hiddenTraits?.length) m.character.hiddenTraits = [...u.character.hiddenTraits];
+        else delete m.character.hiddenTraits;
+      }
       lines = resolveShowmatch(requireState(), this.showmatch, win, conditions, this.battle.round);
       markDirty();
       title = win ? 'Showmatch Won!' : 'Showmatch Lost';
     } else {
       const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
       const enemies = this.battle.units.filter((u) => u.team === 'enemy');
       const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
       // Killed: fell in battle (not fled, not surrendered). They leave loot once the enemy is driven off.

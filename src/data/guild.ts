@@ -1,6 +1,7 @@
 // Loads src/data/guild.json (management and simulation numbers) and checks every field.
 import raw from './guild.json';
 import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, TALENT_GRADES, type QuestType, type Rank, type Talent } from './types';
+import { TRAIT_RARITIES, type TraitRarity } from './traits';
 
 export interface QuestTier {
   /** Enemy level range. */
@@ -181,7 +182,7 @@ export interface GuildConfig {
   /** Showmatches against rival parties (see guild.json showmatch). */
   showmatch: { minRank: Rank; betShare: number; placesApart: number; cooldownDays: number; injuryShare: number; mapWidth: number; mapHeight: number; fighters: number };
   /** Custom recruits (see guild.json scouting). */
-  scouting: { startGrade: Talent; renownPerDay: number; greed: number; relationship: number };
+  scouting: { startGrade: Talent; renownPerDay: number; traitRenown: Record<TraitRarity, number>; greed: number; relationship: number };
   /** The Hunter's Guild's special quests (see guild.json huntersGuild). */
   huntersGuild: { offers: number; startOffers: number; newEveryDays: number; staysDays: number; claimRenownShare: number; weights: Record<QuestType, number> };
   /** Sponsors (see guild.json sponsors). */
@@ -698,6 +699,12 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       return {
         startGrade: sc.startGrade as Talent,
         renownPerDay: num(sc.renownPerDay, 'scouting.renownPerDay', 1),
+        traitRenown: (() => {
+          const t = obj(sc.traitRenown, 'scouting.traitRenown');
+          const out = {} as Record<TraitRarity, number>;
+          for (const r of TRAIT_RARITIES) out[r] = Math.round(num(t[r], `scouting.traitRenown.${r}`, 0, 100000));
+          return out;
+        })(),
         greed: num(sc.greed, 'scouting.greed', 0.1, 5),
         relationship: num(sc.relationship, 'scouting.relationship', 0, 100),
       };

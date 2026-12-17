@@ -7,6 +7,7 @@ import { deriveStats } from '../game/character';
 import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, weaponOf } from '../game/gear';
 import { equipBlock, equipItem, equipOwn, itemName, keepsOwnGear, itemValue, sortedInventory, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
+import { noteReveals } from '../game/city';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, swiped, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 
@@ -238,7 +239,7 @@ export class EquipmentScene extends Phaser.Scene {
         if (typeof r === 'string') return toast(this, r, COLORS.bad);
         markDirty();
         this.tip.hide();
-        toast(this, `${c.name} +${r.xp} XP${r.levels ? `: Level ${c.level}!` : ''}`, COLORS.good);
+        toast(this, [`${c.name} +${r.xp} XP${r.levels ? `: Level ${c.level}!` : ''}`, ...noteReveals(requireState())].join('\n'), COLORS.good);
         this.render();
       };
       const hint = () => this.tip.show(`${tip}\n\nOn ${c.name}: Lv ${c.level}, ${c.xp}/${xpToNext(c.level)} XP`);

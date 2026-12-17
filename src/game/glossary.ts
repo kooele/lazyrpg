@@ -8,7 +8,7 @@
 import { MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, xpToNext } from '../data/content';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, oddJobsGold, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
-import { TRAITS } from '../data/traits';
+import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_KIND_VALUE } from '../data/traits';
 import { LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
 import { RANKS, type Rank } from '../data/types';
@@ -254,6 +254,13 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Party', 'Lineup',
     `The party holds up to ${G.maxRoster} members, and up to ${MAX_PARTY_SIZE} go on a quest: the lineup. In Manage Party, drag members into the ${MAX_PARTY_SIZE} lineup slots at the top; the slot order is who deploys first. Drag a member out of the slots to bench them.\n\n`
     + `Anyone can be benched, the main character too, as long as one member goes. Benched members stay in the city and follow their schedule.`);
+  add('Party', 'Traits',
+    `Adventurers have 1 to ${MAX_TRAITS} traits, rolled when they're made. Most help in one way and cost in another (Hulking: more Health in battle, less Movement); good ones only help, bad ones only hurt. ${Hover} a trait's name for what it does.\n\n`
+    + `Your main character picks up to ${MAX_TRAITS} when you start (or none), on top of Protagonist; so do custom recruits.\n\n`
+    + `Each good trait you know an adventurer has raises what they ask and sell for by ${pct(TRAIT_KIND_VALUE.good - 1)} (a rare one ${pct(RARE_GOOD_VALUE - 1)}); each bad one lowers it by ${pct(1 - TRAIT_KIND_VALUE.bad)}.`);
+  add('Party', 'Hidden Traits',
+    `The traits of adventurers you meet (in the guild hall, at the slave market, in rival parties, as prisoners) are hidden: each shows as ? until the first time it takes effect, such as a Glutton's first meal or a Cowardly member's first time below half HP. The log says when one shows itself, and from then on it's known.\n\n`
+    + `Hidden traits work all the same; they just don't count toward what an adventurer asks or sells for until they're known.`);
   add('Party', 'Protagonist',
     `Your main character's trait: they recover Health ${TRAITS.protagonist.healthRecovery}× as fast and gain ${TRAITS.protagonist.moraleGain}× as much Morale. Morale losses are unchanged.\n\n`
     + `The main character can't be dismissed or die from 0 Health (they pull through at 1).`);
@@ -283,8 +290,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Either way, you also pay the base pay they've earned since the last payday.`);
   const SC = G.scouting;
   add('Party', 'Custom Recruits',
-    `The guild can find an adventurer of your own design (Adventurer Guild, Guild Master tab): name, look, starting gear, skills and talents. They come at level 1 and join as a Party Member.\n\n`
-    + `Every talent starts at ${SC.startGrade}. Each step up costs more renown than the last: the 1st step 1 renown, the 2nd 4, the 3rd 9, the 4th 16, and so on. The search takes a day for every ${SC.renownPerDay} renown (at least one).\n\n`
+    `The guild can find an adventurer of your own design (Adventurer Guild, Guild Master tab): name, look, starting gear, skills, talents and up to ${MAX_TRAITS} traits. They come at level 1 and join as a Party Member.\n\n`
+    + `Every talent starts at ${SC.startGrade}. Each step up costs more renown than the last: the 1st step 1 renown, the 2nd 4, the 3rd 9, the 4th 16, and so on. Each good trait costs renown too: ${SC.traitRenown.common} for a common one, ${SC.traitRenown.uncommon} uncommon, ${SC.traitRenown.rare} rare (mixed and bad traits are free). The search takes a day for every ${SC.renownPerDay} renown (at least one).\n\n`
     + `The renown is paid when the search starts, and there's one search at a time. If your party is full when they're found, they wait until there's room.`);
   add('Party', 'Party Members',
     `A Party Member is a contract member for good: no term, no renewals, and the lowest pay and cut anyone at their level would take, adjusted as they level.\n\n`

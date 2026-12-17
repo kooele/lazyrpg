@@ -1,12 +1,15 @@
 // Custom recruits: the Adventurer Guild finds a level-1 adventurer made to the party's design, for renown
 // (guild.json scouting). Every talent starts at scouting.startGrade (D); the nth step up of all of them together costs
-// n^2 renown, and the search takes the renown spent / renownPerDay days. Pure logic (no Phaser).
+// n^2 renown; each good trait picked costs scouting.traitRenown by its rarity. The search takes the renown spent /
+// renownPerDay days. Pure logic (no Phaser).
 import { MAX_PARTY_SIZE } from '../data/content';
 import { GUILD } from '../data/guild';
+import { MAX_TRAITS, TRAITS } from '../data/traits';
 import { TALENT_GRADES, type Character, type GameState, type Talent, type Talents } from '../data/types';
 import type { Rng } from './character';
 import { partyMemberContract, rosterFull, setRelationship } from './contracts';
 import { talentOf, talentStats } from './talent';
+import { pickedTraits, traitsClash } from './traits';
 import { startingWealth } from './wealth';
 
 /** The lowest grade a custom recruit's talent can have (scouting.startGrade): every talent starts there. */
@@ -28,8 +31,12 @@ export function scoutSteps(c: Pick<Character, 'talents'>): number {
 /** Renown for `steps` steps up: the nth step costs n^2, so 1, 4, 9... in all 1 + 4 + ... + steps^2 (12 steps: 650; 24: 4900). */
 export const stepsCost = (steps: number) => (steps * (steps + 1) * (2 * steps + 1)) / 6;
 
-/** Renown the guild asks to find this adventurer (see stepsCost). */
-export const scoutCost = (c: Pick<Character, 'talents'>) => stepsCost(scoutSteps(c));
+/** Renown for the traits picked: scouting.traitRenown by rarity for each good one (mixed and bad traits are free). */
+export const traitsCost = (c: Pick<Character, 'traits'>) => pickedTraits(c.traits ?? [])
+  .reduce((n, t) => n + (TRAITS[t].kind === 'good' ? GUILD.scouting.traitRenown[TRAITS[t].rarity!] : 0), 0);
+
+/** Renown the guild asks to find this adventurer: talent steps (see stepsCost) and good traits (traitsCost). */
+export const scoutCost = (c: Pick<Character, 'talents' | 'traits'>) => stepsCost(scoutSteps(c)) + traitsCost(c);
 
 /** What the next step up would cost on its own: (steps + 1)^2. */
 export const nextStepCost = (c: Pick<Character, 'talents'>) => (scoutSteps(c) + 1) ** 2;
@@ -38,10 +45,14 @@ export const nextStepCost = (c: Pick<Character, 'talents'>) => (scoutSteps(c) + 
 export const scoutDays = (cost: number) => Math.max(1, Math.ceil(cost / GUILD.scouting.renownPerDay - 1e-9));
 
 /** Why the party can't commission a search for this adventurer now (null if it can). */
-export function commissionBlock(state: GameState, c: Pick<Character, 'talents'>): string | null {
+export function commissionBlock(state: GameState, c: Pick<Character, 'talents' | 'traits'>): string | null {
   if (state.scouting) return `The guild is already looking for ${state.scouting.character.name}.`;
   const floor = TALENT_GRADES.indexOf(scoutFloor());
   if (talentStats().some((k) => TALENT_GRADES.indexOf(talentOf(c, k)) < floor)) return `No talent can be below ${scoutFloor()}.`;
+  const traits = c.traits ?? [];
+  if (pickedTraits(traits).length !== traits.length) return 'One of the traits can\'t be picked.';
+  if (traits.length > MAX_TRAITS) return `At most ${MAX_TRAITS} traits.`;
+  if (traits.some((a, i) => traits.some((b, j) => j > i && (a === b || traitsClash(a, b))))) return 'Two of the traits don\'t go together.';
   const cost = scoutCost(c);
   if (state.renown < cost) return `Not enough renown (${cost} needed, you have ${Math.floor(state.renown)}).`;
   return null;
@@ -55,7 +66,8 @@ export function commissionRecruit(state: GameState, c: Character): string | null
   const err = commissionBlock(state, c);
   if (err) return err;
   const cost = scoutCost(c);
-  const { contract: _k, ...character } = c;
+  // Traits picked for them are known from the start (nothing hidden).
+  const { contract: _k, hiddenTraits: _h, ...character } = c;
   state.renown -= cost;
   state.scouting = { character: { ...character, level: 1, xp: 0 }, cost, readyDay: state.day + scoutDays(cost) };
   state.log.push({ day: state.day, text: `The guild is looking for ${c.name} for you (${cost} renown): expected on Day ${state.scouting.readyDay}.` });

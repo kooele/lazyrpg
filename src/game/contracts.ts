@@ -3,6 +3,8 @@ import { GUILD } from '../data/guild';
 import type { Character, ContractTerms, Contract, FreeAdventurer, GameState, Rank } from '../data/types';
 import { itemName, returnGear } from './inventory';
 import { talentScore } from './talent';
+import { revealTrait, traitPriceFactor, traitsWith } from './traits';
+import { TRAITS } from '../data/traits';
 
 const C = GUILD.contract;
 const round5 = (v: number) => Math.max(0, Math.round(v / 5) * 5);
@@ -28,7 +30,22 @@ export function setRelationship(c: Character, value: number): void {
 
 /** Change a contract member's or slave's relationship (0-100). No-op for everyone else. */
 export function changeRelationship(c: Character, delta: number): void {
-  if (isBonded(c)) setRelationship(c, relationshipOf(c) + delta);
+  if (isBonded(c)) shiftRelationship(c, delta);
+}
+
+/**
+ * Move an adventurer's relationship by `delta` (kept within 0-100), after traits: Loyal doubles gains, Stubborn halves
+ * gains and losses, Loner halves gains. A trait that made a difference is revealed. Returns the change.
+ */
+export function shiftRelationship(c: Character, delta: number): number {
+  const was = relationshipOf(c);
+  const key = delta > 0 ? 'relationshipGain' : 'relationshipLoss';
+  const ids = delta ? traitsWith(c, key) : [];
+  const d = ids.reduce((x, t) => x * (TRAITS[t][key] ?? 1), delta);
+  setRelationship(c, was + d);
+  const plain = Math.max(0, Math.min(100, was + delta));
+  if (relationshipOf(c) !== plain) for (const t of ids) revealTrait(c, t);
+  return relationshipOf(c) - was;
 }
 
 /** Members whose food and lodging the party pays: everyone in the party (contract members always have it included). */
@@ -37,12 +54,13 @@ export const isHoused = (c: Character) => !!c.contract;
 // ---- talent ----------------------------------------------------------------------------------------
 
 /**
- * Talent's price modifier: the adventurer's average stat growth rate (talentScore), so price follows how much more
- * (or less) they grow per level: all C = x1, all S = x1.6, all F = x0.6. It scales the per-level part of wages and
- * slave prices.
+ * Talent's and traits' price modifier: the adventurer's average stat growth rate (talentScore), so price follows how
+ * much more (or less) they grow per level (all C = x1, all S = x1.6, all F = x0.6), times what their known traits are
+ * worth (traitPriceFactor: x1.1 for each good one, x0.9 for each bad one; hidden traits don't count). It scales the
+ * per-level part of wages and slave prices.
  */
-export function talentPriceFactor(c: Pick<Character, 'talents'>): number {
-  return talentScore(c);
+export function talentPriceFactor(c: Pick<Character, 'talents' | 'traits' | 'hiddenTraits'>): number {
+  return talentScore(c) * traitPriceFactor(c);
 }
 
 // ---- contracts (contract members) -------------------------------------------------------------------

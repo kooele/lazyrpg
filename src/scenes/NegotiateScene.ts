@@ -12,7 +12,7 @@ import {
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader } from '../ui/hud';
-import { COLORS, ScrollList, WIDTH, button, figure, fittedList, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
+import { COLORS, ScrollList, Tooltip, WIDTH, button, figure, fittedList, panel, setupCamera, talentTag, text, toast, traitTag, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 import { greedWord } from '../game/people';
 import { wealthDemand, wealthWord } from '../game/wealth';
@@ -30,6 +30,8 @@ export class NegotiateScene extends Phaser.Scene {
   private id = '';
   private terms!: ContractTerms;
   private talk: string[] = [];
+  /** Hover text (traits). */
+  private tip!: Tooltip;
   /** Patience for renewals (hall candidates keep theirs between visits). */
   private renewPatience = GUILD.contract.patience;
   private done = false;
@@ -110,6 +112,7 @@ export class NegotiateScene extends Phaser.Scene {
 
   private render(): void {
     clearScene(this);
+    this.tip = new Tooltip(this);
     const state = requireState();
     cityHeader(this, state, this.mode === 'hire' ? 'Negotiation' : 'Contract Renewal');
     const who = this.who() ?? this.last;
@@ -130,6 +133,8 @@ export class NegotiateScene extends Phaser.Scene {
     text(this, 170, 148, weaponName(c), { fontSize: '13px', color: COLORS.dim, wordWrap: { width: 140 } });
     text(this, 170, 170, greedWord(who.greed), { fontSize: '13px', color: COLORS.dim });
     talentTag(this, 170, 192, c, { fontSize: 13, detail: false });
+    // Traits under the figure ("?" for those not shown yet), clear of the talent grades beside it.
+    traitTag(this, 30, 292, c, { tip: this.tip, maxWidth: 134 });
     talentStats().forEach((k, i) => {
       const g = talentOf(c, k);
       text(this, 170, 212 + i * 16, STAT_INFO[k].short, { fontSize: '12px', color: COLORS.dim });

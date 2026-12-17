@@ -15,7 +15,8 @@ import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyM
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind, memberStatus } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, clearScene } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, traitTag, clearScene } from '../ui/widgets';
+import { asKnown, traitsWith } from '../game/traits';
 import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
 import { hasWealth, nextUpgrade, pendingUpgrade, wealthWord } from '../game/wealth';
 import { orderEtas } from '../game/smithy';
@@ -231,7 +232,7 @@ export class PartyScene extends Phaser.Scene {
       else if (!canFight(state, c)) row.add(text(this, 284, 6, 'Can\'t Go', { fontSize: '11px', color: COLORS.bad }).setOrigin(1, 0));
       // A grip: rows can be dragged into the lineup slots, or up and down to reorder the roster.
       row.add(text(this, 300, ROW_H / 2, '⋮⋮', { fontSize: '14px', color: COLORS.dim }).setOrigin(1, 0.5));
-      const pen = Math.round(combatPenalty(c) * 100);
+      const pen = Math.round(combatPenalty(asKnown(c)) * 100);
       const obey = isSlave(c) ? ` · Obd ${Math.floor(c.contract.obedience)}` : '';
       const cond = `${isInjured(c) ? `Hurt ${healthOf(c)}` : 'Healthy'} · Mor ${moraleOf(c)}${obey}${pen ? ` · -${pen}%` : ''} · ${ACTIVITY_INFO[activityOf(state, c)].name}`;
       const low = moraleOf(c) < GUILD.condition.lowMorale;
@@ -275,9 +276,9 @@ export class PartyScene extends Phaser.Scene {
       this.hoverTip(X + 416, y - 2, 158, 28, tip);
     };
     // Each bar names its state; the battle penalty they add up to is shown once, below them.
-    bar(88, 'Health', healthOf(c), COLORS.barHealth, isInjured(c), isInjured(c) ? 'Injured' : '', () => this.healthTip(c));
+    bar(88, 'Health', healthOf(c), COLORS.barHealth, isInjured(c), isInjured(c) ? 'Injured' : '', () => this.healthTip(asKnown(c)));
     const unhappy = c.id !== state.mainId && moraleOf(c) < GUILD.condition.lowMorale;
-    bar(116, 'Morale', moraleOf(c), COLORS.barMorale, unhappy, unhappy ? 'Unhappy' : '', () => this.moraleTip(c));
+    bar(116, 'Morale', moraleOf(c), COLORS.barMorale, unhappy, unhappy ? 'Unhappy' : '', () => this.moraleTip(asKnown(c)));
     let penY = 144;
     if (isSlave(c)) {
       const ob = c.contract.obedience;
@@ -286,7 +287,9 @@ export class PartyScene extends Phaser.Scene {
       bar(144, 'Obedience', Math.floor(ob), COLORS.barObedience, ob < 50 || trend.startsWith('-'), unruly ? 'Unruly' : '', () => this.obedienceTip(c), trend);
       penY = 172;
     }
-    const pen = combatPenalty(c);
+    // Previews go by the traits the party knows: a hidden one (Brave, Glutton...) mustn't give itself away.
+    const known = asKnown(c);
+    const pen = combatPenalty(known);
     if (pen > 0) {
       const parts = [
         injuryPenalty(c) ? `Injury ${Math.round(injuryPenalty(c) * 100)}` : '',
@@ -313,15 +316,9 @@ export class PartyScene extends Phaser.Scene {
     for (let shown = names.length - 1; shown >= 0 && skillsText.height > 34; shown--) skillsText.setText(skillLine(shown));
 
     // ---- traits (under the skills) ----
+    // Hidden ones (a new recruit's, a slave's) show as "?" until they take effect.
     const ty = skillsText.y + skillsText.height + 4;
-    let tx = X + 150 + text(this, X + 150, ty, 'Traits:', { fontSize: '12px', color: COLORS.dim }).width + 6;
-    for (const id of c.traits ?? []) {
-      const t = TRAITS[id];
-      const label = text(this, tx, ty, `${t.name} ⓘ`, { fontSize: '12px', color: COLORS.gold });
-      this.hoverTip(tx - 2, ty - 2, label.width + 4, label.height + 4, () => `${t.name}\n${t.description}`);
-      tx += label.width + 12;
-    }
-    if (!c.traits?.length) text(this, tx, ty, '—', { fontSize: '12px', color: COLORS.dim });
+    traitTag(this, X + 150, ty, c, { label: 'Traits:', tip: this.tip, maxWidth: W - 170 });
 
     // ---- contract ----
     const y0 = Math.max(290, Math.round(ty + 26));
@@ -387,7 +384,7 @@ export class PartyScene extends Phaser.Scene {
     const now = activityOf(state, c);
     const scheduleOption = (a: Activity): MenuOption => ({
       label: ACTIVITY_INFO[a].name,
-      effect: activityEffect(c, a),
+      effect: activityEffect(known, a),
       color: COLORS.dim,
       selected: a === now,
       enabled: canDoActivity(c, a),
@@ -404,12 +401,12 @@ export class PartyScene extends Phaser.Scene {
     const fed = isHoused(c);
     const food = foodOf(state, c);
     text(this, X + 16, fy, 'Food', { fontSize: '13px', color: fed ? COLORS.gold : COLORS.dim });
-    text(this, X + 16, fy + 16, fed ? `Expects ${GUILD.food[FOOD_TIERS[expectedQuality(c)]].name}` : 'Finds Their Own', {
+    text(this, X + 16, fy + 16, fed ? `Expects ${GUILD.food[FOOD_TIERS[expectedQuality(known)]].name}` : 'Finds Their Own', {
       fontSize: '10px', color: COLORS.dim,
     });
     const foodOption = (t: FoodTier): MenuOption => ({
       label: `${GUILD.food[t].name} · ${GUILD.food[t].pricePerPerson}g`,
-      ...effectOf(c, foodQuality(t), foodMorale(c, t), 'day'),
+      ...effectOf(known, foodQuality(t), foodMorale(known, t), 'day'),
       selected: t === food,
       pick: () => {
         state.food[c.id] = t;
@@ -422,14 +419,14 @@ export class PartyScene extends Phaser.Scene {
     const ly = fy + 32;
     const where = lodgingOf(state, c);
     text(this, X + 16, ly, 'Lodging', { fontSize: '13px', color: fed ? COLORS.gold : COLORS.dim });
-    text(this, X + 16, ly + 16, fed ? `Expects ${['the Stables', 'an Inn', 'High-End', 'Luxury'][expectedQuality(c)]}` : 'Finds Their Own', {
+    text(this, X + 16, ly + 16, fed ? `Expects ${['the Stables', 'an Inn', 'High-End', 'Luxury'][expectedQuality(known)]}` : 'Finds Their Own', {
       fontSize: '10px', color: COLORS.dim,
     });
     const lodgingOption = (o: CityLodging): MenuOption => {
       const full = isResidence(o) && o !== where && residents(state, o).length >= GUILD.residences.capacity;
       return {
         label: `${lodgingLabel(state, o)}${full ? ' (full)' : ''}`,
-        ...effectOf(c, LODGING_QUALITY[o], lodgingMorale(c, o), 'night'),
+        ...effectOf(known, LODGING_QUALITY[o], lodgingMorale(known, o), 'night'),
         selected: o === where,
         enabled: !full,
         pick: () => {
@@ -546,7 +543,7 @@ export class PartyScene extends Phaser.Scene {
       `Health ${healthOf(c)}/100 (not battle HP)`,
       `Below 100: all battle stats -1% per 3 missing${isInjured(c) ? ` (now -${Math.round(injuryPenalty(c) * 100)}%)` : ''}.`,
       c.contract?.type === 'main' ? 'At 0: you pull through at 1 instead of dying.' : 'At 0: they die.',
-      `Rises${traitNote(c, k)}:`,
+      `Rises${traitNote(c, k, 'healthRecovery')}:`,
       `• +${night} each night`,
       `• +${night * GUILD.schedule.recoverMultiplier} for a day on Recover (instead of +${night})`,
       'Falls:',
@@ -567,7 +564,7 @@ export class PartyScene extends Phaser.Scene {
     if (bonded) lines.push(`Above ${C.highMorale}: +${C.highMoraleRelationshipPerDay} relationship a day. Below ${C.lowMorale}: -${C.lowMoraleRelationshipPerDay} a day.`);
     lines.push(c.contract?.type === 'main' ? 'At 0: nothing; you never leave.' : `At 0: they leave the party (renown -${quitRenown(c)}).`);
     lines.push(
-      `Rises${traitNote(c, k)}:`,
+      `Rises${traitNote(c, k, 'moraleGain')}:`,
       `• +${GUILD.schedule.dayOffMorale * k} for taking a Day Off`,
       `• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went)`,
     );
@@ -651,9 +648,9 @@ export class PartyScene extends Phaser.Scene {
   }
 }
 
-/** " (x1.5: Protagonist)" when a member's traits multiply a gain, else "". */
-function traitNote(c: Character, k: number): string {
-  return k !== 1 ? ` (x${k}: ${(c.traits ?? []).map((t) => TRAITS[t].name).join(', ')})` : '';
+/** " (x1.5: Protagonist)" when a member's (known) traits multiply a gain, else "". */
+function traitNote(c: Character, k: number, key: 'healthRecovery' | 'moraleGain'): string {
+  return k !== 1 ? ` (x${k}: ${traitsWith(c, key).map((t) => TRAITS[t].name).join(', ')})` : '';
 }
 
 const DROP_W = 460;

@@ -6,6 +6,7 @@ import type { Character, GameState, Quest, Travel } from '../data/types';
 import { PLACES } from './board';
 import type { Rng } from './character';
 import { departBlock, endDay, lineupMembers, note, tidyLineup } from './city';
+import { asKnown, revealAll, takeReveals, traitMult, traitsWith } from './traits';
 
 /** The hour of the day (dawn if not set). */
 export const hourOf = (state: GameState) => state.hour ?? DAWN;
@@ -37,6 +38,15 @@ export function questSite(q: Quest): string {
 export function travellers(state: GameState): Character[] {
   const t = state.travel;
   return t ? t.members.map((id) => state.party.find((c) => c.id === id)).filter((c): c is Character => !!c) : [];
+}
+
+/**
+ * How fast the party travels: 1, or a Wayfinder's speed (x1.15) with one among the travellers (several don't add up).
+ * `known`: only traits the party knows about (for estimates shown to the player).
+ */
+export function travelSpeed(state: GameState, known = false): number {
+  const who = state.travel ? travellers(state) : lineupMembers(state);
+  return Math.max(1, ...who.map((c) => traitMult(known ? asKnown(c) : c, 'travelSpeed')));
 }
 
 /** Whether the party is at a node (not partway along a road). */
@@ -125,7 +135,9 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
   if (!route) return { arrived: false, hours: 0, lines: [`There is no way to ${regionNode(target).name} from here.`] };
   const start = hourOf(state);
   const span = Math.min(DUSK - start, limit);
-  let left = span;
+  // Road lengths are in hours at the usual pace: a Wayfinder covers more of them in an hour.
+  const speed = travelSpeed(state);
+  let left = span * speed;
   for (const next of route.nodes) {
     // Partway along a road: carry on to `next` (one of its ends), turning back if it's the end we came from.
     if (t.to !== undefined && next === t.at) {
@@ -148,15 +160,16 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
     delete t.to;
     delete t.along;
   }
-  const spent = span - left;
+  const spent = span - left / speed;
+  if (speed > 1 && spent > 0) for (const c of travellers(state)) revealAll(c, traitsWith(c, 'travelSpeed'));
   // Dusk exactly, not a hair short of it after many small steps.
   state.hour = start + spent >= DUSK - 1e-6 ? DUSK : start + spent;
   const arrived = t.to === undefined && t.at === target;
-  const lines: string[] = [];
+  const lines: string[] = takeReveals().map((x) => note(state, x));
   if (arrived && target === CITY_NODE) lines.push(...returnHome(state));
   else if (arrived) lines.push(`Reached ${regionNode(target).name} at ${clock(hourOf(state))}${Number.isFinite(limit) ? '' : ` (${duration(spent)} on the way)`}.`);
   else if (hourOf(state) < DUSK) return { arrived, hours: spent, lines };
-  else lines.push(`Dusk falls ${whereText(t)}: ${duration(routeTo(t, target)!.hours)} still to go. Make camp for the night.`);
+  else lines.push(`Dusk falls ${whereText(t)}: ${duration(routeTo(t, target)!.hours / travelSpeed(state, true))} still to go. Make camp for the night.`);
   return { arrived, hours: spent, lines };
 }
 

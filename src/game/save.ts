@@ -294,6 +294,16 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
     const traits = arr(r.traits, `${path}.traits`).map((t, i) => oneOf(t, TRAIT_IDS, `${path}.traits[${i}]`));
     if (traits.length) out.traits = [...new Set(traits)];
   }
+  if (r.hiddenTraits !== undefined) {
+    // Only traits the adventurer has can be hidden.
+    const hidden = arr(r.hiddenTraits, `${path}.hiddenTraits`).map((t, i) => oneOf(t, TRAIT_IDS, `${path}.hiddenTraits[${i}]`))
+      .filter((t) => out.traits?.includes(t));
+    if (hidden.length) out.hiddenTraits = [...new Set(hidden)];
+  }
+  if (r.cityNights !== undefined) {
+    const n = int(r.cityNights, `${path}.cityNights`, 0);
+    if (n) out.cityNights = n;
+  }
   if (opts.member) out.contract = validateContract(r.contract, `${path}.contract`);
   if (r.relationship !== undefined) out.relationship = num(r.relationship, `${path}.relationship`, 0, 100);
   if (r.drinkDay !== undefined) out.drinkDay = int(r.drinkDay, `${path}.drinkDay`, 0);

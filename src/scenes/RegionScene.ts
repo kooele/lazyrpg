@@ -5,7 +5,7 @@ import type { Travel } from '../data/types';
 import { healthOf, moraleOf } from '../game/condition';
 import { markDirty, requireState, session } from '../game/session';
 import {
-  arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, makeCamp, questSite, returnHome, routeTo, travelBlock,
+  arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, makeCamp, questSite, returnHome, routeTo, travelBlock, travelSpeed,
   travelPoint, travelToward, travellers, waitFor, whereText,
 } from '../game/travel';
 import { endDayFlow } from '../ui/endDay';
@@ -276,8 +276,10 @@ export class RegionScene extends Phaser.Scene {
     live.daylight.setText(hour >= DUSK ? 'Night' : `${duration(DUSK - hour)} of Daylight`).setColor(hour >= DUSK ? COLORS.bad : COLORS.dim);
     live.where.setText(viewing ? `The party is in ${GUILD.city}.` : `The party is ${whereText(t)}.`);
     if (route && route.hours > 0) {
-      const a = arrival(state, route.hours);
-      live.away.setText(`${duration(route.hours)} Away`).setColor(COLORS.gold);
+      // At the party's pace as far as it knows (a Wayfinder it knows about travels faster).
+      const hours = route.hours / travelSpeed(state, true);
+      const a = arrival(state, hours);
+      live.away.setText(`${duration(hours)} Away`).setColor(COLORS.gold);
       live.eta.setText(`Arrive ${a.days === 0 ? 'Today' : a.days === 1 ? 'Tomorrow' : `Day ${state.day + a.days}`} at ${clock(a.hour)}${a.days ? ` (${a.days} Night${a.days > 1 ? 's' : ''} on the Road)` : ''}`);
     } else {
       live.away.setText(viewing ? 'Click a place on the map to see how far it is.' : 'Click a place on the map to go there. Until then, Wait passes the time here.').setColor(COLORS.dim);

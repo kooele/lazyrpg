@@ -3,11 +3,12 @@ import { ADVENTURER_GEAR, PALETTE, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPON_T
 import { gear, rollGearQuality } from './gear';
 import {
   FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
-  type BodyInvestment, type StatKey, type BodyModel, type Character, type FaceShape, type FacialHair, type HairColor, type HairStyle, type Look, type Sex, type SkinTone,
+  type BodyInvestment, type StatKey, type BodyModel, type Character, type FaceShape, type FacialHair, type HairColor, type HairStyle, type Look, type Sex, type SkinTone, type TraitId,
 } from '../data/types';
 import { bodyStats, freePoints, newId, rankOf, type Rng } from './character';
 import { learnBlock, learnSkill } from './skillTree';
 import { rollTalents } from './talent';
+import { rollTraits } from './traits';
 
 export const SEX_NAMES: Record<Sex, string> = { male: 'Male', female: 'Female' };
 export const SKIN_NAMES: Record<SkinTone, string> = {
@@ -231,8 +232,13 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
     appearance: { color: pick(PALETTE, rng), look },
     talents: rollTalents(rng),
     ...(Object.keys(body).length ? { body } : {}),
+    // Traits: rolled last (so the rest of the roll stays as it was), and hidden from the party until they take effect.
+    ...withHiddenTraits(rollTraits(level, rng)),
   };
 }
+
+/** A new acquaintance's traits: all of them hidden (see game/traits.ts). */
+const withHiddenTraits = (traits: TraitId[]) => (traits.length ? { traits, hiddenTraits: [...traits] } : {});
 
 /**
  * An NPC's next skill-tree pick: the first skill in `pool` (their preference order) they can learn now, else '' when

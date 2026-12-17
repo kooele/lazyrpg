@@ -631,7 +631,14 @@ export interface EnemyLoadout {
 }
 
 /** Traits an adventurer can have (see traits.ts). */
-export const TRAIT_IDS = ['protagonist'] as const;
+export const TRAIT_IDS = [
+  'protagonist',
+  'ascetic', 'highborn', 'glutton', 'heavy_drinker', 'restless', 'wanderlust', 'glory_hound', 'gloomy',
+  'hardy', 'frail', 'quick_learner', 'veteran', 'hulking', 'nimble',
+  'brave', 'cowardly', 'last_stand', 'slow_burner', 'protective', 'eagle_eyed', 'northerner', 'devout', 'superstitious',
+  'loyal', 'stubborn', 'loner', 'grumbler', 'life_of_the_party',
+  'wayfinder', 'camp_cook', 'handy', 'haggler',
+] as const;
 export type TraitId = (typeof TRAIT_IDS)[number];
 
 /** A party member (Adventurer) or an enemy. Adventurers' stats come from level + weapon. */
@@ -687,6 +694,13 @@ export interface Character {
   morale?: number;
   /** Adventurers: lasting traits (the main character is the Protagonist). */
   traits?: TraitId[];
+  /**
+   * Traits of `traits` the party doesn't know about yet: an adventurer met in the guild, a rival party or the slave
+   * market shows none of theirs until each first takes effect (see game/traits.ts revealTrait). Missing = all known.
+   */
+  hiddenTraits?: TraitId[];
+  /** Party members: nights in a row spent in the city (reset by a night on the road; Wanderlust). Missing = 0. */
+  cityNights?: number;
 }
 
 // ---- management: contracts, the guild, Arch City ----------------------------------------

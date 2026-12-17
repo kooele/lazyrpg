@@ -1,8 +1,8 @@
 # Adventurer Traits (Design)
 
-Status: design only, nothing built yet. Today the game has one trait, **Protagonist** (`src/data/traits.ts`), which
-only the main character has. This plan adds 32 traits that are rolled when an adventurer is created. They make two
-adventurers with the same talents and build feel and play differently.
+Status: built (all 32 traits), with the decisions below. Before this the game had one trait, **Protagonist**
+(`src/data/traits.ts`), which only the main character has. This plan adds 32 traits that are rolled when an adventurer
+is created. They make two adventurers with the same talents and build feel and play differently.
 
 ## Goals
 
@@ -155,13 +155,16 @@ How two adventurers with the same build can play differently:
   change is needed. Adventurers already in a save have no rolled traits. They could get some the first time a save
   loads (see the open questions).
 
-## Open Questions
+## Decisions
 
-- **The main character:** keep Protagonist only, or let the player pick one trait (or one Common and one flaw) on the
-  creation screen?
-- **Old saves:** roll traits for adventurers in a save that don't have any yet (Guild Hall, rivals, the Slave Market,
-  party members), or only give traits to adventurers made from now on?
-- **Hidden traits:** should some traits (Cowardly, Grumbler) stay hidden until a member's first quest with the party,
-  so hiring involves a little risk?
-- **Earned traits:** later, should some traits come from what happens in play (Veteran after many quests, Frail after
-  a near-death)?
+- **The main character** picks up to 3 traits (or none) in the character creator, on a Traits page, on top of
+  Protagonist. **Random** there rolls a new name, look and traits. Quick Battle recruits pick theirs the same way.
+  Veteran comes with experience: it can't be picked below level 8.
+- **Custom recruits** (the renown expansion) pick up to 3 traits too. Each good one costs renown by rarity
+  (`scouting.traitRenown` in `guild.json`: common 25, uncommon 50, rare 150); mixed and bad traits are free.
+- **Hidden traits:** every rolled trait (Guild Hall newcomers, rival party members, the Slave Market, prisoners) is
+  hidden (`hiddenTraits` on the character) and shows as **?** until the first time it takes effect for them. Then it's
+  revealed for good, with a line in the battle log or the day's report. Previews (Morale, food, lodging, schedule,
+  travel time) and prices go by the traits the party knows. Picked traits are never hidden.
+- **Old saves:** adventurers already in a save keep no traits. No version change.
+- **Earned traits:** none for now.
