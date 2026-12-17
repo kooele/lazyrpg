@@ -73,9 +73,9 @@ export function expectedQuality(_c: Pick<Character, 'contract'>): number {
   return GUILD.lodging.expectedQuality;
 }
 
-/** Where a member sleeps when nobody has placed them: lodging.slaveDefault for slaves, lodging.adventurerDefault for everyone else. */
-export function defaultLodging(c: Pick<Character, 'contract'>): CityLodging {
-  return c.contract?.type === 'slave' ? GUILD.lodging.slaveDefault : GUILD.lodging.adventurerDefault;
+/** Where a member sleeps when nobody has placed them: lodging.default, slaves included. */
+export function defaultLodging(_c: Pick<Character, 'contract'>): CityLodging {
+  return GUILD.lodging.default;
 }
 
 /** What a night quality means, for the UI. */

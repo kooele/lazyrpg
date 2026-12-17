@@ -71,7 +71,7 @@ export class EstateScene extends Phaser.Scene {
         });
         button(this, x + 14, HEIGHT - 120, w - 28, 40, 'Go There', () => this.scene.start('Residence', { ring }), { fontSize: 14, fill: COLORS.fillGo });
         button(this, x + 14, HEIGHT - 72, w - 28, 40, `Sell for ${residenceSellPrice(ring)} Gold`, () => confirmDialog(this,
-          `Sell the ${home.name} for ${residenceSellPrice(ring)} gold?${residents(state, ring).length ? `\nIts residents go back to their default lodging (adventurers: ${lodgingName(GUILD.lodging.adventurerDefault)}, slaves: ${lodgingName(GUILD.lodging.slaveDefault)}) until you move them.` : ''}`, () => {
+          `Sell the ${home.name} for ${residenceSellPrice(ring)} gold?${residents(state, ring).length ? `\nIts residents go back to ${lodgingName(GUILD.lodging.default)} until you move them.` : ''}`, () => {
             const gold = sellResidence(state, ring);
             markDirty();
             this.render();

@@ -91,7 +91,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• The stables: ${L.stablesPerPerson} gold a night (quality 0)\n`
     + INN_TIERS.map((t, i) => `• ${G.inns[t].name}: ${G.inns[t].pricePerPerson} gold a night (quality ${i + 1})`).join('\n') + '\n'
     + `• A residence you own: free (see Residences)\n\n`
-    + `Until you pick, adventurers lodge at ${lodgingName(L.adventurerDefault)} and slaves at ${lodgingName(L.slaveDefault)}. Everyone, the main character and slaves included, expects quality ${L.expectedQuality}.\n\n`
+    + `Until you pick, everyone lodges at ${lodgingName(L.default)}. Everyone, the main character and slaves included, expects quality ${L.expectedQuality}.\n\n`
     + `Each night in the city, a member gains ${L.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${L.moraleBelowPerStep} per level below. On the road, those on the quest lodge for free.`);
   add('City', 'Stables',
     `The cheapest lodging: ${L.stablesPerPerson} gold a night per person, quality 0. Everyone, slaves included, loses ${L.moraleBelowPerStep} Morale for each night in it.`);

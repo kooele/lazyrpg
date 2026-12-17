@@ -833,7 +833,7 @@ describe('contracts', () => {
     // Its residents go back to their default lodging until they're moved: an inn for adventurers.
     expect(sellResidence(s, 'outer')).toBe(Math.round(outer * GUILD.residences.sellShare));
     expect(s.residences).toEqual(['middle']);
-    expect(lodgingOf(s, c)).toBe(GUILD.lodging.adventurerDefault);
+    expect(lodgingOf(s, c)).toBe(GUILD.lodging.default);
     expect(sellResidence(s, 'outer')).toBe(0);
     expect(setLodging(s, c.id, 'outer')).toMatch(/don't own/);
   });
@@ -852,13 +852,14 @@ describe('contracts', () => {
       s.party.push(c);
       return c;
     });
-    // Until placed, adventurers lodge at a standard inn and slaves in the stables (defaults aren't stored).
-    expect(GUILD.lodging.adventurerDefault).toBe('standard');
-    expect(GUILD.lodging.slaveDefault).toBe('stables');
+    // Until placed, everyone lodges at a standard inn, slaves too (defaults aren't stored).
+    expect(GUILD.lodging.default).toBe('standard');
     expect(lodgingOf(s, main)).toBe('standard');
-    expect(slaves.map((c) => lodgingOf(s, c))).toEqual(Array(cap).fill('stables'));
+    expect(slaves.map((c) => lodgingOf(s, c))).toEqual(Array(cap).fill('standard'));
     expect(s.lodging).toEqual({});
     const stables = GUILD.lodging.stablesPerPerson;
+    expect(lodgingCost(s, 'city')).toBe(8 + slaves.length * 8);
+    for (const c of slaves) setLodging(s, c.id, 'stables');
     expect(lodgingCost(s, 'city')).toBe(8 + slaves.length * stables);
     // Choosing someone's default clears it; anything else is stored, the stables included for an adventurer.
     expect(setLodging(s, main.id, 'stables')).toBeNull();
