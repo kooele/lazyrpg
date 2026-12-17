@@ -10,7 +10,7 @@ import {
 } from '../game/travel';
 import { endDayFlow } from '../ui/endDay';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, WIDTH, button, clearScene, panel, setupCamera, text } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, WIDTH, bakeGraphics, button, circle, clearScene, panel, setupCamera, text } from '../ui/widgets';
 
 export const REGION_MAP_KEY = 'region-map';
 /** Labels drawn on the map image: light on a dark plate, whatever the theme (as on the city map). */
@@ -139,6 +139,9 @@ export class RegionScene extends Phaser.Scene {
         g.lineBetween(ax, ay, bx, by);
       }
     }
+    // The roads never change while the map is shown: drawn once into a texture (hundreds of sea-lane dashes would
+    // otherwise be rebuilt every frame).
+    bakeGraphics(this, g, { x: LX, y: MY, w: MW, h: MH });
     // The route to the picked place (drawn by refreshLive).
     const routeG = this.add.graphics();
     // Roads leaving the map.
@@ -155,8 +158,8 @@ export class RegionScene extends Phaser.Scene {
     }
     // The party (placed by refreshLive).
     const marker = this.add.container(0, 0).setDepth(5);
-    marker.add(this.add.circle(0, 0, 9, 0x000000, 0.5));
-    marker.add(this.add.circle(0, 0, 7, 0x6fdc8c).setStrokeStyle(2, 0x0e1018));
+    marker.add(circle(this, 0, 0, 9, 0x000000, 0.5));
+    marker.add(circle(this, 0, 0, 7, 0x6fdc8c).setStrokeStyle(2, 0x0e1018));
     marker.add(text(this, 0, -1, '⚑', { fontSize: '10px', color: '#0e1018' }).setOrigin(0.5));
     this.tweens.add({ targets: marker.list[0], scale: 1.8, alpha: 0, duration: 1200, repeat: -1 });
     this.add.rectangle(LX, MY, MW, MH).setOrigin(0).setStrokeStyle(2, COLORS.border);
@@ -320,7 +323,7 @@ export class RegionScene extends Phaser.Scene {
     const [x, y] = toMap(n.x, n.y);
     const r = n.kind === 'city' ? 10 : n.kind === 'fort' ? 8 : 6;
     const fill = quest ? 0xff6b6b : n.kind === 'site' ? 0xe0b44c : 0xf4ecd8;
-    const dot = this.add.circle(x, y, r, fill, 0.95).setStrokeStyle(picked ? 3 : 2, picked ? 0xffffff : 0x0e1018).setDepth(3);
+    const dot = circle(this, x, y, r, fill, 0.95).setStrokeStyle(picked ? 3 : 2, picked ? 0xffffff : 0x0e1018).setDepth(3);
     const side = n.label ?? 'below';
     const [lx, ly, ox, oy] = side === 'left' ? [x - r - 3, y, 1, 0.5] : side === 'right' ? [x + r + 3, y, 0, 0.5] : side === 'above' ? [x, y - r - 2, 0.5, 1] : [x, y + r + 2, 0.5, 0];
     const name = text(this, lx, ly, cap(n.mapName ?? n.name), {
