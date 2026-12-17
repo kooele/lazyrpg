@@ -176,7 +176,16 @@ export class BattleScene extends Phaser.Scene {
   /** The + and - zoom buttons beside the minimap. */
   private zoomButtons: Phaser.GameObjects.Container[] = [];
   /** The minimap, on maps that scroll. */
-  private minimap: { g: Phaser.GameObjects.Graphics; view: Phaser.GameObjects.Graphics; x: number; y: number; scale: number } | null = null;
+  private minimap: {
+    /** Drawn off screen, then into `tex` (shown by an image): it changes only now and then, and a live Graphics of
+     * a tile per square would be rebuilt every frame. */
+    g: Phaser.GameObjects.Graphics;
+    tex: Phaser.Textures.DynamicTexture | null;
+    view: Phaser.GameObjects.Graphics;
+    x: number;
+    y: number;
+    scale: number;
+  } | null = null;
 
   constructor() {
     super('Battle');
@@ -584,9 +593,18 @@ export class BattleScene extends Phaser.Scene {
     const scale = Math.max(2, Math.floor(Math.min(MINI_MAX / map.width, MINI_MAX / map.height)));
     const x = MAP_X + this.viewW - 96 - 14 - map.width * scale;
     const y = Math.round((MAP_Y - map.height * scale) / 2);
-    const g = this.add.graphics().setDepth(850);
+    const g = this.make.graphics({}, false);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => g.destroy());
+    // Its texture: the map plus the 3-pixel frame around it, at the render resolution.
+    const key = 'battle-minimap';
+    if (this.textures.exists(key)) this.textures.remove(key);
+    const w = map.width * scale + 6;
+    const h = map.height * scale + 6;
+    const tex = this.textures.addDynamicTexture(key, Math.ceil(w * UI_SCALE), Math.ceil(h * UI_SCALE));
+    if (tex) this.add.image(x - 3, y - 3, key).setOrigin(0).setDisplaySize(Math.ceil(w * UI_SCALE) / UI_SCALE, Math.ceil(h * UI_SCALE) / UI_SCALE).setDepth(850);
+    else this.add.existing(g.setDepth(850));
     const view = this.add.graphics().setDepth(851);
-    this.minimap = { g, view, x, y, scale };
+    this.minimap = { g, tex, view, x, y, scale };
     const hit = this.add.zone(x, y, map.width * scale, map.height * scale).setOrigin(0).setDepth(852).setInteractive();
     const jump = (p: Phaser.Input.Pointer) => {
       if ((!p.leftButtonDown() && !(p.wasTouch && p.isDown)) || this.dialogOpen) return;
@@ -644,6 +662,10 @@ export class BattleScene extends Phaser.Scene {
     for (const u of b.living()) {
       if (u.team === 'enemy' && !b.canSee('player', u)) continue;
       g.fillStyle(u.team === 'player' ? 0x8ecbff : 0xff6b6b, 1).fillRect(ox + u.x * s, oy + u.y * s, s, s);
+    }
+    if (m.tex) {
+      g.setScale(UI_SCALE).setPosition(-(ox - 3) * UI_SCALE, -(oy - 3) * UI_SCALE);
+      m.tex.clear().draw(g).render();
     }
   }
 

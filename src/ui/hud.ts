@@ -7,7 +7,7 @@ import { daysLeft, isContractMember, isPartyMember, slavePrice, slaveTax } from 
 import { nextRank, rankThreshold } from '../game/guild';
 import { debugMode } from '../game/debug';
 import { markDirty, session } from '../game/session';
-import { COLORS, WIDTH, addGlow, strokeGlow, button, hex, numberDialog, panel, resizePanel, simpleGlow, text, usingTouch } from './widgets';
+import { COLORS, WIDTH, glowImage, strokeGlow, button, hex, numberDialog, panel, resizePanel, simpleGlow, text, usingTouch } from './widgets';
 
 /** A small shield with the rank letter (glowing when large), `size` wide and a little taller. (x, y) is the top-left corner. */
 export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank, size = 26): Phaser.GameObjects.Container {
@@ -23,7 +23,7 @@ export function rankBadge(scene: Phaser.Scene, x: number, y: number, rank: Rank,
     const glow = scene.add.graphics();
     strokeGlow(glow, 1.5, (g) => g.strokePoints(shield, true));
     c.addAt(glow, 0);
-  } else if (size >= 30) addGlow(c, 1.5);
+  } else if (size >= 30) c.addAt(glowImage(scene, 0, 0, size, h, 1.5, shield), 0);
   return c;
 }
 

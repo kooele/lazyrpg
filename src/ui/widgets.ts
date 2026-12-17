@@ -128,9 +128,8 @@ export function text(
 }
 
 /**
- * Draw glows as layered outlines instead of a filter (the Glow setting; auto: on phones and tablets)? A glow filter
- * draws its object again off-screen every frame, and a few of them on one screen made phones take seconds to answer
- * a tap.
+ * Draw glows as layered outlines instead of a soft halo (the Glow setting; auto: on phones and tablets)? Both cost
+ * nothing per frame: the soft halo is drawn once into a texture (see glowImage).
  */
 export function simpleGlow(): boolean {
   const g = LIVE_GRAPHICS.glow;
@@ -168,17 +167,91 @@ function outlineGlow(obj: Phaser.GameObjects.GameObject, strength: number): () =
 }
 
 /**
- * The candlelight glow (the theme's glow color) around a game object, for highlighted things. Returns a function
- * that takes it off. Does nothing where filters aren't available (the Canvas renderer).
+ * A filled circle (Phaser's Arc) drawn with only as many segments as its size needs at the render resolution.
+ * Phaser's default is 100 segments (twice that with an outline), rebuilt every frame: two dozen map pins came to
+ * over 20,000 vertices a frame.
  */
-export function addGlow(obj: Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Filters, strength = 3): () => void {
+export function circle(scene: Phaser.Scene, x: number, y: number, radius: number, fill?: number, alpha?: number): Phaser.GameObjects.Arc {
+  const segments = Math.max(12, Math.min(100, Math.ceil(radius * UI_SCALE * 1.2)));
+  return scene.add.circle(x, y, radius, fill, alpha).setIterations(1 / segments);
+}
+
+/**
+ * A soft glow (the theme's glow color) around a w x h shape whose top-left is (x, y): the rectangle, or the polygon
+ * `points` (relative to that corner). It's a blurred halo drawn once with the browser canvas's shadow blur, kept as a
+ * texture (one per size, strength and theme) and shown as an image, so it costs nothing per frame. (A glow filter
+ * drew its object again, the size of the whole canvas, and blurred it every frame: a few on one screen made the
+ * game crawl on laptop graphics chips.) Put it under the shape it glows around.
+ */
+export function glowImage(
+  scene: Phaser.Scene, x: number, y: number, w: number, h: number, strength: number, points?: Phaser.Math.Vector2[],
+): Phaser.GameObjects.Image {
+  // How far the halo reaches (layout pixels) and how strong it is, from the theme.
+  const reach = 1.4 * COLORS.glowSpread * Math.sqrt(strength);
+  const power = strength * COLORS.glowStrength;
+  const pad = Math.ceil(reach * 2.5) + 1;
+  const tw = Math.ceil((w + 2 * pad) * UI_SCALE);
+  const th = Math.ceil((h + 2 * pad) * UI_SCALE);
+  const shape = points ? points.map((v) => `${Math.round(v.x * 10)},${Math.round(v.y * 10)}`).join(';') : 'rect';
+  const key = `glow:${COLORS.glow}:${power.toFixed(2)}:${reach.toFixed(2)}:${tw}x${th}:${shape}`;
+  if (!scene.textures.exists(key)) {
+    const canvas = document.createElement('canvas');
+    canvas.width = tw;
+    canvas.height = th;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const S = UI_SCALE;
+      const r = (COLORS.glow >> 16) & 255;
+      const g = (COLORS.glow >> 8) & 255;
+      const b = COLORS.glow & 255;
+      // Draw the shape far off the canvas and only its shadow on it: the halo without the shape itself.
+      const off = tw + th + 100;
+      ctx.shadowOffsetX = off;
+      const path = () => {
+        ctx.beginPath();
+        if (points) points.forEach((v, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, (pad + v.x) * S - off, (pad + v.y) * S));
+        else ctx.rect(pad * S - off, pad * S, w * S, h * S);
+        ctx.closePath();
+      };
+      // A bright band hugging the edge (the outline stroked wide, so its shadow is solid just past the edge), under a
+      // wider, fainter halo; stronger glows are more opaque.
+      ctx.lineJoin = 'round';
+      for (const [blur, alpha, band] of [[2.4, 0.18, 0], [1, 0.22, 0.9], [0.6, 0.3, 0.6]]) {
+        ctx.shadowBlur = reach * blur * S;
+        ctx.shadowColor = `rgba(${r},${g},${b},${Math.min(1, power * alpha).toFixed(3)})`;
+        path();
+        ctx.fill();
+        if (band) {
+          ctx.lineWidth = 2 * reach * band * S;
+          ctx.stroke();
+        }
+      }
+      scene.textures.addCanvas(key, canvas);
+    }
+  }
+  return scene.add.image(x - pad, y - pad, key).setOrigin(0).setDisplaySize(tw / UI_SCALE, th / UI_SCALE);
+}
+
+/**
+ * The candlelight glow around a rectangle (a button's face, a card), for highlighted things: drawn just under it,
+ * as layered outlines (simpleGlow) or a soft halo (glowImage). Returns a function that takes it off.
+ */
+export function addGlow(obj: Phaser.GameObjects.GameObject, strength = 3): () => void {
   if (simpleGlow()) return outlineGlow(obj, strength);
-  if (!obj.enableFilters) return () => {};
-  obj.enableFilters();
-  const f = obj.filters?.external.addGlow(COLORS.glow, strength * COLORS.glowStrength, 0, COLORS.glowSpread, false, 8, 8);
-  if (!f) return () => {};
+  if (!(obj instanceof Phaser.GameObjects.Rectangle)) return () => {};
+  const img = glowImage(obj.scene, obj.x - obj.originX * obj.width, obj.y - obj.originY * obj.height, obj.width, obj.height, strength);
+  const parent = obj.parentContainer;
+  if (parent) parent.addAt(img, parent.getIndex(obj));
+  else {
+    img.setDepth(obj.depth).setScrollFactor(obj.scrollFactorX, obj.scrollFactorY);
+    obj.scene.children.moveBelow(img as never, obj as never);
+  }
+  // Goes with its rectangle.
+  const drop = () => img.destroy();
+  obj.once('destroy', drop);
   return () => {
-    if (obj.active) obj.filters?.external.remove(f);
+    obj.off('destroy', drop);
+    img.destroy();
   };
 }
 
