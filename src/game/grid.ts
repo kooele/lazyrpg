@@ -2,10 +2,11 @@ import { STAT_CONFIG } from '../data/stats';
 import type { Rng } from './character';
 
 /**
- * Field terrain, a hideout's (Assault: ground to walk on, costing what grass does, and walls) and a village's (Defense:
- * buildings, which block like rock, and barricades, fences and palisades that are slow to climb and give cover).
+ * Field terrain, a hideout's (Assault: ground to walk on, costing what grass does, and walls), a village's (Defense:
+ * buildings, which block like rock, and barricades, fences and palisades that are slow to climb and give cover) and a
+ * tournament ground's (showmatches: sand, costing what grass does, inside walls, with barricades and pillars).
  */
-export type Terrain = 'grass' | 'forest' | 'river' | 'rock' | 'water' | 'floor' | 'wall' | 'building' | 'barricade' | 'road';
+export type Terrain = 'grass' | 'forest' | 'river' | 'rock' | 'water' | 'floor' | 'wall' | 'building' | 'barricade' | 'road' | 'sand';
 
 const COSTS = STAT_CONFIG.movementCosts;
 
@@ -28,6 +29,7 @@ export const TERRAIN: Record<Terrain, { name: string; moveCost: number | null; p
   building: { name: 'Building', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: true, color: 0x8a5a3c },
   road: { name: 'Road', moveCost: COSTS.road, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x9a8160 },
   barricade: { name: 'Barricade', moveCost: COSTS.barricade, projectileCover: BARRICADE_COVER.projectile, meleeCover: BARRICADE_COVER.melee, blocksSight: false, color: 0xa08050 },
+  sand: { name: 'Sand', moveCost: COSTS.grass, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0xc2a36b },
 };
 
 /** Movement points that make one "tile" of reach (the grass cost). */
@@ -56,6 +58,8 @@ export interface BattleMap {
   buildings?: Rect[];
   /** Defense: the side the village's road comes in from (the raiders come down it and from the two sides next to it). */
   road?: Side;
+  /** A showmatch's tournament ground (barricades stand on sand). */
+  arena?: boolean;
 }
 
 /** A rectangle of tiles: its top-left corner and size. */
@@ -383,6 +387,66 @@ export function generateHideoutMap(rng: Rng, length: number, width: number, entr
   // Fallback: one long hall.
   const map: BattleMap = { width: W, height: H, tiles: Array.from({ length: H }, () => Array<Terrain>(W).fill('floor')), entry };
   return { map, exits: new Set(gate.map((l) => fromSide(map, entry, 0, l)).map((p) => key(p.x, p.y))) };
+}
+
+/**
+ * A showmatch's tournament ground, `width` x `height` tiles: an oval of sand inside the stands (walls), with a gate in
+ * the middle of each end, where the party (from `entry`) and its rivals (from the opposite end) come in. The cover is
+ * the same on both halves (mirrored), so neither side has the better ground; one of a few layouts, picked at random:
+ * stone pillars on the flanks with a stack of barricades in the middle, a plinth in the middle with barricades on the
+ * flanks, or barricades only.
+ */
+export function generateArenaMap(rng: Rng, width: number, height: number, entry: Side = 'W'): BattleMap {
+  const across = entry === 'N' || entry === 'S';
+  // Laid out with depth d from the party's gate and lane l across, then placed with fromSide.
+  const L = across ? height : width;
+  const A = across ? width : height;
+  const t: Terrain[][] = Array.from({ length: L }, () => Array<Terrain>(A).fill('wall'));
+  const rx = L / 2 - 1;
+  const ry = A / 2 - 1;
+  for (let d = 0; d < L; d++) {
+    for (let l = 0; l < A; l++) {
+      const u = (d + 0.5 - L / 2) / rx;
+      const v = (l + 0.5 - A / 2) / ry;
+      if (u * u + v * v <= 1) t[d][l] = 'sand';
+    }
+  }
+  // The middle lanes (two when the width is even), and the middle depths (two when the length is even).
+  const midLanes = A % 2 ? [(A - 1) / 2] : [A / 2 - 1, A / 2];
+  const midDepths = L % 2 ? [(L - 1) / 2] : [L / 2 - 1, L / 2];
+  // The gates: through the stands at both ends.
+  for (const l of midLanes) {
+    for (let d = 0; d < L / 2 && t[d][l] === 'wall'; d++) t[d][l] = t[L - 1 - d][l] = 'sand';
+  }
+  // Cover on the party's half, mirrored onto the rivals' (only on sand, never in the gates' lanes near the ends).
+  const put = (d: number, l: number, terrain: Terrain) => {
+    for (const dd of [d, L - 1 - d]) if (t[dd]?.[l] === 'sand') t[dd][l] = terrain;
+  };
+  const flankD = Math.max(3, Math.floor(L * 0.3));
+  const flankL = Math.max(1, Math.floor(A * 0.25));
+  const layout = Math.floor(rng() * 3);
+  if (layout === 0) {
+    // Pillars on the flanks, a stack of barricades in the middle.
+    put(flankD, flankL, 'wall');
+    put(flankD, A - 1 - flankL, 'wall');
+    for (const d of midDepths) for (const l of midLanes) put(d, l, 'barricade');
+  } else if (layout === 1) {
+    // A plinth in the middle, barricades on the flanks.
+    for (const d of midDepths) for (const l of midLanes) put(d, l, 'wall');
+    for (const l of [flankL, flankL + 1, A - 2 - flankL, A - 1 - flankL]) put(flankD, l, 'barricade');
+  } else {
+    // Barricades only: lines on the flanks, and a pair across the middle lanes further in.
+    for (const l of [flankL, flankL + 1, A - 2 - flankL, A - 1 - flankL]) put(flankD, l, 'barricade');
+    for (const l of midLanes) put(Math.min(midDepths[0], flankD + 2), l, 'barricade');
+  }
+  const map: BattleMap = { width, height, tiles: Array.from({ length: height }, () => Array<Terrain>(width).fill('wall')), entry, arena: true };
+  for (let d = 0; d < L; d++) {
+    for (let l = 0; l < A; l++) {
+      const p = fromSide(map, entry, d, l);
+      map.tiles[p.y][p.x] = t[d][l];
+    }
+  }
+  return map;
 }
 
 /** generateMap's layout with the party in the west: the 3 leftmost and rightmost columns stay open. */

@@ -6,7 +6,6 @@
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
 import { MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, xpToNext } from '../data/content';
-import { scoutDays, stepsCost } from './scouting';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, oddJobsGold, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
 import { TRAITS } from '../data/traits';
@@ -156,10 +155,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
   for (const o of Object.values(OBJECTIVES)) add('Quests', o.name, o.goal());
-  const GM = G.guildMaster;
+  const HG = G.huntersGuild;
   add('Quests', 'Special Quests',
-    `Bounty Hunts and Treasure Hunts never reach the Quest Board: the guild master hands them out in person (Adventurer Guild, Guild Master tab), and rivals never get them. Up to ${GM.offers} are on offer at a time, at your party's rank: a new one every ${GM.newEveryDays} days, each staying ${GM.staysDays} days.\n\n`
-    + `Claiming one costs renown, paid at once: ${GM.claimRenownShare === 1 ? 'as much as the quest earns' : `${pct(GM.claimRenownShare)} of what the quest earns`}. They pay more gold than board quests, and a Treasure Hunt also brings home valuables and its prize:\n`
+    `Bounty Hunts and Treasure Hunts never reach the Quest Board: the Hunter's Guild offers them (a location in ${G.city}), and rivals never get them. Up to ${HG.offers} are on offer at a time, at your party's rank: a new one ${HG.newEveryDays === 1 ? 'every day' : `every ${HG.newEveryDays} days`}, each staying ${HG.staysDays} days.\n\n`
+    + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay more gold than board quests, and a Treasure Hunt also brings home valuables and its prize:\n`
     + (['D', 'C', 'B', 'A', 'S'] as const).map((r) => `• ${r} rank: ${QUALITIES[G.questTypes.treasure.prize[r]].name}`).join('\n'));
   add('Quests', 'Completion',
     `When a quest's battle ends, however it ends, the quest is scored by how much of its objective was done, and pays that share of the full reward (gold, renown and XP). Each type has a mark that earns the full reward:\n`
@@ -212,8 +211,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Climbing back above it in time resets the clock.`);
   const SM = G.showmatch;
   add('Ranks', 'Showmatches',
-    `Challenge a rival party from its details on the Leaderboard (⚔ marks those near enough). Only parties within ${SM.placesApart} places of yours accept, each at most once every ${SM.cooldownDays} days, and not on a day they or you already went out. It costs ${pct(SM.feeShare)} of your renown.\n\n`
-    + `Your lineup fights their ${SM.fighters} best on a ${SM.mapWidth}×${SM.mapHeight} field: beat them all to win. Forfeiting counts as a loss. The winner takes ${pct(SM.stakeShare)} of the loser's renown; there's no gold, loot or prisoners.\n\n`
+    `Challenge a rival party from its details on the Leaderboard (⚔ marks those near enough). Showmatches are for ${SM.minRank}-rank parties and up, yours and theirs. Only parties within ${SM.placesApart} places of yours accept, each at most once every ${SM.cooldownDays} days, and not on a day they or you already went out.\n\n`
+    + `Each side bets ${pct(SM.betShare)} of its renown, and the winner takes the loser's bet. There's no gold, loot or prisoners.\n\n`
+    + `Your lineup fights their ${SM.fighters} best on a ${SM.mapWidth}×${SM.mapHeight} tournament ground: sand inside the stands, a gate at each end, and the same cover on both halves. Beat them all to win; forfeiting counts as a loss.\n\n`
     + `Injuries are ${SM.injuryShare === 0.5 ? 'half' : pct(SM.injuryShare)} of a quest's. It takes the day like a quest: those who fought skip their schedule (a day of training XP instead) and can go for drinks.`);
   add('Ranks', 'Adventurer Rank',
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`
@@ -282,11 +282,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Releasing a contract member before their term ends breaks the contract: you pay them ${pct(K.releaseShareOfRemaining)} of what the rest of the term is worth (base pay and loot cut), but never more than ${K.releaseMinWeeks} week${K.releaseMinWeeks === 1 ? '' : 's'} of it. Once the term has ended, there's no buyout.\n\n`
     + `Either way, you also pay the base pay they've earned since the last payday.`);
   const SC = G.scouting;
-  const design = (steps: number) => `${stepsCost(steps)} renown, ${scoutDays(stepsCost(steps))} day${scoutDays(stepsCost(steps)) === 1 ? '' : 's'}`;
   add('Party', 'Custom Recruits',
     `The guild can find an adventurer of your own design (Adventurer Guild, Guild Master tab): name, look, starting gear, skills and talents. They come at level 1 and join as a Party Member.\n\n`
-    + `Every talent starts at ${SC.startGrade}. Each step up costs more renown than the last, and the search takes a day for every ${SC.renownPerDay} renown (at least one):\n`
-    + `• All ${SC.startGrade}: free, 1 day\n• S${SC.startGrade.repeat(5)}: ${design(4)}\n• SSS${SC.startGrade.repeat(3)}: ${design(12)}\n• SSSSSS: ${design(24)}\n\n`
+    + `Every talent starts at ${SC.startGrade}. Each step up costs more renown than the last: the 1st step 1 renown, the 2nd 4, the 3rd 9, the 4th 16, and so on. The search takes a day for every ${SC.renownPerDay} renown (at least one).\n\n`
     + `The renown is paid when the search starts, and there's one search at a time. If your party is full when they're found, they wait until there's room.`);
   add('Party', 'Party Members',
     `A Party Member is a contract member for good: no term, no renewals, and the lowest pay and cut anyone at their level would take, adjusted as they level.\n\n`
@@ -350,7 +348,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Forest',
     `Forest costs ${STAT_CONFIG.movementCosts.forest} Movement to enter. A unit standing in forest takes ${Math.round(STAT_CONFIG.forestProjectileReduction * 100)}% less damage from projectiles: arrows and shots (Direct and Indirect) and thrown spells like Magic Bolt and Fireball. Melee attacks, area spells and zones hit it as usual.`);
   add('Battle', 'Map',
-    `On a quest the map is ${G.questTypes.subjugation.mapSize}×${G.questTypes.subjugation.mapSize} tiles (Collect Resources: ${G.questTypes.collect.mapSize}×${G.questTypes.collect.mapSize}; Explore and Defense: ${G.questTypes.explore.mapSize}×${G.questTypes.explore.mapSize} and ${G.questTypes.defense.mapSize}×${G.questTypes.defense.mapSize}; Bounty Hunt and Treasure Hunt: ${G.questTypes.bounty.mapSize}×${G.questTypes.bounty.mapSize} and ${G.questTypes.treasure.mapSize}×${G.questTypes.treasure.mapSize}; Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout); a showmatch's is ${G.showmatch.mapWidth}×${G.showmatch.mapHeight}, a Quick Battle's ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}. The party comes in from a random side.\n\n`
+    `On a quest the map is ${G.questTypes.subjugation.mapSize}×${G.questTypes.subjugation.mapSize} tiles (Collect Resources: ${G.questTypes.collect.mapSize}×${G.questTypes.collect.mapSize}; Explore and Defense: ${G.questTypes.explore.mapSize}×${G.questTypes.explore.mapSize} and ${G.questTypes.defense.mapSize}×${G.questTypes.defense.mapSize}; Bounty Hunt and Treasure Hunt: ${G.questTypes.bounty.mapSize}×${G.questTypes.bounty.mapSize} and ${G.questTypes.treasure.mapSize}×${G.questTypes.treasure.mapSize}; Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout); a showmatch's tournament ground is ${G.showmatch.mapWidth}×${G.showmatch.mapHeight}, a Quick Battle's ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}. The party comes in from a random side.\n\n`
     + (touch
       ? `Maps bigger than the board scroll:\n• Drag the map with one finger\n• Tap or drag on the minimap in the top bar\n\nZoom by pinching the map, or with the + and − buttons beside the minimap.\n\n`
       : `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• Click or drag on the minimap in the top bar\n\nZoom with the mouse wheel, the + and − keys, or the + and − buttons beside the minimap.\n\n`)

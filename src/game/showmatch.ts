@@ -1,7 +1,7 @@
 // Showmatches (Adventurer Guild, Rankings: a rival party's details): a friendly fight against a rival party near the
 // party on the leaderboard, for renown (guild.json showmatch). Pure logic (no Phaser).
 import { GUILD, trainingXp } from '../data/guild';
-import type { Character, GameState, RivalParty } from '../data/types';
+import { RANKS, type Character, type GameState, type Rank, type RivalParty } from '../data/types';
 import { gainFor } from './campaign';
 import { cloneCharacter, grantXp } from './character';
 import { battleInjuries, lineupMembers, moraleDepartures, note, questMoraleLoss, rankNews, tidyLineup } from './city';
@@ -14,11 +14,11 @@ const S = () => GUILD.showmatch;
 
 export const rivalOf = (state: GameState, id: string): RivalParty | null => state.guild.rivals.find((p) => p.id === id) ?? null;
 
-/** Renown it costs to challenge: showmatch.feeShare of the party's renown, at least showmatch.minFee. */
-export const showmatchFee = (state: GameState) => Math.max(S().minFee, Math.ceil(state.renown * S().feeShare - 1e-9));
+/** What a side bets on a showmatch: showmatch.betShare of its renown. The winner takes the loser's bet. */
+export const showmatchBet = (renown: number) => Math.max(0, Math.round(renown * S().betShare));
 
-/** What the winner takes from the loser: showmatch.stakeShare of the loser's renown. */
-export const showmatchStake = (loserRenown: number) => Math.max(0, Math.round(loserRenown * S().stakeShare));
+/** Is a party of this rank high enough for showmatches (showmatch.minRank or higher)? */
+export const showmatchRank = (rank: Rank) => RANKS.indexOf(rank) <= RANKS.indexOf(S().minRank);
 
 /** How many places apart the party and a rival are on the leaderboard. */
 export function placesApart(state: GameState, id: string): number {
@@ -28,8 +28,11 @@ export function placesApart(state: GameState, id: string): number {
   return them < 0 ? Infinity : Math.abs(me - them);
 }
 
-/** Would this rival accept a showmatch at all (near enough on the leaderboard)? */
-export const wouldAccept = (state: GameState, id: string) => placesApart(state, id) <= S().placesApart;
+/** Would this rival accept a showmatch at all (both parties of showmatch.minRank or higher, and near enough on the leaderboard)? */
+export const wouldAccept = (state: GameState, id: string) => {
+  const p = rivalOf(state, id);
+  return !!p && showmatchRank(state.rank) && showmatchRank(p.rank) && placesApart(state, id) <= S().placesApart;
+};
 
 /** The day a rival will take another showmatch from the party (0 = any day). */
 export const showmatchAgainDay = (state: GameState, id: string) => {
@@ -44,6 +47,9 @@ export const showmatchAgainDay = (state: GameState, id: string) => {
 export function showmatchCheck(state: GameState, id: string): { why: string; short: string } | null {
   const p = rivalOf(state, id);
   if (!p) return { why: 'That party is no longer at the guild.', short: 'Gone' };
+  const min = S().minRank;
+  if (!showmatchRank(state.rank)) return { why: `Showmatches are for ${min}-rank parties and up: your party is ${state.rank} rank.`, short: `Requires ${min} Rank` };
+  if (!showmatchRank(p.rank)) return { why: `${p.name} is ${p.rank} rank: showmatches are for ${min}-rank parties and up.`, short: `Rival Is ${p.rank} Rank` };
   if (!wouldAccept(state, id)) return { why: `${p.name} won't accept: only parties within ${S().placesApart} places of yours on the leaderboard do.`, short: 'Too Far Apart in the Rankings' };
   if (!p.members.length) return { why: `${p.name} has nobody to field.`, short: 'Nobody to Field' };
   if (state.travel) return { why: 'The party is out on the road.', short: 'Party Is on the Road' };
@@ -52,8 +58,6 @@ export function showmatchCheck(state: GameState, id: string): { why: string; sho
   const again = showmatchAgainDay(state, id);
   if (again > state.day) return { why: `You fought ${p.name} recently: they'll accept again on Day ${again}.`, short: `Accepts Again on Day ${again}` };
   if (lineupMembers(state).length === 0) return { why: 'No adventurers in the lineup. Pick who goes in Manage Party.', short: 'No Adventurers in the Lineup' };
-  const fee = showmatchFee(state);
-  if (state.renown < fee) return { why: `Not enough renown (${fee} needed, you have ${Math.floor(state.renown)}).`, short: `Needs ${fee} Renown` };
   return null;
 }
 
@@ -77,9 +81,9 @@ export function showmatchFighters(state: GameState, id: string): Character[] {
 }
 
 /**
- * Settle a showmatch: the fee, the stake (the winner takes showmatch.stakeShare of the loser's renown), injuries
- * (showmatch.injuryShare of a quest's), Morale for the rounds fought, a day of training XP, and the day spent. `won`:
- * the rival's fighters were all beaten (killed, yielded or fled); anything else, retreating included, is a loss.
+ * Settle a showmatch: the bets (each side bets showmatch.betShare of its renown; the winner takes the loser's),
+ * injuries (showmatch.injuryShare of a quest's), Morale for the rounds fought, a day of training XP, and the day spent.
+ * `won`: the rival's fighters were all beaten (killed, yielded or fled); anything else, retreating included, is a loss.
  * Returns the report lines.
  */
 export function resolveShowmatch(state: GameState, id: string, won: boolean, conditions: BattleCondition[] = [], turns = 0): string[] {
@@ -87,20 +91,17 @@ export function resolveShowmatch(state: GameState, id: string, won: boolean, con
   if (!p) return [];
   const went = lineupMembers(state);
   const lines: string[] = [];
-  const fee = showmatchFee(state);
-  state.renown = Math.max(0, state.renown - fee);
-  lines.push(`${won ? 'Victory' : 'Defeat'} against ${p.name}. The challenge cost ${fee} renown.`);
   if (won) {
-    const stake = showmatchStake(p.renown);
-    p.renown -= stake;
-    const gained = gainFor(state, stake);
+    const bet = showmatchBet(p.renown);
+    p.renown -= bet;
+    const gained = gainFor(state, bet);
     state.renown += gained;
-    lines.push(`Renown +${gained} (taken from ${p.name}).`);
+    lines.push(`Victory against ${p.name}. Renown +${gained}: you take their bet.`);
   } else {
-    const stake = showmatchStake(state.renown);
-    state.renown -= stake;
-    p.renown += stake;
-    lines.push(`Renown -${stake} (to ${p.name}).`);
+    const bet = showmatchBet(state.renown);
+    state.renown -= bet;
+    p.renown += bet;
+    lines.push(`Defeat against ${p.name}. Renown -${bet}: they take your bet.`);
   }
   const record = state.showmatch ??= { last: {}, won: 0, lost: 0 };
   record.last[id] = state.day;

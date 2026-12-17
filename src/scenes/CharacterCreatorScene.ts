@@ -373,7 +373,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const cost = scoutCost(d);
       const short = cost > (session.state?.renown ?? 0);
       L.add(this.tip(text(this, x + 12, top + 3, `Cost: ${cost} Renown · Found in ${scoutDays(cost)} Day${scoutDays(cost) === 1 ? '' : 's'} ⓘ`, { fontSize: '13px', color: short ? COLORS.bad : COLORS.gold }),
-        () => `Every talent starts at ${scoutFloor()}. Each step up costs more than the last: the 1st 1 renown, the 2nd 4, the 3rd 9, the 4th 16... (SSSDDD: 650 renown; SSSSSS: 4900).\nThe search takes a day for every ${GUILD.scouting.renownPerDay} renown.\nYou have ${Math.floor(session.state?.renown ?? 0)} renown.`));
+        () => `Every talent starts at ${scoutFloor()}. Each step up costs more than the last: the 1st 1 renown, the 2nd 4, the 3rd 9, the 4th 16, and so on.\nThe search takes a day for every ${GUILD.scouting.renownPerDay} renown.\nYou have ${Math.floor(session.state?.renown ?? 0)} renown.`));
       top += 32;
     } else if (withTalent && this.canReroll) {
       L.add(button(this, x + 12, top, 110, 24, 'Reroll Talent', () => this.reroll(), {

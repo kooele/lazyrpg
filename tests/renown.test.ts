@@ -8,16 +8,17 @@ import { Battle, makeEnemy, makeUnit } from '../src/game/battle';
 import { rollQuestType } from '../src/game/board';
 import { gainFor, incomeFor } from '../src/game/campaign';
 import { cloneCharacter, createCharacter, makeRng } from '../src/game/character';
+import { deploymentTiles } from '../src/game/battle';
 import { advanceDay, advanceDays, battleInjuries, newCampaign, resolveQuest } from '../src/game/city';
 import { healthLoss, healthOf } from '../src/game/condition';
 import { isPartyMember } from '../src/game/contracts';
-import { generateMap } from '../src/game/grid';
-import { leaderboard } from '../src/game/guild';
-import { claimBlock, claimCost, claimSpecialQuest, guildMasterDay, makeSpecialQuest } from '../src/game/guildMaster';
+import { OPPOSITE, depthFrom, fromSide, generateArenaMap, generateMap, passable, reachableTiles } from '../src/game/grid';
+import { createGuild, leaderboard } from '../src/game/guild';
+import { claimBlock, claimCost, claimSpecialQuest, huntersGuildDay, makeSpecialQuest } from '../src/game/huntersGuild';
 import { OBJECTIVES, applyFoeTraits, bountyTarget, chestValue, treasureNeeded } from '../src/game/objective';
 import { parseSave, serializeSave } from '../src/game/save';
 import { commissionBlock, commissionRecruit, scoutCost, scoutDays, scoutingDay, startingTalents, stepsCost } from '../src/game/scouting';
-import { resolveShowmatch, showmatchBlock, showmatchFee, showmatchFighters, showmatchStake, wouldAccept } from '../src/game/showmatch';
+import { resolveShowmatch, showmatchBet, showmatchBlock, showmatchCheck, showmatchFighters, showmatchRank, wouldAccept } from '../src/game/showmatch';
 import {
   SPONSORS, endSponsorship, signBlock, signSponsor, sponsorDef, sponsorPayout, sponsorQuestPay, sponsorWithdrawal,
 } from '../src/game/sponsors';
@@ -145,35 +146,56 @@ describe('sponsors', () => {
   });
 });
 
-describe('the guild master', () => {
-  it('starts a campaign with a special quest, adds one every few days and drops expired ones; never on the board', () => {
+describe("the Hunter's Guild", () => {
+  it('starts a campaign with a few special quests, adds one a day up to the cap and drops expired ones; never on the board', () => {
     const s = start();
-    expect(s.specialQuests).toHaveLength(1);
-    expect(SPECIAL_QUEST_TYPES).toContain(s.specialQuests![0].type);
+    const H = GUILD.huntersGuild;
+    expect(s.specialQuests).toHaveLength(H.startOffers);
+    expect(s.specialQuests!.every((q) => SPECIAL_QUEST_TYPES.includes(q.type))).toBe(true);
+    // Their last days are spread out, the last one staysDays away.
+    expect(new Set(s.specialQuests!.map((q) => q.expires)).size).toBe(H.startOffers);
+    expect(Math.max(...s.specialQuests!.map((q) => q.expires))).toBe(s.day + H.staysDays);
     for (let i = 0; i < 300; i++) expect(SPECIAL_QUEST_TYPES).not.toContain(rollQuestType('D', makeRng(i)));
-    const G = GUILD.guildMaster;
-    s.day = G.newEveryDays;
-    s.specialQuests![0].expires = s.day;
-    guildMasterDay(s, makeRng(1));
-    expect(s.specialQuests).toHaveLength(2);
-    s.day = 2 * G.newEveryDays;
-    guildMasterDay(s, makeRng(2));
-    expect(s.specialQuests!.length).toBeLessThanOrEqual(G.offers);
+    const day0 = s.day;
+    s.specialQuests![0].expires = day0;
+    s.day = day0 + H.newEveryDays;
+    huntersGuildDay(s, makeRng(1));
+    expect(s.specialQuests).toHaveLength(H.startOffers);
     expect(s.specialQuests!.every((q) => q.expires >= s.day)).toBe(true);
+    // Never more than the cap.
+    for (let d = 1; d <= 40; d++) {
+      s.day += 1;
+      huntersGuildDay(s, makeRng(100 + d));
+      expect(s.specialQuests!.length).toBeLessThanOrEqual(H.offers);
+    }
+    expect(s.specialQuests).toHaveLength(H.offers);
   });
 
   it('hands a quest over for its renown', () => {
     const s = start();
     const q = s.specialQuests![0];
     const cost = claimCost(q);
-    expect(cost).toBe(Math.max(1, Math.ceil(q.renown * GUILD.guildMaster.claimRenownShare)));
+    expect(cost).toBe(Math.max(1, Math.ceil(q.renown * GUILD.huntersGuild.claimRenownShare)));
     s.renown = cost - 1;
     expect(claimBlock(s, q.id)).toMatch(/Not enough renown/);
     s.renown = cost + 5;
     expect(claimSpecialQuest(s, q.id)).toBeNull();
     expect(s.quest).toBe(q);
     expect(s.renown).toBe(5);
-    expect(s.specialQuests).toEqual([]);
+    expect(s.specialQuests).not.toContain(q);
+    expect(s.specialQuests).toHaveLength(GUILD.huntersGuild.startOffers - 1);
+  });
+
+  it('special quests earn no renown, even in full', () => {
+    const s = start();
+    s.renown = 50;
+    s.quest = { ...makeSpecialQuest('D', 1, makeRng(5), 'treasure'), days: 1 };
+    const lines = resolveQuest(s, 'victory', makeRng(2), [], [], { killed: [], total: 2 }, 4, 1);
+    expect(s.renown).toBe(50);
+    expect(s.questReport!.success).toBe(true);
+    expect(s.questReport!.renown).toBe(0);
+    expect(s.questReport!.fullRenown).toBe(0);
+    expect(lines.join(' ')).not.toMatch(/Renown \+/);
   });
 });
 
@@ -255,44 +277,74 @@ describe('Treasure Hunts', () => {
   });
 });
 
+describe('rival parties', () => {
+  it('mostly start with at least the members expected for their rank', () => {
+    const S = GUILD.simulation;
+    let full = 0;
+    let all = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      for (const p of createGuild(makeRng(seed)).rivals) {
+        all += 1;
+        if (p.members.length >= S.rankPartySize[p.rank]) full += 1;
+        expect(p.members.length).toBeLessThanOrEqual(Math.max(S.partySize[1], S.rankPartySize[p.rank]));
+      }
+    }
+    expect(full / all).toBeGreaterThanOrEqual(S.fullPartyShare - 0.05);
+  });
+});
+
 describe('showmatches', () => {
-  /** A campaign with the player in the middle of the leaderboard, and a near rival and a far one. */
+  /** A campaign with the player in the middle of the C-rank-and-up rivals on the leaderboard, and a near rival and a far one. */
   const setup = () => {
     const s = start();
-    const board = leaderboard(s);
-    const rivals = board.filter((e) => !e.isPlayer);
-    // Put the party just above the middle rival.
+    const rivals = leaderboard(s).filter((e) => !e.isPlayer && showmatchRank(e.rank));
+    // Put the party just above the middle one.
     const mid = rivals[Math.floor(rivals.length / 2)];
     s.renown = mid.renown + 1;
     s.rank = mid.rank;
     const near = leaderboard(s).find((e) => !e.isPlayer && wouldAccept(s, e.id))!;
-    const far = leaderboard(s).find((e) => !e.isPlayer && !wouldAccept(s, e.id))!;
+    const far = leaderboard(s).find((e) => !e.isPlayer && showmatchRank(e.rank) && !wouldAccept(s, e.id))!;
     return { s, near: s.guild.rivals.find((p) => p.id === near.id)!, far };
   };
 
-  it('only rivals near the party accept, once a week, and it costs a little renown', () => {
+  it('only rivals near the party accept, once a week', () => {
     const { s, near, far } = setup();
     expect(far).toBeDefined();
     expect(showmatchBlock(s, far.id)).toMatch(/won't accept/);
     near.lastDay = 0;
     expect(showmatchBlock(s, near.id)).toBeNull();
-    expect(showmatchFee(s)).toBe(Math.max(GUILD.showmatch.minFee, Math.ceil(s.renown * GUILD.showmatch.feeShare)));
     const fighters = showmatchFighters(s, near.id);
     expect(fighters.length).toBe(Math.min(GUILD.showmatch.fighters, near.members.length));
     expect(fighters.every((c) => c.health === 100 && !c.contract)).toBe(true);
     expect(fighters[0]).not.toBe(near.members[0].character);
   });
 
-  it('the winner takes a tenth of the loser\'s renown; the day is spent', () => {
+  it('are for C-rank parties and up, on both sides', () => {
+    const { s, near } = setup();
+    near.lastDay = 0;
+    expect(GUILD.showmatch.minRank).toBe('C');
+    expect(showmatchRank('C')).toBe(true);
+    expect(showmatchRank('D')).toBe(false);
+    s.rank = 'D';
+    expect(wouldAccept(s, near.id)).toBe(false);
+    expect(showmatchCheck(s, near.id)).toEqual({ why: expect.stringMatching(/C-rank parties and up/), short: 'Requires C Rank' });
+    s.rank = near.rank;
+    const rank = near.rank;
+    near.rank = 'D';
+    expect(showmatchCheck(s, near.id)?.short).toBe('Rival Is D Rank');
+    near.rank = rank;
+    expect(showmatchCheck(s, near.id)).toBeNull();
+  });
+
+  it('each side bets a tenth of its renown and the winner takes the loser\'s bet; the day is spent', () => {
     const { s, near } = setup();
     near.lastDay = 0;
     const theirs = near.renown;
     const mine = s.renown;
-    const fee = showmatchFee(s);
-    const stake = showmatchStake(theirs);
+    expect(showmatchBet(1000)).toBe(100);
     resolveShowmatch(s, near.id, true, [], 4);
-    expect(near.renown).toBe(theirs - stake);
-    expect(s.renown).toBe(mine - fee + gainFor(s, stake));
+    expect(near.renown).toBe(theirs - showmatchBet(theirs));
+    expect(s.renown).toBe(mine + gainFor(s, showmatchBet(theirs)));
     expect(s.showmatch).toMatchObject({ won: 1, lost: 0 });
     expect(s.lastQuestDay).toBe(s.day);
     expect(showmatchBlock(s, near.id)).toMatch(/already went out today/);
@@ -301,11 +353,40 @@ describe('showmatches', () => {
     s.day += GUILD.showmatch.cooldownDays;
     s.renown = mine;
     near.lastDay = 0;
-    const before = s.renown;
+    const before = near.renown;
     resolveShowmatch(s, near.id, false, [], 2);
-    const after = before - showmatchFee({ ...s, renown: before });
-    expect(s.renown).toBe(after - showmatchStake(after));
+    expect(s.renown).toBe(mine - showmatchBet(mine));
+    expect(near.renown).toBe(before + showmatchBet(mine));
     expect(s.showmatch).toMatchObject({ won: 1, lost: 1 });
+  });
+
+  it('are fought on a walled tournament ground, the same on both halves, with room for both sides', () => {
+    const { mapWidth: W, mapHeight: H, fighters } = GUILD.showmatch;
+    for (let seed = 1; seed <= 30; seed++) {
+      for (const entry of ['W', 'E', 'N', 'S'] as const) {
+        const m = generateArenaMap(makeRng(seed), W, H, entry);
+        expect(m.arena).toBe(true);
+        expect([m.width, m.height]).toEqual([W, H]);
+        expect(m.tiles.flat().every((t) => t === 'sand' || t === 'wall' || t === 'barricade')).toBe(true);
+        // Walled corners, mirrored from one end to the other.
+        expect(m.tiles[0][0]).toBe('wall');
+        const deep = depthFrom(m, entry);
+        const across = deep === W ? H : W;
+        for (let d = 0; d < deep; d++) {
+          for (let l = 0; l < across; l++) {
+            const a = fromSide(m, entry, d, l);
+            const b = fromSide(m, OPPOSITE[entry], d, across - 1 - l);
+            expect(m.tiles[a.y][a.x]).toBe(m.tiles[b.y][b.x]);
+          }
+        }
+        const mine = deploymentTiles(m, 'player', fighters);
+        expect(mine).toHaveLength(fighters);
+        expect(deploymentTiles(m, 'enemy', fighters)).toHaveLength(fighters);
+        let open = 0;
+        for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) if (passable(m, x, y)) open++;
+        expect(reachableTiles(m, mine[0]).size).toBe(open);
+      }
+    }
   });
 
   it('injuries are half a quest\'s', () => {
@@ -319,7 +400,7 @@ describe('showmatches', () => {
 });
 
 describe('saving', () => {
-  it('keeps the search, the sponsor, the guild master\'s offers and the showmatch record', () => {
+  it("keeps the search, the sponsor, the Hunter's Guild's offers and the showmatch record", () => {
     const s = start();
     s.renown = 5000;
     commissionRecruit(s, createCharacter('Saved', '#123456', 'longbow', undefined, grades(2)) as Character);
@@ -334,7 +415,7 @@ describe('saving', () => {
     expect(r.state.showmatch).toEqual(s.showmatch);
     expect(r.state.sponsorFreeDay).toBe(4);
     expect(r.state.specialQuests).toEqual(s.specialQuests);
-    expect(r.state.specialQuests![1].target).toBeTruthy();
+    expect(r.state.specialQuests!.at(-1)!.target).toBeTruthy();
     // A sponsor no longer in the game is dropped.
     const raw = JSON.parse(serializeSave(s));
     raw.sponsor.id = 'nobody';

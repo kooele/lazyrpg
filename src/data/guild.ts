@@ -179,11 +179,11 @@ export interface GuildConfig {
     };
   };
   /** Showmatches against rival parties (see guild.json showmatch). */
-  showmatch: { feeShare: number; minFee: number; stakeShare: number; placesApart: number; cooldownDays: number; injuryShare: number; mapWidth: number; mapHeight: number; fighters: number };
+  showmatch: { minRank: Rank; betShare: number; placesApart: number; cooldownDays: number; injuryShare: number; mapWidth: number; mapHeight: number; fighters: number };
   /** Custom recruits (see guild.json scouting). */
   scouting: { startGrade: Talent; renownPerDay: number; greed: number; relationship: number };
-  /** The guild master's special quests (see guild.json guildMaster). */
-  guildMaster: { offers: number; newEveryDays: number; staysDays: number; claimRenownShare: number; weights: Record<QuestType, number> };
+  /** The Hunter's Guild's special quests (see guild.json huntersGuild). */
+  huntersGuild: { offers: number; startOffers: number; newEveryDays: number; staysDays: number; claimRenownShare: number; weights: Record<QuestType, number> };
   /** Sponsors (see guild.json sponsors). */
   sponsors: { cooldownDays: number; rankScale: Record<Rank, number>; list: SponsorDef[] };
   quests: Record<Rank, QuestTier>;
@@ -294,6 +294,12 @@ export interface GuildConfig {
     targetParties: number;
     poolTarget: number;
     partySize: [number, number];
+    /**
+     * The members a party is expected to have at each rank (the reference party's size at the rank's levels, see
+     * power.ts referenceSizes): a share (fullPartyShare) of new parties start with at least that many.
+     */
+    rankPartySize: Record<Rank, number>;
+    fullPartyShare: number;
     questChancePerDay: number;
     /** Rival parties' chance to complete a quest is clamped to minSuccess-maxSuccess. */
     minSuccess: number;
@@ -539,7 +545,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       for (const r of RANKS) {
         const row = obj(w[r], `questTypes.weights.${r}`);
         weights[r] = {} as Record<QuestType, number>;
-        for (const k of QUEST_TYPES) weights[r][k] = SPECIAL_QUEST_TYPES.includes(k) ? 0 : num(row[k] ?? 0, `questTypes.weights.${r}.${k}`, 0, 1000); // special quests come from the guild master only
+        for (const k of QUEST_TYPES) weights[r][k] = SPECIAL_QUEST_TYPES.includes(k) ? 0 : num(row[k] ?? 0, `questTypes.weights.${r}.${k}`, 0, 1000); // special quests come from the Hunter's Guild only
         if (!QUEST_TYPES.some((k) => weights[r][k] > 0)) fail(`questTypes.weights.${r}`, 'needs at least one type above 0');
       }
       const es = obj(t.enemyScale, 'questTypes.enemyScale');
@@ -678,11 +684,13 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     })(),
     guildDrink: numbers<GuildConfig['guildDrink']>(d.guildDrink, 'guildDrink', ['price', 'relationship']),
     showmatch: (() => {
-      const m = numbers<GuildConfig['showmatch']>(d.showmatch, 'showmatch', ['feeShare', 'minFee', 'stakeShare', 'placesApart', 'cooldownDays', 'injuryShare', 'mapWidth', 'mapHeight', 'fighters']);
-      if (m.feeShare > 1 || m.stakeShare > 1) fail('showmatch', 'feeShare and stakeShare must be from 0 to 1');
+      const o = obj(d.showmatch, 'showmatch');
+      const m = numbers<Omit<GuildConfig['showmatch'], 'minRank'>>(o, 'showmatch', ['betShare', 'placesApart', 'cooldownDays', 'injuryShare', 'mapWidth', 'mapHeight', 'fighters']);
+      if (m.betShare > 1) fail('showmatch.betShare', 'must be from 0 to 1');
+      if (!(RANKS as readonly unknown[]).includes(o.minRank)) fail('showmatch.minRank', `must be one of ${RANKS.join(', ')}`);
       if (m.mapWidth < 8 || m.mapWidth > 40 || m.mapHeight < 8 || m.mapHeight > 40) fail('showmatch', 'mapWidth and mapHeight must be from 8 to 40');
       if (m.fighters < 1) fail('showmatch.fighters', 'must be at least 1');
-      return m;
+      return { ...m, minRank: o.minRank as Rank };
     })(),
     scouting: (() => {
       const sc = obj(d.scouting, 'scouting');
@@ -694,17 +702,19 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         relationship: num(sc.relationship, 'scouting.relationship', 0, 100),
       };
     })(),
-    guildMaster: (() => {
-      const g = obj(d.guildMaster, 'guildMaster');
-      const w = obj(g.weights, 'guildMaster.weights');
+    huntersGuild: (() => {
+      const g = obj(d.huntersGuild, 'huntersGuild');
+      const w = obj(g.weights, 'huntersGuild.weights');
       const weights = {} as Record<QuestType, number>;
-      for (const k of QUEST_TYPES) weights[k] = SPECIAL_QUEST_TYPES.includes(k) ? num(w[k] ?? 0, `guildMaster.weights.${k}`, 0, 1000) : 0;
-      if (!SPECIAL_QUEST_TYPES.some((k) => weights[k] > 0)) fail('guildMaster.weights', `needs a weight above 0 for one of ${SPECIAL_QUEST_TYPES.join(', ')}`);
+      for (const k of QUEST_TYPES) weights[k] = SPECIAL_QUEST_TYPES.includes(k) ? num(w[k] ?? 0, `huntersGuild.weights.${k}`, 0, 1000) : 0;
+      if (!SPECIAL_QUEST_TYPES.some((k) => weights[k] > 0)) fail('huntersGuild.weights', `needs a weight above 0 for one of ${SPECIAL_QUEST_TYPES.join(', ')}`);
+      const offers = Math.round(num(g.offers, 'huntersGuild.offers', 0, 20));
       return {
-        offers: Math.round(num(g.offers, 'guildMaster.offers', 0, 20)),
-        newEveryDays: Math.round(num(g.newEveryDays, 'guildMaster.newEveryDays', 1, 365)),
-        staysDays: Math.round(num(g.staysDays, 'guildMaster.staysDays', 1, 365)),
-        claimRenownShare: num(g.claimRenownShare, 'guildMaster.claimRenownShare', 0, 100),
+        offers,
+        startOffers: Math.round(num(g.startOffers, 'huntersGuild.startOffers', 0, offers)),
+        newEveryDays: Math.round(num(g.newEveryDays, 'huntersGuild.newEveryDays', 1, 365)),
+        staysDays: Math.round(num(g.staysDays, 'huntersGuild.staysDays', 1, 365)),
+        claimRenownShare: num(g.claimRenownShare, 'huntersGuild.claimRenownShare', 0, 100),
         weights,
       };
     })(),
@@ -756,10 +766,11 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       };
     })(),
     simulation: {
-      ...numbers<Omit<GuildConfig['simulation'], 'partySize'>>(s, 'simulation',
-        ['targetAdventurers', 'targetParties', 'poolTarget', 'questChancePerDay', 'minSuccess', 'maxSuccess', 'promotionChance', 'freshRecruitShare', 'arrivalGrowthPerYear', 'lossChanceOnSuccess',
+      ...numbers<Omit<GuildConfig['simulation'], 'partySize' | 'rankPartySize'>>(s, 'simulation',
+        ['targetAdventurers', 'targetParties', 'poolTarget', 'fullPartyShare', 'questChancePerDay', 'minSuccess', 'maxSuccess', 'promotionChance', 'freshRecruitShare', 'arrivalGrowthPerYear', 'lossChanceOnSuccess',
           'lossChanceOnFailure', 'wipeChanceOnFailure', 'levelUpChanceOnSuccess', 'levelUpFalloff', 'deathLevelFalloff', 'minDeathFactor', 'recruitLevelGap', 'retireChancePerDay', 'maxLevel']),
       partySize: range(s.partySize, 'simulation.partySize', 1),
+      rankPartySize: perRank(s.rankPartySize, 'simulation.rankPartySize', 10),
     },
   };
 }

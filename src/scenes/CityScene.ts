@@ -3,7 +3,7 @@ import { incomeFor } from '../game/campaign';
 import { OBJECTIVES } from '../game/objective';
 import { GUILD, INN_TIERS, RINGS } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
-import type { Character } from '../data/types';
+import { SPECIAL_QUEST_TYPES, type Character } from '../data/types';
 import { buyDrinks, residents, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
 import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
@@ -40,6 +40,7 @@ interface Place {
  */
 const PLACES: Place[] = [
   { name: 'Adventurer Guild', blurb: 'Quest board, sign adventurers to contracts, the party leaderboard.', at: [350, 628], scene: 'Guild' },
+  { name: "Hunter's Guild", blurb: 'Bounty Hunts and Treasure Hunts: special quests, claimed for renown.', at: [268, 410], scene: 'HuntersGuild', label: 'right' },
   { name: 'Docks', blurb: 'Ships from across the sea.', at: [1360, 660] },
   { name: 'Marketplace', blurb: 'Your stall: put materials and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
   { name: 'Slave Market', blurb: 'Buy slaves, or sell your own.', at: [1160, 613], scene: 'Market' },
@@ -229,7 +230,11 @@ export class CityScene extends Phaser.Scene {
     for (const mark of [GUILD.questTypes.failBelow * obj.fullAt, obj.fullAt]) bar.fillStyle(hex(COLORS.text), 1).fillRect(bx + bw * mark - 1, by - 3, 2, 20);
     layer.add(bar);
     const renown = Math.round(r.renown);
-    layer.add(text(this, bx, 164, `Reward: ${r.gold} of ${r.fullGold} Gold    Renown: ${renown >= 0 ? '+' : ''}${renown} (of ${Math.round(r.fullRenown)})`, { fontSize: '15px', color: COLORS.gold }));
+    // Special quests (Hunter's Guild) earn no renown, but can still lose some.
+    const renownText = SPECIAL_QUEST_TYPES.includes(r.type)
+      ? `${renown ? renown : 'None'} (special quests earn none)`
+      : `${renown >= 0 ? '+' : ''}${renown} (of ${Math.round(r.fullRenown)})`;
+    layer.add(text(this, bx, 164, `Reward: ${r.gold} of ${r.fullGold} Gold    Renown: ${renownText}`, { fontSize: '15px', color: COLORS.gold }));
     const list = new ScrollList(this, X + 14, 194, 632, HEIGHT - 306, 4);
     list.root.setDepth(1001);
     list.setItems(r.lines.map((line) => {

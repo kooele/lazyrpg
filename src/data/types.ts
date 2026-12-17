@@ -777,12 +777,12 @@ export interface FreeAdventurer {
 
 /**
  * What a quest asks of the party (see src/game/objective.ts). More types are coming (docs/plans/v0.3-quest-types.md).
- * Bounty Hunts and Treasure Hunts are special quests: the guild master hands them out (src/game/guildMaster.ts), the
- * board never posts them.
+ * Bounty Hunts and Treasure Hunts are special quests: the Hunter's Guild offers them (src/game/huntersGuild.ts), the
+ * board never posts them, and they earn no renown.
  */
 export type QuestType = 'subjugation' | 'collect' | 'explore' | 'assault' | 'defense' | 'bounty' | 'treasure';
 export const QUEST_TYPES: readonly QuestType[] = ['subjugation', 'collect', 'explore', 'assault', 'defense', 'bounty', 'treasure'];
-/** The special quest types (the guild master's), never posted on the board. */
+/** The special quest types (the Hunter's Guild's), never posted on the board. */
 export const SPECIAL_QUEST_TYPES: readonly QuestType[] = ['bounty', 'treasure'];
 
 /**
@@ -974,7 +974,7 @@ export interface GameState {
   scouting?: Scouting;
   /** Showmatches against rival parties (showmatch.ts): the day of the last one with each rival (by id), and the record. */
   showmatch?: { last: Record<string, number>; won: number; lost: number };
-  /** The guild master's special quests on offer to the party (guildMaster.ts). Missing = none yet. */
+  /** The Hunter's Guild's special quests on offer to the party (huntersGuild.ts). Missing = none yet. */
   specialQuests?: Quest[];
   /** The party's sponsor (sponsors.ts): which one, the day they signed, and the gold they've paid. */
   sponsor?: { id: string; since: number; paid: number };

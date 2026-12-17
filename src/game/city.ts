@@ -3,7 +3,7 @@
 import { MAX_PARTY_SIZE } from '../data/content';
 import { BATTLE_HOURS, DAWN } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
-import { RANKS, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
+import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
 import { LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
@@ -26,7 +26,7 @@ import { randInt, randomAdventurer } from './people';
 import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
 import { currentSponsor, paydaySponsorGold, sponsorPayday, sponsorQuestPay, sponsorWithdrawal } from './sponsors';
 import { scoutingDay } from './scouting';
-import { guildMasterDay, makeSpecialQuest } from './guildMaster';
+import { huntersGuildDay, startingOffers } from './huntersGuild';
 
 // ---- a new campaign -----------------------------------------------------------------------------
 
@@ -64,8 +64,8 @@ export function newCampaign(main: Character, partyName: string, rng: Rng, campai
   updateRanks(state);
   restockMarket(state, rng);
   refillBoard(state, rng, true);
-  // The guild master starts with one special quest for the party.
-  state.specialQuests = [makeSpecialQuest(state.rank, state.day, rng)];
+  // The Hunter's Guild starts with a few special quests on offer.
+  state.specialQuests = startingOffers(state.rank, state.day, rng);
   note(state, `Welcome to ${GUILD.city}. ${partyName} is registered at the Adventurer Guild as a ${state.rank}-rank party.`);
   return state;
 }
@@ -498,10 +498,11 @@ export function resolveQuest(
   }
   const members = went.filter((c) => !dead.includes(c));
 
-  // The reward: its share of the gold whether or not the quest passed; renown only if it did.
-  // What the campaign's Game Speed and Strategy Layer let the party gain from it.
+  // The reward: its share of the gold whether or not the quest passed; renown only if it did, and never for a special
+  // quest (Hunter's Guild). What the campaign's Game Speed and Strategy Layer let the party gain from it.
+  const special = SPECIAL_QUEST_TYPES.includes(type);
   const fullGold = incomeFor(state, q.reward);
-  const fullRenown = gainFor(state, q.renown);
+  const fullRenown = special ? 0 : gainFor(state, q.renown);
   const gold = Math.round(fullGold * share);
   const gainedRenown = success ? Math.round(fullRenown * share) : 0;
   if (gold > 0) {
@@ -514,7 +515,7 @@ export function resolveQuest(
   if (success) {
     state.progress.victories += 1;
     state.renown += gainedRenown;
-    lines.push(`Renown +${gainedRenown}${gainedRenown < fullRenown ? ` of ${fullRenown}` : ''}.`);
+    if (!special) lines.push(`Renown +${gainedRenown}${gainedRenown < fullRenown ? ` of ${fullRenown}` : ''}.`);
     if (q.promotion && q.rank === nextRank(state.rank)) {
       if (share >= 1) {
         state.rank = q.rank;
@@ -1173,7 +1174,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   simulateGuildDay(state, rng);
   out.push(...rankNews(state));
   refillBoard(state, rng);
-  for (const t of guildMasterDay(state, rng)) say(t);
+  huntersGuildDay(state, rng);
   out.push(...marketDay(state, rng));
   // A sponsor whose minimum renown the party has fallen below withdraws.
   for (const t of sponsorWithdrawal(state)) say(t);

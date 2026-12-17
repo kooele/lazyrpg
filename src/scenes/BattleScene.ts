@@ -10,7 +10,7 @@ import {
   type BattleEvent, type MoveResult, type Unit,
 } from '../game/battle';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
-import { SIDES, TERRAIN, generateMap, key, type Point } from '../game/grid';
+import { SIDES, TERRAIN, generateArenaMap, generateMap, key, type Point } from '../game/grid';
 import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
 import { GUILD, type ResourceLook } from '../data/guild';
 import { lineupMembers, resolveQuest } from '../game/city';
@@ -159,7 +159,7 @@ export class BattleScene extends Phaser.Scene {
   private objective: Objective | null = null;
   /** The quest being fought (null in Quick Battle). */
   private quest: Quest | null = null;
-  /** A showmatch (campaign): the rival party's id. The lineup fights its best members on a small field. */
+  /** A showmatch (campaign): the rival party's id. The lineup fights its best members on the tournament ground. */
   private showmatch: string | null = null;
 
   // ---- the map view: the map has its own camera, clipped to the board, that scrolls over maps bigger than it ----
@@ -263,7 +263,7 @@ export class BattleScene extends Phaser.Scene {
     this.buildBoard(map, units, `${what}: ${foes.length} foe${foes.length > 1 ? 's' : ''} approach!`);
   }
 
-  /** A showmatch: the lineup against the rival's best on a small field (showmatch.mapWidth x mapHeight), both from their edges. */
+  /** A showmatch: the lineup against the rival's best on the tournament ground (showmatch.mapWidth x mapHeight), each through its gate. */
   private createShowmatch(id: string, rng: () => number): void {
     const state = requireState();
     const foes = showmatchFighters(state, id);
@@ -274,8 +274,9 @@ export class BattleScene extends Phaser.Scene {
     }
     this.quest = null;
     this.objective = null;
-    const entry = SIDES[Math.floor(rng() * SIDES.length)];
-    const map = generateMap(rng, GUILD.showmatch.mapWidth, GUILD.showmatch.mapHeight, entry);
+    // The tournament ground, the party coming in through the gate at its west or east end.
+    const entry = rng() < 0.5 ? 'W' : 'E';
+    const map = generateArenaMap(rng, GUILD.showmatch.mapWidth, GUILD.showmatch.mapHeight, entry);
     TILE = Math.max(MIN_TILE, Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height)));
     K = TILE / 56;
     FEET_Y = Math.round(14 * K);
@@ -288,7 +289,7 @@ export class BattleScene extends Phaser.Scene {
     ];
     this.battle = new Battle(map, units, rng, undefined, { partyCanExit: false });
     const rival = rivalOf(state, id);
-    this.buildBoard(map, units, `Showmatch against ${rival?.name ?? 'a rival party'}: ${foes.length} of them step onto the field. Beat them all to win.`);
+    this.buildBoard(map, units, `Showmatch against ${rival?.name ?? 'a rival party'}: ${foes.length} of them step onto the tournament ground. Beat them all to win.`);
   }
 
   /** Draw the battle and wire up its controls, once this.battle is set. */
@@ -722,7 +723,7 @@ export class BattleScene extends Phaser.Scene {
         // A village's houses are drawn whole below; their tiles get grass underneath.
         const terrain = map.buildings && map.tiles[y][x] === 'building' ? 'grass' : map.tiles[y][x];
         const near = terrain === 'road' ? roadAt : wet;
-        drawTerrainTile(g, terrain, px, py, TILE, x, y, { n: near(x, y - 1), s: near(x, y + 1), w: near(x - 1, y), e: near(x + 1, y) });
+        drawTerrainTile(g, terrain, px, py, TILE, x, y, { n: near(x, y - 1), s: near(x, y + 1), w: near(x - 1, y), e: near(x + 1, y) }, !!map.arena);
         if ((x + y) % 2 === 0) g.fillStyle(0xffffff, 0.025).fillRect(px, py, TILE, TILE);
       }
     }
