@@ -189,11 +189,14 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Turned in for a bounty (see Bounties), or\n• Registered as your slave (wanted level ${W.slaveFrom}+ only, if the party has room) for a fee. The higher their bounty, the lower the fee. They start at 0 Obedience.\n\n`
     + `Wanted level ${W.slaveFrom}+ prisoners you turn in are sold at the slave market.`);
   const SP = G.sponsors;
+  const term = SP.termDays % 7 === 0 ? `${SP.termDays / 7} weeks` : `${SP.termDays} days`;
+  const byRenown = [30, 100, 300, 1000].map((r, i) => `×${Math.round(Math.sqrt(r / SP.renownUnit) * 10) / 10} at ${r}${i ? '' : ' renown'}`).join(', ');
+  const byRank = RANKS.slice().reverse().filter((r) => SP.rankBonus[r] > 0).map((r) => `+${pct(SP.rankBonus[r])} at ${r}`).join(', ');
   add('Rewards', 'Sponsors',
-    `Wealthy patrons at the Gilded Salon pay a party with enough renown, each on their own terms: every payday, for each quest completed (some only for certain types), for each kill of one kind of enemy, for each prisoner taken, or for each showmatch won.\n\n`
-    + `Every campaign has its own patrons, with their own names and terms, from ${Math.min(...SP.tiers.map((t) => t.minRenown))} renown up to ${Math.max(...SP.tiers.map((t) => t.minRenown))}. Those who ask for more renown pay more.\n\n`
-    + `They pay more the higher your rank: ${RANKS.slice().reverse().map((r) => `${r} ×${SP.rankScale[r]}`).join(', ')}.\n\n`
-    + `One sponsor at a time. A sponsor withdraws at the end of any day your renown is below what they ask. After you end a sponsorship yourself, no one signs for ${SP.cooldownDays} days.`);
+    `Wealthy patrons at Patrons' Hall pay a party with enough renown, each on their own terms: every payday, for each quest completed (some only for certain types), for each kill of one kind of enemy, for each prisoner taken, or for each showmatch won.\n\n`
+    + `Every campaign has its own patrons, with their own names and terms, asking for ${Math.min(...SP.tiers.map((t) => t.minRenown))} renown up to ${Math.max(...SP.tiers.map((t) => t.minRenown))}. Those who ask for more pay more.\n\n`
+    + `Signing makes a contract for ${term}. Its pay is set when it starts, by your renown (about ${byRenown}; never less than at the renown the patron asks for) and your rank (${byRank}). When it ends, the patron renews it for another ${term} at a pay set afresh, unless your renown is below what they ask.\n\n`
+    + `One sponsor at a time. After you end a contract early, no one signs for ${SP.cooldownDays} days.`);
   add('Rewards', 'Bounties',
     `Each prisoner has a wanted level from 1 to ${W.levels}. The higher it is, the rarer and the bigger the bounty; it also grows with the prisoner's level:\n`
     + W.chances.map((c, i) => `• Level ${i + 1}: ${pct(c)} of prisoners`).join('\n'));

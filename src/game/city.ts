@@ -24,7 +24,7 @@ import { earn, wealthDay } from './wealth';
 import { marketplaceDay, salesPerDay } from './marketplace';
 import { randInt, randomAdventurer } from './people';
 import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
-import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorWithdrawal } from './sponsors';
+import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
 
@@ -1180,8 +1180,8 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   refillBoard(state, rng);
   huntersGuildDay(state, rng);
   out.push(...marketDay(state, rng));
-  // A sponsor whose minimum renown the party has fallen below withdraws.
-  for (const t of sponsorWithdrawal(state)) say(t);
+  // The sponsor's contract renews at the end of its term (at a pay for the party's renown now), or lapses.
+  for (const t of sponsorRenewal(state)) say(t);
   return out;
 }
 

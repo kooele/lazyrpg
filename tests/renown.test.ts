@@ -1,4 +1,4 @@
-// The Renown Expansion: custom recruits, sponsors (the Gilded Salon), the Hunter's Guild's special quests (Bounty
+// The Renown Expansion: custom recruits, sponsors (Patrons' Hall), the Hunter's Guild's special quests (Bounty
 // Hunts and Treasure Hunts) and showmatches against rival parties. (Rush orders are in smithy.test.ts.)
 import { describe, expect, it } from 'vitest';
 import { LOOT } from '../src/data/enemies';
@@ -20,7 +20,7 @@ import { parseSave, serializeSave } from '../src/game/save';
 import { commissionBlock, commissionRecruit, scoutCost, scoutDays, scoutingDay, startingTalents, stepsCost } from '../src/game/scouting';
 import { resolveShowmatch, showmatchBet, showmatchBlock, showmatchCheck, showmatchFighters, showmatchRank, wouldAccept } from '../src/game/showmatch';
 import {
-  endSponsorship, rollSponsors, signBlock, signSponsor, sponsorDef, sponsorPayout, sponsorQuestPay, sponsorWithdrawal, sponsorsOf,
+  endSponsorship, rollSponsors, signBlock, signSponsor, sponsorDef, sponsorOffer, sponsorPayout, sponsorQuestPay, sponsorRate, sponsorRenewal, sponsorsOf,
 } from '../src/game/sponsors';
 import { talentStats } from '../src/game/talent';
 
@@ -136,24 +136,40 @@ describe('sponsors', () => {
     expect(signBlock(s, 'nobody')).toBe('No such sponsor.');
   });
 
-  it('pay on their terms, more at a higher rank, less the campaign cut', () => {
+  it('pay on their terms, by the square root of the renown with a little more for each rank, less the campaign cut', () => {
     const s = start();
-    s.renown = 10000;
     s.sponsors = [
       patron('a', { pays: 'payday', gold: 30 }), patron('b', { pays: 'kill', ai: 'beast', gold: 4 }),
       patron('c', { pays: 'quest', types: ['explore', 'collect'], gold: 30 }), patron('d', { pays: 'capture', gold: 6 }),
       patron('e', { pays: 'quest', gold: 12 }),
     ];
     const payday = sponsorDef(s, 'a')!;
-    expect(sponsorPayout(s, payday)).toBe(incomeFor(s, payday.gold * GUILD.sponsors.rankScale.D));
-    s.rank = 'B';
-    expect(sponsorPayout(s, payday)).toBe(incomeFor(s, payday.gold * GUILD.sponsors.rankScale.B));
-    s.rank = 'D';
+    const unit = GUILD.sponsors.renownUnit;
+    expect(sponsorRate(payday, unit, 'D')).toBe(30);
+    // Four times the renown, twice the pay; each rank adds a little.
+    expect(sponsorRate(payday, unit * 4, 'D')).toBe(60);
+    expect(GUILD.sponsors.rankBonus.C).toBeGreaterThan(0);
+    expect(GUILD.sponsors.rankBonus.C).toBeLessThan(0.25);
+    expect(sponsorRate(payday, unit * 4, 'C')).toBe(Math.round(60 * (1 + GUILD.sponsors.rankBonus.C)));
+    expect(sponsorRate(payday, unit * 4, 'S')).toBeGreaterThan(sponsorRate(payday, unit * 4, 'B'));
+    // Never less than at the renown they ask for.
+    expect(sponsorRate({ ...payday, minRenown: unit * 9 }, 0, 'D')).toBe(90);
+    s.renown = unit * 4;
+    expect(sponsorOffer(s, payday)).toBe(60);
+    s.campaign.strategy = 'hard';
+    expect(sponsorOffer(s, payday)).toBe(incomeFor(s, 60));
+    s.campaign.strategy = 'normal';
+
+    // The contract's pay is set when it's signed, and holds whatever the renown does.
     signSponsor(s, payday.id);
+    expect(s.sponsor).toMatchObject({ pay: 60, termEnds: s.day + GUILD.sponsors.termDays });
+    s.renown = unit * 16;
+    expect(sponsorOffer(s, payday)).toBe(120);
+    expect(sponsorPayout(s, payday)).toBe(60);
     s.day = 6; // payday is day 7
     const out = advanceDay(s, makeRng(1));
-    expect(out.join(' ')).toMatch(new RegExp(`${payday.name} pays ${sponsorPayout(s, payday)} gold`));
-    expect(s.sponsor!.paid).toBe(sponsorPayout(s, payday));
+    expect(out.join(' ')).toMatch(new RegExp(`${payday.name} pays 60 gold`));
+    expect(s.sponsor!.paid).toBe(60);
 
     const next = (id: string) => {
       endSponsorship(s);
@@ -180,14 +196,32 @@ describe('sponsors', () => {
     expect(sponsorQuestPay(s, { type: 'subjugation', success: true, killed: wolves, prisoners: 0 })).toEqual([]);
   });
 
-  it('withdraw when the party falls below their renown', () => {
+  it('renew the contract at the end of each term at a pay set afresh, or not if the renown is below theirs', () => {
     const s = start();
-    const d = sponsorsOf(s)[2];
-    s.renown = d.minRenown;
-    signSponsor(s, d.id);
-    expect(sponsorWithdrawal(s)).toEqual([]);
-    s.renown = d.minRenown - 1;
-    expect(sponsorWithdrawal(s)[0]).toMatch(/ended the sponsorship/);
+    s.sponsors = [patron('a', { pays: 'quest', gold: 20, minRenown: 100 })];
+    const d = sponsorDef(s, 'a')!;
+    s.renown = 100;
+    signSponsor(s, 'a');
+    const first = s.sponsor!.pay;
+    const ends = s.sponsor!.termEnds;
+    expect(ends).toBe(s.day + GUILD.sponsors.termDays);
+    // Mid-term, the renown can fall below theirs: the patron stays, at the same pay.
+    s.renown = 50;
+    s.day = ends - 1;
+    expect(sponsorRenewal(s)).toEqual([]);
+    expect(s.sponsor!.pay).toBe(first);
+    // The term ends (at the end of the day it ends on): renewed at a pay for the renown now.
+    s.renown = 400;
+    s.day = ends - 2;
+    const out = advanceDays(s, 1, makeRng(3)).concat(advanceDay(s, makeRng(4)));
+    expect(s.day).toBe(ends);
+    expect(out.join(' ')).toMatch(new RegExp(`${d.name} renewed the sponsorship until Day ${ends + GUILD.sponsors.termDays}`));
+    expect(s.sponsor!.pay).toBe(sponsorOffer(s, d));
+    expect(s.sponsor!.pay).toBeGreaterThan(first);
+    // Below their renown when it ends again: they don't renew.
+    s.renown = 99;
+    s.day = s.sponsor!.termEnds;
+    expect(sponsorRenewal(s)[0]).toMatch(/didn't renew the sponsorship: your renown is below 100/);
     expect(s.sponsor).toBeUndefined();
   });
 });
@@ -469,6 +503,12 @@ describe('saving', () => {
     const r2 = parseSave(JSON.stringify(raw));
     if (!r2.ok) throw new Error(r2.error);
     expect(r2.state.sponsor).toBeUndefined();
+    // A contract without its terms is dropped.
+    const noTerms = JSON.parse(serializeSave(s));
+    delete noTerms.sponsor.pay;
+    const r6 = parseSave(JSON.stringify(noTerms));
+    if (!r6.ok) throw new Error(r6.error);
+    expect(r6.state.sponsor).toBeUndefined();
     // A save from before sponsors were rolled gets its own, the same each time it loads.
     delete raw.sponsors;
     const r3 = parseSave(JSON.stringify(raw));

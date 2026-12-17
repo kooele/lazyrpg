@@ -50,7 +50,7 @@ const PLACES: Place[] = [
   { name: "Lord's Manor", blurb: 'Seat of the Lord of Arch City.', at: [860, 378], label: 'below' },
   { name: 'Central Church', blurb: `The great cathedral at the heart of the city: stronger blessings (up to +${maxBlessing('central')}% all stats) and healing (+${GUILD.churches.central.heal.health} Health).`, at: [655, 375], scene: 'Church', data: { church: 'central' }, label: 'left' },
   { name: 'Estate Office', blurb: 'Buy and sell residences across the city.', at: [990, 330], scene: 'Estate', label: 'right' },
-  { name: 'Gilded Salon', blurb: 'Where the wealthy meet: sign with a sponsor who pays the party on their own terms.', at: [815, 515], scene: 'Sponsors', label: 'below' },
+  { name: "Patrons' Hall", blurb: 'Where the wealthy meet: sign a contract with a sponsor who pays the party on their own terms.', at: [815, 515], scene: 'Sponsors', label: 'below' },
 ];
 
 /** Biggest blessing a church offers (%), for its blurb. */

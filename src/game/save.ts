@@ -398,12 +398,15 @@ function validateSponsors(raw: unknown, partyName: string, day: number): Sponsor
   });
 }
 
-/** The party's sponsor; one not among the campaign's sponsors is dropped. */
+/** The party's sponsor and its contract; one not among the campaign's sponsors, or with no contract terms, is dropped. */
 function validateSponsor(raw: unknown, sponsors: readonly Sponsor[]): GameState['sponsor'] {
   const o = obj(raw, 'sponsor');
   const id = str(o.id, 'sponsor.id');
-  if (!sponsors.some((d) => d.id === id)) return undefined;
-  return { id, since: int(o.since, 'sponsor.since'), paid: int(o.paid, 'sponsor.paid') };
+  if (!sponsors.some((d) => d.id === id) || o.pay === undefined || o.termEnds === undefined) return undefined;
+  return {
+    id, since: int(o.since, 'sponsor.since'), paid: int(o.paid, 'sponsor.paid'), pay: int(o.pay, 'sponsor.pay', 1),
+    termEnds: int(o.termEnds, 'sponsor.termEnds', 1),
+  };
 }
 
 /** The last quest's report, waiting at the city gate. Anything malformed is dropped (it's only a report). */

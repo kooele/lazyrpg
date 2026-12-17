@@ -1,5 +1,6 @@
-// Sponsors (the Gilded Salon, a location in the city): wealthy people who pay the party on their own terms once its
-// renown is high enough. Each campaign rolls its own from guild.json sponsors. One at a time. Pure logic (no Phaser).
+// Sponsors (Patrons' Hall, a location in the city): wealthy people who pay the party on their own terms once its
+// renown is high enough, on a contract renewed every few weeks. Each campaign rolls its own from guild.json sponsors.
+// One at a time. Pure logic (no Phaser).
 import { ENEMIES } from '../data/enemies';
 import { GUILD, type SponsorEffect } from '../data/guild';
 import type { Character, GameState, QuestType, Rank, Sponsor } from '../data/types';
@@ -45,11 +46,21 @@ export const sponsorDef = (state: GameState, id: string): Sponsor | null => stat
 /** The party's sponsor, if it has one. */
 export const currentSponsor = (state: GameState): Sponsor | null => (state.sponsor ? sponsorDef(state, state.sponsor.id) : null);
 
-/** Gold a sponsor pays each time for a party of `rank`: its gold x sponsors.rankScale (before the campaign's cut). */
-export const sponsorGold = (d: Sponsor, rank: Rank) => Math.round(d.gold * GUILD.sponsors.rankScale[rank]);
+/**
+ * Gold a sponsor pays each time under a contract that starts with the party at `renown` and `rank` (before the
+ * campaign's cut): their gold, growing with the square root of the renown (never less than their own minimum), plus a
+ * small bonus for each rank (sponsors.renownUnit, rankBonus).
+ */
+export function sponsorRate(d: Sponsor, renown: number, rank: Rank): number {
+  const S = GUILD.sponsors;
+  return Math.max(1, Math.round(d.gold * Math.sqrt(Math.max(renown, d.minRenown) / S.renownUnit) * (1 + S.rankBonus[rank])));
+}
 
-/** What the party receives from a sponsor each time now: sponsorGold at its rank, less the campaign's Strategy Layer cut. */
-export const sponsorPayout = (state: GameState, d: Sponsor) => incomeFor(state, sponsorGold(d, state.rank));
+/** What a contract signed (or renewed) today would pay each time: sponsorRate now, less the Strategy Layer cut. */
+export const sponsorOffer = (state: GameState, d: Sponsor) => incomeFor(state, sponsorRate(d, state.renown, state.rank));
+
+/** What the party gets from this sponsor each time: the contract's pay if it's theirs, else what they'd offer today. */
+export const sponsorPayout = (state: GameState, d: Sponsor) => (state.sponsor?.id === d.id ? state.sponsor.pay : sponsorOffer(state, d));
 
 /** The enemies a kill sponsor pays for, in a word or two. */
 const AI_WORDS: Record<NonNullable<Sponsor['ai']>, string> = {
@@ -82,9 +93,9 @@ export function signBlock(state: GameState, id: string): string | null {
   if (!d) return 'No such sponsor.';
   if (state.sponsor?.id === id) return `${d.name} is already your sponsor.`;
   const now = currentSponsor(state);
-  if (now) return `${now.name} sponsors you: only one sponsor at a time. End that sponsorship first.`;
+  if (now) return `${now.name} sponsors you: only one sponsor at a time. End that contract first.`;
   if (state.renown < d.minRenown) return `${d.name} only sponsors a party with ${d.minRenown} renown.`;
-  if ((state.sponsorFreeDay ?? 0) > state.day) return `Word is out that you ended a sponsorship: no sponsor signs before Day ${state.sponsorFreeDay}.`;
+  if ((state.sponsorFreeDay ?? 0) > state.day) return `Word is out that you ended a contract early: no sponsor signs before Day ${state.sponsorFreeDay}.`;
   return null;
 }
 
@@ -92,18 +103,20 @@ export function signBlock(state: GameState, id: string): string | null {
 export function signSponsor(state: GameState, id: string): string | null {
   const err = signBlock(state, id);
   if (err) return err;
-  state.sponsor = { id, since: state.day, paid: 0 };
-  log(state, `${sponsorDef(state, id)!.name} now sponsors the party.`);
+  const d = sponsorDef(state, id)!;
+  const pay = sponsorOffer(state, d);
+  state.sponsor = { id, since: state.day, paid: 0, pay, termEnds: state.day + GUILD.sponsors.termDays };
+  log(state, `${d.name} now sponsors the party, until Day ${state.sponsor.termEnds}: ${sponsorTerms(d, pay)}`);
   return null;
 }
 
-/** End the sponsorship: no new sponsor signs for sponsors.cooldownDays days. Returns an error or null. */
+/** End the contract early: no new sponsor signs for sponsors.cooldownDays days. Returns an error or null. */
 export function endSponsorship(state: GameState): string | null {
   const d = currentSponsor(state);
   if (!d) return 'You have no sponsor.';
   delete state.sponsor;
   state.sponsorFreeDay = state.day + GUILD.sponsors.cooldownDays;
-  log(state, `You ended ${d.name}'s sponsorship.`);
+  log(state, `You ended ${d.name}'s contract early.`);
   return null;
 }
 
@@ -158,18 +171,27 @@ export function sponsorPayday(state: GameState): string[] {
   return d?.pays === 'payday' ? pay(state, d, 1, 'payday') : [];
 }
 
-/** A sponsor whose minimum renown the party has fallen below withdraws (checked at the end of each day). */
-export function sponsorWithdrawal(state: GameState): string[] {
+/**
+ * The contract's term ends (checked at the end of each day): the sponsor renews it for another term at a pay set for
+ * the party's renown and rank now, or doesn't if its renown is below what they ask. Returns report lines.
+ */
+export function sponsorRenewal(state: GameState): string[] {
   const d = currentSponsor(state);
   if (!state.sponsor) return [];
   if (!d) {
-    // A sponsor not among the campaign's: the sponsorship simply ends.
+    // A sponsor not among the campaign's: the contract simply ends.
     delete state.sponsor;
     return [];
   }
-  if (state.renown >= d.minRenown) return [];
-  delete state.sponsor;
-  return [`${d.name} ended the sponsorship: your renown fell below ${d.minRenown}.`];
+  if (state.day < state.sponsor.termEnds) return [];
+  if (state.renown < d.minRenown) {
+    delete state.sponsor;
+    return [`${d.name} didn't renew the sponsorship: your renown is below ${d.minRenown}.`];
+  }
+  const was = state.sponsor.pay;
+  state.sponsor.pay = sponsorOffer(state, d);
+  while (state.sponsor.termEnds <= state.day) state.sponsor.termEnds += GUILD.sponsors.termDays;
+  return [`${d.name} renewed the sponsorship until Day ${state.sponsor.termEnds} (it paid ${was} gold each time): ${sponsorTerms(d, state.sponsor.pay)}`];
 }
 
 function log(state: GameState, text: string): void {

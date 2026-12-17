@@ -7,9 +7,16 @@ import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, confirmDialog, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
 
 /**
- * The Gilded Salon: where the city's wealthy meet, and sponsor a party they think well of. Each campaign has its own
- * sponsors (sponsors.ts); the party has at most one at a time.
+ * Patrons' Hall: where the city's wealthy meet, and sponsor a party they think well of on a contract renewed every few
+ * weeks. Each campaign has its own sponsors (sponsors.ts); the party has at most one at a time.
  */
+/** A contract's term in words: "4 weeks" (or "30 days"), or as an adjective, "4-week". */
+function termWords(adjective = false): string {
+  const d = GUILD.sponsors.termDays;
+  const [n, unit] = d % 7 === 0 ? [d / 7, 'week'] : [d, 'day'];
+  return adjective ? `${n}-${unit}` : `${n} ${unit}${n === 1 ? '' : 's'}`;
+}
+
 export class SponsorsScene extends Phaser.Scene {
   private tip!: Tooltip;
 
@@ -32,9 +39,10 @@ export class SponsorsScene extends Phaser.Scene {
     this.tip = new Tooltip(this);
     const state = requireState();
     const SP = GUILD.sponsors;
-    cityHeader(this, state, 'Gilded Salon');
+    const term = termWords(true);
+    cityHeader(this, state, "Patrons' Hall");
     button(this, WIDTH - 176, 74, 160, 34, `Back to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 14 });
-    text(this, 20, 76, `The city's wealthy meet here, and some will sponsor a party they think well of, each on their own terms, paying more the higher your rank. A patron offers once your renown reaches what they ask, and withdraws if it falls below. One sponsor at a time; after ending a sponsorship, no one signs for ${SP.cooldownDays} days.`, {
+    text(this, 20, 76, `The city's wealthy meet here. Each patron sponsors a party with the renown they ask for, on their own terms and a ${term} contract: its pay is set by your renown and rank when it starts, and set afresh each time it renews. A patron doesn't renew if your renown is below what they ask. One sponsor at a time; after ending a contract early, no one signs for ${SP.cooldownDays} days.`, {
       fontSize: '13px', wordWrap: { width: WIDTH - 220 },
     });
     // The party's sponsor.
@@ -42,9 +50,9 @@ export class SponsorsScene extends Phaser.Scene {
     panel(this, 16, 138, WIDTH - 32, 64);
     if (now && state.sponsor) {
       text(this, 30, 146, `Your Sponsor: ${now.name}, ${now.title}`, { fontSize: '15px', color: COLORS.gold });
-      text(this, 30, 170, `${sponsorTerms(now, sponsorPayout(state, now))} Since Day ${state.sponsor.since}: ${state.sponsor.paid} gold so far.`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: WIDTH - 260 } });
-      button(this, WIDTH - 210, 152, 180, 36, 'End Sponsorship', () => {
-        confirmDialog(this, `End ${now.name}'s sponsorship?\nNo sponsor will sign for ${SP.cooldownDays} days.`, () => {
+      text(this, 30, 170, `${sponsorTerms(now, state.sponsor.pay)} Renews on Day ${state.sponsor.termEnds}, at a pay for your renown then. ${state.sponsor.paid} gold paid since Day ${state.sponsor.since}.`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: WIDTH - 260 } });
+      button(this, WIDTH - 210, 152, 180, 36, 'End Contract', () => {
+        confirmDialog(this, `End ${now.name}'s contract early?\nNo sponsor will sign for ${SP.cooldownDays} days.`, () => {
           const err = endSponsorship(state);
           if (err) return toast(this, err, COLORS.bad);
           markDirty();
@@ -54,7 +62,7 @@ export class SponsorsScene extends Phaser.Scene {
     } else {
       text(this, 30, 146, 'Your Sponsor: None', { fontSize: '15px', color: COLORS.dim });
       const free = state.sponsorFreeDay ?? 0;
-      text(this, 30, 170, free > state.day ? `You ended a sponsorship: no one signs before Day ${free}.` : `Sign with any patron whose renown you meet. You have ${Math.floor(state.renown)} renown.`, { fontSize: '12px', color: COLORS.dim });
+      text(this, 30, 170, free > state.day ? `You ended a contract early: no one signs before Day ${free}.` : `Sign with any patron whose renown you meet. You have ${Math.floor(state.renown)} renown.`, { fontSize: '12px', color: COLORS.dim });
     }
     const list = new ScrollList(this, 16, 210, WIDTH - 32, HEIGHT - 226, 6, 'sponsors');
     list.setItems(sponsorsOf(state).map((d) => this.row(d)), 'keep');
@@ -85,10 +93,10 @@ export class SponsorsScene extends Phaser.Scene {
         if (err) return toast(this, err, COLORS.bad);
         markDirty();
         this.render();
-        toast(this, `${d.name} now sponsors your party.`, COLORS.good);
+        toast(this, `${d.name} now sponsors your party, until Day ${state.sponsor?.termEnds}.`, COLORS.good);
       }, {
         enabled: !block, selected: mine, fontSize: 13, fill: COLORS.fillGo,
-        onHover: () => this.tip.show(`${d.name}, ${d.title}\n${sponsorTerms(d, sponsorPayout(state, d))}\nAsks for a party with ${d.minRenown} renown; withdraws if yours falls below it.${block && !mine ? `\n${block}` : ''}`),
+        onHover: () => this.tip.show(`${d.name}, ${d.title}\n${sponsorTerms(d, sponsorPayout(state, d))}\nAsks for a party with ${d.minRenown} renown. ${mine ? 'Your contract' : `A contract signed today`} runs ${termWords()}, then renews at a pay for your renown and rank then.${block && !mine ? `\n${block}` : ''}`),
         onOut: () => this.tip.hide(),
       }));
       return row;

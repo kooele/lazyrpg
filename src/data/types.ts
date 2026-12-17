@@ -978,8 +978,11 @@ export interface GameState {
   specialQuests: Quest[];
   /** This campaign's sponsors (sponsors.ts), rolled when it starts: who they are, and what they pay for. */
   sponsors: Sponsor[];
-  /** The party's sponsor (sponsors.ts): which one, the day they signed, and the gold they've paid. */
-  sponsor?: { id: string; since: number; paid: number };
+  /**
+   * The party's sponsor (sponsors.ts): which one, the day they signed, the gold they've paid, and the contract's
+   * current term: its pay (gold each time, after the campaign's cut) and the day it ends (it renews then, or lapses).
+   */
+  sponsor?: { id: string; since: number; paid: number; pay: number; termEnds: number };
   /** No new sponsor signs before this day (after a sponsorship ended). */
   sponsorFreeDay?: number;
   /** Messages for the player (newest last). */
@@ -1006,6 +1009,6 @@ export interface Sponsor {
   types?: QuestType[];
   /** pays kill: enemies of this AI kind. */
   ai?: EnemyAi;
-  /** Gold each time, at D rank (x sponsors.rankScale for the party's rank). */
+  /** Gold each time at the lowest renown (the contract's pay grows with the party's renown and rank). */
   gold: number;
 }

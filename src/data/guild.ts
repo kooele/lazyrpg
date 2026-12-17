@@ -179,7 +179,7 @@ export interface GuildConfig {
   huntersGuild: { offers: number; startOffers: number; newEveryDays: number; staysDays: number; claimRenownShare: number; weights: Record<QuestType, number> };
   /** Sponsors (see guild.json sponsors). */
   sponsors: {
-    cooldownDays: number; rankScale: Record<Rank, number>; goldSpread: number; tiers: { minRenown: number; scale: number }[];
+    cooldownDays: number; termDays: number; renownUnit: number; rankBonus: Record<Rank, number>; goldSpread: number; tiers: { minRenown: number; scale: number }[];
     effects: SponsorEffect[]; honorifics: Record<Sex, string[]>; surnames: string[];
   };
   quests: Record<Rank, QuestTier>;
@@ -373,7 +373,8 @@ function parseSponsors(v: unknown): GuildConfig['sponsors'] {
   for (const t of tiers) if (!effects.some((e) => e.fromRenown <= t.minRenown)) fail('sponsors.effects', `has none for the ${t.minRenown}-renown tier`);
   const h = obj(o.honorifics, 'sponsors.honorifics');
   return {
-    cooldownDays: num(o.cooldownDays, 'sponsors.cooldownDays', 0, 365), rankScale: perRank(o.rankScale, 'sponsors.rankScale'),
+    cooldownDays: num(o.cooldownDays, 'sponsors.cooldownDays', 0, 365), termDays: num(o.termDays, 'sponsors.termDays', 1, 365),
+    renownUnit: num(o.renownUnit, 'sponsors.renownUnit', 1), rankBonus: perRank(o.rankBonus, 'sponsors.rankBonus', 10),
     goldSpread: num(o.goldSpread, 'sponsors.goldSpread', 0, 0.9), tiers, effects,
     honorifics: { male: names(h.male, 'sponsors.honorifics.male', true), female: names(h.female, 'sponsors.honorifics.female', true) },
     surnames: names(o.surnames, 'sponsors.surnames'),
