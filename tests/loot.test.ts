@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import enemiesJson from '../src/data/enemies.json';
 import { ENEMIES, LOOT, parseEnemies, wantedChances } from '../src/data/enemies';
 import { xpToNext } from '../src/data/content';
-import type { GameState, LootItem } from '../src/data/types';
+import type { GameState } from '../src/data/types';
 import { makeEnemy } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/game/city';
@@ -164,15 +164,11 @@ describe('the stash with loot', () => {
     expect(useCrystals(s, 'nobody', [s.inventory[0].id])).toMatch(/No such/);
   });
 
-  it('loot survives a save and load; an old save\'s junk loads as materials', () => {
+  it('loot survives a save and load', () => {
     const s = start();
     s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(1))), ...enemyLoot(makeEnemy('wraith', 12, makeRng(2))));
     const r = parseSave(serializeSave(s));
     expect(r.ok && r.state.inventory).toEqual(s.inventory);
-    const old = JSON.parse(serializeSave(s));
-    old.inventory[0].kind = 'junk';
-    const o = parseSave(JSON.stringify(old));
-    expect(o.ok && (o.state.inventory[0] as LootItem).kind).toBe('material');
     const file = JSON.parse(serializeSave(s));
     file.inventory[0].value = -3;
     expect(parseSave(JSON.stringify(file)).ok).toBe(false);

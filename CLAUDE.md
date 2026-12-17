@@ -43,11 +43,9 @@ A major version update is one that changes the second number of the version (or 
 - **Check the save file's references:** every major update must come with a check that what a save stores still
   points at the game's data as it now is (skill, status, item, enemy and trait ids; skill bar layouts; anything else
   `src/game/save.ts` writes or tidies on load), and that tidying code kept only for older saves is removed.
-- **Pending renames for the next one:** these skill ids were kept when their skills were renamed, to keep saves
-  loading. Rename them to match the names in the game (and every reference: data, code, tests, tools):
-  - `berserk` → `bloodlust` (Bloodlust)
-  - `brutal_strike` → `brutalize` (Brutalize)
-  - `flux` → `arcane_flux` (Arcane Flux)
+- **Pending renames for the next one:** ids kept when their things were renamed within a version line, to keep saves
+  loading, are listed here and renamed in the next major update (with every reference: data, code, tests, tools).
+  None pending (0.4 renamed `berserk`, `brutal_strike` and `flux` to `bloodlust`, `brutalize` and `arcane_flux`).
 
 ## Performance
 

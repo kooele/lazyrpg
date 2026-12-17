@@ -212,7 +212,7 @@
       "hits": [{ "mAtk": 1 }],
       "ranks": [{ "hits": [{ "mAtk": 1.25 }], "mana": 40 }, { "hits": [{ "mAtk": 1.5 }], "mana": 50 }]
     },
-    "flux": {
+    "arcane_flux": {
       "name": "Arcane Flux", "description": "Fire a bolt of arcane flux at an enemy. It bounces on to the nearest other enemy within 2 tiles, losing 20% of its damage with each bounce, until it would do none.",
       "tags": ["projectile", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 3, "mana": 60, "level": 4,
@@ -454,7 +454,7 @@
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "ap": 1, "mana": 40, "level": 4,
       "hits": [{ "pAtk": 0.8 }], "applyStatus": [{ "status": "staggered", "turns": 1 }]
     },
-    "brutal_strike": {
+    "brutalize": {
       "name": "Brutalize", "description": "Wind up a devastating blow on an adjacent tile. It lands at the start of your next turn on whoever stands there, friend or foe.",
       "tags": ["physical"],
       "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 40, "level": 6,
@@ -795,7 +795,7 @@
       "tags": ["passive", "stealth"],
       "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "stealth", "turns": 1 }]
     },
-    "berserk": {
+    "bloodlust": {
       "name": "Bloodlust", "description": "After a kill, heal 10% of your max Health.",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "onKillHealPct": 0.1
@@ -827,7 +827,7 @@
 
   "passives": {
     "levels": [7, 14, 21],
-    "skills": ["fighting_spirit", "tooth_for_tooth", "iron_will", "scout", "assassin", "berserk", "serial", "soul_reaper", "spellblade", "mana_core", "mana_burn"]
+    "skills": ["fighting_spirit", "tooth_for_tooth", "iron_will", "scout", "assassin", "bloodlust", "serial", "soul_reaper", "spellblade", "mana_core", "mana_burn"]
   },
 
   "skillTabs": [
@@ -836,11 +836,11 @@
   ],
 
   "skillTrees": [
-    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_shift", "arcane_pulse", "arcane_weapon", "flux", "quick_cast", "explosion_spell"] },
+    { "id": "arcanist", "name": "Arcanist", "tab": "mage", "skills": ["arcane_bolt", "arcane_shift", "arcane_pulse", "arcane_weapon", "arcane_flux", "quick_cast", "explosion_spell"] },
     { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "lightning_strike", "firestorm", "blizzard"] },
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "quick_cleanse", "deep_cleanse", "emergency_heal", "smite", "soul_ignition", "revelation"] },
     { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "blitz", "heroic_leap"] },
-    { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "tough_it_out", "sucker_punch", "brutal_strike"] },
+    { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "tough_it_out", "sucker_punch", "brutalize"] },
     { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["stealth", "backstab", "shadow_step", "flicker_strike", "hit_and_run", "life_risking_strike"] },
     { "id": "weapon_master", "name": "Weapon Master", "tab": "warrior", "skills": ["double_strike", "execute", "power_strike", "in_the_zone"] }
   ]

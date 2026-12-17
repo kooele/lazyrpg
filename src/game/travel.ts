@@ -1,9 +1,8 @@
 // Regional travel: the party walks (or sails) the Grey Coast map to its quest site and back, by the hour.
 // Pure logic (no Phaser). The map and its roads are in src/data/region.ts.
 import { GUILD } from '../data/guild';
-import { CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, regionNode, shortestPaths, siteFromTitle, type RegionNode } from '../data/region';
+import { CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, regionNode, shortestPaths, type RegionNode } from '../data/region';
 import type { Character, GameState, Quest, Travel } from '../data/types';
-import { PLACES } from './board';
 import type { Rng } from './character';
 import { departBlock, endDay, lineupMembers, note, tidyLineup } from './city';
 
@@ -24,14 +23,8 @@ export function duration(hours: number): string {
   return h && min ? `${h} h ${min} min` : h ? `${h} h` : `${min} min`;
 }
 
-/** The quest site a quest is at (older quests: the place its title names, else any site as many days away). */
-export function questSite(q: Quest): string {
-  if (q.place) return q.place;
-  const named = siteFromTitle(q.title);
-  if (named) return named;
-  const near = Math.min(...PLACES.map((p) => Math.abs(p.days - q.days)));
-  return PLACES.find((p) => Math.abs(p.days - q.days) === near)!.id;
-}
+/** The quest site a quest is at. */
+export const questSite = (q: Quest): string => q.place;
 
 /** The members out on the road (those still in the party). */
 export function travellers(state: GameState): Character[] {

@@ -60,12 +60,11 @@ describe('the regional map', () => {
     expect(attackBlock(s)).toBeNull();
   });
 
-  it('older quests find their place from their title', () => {
-    expect(siteFromTitle('Goblin Raid at the Old Sewers')).toBe('sewers');
+  it('a quest title names its site', () => {
     expect(siteFromTitle('Wolves at Thornfield')).toBe('thornfield');
     expect(siteFromTitle("Bandits at Saint Avel's Chapel")).toBe('saintAvel');
-    expect(siteFromTitle('Survey the High Moor')).toBe('merrow');
     expect(siteFromTitle('Promotion: Gather Herbs at Hollow Creek')).toBe('hollowCreek');
+    expect(siteFromTitle('Goblin Raid at the Old Sewers')).toBeNull(); // a name from before the regional map
     expect(siteFromTitle('Nowhere')).toBeNull();
   });
 });
@@ -194,11 +193,11 @@ describe('travel', () => {
     expect(r.state.travel).toEqual(s.travel);
     expect(r.state.hour).toBe(s.hour);
     expect(r.state.quest!.place).toBe('thornfield');
-    // An older quest with no place gets one from its title.
-    const old = JSON.parse(serializeSave(s));
-    delete old.quest.place;
-    old.quest.title = 'Wolves at the Ruined Chapel';
-    const r2 = parseSave(JSON.stringify(old));
+    // A quest whose site is no longer on the map gets the one its title names.
+    const moved = JSON.parse(serializeSave(s));
+    moved.quest.place = 'nowhere';
+    moved.quest.title = "Wolves at Saint Avel's Chapel";
+    const r2 = parseSave(JSON.stringify(moved));
     if (!r2.ok) throw new Error(r2.error);
     expect(r2.state.quest!.place).toBe('saintAvel');
   });

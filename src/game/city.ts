@@ -60,6 +60,7 @@ export function newCampaign(main: Character, partyName: string, rng: Rng, campai
     belowRankSince: 0,
     residences: [],
     log: [],
+    specialQuests: [],
   };
   updateRanks(state);
   restockMarket(state, rng);

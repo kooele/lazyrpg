@@ -531,9 +531,9 @@ export interface Look {
   skin: SkinTone;
   /** Expression, 1-8 (src/art/unitArt.js EXPRESSIONS; shared by both sexes, drawn differently for each). */
   face: number;
-  /** Head shape; old saves have none and are drawn 'normal'. */
+  /** Head shape; missing (preset looks) = 'normal'. */
   faceShape?: FaceShape;
-  /** Men only; old saves have none and are drawn clean-shaven. */
+  /** Men only; missing (preset looks) = clean-shaven. */
   facial?: FacialHair;
   hair: HairStyle;
   hairColor: HairColor;
@@ -821,8 +821,8 @@ export interface Quest {
   renown: number;
   /** Days the trip takes there and back (what the travel bonus pays for). */
   days: number;
-  /** Where it is: a quest site on the regional map (src/data/region.ts). Missing in older saves: see questSite. */
-  place?: string;
+  /** Where it is: a quest site on the regional map (src/data/region.ts). */
+  place: string;
   /** Last day it can be accepted. */
   expires: number;
   description: string;
@@ -916,7 +916,7 @@ export interface CampaignSettings {
 
 export interface GameState {
   progress: Progress;
-  /** Difficulty, fixed for the campaign (missing in older saves = all Normal). */
+  /** Difficulty, fixed for the campaign. */
   campaign: CampaignSettings;
   /** Day 1 is the first day in Arch City. */
   day: number;
@@ -974,8 +974,8 @@ export interface GameState {
   scouting?: Scouting;
   /** Showmatches against rival parties (showmatch.ts): the day of the last one with each rival (by id), and the record. */
   showmatch?: { last: Record<string, number>; won: number; lost: number };
-  /** The Hunter's Guild's special quests on offer to the party (huntersGuild.ts). Missing = none yet. */
-  specialQuests?: Quest[];
+  /** The Hunter's Guild's special quests on offer to the party (huntersGuild.ts). */
+  specialQuests: Quest[];
   /** The party's sponsor (sponsors.ts): which one, the day they signed, and the gold they've paid. */
   sponsor?: { id: string; since: number; paid: number };
   /** No new sponsor signs before this day (after a sponsorship ended). */

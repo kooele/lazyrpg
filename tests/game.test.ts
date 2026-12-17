@@ -142,7 +142,7 @@ describe('stats and content files', () => {
       expect(SKILL_TREES.find((t) => t.id === 'infighter')!.skills).toContain('tough_it_out');
       expect(SKILL_TREES.find((t) => t.id === 'vanguard')!.skills).not.toContain('tough_it_out');
       expect([SKILLS.flicker_strike.level, SKILLS.hit_and_run.level, SKILLS.arcane_shift.level]).toEqual([2, 3, 2]);
-      expect(SKILLS.flux.name).toBe('Arcane Flux');
+      expect(SKILLS.arcane_flux.name).toBe('Arcane Flux');
       const kick = [SKILLS.kick, ...SKILLS.kick.higherRanks!];
       expect(kick.map((r) => [r.hits![0].pAtk, r.mana])).toEqual([[0.4, 15], [0.6, 20], [0.8, 25]]);
       // Blitz costs Charge's mana + 20; both take Charge's reach and force.
@@ -3054,12 +3054,12 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
 
   it('Brutalize lands at the start of your next turn on anyone still on the tile; engaged enemies break away from it', () => {
     const { battle, units: [u, e] } = setup(openMap(), [
-      { c: hero('sword_shield', ['brutal_strike']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword_shield', ['brutalize']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
     ]);
     u.engagedWith = e.uid;
     e.engagedWith = u.uid;
-    battle.perform(u, 'brutal_strike', { x: 2, y: 3 });
+    battle.perform(u, 'brutalize', { x: 2, y: 3 });
     expect(u.acted).toBe(true);
     expect(e.hp).toBe(e.stats.health); // nothing yet
     // The engaged foe would rather take the free hit than the blow.
@@ -3072,10 +3072,10 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     expect(battle.zones).toHaveLength(0);
     // Stepping off in time: nothing.
     const b2 = setup(openMap(), [
-      { c: hero('sword_shield', ['brutal_strike']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword_shield', ['brutalize']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
     ]);
-    b2.battle.perform(b2.units[0], 'brutal_strike', { x: 2, y: 3 });
+    b2.battle.perform(b2.units[0], 'brutalize', { x: 2, y: 3 });
     expect(b2.battle.zoneDanger(b2.units[1], [])).toBe(250);
     b2.battle.endPhase();
     b2.battle.move(b2.units[1], { x: 4, y: 3 });
@@ -3083,10 +3083,10 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     expect(b2.units[1].hp).toBe(b2.units[1].stats.health);
     // Anyone on the tile gets hit, allies included.
     const b3 = setup(openMap(), [
-      { c: hero('sword_shield', ['brutal_strike']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword_shield', ['brutalize']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'player', at: { x: 2, y: 3 } },
     ]);
-    b3.battle.perform(b3.units[0], 'brutal_strike', { x: 2, y: 3 });
+    b3.battle.perform(b3.units[0], 'brutalize', { x: 2, y: 3 });
     b3.battle.endPhase();
     b3.battle.endPhase();
     expect(b3.units[1].hp).toBe(b3.units[1].stats.health - 250);
