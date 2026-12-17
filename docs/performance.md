@@ -10,8 +10,9 @@ costs it 60 times a second on every screen it appears on, and it adds up fastest
 ## Rules for New Code
 
 1. **Static `Graphics` become textures.** A `Graphics` object is re-tessellated and re-uploaded to the GPU every
-   frame. Draw static shapes once with `bakeGraphics` (`src/ui/widgets.ts`). Shapes that change now and then (a
-   minimap) go into a `DynamicTexture` that is redrawn only when they change.
+   frame. Draw static shapes once with `bakeGraphics` (`src/ui/widgets.ts`). A whole static group of objects
+   (`Graphics`, texts, icons) that is rebuilt on change can be drawn into one image with `bakeChildren`. Shapes that
+   change now and then (a minimap) go into a `DynamicTexture` that is redrawn only when they change.
 2. **No filters (`enableFilters`, masks, glows) in normal screens.** A filter on an object without a size (a
    `Container`) renders a canvas-sized offscreen copy every frame. Use `glowImage` / `addGlow` for glows. Lists that
    need clipping already handle it in `ScrollList`.
@@ -70,9 +71,19 @@ costs it 60 times a second on every screen it appears on, and it adds up fastest
 | Guild | Quest card badges and skulls | 14k → 2k vertices a frame |
 | World Map | Roads and sea lanes | Most of the JavaScript time (9 → 3 ms a frame) |
 
+### Skills Page Board
+- **Cause:** the skill-tree board (`src/ui/skillBoard.ts`) was 63 `Graphics` (bands, dashed lines, a layered glow
+  around each learnable skill, frames, rank diamonds) plus texts and icons, and an invisible rectangle per skill as
+  its click area: 8.6k vertices and 121 KB uploaded a frame on the Mage tab with points to spend.
+- **Fix:** the board is rebuilt whenever it changes (learning, unlearning, picking, another tab), so once built it
+  is drawn into one texture with `bakeChildren`. Only the skills' click areas stay live, as `Zone`s. Mage tab:
+  8.6k → 324 vertices, 121 → 5 KB uploaded, 95 → 17 draws and 2.4 → 0.7 ms of JavaScript a frame. A rebuild takes
+  about 5 ms longer (19 ms).
+
 ### Invisible Shapes Still Drawn
-- **Cause:** the City map pins' click areas were alpha-0 circles, which Phaser still draws.
-- **Fix:** they're `Zone`s with a circular hit area (`CityScene`).
+- **Cause:** the City map pins' click areas were alpha-0 circles, and the skill board's were alpha-0 rectangles,
+  which Phaser still draws.
+- **Fix:** they're `Zone`s (with a circular hit area on the City map).
 
 ### Circles with 100 Segments
 - **Cause:** Phaser's `Arc` defaults to 100 segments (`iterations` 0.01), and more with an outline. The world map's
@@ -130,8 +141,6 @@ costs it 60 times a second on every screen it appears on, and it adds up fastest
   fix: Phaser then renders the list at 1x (blurry) and misplaced. A real fix needs a different way to clip, such
   as a camera per list (but cameras draw in order, so dialogs and tooltips must stay above it). Alternatively, Auto
   could pick Whole Rows on desktops too.
-- **Skills page** (`src/ui/skillBoard.ts`): 63 `Graphics` and about 6k vertices a frame. It's only open briefly;
-  bake the static parts if it grows.
 - **Battle overlay** (fog, reach, sight): a live `Graphics` redrawn on changes but re-tessellated every frame. A
   texture for it would be the size of the whole map (about 16 MB for 18×18 tiles), so it was left as is.
 - **Text-heavy screens:** each `Text` is a texture at the render resolution. The City (87 texts) takes about 66 ms

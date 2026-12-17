@@ -723,6 +723,35 @@ export function bakeGraphics(
   return img;
 }
 
+/**
+ * Draw a container's children from index `from` on, except those `keep` claims (click areas, say), once into a
+ * texture at the render resolution, and put an image of it in their place: one image instead of dozens of objects
+ * drawn every frame. For things that never change while shown (they're rebuilt on change), and that don't react to
+ * the pointer themselves. `bounds` is the area kept, in the container's coordinates. The texture is removed with the
+ * image. Does nothing where textures can't be made.
+ */
+export function bakeChildren(
+  scene: Phaser.Scene, parent: Phaser.GameObjects.Container, from: number, bounds: { x: number; y: number; w: number; h: number },
+  keep: (o: Phaser.GameObjects.GameObject) => boolean = () => false,
+): Phaser.GameObjects.Image | null {
+  const moving = parent.list.slice(from).filter((o) => !keep(o));
+  if (!moving.length) return null;
+  const tw = Math.max(1, Math.ceil(bounds.w * UI_SCALE));
+  const th = Math.max(1, Math.ceil(bounds.h * UI_SCALE));
+  const key = `baked-${++bakeId}`;
+  const dt = scene.textures.addDynamicTexture(key, tw, th);
+  if (!dt) return null;
+  // Drawn through a container scaled to the render resolution, so text and icons stay sharp.
+  const holder = scene.make.container({ x: -bounds.x * UI_SCALE, y: -bounds.y * UI_SCALE }, false).setScale(UI_SCALE);
+  holder.add(moving);
+  dt.draw(holder).render();
+  holder.destroy();
+  const img = scene.add.image(bounds.x, bounds.y, key).setOrigin(0).setDisplaySize(tw / UI_SCALE, th / UI_SCALE);
+  parent.addAt(img, from);
+  img.once('destroy', () => scene.textures.remove(key));
+  return img;
+}
+
 interface BaseSpec {
   color: number;
   rim: number;

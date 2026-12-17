@@ -52,8 +52,9 @@ A major version update is one that changes the second number of the version (or 
 Phaser redraws everything every frame, and the game has to run on laptop graphics chips. Known issues, what was
 fixed and how to measure: `docs/performance.md`. When adding or changing screens:
 
-- **Static `Graphics` → `bakeGraphics`** (`src/ui/widgets.ts`); shapes that change only now and then go in a
-  `DynamicTexture` redrawn on change. A live `Graphics` is rebuilt and re-uploaded every frame.
+- **Static `Graphics` → `bakeGraphics`** (`src/ui/widgets.ts`); a static group rebuilt on change (shapes, texts,
+  icons) → `bakeChildren`; shapes that change only now and then go in a `DynamicTexture` redrawn on change. A live
+  `Graphics` is rebuilt and re-uploaded every frame.
 - **No filters (masks, glows, `enableFilters`)** on screen objects: each renders a canvas-sized offscreen pass every
   frame. Glows use `addGlow` / `glowImage`; clipped lists use `ScrollList`.
 - **Circles via `circle()`**, not `scene.add.circle` (Phaser's default is 100 segments).
