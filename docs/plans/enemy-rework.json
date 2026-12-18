@@ -1,0 +1,707 @@
+{
+  "_readme": "Draft roster for the enemy rework (docs/plans/enemy-rework.md). Not loaded by the game. Every type has fixed stats: no levels, no growth. Humans are written as an adventurer of a level (adventurer: level, build, weapon, armor, quality, talent C) and take that adventurer's stats; everything else lists the shape of its stats, and worth (how many of the unit type, a level-8 Mercenary, it is worth in a fight, chosen so that it duels the level of adventurer it should) scales its Health, P.Atk and M.Atk together until it is worth that (types without worth keep their stats). power is the type's value factor for what its stats don't show (as enemies.json power; a guess until tools/balance fits it). abilities: name, what it does, and skill (an existing skills.json id) or new (a new skill on existing mechanics) or mechanic (needs something the engine doesn't do yet). groups: members are [type, smallest, largest]; a group is a template, and any mix within its ranges (at most 24 enemies) can be posted. tools/balance/bestiary.sim.ts measures it all and writes the tables in the plan.",
+  "unit": "mercenary",
+  "categories": { "wildlife": "Wildlife", "monster": "Monsters", "tribe": "Tribes and Giants", "undead": "Undead", "fiend": "Fiends", "construct": "Constructs", "human": "Humans" },
+  "types": {
+    "giant_rat": {
+      "name": "Giant Rat", "cat": "wildlife", "ai": "beast", "art": "rat", "size": "dog-sized, 10 kg",
+      "stats": { "health": 150, "pAtk": 55, "defense": 10, "resist": 5, "movement": 20, "vision": 6 },
+      "abilities": [
+        { "name": "Gnaw", "does": "basic bite", "skill": "gnaw" },
+        { "name": "Filth Fever", "does": "a bite that Poisons (1 stack, 3 turns)", "new": true }
+      ]
+    },
+    "feral_dog": {
+      "name": "Feral Dog", "cat": "wildlife", "ai": "beast", "art": "wolf", "size": "25 kg",
+      "stats": { "health": 260, "pAtk": 80, "defense": 15, "resist": 10, "movement": 24, "vision": 7 },
+      "abilities": [
+        { "name": "Bite", "does": "basic bite", "skill": "bite" },
+        { "name": "Drag Down", "does": "a bite that Staggers (loses 1 AP next turn)", "new": true },
+        { "name": "Pack Tactics", "does": "+20% damage against a target another of its pack stands next to", "mechanic": "damage bonus for a flanking ally" }
+      ]
+    },
+    "grey_wolf": {
+      "name": "Grey Wolf", "cat": "wildlife", "ai": "beast", "art": "wolf", "size": "40 kg", "worth": 0.3,
+      "stats": { "health": 340, "pAtk": 100, "defense": 20, "resist": 15, "movement": 24, "vision": 7 },
+      "abilities": [
+        { "name": "Bite", "does": "basic bite", "skill": "bite" },
+        { "name": "Hamstring", "does": "a bite at the legs that Slows (2 turns)", "new": true },
+        { "name": "Pounce", "does": "leap up to 3 tiles and bite", "skill": "pounce" },
+        { "name": "Howl", "does": "the pack nearby gets Frenzy (+20 P.Atk, 2 turns)", "skill": "howl" }
+      ]
+    },
+    "dire_wolf": {
+      "name": "Dire Wolf", "cat": "wildlife", "ai": "beast", "art": "wolf", "size": "pony-sized, 90 kg", "worth": 0.7,
+      "stats": { "health": 650, "pAtk": 160, "defense": 30, "resist": 20, "movement": 24, "vision": 7 },
+      "abilities": [
+        { "name": "Bite", "does": "basic bite", "skill": "bite" },
+        { "name": "Drag Down", "does": "a bite that Staggers", "new": true },
+        { "name": "Pounce", "does": "leap up to 3 tiles and bite", "skill": "pounce" },
+        { "name": "Howl", "does": "the pack nearby gets Frenzy", "skill": "howl" }
+      ]
+    },
+    "wild_boar": {
+      "name": "Wild Boar", "cat": "wildlife", "ai": "beast", "art": "new", "size": "130 kg", "worth": 0.7,
+      "stats": { "health": 700, "pAtk": 160, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10 },
+      "abilities": [
+        { "name": "Gore", "does": "basic tusk strike", "new": true },
+        { "name": "Tusk Charge", "does": "run up to 4 tiles at an enemy, strike and knock it back 1 tile", "new": true },
+        { "name": "Ferocity", "does": "passive: +1% Defense per 1% Health missing (it fights harder when hurt)", "new": true }
+      ]
+    },
+    "mountain_lion": {
+      "name": "Mountain Lion", "cat": "wildlife", "ai": "beast", "art": "new", "size": "60 kg", "worth": 0.4,
+      "stats": { "health": 450, "pAtk": 160, "defense": 20, "resist": 20, "movement": 24, "vision": 7 },
+      "abilities": [
+        { "name": "Ambush", "does": "starts the battle Stealthed", "mechanic": "stealth at the start of battle" },
+        { "name": "Pounce", "does": "leap up to 3 tiles and bite", "skill": "pounce" },
+        { "name": "Rake", "does": "raking claws that Poison (bleeding, 1 stack)", "new": true }
+      ]
+    },
+    "brown_bear": {
+      "name": "Brown Bear", "cat": "wildlife", "ai": "beast", "art": "bear", "size": "350 kg", "worth": 2,
+      "stats": { "health": 1500, "pAtk": 280, "defense": 60, "resist": 30, "movement": 20, "vision": 6, "pPenPct": 20 },
+      "abilities": [
+        { "name": "Maul", "does": "basic swipe", "skill": "maul" },
+        { "name": "Rend", "does": "both claws, 160% P.Atk", "skill": "rend" },
+        { "name": "Roar", "does": "enemies within 2 tiles are Blinded (2 turns)", "skill": "roar" }
+      ]
+    },
+    "cave_bear": {
+      "name": "Cave Bear", "cat": "wildlife", "ai": "beast", "art": "bear", "size": "500 kg", "worth": 2.6,
+      "stats": { "health": 2000, "pAtk": 330, "defense": 70, "resist": 35, "movement": 18, "vision": 6, "pPenPct": 25 },
+      "abilities": [
+        { "name": "Maul", "does": "basic swipe", "skill": "maul" },
+        { "name": "Rend", "does": "both claws, 160% P.Atk", "skill": "rend" },
+        { "name": "Roar", "does": "enemies within 2 tiles are Blinded", "skill": "roar" }
+      ]
+    },
+    "giant_crab": {
+      "name": "Giant Crab", "cat": "wildlife", "ai": "beast", "art": "new", "size": "cart-sized, 150 kg",
+      "stats": { "health": 650, "pAtk": 150, "defense": 160, "resist": 20, "movement": 12, "vision": 5 },
+      "abilities": [
+        { "name": "Pincer", "does": "basic claw", "new": true },
+        { "name": "Crushing Grip", "does": "a claw that Staggers", "new": true },
+        { "name": "Shell Up", "does": "Braced (+30% Defense) until its next turn", "new": true }
+      ]
+    },
+    "giant_spider": {
+      "name": "Giant Spider", "cat": "wildlife", "ai": "beast", "art": "spider", "size": "dog-sized, 30 kg", "worth": 0.25,
+      "stats": { "health": 380, "pAtk": 110, "defense": 30, "resist": 20, "movement": 20, "vision": 6 },
+      "abilities": [
+        { "name": "Poison Bite", "does": "a bite that Poisons (1 stack, 3 turns)", "skill": "poison_bite" },
+        { "name": "Web", "does": "spits a web 3 tiles that Slows", "skill": "web" },
+        { "name": "Lurk", "does": "starts the battle Stealthed", "mechanic": "stealth at the start of battle" }
+      ]
+    },
+    "spider_broodmother": {
+      "name": "Spider Broodmother", "cat": "wildlife", "ai": "beast", "art": "spider", "size": "horse-sized, 400 kg", "power": 1.1, "worth": 2,
+      "stats": { "health": 1400, "pAtk": 220, "defense": 70, "resist": 40, "movement": 18, "vision": 6 },
+      "abilities": [
+        { "name": "Poison Bite", "does": "a bite that Poisons (2 stacks)", "new": true },
+        { "name": "Web Spray", "does": "webs every enemy within 1.5 tiles of a tile 4 away: Slow", "new": true },
+        { "name": "Spawn Brood", "does": "two Giant Spiders hatch next to her (once a battle)", "mechanic": "summon" }
+      ]
+    },
+    "green_slime": {
+      "name": "Green Slime", "cat": "monster", "ai": "beast", "art": "slime", "size": "a barrel of ooze",
+      "stats": { "health": 380, "pAtk": 90, "mAtk": 90, "defense": 0, "resist": 60, "movement": 12, "vision": 4 },
+      "abilities": [
+        { "name": "Slam", "does": "basic engulfing slam", "skill": "slam" },
+        { "name": "Acid Spit", "does": "spit 3 tiles: Slow and Corrode (-25% Defense)", "skill": "sticky_spit" },
+        { "name": "Split", "does": "on death, splits into two small slimes with a quarter of its Health", "mechanic": "spawn on death" }
+      ]
+    },
+    "harpy": {
+      "name": "Harpy", "cat": "monster", "ai": "tribal", "art": "new", "size": "human-sized, light",
+      "stats": { "health": 380, "pAtk": 110, "mAtk": 110, "defense": 20, "resist": 30, "movement": 24, "vision": 7 },
+      "abilities": [
+        { "name": "Talons", "does": "basic claw", "new": true },
+        { "name": "Swoop", "does": "dive up to 4 tiles onto an enemy and strike", "skill": "dive" },
+        { "name": "Luring Song", "does": "an enemy within 5 tiles is pulled 2 tiles toward the harpy and Shocked", "mechanic": "pull" }
+      ]
+    },
+    "owlbear": {
+      "name": "Owlbear", "cat": "monster", "ai": "beast", "art": "bear", "size": "600 kg", "worth": 2.6,
+      "stats": { "health": 1800, "pAtk": 320, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20 },
+      "abilities": [
+        { "name": "Maul", "does": "basic swipe", "skill": "maul" },
+        { "name": "Crushing Hug", "does": "grabs and squeezes: 130% P.Atk and Staggered", "new": true },
+        { "name": "Screech", "does": "enemies within 2 tiles are Blinded", "skill": "roar" }
+      ]
+    },
+    "griffon": {
+      "name": "Griffon", "cat": "monster", "ai": "beast", "art": "new", "size": "horse-sized, 500 kg", "worth": 2.2,
+      "stats": { "health": 1500, "pAtk": 290, "defense": 50, "resist": 35, "movement": 28, "vision": 8, "pPenPct": 15 },
+      "abilities": [
+        { "name": "Talons", "does": "basic claw", "new": true },
+        { "name": "Dive", "does": "swoop up to 4 tiles onto an enemy, 110% P.Atk", "skill": "dive" },
+        { "name": "Wing Buffet", "does": "knocks every adjacent enemy back 1 tile", "new": true },
+        { "name": "Flight", "does": "passive: ignores terrain costs and blocking", "mechanic": "flying" }
+      ]
+    },
+    "basilisk": {
+      "name": "Basilisk", "cat": "monster", "ai": "beast", "art": "new", "size": "a 6 m lizard, 1 t", "worth": 2.6,
+      "stats": { "health": 1800, "pAtk": 260, "mAtk": 240, "defense": 140, "resist": 60, "movement": 12, "vision": 5, "pPenPct": 15, "mPenPct": 15 },
+      "abilities": [
+        { "name": "Venom Bite", "does": "a bite that Poisons (2 stacks)", "new": true },
+        { "name": "Petrifying Gaze", "does": "an enemy in sight within 4 tiles gains a Stone stack (-25% Movement); the 3rd turns it to stone for a turn", "mechanic": "Stone status (a copy of Chilled and Frozen)" },
+        { "name": "Stony Hide", "does": "passive: takes 20% less damage from projectiles", "mechanic": "projectile resistance" }
+      ]
+    },
+    "manticore": {
+      "name": "Manticore", "cat": "monster", "ai": "beast", "art": "new", "size": "lion-bodied, 700 kg", "worth": 3.3,
+      "stats": { "health": 2200, "pAtk": 340, "defense": 80, "resist": 50, "movement": 20, "vision": 7, "pPenPct": 20 },
+      "abilities": [
+        { "name": "Claw", "does": "basic claw", "new": true },
+        { "name": "Tail Spikes", "does": "a volley of spikes at up to 2 enemies within 5 tiles, 60% P.Atk each", "new": true },
+        { "name": "Venom Sting", "does": "Poisons (2 stacks)", "skill": "tail_sting" }
+      ]
+    },
+    "wyvern": {
+      "name": "Wyvern", "cat": "monster", "ai": "beast", "art": "wyvern", "size": "2 t, 12 m wingspan", "worth": 6,
+      "stats": { "health": 3200, "pAtk": 420, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30 },
+      "abilities": [
+        { "name": "Bite", "does": "basic bite", "skill": "wyvern_bite" },
+        { "name": "Dive", "does": "swoop up to 4 tiles onto an enemy", "skill": "dive" },
+        { "name": "Tail Sting", "does": "Poisons (2 stacks)", "skill": "tail_sting" },
+        { "name": "Flight", "does": "passive: ignores terrain", "mechanic": "flying" }
+      ]
+    },
+    "fire_drake": {
+      "name": "Fire Drake", "cat": "monster", "ai": "beast", "art": "wyvern", "size": "1.5 t, wingless", "worth": 5,
+      "stats": { "health": 3000, "pAtk": 380, "mAtk": 380, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30 },
+      "abilities": [
+        { "name": "Bite", "does": "basic bite", "skill": "wyvern_bite" },
+        { "name": "Fire Breath", "does": "a 3-tile cone of fire, 80% M.Atk and Burn", "mechanic": "cone attack for monsters" },
+        { "name": "Lunge", "does": "leap up to 4 tiles and bite", "skill": "infernal_leap" }
+      ]
+    },
+    "young_dragon": {
+      "name": "Young Dragon", "cat": "monster", "ai": "beast", "art": "new", "size": "5 t, a few decades old", "power": 1.1, "worth": 12,
+      "stats": { "health": 6500, "pAtk": 560, "mAtk": 520, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40 },
+      "abilities": [
+        { "name": "Bite", "does": "basic bite", "skill": "wyvern_bite" },
+        { "name": "Tail Sweep", "does": "hits every adjacent enemy and knocks it back 1 tile", "new": true },
+        { "name": "Fire Breath", "does": "a 4-tile cone of fire, 100% M.Atk and Burn", "mechanic": "cone attack for monsters" },
+        { "name": "Frightful Presence", "does": "enemies within 3 tiles are Blinded (fear, 2 turns)", "new": true }
+      ]
+    },
+    "adult_dragon": {
+      "name": "Adult Dragon", "cat": "monster", "ai": "beast", "art": "new", "size": "20 t, centuries old", "power": 1.15, "worth": 30,
+      "stats": { "health": 16000, "pAtk": 850, "mAtk": 800, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50 },
+      "abilities": [
+        { "name": "Bite and Claws", "does": "basic attack: a bite, then a claw at a second adjacent enemy", "new": true },
+        { "name": "Fire Breath", "does": "a 5-tile cone of fire, 120% M.Atk and Burn (2 stacks)", "mechanic": "cone attack for monsters" },
+        { "name": "Wing Buffet", "does": "knocks every enemy within 2 tiles back 2 tiles", "new": true },
+        { "name": "Frightful Presence", "does": "enemies within 4 tiles are Blinded", "new": true }
+      ]
+    },
+    "ancient_dragon": {
+      "name": "Ancient Dragon", "cat": "monster", "ai": "beast", "art": "new", "size": "60 t, a thousand years old", "power": 1.2, "worth": 42,
+      "stats": { "health": 16000, "pAtk": 850, "mAtk": 800, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60 },
+      "abilities": [
+        { "name": "Bite and Claws", "does": "basic attack: a bite, then a claw at a second adjacent enemy", "new": true },
+        { "name": "Fire Breath", "does": "a 6-tile cone of fire, 130% M.Atk and Burn (2 stacks)", "mechanic": "cone attack for monsters" },
+        { "name": "Tail Sweep", "does": "every enemy within 2 tiles: 80% P.Atk and knocked back 2 tiles", "new": true },
+        { "name": "Frightful Presence", "does": "enemies within 5 tiles are Blinded", "new": true }
+      ]
+    },
+    "hydra": {
+      "name": "Hydra", "cat": "monster", "ai": "beast", "art": "new", "size": "five heads, 4 t", "power": 1.1, "worth": 9,
+      "stats": { "health": 7000, "pAtk": 380, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25 },
+      "abilities": [
+        { "name": "Many Heads", "does": "basic attack bites up to 3 adjacent enemies", "new": true },
+        { "name": "Venom Spray", "does": "Poisons every enemy in a 3-tile cone (2 stacks)", "mechanic": "cone attack for monsters" },
+        { "name": "Regrow", "does": "heals 10% of its Health every 3 turns; Burn stops it", "mechanic": "fire stops healing" }
+      ]
+    },
+    "werewolf": {
+      "name": "Werewolf", "cat": "monster", "ai": "beast", "art": "wolf", "size": "a cursed man, 150 kg", "tags": ["evil"], "worth": 2,
+      "stats": { "health": 1200, "pAtk": 240, "defense": 60, "resist": 50, "movement": 22, "vision": 8, "pPenPct": 10 },
+      "abilities": [
+        { "name": "Claw", "does": "basic claw", "new": true },
+        { "name": "Savage Bite", "does": "130% P.Atk and Poisons (the curse, 1 stack)", "new": true },
+        { "name": "Unnatural Vigour", "does": "passive: heals 5% of its Health each turn unless Holy damage hit it since its last turn", "mechanic": "regeneration stopped by Holy" },
+        { "name": "Howl", "does": "wolves nearby get Frenzy", "skill": "howl" }
+      ]
+    },
+    "worg": {
+      "name": "Worg", "cat": "monster", "ai": "beast", "art": "wolf", "size": "evil-minded wolf, 150 kg", "worth": 0.5,
+      "stats": { "health": 750, "pAtk": 170, "defense": 35, "resist": 30, "movement": 24, "vision": 7 },
+      "abilities": [
+        { "name": "Bite", "does": "basic bite", "skill": "bite" },
+        { "name": "Drag Down", "does": "a bite that Staggers", "new": true },
+        { "name": "Howl", "does": "allies nearby get Frenzy", "skill": "howl" }
+      ]
+    },
+    "kobold": {
+      "name": "Kobold", "cat": "tribe", "ai": "tribal", "art": "human", "size": "small, 20 kg", "loadouts": "Spear, Sling (shortbow stand-in)",
+      "stats": { "health": 200, "pAtk": 75, "defense": 30, "resist": 15, "movement": 16, "vision": 7 },
+      "abilities": [
+        { "name": "Weapon Attack", "does": "spear or sling", "skill": "basic_attack" },
+        { "name": "Spike Trap", "does": "sets a hidden trap on a tile within 3: 60% P.Atk and Slow to whoever steps on it", "mechanic": "trap zones" },
+        { "name": "Pack Tactics", "does": "+20% damage against a target another kobold stands next to", "mechanic": "damage bonus for a flanking ally" }
+      ]
+    },
+    "goblin": {
+      "name": "Goblin", "cat": "tribe", "ai": "tribal", "art": "human", "size": "small, 35 kg", "loadouts": "Spearman, Archer, Shaman (staff)",
+      "stats": { "health": 280, "pAtk": 95, "mAtk": 85, "defense": 35, "resist": 15, "movement": 18, "vision": 6 },
+      "abilities": [
+        { "name": "Weapon Attack", "does": "spear, shortbow or staff", "skill": "basic_attack" },
+        { "name": "Nimble Escape", "does": "after attacking, a free move away (Hit and Run)", "new": true },
+        { "name": "Jinx", "does": "shaman only: magic at 5 tiles that Shocks", "skill": "jinx" }
+      ]
+    },
+    "hobgoblin": {
+      "name": "Hobgoblin", "cat": "tribe", "ai": "tribal", "art": "human", "size": "man-sized, drilled", "loadouts": "Shield, Spear, Longbow", "worth": 0.8,
+      "stats": { "health": 800, "pAtk": 190, "defense": 130, "resist": 35, "movement": 16, "vision": 6 },
+      "abilities": [
+        { "name": "Weapon Attack", "does": "sword, spear or bow", "skill": "basic_attack" },
+        { "name": "Shield Wall", "does": "it and allies around it are Braced (+30% Defense)", "skill": "shield_wall" },
+        { "name": "Volley", "does": "archers only: arcing shot that hits everyone within 1 tile of a tile 8 away, 50% P.Atk", "new": true }
+      ]
+    },
+    "hobgoblin_captain": {
+      "name": "Hobgoblin Captain", "cat": "tribe", "ai": "tribal", "art": "human", "size": "a veteran officer", "worth": 2,
+      "stats": { "health": 1200, "pAtk": 250, "defense": 190, "resist": 50, "movement": 16, "vision": 6 },
+      "abilities": [
+        { "name": "Weapon Attack", "does": "sword and shield", "skill": "basic_attack" },
+        { "name": "Shield Wall", "does": "allies around it are Braced", "skill": "shield_wall" },
+        { "name": "Sunder", "does": "a blow that Corrodes armor", "skill": "sunder" },
+        { "name": "Battle Orders", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry" }
+      ]
+    },
+    "bugbear": {
+      "name": "Bugbear", "cat": "tribe", "ai": "tribal", "art": "troll", "size": "hairy, 2 m, 130 kg", "worth": 0.8,
+      "stats": { "health": 950, "pAtk": 230, "defense": 50, "resist": 25, "movement": 16, "vision": 7 },
+      "abilities": [
+        { "name": "Morningstar", "does": "basic heavy blow", "skill": "club" },
+        { "name": "Ambush", "does": "starts the battle Stealthed; its first blow from Stealth deals +50%", "mechanic": "stealth at the start of battle" },
+        { "name": "Brutal Grab", "does": "seizes an adjacent enemy: Staggered", "new": true }
+      ]
+    },
+    "gnoll": {
+      "name": "Gnoll", "cat": "tribe", "ai": "tribal", "art": "human", "size": "hyena-headed, 2 m", "loadouts": "Flail, Longbow", "worth": 0.5,
+      "stats": { "health": 700, "pAtk": 170, "defense": 45, "resist": 25, "movement": 20, "vision": 7 },
+      "abilities": [
+        { "name": "Weapon Attack", "does": "flail or bow", "skill": "basic_attack" },
+        { "name": "Bite", "does": "a snapping bite at an adjacent enemy, 80% P.Atk, no AP if it attacked already", "new": true },
+        { "name": "Rampage", "does": "passive: after a kill, a free basic attack", "skill": "serial" }
+      ]
+    },
+    "orc": {
+      "name": "Orc", "cat": "tribe", "ai": "tribal", "art": "human", "size": "man-sized, stronger", "loadouts": "Axe and Shield, Greataxe, Spear", "worth": 0.9,
+      "stats": { "health": 900, "pAtk": 220, "defense": 80, "resist": 30, "movement": 16, "vision": 6 },
+      "abilities": [
+        { "name": "Weapon Attack", "does": "axe, greataxe or spear", "skill": "basic_attack" },
+        { "name": "Cleave", "does": "hits every adjacent enemy, 80% P.Atk", "skill": "cleave" },
+        { "name": "Aggressive", "does": "a free move of up to 3 tiles toward an enemy, once every 3 turns", "new": true }
+      ]
+    },
+    "orc_warchief": {
+      "name": "Orc Warchief", "cat": "tribe", "ai": "tribal", "art": "human", "size": "the biggest orc of the tribe", "worth": 2.6,
+      "stats": { "health": 1700, "pAtk": 330, "defense": 170, "resist": 60, "movement": 16, "vision": 6, "pPenPct": 10 },
+      "abilities": [
+        { "name": "Greataxe", "does": "basic attack", "skill": "basic_attack" },
+        { "name": "Cleave", "does": "hits every adjacent enemy", "skill": "cleave" },
+        { "name": "War Cry", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry" },
+        { "name": "Bloodlust", "does": "passive: after a kill, heals 10% of its Health", "skill": "bloodlust" }
+      ]
+    },
+    "lizardfolk": {
+      "name": "Lizardfolk", "cat": "tribe", "ai": "tribal", "art": "human", "size": "scaled, 100 kg", "loadouts": "Spear, Javelins",
+      "stats": { "health": 750, "pAtk": 170, "defense": 90, "resist": 30, "movement": 16, "vision": 6 },
+      "abilities": [
+        { "name": "Weapon Attack", "does": "spear", "skill": "basic_attack" },
+        { "name": "Javelin", "does": "a thrown spear at 4 tiles", "skill": "throw_knife" },
+        { "name": "Tail Swipe", "does": "knocks an adjacent enemy back 2 tiles", "skill": "shove" },
+        { "name": "Swamp Strider", "does": "passive: rivers cost it no more than grass", "mechanic": "per-type terrain costs" }
+      ]
+    },
+    "ogre": {
+      "name": "Ogre", "cat": "tribe", "ai": "tribal", "art": "troll", "size": "3 m, 400 kg", "worth": 2.4,
+      "stats": { "health": 1800, "pAtk": 320, "defense": 50, "resist": 15, "movement": 16, "vision": 5, "pPenPct": 20 },
+      "abilities": [
+        { "name": "Club", "does": "basic blow", "skill": "club" },
+        { "name": "Smash", "does": "130% P.Atk and knocks back 1 tile", "skill": "smash" },
+        { "name": "Hurl Rock", "does": "throws a rock at 4 tiles, 80% P.Atk", "new": true }
+      ]
+    },
+    "troll": {
+      "name": "Troll", "cat": "tribe", "ai": "tribal", "art": "troll", "size": "3 m, 500 kg", "power": 1.1, "worth": 3.3,
+      "stats": { "health": 2100, "pAtk": 340, "mAtk": 150, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20 },
+      "abilities": [
+        { "name": "Claw", "does": "basic claw", "skill": "club" },
+        { "name": "Rend", "does": "both claws, 160% P.Atk", "skill": "rend" },
+        { "name": "Regenerate", "does": "heals itself (200% M.Atk) every 4 turns; Burn stops it", "skill": "regenerate", "mechanic": "fire stops healing" }
+      ]
+    },
+    "minotaur": {
+      "name": "Minotaur", "cat": "tribe", "ai": "tribal", "art": "new", "size": "bull-headed, 2.5 m", "worth": 3,
+      "stats": { "health": 1800, "pAtk": 340, "defense": 80, "resist": 50, "movement": 18, "vision": 7, "pPenPct": 20 },
+      "abilities": [
+        { "name": "Greataxe", "does": "basic attack", "new": true },
+        { "name": "Gore", "does": "charge up to 4 tiles, 110% P.Atk and knock back 2 tiles", "skill": "ride_down" },
+        { "name": "Cleave", "does": "hits every adjacent enemy", "skill": "cleave" }
+      ]
+    },
+    "hill_giant": {
+      "name": "Hill Giant", "cat": "tribe", "ai": "tribal", "art": "new", "size": "5 m, 5 t", "power": 1.05, "worth": 8,
+      "stats": { "health": 5500, "pAtk": 620, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 35 },
+      "abilities": [
+        { "name": "Great Club", "does": "basic blow, reach 2 tiles", "new": true },
+        { "name": "Hurl Boulder", "does": "a boulder at up to 6 tiles: everyone within 1 tile of where it lands takes 70% P.Atk", "new": true },
+        { "name": "Stomp", "does": "every enemy within 1.5 tiles takes 60% P.Atk and is Staggered", "new": true }
+      ]
+    },
+    "zombie": {
+      "name": "Zombie", "cat": "undead", "ai": "evil", "art": "human", "size": "a risen corpse", "tags": ["evil"],
+      "stats": { "health": 650, "pAtk": 110, "defense": 10, "resist": 100, "movement": 12, "vision": 5 },
+      "abilities": [
+        { "name": "Slam", "does": "basic blow", "skill": "slam" },
+        { "name": "Grab", "does": "grabs an adjacent enemy: Slow and Staggered", "new": true },
+        { "name": "Undead Fortitude", "does": "passive: the first blow that would drop it leaves it at 1 Health (not Holy damage)", "mechanic": "survive a killing blow" }
+      ]
+    },
+    "skeleton": {
+      "name": "Skeleton", "cat": "undead", "ai": "evil", "art": "human", "size": "bones in rusted gear", "tags": ["evil"], "loadouts": "Shield, Spear, Longbow (rusted)",
+      "stats": { "health": 380, "pAtk": 140, "defense": 60, "resist": 100, "movement": 16, "vision": 6 },
+      "abilities": [
+        { "name": "Weapon Attack", "does": "sword, spear or bow", "skill": "basic_attack" },
+        { "name": "Shield Wall", "does": "shield bearers: allies around it Braced", "skill": "shield_wall" },
+        { "name": "Bone Pile", "does": "passive: takes 30% less damage from projectiles", "mechanic": "projectile resistance" }
+      ]
+    },
+    "ghoul": {
+      "name": "Ghoul", "cat": "undead", "ai": "evil", "art": "human", "size": "a corpse-eater", "tags": ["evil"],
+      "stats": { "health": 600, "pAtk": 160, "defense": 30, "resist": 60, "movement": 20, "vision": 6 },
+      "abilities": [
+        { "name": "Claw", "does": "basic claw", "new": true },
+        { "name": "Paralysing Touch", "does": "a claw that Staggers and Slows", "new": true },
+        { "name": "Feast", "does": "passive: after a kill, heals 10% of its Health", "skill": "bloodlust" }
+      ]
+    },
+    "wight": {
+      "name": "Wight", "cat": "undead", "ai": "evil", "art": "human", "size": "a barrow lord in old mail", "tags": ["evil"], "worth": 2.2,
+      "stats": { "health": 1200, "pAtk": 250, "mAtk": 220, "defense": 150, "resist": 100, "movement": 16, "vision": 6 },
+      "abilities": [
+        { "name": "Grave Blade", "does": "harder the more the target has bled", "skill": "grim_harvest" },
+        { "name": "Life Drain", "does": "magic at 4 tiles, 100% M.Atk, heals it for half the damage", "mechanic": "life steal" },
+        { "name": "Command Dead", "does": "undead within 3 tiles get Frenzy", "skill": "war_cry" }
+      ]
+    },
+    "wraith": {
+      "name": "Wraith", "cat": "undead", "ai": "evil", "art": "wraith", "size": "a spirit", "tags": ["evil"], "worth": 1.5, "power": 1.25,
+      "stats": { "health": 1000, "mAtk": 260, "defense": 20, "resist": 120, "movement": 20, "vision": 6, "mPenPct": 10 },
+      "abilities": [
+        { "name": "Spectral Touch", "does": "basic magic touch", "skill": "spectral_touch" },
+        { "name": "Chill Touch", "does": "Chills", "skill": "chill_touch" },
+        { "name": "Incorporeal", "does": "passive: half damage from physical attacks; moves through units and rock", "mechanic": "incorporeal" }
+      ]
+    },
+    "banshee": {
+      "name": "Banshee", "cat": "undead", "ai": "evil", "art": "wraith", "size": "a wailing spirit", "tags": ["evil"], "worth": 2.6, "power": 1.2,
+      "stats": { "health": 1100, "mAtk": 340, "defense": 40, "resist": 150, "movement": 20, "vision": 6, "mPenPct": 20 },
+      "abilities": [
+        { "name": "Chill Touch", "does": "basic attack: Chills", "skill": "chill_touch" },
+        { "name": "Wail", "does": "everyone within 2 tiles: 60% M.Atk and Blinded", "skill": "wail" },
+        { "name": "Keening", "does": "a scream down a 5-tile line, 90% M.Atk to each", "mechanic": "line attack for monsters" },
+        { "name": "Incorporeal", "does": "passive: half damage from physical attacks", "mechanic": "incorporeal" }
+      ]
+    },
+    "vampire_spawn": {
+      "name": "Vampire Spawn", "cat": "undead", "ai": "evil", "art": "human", "size": "a turned servant", "tags": ["evil"], "worth": 1.5,
+      "stats": { "health": 1100, "pAtk": 250, "defense": 70, "resist": 80, "movement": 20, "vision": 7 },
+      "abilities": [
+        { "name": "Claw", "does": "basic claw", "new": true },
+        { "name": "Drain Bite", "does": "120% P.Atk, heals it for half the damage", "mechanic": "life steal" },
+        { "name": "Spider Climb", "does": "passive: ignores terrain costs", "mechanic": "per-type terrain costs" }
+      ]
+    },
+    "vampire": {
+      "name": "Vampire", "cat": "undead", "ai": "evil", "art": "human", "size": "an old noble of the night", "tags": ["evil"], "power": 1.1, "worth": 9,
+      "stats": { "health": 3000, "pAtk": 420, "mAtk": 400, "defense": 150, "resist": 150, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25 },
+      "abilities": [
+        { "name": "Drain Bite", "does": "120% P.Atk, heals it for half the damage", "mechanic": "life steal" },
+        { "name": "Mist Form", "does": "turns to mist: Stealthed and moves up to 6 tiles", "new": true },
+        { "name": "Dominate", "does": "an enemy within 4 tiles is Shocked (2 stacks)", "new": true },
+        { "name": "Bat Swarm", "does": "everyone within 1.5 tiles of a tile 5 away: 50% M.Atk and Blinded", "new": true }
+      ]
+    },
+    "lich": {
+      "name": "Lich", "cat": "undead", "ai": "evil", "art": "wraith", "size": "an undying archmage", "tags": ["evil"], "power": 1.15, "worth": 16,
+      "stats": { "health": 3400, "pAtk": 80, "mAtk": 720, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45 },
+      "abilities": [
+        { "name": "Necrotic Bolt", "does": "basic attack: magic at 6 tiles", "new": true },
+        { "name": "Death Wave", "does": "everyone within 2 tiles of a tile 6 away: 80% M.Atk and Chilled", "new": true },
+        { "name": "Raise Dead", "does": "raises up to three Skeletons from fallen units (once every 4 turns)", "mechanic": "summon" },
+        { "name": "Death Mark", "does": "an enemy's armor fails it (Exposed, 2 turns)", "skill": "death_mark" }
+      ]
+    },
+    "death_knight": {
+      "name": "Death Knight", "cat": "undead", "ai": "evil", "art": "human", "size": "a fallen knight, risen", "tags": ["evil"], "power": 1.05, "loadouts": "Mace and Shield, Greatsword, Lance (as today)", "worth": 11,
+      "stats": { "health": 3400, "pAtk": 560, "mAtk": 320, "defense": 420, "resist": 150, "movement": 16, "vision": 6, "pPenPct": 35 },
+      "abilities": [
+        { "name": "Grim Harvest", "does": "harder the more the target has bled", "skill": "grim_harvest" },
+        { "name": "Reaping Arc", "does": "every adjacent enemy, 80% P.Atk and Chilled", "skill": "reaping_arc" },
+        { "name": "Death Mark", "does": "Exposed, 2 turns", "skill": "death_mark" },
+        { "name": "Ride Down", "does": "charge 4 tiles and knock back", "skill": "ride_down" }
+      ]
+    },
+    "imp": {
+      "name": "Imp", "cat": "fiend", "ai": "evil", "art": "demon", "size": "cat-sized", "tags": ["evil"],
+      "stats": { "health": 260, "pAtk": 70, "mAtk": 140, "defense": 25, "resist": 50, "movement": 20, "vision": 7 },
+      "abilities": [
+        { "name": "Firebolt", "does": "basic attack: magic at 4 tiles that Burns (1 stack)", "new": true },
+        { "name": "Sting", "does": "Poisons (1 stack)", "skill": "poison_bite" },
+        { "name": "Vanish", "does": "Stealthed for a turn", "new": true }
+      ]
+    },
+    "hellhound": {
+      "name": "Hellhound", "cat": "fiend", "ai": "evil", "art": "wolf", "size": "100 kg, smouldering", "tags": ["evil"], "worth": 0.9,
+      "stats": { "health": 850, "pAtk": 190, "mAtk": 180, "defense": 60, "resist": 60, "movement": 24, "vision": 7, "mPenPct": 10 },
+      "abilities": [
+        { "name": "Burning Bite", "does": "a bite that Burns (1 stack)", "new": true },
+        { "name": "Fire Breath", "does": "a 3-tile cone, 70% M.Atk and Burn", "mechanic": "cone attack for monsters" },
+        { "name": "Howl", "does": "allies nearby get Frenzy", "skill": "howl" }
+      ]
+    },
+    "demon": {
+      "name": "Demon", "cat": "fiend", "ai": "evil", "art": "demon", "size": "a lesser demon, 3 m", "tags": ["evil"], "worth": 5,
+      "stats": { "health": 2600, "pAtk": 400, "mAtk": 340, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25 },
+      "abilities": [
+        { "name": "Claw", "does": "burning claws, 110% P.Atk", "skill": "demon_claw" },
+        { "name": "Hellfire", "does": "fire at 4 tiles that Burns (2 stacks)", "skill": "hellfire" },
+        { "name": "Infernal Leap", "does": "leap 4 tiles and strike", "skill": "infernal_leap" }
+      ]
+    },
+    "pit_fiend": {
+      "name": "Pit Fiend", "cat": "fiend", "ai": "evil", "art": "demon", "size": "a greater demon, 4 m", "tags": ["evil"], "power": 1.15, "worth": 28,
+      "stats": { "health": 8000, "pAtk": 720, "mAtk": 720, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45 },
+      "abilities": [
+        { "name": "Claw", "does": "burning claws", "skill": "demon_claw" },
+        { "name": "Hellfire", "does": "fire at 4 tiles that Burns", "skill": "hellfire" },
+        { "name": "Infernal Leap", "does": "leap 4 tiles and strike", "skill": "infernal_leap" },
+        { "name": "Aura of Dread", "does": "enemies within 3 tiles are Blinded (fear) at the start of its turn", "mechanic": "aura" }
+      ]
+    },
+    "gargoyle": {
+      "name": "Gargoyle", "cat": "construct", "ai": "evil", "art": "demon", "size": "living stone, 300 kg", "worth": 1.2,
+      "stats": { "health": 750, "pAtk": 170, "defense": 220, "resist": 80, "movement": 20, "vision": 7 },
+      "abilities": [
+        { "name": "Claw", "does": "basic claw", "skill": "demon_claw" },
+        { "name": "Dive", "does": "swoop 4 tiles onto an enemy", "skill": "dive" },
+        { "name": "Statue", "does": "waits as a statue (Stealthed, doesn't move) until an enemy comes within 3 tiles", "mechanic": "stealth at the start of battle" }
+      ]
+    },
+    "stone_golem": {
+      "name": "Stone Golem", "cat": "construct", "ai": "evil", "art": "troll", "size": "3 m of carved stone, 4 t", "worth": 7,
+      "stats": { "health": 4000, "pAtk": 420, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30 },
+      "abilities": [
+        { "name": "Slam", "does": "basic blow", "skill": "slam" },
+        { "name": "Ground Pound", "does": "every enemy within 1.5 tiles: 70% P.Atk and Staggered", "new": true },
+        { "name": "Unstoppable", "does": "passive: immune to debuffs", "mechanic": "permanent Unyielding" }
+      ]
+    },
+    "thug": {
+      "name": "Thug", "cat": "human", "ai": "human", "art": "human", "size": "a street tough",
+      "adventurer": { "level": 1, "build": "warrior", "weapon": "dagger", "armor": "none", "quality": "crude" },
+      "abilities": [
+        { "name": "Knife", "does": "basic attack", "skill": "basic_attack" },
+        { "name": "Dirty Fighting", "does": "a low blow that Blinds", "skill": "dirty_fighting" },
+        { "name": "Throw Knife", "does": "a knife at 4 tiles", "skill": "throw_knife" }
+      ]
+    },
+    "cultist": {
+      "name": "Cultist", "cat": "human", "ai": "human", "art": "human", "size": "a fanatic in robes",
+      "adventurer": { "level": 2, "build": "warrior", "weapon": "dagger", "armor": "none", "quality": "crude" },
+      "abilities": [
+        { "name": "Sacrificial Knife", "does": "basic attack", "skill": "basic_attack" },
+        { "name": "Hex", "does": "a curse at 5 tiles that Corrodes", "skill": "hex" },
+        { "name": "Fanatic", "does": "passive: never flees or surrenders", "mechanic": "per-type morale" }
+      ]
+    },
+    "bandit": {
+      "name": "Bandit", "cat": "human", "ai": "human", "art": "human", "size": "a highway robber", "loadouts": "Thug, Lancer, Archer, Hexer, Cutthroat (as today)",
+      "adventurer": { "level": 3, "build": "warrior", "weapon": "sword_shield", "armor": "leather", "quality": "crude" },
+      "abilities": [
+        { "name": "Weapon Attack", "does": "by loadout", "skill": "basic_attack" },
+        { "name": "Shove / Hamstring Shot / Hex", "does": "one per loadout, as today", "skill": "shove" },
+        { "name": "Throw Knife", "does": "a knife at 4 tiles", "skill": "throw_knife" }
+      ]
+    },
+    "poacher": {
+      "name": "Poacher", "cat": "human", "ai": "human", "art": "human", "size": "a woodsman with a bow",
+      "adventurer": { "level": 4, "build": "archer", "weapon": "longbow", "armor": "leather", "quality": "crude" },
+      "abilities": [
+        { "name": "Bow", "does": "basic attack", "skill": "bow_attack" },
+        { "name": "Hamstring Shot", "does": "Slows", "skill": "hamstring_shot" },
+        { "name": "Snare", "does": "sets a hidden snare on a tile within 3: Slow and Staggered", "mechanic": "trap zones" }
+      ]
+    },
+    "corsair": {
+      "name": "Corsair", "cat": "human", "ai": "human", "art": "human", "size": "a sea raider",
+      "adventurer": { "level": 5, "build": "warrior", "weapon": "dagger", "armor": "leather", "quality": "common" },
+      "abilities": [
+        { "name": "Cutlass", "does": "basic attack", "skill": "basic_attack" },
+        { "name": "Hand Crossbow", "does": "a shot at 4 tiles", "skill": "swap_crossbow" },
+        { "name": "Dirty Fighting", "does": "Blinds", "skill": "dirty_fighting" }
+      ]
+    },
+    "hedge_witch": {
+      "name": "Hedge Witch", "cat": "human", "ai": "human", "art": "human", "size": "a village wise-woman gone bad",
+      "adventurer": { "level": 6, "build": "caster", "weapon": "staff", "armor": "none", "quality": "common" },
+      "abilities": [
+        { "name": "Staff", "does": "basic attack", "skill": "basic_attack" },
+        { "name": "Hex", "does": "Corrodes", "skill": "hex" },
+        { "name": "Jinx", "does": "Shocks", "skill": "jinx" },
+        { "name": "Witchfire", "does": "fire at 5 tiles that Burns (1 stack)", "new": true }
+      ]
+    },
+    "mercenary": {
+      "name": "Mercenary", "cat": "human", "ai": "human", "art": "human", "size": "a trained soldier for hire", "loadouts": "Spearman, Shieldman, Crossbowman",
+      "adventurer": { "level": 8, "build": "warrior", "weapon": "spear", "armor": "mail", "quality": "common" },
+      "abilities": [
+        { "name": "Weapon Attack", "does": "by loadout", "skill": "basic_attack" },
+        { "name": "Shield Wall", "does": "shieldmen: allies around it Braced", "skill": "shield_wall" },
+        { "name": "Hamstring Shot", "does": "crossbowmen: Slows", "skill": "hamstring_shot" },
+        { "name": "Set Spear", "does": "spearmen: Overwatch that knocks back", "new": true }
+      ]
+    },
+    "bandit_chief": {
+      "name": "Bandit Chief", "cat": "human", "ai": "human", "art": "human", "size": "a veteran outlaw",
+      "adventurer": { "level": 10, "build": "warrior", "weapon": "sword_shield", "armor": "mail", "quality": "common" },
+      "abilities": [
+        { "name": "Sword", "does": "basic attack", "skill": "basic_attack" },
+        { "name": "Dirty Fighting", "does": "Blinds", "skill": "dirty_fighting" },
+        { "name": "Rally", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry" }
+      ]
+    },
+    "mercenary_captain": {
+      "name": "Mercenary Captain", "cat": "human", "ai": "human", "art": "human", "size": "a seasoned officer",
+      "adventurer": { "level": 12, "build": "warrior", "weapon": "sword_shield", "armor": "mail", "quality": "fine" },
+      "abilities": [
+        { "name": "Sword", "does": "basic attack", "skill": "basic_attack" },
+        { "name": "Shield Wall", "does": "allies around it Braced", "skill": "shield_wall" },
+        { "name": "Sunder", "does": "Corrodes", "skill": "sunder" },
+        { "name": "Rally", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry" }
+      ]
+    },
+    "assassin": {
+      "name": "Assassin", "cat": "human", "ai": "human", "art": "human", "size": "a killer for hire",
+      "adventurer": { "level": 12, "build": "archer", "weapon": "twin_daggers", "armor": "leather", "quality": "fine" },
+      "abilities": [
+        { "name": "Twin Daggers", "does": "basic attack", "skill": "basic_attack" },
+        { "name": "Poisoned Blade", "does": "Poisons (2 stacks)", "new": true },
+        { "name": "Vanish", "does": "passive: Stealthed for a turn after a kill", "skill": "assassin" }
+      ]
+    },
+    "necromancer": {
+      "name": "Necromancer", "cat": "human", "ai": "human", "art": "human", "size": "a dabbler in death", "power": 1.2,
+      "adventurer": { "level": 14, "build": "caster", "weapon": "staff", "armor": "none", "quality": "fine" },
+      "abilities": [
+        { "name": "Bone Bolt", "does": "basic attack: magic at 5 tiles", "new": true },
+        { "name": "Raise Dead", "does": "raises up to two Skeletons from fallen units (once every 4 turns)", "mechanic": "summon" },
+        { "name": "Death Mark", "does": "Exposed", "skill": "death_mark" },
+        { "name": "Life Drain", "does": "heals for half the damage", "mechanic": "life steal" }
+      ]
+    },
+    "knight": {
+      "name": "Knight", "cat": "human", "ai": "human", "art": "human", "size": "a lifelong warrior in plate",
+      "adventurer": { "level": 16, "build": "guardian", "weapon": "sword_shield", "armor": "plate", "quality": "fine" },
+      "abilities": [
+        { "name": "Sword", "does": "basic attack", "skill": "basic_attack" },
+        { "name": "Shield Wall", "does": "allies around it Braced", "skill": "shield_wall" },
+        { "name": "Ride Down", "does": "charge 4 tiles and knock back", "skill": "ride_down" },
+        { "name": "Challenge", "does": "an enemy within 4 tiles must attack it next turn if it can", "mechanic": "taunt" }
+      ]
+    },
+    "champion": {
+      "name": "Champion", "cat": "human", "ai": "human", "art": "human", "size": "one of the realm's finest blades",
+      "adventurer": { "level": 20, "build": "bruiser", "weapon": "greatsword", "armor": "plate", "quality": "fine" },
+      "abilities": [
+        { "name": "Greatsword", "does": "basic attack", "skill": "basic_attack" },
+        { "name": "Reaping Arc", "does": "every adjacent enemy", "skill": "reaping_arc" },
+        { "name": "Grim Harvest", "does": "harder the more the target has bled", "skill": "grim_harvest" },
+        { "name": "Rally", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry" }
+      ]
+    }
+  },
+  "groups": {
+    "rat_nest": { "name": "Rat Nest", "where": "Sewers, cellars", "members": [["giant_rat", 3, 16]] },
+    "feral_dogs": { "name": "Feral Dogs", "where": "Slums, farmland", "members": [["feral_dog", 3, 12]] },
+    "slime_pit": { "name": "Slime Pit", "where": "Sewers, caves", "members": [["green_slime", 2, 12]] },
+    "wolf_pack": { "name": "Wolf Pack", "where": "Forest, hills", "members": [["grey_wolf", 3, 10], ["dire_wolf", 0, 1]] },
+    "dire_wolf_pack": { "name": "Dire Wolf Pack", "where": "Old forest, mountains", "members": [["dire_wolf", 3, 9]] },
+    "boar_sounder": { "name": "Wild Boars", "where": "Farmland, forest", "members": [["wild_boar", 1, 6]] },
+    "mountain_lion": { "name": "Mountain Lion", "where": "Hills", "members": [["mountain_lion", 1, 3]] },
+    "brown_bear": { "name": "Brown Bear", "where": "Forest", "members": [["brown_bear", 1, 2]] },
+    "cave_bear": { "name": "Cave Bear", "where": "Caves, mountains", "members": [["cave_bear", 1, 2]] },
+    "crab_shoal": { "name": "Giant Crabs", "where": "Saltings, coast", "members": [["giant_crab", 2, 10]] },
+    "spider_nest": { "name": "Spider Nest", "where": "Forest, caves, mines", "members": [["giant_spider", 3, 14]] },
+    "brood_nest": { "name": "Brood Nest", "where": "Old forest, mines", "members": [["spider_broodmother", 1, 1], ["giant_spider", 2, 14]] },
+    "harpy_flock": { "name": "Harpy Flock", "where": "Cliffs, coast", "members": [["harpy", 3, 12]] },
+    "owlbear": { "name": "Owlbear", "where": "Old forest", "members": [["owlbear", 1, 2]] },
+    "griffon_eyrie": { "name": "Griffon Eyrie", "where": "Mountains", "members": [["griffon", 1, 3]] },
+    "basilisk": { "name": "Basilisk", "where": "Ruins, caves", "members": [["basilisk", 1, 2]] },
+    "manticore": { "name": "Manticore", "where": "Hills, Burned March", "members": [["manticore", 1, 2]] },
+    "wyverns": { "name": "Wyverns", "where": "Mountains, cliffs", "members": [["wyvern", 1, 3]] },
+    "fire_drakes": { "name": "Fire Drakes", "where": "Burned March, volcanic hills", "members": [["fire_drake", 1, 3]] },
+    "hydra": { "name": "Hydra", "where": "Marsh, Dead Coast", "members": [["hydra", 1, 1]] },
+    "young_dragon": { "name": "Young Dragon", "where": "Mountains", "members": [["young_dragon", 1, 1], ["kobold", 0, 12]] },
+    "dragon_lair": { "name": "Dragon's Lair", "where": "Ashen Spine", "members": [["adult_dragon", 1, 1], ["young_dragon", 0, 1], ["kobold", 0, 12]] },
+    "werewolves": { "name": "Werewolves", "where": "Old forest, villages", "members": [["werewolf", 1, 3], ["grey_wolf", 0, 6]] },
+    "worg_pack": { "name": "Worg Pack", "where": "Hills, forest", "members": [["worg", 2, 8]] },
+    "kobold_warren": { "name": "Kobold Warren", "where": "Mines, caves", "members": [["kobold", 4, 20]] },
+    "goblin_raiders": { "name": "Goblin Raiders", "where": "Forest, farmland", "members": [["goblin", 3, 12]] },
+    "goblin_warband": { "name": "Goblin Warband", "where": "Hills, forest", "members": [["goblin", 6, 16], ["worg", 0, 4], ["bugbear", 0, 2]] },
+    "hobgoblin_patrol": { "name": "Hobgoblin Patrol", "where": "Roads, hills", "members": [["hobgoblin", 3, 8]] },
+    "hobgoblin_legion": { "name": "Hobgoblin Legion", "where": "Hill forts", "members": [["hobgoblin_captain", 1, 1], ["hobgoblin", 6, 14], ["goblin", 0, 8]] },
+    "bugbears": { "name": "Bugbear Ambush", "where": "Forest, ruins", "members": [["bugbear", 2, 6]] },
+    "gnoll_pack": { "name": "Gnoll Pack", "where": "Burned March, hills", "members": [["gnoll", 3, 12]] },
+    "orc_raiders": { "name": "Orc Raiders", "where": "Hills, mountain passes", "members": [["orc", 3, 8]] },
+    "orc_warband": { "name": "Orc Warband", "where": "Mountain passes, Bastion", "members": [["orc_warchief", 1, 1], ["orc", 6, 16], ["worg", 0, 4]] },
+    "orc_horde": { "name": "Orc Horde", "where": "Ashen Spine", "members": [["orc_warchief", 1, 2], ["orc", 10, 18], ["ogre", 1, 4]] },
+    "lizardfolk": { "name": "Lizardfolk Hunters", "where": "Marsh, river", "members": [["lizardfolk", 3, 10]] },
+    "ogres": { "name": "Ogres", "where": "Hills, quarry", "members": [["ogre", 1, 4]] },
+    "ogre_slavers": { "name": "Ogre and Goblin Slaves", "where": "Hills", "members": [["ogre", 1, 3], ["goblin", 4, 12]] },
+    "trolls": { "name": "Trolls", "where": "Bridges, mountains, old forest", "members": [["troll", 1, 4]] },
+    "minotaur": { "name": "Minotaur", "where": "Ruins, labyrinths", "members": [["minotaur", 1, 2]] },
+    "hill_giant": { "name": "Hill Giant", "where": "Hills, Ashen Spine", "members": [["hill_giant", 1, 2]] },
+    "giant_war_band": { "name": "Giant War Band", "where": "Ashen Spine", "members": [["hill_giant", 2, 4], ["ogre", 0, 4]] },
+    "restless_dead": { "name": "Restless Dead", "where": "Graveyards, villages", "members": [["zombie", 3, 16]] },
+    "skeleton_patrol": { "name": "Skeleton Patrol", "where": "Bone Fields, ruins", "members": [["skeleton", 3, 14]] },
+    "risen_graveyard": { "name": "Risen Graveyard", "where": "Graveyards", "members": [["zombie", 3, 10], ["skeleton", 3, 10]] },
+    "ghoul_pack": { "name": "Ghoul Pack", "where": "Graveyards, ruins", "members": [["ghoul", 3, 12]] },
+    "barrow": { "name": "Barrow", "where": "Barrows, Bone Fields", "members": [["wight", 1, 1], ["skeleton", 4, 16]] },
+    "haunting": { "name": "Haunting", "where": "Ruins, the Holm", "members": [["wraith", 1, 4]] },
+    "banshee": { "name": "Banshee", "where": "Ruins, the Holm", "members": [["banshee", 1, 1], ["wraith", 0, 3]] },
+    "vampire_spawn": { "name": "Vampire Spawn", "where": "Crypts, Merrow", "members": [["vampire_spawn", 2, 6]] },
+    "vampire_court": { "name": "Vampire's Court", "where": "Merrow, old manors", "members": [["vampire", 1, 1], ["vampire_spawn", 2, 6], ["ghoul", 0, 6]] },
+    "necromancer_coven": { "name": "Necromancer's Coven", "where": "Ruins, the Holm", "members": [["necromancer", 1, 1], ["cultist", 2, 6], ["skeleton", 2, 10]] },
+    "lich_domain": { "name": "Lich's Domain", "where": "Bone Fields, deep ruins", "members": [["lich", 1, 1], ["death_knight", 0, 2], ["wight", 0, 2], ["skeleton", 4, 12]] },
+    "death_knights": { "name": "Death Knights", "where": "Bone Fields", "members": [["death_knight", 1, 4]] },
+    "death_host": { "name": "Death Host", "where": "Bone Fields", "members": [["death_knight", 1, 3], ["wight", 0, 2], ["skeleton", 6, 18]] },
+    "imp_swarm": { "name": "Imp Swarm", "where": "Cult sites, ruins", "members": [["imp", 3, 12]] },
+    "hellhounds": { "name": "Hellhounds", "where": "Burned March", "members": [["hellhound", 2, 6]] },
+    "incursion": { "name": "Demonic Incursion", "where": "Burned March, cult sites", "members": [["demon", 1, 4], ["imp", 2, 10], ["hellhound", 0, 4]] },
+    "pit_fiend": { "name": "Pit Fiend", "where": "A summoning gone wrong", "members": [["pit_fiend", 1, 1], ["demon", 0, 3], ["hellhound", 0, 3]] },
+    "cult_summoning": { "name": "Cult Summoning", "where": "Slums, ruins, chapels", "members": [["cultist", 4, 12], ["hedge_witch", 1, 2], ["imp", 0, 6]] },
+    "gargoyle_roost": { "name": "Gargoyle Roost", "where": "Ruins, towers", "members": [["gargoyle", 2, 8]] },
+    "golem_guardians": { "name": "Golem Guardians", "where": "Old ruins, vaults", "members": [["stone_golem", 1, 3], ["gargoyle", 0, 4]] },
+    "street_thugs": { "name": "Street Thugs", "where": "Slums", "members": [["thug", 2, 10]] },
+    "cult_cell": { "name": "Cult Cell", "where": "Slums, sewers, chapels", "members": [["cultist", 3, 12]] },
+    "bandit_gang": { "name": "Bandit Gang", "where": "Roads, forest", "members": [["bandit", 3, 12]] },
+    "bandit_camp": { "name": "Bandit Camp", "where": "Forest, Gallow's Gap", "members": [["bandit_chief", 1, 1], ["bandit", 5, 16]] },
+    "poachers": { "name": "Poachers", "where": "Forest", "members": [["poacher", 2, 6], ["feral_dog", 0, 4]] },
+    "corsairs": { "name": "Corsairs", "where": "Cutter's Cove, the Black Holms", "members": [["corsair", 4, 16], ["hedge_witch", 0, 1]] },
+    "witch_coven": { "name": "Witch Coven", "where": "Forest, marsh", "members": [["hedge_witch", 2, 5]] },
+    "deserters": { "name": "Deserters", "where": "Roads, Fallow Cross", "members": [["mercenary", 2, 6]] },
+    "free_company": { "name": "Free Company", "where": "Roads, Bastion", "members": [["mercenary_captain", 1, 1], ["mercenary", 4, 14]] },
+    "assassins": { "name": "Assassins", "where": "City, manors", "members": [["assassin", 1, 4]] },
+    "renegade_knights": { "name": "Renegade Knights", "where": "Roads, keeps", "members": [["knight", 1, 4], ["mercenary", 0, 6]] },
+    "champion": { "name": "Champion and Retinue", "where": "Keeps, tourney grounds", "members": [["champion", 1, 1], ["knight", 0, 3], ["mercenary", 0, 6]] },
+    "ancient_dragon": { "name": "Ancient Dragon", "where": "The high Ashen Spine", "members": [["ancient_dragon", 1, 1]] }
+  }
+}
