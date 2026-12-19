@@ -159,7 +159,15 @@
     "hungryMorale": 5,
     "roadFood": "poor",
     "innTier": "standard",
-    "innFood": "common"
+    "innFood": "common",
+    "encounters": {
+      "_comment": "Enemy groups met on the way (src/game/encounters.ts). Each hour travelled, a group turns up with roadChancePerHour on a road, pathChancePerHour on a path into the wild (none at sea): one of the groups found at the nearest quest site (by its weight there), at any of its sizes. It wants a fight when the party's expected score against it (strength.winCurve, the travellers as they are) is below engageBelow; one that doesn't slips away unseen evadeChance of the time. Otherwise the party can fight or pass by. A fight brings loot, prisoners and xpShare of the XP pool a quest against the group would give, but no gold or renown, and takes the battle's hours.",
+      "roadChancePerHour": 0.01,
+      "pathChancePerHour": 0.025,
+      "engageBelow": 0.5,
+      "evadeChance": 0.5,
+      "xpShare": 1
+    }
   },
   "lodging": {
     "_comment": "Every day ends (End Day on the city screen) with a night for each housed member where they lodge, set per member in Manage Party: an inn, a residence the party owns (free; at most residences.capacity residents each), or the stables (stablesPerPerson). Members nobody has placed lodge at adventurerDefault (slaves: slaveDefault): 'stables' or an inn (standard, highEnd, luxury); so do the residents of a residence that is sold. Night quality: the stables 0; a standard inn, the Harbour Street House or the Riverside House 1; a high-end inn or the Park Lane Townhouse 2; a luxury inn or the Cathedral Square Mansion 3. expectedQuality is the food and night quality adventurers expect (1: common food and an inn); slaves expect slaveExpectedQuality instead (0: poor food, the stables). Each night, every housed member (the main character, slaves, and contract members) gains moraleAbovePerStep Morale for each step better than they expect, and loses moraleBelowPerStep for each step worse. Nights on the road during multi-day quests are free (food is still paid) and don't count.",

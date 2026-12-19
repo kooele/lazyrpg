@@ -200,6 +200,18 @@ export interface GuildConfig {
     roadFood: FoodTier;
     innTier: InnTier;
     innFood: FoodTier;
+    /** Enemy groups met on the way (src/game/encounters.ts). */
+    encounters: {
+      /** Chance of meeting a group, each hour travelled on a road / on a path into the wild (none at sea). */
+      roadChancePerHour: number;
+      pathChancePerHour: number;
+      /** A group wants a fight when the party's expected score against it is below this (strength.winCurve). */
+      engageBelow: number;
+      /** A group that doesn't want one slips away unseen this often. */
+      evadeChance: number;
+      /** XP for a fight: this share of the XP pool a quest against the same group would give. */
+      xpShare: number;
+    };
   };
   lodging: {
     /** Food and night quality adventurers expect (slaves: slaveExpectedQuality). */
@@ -704,6 +716,11 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         roadFood: tier(t.roadFood, 'travel.roadFood', FOOD_TIERS),
         innTier: tier(t.innTier, 'travel.innTier', INN_TIERS),
         innFood: tier(t.innFood, 'travel.innFood', FOOD_TIERS),
+        encounters: (() => {
+          const e = obj(t.encounters, 'travel.encounters');
+          const p = (k: string, hi = 1) => num(e[k], `travel.encounters.${k}`, 0, hi);
+          return { roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10) };
+        })(),
       };
     })(),
     lodging: {

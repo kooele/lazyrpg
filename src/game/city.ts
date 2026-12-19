@@ -1,10 +1,10 @@
 // Arch City: the calendar, the quest board, food, upkeep and pay, the slave market and prisoners.
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
-import { BATTLE_HOURS, DAWN } from '../data/region';
+import { BATTLE_HOURS, DAWN, regionNode } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
 import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
-import { LOOT } from '../data/enemies';
+import { ENEMY_GROUPS, LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
@@ -472,6 +472,45 @@ export function battleInjuries(
   return { dead, lines };
 }
 
+/**
+ * What a won battle brings home: enemies who surrendered (only humans do) become prisoners, to be registered at the
+ * city gate (a Bounty Hunt's `target` keeps their name and is wanted at the highest level), and every foe killed or
+ * captured leaves its drop (trophies for the city gate, materials to sell, crystals for XP; humans drop nothing).
+ * Nothing from a lost battle: the battlefield can only be looted once the enemy is driven off.
+ */
+function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, surrendered: Character[], killed: Character[], target?: string): string[] {
+  const lines: string[] = [];
+  if (outcome === 'victory') {
+    for (const foe of surrendered) {
+      // Their gear stays on the battlefield: a prisoner comes with nothing. A Bounty Hunt's target keeps their name
+      // and is wanted at the highest level.
+      // An enemy's skills are its own (skills.json _enemies): as a prisoner it has none, every skill point to spend.
+      const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true, unskilled: true });
+      const isTarget = !!target && foe.name === target;
+      if (isTarget) p.name = target!;
+      const wanted = isTarget ? LOOT.wanted.levels : rollWanted(rng);
+      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', wanted), wanted });
+      lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
+    }
+  }
+  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drop, killed or
+  // captured, whether or not the quest needed them. Trophies are turned in at the city gate, materials sell at the
+  // marketplace, crystals are used on a member for XP; humans drop nothing.
+  const loot = battleLoot(killed, surrendered, outcome === 'victory' ? 'victory' : 'defeat');
+  if (loot.length) {
+    state.inventory.push(...loot);
+    const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
+    const sum = (k: Item['kind']) => loot.filter((i) => i.kind === k).reduce((t, i) => t + itemValue(i), 0);
+    const materials = list((k) => k === 'material');
+    const trophyList = list((k) => k === 'trophy');
+    const crystals = list((k) => k === 'crystal');
+    if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
+    if (materials) lines.push(`Materials: ${materials} (in the stash, to sell: ${sum('material')} gold).`);
+    if (crystals) lines.push(`Crystals: ${crystals} (in the stash: use them on members in Equipment for ${sum('crystal')} XP in all).`);
+  }
+  return lines;
+}
+
 export function resolveQuest(
   state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
   foes?: FoeTally, turns = 0, completion?: number,
@@ -537,36 +576,7 @@ export function resolveQuest(
   }
   // XP: a day of training's worth, and the quest's pool times the share earned.
   lines.push(...questXpLines(state, q, members, share));
-  // Enemies who surrendered (only humans do) are taken prisoner, once the enemy is driven off: to be registered at
-  // the city gate.
-  if (outcome === 'victory') {
-    for (const foe of surrendered) {
-      // Their gear stays on the battlefield: a prisoner comes with nothing. A Bounty Hunt's target keeps their name
-      // and is wanted at the highest level.
-      // An enemy's skills are its own (skills.json _enemies): as a prisoner it has none, every skill point to spend.
-      const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true, unskilled: true });
-      const target = type === 'bounty' && !!q.target && foe.name === q.target;
-      if (target) p.name = q.target!;
-      const wanted = target ? LOOT.wanted.levels : rollWanted(rng);
-      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', wanted), wanted });
-      lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
-    }
-  }
-  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drop, killed or
-  // captured, whether or not the quest needed them. Trophies are turned in at the city gate, materials sell at the
-  // marketplace, crystals are used on a member for XP; humans drop nothing.
-  const loot = battleLoot(foes?.killed ?? [], surrendered, outcome === 'victory' ? 'victory' : 'defeat');
-  if (loot.length) {
-    state.inventory.push(...loot);
-    const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
-    const sum = (k: Item['kind']) => loot.filter((i) => i.kind === k).reduce((t, i) => t + itemValue(i), 0);
-    const materials = list((k) => k === 'material');
-    const trophyList = list((k) => k === 'trophy');
-    const crystals = list((k) => k === 'crystal');
-    if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
-    if (materials) lines.push(`Materials: ${materials} (in the stash, to sell: ${sum('material')} gold).`);
-    if (crystals) lines.push(`Crystals: ${crystals} (in the stash: use them on members in Equipment for ${sum('crystal')} XP in all).`);
-  }
+  lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? [], type === 'bounty' ? q.target : undefined));
   // What the quest's own job brought back beyond what it needed (Collect Resources: extra items, sold as materials).
   // Treasure Hunt: what the chests held, and the prize.
   const haul = OBJECTIVES[type].haul?.(q, completion, outcome, rng) ?? [];
@@ -606,6 +616,54 @@ export function resolveQuest(
     title: q.title, rank: q.rank, type, ending: outcome, completion, share, success,
     gold, fullGold, renown: gainedRenown - lostRenown, fullRenown, lines,
   };
+  return lines;
+}
+
+/**
+ * A fight with a group met on the regional map (src/game/encounters.ts): the travellers' Morale for the battle and its
+ * outcome, their injuries and deaths, XP (travel.encounters.xpShare of the XP pool a quest against the group would
+ * give, times the share of it defeated), and from a win its prisoners and loot. No gold, no renown; the sponsor pays
+ * for kills and prisoners as on a quest. The quest the party is on carries on. The battle takes BATTLE_HOURS.
+ */
+export function resolveEncounter(
+  state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
+  foes?: FoeTally, turns = 0,
+): string[] {
+  const t = state.travel;
+  const e = t?.encounter;
+  if (!t || !e) return [];
+  const went = state.party.filter((c) => t.members.includes(c.id));
+  const lines: string[] = [];
+  const defeated = outcome === 'victory' ? 1 : foes && foes.total > 0 ? Math.min(1, (foes.killed.length + surrendered.length) / foes.total) : 0;
+  const name = ENEMY_GROUPS[e.group]?.name ?? 'band of enemies';
+  lines.push(outcome === 'victory' ? `The party beat the ${name}.` : outcome === 'left' ? `The party broke away from the ${name}.` : `The ${name} got the better of the party.`);
+  const shortfall = 1 - defeated;
+  for (const c of went) changeMorale(c, -questMoraleLoss(turns, shortfall));
+  const wounds = battleInjuries(state, went, conditions, `fighting the ${name} on the road`);
+  lines.push(...wounds.lines);
+  const members = went.filter((c) => !wounds.dead.includes(c));
+  if (members.length) {
+    const pool = questXpPool({ mix: e.mix }) * GUILD.travel.encounters.xpShare * defeated / Math.sqrt(members.length);
+    const xp = members.map(() => gainFor(state, Math.round(pool)));
+    if (xp.some((n) => n > 0)) {
+      lines.push(`XP${defeated < 1 ? ` (${Math.round(defeated * 100)}% of the enemies defeated)` : ''}: ${members.map((c, i) => `${c.name} +${xp[i]}`).join(', ')}.`);
+      for (const [i, c] of members.entries()) {
+        const levels = grantXp(c, xp[i]);
+        if (levels > 0) lines.push(`${c.name} reached level ${c.level}! +${levels} skill point${levels > 1 ? 's' : ''}.`);
+      }
+    }
+  }
+  lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? []));
+  lines.push(...sponsorQuestPay(state, { type: 'subjugation', success: false, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
+  if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? `, ${outcome === 'victory' ? 'a win' : 'not a win'}` : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
+  lines.push(...moraleDepartures(state));
+  note(state, `${outcome === 'victory' ? 'Beat' : outcome === 'left' ? 'Broke away from' : 'Lost a fight against'} the ${name} on the road near ${regionNode(e.site).name}.`);
+  const ids = members.map((c) => c.id).filter((id) => state.party.some((c) => c.id === id));
+  t.members = t.members.filter((id) => ids.includes(id));
+  delete t.encounter;
+  tidyLineup(state);
+  state.hour = (state.hour ?? DAWN) + BATTLE_HOURS;
+  lines.push(`The fight took ${BATTLE_HOURS} hours.`);
   return lines;
 }
 

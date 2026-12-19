@@ -974,6 +974,22 @@ export interface Travel {
   members: string[];
   /** The quest's battle has been fought (won or lost): the party is heading home. */
   fought?: boolean;
+  /** Hours travelled on roads and paths since the last roll for an encounter (see encounters.ts). */
+  encounterHours?: { road: number; path: number };
+  /** A group the party has met and not yet fought or passed by. */
+  encounter?: TravelEncounter;
+}
+
+/** An enemy group met on the regional map (src/game/encounters.ts). */
+export interface TravelEncounter {
+  /** The quest site whose groups it came from (the nearest). */
+  site: string;
+  group: string;
+  mix: Record<string, number>;
+  /** It came looking for a fight (the party's expected score against it was below travel.encounters.engageBelow). */
+  hostile: boolean;
+  /** Met on a path into the wild (else on a road). */
+  path?: boolean;
 }
 
 export type GameSpeed = 'normal' | 'slow' | 'verySlow';

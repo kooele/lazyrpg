@@ -136,6 +136,9 @@ export interface MoveResult {
   /** Hours spent on the way. */
   hours: number;
   lines: string[];
+  /** Of those, hours on roads and on paths into the wild (not at sea or in the streets), for encounters. */
+  road?: number;
+  path?: number;
 }
 
 /**
@@ -152,6 +155,14 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
   const start = hourOf(state);
   const span = Math.min(DUSK - start, limit);
   let left = span;
+  let road = 0;
+  let path = 0;
+  /** Count `h` hours spent on the road from `t.at` to `t.to` by its kind. */
+  const spend = (h: number) => {
+    const e = edgeBetween(t.at, t.to!)!;
+    if (e.path) path += h;
+    else if (!e.sea && !e.streets) road += h;
+  };
   for (const next of route.nodes) {
     // Partway along a road: carry on to `next` (one of its ends), turning back if it's the end we came from.
     if (t.to !== undefined && next === t.at) {
@@ -165,10 +176,12 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
     const len = edgeHours(edgeBetween(t.at, t.to!)!);
     const need = len - (t.along ?? 0);
     if (need > left + 1e-9) {
+      spend(left);
       t.along = (t.along ?? 0) + left;
       left = 0;
       break;
     }
+    spend(need);
     left -= need;
     t.at = t.to!;
     delete t.to;
@@ -181,9 +194,9 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
   const lines: string[] = [];
   if (arrived && target === CITY_NODE) lines.push(...returnHome(state));
   else if (arrived) lines.push(`Reached ${regionNode(target).name} at ${clock(hourOf(state))}${Number.isFinite(limit) ? '' : ` (${duration(spent)} on the way)`}.`);
-  else if (hourOf(state) < DUSK) return { arrived, hours: spent, lines };
+  else if (hourOf(state) < DUSK) return { arrived, hours: spent, lines, road, path };
   else lines.push(`Dusk falls ${whereText(t)}: ${duration(routeTo(t, target)!.hours)} still to go. Make camp for the night.`);
-  return { arrived, hours: spent, lines };
+  return { arrived, hours: spent, lines, road, path };
 }
 
 /**

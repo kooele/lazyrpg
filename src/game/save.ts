@@ -333,7 +333,26 @@ function validateTravel(raw: unknown, party: Character[]): Travel {
     ...(to === undefined ? {} : { to, along }),
     members: arr(o.members, 'travel.members').filter((id): id is string => typeof id === 'string' && ids.has(id)),
     ...(o.fought === true ? { fought: true } : {}),
+    ...validateEncounterState(o),
   };
+}
+
+/** A party's encounter clock and the group it has met (dropped if its group or types are no longer known). */
+function validateEncounterState(o: Record<string, unknown>): Pick<Travel, 'encounterHours' | 'encounter'> {
+  const out: Pick<Travel, 'encounterHours' | 'encounter'> = {};
+  if (o.encounterHours && typeof o.encounterHours === 'object') {
+    const h = o.encounterHours as Record<string, unknown>;
+    out.encounterHours = { road: num(h.road ?? 0, 'travel.encounterHours.road', 0, 1e6), path: num(h.path ?? 0, 'travel.encounterHours.path', 0, 1e6) };
+  }
+  const e = o.encounter;
+  if (e && typeof e === 'object') {
+    const r = e as Record<string, unknown>;
+    const mix = r.mix && typeof r.mix === 'object' ? Object.fromEntries(Object.entries(r.mix as Record<string, unknown>).filter(([t, n]) => ENEMIES[t] && Number.isInteger(n) && (n as number) > 0) as [string, number][]) : {};
+    if (typeof r.group === 'string' && ENEMY_GROUPS[r.group] && Object.keys(mix).length && typeof r.site === 'string' && isRegionNode(r.site)) {
+      out.encounter = { site: r.site, group: r.group, mix, hostile: r.hostile === true, ...(r.path === true ? { path: true } : {}) };
+    }
+  }
+  return out;
 }
 
 /**

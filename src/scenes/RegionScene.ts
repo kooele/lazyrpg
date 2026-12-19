@@ -12,6 +12,10 @@ import { endDayFlow } from '../ui/endDay';
 import { innCost } from '../game/city';
 import { isSettlement, packBulk, packOf } from '../game/supplies';
 import { suppliesDialog } from '../ui/supplies';
+import { checkEncounters, encounterText, passEncounter } from '../game/encounters';
+import { dangerRating, skullText } from '../game/board';
+import { ENEMY_GROUPS } from '../data/enemies';
+import { makeRng } from '../game/character';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, WIDTH, bakeGraphics, button, circle, clearScene, panel, setupCamera, text } from '../ui/widgets';
 
@@ -33,6 +37,9 @@ const toMap = (x: number, y: number): [number, number] => [LX + (x - VIEW.x) * K
 const SPEEDS = [0.5, 1, 2];
 /** The speed picked (kept while the game runs). */
 let speed = 1;
+
+/** Dice for encounters on the way (see encounters.ts). */
+const encounterRng = makeRng(Date.now() & 0xffffffff);
 
 /**
  * The Grey Coast, the regional map: the party travels it from the city gate to its quest site and back.
@@ -97,6 +104,15 @@ export class RegionScene extends Phaser.Scene {
     const state = requireState();
     const target = this.goal();
     const r = target === null ? { arrived: false, lines: waitFor(state, seconds * speed) } : travelToward(state, target, seconds * speed);
+    // A group met on the way: the party stops, to fight it or pass it by.
+    const met = 'road' in r ? checkEncounters(state, encounterRng, r.road, r.path) : null;
+    if (met) {
+      this.moving = false;
+      markDirty();
+      this.lines = [encounterText(state, met), ...this.lines].slice(0, 30);
+      this.render();
+      return;
+    }
     if (!state.travel) {
       // Through the city gate.
       this.moving = false;
@@ -270,6 +286,33 @@ export class RegionScene extends Phaser.Scene {
     // Schedules, food and lodging can still be changed from the road (not the lineup).
     button(this, RX, by, half, BH, 'Manage Party', () => this.leave(() => this.scene.start('Party')), { fontSize: 13 });
     button(this, RX + half + 6, by, half, BH, atSea(t) ? 'Sleep Aboard: End Day' : 'Make Camp: End Day', () => this.leave(() => this.camp()), { fontSize: 12, fill: COLORS.fillCool });
+    if (t.encounter) this.encounterDialog();
+  }
+
+  /** A group met on the way: who and how dangerous, then Fight (a battle here) or Pass By (travel on). */
+  private encounterDialog(): void {
+    const state = requireState();
+    const e = state.travel?.encounter;
+    if (!e) return;
+    const layer = this.add.container(0, 0).setDepth(1000);
+    const W = 460, H = 250;
+    const x = WIDTH / 2 - W / 2, y = HEIGHT / 2 - H / 2;
+    layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha).setOrigin(0).setInteractive());
+    layer.add(panel(this, x, y, W, H));
+    layer.add(text(this, WIDTH / 2, y + 16, `Encounter: ${ENEMY_GROUPS[e.group]?.name ?? 'Enemies'}`, { fontSize: '20px', color: e.hostile ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
+    layer.add(text(this, x + 20, y + 52, encounterText(state, e), { fontSize: '13px', wordWrap: { width: W - 40 }, lineSpacing: 2 }));
+    layer.add(text(this, x + 20, y + H - 96, `Danger: ${skullText(dangerRating({ mix: e.mix }))} · Fighting brings loot and XP, not gold or renown.`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: W - 40 } }));
+    layer.add(button(this, x + 20, y + H - 60, (W - 52) / 2, 44, 'Fight', () => this.leave(() => this.scene.start('Battle', { encounter: true })), { fill: COLORS.fillDanger, fontSize: 16 }));
+    layer.add(button(this, x + 32 + (W - 52) / 2, y + H - 60, (W - 52) / 2, 44, 'Pass By', () => {
+      this.lines = [...passEncounter(state), ...this.lines].slice(0, 30);
+      markDirty();
+      // Back on the way, if there's still daylight.
+      if (!travelBlock(state) && this.goal() !== null) {
+        this.moving = true;
+        this.lastTick = performance.now();
+      }
+      this.render();
+    }, { fontSize: 16 }));
   }
 
   /** Update what moves with the party: its marker, the route ahead, the clock, and how far it is to go. */

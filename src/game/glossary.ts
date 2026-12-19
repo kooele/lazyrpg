@@ -152,6 +152,14 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Every quest site is a set number of days away there and back, and the card says how long the journey is. Longer journeys pay more gold and renown: +10% and 10 gold for a 1-day journey, +30% and 30 gold for 3 days.\n\n`
     + `Quests in the city (the slums and the sewers, D rank only) have no journey and no travel bonus.\n\n`
     + `Each member also gets a day of training XP for every day of the journey (at least one). Those travelling eat supplies on the road (see Supplies), and contract members' wages go on.`);
+  const EN = G.travel.encounters;
+  const pct1 = (v: number) => `${Math.round(v * 1000) / 10}%`;
+  add('Quests', 'Encounters',
+    `Out on the regional map, the party may run into a group of enemies: each hour travelled, ${pct1(EN.roadChancePerHour)} on a road and ${pct1(EN.pathChancePerHour)} on a path into the wild (never at sea). It's one of the groups found at the nearest quest site.\n\n`
+    + `A group that sizes the party up as too strong for it slips away unseen ${pct(EN.evadeChance)} of the time. Otherwise you choose:\n`
+    + `• Fight: a battle where you stand (${BATTLE_HOURS} hours). A win brings loot, prisoners and XP, but no gold or renown. Leave the map by its edge to break away.\n`
+    + `• Pass By: travel on.\n\n`
+    + `The encounter says whether they came looking for a fight, and how dangerous they are in skulls. Your quest carries on either way.`);
   add('Quests', 'Supplies',
     `Each member travelling eats one supply for every night camped on the road. Buy them before setting out (Buy Supplies at the city gate, or the Market on the regional map) for ${T.supplyPrice} gold each; the departure shows how many the trip needs.\n\n`
     + `They go in the travel pack, which holds ${T.packBulk} bulk; a supply takes ${T.supplyBulk}. A full pack (${Math.floor(T.packBulk / T.supplyBulk)} supplies) feeds four members for ${Math.floor(T.packBulk / T.supplyBulk / 4)} nights.\n\n`

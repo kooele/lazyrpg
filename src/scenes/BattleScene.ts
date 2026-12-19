@@ -13,7 +13,9 @@ import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/charact
 import { SIDES, TERRAIN, generateArenaMap, generateMap, key, type Point } from '../game/grid';
 import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
 import { GUILD, type ResourceLook } from '../data/guild';
-import { lineupMembers, resolveQuest } from '../game/city';
+import { lineupMembers, resolveEncounter, resolveQuest } from '../game/city';
+import { travellers } from '../game/travel';
+import { regionNode } from '../data/region';
 import { applyFoeTraits, collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type Objective, type Pickups } from '../game/objective';
 import { demoMix, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
@@ -22,7 +24,7 @@ import {
   COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
   type StatCell,
 } from '../ui/widgets';
-import { ENCOUNTER, ENEMIES, UNIT_TAGS } from '../data/enemies';
+import { ENCOUNTER, ENEMIES, UNIT_TAGS, ENEMY_GROUPS } from '../data/enemies';
 import { figureKit, weaponName, weaponOf, type FigureKit } from '../game/gear';
 
 /**
@@ -160,6 +162,8 @@ export class BattleScene extends Phaser.Scene {
   private quest: Quest | null = null;
   /** A showmatch (campaign): the rival party's id. The lineup fights its best members on the tournament ground. */
   private showmatch: string | null = null;
+  /** A fight with a group met on the regional map (state.travel.encounter), not a quest. */
+  private encounter = false;
 
   // ---- the map view: the map has its own camera, clipped to the board, that scrolls over maps bigger than it ----
   private mapCam!: Phaser.Cameras.Scene2D.Camera;
@@ -193,9 +197,10 @@ export class BattleScene extends Phaser.Scene {
     super('Battle');
   }
 
-  init(data: { demo?: boolean; showmatch?: string }): void {
+  init(data: { demo?: boolean; showmatch?: string; encounter?: boolean }): void {
     this.demo = !!data?.demo;
     this.showmatch = data?.showmatch ?? null;
+    this.encounter = !!data?.encounter;
   }
 
   create(): void {
@@ -225,6 +230,10 @@ export class BattleScene extends Phaser.Scene {
     const rng = makeRng(Date.now() & 0xffffffff);
     if (this.showmatch) {
       this.createShowmatch(this.showmatch, rng);
+      return;
+    }
+    if (this.encounter) {
+      this.createEncounter(rng);
       return;
     }
     const quest = d ? null : requireState().quest;
@@ -266,6 +275,34 @@ export class BattleScene extends Phaser.Scene {
     this.battle = new Battle(map, units, rng, undefined, setup?.options);
     const what = quest ? `${quest.title} (${quest.rank} rank)` : `Quick Battle at level ${stage}`;
     this.buildBoard(map, units, `${what}: ${foes.length} foe${foes.length > 1 ? 's' : ''} approach!`);
+  }
+
+  /** A group met on the regional map: the travellers against it in the open, each side from its edge (no objective). */
+  private createEncounter(rng: () => number): void {
+    const state = requireState();
+    const e = state.travel?.encounter;
+    const party = travellers(state);
+    if (!e || !party.length) {
+      this.scene.start('Region');
+      return;
+    }
+    this.quest = null;
+    this.objective = null;
+    const map = generateMap(rng, undefined, undefined, SIDES[Math.floor(rng() * SIDES.length)]);
+    TILE = Math.max(MIN_TILE, Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height)));
+    K = TILE / 56;
+    FEET_Y = Math.round(14 * K);
+    HP_Y = Math.round(18 * K);
+    const foes = generateMix(e.mix, rng);
+    const pSpots = deploymentTiles(map, 'player', party.length);
+    const eSpots = deploymentTiles(map, 'enemy', foes.length);
+    const units = [
+      ...party.map((c, i) => makeUnit(c, 'player', pSpots[i], blessingBonus(state))),
+      ...foes.slice(0, eSpots.length).map((c, i) => makeUnit(c, 'enemy', eSpots[i], 0, enemyBoost(state))),
+    ];
+    this.battle = new Battle(map, units, rng);
+    const name = ENEMY_GROUPS[e.group]?.name ?? 'band of enemies';
+    this.buildBoard(map, units, `The ${name} on the road near ${regionNode(e.site).name}: ${units.length - party.length} foe${units.length - party.length > 1 ? 's' : ''}! Beat them, or leave by the edge of the map to break away.`);
   }
 
   /** A showmatch: the lineup against the rival's best on the tournament ground (showmatch.mapWidth x mapHeight), each through its gate. */
@@ -1092,9 +1129,9 @@ export class BattleScene extends Phaser.Scene {
       fontSize: '22px', fontStyle: 'bold', color: mine ? COLORS.info : COLORS.bad,
     }));
     if (this.objective) this.topBar.add(text(this, MAP_X, 51, this.objective.status(b, this.quest ?? undefined), { fontSize: '12px', color: objectiveMet(this.objective, b) ? COLORS.good : COLORS.gold }));
-    if (this.showmatch) {
+    if (this.showmatch || this.encounter) {
       const rivals = b.units.filter((u) => u.team === 'enemy');
-      this.topBar.add(text(this, MAP_X, 51, `Rivals Standing: ${rivals.filter((u) => u.alive).length}/${rivals.length}`, { fontSize: '12px', color: COLORS.gold }));
+      this.topBar.add(text(this, MAP_X, 51, `${this.showmatch ? 'Rivals' : 'Foes'} Standing: ${rivals.filter((u) => u.alive).length}/${rivals.length}`, { fontSize: '12px', color: COLORS.gold }));
     }
     const heroes = b.living('player');
     heroes.forEach((u, i) => {
@@ -2562,6 +2599,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.mode !== 'select' && this.mode !== 'target') return;
     if (this.dialogOpen) return;
     if (this.showmatch) this.ask('Forfeit the showmatch?\nIt counts as a loss.', () => this.endBattle('defeat'), 'Forfeit');
+    else if (this.encounter) this.ask('Break off the fight?\nThe party falls back to the road, with no loot.', () => this.endBattle('left'), 'Break Off');
     else this.ask(this.demo ? 'Retreat to camp?\nThis counts as a defeat.' : 'Retreat to the city?\nThe quest fails (no reward, no XP).', () => this.endBattle('defeat'), 'Retreat');
   }
 
@@ -2581,6 +2619,17 @@ export class BattleScene extends Phaser.Scene {
       win = outcome === 'victory';
       lines = resolveDemoBattle(requireDemo(), win ? 'victory' : 'defeat');
       title = win ? 'Victory!' : 'Defeat';
+    } else if (this.encounter) {
+      win = outcome === 'victory';
+      const state = requireState();
+      const conditions = this.battle.units.filter((u) => u.team === 'player')
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
+      const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
+      const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
+      const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
+      lines = resolveEncounter(state, outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length }, this.battle.round);
+      markDirty();
+      title = win ? 'Victory!' : outcome === 'left' ? 'Broke Away' : 'Defeat';
     } else if (this.showmatch) {
       win = outcome === 'victory';
       const conditions = this.battle.units.filter((u) => u.team === 'player')
