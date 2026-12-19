@@ -22,7 +22,7 @@ import { battleLoot, bounty, enslavable, rollWanted } from './loot';
 import { smithyDay } from './smithy';
 import { earn, wealthDay } from './wealth';
 import { marketplaceDay, salesPerDay } from './marketplace';
-import { randInt, randomAdventurer } from './people';
+import { forgetSkills, randInt, randomAdventurer } from './people';
 import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
 import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
@@ -543,7 +543,8 @@ export function resolveQuest(
     for (const foe of surrendered) {
       // Their gear stays on the battlefield: a prisoner comes with nothing. A Bounty Hunt's target keeps their name
       // and is wanted at the highest level.
-      const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true });
+      // An enemy's skills are its own (skills.json _enemies): as a prisoner it has none, every skill point to spend.
+      const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true, unskilled: true });
       const target = type === 'bounty' && !!q.target && foe.name === q.target;
       if (target) p.name = q.target!;
       const wanted = target ? LOOT.wanted.levels : rollWanted(rng);
@@ -1382,7 +1383,10 @@ export function turnInPrisoner(state: GameState, id: string): number {
   state.prisoners = state.prisoners.filter((o) => o !== p);
   const gold = incomeFor(state, p.price);
   state.gold += gold;
-  if (canEnslave(p)) state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0 });
+  if (canEnslave(p)) {
+    forgetSkills(p.character);
+    state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0 });
+  }
   return gold;
 }
 
@@ -1399,6 +1403,8 @@ export function registerPrisoner(state: GameState, id: string): string | null {
   if (state.gold < fee) return `The registration fee is ${fee} gold.`;
   state.gold -= fee;
   state.prisoners = state.prisoners.filter((o) => o !== p);
+  // Enslaved, they start over: no skills, every skill point to spend.
+  forgetSkills(p.character);
   state.party.push({ ...p.character, contract: slaveContract('prisoner', fee, 0), relationship: slaveRelationship(p.character) });
   return null;
 }

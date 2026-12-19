@@ -161,7 +161,7 @@ Every adventurer has a **relationship** score with your party (0–100; see belo
 
 **Personal wealth**: every adventurer but the leader has their own gold. The amount is hidden: Manage Party and the guild hall show only how well off they are (**Destitute, Poor, Getting By, Comfortable, Well Off, Rich**). The pay they receive is theirs: a contract member's wages, loot cut, final wages and release payout. The leader has no personal wealth and takes no cut: the party's gold is theirs. Free adventurers arrive in the guild hall with **50 gold per level** (×0.4–1.6 at random) and keep their wealth when they leave a party. Out of work in the guild hall, they **work odd jobs** each day (the Odd Jobs activity's gold) and **pay their own food and lodging**, living as their wealth tier allows: from poor food and the stables (Destitute) to luxury food at a luxury inn (Rich) (`wealth.tiers`). Rival party members earn and spend theirs too (see The other parties). Each End Day in the city, a party member **may upgrade their own weapon or armor one quality**, with a chance of **(1 − price / wealth)²** (`upgradeChanceExponent`): likely when it's a small part of their wealth, never when it would take all of it (rival members roll the same each day) (Crude → Common → Fine → Masterwork, same type) at the Smithy's price (100, 500, 2,500 gold), the cheaper one first and one a day: Crude and Common on the spot, Fine and Masterwork made to order (the Smithy's usual days, sharing its workers with your orders; the party can't cancel them). The old piece is replaced. Only their own gear is upgraded: if they wear a piece from the stash, their own piece in their pack is upgraded instead. Hover **Wealth** in Manage Party to see what they're saving for (`wealth` in `guild.json`).
 
-**Prisoners**: human enemies who surrender in battle are taken prisoner when you win, as many as surrender. The party doesn't keep prisoners: when it comes back, the **city gate** won't let them in until each one is registered, either **turned in for a bounty** or **registered as your slave** (only from wanted level 3, while the party has room). Each prisoner has a **wanted level** from 1 to 5: its bounty is what a trophy of its type and level would be worth **× wanted level^1.5** (1×, 2.8×, 5.2×, 8×, 11.2×). Each level is less likely than the one below by the same factor (about 57%, 25%, 11%, 5% and 2%), worked out so that a bounty averages **2.5 trophies** (`loot.wanted` in `enemies.json`). Registering a slave costs a fee of its price at 0 Obedience (half its normal market value, and it starts at 0 Obedience) minus its bounty, so at an average market both come to the same: a level-5 bandit prisoner with average talent is worth 1,000 gold (500 at 0 Obedience); its bounty is 14 to 157 gold (35 on average), so at wanted level 3 its bounty is 73 and its fee 425. Prisoners of wanted level 3 and up that you turn in are **sold at the slave market** (at 0 Obedience); the others go to prison. **Slaves are taxed** every payday (every 7th day, with contract wages) 10% of their normal market value, whatever their Obedience (100 gold a week for that level-5 slave; `slave.weeklyTaxShare` in `guild.json`). If you can't pay a slave's tax, the city **seizes** them and sells them at the slave market. **Turn them all in** settles them at once.
+**Prisoners**: human enemies who surrender in battle are taken prisoner when you win, as many as surrender. A prisoner comes with no skills (an enemy fights with skills of its own): registered as a slave, all its skill points are free to spend. The party doesn't keep prisoners: when it comes back, the **city gate** won't let them in until each one is registered, either **turned in for a bounty** or **registered as your slave** (only from wanted level 3, while the party has room). Each prisoner has a **wanted level** from 1 to 5: its bounty is what a trophy of its type and level would be worth **× wanted level^1.5** (1×, 2.8×, 5.2×, 8×, 11.2×). Each level is less likely than the one below by the same factor (about 57%, 25%, 11%, 5% and 2%), worked out so that a bounty averages **2.5 trophies** (`loot.wanted` in `enemies.json`). Registering a slave costs a fee of its price at 0 Obedience (half its normal market value, and it starts at 0 Obedience) minus its bounty, so at an average market both come to the same: a level-5 bandit prisoner with average talent is worth 1,000 gold (500 at 0 Obedience); its bounty is 14 to 157 gold (35 on average), so at wanted level 3 its bounty is 73 and its fee 425. Prisoners of wanted level 3 and up that you turn in are **sold at the slave market** (at 0 Obedience); the others go to prison. **Slaves are taxed** every payday (every 7th day, with contract wages) 10% of their normal market value, whatever their Obedience (100 gold a week for that level-5 slave; `slave.weeklyTaxShare` in `guild.json`). If you can't pay a slave's tax, the city **seizes** them and sells them at the slave market. **Turn them all in** settles them at once.
 
 **The Slave Market** is a living market (`market` in `guild.json`). It holds **10–30 slaves**: a few (1–4) are sold to other buyers every day, and a **shipment of 5–12 arrives twice a week** (days 1 and 4 of each week; the screen shows the next one). Slaves' levels don't follow your party: **most are level 1**, and each level up is rarer by the same factor, so that only **1%** are above level 10 (about 37% level 1, 23% level 2, 15% level 3, 9% level 4; `slave.marketAboveTenShare`). A high-level slave is a rare find; most have to be trained up. **Prices follow supply and demand**: each slave's value (**400 + 50 × level × talent** gold, less 0.5% per point of missing Obedience) times a price index that drifts a little every day and rises when stock is short (falls when there's a glut), between 70% and 150% of usual. Each slave for sale shows their Obedience, and the list can be sorted by it. The market buys your slaves for **80%** of the current price (Slave Market or Manage Party). It doesn't buy prisoners.
 
@@ -252,9 +252,9 @@ Every Adventurer has a **weapon** and a **body armor** (`src/data/equipment.json
 **The Marketplace** (Outer City): the party's stall. Move materials and spare gear (anything but trophies and crystals) from the stash onto the **sale list**, and order it (⤒ ▲ ▼; identical items next to each other move as a group); **Take Back** returns items to the stash. Contract members and slaves (with at least 25 Obedience) on **Marketplace** duty (a schedule activity in Manage Party) each sell **2 items a day** from the top of the list, at full value (`schedule.marketplaceItemsPerDay` in `guild.json`), so a stall full of cheap materials takes longer to clear than one with a few valuable pieces. The screen shows who is on duty and about how many days the list will take.
 
 **Loot** (`loot` and each type's `drops` in `enemies.json`; `src/game/loot.ts`): enemies pay no gold when killed. What they leave depends on their AI type, worth more the stronger the type is, from a base of **(strength per enemy)^0.8 / 3** (strength per enemy: a group of four of the type; `loot.value`):
-- **Tribal** (goblins, orcs, ogres, trolls, giants...): a **trophy** (Goblin Ear, Orc Tusk...) worth **2×** the base in gold, rounded up (`trophyFactor`; an orc's: 23 gold). Trophies are turned in at the **city gate** when the party gets back, alongside registering prisoners.
-- **Wildlife and beasts** (rats, wolves, spiders, bears, griffons, dragons...): a **material** (Wolf Pelt, Spider Silk...) worth **1.2× a trophy + 2** gold, rounded up (`materialFactor`, `materialBonus`: the extra pays for the trip to the marketplace; a brown bear's: 70 gold), sold at the Marketplace.
-- **Evil** (the undead, fiends, constructs): a **crystal** (Bone Crystal, Brimstone Crystal...) that gives a member **as much XP as a trophy would be gold** (`crystalTrophies`; a demon's: 177 XP). Use crystals from the stash in **Equipment** (Use, or Use All on a stack) on the member selected there: a way to bring on a new member or a slave.
+- **Tribal** (goblins, orcs, ogres, trolls, giants...): a **trophy** (Goblin Ear, Orc Tusk...) worth **2×** the base in gold, rounded up (`trophyFactor`; an orc's: 25 gold). Trophies are turned in at the **city gate** when the party gets back, alongside registering prisoners.
+- **Wildlife and beasts** (rats, wolves, spiders, bears, griffons, dragons...): a **material** (Wolf Pelt, Spider Silk...) worth **1.2× a trophy + 2** gold, rounded up (`materialFactor`, `materialBonus`: the extra pays for the trip to the marketplace; a brown bear's: 74 gold), sold at the Marketplace.
+- **Evil** (the undead, fiends, constructs): a **crystal** (Bone Crystal, Brimstone Crystal...) that gives a member **as much XP as a trophy would be gold** (`crystalTrophies`; a demon's: 190 XP). Use crystals from the stash in **Equipment** (Use, or Use All on a stack) on the member selected there: a way to bring on a new member or a slave.
 - **Humans**: nothing (their gear is never looted). They're only worth taking **prisoner**, for a bounty by their **wanted level** (1-5): their trophy × wanted level^1.5, 2.5 trophies on average (`loot.wanted`; a bandit: 14 to 157 gold, 35 on average). See Prisoners.
 
 Only a won battle brings loot (the battlefield can only be looted once no enemy is left on the map), though any quest gives XP for the share of the reward it earned. Loot goes to the stash, which stacks identical loot (Wolf Pelt ×3) and has a Loot filter.
@@ -358,78 +358,80 @@ Descriptive tags: Physical, Magical, Projectile, Indirect, Area, Knockback, Reac
 
 ### Enemies
 
-Enemies are **fixed in strength**, as they would be in a story (`src/data/enemies.json`): a Grey Wolf is the same wolf at every rank, and no wolf is ten times stronger than a person. Each type has its own stats, 2–4 **abilities** and a level: for monsters its **duel level** (the level of an adventurer who is an even match for it one on one), for humans the adventurer level they fight at (an average person is level 1–10: a Thug is 1, a trained soldier such as a Mercenary 8, a Knight 16). Human types are written as adventurers of a build, with talent C and their own gear (`adventurer`), and fight with that build's skills, passives and signature skills; their stats are that adventurer's. `worth` is how many level-8 Mercenaries a monster is worth (a Grey Wolf 0.39, a Troll 4, an Ancient Dragon 31). Enemies have no Mana and pay none for their skills.
+Enemies are **fixed in strength**, as they would be in a story (`src/data/enemies.json`): a Grey Wolf is the same wolf at every rank, and no wolf is ten times stronger than a person. Each type has its own stats, 2–4 **abilities** and a level: for monsters its **duel level** (the level of an adventurer who is an even match for it one on one), for humans the adventurer level they fight at (an average person is level 1–10: a Thug is 1, a trained soldier such as a Mercenary 8, a Knight 16). `worth` is how many level-8 Mercenaries a monster is worth (a Grey Wolf 0.39, a Troll 4, an Ancient Dragon 31). Each type's `power` is measured in battle (`tools/balance/factors.sim.ts`): how much stronger than its stats it fights with its abilities.
 
-Abilities name the skill they fight with. Those marked † below are described but not in battle yet: the type stands in with a basic attack (Maul, or Spectral Touch for those that hit harder with magic) and its `power` factor counts for them. Monsters never use a skill-tree skill (a test checks it); a few reuse a passive or skill that fits (a Gnoll's Rampage is Serial).
+**Enemy skills are their own.** Every ability is a skill only enemies have (`_enemies` and `_monsters` in `skills.json`): no mana, only a cooldown, no ranks, and no adventurer skill or passive is ever an enemy's (a test checks it), so tuning one side never changes the other. Human types are written as adventurers of a build with their own gear (`adventurer`), use only their weapon's basic attack (and free toggles such as the Hand Bow) plus their kit, and their stats are scaled so each is an even match for an adventurer of its level. A human taken prisoner leaves its skills behind: it comes with every skill point free to spend.
+
+Abilities use the battle's own mechanics where they can, plus a few made for enemies: **breath cones** (Fire Breath, Venom Spray), **piercing lines** (Keening), **area blasts** on a tile (Volley, Hurl Boulder, Death Wave, Bat Swarm, Web Spray), **life steal** (Life Drain, Drain Bite), **pulls** (Luring Song), **extra targets** (Many Heads, Bite and Claws, Tail Spikes), **summons** (Spawn Brood; Raise Dead where the fallen lie; a slime's Split), **hidden traps** (Spike Trap, Snare: unseen by the party, sprung once), **taunts** (Challenge), **Stone** (Petrifying Gaze: a Chilled-like status whose 3rd stack petrifies), and passives: Flight and Incorporeal movement, terrain costs (Swamp Strider, Spider Climb), projectile and Physical resistance, Pack Tactics, regeneration stopped by Burn or Holy damage (Smite is tagged `holy`), Undead Fortitude, debuff immunity (Unstoppable), auras (Aura of Dread), starting Stealthed (Lurk, Ambush) or Dormant (a Gargoyle's Statue), Fanatic (never flees), Nimble Escape and Aggressive.
 
 | Type | Kind | Lv | Fights as | Abilities |
 |---|---|---|---|---|
-| Feral Dog | Wildlife | 1 | Beast | Bite, Drag Down †, Pack Tactics † |
-| Giant Rat | Wildlife | 1 | Beast | Gnaw, Filth Fever † |
-| Giant Spider | Wildlife | 1 | Beast | Poison Bite, Web, Lurk † |
-| Grey Wolf | Wildlife | 2 | Beast | Bite, Hamstring †, Pounce, Howl |
-| Giant Crab | Wildlife | 3 | Beast | Pincer †, Crushing Grip †, Shell Up † |
-| Mountain Lion | Wildlife | 5 | Beast | Ambush †, Pounce, Rake † |
-| Dire Wolf | Wildlife | 6 | Beast | Bite, Drag Down †, Pounce, Howl |
-| Wild Boar | Wildlife | 6 | Beast | Gore †, Tusk Charge †, Ferocity † |
+| Feral Dog | Wildlife | 1 | Beast | Bite, Drag Down, Pack Tactics |
+| Giant Rat | Wildlife | 1 | Beast | Gnaw, Filth Fever |
+| Giant Spider | Wildlife | 1 | Beast | Poison Bite, Web, Lurk |
+| Grey Wolf | Wildlife | 2 | Beast | Bite, Hamstring, Pounce, Howl |
+| Giant Crab | Wildlife | 3 | Beast | Pincer, Crushing Grip, Shell Up |
+| Mountain Lion | Wildlife | 5 | Beast | Claw, Ambush, Pounce, Rake |
+| Dire Wolf | Wildlife | 6 | Beast | Bite, Drag Down, Pounce, Howl |
+| Wild Boar | Wildlife | 6 | Beast | Gore, Tusk Charge, Ferocity |
 | Brown Bear | Wildlife | 12 | Beast | Maul, Rend, Roar |
-| Spider Broodmother | Wildlife | 12 | Beast | Poison Bite †, Web Spray †, Spawn Brood † |
+| Spider Broodmother | Wildlife | 12 | Beast | Venom Bite, Web Spray, Spawn Brood |
 | Cave Bear | Wildlife | 15 | Beast | Maul, Rend, Roar |
-| Green Slime | Monsters | 1 | Beast | Slam, Acid Spit, Split † |
-| Harpy | Monsters | 1 | Tribal | Talons †, Swoop, Luring Song † |
-| Worg | Monsters | 7 | Beast | Bite, Drag Down †, Howl |
-| Werewolf | Monsters | 12 | Beast | Claw †, Savage Bite †, Unnatural Vigour †, Howl |
-| Griffon | Monsters | 13 | Beast | Talons †, Dive, Wing Buffet †, Flight † |
-| Basilisk | Monsters | 15 | Beast | Venom Bite †, Petrifying Gaze †, Stony Hide † |
-| Owlbear | Monsters | 15 | Beast | Maul, Crushing Hug †, Screech |
-| Manticore | Monsters | 20 | Beast | Claw †, Tail Spikes †, Venom Sting |
-| Fire Drake | Monsters | 26 | Beast | Bite, Fire Breath †, Lunge |
-| Hydra | Monsters | 28 | Beast | Many Heads †, Venom Spray †, Regrow † |
-| Wyvern | Monsters | 28 | Beast | Bite, Dive, Tail Sting, Flight † |
-| Adult Dragon | Monsters | 40 | Beast | Bite and Claws †, Fire Breath †, Wing Buffet †, Frightful Presence † |
-| Ancient Dragon | Monsters | 40 | Beast | Bite and Claws †, Fire Breath †, Tail Sweep †, Frightful Presence † |
-| Young Dragon | Monsters | 40 | Beast | Bite, Tail Sweep †, Fire Breath †, Frightful Presence † |
-| Goblin | Tribes and Giants | 1 | Tribal | Weapon Attack, Nimble Escape †, Jinx |
-| Kobold | Tribes and Giants | 1 | Tribal | Weapon Attack, Spike Trap †, Pack Tactics † |
-| Gnoll | Tribes and Giants | 3 | Tribal | Weapon Attack, Bite †, Rampage |
-| Lizardfolk | Tribes and Giants | 3 | Tribal | Weapon Attack, Javelin, Tail Swipe, Swamp Strider † |
-| Hobgoblin | Tribes and Giants | 5 | Tribal | Weapon Attack, Shield Wall, Volley † |
-| Bugbear | Tribes and Giants | 6 | Tribal | Morningstar, Ambush †, Brutal Grab † |
-| Orc | Tribes and Giants | 6 | Tribal | Weapon Attack, Cleave, Aggressive † |
+| Green Slime | Monsters | 1 | Beast | Slam, Acid Spit, Split |
+| Harpy | Monsters | 1 | Tribal | Talons, Swoop, Luring Song |
+| Worg | Monsters | 7 | Beast | Bite, Drag Down, Howl |
+| Werewolf | Monsters | 12 | Beast | Claw, Savage Bite, Unnatural Vigour, Howl |
+| Griffon | Monsters | 13 | Beast | Talons, Dive, Wing Buffet, Flight |
+| Basilisk | Monsters | 15 | Beast | Venom Bite, Petrifying Gaze, Stony Hide |
+| Owlbear | Monsters | 15 | Beast | Maul, Crushing Hug, Screech |
+| Manticore | Monsters | 20 | Beast | Claw, Tail Spikes, Venom Sting |
+| Fire Drake | Monsters | 26 | Beast | Bite, Fire Breath, Lunge |
+| Hydra | Monsters | 28 | Beast | Many Heads, Venom Spray, Regrow |
+| Wyvern | Monsters | 28 | Beast | Bite, Dive, Tail Sting, Flight |
+| Adult Dragon | Monsters | 40 | Beast | Bite and Claws, Fire Breath, Wing Buffet, Frightful Presence |
+| Ancient Dragon | Monsters | 40 | Beast | Bite and Claws, Fire Breath, Tail Sweep, Frightful Presence |
+| Young Dragon | Monsters | 40 | Beast | Bite, Tail Sweep, Fire Breath, Frightful Presence |
+| Goblin | Tribes and Giants | 1 | Tribal | Weapon Attack, Nimble Escape, Jinx |
+| Kobold | Tribes and Giants | 1 | Tribal | Weapon Attack, Spike Trap, Pack Tactics |
+| Gnoll | Tribes and Giants | 3 | Tribal | Weapon Attack, Bite, Rampage |
+| Lizardfolk | Tribes and Giants | 3 | Tribal | Weapon Attack, Javelin, Tail Swipe, Swamp Strider |
+| Hobgoblin | Tribes and Giants | 5 | Tribal | Weapon Attack, Shield Wall, Volley |
+| Bugbear | Tribes and Giants | 6 | Tribal | Morningstar, Ambush, Brutal Grab |
+| Orc | Tribes and Giants | 6 | Tribal | Weapon Attack, Cleave, Aggressive |
 | Hobgoblin Captain | Tribes and Giants | 12 | Tribal | Weapon Attack, Shield Wall, Sunder, Battle Orders |
-| Ogre | Tribes and Giants | 14 | Tribal | Club, Smash, Hurl Rock † |
+| Ogre | Tribes and Giants | 14 | Tribal | Club, Smash, Hurl Rock |
 | Orc Warchief | Tribes and Giants | 15 | Tribal | Greataxe, Cleave, War Cry, Bloodlust |
-| Minotaur | Tribes and Giants | 20 | Tribal | Greataxe †, Gore, Cleave |
+| Minotaur | Tribes and Giants | 20 | Tribal | Greataxe, Gore, Cleave |
 | Troll | Tribes and Giants | 23 | Tribal | Claw, Rend, Regenerate |
-| Hill Giant | Tribes and Giants | 27 | Tribal | Great Club †, Hurl Boulder †, Stomp † |
-| Skeleton | Undead | 1 | Evil | Weapon Attack, Shield Wall, Bone Pile † |
-| Zombie | Undead | 1 | Evil | Slam, Grab †, Undead Fortitude † |
-| Ghoul | Undead | 2 | Evil | Claw †, Paralysing Touch †, Feast |
-| Vampire Spawn | Undead | 9 | Evil | Claw †, Drain Bite †, Spider Climb † |
-| Wraith | Undead | 10 | Evil | Spectral Touch, Chill Touch, Incorporeal † |
-| Wight | Undead | 13 | Evil | Grave Blade, Life Drain †, Command Dead |
-| Banshee | Undead | 15 | Evil | Chill Touch, Wail, Keening †, Incorporeal † |
-| Vampire | Undead | 28 | Evil | Drain Bite †, Mist Form †, Dominate †, Bat Swarm † |
+| Hill Giant | Tribes and Giants | 27 | Tribal | Great Club, Hurl Boulder, Stomp |
+| Skeleton | Undead | 1 | Evil | Weapon Attack, Shield Wall, Bone Pile |
+| Zombie | Undead | 1 | Evil | Slam, Grab, Undead Fortitude |
+| Ghoul | Undead | 2 | Evil | Claw, Paralysing Touch, Feast |
+| Vampire Spawn | Undead | 9 | Evil | Claw, Drain Bite, Spider Climb |
+| Wraith | Undead | 10 | Evil | Spectral Touch, Chill Touch, Incorporeal |
+| Wight | Undead | 13 | Evil | Grave Blade, Life Drain, Command Dead |
+| Banshee | Undead | 15 | Evil | Chill Touch, Wail, Keening, Incorporeal |
+| Vampire | Undead | 28 | Evil | Drain Bite, Mist Form, Dominate, Bat Swarm |
 | Death Knight | Undead | 32 | Evil | Grim Harvest, Reaping Arc, Death Mark, Ride Down |
-| Lich | Undead | 40 | Evil | Necrotic Bolt †, Death Wave †, Raise Dead †, Death Mark |
-| Imp | Fiends | 1 | Evil | Firebolt †, Sting, Vanish † |
-| Hellhound | Fiends | 7 | Evil | Burning Bite †, Fire Breath †, Howl |
+| Lich | Undead | 40 | Evil | Necrotic Bolt, Death Wave, Raise Dead, Death Mark |
+| Imp | Fiends | 1 | Evil | Firebolt, Sting, Vanish |
+| Hellhound | Fiends | 7 | Evil | Burning Bite, Fire Breath, Howl |
 | Demon | Fiends | 26 | Evil | Claw, Hellfire, Infernal Leap |
-| Pit Fiend | Fiends | 40 | Evil | Claw, Hellfire, Infernal Leap, Aura of Dread † |
-| Gargoyle | Constructs | 8 | Evil | Claw, Dive, Statue † |
-| Stone Golem | Constructs | 27 | Evil | Slam, Ground Pound †, Unstoppable † |
+| Pit Fiend | Fiends | 40 | Evil | Claw, Hellfire, Infernal Leap, Aura of Dread |
+| Gargoyle | Constructs | 8 | Evil | Claw, Dive, Statue |
+| Stone Golem | Constructs | 27 | Evil | Slam, Ground Pound, Unstoppable |
 | Thug | Humans | 1 | Human | Knife, Dirty Fighting, Throw Knife |
-| Cultist | Humans | 2 | Human | Sacrificial Knife, Hex, Fanatic † |
+| Cultist | Humans | 2 | Human | Sacrificial Knife, Hex, Fanatic |
 | Bandit | Humans | 3 | Human | Weapon Attack, Shove / Hamstring Shot / Hex, Throw Knife |
-| Poacher | Humans | 4 | Human | Bow †, Hamstring Shot, Snare † |
+| Poacher | Humans | 4 | Human | Bow, Hamstring Shot, Snare |
 | Corsair | Humans | 5 | Human | Cutlass, Hand Crossbow, Dirty Fighting |
-| Hedge Witch | Humans | 6 | Human | Staff, Hex, Jinx, Witchfire † |
-| Mercenary | Humans | 8 | Human | Weapon Attack, Shield Wall, Hamstring Shot, Set Spear † |
+| Hedge Witch | Humans | 6 | Human | Staff, Hex, Jinx, Witchfire |
+| Mercenary | Humans | 8 | Human | Weapon Attack, Shield Wall, Hamstring Shot, Set Spear |
 | Bandit Chief | Humans | 10 | Human | Sword, Dirty Fighting, Rally |
-| Assassin | Humans | 12 | Human | Twin Daggers, Poisoned Blade †, Vanish |
+| Assassin | Humans | 12 | Human | Twin Daggers, Poisoned Blade, Vanish |
 | Mercenary Captain | Humans | 12 | Human | Sword, Shield Wall, Sunder, Rally |
-| Necromancer | Humans | 14 | Human | Bone Bolt †, Raise Dead †, Death Mark, Life Drain † |
-| Knight | Humans | 16 | Human | Sword, Shield Wall, Ride Down, Challenge † |
+| Necromancer | Humans | 14 | Human | Bone Bolt, Raise Dead, Death Mark, Life Drain |
+| Knight | Humans | 16 | Human | Sword, Shield Wall, Ride Down, Challenge |
 | Champion | Humans | 20 | Human | Greatsword, Reaping Arc, Grim Harvest, Rally |
 
 **Encounter groups** (`groups` in `enemies.json`): enemies come in groups that make sense together, from a Rat Nest (2–16 Giant Rats) to a Bandit Camp (5–16 Bandits under a Bandit Chief), a Wolf Pack (3–10 Grey Wolves, maybe a Dire Wolf), a Giant War Band or a Dragon's Lair. Each group lists its members with the smallest and largest count of each (at most 24 enemies). **Locations** (`locations`) weight the groups found at each quest site of the regional map by habitat: the sewers have rats and slimes, the forests wolves and spiders, the old battlefields the restless dead. A group's **elite** humans (those above the Bandit Chief: Mercenary Captain, Assassin, Necromancer, Knight, Champion) are posted at 5% of their weight outside Bounty Hunts and 3× in them (`posting`).

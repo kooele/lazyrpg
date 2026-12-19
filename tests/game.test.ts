@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import skillsJson from '../src/data/skills.json';
 import equipmentJson from '../src/data/equipment.json';
-import { ARMORS, BASIC_SKILLS, SKILLS, SKILL_TREES, STATUSES, TREE_SKILLS, WEAPONS, hasTag, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
+import { ARMORS, BASIC_SKILLS, PASSIVE_SKILLS, SKILLS, SKILL_TREES, STATUSES, TREE_SKILLS, WEAPONS, hasTag, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
 import enemiesJson from '../src/data/enemies.json';
 import { ENCOUNTER, ENEMIES, ENEMY_GROUPS, parseEnemies } from '../src/data/enemies';
 import { classic } from './classic';
@@ -1082,8 +1082,8 @@ describe('enemies', () => {
     const r = ENEMIES.giant_rat;
     for (const level of [1, 5, 20]) expect(deriveStats(makeEnemy('giant_rat', level, makeRng(1)))).toMatchObject({ health: r.stats.health, pAtk: r.stats.pAtk, movement: r.stats.movement });
     expect(enemyStats('giant_rat')).toEqual(r.stats);
-    expect(allSkills(makeEnemy('giant_rat', 1, makeRng(1)))).toEqual(['gnaw']);
-    expect(allSkills(makeEnemy('green_slime', 1, makeRng(1)))).toEqual(['slam', 'sticky_spit']);
+    expect(allSkills(makeEnemy('giant_rat', 1, makeRng(1)))).toEqual(['gnaw', 'filth_fever']);
+    expect(allSkills(makeEnemy('green_slime', 1, makeRng(1)))).toEqual(['slam', 'sticky_spit', 'split']);
     // Gear is for show and loot: a human foe's stats are its type's alone.
     for (let seed = 0; seed < 5; seed++) expect(deriveStats(makeEnemy('bandit', 3, makeRng(seed)))).toMatchObject({ health: ENEMIES.bandit.stats.health, defense: ENEMIES.bandit.stats.defense });
   });
@@ -1137,26 +1137,46 @@ describe('enemies', () => {
     battle.endPhase();
     battle.perform(slime, 'slam', { x: 4, y: 4 });
     expect(slime.engagedWith).toBe(b.uid);
-    expect(allSkills(makeEnemy('grey_wolf', 2, makeRng(1)))).toEqual(['bite', 'pounce', 'howl']);
+    expect(allSkills(makeEnemy('grey_wolf', 2, makeRng(1)))).toEqual(['bite', 'hamstring_bite', 'pounce', 'howl']);
   });
 
-  it("human foes fight like adventurers of their build: the weapon's skills, then the build's skills", () => {
-    for (let seed = 0; seed < 10; seed++) {
+  it("human foes fight with their own skills: their weapon's basic attack, then skills no adventurer has", () => {
+    const names = new Set<string>();
+    for (let seed = 0; seed < 30; seed++) {
       const b = makeEnemy('bandit', 3, makeRng(seed));
       const w = WEAPONS[weaponType(b)];
       expect(w && !w.builtIn).toBe(true);
       expect(b.weapon?.quality).toBe(ENEMIES.bandit.gearQuality);
-      expect(allSkills(b).slice(0, w.skills.length)).toEqual(w.skills);
+      // Only the weapon's basic attack (and free toggles: Switch Mode, the Hand Bow) from the weapon.
+      expect(allSkills(b)[0]).toBe(w.skills[0]);
       expect(allSkills(b)).toContain('throw_knife');
-      expect(b.name).toBe('Bandit');
+      expect(b.name).toMatch(/^Bandit /);
+      names.add(b.name);
+      if (w.id === 'sword_shield') expect(allSkills(b)).toContain('shove');
+      if (w.id === 'staff') expect(allSkills(b)).toContain('hex');
     }
-    // Spells cost an enemy no Mana (it has none): a Hedge Witch can cast.
+    expect(names.size).toBeGreaterThanOrEqual(4); // thugs, lancers, archers, hexers, cutthroats
+    // Enemy skills cost an enemy no Mana: a Hedge Witch's Witchfire is always ready.
     const witch = makeUnit(makeEnemy('hedge_witch', 6, makeRng(1)), 'enemy', { x: 6, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 2, y: 3 });
     const battle = new Battle(openMap(), [a, witch], makeRng(1));
     battle.endPhase();
-    expect(SKILLS.fireball.mana).toBeGreaterThan(0);
-    expect(battle.isUsable(witch, 'fireball')).toBe(true);
+    expect(battle.isUsable(witch, 'witchfire')).toBe(true);
+    expect(allSkills(witch.character)).not.toContain('fireball');
+  });
+
+  it("no enemy uses an adventurer's skill: skill-tree skills, passives and mana-costing weapon skills are the adventurers' alone", () => {
+    const adventurers = new Set([...SKILL_TREES.flatMap((t) => t.skills), ...BASIC_SKILLS, ...PASSIVE_SKILLS]);
+    for (const w of Object.values(WEAPONS)) for (const id of w.skills) if (SKILLS[id].mana || SKILLS[id].higherRanks) adventurers.add(id);
+    for (const e of Object.values(ENEMIES)) {
+      expect(e.weaponSkillUse === 'basic' || !e.loadouts.length, e.id).toBe(true);
+      for (let seed = 0; seed < 6; seed++) {
+        for (const id of allSkills(makeEnemy(e.id, e.level, makeRng(seed)))) {
+          expect(adventurers.has(id), `${e.id}: ${id}`).toBe(false);
+          expect(SKILLS[id].mana ?? 0, `${e.id}: ${id}`).toBe(0);
+        }
+      }
+    }
   });
 
   it("monsters and tribes fight with the skills their abilities name (a stand-in basic attack where theirs isn't built), never a skill-tree skill", () => {

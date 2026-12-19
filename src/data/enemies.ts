@@ -269,6 +269,14 @@ export function parseEnemies(data: unknown): ParsedEnemies {
   }
   for (const site of sites) if (!locations[site] || !Object.keys(locations[site]).length) fail(`locations.${site}`, 'must list the groups found there');
   for (const gid of Object.keys(groups)) if (!Object.values(locations).some((w) => w[gid])) fail(`groups.${gid}`, 'is found at no location');
+  // What a type's skills bring onto the field (Spawn Brood, Raise Dead, Split) must be enemy types too.
+  for (const e of Object.values(enemies)) {
+    for (const id of [...e.skills, ...e.loadouts.flatMap((l) => l.skills)]) {
+      const sk = SKILLS[id];
+      const brings = sk?.summon?.type ?? sk?.onDeathSpawn?.type;
+      if (brings && !enemies[brings]) fail(`enemies.${e.id}.skills`, `${id} brings in "${brings}", which is not an enemy type`);
+    }
+  }
   return { enemies, encounter, loot, unitTags, unit, posting, categories, groups, locations };
 }
 

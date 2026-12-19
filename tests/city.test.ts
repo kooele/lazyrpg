@@ -3,7 +3,8 @@ import guildJson from '../src/data/guild.json';
 import { FOOD_TIERS, GUILD, LODGING_QUALITY, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
 import { TRAITS } from '../src/data/traits';
 import type { Character, GameState, Quest } from '../src/data/types';
-import { createCharacter, deriveStats, makeRng } from '../src/game/character';
+import { createCharacter, deriveStats, freePoints, makeRng } from '../src/game/character';
+import { skillPointsForLevel } from '../src/data/content';
 import { makeEnemy, makeUnit } from '../src/game/battle';
 import {
   acceptQuest, tonight, leaderAwayBlock, recruitBlock, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
@@ -1373,6 +1374,26 @@ describe('contracts', () => {
     if (k?.type !== 'slave') throw new Error('not a slave');
     expect(k.obedience).toBe(0);
     expect(s.gold).toBe(0);
+    // Enslaved, they start over: no skills, passives or Body points, every skill point free to spend.
+    const slave = s.party.at(-1)!;
+    expect(slave.skillIds).toEqual([]);
+    expect(slave.passiveIds).toBeUndefined();
+    expect(slave.body).toBeUndefined();
+    expect(freePoints(slave)).toBe(skillPointsForLevel(slave.level));
+  });
+
+  it('a surrendered foe comes as a prisoner with no skills: an enemy fights with its own, which it leaves behind', () => {
+    const s = start();
+    const rng = makeRng(4);
+    acceptQuest(s, s.guild.board.find((q) => canTakeQuest(s, q))!.id);
+    s.quest!.days = 1;
+    const foe = makeEnemy('bandit_chief', 10, rng);
+    resolveQuest(s, 'victory', rng, [], [foe]);
+    const p = s.prisoners.at(-1)!.character;
+    expect(p.level).toBe(10);
+    expect(p.skillIds).toEqual([]);
+    expect(p.passiveIds).toBeUndefined();
+    expect(freePoints(p)).toBe(skillPointsForLevel(10));
   });
 
   it('slaves are taxed every payday; one whose tax goes unpaid is seized for the market', () => {

@@ -182,6 +182,10 @@ export interface StatusDef {
   casterScaled?: { stat: StatKey; pAtk?: number; mAtk?: number };
   /** Enemies can't target the unit directly or trigger overwatch on it (area attacks still hit). Ends when it attacks. */
   stealth?: boolean;
+  /** Taunted (Challenge): while the one who applied it can be attacked, attacks must be aimed at it. */
+  taunt?: boolean;
+  /** Dormant (a Gargoyle's Statue): it holds still until an enemy comes near or it's hurt. */
+  dormant?: boolean;
   /** Stacking statuses: the most stacks it can have. One more turns it into `overflow` instead. */
   maxStacks?: number;
   /** What a stack past `maxStacks` becomes (Chilled -> Frozen), and for how many turns. */
@@ -322,6 +326,10 @@ export interface ZoneDef {
   hitPerMana?: number;
   /** The hit falls off with distance from the aimed tile, down to this share at the zone's edge (Explosion!: 1/3). */
   edgeDamage?: number;
+  /** A trap (Spike Trap, Snare): unseen by the other side, which doesn't steer around it. */
+  hidden?: boolean;
+  /** Gone once it has hit someone (a trap springs once). */
+  once?: boolean;
 }
 
 export const ELEMENTS = ['fire', 'ice', 'water'] as const;
@@ -345,6 +353,8 @@ export interface ConeDef {
   /** Stop the enemy's movement on the tile where it is hit. */
   interrupt: boolean;
   los?: LosRule;
+  /** An attack on everyone in the cone now (Fire Breath), instead of a watch (Overwatch). */
+  attack?: boolean;
 }
 
 export interface SkillDef {
@@ -376,7 +386,7 @@ export interface SkillDef {
   /** Damage hits, applied in order. */
   hits?: DamagePart[];
   /** Heals mAtk x the caster's M.Atk, plus missingHp x the target's missing HP (Emergency Heal). */
-  heal?: { mAtk: number; missingHp?: number };
+  heal?: { mAtk: number; missingHp?: number; maxHpPct?: number };
   /** Shield points: a fraction of the target's max HP, of its missing HP and/or of the caster's M.Atk. */
   shield?: { maxHpPct?: number; missingHpPct?: number; mAtk?: number; turns: number };
   applyStatus?: { status: string; turns: number; stacks?: number }[];
@@ -485,6 +495,50 @@ export interface SkillDef {
   pierce?: number;
   /** For 'weapon' self areas without a radius: added to the weapon's range (Circle Swing (Spear): -0.5). */
   weaponRangeBonus?: number;
+  /** Heals the user for this share of the damage its hits deal (Life Drain). */
+  lifeSteal?: number;
+  /** Pulls each target this many tiles toward the user (Luring Song), stopping when something is in the way. */
+  pull?: number;
+  /** Also hits up to `count` other enemies within `range` of the user, nearest first (Many Heads, Tail Spikes), with `hits` (default: the skill's). */
+  extraTargets?: { count: number; range: number; hits?: DamagePart[] };
+  /** Line skills: hits every unit on the line instead of the first (Keening). */
+  pierceLine?: boolean;
+  /** Brings `count` units of enemy type `type` onto the field: next to the user, or where the fallen lie within `radius` (Raise Dead). `label`: what they are, for the text ("Skeletons"). */
+  summon?: { type: string; count: number; from: 'adjacent' | 'corpses'; radius?: number; healthPct?: number; label: string };
+  /** Can't be used while the user has one of these statuses (Regenerate: Burn). */
+  blockedBy?: string[];
+  // Passives of enemy types:
+  /** Starts every battle Stealthed (Lurk, Ambush). */
+  startStealth?: boolean;
+  /** Starts every battle with this status (a Gargoyle's Statue: Dormant). */
+  startStatus?: string;
+  /** Attacks from Stealth deal this much more (Ambush: 0.5). */
+  stealthStrikeBonus?: number;
+  /** More damage against an enemy an ally of the user stands next to (Pack Tactics: 0.2). */
+  flankBonus?: number;
+  /** Less damage from projectiles (Stony Hide: 0.2). */
+  projectileResist?: number;
+  /** Less Physical damage (Incorporeal: 0.5). */
+  physicalResist?: number;
+  /** Heals this share of max Health at the start of each of its turns, unless hit by a skill tagged `regenBlockedBy` since its last turn. */
+  regenPct?: number;
+  regenBlockedBy?: string;
+  /** Once a battle, a blow that would drop it leaves it at 1 Health instead (not from a skill tagged "holy"). */
+  surviveLethal?: boolean;
+  /** Immune to debuffs (Unstoppable). */
+  debuffImmune?: boolean;
+  /** Never flees or surrenders (Fanatic). */
+  fanatic?: boolean;
+  /** At the start of its turn (every `every` turns, from the first), gains this status (Nimble Escape, Aggressive). */
+  turnStatus?: { status: string; turns: number; every?: number };
+  /** Movement points to enter these terrains instead of their usual cost (Flight, Swamp Strider). */
+  terrainCosts?: Partial<Record<string, number>>;
+  /** Moves through tiles with units on them ('units'), or units and rock, walls and buildings too ('all'), without stopping there. */
+  passThrough?: 'units' | 'all';
+  /** On death, `count` copies of it (or units of `type`) with `healthPct` of its max Health appear around it (Split). Units spawned so don't. */
+  onDeathSpawn?: { type?: string; count: number; healthPct: number; name?: string };
+  /** At the start of its turn, every enemy within `radius` gets `status` (Aura of Dread; resisted as usual). */
+  aura?: { status: string; turns: number; radius: number };
 }
 
 export type SkillTab = string;

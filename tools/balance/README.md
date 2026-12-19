@@ -47,17 +47,20 @@ by side). Each report records the model's prediction per cell (`meta.ts`).
 - `npx vitest run --config tools/balance/vitest.config.ts tools/balance/<name>.sim.ts` for the probes: `campaign`
   (pace: XP pool, renown thresholds, gold per rank), `questmix` (the board's groups and variety per skull), `burst`,
   `rivals`, `replay` (one battle, turn by turn: `BALANCE_ARGS='{"party":{"level":5},"quest":{"mix":{"bandit":4}}}'`).
-- `bestiary-battles` with `PART=factors` measures the skill factors (into `bestiary-battles.json`; copy them into
-  `strength.skillFactors`), `PART=monsters` (then `PART=merge`) the monsters' factors, and `PART=checks` plays out
-  the enemy rework plan's roleplay fights. These read the plan's draft roster (`docs/plans/enemy-rework.json`).
+- `factors` measures every enemy type's `power` in battle against the duel builds at its duel level (`PART=measure`,
+  shard it with `TYPES=` and `NAME=`), then `PART=apply` writes the factors into `enemies.json` and rescales stats so
+  each type keeps its designed strength (humans: duel level = level; monsters: their `worth`). Run both twice.
+- `bestiary-battles` with `PART=factors` measures the adventurers' skill factors (into `bestiary-battles.json`; copy
+  them into `strength.skillFactors`), and `PART=checks` plays out the enemy rework plan's roleplay fights (from the
+  plan's draft roster, `docs/plans/enemy-rework.json`).
 
 ## Since the enemy rework
 
 The old loop that rescaled each enemy type's stats until the expected party scored its target (`rebalance.sim.ts`,
 `iterate.sh`, `fitfac.py`, `skulls.sim.ts`) is gone: enemy strength is now set by roleplay, and the model carries it
-onto the skull scale. What's not done yet: the human types' factors as enemies (no Mana cost, signature skills) are
-the build factors measured as adventurers, and the battles haven't been re-run against the typical scores with the
-new roster (`--plan levels` and `--plan foeskulls` are the checks).
+onto the skull scale. Every type's `power` is measured with its real abilities (`factors.sim.ts`), human types with
+their own enemy skills. Not done yet: the battles haven't been re-run against the typical scores with the new roster
+(`--plan levels` and `--plan foeskulls` are the checks).
 
 The simulations switch off two rules added after the last full pass was tuned (`BATTLE_RULES` in `battle.ts`): weapon
 on-hit mana scaling with the swing, and Steeled (+100 Resist after a 3rd stack's effect). `BALANCE_NEW_RULES=1` keeps

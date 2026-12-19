@@ -5,7 +5,9 @@ in `src/game/power.ts` (with `strength` in `guild.json`). This plan and its draf
 ([`enemy-rework.json`](enemy-rework.json)) are kept as the record of how it was worked out; the sections marked
 *generated* were written from the draft by a tool that's since been retired (`bestiary.sim.ts`), so they no longer
 follow changes. Changes made while building it: Harpy Flocks can be a single harpy (so half a skull has three
-groups to draw on), and abilities not built yet are left out of battle (see the README's Enemies table, †).
+groups to draw on); every ability is built, as a skill only enemies have, and human types fight with their own enemy
+skills instead of their build's adventurer skills (their stats are scaled so each still matches an adventurer of its
+level); every type's `power` is measured in battle (`tools/balance/factors.sim.ts`).
 
 ## Goals
 

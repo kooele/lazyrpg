@@ -201,7 +201,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Rewards', 'Prisoners',
     `Human enemies who surrender are taken prisoner if you win. The city gate won't let them in until each one is registered:\n\n`
     + `• Turned in for a bounty (see Bounties), or\n• Registered as your slave (wanted level ${W.slaveFrom}+ only, if the party has room) for a fee. The higher their bounty, the lower the fee. They start at 0 Obedience.\n\n`
-    + `Wanted level ${W.slaveFrom}+ prisoners you turn in are sold at the slave market.`);
+    + `Wanted level ${W.slaveFrom}+ prisoners you turn in are sold at the slave market.\n\n`
+    + `An enemy fights with skills of its own, and a prisoner leaves them behind: it comes with no skills, its skill points all free to spend.`);
   const SP = G.sponsors;
   const term = SP.termDays % 7 === 0 ? `${SP.termDays / 7} weeks` : `${SP.termDays} days`;
   const byRenown = [30, 100, 300, 1000].map((r, i) => `×${Math.round(Math.sqrt(r / SP.renownUnit) * 10) / 10} at ${r}${i ? '' : ' renown'}`).join(', ');
@@ -395,7 +396,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Limited Uses',
     `Some skills can only be used a few times in each battle, whatever mana you have left: Heal ${SKILLS.heal.uses} times (${(SKILLS.heal.higherRanks ?? []).map((r) => r.uses).join(' and ')} at higher ranks), Emergency Heal ${SKILLS.emergency_heal.uses} times, Quick Cast ${SKILLS.quick_cast.uses} times. The skill bar shows how many uses are left, and they come back for the next battle.`);
   add('Battle', 'Mana',
-    `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana. Enemies have none and need none: their skills cost them nothing.`);
+    `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana. Enemies have none: they fight with skills of their own, which cost them nothing.`);
   add('Battle', 'Defense Stat',
     `Every attack hits. Defense reduces the damage taken: each point of Defense is +1% effective health.`);
   add('Battle', 'Resist',
@@ -414,7 +415,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Stealth',
     `A Stealthed unit can't be targeted directly or set off overwatch; area attacks still hit it. It stays hidden until it attacks.\n\n`
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`
-    + `Stealth (Assassin) hides you until the start of your turn after next; Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill.`);
+    + `Stealth (Assassin) hides you until the start of your turn after next; Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill. Giant spiders, mountain lions, bugbears and gargoyles start battles Stealthed too.`);
   add('Battle', 'Wind-Ups',
     `Brutalize, Lightning Strike and Explosion! mark tiles in red. At the start of your next turn the blow lands on anyone still standing there, allies included. Walking across is safe; it's where a unit is when the blow comes that counts. Enemies step off, even breaking away from an engagement to do it.\n\n`
     + `Explosion! hits hardest at the center, and spends all your mana: the more, the bigger the blast.`);
@@ -426,7 +427,15 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Poison (spiders, wyverns) stacks too, but each stack adds to its damage.`);
   add('Battle', burn?.name ?? 'Burn', `From fire skills. ${burn?.description ?? ''}`);
   add('Battle', chilled?.name ?? 'Chilled', `From ice skills. ${chilled?.description ?? ''}`);
-  add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike, and goblin shamans' Jinx. ${shocked?.description ?? ''}`);
+  add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike, and enemy curses: Jinx, a harpy's Luring Song, a vampire's Dominate. ${shocked?.description ?? ''}`);
+  add('Battle', STATUSES.stone?.name ?? 'Stone', `From a basilisk's Petrifying Gaze. ${STATUSES.stone?.description ?? ''}`);
+  add('Battle', STATUSES.taunted?.name ?? 'Taunted', `From a knight's Challenge. ${STATUSES.taunted?.description ?? ''} It lasts until the end of the unit's next turn.`);
+  add('Battle', 'Traps',
+    `Kobolds and poachers hide traps on the ground near them. You don't see a trap until it springs: the first party member to step on it is hurt, slowed or staggered, and the trap is gone. They last ${SKILLS.spike_trap?.zone?.turns ?? 6} turns.`);
+  add('Battle', 'Summons',
+    `Some enemies bring more fighters onto the field:\n• A Spider Broodmother hatches two Giant Spiders next to her, once a battle\n• Liches and necromancers raise skeletons where the fallen lie, each body once\n• A slime that falls splits into two small slimes with a quarter of its Health (they don't split again)\n\nNewcomers act from their side's next turn.`);
+  add('Battle', 'Monster Traits',
+    `Hover an enemy to see its abilities. A few change how you fight it:\n• Flight (griffons, wyverns): any ground costs it no more than grass, and it passes over units\n• Incorporeal (wraiths, banshees): half damage from Physical attacks; drifts through units and rock\n• Undead Fortitude (zombies): the first blow that would drop it leaves it at 1 Health, unless it's Holy (Smite)\n• Regeneration: trolls and hydras can't heal while Burning; a werewolf's doesn't work after a Holy hit\n• Pack Tactics (feral dogs, kobolds): 20% more damage to a target one of their side stands next to\n• Stony Hide, Bone Pile (basilisks, skeletons): less damage from projectiles\n• Fanatic (cultists): never runs or surrenders`);
   add('Battle', slow?.name ?? 'Slow', `From webs, goo and other non-ice effects. ${slow?.description ?? ''}\n\nSlow and Chilled are separate, and a unit with both is slowed by each.`);
   add('Battle', 'Passives',
     `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. Each costs a skill point.\n\n`

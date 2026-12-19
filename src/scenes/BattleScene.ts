@@ -306,7 +306,7 @@ export class BattleScene extends Phaser.Scene {
     this.zonePhase = 0;
     // Tile effects flicker a little (flames, falling rain): redraw them a few times a second while there are any.
     this.time.addEvent({ delay: 140, loop: true, callback: () => {
-      if (!this.battle.zones.length) return;
+      if (!this.battle.zones.some((z) => this.battle.zoneKnown(z, 'player'))) return;
       this.zonePhase = (this.zonePhase + 0.125) % 1;
       this.drawZones(true);
     } });
@@ -775,7 +775,8 @@ export class BattleScene extends Phaser.Scene {
    * its element, with a rim where the effect ends. Redrawn only when the effects change, or `animate` (the flicker timer).
    */
   private drawZones(animate = false): void {
-    const zones = this.battle.zones;
+    // Enemy traps are hidden from the player.
+    const zones = this.battle.zones.filter((z) => this.battle.zoneKnown(z, 'player'));
     const sig = zones.map((z) => `${z.element}:${z.def.delayed ? 1 : 0}:${[...z.tiles].join(';')}`).join('|');
     if (!animate && sig === this.zoneKey) return;
     this.zoneKey = sig;
@@ -872,6 +873,8 @@ export class BattleScene extends Phaser.Scene {
   private refreshUnits(): void {
     for (const u of this.battle.units) {
       if (!u.alive) continue;
+      // Units brought in mid-battle (a summon) get their figure if they don't have one yet.
+      if (!this.views.has(u.uid)) this.createUnitView(u);
       this.views.get(u.uid)?.container.setVisible(this.battle.canSee('player', u));
       const done = u.team === this.battle.phase && (u.acted || (u.ap === 0 && this.battle.usableFreeActions(u).length === 0));
       this.views.get(u.uid)?.container.setAlpha(done ? 0.5 : 1);
@@ -2445,6 +2448,19 @@ export class BattleScene extends Phaser.Scene {
       summary.push(`${t.character.name}'s ${e.name}${e.text !== e.name ? ` (${e.text})` : ''}`);
       return;
     }
+    if (e.type === 'summon') {
+      const t = this.battle.unit(e.target);
+      if (!this.views.has(t.uid)) this.createUnitView(t);
+      const v = this.views.get(t.uid)!;
+      v.container.setVisible(this.battle.canSee('player', t));
+      if (this.seen(t)) {
+        v.container.setAlpha(0).setScale(0.5);
+        this.tweens.add({ targets: v.container, alpha: 1, scale: 1, delay: index * 120, duration: 400 });
+        this.floatText(t, 'Appears', '#c18cff', index * 120);
+      }
+      summary.push(this.seen(t) ? `${t.character.name} appears` : '???');
+      return;
+    }
     if (e.type === 'bonusMove') {
       const t = this.battle.unit(e.target);
       summary.push('gets a free move (Hit and Run)');
@@ -2575,7 +2591,8 @@ export class BattleScene extends Phaser.Scene {
     } else {
       const conditions = this.battle.units.filter((u) => u.team === 'player')
         .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
-      const enemies = this.battle.units.filter((u) => u.team === 'enemy');
+      // Units brought in mid-battle (summons, a slime's split) leave no loot and don't count toward the quest's numbers.
+      const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
       const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
       // Killed: fell in battle (not fled, not surrendered). They leave loot once the enemy is driven off.
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);

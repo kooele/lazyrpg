@@ -184,7 +184,7 @@ export function randomPartyName(rng: Rng, avoid: ReadonlySet<string> = new Set()
  * per level), and skill picks for their level.
  * `unarmed`: no weapon or armor (slaves).
  */
-export function randomAdventurer(level: number, rng: Rng, opts: { name?: string; avoidNames?: ReadonlySet<string>; unarmed?: boolean } = {}): Character {
+export function randomAdventurer(level: number, rng: Rng, opts: { name?: string; avoidNames?: ReadonlySet<string>; unarmed?: boolean; unskilled?: boolean } = {}): Character {
   const look = randomLook(rng);
   const weaponType = pick(WEAPON_TYPES, rng);
   // Picks lean on one tab (warrior or mage), like a real build.
@@ -207,7 +207,8 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
   // Each stat takes at most maxBodyRank points.
   const cap = maxBodyRank(level);
   const open_ = (ks: StatKey[]) => ks.filter((k) => (body[k] ?? 0) < cap);
-  for (let i = 0; i < points; i++) {
+  // Unskilled (a prisoner): every skill point left to spend.
+  for (let i = 0; i < (opts.unskilled ? 0 : points); i++) {
     const next = nextSkillPick(draft, pool);
     const trainable = open_(favored).length ? open_(favored) : open_(bodyStats());
     if (next && (i < 2 || rng() < 0.6 || !trainable.length)) learnSkill(draft, pickOrRankUp(draft, next, rng));
@@ -227,11 +228,23 @@ export function randomAdventurer(level: number, rng: Rng, opts: { name?: string;
     armor: opts.unarmed ? null : gear('leather', quality()),
     skillIds: draft.skillIds,
     ...(draft.skillRanks ? { skillRanks: draft.skillRanks } : {}),
-    ...(passiveIds.length ? { passiveIds } : {}),
+    ...(passiveIds.length && !opts.unskilled ? { passiveIds } : {}),
     appearance: { color: pick(PALETTE, rng), look },
     talents: rollTalents(rng),
     ...(Object.keys(body).length ? { body } : {}),
   };
+}
+
+/**
+ * Forget every learned skill, passive and Body point (their skill points are free to spend again): a human foe
+ * taken as a slave doesn't keep the tricks it fought with as an enemy.
+ */
+export function forgetSkills(c: Character): void {
+  c.skillIds = [];
+  delete c.skillRanks;
+  delete c.passiveIds;
+  delete c.body;
+  delete c.skillBar;
 }
 
 /**
