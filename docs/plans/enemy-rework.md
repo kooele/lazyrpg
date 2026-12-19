@@ -22,38 +22,83 @@ npx vitest run --config tools/balance/vitest.config.ts tools/balance/bestiary.si
 
 The anchors: an average person is a level 1–10 adventurer. Level 1 is someone with the bare minimum of combat
 experience, level 8 a trained soldier, level 16 a knight who has given his life to warfare. Adventurers past that are
-heroes no ordinary human matches.
+heroes no ordinary human matches. An adventurer grows by more than stats: every level brings a skill point, and
+skills widen the gap between levels (see Skills and Levels).
 
-- **Humans are adventurers of a set level.** Each human type is written as an adventurer of its level (talent C, the
-  average, with the gear listed in the roster) and takes that adventurer's stats: Thug level 1, Bandit 3, Mercenary
-  (the trained soldier) 8, Knight 16, Champion 20.
+- **Humans are adventurers of a set level, skills included.** Each human type is written as an adventurer of its
+  level (talent C, the average, with the gear listed in the roster). It takes that adventurer's stats and fights
+  with its build's skills, as an adventurer of that level would: Thug level 1, Bandit 3, Mercenary (the trained
+  soldier) 8, Knight 16, Champion 20. The abilities listed are the ones that set it apart.
 - **Every other creature is judged against them.** The roleplaying question is the duel: which adventurer is an even
-  match for it one on one? A green recruit usually sees off a wolf; a bear is too much for a trained soldier and an
-  even match for a seasoned veteran (level 12); a troll is a little more than a knight can handle; no single human
-  stands against a hill giant, a wyvern or a dragon. That judgement is written down as the creature's **worth**: how
-  many trained soldiers (Mercenaries) it is worth in a fight. Its **shape** comes from what it is (bulk against bite,
-  hide, speed, armor-piercing), and worth scales its Health and attacks together until it is worth that many.
+  match for it one on one? A wolf beats someone with no training, and two wolves beat any level-1 adventurer; a
+  trained soldier fights off three, not a pack of five. A bear is too much for a trained soldier and about even for a veteran
+  (level 12); a troll is more than a knight can handle; no human of the roster stands against a hill giant, a wyvern
+  or a dragon. That judgement is written down as the creature's **worth**: how many trained soldiers (Mercenaries)
+  it is worth in a fight. Its **shape** comes from what it is (bulk against bite, hide, speed, armor-piercing), and
+  worth scales its Health and attacks together until it is worth that many.
 - **Each type is checked three ways** in the bestiary: *Duel*, the level of one adventurer who is its even match;
-  *Soldiers*, its worth; and *Alone*, the skulls of a quest against just one of it.
+  *Soldiers*, its worth; and *Alone*, the skulls of a quest against just one of it. The fights that matter most are
+  also played out in AI battles (Checked in Battle, below).
 
 Worth in trained soldiers (*generated*):
 
 <!-- bestiary:ladder -->
 | Worth in Soldiers | Enemies |
 |---|---|
-| under 0.1 | Giant Rat (0.10) |
-| 0.1–0.3 | Kobold (0.15), Feral Dog (0.17), Green Slime (0.21), Goblin (0.21), Imp (0.24), Giant Spider (0.25), Harpy (0.26) |
-| 0.3–0.6 | Grey Wolf (0.31), Thug (0.31), Zombie (0.33), Cultist (0.34), Skeleton (0.35), Mountain Lion (0.40), Ghoul (0.44), Bandit (0.47), Gnoll (0.49), Worg (0.49), Poacher (0.51) |
-| 0.6–1.5 | Hedge Witch (0.61), Lizardfolk (0.64), Corsair (0.65), Giant Crab (0.65), Dire Wolf (0.70), Wild Boar (0.71), Hobgoblin (0.80), Bugbear (0.81), Orc (0.90), Hellhound (0.90), Mercenary (1.0), Gargoyle (1.2), Bandit Chief (1.3), Wraith (1.5) |
-| 1.5–5 | Vampire Spawn (1.5), Necromancer (1.5), Assassin (1.7), Brown Bear (2.0), Spider Broodmother (2.0), Werewolf (2.0), Hobgoblin Captain (2.0), Mercenary Captain (2.0), Wight (2.2), Griffon (2.2), Ogre (2.4), Orc Warchief (2.6), Cave Bear (2.6), Owlbear (2.6), Basilisk (2.6), Banshee (2.6), Knight (2.9), Minotaur (3.0), Manticore (3.3), Troll (3.3), Champion (4.0), Demon (5.0) |
-| 5–20 | Fire Drake (5.0), Wyvern (6.0), Stone Golem (7.0), Hill Giant (8.0), Hydra (9.0), Vampire (9.0), Death Knight (11), Young Dragon (12), Lich (16) |
-| 20+ | Pit Fiend (28), Adult Dragon (30), Ancient Dragon (42) |
+| 0.1–0.3 | Giant Rat (0.15), Kobold (0.21), Green Slime (0.24), Zombie (0.25), Imp (0.25), Feral Dog (0.28), Goblin (0.28), Skeleton (0.28) |
+| 0.3–0.6 | Thug (0.31), Harpy (0.31), Giant Spider (0.35), Cultist (0.35), Ghoul (0.39), Grey Wolf (0.39), Poacher (0.42), Hedge Witch (0.44), Bandit (0.48), Giant Crab (0.48), Gnoll (0.51), Lizardfolk (0.51) |
+| 0.6–1.5 | Mountain Lion (0.62), Corsair (0.67), Hobgoblin (0.69), Wild Boar (0.80), Bugbear (0.80), Orc (0.80), Dire Wolf (0.85), Worg (0.92), Hellhound (0.93), Mercenary (1.0), Gargoyle (1.1), Vampire Spawn (1.2), Wraith (1.3), Necromancer (1.4), Bandit Chief (1.4) |
+| 1.5–5 | Spider Broodmother (1.6), Werewolf (1.6), Brown Bear (1.6), Hobgoblin Captain (1.7), Griffon (1.8), Wight (1.9), Assassin (2.0), Ogre (2.0), Banshee (2.2), Owlbear (2.2), Cave Bear (2.2), Orc Warchief (2.3), Basilisk (2.3), Mercenary Captain (2.4), Manticore (3.2), Minotaur (3.2), Knight (3.6), Troll (4.0), Champion (4.2), Demon (4.7), Fire Drake (4.7), Hill Giant (4.8), Stone Golem (4.9) |
+| 5–20 | Wyvern (5.1), Hydra (5.2), Vampire (5.2), Death Knight (5.9), Young Dragon (7.5), Lich (9.6), Pit Fiend (17), Adult Dragon (19) |
+| 20+ | Ancient Dragon (28) |
 <!-- /bestiary:ladder -->
 
-Heroes are worth less against soldiers than one might think: a level-16 Knight is worth about three soldiers and a
-level-20 Champion four. Numbers count for a lot (a group's strength grows with its size to the power 1.75), and an
-adventurer's growth (+50 Health and +10 attack a level, and gear) makes a level-20 hero a match for four trained
-soldiers, not forty. The creatures are set against that, so a troll duels a level-18 adventurer, not a level-40 one.
+### Skills and Levels
+
+The strength model rates a fighter by its stats. Adventurers also fight with their skills, so
+`tools/balance/bestiary-battles.sim.ts` measures how much stronger than its stats each reference build fights: one on
+one against a generic monster, the strength of the monster it beats half the time, over the strength its stats alone
+make an even match (1 = as its stats say; *generated*):
+
+<!-- bestiary:factors -->
+| Build | Lv 1 | Lv 4 | Lv 8 | Lv 12 | Lv 16 | Lv 20 | Lv 25 |
+|---|---|---|---|---|---|---|---|
+| Guardian | 1.57 | 1.57 | 1.63 | 1.58 | 1.86 | 1.91 | 2.26 |
+| Caster | 0.95 | 1.16 | 1.28 | 1.26 | 1.26 | 1.28 | 1.40 |
+| Archer | 1.08 | 1.26 | 1.39 | 1.29 | 1.37 | 1.32 | 1.32 |
+| Cleric | 0.98 | 0.96 | 1.05 | 0.90 | 1.01 | 0.97 | 0.92 |
+| Bruiser | 1.47 | 1.44 | 1.63 | 1.55 | 1.63 | 1.67 | 1.60 |
+
+What skills and passives add (with them, against without):
+
+| Build | Lv 1 | Lv 4 | Lv 8 | Lv 12 | Lv 16 | Lv 20 | Lv 25 |
+|---|---|---|---|---|---|---|---|
+| Guardian | −7% | −1% | +0% | +0% | +7% | +10% | +30% |
+| Caster | +0% | +21% | +41% | +40% | +50% | +52% | +75% |
+| Archer | +10% | +25% | +39% | +25% | +43% | +33% | +35% |
+| Cleric | +10% | +7% | +27% | +25% | +49% | +45% | +39% |
+| Bruiser | +8% | +5% | +19% | +20% | +23% | +26% | +19% |
+
+Human types (each its own adventurer, talent C): Thug 1.50, Cultist 1.54, Bandit 1.53, Poacher 1.25, Corsair 1.53, Hedge Witch 1.13, Mercenary 1.50, Bandit Chief 1.64, Mercenary Captain 1.75, Assassin 1.67, Necromancer 1.37, Knight 1.85, Champion 1.57.
+<!-- /bestiary:factors -->
+
+- **Skills widen the gap between levels.** With two skill points at level 1 they add up to a tenth; by level 8, a
+  fifth to two fifths to every build but the Guardian; by level 25, a fifth to three quarters (the Caster most).
+  These are the reference builds, which learn each skill at rank 1 and put their other points into Body; ranked
+  skills and upgrades would add more.
+- **Builds differ more than levels.** Armored melee builds fight above their stats even without skills (the Guardian
+  about 1.7, the Bruiser 1.3); the Caster and Cleric fight below theirs without skills, as their M.Atk works through
+  their spells. Battles are close to deterministic, so one on one against a creature at its Duel level, a Guardian
+  in plate wins and a lone Caster or Cleric loses. A Knight (a level-16 Guardian in plate) duels like an average
+  level-21 adventurer.
+- **The model counts them.** Each reference build's value is multiplied by its factor at its level, and each human
+  type's by its own (a Thug and a Mercenary 1.5, a Knight 1.85). Monsters were measured the same way, against the
+  reference builds at their Duel level, with their built abilities: from 0.8 (giant rats) to 1.9 (trolls, with
+  Regenerate), most between 0.9 and 1.4 (`bestiary-battles.json`). With them the model calls most duels to within
+  about 10% for each build. The exception is the Cleric against monsters with high Resist (dragons, spirits): the
+  model weighs magic against Defense, not Resist, so it overrates spells against them.
+- **One against many, the one does a little better than worth says.** A trained soldier beats four untrained thugs
+  (by worth, about three), a Knight four trained soldiers (worth 3.6), a Champion five but not six (worth 4.2).
 
 ### Shaping the Stats
 
@@ -74,7 +119,7 @@ fight differently:
 
 ## Changes to the Strength Model
 
-The rework measures everything with `power.ts`'s model, changed in three ways. With every enemy growing in step with
+The rework measures everything with `power.ts`'s model, changed in four ways. With every enemy growing in step with
 the party, as today, these changes hardly matter; with fixed enemies of every shape, they do.
 
 1. **Defense counts once.** A fighter's value is √(effective Health × damage per turn), where effective Health is
@@ -86,12 +131,14 @@ the party, as today, these changes hardly matter; with fixed enemies of every sh
    Defense), while today's model predicted 0.96, 0.78 and 0.46. Today's model also rates the party's own armor twice:
    at level 5 it gave the party 0.79 against a group it scored 0.25 on in battle. This matters most for the rework's
    armored enemies (knights, golems, death knights, dragons, crabs).
-2. **A group's power is the sum of its members' worth** (power = (Σ value^(2/k))^k, k = 1.75). For a group of one
+2. **Adventurers fight with their skills.** Each adventurer's value, and each human enemy's, is multiplied by its
+   skill factor (Skills and Levels). Today's model gives every adventurer a factor of 1.
+3. **A group's power is the sum of its members' worth** (power = (Σ value^(2/k))^k, k = 1.75). For a group of one
    kind this is today's formula. Today's, N^k × (average value)², makes a mixed group *weaker* when weak members join
    a strong one, as they drag the average down faster than their numbers add: in the first pass of this roster a
    dragon with 16 kobolds came out at 7.0 skulls and the dragon alone at 7.6. With fixed enemies, mixed groups with a
    leader are the norm.
-3. **Skulls are half the level a group is a typical quest for.** That level is where the reference party's expected
+4. **Skulls are half the level a group is a typical quest for.** That level is where the reference party's expected
    score against the group is the usual score for a quest of its level (99% at level 1, 70% at 5, 60% at 10, 50% at
    20, as `skulls.sim.ts` sets them). Today's skulls come from the group's own power through fixed points, and those
    points were placed so that a typical quest for level 5, 10, 15 and 20 shows 2.5, 5, 7.5 and 10 skulls: the same
@@ -100,11 +147,11 @@ the party, as today, these changes hardly matter; with fixed enemies of every sh
    for every shape. 5 skulls is a typical quest for a level-10 party; 14, the top, for a level-28 one, past S rank's
    level 25.
 
-The win curve keeps today's slope; its intercept is re-centered for the new value, to
-<!-- bestiary:calibration -->1.77 (today 0.121); today's enemies' usual groups then keep their skulls within 0.4 on average<!-- /bestiary:calibration -->.
-The battles above point the same way (the party scored about 0.85 where the old intercept predicted 0.6). Before
-the rework ships, the balance tools should refit the curve, `numbersExponent` and each type's `power` against battles
-with the new model.
+The win curve keeps today's slope, and its intercept is fitted so that today's enemies keep today's skulls:
+<!-- bestiary:calibration -->0.09 (today 0.121); today's enemies' usual groups then keep their skulls within 0.3 on average<!-- /bestiary:calibration -->.
+Without the skill factors, the intercept had to move to 1.77 and today's enemies kept their skulls only within 0.45:
+counting skills is what the model was missing. Before the rework ships, the balance tools should refit the curve and
+`numbersExponent` against battles with the new model.
 
 ## The Threat Model for Groups
 
@@ -115,9 +162,9 @@ with the new model.
 - **Posting a quest:** roll its skulls in its rank's range as today, then pick among the mixes, of the groups allowed
   where the quest is, that fall within a quarter skull of it. The quest's gold, renown and the rivals' chances
   follow from that mix's strength as they do now.
-- **Size moves skulls about evenly across the scale:** doubling a group of one kind adds roughly 1.5 skulls, a
-  typical quest for a party three levels higher. A Wolf Pack runs from half a skull (3 wolves) to 3 (10 wolves and a
-  dire wolf); Trolls from 2.6 (one) to 6 (four).
+- **Size moves skulls about evenly across the scale:** doubling a group of one kind adds 1 to 2.5 skulls (more for
+  strong kinds), a typical quest for a party two to five levels higher. A Wolf Pack runs from 1.7 (3 wolves) to
+  4.7 (10 wolves and a dire wolf); Trolls from 4.1 (one) to 8.9 (four).
 - **Leaders and followers.** Groups with a leader (a Bandit Chief, an Orc Warchief, a Lich) always include it; the
   followers' counts set the size.
 
@@ -126,42 +173,74 @@ Typical quests for some party levels (*generated*):
 <!-- bestiary:examples -->
 | Party Lv | Skulls | Typical Quests |
 |---|---|---|
-| 1 | 0.5 | 4 Feral Dog; 7 Giant Rat; 1 Wild Boar; 3 Imp; 5 Kobold; 3 Giant Spider |
-| 3 | 1.5 | 3 Lizardfolk; 9 Goblin; 4 Grey Wolf + 1 Dire Wolf; 9 Goblin; 3 Poacher + 2 Feral Dog; 4 Bandit |
-| 5 | 2.5 | 9 Goblin + 1 Worg + 1 Bugbear; 4 Bugbear; 1 Werewolf + 4 Grey Wolf; 1 Necromancer + 3 Cultist + 2 Skeleton; 4 Hobgoblin; 4 Corsair + 1 Hedge Witch |
-| 8 | 4.0 | 4 Assassin; 1 Wight + 13 Skeleton; 2 Ogre + 9 Goblin; 1 Stone Golem; 1 Necromancer + 5 Cultist + 10 Skeleton; 1 Knight + 4 Mercenary |
-| 10 | 5.0 | 8 Gargoyle; 1 Champion + 2 Knight; 1 Demon + 3 Imp + 4 Hellhound; 1 Orc Warchief + 6 Orc + 3 Worg; 3 Knight + 1 Mercenary; 1 Hobgoblin Captain + 9 Hobgoblin + 1 Goblin |
-| 12 | 6.0 | 2 Demon + 7 Imp + 2 Hellhound; 1 Young Dragon + 10 Kobold; 1 Hobgoblin Captain + 14 Hobgoblin + 3 Goblin; 1 Vampire + 2 Vampire Spawn + 4 Ghoul; 1 Orc Warchief + 12 Orc + 1 Worg; 1 Mercenary Captain + 12 Mercenary |
-| 15 | 7.5 | 3 Demon + 6 Imp + 4 Hellhound; 1 Lich + 12 Skeleton; 1 Death Knight + 2 Wight + 14 Skeleton; 1 Orc Warchief + 17 Orc + 1 Ogre; 1 Vampire + 6 Vampire Spawn + 5 Ghoul; 3 Stone Golem |
-| 18 | 9.0 | 2 Death Knight + 12 Skeleton; 2 Orc Warchief + 13 Orc + 4 Ogre; 4 Demon + 10 Imp + 4 Hellhound; 2 Hill Giant + 4 Ogre; 3 Stone Golem + 4 Gargoyle |
-| 20 | 10.0 | 2 Death Knight + 2 Wight + 13 Skeleton; 1 Lich + 1 Death Knight + 7 Skeleton; 1 Adult Dragon; 2 Orc Warchief + 18 Orc + 4 Ogre; 1 Pit Fiend + 2 Hellhound; 3 Hill Giant + 3 Ogre |
-| 25 | 12.5 | 3 Death Knight + 2 Wight + 12 Skeleton; 1 Pit Fiend + 2 Demon + 3 Hellhound; 1 Lich + 2 Death Knight + 4 Skeleton; 4 Hill Giant + 3 Ogre |
+| 1 | 0.5 | 3 Giant Rat; 2 Green Slime; 2 Zombie; 2 Imp; 2 Feral Dog; 2 Goblin |
+| 3 | 1.5 | 3 Giant Spider; 3 Cultist; 7 Giant Rat; 5 Kobold; 4 Zombie; 4 Imp |
+| 5 | 2.5 | 4 Bandit; 4 Giant Crab; 2 Poacher + 4 Feral Dog; 3 Mountain Lion; 4 Cultist + 1 Hedge Witch; 13 Giant Rat |
+| 8 | 4.0 | 15 Zombie; 7 Cultist + 2 Hedge Witch + 2 Imp; 10 Ghoul; 11 Goblin + 1 Bugbear; 4 Mercenary; 10 Zombie + 5 Skeleton |
+| 10 | 5.0 | 3 Werewolf + 1 Grey Wolf; 12 Cultist + 2 Hedge Witch; 1 Necromancer + 6 Cultist + 6 Skeleton; 1 Hydra; 12 Goblin + 2 Worg; 2 Ogre + 4 Goblin |
+| 12 | 6.0 | 11 Goblin + 4 Worg + 1 Bugbear; 7 Gargoyle; 1 Young Dragon; 1 Vampire + 2 Vampire Spawn; 1 Hobgoblin Captain + 7 Hobgoblin + 4 Goblin; 1 Demon + 7 Imp + 1 Hellhound |
+| 15 | 7.5 | 1 Hobgoblin Captain + 14 Hobgoblin + 4 Goblin; 1 Lich + 10 Skeleton; 2 Demon + 4 Imp + 2 Hellhound; 1 Orc Warchief + 10 Orc + 1 Ogre; 1 Vampire + 6 Vampire Spawn; 1 Death Knight + 1 Wight + 17 Skeleton |
+| 18 | 9.0 | 2 Orc Warchief + 10 Orc + 2 Ogre; 3 Demon + 5 Imp + 1 Hellhound; 1 Lich + 3 Wight + 4 Skeleton; 1 Champion + 3 Knight + 2 Mercenary; 3 Knight + 6 Mercenary; 2 Death Knight + 17 Skeleton |
+| 20 | 10.0 | 1 Champion + 3 Knight + 5 Mercenary; 3 Death Knight + 6 Skeleton; 3 Demon + 6 Imp + 4 Hellhound; 1 Lich + 1 Death Knight + 12 Skeleton; 1 Orc Warchief + 14 Orc + 3 Ogre; 3 Stone Golem + 4 Gargoyle |
+| 25 | 12.5 | 1 Lich + 2 Death Knight + 1 Wight + 12 Skeleton; 1 Pit Fiend + 2 Demon; 2 Orc Warchief + 18 Orc + 4 Ogre; 4 Hill Giant + 4 Ogre; 1 Adult Dragon + 1 Young Dragon; 3 Death Knight + 2 Wight + 18 Skeleton |
 <!-- /bestiary:examples -->
+
+## Checked in Battle (Generated)
+
+The fights the yardstick promises, played out by `bestiary-battles.sim.ts` (`PART=checks`): 40 battles each on random
+maps, AI on both sides, with the roster's stats. Monsters fight with their abilities that are built skills (a basic
+attack that isn't built yet is stood in by Maul, and armed monsters get their first weapon); humans fight as the
+adventurers they are written as. A level-L adventurer is each reference build in turn, each one's result in brackets.
+
+<!-- bestiary:battles -->
+| Fighter | Against | Fighter Wins | Meant to Show |
+|---|---|---|---|
+| Thug | Grey Wolf | 0% | a wolf beats someone with no training |
+| Level-1 Adventurer | Grey Wolf | 30% (Guardian 98%, Caster 0%, Archer 0%, Cleric 0%, Bruiser 53%) | and is about even for a level-1 adventurer |
+| Level-1 Adventurer | 2 Grey Wolves | 0% (Guardian 0%, Caster 0%, Archer 0%, Cleric 0%, Bruiser 0%) | two wolves beat any level-1 adventurer |
+| Thug | Feral Dog | 68% | a feral dog is weaker than a man |
+| Thug | 2 Giant Rats | 3% | it takes two giant rats to beat one |
+| Mercenary | 4 Thugs | 100% | a trained soldier beats four untrained thugs |
+| Mercenary | 3 Grey Wolves | 98% | and fights off three wolves |
+| Mercenary | 5 Grey Wolves | 0% | but not a pack of five |
+| Mercenary | Brown Bear | 0% | a bear is too much for a trained soldier |
+| Level-12 Adventurer | Brown Bear | 42% (Guardian 100%, Caster 3%, Archer 8%, Cleric 0%, Bruiser 100%) | a veteran in plate beats one; a mage alone does not |
+| Knight | Troll | 25% | a troll is more than a knight can handle |
+| Level-20 Adventurer | Troll | 48% (Guardian 100%, Caster 0%, Archer 40%, Cleric 0%, Bruiser 100%) | heroes in armor beat one |
+| Knight | 4 Mercenaries | 93% | a knight beats four trained soldiers |
+| Champion | 5 Mercenaries | 100% | a champion, five |
+| Champion | 6 Mercenaries | 18% | but not six |
+| Champion | Wyvern | 5% | no human of the roster stands against a wyvern |
+| Champion | Hill Giant | 0% | or a giant |
+| Level-25 Adventurer | Wyvern | 40% (Guardian 100%, Caster 0%, Archer 0%, Cleric 0%, Bruiser 100%) | only the greatest heroes in armor do |
+<!-- /bestiary:battles -->
 
 ## Bestiary (Generated)
 
 Stats are fixed. *Pen* is P.Pen% and M.Pen%. *Duel* is the level of one adventurer who is an even match (the
-geometric mean over the Guardian, Caster, Archer and Cleric reference builds); 25+ is beyond any adventurer.
+geometric mean over the Guardian, Caster, Archer and Cleric reference builds, with their skill factors); 25+ is
+beyond any adventurer.
 *Soldiers* is worth in Mercenaries (level-8 trained soldiers). *Alone* is the skulls of a quest against one of it.
 Abilities name an existing skill (`id`), a new skill on existing mechanics, or a new mechanic the engine needs.
-Monsters' value factors (`power`) for what their stats don't show are guesses until the balance tools fit them.
+Each type's value factor is measured in battle (Skills and Levels); a monster's `power` in the roster is an estimate
+for the abilities that aren't built yet (summons, breath, incorporeal spirits), to be measured once they are.
 
 <!-- bestiary:types -->
 ### Wildlife
 
 | Enemy | Health | P.Atk | M.Atk | Def | Res | Move | Pen | Duel | Soldiers | Alone |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Giant Rat | 150 | 55 | – | 10 | 5 | 20 | – | below 1 | 0.10 | under 0.5 |
-| Feral Dog | 260 | 80 | – | 15 | 10 | 24 | – | below 1 | 0.17 | under 0.5 |
-| Grey Wolf | 430 | 130 | – | 20 | 15 | 24 | – | below 1 | 0.31 | under 0.5 |
-| Dire Wolf | 940 | 235 | – | 30 | 20 | 24 | – | 4 | 0.70 | 0.5 |
-| Wild Boar | 890 | 205 | – | 50 | 25 | 20 | 10% P | 4 | 0.71 | 0.5 |
-| Mountain Lion | 500 | 180 | – | 20 | 20 | 24 | – | below 1 | 0.40 | under 0.5 |
-| Brown Bear | 2290 | 425 | – | 60 | 30 | 20 | 20% P | 12 | 2.0 | 1.6 |
-| Cave Bear | 2920 | 480 | – | 70 | 35 | 18 | 25% P | 15 | 2.6 | 2.1 |
-| Giant Crab | 650 | 150 | – | 160 | 20 | 12 | – | 3 | 0.65 | under 0.5 |
-| Giant Spider | 350 | 105 | – | 30 | 20 | 20 | – | below 1 | 0.25 | under 0.5 |
-| Spider Broodmother | 2360 | 370 | – | 70 | 40 | 18 | – | 12 | 2.0 | 1.6 |
+| Giant Rat | 390 | 145 | – | 10 | 5 | 20 | – | below 1 | 0.15 | under 0.5 |
+| Feral Dog | 630 | 190 | – | 15 | 10 | 24 | – | below 1 | 0.28 | under 0.5 |
+| Grey Wolf | 860 | 250 | – | 20 | 15 | 24 | – | 2 | 0.39 | 0.5 |
+| Dire Wolf | 1660 | 410 | – | 30 | 20 | 24 | – | 6 | 0.85 | 1.2 |
+| Wild Boar | 1450 | 335 | – | 50 | 25 | 20 | 10% P | 6 | 0.80 | 1.1 |
+| Mountain Lion | 1150 | 410 | – | 20 | 20 | 24 | – | 5 | 0.62 | 0.8 |
+| Brown Bear | 2640 | 495 | – | 60 | 30 | 20 | 20% P | 12 | 1.6 | 2.2 |
+| Cave Bear | 3550 | 585 | – | 70 | 35 | 18 | 25% P | 15 | 2.2 | 2.9 |
+| Giant Crab | 850 | 195 | – | 160 | 20 | 12 | – | 3 | 0.48 | 0.6 |
+| Giant Spider | 640 | 185 | – | 30 | 20 | 20 | – | 1 | 0.35 | 0.5 |
+| Spider Broodmother | 2880 | 450 | – | 70 | 40 | 18 | – | 12 | 1.6 | 2.2 |
 
 - **Giant Rat** (dog-sized, 10 kg, beast). *Gnaw*: basic bite (`gnaw`); *Filth Fever*: a bite that Poisons (1 stack, 3 turns) (new skill).
 - **Feral Dog** (25 kg, beast). *Bite*: basic bite (`bite`); *Drag Down*: a bite that Staggers (loses 1 AP next turn) (new skill); *Pack Tactics*: +20% damage against a target another of its pack stands next to (new mechanic: damage bonus for a flanking ally).
@@ -179,20 +258,20 @@ Monsters' value factors (`power`) for what their stats don't show are guesses un
 
 | Enemy | Health | P.Atk | M.Atk | Def | Res | Move | Pen | Duel | Soldiers | Alone |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Green Slime | 380 | 90 | 90 | 0 | 60 | 12 | – | below 1 | 0.21 | under 0.5 |
-| Harpy | 380 | 110 | 110 | 20 | 30 | 24 | – | below 1 | 0.26 | under 0.5 |
-| Owlbear | 2960 | 525 | – | 60 | 30 | 18 | 20% P | 15 | 2.6 | 2.1 |
-| Griffon | 2570 | 500 | – | 50 | 35 | 28 | 15% P | 13 | 2.2 | 1.7 |
-| Basilisk | 2730 | 395 | 365 | 140 | 60 | 12 | 15% P, 15% M | 15 | 2.6 | 2.1 |
-| Manticore | 3690 | 570 | – | 80 | 50 | 20 | 20% P | 18 | 3.3 | 2.6 |
-| Wyvern | 6010 | 790 | – | 110 | 50 | 24 | 30% P | 25+ | 6.0 | 3.8 |
-| Fire Drake | 4700 | 595 | 595 | 160 | 60 | 22 | 30% P, 30% M | 25+ | 5.0 | 3.5 |
-| Young Dragon | 9490 | 815 | 760 | 230 | 100 | 22 | 40% P, 40% M | 25+ | 12 | 5.7 |
-| Adult Dragon | 21600 | 1145 | 1080 | 330 | 150 | 24 | 50% P, 50% M | 25+ | 30 | 10.0 |
-| Ancient Dragon | 24110 | 1280 | 1205 | 420 | 200 | 24 | 60% P, 60% M | 25+ | 42 | 13.7 |
-| Hydra | 12380 | 670 | – | 110 | 60 | 14 | 25% P | 25+ | 9.0 | 4.9 |
-| Werewolf | 2300 | 460 | – | 60 | 50 | 22 | 10% P | 12 | 2.0 | 1.6 |
-| Worg | 720 | 160 | – | 35 | 30 | 24 | – | 2 | 0.49 | under 0.5 |
+| Green Slime | 730 | 175 | 175 | 0 | 60 | 12 | – | below 1 | 0.24 | under 0.5 |
+| Harpy | 530 | 150 | 150 | 20 | 30 | 24 | – | below 1 | 0.31 | under 0.5 |
+| Owlbear | 3840 | 680 | – | 60 | 30 | 18 | 20% P | 15 | 2.2 | 2.9 |
+| Griffon | 2940 | 570 | – | 50 | 35 | 28 | 15% P | 13 | 1.8 | 2.4 |
+| Basilisk | 3790 | 550 | 505 | 140 | 60 | 12 | 15% P, 15% M | 15 | 2.3 | 3.0 |
+| Manticore | 5230 | 810 | – | 80 | 50 | 20 | 20% P | 20 | 3.2 | 3.6 |
+| Wyvern | 6300 | 830 | – | 110 | 50 | 24 | 30% P | 25+ | 5.1 | 4.9 |
+| Fire Drake | 5700 | 725 | 725 | 160 | 60 | 22 | 30% P, 30% M | 25+ | 4.7 | 4.6 |
+| Young Dragon | 7920 | 680 | 635 | 230 | 100 | 22 | 40% P, 40% M | 25+ | 7.5 | 6.0 |
+| Adult Dragon | 16710 | 885 | 835 | 330 | 150 | 24 | 50% P, 50% M | 25+ | 19 | 10.2 |
+| Ancient Dragon | 20100 | 1070 | 1005 | 420 | 200 | 24 | 60% P, 60% M | 25+ | 28 | 14.1 |
+| Hydra | 9620 | 520 | – | 110 | 60 | 14 | 25% P | 25+ | 5.2 | 5.0 |
+| Werewolf | 2770 | 555 | – | 60 | 50 | 22 | 10% P | 12 | 1.6 | 2.2 |
+| Worg | 1820 | 415 | – | 35 | 30 | 24 | – | 7 | 0.92 | 1.3 |
 
 - **Green Slime** (a barrel of ooze, beast). *Slam*: basic engulfing slam (`slam`); *Acid Spit*: spit 3 tiles: Slow and Corrode (-25% Defense) (`sticky_spit`); *Split*: on death, splits into two small slimes with a quarter of its Health (new mechanic: spawn on death).
 - **Harpy** (human-sized, light, tribal). *Talons*: basic claw (new skill); *Swoop*: dive up to 4 tiles onto an enemy and strike (`dive`); *Luring Song*: an enemy within 5 tiles is pulled 2 tiles toward the harpy and Shocked (new mechanic: pull).
@@ -213,19 +292,19 @@ Monsters' value factors (`power`) for what their stats don't show are guesses un
 
 | Enemy | Health | P.Atk | M.Atk | Def | Res | Move | Pen | Duel | Soldiers | Alone |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Kobold | 200 | 75 | – | 30 | 15 | 16 | – | below 1 | 0.15 | under 0.5 |
-| Goblin | 280 | 95 | 85 | 35 | 15 | 18 | – | below 1 | 0.21 | under 0.5 |
-| Hobgoblin | 810 | 195 | – | 130 | 35 | 16 | – | 5 | 0.80 | 0.6 |
-| Hobgoblin Captain | 1730 | 360 | – | 190 | 50 | 16 | – | 12 | 2.0 | 1.6 |
-| Bugbear | 1000 | 245 | – | 50 | 25 | 16 | – | 5 | 0.81 | 0.6 |
-| Gnoll | 670 | 160 | – | 45 | 25 | 20 | – | 2 | 0.49 | under 0.5 |
-| Orc | 1000 | 245 | – | 80 | 30 | 16 | – | 5 | 0.90 | 0.6 |
-| Orc Warchief | 2250 | 435 | – | 170 | 60 | 16 | 10% P | 15 | 2.6 | 2.1 |
-| Lizardfolk | 750 | 170 | – | 90 | 30 | 16 | – | 3 | 0.64 | under 0.5 |
-| Ogre | 2850 | 510 | – | 50 | 15 | 16 | 20% P | 14 | 2.4 | 1.9 |
-| Troll | 3470 | 565 | 250 | 60 | 30 | 18 | 20% P | 18 | 3.3 | 2.6 |
-| Minotaur | 3070 | 580 | – | 80 | 50 | 18 | 20% P | 17 | 3.0 | 2.3 |
-| Hill Giant | 8200 | 925 | – | 90 | 40 | 18 | 35% P | 25+ | 8.0 | 4.5 |
+| Kobold | 370 | 135 | – | 30 | 15 | 16 | – | below 1 | 0.21 | under 0.5 |
+| Goblin | 490 | 165 | 145 | 35 | 15 | 18 | – | below 1 | 0.28 | under 0.5 |
+| Hobgoblin | 810 | 190 | – | 130 | 35 | 16 | – | 5 | 0.69 | 0.9 |
+| Hobgoblin Captain | 1650 | 345 | – | 190 | 50 | 16 | – | 12 | 1.7 | 2.3 |
+| Bugbear | 1130 | 275 | – | 50 | 25 | 16 | – | 6 | 0.80 | 1.1 |
+| Gnoll | 810 | 195 | – | 45 | 25 | 20 | – | 3 | 0.51 | 0.7 |
+| Orc | 1000 | 245 | – | 80 | 30 | 16 | – | 6 | 0.80 | 1.1 |
+| Orc Warchief | 2280 | 440 | – | 170 | 60 | 16 | 10% P | 15 | 2.3 | 3.0 |
+| Lizardfolk | 870 | 195 | – | 90 | 30 | 16 | – | 3 | 0.51 | 0.7 |
+| Ogre | 3140 | 560 | – | 50 | 15 | 16 | 20% P | 14 | 2.0 | 2.6 |
+| Troll | 3650 | 590 | 260 | 60 | 30 | 18 | 20% P | 23 | 4.0 | 4.1 |
+| Minotaur | 3750 | 710 | – | 80 | 50 | 18 | 20% P | 20 | 3.2 | 3.6 |
+| Hill Giant | 5250 | 590 | – | 90 | 40 | 18 | 35% P | 25+ | 4.8 | 4.7 |
 
 - **Kobold** (small, 20 kg, tribal, loadouts Spear, Sling (shortbow stand-in)). *Weapon Attack*: spear or sling (`basic_attack`); *Spike Trap*: sets a hidden trap on a tile within 3: 60% P.Atk and Slow to whoever steps on it (new mechanic: trap zones); *Pack Tactics*: +20% damage against a target another kobold stands next to (new mechanic: damage bonus for a flanking ally).
 - **Goblin** (small, 35 kg, tribal, loadouts Spearman, Archer, Shaman (staff)). *Weapon Attack*: spear, shortbow or staff (`basic_attack`); *Nimble Escape*: after attacking, a free move away (Hit and Run) (new skill); *Jinx*: shaman only: magic at 5 tiles that Shocks (`jinx`).
@@ -245,16 +324,16 @@ Monsters' value factors (`power`) for what their stats don't show are guesses un
 
 | Enemy | Health | P.Atk | M.Atk | Def | Res | Move | Pen | Duel | Soldiers | Alone |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Zombie | 650 | 110 | – | 10 | 100 | 12 | – | below 1 | 0.33 | under 0.5 |
-| Skeleton | 380 | 140 | – | 60 | 100 | 16 | – | below 1 | 0.35 | under 0.5 |
-| Ghoul | 600 | 160 | – | 30 | 60 | 20 | – | 1 | 0.44 | under 0.5 |
-| Wight | 2020 | 420 | 370 | 150 | 100 | 16 | – | 13 | 2.2 | 1.8 |
-| Wraith | 1440 | – | 375 | 20 | 120 | 20 | 10% M | 10 | 1.5 | 1.1 |
-| Banshee | 2000 | – | 620 | 40 | 150 | 20 | 20% M | 15 | 2.6 | 2.1 |
-| Vampire Spawn | 1680 | 385 | – | 70 | 80 | 20 | – | 9 | 1.5 | 1.1 |
-| Vampire | 7050 | 990 | 940 | 150 | 150 | 22 | 25% P, 25% M | 25+ | 9.0 | 4.9 |
-| Lich | 8210 | 195 | 1740 | 160 | 200 | 16 | 45% M | 25+ | 16 | 6.4 |
-| Death Knight | 5420 | 890 | 510 | 420 | 150 | 16 | 35% P | 25+ | 11 | 5.5 |
+| Zombie | 720 | 125 | – | 10 | 100 | 12 | – | below 1 | 0.25 | under 0.5 |
+| Skeleton | 400 | 145 | – | 60 | 100 | 16 | – | below 1 | 0.28 | under 0.5 |
+| Ghoul | 640 | 170 | – | 30 | 60 | 20 | – | 2 | 0.39 | 0.5 |
+| Wight | 2960 | 615 | 545 | 150 | 100 | 16 | – | 13 | 1.9 | 2.5 |
+| Wraith | 1510 | – | 390 | 20 | 120 | 20 | 10% M | 10 | 1.3 | 1.8 |
+| Banshee | 2420 | – | 745 | 40 | 150 | 20 | 20% M | 15 | 2.2 | 2.9 |
+| Vampire Spawn | 1570 | 360 | – | 70 | 80 | 20 | – | 9 | 1.2 | 1.7 |
+| Vampire | 4300 | 605 | 575 | 150 | 150 | 22 | 25% P, 25% M | 25+ | 5.2 | 5.0 |
+| Lich | 5920 | 140 | 1255 | 160 | 200 | 16 | 45% M | 25+ | 9.6 | 6.5 |
+| Death Knight | 3170 | 520 | 300 | 420 | 150 | 16 | 35% P | 25+ | 5.9 | 5.5 |
 
 - **Zombie** (a risen corpse, evil, Evil). *Slam*: basic blow (`slam`); *Grab*: grabs an adjacent enemy: Slow and Staggered (new skill); *Undead Fortitude*: passive: the first blow that would drop it leaves it at 1 Health (not Holy damage) (new mechanic: survive a killing blow).
 - **Skeleton** (bones in rusted gear, evil, loadouts Shield, Spear, Longbow (rusted), Evil). *Weapon Attack*: sword, spear or bow (`basic_attack`); *Shield Wall*: shield bearers: allies around it Braced (`shield_wall`); *Bone Pile*: passive: takes 30% less damage from projectiles (new mechanic: projectile resistance).
@@ -271,10 +350,10 @@ Monsters' value factors (`power`) for what their stats don't show are guesses un
 
 | Enemy | Health | P.Atk | M.Atk | Def | Res | Move | Pen | Duel | Soldiers | Alone |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Imp | 260 | 70 | 140 | 25 | 50 | 20 | – | below 1 | 0.24 | under 0.5 |
-| Hellhound | 1110 | 245 | 235 | 60 | 60 | 24 | 10% M | 5 | 0.90 | 0.6 |
-| Demon | 4610 | 710 | 605 | 130 | 100 | 20 | 25% P, 25% M | 25+ | 5.0 | 3.5 |
-| Pit Fiend | 17010 | 1530 | 1530 | 280 | 200 | 20 | 45% P, 45% M | 25+ | 28 | 9.5 |
+| Imp | 320 | 85 | 175 | 25 | 50 | 20 | – | below 1 | 0.25 | under 0.5 |
+| Hellhound | 1260 | 280 | 270 | 60 | 60 | 24 | 10% M | 7 | 0.93 | 1.3 |
+| Demon | 4470 | 685 | 585 | 130 | 100 | 20 | 25% P, 25% M | 25+ | 4.7 | 4.6 |
+| Pit Fiend | 9990 | 900 | 900 | 280 | 200 | 20 | 45% P, 45% M | 25+ | 17 | 9.4 |
 
 - **Imp** (cat-sized, evil, Evil). *Firebolt*: basic attack: magic at 4 tiles that Burns (1 stack) (new skill); *Sting*: Poisons (1 stack) (`poison_bite`); *Vanish*: Stealthed for a turn (new skill).
 - **Hellhound** (100 kg, smouldering, evil, Evil). *Burning Bite*: a bite that Burns (1 stack) (new skill); *Fire Breath*: a 3-tile cone, 70% M.Atk and Burn (new mechanic: cone attack for monsters); *Howl*: allies nearby get Frenzy (`howl`).
@@ -285,8 +364,8 @@ Monsters' value factors (`power`) for what their stats don't show are guesses un
 
 | Enemy | Health | P.Atk | M.Atk | Def | Res | Move | Pen | Duel | Soldiers | Alone |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Gargoyle | 1000 | 230 | – | 220 | 80 | 20 | – | 8 | 1.2 | 0.8 |
-| Stone Golem | 5450 | 570 | – | 320 | 200 | 12 | 30% P | 25+ | 7.0 | 4.0 |
+| Gargoyle | 930 | 210 | – | 220 | 80 | 20 | – | 8 | 1.1 | 1.6 |
+| Stone Golem | 4310 | 455 | – | 320 | 200 | 12 | 30% P | 25+ | 4.9 | 4.7 |
 
 - **Gargoyle** (living stone, 300 kg, evil). *Claw*: basic claw (`demon_claw`); *Dive*: swoop 4 tiles onto an enemy (`dive`); *Statue*: waits as a statue (Stealthed, doesn't move) until an enemy comes within 3 tiles (new mechanic: stealth at the start of battle).
 - **Stone Golem** (3 m of carved stone, 4 t, evil). *Slam*: basic blow (`slam`); *Ground Pound*: every enemy within 1.5 tiles: 70% P.Atk and Staggered (new skill); *Unstoppable*: passive: immune to debuffs (new mechanic: permanent Unyielding).
@@ -296,18 +375,18 @@ Monsters' value factors (`power`) for what their stats don't show are guesses un
 | Enemy | Health | P.Atk | M.Atk | Def | Res | Move | Pen | Duel | Soldiers | Alone |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Thug (Lv 1) | 500 | 115 | 88 | 15 | 25 | 16 | – | below 1 | 0.31 | under 0.5 |
-| Cultist (Lv 2) | 550 | 125 | 96 | 18 | 30 | 16 | – | below 1 | 0.34 | under 0.5 |
-| Bandit (Lv 3) | 600 | 135 | 104 | 75 | 35 | 16 | – | 1 | 0.47 | under 0.5 |
-| Poacher (Lv 4) | 650 | 150 | 112 | 70 | 40 | 13 | – | 2 | 0.51 | under 0.5 |
-| Corsair (Lv 5) | 700 | 170 | 128 | 105 | 45 | 16 | – | 3 | 0.65 | under 0.5 |
-| Hedge Witch (Lv 6) | 750 | 136 | 228 | 30 | 50 | 16 | – | 3 | 0.61 | under 0.5 |
-| Mercenary (Lv 8) | 950 | 210 | 152 | 168 | 60 | 16 | – | 6 | 1.0 | 0.7 |
-| Bandit Chief (Lv 10) | 1250 | 220 | 168 | 210 | 70 | 16 | – | 8 | 1.3 | 0.9 |
-| Mercenary Captain (Lv 12) | 1450 | 290 | 200 | 336 | 80 | 16 | – | 12 | 2.0 | 1.6 |
-| Assassin (Lv 12) | 1250 | 350 | 200 | 200 | 80 | 16 | – | 10 | 1.7 | 1.4 |
-| Necromancer (Lv 14) | 1150 | 216 | 444 | 54 | 90 | 16 | – | 10 | 1.5 | 1.2 |
-| Knight (Lv 16) | 1850 | 310 | 232 | 486 | 100 | 16 | – | 16 | 2.9 | 2.3 |
-| Champion (Lv 20) | 1850 | 612 | 264 | 432 | 120 | 16 | – | 21 | 4.0 | 3.1 |
+| Cultist (Lv 2) | 550 | 125 | 96 | 18 | 30 | 16 | – | 2 | 0.35 | 0.5 |
+| Bandit (Lv 3) | 600 | 135 | 104 | 75 | 35 | 16 | – | 3 | 0.48 | 0.6 |
+| Poacher (Lv 4) | 650 | 150 | 112 | 70 | 40 | 13 | – | 2 | 0.42 | 0.6 |
+| Corsair (Lv 5) | 700 | 170 | 128 | 105 | 45 | 16 | – | 5 | 0.67 | 0.9 |
+| Hedge Witch (Lv 6) | 750 | 136 | 228 | 30 | 50 | 16 | – | 3 | 0.44 | 0.6 |
+| Mercenary (Lv 8) | 950 | 210 | 152 | 168 | 60 | 16 | – | 7 | 1.0 | 1.4 |
+| Bandit Chief (Lv 10) | 1250 | 220 | 168 | 210 | 70 | 16 | – | 11 | 1.4 | 2.0 |
+| Mercenary Captain (Lv 12) | 1450 | 290 | 200 | 336 | 80 | 16 | – | 15 | 2.4 | 3.1 |
+| Assassin (Lv 12) | 1250 | 350 | 200 | 200 | 80 | 16 | – | 13 | 2.0 | 2.6 |
+| Necromancer (Lv 14) | 1150 | 216 | 444 | 54 | 90 | 16 | – | 10 | 1.4 | 1.9 |
+| Knight (Lv 16) | 1850 | 310 | 232 | 486 | 100 | 16 | – | 21 | 3.6 | 3.8 |
+| Champion (Lv 20) | 1850 | 612 | 264 | 432 | 120 | 16 | – | 23 | 4.2 | 4.1 |
 
 - **Thug** (a street tough, human). *Knife*: basic attack (`basic_attack`); *Dirty Fighting*: a low blow that Blinds (`dirty_fighting`); *Throw Knife*: a knife at 4 tiles (`throw_knife`).
 - **Cultist** (a fanatic in robes, human). *Sacrificial Knife*: basic attack (`basic_attack`); *Hex*: a curse at 5 tiles that Corrodes (`hex`); *Fanatic*: passive: never flees or surrenders (new mechanic: per-type morale).
@@ -333,80 +412,80 @@ ranges the group reaches.
 <!-- bestiary:groups -->
 | Group | Where | Smallest | Largest | Skulls | Typical for Lv | Ranks |
 |---|---|---|---|---|---|---|
-| Rat Nest | Sewers, cellars | 3 Giant Rat | 16 Giant Rat | under 0.5–1.2 | below 1–2 | D |
-| Mountain Lion | Hills | 1 Mountain Lion | 3 Mountain Lion | under 0.5–0.9 | below 1–2 | D |
-| Slime Pit | Sewers, caves | 2 Green Slime | 12 Green Slime | under 0.5–2.0 | below 1–4 | D |
-| Feral Dogs | Slums, farmland | 3 Feral Dog | 12 Feral Dog | under 0.5–1.6 | below 1–3 | D |
-| Kobold Warren | Mines, caves | 4 Kobold | 20 Kobold | under 0.5–2.4 | below 1–5 | D–C |
-| Street Thugs | Slums | 2 Thug | 10 Thug | under 0.5–2.4 | below 1–5 | D–C |
-| Goblin Raiders | Forest, farmland | 3 Goblin | 12 Goblin | under 0.5–2.0 | below 1–4 | D |
-| Wild Boars | Farmland, forest | 1 Wild Boar | 6 Wild Boar | 0.5–3.2 | 1–6 | D–C |
-| Imp Swarm | Cult sites, ruins | 3 Imp | 12 Imp | 0.5–2.3 | 1–5 | D–C |
-| Spider Nest | Forest, caves, mines | 3 Giant Spider | 14 Giant Spider | 0.5–2.8 | 1–6 | D–C |
-| Harpy Flock | Cliffs, coast | 3 Harpy | 12 Harpy | 0.5–2.4 | 1–5 | D–C |
-| Wolf Pack | Forest, hills | 3 Grey Wolf | 10 Grey Wolf + 1 Dire Wolf | 0.6–3.0 | 1–6 | D–C |
-| Worg Pack | Hills, forest | 2 Worg | 8 Worg | 0.7–3.1 | 1–6 | D–C |
-| Restless Dead | Graveyards, villages | 3 Zombie | 16 Zombie | 0.7–3.6 | 1–7 | D–C |
-| Poachers | Forest | 2 Poacher | 6 Poacher + 4 Feral Dog | 0.7–3.0 | 1–6 | D–C |
-| Cult Cell | Slums, sewers, chapels | 3 Cultist | 12 Cultist | 0.7–3.1 | 1–6 | D–C |
-| Skeleton Patrol | Bone Fields, ruins | 3 Skeleton | 14 Skeleton | 0.7–3.4 | 1–7 | D–C |
-| Witch Coven | Forest, marsh | 2 Hedge Witch | 5 Hedge Witch | 0.9–2.4 | 2–5 | D–C |
-| Goblin Warband | Hills, forest | 6 Goblin | 16 Goblin + 4 Worg + 2 Bugbear | 0.9–4.1 | 2–8 | D–C |
-| Giant Crabs | Saltings, coast | 2 Giant Crab | 10 Giant Crab | 0.9–3.9 | 2–8 | D–C |
-| Ghoul Pack | Graveyards, ruins | 3 Ghoul | 12 Ghoul | 0.9–3.5 | 2–7 | D–C |
-| Bandit Gang | Roads, forest | 3 Bandit | 12 Bandit | 1.0–3.7 | 2–7 | D–C |
-| Gnoll Pack | Burned March, hills | 3 Gnoll | 12 Gnoll | 1.1–3.8 | 2–8 | D–C |
-| Haunting | Ruins, the Holm | 1 Wraith | 4 Wraith | 1.1–3.8 | 2–8 | D–C |
-| Bugbear Ambush | Forest, ruins | 2 Bugbear | 6 Bugbear | 1.2–3.4 | 2–7 | D–C |
-| Assassins | City, manors | 1 Assassin | 4 Assassin | 1.4–4.0 | 3–8 | D–C |
-| Hellhounds | Burned March | 2 Hellhound | 6 Hellhound | 1.4–3.6 | 3–7 | D–C |
-| Lizardfolk Hunters | Marsh, river | 3 Lizardfolk | 10 Lizardfolk | 1.5–3.9 | 3–8 | D–C |
-| Brown Bear | Forest | 1 Brown Bear | 2 Brown Bear | 1.6–3.1 | 3–6 | D–C |
-| Cult Summoning | Slums, ruins, chapels | 4 Cultist + 1 Hedge Witch | 12 Cultist + 2 Hedge Witch + 6 Imp | 1.6–4.1 | 3–8 | D–C |
-| Werewolves | Old forest, villages | 1 Werewolf | 3 Werewolf + 6 Grey Wolf | 1.6–4.5 | 3–9 | D–C |
-| Deserters | Roads, Fallow Cross | 2 Mercenary | 6 Mercenary | 1.6–3.7 | 3–7 | D–C |
-| Risen Graveyard | Graveyards | 3 Zombie + 3 Skeleton | 10 Zombie + 10 Skeleton | 1.6–4.0 | 3–8 | D–C |
-| Dire Wolf Pack | Old forest, mountains | 3 Dire Wolf | 9 Dire Wolf | 1.7–3.9 | 3–8 | D–C |
-| Griffon Eyrie | Mountains | 1 Griffon | 3 Griffon | 1.7–4.0 | 3–8 | D–C |
-| Ogres | Hills, quarry | 1 Ogre | 4 Ogre | 1.9–5.2 | 4–10 | D–B |
-| Gargoyle Roost | Ruins, towers | 2 Gargoyle | 8 Gargoyle | 1.9–5.0 | 4–10 | D–B |
-| Hobgoblin Patrol | Roads, hills | 3 Hobgoblin | 8 Hobgoblin | 1.9–3.9 | 4–8 | D–C |
-| Brood Nest | Old forest, mines | 1 Spider Broodmother + 2 Giant Spider | 1 Spider Broodmother + 14 Giant Spider | 2.0–3.6 | 4–7 | D–C |
-| Cave Bear | Caves, mountains | 1 Cave Bear | 2 Cave Bear | 2.1–3.5 | 4–7 | D–C |
-| Owlbear | Old forest | 1 Owlbear | 2 Owlbear | 2.1–3.5 | 4–7 | D–C |
-| Banshee | Ruins, the Holm | 1 Banshee | 1 Banshee + 3 Wraith | 2.1–4.2 | 4–8 | D–C |
-| Basilisk | Ruins, caves | 1 Basilisk | 2 Basilisk | 2.1–3.5 | 4–7 | D–C |
-| Corsairs | Cutter's Cove, the Black Holms | 4 Corsair | 16 Corsair + 1 Hedge Witch | 2.1–5.5 | 4–11 | D–B |
-| Orc Raiders | Hills, mountain passes | 3 Orc | 8 Orc | 2.1–4.1 | 4–8 | D–C |
-| Renegade Knights | Roads, keeps | 1 Knight | 4 Knight + 6 Mercenary | 2.3–6.6 | 5–13 | D–B |
-| Necromancer's Coven | Ruins, the Holm | 1 Necromancer + 2 Cultist + 2 Skeleton | 1 Necromancer + 6 Cultist + 10 Skeleton | 2.3–4.1 | 5–8 | D–C |
-| Minotaur | Ruins, labyrinths | 1 Minotaur | 2 Minotaur | 2.3–3.8 | 5–8 | D–C |
-| Vampire Spawn | Crypts, Merrow | 2 Vampire Spawn | 6 Vampire Spawn | 2.4–4.9 | 5–10 | D–B |
-| Ogre and Goblin Slaves | Hills | 1 Ogre + 4 Goblin | 3 Ogre + 12 Goblin | 2.5–5.2 | 5–10 | D–B |
-| Manticore | Hills, Burned March | 1 Manticore | 2 Manticore | 2.6–4.0 | 5–8 | D–C |
-| Trolls | Bridges, mountains, old forest | 1 Troll | 4 Troll | 2.6–6.0 | 5–12 | D–B |
-| Barrow | Barrows, Bone Fields | 1 Wight + 4 Skeleton | 1 Wight + 16 Skeleton | 2.9–4.4 | 6–9 | D–C |
-| Bandit Camp | Forest, Gallow's Gap | 1 Bandit Chief + 5 Bandit | 1 Bandit Chief + 16 Bandit | 2.9–4.8 | 6–10 | D–B |
-| Champion and Retinue | Keeps, tourney grounds | 1 Champion | 1 Champion + 3 Knight + 6 Mercenary | 3.1–7.0 | 6–14 | D–B |
-| Fire Drakes | Burned March, volcanic hills | 1 Fire Drake | 3 Fire Drake | 3.5–6.2 | 7–12 | C–B |
-| Demonic Incursion | Burned March, cult sites | 1 Demon + 2 Imp | 4 Demon + 10 Imp + 4 Hellhound | 3.6–9.0 | 7–18 | C–A |
-| Free Company | Roads, Bastion | 1 Mercenary Captain + 4 Mercenary | 1 Mercenary Captain + 14 Mercenary | 3.8–6.3 | 8–13 | C–B |
-| Wyverns | Mountains, cliffs | 1 Wyvern | 3 Wyvern | 3.8–7.0 | 8–14 | C–B |
-| Hobgoblin Legion | Hill forts | 1 Hobgoblin Captain + 6 Hobgoblin | 1 Hobgoblin Captain + 14 Hobgoblin + 8 Goblin | 4.0–6.2 | 8–12 | C–B |
-| Golem Guardians | Old ruins, vaults | 1 Stone Golem | 3 Stone Golem + 4 Gargoyle | 4.0–8.8 | 8–18 | C–A |
-| Orc Warband | Mountain passes, Bastion | 1 Orc Warchief + 6 Orc | 1 Orc Warchief + 16 Orc + 4 Worg | 4.5–7.1 | 9–14 | C–B |
-| Hill Giant | Hills, Ashen Spine | 1 Hill Giant | 2 Hill Giant | 4.5–6.4 | 9–13 | C–B |
-| Hydra | Marsh, Dead Coast | 1 Hydra | 1 Hydra | 4.9 | 10 | C–B |
-| Death Knights | Bone Fields | 1 Death Knight | 4 Death Knight | 5.5–13.4 | 11–25+ | C–S |
-| Vampire's Court | Merrow, old manors | 1 Vampire + 2 Vampire Spawn | 1 Vampire + 6 Vampire Spawn + 6 Ghoul | 5.7–7.6 | 11–15 | C–A |
-| Young Dragon | Mountains | 1 Young Dragon | 1 Young Dragon + 12 Kobold | 5.7–6.1 | 11–12 | C–B |
-| Death Host | Bone Fields | 1 Death Knight + 6 Skeleton | 3 Death Knight + 2 Wight + 18 Skeleton | 5.9–13.2 | 12–25+ | B–S |
-| Orc Horde | Ashen Spine | 1 Orc Warchief + 10 Orc + 1 Ogre | 2 Orc Warchief + 18 Orc + 4 Ogre | 6.0–10.0 | 12–20 | B–S |
-| Giant War Band | Ashen Spine | 2 Hill Giant | 4 Hill Giant + 4 Ogre | 6.4–12.8 | 13–25+ | B–S |
-| Lich's Domain | Bone Fields, deep ruins | 1 Lich + 4 Skeleton | 1 Lich + 2 Death Knight + 2 Wight + 12 Skeleton | 6.7–14.6 | 13–25+ | B–S |
-| Pit Fiend | A summoning gone wrong | 1 Pit Fiend | 1 Pit Fiend + 3 Demon + 3 Hellhound | 9.5–14.0 | 19–25+ | A–S |
-| Dragon's Lair | Ashen Spine | 1 Adult Dragon | 1 Adult Dragon + 1 Young Dragon + 12 Kobold | 10.0–13.8 | 20–25+ | A–S |
-| Ancient Dragon | The high Ashen Spine | 1 Ancient Dragon | 1 Ancient Dragon | 13.7 | 25+ | S |
+| Rat Nest | Sewers, cellars | 2 Giant Rat | 16 Giant Rat | under 0.5–3.1 | below 1–6 | D–C |
+| Slime Pit | Sewers, caves | 2 Green Slime | 12 Green Slime | 0.6–3.5 | 1–7 | D–C |
+| Restless Dead | Graveyards, villages | 2 Zombie | 16 Zombie | 0.7–4.2 | 1–8 | D–C |
+| Imp Swarm | Cult sites, ruins | 2 Imp | 12 Imp | 0.7–3.5 | 1–7 | D–C |
+| Feral Dogs | Slums, farmland | 2 Feral Dog | 12 Feral Dog | 0.7–3.7 | 1–7 | D–C |
+| Goblin Raiders | Forest, farmland | 2 Goblin | 12 Goblin | 0.7–3.7 | 1–7 | D–C |
+| Skeleton Patrol | Bone Fields, ruins | 2 Skeleton | 14 Skeleton | 0.8–4.0 | 2–8 | D–C |
+| Street Thugs | Slums | 2 Thug | 10 Thug | 0.8–3.6 | 2–7 | D–C |
+| Harpy Flock | Cliffs, coast | 2 Harpy | 12 Harpy | 0.8–3.9 | 2–8 | D–C |
+| Kobold Warren | Mines, caves | 3 Kobold | 20 Kobold | 0.8–4.2 | 2–8 | D–C |
+| Mountain Lion | Hills | 1 Mountain Lion | 3 Mountain Lion | 0.8–2.5 | 2–5 | D–C |
+| Spider Nest | Forest, caves, mines | 2 Giant Spider | 14 Giant Spider | 0.9–4.8 | 2–10 | D–B |
+| Cult Cell | Slums, sewers, chapels | 2 Cultist | 12 Cultist | 1.0–4.3 | 2–9 | D–C |
+| Wild Boars | Farmland, forest | 1 Wild Boar | 6 Wild Boar | 1.1–4.7 | 2–9 | D–C |
+| Poachers | Forest | 2 Poacher | 6 Poacher + 4 Feral Dog | 1.2–3.8 | 2–8 | D–C |
+| Witch Coven | Forest, marsh | 2 Hedge Witch | 5 Hedge Witch | 1.2–2.9 | 2–6 | D–C |
+| Giant Crabs | Saltings, coast | 2 Giant Crab | 10 Giant Crab | 1.4–4.6 | 3–9 | D–C |
+| Ghoul Pack | Graveyards, ruins | 3 Ghoul | 12 Ghoul | 1.6–4.6 | 3–9 | D–C |
+| Wolf Pack | Forest, hills | 3 Grey Wolf | 10 Grey Wolf + 1 Dire Wolf | 1.7–4.7 | 3–9 | D–C |
+| Haunting | Ruins, the Holm | 1 Wraith | 4 Wraith | 1.8–5.1 | 4–10 | D–B |
+| Bandit Gang | Roads, forest | 3 Bandit | 12 Bandit | 2.0–5.4 | 4–11 | D–B |
+| Gnoll Pack | Burned March, hills | 3 Gnoll | 12 Gnoll | 2.1–5.6 | 4–11 | D–B |
+| Lizardfolk Hunters | Marsh, river | 3 Lizardfolk | 10 Lizardfolk | 2.1–4.9 | 4–10 | D–B |
+| Risen Graveyard | Graveyards | 3 Zombie + 3 Skeleton | 10 Zombie + 10 Skeleton | 2.1–5.1 | 4–10 | D–B |
+| Brown Bear | Forest | 1 Brown Bear | 2 Brown Bear | 2.2–3.6 | 4–7 | D–C |
+| Werewolves | Old forest, villages | 1 Werewolf | 3 Werewolf + 6 Grey Wolf | 2.2–5.9 | 4–12 | D–B |
+| Bugbear Ambush | Forest, ruins | 2 Bugbear | 6 Bugbear | 2.2–4.7 | 4–9 | D–C |
+| Goblin Warband | Hills, forest | 6 Goblin | 16 Goblin + 4 Worg + 2 Bugbear | 2.3–6.5 | 5–13 | D–B |
+| Griffon Eyrie | Mountains | 1 Griffon | 3 Griffon | 2.4–5.2 | 5–10 | D–B |
+| Worg Pack | Hills, forest | 2 Worg | 8 Worg | 2.4–5.9 | 5–12 | D–B |
+| Hellhounds | Burned March | 2 Hellhound | 6 Hellhound | 2.5–5.3 | 5–11 | D–B |
+| Cult Summoning | Slums, ruins, chapels | 4 Cultist + 1 Hedge Witch | 12 Cultist + 2 Hedge Witch + 6 Imp | 2.5–5.8 | 5–12 | D–B |
+| Assassins | City, manors | 1 Assassin | 4 Assassin | 2.6–6.0 | 5–12 | D–B |
+| Deserters | Roads, Fallow Cross | 2 Mercenary | 6 Mercenary | 2.6–5.5 | 5–11 | D–B |
+| Ogres | Hills, quarry | 1 Ogre | 4 Ogre | 2.6–6.1 | 5–12 | D–B |
+| Hobgoblin Patrol | Roads, hills | 3 Hobgoblin | 8 Hobgoblin | 2.7–5.2 | 5–10 | D–B |
+| Banshee | Ruins, the Holm | 1 Banshee | 1 Banshee + 3 Wraith | 2.9–5.6 | 6–11 | D–B |
+| Owlbear | Old forest | 1 Owlbear | 2 Owlbear | 2.9–4.4 | 6–9 | D–C |
+| Gargoyle Roost | Ruins, towers | 2 Gargoyle | 8 Gargoyle | 2.9–6.2 | 6–12 | D–B |
+| Cave Bear | Caves, mountains | 1 Cave Bear | 2 Cave Bear | 2.9–4.4 | 6–9 | D–C |
+| Brood Nest | Old forest, mines | 1 Spider Broodmother + 2 Giant Spider | 1 Spider Broodmother + 14 Giant Spider | 3.0–5.7 | 6–11 | D–B |
+| Basilisk | Ruins, caves | 1 Basilisk | 2 Basilisk | 3.0–4.5 | 6–9 | D–C |
+| Vampire Spawn | Crypts, Merrow | 2 Vampire Spawn | 6 Vampire Spawn | 3.1–5.9 | 6–12 | D–B |
+| Orc Raiders | Hills, mountain passes | 3 Orc | 8 Orc | 3.1–5.7 | 6–11 | D–B |
+| Dire Wolf Pack | Old forest, mountains | 3 Dire Wolf | 9 Dire Wolf | 3.2–6.0 | 6–12 | D–B |
+| Necromancer's Coven | Ruins, the Holm | 1 Necromancer + 2 Cultist + 2 Skeleton | 1 Necromancer + 6 Cultist + 10 Skeleton | 3.3–5.7 | 7–11 | C–B |
+| Corsairs | Cutter's Cove, the Black Holms | 4 Corsair | 16 Corsair + 1 Hedge Witch | 3.3–7.0 | 7–14 | C–B |
+| Barrow | Barrows, Bone Fields | 1 Wight + 4 Skeleton | 1 Wight + 16 Skeleton | 3.6–5.7 | 7–11 | C–B |
+| Ogre and Goblin Slaves | Hills | 1 Ogre + 4 Goblin | 3 Ogre + 12 Goblin | 3.6–6.4 | 7–13 | C–B |
+| Manticore | Hills, Burned March | 1 Manticore | 2 Manticore | 3.6–5.7 | 7–11 | C–B |
+| Minotaur | Ruins, labyrinths | 1 Minotaur | 2 Minotaur | 3.6–5.7 | 7–11 | C–B |
+| Renegade Knights | Roads, keeps | 1 Knight | 4 Knight + 6 Mercenary | 3.8–10.2 | 8–20 | C–S |
+| Bandit Camp | Forest, Gallow's Gap | 1 Bandit Chief + 5 Bandit | 1 Bandit Chief + 16 Bandit | 4.0–6.3 | 8–13 | C–B |
+| Trolls | Bridges, mountains, old forest | 1 Troll | 4 Troll | 4.1–8.9 | 8–18 | C–A |
+| Champion and Retinue | Keeps, tourney grounds | 1 Champion | 1 Champion + 3 Knight + 6 Mercenary | 4.1–10.4 | 8–21 | C–S |
+| Fire Drakes | Burned March, volcanic hills | 1 Fire Drake | 3 Fire Drake | 4.6–8.2 | 9–16 | C–A |
+| Hill Giant | Hills, Ashen Spine | 1 Hill Giant | 2 Hill Giant | 4.7–6.5 | 9–13 | C–B |
+| Golem Guardians | Old ruins, vaults | 1 Stone Golem | 3 Stone Golem + 4 Gargoyle | 4.7–10.0 | 9–20 | C–S |
+| Wyverns | Mountains, cliffs | 1 Wyvern | 3 Wyvern | 4.9–8.6 | 10–17 | C–A |
+| Hydra | Marsh, Dead Coast | 1 Hydra | 1 Hydra | 5.0 | 10 | C–B |
+| Demonic Incursion | Burned March, cult sites | 1 Demon + 2 Imp | 4 Demon + 10 Imp + 4 Hellhound | 5.0–11.9 | 10–24 | C–S |
+| Hobgoblin Legion | Hill forts | 1 Hobgoblin Captain + 6 Hobgoblin | 1 Hobgoblin Captain + 14 Hobgoblin + 8 Goblin | 5.5–7.9 | 11–16 | C–A |
+| Death Knights | Bone Fields | 1 Death Knight | 4 Death Knight | 5.5–11.5 | 11–23 | C–S |
+| Free Company | Roads, Bastion | 1 Mercenary Captain + 4 Mercenary | 1 Mercenary Captain + 14 Mercenary | 5.6–8.8 | 11–18 | C–A |
+| Orc Warband | Mountain passes, Bastion | 1 Orc Warchief + 6 Orc | 1 Orc Warchief + 16 Orc + 4 Worg | 5.9–9.7 | 12–19 | B–S |
+| Death Host | Bone Fields | 1 Death Knight + 6 Skeleton | 3 Death Knight + 2 Wight + 18 Skeleton | 6.0–12.1 | 12–24 | B–S |
+| Vampire's Court | Merrow, old manors | 1 Vampire + 2 Vampire Spawn | 1 Vampire + 6 Vampire Spawn + 6 Ghoul | 6.0–8.2 | 12–16 | B–A |
+| Young Dragon | Mountains | 1 Young Dragon | 1 Young Dragon + 12 Kobold | 6.0–6.7 | 12–13 | B |
+| Giant War Band | Ashen Spine | 2 Hill Giant | 4 Hill Giant + 4 Ogre | 6.5–12.7 | 13–25+ | B–S |
+| Lich's Domain | Bone Fields, deep ruins | 1 Lich + 4 Skeleton | 1 Lich + 2 Death Knight + 4 Wight + 12 Skeleton | 7.0–14.9 | 14–25+ | B–S |
+| Orc Horde | Ashen Spine | 1 Orc Warchief + 10 Orc + 1 Ogre | 2 Orc Warchief + 18 Orc + 4 Ogre | 7.5–12.3 | 15–25 | B–S |
+| Pit Fiend | A summoning gone wrong | 1 Pit Fiend | 1 Pit Fiend + 2 Demon + 3 Hellhound | 9.4–13.6 | 19–25+ | A–S |
+| Dragon's Lair | Ashen Spine | 1 Adult Dragon | 1 Adult Dragon + 1 Young Dragon + 12 Kobold | 10.2–14.0 | 20–25+ | A–S |
+| Ancient Dragon | The high Ashen Spine | 1 Ancient Dragon | 1 Ancient Dragon | 14.1 | 25+ | S |
 <!-- /bestiary:groups -->
 
 ## Coverage (Generated)
@@ -416,34 +495,34 @@ The groups that have a mix within a quarter skull of each half skull, up to S ra
 <!-- bestiary:coverage -->
 | Skulls | Ranks | Groups | Can Be Posted |
 |---|---|---|---|
-| 0.5 | D | 17 | Rat Nest, Mountain Lion, Slime Pit, Feral Dogs, Kobold Warren, Street Thugs, Goblin Raiders, Wild Boars, Imp Swarm, Spider Nest, Harpy Flock, Wolf Pack, Worg Pack, Restless Dead, Poachers, Cult Cell, Skeleton Patrol |
-| 1.0 | D | 25 | Rat Nest, Mountain Lion, Slime Pit, Feral Dogs, Kobold Warren, Street Thugs, Goblin Raiders, Wild Boars, Imp Swarm, Spider Nest, Harpy Flock, Wolf Pack, Worg Pack, Restless Dead, Poachers, Cult Cell, Skeleton Patrol, Witch Coven, Goblin Warband, Giant Crabs, Ghoul Pack, Bandit Gang, Gnoll Pack, Haunting, Bugbear Ambush |
-| 1.5 | D | 31 | Slime Pit, Feral Dogs, Kobold Warren, Street Thugs, Goblin Raiders, Wild Boars, Imp Swarm, Spider Nest, Harpy Flock, Wolf Pack, Worg Pack, Restless Dead, Poachers, Cult Cell, Skeleton Patrol, Witch Coven, Goblin Warband, Giant Crabs, Ghoul Pack, Bandit Gang, Gnoll Pack, Assassins, Hellhounds, Lizardfolk Hunters, Brown Bear, Cult Summoning, Werewolves, Deserters, Risen Graveyard, Dire Wolf Pack, Griffon Eyrie |
-| 2.0 | D | 37 | Slime Pit, Kobold Warren, Street Thugs, Goblin Raiders, Wild Boars, Imp Swarm, Spider Nest, Harpy Flock, Wolf Pack, Worg Pack, Restless Dead, Poachers, Cult Cell, Skeleton Patrol, Witch Coven, Goblin Warband, Giant Crabs, Ghoul Pack, Bandit Gang, Gnoll Pack, Bugbear Ambush, Hellhounds, Lizardfolk Hunters, Cult Summoning, Werewolves, Risen Graveyard, Dire Wolf Pack, Ogres, Gargoyle Roost, Hobgoblin Patrol, Brood Nest, Cave Bear, Owlbear, Banshee, Basilisk, Corsairs, Orc Raiders |
-| 2.5 | D, C | 35 | Kobold Warren, Street Thugs, Imp Swarm, Spider Nest, Harpy Flock, Wolf Pack, Worg Pack, Restless Dead, Poachers, Cult Cell, Skeleton Patrol, Witch Coven, Goblin Warband, Giant Crabs, Ghoul Pack, Bandit Gang, Gnoll Pack, Haunting, Bugbear Ambush, Assassins, Lizardfolk Hunters, Cult Summoning, Werewolves, Deserters, Risen Graveyard, Hobgoblin Patrol, Brood Nest, Corsairs, Renegade Knights, Necromancer's Coven, Minotaur, Vampire Spawn, Ogre and Goblin Slaves, Manticore, Trolls |
-| 3.0 | D, C | 34 | Wild Boars, Spider Nest, Wolf Pack, Worg Pack, Restless Dead, Poachers, Cult Cell, Skeleton Patrol, Goblin Warband, Giant Crabs, Ghoul Pack, Bandit Gang, Gnoll Pack, Bugbear Ambush, Hellhounds, Lizardfolk Hunters, Brown Bear, Cult Summoning, Werewolves, Deserters, Risen Graveyard, Dire Wolf Pack, Gargoyle Roost, Hobgoblin Patrol, Brood Nest, Banshee, Corsairs, Orc Raiders, Renegade Knights, Necromancer's Coven, Ogre and Goblin Slaves, Barrow, Bandit Camp, Champion and Retinue |
-| 3.5 | C | 37 | Restless Dead, Skeleton Patrol, Goblin Warband, Giant Crabs, Ghoul Pack, Bandit Gang, Gnoll Pack, Haunting, Bugbear Ambush, Assassins, Hellhounds, Lizardfolk Hunters, Cult Summoning, Werewolves, Deserters, Risen Graveyard, Dire Wolf Pack, Griffon Eyrie, Ogres, Gargoyle Roost, Hobgoblin Patrol, Brood Nest, Cave Bear, Owlbear, Banshee, Basilisk, Corsairs, Orc Raiders, Renegade Knights, Necromancer's Coven, Vampire Spawn, Ogre and Goblin Slaves, Barrow, Bandit Camp, Champion and Retinue, Fire Drakes, Demonic Incursion |
-| 4.0 | C | 32 | Goblin Warband, Giant Crabs, Gnoll Pack, Haunting, Assassins, Lizardfolk Hunters, Cult Summoning, Werewolves, Risen Graveyard, Dire Wolf Pack, Griffon Eyrie, Ogres, Gargoyle Roost, Hobgoblin Patrol, Banshee, Corsairs, Orc Raiders, Renegade Knights, Necromancer's Coven, Minotaur, Vampire Spawn, Ogre and Goblin Slaves, Manticore, Trolls, Barrow, Bandit Camp, Champion and Retinue, Demonic Incursion, Free Company, Wyverns, Hobgoblin Legion, Golem Guardians |
-| 4.5 | C | 15 | Werewolves, Gargoyle Roost, Corsairs, Renegade Knights, Vampire Spawn, Ogre and Goblin Slaves, Barrow, Bandit Camp, Champion and Retinue, Demonic Incursion, Free Company, Hobgoblin Legion, Golem Guardians, Orc Warband, Hill Giant |
-| 5.0 | C, B | 15 | Ogres, Gargoyle Roost, Corsairs, Renegade Knights, Vampire Spawn, Ogre and Goblin Slaves, Bandit Camp, Champion and Retinue, Fire Drakes, Demonic Incursion, Free Company, Hobgoblin Legion, Golem Guardians, Orc Warband, Hydra |
-| 5.5 | C, B | 13 | Corsairs, Renegade Knights, Trolls, Champion and Retinue, Demonic Incursion, Free Company, Wyverns, Hobgoblin Legion, Golem Guardians, Orc Warband, Death Knights, Vampire's Court, Young Dragon |
-| 6.0 | B | 13 | Renegade Knights, Trolls, Champion and Retinue, Fire Drakes, Demonic Incursion, Free Company, Hobgoblin Legion, Golem Guardians, Orc Warband, Vampire's Court, Young Dragon, Death Host, Orc Horde |
-| 6.5 | B | 12 | Renegade Knights, Champion and Retinue, Demonic Incursion, Free Company, Golem Guardians, Orc Warband, Hill Giant, Vampire's Court, Death Host, Orc Horde, Giant War Band, Lich's Domain |
-| 7.0 | B | 10 | Champion and Retinue, Demonic Incursion, Wyverns, Golem Guardians, Orc Warband, Vampire's Court, Death Host, Orc Horde, Giant War Band, Lich's Domain |
-| 7.5 | B, A | 6 | Demonic Incursion, Golem Guardians, Vampire's Court, Death Host, Orc Horde, Lich's Domain |
-| 8.0 | B, A | 7 | Demonic Incursion, Golem Guardians, Death Knights, Death Host, Orc Horde, Giant War Band, Lich's Domain |
-| 8.5 | A | 6 | Demonic Incursion, Golem Guardians, Death Host, Orc Horde, Giant War Band, Lich's Domain |
-| 9.0 | A | 5 | Demonic Incursion, Golem Guardians, Death Host, Orc Horde, Giant War Band |
-| 9.5 | A, S | 4 | Death Host, Orc Horde, Giant War Band, Pit Fiend |
-| 10.0 | A, S | 5 | Death Host, Orc Horde, Lich's Domain, Pit Fiend, Dragon's Lair |
-| 10.5 | S | 5 | Death Knights, Death Host, Giant War Band, Lich's Domain, Dragon's Lair |
-| 11.0 | S | 4 | Death Host, Giant War Band, Lich's Domain, Pit Fiend |
-| 11.5 | S | 4 | Death Host, Giant War Band, Lich's Domain, Pit Fiend |
-| 12.0 | S | 3 | Death Host, Giant War Band, Pit Fiend |
-| 12.5 | S | 3 | Death Host, Lich's Domain, Pit Fiend |
-| 13.0 | S | 5 | Death Host, Giant War Band, Lich's Domain, Pit Fiend, Dragon's Lair |
-| 13.5 | S | 5 | Death Knights, Lich's Domain, Pit Fiend, Dragon's Lair, Ancient Dragon |
-| 14.0 | S | 3 | Lich's Domain, Pit Fiend, Dragon's Lair |
+| 0.5 | D | 6 | Rat Nest, Slime Pit, Restless Dead, Imp Swarm, Feral Dogs, Goblin Raiders |
+| 1.0 | D | 16 | Rat Nest, Slime Pit, Restless Dead, Imp Swarm, Feral Dogs, Goblin Raiders, Skeleton Patrol, Street Thugs, Harpy Flock, Kobold Warren, Mountain Lion, Spider Nest, Cult Cell, Wild Boars, Poachers, Witch Coven |
+| 1.5 | D | 17 | Rat Nest, Slime Pit, Restless Dead, Imp Swarm, Feral Dogs, Goblin Raiders, Skeleton Patrol, Street Thugs, Harpy Flock, Kobold Warren, Mountain Lion, Spider Nest, Cult Cell, Poachers, Giant Crabs, Ghoul Pack, Wolf Pack |
+| 2.0 | D | 26 | Rat Nest, Slime Pit, Restless Dead, Imp Swarm, Feral Dogs, Goblin Raiders, Skeleton Patrol, Street Thugs, Harpy Flock, Kobold Warren, Spider Nest, Cult Cell, Wild Boars, Poachers, Witch Coven, Giant Crabs, Ghoul Pack, Wolf Pack, Haunting, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Brown Bear, Werewolves, Bugbear Ambush |
+| 2.5 | D, C | 32 | Rat Nest, Slime Pit, Restless Dead, Imp Swarm, Feral Dogs, Goblin Raiders, Skeleton Patrol, Street Thugs, Harpy Flock, Kobold Warren, Mountain Lion, Spider Nest, Cult Cell, Poachers, Witch Coven, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Goblin Warband, Griffon Eyrie, Worg Pack, Hellhounds, Cult Summoning, Assassins, Deserters, Ogres, Hobgoblin Patrol |
+| 3.0 | D, C | 36 | Rat Nest, Slime Pit, Restless Dead, Imp Swarm, Feral Dogs, Goblin Raiders, Skeleton Patrol, Street Thugs, Harpy Flock, Kobold Warren, Spider Nest, Cult Cell, Wild Boars, Poachers, Witch Coven, Giant Crabs, Ghoul Pack, Wolf Pack, Haunting, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Bugbear Ambush, Goblin Warband, Cult Summoning, Banshee, Owlbear, Gargoyle Roost, Cave Bear, Brood Nest, Basilisk, Vampire Spawn, Orc Raiders, Dire Wolf Pack |
+| 3.5 | C | 39 | Slime Pit, Restless Dead, Imp Swarm, Feral Dogs, Goblin Raiders, Skeleton Patrol, Street Thugs, Harpy Flock, Kobold Warren, Spider Nest, Cult Cell, Wild Boars, Poachers, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Brown Bear, Werewolves, Bugbear Ambush, Goblin Warband, Worg Pack, Hellhounds, Cult Summoning, Deserters, Hobgoblin Patrol, Gargoyle Roost, Brood Nest, Orc Raiders, Dire Wolf Pack, Necromancer's Coven, Corsairs, Barrow, Ogre and Goblin Slaves, Manticore, Minotaur |
+| 4.0 | C | 39 | Restless Dead, Skeleton Patrol, Harpy Flock, Kobold Warren, Spider Nest, Cult Cell, Wild Boars, Poachers, Giant Crabs, Ghoul Pack, Wolf Pack, Haunting, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Bugbear Ambush, Goblin Warband, Griffon Eyrie, Worg Pack, Hellhounds, Cult Summoning, Assassins, Deserters, Ogres, Hobgoblin Patrol, Banshee, Brood Nest, Vampire Spawn, Orc Raiders, Necromancer's Coven, Corsairs, Barrow, Ogre and Goblin Slaves, Renegade Knights, Bandit Camp, Trolls, Champion and Retinue |
+| 4.5 | C | 35 | Spider Nest, Cult Cell, Wild Boars, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Bugbear Ambush, Goblin Warband, Worg Pack, Hellhounds, Cult Summoning, Hobgoblin Patrol, Banshee, Owlbear, Gargoyle Roost, Cave Bear, Brood Nest, Basilisk, Vampire Spawn, Orc Raiders, Dire Wolf Pack, Necromancer's Coven, Corsairs, Barrow, Ogre and Goblin Slaves, Renegade Knights, Bandit Camp, Fire Drakes, Hill Giant, Golem Guardians |
+| 5.0 | C, B | 25 | Spider Nest, Haunting, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Goblin Warband, Griffon Eyrie, Cult Summoning, Deserters, Hobgoblin Patrol, Gargoyle Roost, Brood Nest, Dire Wolf Pack, Necromancer's Coven, Corsairs, Barrow, Ogre and Goblin Slaves, Renegade Knights, Bandit Camp, Champion and Retinue, Wyverns, Hydra, Demonic Incursion |
+| 5.5 | C, B | 30 | Bandit Gang, Gnoll Pack, Werewolves, Goblin Warband, Worg Pack, Hellhounds, Cult Summoning, Assassins, Deserters, Ogres, Banshee, Gargoyle Roost, Brood Nest, Vampire Spawn, Orc Raiders, Dire Wolf Pack, Necromancer's Coven, Corsairs, Barrow, Ogre and Goblin Slaves, Manticore, Minotaur, Renegade Knights, Bandit Camp, Champion and Retinue, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Death Knights, Free Company |
+| 6.0 | B | 23 | Werewolves, Goblin Warband, Worg Pack, Cult Summoning, Assassins, Ogres, Gargoyle Roost, Vampire Spawn, Dire Wolf Pack, Corsairs, Ogre and Goblin Slaves, Renegade Knights, Bandit Camp, Trolls, Champion and Retinue, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Free Company, Orc Warband, Death Host, Vampire's Court, Young Dragon |
+| 6.5 | B | 18 | Goblin Warband, Corsairs, Ogre and Goblin Slaves, Renegade Knights, Bandit Camp, Champion and Retinue, Fire Drakes, Hill Giant, Golem Guardians, Wyverns, Demonic Incursion, Hobgoblin Legion, Free Company, Orc Warband, Death Host, Vampire's Court, Young Dragon, Giant War Band |
+| 7.0 | B | 11 | Corsairs, Renegade Knights, Champion and Retinue, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Free Company, Orc Warband, Death Host, Vampire's Court, Lich's Domain |
+| 7.5 | B, A | 14 | Renegade Knights, Trolls, Champion and Retinue, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Death Knights, Free Company, Orc Warband, Death Host, Vampire's Court, Giant War Band, Lich's Domain, Orc Horde |
+| 8.0 | B, A | 13 | Renegade Knights, Champion and Retinue, Fire Drakes, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Free Company, Orc Warband, Death Host, Vampire's Court, Giant War Band, Lich's Domain, Orc Horde |
+| 8.5 | A | 11 | Renegade Knights, Champion and Retinue, Golem Guardians, Wyverns, Demonic Incursion, Free Company, Orc Warband, Death Host, Giant War Band, Lich's Domain, Orc Horde |
+| 9.0 | A | 11 | Renegade Knights, Trolls, Champion and Retinue, Golem Guardians, Demonic Incursion, Free Company, Orc Warband, Death Host, Giant War Band, Lich's Domain, Orc Horde |
+| 9.5 | A, S | 11 | Renegade Knights, Champion and Retinue, Golem Guardians, Demonic Incursion, Death Knights, Orc Warband, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend |
+| 10.0 | A, S | 10 | Renegade Knights, Champion and Retinue, Golem Guardians, Demonic Incursion, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend, Dragon's Lair |
+| 10.5 | S | 8 | Champion and Retinue, Demonic Incursion, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend, Dragon's Lair |
+| 11.0 | S | 7 | Demonic Incursion, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend, Dragon's Lair |
+| 11.5 | S | 7 | Demonic Incursion, Death Knights, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend |
+| 12.0 | S | 6 | Demonic Incursion, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend |
+| 12.5 | S | 5 | Giant War Band, Lich's Domain, Orc Horde, Pit Fiend, Dragon's Lair |
+| 13.0 | S | 3 | Lich's Domain, Pit Fiend, Dragon's Lair |
+| 13.5 | S | 3 | Lich's Domain, Pit Fiend, Dragon's Lair |
+| 14.0 | S | 3 | Lich's Domain, Dragon's Lair, Ancient Dragon |
 <!-- /bestiary:coverage -->
 
 ## What Changes in the Game (Later Steps)
@@ -452,8 +531,11 @@ The groups that have a mix within a quarter skull of each half skull, up to S ra
   `groups`. Types lose `levels`, `growthPerLevel`, `growthFactor`, `group` and `groupGrowth`, and the `penetration`
   rule goes (penetration is each type's own). Quest sites (`src/data/region.ts`) list the groups they can host
   instead of `foes`, matching the groups' *Where*.
-- **Strength model.** `power.ts` takes the three changes above; `tools/balance` refits the win curve, the numbers
-  exponent and the types' `power`, and `skulls.sim.ts` gives way to skulls from the typical-for level.
+- **Strength model.** `power.ts` takes the four changes above, with the skill factors as a table the balance tools
+  measure (`bestiary-battles.sim.ts`); `tools/balance` refits the win curve and the numbers exponent, and
+  `skulls.sim.ts` gives way to skulls from the typical-for level.
+- **Human enemies are adventurers.** `battle.ts` makes a human type as an adventurer of its build, level, talent and
+  gear (as `buildCharacter` does), so it fights with that build's skills and passives.
 - **Quest generation.** `board.ts` picks a group and a mix for the rolled skulls instead of a type, a level and a
   group size. `power.ts questFighters` returns the mix's fighters; `expectedEnemy`'s gear-roll weighting goes (enemy
   gear never changed stats). `battle.ts generateEnemies` fields the mix. Quest types keep their `threatScale` and
@@ -475,15 +557,20 @@ The groups that have a mix within a quarter skull of each half skull, up to S ra
 
 ## Open Questions
 
-1. **The strength model changes.** Counting Defense once and taking skulls from the typical-for level change how
-   every quest is measured, today's enemies included (they keep their skulls within half a skull on average). Take
-   both into the rework?
-2. **Human talent.** Humans use talent C, the average. With the gear listed, a level-8 Mercenary duels like a
-   level-6 adventurer of the player's usual build (talents averaging B, gear better than a soldier's issue), and a
-   level-16 Knight like a level-16 one (fine plate). Keep it, or give humans B talents?
-3. **Crowds of the weak at higher ranks.** 16 zombies come to about 3.5 skulls, a C-rank job. Realistic, but should
+1. **The strength model changes.** Counting Defense once, giving adventurers their skill factors, summing worth and
+   taking skulls from the typical-for level change how every quest is measured, today's enemies included (they keep
+   their skulls within 0.3 skulls on average). Take all four into the rework?
+2. **Humans with full builds.** Human enemies fight with their build's skills, as adventurers do: a Champion has
+   eight skills and two passives. Is that wanted, or should humans keep a short list of abilities, with a factor
+   measured for it?
+3. **Reference builds and skill ranks.** The skill factors come from the reference builds, which learn each skill
+   once and put their other points into Body. A player who ranks skills fights harder than that. Should the
+   reference builds rank their skills? (That would change the whole strength model, not only the rework.)
+4. **Builds in duels.** One on one, a Guardian in plate beats creatures well above its level and a lone Caster or
+   Cleric falls short of its own; the Duel column is their average. Fine for the game, or a balance issue for later?
+5. **Crowds of the weak at higher ranks.** 16 zombies come to 4.2 skulls, a C-rank job. Realistic, but should
    big crowds of weak enemies be posted only up to a rank, so that high ranks always meet strong kinds?
-4. **The human ceiling.** The strongest human groups (Free Company, Renegade Knights, a Champion's retinue) top out
-   around 7 skulls: A and S rank belong to monsters. Intended?
-5. **Where groups are found.** The *Where* column is a first pass; which quest sites host which groups is for the
+6. **The human ceiling.** With their skills, the strongest human groups (Renegade Knights, a Champion's retinue)
+   reach about 10 skulls, A rank; S rank belongs to monsters. Intended?
+7. **Where groups are found.** The *Where* column is a first pass; which quest sites host which groups is for the
    step that wires groups into the board.

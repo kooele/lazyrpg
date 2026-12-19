@@ -47,6 +47,10 @@ target), `--plan levels` (the expected party of each level against quests at its
 - `npx vitest run --config tools/balance/vitest.config.ts tools/balance/<name>.sim.ts` for the probes: `skulls`
   (anchors and skull points, writes guild.json), `campaign` (pace: XP pool, renown thresholds, gold per rank),
   `questmix` (the board's mix and variety per skull), `burst`, `rivals`, `replay` (one battle, turn by turn).
+- The enemy rework plan (`docs/plans/enemy-rework.md`): `bestiary` writes its tables from the draft roster
+  (`bestiary.ts` holds the rework's model); `bestiary-battles` with `PART=factors` measures the skill factors,
+  `PART=monsters` (then `PART=merge`) the monsters' factors, both into `bestiary-battles.json`, and `PART=checks`
+  plays out the plan's roleplay fights.
 
 ## Rebalancing enemies
 
