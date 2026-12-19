@@ -52,7 +52,7 @@ const N = (id: string, name: string, x: number, y: number, kind: RegionNodeKind,
 
 export const REGION_NODES: readonly RegionNode[] = [
   N(CITY_NODE, 'Arch City', 958, 318, 'city', 'The Commonwealth\'s great trade port on the Grey.', 'above'),
-  N('roads', "Corin's Roads", 1110, 330, 'sea', 'The anchorage behind Cold Point, where the pilots wait.'),
+  N('roads', 'the Cold Roads', 1110, 330, 'sea', 'The anchorage behind Cold Point, where the pilots wait.'),
   // Its id is from its old name (Bastion), kept so saves with a party there still load.
   N('bastion', 'Crossroad', 822, 780, 'fort', 'The fortress holding the only pass through the Southern Range.'),
   // Small towns on the roads out of the region (nothing to do there yet).
@@ -77,7 +77,8 @@ export const REGION_NODES: readonly RegionNode[] = [
   // One day there and back.
   N('saltings', 'the Saltings', 978, 252, 'site', 'Tidal flats and salt pans north of the harbour.', 'right'),
   N('northToll', 'the North Toll', 938, 252, 'site', 'The toll house on the Coast Road north.', 'above'),
-  N('kestrelFord', 'Kestrel Ford', 890, 302, 'site', 'The old ford on the Grey, upriver of the city.', 'left'),
+  // Its id is from its old name (Kestrel Ford), kept so saves load.
+  N('kestrelFord', 'Willow Ford', 890, 302, 'site', 'The old ford on the Grey, upriver of the city.', 'left'),
   N('millbrook', 'Millbrook', 910, 365, 'site', 'Watermills and granaries feeding the city.'),
   N('holm', 'the Holm', 1215, 250, 'site', 'The quarantine island off the harbour mouth.'),
   // Two days.
