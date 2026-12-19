@@ -211,6 +211,11 @@ export interface GuildConfig {
       evadeChance: number;
       /** XP for a fight: this share of the XP pool a quest against the same group would give. */
       xpShare: number;
+      /**
+       * Getting away from a group that wants a fight succeeds getawayChance of the time; failing, the party is ambushed
+       * (the foes deploy right next to it and act first).
+       */
+      getawayChance: number;
     };
   };
   lodging: {
@@ -719,7 +724,10 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         encounters: (() => {
           const e = obj(t.encounters, 'travel.encounters');
           const p = (k: string, hi = 1) => num(e[k], `travel.encounters.${k}`, 0, hi);
-          return { roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10) };
+          return {
+            roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10),
+            getawayChance: p('getawayChance'),
+          };
         })(),
       };
     })(),

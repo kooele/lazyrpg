@@ -12,7 +12,7 @@ import { endDayFlow } from '../ui/endDay';
 import { innCost } from '../game/city';
 import { isSettlement, packBulk, packOf } from '../game/supplies';
 import { suppliesDialog } from '../ui/supplies';
-import { checkEncounters, encounterText, passEncounter } from '../game/encounters';
+import { checkEncounters, encounterText, getawayChance, tryGetaway } from '../game/encounters';
 import { dangerRating, skullText } from '../game/board';
 import { ENEMY_GROUPS } from '../data/enemies';
 import { makeRng } from '../game/character';
@@ -302,17 +302,29 @@ export class RegionScene extends Phaser.Scene {
     layer.add(text(this, WIDTH / 2, y + 16, `Encounter: ${ENEMY_GROUPS[e.group]?.name ?? 'Enemies'}`, { fontSize: '20px', color: e.hostile ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
     layer.add(text(this, x + 20, y + 52, encounterText(state, e), { fontSize: '13px', wordWrap: { width: W - 40 }, lineSpacing: 2 }));
     layer.add(text(this, x + 20, y + H - 96, `Danger: ${skullText(dangerRating({ mix: e.mix }))} · Fighting brings loot and XP, not gold or renown.`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: W - 40 } }));
-    layer.add(button(this, x + 20, y + H - 60, (W - 52) / 2, 44, 'Fight', () => this.leave(() => this.scene.start('Battle', { encounter: true })), { fill: COLORS.fillDanger, fontSize: 16 }));
-    layer.add(button(this, x + 32 + (W - 52) / 2, y + H - 60, (W - 52) / 2, 44, 'Pass By', () => {
-      this.lines = [...passEncounter(state), ...this.lines].slice(0, 30);
+    const fight = () => this.leave(() => this.scene.start('Battle', { encounter: true }));
+    // Caught by a group that wanted a fight (a failed getaway, then a reload): the only way on is through its ambush.
+    if (e.caught) {
+      layer.add(text(this, x + 20, y + H - 118, 'They caught up with the party: there\'s no getting away. They strike first.', { fontSize: '12px', color: COLORS.bad, wordWrap: { width: W - 40 } }));
+      layer.add(button(this, x + 20, y + H - 60, W - 40, 44, 'Fight', fight, { fill: COLORS.fillDanger, fontSize: 16 }));
+      return;
+    }
+    layer.add(button(this, x + 20, y + H - 60, (W - 52) / 2, 44, 'Fight', fight, { fill: COLORS.fillDanger, fontSize: 16 }));
+    // A group looking for a fight can only be left behind with a getaway roll (failing, it ambushes the party at once);
+    // a wary one can simply be passed by.
+    const label = e.hostile ? `Try to Get Away (${Math.round(getawayChance() * 100)}%)` : 'Pass By';
+    layer.add(button(this, x + 32 + (W - 52) / 2, y + H - 60, (W - 52) / 2, 44, label, () => {
+      const r = tryGetaway(state, encounterRng);
+      this.lines = [...r.lines, ...this.lines].slice(0, 30);
       markDirty();
+      if (!r.escaped) return fight();
       // Back on the way, if there's still daylight.
       if (!travelBlock(state) && this.goal() !== null) {
         this.moving = true;
         this.lastTick = performance.now();
       }
       this.render();
-    }, { fontSize: 16 }));
+    }, { fontSize: e.hostile ? 13 : 16 }));
   }
 
   /** Update what moves with the party: its marker, the route ahead, the clock, and how far it is to go. */

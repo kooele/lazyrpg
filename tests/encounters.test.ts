@@ -1,14 +1,16 @@
 // Encounters on the regional map: rolls by the hour on roads and paths, the group from the nearest quest site, the
-// threat check (wants a fight or not), slipping away, fighting or passing by, and saving a group met.
+// threat check (wants a fight or not), slipping away, fighting, passing by or the getaway roll (and the ambush when it
+// fails), and saving a group met.
 import { afterEach, describe, expect, it } from 'vitest';
 import { GUILD } from '../src/data/guild';
 import { ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
 import { CITY_NODE, edgeBetween, edgeHours, regionNode } from '../src/data/region';
 import type { GameState } from '../src/data/types';
-import { makeEnemy } from '../src/game/battle';
+import { Battle, ambushTiles, deploymentTiles, makeEnemy, makeUnit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveEncounter } from '../src/game/city';
-import { checkEncounters, encounterSite, passEncounter, wantsFight } from '../src/game/encounters';
+import { checkEncounters, encounterSite, getawayChance, passEncounter, tryGetaway, wantsFight } from '../src/game/encounters';
+import { generateMap, key, passable, type Point } from '../src/game/grid';
 import { parseSave, serializeSave } from '../src/game/save';
 import { setOut, travelToward } from '../src/game/travel';
 
@@ -109,11 +111,92 @@ describe('encounters on the regional map', () => {
     expect(hostile).toBeGreaterThan(150);
   });
 
-  it('passing by clears the encounter; fighting resolves it on the spot and the quest carries on', () => {
+  it('a wary group is passed by freely; one that wants a fight takes a getaway roll, and failing it means an ambush', () => {
     const s = onRoad();
-    s.travel!.encounter = { site: 'millbrook', group: 'wolf_pack', mix: { grey_wolf: 3 }, hostile: true };
+    s.travel!.encounter = { site: 'millbrook', group: 'wolf_pack', mix: { grey_wolf: 3 }, hostile: false };
     expect(passEncounter(s)[0]).toMatch(/Wolf Pack/);
     expect(s.travel!.encounter).toBeUndefined();
+    // A flat coin flip, whoever is met.
+    expect(getawayChance()).toBe(E.getawayChance);
+    expect(E.getawayChance).toBe(0.5);
+    const wolves = { site: 'millbrook', group: 'wolf_pack', mix: { grey_wolf: 3 }, hostile: true };
+    // A hostile group can't be passed by for free.
+    s.travel!.encounter = { ...wolves };
+    expect(passEncounter(s)).toEqual([]);
+    expect(s.travel!.encounter).toBeDefined();
+    // Caught (the roll fails): an ambush, and trying again changes nothing.
+    const caught = tryGetaway(s, () => 0.5);
+    expect(caught.escaped).toBe(false);
+    expect(caught.lines[0]).toMatch(/ambush/);
+    expect(s.travel!.encounter!.caught).toBe(true);
+    expect(tryGetaway(s, () => 0).escaped).toBe(false);
+    // Got away (the roll succeeds): travel on.
+    s.travel!.encounter = { ...wolves };
+    const r = tryGetaway(s, () => 0.49);
+    expect(r.escaped).toBe(true);
+    expect(r.lines[0]).toMatch(/slips away/);
+    expect(s.travel!.encounter).toBeUndefined();
+  });
+
+  it('an ambush puts the foes right next to the party, every member beset, and spills further out only when full', () => {
+    const next = (a: Point, b: Point) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    for (let seed = 1; seed <= 20; seed++) {
+      const map = generateMap(makeRng(seed));
+      const party = deploymentTiles(map, 'player', 4);
+      const foes = ambushTiles(map, party, 6, makeRng(seed + 100));
+      expect(foes).toHaveLength(6);
+      const keys = new Set(foes.map((p) => key(p.x, p.y)));
+      expect(keys.size).toBe(6);
+      for (const p of foes) {
+        expect(passable(map, p.x, p.y)).toBe(true);
+        expect(party.some((m) => m.x === p.x && m.y === p.y)).toBe(false);
+        expect(Math.min(...party.map((m) => next(m, p)))).toBe(1);
+      }
+      // Shared out: each member has a foe beside it.
+      for (const m of party) expect(foes.some((p) => next(m, p) === 1)).toBe(true);
+      // A big group fills every free tile next to the party before any foe stands further out.
+      const many = ambushTiles(map, party, 40, makeRng(seed));
+      const ring1 = new Set<string>();
+      for (const m of party) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const p = { x: m.x + dx, y: m.y + dy };
+            if (passable(map, p.x, p.y) && !party.some((q) => q.x === p.x && q.y === p.y)) ring1.add(key(p.x, p.y));
+          }
+        }
+      }
+      const placed = new Set(many.map((p) => key(p.x, p.y)));
+      expect(placed.size).toBe(many.length);
+      for (const k of ring1) expect(placed.has(k)).toBe(true);
+    }
+  });
+
+  it('an ambushed battle opens on the enemy turn, and a round runs from it to the end of the party turn', () => {
+    const map = generateMap(makeRng(4));
+    const party = deploymentTiles(map, 'player', 2);
+    const spots = ambushTiles(map, party, 2, makeRng(5));
+    const units = () => [
+      ...party.map((p, i) => makeUnit(createCharacter(`H${i}`, '#3d7be0', 'sword_shield'), 'player', p)),
+      ...spots.map((p) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(6)), 'enemy', p)),
+    ];
+    const ambush = new Battle(map, units(), makeRng(7), undefined, { enemyFirst: true });
+    expect(ambush.phase).toBe('enemy');
+    expect(ambush.readyUnits().every((u) => u.team === 'enemy')).toBe(true);
+    ambush.endPhase();
+    expect([ambush.phase, ambush.round]).toEqual(['player', 1]);
+    ambush.endPhase();
+    expect([ambush.phase, ambush.round]).toEqual(['enemy', 2]);
+    // Otherwise the party goes first, as ever.
+    const plain = new Battle(map, units(), makeRng(7));
+    expect(plain.phase).toBe('player');
+    plain.endPhase();
+    expect([plain.phase, plain.round]).toEqual(['enemy', 1]);
+    plain.endPhase();
+    expect([plain.phase, plain.round]).toEqual(['player', 2]);
+  });
+
+  it('fighting resolves an encounter on the spot and the quest carries on', () => {
+    const s = onRoad();
     s.travel!.encounter = { site: 'millbrook', group: 'wolf_pack', mix: { grey_wolf: 3 }, hostile: true };
     const quest = s.quest;
     const hour = s.hour ?? 6;
@@ -137,7 +220,7 @@ describe('encounters on the regional map', () => {
 
   it('a group met survives a save and load (and is dropped if its group is no longer known)', () => {
     const s = onRoad();
-    s.travel!.encounter = { site: 'millbrook', group: 'bandit_gang', mix: { bandit: 4 }, hostile: true };
+    s.travel!.encounter = { site: 'millbrook', group: 'bandit_gang', mix: { bandit: 4 }, hostile: true, caught: true };
     s.travel!.encounterHours = { road: 0.4, path: 0.2 };
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);

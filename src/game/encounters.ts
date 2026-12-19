@@ -100,11 +100,34 @@ export function encounterText(state: GameState, e: TravelEncounter): string {
   return `${where[0].toUpperCase()}${where.slice(1)}, the party runs into ${describeMix(e.mix)}. ${stance}`;
 }
 
-/** Leave the group be and travel on. */
+/** Leave a group that doesn't want a fight be and travel on (one that does takes a getaway roll: see tryGetaway). */
 export function passEncounter(state: GameState): string[] {
   const t = state.travel;
   const e = t?.encounter;
-  if (!t || !e) return [];
+  if (!t || !e || e.hostile) return [];
   delete t.encounter;
   return [`The party gives ${encounterName(e)} a wide berth and travels on.`];
+}
+
+/** The chance of getting away from a group that came looking for a fight (failing, it ambushes the party). */
+export function getawayChance(): number {
+  return E().getawayChance;
+}
+
+/**
+ * Try to get away from a group that came looking for a fight: the party travels on, or the group catches it and the
+ * fight starts as an ambush (the encounter is marked caught, so a reload doesn't undo it; see BattleScene).
+ */
+export function tryGetaway(state: GameState, rng: Rng): { escaped: boolean; lines: string[] } {
+  const t = state.travel;
+  const e = t?.encounter;
+  if (!t || !e) return { escaped: false, lines: [] };
+  if (!e.hostile) return { escaped: true, lines: passEncounter(state) };
+  if (e.caught) return { escaped: false, lines: [] };
+  if (rng() < getawayChance()) {
+    delete t.encounter;
+    return { escaped: true, lines: [`The party slips away from ${encounterName(e)} and travels on.`] };
+  }
+  e.caught = true;
+  return { escaped: false, lines: [`The party can't shake ${encounterName(e)}: it's an ambush!`] };
 }

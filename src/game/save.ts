@@ -349,7 +349,7 @@ function validateEncounterState(o: Record<string, unknown>): Pick<Travel, 'encou
     const r = e as Record<string, unknown>;
     const mix = r.mix && typeof r.mix === 'object' ? Object.fromEntries(Object.entries(r.mix as Record<string, unknown>).filter(([t, n]) => ENEMIES[t] && Number.isInteger(n) && (n as number) > 0) as [string, number][]) : {};
     if (typeof r.group === 'string' && ENEMY_GROUPS[r.group] && Object.keys(mix).length && typeof r.site === 'string' && isRegionNode(r.site)) {
-      out.encounter = { site: r.site, group: r.group, mix, hostile: r.hostile === true, ...(r.path === true ? { path: true } : {}) };
+      out.encounter = { site: r.site, group: r.group, mix, hostile: r.hostile === true, ...(r.path === true ? { path: true } : {}), ...(r.caught === true ? { caught: true } : {}) };
     }
   }
   return out;

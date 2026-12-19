@@ -990,6 +990,8 @@ export interface TravelEncounter {
   hostile: boolean;
   /** Met on a path into the wild (else on a road). */
   path?: boolean;
+  /** It came looking for a fight and the party failed to get away: the only way on is to fight it, ambushed. */
+  caught?: boolean;
 }
 
 export type GameSpeed = 'normal' | 'slow' | 'verySlow';

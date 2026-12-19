@@ -162,6 +162,8 @@ export interface BattleOptions {
    */
   village?: readonly Point[];
   plunderPerRaider?: number;
+  /** The enemy takes the first turn (an ambush); a round then runs from an enemy turn to the end of the party's. */
+  enemyFirst?: boolean;
 }
 
 /** Calm enemies (idle or wandering) haven't been alerted yet. */
@@ -486,7 +488,12 @@ export class Battle {
       if (u.team === 'enemy' && options.enemyKnowsDeployment === false) continue;
       for (const f of units) if (f.team !== u.team && !this.isStealthed(f)) this.lastSeen[u.team].set(f.uid, { x: f.x, y: f.y });
     }
-    this.beginPhase('player');
+    this.beginPhase(this.firstTeam);
+  }
+
+  /** The side that takes the first turn of every round: the party, unless the enemy ambushed it. */
+  get firstTeam(): Team {
+    return this.options.enemyFirst ? 'enemy' : 'player';
   }
 
   /** What a unit starts the battle with (also for units brought in later): Stealth (Scout, Lurk) and starting statuses. */
@@ -3478,7 +3485,7 @@ export class Battle {
       for (const z of this.zonesAt(u)) events.push(...this.zoneHit(z, u, z.def.endTurnHits));
     }
     const next: Team = this.phase === 'player' ? 'enemy' : 'player';
-    if (next === 'player') {
+    if (next === this.firstTeam) {
       events.push(...this.plunder());
       this.round += 1;
     }
@@ -3622,6 +3629,42 @@ function spreadPick(tiles: Point[], count: number, gap: number, rng: Rng): Point
   const out: Point[] = [];
   for (const g of [gap, gap / 2, 0]) {
     for (const p of pool) if (out.length < count && !out.includes(p) && out.every((q) => dist(p, q) >= g)) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * Ambush spots (a group that caught the party on the road): `count` free tiles right next to the party's `spots`
+ * (diagonals count), shared out in turn so every member is beset before any gets a second foe, side tiles before
+ * corners; once the tiles next to the party run out, the rest go one ring further out, and so on.
+ */
+export function ambushTiles(map: BattleMap, spots: readonly Point[], count: number, rng: Rng): Point[] {
+  const taken = new Set(spots.map((p) => key(p.x, p.y)));
+  const out: Point[] = [];
+  for (let ring = 1; ring <= Math.max(map.width, map.height) && out.length < count; ring++) {
+    // Each member's free tiles `ring` steps away, nearest (side tiles) first, in random order among equals.
+    const pools = spots.map((c) => {
+      const tiles: { p: Point; d: number; r: number }[] = [];
+      for (let dy = -ring; dy <= ring; dy++) {
+        for (let dx = -ring; dx <= ring; dx++) {
+          const p = { x: c.x + dx, y: c.y + dy };
+          if (Math.max(Math.abs(dx), Math.abs(dy)) === ring && passable(map, p.x, p.y)) tiles.push({ p, d: dist(c, p), r: rng() });
+        }
+      }
+      return tiles.sort((a, b) => a.d - b.d || a.r - b.r).map((t) => t.p);
+    });
+    for (let placed = true; placed && out.length < count;) {
+      placed = false;
+      for (const pool of pools) {
+        if (out.length >= count) break;
+        const i = pool.findIndex((p) => !taken.has(key(p.x, p.y)));
+        if (i < 0) continue;
+        const [p] = pool.splice(i, 1);
+        taken.add(key(p.x, p.y));
+        out.push(p);
+        placed = true;
+      }
+    }
   }
   return out;
 }
