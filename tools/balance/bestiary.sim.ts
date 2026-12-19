@@ -13,7 +13,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { GUILD } from '../../src/data/guild';
 import { RANKS } from '../../src/data/types';
-import { DOC, FACTORS, calibrate, curve, duelLevel, loadRoster, replaceSection, skullsOf, worth, type GroupDef } from './bestiary';
+import { ENEMIES, usualGroup } from '../../src/data/enemies';
+import { powerRatio, questFighters, questThreat, referenceParty, skullsOfThreat, winChance } from '../../src/game/power';
+import { DOC, FACTORS, calibrate, curve, duelLevel, eliteTypes, loadRoster, party, ratio, replaceSection, score, skullsAtLevel, skullsOf, typicalLevel, worth, type GroupDef } from './bestiary';
 
 /** The ranks that post quests at these skulls. */
 const ranksFor = (s: number) => RANKS.filter((r) => s >= GUILD.quests[r].skulls[0] - 1e-9 && s <= GUILD.quests[r].skulls[1] + 1e-9);
@@ -59,7 +61,8 @@ test('bestiary', () => {
   }).filter(Boolean).join('\n');
 
   // ---- groups: every mix the template allows, sorted by skulls (the first all smallest, the last all largest) ----
-  interface Mix { counts: number[]; skulls: number; n: number }
+  const elites = eliteTypes(R);
+  interface Mix { counts: number[]; level: number; skulls: number; n: number; elite: boolean }
   const groupMixes: Record<string, Mix[]> = {};
   for (const [gid, g] of Object.entries(R.groups)) {
     if (g.members.reduce((t, [, , hi]) => t + hi, 0) > 24) throw new Error(`${gid}: its largest mix has more than 24 enemies`);
@@ -69,43 +72,71 @@ test('bestiary', () => {
     for (const counts of mixes) {
       const n = counts.reduce((a, b) => a + b, 0);
       if (n === 0) continue;
-      out.push({ counts, skulls: skullsOf(g.members.flatMap(([id], j) => Array.from({ length: counts[j] }, () => fighter(id)))), n });
+      const level = typicalLevel(g.members.flatMap(([id], j) => Array.from({ length: counts[j] }, () => fighter(id))));
+      out.push({ counts, level, skulls: skullsAtLevel(level), n, elite: g.members.some(([id], j) => counts[j] > 0 && elites.has(id)) });
     }
     groupMixes[gid] = out.sort((a, b) => a.skulls - b.skulls);
   }
   const describe = (g: GroupDef, counts: number[]) => g.members.map(([id], j) => counts[j] ? `${counts[j]} ${R.types[id].name}` : '').filter(Boolean).join(' + ');
   const groupList = Object.entries(R.groups).map(([gid, g]) => {
     const mixes = groupMixes[gid];
-    return { gid, g, mixes, lo: mixes[0], hi: mixes[mixes.length - 1] };
+    return { gid, g, mixes, lo: mixes[0], hi: mixes[mixes.length - 1], elite: mixes.every((m) => m.elite) };
   }).sort((a, b) => a.lo.skulls - b.lo.skulls);
   const span = (a: string, b: string) => (a === b ? a : `${a}–${b}`);
   const rankSpan = (lo: number, hi: number) => {
     const rs = RANKS.filter((r) => GUILD.quests[r].skulls[0] <= hi + 0.25 && GUILD.quests[r].skulls[1] >= lo - 0.25);
     return rs.length ? `${rs[rs.length - 1]}${rs.length > 1 ? `–${rs[0]}` : ''}` : '–';
   };
-  const groupsMd = '| Group | Where | Smallest | Largest | Skulls | Typical for Lv | Ranks |\n|---|---|---|---|---|---|---|\n' +
-    groupList.map(({ g, lo, hi }) => `| ${g.name} | ${g.where} | ${describe(g, lo.counts)} | ${describe(g, hi.counts)} | ${span(fmtSkulls(lo.skulls), fmtSkulls(hi.skulls))} | ${span(fmtLevel(2 * lo.skulls), fmtLevel(2 * hi.skulls))} | ${rankSpan(lo.skulls, hi.skulls)} |`).join('\n');
+  const groupsMd = '| Group | Where | Smallest | Largest | Skulls | Typical for Lv | Ranks | Outside Bounty Hunts |\n|---|---|---|---|---|---|---|---|\n' +
+    groupList.map(({ g, lo, hi, elite }) => `| ${g.name} | ${g.where} | ${describe(g, lo.counts)} | ${describe(g, hi.counts)} | ${span(fmtSkulls(lo.skulls), fmtSkulls(hi.skulls))} | ${span(fmtLevel(lo.level), fmtLevel(hi.level))} | ${rankSpan(lo.skulls, hi.skulls)} | ${elite ? 'Very Rare' : 'Common'} |`).join('\n');
 
-  // ---- coverage: the groups with a mix within a quarter skull of each half skull ----
+  // ---- coverage: the groups with a mix within a quarter skull of each half skull (common ones, then elite ones) ----
   const covRows: string[] = [];
   const thin: number[] = [];
+  const near = (m: Mix, s: number) => Math.abs(Math.max(0.5, m.skulls) - s) <= 0.25 + 1e-9;
   for (let s = 0.5; s <= GUILD.quests.S.skulls[1] + 1e-9; s += 0.5) {
-    const fits = groupList.filter(({ mixes }) => mixes.some((m) => Math.abs(Math.max(0.5, m.skulls) - s) <= 0.25 + 1e-9));
+    const fits = groupList.filter(({ mixes }) => mixes.some((m) => !m.elite && near(m, s)));
+    const rare = groupList.filter(({ mixes }) => mixes.some((m) => m.elite && near(m, s)));
     if (fits.length < 3) thin.push(s);
-    covRows.push(`| ${s.toFixed(1)} | ${ranksFor(s).reverse().join(', ') || '–'} | ${fits.length} | ${fits.map(({ g }) => g.name).join(', ')} |`);
+    covRows.push(`| ${s.toFixed(1)} | ${ranksFor(s).reverse().join(', ') || '–'} | ${fits.length} | ${fits.map(({ g }) => g.name).join(', ')} | ${rare.map(({ g }) => g.name).join(', ') || '–'} |`);
   }
-  const coverageMd = '| Skulls | Ranks | Groups | Can Be Posted |\n|---|---|---|---|\n' + covRows.join('\n');
+  const coverageMd = '| Skulls | Ranks | Groups | Common | Very Rare Outside Bounty Hunts |\n|---|---|---|---|---|\n' + covRows.join('\n');
 
-  // ---- examples: for some party levels, typical quests from different groups ----
+  // ---- examples: for some party levels, typical quests from different groups (common mixes) ----
   const exRows: string[] = [];
   for (const L of [1, 3, 5, 8, 10, 12, 15, 18, 20, 25]) {
     const picks = groupList.map(({ g, mixes }) => {
-      const best = mixes.reduce((a, b) => (Math.abs(2 * b.skulls - L) < Math.abs(2 * a.skulls - L) ? b : a));
-      return { g, best, off: Math.abs(2 * best.skulls - L) };
-    }).filter((x) => x.off <= 0.75).sort((a, b) => a.off - b.off).slice(0, 6);
-    exRows.push(`| ${L} | ${f1(L / 2)} | ${picks.map(({ g, best }) => describe(g, best.counts)).join('; ')} |`);
+      const common = mixes.filter((m) => !m.elite);
+      if (!common.length) return null;
+      const best = common.reduce((a, b) => (Math.abs(b.level - L) < Math.abs(a.level - L) ? b : a));
+      return { g, best, off: Math.abs(best.level - L) };
+    }).filter((x): x is NonNullable<typeof x> => !!x && x.off <= 0.75).sort((a, b) => a.off - b.off).slice(0, 6);
+    exRows.push(`| ${L} | ${f1(skullsAtLevel(L))} | ${picks.map(({ g, best }) => describe(g, best.counts)).join('; ')} |`);
   }
   const examplesMd = '| Party Lv | Skulls | Typical Quests |\n|---|---|---|\n' + exRows.join('\n');
+
+  // ---- what skulls mean: the reference party's expected score at skulls around its typical quest, today and rework ----
+  const meaningLevels = [2, 5, 10, 15, 20, 25];
+  const offsets = [-2, -1, 0, 1, 2];
+  const todaySamples: { s: number; sc: number[] }[] = [];
+  for (const [t, d] of Object.entries(ENEMIES)) for (let L = d.levels[0]; L <= d.levels[1]; L++) for (const m of [0.5, 0.75, 1, 1.33, 1.75, 2.5]) {
+    const q = { stage: L, count: m * usualGroup(t, L), foes: [t] };
+    const foes = questFighters(q, { smooth: true });
+    todaySamples.push({ s: skullsOfThreat(questThreat(q, { smooth: true })), sc: meaningLevels.map((P) => winChance(powerRatio(referenceParty(P), foes))) });
+  }
+  const reworkSamples = groupList.flatMap(({ g, mixes }) => mixes.map((m) => {
+    const fs = g.members.flatMap(([id], j) => Array.from({ length: m.counts[j] }, () => fighter(id)));
+    return { s: m.skulls, sc: meaningLevels.map((P) => score(ratio(party(P), fs))) };
+  }));
+  const avgAt = (set: { s: number; sc: number[] }[], sk: number, i: number) => {
+    const close = set.filter((x) => Math.abs(x.s - sk) <= 0.25);
+    return close.length ? `${Math.round((close.reduce((t, x) => t + x.sc[i], 0) / close.length) * 100)}%` : '–';
+  };
+  const meaningMd = `| Party Lv | Typical Skulls | ${offsets.map((o) => (o ? `${o > 0 ? '+' : '−'}${Math.abs(o)} Skull${Math.abs(o) > 1 ? 's' : ''}` : 'Typical')).join(' | ')} |\n|---|---|${offsets.map(() => '---').join('|')}|\n` +
+    meaningLevels.map((P, i) => {
+      const typ = skullsAtLevel(P);
+      return `| ${P} | ${f1(typ)} | ${offsets.map((o) => (typ + o < 0.5 ? '–' : `${avgAt(todaySamples, typ + o, i)} / ${avgAt(reworkSamples, typ + o, i)}`)).join(' | ')} |`;
+    }).join('\n');
 
   // ---- skill factors (measured in battle, bestiary-battles.json) ----
   const levels = [...new Set(Object.values(FACTORS.builds).flatMap((m) => Object.keys(m).map(Number)))].sort((a, b) => a - b);
@@ -134,6 +165,7 @@ test('bestiary', () => {
     doc = replaceSection(doc, 'groups', groupsMd);
     doc = replaceSection(doc, 'coverage', coverageMd);
     doc = replaceSection(doc, 'examples', examplesMd);
+    doc = replaceSection(doc, 'meaning', meaningMd);
     doc = replaceSection(doc, 'calibration', `${curve.a.toFixed(2)} (today ${GUILD.strength.winCurve.a}); today's enemies' usual groups then keep their skulls within ${calibration.toFixed(1)} on average`, true);
     writeFileSync(DOC, doc);
   }
