@@ -13,7 +13,7 @@ export const BATTLE_HOURS = 2;
 /** Map pixels a party walks in an hour (roads and tracks alike). */
 export const LAND_PX_PER_HOUR = 12;
 
-export type RegionNodeKind = 'city' | 'site' | 'fort' | 'junction' | 'sea';
+export type RegionNodeKind = 'city' | 'town' | 'site' | 'fort' | 'junction' | 'sea';
 
 export interface RegionNode {
   id: string;
@@ -54,6 +54,10 @@ export const REGION_NODES: readonly RegionNode[] = [
   N(CITY_NODE, 'Arch City', 958, 318, 'city', 'The Commonwealth\'s great trade port on the Grey.', 'above'),
   N('roads', "Corin's Roads", 1110, 330, 'sea', 'The anchorage behind Corin\'s Head, where the pilots wait.'),
   N('bastion', 'Bastion', 822, 780, 'fort', 'The fortress holding the only pass through the Ashen Spine.'),
+  // Small towns on the roads out of the region (nothing to do there yet).
+  N('wrenhaven', 'Wrenhaven', 948, 95, 'town', 'A fishing and market town up the Coast Road.', 'right'),
+  N('elderford', 'Elderford', 530, 150, 'town', 'A river town on the Assembly Road, where the grain barges load.', 'above'),
+  N('highcairn', 'Highcairn', 530, 590, 'town', 'A hill town of shepherds and miners on the Hill Road.', 'above'),
   // Junctions (forks in the road; nothing to see).
   N('nw1', 'the Ferry Road fork', 790, 260, 'junction'),
   N('w1', 'the Hill Road fork', 810, 350, 'junction'),
@@ -102,15 +106,18 @@ export const REGION_EDGES: readonly RegionEdge[] = [
   { a: CITY_NODE, b: 'saltings' },
   { a: CITY_NODE, b: 'northToll' },
   { a: 'northToll', b: 'lanternHill' },
+  { a: 'lanternHill', b: 'wrenhaven' },
   { a: CITY_NODE, b: 'kestrelFord' },
   { a: 'kestrelFord', b: 'hollowCreek' },
   { a: 'kestrelFord', b: 'nw1' },
   { a: 'nw1', b: 'greywaterBridge' },
+  { a: 'greywaterBridge', b: 'elderford' },
   { a: CITY_NODE, b: 'millbrook' },
   { a: 'millbrook', b: 'saintAvel' },
   { a: 'millbrook', b: 'w1' },
   { a: 'w1', b: 'redstoneQuarry' },
   { a: 'redstoneQuarry', b: 'ashfordMine' },
+  { a: 'ashfordMine', b: 'highcairn' },
   { a: 'saintAvel', b: 'gallowsGap' },
   { a: 'gallowsGap', b: 'ravenHollow' },
   { a: CITY_NODE, b: 's1' },
@@ -133,7 +140,7 @@ export const REGION_EDGES: readonly RegionEdge[] = [
 export const REGION_EXITS: readonly { name: string; x: number; y: number }[] = [
   { name: 'Coast Road to the North', x: 900, y: 40 },
   { name: 'Assembly Road to Concord', x: 150, y: 70 },
-  { name: 'Hill Road to Durnhold', x: 70, y: 610 },
+  { name: 'Hill Road to Durnhold', x: 70, y: 640 },
 ];
 
 const BY_ID = new Map(REGION_NODES.map((n) => [n.id, n]));
