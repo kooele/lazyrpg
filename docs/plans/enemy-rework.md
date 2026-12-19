@@ -181,12 +181,17 @@ models agree. Before the rework ships, the balance tools should refit the curve 
   3–10 Grey Wolves and up to 1 Dire Wolf). Any mix within the ranges can be posted, at most 24 enemies
   (`encounter.maxEnemies`).
 - **Each mix's threat comes from the model:** the level it is a typical quest for, and half that as its skulls.
-- **Posting a quest:** roll its skulls in its rank's range as today, then pick among the mixes, of the groups allowed
-  where the quest is, that fall within a quarter skull of it, by the groups' weights. The quest's gold, renown and
+- **Posting a quest:** roll its skulls in its rank's range as today, then pick a group among those allowed where the
+  quest is that have a mix within a quarter skull of it, by the groups' weights (each group counts once, however many
+  mixes fit), and one of its fitting mixes. The quest's gold, renown and
   the rivals' chances follow from that mix's strength as they do now.
 - **Elite humans are for Bounty Hunts.** A group with a human above the Bandit Chief's level 10 (`posting` in the
-  roster) has weight 0.05 on the board and in every other quest type, against 1 for every other group: at most
-  skulls, about one quest in twenty to a hundred. In a Bounty Hunt (the Hunter's Guild) it has weight 3, and its
+  roster) has weight 0.05 on the board and in every other quest type, against 1 for every other group. The weight is
+  per quest, against the other groups that fit the rolled skulls: an elite group is a twentieth as likely as any one
+  common group. Over the whole roster that makes 1 quest in 60 to 90 an elite one from 7 to 10.5 skulls (where few
+  groups fit) and 1 in 100 to 800 below that (*Elite Quests* in Coverage); among quests against humans, 1 in 8 to
+  100 below 7 skulls, while above 7.5 no common human group is strong enough, so the few humans met there are elite.
+  Each site hosts only some groups, so the real rate depends on where the quest is. In a Bounty Hunt (the Hunter's Guild) it has weight 3, and its
   leader, the elite, is the wanted target, with today's boost on top. Monster groups are still Bounty Hunt targets
   too, led by their strongest member.
 - **Size moves skulls about evenly across the scale:** doubling a group of one kind adds 1 to 2.5 skulls (more for
@@ -518,39 +523,40 @@ reaches. *Outside Bounty Hunts*: groups led by an elite human are very rare anyw
 ## Coverage (Generated)
 
 The groups that have a mix within a quarter skull of each half skull, up to S rank's top: the common ones (counted),
-then those very rare outside Bounty Hunts.
+then those very rare outside Bounty Hunts, and how many quests at those skulls are an elite group's (over the whole
+roster; each site hosts only some groups).
 
 <!-- bestiary:coverage -->
-| Skulls | Ranks | Groups | Common | Very Rare Outside Bounty Hunts |
-|---|---|---|---|---|
-| 0.5 | D | 7 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Street Thugs | – |
-| 1.0 | D | 7 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Imp Swarm | – |
-| 1.5 | D | 16 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Street Thugs, Imp Swarm, Harpy Flock, Kobold Warren, Mountain Lion, Spider Nest, Cult Cell, Wild Boars, Poachers, Witch Coven | – |
-| 2.0 | D | 20 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Street Thugs, Imp Swarm, Harpy Flock, Kobold Warren, Mountain Lion, Spider Nest, Cult Cell, Poachers, Witch Coven, Giant Crabs, Ghoul Pack, Wolf Pack, Haunting, Bandit Gang | – |
-| 2.5 | D, C | 33 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Street Thugs, Imp Swarm, Harpy Flock, Kobold Warren, Mountain Lion, Spider Nest, Cult Cell, Wild Boars, Poachers, Witch Coven, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Brown Bear, Werewolves, Bugbear Ambush, Goblin Warband, Griffon Eyrie, Worg Pack, Hellhounds, Cult Summoning, Deserters, Ogres | Assassins |
-| 3.0 | D, C | 35 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Street Thugs, Imp Swarm, Harpy Flock, Kobold Warren, Spider Nest, Cult Cell, Wild Boars, Poachers, Witch Coven, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Bugbear Ambush, Goblin Warband, Cult Summoning, Hobgoblin Patrol, Banshee, Owlbear, Gargoyle Roost, Cave Bear, Brood Nest, Basilisk, Vampire Spawn, Orc Raiders | – |
-| 3.5 | C | 39 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Street Thugs, Imp Swarm, Harpy Flock, Kobold Warren, Spider Nest, Cult Cell, Wild Boars, Poachers, Giant Crabs, Ghoul Pack, Wolf Pack, Haunting, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Brown Bear, Werewolves, Bugbear Ambush, Goblin Warband, Worg Pack, Hellhounds, Cult Summoning, Deserters, Hobgoblin Patrol, Gargoyle Roost, Brood Nest, Orc Raiders, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Manticore, Minotaur | Necromancer's Coven |
-| 4.0 | C | 38 | Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Harpy Flock, Kobold Warren, Spider Nest, Cult Cell, Wild Boars, Poachers, Giant Crabs, Ghoul Pack, Wolf Pack, Haunting, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Bugbear Ambush, Goblin Warband, Griffon Eyrie, Worg Pack, Hellhounds, Cult Summoning, Deserters, Ogres, Hobgoblin Patrol, Banshee, Brood Nest, Vampire Spawn, Orc Raiders, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Bandit Camp, Trolls | Assassins, Necromancer's Coven, Renegade Knights |
-| 4.5 | C | 26 | Restless Dead, Kobold Warren, Spider Nest, Cult Cell, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Goblin Warband, Worg Pack, Cult Summoning, Hobgoblin Patrol, Owlbear, Gargoyle Roost, Cave Bear, Brood Nest, Basilisk, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Bandit Camp | Necromancer's Coven, Renegade Knights, Champion and Retinue |
-| 5.0 | C, B | 31 | Spider Nest, Wild Boars, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Bugbear Ambush, Goblin Warband, Hellhounds, Cult Summoning, Deserters, Hobgoblin Patrol, Banshee, Brood Nest, Vampire Spawn, Orc Raiders, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Bandit Camp, Fire Drakes, Hill Giant, Golem Guardians, Wyverns, Hydra, Demonic Incursion | Necromancer's Coven, Champion and Retinue |
-| 5.5 | C, B | 27 | Haunting, Bandit Gang, Gnoll Pack, Risen Graveyard, Werewolves, Goblin Warband, Griffon Eyrie, Worg Pack, Hellhounds, Cult Summoning, Deserters, Ogres, Hobgoblin Patrol, Banshee, Gargoyle Roost, Brood Nest, Vampire Spawn, Orc Raiders, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Bandit Camp, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Death Knights | Assassins, Necromancer's Coven, Renegade Knights, Champion and Retinue, Free Company |
-| 6.0 | B | 24 | Werewolves, Goblin Warband, Worg Pack, Cult Summoning, Ogres, Gargoyle Roost, Brood Nest, Vampire Spawn, Orc Raiders, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Manticore, Minotaur, Bandit Camp, Trolls, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Orc Warband, Death Host, Vampire's Court, Young Dragon | Assassins, Necromancer's Coven, Renegade Knights, Champion and Retinue, Free Company |
-| 6.5 | B | 15 | Goblin Warband, Gargoyle Roost, Corsairs, Ogre and Goblin Slaves, Bandit Camp, Fire Drakes, Hill Giant, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Orc Warband, Death Host, Vampire's Court, Young Dragon, Giant War Band | Renegade Knights, Champion and Retinue, Free Company |
-| 7.0 | B | 10 | Corsairs, Golem Guardians, Wyverns, Demonic Incursion, Hobgoblin Legion, Orc Warband, Death Host, Vampire's Court, Young Dragon, Lich's Domain | Renegade Knights, Champion and Retinue, Free Company |
-| 7.5 | B, A | 11 | Trolls, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Death Knights, Orc Warband, Death Host, Vampire's Court, Giant War Band, Lich's Domain, Orc Horde | Renegade Knights, Champion and Retinue, Free Company |
-| 8.0 | B, A | 9 | Golem Guardians, Demonic Incursion, Hobgoblin Legion, Orc Warband, Death Host, Vampire's Court, Giant War Band, Lich's Domain, Orc Horde | Renegade Knights, Champion and Retinue, Free Company |
-| 8.5 | A | 9 | Fire Drakes, Golem Guardians, Demonic Incursion, Orc Warband, Death Host, Vampire's Court, Giant War Band, Lich's Domain, Orc Horde | Renegade Knights, Champion and Retinue, Free Company |
-| 9.0 | A | 9 | Trolls, Golem Guardians, Wyverns, Demonic Incursion, Orc Warband, Death Host, Giant War Band, Lich's Domain, Orc Horde | Renegade Knights, Champion and Retinue, Free Company |
-| 9.5 | A, S | 9 | Golem Guardians, Demonic Incursion, Death Knights, Orc Warband, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend | Renegade Knights, Champion and Retinue |
-| 10.0 | A, S | 8 | Golem Guardians, Demonic Incursion, Orc Warband, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend | Renegade Knights, Champion and Retinue |
-| 10.5 | S | 7 | Demonic Incursion, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend, Dragon's Lair | Renegade Knights, Champion and Retinue |
-| 11.0 | S | 8 | Demonic Incursion, Death Knights, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend, Dragon's Lair | – |
-| 11.5 | S | 6 | Demonic Incursion, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend | – |
-| 12.0 | S | 6 | Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend, Dragon's Lair | – |
-| 12.5 | S | 4 | Death Host, Lich's Domain, Pit Fiend, Dragon's Lair | – |
-| 13.0 | S | 3 | Death Host, Lich's Domain, Pit Fiend | – |
-| 13.5 | S | 3 | Lich's Domain, Pit Fiend, Ancient Dragon | – |
-| 14.0 | S | 3 | Lich's Domain, Pit Fiend, Dragon's Lair | – |
+| Skulls | Ranks | Groups | Common | Very Rare Outside Bounty Hunts | Elite Quests |
+|---|---|---|---|---|---|
+| 0.5 | D | 7 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Street Thugs | – | – |
+| 1.0 | D | 7 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Imp Swarm | – | – |
+| 1.5 | D | 16 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Street Thugs, Imp Swarm, Harpy Flock, Kobold Warren, Mountain Lion, Spider Nest, Cult Cell, Wild Boars, Poachers, Witch Coven | – | – |
+| 2.0 | D | 20 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Street Thugs, Imp Swarm, Harpy Flock, Kobold Warren, Mountain Lion, Spider Nest, Cult Cell, Poachers, Witch Coven, Giant Crabs, Ghoul Pack, Wolf Pack, Haunting, Bandit Gang | – | – |
+| 2.5 | D, C | 33 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Street Thugs, Imp Swarm, Harpy Flock, Kobold Warren, Mountain Lion, Spider Nest, Cult Cell, Wild Boars, Poachers, Witch Coven, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Brown Bear, Werewolves, Bugbear Ambush, Goblin Warband, Griffon Eyrie, Worg Pack, Hellhounds, Cult Summoning, Deserters, Ogres | Assassins | 1 in 661 |
+| 3.0 | D, C | 35 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Rat Nest, Street Thugs, Imp Swarm, Harpy Flock, Kobold Warren, Spider Nest, Cult Cell, Wild Boars, Poachers, Witch Coven, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Bugbear Ambush, Goblin Warband, Cult Summoning, Hobgoblin Patrol, Banshee, Owlbear, Gargoyle Roost, Cave Bear, Brood Nest, Basilisk, Vampire Spawn, Orc Raiders | – | – |
+| 3.5 | C | 39 | Slime Pit, Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Street Thugs, Imp Swarm, Harpy Flock, Kobold Warren, Spider Nest, Cult Cell, Wild Boars, Poachers, Giant Crabs, Ghoul Pack, Wolf Pack, Haunting, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Brown Bear, Werewolves, Bugbear Ambush, Goblin Warband, Worg Pack, Hellhounds, Cult Summoning, Deserters, Hobgoblin Patrol, Gargoyle Roost, Brood Nest, Orc Raiders, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Manticore, Minotaur | Necromancer's Coven | 1 in 781 |
+| 4.0 | C | 38 | Restless Dead, Feral Dogs, Goblin Raiders, Skeleton Patrol, Harpy Flock, Kobold Warren, Spider Nest, Cult Cell, Wild Boars, Poachers, Giant Crabs, Ghoul Pack, Wolf Pack, Haunting, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Bugbear Ambush, Goblin Warband, Griffon Eyrie, Worg Pack, Hellhounds, Cult Summoning, Deserters, Ogres, Hobgoblin Patrol, Banshee, Brood Nest, Vampire Spawn, Orc Raiders, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Bandit Camp, Trolls | Assassins, Necromancer's Coven, Renegade Knights | 1 in 254 |
+| 4.5 | C | 26 | Restless Dead, Kobold Warren, Spider Nest, Cult Cell, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Goblin Warband, Worg Pack, Cult Summoning, Hobgoblin Patrol, Owlbear, Gargoyle Roost, Cave Bear, Brood Nest, Basilisk, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Bandit Camp | Necromancer's Coven, Renegade Knights, Champion and Retinue | 1 in 174 |
+| 5.0 | C, B | 31 | Spider Nest, Wild Boars, Giant Crabs, Ghoul Pack, Wolf Pack, Bandit Gang, Gnoll Pack, Lizardfolk Hunters, Risen Graveyard, Werewolves, Bugbear Ambush, Goblin Warband, Hellhounds, Cult Summoning, Deserters, Hobgoblin Patrol, Banshee, Brood Nest, Vampire Spawn, Orc Raiders, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Bandit Camp, Fire Drakes, Hill Giant, Golem Guardians, Wyverns, Hydra, Demonic Incursion | Necromancer's Coven, Champion and Retinue | 1 in 311 |
+| 5.5 | C, B | 27 | Haunting, Bandit Gang, Gnoll Pack, Risen Graveyard, Werewolves, Goblin Warband, Griffon Eyrie, Worg Pack, Hellhounds, Cult Summoning, Deserters, Ogres, Hobgoblin Patrol, Banshee, Gargoyle Roost, Brood Nest, Vampire Spawn, Orc Raiders, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Bandit Camp, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Death Knights | Assassins, Necromancer's Coven, Renegade Knights, Champion and Retinue, Free Company | 1 in 109 |
+| 6.0 | B | 24 | Werewolves, Goblin Warband, Worg Pack, Cult Summoning, Ogres, Gargoyle Roost, Brood Nest, Vampire Spawn, Orc Raiders, Dire Wolf Pack, Corsairs, Barrow, Ogre and Goblin Slaves, Manticore, Minotaur, Bandit Camp, Trolls, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Orc Warband, Death Host, Vampire's Court, Young Dragon | Assassins, Necromancer's Coven, Renegade Knights, Champion and Retinue, Free Company | 1 in 97 |
+| 6.5 | B | 15 | Goblin Warband, Gargoyle Roost, Corsairs, Ogre and Goblin Slaves, Bandit Camp, Fire Drakes, Hill Giant, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Orc Warband, Death Host, Vampire's Court, Young Dragon, Giant War Band | Renegade Knights, Champion and Retinue, Free Company | 1 in 101 |
+| 7.0 | B | 10 | Corsairs, Golem Guardians, Wyverns, Demonic Incursion, Hobgoblin Legion, Orc Warband, Death Host, Vampire's Court, Young Dragon, Lich's Domain | Renegade Knights, Champion and Retinue, Free Company | 1 in 68 |
+| 7.5 | B, A | 11 | Trolls, Golem Guardians, Demonic Incursion, Hobgoblin Legion, Death Knights, Orc Warband, Death Host, Vampire's Court, Giant War Band, Lich's Domain, Orc Horde | Renegade Knights, Champion and Retinue, Free Company | 1 in 74 |
+| 8.0 | B, A | 9 | Golem Guardians, Demonic Incursion, Hobgoblin Legion, Orc Warband, Death Host, Vampire's Court, Giant War Band, Lich's Domain, Orc Horde | Renegade Knights, Champion and Retinue, Free Company | 1 in 61 |
+| 8.5 | A | 9 | Fire Drakes, Golem Guardians, Demonic Incursion, Orc Warband, Death Host, Vampire's Court, Giant War Band, Lich's Domain, Orc Horde | Renegade Knights, Champion and Retinue, Free Company | 1 in 61 |
+| 9.0 | A | 9 | Trolls, Golem Guardians, Wyverns, Demonic Incursion, Orc Warband, Death Host, Giant War Band, Lich's Domain, Orc Horde | Renegade Knights, Champion and Retinue, Free Company | 1 in 61 |
+| 9.5 | A, S | 9 | Golem Guardians, Demonic Incursion, Death Knights, Orc Warband, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend | Renegade Knights, Champion and Retinue | 1 in 91 |
+| 10.0 | A, S | 8 | Golem Guardians, Demonic Incursion, Orc Warband, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend | Renegade Knights, Champion and Retinue | 1 in 81 |
+| 10.5 | S | 7 | Demonic Incursion, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend, Dragon's Lair | Renegade Knights, Champion and Retinue | 1 in 71 |
+| 11.0 | S | 8 | Demonic Incursion, Death Knights, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend, Dragon's Lair | – | – |
+| 11.5 | S | 6 | Demonic Incursion, Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend | – | – |
+| 12.0 | S | 6 | Death Host, Giant War Band, Lich's Domain, Orc Horde, Pit Fiend, Dragon's Lair | – | – |
+| 12.5 | S | 4 | Death Host, Lich's Domain, Pit Fiend, Dragon's Lair | – | – |
+| 13.0 | S | 3 | Death Host, Lich's Domain, Pit Fiend | – | – |
+| 13.5 | S | 3 | Lich's Domain, Pit Fiend, Ancient Dragon | – | – |
+| 14.0 | S | 3 | Lich's Domain, Pit Fiend, Dragon's Lair | – | – |
 <!-- /bestiary:coverage -->
 
 ## What Changes in the Game (Later Steps)
@@ -599,7 +605,8 @@ then those very rare outside Bounty Hunts.
    Cleric falls short of its own; the Duel column is their average. Fine for the game, or a balance issue for later?
 5. **Crowds of the weak at higher ranks.** 16 zombies come to 4.4 skulls, a C-rank job. Realistic, but should
    big crowds of weak enemies be posted only up to a rank, so that high ranks always meet strong kinds?
-6. **Elite humans.** Groups with a human above the Bandit Chief are posted at 0.05 outside Bounty Hunts (one quest
-   in twenty to a hundred at the skulls they fit) and 3 in them. Rare enough, or should they never reach the board?
+6. **Elite humans.** Groups with a human above the Bandit Chief are posted at 0.05 outside Bounty Hunts (1 quest in
+   60 to 800 at the skulls they fit; 1 in 8 to 100 of the quests against humans below 7 skulls) and 3 in them. Rare
+   enough, or should they never reach the board?
 7. **Where groups are found.** The *Where* column is a first pass; which quest sites host which groups is for the
    step that wires groups into the board.

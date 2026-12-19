@@ -98,9 +98,12 @@ test('bestiary', () => {
     const fits = groupList.filter(({ mixes }) => mixes.some((m) => !m.elite && near(m, s)));
     const rare = groupList.filter(({ mixes }) => mixes.some((m) => m.elite && near(m, s)));
     if (fits.length < 3) thin.push(s);
-    covRows.push(`| ${s.toFixed(1)} | ${ranksFor(s).reverse().join(', ') || '–'} | ${fits.length} | ${fits.map(({ g }) => g.name).join(', ')} | ${rare.map(({ g }) => g.name).join(', ') || '–'} |`);
+    // Each fitting group counts once, at its weight: the chance a quest at these skulls is an elite group's.
+    const w = R.posting.eliteWeight * rare.length;
+    const chance = rare.length ? `1 in ${Math.round((fits.length + w) / w)}` : '–';
+    covRows.push(`| ${s.toFixed(1)} | ${ranksFor(s).reverse().join(', ') || '–'} | ${fits.length} | ${fits.map(({ g }) => g.name).join(', ')} | ${rare.map(({ g }) => g.name).join(', ') || '–'} | ${chance} |`);
   }
-  const coverageMd = '| Skulls | Ranks | Groups | Common | Very Rare Outside Bounty Hunts |\n|---|---|---|---|---|\n' + covRows.join('\n');
+  const coverageMd = '| Skulls | Ranks | Groups | Common | Very Rare Outside Bounty Hunts | Elite Quests |\n|---|---|---|---|---|---|\n' + covRows.join('\n');
 
   // ---- examples: for some party levels, typical quests from different groups (common mixes) ----
   const exRows: string[] = [];
