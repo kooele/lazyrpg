@@ -177,7 +177,7 @@ describe('sponsors', () => {
       signSponsor(s, id);
     };
     next('b');
-    const wolves = [makeEnemy('wolf', 3, makeRng(1)), makeEnemy('wolf', 3, makeRng(2)), makeEnemy('bandit', 3, makeRng(3))];
+    const wolves = [makeEnemy('grey_wolf', 3, makeRng(1)), makeEnemy('grey_wolf', 3, makeRng(2)), makeEnemy('bandit', 3, makeRng(3))];
     expect(sponsorQuestPay(s, { type: 'subjugation', success: false, killed: wolves, prisoners: 0 })[0]).toMatch(/2 kills/);
 
     next('c');

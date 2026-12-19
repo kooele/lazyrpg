@@ -14,7 +14,7 @@ import { typeStrengthPerUnit } from '../src/game/board';
 import { parseSave, serializeSave } from '../src/game/save';
 
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
-const base = (type: string, level: number) => typeStrengthPerUnit(type, level) ** 0.8 / 3;
+const base = (type: string) => typeStrengthPerUnit(type) ** 0.8 / 3;
 
 describe('loot data', () => {
   it('each AI type drops its own kind: wildlife a material, tribal a trophy, evil a crystal, humans nothing', () => {
@@ -24,7 +24,7 @@ describe('loot data', () => {
       const kinds = Object.keys(e.drops ?? {});
       expect(kinds, e.id).toEqual(want[e.ai] ? [want[e.ai]] : []);
     }
-    expect(ENEMIES.wolf.drops).toEqual({ material: 'Wolf Pelt' });
+    expect(ENEMIES.grey_wolf.drops).toEqual({ material: 'Wolf Pelt' });
     expect(ENEMIES.goblin.drops).toEqual({ trophy: 'Goblin Ear' });
     expect(ENEMIES.skeleton.drops).toEqual({ crystal: 'Bone Crystal' });
     expect(ENEMIES.bandit.drops).toBeUndefined();
@@ -32,11 +32,11 @@ describe('loot data', () => {
 
   it('is validated: the right kind for the AI type, and required where there is one', () => {
     const bad = JSON.parse(JSON.stringify(enemiesJson));
-    delete bad.enemies.wolf.drops;
-    expect(() => parseEnemies(bad)).toThrow(/enemies.wolf.drops/);
+    delete bad.enemies.grey_wolf.drops;
+    expect(() => parseEnemies(bad)).toThrow(/enemies.grey_wolf.drops/);
     const wrong = JSON.parse(JSON.stringify(enemiesJson));
-    wrong.enemies.wolf.drops = { trophy: 'Wolf Fang' };
-    expect(() => parseEnemies(wrong)).toThrow(/enemies.wolf.drops.trophy/);
+    wrong.enemies.grey_wolf.drops = { trophy: 'Wolf Fang' };
+    expect(() => parseEnemies(wrong)).toThrow(/enemies.grey_wolf.drops.trophy/);
     const human = JSON.parse(JSON.stringify(enemiesJson));
     human.enemies.bandit.drops = { trophy: 'Bandit Mask' };
     expect(() => parseEnemies(human)).toThrow(/enemies.bandit.drops.trophy.*drop nothing/);
@@ -45,23 +45,24 @@ describe('loot data', () => {
 
 describe('enemy loot', () => {
   it('values: a trophy 2x the base, a material 1.2x a trophy + 2, a crystal a trophy in XP, a bounty a trophy x wanted^1.5', () => {
-    expect(trophyWorth('orc', 9)).toBe(Math.ceil(base('orc', 9) * 2 - 1e-9));
-    expect(lootValue('trophy', 'orc', 9)).toBe(trophyWorth('orc', 9));
-    expect(lootValue('material', 'wolf', 4)).toBe(Math.ceil(trophyWorth('wolf', 4) * 1.2 + 2 - 1e-9));
-    expect(lootValue('material', 'rat', 1)).toBe(Math.ceil(trophyWorth('rat', 1) * 1.2 + 2 - 1e-9));
-    expect(lootValue('crystal', 'demon', 20)).toBe(trophyWorth('demon', 20));
-    expect(bounty('bandit', 5, 1)).toBe(trophyWorth('bandit', 5));
-    expect(bounty('bandit', 5, 4)).toBe(8 * trophyWorth('bandit', 5));
-    expect(bounty('bandit', 5, 3)).toBe(Math.round(3 ** 1.5 * trophyWorth('bandit', 5)));
-    // Stronger enemies are worth more; a level past a type's range counts as its top level.
-    expect(trophyWorth('wolf', 4)).toBeGreaterThan(trophyWorth('wolf', 2));
-    expect(trophyWorth('demon', 20)).toBeGreaterThan(trophyWorth('wolf', 4));
-    expect(trophyWorth('wolf', 9)).toBe(trophyWorth('wolf', 4));
+    expect(trophyWorth('orc')).toBe(Math.ceil(base('orc') * 2 - 1e-9));
+    expect(lootValue('trophy', 'orc')).toBe(trophyWorth('orc'));
+    expect(lootValue('material', 'grey_wolf')).toBe(Math.ceil(trophyWorth('grey_wolf') * 1.2 + 2 - 1e-9));
+    expect(lootValue('material', 'giant_rat')).toBe(Math.ceil(trophyWorth('giant_rat') * 1.2 + 2 - 1e-9));
+    expect(lootValue('crystal', 'demon')).toBe(trophyWorth('demon'));
+    expect(bounty('bandit', 1)).toBe(trophyWorth('bandit'));
+    expect(bounty('bandit', 4)).toBe(8 * trophyWorth('bandit'));
+    expect(bounty('bandit', 3)).toBe(Math.round(3 ** 1.5 * trophyWorth('bandit')));
+    // Stronger types are worth more; every enemy of a type is worth the same.
+    expect(trophyWorth('dire_wolf')).toBeGreaterThan(trophyWorth('grey_wolf'));
+    expect(trophyWorth('grey_wolf')).toBeGreaterThan(trophyWorth('giant_rat'));
+    expect(trophyWorth('demon')).toBeGreaterThan(trophyWorth('dire_wolf'));
+    expect(trophyWorth('bandit_chief')).toBeGreaterThan(trophyWorth('bandit'));
   });
 
   it('each enemy drops one item of its kind; tribal weapons and human gear stay on the field', () => {
-    const wolf = enemyLoot(makeEnemy('wolf', 4, makeRng(1)));
-    expect(wolf.map((i) => [i.kind, i.name, i.value])).toEqual([['material', 'Wolf Pelt', lootValue('material', 'wolf', 4)]]);
+    const wolf = enemyLoot(makeEnemy('grey_wolf', 4, makeRng(1)));
+    expect(wolf.map((i) => [i.kind, i.name, i.value])).toEqual([['material', 'Wolf Pelt', lootValue('material', 'grey_wolf')]]);
     expect(enemyLoot(makeEnemy('goblin', 5, makeRng(2))).map((i) => [i.kind, i.name])).toEqual([['trophy', 'Goblin Ear']]);
     expect(enemyLoot(makeEnemy('skeleton', 8, makeRng(3))).map((i) => [i.kind, i.name])).toEqual([['crystal', 'Bone Crystal']]);
     const bandit = makeEnemy('bandit', 5, makeRng(4));
@@ -70,7 +71,7 @@ describe('enemy loot', () => {
   });
 
   it('a win brings the drops of the dead and the captured; a defeat brings nothing', () => {
-    const wolves = [makeEnemy('wolf', 4, makeRng(1)), makeEnemy('wolf', 4, makeRng(2))];
+    const wolves = [makeEnemy('grey_wolf', 4, makeRng(1)), makeEnemy('grey_wolf', 4, makeRng(2))];
     const goblin = makeEnemy('goblin', 5, makeRng(5));
     const captive = makeEnemy('bandit', 5, makeRng(3));
     const win = battleLoot([...wolves, goblin], [captive], 'victory');
@@ -84,12 +85,12 @@ describe('enemy loot', () => {
     s.quest!.days = 1;
     const reward = s.quest!.reward;
     const gold = s.gold;
-    const killed = [makeEnemy('wolf', 4, makeRng(1)), makeEnemy('wolf', 4, makeRng(2)), makeEnemy('goblin', 5, makeRng(5)), makeEnemy('skeleton', 6, makeRng(6))];
+    const killed = [makeEnemy('grey_wolf', 4, makeRng(1)), makeEnemy('grey_wolf', 4, makeRng(2)), makeEnemy('goblin', 5, makeRng(5)), makeEnemy('skeleton', 6, makeRng(6))];
     const lines = resolveQuest(s, 'victory', makeRng(3), [], [], { killed, total: 4 }).join(' ');
     expect(s.gold).toBe(gold + reward);
-    expect(lines).toContain(`Trophies: Goblin Ear. Turn them in at the city gate (${lootValue('trophy', 'goblin', 5)} gold).`);
-    expect(lines).toContain(`Materials: Wolf Pelt ×2 (in the stash, to sell: ${2 * lootValue('material', 'wolf', 4)} gold).`);
-    expect(lines).toContain(`Crystals: Bone Crystal (in the stash: use them on members in Equipment for ${lootValue('crystal', 'skeleton', 6)} XP in all).`);
+    expect(lines).toContain(`Trophies: Goblin Ear. Turn them in at the city gate (${lootValue('trophy', 'goblin')} gold).`);
+    expect(lines).toContain(`Materials: Wolf Pelt ×2 (in the stash, to sell: ${2 * lootValue('material', 'grey_wolf')} gold).`);
+    expect(lines).toContain(`Crystals: Bone Crystal (in the stash: use them on members in Equipment for ${lootValue('crystal', 'skeleton')} XP in all).`);
     expect(trophies(s)).toHaveLength(1);
   });
 });
@@ -129,20 +130,21 @@ describe('the stash with loot', () => {
   it('stacks identical loot; sorts gear, then materials, trophies and crystals', () => {
     const s = start();
     s.inventory.push(...enemyLoot(makeEnemy('skeleton', 6, makeRng(9))));
-    s.inventory.push(...enemyLoot(makeEnemy('bear', 11, makeRng(1))), ...enemyLoot(makeEnemy('bear', 11, makeRng(2))));
-    s.inventory.push(...enemyLoot(makeEnemy('bear', 13, makeRng(3))), ...enemyLoot(makeEnemy('orc', 9, makeRng(4))));
-    const [lo, hi] = [lootValue('material', 'bear', 11), lootValue('material', 'bear', 13)];
+    s.inventory.push(...enemyLoot(makeEnemy('brown_bear', 12, makeRng(1))), ...enemyLoot(makeEnemy('brown_bear', 12, makeRng(2))));
+    s.inventory.push(...enemyLoot(makeEnemy('brown_bear', 12, makeRng(3))), ...enemyLoot(makeEnemy('orc', 6, makeRng(4))));
     const sorted = sortedInventory(s);
     expect(sorted.map((i) => i.kind)).toEqual(['material', 'material', 'material', 'trophy', 'crystal']);
-    expect(stacks(sorted).slice(0, 2).map((st) => [itemName(st.item), itemValue(st.item), st.count])).toEqual([['Bear Pelt', hi, 1], ['Bear Pelt', lo, 2]]);
+    expect(stacks(sorted).map((st) => [itemName(st.item), itemValue(st.item), st.count])).toEqual([
+      ['Bear Pelt', lootValue('material', 'brown_bear'), 3], ['Orc Tusk', lootValue('trophy', 'orc'), 1], ['Bone Crystal', lootValue('crystal', 'skeleton'), 1],
+    ]);
     expect(equipItem(s, s.party[0].id, sorted[0].id)).toMatch(/can't be equipped/);
   });
 
   it('trophies are turned in at the gate for their value; other loot stays', () => {
     const s = start();
-    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(1))), ...enemyLoot(makeEnemy('troll', 16, makeRng(2))));
+    s.inventory.push(...enemyLoot(makeEnemy('grey_wolf', 4, makeRng(1))), ...enemyLoot(makeEnemy('troll', 16, makeRng(2))));
     const gold = s.gold;
-    const worth = lootValue('trophy', 'troll', 16);
+    const worth = lootValue('trophy', 'troll');
     expect(turnInTrophies(s)).toBe(worth);
     expect(s.gold).toBe(gold + worth);
     expect(trophies(s)).toHaveLength(0);
@@ -153,9 +155,9 @@ describe('the stash with loot', () => {
   it('crystals are used on a member for their XP, and used up', () => {
     const s = start();
     const crystals = [...enemyLoot(makeEnemy('demon', 20, makeRng(1))), ...enemyLoot(makeEnemy('demon', 20, makeRng(2)))];
-    s.inventory.push(...crystals, ...enemyLoot(makeEnemy('wolf', 4, makeRng(3))));
+    s.inventory.push(...crystals, ...enemyLoot(makeEnemy('grey_wolf', 4, makeRng(3))));
     const c = s.party[0];
-    const xp = 2 * lootValue('crystal', 'demon', 20);
+    const xp = 2 * lootValue('crystal', 'demon');
     let levels = 0;
     for (let left = xp, L = c.level, x = c.xp + left; x >= xpToNext(L); x -= xpToNext(L), L++) levels++;
     expect(useCrystals(s, c.id, crystals.map((i) => i.id))).toEqual({ xp, levels });
@@ -166,7 +168,7 @@ describe('the stash with loot', () => {
 
   it('loot survives a save and load', () => {
     const s = start();
-    s.inventory.push(...enemyLoot(makeEnemy('wolf', 4, makeRng(1))), ...enemyLoot(makeEnemy('wraith', 12, makeRng(2))));
+    s.inventory.push(...enemyLoot(makeEnemy('grey_wolf', 4, makeRng(1))), ...enemyLoot(makeEnemy('wraith', 12, makeRng(2))));
     const r = parseSave(serializeSave(s));
     expect(r.ok && r.state.inventory).toEqual(s.inventory);
     const file = JSON.parse(serializeSave(s));

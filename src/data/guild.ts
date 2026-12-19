@@ -27,8 +27,14 @@ export interface StrengthConfig {
   renownPerReward: number;
   /** Renown x (1 + renownPayFactor x (1 - pay roll)): low-paying quests earn more renown, high-paying ones less. */
   renownPayFactor: number;
-  /** Skulls by threat (power.ts questThreat, a log of power): [threat, skulls] points, rising, linear between. */
+  /** The old skull scale, kept for rewards: [threat, skulls] points (threat: a log of power), rising, linear between. */
   skulls: [number, number][];
+  /** The score a typical quest of a level expects from the reference party: [level, score] points. */
+  typicalScores: [number, number][];
+  /** The skulls of the typical quest of a level: [level, skulls] points, rising (linear between and past the ends). */
+  typicalSkulls: [number, number][];
+  /** Each reference build's skill factor (how much stronger than its stats it fights): [level, factor] points. */
+  skillFactors: Record<string, [number, number][]>;
 }
 
 export type InnTier = 'standard' | 'highEnd' | 'luxury';
@@ -390,6 +396,17 @@ function parseSponsors(v: unknown): GuildConfig['sponsors'] {
   };
 }
 
+/** [x, y] points with x rising (and y rising too, if `rising`). */
+function points(v: unknown, path: string, rising: boolean): [number, number][] {
+  if (!Array.isArray(v) || !v.length) fail(path, 'must be a list of [x, y] points');
+  const pts = (v as unknown[]).map((p, i): [number, number] => {
+    if (!Array.isArray(p) || p.length !== 2) fail(`${path}[${i}]`, 'must be [x, y]');
+    return [num(p[0], `${path}[${i}][0]`, -1000, 1000), num(p[1], `${path}[${i}][1]`, -1000, 1000)];
+  });
+  for (let i = 1; i < pts.length; i++) if (!(pts[i][0] > pts[i - 1][0]) || (rising && !(pts[i][1] > pts[i - 1][1]))) fail(`${path}[${i}]`, rising ? 'must rise in both' : 'must rise in x');
+  return pts;
+}
+
 function numbers<T>(v: unknown, path: string, keys: string[], max = Number.MAX_SAFE_INTEGER): T {
   const o = obj(v, path);
   const out: Record<string, number> = {};
@@ -672,6 +689,9 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           for (let i = 1; i < pts.length; i++) if (!(pts[i][0] > pts[i - 1][0] && pts[i][1] > pts[i - 1][1])) fail(`strength.skulls[${i}]`, 'must rise in both threat and skulls');
           return pts;
         })(),
+        typicalScores: points(t.typicalScores, 'strength.typicalScores', false),
+        typicalSkulls: points(t.typicalSkulls, 'strength.typicalSkulls', true),
+        skillFactors: Object.fromEntries(Object.entries(obj(t.skillFactors, 'strength.skillFactors')).map(([b, v]) => [b, points(v, `strength.skillFactors.${b}`, false)])),
       };
     })(),
     food: parseFood(d.food),

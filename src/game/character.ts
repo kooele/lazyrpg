@@ -18,14 +18,9 @@ export function levelStats(level: number, talents?: Talents): Stats {
   return out;
 }
 
-/** Stats of an enemy type at a level (before weapon multipliers). */
-export function enemyLevelStats(type: string, level: number): Stats {
-  const def = ENEMIES[type];
-  const out = { ...def.stats };
-  const steps = Math.max(0, level - def.levels[0]);
-  // Growth can be fractional and compound (growthFactor, balance tuning): stats are whole numbers.
-  for (const k of STAT_KEYS) out[k] = Math.round((out[k] + (def.growthPerLevel[k] ?? 0) * steps) * (def.growthFactor[k] ?? 1) ** steps);
-  return out;
+/** Stats of an enemy type: its own, fixed (no levels, no growth; its gear never changes them). */
+export function enemyStats(type: string): Stats {
+  return { ...ENEMIES[type].stats };
 }
 
 // ---- skill points and the Body tab ---------------------------------------------------------
@@ -54,7 +49,7 @@ export function bodyBonus(body: BodyInvestment | undefined): Partial<Stats> {
  * equipment's modifiers (rounded). See applyGear.
  */
 export function deriveStats(c: Character): Stats {
-  const out = c.enemyType ? enemyLevelStats(c.enemyType, c.level) : levelStats(c.level, c.talents);
+  const out = c.enemyType ? enemyStats(c.enemyType) : levelStats(c.level, c.talents);
   if (!c.enemyType) for (const [k, v] of Object.entries(bodyBonus(c.body))) out[k as StatKey] += v ?? 0;
   // Enemies' gear is for show and loot: it decides how they attack (a bow's modes, a weapon's skills) and what they
   // drop, but their stats are their type's alone. Armor's Mana penalty, the price of its Defense, means nothing to
@@ -220,18 +215,17 @@ export function skillPoints(c: Character): number {
 
 /**
  * Every skill the unit has. Adventurers: weapon skills, picked tree skills, passives, then the basic abilities (Dash, Overwatch).
- * Enemies: weapon skills (if any), the type's skills, weapon extras, then skills unlocked by level.
+ * Enemies: weapon skills (if any), the type's skills, then the loadout's skills.
  * The first skill is always the basic attack.
  */
 export function allSkills(c: Character): string[] {
   const weaponSkills = weaponOf(c)?.skills ?? [];
   if (c.enemyType) {
     const def = ENEMIES[c.enemyType];
-    const byLevel = Object.entries(def.skillsByLevel).filter(([lvl]) => c.level >= Number(lvl)).flatMap(([, s]) => s);
     // 'basic': only the basic attack (and Switch Mode, so archers can pick their bow mode).
     const fromWeapon = def.weaponSkillUse === 'basic' ? weaponSkills.filter((id, i) => i === 0 || SKILLS[id].switchMode) : weaponSkills;
     // An enemy's skillIds are its loadout's extra skills (see makeEnemy).
-    return [...new Set([...fromWeapon, ...def.skills, ...c.skillIds, ...byLevel])];
+    return [...new Set([...fromWeapon, ...def.skills, ...c.skillIds])];
   }
   // A skill with a learned upgrade gives way to it (its points stay spent).
   return [...weaponSkills, ...c.skillIds.filter((id) => !learnedUpgrade(c, id)), ...activePassives(c), ...BASIC_SKILLS];

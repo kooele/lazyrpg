@@ -116,15 +116,24 @@
     "S": { "stages": [21, 25], "skulls": [9.5, 14], "days": [3, 5] }
   },
   "strength": {
-    "_comment": "The strength model (src/game/power.ts): a fighter's value is sqrt(effective HP x damage per turn); a group's power is N^numbersExponent x (average value)^2. winCurve maps a party's power ratio against a quest to its expected score on autopilot: 1 / (1 + e^-(a + b ln ratio)); a battle's score is 1 for a win or the share of enemies defeated for a loss, less half the share of the party's Health lost (tools/balance fits it). A quest's threat is the log of its expected enemies' power against a four-member reference party of matching strength; skulls come from threat through the skulls points ([threat, skulls]: half a skull where random level-1 trios come out with about 90%, ten where five level-20 adventurers score half; tools/balance/skulls.sim.ts writes them). A quest's reward base is its expected number of enemies x (its strength per enemy)^rewardExponent (strength is its power, in readable units), so a quest pays for its danger but a crowd of weak enemies pays a little more than a few strong ones of the same strength. The usual gold is the base x goldPerReward, then x the board's pay roll; its renown is the base x renownPerReward, then x (1 + renownPayFactor x (1 - pay roll)), so a quest paying 0.75 of the usual gold earns 1.25x the renown and one paying 1.35 earns 0.65x. parWinRate is the score that defines a quest's par level (the reference party's level for an even fight), used by the balance tools.",
+    "_comment": "The strength model (src/game/power.ts). A fighter's value against a side is sqrt(Health x its damage per turn after that side's Defense) x its factor: an enemy type's power, an adventurer's skill factor (skillFactors: by reference build, [level, factor] points, measured in battle by tools/balance/bestiary-battles.sim.ts; other adventurers take the reference builds' average at their level). A group's power is the sum of its members' worth: (sum of value^(2/numbersExponent))^numbersExponent. winCurve maps a party's power ratio against a group to its expected score: 1 / (1 + e^-(a + b ln ratio)); a battle's score is 1 for a win or the share of enemies defeated for a loss, less half the share of the party's Health lost. A group's skulls come from the level it is a typical quest for: the level whose reference party (its 4th and 5th members phased in over levels 6 to 8 and 11 to 13) is expected to score typicalScores ([level, score] points) against it. The skulls are typicalSkulls at that level ([level, skulls] points, linear between and past the ends): the skulls the typical quest of each level showed before the enemy rework, so skulls keep their meaning. Rewards still go by the old scale: a quest's strength is the power the skulls points ([threat, skulls], threat being the log of power) give its skulls, in readable units. A quest's reward base is its number of enemies x (its strength per enemy)^rewardExponent, so it pays for its danger but a crowd of weak enemies pays a little more than a few strong ones of the same strength. The usual gold is the base x goldPerReward, then x the board's pay roll; its renown is the base x renownPerReward, then x (1 + renownPayFactor x (1 - pay roll)). parWinRate is kept for the balance tools.",
     "parWinRate": 0.5,
     "numbersExponent": 1.75,
-    "winCurve": { "a": 0.121, "b": 2.366 },
+    "winCurve": {"a": -0.063, "b": 2.366},
     "rewardExponent": 0.8,
     "goldPerReward": 1,
     "renownPerReward": 0.25,
     "renownPayFactor": 1,
-    "skulls": [[11.647,0.5],[14.238,2.5],[15.727,5],[16.88,7.5],[17.492,10]]
+    "skulls": [[11.647, 0.5], [14.238, 2.5], [15.727, 5], [16.88, 7.5], [17.492, 10]],
+    "typicalScores": [[1, 0.99], [5, 0.7], [10, 0.6], [20, 0.5]],
+    "typicalSkulls": [[1, 0.71], [2, 1.54], [5, 2.5], [10, 5.05], [15, 7.52], [20, 10.02], [25, 11.66], [30, 12.97]],
+    "skillFactors": {
+      "guardian": [[1, 1.57], [4, 1.57], [8, 1.63], [12, 1.58], [16, 1.86], [20, 1.91], [25, 2.26]],
+      "caster": [[1, 0.95], [4, 1.16], [8, 1.28], [12, 1.26], [16, 1.26], [20, 1.28], [25, 1.4]],
+      "archer": [[1, 1.08], [4, 1.26], [8, 1.39], [12, 1.29], [16, 1.37], [20, 1.32], [25, 1.32]],
+      "cleric": [[1, 0.98], [4, 0.96], [8, 1.05], [12, 0.9], [16, 1.01], [20, 0.97], [25, 0.92]],
+      "bruiser": [[1, 1.47], [4, 1.44], [8, 1.63], [12, 1.55], [16, 1.63], [20, 1.67], [25, 1.6]]
+    }
   },
   "food": {
     "_comment": "Food for every member the party feeds (the main character, slaves, and contract members), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality, or lodging.slaveExpectedQuality for slaves) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",

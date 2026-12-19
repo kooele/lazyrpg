@@ -1,7 +1,8 @@
 import { GUILD } from '../src/data/guild';
+import { ENEMIES } from '../src/data/enemies';
 import { describe, expect, it } from 'vitest';
 import { buildCharacter, BUILDS } from '../src/game/reference';
-import { expectedEnemy, fighterValue, partyFighters, partyStrength, powerRatio, questStrength, referenceGearMultiplier, referenceParty, strengthAt } from '../src/game/power';
+import { duelLevel, enemyFighter, fighterValue, questFighters, worth, partyFighters, partyStrength, powerRatio, questSkulls, questStrength, referenceGearMultiplier, referenceParty, rulerParty, skullsAtLevel, strengthAt, typicalLevel, typicalScore, winChance } from '../src/game/power';
 import { talentScore } from '../src/game/talent';
 
 const party = (level: number, quality = 'crude', talent: Parameters<typeof buildCharacter>[2] = 'profile', size = 4) =>
@@ -42,16 +43,43 @@ describe('strength model', () => {
     expect(powerRatio([...one, ...one], one)).toBeCloseTo(2 ** GUILD.strength.numbersExponent, 1);
   });
 
-  it('bigger and higher-level quests are stronger', () => {
-    expect(questStrength({ stage: 8, count: 6 })).toBeGreaterThan(questStrength({ stage: 8, count: 4 }));
-    expect(questStrength({ stage: 10, count: 4 })).toBeGreaterThan(questStrength({ stage: 8, count: 4 }));
+  it('bigger groups and stronger types make stronger quests', () => {
+    expect(questStrength({ mix: { bandit: 6 } })).toBeGreaterThan(questStrength({ mix: { bandit: 4 } }));
+    expect(questStrength({ mix: { mercenary: 4 } })).toBeGreaterThan(questStrength({ mix: { bandit: 4 } }));
+    expect(questSkulls({ mix: { bandit: 4, bandit_chief: 1 } })).toBeGreaterThan(questSkulls({ mix: { bandit: 4 } }));
+  });
+
+  it("skulls: a group's skulls are those of the typical quest of the level it is typical for", () => {
+    for (const mix of [{ giant_rat: 3 }, { bandit: 4 }, { orc: 5, orc_warchief: 1 }] as Record<string, number>[]) {
+      const g = questFighters({ mix });
+      const L = typicalLevel(g);
+      expect(winChance(powerRatio(rulerParty(L), g))).toBeCloseTo(typicalScore(L), 3);
+      expect(questSkulls({ mix })).toBeCloseTo(skullsAtLevel(L), 6);
+    }
+    // The typical quest at level 1 is about 0.7 skulls, at level 10 about 5, at level 20 about 10.
+    expect(skullsAtLevel(1)).toBeCloseTo(0.71, 2);
+    expect(skullsAtLevel(10)).toBeCloseTo(5.05, 2);
+    expect(skullsAtLevel(20)).toBeCloseTo(10.02, 2);
   });
 
   it('a giant rat is weaker than any level-1 Adventurer: enemies come in numbers, not as giants', () => {
-    const rat = expectedEnemy('rat', 1)[0];
+    const rat = enemyFighter('giant_rat');
     for (const a of referenceParty(1)) {
       expect(rat.stats.health).toBeLessThan(a.stats.health);
       expect(fighterValue(rat, a.stats.defense)).toBeLessThan(fighterValue(a, rat.stats.defense));
     }
+  });
+
+  it('the roster is roleplaying: two wolves beat an untrained fighter, a soldier is level 8, a knight far above a bandit chief', () => {
+    const one = (type: string) => [enemyFighter(type)];
+    // Duel levels: a wolf is a match for a level-2 adventurer, a mercenary (a trained soldier) for a level-8 one.
+    expect(Math.round(duelLevel(one('grey_wolf')))).toBe(2);
+    expect(Math.abs(duelLevel(one('mercenary')) - 8)).toBeLessThan(1);
+    expect(duelLevel(one('knight'))).toBeGreaterThan(duelLevel(one('bandit_chief')) + 5);
+    expect(duelLevel(one('bandit_chief'))).toBeGreaterThan(duelLevel(one('bandit')));
+    // Worth in mercenaries: a wolf over 0.3, and two wolves are more than one untrained fighter (a thug).
+    expect(ENEMIES.grey_wolf.worth).toBeGreaterThan(0.3);
+    expect(powerRatio([{ ...enemyFighter('grey_wolf'), weight: 2 }], one('thug'))).toBeGreaterThan(1);
+    for (const id of ['young_dragon', 'adult_dragon', 'ancient_dragon']) expect(worth(enemyFighter(id), enemyFighter('mercenary'))).toBeGreaterThan(worth(enemyFighter('knight'), enemyFighter('mercenary')));
   });
 });

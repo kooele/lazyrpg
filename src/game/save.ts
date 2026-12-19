@@ -1,7 +1,7 @@
 // Save / load. Saves are pretty-printed JSON so players can read (and edit!) them.
 import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
-import { ENEMIES, LOOT } from '../data/enemies';
+import { ENEMIES, ENEMY_GROUPS, LOOT } from '../data/enemies';
 import {
   ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
   type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
@@ -9,7 +9,7 @@ import {
 import gameVersion from '../../version.json';
 import { bodyStats, makeRng, tidyTreeSkills } from './character';
 import { CITY_NODE, edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
-import { PLACES } from './board';
+import { PLACES, pickEncounter } from './board';
 import { tidyLineup } from './city';
 import { rollSponsors } from './sponsors';
 
@@ -336,6 +336,34 @@ function validateTravel(raw: unknown, party: Character[]): Travel {
   };
 }
 
+/**
+ * A saved quest's enemies: its group and mix, and the foes and count that follow from them. A quest from before the
+ * enemy rework (no mix, or types or a group no longer known) gets a group found at its place, at its rank's middle
+ * skulls, picked the same way every time it loads.
+ */
+function questEnemies(o: Record<string, unknown>, path: string): Pick<Quest, 'group' | 'mix' | 'foes' | 'count'> {
+  const raw = o.mix;
+  const mix = typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+    ? Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([t, n]) => ENEMIES[t] && Number.isInteger(n) && (n as number) > 0) as [string, number][])
+    : {};
+  const known = Object.keys(mix).length > 0 && typeof o.group === 'string' && !!ENEMY_GROUPS[o.group];
+  let group = known ? (o.group as string) : '';
+  let m = mix;
+  if (!known) {
+    const rank = oneOf(o.rank, RANKS, `${path}.rank`);
+    const [lo, hi] = GUILD.quests[rank].skulls;
+    const type = oneOf(o.type, QUEST_TYPES, `${path}.type`);
+    const place = typeof o.place === 'string' && isRegionNode(o.place) ? o.place : undefined;
+    let seed = 0;
+    for (const ch of String(o.id ?? path)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const rng = makeRng(seed);
+    const e = pickEncounter((lo + hi) / 2, GUILD.quests[rank].days, type, rng, place && PLACES.some((p) => p.id === place) ? place : undefined);
+    group = e.group;
+    m = e.mix;
+  }
+  return { group, mix: m, foes: Object.keys(m), count: Object.values(m).reduce((a, b) => a + b, 0) };
+}
+
 function validateQuest(raw: unknown, path: string): Quest {
   const o = obj(raw, path);
   return {
@@ -352,10 +380,7 @@ function validateQuest(raw: unknown, path: string): Quest {
     description: typeof o.description === 'string' ? o.description : '',
     type: oneOf(o.type, QUEST_TYPES, `${path}.type`),
     ...(o.promotion === true ? { promotion: true } : {}),
-    // Group size in threat points.
-    count: num(o.count, `${path}.count`, 0.5, 100),
-    // Enemy types that no longer exist are dropped; the battle picks new ones if none are left.
-    ...(Array.isArray(o.foes) && o.foes.some((f) => typeof f === 'string' && ENEMIES[f]) ? { foes: o.foes.filter((f): f is string => typeof f === 'string' && !!ENEMIES[f]) } : {}),
+    ...questEnemies(o, path),
     // A resource no longer listed falls back to the first one (see resourceOf).
     ...(typeof o.resource === 'string' && GUILD.questTypes.collect.resources[o.resource] ? { resource: o.resource } : {}),
     // A Bounty Hunt's wanted target.

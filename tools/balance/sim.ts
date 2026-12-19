@@ -1,7 +1,7 @@
 // Headless battles for balance work: an AI-played party against a quest's enemies, on random maps, seeded.
 import type { Character, QualityId, QuestType, Talent } from '../../src/data/types';
 import { runAiTurn } from '../../src/game/ai';
-import { BATTLE_RULES, Battle, deploymentTiles, generateEnemies, makeUnit } from '../../src/game/battle';
+import { BATTLE_RULES, Battle, deploymentTiles, generateMix, makeUnit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
 import { generateMap } from '../../src/game/grid';
 import { randomAdventurer } from '../../src/game/people';
@@ -29,11 +29,8 @@ export interface PartySpec {
 }
 
 export interface QuestSpec {
-  stage: number;
-  /** Threat points (the quest's group size). */
-  count: number;
-  /** Enemy types to draw from (all fitting types if missing). */
-  foes?: string[];
+  /** The enemies: how many of each type (a group's mix, as a quest has it). */
+  mix: Record<string, number>;
   /** A quest type: fought on its own map and setup with the objective autopilot (questsim.ts). Missing: the old edge-to-edge fight. */
   type?: QuestType;
 }
@@ -96,7 +93,7 @@ export function runBattle(party: PartySpec, quest: QuestSpec, seed: number): Run
   const rng = makeRng(seed);
   const map = generateMap(rng);
   const members = buildParty(party, rng);
-  const generated = generateEnemies(quest.stage, rng, quest.count, quest.foes);
+  const generated = generateMix(quest.mix, rng);
   const pSpots = deploymentTiles(map, 'player', members.length);
   const eSpots = deploymentTiles(map, 'enemy', generated.length);
   const foes = generated.slice(0, eSpots.length);

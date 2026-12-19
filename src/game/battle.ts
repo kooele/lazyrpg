@@ -5,7 +5,7 @@ import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type ZoneDef, type ZoneElement } from '../data/types';
 import { allSkills, deriveStats, modelFor, newId, rankedSkill, type Rng } from './character';
 import { combatPenalty } from './condition';
-import { combinePenPct, enemyGearQuality, gear, weaponOf } from './gear';
+import { combinePenPct, gear, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
   DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, reachableTiles, tilesBetween, withinRange,
@@ -499,10 +499,10 @@ export class Battle {
 
   /**
    * Mana `u` pays for something that costs `base` (a skill, a toggle's upkeep, an on-hit effect): Mana Burn adds its
-   * share, rounded up.
+   * share, rounded up. Enemies pay none: they have no Mana (a human foe's spells are part of its fixed strength).
    */
   manaCost(u: Unit, base: number): number {
-    if (!base) return base;
+    if (!base || u.character.enemyType) return 0;
     const pct = this.passives(u).reduce((a, sk) => a + (sk.manaCostPct ?? 0), 0);
     return pct ? Math.ceil(base * (1 + pct) - EPS) : base;
   }
@@ -3210,21 +3210,6 @@ export class Battle {
 
 // ---- encounter setup ------------------------------------------------------------------
 
-/** The enemy types that fight at `stage`, each at its level for that stage. */
-export function enemyTypesForStage(stage: number): { type: string; level: number }[] {
-  const defs = Object.values(ENEMIES);
-  let fit = defs.filter((d) => d.levels[0] <= stage && stage <= d.levels[1]);
-  if (fit.length === 0) {
-    const top = Math.max(...defs.map((d) => d.levels[1]));
-    const bottom = Math.min(...defs.map((d) => d.levels[0]));
-    // Past every range: the toughest types at their top level. In a gap: the next types up.
-    fit = stage > top ? defs.filter((d) => d.levels[1] === top)
-      : stage < bottom ? defs.filter((d) => d.levels[0] === bottom)
-        : defs.filter((d) => d.levels[0] === Math.min(...defs.filter((x) => x.levels[0] > stage).map((x) => x.levels[0])));
-  }
-  return fit.map((d) => ({ type: d.id, level: Math.max(d.levels[0], Math.min(d.levels[1], stage)) }));
-}
-
 /** A loadout by weight, from one roll `x` in [0, 1): each takes its weight's share of the range, in order. */
 export function pickLoadout<T extends { weight: number }>(loadouts: readonly T[], x: number): T {
   const total = loadouts.reduce((t, l) => t + l.weight, 0);
@@ -3236,7 +3221,10 @@ export function pickLoadout<T extends { weight: number }>(loadouts: readonly T[]
   return loadouts[loadouts.length - 1];
 }
 
-/** Build one enemy of a type at a level. Humanoid types pick a loadout (gear, name and extra skills). */
+/**
+ * Build one enemy of a type, shown at `level` (its type's level: what one adventurer duels it at). Humanoid types pick
+ * a loadout (gear, name and extra skills). Its stats are its type's, whatever the level.
+ */
 export function makeEnemy(type: string, level: number, rng: Rng): Character {
   const def = ENEMIES[type];
   const loadout = def.loadouts.length ? pickLoadout(def.loadouts, rng()) : undefined;
@@ -3248,8 +3236,8 @@ export function makeEnemy(type: string, level: number, rng: Rng): Character {
     xp: 0,
     enemyType: type,
     ...(loadout ? {
-      weapon: gear(loadout.weapon, enemyGearQuality(def.gearQuality, level, rng)),
-      armor: loadout.armor ? gear(loadout.armor, enemyGearQuality(def.gearQuality, level, rng)) : null,
+      weapon: gear(loadout.weapon, def.gearQuality),
+      armor: loadout.armor ? gear(loadout.armor, def.gearQuality) : null,
     } : {}),
     skillIds: loadout ? [...loadout.skills] : [],
     appearance: { color: ENEMY_COLOR, model: modelFor(id, def.art.models) },
@@ -3257,33 +3245,14 @@ export function makeEnemy(type: string, level: number, rng: Rng): Character {
 }
 
 /**
- * The foes of an encounter at `stage`: one main type whose level range fits, plus the other fitting types
- * that fight the same way (so wolves come with wolves and beasts, bandits with other humans). Main type first.
+ * The enemies of a quest: each type in its mix, as many as it sends, in the mix's order (the group's leader first),
+ * at most `cap`.
  */
-export function pickFoes(stage: number, rng: Rng): string[] {
-  const fit = enemyTypesForStage(stage).map((t) => t.type);
-  const main = fit[Math.floor(rng() * fit.length)];
-  return [main, ...fit.filter((t) => t !== main && ENEMIES[t].ai === ENEMIES[main].ai)];
-}
-
-/**
- * An encounter for `stage`: random picks from the foes (see pickFoes) until `budget` threat is spent
- * (see encounterBudget: it comes from the quest, never the party). Weak types come in bigger packs.
- * Past the last level range, the budget keeps growing by 25% per stage. At most `cap` enemies.
- */
-export function generateEnemies(stage: number, rng: Rng, budget: number, foes?: string[], cap = ENCOUNTER.maxEnemies): Character[] {
-  const fitting = enemyTypesForStage(stage);
-  const want = foes?.length ? foes : pickFoes(stage, rng);
-  const themed = fitting.filter((t) => want.includes(t.type));
-  const options = themed.length ? themed : fitting;
-  const top = Math.max(...Object.values(ENEMIES).map((d) => d.levels[1]));
-  const total = budget * (1 + Math.max(0, stage - top) * 0.25);
+export function generateMix(mix: Record<string, number>, rng: Rng, cap = ENCOUNTER.maxEnemies): Character[] {
   const out: Character[] = [];
-  let spent = 0;
-  while (spent < total - 1e-9 && out.length < cap) {
-    const pick = options[Math.floor(rng() * options.length)];
-    out.push(makeEnemy(pick.type, pick.level, rng));
-    spent += ENEMIES[pick.type].threat;
+  for (const [type, n] of Object.entries(mix)) {
+    if (!ENEMIES[type]) continue;
+    for (let i = 0; i < n && out.length < cap; i++) out.push(makeEnemy(type, ENEMIES[type].level, rng));
   }
   return out;
 }

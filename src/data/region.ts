@@ -37,8 +37,6 @@ export interface RegionNode {
   habitat?: Habitat;
   /** A quest site inside Arch City: a 0-day quest (no journey, so no travel bonus). */
   inCity?: boolean;
-  /** Only quests whose main foe is one of these enemy types (enemies.json ids) are posted here (missing: any). */
-  foes?: readonly string[];
   /** Only quests of these types are posted here (missing: any). */
   types?: readonly QuestType[];
 }
@@ -81,11 +79,11 @@ const PLACES: RegionNode[] = [
   // Quest sites in the city: no journey (0 days). Low-level bandits in the slums; rats and slimes in the sewers.
   {
     ...S('slums', 'the Arch City Slums', 850, 398, 'city', 'Shanties outside the outer wall, where bandits hide among the poor.', 'left'),
-    mapName: 'Slums', inCity: true, foes: ['bandit'], types: ['subjugation', 'explore', 'assault'],
+    mapName: 'Slums', inCity: true, types: ['subjugation', 'explore', 'assault'],
   },
   {
     ...S('sewers', 'the Arch City Sewers', 936, 372, 'city', 'The tunnels under the streets, full of rats and worse.', 'right'),
-    mapName: 'Sewers', inCity: true, foes: ['rat', 'slime'], types: ['subjugation', 'explore', 'assault'],
+    mapName: 'Sewers', inCity: true, types: ['subjugation', 'explore', 'assault'],
   },
   // On the roads.
   S('millbrook', 'Millbrook', 790, 358, 'farmland', 'Watermills and granaries on the Assembly Road, a morning from the gate.', 'left'),

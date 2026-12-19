@@ -1,7 +1,7 @@
-// Replay one balance battle with a turn-by-turn log: BALANCE_ARGS = {"party":{...},"quest":{...},"seed":n}.
+// Replay one balance battle with a turn-by-turn log: BALANCE_ARGS = {"party":{...},"quest":{"mix":{"bandit":4}},"seed":n}.
 import { test } from 'vitest';
 import { runAiTurn } from '../../src/game/ai';
-import { Battle, deploymentTiles, generateEnemies, makeUnit, type BattleEvent, type Unit } from '../../src/game/battle';
+import { Battle, deploymentTiles, generateMix, makeUnit, type BattleEvent, type Unit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
 import { generateMap } from '../../src/game/grid';
 import { buildParty } from './sim';
@@ -12,7 +12,7 @@ test('replay', () => {
   const rng = makeRng(a.seed ?? 7);
   const map = generateMap(rng);
   const members = buildParty(a.party);
-  const enemies = generateEnemies(a.quest.stage, rng, a.quest.count, a.quest.foes);
+  const enemies = generateMix(a.quest.mix, rng);
   const p = deploymentTiles(map, 'player', members.length);
   const e = deploymentTiles(map, 'enemy', enemies.length);
   const units = [...members.map((c, i) => makeUnit(c, 'player', p[i])), ...enemies.slice(0, e.length).map((c, i) => makeUnit(c, 'enemy', e[i]))];

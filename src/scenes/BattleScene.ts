@@ -6,7 +6,7 @@ import type { ApCost, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
-  AP_PER_TURN, Battle, UNDO_LIMIT, moveText, stepCost, UNDO_REVEAL_TILES, deploymentTiles, generateEnemies, makeUnit, penLine, penText, statEffectPct, statText,
+  AP_PER_TURN, Battle, UNDO_LIMIT, moveText, stepCost, UNDO_REVEAL_TILES, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
 } from '../game/battle';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
@@ -14,9 +14,8 @@ import { SIDES, TERRAIN, generateArenaMap, generateMap, key, type Point } from '
 import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
 import { GUILD, type ResourceLook } from '../data/guild';
 import { lineupMembers, resolveQuest } from '../game/city';
-import { rankForStage, usualCount } from '../game/board';
 import { applyFoeTraits, collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type Objective, type Pickups } from '../game/objective';
-import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
+import { demoMix, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import { resolveShowmatch, rivalOf, showmatchFighters } from '../game/showmatch';
 import {
@@ -243,12 +242,9 @@ export class BattleScene extends Phaser.Scene {
     FEET_Y = Math.round(14 * K);
     HP_Y = Math.round(18 * K);
     const party = d ? d.party : lineupMembers(requireState());
-    // Encounter size comes from the quest (its rolled group size), never from the party. Quick Battle uses the usual
-    // group of the rank its stage falls in: 1x on its Enemies slider is half of it (see demoEncounter).
-    const quick = d ? demoEncounter(d, usualCount(rankForStage(stage)), ENCOUNTER.maxEnemies) : null;
-    const generated = d
-      ? generateEnemies(stage, rng, quick!.budget, undefined, quick!.cap)
-      : generateEnemies(stage, rng, quest!.count, quest!.foes);
+    // The enemies come from the quest (its group's mix), never from the party. Quick Battle: a group typical for the
+    // party's level, scaled by its Enemies slider (see demoMix).
+    const generated = generateMix(d ? demoMix(d, rng, ENCOUNTER.maxEnemies) : quest!.mix, rng);
     // A quest's objective sets the battle up (Subjugation: the enemy camped in the middle, idle until alerted); Quick
     // Battle is the original fight, both sides from their edges.
     this.quest = quest ?? null;

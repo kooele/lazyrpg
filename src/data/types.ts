@@ -560,51 +560,43 @@ export type MonsterKind = 'rat' | 'slime' | 'wolf' | 'spider' | 'bear' | 'troll'
 export type EnemyAi = 'beast' | 'tribal' | 'human' | 'evil';
 export const ENEMY_AIS: readonly EnemyAi[] = ['beast', 'tribal', 'human', 'evil'];
 
-/** An enemy type from enemies.json. */
+/** An enemy type from enemies.json: fixed stats, no levels and no growth. */
 export interface EnemyDef {
   id: string;
   name: string;
-  /** Lowest and highest level this type ever appears at. */
-  levels: [number, number];
-  /** Share of the encounter budget one unit uses. */
-  threat: number;
+  /** Its kind of creature (enemies.json categories): wildlife, monster, tribe, undead, fiend, construct or human. */
+  category: string;
+  /**
+   * The level of adventurer who is its even match one on one (humans: the level they're written as): shown on it, and
+   * a prisoner's level.
+   */
+  level: number;
+  /** Design (tools/balance/bestiary.sim.ts): how many of the unit type (enemies.json unit) it's worth in a fight. */
+  worth?: number;
+  /** Design: the shape of its stats, before they're scaled to its worth. */
+  shape?: Partial<Stats>;
+  /** Humans: the adventurer it's written as (talent C): its stats are that adventurer's, its loadout its gear and skills. */
+  adventurer?: { build: string; weapon: string; armor: string | null; quality: QualityId };
+  /** A word on its size or kind ("40 kg", "a trained soldier for hire"). */
+  size?: string;
   /**
    * How much its value counts in the strength model (src/game/power.ts), for what its stats don't show (skills,
-   * speed, how it fights). Fitted by the balance simulations (tools/balance). 1 = its stats alone.
+   * speed, how it fights): measured in battle, times powerEstimate. 1 = its stats alone.
    */
   power: number;
-  /**
-   * Its usual group on a quest, in threat points (4 = 8 rats or 3 bandits). A quest's group is 75% to 133% of it,
-   * whatever its skulls (see board.ts makeQuest).
-   */
-  group: number;
-  /**
-   * Its usual group grows by this a level above its lowest (1.1 = 10% more enemies a level; see usualGroup), so it
-   * keeps up through numbers rather than stats. Missing = 1.
-   */
-  groupGrowth: number;
+  /** The part of power that is an estimate, for abilities not built yet (missing = 1). */
+  powerEstimate?: number;
   /** How it fights. */
   ai: EnemyAi;
-  /** Name of quests where this type is the main foe ("Wolf Pack"). */
-  questTitle: string;
   /** Monsters: public/art/monsters/<type id>.svg, drawn as `kind` in `color` (tools/generate-art.mjs).
    *  Humans: body models to pick from (default: the adventurer models). */
   art: { kind: MonsterKind; color?: string; models?: UnitModel[] };
-  /** Stats at the lowest level. */
   stats: Stats;
-  growthPerLevel: Partial<Stats>;
-  /**
-   * Compound growth: the stat is multiplied by this for every level above the lowest (1.1 = +10% a level), after
-   * growthPerLevel is added. Attack grows this way (balance tuning, tools/balance), to keep up with an adventurer's
-   * Health stretched by a Defense that grows every level. Missing = 1.
-   */
-  growthFactor: Partial<Stats>;
-  /** First skill = basic attack (for human types with a weapon, the weapon's basic attack comes first). */
+  /** First skill = basic attack (for types with a weapon, the weapon's basic attack comes first). */
   skills: string[];
-  skillsByLevel: Record<number, string[]>;
   /** Humanoid types: the gear they can turn up with (one is picked per enemy). Empty = fights with its body. */
   loadouts: EnemyLoadout[];
-  /** Quality of their gear: 'crude' (with a commonPerLevel chance of Common) or an enemy-only tier (Goblin-Made). */
+  /** Quality of their gear (for show and what they drop; enemies' stats are their type's alone). */
   gearQuality: QualityId;
   /** 'basic' = only the weapon's basic attack; 'all' = every weapon skill. */
   weaponSkillUse: 'basic' | 'all';
@@ -615,6 +607,27 @@ export interface EnemyDef {
    * pay only as prisoners). "{weapon}" in a name is its weapon's name.
    */
   drops?: { material?: string; trophy?: string; crystal?: string };
+  /** Its abilities as designed: built ones name a skill; the rest are skills to make or mechanics the engine needs. */
+  abilities: EnemyAbility[];
+}
+
+/** One of an enemy type's abilities as designed (enemies.json abilities). */
+export interface EnemyAbility {
+  name: string;
+  does: string;
+  /** A skills.json id it fights with. */
+  skill?: string;
+  /** A skill still to make, on existing mechanics. */
+  new?: boolean;
+  /** Something the engine doesn't do yet. */
+  mechanic?: string;
+}
+
+/** An encounter group (enemies.json groups): its members, each from its smallest to its largest count. */
+export interface EnemyGroup {
+  id: string;
+  name: string;
+  members: { type: string; min: number; max: number }[];
 }
 
 /** One way a humanoid enemy type can be equipped. */
@@ -815,7 +828,7 @@ export interface Quest {
   type: QuestType;
   title: string;
   rank: Rank;
-  /** Enemy strength (the battle stage: enemy types and levels). */
+  /** The party level its enemies are a typical quest for (for sorting and show). */
   stage: number;
   reward: number;
   renown: number;
@@ -828,10 +841,14 @@ export interface Quest {
   description: string;
   /** A promotion quest: completing it raises the party to the quest's rank. */
   promotion?: boolean;
-  /** Enemy types it sends against the party (enemies.json ids, main foe first). Missing = picked when the battle starts. */
+  /** Enemy types it sends against the party (enemies.json ids, its group's leader first): the types in `mix`. */
   foes?: string[];
-  /** Size of the enemy group in threat points (enemies.json threat per unit), rolled from its rank's count range. */
+  /** How many enemies it sends (the sum of `mix`). */
   count: number;
+  /** Its encounter group (enemies.json groups id). */
+  group: string;
+  /** The enemies it sends: how many of each type (the group's mix, scaled for its quest type). */
+  mix: Record<string, number>;
   /** Collect Resources: the resource it asks for (questTypes.collect.resources in guild.json). */
   resource?: string;
   /** Bounty Hunt: the wanted foe's name (one of its enemies, the main foe's type, made tougher in battle). */

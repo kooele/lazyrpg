@@ -7,7 +7,7 @@ import type { Character } from '../src/data/types';
 import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate, type Unit } from '../src/game/battle';
 import { createCharacter, deriveStats, makeRng, sanitizeLoadout, skillBarLayout } from '../src/game/character';
 import { newCampaign } from '../src/game/city';
-import { armorName, enemyGearQuality, gear, gearName, gearOdds, rollGearQuality, weaponName } from '../src/game/gear';
+import { armorName, gear, gearName, gearOdds, rollGearQuality, weaponName } from '../src/game/gear';
 import { ADVENTURER_GEAR } from '../src/data/content';
 import type { BattleMap, Terrain } from '../src/game/grid';
 import { randomAdventurer } from '../src/game/people';
@@ -87,9 +87,9 @@ describe('stats from gear', () => {
   });
 
   it("monsters have no gear and none of gear's penalties", () => {
-    const wolf = makeEnemy('wolf', ENEMIES.wolf.levels[0], makeRng(1));
+    const wolf = makeEnemy('grey_wolf', ENEMIES.grey_wolf.level, makeRng(1));
     expect(wolf.weapon).toBeUndefined();
-    expect(deriveStats(wolf).pAtk).toBe(ENEMIES.wolf.stats.pAtk);
+    expect(deriveStats(wolf).pAtk).toBe(ENEMIES.grey_wolf.stats.pAtk);
     expect(weaponName(wolf)).toBe('');
   });
 });
@@ -330,8 +330,9 @@ describe('weapon skills', () => {
     expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5);
   });
 
-  it('Bandit Cutthroats carry Swap to Hand Bow, and the AI readies it only when the shot beats the dagger (a tie stays in melee)', () => {
-    expect(ENEMIES.bandit.loadouts.find((l) => l.name === 'Bandit Cutthroat')).toMatchObject({ weapon: 'dagger', skills: ['swap_crossbow'] });
+  it('Corsairs carry Swap to Hand Bow, and the AI readies it only when the shot beats the dagger (a tie stays in melee)', () => {
+    expect(ENEMIES.corsair.loadouts[0].weapon).toBe('dagger');
+    expect(ENEMIES.corsair.loadouts[0].skills).toContain('swap_crossbow');
     const map = openMap(12, 7);
     for (let y = 0; y < 7; y++) map.tiles[y][6] = 'water'; // the foe is across a river: shoot it or nothing
     const c = makeUnit(kit('dagger'), 'enemy', { x: 9, y: 3 });
@@ -381,7 +382,7 @@ describe('who gets what gear', () => {
     for (const o of state.market.slaves) expect([o.character.weapon, o.character.armor]).toEqual([null, null]);
   });
 
-  it('gear rolls once per piece and takes the best tier it makes: adventurers 10% / 4% / 1.6% a level, enemies half', () => {
+  it("gear rolls once per piece and takes the best tier it makes: adventurers 10% / 4% / 1.6% a level; an enemy type's gear is its own", () => {
     const adv = ADVENTURER_GEAR.chancePerLevel;
     // Level 10: Masterwork below 16%, Fine below 40%, Common below 100%.
     expect(rollGearQuality(adv, 10, 0.1)).toBe('masterwork');
@@ -389,13 +390,9 @@ describe('who gets what gear', () => {
     expect(rollGearQuality(adv, 10, 0.8)).toBe('common');
     expect(rollGearQuality(adv, 5, 0.6)).toBe('crude'); // 50% at least Common at level 5
     expect(gearOdds(adv, 10)).toEqual({ crude: 0, common: 0.6, fine: expect.closeTo(0.24, 5), masterwork: expect.closeTo(0.16, 5) });
-    // Human enemies: half the chances (level 10: 8% / 20% / 50%).
-    expect(enemyGearQuality('crude', 10, () => 0.07)).toBe('masterwork');
-    expect(enemyGearQuality('crude', 10, () => 0.15)).toBe('fine');
-    expect(enemyGearQuality('crude', 10, () => 0.45)).toBe('common');
-    expect(enemyGearQuality('crude', 10, () => 0.55)).toBe('crude');
-    const always = () => 0;
-    expect(enemyGearQuality('goblin', 30, always)).toBe('goblin');
+    // Enemies: each type's own quality, fixed (a bandit's Crude, a knight's Fine, a goblin's Goblin-Made).
+    for (let seed = 0; seed < 5; seed++) expect(makeEnemy('bandit', 3, makeRng(seed)).weapon?.quality).toBe('crude');
+    expect(makeEnemy('knight', 16, makeRng(1)).weapon?.quality).toBe('fine');
     expect(makeEnemy('goblin', 5, makeRng(1)).weapon?.quality).toBe('goblin');
     expect(makeEnemy('orc', 9, makeRng(1)).weapon?.quality).toBe('orc');
     expect(makeEnemy('skeleton', 8, makeRng(1)).weapon?.quality).toBe('rusted');

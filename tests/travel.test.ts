@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CITY_NODE, DAWN, DUSK, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeHours, hoursFromCity, regionNode, siteFromTitle, tripDays } from '../src/data/region';
 import type { GameState } from '../src/data/types';
 import { PLACES, makeQuest } from '../src/game/board';
+import { LOCATION_GROUPS } from '../src/data/enemies';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -37,7 +38,7 @@ describe('the regional map', () => {
     }
   });
 
-  it('the slums and the sewers are 0-day quests in the city, for D rank: bandits, and rats and slimes', () => {
+  it('the slums and the sewers are 0-day quests in the city, for D rank, with their own groups', () => {
     expect(tripDays('slums')).toBe(0);
     expect(tripDays('sewers')).toBe(0);
     const seen = new Set<string>();
@@ -47,7 +48,7 @@ describe('the regional map', () => {
       seen.add(q.place!);
       expect(q.type).not.toBe('collect');
       expect(q.type).not.toBe('defense');
-      expect(q.place === 'slums' ? ['bandit'] : ['rat', 'slime']).toContain(q.foes![0]);
+      expect(Object.keys(LOCATION_GROUPS[q.place!])).toContain(q.group);
       expect(q.title).toContain(regionNode(q.place!).name);
     }
     expect([...seen].sort()).toEqual(['sewers', 'slums']);

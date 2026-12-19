@@ -11,19 +11,16 @@
 //    one on one. Human types are adventurers too and fight with their build's skills, so they take their own factor.
 //  - A group's power is the sum of its members' worth: (sum of value^(2/k))^k. For a group of one kind it is
 //    N^k x value^2, as in power.ts.
-// The win curve keeps power.ts's slope, re-centered (curve.a) so that today's enemies keep today's skulls: calibrate()
-// fits it on enemies.json's usual groups. A group's skulls come from the level it is a typical quest for (the level at
-// which the reference party's expected score against it is the typical score for that level, skulls.sim.ts target:
-// 99% at level 1, 70% at 5, 60% at 10, 50% at 20): the skulls today's game shows on the typical quest of that level
-// (skullsAtLevel). That is half the level from 5 to 20 (the current skull points were placed so), a little more below
-// and less above, so a number of skulls means the same difficulty as today, for enemies of any shape.
+// The plan has been carried out: the game's model (src/game/power.ts) is this one, with the win curve, typical scores
+// and typical skulls in guild.json (strength), and the roster lives in src/data/enemies.json. This file and
+// bestiary-battles.sim.ts stay for measuring factors again (PART=factors) and for the plan's roleplay checks, which read
+// the draft roster in docs/plans/enemy-rework.json.
 import { existsSync, readFileSync } from 'node:fs';
-import { ENEMIES, usualGroup } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
 import { STAT_KEYS, type Character, type Stats } from '../../src/data/types';
 import { deriveStats } from '../../src/game/character';
 import { gear } from '../../src/game/gear';
-import { POWER, damagePerTurn, groupDefense, powerRatio, questFighters, questThreat, referenceParty, skullsOfThreat, winChance, type Fighter } from '../../src/game/power';
+import { POWER, damagePerTurn, groupDefense, referenceParty, skullsAtLevel as gameSkullsAtLevel, type Fighter } from '../../src/game/power';
 import { buildCharacter } from '../../src/game/reference';
 
 export const DATA = 'docs/plans/enemy-rework.json';
@@ -75,7 +72,7 @@ export function eliteTypes(R: Roster): Set<string> {
 
 export const K = GUILD.strength.numbersExponent;
 const CURVE_B = GUILD.strength.winCurve.b;
-/** The win curve's intercept for this model (calibrate()). */
+/** The win curve's intercept (strength.winCurve.a). */
 export const curve = { a: GUILD.strength.winCurve.a };
 
 // ---- skill factors (measured in battle) ----------------------------------------------------------------------------
@@ -145,36 +142,8 @@ export function solveLevel(f: (L: number) => number): number {
 /** The level a group is a typical quest for: the reference party's expected score against it is target(level). */
 export const typicalLevel = (g: Fighter[]) => solveLevel((L) => score(ratio(party(L), g)) - target(L));
 
-/** The party levels at which today's typical skulls are measured; skullsAtLevel is linear between them and past the ends. */
-const ANCHOR_LEVELS = [1, 2, 5, 10, 15, 20, 25, 30];
-let anchors: [number, number][] | null = null;
-
-/**
- * Today's skulls of the typical quest of each anchor level: power.ts's own model and strength.skulls, the group of
- * every fitting type (at that stage) its reference party scores target(level) on, as skulls.sim.ts measures them.
- */
-export function todayTypical(): [number, number][] {
-  anchors ??= ANCHOR_LEVELS.map((L) => {
-    const s = (count: number) => winChance(powerRatio(referenceParty(L), questFighters({ stage: L, count }, { smooth: true })));
-    let lo = 0.01, hi = 400;
-    for (let i = 0; i < 60; i++) {
-      const m = Math.sqrt(lo * hi);
-      if (s(m) > target(L)) lo = m;
-      else hi = m;
-    }
-    return [L, skullsOfThreat(questThreat({ stage: L, count: Math.sqrt(lo * hi) }, { smooth: true }))] as [number, number];
-  });
-  return anchors;
-}
-
-/** The skulls of the typical quest of a party level: today's (todayTypical), linear between the anchors and past the ends. */
-export function skullsAtLevel(L: number): number {
-  const pts = todayTypical();
-  let i = 1;
-  while (i < pts.length - 1 && L > pts[i][0]) i++;
-  const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
-  return y0 + ((y1 - y0) * (L - x0)) / (x1 - x0);
-}
+/** The skulls of the typical quest of a party level: the game's (strength.typicalSkulls in guild.json). */
+export const skullsAtLevel = gameSkullsAtLevel;
 
 /** Skulls: today's skulls of the typical quest of the level the group is a typical quest for. */
 export const skullsOf = (g: Fighter[]) => skullsAtLevel(typicalLevel(g));
@@ -187,29 +156,6 @@ export const duelLevel = (foe: Fighter[]) => solveLevel((L) => {
 
 /** How many `unit` fighters `f` is worth: n with n^k x v_unit^2 = v_f^2, each valued against the other's Defense. */
 export const worth = (f: Fighter, unit: Fighter) => (value(f, unit.stats.defense) / value(unit, f.stats.defense)) ** (2 / K);
-
-/**
- * Re-center the win curve so that today's enemies (enemies.json's usual groups at the ends of each type's levels)
- * keep today's skulls on average. Returns the mean absolute difference, in skulls.
- */
-export function calibrate(): number {
-  const cases = Object.entries(ENEMIES).flatMap(([t, d]) => [...new Set(d.levels)].map((L) => {
-    const q = { stage: L, count: usualGroup(t, L), foes: [t] };
-    return { g: questFighters(q), now: skullsOfThreat(questThreat(q)) };
-  }));
-  const err = (a: number) => {
-    curve.a = a;
-    return cases.reduce((t, c) => t + (skullsOf(c.g) - c.now) ** 2, 0);
-  };
-  let lo = -3, hi = 4;
-  for (let i = 0; i < 40; i++) {
-    const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
-    if (err(m1) < err(m2)) hi = m2;
-    else lo = m1;
-  }
-  curve.a = (lo + hi) / 2;
-  return cases.reduce((t, c) => t + Math.abs(skullsOf(c.g) - c.now), 0) / cases.length;
-}
 
 // ---- the roster ----------------------------------------------------------------------------------------------------
 

@@ -27,17 +27,17 @@ import { ROUND_CAP } from './sim';
 // ---- battles -------------------------------------------------------------------------------------------------------
 
 let serial = 0;
-/** Register a test enemy type (level 1, no growth) and return its id. */
+/** Register a test enemy type (level 1) and return its id. */
 function addEnemy(st: Partial<Stats>, ai: string, skills: string[], name = 'test', weapon?: string): string {
   const id = `bb${serial++}`;
   const stats = Object.fromEntries(STAT_KEYS.map((k) => [k, st[k] ?? 0])) as Stats;
   if (!stats.vision) stats.vision = 6;
   (ENEMIES as Record<string, EnemyDef>)[id] = {
-    id, name, levels: [1, 1], threat: 1, power: 1, group: 1, groupGrowth: 1, questTitle: name, ai,
-    art: { kind: 'wolf' }, stats, growthPerLevel: {}, growthFactor: {}, skills: weapon ? [] : skills, skillsByLevel: {},
+    id, name, category: 'monster', level: 1, power: 1, ai: ai as EnemyDef['ai'], abilities: [],
+    art: { kind: 'wolf' }, stats, skills: weapon ? [] : skills,
     loadouts: weapon ? [{ name, weight: 1, weapon, skills }] : [], gearQuality: 'crude', tags: [], drops: { crystal: 'x' },
     weaponSkillUse: weapon ? 'basic' : 'all',
-  } as unknown as EnemyDef;
+  } satisfies EnemyDef;
   return id;
 }
 

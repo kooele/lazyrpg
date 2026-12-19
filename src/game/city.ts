@@ -356,7 +356,7 @@ export function acceptQuest(state: GameState, questId: string): string | null {
 }
 
 /** A quest's XP pool from its danger D in skulls (dangerRating, from 0.5; S rank goes past 10): xp.pool a x D^2 + b x D + c (165 at half a skull, 640 at ten). */
-export function questXpPool(q: Pick<Quest, 'stage' | 'count'>): number {
+export function questXpPool(q: Pick<Quest, 'mix'> & { type?: Quest['type'] }): number {
   const { a, b, c } = GUILD.xp.pool;
   const d = dangerRating(q);
   return Math.round(a * d * d + b * d + c);
@@ -367,7 +367,7 @@ export function questXpPool(q: Pick<Quest, 'stage' | 'count'>): number {
  * of the journey, plus the quest's XP pool (questXpPool) over the square root of their number, times `defeated`
  * (the share of the enemies killed or captured: 1 for a won quest). Same order as `members`.
  */
-export function questXpShares(q: Pick<Quest, 'stage' | 'count'> & { days?: number }, members: Pick<Character, 'level'>[], defeated = 1): number[] {
+export function questXpShares(q: Pick<Quest, 'mix'> & { type?: Quest['type']; days?: number }, members: Pick<Character, 'level'>[], defeated = 1): number[] {
   if (members.length === 0) return [];
   const share = (questXpPool(q) * Math.max(0, Math.min(1, defeated))) / Math.sqrt(members.length);
   const days = Math.max(1, q.days ?? 1);
@@ -547,7 +547,7 @@ export function resolveQuest(
       const target = type === 'bounty' && !!q.target && foe.name === q.target;
       if (target) p.name = q.target!;
       const wanted = target ? LOOT.wanted.levels : rollWanted(rng);
-      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', p.level, wanted), wanted });
+      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', wanted), wanted });
       lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
   }
