@@ -15,6 +15,8 @@ import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button,
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
 import { clock, hourOf, makeCamp, setOut, travellers } from '../game/travel';
+import { packOf, tripSupplies } from '../game/supplies';
+import { suppliesDialog } from '../ui/supplies';
 import { endDayFlow } from '../ui/endDay';
 
 export const CITY_MAP_KEY = 'city-map';
@@ -524,7 +526,7 @@ export class CityScene extends Phaser.Scene {
     const SH = 100;
     const GAP = 8;
     const W = Math.max(440, MAX_PARTY_SIZE * (SW + GAP) - GAP + 48);
-    const H = 270;
+    const H = 320;
     const X = WIDTH / 2 - W / 2;
     const Y = HEIGHT / 2 - H / 2;
     const layer = this.add.container(0, 0).setDepth(1000);
@@ -546,6 +548,19 @@ export class CityScene extends Phaser.Scene {
       layer.add(text(this, x + SW / 2, top + SH - 26, c.name, { fontSize: '11px', color: isInjured(c) ? COLORS.bad : COLORS.text, fixedWidth: SW - 4, align: 'center' }).setOrigin(0.5, 0));
       layer.add(text(this, x + SW / 2, top + SH - 13, `Lv ${c.level}`, { fontSize: '10px', color: COLORS.dim }).setOrigin(0.5, 0));
     }
+    // Supplies for the road: what the pack holds against what the trip needs, and the market.
+    const trip = tripSupplies(requireState(), members);
+    const have = packOf(requireState()).supplies;
+    const short = have < trip.needed;
+    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} in the pack · the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${members.length})${short ? ' · some will go hungry' : ''}`, {
+      fontSize: '12px', color: short ? COLORS.bad : COLORS.dim, wordWrap: { width: W - 200 },
+    }));
+    layer.add(button(this, X + W - 24 - 150, top + SH + 8, 150, 32, 'Buy Supplies', () => {
+      suppliesDialog(this, 'Supplies at the City Gate', members, () => {
+        layer.destroy();
+        this.departDialog(title, members);
+      });
+    }, { fontSize: 13 }));
     layer.add(button(this, WIDTH / 2 - 170, Y + H - 64, 150, 44, 'Set Out', () => {
       layer.destroy();
       const r = setOut(requireState());

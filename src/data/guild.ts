@@ -186,6 +186,15 @@ export interface GuildConfig {
   strength: StrengthConfig;
   food: Record<FoodTier, { name: string; pricePerPerson: number }> & { default: FoodTier; moraleAbovePerStep: number; moraleBelowPerStep: number };
   inns: Record<InnTier, InnConfig>;
+  /** Out on the regional map: supplies, the travel pack, and nights camped or at a settlement's inn (see guild.json travel). */
+  travel: {
+    supplyPrice: number; supplyBulk: number; packBulk: number;
+    /** Morale lost, on top of the road's poor food, by a member who goes a night without supplies. */
+    hungryMorale: number;
+    roadFood: FoodTier;
+    innTier: InnTier;
+    innFood: FoodTier;
+  };
   lodging: {
     /** Food and night quality adventurers expect (slaves: slaveExpectedQuality). */
     expectedQuality: number;
@@ -667,6 +676,16 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     })(),
     food: parseFood(d.food),
     inns: parseInns(d.inns),
+    travel: (() => {
+      const t = obj(d.travel, 'travel');
+      const tier = <T extends string>(v: unknown, p: string, of: readonly T[]): T => (of.includes(v as T) ? (v as T) : fail(p, `must be one of: ${of.join(', ')}`));
+      return {
+        ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'supplyBulk' | 'packBulk' | 'hungryMorale'>>(d.travel, 'travel', ['supplyPrice', 'supplyBulk', 'packBulk', 'hungryMorale']),
+        roadFood: tier(t.roadFood, 'travel.roadFood', FOOD_TIERS),
+        innTier: tier(t.innTier, 'travel.innTier', INN_TIERS),
+        innFood: tier(t.innFood, 'travel.innFood', FOOD_TIERS),
+      };
+    })(),
     lodging: {
       ...numbers<Pick<GuildConfig['lodging'], 'moraleAbovePerStep' | 'moraleBelowPerStep' | 'stablesPerPerson'>>(d.lodging, 'lodging', ['moraleAbovePerStep', 'moraleBelowPerStep', 'stablesPerPerson']),
       expectedQuality: num(obj(d.lodging, 'lodging').expectedQuality, 'lodging.expectedQuality', 0, 3),

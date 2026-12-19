@@ -587,6 +587,8 @@ function validateState(raw: Record<string, unknown>): GameState {
     log: validateNews(raw.log, 'log'),
     ...(raw.hour === undefined ? {} : { hour: num(raw.hour, 'hour', 0, 48) }),
     ...(raw.travel === undefined || raw.travel === null ? {} : { travel: validateTravel(raw.travel, party) }),
+    // The pack holds at most travel.packBulk; supplies past it (a smaller pack in a newer version) are dropped.
+    ...(raw.pack === undefined || raw.pack === null ? {} : { pack: { supplies: Math.min(Math.floor(GUILD.travel.packBulk / GUILD.travel.supplyBulk), int(obj(raw.pack, 'pack').supplies ?? 0, 'pack.supplies', 0, 9999)) } }),
     ...(validateQuestReport(raw.questReport) ? { questReport: validateQuestReport(raw.questReport) } : {}),
     ...(raw.scouting === undefined || raw.scouting === null ? {} : { scouting: validateScouting(raw.scouting) }),
     ...(raw.showmatch === undefined ? {} : { showmatch: validateShowmatch(raw.showmatch) }),

@@ -27,7 +27,7 @@ describe('the regional map', () => {
 
   it('quest sites are 1 to 4 days away, and the quest board uses them', () => {
     const counts = [1, 2, 3, 4, 5].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
-    expect(counts).toEqual([7, 8, 7, 4, 0]);
+    expect(counts).toEqual([7, 5, 9, 5, 0]);
     expect(PLACES.map((p) => p.id).sort()).toEqual(QUEST_SITES.map((n) => n.id).sort());
     const s = start();
     for (const q of s.guild.board) {

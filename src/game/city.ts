@@ -27,6 +27,7 @@ import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
 import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
+import { eatSupplies, packOf } from './supplies';
 
 // ---- a new campaign -----------------------------------------------------------------------------
 
@@ -700,13 +701,28 @@ export function lodgingCost(state: GameState, night: 'road' | 'city' = 'road', a
   return cityBoarders(state, night, away).reduce((s, c) => s + lodgingPrice(lodgingOf(state, c)), 0);
 }
 
-/** A day's food for everyone the party feeds, each at their own quality. */
-export function foodCost(state: GameState): number {
-  return boarders(state).reduce((s, c) => s + GUILD.food[foodOf(state, c)].pricePerPerson, 0);
+/**
+ * A day's food for everyone the party feeds, each at their own quality: those out on the road (`away` on a road night)
+ * eat their supplies, or at an inn (innCost).
+ */
+export function foodCost(state: GameState, night: 'road' | 'city' = 'city', away?: string[]): number {
+  const out = new Set(night === 'road' ? away ?? [] : []);
+  return boarders(state).filter((c) => !out.has(c.id)).reduce((s, c) => s + GUILD.food[foodOf(state, c)].pricePerPerson, 0);
 }
 
-/** Food and lodging for one day and night. */
-export const dailyUpkeep = (state: GameState, night: 'road' | 'city' = 'road', away?: string[]) => lodgingCost(state, night, away) + foodCost(state);
+/** The members out on the road tonight (`away` on a road night), in the party's order. */
+const onTheRoad = (state: GameState, night: 'road' | 'city', away?: string[]) =>
+  night === 'road' && away ? state.party.filter((c) => away.includes(c.id)) : [];
+
+/** A night at a settlement's inn for those on the road: travel.innTier's room and travel.innFood's meals each. */
+export function innCost(state: GameState, away?: string[]): number {
+  const T = GUILD.travel;
+  return onTheRoad(state, 'road', away).length * (GUILD.inns[T.innTier].pricePerPerson + GUILD.food[T.innFood].pricePerPerson);
+}
+
+/** Food and lodging for one day and night (with `inn`, those on the road spend it at a settlement's inn). */
+export const dailyUpkeep = (state: GameState, night: 'road' | 'city' = 'road', away?: string[], inn = false) =>
+  lodgingCost(state, night, away) + foodCost(state, night, away) + (inn ? innCost(state, away) : 0);
 
 /** Members lodging at a residence. */
 export function residents(state: GameState, ring: Ring): Character[] {
@@ -761,9 +777,9 @@ export function sellResidence(state: GameState, ring: Ring): number {
 }
 
 /** End the day in the city: every housed member spends the night where they lodge (see setLodging). Returns the messages. */
-export function endDay(state: GameState, rng: Rng): string[] {
+export function endDay(state: GameState, rng: Rng, opts: { inn?: boolean } = {}): string[] {
   const { night, away } = tonight(state);
-  return advanceDay(state, rng, night, away);
+  return advanceDay(state, rng, night, away, opts);
 }
 
 /**
@@ -901,10 +917,13 @@ export interface NightForecast {
   /** Gold the party has now, and what the day's odd jobs bring in before the bills. */
   gold: number;
   income: number;
-  /** Tonight's food and lodging (nobody pays to lodge on the road). */
+  /** Tonight's food and lodging (nobody pays to lodge on the road), and a settlement's inn for those on the road. */
   upkeep: number;
   food: number;
   lodging: number;
+  inn: number;
+  /** Camped on the road: supplies eaten tonight, and members who go without. */
+  supplies: { eaten: number; hungry: number };
   /** Does the next day start on a payday, and the wages and slave tax due; a payday sponsor's gold comes first. */
   payday: boolean;
   sponsor: number;
@@ -930,14 +949,17 @@ export interface NightForecast {
  * payday's wages and slave tax, then lapsing contracts' final wages, in the order advanceDay charges them.
  * Assumes nobody leaves the party during the day for other reasons.
  */
-export function forecastNight(state: GameState): NightForecast {
+export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): NightForecast {
   const day = state.day + 1;
   const { night, away } = tonight(state);
   const { oddJobs, marketplace } = dayIncome(state);
   const income = oddJobs.gold + marketplace.gold;
-  const food = foodCost(state);
+  const food = foodCost(state, night, away);
   const lodging = lodgingCost(state, night, away);
-  const upkeep = food + lodging;
+  const inn = opts.inn ? innCost(state, away) : 0;
+  const upkeep = food + lodging + inn;
+  const road = onTheRoad(state, night, away);
+  const supplies = { eaten: opts.inn ? 0 : Math.min(road.length, packOf(state).supplies), hungry: opts.inn ? 0 : Math.max(0, road.length - packOf(state).supplies) };
   let gold = state.gold + income;
   const unfed = upkeep > gold;
   gold = unfed ? 0 : gold - upkeep;
@@ -969,7 +991,7 @@ export function forecastNight(state: GameState): NightForecast {
   }
   const total = upkeep + wages + taxes + lapses.reduce((s, l) => s + l.owed, 0);
   return {
-    gold: state.gold, income, upkeep, food, lodging, payday: isPayday(day), sponsor, wages, taxes, lapses, total,
+    gold: state.gold, income, upkeep, food, lodging, inn, supplies, payday: isPayday(day), sponsor, wages, taxes, lapses, total,
     shortfall: Math.max(0, total - state.gold - income - (unfed ? 0 : sponsor)), unfed, unpaid, seized, unpaidFinal,
   };
 }
@@ -1016,8 +1038,8 @@ export interface Finances {
 
 export function finances(state: GameState): Finances {
   const { oddJobs, marketplace } = dayIncome(state);
-  const fed = boarders(state);
   const { night, away } = tonight(state);
+  const fed = boarders(state).filter((c) => !onTheRoad(state, night, away).includes(c));
   const lodged = cityBoarders(state, night, away);
   const income: FinanceLine[] = [
     { label: 'Odd Jobs', detail: oddJobs.names.length ? oddJobs.names.join(', ') : 'Nobody', amount: oddJobs.gold },
@@ -1028,7 +1050,7 @@ export function finances(state: GameState): Finances {
     },
   ];
   const expenses: FinanceLine[] = [
-    { label: 'Food', detail: `${fed.length} fed`, amount: -foodCost(state) },
+    { label: 'Food', detail: `${fed.length} fed`, amount: -foodCost(state, night, away) },
     { label: 'Lodging', detail: `${lodged.length} housed`, amount: -lodgingCost(state, night, away) },
   ];
   const weekly: FinanceLine[] = [
@@ -1060,7 +1082,7 @@ export function advanceDays(state: GameState, days: number, rng: Rng): string[] 
  * schedule, while everyone else lives a normal city day and night. Without it, the whole party is on the road.
  * Everything is paid on the spot, on the road as in the city.
  */
-export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 'road', away?: string[]): string[] {
+export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 'road', away?: string[], opts: { inn?: boolean } = {}): string[] {
   const out: string[] = [];
   const say = (t: string) => out.push(note(state, t));
   for (const t of runSchedule(state, away ?? [])) say(t);
@@ -1068,8 +1090,29 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   state.hour = DAWN;
   for (const t of smithyDay(state)) say(t);
 
+  // Out on the road: a night at a settlement's inn, or camped, each traveller eating one of the supplies (stables and
+  // poor food, by travel.roadFood; worse for one who goes without).
+  const road = onTheRoad(state, night, away);
+  if (road.length) {
+    const T = GUILD.travel;
+    const moods: string[] = [];
+    const feel = (c: Character, d: number, why: string) => {
+      const got = moraleChange(c, d);
+      if (got) moods.push(`${c.name} ${got > 0 ? '+' : ''}${got} (${why})`);
+    };
+    if (opts.inn) {
+      for (const c of road) feel(c, foodMorale(c, T.innFood) + lodgingMorale(c, T.innTier), `${GUILD.inns[T.innTier].name.toLowerCase()}, ${GUILD.food[T.innFood].name.toLowerCase()} food`);
+      say(`A night at the inn.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}`);
+    } else {
+      const { fed, hungry } = eatSupplies(state, road);
+      for (const c of fed) feel(c, foodMorale(c, T.roadFood) + lodgingMorale(c, 'stables'), 'camped, supplies');
+      for (const c of hungry) feel(c, foodMorale(c, T.roadFood) + lodgingMorale(c, 'stables') - T.hungryMorale, 'camped, no supplies');
+      say(`Supplies: ${fed.length} eaten, ${packOf(state).supplies} left${hungry.length ? `; ${hungry.map((c) => c.name).join(', ')} went hungry` : ''}.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}`);
+    }
+  }
+
   // Food and lodging.
-  const owing = dailyUpkeep(state, night, away);
+  const owing = dailyUpkeep(state, night, away, opts.inn);
   if (owing > state.gold) {
     say(`Not enough gold for food and lodging (${owing} needed). Your contract members and slaves are unhappy.`);
     state.gold = 0;
@@ -1078,8 +1121,9 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
     state.gold -= owing;
     // Everyone the party feeds compares the day's food with what they expect: Morale up or down.
     const meals: string[] = [];
+    const travelling = new Set(road.map((c) => c.id));
     for (const c of state.party) {
-      if (!isHoused(c)) continue;
+      if (!isHoused(c) || travelling.has(c.id)) continue;
       const d = moraleChange(c, foodMorale(c, foodOf(state, c)));
       if (d) meals.push(`${c.name} ${d > 0 ? '+' : ''}${d} (expects ${FOOD_EXPECT_TEXT[expectedQuality(c)]})`);
     }

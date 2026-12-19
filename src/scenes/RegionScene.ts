@@ -1,14 +1,17 @@
 import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
-import { CITY_NODE, DUSK, REGION_EDGES, REGION_EXITS, REGION_NODES, regionNode, tripDays, type RegionNode } from '../data/region';
+import { CITY_NODE, DUSK, REGION_EDGES, REGION_EXITS, REGION_NODES, edgePoints, regionNode, tripDays, type RegionNode } from '../data/region';
 import type { Travel } from '../data/types';
 import { healthOf, moraleOf } from '../game/condition';
 import { markDirty, requireState, session } from '../game/session';
 import {
-  arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, makeCamp, questSite, returnHome, routeTo, travelBlock,
+  arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, innBlock, makeCamp, questSite, returnHome, routeLine, routeTo, travelBlock,
   travelPoint, travelToward, travellers, waitFor, whereText,
 } from '../game/travel';
 import { endDayFlow } from '../ui/endDay';
+import { innCost } from '../game/city';
+import { isSettlement, packBulk, packOf } from '../game/supplies';
+import { suppliesDialog } from '../ui/supplies';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, WIDTH, bakeGraphics, button, circle, clearScene, panel, setupCamera, text } from '../ui/widgets';
 
@@ -131,13 +134,16 @@ export class RegionScene extends Phaser.Scene {
     const g = this.add.graphics();
     // Roads (pale), paths into the wild (dashed, pale) and sea lanes (dashed blue).
     for (const e of REGION_EDGES) {
-      const [ax, ay] = toMap(regionNode(e.a).x, regionNode(e.a).y);
-      const [bx, by] = toMap(regionNode(e.b).x, regionNode(e.b).y);
-      if (e.sea !== undefined) dashed(g, ax, ay, bx, by, 0x9fd0ff, 0.7);
-      else if (e.path) dashed(g, ax, ay, bx, by, 0xf4ecd8, 0.45);
-      else {
-        g.lineStyle(2, 0xf4ecd8, 0.35);
-        g.lineBetween(ax, ay, bx, by);
+      const pts = edgePoints(e).map(([x, y]) => toMap(x, y));
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1];
+        const [bx, by] = pts[i];
+        if (e.sea !== undefined) dashed(g, ax, ay, bx, by, 0x9fd0ff, 0.7);
+        else if (e.path) dashed(g, ax, ay, bx, by, 0xf4ecd8, 0.5);
+        else {
+          g.lineStyle(2, 0xf4ecd8, 0.4);
+          g.lineBetween(ax, ay, bx, by);
+        }
       }
     }
     // The roads never change while the map is shown: drawn once into a texture (hundreds of sea-lane dashes would
@@ -208,6 +214,8 @@ export class RegionScene extends Phaser.Scene {
     const partyH = 22 + members.length * 17;
     panel(this, RX, y, RW, partyH);
     text(this, RX + 12, y + 4, 'On the Road', { fontSize: '12px', color: COLORS.dim });
+    const pack = packOf(state).supplies;
+    text(this, RX + RW - 12, y + 4, `Supplies ${pack} (${packBulk(state)}/${GUILD.travel.packBulk} Bulk)`, { fontSize: '11px', color: pack < members.length ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
     members.forEach((c, i) => {
       text(this, RX + 12, y + 20 + i * 17, c.name, { fontSize: '12px' });
       text(this, RX + RW - 12, y + 20 + i * 17, `Health ${healthOf(c)} · Morale ${moraleOf(c)}`, { fontSize: '11px', color: healthOf(c) < 50 ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
@@ -216,7 +224,9 @@ export class RegionScene extends Phaser.Scene {
     // What happened on the last move.
     y += partyH + 8;
     const BH = 34;
-    const buttonsTop = HEIGHT - 16 - BH * 3 - 12;
+    // At a settlement: its market and inn, in a row of their own (at the city gate, the city's market).
+    const town = atNode(t) !== null && (isSettlement(t.at) || t.at === CITY_NODE);
+    const buttonsTop = HEIGHT - 16 - BH * (town ? 4 : 3) - (town ? 18 : 12);
     if (this.lines.length && buttonsTop - y > 30) {
       panel(this, RX, y, RW, buttonsTop - y - 8);
       const list = new ScrollList(this, RX + 8, y + 6, RW - 14, buttonsTop - y - 20, 4);
@@ -230,6 +240,15 @@ export class RegionScene extends Phaser.Scene {
     // and Make Camp (in the city screen's order: Manage Party, then End Day).
     const half = (RW - 6) / 2;
     let by = buttonsTop;
+    if (town) {
+      const name = regionNode(t.at).name;
+      button(this, RX, by, half, BH, 'Market', () => suppliesDialog(this, `The Market at ${name}`, travellers(state), () => this.render()), { fontSize: 13 });
+      const inn = innBlock(state);
+      if (t.at !== CITY_NODE) button(this, RX + half + 6, by, half, BH, inn && /gold/.test(inn) ? 'Inn: Not Enough Gold' : `Inn: End Day (${innCost(state, t.members)}g)`, () => this.leave(() => this.camp(true)), {
+        fontSize: 12, fill: COLORS.fillCool, enabled: !inn,
+      });
+      by += BH + 6;
+    }
     const attack = !attackBlock(state);
     const block = travelBlock(state);
     const tx = attack ? RX + half + 6 : RX;
@@ -266,13 +285,9 @@ export class RegionScene extends Phaser.Scene {
     const route = target === null ? null : routeTo(t, target);
     const g = live.route.clear();
     if (route && route.nodes.length) {
-      let [px, py] = toMap(p.x, p.y);
+      const pts = routeLine(t, route).map(([x, y]) => toMap(x, y));
       g.lineStyle(4, COLORS.accent, 0.9);
-      for (const id of route.nodes) {
-        const [nx, ny] = toMap(regionNode(id).x, regionNode(id).y);
-        g.lineBetween(px, py, nx, ny);
-        [px, py] = [nx, ny];
-      }
+      for (let i = 1; i < pts.length; i++) g.lineBetween(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
     }
     const hour = hourOf(state);
     live.clock.setText(`Day ${state.day} · ${clock(hour)}`);
@@ -351,9 +366,10 @@ export class RegionScene extends Phaser.Scene {
   }
 
   /** End the day on the road: the same End Day as in the city (its bill first, then what happened overnight). */
-  private camp(): void {
+  private camp(inn = false): void {
     endDayFlow(this, {
-      run: () => makeCamp(requireState(), Math.random),
+      inn,
+      run: () => makeCamp(requireState(), Math.random, { inn }),
       refresh: () => {
         this.lines = [];
         this.render();

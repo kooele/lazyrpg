@@ -1640,7 +1640,7 @@ describe('contracts', () => {
     expect(activityOf(s, c)).toBe('training');
   });
 
-  it('on a multi-day quest, members at home pay for and feel their city lodging; the questers sleep on the road for free', () => {
+  it('on a multi-day quest, members at home pay for and feel their city lodging; the questers camp on their supplies', () => {
     const s = start();
     const home = contractMember(s);
     if (!isContractMember(home)) throw new Error('not a contract member');
@@ -1653,7 +1653,9 @@ describe('contracts', () => {
     setLodging(s, s.mainId, 'luxury');
     setLodging(s, home.id, 'stables');
     s.gold = 1000;
-    const food = foodCost(s);
+    // The main character is on the road: no gold for their food (they eat supplies), only for the member at home.
+    const food = foodCost(s, 'road', [s.mainId]);
+    expect(food).toBeLessThan(foodCost(s));
     expect(lodgingCost(s, 'road', [s.mainId])).toBe(GUILD.lodging.stablesPerPerson);
     advanceDay(s, makeRng(1), 'road', [s.mainId]);
     expect(s.gold).toBe(1000 - food - GUILD.lodging.stablesPerPerson);

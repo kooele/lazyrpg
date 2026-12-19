@@ -886,6 +886,12 @@ export interface Progress {
  * The party out on the regional map (src/data/region.ts): at a node, or partway along the road (or sea lane) from it to
  * a neighbouring node.
  */
+/** What the party carries on the road (guild.json travel: a bulk limit, each item's bulk). */
+export interface TravelPack {
+  /** Supplies: one feeds a member for a night camped on the road. */
+  supplies: number;
+}
+
 export interface Travel {
   /** The node the party is at, or the one it is coming from. */
   at: string;
@@ -970,6 +976,8 @@ export interface GameState {
   hour?: number;
   /** The party out on the regional map (missing = in the city). */
   travel?: Travel;
+  /** The travel pack: what the party carries on the road (missing = empty). See src/game/supplies.ts. */
+  pack?: TravelPack;
   /** A custom recruit the guild is looking for (scouting.ts): who, the renown paid, and the day they're found. */
   scouting?: Scouting;
   /** Showmatches against rival parties (showmatch.ts): the day of the last one with each rival (by id), and the record. */
