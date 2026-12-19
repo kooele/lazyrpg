@@ -1,9 +1,9 @@
 # World Rework: Roads, Paths into the Wild and Where Groups Live (Plan)
 
-Status: the new regional map is in the game (art, places, roads, paths, travel speeds). Where the enemy groups live is
-part of the [enemy rework](enemy-rework.md): the weights are in its roster
-([`enemy-rework.json`](enemy-rework.json), `locations`) and take effect with it. `tools/balance/bestiary.sim.ts`
-checks them against the map and writes the sections marked *generated* below.
+Status: **in the game**: the map, roads that follow the drawn roads, paths into the wild from the nearest road,
+carriage speeds, and the groups' location weights (`locations` in `src/data/enemies.json`). Travel now costs supplies
+and the settlements have a market and an inn (see the README, Regional travel). The sections marked *generated* were
+written from the plan's draft roster and no longer follow changes.
 
 ## The Map
 

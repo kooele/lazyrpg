@@ -176,6 +176,26 @@ describe('travel', () => {
     expect(r.state.schedule[s.mainId]).toBe('training');
   });
 
+  it('quests saved before the enemy rework load with a group found at their site, the same each time', () => {
+    const s = withQuest('thornfield');
+    const old = JSON.parse(serializeSave(s));
+    for (const q of [old.quest, ...old.guild.board]) {
+      delete q.group;
+      delete q.mix;
+      q.foes = ['wolf'];
+      q.stage = 4;
+      q.count = 5;
+    }
+    const a = parseSave(JSON.stringify(old)), b = parseSave(JSON.stringify(old));
+    if (!a.ok || !b.ok) throw new Error('did not load');
+    for (const q of [a.state.quest!, ...a.state.guild.board]) {
+      expect(Object.keys(LOCATION_GROUPS[q.place!])).toContain(q.group);
+      expect(Object.keys(q.mix).length).toBeGreaterThan(0);
+      expect(q.foes).toEqual(Object.keys(q.mix));
+    }
+    expect(a.state.quest!.mix).toEqual(b.state.quest!.mix);
+  });
+
   it('arrival estimates count the nights on the road', () => {
     const s = start();
     s.hour = 18;

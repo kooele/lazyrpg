@@ -100,6 +100,9 @@ export function dangerRating(q: QuestLike): number {
 /** Skulls in half steps, from 0.5. */
 export const roundSkulls = (skulls: number) => Math.max(0.5, Math.round(skulls * 2) / 2);
 
+/** Shown skulls as words: "½ Skull", "1 Skull", "2½ Skulls". */
+export const skullText = (skulls: number) => `${skulls >= 1 ? Math.floor(skulls) : ''}${skulls % 1 ? '½' : ''} Skull${skulls === 1 || skulls === 0.5 ? '' : 's'}`;
+
 const roll = ([lo, hi]: [number, number], rng: Rng) => lo + rng() * (hi - lo);
 const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 

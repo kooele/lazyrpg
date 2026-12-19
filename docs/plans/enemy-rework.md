@@ -1,12 +1,11 @@
 # Enemy Rework: Fixed-Strength Enemies and Encounter Groups (Plan)
 
-Status: proposal, step 1 of the rework (enemy types and encounter groups). Nothing in the game has changed yet. The
-draft roster is [`enemy-rework.json`](enemy-rework.json); `tools/balance/bestiary.sim.ts` measures it and writes
-the sections marked *generated* below, so they stay true when the roster changes:
-
-```bash
-npx vitest run --config tools/balance/vitest.config.ts tools/balance/bestiary.sim.ts
-```
+Status: **in the game.** The roster, groups and location weights now live in `src/data/enemies.json`, and the model
+in `src/game/power.ts` (with `strength` in `guild.json`). This plan and its draft roster
+([`enemy-rework.json`](enemy-rework.json)) are kept as the record of how it was worked out; the sections marked
+*generated* were written from the draft by a tool that's since been retired (`bestiary.sim.ts`), so they no longer
+follow changes. Changes made while building it: Harpy Flocks can be a single harpy (so half a skull has three
+groups to draw on), and abilities not built yet are left out of battle (see the README's Enemies table, †).
 
 ## Goals
 

@@ -28,11 +28,8 @@ export const DOC = 'docs/plans/enemy-rework.md';
 export const WORLD_DOC = 'docs/plans/world-rework.md';
 export const BATTLES = 'tools/balance/bestiary-battles.json';
 
-/**
- * The score wanted of a party of a level against its typical quest: skulls.sim.ts TARGET (99% at level 1, 70% at 5,
- * 60% at 10, 50% at 20), copied: importing skulls.sim.ts would run its test, which rewrites guild.json.
- */
-const TARGET: [number, number][] = [[1, 0.99], [5, 0.7], [10, 0.6], [20, 0.5]];
+/** The score wanted of a party of a level against its typical quest (strength.typicalScores: 99% at level 1 ... 50% at 20). */
+const TARGET: [number, number][] = GUILD.strength.typicalScores;
 export function target(L: number): number {
   if (L <= TARGET[0][0]) return TARGET[0][1];
   for (let i = 1; i < TARGET.length; i++) if (L <= TARGET[i][0]) return TARGET[i - 1][1] + ((TARGET[i][1] - TARGET[i - 1][1]) * (L - TARGET[i - 1][0])) / (TARGET[i][0] - TARGET[i - 1][0]);

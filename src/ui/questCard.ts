@@ -4,7 +4,7 @@ import { objectiveOf } from '../game/objective';
 import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import { SPECIAL_QUEST_TYPES, type Quest } from '../data/types';
-import { SKULL_TIER, dangerRating, expectedEnemies, groupLabel, payRating } from '../game/board';
+import { SKULL_TIER, dangerRating, expectedEnemies, groupLabel, payRating, pluralName } from '../game/board';
 import { titleCase } from '../game/titleCase';
 import { requireState } from '../game/session';
 import { BODY_FONT_SCALE } from './theme';
@@ -32,11 +32,25 @@ function foeIcon(scene: Phaser.Scene, box: Phaser.GameObjects.Container, g: Phas
   humanBadge(g, cx, y, type, allowed);
 }
 
-/** A head badge for foes drawn as people in battle: goblins, bandits, skeletons, orcs and the rest. */
+/**
+ * Which head badge a foe drawn as a person gets, from its body model and kind: goblinoids, orcs and their kin, the
+ * bony dead, outlaws, soldiers and knights, or a dark hood (other undead, cultists, the rest).
+ */
+function badgeOf(type: string): 'goblin' | 'orc' | 'skeleton' | 'bandit' | 'soldier' | 'hood' {
+  const def = ENEMIES[type];
+  const m = def?.art.models?.[0]?.[0] ?? '';
+  if (def?.category === 'tribe') return m === 'o' ? 'orc' : 'goblin';
+  if (def?.category === 'undead') return m === 's' ? 'skeleton' : 'hood';
+  if (type === 'cultist' || type === 'necromancer') return 'hood';
+  if (m === 'b') return 'bandit';
+  return m === 'm' || m === 'f' ? 'soldier' : 'hood';
+}
+
+/** A head badge for foes drawn as people in battle: goblins, bandits, skeletons, orcs and the rest (see badgeOf). */
 function humanBadge(g: Phaser.GameObjects.Graphics, cx: number, y: number, type: string, allowed: boolean): void {
   const c = (v: number) => (allowed ? v : 0x6d7286);
   const eyes = (col: number, dy = 0) => g.fillStyle(c(col), 1).fillCircle(cx - 2.3, y - 0.5 + dy, 1.2).fillCircle(cx + 2.3, y - 0.5 + dy, 1.2);
-  switch (type) {
+  switch (badgeOf(type)) {
     case 'goblin': // green, long pointed ears
       g.fillStyle(c(0x6fae4a), 1).fillTriangle(cx - 5, y - 2, cx - 4, y + 1, cx - 11, y - 5).fillTriangle(cx + 5, y - 2, cx + 4, y + 1, cx + 11, y - 5);
       g.fillEllipse(cx, y, 11, 12);
@@ -65,7 +79,13 @@ function humanBadge(g: Phaser.GameObjects.Graphics, cx: number, y: number, type:
       eyes(0xff5a3a);
       g.fillStyle(c(0xf0ead0), 1).fillTriangle(cx - 4, y + 4, cx - 2.5, y + 4, cx - 3.2, y + 1).fillTriangle(cx + 2.5, y + 4, cx + 4, y + 4, cx + 3.2, y + 1);
       break;
-    default: // any other people (hobgoblins, death knights): a dark hood with red eyes
+    case 'soldier': // a steel helmet with a nose guard over a plain face
+      g.fillStyle(c(0xd8a882), 1).fillEllipse(cx, y + 1.5, 10, 11);
+      g.fillStyle(c(0x9aa3b0), 1).fillEllipse(cx, y - 3, 13, 9).fillRect(cx - 6.5, y - 3, 13, 2.5);
+      g.fillRect(cx - 0.8, y - 1, 1.6, 4);
+      eyes(0x181c2b, 0.5);
+      break;
+    default: // any other people (cultists, vampires, wights): a dark hood with red eyes
       g.fillStyle(c(0x3a2f4a), 1).fillTriangle(cx - 7, y + 8, cx + 7, y + 8, cx, y - 9);
       g.fillEllipse(cx, y + 1, 12, 12);
       g.fillStyle(0x0a0a12, 1).fillEllipse(cx, y + 1.5, 8, 8);
@@ -74,7 +94,7 @@ function humanBadge(g: Phaser.GameObjects.Graphics, cx: number, y: number, type:
 }
 
 /**
- * A quest's foes at a glance: an icon per enemy expected, cycling through its enemy types (left), and skulls for how
+ * A quest's foes at a glance: an icon per enemy (`types`, one entry per enemy, the leader first), and skulls for how
  * hard it is on one scale for the whole game (right): `danger` 0.5-5 as white skulls, 5.5-10 as red ones over them,
  * 10.5-15 as black ones over those (S rank), and past 15 the number in front.
  */
@@ -168,13 +188,14 @@ export function questCard(scene: Phaser.Scene, tip: Tooltip, q: Quest, x: number
   // The foes at a glance: an icon per enemy expected, and skulls (white, then red, then black) for how hard the quest is.
   const enemies = expectedEnemies(q);
   const danger = dangerRating(q);
-  c.add(questIcons(scene, 44, 40, enemies, danger, W, allowed, q.foes?.length ? q.foes : ['bandit']));
+  const each = Object.entries(q.mix ?? {}).flatMap(([t, n]) => Array<string>(n).fill(t));
+  c.add(questIcons(scene, 44, 40, enemies, danger, W, allowed, each.length ? each : ['bandit']));
   // Two short lines: who they'll meet, and how long it takes and stays up.
   const ink = allowed ? COLORS.text : COLORS.dim;
   const group = titleCase(groupLabel(q));
-  const foes = (q.foes ?? []).map((t) => `${ENEMIES[t]?.name.replace(/f$/, 've') ?? t}s`);
+  const foes = Object.entries(q.mix ?? {}).filter(([, n]) => n > 0).map(([t, n]) => `${n} ${n === 1 ? ENEMIES[t]?.name ?? t : pluralName(t)}`);
   c.add(fittedList(scene, 10, 56, foes, 1, { fontSize: '12px', color: ink, wordWrap: { width: W - 20 } },
-    (shown, hidden) => `Foes: ${shown.join(', ')}${hidden ? ` +${hidden} More` : ''} · Lv ${q.stage}${group ? ` · ${group}` : ''}`,
+    (shown, hidden) => `Foes: ${shown.join(', ')}${hidden ? ` +${hidden} More` : ''}${group ? ` · ${group}` : ''}`,
     'Foes: Unknown'));
   const left = q.expires - state.day;
   const expiry = q.promotion ? 'Open' : left <= 0 ? 'Today' : `${left} Day${left === 1 ? '' : 's'}`;

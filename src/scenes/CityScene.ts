@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { dangerRating, skullText } from '../game/board';
 import { incomeFor } from '../game/campaign';
 import { OBJECTIVES } from '../game/objective';
 import { GUILD, INN_TIERS, RINGS } from '../data/guild';
@@ -135,7 +136,7 @@ export class CityScene extends Phaser.Scene {
       if (title.height > 42) title.setFontSize(13);
       qy += Math.max(28, title.height) + 6;
       // Each fact kept whole (non-breaking spaces) when the line wraps.
-      const factList = [`${incomeFor(state, q.reward)} Gold`, q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City', clock(hourOf(state)), `Stage ${q.stage}`];
+      const factList = [`${incomeFor(state, q.reward)} Gold`, q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City', clock(hourOf(state)), skullText(dangerRating(q))];
       if (state.blessing) factList.push(`Blessed: +${state.blessing}%`);
       const facts = text(this, RX + 12, qy, factList.map((f) => f.replace(/ /g, '\u00a0')).join(' · '), {
         fontSize: '13px', color: COLORS.gold, wordWrap: { width: TW },
