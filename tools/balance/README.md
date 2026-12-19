@@ -50,6 +50,10 @@ by side). Each report records the model's prediction per cell (`meta.ts`).
 - `factors` measures every enemy type's `power` in battle against the duel builds at its duel level (`PART=measure`,
   shard it with `TYPES=` and `NAME=`), then `PART=apply` writes the factors into `enemies.json` and rescales stats so
   each type keeps its designed strength (humans: duel level = level; monsters: their `worth`). Run both twice.
+- `groupfit` (`REPORTS=lv1,bd1 PART=fit`, then `PART=apply`) corrects each type's `power` from group battles (its share
+  of each quest's power against the scores the battles got; area attacks and swarms play differently in groups than
+  one on one), and shortens types whose fights run long by moving value from Health to attacks (worth and skulls
+  stay the same). Then refit the curve: `node tools/balance/fit.mjs <reports> --score`, into `strength.winCurve`.
 - `bestiary-battles` with `PART=factors` measures the adventurers' skill factors (into `bestiary-battles.json`; copy
   them into `strength.skillFactors`), and `PART=checks` plays out the enemy rework plan's roleplay fights (from the
   plan's draft roster, `docs/plans/enemy-rework.json`).
@@ -59,14 +63,40 @@ by side). Each report records the model's prediction per cell (`meta.ts`).
 The old loop that rescaled each enemy type's stats until the expected party scored its target (`rebalance.sim.ts`,
 `iterate.sh`, `fitfac.py`, `skulls.sim.ts`) is gone: enemy strength is now set by roleplay, and the model carries it
 onto the skull scale. Every type's `power` is measured with its real abilities (`factors.sim.ts`), human types with
-their own enemy skills. Not done yet: the battles haven't been re-run against the typical scores with the new roster
-(`--plan levels` and `--plan foeskulls` are the checks).
+their own enemy skills, then corrected from group battles (`groupfit`; see Last calibration).
 
 The simulations switch off two rules added after the last full pass was tuned (`BATTLE_RULES` in `battle.ts`): weapon
 on-hit mana scaling with the swing, and Steeled (+100 Resist after a 3rd stack's effect). `BALANCE_NEW_RULES=1` keeps
 them.
 
-## Last calibration (before the enemy rework)
+## Last calibration
+
+After the enemy rework: every ability built, human foes on their own skills (casters on four skills and adventurer
+stats, the others' stats scaled to their level), power measured one on one (`factors`, three passes), then two rounds
+of group corrections and fight-length shifts (`groupfit`; the second at half steps), the win curve refitted to the
+battles' scores each round (now a 1.028, b 1.965; the old curve said 48% at even power where the battles gave 76%),
+and S rank capped at the strongest group (13 skulls). The expected party against quests at its level's typical skulls
+(1,584 battles):
+
+| Level | Score | Target | Rounds (mean, p90) | Over 20 rounds |
+|---|---|---|---|---|
+| 1 | 95% | 99% | 4.2, 5 | 0% |
+| 3 | 76% | 84% | 7.1, 10 | 0% |
+| 5 | 73% | 70% | 8.9, 13 | 0% |
+| 8 | 76% | 64% | 10.2, 14 | 0.7% |
+| 10 | 64% | 60% | 12.5, 18 | 5.6% |
+| 13 | 72% | 57% | 14.2, 20 | 5.6% |
+| 15 | 55% | 55% | 14.8, 20 | 8.3% |
+| 18 | 52% | 52% | 15.2, 20 | 8.3% |
+| 20 | 45% | 50% | 16.6, 21 | 11.8% |
+| 23 | 51% | 50% | 17.1, 24 | 20.1% |
+| 25 | 55% | 50% | 17.3, 23 | 20.8% |
+
+Levels 8 and 13 run high: the party's 4th and 5th members have just joined. Levels 1 and 3 run a little low: even a
+clean win costs Health. Before these corrections the same check gave 78-86% from level 5 up, and fights at level 25
+averaged 25 rounds (62% over 20). Twelve quests a level leave a few points of noise per level.
+
+## Calibration before the enemy rework
 
 After the skull scale rework (S rank past ten), narrower enemy ranges and six new types (Hobgoblin, Dire Wolf,
 Death Knight, Banshee, Fire Drake, Pit Fiend), proportional Defense, capped attack growth, the party's 4th and 5th

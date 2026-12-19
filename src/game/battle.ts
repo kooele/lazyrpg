@@ -3002,17 +3002,23 @@ export class Battle {
 
   /** How many units a summon would bring in now (none: nothing to raise, or no room). */
   summonCount(u: Unit, spec: NonNullable<SkillDef['summon']>): number {
-    if (spec.from === 'corpses') return Math.min(spec.count, this.corpsesNear(u, spec.radius ?? 5).length);
+    if (spec.from === 'corpses') {
+      const bodies = Math.min(spec.count, this.corpsesNear(u, spec.radius ?? 5).length);
+      return Math.max(bodies, Math.min(spec.ground ?? 0, this.freeTilesNear(u, spec.ground ?? 0, 1.5).length));
+    }
     return this.freeTilesNear(u, spec.count, 1.5).length;
   }
 
   /** Spawn Brood (next to the user) or Raise Dead (where the fallen lie). */
   private summonFor(u: Unit, spec: NonNullable<SkillDef['summon']>): BattleEvent[] {
     if (spec.from === 'corpses') {
-      return this.corpsesNear(u, spec.radius ?? 5).slice(0, spec.count).map((c) => {
+      const raised = this.corpsesNear(u, spec.radius ?? 5).slice(0, spec.count).map((c) => {
         c.raised = true;
         return this.addUnit(u, { type: spec.type, healthPct: spec.healthPct }, { x: c.x, y: c.y });
       });
+      // A Necromancer with no bodies near draws some up from the earth beside it.
+      const more = Math.max(0, (spec.ground ?? 0) - raised.length);
+      return [...raised, ...this.freeTilesNear(u, more, 1.5).map((p) => this.addUnit(u, { type: spec.type, healthPct: spec.healthPct }, p))];
     }
     return this.freeTilesNear(u, spec.count, 1.5).map((p) => this.addUnit(u, { type: spec.type, healthPct: spec.healthPct }, p));
   }

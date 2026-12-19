@@ -503,8 +503,8 @@ export interface SkillDef {
   extraTargets?: { count: number; range: number; hits?: DamagePart[] };
   /** Line skills: hits every unit on the line instead of the first (Keening). */
   pierceLine?: boolean;
-  /** Brings `count` units of enemy type `type` onto the field: next to the user, or where the fallen lie within `radius` (Raise Dead). `label`: what they are, for the text ("Skeletons"). */
-  summon?: { type: string; count: number; from: 'adjacent' | 'corpses'; radius?: number; healthPct?: number; label: string };
+  /** Brings `count` units of enemy type `type` onto the field: next to the user, or where the fallen lie within `radius` (Raise Dead). `label`: what they are, for the text ("Skeletons"). `ground`: with fewer bodies than that near, it raises up to that many from the earth beside it. */
+  summon?: { type: string; count: number; from: 'adjacent' | 'corpses'; radius?: number; healthPct?: number; label: string; ground?: number };
   /** Can't be used while the user has one of these statuses (Regenerate: Burn). */
   blockedBy?: string[];
   // Passives of enemy types:

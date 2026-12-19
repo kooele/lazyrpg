@@ -654,7 +654,7 @@
     "witchfire": {
       "name": "Witchfire", "description": "Hurl green witchfire that sets an enemy alight.",
       "tags": ["projectile", "magical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "hits": [{"mAtk": 0.9}], "applyStatus": [{"status": "burn", "stacks": 1}]
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 1.6}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "set_spear": {
       "name": "Set Spear", "description": "Brace a spear against a charge: the first enemy to come at you is struck and thrown back.",
@@ -674,17 +674,27 @@
     "bone_bolt": {
       "name": "Bone Bolt", "description": "A bolt of splintered bone and dark magic.",
       "tags": ["projectile", "magical"],
-      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 1}]
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 1.7}]
     },
     "raise_dead": {
       "name": "Raise Dead", "description": "Raise the fallen as skeletons to fight for you.",
       "tags": ["support"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 4, "summon": {"type": "skeleton", "count": 2, "from": "corpses", "radius": 6, "label": "Skeletons"}
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 4, "summon": {"type": "skeleton", "count": 2, "from": "corpses", "radius": 6, "label": "Skeletons", "ground": 2}
     },
     "challenge": {
       "name": "Challenge", "description": "Challenge an enemy: it must attack you if it can.",
       "tags": ["debuff"],
       "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 3, "ap": 1, "applyStatus": [{"status": "taunted", "turns": 1}]
+    },
+    "hedge_ward": {
+      "name": "Hedge Ward", "description": "Wrap yourself in a ward of thorns and charms.",
+      "tags": ["support", "free"],
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "shield": {"maxHpPct": 0.5, "turns": 2}
+    },
+    "soul_drain": {
+      "name": "Life Drain", "description": "Tear the life out of an enemy to feed your own.",
+      "tags": ["projectile", "magical"],
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "hits": [{"mAtk": 1.6}], "lifeSteal": 0.6
     },
     "_monsters": "Skills used only by monsters (see enemies.json). They are not in any skill tree.",
     "gnaw": {
@@ -1214,9 +1224,9 @@
       "target": "passive", "affects": "ally", "range": 0, "aura": {"status": "blind", "turns": 1, "radius": 3}
     },
     "statue": {
-      "name": "Statue", "description": "Starts the battle Stealthed and Dormant: it holds still until an enemy comes within 3 tiles or it's hurt.",
+      "name": "Statue", "description": "Starts the battle Dormant, standing as a statue: it holds still until an enemy comes within 3 tiles or it's hurt.",
       "tags": ["passive"],
-      "target": "passive", "affects": "ally", "range": 0, "startStealth": true, "startStatus": "dormant"
+      "target": "passive", "affects": "ally", "range": 0, "startStatus": "dormant"
     },
     "ground_pound": {
       "name": "Ground Pound", "description": "Pound the ground so every enemy nearby staggers.",

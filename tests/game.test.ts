@@ -1242,11 +1242,12 @@ describe('enemies', () => {
     // Grim Harvest: hits harder the more Health the target has lost.
     const harvest = (hp: number) => {
       const h = fight(['grim_harvest'], { x: 4, y: 3 }, { x: 5, y: 3 });
+      h.a.stats.health = 20000;
       h.a.hp = hp;
       h.battle.perform(h.k, 'grim_harvest', { x: 4, y: 3 });
       return hp - h.a.hp;
     };
-    expect(harvest(300)).toBeGreaterThan(harvest(750));
+    expect(harvest(5000)).toBeGreaterThan(harvest(20000));
 
     // Shield Wall: the knight and the allies around it are Braced (+30% Defense).
     const wall = fight(['shield_wall'], { x: 1, y: 1 }, { x: 5, y: 3 }, [{ c: knight([]), team: 'enemy', at: { x: 6, y: 3 } }, { c: knight([]), team: 'enemy', at: { x: 8, y: 3 } }]);

@@ -2,7 +2,10 @@
 // Fit the win curve to simulated battles: P(win) = 1 / (1 + e^-(a + b ln ratio)), ratio being the strength model's
 // power ratio of the party against the quest (recorded per cell by meta.ts).
 //
-//   node tools/balance/fit.mjs <report name> [more reports...] [--group foes]
+//   node tools/balance/fit.mjs <report name> [more reports...] [--group foes] [--score]
+//
+// --score fits the battles' score (a win 1, a loss the share of enemies defeated, less half the Health lost: what
+// strength.winCurve predicts) instead of wins.
 //
 // Prints a and b, the power ratio at which the AI party wins 33% (par) and 50%, and per cell (or per group) how
 // far the battles are from the curve.
@@ -14,6 +17,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const gi = argv.indexOf('--group');
 const group = gi >= 0 ? argv.splice(gi, 2)[1] : null;
+const si = argv.indexOf('--score');
+const byScore = si >= 0;
+if (byScore) argv.splice(si, 1);
 const reports = argv.map((n) => JSON.parse(readFileSync(join(here, 'out', `${n}.json`), 'utf8')));
 
 const points = [];
@@ -22,7 +28,7 @@ for (const r of reports) {
   r.summary.forEach((s, c) => {
     const x = Math.log(s.ratio);
     cells.push({ ...s, x });
-    for (const run of r.runs[c]) points.push({ x, y: run.win ? 1 : 0 });
+    for (const run of r.runs[c]) points.push({ x, y: byScore ? run.score : run.win ? 1 : 0 });
   });
 }
 

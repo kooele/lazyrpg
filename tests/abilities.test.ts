@@ -233,10 +233,10 @@ describe('passives', () => {
     expect(battle.canAim(hs[0], battle.basicAttack(hs[0]), { x: 4, y: 4 })).toBe(true);
   });
 
-  it('a Gargoyle waits Stealthed as a statue until an enemy comes within 3 tiles', () => {
+  it('a Gargoyle stands Dormant as a statue until an enemy comes within 3 tiles', () => {
     const { battle, hs, fs } = fight([{ x: 10, y: 4 }], [{ type: 'gargoyle', at: { x: 2, y: 4 } }]);
     const g = fs[0];
-    expect(battle.isStealthed(g) && has(g, 'dormant')).toBe(true);
+    expect(has(g, 'dormant') && !battle.isStealthed(g)).toBe(true);
     runAiTurn(battle, g);
     expect(g).toMatchObject({ x: 2, y: 4 });
     battle.endPhase();

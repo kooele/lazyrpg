@@ -10,8 +10,9 @@
 //   PART=apply npx vitest run ... tools/balance/factors.sim.ts
 //     Folds every out/factors-*.json into enemies.json: each type's `power`, then its stats scaled (Health and attacks
 //     together) so it keeps its designed strength: a human an even match for an adventurer of its level (its duel
-//     level is its level), a monster with a `worth` that many Mercenaries. Run measure and apply twice: a factor moves
-//     a little with the stats it was measured at.
+//     level is its level), a monster with a `worth` that many Mercenaries. Casters keep their adventurer's stats instead
+//     (their skills carry them: apply prints their duel level, to tune their kits by). Run measure and apply twice: a
+//     factor moves a little with the stats it was measured at.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { ENEMIES, WORTH_UNIT } from '../../src/data/enemies';
@@ -23,6 +24,7 @@ import { deriveStats, makeRng, type Rng } from '../../src/game/character';
 import { generateMap } from '../../src/game/grid';
 import { POWER, duelLevel, fighterValue, referenceGearOdds, skillFactor, worth, type Fighter } from '../../src/game/power';
 import { buildCharacter } from '../../src/game/reference';
+import { gear } from '../../src/game/gear';
 import { ROUND_CAP } from './sim';
 
 const DUEL_BUILDS = POWER.referenceParty.slice(0, 4);
@@ -129,6 +131,19 @@ function solveScale(def: EnemyDef, score: (s: Stats) => number, want: number): n
   return Math.exp((lo + hi) / 2);
 }
 
+/** Casters (human types written as a Caster or Cleric): they keep the adventurer's stats (see apply). */
+const isCaster = (d: EnemyDef) => !!d.adventurer && ['caster', 'cleric'].includes(d.adventurer.build);
+
+/** The stats of the adventurer a human type is written as: its build at its level, talent C, its own gear. */
+function adventurerStats(d: EnemyDef): Stats {
+  const a = d.adventurer!;
+  const c = buildCharacter(a.build, d.level, 'C', a.quality);
+  c.weapon = gear(a.weapon, a.quality);
+  c.armor = a.armor && a.armor !== 'none' ? gear(a.armor, a.quality) : null;
+  const s = deriveStats(c);
+  return Object.fromEntries(STAT_KEYS.map((k) => [k, Math.round(s[k])])) as Stats;
+}
+
 /** Stats rounded as enemies.json writes them: Health to 10, attacks to 5. */
 const tidy = (s: Stats): Stats => ({ ...s, health: Math.round(s.health / 10) * 10, pAtk: Math.round(s.pAtk / 5) * 5, mAtk: Math.round(s.mAtk / 5) * 5 });
 
@@ -139,10 +154,17 @@ test.skipIf(process.env.PART !== 'apply')('apply', () => {
   let text = readFileSync(path, 'utf8');
   const next: Record<string, { power: number; stats: Stats }> = {};
   const powerOf = (id: string) => factors[id] ?? ENEMIES[id].power;
-  // Humans first (the Mercenary is the unit monsters' worth is counted in): an even match for an adventurer of their level.
-  const humans = Object.values(ENEMIES).filter((d) => d.adventurer);
+  // Humans first (the Mercenary is the unit monsters' worth is counted in): an even match for an adventurer of their
+  // level. Casters keep the adventurer's stats: their skills carry them (tune their kits until the duel level fits).
+  const humans = Object.values(ENEMIES).filter((d) => d.adventurer && !d.id.includes('__'));
   for (const d of humans) {
     const power = powerOf(d.id);
+    if (isCaster(d)) {
+      const stats = { ...adventurerStats(d), mana: 0 };
+      next[d.id] = { power, stats };
+      process.stdout.write(`CASTER ${d.id}: level ${d.level}, duel level ${duelLevel([{ stats, factor: power }]).toFixed(2)} at power ${power}\n`);
+      continue;
+    }
     const x = solveScale(d, (s) => duelLevel([{ stats: s, factor: power }]), d.level);
     next[d.id] = { power, stats: tidy(scaled(d.stats, x)) };
   }

@@ -31,7 +31,7 @@
   "categories": {"wildlife": "Wildlife", "monster": "Monsters", "tribe": "Tribes and Giants", "undead": "Undead", "fiend": "Fiends", "construct": "Constructs", "human": "Humans"},
   "enemies": {
     "giant_rat": {
-      "name": "Giant Rat", "category": "wildlife", "ai": "beast", "level": 1, "size": "dog-sized, 10 kg", "power": 0.92, "worth": 0.15,
+      "name": "Giant Rat", "category": "wildlife", "ai": "beast", "level": 1, "size": "dog-sized, 10 kg", "power": 1.15, "worth": 0.15,
       "art": {"kind": "rat", "color": "#8a7a70"},
       "shape": {"health": 150, "pAtk": 55, "defense": 10, "resist": 5, "movement": 20, "vision": 6},
       "stats": {"health": 380, "pAtk": 145, "defense": 10, "resist": 5, "movement": 20, "vision": 6},
@@ -43,7 +43,7 @@
       ]
     },
     "feral_dog": {
-      "name": "Feral Dog", "category": "wildlife", "ai": "beast", "level": 1, "size": "25 kg", "power": 0.95, "worth": 0.28,
+      "name": "Feral Dog", "category": "wildlife", "ai": "beast", "level": 1, "size": "25 kg", "power": 1.08, "worth": 0.28,
       "art": {"kind": "wolf", "color": "#8a6a4a"},
       "shape": {"health": 260, "pAtk": 80, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
       "stats": {"health": 700, "pAtk": 210, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
@@ -56,7 +56,7 @@
       ]
     },
     "grey_wolf": {
-      "name": "Grey Wolf", "category": "wildlife", "ai": "beast", "level": 2, "size": "40 kg", "power": 0.93, "worth": 0.39,
+      "name": "Grey Wolf", "category": "wildlife", "ai": "beast", "level": 2, "size": "40 kg", "power": 1.19, "worth": 0.39,
       "art": {"kind": "wolf", "color": "#7f8ea3"},
       "shape": {"health": 340, "pAtk": 100, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
       "stats": {"health": 940, "pAtk": 275, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
@@ -70,7 +70,7 @@
       ]
     },
     "dire_wolf": {
-      "name": "Dire Wolf", "category": "wildlife", "ai": "beast", "level": 6, "size": "pony-sized, 90 kg", "power": 0.98, "worth": 0.85,
+      "name": "Dire Wolf", "category": "wildlife", "ai": "beast", "level": 6, "size": "pony-sized, 90 kg", "power": 1.08, "worth": 0.85,
       "art": {"kind": "wolf", "color": "#4a4650"},
       "shape": {"health": 650, "pAtk": 160, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
       "stats": {"health": 1850, "pAtk": 455, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
@@ -84,7 +84,7 @@
       ]
     },
     "wild_boar": {
-      "name": "Wild Boar", "category": "wildlife", "ai": "beast", "level": 6, "size": "130 kg", "power": 1.05, "worth": 0.8,
+      "name": "Wild Boar", "category": "wildlife", "ai": "beast", "level": 6, "size": "130 kg", "power": 1.15, "worth": 0.8,
       "art": {"kind": "bear", "color": "#5a4a3e"},
       "shape": {"health": 700, "pAtk": 160, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
       "stats": {"health": 1530, "pAtk": 350, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
@@ -137,10 +137,10 @@
       ]
     },
     "giant_crab": {
-      "name": "Giant Crab", "category": "wildlife", "ai": "beast", "level": 3, "size": "cart-sized, 150 kg", "power": 0.89, "worth": 0.48,
+      "name": "Giant Crab", "category": "wildlife", "ai": "beast", "level": 3, "size": "cart-sized, 150 kg", "power": 0.84, "worth": 0.48,
       "art": {"kind": "spider", "color": "#b0503a"},
       "shape": {"health": 650, "pAtk": 150, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
-      "stats": {"health": 920, "pAtk": 205, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
+      "stats": {"health": 810, "pAtk": 235, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
       "skills": ["pincer", "crushing_grip", "shell_up"],
       "drops": {"material": "Crab Shell"},
       "abilities": [
@@ -189,7 +189,7 @@
       ]
     },
     "harpy": {
-      "name": "Harpy", "category": "monster", "ai": "tribal", "level": 1, "size": "human-sized, light", "power": 1.29, "worth": 0.31,
+      "name": "Harpy", "category": "monster", "ai": "tribal", "level": 1, "size": "human-sized, light", "power": 1.7, "worth": 0.31,
       "art": {"kind": "wyvern", "color": "#8a6a52"},
       "shape": {"health": 380, "pAtk": 110, "mAtk": 110, "defense": 20, "resist": 30, "movement": 24, "vision": 7},
       "stats": {"health": 560, "pAtk": 160, "mAtk": 160, "defense": 20, "resist": 30, "movement": 24, "vision": 7},
@@ -255,7 +255,7 @@
       ]
     },
     "wyvern": {
-      "name": "Wyvern", "category": "monster", "ai": "beast", "level": 28, "size": "2 t, 12 m wingspan", "power": 1.15, "worth": 5.1,
+      "name": "Wyvern", "category": "monster", "ai": "beast", "level": 28, "size": "2 t, 12 m wingspan", "power": 1.14, "worth": 5.1,
       "art": {"kind": "wyvern", "color": "#4f7a6a"},
       "shape": {"health": 3200, "pAtk": 420, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
       "stats": {"health": 7320, "pAtk": 970, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
@@ -269,10 +269,10 @@
       ]
     },
     "fire_drake": {
-      "name": "Fire Drake", "category": "monster", "ai": "beast", "level": 26, "size": "1.5 t, wingless", "power": 1.08, "worth": 4.7,
+      "name": "Fire Drake", "category": "monster", "ai": "beast", "level": 26, "size": "1.5 t, wingless", "power": 1.05, "worth": 4.7,
       "art": {"kind": "wyvern", "color": "#9a4030"},
       "shape": {"health": 3000, "pAtk": 380, "mAtk": 380, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
-      "stats": {"health": 6630, "pAtk": 850, "mAtk": 850, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
+      "stats": {"health": 6100, "pAtk": 925, "mAtk": 925, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
       "skills": ["wyvern_bite", "fire_breath_3", "infernal_leap"],
       "drops": {"material": "Drake Scale"},
       "abilities": [
@@ -285,7 +285,7 @@
       "name": "Young Dragon", "category": "monster", "ai": "beast", "level": 40, "size": "5 t, a few decades old", "power": 1.1, "worth": 7.5,
       "art": {"kind": "wyvern", "color": "#b04a2a"},
       "shape": {"health": 6500, "pAtk": 560, "mAtk": 520, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
-      "stats": {"health": 10210, "pAtk": 875, "mAtk": 815, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
+      "stats": {"health": 9580, "pAtk": 930, "mAtk": 870, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
       "skills": ["wyvern_bite", "tail_sweep", "fire_breath_4", "frightful_presence_3"],
       "drops": {"material": "Dragon Scale"},
       "abilities": [
@@ -296,10 +296,10 @@
       ]
     },
     "adult_dragon": {
-      "name": "Adult Dragon", "category": "monster", "ai": "beast", "level": 40, "size": "20 t, centuries old", "power": 1.18, "worth": 19,
+      "name": "Adult Dragon", "category": "monster", "ai": "beast", "level": 40, "size": "20 t, centuries old", "power": 0.94, "worth": 19,
       "art": {"kind": "wyvern", "color": "#8a1a1a"},
       "shape": {"health": 16000, "pAtk": 850, "mAtk": 800, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
-      "stats": {"health": 22880, "pAtk": 1215, "mAtk": 1145, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
+      "stats": {"health": 17490, "pAtk": 1590, "mAtk": 1500, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
       "skills": ["bite_and_claws", "fire_breath_5", "wing_buffet_great", "frightful_presence_4"],
       "drops": {"material": "Great Dragon Scale"},
       "abilities": [
@@ -313,7 +313,7 @@
       "name": "Ancient Dragon", "category": "monster", "ai": "beast", "level": 40, "size": "60 t, a thousand years old", "power": 1.2, "worth": 31,
       "art": {"kind": "wyvern", "color": "#3a1a1a"},
       "shape": {"health": 16000, "pAtk": 850, "mAtk": 800, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
-      "stats": {"health": 29980, "pAtk": 1585, "mAtk": 1500, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
+      "stats": {"health": 23220, "pAtk": 2050, "mAtk": 1940, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
       "skills": ["bite_and_claws", "fire_breath_6", "tail_sweep_great", "frightful_presence_5"],
       "drops": {"material": "Ancient Dragon Scale"},
       "abilities": [
@@ -327,7 +327,7 @@
       "name": "Hydra", "category": "monster", "ai": "beast", "level": 28, "size": "five heads, 4 t", "power": 2.04, "worth": 5.2,
       "art": {"kind": "wyvern", "color": "#2a7a7a"},
       "shape": {"health": 7000, "pAtk": 380, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
-      "stats": {"health": 6710, "pAtk": 360, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
+      "stats": {"health": 6730, "pAtk": 360, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
       "skills": ["many_heads", "venom_spray", "regrow"],
       "drops": {"material": "Hydra Scale"},
       "abilities": [
@@ -352,7 +352,7 @@
       "tags": ["evil"]
     },
     "worg": {
-      "name": "Worg", "category": "monster", "ai": "beast", "level": 7, "size": "evil-minded wolf, 150 kg", "power": 1, "worth": 0.92,
+      "name": "Worg", "category": "monster", "ai": "beast", "level": 7, "size": "evil-minded wolf, 150 kg", "power": 1.01, "worth": 0.92,
       "art": {"kind": "wolf", "color": "#2a2a2e"},
       "shape": {"health": 750, "pAtk": 170, "defense": 35, "resist": 30, "movement": 24, "vision": 7},
       "stats": {"health": 1980, "pAtk": 455, "defense": 35, "resist": 30, "movement": 24, "vision": 7},
@@ -365,7 +365,7 @@
       ]
     },
     "kobold": {
-      "name": "Kobold", "category": "tribe", "ai": "tribal", "level": 1, "size": "small, 20 kg", "power": 1.07, "worth": 0.21,
+      "name": "Kobold", "category": "tribe", "ai": "tribal", "level": 1, "size": "small, 20 kg", "power": 0.96, "worth": 0.21,
       "art": {"kind": "human", "models": ["g1"]},
       "shape": {"health": 200, "pAtk": 75, "defense": 30, "resist": 15, "movement": 16, "vision": 7},
       "stats": {"health": 410, "pAtk": 150, "defense": 30, "resist": 15, "movement": 16, "vision": 7},
@@ -384,7 +384,7 @@
       ]
     },
     "goblin": {
-      "name": "Goblin", "category": "tribe", "ai": "tribal", "level": 1, "size": "small, 35 kg", "power": 1.05, "worth": 0.28,
+      "name": "Goblin", "category": "tribe", "ai": "tribal", "level": 1, "size": "small, 35 kg", "power": 1.24, "worth": 0.28,
       "art": {"kind": "human", "models": ["g1", "g2"]},
       "shape": {"health": 280, "pAtk": 95, "mAtk": 85, "defense": 35, "resist": 15, "movement": 18, "vision": 6},
       "stats": {"health": 550, "pAtk": 185, "mAtk": 165, "defense": 35, "resist": 15, "movement": 18, "vision": 6},
@@ -404,10 +404,10 @@
       ]
     },
     "hobgoblin": {
-      "name": "Hobgoblin", "category": "tribe", "ai": "tribal", "level": 5, "size": "man-sized, drilled", "power": 1.3, "worth": 0.69,
+      "name": "Hobgoblin", "category": "tribe", "ai": "tribal", "level": 5, "size": "man-sized, drilled", "power": 1.06, "worth": 0.69,
       "art": {"kind": "human", "models": ["g1", "g2"]},
       "shape": {"health": 800, "pAtk": 190, "defense": 130, "resist": 35, "movement": 16, "vision": 6},
-      "stats": {"health": 890, "pAtk": 210, "defense": 130, "resist": 35, "movement": 16, "vision": 6},
+      "stats": {"health": 870, "pAtk": 215, "defense": 130, "resist": 35, "movement": 16, "vision": 6},
       "skills": ["shield_wall"],
       "loadouts": [
         {"name": "Hobgoblin Soldier", "weapon": "sword_shield", "weight": 3, "skills": []},
@@ -454,7 +454,7 @@
       ]
     },
     "gnoll": {
-      "name": "Gnoll", "category": "tribe", "ai": "tribal", "level": 3, "size": "hyena-headed, 2 m", "power": 1.42, "worth": 0.52,
+      "name": "Gnoll", "category": "tribe", "ai": "tribal", "level": 3, "size": "hyena-headed, 2 m", "power": 1.41, "worth": 0.52,
       "art": {"kind": "human", "models": ["o2"]},
       "shape": {"health": 700, "pAtk": 170, "defense": 45, "resist": 25, "movement": 20, "vision": 7},
       "stats": {"health": 790, "pAtk": 195, "defense": 45, "resist": 25, "movement": 20, "vision": 7},
@@ -472,7 +472,7 @@
       ]
     },
     "orc": {
-      "name": "Orc", "category": "tribe", "ai": "tribal", "level": 6, "size": "man-sized, stronger", "power": 1.25, "worth": 0.8,
+      "name": "Orc", "category": "tribe", "ai": "tribal", "level": 6, "size": "man-sized, stronger", "power": 1.14, "worth": 0.8,
       "art": {"kind": "human", "models": ["o1", "o2"]},
       "shape": {"health": 900, "pAtk": 220, "defense": 80, "resist": 30, "movement": 16, "vision": 6},
       "stats": {"health": 1170, "pAtk": 290, "defense": 80, "resist": 30, "movement": 16, "vision": 6},
@@ -492,7 +492,7 @@
       ]
     },
     "orc_warchief": {
-      "name": "Orc Warchief", "category": "tribe", "ai": "tribal", "level": 15, "size": "the biggest orc of the tribe", "power": 1.33, "worth": 2.3,
+      "name": "Orc Warchief", "category": "tribe", "ai": "tribal", "level": 15, "size": "the biggest orc of the tribe", "power": 1.2, "worth": 2.3,
       "art": {"kind": "human", "models": ["o2"]},
       "shape": {"health": 1700, "pAtk": 330, "defense": 170, "resist": 60, "movement": 16, "vision": 6, "pPenPct": 10},
       "stats": {"health": 2470, "pAtk": 480, "defense": 170, "resist": 60, "movement": 16, "vision": 6, "pPenPct": 10},
@@ -514,7 +514,7 @@
       "name": "Lizardfolk", "category": "tribe", "ai": "tribal", "level": 3, "size": "scaled, 100 kg", "power": 1.09, "worth": 0.52,
       "art": {"kind": "human", "models": ["g2"]},
       "shape": {"health": 750, "pAtk": 170, "defense": 90, "resist": 30, "movement": 16, "vision": 6},
-      "stats": {"health": 950, "pAtk": 210, "defense": 90, "resist": 30, "movement": 16, "vision": 6},
+      "stats": {"health": 840, "pAtk": 235, "defense": 90, "resist": 30, "movement": 16, "vision": 6},
       "skills": ["throw_knife", "shove", "swamp_strider"],
       "loadouts": [
         {"name": "Lizardfolk Hunter", "weapon": "spear", "skills": []}
@@ -529,7 +529,7 @@
       ]
     },
     "ogre": {
-      "name": "Ogre", "category": "tribe", "ai": "tribal", "level": 14, "size": "3 m, 400 kg", "power": 1.23, "worth": 2,
+      "name": "Ogre", "category": "tribe", "ai": "tribal", "level": 14, "size": "3 m, 400 kg", "power": 1.2, "worth": 2,
       "art": {"kind": "troll", "color": "#9a7a52"},
       "shape": {"health": 1800, "pAtk": 320, "defense": 50, "resist": 15, "movement": 16, "vision": 5, "pPenPct": 20},
       "stats": {"health": 3180, "pAtk": 570, "defense": 50, "resist": 15, "movement": 16, "vision": 5, "pPenPct": 20},
@@ -542,10 +542,10 @@
       ]
     },
     "troll": {
-      "name": "Troll", "category": "tribe", "ai": "tribal", "level": 23, "size": "3 m, 500 kg", "power": 1.73, "worth": 4,
+      "name": "Troll", "category": "tribe", "ai": "tribal", "level": 23, "size": "3 m, 500 kg", "power": 1.45, "worth": 4,
       "art": {"kind": "troll", "color": "#6a8a6a"},
       "shape": {"health": 2100, "pAtk": 340, "mAtk": 150, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
-      "stats": {"health": 4230, "pAtk": 685, "mAtk": 305, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
+      "stats": {"health": 4210, "pAtk": 690, "mAtk": 305, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["club", "rend", "regenerate"],
       "drops": {"trophy": "Troll Tooth"},
       "abilities": [
@@ -568,7 +568,7 @@
       ]
     },
     "hill_giant": {
-      "name": "Hill Giant", "category": "tribe", "ai": "tribal", "level": 27, "size": "5 m, 5 t", "power": 1.11, "worth": 4.8,
+      "name": "Hill Giant", "category": "tribe", "ai": "tribal", "level": 27, "size": "5 m, 5 t", "power": 1.36, "worth": 4.8,
       "art": {"kind": "troll", "color": "#8a8070"},
       "shape": {"health": 5500, "pAtk": 620, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 35},
       "stats": {"health": 8040, "pAtk": 905, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 35},
@@ -581,7 +581,7 @@
       ]
     },
     "zombie": {
-      "name": "Zombie", "category": "undead", "ai": "evil", "level": 1, "size": "a risen corpse", "power": 1.08, "worth": 0.25,
+      "name": "Zombie", "category": "undead", "ai": "evil", "level": 1, "size": "a risen corpse", "power": 1.28, "worth": 0.25,
       "art": {"kind": "human", "models": ["s1"]},
       "shape": {"health": 650, "pAtk": 110, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
       "stats": {"health": 750, "pAtk": 130, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
@@ -595,10 +595,10 @@
       "tags": ["evil"]
     },
     "skeleton": {
-      "name": "Skeleton", "category": "undead", "ai": "evil", "level": 1, "size": "bones in rusted gear", "power": 1.25, "worth": 0.28,
+      "name": "Skeleton", "category": "undead", "ai": "evil", "level": 1, "size": "bones in rusted gear", "power": 1.28, "worth": 0.28,
       "art": {"kind": "human", "models": ["s1", "s2"]},
       "shape": {"health": 380, "pAtk": 140, "defense": 60, "resist": 100, "movement": 16, "vision": 6},
-      "stats": {"health": 410, "pAtk": 145, "defense": 60, "resist": 100, "movement": 16, "vision": 6},
+      "stats": {"health": 370, "pAtk": 160, "defense": 60, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "bone_pile"],
       "loadouts": [
         {"name": "Skeleton Warrior", "weapon": "sword_shield", "weight": 3, "skills": []},
@@ -630,10 +630,10 @@
       "tags": ["evil"]
     },
     "wight": {
-      "name": "Wight", "category": "undead", "ai": "evil", "level": 13, "size": "a barrow lord in old mail", "power": 1.06, "worth": 1.9,
+      "name": "Wight", "category": "undead", "ai": "evil", "level": 13, "size": "a barrow lord in old mail", "power": 0.97, "worth": 1.9,
       "art": {"kind": "human", "models": ["s2"]},
       "shape": {"health": 1200, "pAtk": 250, "mAtk": 220, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
-      "stats": {"health": 2720, "pAtk": 565, "mAtk": 500, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
+      "stats": {"health": 2000, "pAtk": 770, "mAtk": 680, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["grim_harvest", "life_drain", "war_cry"],
       "drops": {"crystal": "Barrow Crystal"},
       "abilities": [
@@ -644,7 +644,7 @@
       "tags": ["evil"]
     },
     "wraith": {
-      "name": "Wraith", "category": "undead", "ai": "evil", "level": 10, "size": "a spirit", "power": 1.74, "worth": 1.3,
+      "name": "Wraith", "category": "undead", "ai": "evil", "level": 10, "size": "a spirit", "power": 1.85, "worth": 1.3,
       "art": {"kind": "wraith", "color": "#6a7a9a"},
       "shape": {"health": 1000, "mAtk": 260, "defense": 20, "resist": 120, "movement": 20, "vision": 6, "mPenPct": 10},
       "stats": {"health": 1490, "pAtk": 0, "mAtk": 385, "defense": 20, "resist": 120, "movement": 20, "vision": 6, "mPenPct": 10},
@@ -673,10 +673,10 @@
       "tags": ["evil"]
     },
     "vampire_spawn": {
-      "name": "Vampire Spawn", "category": "undead", "ai": "evil", "level": 9, "size": "a turned servant", "power": 1.59, "worth": 1.2,
+      "name": "Vampire Spawn", "category": "undead", "ai": "evil", "level": 9, "size": "a turned servant", "power": 1.38, "worth": 1.2,
       "art": {"kind": "human", "models": ["b2"]},
       "shape": {"health": 1100, "pAtk": 250, "defense": 70, "resist": 80, "movement": 20, "vision": 7},
-      "stats": {"health": 1400, "pAtk": 320, "defense": 70, "resist": 80, "movement": 20, "vision": 7},
+      "stats": {"health": 1290, "pAtk": 350, "defense": 70, "resist": 80, "movement": 20, "vision": 7},
       "skills": ["claw", "drain_bite", "spider_climb"],
       "drops": {"crystal": "Blood Crystal"},
       "abilities": [
@@ -702,10 +702,10 @@
       "tags": ["evil"]
     },
     "lich": {
-      "name": "Lich", "category": "undead", "ai": "evil", "level": 40, "size": "an undying archmage", "power": 1.18, "worth": 9.6,
+      "name": "Lich", "category": "undead", "ai": "evil", "level": 40, "size": "an undying archmage", "power": 1.5, "worth": 9.6,
       "art": {"kind": "wraith", "color": "#4a2a5a"},
       "shape": {"health": 3400, "pAtk": 80, "mAtk": 720, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
-      "stats": {"health": 8290, "pAtk": 195, "mAtk": 1755, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
+      "stats": {"health": 6360, "pAtk": 255, "mAtk": 2285, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
       "skills": ["necrotic_bolt", "death_wave", "raise_dead_3", "death_mark"],
       "drops": {"crystal": "Phylactery Shard"},
       "abilities": [
@@ -717,10 +717,10 @@
       "tags": ["evil"]
     },
     "death_knight": {
-      "name": "Death Knight", "category": "undead", "ai": "evil", "level": 32, "size": "a fallen knight, risen", "tags": ["evil"], "power": 1.45, "worth": 5.9,
+      "name": "Death Knight", "category": "undead", "ai": "evil", "level": 32, "size": "a fallen knight, risen", "tags": ["evil"], "power": 1.31, "worth": 5.9,
       "art": {"kind": "human", "models": ["s2"]},
       "shape": {"health": 3400, "pAtk": 560, "mAtk": 320, "defense": 420, "resist": 150, "movement": 16, "vision": 6, "pPenPct": 35},
-      "stats": {"health": 3690, "pAtk": 605, "mAtk": 350, "defense": 420, "resist": 150, "movement": 16, "vision": 6, "pPenPct": 35},
+      "stats": {"health": 2520, "pAtk": 880, "mAtk": 515, "defense": 420, "resist": 150, "movement": 16, "vision": 6, "pPenPct": 35},
       "skills": ["grim_harvest", "reaping_arc", "death_mark", "ride_down"],
       "loadouts": [
         {"name": "Death Knight", "weapon": "greatsword", "armor": "plate", "weight": 2, "skills": []},
@@ -737,7 +737,7 @@
       ]
     },
     "imp": {
-      "name": "Imp", "category": "fiend", "ai": "evil", "level": 1, "size": "cat-sized", "power": 1.01, "worth": 0.25,
+      "name": "Imp", "category": "fiend", "ai": "evil", "level": 1, "size": "cat-sized", "power": 1.3, "worth": 0.25,
       "art": {"kind": "demon", "color": "#c04a3a"},
       "shape": {"health": 260, "pAtk": 70, "mAtk": 140, "defense": 25, "resist": 50, "movement": 20, "vision": 7},
       "stats": {"health": 420, "pAtk": 115, "mAtk": 230, "defense": 25, "resist": 50, "movement": 20, "vision": 7},
@@ -751,10 +751,10 @@
       "tags": ["evil"]
     },
     "hellhound": {
-      "name": "Hellhound", "category": "fiend", "ai": "evil", "level": 7, "size": "100 kg, smouldering", "power": 1.34, "worth": 0.92,
+      "name": "Hellhound", "category": "fiend", "ai": "evil", "level": 7, "size": "100 kg, smouldering", "power": 1.36, "worth": 0.92,
       "art": {"kind": "wolf", "color": "#3a1a1a"},
       "shape": {"health": 850, "pAtk": 190, "mAtk": 180, "defense": 60, "resist": 60, "movement": 24, "vision": 7, "mPenPct": 10},
-      "stats": {"health": 1360, "pAtk": 300, "mAtk": 290, "defense": 60, "resist": 60, "movement": 24, "vision": 7, "mPenPct": 10},
+      "stats": {"health": 1130, "pAtk": 360, "mAtk": 350, "defense": 60, "resist": 60, "movement": 24, "vision": 7, "mPenPct": 10},
       "skills": ["burning_bite", "hellfire_breath", "howl"],
       "drops": {"crystal": "Cinder Crystal"},
       "abilities": [
@@ -765,10 +765,10 @@
       "tags": ["evil"]
     },
     "demon": {
-      "name": "Demon", "category": "fiend", "ai": "evil", "level": 26, "size": "a lesser demon, 3 m", "tags": ["evil"], "power": 1.45, "worth": 4.7,
+      "name": "Demon", "category": "fiend", "ai": "evil", "level": 26, "size": "a lesser demon, 3 m", "tags": ["evil"], "power": 1.41, "worth": 4.7,
       "art": {"kind": "demon", "color": "#a83a32"},
       "shape": {"health": 2600, "pAtk": 400, "mAtk": 340, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
-      "stats": {"health": 4890, "pAtk": 750, "mAtk": 640, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
+      "stats": {"health": 4310, "pAtk": 850, "mAtk": 725, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
       "skills": ["demon_claw", "hellfire", "infernal_leap"],
       "drops": {"crystal": "Brimstone Crystal"},
       "abilities": [
@@ -778,10 +778,10 @@
       ]
     },
     "pit_fiend": {
-      "name": "Pit Fiend", "category": "fiend", "ai": "evil", "level": 40, "size": "a greater demon, 4 m", "power": 1.57, "worth": 17,
+      "name": "Pit Fiend", "category": "fiend", "ai": "evil", "level": 40, "size": "a greater demon, 4 m", "power": 1.31, "worth": 17,
       "art": {"kind": "demon", "color": "#5a2a3a"},
       "shape": {"health": 8000, "pAtk": 720, "mAtk": 720, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
-      "stats": {"health": 13020, "pAtk": 1175, "mAtk": 1175, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
+      "stats": {"health": 7850, "pAtk": 1950, "mAtk": 1950, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
       "skills": ["demon_claw", "hellfire", "infernal_leap", "aura_of_dread"],
       "drops": {"crystal": "Infernal Crystal"},
       "abilities": [
@@ -793,23 +793,23 @@
       "tags": ["evil"]
     },
     "gargoyle": {
-      "name": "Gargoyle", "category": "construct", "ai": "evil", "level": 8, "size": "living stone, 300 kg", "power": 1.83, "worth": 1.1,
+      "name": "Gargoyle", "category": "construct", "ai": "evil", "level": 8, "size": "living stone, 300 kg", "power": 1.55, "worth": 1.1,
       "art": {"kind": "demon", "color": "#7a7a7a"},
       "shape": {"health": 750, "pAtk": 170, "defense": 220, "resist": 80, "movement": 20, "vision": 7},
-      "stats": {"health": 830, "pAtk": 185, "defense": 220, "resist": 80, "movement": 20, "vision": 7},
+      "stats": {"health": 660, "pAtk": 235, "defense": 220, "resist": 80, "movement": 20, "vision": 7},
       "skills": ["demon_claw", "dive", "statue"],
       "drops": {"crystal": "Stone Crystal"},
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "demon_claw"},
         {"name": "Dive", "does": "swoop 4 tiles onto an enemy", "skill": "dive"},
-        {"name": "Statue", "does": "starts Stealthed and holds still until an enemy comes within 3 tiles or it is hurt", "skill": "statue"}
+        {"name": "Statue", "does": "stands Dormant as a statue until an enemy comes within 3 tiles or it is hurt", "skill": "statue"}
       ]
     },
     "stone_golem": {
-      "name": "Stone Golem", "category": "construct", "ai": "evil", "level": 27, "size": "3 m of carved stone, 4 t", "power": 1.39, "worth": 4.9,
+      "name": "Stone Golem", "category": "construct", "ai": "evil", "level": 27, "size": "3 m of carved stone, 4 t", "power": 1.32, "worth": 4.9,
       "art": {"kind": "troll", "color": "#8a8a8a"},
       "shape": {"health": 4000, "pAtk": 420, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
-      "stats": {"health": 4630, "pAtk": 490, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
+      "stats": {"health": 3090, "pAtk": 735, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
       "skills": ["slam", "ground_pound", "unstoppable"],
       "drops": {"crystal": "Golem Core"},
       "abilities": [
@@ -819,7 +819,7 @@
       ]
     },
     "thug": {
-      "name": "Thug", "category": "human", "ai": "human", "level": 1, "size": "a street tough", "power": 1.2,
+      "name": "Thug", "category": "human", "ai": "human", "level": 1, "size": "a street tough", "power": 1.23,
       "art": {"kind": "human", "models": ["b1", "b2", "b3", "b4"]},
       "adventurer": {"build": "warrior", "weapon": "dagger", "armor": null, "quality": "crude"},
       "stats": {"health": 630, "pAtk": 145, "mAtk": 110, "defense": 15, "resist": 25, "movement": 16, "vision": 6, "pPen": 5},
@@ -836,7 +836,7 @@
       ]
     },
     "cultist": {
-      "name": "Cultist", "category": "human", "ai": "human", "level": 2, "size": "a fanatic in robes", "power": 1.1,
+      "name": "Cultist", "category": "human", "ai": "human", "level": 2, "size": "a fanatic in robes", "power": 1.24,
       "art": {"kind": "human", "models": ["b2", "b3"]},
       "adventurer": {"build": "warrior", "weapon": "dagger", "armor": null, "quality": "crude"},
       "stats": {"health": 820, "pAtk": 190, "mAtk": 145, "defense": 18, "resist": 30, "movement": 16, "vision": 6, "pPen": 5},
@@ -853,7 +853,7 @@
       ]
     },
     "bandit": {
-      "name": "Bandit", "category": "human", "ai": "human", "level": 3, "size": "a highway robber", "power": 1.09,
+      "name": "Bandit", "category": "human", "ai": "human", "level": 3, "size": "a highway robber", "power": 1.11,
       "art": {"kind": "human", "models": ["b1", "b2", "b3", "b4"]},
       "adventurer": {"build": "warrior", "weapon": "sword_shield", "armor": "leather", "quality": "crude"},
       "stats": {"health": 840, "pAtk": 190, "mAtk": 145, "defense": 75, "resist": 35, "movement": 16, "vision": 6},
@@ -874,7 +874,7 @@
       ]
     },
     "poacher": {
-      "name": "Poacher", "category": "human", "ai": "human", "level": 4, "size": "a woodsman with a bow", "power": 0.94,
+      "name": "Poacher", "category": "human", "ai": "human", "level": 4, "size": "a woodsman with a bow", "power": 1.1,
       "art": {"kind": "human", "models": ["b3"]},
       "adventurer": {"build": "archer", "weapon": "longbow", "armor": "leather", "quality": "crude"},
       "stats": {"health": 1140, "pAtk": 265, "mAtk": 200, "defense": 70, "resist": 40, "movement": 13, "vision": 6},
@@ -891,10 +891,10 @@
       ]
     },
     "corsair": {
-      "name": "Corsair", "category": "human", "ai": "human", "level": 5, "size": "a sea raider", "power": 1.28,
+      "name": "Corsair", "category": "human", "ai": "human", "level": 5, "size": "a sea raider", "power": 1.21,
       "art": {"kind": "human", "models": ["b4"]},
       "adventurer": {"build": "warrior", "weapon": "dagger", "armor": "leather", "quality": "common"},
-      "stats": {"health": 860, "pAtk": 210, "mAtk": 160, "defense": 105, "resist": 45, "movement": 16, "vision": 6, "pPen": 10},
+      "stats": {"health": 800, "pAtk": 225, "mAtk": 170, "defense": 105, "resist": 45, "movement": 16, "vision": 6, "pPen": 10},
       "skills": ["dirty_fighting"],
       "loadouts": [
         {"name": "Corsair", "weapon": "dagger", "armor": "leather", "skills": ["swap_crossbow"]}
@@ -908,21 +908,21 @@
       ]
     },
     "hedge_witch": {
-      "name": "Hedge Witch", "category": "human", "ai": "human", "level": 6, "size": "a village wise-woman gone bad", "power": 0.98,
+      "name": "Hedge Witch", "category": "human", "ai": "human", "level": 6, "size": "a village wise-woman gone bad", "power": 1.88,
       "art": {"kind": "human", "models": ["f1", "f2", "f3"]},
       "adventurer": {"build": "caster", "weapon": "staff", "armor": null, "quality": "common"},
-      "stats": {"health": 1450, "pAtk": 265, "mAtk": 440, "defense": 30, "resist": 50, "movement": 16, "vision": 6},
-      "skills": ["hex", "jinx", "witchfire"],
+      "stats": {"health": 750, "pAtk": 136, "mAtk": 228, "defense": 30, "resist": 50, "movement": 16, "vision": 6},
+      "skills": ["witchfire", "hex", "jinx", "hedge_ward"],
       "loadouts": [
         {"name": "Hedge Witch", "weapon": "staff", "skills": []}
       ],
       "gearQuality": "common",
       "weaponSkillUse": "basic",
       "abilities": [
-        {"name": "Staff", "does": "basic attack", "skill": "basic_attack"},
+        {"name": "Witchfire", "does": "fire at 5 tiles that Burns (1 stack), every turn", "skill": "witchfire"},
         {"name": "Hex", "does": "Corrodes", "skill": "hex"},
         {"name": "Jinx", "does": "Shocks", "skill": "jinx"},
-        {"name": "Witchfire", "does": "fire at 5 tiles that Burns (1 stack)", "skill": "witchfire"}
+        {"name": "Hedge Ward", "does": "a free shield of 30% of her Health for 2 turns", "skill": "hedge_ward"}
       ]
     },
     "mercenary": {
@@ -998,21 +998,21 @@
       ]
     },
     "necromancer": {
-      "name": "Necromancer", "category": "human", "ai": "human", "level": 14, "size": "a dabbler in death", "power": 1.07,
+      "name": "Necromancer", "category": "human", "ai": "human", "level": 14, "size": "a dabbler in death", "power": 2.24,
       "art": {"kind": "human", "models": ["m4", "f4"]},
       "adventurer": {"build": "caster", "weapon": "staff", "armor": null, "quality": "fine"},
-      "stats": {"health": 2450, "pAtk": 460, "mAtk": 950, "defense": 54, "resist": 90, "movement": 16, "vision": 6},
-      "skills": ["bone_bolt", "raise_dead", "death_mark", "life_drain"],
+      "stats": {"health": 1150, "pAtk": 216, "mAtk": 444, "defense": 54, "resist": 90, "movement": 16, "vision": 6},
+      "skills": ["bone_bolt", "raise_dead", "death_mark", "soul_drain"],
       "loadouts": [
         {"name": "Necromancer", "weapon": "staff", "skills": []}
       ],
       "gearQuality": "fine",
       "weaponSkillUse": "basic",
       "abilities": [
-        {"name": "Bone Bolt", "does": "basic attack: magic at 5 tiles", "skill": "bone_bolt"},
-        {"name": "Raise Dead", "does": "raises up to two Skeletons from fallen units (once every 4 turns)", "skill": "raise_dead"},
+        {"name": "Bone Bolt", "does": "magic at 5 tiles, every turn", "skill": "bone_bolt"},
+        {"name": "Raise Dead", "does": "raises up to two Skeletons from fallen units, or one from the earth (once every 4 turns)", "skill": "raise_dead"},
         {"name": "Death Mark", "does": "Exposed", "skill": "death_mark"},
-        {"name": "Life Drain", "does": "heals for half the damage", "skill": "life_drain"}
+        {"name": "Life Drain", "does": "magic at 5 tiles; heals it for 60% of the damage", "skill": "soul_drain"}
       ]
     },
     "knight": {

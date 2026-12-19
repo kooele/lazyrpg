@@ -468,6 +468,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
           radius: S.optNum(o.radius, `${p}.summon.radius`),
           healthPct: S.optNum(o.healthPct, `${p}.summon.healthPct`),
           label: S.str(o.label, `${p}.summon.label`),
+          ground: S.optNum(o.ground, `${p}.summon.ground`),
         };
       })(),
       blockedBy: r.blockedBy === undefined ? undefined : S.arr(r.blockedBy, `${p}.blockedBy`).map((x, i) => {
@@ -876,7 +877,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.spreadFire) parts.push(`Fire tiles hit spread ${tiles(s.spreadFire)} (same duration)`);
   if (s.knockback) parts.push(`Knockback ${tiles(s.knockback)}`);
   if (s.pull) parts.push(`Pulls the target ${tiles(s.pull)} toward you`);
-  if (s.summon) parts.push(`${s.summon.count} ${s.summon.label} ${s.summon.from === 'corpses' ? `rise where the fallen lie within ${tiles(s.summon.radius ?? 5)}` : 'appear next to you'}`);
+  if (s.summon) parts.push(`${s.summon.count} ${s.summon.label} ${s.summon.from === 'corpses' ? `rise where the fallen lie within ${tiles(s.summon.radius ?? 5)}${s.summon.ground ? ` (with no bodies near, ${s.summon.ground} from the earth beside you)` : ''}` : 'appear next to you'}`);
   if (s.blockedBy?.length) parts.push(`Not while it has ${s.blockedBy.map((b) => STATUSES[b].name).join(' or ')}`);
   if (s.cone && !s.cone.attack && s.knockback) parts.unshift(`Watches a ${s.cone.angle}° arc: the first enemy to move into it takes your basic attack${s.cone.interrupt ? ', is stopped' : ''} and`);
   if (s.push) parts.push(`Push ${tiles(s.push)} in a direction you pick`);

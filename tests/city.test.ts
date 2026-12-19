@@ -501,13 +501,14 @@ describe('ranks and the leaderboard', () => {
     expect(raw / 40).toBeLessThan(-1);
   });
 
-  it('variety: every half skull of every rank can draw on at least three groups, at more than one location', () => {
+  it('variety: every half skull up to 10 can draw on at least three groups, at more than one location; S rank goes up to the strongest group', () => {
     for (const r of RANKS) {
       const [lo, hi] = GUILD.quests[r].skulls;
       for (let skulls = lo; skulls <= hi; skulls += 0.5) {
         const picks = Array.from({ length: 60 }, (_, i) => pickEncounter(skulls, GUILD.quests[r].days, 'subjugation', makeRng(i * 31 + 7)));
         const groups = new Set(picks.map((e) => e.group)), places = new Set(picks.map((e) => e.place));
-        expect({ r, skulls, varied: groups.size >= 3 && places.size >= 2 }).toEqual({ r, skulls, varied: true });
+        // Past 10 skulls only the greatest foes are left (dragons, giants, the dead of a Death Host).
+        if (skulls <= 10) expect({ r, skulls, varied: groups.size >= 3 && places.size >= 2 }).toEqual({ r, skulls, varied: true });
         for (const e of picks) expect(Math.abs(questSkulls({ mix: e.mix, type: 'subjugation' }) - skulls)).toBeLessThanOrEqual(0.25 + 1e-9);
       }
     }
