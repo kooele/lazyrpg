@@ -6,15 +6,16 @@ import { healthOf, moraleOf } from '../game/condition';
 import { markDirty, requireState, session } from '../game/session';
 import {
   arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, makeCamp, questSite, returnHome, routeTo, travelBlock,
-  travelPoint, travelToward, travellers, waitHour, whereText,
+  travelPoint, travelToward, travellers, waitFor, whereText,
 } from '../game/travel';
 import { endDayFlow } from '../ui/endDay';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, WIDTH, button, clearScene, panel, setupCamera, text } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, WIDTH, bakeGraphics, button, circle, clearScene, panel, setupCamera, text } from '../ui/widgets';
 
 export const REGION_MAP_KEY = 'region-map';
 /** Labels drawn on the map image: light on a dark plate, whatever the theme (as on the city map). */
 const MAP_TEXT = '#f4ecd8';
+const TIP = 'Click a place to pick where to go.';
 
 /** The part of the map image shown (image pixels): the city, its quest sites, the towns and Crossroad. */
 const VIEW = { x: 460, y: 40, w: 960 };
@@ -25,17 +26,38 @@ const MH = HEIGHT - MY - 16;
 const K = MW / VIEW.w;
 const toMap = (x: number, y: number): [number, number] => [LX + (x - VIEW.x) * K, MY + (y - VIEW.y) * K];
 
+/** Travel speeds on the map: game hours per real second. */
+const SPEEDS = [0.5, 1, 2];
+/** The speed picked (kept while the game runs). */
+let speed = 1;
+
 /**
- * The Grey Coast, the regional map: the party travels it hour by hour from the city gate to its quest site and back.
- * Click a place on the map to pick where to go; travel stops at dusk, when the party makes camp (ending the day).
- * From the city (World Map, without setting out) it's just a look: routes and arrival times as if the party left now.
+ * The Grey Coast, the regional map: the party travels it from the city gate to its quest site and back.
+ * Click a place on the map to pick where to go, then Travel: the party moves along the road, an hour of the day passing
+ * each second (at 1×), until it gets there or dusk falls and it must make camp (ending the day). Travel again stops it.
+ * Clicking the picked place again drops it: with no destination, Travel becomes Wait, passing the time where it is.
+ * From the city (without setting out) it's just a look: routes and arrival times as if the party left now.
  */
 export class RegionScene extends Phaser.Scene {
-  /** The place picked on the map (missing: where the party is heading). */
-  private target?: string;
+  /** The place picked on the map (missing: where the party is heading; null: none, so Travel waits where it is). */
+  private target?: string | null;
   /** What happened on the last move (shown under the party). */
   private lines: string[] = [];
+  /** The party is moving along the road (Travel is on). */
+  private moving = false;
+  /** When the party last moved (performance.now()): time passes by the clock, even when frames come slowly. */
+  private lastTick = 0;
   private tip!: Phaser.GameObjects.Text;
+  /** What changes as the party moves, updated every frame while it does. */
+  private live?: {
+    marker: Phaser.GameObjects.Container;
+    route: Phaser.GameObjects.Graphics;
+    clock: Phaser.GameObjects.Text;
+    daylight: Phaser.GameObjects.Text;
+    where: Phaser.GameObjects.Text;
+    away: Phaser.GameObjects.Text;
+    eta: Phaser.GameObjects.Text;
+  };
 
   constructor() {
     super('Region');
@@ -44,6 +66,7 @@ export class RegionScene extends Phaser.Scene {
   init(): void {
     this.target = undefined;
     this.lines = [];
+    this.moving = false;
   }
 
   create(): void {
@@ -61,15 +84,44 @@ export class RegionScene extends Phaser.Scene {
     this.render();
   }
 
+  /** While Travel is on: move the party along, as many hours as the frame took (times the speed). */
+  update(): void {
+    if (!this.moving) return;
+    const now = performance.now();
+    // At most a second at a time (a tab in the background stops the frames).
+    const seconds = Math.min(1, (now - this.lastTick) / 1000);
+    this.lastTick = now;
+    const state = requireState();
+    const target = this.goal();
+    const r = target === null ? { arrived: false, lines: waitFor(state, seconds * speed) } : travelToward(state, target, seconds * speed);
+    if (!state.travel) {
+      // Through the city gate.
+      this.moving = false;
+      this.scene.start('City', { arrived: true });
+      return;
+    }
+    if (r.lines.length || travelBlock(state)) {
+      // There, or dusk: Travel switches itself off.
+      this.moving = false;
+      this.lines = [...r.lines, ...this.lines].slice(0, 30);
+      this.render();
+      return;
+    }
+    this.refreshLive();
+  }
+
   private render(): void {
     clearScene(this);
     const state = requireState();
     // In the city, just looking: the party stands at the city gate, and the way to its quest is shown.
     const viewing = !state.travel;
     const t: Travel = state.travel ?? { at: CITY_NODE, members: [] };
-    cityHeader(this, state, 'The Grey Coast', () => this.menu());
+    cityHeader(this, state, 'The Grey Coast', () => this.menu(), { to: 'city', go: () => this.leave(() => {
+      session.cityView = true;
+      this.scene.start('City');
+    }) });
     const dest = viewing && state.quest ? regionNode(questSite(state.quest)) : destination(state);
-    const target = this.target ?? dest.id;
+    const target = this.goal();
 
     // ---- the map ----------------------------------------------------------------------------------------------
     if (this.textures.exists(REGION_MAP_KEY)) {
@@ -87,18 +139,11 @@ export class RegionScene extends Phaser.Scene {
         g.lineBetween(ax, ay, bx, by);
       }
     }
-    // The route to the picked place.
-    const route = routeTo(t, target);
-    if (route && route.nodes.length) {
-      const here = travelPoint(t);
-      let [px, py] = toMap(here.x, here.y);
-      g.lineStyle(4, COLORS.accent, 0.9);
-      for (const id of route.nodes) {
-        const [nx, ny] = toMap(regionNode(id).x, regionNode(id).y);
-        g.lineBetween(px, py, nx, ny);
-        [px, py] = [nx, ny];
-      }
-    }
+    // The roads never change while the map is shown: drawn once into a texture (hundreds of sea-lane dashes would
+    // otherwise be rebuilt every frame).
+    bakeGraphics(this, g, { x: LX, y: MY, w: MW, h: MH });
+    // The route to the picked place (drawn by refreshLive).
+    const routeG = this.add.graphics();
     // Roads leaving the map.
     for (const x of REGION_EXITS) {
       const [mx, my] = toMap(Math.max(VIEW.x + 40, x.x), Math.max(VIEW.y + 20, x.y));
@@ -111,50 +156,46 @@ export class RegionScene extends Phaser.Scene {
       if (n.kind === 'junction' || n.kind === 'sea') continue;
       this.pin(n, n.id === site && !t.fought, n.id === target);
     }
-    // The party.
-    const p = travelPoint(t);
-    const [px, py] = toMap(p.x, p.y);
-    const marker = this.add.container(px, py).setDepth(5);
-    marker.add(this.add.circle(0, 0, 9, 0x000000, 0.5));
-    marker.add(this.add.circle(0, 0, 7, 0x6fdc8c).setStrokeStyle(2, 0x0e1018));
+    // The party (placed by refreshLive).
+    const marker = this.add.container(0, 0).setDepth(5);
+    marker.add(circle(this, 0, 0, 9, 0x000000, 0.5));
+    marker.add(circle(this, 0, 0, 7, 0x6fdc8c).setStrokeStyle(2, 0x0e1018));
     marker.add(text(this, 0, -1, '⚑', { fontSize: '10px', color: '#0e1018' }).setOrigin(0.5));
     this.tweens.add({ targets: marker.list[0], scale: 1.8, alpha: 0, duration: 1200, repeat: -1 });
     this.add.rectangle(LX, MY, MW, MH).setOrigin(0).setStrokeStyle(2, COLORS.border);
-    this.tip = text(this, LX + 8, MY + MH - 8, 'Click a place to plan a route.', {
+    this.tip = text(this, LX + 8, MY + MH - 8, TIP, {
       fontSize: '12px', color: MAP_TEXT, backgroundColor: '#000000b0', padding: { x: 6, y: 3 }, wordWrap: { width: MW - 30 },
     }).setOrigin(0, 1).setDepth(10);
 
     // ---- the right panel ---------------------------------------------------------------------------------------
     const RX = LX + MW + 12;
     const RW = WIDTH - 16 - RX;
-    const hour = hourOf(state);
     panel(this, RX, MY, RW, 128);
-    text(this, RX + 12, MY + 8, `Day ${state.day} · ${clock(hour)}`, { fontSize: '18px', color: COLORS.gold });
-    text(this, RX + RW - 12, MY + 12, hour >= DUSK ? 'Night' : `${duration(DUSK - hour)} of Daylight`, { fontSize: '12px', color: hour >= DUSK ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
-    text(this, RX + 12, MY + 34, viewing ? `The party is in ${GUILD.city}.` : `The party is ${whereText(t)}.`, { fontSize: '13px', wordWrap: { width: RW - 24 } });
+    const clockText = text(this, RX + 12, MY + 8, '', { fontSize: '18px', color: COLORS.gold });
+    const daylight = text(this, RX + RW - 12, MY + 12, '', { fontSize: '12px' }).setOrigin(1, 0);
+    const where = text(this, RX + 12, MY + 34, '', { fontSize: '13px', wordWrap: { width: RW - 24 } });
     if (state.quest) {
       rankBadge(this, RX + 12, MY + 76, state.quest.rank, 20);
       text(this, RX + 38, MY + 74, state.quest.title, { fontSize: '12px', color: t.fought ? COLORS.dim : COLORS.text, wordWrap: { width: RW - 50 } });
     } else text(this, RX + 12, MY + 76, t.fought ? 'Quest done: heading home.' : 'No quest.', { fontSize: '12px', color: COLORS.dim });
 
     // Where to: the picked place, how far, and when the party would get there.
-    const goal = regionNode(target);
     let y = MY + 136;
     panel(this, RX, y, RW, 96);
-    text(this, RX + 12, y + 6, viewing ? (target === dest.id && state.quest ? 'Your Quest' : 'If You Set Out Now') : target === dest.id ? (t.fought || !state.quest ? 'Heading Home' : 'Heading for the Quest') : 'Planned Route', { fontSize: '12px', color: COLORS.dim });
-    text(this, RX + 12, y + 24, cap(goal.name), { fontSize: '15px' });
-    if (route && route.hours > 0) {
-      const a = arrival(state, route.hours);
-      text(this, RX + 12, y + 46, `${duration(route.hours)} Away`, { fontSize: '13px', color: COLORS.gold });
-      text(this, RX + 12, y + 64, `Arrive ${a.days === 0 ? 'Today' : a.days === 1 ? 'Tomorrow' : `Day ${state.day + a.days}`} at ${clock(a.hour)}${a.days ? ` (${a.days} Night${a.days > 1 ? 's' : ''} on the Road)` : ''}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
-    } else text(this, RX + 12, y + 46, viewing ? 'Click a place on the map to see how far it is.' : 'The party is here.', { fontSize: '13px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
+    const heading = target === null ? 'Destination' : viewing ? (target === dest.id && state.quest ? 'Your Quest' : 'If You Set Out Now')
+      : target === dest.id ? (t.fought || !state.quest ? 'Heading Home' : 'Heading for the Quest') : 'Picked Destination';
+    text(this, RX + 12, y + 6, heading, { fontSize: '12px', color: COLORS.dim });
+    text(this, RX + 12, y + 24, target === null ? 'None' : cap(regionNode(target).name), { fontSize: '15px', color: target === null ? COLORS.dim : COLORS.text });
+    const away = text(this, RX + 12, y + 46, '', { fontSize: '13px', wordWrap: { width: RW - 24 } });
+    const eta = text(this, RX + 12, y + 64, '', { fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 24 } });
+    this.live = { marker, route: routeG, clock: clockText, daylight, where, away, eta };
+    this.refreshLive();
 
     if (viewing) {
       // Just looking: setting out happens at the city gate.
       text(this, RX + 4, y + 106, state.quest ? 'Set out from the city gate to travel.' : 'Accept a quest at the Adventurer Guild, then set out from the city gate to travel.', {
         fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 8 },
       });
-      button(this, RX, HEIGHT - 16 - 34, RW, 34, `Back to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 14 });
       return;
     }
 
@@ -172,7 +213,7 @@ export class RegionScene extends Phaser.Scene {
     // What happened on the last move.
     y += partyH + 8;
     const BH = 34;
-    const buttonsTop = HEIGHT - 16 - BH * 4 - 18;
+    const buttonsTop = HEIGHT - 16 - BH * 3 - 12;
     if (this.lines.length && buttonsTop - y > 30) {
       panel(this, RX, y, RW, buttonsTop - y - 8);
       const list = new ScrollList(this, RX + 8, y + 6, RW - 14, buttonsTop - y - 20, 4);
@@ -182,46 +223,107 @@ export class RegionScene extends Phaser.Scene {
       }), 'top');
     }
 
-    // Actions.
+    // Actions: Travel, or Wait with no destination (Attack beside it at the quest site), the speed, then Manage Party
+    // and Make Camp (in the city screen's order: Manage Party, then End Day).
     const half = (RW - 6) / 2;
     let by = buttonsTop;
-    const attack = attackBlock(state);
+    const attack = !attackBlock(state);
     const block = travelBlock(state);
-    // At the quest site, Attack sits beside Travel: the party can still move on (pick a place on the map).
-    const here = atNode(t) === target;
-    const tx = attack ? RX : RX + half + 6;
-    const tw = attack ? RW : half;
-    if (!attack) button(this, RX, by, half, BH, 'Attack', () => this.scene.start('Battle'), { fill: COLORS.fillDanger, fontSize: 15 });
-    const label = block && !here ? 'Night Has Fallen: Make Camp'
-      : here ? (attack ? `At ${goal.name}` : 'Pick a Place to Travel')
-      : target === CITY_NODE ? `Travel Back to ${GUILD.city}` : `Travel to ${goal.name}`;
-    button(this, tx, by, tw, BH, label, () => this.travel(target), {
-      enabled: !block && !here, fill: COLORS.fillGo, fontSize: label.length > (attack ? 30 : 16) ? 12 : 14,
+    const tx = attack ? RX + half + 6 : RX;
+    const tw = attack ? half : RW;
+    if (attack) button(this, RX, by, half, BH, 'Attack', () => this.leave(() => this.scene.start('Battle')), { fill: COLORS.fillDanger, fontSize: 15 });
+    const label = this.moving ? 'Stop' : block ? 'Night Has Fallen' : target === null ? 'Wait' : 'Travel';
+    button(this, tx, by, tw, BH, label, () => this.toggleTravel(), {
+      enabled: this.moving || !block, fill: this.moving ? undefined : COLORS.fillGo, selected: this.moving, fontSize: label.length > 16 ? 13 : 15,
     });
     by += BH + 6;
-    button(this, RX, by, half, BH, 'Wait 1 Hour', () => this.act(waitHour(requireState())), { enabled: !block, fontSize: 13 });
-    button(this, RX + half + 6, by, half, BH, atSea(t) ? 'Sleep Aboard: End Day' : 'Make Camp: End Day', () => this.camp(), { fontSize: 12, fill: COLORS.fillCool });
-    by += BH + 6;
-    const homeLeg = target !== CITY_NODE && !(t.fought && target === dest.id);
-    button(this, RX, by, RW, BH, homeLeg ? `Plan the Way Back to ${GUILD.city}` : state.quest && !t.fought ? 'Plan the Way to the Quest' : 'Plan the Way Home', () => {
-      this.target = homeLeg ? CITY_NODE : undefined;
+    text(this, RX + 4, by + BH / 2, 'Speed', { fontSize: '13px', color: COLORS.dim }).setOrigin(0, 0.5);
+    const SX = RX + 60;
+    const SW = (RX + RW - SX - 6 * (SPEEDS.length - 1)) / SPEEDS.length;
+    SPEEDS.forEach((v, i) => button(this, SX + i * (SW + 6), by, SW, BH, `${v}×`, () => {
+      speed = v;
       this.render();
-    }, { fontSize: 13, enabled: homeLeg || (!!state.quest && !t.fought && target !== dest.id) });
+    }, { selected: speed === v, fontSize: 13 }));
     by += BH + 6;
-    // Schedules, food and lodging can still be changed from the road (not the lineup), and Arch City visited from afar.
-    button(this, RX, by, half, BH, 'Manage Party', () => this.scene.start('Party'), { fontSize: 13 });
-    button(this, RX + half + 6, by, half, BH, GUILD.city, () => {
-      session.cityView = true;
-      this.scene.start('City');
-    }, { fontSize: 13 });
+    // Schedules, food and lodging can still be changed from the road (not the lineup).
+    button(this, RX, by, half, BH, 'Manage Party', () => this.leave(() => this.scene.start('Party')), { fontSize: 13 });
+    button(this, RX + half + 6, by, half, BH, atSea(t) ? 'Sleep Aboard: End Day' : 'Make Camp: End Day', () => this.leave(() => this.camp()), { fontSize: 12, fill: COLORS.fillCool });
   }
 
-  /** A place on the map: click to plan a route there. */
+  /** Update what moves with the party: its marker, the route ahead, the clock, and how far it is to go. */
+  private refreshLive(): void {
+    const live = this.live;
+    if (!live) return;
+    const state = requireState();
+    const viewing = !state.travel;
+    const t: Travel = state.travel ?? { at: CITY_NODE, members: [] };
+    const target = this.goal();
+    const p = travelPoint(t);
+    live.marker.setPosition(...toMap(p.x, p.y));
+    const route = target === null ? null : routeTo(t, target);
+    const g = live.route.clear();
+    if (route && route.nodes.length) {
+      let [px, py] = toMap(p.x, p.y);
+      g.lineStyle(4, COLORS.accent, 0.9);
+      for (const id of route.nodes) {
+        const [nx, ny] = toMap(regionNode(id).x, regionNode(id).y);
+        g.lineBetween(px, py, nx, ny);
+        [px, py] = [nx, ny];
+      }
+    }
+    const hour = hourOf(state);
+    live.clock.setText(`Day ${state.day} · ${clock(hour)}`);
+    live.daylight.setText(hour >= DUSK ? 'Night' : `${duration(DUSK - hour)} of Daylight`).setColor(hour >= DUSK ? COLORS.bad : COLORS.dim);
+    live.where.setText(viewing ? `The party is in ${GUILD.city}.` : `The party is ${whereText(t)}.`);
+    if (route && route.hours > 0) {
+      const a = arrival(state, route.hours);
+      live.away.setText(`${duration(route.hours)} Away`).setColor(COLORS.gold);
+      live.eta.setText(`Arrive ${a.days === 0 ? 'Today' : a.days === 1 ? 'Tomorrow' : `Day ${state.day + a.days}`} at ${clock(a.hour)}${a.days ? ` (${a.days} Night${a.days > 1 ? 's' : ''} on the Road)` : ''}`);
+    } else {
+      live.away.setText(viewing ? 'Click a place on the map to see how far it is.' : 'Click a place on the map to go there. Until then, Wait passes the time here.').setColor(COLORS.dim);
+      live.eta.setText('');
+    }
+  }
+
+  /**
+   * Where the party is to go: the place picked, else where it's heading (from the city, just looking: its quest).
+   * Null with nothing picked, or when the party is already there.
+   */
+  private goal(): string | null {
+    if (this.target === null) return null;
+    const state = requireState();
+    const t: Travel = state.travel ?? { at: CITY_NODE, members: [] };
+    const id = this.target ?? (state.travel ? destination(state).id : state.quest ? questSite(state.quest) : CITY_NODE);
+    return atNode(t) === id ? null : id;
+  }
+
+  /** Travel (or Wait) on or off. */
+  private toggleTravel(): void {
+    if (this.moving) {
+      this.moving = false;
+      markDirty();
+      this.render();
+      return;
+    }
+    if (travelBlock(requireState())) return;
+    this.moving = true;
+    this.lastTick = performance.now();
+    markDirty();
+    this.render();
+  }
+
+  /** Stop travelling (if moving), then go on: to another screen, a battle, or the end of the day. */
+  private leave(go: () => void): void {
+    this.moving = false;
+    go();
+  }
+
+  /** A place on the map: click to pick it as where to go, and again to drop it. */
   private pin(n: RegionNode, quest: boolean, picked: boolean): void {
     const [x, y] = toMap(n.x, n.y);
     const r = n.kind === 'city' ? 10 : n.kind === 'fort' || n.kind === 'town' ? 8 : 6;
     const fill = quest ? 0xff6b6b : n.kind === 'site' ? 0xe0b44c : 0xf4ecd8;
-    const dot = this.add.circle(x, y, r, fill, 0.95).setStrokeStyle(picked ? 3 : 2, picked ? 0xffffff : 0x0e1018).setDepth(3);
+    const dot = circle(this, x, y, r, fill, 0.95).setStrokeStyle(picked ? 3 : 2, picked ? 0xffffff : 0x0e1018).setDepth(3);
     const side = n.label ?? 'below';
     const [lx, ly, ox, oy] = side === 'left' ? [x - r - 3, y, 1, 0.5] : side === 'right' ? [x + r + 3, y, 0, 0.5] : side === 'above' ? [x, y - r - 2, 0.5, 1] : [x, y + r + 2, 0.5, 0];
     const name = text(this, lx, ly, cap(n.mapName ?? n.name), {
@@ -236,31 +338,13 @@ export class RegionScene extends Phaser.Scene {
     });
     dot.on('pointerout', () => {
       dot.setScale(1);
-      this.tip.setText('Click a place to plan a route.');
+      this.tip.setText(TIP);
     });
+    // Clicking the picked place again drops it (no destination: Travel waits instead).
     dot.on('pointerup', () => {
-      this.target = n.id;
+      this.target = this.goal() === n.id ? null : n.id;
       this.render();
     });
-  }
-
-  private travel(target: string): void {
-    const state = requireState();
-    const r = travelToward(state, target);
-    markDirty();
-    if (!state.travel) {
-      // Through the city gate.
-      this.scene.start('City', { arrived: true });
-      return;
-    }
-    if (r.arrived) this.target = undefined;
-    this.act(r.lines);
-  }
-
-  private act(lines: string[]): void {
-    markDirty();
-    this.lines = [...lines, ...this.lines].slice(0, 30);
-    this.render();
   }
 
   /** End the day on the road: the same End Day as in the city (its bill first, then what happened overnight). */
@@ -276,6 +360,10 @@ export class RegionScene extends Phaser.Scene {
 
   /** The ☰ menu: save, load, the guide, settings, or back to the title screen. Click outside to close. */
   private menu(): void {
+    if (this.moving) {
+      this.moving = false;
+      this.render();
+    }
     const items: [string, () => void][] = [
       ['Save Game', () => this.scene.start('SaveLoad', { mode: 'save', returnTo: 'Region' })],
       ['Load Game', () => this.scene.start('SaveLoad', { mode: 'load', returnTo: 'Region' })],

@@ -147,6 +147,8 @@ export interface SmithyOrder {
   day: number;
   /** A member's own upgrade, paid from their wealth (character id): it goes to them, not the stash, and the party can't cancel it. */
   owner?: string;
+  /** A rush order: the renown paid for it (equipment.json smithy.rush). It takes the rush days and goes ahead of other orders. */
+  rush?: number;
 }
 export const isGearItem = (i: Item): i is GearItem => i.kind === 'weapon' || i.kind === 'armor';
 
@@ -529,9 +531,9 @@ export interface Look {
   skin: SkinTone;
   /** Expression, 1-8 (src/art/unitArt.js EXPRESSIONS; shared by both sexes, drawn differently for each). */
   face: number;
-  /** Head shape; old saves have none and are drawn 'normal'. */
+  /** Head shape; missing (preset looks) = 'normal'. */
   faceShape?: FaceShape;
-  /** Men only; old saves have none and are drawn clean-shaven. */
+  /** Men only; missing (preset looks) = clean-shaven. */
   facial?: FacialHair;
   hair: HairStyle;
   hairColor: HairColor;
@@ -773,9 +775,15 @@ export interface FreeAdventurer {
   refusedUntil: number;
 }
 
-/** What a quest asks of the party (see src/game/objective.ts). More types are coming (docs/plans/v0.3-quest-types.md). */
-export type QuestType = 'subjugation' | 'collect' | 'explore' | 'assault' | 'defense';
-export const QUEST_TYPES: readonly QuestType[] = ['subjugation', 'collect', 'explore', 'assault', 'defense'];
+/**
+ * What a quest asks of the party (see src/game/objective.ts). More types are coming (docs/plans/v0.3-quest-types.md).
+ * Bounty Hunts and Treasure Hunts are special quests: the Hunter's Guild offers them (src/game/huntersGuild.ts), the
+ * board never posts them, and they earn no renown.
+ */
+export type QuestType = 'subjugation' | 'collect' | 'explore' | 'assault' | 'defense' | 'bounty' | 'treasure';
+export const QUEST_TYPES: readonly QuestType[] = ['subjugation', 'collect', 'explore', 'assault', 'defense', 'bounty', 'treasure'];
+/** The special quest types (the Hunter's Guild's), never posted on the board. */
+export const SPECIAL_QUEST_TYPES: readonly QuestType[] = ['bounty', 'treasure'];
 
 /**
  * How a quest went, for the report at the city gate (GameState.questReport). Gold, renown and the full amounts are
@@ -813,8 +821,8 @@ export interface Quest {
   renown: number;
   /** Days the trip takes there and back (what the travel bonus pays for). */
   days: number;
-  /** Where it is: a quest site on the regional map (src/data/region.ts). Missing in older saves: see questSite. */
-  place?: string;
+  /** Where it is: a quest site on the regional map (src/data/region.ts). */
+  place: string;
   /** Last day it can be accepted. */
   expires: number;
   description: string;
@@ -826,6 +834,18 @@ export interface Quest {
   count: number;
   /** Collect Resources: the resource it asks for (questTypes.collect.resources in guild.json). */
   resource?: string;
+  /** Bounty Hunt: the wanted foe's name (one of its enemies, the main foe's type, made tougher in battle). */
+  target?: string;
+}
+
+/** A custom recruit the guild is looking for (GameState.scouting). */
+export interface Scouting {
+  /** The adventurer as designed (level 1): they join the party once found. */
+  character: Character;
+  /** Renown paid for the search. */
+  cost: number;
+  /** The day they're found and join (or wait for room in the party). */
+  readyDay: number;
 }
 
 export interface NewsItem {
@@ -896,7 +916,7 @@ export interface CampaignSettings {
 
 export interface GameState {
   progress: Progress;
-  /** Difficulty, fixed for the campaign (missing in older saves = all Normal). */
+  /** Difficulty, fixed for the campaign. */
   campaign: CampaignSettings;
   /** Day 1 is the first day in Arch City. */
   day: number;
@@ -950,6 +970,45 @@ export interface GameState {
   hour?: number;
   /** The party out on the regional map (missing = in the city). */
   travel?: Travel;
+  /** A custom recruit the guild is looking for (scouting.ts): who, the renown paid, and the day they're found. */
+  scouting?: Scouting;
+  /** Showmatches against rival parties (showmatch.ts): the day of the last one with each rival (by id), and the record. */
+  showmatch?: { last: Record<string, number>; won: number; lost: number };
+  /** The Hunter's Guild's special quests on offer to the party (huntersGuild.ts). */
+  specialQuests: Quest[];
+  /** This campaign's sponsors (sponsors.ts), rolled when it starts: who they are, and what they pay for. */
+  sponsors: Sponsor[];
+  /**
+   * The party's sponsor (sponsors.ts): which one, the day they signed, the gold they've paid, and the contract's
+   * current term: its pay (gold each time, after the campaign's cut) and the day it ends (it renews then, or lapses).
+   */
+  sponsor?: { id: string; since: number; paid: number; pay: number; termEnds: number };
+  /** No new sponsor signs before this day (after a sponsorship ended). */
+  sponsorFreeDay?: number;
   /** Messages for the player (newest last). */
   log: NewsItem[];
+}
+
+/**
+ * What a sponsor pays for: every payday, each quest completed (of `types`, if listed), each kill of `ai` enemies,
+ * each prisoner taken, each showmatch won.
+ */
+export const SPONSOR_PAYS = ['payday', 'quest', 'kill', 'capture', 'showmatch'] as const;
+export type SponsorPays = (typeof SPONSOR_PAYS)[number];
+
+/** A sponsor (sponsors.ts), rolled for each campaign from guild.json sponsors: who, from what renown, and what they pay for. */
+export interface Sponsor {
+  id: string;
+  name: string;
+  /** Who they are, under the name ("Shipping Magnate"). */
+  title: string;
+  /** They offer (and stay) from this renown. */
+  minRenown: number;
+  pays: SponsorPays;
+  /** pays quest: only these quest types (missing: any quest). */
+  types?: QuestType[];
+  /** pays kill: enemies of this AI kind. */
+  ai?: EnemyAi;
+  /** Gold each time at the lowest renown (the contract's pay grows with the party's renown and rank). */
+  gold: number;
 }

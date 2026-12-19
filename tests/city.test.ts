@@ -553,7 +553,7 @@ describe('ranks and the leaderboard', () => {
 
   it('quests above the party rank are locked', () => {
     const s = start();
-    s.guild.board.push({ id: 'q_hi', type: 'subjugation', title: 'Hard', rank: 'B', stage: 5, count: 4, reward: 400, renown: 70, days: 2, expires: 99, description: '' });
+    s.guild.board.push({ id: 'q_hi', type: 'subjugation', title: 'Hard', rank: 'B', stage: 5, count: 4, reward: 400, renown: 70, days: 2, place: 'thornfield', expires: 99, description: '' });
     expect(acceptQuest(s, 'q_hi')).toMatch(/must be B rank/);
   });
 });

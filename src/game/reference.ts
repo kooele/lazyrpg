@@ -49,19 +49,19 @@ export const BUILDS: Record<string, Build> = {
   cleric: {
     id: 'cleric', weapon: 'crystal', armor: 'leather',
     skills: ['heal', 'cleanse', 'protection', 'barrier', 'smite', 'emergency_heal', 'arcane_bolt', 'ignite'],
-    passives: ['mana_core', 'iron_will', 'berserk'],
+    passives: ['mana_core', 'iron_will', 'bloodlust'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   warrior: {
     id: 'warrior', weapon: 'sword_shield', armor: 'leather', talents: FRONT,
     skills: ['kick', 'double_strike', 'engage', 'charge', 'tough_it_out', 'execute', 'power_strike'],
-    passives: ['fighting_spirit', 'berserk', 'iron_will'],
+    passives: ['fighting_spirit', 'bloodlust', 'iron_will'],
     body: ['health', 'pAtk', 'defense'],
   },
   bruiser: {
     id: 'bruiser', weapon: 'greatsword', armor: 'mail',
-    skills: ['double_strike', 'kick', 'charge', 'execute', 'sucker_punch', 'power_strike', 'in_the_zone', 'brutal_strike'],
-    passives: ['berserk', 'fighting_spirit', 'soul_reaper'],
+    skills: ['double_strike', 'kick', 'charge', 'execute', 'sucker_punch', 'power_strike', 'in_the_zone', 'brutalize'],
+    passives: ['bloodlust', 'fighting_spirit', 'soul_reaper'],
     body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
   },
 };

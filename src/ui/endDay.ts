@@ -30,7 +30,8 @@ export function endDayFlow(scene: Phaser.Scene, opts: EndDayOptions): void {
   const W = 560;
   const X = WIDTH / 2 - W / 2;
   const lines = [`Tonight: ${f.upkeep} gold (lodging ${f.lodging} + food ${f.food}).${onRoad ? ' Those on the road camp for free.' : ''}`];
-  if (f.payday && f.wages + f.taxes) lines.push(`Tomorrow is payday: wages ${f.wages}${f.taxes ? ` + slave tax ${f.taxes}` : ''} gold.`);
+  if (f.payday && f.wages + f.taxes) lines.push(`Tomorrow is payday: wages ${f.wages}${f.taxes ? ` + slave tax ${f.taxes}` : ''} gold${f.sponsor ? `, after your sponsor's ${f.sponsor}` : ''}.`);
+  else if (f.payday && f.sponsor) lines.push(`Tomorrow is payday: your sponsor pays ${f.sponsor} gold.`);
   for (const l of f.lapses) lines.push(`${l.name}'s contract lapses tonight${l.owed ? `: final wages ${l.owed} gold` : ''}.`);
   if (f.income) lines.push(`Odd jobs and Marketplace sales bring in ${f.income} gold first.`);
   lines.push(short ? `You have ${f.gold} gold of the ${f.total} needed: ${f.shortfall} short.` : `In all: ${f.total} gold of your ${f.gold}.`);

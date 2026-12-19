@@ -3,14 +3,15 @@ import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKI
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
 import { ENEMIES, LOOT } from '../data/enemies';
 import {
-  BODY_MODELS, ENEMY_MODELS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty,
+  ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
+  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
 } from '../data/types';
 import gameVersion from '../../version.json';
-import { bodyStats, tidyTreeSkills } from './character';
+import { bodyStats, makeRng, tidyTreeSkills } from './character';
 import { edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
 import { PLACES } from './board';
 import { tidyLineup } from './city';
+import { rollSponsors } from './sponsors';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
 /**
@@ -90,6 +91,7 @@ function validateOrders(raw: unknown): SmithyOrder[] {
       id: str(o.id, `${path}.id`, 40), kind, type: g.type, quality: g.quality,
       worked: int(o.worked, `${path}.worked`), paid: int(o.paid, `${path}.paid`), day: int(o.day, `${path}.day`),
       ...(o.owner !== undefined ? { owner: str(o.owner, `${path}.owner`, 40) } : {}),
+      ...(o.rush !== undefined && o.rush !== 0 ? { rush: num(o.rush, `${path}.rush`) } : {}),
     };
   });
 }
@@ -100,8 +102,7 @@ function validateInventory(raw: unknown, field = 'inventory'): Item[] {
   return arr(raw, field).map((r, i) => {
     const path = `${field}[${i}]`;
     const o = obj(r, path);
-    // Saves from before 0.3.0.28 call materials junk.
-    const kind = oneOf(o.kind === 'junk' ? 'material' : o.kind, ITEM_KINDS, `${path}.kind`);
+    const kind = oneOf(o.kind, ITEM_KINDS, `${path}.kind`);
     const id = str(o.id, `${path}.id`, 40);
     if (seen.has(id)) bad(`${path}.id`, `"${id}" is used twice`);
     seen.add(id);
@@ -246,8 +247,6 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
   for (const k of Object.keys(body ?? {}) as StatKey[]) body![k] = Math.min(body![k]!, maxBodyRank(level as number));
   const a = obj(appearance, `${path}.appearance`);
   if (typeof a.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(a.color)) bad(`${path}.appearance.color`, 'must be a hex color like "#3d7be0"');
-  const models: readonly string[] = [...BODY_MODELS, ...ENEMY_MODELS];
-  if (a.model !== undefined && !models.includes(a.model as string)) bad(`${path}.appearance.model`, `must be one of: ${BODY_MODELS.join(', ')}`);
   const look = validateLook(a.look, `${path}.appearance.look`);
   const out: Character = {
     id: id as string,
@@ -310,7 +309,7 @@ function validateOffer(raw: unknown, path: string): Offer {
   };
 }
 
-/** The quest site of a quest from an older save: the place its title names, else the first site as many days away. */
+/** A quest site for a quest whose site is no longer on the map (sites change between versions): the site its title names, else the first site as many days away. */
 function questSiteFor(title: string, days: number): string {
   const named = siteFromTitle(title);
   if (named) return named;
@@ -342,7 +341,7 @@ function validateQuest(raw: unknown, path: string): Quest {
     reward: int(o.reward, `${path}.reward`),
     renown: num(o.renown, `${path}.renown`),
     days: int(o.days, `${path}.days`, 0, 60),
-    // Its quest site; older saves only name it in the title (or a place that has since moved: any site as far away).
+    // Its quest site (one no longer on the map: the site its title names, else any site as far away).
     place: isRegionNode(o.place) && regionNode(o.place).kind === 'site' ? o.place : questSiteFor(str(o.title, `${path}.title`), int(o.days, `${path}.days`, 0, 60)),
     expires: int(o.expires, `${path}.expires`),
     description: typeof o.description === 'string' ? o.description : '',
@@ -354,6 +353,59 @@ function validateQuest(raw: unknown, path: string): Quest {
     ...(Array.isArray(o.foes) && o.foes.some((f) => typeof f === 'string' && ENEMIES[f]) ? { foes: o.foes.filter((f): f is string => typeof f === 'string' && !!ENEMIES[f]) } : {}),
     // A resource no longer listed falls back to the first one (see resourceOf).
     ...(typeof o.resource === 'string' && GUILD.questTypes.collect.resources[o.resource] ? { resource: o.resource } : {}),
+    // A Bounty Hunt's wanted target.
+    ...(typeof o.target === 'string' && o.target ? { target: o.target.slice(0, 60) } : {}),
+  };
+}
+
+/** The guild's search for a custom recruit (see scouting.ts): the adventurer (no contract yet), its cost and due day. */
+function validateScouting(raw: unknown): Scouting {
+  const o = obj(raw, 'scouting');
+  const { contract: _k, ...character } = validateCharacter(o.character, 'scouting.character');
+  return { character, cost: int(o.cost, 'scouting.cost'), readyDay: int(o.readyDay, 'scouting.readyDay') };
+}
+
+/** Showmatches fought: the last day against each rival, and the record. */
+function validateShowmatch(raw: unknown): NonNullable<GameState['showmatch']> {
+  const o = obj(raw, 'showmatch');
+  const last: Record<string, number> = {};
+  for (const [id, day] of Object.entries(isObj(o.last) ? o.last : {})) if (isInt(day, 0)) last[id] = day;
+  return { last, won: int(o.won, 'showmatch.won'), lost: int(o.lost, 'showmatch.lost') };
+}
+
+/**
+ * The campaign's sponsors. Saves from 0.4.0 have none (every game had the same ones then): they get their own, rolled
+ * from the party's name and the day so the same save always gets the same.
+ */
+function validateSponsors(raw: unknown, partyName: string, day: number): Sponsor[] {
+  if (raw === undefined) {
+    let seed = day;
+    for (const ch of partyName) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
+    return rollSponsors(makeRng(seed >>> 0));
+  }
+  const ids = new Set<string>();
+  return arr(raw, 'sponsors').map((x, i): Sponsor => {
+    const p = `sponsors[${i}]`;
+    const o = obj(x, p);
+    const id = str(o.id, `${p}.id`);
+    if (ids.has(id)) bad(`${p}.id`, `"${id}" is used twice`);
+    ids.add(id);
+    const pays = oneOf(o.pays, SPONSOR_PAYS, `${p}.pays`);
+    const d: Sponsor = { id, name: str(o.name, `${p}.name`), title: str(o.title, `${p}.title`), minRenown: int(o.minRenown, `${p}.minRenown`), pays, gold: int(o.gold, `${p}.gold`, 1) };
+    if (pays === 'quest' && o.types !== undefined) d.types = arr(o.types, `${p}.types`).map((t, k) => oneOf(t, QUEST_TYPES, `${p}.types[${k}]`));
+    if (pays === 'kill') d.ai = oneOf(o.ai, ENEMY_AIS, `${p}.ai`);
+    return d;
+  });
+}
+
+/** The party's sponsor and its contract; one not among the campaign's sponsors, or with no contract terms, is dropped. */
+function validateSponsor(raw: unknown, sponsors: readonly Sponsor[]): GameState['sponsor'] {
+  const o = obj(raw, 'sponsor');
+  const id = str(o.id, 'sponsor.id');
+  if (!sponsors.some((d) => d.id === id) || o.pay === undefined || o.termEnds === undefined) return undefined;
+  return {
+    id, since: int(o.since, 'sponsor.since'), paid: int(o.paid, 'sponsor.paid'), pay: int(o.pay, 'sponsor.pay', 1),
+    termEnds: int(o.termEnds, 'sponsor.termEnds', 1),
   };
 }
 
@@ -476,14 +528,15 @@ function validateState(raw: Record<string, unknown>): GameState {
   if (lineup.length > MAX_PARTY_SIZE) bad('lineup', `can have at most ${MAX_PARTY_SIZE} members`);
   const guild = obj(raw.guild, 'guild');
   const market = obj(raw.market, 'market');
-  const campaign = raw.campaign === undefined ? {} : obj(raw.campaign, 'campaign');
+  const campaign = obj(raw.campaign, 'campaign');
+  const sponsors = validateSponsors(raw.sponsors, str(raw.partyName, 'partyName', PARTY_NAME_MAX_LENGTH), int(raw.day, 'day', 1));
+  const sponsor = raw.sponsor === undefined || raw.sponsor === null ? undefined : validateSponsor(raw.sponsor, sponsors);
   const state: GameState = {
     progress: { victories: int(progress.victories, 'progress.victories'), defeats: int(progress.defeats, 'progress.defeats') },
-    // Saves from before campaign difficulty existed play on Normal.
     campaign: {
-      speed: campaign.speed === undefined ? 'normal' : oneOf(campaign.speed, GAME_SPEEDS, 'campaign.speed'),
-      strategy: campaign.strategy === undefined ? 'normal' : oneOf(campaign.strategy, LAYER_DIFFICULTIES, 'campaign.strategy'),
-      tactics: campaign.tactics === undefined ? 'normal' : oneOf(campaign.tactics, LAYER_DIFFICULTIES, 'campaign.tactics'),
+      speed: oneOf(campaign.speed, GAME_SPEEDS, 'campaign.speed'),
+      strategy: oneOf(campaign.strategy, LAYER_DIFFICULTIES, 'campaign.strategy'),
+      tactics: oneOf(campaign.tactics, LAYER_DIFFICULTIES, 'campaign.tactics'),
     },
     day: int(raw.day, 'day', 1),
     gold: int(raw.gold, 'gold'),
@@ -530,6 +583,12 @@ function validateState(raw: Record<string, unknown>): GameState {
     ...(raw.hour === undefined ? {} : { hour: num(raw.hour, 'hour', 0, 48) }),
     ...(raw.travel === undefined || raw.travel === null ? {} : { travel: validateTravel(raw.travel, party) }),
     ...(validateQuestReport(raw.questReport) ? { questReport: validateQuestReport(raw.questReport) } : {}),
+    ...(raw.scouting === undefined || raw.scouting === null ? {} : { scouting: validateScouting(raw.scouting) }),
+    ...(raw.showmatch === undefined ? {} : { showmatch: validateShowmatch(raw.showmatch) }),
+    specialQuests: arr(raw.specialQuests, 'specialQuests').map((q, i) => validateQuest(q, `specialQuests[${i}]`)),
+    sponsors,
+    ...(sponsor ? { sponsor } : {}),
+    ...(raw.sponsorFreeDay === undefined ? {} : { sponsorFreeDay: int(raw.sponsorFreeDay, 'sponsorFreeDay') }),
   };
   tidyLineup(state);
   return state;
@@ -545,7 +604,7 @@ export function parseSave(text: string): ParseResult {
   }
   if (!isObj(raw)) return { ok: false, error: 'Save must be a JSON object' };
   if (raw.format !== SAVE_FORMAT) return { ok: false, error: `"format" must be "${SAVE_FORMAT}"` };
-  // Saves from before 0.3 had a whole-number format version.
+  // The version must be major.minor.patch.build (saves from before 0.3 had a whole number).
   if (typeof raw.version !== 'string' || !/^\d+\.\d+\.\d+\.\d+$/.test(raw.version)) {
     return { ok: false, error: `This save is from before version ${versionLine(GAME_VERSION)} of the game and can't be loaded: start a new game` };
   }

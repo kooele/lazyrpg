@@ -5,7 +5,7 @@ import { PLACES, makeQuest } from '../src/game/board';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
 import { parseSave, serializeSave } from '../src/game/save';
-import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelPoint, travelToward, waitHour } from '../src/game/travel';
+import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelBlock, travelPoint, travelToward, waitFor } from '../src/game/travel';
 
 const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
 const withQuest = (place: string): GameState => {
@@ -60,12 +60,11 @@ describe('the regional map', () => {
     expect(attackBlock(s)).toBeNull();
   });
 
-  it('older quests find their place from their title', () => {
-    expect(siteFromTitle('Goblin Raid at the Old Sewers')).toBe('sewers');
+  it('a quest title names its site', () => {
     expect(siteFromTitle('Wolves at Thornfield')).toBe('thornfield');
     expect(siteFromTitle("Bandits at Saint Avel's Chapel")).toBe('saintAvel');
-    expect(siteFromTitle('Survey the High Moor')).toBe('merrow');
     expect(siteFromTitle('Promotion: Gather Herbs at Hollow Creek')).toBe('hollowCreek');
+    expect(siteFromTitle('Goblin Raid at the Old Sewers')).toBeNull(); // a name from before the regional map
     expect(siteFromTitle('Nowhere')).toBeNull();
   });
 });
@@ -85,7 +84,7 @@ describe('travel', () => {
     const left = routeTo(s.travel!, 'towerSeven')!.hours;
     expect(left).toBeCloseTo(hoursFromCity('towerSeven') - (DUSK - DAWN));
     expect(travelToward(s, 'towerSeven').arrived).toBe(false);
-    expect(waitHour(s)[0]).toMatch(/Night has fallen/);
+    expect(travelBlock(s)).toMatch(/Night has fallen/);
     // Camp: the next day starts at dawn, and the party carries on.
     const day = s.day;
     makeCamp(s, makeRng(1));
@@ -94,6 +93,36 @@ describe('travel', () => {
     expect(travelToward(s, 'towerSeven').arrived).toBe(true);
     expect(hourOf(s)).toBeCloseTo(DAWN + left);
     expect(attackBlock(s)).toBeNull();
+  });
+
+  it('travels a little at a time, stopping at dusk or on arrival', () => {
+    const s = withQuest('towerSeven');
+    setOut(s);
+    const total = hoursFromCity('towerSeven');
+    // Small steps, as the map plays them: no messages until dusk.
+    let steps = 0;
+    let r = travelToward(s, 'towerSeven', 0.25);
+    while (!r.lines.length && steps++ < 1000) r = travelToward(s, 'towerSeven', 0.25);
+    expect(hourOf(s)).toBe(DUSK);
+    expect(r.lines[0]).toMatch(/Dusk falls/);
+    expect(routeTo(s.travel!, 'towerSeven')!.hours).toBeCloseTo(total - (DUSK - DAWN));
+    makeCamp(s, makeRng(1));
+    r = travelToward(s, 'towerSeven', 0.25);
+    while (!r.arrived && steps++ < 2000) r = travelToward(s, 'towerSeven', 0.25);
+    expect(r.arrived).toBe(true);
+    expect(hourOf(s)).toBeCloseTo(DAWN + total - (DUSK - DAWN));
+  });
+
+  it('waiting passes the time where the party is, until dusk', () => {
+    const s = withQuest('towerSeven');
+    setOut(s);
+    const at = { ...s.travel! };
+    expect(waitFor(s, 2)).toEqual([]);
+    expect(hourOf(s)).toBe(DAWN + 2);
+    expect(s.travel).toEqual(at);
+    expect(waitFor(s, 100)[0]).toMatch(/Dusk falls/);
+    expect(hourOf(s)).toBe(DUSK);
+    expect(waitFor(s, 1)[0]).toMatch(/Night has fallen/);
   });
 
   it('the party can turn back partway along a road', () => {
@@ -164,11 +193,11 @@ describe('travel', () => {
     expect(r.state.travel).toEqual(s.travel);
     expect(r.state.hour).toBe(s.hour);
     expect(r.state.quest!.place).toBe('thornfield');
-    // An older quest with no place gets one from its title.
-    const old = JSON.parse(serializeSave(s));
-    delete old.quest.place;
-    old.quest.title = 'Wolves at the Ruined Chapel';
-    const r2 = parseSave(JSON.stringify(old));
+    // A quest whose site is no longer on the map gets the one its title names.
+    const moved = JSON.parse(serializeSave(s));
+    moved.quest.place = 'nowhere';
+    moved.quest.title = "Wolves at Saint Avel's Chapel";
+    const r2 = parseSave(JSON.stringify(moved));
     if (!r2.ok) throw new Error(r2.error);
     expect(r2.state.quest!.place).toBe('saintAvel');
   });

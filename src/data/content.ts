@@ -30,8 +30,11 @@ export interface GameContent {
   /** Guild hall adventurers' gear: chance per level of Common instead of Crude. */
   adventurerGear: { chancePerLevel: GearChances };
   /** The Smithy: the quality it sells on the spot, the days each orderable quality takes, and how many orders it works on at once. */
-  /** buyQualities: the qualities sold on the spot; orderDays: days of work per quality made to order. */
-  smithy: { buyQualities: string[]; orderDays: Record<string, number>; workers: number };
+  /**
+   * buyQualities: the qualities sold on the spot; orderDays: days of work per quality made to order; rush: a rush order
+   * per orderable quality (its days of work instead, for this much renown on top of the price).
+   */
+  smithy: { buyQualities: string[]; orderDays: Record<string, number>; workers: number; rush: Record<string, { days: number; renown: number }> };
   skills: Record<string, SkillDef>;
   tags: Record<string, TagDef>;
   statuses: Record<string, StatusDef>;
@@ -562,10 +565,20 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (qualities[id].enemyOnly) fail(F, `smithy.buyQualities[${i}]`, 'must be a quality the party can own');
     return id;
   });
+  // Rush orders: for each orderable quality, fewer days of work for some renown on top of the price.
+  const rush: Record<string, { days: number; renown: number }> = {};
+  for (const [q, r] of entries(W.obj(sm.rush ?? {}, 'smithy.rush'))) {
+    if (orderDays[q] === undefined) fail(F, `smithy.rush.${q}`, 'must be a quality listed in smithy.orderDays');
+    const o = W.obj(r, `smithy.rush.${q}`);
+    const days = Math.max(1, Math.round(W.num(o.days, `smithy.rush.${q}.days`)));
+    if (days >= orderDays[q]) fail(F, `smithy.rush.${q}.days`, `must be fewer than the ${orderDays[q]} days of a usual order`);
+    rush[q] = { days, renown: W.num(o.renown, `smithy.rush.${q}.renown`) };
+  }
   const smithy = {
     buyQualities,
     orderDays,
     workers: Math.max(1, Math.round(W.num(sm.workers ?? 3, 'smithy.workers'))),
+    rush,
   };
   const chances = (o: unknown, p: string): GearChances => {
     const c = W.obj(o ?? {}, p);

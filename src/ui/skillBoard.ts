@@ -3,7 +3,7 @@ import { SKILLS, SKILL_TREES, prerequisites } from '../data/content';
 import type { Character } from '../data/types';
 import { rankOf } from '../game/character';
 import { nodeState, type NodeState } from '../game/skillTree';
-import { COLORS, hex, panel, skillIconImage, strokeGlow, text } from './widgets';
+import { COLORS, bakeChildren, hex, panel, skillIconImage, strokeGlow, text } from './widgets';
 
 /**
  * The whole-class skill board (Skills page, Mage and Warrior tabs): every subclass of the tab side by side in columns,
@@ -35,6 +35,8 @@ export function drawSkillBoard(
 ): void {
   const trees = SKILL_TREES.filter((t) => t.tab === tab);
   if (!trees.length) return;
+  // Everything the board adds from here on is baked into one image at the end (see below).
+  const from = L.list.length;
   L.add(panel(scene, box.x, box.y, box.w, box.h));
   const labelW = 48;
   const left = box.x + 8 + labelW;
@@ -168,6 +170,9 @@ export function drawSkillBoard(
       node(scene, L, c, id, nodeState(c, id), pos[id].x, boxTop(s.level), size, alone ? colW : laneW(id), rowTop(s.level) + rowH, on, opts);
     }
   }
+  // The board only changes when it's drawn again (learning, unlearning, picking, another tab), but it's dozens of
+  // Graphics, glows and texts: drawn once into a texture, with only the skills' click areas (zones) kept live.
+  bakeChildren(scene, L, from, { x: box.x - 4, y: box.y - 4, w: box.w + 8, h: box.h + 8 }, (o) => o instanceof Phaser.GameObjects.Zone);
 }
 
 /** One skill on the board: its box (by state), rank diamonds and name. */
@@ -244,7 +249,8 @@ function node(
   L.add(label);
 
   // The whole node takes the pointer: hover for details, click to learn, right-click to unlearn (touch: tap to pick).
-  const hit = scene.add.rectangle(x, (y - 4 + rowBottom) / 2, Math.min(laneW, size + 40), rowBottom - y + 2, 0xffffff, 0).setInteractive({ useHandCursor: true });
+  // A zone: an invisible shape would still be drawn.
+  const hit = scene.add.zone(x, (y - 4 + rowBottom) / 2, Math.min(laneW, size + 40), rowBottom - y + 2).setInteractive({ useHandCursor: true });
   hit.on('pointerover', () => on.hover(id));
   hit.on('pointerout', () => on.out());
   hit.on('pointerdown', (p: Phaser.Input.Pointer) => {

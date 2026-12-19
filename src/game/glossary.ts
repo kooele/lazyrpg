@@ -5,7 +5,7 @@
 // - Only what the player needs to play: what something does, what it costs, what changes it. No formulas (give a few
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
-import { MAX_PARTY_SIZE, PASSIVE_LEVELS, SKILLS, STATUSES, xpToNext } from '../data/content';
+import { MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, xpToNext } from '../data/content';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, oddJobsGold, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
 import { TRAITS } from '../data/traits';
@@ -109,6 +109,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('City', 'Smithy',
     `The Smithy (Outer City) sells Crude and Common gear on the spot and makes Fine (5 days) and Masterwork (25 days) gear to order, 3 at a time.\n\n`
     + `Party members with their own gold may also have their gear made there, sharing the Smithy's workers with yours (see Wealth).`);
+  add('City', 'Rush Orders',
+    `Pay renown on top of the gold and the Smithy rushes an order: ${Object.entries(SMITHY.rush).map(([q, r]) => `${QUALITIES[q].name} in ${r.days} days instead of ${SMITHY.orderDays[q]}, for ${r.renown} renown`).join('; ')}. A rush order goes ahead of every order that isn't rushed.\n\n`
+    + `An order already placed can be rushed from the order list, and the days already worked still count. Cancelling a rushed order refunds its renown along with the gold.`);
   add('City', 'Marketplace',
     `Sell materials and other loot here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
   // Campaign difficulty: chosen for a new campaign, seen from the city menu's Campaign.
@@ -132,12 +135,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Enemy Groups',
     `The number of enemies comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup. More enemies, or stronger ones, add skulls.`);
   add('Quests', 'Travel',
-    `Setting out puts the party on the regional map, the land around the city. Click a place to plan a route, then travel there hour by hour. Days start at dawn (${DAWN}:00) and travel stops at dusk (${DUSK}:00), partway along a road if need be.\n\n`
-    + `• Wait 1 Hour: pass time where you are.\n• Make Camp: end the day on the road. Those travelling sleep there for free; members at home live the day as usual.\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
+    `Setting out puts the party on the regional map, the land around the city. Click a place to pick where to go, then press Travel: the party moves along the road, an hour of the day passing each second (0.5× and 2× change the speed). Press it again to stop. Click the picked place again to drop it: with no destination, the button is Wait, and passes the time where the party is. Days start at dawn (${DAWN}:00) and travel stops by itself on arrival or at dusk (${DUSK}:00), partway along a road if need be.\n\n`
+    + `• Make Camp: end the day on the road. Those travelling sleep there for free; members at home live the day as usual.\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
     + `Back at the city gate, those who went can go for drinks (or later that day: Go for Drinks takes End Day's place until they've had a round or skipped it). The party can set out again as soon as it's back. On the road, Manage Party still sets schedules, food and lodging, and renews contracts; the lineup and the travellers' gear wait.`);
   add('Quests', 'World Map',
-    `World Map (on the city screen) opens the regional map at any time, quest or not. Without a journey under way it's just a look: click a place to see how far it is if the party set out now.\n\n`
-    + `On the road, Arch City (on the map) switches to the city screen and World Map switches back. Everything in the city still works from the road, except:\n• Hiring and buying slaves need the main character in the city\n• Drinks after a quest are for those who went and are in the city\n• The church can't heal members out on the road`);
+    `The square button at the top right of the city screen opens the regional map at any time, quest or not. Without a journey under way it's just a look: click a place to see how far it is if the party set out now.\n\n`
+    + `On the map, the same button switches back to the city screen; the quest report and the city gate wait until the party is back. Everything in the city still works from the road, except:\n• Hiring and buying slaves need the main character in the city\n• Drinks after a quest are for those who went and are in the city\n• The church can't heal members out on the road`);
   add('Quests', 'Journeys',
     `Every quest site is a set number of days away there and back, and the card says how long the journey is. Longer journeys pay more gold and renown: +10% and 10 gold for a 1-day journey, +30% and 30 gold for 3 days.\n\n`
     + `Quests in the city (the slums and the sewers, D rank only) have no journey and no travel bonus.\n\n`
@@ -152,6 +155,11 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
   for (const o of Object.values(OBJECTIVES)) add('Quests', o.name, o.goal());
+  const HG = G.huntersGuild;
+  add('Quests', 'Special Quests',
+    `Bounty Hunts and Treasure Hunts never reach the Quest Board: the Hunter's Guild offers them (a location in ${G.city}), and rivals never get them. Up to ${HG.offers} are on offer at a time, at your party's rank: a new one ${HG.newEveryDays === 1 ? 'every day' : `every ${HG.newEveryDays} days`}, each staying ${HG.staysDays} days.\n\n`
+    + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay more gold than board quests, and a Treasure Hunt also brings home valuables and its prize:\n`
+    + (['D', 'C', 'B', 'A', 'S'] as const).map((r) => `• ${r} rank: ${QUALITIES[G.questTypes.treasure.prize[r]].name}`).join('\n'));
   add('Quests', 'Completion',
     `When a quest's battle ends, however it ends, the quest is scored by how much of its objective was done, and pays that share of the full reward (gold, renown and XP). Each type has a mark that earns the full reward:\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${pct(o.fullAt)}`).join('\n') + '\n\n'
@@ -180,6 +188,15 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Human enemies who surrender are taken prisoner if you win. The city gate won't let them in until each one is registered:\n\n`
     + `• Turned in for a bounty (see Bounties), or\n• Registered as your slave (wanted level ${W.slaveFrom}+ only, if the party has room) for a fee. The higher their bounty, the lower the fee. They start at 0 Obedience.\n\n`
     + `Wanted level ${W.slaveFrom}+ prisoners you turn in are sold at the slave market.`);
+  const SP = G.sponsors;
+  const term = SP.termDays % 7 === 0 ? `${SP.termDays / 7} weeks` : `${SP.termDays} days`;
+  const byRenown = [30, 100, 300, 1000].map((r, i) => `×${Math.round(Math.sqrt(r / SP.renownUnit) * 10) / 10} at ${r}${i ? '' : ' renown'}`).join(', ');
+  const byRank = RANKS.slice().reverse().filter((r) => SP.rankBonus[r] > 0).map((r) => `+${pct(SP.rankBonus[r])} at ${r}`).join(', ');
+  add('Rewards', 'Sponsors',
+    `Wealthy patrons at Patrons' Hall pay a party with enough renown, each on their own terms: every payday, for each quest completed (some only for certain types), for each kill of one kind of enemy, for each prisoner taken, or for each showmatch won.\n\n`
+    + `Every campaign has its own patrons, with their own names and terms, asking for ${Math.min(...SP.tiers.map((t) => t.minRenown))} renown up to ${Math.max(...SP.tiers.map((t) => t.minRenown))}. Those who ask for more pay more.\n\n`
+    + `Signing makes a contract for ${term}. Its pay is set when it starts, by your renown (about ${byRenown}; never less than at the renown the patron asks for) and your rank (${byRank}). When it ends, the patron renews it for another ${term} at a pay set afresh, unless your renown is below what they ask.\n\n`
+    + `One sponsor at a time. After you end a contract early, no one signs for ${SP.cooldownDays} days.`);
   add('Rewards', 'Bounties',
     `Each prisoner has a wanted level from 1 to ${W.levels}. The higher it is, the rarer and the bigger the bounty; it also grows with the prisoner's level:\n`
     + W.chances.map((c, i) => `• Level ${i + 1}: ${pct(c)} of prisoners`).join('\n'));
@@ -196,6 +213,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Ranks', 'Demotion',
     `A party whose renown stays below its own rank's threshold for ${G.ranks.demotionDays} days in a row drops a rank. The status bar turns red while you're below the line.\n\n`
     + `Climbing back above it in time resets the clock.`);
+  const SM = G.showmatch;
+  add('Ranks', 'Showmatches',
+    `Challenge a rival party from its details on the Leaderboard (⚔ marks those near enough). Showmatches are for ${SM.minRank}-rank parties and up, yours and theirs. Only parties within ${SM.placesApart} places of yours accept, each at most once every ${SM.cooldownDays} days, and not on a day they or you already went out.\n\n`
+    + `Each side bets ${pct(SM.betShare)} of its renown, and the winner takes the loser's bet. There's no gold, loot or prisoners.\n\n`
+    + `Your lineup fights their ${SM.fighters} best on a ${SM.mapWidth}×${SM.mapHeight} tournament ground: sand inside the stands, a gate at each end, and the same cover on both halves. Beat them all to win; forfeiting counts as a loss.\n\n`
+    + `Injuries are ${SM.injuryShare === 0.5 ? 'half' : pct(SM.injuryShare)} of a quest's. It takes the day like a quest: those who fought skip their schedule (a day of training XP instead) and can go for drinks.`);
   add('Ranks', 'Adventurer Rank',
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`
     + `It's separate from your party's rank. A quest of a rank has enemies of that rank's levels.`);
@@ -262,6 +285,11 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Party', 'Releasing',
     `Releasing a contract member before their term ends breaks the contract: you pay them ${pct(K.releaseShareOfRemaining)} of what the rest of the term is worth (base pay and loot cut), but never more than ${K.releaseMinWeeks} week${K.releaseMinWeeks === 1 ? '' : 's'} of it. Once the term has ended, there's no buyout.\n\n`
     + `Either way, you also pay the base pay they've earned since the last payday.`);
+  const SC = G.scouting;
+  add('Party', 'Custom Recruits',
+    `The guild can find an adventurer of your own design (Adventurer Guild, Guild Master tab): name, look, starting gear, skills and talents. They come at level 1 and join as a Party Member.\n\n`
+    + `Every talent starts at ${SC.startGrade}. Each step up costs more renown than the last: the 1st step 1 renown, the 2nd 4, the 3rd 9, the 4th 16, and so on. The search takes a day for every ${SC.renownPerDay} renown (at least one).\n\n`
+    + `The renown is paid when the search starts, and there's one search at a time. If your party is full when they're found, they wait until there's room.`);
   add('Party', 'Party Members',
     `A Party Member is a contract member for good: no term, no renewals, and the lowest pay and cut anyone at their level would take, adjusted as they level.\n\n`
     + `A contract member, or someone in the guild hall you know, agrees once their relationship is high enough. The more renown your party has for their level, the sooner they agree; greedy adventurers take longer.\n\n`
@@ -309,7 +337,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
       + `• Swipe a list to scroll it.`);
   }
   add('Battle', 'Skill Bar',
-    `The bar under the board holds the selected member's skills, each shown by its icon with its cost: mana at the top, AP at the bottom, and a red number while it's on cooldown. ${Hover} a slot to see the skill's name and details.\n\n`
+    `The bar under the board holds the selected member's skills, each shown by its name and icon, a red number over the icon while it's on cooldown, and its cost along the bottom: AP as icons and mana as a blue number. ${Hover} a slot to see the skill's details.\n\n`
+    + `• ○ Free\n• ● 1 AP\n• ●● 2 AP\n• ●| Ends the turn\n\n`
     + (touch
       ? `Drag a slot onto another to swap them, and use ▲ ▼ beside the bar for more pages.`
       : `Keys 1 to 0 pick a slot. Drag a slot onto another to swap them, and use ▲ ▼ beside the bar (or [ and ]) for more pages.`));
@@ -323,7 +352,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Forest',
     `Forest costs ${STAT_CONFIG.movementCosts.forest} Movement to enter. A unit standing in forest takes ${Math.round(STAT_CONFIG.forestProjectileReduction * 100)}% less damage from projectiles: arrows and shots (Direct and Indirect) and thrown spells like Magic Bolt and Fireball. Melee attacks, area spells and zones hit it as usual.`);
   add('Battle', 'Map',
-    `On a quest the map is ${G.questTypes.subjugation.mapSize}×${G.questTypes.subjugation.mapSize} tiles (Collect Resources: ${G.questTypes.collect.mapSize}×${G.questTypes.collect.mapSize}; Explore and Defense: ${G.questTypes.explore.mapSize}×${G.questTypes.explore.mapSize} and ${G.questTypes.defense.mapSize}×${G.questTypes.defense.mapSize}; Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout); a Quick Battle's is ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}. The party comes in from a random side.\n\n`
+    `On a quest the map is ${G.questTypes.subjugation.mapSize}×${G.questTypes.subjugation.mapSize} tiles (Collect Resources: ${G.questTypes.collect.mapSize}×${G.questTypes.collect.mapSize}; Explore and Defense: ${G.questTypes.explore.mapSize}×${G.questTypes.explore.mapSize} and ${G.questTypes.defense.mapSize}×${G.questTypes.defense.mapSize}; Bounty Hunt and Treasure Hunt: ${G.questTypes.bounty.mapSize}×${G.questTypes.bounty.mapSize} and ${G.questTypes.treasure.mapSize}×${G.questTypes.treasure.mapSize}; Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout); a showmatch's tournament ground is ${G.showmatch.mapWidth}×${G.showmatch.mapHeight}, a Quick Battle's ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}. The party comes in from a random side.\n\n`
     + (touch
       ? `Maps bigger than the board scroll:\n• Drag the map with one finger\n• Tap or drag on the minimap in the top bar\n\nZoom by pinching the map, or with the + and − buttons beside the minimap.\n\n`
       : `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• Click or drag on the minimap in the top bar\n\nZoom with the mouse wheel, the + and − keys, or the + and − buttons beside the minimap.\n\n`)
@@ -333,7 +362,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• You can't aim at a unit you can't see, but area attacks and zones still hit it.\n• Overwatch only fires on units its side can see.\n• Walking into an unseen enemy stops you in front of it.\n• The battle log shows units you can't see as ???.\n• Enemies play by the same rules: they go where they last saw you, and each turn they learn where your units stood at the start of your last turn (not Stealthed ones).\n\n`
     + `Revelation (Cleric) reveals every enemy within 15 tiles for a turn.`);
   add('Battle', 'Patrols',
-    `On Subjugation, Collect Resources and Explore quests the enemies don't know you're there at first: they wander slowly (at ${WANDER_PACE * 100}% of their Movement), in Subjugation and Explore in a few loose patrols, until they're alerted (see Alarms).\n\n`
+    `On Subjugation, Collect Resources, Explore, Bounty Hunt and Treasure Hunt quests the enemies don't know you're there at first: they wander slowly (at ${WANDER_PACE * 100}% of their Movement), all but in Collect Resources in a few loose patrols, until they're alerted (see Alarms).\n\n`
     + `A careful party can strike from where it isn't seen, and pick off one patrol before the next arrives.`);
   add('Battle', 'Alarms',
     `An enemy is alerted the moment it sees a party member, even in the middle of your move, or at the start of its turn if it was hurt. It shouts, and every unaware enemy within ${SHOUT_RADIUS} tiles wakes up at the start of the enemy's next turn and shouts in turn, so the alarm spreads through a patrol and on to any patrol nearby.`);

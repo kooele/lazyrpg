@@ -3,7 +3,7 @@ import { incomeFor } from '../game/campaign';
 import { OBJECTIVES } from '../game/objective';
 import { GUILD, INN_TIERS, RINGS } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
-import type { Character } from '../data/types';
+import { SPECIAL_QUEST_TYPES, type Character } from '../data/types';
 import { buyDrinks, residents, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
 import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
@@ -40,6 +40,7 @@ interface Place {
  */
 const PLACES: Place[] = [
   { name: 'Adventurer Guild', blurb: 'Quest board, sign adventurers to contracts, the party leaderboard.', at: [350, 628], scene: 'Guild' },
+  { name: "Hunter's Guild", blurb: 'Bounty Hunts and Treasure Hunts: special quests, claimed for renown.', at: [268, 410], scene: 'HuntersGuild', label: 'right' },
   { name: 'Docks', blurb: 'Ships from across the sea.', at: [1360, 660] },
   { name: 'Marketplace', blurb: 'Your stall: put materials and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
   { name: 'Slave Market', blurb: 'Buy slaves, or sell your own.', at: [1160, 613], scene: 'Market' },
@@ -49,6 +50,7 @@ const PLACES: Place[] = [
   { name: "Lord's Manor", blurb: 'Seat of the Lord of Arch City.', at: [860, 378], label: 'below' },
   { name: 'Central Church', blurb: `The great cathedral at the heart of the city: stronger blessings (up to +${maxBlessing('central')}% all stats) and healing (+${GUILD.churches.central.heal.health} Health).`, at: [655, 375], scene: 'Church', data: { church: 'central' }, label: 'left' },
   { name: 'Estate Office', blurb: 'Buy and sell residences across the city.', at: [990, 330], scene: 'Estate', label: 'right' },
+  { name: "Patrons' Hall", blurb: 'Where the wealthy meet: sign a contract with a sponsor who pays the party on their own terms.', at: [815, 515], scene: 'Sponsors', label: 'below' },
 ];
 
 /** Biggest blessing a church offers (%), for its blurb. */
@@ -88,9 +90,9 @@ export class CityScene extends Phaser.Scene {
   private render(): void {
     clearScene(this);
     const state = requireState();
-    cityHeader(this, state, GUILD.city, () => this.menu());
+    cityHeader(this, state, GUILD.city, () => this.menu(), { to: 'map', go: () => this.toMap() });
 
-    // ---- left column: the map, then Manage Party / World Map / Residences / End Day (or drinks) ----
+    // ---- left column: the map, then Manage Party / Residences / End Day (or drinks) ----
     // Everything in it shares the column's edges (LX to LX + LW), top (76, with the right panels) and bottom.
     // The map fills the height down to the buttons; at that scale it's wider than the column, so a strip of
     // farmland on the left (CROP_L) and of sea on the right is cut off.
@@ -141,7 +143,7 @@ export class CityScene extends Phaser.Scene {
       const members = this.nameList(RX + 12, qy, state.travel ? 'On the Road: ' : 'Lineup: ', who.map((c) => c.name), '', { fontSize: '12px', color: COLORS.dim }, TW, 2);
       qy += members.height + 10;
       if (state.travel) {
-        // Out on the road: no setting out (World Map, below, goes back to them).
+        // Out on the road: no setting out (the world map, top right, goes back to them).
         qy += text(this, RX + 12, qy, 'The party is out on the road.', { fontSize: '13px', color: COLORS.dim }).height + 4;
       } else {
         const block = departBlock(state);
@@ -175,14 +177,12 @@ export class CityScene extends Phaser.Scene {
 
     // ---- bottom ---------------------------------------------------------------------------------
     // Bottom edge level with the right panels' (HEIGHT - 16), the buttons sharing the column's width.
-    // World Map: the party out on the road, or just a look at the land around the city.
-    // Residences: once the party owns one. Back from a quest with no round yet, End Day gives way to
+    // (The world map is the header's square button, top right.) Residences: once the party owns one. Back from a quest with no round yet, End Day gives way to
     // drinks first, or skipping them and ending the day.
     const owned = RINGS.filter((r) => state.residences.includes(r));
     const night = forecastNight(state).total;
     const row: [string, () => void, number?][] = [
       ['Manage Party', () => this.scene.start('Party')],
-      ['World Map', () => this.toMap(), state.travel ? COLORS.fillGo : undefined],
     ];
     if (owned.length) row.push(['Residences', () => this.residencesDialog()]);
     if (drinkers(state).length) {
@@ -195,7 +195,9 @@ export class CityScene extends Phaser.Scene {
     const fontSize = row.length >= 5 ? 13 : row.length === 4 ? 14 : 16;
     row.forEach(([label, go, fill], i) => button(this, LX + i * (BW + GAP), HEIGHT - 16 - BH, BW, BH, label, go, { fontSize, fill }));
 
-    // Back from a quest: its report first, then drinks, prisoners and trophies at the gate.
+    // Back from a quest: its report first, then drinks, prisoners and trophies at the gate. They wait for the party to
+    // come through the gate: looking in on the city from the road shows none of them.
+    if (state.travel) return;
     const drinks = this.arrived && drinkers(state).length > 0;
     if (state.questReport) this.questReport();
     else if (prisonersAtGate(state) || trophies(state).length || drinks) this.gate(drinks);
@@ -229,7 +231,11 @@ export class CityScene extends Phaser.Scene {
     for (const mark of [GUILD.questTypes.failBelow * obj.fullAt, obj.fullAt]) bar.fillStyle(hex(COLORS.text), 1).fillRect(bx + bw * mark - 1, by - 3, 2, 20);
     layer.add(bar);
     const renown = Math.round(r.renown);
-    layer.add(text(this, bx, 164, `Reward: ${r.gold} of ${r.fullGold} Gold    Renown: ${renown >= 0 ? '+' : ''}${renown} (of ${Math.round(r.fullRenown)})`, { fontSize: '15px', color: COLORS.gold }));
+    // Special quests (Hunter's Guild) earn no renown, but can still lose some.
+    const renownText = SPECIAL_QUEST_TYPES.includes(r.type)
+      ? `${renown ? renown : 'None'} (special quests earn none)`
+      : `${renown >= 0 ? '+' : ''}${renown} (of ${Math.round(r.fullRenown)})`;
+    layer.add(text(this, bx, 164, `Reward: ${r.gold} of ${r.fullGold} Gold    Renown: ${renownText}`, { fontSize: '15px', color: COLORS.gold }));
     const list = new ScrollList(this, X + 14, 194, 632, HEIGHT - 306, 4);
     list.root.setDepth(1001);
     list.setItems(r.lines.map((line) => {

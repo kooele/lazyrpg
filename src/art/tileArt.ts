@@ -36,9 +36,10 @@ export interface TileNeighbours {
 
 /**
  * One tile of terrain at (px, py), `size` pixels square. `x`, `y`: its map coordinates (for the seed). `wet`: which
- * neighbours are water (for river banks and shores), or for a road, which neighbours are road.
+ * neighbours are water (for river banks and shores), or for a road, which neighbours are road. `arena`: a tournament
+ * ground's (barricades stand on sand there, not grass).
  */
-export function drawTerrainTile(g: G, terrain: Terrain, px: number, py: number, size: number, x: number, y: number, wet: TileNeighbours): void {
+export function drawTerrainTile(g: G, terrain: Terrain, px: number, py: number, size: number, x: number, y: number, wet: TileNeighbours, arena = false): void {
   const r = tileRng(x, y);
   const k = size / 56;
   const at = (u: number, v: number) => [px + u * k, py + v * k] as const;
@@ -74,9 +75,44 @@ export function drawTerrainTile(g: G, terrain: Terrain, px: number, py: number, 
       road(g, px, py, size, k, r, at, wet);
       break;
     case 'barricade':
-      grass(g, px, py, size, k, r, at);
+      if (arena) sand(g, px, py, size, k, r, at);
+      else grass(g, px, py, size, k, r, at);
       barricade(g, k, r, at);
       break;
+    case 'sand':
+      sand(g, px, py, size, k, r, at);
+      break;
+  }
+}
+
+/** A tournament ground's sand: pale and grainy, raked in faint waves, with a few scuffs and pebbles. */
+function sand(g: G, px: number, py: number, size: number, k: number, r: () => number, at: At): void {
+  const base = 0xc4a56e;
+  g.fillStyle(shade(base, (r() - 0.5) * 0.05)).fillRect(px, py, size, size);
+  // Grains: specks a little lighter or darker than the sand.
+  for (let i = 0; i < 26; i++) {
+    const [gx, gy] = at(2 + r() * 52, 2 + r() * 52);
+    g.fillStyle(shade(base, r() < 0.5 ? -0.18 : 0.15), 0.55).fillRect(gx, gy, (0.8 + r() * 0.8) * k, (0.8 + r() * 0.8) * k);
+  }
+  // Rake marks: two faint wavy furrows, in short strokes that come and go.
+  for (let row = 0; row < 2; row++) {
+    const v = 16 + row * 24 + (r() - 0.5) * 6;
+    for (let u = 2; u < 54; u += 4) {
+      if (r() < 0.25) continue;
+      const [ax, ay] = at(u, v + Math.sin((u + px / k) * 0.18) * 2.5);
+      g.fillStyle(shade(base, -0.12), 0.35).fillRect(ax, ay, 3.5 * k, 1.2 * k);
+    }
+  }
+  // Scuffs where feet churned it.
+  if (r() < 0.4) {
+    const w = 10 + r() * 12;
+    const h = 6 + r() * 6;
+    const [cx, cy] = at(w / 2 + r() * (56 - w), h / 2 + r() * (56 - h));
+    g.fillStyle(shade(base, r() < 0.5 ? -0.08 : 0.07), 0.6).fillEllipse(cx, cy, w * k, h * k);
+  }
+  for (let i = 0; i < 2; i++) {
+    const [sx, sy] = at(5 + r() * 46, 5 + r() * 46);
+    g.fillStyle(0x8a7450, 0.8).fillEllipse(sx, sy, (1.5 + r() * 1.5) * k, (1 + r()) * k);
   }
 }
 

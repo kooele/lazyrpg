@@ -250,24 +250,12 @@ export function tripDays(id: string): number {
 /** Quest sites, nearest first. */
 export const QUEST_SITES: readonly RegionNode[] = REGION_NODES.filter((n) => n.kind === 'site').sort((a, b) => hoursFromCity(a.id) - hoursFromCity(b.id));
 
-/**
- * Place names used before the regional map, and where those quests are now (older saves name their place only in the
- * quest's title: "... at the Old Sewers").
- */
-export const OLD_PLACE_NAMES: Readonly<Record<string, string>> = {
-  'the Old Sewers': 'sewers', 'Mill Road': 'millbrook', 'Briar Farm': 'holm', 'the North Gate': 'northToll', 'Kestrel Ford': 'kestrelFord',
-  'the Eastern Woods': 'cuttersCove', 'Hollow Creek': 'hollowCreek', Thornfield: 'thornfield', 'Lantern Hill': 'lanternHill',
-  'the Ruined Chapel': 'saintAvel', "Gallow's Pass": 'gallowsGap', 'the Salt Marsh': 'blackHolms', 'the Quarry': 'redstoneQuarry',
-  'the Old Watchtower': 'towerSeven', 'Greywater Bridge': 'greywaterBridge', 'Ashford Mine': 'ashfordMine', 'the Sunken Road': 'fallowCross',
-  'Raven Hollow': 'ravenHollow', 'the Bone Fields': 'boneFields', 'the High Moor': 'merrow',
-};
-
-/** The quest site a quest title names ("... at <place>", or "Survey <place>"), today's names or older ones; null if none. */
+/** The quest site a quest title names ("... at <place>", or "Survey <place>"); null if none. */
 export function siteFromTitle(title: string): string | null {
   const t = title.replace(/^Promotion: /, '');
   const at = t.lastIndexOf(' at ');
   const name = (at >= 0 ? t.slice(at + 4) : t.startsWith('Survey ') ? t.slice(7) : '').trim();
   if (!name) return null;
   const site = QUEST_SITES.find((n) => n.name === name);
-  return site?.id ?? OLD_PLACE_NAMES[name] ?? null;
+  return site?.id ?? null;
 }

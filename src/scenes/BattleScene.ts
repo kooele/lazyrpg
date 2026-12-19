@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { blessingBonus } from '../game/church';
 import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
-import type { Quest, SkillDef, StatKey, Stats } from '../data/types';
+import type { ApCost, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
@@ -10,16 +10,17 @@ import {
   type BattleEvent, type MoveResult, type Unit,
 } from '../game/battle';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
-import { SIDES, TERRAIN, generateMap, key, type Point } from '../game/grid';
+import { SIDES, TERRAIN, generateArenaMap, generateMap, key, type Point } from '../game/grid';
 import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
 import { GUILD, type ResourceLook } from '../data/guild';
 import { lineupMembers, resolveQuest } from '../game/city';
 import { rankForStage, usualCount } from '../game/board';
-import { collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type Objective } from '../game/objective';
+import { applyFoeTraits, collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type Objective, type Pickups } from '../game/objective';
 import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
+import { resolveShowmatch, rivalOf, showmatchFighters } from '../game/showmatch';
 import {
-  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
+  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
   type StatCell,
 } from '../ui/widgets';
 import { ENCOUNTER, ENEMIES, UNIT_TAGS } from '../data/enemies';
@@ -158,6 +159,8 @@ export class BattleScene extends Phaser.Scene {
   private objective: Objective | null = null;
   /** The quest being fought (null in Quick Battle). */
   private quest: Quest | null = null;
+  /** A showmatch (campaign): the rival party's id. The lineup fights its best members on the tournament ground. */
+  private showmatch: string | null = null;
 
   // ---- the map view: the map has its own camera, clipped to the board, that scrolls over maps bigger than it ----
   private mapCam!: Phaser.Cameras.Scene2D.Camera;
@@ -176,14 +179,24 @@ export class BattleScene extends Phaser.Scene {
   /** The + and - zoom buttons beside the minimap. */
   private zoomButtons: Phaser.GameObjects.Container[] = [];
   /** The minimap, on maps that scroll. */
-  private minimap: { g: Phaser.GameObjects.Graphics; view: Phaser.GameObjects.Graphics; x: number; y: number; scale: number } | null = null;
+  private minimap: {
+    /** Drawn off screen, then into `tex` (shown by an image): it changes only now and then, and a live Graphics of
+     * a tile per square would be rebuilt every frame. */
+    g: Phaser.GameObjects.Graphics;
+    tex: Phaser.Textures.DynamicTexture | null;
+    view: Phaser.GameObjects.Graphics;
+    x: number;
+    y: number;
+    scale: number;
+  } | null = null;
 
   constructor() {
     super('Battle');
   }
 
-  init(data: { demo?: boolean }): void {
+  init(data: { demo?: boolean; showmatch?: string }): void {
     this.demo = !!data?.demo;
+    this.showmatch = data?.showmatch ?? null;
   }
 
   create(): void {
@@ -210,13 +223,17 @@ export class BattleScene extends Phaser.Scene {
 
     // Quick Battle (demo) fights random enemies at the party's chosen level; the campaign fights the accepted quest.
     const d = this.demo ? requireDemo() : null;
+    const rng = makeRng(Date.now() & 0xffffffff);
+    if (this.showmatch) {
+      this.createShowmatch(this.showmatch, rng);
+      return;
+    }
     const quest = d ? null : requireState().quest;
     if (!d && !quest) {
       this.scene.start('City');
       return;
     }
     const stage = d ? d.level : quest!.stage;
-    const rng = makeRng(Date.now() & 0xffffffff);
     // The party comes in from any side. Some quests have a bigger map (Explore), or their own kind (Assault: a hideout).
     const obj = quest ? objectiveOf(quest) : null;
     const entry = SIDES[Math.floor(rng() * SIDES.length)];
@@ -247,11 +264,45 @@ export class BattleScene extends Phaser.Scene {
     if (setup) {
       units.filter((u) => u.team === 'enemy').forEach((u, i) => {
         u.posture = setup.posture;
-        Object.assign(u, setup.traits?.[i] ?? {});
+        applyFoeTraits(u, setup.traits?.[i], quest);
       });
     }
     this.battle = new Battle(map, units, rng, undefined, setup?.options);
+    const what = quest ? `${quest.title} (${quest.rank} rank)` : `Quick Battle at level ${stage}`;
+    this.buildBoard(map, units, `${what}: ${foes.length} foe${foes.length > 1 ? 's' : ''} approach!`);
+  }
 
+  /** A showmatch: the lineup against the rival's best on the tournament ground (showmatch.mapWidth x mapHeight), each through its gate. */
+  private createShowmatch(id: string, rng: () => number): void {
+    const state = requireState();
+    const foes = showmatchFighters(state, id);
+    const party = lineupMembers(state);
+    if (!foes.length || !party.length) {
+      this.scene.start('Guild');
+      return;
+    }
+    this.quest = null;
+    this.objective = null;
+    // The tournament ground, the party coming in through the gate at its west or east end.
+    const entry = rng() < 0.5 ? 'W' : 'E';
+    const map = generateArenaMap(rng, GUILD.showmatch.mapWidth, GUILD.showmatch.mapHeight, entry);
+    TILE = Math.max(MIN_TILE, Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height)));
+    K = TILE / 56;
+    FEET_Y = Math.round(14 * K);
+    HP_Y = Math.round(18 * K);
+    const pSpots = deploymentTiles(map, 'player', party.length);
+    const eSpots = deploymentTiles(map, 'enemy', foes.length);
+    const units = [
+      ...party.map((c, i) => makeUnit(c, 'player', pSpots[i])),
+      ...foes.slice(0, eSpots.length).map((c, i) => makeUnit(c, 'enemy', eSpots[i], 0, enemyBoost(state))),
+    ];
+    this.battle = new Battle(map, units, rng, undefined, { partyCanExit: false });
+    const rival = rivalOf(state, id);
+    this.buildBoard(map, units, `Showmatch against ${rival?.name ?? 'a rival party'}: ${foes.length} of them step onto the tournament ground. Beat them all to win.`);
+  }
+
+  /** Draw the battle and wire up its controls, once this.battle is set. */
+  private buildBoard(map: ReturnType<typeof generateMap>, units: Unit[], opening: string): void {
     this.setupMapView();
     this.drawMap();
     this.zoneLayer = this.onMap(this.add.graphics());
@@ -331,8 +382,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onBarDragMove(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onBarDragEnd(p));
 
-    const what = quest ? `${quest.title} (${quest.rank} rank)` : `Quick Battle at level ${stage}`;
-    this.addLog(`${what}: ${foes.length} foe${foes.length > 1 ? 's' : ''} approach!`);
+    this.addLog(opening);
     void this.startPlayerPhase();
   }
 
@@ -584,9 +634,18 @@ export class BattleScene extends Phaser.Scene {
     const scale = Math.max(2, Math.floor(Math.min(MINI_MAX / map.width, MINI_MAX / map.height)));
     const x = MAP_X + this.viewW - 96 - 14 - map.width * scale;
     const y = Math.round((MAP_Y - map.height * scale) / 2);
-    const g = this.add.graphics().setDepth(850);
+    const g = this.make.graphics({}, false);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => g.destroy());
+    // Its texture: the map plus the 3-pixel frame around it, at the render resolution.
+    const key = 'battle-minimap';
+    if (this.textures.exists(key)) this.textures.remove(key);
+    const w = map.width * scale + 6;
+    const h = map.height * scale + 6;
+    const tex = this.textures.addDynamicTexture(key, Math.ceil(w * UI_SCALE), Math.ceil(h * UI_SCALE));
+    if (tex) this.add.image(x - 3, y - 3, key).setOrigin(0).setDisplaySize(Math.ceil(w * UI_SCALE) / UI_SCALE, Math.ceil(h * UI_SCALE) / UI_SCALE).setDepth(850);
+    else this.add.existing(g.setDepth(850));
     const view = this.add.graphics().setDepth(851);
-    this.minimap = { g, view, x, y, scale };
+    this.minimap = { g, tex, view, x, y, scale };
     const hit = this.add.zone(x, y, map.width * scale, map.height * scale).setOrigin(0).setDepth(852).setInteractive();
     const jump = (p: Phaser.Input.Pointer) => {
       if ((!p.leftButtonDown() && !(p.wasTouch && p.isDown)) || this.dialogOpen) return;
@@ -645,6 +704,10 @@ export class BattleScene extends Phaser.Scene {
       if (u.team === 'enemy' && !b.canSee('player', u)) continue;
       g.fillStyle(u.team === 'player' ? 0x8ecbff : 0xff6b6b, 1).fillRect(ox + u.x * s, oy + u.y * s, s, s);
     }
+    if (m.tex) {
+      g.setScale(UI_SCALE).setPosition(-(ox - 3) * UI_SCALE, -(oy - 3) * UI_SCALE);
+      m.tex.clear().draw(g).render();
+    }
   }
 
   /** The minimap's outline of what the board shows. */
@@ -682,7 +745,7 @@ export class BattleScene extends Phaser.Scene {
         // A village's houses are drawn whole below; their tiles get grass underneath.
         const terrain = map.buildings && map.tiles[y][x] === 'building' ? 'grass' : map.tiles[y][x];
         const near = terrain === 'road' ? roadAt : wet;
-        drawTerrainTile(g, terrain, px, py, TILE, x, y, { n: near(x, y - 1), s: near(x, y + 1), w: near(x - 1, y), e: near(x + 1, y) });
+        drawTerrainTile(g, terrain, px, py, TILE, x, y, { n: near(x, y - 1), s: near(x, y + 1), w: near(x - 1, y), e: near(x + 1, y) }, !!map.arena);
         if ((x + y) % 2 === 0) g.fillStyle(0xffffff, 0.025).fillRect(px, py, TILE, TILE);
       }
     }
@@ -797,6 +860,11 @@ export class BattleScene extends Phaser.Scene {
       if (st.id === 'shield') continue;
       tags.push(st.stacks > 1 ? `${st.name[0]}${st.stacks}` : st.name.slice(0, 2).toUpperCase());
     }
+    // A bounty's target, ringed in gold with a Wanted tag.
+    if (u.bountyTarget) {
+      tags.unshift('Wanted');
+      view.hpBar.lineStyle(2, 0xffd166, 0.9).strokeCircle(0, 0, TILE * 0.44);
+    }
     if (u.engagedWith) tags.push('ENG');
     if (u.overwatch) tags.push(SKILLS[u.overwatch.skillId].cone?.interrupt ? 'IC' : 'OW');
     // A human enemy that would run or surrender on its turn, as things stand.
@@ -819,7 +887,7 @@ export class BattleScene extends Phaser.Scene {
   private drawBundles(): void {
     const g = this.bundleLayer;
     g.clear();
-    const look = resourceOf(this.quest ?? undefined).look;
+    const look = this.objective?.pickups?.(this.quest ?? undefined).look ?? resourceOf(this.quest ?? undefined).look;
     for (const k of this.shownBundles) {
       const [x, y] = k.split(',').map(Number);
       const cx = MAP_X + x * TILE + TILE / 2;
@@ -1025,6 +1093,10 @@ export class BattleScene extends Phaser.Scene {
       fontSize: '22px', fontStyle: 'bold', color: mine ? COLORS.info : COLORS.bad,
     }));
     if (this.objective) this.topBar.add(text(this, MAP_X, 51, this.objective.status(b, this.quest ?? undefined), { fontSize: '12px', color: objectiveMet(this.objective, b) ? COLORS.good : COLORS.gold }));
+    if (this.showmatch) {
+      const rivals = b.units.filter((u) => u.team === 'enemy');
+      this.topBar.add(text(this, MAP_X, 51, `Rivals Standing: ${rivals.filter((u) => u.alive).length}/${rivals.length}`, { fontSize: '12px', color: COLORS.gold }));
+    }
     const heroes = b.living('player');
     heroes.forEach((u, i) => {
       const x = MAP_X + 190 + i * 52;
@@ -1040,7 +1112,7 @@ export class BattleScene extends Phaser.Scene {
       this.topBar.add(text(this, MAP_X + 176 + heroes.length * 52, 30, usingTouch() ? 'Tap to pick' : 'Tab: next', { color: COLORS.dim, fontSize: '12px' }));
     }
     if (!b.options.partyCanExit) {
-      this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, 'Retreat', () => this.retreat(), {
+      this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, this.showmatch ? 'Forfeit' : 'Retreat', () => this.retreat(), {
         fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
       }));
       return;
@@ -1171,32 +1243,39 @@ export class BattleScene extends Phaser.Scene {
       const bg = this.add.rectangle(x, y, SLOT_W, SLOT_H, selected ? COLORS.selected : s ? (usable ? COLORS.panelLight : COLORS.panelDeep) : COLORS.panelDeep)
         .setOrigin(0).setStrokeStyle(2, selected ? COLORS.accent : usable ? COLORS.border : COLORS.borderInner);
       B.add(bg);
-      B.add(text(this, x + 4, y + 2, String((i + 1) % 10), { fontSize: '11px', color: COLORS.gold }));
+      // Hotkey in the bottom-left corner.
+      B.add(text(this, x + 3, y + SLOT_H - 2, String((i + 1) % 10), { fontSize: '10px', color: COLORS.gold }).setOrigin(0, 1));
       if (s && u) {
-        // The skill's icon (its name shows in the info panel on hover), or its name if it has none.
+        // The skill's name along the top (two lines at most: a longer one drops a size), its icon under it.
+        const name = text(this, x + SLOT_W / 2, y + 2, s.name, {
+          fontSize: '10px', color: usable ? COLORS.text : COLORS.faint, fontStyle: 'bold', align: 'center', wordWrap: { width: SLOT_W - 4 }, lineSpacing: -3,
+        }).setOrigin(0.5, 0);
+        if (name.getWrappedText().length > 2) name.setFontSize(8);
+        B.add(name);
         // Limited use (Heal): uses left this battle, beside the icon.
         const left = id ? b.usesLeft(u, id) : undefined;
-        const icon = skillIconImage(this, x + SLOT_W / 2, y + 31, 30, id!, weaponOf(u.character)?.id, usable ? COLORS.text : COLORS.faint);
-        if (icon) {
-          B.add(icon);
-          if (left !== undefined) B.add(text(this, x + SLOT_W - 3, y + 44, `${left}/${b.def(u!, id!).uses}`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold, fontStyle: 'bold' }).setOrigin(1, 0.5));
-        } else {
-          if (left !== undefined) B.add(text(this, x + SLOT_W / 2, y + 14, `${left}/${b.def(u!, id!).uses} Left`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold }).setOrigin(0.5, 0));
-          B.add(text(this, x + SLOT_W / 2, left !== undefined ? y + 36 : y + 30, s.name, {
-            fontSize: '11px', color: usable ? COLORS.text : COLORS.faint, align: 'center', wordWrap: { width: SLOT_W - 6 },
-          }).setOrigin(0.5));
+        const icon = skillIconImage(this, x + SLOT_W / 2, y + 38, 22, id!, weaponOf(u.character)?.id, usable ? COLORS.text : COLORS.faint);
+        if (icon) B.add(icon);
+        if (left !== undefined) B.add(text(this, x + SLOT_W - 3, y + 38, `${left}/${b.def(u!, id!).uses}`, { fontSize: '10px', color: left === 0 ? COLORS.bad : COLORS.gold, fontStyle: 'bold' }).setOrigin(1, 0.5));
+        // On cooldown: the icon is shaded, with the turns left over it.
+        if (cd > 0) {
+          B.add(this.add.rectangle(x + SLOT_W / 2, y + 38, 26, 24, 0x000000, 0.55));
+          B.add(text(this, x + SLOT_W / 2, y + 38, String(cd), { fontSize: '15px', color: COLORS.bad, fontStyle: 'bold' }).setOrigin(0.5));
         }
-        // AP along the bottom ("Ends Turn" for turn-ending skills), mana at the top between the hotkey and the cooldown.
-        // What it costs this unit now (Quick Cast and In the Zone lower it).
+        // AP along the bottom as icons, mana in blue at the bottom right: what it costs this unit now
+        // (Quick Cast and In the Zone lower it).
         const cost = b.apCost(u, s);
-        const ap = cancellable ? 'Cancel' : toggledOn ? 'ON · Free' : cost === 0 ? 'Free' : cost === 'end' ? 'Ends Turn' : `${cost}AP`;
+        const by = y + SLOT_H - 8;
         // Quick Cast is on: costs it lowers (2 AP / Ends Turn down to 1 AP) are highlighted green.
-        const quickened = !toggledOn && cost === 1 && s.ap !== 1;
-        if (quickened) B.add(this.add.rectangle(x + 3, y + SLOT_H - 16, SLOT_W - 6, 13, 0x6fdc8c, 0.22).setOrigin(0).setStrokeStyle(1, 0x6fdc8c, 0.8));
-        B.add(text(this, x + SLOT_W / 2, y + SLOT_H - 4, ap, { fontSize: '10px', color: quickened ? COLORS.good : COLORS.dim, fontStyle: quickened ? 'bold' : 'normal' }).setOrigin(0.5, 1));
+        const quickened = !toggledOn && !cancellable && cost === 1 && s.ap !== 1;
+        if (quickened) B.add(this.add.rectangle(x + SLOT_W / 2, by, 22, 12, 0x6fdc8c, 0.22).setStrokeStyle(1, 0x6fdc8c, 0.8));
+        if (cancellable || toggledOn) {
+          B.add(text(this, x + SLOT_W / 2, by, cancellable ? 'Cancel' : 'On', { fontSize: '10px', color: toggledOn ? COLORS.good : COLORS.dim, fontStyle: 'bold' }).setOrigin(0.5));
+        } else {
+          B.add(apIcon(this, x + SLOT_W / 2, by, cost, quickened ? 0x6fdc8c : hex(usable ? COLORS.text : COLORS.faint)));
+        }
         const mana = b.skillMana(u, s);
-        if (mana && !toggledOn) B.add(text(this, x + SLOT_W / 2, y + 3, `${mana}MP`, { fontSize: '10px', color: u.mp < mana ? COLORS.bad : COLORS.dim }).setOrigin(0.5, 0));
-        if (cd > 0) B.add(text(this, x + SLOT_W - 5, y + 2, String(cd), { fontSize: '13px', color: COLORS.bad, fontStyle: 'bold' }).setOrigin(1, 0));
+        if (mana && !toggledOn) B.add(text(this, x + SLOT_W - 3, y + SLOT_H - 2, String(mana), { fontSize: '11px', color: COLORS.info, fontStyle: 'bold' }).setOrigin(1, 1));
       }
       bg.setInteractive({ useHandCursor: !!s });
       bg.on('pointerdown', (p: Phaser.Input.Pointer) => {
@@ -2154,13 +2233,13 @@ export class BattleScene extends Phaser.Scene {
         this.shownBundles.delete(key(result.path[i].x, result.path[i].y));
         this.drawBundles();
         this.drawMinimap();
-        const r = resourceOf(this.quest ?? undefined);
-        const need = collectNeeded(b.bundleCount);
-        const item = r.item.toLowerCase();
-        this.floatText(u, n > need ? `Extra ${r.item}` : `${r.item} ${n}/${need}`, '#ffd166');
-        this.addLog(`${this.who(u)} picks up ${/^[aeiou]/.test(item) ? 'an' : 'a'} ${item} (${n > need ? `an extra: ${n - need} so far` : `${n}/${need}`}).`);
-        if (n === need) this.addLog(`That's ${need} ${itemsName(r, need).toLowerCase()}, enough for the full reward. Any more come home as materials to sell${b.living('enemy').length ? '; or head for the map edge to leave the area' : ''}.`);
-        else if (n === b.bundleCount && b.living('enemy').length) this.addLog(`Every ${item} is collected: head for the map edge to leave the area.`);
+        const p = this.pickups();
+        const need = p.needed(b.bundleCount);
+        const item = p.item.toLowerCase();
+        this.floatText(u, n > need ? `Extra ${p.item}` : `${p.item} ${n}/${need}`, '#ffd166');
+        this.addLog(`${this.who(u)} ${p.verb} ${/^[aeiou]/.test(item) ? 'an' : 'a'} ${item} (${n > need ? `an extra: ${n - need} so far` : `${n}/${need}`}).`);
+        if (n === need) this.addLog(`That's ${need} ${(need === 1 ? p.item : p.items).toLowerCase()}, enough for the full reward. Any more come home as materials to sell${b.living('enemy').length ? '; or head for the map edge to leave the area' : ''}.`);
+        else if (n === b.bundleCount && b.living('enemy').length) this.addLog(`Every ${item} is ${p.verb === 'opens' ? 'opened' : 'collected'}: head for the map edge to leave the area.`);
         this.renderTopBar();
       }
       const trigger = result.triggers.find((t) => t.index === i);
@@ -2183,6 +2262,15 @@ export class BattleScene extends Phaser.Scene {
     this.shownBundles = new Set(this.battle.bundles);
     this.drawBundles();
     this.drawOverlay();
+  }
+
+  /** The quest's items to pick up (Collect Resources' bundles, Treasure Hunt's chests). */
+  private pickups(): Pickups {
+    const q = this.quest ?? undefined;
+    const p = this.objective?.pickups?.(q);
+    if (p) return p;
+    const r = resourceOf(q);
+    return { look: r.look, item: r.item, items: itemsName(r, 2), verb: 'picks up', needed: collectNeeded };
   }
 
   private floatText(u: Unit, value: string, color: string, delay = 0): void {
@@ -2461,7 +2549,8 @@ export class BattleScene extends Phaser.Scene {
   private retreat(): void {
     if (this.mode !== 'select' && this.mode !== 'target') return;
     if (this.dialogOpen) return;
-    this.ask(this.demo ? 'Retreat to camp?\nThis counts as a defeat.' : 'Retreat to the city?\nThe quest fails (no reward, no XP).', () => this.endBattle('defeat'), 'Retreat');
+    if (this.showmatch) this.ask('Forfeit the showmatch?\nIt counts as a loss.', () => this.endBattle('defeat'), 'Forfeit');
+    else this.ask(this.demo ? 'Retreat to camp?\nThis counts as a defeat.' : 'Retreat to the city?\nThe quest fails (no reward, no XP).', () => this.endBattle('defeat'), 'Retreat');
   }
 
   private endBattle(outcome: 'victory' | 'left' | 'defeat'): void {
@@ -2480,6 +2569,13 @@ export class BattleScene extends Phaser.Scene {
       win = outcome === 'victory';
       lines = resolveDemoBattle(requireDemo(), win ? 'victory' : 'defeat');
       title = win ? 'Victory!' : 'Defeat';
+    } else if (this.showmatch) {
+      win = outcome === 'victory';
+      const conditions = this.battle.units.filter((u) => u.team === 'player')
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
+      lines = resolveShowmatch(requireState(), this.showmatch, win, conditions, this.battle.round);
+      markDirty();
+      title = win ? 'Showmatch Won!' : 'Showmatch Lost';
     } else {
       const conditions = this.battle.units.filter((u) => u.team === 'player')
         .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
@@ -2520,13 +2616,34 @@ export class BattleScene extends Phaser.Scene {
     }), 'top');
     layer.add(this.demo
       ? button(this, WIDTH / 2 - 120, 510, 240, 50, 'Return to Camp', () => this.scene.start('DemoCamp'), { fontSize: 18 })
+      : this.showmatch
+        ? button(this, WIDTH / 2 - 120, 510, 240, 50, 'Back to the Guild', () => this.scene.start('Guild', { tab: 'ranks' }), { fontSize: 18 })
       : requireState().travel
         ? button(this, WIDTH / 2 - 120, 510, 240, 50, 'Back to the Road', () => this.scene.start('Region'), { fontSize: 18 })
         : button(this, WIDTH / 2 - 120, 510, 240, 50, `Return to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 18 }));
   }
 }
 
-/** A Collect Resources item at (cx, cy), about 2r across, by its look (questTypes.collect.resources in guild.json). */
+/**
+ * A skill's AP cost as an icon, centered on (x, y): a ring for free, a pip per AP (one or two), and a pip with a stop
+ * bar for skills that end the turn.
+ */
+function apIcon(scene: Phaser.Scene, x: number, y: number, cost: ApCost, color: number): Phaser.GameObjects.Graphics {
+  const g = scene.add.graphics({ x, y });
+  const R = 3.5;
+  if (cost === 0) g.lineStyle(1.5, color, 1).strokeCircle(0, 0, R);
+  else if (cost === 1) g.fillStyle(color, 1).fillCircle(0, 0, R);
+  else if (cost === 2) g.fillStyle(color, 1).fillCircle(-5, 0, R).fillCircle(5, 0, R);
+  else {
+    // Ends Turn: a pip running into a bar.
+    g.fillStyle(color, 1).fillCircle(-4, 0, R);
+    g.lineStyle(1.5, color, 1).lineBetween(0, 0, 4, 0);
+    g.fillRect(4.5, -4.5, 2, 9);
+  }
+  return g;
+}
+
+/** A Collect Resources item or a Treasure Hunt chest at (cx, cy), about 2r across, by its look (questTypes.collect.resources in guild.json). */
 function drawResource(g: Phaser.GameObjects.Graphics, look: ResourceLook, cx: number, cy: number, r: number): void {
   switch (look) {
     case 'herb':
@@ -2557,6 +2674,12 @@ function drawResource(g: Phaser.GameObjects.Graphics, look: ResourceLook, cx: nu
       g.lineStyle(Math.max(2, r * 0.22), 0xb08455, 1);
       g.lineBetween(cx, cy - r * 0.6, cx - r * 0.6, cy + r * 0.8).lineBetween(cx, cy - r * 0.6, cx + r * 0.1, cy + r * 0.9).lineBetween(cx, cy - r * 0.6, cx + r * 0.7, cy + r * 0.6);
       g.fillStyle(0x5cbf4f, 1).fillEllipse(cx - r * 0.25, cy - r * 0.85, r * 0.5, r * 0.8).fillEllipse(cx + r * 0.25, cy - r * 0.85, r * 0.5, r * 0.8);
+      break;
+    case 'chest':
+      g.fillStyle(0x7a4a22, 1).fillRect(cx - r, cy - r * 0.3, r * 2, r * 1.1);
+      g.fillStyle(0x9a6232, 1).fillEllipse(cx, cy - r * 0.3, r * 2, r * 1.1).fillRect(cx - r, cy - r * 0.3, r * 2, r * 0.25);
+      g.fillStyle(0xd9a84a, 1).fillRect(cx - r, cy - r * 0.12, r * 2, r * 0.16).fillRect(cx - r * 0.18, cy - r * 0.25, r * 0.36, r * 0.5);
+      g.fillStyle(0x3a2410, 1).fillRect(cx - r * 0.06, cy - r * 0.05, r * 0.12, r * 0.16);
       break;
     case 'crate':
       g.fillStyle(0x9a6b3a, 1).fillRect(cx - r * 0.9, cy - r * 0.8, r * 1.8, r * 1.6);

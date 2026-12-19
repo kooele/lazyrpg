@@ -121,6 +121,8 @@ export interface Unit {
   waypoint?: Point;
   /** A wandering enemy's group (Explore): it roams near the rest of its group. */
   group?: number;
+  /** A Bounty Hunt's wanted target (objective.ts): taking it down is the quest. */
+  bountyTarget?: boolean;
   /** Tiles this unit's current move explored for the first time (Explore): forgotten again if the move is undone. */
   exploredByMove?: string[];
   /** Alerted and hasn't passed the word on yet: at the start of its side's next turn it shouts to idle allies nearby. */
@@ -249,6 +251,14 @@ export interface ReachInfo {
 
 /** Stats the campaign's Tactical Layer raises for enemies (see campaign.ts enemyBoost). */
 const BOOSTED: StatKey[] = ['health', 'pAtk', 'mAtk', 'defense'];
+
+/** Make a unit tougher after it's made (a Bounty Hunt's target): Health, P.Atk, M.Atk and Defense x (1 + boost), at full HP. */
+export function boostUnit(u: Unit, boost: number): void {
+  if (!boost) return;
+  for (const k of BOOSTED) u.stats[k] = Math.round(u.stats[k] * (1 + boost));
+  u.hp = u.stats.health;
+  u.lowestHp = u.stats.health;
+}
 
 /**
  * A unit for battle. `blessing`: a church blessing's share added to every stat (0.06 = +6%), on top of any penalty.
@@ -3297,12 +3307,12 @@ export function wanderTiles(map: BattleMap, count: number, rng: Rng, exclude: Po
  * spot in the far two-thirds of the map from the party's side, the spots as far apart as there's room for. Returns
  * each enemy's tile and group (in the same order).
  */
-export function groupTiles(map: BattleMap, count: number, groups: number, rng: Rng): { at: Point; group: number }[] {
+export function groupTiles(map: BattleMap, count: number, groups: number, rng: Rng, exclude: Point[] = []): { at: Point; group: number }[] {
   const side = teamSide(map, 'player');
   const deep = depthFrom(map, side);
   const far: Point[] = [];
   for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
-    if (passable(map, x, y) && depthOf(map, side, { x, y }) >= deep / 3) far.push({ x, y });
+    if (passable(map, x, y) && depthOf(map, side, { x, y }) >= deep / 3 && !exclude.some((p) => p.x === x && p.y === y)) far.push({ x, y });
   }
   const n = Math.max(1, Math.min(groups, count));
   const centres = spreadPick(far, n, Math.max(map.width, map.height) / 2.5, rng);

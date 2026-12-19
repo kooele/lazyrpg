@@ -7,10 +7,13 @@ import { gear, gearName } from './gear';
 import { addItem } from './inventory';
 import { upgradeOwn } from './wealth';
 
-/** Qualities the Smithy takes orders for, cheapest first, with their price and days of work. */
-export function orderOptions(): { quality: string; price: number; days: number }[] {
+/**
+ * Qualities the Smithy takes orders for, cheapest first, with their price and days of work, and the rush order for it
+ * (equipment.json smithy.rush: fewer days for renown on top of the price), if it takes one.
+ */
+export function orderOptions(): { quality: string; price: number; days: number; rush?: { days: number; renown: number } }[] {
   return Object.entries(SMITHY.orderDays)
-    .map(([quality, days]) => ({ quality, price: QUALITIES[quality].value, days }))
+    .map(([quality, days]) => ({ quality, price: QUALITIES[quality].value, days, ...(SMITHY.rush[quality] ? { rush: SMITHY.rush[quality] } : {}) }))
     .sort((a, b) => a.price - b.price);
 }
 
@@ -43,25 +46,69 @@ export function buyGear(state: GameState, kind: GearKind, type: string, quality:
   return null;
 }
 
-/** Order a piece at a better quality (paid now). Returns an error or null. */
-export function orderGear(state: GameState, kind: GearKind, type: string, quality: string): string | null {
+/**
+ * Order a piece at a better quality (gold paid now). A rush order (`rush`) also costs the quality's rush renown, takes its
+ * rush days of work and goes ahead of every order but earlier rush orders. Returns an error or null.
+ */
+export function orderGear(state: GameState, kind: GearKind, type: string, quality: string, rush = false): string | null {
   if (!known(kind, type)) return 'The Smithy doesn\'t make that.';
   const opt = orderOptions().find((o) => o.quality === quality);
   if (!opt) return `The Smithy doesn't take orders for ${QUALITIES[quality]?.name ?? quality} gear.`;
+  if (rush && !opt.rush) return `The Smithy doesn't rush ${QUALITIES[quality].name} gear.`;
   if (state.gold < opt.price) return `Not enough gold (${opt.price} needed).`;
+  if (rush && state.renown < opt.rush!.renown) return `Not enough renown (${opt.rush!.renown} needed).`;
   state.gold -= opt.price;
   const order: SmithyOrder = { id: newId('o'), kind, type, quality, worked: 0, paid: opt.price, day: state.day };
-  state.smithyOrders.push(order);
+  if (rush) {
+    state.renown -= opt.rush!.renown;
+    order.rush = opt.rush!.renown;
+    state.smithyOrders.splice(rushOrders(state), 0, order);
+  } else state.smithyOrders.push(order);
   return null;
 }
 
-/** Days of work an order needs in all. */
-export const orderDays = (o: Pick<SmithyOrder, 'quality'>) => SMITHY.orderDays[o.quality] ?? 1;
+/** How many orders at the front of the queue are rush orders (a new rush order goes in after them). */
+const rushOrders = (state: GameState) => {
+  const i = state.smithyOrders.findIndex((o) => !o.rush);
+  return i < 0 ? state.smithyOrders.length : i;
+};
+
+/** Why an order can't be rushed now (null if it can): the party's own, not yet rushed, of a quality the Smithy rushes, with the renown for it. */
+export function rushBlock(state: GameState, id: string): string | null {
+  const o = state.smithyOrders.find((x) => x.id === id);
+  if (!o) return 'No such order.';
+  if (o.owner) return 'That order was paid for by a party member with their own money.';
+  if (o.rush) return 'That order is already rushed.';
+  const r = SMITHY.rush[o.quality];
+  if (!r) return `The Smithy doesn't rush ${QUALITIES[o.quality]?.name ?? o.quality} gear.`;
+  if (state.renown < r.renown) return `Not enough renown (${r.renown} needed).`;
+  return null;
+}
+
+/**
+ * Rush an order already in the queue: pay its quality's rush renown; it then needs only the rush days of work in all
+ * (counting what's done) and goes ahead of every order but earlier rush orders. Returns an error or null.
+ */
+export function rushOrder(state: GameState, id: string): string | null {
+  const err = rushBlock(state, id);
+  if (err) return err;
+  const o = state.smithyOrders.find((x) => x.id === id)!;
+  const r = SMITHY.rush[o.quality];
+  state.renown -= r.renown;
+  o.rush = r.renown;
+  state.smithyOrders = state.smithyOrders.filter((x) => x !== o);
+  state.smithyOrders.splice(rushOrders(state), 0, o);
+  return null;
+}
+
+/** Days of work an order needs in all: its quality's orderDays, or its rush days for a rush order. */
+export const orderDays = (o: Pick<SmithyOrder, 'quality' | 'rush'>) =>
+  (o.rush && SMITHY.rush[o.quality] ? SMITHY.rush[o.quality].days : SMITHY.orderDays[o.quality]) ?? 1;
 
 /** Is the Smithy working on this order (it's among the first `workers` in the queue)? */
 export const inProgress = (state: GameState, o: SmithyOrder) => state.smithyOrders.indexOf(o) < SMITHY.workers;
 
-/** Cancel an order the Smithy hasn't started (full refund). Returns an error or null. */
+/** Cancel an order the Smithy hasn't started (full refund: the gold, and a rush order's renown). Returns an error or null. */
 export function cancelOrder(state: GameState, id: string): string | null {
   const o = state.smithyOrders.find((x) => x.id === id);
   if (!o) return 'No such order.';
@@ -69,6 +116,7 @@ export function cancelOrder(state: GameState, id: string): string | null {
   if (o.worked > 0) return 'The Smithy has already started on it.';
   state.smithyOrders = state.smithyOrders.filter((x) => x !== o);
   state.gold += o.paid;
+  state.renown += o.rush ?? 0;
   return null;
 }
 

@@ -4,7 +4,7 @@ import { GUILD } from '../data/guild';
 import type { GearKind } from '../data/types';
 import { gearName, gearStatLines, gearTooltip } from '../game/gear';
 import { markDirty, requireState, session } from '../game/session';
-import { bestBuyQuality, buyGear, buyOptions, cancelOrder, inProgress, orderDays, orderEtas, orderGear, orderOptions } from '../game/smithy';
+import { bestBuyQuality, buyGear, buyOptions, cancelOrder, inProgress, orderDays, orderEtas, orderGear, orderOptions, rushBlock, rushOrder } from '../game/smithy';
 import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, confirmDialog, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
 
@@ -77,7 +77,7 @@ export class SmithyScene extends Phaser.Scene {
     const mods = gearStatLines(def)[1];
     text(this, X + 12, y, mods, { fontSize: '12px', wordWrap: { width: 296 } });
     y += 22;
-    const rows = [...buyOptions().map((o) => ({ ...o, days: 0 })), ...orderOptions()];
+    const rows: { quality: string; price: number; days: number; rush?: { days: number; renown: number } }[] = [...buyOptions().map((o) => ({ ...o, days: 0 })), ...orderOptions()];
     for (const r of rows) {
       const q = QUALITIES[r.quality];
       const base = gearStatLines(def, r.quality)[0].replace(/^Base: /, '');
@@ -85,15 +85,24 @@ export class SmithyScene extends Phaser.Scene {
       text(this, X + 16, y + 6, `${q.name} ${def.name}`, { fontSize: '14px', color: r.days ? COLORS.good : COLORS.text });
       text(this, X + 16, y + 26, base, { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 170 } });
       const label = r.days ? `Order: ${r.price}g\n${r.days} Days` : `Buy: ${r.price}g`;
-      button(this, X + 196, y + 14, 108, 44, label, () => this.buy(kind, type, r.quality, r.price, r.days), {
-        fontSize: 13, enabled: state.gold >= r.price, fill: r.days ? COLORS.fillCool : COLORS.fillGo,
+      // A rush order: the same piece in fewer days, for renown on top of the gold.
+      const rush = r.rush;
+      button(this, X + 196, rush ? y + 4 : y + 14, 108, rush ? 32 : 44, label, () => this.buy(kind, type, r.quality, r.price, r.days), {
+        fontSize: rush ? 11 : 13, enabled: state.gold >= r.price, fill: r.days ? COLORS.fillCool : COLORS.fillGo,
       });
+      if (rush) {
+        button(this, X + 196, y + 39, 108, 32, `Rush: ${rush.renown} Renown\n${rush.days} Days`, () => this.buy(kind, type, r.quality, r.price, rush.days, rush.renown), {
+          fontSize: 11, enabled: state.gold >= r.price && state.renown >= rush.renown, fill: COLORS.fillDanger,
+          onHover: () => this.tip.show(`Rush Order\n${r.price} gold and ${rush.renown} renown, paid now: made in ${rush.days} days instead of ${r.days}, ahead of every order in the queue but earlier rush orders.\nYou have ${Math.round(state.renown)} renown.`),
+          onOut: () => this.tip.hide(),
+        });
+      }
       y += 80;
     }
     if (rows.some((r) => state.gold < r.price)) text(this, X + 12, y + 2, `Gold: ${state.gold}.`, { fontSize: '12px', color: COLORS.dim });
   }
 
-  private buy(kind: GearKind, type: string, quality: string, price: number, days: number): void {
+  private buy(kind: GearKind, type: string, quality: string, price: number, days: number, rushRenown = 0): void {
     const state = requireState();
     const name = gearName({ type, quality }, kind);
     if (!days) {
@@ -102,6 +111,17 @@ export class SmithyScene extends Phaser.Scene {
       markDirty();
       this.render();
       toast(this, `Bought a ${name} for ${price} gold. It's in the stash (Manage Party > Equipment).`);
+      return;
+    }
+    if (rushRenown) {
+      const ahead = state.smithyOrders.filter((o) => o.rush).length;
+      confirmDialog(this, `Rush a ${name} for ${price} gold and ${rushRenown} renown, paid now?\nIt takes ${days} days of work${ahead >= SMITHY.workers ? `, after the ${ahead - SMITHY.workers + 1} rush order(s) ahead of it` : ''}, ahead of the other orders in the queue.`, () => {
+        const err = orderGear(state, kind, type, quality, true);
+        if (err) return toast(this, err, COLORS.bad);
+        markDirty();
+        this.render();
+        toast(this, `Rushed a ${name}. It goes to the stash when it's done.`);
+      }, 'Rush Order');
       return;
     }
     const busy = state.smithyOrders.length >= SMITHY.workers;
@@ -130,12 +150,26 @@ export class SmithyScene extends Phaser.Scene {
         const working = inProgress(state, o);
         row.add(this.add.rectangle(0, 0, 280, 62, COLORS.panelLight, working ? 0.6 : 0.3).setOrigin(0));
         const owner = o.owner ? state.party.find((m) => m.id === o.owner)?.name ?? state.guild.pool.find((a) => a.character.id === o.owner)?.character.name ?? 'Someone' : '';
-        row.add(text(this, 8, 5, owner ? `${gearName(o, o.kind)} · ${owner}'s Own` : gearName(o, o.kind), { fontSize: '13px', color: owner ? COLORS.gold : COLORS.good }));
+        row.add(text(this, 8, 5, owner ? `${gearName(o, o.kind)} · ${owner}'s Own` : `${gearName(o, o.kind)}${o.rush ? ' · Rush' : ''}`, { fontSize: '13px', color: owner ? COLORS.gold : o.rush ? COLORS.bad : COLORS.good }));
         const eta = etas[o.id];
         row.add(text(this, 8, 24, working ? `In Progress: ${o.worked}/${orderDays(o)} Days` : `Queued (#${i + 1 - SMITHY.workers} in Line)`, { fontSize: '11px', color: working ? COLORS.text : COLORS.dim }));
         row.add(text(this, 8, 40, `Ready Day ${state.day + eta} (in ${eta} day${eta === 1 ? '' : 's'})`, { fontSize: '11px', color: COLORS.dim }));
-        if (o.worked === 0 && !o.owner) {
-          row.add(button(this, 196, 16, 76, 28, 'Cancel', () => confirmDialog(this, `Cancel the ${gearName(o, o.kind)}?\nYou get the ${o.paid} gold back.`, () => {
+        const cancel = o.worked === 0 && !o.owner;
+        const rush = SMITHY.rush[o.quality];
+        if (!o.owner && !o.rush && rush) {
+          const block = rushBlock(state, o.id);
+          row.add(button(this, 196, cancel ? 3 : 16, 76, cancel ? 26 : 28, 'Rush', () => confirmDialog(this, `Rush the ${gearName(o, o.kind)} for ${rush.renown} renown?\nIt then takes ${rush.days} days of work in all (${o.worked} done) and goes ahead of the other orders in the queue but earlier rush orders.`, () => {
+            const err = rushOrder(state, o.id);
+            if (err) return toast(this, err, COLORS.bad);
+            markDirty();
+            this.render();
+          }, 'Rush Order'), {
+            fontSize: 12, enabled: !block, fill: COLORS.fillDanger,
+            onHover: () => this.tip.show(`Rush: ${rush.renown} Renown\nMade in ${rush.days} days of work in all instead of ${orderDays(o)}, ahead of the queue.${block ? `\n${block}` : ''}`), onOut: () => this.tip.hide(),
+          }));
+        }
+        if (cancel) {
+          row.add(button(this, 196, rush && !o.rush ? 32 : 16, 76, rush && !o.rush ? 26 : 28, 'Cancel', () => confirmDialog(this, `Cancel the ${gearName(o, o.kind)}?\nYou get the ${o.paid} gold${o.rush ? ` and ${o.rush} renown` : ''} back.`, () => {
             const err = cancelOrder(state, o.id);
             if (err) return toast(this, err, COLORS.bad);
             markDirty();
