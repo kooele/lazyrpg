@@ -48,3 +48,4 @@ A major version update is one that changes the second number of the version (or 
   - `berserk` → `bloodlust` (Bloodlust)
   - `brutal_strike` → `brutalize` (Brutalize)
   - `flux` → `arcane_flux` (Arcane Flux)
+- **Region place ids:** `bastion` (in `src/data/region.ts`) → `crossroad` (Crossroad), kept so saves with a party there load.

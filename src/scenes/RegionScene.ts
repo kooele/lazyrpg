@@ -16,7 +16,7 @@ export const REGION_MAP_KEY = 'region-map';
 /** Labels drawn on the map image: light on a dark plate, whatever the theme (as on the city map). */
 const MAP_TEXT = '#f4ecd8';
 
-/** The part of the map image shown (image pixels): the city, its quest sites, the towns and Bastion. */
+/** The part of the map image shown (image pixels): the city, its quest sites, the towns and Crossroad. */
 const VIEW = { x: 460, y: 40, w: 960 };
 const LX = 16;
 const MY = 76;
@@ -105,7 +105,7 @@ export class RegionScene extends Phaser.Scene {
       text(this, Math.min(mx, LX + MW - 8), my, x.x < VIEW.x ? `← ${x.name}` : `↑ ${x.name}`, { fontSize: '11px', color: MAP_TEXT, backgroundColor: '#00000090', padding: { x: 4, y: 2 } })
         .setOrigin(x.x < VIEW.x ? 0 : 0.5, 0.5);
     }
-    // Places: the city, Bastion and the quest sites (the quest's own is red).
+    // Places: the city, Crossroad, the towns and the quest sites (the quest's own is red).
     const site = state.quest ? questSite(state.quest) : null;
     for (const n of REGION_NODES) {
       if (n.kind === 'junction' || n.kind === 'sea') continue;

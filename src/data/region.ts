@@ -52,12 +52,13 @@ const N = (id: string, name: string, x: number, y: number, kind: RegionNodeKind,
 
 export const REGION_NODES: readonly RegionNode[] = [
   N(CITY_NODE, 'Arch City', 958, 318, 'city', 'The Commonwealth\'s great trade port on the Grey.', 'above'),
-  N('roads', "Corin's Roads", 1110, 330, 'sea', 'The anchorage behind Corin\'s Head, where the pilots wait.'),
-  N('bastion', 'Bastion', 822, 780, 'fort', 'The fortress holding the only pass through the Ashen Spine.'),
+  N('roads', "Corin's Roads", 1110, 330, 'sea', 'The anchorage behind Cold Point, where the pilots wait.'),
+  // Its id is from its old name (Bastion), kept so saves with a party there still load.
+  N('bastion', 'Crossroad', 822, 780, 'fort', 'The fortress holding the only pass through the Southern Range.'),
   // Small towns on the roads out of the region (nothing to do there yet).
-  N('wrenhaven', 'Wrenhaven', 948, 95, 'town', 'A fishing and market town up the Coast Road.', 'right'),
-  N('elderford', 'Elderford', 530, 150, 'town', 'A river town on the Assembly Road, where the grain barges load.', 'above'),
-  N('highcairn', 'Highcairn', 530, 590, 'town', 'A hill town of shepherds and miners on the Hill Road.', 'above'),
+  N('crowhaven', 'Crowhaven', 948, 95, 'town', 'A fishing and market town up the Coast Road.', 'right'),
+  N('kestrel', 'Kestrel', 530, 150, 'town', 'A river town on the Assembly Road, where the grain barges load.', 'above'),
+  N('arlenn', 'Arlenn', 530, 590, 'town', 'A hill town of shepherds and miners on the Hill Road.', 'above'),
   // Junctions (forks in the road; nothing to see).
   N('nw1', 'the Ferry Road fork', 790, 260, 'junction'),
   N('w1', 'the Hill Road fork', 810, 350, 'junction'),
@@ -84,7 +85,7 @@ export const REGION_NODES: readonly RegionNode[] = [
   N('hollowCreek', 'Hollow Creek', 845, 225, 'site', 'A wooded creek north of the river.'),
   N('saintAvel', "Saint Avel's Chapel", 830, 400, 'site', 'A pilgrim chapel among the western fields.'),
   N('thornfield', 'Thornfield', 930, 475, 'site', 'Hedged farmland along the South Road.'),
-  N('cuttersCove', "Cutter's Cove", 1080, 395, 'site', 'A smugglers\' inlet below Corin\'s Head.'),
+  N('cuttersCove', "Cutter's Cove", 1080, 395, 'site', 'A smugglers\' inlet below Cold Point.'),
   // Three days.
   N('greywaterBridge', 'Greywater Bridge', 736, 242, 'site', 'The stone bridge where the Assembly Road crosses the Grey.'),
   N('redstoneQuarry', 'Redstone Quarry', 746, 345, 'site', 'The quarry that built the city walls.'),
@@ -97,7 +98,7 @@ export const REGION_NODES: readonly RegionNode[] = [
   N('ravenHollow', 'Raven Hollow', 760, 545, 'site', 'A dark valley of old forest.'),
   // Five days.
   N('boneFields', 'the Bone Fields', 845, 690, 'site', 'The old battlefield below the mountains.'),
-  N('merrow', 'Merrow', 1250, 548, 'site', 'A ruined port on the Dead Coast.'),
+  N('merrow', 'Merrow', 1250, 548, 'site', 'A ruined port on the Three Capes Coast.'),
 ];
 
 export const REGION_EDGES: readonly RegionEdge[] = [
@@ -106,18 +107,18 @@ export const REGION_EDGES: readonly RegionEdge[] = [
   { a: CITY_NODE, b: 'saltings' },
   { a: CITY_NODE, b: 'northToll' },
   { a: 'northToll', b: 'lanternHill' },
-  { a: 'lanternHill', b: 'wrenhaven' },
+  { a: 'lanternHill', b: 'crowhaven' },
   { a: CITY_NODE, b: 'kestrelFord' },
   { a: 'kestrelFord', b: 'hollowCreek' },
   { a: 'kestrelFord', b: 'nw1' },
   { a: 'nw1', b: 'greywaterBridge' },
-  { a: 'greywaterBridge', b: 'elderford' },
+  { a: 'greywaterBridge', b: 'kestrel' },
   { a: CITY_NODE, b: 'millbrook' },
   { a: 'millbrook', b: 'saintAvel' },
   { a: 'millbrook', b: 'w1' },
   { a: 'w1', b: 'redstoneQuarry' },
   { a: 'redstoneQuarry', b: 'ashfordMine' },
-  { a: 'ashfordMine', b: 'highcairn' },
+  { a: 'ashfordMine', b: 'arlenn' },
   { a: 'saintAvel', b: 'gallowsGap' },
   { a: 'gallowsGap', b: 'ravenHollow' },
   { a: CITY_NODE, b: 's1' },
@@ -140,7 +141,7 @@ export const REGION_EDGES: readonly RegionEdge[] = [
 export const REGION_EXITS: readonly { name: string; x: number; y: number }[] = [
   { name: 'Coast Road to the North', x: 900, y: 40 },
   { name: 'Assembly Road to Concord', x: 150, y: 70 },
-  { name: 'Hill Road to Durnhold', x: 70, y: 640 },
+  { name: 'Hill Road to the West', x: 70, y: 640 },
 ];
 
 const BY_ID = new Map(REGION_NODES.map((n) => [n.id, n]));
