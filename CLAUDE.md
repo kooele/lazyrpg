@@ -45,7 +45,8 @@ A major version update is one that changes the second number of the version (or 
   `src/game/save.ts` writes or tidies on load), and that tidying code kept only for older saves is removed.
 - **Pending renames for the next one:** ids kept when their things were renamed within a version line, to keep saves
   loading, are listed here and renamed in the next major update (with every reference: data, code, tests, tools).
-  None pending (0.4 renamed `berserk`, `brutal_strike` and `flux` to `bloodlust`, `brutalize` and `arcane_flux`).
+  - Region place ids (`src/data/region.ts`): `bastion` → `crossroad` (Crossroad), `kestrelFord` → `willowFord`
+    (Willow Ford).
 
 ## Performance
 

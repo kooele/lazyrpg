@@ -17,8 +17,8 @@ export const REGION_MAP_KEY = 'region-map';
 const MAP_TEXT = '#f4ecd8';
 const TIP = 'Click a place to pick where to go.';
 
-/** The part of the map image shown (image pixels): the city, its quest sites and Bastion. */
-const VIEW = { x: 500, y: 40, w: 920 };
+/** The part of the map image shown (image pixels): the city, its quest sites, the towns and Crossroad. */
+const VIEW = { x: 460, y: 40, w: 960 };
 const LX = 16;
 const MY = 76;
 const MW = 620;
@@ -150,7 +150,7 @@ export class RegionScene extends Phaser.Scene {
       text(this, Math.min(mx, LX + MW - 8), my, x.x < VIEW.x ? `← ${x.name}` : `↑ ${x.name}`, { fontSize: '11px', color: MAP_TEXT, backgroundColor: '#00000090', padding: { x: 4, y: 2 } })
         .setOrigin(x.x < VIEW.x ? 0 : 0.5, 0.5);
     }
-    // Places: the city, Bastion and the quest sites (the quest's own is red).
+    // Places: the city, Crossroad, the towns and the quest sites (the quest's own is red).
     const site = state.quest ? questSite(state.quest) : null;
     for (const n of REGION_NODES) {
       if (n.kind === 'junction' || n.kind === 'sea') continue;
@@ -321,7 +321,7 @@ export class RegionScene extends Phaser.Scene {
   /** A place on the map: click to pick it as where to go, and again to drop it. */
   private pin(n: RegionNode, quest: boolean, picked: boolean): void {
     const [x, y] = toMap(n.x, n.y);
-    const r = n.kind === 'city' ? 10 : n.kind === 'fort' ? 8 : 6;
+    const r = n.kind === 'city' ? 10 : n.kind === 'fort' || n.kind === 'town' ? 8 : 6;
     const fill = quest ? 0xff6b6b : n.kind === 'site' ? 0xe0b44c : 0xf4ecd8;
     const dot = circle(this, x, y, r, fill, 0.95).setStrokeStyle(picked ? 3 : 2, picked ? 0xffffff : 0x0e1018).setDepth(3);
     const side = n.label ?? 'below';

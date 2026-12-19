@@ -146,7 +146,7 @@ describe('travel', () => {
   it('only at the quest site, and once: the battle takes two hours, then the party heads home', () => {
     const s = withQuest('kestrelFord');
     setOut(s);
-    expect(attackBlock(s)).toMatch(/Kestrel Ford/);
+    expect(attackBlock(s)).toMatch(/Willow Ford/);
     travelToward(s, questSite(s.quest!));
     expect(attackBlock(s)).toBeNull();
     const hour = hourOf(s);
