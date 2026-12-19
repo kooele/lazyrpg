@@ -181,19 +181,17 @@ models agree. Before the rework ships, the balance tools should refit the curve 
   3–10 Grey Wolves and up to 1 Dire Wolf). Any mix within the ranges can be posted, at most 24 enemies
   (`encounter.maxEnemies`).
 - **Each mix's threat comes from the model:** the level it is a typical quest for, and half that as its skulls.
-- **Posting a quest:** roll its skulls in its rank's range as today, then pick a group among those allowed where the
-  quest is that have a mix within a quarter skull of it, by the groups' weights (each group counts once, however many
-  mixes fit), and one of its fitting mixes. The quest's gold, renown and
-  the rivals' chances follow from that mix's strength as they do now.
+- **Posting a quest:** roll its skulls in its rank's range as today, pick a location whose trip fits the rank's
+  days and where a common group fits the skulls, then a group there by the location's weights and one of its fitting
+  mixes ([world-rework.md](world-rework.md), Posting a Quest). The quest's gold, renown and the rivals' chances
+  follow from that mix's strength as they do now.
 - **Elite humans are for Bounty Hunts.** A group with a human above the Bandit Chief's level 10 (`posting` in the
   roster) has weight 0.05 on the board and in every other quest type, against 1 for every other group. The weight is
   per quest, against the other groups that fit the rolled skulls: an elite group is a twentieth as likely as any one
-  common group. Over the whole roster that makes 1 quest in 60 to 90 an elite one from 7 to 10.5 skulls (where few
-  groups fit) and 1 in 100 to 800 below that (*Elite Quests* in Coverage); among quests against humans, 1 in 8 to
-  100 below 7 skulls, while above 7.5 no common human group is strong enough, so the few humans met there are elite.
-  Each site hosts only some groups, so the real rate depends on where the quest is. In a Bounty Hunt (the Hunter's Guild) it has weight 3, and its
-  leader, the elite, is the wanted target, with today's boost on top. Monster groups are still Bounty Hunt targets
-  too, led by their strongest member.
+  common group at the same location. With the locations' weights ([world-rework.md](world-rework.md), Coverage by
+  Rank) that makes about 1 quest in 80 to 450 an elite one at B to S rank, and rarer below. In a Bounty Hunt (the
+  Hunter's Guild) it has weight 3, and its leader, the elite, is the wanted target, with today's boost on top.
+  Monster groups are still Bounty Hunt targets too, led by their strongest member.
 - **Size moves skulls about evenly across the scale:** doubling a group of one kind adds 1 to 2.5 skulls (more for
   strong kinds), a typical quest for a party two to five levels higher. A Wolf Pack runs from 2.0 (3 wolves) to
   4.9 (10 wolves and a dire wolf); Trolls from 4.2 (one) to 9.1 (four).
@@ -438,86 +436,87 @@ for the abilities that aren't built yet (summons, breath, incorporeal spirits), 
 ## Encounter Groups (Generated)
 
 Smallest is every member at its lowest count, largest every member at its highest; any mix between can be posted.
+*Found At* lists the locations it lives at, where it is the larger share first ([world-rework.md](world-rework.md)).
 *Typical for Lv* is the party level the group is a typical quest for. Ranks are those whose skull ranges the group
 reaches. *Outside Bounty Hunts*: groups led by an elite human are very rare anywhere but in Bounty Hunts.
 
 <!-- bestiary:groups -->
-| Group | Where | Smallest | Largest | Skulls | Typical for Lv | Ranks | Outside Bounty Hunts |
+| Group | Found At | Smallest | Largest | Skulls | Typical for Lv | Ranks | Outside Bounty Hunts |
 |---|---|---|---|---|---|---|---|
-| Slime Pit | Sewers, caves | 1 Green Slime | 12 Green Slime | under 0.5–3.6 | below 1–7 | D–C | Common |
-| Restless Dead | Graveyards, villages | 1 Zombie | 16 Zombie | under 0.5–4.4 | below 1–9 | D–C | Common |
-| Feral Dogs | Slums, farmland | 1 Feral Dog | 12 Feral Dog | under 0.5–3.8 | below 1–8 | D–C | Common |
-| Goblin Raiders | Forest, farmland | 1 Goblin | 12 Goblin | under 0.5–3.8 | below 1–8 | D–C | Common |
-| Skeleton Patrol | Bone Fields, ruins | 1 Skeleton | 14 Skeleton | under 0.5–4.2 | below 1–8 | D–C | Common |
-| Rat Nest | Sewers, cellars | 2 Giant Rat | 16 Giant Rat | under 0.5–3.2 | below 1–6 | D–C | Common |
-| Street Thugs | Slums | 1 Thug | 10 Thug | under 0.5–3.6 | below 1–7 | D–C | Common |
-| Imp Swarm | Cult sites, ruins | 2 Imp | 12 Imp | 1.0–3.6 | 1–7 | D–C | Common |
-| Harpy Flock | Cliffs, coast | 2 Harpy | 12 Harpy | 1.3–4.0 | 2–8 | D–C | Common |
-| Kobold Warren | Mines, caves | 3 Kobold | 20 Kobold | 1.3–4.3 | 2–9 | D–C | Common |
-| Mountain Lion | Hills | 1 Mountain Lion | 3 Mountain Lion | 1.3–2.5 | 2–5 | D–C | Common |
-| Spider Nest | Forest, caves, mines | 2 Giant Spider | 14 Giant Spider | 1.5–5.0 | 2–10 | D–B | Common |
-| Cult Cell | Slums, sewers, chapels | 2 Cultist | 12 Cultist | 1.5–4.5 | 2–9 | D–C | Common |
-| Wild Boars | Farmland, forest | 1 Wild Boar | 6 Wild Boar | 1.6–4.9 | 2–10 | D–B | Common |
-| Poachers | Forest | 2 Poacher | 6 Poacher + 4 Feral Dog | 1.7–3.9 | 2–8 | D–C | Common |
-| Witch Coven | Forest, marsh | 2 Hedge Witch | 5 Hedge Witch | 1.7–3.0 | 3–6 | D–C | Common |
-| Giant Crabs | Saltings, coast | 2 Giant Crab | 10 Giant Crab | 1.8–4.8 | 3–10 | D–B | Common |
-| Ghoul Pack | Graveyards, ruins | 3 Ghoul | 12 Ghoul | 2.0–4.8 | 3–9 | D–B | Common |
-| Wolf Pack | Forest, hills | 3 Grey Wolf | 10 Grey Wolf + 1 Dire Wolf | 2.0–4.9 | 3–10 | D–B | Common |
-| Haunting | Ruins, the Holm | 1 Wraith | 4 Wraith | 2.1–5.3 | 4–10 | D–B | Common |
-| Bandit Gang | Roads, forest | 3 Bandit | 12 Bandit | 2.2–5.6 | 4–11 | D–B | Common |
-| Gnoll Pack | Burned March, hills | 3 Gnoll | 12 Gnoll | 2.3–5.7 | 4–11 | D–B | Common |
-| Lizardfolk Hunters | Marsh, river | 3 Lizardfolk | 10 Lizardfolk | 2.3–5.1 | 4–10 | D–B | Common |
-| Risen Graveyard | Graveyards | 3 Zombie + 3 Skeleton | 10 Zombie + 10 Skeleton | 2.3–5.3 | 4–10 | D–B | Common |
-| Brown Bear | Forest | 1 Brown Bear | 2 Brown Bear | 2.3–3.7 | 4–7 | D–C | Common |
-| Werewolves | Old forest, villages | 1 Werewolf | 3 Werewolf + 6 Grey Wolf | 2.3–6.0 | 4–12 | D–B | Common |
-| Bugbear Ambush | Forest, ruins | 2 Bugbear | 6 Bugbear | 2.3–4.9 | 4–10 | D–B | Common |
-| Goblin Warband | Hills, forest | 6 Goblin | 16 Goblin + 4 Worg + 2 Bugbear | 2.4–6.6 | 5–13 | D–B | Common |
-| Griffon Eyrie | Mountains | 1 Griffon | 3 Griffon | 2.5–5.4 | 5–11 | D–B | Common |
-| Worg Pack | Hills, forest | 2 Worg | 8 Worg | 2.5–6.1 | 5–12 | D–B | Common |
-| Hellhounds | Burned March | 2 Hellhound | 6 Hellhound | 2.5–5.5 | 5–11 | D–B | Common |
-| Cult Summoning | Slums, ruins, chapels | 4 Cultist + 1 Hedge Witch | 12 Cultist + 2 Hedge Witch + 6 Imp | 2.5–5.9 | 5–12 | D–B | Common |
-| Assassins | City, manors | 1 Assassin | 4 Assassin | 2.7–6.1 | 5–12 | D–B | Very Rare |
-| Deserters | Roads, Fallow Cross | 2 Mercenary | 6 Mercenary | 2.7–5.6 | 5–11 | D–B | Common |
-| Ogres | Hills, quarry | 1 Ogre | 4 Ogre | 2.7–6.2 | 5–12 | D–B | Common |
-| Hobgoblin Patrol | Roads, hills | 3 Hobgoblin | 8 Hobgoblin | 2.9–5.4 | 6–11 | D–B | Common |
-| Banshee | Ruins, the Holm | 1 Banshee | 1 Banshee + 3 Wraith | 3.0–5.7 | 6–11 | D–B | Common |
-| Owlbear | Old forest | 1 Owlbear | 2 Owlbear | 3.0–4.6 | 6–9 | D–C | Common |
-| Gargoyle Roost | Ruins, towers | 2 Gargoyle | 8 Gargoyle | 3.0–6.3 | 6–13 | D–B | Common |
-| Cave Bear | Caves, mountains | 1 Cave Bear | 2 Cave Bear | 3.0–4.6 | 6–9 | D–C | Common |
-| Brood Nest | Old forest, mines | 1 Spider Broodmother + 2 Giant Spider | 1 Spider Broodmother + 14 Giant Spider | 3.1–5.8 | 6–12 | D–B | Common |
-| Basilisk | Ruins, caves | 1 Basilisk | 2 Basilisk | 3.1–4.7 | 6–9 | D–C | Common |
-| Vampire Spawn | Crypts, Merrow | 2 Vampire Spawn | 6 Vampire Spawn | 3.2–6.0 | 6–12 | D–B | Common |
-| Orc Raiders | Hills, mountain passes | 3 Orc | 8 Orc | 3.2–5.8 | 6–11 | D–B | Common |
-| Dire Wolf Pack | Old forest, mountains | 3 Dire Wolf | 9 Dire Wolf | 3.3–6.1 | 7–12 | C–B | Common |
-| Necromancer's Coven | Ruins, the Holm | 1 Necromancer + 2 Cultist + 2 Skeleton | 1 Necromancer + 6 Cultist + 10 Skeleton | 3.4–5.8 | 7–11 | C–B | Very Rare |
-| Corsairs | Cutter's Cove, the Black Holms | 4 Corsair | 16 Corsair + 1 Hedge Witch | 3.4–7.2 | 7–14 | C–B | Common |
-| Barrow | Barrows, Bone Fields | 1 Wight + 4 Skeleton | 1 Wight + 16 Skeleton | 3.6–5.8 | 7–12 | C–B | Common |
-| Ogre and Goblin Slaves | Hills | 1 Ogre + 4 Goblin | 3 Ogre + 12 Goblin | 3.7–6.5 | 7–13 | C–B | Common |
-| Manticore | Hills, Burned March | 1 Manticore | 2 Manticore | 3.7–5.8 | 7–12 | C–B | Common |
-| Minotaur | Ruins, labyrinths | 1 Minotaur | 2 Minotaur | 3.7–5.8 | 7–12 | C–B | Common |
-| Renegade Knights | Roads, keeps | 1 Knight | 4 Knight + 6 Mercenary | 3.9–10.4 | 8–21 | C–S | Very Rare |
-| Bandit Camp | Forest, Gallow's Gap | 1 Bandit Chief + 5 Bandit | 1 Bandit Chief + 16 Bandit | 4.1–6.4 | 8–13 | C–B | Common |
-| Trolls | Bridges, mountains, old forest | 1 Troll | 4 Troll | 4.2–9.1 | 8–18 | C–A | Common |
-| Champion and Retinue | Keeps, tourney grounds | 1 Champion | 1 Champion + 3 Knight + 6 Mercenary | 4.3–10.5 | 8–21 | C–S | Very Rare |
-| Fire Drakes | Burned March, volcanic hills | 1 Fire Drake | 3 Fire Drake | 4.8–8.4 | 10–17 | C–A | Common |
-| Hill Giant | Hills, Ashen Spine | 1 Hill Giant | 2 Hill Giant | 4.9–6.7 | 10–13 | C–B | Common |
-| Golem Guardians | Old ruins, vaults | 1 Stone Golem | 3 Stone Golem + 4 Gargoyle | 4.9–10.2 | 10–21 | C–S | Common |
-| Wyverns | Mountains, cliffs | 1 Wyvern | 3 Wyvern | 5.1–8.9 | 10–18 | C–A | Common |
-| Hydra | Marsh, Dead Coast | 1 Hydra | 1 Hydra | 5.2 | 10 | C–B | Common |
-| Demonic Incursion | Burned March, cult sites | 1 Demon + 2 Imp | 4 Demon + 10 Imp + 4 Hellhound | 5.2–11.5 | 10–24 | C–S | Common |
-| Hobgoblin Legion | Hill forts | 1 Hobgoblin Captain + 6 Hobgoblin | 1 Hobgoblin Captain + 14 Hobgoblin + 8 Goblin | 5.6–8.1 | 11–16 | C–A | Common |
-| Death Knights | Bone Fields | 1 Death Knight | 4 Death Knight | 5.6–11.2 | 11–24 | C–S | Common |
-| Free Company | Roads, Bastion | 1 Mercenary Captain + 4 Mercenary | 1 Mercenary Captain + 14 Mercenary | 5.7–9.1 | 11–18 | C–A | Very Rare |
-| Orc Warband | Mountain passes, Bastion | 1 Orc Warchief + 6 Orc | 1 Orc Warchief + 16 Orc + 4 Worg | 6.0–9.9 | 12–20 | B–S | Common |
-| Death Host | Bone Fields | 1 Death Knight + 6 Skeleton | 4 Death Knight + 2 Wight + 18 Skeleton | 6.1–13.0 | 12–25+ | B–S | Common |
-| Vampire's Court | Merrow, old manors | 1 Vampire + 2 Vampire Spawn | 1 Vampire + 6 Vampire Spawn + 6 Ghoul | 6.1–8.5 | 12–17 | B–A | Common |
-| Young Dragon | Mountains | 1 Young Dragon | 1 Young Dragon + 12 Kobold | 6.1–6.9 | 12–14 | B | Common |
-| Giant War Band | Ashen Spine | 2 Hill Giant | 4 Hill Giant + 4 Ogre | 6.7–12.0 | 13–25+ | B–S | Common |
-| Lich's Domain | Bone Fields, deep ruins | 1 Lich + 4 Skeleton | 1 Lich + 3 Death Knight + 4 Wight + 12 Skeleton | 7.2–14.6 | 14–25+ | B–S | Common |
-| Orc Horde | Ashen Spine | 1 Orc Warchief + 10 Orc + 1 Ogre | 2 Orc Warchief + 18 Orc + 4 Ogre | 7.7–11.8 | 15–25+ | B–S | Common |
-| Pit Fiend | A summoning gone wrong | 1 Pit Fiend | 1 Pit Fiend + 3 Demon + 4 Hellhound | 9.6–13.8 | 19–25+ | A–S | Common |
-| Dragon's Lair | Ashen Spine | 1 Adult Dragon | 1 Adult Dragon + 2 Young Dragon + 12 Kobold | 10.4–14.6 | 21–25+ | S | Common |
-| Ancient Dragon | The high Ashen Spine | 1 Ancient Dragon | 1 Ancient Dragon | 13.6 | 25+ | S | Common |
+| Slime Pit | The Sewers, Ashford Mine, the Saltings | 1 Green Slime | 12 Green Slime | under 0.5–3.6 | below 1–7 | D–C | Common |
+| Restless Dead | The Holm, Saint Avel's Chapel, the Bone Fields, Millbrook, Thornfield | 1 Zombie | 16 Zombie | under 0.5–4.4 | below 1–9 | D–C | Common |
+| Feral Dogs | Millbrook, the Slums, the North Toll, Thornfield, the Saltings | 1 Feral Dog | 12 Feral Dog | under 0.5–3.8 | below 1–8 | D–C | Common |
+| Goblin Raiders | Millbrook, Thornfield, Lantern Hill, Willow Ford, Hollow Creek, the North Toll | 1 Goblin | 12 Goblin | under 0.5–3.8 | below 1–8 | D–C | Common |
+| Skeleton Patrol | The Bone Fields, Tower Seven, the Old Watch | 1 Skeleton | 14 Skeleton | under 0.5–4.2 | below 1–8 | D–C | Common |
+| Rat Nest | The Sewers, Millbrook, the Holm, the Slums | 2 Giant Rat | 16 Giant Rat | under 0.5–3.2 | below 1–6 | D–C | Common |
+| Street Thugs | The Slums, the North Toll, Millbrook | 1 Thug | 10 Thug | under 0.5–3.6 | below 1–7 | D–C | Common |
+| Imp Swarm | The Slums, Tower Seven, Saint Avel's Chapel | 2 Imp | 12 Imp | 1.0–3.6 | 1–7 | D–C | Common |
+| Harpy Flock | The Saltings, the Black Holms, Cutter's Cove, Eagle Crag, Merrow | 2 Harpy | 12 Harpy | 1.3–4.0 | 2–8 | D–C | Common |
+| Kobold Warren | Ashford Mine, the Dragon's Tooth, Highcairn | 3 Kobold | 20 Kobold | 1.3–4.3 | 2–9 | D–C | Common |
+| Mountain Lion | Highcairn, Lantern Hill | 1 Mountain Lion | 3 Mountain Lion | 1.3–2.5 | 2–5 | D–C | Common |
+| Spider Nest | Hollow Creek, Raven Hollow, Ashford Mine | 2 Giant Spider | 14 Giant Spider | 1.5–5.0 | 2–10 | D–B | Common |
+| Cult Cell | The Slums, the Sewers, Saint Avel's Chapel, Cutter's Cove, the Holm | 2 Cultist | 12 Cultist | 1.5–4.5 | 2–9 | D–C | Common |
+| Wild Boars | Thornfield, Millbrook, Hollow Creek, Willow Ford | 1 Wild Boar | 6 Wild Boar | 1.6–4.9 | 2–10 | D–B | Common |
+| Poachers | Hollow Creek, Lantern Hill, Willow Ford, the North Toll, Raven Hollow | 2 Poacher | 6 Poacher + 4 Feral Dog | 1.7–3.9 | 2–8 | D–C | Common |
+| Witch Coven | Raven Hollow, Hollow Creek, Saint Avel's Chapel | 2 Hedge Witch | 5 Hedge Witch | 1.7–3.0 | 3–6 | D–C | Common |
+| Giant Crabs | The Saltings, Cutter's Cove, the Black Holms, Merrow, the Holm | 2 Giant Crab | 10 Giant Crab | 1.8–4.8 | 3–10 | D–B | Common |
+| Ghoul Pack | The Holm, Merrow, Saint Avel's Chapel, the Sewers, the Bone Fields | 3 Ghoul | 12 Ghoul | 2.0–4.8 | 3–9 | D–B | Common |
+| Wolf Pack | Lantern Hill, Hollow Creek, Willow Ford, Thornfield, the Waystone, Raven Hollow, Millbrook, the North Toll | 3 Grey Wolf | 10 Grey Wolf + 1 Dire Wolf | 2.0–4.9 | 3–10 | D–B | Common |
+| Haunting | The Holm, Merrow, Tower Seven, the Old Watch, the Bone Fields, Greymoor Keep, Saint Avel's Chapel | 1 Wraith | 4 Wraith | 2.1–5.3 | 4–10 | D–B | Common |
+| Bandit Gang | The North Toll, Lantern Hill, Willow Ford, the Waystone, Fallow Cross, Millbrook, Thornfield, Gallow's Gap, Cutter's Cove, Saint Avel's Chapel | 3 Bandit | 12 Bandit | 2.2–5.6 | 4–11 | D–B | Common |
+| Gnoll Pack | Fallow Cross, Tower Seven, Thornfield | 3 Gnoll | 12 Gnoll | 2.3–5.7 | 4–11 | D–B | Common |
+| Lizardfolk Hunters | The Saltings, Willow Ford, Cutter's Cove, Hollow Creek | 3 Lizardfolk | 10 Lizardfolk | 2.3–5.1 | 4–10 | D–B | Common |
+| Risen Graveyard | The Bone Fields, Saint Avel's Chapel | 3 Zombie + 3 Skeleton | 10 Zombie + 10 Skeleton | 2.3–5.3 | 4–10 | D–B | Common |
+| Brown Bear | Hollow Creek, Raven Hollow | 1 Brown Bear | 2 Brown Bear | 2.3–3.7 | 4–7 | D–C | Common |
+| Werewolves | Raven Hollow, the Waystone, Hollow Creek | 1 Werewolf | 3 Werewolf + 6 Grey Wolf | 2.3–6.0 | 4–12 | D–B | Common |
+| Bugbear Ambush | Raven Hollow, Hollow Creek | 2 Bugbear | 6 Bugbear | 2.3–4.9 | 4–10 | D–B | Common |
+| Goblin Warband | Gallow's Gap, the Waystone, the Old Watch, Raven Hollow | 6 Goblin | 16 Goblin + 4 Worg + 2 Bugbear | 2.4–6.6 | 5–13 | D–B | Common |
+| Griffon Eyrie | Eagle Crag, Highcairn, the High Pass | 1 Griffon | 3 Griffon | 2.5–5.4 | 5–11 | D–B | Common |
+| Worg Pack | The Waystone, Gallow's Gap, Lantern Hill, Thornfield, Fallow Cross, the Old Watch | 2 Worg | 8 Worg | 2.5–6.1 | 5–12 | D–B | Common |
+| Hellhounds | Tower Seven, Fallow Cross | 2 Hellhound | 6 Hellhound | 2.5–5.5 | 5–11 | D–B | Common |
+| Cult Summoning | Saint Avel's Chapel, the Slums | 4 Cultist + 1 Hedge Witch | 12 Cultist + 2 Hedge Witch + 6 Imp | 2.5–5.9 | 5–12 | D–B | Common |
+| Assassins | The Black Holms, the Slums, the North Toll | 1 Assassin | 4 Assassin | 2.7–6.1 | 5–12 | D–B | Very Rare |
+| Deserters | The North Toll, Fallow Cross, Lantern Hill, Willow Ford, the Waystone, the High Pass | 2 Mercenary | 6 Mercenary | 2.7–5.6 | 5–11 | D–B | Common |
+| Ogres | Redstone Quarry, the High Pass, Gallow's Gap, Lantern Hill, the Waystone | 1 Ogre | 4 Ogre | 2.7–6.2 | 5–12 | D–B | Common |
+| Hobgoblin Patrol | Fallow Cross, the Old Watch, the Waystone, Tower Seven | 3 Hobgoblin | 8 Hobgoblin | 2.9–5.4 | 6–11 | D–B | Common |
+| Banshee | Merrow, the Holm | 1 Banshee | 1 Banshee + 3 Wraith | 3.0–5.7 | 6–11 | D–B | Common |
+| Owlbear | Raven Hollow, Hollow Creek | 1 Owlbear | 2 Owlbear | 3.0–4.6 | 6–9 | D–C | Common |
+| Gargoyle Roost | Tower Seven, Greymoor Keep, the Old Watch | 2 Gargoyle | 8 Gargoyle | 3.0–6.3 | 6–13 | D–B | Common |
+| Cave Bear | Ashford Mine, Highcairn, the High Pass | 1 Cave Bear | 2 Cave Bear | 3.0–4.6 | 6–9 | D–C | Common |
+| Brood Nest | Ashford Mine, Raven Hollow | 1 Spider Broodmother + 2 Giant Spider | 1 Spider Broodmother + 14 Giant Spider | 3.1–5.8 | 6–12 | D–B | Common |
+| Basilisk | Ashford Mine, Tower Seven | 1 Basilisk | 2 Basilisk | 3.1–4.7 | 6–9 | D–C | Common |
+| Vampire Spawn | Merrow, Greymoor Keep | 2 Vampire Spawn | 6 Vampire Spawn | 3.2–6.0 | 6–12 | D–B | Common |
+| Orc Raiders | The High Pass, Gallow's Gap, Redstone Quarry, Fallow Cross | 3 Orc | 8 Orc | 3.2–5.8 | 6–11 | D–B | Common |
+| Dire Wolf Pack | Raven Hollow, Highcairn, the High Pass | 3 Dire Wolf | 9 Dire Wolf | 3.3–6.1 | 7–12 | C–B | Common |
+| Necromancer's Coven | Saint Avel's Chapel, the Holm, Merrow, the Bone Fields | 1 Necromancer + 2 Cultist + 2 Skeleton | 1 Necromancer + 6 Cultist + 10 Skeleton | 3.4–5.8 | 7–11 | C–B | Very Rare |
+| Corsairs | The Black Holms, Cutter's Cove, Merrow, the Saltings | 4 Corsair | 16 Corsair + 1 Hedge Witch | 3.4–7.2 | 7–14 | C–B | Common |
+| Barrow | Highcairn, the Bone Fields | 1 Wight + 4 Skeleton | 1 Wight + 16 Skeleton | 3.6–5.8 | 7–12 | C–B | Common |
+| Ogre and Goblin Slaves | Redstone Quarry, Gallow's Gap | 1 Ogre + 4 Goblin | 3 Ogre + 12 Goblin | 3.7–6.5 | 7–13 | C–B | Common |
+| Manticore | Eagle Crag, Redstone Quarry, Tower Seven, Fallow Cross | 1 Manticore | 2 Manticore | 3.7–5.8 | 7–12 | C–B | Common |
+| Minotaur | The Old Watch, Greymoor Keep | 1 Minotaur | 2 Minotaur | 3.7–5.8 | 7–12 | C–B | Common |
+| Renegade Knights | Greymoor Keep, Fallow Cross, Gallow's Gap | 1 Knight | 4 Knight + 6 Mercenary | 3.9–10.4 | 8–21 | C–S | Very Rare |
+| Bandit Camp | Tower Seven, Gallow's Gap, the Old Watch, Greymoor Keep, the Waystone, Fallow Cross | 1 Bandit Chief + 5 Bandit | 1 Bandit Chief + 16 Bandit | 4.1–6.4 | 8–13 | C–B | Common |
+| Trolls | Highcairn, the High Pass, Raven Hollow, Willow Ford, Eagle Crag, Redstone Quarry, the Waystone, Ashford Mine | 1 Troll | 4 Troll | 4.2–9.1 | 8–18 | C–A | Common |
+| Champion and Retinue | Greymoor Keep | 1 Champion | 1 Champion + 3 Knight + 6 Mercenary | 4.3–10.5 | 8–21 | C–S | Very Rare |
+| Fire Drakes | The Dragon's Tooth, Eagle Crag | 1 Fire Drake | 3 Fire Drake | 4.8–8.4 | 10–17 | C–A | Common |
+| Hill Giant | Redstone Quarry, Highcairn, the High Pass | 1 Hill Giant | 2 Hill Giant | 4.9–6.7 | 10–13 | C–B | Common |
+| Golem Guardians | Ashford Mine, Greymoor Keep | 1 Stone Golem | 3 Stone Golem + 4 Gargoyle | 4.9–10.2 | 10–21 | C–S | Common |
+| Wyverns | Eagle Crag, the Dragon's Tooth, the High Pass | 1 Wyvern | 3 Wyvern | 5.1–8.9 | 10–18 | C–A | Common |
+| Hydra | The Black Holms, Merrow | 1 Hydra | 1 Hydra | 5.2 | 10 | C–B | Common |
+| Demonic Incursion | Tower Seven, Saint Avel's Chapel | 1 Demon + 2 Imp | 4 Demon + 10 Imp + 4 Hellhound | 5.2–11.5 | 10–24 | C–S | Common |
+| Hobgoblin Legion | The Old Watch, Greymoor Keep, Gallow's Gap | 1 Hobgoblin Captain + 6 Hobgoblin | 1 Hobgoblin Captain + 14 Hobgoblin + 8 Goblin | 5.6–8.1 | 11–16 | C–A | Common |
+| Death Knights | The Bone Fields, the Old Watch, Greymoor Keep | 1 Death Knight | 4 Death Knight | 5.6–11.2 | 11–24 | C–S | Common |
+| Free Company | The North Toll, Fallow Cross, the Old Watch, the High Pass, Greymoor Keep | 1 Mercenary Captain + 4 Mercenary | 1 Mercenary Captain + 14 Mercenary | 5.7–9.1 | 11–18 | C–A | Very Rare |
+| Orc Warband | The High Pass, Gallow's Gap, the Old Watch | 1 Orc Warchief + 6 Orc | 1 Orc Warchief + 16 Orc + 4 Worg | 6.0–9.9 | 12–20 | B–S | Common |
+| Death Host | The Bone Fields | 1 Death Knight + 6 Skeleton | 4 Death Knight + 2 Wight + 18 Skeleton | 6.1–13.0 | 12–25+ | B–S | Common |
+| Vampire's Court | Greymoor Keep, Merrow | 1 Vampire + 2 Vampire Spawn | 1 Vampire + 6 Vampire Spawn + 6 Ghoul | 6.1–8.5 | 12–17 | B–A | Common |
+| Young Dragon | The Dragon's Tooth, Eagle Crag, Ashford Mine, Highcairn | 1 Young Dragon | 1 Young Dragon + 12 Kobold | 6.1–6.9 | 12–14 | B | Common |
+| Giant War Band | Redstone Quarry, the Dragon's Tooth, Eagle Crag, Highcairn, the High Pass | 2 Hill Giant | 4 Hill Giant + 4 Ogre | 6.7–12.0 | 13–25+ | B–S | Common |
+| Lich's Domain | The Bone Fields, Greymoor Keep | 1 Lich + 4 Skeleton | 1 Lich + 3 Death Knight + 4 Wight + 12 Skeleton | 7.2–14.6 | 14–25+ | B–S | Common |
+| Orc Horde | The High Pass | 1 Orc Warchief + 10 Orc + 1 Ogre | 2 Orc Warchief + 18 Orc + 4 Ogre | 7.7–11.8 | 15–25+ | B–S | Common |
+| Pit Fiend | Greymoor Keep, Saint Avel's Chapel | 1 Pit Fiend | 1 Pit Fiend + 3 Demon + 4 Hellhound | 9.6–13.8 | 19–25+ | A–S | Common |
+| Dragon's Lair | The Dragon's Tooth | 1 Adult Dragon | 1 Adult Dragon + 2 Young Dragon + 12 Kobold | 10.4–14.6 | 21–25+ | S | Common |
+| Ancient Dragon | The Dragon's Tooth | 1 Ancient Dragon | 1 Ancient Dragon | 13.6 | 25+ | S | Common |
 <!-- /bestiary:groups -->
 
 ## Coverage (Generated)
@@ -563,8 +562,8 @@ roster; each site hosts only some groups).
 
 - **Data.** `enemies.json` keeps types with fixed `stats`, `power`, `ai`, `tags`, loadouts, art and drops, and gains
   `groups`. Types lose `levels`, `growthPerLevel`, `growthFactor`, `group` and `groupGrowth`, and the `penetration`
-  rule goes (penetration is each type's own). Quest sites (`src/data/region.ts`) list the groups they can host
-  instead of `foes`, matching the groups' *Where*.
+  rule goes (penetration is each type's own). Quest sites take their groups from the roster's `locations` (the
+  groups found at each, with weights: [world-rework.md](world-rework.md)) instead of `foes`.
 - **Strength model.** `power.ts` takes the four changes above, with the skill factors as a table the balance tools
   measure (`bestiary-battles.sim.ts`); `tools/balance` refits the win curve and the numbers exponent, and
   `skulls.sim.ts` gives way to skulls from the typical-for level.
@@ -605,8 +604,5 @@ roster; each site hosts only some groups).
    Cleric falls short of its own; the Duel column is their average. Fine for the game, or a balance issue for later?
 5. **Crowds of the weak at higher ranks.** 16 zombies come to 4.4 skulls, a C-rank job. Realistic, but should
    big crowds of weak enemies be posted only up to a rank, so that high ranks always meet strong kinds?
-6. **Elite humans.** Groups with a human above the Bandit Chief are posted at 0.05 outside Bounty Hunts (1 quest in
-   60 to 800 at the skulls they fit; 1 in 8 to 100 of the quests against humans below 7 skulls) and 3 in them. Rare
-   enough, or should they never reach the board?
-7. **Where groups are found.** The *Where* column is a first pass; which quest sites host which groups is for the
-   step that wires groups into the board.
+6. **Elite humans.** Groups with a human above the Bandit Chief are posted at 0.05 outside Bounty Hunts (about 1
+   quest in 80 to 450 at B to S rank, rarer below) and 3 in them. Rare enough, or should they never reach the board?

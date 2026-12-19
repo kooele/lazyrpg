@@ -8,7 +8,7 @@ import {
 } from '../data/types';
 import gameVersion from '../../version.json';
 import { bodyStats, makeRng, tidyTreeSkills } from './character';
-import { edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
+import { CITY_NODE, edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
 import { PLACES } from './board';
 import { tidyLineup } from './city';
 import { rollSponsors } from './sponsors';
@@ -319,9 +319,14 @@ function questSiteFor(title: string, days: number): string {
 
 function validateTravel(raw: unknown, party: Character[]): Travel {
   const o = obj(raw, 'travel');
-  const at = isRegionNode(o.at) ? o.at : bad('travel.at', 'must be a place on the regional map');
-  const to = o.to === undefined ? undefined : isRegionNode(o.to) && edgeBetween(at, o.to) ? o.to : bad('travel.to', 'must be a place next to travel.at');
-  const along = to === undefined ? undefined : num(o.along ?? 0, 'travel.along', 0, edgeHours(edgeBetween(at, to)!));
+  if (typeof o.at !== 'string') bad('travel.at', 'must be a place on the regional map');
+  // Places change between versions: a party at one no longer on the map is back at the city gate (off any road), and
+  // one heading along a road that's gone stops where it is.
+  const known = isRegionNode(o.at);
+  const at = known ? o.at as string : CITY_NODE;
+  const to = known && isRegionNode(o.to) && edgeBetween(at, o.to) ? o.to : undefined;
+  // Roads change length between versions too: a party further along one than it now is long is at its end.
+  const along = to === undefined ? undefined : Math.min(edgeHours(edgeBetween(at, to)!), num(o.along ?? 0, 'travel.along', 0, 1e6));
   const ids = new Set(party.map((c) => c.id));
   return {
     at,

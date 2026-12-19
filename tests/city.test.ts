@@ -23,7 +23,7 @@ import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { skullsOfThreat } from '../src/game/power';
 import { bounty, lootValue } from '../src/game/loot';
-import { CITY_NODE } from '../src/data/region';
+import { CITY_NODE, hoursFromCity } from '../src/data/region';
 import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, skullThreat } from '../src/game/board';
 import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rankDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
 
@@ -905,11 +905,11 @@ describe('contracts', () => {
     s.quest!.place = 'millbrook';
     const day = s.day;
     goOnQuest(s, 'victory');
-    // Millbrook is a 1-day quest: there by noon, the battle, and back by dusk the same day.
+    // Millbrook is a 1-day quest: there in the morning, the battle, and back by dusk the same day.
     expect(s.day).toBe(day);
     expect(s.travel).toBeUndefined();
     expect(s.lastQuestDay).toBe(s.day);
-    expect(hourOf(s)).toBeCloseTo(6 + 5.6 * 2 + 2, 1);
+    expect(hourOf(s)).toBeCloseTo(6 + hoursFromCity('millbrook') * 2 + 2, 1);
     // No rest needed: the next quest can set out at once, even after dusk.
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     expect(departBlock(s)).toBeNull();
@@ -918,7 +918,7 @@ describe('contracts', () => {
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(departBlock(s)).toBeNull();
     // A 3-day quest: two nights on the road, back on the third day.
-    s.quest!.place = 'towerSeven';
+    s.quest!.place = 'gallowsGap';
     goOnQuest(s, 'victory');
     expect(s.day).toBe(day + 3);
     expect(s.lastQuestDay).toBe(s.day);
@@ -1597,7 +1597,7 @@ describe('contracts', () => {
     s.gold = 1000;
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 2;
-    s.quest!.place = 'thornfield';
+    s.quest!.place = 'fallowCross';
     expect(departBlock(s)).toBeNull();
     const before = moraleOf(main);
     const xp = main.xp;

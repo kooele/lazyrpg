@@ -25,9 +25,9 @@ describe('the regional map', () => {
     for (const n of REGION_NODES) expect(hoursFromCity(n.id)).toBeLessThan(Infinity);
   });
 
-  it('quest sites are 1 to 5 days away, and the quest board uses them', () => {
+  it('quest sites are 1 to 4 days away, and the quest board uses them', () => {
     const counts = [1, 2, 3, 4, 5].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
-    expect(counts).toEqual([5, 5, 5, 3, 2]);
+    expect(counts).toEqual([7, 8, 7, 4, 0]);
     expect(PLACES.map((p) => p.id).sort()).toEqual(QUEST_SITES.map((n) => n.id).sort());
     const s = start();
     for (const q of s.guild.board) {
@@ -71,50 +71,50 @@ describe('the regional map', () => {
 
 describe('travel', () => {
   it('setting out puts the party at the city gate; travel stops at dusk, partway along the road', () => {
-    const s = withQuest('towerSeven');
+    const s = withQuest('gallowsGap');
     expect(setOut(s).ok).toBe(true);
     expect(departBlock(s)).toMatch(/already out/);
     expect(s.travel!.at).toBe(CITY_NODE);
-    const r = travelToward(s, 'towerSeven');
+    const r = travelToward(s, 'gallowsGap');
     expect(r.arrived).toBe(false);
     expect(hourOf(s)).toBe(DUSK);
     expect(r.hours).toBeCloseTo(DUSK - DAWN);
     // On the road, between two places.
     expect(s.travel!.to).toBeDefined();
-    const left = routeTo(s.travel!, 'towerSeven')!.hours;
-    expect(left).toBeCloseTo(hoursFromCity('towerSeven') - (DUSK - DAWN));
-    expect(travelToward(s, 'towerSeven').arrived).toBe(false);
+    const left = routeTo(s.travel!, 'gallowsGap')!.hours;
+    expect(left).toBeCloseTo(hoursFromCity('gallowsGap') - (DUSK - DAWN));
+    expect(travelToward(s, 'gallowsGap').arrived).toBe(false);
     expect(travelBlock(s)).toMatch(/Night has fallen/);
     // Camp: the next day starts at dawn, and the party carries on.
     const day = s.day;
     makeCamp(s, makeRng(1));
     expect(s.day).toBe(day + 1);
     expect(hourOf(s)).toBe(DAWN);
-    expect(travelToward(s, 'towerSeven').arrived).toBe(true);
+    expect(travelToward(s, 'gallowsGap').arrived).toBe(true);
     expect(hourOf(s)).toBeCloseTo(DAWN + left);
     expect(attackBlock(s)).toBeNull();
   });
 
   it('travels a little at a time, stopping at dusk or on arrival', () => {
-    const s = withQuest('towerSeven');
+    const s = withQuest('gallowsGap');
     setOut(s);
-    const total = hoursFromCity('towerSeven');
+    const total = hoursFromCity('gallowsGap');
     // Small steps, as the map plays them: no messages until dusk.
     let steps = 0;
-    let r = travelToward(s, 'towerSeven', 0.25);
-    while (!r.lines.length && steps++ < 1000) r = travelToward(s, 'towerSeven', 0.25);
+    let r = travelToward(s, 'gallowsGap', 0.25);
+    while (!r.lines.length && steps++ < 1000) r = travelToward(s, 'gallowsGap', 0.25);
     expect(hourOf(s)).toBe(DUSK);
     expect(r.lines[0]).toMatch(/Dusk falls/);
-    expect(routeTo(s.travel!, 'towerSeven')!.hours).toBeCloseTo(total - (DUSK - DAWN));
+    expect(routeTo(s.travel!, 'gallowsGap')!.hours).toBeCloseTo(total - (DUSK - DAWN));
     makeCamp(s, makeRng(1));
-    r = travelToward(s, 'towerSeven', 0.25);
-    while (!r.arrived && steps++ < 2000) r = travelToward(s, 'towerSeven', 0.25);
+    r = travelToward(s, 'gallowsGap', 0.25);
+    while (!r.arrived && steps++ < 2000) r = travelToward(s, 'gallowsGap', 0.25);
     expect(r.arrived).toBe(true);
     expect(hourOf(s)).toBeCloseTo(DAWN + total - (DUSK - DAWN));
   });
 
   it('waiting passes the time where the party is, until dusk', () => {
-    const s = withQuest('towerSeven');
+    const s = withQuest('gallowsGap');
     setOut(s);
     const at = { ...s.travel! };
     expect(waitFor(s, 2)).toEqual([]);
@@ -200,5 +200,23 @@ describe('travel', () => {
     const r2 = parseSave(JSON.stringify(moved));
     if (!r2.ok) throw new Error(r2.error);
     expect(r2.state.quest!.place).toBe('saintAvel');
+  });
+
+  it('a party at a place no longer on the map is back at the city gate', () => {
+    const s = withQuest('gallowsGap');
+    setOut(s);
+    travelToward(s, 'gallowsGap', 3);
+    const gone = JSON.parse(serializeSave(s));
+    gone.travel.at = 'greywaterBridge';
+    const r = parseSave(JSON.stringify(gone));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.travel!.at).toBe(CITY_NODE);
+    expect(r.state.travel!.to).toBeUndefined();
+    // Further along a road than it is long (roads change length between versions): at its end.
+    const long = JSON.parse(serializeSave(s));
+    long.travel.along = 999;
+    const r2 = parseSave(JSON.stringify(long));
+    if (!r2.ok) throw new Error(r2.error);
+    expect(r2.state.travel!.along).toBeCloseTo(edgeHours(REGION_EDGES.find((e) => e.a === CITY_NODE && e.b === s.travel!.to)!));
   });
 });

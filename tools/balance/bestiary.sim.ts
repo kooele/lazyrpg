@@ -15,7 +15,8 @@ import { GUILD } from '../../src/data/guild';
 import { RANKS } from '../../src/data/types';
 import { ENEMIES, usualGroup } from '../../src/data/enemies';
 import { powerRatio, questFighters, questThreat, referenceParty, skullsOfThreat, winChance } from '../../src/game/power';
-import { DOC, FACTORS, calibrate, curve, duelLevel, eliteTypes, loadRoster, party, ratio, replaceSection, score, skullsAtLevel, skullsOf, typicalLevel, worth, type GroupDef } from './bestiary';
+import { QUEST_SITES, REGION_EDGES, tripDays } from '../../src/data/region';
+import { DOC, FACTORS, WORLD_DOC, calibrate, curve, duelLevel, eliteTypes, locationWeights, loadRoster, party, ratio, replaceSection, score, skullsAtLevel, skullsOf, typicalLevel, worth, type GroupDef } from './bestiary';
 
 /** The ranks that post quests at these skulls. */
 const ranksFor = (s: number) => RANKS.filter((r) => s >= GUILD.quests[r].skulls[0] - 1e-9 && s <= GUILD.quests[r].skulls[1] + 1e-9);
@@ -87,8 +88,24 @@ test('bestiary', () => {
     const rs = RANKS.filter((r) => GUILD.quests[r].skulls[0] <= hi + 0.25 && GUILD.quests[r].skulls[1] >= lo - 0.25);
     return rs.length ? `${rs[rs.length - 1]}${rs.length > 1 ? `–${rs[0]}` : ''}` : '–';
   };
-  const groupsMd = '| Group | Where | Smallest | Largest | Skulls | Typical for Lv | Ranks | Outside Bounty Hunts |\n|---|---|---|---|---|---|---|---|\n' +
-    groupList.map(({ g, lo, hi, elite }) => `| ${g.name} | ${g.where} | ${describe(g, lo.counts)} | ${describe(g, hi.counts)} | ${span(fmtSkulls(lo.skulls), fmtSkulls(hi.skulls))} | ${span(fmtLevel(lo.level), fmtLevel(hi.level))} | ${rankSpan(lo.skulls, hi.skulls)} | ${elite ? 'Very Rare' : 'Common'} |`).join('\n');
+  // ---- where each group lives (locations, by its share of each one's weight) ----
+  const weights = locationWeights(R);
+  const siteIds = new Set(QUEST_SITES.map((n) => n.id));
+  for (const [loc, w] of Object.entries(weights)) {
+    if (!siteIds.has(loc)) throw new Error(`locations: ${loc} is not a quest site of src/data/region.ts`);
+    for (const gid of Object.keys(w)) if (!R.groups[gid]) throw new Error(`locations.${loc}: unknown group ${gid}`);
+  }
+  for (const n of QUEST_SITES) if (!weights[n.id]) throw new Error(`locations: no groups for ${n.id}`);
+  const siteName = (id: string) => QUEST_SITES.find((n) => n.id === id)!.name.replace(/^the Arch City /, 'the ');
+  const capFirst = (t: string) => t[0].toUpperCase() + t.slice(1);
+  const foundAt = (gid: string) => {
+    const shares = Object.entries(weights).filter(([, w]) => w[gid]).map(([loc, w]) => ({ loc, share: w[gid] / Object.values(w).reduce((a, b) => a + b, 0) }))
+      .sort((a, b) => b.share - a.share);
+    if (!shares.length) throw new Error(`group ${gid} is found at no location`);
+    return capFirst(shares.map(({ loc }) => siteName(loc)).join(', '));
+  };
+  const groupsMd = '| Group | Found At | Smallest | Largest | Skulls | Typical for Lv | Ranks | Outside Bounty Hunts |\n|---|---|---|---|---|---|---|---|\n' +
+    groupList.map(({ gid, g, lo, hi, elite }) => `| ${g.name} | ${foundAt(gid)} | ${describe(g, lo.counts)} | ${describe(g, hi.counts)} | ${span(fmtSkulls(lo.skulls), fmtSkulls(hi.skulls))} | ${span(fmtLevel(lo.level), fmtLevel(hi.level))} | ${rankSpan(lo.skulls, hi.skulls)} | ${elite ? 'Very Rare' : 'Common'} |`).join('\n');
 
   // ---- coverage: the groups with a mix within a quarter skull of each half skull (common ones, then elite ones) ----
   const covRows: string[] = [];
@@ -141,6 +158,52 @@ test('bestiary', () => {
       return `| ${P} | ${f1(typ)} | ${offsets.map((o) => (typ + o < 0.5 ? '–' : `${avgAt(todaySamples, typ + o, i)} / ${avgAt(reworkSamples, typ + o, i)}`)).join(' | ')} |`;
     }).join('\n');
 
+  // ---- the world: each location's groups, and what each rank can be sent to (world-rework.md) ----
+  // A quest of a rank picks a location whose trip fits the rank's days and that has a common group fitting its skulls
+  // (each such location alike), then a group there by the location's weights (elite ones at posting.eliteWeight of
+  // theirs, so a location where only elites fit is left for Bounty Hunts).
+  const byId = Object.fromEntries(groupList.map((x) => [x.gid, x]));
+  const reach = (id: string) => {
+    const es = REGION_EDGES.filter((e) => e.a === id || e.b === id);
+    return es.some((e) => e.streets !== undefined) ? 'Streets' : es.some((e) => e.sea !== undefined) ? 'Sea' : es.some((e) => !e.path) ? 'Road' : 'Path';
+  };
+  const HABITAT: Record<string, string> = { city: 'City', road: 'Road', farmland: 'Farmland', forest: 'Forest', hills: 'Hills', mountains: 'Mountains', ruin: 'Ruin', coast: 'Coast', island: 'Island', graveyard: 'Graveyard' };
+  const rankDays = (r: (typeof RANKS)[number]) => GUILD.quests[r].days as [number, number];
+  const fits = (gid: string, s: number, elite: boolean) => byId[gid].mixes.some((m) => m.elite === elite && near(m, s));
+  const locRows = QUEST_SITES.map((n) => {
+    const w = weights[n.id];
+    const days = tripDays(n.id);
+    const groups = Object.entries(w).sort((a, b) => b[1] - a[1]);
+    const all = groups.flatMap(([gid]) => byId[gid].mixes.filter((m) => !m.elite));
+    const lo = Math.min(...all.map((m) => m.skulls)), hi = Math.max(...all.map((m) => m.skulls));
+    const ranks = [...RANKS].reverse().filter((r) => {
+      const [d0, d1] = rankDays(r), [s0, s1] = GUILD.quests[r].skulls;
+      return days >= d0 && days <= d1 && all.some((m) => m.skulls >= s0 - 0.25 && m.skulls <= s1 + 0.25);
+    });
+    const list = groups.map(([gid, wt]) => `${byId[gid].g.name} ${wt}${byId[gid].elite ? ' (elite)' : ''}`).join(', ');
+    return `| ${capFirst(n.name)} | ${HABITAT[n.habitat ?? 'road']} | ${n.inCity ? 'In the City' : `${days}`} | ${reach(n.id)} | ${span(fmtSkulls(lo), fmtSkulls(hi))} | ${ranks.join(', ') || '–'} | ${list} |`;
+  });
+  const locationsMd = '| Location | Habitat | Days | Reached By | Skulls | Ranks | Groups (Weight) |\n|---|---|---|---|---|---|---|\n' + locRows.join('\n');
+  const worldRows: string[] = [];
+  const worldThin: string[] = [];
+  for (const r of [...RANKS].reverse()) {
+    const [d0, d1] = rankDays(r), [s0, s1] = GUILD.quests[r].skulls;
+    for (let sk = Math.ceil(s0 * 2) / 2; sk <= s1 + 1e-9; sk += 0.5) {
+      const locs = QUEST_SITES.filter((n) => tripDays(n.id) >= d0 && tripDays(n.id) <= d1).map((n) => {
+        const w = weights[n.id];
+        const common = Object.keys(w).filter((gid) => fits(gid, sk, false));
+        const rare = Object.keys(w).filter((gid) => fits(gid, sk, true));
+        const total = common.reduce((t, gid) => t + w[gid], 0) + rare.reduce((t, gid) => t + w[gid] * R.posting.eliteWeight, 0);
+        return { n, common, rare, elite: total ? rare.reduce((t, gid) => t + w[gid] * R.posting.eliteWeight, 0) / total : 0 };
+      }).filter((x) => x.common.length);
+      const groups = new Set(locs.flatMap((x) => x.common));
+      if (groups.size < 3 || locs.length < 2) worldThin.push(`${r} ${sk}`);
+      const elite = locs.length ? locs.reduce((t, x) => t + x.elite, 0) / locs.length : 0;
+      worldRows.push(`| ${r} | ${sk.toFixed(1)} | ${locs.length} | ${groups.size} | ${elite > 0 ? `1 in ${Math.round(1 / elite)}` : '–'} | ${locs.map((x) => capFirst(siteName(x.n.id))).join(', ')} |`);
+    }
+  }
+  const worldCoverageMd = '| Rank | Skulls | Locations | Groups | Elite Quests | Where |\n|---|---|---|---|---|---|\n' + worldRows.join('\n');
+
   // ---- skill factors (measured in battle, bestiary-battles.json) ----
   const levels = [...new Set(Object.values(FACTORS.builds).flatMap((m) => Object.keys(m).map(Number)))].sort((a, b) => a - b);
   const cap = (b: string) => b[0].toUpperCase() + b.slice(1);
@@ -159,6 +222,7 @@ test('bestiary', () => {
   for (const [id, m] of Object.entries(measured)) console.log(id.padEnd(20), 'duel', f1(m.duel).padStart(5), 'worth', fmtWorth(m.worth).padStart(5), 'alone', f1(m.alone).padStart(5), solved[id] ? `hp ${solved[id].health} atk ${solved[id].pAtk}/${solved[id].mAtk}` : '');
   for (const { g, lo, hi, mixes } of groupList) console.log(g.name.padEnd(26), `${mixes.length} mixes`.padEnd(10), `${lo.n}:${f1(lo.skulls)} .. ${hi.n}:${f1(hi.skulls)}`);
   console.log('thin skulls (fewer than 3 groups):', thin.join(', ') || 'none');
+  console.log('thin rank skulls on the map (fewer than 3 groups or 2 locations):', worldThin.join('; ') || 'none');
 
   if (process.env.BESTIARY_WRITE !== '0') {
     let doc = readFileSync(DOC, 'utf8');
@@ -171,5 +235,9 @@ test('bestiary', () => {
     doc = replaceSection(doc, 'meaning', meaningMd);
     doc = replaceSection(doc, 'calibration', `${curve.a.toFixed(2)} (today ${GUILD.strength.winCurve.a}); today's enemies' usual groups then keep their skulls within ${calibration.toFixed(1)} on average`, true);
     writeFileSync(DOC, doc);
+    let world = readFileSync(WORLD_DOC, 'utf8');
+    world = replaceSection(world, 'locations', locationsMd);
+    world = replaceSection(world, 'coverage', worldCoverageMd);
+    writeFileSync(WORLD_DOC, world);
   }
 });

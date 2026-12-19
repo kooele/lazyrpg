@@ -17,8 +17,8 @@ export const REGION_MAP_KEY = 'region-map';
 const MAP_TEXT = '#f4ecd8';
 const TIP = 'Click a place to pick where to go.';
 
-/** The part of the map image shown (image pixels): the city, its quest sites, the towns and Crossroad. */
-const VIEW = { x: 460, y: 40, w: 960 };
+/** The part of the map image shown (image pixels): all of it but a sliver of the far west and east, to fill the panel. */
+const VIEW = { x: 39, y: 0, w: 1176 };
 const LX = 16;
 const MY = 76;
 const MW = 620;
@@ -129,11 +129,12 @@ export class RegionScene extends Phaser.Scene {
         .setCrop(VIEW.x, VIEW.y, VIEW.w, MH / K);
     }
     const g = this.add.graphics();
-    // Roads (pale) and sea lanes (dashed blue).
+    // Roads (pale), paths into the wild (dashed, pale) and sea lanes (dashed blue).
     for (const e of REGION_EDGES) {
       const [ax, ay] = toMap(regionNode(e.a).x, regionNode(e.a).y);
       const [bx, by] = toMap(regionNode(e.b).x, regionNode(e.b).y);
       if (e.sea !== undefined) dashed(g, ax, ay, bx, by, 0x9fd0ff, 0.7);
+      else if (e.path) dashed(g, ax, ay, bx, by, 0xf4ecd8, 0.45);
       else {
         g.lineStyle(2, 0xf4ecd8, 0.35);
         g.lineBetween(ax, ay, bx, by);
@@ -144,11 +145,13 @@ export class RegionScene extends Phaser.Scene {
     bakeGraphics(this, g, { x: LX, y: MY, w: MW, h: MH });
     // The route to the picked place (drawn by refreshLive).
     const routeG = this.add.graphics();
-    // Roads leaving the map.
+    // Roads leaving the map, labelled at the edge they leave by.
     for (const x of REGION_EXITS) {
-      const [mx, my] = toMap(Math.max(VIEW.x + 40, x.x), Math.max(VIEW.y + 20, x.y));
-      text(this, Math.min(mx, LX + MW - 8), my, x.x < VIEW.x ? `← ${x.name}` : `↑ ${x.name}`, { fontSize: '11px', color: MAP_TEXT, backgroundColor: '#00000090', padding: { x: 4, y: 2 } })
-        .setOrigin(x.x < VIEW.x ? 0 : 0.5, 0.5);
+      const [mx, my] = toMap(x.x, x.y);
+      const style = { fontSize: '11px', color: MAP_TEXT, backgroundColor: '#00000090', padding: { x: 4, y: 2 } };
+      if (x.edge === 'left') text(this, LX + 4, my, `← ${x.name}`, style).setOrigin(0, 0.5);
+      else if (x.edge === 'top') text(this, Math.min(mx, LX + MW - 80), MY + 12, `↑ ${x.name}`, style).setOrigin(0.5, 0.5);
+      else text(this, mx + 6, MY + MH - 48, `↓ ${x.name}`, style).setOrigin(0, 0.5);
     }
     // Places: the city, Crossroad, the towns and the quest sites (the quest's own is red).
     const site = state.quest ? questSite(state.quest) : null;

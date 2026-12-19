@@ -28,6 +28,7 @@ import { buildCharacter } from '../../src/game/reference';
 
 export const DATA = 'docs/plans/enemy-rework.json';
 export const DOC = 'docs/plans/enemy-rework.md';
+export const WORLD_DOC = 'docs/plans/world-rework.md';
 export const BATTLES = 'tools/balance/bestiary-battles.json';
 
 /**
@@ -49,13 +50,21 @@ export interface TypeDef {
   adventurer?: AdventurerSpec;
   abilities: Ability[];
 }
-export interface GroupDef { name: string; where: string; members: [string, number, number][] }
+export interface GroupDef { name: string; members: [string, number, number][] }
 /**
  * How groups are posted: a group with an elite (a human above eliteAbove's level) is posted at eliteWeight outside
  * Bounty Hunts and at eliteBountyWeight in them (where its leader is the wanted target); every other group at 1.
  */
 export interface Posting { eliteAbove: string; eliteWeight: number; eliteBountyWeight: number }
-export interface Roster { unit: string; posting: Posting; categories: Record<string, string>; types: Record<string, TypeDef>; groups: Record<string, GroupDef> }
+export interface Roster {
+  unit: string; posting: Posting; categories: Record<string, string>; types: Record<string, TypeDef>; groups: Record<string, GroupDef>;
+  /** Each quest site's group weights (by src/data/region.ts id), besides a _readme. */
+  locations: Record<string, Record<string, number> | string>;
+}
+
+/** A roster's location weights, without the _readme. */
+export const locationWeights = (R: Roster): Record<string, Record<string, number>> =>
+  Object.fromEntries(Object.entries(R.locations).filter((e): e is [string, Record<string, number>] => typeof e[1] === 'object'));
 
 /** The elite types: humans of a higher level than posting.eliteAbove. */
 export function eliteTypes(R: Roster): Set<string> {
@@ -271,6 +280,6 @@ export function loadRoster(): LoadedRoster {
 /** Replace the generated section NAME of the plan (between <!-- bestiary:NAME --> and <!-- /bestiary:NAME -->). */
 export function replaceSection(doc: string, name: string, body: string, inline = false): string {
   const re = new RegExp(`(<!-- bestiary:${name} -->)[\\s\\S]*?(<!-- /bestiary:${name} -->)`);
-  if (!re.test(doc)) throw new Error(`${DOC}: no <!-- bestiary:${name} --> section`);
+  if (!re.test(doc)) throw new Error(`no <!-- bestiary:${name} --> section`);
   return doc.replace(re, inline ? `$1${body}$2` : `$1\n${body.trim()}\n$2`);
 }
