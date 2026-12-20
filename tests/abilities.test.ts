@@ -1,0 +1,290 @@
+// Enemy abilities built on their own mechanics: cone breath, piercing lines, area blasts, life steal, pulls, extra
+// targets, summons and Raise Dead, Split, traps, flight and incorporeal movement, damage resistances, regeneration,
+// Undead Fortitude, debuff immunity, auras, Challenge, the Statue, Fanatic, Nimble Escape, Aggressive and Set Spear.
+import { describe, expect, it } from 'vitest';
+import { STATUSES } from '../src/data/content';
+import { ENEMIES } from '../src/data/enemies';
+import { STAT_CONFIG } from '../src/data/stats';
+import type { Character } from '../src/data/types';
+import { runAiTurn, wantsToFlee } from '../src/game/ai';
+import { Battle, makeEnemy, makeUnit, type BattleEvent, type Unit } from '../src/game/battle';
+import { createCharacter, makeRng } from '../src/game/character';
+import { key, type BattleMap, type Point, type Terrain } from '../src/game/grid';
+
+const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
+const openMap = (w = 12, h = 9): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
+
+function hero(name = 'H'): Character {
+  const c = createCharacter(name, '#3d7be0', 'sword_shield', undefined, undefined, '');
+  c.morale = 100;
+  return c;
+}
+const foe = (type: string) => makeEnemy(type, ENEMIES[type].level, makeRng(1));
+
+/** A battle on the enemy's turn (`heroes` first, then `foes`), no fog of war, no Resist rolls. */
+function fight(heroes: Point[], foes: { type: string; at: Point }[], map = openMap()) {
+  const hs = heroes.map((at, i) => makeUnit(hero(`H${i}`), 'player', at));
+  const fs = foes.map((f) => makeUnit(foe(f.type), 'enemy', f.at));
+  for (const h of hs) {
+    h.stats.resist = 0;
+    h.stats.health = h.hp = 5000;
+  }
+  const battle = new Battle(map, [...hs, ...fs], makeRng(1), NO_FOG);
+  battle.endPhase();
+  return { battle, hs, fs };
+}
+const damageTo = (events: BattleEvent[], u: Unit) => events.reduce((a, e) => a + (e.type === 'damage' && e.target === u.uid ? e.amount : 0), 0);
+const has = (u: Unit, id: string) => u.statuses.some((s) => s.id === id);
+
+describe('attack shapes', () => {
+  it('Fire Breath burns everyone in the cone in front, and nobody behind', () => {
+    const { battle, hs, fs } = fight([{ x: 6, y: 4 }, { x: 7, y: 5 }, { x: 2, y: 4 }], [{ type: 'fire_drake', at: { x: 4, y: 4 } }]);
+    const ev = battle.perform(fs[0], 'fire_breath_3', { x: 6, y: 4 });
+    expect(damageTo(ev, hs[0])).toBeGreaterThan(0);
+    expect(damageTo(ev, hs[1])).toBeGreaterThan(0);
+    expect(damageTo(ev, hs[2])).toBe(0);
+    expect(has(hs[0], 'burn') && has(hs[1], 'burn')).toBe(true);
+  });
+
+  it('Keening tears through every enemy on the line', () => {
+    const { battle, hs, fs } = fight([{ x: 3, y: 4 }, { x: 5, y: 4 }], [{ type: 'banshee', at: { x: 1, y: 4 } }]);
+    const ev = battle.perform(fs[0], 'keening', { x: 6, y: 4 });
+    expect(damageTo(ev, hs[0])).toBeGreaterThan(0);
+    expect(damageTo(ev, hs[1])).toBeGreaterThan(0);
+  });
+
+  it('Hurl Boulder crushes everyone around where it lands', () => {
+    const { battle, hs, fs } = fight([{ x: 7, y: 4 }, { x: 8, y: 4 }, { x: 7, y: 7 }], [{ type: 'hill_giant', at: { x: 2, y: 4 } }]);
+    const ev = battle.perform(fs[0], 'hurl_boulder', { x: 7, y: 4 });
+    expect(damageTo(ev, hs[0])).toBeGreaterThan(0);
+    expect(damageTo(ev, hs[1])).toBeGreaterThan(0);
+    expect(damageTo(ev, hs[2])).toBe(0);
+  });
+
+  it('Many Heads bites up to three enemies around it; Tail Spikes hits a second enemy', () => {
+    const hydra = fight([{ x: 4, y: 3 }, { x: 5, y: 3 }, { x: 6, y: 4 }, { x: 4, y: 5 }], [{ type: 'hydra', at: { x: 5, y: 4 } }]);
+    const ev = hydra.battle.perform(hydra.fs[0], 'many_heads', { x: 5, y: 3 });
+    expect(hydra.hs.filter((h) => damageTo(ev, h) > 0)).toHaveLength(3);
+    const mant = fight([{ x: 5, y: 4 }, { x: 5, y: 6 }], [{ type: 'manticore', at: { x: 1, y: 4 } }]);
+    const ev2 = mant.battle.perform(mant.fs[0], 'tail_spikes', { x: 5, y: 4 });
+    expect(mant.hs.every((h) => damageTo(ev2, h) > 0)).toBe(true);
+  });
+});
+
+describe('drain, pull and summons', () => {
+  it('Drain Bite heals the vampire for half the damage', () => {
+    const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'vampire_spawn', at: { x: 4, y: 4 } }]);
+    fs[0].hp = 100;
+    const ev = battle.perform(fs[0], 'drain_bite', { x: 5, y: 4 });
+    expect(fs[0].hp).toBe(100 + Math.round(damageTo(ev, hs[0]) * 0.5));
+  });
+
+  it('Luring Song pulls an enemy two tiles toward the harpy', () => {
+    const { battle, hs, fs } = fight([{ x: 7, y: 4 }], [{ type: 'harpy', at: { x: 2, y: 4 } }]);
+    battle.perform(fs[0], 'luring_song', { x: 7, y: 4 });
+    expect(hs[0]).toMatchObject({ x: 5, y: 4 });
+  });
+
+  it('Spawn Brood hatches two Giant Spiders next to her, once a battle', () => {
+    const { battle, fs } = fight([{ x: 9, y: 4 }], [{ type: 'spider_broodmother', at: { x: 3, y: 4 } }]);
+    const ev = battle.perform(fs[0], 'spawn_brood', fs[0]);
+    const spawned = battle.living('enemy').filter((u) => u !== fs[0]);
+    expect(ev.filter((e) => e.type === 'summon')).toHaveLength(2);
+    expect(spawned.map((u) => u.character.enemyType)).toEqual(['giant_spider', 'giant_spider']);
+    expect(spawned.every((u) => Math.abs(u.x - 3) <= 1 && Math.abs(u.y - 4) <= 1 && u.acted)).toBe(true);
+    expect(battle.usesLeft(fs[0], 'spawn_brood')).toBe(0);
+  });
+
+  it('Raise Dead brings skeletons up where the fallen lie, each body once', () => {
+    const { battle, hs, fs } = fight([{ x: 9, y: 1 }], [{ type: 'lich', at: { x: 3, y: 4 } }, { type: 'zombie', at: { x: 5, y: 4 } }, { type: 'zombie', at: { x: 5, y: 5 } }]);
+    for (const z of fs.slice(1)) {
+      z.alive = false;
+      z.hp = 0;
+    }
+    expect(battle.summonCount(fs[0], ENEMIES.lich && { type: 'skeleton', count: 3, from: 'corpses', radius: 6, label: '' })).toBe(2);
+    battle.perform(fs[0], 'raise_dead_3', fs[0]);
+    const raised = battle.living('enemy').filter((u) => u.character.enemyType === 'skeleton');
+    expect(raised.map((u) => key(u.x, u.y)).sort()).toEqual(['5,4', '5,5']);
+    expect(battle.corpsesNear(fs[0], 6)).toHaveLength(0);
+    expect(hs[0].alive).toBe(true);
+  });
+
+  it('a slime that falls splits into two Small Slimes with a quarter of its Health; they don\'t split again', () => {
+    const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'green_slime', at: { x: 4, y: 4 } }]);
+    battle.endPhase();
+    fs[0].hp = 1;
+    const ev = battle.perform(hs[0], 'basic_attack', { x: 4, y: 4 });
+    expect(fs[0].alive).toBe(false);
+    const small = battle.living('enemy');
+    expect(ev.filter((e) => e.type === 'summon')).toHaveLength(2);
+    expect(small.map((u) => u.character.name)).toEqual(['Small Slime', 'Small Slime']);
+    expect(small[0].stats.health).toBe(Math.round(ENEMIES.green_slime.stats.health * 0.25));
+    battle.endPhase();
+    battle.endPhase();
+    small[0].hp = 1;
+    battle.perform(hs[0], 'basic_attack', small[0]);
+    expect(battle.living('enemy')).toHaveLength(1);
+  });
+});
+
+describe('traps and movement', () => {
+  it('a Spike Trap is hidden from the party, springs on the first to step on it, and is gone', () => {
+    const { battle, hs, fs } = fight([{ x: 8, y: 4 }], [{ type: 'kobold', at: { x: 3, y: 4 } }]);
+    battle.perform(fs[0], 'spike_trap', { x: 5, y: 4 });
+    const trap = battle.zones[0];
+    expect(battle.zoneKnown(trap, 'player')).toBe(false);
+    expect(battle.zoneKnown(trap, 'enemy')).toBe(true);
+    battle.endPhase();
+    const before = hs[0].hp;
+    battle.move(hs[0], { x: 5, y: 4 });
+    expect(hs[0].hp).toBeLessThan(before);
+    expect(has(hs[0], 'slow')).toBe(true);
+    expect(battle.zones).toHaveLength(0);
+  });
+
+  it('Flight crosses forest at grass cost and passes over units without stopping on them', () => {
+    const map = openMap();
+    for (let y = 0; y < map.height; y++) map.tiles[y][4] = 'forest';
+    const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'griffon', at: { x: 3, y: 4 } }], map);
+    const reach = battle.reachable(fs[0]);
+    expect(reach.get(key(4, 3))?.cost).toBeCloseTo(STAT_CONFIG.movementCosts.grass * Math.SQRT2, 1);
+    expect(reach.has(key(5, 4))).toBe(false); // can't stop on the hero
+    expect(reach.has(key(6, 4))).toBe(true);
+    expect(battle.pathTo(reach, { x: 6, y: 4 }).some((p) => p.x === 5 && p.y === 4)).toBe(true);
+    battle.move(fs[0], { x: 6, y: 4 });
+    expect(fs[0]).toMatchObject({ x: 6, y: 4 });
+    expect(hs[0]).toMatchObject({ x: 5, y: 4 });
+  });
+
+  it('a Wraith drifts through rock and takes half damage from Physical attacks; Swamp Striders wade rivers', () => {
+    const map = openMap();
+    for (let y = 0; y < map.height; y++) map.tiles[y][4] = 'rock';
+    const { battle, hs, fs } = fight([{ x: 8, y: 8 }], [{ type: 'wraith', at: { x: 3, y: 4 } }], map);
+    expect(battle.reachable(fs[0]).has(key(5, 4))).toBe(true);
+    expect(battle.reachable(fs[0]).has(key(4, 4))).toBe(false);
+    const part = { pAtk: 1 };
+    const zombie = makeUnit(foe('zombie'), 'enemy', { x: 0, y: 0 });
+    zombie.stats.defense = fs[0].stats.defense;
+    expect(battle.hitDamage(hs[0], fs[0], part)).toBeCloseTo(battle.hitDamage(hs[0], zombie, part) / 2, -1);
+    const river = openMap();
+    for (let y = 0; y < river.height; y++) river.tiles[y][4] = 'river';
+    const liz = fight([{ x: 9, y: 8 }], [{ type: 'lizardfolk', at: { x: 3, y: 4 } }], river);
+    expect(liz.battle.reachable(liz.fs[0]).get(key(4, 4))?.cost).toBe(STAT_CONFIG.movementCosts.grass);
+  });
+});
+
+describe('passives', () => {
+  it('Bone Pile and Stony Hide shrug off projectiles; Pack Tactics hits harder beside an ally', () => {
+    const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'skeleton', at: { x: 1, y: 1 } }, { type: 'feral_dog', at: { x: 11, y: 0 } }, { type: 'feral_dog', at: { x: 11, y: 8 } }]);
+    const part = { pAtk: 1 };
+    expect(battle.hitDamage(hs[0], fs[0], part, true)).toBeCloseTo(battle.hitDamage(hs[0], fs[0], part, false) * 0.7, -1);
+    const lone = battle.hitDamage(fs[2], hs[0], part);
+    fs[1].x = 6;
+    fs[1].y = 4;
+    expect(battle.hitDamage(fs[2], hs[0], part)).toBeCloseTo(lone * 1.2, -1);
+  });
+
+  it('Unnatural Vigour heals 5% a turn, but not after a Holy hit', () => {
+    const { battle, fs } = fight([{ x: 9, y: 8 }], [{ type: 'werewolf', at: { x: 2, y: 2 } }]);
+    const w = fs[0];
+    w.hp = 100;
+    battle.endPhase();
+    battle.endPhase();
+    expect(w.hp).toBe(100 + Math.round(w.stats.health * 0.05));
+    w.regenBlocked = true; // as a Holy hit (Smite) leaves it
+    battle.endPhase();
+    battle.endPhase();
+    expect(w.hp).toBe(100 + Math.round(w.stats.health * 0.05));
+  });
+
+  it('Undead Fortitude leaves a zombie at 1 Health once; Unstoppable ignores debuffs', () => {
+    const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'zombie', at: { x: 4, y: 4 } }, { type: 'stone_golem', at: { x: 6, y: 4 } }]);
+    battle.endPhase();
+    hs[0].stats.pAtk = 99999;
+    battle.perform(hs[0], 'basic_attack', { x: 4, y: 4 });
+    expect(fs[0]).toMatchObject({ alive: true, hp: 1, fortitudeUsed: true });
+    battle.endPhase();
+    battle.endPhase();
+    battle.perform(hs[0], 'basic_attack', { x: 4, y: 4 });
+    expect(fs[0].alive).toBe(false);
+    battle.endPhase();
+    const golem = fs[1];
+    battle.perform(golem, 'ground_pound', golem);
+    hs[0].statuses = [];
+    // Staggered from a Snare-like source can't land on it either.
+    expect(STATUSES.staggered.debuff).toBe(true);
+    expect(battle.passiveFlag(golem, 'debuffImmune')).toBe(true);
+  });
+
+  it('Aura of Dread blinds enemies within 3 tiles at the start of the Pit Fiend\'s turn', () => {
+    const { battle, hs } = fight([{ x: 5, y: 4 }, { x: 11, y: 8 }], [{ type: 'pit_fiend', at: { x: 3, y: 4 } }]);
+    battle.endPhase();
+    battle.endPhase();
+    expect(has(hs[0], 'blind')).toBe(true);
+    expect(has(hs[1], 'blind')).toBe(false);
+  });
+
+  it('Challenge: a taunted hero must attack the knight while it can reach it', () => {
+    const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'knight', at: { x: 4, y: 4 } }, { type: 'thug', at: { x: 6, y: 4 } }]);
+    battle.perform(fs[0], 'challenge', { x: 5, y: 4 });
+    expect(battle.taunter(hs[0])).toBe(fs[0]);
+    battle.endPhase();
+    expect(battle.canAim(hs[0], hs[0].character.weapon ? battle.basicAttack(hs[0]) : battle.basicAttack(hs[0]), { x: 6, y: 4 })).toBe(false);
+    expect(battle.canAim(hs[0], battle.basicAttack(hs[0]), { x: 4, y: 4 })).toBe(true);
+  });
+
+  it('a Gargoyle stands Dormant as a statue until an enemy comes within 3 tiles', () => {
+    const { battle, hs, fs } = fight([{ x: 10, y: 4 }], [{ type: 'gargoyle', at: { x: 2, y: 4 } }]);
+    const g = fs[0];
+    expect(has(g, 'dormant') && !battle.isStealthed(g)).toBe(true);
+    runAiTurn(battle, g);
+    expect(g).toMatchObject({ x: 2, y: 4 });
+    battle.endPhase();
+    hs[0].x = 4;
+    battle.endPhase();
+    runAiTurn(battle, g);
+    expect(has(g, 'dormant')).toBe(false);
+  });
+
+  it('Fanatics never flee; Nimble Escape and Aggressive come at the start of the turn', () => {
+    const { battle, fs } = fight([{ x: 10, y: 8 }], [{ type: 'cultist', at: { x: 1, y: 1 } }, { type: 'goblin', at: { x: 1, y: 6 } }, { type: 'orc', at: { x: 3, y: 6 } }]);
+    fs[0].hp = 1;
+    expect(wantsToFlee(battle, fs[0])).toBe(false);
+    expect(has(fs[1], 'nimble')).toBe(true);
+    expect(battle.stat(fs[2], 'movement')).toBe(fs[2].stats.movement + 12); // round 1: Aggressive's Rush
+  });
+
+  it('Regenerate and Regrow don\'t work while Burning; Petrifying Gaze turns an enemy to stone on the 3rd stack', () => {
+    const { battle, hs, fs } = fight([{ x: 6, y: 4 }], [{ type: 'troll', at: { x: 1, y: 1 } }, { type: 'basilisk', at: { x: 3, y: 4 } }]);
+    expect(battle.isUsable(fs[0], 'regenerate')).toBe(true);
+    fs[0].statuses.push({ id: 'burn', name: 'Burn', debuff: true, stacks: 1, amount: 0, turns: Infinity, tick: 'end' });
+    expect(battle.isUsable(fs[0], 'regenerate')).toBe(false);
+    for (let i = 0; i < 3; i++) {
+      battle.perform(fs[1], 'petrifying_gaze', { x: 6, y: 4 });
+      delete fs[1].cooldowns.petrifying_gaze;
+      fs[1].acted = false;
+      fs[1].ap = 2;
+    }
+    expect(has(hs[0], 'petrified')).toBe(true);
+    expect(battle.isFrozen(hs[0])).toBe(true);
+  });
+
+  it('Set Spear strikes the first enemy to come at the spearman and throws it back', () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const c = makeEnemy('mercenary', 8, makeRng(seed));
+      if (c.weapon?.type !== 'spear') continue;
+      const merc = makeUnit(c, 'enemy', { x: 3, y: 4 });
+      const h = makeUnit(hero(), 'player', { x: 8, y: 4 });
+      h.stats.health = h.hp = 5000;
+      const battle = new Battle(openMap(), [h, merc], makeRng(1), NO_FOG);
+      battle.endPhase();
+      battle.perform(merc, 'set_spear', { x: 4, y: 4 });
+      battle.endPhase();
+      battle.move(h, { x: 4, y: 4 });
+      expect(h.hp).toBeLessThan(5000);
+      expect(h.x).toBeGreaterThan(4);
+      return;
+    }
+    throw new Error('no spearman');
+  });
+});

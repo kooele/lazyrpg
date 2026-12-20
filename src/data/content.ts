@@ -26,7 +26,6 @@ export interface GameContent {
   qualities: Record<string, QualityDef>;
   /** Enemy gear: chance per level of Common instead of Crude. */
   /** Chance per level that a piece is at least Common / at least Fine / Masterwork (one roll per piece; gear.ts). */
-  enemyGear: { chancePerLevel: GearChances };
   /** Guild hall adventurers' gear: chance per level of Common instead of Crude. */
   adventurerGear: { chancePerLevel: GearChances };
   /** The Smithy: the quality it sells on the spot, the days each orderable quality takes, and how many orders it works on at once. */
@@ -230,6 +229,8 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       delayed: S.bool(o.delayed, `${path}.delayed`) || undefined,
       hitPerMana: S.optNum(o.hitPerMana, `${path}.hitPerMana`),
       edgeDamage: S.optNum(o.edgeDamage, `${path}.edgeDamage`),
+      hidden: S.bool(o.hidden, `${path}.hidden`) || undefined,
+      once: S.bool(o.once, `${path}.once`) || undefined,
     };
   };
   const statusZones: [string, unknown][] = [];
@@ -273,6 +274,8 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       unresisted: S.bool(st.unresisted, `${p}.unresisted`) || undefined,
       reveals: S.bool(st.reveals, `${p}.reveals`) || undefined,
       debuffImmune: S.bool(st.debuffImmune, `${p}.debuffImmune`) || undefined,
+      taunt: S.bool(st.taunt, `${p}.taunt`) || undefined,
+      dormant: S.bool(st.dormant, `${p}.dormant`) || undefined,
       apLoss: S.optNum(st.apLoss, `${p}.apLoss`),
       failChance: S.optNum(st.failChance, `${p}.failChance`),
       weaponSwap: st.weaponSwap === undefined ? undefined : (() => {
@@ -351,6 +354,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         radius: S.optNum(c.radius, `${p}.cone.radius`),
         interrupt: S.bool(c.interrupt, `${p}.cone.interrupt`),
         los: c.los === undefined ? undefined : S.oneOf(c.los, `${p}.cone.los`, LOS),
+        attack: S.bool(c.attack, `${p}.cone.attack`) || undefined,
       };
     }
     const skill: SkillDef = {
@@ -374,7 +378,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       hits,
       heal: r.heal === undefined ? undefined : (() => {
         const o = S.obj(r.heal, `${p}.heal`);
-        return { mAtk: S.num(o.mAtk ?? 0, `${p}.heal.mAtk`), missingHp: S.optNum(o.missingHp, `${p}.heal.missingHp`) };
+        return { mAtk: S.num(o.mAtk ?? 0, `${p}.heal.mAtk`), missingHp: S.optNum(o.missingHp, `${p}.heal.missingHp`), maxHpPct: S.optNum(o.maxHpPct, `${p}.heal.maxHpPct`) };
       })(),
       shield: r.shield === undefined ? undefined : (() => {
         const o = S.obj(r.shield, `${p}.shield`);
@@ -444,8 +448,68 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       statPct: r.statPct === undefined ? undefined : S.stats(r.statPct, `${p}.statPct`),
       injuryRatio: S.optNum(r.injuryRatio, `${p}.injuryRatio`),
       defensePerMissingHp: S.optNum(r.defensePerMissingHp, `${p}.defensePerMissingHp`),
+      lifeSteal: S.optNum(r.lifeSteal, `${p}.lifeSteal`),
+      pull: S.optNum(r.pull, `${p}.pull`),
+      extraTargets: r.extraTargets === undefined ? undefined : (() => {
+        const o = S.obj(r.extraTargets, `${p}.extraTargets`);
+        return {
+          count: S.num(o.count, `${p}.extraTargets.count`),
+          range: S.num(o.range, `${p}.extraTargets.range`),
+          hits: o.hits === undefined ? undefined : S.arr(o.hits, `${p}.extraTargets.hits`).map((h, i) => part(h, `${p}.extraTargets.hits[${i}]`)),
+        };
+      })(),
+      pierceLine: S.bool(r.pierceLine, `${p}.pierceLine`) || undefined,
+      summon: r.summon === undefined ? undefined : (() => {
+        const o = S.obj(r.summon, `${p}.summon`);
+        return {
+          type: S.str(o.type, `${p}.summon.type`),
+          count: S.num(o.count, `${p}.summon.count`),
+          from: S.oneOf(o.from, `${p}.summon.from`, ['adjacent', 'corpses'] as const),
+          radius: S.optNum(o.radius, `${p}.summon.radius`),
+          healthPct: S.optNum(o.healthPct, `${p}.summon.healthPct`),
+          label: S.str(o.label, `${p}.summon.label`),
+          ground: S.optNum(o.ground, `${p}.summon.ground`),
+        };
+      })(),
+      blockedBy: r.blockedBy === undefined ? undefined : S.arr(r.blockedBy, `${p}.blockedBy`).map((x, i) => {
+        const st = S.str(x, `${p}.blockedBy[${i}]`);
+        return statuses[st] ? st : fail('skills.json', `${p}.blockedBy[${i}]`, `"${st}" is not defined in "statuses"`);
+      }),
+      startStealth: S.bool(r.startStealth, `${p}.startStealth`) || undefined,
+      startStatus: r.startStatus === undefined ? undefined : (() => {
+        const st = S.str(r.startStatus, `${p}.startStatus`);
+        return statuses[st] ? st : fail('skills.json', `${p}.startStatus`, `"${st}" is not defined in "statuses"`);
+      })(),
+      stealthStrikeBonus: S.optNum(r.stealthStrikeBonus, `${p}.stealthStrikeBonus`),
+      flankBonus: S.optNum(r.flankBonus, `${p}.flankBonus`),
+      projectileResist: S.optNum(r.projectileResist, `${p}.projectileResist`),
+      physicalResist: S.optNum(r.physicalResist, `${p}.physicalResist`),
+      regenPct: S.optNum(r.regenPct, `${p}.regenPct`),
+      regenBlockedBy: r.regenBlockedBy === undefined ? undefined : S.str(r.regenBlockedBy, `${p}.regenBlockedBy`),
+      surviveLethal: S.bool(r.surviveLethal, `${p}.surviveLethal`) || undefined,
+      debuffImmune: S.bool(r.debuffImmune, `${p}.debuffImmune`) || undefined,
+      fanatic: S.bool(r.fanatic, `${p}.fanatic`) || undefined,
+      turnStatus: r.turnStatus === undefined ? undefined : (() => {
+        const o = S.obj(r.turnStatus, `${p}.turnStatus`);
+        const st = S.str(o.status, `${p}.turnStatus.status`);
+        if (!statuses[st]) fail('skills.json', `${p}.turnStatus.status`, `"${st}" is not defined in "statuses"`);
+        return { status: st, turns: S.num(o.turns, `${p}.turnStatus.turns`), every: S.optNum(o.every, `${p}.turnStatus.every`) };
+      })(),
+      terrainCosts: r.terrainCosts === undefined ? undefined : Object.fromEntries(entries(S.obj(r.terrainCosts, `${p}.terrainCosts`)).map(([t, v]) => [t, S.num(v, `${p}.terrainCosts.${t}`)])),
+      passThrough: r.passThrough === undefined ? undefined : S.oneOf(r.passThrough, `${p}.passThrough`, ['units', 'all'] as const),
+      onDeathSpawn: r.onDeathSpawn === undefined ? undefined : (() => {
+        const o = S.obj(r.onDeathSpawn, `${p}.onDeathSpawn`);
+        return { type: o.type === undefined ? undefined : S.str(o.type, `${p}.onDeathSpawn.type`), count: S.num(o.count, `${p}.onDeathSpawn.count`), healthPct: S.num(o.healthPct, `${p}.onDeathSpawn.healthPct`), name: o.name === undefined ? undefined : S.str(o.name, `${p}.onDeathSpawn.name`) };
+      })(),
+      aura: r.aura === undefined ? undefined : (() => {
+        const o = S.obj(r.aura, `${p}.aura`);
+        const st = S.str(o.status, `${p}.aura.status`);
+        if (!statuses[st]) fail('skills.json', `${p}.aura.status`, `"${st}" is not defined in "statuses"`);
+        return { status: st, turns: S.num(o.turns, `${p}.aura.turns`), radius: S.num(o.radius, `${p}.aura.radius`) };
+      })(),
     };
-    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp'] as const;
+    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp',
+      'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'passThrough', 'onDeathSpawn', 'aura'] as const;
     for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
     if (skill.basicAttackDamage && skill.basicAttackDamage.length !== skill.basicAttack) fail('skills.json', `${p}.basicAttackDamage`, 'needs one multiplier per basic attack (and "basicAttack")');
@@ -455,7 +519,10 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.level < 1 || !Number.isInteger(skill.level)) fail('skills.json', `${p}.level`, 'must be a whole number of 1 or more');
     if (skill.target === 'cone' && !skill.cone) fail('skills.json', `${p}.cone`, 'is required when target is "cone"');
     if (skill.zone && skill.target !== 'ground') fail('skills.json', `${p}.zone`, 'goes with target "ground"');
-    if (skill.target === 'ground' && !skill.zone && !skill.shape) fail('skills.json', `${p}.zone`, 'is required for target "ground" (or a "shape" to hit)');
+    if (skill.target === 'ground' && !skill.zone && !skill.shape && !skill.aoeRadius) fail('skills.json', `${p}.zone`, 'is required for target "ground" (or a "shape" or "aoeRadius" to hit)');
+    if (skill.pierceLine && skill.target !== 'line') fail('skills.json', `${p}.pierceLine`, 'goes with target "line"');
+    if (skill.cone?.attack && !skill.hits && !skill.applyStatus) fail('skills.json', `${p}.cone.attack`, 'needs "hits" or "applyStatus" (what the cone does)');
+    if (skill.extraTargets && skill.target !== 'unit') fail('skills.json', `${p}.extraTargets`, 'goes with target "unit"');
     if (skill.followUp && !skill.charge) fail('skills.json', `${p}.followUp`, 'needs "charge" (the follow-up is a second charge)');
     if ((skillTags.includes('movement') || skillTags.includes('leap')) && skill.rangeScale === undefined && !(Array.isArray(r.inherits) && r.inherits.includes('rangeScale'))) fail('skills.json', `${p}.rangeScale`, 'is required for "movement" and "leap" skills');
     if (skillTags.includes('movement') && skillTags.includes('leap')) fail('skills.json', `${p}.tags`, 'a skill is either "movement" or "leap", not both');
@@ -584,7 +651,6 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     const c = W.obj(o ?? {}, p);
     return { common: W.num(c.common ?? 0, `${p}.common`), fine: W.num(c.fine ?? 0, `${p}.fine`), masterwork: W.num(c.masterwork ?? 0, `${p}.masterwork`) };
   };
-  const enemyGear = { chancePerLevel: chances(W.obj(eroot.enemyGear ?? {}, 'enemyGear').chancePerLevel, 'enemyGear.chancePerLevel') };
   const adventurerGear = { chancePerLevel: chances(W.obj(eroot.adventurerGear ?? {}, 'adventurerGear').chancePerLevel, 'adventurerGear.chancePerLevel') };
   const gearStats = (o: Record<string, unknown>, p: string) => ({
     base: W.stats(o.base ?? {}, `${p}.base`),
@@ -631,14 +697,13 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
   builtIns(Object.values(weapons), 'weapons');
   builtIns(Object.values(armors), 'armors');
   if (!Object.values(weapons).some((w) => !w.builtIn)) fail(F, 'weapons', 'must define at least one weapon');
-  return { weapons, armors, qualities, enemyGear, adventurerGear, smithy, skills, tags, statuses, skillTabs, skillTrees, passives, basicSkills };
+  return { weapons, armors, qualities, adventurerGear, smithy, skills, tags, statuses, skillTabs, skillTrees, passives, basicSkills };
 }
 
 export const CONTENT: GameContent = parseContent(skillsRaw, equipmentRaw);
 export const WEAPONS = CONTENT.weapons;
 export const ARMORS = CONTENT.armors;
 export const QUALITIES = CONTENT.qualities;
-export const ENEMY_GEAR = CONTENT.enemyGear;
 export const ADVENTURER_GEAR = CONTENT.adventurerGear;
 export const SMITHY = CONTENT.smithy;
 export const SKILLS = CONTENT.skills;
@@ -768,7 +833,12 @@ export function skillEffect(s: SkillDef): string {
   if (s.zone) return zoneText(s.zone);
   const parts: string[] = [];
   if (s.shape === 'cross') parts.push('5-tile cross');
+  if (s.target === 'ground' && s.aoeRadius) parts.push(`Every unit within ${tiles(s.aoeRadius)} of the tile${s.affects === 'any' ? ' (allies too)' : ''}`);
+  if (s.cone?.attack) parts.push(`A ${s.cone.angle}° cone ${tiles(s.cone.radius ?? s.range)} long`);
+  if (s.pierceLine) parts.push('Every unit on the line');
   if (s.hits?.length) parts.push(s.hits.map(damageText).join(', then ') + (s.target === 'emptyTile' && s.aoeRadius ? ` to every unit within ${tiles(s.aoeRadius)} of where you land${s.affects === 'any' ? ' (allies too)' : ''}` : ''));
+  if (s.extraTargets) parts.push(`Also ${s.extraTargets.hits ? s.extraTargets.hits.map(damageText).join(', then ') : 'hits'} ${s.extraTargets.count === 1 ? 'one more enemy' : `up to ${s.extraTargets.count} more enemies`} within ${tiles(s.extraTargets.range)}`);
+  if (s.lifeSteal) parts.push(`Heals you for ${pct(s.lifeSteal)} of the damage`);
   if (s.bonusVsTag) parts.push(`x${s.bonusVsTag.mult} vs ${UNIT_TAG_NAMES[s.bonusVsTag.tag] ?? s.bonusVsTag.tag}`);
   if (s.pPenPct) parts.push(`+${s.pPenPct}% P.Pen`);
   if (s.pierce) parts.push(`${pct(s.pierce)} basic attack damage to the unit behind the target`);
@@ -778,7 +848,7 @@ export function skillEffect(s: SkillDef): string {
     else parts.push(s.basicAttack > 1 ? `Basic attack x${s.basicAttack}` : 'Basic attack');
   }
   if (s.missingHpBonus) parts.push(`x1 to x${s.missingHpBonus.max} damage by the target's missing Health (x${s.missingHpBonus.max} at ${pct(s.missingHpBonus.atHealth)} Health or less)`);
-  if (s.heal) parts.push(`Heal ${[s.heal.mAtk ? `${pct(s.heal.mAtk)} ${STAT_INFO.mAtk.short}` : '', s.heal.missingHp ? `${pct(s.heal.missingHp)} of target's missing HP` : ''].filter(Boolean).join(' + ')}`);
+  if (s.heal) parts.push(`Heal ${[s.heal.mAtk ? `${pct(s.heal.mAtk)} ${STAT_INFO.mAtk.short}` : '', s.heal.missingHp ? `${pct(s.heal.missingHp)} of target's missing HP` : '', s.heal.maxHpPct ? `${pct(s.heal.maxHpPct)} of max HP` : ''].filter(Boolean).join(' + ')}`);
   if (s.shield) {
     const sh = s.shield;
     const amount = [sh.maxHpPct ? `${pct(sh.maxHpPct)} of max HP` : '', sh.missingHpPct ? `${pct(sh.missingHpPct)} of missing HP` : '', sh.mAtk ? `${pct(sh.mAtk)} ${STAT_INFO.mAtk.short}` : ''].filter(Boolean).join(' + ');
@@ -806,6 +876,10 @@ export function skillEffect(s: SkillDef): string {
   for (const sh of s.shiftStatus ?? []) parts.push(shiftText(sh));
   if (s.spreadFire) parts.push(`Fire tiles hit spread ${tiles(s.spreadFire)} (same duration)`);
   if (s.knockback) parts.push(`Knockback ${tiles(s.knockback)}`);
+  if (s.pull) parts.push(`Pulls the target ${tiles(s.pull)} toward you`);
+  if (s.summon) parts.push(`${s.summon.count} ${s.summon.label} ${s.summon.from === 'corpses' ? `rise where the fallen lie within ${tiles(s.summon.radius ?? 5)}${s.summon.ground ? ` (with no bodies near, ${s.summon.ground} from the earth beside you)` : ''}` : 'appear next to you'}`);
+  if (s.blockedBy?.length) parts.push(`Not while it has ${s.blockedBy.map((b) => STATUSES[b].name).join(' or ')}`);
+  if (s.cone && !s.cone.attack && s.knockback) parts.unshift(`Watches a ${s.cone.angle}° arc: the first enemy to move into it takes your basic attack${s.cone.interrupt ? ', is stopped' : ''} and`);
   if (s.push) parts.push(`Push ${tiles(s.push)} in a direction you pick`);
   if (s.followUp) parts.push(`Then break away for free and charge ${s.followUp === 1 ? 'another enemy' : `${s.followUp} more enemies, one after another,`} within ${s.rangeScale !== undefined ? 'the same range' : tiles(s.range)} for the same`);
   if (s.backstab) parts.push('Only on an engaged enemy, from one of the 3 tiles behind it');

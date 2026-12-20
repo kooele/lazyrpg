@@ -3,8 +3,9 @@ import { gainFor, incomeFor } from '../game/campaign';
 import { objectiveOf } from '../game/objective';
 import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
+import { HUMANOIDS } from '../art/unitArt';
 import { SPECIAL_QUEST_TYPES, type Quest } from '../data/types';
-import { SKULL_TIER, dangerRating, expectedEnemies, groupLabel, payRating } from '../game/board';
+import { SKULL_TIER, dangerRating, expectedEnemies, groupLabel, payRating, pluralName } from '../game/board';
 import { titleCase } from '../game/titleCase';
 import { requireState } from '../game/session';
 import { BODY_FONT_SCALE } from './theme';
@@ -32,13 +33,46 @@ function foeIcon(scene: Phaser.Scene, box: Phaser.GameObjects.Container, g: Phas
   humanBadge(g, cx, y, type, allowed);
 }
 
-/** A head badge for foes drawn as people in battle: goblins, bandits, skeletons, orcs and the rest. */
+type Badge = 'goblin' | 'orc' | 'skeleton' | 'bandit' | 'soldier' | 'hood' | 'lizard' | 'beast' | 'dead' | 'vampire' | 'darkKnight';
+
+/**
+ * Which head badge a foe drawn as a person gets, from its body model and kind: goblinoids, orcs and their kin, kobolds
+ * and lizardfolk, gnolls and bugbears, the bony dead, the walking dead, vampires, death knights, outlaws, soldiers and
+ * knights, or a dark hood (cultists and the rest).
+ */
+function badgeOf(type: string): Badge {
+  const def = ENEMIES[type];
+  const m = def?.art.models?.[0]?.[0] ?? '';
+  if (m === 'k' || m === 'l') return 'lizard';
+  if (m === 'n' || m === 'r') return 'beast';
+  if (m === 'z' || m === 'h' || m === 'w') return 'dead';
+  if (m === 'v') return 'vampire';
+  if (m === 'd') return 'darkKnight';
+  if (def?.category === 'tribe') return m === 'o' ? 'orc' : 'goblin';
+  if (def?.category === 'undead') return m === 's' ? 'skeleton' : 'hood';
+  if (type === 'cultist' || type === 'necromancer') return 'hood';
+  if (m === 'b') return 'bandit';
+  return m === 'm' || m === 'f' ? 'soldier' : 'hood';
+}
+
+/** A colour of the foe's first body model (its skin, eyes...) as a number, or `fallback`. */
+function modelColor(type: string, key: string, fallback: number): number {
+  const v = (HUMANOIDS[ENEMIES[type]?.art.models?.[0] ?? ''] as Record<string, unknown> | undefined)?.[key];
+  return typeof v === 'string' ? parseInt(v.slice(1), 16) : fallback;
+}
+
+/** `v` blended toward white by `f`. */
+function lighten(v: number, f: number): number {
+  return [16, 8, 0].reduce((out, sh) => out | (Math.round(((v >> sh) & 255) * (1 - f) + 255 * f) << sh), 0);
+}
+
+/** A head badge for foes drawn as people in battle: goblins, bandits, skeletons, orcs, the dead and the rest (see badgeOf). */
 function humanBadge(g: Phaser.GameObjects.Graphics, cx: number, y: number, type: string, allowed: boolean): void {
   const c = (v: number) => (allowed ? v : 0x6d7286);
   const eyes = (col: number, dy = 0) => g.fillStyle(c(col), 1).fillCircle(cx - 2.3, y - 0.5 + dy, 1.2).fillCircle(cx + 2.3, y - 0.5 + dy, 1.2);
-  switch (type) {
-    case 'goblin': // green, long pointed ears
-      g.fillStyle(c(0x6fae4a), 1).fillTriangle(cx - 5, y - 2, cx - 4, y + 1, cx - 11, y - 5).fillTriangle(cx + 5, y - 2, cx + 4, y + 1, cx + 11, y - 5);
+  switch (badgeOf(type)) {
+    case 'goblin': // long pointed ears, in the model's skin (green goblins, orange hobgoblins)
+      g.fillStyle(c(modelColor(type, 'skin', 0x6fae4a)), 1).fillTriangle(cx - 5, y - 2, cx - 4, y + 1, cx - 11, y - 5).fillTriangle(cx + 5, y - 2, cx + 4, y + 1, cx + 11, y - 5);
       g.fillEllipse(cx, y, 11, 12);
       eyes(0xffe27a);
       g.fillStyle(0x181c2b, 1).fillRect(cx - 2.5, y + 3, 5, 1.2);
@@ -59,13 +93,53 @@ function humanBadge(g: Phaser.GameObjects.Graphics, cx: number, y: number, type:
       g.fillStyle(c(0x7dff8a), 1).fillCircle(cx - 2.2, y + 0.8, 0.9).fillCircle(cx + 2.2, y + 0.8, 0.9);
       g.fillStyle(0x0e1018, 1).fillRect(cx - 1.6, y + 5, 0.8, 2).fillRect(cx + 0.8, y + 5, 0.8, 2);
       break;
-    case 'orc': // square green head, dark brow, tusks
-      g.fillStyle(c(0x6f8a4a), 1).fillRoundedRect(cx - 6.5, y - 6, 13, 13, 4);
+    case 'orc': // square head in the model's skin, dark brow, tusks
+      g.fillStyle(c(modelColor(type, 'skin', 0x6f8a4a)), 1).fillRoundedRect(cx - 6.5, y - 6, 13, 13, 4);
       g.fillStyle(c(0x3a3a2a), 1).fillRect(cx - 6.5, y - 6, 13, 3);
       eyes(0xff5a3a);
       g.fillStyle(c(0xf0ead0), 1).fillTriangle(cx - 4, y + 4, cx - 2.5, y + 4, cx - 3.2, y + 1).fillTriangle(cx + 2.5, y + 4, cx + 4, y + 4, cx + 3.2, y + 1);
       break;
-    default: // any other people (hobgoblins, death knights): a dark hood with red eyes
+    case 'soldier': // a steel helmet with a nose guard over a plain face
+      g.fillStyle(c(0xd8a882), 1).fillEllipse(cx, y + 1.5, 10, 11);
+      g.fillStyle(c(0x9aa3b0), 1).fillEllipse(cx, y - 3, 13, 9).fillRect(cx - 6.5, y - 3, 13, 2.5);
+      g.fillRect(cx - 0.8, y - 1, 1.6, 4);
+      eyes(0x181c2b, 0.5);
+      break;
+    case 'lizard': { // a scaly head with a broad snout and slit eyes (kobolds, lizardfolk)
+      const skin = c(modelColor(type, 'skin', 0x5f8a50));
+      g.fillStyle(skin, 1).fillEllipse(cx, y - 0.5, 11, 11);
+      g.fillStyle(allowed ? lighten(skin, 0.25) : skin, 1).fillEllipse(cx, y + 3, 8.5, 5);
+      g.fillStyle(c(0xf0c020), 1).fillCircle(cx - 2.4, y - 1.6, 1.4).fillCircle(cx + 2.4, y - 1.6, 1.4);
+      g.fillStyle(0x181c2b, 1).fillRect(cx - 2.7, y - 2.8, 0.6, 2.4).fillRect(cx + 2.1, y - 2.8, 0.6, 2.4);
+      break;
+    }
+    case 'beast': { // round ears and a furry muzzle with a big dark nose (gnolls, bugbears)
+      const skin = c(modelColor(type, 'skin', 0x8a5a32));
+      g.fillStyle(skin, 1).fillCircle(cx - 4.4, y - 4.6, 2.6).fillCircle(cx + 4.4, y - 4.6, 2.6);
+      g.fillEllipse(cx, y, 11, 11);
+      g.fillStyle(allowed ? lighten(skin, 0.35) : skin, 1).fillEllipse(cx, y + 2.6, 6.5, 4.6);
+      g.fillStyle(0x181c2b, 1).fillEllipse(cx, y + 1.3, 2.6, 1.7);
+      eyes(0x181c2b, -1);
+      break;
+    }
+    case 'dead': // a bald, grey-green head with pale or glowing eyes (zombies, ghouls, wights)
+      g.fillStyle(c(modelColor(type, 'skin', 0x98a886)), 1).fillEllipse(cx, y, 10.5, 11.5);
+      eyes(modelColor(type, 'eyes', 0xe8e4d4));
+      g.fillStyle(0x181c2b, 1).fillEllipse(cx, y + 3.6, 2.6, 1.8);
+      break;
+    case 'vampire': // a pale face under black hair, red eyes, a high collar
+      g.fillStyle(c(0x8a1a2a), 1).fillTriangle(cx - 8, y + 8, cx - 3, y + 6, cx - 7, y - 2).fillTriangle(cx + 8, y + 8, cx + 3, y + 6, cx + 7, y - 2);
+      g.fillStyle(c(0xe8dfe2), 1).fillEllipse(cx, y + 1, 9.5, 10.5);
+      g.fillStyle(c(0x1a181c), 1).fillEllipse(cx, y - 3.4, 11, 6).fillTriangle(cx - 2, y - 2, cx + 2, y - 2, cx, y + 0.5);
+      eyes(0xe0302a, 1);
+      break;
+    case 'darkKnight': // a dark closed helm with horns and a glowing visor slit
+      g.fillStyle(c(0x3a3438), 1).fillTriangle(cx - 5, y - 4, cx - 3, y - 6, cx - 8, y - 10).fillTriangle(cx + 5, y - 4, cx + 3, y - 6, cx + 8, y - 10);
+      g.fillStyle(c(0x5a5e68), 1).fillRoundedRect(cx - 6, y - 6, 12, 13, 4);
+      g.fillStyle(0x0e1018, 1).fillRect(cx - 4.5, y - 1.2, 9, 2).fillRect(cx - 0.8, y - 1.2, 1.6, 6);
+      g.fillStyle(c(0x7ae0ff), 1).fillCircle(cx - 2.6, y - 0.2, 0.8).fillCircle(cx + 2.6, y - 0.2, 0.8);
+      break;
+    default: // any other people (cultists and the rest): a dark hood with red eyes
       g.fillStyle(c(0x3a2f4a), 1).fillTriangle(cx - 7, y + 8, cx + 7, y + 8, cx, y - 9);
       g.fillEllipse(cx, y + 1, 12, 12);
       g.fillStyle(0x0a0a12, 1).fillEllipse(cx, y + 1.5, 8, 8);
@@ -74,7 +148,7 @@ function humanBadge(g: Phaser.GameObjects.Graphics, cx: number, y: number, type:
 }
 
 /**
- * A quest's foes at a glance: an icon per enemy expected, cycling through its enemy types (left), and skulls for how
+ * A quest's foes at a glance: an icon per enemy (`types`, one entry per enemy, the leader first), and skulls for how
  * hard it is on one scale for the whole game (right): `danger` 0.5-5 as white skulls, 5.5-10 as red ones over them,
  * 10.5-15 as black ones over those (S rank), and past 15 the number in front.
  */
@@ -168,13 +242,14 @@ export function questCard(scene: Phaser.Scene, tip: Tooltip, q: Quest, x: number
   // The foes at a glance: an icon per enemy expected, and skulls (white, then red, then black) for how hard the quest is.
   const enemies = expectedEnemies(q);
   const danger = dangerRating(q);
-  c.add(questIcons(scene, 44, 40, enemies, danger, W, allowed, q.foes?.length ? q.foes : ['bandit']));
+  const each = Object.entries(q.mix ?? {}).flatMap(([t, n]) => Array<string>(n).fill(t));
+  c.add(questIcons(scene, 44, 40, enemies, danger, W, allowed, each.length ? each : ['bandit']));
   // Two short lines: who they'll meet, and how long it takes and stays up.
   const ink = allowed ? COLORS.text : COLORS.dim;
   const group = titleCase(groupLabel(q));
-  const foes = (q.foes ?? []).map((t) => `${ENEMIES[t]?.name.replace(/f$/, 've') ?? t}s`);
+  const foes = Object.entries(q.mix ?? {}).filter(([, n]) => n > 0).map(([t, n]) => `${n} ${n === 1 ? ENEMIES[t]?.name ?? t : pluralName(t)}`);
   c.add(fittedList(scene, 10, 56, foes, 1, { fontSize: '12px', color: ink, wordWrap: { width: W - 20 } },
-    (shown, hidden) => `Foes: ${shown.join(', ')}${hidden ? ` +${hidden} More` : ''} · Lv ${q.stage}${group ? ` · ${group}` : ''}`,
+    (shown, hidden) => `Foes: ${shown.join(', ')}${hidden ? ` +${hidden} More` : ''}${group ? ` · ${group}` : ''}`,
     'Foes: Unknown'));
   const left = q.expires - state.day;
   const expiry = q.promotion ? 'Open' : left <= 0 ? 'Today' : `${left} Day${left === 1 ? '' : 's'}`;

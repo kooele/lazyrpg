@@ -182,6 +182,10 @@ export interface StatusDef {
   casterScaled?: { stat: StatKey; pAtk?: number; mAtk?: number };
   /** Enemies can't target the unit directly or trigger overwatch on it (area attacks still hit). Ends when it attacks. */
   stealth?: boolean;
+  /** Taunted (Challenge): while the one who applied it can be attacked, attacks must be aimed at it. */
+  taunt?: boolean;
+  /** Dormant (a Gargoyle's Statue): it holds still until an enemy comes near or it's hurt. */
+  dormant?: boolean;
   /** Stacking statuses: the most stacks it can have. One more turns it into `overflow` instead. */
   maxStacks?: number;
   /** What a stack past `maxStacks` becomes (Chilled -> Frozen), and for how many turns. */
@@ -322,6 +326,10 @@ export interface ZoneDef {
   hitPerMana?: number;
   /** The hit falls off with distance from the aimed tile, down to this share at the zone's edge (Explosion!: 1/3). */
   edgeDamage?: number;
+  /** A trap (Spike Trap, Snare): unseen by the other side, which doesn't steer around it. */
+  hidden?: boolean;
+  /** Gone once it has hit someone (a trap springs once). */
+  once?: boolean;
 }
 
 export const ELEMENTS = ['fire', 'ice', 'water'] as const;
@@ -345,6 +353,8 @@ export interface ConeDef {
   /** Stop the enemy's movement on the tile where it is hit. */
   interrupt: boolean;
   los?: LosRule;
+  /** An attack on everyone in the cone now (Fire Breath), instead of a watch (Overwatch). */
+  attack?: boolean;
 }
 
 export interface SkillDef {
@@ -376,7 +386,7 @@ export interface SkillDef {
   /** Damage hits, applied in order. */
   hits?: DamagePart[];
   /** Heals mAtk x the caster's M.Atk, plus missingHp x the target's missing HP (Emergency Heal). */
-  heal?: { mAtk: number; missingHp?: number };
+  heal?: { mAtk: number; missingHp?: number; maxHpPct?: number };
   /** Shield points: a fraction of the target's max HP, of its missing HP and/or of the caster's M.Atk. */
   shield?: { maxHpPct?: number; missingHpPct?: number; mAtk?: number; turns: number };
   applyStatus?: { status: string; turns: number; stacks?: number }[];
@@ -485,6 +495,50 @@ export interface SkillDef {
   pierce?: number;
   /** For 'weapon' self areas without a radius: added to the weapon's range (Circle Swing (Spear): -0.5). */
   weaponRangeBonus?: number;
+  /** Heals the user for this share of the damage its hits deal (Life Drain). */
+  lifeSteal?: number;
+  /** Pulls each target this many tiles toward the user (Luring Song), stopping when something is in the way. */
+  pull?: number;
+  /** Also hits up to `count` other enemies within `range` of the user, nearest first (Many Heads, Tail Spikes), with `hits` (default: the skill's). */
+  extraTargets?: { count: number; range: number; hits?: DamagePart[] };
+  /** Line skills: hits every unit on the line instead of the first (Keening). */
+  pierceLine?: boolean;
+  /** Brings `count` units of enemy type `type` onto the field: next to the user, or where the fallen lie within `radius` (Raise Dead). `label`: what they are, for the text ("Skeletons"). `ground`: with fewer bodies than that near, it raises up to that many from the earth beside it. */
+  summon?: { type: string; count: number; from: 'adjacent' | 'corpses'; radius?: number; healthPct?: number; label: string; ground?: number };
+  /** Can't be used while the user has one of these statuses (Regenerate: Burn). */
+  blockedBy?: string[];
+  // Passives of enemy types:
+  /** Starts every battle Stealthed (Lurk, Ambush). */
+  startStealth?: boolean;
+  /** Starts every battle with this status (a Gargoyle's Statue: Dormant). */
+  startStatus?: string;
+  /** Attacks from Stealth deal this much more (Ambush: 0.5). */
+  stealthStrikeBonus?: number;
+  /** More damage against an enemy an ally of the user stands next to (Pack Tactics: 0.2). */
+  flankBonus?: number;
+  /** Less damage from projectiles (Stony Hide: 0.2). */
+  projectileResist?: number;
+  /** Less Physical damage (Incorporeal: 0.5). */
+  physicalResist?: number;
+  /** Heals this share of max Health at the start of each of its turns, unless hit by a skill tagged `regenBlockedBy` since its last turn. */
+  regenPct?: number;
+  regenBlockedBy?: string;
+  /** Once a battle, a blow that would drop it leaves it at 1 Health instead (not from a skill tagged "holy"). */
+  surviveLethal?: boolean;
+  /** Immune to debuffs (Unstoppable). */
+  debuffImmune?: boolean;
+  /** Never flees or surrenders (Fanatic). */
+  fanatic?: boolean;
+  /** At the start of its turn (every `every` turns, from the first), gains this status (Nimble Escape, Aggressive). */
+  turnStatus?: { status: string; turns: number; every?: number };
+  /** Movement points to enter these terrains instead of their usual cost (Flight, Swamp Strider). */
+  terrainCosts?: Partial<Record<string, number>>;
+  /** Moves through tiles with units on them ('units'), or units and rock, walls and buildings too ('all'), without stopping there. */
+  passThrough?: 'units' | 'all';
+  /** On death, `count` copies of it (or units of `type`) with `healthPct` of its max Health appear around it (Split). Units spawned so don't. */
+  onDeathSpawn?: { type?: string; count: number; healthPct: number; name?: string };
+  /** At the start of its turn, every enemy within `radius` gets `status` (Aura of Dread; resisted as usual). */
+  aura?: { status: string; turns: number; radius: number };
 }
 
 export type SkillTab = string;
@@ -499,7 +553,7 @@ export interface SkillTreeDef {
 export const BODY_MODELS = ['m1', 'm2', 'm3', 'm4', 'f1', 'f2', 'f3', 'f4'] as const;
 export type BodyModel = (typeof BODY_MODELS)[number];
 /** Body models only enemies use (bandits). */
-export const ENEMY_MODELS = ['b1', 'b2', 'b3', 'b4', 'g1', 'g2', 'o1', 'o2', 's1', 's2'] as const;
+export const ENEMY_MODELS = ['b1', 'b2', 'b3', 'b4', 'g1', 'g2', 'g3', 'o1', 'o2', 's1', 's2', 'k1', 'l1', 'n1', 'r1', 'z1', 'h1', 'w1', 'v1', 'v2', 'd1'] as const;
 export type EnemyModel = (typeof ENEMY_MODELS)[number];
 export type UnitModel = BodyModel | EnemyModel;
 
@@ -548,7 +602,13 @@ export interface Appearance {
   look?: Look;
 }
 
-export type MonsterKind = 'rat' | 'slime' | 'wolf' | 'spider' | 'bear' | 'troll' | 'wraith' | 'wyvern' | 'demon' | 'human';
+export const MONSTER_KINDS = [
+  'rat', 'slime', 'wolf', 'dog', 'worg', 'hellhound', 'cat', 'boar', 'bear', 'owlbear', 'spider', 'broodmother', 'crab',
+  'harpy', 'griffon', 'manticore', 'basilisk', 'wyvern', 'dragon', 'hydra', 'werewolf', 'troll', 'ogre', 'giant',
+  'minotaur', 'golem', 'gargoyle', 'imp', 'demon', 'wraith', 'banshee', 'lich', 'human',
+] as const;
+/** How a monster is drawn (src/art/unitArt.js monsterSvg); 'human' types are drawn as people. */
+export type MonsterKind = (typeof MONSTER_KINDS)[number];
 
 /**
  * How an enemy type fights (see ai.ts):
@@ -560,51 +620,43 @@ export type MonsterKind = 'rat' | 'slime' | 'wolf' | 'spider' | 'bear' | 'troll'
 export type EnemyAi = 'beast' | 'tribal' | 'human' | 'evil';
 export const ENEMY_AIS: readonly EnemyAi[] = ['beast', 'tribal', 'human', 'evil'];
 
-/** An enemy type from enemies.json. */
+/** An enemy type from enemies.json: fixed stats, no levels and no growth. */
 export interface EnemyDef {
   id: string;
   name: string;
-  /** Lowest and highest level this type ever appears at. */
-  levels: [number, number];
-  /** Share of the encounter budget one unit uses. */
-  threat: number;
+  /** Its kind of creature (enemies.json categories): wildlife, monster, tribe, undead, fiend, construct or human. */
+  category: string;
+  /**
+   * The level of adventurer who is its even match one on one (humans: the level they're written as): shown on it, and
+   * a prisoner's level.
+   */
+  level: number;
+  /** Design (tools/balance/bestiary.sim.ts): how many of the unit type (enemies.json unit) it's worth in a fight. */
+  worth?: number;
+  /** Design: the shape of its stats, before they're scaled to its worth. */
+  shape?: Partial<Stats>;
+  /** Humans: the adventurer it's written as (talent C): its stats are that adventurer's, its loadout its gear and skills. */
+  adventurer?: { build: string; weapon: string; armor: string | null; quality: QualityId };
+  /** A word on its size or kind ("40 kg", "a trained soldier for hire"). */
+  size?: string;
   /**
    * How much its value counts in the strength model (src/game/power.ts), for what its stats don't show (skills,
-   * speed, how it fights). Fitted by the balance simulations (tools/balance). 1 = its stats alone.
+   * speed, how it fights): measured in battle, times powerEstimate. 1 = its stats alone.
    */
   power: number;
-  /**
-   * Its usual group on a quest, in threat points (4 = 8 rats or 3 bandits). A quest's group is 75% to 133% of it,
-   * whatever its skulls (see board.ts makeQuest).
-   */
-  group: number;
-  /**
-   * Its usual group grows by this a level above its lowest (1.1 = 10% more enemies a level; see usualGroup), so it
-   * keeps up through numbers rather than stats. Missing = 1.
-   */
-  groupGrowth: number;
+  /** The part of power that is an estimate, for abilities not built yet (missing = 1). */
+  powerEstimate?: number;
   /** How it fights. */
   ai: EnemyAi;
-  /** Name of quests where this type is the main foe ("Wolf Pack"). */
-  questTitle: string;
   /** Monsters: public/art/monsters/<type id>.svg, drawn as `kind` in `color` (tools/generate-art.mjs).
    *  Humans: body models to pick from (default: the adventurer models). */
   art: { kind: MonsterKind; color?: string; models?: UnitModel[] };
-  /** Stats at the lowest level. */
   stats: Stats;
-  growthPerLevel: Partial<Stats>;
-  /**
-   * Compound growth: the stat is multiplied by this for every level above the lowest (1.1 = +10% a level), after
-   * growthPerLevel is added. Attack grows this way (balance tuning, tools/balance), to keep up with an adventurer's
-   * Health stretched by a Defense that grows every level. Missing = 1.
-   */
-  growthFactor: Partial<Stats>;
-  /** First skill = basic attack (for human types with a weapon, the weapon's basic attack comes first). */
+  /** First skill = basic attack (for types with a weapon, the weapon's basic attack comes first). */
   skills: string[];
-  skillsByLevel: Record<number, string[]>;
   /** Humanoid types: the gear they can turn up with (one is picked per enemy). Empty = fights with its body. */
   loadouts: EnemyLoadout[];
-  /** Quality of their gear: 'crude' (with a commonPerLevel chance of Common) or an enemy-only tier (Goblin-Made). */
+  /** Quality of their gear (for show and what they drop; enemies' stats are their type's alone). */
   gearQuality: QualityId;
   /** 'basic' = only the weapon's basic attack; 'all' = every weapon skill. */
   weaponSkillUse: 'basic' | 'all';
@@ -615,6 +667,27 @@ export interface EnemyDef {
    * pay only as prisoners). "{weapon}" in a name is its weapon's name.
    */
   drops?: { material?: string; trophy?: string; crystal?: string };
+  /** Its abilities as designed: built ones name a skill; the rest are skills to make or mechanics the engine needs. */
+  abilities: EnemyAbility[];
+}
+
+/** One of an enemy type's abilities as designed (enemies.json abilities). */
+export interface EnemyAbility {
+  name: string;
+  does: string;
+  /** A skills.json id it fights with. */
+  skill?: string;
+  /** A skill still to make, on existing mechanics. */
+  new?: boolean;
+  /** Something the engine doesn't do yet. */
+  mechanic?: string;
+}
+
+/** An encounter group (enemies.json groups): its members, each from its smallest to its largest count. */
+export interface EnemyGroup {
+  id: string;
+  name: string;
+  members: { type: string; min: number; max: number }[];
 }
 
 /** One way a humanoid enemy type can be equipped. */
@@ -815,7 +888,7 @@ export interface Quest {
   type: QuestType;
   title: string;
   rank: Rank;
-  /** Enemy strength (the battle stage: enemy types and levels). */
+  /** The party level its enemies are a typical quest for (for sorting and show). */
   stage: number;
   reward: number;
   renown: number;
@@ -828,10 +901,14 @@ export interface Quest {
   description: string;
   /** A promotion quest: completing it raises the party to the quest's rank. */
   promotion?: boolean;
-  /** Enemy types it sends against the party (enemies.json ids, main foe first). Missing = picked when the battle starts. */
+  /** Enemy types it sends against the party (enemies.json ids, its group's leader first): the types in `mix`. */
   foes?: string[];
-  /** Size of the enemy group in threat points (enemies.json threat per unit), rolled from its rank's count range. */
+  /** How many enemies it sends (the sum of `mix`). */
   count: number;
+  /** Its encounter group (enemies.json groups id). */
+  group: string;
+  /** The enemies it sends: how many of each type (the group's mix, scaled for its quest type). */
+  mix: Record<string, number>;
   /** Collect Resources: the resource it asks for (questTypes.collect.resources in guild.json). */
   resource?: string;
   /** Bounty Hunt: the wanted foe's name (one of its enemies, the main foe's type, made tougher in battle). */
@@ -886,6 +963,12 @@ export interface Progress {
  * The party out on the regional map (src/data/region.ts): at a node, or partway along the road (or sea lane) from it to
  * a neighbouring node.
  */
+/** What the party carries on the road (guild.json travel: a bulk limit, each item's bulk). */
+export interface TravelPack {
+  /** Supplies: one feeds a member for a night camped on the road. */
+  supplies: number;
+}
+
 export interface Travel {
   /** The node the party is at, or the one it is coming from. */
   at: string;
@@ -897,6 +980,24 @@ export interface Travel {
   members: string[];
   /** The quest's battle has been fought (won or lost): the party is heading home. */
   fought?: boolean;
+  /** Hours travelled on roads and paths since the last roll for an encounter (see encounters.ts). */
+  encounterHours?: { road: number; path: number };
+  /** A group the party has met and not yet fought or passed by. */
+  encounter?: TravelEncounter;
+}
+
+/** An enemy group met on the regional map (src/game/encounters.ts). */
+export interface TravelEncounter {
+  /** The quest site whose groups it came from (the nearest). */
+  site: string;
+  group: string;
+  mix: Record<string, number>;
+  /** It came looking for a fight (the party's expected score against it was below travel.encounters.engageBelow). */
+  hostile: boolean;
+  /** Met on a path into the wild (else on a road). */
+  path?: boolean;
+  /** It came looking for a fight and the party failed to get away: the only way on is to fight it, ambushed. */
+  caught?: boolean;
 }
 
 export type GameSpeed = 'normal' | 'slow' | 'verySlow';
@@ -970,6 +1071,8 @@ export interface GameState {
   hour?: number;
   /** The party out on the regional map (missing = in the city). */
   travel?: Travel;
+  /** The travel pack: what the party carries on the road (missing = empty). See src/game/supplies.ts. */
+  pack?: TravelPack;
   /** A custom recruit the guild is looking for (scouting.ts): who, the renown paid, and the day they're found. */
   scouting?: Scouting;
   /** Showmatches against rival parties (showmatch.ts): the day of the last one with each rival (by id), and the record. */

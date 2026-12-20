@@ -1,7 +1,11 @@
 // Model predictions recorded next to each simulated cell, so a report compares the strength model with the battles.
-import { groupDefense, groupValue, partyFighters, referenceParty, referenceSize, powerRatio, questFighters, questParLevel, strengthAt, tempo, winChance } from '../../src/game/power';
+import { fighterValue, groupDefense, partyFighters, referenceParty, referenceSize, powerRatio, questFighters, questLevel, strengthAt, winChance } from '../../src/game/power';
 import { dangerRating } from '../../src/game/board';
 import type { Cell } from './jobs';
+import type { Fighter } from '../../src/game/power';
+
+/** A group's value against a side with `oppDefense`: the sum of its fighters' values (for the fits of laws of numbers). */
+const groupValue = (g: Fighter[], oppDefense: number) => g.reduce((s, f) => s + fighterValue(f, oppDefense) * (f.weight ?? 1), 0);
 import { buildParty } from './sim';
 
 export function cellMeta(c: Cell): Record<string, number> {
@@ -21,5 +25,5 @@ export function cellMeta(c: Cell): Record<string, number> {
     vQr: groupValue(part(quest, true), groupDefense(party)), vQm: groupValue(part(quest, false), groupDefense(party)),
     nQr: n(part(quest, true)), nQm: n(part(quest, false)),
   };
-  return { ...raw, ...parts, skulls: dangerRating(c.quest), ratio, predicted: winChance(ratio), pS: strengthAt(party), par: questParLevel(c.quest), tempo: tempo(party, quest) };
+  return { ...raw, ...parts, skulls: dangerRating(c.quest), ratio, predicted: winChance(ratio), pS: strengthAt(party), par: questLevel(c.quest) };
 }

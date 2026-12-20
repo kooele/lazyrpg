@@ -13,6 +13,8 @@ export interface EndDayOptions {
   run: () => string[];
   /** Redraws the scene once the day has ended, before the summary goes up over it. */
   refresh: () => void;
+  /** Out on the road at a settlement: the travellers spend the night at its inn instead of camping. */
+  inn?: boolean;
 }
 
 /**
@@ -22,14 +24,19 @@ export interface EndDayOptions {
  */
 export function endDayFlow(scene: Phaser.Scene, opts: EndDayOptions): void {
   const state = requireState();
-  const f = forecastNight(state);
+  const f = forecastNight(state, { inn: opts.inn });
   const onRoad = !!state.travel;
   const short = f.shortfall > 0;
   const layer = scene.add.container(0, 0).setDepth(1000);
   layer.add(scene.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
   const W = 560;
   const X = WIDTH / 2 - W / 2;
-  const lines = [`Tonight: ${f.upkeep} gold (lodging ${f.lodging} + food ${f.food}).${onRoad ? ' Those on the road camp for free.' : ''}`];
+  const lines = [`Tonight: ${f.upkeep} gold (lodging ${f.lodging} + food ${f.food}${f.inn ? ` + the inn ${f.inn}` : ''}).`];
+  if (onRoad && !opts.inn) {
+    lines.push(f.supplies.hungry
+      ? `Those on the road camp and eat ${f.supplies.eaten} supplies; ${f.supplies.hungry} go hungry (Morale -${GUILD.travel.hungryMorale} more).`
+      : `Those on the road camp and eat ${f.supplies.eaten} supplies.`);
+  }
   if (f.payday && f.wages + f.taxes) lines.push(`Tomorrow is payday: wages ${f.wages}${f.taxes ? ` + slave tax ${f.taxes}` : ''} gold${f.sponsor ? `, after your sponsor's ${f.sponsor}` : ''}.`);
   else if (f.payday && f.sponsor) lines.push(`Tomorrow is payday: your sponsor pays ${f.sponsor} gold.`);
   for (const l of f.lapses) lines.push(`${l.name}'s contract lapses tonight${l.owed ? `: final wages ${l.owed} gold` : ''}.`);

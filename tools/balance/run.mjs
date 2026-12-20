@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Balance simulations: AI-played parties against quests, headless, split over worker processes.
 //
-//   npm run balance -- --name baseline --seeds 100 --level 4,8,12 --stageOffset -2,0,2 --count 3,4.5,6
+//   npm run balance -- --name baseline --seeds 100 --level 4,8,12 --foes bandit --count 3,4,6
 //
 // Every list flag is a comma list; the job is their cross product (see jobs.ts). Flags: name, seeds, seedStart,
-// workers, level, talent (F-S), quality (crude, common, fine, masterwork), size, builds (guardian, caster, archer,
-// cleric, bruiser), stage or stageOffset (quest enemy level, absolute or relative to the party), count (threat
-// points), foes (enemy types). Writes tools/balance/out/<name>.json (every run, plus a summary per cell) and
+// workers, level, talent (F-S), quality (crude, common, fine, masterwork, expected), size, builds (guardian, caster,
+// archer, cleric, bruiser), foes (enemy types) and count (how many of each), or a plan (see jobs.ts) with its
+// skulls, levelOffset, ratio and qtype. Writes tools/balance/out/<name>.json (every run, plus a summary per cell) and
 // prints the summary table.
 import { spawn } from 'node:child_process';
 import { cpus } from 'node:os';
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
-const NUMERIC = new Set(['seeds', 'seedStart', 'workers', 'level', 'size', 'stage', 'stageOffset', 'count', 'ratio']);
+const NUMERIC = new Set(['seeds', 'seedStart', 'workers', 'level', 'size', 'skulls', 'levelOffset', 'count', 'ratio']);
 const SCALAR = new Set(['name', 'seeds', 'seedStart', 'workers', 'plan']);
 
 const args = { name: 'run', seeds: 50 };

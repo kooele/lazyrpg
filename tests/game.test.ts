@@ -3,21 +3,21 @@ import skillsJson from '../src/data/skills.json';
 import equipmentJson from '../src/data/equipment.json';
 import { ARMORS, BASIC_SKILLS, PASSIVE_SKILLS, SKILLS, SKILL_TREES, STATUSES, TREE_SKILLS, WEAPONS, hasTag, maxBodyRank, modeWithTag, parseContent, prerequisites, resolveWeaponSkill, skillEffect, skillPointsForLevel, skillStatText, skillStats, xpToNext } from '../src/data/content';
 import enemiesJson from '../src/data/enemies.json';
-import { ENEMIES, parseEnemies } from '../src/data/enemies';
+import { ENCOUNTER, ENEMIES, ENEMY_GROUPS, parseEnemies } from '../src/data/enemies';
 import { classic } from './classic';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
 import { DEFEND_LEASH, RAID_ENGAGE, WANDER_PACE, bestAction, defenderLeashed, inContact, raidsOn, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
-import { Battle, bundleTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, enemyTypesForStage, generateEnemies, makeEnemy, pickFoes, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
-import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyLevelStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
+import { Battle, bundleTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, generateMix, makeEnemy, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
+import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
 import { BARRICADE_COVER, BUILDING_SPACE, OPPOSITE, SIDES, depthOf, dist, generateHideoutMap, generateMap, generateVillageMap, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Side, type Terrain } from '../src/game/grid';
 import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game/save';
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
-import { newDemo, resolveDemoBattle } from '../src/game/demo';
+import { demoMix, newDemo, resolveDemoBattle } from '../src/game/demo';
 import { OBJECTIVES, fightsAtRange, hideoutPosts, raidSides } from '../src/game/objective';
 import { GUILD } from '../src/data/guild';
 import { makeQuest, questDifficulty, rankForStage, usualQuest } from '../src/game/board';
@@ -709,7 +709,7 @@ describe('skills', () => {
     };
 
     // Monster Pounce (a Leap) from outside the arc (7,3): shot as it flies through, still lands next to its prey and strikes.
-    const pounce = watched(makeEnemy('wolf', 1, makeRng(3)), 'pounce');
+    const pounce = watched(makeEnemy('grey_wolf', 1, makeRng(3)), 'pounce');
     expect(pounce.shot).toBeGreaterThan(0);
     expect(pounce.archer.overwatch).toBeNull(); // the watch is spent
     expect(pounce.u).toMatchObject({ x: 4, y: 3 });
@@ -800,7 +800,7 @@ describe('skills', () => {
 
 describe('engagement', () => {
   it('an engaged beast attacks its opponent even when another foe is closer', () => {
-    const bear = makeEnemy('bear', 9, makeRng(1));
+    const bear = makeEnemy('brown_bear', 9, makeRng(1));
     const { battle, units: [b, opp, near] } = setup(openMap(), [
       { c: bear, team: 'enemy', at: { x: 4, y: 3 } },
       { c: tank('Opp'), team: 'player', at: { x: 5, y: 4 } }, // diagonal: 1.41 away
@@ -1019,7 +1019,9 @@ describe('vision (fog of war)', () => {
   it('vision: disabled = see everything; enabled (the default) = vision range + line of sight', () => {
     expect(STAT_CONFIG.vision.enabled).toBe(true);
     expect(STAT_CONFIG.base.vision).toBe(6);
-    for (const e of Object.values(ENEMIES)) expect(e.stats.vision, e.id).toBe(6);
+    // Each type sees as its kind would: a slime 4 tiles, people 6, wolves 7, dragons up to 10.
+    for (const e of Object.values(ENEMIES)) expect(e.stats.vision >= 4 && e.stats.vision <= 10, e.id).toBe(true);
+    expect([ENEMIES.green_slime.stats.vision, ENEMIES.bandit.stats.vision, ENEMIES.grey_wolf.stats.vision, ENEMIES.ancient_dragon.stats.vision]).toEqual([4, 6, 7, 10]);
     const map = openMap(12, 3);
     map.tiles[1][6] = 'rock';
     const a = makeUnit(hero(), 'player', { x: 0, y: 1 });
@@ -1076,75 +1078,49 @@ function randomParty(size: number, level: number, rng: () => number): Character[
 }
 
 describe('enemies', () => {
-  it('each stage uses the enemy types whose level range contains it', () => {
-    const at = (stage: number) => enemyTypesForStage(stage).map((t) => `${t.type}:${t.level}`).sort();
-    const want = (stage: number) => Object.values(ENEMIES).filter((d) => d.levels[0] <= stage && stage <= d.levels[1]).map((d) => `${d.id}:${stage}`).sort();
-    for (const stage of [1, 2, 3, 4, 12, 20]) expect(at(stage)).toEqual(want(stage));
-    // At least three types at every level of the game from 2 (variety); level 1 is rats only.
-    expect(at(1)).toEqual(['rat:1']);
-    for (let stage = 2; stage <= 25; stage++) expect(at(stage).length).toBeGreaterThanOrEqual(3);
-    expect(at(20)).toEqual(['banshee:20', 'death_knight:20', 'demon:20', 'wyvern:20']);
-    expect(at(30)).toEqual(['banshee:25', 'death_knight:25', 'fire_drake:25', 'pit_fiend:25']); // past the last range: the toughest types, capped level
+  it('enemy types have fixed stats and skills from enemies.json, whatever level they are made at', () => {
+    const r = ENEMIES.giant_rat;
+    for (const level of [1, 5, 20]) expect(deriveStats(makeEnemy('giant_rat', level, makeRng(1)))).toMatchObject({ health: r.stats.health, pAtk: r.stats.pAtk, movement: r.stats.movement });
+    expect(enemyStats('giant_rat')).toEqual(r.stats);
+    expect(allSkills(makeEnemy('giant_rat', 1, makeRng(1)))).toEqual(['gnaw', 'filth_fever']);
+    expect(allSkills(makeEnemy('green_slime', 1, makeRng(1)))).toEqual(['slam', 'sticky_spit', 'split']);
+    // Gear is for show and loot: a human foe's stats are its type's alone.
+    for (let seed = 0; seed < 5; seed++) expect(deriveStats(makeEnemy('bandit', 3, makeRng(seed)))).toMatchObject({ health: ENEMIES.bandit.stats.health, defense: ENEMIES.bandit.stats.defense });
   });
 
-  it('every level from 2 to 25 has at least 3 types; every category shows up in every quest rank (humans only to 11)', () => {
-    expect(enemyTypesForStage(1).length).toBeGreaterThan(0);
-    for (let level = 2; level <= 25; level++) expect({ level, n: enemyTypesForStage(level).length >= 3 }).toEqual({ level, n: true });
-    const ranks: [number, number][] = [[3, 7], [6, 10], [11, 15], [16, 20]];
-    for (const [lo, hi] of ranks) {
-      const ais = new Set<string>();
-      for (let l = lo; l <= hi; l++) for (const t of enemyTypesForStage(l)) ais.add(ENEMIES[t.type].ai);
-      // Bandits (3-11) are the only humans: high-level prisoners, and so slaves, are rare.
-      expect([...ais].sort()).toEqual(lo <= 11 ? ['beast', 'evil', 'human', 'tribal'] : ['beast', 'evil', 'tribal']);
-    }
-    const humans = Object.values(ENEMIES).filter((e) => e.ai === 'human');
-    expect(humans.map((e) => [e.id, e.levels])).toEqual([['bandit', [3, 11]]]);
-  });
-
-  it('an encounter has one main foe, joined only by types that fight the same way', () => {
-    for (let seed = 0; seed < 40; seed++) {
-      const foes = pickFoes(10, makeRng(seed));
-      const ai = ENEMIES[foes[0]].ai;
-      expect(foes.every((f) => ENEMIES[f].ai === ai)).toBe(true);
-      const enemies = generateEnemies(10, makeRng(seed), 4, foes);
-      expect(enemies.every((e) => foes.includes(e.enemyType!))).toBe(true);
+  it('every type has 1 to 4 abilities that a player can read', () => {
+    for (const e of Object.values(ENEMIES)) {
+      expect(e.abilities.length, e.id).toBeGreaterThanOrEqual(1);
+      expect(e.abilities.length, e.id).toBeLessThanOrEqual(4);
+      for (const x of e.abilities) expect(x.name && x.does, e.id).toBeTruthy();
     }
   });
 
-  it('enemy stats and skills come from enemies.json, growing within the level range', () => {
-    const rat1 = makeEnemy('rat', 1, makeRng(1));
-    const rat2 = makeEnemy('rat', 2, makeRng(1));
-    const r = ENEMIES.rat;
-    const at = (k: 'health' | 'pAtk', steps: number) => Math.round((r.stats[k] + (r.growthPerLevel[k] ?? 0) * steps) * (r.growthFactor[k] ?? 1) ** steps);
-    expect(deriveStats(rat1)).toMatchObject({ health: r.stats.health, pAtk: r.stats.pAtk, movement: r.stats.movement });
-    expect(deriveStats(rat2)).toMatchObject({ health: at('health', 1), pAtk: at('pAtk', 1) });
-    expect(allSkills(rat1)).toEqual(['gnaw']);
-    expect(allSkills(makeEnemy('slime', 2, makeRng(1)))).toEqual(['slam']);
-    expect(allSkills(makeEnemy('slime', 3, makeRng(1)))).toEqual(['slam', 'sticky_spit']);
-  });
-
-  it('enemy stats rise steadily: Health, Defense and attack never fall from one level to the next', () => {
-    for (const [id, def] of Object.entries(ENEMIES)) {
-      for (let L = def.levels[0]; L < def.levels[1]; L++) {
-        const a = enemyLevelStats(id, L);
-        const b = enemyLevelStats(id, L + 1);
-        for (const k of ['health', 'defense', 'resist', 'pAtk', 'mAtk'] as const) expect(b[k], `${id} ${k} at ${L + 1}`).toBeGreaterThanOrEqual(a[k]);
-        // Health grows like an adventurer's: in proportion to 500 + 50 a level.
-        expect(b.health / a.health).toBeLessThan(1.11);
-      }
+  it("a quest's enemies are its group's mix: each type as many times as it sends, the leader first, capped", () => {
+    const foes = generateMix({ bandit_chief: 1, bandit: 3, poacher: 2 }, makeRng(1));
+    expect(foes.map((c) => c.enemyType)).toEqual(['bandit_chief', 'bandit', 'bandit', 'bandit', 'poacher', 'poacher']);
+    expect(foes.every((c) => c.level === ENEMIES[c.enemyType!].level)).toBe(true);
+    // No crowd of more than 20.
+    expect(ENCOUNTER.maxEnemies).toBe(20);
+    expect(generateMix({ giant_rat: 30 }, makeRng(1))).toHaveLength(ENCOUNTER.maxEnemies);
+    expect(generateMix({ goblin: 6 }, makeRng(1), 4)).toHaveLength(4);
+    // Every group fits the cap, and every type of a group is a type.
+    for (const g of Object.values(ENEMY_GROUPS)) {
+      expect(g.members.reduce((a, m) => a + m.max, 0), g.id).toBeLessThanOrEqual(ENCOUNTER.maxEnemies);
+      for (const m of g.members) expect(ENEMIES[m.type], `${g.id}: ${m.type}`).toBeDefined();
     }
   });
 
-  it('bandits use their own body models; monsters have monster art', () => {
-    for (let i = 0; i < 20; i++) expect(['b1', 'b2', 'b3', 'b4']).toContain(makeEnemy('bandit', 4, makeRng(i)).appearance.model);
-    expect(parseEnemies(enemiesJson).enemies.wolf.art).toMatchObject({ kind: 'wolf' });
+  it('human foes use their own body models; monsters have monster art', () => {
+    for (let i = 0; i < 20; i++) expect(['b1', 'b2', 'b3', 'b4']).toContain(makeEnemy('bandit', 3, makeRng(i)).appearance.model);
+    expect(parseEnemies(enemiesJson).enemies.grey_wolf.art).toMatchObject({ kind: 'wolf' });
     const bad = clone(enemiesJson);
     bad.enemies.bandit.art.models = ['zz'];
     expect(() => parseEnemies(bad)).toThrow(/enemies\.bandit\.art\.models\[0\]/);
   });
 
   it('Slime: Slam engages; Sticky Spit slows and cuts Defense by 25%', () => {
-    const slime = makeUnit(makeEnemy('slime', 3, makeRng(1)), 'enemy', { x: 5, y: 3 });
+    const slime = makeUnit(makeEnemy('green_slime', 1, makeRng(1)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero('spear'), 'player', { x: 3, y: 3 });
     const b = makeUnit(hero('spear'), 'player', { x: 4, y: 4 });
     b.stats.health = b.hp = 99999; // survives the Slam, so it stays engaged
@@ -1163,62 +1139,67 @@ describe('enemies', () => {
     battle.endPhase();
     battle.perform(slime, 'slam', { x: 4, y: 4 });
     expect(slime.engagedWith).toBe(b.uid);
-    expect(allSkills(makeEnemy('wolf', 4, makeRng(1)))).toEqual(['bite', 'pounce', 'howl']);
+    expect(allSkills(makeEnemy('grey_wolf', 2, makeRng(1)))).toEqual(['bite', 'hamstring_bite', 'pounce', 'howl']);
   });
 
-  it('bandits carry a weapon: its skills come first and it names them', () => {
-    for (let seed = 0; seed < 20; seed++) {
-      const b = makeEnemy('bandit', 5, makeRng(seed));
+  it("human foes fight with their own skills: their weapon's basic attack, then skills no adventurer has", () => {
+    const names = new Set<string>();
+    for (let seed = 0; seed < 30; seed++) {
+      const b = makeEnemy('bandit', 3, makeRng(seed));
       const w = WEAPONS[weaponType(b)];
       expect(w && !w.builtIn).toBe(true);
-      expect(b.weapon?.quality).toMatch(/^(crude|common|fine|masterwork)$/);
+      expect(b.weapon?.quality).toBe(ENEMIES.bandit.gearQuality);
+      // Only the weapon's basic attack (and free toggles: Switch Mode, the Hand Bow) from the weapon.
       expect(allSkills(b)[0]).toBe(w.skills[0]);
-      expect(allSkills(b)).toContain('throw_knife'); // unlocked at level 5
+      expect(allSkills(b)).toContain('throw_knife');
       expect(b.name).toMatch(/^Bandit /);
-      // Only the weapon's basic attack: no Slash and Smash, Circle Swing, Intercept, Overwatch...
-      const others = w.skills.slice(1);
-      for (const s of others) if (!b.skillIds.includes(s) && s !== 'switch_mode') expect(allSkills(b)).not.toContain(s);
-      // Thugs Shove.
+      names.add(b.name);
       if (w.id === 'sword_shield') expect(allSkills(b)).toContain('shove');
+      if (w.id === 'staff') expect(allSkills(b)).toContain('hex');
     }
+    expect(names.size).toBeGreaterThanOrEqual(4); // thugs, lancers, archers, hexers, cutthroats
+    // Enemy skills cost an enemy no Mana: a Hedge Witch's Witchfire is always ready.
+    const witch = makeUnit(makeEnemy('hedge_witch', 6, makeRng(1)), 'enemy', { x: 6, y: 3 });
+    const a = makeUnit(hero(), 'player', { x: 2, y: 3 });
+    const battle = new Battle(openMap(), [a, witch], makeRng(1));
+    battle.endPhase();
+    expect(battle.isUsable(witch, 'witchfire')).toBe(true);
+    expect(allSkills(witch.character)).not.toContain('fireball');
   });
 
-  it("enemies never use an adventurer's skill, only their weapon's own attacks and free toggles (no mana, no ranks)", () => {
+  it("no enemy uses an adventurer's skill: skill-tree skills, passives and mana-costing weapon skills are the adventurers' alone", () => {
     const adventurers = new Set([...SKILL_TREES.flatMap((t) => t.skills), ...BASIC_SKILLS, ...PASSIVE_SKILLS]);
     for (const w of Object.values(WEAPONS)) for (const id of w.skills) if (SKILLS[id].mana || SKILLS[id].higherRanks) adventurers.add(id);
     for (const e of Object.values(ENEMIES)) {
-      const loadouts = e.loadouts.length ? e.loadouts : [{ weapon: '', skills: [] as string[] }];
-      for (const l of loadouts) {
-        const weaponSkills = WEAPONS[l.weapon]?.skills ?? [];
-        const fromWeapon = e.weaponSkillUse === 'basic' ? weaponSkills.filter((id, i) => i === 0 || SKILLS[id].switchMode) : weaponSkills;
-        const used = [...fromWeapon, ...e.skills, ...l.skills, ...Object.values(e.skillsByLevel).flat()];
-        for (const id of used) expect(adventurers.has(id), `${e.id}: ${id}`).toBe(false);
+      expect(e.weaponSkillUse === 'basic' || !e.loadouts.length, e.id).toBe(true);
+      for (let seed = 0; seed < 6; seed++) {
+        for (const id of allSkills(makeEnemy(e.id, e.level, makeRng(seed)))) {
+          expect(adventurers.has(id), `${e.id}: ${id}`).toBe(false);
+          expect(SKILLS[id].mana ?? 0, `${e.id}: ${id}`).toBe(0);
+        }
       }
     }
   });
 
-  it('weak types come in bigger packs (threat budget)', () => {
-    const rats = generateEnemies(1, makeRng(3), 4, ['rat']);
-    expect(rats).toHaveLength(8); // 0.5 threat each, budget 4
-    expect(rats.every((e) => e.enemyType === 'rat' && e.level === 1)).toBe(true);
-    const wolves = generateEnemies(4, makeRng(3), 4, ['wolf']);
-    expect(wolves).toHaveLength(4);
-    expect(generateEnemies(3, makeRng(3), 4, ['goblin'])).toHaveLength(7); // 0.6 threat each
+  it("monsters and tribes fight with the skills their abilities name (a stand-in basic attack where theirs isn't built), never a skill-tree skill", () => {
+    const tree = new Set([...SKILL_TREES.flatMap((t) => t.skills), ...BASIC_SKILLS]);
+    for (const w of Object.values(WEAPONS)) for (const id of w.skills) if (SKILLS[id].mana || SKILLS[id].higherRanks) tree.add(id);
+    for (const e of Object.values(ENEMIES)) {
+      if (e.adventurer) continue;
+      const named = new Set(e.abilities.map((x) => x.skill).filter(Boolean));
+      e.skills.forEach((id, i) => {
+        expect(tree.has(id), `${e.id}: ${id}`).toBe(false);
+        expect(named.has(id) || (i === 0 && ['maul', 'spectral_touch'].includes(id)), `${e.id}: ${id}`).toBe(true);
+      });
+      for (const l of e.loadouts) for (const id of l.skills) expect(tree.has(id) && !named.has(id), `${e.id}: ${id}`).toBe(false);
+      if (e.loadouts.length) expect(e.weaponSkillUse, e.id).toBe('basic');
+    }
   });
 
-  it("the encounter comes from the quest's difficulty, not the party: an easy bandit quest still brings a gang", () => {
-    // A party-sized budget used to mean a single bandit for a solo adventurer. Now the quest's group size decides.
-    const small = makeQuest('D', 1, makeRng(1));
-    const bandits = generateEnemies(5, makeRng(3), small.count, ['bandit']);
-    expect(bandits.length).toBe(Math.ceil(small.count / ENEMIES.bandit.threat - 1e-9));
-    expect(bandits.length).toBeGreaterThanOrEqual(1);
-    // Rats (0.5 threat each) come twice as many for the same group size.
-    expect(generateEnemies(1, makeRng(3), 3, ['rat'])).toHaveLength(6);
-    // Harder ranks bring more dangerous groups (more skulls).
+  it('harder ranks bring more dangerous groups; Quick Battle stages use the rank they fall in', () => {
     expect(questDifficulty(usualQuest('A'))).toBeGreaterThan(questDifficulty(usualQuest('B')));
     expect(questDifficulty(usualQuest('B'))).toBeGreaterThan(questDifficulty(usualQuest('C')));
     expect(questDifficulty(usualQuest('C'))).toBeGreaterThan(questDifficulty(usualQuest('D')));
-    // Quick Battle stages use the rank they fall in.
     expect(rankForStage(1)).toBe('D');
     expect(rankForStage(5)).toBe('D');
     expect(rankForStage(6)).toBe('C');
@@ -1228,8 +1209,8 @@ describe('enemies', () => {
 
   it('enemies.json is validated with precise errors', () => {
     const bad = JSON.parse(JSON.stringify(enemiesJson));
-    bad.enemies.rat.skills = ['laser_eyes'];
-    expect(() => parseEnemies(bad)).toThrow(/enemies.rat.skills\[0\].*laser_eyes/);
+    bad.enemies.giant_rat.skills = ['laser_eyes'];
+    expect(() => parseEnemies(bad)).toThrow(/enemies.giant_rat.skills\[0\].*laser_eyes/);
   });
 
   it("humanoid enemies' own skills work in battle: Ride Down, Shove, Death Mark, Grim Harvest, Shield Wall", () => {
@@ -1263,11 +1244,12 @@ describe('enemies', () => {
     // Grim Harvest: hits harder the more Health the target has lost.
     const harvest = (hp: number) => {
       const h = fight(['grim_harvest'], { x: 4, y: 3 }, { x: 5, y: 3 });
+      h.a.stats.health = 20000;
       h.a.hp = hp;
       h.battle.perform(h.k, 'grim_harvest', { x: 4, y: 3 });
       return hp - h.a.hp;
     };
-    expect(harvest(300)).toBeGreaterThan(harvest(750));
+    expect(harvest(5000)).toBeGreaterThan(harvest(20000));
 
     // Shield Wall: the knight and the allies around it are Braced (+30% Defense).
     const wall = fight(['shield_wall'], { x: 1, y: 1 }, { x: 5, y: 3 }, [{ c: knight([]), team: 'enemy', at: { x: 6, y: 3 } }, { c: knight([]), team: 'enemy', at: { x: 8, y: 3 } }]);
@@ -1279,7 +1261,7 @@ describe('enemies', () => {
   });
 
   it('monsters fight with their own basic attack and use their skills in battle', () => {
-    const wolf = makeUnit(makeEnemy('wolf', 4, makeRng(1)), 'enemy', { x: 5, y: 3 });
+    const wolf = makeUnit(makeEnemy('grey_wolf', 2, makeRng(1)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 1, y: 3 });
     const battle = new Battle(openMap(), [a, wolf], makeRng(1));
     expect(battle.basicAttack(wolf).id).toBe('bite');
@@ -1417,7 +1399,7 @@ describe('progression and enemy behaviour', () => {
 
   it('only humans surrender; beasts and evil never do', () => {
     const map = openMap(30, 21);
-    for (const type of ['wolf', 'skeleton', 'goblin']) {
+    for (const type of ['grey_wolf', 'skeleton', 'goblin']) {
       const foe = makeUnit(makeEnemy(type, 6, makeRng(5)), 'enemy', { x: 15, y: 10 });
       const knights = [9, 10, 11].map((y) => makeUnit(hero('sword_shield', ['charge'], `K${y}`), 'player', { x: 12, y }));
       const battle = new Battle(map, [foe, ...knights], makeRng(1));
@@ -1428,7 +1410,7 @@ describe('progression and enemy behaviour', () => {
   });
 
   it('beast: goes for the nearest target, even when a weaker one is in reach', () => {
-    const wolf = makeUnit(makeEnemy('wolf', 3, makeRng(1)), 'enemy', { x: 5, y: 3 });
+    const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(1)), 'enemy', { x: 5, y: 3 });
     const near = makeUnit(hero('sword_shield', [], 'Near'), 'player', { x: 6, y: 3 });
     const weak = makeUnit(hero('staff', [], 'Weak'), 'player', { x: 4, y: 4 });
     const battle = new Battle(openMap(), [wolf, near, weak], makeRng(1));
@@ -1476,7 +1458,7 @@ describe('progression and enemy behaviour', () => {
       expect(choice(withCharge(type), false)).toBe('charge');
       expect(choice(withCharge(type), true)).not.toBe('charge');
     }
-    expect(choice(() => makeEnemy('wolf', 3, makeRng(1)), true)).toBe('pounce'); // beast
+    expect(choice(() => makeEnemy('grey_wolf', 3, makeRng(1)), true)).toBe('pounce'); // beast
     expect(choice(() => makeEnemy('demon', 8, makeRng(1)), true)).toBe(choice(() => makeEnemy('demon', 8, makeRng(1)), false)); // evil: the watch changes nothing
   });
 
@@ -1502,7 +1484,7 @@ describe('progression and enemy behaviour', () => {
       expect(r).toMatchObject({ shot: 0, risk: 0 });
       expect(r.advanced).toBeGreaterThan(0);
     }
-    expect(route(() => makeEnemy('wolf', 3, makeRng(1))).shot).toBe(1); // beast: straight through, shot
+    expect(route(() => makeEnemy('grey_wolf', 3, makeRng(1))).shot).toBe(1); // beast: straight through, shot
   });
 
   it("a group isn't pinned down by one overwatch: someone walks into it so the rest can follow (every tribal and human type)", () => {
@@ -1514,10 +1496,9 @@ describe('progression and enemy behaviour', () => {
         map.tiles[0][x] = 'rock';
         map.tiles[4][x] = 'rock';
       }
-      // Goblins have War Cry from their lowest level (3): its Frenzy makes even a lone one charge in.
       const { battle, units } = setup(map, [
         { c: hero('bow'), team: 'player', at: { x: 1, y: 2 } },
-        ...Array.from({ length: count }, (_, i) => ({ c: makeEnemy(type, 3, makeRng(i + 1)), team: 'enemy' as Team, at: { x: 12, y: 1 + i } })),
+        ...Array.from({ length: count }, (_, i) => ({ c: makeEnemy(type, ENEMIES[type].level, makeRng(i + 1)), team: 'enemy' as Team, at: { x: 12, y: 1 + i } })),
       ], { ...STAT_CONFIG, vision: { enabled: false } }); // they see the archer's watch
       const archer = units[0];
       const group = units.slice(1);
@@ -1537,17 +1518,17 @@ describe('progression and enemy behaviour', () => {
       }
       return fired;
     };
-    for (const type of ['goblin', 'orc', 'troll', 'bandit']) {
+    for (const type of ['goblin', 'orc', 'troll', 'orc_warchief', 'bandit']) {
       expect(ENEMIES[type].ai === 'tribal' || ENEMIES[type].ai === 'human').toBe(true);
       expect({ type, fired: run(type, 3) }).toEqual({ type, fired: true });
-      // Alone, it's fine to hold back (a goblin's War Cry sends even a lone one in).
-      expect({ type, fired: run(type, 1) }).toEqual({ type, fired: type === 'goblin' });
+      // Alone, it's fine to hold back.
+      expect({ type, fired: run(type, 1) }).toEqual({ type, fired: false });
     }
   });
 
   it('beast: runs once hurt (below 40%), a human of the same health doesn\'t', () => {
     const map = openMap(20, 13);
-    const wolf = makeUnit(makeEnemy('wolf', 3, makeRng(1)), 'enemy', { x: 10, y: 6 });
+    const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(1)), 'enemy', { x: 10, y: 6 });
     const hero1 = makeUnit(hero('sword_shield'), 'player', { x: 3, y: 6 });
     const battle = new Battle(map, [wolf, hero1], makeRng(1));
     battle.endPhase();
@@ -1562,7 +1543,7 @@ describe('progression and enemy behaviour', () => {
 
   it('a fleeing wolf doesn\'t Pounce back in when its run ends within reach', () => {
     const map = openMap(41, 41);
-    const wolf = makeUnit(makeEnemy('wolf', 3, makeRng(1)), 'enemy', { x: 20, y: 20 });
+    const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(1)), 'enemy', { x: 20, y: 20 });
     const h = makeUnit(hero('sword_shield'), 'player', { x: 17, y: 20 });
     const battle = new Battle(map, [wolf, h], makeRng(1));
     battle.endPhase();
@@ -1626,15 +1607,15 @@ describe('progression and enemy behaviour', () => {
     const plan = planTurn(battle, lead);
     expect(dist(plan.moveTo, rear)).toBeLessThanOrEqual(dist(lead, rear));
     // A lone beast just goes.
-    const wolf = makeUnit(makeEnemy('wolf', 4, makeRng(1)), 'enemy', { x: 20, y: 6 });
-    const wolf2 = makeUnit(makeEnemy('wolf', 4, makeRng(2)), 'enemy', { x: 27, y: 6 });
+    const wolf = makeUnit(makeEnemy('grey_wolf', 4, makeRng(1)), 'enemy', { x: 20, y: 6 });
+    const wolf2 = makeUnit(makeEnemy('grey_wolf', 4, makeRng(2)), 'enemy', { x: 27, y: 6 });
     const b2 = new Battle(map, [wolf, wolf2, makeUnit(hero('sword_shield'), 'player', { x: 2, y: 6 })], makeRng(1));
     b2.endPhase();
     expect(planTurn(b2, wolf).moveTo.x).toBeLessThan(20);
   });
 
   it('a badly hurt enemy that can reach the map edge flees the battle', () => {
-    const rat = makeUnit(makeEnemy('rat', 1, makeRng(2)), 'enemy', { x: 2, y: 3 });
+    const rat = makeUnit(makeEnemy('giant_rat', 1, makeRng(2)), 'enemy', { x: 2, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 5, y: 3 });
     const battle = new Battle(openMap(), [rat, a], makeRng(1));
     battle.endPhase();
@@ -1647,7 +1628,7 @@ describe('progression and enemy behaviour', () => {
 
   it('healthy weak enemies keep advancing even into a crowd', () => {
     const map = openMap(20, 7);
-    const rat = makeUnit(makeEnemy('rat', 1, makeRng(2)), 'enemy', { x: 17, y: 3 });
+    const rat = makeUnit(makeEnemy('giant_rat', 1, makeRng(2)), 'enemy', { x: 17, y: 3 });
     const heroes = [2, 3, 4].map((y) => makeUnit(hero('bow', [], `B${y}`), 'player', { x: 6, y }));
     const battle = new Battle(map, [rat, ...heroes], makeRng(1));
     battle.endPhase();
@@ -1656,8 +1637,8 @@ describe('progression and enemy behaviour', () => {
   });
 
   it('a badly hurt melee unit breaks out of an engagement to flee', () => {
-    const wolf = makeUnit(makeEnemy('wolf', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
-    const packMate = makeUnit(makeEnemy('wolf', 3, makeRng(3)), 'enemy', { x: 9, y: 6 });
+    const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
+    const packMate = makeUnit(makeEnemy('grey_wolf', 3, makeRng(3)), 'enemy', { x: 9, y: 6 });
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [a, wolf, packMate], makeRng(1));
     battle.perform(a, 'basic_attack', { x: 5, y: 3 });
@@ -1669,7 +1650,7 @@ describe('progression and enemy behaviour', () => {
 
   it("doesn't break away when it can't get away (Frozen or boxed in): that only gives a free attack, then it re-engages", () => {
     // A wolf: enough Health that the free hit for breaking away wouldn't kill it.
-    const wolf = makeUnit(makeEnemy('wolf', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
+    const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [a, wolf], makeRng(1));
     battle.perform(a, 'basic_attack', { x: 5, y: 3 });
@@ -1708,7 +1689,7 @@ describe('progression and enemy behaviour', () => {
 
   it("doesn't break away when every tile it could reach is still next to its opponent", () => {
     // Heroes on every side: the slime can't walk anywhere.
-    const slime = makeUnit(makeEnemy('slime', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
+    const slime = makeUnit(makeEnemy('green_slime', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
     const walls = [{ x: 6, y: 3 }, { x: 5, y: 2 }, { x: 5, y: 4 }].map((at, i) => makeUnit(hero('sword_shield', [], `W${i}`), 'player', at));
     const battle = new Battle(openMap(), [a, ...walls, slime], makeRng(1));
@@ -1721,32 +1702,26 @@ describe('progression and enemy behaviour', () => {
 });
 
 describe('buffs (War Cry, Howl)', () => {
-  const goblin = (weapon: string, at: Point) => {
-    for (let seed = 1; seed < 300; seed++) {
-      const g = makeEnemy('goblin', 6, makeRng(seed));
-      if (weaponType(g).endsWith(weapon)) return makeUnit(g, 'enemy', at); // goblins carry a Shortbow
-    }
-    throw new Error(`no goblin with a ${weapon}`);
-  };
+  const foe = (type: string, at: Point, seed = 1) => makeUnit(makeEnemy(type, ENEMIES[type].level, makeRng(seed)), 'enemy', at);
   const map = () => openMap(12, 8);
 
-  it('a goblin archer shoots rather than War Cry when the cry would only rouse itself and one far-off ally', () => {
-    // War Cry ends its turn, so its own Frenzy only covers its next turn: worth less than a shot now.
+  it('a hobgoblin captain fights rather than War Cry when the cry would only rouse itself and one far-off ally', () => {
+    // War Cry ends its turn, so its own Frenzy only covers its next turn: worth less than an attack now.
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
-    const archer = goblin('bow', { x: 8, y: 3 });
-    const bandit = makeUnit(makeEnemy('bandit', 6, makeRng(8)), 'enemy', { x: 9, y: 0 });
-    const battle = new Battle(map(), [a, archer, bandit], makeRng(1));
+    const captain = foe('hobgoblin_captain', { x: 5, y: 3 });
+    const bandit = foe('bandit', { x: 11, y: 0 }, 8);
+    const battle = new Battle(map(), [a, captain, bandit], makeRng(1));
     battle.endPhase();
-    expect(bestAction(battle, archer)?.id).toBe('shortbow_attack');
+    expect(bestAction(battle, captain)?.id).not.toBe('war_cry');
   });
 
   it('War Cry is worth it when a pack is about to charge', () => {
     const heroes = [3, 4, 5].map((y) => makeUnit(hero(), 'player', { x: 2, y }));
-    const archer = goblin('bow', { x: 8, y: 4 });
-    const pack = [3, 4, 5, 6].map((y, i) => goblin(i % 2 ? 'spear' : 'staff', { x: 7, y }));
-    const battle = new Battle(map(), [...heroes, archer, ...pack], makeRng(1));
+    const captain = foe('hobgoblin_captain', { x: 8, y: 4 });
+    const pack = [3, 4, 5, 6].map((y, i) => foe('hobgoblin', { x: 7, y }, i + 1));
+    const battle = new Battle(map(), [...heroes, captain, ...pack], makeRng(1));
     battle.endPhase();
-    expect(bestAction(battle, archer)?.id).toBe('war_cry');
+    expect(bestAction(battle, captain)?.id).toBe('war_cry');
   });
 });
 
@@ -1802,7 +1777,7 @@ describe('battles', () => {
       const rng = makeRng(seed);
       const map = generateMap(rng);
       const party = randomParty(4, 1 + (seed % 3), rng);
-      const foes = generateEnemies(1 + (seed % 3), rng, 4);
+      const foes = generateMix(makeQuest((['D', 'C', 'B'] as const)[seed % 3], 1, rng).mix, rng, 4);
       const pd = deploymentTiles(map, 'player', party.length);
       const ed = deploymentTiles(map, 'enemy', foes.length);
       const battle = new Battle(map, [
@@ -1841,7 +1816,7 @@ describe('battles', () => {
       { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 0, y: 0 } },
       { c: hero(), team: 'player', at: { x: 1, y: 0 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 0 } },
-      { c: makeEnemy('wolf', 1, makeRng(3)), team: 'enemy', at: { x: 5, y: 0 } },
+      { c: makeEnemy('grey_wolf', 1, makeRng(3)), team: 'enemy', at: { x: 5, y: 0 } },
     ]);
     expect([...battle.reachable(v).keys()]).toEqual(['0,0']); // the ally in the way can't be walked through
     expect(battle.chargeDestination(v, { x: 4, y: 0 }, v, SKILLS.charge)).toBeNull(); // nor dashed through
@@ -1958,7 +1933,7 @@ describe('resist', () => {
 
 describe('enemy threat (click an enemy in battle)', () => {
   it("shows a rat's move tiles and where its bite reaches from them", () => {
-    const rat = makeUnit(makeEnemy('rat', 1, makeRng(1)), 'enemy', { x: 9, y: 6 });
+    const rat = makeUnit(makeEnemy('giant_rat', 1, makeRng(1)), 'enemy', { x: 9, y: 6 });
     const hero1 = makeUnit(hero('bow'), 'player', { x: 1, y: 1 });
     const battle = new Battle(openMap(18, 13), [hero1, rat], makeRng(1));
     const t = battle.threat(rat);
@@ -1973,7 +1948,7 @@ describe('enemy threat (click an enemy in battle)', () => {
   });
 
   it('uses the longest-ranged hostile skill that is ready next turn', () => {
-    const wolf = makeUnit(makeEnemy('wolf', 3, makeRng(1)), 'enemy', { x: 9, y: 6 });
+    const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(1)), 'enemy', { x: 9, y: 6 });
     const battle = new Battle(openMap(18, 13), [makeUnit(hero(), 'player', { x: 1, y: 1 }), wolf], makeRng(1));
     expect(battle.threat(wolf).skill?.id).toBe('pounce');
     // Pounce used last enemy turn (cooldown 2 + 1): still 2 turns away on the player's turn -> not ready.
@@ -1985,7 +1960,7 @@ describe('enemy threat (click an enemy in battle)', () => {
   });
 
   it("an engaged enemy can't move: only its own tile", () => {
-    const rat = makeUnit(makeEnemy('rat', 1, makeRng(1)), 'enemy', { x: 5, y: 3 });
+    const rat = makeUnit(makeEnemy('giant_rat', 1, makeRng(1)), 'enemy', { x: 5, y: 3 });
     const h = makeUnit(hero(), 'player', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [h, rat], makeRng(1));
     rat.engagedWith = h.uid;
@@ -2591,7 +2566,7 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     expect(SKILLS.web.applyStatus).toEqual([{ status: 'slow', turns: 1 }]);
     for (const id of ['freeze', 'iceblast', 'chill_touch']) expect(SKILLS[id].applyStatus?.[0].status, id).toBe('chilled');
     expect(SKILLS.blizzard.zone?.applyStatus?.[0].status).toBe('chilled');
-    const spider = makeUnit(makeEnemy('spider', 6, makeRng(1)), 'enemy', { x: 4, y: 3 });
+    const spider = makeUnit(makeEnemy('giant_spider', 6, makeRng(1)), 'enemy', { x: 4, y: 3 });
     const h = makeUnit(hero('bow'), 'player', { x: 1, y: 3 });
     const battle = new Battle(openMap(), [h, spider], () => 0.99); // never resisted
     battle.endPhase();
@@ -2689,10 +2664,13 @@ describe('bow mode memory, engagement and enemy archers', () => {
 
 describe('quick battle difficulty', () => {
   it('the enemy count multiplier scales the encounter, and big ones deploy further in', () => {
-    const base = generateEnemies(1, makeRng(3), 4);
-    const five = generateEnemies(1, makeRng(3), 4 * 5, undefined, 8 * 5);
-    expect(five.length).toBeGreaterThanOrEqual(base.length * 4);
-    expect(five.length).toBeLessThanOrEqual(Math.round(8 * 5));
+    const d = newDemo();
+    d.level = 5;
+    const base = generateMix(demoMix(d, makeRng(3), 40), makeRng(3));
+    d.mobMultiplier = 5;
+    const five = generateMix(demoMix(d, makeRng(3), 40), makeRng(3));
+    expect(five.length).toBeGreaterThan(base.length);
+    expect(five.length).toBeLessThanOrEqual(ENCOUNTER.maxEnemies);
     const map = generateMap(makeRng(3));
     const spots = deploymentTiles(map, 'enemy', five.length);
     expect(spots).toHaveLength(five.length);
@@ -3162,7 +3140,7 @@ describe('quest battles: leaving the map and idle camps', () => {
   const camp = (map: BattleMap, partyAt: Point[], foesAt: Point[], options = { partyCanExit: true, enemyKnowsDeployment: false }) => {
     const units = [
       ...partyAt.map((at, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', at)),
-      ...foesAt.map((at) => makeUnit(makeEnemy('wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
+      ...foesAt.map((at) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
     ];
     for (const u of units) if (u.team === 'enemy') u.posture = 'idle';
     return { battle: new Battle(map, units, makeRng(1), STAT_CONFIG, options), units };
@@ -3285,7 +3263,7 @@ describe('Collect Resources: bundles and wandering enemies', () => {
   const field = (bundles: Point[], foesAt: Point[] = [{ x: 16, y: 16 }], partyAt: Point[] = [{ x: 1, y: 8 }]) => {
     const units = [
       ...partyAt.map((at, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', at)),
-      ...foesAt.map((at) => makeUnit(makeEnemy('wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
+      ...foesAt.map((at) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
     ];
     for (const u of units) if (u.team === 'enemy') u.posture = 'wander';
     const battle = new Battle(openMap(18, 18), units, makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: false, bundles });
@@ -3363,7 +3341,7 @@ describe('Explore: mapping the area, wandering groups', () => {
   const field = (size = 25, foesAt: Point[] = [{ x: 22, y: 22 }]) => {
     const units = [
       makeUnit(hero('sword_shield', [], 'H'), 'player', { x: 1, y: 12 }),
-      ...foesAt.map((at) => makeUnit(makeEnemy('wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
+      ...foesAt.map((at) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
     ];
     for (const u of units) if (u.team === 'enemy') u.posture = 'wander';
     const map = openMap(size, size);

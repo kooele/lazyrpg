@@ -134,6 +134,14 @@ costs it 60 times a second on every screen it appears on, and it adds up fastest
 - **Fix:** figures count their looks (`holdLook`). Looks no figure shows are freed when the next screen opens
   (`pruneLooks`, called from `setupCamera`).
 
+### Quest Picking Scored Every Mix Each Time
+- **Cause:** with the enemy rework, a quest picks a site, a group there and a mix of it by skulls. `pickEncounter`
+  scored every mix of every group at every site for each quest posted: about 28 ms a quest, and the rivals'
+  two-year simulation (the board posts every day) took over 70 s.
+- **Fix:** each group's mixes, as each quest type fields them, are scored once and kept sorted by skulls
+  (`fieldedMixes` in `board.ts`); picking looks up the ones within the tolerance. About 0.1 ms a quest after a
+  one-time 0.6 s for all groups and quest types (at the first board posting); 40 simulated days: 1,170 → 87 ms.
+
 ## Still Open
 
 - **Cut Off list edges:** while a row is cut off, its list costs a canvas-sized offscreen pass every frame. That

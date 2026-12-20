@@ -1,8 +1,7 @@
 // Equipment on a character: what it's wielding and wearing, the stats it gives, and how it's named.
-import { ARMORS, ENEMY_GEAR, NO_ARMOR, QUALITIES, SKILLS, UNARMED, WEAPONS, type GearChances } from '../data/content';
+import { ARMORS, NO_ARMOR, QUALITIES, SKILLS, UNARMED, WEAPONS, type GearChances } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import { PEN_PCT_KEYS, STAT_INFO, STAT_KEYS, type ArmorDef, type Character, type Gear, type QualityId, type Stats, type WeaponDef } from '../data/types';
-import type { Rng } from './character';
 
 /** Monsters fight with their bodies: no weapon, no armor, no Unarmed or No Armor penalties either. */
 export function usesGear(c: Pick<Character, 'enemyType'>): boolean {
@@ -100,12 +99,6 @@ export function gearOdds(c: GearChances, level: number): Record<'crude' | 'commo
 export function rollGearQuality(c: GearChances, level: number, x: number): QualityId {
   const o = gearOdds(c, level);
   return x < o.masterwork ? 'masterwork' : x < o.masterwork + o.fine ? 'fine' : x < o.masterwork + o.fine + o.common ? 'common' : 'crude';
-}
-
-/** Quality of an enemy's gear at `level`: its type's gearQuality, rolled like adventurers' (enemyGear) when crude. */
-export function enemyGearQuality(base: QualityId, level: number, rng: Rng): QualityId {
-  if (base !== 'crude') return base;
-  return rollGearQuality(ENEMY_GEAR.chancePerLevel, level, rng());
 }
 
 /** What a figure is drawn with: the weapon's pose and the armor's outfit ('' = the body model's own clothes). */

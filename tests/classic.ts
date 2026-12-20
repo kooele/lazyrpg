@@ -2,14 +2,14 @@
 // (tools/balance/enemies.orig.json). The AI behaviour tests set up fair odds against level-1 heroes with it: what they
 // test is how an enemy weighs its odds, not how strong it is.
 import orig from '../tools/balance/enemies.orig.json';
-import { enemyLevelStats } from '../src/game/character';
+import { enemyStats } from '../src/game/character';
 import type { Unit } from '../src/game/battle';
 
 type Line = { levels: number[]; stats: Record<string, number>; growthPerLevel: Record<string, number> };
 const CLASSIC = (orig as unknown as { enemies: Record<string, Line> }).enemies;
 
 /** A type's stat at a level, by the game's current data or the classic data. */
-const now = (type: string, k: 'health' | 'pAtk' | 'mAtk', level: number) => enemyLevelStats(type, level)[k]; // below its levels: its lowest level's stats
+const now = (type: string, k: 'health' | 'pAtk' | 'mAtk') => enemyStats(type)[k];
 const then = (type: string, k: 'health' | 'pAtk' | 'mAtk', level: number) => {
   const d = CLASSIC[type];
   return (d.stats[k] ?? 0) + (d.growthPerLevel[k] ?? 0) * Math.max(0, level - d.levels[0]);
@@ -20,7 +20,7 @@ export function classic(u: Unit): Unit {
   const type = u.character.enemyType!;
   if (!CLASSIC[type]) throw new Error(`No classic stats for ${type}`);
   for (const k of ['health', 'pAtk', 'mAtk'] as const) {
-    const n = now(type, k, u.character.level);
+    const n = now(type, k);
     if (n > 0) u.stats[k] = Math.round((u.stats[k] * then(type, k, u.character.level)) / n);
   }
   u.hp = u.stats.health;

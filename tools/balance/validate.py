@@ -6,7 +6,7 @@ by = sys.argv[sys.argv.index('--by') + 1] if '--by' in sys.argv else 'rank'
 d = json.load(open(__file__.rsplit('/', 1)[0] + f'/out/{name}.json'))
 groups = {}
 for s, runs in zip(d['summary'], d['runs']):
-    k = (s['id'].split()[0] if by == 'rank' else '+'.join(s['quest'].get('foes') or []) if by == 'foes'
+    k = (s['id'].split()[0] if by == 'rank' else '+'.join(list(s['quest'].get('mix') or {}) or []) if by == 'foes'
          else f"{min(10, max(0.5, round(s['skulls'] * 2) / 2)):>4} skulls" if by == 'skulls' else s['party']['level'])
     g = groups.setdefault(k, {'n': 0, 'won': 0, 'pred': 0, 'rounds': [], 'par': 0, 'cells': 0})
     g['n'] += len(runs); g['won'] += sum(r.get('score', r['win']) for r in runs); g['pred'] += s['predicted'] * len(runs)

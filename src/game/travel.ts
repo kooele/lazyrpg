@@ -1,10 +1,11 @@
 // Regional travel: the party walks (or sails) the Grey Coast map to its quest site and back, by the hour.
 // Pure logic (no Phaser). The map and its roads are in src/data/region.ts.
 import { GUILD } from '../data/guild';
-import { CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, regionNode, shortestPaths, type RegionNode } from '../data/region';
+import { CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, edgePoints, pointAlong, regionNode, shortestPaths, type RegionNode } from '../data/region';
 import type { Character, GameState, Quest, Travel } from '../data/types';
 import type { Rng } from './character';
-import { departBlock, endDay, lineupMembers, note, tidyLineup } from './city';
+import { departBlock, endDay, innCost, lineupMembers, note, tidyLineup } from './city';
+import { isSettlement } from './supplies';
 
 /** The hour of the day (dawn if not set). */
 export const hourOf = (state: GameState) => state.hour ?? DAWN;
@@ -35,14 +36,46 @@ export function travellers(state: GameState): Character[] {
 /** Whether the party is at a node (not partway along a road). */
 export const atNode = (t: Travel): string | null => (t.to === undefined ? t.at : null);
 
-/** Where the party is on the map, in image pixels. */
+/** Where the party is on the map, in image pixels (partway along a road, on the road as drawn). */
 export function travelPoint(t: Travel): { x: number; y: number } {
   const a = regionNode(t.at);
   if (t.to === undefined) return { x: a.x, y: a.y };
-  const b = regionNode(t.to);
   const e = edgeBetween(t.at, t.to)!;
-  const f = Math.min(1, Math.max(0, (t.along ?? 0) / edgeHours(e)));
-  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+  return pointAlong(e, t.at, (t.along ?? 0) / edgeHours(e));
+}
+
+/**
+ * The line of a route on the map, from where the party is along the roads to the destination (image pixels): what
+ * the map draws for it.
+ */
+export function routeLine(t: Travel, route: Route): [number, number][] {
+  const p = travelPoint(t);
+  const out: [number, number][] = [[p.x, p.y]];
+  let from = t.at;
+  let rest = route.nodes;
+  if (t.to !== undefined && rest.length) {
+    // Partway along a road: the rest of it, toward the end the route goes on from.
+    const e = edgeBetween(t.at, t.to)!;
+    const ahead = rest[0];
+    const share = (t.along ?? 0) / edgeHours(e);
+    const pts = edgePoints(e, ahead === t.to ? t.at : t.to);
+    const f = ahead === t.to ? share : 1 - share;
+    // The points past the party's place on the line.
+    let left = f * pts.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]), 0);
+    for (let i = 1; i < pts.length; i++) {
+      const seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (left < seg) out.push(...pts.slice(i));
+      if (left < seg) break;
+      left -= seg;
+    }
+    from = ahead;
+    rest = rest.slice(1);
+  }
+  for (const id of rest) {
+    out.push(...edgePoints(edgeBetween(from, id)!, from).slice(1));
+    from = id;
+  }
+  return out;
 }
 
 /** Whether the party is out at sea (partway along a sea lane). */
@@ -103,6 +136,9 @@ export interface MoveResult {
   /** Hours spent on the way. */
   hours: number;
   lines: string[];
+  /** Of those, hours on roads and on paths into the wild (not at sea or in the streets), for encounters. */
+  road?: number;
+  path?: number;
 }
 
 /**
@@ -119,6 +155,14 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
   const start = hourOf(state);
   const span = Math.min(DUSK - start, limit);
   let left = span;
+  let road = 0;
+  let path = 0;
+  /** Count `h` hours spent on the road from `t.at` to `t.to` by its kind. */
+  const spend = (h: number) => {
+    const e = edgeBetween(t.at, t.to!)!;
+    if (e.path) path += h;
+    else if (!e.sea && !e.streets) road += h;
+  };
   for (const next of route.nodes) {
     // Partway along a road: carry on to `next` (one of its ends), turning back if it's the end we came from.
     if (t.to !== undefined && next === t.at) {
@@ -132,10 +176,12 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
     const len = edgeHours(edgeBetween(t.at, t.to!)!);
     const need = len - (t.along ?? 0);
     if (need > left + 1e-9) {
+      spend(left);
       t.along = (t.along ?? 0) + left;
       left = 0;
       break;
     }
+    spend(need);
     left -= need;
     t.at = t.to!;
     delete t.to;
@@ -148,9 +194,9 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
   const lines: string[] = [];
   if (arrived && target === CITY_NODE) lines.push(...returnHome(state));
   else if (arrived) lines.push(`Reached ${regionNode(target).name} at ${clock(hourOf(state))}${Number.isFinite(limit) ? '' : ` (${duration(spent)} on the way)`}.`);
-  else if (hourOf(state) < DUSK) return { arrived, hours: spent, lines };
+  else if (hourOf(state) < DUSK) return { arrived, hours: spent, lines, road, path };
   else lines.push(`Dusk falls ${whereText(t)}: ${duration(routeTo(t, target)!.hours)} still to go. Make camp for the night.`);
-  return { arrived, hours: spent, lines };
+  return { arrived, hours: spent, lines, road, path };
 }
 
 /**
@@ -171,13 +217,23 @@ export function waitFor(state: GameState, hours: number): string[] {
  * (see endDay): everything due is paid on the spot. The members away sleep on the road for free while everyone in the
  * city lives the day as usual. The next day starts at dawn.
  */
-export function makeCamp(state: GameState, rng: Rng): string[] {
+export function makeCamp(state: GameState, rng: Rng, opts: { inn?: boolean } = {}): string[] {
   const t = state.travel;
   if (!t) return [];
   t.members = travellers(state).map((c) => c.id);
-  const lines = [note(state, `${atSea(t) ? 'A night aboard ship' : 'A night camped'} ${whereText(t)}.`)];
-  lines.push(...endDay(state, rng));
+  const inn = !!opts.inn && !innBlock(state);
+  const lines = [note(state, `${inn ? 'A night at the inn' : atSea(t) ? 'A night aboard ship' : 'A night camped'} ${whereText(t)}.`)];
+  lines.push(...endDay(state, rng, { inn }));
   return lines;
+}
+
+/** Why the party can't spend the night at an inn here (null if it can): only at a settlement, for its price. */
+export function innBlock(state: GameState): string | null {
+  const t = state.travel;
+  if (!t || t.to !== undefined || !isSettlement(t.at)) return 'There is no inn here: inns are at the settlements on the map.';
+  const cost = innCost(state, t.members);
+  if (state.gold < cost) return `Not enough gold for the inn (${cost} needed).`;
+  return null;
 }
 
 /** Back through the city gate: the journey ends. */
