@@ -3,7 +3,7 @@
 import raw from './enemies.json';
 import { ARMORS, QUALITIES, SKILLS, UNIT_TAG_NAMES, WEAPONS } from './content';
 import { QUEST_SITES } from './region';
-import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, STAT_KEYS, type EnemyAbility, type EnemyAi, type EnemyDef, type EnemyGroup, type EnemyLoadout, type MonsterKind, type QualityId, type Stats, type UnitModel } from './types';
+import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, MONSTER_KINDS, STAT_KEYS, type EnemyAbility, type EnemyAi, type EnemyDef, type EnemyGroup, type EnemyLoadout, type MonsterKind, type QualityId, type Stats, type UnitModel } from './types';
 
 export interface EncounterRules {
   maxEnemies: number;
@@ -77,7 +77,7 @@ const skillList = (v: unknown, p: string) => list(v, p).map((x, i) => {
   const id = str(x, `${p}[${i}]`);
   return SKILLS[id] ? id : fail(`${p}[${i}]`, `"${id}" is not defined in skills.json`);
 });
-const KINDS: MonsterKind[] = ['rat', 'slime', 'wolf', 'spider', 'bear', 'troll', 'wraith', 'wyvern', 'demon', 'human'];
+const KINDS: readonly MonsterKind[] = MONSTER_KINDS;
 
 /** A tag enemy types can carry ("evil"): skills can do more against it (Smite). */
 export interface UnitTagDef {

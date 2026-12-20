@@ -553,7 +553,7 @@ export interface SkillTreeDef {
 export const BODY_MODELS = ['m1', 'm2', 'm3', 'm4', 'f1', 'f2', 'f3', 'f4'] as const;
 export type BodyModel = (typeof BODY_MODELS)[number];
 /** Body models only enemies use (bandits). */
-export const ENEMY_MODELS = ['b1', 'b2', 'b3', 'b4', 'g1', 'g2', 'o1', 'o2', 's1', 's2'] as const;
+export const ENEMY_MODELS = ['b1', 'b2', 'b3', 'b4', 'g1', 'g2', 'g3', 'o1', 'o2', 's1', 's2', 'k1', 'l1', 'n1', 'r1', 'z1', 'h1', 'w1', 'v1', 'v2', 'd1'] as const;
 export type EnemyModel = (typeof ENEMY_MODELS)[number];
 export type UnitModel = BodyModel | EnemyModel;
 
@@ -602,7 +602,13 @@ export interface Appearance {
   look?: Look;
 }
 
-export type MonsterKind = 'rat' | 'slime' | 'wolf' | 'spider' | 'bear' | 'troll' | 'wraith' | 'wyvern' | 'demon' | 'human';
+export const MONSTER_KINDS = [
+  'rat', 'slime', 'wolf', 'dog', 'worg', 'hellhound', 'cat', 'boar', 'bear', 'owlbear', 'spider', 'broodmother', 'crab',
+  'harpy', 'griffon', 'manticore', 'basilisk', 'wyvern', 'dragon', 'hydra', 'werewolf', 'troll', 'ogre', 'giant',
+  'minotaur', 'golem', 'gargoyle', 'imp', 'demon', 'wraith', 'banshee', 'lich', 'human',
+] as const;
+/** How a monster is drawn (src/art/unitArt.js monsterSvg); 'human' types are drawn as people. */
+export type MonsterKind = (typeof MONSTER_KINDS)[number];
 
 /**
  * How an enemy type fights (see ai.ts):
