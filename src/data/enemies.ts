@@ -1,22 +1,22 @@
-// Loads and validates enemies.json (enemy types, their level ranges, stats and skills).
+// Loads and validates enemies.json: enemy types (fixed stats and skills), their encounter groups, and where the groups
+// are found on the regional map.
 import raw from './enemies.json';
 import { ARMORS, QUALITIES, SKILLS, UNIT_TAG_NAMES, WEAPONS } from './content';
-import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, STAT_KEYS, type EnemyAi, type EnemyDef, type EnemyLoadout, type MonsterKind, type Stats, type UnitModel } from './types';
+import { QUEST_SITES } from './region';
+import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, MONSTER_KINDS, STAT_KEYS, type EnemyAbility, type EnemyAi, type EnemyDef, type EnemyGroup, type EnemyLoadout, type MonsterKind, type QualityId, type Stats, type UnitModel } from './types';
 
 export interface EncounterRules {
   maxEnemies: number;
 }
 
 /**
- * Enemy penetration (P.Pen% and M.Pen%) by level and size (enemies.json "penetration"): from 0 at fromLevel up to
- * top% at toLevel, in a straight line, times min(1, threat / fullThreat), so small, weak types get less. The balance
- * tools (tools/balance/rebalance.sim.ts) write it into each type's stats; it isn't tuned per type.
+ * How groups are posted (enemies.json posting): a group with an elite (a human of a higher level than eliteAbove) at
+ * eliteWeight of its location weight outside Bounty Hunts, at eliteBountyWeight in them.
  */
-export interface PenetrationRule {
-  top: number;
-  fromLevel: number;
-  toLevel: number;
-  fullThreat: number;
+export interface PostingRules {
+  eliteAbove: string;
+  eliteWeight: number;
+  eliteBountyWeight: number;
 }
 
 /** What enemies drop (enemies.json "loot"). */
@@ -77,7 +77,7 @@ const skillList = (v: unknown, p: string) => list(v, p).map((x, i) => {
   const id = str(x, `${p}[${i}]`);
   return SKILLS[id] ? id : fail(`${p}[${i}]`, `"${id}" is not defined in skills.json`);
 });
-const KINDS: MonsterKind[] = ['rat', 'slime', 'wolf', 'spider', 'bear', 'troll', 'wraith', 'wyvern', 'demon', 'human'];
+const KINDS: readonly MonsterKind[] = MONSTER_KINDS;
 
 /** A tag enemy types can carry ("evil"): skills can do more against it (Smite). */
 export interface UnitTagDef {
@@ -86,7 +86,21 @@ export interface UnitTagDef {
   description: string;
 }
 
-export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>; encounter: EncounterRules; loot: LootRules; unitTags: Record<string, UnitTagDef>; penetration: PenetrationRule } {
+export interface ParsedEnemies {
+  enemies: Record<string, EnemyDef>;
+  encounter: EncounterRules;
+  loot: LootRules;
+  unitTags: Record<string, UnitTagDef>;
+  /** The unit type worth is counted in (a Mercenary). */
+  unit: string;
+  posting: PostingRules;
+  categories: Record<string, string>;
+  groups: Record<string, EnemyGroup>;
+  /** Each quest site's groups, with weights. */
+  locations: Record<string, Record<string, number>>;
+}
+
+export function parseEnemies(data: unknown): ParsedEnemies {
   const root = obj(data, '(root)');
   const unitTags: Record<string, UnitTagDef> = {};
   for (const [id, t] of Object.entries(obj(root.unitTags ?? {}, 'unitTags'))) {
@@ -128,23 +142,14 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
     if (id.startsWith('_')) continue;
     const p = `enemies.${id}`;
     const d = obj(rawDef, p);
-    const levels = list(d.levels, `${p}.levels`).map((v, i) => num(v, `${p}.levels[${i}]`));
-    if (levels.length !== 2 || levels[0] < 1 || levels[1] < levels[0]) fail(`${p}.levels`, 'must be [lowest, highest] with 1 <= lowest <= highest');
     const st = obj(d.stats, `${p}.stats`);
     const stats = {} as Stats;
     for (const k of STAT_KEYS) stats[k] = num(st[k] ?? 0, `${p}.stats.${k}`);
     if (stats.health <= 0) fail(`${p}.stats.health`, 'must be positive');
-    const growth: Partial<Stats> = {};
-    for (const [k, v] of Object.entries(obj(d.growthPerLevel ?? {}, `${p}.growthPerLevel`))) {
-      if (!(STAT_KEYS as readonly string[]).includes(k)) fail(`${p}.growthPerLevel.${k}`, 'is not a stat');
-      growth[k as keyof Stats] = num(v, `${p}.growthPerLevel.${k}`);
-    }
-    const factor: Partial<Stats> = {};
-    for (const [k, v] of Object.entries(obj(d.growthFactor ?? {}, `${p}.growthFactor`))) {
-      if (!(STAT_KEYS as readonly string[]).includes(k)) fail(`${p}.growthFactor.${k}`, 'is not a stat');
-      factor[k as keyof Stats] = num(v, `${p}.growthFactor.${k}`);
-      if (factor[k as keyof Stats]! <= 0) fail(`${p}.growthFactor.${k}`, 'must be positive');
-    }
+    const shape: Partial<Stats> | undefined = d.shape === undefined ? undefined : Object.fromEntries(Object.entries(obj(d.shape, `${p}.shape`)).map(([k, v]) => {
+      if (!(STAT_KEYS as readonly string[]).includes(k)) fail(`${p}.shape.${k}`, 'is not a stat');
+      return [k, num(v, `${p}.shape.${k}`)];
+    }));
     const art = obj(d.art, `${p}.art`);
     const kind = str(art.kind, `${p}.art.kind`) as MonsterKind;
     if (!KINDS.includes(kind)) fail(`${p}.art.kind`, `must be one of: ${KINDS.join(', ')}`);
@@ -168,25 +173,37 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
     if (!QUALITIES[gearQuality]) fail(`${p}.gearQuality`, `"${gearQuality}" is not a quality in equipment.json`);
     const skills = skillList(d.skills, `${p}.skills`);
     if (skills.length === 0 && loadouts.length === 0) fail(`${p}.skills`, 'needs at least one skill (or a loadout)');
-    const byLevel: Record<number, string[]> = {};
-    for (const [lvl, v] of Object.entries(obj(d.skillsByLevel ?? {}, `${p}.skillsByLevel`))) byLevel[Number(lvl)] = skillList(v, `${p}.skillsByLevel.${lvl}`);
     const ai = (ENEMY_AIS as readonly unknown[]).includes(d.ai) ? (d.ai as EnemyAi) : fail(`${p}.ai`, `must be one of: ${ENEMY_AIS.join(', ')}`);
+    const level = num(d.level, `${p}.level`);
+    if (level < 1) fail(`${p}.level`, 'must be at least 1');
+    const adv = d.adventurer === undefined ? undefined : (() => {
+      const a = obj(d.adventurer, `${p}.adventurer`);
+      const quality = str(a.quality, `${p}.adventurer.quality`) as QualityId;
+      if (!QUALITIES[quality]) fail(`${p}.adventurer.quality`, `"${quality}" is not a quality`);
+      return { build: str(a.build, `${p}.adventurer.build`), weapon: str(a.weapon, `${p}.adventurer.weapon`), armor: a.armor === null ? null : str(a.armor, `${p}.adventurer.armor`), quality };
+    })();
+    const abilities = list(d.abilities, `${p}.abilities`).map((x, i): EnemyAbility => {
+      const ap = `${p}.abilities[${i}]`;
+      const o = obj(x, ap);
+      const skill = o.skill === undefined ? undefined : str(o.skill, `${ap}.skill`);
+      if (skill && !SKILLS[skill]) fail(`${ap}.skill`, `"${skill}" is not defined in skills.json`);
+      return { name: str(o.name, `${ap}.name`), does: str(o.does, `${ap}.does`), ...(skill ? { skill } : {}), ...(o.new === true ? { new: true } : {}), ...(typeof o.mechanic === 'string' ? { mechanic: o.mechanic } : {}) };
+    });
     enemies[id] = {
       id,
       name: str(d.name, `${p}.name`),
-      levels: [levels[0], levels[1]],
-      threat: num(d.threat ?? 1, `${p}.threat`),
+      category: str(d.category, `${p}.category`),
+      level,
+      ...(d.worth !== undefined ? { worth: num(d.worth, `${p}.worth`) } : {}),
+      ...(shape ? { shape } : {}),
+      ...(adv ? { adventurer: adv } : {}),
+      ...(typeof d.size === 'string' ? { size: d.size } : {}),
       power: num(d.power ?? 1, `${p}.power`),
-      group: num(d.group ?? 4, `${p}.group`),
-      groupGrowth: num(d.groupGrowth ?? 1, `${p}.groupGrowth`),
-      questTitle: typeof d.questTitle === 'string' && d.questTitle ? d.questTitle : `${str(d.name, `${p}.name`)} Sighting`,
+      ...(d.powerEstimate !== undefined ? { powerEstimate: num(d.powerEstimate, `${p}.powerEstimate`) } : {}),
       ai,
       art: { kind, color: typeof art.color === 'string' ? art.color : undefined, models },
       stats,
-      growthPerLevel: growth,
-      growthFactor: factor,
       skills,
-      skillsByLevel: byLevel,
       loadouts,
       gearQuality,
       tags: list(d.tags, `${p}.tags`).map((t, i) => {
@@ -205,19 +222,62 @@ export function parseEnemies(data: unknown): { enemies: Record<string, EnemyDef>
       weaponSkillUse: d.weaponSkillUse === undefined ? 'all'
         : d.weaponSkillUse === 'basic' || d.weaponSkillUse === 'all' ? d.weaponSkillUse
           : fail(`${p}.weaponSkillUse`, 'must be "basic" or "all"'),
+      abilities,
     };
   }
   if (Object.keys(enemies).length === 0) fail('enemies', 'must define at least one enemy type');
   for (const e of Object.values(enemies)) if (DROP_OF[e.ai] && !e.drops?.[DROP_OF[e.ai]!]) fail(`enemies.${e.id}.drops`, `is required ({ "${DROP_OF[e.ai]}": name } for ${e.ai} enemies)`);
-  const pen = obj(root.penetration ?? { top: 40, fromLevel: 1, toLevel: 25, fullThreat: 1.3 }, 'penetration');
-  const penetration: PenetrationRule = {
-    top: num(pen.top, 'penetration.top'),
-    fromLevel: num(pen.fromLevel, 'penetration.fromLevel'),
-    toLevel: num(pen.toLevel, 'penetration.toLevel'),
-    fullThreat: num(pen.fullThreat, 'penetration.fullThreat'),
+  const unit = str(root.unit, 'unit');
+  if (!enemies[unit]?.adventurer) fail('unit', `"${unit}" must be a human type (written as an adventurer)`);
+  const po = obj(root.posting, 'posting');
+  const posting: PostingRules = {
+    eliteAbove: str(po.eliteAbove, 'posting.eliteAbove'),
+    eliteWeight: num(po.eliteWeight, 'posting.eliteWeight'),
+    eliteBountyWeight: num(po.eliteBountyWeight, 'posting.eliteBountyWeight'),
   };
-  if (penetration.toLevel <= penetration.fromLevel) fail('penetration.toLevel', 'must be above fromLevel');
-  return { enemies, encounter, loot, unitTags, penetration };
+  if (!enemies[posting.eliteAbove]?.adventurer) fail('posting.eliteAbove', `"${posting.eliteAbove}" must be a human type`);
+  const categories = Object.fromEntries(Object.entries(obj(root.categories, 'categories')).map(([k, v]) => [k, str(v, `categories.${k}`)]));
+  for (const e of Object.values(enemies)) if (!categories[e.category]) fail(`enemies.${e.id}.category`, `"${e.category}" is not in "categories"`);
+  const groups: Record<string, EnemyGroup> = {};
+  for (const [id, rawGroup] of Object.entries(obj(root.groups, 'groups'))) {
+    const p = `groups.${id}`;
+    const g = obj(rawGroup, p);
+    const members = list(g.members, `${p}.members`).map((m, i) => {
+      const mp = `${p}.members[${i}]`;
+      if (!Array.isArray(m) || m.length !== 3) fail(mp, 'must be [type, smallest, largest]');
+      const [type, min, max] = m as unknown[];
+      if (typeof type !== 'string' || !enemies[type]) fail(`${mp}[0]`, `"${String(type)}" is not an enemy type`);
+      const lo = num(min, `${mp}[1]`), hi = num(max, `${mp}[2]`);
+      if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi < lo || hi < 1) fail(mp, 'needs whole counts with 0 <= smallest <= largest, largest at least 1');
+      return { type: type as string, min: lo, max: hi };
+    });
+    if (!members.length) fail(`${p}.members`, 'must list at least one member');
+    if (members.reduce((t, m) => t + m.max, 0) > encounter.maxEnemies) fail(`${p}.members`, `its largest mix is more than encounter.maxEnemies (${encounter.maxEnemies})`);
+    groups[id] = { id, name: str(g.name, `${p}.name`), members };
+  }
+  const sites = new Set(QUEST_SITES.map((n) => n.id));
+  const locations: Record<string, Record<string, number>> = {};
+  for (const [site, w] of Object.entries(obj(root.locations, 'locations'))) {
+    if (site.startsWith('_')) continue;
+    if (!sites.has(site)) fail(`locations.${site}`, 'is not a quest site of the regional map (src/data/region.ts)');
+    locations[site] = Object.fromEntries(Object.entries(obj(w, `locations.${site}`)).map(([gid, v]) => {
+      if (!groups[gid]) fail(`locations.${site}.${gid}`, 'is not a group');
+      const x = num(v, `locations.${site}.${gid}`);
+      if (x <= 0) fail(`locations.${site}.${gid}`, 'must be positive');
+      return [gid, x];
+    }));
+  }
+  for (const site of sites) if (!locations[site] || !Object.keys(locations[site]).length) fail(`locations.${site}`, 'must list the groups found there');
+  for (const gid of Object.keys(groups)) if (!Object.values(locations).some((w) => w[gid])) fail(`groups.${gid}`, 'is found at no location');
+  // What a type's skills bring onto the field (Spawn Brood, Raise Dead, Split) must be enemy types too.
+  for (const e of Object.values(enemies)) {
+    for (const id of [...e.skills, ...e.loadouts.flatMap((l) => l.skills)]) {
+      const sk = SKILLS[id];
+      const brings = sk?.summon?.type ?? sk?.onDeathSpawn?.type;
+      if (brings && !enemies[brings]) fail(`enemies.${e.id}.skills`, `${id} brings in "${brings}", which is not an enemy type`);
+    }
+  }
+  return { enemies, encounter, loot, unitTags, unit, posting, categories, groups, locations };
 }
 
 const parsed = parseEnemies(raw);
@@ -225,21 +285,14 @@ export const ENEMIES = parsed.enemies;
 export const ENCOUNTER = parsed.encounter;
 export const LOOT = parsed.loot;
 export const UNIT_TAGS = parsed.unitTags;
-export const PENETRATION = parsed.penetration;
+export const ENEMY_GROUPS = parsed.groups;
+export const LOCATION_GROUPS = parsed.locations;
+export const POSTING = parsed.posting;
+export const ENEMY_CATEGORIES = parsed.categories;
+/** The unit type worth is counted in (a level-8 Mercenary). */
+export const WORTH_UNIT = parsed.unit;
 
-/** How much of the full penetration a type gets for its size: min(1, threat / fullThreat). */
-const penSize = (def: Pick<EnemyDef, 'threat'>) => Math.min(1, def.threat / PENETRATION.fullThreat);
-/** Penetration % a level for a type (both P.Pen% and M.Pen%), to 2 decimals. */
-export const penGrowth = (def: Pick<EnemyDef, 'threat'>) =>
-  Math.round((PENETRATION.top / (PENETRATION.toLevel - PENETRATION.fromLevel)) * penSize(def) * 100) / 100;
-/** A type's penetration % at a level by the rule (the value at its lowest level is rounded to a whole percent). */
-export const penFor = (def: Pick<EnemyDef, 'threat'>, level: number) =>
-  Math.max(0, Math.round((PENETRATION.top * (level - PENETRATION.fromLevel)) / (PENETRATION.toLevel - PENETRATION.fromLevel) * penSize(def)));
+/** Elite types: humans of a higher level than posting.eliteAbove. Groups with one are mostly for Bounty Hunts. */
+export const ELITE_TYPES: ReadonlySet<string> = new Set(Object.values(ENEMIES).filter((e) => e.adventurer && e.level > ENEMIES[POSTING.eliteAbove].level).map((e) => e.id));
 
-/** A type's usual group at a level (threat points): its group, x groupGrowth a level above its lowest (within its range). */
-export function usualGroup(type: string, level: number): number {
-  const d = ENEMIES[type];
-  const steps = Math.max(0, Math.min(level, d.levels[1]) - d.levels[0]);
-  return d.group * d.groupGrowth ** steps;
-}
 for (const t of Object.values(UNIT_TAGS)) UNIT_TAG_NAMES[t.id] = t.name;

@@ -3,7 +3,8 @@ import guildJson from '../src/data/guild.json';
 import { FOOD_TIERS, GUILD, LODGING_QUALITY, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
 import { TRAITS } from '../src/data/traits';
 import type { Character, GameState, Quest } from '../src/data/types';
-import { createCharacter, deriveStats, makeRng } from '../src/game/character';
+import { createCharacter, deriveStats, freePoints, makeRng } from '../src/game/character';
+import { skillPointsForLevel } from '../src/data/content';
 import { makeEnemy, makeUnit } from '../src/game/battle';
 import {
   acceptQuest, tonight, leaderAwayBlock, recruitBlock, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
@@ -18,13 +19,13 @@ import { blessingBonus, donate, heal, healBlock, healCooldown } from '../src/gam
 import {
   memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, marketSlaveLevel, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
-import { DEMO_LEVELS, autoMultiplier, demoEncounter, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
-import { ENCOUNTER, ENEMIES, usualGroup } from '../src/data/enemies';
+import { DEMO_LEVELS, autoMultiplier, demoMix, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
+import { ENCOUNTER, ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
-import { skullsOfThreat } from '../src/game/power';
+import { questSkulls, skullsAtLevel } from '../src/game/power';
 import { bounty, lootValue } from '../src/game/loot';
-import { CITY_NODE } from '../src/data/region';
-import { GROUP_RANGE, PLACES, dangerRating, enemiesForSkulls, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, skullThreat } from '../src/game/board';
+import { CITY_NODE, hoursFromCity } from '../src/data/region';
+import { PLACES, dangerRating, isEliteMix, pickEncounter, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls } from '../src/game/board';
 import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rankDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
 
 /** Everyone the party houses lodges at `where`, then `n` days end in the city (what stayAtInn and friends used to do). */
@@ -218,47 +219,49 @@ describe('ranks and the leaderboard', () => {
     }
   });
 
-  it('a quest rolls its enemy level and group size; together they make its strength, which sets gold, renown and difficulty', () => {
+  it('a quest sends a group mix; its strength sets gold, renown and difficulty', () => {
     const t = GUILD.strength;
-    const q = (stage: number, count: number) => ({ stage, count });
-    // Strength is power: it grows with the group's size^1.75 (about 3.4x for twice the size; the last enemy drawn
-    // overshoots a small budget a little); higher levels are stronger.
-    expect(questStrength(q(8, 6)) / questStrength(q(8, 3))).toBeGreaterThan(2);
-    expect(questStrength(q(8, 6)) / questStrength(q(8, 3))).toBeLessThan(4.5);
-    expect(questStrength(q(9, 4))).toBeGreaterThan(questStrength(q(8, 4)));
-    // Gold and renown: expected enemies x (strength per enemy)^rewardExponent; renown goes the opposite way to the pay roll.
-    const units = questUnits(q(8, 5));
-    const reward = units * (questStrength(q(8, 5)) / units) ** t.rewardExponent;
-    expect(fairReward(q(8, 5))).toBeCloseTo(reward * t.goldPerReward);
+    const q = (mix: Record<string, number>) => ({ mix });
+    // Strength is power: it grows with the group's size^1.75 (about 3.4x for twice the size); stronger types are stronger.
+    expect(questStrength(q({ grey_wolf: 6 })) / questStrength(q({ grey_wolf: 3 }))).toBeGreaterThan(2);
+    expect(questStrength(q({ grey_wolf: 6 })) / questStrength(q({ grey_wolf: 3 }))).toBeLessThan(4.5);
+    expect(questStrength(q({ troll: 1 }))).toBeGreaterThan(questStrength(q({ grey_wolf: 1 })));
+    // Gold and renown: enemies x (strength per enemy)^rewardExponent; renown goes the opposite way to the pay roll.
+    const units = questUnits(q({ bandit: 5 }));
+    expect(units).toBe(5);
+    const reward = units * (questStrength(q({ bandit: 5 })) / units) ** t.rewardExponent;
+    expect(fairReward(q({ bandit: 5 }))).toBeCloseTo(reward * t.goldPerReward);
     const base = reward * t.renownPerReward;
     const tr = GUILD.board.travel; // a 1-day journey gets one day's travel renown (its share and the flat renown)
     const day1 = (r: number) => Math.round(r * (1 + tr.renownShare) + tr.renown);
-    expect(questRenown(q(8, 5))).toBe(day1(base));
-    expect(questRenown(q(8, 5), 0.75)).toBe(day1(base * (1 + t.renownPayFactor * (1 - 0.75)))); // poor pay: more renown
-    expect(questRenown(q(8, 5), 1.35)).toBe(day1(base * (1 + t.renownPayFactor * (1 - 1.35)))); // generous pay: less
-    // Difficulty is skulls (unrounded), from threat: more enemies or higher levels are harder.
-    expect(questDifficulty(q(8, 6))).toBeGreaterThan(questDifficulty(q(8, 3)));
-    expect(questDifficulty(q(9, 4))).toBeGreaterThan(questDifficulty(q(8, 4)));
+    expect(questRenown(q({ bandit: 5 }))).toBe(day1(base));
+    expect(questRenown(q({ bandit: 5 }), 0.75)).toBe(day1(base * (1 + t.renownPayFactor * (1 - 0.75)))); // poor pay: more renown
+    expect(questRenown(q({ bandit: 5 }), 1.35)).toBe(day1(base * (1 + t.renownPayFactor * (1 - 1.35)))); // generous pay: less
+    // Difficulty is skulls (unrounded): more enemies or stronger ones are harder.
+    expect(questDifficulty(q({ grey_wolf: 6 }))).toBeGreaterThan(questDifficulty(q({ grey_wolf: 3 })));
+    expect(questDifficulty(q({ troll: 1 }))).toBeGreaterThan(questDifficulty(q({ grey_wolf: 1 })));
     // Ranks get harder in order.
     expect(rankDifficulty('D')).toBeLessThan(rankDifficulty('C'));
     expect(rankDifficulty('C')).toBeLessThan(rankDifficulty('B'));
     expect(rankDifficulty('B')).toBeLessThan(rankDifficulty('A'));
-    // Posted quests: skulls within their rank's range, a group of 75-133% of the main type's usual one, an enemy level
-    // within that type's levels, fair pay x luck.
+    // Posted quests: a mix of a group found where they are, within its ranges (as the quest type sends it), skulls
+    // within their rank's range, fair pay x luck.
     for (const r of ['D', 'C', 'B', 'A'] as const) {
       const quests = Array.from({ length: 60 }, (_, seed) => makeQuest(r, 1, makeRng(seed)));
       const tier = GUILD.quests[r];
       for (const quest of quests) {
-        const main = ENEMIES[quest.foes![0]];
-        // (Types that send fewer or more, enemyScale, shrink or grow the group.)
-        expect(quest.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * GUILD.questTypes.enemyScale[quest.type] * usualGroup(main.id, quest.stage) - 0.05);
-        expect(quest.count).toBeLessThanOrEqual(GROUP_RANGE[1] * Math.max(1, GUILD.questTypes.enemyScale[quest.type]) * usualGroup(main.id, quest.stage) + 0.05);
-        expect(quest.stage).toBeGreaterThanOrEqual(main.levels[0]);
-        expect(quest.stage).toBeLessThanOrEqual(main.levels[1]);
-        // Within its rank's skulls (a little outside where no type's group can be sized to fit exactly).
-        expect(questDifficulty(quest)).toBeGreaterThan(tier.skulls[0] - 1.5);
-        // (A type that sends a bigger group, like Defense's stronger wave, rates and pays above its rank's range.)
-        if (GUILD.questTypes.enemyScale[quest.type] <= 1) expect(questDifficulty(quest)).toBeLessThan(tier.skulls[1] + 1.5);
+        expect(LOCATION_GROUPS[quest.place][quest.group]).toBeGreaterThan(0);
+        const g = ENEMY_GROUPS[quest.group];
+        const f = GUILD.questTypes.enemyScale[quest.type];
+        for (const [type, n] of Object.entries(quest.mix)) {
+          const max = g.members.filter((m) => m.type === type).reduce((t2, m) => t2 + m.max, 0);
+          expect(n).toBeLessThanOrEqual(Math.max(1, Math.round(max * f)));
+        }
+        expect(quest.foes).toEqual(Object.keys(quest.mix));
+        expect(quest.count).toBe(questUnits(quest));
+        // Within its rank's skulls (a little outside where no mix fits exactly).
+        expect(questDifficulty(quest)).toBeGreaterThan(tier.skulls[0] - 1);
+        expect(questDifficulty(quest)).toBeLessThan(tier.skulls[1] + 1);
         // Renown moves opposite to the pay roll (board.pay), between the best- and worst-paid versions of the quest.
         const [lo, hi] = GUILD.board.pay;
         expect(quest.renown).toBeGreaterThanOrEqual(questRenown(quest, hi));
@@ -269,12 +272,12 @@ describe('ranks and the leaderboard', () => {
         expect(payRatio(quest)).toBeLessThan(Math.max(GUILD.board.pay[1] + slack, 5 / fairReward(quest) + 0.01));
       }
       expect(new Set(quests.map((x) => x.count)).size).toBeGreaterThan(1);
-      expect(new Set(quests.map((x) => x.stage)).size).toBeGreaterThan(1);
+      expect(new Set(quests.map((x) => x.group)).size).toBeGreaterThan(3);
     }
   });
 
   it('quest XP: a day of training each at their level, plus the pool over sqrt(party size), whatever the level gap', () => {
-    const q = { stage: 8, count: 4 };
+    const q = { mix: { bandit: 4 } };
     const pool = questXpPool(q);
     expect(questXpShares(q, [{ level: 8 }])).toEqual([Math.round(trainingXp(8) + pool)]);
     expect(questXpShares(q, [{ level: 8 }, { level: 8 }, { level: 8 }, { level: 8 }])).toEqual(Array(4).fill(Math.round(trainingXp(8) + pool / 2)));
@@ -295,7 +298,7 @@ describe('ranks and the leaderboard', () => {
     main.xp = 0;
     const gold = s.gold;
     s.renown = 100;
-    const foe = (level: number) => makeEnemy('wolf', level, makeRng(level));
+    const foe = (level: number) => makeEnemy('grey_wolf', level, makeRng(level));
     // The party fell after killing 1 of 4: 25% done of the 80% that pays in full, a 31.25% share.
     const lines = resolveQuest(s, 'defeat', makeRng(1), [{ id: main.id, lowestHp: 0.5, fell: false }], [], { killed: [foe(q.stage)], total: 4 });
     const share = 0.25 / GUILD.questTypes.fullAt.subjugation;
@@ -322,7 +325,7 @@ describe('ranks and the leaderboard', () => {
     acceptQuest(s, q.id);
     const gold = s.gold;
     const renown = s.renown;
-    const foe = () => makeEnemy('wolf', q.stage, makeRng(1));
+    const foe = () => makeEnemy('grey_wolf', q.stage, makeRng(1));
     // The party fell, but had killed 3 of 4 (the last one counts as escaped): 75% of 80%, a pass at 94%.
     resolveQuest(s, 'defeat', makeRng(1), [], [], { killed: [foe(), foe(), foe()], total: 4 }, 0);
     const share = payoutShare('subjugation', 0.75);
@@ -374,7 +377,7 @@ describe('ranks and the leaderboard', () => {
     s.guild.board.push(q);
     acceptQuest(s, q.id);
     const gold = s.gold;
-    const foe = () => makeEnemy('wolf', q.stage, makeRng(1));
+    const foe = () => makeEnemy('grey_wolf', q.stage, makeRng(1));
     expect(collectNeeded()).toBe(8);
     expect(GUILD.questTypes.collect.onMap).toBe(10);
     // 5 of 10 items, and out by the edge: 5/8 of the reward, a pass. The two kills don't count, and bring no loot.
@@ -407,7 +410,7 @@ describe('ranks and the leaderboard', () => {
     const { q, lines, extras } = run(1, 'left', 7);
     expect(s.questReport).toMatchObject({ success: true, share: 1 });
     expect(extras).toHaveLength(2);
-    const each = lootValue('material', q.foes![0], q.stage);
+    const each = lootValue('material', q.foes![0]);
     for (const i of extras) expect(itemValue(i)).toBe(each);
     expect(lines.join('\n')).toContain(`Extras kept: ${resourceOf(q).item} ×2, materials worth ${2 * each} gold`);
     expect(run(0.8, 'left', 8).extras).toHaveLength(0);
@@ -424,16 +427,14 @@ describe('ranks and the leaderboard', () => {
   });
 
   it('quest cards: about how many foes to expect, and skulls (from 0.5, in halves) on one scale for the whole game', () => {
-    // A group of 4 threat points: 4 bandits (threat 1.3: three cover 3.9, so a fourth), 8 rats (0.5), 7 goblins (0.6).
-    expect(expectedEnemies({ count: 4, foes: ['bandit'] })).toBe(4);
-    expect(expectedEnemies({ count: 4, foes: ['rat'] })).toBe(8);
-    expect(expectedEnemies({ count: 4, foes: ['goblin'] })).toBe(7);
-    expect(expectedEnemies({ count: 20, foes: ['rat'] })).toBe(ENCOUNTER.maxEnemies); // at most the field's cap
-    // Skulls come from threat alone, through strength.skulls' points, in half steps from 0.5, with no top (S rank goes past 10).
-    for (const [threat, skulls] of GUILD.strength.skulls) expect(roundSkulls(skullsOfThreat(threat))).toBe(skulls);
+    // As many foes as the mix sends, at most the field's cap.
+    expect(expectedEnemies({ mix: { bandit: 4 } })).toBe(4);
+    expect(expectedEnemies({ mix: { goblin: 6, worg: 2 } })).toBe(8);
+    expect(expectedEnemies({ mix: { giant_rat: 30 } })).toBe(ENCOUNTER.maxEnemies);
+    // Skulls in half steps from 0.5, with no top (S rank goes past 10); the typical quest of a level shows its skulls.
+    for (const [level, skulls] of GUILD.strength.typicalSkulls) expect(skullsAtLevel(level)).toBeCloseTo(skulls, 5);
     expect(roundSkulls(-5)).toBe(0.5);
     expect(roundSkulls(14.2)).toBe(14);
-    for (const s of [0.5, 1, 3.5, 7, 10]) expect(roundSkulls(skullsOfThreat(skullThreat(s)))).toBe(s);
     for (const q of Array.from({ length: 200 }, (_, i) => makeQuest((['D', 'C', 'B', 'A'] as const)[i % 4], 1, makeRng(i)))) {
       expect((dangerRating(q) * 2) % 1).toBe(0); // whole or half skulls
     }
@@ -442,7 +443,7 @@ describe('ranks and the leaderboard', () => {
     expect(mean('D')).toBeLessThan(mean('C'));
     expect(mean('C')).toBeLessThan(mean('B'));
     expect(mean('B')).toBeLessThan(mean('A'));
-    expect(dangerRating({ stage: 8, count: 6 })).toBeGreaterThanOrEqual(dangerRating({ stage: 8, count: 3 }));
+    expect(dangerRating({ mix: { grey_wolf: 6 } })).toBeGreaterThanOrEqual(dangerRating({ mix: { grey_wolf: 3 } }));
   });
 
   it('journeys: places are fixed distances; each day of the journey pays 10 gold, 1 renown, 10% gold and renown and a day of training XP; none in the city', () => {
@@ -456,7 +457,7 @@ describe('ranks and the leaderboard', () => {
         expect(q.days).toBeLessThanOrEqual(GUILD.quests[r].days[1]);
       }
     }
-    const base = { stage: 8, count: 5, foes: ['bandit'] };
+    const base = { mix: { bandit: 5 } };
     const gold = fairReward(base);
     expect(questReward({ ...base, days: 0 })).toBe(Math.max(5, Math.round(gold / 5) * 5));
     expect(questReward({ ...base, days: 1 })).toBe(Math.max(5, Math.round((gold * (1 + t.goldShare) + t.gold) / 5) * 5));
@@ -495,16 +496,32 @@ describe('ranks and the leaderboard', () => {
       // ...but fought edge to edge (no type), the Subjugation's group is the weaker one.
       raw += dangerRating({ ...subj, type: undefined }) - dangerRating({ ...assault, type: undefined });
     }
-    // (Assault's bigger groups sometimes hit the top of GROUP_RANGE, so it runs a little lower: about half a skull.)
-    expect(Math.abs(typed / 40)).toBeLessThan(0.75);
+    // (Mixes come in steps, so the two land a little apart: within a skull on average.)
+    expect(Math.abs(typed / 40)).toBeLessThan(1);
     expect(raw / 40).toBeLessThan(-1);
   });
 
-  it('variety: every half skull from 1½ to 10 can draw on at least three enemy types (½ and 1 skull: level-1 rats)', () => {
-    for (let skulls = 0.5; skulls <= 10; skulls += 0.5) {
-      const types = new Set(Array.from({ length: 120 }, (_, i) => enemiesForSkulls(skulls, makeRng(i * 31 + 7)).foes[0]));
-      expect({ skulls, types: types.size >= (skulls < 1.5 ? 1 : 3) }).toEqual({ skulls, types: true });
+  it('variety: every half skull up to 10 can draw on at least three groups, at more than one location; S rank goes up to the strongest group', () => {
+    for (const r of RANKS) {
+      const [lo, hi] = GUILD.quests[r].skulls;
+      for (let skulls = lo; skulls <= hi; skulls += 0.5) {
+        const picks = Array.from({ length: 60 }, (_, i) => pickEncounter(skulls, GUILD.quests[r].days, 'subjugation', makeRng(i * 31 + 7)));
+        const groups = new Set(picks.map((e) => e.group)), places = new Set(picks.map((e) => e.place));
+        // Past 10 skulls only the greatest foes are left (dragons, giants, the dead of a Death Host).
+        if (skulls <= 10) expect({ r, skulls, varied: groups.size >= 3 && places.size >= 2 }).toEqual({ r, skulls, varied: true });
+        for (const e of picks) expect(Math.abs(questSkulls({ mix: e.mix, type: 'subjugation' }) - skulls)).toBeLessThanOrEqual(0.25 + 1e-9);
+      }
     }
+  });
+
+  it('elite humans (above the Bandit Chief) are rare outside Bounty Hunts and common in them', () => {
+    let board = 0, hunts = 0;
+    for (let i = 0; i < 300; i++) {
+      if (isEliteMix(makeQuest('A', 1, makeRng(i)).mix)) board++;
+      if (isEliteMix(makeQuest('A', 1, makeRng(i), false, 'bounty').mix)) hunts++;
+    }
+    expect(board).toBeLessThan(15);
+    expect(hunts).toBeGreaterThan(board);
   });
 
   it('the board is shared and busy: plenty of quests across the ranks', () => {
@@ -512,8 +529,8 @@ describe('ranks and the leaderboard', () => {
     expect(s.guild.board.length).toBeGreaterThanOrEqual(GUILD.boardSize);
     expect(new Set(s.guild.board.map((q) => q.rank)).size).toBeGreaterThan(2);
     for (const q of s.guild.board) {
-      expect(q.count).toBeGreaterThanOrEqual(GROUP_RANGE[0] * GUILD.questTypes.enemyScale[q.type] * usualGroup(q.foes![0], q.stage) - 0.05);
-      expect(q.count).toBeLessThanOrEqual(GROUP_RANGE[1] * Math.max(1, GUILD.questTypes.enemyScale[q.type]) * usualGroup(q.foes![0], q.stage) + 0.03);
+      expect(LOCATION_GROUPS[q.place][q.group]).toBeGreaterThan(0);
+      expect(q.count).toBe(questUnits(q));
       // Rewards are rounded to 5 gold (at least 5), which moves a small quest's pay ratio a little.
       const r = payRatio(q);
       const slack = 2.5 / fairReward(q) + 0.05;
@@ -537,7 +554,7 @@ describe('ranks and the leaderboard', () => {
     const p = s.guild.rivals.find((r) => r.rank === 'C')!;
     p.members.forEach((m) => (m.character.level = 10));
     // C quests of a chosen danger (skulls), with their pay set by hand.
-    const at = (skulls: number, o: Partial<Quest>): Quest => ({ ...makeQuest('C', s.day, makeRng(1)), ...enemiesForSkulls(skulls, () => 0.5), ...o });
+    const at = (skulls: number, o: Partial<Quest>): Quest => ({ ...makeQuest('C', s.day, makeRng(1)), ...pickEncounter(skulls, [0, 9], 'subjugation', () => 0.5), ...o });
     const cheap = at(3, { reward: 150 });
     const rich = at(3, { reward: 300 });
     const tooHard = at(9, { reward: 900 });
@@ -553,7 +570,7 @@ describe('ranks and the leaderboard', () => {
 
   it('quests above the party rank are locked', () => {
     const s = start();
-    s.guild.board.push({ id: 'q_hi', type: 'subjugation', title: 'Hard', rank: 'B', stage: 5, count: 4, reward: 400, renown: 70, days: 2, expires: 99, description: '' });
+    s.guild.board.push({ id: 'q_hi', type: 'subjugation', title: 'Hard', rank: 'B', stage: 5, count: 4, group: 'bandit_gang', mix: { bandit: 4 }, reward: 400, renown: 70, days: 2, place: 'thornfield', expires: 99, description: '' });
     expect(acceptQuest(s, 'q_hi')).toMatch(/must be B rank/);
   });
 });
@@ -905,11 +922,11 @@ describe('contracts', () => {
     s.quest!.place = 'millbrook';
     const day = s.day;
     goOnQuest(s, 'victory');
-    // Millbrook is a 1-day quest: there by noon, the battle, and back by dusk the same day.
+    // Millbrook is a 1-day quest: there in the morning, the battle, and back by dusk the same day.
     expect(s.day).toBe(day);
     expect(s.travel).toBeUndefined();
     expect(s.lastQuestDay).toBe(s.day);
-    expect(hourOf(s)).toBeCloseTo(6 + 5.6 * 2 + 2, 1);
+    expect(hourOf(s)).toBeCloseTo(6 + hoursFromCity('millbrook') * 2 + 2, 1);
     // No rest needed: the next quest can set out at once, even after dusk.
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     expect(departBlock(s)).toBeNull();
@@ -918,7 +935,7 @@ describe('contracts', () => {
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(departBlock(s)).toBeNull();
     // A 3-day quest: two nights on the road, back on the third day.
-    s.quest!.place = 'towerSeven';
+    s.quest!.place = 'gallowsGap';
     goOnQuest(s, 'victory');
     expect(s.day).toBe(day + 3);
     expect(s.lastQuestDay).toBe(s.day);
@@ -1296,9 +1313,9 @@ describe('contracts', () => {
     for (const o of s.prisoners) {
       expect(o.wanted).toBeGreaterThanOrEqual(1);
       expect(o.wanted).toBeLessThanOrEqual(5);
-      expect(o.price).toBe(bounty('bandit', 5, o.wanted!));
+      expect(o.price).toBe(bounty('bandit', o.wanted!));
     }
-    expect(bounty('bandit', 5, 1)).toBe(lootValue('trophy', 'bandit', 5));
+    expect(bounty('bandit', 1)).toBe(lootValue('trophy', 'bandit'));
     const gold = s.gold;
     const p = s.prisoners.find((o) => o.wanted! < 3) ?? s.prisoners[0];
     expect(p.wanted).toBeLessThan(3);
@@ -1314,7 +1331,7 @@ describe('contracts', () => {
     const s = start();
     s.gold = 100000;
     const [a, b] = [s.guild.pool[0].character, s.guild.pool[1].character];
-    s.prisoners.push({ character: a, price: bounty('bandit', a.level, 2), wanted: 2 }, { character: b, price: bounty('bandit', b.level, 3), wanted: 3 });
+    s.prisoners.push({ character: a, price: bounty('bandit', 2), wanted: 2 }, { character: b, price: bounty('bandit', 3), wanted: 3 });
     expect(registerPrisoner(s, a.id)).toMatch(/wanted level 3 and up/);
     expect(canEnslave(s.prisoners[0])).toBe(false);
     expect(canEnslave(s.prisoners[1])).toBe(true);
@@ -1343,7 +1360,7 @@ describe('contracts', () => {
   it('prisoners can be registered as slaves for a fee: their price at Obedience 0 (half value) minus bounty', () => {
     const s = start();
     const c = s.guild.pool[0].character;
-    const p = { character: c, price: bounty('bandit', c.level, 3), wanted: 3 };
+    const p = { character: c, price: bounty('bandit', 3), wanted: 3 };
     s.prisoners.push(p);
     const fee = registrationFee(p);
     // Enslaving (worth half its normal market value at Obedience 0) and turning in come to the same, give or take rounding.
@@ -1358,6 +1375,26 @@ describe('contracts', () => {
     if (k?.type !== 'slave') throw new Error('not a slave');
     expect(k.obedience).toBe(0);
     expect(s.gold).toBe(0);
+    // Enslaved, they start over: no skills, passives or Body points, every skill point free to spend.
+    const slave = s.party.at(-1)!;
+    expect(slave.skillIds).toEqual([]);
+    expect(slave.passiveIds).toBeUndefined();
+    expect(slave.body).toBeUndefined();
+    expect(freePoints(slave)).toBe(skillPointsForLevel(slave.level));
+  });
+
+  it('a surrendered foe comes as a prisoner with no skills: an enemy fights with its own, which it leaves behind', () => {
+    const s = start();
+    const rng = makeRng(4);
+    acceptQuest(s, s.guild.board.find((q) => canTakeQuest(s, q))!.id);
+    s.quest!.days = 1;
+    const foe = makeEnemy('bandit_chief', 10, rng);
+    resolveQuest(s, 'victory', rng, [], [foe]);
+    const p = s.prisoners.at(-1)!.character;
+    expect(p.level).toBe(10);
+    expect(p.skillIds).toEqual([]);
+    expect(p.passiveIds).toBeUndefined();
+    expect(freePoints(p)).toBe(skillPointsForLevel(10));
   });
 
   it('slaves are taxed every payday; one whose tax goes unpaid is seized for the market', () => {
@@ -1599,7 +1636,7 @@ describe('contracts', () => {
     s.gold = 1000;
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 2;
-    s.quest!.place = 'thornfield';
+    s.quest!.place = 'fallowCross';
     expect(departBlock(s)).toBeNull();
     const before = moraleOf(main);
     const xp = main.xp;
@@ -1642,7 +1679,7 @@ describe('contracts', () => {
     expect(activityOf(s, c)).toBe('training');
   });
 
-  it('on a multi-day quest, members at home pay for and feel their city lodging; the questers sleep on the road for free', () => {
+  it('on a multi-day quest, members at home pay for and feel their city lodging; the questers camp on their supplies', () => {
     const s = start();
     const home = contractMember(s);
     if (!isContractMember(home)) throw new Error('not a contract member');
@@ -1655,7 +1692,9 @@ describe('contracts', () => {
     setLodging(s, s.mainId, 'luxury');
     setLodging(s, home.id, 'stables');
     s.gold = 1000;
-    const food = foodCost(s);
+    // The main character is on the road: no gold for their food (they eat supplies), only for the member at home.
+    const food = foodCost(s, 'road', [s.mainId]);
+    expect(food).toBeLessThan(foodCost(s));
     expect(lodgingCost(s, 'road', [s.mainId])).toBe(GUILD.lodging.stablesPerPerson);
     advanceDay(s, makeRng(1), 'road', [s.mainId]);
     expect(s.gold).toBe(1000 - food - GUILD.lodging.stablesPerPerson);
@@ -1970,12 +2009,17 @@ describe('quick battle (demo)', () => {
     expect(d.mobMultiplier).toBe(3);
   });
 
-  it('1x on the Enemies slider is a quarter of a usual group: a full party at 4x meets one', () => {
+  it('1x on the Enemies slider is a quarter of a typical group for the level: a full party at 4x meets one', () => {
     const d = newDemo();
-    d.mobMultiplier = 1;
-    expect(demoEncounter(d, 3, 12)).toEqual({ budget: 0.75, cap: 3 });
+    setDemoLevel(d, 6);
     d.mobMultiplier = 4;
-    expect(demoEncounter(d, 3, 12)).toEqual({ budget: 3, cap: 12 });
+    const full = demoMix(d, makeRng(3), 24);
+    d.mobMultiplier = 1;
+    const quarter = demoMix(d, makeRng(3), 24);
+    const n = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
+    expect(n(quarter)).toBeLessThanOrEqual(n(full));
+    expect(Object.keys(quarter)).toEqual(Object.keys(full)); // the same group, fewer of them
+    expect(n(demoMix({ ...d, mobMultiplier: 5 }, makeRng(3), 3))).toBeLessThanOrEqual(3); // at most the cap
   });
 });
 

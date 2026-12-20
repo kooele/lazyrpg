@@ -1,7 +1,9 @@
 // Quick Battle (demo): build a party of up to 4 Adventurers at camp, pick their level (1 to 10), and fight random
 // enemies of that level. It lives apart from the Arch City campaign and isn't saved.
 import type { Character } from '../data/types';
-import { sanitizeLoadout } from './character';
+import { pickEncounter } from './board';
+import { sanitizeLoadout, type Rng } from './character';
+import { skullsAtLevel } from './power';
 
 /** Levels the party can be set to. */
 export const DEMO_LEVELS = { min: 1, max: 10 } as const;
@@ -22,16 +24,26 @@ export interface DemoState {
 export const MOB_MULTIPLIER = { min: 1, max: 5, step: 0.5 } as const;
 
 /**
- * What 1x on the Enemies slider is worth: this share of the usual group of the level's rank (which is sized for a
- * whole party, and is par for a party of 4 at that level: see src/game/power.ts). With 1x per Adventurer, a full party
- * of 4 meets 1 usual group.
+ * What 1x on the Enemies slider is worth: this share of a typical quest's group for the party's level (sized for a
+ * whole party). With 1x per Adventurer, a full party of 4 meets a typical quest's group.
  */
 export const DEMO_GROUP_SHARE = 0.25;
 
-/** Threat budget and enemy cap for a Quick Battle: the usual group (`usual`) x the slider x DEMO_GROUP_SHARE. */
-export function demoEncounter(d: DemoState, usual: number, maxEnemies: number): { budget: number; cap: number } {
+/**
+ * A Quick Battle's enemies: a group typical for the party's level (any found on the map), each count x the slider x
+ * DEMO_GROUP_SHARE (rounded; none below one), at most `maxEnemies`.
+ */
+export function demoMix(d: DemoState, rng: Rng, maxEnemies: number): Record<string, number> {
+  const e = pickEncounter(skullsAtLevel(d.level), [0, 99], 'subjugation', rng);
   const scale = d.mobMultiplier * DEMO_GROUP_SHARE;
-  return { budget: usual * scale, cap: Math.max(1, Math.round(maxEnemies * scale)) };
+  const out: Record<string, number> = {};
+  let left = maxEnemies;
+  for (const [t, n] of Object.entries(e.mix)) {
+    const k = Math.min(left, Math.max(1, Math.round(n * scale)));
+    if (k > 0) out[t] = k;
+    left -= k;
+  }
+  return out;
 }
 
 export const demo: { state: DemoState | null } = { state: null };

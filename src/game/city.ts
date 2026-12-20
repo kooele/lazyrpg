@@ -1,10 +1,10 @@
 // Arch City: the calendar, the quest board, food, upkeep and pay, the slave market and prisoners.
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
-import { BATTLE_HOURS, DAWN } from '../data/region';
+import { BATTLE_HOURS, DAWN, regionNode } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
 import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
-import { LOOT } from '../data/enemies';
+import { ENEMY_GROUPS, LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
@@ -24,11 +24,12 @@ import { earn, wealthDay } from './wealth';
 import { marketplaceDay, stallSales } from './marketplace';
 import { revealAll, revealIfMatters, revealTrait, scaleByTraits, takeReveals, traitMult, traitValueOf, traitXp, traitsWith } from './traits';
 import { TRAITS } from '../data/traits';
-import { randInt, randomAdventurer } from './people';
+import { forgetSkills, randInt, randomAdventurer } from './people';
 import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
-import { currentSponsor, paydaySponsorGold, sponsorPayday, sponsorQuestPay, sponsorWithdrawal } from './sponsors';
+import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
+import { eatSupplies, packOf } from './supplies';
 
 // ---- a new campaign -----------------------------------------------------------------------------
 
@@ -62,12 +63,16 @@ export function newCampaign(main: Character, partyName: string, rng: Rng, campai
     belowRankSince: 0,
     residences: [],
     log: [],
+    specialQuests: [],
+    sponsors: [],
   };
   updateRanks(state);
   restockMarket(state, rng);
   refillBoard(state, rng, true);
   // The Hunter's Guild starts with a few special quests on offer.
   state.specialQuests = startingOffers(state.rank, state.day, rng);
+  // The campaign's own sponsors: names, titles and terms rolled afresh.
+  state.sponsors = rollSponsors(rng);
   note(state, `Welcome to ${GUILD.city}. ${partyName} is registered at the Adventurer Guild as a ${state.rank}-rank party.`);
   return state;
 }
@@ -361,7 +366,7 @@ export function acceptQuest(state: GameState, questId: string): string | null {
 }
 
 /** A quest's XP pool from its danger D in skulls (dangerRating, from 0.5; S rank goes past 10): xp.pool a x D^2 + b x D + c (165 at half a skull, 640 at ten). */
-export function questXpPool(q: Pick<Quest, 'stage' | 'count'>): number {
+export function questXpPool(q: Pick<Quest, 'mix'> & { type?: Quest['type'] }): number {
   const { a, b, c } = GUILD.xp.pool;
   const d = dangerRating(q);
   return Math.round(a * d * d + b * d + c);
@@ -372,7 +377,7 @@ export function questXpPool(q: Pick<Quest, 'stage' | 'count'>): number {
  * of the journey, plus the quest's XP pool (questXpPool) over the square root of their number, times `defeated`
  * (the share of the enemies killed or captured: 1 for a won quest). Same order as `members`.
  */
-export function questXpShares(q: Pick<Quest, 'stage' | 'count'> & { days?: number }, members: Pick<Character, 'level'>[], defeated = 1): number[] {
+export function questXpShares(q: Pick<Quest, 'mix'> & { type?: Quest['type']; days?: number }, members: Pick<Character, 'level'>[], defeated = 1): number[] {
   if (members.length === 0) return [];
   const share = (questXpPool(q) * Math.max(0, Math.min(1, defeated))) / Math.sqrt(members.length);
   const days = Math.max(1, q.days ?? 1);
@@ -502,6 +507,45 @@ export function battleInjuries(
   return { dead, lines };
 }
 
+/**
+ * What a won battle brings home: enemies who surrendered (only humans do) become prisoners, to be registered at the
+ * city gate (a Bounty Hunt's `target` keeps their name and is wanted at the highest level), and every foe killed or
+ * captured leaves its drop (trophies for the city gate, materials to sell, crystals for XP; humans drop nothing).
+ * Nothing from a lost battle: the battlefield can only be looted once the enemy is driven off.
+ */
+function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, surrendered: Character[], killed: Character[], target?: string): string[] {
+  const lines: string[] = [];
+  if (outcome === 'victory') {
+    for (const foe of surrendered) {
+      // Their gear stays on the battlefield: a prisoner comes with nothing. A Bounty Hunt's target keeps their name
+      // and is wanted at the highest level.
+      // An enemy's skills are its own (skills.json _enemies): as a prisoner it has none, every skill point to spend.
+      const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true, unskilled: true });
+      const isTarget = !!target && foe.name === target;
+      if (isTarget) p.name = target!;
+      const wanted = isTarget ? LOOT.wanted.levels : rollWanted(rng);
+      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', wanted), wanted });
+      lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
+    }
+  }
+  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drop, killed or
+  // captured, whether or not the quest needed them. Trophies are turned in at the city gate, materials sell at the
+  // marketplace, crystals are used on a member for XP; humans drop nothing.
+  const loot = battleLoot(killed, surrendered, outcome === 'victory' ? 'victory' : 'defeat');
+  if (loot.length) {
+    state.inventory.push(...loot);
+    const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
+    const sum = (k: Item['kind']) => loot.filter((i) => i.kind === k).reduce((t, i) => t + itemValue(i), 0);
+    const materials = list((k) => k === 'material');
+    const trophyList = list((k) => k === 'trophy');
+    const crystals = list((k) => k === 'crystal');
+    if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
+    if (materials) lines.push(`Materials: ${materials} (in the stash, to sell: ${sum('material')} gold).`);
+    if (crystals) lines.push(`Crystals: ${crystals} (in the stash: use them on members in Equipment for ${sum('crystal')} XP in all).`);
+  }
+  return lines;
+}
+
 export function resolveQuest(
   state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
   foes?: FoeTally, turns = 0, completion?: number,
@@ -572,35 +616,7 @@ export function resolveQuest(
   }
   // XP: a day of training's worth, and the quest's pool times the share earned.
   lines.push(...questXpLines(state, q, members, share));
-  // Enemies who surrendered (only humans do) are taken prisoner, once the enemy is driven off: to be registered at
-  // the city gate.
-  if (outcome === 'victory') {
-    for (const foe of surrendered) {
-      // Their gear stays on the battlefield: a prisoner comes with nothing. A Bounty Hunt's target keeps their name
-      // and is wanted at the highest level.
-      const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true });
-      const target = type === 'bounty' && !!q.target && foe.name === q.target;
-      if (target) p.name = q.target!;
-      const wanted = target ? LOOT.wanted.levels : rollWanted(rng);
-      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', p.level, wanted), wanted });
-      lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
-    }
-  }
-  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drop, killed or
-  // captured, whether or not the quest needed them. Trophies are turned in at the city gate, materials sell at the
-  // marketplace, crystals are used on a member for XP; humans drop nothing.
-  const loot = battleLoot(foes?.killed ?? [], surrendered, outcome === 'victory' ? 'victory' : 'defeat');
-  if (loot.length) {
-    state.inventory.push(...loot);
-    const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
-    const sum = (k: Item['kind']) => loot.filter((i) => i.kind === k).reduce((t, i) => t + itemValue(i), 0);
-    const materials = list((k) => k === 'material');
-    const trophyList = list((k) => k === 'trophy');
-    const crystals = list((k) => k === 'crystal');
-    if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
-    if (materials) lines.push(`Materials: ${materials} (in the stash, to sell: ${sum('material')} gold).`);
-    if (crystals) lines.push(`Crystals: ${crystals} (in the stash: use them on members in Equipment for ${sum('crystal')} XP in all).`);
-  }
+  lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? [], type === 'bounty' ? q.target : undefined));
   // What the quest's own job brought back beyond what it needed (Collect Resources: extra items, sold as materials).
   // Treasure Hunt: what the chests held, and the prize.
   const haul = OBJECTIVES[type].haul?.(q, completion, outcome, rng) ?? [];
@@ -612,8 +628,8 @@ export function resolveQuest(
     if (materials.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(materials)}, materials worth ${materials.reduce((sum, i) => sum + itemValue(i), 0)} gold (in the stash, to sell).`);
     if (gear.length) lines.push(`The prize: ${list(gear)} (in the stash).`);
   }
-  // The party's sponsor pays for a completed quest, or for kills.
-  lines.push(...sponsorQuestPay(state, type, success, foes?.killed ?? []));
+  // The party's sponsor pays for a completed quest, for kills, or for prisoners.
+  lines.push(...sponsorQuestPay(state, { type, success, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
   lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...glory);
   lines.push(...moraleDepartures(state));
@@ -642,6 +658,54 @@ export function resolveQuest(
     title: q.title, rank: q.rank, type, ending: outcome, completion, share, success,
     gold, fullGold, renown: gainedRenown - lostRenown, fullRenown, lines,
   };
+  return lines;
+}
+
+/**
+ * A fight with a group met on the regional map (src/game/encounters.ts): the travellers' Morale for the battle and its
+ * outcome, their injuries and deaths, XP (travel.encounters.xpShare of the XP pool a quest against the group would
+ * give, times the share of it defeated), and from a win its prisoners and loot. No gold, no renown; the sponsor pays
+ * for kills and prisoners as on a quest. The quest the party is on carries on. The battle takes BATTLE_HOURS.
+ */
+export function resolveEncounter(
+  state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
+  foes?: FoeTally, turns = 0,
+): string[] {
+  const t = state.travel;
+  const e = t?.encounter;
+  if (!t || !e) return [];
+  const went = state.party.filter((c) => t.members.includes(c.id));
+  const lines: string[] = [];
+  const defeated = outcome === 'victory' ? 1 : foes && foes.total > 0 ? Math.min(1, (foes.killed.length + surrendered.length) / foes.total) : 0;
+  const name = ENEMY_GROUPS[e.group]?.name ?? 'band of enemies';
+  lines.push(outcome === 'victory' ? `The party beat the ${name}.` : outcome === 'left' ? `The party broke away from the ${name}.` : `The ${name} got the better of the party.`);
+  const shortfall = 1 - defeated;
+  for (const c of went) changeMorale(c, -questMoraleLoss(turns, shortfall));
+  const wounds = battleInjuries(state, went, conditions, `fighting the ${name} on the road`);
+  lines.push(...wounds.lines);
+  const members = went.filter((c) => !wounds.dead.includes(c));
+  if (members.length) {
+    const pool = questXpPool({ mix: e.mix }) * GUILD.travel.encounters.xpShare * defeated / Math.sqrt(members.length);
+    const xp = members.map(() => gainFor(state, Math.round(pool)));
+    if (xp.some((n) => n > 0)) {
+      lines.push(`XP${defeated < 1 ? ` (${Math.round(defeated * 100)}% of the enemies defeated)` : ''}: ${members.map((c, i) => `${c.name} +${xp[i]}`).join(', ')}.`);
+      for (const [i, c] of members.entries()) {
+        const levels = grantXp(c, xp[i]);
+        if (levels > 0) lines.push(`${c.name} reached level ${c.level}! +${levels} skill point${levels > 1 ? 's' : ''}.`);
+      }
+    }
+  }
+  lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? []));
+  lines.push(...sponsorQuestPay(state, { type: 'subjugation', success: false, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
+  if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? `, ${outcome === 'victory' ? 'a win' : 'not a win'}` : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
+  lines.push(...moraleDepartures(state));
+  note(state, `${outcome === 'victory' ? 'Beat' : outcome === 'left' ? 'Broke away from' : 'Lost a fight against'} the ${name} on the road near ${regionNode(e.site).name}.`);
+  const ids = members.map((c) => c.id).filter((id) => state.party.some((c) => c.id === id));
+  t.members = t.members.filter((id) => ids.includes(id));
+  delete t.encounter;
+  tidyLineup(state);
+  state.hour = (state.hour ?? DAWN) + BATTLE_HOURS;
+  lines.push(`The fight took ${BATTLE_HOURS} hours.`);
   return lines;
 }
 
@@ -740,16 +804,31 @@ export function lodgingCost(state: GameState, night: 'road' | 'city' = 'road', a
   return cityBoarders(state, night, away).reduce((s, c) => s + lodgingPrice(lodgingOf(state, c)), 0);
 }
 
-/** A day's food for one member: their quality's price (a Glutton's costs double). */
+/** A day's food for one member at their quality (a Glutton's costs double). */
 export const memberFoodCost = (state: GameState, c: Character) => Math.round(GUILD.food[foodOf(state, c)].pricePerPerson * traitMult(c, 'foodCost'));
 
-/** A day's food for everyone the party feeds, each at their own quality. */
-export function foodCost(state: GameState): number {
-  return boarders(state).reduce((s, c) => s + memberFoodCost(state, c), 0);
+/**
+ * A day's food for everyone the party feeds, each at their own quality: those out on the road (`away` on a road night)
+ * eat their supplies, or at an inn (innCost).
+ */
+export function foodCost(state: GameState, night: 'road' | 'city' = 'city', away?: string[]): number {
+  const out = new Set(night === 'road' ? away ?? [] : []);
+  return boarders(state).filter((c) => !out.has(c.id)).reduce((s, c) => s + memberFoodCost(state, c), 0);
 }
 
-/** Food and lodging for one day and night. */
-export const dailyUpkeep = (state: GameState, night: 'road' | 'city' = 'road', away?: string[]) => lodgingCost(state, night, away) + foodCost(state);
+/** The members out on the road tonight (`away` on a road night), in the party's order. */
+const onTheRoad = (state: GameState, night: 'road' | 'city', away?: string[]) =>
+  night === 'road' && away ? state.party.filter((c) => away.includes(c.id)) : [];
+
+/** A night at a settlement's inn for those on the road: travel.innTier's room and travel.innFood's meals each. */
+export function innCost(state: GameState, away?: string[]): number {
+  const T = GUILD.travel;
+  return onTheRoad(state, 'road', away).length * (GUILD.inns[T.innTier].pricePerPerson + GUILD.food[T.innFood].pricePerPerson);
+}
+
+/** Food and lodging for one day and night (with `inn`, those on the road spend it at a settlement's inn). */
+export const dailyUpkeep = (state: GameState, night: 'road' | 'city' = 'road', away?: string[], inn = false) =>
+  lodgingCost(state, night, away) + foodCost(state, night, away) + (inn ? innCost(state, away) : 0);
 
 /** Members lodging at a residence. */
 export function residents(state: GameState, ring: Ring): Character[] {
@@ -804,9 +883,9 @@ export function sellResidence(state: GameState, ring: Ring): number {
 }
 
 /** End the day in the city: every housed member spends the night where they lodge (see setLodging). Returns the messages. */
-export function endDay(state: GameState, rng: Rng): string[] {
+export function endDay(state: GameState, rng: Rng, opts: { inn?: boolean } = {}): string[] {
   const { night, away } = tonight(state);
-  return advanceDay(state, rng, night, away);
+  return advanceDay(state, rng, night, away, opts);
 }
 
 /**
@@ -977,10 +1056,13 @@ export interface NightForecast {
   /** Gold the party has now, and what the day's odd jobs bring in before the bills. */
   gold: number;
   income: number;
-  /** Tonight's food and lodging (nobody pays to lodge on the road). */
+  /** Tonight's food and lodging (nobody pays to lodge on the road), and a settlement's inn for those on the road. */
   upkeep: number;
   food: number;
   lodging: number;
+  inn: number;
+  /** Camped on the road: supplies eaten tonight, and members who go without. */
+  supplies: { eaten: number; hungry: number };
   /** Does the next day start on a payday, and the wages and slave tax due; a payday sponsor's gold comes first. */
   payday: boolean;
   sponsor: number;
@@ -1006,14 +1088,17 @@ export interface NightForecast {
  * payday's wages and slave tax, then lapsing contracts' final wages, in the order advanceDay charges them.
  * Assumes nobody leaves the party during the day for other reasons.
  */
-export function forecastNight(state: GameState): NightForecast {
+export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): NightForecast {
   const day = state.day + 1;
   const { night, away } = tonight(state);
   const { oddJobs, marketplace } = dayIncome(state);
   const income = oddJobs.gold + marketplace.gold;
-  const food = foodCost(state);
+  const food = foodCost(state, night, away);
   const lodging = lodgingCost(state, night, away);
-  const upkeep = food + lodging;
+  const inn = opts.inn ? innCost(state, away) : 0;
+  const upkeep = food + lodging + inn;
+  const road = onTheRoad(state, night, away);
+  const supplies = { eaten: opts.inn ? 0 : Math.min(road.length, packOf(state).supplies), hungry: opts.inn ? 0 : Math.max(0, road.length - packOf(state).supplies) };
   let gold = state.gold + income;
   const unfed = upkeep > gold;
   gold = unfed ? 0 : gold - upkeep;
@@ -1045,7 +1130,7 @@ export function forecastNight(state: GameState): NightForecast {
   }
   const total = upkeep + wages + taxes + lapses.reduce((s, l) => s + l.owed, 0);
   return {
-    gold: state.gold, income, upkeep, food, lodging, payday: isPayday(day), sponsor, wages, taxes, lapses, total,
+    gold: state.gold, income, upkeep, food, lodging, inn, supplies, payday: isPayday(day), sponsor, wages, taxes, lapses, total,
     shortfall: Math.max(0, total - state.gold - income - (unfed ? 0 : sponsor)), unfed, unpaid, seized, unpaidFinal,
   };
 }
@@ -1092,8 +1177,8 @@ export interface Finances {
 
 export function finances(state: GameState): Finances {
   const { oddJobs, marketplace } = dayIncome(state);
-  const fed = boarders(state);
   const { night, away } = tonight(state);
+  const fed = boarders(state).filter((c) => !onTheRoad(state, night, away).includes(c));
   const lodged = cityBoarders(state, night, away);
   const income: FinanceLine[] = [
     { label: 'Odd Jobs', detail: oddJobs.names.length ? oddJobs.names.join(', ') : 'Nobody', amount: oddJobs.gold },
@@ -1104,7 +1189,7 @@ export function finances(state: GameState): Finances {
     },
   ];
   const expenses: FinanceLine[] = [
-    { label: 'Food', detail: `${fed.length} fed`, amount: -foodCost(state) },
+    { label: 'Food', detail: `${fed.length} fed`, amount: -foodCost(state, night, away) },
     { label: 'Lodging', detail: `${lodged.length} housed`, amount: -lodgingCost(state, night, away) },
   ];
   const weekly: FinanceLine[] = [
@@ -1136,7 +1221,7 @@ export function advanceDays(state: GameState, days: number, rng: Rng): string[] 
  * schedule, while everyone else lives a normal city day and night. Without it, the whole party is on the road.
  * Everything is paid on the spot, on the road as in the city.
  */
-export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 'road', away?: string[]): string[] {
+export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 'road', away?: string[], opts: { inn?: boolean } = {}): string[] {
   const out: string[] = [];
   const say = (t: string) => out.push(note(state, t));
   for (const t of missedDrinks(state)) say(t);
@@ -1145,8 +1230,29 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   state.hour = DAWN;
   for (const t of smithyDay(state)) say(t);
 
+  // Out on the road: a night at a settlement's inn, or camped, each traveller eating one of the supplies (stables and
+  // poor food, by travel.roadFood; worse for one who goes without).
+  const road = onTheRoad(state, night, away);
+  if (road.length) {
+    const T = GUILD.travel;
+    const moods: string[] = [];
+    const feel = (c: Character, d: number, why: string) => {
+      const got = moraleChange(c, d);
+      if (got) moods.push(`${c.name} ${got > 0 ? '+' : ''}${got} (${why})`);
+    };
+    if (opts.inn) {
+      for (const c of road) feel(c, foodMorale(c, T.innFood) + lodgingMorale(c, T.innTier), `${GUILD.inns[T.innTier].name.toLowerCase()}, ${GUILD.food[T.innFood].name.toLowerCase()} food`);
+      say(`A night at the inn.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}`);
+    } else {
+      const { fed, hungry } = eatSupplies(state, road);
+      for (const c of fed) feel(c, foodMorale(c, T.roadFood) + lodgingMorale(c, 'stables'), 'camped, supplies');
+      for (const c of hungry) feel(c, foodMorale(c, T.roadFood) + lodgingMorale(c, 'stables') - T.hungryMorale, 'camped, no supplies');
+      say(`Supplies: ${fed.length} eaten, ${packOf(state).supplies} left${hungry.length ? `; ${hungry.map((c) => c.name).join(', ')} went hungry` : ''}.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}`);
+    }
+  }
+
   // Food and lodging.
-  const owing = dailyUpkeep(state, night, away);
+  const owing = dailyUpkeep(state, night, away, opts.inn);
   if (owing > state.gold) {
     say(`Not enough gold for food and lodging (${owing} needed). Your contract members and slaves are unhappy.`);
     state.gold = 0;
@@ -1155,19 +1261,14 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
     state.gold -= owing;
     // A Glutton's appetite shows in the food bill.
     for (const c of boarders(state)) revealAll(c, traitsWith(c, 'foodCost'));
-    // Everyone the party feeds compares the day's food with what they expect: Morale up or down. On the road, a Camp
-    // Cook in the camp makes it count a step better.
-    const road = new Set(roadMembers(state, night, away).map((c) => c.id));
-    const cooks = state.party.filter((c) => road.has(c.id) && traitValueOf(c, 'roadFood'));
-    const better = Math.max(0, ...cooks.map((c) => traitValueOf(c, 'roadFood')!.value));
+    // Everyone the party feeds in the city compares the day's food with what they expect: Morale up or down.
     const meals: string[] = [];
+    const travelling = new Set(road.map((c) => c.id));
     for (const c of state.party) {
-      if (!isHoused(c)) continue;
+      if (!isHoused(c) || travelling.has(c.id)) continue;
       const tier = foodOf(state, c);
-      const bonus = road.has(c.id) ? better : 0;
-      const d = moraleChange(c, foodMorale(c, tier, bonus));
-      revealIfMatters(c, ['ascetic', 'highborn', 'glutton'], (x) => foodMorale(x, tier, bonus));
-      if (bonus && foodMorale(c, tier, bonus) !== foodMorale(c, tier)) for (const k of cooks) revealAll(k, traitsWith(k, 'roadFood'));
+      const d = moraleChange(c, foodMorale(c, tier));
+      revealIfMatters(c, ['ascetic', 'highborn', 'glutton'], (x) => foodMorale(x, tier));
       if (d) meals.push(`${c.name} ${d > 0 ? '+' : ''}${d} (expects ${FOOD_EXPECT_TEXT[expectedQuality(c)]})`);
     }
     if (meals.length) say(`Food. Morale: ${meals.join(', ')}.`);
@@ -1269,16 +1370,10 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   refillBoard(state, rng);
   huntersGuildDay(state, rng);
   out.push(...marketDay(state, rng));
-  // A sponsor whose minimum renown the party has fallen below withdraws.
-  for (const t of sponsorWithdrawal(state)) say(t);
+  // The sponsor's contract renews at the end of its term (at a pay for the party's renown now), or lapses.
+  for (const t of sponsorRenewal(state)) say(t);
   for (const t of takeReveals()) say(t);
   return out;
-}
-
-/** Members who spend tonight on the road: the journey's members (`away`), or with no list the whole party. */
-function roadMembers(state: GameState, night: 'road' | 'city', away?: string[]): Character[] {
-  if (night !== 'road') return [];
-  return away ? state.party.filter((c) => away.includes(c.id)) : state.party;
 }
 
 /**
@@ -1288,7 +1383,7 @@ function roadMembers(state: GameState, night: 'road' | 'city', away?: string[]):
  */
 function nightTraits(state: GameState, night: 'road' | 'city', away?: string[]): string[] {
   const out: string[] = [];
-  const road = roadMembers(state, night, away);
+  const road = onTheRoad(state, night, away);
   const city = state.party.filter((c) => !road.includes(c));
   // Who sleeps together: the road camp, and in the city everyone lodging at the same kind of place.
   const groups = new Map<string, Character[]>();
@@ -1482,7 +1577,10 @@ export function turnInPrisoner(state: GameState, id: string): number {
   state.prisoners = state.prisoners.filter((o) => o !== p);
   const gold = incomeFor(state, p.price);
   state.gold += gold;
-  if (canEnslave(p)) state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0 });
+  if (canEnslave(p)) {
+    forgetSkills(p.character);
+    state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0 });
+  }
   return gold;
 }
 
@@ -1499,6 +1597,8 @@ export function registerPrisoner(state: GameState, id: string): string | null {
   if (state.gold < fee) return `The registration fee is ${fee} gold.`;
   state.gold -= fee;
   state.prisoners = state.prisoners.filter((o) => o !== p);
+  // Enslaved, they start over: no skills, every skill point to spend.
+  forgetSkills(p.character);
   state.party.push({ ...p.character, contract: slaveContract('prisoner', fee, 0), relationship: slaveRelationship(p.character) });
   return null;
 }

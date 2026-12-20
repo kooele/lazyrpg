@@ -113,18 +113,28 @@
     "C": { "stages": [6, 10], "skulls": [2.5, 5.5], "days": [1, 3] },
     "B": { "stages": [11, 15], "skulls": [5, 8], "days": [2, 3] },
     "A": { "stages": [16, 20], "skulls": [7.5, 10], "days": [2, 4] },
-    "S": { "stages": [21, 25], "skulls": [9.5, 14], "days": [3, 5] }
+    "S": { "stages": [21, 25], "skulls": [9.5, 13], "days": [3, 5] }
   },
   "strength": {
-    "_comment": "The strength model (src/game/power.ts): a fighter's value is sqrt(effective HP x damage per turn); a group's power is N^numbersExponent x (average value)^2. winCurve maps a party's power ratio against a quest to its expected score on autopilot: 1 / (1 + e^-(a + b ln ratio)); a battle's score is 1 for a win or the share of enemies defeated for a loss, less half the share of the party's Health lost (tools/balance fits it). A quest's threat is the log of its expected enemies' power against a four-member reference party of matching strength; skulls come from threat through the skulls points ([threat, skulls]: half a skull where random level-1 trios come out with about 90%, ten where five level-20 adventurers score half; tools/balance/skulls.sim.ts writes them). A quest's reward base is its expected number of enemies x (its strength per enemy)^rewardExponent (strength is its power, in readable units), so a quest pays for its danger but a crowd of weak enemies pays a little more than a few strong ones of the same strength. The usual gold is the base x goldPerReward, then x the board's pay roll; its renown is the base x renownPerReward, then x (1 + renownPayFactor x (1 - pay roll)), so a quest paying 0.75 of the usual gold earns 1.25x the renown and one paying 1.35 earns 0.65x. parWinRate is the score that defines a quest's par level (the reference party's level for an even fight), used by the balance tools.",
+    "_comment": "The strength model (src/game/power.ts). A fighter's value against a side is sqrt(Health x its damage per turn after that side's Defense) x its factor: an enemy type's power, an adventurer's skill factor (skillFactors: by reference build, [level, factor] points, measured one on one by tools/balance/bestiary-battles.sim.ts, the builds ranking their skills as a player would; times skillGroupCorrection, [level, multiplier] points held at the ends, fitted to the expected party's group battles against its level's typical quests, where ranked skills count for more than one on one; other adventurers take the reference builds' average at their level). A group's power is the sum of its members' worth: (sum of value^(2/numbersExponent))^numbersExponent. winCurve maps a party's power ratio against a group to its expected score: 1 / (1 + e^-(a + b ln ratio)), fitted to the expected party's battles against posted quests (tools/balance fit.mjs --score); a battle's score is 1 for a win or the share of enemies defeated for a loss, less half the share of the party's Health lost. A group's skulls come from the level it is a typical quest for: the level whose reference party (its 4th and 5th members phased in over levels 6 to 8 and 11 to 13) is expected to score typicalScores ([level, score] points) against it. The skulls are typicalSkulls at that level ([level, skulls] points, linear between and past the ends): the skulls the typical quest of each level showed before the enemy rework, so skulls keep their meaning. Rewards still go by the old scale: a quest's strength is the power the skulls points ([threat, skulls], threat being the log of power) give its skulls, in readable units. A quest's reward base is its number of enemies x (its strength per enemy)^rewardExponent, so it pays for its danger but a crowd of weak enemies pays a little more than a few strong ones of the same strength. The usual gold is the base x goldPerReward, then x the board's pay roll; its renown is the base x renownPerReward, then x (1 + renownPayFactor x (1 - pay roll)). parWinRate is kept for the balance tools.",
     "parWinRate": 0.5,
     "numbersExponent": 1.75,
-    "winCurve": { "a": 0.121, "b": 2.366 },
+    "winCurve": {"a": 1.028, "b": 1.965},
     "rewardExponent": 0.8,
     "goldPerReward": 1,
     "renownPerReward": 0.25,
     "renownPayFactor": 1,
-    "skulls": [[11.647,0.5],[14.238,2.5],[15.727,5],[16.88,7.5],[17.492,10]]
+    "skulls": [[11.647, 0.5], [14.238, 2.5], [15.727, 5], [16.88, 7.5], [17.492, 10]],
+    "typicalScores": [[1, 0.99], [5, 0.7], [10, 0.6], [20, 0.5]],
+    "typicalSkulls": [[1, 0.71], [2, 1.54], [5, 2.5], [10, 5.05], [15, 7.52], [20, 10.02], [25, 11.66], [30, 12.97]],
+    "skillFactors": {
+      "guardian": [[1, 1.57], [4, 1.58], [8, 1.63], [12, 1.57], [16, 1.84], [20, 1.85], [25, 2.19]],
+      "caster": [[1, 0.95], [4, 1.16], [8, 1.2], [12, 1.28], [16, 1.37], [20, 1.34], [25, 1.37]],
+      "archer": [[1, 1.28], [4, 1.38], [8, 1.61], [12, 1.67], [16, 1.64], [20, 1.48], [25, 1.51]],
+      "cleric": [[1, 0.98], [4, 0.93], [8, 1.07], [12, 1.2], [16, 1.11], [20, 0.99], [25, 0.95]],
+      "bruiser": [[1, 1.47], [4, 1.51], [8, 1.63], [12, 1.75], [16, 1.96], [20, 1.9], [25, 1.9]]
+    },
+    "skillGroupCorrection": [[3, 1], [25, 1.07]]
   },
   "food": {
     "_comment": "Food for every member the party feeds (the main character, slaves, and contract members), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality, or lodging.slaveExpectedQuality for slaves) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",
@@ -142,6 +152,26 @@
     "luxury": { "name": "Luxury Inn", "pricePerPerson": 32, "drinksPerPerson": 12, "drinksMorale": 8 }
   },
   "_inns": "pricePerPerson: a night's lodging for one member assigned to the inn (Manage Party). drinksPerPerson / drinksMorale: a round of drinks (only the day the party is back from a quest, once, for the members who went) costs drinksPerPerson per member who went and raises their Morale by drinksMorale.",
+  "travel": {
+    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they go in the travel pack, which holds packBulk bulk (supplyBulk each). Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
+    "supplyPrice": 3,
+    "supplyBulk": 1,
+    "packBulk": 20,
+    "hungryMorale": 5,
+    "roadFood": "poor",
+    "innTier": "standard",
+    "innFood": "common",
+    "encounters": {
+      "_comment": "Enemy groups met on the way (src/game/encounters.ts). Each hour travelled, a group turns up with roadChancePerHour on a road, pathChancePerHour on a path into the wild (none at sea): one of the groups found at the nearest quest site (by its weight there), at any of its sizes. It wants a fight when the party's expected score against it (strength.winCurve, the travellers as they are) is below engageBelow; one that doesn't slips away unseen evadeChance of the time. A group that wants a fight can be passed by only with a getaway roll, which succeeds getawayChance of the time; failing it, the group catches the party in an ambush: its fastest ambushShare (rounded up, at least one) starts right next to the party, the rest along their own edge, and they act first. One that doesn't want a fight can simply be passed by. A fight brings loot, prisoners and xpShare of the XP pool a quest against the group would give, but no gold or renown, and takes the battle's hours.",
+      "roadChancePerHour": 0.01,
+      "pathChancePerHour": 0.025,
+      "engageBelow": 0.5,
+      "evadeChance": 0.5,
+      "xpShare": 1,
+      "getawayChance": 0.5,
+      "ambushShare": 0.5
+    }
+  },
   "lodging": {
     "_comment": "Every day ends (End Day on the city screen) with a night for each housed member where they lodge, set per member in Manage Party: an inn, a residence the party owns (free; at most residences.capacity residents each), or the stables (stablesPerPerson). Members nobody has placed lodge at adventurerDefault (slaves: slaveDefault): 'stables' or an inn (standard, highEnd, luxury); so do the residents of a residence that is sold. Night quality: the stables 0; a standard inn, the Harbour Street House or the Riverside House 1; a high-end inn or the Park Lane Townhouse 2; a luxury inn or the Cathedral Square Mansion 3. expectedQuality is the food and night quality adventurers expect (1: common food and an inn); slaves expect slaveExpectedQuality instead (0: poor food, the stables). Each night, every housed member (the main character, slaves, and contract members) gains moraleAbovePerStep Morale for each step better than they expect, and loses moraleBelowPerStep for each step worse. Nights on the road during multi-day quests are free (food is still paid) and don't count.",
     "expectedQuality": 1,
@@ -263,19 +293,47 @@
     "weights": { "bounty": 1, "treasure": 1 }
   },
   "sponsors": {
-    "_comment": "Sponsors (the Adventurer Guild's Sponsors tab): wealthy people who pay the party on their own terms, once its renown reaches their minRenown. The party has at most one at a time; after ending a sponsorship, no new sponsor signs for cooldownDays days. A sponsor whose minRenown the party falls below withdraws at the end of the day. pays: payday (gold every payday), quest (each quest completed; with types: only those quest types), kill (each enemy of AI kind ai killed on a quest; enemies.json ai), showmatch (each showmatch won). What they pay is gold x rankScale for the party's rank at the time, less the campaign's Strategy Layer cut.",
+    "_comment": "Sponsors (Patrons' Hall, a location in the city): wealthy people who pay the party on their own terms, once its renown reaches their minRenown. Each campaign rolls its own when it starts: one for each of tiers (its minRenown; gold x its scale), each with terms drawn from effects (no two alike while there are enough; an effect with fromRenown only goes to a tier asking for at least that much), a title from that effect's titles, and a name (an honorific, a first name and one of surnames). A sponsor's gold is the effect's gold x the tier's scale, give or take goldSpread. Signing makes a contract of termDays days at a pay set when it starts: the sponsor's gold x the square root of (the party's renown / renownUnit; never less than the sponsor's own minRenown), x (1 + rankBonus for the party's rank), less the campaign's Strategy Layer cut. When the term ends the contract renews for another termDays at a pay set afresh the same way, unless the party's renown is below the sponsor's minRenown, when they don't renew. The party has at most one sponsor at a time; after ending a contract itself, no new sponsor signs for cooldownDays days. pays: payday (gold every payday), quest (each quest completed; with types: only those quest types), kill (each enemy of AI kind ai killed on a quest; enemies.json ai), capture (each prisoner taken on a quest), showmatch (each showmatch won).",
     "cooldownDays": 7,
-    "rankScale": { "S": 30, "A": 16, "B": 8, "C": 3, "D": 1 },
-    "list": [
-      { "id": "marrow", "name": "Dame Isolde Marrow", "title": "Shipping Heiress", "minRenown": 30, "pays": "payday", "gold": 30 },
-      { "id": "pike", "name": "Gerold Pike", "title": "Master Furrier", "minRenown": 65, "pays": "kill", "ai": "beast", "gold": 4 },
-      { "id": "fenwick", "name": "Master Tobias Fenwick", "title": "Grain Merchant", "minRenown": 120, "pays": "quest", "gold": 15 },
-      { "id": "quill", "name": "Professor Ilsa Quill", "title": "Royal Cartographer", "minRenown": 200, "pays": "quest", "types": ["explore", "collect"], "gold": 35 },
-      { "id": "velasco", "name": "Count Orsino Velasco", "title": "Gambler", "minRenown": 250, "pays": "showmatch", "gold": 80 },
-      { "id": "rourke", "name": "Captain Hale Rourke", "title": "Retired Marshal", "minRenown": 350, "pays": "kill", "ai": "tribal", "gold": 6 },
-      { "id": "vane", "name": "Baron Aldric Vane", "title": "Landowner", "minRenown": 525, "pays": "quest", "types": ["defense", "assault"], "gold": 50 },
-      { "id": "morrow", "name": "Silas Morrow", "title": "Central Church Archdeacon", "minRenown": 800, "pays": "kill", "ai": "evil", "gold": 8 },
-      { "id": "arrowood", "name": "Mistress Yselde Arrowood", "title": "Collector of Curiosities", "minRenown": 1200, "pays": "quest", "types": ["bounty", "treasure"], "gold": 100 }
+    "termDays": 28,
+    "renownUnit": 20,
+    "rankBonus": { "S": 0.4, "A": 0.3, "B": 0.2, "C": 0.1, "D": 0 },
+    "goldSpread": 0.1,
+    "tiers": [
+      { "minRenown": 30, "scale": 1 },
+      { "minRenown": 65, "scale": 1.1 },
+      { "minRenown": 120, "scale": 1.15 },
+      { "minRenown": 200, "scale": 1.25 },
+      { "minRenown": 250, "scale": 1.3 },
+      { "minRenown": 350, "scale": 1.45 },
+      { "minRenown": 525, "scale": 1.65 },
+      { "minRenown": 800, "scale": 2 },
+      { "minRenown": 1200, "scale": 2.5 }
+    ],
+    "effects": [
+      { "pays": "payday", "gold": 30, "titles": ["Shipping Magnate", "Wine Merchant", "Silk Trader", "Moneylender", "Spice Merchant", "Banker"] },
+      { "pays": "quest", "gold": 13, "titles": ["Grain Merchant", "Alderman", "Cloth Merchant", "Guild Benefactor"] },
+      { "pays": "quest", "types": ["subjugation"], "gold": 20, "titles": ["Caravan Master", "Toll Collector", "Road Warden"] },
+      { "pays": "quest", "types": ["explore", "collect"], "gold": 28, "titles": ["Royal Cartographer", "Apothecary", "Naturalist"] },
+      { "pays": "quest", "types": ["defense", "assault"], "gold": 30, "titles": ["Landowner", "Garrison Commander", "Reeve of the Villages"] },
+      { "pays": "quest", "types": ["bounty", "treasure"], "gold": 40, "titles": ["Collector of Curiosities", "Antiquarian", "Treasure Seeker"] },
+      { "pays": "kill", "ai": "beast", "gold": 4, "titles": ["Furrier", "Tanner", "Royal Huntsman"] },
+      { "pays": "kill", "ai": "tribal", "gold": 4, "titles": ["Retired Marshal", "Frontier Captain", "Old Soldier"] },
+      { "pays": "kill", "ai": "human", "gold": 5, "titles": ["Magistrate", "Captain of the Watch", "Merchant Prince"] },
+      { "pays": "kill", "ai": "evil", "fromRenown": 65, "gold": 5, "titles": ["Archdeacon", "Witch Hunter", "Exorcist"] },
+      { "pays": "capture", "gold": 6, "titles": ["Gaol Warden", "Bounty Broker", "Slave Trader"] },
+      { "pays": "showmatch", "fromRenown": 65, "gold": 60, "titles": ["Gambler", "Arena Patron", "Duelling Enthusiast"] }
+    ],
+    "honorifics": {
+      "male": ["Master", "Sir", "Lord", ""],
+      "female": ["Dame", "Lady", "Mistress", ""]
+    },
+    "surnames": [
+      "Marrow", "Pike", "Velasco", "Rourke", "Vane", "Morrow", "Arrowood", "Ashcombe", "Blackwood", "Carrow", "Dunmore",
+      "Everhart", "Fairweather", "Goldsworth", "Hawthorne", "Ironside", "Kingsley", "Lockwood", "Merriweather", "Northcott",
+      "Oakhurst", "Ravensworth", "Silverton", "Thornbury", "Underhill", "Valcourt", "Whitlock", "Wyndham", "Ashdown",
+      "Bellamy", "Castellan", "Delacroix", "Grantham", "Holloway", "Langley", "Montague", "Peregrine", "Rothwell", "Sterling",
+      "Tremaine", "Winthrop", "Corwen", "Halloran", "Fenwick", "Quillon", "Abernathy", "Brightwater", "Coldwell"
     ]
   },
   "guildDrink": {

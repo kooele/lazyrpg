@@ -8,7 +8,7 @@ import { combatPenalty, moralePenalty } from './condition';
 import { TRAITS } from '../data/traits';
 import type { TraitId } from '../data/types';
 import { revealTrait, traitMult, traitValueOf, traitsOf } from './traits';
-import { combinePenPct, enemyGearQuality, gear, weaponOf } from './gear';
+import { combinePenPct, gear, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
   DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, reachableTiles, tilesBetween, withinRange,
@@ -29,6 +29,8 @@ export interface Status {
   /** Turns left; counts down at the start or end of the unit's own turn (see `tick`). */
   turns: number;
   tick: 'start' | 'end';
+  /** Who applied it, for statuses tied to their source (Taunted: the one it must attack). */
+  source?: string;
 }
 
 export interface Overwatch {
@@ -42,6 +44,8 @@ export interface Overwatch {
   weapon?: boolean;
   /** Its shots are projectiles (a bow's Direct or Indirect mode): forest shelters the target. */
   projectile?: boolean;
+  /** Knocks the unit it fires on back this many tiles (Set Spear). */
+  knockback?: number;
 }
 
 /** Action points every unit gets each turn: one movement AP and one action AP. */
@@ -134,6 +138,14 @@ export interface Unit {
   exploredByMove?: string[];
   /** Alerted and hasn't passed the word on yet: at the start of its side's next turn it shouts to idle allies nearby. */
   shout?: boolean;
+  /** Brought onto the field mid-battle (Spawn Brood, Raise Dead, Split): it doesn't split or count as a corpse to raise. */
+  spawned?: boolean;
+  /** Undead Fortitude already spent this battle. */
+  fortitudeUsed?: boolean;
+  /** Hit by a skill that stops its regeneration (Holy) since its last turn. */
+  regenBlocked?: boolean;
+  /** Its body has been raised already (Raise Dead), so it can't be again. */
+  raised?: boolean;
 }
 
 /** How far (in tiles, through walls) an alerted enemy's shout carries to idle allies. */
@@ -157,6 +169,8 @@ export interface BattleOptions {
    */
   village?: readonly Point[];
   plunderPerRaider?: number;
+  /** The enemy takes the first turn (an ambush); a round then runs from an enemy turn to the end of the party's. */
+  enemyFirst?: boolean;
 }
 
 /** Calm enemies (idle or wandering) haven't been alerted yet. */
@@ -202,6 +216,8 @@ export type BattleEvent =
   | { type: 'bounce'; source: string; target: string; name: string }
   /** A passive went off on the unit (Mana Core, Bloodlust, Assassin, Serial, Soul Reaper): floating `text`. */
   | { type: 'passive'; target: string; name: string; text: string }
+  /** A unit brought onto the field mid-battle (Spawn Brood, Raise Dead, Split). */
+  | { type: 'summon'; source: string; target: string }
   /** A passive struck back for free (Fighting Spirit, Tooth for Tooth); its damage events follow. */
   | { type: 'counter'; source: string; target: string; name: string }
   /** A move or skill failed (Shocked: `status`); its AP, mana and cooldown were still spent. `name`: the skill, or "Move". */
@@ -502,18 +518,45 @@ export class Battle {
       const loyal = traitValueOf(u.character, 'withLeader');
       if (loyal && this.leaderStanding(u)) this.reveal(u, loyal.id, this.opening);
     }
-    // Scout: Stealthed from the start until the unit first attacks.
-    for (const u of units) {
-      if (!this.hasPassive(u, 'scout') || this.isStealthed(u)) continue;
-      const def = STATUSES.stealth;
-      u.statuses.push({ id: def.id, name: def.name, debuff: false, stacks: 1, amount: 0, turns: Infinity, tick: def.tick });
-    }
+    // Scout, Lurk, Ambush: Stealthed from the start until the unit first attacks. Statue: Dormant until disturbed.
+    for (const u of units) this.startOfBattle(u);
     // Each side starts out knowing where the other deployed (not where Stealthed units are).
     for (const u of units) {
       if (u.team === 'enemy' && options.enemyKnowsDeployment === false) continue;
       for (const f of units) if (f.team !== u.team && !this.isStealthed(f)) this.lastSeen[u.team].set(f.uid, { x: f.x, y: f.y });
     }
-    this.beginPhase('player');
+    this.beginPhase(this.firstTeam);
+  }
+
+  /** The side that takes the first turn of every round: the party, unless the enemy ambushed it. */
+  get firstTeam(): Team {
+    return this.options.enemyFirst ? 'enemy' : 'player';
+  }
+
+  /** What a unit starts the battle with (also for units brought in later): Stealth (Scout, Lurk) and starting statuses. */
+  private startOfBattle(u: Unit): void {
+    for (const sk of this.passives(u)) {
+      if ((sk.startStealth || sk.stealthVision) && !this.isStealthed(u)) {
+        const def = STATUSES.stealth;
+        u.statuses.push({ id: def.id, name: def.name, debuff: false, stacks: 1, amount: 0, turns: Infinity, tick: def.tick });
+      }
+      if (sk.startStatus && !u.statuses.some((x) => x.id === sk.startStatus)) {
+        const def = STATUSES[sk.startStatus];
+        u.statuses.push({ id: def.id, name: def.name, debuff: def.debuff, stacks: 1, amount: 0, turns: Infinity, tick: def.tick });
+      }
+    }
+  }
+
+  /** The value of a numeric passive field summed over the unit's passives (0 without any). */
+  passiveSum(u: Unit, field: 'flankBonus' | 'projectileResist' | 'physicalResist' | 'stealthStrikeBonus' | 'regenPct'): number {
+    let n = 0;
+    for (const sk of this.passives(u)) n += sk[field] ?? 0;
+    return n;
+  }
+
+  /** Does one of the unit's passives have this flag (Fanatic, Unstoppable...)? */
+  passiveFlag(u: Unit, field: 'fanatic' | 'debuffImmune' | 'surviveLethal'): boolean {
+    return this.passives(u).some((sk) => !!sk[field]);
   }
 
   /** Has the unit learned this passive (Fighting Spirit, Scout...)? */
@@ -536,10 +579,10 @@ export class Battle {
 
   /**
    * Mana `u` pays for something that costs `base` (a skill, a toggle's upkeep, an on-hit effect): Mana Burn adds its
-   * share, rounded up.
+   * share, rounded up. Enemies pay none: they have no Mana (a human foe's spells are part of its fixed strength).
    */
   manaCost(u: Unit, base: number): number {
-    if (!base) return base;
+    if (!base || u.character.enemyType) return 0;
     const pct = this.passives(u).reduce((a, sk) => a + (sk.manaCostPct ?? 0), 0);
     return pct ? Math.ceil(base * (1 + pct) - EPS) : base;
   }
@@ -888,6 +931,8 @@ export class Battle {
     if (switchingOn && u.engagedWith && STATUSES[s.toggleStatus!]?.weaponSwap) return false;
     // Out of uses: it can't be switched on or used again (a toggle that's on can still be switched off).
     if (this.usesLeft(u, skillId) === 0 && (switchingOn || !s.toggleStatus)) return false;
+    // Regenerate: not while Burning.
+    if (s.blockedBy?.length && u.statuses.some((st) => s.blockedBy!.includes(st.id))) return false;
     return this.isReady(u, skillId) && u.mp >= mana && !(u.weaponDisabled && hasTag(s, 'weapon')) && !(this.isFrozen(u) && this.movesUser(s));
   }
 
@@ -1317,12 +1362,18 @@ export class Battle {
     const budget = this.stat(u, 'movement');
     const result = new Map<string, ReachInfo>([[key(u.x, u.y), { cost: 0, prev: null, hazards: 0 }]]);
     const frontier: { x: number; y: number; cost: number; hazards: number }[] = [{ x: u.x, y: u.y, cost: 0, hazards: 0 }];
+    const { costs, through } = this.movementRules(u);
+    // Tiles it can cross but not stop on (Flight over units, Incorporeal through rock): kept apart (see pathTo).
+    const transit = new Map<string, ReachInfo>();
     // Units block, except enemies the unit doesn't know are there (Stealthed, or in fog of war): it plans as if the
     // tile were empty and bumps into them on the way (see walk).
-    const blocked = (x: number, y: number) => {
+    const occupied = (x: number, y: number) => {
       const seen = this.unitAt(x, y);
       return !!seen && seen !== u && !(seen.team !== u.team && this.hiddenFrom(u, seen));
     };
+    const solid = (x: number, y: number) => inBounds(this.map, x, y) && !passable(this.map, x, y);
+    const blocked = (x: number, y: number) => occupied(x, y) && !through;
+    const enterable = (x: number, y: number) => passable(this.map, x, y) || (through === 'all' && solid(x, y));
     while (frontier.length) {
       frontier.sort((a, b) => a.cost - b.cost || a.hazards - b.hazards);
       const cur = frontier.shift()!;
@@ -1332,24 +1383,42 @@ export class Battle {
       for (const d of DIRS8) {
         const nx = cur.x + d.x;
         const ny = cur.y + d.y;
-        if (!passable(this.map, nx, ny)) continue;
+        if (!enterable(nx, ny)) continue;
         if (blocked(nx, ny)) continue; // can't pass through units
         const diagonal = d.x !== 0 && d.y !== 0;
         // No cutting corners: both tiles beside a diagonal step must be passable and free of units.
-        if (diagonal && [{ x: cur.x + d.x, y: cur.y }, { x: cur.x, y: cur.y + d.y }].some((p) => !passable(this.map, p.x, p.y) || blocked(p.x, p.y))) continue;
+        if (diagonal && [{ x: cur.x + d.x, y: cur.y }, { x: cur.x, y: cur.y + d.y }].some((p) => !enterable(p.x, p.y) || blocked(p.x, p.y))) continue;
         if (avoid?.has(key(nx, ny))) continue;
-        const step = stepCost(TERRAIN[this.map.tiles[ny][nx]].moveCost ?? 99, diagonal);
+        const terrain = this.map.tiles[ny][nx];
+        const base = solid(nx, ny) ? STAT_CONFIG.movementCosts.grass : costs[terrain] ?? TERRAIN[terrain].moveCost ?? 99;
+        const step = stepCost(base, diagonal);
         if (step > left + EPS) continue;
         const cost = cur.cost + step;
         const k = key(nx, ny);
         const hazards = cur.hazards + this.hazardsAt(u, { x: nx, y: ny });
-        const known = result.get(k);
+        const stopHere = !solid(nx, ny) && !occupied(nx, ny);
+        const known = result.get(k) ?? transit.get(k);
         if (known && (known.cost < cost - EPS || (Math.abs(known.cost - cost) < EPS && (known.hazards ?? 0) <= hazards))) continue;
-        result.set(k, { cost, prev: key(cur.x, cur.y), hazards });
+        (stopHere ? result : transit).set(k, { cost, prev: key(cur.x, cur.y), hazards });
         frontier.push({ x: nx, y: ny, cost, hazards });
       }
     }
+    if (transit.size) this.transitOf.set(result, transit);
     return result;
+  }
+
+  /** Tiles a reach map's paths cross without stopping on (see reachable). */
+  private transitOf = new WeakMap<Map<string, ReachInfo>, Map<string, ReachInfo>>();
+
+  /** How a unit moves: terrain costs its passives change (Flight, Swamp Strider) and what it can move through. */
+  movementRules(u: Unit): { costs: Partial<Record<string, number>>; through?: 'units' | 'all' } {
+    let costs: Partial<Record<string, number>> = {};
+    let through: 'units' | 'all' | undefined;
+    for (const sk of this.passives(u)) {
+      if (sk.terrainCosts) costs = { ...costs, ...sk.terrainCosts };
+      if (sk.passThrough === 'all' || (sk.passThrough && !through)) through = sk.passThrough;
+    }
+    return { costs, through };
   }
 
   // ---- threat (what a unit could do on its next turn) -------------------------------
@@ -1412,11 +1481,13 @@ export class Battle {
 
   pathTo(reach: Map<string, ReachInfo>, dest: Point): Point[] {
     const path: Point[] = [];
+    const transit = this.transitOf.get(reach);
+    const info = (k: string) => reach.get(k) ?? transit?.get(k);
     let k: string | null = key(dest.x, dest.y);
-    while (k && reach.get(k)?.prev !== null) {
+    while (k && info(k) && info(k)!.prev !== null) {
       const [x, y] = k.split(',').map(Number);
       path.unshift({ x, y });
-      k = reach.get(k)?.prev ?? null;
+      k = info(k)?.prev ?? null;
     }
     return path;
   }
@@ -1575,6 +1646,14 @@ export class Battle {
     for (const step of full) {
       // Walking into an enemy it didn't know about: stop short, and the hidden unit is found (loses Stealth).
       const hidden = this.unitAt(step.x, step.y);
+      const last = step === full[full.length - 1];
+      // Flying or incorporeal units pass over the units they know are there.
+      if (hidden && !last && this.movementRules(u).through && !(hidden.team !== u.team && this.hiddenFrom(u, hidden))) {
+        u.x = step.x;
+        u.y = step.y;
+        result.path.push(step);
+        continue;
+      }
       if (hidden && hidden.team !== u.team) {
         hidden.statuses = hidden.statuses.filter((st) => !STATUSES[st.id]?.stealth);
         result.triggers.push({ index: result.path.length - 1, events: [{ type: 'bump', source: u.uid, target: hidden.uid }] });
@@ -1648,6 +1727,11 @@ export class Battle {
       }
       if (ow.weapon) events.push(...this.weaponProcs(w, mover, 'overwatch', ow.projectile, swingModifier(ow.hits)));
       if (ow.interrupt) interrupted = true;
+      // Set Spear: the charge is stopped on the spear and thrown back.
+      if (ow.knockback && mover.alive) {
+        events.push(...this.pushUnit(mover, dirTo(w, mover), ow.knockback));
+        interrupted = true;
+      }
     }
     return { events, interrupted };
   }
@@ -1712,7 +1796,20 @@ export class Battle {
     const t = this.occupantFrom(caster, from, tile);
     if (!t || this.hiddenFrom(caster, t)) return `${skill.name} needs a unit to target.`;
     if (skill.affects === 'ally' && t.team !== caster.team) return `${skill.name} only works on your own side.`;
+    // Taunted (Challenge): attacks go to the one who challenged it, while it can be reached with this skill.
+    const taunter = this.taunter(caster);
+    if (taunter && t !== taunter && t.team !== caster.team && this.isHostile(skill) && this.inReach(caster, skill, taunter, from) && !this.hiddenFrom(caster, taunter)) {
+      return `Taunted: ${caster.character.name} must attack ${taunter.character.name}.`;
+    }
     return null;
+  }
+
+  /** The living enemy that Taunted `u` (Challenge), if it is. */
+  taunter(u: Unit): Unit | undefined {
+    const st = u.statuses.find((x) => STATUSES[x.id]?.taunt && x.source);
+    if (!st) return undefined;
+    const t = this.units.find((x) => x.uid === st.source);
+    return t && t.alive ? t : undefined;
   }
 
   /** In reach and a valid target: what the player can click and the AI can pick. */
@@ -1883,7 +1980,7 @@ export class Battle {
       case 'cone':
         return coneTiles(this.map, from, tile, skill.cone!.angle, this.coneRadius(caster, skill));
       case 'ground':
-        return skill.zone ? this.zoneTiles(skill.zone, tile) : this.shapeTiles(tile);
+        return skill.zone ? this.zoneTiles(skill.zone, tile) : skill.aoeRadius ? this.circleTiles(tile, skill.aoeRadius) : this.shapeTiles(tile);
       case 'emptyTile': {
         if (!skill.aoeRadius) return [tile];
         const out: Point[] = [];
@@ -1896,6 +1993,16 @@ export class Battle {
       default:
         return [tile];
     }
+  }
+
+  /** Tiles within `r` of `center` (Volley, Death Wave), inside the map. */
+  circleTiles(center: Point, r: number): Point[] {
+    const out: Point[] = [];
+    const R = Math.ceil(r);
+    for (let y = center.y - R; y <= center.y + R; y++) {
+      for (let x = center.x - R; x <= center.x + R; x++) if (this.inMap({ x, y }) && withinRange(dist(center, { x, y }), r)) out.push({ x, y });
+    }
+    return out;
   }
 
   /** A 'cross' (Smite, Draft): the tile and its 4 neighbours, inside the map. */
@@ -1949,14 +2056,19 @@ export class Battle {
         // Heroic Leap: everyone around where it lands (hidden units too, like other area attacks).
         if (!skill.aoeRadius) return [];
         return this.living().filter((t) => t !== caster && this.matches(caster, skill, t) && withinRange(dist(tile, t), skill.aoeRadius!));
-      case 'cone':
+      case 'cone': {
+        // Fire Breath: everyone in the cone (hidden units too, like other area attacks). Overwatch hits nobody now.
+        if (!skill.cone?.attack) return [];
+        const area = new Set(this.areaTiles(caster, skill, tile, from).map((p) => key(p.x, p.y)));
+        return this.living().filter((t) => t !== caster && area.has(key(t.x, t.y)) && this.matches(caster, skill, t));
+      }
       case 'move':
       case 'passive':
         return [];
       case 'ground': {
         if (skill.zone) return [];
-        // A shape (Smite's cross) hits every matching unit on its tiles, hidden ones included.
-        const area = new Set(this.shapeTiles(tile).map((p) => key(p.x, p.y)));
+        // A shape (Smite's cross) or a radius (Volley) hits every matching unit on its tiles, hidden ones included.
+        const area = new Set(this.areaTiles(caster, skill, tile, from).map((p) => key(p.x, p.y)));
         return this.living().filter((t) => {
           const pos = t === caster ? from : t;
           return area.has(key(pos.x, pos.y)) && this.matches(caster, skill, t);
@@ -1970,15 +2082,21 @@ export class Battle {
         });
       }
       case 'line': {
+        const all: Unit[] = [];
         for (const p of this.areaTiles(caster, skill, tile, from)) {
           if (TERRAIN[this.map.tiles[p.y][p.x]].blocksSight) break;
           const t = this.occupantFrom(caster, from, p);
+          // Keening: every unit on the line it affects, seen or not.
+          if (skill.pierceLine) {
+            if (t && t !== caster && this.matches(caster, skill, t)) all.push(t);
+            continue;
+          }
           if (t && this.hiddenFrom(caster, t)) continue;
           // Passes allies in the way; hits one only if it's the unit aimed at.
           const aimed = p.x === tile.x && p.y === tile.y;
           if (t && (this.matches(caster, skill, t) || (aimed && this.aimedHit(caster, skill, t)))) return [t];
         }
-        return [];
+        return all;
       }
       case 'unit': {
         const t = this.occupantFrom(caster, from, tile);
@@ -2187,9 +2305,22 @@ export class Battle {
     };
     const cover = (1 - this.coverFrom(target, projectile)) * this.traitDamageMult(attacker, target);
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
-      type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0)) * cover)),
+      type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0)) * cover * this.passiveDamageFactor(attacker, target, type, projectile))),
     }));
     return out.length ? out : [{ type: 'physical', amount: 1 }];
+  }
+
+  /**
+   * Passives that change a hit's damage: the attacker's Pack Tactics (more when an ally of its stands next to the
+   * target), the target's Stony Hide (less from projectiles) and Incorporeal (less Physical damage).
+   */
+  passiveDamageFactor(attacker: Unit, target: Unit, type: DamageType, projectile: boolean): number {
+    let m = 1;
+    const flank = this.passiveSum(attacker, 'flankBonus');
+    if (flank && this.living(attacker.team).some((a) => a !== attacker && dist(a, target) <= 1.5 + EPS)) m *= 1 + flank;
+    if (projectile) m *= Math.max(0, 1 - this.passiveSum(target, 'projectileResist'));
+    if (type === 'physical') m *= Math.max(0, 1 - this.passiveSum(target, 'physicalResist'));
+    return m;
   }
 
   /** Damage reduction (0-1) for a unit on its tile: forest shelters it from projectiles, a barricade from everything. */
@@ -2332,7 +2463,12 @@ export class Battle {
   /** Zones on `p` that would act on `u` walking in (paths steer around them when they can). */
   private hazardsAt(u: Unit, p: Point): number {
     if (!this.zones.length) return 0;
-    return this.zonesAt(p).filter((z) => !z.def.delayed && this.zoneAffects(z, u)).length;
+    return this.zonesAt(p).filter((z) => !z.def.delayed && this.zoneAffects(z, u) && this.zoneKnown(z, u.team)).length;
+  }
+
+  /** Does `team` know the zone is there? Traps (hidden) are only known to the side that set them. */
+  zoneKnown(z: Zone, team: Team): boolean {
+    return !z.def.hidden || z.team === team;
   }
 
   /**
@@ -2415,6 +2551,12 @@ export class Battle {
     if (!this.zoneAffects(z, u)) return [];
     const caster = this.unit(z.casterUid);
     const events: BattleEvent[] = [];
+    // A trap springs once, then it's gone.
+    if (z.def.once) {
+      z.turnsLeft = 0;
+      z.tiles.clear();
+      this.zones = this.zones.filter((o) => o !== z);
+    }
     for (let i = 0; i < times && u.alive; i++) {
       events.push({ type: 'zoneHit', source: caster.uid, target: u.uid, name: z.name });
       const part = this.placedZonePart(z, u);
@@ -2431,7 +2573,7 @@ export class Battle {
     let total = 0;
     const end = path[path.length - 1] ?? u;
     const hit = (z: Zone, at: Point) => {
-      const part = this.zoneAffects(z, u) ? this.placedZonePart(z, at) : undefined;
+      const part = this.zoneAffects(z, u) && this.zoneKnown(z, u.team) ? this.placedZonePart(z, at) : undefined;
       return part ? this.hitDamage(this.unit(z.casterUid), u, part) : 0;
     };
     for (const p of path) for (const z of this.zonesAt(p)) if (!z.def.delayed) total += hit(z, p);
@@ -2505,7 +2647,8 @@ export class Battle {
   /** What `skill` heals: its share of the caster's M.Atk, plus (Emergency Heal) a share of `target`'s missing HP. */
   healAmount(caster: Unit, skill: SkillDef, target?: Unit): number {
     const missing = target ? target.stats.health - target.hp : 0;
-    return Math.round((skill.heal?.mAtk ?? 0) * this.stat(caster, 'mAtk') + (skill.heal?.missingHp ?? 0) * missing);
+    const maxHp = (skill.heal?.maxHpPct ?? 0) * (target ?? caster).stats.health;
+    return Math.round((skill.heal?.mAtk ?? 0) * this.stat(caster, 'mAtk') + (skill.heal?.missingHp ?? 0) * missing + maxHp);
   }
 
   /** Damage `target`: shields absorb it first (unless `bypassShield`). A kill sets off the killer's passives (see onKill). */
@@ -2520,7 +2663,16 @@ export class Battle {
       }
       target.statuses = target.statuses.filter((s) => s.id !== 'shield' || s.amount > 0);
     }
-    target.hp = Math.max(0, target.hp - (amount - absorbed));
+    // Unnatural Vigour: a Holy hit stops the regeneration until its next turn.
+    if (this.strikeTags.length && this.passives(target).some((sk) => sk.regenBlockedBy && this.strikeTags.includes(sk.regenBlockedBy))) target.regenBlocked = true;
+    let taken = amount - absorbed;
+    // Undead Fortitude: once a battle, a blow that would drop it leaves it at 1 Health (not a Holy one).
+    const fortitude = taken >= target.hp && target.hp > 1 && !target.fortitudeUsed && !this.strikeTags.includes('holy') && this.passiveFlag(target, 'surviveLethal');
+    if (fortitude) {
+      target.fortitudeUsed = true;
+      taken = target.hp - 1;
+    }
+    target.hp = Math.max(0, target.hp - taken);
     target.lowestHp = Math.min(target.lowestHp, target.hp);
     const killed = target.hp === 0;
     if (killed) {
@@ -2528,13 +2680,72 @@ export class Battle {
       target.overwatch = null;
       this.breakEngagement(target);
     }
-    const hit: BattleEvent = { type: 'damage', source, target: target.uid, amount: amount - absorbed, absorbed, killed, cause, ...(damageType ? { damageType } : {}) };
+    const hit: BattleEvent = { type: 'damage', source, target: target.uid, amount: taken, absorbed, killed, cause, ...(damageType ? { damageType } : {}) };
+    const events: BattleEvent[] = [hit];
+    if (fortitude) events.push({ type: 'passive', target: target.uid, name: this.passives(target).find((sk) => sk.surviveLethal)!.name, text: '1 HP' });
     const killer = killed && source ? this.units.find((x) => x.uid === source) : undefined;
     if (killer && killer.team !== target.team) killer.kills = (killer.kills ?? 0) + 1;
     // Cowardly, Last Stand: in effect from the moment HP drops below their line.
-    const after: BattleEvent[] = [];
-    if (!killed) for (const m of this.traitMods(target)) if (TRAITS[m.id].lowHp) this.reveal(target, m.id, after);
-    return killer ? [hit, ...after, ...this.onKill(killer, target)] : [hit, ...after];
+    if (!killed) for (const m of this.traitMods(target)) if (TRAITS[m.id].lowHp) this.reveal(target, m.id, events);
+    if (killer) events.push(...this.onKill(killer, target));
+    // Split: a slime that falls breaks into smaller ones around where it fell.
+    if (killed && !target.spawned) {
+      for (const sk of this.passives(target)) {
+        const sp = sk.onDeathSpawn;
+        if (!sp) continue;
+        // Copies of itself by default, each with a share of its own max Health.
+        const type = sp.type ?? target.character.enemyType;
+        if (!type) continue;
+        const healthPct = sp.type ? sp.healthPct : (sp.healthPct * target.stats.health) / ENEMIES[type].stats.health;
+        events.push(...this.spawnAround(target, { type, count: sp.count, healthPct, name: sp.name }, target));
+      }
+    }
+    return events;
+  }
+
+  /** Tags of the skill now landing (set around its hits: Holy stops regeneration and Undead Fortitude). */
+  private strikeTags: string[] = [];
+
+  /**
+   * Bring `count` units of enemy type `type` onto the field on `team`'s side, on free tiles nearest `at` (Spawn Brood,
+   * Split), each with `healthPct` of its type's Health (default all of it). They act from their side's next turn.
+   */
+  private spawnAround(owner: Unit, spec: { type: string; count: number; healthPct?: number; name?: string }, at: Point): BattleEvent[] {
+    const free = this.freeTilesNear(at, spec.count);
+    return free.map((p) => this.addUnit(owner, spec, p));
+  }
+
+  /** Up to `n` passable, empty tiles around `at`, nearest first (never `at` itself if someone stands there). */
+  freeTilesNear(at: Point, n: number, radius = 2.9): Point[] {
+    const out: Point[] = [];
+    for (const p of this.circleTiles(at, radius)) {
+      if (!passable(this.map, p.x, p.y) || this.unitAt(p.x, p.y)) continue;
+      out.push(p);
+    }
+    out.sort((a, b) => dist(at, a) - dist(at, b) || a.y - b.y || a.x - b.x);
+    return out.slice(0, n);
+  }
+
+  /** A unit of `spec.type` joins `owner`'s side on `p` (a summon). */
+  private addUnit(owner: Unit, spec: { type: string; healthPct?: number; name?: string }, p: Point): BattleEvent {
+    const c = makeEnemy(spec.type, ENEMIES[spec.type].level, this.rng);
+    if (spec.name) c.name = spec.name;
+    const u = makeUnit(c, owner.team, p);
+    if (spec.healthPct !== undefined) {
+      u.stats.health = Math.max(1, Math.round(u.stats.health * spec.healthPct));
+      u.hp = u.stats.health;
+      u.lowestHp = u.hp;
+    }
+    u.spawned = true;
+    // It came in on its side's turn: it acts from that side's next turn.
+    u.acted = true;
+    u.ap = 0;
+    u.moved = true;
+    if (owner.posture) u.posture = owner.posture === 'idle' || owner.posture === 'wander' ? 'hunt' : owner.posture;
+    this.units.push(u);
+    this.startOfBattle(u);
+    this.updateSightings();
+    return { type: 'summon', source: owner.uid, target: u.uid };
   }
 
   /**
@@ -2681,7 +2892,7 @@ export class Battle {
         if (z?.skillId === skillId && z.casterUid === u.uid) for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, castHits));
       }
     }
-    if (skill.cone) {
+    if (skill.cone && !skill.cone.attack) {
       u.overwatch = {
         skillId,
         tiles: new Set(coneTiles(this.map, u, tile, skill.cone.angle, this.coneRadius(u, skill)).map((p) => key(p.x, p.y))),
@@ -2691,6 +2902,7 @@ export class Battle {
         hits: skill.hits ?? this.basicAttack(u).hits ?? [],
         weapon: !skill.hits,
         projectile: isProjectile(skill.hits ? skill : this.basicAttack(u)),
+        ...(skill.knockback ? { knockback: skill.knockback } : {}),
       };
       events.push({ type: 'overwatch', source: u.uid, skillId });
     }
@@ -2703,7 +2915,19 @@ export class Battle {
     // Draft: fire already on the tiles hit spreads before the blast lands (so the Burning Ground of an Explosion it
     // sets off stays one tile).
     if (used.spreadFire) events.push(...this.spreadFire(u, this.areaTiles(u, used, tile), used.spreadFire));
-    this.strike(u, skill, used, targets, events);
+    // Ambush: the first blow from Stealth lands harder.
+    const ambush = stealthBefore.length ? this.passiveSum(u, 'stealthStrikeBonus') : 0;
+    const landing = ambush && used.hits ? { ...used, hits: scaleHits(used.hits, 1 + ambush) } : used;
+    this.strike(u, skill, landing, targets, events);
+    // Many Heads, Tail Spikes: other enemies nearby take a hit too (nearest first, ones the user's side can see).
+    if (used.extraTargets && u.alive) {
+      const x = used.extraTargets;
+      const more = this.living().filter((t) => t.team !== u.team && !targets.includes(t) && !this.hiddenFrom(u, t) && withinRange(dist(u, t), x.range))
+        .sort((a, b) => dist(u, a) - dist(u, b)).slice(0, x.count);
+      if (more.length) this.strike(u, skill, { ...landing, hits: x.hits ?? landing.hits }, more, events);
+    }
+    // Spawn Brood, Raise Dead.
+    if (used.summon && u.alive) events.push(...this.summonFor(u, used.summon));
     // Heroic Leap: a stack of Heroic Guard per unit hit (allies too).
     const perHit = used.selfStatusPerUnitHit;
     const unitsHit = targets.filter((t) => t !== u).length;
@@ -2720,8 +2944,9 @@ export class Battle {
     // Arcane Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
 
-    // Knockback: push each surviving target away from the attacker, if there is room.
+    // Knockback: push each surviving target away from the attacker, if there is room. Luring Song pulls it in.
     if (used.knockback) for (const t of targets) if (t.alive) events.push(...this.pushUnit(t, dirTo(u, t), used.knockback));
+    if (used.pull) for (const t of targets) if (t.alive && t !== u && dist(u, t) > 1.5 + EPS) events.push(...this.pushUnit(t, dirTo(t, u), Math.min(used.pull, Math.ceil(dist(u, t)) - 1)));
     // Sonic Boom: push the target the way the user picked.
     if (used.push) {
       for (const t of targets) {
@@ -2857,15 +3082,26 @@ export class Battle {
     // Weapon attacks carry on-hit effects (Arcane Weapon): one per swing (Double Strike swings twice), each at the
     // weapon's basic-attack ratio, whatever the skill's own damage.
     const swings = this.isWeaponAttack(u, skill) ? this.swingDamages(u, used) : [];
+    this.strikeTags = used.tags;
     for (const t of targets) {
       // Tooth for Tooth answers its opponent only (engaged before this attack).
       const wasEngaged = t !== u && t.engagedWith === u.uid;
       // Execute: scaled by the target's Health before the hit. Smite: more against Evil.
       const mult = this.hitMultiplier(used, t);
       const hits = scaleHits(used.hits ?? [], mult);
+      const before = events.length;
       for (const part of hits) {
         if (!t.alive) break;
         events.push(...this.dealHit(u, t, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
+      }
+      // Life Drain: the user heals for a share of the damage its hits dealt.
+      if (used.lifeSteal && u.alive) {
+        const dealt = events.slice(before).reduce((n, e) => n + (e.type === 'damage' && e.target === t.uid && e.source === u.uid ? e.amount : 0), 0);
+        const amount = Math.min(u.stats.health - u.hp, Math.round(dealt * used.lifeSteal));
+        if (amount > 0) {
+          u.hp += amount;
+          events.push({ type: 'heal', source: u.uid, target: u.uid, amount });
+        }
       }
       for (const mod of swings) if (t.alive) events.push(...this.weaponProcs(u, t, 'skill', isProjectile(used), mod));
       // Life-Risking Strike: the user pays if the target is still standing.
@@ -2905,6 +3141,40 @@ export class Battle {
         events.push({ type: 'cleanse', source: u.uid, target: t.uid, removed });
       }
     }
+    this.strikeTags = [];
+  }
+
+  /**
+   * Bodies `u` could raise (Raise Dead): fallen units (not ones brought in mid-battle, or raised already) within
+   * `radius` whose tile is free, nearest first.
+   */
+  corpsesNear(u: Unit, radius: number): Unit[] {
+    return this.units.filter((c) => !c.alive && !c.escaped && !c.surrendered && !c.exited && !c.spawned && !c.raised
+      && withinRange(dist(u, c), radius) && passable(this.map, c.x, c.y) && !this.unitAt(c.x, c.y))
+      .sort((a, b) => dist(u, a) - dist(u, b));
+  }
+
+  /** How many units a summon would bring in now (none: nothing to raise, or no room). */
+  summonCount(u: Unit, spec: NonNullable<SkillDef['summon']>): number {
+    if (spec.from === 'corpses') {
+      const bodies = Math.min(spec.count, this.corpsesNear(u, spec.radius ?? 5).length);
+      return Math.max(bodies, Math.min(spec.ground ?? 0, this.freeTilesNear(u, spec.ground ?? 0, 1.5).length));
+    }
+    return this.freeTilesNear(u, spec.count, 1.5).length;
+  }
+
+  /** Spawn Brood (next to the user) or Raise Dead (where the fallen lie). */
+  private summonFor(u: Unit, spec: NonNullable<SkillDef['summon']>): BattleEvent[] {
+    if (spec.from === 'corpses') {
+      const raised = this.corpsesNear(u, spec.radius ?? 5).slice(0, spec.count).map((c) => {
+        c.raised = true;
+        return this.addUnit(u, { type: spec.type, healthPct: spec.healthPct }, { x: c.x, y: c.y });
+      });
+      // A Necromancer with no bodies near draws some up from the earth beside it.
+      const more = Math.max(0, (spec.ground ?? 0) - raised.length);
+      return [...raised, ...this.freeTilesNear(u, more, 1.5).map((p) => this.addUnit(u, { type: spec.type, healthPct: spec.healthPct }, p))];
+    }
+    return this.freeTilesNear(u, spec.count, 1.5).map((p) => this.addUnit(u, { type: spec.type, healthPct: spec.healthPct }, p));
   }
 
   /**
@@ -3038,7 +3308,7 @@ export class Battle {
       return events;
     }
     // Tough It Out: no debuffs from others while it lasts.
-    if (def.debuff && !unresisted && t.statuses.some((s) => STATUSES[s.id]?.debuffImmune)) {
+    if (def.debuff && !unresisted && (t.statuses.some((s) => STATUSES[s.id]?.debuffImmune) || this.passiveFlag(t, 'debuffImmune'))) {
       return [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: 100, immune: true }];
     }
     if (def.debuff && !unresisted && !def.unresisted) {
@@ -3073,6 +3343,8 @@ export class Battle {
     } else {
       t.statuses.push({ id, name: def.name, debuff: def.debuff, stacks: def.stacking ? stacks : 1, amount: 0, turns: lasts, tick: def.tick });
     }
+    // Taunted: tied to whoever applied it (a new Challenge moves it).
+    if (def.taunt) t.statuses.find((s) => s.id === id)!.source = source.uid;
     // Caster-scaled bonuses (Protection) use the caster's stat now; a recast keeps the bigger one.
     const sc = def.casterScaled;
     if (sc) {
@@ -3301,6 +3573,7 @@ export class Battle {
         }
       }
       events.push(...this.tickStatuses(u, 'start'));
+      events.push(...this.turnPassives(u));
       // Toggles cost mana (Soul Ignition: and Health) every turn to keep up; they switch off when the unit can't pay.
       for (const s of [...u.statuses]) {
         const upkeep = this.manaCost(u, STATUSES[s.id]?.manaPerTurn ?? 0);
@@ -3330,6 +3603,35 @@ export class Battle {
     return events;
   }
 
+  /**
+   * Passives at the start of a unit's turn: Unnatural Vigour heals (unless a Holy hit stopped it), Aura of Dread
+   * frightens enemies nearby, and Nimble Escape or Aggressive give their status (Aggressive every third turn).
+   */
+  private turnPassives(u: Unit): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    for (const sk of this.passives(u)) {
+      if (!u.alive) break;
+      if (sk.regenPct) {
+        const blocked = u.regenBlocked;
+        const amount = blocked ? 0 : Math.min(u.stats.health - u.hp, Math.round(u.stats.health * sk.regenPct));
+        if (amount > 0) {
+          u.hp += amount;
+          events.push({ type: 'passive', target: u.uid, name: sk.name, text: `+${amount} HP` });
+        }
+      }
+      if (sk.aura) {
+        for (const t of this.living()) {
+          if (t.team === u.team || !withinRange(dist(u, t), sk.aura.radius)) continue;
+          events.push(...this.applyStatus(u, t, sk.aura.status, sk.aura.turns, 1));
+        }
+      }
+      const ts = sk.turnStatus;
+      if (ts && (this.round - 1) % (ts.every ?? 1) === 0) events.push(...this.applyStatus(u, u, ts.status, ts.turns, 1, true));
+    }
+    u.regenBlocked = false;
+    return events;
+  }
+
   /** End the current team's turn; returns events from the start of the next turn (e.g. Burn). */
   endPhase(): BattleEvent[] {
     // Effects that last "through" the unit's turn (Slow, Chilled, Frozen) count down first, so the end-of-turn zone hits
@@ -3341,7 +3643,7 @@ export class Battle {
       for (const z of this.zonesAt(u)) events.push(...this.zoneHit(z, u, z.def.endTurnHits));
     }
     const next: Team = this.phase === 'player' ? 'enemy' : 'player';
-    if (next === 'player') {
+    if (next === this.firstTeam) {
       events.push(...this.plunder());
       this.round += 1;
     }
@@ -3369,21 +3671,6 @@ export class Battle {
 
 // ---- encounter setup ------------------------------------------------------------------
 
-/** The enemy types that fight at `stage`, each at its level for that stage. */
-export function enemyTypesForStage(stage: number): { type: string; level: number }[] {
-  const defs = Object.values(ENEMIES);
-  let fit = defs.filter((d) => d.levels[0] <= stage && stage <= d.levels[1]);
-  if (fit.length === 0) {
-    const top = Math.max(...defs.map((d) => d.levels[1]));
-    const bottom = Math.min(...defs.map((d) => d.levels[0]));
-    // Past every range: the toughest types at their top level. In a gap: the next types up.
-    fit = stage > top ? defs.filter((d) => d.levels[1] === top)
-      : stage < bottom ? defs.filter((d) => d.levels[0] === bottom)
-        : defs.filter((d) => d.levels[0] === Math.min(...defs.filter((x) => x.levels[0] > stage).map((x) => x.levels[0])));
-  }
-  return fit.map((d) => ({ type: d.id, level: Math.max(d.levels[0], Math.min(d.levels[1], stage)) }));
-}
-
 /** A loadout by weight, from one roll `x` in [0, 1): each takes its weight's share of the range, in order. */
 export function pickLoadout<T extends { weight: number }>(loadouts: readonly T[], x: number): T {
   const total = loadouts.reduce((t, l) => t + l.weight, 0);
@@ -3395,7 +3682,10 @@ export function pickLoadout<T extends { weight: number }>(loadouts: readonly T[]
   return loadouts[loadouts.length - 1];
 }
 
-/** Build one enemy of a type at a level. Humanoid types pick a loadout (gear, name and extra skills). */
+/**
+ * Build one enemy of a type, shown at `level` (its type's level: what one adventurer duels it at). Humanoid types pick
+ * a loadout (gear, name and extra skills). Its stats are its type's, whatever the level.
+ */
 export function makeEnemy(type: string, level: number, rng: Rng): Character {
   const def = ENEMIES[type];
   const loadout = def.loadouts.length ? pickLoadout(def.loadouts, rng()) : undefined;
@@ -3407,8 +3697,8 @@ export function makeEnemy(type: string, level: number, rng: Rng): Character {
     xp: 0,
     enemyType: type,
     ...(loadout ? {
-      weapon: gear(loadout.weapon, enemyGearQuality(def.gearQuality, level, rng)),
-      armor: loadout.armor ? gear(loadout.armor, enemyGearQuality(def.gearQuality, level, rng)) : null,
+      weapon: gear(loadout.weapon, def.gearQuality),
+      armor: loadout.armor ? gear(loadout.armor, def.gearQuality) : null,
     } : {}),
     skillIds: loadout ? [...loadout.skills] : [],
     appearance: { color: ENEMY_COLOR, model: modelFor(id, def.art.models) },
@@ -3416,33 +3706,14 @@ export function makeEnemy(type: string, level: number, rng: Rng): Character {
 }
 
 /**
- * The foes of an encounter at `stage`: one main type whose level range fits, plus the other fitting types
- * that fight the same way (so wolves come with wolves and beasts, bandits with other humans). Main type first.
+ * The enemies of a quest: each type in its mix, as many as it sends, in the mix's order (the group's leader first),
+ * at most `cap`.
  */
-export function pickFoes(stage: number, rng: Rng): string[] {
-  const fit = enemyTypesForStage(stage).map((t) => t.type);
-  const main = fit[Math.floor(rng() * fit.length)];
-  return [main, ...fit.filter((t) => t !== main && ENEMIES[t].ai === ENEMIES[main].ai)];
-}
-
-/**
- * An encounter for `stage`: random picks from the foes (see pickFoes) until `budget` threat is spent
- * (see encounterBudget: it comes from the quest, never the party). Weak types come in bigger packs.
- * Past the last level range, the budget keeps growing by 25% per stage. At most `cap` enemies.
- */
-export function generateEnemies(stage: number, rng: Rng, budget: number, foes?: string[], cap = ENCOUNTER.maxEnemies): Character[] {
-  const fitting = enemyTypesForStage(stage);
-  const want = foes?.length ? foes : pickFoes(stage, rng);
-  const themed = fitting.filter((t) => want.includes(t.type));
-  const options = themed.length ? themed : fitting;
-  const top = Math.max(...Object.values(ENEMIES).map((d) => d.levels[1]));
-  const total = budget * (1 + Math.max(0, stage - top) * 0.25);
+export function generateMix(mix: Record<string, number>, rng: Rng, cap = ENCOUNTER.maxEnemies): Character[] {
   const out: Character[] = [];
-  let spent = 0;
-  while (spent < total - 1e-9 && out.length < cap) {
-    const pick = options[Math.floor(rng() * options.length)];
-    out.push(makeEnemy(pick.type, pick.level, rng));
-    spent += ENEMIES[pick.type].threat;
+  for (const [type, n] of Object.entries(mix)) {
+    if (!ENEMIES[type]) continue;
+    for (let i = 0; i < n && out.length < cap; i++) out.push(makeEnemy(type, ENEMIES[type].level, rng));
   }
   return out;
 }
@@ -3517,6 +3788,61 @@ function spreadPick(tiles: Point[], count: number, gap: number, rng: Rng): Point
   for (const g of [gap, gap / 2, 0]) {
     for (const p of pool) if (out.length < count && !out.includes(p) && out.every((q) => dist(p, q) >= g)) out.push(p);
   }
+  return out;
+}
+
+/**
+ * Ambush spots (a group that caught the party on the road): `count` free tiles right next to the party's `spots`
+ * (diagonals count), shared out in turn so every member is beset before any gets a second foe, side tiles before
+ * corners; once the tiles next to the party run out, the rest go one ring further out, and so on.
+ */
+export function ambushTiles(map: BattleMap, spots: readonly Point[], count: number, rng: Rng): Point[] {
+  const taken = new Set(spots.map((p) => key(p.x, p.y)));
+  const out: Point[] = [];
+  for (let ring = 1; ring <= Math.max(map.width, map.height) && out.length < count; ring++) {
+    // Each member's free tiles `ring` steps away, nearest (side tiles) first, in random order among equals.
+    const pools = spots.map((c) => {
+      const tiles: { p: Point; d: number; r: number }[] = [];
+      for (let dy = -ring; dy <= ring; dy++) {
+        for (let dx = -ring; dx <= ring; dx++) {
+          const p = { x: c.x + dx, y: c.y + dy };
+          if (Math.max(Math.abs(dx), Math.abs(dy)) === ring && passable(map, p.x, p.y)) tiles.push({ p, d: dist(c, p), r: rng() });
+        }
+      }
+      return tiles.sort((a, b) => a.d - b.d || a.r - b.r).map((t) => t.p);
+    });
+    for (let placed = true; placed && out.length < count;) {
+      placed = false;
+      for (const pool of pools) {
+        if (out.length >= count) break;
+        const i = pool.findIndex((p) => !taken.has(key(p.x, p.y)));
+        if (i < 0) continue;
+        const [p] = pool.splice(i, 1);
+        taken.add(key(p.x, p.y));
+        out.push(p);
+        placed = true;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Where a group that caught the party deploys (an ambush): its fastest `share` (rounded up, at least one) on the tiles
+ * right next to the party (ambushTiles), the rest along their own edge as usual. Spots in `foes` order; a foe with no
+ * room left gets none.
+ */
+export function ambushSpots(map: BattleMap, party: readonly Point[], foes: readonly Character[], share: number, rng: Rng): (Point | undefined)[] {
+  const speed = foes.map((c) => deriveStats(c).movement);
+  const order = foes.map((_, i) => i).sort((a, b) => speed[b] - speed[a] || a - b);
+  const near = foes.length ? Math.max(1, Math.min(foes.length, Math.ceil(foes.length * share))) : 0;
+  const close = ambushTiles(map, party, near, rng);
+  const taken = new Set([...party, ...close].map((p) => key(p.x, p.y)));
+  const far = deploymentTiles(map, 'enemy', foes.length + close.length).filter((p) => !taken.has(key(p.x, p.y)));
+  const out: (Point | undefined)[] = foes.map(() => undefined);
+  order.forEach((i, k) => {
+    out[i] = k < near ? close[k] : far[k - near];
+  });
   return out;
 }
 

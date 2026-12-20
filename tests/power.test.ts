@@ -1,7 +1,10 @@
 import { GUILD } from '../src/data/guild';
+import { ENEMIES } from '../src/data/enemies';
 import { describe, expect, it } from 'vitest';
 import { buildCharacter, BUILDS } from '../src/game/reference';
-import { expectedEnemy, fighterValue, partyFighters, partyStrength, powerRatio, questStrength, referenceGearMultiplier, referenceParty, strengthAt } from '../src/game/power';
+import { SKILLS, skillPointsForLevel } from '../src/data/content';
+import { rankOf, treePoints } from '../src/game/character';
+import { duelLevel, duelSkillFactor, enemyFighter, skillFactor, fighterValue, questFighters, worth, partyFighters, partyStrength, powerRatio, questSkulls, questStrength, referenceGearMultiplier, referenceParty, rulerParty, skullsAtLevel, strengthAt, typicalLevel, typicalScore, winChance } from '../src/game/power';
 import { talentScore } from '../src/game/talent';
 
 const party = (level: number, quality = 'crude', talent: Parameters<typeof buildCharacter>[2] = 'profile', size = 4) =>
@@ -10,6 +13,24 @@ const party = (level: number, quality = 'crude', talent: Parameters<typeof build
 describe('strength model', () => {
   it('reference builds average a B talent', () => {
     for (const b of Object.values(BUILDS)) expect(talentScore({ talents: b.talents })).toBeCloseTo(1.2, 5);
+  });
+
+  it('reference builds rank their skills as a player would, spending every point', () => {
+    for (const b of Object.keys(BUILDS)) {
+      for (let L = 1; L <= 30; L++) {
+        const c = buildCharacter(b, L, 'profile', 'common');
+        const body = Object.values(c.body ?? {}).reduce((a, v) => a + (v ?? 0), 0);
+        expect(treePoints(c) + (c.passiveIds?.length ?? 0) + body, `${b} L${L}`).toBe(skillPointsForLevel(L));
+        for (const id of c.skillIds) expect(rankOf(c, id), `${b} L${L} ${id}`).toBeLessThanOrEqual(SKILLS[id].maxRank);
+      }
+      // By the middle levels every build has ranked something up.
+      expect(Object.keys(buildCharacter(b, 12, 'profile', 'common').skillRanks ?? {}).length, b).toBeGreaterThan(0);
+    }
+  });
+
+  it("the model's skill factors are the duel ones times the group battles' correction", () => {
+    expect(skillFactor('guardian', 3)).toBeCloseTo(duelSkillFactor('guardian', 3), 5);
+    expect(skillFactor('caster', 25) / duelSkillFactor('caster', 25)).toBeCloseTo(GUILD.strength.skillGroupCorrection.at(-1)![1], 5);
   });
 
   it('the reference party is its own even match, at its own level', () => {
@@ -42,16 +63,45 @@ describe('strength model', () => {
     expect(powerRatio([...one, ...one], one)).toBeCloseTo(2 ** GUILD.strength.numbersExponent, 1);
   });
 
-  it('bigger and higher-level quests are stronger', () => {
-    expect(questStrength({ stage: 8, count: 6 })).toBeGreaterThan(questStrength({ stage: 8, count: 4 }));
-    expect(questStrength({ stage: 10, count: 4 })).toBeGreaterThan(questStrength({ stage: 8, count: 4 }));
+  it('bigger groups and stronger types make stronger quests', () => {
+    expect(questStrength({ mix: { bandit: 6 } })).toBeGreaterThan(questStrength({ mix: { bandit: 4 } }));
+    expect(questStrength({ mix: { mercenary: 4 } })).toBeGreaterThan(questStrength({ mix: { bandit: 4 } }));
+    expect(questSkulls({ mix: { bandit: 4, bandit_chief: 1 } })).toBeGreaterThan(questSkulls({ mix: { bandit: 4 } }));
+  });
+
+  it("skulls: a group's skulls are those of the typical quest of the level it is typical for", () => {
+    for (const mix of [{ giant_rat: 3 }, { bandit: 4 }, { orc: 5, orc_warchief: 1 }] as Record<string, number>[]) {
+      const g = questFighters({ mix });
+      const L = typicalLevel(g);
+      expect(winChance(powerRatio(rulerParty(L), g))).toBeCloseTo(typicalScore(L), 2);
+      expect(questSkulls({ mix })).toBeCloseTo(skullsAtLevel(L), 6);
+    }
+    // The typical quest at level 1 is about 0.7 skulls, at level 10 about 5, at level 20 about 10.
+    expect(skullsAtLevel(1)).toBeCloseTo(0.71, 2);
+    expect(skullsAtLevel(10)).toBeCloseTo(5.05, 2);
+    expect(skullsAtLevel(20)).toBeCloseTo(10.02, 2);
   });
 
   it('a giant rat is weaker than any level-1 Adventurer: enemies come in numbers, not as giants', () => {
-    const rat = expectedEnemy('rat', 1)[0];
+    const rat = enemyFighter('giant_rat');
     for (const a of referenceParty(1)) {
       expect(rat.stats.health).toBeLessThan(a.stats.health);
       expect(fighterValue(rat, a.stats.defense)).toBeLessThan(fighterValue(a, rat.stats.defense));
     }
+  });
+
+  it('the roster is roleplaying: two wolves beat an untrained fighter, a soldier is level 8, a knight far above a bandit chief', () => {
+    const one = (type: string) => [enemyFighter(type)];
+    // Designed one-on-one levels (duel levels): a wolf is a match for a level-2 adventurer, a mercenary (a trained
+    // soldier) for a level-8 one, a knight for a level-16 one. (Power also counts how a type fights in groups, so the
+    // model's duel level of a pack hunter runs higher.)
+    expect([ENEMIES.grey_wolf.level, ENEMIES.mercenary.level, ENEMIES.knight.level]).toEqual([2, 8, 16]);
+    expect(Math.abs(duelLevel(one('mercenary')) - 8)).toBeLessThan(1.5);
+    expect(duelLevel(one('knight'))).toBeGreaterThan(duelLevel(one('bandit_chief')) + 4);
+    expect(duelLevel(one('bandit_chief'))).toBeGreaterThan(duelLevel(one('bandit')));
+    // Worth in mercenaries: a wolf over 0.3, and two wolves are more than one untrained fighter (a thug).
+    expect(ENEMIES.grey_wolf.worth).toBeGreaterThan(0.3);
+    expect(powerRatio([{ ...enemyFighter('grey_wolf'), weight: 2 }], one('thug'))).toBeGreaterThan(1);
+    for (const id of ['young_dragon', 'adult_dragon', 'ancient_dragon']) expect(worth(enemyFighter(id), enemyFighter('mercenary'))).toBeGreaterThan(worth(enemyFighter('knight'), enemyFighter('mercenary')));
   });
 });

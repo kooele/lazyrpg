@@ -6,17 +6,18 @@ import type { ApCost, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
-  AP_PER_TURN, Battle, UNDO_LIMIT, moveText, stepCost, UNDO_REVEAL_TILES, deploymentTiles, generateEnemies, makeUnit, penLine, penText, statEffectPct, statText,
+  AP_PER_TURN, Battle, UNDO_LIMIT, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
 } from '../game/battle';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
 import { SIDES, TERRAIN, generateArenaMap, generateMap, key, type Point } from '../game/grid';
 import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
 import { GUILD, type ResourceLook } from '../data/guild';
-import { lineupMembers, resolveQuest } from '../game/city';
-import { rankForStage, usualCount } from '../game/board';
+import { lineupMembers, resolveEncounter, resolveQuest } from '../game/city';
+import { travellers } from '../game/travel';
+import { regionNode } from '../data/region';
 import { applyFoeTraits, collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type Objective, type Pickups } from '../game/objective';
-import { demoEncounter, requireDemo, resolveDemoBattle } from '../game/demo';
+import { demoMix, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import { resolveShowmatch, rivalOf, showmatchFighters } from '../game/showmatch';
 import { revealText } from '../game/traits';
@@ -25,7 +26,7 @@ import {
   COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
   type StatCell,
 } from '../ui/widgets';
-import { ENCOUNTER, ENEMIES, UNIT_TAGS } from '../data/enemies';
+import { ENCOUNTER, ENEMIES, UNIT_TAGS, ENEMY_GROUPS } from '../data/enemies';
 import { figureKit, weaponName, weaponOf, type FigureKit } from '../game/gear';
 
 /**
@@ -163,6 +164,8 @@ export class BattleScene extends Phaser.Scene {
   private quest: Quest | null = null;
   /** A showmatch (campaign): the rival party's id. The lineup fights its best members on the tournament ground. */
   private showmatch: string | null = null;
+  /** A fight with a group met on the regional map (state.travel.encounter), not a quest. */
+  private encounter = false;
 
   // ---- the map view: the map has its own camera, clipped to the board, that scrolls over maps bigger than it ----
   private mapCam!: Phaser.Cameras.Scene2D.Camera;
@@ -196,9 +199,10 @@ export class BattleScene extends Phaser.Scene {
     super('Battle');
   }
 
-  init(data: { demo?: boolean; showmatch?: string }): void {
+  init(data: { demo?: boolean; showmatch?: string; encounter?: boolean }): void {
     this.demo = !!data?.demo;
     this.showmatch = data?.showmatch ?? null;
+    this.encounter = !!data?.encounter;
   }
 
   create(): void {
@@ -230,6 +234,10 @@ export class BattleScene extends Phaser.Scene {
       this.createShowmatch(this.showmatch, rng);
       return;
     }
+    if (this.encounter) {
+      this.createEncounter(rng);
+      return;
+    }
     const quest = d ? null : requireState().quest;
     if (!d && !quest) {
       this.scene.start('City');
@@ -245,12 +253,9 @@ export class BattleScene extends Phaser.Scene {
     FEET_Y = Math.round(14 * K);
     HP_Y = Math.round(18 * K);
     const party = d ? d.party : lineupMembers(requireState());
-    // Encounter size comes from the quest (its rolled group size), never from the party. Quick Battle uses the usual
-    // group of the rank its stage falls in: 1x on its Enemies slider is half of it (see demoEncounter).
-    const quick = d ? demoEncounter(d, usualCount(rankForStage(stage)), ENCOUNTER.maxEnemies) : null;
-    const generated = d
-      ? generateEnemies(stage, rng, quick!.budget, undefined, quick!.cap)
-      : generateEnemies(stage, rng, quest!.count, quest!.foes);
+    // The enemies come from the quest (its group's mix), never from the party. Quick Battle: a group typical for the
+    // party's level, scaled by its Enemies slider (see demoMix).
+    const generated = generateMix(d ? demoMix(d, rng, ENCOUNTER.maxEnemies) : quest!.mix, rng);
     // A quest's objective sets the battle up (Subjugation: the enemy camped in the middle, idle until alerted); Quick
     // Battle is the original fight, both sides from their edges.
     this.quest = quest ?? null;
@@ -272,6 +277,42 @@ export class BattleScene extends Phaser.Scene {
     this.battle = new Battle(map, units, rng, undefined, setup?.options);
     const what = quest ? `${quest.title} (${quest.rank} rank)` : `Quick Battle at level ${stage}`;
     this.buildBoard(map, units, `${what}: ${foes.length} foe${foes.length > 1 ? 's' : ''} approach!`);
+  }
+
+  /**
+   * A group met on the regional map: the travellers against it in the open (no objective), each side from its edge.
+   * If the group caught the party trying to get away (encounter.caught), it's an ambush: its fastest share
+   * (travel.encounters.ambushShare) starts right next to the party, the rest from their edge, and they move first.
+   */
+  private createEncounter(rng: () => number): void {
+    const state = requireState();
+    const e = state.travel?.encounter;
+    const party = travellers(state);
+    if (!e || !party.length) {
+      this.scene.start('Region');
+      return;
+    }
+    this.quest = null;
+    this.objective = null;
+    const map = generateMap(rng, undefined, undefined, SIDES[Math.floor(rng() * SIDES.length)]);
+    TILE = Math.max(MIN_TILE, Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height)));
+    K = TILE / 56;
+    FEET_Y = Math.round(14 * K);
+    HP_Y = Math.round(18 * K);
+    const foes = generateMix(e.mix, rng);
+    const ambush = !!e.caught;
+    const pSpots = deploymentTiles(map, 'player', party.length);
+    const eSpots: (Point | undefined)[] = ambush ? ambushSpots(map, pSpots, foes, GUILD.travel.encounters.ambushShare, rng) : deploymentTiles(map, 'enemy', foes.length);
+    const units = [
+      ...party.map((c, i) => makeUnit(c, 'player', pSpots[i], blessingBonus(state))),
+      ...foes.flatMap((c, i) => (eSpots[i] ? [makeUnit(c, 'enemy', eSpots[i]!, 0, enemyBoost(state))] : [])),
+    ];
+    this.battle = new Battle(map, units, rng, undefined, { enemyFirst: ambush });
+    const name = ENEMY_GROUPS[e.group]?.name ?? 'band of enemies';
+    const n = units.length - party.length;
+    this.buildBoard(map, units, ambush
+      ? `Ambush! The party can't shake the ${name} near ${regionNode(e.site).name}: ${n} foe${n > 1 ? 's' : ''}, the quickest already on top of the party, and they strike first. Beat them, or Retreat to fall back to the road.`
+      : `The ${name} on the road near ${regionNode(e.site).name}: ${n} foe${n > 1 ? 's' : ''}! Beat them, or Retreat to fall back to the road.`);
   }
 
   /** A showmatch: the lineup against the rival's best on the tournament ground (showmatch.mapWidth x mapHeight), each through its gate. */
@@ -312,7 +353,7 @@ export class BattleScene extends Phaser.Scene {
     this.zonePhase = 0;
     // Tile effects flicker a little (flames, falling rain): redraw them a few times a second while there are any.
     this.time.addEvent({ delay: 140, loop: true, callback: () => {
-      if (!this.battle.zones.length) return;
+      if (!this.battle.zones.some((z) => this.battle.zoneKnown(z, 'player'))) return;
       this.zonePhase = (this.zonePhase + 0.125) % 1;
       this.drawZones(true);
     } });
@@ -386,7 +427,10 @@ export class BattleScene extends Phaser.Scene {
 
     this.addLog(opening);
     // Hidden traits in effect from the start (Hulking, Slow Burner...) show with the first turn.
-    void this.startPlayerPhase(this.battle.takeOpening());
+    const traitEvents = this.battle.takeOpening();
+    // An ambush (an encounter that caught the party): the enemy moves first.
+    if (this.battle.phase === 'enemy') void this.banner('AMBUSH!', COLORS.bad).then(() => this.runEnemyPhase(traitEvents));
+    else void this.startPlayerPhase(traitEvents);
   }
 
   // ---- helpers ----------------------------------------------------------------------
@@ -782,7 +826,8 @@ export class BattleScene extends Phaser.Scene {
    * its element, with a rim where the effect ends. Redrawn only when the effects change, or `animate` (the flicker timer).
    */
   private drawZones(animate = false): void {
-    const zones = this.battle.zones;
+    // Enemy traps are hidden from the player.
+    const zones = this.battle.zones.filter((z) => this.battle.zoneKnown(z, 'player'));
     const sig = zones.map((z) => `${z.element}:${z.def.delayed ? 1 : 0}:${[...z.tiles].join(';')}`).join('|');
     if (!animate && sig === this.zoneKey) return;
     this.zoneKey = sig;
@@ -879,6 +924,8 @@ export class BattleScene extends Phaser.Scene {
   private refreshUnits(): void {
     for (const u of this.battle.units) {
       if (!u.alive) continue;
+      // Units brought in mid-battle (a summon) get their figure if they don't have one yet.
+      if (!this.views.has(u.uid)) this.createUnitView(u);
       this.views.get(u.uid)?.container.setVisible(this.battle.canSee('player', u));
       const done = u.team === this.battle.phase && (u.acted || (u.ap === 0 && this.battle.usableFreeActions(u).length === 0));
       this.views.get(u.uid)?.container.setAlpha(done ? 0.5 : 1);
@@ -1096,9 +1143,9 @@ export class BattleScene extends Phaser.Scene {
       fontSize: '22px', fontStyle: 'bold', color: mine ? COLORS.info : COLORS.bad,
     }));
     if (this.objective) this.topBar.add(text(this, MAP_X, 51, this.objective.status(b, this.quest ?? undefined), { fontSize: '12px', color: objectiveMet(this.objective, b) ? COLORS.good : COLORS.gold }));
-    if (this.showmatch) {
+    if (this.showmatch || this.encounter) {
       const rivals = b.units.filter((u) => u.team === 'enemy');
-      this.topBar.add(text(this, MAP_X, 51, `Rivals Standing: ${rivals.filter((u) => u.alive).length}/${rivals.length}`, { fontSize: '12px', color: COLORS.gold }));
+      this.topBar.add(text(this, MAP_X, 51, `${this.showmatch ? 'Rivals' : 'Foes'} Standing: ${rivals.filter((u) => u.alive).length}/${rivals.length}`, { fontSize: '12px', color: COLORS.gold }));
     }
     const heroes = b.living('player');
     heroes.forEach((u, i) => {
@@ -2460,6 +2507,19 @@ export class BattleScene extends Phaser.Scene {
       summary.push(`${t.character.name}'s ${e.name}${e.text !== e.name ? ` (${e.text})` : ''}`);
       return;
     }
+    if (e.type === 'summon') {
+      const t = this.battle.unit(e.target);
+      if (!this.views.has(t.uid)) this.createUnitView(t);
+      const v = this.views.get(t.uid)!;
+      v.container.setVisible(this.battle.canSee('player', t));
+      if (this.seen(t)) {
+        v.container.setAlpha(0).setScale(0.5);
+        this.tweens.add({ targets: v.container, alpha: 1, scale: 1, delay: index * 120, duration: 400 });
+        this.floatText(t, 'Appears', '#c18cff', index * 120);
+      }
+      summary.push(this.seen(t) ? `${t.character.name} appears` : '???');
+      return;
+    }
     if (e.type === 'bonusMove') {
       const t = this.battle.unit(e.target);
       summary.push('gets a free move (Hit and Run)');
@@ -2561,6 +2621,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.mode !== 'select' && this.mode !== 'target') return;
     if (this.dialogOpen) return;
     if (this.showmatch) this.ask('Forfeit the showmatch?\nIt counts as a loss.', () => this.endBattle('defeat'), 'Forfeit');
+    else if (this.encounter) this.ask('Break off the fight?\nThe party falls back to the road, with no loot.', () => this.endBattle('left'), 'Break Off');
     else this.ask(this.demo ? 'Retreat to camp?\nThis counts as a defeat.' : 'Retreat to the city?\nThe quest fails (no reward, no XP).', () => this.endBattle('defeat'), 'Retreat');
   }
 
@@ -2580,6 +2641,17 @@ export class BattleScene extends Phaser.Scene {
       win = outcome === 'victory';
       lines = resolveDemoBattle(requireDemo(), win ? 'victory' : 'defeat');
       title = win ? 'Victory!' : 'Defeat';
+    } else if (this.encounter) {
+      win = outcome === 'victory';
+      const state = requireState();
+      const conditions = this.battle.units.filter((u) => u.team === 'player')
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
+      const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
+      const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
+      const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
+      lines = resolveEncounter(state, outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length }, this.battle.round);
+      markDirty();
+      title = win ? 'Victory!' : outcome === 'left' ? 'Broke Away' : 'Defeat';
     } else if (this.showmatch) {
       win = outcome === 'victory';
       const conditions = this.battle.units.filter((u) => u.team === 'player')
@@ -2598,7 +2670,8 @@ export class BattleScene extends Phaser.Scene {
     } else {
       const conditions = this.battle.units.filter((u) => u.team === 'player')
         .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
-      const enemies = this.battle.units.filter((u) => u.team === 'enemy');
+      // Units brought in mid-battle (summons, a slime's split) leave no loot and don't count toward the quest's numbers.
+      const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
       const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
       // Killed: fell in battle (not fled, not surrendered). They leave loot once the enemy is driven off.
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);

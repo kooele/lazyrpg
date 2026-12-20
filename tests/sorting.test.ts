@@ -5,15 +5,15 @@ import { nextSort, questEnemyName, sortPeople, sortQuests } from '../src/game/so
 import { dangerRating } from '../src/game/board';
 
 const quest = (id: string, over: Partial<Quest>): Quest => ({
-  id, type: 'subjugation', title: id, rank: 'D', stage: 1, reward: 50, renown: 5, days: 1, expires: 10, description: '', foes: ['bandit'], count: 3, ...over,
+  id, type: 'subjugation', title: id, rank: 'D', stage: 1, reward: 50, renown: 5, days: 1, place: 'thornfield', expires: 10, description: '', foes: ['bandit'], count: 3, group: 'bandit_gang', mix: { bandit: 3 }, ...over,
 });
 
 describe('quest board sorting', () => {
   const qs = [
-    quest('d', { rank: 'D', stage: 2, reward: 40, renown: 3, foes: ['rat'] }),
+    quest('d', { rank: 'D', stage: 2, reward: 40, renown: 3, foes: ['giant_rat'] }),
     quest('b', { rank: 'B', stage: 12, reward: 400, renown: 30, foes: ['orc'] }),
     quest('c', { rank: 'C', stage: 7, reward: 600, renown: 12, foes: ['goblin'] }),
-    quest('p', { rank: 'C', stage: 6, reward: 100, renown: 10, promotion: true, foes: ['wolf'] }),
+    quest('p', { rank: 'C', stage: 6, reward: 100, renown: 10, promotion: true, foes: ['grey_wolf'] }),
   ];
   const ids = (list: Quest[]) => list.map((q) => q.id);
 

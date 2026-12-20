@@ -6,7 +6,7 @@ import { makeQuest } from './board';
 import type { Rng } from './character';
 
 /** The Hunter's Guild's offers to the party. */
-export const specialOffers = (state: GameState): Quest[] => state.specialQuests ?? [];
+export const specialOffers = (state: GameState): Quest[] => state.specialQuests;
 
 /**
  * Renown it costs to claim a special quest: huntersGuild.claimRenownShare of its renown (what a board quest like it

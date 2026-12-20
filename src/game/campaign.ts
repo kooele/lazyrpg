@@ -31,7 +31,7 @@ export const TACTICS_OPTIONS: (CampaignOption<LayerDifficulty> & { boost: number
   { id: 'veryHard', label: 'Very Hard', effect: 'Enemies have 50% more Health, P.Atk, M.Atk and Defense.', boost: 0.5 },
 ];
 
-const campaignOf = (state: Pick<GameState, 'campaign'>) => state.campaign ?? DEFAULT_CAMPAIGN;
+const campaignOf = (state: Pick<GameState, 'campaign'>) => state.campaign;
 
 /** XP or renown the party gains, for the campaign's Game Speed. */
 export function gainFor(state: Pick<GameState, 'campaign'>, amount: number): number {

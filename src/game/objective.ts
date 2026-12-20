@@ -174,13 +174,13 @@ const COLLECT: Objective = {
 };
 
 /**
- * What an extra item from a Collect Resources quest is worth: a wild animal's material at the quest's level (enemies.json
- * loot.value), valued by the quest's main foe (old quests without one: the wildlife that fits the level).
+ * What an extra item from a Collect Resources quest is worth: a wild animal's material (enemies.json loot.value),
+ * valued by the quest's main foe (a quest without one: the beast whose level is nearest its stage).
  */
 export function collectExtraValue(q: Pick<Quest, 'foes' | 'stage'>): number {
   const beasts = Object.keys(ENEMIES).filter((t) => ENEMIES[t].ai === 'beast');
-  const type = q.foes?.find((t) => ENEMIES[t]) ?? beasts.find((t) => q.stage <= ENEMIES[t].levels[1]) ?? beasts[beasts.length - 1];
-  return lootValue('material', type, q.stage);
+  const type = q.foes?.find((t) => ENEMIES[t]) ?? beasts.reduce((a, b) => (Math.abs(ENEMIES[b].level - q.stage) < Math.abs(ENEMIES[a].level - q.stage) ? b : a));
+  return lootValue('material', type);
 }
 
 /** The resource a Collect Resources quest asks for (the first one listed for a quest that has none). */

@@ -48,10 +48,14 @@ export class HuntersGuildScene extends Phaser.Scene {
     const offers = specialOffers(state);
     const list = new ScrollList(this, 16, 158, WIDTH - 32, HEIGHT - 174, 8, 'hunters');
     const rows: ScrollItem[] = [];
+    // Rows are built as they scroll into view (docs/performance.md).
     for (let i = 0; i < offers.length; i += 2) {
-      const row = this.add.container(0, 0);
-      offers.slice(i, i + 2).forEach((q, k) => row.add(this.card(q, k * 464, 0)));
-      rows.push({ obj: row, height: QUEST_CARD_H });
+      const pair = offers.slice(i, i + 2);
+      rows.push({ height: QUEST_CARD_H, make: () => {
+        const row = this.add.container(0, 0);
+        pair.forEach((q, k) => row.add(this.card(q, k * 464, 0)));
+        return row;
+      } });
     }
     list.setItems(rows, 'keep');
     if (!offers.length) text(this, WIDTH / 2, 320, `No special quests on offer. A new one comes in ${every}.`, { color: COLORS.dim }).setOrigin(0.5);

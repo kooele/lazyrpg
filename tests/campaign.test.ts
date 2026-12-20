@@ -61,14 +61,13 @@ describe('campaign difficulty', () => {
     expect(typeof r === 'object' && r.xp).toBe(25);
   });
 
-  it('saves keep the difficulty; saves without it load on Normal', () => {
+  it('saves keep the difficulty, and need it', () => {
     const s = start({ speed: 'verySlow', strategy: 'veryHard', tactics: 'hard' });
     const r = parseSave(serializeSave(s));
     expect(r.ok && r.state.campaign).toEqual(s.campaign);
     const file = JSON.parse(serializeSave(s));
     delete file.campaign;
-    const old = parseSave(JSON.stringify(file));
-    expect(old.ok && old.state.campaign).toEqual(DEFAULT_CAMPAIGN);
+    expect(parseSave(JSON.stringify(file)).ok).toBe(false);
     file.campaign = { speed: 'fast', strategy: 'normal', tactics: 'normal' };
     expect(parseSave(JSON.stringify(file)).ok).toBe(false);
   });

@@ -12,6 +12,8 @@ import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_KIND_VALUE } from '../data/t
 import { LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
 import { RANKS, type Rank } from '../data/types';
+import { skullsAtLevel } from './power';
+import { roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
 import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
 import { OBJECTIVES } from './objective';
@@ -29,6 +31,8 @@ export interface GlossaryEntry {
 
 const n = (v: number) => Math.round(v).toLocaleString('en-US');
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+/** Skulls in words, rounded to halves ("2½ skulls"). */
+const skullWords = (v: number) => skullText(roundSkulls(v)).toLowerCase();
 const at = (f: { a: number; b: number; c: number }, x: number) => f.a * x * x + f.b * x + f.c;
 
 /** Every Guide entry, grouped by topic in display order. */
@@ -41,6 +45,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const C = G.condition;
   const S = G.slave;
   const W = LOOT.wanted;
+  const T = G.travel;
   const K = G.contract;
   const L = G.lodging;
   const food = (q: number) => G.food[FOOD_TIERS[q]];
@@ -83,7 +88,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Slaves below ${S.workObedience} Obedience can't do Odd Jobs or mind the Marketplace stall: they take a Day Off or Recover instead until their Obedience is back up.\n\n`
     + `A schedule stays until you change it, except Recover: once Health is full they go back to Day Off. Unscheduled members take a Day Off, or Recover if they're badly hurt. Benched members follow their schedule too.`);
   add('City', 'Food',
-    `Each member you house eats at a food tier you pick in Manage Party, every day, on the road too:\n`
+    `Each member you house eats at a food tier you pick in Manage Party, every day. Out on the road, those travelling eat supplies instead (see Supplies):\n`
     + FOOD_TIERS.map((t, q) => `• ${G.food[t].name}: ${food(q).pricePerPerson} gold a day (quality ${q})`).join('\n') + '\n\n'
     + `Adventurers expect ${food(L.expectedQuality).name.toLowerCase()} food; slaves expect ${food(L.slaveExpectedQuality).name.toLowerCase()} food. Each day, a member gains ${G.food.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${G.food.moraleBelowPerStep} per level below.`);
   add('City', 'Lodging',
@@ -92,7 +97,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + INN_TIERS.map((t, i) => `• ${G.inns[t].name}: ${G.inns[t].pricePerPerson} gold a night (quality ${i + 1})`).join('\n') + '\n'
     + `• A residence you own: free (see Residences)\n\n`
     + `Until you pick, adventurers lodge at ${lodgingName(L.adventurerDefault)} and slaves at ${lodgingName(L.slaveDefault)}. Adventurers, the main character included, expect quality ${L.expectedQuality}; slaves expect quality ${L.slaveExpectedQuality}.\n\n`
-    + `Each night in the city, a member gains ${L.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${L.moraleBelowPerStep} per level below. On the road, those on the quest lodge for free.`);
+    + `Each night in the city, a member gains ${L.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${L.moraleBelowPerStep} per level below. Nights on the road count too: see Supplies and Settlements.`);
   add('City', 'Stables',
     `The cheapest lodging: ${L.stablesPerPerson} gold a night per person, quality 0. Slaves are content there; adventurers, the main character included, lose ${L.moraleBelowPerStep} Morale for each night in it.`);
   add('City', 'Residences',
@@ -130,13 +135,15 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   // ---- Quests -----------------------------------------------------------------------------------
   add('Quests', 'Skulls',
     `A quest's skulls (from ½, in halves) rate how dangerous its enemies are, on one scale for the whole game. ½–5 fill white skulls; 5½–10 lay red skulls over them; past 10, black skulls go over the red.\n\n`
-    + `Half a skull is a job three level-1 recruits come out of well nearly every time. Ten skulls is one that five level-20 adventurers come out of well about half the time.\n\n`
+    + `A quest that suits a party of level 1 shows about ${skullWords(skullsAtLevel(1))}, level 5 about ${skullWords(skullsAtLevel(5))}, level 10 about ${skullWords(skullsAtLevel(10))} and level 20 about ${skullWords(skullsAtLevel(20))}. A well-matched party comes out of such a quest well most of the time early on, and about half the time at level 20.\n\n`
     + `Each quest rank posts its own range: D about ½–3, C 2½–5½, B 5–8, A 7½–10, and S from 9½ up. More skulls also mean more XP (see Quest XP).`);
   add('Quests', 'Enemy Groups',
-    `The number of enemies comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup. More enemies, or stronger ones, add skulls.`);
+    `Enemies come in groups that fit where they live: rats in the sewers, wolf packs in the forests, bandit gangs along the roads, the restless dead in barrows and old battlefields. Each place has its own groups, some common and some rare.\n\n`
+    + `Every kind of enemy is always as strong: a wolf is a wolf at every rank. Harder quests bring bigger groups and stronger kinds, and the leaders of a group (a Bandit Chief, a Dire Wolf) make it harder. Humans stronger than a Bandit Chief are rarely seen outside Bounty Hunts.\n\n`
+    + `The number of enemies comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup.`);
   add('Quests', 'Travel',
-    `Setting out puts the party on the regional map, the land around the city. Click a place to pick where to go, then press Travel: the party moves along the road, an hour of the day passing each second (0.5× and 2× change the speed). Press it again to stop. Click the picked place again to drop it: with no destination, the button is Wait, and passes the time where the party is. Days start at dawn (${DAWN}:00) and travel stops by itself on arrival or at dusk (${DUSK}:00), partway along a road if need be.\n\n`
-    + `• Make Camp: end the day on the road. Those travelling sleep there for free; members at home live the day as usual.\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
+    `Setting out puts the party on the regional map, the land around the city. Click a place to pick where to go, then press Travel: the party moves along the road, an hour of the day passing each second (0.5× and 2× change the speed). Press it again to stop. Click the picked place again to drop it: with no destination, the button is Wait, and passes the time where the party is. Days start at dawn (${DAWN}:00) and travel stops by itself on arrival or at dusk (${DUSK}:00), partway along a road if need be. Paths into the wild (dashed on the map) are slower going than roads.\n\n`
+    + `• Make Camp: end the day on the road (see Supplies). Members at home live the day as usual.\n• Inn: at a settlement, end the day at its inn instead (see Settlements).\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
     + `Back at the city gate, those who went can go for drinks (or later that day: Go for Drinks takes End Day's place until they've had a round or skipped it). The party can set out again as soon as it's back. On the road, Manage Party still sets schedules, food and lodging, and renews contracts; the lineup and the travellers' gear wait.`);
   add('Quests', 'World Map',
     `The square button at the top right of the city screen opens the regional map at any time, quest or not. Without a journey under way it's just a look: click a place to see how far it is if the party set out now.\n\n`
@@ -144,7 +151,22 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Journeys',
     `Every quest site is a set number of days away there and back, and the card says how long the journey is. Longer journeys pay more gold and renown: +10% and 10 gold for a 1-day journey, +30% and 30 gold for 3 days.\n\n`
     + `Quests in the city (the slums and the sewers, D rank only) have no journey and no travel bonus.\n\n`
-    + `Each member also gets a day of training XP for every day of the journey (at least one). Food is still paid on the road, and contract members' wages go on.`);
+    + `Each member also gets a day of training XP for every day of the journey (at least one). Those travelling eat supplies on the road (see Supplies), and contract members' wages go on.`);
+  const EN = G.travel.encounters;
+  const pct1 = (v: number) => `${Math.round(v * 1000) / 10}%`;
+  add('Quests', 'Encounters',
+    `Out on the regional map, the party may run into a group of enemies: each hour travelled, ${pct1(EN.roadChancePerHour)} on a road and ${pct1(EN.pathChancePerHour)} on a path into the wild (never at sea). It's one of the groups found at the nearest quest site.\n\n`
+    + `A group that sizes the party up as too strong for it slips away unseen ${pct(EN.evadeChance)} of the time. Otherwise you choose:\n`
+    + `• Fight: a battle where you stand (${BATTLE_HOURS} hours). A win brings loot, prisoners and XP, but no gold or renown. Retreat to break away, with no loot.\n`
+    + `• Pass By: travel on. A group that came looking for a fight has to be shaken off first: Try to Get Away succeeds ${pct(EN.getawayChance)} of the time. Fail and they ambush you: the fastest ${EN.ambushShare === 0.5 ? 'half' : pct(EN.ambushShare)} of them start right next to the party, the rest come on from their side, and they take the first turn.\n\n`
+    + `The encounter says whether they came looking for a fight, and how dangerous they are in skulls. Your quest carries on either way.`);
+  add('Quests', 'Supplies',
+    `Each member travelling eats one supply for every night camped on the road. Buy them before setting out (Buy Supplies at the city gate, or the Market on the regional map) for ${T.supplyPrice} gold each; the departure shows how many the trip needs.\n\n`
+    + `They go in the travel pack, which holds ${T.packBulk} bulk; a supply takes ${T.supplyBulk}. A full pack (${Math.floor(T.packBulk / T.supplyBulk)} supplies) feeds four members for ${Math.floor(T.packBulk / T.supplyBulk / 4)} nights.\n\n`
+    + `A night camped counts as the stables and ${G.food[T.roadFood].name.toLowerCase()} food, with Morale as usual against what each member expects (see Food and Lodging). A member with no supply left goes hungry and loses ${T.hungryMorale} more Morale.`);
+  add('Quests', 'Settlements',
+    `The towns and forts on the regional map have a market and an inn (you don't go in: use the buttons when the party is there).\n\n`
+    + `• Market: buy supplies, ${T.supplyPrice} gold each.\n• Inn: end the day there. Each traveller pays for a ${G.inns[T.innTier].name.toLowerCase()} and ${G.food[T.innFood].name.toLowerCase()} food (${G.inns[T.innTier].pricePerPerson + G.food[T.innFood].pricePerPerson} gold), uses no supplies, and gets the Morale of that lodging and food.`);
   add('Quests', 'Quest Board',
     `The Quest Board is shared with every rival party, and they take quests from it every day, the best deals first. In a slow week the rivals may take every quest at your rank.\n\n`
     + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);
@@ -187,14 +209,19 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Rewards', 'Prisoners',
     `Human enemies who surrender are taken prisoner if you win. The city gate won't let them in until each one is registered:\n\n`
     + `• Turned in for a bounty (see Bounties), or\n• Registered as your slave (wanted level ${W.slaveFrom}+ only, if the party has room) for a fee. The higher their bounty, the lower the fee. They start at 0 Obedience.\n\n`
-    + `Wanted level ${W.slaveFrom}+ prisoners you turn in are sold at the slave market.`);
+    + `Wanted level ${W.slaveFrom}+ prisoners you turn in are sold at the slave market.\n\n`
+    + `An enemy fights with skills of its own, and a prisoner leaves them behind: it comes with no skills, its skill points all free to spend.`);
   const SP = G.sponsors;
+  const term = SP.termDays % 7 === 0 ? `${SP.termDays / 7} weeks` : `${SP.termDays} days`;
+  const byRenown = [30, 100, 300, 1000].map((r, i) => `×${Math.round(Math.sqrt(r / SP.renownUnit) * 10) / 10} at ${r}${i ? '' : ' renown'}`).join(', ');
+  const byRank = RANKS.slice().reverse().filter((r) => SP.rankBonus[r] > 0).map((r) => `+${pct(SP.rankBonus[r])} at ${r}`).join(', ');
   add('Rewards', 'Sponsors',
-    `Wealthy patrons (Adventurer Guild, Sponsors tab) pay a party with enough renown, each on their own terms: every payday, for each quest completed (some only for certain types), for each kill of one kind of enemy, or for each showmatch won.\n\n`
-    + `They pay more the higher your rank: ${RANKS.slice().reverse().map((r) => `${r} ×${SP.rankScale[r]}`).join(', ')}.\n\n`
-    + `One sponsor at a time. A sponsor withdraws at the end of any day your renown is below what they ask. After you end a sponsorship yourself, no one signs for ${SP.cooldownDays} days.`);
+    `Wealthy patrons at Patrons' Hall pay a party with enough renown, each on their own terms: every payday, for each quest completed (some only for certain types), for each kill of one kind of enemy, for each prisoner taken, or for each showmatch won.\n\n`
+    + `Every campaign has its own patrons, with their own names and terms, asking for ${Math.min(...SP.tiers.map((t) => t.minRenown))} renown up to ${Math.max(...SP.tiers.map((t) => t.minRenown))}. Those who ask for more pay more.\n\n`
+    + `Signing makes a contract for ${term}. Its pay is set when it starts, by your renown (about ${byRenown}; never less than at the renown the patron asks for) and your rank (${byRank}). When it ends, the patron renews it for another ${term} at a pay set afresh, unless your renown is below what they ask.\n\n`
+    + `One sponsor at a time. After you end a contract early, no one signs for ${SP.cooldownDays} days.`);
   add('Rewards', 'Bounties',
-    `Each prisoner has a wanted level from 1 to ${W.levels}. The higher it is, the rarer and the bigger the bounty; it also grows with the prisoner's level:\n`
+    `Each prisoner has a wanted level from 1 to ${W.levels}. The higher it is, the rarer and the bigger the bounty; it also grows with how dangerous the prisoner is (a Bandit Chief is worth more than a Thug):\n`
     + W.chances.map((c, i) => `• Level ${i + 1}: ${pct(c)} of prisoners`).join('\n'));
 
   // ---- Ranks ------------------------------------------------------------------------------------
@@ -384,7 +411,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Limited Uses',
     `Some skills can only be used a few times in each battle, whatever mana you have left: Heal ${SKILLS.heal.uses} times (${(SKILLS.heal.higherRanks ?? []).map((r) => r.uses).join(' and ')} at higher ranks), Emergency Heal ${SKILLS.emergency_heal.uses} times, Quick Cast ${SKILLS.quick_cast.uses} times. The skill bar shows how many uses are left, and they come back for the next battle.`);
   add('Battle', 'Mana',
-    `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana.`);
+    `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana. Enemies have none: they fight with skills of their own, which cost them nothing.`);
   add('Battle', 'Defense Stat',
     `Every attack hits. Defense reduces the damage taken: each point of Defense is +1% effective health.`);
   add('Battle', 'Resist',
@@ -403,7 +430,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Stealth',
     `A Stealthed unit can't be targeted directly or set off overwatch; area attacks still hit it. It stays hidden until it attacks.\n\n`
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`
-    + `Stealth (Assassin) hides you until the start of your turn after next; Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill.`);
+    + `Stealth (Assassin) hides you until the start of your turn after next; Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill. Giant spiders, mountain lions and bugbears start battles Stealthed too.`);
   add('Battle', 'Wind-Ups',
     `Brutalize, Lightning Strike and Explosion! mark tiles in red. At the start of your next turn the blow lands on anyone still standing there, allies included. Walking across is safe; it's where a unit is when the blow comes that counts. Enemies step off, even breaking away from an engagement to do it.\n\n`
     + `Explosion! hits hardest at the center, and spends all your mana: the more, the bigger the blast.`);
@@ -415,7 +442,15 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Poison (spiders, wyverns) stacks too, but each stack adds to its damage.`);
   add('Battle', burn?.name ?? 'Burn', `From fire skills. ${burn?.description ?? ''}`);
   add('Battle', chilled?.name ?? 'Chilled', `From ice skills. ${chilled?.description ?? ''}`);
-  add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike, and goblin shamans' Jinx. ${shocked?.description ?? ''}`);
+  add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike, and enemy curses: Jinx, a harpy's Luring Song, a vampire's Dominate. ${shocked?.description ?? ''}`);
+  add('Battle', STATUSES.stone?.name ?? 'Stone', `From a basilisk's Petrifying Gaze. ${STATUSES.stone?.description ?? ''}`);
+  add('Battle', STATUSES.taunted?.name ?? 'Taunted', `From a knight's Challenge. ${STATUSES.taunted?.description ?? ''} It lasts until the end of the unit's next turn.`);
+  add('Battle', 'Traps',
+    `Kobolds and poachers hide traps on the ground near them. You don't see a trap until it springs: the first party member to step on it is hurt, slowed or staggered, and the trap is gone. They last ${SKILLS.spike_trap?.zone?.turns ?? 6} turns.`);
+  add('Battle', 'Summons',
+    `Some enemies bring more fighters onto the field:\n• A Spider Broodmother hatches two Giant Spiders next to her, once a battle\n• Liches and necromancers raise skeletons where the fallen lie, each body once\n• A slime that falls splits into two small slimes with a quarter of its Health (they don't split again)\n\nNewcomers act from their side's next turn.`);
+  add('Battle', 'Monster Traits',
+    `Hover an enemy to see its abilities. A few change how you fight it:\n• Flight (griffons, wyverns): any ground costs it no more than grass, and it passes over units\n• Incorporeal (wraiths, banshees): half damage from Physical attacks; drifts through units and rock\n• Undead Fortitude (zombies): the first blow that would drop it leaves it at 1 Health, unless it's Holy (Smite)\n• Regeneration: trolls and hydras can't heal while Burning; a werewolf's doesn't work after a Holy hit\n• Pack Tactics (feral dogs, kobolds): 20% more damage to a target one of their side stands next to\n• Stony Hide, Bone Pile (basilisks, skeletons): less damage from projectiles\n• Fanatic (cultists): never runs or surrenders`);
   add('Battle', slow?.name ?? 'Slow', `From webs, goo and other non-ice effects. ${slow?.description ?? ''}\n\nSlow and Chilled are separate, and a unit with both is slowed by each.`);
   add('Battle', 'Passives',
     `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. Each costs a skill point.\n\n`

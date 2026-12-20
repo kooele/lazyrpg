@@ -118,16 +118,51 @@ function aimPoints(battle: Battle, u: Unit, skill: SkillDef, from: Point): Point
     case 'unit':
       return battle.living().filter((t) => !battle.hiddenFrom(u, t)).map((t) => ({ x: t.x, y: t.y }));
     case 'ground':
-      // Shaped hits (Smite's cross) centered on a known unit; zones (Firestorm) aren't placed by the AI.
-      return skill.zone ? [] : battle.living().filter((t) => !battle.hiddenFrom(u, t)).map((t) => ({ x: t.x, y: t.y }));
+      // Traps go on the way in (see trapTiles); shaped hits (Smite's cross, Volley) centered on a known unit; other
+      // zones (Firestorm) aren't placed by the AI.
+      if (skill.zone) return skill.zone.hidden ? trapTiles(battle, u, from) : [];
+      return battle.living().filter((t) => !battle.hiddenFrom(u, t)).map((t) => ({ x: t.x, y: t.y }));
+    case 'cone':
+      // Fire Breath: aimed at a known unit. Overwatch isn't scored here (see bestAction).
+      return skill.cone?.attack ? battle.living().filter((t) => !battle.hiddenFrom(u, t)).map((t) => ({ x: t.x, y: t.y })) : [];
     default:
       return [];
   }
 }
 
+/**
+ * Where a trap could go (Spike Trap, Snare): free tiles one or two steps from `from` toward the nearest foe it knows
+ * of, that its side hasn't trapped already.
+ */
+function trapTiles(battle: Battle, u: Unit, from: Point): Point[] {
+  const foes = battle.knownFoes(u);
+  if (!foes.length) return [];
+  const near = foes.reduce((a, b) => (dist(a.at, from) <= dist(b.at, from) ? a : b)).at;
+  if (dist(near, from) > 8) return [];
+  const out: Point[] = [];
+  for (let y = from.y - 3; y <= from.y + 3; y++) {
+    for (let x = from.x - 3; x <= from.x + 3; x++) {
+      const p = { x, y };
+      if (!passable(battle.map, x, y) || battle.unitAt(x, y) || battle.zonesAt(p).length) continue;
+      // Between the trapper and the foe: closer to the foe than the trapper is, and not right on top of it.
+      if (dist(p, near) >= dist(from, near) - 0.5 || dist(p, near) < 1.5) continue;
+      out.push(p);
+    }
+  }
+  return out.sort((a, b) => dist(a, near) - dist(b, near)).slice(0, 4);
+}
+
+/** What a trap on `aim` is worth: about what it would hit for, if a foe is likely to walk onto it soon. */
+const TRAP_VALUE = 60;
+
+/** What bringing one unit onto the field is worth, per point of its Health. */
+const SUMMON_VALUE = 0.5;
+
 function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number {
   skill = battle.skillFor(u, skill);
   const kind = aiTypeOf(u);
+  // Traps: worth setting where a foe is likely to come through (see trapTiles).
+  if (skill.zone?.hidden) return TRAP_VALUE;
   // A beast only goes for whoever is closest, or its opponent while engaged (it can't attack anyone else).
   const focus = kind === 'beast' ? (battle.opponentOf(u) ?? nearestFoe(battle, u)) : null;
   const pack = kind === 'tribal' ? tribe(battle, u) : [];
@@ -162,13 +197,20 @@ function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: 
         const lasts = def.decay ? n : a.turns;
         score += lands * t.stats.health * (def.damagePctMaxHpPerStack ?? 0) * stackTurns;
         if (def.statMods || def.statPct) score += lands * 15 * lasts;
+        // Shocked, Staggered, Taunted, turned to stone: lost actions.
+        if (def.failChance || def.apLoss || def.taunt || def.frozen) score += lands * 30 * lasts * (def.failChance ? n : 1);
       } else if (friendly && !def.debuff && !t.statuses.some((x) => x.id === a.status)) {
         // Buffs (Howl's and War Cry's Frenzy, Protection): the damage they add or prevent while they last.
         score += buffValue(battle, u, skill, from, t, a.status, a.turns);
       }
     }
+    // Life Drain: what it heals the user counts too, when it's hurt.
+    if (skill.lifeSteal && skill.hits?.length && !friendly) {
+      const total = battle.previewHits(u, skill, t).reduce((a, b) => a + b, 0);
+      score += Math.min(u.stats.health - u.hp, total * skill.lifeSteal) * 0.5;
+    }
     if (skill.heal) {
-      const amount = Math.min(t.stats.health - t.hp, battle.healAmount(u, skill));
+      const amount = Math.min(t.stats.health - t.hp, battle.healAmount(u, skill, t));
       if (!friendly) score -= amount * 2; // never heal the enemy on purpose
       else if ((t.stats.health - t.hp) / t.stats.health >= 0.25) score += amount;
     }
@@ -191,6 +233,12 @@ function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: 
         score += t.stats.health * (def?.damagePctMaxHpPerStack ?? 0) * stackTurns + 15 * lasts;
       }
     }
+  }
+  // Spawn Brood, Raise Dead: more fighters on its side.
+  if (skill.summon) score += battle.summonCount(u, skill.summon) * ENEMIES[skill.summon.type].stats.health * (skill.summon.healthPct ?? 1) * SUMMON_VALUE;
+  // Vanish, Mist Form: slipping out of sight is worth it when hurt and in danger.
+  if ([...(skill.selfStatus ?? []), ...(skill.target === 'self' ? skill.applyStatus ?? [] : [])].some((a) => STATUSES[a.status]?.stealth) && !battle.isStealthed(u)) {
+    if (ratio(u) < 0.6) score += Math.min(u.hp, threatAt(battle, u, from)) * 0.6;
   }
   return score;
 }
@@ -245,7 +293,7 @@ function bestFrom(
   let fleeing: boolean | undefined; // worked out only if a skill would need it
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
-    if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || (battle.apCost(u, skill) === 0) !== wantFree || skill.cone || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive') continue;
+    if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || (battle.apCost(u, skill) === 0) !== wantFree || (skill.cone && !skill.cone.attack) || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive') continue;
     if (!includeDefensive && skill.shield) continue;
     // Running away: nothing that carries it back toward its foes (a Pounce, a charge, a leap).
     if (movesUser(skill) && (fleeing ??= wantsToFlee(battle, u))) continue;
@@ -266,7 +314,7 @@ export function bestActionOn(battle: Battle, u: Unit, from: Point, aims: Set<str
   let best: { action: AiAction; score: number } | null = null;
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
-    if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || battle.apCost(u, skill) === 0 || skill.cone || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.shield) continue;
+    if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || battle.apCost(u, skill) === 0 || (skill.cone && !skill.cone.attack) || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.shield) continue;
     for (const aim of aimPoints(battle, u, skill, from)) {
       if (!aims.has(key(aim.x, aim.y)) || !battle.canAim(u, skill, aim, from)) continue;
       const score = scoreSkill(battle, u, skill, from, aim) - chargeRisk(battle, u, skill, from, aim);
@@ -294,7 +342,7 @@ export function bestAction(battle: Battle, u: Unit): AiAction | null {
   const nearest = foes.reduce((a, b) => (dist(a, u) <= dist(b, u) ? a : b));
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
-    if (!skill.cone || !battle.isReady(u, id)) continue;
+    if (!skill.cone || skill.cone.attack || !battle.isReady(u, id)) continue;
     const tiles = battle.rangeTiles(u, skill);
     if (tiles.length === 0) continue;
     const aim = tiles.reduce((a, b) => (dist(a, nearest) <= dist(b, nearest) ? a : b));
@@ -436,7 +484,7 @@ export function holdsFirm(battle: Battle, u: Unit): boolean {
  * a human once its side's odds fall short of what its fear asks for (see holdsFirm). Evil never.
  */
 export function wantsToFlee(battle: Battle, u: Unit): boolean {
-  if (u.team !== 'enemy') return false;
+  if (u.team !== 'enemy' || battle.passiveFlag(u, 'fanatic')) return false;
   switch (aiTypeOf(u)) {
     case 'evil': return false;
     case 'beast': return ratio(u) < BEAST_FLEE_AT;
@@ -1046,6 +1094,15 @@ export function runAiTurn(battle: Battle, u: Unit): void {
     if (u.alive && battle.canAct(u)) battle.wait(u);
     return;
   }
+  // A Statue holds still until an enemy comes within DORMANT_WAKE tiles or it's hurt; then it wakes for good.
+  if (u.statuses.some((s) => STATUSES[s.id]?.dormant)) {
+    const near = battle.living().some((t) => t.team !== u.team && dist(t, u) <= DORMANT_WAKE + EPS);
+    if (!near && u.hp >= u.stats.health) {
+      battle.wait(u);
+      return;
+    }
+    u.statuses = u.statuses.filter((s) => !STATUSES[s.id]?.dormant);
+  }
   if (shouldSurrender(battle, u)) {
     battle.surrender(u);
     return;
@@ -1074,4 +1131,14 @@ export function runAiTurn(battle: Battle, u: Unit): void {
     const late = bestFreeAction(battle, u);
     if (late) battle.perform(u, late.id, late.target);
   }
+  // Nimble Escape (Hit and Run): the free move after the attack goes where it's safest.
+  if (u.alive && u.bonusMove && battle.canMove(u) && !battle.outcome()) {
+    const threats = foeThreats(battle, u);
+    const { tiles } = reachableTiles(battle, u);
+    const safest = tiles.reduce((a, b) => (threatAt(battle, u, b, threats) < threatAt(battle, u, a, threats) - EPS ? b : a), { x: u.x, y: u.y } as Point);
+    if (safest.x !== u.x || safest.y !== u.y) battle.move(u, safest, watchesForOverwatch(u));
+  }
 }
+
+/** A Dormant unit (a Gargoyle's Statue) wakes once an enemy comes this close (tiles). */
+export const DORMANT_WAKE = 3;

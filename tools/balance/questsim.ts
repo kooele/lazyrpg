@@ -14,7 +14,7 @@
 // The battle's score is the quest's payout share (completion against fullAt) less HEALTH_WEIGHT x the Health lost.
 import type { QuestType } from '../../src/data/types';
 import { bestAction, bestActionOn, bestFreeAction, planTurn, preferredMode, preferredSwap, runAiTurn, shouldDisengage, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
-import { Battle, deploymentTiles, generateEnemies, makeUnit, type Unit } from '../../src/game/battle';
+import { Battle, deploymentTiles, generateMix, makeUnit, type Unit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
 import { DIRS, SIDES, dist, generateMap, key, passable, type Point } from '../../src/game/grid';
 import { OBJECTIVES, applyFoeTraits, payoutShare } from '../../src/game/objective';
@@ -239,7 +239,7 @@ export function runQuestBattle(party: PartySpec, quest: QuestSpec & { type: Ques
   const entry = SIDES[Math.floor(rng() * SIDES.length)];
   const map = obj.makeMap ? obj.makeMap(rng, entry) : generateMap(rng, obj.mapSize, obj.mapSize, entry);
   const members = buildParty(party, rng);
-  const generated = generateEnemies(quest.stage, rng, quest.count, quest.foes);
+  const generated = generateMix(quest.mix, rng);
   const setup = obj.setup(map, members.length, generated.length, rng, generated);
   const pSpots = setup.party ?? deploymentTiles(map, 'player', members.length);
   const eSpots = setup.foes;

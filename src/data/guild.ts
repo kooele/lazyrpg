@@ -1,6 +1,6 @@
 // Loads src/data/guild.json (management and simulation numbers) and checks every field.
 import raw from './guild.json';
-import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, TALENT_GRADES, type QuestType, type Rank, type Talent } from './types';
+import { ENEMY_AIS, QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, SPONSOR_PAYS, TALENT_GRADES, type EnemyAi, type QuestType, type Rank, type Sex, type SponsorPays, type Talent } from './types';
 import { TRAIT_RARITIES, type TraitRarity } from './traits';
 
 export interface QuestTier {
@@ -28,8 +28,16 @@ export interface StrengthConfig {
   renownPerReward: number;
   /** Renown x (1 + renownPayFactor x (1 - pay roll)): low-paying quests earn more renown, high-paying ones less. */
   renownPayFactor: number;
-  /** Skulls by threat (power.ts questThreat, a log of power): [threat, skulls] points, rising, linear between. */
+  /** The old skull scale, kept for rewards: [threat, skulls] points (threat: a log of power), rising, linear between. */
   skulls: [number, number][];
+  /** The score a typical quest of a level expects from the reference party: [level, score] points. */
+  typicalScores: [number, number][];
+  /** The skulls of the typical quest of a level: [level, skulls] points, rising (linear between and past the ends). */
+  typicalSkulls: [number, number][];
+  /** Each reference build's skill factor (how much stronger than its stats it fights) one on one: [level, factor] points. */
+  skillFactors: Record<string, [number, number][]>;
+  /** What the skill factors are multiplied by in the model, from the expected party's group battles: [level, x] points. */
+  skillGroupCorrection: [number, number][];
 }
 
 export type InnTier = 'standard' | 'highEnd' | 'luxury';
@@ -85,26 +93,19 @@ export interface ChurchConfig {
 export const GEAR_QUALITY_IDS = ['crude', 'common', 'fine', 'masterwork'] as const;
 export type GearQualityId = (typeof GEAR_QUALITY_IDS)[number];
 
-/** What a sponsor pays for: every payday, each quest completed (of `types`, if listed), each kill of `ai` enemies, each showmatch won. */
-export const SPONSOR_PAYS = ['payday', 'quest', 'kill', 'showmatch'] as const;
-export type SponsorPays = (typeof SPONSOR_PAYS)[number];
-export const ENEMY_AIS = ['beast', 'tribal', 'human', 'evil'] as const;
-
-/** A sponsor (guild.json sponsors.list): who, from what renown, and what they pay for. */
-export interface SponsorDef {
-  id: string;
-  name: string;
-  /** Who they are, under the name ("Shipping Heiress"). */
-  title: string;
-  /** They offer (and stay) from this renown. */
-  minRenown: number;
+/** Sponsor terms in the pool a campaign's sponsors are rolled from (guild.json sponsors.effects). */
+export interface SponsorEffect {
   pays: SponsorPays;
   /** pays quest: only these quest types (missing: any quest). */
   types?: QuestType[];
   /** pays kill: enemies of this AI kind (enemies.json ai). */
-  ai?: (typeof ENEMY_AIS)[number];
-  /** Gold each time, at D rank (x sponsors.rankScale for the party's rank). */
+  ai?: EnemyAi;
+  /** Gold each time, at D rank and a tier scale of 1. */
   gold: number;
+  /** Only a sponsor asking for at least this much renown has these terms. */
+  fromRenown: number;
+  /** Who might offer these terms ("Royal Cartographer"). */
+  titles: string[];
 }
 
 export type Activity = 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace';
@@ -186,11 +187,41 @@ export interface GuildConfig {
   /** The Hunter's Guild's special quests (see guild.json huntersGuild). */
   huntersGuild: { offers: number; startOffers: number; newEveryDays: number; staysDays: number; claimRenownShare: number; weights: Record<QuestType, number> };
   /** Sponsors (see guild.json sponsors). */
-  sponsors: { cooldownDays: number; rankScale: Record<Rank, number>; list: SponsorDef[] };
+  sponsors: {
+    cooldownDays: number; termDays: number; renownUnit: number; rankBonus: Record<Rank, number>; goldSpread: number; tiers: { minRenown: number; scale: number }[];
+    effects: SponsorEffect[]; honorifics: Record<Sex, string[]>; surnames: string[];
+  };
   quests: Record<Rank, QuestTier>;
   strength: StrengthConfig;
   food: Record<FoodTier, { name: string; pricePerPerson: number }> & { default: FoodTier; moraleAbovePerStep: number; moraleBelowPerStep: number };
   inns: Record<InnTier, InnConfig>;
+  /** Out on the regional map: supplies, the travel pack, and nights camped or at a settlement's inn (see guild.json travel). */
+  travel: {
+    supplyPrice: number; supplyBulk: number; packBulk: number;
+    /** Morale lost, on top of the road's poor food, by a member who goes a night without supplies. */
+    hungryMorale: number;
+    roadFood: FoodTier;
+    innTier: InnTier;
+    innFood: FoodTier;
+    /** Enemy groups met on the way (src/game/encounters.ts). */
+    encounters: {
+      /** Chance of meeting a group, each hour travelled on a road / on a path into the wild (none at sea). */
+      roadChancePerHour: number;
+      pathChancePerHour: number;
+      /** A group wants a fight when the party's expected score against it is below this (strength.winCurve). */
+      engageBelow: number;
+      /** A group that doesn't want one slips away unseen this often. */
+      evadeChance: number;
+      /** XP for a fight: this share of the XP pool a quest against the same group would give. */
+      xpShare: number;
+      /**
+       * Getting away from a group that wants a fight succeeds getawayChance of the time; failing, the party is ambushed:
+       * the group's fastest ambushShare deploys right next to it, the rest from their edge, and the foes act first.
+       */
+      getawayChance: number;
+      ambushShare: number;
+    };
+  };
   lodging: {
     /** Food and night quality adventurers expect (slaves: slaveExpectedQuality). */
     expectedQuality: number;
@@ -348,29 +379,53 @@ function quality(v: unknown, path: string): GearQualityId {
 
 function parseSponsors(v: unknown): GuildConfig['sponsors'] {
   const o = obj(v, 'sponsors');
-  if (!Array.isArray(o.list) || !o.list.length) fail('sponsors.list', 'must list at least one sponsor');
-  const ids = new Set<string>();
-  const list = (o.list as unknown[]).map((x, i): SponsorDef => {
-    const p = `sponsors.list[${i}]`;
+  const names = (x: unknown, path: string, blank = false): string[] => (Array.isArray(x) && x.length
+    && x.every((n) => typeof n === 'string' && (blank || n)) ? x as string[] : fail(path, 'must be a non-empty list of names'));
+  if (!Array.isArray(o.tiers) || !o.tiers.length) fail('sponsors.tiers', 'must list at least one tier');
+  const tiers = (o.tiers as unknown[]).map((x, i) => {
+    const t = obj(x, `sponsors.tiers[${i}]`);
+    return { minRenown: num(t.minRenown, `sponsors.tiers[${i}].minRenown`), scale: num(t.scale, `sponsors.tiers[${i}].scale`) };
+  });
+  if (!Array.isArray(o.effects) || !o.effects.length) fail('sponsors.effects', 'must list at least one effect');
+  const effects = (o.effects as unknown[]).map((x, i): SponsorEffect => {
+    const p = `sponsors.effects[${i}]`;
     const d = obj(x, p);
-    const name = (k: string) => (typeof d[k] === 'string' && d[k] ? d[k] as string : fail(`${p}.${k}`, 'must be a name'));
-    const id = name('id');
-    if (ids.has(id)) fail(`${p}.id`, `"${id}" is used twice`);
-    ids.add(id);
     if (!(SPONSOR_PAYS as readonly unknown[]).includes(d.pays)) fail(`${p}.pays`, `must be one of ${SPONSOR_PAYS.join(', ')}`);
     const pays = d.pays as SponsorPays;
-    const out: SponsorDef = { id, name: name('name'), title: name('title'), minRenown: num(d.minRenown, `${p}.minRenown`), pays, gold: num(d.gold, `${p}.gold`) };
+    const out: SponsorEffect = {
+      pays, gold: num(d.gold, `${p}.gold`, 1), fromRenown: d.fromRenown === undefined ? 0 : num(d.fromRenown, `${p}.fromRenown`),
+      titles: names(d.titles, `${p}.titles`),
+    };
     if (pays === 'quest' && d.types !== undefined) {
       if (!Array.isArray(d.types) || !d.types.length) fail(`${p}.types`, 'must be a non-empty list of quest types');
       out.types = (d.types as unknown[]).map((t, k) => ((QUEST_TYPES as readonly unknown[]).includes(t) ? t as QuestType : fail(`${p}.types[${k}]`, `must be one of ${QUEST_TYPES.join(', ')}`)));
     }
     if (pays === 'kill') {
       if (!(ENEMY_AIS as readonly unknown[]).includes(d.ai)) fail(`${p}.ai`, `must be one of ${ENEMY_AIS.join(', ')}`);
-      out.ai = d.ai as SponsorDef['ai'];
+      out.ai = d.ai as EnemyAi;
     }
     return out;
   });
-  return { cooldownDays: num(o.cooldownDays, 'sponsors.cooldownDays', 0, 365), rankScale: perRank(o.rankScale, 'sponsors.rankScale'), list };
+  for (const t of tiers) if (!effects.some((e) => e.fromRenown <= t.minRenown)) fail('sponsors.effects', `has none for the ${t.minRenown}-renown tier`);
+  const h = obj(o.honorifics, 'sponsors.honorifics');
+  return {
+    cooldownDays: num(o.cooldownDays, 'sponsors.cooldownDays', 0, 365), termDays: num(o.termDays, 'sponsors.termDays', 1, 365),
+    renownUnit: num(o.renownUnit, 'sponsors.renownUnit', 1), rankBonus: perRank(o.rankBonus, 'sponsors.rankBonus', 10),
+    goldSpread: num(o.goldSpread, 'sponsors.goldSpread', 0, 0.9), tiers, effects,
+    honorifics: { male: names(h.male, 'sponsors.honorifics.male', true), female: names(h.female, 'sponsors.honorifics.female', true) },
+    surnames: names(o.surnames, 'sponsors.surnames'),
+  };
+}
+
+/** [x, y] points with x rising (and y rising too, if `rising`). */
+function points(v: unknown, path: string, rising: boolean): [number, number][] {
+  if (!Array.isArray(v) || !v.length) fail(path, 'must be a list of [x, y] points');
+  const pts = (v as unknown[]).map((p, i): [number, number] => {
+    if (!Array.isArray(p) || p.length !== 2) fail(`${path}[${i}]`, 'must be [x, y]');
+    return [num(p[0], `${path}[${i}][0]`, -1000, 1000), num(p[1], `${path}[${i}][1]`, -1000, 1000)];
+  });
+  for (let i = 1; i < pts.length; i++) if (!(pts[i][0] > pts[i - 1][0]) || (rising && !(pts[i][1] > pts[i - 1][1]))) fail(`${path}[${i}]`, rising ? 'must rise in both' : 'must rise in x');
+  return pts;
 }
 
 function numbers<T>(v: unknown, path: string, keys: string[], max = Number.MAX_SAFE_INTEGER): T {
@@ -655,10 +710,32 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           for (let i = 1; i < pts.length; i++) if (!(pts[i][0] > pts[i - 1][0] && pts[i][1] > pts[i - 1][1])) fail(`strength.skulls[${i}]`, 'must rise in both threat and skulls');
           return pts;
         })(),
+        typicalScores: points(t.typicalScores, 'strength.typicalScores', false),
+        typicalSkulls: points(t.typicalSkulls, 'strength.typicalSkulls', true),
+        skillFactors: Object.fromEntries(Object.entries(obj(t.skillFactors, 'strength.skillFactors')).map(([b, v]) => [b, points(v, `strength.skillFactors.${b}`, false)])),
+        skillGroupCorrection: points(t.skillGroupCorrection ?? [[1, 1]], 'strength.skillGroupCorrection', false),
       };
     })(),
     food: parseFood(d.food),
     inns: parseInns(d.inns),
+    travel: (() => {
+      const t = obj(d.travel, 'travel');
+      const tier = <T extends string>(v: unknown, p: string, of: readonly T[]): T => (of.includes(v as T) ? (v as T) : fail(p, `must be one of: ${of.join(', ')}`));
+      return {
+        ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'supplyBulk' | 'packBulk' | 'hungryMorale'>>(d.travel, 'travel', ['supplyPrice', 'supplyBulk', 'packBulk', 'hungryMorale']),
+        roadFood: tier(t.roadFood, 'travel.roadFood', FOOD_TIERS),
+        innTier: tier(t.innTier, 'travel.innTier', INN_TIERS),
+        innFood: tier(t.innFood, 'travel.innFood', FOOD_TIERS),
+        encounters: (() => {
+          const e = obj(t.encounters, 'travel.encounters');
+          const p = (k: string, hi = 1) => num(e[k], `travel.encounters.${k}`, 0, hi);
+          return {
+            roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10),
+            getawayChance: p('getawayChance'), ambushShare: p('ambushShare'),
+          };
+        })(),
+      };
+    })(),
     lodging: {
       ...numbers<Pick<GuildConfig['lodging'], 'moraleAbovePerStep' | 'moraleBelowPerStep' | 'stablesPerPerson'>>(d.lodging, 'lodging', ['moraleAbovePerStep', 'moraleBelowPerStep', 'stablesPerPerson']),
       expectedQuality: num(obj(d.lodging, 'lodging').expectedQuality, 'lodging.expectedQuality', 0, 3),

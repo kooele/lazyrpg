@@ -229,7 +229,7 @@ export function deathFactor(level: number): number {
 export const rivalFighters = (p: RivalParty) => partyFighters(p.members.map((m) => m.character));
 
 /** A rival party's chance to complete a quest: the AI win curve (strength.winCurve) on its power ratio against it. */
-export function rivalQuestChance(p: RivalParty, q: Pick<Quest, 'stage' | 'count' | 'foes'> & { type?: QuestType }, fighters = rivalFighters(p)): number {
+export function rivalQuestChance(p: RivalParty, q: Pick<Quest, 'mix'> & { type?: QuestType }, fighters = rivalFighters(p)): number {
   if (!p.members.length) return 0;
   return Math.max(SIM.minSuccess, Math.min(SIM.maxSuccess, winChance(powerRatio(fighters, questFighters(q)))));
 }

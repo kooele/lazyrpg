@@ -1,16 +1,17 @@
 // Save / load. Saves are pretty-printed JSON so players can read (and edit!) them.
 import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
-import { ENEMIES, LOOT } from '../data/enemies';
+import { ENEMIES, ENEMY_GROUPS, LOOT } from '../data/enemies';
 import {
-  BODY_MODELS, ENEMY_MODELS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting,
+  ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
+  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
 } from '../data/types';
 import gameVersion from '../../version.json';
-import { bodyStats, tidyTreeSkills } from './character';
-import { edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
-import { PLACES } from './board';
+import { bodyStats, makeRng, tidyTreeSkills } from './character';
+import { CITY_NODE, edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
+import { PLACES, pickEncounter } from './board';
 import { tidyLineup } from './city';
+import { rollSponsors } from './sponsors';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
 /**
@@ -101,8 +102,7 @@ function validateInventory(raw: unknown, field = 'inventory'): Item[] {
   return arr(raw, field).map((r, i) => {
     const path = `${field}[${i}]`;
     const o = obj(r, path);
-    // Saves from before 0.3.0.28 call materials junk.
-    const kind = oneOf(o.kind === 'junk' ? 'material' : o.kind, ITEM_KINDS, `${path}.kind`);
+    const kind = oneOf(o.kind, ITEM_KINDS, `${path}.kind`);
     const id = str(o.id, `${path}.id`, 40);
     if (seen.has(id)) bad(`${path}.id`, `"${id}" is used twice`);
     seen.add(id);
@@ -247,8 +247,6 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
   for (const k of Object.keys(body ?? {}) as StatKey[]) body![k] = Math.min(body![k]!, maxBodyRank(level as number));
   const a = obj(appearance, `${path}.appearance`);
   if (typeof a.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(a.color)) bad(`${path}.appearance.color`, 'must be a hex color like "#3d7be0"');
-  const models: readonly string[] = [...BODY_MODELS, ...ENEMY_MODELS];
-  if (a.model !== undefined && !models.includes(a.model as string)) bad(`${path}.appearance.model`, `must be one of: ${BODY_MODELS.join(', ')}`);
   const look = validateLook(a.look, `${path}.appearance.look`);
   const out: Character = {
     id: id as string,
@@ -321,7 +319,7 @@ function validateOffer(raw: unknown, path: string): Offer {
   };
 }
 
-/** The quest site of a quest from an older save: the place its title names, else the first site as many days away. */
+/** A quest site for a quest whose site is no longer on the map (sites change between versions): the site its title names, else the first site as many days away. */
 function questSiteFor(title: string, days: number): string {
   const named = siteFromTitle(title);
   if (named) return named;
@@ -331,16 +329,68 @@ function questSiteFor(title: string, days: number): string {
 
 function validateTravel(raw: unknown, party: Character[]): Travel {
   const o = obj(raw, 'travel');
-  const at = isRegionNode(o.at) ? o.at : bad('travel.at', 'must be a place on the regional map');
-  const to = o.to === undefined ? undefined : isRegionNode(o.to) && edgeBetween(at, o.to) ? o.to : bad('travel.to', 'must be a place next to travel.at');
-  const along = to === undefined ? undefined : num(o.along ?? 0, 'travel.along', 0, edgeHours(edgeBetween(at, to)!));
+  if (typeof o.at !== 'string') bad('travel.at', 'must be a place on the regional map');
+  // Places change between versions: a party at one no longer on the map is back at the city gate (off any road), and
+  // one heading along a road that's gone stops where it is.
+  const known = isRegionNode(o.at);
+  const at = known ? o.at as string : CITY_NODE;
+  const to = known && isRegionNode(o.to) && edgeBetween(at, o.to) ? o.to : undefined;
+  // Roads change length between versions too: a party further along one than it now is long is at its end.
+  const along = to === undefined ? undefined : Math.min(edgeHours(edgeBetween(at, to)!), num(o.along ?? 0, 'travel.along', 0, 1e6));
   const ids = new Set(party.map((c) => c.id));
   return {
     at,
     ...(to === undefined ? {} : { to, along }),
     members: arr(o.members, 'travel.members').filter((id): id is string => typeof id === 'string' && ids.has(id)),
     ...(o.fought === true ? { fought: true } : {}),
+    ...validateEncounterState(o),
   };
+}
+
+/** A party's encounter clock and the group it has met (dropped if its group or types are no longer known). */
+function validateEncounterState(o: Record<string, unknown>): Pick<Travel, 'encounterHours' | 'encounter'> {
+  const out: Pick<Travel, 'encounterHours' | 'encounter'> = {};
+  if (o.encounterHours && typeof o.encounterHours === 'object') {
+    const h = o.encounterHours as Record<string, unknown>;
+    out.encounterHours = { road: num(h.road ?? 0, 'travel.encounterHours.road', 0, 1e6), path: num(h.path ?? 0, 'travel.encounterHours.path', 0, 1e6) };
+  }
+  const e = o.encounter;
+  if (e && typeof e === 'object') {
+    const r = e as Record<string, unknown>;
+    const mix = r.mix && typeof r.mix === 'object' ? Object.fromEntries(Object.entries(r.mix as Record<string, unknown>).filter(([t, n]) => ENEMIES[t] && Number.isInteger(n) && (n as number) > 0) as [string, number][]) : {};
+    if (typeof r.group === 'string' && ENEMY_GROUPS[r.group] && Object.keys(mix).length && typeof r.site === 'string' && isRegionNode(r.site)) {
+      out.encounter = { site: r.site, group: r.group, mix, hostile: r.hostile === true, ...(r.path === true ? { path: true } : {}), ...(r.caught === true ? { caught: true } : {}) };
+    }
+  }
+  return out;
+}
+
+/**
+ * A saved quest's enemies: its group and mix, and the foes and count that follow from them. A quest from before the
+ * enemy rework (no mix, or types or a group no longer known) gets a group found at its place, at its rank's middle
+ * skulls, picked the same way every time it loads.
+ */
+function questEnemies(o: Record<string, unknown>, path: string): Pick<Quest, 'group' | 'mix' | 'foes' | 'count'> {
+  const raw = o.mix;
+  const mix = typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+    ? Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([t, n]) => ENEMIES[t] && Number.isInteger(n) && (n as number) > 0) as [string, number][])
+    : {};
+  const known = Object.keys(mix).length > 0 && typeof o.group === 'string' && !!ENEMY_GROUPS[o.group];
+  let group = known ? (o.group as string) : '';
+  let m = mix;
+  if (!known) {
+    const rank = oneOf(o.rank, RANKS, `${path}.rank`);
+    const [lo, hi] = GUILD.quests[rank].skulls;
+    const type = oneOf(o.type, QUEST_TYPES, `${path}.type`);
+    const place = typeof o.place === 'string' && isRegionNode(o.place) ? o.place : undefined;
+    let seed = 0;
+    for (const ch of String(o.id ?? path)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const rng = makeRng(seed);
+    const e = pickEncounter((lo + hi) / 2, GUILD.quests[rank].days, type, rng, place && PLACES.some((p) => p.id === place) ? place : undefined);
+    group = e.group;
+    m = e.mix;
+  }
+  return { group, mix: m, foes: Object.keys(m), count: Object.values(m).reduce((a, b) => a + b, 0) };
 }
 
 function validateQuest(raw: unknown, path: string): Quest {
@@ -353,16 +403,13 @@ function validateQuest(raw: unknown, path: string): Quest {
     reward: int(o.reward, `${path}.reward`),
     renown: num(o.renown, `${path}.renown`),
     days: int(o.days, `${path}.days`, 0, 60),
-    // Its quest site; older saves only name it in the title (or a place that has since moved: any site as far away).
+    // Its quest site (one no longer on the map: the site its title names, else any site as far away).
     place: isRegionNode(o.place) && regionNode(o.place).kind === 'site' ? o.place : questSiteFor(str(o.title, `${path}.title`), int(o.days, `${path}.days`, 0, 60)),
     expires: int(o.expires, `${path}.expires`),
     description: typeof o.description === 'string' ? o.description : '',
     type: oneOf(o.type, QUEST_TYPES, `${path}.type`),
     ...(o.promotion === true ? { promotion: true } : {}),
-    // Group size in threat points.
-    count: num(o.count, `${path}.count`, 0.5, 100),
-    // Enemy types that no longer exist are dropped; the battle picks new ones if none are left.
-    ...(Array.isArray(o.foes) && o.foes.some((f) => typeof f === 'string' && ENEMIES[f]) ? { foes: o.foes.filter((f): f is string => typeof f === 'string' && !!ENEMIES[f]) } : {}),
+    ...questEnemies(o, path),
     // A resource no longer listed falls back to the first one (see resourceOf).
     ...(typeof o.resource === 'string' && GUILD.questTypes.collect.resources[o.resource] ? { resource: o.resource } : {}),
     // A Bounty Hunt's wanted target.
@@ -385,12 +432,40 @@ function validateShowmatch(raw: unknown): NonNullable<GameState['showmatch']> {
   return { last, won: int(o.won, 'showmatch.won'), lost: int(o.lost, 'showmatch.lost') };
 }
 
-/** The party's sponsor; one no longer in guild.json is dropped. */
-function validateSponsor(raw: unknown): GameState['sponsor'] {
+/**
+ * The campaign's sponsors. Saves from 0.4.0 have none (every game had the same ones then): they get their own, rolled
+ * from the party's name and the day so the same save always gets the same.
+ */
+function validateSponsors(raw: unknown, partyName: string, day: number): Sponsor[] {
+  if (raw === undefined) {
+    let seed = day;
+    for (const ch of partyName) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
+    return rollSponsors(makeRng(seed >>> 0));
+  }
+  const ids = new Set<string>();
+  return arr(raw, 'sponsors').map((x, i): Sponsor => {
+    const p = `sponsors[${i}]`;
+    const o = obj(x, p);
+    const id = str(o.id, `${p}.id`);
+    if (ids.has(id)) bad(`${p}.id`, `"${id}" is used twice`);
+    ids.add(id);
+    const pays = oneOf(o.pays, SPONSOR_PAYS, `${p}.pays`);
+    const d: Sponsor = { id, name: str(o.name, `${p}.name`), title: str(o.title, `${p}.title`), minRenown: int(o.minRenown, `${p}.minRenown`), pays, gold: int(o.gold, `${p}.gold`, 1) };
+    if (pays === 'quest' && o.types !== undefined) d.types = arr(o.types, `${p}.types`).map((t, k) => oneOf(t, QUEST_TYPES, `${p}.types[${k}]`));
+    if (pays === 'kill') d.ai = oneOf(o.ai, ENEMY_AIS, `${p}.ai`);
+    return d;
+  });
+}
+
+/** The party's sponsor and its contract; one not among the campaign's sponsors, or with no contract terms, is dropped. */
+function validateSponsor(raw: unknown, sponsors: readonly Sponsor[]): GameState['sponsor'] {
   const o = obj(raw, 'sponsor');
   const id = str(o.id, 'sponsor.id');
-  if (!GUILD.sponsors.list.some((d) => d.id === id)) return undefined;
-  return { id, since: int(o.since, 'sponsor.since'), paid: int(o.paid, 'sponsor.paid') };
+  if (!sponsors.some((d) => d.id === id) || o.pay === undefined || o.termEnds === undefined) return undefined;
+  return {
+    id, since: int(o.since, 'sponsor.since'), paid: int(o.paid, 'sponsor.paid'), pay: int(o.pay, 'sponsor.pay', 1),
+    termEnds: int(o.termEnds, 'sponsor.termEnds', 1),
+  };
 }
 
 /** The last quest's report, waiting at the city gate. Anything malformed is dropped (it's only a report). */
@@ -512,14 +587,15 @@ function validateState(raw: Record<string, unknown>): GameState {
   if (lineup.length > MAX_PARTY_SIZE) bad('lineup', `can have at most ${MAX_PARTY_SIZE} members`);
   const guild = obj(raw.guild, 'guild');
   const market = obj(raw.market, 'market');
-  const campaign = raw.campaign === undefined ? {} : obj(raw.campaign, 'campaign');
+  const campaign = obj(raw.campaign, 'campaign');
+  const sponsors = validateSponsors(raw.sponsors, str(raw.partyName, 'partyName', PARTY_NAME_MAX_LENGTH), int(raw.day, 'day', 1));
+  const sponsor = raw.sponsor === undefined || raw.sponsor === null ? undefined : validateSponsor(raw.sponsor, sponsors);
   const state: GameState = {
     progress: { victories: int(progress.victories, 'progress.victories'), defeats: int(progress.defeats, 'progress.defeats') },
-    // Saves from before campaign difficulty existed play on Normal.
     campaign: {
-      speed: campaign.speed === undefined ? 'normal' : oneOf(campaign.speed, GAME_SPEEDS, 'campaign.speed'),
-      strategy: campaign.strategy === undefined ? 'normal' : oneOf(campaign.strategy, LAYER_DIFFICULTIES, 'campaign.strategy'),
-      tactics: campaign.tactics === undefined ? 'normal' : oneOf(campaign.tactics, LAYER_DIFFICULTIES, 'campaign.tactics'),
+      speed: oneOf(campaign.speed, GAME_SPEEDS, 'campaign.speed'),
+      strategy: oneOf(campaign.strategy, LAYER_DIFFICULTIES, 'campaign.strategy'),
+      tactics: oneOf(campaign.tactics, LAYER_DIFFICULTIES, 'campaign.tactics'),
     },
     day: int(raw.day, 'day', 1),
     gold: int(raw.gold, 'gold'),
@@ -565,11 +641,14 @@ function validateState(raw: Record<string, unknown>): GameState {
     log: validateNews(raw.log, 'log'),
     ...(raw.hour === undefined ? {} : { hour: num(raw.hour, 'hour', 0, 48) }),
     ...(raw.travel === undefined || raw.travel === null ? {} : { travel: validateTravel(raw.travel, party) }),
+    // The pack holds at most travel.packBulk; supplies past it (a smaller pack in a newer version) are dropped.
+    ...(raw.pack === undefined || raw.pack === null ? {} : { pack: { supplies: Math.min(Math.floor(GUILD.travel.packBulk / GUILD.travel.supplyBulk), int(obj(raw.pack, 'pack').supplies ?? 0, 'pack.supplies', 0, 9999)) } }),
     ...(validateQuestReport(raw.questReport) ? { questReport: validateQuestReport(raw.questReport) } : {}),
     ...(raw.scouting === undefined || raw.scouting === null ? {} : { scouting: validateScouting(raw.scouting) }),
     ...(raw.showmatch === undefined ? {} : { showmatch: validateShowmatch(raw.showmatch) }),
-    ...(raw.specialQuests === undefined ? {} : { specialQuests: arr(raw.specialQuests, 'specialQuests').map((q, i) => validateQuest(q, `specialQuests[${i}]`)) }),
-    ...(raw.sponsor === undefined || raw.sponsor === null || !validateSponsor(raw.sponsor) ? {} : { sponsor: validateSponsor(raw.sponsor) }),
+    specialQuests: arr(raw.specialQuests, 'specialQuests').map((q, i) => validateQuest(q, `specialQuests[${i}]`)),
+    sponsors,
+    ...(sponsor ? { sponsor } : {}),
     ...(raw.sponsorFreeDay === undefined ? {} : { sponsorFreeDay: int(raw.sponsorFreeDay, 'sponsorFreeDay') }),
   };
   tidyLineup(state);
@@ -586,7 +665,7 @@ export function parseSave(text: string): ParseResult {
   }
   if (!isObj(raw)) return { ok: false, error: 'Save must be a JSON object' };
   if (raw.format !== SAVE_FORMAT) return { ok: false, error: `"format" must be "${SAVE_FORMAT}"` };
-  // Saves from before 0.3 had a whole-number format version.
+  // The version must be major.minor.patch.build (saves from before 0.3 had a whole number).
   if (typeof raw.version !== 'string' || !/^\d+\.\d+\.\d+\.\d+$/.test(raw.version)) {
     return { ok: false, error: `This save is from before version ${versionLine(GAME_VERSION)} of the game and can't be loaded: start a new game` };
   }

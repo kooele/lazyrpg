@@ -1,13 +1,12 @@
 import Phaser from 'phaser';
 import { gainFor } from '../game/campaign';
 import { MAX_PARTY_SIZE, SKILLS } from '../data/content';
-import { GUILD, type SponsorDef } from '../data/guild';
+import { GUILD } from '../data/guild';
 import type { Character, FreeAdventurer, Quest, RivalParty } from '../data/types';
 import { greedWord } from '../game/people';
 import { debugMode } from '../game/debug';
 import { scoutFloor } from '../game/scouting';
 import { showmatchBet, showmatchCheck, showmatchRank, wouldAccept } from '../game/showmatch';
-import { SPONSORS, currentSponsor, endSponsorship, signBlock, signSponsor, sponsorPayout, sponsorTerms } from '../game/sponsors';
 import { acceptQuest, buyGuildDrink, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, noteReveals, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
 import { contractDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
@@ -19,14 +18,14 @@ import { QUEST_CARD_H, QUEST_CARD_W, questCard } from '../ui/questCard';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, swiped, talentTag, text, traitTag, usingTouch, toast, type ScrollItem, clearScene } from '../ui/widgets';
 import { armorName, figureKit, weaponName } from '../game/gear';
 
-type Tab = 'board' | 'master' | 'hall' | 'ranks' | 'sponsors' | 'news';
+type Tab = 'board' | 'master' | 'hall' | 'ranks' | 'news';
 const TABS: [Tab, string][] = [
-  ['board', 'Quest Board'], ['master', 'Guild Master'], ['hall', 'Guild Hall'], ['ranks', 'Leaderboard'], ['sponsors', 'Sponsors'], ['news', 'Guild News'],
+  ['board', 'Quest Board'], ['master', 'Guild Master'], ['hall', 'Guild Hall'], ['ranks', 'Leaderboard'], ['news', 'Guild News'],
 ];
 
 /**
  * The Adventurer Guild: quests, the guild master's custom recruits, recruiting, the party leaderboard (and
- * showmatches), sponsors and the guild's news.
+ * showmatches) and the guild's news.
  */
 export class GuildScene extends Phaser.Scene {
   private tab: Tab = 'board';
@@ -73,7 +72,6 @@ export class GuildScene extends Phaser.Scene {
     else if (this.tab === 'master') this.master();
     else if (this.tab === 'hall') this.hall();
     else if (this.tab === 'ranks') this.ranks();
-    else if (this.tab === 'sponsors') this.sponsors();
     else this.news();
   }
 
@@ -177,68 +175,6 @@ export class GuildScene extends Phaser.Scene {
       onOut: () => this.tip.hide(),
     });
     text(this, x + 330, y + h - 44, `You have ${Math.floor(state.renown)} renown.`, { fontSize: '13px', color: COLORS.dim });
-  }
-
-  // ---- sponsors ----------------------------------------------------------------------------------------
-
-  private sponsors(): void {
-    const state = requireState();
-    const SP = GUILD.sponsors;
-    text(this, 20, 116, `Wealthy patrons pay parties they think well of, each on their own terms, and more the higher your rank. A patron offers once your renown reaches what they ask, and withdraws if it falls below. One sponsor at a time; after ending a sponsorship, no one signs for ${SP.cooldownDays} days.`, {
-      fontSize: '13px', wordWrap: { width: WIDTH - 40 },
-    });
-    // The party's sponsor.
-    const now = currentSponsor(state);
-    panel(this, 16, 160, WIDTH - 32, 64);
-    if (now && state.sponsor) {
-      text(this, 30, 168, `Your Sponsor: ${now.name}, ${now.title}`, { fontSize: '15px', color: COLORS.gold });
-      text(this, 30, 192, `${sponsorTerms(now, sponsorPayout(state, now))} Since Day ${state.sponsor.since}: ${state.sponsor.paid} gold so far.`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: WIDTH - 260 } });
-      button(this, WIDTH - 210, 174, 180, 36, 'End Sponsorship', () => {
-        confirmDialog(this, `End ${now.name}'s sponsorship?\nNo sponsor will sign for ${SP.cooldownDays} days.`, () => {
-          const err = endSponsorship(state);
-          if (err) return toast(this, err, COLORS.bad);
-          markDirty();
-          this.render();
-        }, 'End It');
-      }, { fontSize: 13, fill: COLORS.fillDanger });
-    } else {
-      text(this, 30, 168, 'Your Sponsor: None', { fontSize: '15px', color: COLORS.dim });
-      const free = state.sponsorFreeDay ?? 0;
-      text(this, 30, 192, free > state.day ? `You ended a sponsorship: no one signs before Day ${free}.` : 'Sign with any patron whose renown you meet.', { fontSize: '12px', color: COLORS.dim });
-    }
-    const list = new ScrollList(this, 16, 232, WIDTH - 32, HEIGHT - 248, 6, 'sponsors');
-    list.setItems(SPONSORS.map((d) => this.sponsorRow(d)), 'keep');
-  }
-
-  private sponsorRow(d: SponsorDef): ScrollItem {
-    const state = requireState();
-    const row = this.add.container(0, 0);
-    const met = state.renown >= d.minRenown;
-    const mine = state.sponsor?.id === d.id;
-    const W = WIDTH - 56;
-    row.add(panel(this, 0, 0, W, 66, mine ? COLORS.panelLight : met ? COLORS.panel : COLORS.panelLocked));
-    if (mine) row.add(this.add.rectangle(0, 0, W, 66).setOrigin(0).setStrokeStyle(2, COLORS.accent));
-    const ink = met ? COLORS.text : COLORS.dim;
-    const name = text(this, 12, 8, d.name, { fontSize: '16px', color: ink });
-    row.add(name);
-    row.add(text(this, 12 + name.width + 10, 11, d.title, { fontSize: '12px', color: COLORS.dim }));
-    row.add(text(this, 12, 34, sponsorTerms(d, sponsorPayout(state, d)), { fontSize: '13px', color: met ? COLORS.gold : COLORS.dim, wordWrap: { width: 560 } }));
-    row.add(text(this, 600, 10, `Needs ${d.minRenown} Renown`, { fontSize: '12px', color: met ? COLORS.good : COLORS.bad }));
-    const block = signBlock(state, d.id);
-    const free = state.sponsorFreeDay ?? 0;
-    const label = mine ? 'Your Sponsor' : !met ? 'Not Enough Renown' : currentSponsor(state) ? 'One Sponsor at a Time' : free > state.day ? `Signs from Day ${free}` : 'Sign';
-    row.add(button(this, W - 210, 15, 198, 36, label, () => {
-      const err = signSponsor(state, d.id);
-      if (err) return toast(this, err, COLORS.bad);
-      markDirty();
-      this.render();
-      toast(this, `${d.name} now sponsors your party.`, COLORS.good);
-    }, {
-      enabled: !block, selected: mine, fontSize: 13, fill: COLORS.fillGo,
-      onHover: () => this.tip.show(`${d.name}, ${d.title}\n${sponsorTerms(d, sponsorPayout(state, d))}\nAsks for a party with ${d.minRenown} renown; withdraws if yours falls below it.${block && !mine ? `\n${block}` : ''}`),
-      onOut: () => this.tip.hide(),
-    }));
-    return { obj: row, height: 66 };
   }
 
   // ---- guild hall: contracts -----------------------------------------------------------------------

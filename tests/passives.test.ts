@@ -42,19 +42,19 @@ describe('passive slots', () => {
       expect(SKILLS[id].level).toBe(1);
       expect(treeSkills).not.toContain(id);
     }
-    expect(PASSIVE_SKILLS).toEqual(expect.arrayContaining(['scout', 'mana_core', 'assassin', 'berserk', 'serial', 'soul_reaper', 'mana_burn', 'iron_will']));
+    expect(PASSIVE_SKILLS).toEqual(expect.arrayContaining(['scout', 'mana_core', 'assassin', 'bloodlust', 'serial', 'soul_reaper', 'mana_burn', 'iron_will']));
   });
 
   it('one slot at each of levels 7, 14 and 21; only that many passives are in effect, and each costs a skill point', () => {
     expect([1, 6, 7, 13, 14, 20, 21, 30].map(passiveSlotsForLevel)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
-    const c = hero('sword_shield', ['berserk', 'serial', 'scout', 'iron_will'], 14);
-    expect(allSkills(c).filter((id) => SKILLS[id].target === 'passive')).toEqual(['berserk', 'serial']);
+    const c = hero('sword_shield', ['bloodlust', 'serial', 'scout', 'iron_will'], 14);
+    expect(allSkills(c).filter((id) => SKILLS[id].target === 'passive')).toEqual(['bloodlust', 'serial']);
     sanitizeLoadout(c);
-    expect(c.passiveIds).toEqual(['berserk', 'serial']);
+    expect(c.passiveIds).toEqual(['bloodlust', 'serial']);
     expect(pointsUsed(c)).toBe(2);
     expect(freePoints(c)).toBe(skillPoints(c) - 2);
     // No points left for a passive: it's dropped (tree skills keep theirs).
-    const full = hero('sword_shield', ['berserk'], 7, ['kick', 'engage', 'charge', 'tough_it_out', 'blitz', 'double_strike', 'pocket_sand', 'sucker_punch']);
+    const full = hero('sword_shield', ['bloodlust'], 7, ['kick', 'engage', 'charge', 'tough_it_out', 'blitz', 'double_strike', 'pocket_sand', 'sucker_punch']);
     sanitizeLoadout(full);
     expect(full.skillIds.length).toBe(8);
     expect(full.passiveIds).toBeUndefined();
@@ -115,7 +115,7 @@ describe('passive effects', () => {
 
   it('Bloodlust: a kill heals 10% of max Health (not past full), and no mana', () => {
     const { battle, units: [b, e] } = setup([
-      { c: hero('sword_shield', ['berserk']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword_shield', ['bloodlust']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
     ]);
@@ -236,17 +236,17 @@ describe('passive effects', () => {
 
 describe('skill adjustments', () => {
   it('Arcane Flux: 100% M.Atk, then bounces to the nearest other enemy within 2 tiles, 20% less of the full hit each time, until none', () => {
-    expect(SKILLS.flux).toMatchObject({ ap: 'end', mana: 60, cooldown: 3, level: 4, range: 5, hits: [{ mAtk: 1 }] });
+    expect(SKILLS.arcane_flux).toMatchObject({ ap: 'end', mana: 60, cooldown: 3, level: 4, range: 5, hits: [{ mAtk: 1 }] });
     expect(bounceScales(0.2)).toEqual([0.8, 0.6, 0.4, 0.2]);
-    expect(SKILL_TREES.find((t) => t.id === 'arcanist')!.skills).toEqual(expect.arrayContaining(['flux', 'explosion_spell']));
+    expect(SKILL_TREES.find((t) => t.id === 'arcanist')!.skills).toEqual(expect.arrayContaining(['arcane_flux', 'explosion_spell']));
     // A line of enemies 2 tiles apart: the first hit and 4 bounces; the 6th is never reached. One off to the side is too far.
     const { battle, units: [m, ...foes] } = setup([
-      { c: hero('staff', [], 4, ['flux']), team: 'player', at: { x: 0, y: 3 } },
+      { c: hero('staff', [], 4, ['arcane_flux']), team: 'player', at: { x: 0, y: 3 } },
       ...[1, 3, 5, 7, 9, 11].map((x) => ({ c: hero(), team: 'enemy' as Team, at: { x, y: 3 } })),
       { c: hero(), team: 'enemy' as Team, at: { x: 2, y: 6 } },
     ], openMap(13, 7));
     const dmg = (u: typeof m) => u.stats.health - u.hp;
-    const events = battle.perform(m, 'flux', foes[0]);
+    const events = battle.perform(m, 'arcane_flux', foes[0]);
     expect(events.filter((ev) => ev.type === 'bounce').map((ev) => ev.type === 'bounce' && ev.target)).toEqual(foes.slice(1, 5).map((f) => f.uid));
     const full = dmg(foes[0]);
     expect(full).toBeGreaterThan(0);

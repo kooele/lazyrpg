@@ -46,10 +46,23 @@ export const BANDITS = {
 export const HUMANOIDS = {
   g1: { bandit: true, female: false, skin: '#8fae5a', hair: '#2a2a1e', hairStyle: 'bald', pointyEars: true, eyes: '#c8a020', outfit: 'leather', bareArms: true, cloth: '#7a6a4a', leather: '#5a4a30', accent: '#8a6a3a', legs: '#4a4232', boots: '#3e2a1c' },
   g2: { bandit: true, female: false, skin: '#9ab866', hair: '#2a2a1e', hairStyle: 'hood', hood: '#5a5040', pointyEars: true, eyes: '#c8a020', outfit: 'leather', cloth: '#6a5a3a', leather: '#4a3a28', accent: '#8a6a3a', legs: '#3e3a2e', boots: '#3e2a1c' },
+  g3: { bandit: true, female: false, skin: '#c8743a', hair: '#2a1a14', hairStyle: 'spiky', pointyEars: true, eyes: '#e0a020', outfit: 'armor', cloth: '#7a2a24', accent: '#7a7a80', legs: '#3a2e28', boots: '#2e2218' },
   o1: { bandit: true, female: false, skin: '#6f8f5f', hair: '#1c1c1a', hairStyle: 'spiky', tusks: true, eyes: '#a02a1a', outfit: 'leather', bareArms: true, cloth: '#6a3a2a', leather: '#3e3428', accent: '#8a6a3a', legs: '#3a3228', boots: '#2e2218' },
   o2: { bandit: true, female: false, skin: '#7a8a5a', hair: '#1c1c1a', hairStyle: 'bald', tusks: true, scar: true, eyes: '#a02a1a', outfit: 'armor', cloth: '#5a3a2a', accent: '#6a6a6e', legs: '#3a3228', boots: '#2e2218' },
   s1: { bandit: true, female: false, skin: '#e6dcc4', hair: '#e6dcc4', hairStyle: 'bald', skull: true, eyes: '#ff5a3a', outfit: 'leather', bareArms: true, cloth: '#4a4a4e', leather: '#3a3430', accent: '#6a6a6e', legs: '#e6dcc4', boots: '#4a4038' },
   s2: { bandit: true, female: false, skin: '#ddd2b8', hair: '#ddd2b8', hairStyle: 'hood', hood: '#34343a', skull: true, eyes: '#7ad0ff', outfit: 'armor', cloth: '#3a3a40', accent: '#7a7a80', legs: '#ddd2b8', boots: '#3a3430' },
+  // Kobolds and lizardfolk (scaly snouts, slit eyes, tails), gnolls and bugbears (furry muzzles, round ears).
+  k1: { bandit: true, female: false, skin: '#b0603a', hair: '#5a2a1a', hairStyle: 'bald', horns: true, horn: '#e8dcc0', snout: 'scaly', eyeStyle: 'slit', eyes: '#f0c020', tail: true, outfit: 'leather', bareArms: true, cloth: '#7a5a3a', leather: '#4a3424', accent: '#8a6a3a', legs: '#4a3a2a', boots: '#3e2a1c' },
+  l1: { bandit: true, female: false, skin: '#5f8a50', hair: '#2a3a20', hairStyle: 'bald', crest: '#c0683a', snout: 'scaly', eyeStyle: 'slit', eyes: '#e8d040', tail: true, outfit: 'leather', bareArms: true, cloth: '#6a5a3a', leather: '#3e4a2a', accent: '#a08a4a', legs: '#4a5a3a', boots: '#3a3a2a' },
+  n1: { bandit: true, female: false, skin: '#b8925a', hair: '#3a2a1e', hairStyle: 'mohawk', roundEars: true, spots: true, snout: 'furry', eyes: '#c08a20', outfit: 'leather', bareArms: true, cloth: '#6a4a2a', leather: '#4a3424', accent: '#8a6a3a', legs: '#4a3a2a', boots: '#3e2a1c' },
+  r1: { bandit: true, female: false, skin: '#8a5a32', hair: '#4a2e1a', hairStyle: 'bald', roundEars: true, snout: 'furry', eyes: '#3a2418', outfit: 'leather', bareArms: true, cloth: '#5a4a3a', leather: '#3e3428', accent: '#8a6a3a', legs: '#3e3428', boots: '#2e2218' },
+  // The walking dead (zombies, ghouls, wights), vampires and death knights.
+  z1: { bandit: true, female: false, skin: '#98a886', hair: '#3a3a30', hairStyle: 'short', eyeStyle: 'dead', eyes: '#e8e4d4', mouth: 'slack', stitches: true, outfit: 'leather', bareArms: true, cloth: '#5a5a4e', leather: '#3e3a32', accent: '#6a6a5a', legs: '#4a4a40', boots: '#3a342c' },
+  h1: { bandit: true, female: false, skin: '#a8aa9a', hair: '#a8aa9a', hairStyle: 'bald', pointyEars: true, eyeStyle: 'glow', eyes: '#f0e060', fangs: true, outfit: 'leather', bareArms: true, cloth: '#4a4440', leather: '#34302c', accent: '#6a6a5a', legs: '#5a5650', boots: '#3a342c' },
+  w1: { bandit: true, female: false, skin: '#7d8798', hair: '#dcdcd4', hairStyle: 'long', circlet: '#c8a040', eyeStyle: 'glow', eyes: '#8ae0ff', outfit: 'armor', cloth: '#3a3e4a', accent: '#6a6e7a', legs: '#3a3e4a', boots: '#2e2e34' },
+  v1: { bandit: true, female: false, skin: '#e2d8dc', hair: '#1c1a1e', hairStyle: 'short', eyeStyle: 'glow', eyes: '#e0302a', fangs: true, outfit: 'leather', cloth: '#5a3a44', leather: '#33282c', accent: '#6a4a4a', legs: '#2e2a2e', boots: '#2a2226' },
+  v2: { bandit: true, female: false, skin: '#e8dfe2', hair: '#141216', hairStyle: 'sidePart', eyeStyle: 'glow', eyes: '#e0302a', fangs: true, cape: '#1e1a22', lining: '#8a1a2a', outfit: 'tunic', cloth: '#6a1a2a', accent: '#c8a040', legs: '#1e1c22', boots: '#1a1618' },
+  d1: { bandit: true, female: false, skin: '#8a8f9a', hair: '#2a2a2e', hairStyle: 'helm', helm: '#4a4e58', eyes: '#7ae0ff', outfit: 'plate', cloth: '#2e2a34', accent: '#5a5e6a', legs: '#2e2e34', boots: '#2a2a30' },
 };
 /**
  * Weapon poses (equipment.json "art"). '' or 'unarmed' = empty fists. 'dagger' wears its hand crossbow tied to the
@@ -66,7 +79,7 @@ const WOOD = '#8a5a34';
  */
 export function figureSvg(id, model, weapon, scale = 1) {
   const P = {};
-  for (const k of ['skin', 'hair', 'eyes', 'cloth', 'accent', 'legs', 'boots', 'hood', 'mask', 'leather', 'headscarf']) if (model[k]) P[k] = paint(model[k]);
+  for (const k of ['skin', 'hair', 'eyes', 'cloth', 'accent', 'legs', 'boots', 'hood', 'mask', 'leather', 'headscarf', 'cape', 'lining', 'helm', 'horn', 'crest', 'circlet']) if (model[k]) P[k] = paint(model[k]);
   const metal = paint(METAL);
   const wood = paint(WOOD);
   const female = model.female;
@@ -246,6 +259,31 @@ export function figureSvg(id, model, weapon, scale = 1) {
     back.push(path(`M${n(32 - sW + 1)} ${n(shoulderY)} L${n(32 - sW - 4)} ${n(kneeY + 3)} Q32 ${n(kneeY + 6)} ${n(32 + sW + 4)} ${n(kneeY + 3)} L${n(32 + sW - 1)} ${n(shoulderY)} Z`, dark(P.accent === P.cloth ? P.cloth : mix(P.cloth, '#203040', 0.45), 0.1)));
   }
 
+  if (model.cape) {
+    // A long cape behind the body, its high collar standing up behind the head (vampires).
+    back.push(path(`M${n(32 - sW - 1)} ${n(shoulderY - 1)} L${n(32 - sW - 7)} ${n(ankleY)} Q32 ${n(ankleY + 2.5)} ${n(32 + sW + 7)} ${n(ankleY)} L${n(32 + sW + 1)} ${n(shoulderY - 1)} Z`, P.cape));
+    back.push(path(`M${n(32 - sW + 1)} ${n(shoulderY + 1)} L${n(32 - sW - 4.5)} ${n(ankleY - 1)} Q32 ${n(ankleY + 1)} ${n(32 + sW + 4.5)} ${n(ankleY - 1)} L${n(32 + sW - 1)} ${n(shoulderY + 1)} Z`, P.lining ?? dark(P.cape, 0.3)));
+    for (const s of [-1, 1]) {
+      back.push(path(`M${n(32 + s * hw * 0.35)} ${n(shoulderY + 1)} L${n(32 + s * (hw + H * 0.5))} ${n(top + H * 0.32)} L${n(32 + s * (sW + 1.5))} ${n(shoulderY + 1.5)} Z`, P.cape));
+      back.push(path(`M${n(32 + s * hw * 0.6)} ${n(shoulderY + 0.5)} L${n(32 + s * (hw + H * 0.38))} ${n(top + H * 0.46)} L${n(32 + s * (sW + 0.2))} ${n(shoulderY + 1)} Z`, P.lining ?? dark(P.cape, 0.3)));
+    }
+  }
+  if (model.tail) {
+    // A thick reptile's tail from behind the hips, curling out along the ground (kobolds, lizardfolk).
+    back.push(path(`M${n(32 + hipW * 0.1)} ${n(hipY - 3)} Q${n(32 + sW + 11)} ${n(hipY + 3)} ${n(32 + sW + 15)} ${n(ankleY + 1.5)} Q${n(32 + sW + 5)} ${n(ankleY - 3)} ${n(32 + hipW * 0.2)} ${n(hipY + legW * 1.4)} Z`, dark(P.skin, 0.08)));
+  }
+  if (model.crest) {
+    // A frill of spines along the crown (lizardfolk).
+    back.push(path(`M${at(-0.85, 0.25)} L${at(-0.78, -0.18)} L${at(-0.5, 0.0)} L${at(-0.36, -0.38)} L${at(-0.14, -0.04)} L${at(0, -0.46)} L${at(0.14, -0.04)} L${at(0.36, -0.38)} L${at(0.5, 0.0)} L${at(0.78, -0.18)} L${at(0.85, 0.25)} Z`, P.crest));
+  }
+  if (model.roundEars) {
+    // Round, furry ears high on the head (bugbears, gnolls).
+    for (const s of [-1, 1]) {
+      back.push(circle(32 + s * hw * 0.82, top + H * 0.06, H * 0.21, dark(P.skin, 0.06)));
+      back.push(circle(32 + s * hw * 0.82, top + H * 0.07, H * 0.11, dark(P.skin, 0.3)));
+    }
+  }
+
   // ---- legs & boots ----
   const bootTop = kneeY + (ankleY - kneeY) * 0.35;
   for (const s of [-1, 1]) {
@@ -418,7 +456,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
       parts.push(path(`M${n(32 + s * hw * 0.9)} ${n(top + H * 0.45)} L${n(32 + s * (hw + H * 0.42))} ${n(top + H * 0.32)} L${n(32 + s * hw * 0.9)} ${n(top + H * 0.72)} Z`, P.skin));
       parts.push(path(`M${n(32 + s * hw * 0.95)} ${n(top + H * 0.5)} L${n(32 + s * (hw + H * 0.28))} ${n(top + H * 0.4)} L${n(32 + s * hw * 0.95)} ${n(top + H * 0.64)} Z`, dark(P.skin, 0.15)));
     }
-  } else if (female ? EARS_SHOWN_F.includes(model.hairStyle) : !EARS_HIDDEN_M.includes(model.hairStyle)) {
+  } else if (!model.helm && (female ? EARS_SHOWN_F.includes(model.hairStyle) : !EARS_HIDDEN_M.includes(model.hairStyle))) {
     for (const s of [-1, 1]) parts.push(`<ellipse cx="${n(32 + s * hw)}" cy="${n(top + H * 0.58)}" rx="${n(H * 0.07)}" ry="${n(H * 0.11)}" fill="${P.skin}"/>`);
   }
   // Head: a round crown, then one smooth curve down through the cheek, jaw and chin points of the head shape.
@@ -459,7 +497,30 @@ export function figureSvg(id, model, weapon, scale = 1) {
   if (model.tusks) {
     for (const s of [-1, 1]) face.push(path(`M${n(32 + s * H * 0.12)} ${n(top + H * 0.86)} L${n(32 + s * H * 0.16)} ${n(top + H * 0.68)} L${n(32 + s * H * 0.2)} ${n(top + H * 0.86)} Z`, '#f4ecd8'));
   }
-  for (const s of model.face || model.skull ? [] : [-1, 1]) {
+  if (model.snout) {
+    // An animal's muzzle over the lower face: broad and scaly with two nostrils (kobolds, lizardfolk), or furry with a
+    // big dark nose (gnolls, bugbears).
+    const sy = top + H * 0.81;
+    const scaly = model.snout === 'scaly';
+    face.push(`<ellipse cx="32" cy="${n(sy)}" rx="${n(hw * (scaly ? 0.6 : 0.52))}" ry="${n(H * (scaly ? 0.17 : 0.19))}" fill="${light(P.skin, scaly ? 0.14 : 0.32)}"/>`);
+    if (scaly) for (const s of [-1, 1]) face.push(circle(32 + s * H * 0.07, sy - H * 0.07, H * 0.02, dark(P.skin, 0.55)));
+    else face.push(`<ellipse cx="32" cy="${n(sy - H * 0.085)}" rx="${n(H * 0.085)}" ry="${n(H * 0.058)}" fill="#2a1e1e"/>`);
+    face.push(`<path d="M${n(32 - H * 0.14)} ${n(sy + H * 0.06)} Q32 ${n(sy + H * 0.1)} ${n(32 + H * 0.14)} ${n(sy + H * 0.06)}" stroke="${dark(P.skin, 0.55)}" stroke-width="${n(H * 0.022)}" fill="none" stroke-linecap="round"/>`);
+    for (const s of [-1, 1]) face.push(path(`M${n(32 + s * H * 0.07)} ${n(sy + H * 0.075)} L${n(32 + s * H * 0.09)} ${n(sy + H * 0.15)} L${n(32 + s * H * 0.11)} ${n(sy + H * 0.07)} Z`, '#f4ecd8'));
+  }
+  if (model.spots) {
+    // Dark spots on the brow and cheeks (gnolls).
+    for (const [u, v, r] of [[-0.62, 0.3, 0.05], [0.55, 0.26, 0.045], [-0.8, 0.62, 0.04], [0.78, 0.66, 0.05], [0.1, 0.18, 0.035]]) face.push(circle(32 + u * hw, top + v * H, H * r, dark(P.skin, 0.35), 'opacity="0.7"'));
+  }
+  if (model.stitches) {
+    // A stitched-up gash across the brow and cheek (zombies).
+    face.push(`<path d="M${at(0.25, 0.22)} L${at(0.8, 0.5)}" stroke="${dark(P.skin, 0.45)}" stroke-width="${n(H * 0.022)}" stroke-linecap="round"/>`);
+    for (const t of [0.2, 0.45, 0.7]) {
+      const [u, v] = [0.25 + 0.55 * t, 0.22 + 0.28 * t];
+      face.push(`<path d="M${at(u - 0.04, v + 0.08)} L${at(u + 0.04, v - 0.08)}" stroke="${dark(P.skin, 0.5)}" stroke-width="${n(H * 0.016)}" stroke-linecap="round"/>`);
+    }
+  }
+  for (const s of model.face || model.skull || model.helm ? [] : [-1, 1]) {
     const x = 32 + s * hw * 0.42;
     if (model.eyepatch && s === 1) {
       face.push(`<path d="M${at(-1.0, 0.3)} L${at(1.02, 0.72)}" stroke="#1e1a1c" stroke-width="${n(H * 0.035)}"/>`);
@@ -467,8 +528,22 @@ export function figureSvg(id, model, weapon, scale = 1) {
       face.push(`<path d="M${n(x - H * 0.09)} ${n(eyeY - H * 0.16)} L${n(x + H * 0.08)} ${n(eyeY - H * 0.12)}" stroke="${dark(P.hair, 0.25)}" stroke-width="${n(H * 0.035)}" stroke-linecap="round"/>`);
       continue;
     }
-    face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.05)}" ry="${n(H * 0.066)}" fill="${dark(P.eyes, 0.6)}"/>`);
-    face.push(circle(x - H * 0.017, eyeY - H * 0.022, H * 0.017, '#ffffff'));
+    if (model.eyeStyle === 'slit') {
+      // Reptile eyes: a coloured eye with a slit pupil.
+      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.065)}" ry="${n(H * 0.06)}" fill="${P.eyes}"/>`);
+      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.016)}" ry="${n(H * 0.055)}" fill="#1a1416"/>`);
+    } else if (model.eyeStyle === 'glow') {
+      // Glowing eyes with a soft halo (the risen dead, vampires).
+      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.12)}" ry="${n(H * 0.09)}" fill="${P.eyes}" opacity="0.28"/>`);
+      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.055)}" ry="${n(H * 0.045)}" fill="${P.eyes}"/>`);
+    } else if (model.eyeStyle === 'dead') {
+      // Clouded eyes with a pinprick pupil (zombies).
+      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.06)}" ry="${n(H * 0.06)}" fill="#e8e4d4"/>`);
+      face.push(circle(x + s * H * 0.01, eyeY + H * 0.01, H * 0.016, '#2a2420'));
+    } else {
+      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.05)}" ry="${n(H * 0.066)}" fill="${dark(P.eyes, 0.6)}"/>`);
+      face.push(circle(x - H * 0.017, eyeY - H * 0.022, H * 0.017, '#ffffff'));
+    }
     const browY = eyeY - H * (female ? 0.15 : 0.13);
     face.push(`<path d="M${n(x - H * 0.075)} ${n(browY + (female ? 0.2 : 0.1))} Q${n(x)} ${n(browY - H * 0.03)} ${n(x + H * 0.075)} ${n(browY + (female ? 0.2 : 0.1))}" stroke="${dark(P.hair, 0.25)}" stroke-width="${n(H * (female ? 0.022 : 0.032))}" fill="none" stroke-linecap="round"/>`);
     if (female) face.push(`<path d="M${n(x + s * H * 0.04)} ${n(eyeY - H * 0.05)} l${n(s * H * 0.04)} ${n(-H * 0.025)}" stroke="${dark(P.eyes, 0.6)}" stroke-width="${n(H * 0.018)}" stroke-linecap="round"/>`);
@@ -654,11 +729,14 @@ export function figureSvg(id, model, weapon, scale = 1) {
     }
   }
   if (model.scar) face.push(`<path d="M${at(-0.62, 0.42)} L${at(-0.3, 0.8)} M${at(-0.56, 0.58)} L${at(-0.4, 0.55)} M${at(-0.47, 0.7)} L${at(-0.32, 0.66)}" stroke="${dark(P.skin, 0.3)}" stroke-width="${n(H * 0.022)}" stroke-linecap="round" opacity="0.8"/>`);
-  if (!model.mask && !model.face && !model.skull) face.push(circle(32, eyeY + H * 0.12, H * 0.013, dark(P.skin, 0.35)));
-  if (!model.beard && !model.mask && !model.face && !model.skull && !model.tusks) {
+  if (!model.mask && !model.face && !model.skull && !model.snout && !model.helm) face.push(circle(32, eyeY + H * 0.12, H * 0.013, dark(P.skin, 0.35)));
+  if (!model.beard && !model.mask && !model.face && !model.skull && !model.tusks && !model.snout && !model.helm) {
     const mw = H * 0.06;
     const my = top + H * 0.8;
-    face.push(`<path d="M${n(32 - mw)} ${n(my)} Q32 ${n(my + H * 0.035)} ${n(32 + mw)} ${n(my)}" stroke="${female ? '#b85a64' : dark(P.skin, 0.45)}" stroke-width="${n(H * 0.03)}" fill="none" stroke-linecap="round"/>`);
+    // A slack, open mouth (zombies), or the usual line; fangs below it (vampires, ghouls).
+    if (model.mouth === 'slack') face.push(`<ellipse cx="32" cy="${n(my + H * 0.02)}" rx="${n(H * 0.05)}" ry="${n(H * 0.04)}" fill="${dark(P.skin, 0.65)}"/>`);
+    else face.push(`<path d="M${n(32 - mw)} ${n(my)} Q32 ${n(my + H * 0.035)} ${n(32 + mw)} ${n(my)}" stroke="${female ? '#b85a64' : dark(P.skin, 0.45)}" stroke-width="${n(H * 0.03)}" fill="none" stroke-linecap="round"/>`);
+    if (model.fangs) for (const s of [-1, 1]) face.push(path(`M${n(32 + s * H * 0.025)} ${n(my + H * 0.012)} L${n(32 + s * H * 0.04)} ${n(my + H * 0.075)} L${n(32 + s * H * 0.055)} ${n(my + H * 0.01)} Z`, '#f8f2e6'));
   }
 
   // ---- hair (front) ----
@@ -695,6 +773,10 @@ export function figureSvg(id, model, weapon, scale = 1) {
       hair.push(shine(`M${at(-0.55, 0.02)} Q${at(-0.2, -0.08)} ${at(0.15, -0.06)}`));
       break;
     }
+    case 'mohawk':
+      // A ridge of stiff hair down the middle of the crown (gnolls).
+      hair.push(path(`M${at(-0.24, 0.3)} L${at(-0.36, 0.02)} L${at(-0.22, -0.24)} L${at(-0.1, -0.08)} L${at(0, -0.4)} L${at(0.1, -0.08)} L${at(0.22, -0.24)} L${at(0.36, 0.02)} L${at(0.24, 0.3)} Q${at(0, 0.18)} ${at(-0.24, 0.3)} Z`, P.hair));
+      break;
     case 'bald':
       hair.push(`<path d="M${at(-0.5, 0.1)} Q${at(0, -0.02)} ${at(0.45, 0.08)}" stroke="${light(P.skin, 0.35)}" stroke-width="${n(H * 0.05)}" fill="none" stroke-linecap="round" opacity="0.7"/>`);
       break;
@@ -883,7 +965,28 @@ export function figureSvg(id, model, weapon, scale = 1) {
     hair.push(path(`M${at(-0.98, 0.68)} Q${at(-1.0, 1.08)} ${at(0, 1.25)} Q${at(1.0, 1.08)} ${at(0.98, 0.68)} Q${at(0.75, 0.88)} ${at(0.3, 0.84)} Q${at(0, 0.79)} ${at(-0.3, 0.84)} Q${at(-0.75, 0.88)} ${at(-0.98, 0.68)} Z`, P.hair));
     hair.push(`<path d="M${at(-0.17, 0.93)} Q${at(0, 0.97)} ${at(0.17, 0.93)}" stroke="${dark(P.skin, 0.45)}" stroke-width="${n(H * 0.03)}" fill="none" stroke-linecap="round"/>`);
   }
-  if (!['bald', 'hood', 'permed'].includes(model.hairStyle) && !model.headscarf) {
+  if (model.horns) {
+    // Small horns curving back from the brow (kobolds).
+    for (const s of [-1, 1]) hair.push(path(`M${at(s * 0.38, 0.12)} Q${at(s * 0.62, -0.24)} ${at(s * 0.98, -0.42)} Q${at(s * 0.72, -0.1)} ${at(s * 0.72, 0.2)} Z`, P.horn));
+  }
+  if (model.circlet) {
+    // A band of old gold across the brow with a dull gem (wights).
+    hair.push(`<path d="M${at(-1.0, 0.36)} Q${at(0, 0.26)} ${at(1.0, 0.36)}" stroke="${P.circlet}" stroke-width="${n(H * 0.07)}" fill="none"/>`);
+    hair.push(circle(32, top + H * 0.3, H * 0.055, paint('#5a8a9a')));
+  }
+  if (model.helm) {
+    // A closed great helm over the whole head: a T-shaped visor slit, a ridge, and swept-back horns (death knights).
+    for (const s of [-1, 1]) hair.push(path(`M${at(s * 0.7, 0.05)} Q${at(s * 1.25, -0.2)} ${at(s * 1.45, -0.62)} Q${at(s * 1.1, -0.1)} ${at(s * 0.95, 0.28)} Z`, paint('#3a3438')));
+    hair.push(path(`M${at(-1.1, 1.0)} L${at(-1.12, 0.35)} Q${at(-1.12, -0.2)} ${at(0, -0.22)} Q${at(1.12, -0.2)} ${at(1.12, 0.35)} L${at(1.1, 1.0)} Q${at(0, 1.14)} ${at(-1.1, 1.0)} Z`, P.helm));
+    hair.push(`<path d="M${at(0, -0.2)} L${at(0, 0.42)}" stroke="${light(P.helm, 0.25)}" stroke-width="${n(H * 0.06)}" stroke-linecap="round"/>`);
+    hair.push(`<path d="M${at(-0.78, 0.56)} L${at(0.78, 0.56)} M${at(0, 0.56)} L${at(0, 0.92)}" stroke="#121016" stroke-width="${n(H * 0.11)}" stroke-linecap="round"/>`);
+    hair.push(`<path d="M${at(-0.75, 0.1)} Q${at(-0.5, -0.1)} ${at(-0.2, -0.12)}" stroke="#ffffff" stroke-width="${n(H * 0.035)}" fill="none" stroke-linecap="round" opacity="0.35"/>`);
+    for (const s of [-1, 1]) {
+      face.push(`<ellipse cx="${n(32 + s * hw * 0.42)}" cy="${n(top + H * 0.56)}" rx="${n(H * 0.12)}" ry="${n(H * 0.07)}" fill="${P.eyes}" opacity="0.3"/>`);
+      face.push(`<ellipse cx="${n(32 + s * hw * 0.42)}" cy="${n(top + H * 0.56)}" rx="${n(H * 0.06)}" ry="${n(H * 0.03)}" fill="${P.eyes}"/>`);
+    }
+  }
+  if (!['bald', 'hood', 'permed', 'mohawk', 'helm'].includes(model.hairStyle) && !model.headscarf) {
     hair.push(`<path d="M${at(-0.55, 0.12)} Q${at(0, -0.02)} ${at(0.5, 0.12)}" stroke="${light(P.hair, 0.4)}" stroke-width="${n(H * 0.04)}" fill="none" stroke-linecap="round" opacity="0.7"/>`);
   }
 
@@ -1037,6 +1140,8 @@ export function figureSvg(id, model, weapon, scale = 1) {
  * a light paper texture, and the face (eyes etc.) drawn crisp on top.
  */
 function storybook(width, label, shadow, body, face, dx = 0, scale = 1) {
+  // XML comments can't hold "--": browsers refuse the whole image (an unarmed figure's key is "model-z1--clothes").
+  const note = String(label).replace(/-{2,}/g, '-');
   const defs = `
     <radialGradient id="orb" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#a8e0f5"/><stop offset="1" stop-color="#4a8cc8"/></radialGradient>
     <radialGradient id="glow"><stop offset="0" stop-color="#a8e0f5" stop-opacity="0.7"/><stop offset="1" stop-color="#a8e0f5" stop-opacity="0"/></radialGradient>
@@ -1048,7 +1153,7 @@ function storybook(width, label, shadow, body, face, dx = 0, scale = 1) {
     <filter id="tx" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 0.35  0 0 0 0 0.28  0 0 0 0 0.2  0 0 0 0.55 -0.1"/><feComposite in2="SourceGraphic" operator="in"/></filter>
     <filter id="edge" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="0.45"/><feColorMatrix values="0 0 0 0 0.16  0 0 0 0 0.12  0 0 0 0 0.1  0 0 0 0.45 0"/></filter>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${width} 80" width="${n(width * scale)}" height="${n(80 * scale)}">
-<!-- ${label}: generated by tools/generate-art.mjs -->
+<!-- ${note}: generated by tools/generate-art.mjs -->
 <defs>${defs}</defs>
 ${shadow}
 <use href="#fig" xlink:href="#fig" filter="url(#edge)"/>
@@ -1100,9 +1205,17 @@ export function monsterSvg(kind, color) {
     face.push(circle(40.2, 58.9, 0.9, '#ffffff') + circle(54.2, 58.9, 0.9, '#ffffff'));
     face.push(`<path d="M45 66.5 Q48 68.8 51 66.5" stroke="#1e2a1e" stroke-width="1.1" fill="none" stroke-linecap="round"/>`);
     face.push(`<ellipse cx="36.5" cy="65" rx="2.8" ry="1.3" fill="#ff8fa3" opacity="0.35"/><ellipse cx="59.5" cy="65" rx="2.8" ry="1.3" fill="#ff8fa3" opacity="0.35"/>`);
-  } else if (kind === 'wolf') {
-    // Sturdy and rounded: big head, short legs, fluffy upturned tail.
+  } else if (kind === 'wolf' || kind === 'dog' || kind === 'worg' || kind === 'hellhound') {
+    // Sturdy and rounded: big head, short legs, fluffy upturned tail. A dog has floppy ears; a worg a spiky mane, red
+    // eyes and bared fangs; a hellhound burns along its back and tail, with ember eyes and fangs.
     const fur = c;
+    const fierce = kind === 'worg' || kind === 'hellhound';
+    if (kind === 'hellhound') {
+      body.push(path('M27 50 Q26 40 31 44 Q31 33 37 41 Q39 29 44 39 Q48 28 51 39 Q55 31 57 42 Q61 37 61 47 Z', paint('#e8642a'), 'opacity="0.9"'));
+      body.push(path('M32 49 Q32 43 35 45 Q36 38 40 43 Q43 35 46 42 Q49 37 51 44 Q54 41 55 48 Z', paint('#ffc040'), 'opacity="0.9"'));
+      body.push(path('M15 39 Q9 33 13 25 Q14.5 31 17.5 32 Q17.5 25 22.5 21 Q20.5 29 23.5 36 Z', paint('#e8642a'), 'opacity="0.9"'));
+      body.push(path('M16.5 37.5 Q14 33 16 29.5 Q17 33 19 33.4 Q19.4 29 21.6 27 Q20.6 32 22 36 Z', paint('#ffc040'), 'opacity="0.9"'));
+    }
     body.push(path('M29 53 Q15 51 14 38 Q19 41 21 39 Q22 45 31 48 Z', fur));
     body.push(path('M14.2 38.5 Q18 41 21 39 Q19 35.5 15.5 35 Z', lt));
     body.push(limb([[34, 62], [34, 74.5]], 5.4, dk) + limb([[55, 62], [55.5, 74.5]], 5.4, dk));
@@ -1110,31 +1223,61 @@ export function monsterSvg(kind, color) {
     body.push(`<ellipse cx="45" cy="63" rx="13" ry="4" fill="${lt}"/>`);
     body.push(limb([[39, 62], [38.5, 74.5]], 5.8, fur) + limb([[60, 61], [61, 74.5]], 5.8, fur));
     body.push(`<ellipse cx="38.5" cy="75.2" rx="3.6" ry="1.6" fill="${lt}"/><ellipse cx="61.5" cy="75.2" rx="3.6" ry="1.6" fill="${lt}"/>`);
+    if (kind === 'worg') body.push(path('M48 50 L47 40 L52.5 44 L52.5 34 L58 39 L59 30 L63.5 35 L66 29 L67 41 L60 50 Z', dark(fur, 0.4)));
     body.push(`<ellipse cx="62" cy="55" rx="7.5" ry="8.5" fill="${lt}"/>`);
-    body.push(path('M60.5 37 L62 22.5 Q63.5 22 69 32 Z M68 32 L73.5 20.5 Q75 21 76.5 33.5 Z', fur));
-    body.push(path('M62.3 33 L63 26 L66.5 32 Z M70.5 31.5 L73.8 25 L74.8 32 Z', paint('#d9b0b0')));
+    if (kind !== 'dog') {
+      body.push(path('M60.5 37 L62 22.5 Q63.5 22 69 32 Z M68 32 L73.5 20.5 Q75 21 76.5 33.5 Z', fur));
+      body.push(path('M62.3 33 L63 26 L66.5 32 Z M70.5 31.5 L73.8 25 L74.8 32 Z', paint('#d9b0b0')));
+    }
     body.push(circle(68.5, 42, 12, fur));
+    if (kind === 'dog') body.push(path('M59.5 32.6 Q52.6 40 56 49 Q61.6 48 64.6 38 Z M67.6 30.4 Q75.2 31.6 76.6 41.6 Q71.6 43.2 67.2 36.6 Z', dk));
     body.push(`<ellipse cx="66" cy="49" rx="7" ry="4" fill="${lt}"/>`);
     body.push(`<ellipse cx="79" cy="46.5" rx="7.5" ry="5.2" fill="${fur}"/>`);
     body.push(`<ellipse cx="79.5" cy="48.5" rx="6.2" ry="3.4" fill="${lt}"/>`);
     face.push(`<ellipse cx="86" cy="45" rx="2" ry="1.6" fill="#1a1416"/>`);
-    face.push(circle(73, 40.2, 2.1, '#1a1416') + circle(72.3, 39.4, 0.75, '#ffffff'));
-    face.push(`<path d="M81.5 50 Q83 51.2 84.6 50" stroke="#2a1e1e" stroke-width="0.6" fill="none" stroke-linecap="round"/>`);
-  } else if (kind === 'spider') {
-    // A fat abdomen behind a small head, eight bent legs, a cluster of shiny eyes.
+    if (fierce) {
+      const glow = kind === 'worg' ? '#ff4a2a' : '#ffb030';
+      face.push(`<ellipse cx="73" cy="40.2" rx="3.4" ry="2.4" fill="${glow}" opacity="0.3"/>`);
+      face.push(path('M70.8 39.2 L75 40.2 L71 41.4 Z', glow));
+      face.push(`<path d="M70 37.6 L75 39" stroke="#1a1416" stroke-width="0.9" stroke-linecap="round"/>`);
+      face.push(`<path d="M80 50 Q83 52 86.2 50.2" stroke="#2a1e1e" stroke-width="0.7" fill="none" stroke-linecap="round"/>`);
+      face.push(path('M81 50.5 L81.7 52.7 L82.4 50.9 Z M84.2 50.9 L84.8 52.6 L85.4 50.5 Z', '#f4ecd8'));
+    } else {
+      face.push(circle(73, 40.2, 2.1, '#1a1416') + circle(72.3, 39.4, 0.75, '#ffffff'));
+      face.push(`<path d="M81.5 50 Q83 51.2 84.6 50" stroke="#2a1e1e" stroke-width="0.6" fill="none" stroke-linecap="round"/>`);
+    }
+  } else if (kind === 'spider' || kind === 'broodmother') {
+    // A fat abdomen behind a small head, eight bent legs, a cluster of shiny eyes. The broodmother is bloated and
+    // marked with a red hourglass, with egg sacs behind her and spiderlings at her feet.
+    const brood = kind === 'broodmother';
     const leg = dark(c, 0.3);
     for (const [hx, kx, ky, fx] of [[56, 70, 46, 84], [54, 64, 44, 74], [52, 46, 44, 40], [50, 36, 46, 26]]) {
       body.push(limb([[hx, 60], [kx, ky], [fx, 75]], 2.6, leg));
     }
-    body.push(`<ellipse cx="36" cy="55" rx="18" ry="14" fill="${c}"/>`);
-    body.push(`<ellipse cx="33" cy="51" rx="9" ry="5" fill="${lt}" opacity="0.35"/>`);
-    body.push(path('M30 46 L36 52 L42 46 M30 58 L36 64 L42 58', 'none', `stroke="${paint('#c8b040')}" stroke-width="1.6" stroke-linecap="round" opacity="0.8"`));
+    if (brood) {
+      const egg = paint('#ece4d0');
+      for (const [x, y, r] of [[16, 70, 4.6], [23, 72, 4], [11, 74, 3.2], [20, 64.5, 3.6]]) body.push(circle(x, y, r, egg) + path(`M${x - r * 0.6} ${y - r * 0.2} Q${x} ${y + r * 0.4} ${x + r * 0.6} ${y - r * 0.2}`, 'none', `stroke="${dark(egg, 0.15)}" stroke-width="0.6"`));
+      body.push(`<ellipse cx="34" cy="52" rx="21" ry="17" fill="${c}"/>`);
+      body.push(`<ellipse cx="30" cy="46" rx="10" ry="5.5" fill="${lt}" opacity="0.35"/>`);
+      body.push(path('M29.5 44 L38.5 44 L34 51 L38.5 58 L29.5 58 L34 51 Z', paint('#c02a2a')));
+    } else {
+      body.push(`<ellipse cx="36" cy="55" rx="18" ry="14" fill="${c}"/>`);
+      body.push(`<ellipse cx="33" cy="51" rx="9" ry="5" fill="${lt}" opacity="0.35"/>`);
+      body.push(path('M30 46 L36 52 L42 46 M30 58 L36 64 L42 58', 'none', `stroke="${paint('#c8b040')}" stroke-width="1.6" stroke-linecap="round" opacity="0.8"`));
+    }
     for (const [hx, kx, ky, fx] of [[60, 76, 50, 88], [58, 70, 52, 80], [54, 50, 52, 46], [52, 42, 54, 32]]) {
       body.push(limb([[hx, 62], [kx, ky], [fx, 76]], 2.8, dk));
     }
     body.push(`<ellipse cx="61" cy="60" rx="11" ry="9" fill="${dk}"/>`);
     body.push(path('M68 66 L71 71 L69 66 Z M64 67 L65 72 L66 67 Z', paint('#e8e0d0')));
     for (const [x, y, r] of [[66, 56, 2.2], [70, 57.5, 1.9], [63, 58, 1.5], [68, 60, 1.4]]) face.push(circle(x, y, r, '#c02a2a') + circle(x - r * 0.35, y - r * 0.35, r * 0.35, '#ffffff'));
+    if (brood) {
+      for (const [x, y] of [[76, 74], [91, 73.6], [5, 66]]) {
+        body.push(`<path d="M${x - 3.2} ${y + 2} L${x - 1.6} ${y - 0.6} L${x + 1.6} ${y - 0.6} L${x + 3.2} ${y + 2} M${x - 2.6} ${y - 1.6} L${x} ${y} L${x + 2.6} ${y - 1.6}" stroke="${leg}" stroke-width="0.7" fill="none" stroke-linecap="round"/>`);
+        body.push(`<ellipse cx="${x}" cy="${y}" rx="2" ry="1.5" fill="${dk}"/>`);
+        face.push(circle(x + 1.1, y - 0.4, 0.45, '#c02a2a'));
+      }
+    }
   } else if (kind === 'bear') {
     // Big and round: heavy body, thick legs, round ears and a long snout.
     body.push(limb([[32, 62], [31, 74]], 8, dk) + limb([[56, 62], [57, 74]], 8, dk));
@@ -1215,6 +1358,431 @@ export function monsterSvg(kind, color) {
     face.push(`<ellipse cx="45" cy="23.8" rx="3.5" ry="2" fill="#ffd040" opacity="0.3"/><ellipse cx="51" cy="23.8" rx="3.5" ry="2" fill="#ffd040" opacity="0.3"/>`);
     face.push(`<path d="M44.5 29 Q48 31 51.5 29" stroke="#1a1416" stroke-width="0.9" fill="none" stroke-linecap="round"/>`);
     face.push(path('M45.5 29.3 L46.3 31 L47 29.6 Z M49 29.6 L49.7 31 L50.5 29.3 Z', '#f4ecd8'));
+  } else if (kind === 'boar') {
+    // Low and barrel-bodied: short legs, a bristly ridge down the back, a flat snout and curved tusks.
+    const hoof = dark(c, 0.5);
+    body.push(path('M22.5 53 Q17 53 16.5 47.5 Q18.5 49.5 21 49', 'none', `stroke="${dk}" stroke-width="1.8" stroke-linecap="round"`));
+    body.push(limb([[31, 62], [30, 74]], 5.2, dk) + limb([[51, 63], [52, 74]], 5.2, dk));
+    body.push(`<ellipse cx="30" cy="75" rx="3" ry="1.5" fill="${hoof}"/><ellipse cx="52" cy="75" rx="3" ry="1.5" fill="${hoof}"/>`);
+    body.push(path('M23 50 L25 42 L29 47 L31 39 L35 45 L38 37 L42 44 L45 36 L49 43 L52 36 L55 43 L58 38 L60 47 Z', dark(c, 0.35)));
+    body.push(`<ellipse cx="41" cy="56" rx="20" ry="12" fill="${c}"/>`);
+    body.push(`<ellipse cx="42" cy="64" rx="13" ry="3.6" fill="${lt}" opacity="0.5"/>`);
+    body.push(limb([[36, 63], [35, 74.5]], 5.6, c) + limb([[56, 62], [57, 74.5]], 5.6, c));
+    body.push(`<ellipse cx="35" cy="75.3" rx="3.2" ry="1.5" fill="${hoof}"/><ellipse cx="57" cy="75.3" rx="3.2" ry="1.5" fill="${hoof}"/>`);
+    body.push(path('M55 45 Q63 40 71 45 L81 52 Q85 55 83 60 Q79 64 72 63 L62 62 Q54 58 55 45 Z', c));
+    body.push(path('M60 44 L58 35 L66 41 Z', dk) + path('M60.8 42.5 L59.5 37.5 L63.8 41 Z', dark(pink, 0.1)));
+    body.push(`<ellipse cx="83" cy="56.5" rx="3" ry="4" fill="${dark(pink, 0.08)}"/>`);
+    body.push(path('M74 61 Q79 60 80 54.5 Q81.5 58.5 79.5 61.5 Q77 63.5 74 62.6 Z', '#f4ecd8'));
+    face.push(`<ellipse cx="83.6" cy="55" rx="0.7" ry="1" fill="#3a2020"/><ellipse cx="83.6" cy="58.2" rx="0.7" ry="1" fill="#3a2020"/>`);
+    face.push(circle(69, 48.5, 1.8, '#1a1416') + circle(68.4, 47.9, 0.6, '#ffffff'));
+    face.push(`<path d="M66.5 45.5 L71 46.5" stroke="#1a1416" stroke-width="0.8" stroke-linecap="round"/>`);
+  } else if (kind === 'cat') {
+    // A big cat: long and low, a long tail with a dark tip, a small round head with round ears.
+    body.push(path('M27 54 Q14 58 10 50 Q7 43 11 38', 'none', `stroke="${c}" stroke-width="3.4" stroke-linecap="round"`));
+    body.push(path('M11.2 42 Q8.6 40.5 10.8 37.6', 'none', `stroke="${dark(c, 0.45)}" stroke-width="3.6" stroke-linecap="round"`));
+    body.push(limb([[32, 60], [29, 67], [32, 74.5]], 4.4, dk) + limb([[59, 59], [59.5, 74.5]], 4.4, dk));
+    body.push(`<ellipse cx="45" cy="55" rx="20" ry="8.5" fill="${c}"/>`);
+    body.push(`<ellipse cx="47" cy="60.5" rx="13" ry="2.6" fill="${lt}" opacity="0.8"/>`);
+    body.push(`<ellipse cx="32" cy="56" rx="8" ry="8.5" fill="${c}"/>`);
+    body.push(limb([[35, 60], [33, 67], [36, 74.5]], 4.8, c) + limb([[63, 58], [64, 74.5]], 4.8, c));
+    body.push(`<ellipse cx="36.8" cy="75.2" rx="3.2" ry="1.4" fill="${lt}"/><ellipse cx="65" cy="75.2" rx="3.2" ry="1.4" fill="${lt}"/>`);
+    body.push(path('M56 50 Q60 42 66 38 L73 46 Q67 54 60 57 Z', c));
+    body.push(circle(66.5, 32.6, 3.6, c) + circle(66.5, 32.6, 2, dark(pink, 0.15)));
+    body.push(circle(75.5, 32, 3.6, c) + circle(75.5, 32, 2, dark(pink, 0.15)));
+    body.push(circle(71.5, 41, 9.6, c));
+    body.push(`<ellipse cx="79" cy="45.4" rx="6" ry="4.2" fill="${lt}"/>`);
+    body.push(`<ellipse cx="70" cy="49" rx="5.6" ry="2.6" fill="${lt}" opacity="0.7"/>`);
+    face.push(path('M82.4 42.4 L85.2 42.6 L83.6 44.6 Z', dark(pink, 0.2)));
+    face.push(`<ellipse cx="75" cy="39" rx="2.3" ry="1.7" fill="#c8b438"/><ellipse cx="75.2" cy="39" rx="0.6" ry="1.5" fill="#1a1416"/>`);
+    face.push(`<path d="M73 36.4 L77.4 37.2" stroke="#3a2a1a" stroke-width="0.8" stroke-linecap="round"/>`);
+    face.push(`<path d="M81.6 46.6 Q83 47.8 84.4 46.6" stroke="#2a1e1e" stroke-width="0.6" fill="none" stroke-linecap="round"/>`);
+    face.push(`<path d="M80 45 L87.6 44 M80 46 L87.6 46.6" stroke="#f4ecd8" stroke-width="0.4" stroke-linecap="round" opacity="0.8"/>`);
+  } else if (kind === 'crab') {
+    // A wide shell on six spindly legs, eyes on stalks, and two big claws held up.
+    for (const s of [-1, 1]) {
+      for (const [hx, kx, ky, fx] of [[14, 24, 56, 28], [10, 20, 60, 24], [6, 14, 64, 18]]) body.push(limb([[48 + s * hx, 62], [48 + s * kx, ky], [48 + s * fx, 75]], 2.4, dk));
+      body.push(limb([[48 + s * 14, 56], [48 + s * 24, 48], [48 + s * 26, 41]], 4, c));
+      const X = (v) => n(48 + s * v);
+      body.push(path(`M${X(22)} 41 Q${X(20)} 30 ${X(28)} 27 Q${X(35)} 26 ${X(35)} 31 L${X(29)} 34 L${X(35)} 36 Q${X(32)} 42 ${X(24)} 43 Z`, dark(c, 0.08)));
+      body.push(path(`M${X(25)} 30 Q${X(28)} 28.5 ${X(31)} 29`, 'none', `stroke="${lt}" stroke-width="1" stroke-linecap="round" opacity="0.6"`));
+    }
+    body.push(limb([[43, 46], [41, 36]], 1.8, dk) + limb([[53, 46], [55, 36]], 1.8, dk));
+    body.push(path('M24 62 Q23 46 48 43 Q73 46 72 62 Q62 68 48 68 Q34 68 24 62 Z', c));
+    body.push(`<ellipse cx="44" cy="51" rx="13" ry="4" fill="${lt}" opacity="0.45"/>`);
+    body.push(circle(36, 55, 1.6, dk) + circle(58, 54, 1.4, dk) + circle(47, 58, 1.2, dk) + circle(63, 59, 1, dk));
+    body.push(path('M26 62 Q48 70 70 62', 'none', `stroke="${dk}" stroke-width="1"`));
+    for (const x of [41, 55]) face.push(circle(x, 35, 2.4, '#1a1416') + circle(x - 0.7, 34.2, 0.8, '#ffffff'));
+    face.push(`<path d="M45 63.5 Q48 65.5 51 63.5" stroke="#3a1a1a" stroke-width="0.8" fill="none" stroke-linecap="round"/>`);
+  } else if (kind === 'harpy') {
+    // A winged woman of the crags: feathered wings for arms, a wild mane, bird legs with talons.
+    const skin = paint('#e8c8a6');
+    const talon = paint('#d8a840');
+    const mane = dark(c, 0.35);
+    body.push(path('M43 40 Q30 28 12 20 L18 29 L9 30 L17 36 L10 40 L20 43 L14 48 L27 48 L40 49 Z', dk));
+    body.push(path('M45 58 L39 69 L46 64 L48 71 L51 64 L57 68 L52 58 Z', dk));
+    body.push(limb([[45, 58], [43, 65], [45, 72.5]], 2.2, talon) + limb([[51, 58], [53, 65], [51, 72.5]], 2.2, talon));
+    body.push(`<path d="M45 72.5 L41.5 75.5 M45 72.5 L45 76 M45 72.5 L48 75.5 M51 72.5 L48.5 75.5 M51 72.5 L51.5 76 M51 72.5 L55 75" stroke="${dark(talon, 0.35)}" stroke-width="1.1" stroke-linecap="round"/>`);
+    body.push(`<ellipse cx="48" cy="50" rx="8.5" ry="10" fill="${c}"/>`);
+    body.push(`<ellipse cx="48" cy="49" rx="5.5" ry="6.5" fill="${lt}"/>`);
+    body.push(path('M44 47 Q46 49 48 47 Q50 49 52 47 M44.5 51 Q46.5 53 48.5 51 Q50.5 53 52 51', 'none', `stroke="${dark(lt, 0.2)}" stroke-width="0.8"`));
+    body.push(path('M53 40 Q66 28 84 20 L78 29 L87 30 L79 36 L86 40 L76 43 L82 48 L69 48 L56 49 Z', c));
+    body.push(path('M58 41 Q68 33 80 27 M60 44 Q70 39 80 37 M60 47 Q69 45 76 44', 'none', `stroke="${dk}" stroke-width="0.8" opacity="0.7"`));
+    body.push(path('M40 34 Q36 22 47 20 Q58 19 57 31 L60 40 L55 36 L54 41 L50 36 L44 37 L41 41 Z', mane));
+    body.push(`<ellipse cx="48.5" cy="31" rx="6" ry="6.6" fill="${skin}"/>`);
+    body.push(path('M42 30 Q42 22 49 22 Q56 22 55.5 29 L52 26 L48 28.5 L45 26 Z', mane));
+    face.push(circle(46.2, 31, 1.15, '#6a1a1a') + circle(51.2, 31, 1.15, '#6a1a1a'));
+    face.push(`<path d="M44.5 29 L47.5 29.8 M53 29 L50 29.8" stroke="#2a1a1a" stroke-width="0.8" stroke-linecap="round"/>`);
+    face.push(`<ellipse cx="48.7" cy="35" rx="1.4" ry="0.9" fill="#5a1a1a"/>`);
+  } else if (kind === 'griffon') {
+    // An eagle's head, wings and forelegs on a lion's body, with a tufted lion's tail.
+    const white = paint('#f2ead8');
+    const beak = paint('#e0a830');
+    body.push(path('M44 46 L18 6 L26 22 L14 20 L28 34 L20 36 L40 48 Z', dk));
+    body.push(path('M26 55 Q12 58 10 47', 'none', `stroke="${c}" stroke-width="2.8" stroke-linecap="round"`));
+    body.push(`<ellipse cx="10" cy="45.5" rx="2.8" ry="3.6" fill="${dark(c, 0.35)}"/>`);
+    body.push(limb([[31, 61], [28, 67], [31, 74.5]], 4.8, dk) + limb([[55, 60], [55.5, 74]], 3, dark(beak, 0.15)));
+    body.push(`<ellipse cx="43" cy="56" rx="18" ry="9.5" fill="${c}"/>`);
+    body.push(`<ellipse cx="44" cy="62" rx="12" ry="2.8" fill="${lt}" opacity="0.7"/>`);
+    body.push(`<ellipse cx="30" cy="57" rx="8" ry="8.5" fill="${c}"/>`);
+    body.push(limb([[33, 61], [31, 67], [34, 74.5]], 5, c));
+    body.push(`<ellipse cx="34.5" cy="75.2" rx="3.2" ry="1.4" fill="${lt}"/>`);
+    body.push(path('M48 48 L40 6 L48 18 L52 6 L54 22 L62 12 L58 32 L62 30 L56 50 Z', c));
+    body.push(path('M48 46 L44 14 M51 44 L52 14 M54 42 L60 18', 'none', `stroke="${dk}" stroke-width="0.8" opacity="0.6"`));
+    body.push(`<ellipse cx="58" cy="51" rx="8.5" ry="10" fill="${white}"/>`);
+    body.push(path('M54 50 Q56 52 58 50 Q60 52 62 50 M55 54 Q57 56 59 54 Q61 56 62.5 54', 'none', `stroke="${dark(white, 0.15)}" stroke-width="0.7"`));
+    body.push(limb([[60, 58], [61, 74]], 3.2, beak));
+    body.push(`<path d="M61 74 L58 76 M61 74 L61.5 76.5 M61 74 L64.5 76 M55.5 74 L53 76 M55.5 74 L56 76.5 M55.5 74 L58.5 76" stroke="${dark(beak, 0.4)}" stroke-width="1" stroke-linecap="round"/>`);
+    body.push(path('M56 44 Q60 34 64 28 L72 32 Q68 42 64 50 Z', white));
+    body.push(path('M64 24 L59 18.5 L66 21.5 Z', white));
+    body.push(circle(68, 30, 7.5, white));
+    body.push(path('M73 27 L82 30 Q83 35 78.5 36 L74 34.5 Z', beak));
+    body.push(path('M78.5 36 L80.4 34.4', 'none', `stroke="${dark(beak, 0.5)}" stroke-width="0.7" stroke-linecap="round"`));
+    face.push(circle(70.5, 28.5, 1.6, '#1a1416') + circle(70, 28, 0.55, '#ffffff'));
+    face.push(`<path d="M68 26 L73 27.2" stroke="#3a2a1a" stroke-width="0.9" stroke-linecap="round"/>`);
+  } else if (kind === 'basilisk') {
+    // A long, low lizard on six legs, a spiny crest down its back, and a deadly glowing stare.
+    const under = paint('#d8c890');
+    body.push(path('M30 60 Q14 62 6 72 Q16 72 31 66 Z', c));
+    for (const x of [30, 44, 58]) body.push(limb([[x, 62], [x - 5, 66], [x - 3, 74.5]], 3.6, dk));
+    body.push(path('M26 58 L29 49 L32 55 L35 46 L38 53 L42 44 L45 52 L49 44 L52 52 L56 45 L58 53 L62 48 L63 58 Z', dark(c, 0.35)));
+    body.push(`<ellipse cx="45" cy="60" rx="20" ry="7.5" fill="${c}"/>`);
+    body.push(`<ellipse cx="46" cy="65" rx="14" ry="2.4" fill="${under}" opacity="0.8"/>`);
+    body.push(path('M32 58 Q34 56 36 58 M40 57 Q42 55 44 57 M48 57 Q50 55 52 57', 'none', `stroke="${dk}" stroke-width="0.7" opacity="0.6"`));
+    for (const x of [34, 48, 62]) {
+      body.push(limb([[x, 62], [x + 4, 67], [x + 2, 74.5]], 4, c));
+      body.push(`<path d="M${x + 2} 74.5 L${x - 0.5} 76 M${x + 2} 74.5 L${x + 2.5} 76.4 M${x + 2} 74.5 L${x + 5} 76" stroke="${dk}" stroke-width="1" stroke-linecap="round"/>`);
+    }
+    body.push(path('M66 51 L63 43 L70 49 Z M71 49.5 L71 41 L75.5 49 Z', dark(c, 0.35)));
+    body.push(path('M60 54 Q70 48 80 51 L88 55 Q89 60 84 61 L70 63 Q62 62 60 54 Z', c));
+    body.push(path('M66 61 Q76 62 86 59.5', 'none', `stroke="${under}" stroke-width="1.6" opacity="0.7"`));
+    body.push(path('M71 59.8 L86.5 58.4', 'none', `stroke="${dark(c, 0.5)}" stroke-width="0.8" stroke-linecap="round"`));
+    face.push(`<ellipse cx="76" cy="53.6" rx="4.4" ry="2.8" fill="#f0e040" opacity="0.3"/>`);
+    face.push(`<ellipse cx="76" cy="53.6" rx="2.1" ry="1.5" fill="#f0e040"/><ellipse cx="76.2" cy="53.6" rx="0.45" ry="1.3" fill="#1a1416"/>`);
+    face.push(circle(86.5, 55.6, 0.6, '#1a1416'));
+  } else if (kind === 'hydra') {
+    // A heavy, scaly body on stubby legs, with three long necks, each ending in a snapping head.
+    const under = paint('#d8c890');
+    const neck = (d, w) => path(d, 'none', `stroke="${c}" stroke-width="${w}" stroke-linecap="round"`)
+      + path(d, 'none', `stroke="${under}" stroke-width="${n(w * 0.3)}" stroke-linecap="round" opacity="0.55" transform="translate(1.2 1.6)"`);
+    const head = (x, y, tongue = false) => {
+      body.push(path(`M${x - 3} ${y - 2.6} L${x - 8} ${y - 6.5} L${x - 1.5} ${y - 3.8} Z`, dark(c, 0.35)));
+      body.push(`<ellipse cx="${x}" cy="${y}" rx="5.4" ry="4.2" fill="${c}"/>`);
+      body.push(`<ellipse cx="${x + 5}" cy="${y + 1.2}" rx="4.2" ry="2.8" fill="${c}"/>`);
+      if (tongue) body.push(path(`M${x + 8} ${y + 2.6} L${x + 12} ${y + 3.6} L${x + 14} ${y + 2.6} M${x + 12} ${y + 3.6} L${x + 14} ${y + 4.8}`, 'none', `stroke="${paint('#d04a4a')}" stroke-width="0.8" stroke-linecap="round"`));
+      face.push(circle(x + 1.5, y - 1, 1.3, '#e8c020') + circle(x + 1.6, y - 1, 0.5, '#1a1416'));
+      face.push(`<path d="M${x + 3} ${y + 2.6} L${x + 9} ${y + 2.1}" stroke="#1a1416" stroke-width="0.6" stroke-linecap="round"/>`);
+      face.push(circle(x + 8.3, y + 0.3, 0.45, '#1a1416'));
+    };
+    body.push(path('M26 60 Q10 63 5 55 Q11 59 26 55 Z', c));
+    body.push(limb([[31, 64], [30, 74]], 6, dk) + limb([[48, 64], [49, 74]], 6, dk));
+    body.push(neck('M42 52 Q38 32 54 18', 6.5));
+    head(57, 17);
+    body.push(neck('M48 52 Q58 36 72 31', 6.5));
+    head(75, 30);
+    body.push(`<ellipse cx="40" cy="59" rx="19" ry="11.5" fill="${c}"/>`);
+    body.push(`<ellipse cx="41" cy="66" rx="13" ry="3.4" fill="${under}" opacity="0.7"/>`);
+    body.push(path('M26 52 Q28 50 30 52 M34 50 Q36 48 38 50 M42 50 Q44 48 46 50', 'none', `stroke="${dk}" stroke-width="0.7" opacity="0.6"`));
+    body.push(limb([[35, 65], [34, 74.5]], 6.4, c) + limb([[53, 64], [54, 74.5]], 6.4, c));
+    body.push(`<ellipse cx="34" cy="75.2" rx="4" ry="1.6" fill="${dark(c, 0.4)}"/><ellipse cx="54.5" cy="75.2" rx="4" ry="1.6" fill="${dark(c, 0.4)}"/>`);
+    body.push(neck('M54 58 Q68 58 76 47', 7));
+    head(79, 45, true);
+  } else if (kind === 'dragon') {
+    // A true dragon: four legs, great wings, a horned head on a long neck, spines down the back and a long tail.
+    const belly = paint('#e0cf90');
+    const horn = paint('#ece2cc');
+    body.push(path('M40 42 L10 4 L18 22 L6 20 L18 32 L6 36 L22 40 L14 46 L36 50 Z', dk, 'opacity="0.95"'));
+    body.push(path('M14 22 L36 46 M10 33 L36 47 M14 43 L36 49', 'none', `stroke="${dark(dk, 0.25)}" stroke-width="0.8" opacity="0.6"`));
+    body.push(path('M28 58 Q12 64 6 56 Q3 52 6 48 L8 53 Q14 58 28 53 Z', c));
+    body.push(path('M6 48 L1 45.5 L3.6 50 L1.5 54 L7 52 Z', dark(c, 0.3)));
+    body.push(limb([[30, 62], [27, 68], [30, 74.5]], 5.5, dk) + limb([[55, 62], [56, 74.5]], 5, dk));
+    body.push(path('M26 50 L29 43 L32 48 L36 41 L39 47 L43 40 L46 46 L50 40 L52 46 L56 42 L57 50 Z', dark(c, 0.35)));
+    body.push(`<ellipse cx="43" cy="55" rx="18" ry="10.5" fill="${c}"/>`);
+    body.push(path('M30 61 Q43 67 58 60 Q52 64.5 44 65 Q36 65 30 61 Z', belly));
+    body.push(path('M36 62.6 L36.5 64.6 M42 63.4 L42.2 65 M48 63 L48 64.8 M53 61.8 L53.2 63.6', 'none', `stroke="${dark(belly, 0.25)}" stroke-width="0.6"`));
+    body.push(`<ellipse cx="32" cy="57" rx="8" ry="9" fill="${c}"/>`);
+    body.push(limb([[34, 62], [32, 68], [35, 74.5]], 6, c) + limb([[58, 60], [60, 67], [59, 74.5]], 5.5, c));
+    body.push(`<path d="M35 74.5 L32.5 76.2 M35 74.5 L35.4 76.6 M35 74.5 L38 76.2 M59 74.5 L56.5 76.2 M59 74.5 L59.4 76.6 M59 74.5 L62 76.2" stroke="${horn}" stroke-width="1" stroke-linecap="round"/>`);
+    body.push(path('M48 46 L56 2 L62 16 L68 4 L70 20 L80 12 L76 28 L60 48 Z', light(dk, 0.1), 'opacity="0.95"'));
+    body.push(path('M50 44 L57 6 M53 45 L68 7 M57 46 L79 14', 'none', `stroke="${dk}" stroke-width="0.9" opacity="0.7"`));
+    body.push(path('M54 50 Q60 36 68 28 L75 32 Q68 42 62 54 Z', c));
+    body.push(path('M58 50 Q63 40 70 33', 'none', `stroke="${belly}" stroke-width="2" opacity="0.8" stroke-linecap="round"`));
+    body.push(path('M70 21 Q64 14 57 13 Q64 17.5 68 25 Z', horn) + path('M74 20 Q71 12 65 8.5 Q70 14 72 22 Z', horn));
+    body.push(path('M68 22 Q76 18 84 23 L91 28 Q92 33 87 34 L76 35 Q68 32 68 22 Z', c));
+    body.push(path('M70 29 L64 31.5 L70.5 32.5 Z M71 32 L66 35.5 L72 34.5 Z', dark(c, 0.3)));
+    body.push(path('M78 32.3 L90 31', 'none', `stroke="${dark(c, 0.5)}" stroke-width="0.8" stroke-linecap="round"`));
+    face.push(`<ellipse cx="77.5" cy="25.6" rx="2" ry="1.4" fill="#f0c020"/><ellipse cx="77.6" cy="25.6" rx="0.45" ry="1.2" fill="#1a1416"/>`);
+    face.push(`<path d="M75 23.4 L80 24.6" stroke="#1a1416" stroke-width="0.8" stroke-linecap="round"/>`);
+    face.push(circle(89, 28.3, 0.6, '#1a1416'));
+  } else if (kind === 'owlbear') {
+    // A bear's body under an owl's head: a feathered face disc, huge round eyes, a hooked beak and ear tufts.
+    const beak = paint('#d8b040');
+    body.push(limb([[32, 62], [31, 74]], 8, dk) + limb([[56, 62], [57, 74]], 8, dk));
+    body.push(`<ellipse cx="44" cy="54" rx="25" ry="16" fill="${c}"/>`);
+    body.push(`<ellipse cx="60" cy="55" rx="10" ry="11" fill="${lt}" opacity="0.75"/>`);
+    body.push(path('M54 50 Q56.5 52.5 59 50 Q61.5 52.5 64 50 M53 55 Q55.5 57.5 58 55 Q60.5 57.5 63 55 Q65 57 66 55 M55 60 Q57.5 62.5 60 60 Q62.5 62.5 65 60', 'none', `stroke="${dark(lt, 0.18)}" stroke-width="0.8"`));
+    body.push(limb([[38, 62], [37, 74.5]], 8.6, c) + limb([[62, 60], [63, 74.5]], 8.6, c));
+    body.push(`<path d="M34 75.5 L33 77 M37 75.8 L37 77.3 M40 75.5 L41 77 M60 75.5 L59 77 M63 75.8 L63 77.3 M66 75.5 L67 77" stroke="#f0e6d0" stroke-width="1.1" stroke-linecap="round"/>`);
+    body.push(path('M63 34 L63 21 L69.5 31 Z M78.5 31 L84 21 L85 34 Z', dk));
+    body.push(circle(73, 42, 12.5, c));
+    body.push(`<ellipse cx="75" cy="43.5" rx="10" ry="9.5" fill="${lt}"/>`);
+    body.push(path('M67.5 37.5 Q71 35.6 74.5 38 M76 38 Q79.4 35.6 83 37.5', 'none', `stroke="${dk}" stroke-width="1.6" stroke-linecap="round"`));
+    body.push(path('M73.6 44 L77.4 44 Q77.6 49 75 51.5 Q73.4 48.5 73.6 44 Z', beak));
+    for (const x of [70.8, 79.6]) face.push(circle(x, 41.4, 3.1, '#f4d040') + circle(x + 0.3, 41.5, 1.6, '#1a1416') + circle(x - 0.4, 40.8, 0.6, '#ffffff'));
+  } else if (kind === 'manticore') {
+    // A lion with a man's grim face, bat wings, and a scorpion's tail curled over its back.
+    const skin = paint('#d49a6a');
+    const mane = dark(c, 0.35);
+    const wing = dark(c, 0.45);
+    body.push(path('M42 44 L20 10 L26 26 L16 24 L26 36 L18 38 L38 48 Z', wing));
+    [[27, 54], [21, 47], [18, 38.5], [20, 30], [26, 23.5], [34, 20.5]].forEach(([x, y], i) => body.push(circle(x, y, 4.3 - i * 0.35, i % 2 ? c : dark(c, 0.15))));
+    body.push(path('M36 16.5 L46.5 20 L37 24 Z', dark(c, 0.35)));
+    body.push(limb([[33, 61], [30, 67], [33, 74.5]], 4.8, dk) + limb([[58, 60], [58.5, 74.5]], 4.8, dk));
+    body.push(`<ellipse cx="45" cy="56" rx="19" ry="10" fill="${c}"/>`);
+    body.push(`<ellipse cx="46" cy="62.5" rx="12" ry="2.6" fill="${lt}" opacity="0.7"/>`);
+    body.push(`<ellipse cx="32" cy="57" rx="8" ry="9" fill="${c}"/>`);
+    body.push(limb([[35, 61], [33, 67], [36, 74.5]], 5.2, c) + limb([[62, 59], [63, 74.5]], 5.2, c));
+    body.push(`<ellipse cx="36.5" cy="75.2" rx="3.4" ry="1.5" fill="${lt}"/><ellipse cx="63.5" cy="75.2" rx="3.4" ry="1.5" fill="${lt}"/>`);
+    body.push(path('M44 47 L46 8 L52 22 L58 10 L58 28 L64 22 L57 49 Z', wing));
+    body.push(path('M46 44 L47 12 M50 44 L57 14 M54 45 L63 24', 'none', `stroke="${dark(wing, 0.3)}" stroke-width="0.8" opacity="0.7"`));
+    body.push(path('M58 42 L57 33 L62 36 L63 28 L67 33 L70 27 L73 32 L78 29 L78 36 L84 37 L80 42 L84 47 L78 49 L79 55 L72 53 L68 57 L64 52 L58 53 Z', mane));
+    body.push(circle(71.5, 42, 7.4, skin));
+    body.push(path('M65 45 Q71.5 53 78 45 Q76 49 71.5 49.5 Q67 49 65 45 Z', mane));
+    face.push(circle(69, 40.4, 1.2, '#7a1a1a') + circle(74.4, 40.4, 1.2, '#7a1a1a'));
+    face.push(`<path d="M66.8 38 L70.6 39 M76.6 38 L72.8 39" stroke="#2a1a1a" stroke-width="0.9" stroke-linecap="round"/>`);
+    face.push(path('M69.6 45.6 L70.3 47.4 L71 45.6 Z M72.4 45.6 L73.1 47.4 L73.8 45.6 Z', '#f4ecd8'));
+    face.push(`<path d="M69 45.6 L74.4 45.6" stroke="#3a1a1a" stroke-width="0.6" stroke-linecap="round"/>`);
+  } else if (kind === 'werewolf') {
+    // A wolf on two legs: hunched and shaggy, clawed hands, a snarling wolf's head and torn breeches.
+    const cloth = paint('#4a4a5a');
+    const claw = '#f0e6d0';
+    body.push(limb([[44, 54], [39, 63], [43, 69], [41, 74.5]], 5.6, dk));
+    body.push(`<ellipse cx="40" cy="75" rx="4" ry="1.6" fill="${dk}"/>`);
+    body.push(limb([[40, 34], [33, 44], [31, 54]], 4.6, dk));
+    body.push(`<path d="M31 54 L29 57.5 M31 54 L31 58 M31 54 L33 57.5" stroke="${claw}" stroke-width="1" stroke-linecap="round"/>`);
+    body.push(path('M36 34 Q48 21 61 32 L58 50 Q48 56 38 50 Z', c));
+    body.push(`<ellipse cx="50" cy="40" rx="7" ry="8" fill="${lt}" opacity="0.55"/>`);
+    body.push(path('M37 47 L59 47 L60 55 L56 53 L54 57 L50 54 L47 58 L44 54 L40 57 L39 53 L36 55 Z', cloth));
+    body.push(limb([[52, 54], [57, 63], [53, 69], [55, 74.5]], 6, c));
+    body.push(`<ellipse cx="56" cy="75.2" rx="4.4" ry="1.7" fill="${c}"/>`);
+    body.push(`<path d="M58 75 L60.5 76.4 M59 74.4 L61.6 75.4" stroke="${claw}" stroke-width="0.9" stroke-linecap="round"/>`);
+    body.push(path('M35 36 L33 30 L38 33 L38 27 L42 31 L44 25 L46 30', 'none', `stroke="${c}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"`));
+    body.push(limb([[56, 34], [65, 40], [72, 32]], 5, c));
+    body.push(`<path d="M72 32 L73 27 M72 32 L75.4 28.6 M72 32 L76.4 31.6" stroke="${claw}" stroke-width="1.1" stroke-linecap="round"/>`);
+    body.push(path('M52 19 L52 9 L57 16 Z M59 16 L63 7.5 L64.5 18 Z', c));
+    body.push(path('M53 17 L53.3 12 L55.6 16 Z M60.6 15.6 L62.6 11 L63.2 16.5 Z', paint('#d9b0b0')));
+    body.push(circle(58, 23, 8, c));
+    body.push(path('M62 21 Q70 20.5 74.5 24.5 Q74.5 28.5 68 29.5 L62 29 Z', c));
+    body.push(path('M62 27.5 Q68 29 73 27.6 Q70 31 64 30.6 Z', lt));
+    face.push(circle(74.2, 24.2, 1.4, '#1a1416'));
+    face.push(`<ellipse cx="61" cy="21" rx="3" ry="2" fill="#f0c020" opacity="0.3"/>`);
+    face.push(path('M59.4 20.2 L62.8 21 L59.6 22 Z', '#f0c020'));
+    face.push(path('M66 28.4 L66.8 30.6 L67.6 28.6 Z M70 28.2 L70.8 30.2 L71.4 28 Z', '#f4ecd8'));
+  } else if (kind === 'minotaur') {
+    // A bull-headed giant: horns, a ringed muzzle, a broad bare chest and a great double-bladed axe.
+    const hide = dark(c, 0.2);
+    const horn = paint('#ece2cc');
+    const metal = paint(METAL);
+    body.push(limb([[42, 54], [40, 64], [41, 73]], 7, hide) + limb([[54, 54], [56, 64], [55, 73]], 7, hide));
+    body.push(`<ellipse cx="41" cy="74.6" rx="4.4" ry="2" fill="#2a2020"/><ellipse cx="55.5" cy="74.6" rx="4.4" ry="2" fill="#2a2020"/>`);
+    body.push(limb([[36, 30], [29, 42], [31, 53]], 6, hide) + circle(31, 54, 3.8, c));
+    body.push(path('M34 28 Q48 22 62 28 L60 44 Q57 52 48 53 Q39 52 36 44 Z', c));
+    body.push(path('M39 32 Q48 29 57 32 L56 40 Q48 42 40 40 Z', lt, 'opacity="0.45"'));
+    body.push(path('M48 31 L48 45 M43 43 Q48 45 53 43', 'none', `stroke="${dark(c, 0.3)}" stroke-width="0.8" opacity="0.6"`));
+    body.push(path('M36 46.5 L60 46.5 L59 51.5 L37 51.5 Z', paint('#5a3a22')));
+    body.push(path('M43 51.5 L53 51.5 L51.5 62 L44.5 62 Z', paint('#7a3a2a')));
+    body.push(circle(48, 49, 1.6, paint('#d9b44a')));
+    body.push(limb([[70.5, 66], [73.5, 9]], 2.2, paint('#6a4428')));
+    body.push(path('M73.6 13 Q84 10 86.5 21 Q80 19 73.4 24 Z', metal) + path('M73.6 13 Q63.5 10 61.5 21 Q67.5 19 73.4 24 Z', metal));
+    body.push(path('M76 14 Q82 13 84.5 19', 'none', `stroke="#ffffff" stroke-width="0.7" opacity="0.6"`));
+    body.push(limb([[60, 30], [68, 39], [72.3, 45]], 6.5, c) + circle(72.4, 45.5, 4, c));
+    body.push(path('M42.5 16 Q32 16 29.5 5 Q36 11 44 12 Z', horn) + path('M53.5 16 Q64 16 66.5 5 Q60 11 52 12 Z', horn));
+    body.push(path('M40.5 17.5 L34 20.5 L40.5 22 Z M55.5 17.5 L62 20.5 L55.5 22 Z', hide));
+    body.push(`<ellipse cx="48" cy="18.5" rx="7.6" ry="8" fill="${c}"/>`);
+    body.push(path('M44 11.5 Q48 8 52 11.5 Q49.5 10.8 48 13 Q46.5 10.8 44 11.5 Z', hide));
+    body.push(`<ellipse cx="48" cy="24.5" rx="5.6" ry="4" fill="${lt}"/>`);
+    face.push(`<ellipse cx="46" cy="24.6" rx="0.9" ry="1.2" fill="#2a1a1a"/><ellipse cx="50" cy="24.6" rx="0.9" ry="1.2" fill="#2a1a1a"/>`);
+    face.push(`<circle cx="48" cy="27.6" r="1.8" fill="none" stroke="#d9b44a" stroke-width="0.8"/>`);
+    face.push(circle(44.6, 17.6, 1.2, '#8a1a1a') + circle(51.4, 17.6, 1.2, '#8a1a1a'));
+    face.push(`<path d="M42.6 15.4 L46 16.6 M53.4 15.4 L50 16.6" stroke="#1a1416" stroke-width="0.9" stroke-linecap="round"/>`);
+  } else if (kind === 'giant') {
+    // A towering hill giant: a shaggy beard, a hide tunic belted with rope, and a tree-trunk club on his shoulder.
+    const skin = c;
+    const hair = paint('#6a4a2e');
+    const hideC = paint('#8a6a44');
+    const wood = paint('#7a5232');
+    body.push(limb([[42, 56], [41, 72]], 7.5, dark(skin, 0.15)) + limb([[54, 56], [55, 72]], 7.5, dark(skin, 0.15)));
+    body.push(`<rect x="36.5" y="66.5" width="9" height="9.5" rx="3.4" fill="${dark(hideC, 0.2)}"/><rect x="50.5" y="66.5" width="9" height="9.5" rx="3.4" fill="${dark(hideC, 0.2)}"/>`);
+    body.push(limb([[36, 30], [30, 44], [31, 56]], 6.5, dark(skin, 0.1)) + circle(31, 57, 4, skin));
+    body.push(path('M33 28 Q48 22 63 28 L62 58 L56 56 L52 60 L46 56 L40 60 L34 56 Z', hideC));
+    body.push(circle(40, 36, 1.6, dark(hideC, 0.3)) + circle(55, 40, 2, dark(hideC, 0.3)) + circle(44, 52, 1.4, dark(hideC, 0.3)) + circle(58, 51, 1.2, dark(hideC, 0.3)));
+    body.push(`<ellipse cx="49" cy="42" rx="9" ry="8" fill="${light(hideC, 0.2)}" opacity="0.35"/>`);
+    body.push(path('M34 46 Q48 50 62 46', 'none', `stroke="${paint('#c8a060')}" stroke-width="2"`));
+    body.push(path('M61 33 L79 6 Q85 3 88 9 L68 39 Z', wood));
+    body.push(path('M74 14 Q77 16 80 14 M70 22 Q73 24 76 22 M66 30 Q69 32 72 30', 'none', `stroke="${dark(wood, 0.3)}" stroke-width="0.8"`));
+    body.push(path('M82 13 L89 15 L84 16.5 Z', wood));
+    body.push(limb([[60, 30], [68, 42], [71, 31]], 6.5, skin) + circle(71, 31, 4, skin));
+    body.push(circle(48, 18, 8.5, skin));
+    body.push(path('M39.6 18 Q38 8 48 8 Q58 8 56.4 18 Q55 12 52 13 Q50 10 47 12.5 Q44 10.5 42.5 14 Q40.5 14 39.6 18 Z', hair));
+    body.push(path('M40 19.5 Q39.5 32 48 34.5 Q56.5 32 56 19.5 Q53 25.5 48 25.5 Q43 25.5 40 19.5 Z', hair));
+    body.push(`<ellipse cx="48.5" cy="21.5" rx="2.2" ry="1.8" fill="${dark(skin, 0.12)}"/>`);
+    face.push(circle(45, 18.4, 1.1, '#1a1416') + circle(51.6, 18.4, 1.1, '#1a1416'));
+    face.push(`<path d="M43 16.2 Q48 15 53.6 16.2" stroke="${dark(hair, 0.2)}" stroke-width="1.2" fill="none" stroke-linecap="round"/>`);
+  } else if (kind === 'ogre') {
+    // A pot-bellied brute: a small head sunk on its shoulders, an underbite with tusks, and a studded club.
+    const skin = c;
+    const wood = paint('#7a5232');
+    body.push(limb([[40, 60], [38, 73]], 8, dark(skin, 0.15)) + limb([[56, 60], [58, 73]], 8, dark(skin, 0.15)));
+    body.push(`<ellipse cx="37.5" cy="74.6" rx="5.4" ry="2.2" fill="${dark(skin, 0.3)}"/><ellipse cx="58.5" cy="74.6" rx="5.4" ry="2.2" fill="${dark(skin, 0.3)}"/>`);
+    body.push(limb([[34, 34], [26, 46], [27, 58]], 7, dark(skin, 0.08)) + circle(27, 59, 4.5, skin));
+    body.push(`<ellipse cx="48" cy="36" rx="15" ry="10" fill="${skin}"/>`);
+    body.push(`<ellipse cx="48" cy="50" rx="17" ry="14" fill="${skin}"/>`);
+    body.push(`<ellipse cx="50" cy="52" rx="10" ry="8" fill="${lt}" opacity="0.45"/>`);
+    body.push(path('M48 53.5 Q49.2 54.8 50.4 53.5', 'none', `stroke="${dark(skin, 0.35)}" stroke-width="0.8" stroke-linecap="round"`));
+    body.push(path('M32 58 Q48 64 64 58 L61 66 Q48 70 35 66 Z', paint('#6a5a3a')));
+    body.push(path('M31.5 58.5 Q48 64.5 64.5 58.5', 'none', `stroke="${paint('#c8a060')}" stroke-width="1.6"`));
+    body.push(path('M70 72 L67 34 Q66.5 24 73 23 Q79.5 24 79 34 L74 72 Z', wood));
+    for (const [x, y] of [[69.5, 30], [76.5, 29], [73, 35], [69, 39], [77.5, 38]]) body.push(circle(x, y, 1.1, paint(METAL)));
+    body.push(limb([[61, 36], [68, 46], [71, 54]], 7, skin) + circle(71.5, 54.5, 4.5, skin));
+    body.push(`<ellipse cx="39.6" cy="26" rx="1.8" ry="2.6" fill="${skin}"/><ellipse cx="56.4" cy="26" rx="1.8" ry="2.6" fill="${skin}"/>`);
+    body.push(`<circle cx="39.4" cy="29" r="1.3" fill="none" stroke="#d9b44a" stroke-width="0.7"/>`);
+    body.push(circle(48, 24.5, 7.5, skin));
+    body.push(`<ellipse cx="48" cy="29.5" rx="8" ry="4.4" fill="${skin}"/>`);
+    body.push(path('M46 17.5 Q48 11 50 17.5 Z', paint('#2a2420')) + circle(48, 12.4, 2.2, paint('#2a2420')));
+    body.push(path('M42.6 30 L43.6 24 L45.6 30 Z M50.4 30 L52.4 24 L53.4 30 Z', '#f4ecd8'));
+    face.push(circle(45.2, 22.8, 1.1, '#1a1416') + circle(50.8, 22.8, 1.1, '#1a1416'));
+    face.push(`<path d="M43.2 20.6 Q48 19.2 52.8 20.6" stroke="#1a1416" stroke-width="1.1" fill="none" stroke-linecap="round"/>`);
+    face.push(`<path d="M44 30.6 Q48 32 52 30.6" stroke="#2a1a1a" stroke-width="0.8" fill="none" stroke-linecap="round"/>`);
+  } else if (kind === 'golem') {
+    // A walking heap of fitted stone: blocky limbs, mossy cracks, and runes glowing in its chest and eyes.
+    const rune = '#7ad8ff';
+    const moss = paint('#6a8a4a');
+    const seam = `stroke="${dark(c, 0.4)}" stroke-width="0.8"`;
+    body.push(path('M36 54 L46 54 L45 73 L35 73 Z', dk) + path('M50 54 L60 54 L61 73 L51 73 Z', dk));
+    body.push(path('M33 71 L47 71 L47.5 76 L32.5 76 Z', dark(c, 0.35)) + path('M49 71 L63 71 L63.5 76 L48.5 76 Z', dark(c, 0.35)));
+    body.push(path('M25 30 L34 30 L34.5 50 L25.5 50 Z', dk) + `<rect x="22.5" y="49" width="14" height="12" rx="3" fill="${dk}"/>`);
+    body.push(path('M30 24 L66 24 L62 54 L34 54 Z', c));
+    body.push(path('M32 36 L64 36 M48 24 L48 36 M40 36 L40 54 M56 36 L56 54', 'none', seam));
+    body.push(circle(48, 44.5, 7.5, rune, 'opacity="0.18"'));
+    body.push(`<circle cx="48" cy="44.5" r="4.4" fill="none" stroke="${rune}" stroke-width="1.2"/>`);
+    body.push(path('M48 41.4 L48 47.6 M45.4 44.5 L50.6 44.5 M46.2 42.6 L49.8 46.4', 'none', `stroke="${rune}" stroke-width="0.9" stroke-linecap="round"`));
+    body.push(circle(29, 28, 7.5, c) + circle(67, 28, 7.5, c));
+    body.push(path('M58 40 L55 46 L58 50 M35 26 L38 31', 'none', seam));
+    body.push(`<ellipse cx="27" cy="23" rx="3.4" ry="1.6" fill="${moss}"/><ellipse cx="69" cy="22.5" rx="2.6" ry="1.4" fill="${moss}"/><ellipse cx="38" cy="53" rx="2.4" ry="1.2" fill="${moss}"/>`);
+    body.push(path('M62 30 L72 30 L73 50 L63 50 Z', c) + `<rect x="60" y="49" width="15" height="12.5" rx="3" fill="${c}"/>`);
+    body.push(path('M63.5 54 L71.5 54', 'none', seam));
+    body.push(path('M41 10 L55 10 L57 24 L39 24 Z', c));
+    body.push(path('M40 14.5 L56 14.5 L56.3 17 L39.7 17 Z', dark(c, 0.3)));
+    body.push(`<ellipse cx="46" cy="9.8" rx="3" ry="1.3" fill="${moss}"/>`);
+    face.push(`<path d="M43 18.6 L46.6 18.9 M49.4 18.9 L53 18.6" stroke="${rune}" stroke-width="1.6" stroke-linecap="round"/>`);
+    face.push(`<ellipse cx="48" cy="18.8" rx="7" ry="2.4" fill="${rune}" opacity="0.2"/>`);
+  } else if (kind === 'imp') {
+    // A small, grinning devil: bat wings, little horns, a barbed tail and a tiny pitchfork. It flits above the ground.
+    shadow = '<ellipse cx="48" cy="76.2" rx="11" ry="2" fill="#2a2018" opacity="0.2"/>';
+    const wing = dark(c, 0.45);
+    body.push(path('M44 47 L27 32 L31 42 L22 42 L33 50 L42 52 Z', wing) + path('M52 47 L69 32 L65 42 L74 42 L63 50 L54 52 Z', wing));
+    body.push(path('M46 61 Q36 70 30 63.5', 'none', `stroke="${dk}" stroke-width="1.6" stroke-linecap="round"`));
+    body.push(path('M30 63.5 L25.6 61 L28 66 Z', dk));
+    body.push(limb([[45, 60], [44, 65.5], [46, 68.5]], 3, dk) + limb([[51, 60], [53, 65.5], [51, 68.5]], 3, dk));
+    body.push(limb([[42, 50], [38, 55], [39, 59]], 2.6, c));
+    body.push(`<ellipse cx="48" cy="55" rx="7" ry="7.5" fill="${c}"/>`);
+    body.push(`<ellipse cx="48.5" cy="57" rx="4.2" ry="4.4" fill="${lt}" opacity="0.5"/>`);
+    body.push(limb([[60.5, 70], [62.5, 36]], 1.3, paint('#5a3a22')));
+    body.push(path('M58.6 39.4 L59 34 M62.5 37.6 L62.5 32 M66.4 39.4 L66 34 M58.6 38.6 Q62.5 41.2 66.4 38.6', 'none', `stroke="${paint(METAL)}" stroke-width="1.1" stroke-linecap="round"`));
+    body.push(limb([[54, 50], [58.5, 53], [61.6, 48.5]], 2.8, c) + circle(61.6, 48.4, 2, c));
+    body.push(path('M41.5 41 L36 37 L42 44 Z M54.5 41 L60 37 L54 44 Z', c));
+    body.push(circle(48, 42, 7, c));
+    body.push(path('M43.5 37 Q40.6 32 42.8 28.6 Q44.4 33 46.2 36 Z M52.5 37 Q55.4 32 53.2 28.6 Q51.6 33 49.8 36 Z', paint('#2a2020')));
+    face.push(path('M44 40.4 L47.2 41.8 L44 42.6 Z M52 40.4 L48.8 41.8 L52 42.6 Z', '#ffd040'));
+    face.push(path('M43.6 45 Q48 49.6 52.4 45 Q48 47.2 43.6 45 Z', '#3a1010'));
+    face.push(path('M45.2 45.6 L46 47 L46.6 45.9 Z M49.4 45.9 L50 47 L50.8 45.6 Z', '#f4ecd8'));
+  } else if (kind === 'gargoyle') {
+    // A crouching stone demon: wings folded high, horns, a fanged grin, claws gripping the ground.
+    const cut = dk;
+    const crack = `stroke="${dark(c, 0.4)}" stroke-width="0.7" stroke-linecap="round"`;
+    body.push(path('M40 42 L28 4 L36 18 L37 8 L45 36 Z', cut) + path('M57 42 L70 4 L62 18 L61 8 L53 36 Z', cut));
+    body.push(path('M38 70 Q24 73 22 65 Q21 60.5 24.5 59.5', 'none', `stroke="${cut}" stroke-width="2.4" stroke-linecap="round"`));
+    body.push(path('M24.5 59.5 L22 55.5 L27.5 58 Z', cut));
+    body.push(`<ellipse cx="40" cy="64" rx="8" ry="8.5" fill="${cut}"/>`);
+    body.push(limb([[42, 46], [40, 58], [42, 72]], 4, cut));
+    body.push(path('M36 73 L34.6 76 M39 73.6 L39 76.6 M42 73 L43.4 76 M40 72 L38 75.6 M43 72 L45 75.6', 'none', `stroke="${dark(c, 0.45)}" stroke-width="1.1" stroke-linecap="round"`));
+    body.push(`<ellipse cx="49" cy="50" rx="11" ry="13" fill="${c}" transform="rotate(14 49 50)"/>`);
+    body.push(`<ellipse cx="51" cy="50" rx="6" ry="7" fill="${lt}" opacity="0.35" transform="rotate(14 51 50)"/>`);
+    body.push(`<ellipse cx="56" cy="64" rx="8.5" ry="9" fill="${c}"/>`);
+    body.push(limb([[56, 46], [60, 58], [58, 72]], 4.4, c));
+    body.push(path('M53.4 73 L52.4 76 M56.6 73.6 L56.6 76.6 M59.6 73 L61 76', 'none', `stroke="${dark(c, 0.45)}" stroke-width="1.1" stroke-linecap="round"`));
+    body.push(path('M45 40 L47 46 L44.6 52 M60 62 L58 66', 'none', crack));
+    body.push(path('M46 28 L41 24 L46.6 31 Z M58 28 L63 24 L57.4 31 Z', c));
+    body.push(circle(52, 32, 7.5, c));
+    body.push(path('M47.6 27 Q45 18 49 13 Q49 20 50.6 25.6 Z M56.4 27 Q59 18 55 13 Q55 20 53.4 25.6 Z', dark(c, 0.3)));
+    body.push(path('M45.6 29.4 Q52 27.4 58.4 29.4', 'none', `stroke="${dark(c, 0.35)}" stroke-width="1.4" stroke-linecap="round"`));
+    face.push(circle(49.4, 31.4, 1.2, '#ffa040') + circle(55, 31.4, 1.2, '#ffa040'));
+    face.push(`<ellipse cx="49.4" cy="31.4" rx="2.6" ry="1.8" fill="#ffa040" opacity="0.25"/><ellipse cx="55" cy="31.4" rx="2.6" ry="1.8" fill="#ffa040" opacity="0.25"/>`);
+    face.push(path('M47.4 35.4 Q52.2 39.6 57 35.4 Q52.2 37.2 47.4 35.4 Z', '#1e1a1a'));
+    face.push(path('M48.8 35.9 L49.4 37.4 L50 36.3 Z M54.4 36.3 L55 37.4 L55.6 35.9 Z', '#f0e8d8'));
+  } else if (kind === 'lich') {
+    // A dead sorcerer-king: a crowned skull, a high-collared robe drifting above the ground, bony hands, and a staff
+    // topped with a glowing orb.
+    shadow = '<ellipse cx="48" cy="76.2" rx="16" ry="2" fill="#2a2018" opacity="0.15"/>';
+    const bone = paint('#e6dcc4');
+    const gold = paint('#d9b44a');
+    body.push(limb([[66, 74], [64, 14]], 1.8, paint('#3a2a2a')));
+    body.push(path('M61 15.5 Q60.4 9 64 7.6 Q67.6 9 67 15.5', 'none', `stroke="${paint('#3a2a2a')}" stroke-width="1.2" stroke-linecap="round"`));
+    body.push(circle(64, 10.6, 8, 'url(#glowH)') + circle(64, 10.6, 3.8, 'url(#orbH)'));
+    body.push(path('M39 34 Q32 40 30 46', 'none', `stroke="${dk}" stroke-width="5" stroke-linecap="round"`));
+    body.push(`<path d="M30 46 L26.5 48 M30 46 L27.4 50.4 M30 46 L30 51" stroke="${bone}" stroke-width="1" stroke-linecap="round"/>`);
+    body.push(path('M48 26 C58 26 62 36 62 46 C64 56 66 62 64 68 L59 63 L55 70 L50 64 L46 70 L42 64 L37 69 L33 63 C31 56 34 50 34 44 C34 34 38 26 48 26 Z', c));
+    body.push(path('M48 30 L48 64', 'none', `stroke="${gold}" stroke-width="1.4"`));
+    body.push(path('M38 46 Q48 50 58 46', 'none', `stroke="${dark(c, 0.4)}" stroke-width="2"`));
+    body.push(path('M41 38 Q40 52 38 62 M55 38 Q57 52 59 62', 'none', `stroke="${light(c, 0.15)}" stroke-width="0.8" opacity="0.6"`));
+    body.push(path('M36 31 L31 15 L40 23 L44 17 L48 24 L52 17 L56 23 L65 15 L60 31 Z', dk));
+    body.push(path('M57 34 Q62 38 63.6 36', 'none', `stroke="${dk}" stroke-width="4.6" stroke-linecap="round"`));
+    body.push(circle(64.4, 36, 1.9, bone) + `<path d="M63 34 L65.6 34.4 M63 37.6 L65.6 37.6" stroke="${bone}" stroke-width="0.9" stroke-linecap="round"/>`);
+    body.push(`<ellipse cx="48" cy="23" rx="6.4" ry="7" fill="${bone}"/>`);
+    body.push(`<ellipse cx="48" cy="28.4" rx="4" ry="2.6" fill="${bone}"/>`);
+    body.push(path('M41.6 17.6 L41.6 12 L44.4 15 L46.4 10.4 L48 14.6 L49.6 10.4 L51.6 15 L54.4 12 L54.4 17.6 Z', gold));
+    body.push(circle(48, 14.6, 0.9, paint('#6ab8e8')));
+    face.push(`<ellipse cx="45.4" cy="22.6" rx="1.9" ry="1.7" fill="#1a1416"/><ellipse cx="50.6" cy="22.6" rx="1.9" ry="1.7" fill="#1a1416"/>`);
+    face.push(circle(45.4, 22.7, 0.75, '#d890ff') + circle(50.6, 22.7, 0.75, '#d890ff'));
+    face.push(`<ellipse cx="45.4" cy="22.7" rx="2.8" ry="2.2" fill="#d890ff" opacity="0.25"/><ellipse cx="50.6" cy="22.7" rx="2.8" ry="2.2" fill="#d890ff" opacity="0.25"/>`);
+    face.push(path('M48 24.6 L47.2 26.4 L48.8 26.4 Z', '#1a1416'));
+    face.push(`<path d="M45.4 28.6 L50.6 28.6 M46.4 27.8 L46.4 29.4 M48 27.8 L48 29.4 M49.6 27.8 L49.6 29.4" stroke="#1a1416" stroke-width="0.5"/>`);
+  } else if (kind === 'banshee') {
+    // A wailing ghost of a woman: long hair streaming behind, hollow eyes, an open, screaming mouth, fading to wisps.
+    shadow = '<ellipse cx="48" cy="76.2" rx="14" ry="2" fill="#2a2018" opacity="0.12"/>';
+    const pale = light(c, 0.45);
+    const hairC = light(c, 0.2);
+    body.push(path('M45 15 Q30 13 17 21 Q25 23 21 29.5 Q29 28 27 36 Q35 32 37 40 L46 30 Z', hairC, 'opacity="0.9"'));
+    body.push(path('M39 34 Q32 40 30 48', 'none', `stroke="${c}" stroke-width="4" stroke-linecap="round" opacity="0.85"`));
+    body.push(path('M48 26 C58 27 60 38 60 46 C62 56 66 64 62 72 L58 66 L54 73 L50 66 L46 74 L42 66 L37 72 C33 62 36 54 36 46 C36 38 38 27 48 26 Z', c, 'opacity="0.85"'));
+    body.push(path('M42 40 Q41 54 40 66 M48 38 Q48 54 48 68 M54 40 Q56 54 57 66', 'none', `stroke="${pale}" stroke-width="0.8" opacity="0.5"`));
+    body.push(path('M57 34 Q67 34 75 28', 'none', `stroke="${c}" stroke-width="4" stroke-linecap="round" opacity="0.85"`));
+    body.push(`<path d="M75 28 L80 25 M75 28 L80.6 28 M75 28 L79 31.4" stroke="${pale}" stroke-width="1.2" stroke-linecap="round"/>`);
+    body.push(`<ellipse cx="49" cy="21" rx="6" ry="7" fill="${pale}" opacity="0.95"/>`);
+    body.push(path('M42.6 21 Q41.6 12 49 12 Q56.4 12 55.4 20 Q52 15.4 49 16 Q46 15.4 42.6 21 Z', hairC));
+    face.push(`<ellipse cx="46.6" cy="20.6" rx="1.6" ry="2" fill="#1a2030"/><ellipse cx="51.4" cy="20.6" rx="1.6" ry="2" fill="#1a2030"/>`);
+    face.push(circle(46.6, 20.9, 0.6, '#c8f0ff') + circle(51.4, 20.9, 0.6, '#c8f0ff'));
+    face.push(`<ellipse cx="49" cy="25.6" rx="1.8" ry="2.6" fill="#1a2030"/>`);
+    face.push(`<path d="M57.5 21.5 Q59.6 24.6 57.5 27.6 M61 20 Q64.2 24.6 61 29.2" stroke="${pale}" stroke-width="0.9" fill="none" stroke-linecap="round" opacity="0.7"/>`);
   }
   return storybook(96, kind, shadow, body.join(''), face.join(''), 0);
 }
