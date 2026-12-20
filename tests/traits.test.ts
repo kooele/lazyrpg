@@ -3,7 +3,7 @@ import { GUILD } from '../src/data/guild';
 import { MAX_TRAITS, TRAITS, traitCategory } from '../src/data/traits';
 import type { Character } from '../src/data/types';
 import type { BattleMap, Terrain } from '../src/game/grid';
-import { Battle, makeUnit } from '../src/game/battle';
+import { Battle, makeEnemy, makeUnit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { lineupMembers, newCampaign } from '../src/game/city';
 import { changeHealth, combatPenalty, expectedQuality, foodMorale } from '../src/game/condition';
@@ -268,12 +268,6 @@ describe('battle traits', () => {
     expect(c.hiddenTraits).toBeUndefined();
   });
 
-  it('Eagle-Eyed adds Vision', () => {
-    const plain = makeUnit(hero(), 'player', { x: 1, y: 1 });
-    const c = hero();
-    c.traits = ['eagle_eyed'];
-    expect(makeUnit(c, 'player', { x: 1, y: 1 }).stats.vision).toBe(plain.stats.vision + 2);
-  });
 });
 
 describe('saves', () => {
@@ -302,59 +296,94 @@ describe('saves', () => {
 });
 
 describe('build traits', () => {
-  const at = (c: Character, x = 1) => makeUnit(c, 'player', { x, y: 1 });
-  const withTraits = (...traits: Character['traits'] & object) => {
+  const at = (c: Character, x = 1, y = 1, team: 'player' | 'enemy' = 'player') => makeUnit(c, team, { x, y });
+  const withTraits = (...traits: NonNullable<Character['traits']>) => {
     const c = hero();
     c.traits = [...traits];
     return c;
   };
 
-  it('shift battle stats toward a build: Brawny, Bookish, Stalwart, Deep Well', () => {
+  it('shift battle stats with who they are: Hot-Headed, Tavern Brawler, Bookworm', () => {
     const plain = at(hero()).stats;
-    const brawny = at(withTraits('brawny')).stats;
-    expect(brawny.pAtk).toBe(Math.round(plain.pAtk * 1.15));
-    expect(brawny.mAtk).toBe(Math.round(plain.mAtk * 0.85));
-    const bookish = at(withTraits('bookish')).stats;
-    expect(bookish.mAtk).toBe(Math.round(plain.mAtk * 1.15));
-    const stalwart = at(withTraits('stalwart')).stats;
-    expect(stalwart.defense).toBe(Math.round(plain.defense * 1.15));
-    expect(stalwart.pAtk).toBe(Math.round(plain.pAtk * 0.9));
-    expect(at(withTraits('deep_well')).stats.mana).toBe(Math.round(plain.mana * 1.25));
+    const hot = at(withTraits('hot_headed')).stats;
+    expect(hot.pAtk).toBe(Math.round(plain.pAtk * 1.15));
+    expect(hot.defense).toBe(Math.round(plain.defense * 0.85));
+    const brawler = at(withTraits('tavern_brawler')).stats;
+    expect(brawler.pAtk).toBe(Math.round(plain.pAtk * 1.15));
+    expect(brawler.mAtk).toBe(Math.round(plain.mAtk * 0.85));
+    expect(at(withTraits('bookworm')).stats.mAtk).toBe(Math.round(plain.mAtk * 1.15));
   });
 
-  it('Relentless: +10% P.Atk a kill, up to three', () => {
-    const u = at(withTraits('relentless'));
-    const b = new Battle(openMap(), [u, makeUnit(hero('E'), 'enemy', { x: 6, y: 1 })], makeRng(1));
-    const base = b.stat(u, 'pAtk');
-    u.kills = 2;
-    expect(b.stat(u, 'pAtk')).toBe(Math.round(base * 1.2));
-    u.kills = 5;
-    expect(b.stat(u, 'pAtk')).toBe(Math.round(base * 1.3));
+  it('Former Guard: +15% Defense and Resist with an ally next to them', () => {
+    const u = at(withTraits('former_guard'), 1, 1);
+    const ally = at(hero('A'), 4, 4);
+    const b = new Battle(openMap(), [u, ally, at(hero('E'), 8, 5, 'enemy')], makeRng(1));
+    const alone = b.stat(u, 'defense');
+    ally.x = 2;
+    ally.y = 2;
+    expect(b.stat(u, 'defense')).toBe(Math.round(alone * 1.15));
   });
 
-  it('Ruthless: +20% damage against enemies below half their HP', () => {
-    const u = at(withTraits('ruthless'));
-    const e = makeUnit(hero('E'), 'enemy', { x: 2, y: 1 });
-    const b = new Battle(openMap(), [u, e], makeRng(1));
-    expect(b.traitDamageMult(u, e)).toBe(1);
-    e.hp = Math.floor(e.stats.health * 0.4);
-    expect(b.traitDamageMult(u, e)).toBeCloseTo(1.2);
+  it("Vengeful hits humans harder, a Hunter's Child wild animals (and shoots further)", () => {
+    const v = at(withTraits('vengeful'));
+    const h = at(Object.assign(hero('H', 'longbow'), { traits: ['hunters_child'] }));
+    const bandit = at(makeEnemy('bandit', 3, makeRng(1)), 3, 1, 'enemy');
+    const wolf = at(makeEnemy('grey_wolf', 3, makeRng(2)), 4, 1, 'enemy');
+    const rival = at(hero('R'), 5, 1, 'enemy');
+    const b = new Battle(openMap(), [v, h, bandit, wolf, rival], makeRng(1));
+    expect(b.traitDamageMult(v, bandit)).toBeCloseTo(1.2);
+    expect(b.traitDamageMult(v, rival)).toBeCloseTo(1.2);
+    expect(b.traitDamageMult(v, wolf)).toBe(1);
+    expect(b.traitDamageMult(h, wolf)).toBeCloseTo(1.2);
+    const plain = at(hero('P', 'longbow'), 1, 3);
+    const b2 = new Battle(openMap(), [h, plain, at(hero('E'), 8, 5, 'enemy')], makeRng(1));
+    expect(b2.skillRange(h, SKILLS.bow_attack)).toBe(b2.skillRange(plain, SKILLS.bow_attack) + 1);
   });
 
-  it('Stealthy: starts the battle Stealthed, and shows itself then', () => {
-    const c = withTraits('stealthy');
-    c.hiddenTraits = ['stealthy'];
-    const u = at(c);
-    const b = new Battle(openMap(), [u, makeUnit(hero('E'), 'enemy', { x: 8, y: 5 })], makeRng(1));
-    expect(b.isStealthed(u)).toBe(true);
-    expect(b.takeOpening()).toContainEqual({ type: 'trait', target: u.uid, trait: 'stealthy' });
+  it('Duelist: more damage to the enemy they are engaged with; Cutthroat: to an enemy on its own', () => {
+    const d = at(withTraits('duelist'));
+    const k = at(withTraits('cutthroat'), 1, 3);
+    const e = at(hero('E'), 2, 1, 'enemy');
+    const f = at(hero('F'), 8, 5, 'enemy');
+    const b = new Battle(openMap(), [d, k, e, f], makeRng(1));
+    expect(b.traitDamageMult(d, e)).toBe(1);
+    d.engagedWith = e.uid;
+    expect(b.traitDamageMult(d, e)).toBeCloseTo(1.15);
+    expect(b.traitDamageMult(k, e)).toBeCloseTo(1.2);
+    f.x = 3;
+    f.y = 1;
+    expect(b.traitDamageMult(k, e)).toBe(1);
   });
 
-  it('Mender: heals restore 20% more', () => {
+  it('Hedge Witch: enemies resist their statuses less often, and it shows when that made the difference', () => {
+    const c = withTraits('hedge_witch');
+    c.hiddenTraits = ['hedge_witch'];
+    const w = at(c);
+    const e = at(hero('E'), 2, 1, 'enemy');
+    e.stats.resist = 400;
+    let roll = 0;
+    const b = new Battle(openMap(), [w, e], () => roll);
+    const base = b.resistChance(e) / 100;
+    const cursed = b.resistChance(e, w) / 100;
+    expect(cursed).toBeCloseTo(base * 0.75, 1);
+    expect(b.resistChance(e, w, true)).toBe(b.resistChance(e));
+    roll = (base + cursed) / 2;
+    const events = b['applyStatus'](w, e, 'slow', 2, 1);
+    expect(e.statuses.some((x) => x.id === 'slow')).toBe(true);
+    expect(events).toContainEqual({ type: 'trait', target: w.uid, trait: 'hedge_witch' });
+    expect(c.hiddenTraits).toBeUndefined();
+  });
+
+  it('Temple-Raised: heals restore 20% more', () => {
     const plain = at(hero('P', 'staff'));
-    const mender = at(Object.assign(hero('M', 'staff'), { traits: ['mender'] }));
-    const b = new Battle(openMap(), [plain, mender, makeUnit(hero('E'), 'enemy', { x: 8, y: 5 })], makeRng(1));
-    expect(b.healAmount(mender, SKILLS.heal)).toBe(Math.round(b.healAmount(plain, SKILLS.heal) * 1.2));
+    const healer = at(Object.assign(hero('M', 'staff'), { traits: ['temple_raised'] }));
+    const b = new Battle(openMap(), [plain, healer, at(hero('E'), 8, 5, 'enemy')], makeRng(1));
+    expect(b.healAmount(healer, SKILLS.heal)).toBe(Math.round(b.healAmount(plain, SKILLS.heal) * 1.2));
+  });
+
+  it('no battle trait repeats a passive skill', () => {
+    // Starting Stealthed, buffs or heals on a kill, and the like are passives' business.
+    for (const t of PICKABLE_TRAITS) expect(Object.keys(TRAITS[t])).not.toContain('startStealth');
   });
 });
 

@@ -707,9 +707,9 @@ export interface EnemyLoadout {
 export const TRAIT_IDS = [
   'protagonist',
   // Battle
-  'brave', 'cowardly', 'last_stand', 'slow_burner', 'loyal', 'loner', 'quick_learner', 'veteran',
-  'northerner', 'devout', 'superstitious', 'hulking', 'stalwart', 'protective', 'brawny', 'relentless',
-  'bookish', 'deep_well', 'mender', 'nimble', 'stealthy', 'ruthless', 'eagle_eyed',
+  'brave', 'cowardly', 'hot_headed', 'slow_to_anger', 'loyal', 'loner', 'quick_learner', 'veteran',
+  'devout', 'superstitious', 'northerner', 'vengeful', 'hulking', 'former_guard', 'protective',
+  'tavern_brawler', 'duelist', 'bookworm', 'hedge_witch', 'temple_raised', 'nimble', 'cutthroat', 'hunters_child',
   // Non-battle
   'ascetic', 'highborn', 'glutton', 'heavy_drinker', 'restless', 'gloomy', 'glory_hound', 'hardy', 'frail',
   'friendly', 'stubborn', 'materialistic', 'grumbler', 'life_of_the_party',

@@ -426,7 +426,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onBarDragEnd(p));
 
     this.addLog(opening);
-    // Hidden traits in effect from the start (Hulking, Slow Burner...) show with the first turn.
+    // Hidden traits in effect from the start (Hulking, Slow to Anger...) show with the first turn.
     const traitEvents = this.battle.takeOpening();
     // An ambush (an encounter that caught the party): the enemy moves first.
     if (this.battle.phase === 'enemy') void this.banner('AMBUSH!', COLORS.bad).then(() => this.runEnemyPhase(traitEvents));
@@ -2120,7 +2120,7 @@ export class BattleScene extends Phaser.Scene {
       }
       if (s.cleanse) lines.push(`→ ${who}: Cleanse ${t.statuses.filter((x) => x.debuff).length} Debuff(s)`);
       const debuffs = (s.applyStatus ?? []).filter((a) => STATUSES[a.status]?.debuff).map((a) => STATUSES[a.status].name);
-      if (debuffs.length) lines.push(`   ${debuffs.join(', ')}: ${b.resistChance(t)}% Chance ${t.character.name} Resists`);
+      if (debuffs.length) lines.push(`   ${debuffs.join(', ')}: ${b.resistChance(t, u, true)}% Chance ${t.character.name} Resists`);
       if (s.knockback) lines.push(`   Knocked Back ${s.knockback} Tile${s.knockback > 1 ? 's' : ''}`);
       if (s.push) lines.push(`   Pushed ${s.push} Tiles: Pick the Direction Next`);
       for (const sh of s.shiftStatus ?? []) if (t.statuses.some((x) => x.id === sh.status)) lines.push(`   ${STATUSES[sh.status].name} ${sh.stacks > 0 ? '+' : ''}${sh.stacks}`);

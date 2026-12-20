@@ -146,9 +146,9 @@ export interface TraitDef {
   statFlat?: Partial<Record<StatKey, number>>;
   /** Low Morale doesn't lower their battle stats (Brave). */
   ignoresMorale?: boolean;
-  /** Below a share of their HP: stat changes (Cowardly, Last Stand). */
+  /** Below a share of their HP: stat changes (Cowardly). */
   lowHp?: { below: number; statPct?: Partial<Record<StatKey, number>>; statFlat?: Partial<Record<StatKey, number>> };
-  /** Slow Burner: `early` to P.Atk and M.Atk in the first `earlyRounds` rounds, then +perRound a round, up to max. */
+  /** Slow to Anger: `early` to P.Atk and M.Atk in the first `earlyRounds` rounds, then +perRound a round, up to max. */
   slowBurn?: { early: number; earlyRounds: number; perRound: number; max: number };
   /** Damage taken by allies next to them (-0.1 = 10% less), and by them (Protective). */
   guardAllies?: number;
@@ -163,15 +163,19 @@ export interface TraitDef {
   immune?: string[];
   /** Multiplies damage taken from these statuses (Northerner: Burn and Explosion). */
   statusDamage?: { statuses: string[]; mult: number };
-  /** Extra range (tiles) for bow attacks: Shortbow and Longbow projectiles (Eagle-Eyed). */
+  /** Extra range (tiles) for bow attacks: Shortbow and Longbow projectiles (Hunter's Child). */
   bowRange?: number;
-  /** Each enemy they defeat in a battle: +pct to these stats for the rest of it, for up to `max` of them (Relentless). */
-  perKill?: { stats: StatKey[]; pct: number; max: number };
-  /** Damage dealt to enemies below a share of their HP (0.2 = +20%; Ruthless). */
-  vsLowHp?: { below: number; pct: number };
-  /** Starts every battle Stealthed (Stealthy). */
-  startStealth?: boolean;
-  /** Multiplies the HP their heals restore (Mender). */
+  /** Damage dealt to enemies of this category (human also counts adventurers; Vengeful, Hunter's Child). */
+  vsCategory?: { category: string; pct: number };
+  /** Damage dealt to the enemy they're engaged with (0.15 = +15%; Duelist). */
+  vsEngaged?: number;
+  /** Damage dealt to enemies with none of their allies within `range` tiles (Cutthroat). */
+  vsIsolated?: { range: number; pct: number };
+  /** Stat changes while an ally stands on a tile next to them (Former Guard). */
+  withAlly?: Partial<Record<StatKey, number>>;
+  /** Multiplies the chance enemies resist the statuses they put on them (Hedge Witch). */
+  curse?: number;
+  /** Multiplies the HP their heals restore (Temple-Raised). */
   healing?: number;
 }
 
@@ -186,46 +190,48 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
 
   // ======== Battle ========
+  // Who they are in a fight: temperament, upbringing and old grudges. Their effects are their own: none repeats what a
+  // passive skill does.
 
   // ---- Nerve ----
   brave: {
     name: 'Brave',
-    description: "Low Morale doesn't lower their battle stats (injuries and Obedience still do).",
+    description: "Fear doesn't touch them: low Morale doesn't lower their battle stats (injuries and Obedience still do).",
     kind: 'good', group: 'nerve', rarity: 'rare',
     clashes: ['cowardly'],
     ignoresMorale: true,
   },
   cowardly: {
     name: 'Cowardly',
-    description: 'Below half their HP: -25% P.Atk and M.Atk, but +4 Movement.',
+    description: 'Below half their HP they start looking for a way out: -25% P.Atk and M.Atk, but +4 Movement.',
     kind: 'mixed', group: 'nerve', rarity: 'common',
-    clashes: ['last_stand'],
     lowHp: { below: 0.5, statPct: { pAtk: -0.25, mAtk: -0.25 }, statFlat: { movement: 4 } },
   },
-  last_stand: {
-    name: 'Last Stand',
-    description: 'Below a quarter of their HP: +30% P.Atk and M.Atk.',
-    kind: 'good', group: 'nerve', rarity: 'uncommon',
-    lowHp: { below: 0.25, statPct: { pAtk: 0.3, mAtk: 0.3 } },
+  hot_headed: {
+    name: 'Hot-Headed',
+    description: 'Charges in without a second thought: +15% P.Atk and M.Atk in battle, but -15% Defense and Resist.',
+    kind: 'mixed', group: 'nerve', rarity: 'common',
+    clashes: ['slow_to_anger'],
+    statPct: { pAtk: 0.15, mAtk: 0.15, defense: -0.15, resist: -0.15 },
   },
-  slow_burner: {
-    name: 'Slow Burner',
-    description: "-10% P.Atk and M.Atk in a battle's first 2 rounds. From round 3, +5% a round, up to +20% from round 6.",
+  slow_to_anger: {
+    name: 'Slow to Anger',
+    description: "Takes a while to get going: -10% P.Atk and M.Atk in a battle's first 2 rounds, then +5% a round as their blood rises, up to +20% from round 6.",
     kind: 'mixed', group: 'nerve', rarity: 'common',
     slowBurn: { early: -0.1, earlyRounds: 2, perRound: 0.05, max: 0.2 },
   },
   loyal: {
     name: 'Loyal',
-    description: '+15% P.Atk, M.Atk, Defense and Resist while your main character is in the same battle and still standing.',
+    description: 'Would follow your main character anywhere: +15% P.Atk, M.Atk, Defense and Resist while they fight in the same battle and are still standing.',
     kind: 'good', group: 'nerve', rarity: 'rare',
     clashes: ['loner'],
     withLeader: { pAtk: 0.15, mAtk: 0.15, defense: 0.15, resist: 0.15 },
   },
   loner: {
     name: 'Loner',
-    description: '+15% P.Atk, M.Atk and Defense while no ally is within 2 tiles. Their relationship rises half as fast.',
+    description: 'Fights best on their own: +15% P.Atk, M.Atk and Defense while no ally is within 2 tiles. Their relationship rises half as fast.',
     kind: 'mixed', group: 'nerve', rarity: 'uncommon',
-    clashes: ['protective', 'life_of_the_party', 'friendly'],
+    clashes: ['protective', 'former_guard', 'life_of_the_party', 'friendly'],
     alone: { range: 2, statPct: { pAtk: 0.15, mAtk: 0.15, defense: 0.15 } },
     relationshipGain: 0.5,
   },
@@ -233,14 +239,14 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   // ---- Experience ----
   quick_learner: {
     name: 'Quick Learner',
-    description: 'Gains 25% more XP.',
+    description: 'Picks things up fast: gains 25% more XP.',
     kind: 'good', group: 'experience', rarity: 'uncommon',
     clashes: ['veteran'],
     xp: 1.25,
   },
   veteran: {
     name: 'Veteran',
-    description: '+10% Defense and Resist in battle, and battle rounds cost them half the Morale. Gains 25% less XP.',
+    description: "Has seen it all before: +10% Defense and Resist in battle, and battle rounds cost them half the Morale. Set in their ways, they gain 25% less XP.",
     kind: 'mixed', group: 'experience', rarity: 'uncommon', minLevel: 8,
     statPct: { defense: 0.1, resist: 0.1 },
     roundMorale: 0.5,
@@ -248,16 +254,9 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
 
   // ---- Foes ----
-  northerner: {
-    name: 'Northerner',
-    description: "Can't be Chilled (so never Frozen), but Burn and Explosion deal 50% more damage to them.",
-    kind: 'mixed', group: 'foes', rarity: 'uncommon',
-    immune: ['chilled', 'frozen'],
-    statusDamage: { statuses: ['burn', 'explosion'], mult: 1.5 },
-  },
   devout: {
     name: 'Devout',
-    description: '+20% damage against Evil enemies (undead and demons). +5 Morale when the party donates at a church.',
+    description: 'Faith steadies their hand: +20% damage against Evil enemies (undead and demons), and +5 Morale when the party donates at a church.',
     kind: 'good', group: 'foes', rarity: 'uncommon',
     clashes: ['superstitious'],
     vsTag: { tag: 'evil', pct: 0.2 },
@@ -265,66 +264,79 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   superstitious: {
     name: 'Superstitious',
-    description: '-15% damage against Evil enemies (undead and demons), but a church blessing gives them twice the bonus.',
+    description: "Spooked by the dead: -15% damage against Evil enemies (undead and demons), but a church blessing gives them twice the bonus.",
     kind: 'mixed', group: 'foes', rarity: 'common',
     vsTag: { tag: 'evil', pct: -0.15 },
     blessing: 2,
+  },
+  northerner: {
+    name: 'Northerner',
+    description: "Grew up in the snow: can't be Chilled (so never Frozen), but Burn and Explosion deal 50% more damage to them.",
+    kind: 'mixed', group: 'foes', rarity: 'uncommon',
+    immune: ['chilled', 'frozen'],
+    statusDamage: { statuses: ['burn', 'explosion'], mult: 1.5 },
+  },
+  vengeful: {
+    name: 'Vengeful',
+    description: 'Raiders took their family: +20% damage against human foes (bandits, soldiers, rival adventurers).',
+    kind: 'good', group: 'foes', rarity: 'uncommon',
+    vsCategory: { category: 'human', pct: 0.2 },
   },
 
   // ---- Tanks ----
   hulking: {
     name: 'Hulking',
-    description: '+20% Health in battle, but -4 Movement (one grass tile less).',
+    description: 'Built like a barn door: +20% Health in battle, but -4 Movement (one grass tile less).',
     kind: 'mixed', group: 'tank', rarity: 'common',
     clashes: ['nimble'],
     statPct: { health: 0.2 },
     statFlat: { movement: -4 },
   },
-  stalwart: {
-    name: 'Stalwart',
-    description: '+15% Defense and Resist in battle, but -10% P.Atk and M.Atk.',
-    kind: 'mixed', group: 'tank', rarity: 'common',
-    statPct: { defense: 0.15, resist: 0.15, pAtk: -0.1, mAtk: -0.1 },
+  former_guard: {
+    name: 'Former Guard',
+    description: 'Years on a city wall taught them to hold a line: +15% Defense and Resist while an ally stands next to them.',
+    kind: 'good', group: 'tank', rarity: 'uncommon',
+    withAlly: { defense: 0.15, resist: 0.15 },
   },
   protective: {
     name: 'Protective',
-    description: 'Allies on the tiles next to them take 10% less damage. They take 10% more.',
+    description: 'Puts themselves in harm\'s way: allies on the tiles next to them take 10% less damage, and they take 10% more.',
     kind: 'mixed', group: 'tank', rarity: 'uncommon',
     guardAllies: -0.1,
     guardSelf: 0.1,
   },
 
   // ---- Physical Damage ----
-  brawny: {
-    name: 'Brawny',
-    description: '+15% P.Atk in battle, but -15% M.Atk.',
+  tavern_brawler: {
+    name: 'Tavern Brawler',
+    description: 'Learned to fight in taverns, not schools: +15% P.Atk in battle, but -15% M.Atk.',
     kind: 'mixed', group: 'physical', rarity: 'common',
-    clashes: ['bookish'],
+    clashes: ['bookworm'],
     statPct: { pAtk: 0.15, mAtk: -0.15 },
   },
-  relentless: {
-    name: 'Relentless',
-    description: 'Each enemy they defeat gives them +10% P.Atk for the rest of the battle (up to +30%).',
+  duelist: {
+    name: 'Duelist',
+    description: 'Trained for single combat: +15% damage against the enemy they are engaged with.',
     kind: 'good', group: 'physical', rarity: 'uncommon',
-    perKill: { stats: ['pAtk'], pct: 0.1, max: 3 },
+    vsEngaged: 0.15,
   },
 
   // ---- Mages and Healers ----
-  bookish: {
-    name: 'Bookish',
-    description: '+15% M.Atk in battle, but -15% P.Atk.',
+  bookworm: {
+    name: 'Bookworm',
+    description: 'Always had their nose in a book: +15% M.Atk in battle, but -15% P.Atk.',
     kind: 'mixed', group: 'mage', rarity: 'common',
     statPct: { mAtk: 0.15, pAtk: -0.15 },
   },
-  deep_well: {
-    name: 'Deep Well',
-    description: '+25% Mana in battle.',
+  hedge_witch: {
+    name: 'Hedge Witch',
+    description: 'Learned village curses from an old woman in the woods: enemies resist the statuses they put on them a quarter less often.',
     kind: 'good', group: 'mage', rarity: 'uncommon',
-    statPct: { mana: 0.25 },
+    curse: 0.75,
   },
-  mender: {
-    name: 'Mender',
-    description: 'Their heals restore 20% more HP.',
+  temple_raised: {
+    name: 'Temple-Raised',
+    description: 'Grew up tending the sick at a temple: their heals restore 20% more HP.',
     kind: 'good', group: 'mage', rarity: 'uncommon',
     healing: 1.2,
   },
@@ -332,28 +344,22 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   // ---- Assassins and Archers ----
   nimble: {
     name: 'Nimble',
-    description: '+4 Movement in battle (one grass tile more), but -15% Health.',
+    description: 'Quick on their feet but slight: +4 Movement in battle (one grass tile more), but -15% Health.',
     kind: 'mixed', group: 'assassin', rarity: 'common',
     statPct: { health: -0.15 },
     statFlat: { movement: 4 },
   },
-  stealthy: {
-    name: 'Stealthy',
-    description: 'Starts every battle Stealthed: enemies lose sight of them until they attack.',
-    kind: 'good', group: 'assassin', rarity: 'rare',
-    startStealth: true,
-  },
-  ruthless: {
-    name: 'Ruthless',
-    description: '+20% damage against enemies below half their HP.',
+  cutthroat: {
+    name: 'Cutthroat',
+    description: 'Grew up in the slums, where you pick off the straggler: +20% damage against enemies with none of their allies within 2 tiles.',
     kind: 'good', group: 'assassin', rarity: 'uncommon',
-    vsLowHp: { below: 0.5, pct: 0.2 },
+    vsIsolated: { range: 2, pct: 0.2 },
   },
-  eagle_eyed: {
-    name: 'Eagle-Eyed',
-    description: '+2 Vision in battle, and Shortbow and Longbow shots reach 1 tile further.',
+  hunters_child: {
+    name: "Hunter's Child",
+    description: 'Grew up tracking game: +20% damage against wild animals, and Shortbow and Longbow shots reach 1 tile further.',
     kind: 'good', group: 'assassin', rarity: 'uncommon',
-    statFlat: { vision: 2 },
+    vsCategory: { category: 'wildlife', pct: 0.2 },
     bowRange: 1,
   },
 
@@ -362,14 +368,14 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   // ---- Mood and Upkeep ----
   ascetic: {
     name: 'Ascetic',
-    description: 'Poor food and the stables are all they expect: cheap food and lodging cost them no Morale, but better food and lodging give them none either.',
+    description: 'Raised in a monastery, poor food and the stables are all they expect: cheap food and lodging cost them no Morale, but better food and lodging give them none either.',
     kind: 'mixed', group: 'upkeep', rarity: 'uncommon',
     clashes: ['highborn', 'glutton', 'heavy_drinker'],
     expectsNothing: true,
   },
   highborn: {
     name: 'Highborn',
-    description: 'Expects fine food and a high-end inn, one step better than other adventurers. Quests they go on earn 10% more renown (more than one Highborn adds nothing more).',
+    description: 'Born to a noble house, they expect fine food and a high-end inn, one step better than other adventurers. Quests they go on earn 10% more renown (more than one Highborn adds nothing more).',
     kind: 'mixed', group: 'upkeep', rarity: 'uncommon',
     expectsMore: 1,
     renown: 1.1,
@@ -383,28 +389,28 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   heavy_drinker: {
     name: 'Heavy Drinker',
-    description: 'Drinks give them twice the Morale. Ending the day after a quest without a round of drinks costs them 5 Morale.',
+    description: 'Never says no to another round: drinks give them twice the Morale. Ending the day after a quest without a round of drinks costs them 5 Morale.',
     kind: 'mixed', group: 'upkeep', rarity: 'common',
     drinksMorale: 2,
     skippedDrinksMorale: -5,
   },
   restless: {
     name: 'Restless',
-    description: 'A Day Off gives them only +5 Morale, but a day of Training, Odd Jobs or Marketplace duty gives +3.',
+    description: "Can't sit still: a Day Off gives them only +5 Morale, but a day of Training, Odd Jobs or Marketplace duty gives +3.",
     kind: 'mixed', group: 'upkeep', rarity: 'common',
     dayOffMorale: 5,
     workMorale: 3,
   },
   gloomy: {
     name: 'Gloomy',
-    description: 'Gains 25% less Morale. Morale losses are unchanged.',
+    description: 'Sees the dark side of everything: gains 25% less Morale (losses are unchanged).',
     kind: 'bad', group: 'upkeep', rarity: 'common',
     clashes: ['life_of_the_party'],
     moraleGain: 0.75,
   },
   glory_hound: {
     name: 'Glory Hound',
-    description: '+3 Morale for each enemy they kill in a battle. A battle where they kill no one costs them 5 Morale.',
+    description: 'Lives for the songs about them: +3 Morale for each enemy they kill in a battle. A battle where they kill no one costs them 5 Morale.',
     kind: 'mixed', group: 'upkeep', rarity: 'uncommon',
     killMorale: 3,
     noKillMorale: -5,
@@ -413,14 +419,14 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   // ---- Health ----
   hardy: {
     name: 'Hardy',
-    description: 'Recovers Health 50% faster.',
+    description: 'Tough as old boots: recovers Health 50% faster.',
     kind: 'good', group: 'health', rarity: 'uncommon',
     clashes: ['frail'],
     healthRecovery: 1.5,
   },
   frail: {
     name: 'Frail',
-    description: 'Loses 50% more Health to injuries after a battle.',
+    description: 'Never had much of a constitution: loses 50% more Health to injuries after a battle.',
     kind: 'bad', group: 'health', rarity: 'common',
     injury: 1.5,
   },
@@ -428,28 +434,28 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   // ---- Social ----
   friendly: {
     name: 'Friendly',
-    description: 'Their relationship with the party rises twice as fast.',
+    description: 'Makes friends wherever they go: their relationship with the party rises twice as fast.',
     kind: 'good', group: 'social', rarity: 'common',
     clashes: ['stubborn', 'materialistic'],
     relationshipGain: 2,
   },
   stubborn: {
     name: 'Stubborn',
-    description: "Their relationship moves half as fast, up or down, and so does a slave's Obedience.",
+    description: "Once their mind is made up, it stays made up: their relationship moves half as fast, up or down, and so does a slave's Obedience.",
     kind: 'mixed', group: 'social', rarity: 'common',
     relationshipGain: 0.5,
     relationshipLoss: 0.5,
   },
   materialistic: {
     name: 'Materialistic',
-    description: 'A gift of gear raises their relationship twice as much; anything else raises it half as much.',
+    description: 'Measures friendship in steel: a gift of gear raises their relationship twice as much; anything else raises it half as much.',
     kind: 'mixed', group: 'social', rarity: 'uncommon',
     relationshipGain: 0.5,
     giftRelationship: 2,
   },
   grumbler: {
     name: 'Grumbler',
-    description: 'While their Morale is below 50, everyone who lodges where they do loses 1 Morale a night (the same inn quality, residence or stables in the city; the whole camp on the road).',
+    description: 'Never happy, and makes sure everyone knows it: while their Morale is below 50, everyone who lodges where they do loses 1 Morale a night (the same inn quality, residence or stables in the city; the whole camp on the road).',
     kind: 'bad', group: 'social', rarity: 'common',
     clashes: ['life_of_the_party'],
     grumbleBelow: 50,
@@ -457,7 +463,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   life_of_the_party: {
     name: 'Life of the Party',
-    description: 'When they share a round of drinks, everyone else in it gains 2 more Morale.',
+    description: 'Knows every drinking song: when they share a round of drinks, everyone else in it gains 2 more Morale.',
     kind: 'good', group: 'social', rarity: 'uncommon',
     partyDrinks: 2,
   },
@@ -465,7 +471,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   // ---- On the Road ----
   wanderlust: {
     name: 'Wanderlust',
-    description: '+2 Morale for each night on the road. After 3 nights in a row in the city, -2 Morale each night until they set out again.',
+    description: "Always wondering what's over the next hill: +2 Morale for each night on the road. After 3 nights in a row in the city, -2 Morale each night until they set out again.",
     kind: 'mixed', group: 'road', rarity: 'uncommon',
     clashes: ['homesick'],
     roadMorale: 2,
@@ -474,37 +480,37 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   homesick: {
     name: 'Homesick',
-    description: '-2 Morale for each night on the road.',
+    description: 'Misses their own bed: -2 Morale for each night on the road.',
     kind: 'bad', group: 'road', rarity: 'common',
     roadMorale: -2,
   },
   wayfinder: {
     name: 'Wayfinder',
-    description: "While they're in the lineup, the party travels 15% faster on the regional map (more than one Wayfinder adds nothing more).",
+    description: "Has never lost a road yet: while they're in the lineup, the party travels 15% faster on the regional map (more than one Wayfinder adds nothing more).",
     kind: 'good', group: 'road', rarity: 'uncommon',
     travelSpeed: 1.15,
   },
   camp_cook: {
     name: 'Camp Cook',
-    description: 'On nights camped, supplies count as food one step better for everyone in the camp: more Morale from the same supplies (more than one Camp Cook adds nothing more).',
+    description: 'Can make a stew out of anything: on nights camped, supplies count as food one step better for everyone in the camp: more Morale from the same supplies (more than one Camp Cook adds nothing more).',
     kind: 'good', group: 'road', rarity: 'uncommon',
     roadFood: 1,
   },
   forager: {
     name: 'Forager',
-    description: 'On nights camped, they find food for two: the party eats 2 fewer supplies.',
+    description: "Knows which berries won't kill you: on nights camped, they find food for two: the party eats 2 fewer supplies.",
     kind: 'good', group: 'road', rarity: 'uncommon',
     forage: 2,
   },
   watchful: {
     name: 'Watchful',
-    description: "While they're travelling, slipping away from a group looking for a fight works 75% of the time instead of 50%.",
+    description: "Sleeps with one eye open: while they're travelling, slipping away from a group looking for a fight works 75% of the time instead of 50%.",
     kind: 'good', group: 'road', rarity: 'uncommon',
     getaway: 0.75,
   },
   strong_back: {
     name: 'Strong Back',
-    description: "While they're in the lineup, the travel pack holds 50% more (more than one Strong Back adds nothing more).",
+    description: "Hauled sacks at the docks for years: while they're in the lineup, the travel pack holds 50% more (more than one Strong Back adds nothing more).",
     kind: 'good', group: 'road', rarity: 'common',
     packBulk: 1.5,
   },
@@ -512,13 +518,13 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   // ---- Work ----
   handy: {
     name: 'Handy',
-    description: 'Odd Jobs pay them twice as much.',
+    description: 'Can fix anything: Odd Jobs pay them twice as much.',
     kind: 'good', group: 'work', rarity: 'common',
     oddJobs: 2,
   },
   haggler: {
     name: 'Haggler',
-    description: 'On Marketplace duty, they sell 3 items a day instead of 2, for 10% more than they are worth.',
+    description: 'Grew up behind a market stall: on Marketplace duty, they sell 3 items a day instead of 2, for 10% more than they are worth.',
     kind: 'good', group: 'work', rarity: 'uncommon',
     marketItems: 3,
     marketPrice: 1.1,
