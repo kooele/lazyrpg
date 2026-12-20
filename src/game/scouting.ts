@@ -4,12 +4,12 @@
 // renownPerDay days. Pure logic (no Phaser).
 import { MAX_PARTY_SIZE } from '../data/content';
 import { GUILD } from '../data/guild';
-import { MAX_TRAITS, TRAITS } from '../data/traits';
+import { TRAITS } from '../data/traits';
 import { TALENT_GRADES, type Character, type GameState, type Talent, type Talents } from '../data/types';
 import type { Rng } from './character';
 import { partyMemberContract, rosterFull, setRelationship } from './contracts';
 import { talentOf, talentStats } from './talent';
-import { pickedTraits, traitsClash } from './traits';
+import { pickedTraits, traitListBlock } from './traits';
 import { startingWealth } from './wealth';
 
 /** The lowest grade a custom recruit's talent can have (scouting.startGrade): every talent starts there. */
@@ -49,10 +49,8 @@ export function commissionBlock(state: GameState, c: Pick<Character, 'talents' |
   if (state.scouting) return `The guild is already looking for ${state.scouting.character.name}.`;
   const floor = TALENT_GRADES.indexOf(scoutFloor());
   if (talentStats().some((k) => TALENT_GRADES.indexOf(talentOf(c, k)) < floor)) return `No talent can be below ${scoutFloor()}.`;
-  const traits = c.traits ?? [];
-  if (pickedTraits(traits).length !== traits.length) return 'One of the traits can\'t be picked.';
-  if (traits.length > MAX_TRAITS) return `At most ${MAX_TRAITS} traits.`;
-  if (traits.some((a, i) => traits.some((b, j) => j > i && (a === b || traitsClash(a, b))))) return 'Two of the traits don\'t go together.';
+  const traitErr = traitListBlock(c.traits ?? []);
+  if (traitErr) return traitErr;
   const cost = scoutCost(c);
   if (state.renown < cost) return `Not enough renown (${cost} needed, you have ${Math.floor(state.renown)}).`;
   return null;

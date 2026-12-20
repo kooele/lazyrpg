@@ -517,6 +517,8 @@ export class Battle {
       if (slow) this.reveal(u, slow.id, this.opening);
       const loyal = traitValueOf(u.character, 'withLeader');
       if (loyal && this.leaderStanding(u)) this.reveal(u, loyal.id, this.opening);
+      const stealthy = traitValueOf(u.character, 'startStealth');
+      if (stealthy && !this.isRevealed(u)) this.reveal(u, stealthy.id, this.opening);
     }
     // Scout, Lurk, Ambush: Stealthed from the start until the unit first attacks. Statue: Dormant until disturbed.
     for (const u of units) this.startOfBattle(u);
@@ -533,8 +535,12 @@ export class Battle {
     return this.options.enemyFirst ? 'enemy' : 'player';
   }
 
-  /** What a unit starts the battle with (also for units brought in later): Stealth (Scout, Lurk) and starting statuses. */
+  /** What a unit starts the battle with (also for units brought in later): Stealth (Scout, Lurk, Stealthy) and starting statuses. */
   private startOfBattle(u: Unit): void {
+    if (traitValueOf(u.character, 'startStealth') && !this.isStealthed(u)) {
+      const def = STATUSES.stealth;
+      u.statuses.push({ id: def.id, name: def.name, debuff: false, stacks: 1, amount: 0, turns: Infinity, tick: def.tick });
+    }
     for (const sk of this.passives(u)) {
       if ((sk.startStealth || sk.stealthVision) && !this.isStealthed(u)) {
         const def = STATUSES.stealth;
@@ -640,7 +646,7 @@ export class Battle {
     return round <= sb.earlyRounds ? sb.early : Math.min(sb.max, sb.perRound * (round - sb.earlyRounds));
   }
 
-  /** Trait stat changes in effect for `u` right now (low HP, the round, being alone, the main character beside them). */
+  /** Trait stat changes in effect for `u` right now (low HP, the round, being alone, the main character beside them, kills). */
   traitMods(u: Unit): { id: TraitId; statPct?: Partial<Record<StatKey, number>>; statFlat?: Partial<Record<StatKey, number>> }[] {
     const out: { id: TraitId; statPct?: Partial<Record<StatKey, number>>; statFlat?: Partial<Record<StatKey, number>> }[] = [];
     for (const id of traitsOf(u.character)) {
@@ -652,6 +658,10 @@ export class Battle {
       }
       if (d.alone && this.isAlone(u, d.alone.range)) out.push({ id, statPct: d.alone.statPct });
       if (d.withLeader && this.leaderStanding(u)) out.push({ id, statPct: d.withLeader });
+      if (d.perKill && u.kills) {
+        const pct = d.perKill.pct * Math.min(u.kills, d.perKill.max);
+        out.push({ id, statPct: Object.fromEntries(d.perKill.stats.map((k) => [k, pct])) });
+      }
     }
     return out;
   }
@@ -668,8 +678,8 @@ export class Battle {
   }
 
   /**
-   * What traits do to a hit's damage: the attacker's against the target's tags (Devout, Superstitious against Evil),
-   * a Protective target's own (more), and a Protective ally next to the target (less).
+   * What traits do to a hit's damage: the attacker's against the target's tags (Devout, Superstitious against Evil)
+   * or a badly hurt target (Ruthless), a Protective target's own (more), and a Protective ally next to the target (less).
    */
   traitDamageMult(attacker: Unit, target: Unit): number {
     let m = 1;
@@ -678,6 +688,8 @@ export class Battle {
       for (const t of traitsOf(attacker.character)) {
         const v = TRAITS[t].vsTag;
         if (v && tags.includes(v.tag)) m *= 1 + v.pct;
+        const low = TRAITS[t].vsLowHp;
+        if (low && target.hp < target.stats.health * low.below) m *= 1 + low.pct;
       }
     }
     const self = target.character.traits?.length ? traitValueOf(target.character, 'guardSelf') : null;
@@ -693,6 +705,9 @@ export class Battle {
     for (const t of traitsOf(attacker.character)) {
       const v = TRAITS[t].vsTag;
       if (v && tags.includes(v.tag)) this.reveal(attacker, t, events);
+      // Ruthless: the target is below its line as the hit lands.
+      const low = TRAITS[t].vsLowHp;
+      if (low && target.hp < target.stats.health * low.below) this.reveal(attacker, t, events);
     }
     // The attacker's attack (low HP, alone) and the target's Defense (alone).
     for (const m of this.traitMods(attacker)) if (m.statPct?.pAtk || m.statPct?.mAtk) this.reveal(attacker, m.id, events);
@@ -2648,7 +2663,9 @@ export class Battle {
   healAmount(caster: Unit, skill: SkillDef, target?: Unit): number {
     const missing = target ? target.stats.health - target.hp : 0;
     const maxHp = (skill.heal?.maxHpPct ?? 0) * (target ?? caster).stats.health;
-    return Math.round((skill.heal?.mAtk ?? 0) * this.stat(caster, 'mAtk') + (skill.heal?.missingHp ?? 0) * missing + maxHp);
+    // Mender: their heals restore more.
+    const k = caster.character.traits?.length ? traitMult(caster.character, 'healing') : 1;
+    return Math.round(((skill.heal?.mAtk ?? 0) * this.stat(caster, 'mAtk') + (skill.heal?.missingHp ?? 0) * missing + maxHp) * k);
   }
 
   /** Damage `target`: shields absorb it first (unless `bypassShield`). A kill sets off the killer's passives (see onKill). */
@@ -2684,7 +2701,12 @@ export class Battle {
     const events: BattleEvent[] = [hit];
     if (fortitude) events.push({ type: 'passive', target: target.uid, name: this.passives(target).find((sk) => sk.surviveLethal)!.name, text: '1 HP' });
     const killer = killed && source ? this.units.find((x) => x.uid === source) : undefined;
-    if (killer && killer.team !== target.team) killer.kills = (killer.kills ?? 0) + 1;
+    if (killer && killer.team !== target.team) {
+      killer.kills = (killer.kills ?? 0) + 1;
+      // Relentless: the kill spurs them on.
+      const spur = traitValueOf(killer.character, 'perKill');
+      if (spur && killer.alive) this.reveal(killer, spur.id, events);
+    }
     // Cowardly, Last Stand: in effect from the moment HP drops below their line.
     if (!killed) for (const m of this.traitMods(target)) if (TRAITS[m.id].lowHp) this.reveal(target, m.id, events);
     if (killer) events.push(...this.onKill(killer, target));
@@ -3128,6 +3150,8 @@ export class Battle {
         const amount = Math.min(this.healAmount(u, skill, t), t.stats.health - t.hp);
         t.hp += amount;
         events.push({ type: 'heal', source: u.uid, target: t.uid, amount });
+        const mender = amount > 0 ? traitValueOf(u.character, 'healing') : null;
+        if (mender) this.reveal(u, mender.id, events);
       }
       if (skill.shield) {
         const amount = this.shieldAmount(u, skill, t);

@@ -34,13 +34,15 @@ export function changeRelationship(c: Character, delta: number): void {
 }
 
 /**
- * Move an adventurer's relationship by `delta` (kept within 0-100), after traits: Loyal doubles gains, Stubborn halves
- * gains and losses, Loner halves gains. A trait that made a difference is revealed. Returns the change.
+ * Move an adventurer's relationship by `delta` (kept within 0-100), after traits: Friendly doubles gains, Stubborn
+ * halves gains and losses, Loner and Materialistic halve gains. A `gift` of gear: Materialistic doubles it instead. A
+ * trait that made a difference is revealed. Returns the change.
  */
-export function shiftRelationship(c: Character, delta: number): number {
+export function shiftRelationship(c: Character, delta: number, gift = false): number {
   const was = relationshipOf(c);
-  const key = delta > 0 ? 'relationshipGain' : 'relationshipLoss';
-  const ids = delta ? traitsWith(c, key) : [];
+  const giftIds = gift && delta > 0 ? traitsWith(c, 'giftRelationship') : [];
+  const key = giftIds.length ? 'giftRelationship' : delta > 0 ? 'relationshipGain' : 'relationshipLoss';
+  const ids = giftIds.length ? giftIds : delta ? traitsWith(c, key) : [];
   const d = ids.reduce((x, t) => x * (TRAITS[t][key] ?? 1), delta);
   setRelationship(c, was + d);
   const plain = Math.max(0, Math.min(100, was + delta));

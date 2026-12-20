@@ -10,7 +10,7 @@ import {
 } from '../game/travel';
 import { endDayFlow } from '../ui/endDay';
 import { innCost } from '../game/city';
-import { isSettlement, packBulk, packOf } from '../game/supplies';
+import { isSettlement, nightlySupplies, packBulk, packCapacity, packOf } from '../game/supplies';
 import { suppliesDialog } from '../ui/supplies';
 import { checkEncounters, encounterText, getawayChance, tryGetaway } from '../game/encounters';
 import { dangerRating, skullText } from '../game/board';
@@ -231,7 +231,7 @@ export class RegionScene extends Phaser.Scene {
     panel(this, RX, y, RW, partyH);
     text(this, RX + 12, y + 4, 'On the Road', { fontSize: '12px', color: COLORS.dim });
     const pack = packOf(state).supplies;
-    text(this, RX + RW - 12, y + 4, `Supplies ${pack} (${packBulk(state)}/${GUILD.travel.packBulk} Bulk)`, { fontSize: '11px', color: pack < members.length ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
+    text(this, RX + RW - 12, y + 4, `Supplies ${pack} (${packBulk(state)}/${packCapacity(state)} Bulk)`, { fontSize: '11px', color: pack < nightlySupplies(members) ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
     members.forEach((c, i) => {
       text(this, RX + 12, y + 20 + i * 17, c.name, { fontSize: '12px' });
       text(this, RX + RW - 12, y + 20 + i * 17, `Health ${healthOf(c)} · Morale ${moraleOf(c)}`, { fontSize: '11px', color: healthOf(c) < 50 ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
@@ -312,7 +312,7 @@ export class RegionScene extends Phaser.Scene {
     layer.add(button(this, x + 20, y + H - 60, (W - 52) / 2, 44, 'Fight', fight, { fill: COLORS.fillDanger, fontSize: 16 }));
     // A group looking for a fight can only be left behind with a getaway roll (failing, it ambushes the party at once);
     // a wary one can simply be passed by.
-    const label = e.hostile ? `Try to Get Away (${Math.round(getawayChance() * 100)}%)` : 'Pass By';
+    const label = e.hostile ? `Try to Get Away (${Math.round(getawayChance(state, true) * 100)}%)` : 'Pass By';
     layer.add(button(this, x + 32 + (W - 52) / 2, y + H - 60, (W - 52) / 2, 44, label, () => {
       const r = tryGetaway(state, encounterRng);
       this.lines = [...r.lines, ...this.lines].slice(0, 30);

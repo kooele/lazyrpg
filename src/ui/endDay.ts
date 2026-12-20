@@ -34,7 +34,7 @@ export function endDayFlow(scene: Phaser.Scene, opts: EndDayOptions): void {
   const lines = [`Tonight: ${f.upkeep} gold (lodging ${f.lodging} + food ${f.food}${f.inn ? ` + the inn ${f.inn}` : ''}).`];
   if (onRoad && !opts.inn) {
     lines.push(f.supplies.hungry
-      ? `Those on the road camp and eat ${f.supplies.eaten} supplies; ${f.supplies.hungry} go hungry (Morale -${GUILD.travel.hungryMorale} more).`
+      ? `Those on the road camp and eat ${f.supplies.eaten} supplies; ${f.supplies.hungry} short, so some go hungry (Morale -${GUILD.travel.hungryMorale} more).`
       : `Those on the road camp and eat ${f.supplies.eaten} supplies.`);
   }
   if (f.payday && f.wages + f.taxes) lines.push(`Tomorrow is payday: wages ${f.wages}${f.taxes ? ` + slave tax ${f.taxes}` : ''} gold${f.sponsor ? `, after your sponsor's ${f.sponsor}` : ''}.`);

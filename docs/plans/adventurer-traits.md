@@ -1,8 +1,8 @@
 # Adventurer Traits (Design)
 
-Status: built (all 32 traits), with the decisions below. Before this the game had one trait, **Protagonist**
-(`src/data/traits.ts`), which only the main character has. This plan adds 32 traits that are rolled when an adventurer
-is created. They make two adventurers with the same talents and build feel and play differently.
+Status: built (46 traits: 23 battle, 23 non-battle), with the decisions below. Before this the game had one trait,
+**Protagonist** (`src/data/traits.ts`), which only the main character has. This plan adds traits that are rolled when
+an adventurer is created. They make two adventurers with the same talents and build feel and play differently.
 
 ## Goals
 
@@ -19,86 +19,145 @@ is created. They make two adventurers with the same talents and build feel and p
 
 ## The Traits
 
-Type: **+** purely good, **−** purely bad, **±** both. Rarity sets how often a trait is rolled (weights below).
-Build: **S** = an existing hook or one number in one place; **M** = a new rule in one place; **L** = a new
-battle rule (a condition checked during the fight).
+Type: **+** purely good, **−** purely bad, **±** both. Rarity sets how often a trait is rolled (weights below). The
+descriptions are the game's tooltips; `src/data/traits.ts` holds the numbers.
 
-### Mood and Upkeep
+Traits come in two categories: **battle** traits change how an adventurer fights and grows, **non-battle** traits
+everything else. There are 23 of each, and a rolled adventurer's first two traits are one of each (see Rolling
+Traits). Some battle traits suit a build (tanks, physical damage, mages and healers, assassins and archers).
 
-| Trait | Type | Rarity | Effect (as the tooltip would say it) | Build |
-|---|---|---|---|---|
-| Ascetic | ± | Uncommon | Poor food and the stables are all they expect. Cheap food and lodging cost them no Morale, but better food and lodging give them none either. | M |
-| Highborn | ± | Uncommon | Expects fine food and a high-end inn, one step better than other adventurers. Quests they go on earn 10% more renown (more than one Highborn doesn't add more). | M |
-| Glutton | ± | Common | Their food costs twice as much. Each step of food better than they expect gives +3 Morale a day instead of +1. | M |
-| Heavy Drinker | ± | Common | Drinks give them twice the Morale. Coming back from a quest and ending the day without a round of drinks costs them 5 Morale. | M |
-| Restless | ± | Common | A Day Off gives them only +5 Morale, but Training, Odd Jobs and Marketplace duty each give +3 Morale a day. | S |
-| Wanderlust | ± | Uncommon | +2 Morale for each night on the road. After 3 nights in a row in the city, −2 Morale each night until they set out again. | M |
-| Glory Hound | ± | Uncommon | +3 Morale for each enemy they kill. A quest battle where they kill no one costs them 5 Morale. | M |
-| Gloomy | − | Common | Gains 25% less Morale. Morale losses are unchanged. | S |
+### Battle Traits
 
-### Body and Growth
+#### Nerve
 
-| Trait | Type | Rarity | Effect | Build |
-|---|---|---|---|---|
-| Hardy | + | Uncommon | Recovers Health 50% faster (7.5 a night, 22.5 on Recover). | S |
-| Frail | − | Uncommon | Injuries after a battle are 50% worse (a fall costs 90 Health instead of 60). | S |
-| Quick Learner | + | Rare | +25% XP from quests and Training. | S |
-| Veteran | ± | Uncommon | +10% Defense and Resist. Battle rounds cost them half the Morale. Gains 25% less XP. Only rolled for adventurers of level 8 or more. | M |
-| Hulking | ± | Common | +20% Health in battle, −4 Movement (one grass tile less). | S |
-| Nimble | ± | Common | +4 Movement (one grass tile more), −15% Health in battle. | S |
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Brave | + | Rare | Low Morale doesn't lower their battle stats (injuries and Obedience still do). |
+| Cowardly | ± | Common | Below half their HP: -25% P.Atk and M.Atk, but +4 Movement. |
+| Last Stand | + | Uncommon | Below a quarter of their HP: +30% P.Atk and M.Atk. |
+| Slow Burner | ± | Common | -10% P.Atk and M.Atk in a battle's first 2 rounds. From round 3, +5% a round, up to +20% from round 6. |
+| Loyal | + | Rare | +15% P.Atk, M.Atk, Defense and Resist while your main character is in the same battle and still standing. |
+| Loner | ± | Uncommon | +15% P.Atk, M.Atk and Defense while no ally is within 2 tiles. Their relationship rises half as fast. |
 
-### Battle
+#### Experience
 
-| Trait | Type | Rarity | Effect | Build |
-|---|---|---|---|---|
-| Brave | + | Rare | Low Morale doesn't lower their battle stats (injuries and Obedience still do). | S |
-| Cowardly | ± | Common | Below half HP: −25% P.Atk and M.Atk, +4 Movement. | L |
-| Last Stand | + | Uncommon | Below a quarter of their HP: +30% P.Atk and M.Atk. | L |
-| Slow Burner | ± | Common | −10% P.Atk and M.Atk in rounds 1 and 2. From round 3, +5% a round, up to +20% from round 6. | L |
-| Protective | ± | Uncommon | Allies on the tiles next to them take 10% less damage. They take 10% more. | L |
-| Eagle-Eyed | + | Uncommon | +2 Vision. Shortbow and Longbow attacks reach 1 tile further. | M |
-| Northerner | ± | Uncommon | Immune to Chilled, so never Frozen. Burn and Explosion deal 50% more damage to them. | M |
-| Devout | + | Uncommon | +20% P.Atk and M.Atk against Evil enemies (undead and demons). +5 Morale when the party donates at a church. | M |
-| Superstitious | ± | Common | −15% P.Atk and M.Atk against Evil enemies, but a church blessing gives them twice the bonus. | M |
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Quick Learner | + | Uncommon | Gains 25% more XP. |
+| Veteran | ± | Uncommon | +10% Defense and Resist in battle, and battle rounds cost them half the Morale. Gains 25% less XP. |
 
-### Social
+#### Foes
 
-| Trait | Type | Rarity | Effect | Build |
-|---|---|---|---|---|
-| Loyal | + | Rare | Relationship rises twice as fast. +10% to every battle stat while your main character is in the same battle and still standing. | L |
-| Stubborn | ± | Common | +50 Resist. Their relationship moves half as fast, up or down, and so does a slave's Obedience, which follows it. | S |
-| Loner | ± | Uncommon | +15% P.Atk, M.Atk and Defense while no ally is within 2 tiles. Relationship rises half as fast. | L |
-| Grumbler | − | Common | While their Morale is below 50, everyone who lodges where they do loses 1 Morale a night: the same inn quality, residence or stables in the city, and the whole camp on the road. | M |
-| Life of the Party | + | Uncommon | When they're part of a round of drinks, everyone else in it gains 2 more Morale. | M |
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Northerner | ± | Uncommon | Can't be Chilled (so never Frozen), but Burn and Explosion deal 50% more damage to them. |
+| Devout | + | Uncommon | +20% damage against Evil enemies (undead and demons). +5 Morale when the party donates at a church. |
+| Superstitious | ± | Common | -15% damage against Evil enemies (undead and demons), but a church blessing gives them twice the bonus. |
 
-### Party Skills
+#### Tanks
 
-These traits help the whole party while the member is in the lineup, or on their schedule. More than one member
-with the same trait doesn't add more.
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Hulking | ± | Common | +20% Health in battle, but -4 Movement (one grass tile less). |
+| Stalwart | ± | Common | +15% Defense and Resist in battle, but -10% P.Atk and M.Atk. |
+| Protective | ± | Uncommon | Allies on the tiles next to them take 10% less damage. They take 10% more. |
 
-| Trait | Type | Rarity | Effect | Build |
-|---|---|---|---|---|
-| Wayfinder | + | Uncommon | While they're in the lineup, the party travels 15% faster on the regional map. | M |
-| Camp Cook | + | Uncommon | While they're in the lineup, food on the road counts one step better for everyone (more Morale, same price). | M |
-| Handy | + | Common | Odd Jobs pay them 20 gold a day instead of 10. | S |
-| Haggler | + | Uncommon | On Marketplace duty, they sell 3 items a day instead of 2, at 10% above their value. | M |
+#### Physical Damage
+
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Brawny | ± | Common | +15% P.Atk in battle, but -15% M.Atk. |
+| Relentless | + | Uncommon | Each enemy they defeat gives them +10% P.Atk for the rest of the battle (up to +30%). |
+
+#### Mages and Healers
+
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Bookish | ± | Common | +15% M.Atk in battle, but -15% P.Atk. |
+| Deep Well | + | Uncommon | +25% Mana in battle. |
+| Mender | + | Uncommon | Their heals restore 20% more HP. |
+
+#### Assassins and Archers
+
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Nimble | ± | Common | +4 Movement in battle (one grass tile more), but -15% Health. |
+| Stealthy | + | Rare | Starts every battle Stealthed: enemies lose sight of them until they attack. |
+| Ruthless | + | Uncommon | +20% damage against enemies below half their HP. |
+| Eagle-Eyed | + | Uncommon | +2 Vision in battle, and Shortbow and Longbow shots reach 1 tile further. |
+
+### Non-Battle Traits
+
+#### Mood and Upkeep
+
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Ascetic | ± | Uncommon | Poor food and the stables are all they expect: cheap food and lodging cost them no Morale, but better food and lodging give them none either. |
+| Highborn | ± | Uncommon | Expects fine food and a high-end inn, one step better than other adventurers. Quests they go on earn 10% more renown (more than one Highborn adds nothing more). |
+| Glutton | ± | Common | Eats for two: their food costs double, and they eat 2 supplies a night camped. Each step of food better than they expect gives +3 Morale a day instead of +1. |
+| Heavy Drinker | ± | Common | Drinks give them twice the Morale. Ending the day after a quest without a round of drinks costs them 5 Morale. |
+| Restless | ± | Common | A Day Off gives them only +5 Morale, but a day of Training, Odd Jobs or Marketplace duty gives +3. |
+| Gloomy | − | Common | Gains 25% less Morale. Morale losses are unchanged. |
+| Glory Hound | ± | Uncommon | +3 Morale for each enemy they kill in a battle. A battle where they kill no one costs them 5 Morale. |
+
+#### Health
+
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Hardy | + | Uncommon | Recovers Health 50% faster. |
+| Frail | − | Common | Loses 50% more Health to injuries after a battle. |
+
+#### Social
+
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Friendly | + | Common | Their relationship with the party rises twice as fast. |
+| Stubborn | ± | Common | Their relationship moves half as fast, up or down, and so does a slave's Obedience. |
+| Materialistic | ± | Uncommon | A gift of gear raises their relationship twice as much; anything else raises it half as much. |
+| Grumbler | − | Common | While their Morale is below 50, everyone who lodges where they do loses 1 Morale a night (the same inn quality, residence or stables in the city; the whole camp on the road). |
+| Life of the Party | + | Uncommon | When they share a round of drinks, everyone else in it gains 2 more Morale. |
+
+#### On the Road
+
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Wanderlust | ± | Uncommon | +2 Morale for each night on the road. After 3 nights in a row in the city, -2 Morale each night until they set out again. |
+| Homesick | − | Common | -2 Morale for each night on the road. |
+| Wayfinder | + | Uncommon | While they're in the lineup, the party travels 15% faster on the regional map (more than one Wayfinder adds nothing more). |
+| Camp Cook | + | Uncommon | On nights camped, supplies count as food one step better for everyone in the camp: more Morale from the same supplies (more than one Camp Cook adds nothing more). |
+| Forager | + | Uncommon | On nights camped, they find food for two: the party eats 2 fewer supplies. |
+| Watchful | + | Uncommon | While they're travelling, slipping away from a group looking for a fight works 75% of the time instead of 50%. |
+| Strong Back | + | Common | While they're in the lineup, the travel pack holds 50% more (more than one Strong Back adds nothing more). |
+
+#### Work
+
+| Trait | Type | Rarity | Effect |
+|---|---|---|---|
+| Handy | + | Common | Odd Jobs pay them twice as much. |
+| Haggler | + | Uncommon | On Marketplace duty, they sell 3 items a day instead of 2, for 10% more than they are worth. |
 
 ## Rolling Traits
 
 - **Who rolls them:** every adventurer made by `randomAdventurer` (Guild Hall newcomers, rival party recruits, the
   Slave Market, prisoners). Enemies never have traits.
 - **How many:** 1 trait (50%), 2 (40%) or 3 (10%). Every rolled adventurer has at least one.
-- **Which ones:** each trait has a weight: Common 6, Uncommon 3, Rare 1. Of the 32 traits, 12 are Common, 17
-  Uncommon and 3 Rare, so about 62% of rolls are double-edged (±), 26% purely good and 12% purely bad.
+- **Battle and non-battle:** the first trait is a battle or a non-battle trait alike (50/50), the second is of the
+  other category, a third can be either. So an adventurer with two traits has one of each, and one with three has
+  two of one and one of the other. Picked traits (the main character, custom recruits, Quick Battle) follow the same
+  rule.
+- **Which ones:** each trait has a weight: Common 6, Uncommon 3, Rare 1, drawn among the traits of the category
+  being rolled.
 - **Clashes:** some traits can't go together. If a roll clashes with a trait the adventurer already has, roll again.
   - Ascetic with Highborn, Glutton or Heavy Drinker
   - Hardy with Frail
   - Quick Learner with Veteran
-  - Hulking with Nimble
+  - Hulking with Nimble; Brawny with Bookish
   - Cowardly with Brave or Last Stand
   - Devout with Superstitious
-  - Loner with Loyal, Protective or Life of the Party
+  - Loner with Loyal, Protective, Life of the Party or Friendly
+  - Friendly with Stubborn or Materialistic
   - Life of the Party with Grumbler or Gloomy
+  - Wanderlust with Homesick
 - **Level gate:** Veteran is only rolled for adventurers of level 8 or more.
 - **Traits are permanent.** For now nothing adds or removes them after they're rolled.
 
@@ -168,3 +227,8 @@ How two adventurers with the same build can play differently:
   travel time) and prices go by the traits the party knows. Picked traits are never hidden.
 - **Old saves:** adventurers already in a save keep no traits. No version change.
 - **Earned traits:** none for now.
+- **Battle and non-battle categories, and build traits** (a later pass): the list grew to 46, 23 of each category,
+  with battle traits for builds (Stalwart, Brawny, Relentless, Bookish, Deep Well, Mender, Stealthy, Ruthless) and
+  non-battle traits for the road's supplies and encounters (Homesick, Forager, Watchful, Strong Back) and gifts
+  (Friendly, Materialistic). Loyal lost its relationship bonus to Friendly (and fights 15% harder instead of 10%);
+  Stubborn lost its +50 Resist and is a non-battle trait.

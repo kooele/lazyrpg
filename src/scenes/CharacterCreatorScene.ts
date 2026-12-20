@@ -19,8 +19,8 @@ import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
 import { debugMode } from '../game/debug';
 import { commissionRecruit, nextStepCost, scoutCost, scoutDays, scoutFloor, scoutSteps, startingTalents, traitsCost } from '../game/scouting';
-import { MAX_TRAITS, TRAITS, TRAIT_GROUPS, TRAIT_KIND_NAMES, TRAIT_RARITY_NAMES } from '../data/traits';
-import { PICKABLE_TRAITS, pickedTraits, rollTraits, traitPickBlock } from '../game/traits';
+import { MAX_TRAITS, TRAITS, TRAIT_CATEGORIES, TRAIT_GROUPS, TRAIT_KIND_NAMES, TRAIT_RARITY_NAMES, traitCategory, type TraitCategory } from '../data/traits';
+import { PICKABLE_TRAITS, pickedTraits, rollTraits, traitListBlock, traitPickBlock } from '../game/traits';
 import { markDirty, requireState, session } from '../game/session';
 import { COLORS, ScrollList, Tooltip, addGlow, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, traitKindColor, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
@@ -72,6 +72,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private skillList: ScrollList | null = null;
   /** The scrolling button list on a skill tree or the Passives tab (each keeps its scroll position across re-renders). */
   private tabList: ScrollList | null = null;
+  /** The Traits page's tab: battle or non-battle traits. */
+  private traitTab: TraitCategory = 'battle';
   /** Touch: the board skill tapped last (the Learn / Unlearn buttons act on it). */
   private picked: string | null = null;
 
@@ -434,7 +436,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
   /** What picking a trait means, for its tooltip: kind and rarity, what it does, what it clashes with, its cost. */
   private traitInfo(id: TraitId, block: string | null): string {
     const t = TRAITS[id];
-    const lines = [`${t.name} (${TRAIT_KIND_NAMES[t.kind]}, ${TRAIT_RARITY_NAMES[t.rarity!]})`, t.description];
+    const cat = TRAIT_CATEGORIES.find((c) => c.id === traitCategory(id))!.name;
+    const lines = [`${t.name} (${cat}: ${TRAIT_KIND_NAMES[t.kind]}, ${TRAIT_RARITY_NAMES[t.rarity!]})`, t.description];
     const clashes = PICKABLE_TRAITS.filter((o) => o !== id && (t.clashes?.includes(o) || TRAITS[o].clashes?.includes(id)));
     if (clashes.length) lines.push(`Doesn't go with ${clashes.map((o) => TRAITS[o].name).join(', ')}.`);
     if (this.mode === 'scout') {
@@ -463,41 +466,53 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const n = pickedTraits(list).length;
     const head = text(this, 24, 66, `Traits ${n}/${MAX_TRAITS}`, { fontSize: '18px', color: COLORS.gold });
     L.add(head);
-    L.add(text(this, 24 + head.width + 10, 70, '· pick up to three, or none', { fontSize: '13px', color: COLORS.dim }));
-    L.add(button(this, 412, 64, 100, 26, 'Roll Traits', () => {
+    L.add(text(this, 24 + head.width + 10, 70, '· one battle and one non-battle, then a third of either', { fontSize: '13px', color: COLORS.dim }));
+    L.add(button(this, 24, 96, 150, 28, `Battle (${list.filter((t) => t !== 'protagonist' && traitCategory(t) === 'battle').length})`, () => {
+      this.traitTab = 'battle';
+      this.render();
+    }, { selected: this.traitTab === 'battle', fontSize: 13 }));
+    L.add(button(this, 180, 96, 150, 28, `Non-Battle (${list.filter((t) => t !== 'protagonist' && traitCategory(t) === 'life').length})`, () => {
+      this.traitTab = 'life';
+      this.render();
+    }, { selected: this.traitTab === 'life', fontSize: 13 }));
+    L.add(button(this, 412, 96, 100, 28, 'Roll Traits', () => {
       d.traits = rollTraits(d.level, Math.random);
       this.render();
     }, { fontSize: 13, ...this.hoverTip(() => 'Roll 1 to 3 traits, the way a new adventurer gets theirs.') }));
-    L.add(button(this, 520, 64, 100, 26, 'Clear', () => {
+    L.add(button(this, 520, 96, 100, 28, 'Clear', () => {
       d.traits = [];
       this.render();
     }, { fontSize: 13, enabled: n > 0 }));
 
-    // Left: every trait as a toggle, by group; a stripe at the left shows its kind.
+    // Left: the tab's traits as toggles, a row (or two) per group with its name beside it; a stripe shows the kind.
     const cols = 4;
-    const bw = 146;
+    const bw = 116;
     const bh = 26;
-    let y = 100;
-    for (const g of TRAIT_GROUPS) {
+    const bx = 140;
+    let y = 136;
+    for (const g of TRAIT_GROUPS.filter((x) => x.category === this.traitTab)) {
       const ids = PICKABLE_TRAITS.filter((t) => TRAITS[t].group === g.id);
       if (!ids.length) continue;
-      L.add(text(this, 24, y, g.name, { fontSize: '13px', color: COLORS.dim }));
-      y += 20;
+      L.add(text(this, 24, y + 4, g.name, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: bx - 30 } }));
       ids.forEach((id, i) => {
         const t = TRAITS[id];
         const has = list.includes(id);
         const block = has ? null : traitPickBlock(list, id, d.level);
-        const b = button(this, 24 + (i % cols) * (bw + 4), y + Math.floor(i / cols) * (bh + 4), bw, bh, t.name, () => this.toggleTrait(id), {
-          selected: has, enabled: has || !block, fontSize: 13, ...this.hoverTip(() => this.traitInfo(id, block)),
+        const b = button(this, bx + (i % cols) * (bw + 4), y + Math.floor(i / cols) * (bh + 4), bw, bh, t.name, () => this.toggleTrait(id), {
+          // Long names a size smaller, clear of the stripe.
+          selected: has, enabled: has || !block, fontSize: t.name.length >= 13 ? 12 : 13, ...this.hoverTip(() => this.traitInfo(id, block)),
         });
         b.add(this.add.rectangle(4, 5, 3, bh - 10, hex(traitKindColor(t.kind))).setOrigin(0).setAlpha(has || !block ? 1 : 0.4));
         L.add(b);
       });
       y += Math.ceil(ids.length / cols) * (bh + 4) + 8;
     }
-    L.add(text(this, 24, y, '▌Good  ', { fontSize: '12px', color: COLORS.good }));
-    L.add(text(this, 84, y, '▌Mixed  ', { fontSize: '12px', color: COLORS.gold }));
-    L.add(text(this, 150, y, '▌Bad', { fontSize: '12px', color: COLORS.bad }));
+    L.add(text(this, 24, y + 2, '▌Good  ', { fontSize: '12px', color: COLORS.good }));
+    L.add(text(this, 84, y + 2, '▌Mixed  ', { fontSize: '12px', color: COLORS.gold }));
+    L.add(text(this, 150, y + 2, '▌Bad', { fontSize: '12px', color: COLORS.bad }));
+    // A set that breaks the split (a trait taken away from the middle of it) can't be kept.
+    const wrong = traitListBlock(list);
+    if (wrong) L.add(text(this, 220, y + 2, wrong, { fontSize: '12px', color: COLORS.bad, wordWrap: { width: 400 } }));
 
     // Right: what the chosen traits do.
     const X = 636;
@@ -507,15 +522,16 @@ export class CharacterCreatorScene extends Phaser.Scene {
     let ty = 100;
     const entry = (name: string, color: string, sub: string, desc: string) => {
       L.add(text(this, X + 12, ty, name, { fontSize: '15px', color }));
-      L.add(text(this, X + W - 12, ty + 2, sub, { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
-      const body = text(this, X + 12, ty + 20, desc, { fontSize: '12px', wordWrap: { width: W - 24 }, lineSpacing: 2 });
+      L.add(text(this, X + 12, ty + 19, sub, { fontSize: '11px', color: COLORS.dim }));
+      const body = text(this, X + 12, ty + 34, desc, { fontSize: '12px', wordWrap: { width: W - 24 }, lineSpacing: 2 });
       L.add(body);
-      ty += 26 + body.height;
+      ty += 42 + body.height;
     };
     for (const id of list) {
       const t = TRAITS[id];
       const cost = this.mode === 'scout' && t.kind === 'good' ? ` · ${GUILD.scouting.traitRenown[t.rarity!]} Renown` : '';
-      entry(t.name, traitKindColor(t.kind), `${TRAIT_KIND_NAMES[t.kind]}${t.rarity ? `, ${TRAIT_RARITY_NAMES[t.rarity]}` : ''}${cost}`, t.description);
+      const cat = TRAIT_CATEGORIES.find((c) => c.id === traitCategory(id))!.name;
+      entry(t.name, traitKindColor(t.kind), `${cat} · ${TRAIT_KIND_NAMES[t.kind]}${t.rarity ? `, ${TRAIT_RARITY_NAMES[t.rarity]}` : ''}${cost}`, t.description);
     }
     if (!n) {
       const none = text(this, X + 12, ty, 'None yet. Most traits help in one way and cost in another; good ones only help, bad ones only hurt.', { fontSize: '12px', color: COLORS.dim, wordWrap: { width: W - 24 } });
@@ -920,6 +936,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const d = this.draft;
     d.name = this.nameInput.value.trim();
     if (!d.name) return toast(this, 'Give your character a name.', COLORS.bad);
+    const traitErr = this.canPickTraits ? traitListBlock(d.traits ?? []) : null;
+    if (traitErr) return toast(this, `${traitErr} See the Traits page.`, COLORS.bad);
     if (this.mode === 'main') {
       const partyName = (this.partyInput?.value ?? this.partyName).trim();
       if (!partyName) return toast(this, 'Give your party a name.', COLORS.bad);

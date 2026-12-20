@@ -10,6 +10,8 @@ import type { Rng } from './character';
 import { describeMix, groupMixes, isEliteMix, mixOf } from './board';
 import { partyFighters, powerRatio, questFighters, winChance } from './power';
 import { travelPoint, travellers, whereText } from './travel';
+import { asKnown, revealAll, takeReveals, traitValueOf, traitsWith } from './traits';
+import { note } from './city';
 
 const E = () => GUILD.travel.encounters;
 
@@ -109,9 +111,13 @@ export function passEncounter(state: GameState): string[] {
   return [`The party gives ${encounterName(e)} a wide berth and travels on.`];
 }
 
-/** The chance of getting away from a group that came looking for a fight (failing, it ambushes the party). */
-export function getawayChance(): number {
-  return E().getawayChance;
+/**
+ * The chance of getting away from a group that came looking for a fight (failing, it ambushes the party): better with a
+ * Watchful traveller (the best one; `known`: only those the party knows about, for what the screen shows).
+ */
+export function getawayChance(state?: GameState, known = false): number {
+  const who = state ? travellers(state) : [];
+  return Math.max(E().getawayChance, ...who.map((c) => traitValueOf(known ? asKnown(c) : c, 'getaway')?.value ?? 0));
 }
 
 /**
@@ -124,9 +130,12 @@ export function tryGetaway(state: GameState, rng: Rng): { escaped: boolean; line
   if (!t || !e) return { escaped: false, lines: [] };
   if (!e.hostile) return { escaped: true, lines: passEncounter(state) };
   if (e.caught) return { escaped: false, lines: [] };
-  if (rng() < getawayChance()) {
+  const roll = rng();
+  if (roll < getawayChance(state)) {
     delete t.encounter;
-    return { escaped: true, lines: [`The party slips away from ${encounterName(e)} and travels on.`] };
+    // A Watchful traveller made the difference.
+    if (roll >= E().getawayChance) for (const c of travellers(state)) revealAll(c, traitsWith(c, 'getaway'));
+    return { escaped: true, lines: [`The party slips away from ${encounterName(e)} and travels on.`, ...takeReveals().map((x) => note(state, x))] };
   }
   e.caught = true;
   return { escaped: false, lines: [`The party can't shake ${encounterName(e)}: it's an ambush!`] };

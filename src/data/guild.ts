@@ -270,6 +270,8 @@ export interface GuildConfig {
   partyMember: { relationshipBase: number; perDoubling: number; greedWeight: number; minGreed: number; fireRenownShare: number; fireRelationshipShare: number };
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
   guildDrink: { price: number; relationship: number };
+  /** Gifts of gear to party members (see guild.json gift). */
+  gift: { relationship: Record<'crude' | 'common' | 'fine' | 'masterwork', number>; otherRelationship: number; sellShare: number };
   /** Personal wealth (see guild.json wealth). */
   wealth: { startingPerLevel: number; startingSpread: [number, number]; upgradeChanceExponent: number; tiers: WealthTier[] };
   /** Renown contract members want before they'll sign (see guild.json hiring). */
@@ -761,6 +763,14 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       return p;
     })(),
     guildDrink: numbers<GuildConfig['guildDrink']>(d.guildDrink, 'guildDrink', ['price', 'relationship']),
+    gift: (() => {
+      const g = obj(d.gift, 'gift');
+      return {
+        relationship: numbers<GuildConfig['gift']['relationship']>(g.relationship, 'gift.relationship', ['crude', 'common', 'fine', 'masterwork'], 100),
+        otherRelationship: num(g.otherRelationship, 'gift.otherRelationship', 0, 100),
+        sellShare: num(g.sellShare, 'gift.sellShare', 0, 1),
+      };
+    })(),
     showmatch: (() => {
       const o = obj(d.showmatch, 'showmatch');
       const m = numbers<Omit<GuildConfig['showmatch'], 'minRank'>>(o, 'showmatch', ['betShare', 'placesApart', 'cooldownDays', 'injuryShare', 'mapWidth', 'mapHeight', 'fighters']);

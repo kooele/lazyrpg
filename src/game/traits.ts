@@ -3,7 +3,8 @@
 // revealed the first time it takes effect for the party (a Glutton's first meal, a Cowardly member's first time below
 // half HP). Pure logic (no Phaser).
 import {
-  MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_COUNT_CHANCE, TRAIT_KIND_VALUE, TRAIT_RARITY_WEIGHT, type TraitDef,
+  MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_COUNT_CHANCE, TRAIT_KIND_VALUE, TRAIT_RARITY_WEIGHT, traitCategory,
+  type TraitCategory, type TraitDef,
 } from '../data/traits';
 import { TRAIT_IDS, type Character, type TraitId } from '../data/types';
 import type { Rng } from './character';
@@ -37,13 +38,38 @@ export const traitsClash = (a: TraitId, b: TraitId) => !!(TRAITS[a].clashes?.inc
 /** Picked or rolled traits in a list (Protagonist doesn't count toward MAX_TRAITS). */
 export const pickedTraits = (list: readonly TraitId[]) => list.filter((t) => PICKABLE_TRAITS.includes(t));
 
-/** Why `id` can't be added to `list` (null if it can): it's there already, the list is full, or it clashes. */
+/** "battle" or "non-battle", for messages. */
+export const categoryWord = (c: TraitCategory) => (c === 'battle' ? 'battle' : 'non-battle');
+const otherCategory = (c: TraitCategory): TraitCategory => (c === 'battle' ? 'life' : 'battle');
+
+/**
+ * Why `id` can't be added to `list` (null if it can): it's there already, the list is full, it clashes, or it would
+ * break the split: the first two traits are one battle and one non-battle (so at most two of either).
+ */
 export function traitAddBlock(list: readonly TraitId[], id: TraitId): string | null {
   if (list.includes(id)) return `Already has ${TRAITS[id].name}.`;
   if (!PICKABLE_TRAITS.includes(id)) return `${TRAITS[id].name} can't be picked.`;
-  if (pickedTraits(list).length >= MAX_TRAITS) return `At most ${MAX_TRAITS} traits.`;
+  const picked = pickedTraits(list);
+  if (picked.length >= MAX_TRAITS) return `At most ${MAX_TRAITS} traits.`;
   const clash = list.find((t) => traitsClash(t, id));
-  return clash ? `Doesn't go with ${TRAITS[clash].name}.` : null;
+  if (clash) return `Doesn't go with ${TRAITS[clash].name}.`;
+  const cat = traitCategory(id);
+  const same = picked.filter((t) => traitCategory(t) === cat).length;
+  if (same >= 2 || (same === 1 && picked.length === 1)) return `The next trait has to be a ${categoryWord(otherCategory(cat))} one: the first two are one of each.`;
+  return null;
+}
+
+/** Why a set of traits isn't allowed (null if it is): too many, two that clash, or two of one kind without the other. */
+export function traitListBlock(list: readonly TraitId[]): string | null {
+  const picked = pickedTraits(list);
+  if (picked.length !== list.filter((t) => t !== 'protagonist').length) return 'One of the traits can\'t be picked.';
+  if (picked.length > MAX_TRAITS) return `At most ${MAX_TRAITS} traits.`;
+  if (picked.some((a, i) => picked.some((b, j) => j > i && (a === b || traitsClash(a, b))))) return 'Two of the traits don\'t go together.';
+  for (const cat of ['battle', 'life'] as const) {
+    const same = picked.filter((t) => traitCategory(t) === cat).length;
+    if (same >= 2 && same === picked.length) return `Two ${categoryWord(cat)} traits need a ${categoryWord(otherCategory(cat))} one with them.`;
+  }
+  return null;
 }
 
 /** traitAddBlock, and a trait that comes with experience (minLevel, like Veteran) is only for that level and up. */
@@ -62,9 +88,12 @@ function rollTraitCount(rng: Rng): number {
   return 1;
 }
 
-/** One more trait for `list`, weighted by rarity, among those that fit (level, clashes); null if none does. */
-export function rollOneTrait(list: readonly TraitId[], level: number, rng: Rng): TraitId | null {
-  const pool = PICKABLE_TRAITS.filter((t) => !traitPickBlock(list, t, level));
+/**
+ * One more trait for `list`, weighted by rarity, among those that fit (level, clashes, the battle / non-battle split),
+ * of `category` if given; null if none does.
+ */
+export function rollOneTrait(list: readonly TraitId[], level: number, rng: Rng, category?: TraitCategory): TraitId | null {
+  const pool = PICKABLE_TRAITS.filter((t) => !traitPickBlock(list, t, level) && (!category || traitCategory(t) === category));
   const total = pool.reduce((s, t) => s + TRAIT_RARITY_WEIGHT[TRAITS[t].rarity!], 0);
   let r = rng() * total;
   for (const t of pool) {
@@ -74,12 +103,16 @@ export function rollOneTrait(list: readonly TraitId[], level: number, rng: Rng):
   return pool[pool.length - 1] ?? null;
 }
 
-/** Traits for a new adventurer of `level`: 1 to 3, weighted by rarity, none clashing. */
+/**
+ * Traits for a new adventurer of `level`: 1 to 3, weighted by rarity, none clashing. The first is a battle or a
+ * non-battle trait alike, the second the other kind, the third either.
+ */
 export function rollTraits(level: number, rng: Rng): TraitId[] {
   const out: TraitId[] = [];
   const n = rollTraitCount(rng);
+  const first: TraitCategory = rng() < 0.5 ? 'battle' : 'life';
   for (let i = 0; i < n; i++) {
-    const t = rollOneTrait(out, level, rng);
+    const t = rollOneTrait(out, level, rng, i === 0 ? first : i === 1 ? otherCategory(first) : undefined);
     if (t) out.push(t);
   }
   return out;

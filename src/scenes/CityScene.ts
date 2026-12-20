@@ -555,7 +555,7 @@ export class CityScene extends Phaser.Scene {
     const trip = tripSupplies(requireState(), members);
     const have = packOf(requireState()).supplies;
     const short = have < trip.needed;
-    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} in the pack · the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${members.length})${short ? ' · some will go hungry' : ''}`, {
+    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} in the pack · the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${trip.perNight})${short ? ' · some will go hungry' : ''}`, {
       fontSize: '12px', color: short ? COLORS.bad : COLORS.dim, wordWrap: { width: W - 200 },
     }));
     layer.add(button(this, X + W - 24 - 150, top + SH + 8, 150, 32, 'Buy Supplies', () => {

@@ -137,7 +137,10 @@ export function setOut(state: GameState): { ok: true; lines: string[] } | { ok: 
   const members = lineupMembers(state);
   state.travel = { at: CITY_NODE, members: members.map((c) => c.id) };
   const site = regionNode(questSite(state.quest));
-  return { ok: true, lines: [note(state, `Set out from ${GUILD.city} at ${clock(hourOf(state))} for "${state.quest.title}" at ${site.name}.`)] };
+  // A Strong Back shows as they shoulder the pack.
+  for (const c of members) revealAll(c, traitsWith(c, 'packBulk'));
+  const lines = [note(state, `Set out from ${GUILD.city} at ${clock(hourOf(state))} for "${state.quest.title}" at ${site.name}.`)];
+  return { ok: true, lines: [...lines, ...takeReveals().map((x) => note(state, x))] };
 }
 
 export interface MoveResult {

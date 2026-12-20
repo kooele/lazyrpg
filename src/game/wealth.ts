@@ -90,14 +90,19 @@ export const pendingUpgrade = (state: GameState, c: Character) => state.smithyOr
 export function nextUpgrade(c: Character): Upgrade | null {
   let best: Upgrade | null = null;
   for (const kind of GEAR_KINDS) {
-    const g = personalGear(c, kind);
-    if (!g || !makeable(kind, g.type)) continue;
-    const quality = nextQuality(g.quality);
-    if (!quality) continue;
-    const price = QUALITIES[quality].value;
-    if (!best || price < best.price) best = { kind, type: g.type, quality, price, ordered: !SMITHY.buyQualities.includes(quality) };
+    const u = upgradeOf(c, kind);
+    if (u && (!best || u.price < best.price)) best = u;
   }
   return best;
+}
+
+/** The next quality up on the member's own piece of `kind` (null at Masterwork, for gear the Smithy doesn't make, or none). */
+export function upgradeOf(c: Character, kind: GearKind): Upgrade | null {
+  const g = personalGear(c, kind);
+  if (!g || !makeable(kind, g.type)) return null;
+  const quality = nextQuality(g.quality);
+  if (!quality) return null;
+  return { kind, type: g.type, quality, price: QUALITIES[quality].value, ordered: !SMITHY.buyQualities.includes(quality) };
 }
 
 /** Members who have personal wealth: everyone but the leader (the party's gold is theirs). */

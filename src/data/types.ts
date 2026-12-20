@@ -706,11 +706,14 @@ export interface EnemyLoadout {
 /** Traits an adventurer can have (see traits.ts). */
 export const TRAIT_IDS = [
   'protagonist',
-  'ascetic', 'highborn', 'glutton', 'heavy_drinker', 'restless', 'wanderlust', 'glory_hound', 'gloomy',
-  'hardy', 'frail', 'quick_learner', 'veteran', 'hulking', 'nimble',
-  'brave', 'cowardly', 'last_stand', 'slow_burner', 'protective', 'eagle_eyed', 'northerner', 'devout', 'superstitious',
-  'loyal', 'stubborn', 'loner', 'grumbler', 'life_of_the_party',
-  'wayfinder', 'camp_cook', 'handy', 'haggler',
+  // Battle
+  'brave', 'cowardly', 'last_stand', 'slow_burner', 'loyal', 'loner', 'quick_learner', 'veteran',
+  'northerner', 'devout', 'superstitious', 'hulking', 'stalwart', 'protective', 'brawny', 'relentless',
+  'bookish', 'deep_well', 'mender', 'nimble', 'stealthy', 'ruthless', 'eagle_eyed',
+  // Non-battle
+  'ascetic', 'highborn', 'glutton', 'heavy_drinker', 'restless', 'gloomy', 'glory_hound', 'hardy', 'frail',
+  'friendly', 'stubborn', 'materialistic', 'grumbler', 'life_of_the_party',
+  'wanderlust', 'homesick', 'wayfinder', 'camp_cook', 'forager', 'watchful', 'strong_back', 'handy', 'haggler',
 ] as const;
 export type TraitId = (typeof TRAIT_IDS)[number];
 
@@ -744,6 +747,8 @@ export interface Character {
   relationship?: number;
   /** The last day the player's party bought them a drink at the guild (guildDrink: once a day). */
   drinkDay?: number;
+  /** The last day the party gave them a gift of gear (gift: once a day). */
+  giftDay?: number;
   /** Skills picked from the skill trees, in the order learned (weapon skills are always available). */
   skillIds: string[];
   /** Adventurers: ranks above 1 of learned tree skills (skill id → rank; a learned skill not listed is rank 1). */

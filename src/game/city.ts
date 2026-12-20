@@ -29,7 +29,7 @@ import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
 import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
-import { eatSupplies, packOf } from './supplies';
+import { eatSupplies, nightlySupplies, packOf } from './supplies';
 
 // ---- a new campaign -----------------------------------------------------------------------------
 
@@ -428,10 +428,10 @@ export function memberMoraleLoss(c: Character, turns: number, shortfall = 0): nu
 }
 
 /**
- * Glory Hound: Morale for the enemies a member killed in a quest battle, or a loss for killing none. Only for members
- * whose kills were counted (`kills` in their BattleCondition). Returns the report line, if any.
+ * Glory Hound: Morale for the enemies a member killed in a battle, or a loss for killing none. Only for members whose
+ * kills were counted (`kills` in their BattleCondition). Returns the report lines.
  */
-function gloryMorale(went: Character[], conditions: BattleCondition[]): string[] {
+export function gloryMorale(went: Character[], conditions: BattleCondition[]): string[] {
   const out: string[] = [];
   for (const c of went) {
     const t = traitValueOf(c, 'killMorale');
@@ -680,13 +680,14 @@ export function resolveEncounter(
   const name = ENEMY_GROUPS[e.group]?.name ?? 'band of enemies';
   lines.push(outcome === 'victory' ? `The party beat the ${name}.` : outcome === 'left' ? `The party broke away from the ${name}.` : `The ${name} got the better of the party.`);
   const shortfall = 1 - defeated;
-  for (const c of went) changeMorale(c, -questMoraleLoss(turns, shortfall));
+  for (const c of went) changeMorale(c, -memberMoraleLoss(c, turns, shortfall));
+  const glory = gloryMorale(went, conditions);
   const wounds = battleInjuries(state, went, conditions, `fighting the ${name} on the road`);
   lines.push(...wounds.lines);
   const members = went.filter((c) => !wounds.dead.includes(c));
   if (members.length) {
     const pool = questXpPool({ mix: e.mix }) * GUILD.travel.encounters.xpShare * defeated / Math.sqrt(members.length);
-    const xp = members.map(() => gainFor(state, Math.round(pool)));
+    const xp = members.map((c) => traitXp(c, gainFor(state, Math.round(pool))));
     if (xp.some((n) => n > 0)) {
       lines.push(`XP${defeated < 1 ? ` (${Math.round(defeated * 100)}% of the enemies defeated)` : ''}: ${members.map((c, i) => `${c.name} +${xp[i]}`).join(', ')}.`);
       for (const [i, c] of members.entries()) {
@@ -698,6 +699,7 @@ export function resolveEncounter(
   lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? []));
   lines.push(...sponsorQuestPay(state, { type: 'subjugation', success: false, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
   if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? `, ${outcome === 'victory' ? 'a win' : 'not a win'}` : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
+  lines.push(...glory, ...takeReveals());
   lines.push(...moraleDepartures(state));
   note(state, `${outcome === 'victory' ? 'Beat' : outcome === 'left' ? 'Broke away from' : 'Lost a fight against'} the ${name} on the road near ${regionNode(e.site).name}.`);
   const ids = members.map((c) => c.id).filter((id) => state.party.some((c) => c.id === id));
@@ -1061,7 +1063,7 @@ export interface NightForecast {
   food: number;
   lodging: number;
   inn: number;
-  /** Camped on the road: supplies eaten tonight, and members who go without. */
+  /** Camped on the road: supplies eaten tonight, and how many short the pack is (some go without). */
   supplies: { eaten: number; hungry: number };
   /** Does the next day start on a payday, and the wages and slave tax due; a payday sponsor's gold comes first. */
   payday: boolean;
@@ -1098,7 +1100,9 @@ export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): N
   const inn = opts.inn ? innCost(state, away) : 0;
   const upkeep = food + lodging + inn;
   const road = onTheRoad(state, night, away);
-  const supplies = { eaten: opts.inn ? 0 : Math.min(road.length, packOf(state).supplies), hungry: opts.inn ? 0 : Math.max(0, road.length - packOf(state).supplies) };
+  // As far as the party knows its members' appetites (Glutton) and Foragers.
+  const needed = opts.inn ? 0 : nightlySupplies(road);
+  const supplies = { eaten: Math.min(needed, packOf(state).supplies), hungry: Math.max(0, needed - packOf(state).supplies) };
   let gold = state.gold + income;
   const unfed = upkeep > gold;
   gold = unfed ? 0 : gold - upkeep;
@@ -1241,13 +1245,30 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       if (got) moods.push(`${c.name} ${got > 0 ? '+' : ''}${got} (${why})`);
     };
     if (opts.inn) {
-      for (const c of road) feel(c, foodMorale(c, T.innFood) + lodgingMorale(c, T.innTier), `${GUILD.inns[T.innTier].name.toLowerCase()}, ${GUILD.food[T.innFood].name.toLowerCase()} food`);
+      const night = (x: Character) => foodMorale(x, T.innFood) + lodgingMorale(x, T.innTier);
+      for (const c of road) {
+        feel(c, night(c), `${GUILD.inns[T.innTier].name.toLowerCase()}, ${GUILD.food[T.innFood].name.toLowerCase()} food`);
+        revealIfMatters(c, ['ascetic', 'highborn', 'glutton'], night);
+      }
       say(`A night at the inn.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}`);
     } else {
-      const { fed, hungry } = eatSupplies(state, road);
-      for (const c of fed) feel(c, foodMorale(c, T.roadFood) + lodgingMorale(c, 'stables'), 'camped, supplies');
-      for (const c of hungry) feel(c, foodMorale(c, T.roadFood) + lodgingMorale(c, 'stables') - T.hungryMorale, 'camped, no supplies');
-      say(`Supplies: ${fed.length} eaten, ${packOf(state).supplies} left${hungry.length ? `; ${hungry.map((c) => c.name).join(', ')} went hungry` : ''}.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}`);
+      // A Camp Cook in the camp makes the supplies count a step better (the best cook's).
+      const cook = road.map((c) => ({ c, t: traitValueOf(c, 'roadFood') })).filter((x) => x.t).sort((a, b) => b.t!.value - a.t!.value)[0];
+      const better = cook?.t?.value ?? 0;
+      const before = packOf(state).supplies;
+      const { fed, hungry, foraged } = eatSupplies(state, road);
+      const camp = (x: Character, step: number) => foodMorale(x, T.roadFood, step) + lodgingMorale(x, 'stables');
+      for (const c of fed) {
+        feel(c, camp(c, better), 'camped, supplies');
+        revealIfMatters(c, ['ascetic', 'highborn'], (x) => camp(x, better));
+        if (cook && camp(c, better) !== camp(c, 0)) revealTrait(cook.c, cook.t!.id);
+      }
+      for (const c of hungry) {
+        feel(c, camp(c, 0) - T.hungryMorale, 'camped, no supplies');
+        revealIfMatters(c, ['ascetic', 'highborn'], (x) => camp(x, 0));
+      }
+      const eaten = before - packOf(state).supplies;
+      say(`Supplies: ${eaten} eaten${foraged ? ` (${foraged} more found by foraging)` : ''}, ${packOf(state).supplies} left${hungry.length ? `; ${hungry.map((c) => c.name).join(', ')} went hungry` : ''}.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}`);
     }
   }
 
@@ -1410,7 +1431,7 @@ function nightTraits(state: GameState, night: 'road' | 'city', away?: string[]):
     if (!t) continue;
     const d = moraleChange(c, t.value);
     revealTrait(c, t.id);
-    if (d) out.push(`${c.name} loves life on the road: Morale +${d}.`);
+    if (d) out.push(d > 0 ? `${c.name} loves life on the road: Morale +${d}.` : `${c.name} misses the city: Morale ${d}.`);
   }
   for (const c of city) {
     const t = traitValueOf(c, 'cityMorale');

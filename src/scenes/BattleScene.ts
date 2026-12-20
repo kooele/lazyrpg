@@ -2645,7 +2645,7 @@ export class BattleScene extends Phaser.Scene {
       win = outcome === 'victory';
       const state = requireState();
       const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
       const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
       const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
@@ -2655,7 +2655,7 @@ export class BattleScene extends Phaser.Scene {
     } else if (this.showmatch) {
       win = outcome === 'victory';
       const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
       // The rival fought with copies of its members: what the party found out about them stays known.
       const rival = rivalOf(requireState(), this.showmatch);
       for (const u of this.battle.units.filter((x) => x.team === 'enemy')) {

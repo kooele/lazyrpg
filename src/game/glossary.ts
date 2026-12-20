@@ -8,7 +8,8 @@
 import { MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, xpToNext } from '../data/content';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, oddJobsGold, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
-import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_KIND_VALUE } from '../data/traits';
+import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_GROUPS, TRAIT_KIND_VALUE } from '../data/traits';
+import { PICKABLE_TRAITS } from './traits';
 import { LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
 import { RANKS, type Rank } from '../data/types';
@@ -281,8 +282,11 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Party', 'Lineup',
     `The party holds up to ${G.maxRoster} members, and up to ${MAX_PARTY_SIZE} go on a quest: the lineup. In Manage Party, drag members into the ${MAX_PARTY_SIZE} lineup slots at the top; the slot order is who deploys first. Drag a member out of the slots to bench them.\n\n`
     + `Anyone can be benched, the main character too, as long as one member goes. Benched members stay in the city and follow their schedule.`);
+  const groupList = (ids: string[]) => TRAIT_GROUPS.filter((g) => ids.includes(g.id))
+    .map((g) => `• ${g.name}: ${PICKABLE_TRAITS.filter((t) => TRAITS[t].group === g.id).map((t) => TRAITS[t].name).join(', ')}`).join('\n');
   add('Party', 'Traits',
-    `Adventurers have 1 to ${MAX_TRAITS} traits, rolled when they're made. Most help in one way and cost in another (Hulking: more Health in battle, less Movement); good ones only help, bad ones only hurt. ${Hover} a trait's name for what it does.\n\n`
+    `Adventurers have 1 to ${MAX_TRAITS} traits, rolled when they're made. Battle traits change how they fight and grow; non-battle traits touch Morale, Health, relationships, the road and work. The first two are one of each; a third can be either. Most help in one way and cost in another (Hulking: more Health in battle, less Movement); good ones only help, bad ones only hurt. ${Hover} a trait's name for what it does.\n\n`
+    + `Some battle traits suit a build:\n${groupList(['tank', 'physical', 'mage', 'assassin'])}\n\n`
     + `Your main character picks up to ${MAX_TRAITS} when you start (or none), on top of Protagonist; so do custom recruits.\n\n`
     + `Each good trait you know an adventurer has raises what they ask and sell for by ${pct(TRAIT_KIND_VALUE.good - 1)} (a rare one ${pct(RARE_GOOD_VALUE - 1)}); each bad one lowers it by ${pct(1 - TRAIT_KIND_VALUE.bad)}.`);
   add('Party', 'Hidden Traits',
@@ -329,6 +333,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Contract members: lowers their demands when you renew, and decides when they'll become a Party Member. At 0 they quit. Slaves: their Obedience follows it.\n\n`
     + `Rises:\n• +${K.relationshipPerQuest} per quest completed together\n• +${C.highMoraleRelationshipPerDay} a day while Morale is above ${C.highMorale}\n• +${G.guildDrink.relationship} for a drink at the guild (${G.guildDrink.price} gold, once a day each, for anyone in the hall or a rival party)\n\n`
     + `Falls:\n• Up to −2 per failed quest together (less the closer it came to passing)\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −5 a day the party can't pay food and lodging\n• −${-K.relationshipUnpaid} per missed payday (contract members)\n• Halved when you fire a Party Member`);
+  const GF = G.gift;
+  add('Party', 'Gifts',
+    `In Manage Party > Equipment, give a member (not your own character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own: they wear it, sell their old piece of that kind (${pct(GF.sellShare)} of its value goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
+    + `Relationship: +${GF.relationship.crude} for Crude, +${GF.relationship.common} Common, +${GF.relationship.fine} Fine, +${GF.relationship.masterwork} Masterwork (+${GF.otherRelationship} for enemy-made gear). One gift a day each.`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
     + `In the guild hall, they live on odd jobs and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`

@@ -341,6 +341,12 @@
     "price": 4,
     "relationship": 1
   },
+  "gift": {
+    "_comment": "Gifts of gear (Manage Party > Equipment): give a party member (not the main character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own piece of that kind: they wear it, the party's piece they had on goes back to the stash, and they sell their old own piece of that kind for sellShare of its value (the gold goes to their wealth). From then on they save up to upgrade the gift (their target gear is its type). Their relationship rises by relationship for its quality (enemy-made gear: otherRelationship), at most one gift a day each.",
+    "relationship": { "crude": 2, "common": 5, "fine": 10, "masterwork": 20 },
+    "otherRelationship": 1,
+    "sellShare": 0.5
+  },
   "wealth": {
     "_comment": "Adventurers' personal wealth: what they're paid (wages, loot cuts, final wages, release payouts) is theirs. The leader has none and takes no cut. The number is hidden: the game shows only its tier (tiers, poorest first: a tier holds wealth below its 'below' gold; the last has no limit). Free adventurers arrive with startingPerLevel x level gold, times a random factor in startingSpread. Adventurers in the guild hall work odd jobs each day (the Odd Jobs activity's gold, see schedule.oddJobsGold) and pay their own food and lodging: their wealth tier's food tier and lodging (an inn, or 'stables' for the stables). A tier's demand multiplies what they ask in a contract negotiation (pay and cut): the poor are desperate for work and settle for less. Every End Day in the city, a party member may upgrade their own weapon or armor one quality, with a chance of (1 - price / wealth) ^ upgradeChanceExponent: likely when it's a small part of their wealth, never when it would take all of it (rival members roll the same each day) (Crude, Common, Fine, Masterwork; same type) at the Smithy's price, cheapest first: Crude and Common on the spot, better gear to order (it takes the Smithy's usual days and workers). The old piece is replaced.",
     "startingPerLevel": 50,
