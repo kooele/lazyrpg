@@ -144,8 +144,8 @@ export interface TraitDef {
   /** Battle stats at the start of every battle: percentages (0.2 = +20%) and flat amounts. */
   statPct?: Partial<Record<StatKey, number>>;
   statFlat?: Partial<Record<StatKey, number>>;
-  /** Low Morale doesn't lower their battle stats (Brave). */
-  ignoresMorale?: boolean;
+  /** Multiplies how much low Morale lowers their battle stats (Brave). */
+  moralePenalty?: number;
   /** Below a share of their HP: stat changes (Cowardly). */
   lowHp?: { below: number; statPct?: Partial<Record<StatKey, number>>; statFlat?: Partial<Record<StatKey, number>> };
   /** Slow to Anger: `early` to P.Atk and M.Atk in the first `earlyRounds` rounds, then +perRound a round, up to max. */
@@ -159,12 +159,10 @@ export interface TraitDef {
   withLeader?: Partial<Record<StatKey, number>>;
   /** Damage dealt to enemies with this tag (0.2 = +20%; Devout, Superstitious). */
   vsTag?: { tag: string; pct: number };
-  /** Statuses that can't be put on them (Northerner). */
-  immune?: string[];
+  /** Multiplies their chance to resist these statuses (Northerner). */
+  resistMore?: { statuses: string[]; mult: number };
   /** Multiplies damage taken from these statuses (Northerner: Burn and Explosion). */
   statusDamage?: { statuses: string[]; mult: number };
-  /** Extra range (tiles) for bow attacks: Shortbow and Longbow projectiles (Hunter's Child). */
-  bowRange?: number;
   /** Damage dealt to enemies of this category (human also counts adventurers; Vengeful, Hunter's Child). */
   vsCategory?: { category: string; pct: number };
   /** Damage dealt to the enemy they're engaged with (0.15 = +15%; Duelist). */
@@ -190,177 +188,178 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
 
   // ======== Battle ========
-  // Who they are in a fight: temperament, upbringing and old grudges. Their effects are their own: none repeats what a
-  // passive skill does.
+  // Who they are in a fight: temperament, upbringing and old grudges. Their effects are their own (none repeats what a
+  // passive skill does) and minor: at most a third of a passive's (about +5% where a passive gives +20%, 1 Movement or
+  // Vision where one gives 4).
 
   // ---- Nerve ----
   brave: {
     name: 'Brave',
-    description: "Fear doesn't touch them: low Morale doesn't lower their battle stats (injuries and Obedience still do).",
+    description: 'Fear barely touches them: low Morale lowers their battle stats half as much.',
     kind: 'good', group: 'nerve', rarity: 'rare',
     clashes: ['cowardly'],
-    ignoresMorale: true,
+    moralePenalty: 0.5,
   },
   cowardly: {
     name: 'Cowardly',
-    description: 'Below half their HP they start looking for a way out: -25% P.Atk and M.Atk, but +4 Movement.',
+    description: 'Below half their HP they start looking for a way out: -5% P.Atk and M.Atk, but +1 Movement.',
     kind: 'mixed', group: 'nerve', rarity: 'common',
-    lowHp: { below: 0.5, statPct: { pAtk: -0.25, mAtk: -0.25 }, statFlat: { movement: 4 } },
+    lowHp: { below: 0.5, statPct: { pAtk: -0.05, mAtk: -0.05 }, statFlat: { movement: 1 } },
   },
   hot_headed: {
     name: 'Hot-Headed',
-    description: 'Charges in without a second thought: +15% P.Atk and M.Atk in battle, but -15% Defense and Resist.',
+    description: 'Charges in without a second thought: +5% P.Atk and M.Atk in battle, but -5% Defense and Resist.',
     kind: 'mixed', group: 'nerve', rarity: 'common',
     clashes: ['slow_to_anger'],
-    statPct: { pAtk: 0.15, mAtk: 0.15, defense: -0.15, resist: -0.15 },
+    statPct: { pAtk: 0.05, mAtk: 0.05, defense: -0.05, resist: -0.05 },
   },
   slow_to_anger: {
     name: 'Slow to Anger',
-    description: "Takes a while to get going: -10% P.Atk and M.Atk in a battle's first 2 rounds, then +5% a round as their blood rises, up to +20% from round 6.",
+    description: "Takes a while to get going: -3% P.Atk and M.Atk in a battle's first 2 rounds, then +2% a round as their blood rises, up to +6% from round 5.",
     kind: 'mixed', group: 'nerve', rarity: 'common',
-    slowBurn: { early: -0.1, earlyRounds: 2, perRound: 0.05, max: 0.2 },
+    slowBurn: { early: -0.03, earlyRounds: 2, perRound: 0.02, max: 0.06 },
   },
   loyal: {
     name: 'Loyal',
-    description: 'Would follow your main character anywhere: +15% P.Atk, M.Atk, Defense and Resist while they fight in the same battle and are still standing.',
+    description: 'Would follow your main character anywhere: +5% P.Atk, M.Atk, Defense and Resist while they fight in the same battle and are still standing.',
     kind: 'good', group: 'nerve', rarity: 'rare',
     clashes: ['loner'],
-    withLeader: { pAtk: 0.15, mAtk: 0.15, defense: 0.15, resist: 0.15 },
+    withLeader: { pAtk: 0.05, mAtk: 0.05, defense: 0.05, resist: 0.05 },
   },
   loner: {
     name: 'Loner',
-    description: 'Fights best on their own: +15% P.Atk, M.Atk and Defense while no ally is within 2 tiles. Their relationship rises half as fast.',
+    description: 'Fights best on their own: +5% P.Atk, M.Atk and Defense while no ally is within 2 tiles. Their relationship rises half as fast.',
     kind: 'mixed', group: 'nerve', rarity: 'uncommon',
     clashes: ['protective', 'former_guard', 'life_of_the_party', 'friendly'],
-    alone: { range: 2, statPct: { pAtk: 0.15, mAtk: 0.15, defense: 0.15 } },
+    alone: { range: 2, statPct: { pAtk: 0.05, mAtk: 0.05, defense: 0.05 } },
     relationshipGain: 0.5,
   },
 
   // ---- Experience ----
   quick_learner: {
     name: 'Quick Learner',
-    description: 'Picks things up fast: gains 25% more XP.',
+    description: 'Picks things up fast: gains 10% more XP.',
     kind: 'good', group: 'experience', rarity: 'uncommon',
     clashes: ['veteran'],
-    xp: 1.25,
+    xp: 1.1,
   },
   veteran: {
     name: 'Veteran',
-    description: "Has seen it all before: +10% Defense and Resist in battle, and battle rounds cost them half the Morale. Set in their ways, they gain 25% less XP.",
+    description: 'Has seen it all before: +3% Defense and Resist in battle, and battle rounds cost them a third less Morale. Set in their ways, they gain 10% less XP.',
     kind: 'mixed', group: 'experience', rarity: 'uncommon', minLevel: 8,
-    statPct: { defense: 0.1, resist: 0.1 },
-    roundMorale: 0.5,
-    xp: 0.75,
+    statPct: { defense: 0.03, resist: 0.03 },
+    roundMorale: 0.67,
+    xp: 0.9,
   },
 
   // ---- Foes ----
   devout: {
     name: 'Devout',
-    description: 'Faith steadies their hand: +20% damage against Evil enemies (undead and demons), and +5 Morale when the party donates at a church.',
+    description: 'Faith steadies their hand: +5% damage against Evil enemies (undead and demons), and +5 Morale when the party donates at a church.',
     kind: 'good', group: 'foes', rarity: 'uncommon',
     clashes: ['superstitious'],
-    vsTag: { tag: 'evil', pct: 0.2 },
+    vsTag: { tag: 'evil', pct: 0.05 },
     churchMorale: 5,
   },
   superstitious: {
     name: 'Superstitious',
-    description: "Spooked by the dead: -15% damage against Evil enemies (undead and demons), but a church blessing gives them twice the bonus.",
+    description: 'Spooked by the dead: -5% damage against Evil enemies (undead and demons), but a church blessing gives them half again the bonus.',
     kind: 'mixed', group: 'foes', rarity: 'common',
-    vsTag: { tag: 'evil', pct: -0.15 },
-    blessing: 2,
+    vsTag: { tag: 'evil', pct: -0.05 },
+    blessing: 1.5,
   },
   northerner: {
     name: 'Northerner',
-    description: "Grew up in the snow: can't be Chilled (so never Frozen), but Burn and Explosion deal 50% more damage to them.",
+    description: 'Grew up in the snow: they resist Chilled 10% more often, but Burn and Explosion deal 5% more damage to them.',
     kind: 'mixed', group: 'foes', rarity: 'uncommon',
-    immune: ['chilled', 'frozen'],
-    statusDamage: { statuses: ['burn', 'explosion'], mult: 1.5 },
+    resistMore: { statuses: ['chilled'], mult: 1.1 },
+    statusDamage: { statuses: ['burn', 'explosion'], mult: 1.05 },
   },
   vengeful: {
     name: 'Vengeful',
-    description: 'Raiders took their family: +20% damage against human foes (bandits, soldiers, rival adventurers).',
+    description: 'Raiders took their family: +5% damage against human foes (bandits, soldiers, rival adventurers).',
     kind: 'good', group: 'foes', rarity: 'uncommon',
-    vsCategory: { category: 'human', pct: 0.2 },
+    vsCategory: { category: 'human', pct: 0.05 },
   },
 
   // ---- Tanks ----
   hulking: {
     name: 'Hulking',
-    description: 'Built like a barn door: +20% Health in battle, but -4 Movement (one grass tile less).',
+    description: 'Built like a barn door: +6% Health in battle, but -1 Movement.',
     kind: 'mixed', group: 'tank', rarity: 'common',
     clashes: ['nimble'],
-    statPct: { health: 0.2 },
-    statFlat: { movement: -4 },
+    statPct: { health: 0.06 },
+    statFlat: { movement: -1 },
   },
   former_guard: {
     name: 'Former Guard',
-    description: 'Years on a city wall taught them to hold a line: +15% Defense and Resist while an ally stands next to them.',
+    description: 'Years on a city wall taught them to hold a line: +5% Defense and Resist while an ally stands next to them.',
     kind: 'good', group: 'tank', rarity: 'uncommon',
-    withAlly: { defense: 0.15, resist: 0.15 },
+    withAlly: { defense: 0.05, resist: 0.05 },
   },
   protective: {
     name: 'Protective',
-    description: 'Puts themselves in harm\'s way: allies on the tiles next to them take 10% less damage, and they take 10% more.',
+    description: "Puts themselves in harm's way: allies on the tiles next to them take 5% less damage, and they take 5% more.",
     kind: 'mixed', group: 'tank', rarity: 'uncommon',
-    guardAllies: -0.1,
-    guardSelf: 0.1,
+    guardAllies: -0.05,
+    guardSelf: 0.05,
   },
 
   // ---- Physical Damage ----
   tavern_brawler: {
     name: 'Tavern Brawler',
-    description: 'Learned to fight in taverns, not schools: +15% P.Atk in battle, but -15% M.Atk.',
+    description: 'Learned to fight in taverns, not schools: +5% P.Atk in battle, but -5% M.Atk.',
     kind: 'mixed', group: 'physical', rarity: 'common',
     clashes: ['bookworm'],
-    statPct: { pAtk: 0.15, mAtk: -0.15 },
+    statPct: { pAtk: 0.05, mAtk: -0.05 },
   },
   duelist: {
     name: 'Duelist',
-    description: 'Trained for single combat: +15% damage against the enemy they are engaged with.',
+    description: 'Trained for single combat: +5% damage against the enemy they are engaged with.',
     kind: 'good', group: 'physical', rarity: 'uncommon',
-    vsEngaged: 0.15,
+    vsEngaged: 0.05,
   },
 
   // ---- Mages and Healers ----
   bookworm: {
     name: 'Bookworm',
-    description: 'Always had their nose in a book: +15% M.Atk in battle, but -15% P.Atk.',
+    description: 'Always had their nose in a book: +5% M.Atk in battle, but -5% P.Atk.',
     kind: 'mixed', group: 'mage', rarity: 'common',
-    statPct: { mAtk: 0.15, pAtk: -0.15 },
+    statPct: { mAtk: 0.05, pAtk: -0.05 },
   },
   hedge_witch: {
     name: 'Hedge Witch',
-    description: 'Learned village curses from an old woman in the woods: enemies resist the statuses they put on them a quarter less often.',
+    description: 'Learned village curses from an old woman in the woods: enemies resist the statuses they put on them 10% less often.',
     kind: 'good', group: 'mage', rarity: 'uncommon',
-    curse: 0.75,
+    curse: 0.9,
   },
   temple_raised: {
     name: 'Temple-Raised',
-    description: 'Grew up tending the sick at a temple: their heals restore 20% more HP.',
+    description: 'Grew up tending the sick at a temple: their heals restore 5% more HP.',
     kind: 'good', group: 'mage', rarity: 'uncommon',
-    healing: 1.2,
+    healing: 1.05,
   },
 
   // ---- Assassins and Archers ----
   nimble: {
     name: 'Nimble',
-    description: 'Quick on their feet but slight: +4 Movement in battle (one grass tile more), but -15% Health.',
+    description: 'Quick on their feet but slight: +1 Movement in battle, but -5% Health.',
     kind: 'mixed', group: 'assassin', rarity: 'common',
-    statPct: { health: -0.15 },
-    statFlat: { movement: 4 },
+    statPct: { health: -0.05 },
+    statFlat: { movement: 1 },
   },
   cutthroat: {
     name: 'Cutthroat',
-    description: 'Grew up in the slums, where you pick off the straggler: +20% damage against enemies with none of their allies within 2 tiles.',
+    description: 'Grew up in the slums, where you pick off the straggler: +5% damage against enemies with none of their allies within 2 tiles.',
     kind: 'good', group: 'assassin', rarity: 'uncommon',
-    vsIsolated: { range: 2, pct: 0.2 },
+    vsIsolated: { range: 2, pct: 0.05 },
   },
   hunters_child: {
     name: "Hunter's Child",
-    description: 'Grew up tracking game: +20% damage against wild animals, and Shortbow and Longbow shots reach 1 tile further.',
+    description: 'Grew up tracking game: +5% damage against wild animals, and +1 Vision in battle.',
     kind: 'good', group: 'assassin', rarity: 'uncommon',
-    vsCategory: { category: 'wildlife', pct: 0.2 },
-    bowRange: 1,
+    vsCategory: { category: 'wildlife', pct: 0.05 },
+    statFlat: { vision: 1 },
   },
 
   // ======== Non-Battle ========

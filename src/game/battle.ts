@@ -303,11 +303,11 @@ export function makeUnit(character: Character, team: Team, pos: Point, blessing 
   }
   stats.movement = Math.max(1, stats.movement);
   stats.health = Math.max(1, stats.health);
-  // Party members fight with every stat lowered by injuries, low Morale (not if they're Brave) and (slaves) low
-  // Obedience, and raised by a church blessing (twice over for the Superstitious; not penetration: that's the
-  // weapon's, not the fighter's).
+  // Party members fight with every stat lowered by injuries, low Morale (less if they're Brave) and (slaves) low
+  // Obedience, and raised by a church blessing (more for the Superstitious; not penetration: that's the weapon's, not
+  // the fighter's).
   const penalty = character.enemyType ? 0 : combatPenalty(character);
-  const brave = traitValueOf(character, 'ignoresMorale');
+  const brave = traitValueOf(character, 'moralePenalty');
   if (brave && !character.enemyType && moralePenalty(character) > 0) shown.push(brave.id);
   const blessed = blessing * traitMult(character, 'blessing');
   if (blessing && blessed !== blessing) shown.push(...traitsOf(character).filter((t) => TRAITS[t].blessing));
@@ -720,14 +720,6 @@ export class Battle {
     if (guard) this.reveal(guard.unit, guard.id, events);
   }
 
-  /** Extra range for `u`'s bow shots (Hunter's Child): Shortbow and Longbow attacks that shoot at the weapon's range. */
-  private bowBonus(u: Unit, s: SkillDef): number {
-    const b = traitValueOf(u.character, 'bowRange');
-    if (!b || weaponOf(u.character)?.class !== 'Bow') return 0;
-    const sk = this.skillFor(u, s);
-    return sk.weaponRange !== undefined && hasTag(sk, 'projectile') ? b.value : 0;
-  }
-
   /** Current stat including status effects. */
   stat(u: Unit, stat: StatKey): number {
     let value = u.stats[stat];
@@ -919,7 +911,7 @@ export class Battle {
 
   /** Effective range: 'movement' skills scale with Movement, 'weapon' skills use the weapon's range. */
   skillRange(u: Unit, s: SkillDef): number {
-    return rangeFor(this.skillFor(u, s), this.reachContext(u)) + this.bowBonus(u, s);
+    return rangeFor(this.skillFor(u, s), this.reachContext(u));
   }
 
   skillMinRange(u: Unit, s: SkillDef): number {
@@ -3325,27 +3317,28 @@ export class Battle {
       for (let i = 0; i < stacks; i++) events.push(...this.applyStatus(source, t, id, turns, 1));
       return events;
     }
-    // Northerner: can't be Chilled (or Frozen).
-    const immune = traitsOf(t.character).find((x) => TRAITS[x].immune?.includes(id));
-    if (immune) {
-      const events: BattleEvent[] = [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: 100, immune: true }];
-      this.reveal(t, immune, events);
-      return events;
-    }
     // Tough It Out: no debuffs from others while it lasts.
     if (def.debuff && !unresisted && (t.statuses.some((s) => STATUSES[s.id]?.debuffImmune) || this.passiveFlag(t, 'debuffImmune'))) {
       return [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: 100, immune: true }];
     }
     if (def.debuff && !unresisted && !def.unresisted) {
-      const base = resistChance(this.stat(t, 'resist'), this.rules.defenseScale);
-      // Hedge Witch: their curses are harder to shake off.
+      const plain = resistChance(this.stat(t, 'resist'), this.rules.defenseScale);
+      // Hedge Witch: their curses are harder to shake off. Northerner: the cold is easier to.
       const witch = source.team !== t.team ? traitValueOf(source.character, 'curse') : null;
-      const chance = base * (witch?.value ?? 1);
-      if (base > 0) {
+      const tough = traitsOf(t.character).find((x) => TRAITS[x].resistMore?.statuses.includes(id));
+      const w = witch?.value ?? 1;
+      const n = tough ? TRAITS[tough].resistMore!.mult : 1;
+      const chance = Math.min(1, plain * w * n);
+      if (plain > 0) {
         const roll = this.rng();
-        if (roll < chance) return [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: Math.round(chance * 100) }];
+        if (roll < chance) {
+          const events: BattleEvent[] = [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: Math.round(chance * 100) }];
+          // Resisted only thanks to the trait: it shows.
+          if (tough && roll >= Math.min(1, plain * w)) this.reveal(t, tough, events);
+          return events;
+        }
         // It would have been resisted but for the trait: it lands, and the trait shows.
-        if (witch && roll < base) {
+        if (witch && roll < Math.min(1, plain * n)) {
           const events = this.applyStatus(source, t, id, turns, stacks, true);
           this.reveal(source, witch.id, events);
           return events;

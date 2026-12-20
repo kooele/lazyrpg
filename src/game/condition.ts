@@ -28,11 +28,11 @@ export const moralePenalty = (c: Character) => perStep(moraleOf(c), GUILD.combat
 export const obediencePenalty = (c: Character) => (c.contract?.type === 'slave' ? perStep(c.contract.obedience, GUILD.combat.obedienceStep) : 0);
 
 /**
- * Total share of every battle stat a party member loses: injury, Morale (not for the Brave) and Obedience, multiplied
+ * Total share of every battle stat a party member loses: injury, Morale (half for the Brave) and Obedience, multiplied
  * together. For what the party sees, pass asKnown(c).
  */
 export function combatPenalty(c: Character): number {
-  const morale = traitValueOf(c, 'ignoresMorale') ? 0 : moralePenalty(c);
+  const morale = moralePenalty(c) * traitMult(c, 'moralePenalty');
   return 1 - (1 - injuryPenalty(c)) * (1 - morale) * (1 - obediencePenalty(c));
 }
 

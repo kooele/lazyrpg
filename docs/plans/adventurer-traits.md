@@ -27,7 +27,9 @@ from it. They come in two categories: **battle** traits change how an adventurer
 traits everything else. There are 23 of each, and a rolled adventurer's first two traits are one of each (see
 Rolling Traits). Some battle traits suit a build (tanks, physical damage, mages and healers, assassins and archers).
 No trait repeats what a passive skill does (starting Stealthed, a bonus or a heal after a kill, mana regeneration,
-less injury): those stay the skills' own.
+less injury): those stay the skills' own. Battle traits are **minor**: at most a third of a passive's strength.
+Passives give about +20-25% (Pack Tactics, Mana Burn, Stony Hide) or 4 Movement (Scout), so a battle trait gives
+about ±5% to a stat or to damage, 1 Movement or Vision, or moves a chance to resist by a tenth of itself.
 
 ### Battle Traits
 
@@ -35,59 +37,59 @@ less injury): those stay the skills' own.
 
 | Trait | Type | Rarity | Effect |
 |---|---|---|---|
-| Brave | + | Rare | Fear doesn't touch them: low Morale doesn't lower their battle stats (injuries and Obedience still do). |
-| Cowardly | ± | Common | Below half their HP they start looking for a way out: -25% P.Atk and M.Atk, but +4 Movement. |
-| Hot-Headed | ± | Common | Charges in without a second thought: +15% P.Atk and M.Atk in battle, but -15% Defense and Resist. |
-| Slow to Anger | ± | Common | Takes a while to get going: -10% P.Atk and M.Atk in a battle's first 2 rounds, then +5% a round as their blood rises, up to +20% from round 6. |
-| Loyal | + | Rare | Would follow your main character anywhere: +15% P.Atk, M.Atk, Defense and Resist while they fight in the same battle and are still standing. |
-| Loner | ± | Uncommon | Fights best on their own: +15% P.Atk, M.Atk and Defense while no ally is within 2 tiles. Their relationship rises half as fast. |
+| Brave | + | Rare | Fear barely touches them: low Morale lowers their battle stats half as much. |
+| Cowardly | ± | Common | Below half their HP they start looking for a way out: -5% P.Atk and M.Atk, but +1 Movement. |
+| Hot-Headed | ± | Common | Charges in without a second thought: +5% P.Atk and M.Atk in battle, but -5% Defense and Resist. |
+| Slow to Anger | ± | Common | Takes a while to get going: -3% P.Atk and M.Atk in a battle's first 2 rounds, then +2% a round as their blood rises, up to +6% from round 5. |
+| Loyal | + | Rare | Would follow your main character anywhere: +5% P.Atk, M.Atk, Defense and Resist while they fight in the same battle and are still standing. |
+| Loner | ± | Uncommon | Fights best on their own: +5% P.Atk, M.Atk and Defense while no ally is within 2 tiles. Their relationship rises half as fast. |
 
 #### Experience
 
 | Trait | Type | Rarity | Effect |
 |---|---|---|---|
-| Quick Learner | + | Uncommon | Picks things up fast: gains 25% more XP. |
-| Veteran | ± | Uncommon | Has seen it all before: +10% Defense and Resist in battle, and battle rounds cost them half the Morale. Set in their ways, they gain 25% less XP. |
+| Quick Learner | + | Uncommon | Picks things up fast: gains 10% more XP. |
+| Veteran | ± | Uncommon | Has seen it all before: +3% Defense and Resist in battle, and battle rounds cost them a third less Morale. Set in their ways, they gain 10% less XP. |
 
 #### Foes
 
 | Trait | Type | Rarity | Effect |
 |---|---|---|---|
-| Devout | + | Uncommon | Faith steadies their hand: +20% damage against Evil enemies (undead and demons), and +5 Morale when the party donates at a church. |
-| Superstitious | ± | Common | Spooked by the dead: -15% damage against Evil enemies (undead and demons), but a church blessing gives them twice the bonus. |
-| Northerner | ± | Uncommon | Grew up in the snow: can't be Chilled (so never Frozen), but Burn and Explosion deal 50% more damage to them. |
-| Vengeful | + | Uncommon | Raiders took their family: +20% damage against human foes (bandits, soldiers, rival adventurers). |
+| Devout | + | Uncommon | Faith steadies their hand: +5% damage against Evil enemies (undead and demons), and +5 Morale when the party donates at a church. |
+| Superstitious | ± | Common | Spooked by the dead: -5% damage against Evil enemies (undead and demons), but a church blessing gives them half again the bonus. |
+| Northerner | ± | Uncommon | Grew up in the snow: they resist Chilled 10% more often, but Burn and Explosion deal 5% more damage to them. |
+| Vengeful | + | Uncommon | Raiders took their family: +5% damage against human foes (bandits, soldiers, rival adventurers). |
 
 #### Tanks
 
 | Trait | Type | Rarity | Effect |
 |---|---|---|---|
-| Hulking | ± | Common | Built like a barn door: +20% Health in battle, but -4 Movement (one grass tile less). |
-| Former Guard | + | Uncommon | Years on a city wall taught them to hold a line: +15% Defense and Resist while an ally stands next to them. |
-| Protective | ± | Uncommon | Puts themselves in harm's way: allies on the tiles next to them take 10% less damage, and they take 10% more. |
+| Hulking | ± | Common | Built like a barn door: +6% Health in battle, but -1 Movement. |
+| Former Guard | + | Uncommon | Years on a city wall taught them to hold a line: +5% Defense and Resist while an ally stands next to them. |
+| Protective | ± | Uncommon | Puts themselves in harm's way: allies on the tiles next to them take 5% less damage, and they take 5% more. |
 
 #### Physical Damage
 
 | Trait | Type | Rarity | Effect |
 |---|---|---|---|
-| Tavern Brawler | ± | Common | Learned to fight in taverns, not schools: +15% P.Atk in battle, but -15% M.Atk. |
-| Duelist | + | Uncommon | Trained for single combat: +15% damage against the enemy they are engaged with. |
+| Tavern Brawler | ± | Common | Learned to fight in taverns, not schools: +5% P.Atk in battle, but -5% M.Atk. |
+| Duelist | + | Uncommon | Trained for single combat: +5% damage against the enemy they are engaged with. |
 
 #### Mages and Healers
 
 | Trait | Type | Rarity | Effect |
 |---|---|---|---|
-| Bookworm | ± | Common | Always had their nose in a book: +15% M.Atk in battle, but -15% P.Atk. |
-| Hedge Witch | + | Uncommon | Learned village curses from an old woman in the woods: enemies resist the statuses they put on them a quarter less often. |
-| Temple-Raised | + | Uncommon | Grew up tending the sick at a temple: their heals restore 20% more HP. |
+| Bookworm | ± | Common | Always had their nose in a book: +5% M.Atk in battle, but -5% P.Atk. |
+| Hedge Witch | + | Uncommon | Learned village curses from an old woman in the woods: enemies resist the statuses they put on them 10% less often. |
+| Temple-Raised | + | Uncommon | Grew up tending the sick at a temple: their heals restore 5% more HP. |
 
 #### Assassins and Archers
 
 | Trait | Type | Rarity | Effect |
 |---|---|---|---|
-| Nimble | ± | Common | Quick on their feet but slight: +4 Movement in battle (one grass tile more), but -15% Health. |
-| Cutthroat | + | Uncommon | Grew up in the slums, where you pick off the straggler: +20% damage against enemies with none of their allies within 2 tiles. |
-| Hunter's Child | + | Uncommon | Grew up tracking game: +20% damage against wild animals, and Shortbow and Longbow shots reach 1 tile further. |
+| Nimble | ± | Common | Quick on their feet but slight: +1 Movement in battle, but -5% Health. |
+| Cutthroat | + | Uncommon | Grew up in the slums, where you pick off the straggler: +5% damage against enemies with none of their allies within 2 tiles. |
+| Hunter's Child | + | Uncommon | Grew up tracking game: +5% damage against wild animals, and +1 Vision in battle. |
 
 ### Non-Battle Traits
 
@@ -240,3 +242,6 @@ How two adventurers with the same build can play differently:
   repeats a passive skill. Gone: Stealthy (Scout, Ambush, Lurk), Relentless (Soul Reaper), Ruthless (Execute), Deep
   Well (Mana Core), Last Stand (Iron Will), and the bare stat perks Stalwart, Brawny, Bookish, Mender and Eagle-Eyed.
   Every trait's tooltip starts with who they are, then what it does.
+- **Minor battle effects** (the pass after that): battle traits do at most a third of what a passive does, about ±5%
+  (Hulking +6% Health and -1 Movement, Brave halves the Morale penalty, Northerner resists Chilled 10% more often
+  instead of being immune). Quick Learner and Veteran's XP changes are 10%.
