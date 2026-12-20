@@ -33,8 +33,10 @@ export interface StrengthConfig {
   typicalScores: [number, number][];
   /** The skulls of the typical quest of a level: [level, skulls] points, rising (linear between and past the ends). */
   typicalSkulls: [number, number][];
-  /** Each reference build's skill factor (how much stronger than its stats it fights): [level, factor] points. */
+  /** Each reference build's skill factor (how much stronger than its stats it fights) one on one: [level, factor] points. */
   skillFactors: Record<string, [number, number][]>;
+  /** What the skill factors are multiplied by in the model, from the expected party's group battles: [level, x] points. */
+  skillGroupCorrection: [number, number][];
 }
 
 export type InnTier = 'standard' | 'highEnd' | 'luxury';
@@ -212,10 +214,11 @@ export interface GuildConfig {
       /** XP for a fight: this share of the XP pool a quest against the same group would give. */
       xpShare: number;
       /**
-       * Getting away from a group that wants a fight succeeds getawayChance of the time; failing, the party is ambushed
-       * (the foes deploy right next to it and act first).
+       * Getting away from a group that wants a fight succeeds getawayChance of the time; failing, the party is ambushed:
+       * the group's fastest ambushShare deploys right next to it, the rest from their edge, and the foes act first.
        */
       getawayChance: number;
+      ambushShare: number;
     };
   };
   lodging: {
@@ -709,6 +712,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         typicalScores: points(t.typicalScores, 'strength.typicalScores', false),
         typicalSkulls: points(t.typicalSkulls, 'strength.typicalSkulls', true),
         skillFactors: Object.fromEntries(Object.entries(obj(t.skillFactors, 'strength.skillFactors')).map(([b, v]) => [b, points(v, `strength.skillFactors.${b}`, false)])),
+        skillGroupCorrection: points(t.skillGroupCorrection ?? [[1, 1]], 'strength.skillGroupCorrection', false),
       };
     })(),
     food: parseFood(d.food),
@@ -726,7 +730,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           const p = (k: string, hi = 1) => num(e[k], `travel.encounters.${k}`, 0, hi);
           return {
             roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10),
-            getawayChance: p('getawayChance'),
+            getawayChance: p('getawayChance'), ambushShare: p('ambushShare'),
           };
         })(),
       };

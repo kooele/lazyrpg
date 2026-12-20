@@ -3670,6 +3670,25 @@ export function ambushTiles(map: BattleMap, spots: readonly Point[], count: numb
 }
 
 /**
+ * Where a group that caught the party deploys (an ambush): its fastest `share` (rounded up, at least one) on the tiles
+ * right next to the party (ambushTiles), the rest along their own edge as usual. Spots in `foes` order; a foe with no
+ * room left gets none.
+ */
+export function ambushSpots(map: BattleMap, party: readonly Point[], foes: readonly Character[], share: number, rng: Rng): (Point | undefined)[] {
+  const speed = foes.map((c) => deriveStats(c).movement);
+  const order = foes.map((_, i) => i).sort((a, b) => speed[b] - speed[a] || a - b);
+  const near = foes.length ? Math.max(1, Math.min(foes.length, Math.ceil(foes.length * share))) : 0;
+  const close = ambushTiles(map, party, near, rng);
+  const taken = new Set([...party, ...close].map((p) => key(p.x, p.y)));
+  const far = deploymentTiles(map, 'enemy', foes.length + close.length).filter((p) => !taken.has(key(p.x, p.y)));
+  const out: (Point | undefined)[] = foes.map(() => undefined);
+  order.forEach((i, k) => {
+    out[i] = k < near ? close[k] : far[k - near];
+  });
+  return out;
+}
+
+/**
  * Deployment spots along a team's side of the map (see teamSide), or along `side`. The usual three lines of tiles at
  * the edge; big encounters spill further in (up to the middle). Spots spread out from the middle of the edge.
  */

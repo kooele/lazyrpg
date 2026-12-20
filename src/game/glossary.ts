@@ -158,7 +158,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Out on the regional map, the party may run into a group of enemies: each hour travelled, ${pct1(EN.roadChancePerHour)} on a road and ${pct1(EN.pathChancePerHour)} on a path into the wild (never at sea). It's one of the groups found at the nearest quest site.\n\n`
     + `A group that sizes the party up as too strong for it slips away unseen ${pct(EN.evadeChance)} of the time. Otherwise you choose:\n`
     + `• Fight: a battle where you stand (${BATTLE_HOURS} hours). A win brings loot, prisoners and XP, but no gold or renown. Retreat to break away, with no loot.\n`
-    + `• Pass By: travel on. A group that came looking for a fight has to be shaken off first: Try to Get Away succeeds ${pct(EN.getawayChance)} of the time. Fail and they ambush you: the battle starts with them right next to the party, and they take the first turn.\n\n`
+    + `• Pass By: travel on. A group that came looking for a fight has to be shaken off first: Try to Get Away succeeds ${pct(EN.getawayChance)} of the time. Fail and they ambush you: the fastest ${EN.ambushShare === 0.5 ? 'half' : pct(EN.ambushShare)} of them start right next to the party, the rest come on from their side, and they take the first turn.\n\n`
     + `The encounter says whether they came looking for a fight, and how dangerous they are in skulls. Your quest carries on either way.`);
   add('Quests', 'Supplies',
     `Each member travelling eats one supply for every night camped on the road. Buy them before setting out (Buy Supplies at the city gate, or the Market on the regional map) for ${T.supplyPrice} gold each; the departure shows how many the trip needs.\n\n`

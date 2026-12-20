@@ -6,7 +6,7 @@ import { GUILD } from '../src/data/guild';
 import { ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
 import { CITY_NODE, edgeBetween, edgeHours, regionNode } from '../src/data/region';
 import type { GameState } from '../src/data/types';
-import { Battle, ambushTiles, deploymentTiles, makeEnemy, makeUnit } from '../src/game/battle';
+import { Battle, ambushSpots, ambushTiles, deploymentTiles, makeEnemy, makeUnit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveEncounter } from '../src/game/city';
 import { checkEncounters, encounterSite, getawayChance, passEncounter, tryGetaway, wantsFight } from '../src/game/encounters';
@@ -168,6 +168,25 @@ describe('encounters on the regional map', () => {
       const placed = new Set(many.map((p) => key(p.x, p.y)));
       expect(placed.size).toBe(many.length);
       for (const k of ring1) expect(placed.has(k)).toBe(true);
+    }
+  });
+
+  it('only the fastest share of an ambushing group starts next to the party; the rest come on from their edge', () => {
+    const next = (a: Point, b: Point) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    const besides = (p: Point, party: Point[]) => Math.min(...party.map((m) => next(m, p))) === 1;
+    expect(E.ambushShare).toBe(0.5);
+    for (let seed = 1; seed <= 10; seed++) {
+      const map = generateMap(makeRng(seed));
+      const party = deploymentTiles(map, 'player', 3);
+      // Zombies first in the list: the wolves are faster, so they're the ones that caught the party.
+      const foes = [...Array(3)].map(() => makeEnemy('zombie', 1, makeRng(seed))).concat([...Array(3)].map(() => makeEnemy('grey_wolf', 1, makeRng(seed))));
+      const spots = ambushSpots(map, party, foes, E.ambushShare, makeRng(seed + 50));
+      expect(spots.every((p) => p)).toBe(true);
+      expect(new Set(spots.map((p) => key(p!.x, p!.y))).size).toBe(6);
+      spots.forEach((p, i) => expect(besides(p!, party), `${foes[i].enemyType} ${i}`).toBe(foes[i].enemyType === 'grey_wolf'));
+      // However small the share, at least one foe is on top of the party; all of them at a share of 1.
+      expect(ambushSpots(map, party, foes, 0, makeRng(seed)).filter((p) => besides(p!, party))).toHaveLength(1);
+      expect(ambushSpots(map, party, foes, 1, makeRng(seed)).every((p) => besides(p!, party))).toBe(true);
     }
   });
 

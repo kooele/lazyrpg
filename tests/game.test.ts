@@ -1100,6 +1100,8 @@ describe('enemies', () => {
     const foes = generateMix({ bandit_chief: 1, bandit: 3, poacher: 2 }, makeRng(1));
     expect(foes.map((c) => c.enemyType)).toEqual(['bandit_chief', 'bandit', 'bandit', 'bandit', 'poacher', 'poacher']);
     expect(foes.every((c) => c.level === ENEMIES[c.enemyType!].level)).toBe(true);
+    // No crowd of more than 20.
+    expect(ENCOUNTER.maxEnemies).toBe(20);
     expect(generateMix({ giant_rat: 30 }, makeRng(1))).toHaveLength(ENCOUNTER.maxEnemies);
     expect(generateMix({ goblin: 6 }, makeRng(1), 4)).toHaveLength(4);
     // Every group fits the cap, and every type of a group is a type.

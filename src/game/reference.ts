@@ -1,9 +1,10 @@
 // Reference Adventurer builds: the archetypes the strength model measures quests against (src/game/power.ts) and the
-// balance simulations field (tools/balance). Skills are listed in the order they are learned; only ones the level has
-// unlocked count. The AI can't place zones (Firestorm, Blizzard) or use teleports and cones well, so builds lean on
+// balance simulations field (tools/balance). Skills are listed in the order a player would pick them, ranks included
+// (a skill listed again is its next rank); only ones the level has unlocked count, and Body gets the points left. The AI can't place zones (Firestorm, Blizzard) or use teleports and cones well, so builds lean on
 // skills it plays properly.
 import { PASSIVE_SKILLS, SKILLS, maxBodyRank, passiveSlotsForLevel, skillPointsForLevel } from '../data/content';
 import type { BodyInvestment, Character, QualityId, StatKey, Talent, Talents } from '../data/types';
+import { rankOf, setRank, unmetNeeds } from './character';
 import { gear } from './gear';
 import { talentStats } from './talent';
 
@@ -11,6 +12,7 @@ export interface Build {
   id: string;
   weapon: string;
   armor: string;
+  /** Skill picks in order: a skill's first appearance learns it, each later one raises its rank (up to its max). */
   skills: string[];
   /** Passives, in the order their slots are filled (one slot at each of passives.levels). */
   passives: string[];
@@ -30,37 +32,42 @@ const MAGICAL: Talents = { mAtk: 'A', mana: 'A', health: 'B', resist: 'B', defen
 export const BUILDS: Record<string, Build> = {
   guardian: {
     id: 'guardian', weapon: 'sword_shield', armor: 'plate',
-    skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'execute', 'power_strike', 'blitz', 'kick'],
+    skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'double_strike', 'execute', 'power_strike', 'charge', 'blitz',
+      'double_strike', 'charge', 'tough_it_out', 'execute', 'kick', 'kick', 'kick'],
     passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will'],
     body: ['health', 'defense', 'pAtk'], talents: FRONT,
   },
   caster: {
     id: 'caster', weapon: 'staff', armor: 'leather',
-    skills: ['ignite', 'freeze', 'fireball', 'iceblast', 'arcane_bolt', 'sonic_boom', 'lightning_strike', 'arcane_pulse', 'explosion_spell', 'draft'],
+    skills: ['ignite', 'freeze', 'fireball', 'iceblast', 'arcane_bolt', 'ignite', 'sonic_boom', 'arcane_bolt', 'lightning_strike', 'freeze',
+      'arcane_pulse', 'explosion_spell', 'ignite', 'arcane_bolt', 'freeze', 'draft'],
     passives: ['mana_core', 'soul_reaper', 'mana_burn'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   archer: {
     id: 'archer', weapon: 'longbow', armor: 'leather',
-    skills: ['double_strike', 'execute', 'pocket_sand', 'power_strike', 'in_the_zone', 'hit_and_run'],
+    skills: ['double_strike', 'execute', 'double_strike', 'pocket_sand', 'power_strike', 'double_strike', 'in_the_zone', 'execute', 'hit_and_run'],
     passives: ['scout', 'serial', 'soul_reaper'],
     body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
   cleric: {
     id: 'cleric', weapon: 'crystal', armor: 'leather',
-    skills: ['heal', 'cleanse', 'protection', 'barrier', 'smite', 'emergency_heal', 'arcane_bolt', 'ignite'],
+    skills: ['heal', 'cleanse', 'protection', 'heal', 'barrier', 'smite', 'emergency_heal', 'arcane_bolt', 'heal', 'arcane_bolt', 'ignite',
+      'arcane_bolt', 'ignite', 'ignite'],
     passives: ['mana_core', 'iron_will', 'bloodlust'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   warrior: {
     id: 'warrior', weapon: 'sword_shield', armor: 'leather', talents: FRONT,
-    skills: ['kick', 'double_strike', 'engage', 'charge', 'tough_it_out', 'execute', 'power_strike'],
+    skills: ['kick', 'double_strike', 'engage', 'charge', 'double_strike', 'tough_it_out', 'execute', 'power_strike', 'charge',
+      'double_strike', 'charge', 'kick', 'tough_it_out', 'execute', 'kick'],
     passives: ['fighting_spirit', 'bloodlust', 'iron_will'],
     body: ['health', 'pAtk', 'defense'],
   },
   bruiser: {
     id: 'bruiser', weapon: 'greatsword', armor: 'mail',
-    skills: ['double_strike', 'kick', 'charge', 'execute', 'sucker_punch', 'power_strike', 'in_the_zone', 'brutalize'],
+    skills: ['double_strike', 'kick', 'charge', 'double_strike', 'execute', 'sucker_punch', 'power_strike', 'charge', 'in_the_zone',
+      'brutalize', 'double_strike', 'charge', 'execute', 'kick', 'kick'],
     passives: ['bloodlust', 'fighting_spirit', 'soul_reaper'],
     body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
   },
@@ -88,12 +95,19 @@ export function buildCharacter(buildId: string, level: number, talent: Talent | 
   for (const id of b.passives) if (!PASSIVE_SKILLS.includes(id)) throw new Error(`Build ${buildId}: ${id} is not a passive`);
   const passiveIds = b.passives.slice(0, passiveSlotsForLevel(level));
   points -= passiveIds.length;
-  const skillIds: string[] = [];
+  // Skills and their ranks, in the build's order: a skill not unlocked yet (or whose prerequisites aren't met) is
+  // skipped, and so are its ranks.
+  const c: Pick<Character, 'skillIds' | 'skillRanks'> = { skillIds: [] };
   for (const id of b.skills) {
     if (points <= 0) break;
     if (!SKILLS[id]) throw new Error(`Build ${buildId}: unknown skill ${id}`);
     if (SKILLS[id].level > level) continue;
-    skillIds.push(id);
+    const rank = rankOf(c, id);
+    if (!rank) {
+      if (Object.keys(unmetNeeds(c, id)).length) continue;
+      c.skillIds.push(id);
+    } else if (rank < SKILLS[id].maxRank) setRank(c as Character, id, rank + 1);
+    else throw new Error(`Build ${buildId}: ${id} is listed past its max rank (${SKILLS[id].maxRank})`);
     points--;
   }
   const body: BodyInvestment = {};
@@ -112,7 +126,8 @@ export function buildCharacter(buildId: string, level: number, talent: Talent | 
     xp: 0,
     weapon: gear(b.weapon, quality),
     armor: gear(b.armor, quality),
-    skillIds,
+    skillIds: c.skillIds,
+    ...(c.skillRanks ? { skillRanks: c.skillRanks } : {}),
     ...(passiveIds.length ? { passiveIds } : {}),
     appearance: { color: '#3d7be0' },
     talents: talent === 'profile' ? { ...b.talents } : flatTalents(talent),

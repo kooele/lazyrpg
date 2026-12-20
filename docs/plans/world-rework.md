@@ -135,6 +135,9 @@ how many quests at those skulls are an elite group's, and where.
 
 ## Open Questions
 
+Settled: 1 (the enemy rework placed every group by habitat). 2 and 3 are still open (paths stay at two thirds of road
+speed meanwhile).
+
 1. **Today's enemies on the new map.** Until the rework, today's enemy types are still posted at any site (the slums
    and sewers aside). Restrict them by habitat now (wolves to the forests, the dead to the graveyards), or wait for the
    rework?

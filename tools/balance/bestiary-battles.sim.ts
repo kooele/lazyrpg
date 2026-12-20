@@ -5,6 +5,7 @@
 //     value of the monster it beats half the time over the value the model gives its even match). Each reference
 //     build at levels 1 to 25, and each human type of the roster. Writes bestiary-battles.json (bestiary.ts reads it).
 //     PLAIN=1 also measures the reference builds without their skills and passives (stats only), for comparison.
+//     BUILDS=guardian,caster measures only those builds (no human types) into out/factors-NAME.json, to run in parallel.
 //   PART=checks ...
 //     Roleplay checks: fights the plan promises (a recruit against two wolves, a knight against a troll, a champion
 //     against a squad of soldiers), with the roster's solved stats. Writes the plan's <!-- bestiary:battles --> table.
@@ -136,7 +137,8 @@ test.skipIf(process.env.PART !== 'factors')('factors', () => {
   const { R } = loadRoster();
   const builds: Record<string, Record<string, number>> = {};
   const plain: Record<string, Record<string, number>> = {};
-  for (const b of POWER.referenceParty) {
+  const only = process.env.BUILDS?.split(',');
+  for (const b of only ?? POWER.referenceParty) {
     builds[b] = {};
     for (const L of LEVELS) builds[b][L] = skillFactor(() => reference(b, L));
     process.stdout.write(`${b.padEnd(9)} ${LEVELS.map((L) => `L${L} ${builds[b][L].toFixed(2)}`).join('  ')}  (${((Date.now() - t0) / 1000).toFixed(0)}s)\n`);
@@ -145,6 +147,11 @@ test.skipIf(process.env.PART !== 'factors')('factors', () => {
       for (const L of LEVELS) plain[b][L] = skillFactor(() => reference(b, L, false));
       process.stdout.write(`${'  no skills'.padEnd(9)} ${LEVELS.map((L) => `L${L} ${plain[b][L].toFixed(2)}`).join('  ')}\n`);
     }
+  }
+  if (only) {
+    mkdirSync('tools/balance/out', { recursive: true });
+    writeFileSync(`tools/balance/out/factors-${process.env.NAME ?? only.join('-')}.json`, JSON.stringify(builds));
+    return;
   }
   const types: Record<string, number> = Object.fromEntries(Object.entries(FACTORS.types).filter(([id]) => !R.types[id]?.adventurer));
   for (const [id, t] of Object.entries(R.types)) {

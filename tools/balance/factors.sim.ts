@@ -22,7 +22,7 @@ import { runAiTurn } from '../../src/game/ai';
 import { Battle, deploymentTiles, makeEnemy, makeUnit } from '../../src/game/battle';
 import { deriveStats, makeRng, type Rng } from '../../src/game/character';
 import { generateMap } from '../../src/game/grid';
-import { POWER, duelLevel, fighterValue, referenceGearOdds, skillFactor, worth, type Fighter } from '../../src/game/power';
+import { POWER, duelLevel, fighterValue, duelSkillFactor, referenceGearOdds, worth, type Fighter } from '../../src/game/power';
 import { buildCharacter } from '../../src/game/reference';
 import { gear } from '../../src/game/gear';
 import { ROUND_CAP } from './sim';
@@ -102,7 +102,7 @@ test.skipIf(process.env.PART !== 'measure')('measure', () => {
     const qs = DUEL_BUILDS.map((b) => {
       const make = () => reference(b, L);
       const st = deriveStats(make());
-      const even = fighterValue({ stats: st, factor: skillFactor(b, L) }, f.stats.defense) / fighterValue(f, st.defense);
+      const even = fighterValue({ stats: st, factor: duelSkillFactor(b, L) }, f.stats.defense) / fighterValue(f, st.defense);
       let lo = Math.log(0.02), hi = Math.log(20);
       for (let i = 0; i < STEPS; i++) {
         const x = (lo + hi) / 2;

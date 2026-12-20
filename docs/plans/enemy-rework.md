@@ -87,8 +87,8 @@ Human types (each its own adventurer, talent C): Thug 1.50, Cultist 1.54, Bandit
 
 - **Skills widen the gap between levels.** With two skill points at level 1 they add up to a tenth; by level 8, a
   fifth to two fifths to every build but the Guardian; by level 25, a fifth to three quarters (the Caster most).
-  These are the reference builds, which learn each skill at rank 1 and put their other points into Body; ranked
-  skills and upgrades would add more.
+  These are the reference builds, which now rank their skills as a player would (a skill listed again in a build is
+  its next rank) and put the points left into Body; the factors were measured again for them.
 - **Builds differ more than levels.** Armored melee builds fight above their stats even without skills (the Guardian
   about 1.7, the Bruiser 1.3); the Caster and Cleric fight below theirs without skills, as their M.Atk works through
   their spells. Battles are close to deterministic, so one on one against a creature at its Duel level, a Guardian
@@ -179,7 +179,7 @@ models agree. Before the rework ships, the balance tools should refit the curve 
 ## The Threat Model for Groups
 
 - **A group is a template:** a name, where it is found, and its members, each with a count range (a Wolf Pack is
-  3–10 Grey Wolves and up to 1 Dire Wolf). Any mix within the ranges can be posted, at most 24 enemies
+  3–10 Grey Wolves and up to 1 Dire Wolf). Any mix within the ranges can be posted, at most 20 enemies
   (`encounter.maxEnemies`).
 - **Each mix's threat comes from the model:** the level it is a typical quest for, and half that as its skulls.
 - **Posting a quest:** roll its skulls in its rank's range as today, pick a location whose trip fits the rank's
@@ -591,6 +591,10 @@ roster; each site hosts only some groups).
 - **Saves.** Enemy ids change, so this is a major version update (see CLAUDE.md): saves don't carry over.
 
 ## Open Questions
+
+Settled: 1 (taken, as built), 2 (human foes fight with their own enemy skills, not their build's), 3 (the reference
+builds rank their skills; skill factors measured again), 5 (no group of more than 20 enemies: `encounter.maxEnemies`)
+and 6 (kept as they are: rare outside Bounty Hunts). 4 is still open.
 
 1. **The strength model changes.** Counting Defense once, giving adventurers their skill factors, summing worth and
    taking skulls from the typical-for level change how every quest is measured, today's enemies included (they keep

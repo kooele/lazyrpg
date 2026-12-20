@@ -2,7 +2,9 @@ import { GUILD } from '../src/data/guild';
 import { ENEMIES } from '../src/data/enemies';
 import { describe, expect, it } from 'vitest';
 import { buildCharacter, BUILDS } from '../src/game/reference';
-import { duelLevel, enemyFighter, fighterValue, questFighters, worth, partyFighters, partyStrength, powerRatio, questSkulls, questStrength, referenceGearMultiplier, referenceParty, rulerParty, skullsAtLevel, strengthAt, typicalLevel, typicalScore, winChance } from '../src/game/power';
+import { SKILLS, skillPointsForLevel } from '../src/data/content';
+import { rankOf, treePoints } from '../src/game/character';
+import { duelLevel, duelSkillFactor, enemyFighter, skillFactor, fighterValue, questFighters, worth, partyFighters, partyStrength, powerRatio, questSkulls, questStrength, referenceGearMultiplier, referenceParty, rulerParty, skullsAtLevel, strengthAt, typicalLevel, typicalScore, winChance } from '../src/game/power';
 import { talentScore } from '../src/game/talent';
 
 const party = (level: number, quality = 'crude', talent: Parameters<typeof buildCharacter>[2] = 'profile', size = 4) =>
@@ -11,6 +13,24 @@ const party = (level: number, quality = 'crude', talent: Parameters<typeof build
 describe('strength model', () => {
   it('reference builds average a B talent', () => {
     for (const b of Object.values(BUILDS)) expect(talentScore({ talents: b.talents })).toBeCloseTo(1.2, 5);
+  });
+
+  it('reference builds rank their skills as a player would, spending every point', () => {
+    for (const b of Object.keys(BUILDS)) {
+      for (let L = 1; L <= 30; L++) {
+        const c = buildCharacter(b, L, 'profile', 'common');
+        const body = Object.values(c.body ?? {}).reduce((a, v) => a + (v ?? 0), 0);
+        expect(treePoints(c) + (c.passiveIds?.length ?? 0) + body, `${b} L${L}`).toBe(skillPointsForLevel(L));
+        for (const id of c.skillIds) expect(rankOf(c, id), `${b} L${L} ${id}`).toBeLessThanOrEqual(SKILLS[id].maxRank);
+      }
+      // By the middle levels every build has ranked something up.
+      expect(Object.keys(buildCharacter(b, 12, 'profile', 'common').skillRanks ?? {}).length, b).toBeGreaterThan(0);
+    }
+  });
+
+  it("the model's skill factors are the duel ones times the group battles' correction", () => {
+    expect(skillFactor('guardian', 3)).toBeCloseTo(duelSkillFactor('guardian', 3), 5);
+    expect(skillFactor('caster', 25) / duelSkillFactor('caster', 25)).toBeCloseTo(GUILD.strength.skillGroupCorrection.at(-1)![1], 5);
   });
 
   it('the reference party is its own even match, at its own level', () => {

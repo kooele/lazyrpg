@@ -6,7 +6,7 @@ import type { ApCost, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
-  AP_PER_TURN, Battle, UNDO_LIMIT, moveText, stepCost, UNDO_REVEAL_TILES, ambushTiles, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
+  AP_PER_TURN, Battle, UNDO_LIMIT, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
 } from '../game/battle';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
@@ -279,8 +279,8 @@ export class BattleScene extends Phaser.Scene {
 
   /**
    * A group met on the regional map: the travellers against it in the open (no objective), each side from its edge.
-   * If the group caught the party trying to get away (encounter.caught), it's an ambush: the foes start right next
-   * to the party and take the first turn.
+   * If the group caught the party trying to get away (encounter.caught), it's an ambush: its fastest share
+   * (travel.encounters.ambushShare) starts right next to the party, the rest from their edge, and they move first.
    */
   private createEncounter(rng: () => number): void {
     const state = requireState();
@@ -300,16 +300,16 @@ export class BattleScene extends Phaser.Scene {
     const foes = generateMix(e.mix, rng);
     const ambush = !!e.caught;
     const pSpots = deploymentTiles(map, 'player', party.length);
-    const eSpots = ambush ? ambushTiles(map, pSpots, foes.length, rng) : deploymentTiles(map, 'enemy', foes.length);
+    const eSpots: (Point | undefined)[] = ambush ? ambushSpots(map, pSpots, foes, GUILD.travel.encounters.ambushShare, rng) : deploymentTiles(map, 'enemy', foes.length);
     const units = [
       ...party.map((c, i) => makeUnit(c, 'player', pSpots[i], blessingBonus(state))),
-      ...foes.slice(0, eSpots.length).map((c, i) => makeUnit(c, 'enemy', eSpots[i], 0, enemyBoost(state))),
+      ...foes.flatMap((c, i) => (eSpots[i] ? [makeUnit(c, 'enemy', eSpots[i]!, 0, enemyBoost(state))] : [])),
     ];
     this.battle = new Battle(map, units, rng, undefined, { enemyFirst: ambush });
     const name = ENEMY_GROUPS[e.group]?.name ?? 'band of enemies';
     const n = units.length - party.length;
     this.buildBoard(map, units, ambush
-      ? `Ambush! The party can't shake the ${name} near ${regionNode(e.site).name}: ${n} foe${n > 1 ? 's' : ''} close in and strike first. Beat them, or Retreat to fall back to the road.`
+      ? `Ambush! The party can't shake the ${name} near ${regionNode(e.site).name}: ${n} foe${n > 1 ? 's' : ''}, the quickest already on top of the party, and they strike first. Beat them, or Retreat to fall back to the road.`
       : `The ${name} on the road near ${regionNode(e.site).name}: ${n} foe${n > 1 ? 's' : ''}! Beat them, or Retreat to fall back to the road.`);
   }
 

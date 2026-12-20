@@ -14,7 +14,8 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   to an expected **score**.
 - **Score**: a win earns 1, a loss the share of enemies defeated, less `HEALTH_WEIGHT` (0.5) × the share of the
   party's Health lost (each member's share of HP at its lowest, all of it for falling); 0 to 1 (`sim.ts`).
-- The **expected party** (`src/game/reference.ts`, `POWER` in `power.ts`): Guardian, Caster, Archer, then Cleric
+- The **expected party** (`src/game/reference.ts`, `POWER` in `power.ts`; each build picks its skills and their ranks
+  in its own order, as a player would, then puts the points left into Body): Guardian, Caster, Archer, then Cleric
   (from level 7) and Bruiser (from level 12), talent spreads averaging B, average gear for the level (as hall
   adventurers': 10% / 4% / 1.6% a level for at least Common / at least Fine / Masterwork). Skulls are measured
   against `rulerParty`, which phases the 4th and 5th members in over levels 6–8 and 11–13.
@@ -55,7 +56,8 @@ by side). Each report records the model's prediction per cell (`meta.ts`).
   one on one), and shortens types whose fights run long by moving value from Health to attacks (worth and skulls
   stay the same). Then refit the curve: `node tools/balance/fit.mjs <reports> --score`, into `strength.winCurve`.
 - `bestiary-battles` with `PART=factors` measures the adventurers' skill factors (into `bestiary-battles.json`; copy
-  them into `strength.skillFactors`), and `PART=checks` plays out the enemy rework plan's roleplay fights (from the
+  them into `strength.skillFactors`; `BUILDS=guardian,caster NAME=x` measures only those builds, into
+  `out/factors-x.json`, so the builds can run in parallel), and `PART=checks` plays out the enemy rework plan's roleplay fights (from the
   plan's draft roster, `docs/plans/enemy-rework.json`).
 
 ## Since the enemy rework
@@ -70,6 +72,37 @@ on-hit mana scaling with the swing, and Steeled (+100 Resist after a 3rd stack's
 them.
 
 ## Last calibration
+
+The reference builds rank their skills as a player would (a skill listed again in a build is its next rank; Body
+gets the points left), so they hold 3-8 skill ranks by level 25 and 4-8 fewer Body points. Their one-on-one skill
+factors were measured again (`bestiary-battles PART=factors`): the Archer and Bruiser gain the most (up to 0.3), the
+Guardian and Caster barely move. In group battles the ranked party then did better than its duel factors say from
+level 13 up, so the model multiplies them by `strength.skillGroupCorrection` (none at level 3, +7% at 25), fitted to
+two rounds of the expected party against its level's typical quests (the first uncorrected, the second over-corrected
+at +13%; each round's battles give the correction it called for). Enemies, the win curve and the skull scale are
+unchanged; groups lost under a tenth of a skull on average (the strongest up to 0.4, Lich's Domain now topping out
+at 12.8). The expected party against quests at its level's
+typical skulls (1,584 battles):
+
+| Level | Score | Target | Rounds (mean, p90) | Over 20 rounds |
+|---|---|---|---|---|
+| 1 | 95% | 99% | 4.3, 6 | 0% |
+| 3 | 76% | 84% | 7.3, 12 | 0% |
+| 5 | 70% | 70% | 9.6, 14 | 0.7% |
+| 8 | 73% | 64% | 10.9, 14 | 0.7% |
+| 10 | 57% | 60% | 13.6, 21 | 10.4% |
+| 13 | 60% | 57% | 14.2, 23 | 18.1% |
+| 15 | 52% | 55% | 14.3, 23 | 13.2% |
+| 18 | 52% | 52% | 13.0, 18 | 3.5% |
+| 20 | 47% | 50% | 15.7, 20 | 8.3% |
+| 23 | 54% | 50% | 15.5, 24 | 13.9% |
+| 25 | 49% | 50% | 18.8, 27 | 35.4% |
+
+From level 3 up the scores are 3.4 points off their targets on average (5.3 before). Past level 20 only a few kinds
+of group are left, so each run's twelve quests a level swing a level's score by up to 10 points (and its fight
+lengths: level 25 averaged 16 to 19 rounds across the three runs).
+
+## Before the ranked reference builds
 
 After the enemy rework: every ability built, human foes on their own skills (casters on four skills and adventurer
 stats, the others' stats scaled to their level), power measured one on one (`factors`, three passes), then two rounds

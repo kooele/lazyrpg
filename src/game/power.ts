@@ -139,10 +139,18 @@ export function referenceSize(level: number): number {
   return [...POWER.referenceSizes].reverse().find(([from]) => level >= from)?.[1] ?? 4;
 }
 
-/** A reference build's skill factor at a level (strength.skillFactors, interpolated, held at the ends; 1 if none). */
-export function skillFactor(build: string, level: number): number {
+/** A reference build's skill factor one on one, as measured (strength.skillFactors, interpolated, held at the ends; 1 if none). */
+export function duelSkillFactor(build: string, level: number): number {
   const pts = GUILD.strength.skillFactors[build];
   return pts ? between(pts, level) : 1;
+}
+
+/**
+ * A reference build's skill factor in the model: one on one, times the correction the expected party's group battles
+ * call for (strength.skillGroupCorrection): ranked skills count for more over a long fight with a party.
+ */
+export function skillFactor(build: string, level: number): number {
+  return duelSkillFactor(build, level) * between(GUILD.strength.skillGroupCorrection, level);
 }
 
 /** An adventurer's skill factor at a level, whatever their build: the reference builds' (geometric) average. */
