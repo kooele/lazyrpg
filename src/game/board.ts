@@ -11,7 +11,7 @@ import { QUEST_TYPES, RANKS, type GameState, type Quest, type QuestType, type Ra
 import { newId, type Rng } from './character';
 import { collectNeeded, itemsName, treasureNeeded } from './objective';
 import { randInt, randomName } from './people';
-import { offScale, questLevel, questSkulls, questStrength as strengthOfQuest, questUnits as unitsOf, type QuestLike } from './power';
+import { questLevel, questSkulls, questStrength as strengthOfQuest, questUnits as unitsOf, type QuestLike } from './power';
 
 /**
  * Where quests are (the regional map's quest sites), how many days a quest there takes (there and back, including the
@@ -48,18 +48,8 @@ export function strengthPerUnit(q: QuestLike): number {
 export const questRewardBase = (q: QuestLike) =>
   questUnits(q) * strengthPerUnit(q) ** S.rewardExponent * (q.type ? GUILD.questTypes.rewardScale[q.type] ?? 1 : 1);
 
-/** How many of a type its drop and bounty are measured by (loot.ts): its strength per enemy in a group of this many. */
-const LOOT_GROUP = 4;
-
-/**
- * Strength per enemy of a type: what its drop or bounty is worth (loot.ts). Measured by a group of LOOT_GROUP of it, or
- * alone for a type so strong that such a group is off the scale (an Ancient Dragon).
- */
-export function typeStrengthPerUnit(type: string): number {
-  if (!ENEMIES[type]) return 0;
-  const group = { mix: { [type]: LOOT_GROUP } };
-  return strengthPerUnit(offScale(group) ? { mix: { [type]: 1 } } : group);
-}
+/** Strength of one enemy of a type on its own: what its drop or bounty is worth (loot.ts). */
+export const typeStrength = (type: string): number => (ENEMIES[type] ? questStrength({ mix: { [type]: 1 } }) : 0);
 
 /** The usual gold for a quest: its reward base x goldPerReward (before the board's pay roll). */
 export const fairReward = (q: QuestLike) => questRewardBase(q) * S.goldPerReward;

@@ -9,11 +9,11 @@
   },
   "encounter": {"maxEnemies": 20},
   "loot": {
-    "_comment": "What enemies are worth when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off), by their AI type. The base is (strength per enemy)^exponent / divisor, strength per enemy being the strength of a group of four of the type over its enemies, or of one alone for a type so strong that four are off the scale (board.ts typeStrengthPerUnit). Tribal enemies drop a trophy (turned in at the city gate for its gold), worth trophyFactor x the base, rounded up. Wildlife drops a material (sold at the marketplace), worth materialFactor x that trophy + materialBonus, rounded up (the extra pays for the trip to the marketplace). Evil enemies drop a crystal, used on a member for crystalTrophies x that trophy in XP. Humans drop nothing (their gear is never looted): they're only worth taking prisoner, for a bounty by their wanted level (see wanted).",
+    "_comment": "What enemies are worth when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off), by their AI type. Tribal enemies drop a trophy (turned in at the city gate for its gold), worth trophyFactor x strength^exponent, rounded up, at least minTrophy: strength is that of one of the type on its own (board.ts typeStrength), so with a trophyFactor of 1 a trophy is worth the usual gold of a quest to fight that one enemy, before travel. Wildlife drops a material (sold at the marketplace), worth materialFactor x that trophy + materialBonus, rounded up (the extra pays for the trip to the marketplace). Evil enemies drop a crystal, used on a member for crystalTrophies x that trophy in XP. Humans drop nothing (their gear is never looted): they're only worth taking prisoner, for a bounty by their wanted level (see wanted).",
     "value": {
       "exponent": 0.8,
-      "divisor": 3,
-      "trophyFactor": 2,
+      "trophyFactor": 1,
+      "minTrophy": 5,
       "materialFactor": 1.2,
       "materialBonus": 2,
       "crystalTrophies": 1

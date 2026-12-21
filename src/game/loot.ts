@@ -3,14 +3,17 @@
 // and they only pay as prisoners (bounty).
 import { DROP_OF, ENEMIES, LOOT } from '../data/enemies';
 import type { Character, LootItem } from '../data/types';
-import { typeStrengthPerUnit } from './board';
+import { typeStrength } from './board';
 import type { Rng } from './character';
 import { makeLoot } from './inventory';
 
-/** What a tribal trophy of an enemy type is worth in gold: trophyFactor x the base (enemies.json loot.value). */
+/**
+ * What a tribal trophy of an enemy type is worth in gold: trophyFactor x (the strength of one alone)^exponent, rounded
+ * up, at least minTrophy (enemies.json loot.value).
+ */
 export function trophyWorth(type: string): number {
   const v = LOOT.value;
-  return Math.ceil((typeStrengthPerUnit(type) ** v.exponent / v.divisor) * v.trophyFactor - 1e-9);
+  return Math.max(v.minTrophy, Math.ceil(typeStrength(type) ** v.exponent * v.trophyFactor - 1e-9));
 }
 
 /**

@@ -22,14 +22,13 @@ export interface PostingRules {
 /** What enemies drop (enemies.json "loot"). */
 export interface LootRules {
   /**
-   * What an enemy is worth, by its AI type. The base is (strength per enemy)^exponent / divisor (strength per enemy:
-   * a group of four of the type, board.ts typeStrengthPerUnit). A trophy (tribal) is trophyFactor x
-   * the base gold, rounded up; a material (wildlife) materialFactor x that trophy + materialBonus (it takes a trip to
-   * the marketplace to sell), rounded up; a crystal (evil) gives crystalTrophies x that trophy in XP. Humans drop
-   * nothing: they pay as prisoners (see wanted).
+   * What an enemy is worth, by its AI type. A trophy (tribal) is trophyFactor x strength^exponent in gold, rounded up,
+   * at least minTrophy (strength: one of the type on its own, board.ts typeStrength); a material (wildlife)
+   * materialFactor x that trophy + materialBonus (it takes a trip to the marketplace to sell), rounded up; a crystal
+   * (evil) gives crystalTrophies x that trophy in XP. Humans drop nothing: they pay as prisoners (see wanted).
    */
   value: {
-    exponent: number; divisor: number; trophyFactor: number; materialFactor: number; materialBonus: number;
+    exponent: number; trophyFactor: number; minTrophy: number; materialFactor: number; materialBonus: number;
     crystalTrophies: number;
   };
   /**
@@ -118,8 +117,8 @@ export function parseEnemies(data: unknown): ParsedEnemies {
       const v = obj(L.value ?? {}, 'loot.value');
       return {
         exponent: num(v.exponent ?? 0.8, 'loot.value.exponent'),
-        divisor: num(v.divisor ?? 3, 'loot.value.divisor'),
-        trophyFactor: num(v.trophyFactor ?? 2, 'loot.value.trophyFactor'),
+        trophyFactor: num(v.trophyFactor ?? 1, 'loot.value.trophyFactor'),
+        minTrophy: num(v.minTrophy ?? 5, 'loot.value.minTrophy'),
         materialFactor: num(v.materialFactor ?? 1.2, 'loot.value.materialFactor'),
         materialBonus: num(v.materialBonus ?? 2, 'loot.value.materialBonus'),
         crystalTrophies: num(v.crystalTrophies ?? 1, 'loot.value.crystalTrophies'),

@@ -10,16 +10,15 @@ import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/game/city';
 import { equipItem, itemName, itemValue, sortItems, stacks, trophies, turnInTrophies, useCrystals } from '../src/game/inventory';
 import { battleLoot, bounty, enemyLoot, enslavable, lootValue, rollWanted, trophyWorth } from '../src/game/loot';
-import { typeStrengthPerUnit } from '../src/game/board';
-import { offScale } from '../src/game/power';
+import { fairReward, typeStrength } from '../src/game/board';
 import { parseSave, serializeSave } from '../src/game/save';
 
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
-const base = (type: string) => typeStrengthPerUnit(type) ** 0.8 / 3;
+const worth = (type: string) => Math.max(5, Math.ceil(typeStrength(type) ** 0.8 - 1e-9));
 
 describe('loot data', () => {
   it('each AI type drops its own kind: wildlife a material, tribal a trophy, evil a crystal, humans nothing', () => {
-    expect(LOOT.value).toMatchObject({ exponent: 0.8, divisor: 3, trophyFactor: 2, materialFactor: 1.2, materialBonus: 2, crystalTrophies: 1 });
+    expect(LOOT.value).toMatchObject({ exponent: 0.8, trophyFactor: 1, minTrophy: 5, materialFactor: 1.2, materialBonus: 2, crystalTrophies: 1 });
     const want = { beast: 'material', tribal: 'trophy', evil: 'crystal', human: undefined } as const;
     for (const e of Object.values(ENEMIES)) {
       const kinds = Object.keys(e.drops ?? {});
@@ -45,8 +44,8 @@ describe('loot data', () => {
 });
 
 describe('enemy loot', () => {
-  it('values: a trophy 2x the base, a material 1.2x a trophy + 2, a crystal a trophy in XP, a bounty a trophy x wanted^1.5', () => {
-    expect(trophyWorth('orc')).toBe(Math.ceil(base('orc') * 2 - 1e-9));
+  it('values: a trophy strength^0.8 (at least 5), a material 1.2x a trophy + 2, a crystal a trophy in XP, a bounty a trophy x wanted^1.5', () => {
+    for (const t of Object.keys(ENEMIES)) expect(trophyWorth(t), t).toBe(worth(t));
     expect(lootValue('trophy', 'orc')).toBe(trophyWorth('orc'));
     expect(lootValue('material', 'grey_wolf')).toBe(Math.ceil(trophyWorth('grey_wolf') * 1.2 + 2 - 1e-9));
     expect(lootValue('material', 'giant_rat')).toBe(Math.ceil(trophyWorth('giant_rat') * 1.2 + 2 - 1e-9));
@@ -61,16 +60,14 @@ describe('enemy loot', () => {
     expect(trophyWorth('bandit_chief')).toBeGreaterThan(trophyWorth('bandit'));
   });
 
-  it('the strongest types are told apart: none is measured off the scale', () => {
-    // Four of an Ancient Dragon are off the scale, so it's measured alone; four of the others are on it.
-    const four = (type: string) => ({ mix: { [type]: 4 } });
-    expect(Object.keys(ENEMIES).filter((t) => offScale(four(t)))).toEqual(['ancient_dragon']);
-    expect(offScale({ mix: { ancient_dragon: 1 } })).toBe(false);
+  it('goes by the enemy itself: a trophy is the usual gold of a quest to fight one of it', () => {
+    for (const t of Object.keys(ENEMIES)) expect(trophyWorth(t), t).toBe(Math.max(5, Math.ceil(fairReward({ mix: { [t]: 1 } }) - 1e-9)));
+    // The weakest get the least a trophy is worth; the strongest are told apart (none is past the end of the scale).
+    expect(Object.keys(ENEMIES).filter((t) => typeStrength(t) ** 0.8 <= 4).sort()).toEqual(['giant_rat', 'green_slime', 'kobold']);
     const tops = ['young_dragon', 'lich', 'pit_fiend', 'adult_dragon', 'ancient_dragon'];
     for (let i = 1; i < tops.length; i++) expect(trophyWorth(tops[i]), tops[i]).toBeGreaterThan(trophyWorth(tops[i - 1]));
-    expect(lootValue('crystal', 'pit_fiend')).toBe(559);
-    expect(lootValue('material', 'adult_dragon')).toBe(776);
-    expect(lootValue('material', 'ancient_dragon')).toBe(850);
+    expect([lootValue('trophy', 'kobold'), lootValue('material', 'giant_rat'), lootValue('trophy', 'orc'), lootValue('material', 'brown_bear')]).toEqual([5, 8, 19, 49]);
+    expect([lootValue('crystal', 'pit_fiend'), lootValue('material', 'adult_dragon'), lootValue('material', 'ancient_dragon')]).toEqual([456, 587, 1273]);
   });
 
   it('each enemy drops one item of its kind; tribal weapons and human gear stay on the field', () => {
