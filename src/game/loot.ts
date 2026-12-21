@@ -1,6 +1,6 @@
 // What enemies leave behind, by their AI type: tribal enemies a trophy (gold at the city gate), wildlife a material
-// (sold at the marketplace), evil enemies a crystal (XP for a member). Humans leave nothing: their gear is never looted,
-// and they only pay as prisoners (bounty).
+// (sold at the marketplace), evil enemies a crystal (XP for a member). Humans leave none of these: their gear is never
+// looted, and they pay as prisoners (bounty). Every enemy, humans too, also leaves a junk item (sold at the marketplace).
 import { DROP_OF, ENEMIES, LOOT } from '../data/enemies';
 import type { Character, LootItem } from '../data/types';
 import { typeStrength } from './board';
@@ -18,13 +18,14 @@ export function trophyWorth(type: string): number {
 
 /**
  * What a drop of an enemy type is worth: a trophy its gold (trophyWorth), a material materialFactor x that +
- * materialBonus (rounded up), a crystal crystalTrophies x it in XP.
+ * materialBonus (rounded up), a crystal crystalTrophies x it in XP, junk junkFactor x it (rounded up, at least minJunk).
  */
 export function lootValue(kind: LootItem['kind'], type: string): number {
   const v = LOOT.value;
   const trophy = trophyWorth(type);
   if (kind === 'material') return Math.ceil(trophy * v.materialFactor + v.materialBonus - 1e-9);
   if (kind === 'crystal') return Math.round(trophy * v.crystalTrophies);
+  if (kind === 'junk') return Math.max(v.minJunk, Math.ceil(trophy * v.junkFactor - 1e-9));
   return trophy;
 }
 
@@ -43,15 +44,16 @@ export function rollWanted(rng: Rng): number {
 export const enslavable = (wanted: number) => wanted >= LOOT.wanted.slaveFrom;
 
 /**
- * The loot from one defeated enemy (killed, or taken prisoner): its type's drop for its AI type, worth lootValue.
- * Humans drop nothing. Gear, enemy-made or not, never drops as gear.
+ * The loot from one defeated enemy (killed, or taken prisoner): its type's drop for its AI type (humans have none) and its
+ * junk, each worth lootValue. Gear, enemy-made or not, never drops as gear.
  */
 export function enemyLoot(foe: Character): LootItem[] {
   const def = foe.enemyType ? ENEMIES[foe.enemyType] : undefined;
-  const kind = def ? DROP_OF[def.ai] : null;
-  const name = kind ? def?.drops?.[kind] : undefined;
-  if (!def || !kind || !name) return [];
-  return [makeLoot(kind, name, lootValue(kind, def.id), def.id)];
+  if (!def) return [];
+  return ([DROP_OF[def.ai], 'junk'] as const).flatMap((kind) => {
+    const name = kind && def.drops[kind];
+    return name ? [makeLoot(kind, name, lootValue(kind, def.id), def.id)] : [];
+  });
 }
 
 /**

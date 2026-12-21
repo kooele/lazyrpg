@@ -519,7 +519,7 @@ export function battleInjuries(
 /**
  * What a won battle brings home: enemies who surrendered (only humans do) become prisoners, to be registered at the
  * city gate (a Bounty Hunt's `target` keeps their name and is wanted at the highest level), and every foe killed or
- * captured leaves its drop (trophies for the city gate, materials to sell, crystals for XP; humans drop nothing).
+ * captured leaves its drop (trophies for the city gate, materials to sell, crystals for XP) and its junk (to sell; all that humans drop).
  * Nothing from a lost battle: the battlefield can only be looted once the enemy is driven off.
  */
 function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, surrendered: Character[], killed: Character[], target?: string): string[] {
@@ -539,7 +539,7 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
   }
   // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drop, killed or
   // captured, whether or not the quest needed them. Trophies are turned in at the city gate, materials sell at the
-  // marketplace, crystals are used on a member for XP; humans drop nothing.
+  // marketplace, crystals are used on a member for XP; junk, all that humans drop, sells at the marketplace too.
   const loot = battleLoot(killed, surrendered, outcome === 'victory' ? 'victory' : 'defeat');
   if (loot.length) {
     gainItems(state, loot);
@@ -548,9 +548,11 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
     const materials = list((k) => k === 'material');
     const trophyList = list((k) => k === 'trophy');
     const crystals = list((k) => k === 'crystal');
+    const junk = list((k) => k === 'junk');
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
     if (materials) lines.push(`Materials: ${materials} (to sell at the Marketplace: ${sum('material')} gold).`);
     if (crystals) lines.push(`Crystals: ${crystals} (to use on members in Equipment: ${sum('crystal')} XP in all).`);
+    if (junk) lines.push(`Junk: ${junk} (to sell at the Marketplace: ${sum('junk')} gold).`);
   }
   return lines;
 }

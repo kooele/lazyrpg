@@ -17,7 +17,7 @@ import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure,
 /** Name color by quality: Crude grey, Common plain, Fine green, Masterwork gold. */
 const qualityColor = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
 
-/** The stash's tabs: everything, a gear kind, or loot (materials, trophies and crystals). */
+/** The stash's tabs: everything, a gear kind, or loot (materials, trophies, crystals and junk). */
 type StashFilter = 'all' | 'weapon' | 'armor' | 'loot';
 const FILTERS: { id: StashFilter; name: string }[] = [
   { id: 'all', name: 'All' },
@@ -31,6 +31,7 @@ const LOOT_LOOK: Record<LootItem['kind'], { color: () => string; tag: string; wh
   material: { color: () => COLORS.grey, tag: 'Material', what: 'Material: sell it at the marketplace.' },
   trophy: { color: () => COLORS.gold, tag: 'Trophy', what: 'Trophy: turn it in at the city gate for its value.' },
   crystal: { color: () => COLORS.purple, tag: 'Crystal', what: 'Crystal: use it on a member for XP.' },
+  junk: { color: () => COLORS.dim, tag: 'Junk', what: 'Junk: sell it at the marketplace.' },
 };
 
 /** What a piece is: "Bow · Range 6" for weapons, "Body Armor" for armor. */

@@ -214,7 +214,7 @@ export interface GuildConfig {
   travel: {
     supplyPrice: number;
     /** The cargo capacity each member adds, and what each thing carried takes of it. */
-    cargo: { perMember: number; supply: number; trophy: number; material: number; crystal: number; gear: number; prisoner: number };
+    cargo: { perMember: number; supply: number; trophy: number; material: number; crystal: number; junk: number; gear: number; prisoner: number };
     /** Morale lost, on top of the road's poor food, by a member who goes a night without supplies. */
     hungryMorale: number;
     /** Relationship for each contract member and slave in a camp of two or more where nobody went without supplies. */
@@ -773,7 +773,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const tier = <T extends string>(v: unknown, p: string, of: readonly T[]): T => (of.includes(v as T) ? (v as T) : fail(p, `must be one of: ${of.join(', ')}`));
       return {
         ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'hungryMorale' | 'campRelationship'>>(d.travel, 'travel', ['supplyPrice', 'hungryMorale', 'campRelationship']),
-        cargo: numbers<GuildConfig['travel']['cargo']>(t.cargo, 'travel.cargo', ['perMember', 'supply', 'trophy', 'material', 'crystal', 'gear', 'prisoner'], undefined, 1),
+        cargo: numbers<GuildConfig['travel']['cargo']>(t.cargo, 'travel.cargo', ['perMember', 'supply', 'trophy', 'material', 'crystal', 'junk', 'gear', 'prisoner'], undefined, 1),
         roadFood: tier(t.roadFood, 'travel.roadFood', FOOD_TIERS),
         innTier: tier(t.innTier, 'travel.innTier', INN_TIERS),
         innFood: tier(t.innFood, 'travel.innFood', FOOD_TIERS),

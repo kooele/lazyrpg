@@ -11,13 +11,13 @@ import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, clearScene, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
 import { asKnown } from '../game/traits';
 
-/** Name colour: materials grey, gear by quality. */
+/** Name colour: materials grey, junk dim, gear by quality. */
 const QUALITY_COLOR = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
-const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR(i.quality) : COLORS.grey);
-const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : 'Material');
+const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR(i.quality) : i.kind === 'junk' ? COLORS.dim : COLORS.grey);
+const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : i.kind === 'junk' ? 'Junk' : 'Material');
 
 /**
- * The Marketplace: the party's stall. Move materials and spare gear from the stash onto the sale list and put it in order;
+ * The Marketplace: the party's stall. Move materials, junk and spare gear from the stash onto the sale list and put it in order;
  * members on Marketplace duty (Manage Party > Schedule) sell it from the top, a few items each a day, at full value.
  */
 export class MarketplaceScene extends Phaser.Scene {
@@ -70,10 +70,10 @@ export class MarketplaceScene extends Phaser.Scene {
       this.render();
     };
     // List a whole group at once.
-    const groups: [ListAllGroup, string][] = [['material', 'List All Materials'], ['crude', 'List All Crude'], ['all', 'List All']];
+    const groups: [ListAllGroup, string][] = [['material', 'List Materials'], ['junk', 'List Junk'], ['crude', 'List Crude'], ['all', 'List All']];
     groups.forEach(([g, label], i) => {
       const ids = listAllIds(state, g);
-      button(this, 28 + i * 146, 150, 140, 28, label, () => sell(ids), { fontSize: 12, enabled: ids.length > 0 });
+      button(this, 28 + i * 109, 150, 104, 28, label, () => sell(ids), { fontSize: 12, enabled: ids.length > 0 });
     });
     const list = new ScrollList(this, 22, 186, 444, HEIGHT - 208, 4, 'stash');
     list.setItems(stacks(sellable).map((st): ScrollItem => ({
@@ -89,7 +89,7 @@ export class MarketplaceScene extends Phaser.Scene {
       },
     })), 'keep');
     if (!sellable.length) {
-      text(this, 244, 320, 'Nothing to sell.\nMaterials and spare gear from the stash\ncan be put up for sale here.', { color: COLORS.dim, align: 'center', fontSize: '13px' }).setOrigin(0.5);
+      text(this, 244, 320, 'Nothing to sell.\nMaterials, junk and spare gear from the stash\ncan be put up for sale here.', { color: COLORS.dim, align: 'center', fontSize: '13px' }).setOrigin(0.5);
     }
   }
 

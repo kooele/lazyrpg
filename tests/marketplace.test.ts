@@ -37,16 +37,19 @@ describe('the Marketplace', () => {
     expect(activityOf(s, main)).toBe('marketplace');
   });
 
-  it('List All Materials / Crude / All pick the matching stash items (never trophies or crystals)', () => {
+  it('List Materials / Junk / Crude / All pick the matching stash items (never trophies or crystals)', () => {
     const s = start();
     s.inventory = [];
     const pelt = junk(s, 'Wolf Pelt', 18);
     const crude = addItem(s, 'weapon', gear('longbow'));
     const common = addItem(s, 'armor', gear('plate', 'common'));
     s.inventory.push(makeLoot('trophy', 'Goblin Ear', 5, 'test'), makeLoot('crystal', 'Bone Crystal', 9, 'test'));
+    const fang = makeLoot('junk', 'Wolf Fang', 8, 'test');
+    s.inventory.push(fang);
     expect(listAllIds(s, 'material')).toEqual([pelt.id]);
+    expect(listAllIds(s, 'junk')).toEqual([fang.id]);
     expect(listAllIds(s, 'crude')).toEqual([crude.id]);
-    expect(listAllIds(s, 'all').sort()).toEqual([pelt.id, crude.id, common.id].sort());
+    expect(listAllIds(s, 'all').sort()).toEqual([pelt.id, fang.id, crude.id, common.id].sort());
     expect(listItems(s, listAllIds(s, 'all'))).toBeNull();
     expect(s.inventory.map(itemName)).toEqual(['Goblin Ear', 'Bone Crystal']);
   });

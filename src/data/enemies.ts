@@ -25,11 +25,12 @@ export interface LootRules {
    * What an enemy is worth, by its AI type. A trophy (tribal) is trophyFactor x strength^exponent in gold, rounded up,
    * at least minTrophy (strength: one of the type on its own, board.ts typeStrength); a material (wildlife)
    * materialFactor x that trophy + materialBonus (it takes a trip to the marketplace to sell), rounded up; a crystal
-   * (evil) gives crystalTrophies x that trophy in XP. Humans drop nothing: they pay as prisoners (see wanted).
+   * (evil) gives crystalTrophies x that trophy in XP. Humans drop none of these: they pay as prisoners (see wanted).
+   * Every enemy also drops a junk item, worth junkFactor x that trophy, rounded up, at least minJunk.
    */
   value: {
     exponent: number; trophyFactor: number; minTrophy: number; materialFactor: number; materialBonus: number;
-    crystalTrophies: number;
+    crystalTrophies: number; junkFactor: number; minJunk: number;
   };
   /**
    * A prisoner's wanted level, 1 to `levels`: its bounty is the trophy its type and level would be x wanted^exponent.
@@ -61,7 +62,7 @@ export function wantedChances(levels: number, exponent: number, mean: number): n
   return w.map((x) => x / total);
 }
 
-/** What each AI type drops: wildlife a material, tribal a trophy, evil a crystal; humans nothing. */
+/** What each AI type drops besides its junk: wildlife a material, tribal a trophy, evil a crystal; humans nothing. */
 export const DROP_OF: Record<EnemyAi, 'material' | 'trophy' | 'crystal' | null> = { beast: 'material', tribal: 'trophy', evil: 'crystal', human: null };
 
 const fail = (path: string, msg: string): never => {
@@ -122,6 +123,8 @@ export function parseEnemies(data: unknown): ParsedEnemies {
         materialFactor: num(v.materialFactor ?? 1.2, 'loot.value.materialFactor'),
         materialBonus: num(v.materialBonus ?? 2, 'loot.value.materialBonus'),
         crystalTrophies: num(v.crystalTrophies ?? 1, 'loot.value.crystalTrophies'),
+        junkFactor: num(v.junkFactor ?? 0.6, 'loot.value.junkFactor'),
+        minJunk: num(v.minJunk ?? 3, 'loot.value.minJunk'),
       };
     })(),
     wanted: (() => {
@@ -209,13 +212,12 @@ export function parseEnemies(data: unknown): ParsedEnemies {
         const tag = str(t, `${p}.tags[${i}]`);
         return unitTags[tag] ? tag : fail(`${p}.tags[${i}]`, `"${tag}" is not defined in "unitTags"`);
       }),
-      ...(d.drops !== undefined ? { drops: (() => {
+      drops: (() => {
         const o = obj(d.drops, `${p}.drops`);
         const want = DROP_OF[ai];
-        for (const k of Object.keys(o)) if (k !== want) fail(`${p}.drops.${k}`, want ? `isn't dropped by ${ai} enemies (they drop a ${want})` : `isn't dropped: ${ai} enemies drop nothing`);
-        if (!want) return {};
-        return { [want]: str(o[want], `${p}.drops.${want}`) };
-      })() } : {}),
+        for (const k of Object.keys(o)) if (k !== want && k !== 'junk') fail(`${p}.drops.${k}`, `isn't dropped by ${ai} enemies (they drop ${want ? `a ${want} and ` : ''}junk)`);
+        return { ...(want ? { [want]: str(o[want], `${p}.drops.${want}`) } : {}), junk: str(o.junk, `${p}.drops.junk`) };
+      })(),
       weaponSkillUse: d.weaponSkillUse === undefined ? 'all'
         : d.weaponSkillUse === 'basic' || d.weaponSkillUse === 'all' ? d.weaponSkillUse
           : fail(`${p}.weaponSkillUse`, 'must be "basic" or "all"'),
@@ -223,7 +225,6 @@ export function parseEnemies(data: unknown): ParsedEnemies {
     };
   }
   if (Object.keys(enemies).length === 0) fail('enemies', 'must define at least one enemy type');
-  for (const e of Object.values(enemies)) if (DROP_OF[e.ai] && !e.drops?.[DROP_OF[e.ai]!]) fail(`enemies.${e.id}.drops`, `is required ({ "${DROP_OF[e.ai]}": name } for ${e.ai} enemies)`);
   const unit = str(root.unit, 'unit');
   if (!enemies[unit]?.adventurer) fail('unit', `"${unit}" must be a human type (written as an adventurer)`);
   const po = obj(root.posting, 'posting');

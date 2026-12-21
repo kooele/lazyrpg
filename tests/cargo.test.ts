@@ -52,17 +52,19 @@ describe('cargo', () => {
     expect(cargoCapacity(s)).toBe(16);
   });
 
-  it('a battle\'s trophies and prisoners are carried; too many must be cut down before the party travels on', () => {
+  it('a battle\'s trophies, junk and prisoners are carried; too many must be cut down before the party travels on', () => {
     const s = onRoad();
     s.pack = { supplies: 4 };
     const orcs = [1, 2, 3, 4].map((i) => makeEnemy('orc', 6, makeRng(i)));
     const bandits = [5, 6].map((i) => makeEnemy('bandit', 3, makeRng(i)));
     const lines = resolveQuest(s, 'victory', makeRng(1), [{ id: s.mainId, lowestHp: 1, fell: false }], bandits, { killed: orcs, total: 6 }, 4);
-    expect(carriedLoot(s)).toHaveLength(4);
-    expect(s.inventory.some((i) => i.kind === 'trophy')).toBe(false);
-    expect(cargoUsed(s)).toBe(4 + 4 + 2 * 2);
-    expect(cargoOver(s)).toBe(4);
-    expect(lines.join(' ')).toMatch(/more than the party can carry \(12\/8 cargo\)/);
+    // Four orcs' tusks and arm rings, and two bandits' masks.
+    expect(carriedLoot(s).filter((i) => i.kind === 'trophy')).toHaveLength(4);
+    expect(carriedLoot(s).filter((i) => i.kind === 'junk')).toHaveLength(6);
+    expect(s.inventory.some((i) => i.kind === 'trophy' || i.kind === 'junk')).toBe(false);
+    expect(cargoUsed(s)).toBe(4 + 10 + 2 * 2);
+    expect(cargoOver(s)).toBe(10);
+    expect(lines.join(' ')).toMatch(/more than the party can carry \(18\/8 cargo\)/);
     // It can't travel or wait until something is left behind.
     const hour = s.hour;
     expect(travelBlock(s)).toMatch(/more with it than it can carry/);
@@ -71,10 +73,10 @@ describe('cargo', () => {
     expect([s.travel!.at, s.hour]).toEqual(['millbrook', hour]);
     expect(keepLoad(s, currentLoad(s))).toMatch(/more than the party can carry/);
     const [freed, kept] = s.prisoners.map((p) => p.character);
-    expect(keepLoad(s, { supplies: 2, loot: carriedLoot(s), prisoners: [kept.id] })).toBeNull();
+    expect(keepLoad(s, { supplies: 2, loot: carriedLoot(s).filter((i) => i.kind === 'trophy'), prisoners: [kept.id] })).toBeNull();
     expect(cargoUsed(s)).toBe(8);
     expect(s.prisoners.map((p) => p.character.id)).toEqual([kept.id]);
-    expect(s.questReport!.lines.at(-1)).toBe(`Left behind on the road: 2 supplies, ${freed.name} (set free).`);
+    expect(s.questReport!.lines.at(-1)).toBe(`Left behind on the road: 2 supplies, Iron Arm Ring ×4, Bandit Mask ×2, ${freed.name} (set free).`);
     // Home: the trophies reach the stash (to turn in at the gate), and the supplies stay packed.
     s.hour = 6;
     expect(travelBlock(s)).toBeNull();
@@ -195,6 +197,6 @@ describe('cargo', () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.state.pack).toEqual(s.pack);
     expect(cargoOver(r.state)).toBe(1);
-    expect(GUILD.travel.cargo).toEqual({ perMember: 8, supply: 1, trophy: 1, material: 1, crystal: 1, gear: 1, prisoner: 2 });
+    expect(GUILD.travel.cargo).toEqual({ perMember: 8, supply: 1, trophy: 1, material: 1, crystal: 1, junk: 1, gear: 1, prisoner: 2 });
   });
 });

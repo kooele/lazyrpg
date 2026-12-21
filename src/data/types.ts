@@ -103,9 +103,9 @@ export const GEAR_KINDS = ['weapon', 'armor'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 /**
  * Kinds of item in the party's stash: equipment, materials (sold at the marketplace), trophies (turned in at the city
- * gate) and crystals (used on a member for XP).
+ * gate), crystals (used on a member for XP) and junk (sold at the marketplace, for less).
  */
-export const ITEM_KINDS = [...GEAR_KINDS, 'material', 'trophy', 'crystal'] as const;
+export const ITEM_KINDS = [...GEAR_KINDS, 'material', 'trophy', 'crystal', 'junk'] as const;
 
 /** A piece of equipment in the party's stash. */
 export interface GearItem {
@@ -117,12 +117,12 @@ export interface GearItem {
 
 /**
  * Loot that isn't equipment: a material (a pelt, spider silk, a Collect Resources quest's extra herbs...) to sell, a
- * trophy (an ear, a tusk...) to turn in at the city gate, or a crystal to use on a member for XP. Name and value are
- * fixed when it drops.
+ * trophy (an ear, a tusk...) to turn in at the city gate, a crystal to use on a member for XP, or junk (a fang, a rusted
+ * helmet...) to sell. Name and value are fixed when it drops.
  */
 export interface LootItem {
   id: string;
-  kind: 'material' | 'trophy' | 'crystal';
+  kind: Exclude<(typeof ITEM_KINDS)[number], GearKind>;
   name: string;
   /** Gold it's worth (a crystal: the XP it gives). */
   value: number;
@@ -686,10 +686,10 @@ export interface EnemyDef {
   /** Unit tags ("evil"): see enemies.json "unitTags". Skills can do more against some (Smite vs Evil). */
   tags: string[];
   /**
-   * What it drops, by its AI type: wildlife (beast) a material, tribal a trophy, evil a crystal; humans nothing (they
-   * pay only as prisoners).
+   * What it drops, by its AI type: wildlife (beast) a material, tribal a trophy, evil a crystal, humans neither (they
+   * pay as prisoners); and its junk item.
    */
-  drops?: { material?: string; trophy?: string; crystal?: string };
+  drops: { material?: string; trophy?: string; crystal?: string; junk: string };
   /** Its abilities as designed: built ones name a skill; the rest are skills to make or mechanics the engine needs. */
   abilities: EnemyAbility[];
 }

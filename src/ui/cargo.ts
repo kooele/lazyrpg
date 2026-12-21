@@ -10,7 +10,7 @@ import { markDirty, requireState } from '../game/session';
 import { suppliesAhead } from '../game/travel';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, panel, text, toast, type ScrollItem } from './widgets';
 
-const KIND: Record<Item['kind'], string> = { weapon: 'Weapon', armor: 'Armor', material: 'Material', trophy: 'Trophy', crystal: 'Crystal' };
+const KIND: Record<Item['kind'], string> = { weapon: 'Weapon', armor: 'Armor', material: 'Material', trophy: 'Trophy', crystal: 'Crystal', junk: 'Junk' };
 
 /** One line of the dialog: a thing carried, how many there are and how many to keep. */
 interface Row {

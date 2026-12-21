@@ -128,7 +128,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `It can then be bettered, a step at a time. Each figure is the carriage's new total:\n${steps('speed')}\n${steps('cargo')}\n\n`
     + `Speed and cargo can be worked on at once. An order not yet started can be cancelled for a full refund. The carriage stays in use meanwhile; work finished while it's away goes on once it's back.`);
   add('City', 'Marketplace',
-    `Sell materials and other loot here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
+    `Sell materials, junk and spare gear here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
   // Campaign difficulty: chosen for a new campaign, seen from the city menu's Campaign.
   const opts = (list: { label: string; effect: string }[]) => list.map((o) => `• ${o.label}: ${o.effect}`).join('\n');
   add('City', 'Game Speed',
@@ -182,7 +182,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `When two or more camp together and nobody goes hungry, each contract member and slave among them gains ${T.campRelationship} relationship.`);
   add('Quests', 'Cargo',
     `What the party can carry on the road: ${T.cargo.perMember} for each member going, plus the carriage's (see Workshop).\n\n`
-    + `• A supply: ${T.cargo.supply}\n• A trophy: ${T.cargo.trophy}\n• A material: ${T.cargo.material}\n• A crystal: ${T.cargo.crystal}\n• A piece of gear nobody is wearing: ${T.cargo.gear}\n• A prisoner: ${T.cargo.prisoner}\n\n`
+    + `• A supply: ${T.cargo.supply}\n• A trophy: ${T.cargo.trophy}\n• A material: ${T.cargo.material}\n• A crystal: ${T.cargo.crystal}\n• A piece of junk: ${T.cargo.junk}\n• A piece of gear nobody is wearing: ${T.cargo.gear}\n• A prisoner: ${T.cargo.prisoner}\n\n`
     + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free. Using crystals or putting gear on first (Manage Party) makes room.\n\n`
     + `Press Cargo on the regional map to see what the party carries, or to leave something behind. Loot and gear reach the stash once the party is back in the city.`);
   add('Quests', 'Settlements',
@@ -225,7 +225,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Tribal (goblins, orcs, trolls...): trophies. Turn them in at the city gate for gold.\n`
     + `• Wildlife (wolves, spiders, bears...): materials, worth more than trophies. Sell them at the Marketplace.\n`
     + `• Evil (the undead, demons, gargoyles, golems): crystals. Use them on a member in Equipment for XP.\n`
-    + `• Humans (bandits): nothing. Take them prisoner instead (see Prisoners).\n\n`
+    + `• Humans (bandits): none of these. Take them prisoner instead (see Prisoners).\n\n`
+    + `Every enemy, humans too, also leaves a piece of junk (a fang, a rusted helmet...). Sell it at the Marketplace. It's worth less than what else they leave, so it's the first thing to leave behind when cargo is short.\n\n`
     + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for. Loot takes room on the way home (see Cargo).`);
   add('Rewards', 'Prisoners',
     `Human enemies who surrender are taken prisoner if you win, if the party has room for them (see Cargo). The city gate won't let them in until each one is registered:\n\n`
