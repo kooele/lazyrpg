@@ -339,7 +339,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const GF = G.gift;
   add('Party', 'Gifts',
     `In Manage Party > Equipment, give a member (not your own character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own: they wear it, sell their old piece of that kind (${pct(GF.sellShare)} of its value goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
-    + `Relationship: +${GF.relationship.common} for Common, +${GF.relationship.fine} Fine, +${GF.relationship.masterwork} Masterwork (+${GF.otherRelationship} for enemy-made gear). Crude gear can't be given. One gift a day each.`);
+    + `Relationship: +${GF.relationship.common} for Common, +${GF.relationship.fine} Fine, +${GF.relationship.masterwork} Masterwork. Crude and enemy-made gear can't be given. One gift a day each.`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
     + `In the guild hall, they live on odd jobs and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`

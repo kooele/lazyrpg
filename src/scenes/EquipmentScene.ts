@@ -8,7 +8,7 @@ import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, wea
 import { equipBlock, equipItem, equipOwn, itemName, keepsOwnGear, itemValue, sortedInventory, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
 import { noteReveals } from '../game/city';
-import { giftBlock, giftItem, giftRelationship, giftTrade, giftWorn, type GiftResult } from '../game/gifts';
+import { giftBlock, giftItem, giftRelationship, giftTrade, giftWorn, giftable, type GiftResult } from '../game/gifts';
 import { upgradeOf } from '../game/wealth';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, swiped, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
@@ -205,7 +205,7 @@ export class EquipmentScene extends Phaser.Scene {
       `Gift: ${gearName(g, kind)}`,
       `${c.name} keeps it as their own and wears it.`,
       trade ? `They sell their own ${gearName(trade.piece, kind)} for ${trade.gold} gold.` : '',
-      g.quality === 'crude' ? '' : `Relationship +${giftRelationship(g.quality)} (one gift a day).`,
+      giftable(g.quality) ? `Relationship +${giftRelationship(g.quality)} (one gift a day).` : '',
       next ? `From now on they save up for a ${gearName(next, kind)} (${next.price} gold).` : 'It can\'t be upgraded further.',
       block ? `\n${block}` : '',
     ].filter(Boolean).join('\n');

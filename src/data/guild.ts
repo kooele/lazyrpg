@@ -94,7 +94,7 @@ export interface ChurchConfig {
 /** Gear qualities the party can own (equipment.json qualities without enemyOnly). */
 export const GEAR_QUALITY_IDS = ['crude', 'common', 'fine', 'masterwork'] as const;
 export type GearQualityId = (typeof GEAR_QUALITY_IDS)[number];
-/** Qualities that can be given as gifts (guild.json gift.relationship): Crude gear can't be. */
+/** Qualities that can be given as gifts (guild.json gift.relationship): not Crude, and not enemy-made gear. */
 export const GIFT_QUALITIES = ['common', 'fine', 'masterwork'] as const;
 export type GiftQuality = (typeof GIFT_QUALITIES)[number];
 
@@ -275,7 +275,7 @@ export interface GuildConfig {
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
   guildDrink: { price: number; relationship: number };
   /** Gifts of gear to party members (see guild.json gift). */
-  gift: { relationship: Record<GiftQuality, number>; otherRelationship: number; sellShare: number };
+  gift: { relationship: Record<GiftQuality, number>; sellShare: number };
   /** Personal wealth (see guild.json wealth). */
   wealth: { startingPerLevel: number; startingSpread: [number, number]; upgradeChanceExponent: number; tiers: WealthTier[] };
   /** Renown contract members want before they'll sign (see guild.json hiring). */
@@ -774,7 +774,6 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const g = obj(d.gift, 'gift');
       return {
         relationship: numbers<GuildConfig['gift']['relationship']>(g.relationship, 'gift.relationship', [...GIFT_QUALITIES], 100),
-        otherRelationship: num(g.otherRelationship, 'gift.otherRelationship', 0, 100),
         sellShare: num(g.sellShare, 'gift.sellShare', 0, 1),
       };
     })(),

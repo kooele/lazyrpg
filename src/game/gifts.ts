@@ -1,7 +1,8 @@
 // Gifts of gear (guild.json gift): the party gives a member a weapon or armor for keeps, from the stash or the stash
 // piece they're wearing. It becomes their own piece of that kind, so it's what they save up to upgrade from then on;
 // they sell the own piece it replaces, and their relationship with the party rises. Pure logic (no Phaser).
-import { GUILD } from '../data/guild';
+import { GIFT_QUALITIES, GUILD, type GiftQuality } from '../data/guild';
+import { QUALITIES } from '../data/content';
 import { isGearItem, type Character, type Gear, type GameState, type GearKind } from '../data/types';
 import { shiftRelationship } from './contracts';
 import { gearName } from './gear';
@@ -9,17 +10,18 @@ import { addItem, itemValue, personalGear, slotOf } from './inventory';
 import { earn, pendingUpgrade, upgradeOf, type Upgrade } from './wealth';
 import { note } from './city';
 
-/** The relationship a gift of this quality is worth, before traits (gift.relationship; enemy-made gear: otherRelationship; Crude: none, it can't be given). */
+/** Gear of this quality can be given: Common or better (gift.relationship), not Crude or enemy-made. */
+export const giftable = (quality: string): quality is GiftQuality => (GIFT_QUALITIES as readonly string[]).includes(quality);
+
+/** The relationship a gift of this quality is worth, before traits (gift.relationship; 0 for gear that can't be given). */
 export function giftRelationship(quality: string): number {
-  if (quality === 'crude') return 0;
-  const R = GUILD.gift.relationship as Record<string, number>;
-  return R[quality] ?? GUILD.gift.otherRelationship;
+  return giftable(quality) ? GUILD.gift.relationship[quality] : 0;
 }
 
-/** Why the party can't give `c` a gift of a `kind` (of `quality`, if given) now (null if it can). Crude gear can't be given. */
-export function giftBlock(state: GameState, c: Character, kind: GearKind, quality?: string): string | null {
+/** Why the party can't give `c` a gift of a `kind` of `quality` now (null if it can). */
+export function giftBlock(state: GameState, c: Character, kind: GearKind, quality: string): string | null {
   if (c.contract?.type === 'main') return 'Your own character keeps what the party has: gifts are for the others.';
-  if (quality === 'crude') return 'Crude gear makes no gift: give Common or better.';
+  if (!giftable(quality)) return `${QUALITIES[quality]?.name ?? 'That'} gear makes no gift: give Common or better.`;
   if (!state.party.includes(c)) return `${c.name} isn't in the party.`;
   if (c.giftDay === state.day) return `${c.name} already had a gift today.`;
   if (pendingUpgrade(state, c)?.kind === kind) return `${c.name} is waiting on a Smithy order for their own ${kind}: give it once it's done.`;

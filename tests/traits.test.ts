@@ -568,7 +568,7 @@ describe('gifts', () => {
     expect(giftItem(s, s.mainId, again.id)).toMatch(/gifts are for the others/);
   });
 
-  it('gifts are worth +1 Common, +5 Fine, +25 Masterwork; Crude gear can\'t be given', () => {
+  it('gifts are worth +1 Common, +5 Fine, +25 Masterwork; Crude and enemy-made gear can\'t be given', () => {
     expect(GUILD.gift.relationship).toEqual({ common: 1, fine: 5, masterwork: 25 });
     const s = start();
     const c = member(s);
@@ -576,6 +576,11 @@ describe('gifts', () => {
     expect(giftBlock(s, c, 'armor', 'crude')).toMatch(/Crude/);
     expect(giftItem(s, c.id, crude.id)).toMatch(/Crude/);
     expect(s.inventory.some((i) => i.id === crude.id)).toBe(true);
+    for (const q of ['goblin', 'orc', 'rusted']) {
+      const junk = addItem(s, 'weapon', { type: 'spear', quality: q });
+      expect(giftItem(s, c.id, junk.id)).toMatch(/makes no gift/);
+      expect(s.inventory.some((i) => i.id === junk.id)).toBe(true);
+    }
     expect(c.relationship).toBe(20);
     const best = addItem(s, 'armor', { type: 'mail', quality: 'masterwork' });
     expect(giftItem(s, c.id, best.id)).not.toBeTypeOf('string');

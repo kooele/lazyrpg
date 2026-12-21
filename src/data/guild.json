@@ -346,9 +346,8 @@
     "relationship": 1
   },
   "gift": {
-    "_comment": "Gifts of gear (Manage Party > Equipment): give a party member (not the main character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own piece of that kind: they wear it, the party's piece they had on goes back to the stash, and they sell their old own piece of that kind for sellShare of its value (the gold goes to their wealth). From then on they save up to upgrade the gift (their target gear is its type). Their relationship rises by relationship for its quality (enemy-made gear: otherRelationship); Crude gear can't be given. At most one gift a day each.",
+    "_comment": "Gifts of gear (Manage Party > Equipment): give a party member (not the main character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own piece of that kind: they wear it, the party's piece they had on goes back to the stash, and they sell their old own piece of that kind for sellShare of its value (the gold goes to their wealth). From then on they save up to upgrade the gift (their target gear is its type). Their relationship rises by relationship for its quality; only the qualities listed there can be given (not Crude, and not enemy-made gear). At most one gift a day each.",
     "relationship": { "common": 1, "fine": 5, "masterwork": 25 },
-    "otherRelationship": 1,
     "sellShare": 0.5
   },
   "wealth": {
