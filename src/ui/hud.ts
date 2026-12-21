@@ -49,9 +49,11 @@ export function memberStatus(state: GameState, c: Character): string {
   return 'Leader · Permanent';
 }
 
-/** Where the header's swap button (top right) goes: the world map, or the city screen. */
+/** Where the header's swap button (top right) goes: the world map's side, or the city's. */
 export interface HeaderSwap {
   to: 'map' | 'city';
+  /** What it's called on hover (missing: the world map, or the city). */
+  name?: string;
   go: () => void;
 }
 
@@ -95,7 +97,7 @@ export function cityHeader(scene: Phaser.Scene, state: GameState, title: string,
 /** The square swap button: a folded map (to the world map) or a walled city (to the city screen), named on hover. */
 function swapButton(scene: Phaser.Scene, x: number, y: number, swap: HeaderSwap): void {
   const S = 40;
-  const name = swap.to === 'map' ? 'World Map' : GUILD.city;
+  const name = swap.name ?? (swap.to === 'map' ? 'World Map' : GUILD.city);
   let hint: Phaser.GameObjects.Text | null = null;
   const b = button(scene, x, y, S, S, '', swap.go, {
     onHover: () => {

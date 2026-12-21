@@ -6,14 +6,18 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodO
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { benchMember, buyGuildDrink, failedQuestRelationship, firePartyMember, fireRenown, guildDrinkBlock, noteReveals, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging } from '../game/city';
+import { benchMember, buyGuildDrink, failedQuestRelationship, firePartyMember, fireRenown, guildDrinkBlock, leaderAwayBlock, noteReveals, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging } from '../game/city';
 import {
-  ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
+  ACTIVITY_INFO, QUALITY_TEXT, activityOf, campCook, campMorale, canDoActivity, innMorale, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
 } from '../game/condition';
 import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isContractMember, isHoused, isSlave, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
+import { isAway } from '../game/inventory';
+import { packOf } from '../game/cargo';
+import { nightlySupplies, supplyNeed } from '../game/supplies';
+import { travellers } from '../game/travel';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind, memberStatus } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, traitTag, clearScene } from '../ui/widgets';
 import { asKnown, traitsWith } from '../game/traits';
@@ -23,17 +27,29 @@ import { orderEtas } from '../game/smithy';
 
 const ROW_H = 58;
 const ROW_GAP = 4;
-/** The lineup slots along the top of the roster panel. */
+/** The lineup slots along the top of the roster panel (not while the party is out on the road). */
 const SLOT_X = 24;
 const SLOT_Y = 104;
 const SLOT_W = 60;
 const SLOT_H = 78;
 const SLOT_GAP = 3.5;
-const LIST_Y = SLOT_Y + SLOT_H + 26;
+const SLOTS_BOTTOM = SLOT_Y + SLOT_H + 26;
 
-/** Manage Party: everyone in the party, the lineup for the next quest, loadouts and contracts. */
+/** Whose side of the party is shown while it's out on the road: the travellers', or those in the city. */
+type Side = 'road' | 'city';
+
+/**
+ * Manage Party: everyone in the party, the lineup for the next quest, loadouts and contracts. While the party is out on
+ * the road it's two separate screens: the travellers (their gear and crystals come from what the party carries; what a
+ * night out there does to them), and those in the city (the stash; their schedules, food and lodging). The button at the
+ * top right switches between them.
+ */
 export class PartyScene extends Phaser.Scene {
   private selected = '';
+  /** The side to show (only while the party is out on the road). */
+  private side: Side = 'city';
+  /** Where the roster starts: under the lineup slots, when they're shown. */
+  private listY = SLOTS_BOTTOM;
   private tip!: Tooltip;
   /** A roster row is being dragged (so letting go doesn't also select it). */
   private dragging = false;
@@ -43,8 +59,23 @@ export class PartyScene extends Phaser.Scene {
     super('Party');
   }
 
-  init(data: { selected?: string }): void {
+  /** `side`: whose side to open on; missing, the selected member's, or else the screen it's opened from. */
+  init(data: { selected?: string; side?: Side }): void {
     if (data.selected) this.selected = data.selected;
+    const state = session.state;
+    const picked = data.selected ? state?.party.find((c) => c.id === data.selected) : undefined;
+    this.side = data.side ?? (state && picked ? (isAway(state, picked) ? 'road' : 'city') : session.cityView ? 'city' : 'road');
+  }
+
+  /** The travellers are shown, not those in the city. */
+  private get road(): boolean {
+    return !!requireState().travel && this.side === 'road';
+  }
+
+  /** The members on the side shown: everyone while the party is in the city. */
+  private shown(): Character[] {
+    const state = requireState();
+    return this.road ? travellers(state) : state.party.filter((c) => !isAway(state, c));
   }
 
   create(): void {
@@ -61,7 +92,7 @@ export class PartyScene extends Phaser.Scene {
 
   /** The lineup slot under a point, or -1. */
   private slotAt(x: number, y: number): number {
-    if (y < SLOT_Y - 6 || y > SLOT_Y + SLOT_H + 6) return -1;
+    if (requireState().travel || y < SLOT_Y - 6 || y > SLOT_Y + SLOT_H + 6) return -1;
     const i = Math.floor((x - SLOT_X + SLOT_GAP / 2) / (SLOT_W + SLOT_GAP));
     return i >= 0 && i < MAX_PARTY_SIZE ? i : -1;
   }
@@ -86,14 +117,14 @@ export class PartyScene extends Phaser.Scene {
     let slot = -1;
     const marker = this.add.rectangle(0, 0, 308, 3, COLORS.accent).setOrigin(0, 0.5).setVisible(false);
     const where = () => {
-      const count = requireState().party.length;
+      const count = this.shown().length;
       // The slot nearest the dragged row (rows are laid out from the list's scroll offset).
       const at = Math.round(row.y / step) + list.getOffset();
       return Math.max(0, Math.min(count - 1, at));
     };
     handle.on('dragstart', (p: Phaser.Input.Pointer) => {
       this.dragging = true;
-      from = requireState().party.findIndex((c) => c.id === id);
+      from = this.shown().findIndex((c) => c.id === id);
       target = from;
       startY = row.y;
       grabY = p.worldY;
@@ -109,7 +140,7 @@ export class PartyScene extends Phaser.Scene {
       slot = this.slotAt(p.worldX, p.worldY);
       this.hoverSlot(slot);
       // Above the list: carrying the member toward the lineup slots.
-      const lifted = p.worldY < LIST_Y - 4;
+      const lifted = !requireState().travel && p.worldY < this.listY - 4;
       ghost?.setPosition(p.worldX, p.worldY).setVisible(lifted);
       if (lifted) {
         row.y = startY;
@@ -135,7 +166,9 @@ export class PartyScene extends Phaser.Scene {
           if (err) toast(this, err, COLORS.bad);
           else markDirty();
         } else if (target !== from) {
-          moveMember(state, id, target);
+          // `target` counts the rows shown: find that member's place in the whole party.
+          const at = this.shown()[target].id;
+          moveMember(state, id, state.party.findIndex((c) => c.id === at));
           markDirty();
         }
         this.render();
@@ -201,55 +234,74 @@ export class PartyScene extends Phaser.Scene {
   private render(): void {
     clearScene(this);
     const state = requireState();
-    cityHeader(this, state, 'Manage Party');
+    const { road } = this;
+    const out = !!state.travel;
+    cityHeader(this, state, !out ? 'Manage Party' : road ? 'Party on the Road' : 'Party in the City', undefined, !out ? undefined : {
+      to: road ? 'city' : 'map',
+      name: road ? 'Party in the City' : 'Party on the Road',
+      go: () => {
+        this.side = road ? 'city' : 'road';
+        this.render();
+      },
+    });
     this.tip = new Tooltip(this, 420);
-    if (!state.party.some((c) => c.id === this.selected)) this.selected = state.mainId;
+    const shown = this.shown();
+    if (!shown.some((c) => c.id === this.selected)) this.selected = (shown.find((c) => c.id === state.mainId) ?? shown[0])?.id ?? '';
     const members = lineupMembers(state);
     const lineup = new Set(members.map((c) => c.id));
 
-    // ---- lineup slots, then the roster ----
+    // ---- lineup slots, then the roster (just the roster while the party is out: the lineup is on the road) ----
     panel(this, 16, 76, 330, HEIGHT - 148);
-    text(this, 28, 84, `Lineup ${lineup.size}/${MAX_PARTY_SIZE} · drag members into the slots`, { fontSize: '13px', color: COLORS.dim });
-    this.lineupSlots(members);
-    text(this, 28, LIST_Y - 20, `Members ${state.party.length}/${GUILD.maxRoster} · drag off the slots to bench`, { fontSize: '13px', color: COLORS.dim });
-    const list = new ScrollList(this, 22, LIST_Y, 318, HEIGHT - 78 - LIST_Y, ROW_GAP, 'roster');
-    const rows = state.party.map((c) => {
+    if (out) this.listY = 104;
+    else {
+      this.listY = SLOTS_BOTTOM;
+      text(this, 28, 84, `Lineup ${lineup.size}/${MAX_PARTY_SIZE} · drag members into the slots`, { fontSize: '13px', color: COLORS.dim });
+      this.lineupSlots(members);
+    }
+    text(this, 28, this.listY - 20, !out ? `Members ${state.party.length}/${GUILD.maxRoster} · drag off the slots to bench`
+      : road ? `On the Road: ${shown.length}/${MAX_PARTY_SIZE} · the lineup is set until they're back`
+      : `In the City: ${shown.length} · the lineup is out on the road`, { fontSize: '13px', color: COLORS.dim });
+    const list = new ScrollList(this, 22, this.listY, 318, HEIGHT - 78 - this.listY, ROW_GAP, `roster${out ? `/${this.side}` : ''}`);
+    const rows = shown.map((c) => {
       const row = this.add.container(0, 0);
       const sel = c.id === this.selected;
       const bg = this.add.rectangle(0, 0, 308, ROW_H, sel ? COLORS.selected : COLORS.panelLight, sel ? 1 : 0.5).setOrigin(0)
-        .setStrokeStyle(2, sel ? COLORS.accent : COLORS.border).setInteractive({ useHandCursor: true, draggable: true });
+        .setStrokeStyle(2, sel ? COLORS.accent : COLORS.border).setInteractive({ useHandCursor: true, draggable: !road });
       bg.on('pointerup', () => {
         if (this.dragging) return;
         this.selected = c.id;
         this.render();
       });
-      this.dragRow(list, row, bg, c.id);
+      if (!road) this.dragRow(list, row, bg, c.id);
       row.add(bg);
       row.add(figure(this, 28, 56, 52, c.appearance, figureKit(c), { base: false }));
       row.add(text(this, 58, 6, `${c.name}  Lv ${c.level} (${adventurerRank(c.level)})`, { fontSize: '15px' }));
       row.add(text(this, 58, 26, memberStatus(state, c), { fontSize: '11px', color: memberColor(memberKind(c)), wordWrap: { width: 200 } }));
-      if (lineup.has(c.id)) row.add(text(this, 284, 6, `⚔ Slot ${members.findIndex((m) => m.id === c.id) + 1}`, { fontSize: '11px', color: COLORS.gold }).setOrigin(1, 0));
-      else if (!canFight(state, c)) row.add(text(this, 284, 6, 'Can\'t Go', { fontSize: '11px', color: COLORS.bad }).setOrigin(1, 0));
+      if (!out && lineup.has(c.id)) row.add(text(this, 284, 6, `⚔ Slot ${members.findIndex((m) => m.id === c.id) + 1}`, { fontSize: '11px', color: COLORS.gold }).setOrigin(1, 0));
+      else if (!road && !canFight(state, c)) row.add(text(this, 284, 6, 'Can\'t Go', { fontSize: '11px', color: COLORS.bad }).setOrigin(1, 0));
       // A grip: rows can be dragged into the lineup slots, or up and down to reorder the roster.
-      row.add(text(this, 300, ROW_H / 2, '⋮⋮', { fontSize: '14px', color: COLORS.dim }).setOrigin(1, 0.5));
+      if (!road) row.add(text(this, 300, ROW_H / 2, '⋮⋮', { fontSize: '14px', color: COLORS.dim }).setOrigin(1, 0.5));
       const pen = Math.round(combatPenalty(asKnown(c)) * 100);
       const obey = isSlave(c) ? ` · Obd ${Math.floor(c.contract.obedience)}` : '';
-      const cond = `${isInjured(c) ? `Hurt ${healthOf(c)}` : 'Healthy'} · Mor ${moraleOf(c)}${obey}${pen ? ` · -${pen}%` : ''} · ${ACTIVITY_INFO[activityOf(state, c)].name}`;
+      const cond = `${isInjured(c) ? `Hurt ${healthOf(c)}` : 'Healthy'} · Mor ${moraleOf(c)}${obey}${pen ? ` · -${pen}%` : ''}${road ? '' : ` · ${ACTIVITY_INFO[activityOf(state, c)].name}`}`;
       const low = moraleOf(c) < GUILD.condition.lowMorale;
       row.add(text(this, 58, 40, cond, { fontSize: '11px', color: isInjured(c) || low ? COLORS.bad : COLORS.dim }));
       return { obj: row, height: ROW_H };
     });
     list.setItems(rows, 'keep');
 
-    const c = state.party.find((m) => m.id === this.selected)!;
-    this.detail(c);
+    const c = shown.find((m) => m.id === this.selected);
+    if (c) this.detail(c);
+    else {
+      panel(this, 360, 76, WIDTH - 376, HEIGHT - 92);
+      text(this, 360 + (WIDTH - 376) / 2, HEIGHT / 2, 'Everyone is out on the road.', { fontSize: '15px', color: COLORS.dim }).setOrigin(0.5);
+    }
 
     button(this, 16, HEIGHT - 60, 200, 46, state.travel && !session.cityView ? 'Back to the Road' : `Back to ${GUILD.city}`, () => this.back());
-    if (!state.travel) button(this, 226, HEIGHT - 60, 120, 46, 'Hire', () => this.scene.start('Guild', { tab: 'hall' }), { fontSize: 15 });
-    else text(this, 226, HEIGHT - 58, 'On the road: the lineup\nand travellers\' gear wait\nuntil you\'re back.', { fontSize: '11px', color: COLORS.dim, lineSpacing: 1 });
+    if (!road && !leaderAwayBlock(state)) button(this, 226, HEIGHT - 60, 120, 46, 'Hire', () => this.scene.start('Guild', { tab: 'hall' }), { fontSize: 15 });
   }
 
-  /** Back to the city, or to the regional map while the party is out. */
+  /** Back to the city, or to the regional map while the party is out: the screen it was opened from. */
   private back(): void {
     this.scene.start(requireState().travel && !session.cityView ? 'Region' : 'City');
   }
@@ -329,10 +381,11 @@ export class PartyScene extends Phaser.Scene {
     }
     const k = c.contract;
     const lines: string[] = [];
+    const below = this.road ? '' : ' (set below)';
     if (!k || k.type === 'main') {
-      lines.push('Your own character: permanent. Drag them off the lineup slots to rest in the city while the others go on quests.', 'The party pays your food (set below) and lodging.');
+      lines.push(`Your own character: permanent.${state.travel ? '' : ' Drag them off the lineup slots to rest in the city while the others go on quests.'}`, `The party pays your food${below} and lodging.`);
     } else if (k.type === 'slave') {
-      lines.push(`Market value ${Math.round(slavePrice(c, k.obedience))} gold (${Math.round(slaveValue(c))} if fully obedient) · tax ${slaveTax(c)} gold a week. No wages.`, 'The party pays their food (set below) and lodging.');
+      lines.push(`Market value ${Math.round(slavePrice(c, k.obedience))} gold (${Math.round(slaveValue(c))} if fully obedient) · tax ${slaveTax(c)} gold a week. No wages.`, `The party pays their food${below} and lodging.`);
     } else if (isPartyMember(c)) {
       lines.push(
         `Pay ${k.basePay} Gold a Week (every 7th day) · ${k.lootPct}% of Quest Rewards`,
@@ -368,8 +421,41 @@ export class PartyScene extends Phaser.Scene {
       this.relationshipLine(g, c, X, y0 + 70);
     }
 
+    if (this.road) this.nights(c, X, 418);
+    else this.dailyLife(c, X, 418);
+    this.actions(c, X, free);
+  }
+
+  /** On the road: what a night out there does to a traveller's Morale, and how far the supplies go. */
+  private nights(c: Character, X: number, y: number): void {
+    const state = requireState();
+    const T = GUILD.travel;
+    const known = asKnown(c);
+    const party = travellers(state);
+    const row = (i: number, label: string, note: string, left: string, right: { effect: string; color: string }) => {
+      const ry = y + i * 32;
+      text(this, X + 16, ry, label, { fontSize: '13px', color: COLORS.gold });
+      text(this, X + 16, ry + 16, note, { fontSize: '10px', color: COLORS.dim });
+      this.add.rectangle(X + 130, ry - 2, DROP_W - 20, 28, COLORS.panelLight, 0.5).setOrigin(0);
+      text(this, X + 140, ry + 12, left, { fontSize: '12px' }).setOrigin(0, 0.5);
+      text(this, X + 100 + DROP_W, ry + 12, right.effect, { fontSize: '11px', color: right.color }).setOrigin(1, 0.5);
+    };
+    row(0, 'A Night Camped', 'Eats Supplies', `Stables and ${GUILD.food[T.roadFood].name} Food`, moraleEffect(known, campMorale(known, campCook(party.map(asKnown))?.value), 'night'));
+    row(1, 'A Night at an Inn', 'At a Settlement', `${GUILD.inns[T.innTier].name} and ${GUILD.food[T.innFood].name} Food · ${GUILD.inns[T.innTier].pricePerPerson + GUILD.food[T.innFood].pricePerPerson}g`, moraleEffect(known, innMorale(known), 'night'));
+    const { supplies } = packOf(state);
+    const perNight = nightlySupplies(party);
+    const nights = perNight ? Math.floor(supplies / perNight) : Infinity;
+    const eats = supplyNeed(known);
+    row(2, 'Supplies', `Eats ${eats} a Night`, `The Party Carries ${supplies}`, {
+      effect: nights === Infinity ? 'None Needed' : `Enough for ${nights} Night${nights === 1 ? '' : 's'}`, color: nights ? COLORS.dim : COLORS.bad,
+    });
+  }
+
+  /** In the city: the member's schedule, food and lodging. */
+  private dailyLife(c: Character, X: number, sy: number): void {
+    const state = requireState();
+    const known = asKnown(c);
     // ---- schedule: what they do on days they aren't on a quest ----
-    const sy = 418;
     const busy = !scheduledMembers(state).some((m) => m.id === c.id);
     text(this, X + 16, sy, 'Schedule', { fontSize: '13px', color: COLORS.gold });
     text(this, X + 16, sy + 16, busy ? 'Starts Tomorrow' : 'Off-Quest Days', { fontSize: '10px', color: COLORS.dim });
@@ -431,15 +517,17 @@ export class PartyScene extends Phaser.Scene {
     };
     const lodgings: CityLodging[] = ['outside', 'stables', ...INN_TIERS, ...RINGS.filter((r) => state.residences.includes(r))];
     this.dropdown(X + 110, ly - 2, DROP_W, fed ? lodgingOption(where) : null, () => lodgings.map(lodgingOption));
+  }
 
-    // ---- actions ----
+  /** The member's own screens (Customize, Equipment, Skills), then contract actions on the right. `free`: skill points to spend. */
+  private actions(c: Character, X: number, free: number): void {
+    const state = requireState();
+    const k = c.contract;
     const by = HEIGHT - 76;
-    // The member's own screens (Customize, Equipment, Skills), then contract actions on the right.
-    // Out on the road with the party: their gear and contract wait until they're back in the city.
-    const away = !!state.travel?.members.includes(c.id);
-    const roadTip = away ? { enabled: false, onHover: () => this.tip.show(`${c.name} is out on the road: this waits until they're back in the city.`), onOut: () => this.tip.hide() } : {};
+    // Out on the road, nobody can be let go: that waits until they're back in the city.
+    const roadTip = this.road ? { enabled: false, onHover: () => this.tip.show(`${c.name} is out on the road: this waits until they're back in the city.`), onOut: () => this.tip.hide() } : {};
     button(this, X + 16, by, 104, 44, 'Customize', () => this.scene.start('CharacterCreator', { mode: 'edit', page: 'customize', characterId: c.id }), { fontSize: 14 });
-    button(this, X + 126, by, 104, 44, 'Equipment', () => this.scene.start('Equipment', { selected: c.id }), { fontSize: 14, ...roadTip });
+    button(this, X + 126, by, 104, 44, 'Equipment', () => this.scene.start('Equipment', { selected: c.id }), { fontSize: 14 });
     button(this, X + 236, by, 104, 44, free > 0 ? `Skills (${free})` : 'Skills', () => this.scene.start('CharacterCreator', { mode: 'edit', page: 'skills', characterId: c.id }), {
       fontSize: 14, selected: free > 0,
     });
@@ -704,9 +792,15 @@ function activityEffect(c: Character, a: Activity): string {
 
 /** What a food or lodging choice means for `c`: its quality and the Morale it moves (after traits). */
 function effectOf(c: Character, quality: number, morale: number, per: 'day' | 'night'): { effect: string; color: string } {
+  const m = moraleEffect(c, morale, per);
+  return { ...m, effect: `Quality ${quality} · ${m.effect}` };
+}
+
+/** "+2 Morale/Night" (after traits), or "Meets Expectations". */
+function moraleEffect(c: Character, morale: number, per: 'day' | 'night'): { effect: string; color: string } {
   const d = moraleGainOf(c, morale);
   return {
-    effect: `Quality ${quality} · ${d ? `${d > 0 ? '+' : ''}${d} Morale/${per === 'day' ? 'Day' : 'Night'}` : 'Meets Expectations'}`,
+    effect: d ? `${d > 0 ? '+' : ''}${d} Morale/${per === 'day' ? 'Day' : 'Night'}` : 'Meets Expectations',
     color: d > 0 ? COLORS.good : d < 0 ? COLORS.bad : COLORS.dim,
   };
 }

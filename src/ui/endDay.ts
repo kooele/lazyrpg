@@ -5,6 +5,7 @@ import { GUILD } from '../data/guild';
 import { drinkers, drinksSkipped, forecastNight } from '../game/city';
 import { moraleOf } from '../game/condition';
 import { isBonded, relationshipOf } from '../game/contracts';
+import { isAway } from '../game/inventory';
 import { markDirty, requireState } from '../game/session';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, panel, text } from './widgets';
 
@@ -55,9 +56,11 @@ export function endDayFlow(scene: Phaser.Scene, opts: EndDayOptions): void {
   const who = drinksSkipped(state) ? drinkers(state).map((c) => c.name).join(', ') : '';
   const drinks = who ? text(scene, X + 24, 0, `No round of drinks yet after today's quest: ${who} will miss the Morale boost (Go for Drinks first).`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
   const warn = short ? text(scene, X + 24, 0, `If you end the day now:\n${effects.join('\n')}`, { fontSize: '14px', color: COLORS.bad, lineSpacing: 3, ...wrap }) : null;
-  const hint = text(scene, X + 24, 0, short
+  // The bill is mostly for those in the city, so Manage Party opens on their side (if anyone is there).
+  const home = state.party.some((c) => !isAway(state, c));
+  const hint = text(scene, X + 24, 0, !home ? 'Everyone is out on the road tonight.' : short
     ? 'In Manage Party you can move members to cheaper lodging or sell slaves to raise gold.'
-    : 'Set where each member lodges in Manage Party.', { fontSize: '13px', color: COLORS.dim, ...wrap });
+    : `Set where each member${onRoad ? ' in the city' : ''} lodges in Manage Party.`, { fontSize: '13px', color: COLORS.dim, ...wrap });
   const H = 60 + body.height + 14 + (drinks ? drinks.height + 14 : 0) + (warn ? warn.height + 14 : 0) + hint.height + 20 + 46 + 20;
   const Y = Math.max(20, HEIGHT / 2 - H / 2);
   layer.add(panel(scene, X, Y, W, H));
@@ -70,7 +73,7 @@ export function endDayFlow(scene: Phaser.Scene, opts: EndDayOptions): void {
   layer.add([body, ...(drinks ? [drinks] : []), ...(warn ? [warn] : []), hint]);
   const by = Y + H - 66;
   const bw = (W - 48 - 24) / 3;
-  layer.add(button(scene, X + 24, by, bw, 46, 'Manage Party', () => scene.scene.start('Party'), { fontSize: 15 }));
+  layer.add(button(scene, X + 24, by, bw, 46, 'Manage Party', () => scene.scene.start('Party', { side: home ? 'city' : 'road' }), { fontSize: 15 }));
   layer.add(button(scene, X + 24 + bw + 12, by, bw, 46, 'Cancel', () => layer.destroy(), { fontSize: 15 }));
   layer.add(button(scene, X + 24 + (bw + 12) * 2, by, bw, 46, short ? 'End Day Anyway' : 'End Day', () => {
     layer.destroy();

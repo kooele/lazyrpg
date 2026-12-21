@@ -1,4 +1,5 @@
-// The party's stash and equipping: weapons, armor and loot nobody is using, and moving gear on and off members.
+// The party's stash and equipping: weapons, armor and loot nobody is using, and moving gear on and off members. Those out
+// on the road use what the party carries there (its cargo) instead of the stash.
 import { gainFor, incomeFor } from './campaign';
 import { ARMORS, QUALITIES, WEAPONS } from '../data/content';
 import {
@@ -44,21 +45,32 @@ export function gainItems(state: GameState, items: Item[], carried = !!state.tra
   else if (items.length) state.pack = { supplies: 0, ...state.pack, loot: [...(state.pack?.loot ?? []), ...items] };
 }
 
+/** Is the member out on the road with the party? */
+export const isAway = (state: GameState, c: Pick<Character, 'id'>): boolean => !!state.travel?.members.includes(c.id);
+
+/** The items a member can use: the stash in the city, or what the party carries if they're out on the road with it. */
+export const itemsFor = (state: GameState, c: Pick<Character, 'id'>): Item[] => (isAway(state, c) ? state.pack?.loot ?? [] : state.inventory);
+
+/** Take items out of where the member's come from (see itemsFor). */
+function useItems(state: GameState, c: Character, used: Item[]): void {
+  const left = itemsFor(state, c).filter((i) => !used.includes(i));
+  if (!isAway(state, c)) state.inventory = left;
+  else state.pack = { supplies: state.pack?.supplies ?? 0, ...(left.length ? { loot: left } : {}) };
+}
+
 const QUALITY_ORDER = Object.keys(QUALITIES);
 const TYPE_ORDER = { weapon: Object.keys(WEAPONS), armor: Object.keys(ARMORS) };
 
-/** The stash in display order: weapons, armor (in equipment.json order, best quality first), then materials, trophies and crystals (most valuable first). */
-export function sortedInventory(state: GameState, kind?: Item['kind']): Item[] {
-  return state.inventory
-    .filter((i) => !kind || i.kind === kind)
-    .sort((a, b) => {
-      const byKind = ITEM_KINDS.indexOf(a.kind) - ITEM_KINDS.indexOf(b.kind);
-      if (byKind) return byKind;
-      if (isGearItem(a) && isGearItem(b)) {
-        return TYPE_ORDER[a.kind].indexOf(a.type) - TYPE_ORDER[b.kind].indexOf(b.type) || QUALITY_ORDER.indexOf(b.quality) - QUALITY_ORDER.indexOf(a.quality);
-      }
-      return itemValue(b) - itemValue(a) || itemName(a).localeCompare(itemName(b));
-    });
+/** Items in display order: weapons, armor (in equipment.json order, best quality first), then materials, trophies and crystals (most valuable first). */
+export function sortItems(items: Item[]): Item[] {
+  return [...items].sort((a, b) => {
+    const byKind = ITEM_KINDS.indexOf(a.kind) - ITEM_KINDS.indexOf(b.kind);
+    if (byKind) return byKind;
+    if (isGearItem(a) && isGearItem(b)) {
+      return TYPE_ORDER[a.kind].indexOf(a.type) - TYPE_ORDER[b.kind].indexOf(b.type) || QUALITY_ORDER.indexOf(b.quality) - QUALITY_ORDER.indexOf(a.quality);
+    }
+    return itemValue(b) - itemValue(a) || itemName(a).localeCompare(itemName(b));
+  });
 }
 
 /** Identical items (same kind, name and value) as one stack: the first item and how many there are. */
@@ -91,18 +103,18 @@ export function turnInTrophies(state: GameState): number {
 }
 
 /**
- * Use crystals from the stash on a party member: they gain each one's XP (and any levels it brings), and the crystals
+ * Use crystals on a party member, from the stash or (on the road) what the party carries: they gain each one's XP (and any levels it brings), and the crystals
  * are used up. Returns what it gave, or an error message.
  */
 export function useCrystals(state: GameState, memberId: string, itemIds: string[]): { xp: number; levels: number } | string {
   const c = state.party.find((m) => m.id === memberId);
   if (!c) return 'No such party member.';
   const ids = new Set(itemIds);
-  const used = state.inventory.filter((i): i is LootItem => ids.has(i.id) && i.kind === 'crystal');
+  const used = itemsFor(state, c).filter((i): i is LootItem => ids.has(i.id) && i.kind === 'crystal');
   if (!used.length) return 'No crystal to use.';
   const xp = traitXp(c, gainFor(state, used.reduce((t, i) => t + i.value, 0)));
   const levels = grantXp(c, xp);
-  state.inventory = state.inventory.filter((i) => !used.includes(i as LootItem));
+  useItems(state, c, used);
   state.log.push({ day: state.day, text: `${c.name} absorbed ${used.length} crystal${used.length > 1 ? 's' : ''}: +${xp} XP${levels ? `, now level ${c.level}` : ''}.` });
   state.log = state.log.slice(-60);
   return { xp, levels };
@@ -118,23 +130,23 @@ export function personalGear(c: Character, kind: GearKind): Gear | null {
   return c.ownGear?.[kind] ?? null;
 }
 
-/** Take the piece in a slot off: the member's own (a contract member's) into their pack, anything else into the stash. */
+/** Take the piece in a slot off: the member's own (a contract member's) into their pack, anything else into the stash (or the cargo, on the road). */
 function takeOff(state: GameState, c: Character, kind: GearKind): void {
   const g = c[slotOf(kind)];
   if (!g) return;
   if (!g.issued && keepsOwnGear(c) && !c.ownGear?.[kind]) c.ownGear = { ...c.ownGear, [kind]: { type: g.type, quality: g.quality } };
-  else addItem(state, kind, { type: g.type, quality: g.quality });
+  else gainItems(state, [makeItem(kind, g)], isAway(state, c));
   c[slotOf(kind)] = null;
 }
 
-/** Equip a stash item on a party member; what they had in that slot goes to the stash (or their own pack). Returns an error or null. */
+/** Equip an item (see itemsFor) on a party member; what they had in that slot goes back in its place (or into their own pack). Returns an error or null. */
 export function equipItem(state: GameState, memberId: string, itemId: string): string | null {
   const c = state.party.find((m) => m.id === memberId);
   if (!c) return 'No such party member.';
-  const item = state.inventory.find((i) => i.id === itemId);
-  if (!item) return 'That item is no longer in the stash.';
+  const item = itemsFor(state, c).find((i) => i.id === itemId);
+  if (!item) return isAway(state, c) ? 'The party no longer carries that item.' : 'That item is no longer in the stash.';
   if (!isGearItem(item)) return `${item.name} can't be equipped.`;
-  state.inventory = state.inventory.filter((i) => i !== item);
+  useItems(state, c, [item]);
   takeOff(state, c, item.kind);
   c[slotOf(item.kind)] = { type: item.type, quality: item.quality, issued: true };
   return null;
@@ -158,7 +170,7 @@ function dropOwn(c: Character, kind: GearKind): void {
   if (!c.ownGear.weapon && !c.ownGear.armor) delete c.ownGear;
 }
 
-/** Take a member's weapon or armor off: into the stash, or (a contract member's own) into their pack. Returns an error or null. */
+/** Take a member's weapon or armor off: into the stash (the cargo, on the road), or (a contract member's own) into their pack. Returns an error or null. */
 export function unequip(state: GameState, memberId: string, kind: GearKind): string | null {
   const c = state.party.find((m) => m.id === memberId);
   if (!c) return 'No such party member.';
@@ -188,7 +200,7 @@ export function returnGear(state: GameState, c: Character, all = false): GearIte
       dropOwn(c, kind);
     }
   }
-  gainItems(state, out, !!state.travel?.members.includes(c.id));
+  gainItems(state, out, isAway(state, c));
   return out;
 }
 

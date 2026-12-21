@@ -5,7 +5,7 @@ import { createCharacter, deriveStats, makeRng } from '../src/game/character';
 import { newCampaign, sellSlave } from '../src/game/city';
 import { leaveParty } from '../src/game/contracts';
 import { gear } from '../src/game/gear';
-import { addItem, equipItem, equipOwn, itemName, itemValue, returnGear, sortedInventory, statChanges, unequip } from '../src/game/inventory';
+import { addItem, equipItem, equipOwn, itemName, itemValue, returnGear, sortItems, statChanges, unequip } from '../src/game/inventory';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 
@@ -28,8 +28,7 @@ describe('the stash', () => {
     addItem(s, 'weapon', gear('spear', 'crude'));
     addItem(s, 'weapon', gear('staff', 'fine'));
     addItem(s, 'weapon', gear('staff', 'masterwork'));
-    expect(sortedInventory(s).map(itemName)).toEqual(['Crude Spear', 'Masterwork Staff', 'Fine Staff', 'Common Plate']); // equipment.json order: Spear before Staff
-    expect(sortedInventory(s, 'armor').map(itemName)).toEqual(['Common Plate']);
+    expect(sortItems(s.inventory).map(itemName)).toEqual(['Crude Spear', 'Masterwork Staff', 'Fine Staff', 'Common Plate']); // equipment.json order: Spear before Staff
     expect(itemValue(s.inventory[0])).toBe(100);
     expect(new Set(s.inventory.map((i) => i.id)).size).toBe(4);
   });

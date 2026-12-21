@@ -7,7 +7,8 @@ import { makeEnemy } from '../src/game/battle';
 import { cargoCapacity, cargoOver, cargoUsed, carriedLoot, currentLoad, keepLoad, loadCargo, packOf, suggestLoad } from '../src/game/cargo';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/game/city';
-import { itemName, itemValue, makeItem, makeLoot, returnGear } from '../src/game/inventory';
+import { giftWorn } from '../src/game/gifts';
+import { equipItem, isAway, itemName, itemsFor, itemValue, makeItem, makeLoot, returnGear, unequip, useCrystals } from '../src/game/inventory';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 import { buySupplies } from '../src/game/supplies';
@@ -135,6 +136,45 @@ describe('cargo', () => {
     expect(lines).toContain(`The party carries ${c.name}'s Common Longbow and Common Leather home.`);
     expect(carriedLoot(s)).toHaveLength(3);
     expect(s.inventory).toHaveLength(1);
+  });
+
+  it('travellers use what the party carries, those in the city the stash', () => {
+    const s = onRoad();
+    const [main] = s.party;
+    const home = randomAdventurer(3, makeRng(5));
+    home.traits = [];
+    s.party.push(home);
+    const plate = makeItem('armor', { type: 'plate', quality: 'common' });
+    const bone = makeLoot('crystal', 'Bone Crystal', 30, 'skeleton');
+    const spear = SPEAR();
+    const grave = makeLoot('crystal', 'Grave Crystal', 20, 'zombie');
+    s.pack = { supplies: 3, loot: [spear, bone] };
+    s.inventory = [plate, grave];
+    expect([isAway(s, main), isAway(s, home)]).toEqual([true, false]);
+    expect(itemsFor(s, main)).toEqual([spear, bone]);
+    expect(itemsFor(s, home)).toEqual([plate, grave]);
+    // Neither side reaches the other's things.
+    expect(equipItem(s, main.id, plate.id)).toMatch(/no longer carries/);
+    expect(equipItem(s, home.id, spear.id)).toMatch(/no longer in the stash/);
+    expect(useCrystals(s, main.id, [grave.id])).toMatch(/No crystal/);
+    expect(useCrystals(s, home.id, [bone.id])).toMatch(/No crystal/);
+    // A swap on the road leaves the old piece in the cargo; taking one off adds to it.
+    expect(equipItem(s, main.id, spear.id)).toBeNull();
+    expect(carriedLoot(s).map(itemName)).toEqual(['Bone Crystal', 'Crude Sword and Shield']);
+    expect(cargoUsed(s)).toBe(5);
+    expect(unequip(s, main.id, 'armor')).toBeNull();
+    expect(cargoUsed(s)).toBe(6);
+    expect(useCrystals(s, main.id, [bone.id])).toMatchObject({ xp: 30 });
+    expect(carriedLoot(s).map(itemName)).toEqual(['Crude Sword and Shield', 'Crude Leather']);
+    expect(packOf(s).supplies).toBe(3);
+    expect(s.inventory).toEqual([plate, grave]);
+    // Gifts wait until they're back.
+    const lent = randomAdventurer(3, makeRng(6));
+    lent.contract = { type: 'slave', price: 100, origin: 'market', obedience: 50 };
+    lent.weapon = { type: 'spear', quality: 'fine', issued: true };
+    s.party.push(lent);
+    s.travel!.members.push(lent.id);
+    expect(giftWorn(s, lent.id, 'weapon')).toMatch(/gifts wait until they're back/);
   });
 
   it('the road ahead: on to the quest and home, then just home', () => {

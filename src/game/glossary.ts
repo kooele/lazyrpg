@@ -154,7 +154,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Travel',
     `Setting out puts the party on the regional map, the land around the city. Click a place to pick where to go, then press Travel: the party moves along the road, an hour of the day passing each second (0.5× and 2× change the speed). Press it again to stop. Click the picked place again to drop it: with no destination, the button is Wait, and passes the time where the party is. Days start at dawn (${DAWN}:00) and travel stops by itself on arrival or at dusk (${DUSK}:00), partway along a road if need be. Paths into the wild (dashed on the map) are slower going than roads.\n\n`
     + `• Make Camp: end the day on the road (see Supplies). Members at home live the day as usual.\n• Inn: at a settlement, end the day at its inn instead (see Settlements).\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
-    + `Back at the city gate, those who went can go for drinks (or later that day: Go for Drinks takes End Day's place until they've had a round or skipped it). The party can set out again as soon as it's back. On the road, Manage Party still sets schedules, food and lodging, and renews contracts; the lineup and the travellers' gear wait.`);
+    + `Back at the city gate, those who went can go for drinks (or later that day: Go for Drinks takes End Day's place until they've had a round or skipped it). The party can set out again as soon as it's back.`);
+  add('Quests', 'Party on the Road',
+    `While the party is out on the road, Manage Party is two separate screens. It opens on the side you come from, and the square button at its top right switches to the other:\n\n`
+    + `• Party on the Road: the travellers. Equipment swaps their gear with what the party carries (see Cargo), and uses the crystals it carries. It also shows what a night camped or at an inn does to their Morale. Contracts can be renewed there, but nobody can be let go.\n`
+    + `• Party in the City: those at home, with the stash, their schedules, food and lodging, and their contracts.\n\n`
+    + `The lineup, and gifts to the travellers, wait until the party is back.`);
   add('Quests', 'World Map',
     `The square button at the top right of the city screen opens the regional map at any time, quest or not. Without a journey under way it's just a look: click a place to see how far it is if the party set out now.\n\n`
     + `On the map, the same button switches back to the city screen; the quest report and the city gate wait until the party is back. Everything in the city still works from the road, except:\n• Hiring and buying slaves need the main character in the city\n• Drinks after a quest are for those who went and are in the city\n• The church can't heal members out on the road`);
@@ -178,7 +183,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Cargo',
     `What the party can carry on the road: ${T.cargo.perMember} for each member going, plus the carriage's (see Workshop).\n\n`
     + `• A supply: ${T.cargo.supply}\n• A trophy: ${T.cargo.trophy}\n• A material: ${T.cargo.material}\n• A crystal: ${T.cargo.crystal}\n• A piece of gear nobody is wearing: ${T.cargo.gear}\n• A prisoner: ${T.cargo.prisoner}\n\n`
-    + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free.\n\n`
+    + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free. Using crystals or putting gear on first (Manage Party) makes room.\n\n`
     + `Press Cargo on the regional map to see what the party carries, or to leave something behind. Loot and gear reach the stash once the party is back in the city.`);
   add('Quests', 'Settlements',
     `The towns and forts on the regional map have a market and an inn (you don't go in: use the buttons when the party is there).\n\n`
@@ -313,7 +318,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Party', 'Equipment',
     `Every adventurer has a weapon and a body armor. Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
     + `• Weapons set the Basic Attack's range and add one skill: Magic Bolt (Staff, Crystal), Circle Swing (Greatsword, Spear), Shield Slam (shields), Switch Mode (bows), Quick Attack or Swap to Hand Bow (daggers).\n• Bows hit for less than melee weapons but reach much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: ×0.6 P.Atk. No Armor: ×0.6 Defense.\n\n`
-    + `Manage Party > Equipment swaps gear with the party's stash. A contract member keeps the gear they brought: swapped out, it goes into their own pack, and they take it with them when they leave, handing back what the party gave them. A slave who is sold leaves everything with the party.`);
+    + `Manage Party > Equipment swaps gear with the party's stash (on the road, with what the party carries). A contract member keeps the gear they brought: swapped out, it goes into their own pack, and they take it with them when they leave, handing back what the party gave them. A slave who is sold leaves everything with the party.`);
   add('Party', 'Contracts',
     `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week.\n\n`
     + `When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party (see Renewal); if you don't, they leave at the End Day after, paid what they're owed. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.`);

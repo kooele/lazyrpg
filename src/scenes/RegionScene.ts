@@ -289,8 +289,7 @@ export class RegionScene extends Phaser.Scene {
       this.render();
     }, { selected: speed === v, fontSize: 13 }));
     by += BH + 6;
-    // Schedules, food and lodging can still be changed from the road (not the lineup).
-    button(this, RX, by, half, BH, 'Manage Party', () => this.leave(() => this.scene.start('Party')), { fontSize: 13 });
+    button(this, RX, by, half, BH, 'Manage Party', () => this.leave(() => this.scene.start('Party', { side: 'road' })), { fontSize: 13 });
     button(this, RX + half + 6, by, half, BH, atSea(t) ? 'Sleep Aboard: End Day' : 'Make Camp: End Day', () => this.leave(() => this.camp()), { fontSize: 12, fill: COLORS.fillCool });
     if (t.encounter) this.encounterDialog();
     // More than the party can carry (after a battle, or with someone gone): pick what to leave behind before going on.

@@ -149,6 +149,17 @@ export function foodMorale(c: Character, tier: FoodTier, better = 0): number {
   return diff < 0 ? -GUILD.food.moraleBelowPerStep * -diff : 0;
 }
 
+/**
+ * Morale change for a night on the road, before Morale gain traits (see lodgingMorale): camped with supplies to eat (the
+ * stables and travel.roadFood; `better`: a Camp Cook's steps), or at a settlement's inn (travel.innTier and innFood).
+ */
+export const campMorale = (c: Character, better = 0) => foodMorale(c, GUILD.travel.roadFood, better) + lodgingMorale(c, 'stables');
+export const innMorale = (c: Character) => foodMorale(c, GUILD.travel.innFood) + lodgingMorale(c, GUILD.travel.innTier);
+
+/** The best Camp Cook among those camping, and how many steps better they make the supplies count (undefined: none). */
+export const campCook = (members: Character[]) =>
+  members.flatMap((c) => { const t = traitValueOf(c, 'roadFood'); return t ? [{ c, ...t }] : []; }).sort((a, b) => b.value - a.value)[0];
+
 /** What a food quality means for someone's expectations, for the UI. */
 export const FOOD_EXPECT_TEXT = ['poor food', 'common food', 'fine food', 'luxury food'];
 

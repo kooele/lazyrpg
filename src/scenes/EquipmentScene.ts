@@ -5,8 +5,9 @@ import { STAT_INFO, isGearItem, type Character, type Gear, type GearItem, type G
 import { penLine, statText } from '../game/battle';
 import { deriveStats } from '../game/character';
 import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, weaponOf } from '../game/gear';
-import { equipItem, equipOwn, itemName, keepsOwnGear, itemValue, sortedInventory, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
+import { equipItem, equipOwn, itemName, isAway, itemsFor, keepsOwnGear, itemValue, sortItems, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
+import { cargoCapacity, cargoOver, cargoUsed } from '../game/cargo';
 import { noteReveals } from '../game/city';
 import { giftBlock, giftItem, giftRelationship, giftTrade, giftWorn, giftable, type GiftResult } from '../game/gifts';
 import { upgradeOf } from '../game/wealth';
@@ -49,7 +50,8 @@ function gearLines(kind: GearKind, g: Pick<Gear, 'type' | 'quality'>): string[] 
 
 /**
  * Equipment: who wears what, and the party's stash. Pick a member on the left, equip from the stash on the right
- * (what they had goes back to the stash), or take a piece off.
+ * (what they had goes back to the stash), or take a piece off. For a member out on the road it's the travellers and
+ * what they carry instead (cargo.ts); those in the city and the stash are apart from them.
  */
 export class EquipmentScene extends Phaser.Scene {
   private selected = '';
@@ -91,8 +93,11 @@ export class EquipmentScene extends Phaser.Scene {
     cityHeader(this, state, 'Equipment');
     this.tip = new Tooltip(this, 360);
     button(this, WIDTH - 176, 74, 160, 34, 'Back to Party', () => this.back(), { fontSize: 14 });
-    text(this, 20, 82, `Pick a member, then equip, gift or use items from the stash · ${usingTouch() ? 'tap' : 'hover'} an item to compare`, { fontSize: '12px', color: COLORS.dim });
     const c = this.member();
+    const away = isAway(state, c);
+    text(this, 20, 82, `Pick a member, then equip${away ? ' or use what the party carries' : ', gift or use items from the stash'} · ${usingTouch() ? 'tap' : 'hover'} an item to compare`, { fontSize: '12px', color: COLORS.dim });
+    // What comes off a traveller has to be carried.
+    if (away) text(this, WIDTH - 192, 82, `Cargo: ${cargoUsed(state)}/${cargoCapacity(state)}`, { fontSize: '12px', color: cargoOver(state) ? COLORS.bad : COLORS.text }).setOrigin(1, 0);
     this.members();
     this.loadout(c);
     this.stash(c);
@@ -105,7 +110,9 @@ export class EquipmentScene extends Phaser.Scene {
     panel(this, 16, 110, 220, HEIGHT - 126);
     text(this, 28, 118, 'Members', { fontSize: '16px', color: COLORS.gold });
     const list = new ScrollList(this, 22, 142, 210, HEIGHT - 164, 4, 'members');
-    list.setItems(state.party.map((m): ScrollItem => ({
+    // Those on the same side as the selected member: out on the road, or in the city.
+    const away = isAway(state, this.member());
+    list.setItems(state.party.filter((m) => isAway(state, m) === away).map((m): ScrollItem => ({
       height: 58,
       make: () => {
         const row = this.add.container(0, 0);
@@ -171,7 +178,7 @@ export class EquipmentScene extends Phaser.Scene {
       text(this, x + 10, y + 48, [...(def ? gearStatLines(def).slice(1) : []), kind === 'weapon' ? 'Skills: Basic Attack' : ''].filter(Boolean).join('\n'), {
         fontSize: '12px', color: COLORS.dim, lineSpacing: 2, wordWrap: { width: 296 },
       });
-      if (!own) text(this, x + 10, y + 132, 'Equip one from the stash.', { fontSize: '11px', color: COLORS.dim });
+      if (!own) text(this, x + 10, y + 132, isAway(requireState(), c) ? 'Equip one the party carries.' : 'Equip one from the stash.', { fontSize: '11px', color: COLORS.dim });
       return;
     }
     text(this, x + 10, y + 24, kind === 'weapon' ? weaponName(c) : armorName(c), { fontSize: '16px', color: qualityColor(g.quality) });
@@ -221,13 +228,15 @@ export class EquipmentScene extends Phaser.Scene {
     toast(this, [...lines, ...noteReveals(requireState())].join('\n'), COLORS.good);
   }
 
-  // ---- right: the stash -------------------------------------------------------------------
+  // ---- right: the stash, or what the party carries on the road ------------------------------------
 
   private stash(c: Character): void {
     const state = requireState();
     const X = 592;
     panel(this, X, 110, 352, HEIGHT - 126);
-    text(this, X + 12, 118, `Stash (${state.inventory.length})`, { fontSize: '16px', color: COLORS.gold });
+    const all = itemsFor(state, c);
+    const away = isAway(state, c);
+    text(this, X + 12, 118, `${away ? 'Carried' : 'Stash'} (${all.length})`, { fontSize: '16px', color: COLORS.gold });
     FILTERS.forEach((f, i) => {
       button(this, X + 108 + i * 60, 116, 56, 24, f.name, () => {
         this.filter = f.id;
@@ -235,7 +244,7 @@ export class EquipmentScene extends Phaser.Scene {
       }, { selected: this.filter === f.id, fontSize: 11 });
     });
     const f = this.filter;
-    const items = sortedInventory(state).filter((i) => f === 'all' || (f === 'loot' ? !isGearItem(i) : i.kind === f));
+    const items = sortItems(all).filter((i) => f === 'all' || (f === 'loot' ? !isGearItem(i) : i.kind === f));
     const list = new ScrollList(this, X + 6, 148, 340, HEIGHT - 170, 4, `stash/${f}`);
     // Gear one by one (each can be equipped); loot stacked ("Wolf Pelt ×3").
     const gear = items.filter(isGearItem);
@@ -245,7 +254,8 @@ export class EquipmentScene extends Phaser.Scene {
       ...loot.map((st): ScrollItem => ({ height: 44, make: () => this.lootRow(st.item as LootItem, st.count, st.ids, c) })),
     ], 'keep');
     if (items.length === 0) {
-      text(this, X + 176, 300, state.inventory.length ? 'Nothing of this kind.' : 'The stash is empty.\nGear you take off and loot from quests end up here.', {
+      text(this, X + 176, 300, all.length ? 'Nothing of this kind.'
+        : away ? 'The party carries no loot or gear.\nGear you take off and loot from battles end up here.' : 'The stash is empty.\nGear you take off and loot from quests end up here.', {
         color: COLORS.dim, align: 'center', fontSize: '13px',
       }).setOrigin(0.5);
     }

@@ -4,7 +4,7 @@ import { GUILD } from '../data/guild';
 import { isGearItem, type Item } from '../data/types';
 import { activityOf } from '../game/condition';
 import { scheduledMembers } from '../game/city';
-import { itemName, itemValue, sortedInventory, stacks } from '../game/inventory';
+import { itemName, itemValue, sortItems, stacks } from '../game/inventory';
 import { canSell, listAllIds, listItems, moveGroup, saleGroups, salesPerDay, unlistItems, type ListAllGroup } from '../game/marketplace';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader } from '../ui/hud';
@@ -61,7 +61,7 @@ export class MarketplaceScene extends Phaser.Scene {
   private stash(): void {
     const state = requireState();
     panel(this, 16, 118, 456, HEIGHT - 134);
-    const sellable = sortedInventory(state).filter(canSell);
+    const sellable = sortItems(state.inventory).filter(canSell);
     text(this, 28, 126, `Stash (${sellable.length} to Sell)`, { fontSize: '16px', color: COLORS.gold });
     const sell = (ids: string[]) => {
       const err = listItems(state, ids);

@@ -6,7 +6,7 @@ import { QUALITIES } from '../data/content';
 import { isGearItem, type Character, type Gear, type GameState, type GearKind } from '../data/types';
 import { shiftRelationship } from './contracts';
 import { gearName } from './gear';
-import { addItem, itemValue, personalGear, slotOf } from './inventory';
+import { addItem, isAway, itemValue, itemsFor, personalGear, slotOf } from './inventory';
 import { earn, pendingUpgrade, upgradeOf, type Upgrade } from './wealth';
 import { note } from './city';
 
@@ -23,6 +23,7 @@ export function giftBlock(state: GameState, c: Character, kind: GearKind, qualit
   if (c.contract?.type === 'main') return 'Your own character keeps what the party has: gifts are for the others.';
   if (!giftable(quality)) return `${QUALITIES[quality]?.name ?? 'That'} gear makes no gift: give Common or better.`;
   if (!state.party.includes(c)) return `${c.name} isn't in the party.`;
+  if (isAway(state, c)) return `${c.name} is out on the road: gifts wait until they're back in the city.`;
   if (c.giftDay === state.day) return `${c.name} already had a gift today.`;
   if (pendingUpgrade(state, c)?.kind === kind) return `${c.name} is waiting on a Smithy order for their own ${kind}: give it once it's done.`;
   return null;
@@ -78,7 +79,7 @@ function finish(state: GameState, c: Character, kind: GearKind, g: Gear, sold: G
 export function giftItem(state: GameState, memberId: string, itemId: string): GiftResult | string {
   const c = state.party.find((m) => m.id === memberId);
   if (!c) return 'No such party member.';
-  const item = state.inventory.find((i) => i.id === itemId);
+  const item = itemsFor(state, c).find((i) => i.id === itemId);
   if (!item) return 'That item is no longer in the stash.';
   if (!isGearItem(item)) return `${item.name} isn't gear.`;
   const block = giftBlock(state, c, item.kind, item.quality);

@@ -12,7 +12,7 @@ import {
   isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, driftObedience, shiftRelationship,
 } from './contracts';
 import {
-  ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio,
+  ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, campCook, campMorale, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio, innMorale,
   lodgingMorale, lodgingName, lodgingOf, moraleOf,
   type BattleCondition,
 } from './condition';
@@ -1271,29 +1271,27 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       if (got) moods.push(`${c.name} ${got > 0 ? '+' : ''}${got} (${why})`);
     };
     if (opts.inn) {
-      const night = (x: Character) => foodMorale(x, T.innFood) + lodgingMorale(x, T.innTier);
       for (const c of road) {
-        feel(c, night(c), `${GUILD.inns[T.innTier].name.toLowerCase()}, ${GUILD.food[T.innFood].name.toLowerCase()} food`);
-        revealIfMatters(c, ['ascetic', 'highborn'], night);
+        feel(c, innMorale(c), `${GUILD.inns[T.innTier].name.toLowerCase()}, ${GUILD.food[T.innFood].name.toLowerCase()} food`);
+        revealIfMatters(c, ['ascetic', 'highborn'], innMorale);
         goodMeal(c);
       }
       say(`A night at the inn.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}`);
     } else {
       // A Camp Cook in the camp makes the supplies count a step better (the best cook's).
-      const cook = road.map((c) => ({ c, t: traitValueOf(c, 'roadFood') })).filter((x) => x.t).sort((a, b) => b.t!.value - a.t!.value)[0];
-      const better = cook?.t?.value ?? 0;
+      const cook = campCook(road);
+      const better = cook?.value ?? 0;
       const before = packOf(state).supplies;
       const { fed, hungry, foraged } = eatSupplies(state, road);
-      const camp = (x: Character, step: number) => foodMorale(x, T.roadFood, step) + lodgingMorale(x, 'stables');
       for (const c of fed) {
         goodMeal(c);
-        feel(c, camp(c, better), 'camped, supplies');
-        revealIfMatters(c, ['ascetic', 'highborn'], (x) => camp(x, better));
-        if (cook && camp(c, better) !== camp(c, 0)) revealTrait(cook.c, cook.t!.id);
+        feel(c, campMorale(c, better), 'camped, supplies');
+        revealIfMatters(c, ['ascetic', 'highborn'], (x) => campMorale(x, better));
+        if (cook && campMorale(c, better) !== campMorale(c)) revealTrait(cook.c, cook.id);
       }
       for (const c of hungry) {
-        feel(c, camp(c, 0) - T.hungryMorale, 'camped, no supplies');
-        revealIfMatters(c, ['ascetic', 'highborn'], (x) => camp(x, 0));
+        feel(c, campMorale(c) - T.hungryMorale, 'camped, no supplies');
+        revealIfMatters(c, ['ascetic', 'highborn'], (x) => campMorale(x));
       }
       // Two or more camped together and nobody went without: the contract members and slaves among them grow closer.
       const close = road.length > 1 && !hungry.length ? road.filter(isBonded) : [];

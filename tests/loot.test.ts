@@ -8,7 +8,7 @@ import type { GameState } from '../src/data/types';
 import { makeEnemy } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/game/city';
-import { equipItem, itemName, itemValue, sortedInventory, stacks, trophies, turnInTrophies, useCrystals } from '../src/game/inventory';
+import { equipItem, itemName, itemValue, sortItems, stacks, trophies, turnInTrophies, useCrystals } from '../src/game/inventory';
 import { battleLoot, bounty, enemyLoot, enslavable, lootValue, rollWanted, trophyWorth } from '../src/game/loot';
 import { typeStrengthPerUnit } from '../src/game/board';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -132,7 +132,7 @@ describe('the stash with loot', () => {
     s.inventory.push(...enemyLoot(makeEnemy('skeleton', 6, makeRng(9))));
     s.inventory.push(...enemyLoot(makeEnemy('brown_bear', 12, makeRng(1))), ...enemyLoot(makeEnemy('brown_bear', 12, makeRng(2))));
     s.inventory.push(...enemyLoot(makeEnemy('brown_bear', 12, makeRng(3))), ...enemyLoot(makeEnemy('orc', 6, makeRng(4))));
-    const sorted = sortedInventory(s);
+    const sorted = sortItems(s.inventory);
     expect(sorted.map((i) => i.kind)).toEqual(['material', 'material', 'material', 'trophy', 'crystal']);
     expect(stacks(sorted).map((st) => [itemName(st.item), itemValue(st.item), st.count])).toEqual([
       ['Bear Pelt', lootValue('material', 'brown_bear'), 3], ['Orc Tusk', lootValue('trophy', 'orc'), 1], ['Bone Crystal', lootValue('crystal', 'skeleton'), 1],
