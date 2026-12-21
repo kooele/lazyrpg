@@ -49,10 +49,10 @@ describe('loot data', () => {
       // One trophy each, never with an essence, and a small total.
       expect(e.drops.filter((d) => d.kind === 'trophy').map((d) => d.count), e.id).toEqual([1]);
       expect(e.drops.some((d) => d.kind === 'crystal'), e.id).toBe(false);
-      expect(ratio(e.id), e.id).toBeLessThan(1.4);
+      expect(ratio(e.id), e.id).toBeLessThan(1.65);
     }
     const mean = (es: typeof wild) => es.reduce((t, e) => t + ratio(e.id), 0) / es.length;
-    expect(mean(rich)).toBeGreaterThan(1.7 * mean(proof));
+    expect(mean(rich)).toBeGreaterThan(1.35 * mean(proof));
     for (const d of Object.values(ENEMIES).flatMap((e) => e.drops)) expect(d.value / d.kg, d.name).toBeGreaterThanOrEqual(GUILD.travel.supplyPrice / GUILD.travel.cargo.supply);
     for (const r of Object.values(GUILD.questTypes.collect.resources)) expect(r.value / r.kg, r.id).toBeGreaterThanOrEqual(GUILD.travel.supplyPrice);
   });
@@ -139,7 +139,7 @@ describe('enemy loot', () => {
     ];
     const lines = resolveQuest(s, 'victory', makeRng(3), [], [], { killed, total: 5 }).join(' ');
     expect(s.gold).toBe(gold + reward);
-    expect(lines).toContain('Trophies: Goblin Ear. Turn them in at the city gate (6 gold).');
+    expect(lines).toContain('Trophies: Goblin Ear. Turn them in at the city gate (10 gold).');
     expect(lines).toContain('Materials: Wolf Pelt ×2, Wolf Fangs ×2, Imp Stinger (to sell at the Marketplace: 61 gold).');
     expect(lines).toContain('Essences: Hellfire Ember (to use on members in Equipment for 12 XP in all, or sell for 6 gold).');
     expect(lines).toContain('Valuables: Stolen Trinkets (to sell at the Marketplace: 3 gold).');
@@ -187,7 +187,7 @@ describe('the stash with loot', () => {
     const sorted = sortItems(s.inventory);
     expect(sorted.map((i) => i.kind)).toEqual([...Array(10).fill('material'), 'trophy', 'crystal', 'junk']);
     expect(stacks(sorted).map((st) => [itemName(st.item), itemValue(st.item), st.count])).toEqual([
-      ['Bear Pelt', 52, 3], ['Bear Gall', 24, 3], ['Ectoplasm', 18, 1], ['Bear Claws', 10, 3], ['Orc Tusk', 13, 1], ['Lesser Soul Gem', 30, 1], ['Iron Arm Ring', 9, 1],
+      ['Bear Pelt', 52, 3], ['Bear Gall', 24, 3], ['Ectoplasm', 18, 1], ['Bear Claws', 10, 3], ['Orc Tusk', 20, 1], ['Lesser Soul Gem', 30, 1], ['Iron Arm Ring', 9, 1],
     ]);
     expect(equipItem(s, s.party[0].id, sorted[0].id)).toMatch(/can't be equipped/);
   });

@@ -9,7 +9,7 @@
   },
   "encounter": {"maxEnemies": 20},
   "loot": {
-    "_comment": "What enemies leave behind when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off). Everything is set by hand to fit the creature, not worked out from its strength. Each type's drops list what's worth taking: name, kind, count (1 if left out), kg (one item's weight, in tenths) and value (one item's gold). kind: material (a useful part of it), junk (a valuable it carried), crystal (an essence: something holding a soul or magical power), trophy. Materials, valuables and essences sell at the marketplace; an essence can instead be used on a member for essenceXp x its value in XP. A creature with nothing useful on it that's still a threat leaves a trophy, proof of the kill, turned in at the city gate: it makes up for part of the difference, so such a creature still pays less than one full of useful parts. As a guide, against what a quest pays to fight one of the type: about 2 to 3 times that for a creature with many or prized parts, 1.5 to 2 for others, 0.7 to 1.3 with a trophy (tests/loot.test.ts keeps it between 0.6 and 3). An item of the same name is the same everywhere, and none is worth less than a supply for its weight (3 gold a kg). Those who fight with weapons (loadouts) leave them too, and their armor, unless its quality is one only enemies use (gearQuality goblin, orc, rusted, primitive, cursed: nobody would take it). humanGear: a human's weapon and armor are each rolled at tiersBelow quality tiers below the average of an adventurer of that level (equipment.json adventurerGear), up or down to a whole tier; below Crude it's of quality worst. It doesn't change how they fight. bounty: a prisoner's at wanted level 1 is factor x strength^exponent, rounded up, at least min (strength: one of the type on its own, board.ts typeStrength): the usual gold of a quest to fight that one enemy, before travel.",
+    "_comment": "What enemies leave behind when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off). Everything is set by hand to fit the creature, not worked out from its strength. Each type's drops list what's worth taking: name, kind, count (1 if left out), kg (one item's weight, in tenths) and value (one item's gold). kind: material (a useful part of it), junk (a valuable it carried), crystal (an essence: something holding a soul or magical power), trophy. Materials, valuables and essences sell at the marketplace; an essence can instead be used on a member for essenceXp x its value in XP. A creature with nothing useful on it that's still a threat leaves a trophy, proof of the kill, turned in at the city gate: it makes up for part of the difference, so such a creature still pays less than one full of useful parts. As a guide, against what a quest pays to fight one of the type: about 2 to 3 times that for a creature with many or prized parts, 1.5 to 2 for others, 1.3 to 1.6 with a trophy (tests/loot.test.ts keeps it between 0.6 and 3). An item of the same name is the same everywhere, and none is worth less than a supply for its weight (3 gold a kg). Those who fight with weapons (loadouts) leave them too, and their armor, unless its quality is one only enemies use (gearQuality goblin, orc, rusted, primitive, cursed: nobody would take it). humanGear: a human's weapon and armor are each rolled at tiersBelow quality tiers below the average of an adventurer of that level (equipment.json adventurerGear), up or down to a whole tier; below Crude it's of quality worst. It doesn't change how they fight. bounty: a prisoner's at wanted level 1 is factor x strength^exponent, rounded up, at least min (strength: one of the type on its own, board.ts typeStrength): the usual gold of a quest to fight that one enemy, before travel.",
     "essenceXp": 2,
     "humanGear": { "tiersBelow": 1, "worst": "shoddy" },
     "bounty": { "exponent": 0.8, "factor": 1, "min": 5 },
@@ -475,7 +475,7 @@
       "gearQuality": "goblin",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Kobold Horn", "kind": "trophy", "kg": 0.1, "value": 4}
+        {"name": "Kobold Horn", "kind": "trophy", "kg": 0.1, "value": 7}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "spear or sling", "skill": "basic_attack"},
@@ -497,7 +497,7 @@
       "gearQuality": "goblin",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Goblin Ear", "kind": "trophy", "kg": 0.1, "value": 6},
+        {"name": "Goblin Ear", "kind": "trophy", "kg": 0.1, "value": 10},
         {"name": "Stolen Trinkets", "kind": "junk", "kg": 0.3, "value": 3}
       ],
       "abilities": [
@@ -537,7 +537,7 @@
       "weaponSkillUse": "basic",
       "gearQuality": "crude",
       "drops": [
-        {"name": "Hobgoblin Banner", "kind": "trophy", "kg": 2.5, "value": 34},
+        {"name": "Hobgoblin Banner", "kind": "trophy", "kg": 2.5, "value": 40},
         {"name": "Officer's Purse", "kind": "junk", "kg": 0.5, "value": 14}
       ],
       "abilities": [
@@ -554,7 +554,7 @@
       "stats": {"health": 1070, "pAtk": 260, "defense": 50, "resist": 25, "movement": 16, "vision": 7},
       "skills": ["club", "brutal_grab", "ambush_strike"],
       "drops": [
-        {"name": "Bugbear Ear", "kind": "trophy", "kg": 0.1, "value": 14},
+        {"name": "Bugbear Ear", "kind": "trophy", "kg": 0.1, "value": 23},
         {"name": "Dented Morningstar", "kind": "junk", "kg": 2, "value": 9}
       ],
       "abilities": [
@@ -576,7 +576,7 @@
       "weaponSkillUse": "basic",
       "gearQuality": "primitive",
       "drops": [
-        {"name": "Gnoll Fang", "kind": "trophy", "kg": 0.1, "value": 9},
+        {"name": "Gnoll Fang", "kind": "trophy", "kg": 0.1, "value": 14},
         {"name": "Bone Necklace", "kind": "junk", "kg": 0.3, "value": 4}
       ],
       "abilities": [
@@ -599,7 +599,7 @@
       "gearQuality": "orc",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Orc Tusk", "kind": "trophy", "kg": 0.2, "value": 13},
+        {"name": "Orc Tusk", "kind": "trophy", "kg": 0.2, "value": 20},
         {"name": "Iron Arm Ring", "kind": "junk", "kg": 0.4, "value": 9}
       ],
       "abilities": [
@@ -620,7 +620,7 @@
       "gearQuality": "orc",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Warchief's Tusk", "kind": "trophy", "kg": 0.3, "value": 34},
+        {"name": "Warchief's Tusk", "kind": "trophy", "kg": 0.3, "value": 48},
         {"name": "Gold Arm Ring", "kind": "junk", "kg": 0.4, "value": 24},
         {"name": "Skull Belt", "kind": "junk", "kg": 3, "value": 11}
       ],
@@ -643,7 +643,7 @@
       "weaponSkillUse": "basic",
       "gearQuality": "primitive",
       "drops": [
-        {"name": "Lizardfolk Crest", "kind": "trophy", "kg": 0.4, "value": 8},
+        {"name": "Lizardfolk Crest", "kind": "trophy", "kg": 0.4, "value": 13},
         {"name": "Bone Javelin", "kind": "junk", "kg": 1, "value": 5}
       ],
       "abilities": [
@@ -660,7 +660,7 @@
       "stats": {"health": 3180, "pAtk": 570, "defense": 50, "resist": 15, "movement": 16, "vision": 5, "pPenPct": 20},
       "skills": ["club", "smash", "hurl_rock"],
       "drops": [
-        {"name": "Ogre Tusk", "kind": "trophy", "kg": 0.5, "value": 28},
+        {"name": "Ogre Tusk", "kind": "trophy", "kg": 0.5, "value": 42},
         {"name": "Ogre's Stewpot", "kind": "junk", "kg": 8, "value": 25},
         {"name": "Ogre's Loot Sack", "kind": "junk", "kg": 1.5, "value": 9}
       ],
@@ -711,7 +711,7 @@
       "stats": {"health": 8040, "pAtk": 905, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 35},
       "skills": ["great_club", "hurl_boulder", "stomp"],
       "drops": [
-        {"name": "Giant's Tooth", "kind": "trophy", "kg": 0.8, "value": 90},
+        {"name": "Giant's Tooth", "kind": "trophy", "kg": 0.8, "value": 150},
         {"name": "Giant's Sack of Plunder", "kind": "junk", "kg": 6, "value": 60},
         {"name": "Giant's Belt", "kind": "junk", "kg": 8, "value": 42}
       ],
@@ -728,7 +728,7 @@
       "stats": {"health": 750, "pAtk": 130, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
       "skills": ["slam", "grab", "undead_fortitude"],
       "drops": [
-        {"name": "Zombie Hand", "kind": "trophy", "kg": 0.4, "value": 5}
+        {"name": "Zombie Hand", "kind": "trophy", "kg": 0.4, "value": 10}
       ],
       "abilities": [
         {"name": "Slam", "does": "basic blow", "skill": "slam"},
@@ -751,7 +751,7 @@
       "gearQuality": "rusted",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Skeleton Jawbone", "kind": "trophy", "kg": 0.2, "value": 4}
+        {"name": "Skeleton Jawbone", "kind": "trophy", "kg": 0.2, "value": 8}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "sword, spear or bow", "skill": "basic_attack"},
@@ -838,7 +838,7 @@
       "stats": {"health": 1290, "pAtk": 350, "defense": 70, "resist": 80, "movement": 20, "vision": 7},
       "skills": ["claw", "drain_bite", "spider_climb"],
       "drops": [
-        {"name": "Vampire Spawn Fang", "kind": "trophy", "kg": 0.1, "value": 10},
+        {"name": "Vampire Spawn Fang", "kind": "trophy", "kg": 0.1, "value": 20},
         {"name": "Vampire Ash", "kind": "material", "kg": 0.3, "value": 14}
       ],
       "abilities": [
