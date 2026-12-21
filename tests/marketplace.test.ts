@@ -37,7 +37,7 @@ describe('the Marketplace', () => {
     expect(activityOf(s, main)).toBe('marketplace');
   });
 
-  it('List Materials / Valuables / Essences / Crude / All pick the matching stash items (never trophies)', () => {
+  it('List Materials / Valuables / Essences / Gear / All pick the matching stash items (never trophies, or gear made for a member)', () => {
     const s = start();
     s.inventory = [];
     const pelt = material(s, 'Wolf Pelt', 18);
@@ -50,10 +50,13 @@ describe('the Marketplace', () => {
     expect(listAllIds(s, 'material')).toEqual([pelt.id]);
     expect(listAllIds(s, 'junk')).toEqual([ring.id]);
     expect(listAllIds(s, 'crystal')).toEqual([gem.id]);
-    expect(listAllIds(s, 'crude')).toEqual([crude.id]);
+    const mine = addItem(s, 'weapon', gear('spear'), s.mainId);
+    expect(listAllIds(s, 'gear')).toEqual([crude.id, common.id]);
     expect(listAllIds(s, 'all').sort()).toEqual([pelt.id, ring.id, gem.id, crude.id, common.id].sort());
     expect(listItems(s, listAllIds(s, 'all'))).toBeNull();
-    expect(s.inventory.map(itemName)).toEqual(['Goblin Ear']);
+    expect(s.inventory.map(itemName)).toEqual(['Goblin Ear', 'Crude Spear']);
+    // It can still be sold by itself.
+    expect(listItems(s, [mine.id])).toBeNull();
   });
 
   it('items move from the stash to the sale list and back; trophies stay out', () => {

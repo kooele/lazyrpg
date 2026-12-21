@@ -5,9 +5,8 @@ import type { Character, GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDay, newCampaign, releaseContractMember, resolveQuest, acceptQuest, canTakeQuest } from '../src/game/city';
 import { memberContract, joinParty, leaveParty } from '../src/game/contracts';
-import { addItem, equipItem } from '../src/game/inventory';
 import { parseSave, serializeSave } from '../src/game/save';
-import { cancelOrder, smithyDay } from '../src/game/smithy';
+import { cancelOrder, orderGear, smithyDay } from '../src/game/smithy';
 import { hallDay, livingCost, nextUpgrade, upgradeChance, pendingUpgrade, startingWealth, tierOfGold, wealthDay, wealthDemand, wealthOf, wealthWord } from '../src/game/wealth';
 import { gear } from '../src/game/gear';
 
@@ -18,7 +17,6 @@ function member(s: GameState): Character {
   const c = joinParty(s, s.guild.pool[0], memberContract({ basePay: 70, lootPct: 10, termWeeks: 4 }, s.day, 1));
   c.weapon = gear('spear');
   c.armor = gear('leather');
-  delete c.ownGear;
   delete c.wealth;
   return c;
 }
@@ -159,16 +157,19 @@ describe('personal wealth', () => {
     expect(s.inventory).toEqual([]);
   });
 
-  it('a member wearing stash gear upgrades their own piece in their pack', () => {
+  it("they don't pay for a piece the party already has on order for them", () => {
     const s = start();
     const c = member(s);
-    const axe = addItem(s, 'weapon', gear('greatsword', 'fine'));
-    expect(equipItem(s, c.id, axe.id)).toBeNull();
-    expect(c.ownGear?.weapon).toEqual({ type: 'spear', quality: 'crude' });
-    c.wealth = 200;
+    s.gold = 1000;
+    c.wealth = 5000;
+    expect(orderGear(s, c.id, 'weapon', 'greatsword', 'fine')).toBeNull();
     wealthDay(s, sure);
-    expect(c.ownGear?.weapon).toEqual({ type: 'spear', quality: 'common' });
-    expect(c.weapon).toEqual({ type: 'greatsword', quality: 'fine', issued: true });
+    expect(c.weapon).toEqual({ type: 'spear', quality: 'crude' });
+    expect(c.armor).toEqual({ type: 'leather', quality: 'common' });
+    for (let i = 0; i < 5; i++) smithyDay(s);
+    // They save up for a better one of what they were given.
+    c.armor = gear('leather', 'masterwork');
+    expect(nextUpgrade(c)).toMatchObject({ kind: 'weapon', type: 'greatsword', quality: 'masterwork' });
   });
 
   it('an order for someone who has left the party still reaches them in the guild hall', () => {

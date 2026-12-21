@@ -7,7 +7,7 @@ import { Battle, makeEnemy, makeUnit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDay, drinksCost, lineupMembers, newCampaign } from '../src/game/city';
 import { changeHealth, changeMorale, combatPenalty, expectedQuality, foodMorale } from '../src/game/condition';
-import { partyMemberContract, shiftRelationship, talentPriceFactor } from '../src/game/contracts';
+import { leaveParty, partyMemberContract, shiftRelationship, talentPriceFactor } from '../src/game/contracts';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 import { commissionBlock, commissionRecruit, scoutCost, startingTalents, traitsCost } from '../src/game/scouting';
@@ -20,8 +20,9 @@ import { key } from '../src/game/grid';
 import { SKILLS } from '../src/data/content';
 import { CITY_NODE } from '../src/data/region';
 import { getawayChance } from '../src/game/encounters';
-import { giftBlock, giftItem, giftWorn } from '../src/game/gifts';
-import { addItem, equipItem, itemValue } from '../src/game/inventory';
+import { buyGear, orderGear, smithyDay } from '../src/game/smithy';
+import { gearName } from '../src/game/gear';
+import { itemValue } from '../src/game/inventory';
 import { cargoCapacity } from '../src/game/cargo';
 import { eatSupplies, nightlySupplies } from '../src/game/supplies';
 import { upgradeOf } from '../src/game/wealth';
@@ -549,65 +550,46 @@ describe('gifts', () => {
     return c;
   };
 
-  it('a gift from the stash becomes theirs: worn, the old piece sold, relationship up, once a day', () => {
+  it('gear the Smithy makes for a member is a gift: worn, the old piece sold, relationship up', () => {
     const s = start();
+    s.gold = 5000;
     const c = member(s);
     const old = c.weapon!;
-    const item = addItem(s, 'weapon', { type: 'longbow', quality: 'fine' });
-    const r = giftItem(s, c.id, item.id);
-    if (typeof r === 'string') throw new Error(r);
+    expect(orderGear(s, c.id, 'weapon', 'longbow', 'fine')).toBeNull();
+    expect(c.relationship).toBe(20); // only once it's handed over
+    let lines: string[] = [];
+    for (let i = 0; i < 5; i++) lines = smithyDay(s);
+    const sold = Math.round(itemValue(old) * GUILD.gift.sellShare);
+    expect(lines).toEqual([`The Smithy finished ${c.name}'s Fine Longbow. ${c.name}'s relationship +5. They sold their old ${gearName(old, 'weapon')} (${sold} gold).`]);
     expect(c.weapon).toEqual({ type: 'longbow', quality: 'fine' });
-    expect(s.inventory.some((i) => i.id === item.id)).toBe(false);
-    expect(r.sold!.gold).toBe(Math.round(itemValue(old) * GUILD.gift.sellShare));
-    expect(c.wealth).toBe(r.sold!.gold);
-    expect(c.relationship).toBe(20 + GUILD.gift.relationship.fine);
+    expect([s.inventory, c.wealth, c.relationship]).toEqual([[], sold, 20 + GUILD.gift.relationship.fine]);
     // Their target gear is now the gift's type.
     expect(upgradeOf(c, 'weapon')).toMatchObject({ type: 'longbow', quality: 'masterwork' });
-    expect(r.next).toMatchObject({ type: 'longbow', quality: 'masterwork' });
-    const again = addItem(s, 'armor', { type: 'mail', quality: 'common' });
-    expect(giftItem(s, c.id, again.id)).toMatch(/already had a gift today/);
-    expect(giftItem(s, s.mainId, again.id)).toMatch(/gifts are for the others/);
+    // It goes with them if they leave.
+    leaveParty(s, c);
+    expect(s.inventory).toEqual([]);
   });
 
-  it('gifts are worth +1 Common, +5 Fine, +25 Masterwork; Crude and enemy-made gear can\'t be given', () => {
+  it('gifts are worth +1 Common, +5 Fine, +25 Masterwork, and nothing for Crude; gear for yourself is no gift', () => {
     expect(GUILD.gift.relationship).toEqual({ common: 1, fine: 5, masterwork: 25 });
     const s = start();
+    s.gold = 5000;
     const c = member(s);
-    const crude = addItem(s, 'armor', { type: 'mail', quality: 'crude' });
-    expect(giftBlock(s, c, 'armor', 'crude')).toMatch(/Crude/);
-    expect(giftItem(s, c.id, crude.id)).toMatch(/Crude/);
-    expect(s.inventory.some((i) => i.id === crude.id)).toBe(true);
-    for (const q of ['goblin', 'orc', 'rusted']) {
-      const junk = addItem(s, 'weapon', { type: 'spear', quality: q });
-      expect(giftItem(s, c.id, junk.id)).toMatch(/makes no gift/);
-      expect(s.inventory.some((i) => i.id === junk.id)).toBe(true);
-    }
+    expect(buyGear(s, c.id, 'armor', 'mail', 'crude')).toMatchObject({ given: 'Crude Mail', relationship: 0 });
     expect(c.relationship).toBe(20);
-    const best = addItem(s, 'armor', { type: 'mail', quality: 'masterwork' });
-    expect(giftItem(s, c.id, best.id)).not.toBeTypeOf('string');
-    expect(c.relationship).toBe(20 + 25);
-  });
-
-  it('a stash piece they wear can be given for keeps; a stash piece it replaces goes back', () => {
-    const s = start();
-    const c = member(s, 6);
-    const lent = addItem(s, 'armor', { type: 'plate', quality: 'common' });
-    expect(equipItem(s, c.id, lent.id)).toBeNull();
-    expect(c.armor!.issued).toBe(true);
-    const r = giftWorn(s, c.id, 'armor');
-    if (typeof r === 'string') throw new Error(r);
-    expect(c.armor).toEqual({ type: 'plate', quality: 'common' });
-    // Their own armor, in their pack while they wore the party's, was sold.
-    expect(c.ownGear?.armor).toBeUndefined();
-    expect(c.relationship).toBe(20 + GUILD.gift.relationship.common);
+    expect(buyGear(s, c.id, 'armor', 'mail', 'common')).toMatchObject({ relationship: 1, sold: { name: 'Crude Mail', gold: 10 }, kept: null, next: { type: 'mail', quality: 'fine' } });
+    expect(orderGear(s, c.id, 'armor', 'mail', 'masterwork')).toBeNull();
+    for (let i = 0; i < 25; i++) smithyDay(s);
+    expect(c.relationship).toBe(20 + 1 + 25);
+    expect(buyGear(s, s.mainId, 'armor', 'mail', 'common')).toMatchObject({ given: 'Common Mail', relationship: 0, sold: null, next: null });
   });
 
   it('Materialistic members value gifts double, and the rest half', () => {
     const s = start();
+    s.gold = 1000;
     const c = member(s);
     c.traits = ['materialistic'];
-    const item = addItem(s, 'weapon', { type: 'spear', quality: 'common' });
-    giftItem(s, c.id, item.id);
+    buyGear(s, c.id, 'weapon', 'spear', 'common');
     expect(c.relationship).toBe(20 + 2 * GUILD.gift.relationship.common);
     const was = c.relationship!;
     shiftRelationship(c, 4);

@@ -7,7 +7,6 @@ import { GUILD, oddJobsGold, type WealthTier } from '../data/guild';
 import { GEAR_KINDS, type Character, type FreeAdventurer, type GameState, type GearKind, type QualityId } from '../data/types';
 import { newId, type Rng } from './character';
 import { gearName } from './gear';
-import { personalGear } from './inventory';
 
 /** Qualities a member upgrades through, worst first. Enemy-made gear (Goblin-Made and the like) comes before Crude. */
 export const UPGRADE_LADDER: readonly QualityId[] = ['crude', 'common', 'fine', 'masterwork'];
@@ -80,25 +79,29 @@ function nextQuality(quality: QualityId): QualityId | null {
   return UPGRADE_LADDER[i + 1] ?? null;
 }
 
-/** The member's open order at the Smithy for their own gear, if any. */
+/** The order at the Smithy a member pays for with their own money, if any. */
 export const pendingUpgrade = (state: GameState, c: Character) => state.smithyOrders.find((o) => o.owner === c.id) ?? null;
 
 /**
  * The upgrade a member is saving for: the cheaper of their own weapon's and armor's next quality (weapon first on a
- * tie), for gear the Smithy makes. Null if neither can go higher (or they have no gear of their own).
+ * tie), for gear the Smithy makes. Null if neither can go higher (or they have none). `skip`: kinds the party already has
+ * one on order of for them.
  */
-export function nextUpgrade(c: Character): Upgrade | null {
+export function nextUpgrade(c: Character, skip: GearKind[] = []): Upgrade | null {
   let best: Upgrade | null = null;
   for (const kind of GEAR_KINDS) {
-    const u = upgradeOf(c, kind);
+    const u = skip.includes(kind) ? null : upgradeOf(c, kind);
     if (u && (!best || u.price < best.price)) best = u;
   }
   return best;
 }
 
-/** The next quality up on the member's own piece of `kind` (null at Masterwork, for gear the Smithy doesn't make, or none). */
+/** Kinds of gear the party has on order for a member. */
+export const onOrder = (state: GameState, c: Character): GearKind[] => state.smithyOrders.filter((o) => o.for === c.id).map((o) => o.kind);
+
+/** The next quality up on the member's piece of `kind` (null at Masterwork, for gear the Smithy doesn't make, or none). */
 export function upgradeOf(c: Character, kind: GearKind): Upgrade | null {
-  const g = personalGear(c, kind);
+  const g = c[kind];
   if (!g || !makeable(kind, g.type)) return null;
   const quality = nextQuality(g.quality);
   if (!quality) return null;
@@ -132,7 +135,7 @@ export function wealthDay(state: GameState, rng: () => number, away: string[] = 
   for (const c of state.party) {
     // Out on the road, a member can't get to the Smithy.
     if (!spends(c) || pendingUpgrade(state, c) || away.includes(c.id)) continue;
-    const u = nextUpgrade(c);
+    const u = nextUpgrade(c, onOrder(state, c));
     if (!u || !decidesToBuy(u, c, rng)) continue;
     c.wealth = wealthOf(c) - u.price;
     const name = gearName({ type: u.type, quality: u.quality }, u.kind);
@@ -147,11 +150,7 @@ export function wealthDay(state: GameState, rng: () => number, away: string[] = 
   return out;
 }
 
-/** Replace a member's own piece of a kind with the upgraded one (worn, or in their pack). */
+/** Replace a member's piece of a kind with the upgraded one. */
 export function upgradeOwn(c: Character, kind: GearKind, type: string, quality: QualityId): void {
-  const worn = c[kind];
-  if (worn && !worn.issued) c[kind] = { type, quality };
-  else if (c.ownGear?.[kind]) c.ownGear = { ...c.ownGear, [kind]: { type, quality } };
-  else if (!worn) c[kind] = { type, quality };
-  else c.ownGear = { ...c.ownGear, [kind]: { type, quality } };
+  c[kind] = { type, quality };
 }

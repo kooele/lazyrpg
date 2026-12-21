@@ -77,7 +77,7 @@
       "partialShare": 0.4
     },
     "treasure": {
-      "_comment": "Treasure Hunt (from the Hunter's Guild, never on the board): chests treasure chests lie around a mapSize x mapSize map, guarded by enemies roaming in groups like an Explore's; a party member opens one by walking onto it. Completion is chests opened / chests (fullAt.treasure pays in full). Every chest opened holds a valuable (one of valuables, each with its weight in kg) worth chestShare of the quest's gold, to sell at the Marketplace, and opening enough for the full reward also brings home the hunt's prize: a weapon or armor of prize's quality for the quest's rank. Nothing comes home if the whole party falls.",
+      "_comment": "Treasure Hunt (from the Hunter's Guild, never on the board): chests treasure chests lie around a mapSize x mapSize map, guarded by enemies roaming in groups like an Explore's; a party member opens one by walking onto it. Completion is chests opened / chests (fullAt.treasure pays in full). Every chest opened holds a valuable (one of valuables, each with its weight in kg) worth chestShare of the quest's gold, to sell at the Marketplace, and opening enough for the full reward also brings home the hunt's prize: a weapon or armor of prize's quality for the quest's rank (it fits nobody in the party, so it's for selling). Nothing comes home if the whole party falls.",
       "mapSize": 25,
       "groups": { "min": 2, "max": 3 },
       "chests": 5,
@@ -366,7 +366,7 @@
     "relationship": 1
   },
   "gift": {
-    "_comment": "Gifts of gear (Manage Party > Equipment): give a party member (not the main character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own piece of that kind: they wear it, the party's piece they had on goes back to the stash, and they sell their old own piece of that kind for sellShare of its value (the gold goes to their wealth). From then on they save up to upgrade the gift (their target gear is its type). Their relationship rises by relationship for its quality; only the qualities listed there can be given (not Crude, and not enemy-made gear). At most one gift a day each.",
+    "_comment": "Gifts of gear: any weapon or armor the Smithy makes for a party member other than the main character. It's theirs for keeps: they wear it, sell the piece it replaces for sellShare of its value (the gold goes to their wealth), and from then on save up to upgrade it (their target gear is its type). Their relationship rises by relationship for its quality once it's handed over (Crude gear earns none).",
     "relationship": { "common": 1, "fine": 5, "masterwork": 25 },
     "sellShare": 0.5
   },

@@ -76,10 +76,7 @@ function validateGear(raw: unknown, path: string, kind: 'weapon' | 'armor'): Gea
   const defs = kind === 'weapon' ? WEAPONS : ARMORS;
   const types = Object.values(defs).filter((d) => !d.builtIn).map((d) => d.id);
   const qualities = Object.values(QUALITIES).filter((q) => !q.enemyOnly).map((q) => q.id);
-  return {
-    type: oneOf(o.type, types, `${path}.type`), quality: oneOf(o.quality, qualities, `${path}.quality`),
-    ...(o.issued === true ? { issued: true } : {}),
-  };
+  return { type: oneOf(o.type, types, `${path}.type`), quality: oneOf(o.quality, qualities, `${path}.quality`) };
 }
 
 /** Orders at the Smithy. */
@@ -92,6 +89,7 @@ function validateOrders(raw: unknown): SmithyOrder[] {
     return {
       id: str(o.id, `${path}.id`, 40), kind, type: g.type, quality: g.quality,
       worked: int(o.worked, `${path}.worked`), paid: int(o.paid, `${path}.paid`), day: int(o.day, `${path}.day`),
+      ...(o.for !== undefined ? { for: str(o.for, `${path}.for`, 40) } : {}),
       ...(o.owner !== undefined ? { owner: str(o.owner, `${path}.owner`, 40) } : {}),
       ...(o.rush !== undefined && o.rush !== 0 ? { rush: num(o.rush, `${path}.rush`) } : {}),
     };
@@ -140,7 +138,7 @@ function validateInventory(raw: unknown, field = 'inventory'): Item[] {
       return { id, kind, name: str(o.name, `${path}.name`, 80), value: int(o.value, `${path}.value`), source: typeof o.source === 'string' ? o.source : '' };
     }
     const g = validateGear(o, path, kind)!;
-    return { id, kind, type: g.type, quality: g.quality };
+    return { id, kind, type: g.type, quality: g.quality, ...(o.for !== undefined ? { for: str(o.for, `${path}.for`, 40) } : {}) };
   });
 }
 
@@ -294,18 +292,19 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
   tidyTreeSkills(out);
   if (body && Object.keys(body).length) out.body = body;
   if (passives.length) out.passiveIds = passives;
-  if (r.ownGear !== undefined) {
-    const o = obj(r.ownGear, `${path}.ownGear`);
-    const own: NonNullable<Character['ownGear']> = {};
-    for (const kind of ['weapon', 'armor'] as const) {
-      const g = validateGear(o[kind], `${path}.ownGear.${kind}`, kind);
-      if (g) own[kind] = { type: g.type, quality: g.quality };
-    }
-    if (own.weapon || own.armor) out.ownGear = own;
-  }
   if (r.wealth !== undefined) {
     const w = int(r.wealth, `${path}.wealth`, 0);
     if (w) out.wealth = w;
+  }
+  // A 0.4 save from before gear was made to fit: members keep the party's gear they wear. The piece of their own they had in
+  // their pack is put back on if the slot is empty, and sold (as when a gift replaces it) if not.
+  if (r.ownGear !== undefined) {
+    const o = obj(r.ownGear, `${path}.ownGear`);
+    for (const kind of GEAR_KINDS) {
+      const g = validateGear(o[kind], `${path}.ownGear.${kind}`, kind);
+      if (g && out[kind]) out.wealth = (out.wealth ?? 0) + Math.round(QUALITIES[g.quality].value * GUILD.gift.sellShare);
+      else if (g) out[kind] = g;
+    }
   }
   if (r.skillBar !== undefined) {
     // Unknown skills just become empty slots (skills change between versions; the bar shouldn't break a save).
@@ -335,7 +334,6 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
   if (opts.member) out.contract = validateContract(r.contract, `${path}.contract`);
   if (r.relationship !== undefined) out.relationship = num(r.relationship, `${path}.relationship`, 0, 100);
   if (r.drinkDay !== undefined) out.drinkDay = int(r.drinkDay, `${path}.drinkDay`, 0);
-  if (r.giftDay !== undefined) out.giftDay = int(r.giftDay, `${path}.giftDay`, 0);
   return out;
 }
 
@@ -688,6 +686,11 @@ function validateState(raw: Record<string, unknown>): GameState {
   const orders = state.workshopOrders;
   state.workshopOrders = orders.filter((o, i) => nextJob(state, o.part) && orders.findIndex((x) => x.part === o.part) === i);
   state.gold += orders.filter((o) => !state.workshopOrders.includes(o)).reduce((n, o) => n + o.paid, 0);
+  // A 0.4 save from before gear was made to fit: Smithy orders for nobody in particular are cancelled and refunded.
+  const loose = state.smithyOrders.filter((o) => !o.owner && !o.for);
+  state.smithyOrders = state.smithyOrders.filter((o) => !loose.includes(o));
+  state.gold += loose.reduce((n, o) => n + o.paid, 0);
+  state.renown += loose.reduce((n, o) => n + (o.rush ?? 0), 0);
   tidyLineup(state);
   return state;
 }

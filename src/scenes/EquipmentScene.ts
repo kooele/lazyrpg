@@ -5,12 +5,11 @@ import { STAT_INFO, isGearItem, type Character, type Gear, type GearItem, type G
 import { penLine, statText } from '../game/battle';
 import { deriveStats } from '../game/character';
 import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, weaponOf } from '../game/gear';
-import { equipItem, equipOwn, itemName, isAway, itemsFor, keepsOwnGear, itemValue, itemXp, sortItems, stacks, statChanges, unequip, useEssences } from '../game/inventory';
+import { equipItem, itemName, isAway, itemsFor, itemValue, itemXp, madeFor, sortItems, stacks, statChanges, useEssences } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
 import { cargoOver, cargoText, itemKg } from '../game/cargo';
 import { noteReveals } from '../game/city';
-import { giftBlock, giftItem, giftRelationship, giftTrade, giftWorn, giftable, type GiftResult } from '../game/gifts';
-import { upgradeOf } from '../game/wealth';
+import { orderEtas } from '../game/smithy';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, swiped, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 
@@ -50,9 +49,10 @@ function gearLines(kind: GearKind, g: Pick<Gear, 'type' | 'quality'>): string[] 
 }
 
 /**
- * Equipment: who wears what, and the party's stash. Pick a member on the left, equip from the stash on the right
- * (what they had goes back to the stash), or take a piece off. For a member out on the road it's the travellers and
- * what they carry instead (cargo.ts); those in the city and the stash are apart from them.
+ * Equipment: who wears what, and the party's stash. Gear is made to fit one person (at the Smithy), so all there is to
+ * equip here is another piece made for the main character; essences can be used on the member picked on the left. For a
+ * member out on the road it's the travellers and what they carry instead (cargo.ts); those in the city and the stash are
+ * apart from them.
  */
 export class EquipmentScene extends Phaser.Scene {
   private selected = '';
@@ -96,7 +96,7 @@ export class EquipmentScene extends Phaser.Scene {
     button(this, WIDTH - 176, 74, 160, 34, 'Back to Party', () => this.back(), { fontSize: 14 });
     const c = this.member();
     const away = isAway(state, c);
-    text(this, 20, 82, `Pick a member, then equip${away ? ' or use what the party carries' : ', gift or use items from the stash'} · ${usingTouch() ? 'tap' : 'hover'} an item to compare`, { fontSize: '12px', color: COLORS.dim });
+    text(this, 20, 82, `${away ? 'What the party carries' : 'Gear only fits the person it was made for: the Smithy makes more'} · essences are used on the member picked · ${usingTouch() ? 'tap' : 'hover'} an item for more`, { fontSize: '12px', color: COLORS.dim });
     // What comes off a traveller has to be carried.
     if (away) text(this, WIDTH - 192, 82, `Cargo: ${cargoText(state)}`, { fontSize: '12px', color: cargoOver(state) ? COLORS.bad : COLORS.text }).setOrigin(1, 0);
     this.members();
@@ -155,78 +155,29 @@ export class EquipmentScene extends Phaser.Scene {
     this.slot(c, 'armor', X + 12, 262 + 170);
   }
 
-  /** One equipment slot: what's in it and what it gives, with an Unequip button. */
+  /** One equipment slot: what's in it and what it gives, with a way to the Smithy for another (in the city). */
   private slot(c: Character, kind: GearKind, x: number, y: number): void {
     const g = c[kind];
     panel(this, x, y, 316, 160, COLORS.panelLight);
     text(this, x + 10, y + 6, kind === 'weapon' ? 'Weapon' : 'Armor', { fontSize: '12px', color: COLORS.dim });
-    // A contract member's own piece, taken off for one from the stash: it's theirs, kept in their pack.
-    const own = c.ownGear?.[kind];
-    if (own) {
-      const tip = `${gearName(own, kind)} (their own)\n${gearLines(kind, own).join('\n')}\n\nIt stays in ${c.name}'s pack: the party can't take it. They put it back on when they leave.`;
-      button(this, x + 96, y + 4, 116, 26, 'Wear Their Own', () => {
-        const err = equipOwn(requireState(), c.id, kind);
-        if (err) return toast(this, err, COLORS.bad);
-        markDirty();
-        this.tip.hide();
-        this.render();
-      }, { fontSize: 12, onHover: () => this.tip.show(tip), onOut: () => this.tip.hide() });
-      text(this, x + 10, y + 140, `In Their Pack: ${gearName(own, kind)}`, { fontSize: '10px', color: COLORS.dim });
-    }
-    if (!g) {
-      const def = kind === 'weapon' ? weaponOf(c) : armorOf(c);
+    const def = kind === 'weapon' ? weaponOf(c) : armorOf(c);
+    if (g) {
+      text(this, x + 10, y + 24, kind === 'weapon' ? weaponName(c) : armorName(c), { fontSize: '16px', color: qualityColor(g.quality) });
+      text(this, x + 10, y + 48, gearLines(kind, g).join('\n'), { fontSize: '12px', lineSpacing: 2, wordWrap: { width: 296 } });
+    } else {
       text(this, x + 10, y + 24, def?.name ?? '', { fontSize: '16px', color: COLORS.dim });
       text(this, x + 10, y + 48, [...(def ? gearStatLines(def).slice(1) : []), kind === 'weapon' ? 'Skills: Basic Attack' : ''].filter(Boolean).join('\n'), {
         fontSize: '12px', color: COLORS.dim, lineSpacing: 2, wordWrap: { width: 296 },
       });
-      if (!own) text(this, x + 10, y + 132, isAway(requireState(), c) ? 'Equip one the party carries.' : 'Equip one from the stash.', { fontSize: '11px', color: COLORS.dim });
-      return;
     }
-    text(this, x + 10, y + 24, kind === 'weapon' ? weaponName(c) : armorName(c), { fontSize: '16px', color: qualityColor(g.quality) });
-    text(this, x + 10, y + 48, gearLines(kind, g).join('\n'), { fontSize: '12px', lineSpacing: 2, wordWrap: { width: 296 } });
-    // A contract member leaves with what they brought; taken off, it goes into their own pack.
-    if (!g.issued && keepsOwnGear(c)) {
-      text(this, x + 10, y + 140, 'Their own (taken off, it stays in their pack).', { fontSize: '10px', color: COLORS.dim });
+    // What's being made for them.
+    const state = requireState();
+    const order = state.smithyOrders.find((o) => (o.owner ?? o.for) === c.id && o.kind === kind);
+    if (order) {
+      const eta = orderEtas(state)[order.id];
+      text(this, x + 10, y + 140, `On Order: ${gearName(order, kind)} (${eta ? `in ${eta} day${eta === 1 ? '' : 's'}` : 'ready'})`, { fontSize: '10px', color: COLORS.dim });
     }
-    button(this, x + 216, y + 4, 92, 26, 'Unequip', () => {
-      const err = unequip(requireState(), c.id, kind);
-      if (err) return toast(this, err, COLORS.bad);
-      markDirty();
-      this.render();
-    }, { fontSize: 12 });
-    // The party's piece they're wearing can be theirs for keeps.
-    if (g.issued && c.contract?.type !== 'main') {
-      const block = giftBlock(requireState(), c, kind, g.quality);
-      button(this, x + 216, y + 128, 92, 26, 'Gift It', () => this.afterGift(c, giftWorn(requireState(), c.id, kind)), {
-        fontSize: 12, enabled: !block, onHover: () => this.tip.show(this.giftTip(c, kind, g, block)), onOut: () => this.tip.hide(),
-      });
-    }
-  }
-
-  /** What a gift of `g` would do for `c`: theirs to keep, the old piece sold, the relationship, their next upgrade. */
-  private giftTip(c: Character, kind: GearKind, g: Pick<Gear, 'type' | 'quality'>, block: string | null): string {
-    const trade = giftTrade(c, kind);
-    const next = upgradeOf({ ...c, [kind]: { type: g.type, quality: g.quality }, ownGear: undefined }, kind);
-    return [
-      `Gift: ${gearName(g, kind)}`,
-      `${c.name} keeps it as their own and wears it.`,
-      trade ? `They sell their own ${gearName(trade.piece, kind)} for ${trade.gold} gold.` : '',
-      giftable(g.quality) ? `Relationship +${giftRelationship(g.quality)} (one gift a day).` : '',
-      next ? `From now on they save up for a ${gearName(next, kind)} (${next.price} gold).` : 'It can\'t be upgraded further.',
-      block ? `\n${block}` : '',
-    ].filter(Boolean).join('\n');
-  }
-
-  /** Show what a gift did (or why it couldn't be given). */
-  private afterGift(c: Character, r: GiftResult | string): void {
-    if (typeof r === 'string') return toast(this, r, COLORS.bad);
-    markDirty();
-    this.tip.hide();
-    this.render();
-    const lines = [`${c.name} is glad of the ${r.given}: relationship +${r.relationship}.`];
-    if (r.sold) lines.push(`They sold their old ${r.sold.name} for ${r.sold.gold} gold.`);
-    if (r.next) lines.push(`They'll save up for a ${gearName(r.next, r.next.kind)} next.`);
-    toast(this, [...lines, ...noteReveals(requireState())].join('\n'), COLORS.good);
+    if (!isAway(state, c)) button(this, x + 216, y + 4, 92, 26, 'Smithy', () => this.scene.start('Smithy', { for: c.id, kind }), { fontSize: 12 });
   }
 
   // ---- right: the stash, or what the party carries on the road ------------------------------------
@@ -247,19 +198,40 @@ export class EquipmentScene extends Phaser.Scene {
     const f = this.filter;
     const items = sortItems(all).filter((i) => f === 'all' || (f === 'loot' ? !isGearItem(i) : i.kind === f));
     const list = new ScrollList(this, X + 6, 148, 340, HEIGHT - 170, 4, `stash/${f}`);
-    // Gear one by one (each can be equipped); loot stacked ("Wolf Pelt ×3").
-    const gear = items.filter(isGearItem);
+    // Pieces made for this member one by one (they can put them on); the rest stacked ("Wolf Pelt ×3", "Crude Spear ×2").
+    const theirs = items.filter((i): i is GearItem => isGearItem(i) && i.for === c.id);
+    const others = stacks(items.filter((i) => isGearItem(i) && i.for !== c.id));
     const loot = stacks(items.filter((i): i is LootItem => !isGearItem(i)));
     list.setItems([
-      ...gear.map((item): ScrollItem => ({ height: 56, make: () => this.itemRow(item, c) })),
+      ...theirs.map((item): ScrollItem => ({ height: 56, make: () => this.itemRow(item, c) })),
+      ...others.map((st): ScrollItem => ({ height: 44, make: () => this.gearRow(st.item as GearItem, st.count, c) })),
       ...loot.map((st): ScrollItem => ({ height: 44, make: () => this.lootRow(st.item as LootItem, st.count, st.ids, c) })),
     ], 'keep');
     if (items.length === 0) {
       text(this, X + 176, 300, all.length ? 'Nothing of this kind.'
-        : away ? 'The party carries no loot or gear.\nGear you take off and loot from battles end up here.' : 'The stash is empty.\nGear you take off and loot from quests end up here.', {
+        : away ? 'The party carries no loot.\nWhat it takes from battles ends up here.' : 'The stash is empty.\nLoot from quests ends up here.', {
         color: COLORS.dim, align: 'center', fontSize: '13px',
       }).setOrigin(0.5);
     }
+  }
+
+  /** A stack of gear this member can't wear: looted, or made for someone else. */
+  private gearRow(item: GearItem, count: number, c: Character): Phaser.GameObjects.Container {
+    const row = this.add.container(0, 0);
+    const owner = madeFor(requireState(), item);
+    const each = count > 1 ? ' Each' : '';
+    const bg = this.add.rectangle(0, 0, 330, 44, COLORS.panelLight, 0.35).setOrigin(0).setInteractive();
+    bg.on('pointerover', () => this.tip.show([
+      `${itemName(item)}${count > 1 ? ` ×${count}` : ''}`,
+      ...gearLines(item.kind, item),
+      `Weight: ${itemKg(item)} kg${each}`,
+      '',
+      owner ? `Made for ${owner.name}: it fits nobody else.` : 'It fits nobody in the party. Sell it at the Marketplace.',
+    ].join('\n'))).on('pointerout', () => this.tip.hide());
+    row.add(bg);
+    row.add(text(this, 10, 5, `${itemName(item)}${count > 1 ? `  ×${count}` : ''}`, { fontSize: '14px', color: qualityColor(item.quality) }));
+    row.add(text(this, 10, 25, `${item.kind === 'weapon' ? 'Weapon' : 'Armor'} · ${itemValue(item)}g${count > 1 ? ' each' : ''}${this.weightNote(item, c, count)} · ${owner ? `Made for ${owner.name}` : 'Fits Nobody'}`, { fontSize: '11px', color: COLORS.dim }));
+    return row;
   }
 
   /** A stack of loot: name, count and value. It can't be equipped; an essence can be used on the selected member. */
@@ -297,13 +269,14 @@ export class EquipmentScene extends Phaser.Scene {
     return isAway(requireState(), c) ? ` · ${itemKg(item)} kg${count > 1 ? ' each' : ''}` : '';
   }
 
+  /** A piece made for this member that they aren't wearing: what it would change, and Equip. */
   private itemRow(item: GearItem, c: Character): Phaser.GameObjects.Container {
     const row = this.add.container(0, 0);
     const bg = this.add.rectangle(0, 0, 330, 56, COLORS.panelLight, 0.5).setOrigin(0).setInteractive();
     bg.on('pointerover', () => this.tip.show(this.itemTip(item, c))).on('pointerout', () => this.tip.hide());
     row.add(bg);
     row.add(text(this, 10, 6, itemName(item), { fontSize: '14px', color: qualityColor(item.quality) }));
-    row.add(text(this, 10, 26, `${kindLine(item.kind, item.type)} · ${itemValue(item)}g${this.weightNote(item, c)}`, { fontSize: '11px', color: COLORS.dim }));
+    row.add(text(this, 10, 26, `${kindLine(item.kind, item.type)} · ${itemValue(item)}g · Made for ${c.name}`, { fontSize: '11px', color: COLORS.dim }));
     // The biggest changes, each green (up) or red (down).
     const changes = statChanges(c, item).filter((s) => !['pPenPct', 'mPenPct', 'pPen', 'mPen'].includes(s.key)).slice(0, 4);
     if (!changes.length) row.add(text(this, 10, 40, 'No Stat Change', { fontSize: '10px', color: COLORS.dim }));
@@ -314,22 +287,13 @@ export class EquipmentScene extends Phaser.Scene {
       row.add(t);
       cx += t.width + 8;
     }
-    // With a Gift button, the two stack on the right.
-    const gifts = c.contract?.type !== 'main';
-    row.add(button(this, 250, gifts ? 4 : 14, 70, gifts ? 24 : 28, 'Equip', () => {
+    row.add(button(this, 250, 14, 70, 28, 'Equip', () => {
       const err = equipItem(requireState(), c.id, item.id);
       if (err) return toast(this, err, COLORS.bad);
       markDirty();
       this.tip.hide();
       this.render();
-    }, { fontSize: gifts ? 12 : 13, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
-    // A gift for keeps (not for your own character).
-    if (gifts) {
-      const block = giftBlock(requireState(), c, item.kind, item.quality);
-      row.add(button(this, 250, 30, 70, 22, 'Gift', () => this.afterGift(c, giftItem(requireState(), c.id, item.id)), {
-        fontSize: 12, enabled: !block, onHover: () => this.tip.show(this.giftTip(c, item.kind, item, block)), onOut: () => this.tip.hide(),
-      }));
-    }
+    }, { fontSize: 13, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
     return row;
   }
 

@@ -3,7 +3,7 @@
 import { incomeFor } from './campaign';
 import { GUILD } from '../data/guild';
 import { isGearItem, type Character, type GameState, type Item } from '../data/types';
-import { itemName, itemValue } from './inventory';
+import { itemName, itemValue, madeFor, stackKey } from './inventory';
 import { revealAll, traitMult, traitsWith, traitValueOf } from './traits';
 
 /** Can this item go up for sale? Everything but trophies, which are turned in at the city gate. */
@@ -25,11 +25,14 @@ export function listItems(state: GameState, ids: string[]): string | null {
   return null;
 }
 
-/** Groups of stash items the Marketplace can list in one go: all materials, all valuables, all essences, all Crude gear, or everything that can be sold. */
-export type ListAllGroup = 'material' | 'junk' | 'crystal' | 'crude' | 'all';
+/**
+ * Groups of stash items the Marketplace can list in one go: all materials, all valuables, all essences, all gear, or everything
+ * that can be sold. Gear made for someone in the party is left out (it can still be listed piece by piece).
+ */
+export type ListAllGroup = 'material' | 'junk' | 'crystal' | 'gear' | 'all';
 export function listAllIds(state: GameState, group: ListAllGroup): string[] {
   return state.inventory
-    .filter((i) => canSell(i) && (group === 'all' || (group === 'crude' ? isGearItem(i) && i.quality === 'crude' : i.kind === group)))
+    .filter((i) => canSell(i) && !madeFor(state, i) && (group === 'all' || (group === 'gear' ? isGearItem(i) : i.kind === group)))
     .map((i) => i.id);
 }
 
@@ -43,10 +46,9 @@ export function unlistItems(state: GameState, ids: string[]): void {
 /** The sale list as groups of identical items next to each other ("Wolf Pelt ×3"), top first. */
 export function saleGroups(state: GameState): { item: Item; ids: string[] }[] {
   const out: { item: Item; ids: string[] }[] = [];
-  const key = (i: Item) => `${i.kind}|${itemName(i)}|${itemValue(i)}`;
   for (const i of state.marketplace) {
     const last = out[out.length - 1];
-    if (last && key(last.item) === key(i)) last.ids.push(i.id);
+    if (last && stackKey(last.item) === stackKey(i)) last.ids.push(i.id);
     else out.push({ item: i, ids: [i.id] });
   }
   return out;

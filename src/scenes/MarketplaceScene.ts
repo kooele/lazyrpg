@@ -4,7 +4,7 @@ import { GUILD } from '../data/guild';
 import { isGearItem, type Item } from '../data/types';
 import { activityOf } from '../game/condition';
 import { scheduledMembers } from '../game/city';
-import { itemName, itemValue, sortItems, stacks } from '../game/inventory';
+import { itemName, itemValue, madeFor, sortItems, stacks } from '../game/inventory';
 import { canSell, listAllIds, listItems, moveGroup, saleGroups, salesPerDay, unlistItems, type ListAllGroup } from '../game/marketplace';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader } from '../ui/hud';
@@ -17,7 +17,7 @@ const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR(i.quality) : i.kind 
 const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : i.kind === 'junk' ? 'Valuable' : i.kind === 'crystal' ? 'Essence' : 'Material');
 
 /**
- * The Marketplace: the party's stall. Move materials, valuables and spare gear from the stash onto the sale list and put it in order;
+ * The Marketplace: the party's stall. Move materials, valuables, essences and gear from the stash onto the sale list and put it in order;
  * members on Marketplace duty (Manage Party > Schedule) sell it from the top, a few items each a day, at full value.
  */
 export class MarketplaceScene extends Phaser.Scene {
@@ -70,7 +70,7 @@ export class MarketplaceScene extends Phaser.Scene {
       this.render();
     };
     // List a whole group at once.
-    const groups: [ListAllGroup, string][] = [['material', 'List Materials'], ['junk', 'List Valuables'], ['crystal', 'List Essences'], ['crude', 'List Crude'], ['all', 'List All']];
+    const groups: [ListAllGroup, string][] = [['material', 'List Materials'], ['junk', 'List Valuables'], ['crystal', 'List Essences'], ['gear', 'List Gear'], ['all', 'List All']];
     groups.forEach(([g, label], i) => {
       const ids = listAllIds(state, g);
       button(this, 28 + i * 87, 150, 84, 28, label, () => sell(ids), { fontSize: 11, enabled: ids.length > 0 });
@@ -82,14 +82,14 @@ export class MarketplaceScene extends Phaser.Scene {
         const row = this.add.container(0, 0);
         row.add(this.add.rectangle(0, 0, 434, 46, COLORS.panelLight, 0.4).setOrigin(0));
         row.add(text(this, 10, 5, `${itemName(st.item)}${st.count > 1 ? `  ×${st.count}` : ''}`, { fontSize: '14px', color: colorOf(st.item) }));
-        row.add(text(this, 10, 26, `${kindName(st.item)} · ${incomeFor(state, itemValue(st.item))}g${st.count > 1 ? ' each' : ''}`, { fontSize: '11px', color: COLORS.dim }));
+        row.add(text(this, 10, 26, `${kindName(st.item)} · ${incomeFor(state, itemValue(st.item))}g${st.count > 1 ? ' each' : ''}${madeFor(state, st.item) ? ` · Made for ${madeFor(state, st.item)!.name}` : ''}`, { fontSize: '11px', color: COLORS.dim }));
         if (st.count > 1) row.add(button(this, 272, 9, 76, 28, 'List All', () => sell(st.ids), { fontSize: 12 }));
         row.add(button(this, 354, 9, 72, 28, 'List 1', () => sell([st.ids[0]]), { fontSize: 12 }));
         return row;
       },
     })), 'keep');
     if (!sellable.length) {
-      text(this, 244, 320, 'Nothing to sell.\nMaterials, valuables, essences and spare gear\nfrom the stash can be put up for sale here.', { color: COLORS.dim, align: 'center', fontSize: '13px' }).setOrigin(0.5);
+      text(this, 244, 320, 'Nothing to sell.\nMaterials, valuables, essences and gear\nfrom the stash can be put up for sale here.', { color: COLORS.dim, align: 'center', fontSize: '13px' }).setOrigin(0.5);
     }
   }
 

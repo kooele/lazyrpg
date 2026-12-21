@@ -143,7 +143,7 @@ describe('enemy loot', () => {
     expect(lines).toContain('Materials: Wolf Pelt ×2, Wolf Fangs ×2, Imp Stinger (to sell at the Marketplace: 61 gold).');
     expect(lines).toContain('Essences: Hellfire Ember (to use on members in Equipment for 12 XP in all, or sell for 6 gold).');
     expect(lines).toContain('Valuables: Stolen Trinkets (to sell at the Marketplace: 3 gold).');
-    expect(lines).toContain('Gear: Crude Spear, Common Leather (to wear, or sell for 120 gold).');
+    expect(lines).toContain('Gear: Crude Spear, Common Leather (fits nobody in the party; to sell at the Marketplace: 120 gold).');
     expect(trophies(s)).toHaveLength(1);
     expect(s.inventory.filter((i) => i.kind === 'weapon' || i.kind === 'armor').map(itemName)).toEqual(['Crude Spear', 'Common Leather']);
   });

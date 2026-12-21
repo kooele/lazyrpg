@@ -1,5 +1,6 @@
-// The party's stash and equipping: weapons, armor and loot nobody is using, and moving gear on and off members. Those out
-// on the road use what the party carries there (its cargo) instead of the stash.
+// The party's stash: loot, and gear nobody is wearing. Every weapon and armor is made to fit one person, and only they can
+// wear it (GearItem.for): gear from battles and chests fits nobody, so it's for selling. Those out on the road use what the
+// party carries there (its cargo) instead of the stash.
 import { gainFor, incomeFor } from './campaign';
 import { ARMORS, QUALITIES, WEAPONS } from '../data/content';
 import { LOOT } from '../data/enemies';
@@ -14,10 +15,13 @@ import { traitXp } from './traits';
 /** The character's slot for an item kind. */
 export const slotOf = (kind: GearKind): 'weapon' | 'armor' => kind;
 
-/** A new stash item. */
-export function makeItem(kind: GearKind, g: Gear): GearItem {
-  return { id: newId('i'), kind, type: g.type, quality: g.quality };
+/** A new stash item: a piece of gear, made to fit `owner` (a character id; without one, nobody in the party). */
+export function makeItem(kind: GearKind, g: Gear, owner?: string): GearItem {
+  return { id: newId('i'), kind, type: g.type, quality: g.quality, ...(owner ? { for: owner } : {}) };
 }
+
+/** The party member a piece of gear was made for: only they can wear it (undefined: it fits nobody in the party). */
+export const madeFor = (state: GameState, item: Item): Character | undefined => (isGearItem(item) && item.for ? state.party.find((c) => c.id === item.for) : undefined);
 
 /** A new loot item: a material, trophy, essence or valuable. */
 export function makeLoot(kind: LootItem['kind'], name: string, value: number, source: string): LootItem {
@@ -33,9 +37,9 @@ export const itemValue = (item: Item | Pick<GearItem, 'quality'>) => ('value' in
 /** The XP an item gives when used on a member: an essence's, loot.essenceXp for each gold it's worth (0 = it can't be used). */
 export const itemXp = (item: Item) => (item.kind === 'crystal' ? Math.round(item.value * LOOT.essenceXp) : 0);
 
-/** Put a piece of equipment in the stash. */
-export function addItem(state: GameState, kind: GearKind, g: Gear): GearItem {
-  const item = makeItem(kind, g);
+/** Put a piece of equipment in the stash (made to fit `owner`: see makeItem). */
+export function addItem(state: GameState, kind: GearKind, g: Gear, owner?: string): GearItem {
+  const item = makeItem(kind, g, owner);
   state.inventory.push(item);
   return item;
 }
@@ -52,7 +56,7 @@ export function gainItems(state: GameState, items: Item[], carried = !!state.tra
 /** Is the member out on the road with the party? */
 export const isAway = (state: GameState, c: Pick<Character, 'id'>): boolean => !!state.travel?.members.includes(c.id);
 
-/** The items a member can use: the stash in the city, or what the party carries if they're out on the road with it. */
+/** The items a member can use (or look through): the stash in the city, or what the party carries if they're out on the road with it. */
 export const itemsFor = (state: GameState, c: Pick<Character, 'id'>): Item[] => (isAway(state, c) ? state.pack?.loot ?? [] : state.inventory);
 
 /** Take items out of where the member's come from (see itemsFor). */
@@ -77,11 +81,11 @@ export function sortItems(items: Item[]): Item[] {
   });
 }
 
-/** Identical items (same kind, name and value) as one stack: the first item and how many there are. */
+/** Identical items (same kind, name and value, made for the same person) as one stack: the first item and how many there are. */
 export function stacks(items: Item[]): { item: Item; count: number; ids: string[] }[] {
   const out = new Map<string, { item: Item; count: number; ids: string[] }>();
   for (const i of items) {
-    const key = `${i.kind}|${itemName(i)}|${itemValue(i)}`;
+    const key = stackKey(i);
     const s = out.get(key);
     if (s) {
       s.count += 1;
@@ -90,6 +94,9 @@ export function stacks(items: Item[]): { item: Item; count: number; ids: string[
   }
   return [...out.values()];
 }
+
+/** What makes two items the same for a stack. */
+export const stackKey = (i: Item) => `${i.kind}|${itemName(i)}|${itemValue(i)}|${(isGearItem(i) && i.for) || ''}`;
 
 /** Trophies in the stash, waiting to be turned in at the city gate. */
 export const trophies = (state: GameState) => state.inventory.filter((i): i is LootItem => i.kind === 'trophy');
@@ -124,85 +131,35 @@ export function useEssences(state: GameState, memberId: string, itemIds: string[
   return { xp, levels };
 }
 
-/** Contract members own the gear they brought: taken off, it goes into their own pack (ownGear), not the stash. */
-export const keepsOwnGear = (c: Character) => c.contract?.type === 'contract';
-
-/** A member's own piece of a kind: what they wear if it isn't from the stash, or else the one in their pack. */
-export function personalGear(c: Character, kind: GearKind): Gear | null {
-  const worn = c[slotOf(kind)];
-  if (worn && !worn.issued) return worn;
-  return c.ownGear?.[kind] ?? null;
-}
-
-/** Take the piece in a slot off: the member's own (a contract member's) into their pack, anything else into the stash (or the cargo, on the road). */
-function takeOff(state: GameState, c: Character, kind: GearKind): void {
-  const g = c[slotOf(kind)];
-  if (!g) return;
-  if (!g.issued && keepsOwnGear(c) && !c.ownGear?.[kind]) c.ownGear = { ...c.ownGear, [kind]: { type: g.type, quality: g.quality } };
-  else gainItems(state, [makeItem(kind, g)], isAway(state, c));
-  c[slotOf(kind)] = null;
-}
-
-/** Equip an item (see itemsFor) on a party member; what they had in that slot goes back in its place (or into their own pack). Returns an error or null. */
+/**
+ * Put on another piece made for this member, from the stash; the one they wore goes back there, still theirs to wear. Only
+ * in the city. Returns an error or null.
+ */
 export function equipItem(state: GameState, memberId: string, itemId: string): string | null {
   const c = state.party.find((m) => m.id === memberId);
   if (!c) return 'No such party member.';
-  const item = itemsFor(state, c).find((i) => i.id === itemId);
-  if (!item) return isAway(state, c) ? 'The party no longer carries that item.' : 'That item is no longer in the stash.';
+  if (isAway(state, c)) return `${c.name} is out on the road, and the stash is in the city.`;
+  const item = state.inventory.find((i) => i.id === itemId);
+  if (!item) return 'That item is no longer in the stash.';
   if (!isGearItem(item)) return `${item.name} can't be equipped.`;
-  useItems(state, c, [item]);
-  takeOff(state, c, item.kind);
-  c[slotOf(item.kind)] = { type: item.type, quality: item.quality, issued: true };
-  return null;
-}
-
-/** A contract member puts their own piece back on (from their pack); a stash piece in that slot goes back to the stash. */
-export function equipOwn(state: GameState, memberId: string, kind: GearKind): string | null {
-  const c = state.party.find((m) => m.id === memberId);
-  if (!c) return 'No such party member.';
-  const own = c.ownGear?.[kind];
-  if (!own) return `${c.name} has no ${kind} of their own in their pack.`;
-  takeOff(state, c, kind);
-  c[slotOf(kind)] = { type: own.type, quality: own.quality };
-  dropOwn(c, kind);
-  return null;
-}
-
-function dropOwn(c: Character, kind: GearKind): void {
-  if (!c.ownGear) return;
-  delete c.ownGear[kind];
-  if (!c.ownGear.weapon && !c.ownGear.armor) delete c.ownGear;
-}
-
-/** Take a member's weapon or armor off: into the stash (the cargo, on the road), or (a contract member's own) into their pack. Returns an error or null. */
-export function unequip(state: GameState, memberId: string, kind: GearKind): string | null {
-  const c = state.party.find((m) => m.id === memberId);
-  if (!c) return 'No such party member.';
-  if (!c[slotOf(kind)]) return `${c.name} has no ${kind} to take off.`;
-  takeOff(state, c, kind);
+  if (item.for !== c.id) return `The ${itemName(item)} doesn't fit ${c.name}: gear only fits the person it was made for.`;
+  state.inventory = state.inventory.filter((i) => i !== item);
+  const old = c[slotOf(item.kind)];
+  if (old) addItem(state, item.kind, old, c.id);
+  c[slotOf(item.kind)] = { type: item.type, quality: item.quality };
   return null;
 }
 
 /**
- * A member is leaving the party: gear handed out from the stash goes back to it, and they put their own gear (ownGear)
- * back on. `all`: everything they carry goes to the stash, own gear too (slaves sold or seized, members who died).
- * Out on the road, the party carries it home instead. Returns the items returned.
+ * Take the gear of someone who's gone for good (a slave sold or seized, a member who died): it goes to the stash (or, out on
+ * the road, the party carries it home), and fits nobody else. Returns the items.
  */
-export function returnGear(state: GameState, c: Character, all = false): GearItem[] {
+export function takeGear(state: GameState, c: Character): GearItem[] {
   const out: GearItem[] = [];
   for (const kind of GEAR_KINDS) {
     const g = c[slotOf(kind)];
-    const own = c.ownGear?.[kind];
-    if (g && (all || g.issued)) {
-      out.push(makeItem(kind, g));
-      c[slotOf(kind)] = null;
-    }
-    if (own) {
-      if (all) out.push(makeItem(kind, own));
-      else if (!c[slotOf(kind)]) c[slotOf(kind)] = { type: own.type, quality: own.quality };
-      else continue;
-      dropOwn(c, kind);
-    }
+    if (g) out.push(makeItem(kind, g));
+    c[slotOf(kind)] = null;
   }
   gainItems(state, out, isAway(state, c));
   return out;

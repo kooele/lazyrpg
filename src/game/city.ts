@@ -17,7 +17,7 @@ import {
   type BattleCondition,
 } from './condition';
 import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simulateGuildDay, updateRanks } from './guild';
-import { gainItems, itemName, itemValue, itemXp, returnGear, stacks } from './inventory';
+import { gainItems, itemName, itemValue, itemXp, stacks, takeGear } from './inventory';
 import { battleLoot, bounty, enslavable, rollWanted } from './loot';
 import { smithyDay } from './smithy';
 import { workshopDay } from './workshop';
@@ -473,7 +473,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 /**
  * What a battle cost the members who went: each loses Health for how low they fell (healthLoss, times `injuryShare`:
  * half in a showmatch) and Morale with it. Health 0 kills anyone but the main character, who pulls through at 1; the
- * dead leave the party (what they carried goes back to the stash) and everyone left loses Morale over it. `occasion`
+ * dead leave the party (their gear goes to the stash) and everyone left loses Morale over it. `occasion`
  * ends the death note ("on \"Quest Title\""). Returns the dead and the report lines.
  */
 export function battleInjuries(
@@ -501,9 +501,9 @@ export function battleInjuries(
     lines.push(`${c.name} is injured: Health ${healthOf(c)}/100 (-${loss}).`);
   }
   for (const c of dead) {
-    const back = returnGear(state, c, true);
+    const back = takeGear(state, c);
     const gear = `${c.name}'s ${back.map(itemName).join(' and ')}`;
-    if (back.length) lines.push(state.travel ? `The party carries ${gear} home.` : `${gear} went back to the stash.`);
+    if (back.length) lines.push(state.travel ? `The party carries ${gear} home.` : `${gear} went to the stash.`);
     state.party = state.party.filter((m) => m !== c);
     state.lineup = state.lineup.filter((id) => id !== c.id);
     delete state.schedule[c.id];
@@ -539,7 +539,7 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
   }
   // Loot (only once the enemy is driven off: the battlefield can't be looted before): what every foe leaves,
   // killed or captured, whether or not the quest needed them. Trophies are turned in at the city gate, the rest sells at
-  // the marketplace; essences can be used on a member for XP instead, and gear worn.
+  // the marketplace; essences can be used on a member for XP instead. Their gear fits nobody in the party.
   const loot = battleLoot(killed, surrendered, outcome === 'victory' ? 'victory' : 'defeat');
   if (loot.length) {
     gainItems(state, loot);
@@ -554,7 +554,7 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
     if (materials) lines.push(`Materials: ${materials} (to sell at the Marketplace: ${sum('material')} gold).`);
     if (essences) lines.push(`Essences: ${essences} (to use on members in Equipment for ${loot.reduce((t, i) => t + itemXp(i), 0)} XP in all, or sell for ${sum('crystal')} gold).`);
     if (valuables) lines.push(`Valuables: ${valuables} (to sell at the Marketplace: ${sum('junk')} gold).`);
-    if (gear) lines.push(`Gear: ${gear} (to wear, or sell for ${sum('weapon') + sum('armor')} gold).`);
+    if (gear) lines.push(`Gear: ${gear} (fits nobody in the party; to sell at the Marketplace: ${sum('weapon') + sum('armor')} gold).`);
   }
   return lines;
 }
@@ -658,7 +658,7 @@ export function resolveQuest(
     const goods = haul.filter((i) => !isGearItem(i));
     const gear = haul.filter(isGearItem);
     if (goods.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(goods)}, ${type === 'treasure' ? 'valuables' : 'materials'} worth ${goods.reduce((sum, i) => sum + itemValue(i), 0)} gold (to sell at the Marketplace).`);
-    if (gear.length) lines.push(`The prize: ${list(gear)}.`);
+    if (gear.length) lines.push(`The prize: ${list(gear)} (fits nobody in the party; to sell at the Marketplace: ${gear.reduce((sum, i) => sum + itemValue(i), 0)} gold).`);
   }
   // The party's sponsor pays for a completed quest, for kills, or for prisoners.
   lines.push(...sponsorQuestPay(state, { type, success, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
@@ -1584,8 +1584,8 @@ export function sellSlave(state: GameState, id: string): number {
   if (!c || c.contract?.type !== 'slave') return 0;
   const gold = marketBuyPrice(state, c);
   state.gold += gold;
-  // A slave is sold without their gear: it stays in the party's stash.
-  returnGear(state, c, true);
+  // A slave is sold without their gear: it stays in the party's stash (to sell: it fits nobody else).
+  takeGear(state, c);
   state.party = state.party.filter((m) => m !== c);
   state.lineup = state.lineup.filter((x) => x !== c.id);
   delete state.schedule[c.id];
@@ -1597,7 +1597,7 @@ export function sellSlave(state: GameState, id: string): number {
 
 /** The city takes a slave whose property tax went unpaid; it goes up for sale at the slave market. */
 function seizeSlave(state: GameState, c: Character): void {
-  returnGear(state, c, true);
+  takeGear(state, c);
   state.party = state.party.filter((m) => m !== c);
   state.lineup = state.lineup.filter((x) => x !== c.id);
   delete state.schedule[c.id];

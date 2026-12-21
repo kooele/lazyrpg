@@ -1,20 +1,47 @@
 import Phaser from 'phaser';
 import { ARMORS, ARMOR_TYPES, QUALITIES, SKILLS, SMITHY, WEAPONS, WEAPON_TYPES } from '../data/content';
 import { GUILD } from '../data/guild';
-import type { GearKind } from '../data/types';
-import { gearName, gearStatLines, gearTooltip } from '../game/gear';
+import { STAT_INFO, type Character, type GearKind } from '../data/types';
+import { noteReveals } from '../game/city';
+import { armorName, gearName, gearStatLines, gearTooltip, weaponName } from '../game/gear';
+import { giftRelationship, giftTrade, handOverText, isGift } from '../game/gifts';
+import { isAway, statChanges } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
-import { bestBuyQuality, buyGear, buyOptions, cancelOrder, inProgress, orderDays, orderEtas, orderGear, orderOptions, rushBlock, rushOrder } from '../game/smithy';
-import { cityHeader } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, confirmDialog, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
+import { bestBuyQuality, buyGear, buyOptions, cancelOrder, fitBlock, inProgress, isReady, openOrders, orderDays, orderEtas, orderFor, orderGear, orderOptions, rushBlock, rushOrder } from '../game/smithy';
+import { MEMBER_LABEL, cityHeader, memberColor, memberKind } from '../ui/hud';
+import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, confirmDialog, panel, setupCamera, swiped, text, toast, type ScrollItem } from '../ui/widgets';
 
-/** The Smithy: buy Crude and Common weapons and armor on the spot, or order Fine and Masterwork pieces (paid up front, made in turn). */
+/**
+ * The Smithy: buy Crude and Common weapons and armor on the spot, or order Fine and Masterwork pieces (paid up front, made
+ * in turn). Pick who it's for first: every piece is made to fit one person, and is a gift to anyone but the main character.
+ */
 export class SmithyScene extends Phaser.Scene {
   private pick: { kind: GearKind; type: string } = { kind: 'weapon', type: WEAPON_TYPES[0] };
+  /** Who the gear is for (character id). */
+  private who = '';
   private tip!: Tooltip;
 
   constructor() {
     super('Smithy');
+  }
+
+  init(data: { for?: string; kind?: GearKind }): void {
+    if (data.for) this.choose(data.for, data.kind);
+  }
+
+  /** Make gear for this member from now on, starting from what they have. */
+  private choose(id: string, kind: GearKind = 'weapon'): void {
+    this.who = id;
+    const c = session.state?.party.find((m) => m.id === id);
+    const type = c?.[kind]?.type ?? (kind === 'weapon' ? WEAPON_TYPES : ARMOR_TYPES)[0];
+    this.pick = { kind, type };
+  }
+
+  private member(): Character {
+    const state = requireState();
+    const c = state.party.find((m) => m.id === this.who) ?? state.party.find((m) => m.id === state.mainId)!;
+    if (c.id !== this.who) this.choose(c.id);
+    return c;
   }
 
   create(): void {
@@ -33,105 +60,152 @@ export class SmithyScene extends Phaser.Scene {
     cityHeader(this, state, 'Smithy');
     this.tip = new Tooltip(this, 300);
     button(this, WIDTH - 176, 74, 160, 34, `Back to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 14 });
-    text(this, 20, 82, `${buyOptions().map((o) => QUALITIES[o.quality].name).join(' and ')} gear on the spot, or better made to order · works on ${SMITHY.workers} orders at a time`, { fontSize: '12px', color: COLORS.dim });
+    text(this, 20, 82, `${buyOptions().map((o) => QUALITIES[o.quality].name).join(' and ')} gear on the spot, or better made to order · each piece fits only the person it's made for · ${SMITHY.workers} orders at a time`, { fontSize: '12px', color: COLORS.dim });
+    this.people();
     this.catalog();
     this.details();
     this.orders();
   }
 
-  // ---- left: what the Smithy makes ----------------------------------------------------------
+  // ---- left: who it's for, and what the Smithy makes --------------------------------------------
+
+  private people(): void {
+    const state = requireState();
+    const who = this.member();
+    panel(this, 16, 110, 290, HEIGHT - 126);
+    text(this, 28, 116, 'Made For', { fontSize: '15px', color: COLORS.gold });
+    const list = new ScrollList(this, 22, 138, 278, 204, 3, 'people');
+    list.setItems(state.party.map((m): ScrollItem => ({
+      height: 38,
+      make: () => {
+        const row = this.add.container(0, 0);
+        const sel = m === who;
+        const bg = this.add.rectangle(0, 0, 268, 38, sel ? COLORS.selected : COLORS.panelLight, sel ? 1 : 0.5).setOrigin(0).setInteractive({ useHandCursor: true });
+        bg.on('pointerup', (p: Phaser.Input.Pointer) => {
+          if (swiped(p)) return;
+          this.choose(m.id, this.pick.kind);
+          this.render();
+        });
+        row.add(bg);
+        row.add(text(this, 8, 3, m.name, { fontSize: '13px' }));
+        row.add(text(this, 262, 5, `${isAway(state, m) ? 'On the Road · ' : ''}${MEMBER_LABEL[memberKind(m)]}`, { fontSize: '10px', color: memberColor(memberKind(m)) }).setOrigin(1, 0));
+        row.add(text(this, 8, 21, `${weaponName(m)} · ${armorName(m)}`, { fontSize: '10px', color: COLORS.dim }));
+        return row;
+      },
+    })), 'keep');
+  }
 
   private catalog(): void {
-    panel(this, 16, 110, 290, HEIGHT - 126);
-    text(this, 28, 118, 'Weapons', { fontSize: '15px', color: COLORS.gold });
-    const pickButton = (kind: GearKind, type: string, name: string, x: number, y: number) => button(this, x, y, 132, 28, name, () => {
+    text(this, 28, 348, 'Weapons', { fontSize: '15px', color: COLORS.gold });
+    const pickButton = (kind: GearKind, type: string, name: string, x: number, y: number) => button(this, x, y, 132, 26, name, () => {
       this.pick = { kind, type };
       this.render();
     }, {
       selected: this.pick.kind === kind && this.pick.type === type, fontSize: 12,
       onHover: () => this.tip.show(gearTooltip(kind, type, bestBuyQuality())), onOut: () => this.tip.hide(),
     });
-    WEAPON_TYPES.forEach((id, i) => pickButton('weapon', id, WEAPONS[id].name, 28 + (i % 2) * 138, 142 + Math.floor(i / 2) * 32));
-    const ay = 142 + Math.ceil(WEAPON_TYPES.length / 2) * 32 + 12;
+    WEAPON_TYPES.forEach((id, i) => pickButton('weapon', id, WEAPONS[id].name, 28 + (i % 2) * 138, 370 + Math.floor(i / 2) * 29));
+    const ay = 370 + Math.ceil(WEAPON_TYPES.length / 2) * 29 + 4;
     text(this, 28, ay, 'Armor', { fontSize: '15px', color: COLORS.gold });
-    ARMOR_TYPES.forEach((id, i) => pickButton('armor', id, ARMORS[id].name, 28 + (i % 2) * 138, ay + 24 + Math.floor(i / 2) * 32));
+    ARMOR_TYPES.forEach((id, i) => pickButton('armor', id, ARMORS[id].name, 28 + (i % 2) * 138, ay + 22 + Math.floor(i / 2) * 29));
   }
 
   // ---- middle: the selected piece, and buying or ordering it -------------------------------------
 
   private details(): void {
     const state = requireState();
+    const c = this.member();
     const { kind, type } = this.pick;
     const def = kind === 'weapon' ? WEAPONS[type] : ARMORS[type];
     const X = 314;
     panel(this, X, 110, 320, HEIGHT - 126);
-    text(this, X + 12, 120, def.name, { fontSize: '20px', color: COLORS.gold });
+    text(this, X + 12, 118, `${def.name} for ${c.name}`, { fontSize: '18px', color: COLORS.gold, wordWrap: { width: 296 } });
     const w = kind === 'weapon' ? WEAPONS[type] : null;
-    const info = text(this, X + 12, 150, [
+    const info = text(this, X + 12, 144, [
       w ? `${w.class} · Range ${w.range}` : 'Body Armor',
       def.description,
       ...(w ? [`Skills: ${w.skills.map((s) => SKILLS[s].name).join(', ')}`] : []),
-    ].join('\n'), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 296 }, lineSpacing: 2 });
+    ].join('\n'), { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 296 }, lineSpacing: 2 });
     // Stats at each quality the Smithy offers (base stats grow with quality; modifiers don't).
-    let y = 150 + info.height + 10;
+    let y = 144 + info.height + 8;
     const mods = gearStatLines(def)[1];
     text(this, X + 12, y, mods, { fontSize: '12px', wordWrap: { width: 296 } });
-    y += 22;
+    y += 20;
     const rows: { quality: string; price: number; days: number; rush?: { days: number; renown: number } }[] = [...buyOptions().map((o) => ({ ...o, days: 0 })), ...orderOptions()];
+    // As tall as there's room for under a long description.
+    const h = Math.min(74, Math.floor((HEIGHT - 20 - y) / rows.length) - 4);
+    const half = Math.floor((h - 10) / 2);
     for (const r of rows) {
+      const block = fitBlock(state, c, kind, !!r.days);
+      const hover = { onHover: () => this.tip.show(this.offerTip(c, kind, type, r.quality, block)), onOut: () => this.tip.hide() };
       const q = QUALITIES[r.quality];
       const base = gearStatLines(def, r.quality)[0].replace(/^Base: /, '');
-      panel(this, X + 8, y, 304, 74, COLORS.panelLight);
-      text(this, X + 16, y + 6, `${q.name} ${def.name}`, { fontSize: '14px', color: r.days ? COLORS.good : COLORS.text });
+      panel(this, X + 8, y, 304, h, COLORS.panelLight);
+      text(this, X + 16, y + 6, `${q.name} ${def.name}`, { fontSize: '13px', color: r.days ? COLORS.good : COLORS.text });
       text(this, X + 16, y + 26, base, { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 170 } });
       const label = r.days ? `Order: ${r.price}g\n${r.days} Days` : `Buy: ${r.price}g`;
       // A rush order: the same piece in fewer days, for renown on top of the gold.
       const rush = r.rush;
-      button(this, X + 196, rush ? y + 4 : y + 14, 108, rush ? 32 : 44, label, () => this.buy(kind, type, r.quality, r.price, r.days), {
-        fontSize: rush ? 11 : 13, enabled: state.gold >= r.price, fill: r.days ? COLORS.fillCool : COLORS.fillGo,
+      button(this, X + 196, rush ? y + 4 : y + (h - 44) / 2, 108, rush ? half : 44, label, () => this.buy(c, kind, type, r.quality, r.price, r.days), {
+        fontSize: rush ? 11 : 13, enabled: !block && state.gold >= r.price, fill: r.days ? COLORS.fillCool : COLORS.fillGo, ...hover,
       });
       if (rush) {
-        button(this, X + 196, y + 39, 108, 32, `Rush: ${rush.renown} Renown\n${rush.days} Days`, () => this.buy(kind, type, r.quality, r.price, rush.days, rush.renown), {
-          fontSize: 11, enabled: state.gold >= r.price && state.renown >= rush.renown, fill: COLORS.fillDanger,
-          onHover: () => this.tip.show(`Rush Order\n${r.price} gold and ${rush.renown} renown, paid now: made in ${rush.days} days instead of ${r.days}, ahead of every order in the queue but earlier rush orders.\nYou have ${Math.round(state.renown)} renown.`),
+        button(this, X + 196, y + 6 + half, 108, half, `Rush: ${rush.renown} Renown\n${rush.days} Days`, () => this.buy(c, kind, type, r.quality, r.price, rush.days, rush.renown), {
+          fontSize: 11, enabled: !block && state.gold >= r.price && state.renown >= rush.renown, fill: COLORS.fillDanger,
+          onHover: () => this.tip.show(`Rush Order\n${r.price} gold and ${rush.renown} renown, paid now: made in ${rush.days} days instead of ${r.days}, ahead of every order in the queue but earlier rush orders.\nYou have ${Math.round(state.renown)} renown.${block ? `\n${block}` : ''}`),
           onOut: () => this.tip.hide(),
         });
       }
-      y += 80;
+      y += h + 4;
     }
-    if (rows.some((r) => state.gold < r.price)) text(this, X + 12, y + 2, `Gold: ${state.gold}.`, { fontSize: '12px', color: COLORS.dim });
   }
 
-  private buy(kind: GearKind, type: string, quality: string, price: number, days: number, rushRenown = 0): void {
+  /** What a piece would do for the member: the stats it changes, and (a gift) what they'd make of it. */
+  private offerTip(c: Character, kind: GearKind, type: string, quality: string, block: string | null): string {
+    const changes = statChanges(c, { kind, type, quality });
+    return [
+      `${gearName({ type, quality }, kind)} for ${c.name}`,
+      ...(changes.length ? changes.map((s) => `• ${STAT_INFO[s.key].short} ${s.before} → ${s.after}`) : ['• No stat changes']),
+      '',
+      this.giftNote(c, kind, quality),
+      block ? `\n${block}` : '',
+    ].filter((l, i) => l || i === changes.length + 1).join('\n');
+  }
+
+  /** What becomes of a piece of this quality made for the member, in a sentence or two. */
+  private giftNote(c: Character, kind: GearKind, quality: string): string {
+    const old = c[kind] ? gearName(c[kind]!, kind) : '';
+    if (!isGift(c)) return old ? `Your ${old} goes to the stash.` : '';
+    const by = giftRelationship(quality);
+    const trade = giftTrade(c, kind);
+    return `It's a gift, theirs to keep${by ? ` (relationship +${by})` : ''}.${trade ? ` They sell their ${old} for ${trade.gold} gold.` : ''}`;
+  }
+
+  private buy(c: Character, kind: GearKind, type: string, quality: string, price: number, days: number, rushRenown = 0): void {
     const state = requireState();
     const name = gearName({ type, quality }, kind);
+    const note = this.giftNote(c, kind, quality);
+    this.tip.hide();
     if (!days) {
-      const err = buyGear(state, kind, type, quality);
-      if (err) return toast(this, err, COLORS.bad);
-      markDirty();
-      this.render();
-      toast(this, `Bought a ${name} for ${price} gold. It's in the stash (Manage Party > Equipment).`);
-      return;
-    }
-    if (rushRenown) {
-      const ahead = state.smithyOrders.filter((o) => o.rush).length;
-      confirmDialog(this, `Rush a ${name} for ${price} gold and ${rushRenown} renown, paid now?\nIt takes ${days} days of work${ahead >= SMITHY.workers ? `, after the ${ahead - SMITHY.workers + 1} rush order(s) ahead of it` : ''}, ahead of the other orders in the queue.`, () => {
-        const err = orderGear(state, kind, type, quality, true);
-        if (err) return toast(this, err, COLORS.bad);
+      const go = () => {
+        const r = buyGear(state, c.id, kind, type, quality);
+        if (typeof r === 'string') return toast(this, r, COLORS.bad);
         markDirty();
         this.render();
-        toast(this, `Rushed a ${name}. It goes to the stash when it's done.`);
-      }, 'Rush Order');
-      return;
+        toast(this, [`${c.name} has a ${name} now (${price} gold).`, handOverText(c, r), ...noteReveals(state)].filter(Boolean).join('\n'), COLORS.good);
+      };
+      return isGift(c) ? confirmDialog(this, `Buy ${c.name} a ${name} for ${price} gold?\n${note}`, go, 'Buy') : go();
     }
-    const busy = state.smithyOrders.length >= SMITHY.workers;
-    confirmDialog(this, `Order a ${name} for ${price} gold, paid now?\nIt takes ${days} days of work${busy ? `, after the ${state.smithyOrders.length - SMITHY.workers + 1} order(s) ahead of it in the queue` : ''}.`, () => {
-      const err = orderGear(state, kind, type, quality);
+    const busy = openOrders(state).length - SMITHY.workers + 1;
+    const ahead = state.smithyOrders.filter((o) => o.rush && !isReady(o)).length - SMITHY.workers + 1;
+    const wait = rushRenown ? (ahead > 0 ? `, after ${ahead} rush order${ahead === 1 ? '' : 's'}` : '') : busy > 0 ? `, after ${busy} order${busy === 1 ? '' : 's'} in the queue` : '';
+    confirmDialog(this, `${rushRenown ? 'Rush' : 'Order'} a ${name} for ${c.name} (${price} gold${rushRenown ? ` and ${rushRenown} renown` : ''})?\nIt takes ${days} days of work${wait}.\n${note}`, () => {
+      const err = orderGear(state, c.id, kind, type, quality, !!rushRenown);
       if (err) return toast(this, err, COLORS.bad);
       markDirty();
       this.render();
-      toast(this, `Ordered a ${name}. It goes to the stash when it's done.`);
-    }, 'Order');
+      toast(this, `${rushRenown ? 'Rushed' : 'Ordered'} a ${name} for ${c.name}.`);
+    }, rushRenown ? 'Rush Order' : 'Order');
   }
 
   // ---- right: the order queue -----------------------------------------------------------------
@@ -143,22 +217,22 @@ export class SmithyScene extends Phaser.Scene {
     text(this, X + 12, 118, `Orders (${state.smithyOrders.length})`, { fontSize: '15px', color: COLORS.gold });
     const etas = orderEtas(state);
     const list = new ScrollList(this, X + 6, 144, 290, HEIGHT - 166, 4, 'orders');
-    list.setItems(state.smithyOrders.map((o, i): ScrollItem => ({
+    const open = openOrders(state);
+    list.setItems(state.smithyOrders.map((o): ScrollItem => ({
       height: 62,
       make: () => {
         const row = this.add.container(0, 0);
         const working = inProgress(state, o);
         row.add(this.add.rectangle(0, 0, 280, 62, COLORS.panelLight, working ? 0.6 : 0.3).setOrigin(0));
-        const owner = o.owner ? state.party.find((m) => m.id === o.owner)?.name ?? state.guild.pool.find((a) => a.character.id === o.owner)?.character.name ?? 'Someone' : '';
-        row.add(text(this, 8, 5, owner ? `${gearName(o, o.kind)} · ${owner}'s Own` : `${gearName(o, o.kind)}${o.rush ? ' · Rush' : ''}`, { fontSize: '13px', color: owner ? COLORS.gold : o.rush ? COLORS.bad : COLORS.good }));
+        row.add(text(this, 8, 4, `${gearName(o, o.kind)}${o.rush ? ' · Rush' : ''}`, { fontSize: '13px', color: o.owner ? COLORS.gold : o.rush ? COLORS.bad : COLORS.good }));
         const eta = etas[o.id];
-        row.add(text(this, 8, 24, working ? `In Progress: ${o.worked}/${orderDays(o)} Days` : `Queued (#${i + 1 - SMITHY.workers} in Line)`, { fontSize: '11px', color: working ? COLORS.text : COLORS.dim }));
-        row.add(text(this, 8, 40, `Ready Day ${state.day + eta} (in ${eta} day${eta === 1 ? '' : 's'})`, { fontSize: '11px', color: COLORS.dim }));
+        row.add(text(this, 8, 23, `For ${orderFor(state, o)}${o.owner ? ' (their own money)' : ''}`, { fontSize: '11px' }));
+        row.add(text(this, 8, 40, isReady(o) ? 'Ready: Waits for Their Return' : `${working ? `${o.worked}/${orderDays(o)} Days Done` : `Queued (#${open.indexOf(o) + 1 - SMITHY.workers} in line)`} · Ready Day ${state.day + eta}`, { fontSize: '11px', color: working ? COLORS.text : COLORS.dim }));
         const cancel = o.worked === 0 && !o.owner;
         const rush = SMITHY.rush[o.quality];
-        if (!o.owner && !o.rush && rush) {
+        if (!o.owner && !o.rush && rush && !isReady(o)) {
           const block = rushBlock(state, o.id);
-          row.add(button(this, 196, cancel ? 3 : 16, 76, cancel ? 26 : 28, 'Rush', () => confirmDialog(this, `Rush the ${gearName(o, o.kind)} for ${rush.renown} renown?\nIt then takes ${rush.days} days of work in all (${o.worked} done) and goes ahead of the other orders in the queue but earlier rush orders.`, () => {
+          row.add(button(this, 196, cancel ? 3 : 16, 76, cancel ? 26 : 28, 'Rush', () => confirmDialog(this, `Rush ${orderFor(state, o)}'s ${gearName(o, o.kind)} for ${rush.renown} renown?\nIt then takes ${rush.days} days of work in all (${o.worked} done) and goes ahead of the other orders in the queue but earlier rush orders.`, () => {
             const err = rushOrder(state, o.id);
             if (err) return toast(this, err, COLORS.bad);
             markDirty();
@@ -169,7 +243,7 @@ export class SmithyScene extends Phaser.Scene {
           }));
         }
         if (cancel) {
-          row.add(button(this, 196, rush && !o.rush ? 32 : 16, 76, rush && !o.rush ? 26 : 28, 'Cancel', () => confirmDialog(this, `Cancel the ${gearName(o, o.kind)}?\nYou get the ${o.paid} gold${o.rush ? ` and ${o.rush} renown` : ''} back.`, () => {
+          row.add(button(this, 196, rush && !o.rush ? 32 : 16, 76, rush && !o.rush ? 26 : 28, 'Cancel', () => confirmDialog(this, `Cancel ${orderFor(state, o)}'s ${gearName(o, o.kind)}?\nYou get the ${o.paid} gold${o.rush ? ` and ${o.rush} renown` : ''} back.`, () => {
             const err = cancelOrder(state, o.id);
             if (err) return toast(this, err, COLORS.bad);
             markDirty();

@@ -22,7 +22,7 @@ import { MEMBER_LABEL, memberColor, cityHeader, memberKind, memberStatus } from 
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, traitTag, clearScene } from '../ui/widgets';
 import { asKnown, traitsWith } from '../game/traits';
 import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
-import { hasWealth, nextUpgrade, pendingUpgrade, wealthWord } from '../game/wealth';
+import { hasWealth, nextUpgrade, onOrder, pendingUpgrade, wealthWord } from '../game/wealth';
 import { orderEtas } from '../game/smithy';
 
 const ROW_H = 58;
@@ -40,7 +40,7 @@ type Side = 'road' | 'city';
 
 /**
  * Manage Party: everyone in the party, the lineup for the next quest, loadouts and contracts. While the party is out on
- * the road it's two separate screens: the travellers (their gear and essences come from what the party carries; what a
+ * the road it's two separate screens: the travellers (the essences they use come from what the party carries; what a
  * night out there does to them), and those in the city (the stash; their schedules, food and lodging). The button at the
  * top right switches between them.
  */
@@ -675,9 +675,9 @@ export class PartyScene extends Phaser.Scene {
 
   /** What a member does with their own money: what they're saving for, or what's on order. */
   private wealthTip(state: GameState, c: Character): string {
-    const lines = [`Wealth: ${wealthWord(c)}`, 'Their own gold, from the pay they receive (how much is their business). Each End Day in the city they may spend it on upgrading their own gear at the Smithy, one quality at a time: the smaller a part of their wealth it is, the likelier.', ''];
+    const lines = [`Wealth: ${wealthWord(c)}`, 'Their own gold, from the pay they receive (how much is their business). Each End Day in the city they may spend it on upgrading their gear at the Smithy, one quality at a time: the smaller a part of their wealth it is, the likelier.', ''];
     const order = pendingUpgrade(state, c);
-    const next = nextUpgrade(c);
+    const next = nextUpgrade(c, onOrder(state, c));
     if (order) lines.push(`On order: ${gearName(order, order.kind)} (ready in ${orderEtas(state)[order.id]} day${orderEtas(state)[order.id] === 1 ? '' : 's'})`);
     else if (next) lines.push(`Saving for: ${gearName(next, next.kind)} (${next.price} gold)`);
     else lines.push(personalGearNote(c));
@@ -735,7 +735,7 @@ export class PartyScene extends Phaser.Scene {
       `• +${GUILD.showmatch.relationship} per showmatch won together`,
       `• +${GUILD.travel.campRelationship} a night camped together on the road with everyone fed`,
       `• +${GUILD.guildDrink.relationship} for a drink (${GUILD.guildDrink.price} gold, once a day)`,
-      `• +${GF.common} to +${GF.masterwork} for a gift of gear (Common or better, once a day)`,
+      `• +${GF.common} to +${GF.masterwork} for a gift: gear made for them at the Smithy (Common or better)`,
       'Falls:',
       `• -${failedQuestRelationship(0)} to -${failedQuestRelationship(1)} per failed quest together (more the further short it fell)`,
       `• -${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale} (now ${moraleOf(c)})`,
@@ -824,5 +824,5 @@ function obedienceTrend(obedience: number, rel: number): string {
 
 /** Why a member has nothing to save for. */
 function personalGearNote(c: Character): string {
-  return c.weapon || c.armor || c.ownGear ? 'Their own gear is as good as the Smithy makes, or the Smithy can\'t make it.' : 'They have no gear of their own to upgrade.';
+  return c.weapon || c.armor ? 'Their gear is as good as the Smithy makes, or the Smithy can\'t make it.' : 'They have no gear to upgrade.';
 }

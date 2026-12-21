@@ -130,7 +130,7 @@ export function cargoDialog(scene: Phaser.Scene, onClose: () => void): void {
       refresh();
     }, { fontSize: 15 })
     : button(scene, X + 24, Y + H - 58, bw, 40, 'Cancel', close, { fontSize: 15 }));
-  // Essences can be used and gear put on before anything is left behind.
+  // Essences can be used before anything is left behind.
   layer.add(button(scene, X + 24 + bw + 12, Y + H - 58, bw, 40, 'Manage Party', () => scene.scene.start('Party', { side: 'road' }), { fontSize: 15 }));
   refresh();
 }

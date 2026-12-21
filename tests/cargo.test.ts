@@ -1,6 +1,6 @@
 // Cargo: supplies, loot, gear and prisoners share the kg the party can carry on the road.
 import { describe, expect, it } from 'vitest';
-import { ARMORS, ARMOR_TYPES, WEAPONS, WEAPON_TYPES } from '../src/data/content';
+import { ARMORS, ARMOR_TYPES, QUALITIES, WEAPONS, WEAPON_TYPES } from '../src/data/content';
 import { ENEMIES } from '../src/data/enemies';
 import { GUILD } from '../src/data/guild';
 import { CITY_NODE, DUSK } from '../src/data/region';
@@ -9,8 +9,7 @@ import { makeEnemy } from '../src/game/battle';
 import { cargoCapacity, cargoOver, cargoUsed, carriedLoot, currentLoad, itemKg, keepLoad, loadCargo, packOf, suggestLoad } from '../src/game/cargo';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/game/city';
-import { giftWorn } from '../src/game/gifts';
-import { equipItem, isAway, itemName, itemsFor, itemValue, makeItem, makeLoot, returnGear, unequip, useEssences } from '../src/game/inventory';
+import { equipItem, isAway, itemName, itemsFor, itemValue, makeItem, makeLoot, takeGear, useEssences } from '../src/game/inventory';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 import { buySupplies } from '../src/game/supplies';
@@ -129,7 +128,11 @@ describe('cargo', () => {
     for (const e of Object.values(ENEMIES)) for (const d of e.drops) expect(itemKg(makeLoot(d.kind, d.name, d.value, e.id)), d.name).toBe(d.kg);
     for (const type of WEAPON_TYPES) expect(itemKg(makeItem('weapon', { type, quality: 'fine' })), type).toBe(WEAPONS[type].kg);
     for (const type of ARMOR_TYPES) expect(itemKg(makeItem('armor', { type, quality: 'crude' })), type).toBe(ARMORS[type].kg);
-    expect([ARMORS.leather.kg, ARMORS.mail.kg, ARMORS.plate.kg, WEAPONS.spear.kg]).toEqual([5, 12, 20, 2]);
+    expect([ARMORS.leather.kg, ARMORS.mail.kg, ARMORS.plate.kg, WEAPONS.spear.kg]).toEqual([3, 4, 6, 2]);
+    // One member can carry a knight's whole kit.
+    expect(WEAPONS.sword_shield.kg + ARMORS.plate.kg).toBeLessThanOrEqual(GUILD.travel.cargo.perMember);
+    // Even Crude gear is worth more for its weight than a supply.
+    for (const g of [...WEAPON_TYPES.map((t) => WEAPONS[t]), ...ARMOR_TYPES.map((t) => ARMORS[t])]) expect(QUALITIES.crude.value / g.kg, g.id).toBeGreaterThan(GUILD.travel.supplyPrice);
     const { treasure, collect } = GUILD.questTypes;
     for (const v of treasure.valuables) expect(itemKg(makeLoot('junk', v.name, 50, 'treasure')), v.name).toBe(v.kg);
     for (const r of Object.values(collect.resources)) expect(itemKg(makeLoot('material', r.item, 20, `resource:${r.id}`)), r.id).toBe(r.kg);
@@ -155,13 +158,14 @@ describe('cargo', () => {
   it('gear that comes off a member on the road is carried; at home it goes to the stash', () => {
     const s = onRoad();
     const away = s.party[0];
-    away.weapon = { type: 'spear', quality: 'fine', issued: true };
+    away.weapon = { type: 'spear', quality: 'fine' };
     const home = randomAdventurer(3, makeRng(5));
-    home.weapon = { type: 'staff', quality: 'common', issued: true };
+    home.weapon = { type: 'staff', quality: 'common' };
     s.party.push(home);
+    away.armor = home.armor = null;
     s.inventory = [];
-    returnGear(s, away);
-    returnGear(s, home);
+    takeGear(s, away);
+    takeGear(s, home);
     expect(carriedLoot(s).map(itemName)).toEqual(['Fine Spear']);
     expect(s.inventory.map(itemName)).toEqual(['Common Staff']);
     // A member who dies in battle: the party carries what they had on.
@@ -184,7 +188,7 @@ describe('cargo', () => {
     const home = randomAdventurer(3, makeRng(5));
     home.traits = [];
     s.party.push(home);
-    const plate = makeItem('armor', { type: 'plate', quality: 'common' });
+    const plate = makeItem('armor', { type: 'plate', quality: 'common' }, main.id);
     const gem = makeLoot('crystal', 'Lesser Soul Gem', 30, 'wraith');
     const spear = SPEAR();
     const ember = makeLoot('crystal', 'Hellfire Ember', 20, 'imp');
@@ -193,28 +197,16 @@ describe('cargo', () => {
     expect([isAway(s, main), isAway(s, home)]).toEqual([true, false]);
     expect(itemsFor(s, main)).toEqual([spear, gem]);
     expect(itemsFor(s, home)).toEqual([plate, ember]);
-    // Neither side reaches the other's things.
-    expect(equipItem(s, main.id, plate.id)).toMatch(/no longer carries/);
-    expect(equipItem(s, home.id, spear.id)).toMatch(/no longer in the stash/);
+    // Neither side reaches the other's things, and nobody changes gear on the road.
+    expect(equipItem(s, main.id, plate.id)).toMatch(/out on the road/);
+    expect(equipItem(s, main.id, spear.id)).toMatch(/out on the road/);
     expect(useEssences(s, main.id, [ember.id])).toMatch(/No essence/);
     expect(useEssences(s, home.id, [gem.id])).toMatch(/No essence/);
-    // A swap on the road leaves the old piece in the cargo; taking one off adds to it.
-    expect(equipItem(s, main.id, spear.id)).toBeNull();
-    expect(carriedLoot(s).map(itemName)).toEqual(['Lesser Soul Gem', 'Crude Sword and Shield']);
-    expect(cargoUsed(s)).toBe(7.6);
-    expect(unequip(s, main.id, 'armor')).toBeNull();
-    expect(cargoUsed(s)).toBe(12.6);
+    expect(cargoUsed(s)).toBe(5.1);
     expect(useEssences(s, main.id, [gem.id])).toMatchObject({ xp: 60 });
-    expect(carriedLoot(s).map(itemName)).toEqual(['Crude Sword and Shield', 'Crude Leather']);
-    expect(packOf(s).supplies).toBe(3);
+    expect(cargoUsed(s)).toBe(5);
+    expect(packOf(s)).toEqual({ supplies: 3, loot: [spear] });
     expect(s.inventory).toEqual([plate, ember]);
-    // Gifts wait until they're back.
-    const lent = randomAdventurer(3, makeRng(6));
-    lent.contract = { type: 'slave', price: 100, origin: 'market', obedience: 50 };
-    lent.weapon = { type: 'spear', quality: 'fine', issued: true };
-    s.party.push(lent);
-    s.travel!.members.push(lent.id);
-    expect(giftWorn(s, lent.id, 'weapon')).toMatch(/gifts wait until they're back/);
   });
 
   it('the road ahead: on to the quest and home, then just home', () => {

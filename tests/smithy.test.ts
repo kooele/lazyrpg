@@ -1,11 +1,15 @@
-// The Smithy: Crude and Common gear on the spot, Fine and Masterwork to order, three orders worked at a time.
+// The Smithy: Crude and Common gear on the spot, Fine and Masterwork to order, three orders worked at a time, each piece made
+// for one member.
 import { describe, expect, it } from 'vitest';
 import { SMITHY } from '../src/data/content';
 import type { GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDays, newCampaign } from '../src/game/city';
-import { itemName } from '../src/game/inventory';
-import { buyGear, buyOptions, buyPrice, cancelOrder, inProgress, orderDays, orderEtas, orderGear, orderOptions, rushBlock, rushOrder, smithyDay } from '../src/game/smithy';
+import { itemName, madeFor } from '../src/game/inventory';
+import { randomAdventurer } from '../src/game/people';
+import { CITY_NODE } from '../src/data/region';
+import { returnHome } from '../src/game/travel';
+import { buyGear, buyOptions, buyPrice, cancelOrder, fitBlock, inProgress, isReady, orderDays, orderEtas, orderGear, orderOptions, rushBlock, rushOrder, smithyDay } from '../src/game/smithy';
 import { parseSave, serializeSave } from '../src/game/save';
 
 const start = (gold = 10000): GameState => {
@@ -25,40 +29,44 @@ describe('the Smithy', () => {
     expect(SMITHY.workers).toBe(3);
   });
 
-  it('buying puts a Crude or Common piece in the stash at once', () => {
+  it('a Crude or Common piece is made on the spot and worn at once; the old one goes to the stash', () => {
     const s = start(150);
-    expect(buyGear(s, 'weapon', 'greatsword', 'common')).toBeNull();
-    expect(buyGear(s, 'armor', 'plate', 'common')).toMatch(/Not enough gold/);
-    expect(buyGear(s, 'weapon', 'spear', 'crude')).toBeNull();
+    expect(buyGear(s, s.mainId, 'weapon', 'greatsword', 'common')).toMatchObject({ given: 'Common Greatsword', kept: 'Crude Sword and Shield' });
+    expect(buyGear(s, s.mainId, 'armor', 'plate', 'common')).toMatch(/Not enough gold/);
+    expect(buyGear(s, s.mainId, 'weapon', 'spear', 'crude')).toMatchObject({ given: 'Crude Spear', kept: 'Common Greatsword' });
     expect(s.gold).toBe(30);
-    expect(s.inventory.map(itemName)).toEqual(['Common Greatsword', 'Crude Spear']);
-    expect(buyGear(s, 'weapon', 'unarmed', 'crude')).toMatch(/doesn't make/);
-    expect(buyGear(s, 'weapon', 'spear', 'fine')).toMatch(/on the spot/);
+    expect(s.party[0].weapon).toEqual({ type: 'spear', quality: 'crude' });
+    expect(s.inventory.map(itemName)).toEqual(['Crude Sword and Shield', 'Common Greatsword']);
+    expect(s.inventory.every((i) => madeFor(s, i) === s.party[0])).toBe(true);
+    expect(buyGear(s, s.mainId, 'weapon', 'unarmed', 'crude')).toMatch(/doesn't make/);
+    expect(buyGear(s, s.mainId, 'weapon', 'spear', 'fine')).toMatch(/on the spot/);
   });
 
-  it('orders are paid up front and arrive in the stash after their days of work', () => {
+  it('orders are paid up front and are put on after their days of work', () => {
     const s = start();
-    expect(orderGear(s, 'weapon', 'longbow', 'fine')).toBeNull();
-    expect(orderGear(s, 'weapon', 'longbow', 'common')).toMatch(/doesn't take orders/);
+    expect(orderGear(s, s.mainId, 'weapon', 'longbow', 'fine')).toBeNull();
+    expect(orderGear(s, s.mainId, 'weapon', 'longbow', 'common')).toMatch(/doesn't take orders/);
     expect(s.gold).toBe(9500);
     expect(orderEtas(s)[s.smithyOrders[0].id]).toBe(5);
     const msgs = advanceDays(s, 4, makeRng(2));
     expect(s.inventory).toEqual([]);
     expect(msgs.join(' ')).not.toMatch(/Smithy finished/);
-    expect(advanceDays(s, 1, makeRng(3)).join(' ')).toContain('The Smithy finished your Fine Longbow');
-    expect(s.inventory.map(itemName)).toEqual(['Fine Longbow']);
+    expect(advanceDays(s, 1, makeRng(3)).join(' ')).toContain('The Smithy finished your Fine Longbow. The Crude Sword and Shield it replaces is in the stash.');
+    expect(s.party[0].weapon).toEqual({ type: 'longbow', quality: 'fine' });
+    expect(s.inventory.map(itemName)).toEqual(['Crude Sword and Shield']);
     expect(s.smithyOrders).toEqual([]);
   });
 
   it('works on 3 orders at a time; the 4th waits for a free place', () => {
     const s = start();
-    for (const t of ['staff', 'spear', 'dagger', 'crystal']) orderGear(s, 'weapon', t, 'fine');
-    orderGear(s, 'armor', 'plate', 'masterwork');
+    for (const t of ['staff', 'spear', 'dagger', 'crystal']) orderGear(s, s.mainId, 'weapon', t, 'fine');
+    orderGear(s, s.mainId, 'armor', 'plate', 'masterwork');
     expect(s.smithyOrders.map((o) => inProgress(s, o))).toEqual([true, true, true, false, false]);
     const etas = orderEtas(s);
     expect(s.smithyOrders.map((o) => etas[o.id])).toEqual([5, 5, 5, 10, 30]);
     for (let d = 0; d < 5; d++) smithyDay(s);
-    expect(s.inventory.map(itemName)).toEqual(['Fine Staff', 'Fine Spear', 'Fine Dagger and Hand Bow']);
+    expect(s.inventory.map(itemName)).toEqual(['Crude Sword and Shield', 'Fine Staff', 'Fine Spear']);
+    expect(s.party[0].weapon?.type).toBe('dagger');
     expect(s.smithyOrders.map((o) => o.worked)).toEqual([0, 0]);
     smithyDay(s);
     expect(s.smithyOrders.map((o) => o.worked)).toEqual([1, 1]);
@@ -66,7 +74,7 @@ describe('the Smithy', () => {
 
   it('an order not yet started can be cancelled for a full refund', () => {
     const s = start();
-    for (const t of ['staff', 'spear', 'dagger', 'crystal']) orderGear(s, 'weapon', t, 'fine');
+    for (const t of ['staff', 'spear', 'dagger', 'crystal']) orderGear(s, s.mainId, 'weapon', t, 'fine');
     smithyDay(s);
     const [first, , , queued] = s.smithyOrders;
     expect(cancelOrder(s, first.id)).toMatch(/already started/);
@@ -78,7 +86,7 @@ describe('the Smithy', () => {
 
   it('orders survive a save and load', () => {
     const s = start();
-    orderGear(s, 'armor', 'mail', 'masterwork');
+    orderGear(s, s.mainId, 'armor', 'mail', 'masterwork');
     smithyDay(s);
     const r = parseSave(serializeSave(s));
     expect(r.ok && r.state.smithyOrders).toEqual(s.smithyOrders);
@@ -87,14 +95,14 @@ describe('the Smithy', () => {
   it('a rush order costs 40 renown (Fine) or 200 (Masterwork) on top of the gold, takes 2 or 10 days and jumps the queue', () => {
     const s = start();
     s.renown = 300;
-    for (const t of ['staff', 'spear', 'dagger']) orderGear(s, 'weapon', t, 'fine');
+    for (const t of ['staff', 'spear', 'dagger']) orderGear(s, s.mainId, 'weapon', t, 'fine');
     smithyDay(s);
-    expect(orderGear(s, 'armor', 'plate', 'masterwork', true)).toBeNull();
+    expect(orderGear(s, s.mainId, 'armor', 'plate', 'masterwork', true)).toBeNull();
     expect(s.renown).toBe(100);
     expect(s.gold).toBe(10000 - 3 * 500 - 2500);
-    expect(orderGear(s, 'weapon', 'longbow', 'fine', true)).toBeNull();
+    expect(orderGear(s, s.mainId, 'weapon', 'longbow', 'fine', true)).toBeNull();
     expect(s.renown).toBe(60);
-    expect(orderGear(s, 'weapon', 'greatsword', 'masterwork', true)).toMatch(/Not enough renown \(200 needed\)/);
+    expect(orderGear(s, s.mainId, 'weapon', 'greatsword', 'masterwork', true)).toMatch(/Not enough renown \(200 needed\)/);
     expect(s.gold).toBe(10000 - 4 * 500 - 2500);
     // Rush orders first, in the order they came; the usual orders (a day of work done) wait behind them.
     expect(s.smithyOrders.map((o) => `${o.type}${o.rush ? '!' : ''}`)).toEqual(['plate!', 'longbow!', 'staff', 'spear', 'dagger']);
@@ -103,14 +111,14 @@ describe('the Smithy', () => {
     expect(s.smithyOrders.map((o) => etas[o.id])).toEqual([10, 2, 4, 6, 8]);
     expect(orderDays(s.smithyOrders[0])).toBe(10);
     for (let d = 0; d < 2; d++) smithyDay(s);
-    expect(s.inventory.map(itemName)).toEqual(['Fine Longbow']);
+    expect(s.party[0].weapon).toEqual({ type: 'longbow', quality: 'fine' });
   });
 
   it('an order in the queue can be rushed later; cancelling a rush order refunds its renown too', () => {
     const s = start();
     s.renown = 100;
-    orderGear(s, 'weapon', 'staff', 'fine');
-    orderGear(s, 'weapon', 'spear', 'fine');
+    orderGear(s, s.mainId, 'weapon', 'staff', 'fine');
+    orderGear(s, s.mainId, 'weapon', 'spear', 'fine');
     smithyDay(s);
     smithyDay(s);
     const [staff, spear] = s.smithyOrders;
@@ -121,8 +129,8 @@ describe('the Smithy', () => {
     // 2 days of work done: a rushed order that has had its 2 days is finished the next day.
     expect(s.smithyOrders.map((o) => o.type)).toEqual(['spear', 'staff']);
     smithyDay(s);
-    expect(s.inventory.map(itemName)).toEqual(['Fine Spear']);
-    orderGear(s, 'weapon', 'dagger', 'fine', true);
+    expect(s.party[0].weapon).toEqual({ type: 'spear', quality: 'fine' });
+    orderGear(s, s.mainId, 'weapon', 'dagger', 'fine', true);
     expect(s.renown).toBe(20);
     const dagger = s.smithyOrders.find((o) => o.type === 'dagger')!;
     expect(cancelOrder(s, dagger.id)).toBeNull();
@@ -131,10 +139,44 @@ describe('the Smithy', () => {
     expect(rushBlock(s, staff.id)).toMatch(/Not enough renown/);
   });
 
+  it('a piece for someone on the road waits for them; one for someone who has left goes to the stash, to sell', () => {
+    const s = start();
+    const [away, gone] = [3, 4].map((seed) => {
+      const c = randomAdventurer(3, makeRng(seed));
+      c.contract = { type: 'slave', price: 100, origin: 'market', obedience: 50 };
+      c.traits = [];
+      c.relationship = 20;
+      s.party.push(c);
+      return c;
+    });
+    expect(orderGear(s, away.id, 'weapon', 'longbow', 'fine')).toBeNull();
+    expect(orderGear(s, away.id, 'weapon', 'spear', 'fine')).toMatch(/already has a weapon on order/);
+    expect(orderGear(s, away.id, 'armor', 'mail', 'fine')).toBeNull();
+    expect(orderGear(s, gone.id, 'weapon', 'staff', 'fine')).toBeNull();
+    expect(orderGear(s, s.mainId, 'weapon', 'spear', 'fine')).toBeNull();
+    s.travel = { at: CITY_NODE, members: [away.id] };
+    expect(fitBlock(s, away, 'armor', false)).toMatch(/out on the road/);
+    expect(buyGear(s, away.id, 'weapon', 'spear', 'crude')).toMatch(/out on the road/);
+    s.party = s.party.filter((c) => c !== gone);
+    let lines: string[] = [];
+    for (let i = 0; i < 5; i++) lines = smithyDay(s);
+    expect(lines).toEqual(['The Smithy finished a Fine Staff for someone no longer in the party. It fits nobody else: it\'s in the stash, to sell.']);
+    expect(s.inventory.map((i) => [itemName(i), madeFor(s, i)])).toEqual([['Fine Staff', undefined]]);
+    // The finished pieces hold up nobody: the next order is worked on.
+    expect(s.smithyOrders.map((o) => [o.type, isReady(o)])).toEqual([['longbow', true], ['mail', true], ['spear', false]]);
+    expect(orderEtas(s)[s.smithyOrders[0].id]).toBe(0);
+    expect(rushBlock(s, s.smithyOrders[0].id)).toMatch(/finished/);
+    smithyDay(s);
+    expect(s.smithyOrders.find((o) => o.type === 'spear')!.worked).toBe(1);
+    expect(returnHome(s).join(' ')).toContain(`The Smithy finished ${away.name}'s Fine Longbow. ${away.name}'s relationship +5.`);
+    expect([away.weapon, away.armor]).toEqual([{ type: 'longbow', quality: 'fine' }, { type: 'mail', quality: 'fine' }]);
+    expect(s.smithyOrders).toHaveLength(1);
+  });
+
   it('rush orders survive a save', () => {
     const s = start();
     s.renown = 50;
-    orderGear(s, 'weapon', 'staff', 'fine', true);
+    orderGear(s, s.mainId, 'weapon', 'staff', 'fine', true);
     const r = parseSave(serializeSave(s));
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.state.smithyOrders[0].rush).toBe(40);

@@ -98,8 +98,6 @@ export interface ArmorDef extends GearStats {
 export interface Gear {
   type: string;
   quality: QualityId;
-  /** Handed out from the party's stash: it goes back there if the member leaves the party. */
-  issued?: boolean;
 }
 
 /** Kinds of equipment (and of the slots a character wears them in). */
@@ -130,12 +128,17 @@ export interface DropDef {
 /** A weight in kg: in tenths, at least 0.1. */
 export const isKg = (v: unknown): v is number => typeof v === 'number' && v >= 0.1 && Math.abs(v * 10 - Math.round(v * 10)) < 1e-9;
 
-/** A piece of equipment in the party's stash. */
+/** A piece of equipment in the party's stash (or its cargo). */
 export interface GearItem {
   id: string;
   kind: GearKind;
   type: string;
   quality: QualityId;
+  /**
+   * Who it was made to fit (character id): nobody else can wear it. Missing: it fits nobody in the party (looted gear, a
+   * chest's prize, what someone who died or was sold wore), so it can only be sold.
+   */
+  for?: string;
 }
 
 /**
@@ -167,7 +170,9 @@ export interface SmithyOrder {
   paid: number;
   /** Day it was ordered. */
   day: number;
-  /** A member's own upgrade, paid from their wealth (character id): it goes to them, not the stash, and the party can't cancel it. */
+  /** Who the party has it made for (character id): it fits only them, and it's theirs once it's done. Missing for a member's own (owner). */
+  for?: string;
+  /** A member's own upgrade, paid from their wealth (character id): the party can't cancel it. */
   owner?: string;
   /** A rush order: the renown paid for it (equipment.json smithy.rush). It takes the rush days and goes ahead of other orders. */
   rush?: number;
@@ -779,11 +784,6 @@ export interface Character {
   /** Equipped armor (missing / null = No Armor). */
   armor?: Gear | null;
   /**
-   * A contract member's own gear they took off for a piece from the party's stash: it stays in their own pack (the party
-   * can't take it), and they put it back on when they leave.
-   */
-  ownGear?: { weapon?: Gear; armor?: Gear };
-  /**
    * Adventurers other than the leader: personal wealth in gold (missing = 0), from the pay they receive (wages, loot
    * cuts). They spend it on upgrading their own gear (wealth.ts). It goes with them if they leave.
    */
@@ -797,8 +797,6 @@ export interface Character {
   relationship?: number;
   /** The last day the player's party bought them a drink at the guild (guildDrink: once a day). */
   drinkDay?: number;
-  /** The last day the party gave them a gift of gear (gift: once a day). */
-  giftDay?: number;
   /** Skills picked from the skill trees, in the order learned (weapon skills are always available). */
   skillIds: string[];
   /** Adventurers: ranks above 1 of learned tree skills (skill id → rank; a learned skill not listed is rank 1). */
@@ -1111,7 +1109,7 @@ export interface GameState {
    * registered as the party's slave) before the party goes on. The party never keeps prisoners.
    */
   prisoners: Offer[];
-  /** The party's stash: equipment nobody is using (equip it from Manage Party > Equipment). */
+  /** The party's stash: loot, gear to sell, and pieces made for the main character that they aren't wearing. */
   inventory: Item[];
   /** Items put up for sale at the Marketplace, top first (sold by members on Marketplace duty). */
   marketplace: Item[];

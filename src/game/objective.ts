@@ -451,7 +451,7 @@ const TREASURE: Objective = {
   goal(q) {
     const T = GUILD.questTypes.treasure;
     const prize = q ? QUALITIES[T.prize[q.rank]]?.name ?? T.prize[q.rank] : null;
-    return `${T.chests} treasure chests lie around the map: open one by walking onto it, then leave by any edge. ${treasureNeeded()} of them earn the full reward and the hunt's prize (${prize ? `${/^[aeiou]/i.test(prize) ? 'an' : 'a'} ${prize.toLowerCase()} weapon or armor` : 'a weapon or armor, better at higher ranks'}). Every chest holds a valuable to sell${q ? ` (${chestValue(q)} gold each)` : ''}. Enemies roam the area in groups; kills add nothing, but their loot comes home if you drive them all off.`;
+    return `${T.chests} treasure chests lie around the map: open one by walking onto it, then leave by any edge. ${treasureNeeded()} of them earn the full reward and the hunt's prize (${prize ? `${/^[aeiou]/i.test(prize) ? 'an' : 'a'} ${prize.toLowerCase()} weapon or armor to sell` : 'a weapon or armor to sell, better at higher ranks'}). Every chest holds a valuable to sell${q ? ` (${chestValue(q)} gold each)` : ''}. Enemies roam the area in groups; kills add nothing, but their loot comes home if you drive them all off.`;
   },
   // The party comes in from its side; the chests lie all over the map, away from it; the enemies roam the far
   // two-thirds of it in groups, off the chests, unaware of the party.

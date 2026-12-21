@@ -1,7 +1,6 @@
 // Contracts: contract negotiations, slaves. Pure logic (no Phaser).
 import { GUILD } from '../data/guild';
 import type { Character, ContractTerms, Contract, FreeAdventurer, GameState, Rank } from '../data/types';
-import { isAway, itemName, returnGear } from './inventory';
 import { talentScore } from './talent';
 import { revealTrait, traitPriceFactor, traitsWith } from './traits';
 import { TRAITS } from '../data/traits';
@@ -407,15 +406,9 @@ export function joinParty(state: GameState, a: FreeAdventurer, contract: Contrac
 
 /**
  * A member leaves (released, fired, contract over) and goes back to the guild hall with their
- * relationship and wealth. Gear handed out from the stash stays with the party; they take their own.
+ * relationship, wealth and gear (what the party had made for them was a gift).
  */
 export function leaveParty(state: GameState, c: Character, greed = 1): void {
-  const back = returnGear(state, c);
-  const where = isAway(state, c) ? 'in its cargo' : 'in the stash';
-  if (back.length) {
-    state.log.push({ day: state.day, text: `${c.name} handed back the party's ${back.map(itemName).join(' and ')} (${where}).` });
-    state.log = state.log.slice(-60);
-  }
   state.party = state.party.filter((m) => m.id !== c.id);
   state.lineup = state.lineup.filter((id) => id !== c.id);
   delete state.schedule[c.id];

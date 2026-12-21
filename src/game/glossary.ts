@@ -119,6 +119,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `\n\nA healed member can't be healed again at either church for ${G.churches.healCooldownDays} days.`);
   add('City', 'Smithy',
     `The Smithy (Outer City) sells Crude and Common gear on the spot and makes Fine (5 days) and Masterwork (25 days) gear to order, 3 at a time.\n\n`
+    + `Pick who each piece is for: it's made to fit them, and they put it on as soon as it's done (or as soon as they're back, if they're out on the road). For anyone but your main character it's a gift (see Gifts).\n\n`
     + `Party members with their own gold may also have their gear made there, sharing the Smithy's workers with yours (see Wealth).`);
   add('City', 'Rush Orders',
     `Pay renown on top of the gold and the Smithy rushes an order: ${Object.entries(SMITHY.rush).map(([q, r]) => `${QUALITIES[q].name} in ${r.days} days instead of ${SMITHY.orderDays[q]}, for ${r.renown} renown`).join('; ')}. A rush order goes ahead of every order that isn't rushed.\n\n`
@@ -131,7 +132,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `It can then be bettered, a step at a time. Each figure is the carriage's new total:\n${steps('speed')}\n${steps('cargo')}\n\n`
     + `Speed and cargo can be worked on at once. An order not yet started can be cancelled for a full refund. The carriage stays in use meanwhile; work finished while it's away goes on once it's back.`);
   add('City', 'Marketplace',
-    `Sell materials, valuables, essences and spare gear here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
+    `Sell materials, valuables, essences and gear here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
   // Campaign difficulty: chosen for a new campaign, seen from the city menu's Campaign.
   const opts = (list: { label: string; effect: string }[]) => list.map((o) => `• ${o.label}: ${o.effect}`).join('\n');
   add('City', 'Game Speed',
@@ -160,9 +161,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Back at the city gate, those who went can go for drinks (or later that day: Go for Drinks takes End Day's place until they've had a round or skipped it). The party can set out again as soon as it's back.`);
   add('Quests', 'Party on the Road',
     `While the party is out on the road, Manage Party is two separate screens. It opens on the side you come from, and the square button at its top right switches to the other:\n\n`
-    + `• Party on the Road: the travellers. Equipment swaps their gear with what the party carries (see Cargo), and uses the essences it carries. It also shows what a night camped or at an inn does to their Morale. Contracts can be renewed there, but nobody can be let go.\n`
+    + `• Party on the Road: the travellers. Equipment shows their gear, and uses the essences the party carries (see Cargo). It also shows what a night camped or at an inn does to their Morale. Contracts can be renewed there, but nobody can be let go.\n`
     + `• Party in the City: those at home, with the stash, their schedules, food and lodging, and their contracts.\n\n`
-    + `The lineup, and gifts to the travellers, wait until the party is back.`);
+    + `The lineup waits until the party is back.`);
   add('Quests', 'World Map',
     `The square button at the top right of the city screen opens the regional map at any time, quest or not. Without a journey under way it's just a look: click a place to see how far it is if the party set out now.\n\n`
     + `On the map, the same button switches back to the city screen; the quest report and the city gate wait until the party is back. Everything in the city still works from the road, except:\n• Hiring and buying slaves need the main character in the city\n• Drinks after a quest are for those who went and are in the city\n• The church can't heal members out on the road`);
@@ -186,9 +187,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Cargo',
     `What the party can carry on the road: ${T.cargo.perMember} kg for each member going, plus the carriage's (see Workshop).\n\n`
     + `• A supply: ${T.cargo.supply} kg\n• A prisoner: ${T.cargo.prisoner} kg of food and water (they walk)\n• Loot: its weight, e.g. ${heft([ENEMIES.goblin, ENEMIES.grey_wolf, ENEMIES.brown_bear, ENEMIES.ancient_dragon].map((e) => e.drops[0]))}\n`
-    + `• Gear nobody is wearing: its weight, e.g. ${heft([WEAPONS.twin_daggers, WEAPONS.greatsword, ARMORS.leather, ARMORS.plate])}\n\n`
-    + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free. Using essences or putting gear on first (Manage Party) makes room.\n\n`
-    + `Press Cargo on the regional map to see what the party carries, or to leave something behind. Loot and gear reach the stash once the party is back in the city.`);
+    + `• Weapons and armor from battles: their weight, e.g. ${heft([WEAPONS.twin_daggers, WEAPONS.greatsword, ARMORS.leather, ARMORS.plate])}\n\n`
+    + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free. Using essences first (Manage Party) makes room.\n\n`
+    + `Press Cargo on the regional map to see what the party carries, or to leave something behind. It all reaches the stash once the party is back in the city.`);
   add('Quests', 'Settlements',
     `The towns and forts on the regional map have a market and an inn (you don't go in: use the buttons when the party is there).\n\n`
     + `• Market: buy supplies, ${T.supplyPrice} gold each.\n• Inn: end the day there. Each traveller pays for a ${G.inns[T.innTier].name.toLowerCase()} and ${G.food[T.innFood].name.toLowerCase()} food (${G.inns[T.innTier].pricePerPerson + G.food[T.innFood].pricePerPerson} gold), uses no supplies, and gets the Morale of that lodging and food.`);
@@ -205,7 +206,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const HG = G.huntersGuild;
   add('Quests', 'Special Quests',
     `Bounty Hunts and Treasure Hunts never reach the Quest Board: the Hunter's Guild offers them (a location in ${G.city}), and rivals never get them. Up to ${HG.offers} are on offer at a time, at your party's rank: a new one ${HG.newEveryDays === 1 ? 'every day' : `every ${HG.newEveryDays} days`}, each staying ${HG.staysDays} days.\n\n`
-    + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay more gold than board quests, and a Treasure Hunt also brings home valuables and its prize:\n`
+    + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay more gold than board quests, and a Treasure Hunt also brings home valuables and its prize, a weapon or armor to sell (it fits nobody in your party):\n`
     + (['D', 'C', 'B', 'A', 'S'] as const).map((r) => `• ${r} rank: ${QUALITIES[G.questTypes.treasure.prize[r]].name}`).join('\n'));
   add('Quests', 'Completion',
     `When a quest's battle ends, however it ends, the quest is scored by how much of its objective was done, and pays that share of the full reward (gold, renown and XP). Each type has a mark that earns the full reward:\n`
@@ -230,7 +231,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Valuables (rings, purses, plunder...): sell them at the Marketplace.\n`
     + `• Essences: see their own entry.\n`
     + `• Trophies: proof of killing something dangerous with little else worth taking, such as a goblin or a giant. Turn them in at the city gate for gold.\n`
-    + `• Weapons and armor: humans and hobgoblins leave the gear they fought with, to wear or to sell. A human's is about one quality below an adventurer's of the same level. ${Object.values(QUALITIES).filter((q) => q.enemyOnly).map((q) => q.name).join(', ').replace(/, ([^,]*)$/, ' and $1')} gear isn't worth taking.\n\n`
+    + `• Weapons and armor: humans and hobgoblins leave the gear they fought with. It was made for them and fits nobody in your party: sell it at the Marketplace. A human's is about one quality below an adventurer's of the same level. ${Object.values(QUALITIES).filter((q) => q.enemyOnly).map((q) => q.name).join(', ').replace(/, ([^,]*)$/, ' and $1')} gear isn't worth taking.\n\n`
     + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for. Loot takes room on the way home (see Cargo).`);
   add('Rewards', 'Essences',
     `Some loot holds a soul or magical power: mana cores, soul gems, a demon's heart, a lich's grimoire... Use one on a member in Equipment for XP, or sell it at the Marketplace.\n\n`
@@ -326,7 +327,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Party', 'Equipment',
     `Every adventurer has a weapon and a body armor. Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
     + `• Weapons set the Basic Attack's range and add one skill: Magic Bolt (Staff, Crystal), Circle Swing (Greatsword, Spear), Shield Slam (shields), Switch Mode (bows), Quick Attack or Swap to Hand Bow (daggers).\n• Bows hit for less than melee weapons but reach much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: ×0.6 P.Atk. No Armor: ×0.6 Defense.\n\n`
-    + `Manage Party > Equipment swaps gear with the party's stash (on the road, with what the party carries). A contract member keeps the gear they brought: swapped out, it goes into their own pack, and they take it with them when they leave, handing back what the party gave them. A slave who is sold leaves everything with the party.`);
+    + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold.`);
   add('Party', 'Contracts',
     `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week.\n\n`
     + `When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party (see Renewal); if you don't, they leave at the End Day after, paid what they're owed. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.`);
@@ -363,12 +364,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Falls:\n• −${K.relationshipFailedQuest} to −${K.relationshipFailedQuest + K.relationshipFailedQuestShortfall} per failed quest together (the further short, the more)\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −${-K.relationshipUnpaid} per missed payday (contract members)\n• Halved when you fire a Party Member`);
   const GF = G.gift;
   add('Party', 'Gifts',
-    `In Manage Party > Equipment, give a member (not your own character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own: they wear it, sell their old piece of that kind (${pct(GF.sellShare)} of its value goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
-    + `Relationship: +${GF.relationship.common} for Common, +${GF.relationship.fine} Fine, +${GF.relationship.masterwork} Masterwork. Crude and enemy-made gear can't be given. One gift a day each.`);
+    `Any gear the Smithy makes for a member (not your own character) is a gift, theirs to keep even if they leave. They wear it, sell the piece it replaces (${pct(GF.sellShare)} of its value goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
+    + `Relationship: +${GF.relationship.common} for Common, +${GF.relationship.fine} Fine, +${GF.relationship.masterwork} Masterwork. Crude gear earns none.`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
     + `In the guild hall, they live on odd jobs and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`
-    + `Each End Day in the city, a party member may upgrade their own weapon or armor one quality at the Smithy, if they can afford it. ${Hover} Wealth in Manage Party to see what they're saving for.`);
+    + `Each End Day in the city, a party member may upgrade their weapon or armor one quality at the Smithy, if they can afford it. ${Hover} Wealth in Manage Party to see what they're saving for.`);
 
   // ---- Slaves -----------------------------------------------------------------------------------
   add('Slaves', 'Slave Prices',

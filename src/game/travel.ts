@@ -4,6 +4,7 @@ import { GUILD } from '../data/guild';
 import { BATTLE_HOURS, CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, edgePoints, hoursFromCity, pointAlong, regionNode, shortestPaths, tripDays, type RegionNode } from '../data/region';
 import type { Character, GameState, Quest, Travel } from '../data/types';
 import { cargoOver, unloadCargo } from './cargo';
+import { collectGear } from './smithy';
 import type { Rng } from './character';
 import { departBlock, endDay, innCost, lineupMembers, note, tidyLineup } from './city';
 import { isSettlement, nightlySupplies } from './supplies';
@@ -270,6 +271,8 @@ export function returnHome(state: GameState): string[] {
   }
   tidyLineup(state);
   const lines = [note(state, `Back in ${GUILD.city} at ${clock(hourOf(state))} on day ${state.day}.`)];
+  // What the Smithy finished for them meanwhile.
+  for (const t of collectGear(state)) lines.push(note(state, t));
   lines.push(hourOf(state) >= DUSK ? 'Night has fallen. End the day when you\'re ready: everyone sleeps where they lodge.' : 'End the day when you\'re ready: everyone sleeps where they lodge.');
   return lines;
 }
