@@ -50,8 +50,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const K = G.contract;
   const L = G.lodging;
   const food = (q: number) => G.food[foodOfQuality(q)];
-  /** "Wolf Pelt 1, Bear Pelt 7": what things take of the cargo. */
-  const heft = (list: ({ name: string; cargo: number } | undefined)[]) => list.map((d) => (d ? `${d.name} ${d.cargo}` : '')).join(', ');
+  /** "Goblin Ear 0.1 kg, Bear Pelt 10 kg". */
+  const heft = (list: { name: string; kg: number }[]) => list.map((d) => `${d.name} ${d.kg} kg`).join(', ');
   const drinks = INN_TIERS.map((t) => G.inns[t].drinksMorale);
   const promoRanks = RANKS.filter((r) => r !== 'D' && RANKS.indexOf(r) >= RANKS.indexOf(G.ranks.highestPromotion)).reverse() as Exclude<Rank, 'D'>[];
   const thresholds = promoRanks.map((r) => `${r} ${n(G.ranks.renown[r])}`).join(', ');
@@ -130,7 +130,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `It can then be bettered, a step at a time. Each figure is the carriage's new total:\n${steps('speed')}\n${steps('cargo')}\n\n`
     + `Speed and cargo can be worked on at once. An order not yet started can be cancelled for a full refund. The carriage stays in use meanwhile; work finished while it's away goes on once it's back.`);
   add('City', 'Marketplace',
-    `Sell materials, junk and spare gear here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
+    `Sell materials, valuables and spare gear here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
   // Campaign difficulty: chosen for a new campaign, seen from the city menu's Campaign.
   const opts = (list: { label: string; effect: string }[]) => list.map((o) => `• ${o.label}: ${o.effect}`).join('\n');
   add('City', 'Game Speed',
@@ -183,9 +183,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `A night camped counts as the stables and ${G.food[T.roadFood].name.toLowerCase()} food, with Morale as usual against what each member expects (see Food and Lodging). A member with no supply left goes hungry and loses ${T.hungryMorale} more Morale.\n\n`
     + `When two or more camp together and nobody goes hungry, each contract member and slave among them gains ${T.campRelationship} relationship.`);
   add('Quests', 'Cargo',
-    `What the party can carry on the road: ${T.cargo.perMember} for each member going, plus the carriage's (see Workshop).\n\n`
-    + `• A supply: ${T.cargo.supply}\n• A prisoner: ${T.cargo.prisoner}\n• Loot: by its weight, e.g. ${heft([ENEMIES.goblin.drops.trophy, ENEMIES.grey_wolf.drops.material, ENEMIES.brown_bear.drops.material, ENEMIES.ancient_dragon.drops.material])}\n`
-    + `• Gear nobody is wearing: by its weight, e.g. ${heft([WEAPONS.twin_daggers, WEAPONS.greatsword, ARMORS.leather, ARMORS.plate])}\n\n`
+    `What the party can carry on the road: ${T.cargo.perMember} kg for each member going, plus the carriage's (see Workshop).\n\n`
+    + `• A supply: ${T.cargo.supply} kg\n• A prisoner: ${T.cargo.prisoner} kg of food and water (they walk)\n• Loot: its weight, e.g. ${heft([ENEMIES.goblin, ENEMIES.grey_wolf, ENEMIES.brown_bear, ENEMIES.ancient_dragon].map((e) => e.drops[0]))}\n`
+    + `• Gear nobody is wearing: its weight, e.g. ${heft([WEAPONS.twin_daggers, WEAPONS.greatsword, ARMORS.leather, ARMORS.plate])}\n\n`
     + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free. Using crystals or putting gear on first (Manage Party) makes room.\n\n`
     + `Press Cargo on the regional map to see what the party carries, or to leave something behind. Loot and gear reach the stash once the party is back in the city.`);
   add('Quests', 'Settlements',
@@ -224,12 +224,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Stronger enemies pay more gold. Each quest's pay varies from ${payLo}× to ${payHi}× the usual: cards flag Generous pay and Poor pay.\n\n`
     + `Poorly paid quests earn more renown, generous ones less (see Renown). Promotion quests always pay the usual rate.`);
   add('Rewards', 'Loot',
-    `Enemies pay no gold themselves. What they leave depends on what they are, and is worth more the stronger they are:\n\n`
-    + `• Tribal (goblins, orcs, trolls...): trophies. Turn them in at the city gate for gold.\n`
-    + `• Wildlife (wolves, spiders, bears...): materials, worth more than trophies. Sell them at the Marketplace.\n`
-    + `• Evil (the undead, demons, gargoyles, golems): crystals. Use them on a member in Equipment for XP.\n`
-    + `• Humans (bandits): none of these. Take them prisoner instead (see Prisoners).\n\n`
-    + `Every enemy, humans too, also leaves a piece of junk (a fang, a rusted helmet...). Sell it at the Marketplace. It's worth less than what else they leave, but can be lighter to carry (see Cargo).\n\n`
+    `Enemies pay no gold themselves, but leave whatever they had that's worth something. A rat has only its hide; a dragon has scales, horns, blood and a mana core.\n\n`
+    + `• Materials (hides, claws, venom, mana cores...): sell them at the Marketplace.\n`
+    + `• Valuables (rings, purses, plunder...): sell them at the Marketplace.\n`
+    + `• Trophies (from goblins, orcs, giants and other tribes): turn them in at the city gate for gold.\n`
+    + `• Crystals (from the undead, demons, gargoyles and golems): use them on a member in Equipment for XP.\n\n`
+    + `Humans carry little: take them prisoner instead (see Prisoners).\n\n`
     + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for. Loot takes room on the way home (see Cargo).`);
   add('Rewards', 'Prisoners',
     `Human enemies who surrender are taken prisoner if you win, if the party has room for them (see Cargo). The city gate won't let them in until each one is registered:\n\n`

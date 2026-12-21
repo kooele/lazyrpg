@@ -4,11 +4,11 @@
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
-import { DROP_OF, ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LOCATION_GROUPS, LOOT, POSTING, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
-import type { SkillDef, StatusDef } from '../../src/data/types';
+import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LOCATION_GROUPS, LOOT, POSTING, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
+import type { LootItem, SkillDef, StatusDef } from '../../src/data/types';
 import { enemyStats } from '../../src/game/character';
 import { enemyFighter, questSkulls, worth } from '../../src/game/power';
-import { bounty, lootValue } from '../../src/game/loot';
+import { bounty } from '../../src/game/loot';
 import { cap, cols, r2, r3, skillDataRows, statusApplied } from './skillData';
 import { groupMixes, mixOf, typeStrength } from '../../src/game/board';
 
@@ -97,23 +97,22 @@ it('exports the sheet rows', () => {
   out['Enemy Groups'] = eg;
 
   // ---- Enemy Drops ------------------------------------------------------------------------
-  const kindName = { material: 'Material (sold at the Marketplace)', trophy: 'Trophy (gold at the city gate)', crystal: 'Crystal (XP for a member)' } as const;
-  const ed: unknown[][] = [['Enemy', 'Enemy ID', 'AI', 'Level', 'Drop', 'Drop Name', 'Strength', 'Value', 'Value In', 'Cargo', 'Junk Name (sold at the Marketplace)', 'Junk Value (Gold)', 'Junk Cargo', 'Notes']];
+  const kindName: Record<LootItem['kind'], string> = { material: 'Material (sold at the Marketplace)', trophy: 'Trophy (gold at the city gate)', crystal: 'Crystal (XP for a member)', junk: 'Valuable (sold at the Marketplace)' };
+  const ed: unknown[][] = [['Enemy', 'Enemy ID', 'AI', 'Level', 'Quest Gold for One', 'Drop', 'Kind', 'Count', 'Weight Each (kg)', 'Value Each', 'Value In', 'Enemy Total Value', 'Enemy Total Weight (kg)']];
   for (const e of enemies) {
-    const kind = DROP_OF[e.ai];
-    if (!kind) continue;
-    const drop = e.drops[kind];
-    ed.push([e.name, e.id, cap(e.ai), e.level, kindName[kind], drop?.name ?? '', r2(typeStrength(e.id)), lootValue(kind, e.id), kind === 'crystal' ? 'XP' : 'Gold', drop?.cargo ?? '', e.drops.junk.name, lootValue('junk', e.id), e.drops.junk.cargo, '']);
+    e.drops.forEach((d, i) => ed.push([
+      ...(i ? ['', '', '', '', ''] : [e.name, e.id, cap(e.ai), e.level, bounty(e.id, 1)]), d.name, kindName[d.kind], d.count, d.kg, d.value, d.kind === 'crystal' ? 'XP' : 'Gold',
+      ...(i ? ['', ''] : [e.drops.reduce((n, x) => n + x.count * x.value, 0), r2(e.drops.reduce((n, x) => n + x.count * x.kg, 0))]),
+    ]));
   }
-  ed.push([], ['Human Enemy', 'Enemy ID', 'AI', 'Level', 'Drop', '', 'Strength', ...Array.from({ length: LOOT.wanted.levels }, (_, i) => `Bounty, Wanted ${i + 1}`), 'Junk Name (sold at the Marketplace)', 'Junk Value (Gold)', 'Junk Cargo', 'Notes']);
-  for (const e of enemies.filter((x) => !DROP_OF[x.ai])) {
-    ed.push([e.name, e.id, cap(e.ai), e.level, 'Junk only (gear is never looted)', '', r2(typeStrength(e.id)),
-      ...Array.from({ length: LOOT.wanted.levels }, (_, i) => bounty(e.id, i + 1)), e.drops.junk.name, lootValue('junk', e.id), e.drops.junk.cargo, `Mostly worth taking prisoner. Wanted ${LOOT.wanted.slaveFrom}+ can be registered as a slave.`]);
+  ed.push([], ['Human Enemy', 'Enemy ID', 'AI', 'Level', 'Strength', ...Array.from({ length: LOOT.wanted.levels }, (_, i) => `Bounty, Wanted ${i + 1}`), 'Notes']);
+  for (const e of enemies.filter((x) => x.ai === 'human')) {
+    ed.push([e.name, e.id, cap(e.ai), e.level, r2(typeStrength(e.id)), ...Array.from({ length: LOOT.wanted.levels }, (_, i) => bounty(e.id, i + 1)), `Wanted ${LOOT.wanted.slaveFrom}+ can be registered as a slave.`]);
   }
-  const v = LOOT.value;
-  ed.push([], ['Loot Formula Inputs'], ['Exponent (on Strength)', v.exponent], ['Trophy Factor', v.trophyFactor], ['Minimum Trophy (Gold)', v.minTrophy], ['Material Factor', v.materialFactor], ['Material Bonus (Gold)', v.materialBonus], ['Crystal Trophies (XP per Trophy Gold)', v.crystalTrophies], ['Junk Factor', v.junkFactor], ['Minimum Junk (Gold)', v.minJunk], ['Bounty Exponent (on Wanted Level)', LOOT.wanted.exponent], ['Wanted Levels', LOOT.wanted.levels], ['Slave From (Wanted Level)', LOOT.wanted.slaveFrom], [],
-    ['Trophy = Trophy Factor x Strength^Exponent, rounded up, at least Minimum Trophy. Material = Material Factor x Trophy + Material Bonus, rounded up. Crystal = Crystal Trophies x Trophy, in XP. Junk = Junk Factor x Trophy, rounded up, at least Minimum Junk. Bounty = Trophy x Wanted^Bounty Exponent. A failed quest brings nothing home.'],
-    ['Strength: one of the type on its own (board.ts typeStrength). Collect Resources extras are priced like the main foe\'s Material.']);
+  const v = LOOT.bounty;
+  ed.push([], ['Bounty Formula Inputs'], ['Exponent (on Strength)', v.exponent], ['Factor', v.factor], ['Minimum (Gold)', v.min], ['Exponent (on Wanted Level)', LOOT.wanted.exponent], ['Wanted Levels', LOOT.wanted.levels], ['Slave From (Wanted Level)', LOOT.wanted.slaveFrom], [],
+    ['Drops are set by hand (enemies.json). Every enemy leaves all of its drops; a failed quest brings nothing home. Quest Gold for One: what a quest to fight one of them pays before travel, which is also a human\'s bounty at wanted level 1.'],
+    ['Bounty = Factor x Strength^Exponent, rounded up, at least the minimum, x Wanted^Exponent. Strength: one of the type on its own (board.ts typeStrength).']);
   out['Enemy Drops'] = ed;
 
   writeFileSync('tools/sheet/out.json', JSON.stringify(out));

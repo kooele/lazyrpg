@@ -77,21 +77,21 @@
       "partialShare": 0.4
     },
     "treasure": {
-      "_comment": "Treasure Hunt (from the Hunter's Guild, never on the board): chests treasure chests lie around a mapSize x mapSize map, guarded by enemies roaming in groups like an Explore's; a party member opens one by walking onto it. Completion is chests opened / chests (fullAt.treasure pays in full). Every chest opened holds a valuable (one of valuables, each with the cargo it takes on the road) worth chestShare of the quest's gold (a material, to sell at the Marketplace), and opening enough for the full reward also brings home the hunt's prize: a weapon or armor of prize's quality for the quest's rank. Nothing comes home if the whole party falls.",
+      "_comment": "Treasure Hunt (from the Hunter's Guild, never on the board): chests treasure chests lie around a mapSize x mapSize map, guarded by enemies roaming in groups like an Explore's; a party member opens one by walking onto it. Completion is chests opened / chests (fullAt.treasure pays in full). Every chest opened holds a valuable (one of valuables, each with its weight in kg) worth chestShare of the quest's gold, to sell at the Marketplace, and opening enough for the full reward also brings home the hunt's prize: a weapon or armor of prize's quality for the quest's rank. Nothing comes home if the whole party falls.",
       "mapSize": 25,
       "groups": { "min": 2, "max": 3 },
       "chests": 5,
       "chestShare": 0.15,
       "prize": { "S": "masterwork", "A": "masterwork", "B": "fine", "C": "common", "D": "common" },
       "valuables": [
-        { "name": "Silver Goblet", "cargo": 0.3 },
-        { "name": "Jewelled Brooch", "cargo": 0.1 },
-        { "name": "Purse of Old Coins", "cargo": 1 },
-        { "name": "Gilded Chalice", "cargo": 0.7 },
-        { "name": "Ivory Figurine", "cargo": 0.5 },
-        { "name": "Pearl Necklace", "cargo": 0.2 },
-        { "name": "Ancient Signet Ring", "cargo": 0.1 },
-        { "name": "Enamelled Reliquary", "cargo": 3 }
+        { "name": "Silver Goblet", "kg": 0.4 },
+        { "name": "Jewelled Brooch", "kg": 0.1 },
+        { "name": "Purse of Old Coins", "kg": 1.5 },
+        { "name": "Gilded Chalice", "kg": 1 },
+        { "name": "Ivory Figurine", "kg": 0.7 },
+        { "name": "Pearl Necklace", "kg": 0.2 },
+        { "name": "Ancient Signet Ring", "kg": 0.1 },
+        { "name": "Enamelled Reliquary", "kg": 4 }
       ]
     },
     "explore": {
@@ -100,19 +100,19 @@
       "groups": { "min": 2, "max": 3 }
     },
     "collect": {
-      "_comment": "Collect Resources: the map is mapSize x mapSize tiles; onMap items of the quest's resource lie on it, and a party member picks one up by walking onto it. Completion is items picked up / onMap, so with fullAt.collect 0.8, 8 of 10 pays the full reward. Items past that (onMap x fullAt.collect, rounded) come home as materials, each worth what a wild animal's material would be at the quest's level (enemies.json loot.value: the main foe's type at the quest's level, valued as wildlife), unless the whole party falls. Each resource has its quest-card name, its item's name (singular), its look on the map (herb, mushroom, ore, logs, crystal, roots, crate or sack) and the cargo one item takes on the road.",
+      "_comment": "Collect Resources: the map is mapSize x mapSize tiles; onMap items of the quest's resource lie on it, and a party member picks one up by walking onto it. Completion is items picked up / onMap, so with fullAt.collect 0.8, 8 of 10 pays the full reward. Items past that (onMap x fullAt.collect, rounded) come home as materials to sell, unless the whole party falls. Each resource has its quest-card name, its item's name (singular), its look on the map (herb, mushroom, ore, logs, crystal, roots, crate or sack), and one item's weight (kg) and price in gold (value).",
       "mapSize": 20,
       "onMap": 10,
       "resources": {
-        "herbs": { "name": "Herbs", "item": "Herb Bundle", "look": "herb", "cargo": 0.5 },
-        "mushrooms": { "name": "Mushrooms", "item": "Mushroom Basket", "look": "mushroom", "cargo": 1.5 },
-        "ore": { "name": "Iron Ore", "item": "Iron Ore Chunk", "look": "ore", "cargo": 3 },
-        "minerals": { "name": "Minerals", "item": "Mineral Sample", "look": "ore", "cargo": 1 },
-        "timber": { "name": "Timber", "item": "Timber Bundle", "look": "logs", "cargo": 6 },
-        "crystals": { "name": "Crystal Shards", "item": "Crystal Shard", "look": "crystal", "cargo": 0.3 },
-        "roots": { "name": "Medicinal Roots", "item": "Medicinal Root", "look": "roots", "cargo": 0.3 },
-        "supplies": { "name": "Lost Supplies", "item": "Supply Crate", "look": "crate", "cargo": 5 },
-        "salt": { "name": "Salt", "item": "Sack of Salt", "look": "sack", "cargo": 4 }
+        "herbs": { "name": "Herbs", "item": "Herb Bundle", "look": "herb", "kg": 0.5, "value": 12 },
+        "mushrooms": { "name": "Mushrooms", "item": "Mushroom Basket", "look": "mushroom", "kg": 2, "value": 10 },
+        "ore": { "name": "Iron Ore", "item": "Iron Ore Chunk", "look": "ore", "kg": 4, "value": 14 },
+        "minerals": { "name": "Minerals", "item": "Mineral Sample", "look": "ore", "kg": 1.5, "value": 20 },
+        "timber": { "name": "Timber", "item": "Timber Bundle", "look": "logs", "kg": 8, "value": 24 },
+        "crystals": { "name": "Crystal Shards", "item": "Crystal Shard", "look": "crystal", "kg": 0.4, "value": 35 },
+        "roots": { "name": "Medicinal Roots", "item": "Medicinal Root", "look": "roots", "kg": 0.4, "value": 18 },
+        "supplies": { "name": "Lost Supplies", "item": "Supply Crate", "look": "crate", "kg": 7, "value": 28 },
+        "salt": { "name": "Salt", "item": "Sack of Salt", "look": "sack", "kg": 5, "value": 25 }
       }
     }
   },
@@ -163,9 +163,9 @@
   },
   "_inns": "pricePerPerson: a night's lodging for one member assigned to the inn (Manage Party). drinksPerPerson / drinksMorale: a round of drinks (only the day the party is back from a quest, once, for the members who went) costs drinksPerPerson per member who went and raises their Morale by drinksMorale.",
   "travel": {
-    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they take room in the party's cargo. cargo: the capacity is perMember for each member going (the lineup in the city, those travelling on the road; a Strong Back carries twice as much) plus the carriage's (see workshop); on the road, each supply and prisoner carried takes as much of it as given here, and loot and gear their own cargo, by weight, in tenths (a longsword, about 1.4 kg, is 1): see drops in enemies.json, weapons and armors in equipment.json, and questTypes.treasure.valuables and questTypes.collect.resources here (gear being worn takes none). other is for loot from something no longer in the game. What doesn't fit after a battle has to be left behind. Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); when two or more camp together and nobody goes without, each contract member and slave among them gains campRelationship relationship; a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
+    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they take room in the party's cargo. cargo, all in kg: the capacity is perMember for each member going (the lineup in the city, those travelling on the road; a Strong Back carries twice as much) plus the carriage's (see workshop); on the road, each supply weighs supply and each prisoner takes prisoner (food and water: they walk), and loot and gear weigh their kg, in tenths: see drops in enemies.json, weapons and armors in equipment.json, and questTypes.treasure.valuables and questTypes.collect.resources here (gear being worn takes none). other is for loot no longer in the game. What doesn't fit after a battle has to be left behind. Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); when two or more camp together and nobody goes without, each contract member and slave among them gains campRelationship relationship; a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
     "supplyPrice": 3,
-    "cargo": { "perMember": 8, "supply": 1, "prisoner": 2, "other": 1 },
+    "cargo": { "perMember": 10, "supply": 1, "prisoner": 2, "other": 1 },
     "hungryMorale": 5,
     "campRelationship": 1,
     "roadFood": "poor",

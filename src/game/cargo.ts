@@ -1,4 +1,4 @@
-// Cargo: what the party can carry on the road (guild.json travel.cargo). Supplies, loot, gear nobody is wearing and
+// Cargo: what the party can carry on the road, in kg (guild.json travel.cargo). Supplies, loot, gear nobody is wearing and
 // prisoners all take room in it; what doesn't fit after a battle is left behind. Loot and gear go to the stash once the
 // party is back in the city. Pure logic (no Phaser).
 import { ARMORS, MAX_PARTY_SIZE, WEAPONS } from '../data/content';
@@ -16,20 +16,20 @@ export const packOf = (state: GameState): TravelPack => state.pack ?? { supplies
 /** The loot and gear the party is carrying home. */
 export const carriedLoot = (state: GameState): Item[] => packOf(state).loot ?? [];
 
-/** Cargo to the tenth: weights are in tenths, and adding them up mustn't drift (0.1 + 0.2). */
+/** Kg to the tenth: weights are in tenths, and adding them up mustn't drift (0.1 + 0.2). */
 const tenths = (n: number) => Math.round(n * 10) / 10;
 
 /**
- * The cargo an item takes on the road, by what it is: a weapon's or armor's `cargo` in equipment.json, an enemy's drop's
- * in enemies.json, a gathered resource's or a chest valuable's in guild.json. A longsword weighs 1.
+ * What an item weighs, by what it is: a weapon's or armor's `kg` in equipment.json, an enemy's drop's in enemies.json, a
+ * gathered resource's or a chest valuable's in guild.json (loot no longer in the game: travel.cargo.other).
  */
-export function itemCargo(i: Item): number {
-  if (isGearItem(i)) return (i.kind === 'weapon' ? WEAPONS : ARMORS)[i.type]?.cargo ?? GUILD.travel.cargo.other;
+export function itemKg(i: Item): number {
+  if (isGearItem(i)) return (i.kind === 'weapon' ? WEAPONS : ARMORS)[i.type]?.kg ?? GUILD.travel.cargo.other;
   const Q = GUILD.questTypes;
   const known = i.source === 'treasure' ? Q.treasure.valuables.find((v) => v.name === i.name)
     : i.source.startsWith('resource:') ? Q.collect.resources[i.source.slice('resource:'.length)]
-      : ENEMIES[i.source]?.drops[i.kind];
-  return known?.cargo ?? GUILD.travel.cargo.other;
+      : ENEMIES[i.source]?.drops.find((d) => d.name === i.name);
+  return known?.kg ?? GUILD.travel.cargo.other;
 }
 
 /** Who carries the cargo: those on the road, or (in the city) the lineup. */
@@ -39,7 +39,7 @@ function carriers(state: GameState): Character[] {
 }
 
 /**
- * The cargo the party can carry: travel.cargo.perMember for each member going, twice that for a Strong Back (only once
+ * What the party can carry, in kg: travel.cargo.perMember for each member going, twice that for a Strong Back (only once
  * the party knows about the trait: it shows the first time they set out), and the carriage's.
  */
 export function cargoCapacity(state: GameState): number {
@@ -69,21 +69,24 @@ export const currentLoad = (state: GameState): Load => ({
   prisoners: state.travel ? state.prisoners.map((p) => p.character.id) : [],
 });
 
-/** The cargo a load takes. */
+/** What a load weighs, in kg. */
 export function loadCargo(load: Load): number {
   const C = GUILD.travel.cargo;
-  return tenths(load.supplies * C.supply + load.loot.reduce((n, i) => n + itemCargo(i), 0) + load.prisoners.length * C.prisoner);
+  return tenths(load.supplies * C.supply + load.loot.reduce((n, i) => n + itemKg(i), 0) + load.prisoners.length * C.prisoner);
 }
 
-/** The cargo taken by what the party has with it. */
+/** What the party has with it weighs, in kg. */
 export const cargoUsed = (state: GameState) => loadCargo(currentLoad(state));
 
-/** How much more than it can carry the party has with it on the road (0 = it all fits): it can't travel on until that's left behind. */
+/** "12.3/40 kg": what the party has with it against what it can carry. */
+export const cargoText = (state: GameState) => `${cargoUsed(state)}/${cargoCapacity(state)} kg`;
+
+/** How many kg more than it can carry the party has with it on the road (0 = it all fits): it can't travel on until that's left behind. */
 export const cargoOver = (state: GameState) => (state.travel ? Math.max(0, tenths(cargoUsed(state) - cargoCapacity(state))) : 0);
 
 /**
  * The load worth keeping when it doesn't all fit: the supplies the party will eat (`needed`), then loot, gear and
- * prisoners, worth the most for the cargo first (a crystal's XP counts as gold), then any other supplies.
+ * prisoners, worth the most for their weight first (a crystal's XP counts as gold), then any other supplies.
  */
 export function suggestLoad(state: GameState, needed: number): Load {
   const C = GUILD.travel.cargo;
@@ -97,7 +100,7 @@ export function suggestLoad(state: GameState, needed: number): Load {
   };
   takeSupplies(needed);
   const spoils = [
-    ...all.loot.map((item) => ({ worth: itemValue(item) / itemCargo(item), cargo: itemCargo(item), take: () => out.loot.push(item) })),
+    ...all.loot.map((item) => ({ worth: itemValue(item) / itemKg(item), cargo: itemKg(item), take: () => out.loot.push(item) })),
     ...state.prisoners.map((p) => ({ worth: p.price / C.prisoner, cargo: C.prisoner, take: () => out.prisoners.push(p.character.id) })),
   ].sort((a, b) => b.worth - a.worth);
   for (const s of spoils) {
@@ -111,7 +114,7 @@ export function suggestLoad(state: GameState, needed: number): Load {
 
 /** Carry on with `load` and leave the rest behind (noted in the log, and on the quest's report). Returns an error or null. */
 export function keepLoad(state: GameState, load: Load): string | null {
-  if (loadCargo(load) > cargoCapacity(state)) return `That's more than the party can carry (${loadCargo(load)}/${cargoCapacity(state)} cargo).`;
+  if (loadCargo(load) > cargoCapacity(state)) return `That's more than the party can carry (${loadCargo(load)}/${cargoCapacity(state)} kg).`;
   const had = currentLoad(state);
   const supplies = Math.max(0, Math.min(had.supplies, load.supplies));
   const loot = had.loot.filter((i) => load.loot.some((x) => x.id === i.id));

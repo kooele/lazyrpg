@@ -225,7 +225,7 @@ describe('encounters on the regional map', () => {
     const lines = resolveEncounter(s, 'victory', makeRng(1), [{ id: s.mainId, lowestHp: 0.8, fell: false }], [], { killed: wolves, total: 3 }, 6);
     expect(lines.join(' ')).toMatch(/Wolf Pelt/);
     // Carried home as cargo: it reaches the stash once the party is back in the city.
-    expect(carriedLoot(s).map((i) => i.kind).sort()).toEqual(['junk', 'junk', 'junk', 'material', 'material', 'material']);
+    expect(carriedLoot(s).map((i) => i.kind).sort()).toEqual(Array(6).fill('material'));
     expect(s.inventory).toHaveLength(0);
     expect(s.party[0].xp + s.party[0].level * 1000).toBeGreaterThan(xp + 1000 - 1);
     expect(s.hour).toBe(hour + 2);

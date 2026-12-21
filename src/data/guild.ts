@@ -1,6 +1,6 @@
 // Loads src/data/guild.json (management and simulation numbers) and checks every field.
 import raw from './guild.json';
-import { ENEMY_AIS, QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, SPONSOR_PAYS, TALENT_GRADES, isCargo, type DropDef, type EnemyAi, type QuestType, type Rank, type Sex, type SponsorPays, type Talent } from './types';
+import { ENEMY_AIS, QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, SPONSOR_PAYS, TALENT_GRADES, isKg, type EnemyAi, type QuestType, type Rank, type Sex, type SponsorPays, type Talent } from './types';
 import { TRAIT_RARITIES, type TraitRarity } from './traits';
 
 export interface QuestTier {
@@ -138,8 +138,9 @@ export interface ResourceDef {
   /** One item of it, singular: "Herb Bundle". */
   item: string;
   look: ResourceLook;
-  /** The cargo one item takes on the road. */
-  cargo: number;
+  /** The weight of one, in kg, and its price in gold. */
+  kg: number;
+  value: number;
 }
 
 export interface CollectConfig {
@@ -194,7 +195,7 @@ export interface GuildConfig {
     /** Treasure Hunt: roaming groups like an Explore's, the chests, what each holds, and the prize per rank. */
     treasure: {
       mapSize: number; groups: { min: number; max: number }; chests: number; chestShare: number;
-      prize: Record<Rank, GearQualityId>; valuables: DropDef[];
+      prize: Record<Rank, GearQualityId>; /** What chests can hold, each with its weight in kg. */ valuables: { name: string; kg: number }[];
     };
   };
   /** Showmatches against rival parties (see guild.json showmatch). */
@@ -216,8 +217,8 @@ export interface GuildConfig {
   travel: {
     supplyPrice: number;
     /**
-     * The cargo capacity each member adds, and what a supply and a prisoner take of it. Loot and gear have weights of
-     * their own (itemCargo in src/game/cargo.ts); `other` is for loot from something no longer in the game.
+     * In kg: what each member can carry, and what a supply and a prisoner take of it. Loot and gear have weights of
+     * their own (itemKg in src/game/cargo.ts); `other` is for loot no longer in the game.
      */
     cargo: { perMember: number; supply: number; prisoner: number; other: number };
     /** Morale lost, on top of the road's poor food, by a member who goes a night without supplies. */
@@ -461,8 +462,8 @@ function numbers<T>(v: unknown, path: string, keys: string[], max = Number.MAX_S
   for (const k of keys) out[k] = num(o[k], `${path}.${k}`, min, max);
   return out as T;
 }
-/** A cargo weight (see isCargo). */
-const cargo = (v: unknown, path: string): number => (isCargo(v) ? v : fail(path, 'must be a number in tenths, at least 0.1'));
+/** A weight in kg (see isKg). */
+const kg = (v: unknown, path: string): number => (isKg(v) ? v : fail(path, 'must be a weight in tenths of a kg, at least 0.1'));
 const perRank = (v: unknown, path: string, max?: number) => numbers<Record<Rank, number>>(v, path, [...RANKS], max);
 
 function parseInns(v: unknown): Record<InnTier, InnConfig> {
@@ -716,10 +717,10 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           const tr = obj(t.treasure, 'questTypes.treasure');
           const prize = obj(tr.prize, 'questTypes.treasure.prize');
           const list = Array.isArray(tr.valuables) && tr.valuables.length ? tr.valuables as unknown[] : fail('questTypes.treasure.valuables', 'must be a non-empty list');
-          const valuables = list.map((v, i): DropDef => {
+          const valuables = list.map((v, i) => {
             const at = `questTypes.treasure.valuables[${i}]`;
             const o = obj(v, at);
-            return { name: typeof o.name === 'string' && o.name ? o.name : fail(`${at}.name`, 'must be a name'), cargo: cargo(o.cargo, `${at}.cargo`) };
+            return { name: typeof o.name === 'string' && o.name ? o.name : fail(`${at}.name`, 'must be a name'), kg: kg(o.kg, `${at}.kg`) };
           });
           return {
             ...patrols('treasure'),
@@ -739,7 +740,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
             const text = (k: string) => (typeof r[k] === 'string' && r[k] ? r[k] as string : fail(`questTypes.collect.resources.${id}.${k}`, 'must be a name'));
             const look = text('look') as ResourceLook;
             if (!RESOURCE_LOOKS.includes(look)) fail(`questTypes.collect.resources.${id}.look`, `must be one of ${RESOURCE_LOOKS.join(', ')}`);
-            resources[id] = { id, name: text('name'), item: text('item'), look, cargo: cargo(r.cargo, `questTypes.collect.resources.${id}.cargo`) };
+            resources[id] = { id, name: text('name'), item: text('item'), look, kg: kg(r.kg, `questTypes.collect.resources.${id}.kg`), value: Math.round(num(r.value, `questTypes.collect.resources.${id}.value`, 1)) };
           }
           if (!Object.keys(resources).length) fail('questTypes.collect.resources', 'needs at least one resource');
           return {
@@ -786,7 +787,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'hungryMorale' | 'campRelationship'>>(d.travel, 'travel', ['supplyPrice', 'hungryMorale', 'campRelationship']),
         cargo: (() => {
           const c = obj(t.cargo, 'travel.cargo');
-          const weight = (k: string) => cargo(c[k], `travel.cargo.${k}`);
+          const weight = (k: string) => kg(c[k], `travel.cargo.${k}`);
           return { perMember: num(c.perMember, 'travel.cargo.perMember', 1), supply: weight('supply'), prisoner: weight('prisoner'), other: weight('other') };
         })(),
         roadFood: tier(t.roadFood, 'travel.roadFood', FOOD_TIERS),

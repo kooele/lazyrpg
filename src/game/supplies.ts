@@ -4,7 +4,7 @@
 import { GUILD } from '../data/guild';
 import { CITY_NODE, regionNode } from '../data/region';
 import type { Character, GameState } from '../data/types';
-import { cargoCapacity, cargoUsed, packOf } from './cargo';
+import { cargoCapacity, cargoText, cargoUsed, packOf } from './cargo';
 import { asKnown, revealAll, traitMult, traitValueOf, traitsWith } from './traits';
 
 /** How many more supplies the party can carry. */
@@ -38,7 +38,7 @@ export function buySupplies(state: GameState, n: number): string | null {
   const block = marketBlock(state);
   if (block) return block;
   const room = suppliesRoom(state);
-  if (room <= 0) return `The party can't carry any more (${cargoUsed(state)}/${cargoCapacity(state)} cargo).`;
+  if (room <= 0) return `The party can't carry any more (${cargoText(state)}).`;
   const price = GUILD.travel.supplyPrice;
   const want = Math.min(n, room, Math.floor(state.gold / price));
   if (want <= 0) return `Not enough gold (${price} gold each).`;

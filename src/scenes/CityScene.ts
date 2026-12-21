@@ -16,7 +16,7 @@ import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button,
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
 import { clock, hourOf, makeCamp, setOut, travellers, tripSupplies } from '../game/travel';
-import { cargoCapacity, cargoUsed, packOf } from '../game/cargo';
+import { cargoText, packOf } from '../game/cargo';
 import { suppliesDialog } from '../ui/supplies';
 import { endDayFlow } from '../ui/endDay';
 
@@ -45,7 +45,7 @@ const PLACES: Place[] = [
   { name: 'Adventurer Guild', blurb: 'Quest board, sign adventurers to contracts, the party leaderboard.', at: [350, 628], scene: 'Guild' },
   { name: "Hunter's Guild", blurb: 'Bounty Hunts and Treasure Hunts: special quests, claimed for renown.', at: [268, 410], scene: 'HuntersGuild', label: 'right' },
   { name: 'Docks', blurb: 'Ships from across the sea.', at: [1360, 660] },
-  { name: 'Marketplace', blurb: 'Your stall: put materials, junk and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
+  { name: 'Marketplace', blurb: 'Your stall: put materials, valuables and spare gear up for sale; members on Marketplace duty sell it.', at: [1240, 235], scene: 'Marketplace' },
   { name: 'Slave Market', blurb: 'Buy slaves, or sell your own.', at: [1160, 613], scene: 'Market' },
   { name: 'Customs Office', blurb: 'Duties on everything that comes through the harbour.', at: [1335, 525] },
   { name: 'Smithy', blurb: 'Common weapons and armor on the spot; Fine and Masterwork made to order.', at: [690, 120], scene: 'Smithy' },
@@ -557,7 +557,7 @@ export class CityScene extends Phaser.Scene {
     const trip = tripSupplies(state, members);
     const have = packOf(state).supplies;
     const short = have < trip.needed;
-    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} packed · the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${trip.perNight})${short ? ' · some will go hungry' : ''}\nCargo: ${cargoUsed(state)}/${cargoCapacity(state)} · loot and prisoners need room too`, {
+    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} packed · the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${trip.perNight})${short ? ' · some will go hungry' : ''}\nCargo: ${cargoText(state)} · loot and prisoners need room too`, {
       fontSize: '12px', color: short ? COLORS.bad : COLORS.dim, wordWrap: { width: W - 200 },
     }));
     layer.add(button(this, X + W - 24 - 150, top + SH + 8, 150, 32, 'Buy Supplies', () => {

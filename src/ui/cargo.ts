@@ -3,14 +3,14 @@ import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import type { Item } from '../data/types';
 import { gainFor, incomeFor } from '../game/campaign';
-import { cargoCapacity, cargoOver, carriedLoot, currentLoad, itemCargo, keepLoad, loadCargo, suggestLoad, type Load } from '../game/cargo';
+import { cargoCapacity, cargoOver, carriedLoot, currentLoad, itemKg, keepLoad, loadCargo, suggestLoad, type Load } from '../game/cargo';
 import { prisonerWanted } from '../game/city';
 import { itemName, itemValue, stacks } from '../game/inventory';
 import { markDirty, requireState } from '../game/session';
 import { suppliesAhead } from '../game/travel';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, panel, text, toast, type ScrollItem } from './widgets';
 
-const KIND: Record<Item['kind'], string> = { weapon: 'Weapon', armor: 'Armor', material: 'Material', trophy: 'Trophy', crystal: 'Crystal', junk: 'Junk' };
+const KIND: Record<Item['kind'], string> = { weapon: 'Weapon', armor: 'Armor', material: 'Material', trophy: 'Trophy', crystal: 'Crystal', junk: 'Valuable' };
 
 /** One line of the dialog: a thing carried, how many there are and how many to keep. */
 interface Row {
@@ -38,14 +38,14 @@ export function cargoDialog(scene: Phaser.Scene, onClose: () => void): void {
   const supplies = currentLoad(state).supplies;
   if (supplies) {
     rows.push({
-      name: 'Supplies', about: `${C.supply} Cargo Each · ${GUILD.travel.supplyPrice} Gold Each`, max: supplies,
+      name: 'Supplies', about: `${C.supply} kg Each · ${GUILD.travel.supplyPrice} Gold Each`, max: supplies,
       kept: (l) => l.supplies, set: (l, n) => ({ ...l, supplies: n }),
     });
   }
   for (const p of state.prisoners) {
     const id = p.character.id;
     rows.push({
-      name: p.character.name, about: `${C.prisoner} Cargo · Prisoner · Lv ${p.character.level} · Wanted Level ${prisonerWanted(p)} · Bounty: ${incomeFor(state, p.price)} Gold`, max: 1,
+      name: p.character.name, about: `${C.prisoner} kg (food and water) · Prisoner · Lv ${p.character.level} · Wanted Level ${prisonerWanted(p)} · Bounty: ${incomeFor(state, p.price)} Gold`, max: 1,
       kept: (l) => (l.prisoners.includes(id) ? 1 : 0), set: (l, n) => ({ ...l, prisoners: [...l.prisoners.filter((x) => x !== id), ...(n ? [id] : [])] }),
     });
   }
@@ -54,7 +54,7 @@ export function cargoDialog(scene: Phaser.Scene, onClose: () => void): void {
     const value = itemValue(s.item);
     const worth = s.item.kind === 'crystal' ? `${gainFor(state, value)} XP` : `${incomeFor(state, value)} Gold`;
     rows.push({
-      name: itemName(s.item), about: `${itemCargo(s.item)} Cargo Each · ${KIND[s.item.kind]} · ${worth} Each`, max: s.count,
+      name: itemName(s.item), about: `${itemKg(s.item)} kg${s.count > 1 ? ' Each' : ''} · ${KIND[s.item.kind]} · ${worth}${s.count > 1 ? ' Each' : ''}`, max: s.count,
       kept: (l) => l.loot.filter((i) => s.ids.includes(i.id)).length,
       set: (l, n) => ({ ...l, loot: [...l.loot.filter((i) => !s.ids.includes(i.id)), ...items.slice(0, n)] }),
     });
@@ -96,7 +96,7 @@ export function cargoDialog(scene: Phaser.Scene, onClose: () => void): void {
     });
     const used = loadCargo(load);
     const fits = used <= capacity;
-    total.setText(`Cargo: ${used}/${capacity}`).setColor(fits ? COLORS.good : COLORS.bad);
+    total.setText(`Cargo: ${used}/${capacity} kg`).setColor(fits ? COLORS.good : COLORS.bad);
     done?.destroy();
     done = button(scene, X + 24 + (bw + 12) * 2, Y + H - 58, bw, 40, 'Done', finish, { fontSize: 15, enabled: fits, fill: COLORS.fillGo });
     layer.add(done);

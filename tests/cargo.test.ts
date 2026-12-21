@@ -1,23 +1,22 @@
-// Cargo: supplies, loot, gear and prisoners share what the party can carry on the road, loot and gear by weight.
+// Cargo: supplies, loot, gear and prisoners share the kg the party can carry on the road.
 import { describe, expect, it } from 'vitest';
 import { ARMORS, ARMOR_TYPES, WEAPONS, WEAPON_TYPES } from '../src/data/content';
 import { ENEMIES } from '../src/data/enemies';
 import { GUILD } from '../src/data/guild';
 import { CITY_NODE, DUSK } from '../src/data/region';
-import { isCargo, type GameState, type Item, type LootItem } from '../src/data/types';
+import { isKg, type GameState, type Item } from '../src/data/types';
 import { makeEnemy } from '../src/game/battle';
-import { cargoCapacity, cargoOver, cargoUsed, carriedLoot, currentLoad, itemCargo, keepLoad, loadCargo, packOf, suggestLoad } from '../src/game/cargo';
+import { cargoCapacity, cargoOver, cargoUsed, carriedLoot, currentLoad, itemKg, keepLoad, loadCargo, packOf, suggestLoad } from '../src/game/cargo';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/game/city';
 import { giftWorn } from '../src/game/gifts';
 import { equipItem, isAway, itemName, itemsFor, itemValue, makeItem, makeLoot, returnGear, unequip, useCrystals } from '../src/game/inventory';
-import { lootValue } from '../src/game/loot';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 import { buySupplies } from '../src/game/supplies';
 import { setOut, suppliesAhead, travelBlock, travelToward, waitFor } from '../src/game/travel';
 
-/** The main character alone at Millbrook, on a quest there: 8 cargo. */
+/** The main character alone at Millbrook, on a quest there: 10 kg of cargo. */
 function onRoad(): GameState {
   const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
   s.gold = 1000;
@@ -27,51 +26,51 @@ function onRoad(): GameState {
   s.travel = { at: 'millbrook', members: s.travel!.members };
   return s;
 }
-/** 0.1 cargo. */
+/** 0.1 kg. */
 const trophy = (value: number) => makeLoot('trophy', 'Goblin Ear', value, 'goblin');
-/** 1 cargo. */
+/** 2 kg. */
 const pelt = (value: number) => makeLoot('material', 'Wolf Pelt', value, 'grey_wolf');
-/** 1.5 cargo, 500 gold. */
+/** 2 kg, 500 gold. */
 const SPEAR = () => makeItem('weapon', { type: 'spear', quality: 'fine' });
 const prisoner = (seed: number, price: number) => ({ character: randomAdventurer(3, makeRng(seed)), price, wanted: 3 });
 
 describe('cargo', () => {
-  it('is 8 a member; a supply takes 1, a prisoner 2, loot and gear by their weight', () => {
+  it('is 10 kg a member; a supply takes 1, a prisoner 2, loot and gear their weight', () => {
     const s = onRoad();
-    expect(cargoCapacity(s)).toBe(8);
+    expect(cargoCapacity(s)).toBe(10);
     s.pack = { supplies: 2, loot: [trophy(5), pelt(9)] };
     s.prisoners = [prisoner(1, 30)];
-    expect(cargoUsed(s)).toBe(5.1);
+    expect(cargoUsed(s)).toBe(6.1);
     // What's in the stash at home takes none, nor does the gear being worn.
     s.inventory.push(makeLoot('crystal', 'Bone Crystal', 9, 'skeleton'), SPEAR());
-    expect(cargoUsed(s)).toBe(5.1);
+    expect(cargoUsed(s)).toBe(6.1);
     s.pack.loot!.push(makeLoot('crystal', 'Bone Crystal', 9, 'skeleton'), SPEAR());
-    expect(cargoUsed(s)).toBe(6.8);
+    expect(cargoUsed(s)).toBe(8.3);
     s.pack.loot!.splice(2);
     // Loot leaves less room for supplies (whole ones only), and more members carry more.
     s.travel!.at = CITY_NODE;
     buySupplies(s, 99);
-    expect(packOf(s).supplies).toBe(4);
+    expect(packOf(s).supplies).toBe(5);
     const c = randomAdventurer(3, makeRng(5));
     c.traits = [];
     s.party.push(c);
     s.travel!.members.push(c.id);
-    expect(cargoCapacity(s)).toBe(16);
+    expect(cargoCapacity(s)).toBe(20);
   });
 
-  it('a battle\'s trophies, junk and prisoners are carried; too many must be cut down before the party travels on', () => {
+  it('a battle\'s loot and prisoners are carried; too many must be cut down before the party travels on', () => {
     const s = onRoad();
     s.pack = { supplies: 4 };
     const orcs = [1, 2, 3, 4].map((i) => makeEnemy('orc', 6, makeRng(i)));
     const bandits = [5, 6].map((i) => makeEnemy('bandit', 3, makeRng(i)));
     const lines = resolveQuest(s, 'victory', makeRng(1), [{ id: s.mainId, lowestHp: 1, fell: false }], bandits, { killed: orcs, total: 6 }, 4);
-    // Four orcs' tusks and arm rings, and two bandits' masks.
+    // Four orcs' tusks and arm rings, and two bandits' lockpicks.
     expect(carriedLoot(s).filter((i) => i.kind === 'trophy')).toHaveLength(4);
     expect(carriedLoot(s).filter((i) => i.kind === 'junk')).toHaveLength(6);
     expect(s.inventory.some((i) => i.kind === 'trophy' || i.kind === 'junk')).toBe(false);
-    expect(cargoUsed(s)).toBe(9.8); // 4 supplies, 4 x (0.1 + 0.3), 2 x 0.1, 2 prisoners
-    expect(cargoOver(s)).toBe(1.8);
-    expect(lines.join(' ')).toMatch(/more than the party can carry \(9\.8\/8 cargo\)/);
+    expect(cargoUsed(s)).toBe(10.8); // 4 supplies, 4 x (0.2 + 0.4), 2 x 0.2, 2 prisoners
+    expect(cargoOver(s)).toBe(0.8);
+    expect(lines.join(' ')).toMatch(/more than the party can carry \(10\.8\/10 kg\)/);
     // It can't travel or wait until something is left behind.
     const hour = s.hour;
     expect(travelBlock(s)).toMatch(/more with it than it can carry/);
@@ -81,9 +80,9 @@ describe('cargo', () => {
     expect(keepLoad(s, currentLoad(s))).toMatch(/more than the party can carry/);
     const [freed, kept] = s.prisoners.map((p) => p.character);
     expect(keepLoad(s, { supplies: 2, loot: carriedLoot(s).filter((i) => i.kind === 'trophy'), prisoners: [kept.id] })).toBeNull();
-    expect(cargoUsed(s)).toBe(4.4);
+    expect(cargoUsed(s)).toBe(4.8);
     expect(s.prisoners.map((p) => p.character.id)).toEqual([kept.id]);
-    expect(s.questReport!.lines.at(-1)).toBe(`Left behind on the road: 2 supplies, Iron Arm Ring ×4, Bandit Mask ×2, ${freed.name} (set free).`);
+    expect(s.questReport!.lines.at(-1)).toBe(`Left behind on the road: 2 supplies, Iron Arm Ring ×4, Lockpicks ×2, ${freed.name} (set free).`);
     // Home: the trophies reach the stash (to turn in at the gate), and the supplies stay packed.
     s.hour = 6;
     expect(travelBlock(s)).toBeNull();
@@ -96,17 +95,17 @@ describe('cargo', () => {
     expect(s.pack).toEqual({ supplies: 2 });
   });
 
-  it('suggests the supplies the road needs, then the most gold for the cargo, then spare supplies', () => {
+  it('suggests the supplies the road needs, then the most gold for the weight, then spare supplies', () => {
     const s = onRoad();
     const loot = [pelt(5), pelt(40), pelt(20)];
     s.pack = { supplies: 5, loot };
     s.prisoners = [prisoner(1, 60), prisoner(2, 4)];
     const values = (l: Item[]) => l.map(itemValue);
-    const a = suggestLoad(s, 2);
+    const a = suggestLoad(s, 1);
     expect(values(a.loot)).toEqual([40, 20, 5]);
     expect(a.prisoners).toEqual([s.prisoners[0].character.id]);
-    expect(a.supplies).toBe(3);
-    expect(loadCargo(a)).toBe(8);
+    expect(a.supplies).toBe(2);
+    expect(loadCargo(a)).toBe(10);
     // With more to eat on the way, the cheapest loot goes first.
     const b = suggestLoad(s, 5);
     expect(b.supplies).toBe(5);
@@ -114,46 +113,39 @@ describe('cargo', () => {
     expect(b.prisoners).toHaveLength(1);
   });
 
-  it('what is worth the most for its weight is kept first: a bear\'s claw before its pelt', () => {
+  it('what is worth the most for its weight is kept first: a bear\'s claws before its pelt', () => {
     const s = onRoad();
-    s.pack = { supplies: 6, loot: [makeLoot('material', 'Bear Pelt', 49, 'brown_bear'), pelt(17), makeLoot('junk', 'Bear Claw', 24, 'brown_bear'), SPEAR()] };
-    expect(suggestLoad(s, 6).loot.map(itemName)).toEqual(['Fine Spear', 'Bear Claw']);
+    s.pack = { supplies: 7, loot: [makeLoot('material', 'Bear Pelt', 42, 'brown_bear'), pelt(20), makeLoot('material', 'Bear Claws', 10, 'brown_bear'), SPEAR()] };
+    expect(suggestLoad(s, 7).loot.map(itemName)).toEqual(['Fine Spear', 'Bear Claws']);
     const b = suggestLoad(s, 5);
-    expect(b.loot.map(itemName)).toEqual(['Fine Spear', 'Bear Claw', 'Wolf Pelt']);
-    expect(loadCargo(b)).toBe(7.6);
+    expect(b.loot.map(itemName)).toEqual(['Fine Spear', 'Bear Claws', 'Wolf Pelt']);
+    expect(loadCargo(b)).toBe(9.4);
     expect(keepLoad(s, b)).toBeNull();
   });
 
-  it('everything the party can carry has a weight in tenths, and every enemy drop is worth at least a supply for it', () => {
-    const price = GUILD.travel.supplyPrice / GUILD.travel.cargo.supply;
-    for (const e of Object.values(ENEMIES)) {
-      for (const [kind, d] of Object.entries(e.drops) as [LootItem['kind'], { name: string; cargo: number }][]) {
-        const value = lootValue(kind, e.id);
-        expect(isCargo(d.cargo), d.name).toBe(true);
-        expect(itemCargo(makeLoot(kind, d.name, value, e.id)), d.name).toBe(d.cargo);
-        expect(value / d.cargo, d.name).toBeGreaterThanOrEqual(price);
-      }
-    }
-    for (const type of WEAPON_TYPES) expect(itemCargo(makeItem('weapon', { type, quality: 'fine' })), type).toBe(WEAPONS[type].cargo);
-    for (const type of ARMOR_TYPES) expect(itemCargo(makeItem('armor', { type, quality: 'crude' })), type).toBe(ARMORS[type].cargo);
-    expect([ARMORS.leather.cargo, ARMORS.mail.cargo, ARMORS.plate.cargo]).toEqual([4, 8, 15]);
+  it('everything the party can carry has a weight in kg, in tenths', () => {
+    for (const e of Object.values(ENEMIES)) for (const d of e.drops) expect(itemKg(makeLoot(d.kind, d.name, d.value, e.id)), d.name).toBe(d.kg);
+    for (const type of WEAPON_TYPES) expect(itemKg(makeItem('weapon', { type, quality: 'fine' })), type).toBe(WEAPONS[type].kg);
+    for (const type of ARMOR_TYPES) expect(itemKg(makeItem('armor', { type, quality: 'crude' })), type).toBe(ARMORS[type].kg);
+    expect([ARMORS.leather.kg, ARMORS.mail.kg, ARMORS.plate.kg, WEAPONS.spear.kg]).toEqual([5, 12, 20, 2]);
     const { treasure, collect } = GUILD.questTypes;
-    for (const v of treasure.valuables) expect(itemCargo(makeLoot('material', v.name, 50, 'treasure')), v.name).toBe(v.cargo);
-    for (const r of Object.values(collect.resources)) expect(itemCargo(makeLoot('material', r.item, 20, `resource:${r.id}`)), r.id).toBe(r.cargo);
-    // By where it came from, so loot saved under an older name keeps its weight; what's no longer in the game takes 1.
-    expect(itemCargo(makeLoot('material', 'Bear Hide', 49, 'brown_bear'))).toBe(7);
-    expect(itemCargo(makeLoot('material', 'Unicorn Horn', 49, 'unicorn'))).toBe(1);
-    expect(itemCargo(makeLoot('trophy', 'Wolf Head', 49, 'grey_wolf'))).toBe(1);
+    for (const v of treasure.valuables) expect(itemKg(makeLoot('junk', v.name, 50, 'treasure')), v.name).toBe(v.kg);
+    for (const r of Object.values(collect.resources)) expect(itemKg(makeLoot('material', r.item, 20, `resource:${r.id}`)), r.id).toBe(r.kg);
+    expect([0.1, 2, 12.7].every(isKg)).toBe(true);
+    expect([0, 0.25, -1, '2', undefined].some(isKg)).toBe(false);
+    // Loot no longer in the game (from an older save) weighs 1 kg.
+    expect(itemKg(makeLoot('junk', 'Rusted Helmet', 4, 'skeleton'))).toBe(1);
+    expect(itemKg(makeLoot('material', 'Unicorn Horn', 49, 'unicorn'))).toBe(1);
   });
 
-  it('fractions add up exactly: 80 goblin ears fill a member\'s 8 cargo, one more is too much', () => {
+  it('fractions add up exactly: 100 goblin ears are a member\'s 10 kg, one more is too much', () => {
     const s = onRoad();
-    s.pack = { supplies: 0, loot: Array.from({ length: 80 }, () => trophy(9)) };
-    expect([cargoUsed(s), cargoOver(s)]).toEqual([8, 0]);
+    s.pack = { supplies: 0, loot: Array.from({ length: 100 }, () => trophy(9)) };
+    expect([cargoUsed(s), cargoOver(s)]).toEqual([10, 0]);
     s.pack.loot!.push(trophy(9));
-    expect([cargoUsed(s), cargoOver(s)]).toEqual([8.1, 0.1]);
+    expect([cargoUsed(s), cargoOver(s)]).toEqual([10.1, 0.1]);
     const kept = suggestLoad(s, 0);
-    expect(kept.loot).toHaveLength(80);
+    expect(kept.loot).toHaveLength(100);
     expect(keepLoad(s, kept)).toBeNull();
     expect(cargoOver(s)).toBe(0);
   });
@@ -207,9 +199,9 @@ describe('cargo', () => {
     // A swap on the road leaves the old piece in the cargo; taking one off adds to it.
     expect(equipItem(s, main.id, spear.id)).toBeNull();
     expect(carriedLoot(s).map(itemName)).toEqual(['Bone Crystal', 'Crude Sword and Shield']);
-    expect(cargoUsed(s)).toBe(6.2);
+    expect(cargoUsed(s)).toBe(7.7);
     expect(unequip(s, main.id, 'armor')).toBeNull();
-    expect(cargoUsed(s)).toBe(10.2);
+    expect(cargoUsed(s)).toBe(12.7);
     expect(useCrystals(s, main.id, [bone.id])).toMatchObject({ xp: 30 });
     expect(carriedLoot(s).map(itemName)).toEqual(['Crude Sword and Shield', 'Crude Leather']);
     expect(packOf(s).supplies).toBe(3);
@@ -236,11 +228,11 @@ describe('cargo', () => {
   it('is kept in the save, over the limit or not', () => {
     const s = onRoad();
     s.pack = { supplies: 6, loot: [trophy(5), makeLoot('crystal', 'Bone Crystal', 6, 'skeleton'), SPEAR(), SPEAR()] };
-    expect(cargoOver(s)).toBe(1.3);
+    expect(cargoOver(s)).toBe(0.3);
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
     expect(r.state.pack).toEqual(s.pack);
-    expect(cargoOver(r.state)).toBe(1.3);
-    expect(GUILD.travel.cargo).toEqual({ perMember: 8, supply: 1, prisoner: 2, other: 1 });
+    expect(cargoOver(r.state)).toBe(0.3);
+    expect(GUILD.travel.cargo).toEqual({ perMember: 10, supply: 1, prisoner: 2, other: 1 });
   });
 });

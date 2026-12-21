@@ -76,8 +76,8 @@ export interface WeaponDef extends GearStats {
   skills: string[];
   /** The weapon's range in tiles (the Basic Attack's, and skills with a `weaponRange`). */
   range: number;
-  /** The cargo it takes on the road when nobody has it equipped (see isCargo). */
-  cargo: number;
+  /** Its weight in kg: what it takes of the cargo on the road when nobody has it equipped (see isKg). */
+  kg: number;
   /** Unarmed: not an item (what a unit without a weapon fights with). */
   builtIn: boolean;
 }
@@ -88,8 +88,8 @@ export interface ArmorDef extends GearStats {
   description: string;
   /** Outfit drawn on figures (src/art/unitArt.js). */
   outfit: string;
-  /** The cargo it takes on the road when nobody has it equipped (see isCargo). */
-  cargo: number;
+  /** Its weight in kg: what it takes of the cargo on the road when nobody has it equipped (see isKg). */
+  kg: number;
   /** No Armor: not an item. */
   builtIn: boolean;
 }
@@ -106,19 +106,28 @@ export interface Gear {
 export const GEAR_KINDS = ['weapon', 'armor'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 /**
- * Kinds of item in the party's stash: equipment, materials (sold at the marketplace), trophies (turned in at the city
- * gate), crystals (used on a member for XP) and junk (sold at the marketplace, for less).
+ * Kinds of loot: materials (parts of a creature, gathered resources: sold at the marketplace), trophies (turned in at the
+ * city gate), crystals (used on a member for XP) and valuables (belongings and treasure: sold at the marketplace; their id
+ * is still `junk`, what they were called, for older saves: see CLAUDE.md).
  */
-export const ITEM_KINDS = [...GEAR_KINDS, 'material', 'trophy', 'crystal', 'junk'] as const;
+export const LOOT_KINDS = ['material', 'trophy', 'crystal', 'junk'] as const;
+/** Kinds of item in the party's stash: equipment and loot. */
+export const ITEM_KINDS = [...GEAR_KINDS, ...LOOT_KINDS] as const;
 
-/** An item something leaves behind, and the cargo one takes on the road. */
+/** An item enemies of a type leave behind (enemies.json drops). */
 export interface DropDef {
   name: string;
-  cargo: number;
+  kind: LootItem['kind'];
+  /** How many each one leaves. */
+  count: number;
+  /** The weight of one, in kg (see isKg). */
+  kg: number;
+  /** The gold one is worth (a crystal: the XP it gives). */
+  value: number;
 }
 
-/** A cargo weight: in tenths, at least 0.1. A longsword (about 1.4 kg) weighs 1. */
-export const isCargo = (v: unknown): v is number => typeof v === 'number' && v >= 0.1 && Math.abs(v * 10 - Math.round(v * 10)) < 1e-9;
+/** A weight in kg: in tenths, at least 0.1. */
+export const isKg = (v: unknown): v is number => typeof v === 'number' && v >= 0.1 && Math.abs(v * 10 - Math.round(v * 10)) < 1e-9;
 
 /** A piece of equipment in the party's stash. */
 export interface GearItem {
@@ -130,16 +139,16 @@ export interface GearItem {
 
 /**
  * Loot that isn't equipment: a material (a pelt, spider silk, a Collect Resources quest's extra herbs...) to sell, a
- * trophy (an ear, a tusk...) to turn in at the city gate, a crystal to use on a member for XP, or junk (a fang, a rusted
- * helmet...) to sell. Name and value are fixed when it drops.
+ * trophy (an ear, a tusk...) to turn in at the city gate, a crystal to use on a member for XP, or a valuable (a ring, a
+ * stolen purse, a chest's goblet...) to sell. Name and value are fixed when it drops.
  */
 export interface LootItem {
   id: string;
-  kind: Exclude<(typeof ITEM_KINDS)[number], GearKind>;
+  kind: (typeof LOOT_KINDS)[number];
   name: string;
   /** Gold it's worth (a crystal: the XP it gives). */
   value: number;
-  /** Where it came from: the enemy type. */
+  /** Where it came from: the enemy type, `resource:<id>` or `treasure` (a chest). */
   source: string;
 }
 
@@ -699,10 +708,10 @@ export interface EnemyDef {
   /** Unit tags ("evil"): see enemies.json "unitTags". Skills can do more against some (Smite vs Evil). */
   tags: string[];
   /**
-   * What it drops, by its AI type: wildlife (beast) a material, tribal a trophy, evil a crystal, humans neither (they
-   * pay as prisoners); and its junk item.
+   * What each one leaves behind: the parts and belongings of it that are worth something (humans' gear is never
+   * looted: they pay as prisoners).
    */
-  drops: { material?: DropDef; trophy?: DropDef; crystal?: DropDef; junk: DropDef };
+  drops: DropDef[];
   /** Its abilities as designed: built ones name a skill; the rest are skills to make or mechanics the engine needs. */
   abilities: EnemyAbility[];
 }

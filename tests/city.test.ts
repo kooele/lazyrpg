@@ -23,7 +23,7 @@ import { DEMO_LEVELS, autoMultiplier, demoMix, newDemo, partyChanged, resolveDem
 import { ENCOUNTER, ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { questSkulls, skullsAtLevel } from '../src/game/power';
-import { bounty, lootValue } from '../src/game/loot';
+import { bounty } from '../src/game/loot';
 import { CITY_NODE, hoursFromCity } from '../src/data/region';
 import { PLACES, dangerRating, isEliteMix, pickEncounter, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, usualQuest } from '../src/game/board';
 import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
@@ -408,7 +408,7 @@ describe('ranks and the leaderboard', () => {
     const { q, lines, extras } = run(1, 'left', 7);
     expect(s.questReport).toMatchObject({ success: true, share: 1 });
     expect(extras).toHaveLength(2);
-    const each = lootValue('material', q.foes![0]);
+    const each = resourceOf(q).value;
     for (const i of extras) expect(itemValue(i)).toBe(each);
     expect(lines.join('\n')).toContain(`Extras kept: ${resourceOf(q).item} ×2, materials worth ${2 * each} gold`);
     expect(run(0.8, 'left', 8).extras).toHaveLength(0);
@@ -1314,7 +1314,6 @@ describe('contracts', () => {
       expect(o.wanted).toBeLessThanOrEqual(5);
       expect(o.price).toBe(bounty('bandit', o.wanted!));
     }
-    expect(bounty('bandit', 1)).toBe(lootValue('trophy', 'bandit'));
     const gold = s.gold;
     const p = s.prisoners.find((o) => o.wanted! < 3) ?? s.prisoners[0];
     expect(p.wanted).toBeLessThan(3);

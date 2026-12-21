@@ -28,10 +28,10 @@ const work = (s: GameState, days: number) => {
 };
 
 describe('the Workshop', () => {
-  it('builds a carriage for 1000 gold: +50% Travel Speed and +40 Cargo Capacity', () => {
+  it('builds a carriage for 1000 gold: +50% Travel Speed and +40 kg Cargo Capacity', () => {
     const s = start();
     const foot = cargoCapacity(s);
-    expect(foot).toBe(8);
+    expect(foot).toBe(10);
     expect(travelSpeed(s)).toBe(1);
     expect(orderWork(s, 'speed')).toMatch(/no carriage/);
     expect(orderWork(s, 'carriage')).toBeNull();
@@ -39,21 +39,21 @@ describe('the Workshop', () => {
     expect(orderWork(s, 'carriage')).toMatch(/already working/);
     expect(advanceDays(s, 9, makeRng(2)).join(' ')).not.toMatch(/Workshop/);
     expect(s.carriage).toBeUndefined();
-    expect(advanceDays(s, 1, makeRng(3)).join(' ')).toContain('The Workshop finished your carriage: +50% Travel Speed and +40 Cargo Capacity');
+    expect(advanceDays(s, 1, makeRng(3)).join(' ')).toContain('The Workshop finished your carriage: +50% Travel Speed and +40 kg Cargo Capacity');
     expect(s.workshopOrders).toEqual([]);
     expect(travelSpeed(s)).toBe(1.5);
     expect(cargoCapacity(s)).toBe(foot + 40);
     expect(orderWork(s, 'carriage')).toMatch(/already has/);
   });
 
-  it('betters speed to +100% and +150%, and cargo to +80 and +120, for 500 and 1500', () => {
+  it('betters speed to +100% and +150%, and cargo to +80 and +120 kg, for 500 and 1500', () => {
     const s = start();
     s.carriage = { speed: 0, cargo: 0 };
     expect(orderWork(s, 'speed')).toBeNull();
     expect(orderWork(s, 'cargo')).toBeNull();
     expect(s.gold).toBe(9000);
     // Both are worked on at once.
-    expect(work(s, 5)).toEqual(['The Workshop finished the work on your carriage: +100% Travel Speed.', 'The Workshop finished the work on your carriage: +80 Cargo Capacity.']);
+    expect(work(s, 5)).toEqual(['The Workshop finished the work on your carriage: +100% Travel Speed.', 'The Workshop finished the work on your carriage: +80 kg Cargo Capacity.']);
     expect(carriageBonus(s.carriage)).toEqual({ speed: 100, cargo: 80 });
     expect(jobName(s, 'speed')).toBe('+150% Travel Speed');
     orderWork(s, 'speed');

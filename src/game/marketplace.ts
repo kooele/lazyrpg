@@ -6,7 +6,7 @@ import { isGearItem, type Character, type GameState, type Item } from '../data/t
 import { itemName, itemValue } from './inventory';
 import { revealAll, traitMult, traitsWith, traitValueOf } from './traits';
 
-/** Can this item go up for sale? Gear, materials and junk sell; trophies go to the city gate and crystals are used. */
+/** Can this item go up for sale? Gear, materials and valuables sell; trophies go to the city gate and crystals are used. */
 export const canSell = (item: Item) => item.kind !== 'trophy' && item.kind !== 'crystal';
 
 /** Put the sale list in order of value: the most valuable items first (ties by name, so identical items stay together). */
@@ -26,7 +26,7 @@ export function listItems(state: GameState, ids: string[]): string | null {
   return null;
 }
 
-/** Groups of stash items the Marketplace can list in one go: all materials, all junk, all Crude gear, or everything that can be sold. */
+/** Groups of stash items the Marketplace can list in one go: all materials, all valuables, all Crude gear, or everything that can be sold. */
 export type ListAllGroup = 'material' | 'junk' | 'crude' | 'all';
 export function listAllIds(state: GameState, group: ListAllGroup): string[] {
   return state.inventory

@@ -337,9 +337,9 @@ describe('Treasure Hunts', () => {
     const o = OBJECTIVES.treasure;
     expect(treasureNeeded()).toBe(Math.round(T.chests * GUILD.questTypes.fullAt.treasure));
     const full = o.haul!(q, 1, 'victory', makeRng(1));
-    expect(full.filter((i) => i.kind === 'material')).toHaveLength(T.chests);
+    expect(full.filter((i) => i.kind === 'junk')).toHaveLength(T.chests);
     expect(full.every((i) => isGearItem(i) || i.value === chestValue(q))).toBe(true);
-    const prize = full.filter((i) => i.kind !== 'material');
+    const prize = full.filter(isGearItem);
     expect(prize).toHaveLength(1);
     expect(isGearItem(prize[0]) && prize[0].quality).toBe(T.prize.B);
     const part = o.haul!(q, 2 / T.chests, 'left', makeRng(1));
@@ -351,9 +351,9 @@ describe('Treasure Hunts', () => {
     const s = start();
     s.quest = { ...makeSpecialQuest('D', 1, makeRng(5), 'treasure'), days: 1 };
     const lines = resolveQuest(s, 'victory', makeRng(2), [], [], { killed: [], total: 2 }, 4, 1);
-    expect(lines.join(' ')).toMatch(/Found: .*materials worth/);
+    expect(lines.join(' ')).toMatch(/Found: .*valuables worth/);
     expect(lines.join(' ')).toMatch(/The prize: /);
-    expect(s.inventory.filter((i) => i.kind !== 'material')).toHaveLength(1);
+    expect(s.inventory.filter(isGearItem)).toHaveLength(1);
   });
 });
 

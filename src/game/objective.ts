@@ -8,8 +8,6 @@ import { boostUnit, bundleTiles, deploymentTiles, groupTiles, wanderTiles, type 
 import { allSkills, type Rng } from './character';
 import { gear } from './gear';
 import { makeItem, makeLoot } from './inventory';
-import { ENEMIES } from '../data/enemies';
-import { lootValue } from './loot';
 import { OPPOSITE, SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
 import { wantsToFlee } from './ai';
 
@@ -167,21 +165,9 @@ const COLLECT: Objective = {
     const extra = Math.round(completion * C.onMap) - collectNeeded();
     if (extra <= 0) return [];
     const r = resourceOf(q);
-    // Worth what a wild animal's material is at the quest's level (the main foe's type, valued as wildlife).
-    const value = collectExtraValue(q);
-    return Array.from({ length: extra }, () => makeLoot('material', r.item, value, `resource:${r.id}`));
+    return Array.from({ length: extra }, () => makeLoot('material', r.item, r.value, `resource:${r.id}`));
   },
 };
-
-/**
- * What an extra item from a Collect Resources quest is worth: a wild animal's material (enemies.json loot.value),
- * valued by the quest's main foe (a quest without one: the beast whose level is nearest its stage).
- */
-export function collectExtraValue(q: Pick<Quest, 'foes' | 'stage'>): number {
-  const beasts = Object.keys(ENEMIES).filter((t) => ENEMIES[t].ai === 'beast');
-  const type = q.foes?.find((t) => ENEMIES[t]) ?? beasts.reduce((a, b) => (Math.abs(ENEMIES[b].level - q.stage) < Math.abs(ENEMIES[a].level - q.stage) ? b : a));
-  return lootValue('material', type);
-}
 
 /** The resource a Collect Resources quest asks for (the first one listed for a quest that has none). */
 export function resourceOf(q?: Pick<Quest, 'resource'>): ResourceDef {
@@ -492,13 +478,13 @@ const TREASURE: Objective = {
   pickups() {
     return { look: 'chest', item: 'Treasure Chest', items: 'Treasure Chests', verb: 'opens', needed: treasureNeeded };
   },
-  // Every chest opened holds a valuable (a material to sell); the full reward brings the prize too. Nothing if the
+  // Every chest opened holds a valuable to sell; the full reward brings the prize too. Nothing if the
   // whole party fell.
   haul(q, completion, outcome, rng = Math.random) {
     if (outcome === 'defeat') return [];
     const T = GUILD.questTypes.treasure;
     const opened = Math.round(completion * T.chests);
-    const out: Item[] = Array.from({ length: opened }, () => makeLoot('material', T.valuables[Math.floor(rng() * T.valuables.length)].name, chestValue(q), 'treasure'));
+    const out: Item[] = Array.from({ length: opened }, () => makeLoot('junk', T.valuables[Math.floor(rng() * T.valuables.length)].name, chestValue(q), 'treasure'));
     if (completion >= this.fullAt - 1e-9) {
       const quality = T.prize[q.rank];
       const weapon = rng() < 0.5;

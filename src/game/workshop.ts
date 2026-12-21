@@ -6,7 +6,7 @@ import { newId } from './character';
 
 const W = GUILD.workshop;
 
-/** What a carriage gives: the % faster the party travels, and the cargo capacity it adds (nothing without one). */
+/** What a carriage gives: the % faster the party travels, and the kg of cargo capacity it adds (nothing without one). */
 export function carriageBonus(c: Carriage | undefined): { speed: number; cargo: number } {
   if (!c) return { speed: 0, cargo: 0 };
   const of = (part: 'speed' | 'cargo') => (c[part] > 0 ? W[part][Math.min(c[part], W[part].length) - 1].bonus : W.carriage[part]);
@@ -23,7 +23,7 @@ export function nextJob(state: GameState, part: WorkshopPart): WorkshopJob | Car
 }
 
 /** "+100% Travel Speed": what a part gives at a bonus. */
-export const bonusText = (part: 'speed' | 'cargo', bonus: number) => (part === 'speed' ? `+${bonus}% Travel Speed` : `+${bonus} Cargo Capacity`);
+export const bonusText = (part: 'speed' | 'cargo', bonus: number) => (part === 'speed' ? `+${bonus}% Travel Speed` : `+${bonus} kg Cargo Capacity`);
 
 /** What the next work on a part is called ("Carriage", "+100% Travel Speed"). */
 export function jobName(state: GameState, part: WorkshopPart): string {

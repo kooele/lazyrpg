@@ -10,7 +10,7 @@ import {
 } from '../game/travel';
 import { endDayFlow } from '../ui/endDay';
 import { innCost } from '../game/city';
-import { cargoCapacity, cargoOver, cargoUsed, packOf } from '../game/cargo';
+import { cargoOver, cargoText, packOf } from '../game/cargo';
 import { isSettlement, nightlySupplies } from '../game/supplies';
 import { cargoDialog } from '../ui/cargo';
 import { suppliesDialog } from '../ui/supplies';
@@ -233,8 +233,8 @@ export class RegionScene extends Phaser.Scene {
     panel(this, RX, y, RW, partyH);
     text(this, RX + 12, y + 4, 'On the Road', { fontSize: '12px', color: COLORS.dim });
     const pack = packOf(state).supplies;
-    text(this, RX + RW - 114, y + 4, `Supplies: ${pack}`, { fontSize: '11px', color: pack < nightlySupplies(members) ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
-    button(this, RX + RW - 108, y + 2, 102, 18, `Cargo: ${cargoUsed(state)}/${cargoCapacity(state)}`, () => this.leave(() => {
+    text(this, RX + RW - 132, y + 4, `Supplies: ${pack}`, { fontSize: '11px', color: pack < nightlySupplies(members) ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
+    button(this, RX + RW - 126, y + 2, 120, 18, `Cargo: ${cargoText(state)}`, () => this.leave(() => {
       this.render();
       cargoDialog(this, () => this.render());
     }), { fontSize: 11 });

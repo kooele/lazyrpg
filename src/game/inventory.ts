@@ -18,7 +18,7 @@ export function makeItem(kind: GearKind, g: Gear): GearItem {
   return { id: newId('i'), kind, type: g.type, quality: g.quality };
 }
 
-/** A new loot item: a material, trophy, crystal or junk. */
+/** A new loot item: a material, trophy, crystal or valuable. */
 export function makeLoot(kind: LootItem['kind'], name: string, value: number, source: string): LootItem {
   return { id: newId('i'), kind, name, value: Math.max(0, Math.round(value)), source };
 }
@@ -61,7 +61,7 @@ function useItems(state: GameState, c: Character, used: Item[]): void {
 const QUALITY_ORDER = Object.keys(QUALITIES);
 const TYPE_ORDER = { weapon: Object.keys(WEAPONS), armor: Object.keys(ARMORS) };
 
-/** Items in display order: weapons, armor (in equipment.json order, best quality first), then materials, trophies, crystals and junk (most valuable first). */
+/** Items in display order: weapons, armor (in equipment.json order, best quality first), then materials, trophies, crystals and valuables (most valuable first). */
 export function sortItems(items: Item[]): Item[] {
   return [...items].sort((a, b) => {
     const byKind = ITEM_KINDS.indexOf(a.kind) - ITEM_KINDS.indexOf(b.kind);

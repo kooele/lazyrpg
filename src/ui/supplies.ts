@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import type { Character } from '../data/types';
 import { markDirty, requireState } from '../game/session';
-import { cargoCapacity, cargoUsed, packOf } from '../game/cargo';
+import { cargoText, packOf } from '../game/cargo';
 import { buySupplies, suppliesRoom } from '../game/supplies';
 import { suppliesAhead, tripSupplies } from '../game/travel';
 import { COLORS, HEIGHT, WIDTH, button, panel, text, toast } from './widgets';
@@ -29,7 +29,7 @@ export function suppliesDialog(scene: Phaser.Scene, title: string, members: Char
     const have = packOf(state).supplies;
     info.setText([
       `Supplies: ${T.supplyPrice} gold each. One feeds a member for a night camped on the road.`,
-      `You carry ${have} suppl${have === 1 ? 'y' : 'ies'} (cargo ${cargoUsed(state)}/${cargoCapacity(state)}). Gold: ${state.gold}.`,
+      `You carry ${have} suppl${have === 1 ? 'y' : 'ies'} (cargo ${cargoText(state)}). Gold: ${state.gold}.`,
       members.length && (state.quest || state.travel) ? `${state.travel ? 'The road ahead' : 'The quest\'s trip'}: about ${trip.nights} night${trip.nights === 1 ? '' : 's'} on the road at ${trip.perNight} a night: ${trip.needed} supplies.` : '',
     ].filter(Boolean).join('\n'));
   };

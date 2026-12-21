@@ -20,7 +20,7 @@ function slave(s: GameState): Character {
   s.party.push(c);
   return c;
 }
-const junk = (s: GameState, name: string, value: number) => {
+const material = (s: GameState, name: string, value: number) => {
   const i = makeLoot('material', name, value, 'test');
   s.inventory.push(i);
   return i;
@@ -37,26 +37,26 @@ describe('the Marketplace', () => {
     expect(activityOf(s, main)).toBe('marketplace');
   });
 
-  it('List Materials / Junk / Crude / All pick the matching stash items (never trophies or crystals)', () => {
+  it('List Materials / Valuables / Crude / All pick the matching stash items (never trophies or crystals)', () => {
     const s = start();
     s.inventory = [];
-    const pelt = junk(s, 'Wolf Pelt', 18);
+    const pelt = material(s, 'Wolf Pelt', 18);
     const crude = addItem(s, 'weapon', gear('longbow'));
     const common = addItem(s, 'armor', gear('plate', 'common'));
     s.inventory.push(makeLoot('trophy', 'Goblin Ear', 5, 'test'), makeLoot('crystal', 'Bone Crystal', 9, 'test'));
-    const fang = makeLoot('junk', 'Wolf Fang', 8, 'test');
-    s.inventory.push(fang);
+    const ring = makeLoot('junk', 'Gnawed Ring', 6, 'test');
+    s.inventory.push(ring);
     expect(listAllIds(s, 'material')).toEqual([pelt.id]);
-    expect(listAllIds(s, 'junk')).toEqual([fang.id]);
+    expect(listAllIds(s, 'junk')).toEqual([ring.id]);
     expect(listAllIds(s, 'crude')).toEqual([crude.id]);
-    expect(listAllIds(s, 'all').sort()).toEqual([pelt.id, fang.id, crude.id, common.id].sort());
+    expect(listAllIds(s, 'all').sort()).toEqual([pelt.id, ring.id, crude.id, common.id].sort());
     expect(listItems(s, listAllIds(s, 'all'))).toBeNull();
     expect(s.inventory.map(itemName)).toEqual(['Goblin Ear', 'Bone Crystal']);
   });
 
   it('items move from the stash to the sale list and back; trophies and crystals stay out', () => {
     const s = start();
-    const a = junk(s, 'Wolf Pelt', 18);
+    const a = material(s, 'Wolf Pelt', 18);
     const bow = addItem(s, 'weapon', gear('longbow', 'common'));
     const trophy = enemyLoot(makeEnemy('goblin', 4, makeRng(1)))[0];
     const crystal = enemyLoot(makeEnemy('skeleton', 6, makeRng(2)))[0];
@@ -75,7 +75,7 @@ describe('the Marketplace', () => {
 
   it('identical neighbours group up; groups move up, down and to the top', () => {
     const s = start();
-    const ids = [junk(s, 'Wolf Pelt', 18), junk(s, 'Wolf Pelt', 18), junk(s, 'Goblin Spear', 23), junk(s, 'Slime Gel', 9)].map((i) => i.id);
+    const ids = [material(s, 'Wolf Pelt', 18), material(s, 'Wolf Pelt', 18), material(s, 'Goblin Spear', 23), material(s, 'Slime Gel', 9)].map((i) => i.id);
     listItems(s, ids);
     const names = () => saleGroups(s).map((g) => `${itemName(g.item)} x${g.ids.length}`);
     // Listing sorts by value.
@@ -92,7 +92,7 @@ describe('the Marketplace', () => {
     const s = start();
     const a = slave(s);
     const b = slave(s);
-    listItems(s, [junk(s, 'A', 10), junk(s, 'B', 20), junk(s, 'C', 30), junk(s, 'D', 40), junk(s, 'E', 50)].map((i) => i.id));
+    listItems(s, [material(s, 'A', 10), material(s, 'B', 20), material(s, 'C', 30), material(s, 'D', 40), material(s, 'E', 50)].map((i) => i.id));
     const gold = s.gold;
     // The most valuable first.
     expect(marketplaceDay(s, [a])).toBe('Sold at the Marketplace for 90 gold: E, D.');
@@ -106,7 +106,7 @@ describe('the Marketplace', () => {
     const s = start();
     const sv = slave(s);
     s.schedule[sv.id] = 'marketplace';
-    listItems(s, [junk(s, 'A', 10), junk(s, 'B', 20), junk(s, 'C', 30)].map((i) => i.id));
+    listItems(s, [material(s, 'A', 10), material(s, 'B', 20), material(s, 'C', 30)].map((i) => i.id));
     const lines = advanceDays(s, 1, makeRng(2));
     expect(lines.join(' ')).toContain('Sold at the Marketplace for 50 gold: C, B.');
     expect(s.marketplace.map(itemName)).toEqual(['A']);
@@ -119,7 +119,7 @@ describe('the Marketplace', () => {
 
   it('the sale list survives a save and load', () => {
     const s = start();
-    listItems(s, [junk(s, 'Wolf Pelt', 18).id]);
+    listItems(s, [material(s, 'Wolf Pelt', 18).id]);
     const r = parseSave(serializeSave(s));
     expect(r.ok && r.state.marketplace).toEqual(s.marketplace);
   });
@@ -130,7 +130,7 @@ describe('Finances', () => {
     const s = start();
     const sv = slave(s);
     s.schedule[sv.id] = 'marketplace';
-    listItems(s, [junk(s, 'A', 10), junk(s, 'B', 20), junk(s, 'C', 30)].map((i) => i.id));
+    listItems(s, [material(s, 'A', 10), material(s, 'B', 20), material(s, 'C', 30)].map((i) => i.id));
     const f = finances(s);
     expect(f.income).toEqual([
       { label: 'Odd Jobs', detail: 'Nobody', amount: 0 },

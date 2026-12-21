@@ -133,7 +133,7 @@ export interface TraitDef {
   forage?: number;
   /** While travelling: the chance a getaway roll succeeds, instead of travel.encounters.getawayChance (Watchful). */
   getaway?: number;
-  /** Multiplies the cargo capacity they add (travel.cargo.perMember; Strong Back). */
+  /** Multiplies the kg they can carry (travel.cargo.perMember; Strong Back). */
   cargo?: number;
   /** Multiplies what Odd Jobs pay them (Handy). */
   oddJobs?: number;
@@ -526,7 +526,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   strong_back: {
     name: 'Strong Back',
-    description: 'Hauled sacks at the docks for years: they carry twice as much cargo as anyone else.',
+    description: 'Hauled sacks at the docks for years: they carry twice as much as anyone else.',
     kind: 'good', group: 'road', rarity: 'common',
     cargo: 2,
   },

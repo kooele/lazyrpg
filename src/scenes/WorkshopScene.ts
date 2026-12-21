@@ -50,7 +50,7 @@ export class WorkshopScene extends Phaser.Scene {
       text(this, X + 12, Y + 40, `${bonusText('speed', b.speed)}\n${bonusText('cargo', b.cargo)}`, { fontSize: '16px', color: COLORS.good, lineSpacing: 4 });
       const n = (state.travel ? state.travel.members : state.lineup).length;
       const away = state.travel ? carriageAtHand(state) ? 'It\'s out on the road with the party: finished work goes on once it\'s back.' : 'It waits in the city until the party next sets out.' : '';
-      text(this, X + 12, Y + 92, `The ${state.travel ? 'party on the road' : 'lineup'} (${n}) can carry ${cargoCapacity(state)} cargo in all. ${away}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: W - 24 } });
+      text(this, X + 12, Y + 92, `The ${state.travel ? 'party on the road' : 'lineup'} (${n}) can carry ${cargoCapacity(state)} kg in all. ${away}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: W - 24 } });
       return;
     }
     const C = GUILD.workshop.carriage;
@@ -73,7 +73,7 @@ export class WorkshopScene extends Phaser.Scene {
     rows.forEach((r, i) => {
       const h = r.job ? 84 : 48;
       panel(this, X + 8, y, W - 16, h, COLORS.panelLight);
-      text(this, X + 18, y + 8, bonusText(part, r.bonus), { fontSize: '15px', color: i <= has ? COLORS.good : COLORS.text });
+      text(this, X + 18, y + 8, bonusText(part, r.bonus), { fontSize: '14px', color: i <= has ? COLORS.good : COLORS.text });
       const status = i === has ? 'Fitted' : i < has ? 'Replaced' : i === 0 ? 'As Built' : i > has + 1 ? has < 0 ? 'Needs a Carriage' : 'Needs the Step Before' : '';
       if (status) text(this, X + 18, y + 28, status, { fontSize: '12px', color: COLORS.dim });
       if (r.job && i > has) this.orderButtons(part, r.job, X + W - 126, y + 6, 108, i === has + 1);

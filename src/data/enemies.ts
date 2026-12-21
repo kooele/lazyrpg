@@ -3,7 +3,7 @@
 import raw from './enemies.json';
 import { ARMORS, QUALITIES, SKILLS, UNIT_TAG_NAMES, WEAPONS } from './content';
 import { QUEST_SITES } from './region';
-import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, MONSTER_KINDS, STAT_KEYS, isCargo, type DropDef, type EnemyAbility, type EnemyAi, type EnemyDef, type EnemyGroup, type EnemyLoadout, type MonsterKind, type QualityId, type Stats, type UnitModel } from './types';
+import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, MONSTER_KINDS, LOOT_KINDS, STAT_KEYS, isKg, type DropDef, type EnemyAbility, type EnemyAi, type EnemyDef, type EnemyGroup, type EnemyLoadout, type MonsterKind, type QualityId, type Stats, type UnitModel } from './types';
 
 export interface EncounterRules {
   maxEnemies: number;
@@ -22,23 +22,17 @@ export interface PostingRules {
 /** What enemies drop (enemies.json "loot"). */
 export interface LootRules {
   /**
-   * What an enemy is worth, by its AI type. A trophy (tribal) is trophyFactor x strength^exponent in gold, rounded up,
-   * at least minTrophy (strength: one of the type on its own, board.ts typeStrength); a material (wildlife)
-   * materialFactor x that trophy + materialBonus (it takes a trip to the marketplace to sell), rounded up; a crystal
-   * (evil) gives crystalTrophies x that trophy in XP. Humans drop none of these: they pay as prisoners (see wanted).
-   * Every enemy also drops a junk item, worth junkFactor x that trophy, rounded up, at least minJunk.
+   * A prisoner's bounty at wanted level 1: factor x strength^exponent in gold, rounded up, at least min (strength: one of
+   * the type on its own, board.ts typeStrength).
    */
-  value: {
-    exponent: number; trophyFactor: number; minTrophy: number; materialFactor: number; materialBonus: number;
-    crystalTrophies: number; junkFactor: number; minJunk: number;
-  };
+  bounty: { exponent: number; factor: number; min: number };
   /**
-   * A prisoner's wanted level, 1 to `levels`: its bounty is the trophy its type and level would be x wanted^exponent.
-   * Each level is less likely than the one below by the same factor, set so that the average bounty is meanTrophies
-   * trophies. Only prisoners of wanted level slaveFrom and up may be registered as slaves at the city gate.
+   * A prisoner's wanted level, 1 to `levels`: its bounty is its type's (see bounty) x wanted^exponent.
+   * Each level is less likely than the one below by the same factor, set so that the average bounty is meanBounty x the
+   * one at level 1. Only prisoners of wanted level slaveFrom and up may be registered as slaves at the city gate.
    */
   wanted: {
-    levels: number; exponent: number; meanTrophies: number; slaveFrom: number;
+    levels: number; exponent: number; meanBounty: number; slaveFrom: number;
     /** Worked out: the chance of each wanted level, 1 first. */
     chances: number[];
   };
@@ -61,9 +55,6 @@ export function wantedChances(levels: number, exponent: number, mean: number): n
   const total = w.reduce((a, b) => a + b, 0);
   return w.map((x) => x / total);
 }
-
-/** What each AI type drops besides its junk: wildlife a material, tribal a trophy, evil a crystal; humans nothing. */
-export const DROP_OF: Record<EnemyAi, 'material' | 'trophy' | 'crystal' | null> = { beast: 'material', tribal: 'trophy', evil: 'crystal', human: null };
 
 const fail = (path: string, msg: string): never => {
   throw new Error(`enemies.json: "${path}" ${msg}`);
@@ -114,32 +105,24 @@ export function parseEnemies(data: unknown): ParsedEnemies {
   };
   const L = obj(root.loot ?? {}, 'loot');
   const loot: LootRules = {
-    value: (() => {
-      const v = obj(L.value ?? {}, 'loot.value');
-      return {
-        exponent: num(v.exponent ?? 0.8, 'loot.value.exponent'),
-        trophyFactor: num(v.trophyFactor ?? 1, 'loot.value.trophyFactor'),
-        minTrophy: num(v.minTrophy ?? 5, 'loot.value.minTrophy'),
-        materialFactor: num(v.materialFactor ?? 1.2, 'loot.value.materialFactor'),
-        materialBonus: num(v.materialBonus ?? 2, 'loot.value.materialBonus'),
-        crystalTrophies: num(v.crystalTrophies ?? 1, 'loot.value.crystalTrophies'),
-        junkFactor: num(v.junkFactor ?? 0.6, 'loot.value.junkFactor'),
-        minJunk: num(v.minJunk ?? 3, 'loot.value.minJunk'),
-      };
+    bounty: (() => {
+      const b = obj(L.bounty, 'loot.bounty');
+      return { exponent: num(b.exponent, 'loot.bounty.exponent'), factor: num(b.factor, 'loot.bounty.factor'), min: num(b.min, 'loot.bounty.min') };
     })(),
     wanted: (() => {
       const w = obj(L.wanted ?? {}, 'loot.wanted');
       const levels = num(w.levels ?? 5, 'loot.wanted.levels');
       if (!Number.isInteger(levels) || levels < 1) fail('loot.wanted.levels', 'must be a whole number, at least 1');
       const exponent = num(w.exponent ?? 1.5, 'loot.wanted.exponent');
-      const meanTrophies = num(w.meanTrophies ?? 2.5, 'loot.wanted.meanTrophies');
-      if (levels > 1 && !(meanTrophies > 1 && meanTrophies < levels ** exponent)) fail('loot.wanted.meanTrophies', `must be between 1 and ${levels}^exponent`);
+      const meanBounty = num(w.meanBounty ?? 2.5, 'loot.wanted.meanBounty');
+      if (levels > 1 && !(meanBounty > 1 && meanBounty < levels ** exponent)) fail('loot.wanted.meanBounty', `must be between 1 and ${levels}^exponent`);
       const slaveFrom = num(w.slaveFrom ?? 3, 'loot.wanted.slaveFrom');
-      const chances = levels > 1 ? wantedChances(levels, exponent, meanTrophies) : [1];
-      return { levels, exponent, meanTrophies, slaveFrom, chances };
+      const chances = levels > 1 ? wantedChances(levels, exponent, meanBounty) : [1];
+      return { levels, exponent, meanBounty, slaveFrom, chances };
     })(),
   };
   const enemies: Record<string, EnemyDef> = {};
+  const items = new Map<string, DropDef>();
   for (const [id, rawDef] of Object.entries(obj(root.enemies, 'enemies'))) {
     if (id.startsWith('_')) continue;
     const p = `enemies.${id}`;
@@ -213,15 +196,24 @@ export function parseEnemies(data: unknown): ParsedEnemies {
         return unitTags[tag] ? tag : fail(`${p}.tags[${i}]`, `"${tag}" is not defined in "unitTags"`);
       }),
       drops: (() => {
-        const o = obj(d.drops, `${p}.drops`);
-        const want = DROP_OF[ai];
-        for (const k of Object.keys(o)) if (k !== want && k !== 'junk') fail(`${p}.drops.${k}`, `isn't dropped by ${ai} enemies (they drop ${want ? `a ${want} and ` : ''}junk)`);
-        const drop = (k: string): DropDef => {
-          const at = `${p}.drops.${k}`;
-          const x = obj(o[k], at);
-          return { name: str(x.name, `${at}.name`), cargo: isCargo(x.cargo) ? x.cargo : fail(`${at}.cargo`, 'must be a number in tenths, at least 0.1') };
-        };
-        return { ...(want ? { [want]: drop(want) } : {}), junk: drop('junk') };
+        if (!Array.isArray(d.drops) || !d.drops.length) fail(`${p}.drops`, 'must list at least one item');
+        return (d.drops as unknown[]).map((v, i): DropDef => {
+          const at = `${p}.drops[${i}]`;
+          const x = obj(v, at);
+          const whole = (k: string, n: unknown) => (typeof n === 'number' && Number.isInteger(n) && n >= 1 ? n : fail(`${at}.${k}`, 'must be a whole number, at least 1'));
+          const drop: DropDef = {
+            name: str(x.name, `${at}.name`),
+            kind: LOOT_KINDS.find((k) => k === x.kind) ?? fail(`${at}.kind`, `must be one of ${LOOT_KINDS.join(', ')}`),
+            count: whole('count', x.count ?? 1),
+            kg: isKg(x.kg) ? x.kg : fail(`${at}.kg`, 'must be a weight in tenths of a kg, at least 0.1'),
+            value: whole('value', x.value),
+          };
+          // An item is the same whoever leaves it (a Lesser Mana Core).
+          const same = items.get(drop.name);
+          if (same && (same.kind !== drop.kind || same.kg !== drop.kg || same.value !== drop.value)) fail(at, `isn't the same as the other "${drop.name}" (kind, kg and value)`);
+          items.set(drop.name, drop);
+          return drop;
+        });
       })(),
       weaponSkillUse: d.weaponSkillUse === undefined ? 'all'
         : d.weaponSkillUse === 'basic' || d.weaponSkillUse === 'all' ? d.weaponSkillUse

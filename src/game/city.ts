@@ -3,7 +3,7 @@
 import { MAX_PARTY_SIZE } from '../data/content';
 import { BATTLE_HOURS, DAWN, regionNode } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type FoodTier, type InnTier, type Ring } from '../data/guild';
-import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
+import { RANKS, SPECIAL_QUEST_TYPES, isGearItem, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
 import { ENEMY_GROUPS, LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
@@ -30,7 +30,7 @@ import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
 import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
-import { cargoCapacity, cargoOver, cargoUsed, packOf } from './cargo';
+import { cargoOver, cargoText, packOf } from './cargo';
 import { eatSupplies, nightlySupplies } from './supplies';
 
 // ---- a new campaign -----------------------------------------------------------------------------
@@ -519,7 +519,7 @@ export function battleInjuries(
 /**
  * What a won battle brings home: enemies who surrendered (only humans do) become prisoners, to be registered at the
  * city gate (a Bounty Hunt's `target` keeps their name and is wanted at the highest level), and every foe killed or
- * captured leaves its drop (trophies for the city gate, materials to sell, crystals for XP) and its junk (to sell; all that humans drop).
+ * captured leaves its type's drops (trophies for the city gate, materials and valuables to sell, crystals for XP).
  * Nothing from a lost battle: the battlefield can only be looted once the enemy is driven off.
  */
 function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, surrendered: Character[], killed: Character[], target?: string): string[] {
@@ -537,9 +537,9 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
       lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
   }
-  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drop, killed or
-  // captured, whether or not the quest needed them. Trophies are turned in at the city gate, materials sell at the
-  // marketplace, crystals are used on a member for XP; junk, all that humans drop, sells at the marketplace too.
+  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drops, killed or
+  // captured, whether or not the quest needed them. Trophies are turned in at the city gate, materials and valuables sell
+  // at the marketplace, crystals are used on a member for XP.
   const loot = battleLoot(killed, surrendered, outcome === 'victory' ? 'victory' : 'defeat');
   if (loot.length) {
     gainItems(state, loot);
@@ -548,18 +548,18 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
     const materials = list((k) => k === 'material');
     const trophyList = list((k) => k === 'trophy');
     const crystals = list((k) => k === 'crystal');
-    const junk = list((k) => k === 'junk');
+    const valuables = list((k) => k === 'junk');
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
     if (materials) lines.push(`Materials: ${materials} (to sell at the Marketplace: ${sum('material')} gold).`);
     if (crystals) lines.push(`Crystals: ${crystals} (to use on members in Equipment: ${sum('crystal')} XP in all).`);
-    if (junk) lines.push(`Junk: ${junk} (to sell at the Marketplace: ${sum('junk')} gold).`);
+    if (valuables) lines.push(`Valuables: ${valuables} (to sell at the Marketplace: ${sum('junk')} gold).`);
   }
   return lines;
 }
 
 /** A line for the report when the party can't carry everything it has after a battle (the map asks what to leave behind). */
 const overloaded = (state: GameState): string[] => (cargoOver(state)
-  ? [`That's more than the party can carry (${cargoUsed(state)}/${cargoCapacity(state)} cargo): something has to be left behind.`]
+  ? [`That's more than the party can carry (${cargoText(state)}): something has to be left behind.`]
   : []);
 
 /**
@@ -653,9 +653,9 @@ export function resolveQuest(
   if (haul.length) {
     gainItems(state, haul);
     const list = (xs: Item[]) => stacks(xs).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
-    const materials = haul.filter((i) => i.kind === 'material');
-    const gear = haul.filter((i) => i.kind !== 'material');
-    if (materials.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(materials)}, materials worth ${materials.reduce((sum, i) => sum + itemValue(i), 0)} gold (to sell at the Marketplace).`);
+    const goods = haul.filter((i) => !isGearItem(i));
+    const gear = haul.filter(isGearItem);
+    if (goods.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(goods)}, ${type === 'treasure' ? 'valuables' : 'materials'} worth ${goods.reduce((sum, i) => sum + itemValue(i), 0)} gold (to sell at the Marketplace).`);
     if (gear.length) lines.push(`The prize: ${list(gear)}.`);
   }
   // The party's sponsor pays for a completed quest, for kills, or for prisoners.

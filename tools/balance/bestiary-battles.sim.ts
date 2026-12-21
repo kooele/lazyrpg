@@ -36,7 +36,7 @@ function addEnemy(st: Partial<Stats>, ai: string, skills: string[], name = 'test
   (ENEMIES as Record<string, EnemyDef>)[id] = {
     id, name, category: 'monster', level: 1, power: 1, ai: ai as EnemyDef['ai'], abilities: [],
     art: { kind: 'wolf' }, stats, skills: weapon ? [] : skills,
-    loadouts: weapon ? [{ name, weight: 1, weapon, skills }] : [], gearQuality: 'crude', tags: [], drops: { crystal: { name: 'x', cargo: 1 }, junk: { name: 'x', cargo: 1 } },
+    loadouts: weapon ? [{ name, weight: 1, weapon, skills }] : [], gearQuality: 'crude', tags: [], drops: [],
     weaponSkillUse: weapon ? 'basic' : 'all',
   } satisfies EnemyDef;
   return id;
