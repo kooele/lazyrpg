@@ -287,7 +287,7 @@ export class PartyScene extends Phaser.Scene {
       bar(144, 'Obedience', Math.floor(ob), COLORS.barObedience, ob < 50 || trend.startsWith('-'), unruly ? 'Unruly' : '', () => this.obedienceTip(c), trend);
       penY = 172;
     }
-    // Previews go by the traits the party knows: a hidden one (Brave, Glutton...) mustn't give itself away.
+    // Previews go by the traits the party knows: a hidden one (Professional, Glutton...) mustn't give itself away.
     const known = asKnown(c);
     const pen = combatPenalty(known);
     if (pen > 0) {

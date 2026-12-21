@@ -1,6 +1,7 @@
 // Supplies and the travel pack: what the party carries on the road (guild.json travel). Bought at the city gate before
 // setting out and at the settlements' markets on the regional map; each night camped, every member travelling eats one.
 // Pure logic (no Phaser).
+import { MAX_PARTY_SIZE } from '../data/content';
 import { GUILD } from '../data/guild';
 import { CITY_NODE, REGION_NODES, regionNode, tripDays } from '../data/region';
 import { TRAITS } from '../data/traits';
@@ -16,6 +17,9 @@ export const packBulk = (state: GameState) => packOf(state).supplies * GUILD.tra
 /** The most a Strong Back can make the pack hold (for checking a save). */
 export const MAX_PACK_MULT = Math.max(1, ...Object.values(TRAITS).map((t) => t.packBulk ?? 1));
 
+/** The most supplies a pack could ever hold: a full lineup of Strong Backs (for checking a save). */
+export const maxPackSupplies = () => Math.floor((MAX_PARTY_SIZE * GUILD.travel.packBulkPerMember * MAX_PACK_MULT) / GUILD.travel.supplyBulk);
+
 /** Who carries the pack: those on the road, or (in the city) the lineup. */
 function packCarriers(state: GameState): Character[] {
   const ids = state.travel ? state.travel.members : state.lineup;
@@ -23,11 +27,12 @@ function packCarriers(state: GameState): Character[] {
 }
 
 /**
- * The bulk the travel pack holds: travel.packBulk, more with a Strong Back carrying it (the best one; only once the
- * party knows about the trait: it shows the first time they set out).
+ * The bulk the travel pack holds: travel.packBulkPerMember for each member carrying it, twice that for a Strong Back
+ * (only once the party knows about the trait: it shows the first time they set out). Members leaving on the road
+ * don't make the pack drop what it holds; it just takes no more.
  */
 export function packCapacity(state: GameState): number {
-  return Math.round(GUILD.travel.packBulk * Math.max(1, ...packCarriers(state).map((c) => traitMult(asKnown(c), 'packBulk'))));
+  return Math.round(packCarriers(state).reduce((n, c) => n + GUILD.travel.packBulkPerMember * traitMult(asKnown(c), 'packBulk'), 0));
 }
 
 /** How many more supplies fit in the pack. */

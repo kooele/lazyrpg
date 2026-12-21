@@ -5,8 +5,8 @@ import type { Character } from '../src/data/types';
 import type { BattleMap, Terrain } from '../src/game/grid';
 import { Battle, makeEnemy, makeUnit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
-import { lineupMembers, newCampaign } from '../src/game/city';
-import { changeHealth, combatPenalty, expectedQuality, foodMorale } from '../src/game/condition';
+import { advanceDay, drinksCost, lineupMembers, newCampaign } from '../src/game/city';
+import { changeHealth, changeMorale, combatPenalty, expectedQuality, foodMorale } from '../src/game/condition';
 import { partyMemberContract, shiftRelationship, talentPriceFactor } from '../src/game/contracts';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -16,6 +16,7 @@ import {
   traitListBlock, traitPickBlock, traitPriceFactor, traitXp, traitsClash,
 } from '../src/game/traits';
 import { travelSpeed } from '../src/game/travel';
+import { key } from '../src/game/grid';
 import { SKILLS } from '../src/data/content';
 import { CITY_NODE } from '../src/data/region';
 import { getawayChance } from '../src/game/encounters';
@@ -81,28 +82,28 @@ describe('rolling traits', () => {
 describe('picking traits', () => {
   it(`allows at most ${MAX_TRAITS}, none twice, none that clash, and Veteran only from level 8`, () => {
     expect(traitAddBlock(['hardy'], 'hardy')).toMatch(/Already has Hardy/);
-    expect(traitAddBlock(['hardy', 'brave', 'haggler'], 'hulking')).toMatch(/At most 3/);
+    expect(traitAddBlock(['hardy', 'professional', 'haggler'], 'hulking')).toMatch(/At most 3/);
     expect(traitAddBlock(['hardy'], 'frail')).toMatch(/Doesn't go with Hardy/);
     expect(traitAddBlock(['frail'], 'hardy')).toMatch(/Doesn't go with Frail/);
     expect(traitAddBlock([], 'protagonist')).toMatch(/can't be picked/);
     // Protagonist doesn't count toward the three.
-    expect(traitAddBlock(['protagonist', 'hardy', 'brave'], 'haggler')).toBeNull();
+    expect(traitAddBlock(['protagonist', 'hardy', 'professional'], 'haggler')).toBeNull();
     // The first two are one of each; a third can be either.
     expect(traitAddBlock(['hardy'], 'handy')).toMatch(/has to be a battle one/);
-    expect(traitAddBlock(['brave'], 'hulking')).toMatch(/has to be a non-battle one/);
-    expect(traitAddBlock(['brave', 'hardy'], 'hulking')).toBeNull();
-    expect(traitAddBlock(['brave', 'hardy'], 'handy')).toBeNull();
-    expect(traitListBlock(['brave', 'hulking'])).toMatch(/need a non-battle one/);
-    expect(traitListBlock(['brave', 'hulking', 'hardy'])).toBeNull();
+    expect(traitAddBlock(['professional'], 'hulking')).toMatch(/has to be a non-battle one/);
+    expect(traitAddBlock(['professional', 'hardy'], 'hulking')).toBeNull();
+    expect(traitAddBlock(['professional', 'hardy'], 'handy')).toBeNull();
+    expect(traitListBlock(['professional', 'hulking'])).toMatch(/need a non-battle one/);
+    expect(traitListBlock(['professional', 'hulking', 'hardy'])).toBeNull();
     expect(traitPickBlock([], 'veteran', 1)).toMatch(/level 8/);
     expect(traitPickBlock([], 'veteran', 8)).toBeNull();
   });
 
   it("the main character keeps the picked traits, plus Protagonist, none hidden", () => {
     const main = hero('Main');
-    main.traits = ['brave', 'glutton'];
+    main.traits = ['professional', 'glutton'];
     const s = newCampaign(main, 'Testers', makeRng(1));
-    expect(s.party[0].traits).toEqual(['brave', 'glutton', 'protagonist']);
+    expect(s.party[0].traits).toEqual(['professional', 'glutton', 'protagonist']);
     expect(s.party[0].hiddenTraits).toBeUndefined();
   });
 });
@@ -110,17 +111,17 @@ describe('picking traits', () => {
 describe('hidden traits', () => {
   it('previews and prices go by the known traits only', () => {
     const c = hero();
-    c.traits = ['hardy', 'brave'];
-    c.hiddenTraits = ['brave'];
+    c.traits = ['hardy', 'professional'];
+    c.hiddenTraits = ['professional'];
     expect(asKnown(c).traits).toEqual(['hardy']);
     expect(asKnown(c).hiddenTraits).toBeUndefined();
-    expect(c.traits).toEqual(['hardy', 'brave']);
+    expect(c.traits).toEqual(['hardy', 'professional']);
     expect(traitPriceFactor(c)).toBeCloseTo(1.1);
-    // Brave is rare: x1.2 once it's known.
-    revealTrait(c, 'brave');
+    // Professional is rare: x1.2 once it's known.
+    revealTrait(c, 'professional');
     expect(traitPriceFactor(c)).toBeCloseTo(1.1 * 1.2);
     const bad = hero();
-    bad.traits = ['gloomy'];
+    bad.traits = ['frail'];
     expect(traitPriceFactor(bad)).toBeCloseTo(0.9);
     expect(talentPriceFactor({ ...bad, talents: undefined })).toBeCloseTo(talentPriceFactor({ talents: undefined }) * 0.9);
     takeReveals();
@@ -178,12 +179,12 @@ describe('Strategic Layer traits', () => {
     expect(foodMorale({ ...a, traits: [] }, 'luxury')).toBeGreaterThan(0);
   });
 
-  it('Brave halves the Morale penalty in battle (not the injury)', () => {
+  it("Professional halves Morale's effect on battle stats (not the injury's)", () => {
     const c = hero();
     c.morale = 50;
     const plain = combatPenalty(c);
     expect(plain).toBeGreaterThan(0);
-    c.traits = ['brave'];
+    c.traits = ['professional'];
     expect(combatPenalty(c)).toBeCloseTo(plain / 2);
     c.morale = 100;
     c.health = 70;
@@ -212,11 +213,11 @@ describe('custom recruits', () => {
     expect(scoutCost(c)).toBe(0);
     c.traits = ['handy'];
     expect(traitsCost(c)).toBe(R.common);
-    c.traits = ['handy', 'wayfinder', 'brave'];
+    c.traits = ['handy', 'wayfinder', 'professional'];
     expect(traitsCost(c)).toBe(R.common + R.uncommon + R.rare);
-    c.traits = ['hulking', 'gloomy'];
+    c.traits = ['hulking', 'frail'];
     expect(traitsCost(c)).toBe(0);
-    c.traits = ['hulking', 'brave'];
+    c.traits = ['hulking', 'professional'];
     expect(scoutCost(c)).toBe(R.rare);
   });
 
@@ -227,7 +228,7 @@ describe('custom recruits', () => {
     c.talents = startingTalents();
     c.traits = ['hardy', 'frail'];
     expect(commissionBlock(s, c)).toMatch(/don't go together/);
-    c.traits = ['hardy', 'gloomy'];
+    c.traits = ['hardy', 'apathetic'];
     expect(commissionBlock(s, c)).toMatch(/need a battle one/);
     c.traits = ['hardy', 'hulking'];
     c.hiddenTraits = ['hulking'];
@@ -245,8 +246,8 @@ describe('battle traits', () => {
     c.traits = ['hulking'];
     c.hiddenTraits = ['hulking'];
     const u = makeUnit(c, 'player', { x: 1, y: 1 });
-    expect(u.stats.health).toBe(Math.round(plain.stats.health * 1.06));
-    expect(u.stats.movement).toBe(plain.stats.movement - 1);
+    expect(u.stats.health).toBe(Math.round(plain.stats.health * 1.1));
+    expect(u.stats.movement).toBe(plain.stats.movement - 2);
     expect(c.hiddenTraits).toEqual(['hulking']);
     const e = makeUnit(hero('E'), 'enemy', { x: 6, y: 1 });
     const b = new Battle(openMap(), [u, e], makeRng(1));
@@ -265,8 +266,8 @@ describe('battle traits', () => {
     let roll = 0;
     const b = new Battle(openMap(), [u, e], () => roll);
     const plain = b.resistChance(u) / 100;
-    // A roll a plain adventurer would fail, but within a tenth more.
-    roll = Math.min(0.99, plain * 1.05);
+    // A roll a plain adventurer would fail, but within a fifth more.
+    roll = Math.min(0.99, plain * 1.1);
     const events = b['applyStatus'](e, u, 'chilled', 2, 1);
     expect(events[0]).toMatchObject({ type: 'resist' });
     expect(events).toContainEqual({ type: 'trait', target: u.uid, trait: 'northerner' });
@@ -309,19 +310,49 @@ describe('build traits', () => {
     return c;
   };
 
-  it('shift battle stats with who they are: Hot-Headed, Tavern Brawler, Bookworm', () => {
+  it('Brawny and Bookworm shift attack one way or the other', () => {
     const plain = at(hero()).stats;
-    const hot = at(withTraits('hot_headed')).stats;
-    expect(hot.pAtk).toBe(Math.round(plain.pAtk * 1.05));
-    expect(hot.defense).toBe(Math.round(plain.defense * 0.95));
-    const brawler = at(withTraits('tavern_brawler')).stats;
-    expect(brawler.pAtk).toBe(Math.round(plain.pAtk * 1.05));
-    expect(brawler.mAtk).toBe(Math.round(plain.mAtk * 0.95));
+    const brawny = at(withTraits('brawny')).stats;
+    expect(brawny.pAtk).toBe(Math.round(plain.pAtk * 1.05));
+    expect(brawny.mAtk).toBe(Math.round(plain.mAtk * 0.95));
     expect(at(withTraits('bookworm')).stats.mAtk).toBe(Math.round(plain.mAtk * 1.05));
   });
 
-  it('Former Guard: +5% Defense and Resist with an ally next to them', () => {
-    const u = at(withTraits('former_guard'), 1, 1);
+  it('Hot-Headed: steps toward the enemy cost 25% less; Cowardly: steps away', () => {
+    const map = openMap(16, 7);
+    const foe = () => at(hero('E'), 14, 3, 'enemy');
+    const cost = (traits: NonNullable<Character['traits']>, x: number) => {
+      const u = at(withTraits(...traits), 7, 3);
+      const b = new Battle(map, [u, foe()], makeRng(1));
+      return b.reachable(u).get(key(x, 3))?.cost;
+    };
+    const step = cost([], 8)!;
+    expect(cost(['hot_headed'], 8)).toBeCloseTo(step * 0.75);
+    expect(cost(['hot_headed'], 6)).toBeCloseTo(step);
+    expect(cost(['cowardly'], 6)).toBeCloseTo(step * 0.75);
+    expect(cost(['cowardly'], 8)).toBeCloseTo(step);
+  });
+
+  it('Slow to Anger: -5% attack at first, +5% for each enemy attack, up to 3', () => {
+    const c = withTraits('slow_to_anger');
+    const u = at(c);
+    const e = at(hero('E'), 2, 1, 'enemy');
+    const b = new Battle(openMap(), [u, e], makeRng(1));
+    const base = at(hero()).stats.pAtk;
+    expect(b.stat(u, 'pAtk')).toBe(Math.round(base * 0.95));
+    const attack = () => {
+      b['actionSeq'] += 1;
+      b['rile'](e, u, []);
+    };
+    attack();
+    b['rile'](e, u, []); // a second hit of the same attack counts once
+    expect(b.stat(u, 'pAtk')).toBe(base);
+    for (let i = 0; i < 5; i++) attack();
+    expect(b.stat(u, 'pAtk')).toBe(Math.round(base * 1.1));
+  });
+
+  it('Shieldmate: +5% Defense and Resist with an ally next to them', () => {
+    const u = at(withTraits('shieldmate'), 1, 1);
     const ally = at(hero('A'), 4, 4);
     const b = new Battle(openMap(), [u, ally, at(hero('E'), 8, 5, 'enemy')], makeRng(1));
     const alone = b.stat(u, 'defense');
@@ -330,36 +361,48 @@ describe('build traits', () => {
     expect(b.stat(u, 'defense')).toBe(Math.round(alone * 1.05));
   });
 
-  it("Vengeful hits humans harder, a Hunter's Child wild animals (and sees further)", () => {
-    const v = at(withTraits('vengeful'));
-    const h = at(Object.assign(hero('H', 'longbow'), { traits: ['hunters_child'] }));
+  it('Manslayer deals 10% more to humans and takes 10% less from them; a Hunter hits wild animals harder', () => {
+    const m = at(withTraits('manslayer'));
+    const h = at(withTraits('hunter'), 1, 3);
     const bandit = at(makeEnemy('bandit', 3, makeRng(1)), 3, 1, 'enemy');
     const wolf = at(makeEnemy('grey_wolf', 3, makeRng(2)), 4, 1, 'enemy');
     const rival = at(hero('R'), 5, 1, 'enemy');
-    const b = new Battle(openMap(), [v, h, bandit, wolf, rival], makeRng(1));
-    expect(b.traitDamageMult(v, bandit)).toBeCloseTo(1.05);
-    expect(b.traitDamageMult(v, rival)).toBeCloseTo(1.05);
-    expect(b.traitDamageMult(v, wolf)).toBe(1);
-    expect(b.traitDamageMult(h, wolf)).toBeCloseTo(1.05);
-    expect(h.stats.vision).toBe(at(hero('P', 'longbow')).stats.vision + 1);
+    const b = new Battle(openMap(), [m, h, bandit, wolf, rival], makeRng(1));
+    expect(b.traitDamageMult(m, bandit)).toBeCloseTo(1.1);
+    expect(b.traitDamageMult(m, rival)).toBeCloseTo(1.1);
+    expect(b.traitDamageMult(bandit, m)).toBeCloseTo(0.9);
+    expect(b.traitDamageMult(m, wolf)).toBe(1);
+    expect(b.traitDamageMult(wolf, m)).toBe(1);
+    expect(b.traitDamageMult(h, wolf)).toBeCloseTo(1.1);
+    expect(h.stats.vision).toBe(at(hero('P')).stats.vision + 1);
   });
 
-  it('Duelist: more damage to the enemy they are engaged with; Cutthroat: to an enemy on its own', () => {
+  it('Duelist: better against the foe they are engaged with, worse against everyone else', () => {
     const d = at(withTraits('duelist'));
-    const k = at(withTraits('cutthroat'), 1, 3);
     const e = at(hero('E'), 2, 1, 'enemy');
     const f = at(hero('F'), 8, 5, 'enemy');
-    const b = new Battle(openMap(), [d, k, e, f], makeRng(1));
+    const b = new Battle(openMap(), [d, e, f], makeRng(1));
     expect(b.traitDamageMult(d, e)).toBe(1);
+    expect(b.traitDamageMult(f, d)).toBe(1);
     d.engagedWith = e.uid;
-    expect(b.traitDamageMult(d, e)).toBeCloseTo(1.05);
-    expect(b.traitDamageMult(k, e)).toBeCloseTo(1.05);
+    e.engagedWith = d.uid;
+    expect(b.traitDamageMult(d, e)).toBeCloseTo(1.1);
+    expect(b.traitDamageMult(e, d)).toBeCloseTo(0.9);
+    expect(b.traitDamageMult(f, d)).toBeCloseTo(1.1);
+  });
+
+  it('Predator: +10% damage against an enemy on its own', () => {
+    const k = at(withTraits('predator'));
+    const e = at(hero('E'), 2, 1, 'enemy');
+    const f = at(hero('F'), 8, 5, 'enemy');
+    const b = new Battle(openMap(), [k, e, f], makeRng(1));
+    expect(b.traitDamageMult(k, e)).toBeCloseTo(1.1);
     f.x = 3;
     f.y = 1;
     expect(b.traitDamageMult(k, e)).toBe(1);
   });
 
-  it('Hedge Witch: enemies resist their statuses less often, and it shows when that made the difference', () => {
+  it('Hedge Witch: their statuses ignore 15% of the Resist, and it shows when that made the difference', () => {
     const c = withTraits('hedge_witch');
     c.hiddenTraits = ['hedge_witch'];
     const w = at(c);
@@ -369,7 +412,9 @@ describe('build traits', () => {
     const b = new Battle(openMap(), [w, e], () => roll);
     const base = b.resistChance(e) / 100;
     const cursed = b.resistChance(e, w) / 100;
-    expect(cursed).toBeCloseTo(base * 0.9, 1);
+    e.stats.resist = 340;
+    expect(cursed).toBeCloseTo(b.resistChance(e) / 100, 2);
+    e.stats.resist = 400;
     expect(b.resistChance(e, w, true)).toBe(b.resistChance(e));
     roll = (base + cursed) / 2;
     const events = b['applyStatus'](w, e, 'slow', 2, 1);
@@ -378,28 +423,56 @@ describe('build traits', () => {
     expect(c.hiddenTraits).toBeUndefined();
   });
 
-  it('Temple-Raised: heals restore 5% more', () => {
+  it('Mender: heals restore 5% more', () => {
     const plain = at(hero('P', 'staff'));
-    const healer = at(Object.assign(hero('M', 'staff'), { traits: ['temple_raised'] }));
+    const healer = at(Object.assign(hero('M', 'staff'), { traits: ['mender'] }));
     const b = new Battle(openMap(), [plain, healer, at(hero('E'), 8, 5, 'enemy')], makeRng(1));
     expect(Math.abs(b.healAmount(healer, SKILLS.heal) - b.healAmount(plain, SKILLS.heal) * 1.05)).toBeLessThanOrEqual(1);
   });
 
-  it('battle traits are minor: at most a third of a passive', () => {
+  it('Nimble: 30% less damage from opportunity attacks', () => {
+    const plain = at(hero('P'), 1, 1);
+    const nimble = at(withTraits('nimble'), 1, 3);
+    const e = at(hero('E'), 2, 2, 'enemy');
+    const b = new Battle(openMap(), [plain, nimble, e], makeRng(1));
+    const part = SKILLS.basic_attack.hits![0];
+    const hurt = (v: typeof plain) => b['dealHit'](e, v, part, 'opportunity').reduce((n, x) => n + (x.type === 'damage' ? x.amount : 0), 0);
+    expect(Math.abs(hurt(nimble) - hurt(plain) * 0.7)).toBeLessThanOrEqual(1);
+  });
+
+  it('Manhunter: an escaped human may be caught, a roll for each Manhunter', () => {
+    const setup = (n: number) => {
+      const hunters = Array.from({ length: n }, (_, i) => at(withTraits('manhunter'), 1, 1 + i));
+      const bandit = at(makeEnemy('bandit', 3, makeRng(1)), 5, 1, 'enemy');
+      const wolf = at(makeEnemy('grey_wolf', 3, makeRng(2)), 6, 1, 'enemy');
+      for (const x of [bandit, wolf]) {
+        x.alive = false;
+        x.escaped = true;
+      }
+      return { b: new Battle(openMap(), [...hunters, bandit, wolf], makeRng(1)), bandit };
+    };
+    const one = setup(1);
+    expect(one.b.catchEscapees(() => 0.5).caught).toEqual([]);
+    expect(one.b.catchEscapees(() => 0.1).caught).toEqual([one.bandit]);
+    const two = setup(2);
+    const rolls = [0.5, 0.1];
+    expect(two.b.catchEscapees(() => rolls.shift()!).caught).toEqual([two.bandit]);
+    takeReveals();
+  });
+
+  it('battle traits stay small next to passives', () => {
     // Passives give about +20-25% (Pack Tactics, Mana Burn, Stony Hide) or 4 Movement (Scout).
     for (const t of PICKABLE_TRAITS.filter((x) => traitCategory(x) === 'battle')) {
       const d = TRAITS[t];
       const pcts = [
         ...Object.values(d.statPct ?? {}), ...Object.values(d.withLeader ?? {}), ...Object.values(d.withAlly ?? {}),
-        ...Object.values(d.alone?.statPct ?? {}), ...Object.values(d.lowHp?.statPct ?? {}),
-        d.vsTag?.pct ?? 0, d.vsCategory?.pct ?? 0, d.vsEngaged ?? 0, d.vsIsolated?.pct ?? 0, d.guardAllies ?? 0, d.guardSelf ?? 0,
-        d.slowBurn?.max ?? 0, d.slowBurn?.early ?? 0, (d.healing ?? 1) - 1, (d.statusDamage?.mult ?? 1) - 1,
+        ...Object.values(d.alone?.statPct ?? {}), d.vsTag?.pct ?? 0, d.vsCategory?.pct ?? 0, d.fromCategory?.pct ?? 0,
+        d.vsIsolated?.pct ?? 0, d.duel?.dealt ?? 0, d.duel?.taken ?? 0, d.duel?.others ?? 0,
+        d.riled ? d.riled.perAttack * d.riled.max + d.riled.start : 0, (d.healing ?? 1) - 1, (d.statusDamage?.mult ?? 1) - 1,
       ];
-      for (const p of pcts) expect(Math.abs(p), t).toBeLessThanOrEqual(0.08);
-      // Chances to resist move by at most a tenth of themselves (a 30% chance to 27%).
-      expect(Math.abs(1 - (d.curse ?? 1)), t).toBeLessThanOrEqual(0.1 + 1e-9);
-      expect(Math.abs((d.resistMore?.mult ?? 1) - 1), t).toBeLessThanOrEqual(0.1 + 1e-9);
-      for (const f of [...Object.values(d.statFlat ?? {}), ...Object.values(d.lowHp?.statFlat ?? {})]) expect(Math.abs(f), t).toBeLessThanOrEqual(1);
+      for (const p of pcts) expect(Math.abs(p), t).toBeLessThanOrEqual(0.1 + 1e-9);
+      expect(Math.abs((d.resistMore?.mult ?? 1) - 1), t).toBeLessThanOrEqual(0.2 + 1e-9);
+      for (const f of Object.values(d.statFlat ?? {})) expect(Math.abs(f), t).toBeLessThanOrEqual(2);
     }
   });
 });
@@ -439,9 +512,11 @@ describe('road traits', () => {
     w.contract = partyMemberContract(w, 1, 1);
     s.party.push(w);
     s.lineup.push(w.id);
-    expect(packCapacity(s)).toBe(GUILD.travel.packBulk);
+    const per = GUILD.travel.packBulkPerMember;
+    expect(packCapacity(s)).toBe(2 * per);
     revealTrait(w, 'strong_back');
-    expect(packCapacity(s)).toBe(Math.round(GUILD.travel.packBulk * 1.5));
+    // They carry twice as much as anyone else.
+    expect(packCapacity(s)).toBe(per + 2 * per);
     s.travel = { at: CITY_NODE, members: [s.party[0].id, w.id] };
     expect(getawayChance(s)).toBe(0.75);
     expect(getawayChance(s, true)).toBe(GUILD.travel.encounters.getawayChance);
@@ -514,3 +589,59 @@ function withHidden(c: Character, ...traits: NonNullable<Character['traits']>): 
   c.hiddenTraits = [...traits];
   return c;
 }
+
+describe('non-battle traits', () => {
+  const member = (s: ReturnType<typeof start>, seed: number, ...traits: NonNullable<Character['traits']>) => {
+    const c = randomAdventurer(3, makeRng(seed));
+    c.traits = [...traits];
+    delete c.hiddenTraits;
+    c.contract = partyMemberContract(c, s.day, 1);
+    c.health = 50;
+    c.morale = 50;
+    s.party.push(c);
+    return c;
+  };
+
+  it('Apathetic: every Morale change is 25% smaller', () => {
+    const c = hero();
+    c.traits = ['apathetic'];
+    c.morale = 50;
+    changeMorale(c, 8);
+    expect(c.morale).toBe(56);
+    changeMorale(c, -8);
+    expect(c.morale).toBe(50);
+  });
+
+  it('a Glutton recovers 3 Health a day they eat; a Homesick member gains Morale in the city', () => {
+    const s = start();
+    s.gold = 5000;
+    const plain = member(s, 3);
+    const glutton = member(s, 4, 'glutton');
+    const homesick = member(s, 5, 'homesick');
+    advanceDay(s, makeRng(1), 'city');
+    expect(glutton.health! - plain.health!).toBe(3);
+    expect(homesick.morale! - plain.morale!).toBe(1);
+  });
+
+  it('a Heavy Drinker drinks twice as much: their share of a round costs double', () => {
+    const s = start();
+    const a = member(s, 3);
+    const d = member(s, 4, 'heavy_drinker');
+    s.lastQuestDay = s.day;
+    s.questMembers = [a.id];
+    const one = drinksCost(s, 'standard');
+    s.questMembers = [a.id, d.id];
+    expect(drinksCost(s, 'standard')).toBe(3 * one);
+  });
+
+  it('Materialistic: relationship changes from gifts doubled, from anything else halved', () => {
+    const c = hero();
+    c.traits = ['materialistic'];
+    c.relationship = 50;
+    shiftRelationship(c, -4);
+    expect(c.relationship).toBe(48);
+    shiftRelationship(c, 4, true);
+    expect(c.relationship).toBe(56);
+    takeReveals();
+  });
+});

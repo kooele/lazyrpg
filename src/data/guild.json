@@ -153,10 +153,10 @@
   },
   "_inns": "pricePerPerson: a night's lodging for one member assigned to the inn (Manage Party). drinksPerPerson / drinksMorale: a round of drinks (only the day the party is back from a quest, once, for the members who went) costs drinksPerPerson per member who went and raises their Morale by drinksMorale.",
   "travel": {
-    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they go in the travel pack, which holds packBulk bulk (supplyBulk each). Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
+    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they go in the travel pack, which holds packBulkPerMember bulk for each member carrying it (the lineup in the city, those travelling on the road; a Strong Back carries twice as much), supplyBulk each. Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
     "supplyPrice": 3,
     "supplyBulk": 1,
-    "packBulk": 20,
+    "packBulkPerMember": 4,
     "hungryMorale": 5,
     "roadFood": "poor",
     "innTier": "standard",

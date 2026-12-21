@@ -28,7 +28,7 @@ export const moralePenalty = (c: Character) => perStep(moraleOf(c), GUILD.combat
 export const obediencePenalty = (c: Character) => (c.contract?.type === 'slave' ? perStep(c.contract.obedience, GUILD.combat.obedienceStep) : 0);
 
 /**
- * Total share of every battle stat a party member loses: injury, Morale (half for the Brave) and Obedience, multiplied
+ * Total share of every battle stat a party member loses: injury, Morale (half for a Professional) and Obedience, multiplied
  * together. For what the party sees, pass asKnown(c).
  */
 export function combatPenalty(c: Character): number {
@@ -50,12 +50,16 @@ export function changeHealth(c: Character, delta: number): void {
   if (delta > 0 && c.health !== Math.round(clamp(was + delta, MAX_HEALTH))) revealAll(c, traitsWith(c, 'healthRecovery'));
 }
 
-/** Change Morale. Gains are multiplied by traits (Protagonist: x1.5, Gloomy: x0.75); losses aren't. A hidden trait that made a difference is revealed. */
+/**
+ * Change Morale, after traits: gains x moraleGain (Protagonist x1.5, Apathetic x0.75), losses x moraleLoss (Apathetic
+ * x0.75). A hidden trait that made a difference is revealed.
+ */
 export function changeMorale(c: Character, delta: number): void {
   const was = moraleOf(c);
-  const d = delta > 0 ? delta * traitFactor(c, 'moraleGain') : delta;
+  const key = delta > 0 ? 'moraleGain' : 'moraleLoss';
+  const d = delta * traitMult(c, key);
   c.morale = Math.round(clamp(was + d, MAX_MORALE));
-  if (delta > 0 && c.morale !== Math.round(clamp(was + delta, MAX_MORALE))) revealAll(c, traitsWith(c, 'moraleGain'));
+  if (delta && c.morale !== Math.round(clamp(was + delta, MAX_MORALE))) revealAll(c, traitsWith(c, key));
 }
 
 /** How a member came out of a battle: the lowest HP they were taken down to (0-1 of max) and whether they fell. */
@@ -135,12 +139,12 @@ export const foodOf = (state: GameState, c: Character): FoodTier => state.food[c
 
 /**
  * Morale change for a day's food (better than they expect: up; worse: down, per step), before Morale gain traits (see
- * lodgingMorale). A Glutton gains more per step; an Ascetic none. `better`: steps the food counts better than it is,
+ * lodgingMorale). An Ascetic gains none. `better`: steps the food counts better than it is,
  * up to luxury (a Camp Cook on the road).
  */
 export function foodMorale(c: Character, tier: FoodTier, better = 0): number {
   const diff = Math.min(3, foodQuality(tier) + better) - expectedQuality(c);
-  if (diff > 0) return comfortCounts(c) ? (traitValueOf(c, 'foodMoraleAbove')?.value ?? GUILD.food.moraleAbovePerStep) * diff : 0;
+  if (diff > 0) return comfortCounts(c) ? GUILD.food.moraleAbovePerStep * diff : 0;
   return diff < 0 ? -GUILD.food.moraleBelowPerStep * -diff : 0;
 }
 

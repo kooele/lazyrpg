@@ -584,7 +584,8 @@ export function resolveQuest(
   const fullGold = incomeFor(state, q.reward);
   // A Highborn in the party: the quest earns more renown (several don't add up).
   const highborn = went.filter((c) => traitValueOf(c, 'renown'));
-  const renownMult = Math.max(1, ...highborn.map((c) => traitMult(c, 'renown')));
+  // Each Highborn adds to it.
+  const renownMult = highborn.reduce((m, c) => m * traitMult(c, 'renown'), 1);
   const fullRenown = special ? 0 : gainFor(state, q.renown * renownMult);
   if (success && fullRenown > 0) for (const c of highborn) revealAll(c, traitsWith(c, 'renown'));
   const gold = Math.round(fullGold * share);
@@ -723,8 +724,6 @@ export function obedienceDrift(state: GameState): string[] {
     const k = c.contract;
     const before = k.obedience;
     k.obedience = driftObedience(before, relationshipOf(c));
-    // Stubborn: Obedience moves half as fast, as their relationship does.
-    if (k.obedience !== before && traitValueOf(c, 'relationshipLoss')) k.obedience = before + scaleByTraits(c, 'relationshipLoss', k.obedience - before);
     if (before >= work !== k.obedience >= work) {
       out.push(note(state, k.obedience >= work
         ? `${c.name}'s Obedience rose to ${Math.floor(k.obedience)}: obedient enough for Odd Jobs and the Marketplace again.`
@@ -735,6 +734,14 @@ export function obedienceDrift(state: GameState): string[] {
     }
   }
   return out;
+}
+
+/** Glutton: a day they eat (the party's food in the city, supplies or an inn on the road) does them good: Health. */
+function goodMeal(c: Character): void {
+  const t = traitValueOf(c, 'mealHealth');
+  if (!t) return;
+  changeHealth(c, t.value);
+  revealTrait(c, t.id);
 }
 
 /** Change a member's Morale and return by how much it actually moved (after traits and the 0-100 limits). */
@@ -928,21 +935,9 @@ export function buyDrinks(state: GameState, inn: InnTier): string | null {
   return null;
 }
 
-/** Heavy Drinkers back from today's quest who end the day without a round of drinks lose Morale. Returns the messages. */
-function missedDrinks(state: GameState): string[] {
-  const out: string[] = [];
-  for (const c of drinkers(state)) {
-    const t = traitValueOf(c, 'skippedDrinksMorale');
-    if (!t) continue;
-    const d = moraleChange(c, t.value);
-    revealTrait(c, t.id);
-    out.push(`${c.name} wanted a drink after the quest: Morale ${d}.`);
-  }
-  return out;
-}
-
-/** A round for the members back from today's quest: drinksPerPerson each. */
-export const drinksCost = (state: GameState, inn: InnTier) => drinkers(state).length * GUILD.inns[inn].drinksPerPerson;
+/** A round for the members back from today's quest: drinksPerPerson each (a Heavy Drinker's share costs double). */
+export const drinksCost = (state: GameState, inn: InnTier) =>
+  Math.round(drinkers(state).reduce((n, c) => n + traitMult(c, 'drinksCost'), 0) * GUILD.inns[inn].drinksPerPerson);
 
 /** Members who follow their schedule today: everyone not on (or just back from) a quest. */
 export function scheduledMembers(state: GameState, away: string[] = []): Character[] {
@@ -1228,7 +1223,6 @@ export function advanceDays(state: GameState, days: number, rng: Rng): string[] 
 export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 'road', away?: string[], opts: { inn?: boolean } = {}): string[] {
   const out: string[] = [];
   const say = (t: string) => out.push(note(state, t));
-  for (const t of missedDrinks(state)) say(t);
   for (const t of runSchedule(state, away ?? [])) say(t);
   state.day += 1;
   state.hour = DAWN;
@@ -1248,7 +1242,8 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       const night = (x: Character) => foodMorale(x, T.innFood) + lodgingMorale(x, T.innTier);
       for (const c of road) {
         feel(c, night(c), `${GUILD.inns[T.innTier].name.toLowerCase()}, ${GUILD.food[T.innFood].name.toLowerCase()} food`);
-        revealIfMatters(c, ['ascetic', 'highborn', 'glutton'], night);
+        revealIfMatters(c, ['ascetic', 'highborn'], night);
+        goodMeal(c);
       }
       say(`A night at the inn.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}`);
     } else {
@@ -1259,6 +1254,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       const { fed, hungry, foraged } = eatSupplies(state, road);
       const camp = (x: Character, step: number) => foodMorale(x, T.roadFood, step) + lodgingMorale(x, 'stables');
       for (const c of fed) {
+        goodMeal(c);
         feel(c, camp(c, better), 'camped, supplies');
         revealIfMatters(c, ['ascetic', 'highborn'], (x) => camp(x, better));
         if (cook && camp(c, better) !== camp(c, 0)) revealTrait(cook.c, cook.t!.id);
@@ -1289,7 +1285,8 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       if (!isHoused(c) || travelling.has(c.id)) continue;
       const tier = foodOf(state, c);
       const d = moraleChange(c, foodMorale(c, tier));
-      revealIfMatters(c, ['ascetic', 'highborn', 'glutton'], (x) => foodMorale(x, tier));
+      revealIfMatters(c, ['ascetic', 'highborn'], (x) => foodMorale(x, tier));
+      goodMeal(c);
       if (d) meals.push(`${c.name} ${d > 0 ? '+' : ''}${d} (expects ${FOOD_EXPECT_TEXT[expectedQuality(c)]})`);
     }
     if (meals.length) say(`Food. Morale: ${meals.join(', ')}.`);
@@ -1440,7 +1437,8 @@ function nightTraits(state: GameState, night: 'road' | 'city', away?: string[]):
     if (c.cityNights <= (TRAITS[t.id].cityNights ?? 0)) continue;
     const d = moraleChange(c, t.value);
     revealTrait(c, t.id);
-    out.push(`${c.name} is itching to set out again (${c.cityNights} nights in the city): Morale ${d}.`);
+    if (d > 0) out.push(`${c.name} is glad of a night in the city: Morale +${d}.`);
+    else if (d < 0) out.push(`${c.name} is itching to set out again (${c.cityNights} nights in the city): Morale ${d}.`);
   }
   return out;
 }

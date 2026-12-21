@@ -15,12 +15,12 @@ describe('supplies and the travel pack', () => {
     const s = start();
     s.gold = 1000;
     expect(packOf(s).supplies).toBe(0);
-    expect(buySupplies(s, 5)).toBeNull();
-    expect(packOf(s).supplies).toBe(5);
-    expect(s.gold).toBe(1000 - 5 * GUILD.travel.supplyPrice);
-    // The pack holds packBulk bulk at most.
+    expect(buySupplies(s, 3)).toBeNull();
+    expect(packOf(s).supplies).toBe(3);
+    expect(s.gold).toBe(1000 - 3 * GUILD.travel.supplyPrice);
+    // The pack holds packBulkPerMember bulk for each member in the lineup.
     expect(buySupplies(s, 999)).toBeNull();
-    expect(packOf(s).supplies * GUILD.travel.supplyBulk).toBe(GUILD.travel.packBulk);
+    expect(packOf(s).supplies * GUILD.travel.supplyBulk).toBe(GUILD.travel.packBulkPerMember * s.lineup.length);
     expect(suppliesRoom(s)).toBe(0);
     expect(buySupplies(s, 1)).toMatch(/full/);
     // Kept in the save.

@@ -102,8 +102,11 @@ export interface Unit {
   escaped?: boolean;
   /** Enemies this unit has killed this battle (Glory Hound). */
   kills?: number;
-  /** Traits that changed the unit's stats as it was made (Hulking, Brave...): revealed when the battle starts. */
+  /** Traits that changed the unit's stats as it was made (Hulking, Professional...): revealed when the battle starts. */
   traitsAtStart?: TraitId[];
+  /** Slow to Anger: how many enemy attacks have riled them up this battle, and the last one counted. */
+  riled?: number;
+  riledBy?: string;
   /** Gave up (human enemies that can't escape): out of the fight, and taken prisoner if the party wins. */
   surrendered?: boolean;
   /** Hit and Run fired: the unit has one free movement action left this turn (walk, or a Movement, Leap or Teleport skill). */
@@ -292,7 +295,7 @@ export function boostUnit(u: Unit, boost: number): void {
 export function makeUnit(character: Character, team: Team, pos: Point, blessing = 0, boost = 0): Unit {
   const stats = deriveStats(character);
   if (boost) for (const k of BOOSTED) stats[k] = Math.round(stats[k] * (1 + boost));
-  // Traits that change battle stats for the whole fight (Hulking, Nimble, Veteran, Hot-Headed, Tavern Brawler, Bookworm).
+  // Traits that change battle stats for the whole fight (Hulking, Veteran, Brawny, Bookworm, Hunter).
   const shown: TraitId[] = [];
   for (const t of traitsOf(character)) {
     const d = TRAITS[t];
@@ -303,7 +306,7 @@ export function makeUnit(character: Character, team: Team, pos: Point, blessing 
   }
   stats.movement = Math.max(1, stats.movement);
   stats.health = Math.max(1, stats.health);
-  // Party members fight with every stat lowered by injuries, low Morale (less if they're Brave) and (slaves) low
+  // Party members fight with every stat lowered by injuries, low Morale (less if they're Professional) and (slaves) low
   // Obedience, and raised by a church blessing (more for the Superstitious; not penetration: that's the weapon's, not
   // the fighter's).
   const penalty = character.enemyType ? 0 : combatPenalty(character);
@@ -510,11 +513,11 @@ export class Battle {
       this.explore();
     }
     // Hidden traits in effect from the start: stats set as the unit was made, Slow to Anger's slow start, and a Loyal
-    // member fighting beside the main character.
+    // member fighting alongside the party leader.
     for (const u of units) {
       for (const t of u.traitsAtStart ?? []) this.reveal(u, t, this.opening);
-      const slow = traitValueOf(u.character, 'slowBurn');
-      if (slow) this.reveal(u, slow.id, this.opening);
+      const slow = traitValueOf(u.character, 'riled');
+      if (slow?.value.start) this.reveal(u, slow.id, this.opening);
       const loyal = traitValueOf(u.character, 'withLeader');
       if (loyal && this.leaderStanding(u)) this.reveal(u, loyal.id, this.opening);
     }
@@ -625,7 +628,7 @@ export class Battle {
     return this.opening.splice(0);
   }
 
-  /** Is the main character (the Protagonist) on `u`'s side in this battle, and still standing? */
+  /** Is the party leader (the main character, the Protagonist) on `u`'s side in this battle, and still standing? */
   leaderStanding(u: Unit): boolean {
     return this.units.some((a) => a !== u && a.team === u.team && a.alive && !a.exited && !!a.character.traits?.includes('protagonist'));
   }
@@ -645,55 +648,37 @@ export class Battle {
     return !this.units.some((a) => a !== u && a.team === u.team && a.alive && !a.exited && withinRange(dist(a, u), range));
   }
 
-  /** Slow to Anger's P.Atk and M.Atk change in a round: `early` for the first rounds, then perRound more a round up to max. */
-  static slowBurnPct(sb: NonNullable<(typeof TRAITS)[TraitId]['slowBurn']>, round: number): number {
-    return round <= sb.earlyRounds ? sb.early : Math.min(sb.max, sb.perRound * (round - sb.earlyRounds));
-  }
-
-  /** Trait stat changes in effect for `u` right now (low HP, the round, being alone or beside an ally, the main character in the fight). */
+  /** Trait stat changes in effect for `u` right now (being alone or beside an ally, the leader in the fight, riled up). */
   traitMods(u: Unit): { id: TraitId; statPct?: Partial<Record<StatKey, number>>; statFlat?: Partial<Record<StatKey, number>> }[] {
     const out: { id: TraitId; statPct?: Partial<Record<StatKey, number>>; statFlat?: Partial<Record<StatKey, number>> }[] = [];
     for (const id of traitsOf(u.character)) {
       const d = TRAITS[id];
-      if (d.lowHp && u.alive && u.hp < u.stats.health * d.lowHp.below) out.push({ id, statPct: d.lowHp.statPct, statFlat: d.lowHp.statFlat });
-      if (d.slowBurn) {
-        const pct = Battle.slowBurnPct(d.slowBurn, this.round);
-        if (pct) out.push({ id, statPct: { pAtk: pct, mAtk: pct } });
-      }
       if (d.alone && this.isAlone(u, d.alone.range)) out.push({ id, statPct: d.alone.statPct });
       if (d.withLeader && this.leaderStanding(u)) out.push({ id, statPct: d.withLeader });
       if (d.withAlly && this.allyNextTo(u)) out.push({ id, statPct: d.withAlly });
+      if (d.riled) {
+        const pct = d.riled.start + d.riled.perAttack * Math.min(u.riled ?? 0, d.riled.max);
+        if (pct) out.push({ id, statPct: { pAtk: pct, mAtk: pct } });
+      }
     }
     return out;
   }
 
-  /** A Protective ally standing next to `u` (the one that guards best), if any. */
-  private guardOf(u: Unit): { unit: Unit; id: TraitId; pct: number } | null {
-    let best: { unit: Unit; id: TraitId; pct: number } | null = null;
-    for (const a of this.units) {
-      if (a === u || a.team !== u.team || !a.alive || a.exited || Math.max(Math.abs(a.x - u.x), Math.abs(a.y - u.y)) > 1) continue;
-      const g = traitValueOf(a.character, 'guardAllies');
-      if (g && (!best || g.value < best.pct)) best = { unit: a, id: g.id, pct: g.value };
-    }
-    return best;
-  }
-
   /**
-   * What traits do to a hit's damage: the attacker's against the kind of foe (Devout and Superstitious against Evil,
-   * Vengeful against humans, Hunter's Child against wild animals), the one they're engaged with (Duelist) or one left
-   * on its own (Cutthroat); a Protective target's own (more), and a Protective ally next to the target (less).
+   * What traits do to a hit's damage: the attacker's (see attackTraits) and the target's (see defenseTraits).
    */
   traitDamageMult(attacker: Unit, target: Unit): number {
     let m = 1;
     if (attacker.character.traits?.length) for (const t of this.attackTraits(attacker, target)) m *= 1 + t.pct;
-    const self = target.character.traits?.length ? traitValueOf(target.character, 'guardSelf') : null;
-    if (self) m *= 1 + self.value;
-    const guard = this.guardOf(target);
-    if (guard) m *= 1 + guard.pct;
+    if (target.character.traits?.length) for (const t of this.defenseTraits(attacker, target)) m *= 1 + t.pct;
     return m;
   }
 
-  /** The attacker's traits that change a hit on `target` right now, each with its damage change. */
+  /**
+   * The attacker's traits that change a hit on `target` right now, each with its damage change: against the kind of
+   * foe (Devout and Superstitious against Evil, Manslayer against humans, Hunter against wild animals), one left on its
+   * own (Predator), and the foe they're engaged with (Duelist).
+   */
   private attackTraits(attacker: Unit, target: Unit): { id: TraitId; pct: number }[] {
     const out: { id: TraitId; pct: number }[] = [];
     if (attacker.team === target.team) return out;
@@ -702,8 +687,23 @@ export class Battle {
       const d = TRAITS[id];
       if (d.vsTag && tags.includes(d.vsTag.tag)) out.push({ id, pct: d.vsTag.pct });
       if (d.vsCategory && this.foeCategory(target) === d.vsCategory.category) out.push({ id, pct: d.vsCategory.pct });
-      if (d.vsEngaged && attacker.engagedWith === target.uid) out.push({ id, pct: d.vsEngaged });
       if (d.vsIsolated && this.isAlone(target, d.vsIsolated.range)) out.push({ id, pct: d.vsIsolated.pct });
+      if (d.duel && attacker.engagedWith === target.uid) out.push({ id, pct: d.duel.dealt });
+    }
+    return out;
+  }
+
+  /**
+   * The target's traits that change a hit from `attacker` right now: less from humans (Manslayer), and while engaged,
+   * less from the foe they're engaged with and more from anyone else (Duelist).
+   */
+  private defenseTraits(attacker: Unit, target: Unit): { id: TraitId; pct: number }[] {
+    const out: { id: TraitId; pct: number }[] = [];
+    if (attacker.team === target.team) return out;
+    for (const id of traitsOf(target.character)) {
+      const d = TRAITS[id];
+      if (d.fromCategory && this.foeCategory(attacker) === d.fromCategory.category) out.push({ id, pct: d.fromCategory.pct });
+      if (d.duel && target.engagedWith) out.push({ id, pct: target.engagedWith === attacker.uid ? d.duel.taken : d.duel.others });
     }
     return out;
   }
@@ -711,13 +711,78 @@ export class Battle {
   /** A hit landed: reveal the hidden traits that changed it (see traitDamageMult and traitMods). */
   private hitReveals(attacker: Unit, target: Unit, events: BattleEvent[]): void {
     for (const t of this.attackTraits(attacker, target)) this.reveal(attacker, t.id, events);
-    // The attacker's attack (low HP, alone) and the target's Defense (alone).
+    for (const t of this.defenseTraits(attacker, target)) this.reveal(target, t.id, events);
+    // The attacker's attack (alone, riled) and the target's Defense (alone, beside an ally).
     for (const m of this.traitMods(attacker)) if (m.statPct?.pAtk || m.statPct?.mAtk) this.reveal(attacker, m.id, events);
     for (const m of this.traitMods(target)) if (m.statPct?.defense) this.reveal(target, m.id, events);
-    const self = traitValueOf(target.character, 'guardSelf');
-    if (self) this.reveal(target, self.id, events);
-    const guard = this.guardOf(target);
-    if (guard) this.reveal(guard.unit, guard.id, events);
+  }
+
+  /** Slow to Anger: an enemy's attack riles `target` up (once per attack, however many hits it lands). */
+  private rile(attacker: Unit, target: Unit, events: BattleEvent[]): void {
+    const r = traitValueOf(target.character, 'riled');
+    if (!r || !target.alive || attacker.team === target.team) return;
+    const by = `${attacker.uid}:${this.actionSeq}`;
+    if (target.riledBy === by) return;
+    target.riledBy = by;
+    if ((target.riled ?? 0) >= r.value.max) return;
+    target.riled = (target.riled ?? 0) + 1;
+    this.reveal(target, r.id, events);
+  }
+
+  /** Counts actions (skills, free attacks), so an attack of several hits riles a Slow to Anger target once. */
+  private actionSeq = 0;
+
+  /**
+   * Cowardly, Hot-Headed: what a step from `from` to `to` costs `u` as a share of its usual cost (1 if neither):
+   * cheaper away from the nearest enemy it knows of (`foes`: where its side thinks they are, see knownFoes), or toward it.
+   */
+  private leanCost(u: Unit, from: Point, to: Point, foes: Point[]): { mult: number; id: TraitId | null } {
+    if (!foes.length || !u.character.traits?.length) return { mult: 1, id: null };
+    const away = traitValueOf(u.character, 'moveAway');
+    const toward = traitValueOf(u.character, 'moveToward');
+    if (!away && !toward) return { mult: 1, id: null };
+    const near = (p: Point) => Math.min(...foes.map((f) => dist(f, p)));
+    const d = near(to) - near(from);
+    if (away && d > EPS) return { mult: away.value, id: away.id };
+    if (toward && d < -EPS) return { mult: toward.value, id: toward.id };
+    return { mult: 1, id: null };
+  }
+
+  /** A move along `path` that took a cheaper step for Cowardly or Hot-Headed: the trait shows. */
+  private leanReveals(u: Unit, path: Point[]): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    const foes = this.knownFoes(u).map((f) => f.at);
+    let at: Point = { x: u.x, y: u.y };
+    for (const p of path) {
+      const { id } = this.leanCost(u, at, p, foes);
+      if (id) {
+        this.reveal(u, id, events);
+        break;
+      }
+      at = p;
+    }
+    return events;
+  }
+
+  /**
+   * After the battle: escaped enemies a Manhunter caught. Each escaped enemy of the trait's category gets a roll per
+   * adventurer with it who fought (each one a chance on its own). Returns those caught; the traits that caught one show.
+   */
+  catchEscapees(rng: Rng): { caught: Unit[]; by: { hunter: Unit; prey: Unit }[] } {
+    const hunters = this.units.filter((u) => u.team === 'player' && traitValueOf(u.character, 'catchEscaped'));
+    const caught: Unit[] = [];
+    const by: { hunter: Unit; prey: Unit }[] = [];
+    for (const prey of this.units.filter((u) => u.team === 'enemy' && u.escaped && !u.spawned)) {
+      for (const h of hunters) {
+        const t = traitValueOf(h.character, 'catchEscaped')!;
+        if (this.foeCategory(prey) !== t.value.category || rng() >= t.value.chance) continue;
+        caught.push(prey);
+        by.push({ hunter: h, prey });
+        revealTrait(h.character, t.id);
+        break;
+      }
+    }
+    return { caught, by };
   }
 
   /** Current stat including status effects. */
@@ -750,7 +815,7 @@ export class Battle {
       const pct = sk.statPct?.[stat];
       if (pct) value *= Math.max(0, 1 + pct);
     }
-    // Traits that depend on how the fight is going (Cowardly, Slow to Anger, Loner, Loyal, Former Guard).
+    // Traits that depend on how the fight is going (Slow to Anger, Loner, Loyal, Shieldmate).
     if (u.character.traits?.length) {
       for (const m of this.traitMods(u)) {
         const pct = m.statPct?.[stat];
@@ -1058,6 +1123,7 @@ export class Battle {
    */
   private freeBasic(attacker: Unit, victim: Unit, cause: DamageCause, scale: number): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
+    this.actionSeq += 1;
     const basic = this.basicAttack(attacker, false);
     const projectile = isProjectile(basic);
     const events: BattleEvent[] = [];
@@ -1372,6 +1438,8 @@ export class Battle {
     const result = new Map<string, ReachInfo>([[key(u.x, u.y), { cost: 0, prev: null, hazards: 0 }]]);
     const frontier: { x: number; y: number; cost: number; hazards: number }[] = [{ x: u.x, y: u.y, cost: 0, hazards: 0 }];
     const { costs, through } = this.movementRules(u);
+    // Cowardly, Hot-Headed: steps away from (or toward) the enemies it knows of cost less.
+    const foes = traitValueOf(u.character, 'moveAway') || traitValueOf(u.character, 'moveToward') ? this.knownFoes(u).map((f) => f.at) : [];
     // Tiles it can cross but not stop on (Flight over units, Incorporeal through rock): kept apart (see pathTo).
     const transit = new Map<string, ReachInfo>();
     // Units block, except enemies the unit doesn't know are there (Stealthed, or in fog of war): it plans as if the
@@ -1400,7 +1468,7 @@ export class Battle {
         if (avoid?.has(key(nx, ny))) continue;
         const terrain = this.map.tiles[ny][nx];
         const base = solid(nx, ny) ? STAT_CONFIG.movementCosts.grass : costs[terrain] ?? TERRAIN[terrain].moveCost ?? 99;
-        const step = stepCost(base, diagonal);
+        const step = stepCost(base, diagonal) * (foes.length ? this.leanCost(u, cur, { x: nx, y: ny }, foes).mult : 1);
         if (step > left + EPS) continue;
         const cost = cur.cost + step;
         const k = key(nx, ny);
@@ -1553,7 +1621,10 @@ export class Battle {
       return { path: [], triggers: [{ index: -1, events: [fail, ...this.bonusMoveCheck(u, before)] }], interrupted: false };
     }
     u.exploredByMove = [];
-    const result = this.walk(u, this.routeTo(u, dest, avoidWatch, reach));
+    const route = this.routeTo(u, dest, avoidWatch, reach);
+    const lean = this.leanReveals(u, route);
+    const result = this.walk(u, route);
+    if (lean.length) result.triggers.unshift({ index: 0, events: lean });
     u.exploredByMove.push(...this.explore());
     // A move that spots an enemy, or brings more than UNDO_REVEAL_TILES new tiles into sight, can't be taken back:
     // otherwise it would be free scouting.
@@ -1590,7 +1661,10 @@ export class Battle {
     const bonus = this.payFor(u, id);
     const fail = this.shockFail(u, this.def(u, id).name);
     if (fail) return { path: [], triggers: [{ index: -1, events: [fail, ...bonus] }], interrupted: false };
-    const result = this.walk(u, this.pathTo(reach, dest));
+    const route = this.pathTo(reach, dest);
+    const lean = this.leanReveals(u, route);
+    const result = this.walk(u, route);
+    if (lean.length) result.triggers.unshift({ index: 0, events: lean });
     if (bonus.length) result.triggers.push({ index: result.path.length - 1, events: bonus });
     this.updateSightings();
     return result;
@@ -2201,12 +2275,17 @@ export class Battle {
   // ---- resist ------------------------------------------------------------------------
 
   /**
-   * Chance (0-100, whole number) that `t` shrugs off a debuff, put on it by `source` if given (a Hedge Witch's are
-   * harder to resist; `known`: only if the party knows about the trait, for what the screen shows).
+   * Chance (0-100, whole number) that `t` shrugs off a debuff, put on it by `source` if given (a Hedge Witch's ignore
+   * part of its Resist; `known`: only if the party knows about the trait, for what the screen shows).
    */
   resistChance(t: Unit, source?: Unit, known = false): number {
-    const witch = source && source.team !== t.team ? traitValueOf(known ? asKnown(source.character) : source.character, 'curse') : null;
-    return Math.round(resistChance(this.stat(t, 'resist'), this.rules.defenseScale) * (witch?.value ?? 1) * 100);
+    return Math.round(resistChance(this.stat(t, 'resist') * (1 - this.resistPenOf(source, t, known)), this.rules.defenseScale) * 100);
+  }
+
+  /** Hedge Witch: the share of `t`'s Resist that `source`'s statuses ignore (0 without the trait). */
+  private resistPenOf(source: Unit | undefined, t: Unit, known = false): number {
+    if (!source || source.team === t.team) return 0;
+    return traitValueOf(known ? asKnown(source.character) : source.character, 'resistPen')?.value ?? 0;
   }
 
   // ---- vision (fog of war; stats.json "vision".enabled) --------------------------------
@@ -2365,11 +2444,16 @@ export class Battle {
   /** Deal one hit: a damage event per damage type in it. */
   private dealHit(attacker: Unit, target: Unit, part: DamagePart, cause: DamageCause, projectile = false, pPenBonus = 0): BattleEvent[] {
     const events: BattleEvent[] = [];
-    if (attacker.character.traits?.length || target.character.traits?.length || this.guardOf(target)) this.hitReveals(attacker, target, events);
+    if (attacker.character.traits?.length || target.character.traits?.length) this.hitReveals(attacker, target, events);
+    // Nimble: opportunity attacks hurt less.
+    const dodge = cause === 'opportunity' ? traitValueOf(target.character, 'opportunityTaken') : null;
+    if (dodge) this.reveal(target, dodge.id, events);
     for (const p of this.hitPortions(attacker, target, part, projectile, pPenBonus)) {
       if (!target.alive) break;
-      events.push(...this.dealDamage(target, p.amount, attacker.uid, cause, false, p.type));
+      events.push(...this.dealDamage(target, dodge ? Math.round(p.amount * dodge.value) : p.amount, attacker.uid, cause, false, p.type));
     }
+    // Slow to Anger: an enemy's attack riles them up.
+    if (cause !== 'zone' && target.character.traits?.length) this.rile(attacker, target, events);
     return events;
   }
 
@@ -2661,7 +2745,7 @@ export class Battle {
   healAmount(caster: Unit, skill: SkillDef, target?: Unit): number {
     const missing = target ? target.stats.health - target.hp : 0;
     const maxHp = (skill.heal?.maxHpPct ?? 0) * (target ?? caster).stats.health;
-    // Temple-Raised: their heals restore more.
+    // Mender: their heals restore more.
     const k = caster.character.traits?.length ? traitMult(caster.character, 'healing') : 1;
     return Math.round(((skill.heal?.mAtk ?? 0) * this.stat(caster, 'mAtk') + (skill.heal?.missingHp ?? 0) * missing + maxHp) * k);
   }
@@ -2700,8 +2784,6 @@ export class Battle {
     if (fortitude) events.push({ type: 'passive', target: target.uid, name: this.passives(target).find((sk) => sk.surviveLethal)!.name, text: '1 HP' });
     const killer = killed && source ? this.units.find((x) => x.uid === source) : undefined;
     if (killer && killer.team !== target.team) killer.kills = (killer.kills ?? 0) + 1;
-    // Cowardly: in effect from the moment HP drops below their line.
-    if (!killed) for (const m of this.traitMods(target)) if (TRAITS[m.id].lowHp) this.reveal(target, m.id, events);
     if (killer) events.push(...this.onKill(killer, target));
     // Split: a slime that falls breaks into smaller ones around where it fell.
     if (killed && !target.spawned) {
@@ -2809,6 +2891,7 @@ export class Battle {
    * (Blitz). Without it a push goes straight away from the user and a follow-up picks the nearest enemy it can reach.
    */
   perform(u: Unit, skillId: string, tile: Point, aim2?: Point): BattleEvent[] {
+    this.actionSeq += 1;
     const skill = this.def(u, skillId);
     if (!skill) throw new Error(`Unknown skill ${skillId}`);
     if (!this.canAct(u)) throw new Error(`${u.character.name}'s turn is over`);
@@ -3323,18 +3406,19 @@ export class Battle {
     }
     if (def.debuff && !unresisted && !def.unresisted) {
       const plain = resistChance(this.stat(t, 'resist'), this.rules.defenseScale);
-      // Hedge Witch: their curses are harder to shake off. Northerner: the cold is easier to.
-      const witch = source.team !== t.team ? traitValueOf(source.character, 'curse') : null;
+      // Hedge Witch: their curses ignore part of the Resist. Northerner: the cold is easier to shake off.
+      const pen = this.resistPenOf(source, t);
+      const witch = pen ? traitValueOf(source.character, 'resistPen') : null;
+      const cursed = resistChance(this.stat(t, 'resist') * (1 - pen), this.rules.defenseScale);
       const tough = traitsOf(t.character).find((x) => TRAITS[x].resistMore?.statuses.includes(id));
-      const w = witch?.value ?? 1;
       const n = tough ? TRAITS[tough].resistMore!.mult : 1;
-      const chance = Math.min(1, plain * w * n);
+      const chance = Math.min(1, cursed * n);
       if (plain > 0) {
         const roll = this.rng();
         if (roll < chance) {
           const events: BattleEvent[] = [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: Math.round(chance * 100) }];
           // Resisted only thanks to the trait: it shows.
-          if (tough && roll >= Math.min(1, plain * w)) this.reveal(t, tough, events);
+          if (tough && roll >= cursed) this.reveal(t, tough, events);
           return events;
         }
         // It would have been resisted but for the trait: it lands, and the trait shows.

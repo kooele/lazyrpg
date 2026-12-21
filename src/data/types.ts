@@ -707,11 +707,11 @@ export interface EnemyLoadout {
 export const TRAIT_IDS = [
   'protagonist',
   // Battle
-  'brave', 'cowardly', 'hot_headed', 'slow_to_anger', 'loyal', 'loner', 'quick_learner', 'veteran',
-  'devout', 'superstitious', 'northerner', 'vengeful', 'hulking', 'former_guard', 'protective',
-  'tavern_brawler', 'duelist', 'bookworm', 'hedge_witch', 'temple_raised', 'nimble', 'cutthroat', 'hunters_child',
+  'professional', 'cowardly', 'hot_headed', 'slow_to_anger', 'loyal', 'loner', 'quick_learner', 'veteran',
+  'devout', 'superstitious', 'northerner', 'manslayer', 'manhunter', 'hulking', 'shieldmate',
+  'brawny', 'duelist', 'bookworm', 'hedge_witch', 'mender', 'nimble', 'predator', 'hunter',
   // Non-battle
-  'ascetic', 'highborn', 'glutton', 'heavy_drinker', 'restless', 'gloomy', 'glory_hound', 'hardy', 'frail',
+  'ascetic', 'highborn', 'glutton', 'heavy_drinker', 'restless', 'apathetic', 'glory_hound', 'hardy', 'frail',
   'friendly', 'stubborn', 'materialistic', 'grumbler', 'life_of_the_party',
   'wanderlust', 'homesick', 'wayfinder', 'camp_cook', 'forager', 'watchful', 'strong_back', 'handy', 'haggler',
 ] as const;

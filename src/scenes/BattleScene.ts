@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { blessingBonus } from '../game/church';
 import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
-import type { ApCost, Quest, SkillDef, StatKey, Stats } from '../data/types';
+import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
@@ -2625,6 +2625,19 @@ export class BattleScene extends Phaser.Scene {
     else this.ask(this.demo ? 'Retreat to camp?\nThis counts as a defeat.' : 'Retreat to the city?\nThe quest fails (no reward, no XP).', () => this.endBattle('defeat'), 'Retreat');
   }
 
+  /**
+   * Manhunter: after a won battle, human enemies that escaped may be caught (see Battle.catchEscapees) and taken
+   * prisoner with those who surrendered. Returns them and a line for each.
+   */
+  private manhunt(outcome: string): { caught: Character[]; lines: string[] } {
+    if (outcome !== 'victory') return { caught: [], lines: [] };
+    const { by } = this.battle.catchEscapees(makeRng(Date.now() & 0xffffffff));
+    return {
+      caught: by.map((x) => x.prey.character),
+      lines: by.map((x) => `${x.hunter.character.name} ran down ${x.prey.character.name}, who had fled: taken prisoner.`),
+    };
+  }
+
   private endBattle(outcome: 'victory' | 'left' | 'defeat'): void {
     if (this.mode === 'over') return;
     this.mode = 'over';
@@ -2647,9 +2660,10 @@ export class BattleScene extends Phaser.Scene {
       const conditions = this.battle.units.filter((u) => u.team === 'player')
         .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
       const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
-      const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
+      const hunt = this.manhunt(outcome);
+      const captives = [...enemies.filter((u) => u.surrendered).map((u) => u.character), ...hunt.caught];
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
-      lines = resolveEncounter(state, outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length }, this.battle.round);
+      lines = [...hunt.lines, ...resolveEncounter(state, outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length }, this.battle.round)];
       markDirty();
       title = win ? 'Victory!' : outcome === 'left' ? 'Broke Away' : 'Defeat';
     } else if (this.showmatch) {
@@ -2672,7 +2686,8 @@ export class BattleScene extends Phaser.Scene {
         .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
       // Units brought in mid-battle (summons, a slime's split) leave no loot and don't count toward the quest's numbers.
       const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
-      const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
+      const hunt = this.manhunt(outcome);
+      const captives = [...enemies.filter((u) => u.surrendered).map((u) => u.character), ...hunt.caught];
       // Killed: fell in battle (not fled, not surrendered). They leave loot once the enemy is driven off.
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
       const state = requireState();
@@ -2681,11 +2696,13 @@ export class BattleScene extends Phaser.Scene {
       markDirty();
       // The short version here; the full report waits at the city gate.
       const r = state.questReport!;
+      r.lines.unshift(...hunt.lines);
       win = r.success;
       title = r.success ? 'Quest Complete!' : 'Quest Failed';
       const how = outcome === 'victory' ? 'The enemy is driven off.' : outcome === 'left' ? 'The party has left the area.' : 'The party has fallen.';
       lines = [
         how,
+        ...hunt.lines,
         `Completion: ${Math.round(r.completion * 100)}% (${Math.round(this.objective!.fullAt * 100)}% pays in full)`,
         `Reward: ${r.gold} of ${r.fullGold} Gold`,
         `Renown: ${r.renown >= 0 ? '+' : ''}${Math.round(r.renown)}`,

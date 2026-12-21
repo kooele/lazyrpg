@@ -163,7 +163,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `The encounter says whether they came looking for a fight, and how dangerous they are in skulls. Your quest carries on either way.`);
   add('Quests', 'Supplies',
     `Each member travelling eats one supply for every night camped on the road. Buy them before setting out (Buy Supplies at the city gate, or the Market on the regional map) for ${T.supplyPrice} gold each; the departure shows how many the trip needs.\n\n`
-    + `They go in the travel pack, which holds ${T.packBulk} bulk; a supply takes ${T.supplyBulk}. A full pack (${Math.floor(T.packBulk / T.supplyBulk)} supplies) feeds four members for ${Math.floor(T.packBulk / T.supplyBulk / 4)} nights.\n\n`
+    + `They go in the travel pack: each member carrying it (the lineup before setting out, those travelling on the road) adds ${T.packBulkPerMember} bulk, and a supply takes ${T.supplyBulk}. A full pack carries ${Math.floor(T.packBulkPerMember / T.supplyBulk)} nights' supplies for everyone.\n\n`
     + `A night camped counts as the stables and ${G.food[T.roadFood].name.toLowerCase()} food, with Morale as usual against what each member expects (see Food and Lodging). A member with no supply left goes hungry and loses ${T.hungryMorale} more Morale.`);
   add('Quests', 'Settlements',
     `The towns and forts on the regional map have a market and an inn (you don't go in: use the buttons when the party is there).\n\n`
@@ -290,7 +290,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Your main character picks up to ${MAX_TRAITS} when you start (or none), on top of Protagonist; so do custom recruits.\n\n`
     + `Each good trait you know an adventurer has raises what they ask and sell for by ${pct(TRAIT_KIND_VALUE.good - 1)} (a rare one ${pct(RARE_GOOD_VALUE - 1)}); each bad one lowers it by ${pct(1 - TRAIT_KIND_VALUE.bad)}.`);
   add('Party', 'Hidden Traits',
-    `The traits of adventurers you meet (in the guild hall, at the slave market, in rival parties, as prisoners) are hidden: each shows as ? until the first time it takes effect, such as a Glutton's first meal or a Cowardly member's first time below half HP. The log says when one shows itself, and from then on it's known.\n\n`
+    `The traits of adventurers you meet (in the guild hall, at the slave market, in rival parties, as prisoners) are hidden: each shows as ? until the first time it takes effect, such as a Glutton's first meal or a Hot-Headed member's first charge at the enemy. The log says when one shows itself, and from then on it's known.\n\n`
     + `Hidden traits work all the same; they just don't count toward what an adventurer asks or sells for until they're known.`);
   add('Party', 'Protagonist',
     `Your main character's trait: they recover Health ${TRAITS.protagonist.healthRecovery}× as fast and gain ${TRAITS.protagonist.moraleGain}× as much Morale. Morale losses are unchanged.\n\n`

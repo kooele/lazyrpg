@@ -197,7 +197,7 @@ export interface GuildConfig {
   inns: Record<InnTier, InnConfig>;
   /** Out on the regional map: supplies, the travel pack, and nights camped or at a settlement's inn (see guild.json travel). */
   travel: {
-    supplyPrice: number; supplyBulk: number; packBulk: number;
+    supplyPrice: number; supplyBulk: number; packBulkPerMember: number;
     /** Morale lost, on top of the road's poor food, by a member who goes a night without supplies. */
     hungryMorale: number;
     roadFood: FoodTier;
@@ -724,7 +724,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const t = obj(d.travel, 'travel');
       const tier = <T extends string>(v: unknown, p: string, of: readonly T[]): T => (of.includes(v as T) ? (v as T) : fail(p, `must be one of: ${of.join(', ')}`));
       return {
-        ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'supplyBulk' | 'packBulk' | 'hungryMorale'>>(d.travel, 'travel', ['supplyPrice', 'supplyBulk', 'packBulk', 'hungryMorale']),
+        ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'supplyBulk' | 'packBulkPerMember' | 'hungryMorale'>>(d.travel, 'travel', ['supplyPrice', 'supplyBulk', 'packBulkPerMember', 'hungryMorale']),
         roadFood: tier(t.roadFood, 'travel.roadFood', FOOD_TIERS),
         innTier: tier(t.innTier, 'travel.innTier', INN_TIERS),
         innFood: tier(t.innFood, 'travel.innFood', FOOD_TIERS),
