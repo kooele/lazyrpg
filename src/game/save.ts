@@ -4,7 +4,7 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../
 import { ENEMIES, ENEMY_GROUPS, LOOT } from '../data/enemies';
 import {
   ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS, WORKSHOP_PARTS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type Carriage, type LootItem, type WorkshopOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
+  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type Carriage, type WorkshopOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
 } from '../data/types';
 import gameVersion from '../../version.json';
 import { bodyStats, makeRng, tidyTreeSkills } from './character';
@@ -122,7 +122,7 @@ function validateWorkshopOrders(raw: unknown): WorkshopOrder[] {
 function validatePack(raw: unknown): GameState['pack'] {
   const o = obj(raw, 'pack');
   const supplies = Math.min(maxSupplies(), int(o.supplies ?? 0, 'pack.supplies', 0, 9999));
-  const loot = o.loot === undefined ? [] : validateInventory(o.loot, 'pack.loot').filter((i): i is LootItem => i.kind === 'trophy' || i.kind === 'material');
+  const loot = o.loot === undefined ? [] : validateInventory(o.loot, 'pack.loot');
   return { supplies, ...(loot.length ? { loot } : {}) };
 }
 

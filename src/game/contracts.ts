@@ -414,8 +414,9 @@ export function joinParty(state: GameState, a: FreeAdventurer, contract: Contrac
  */
 export function leaveParty(state: GameState, c: Character, greed = 1): void {
   const back = returnGear(state, c);
+  const where = state.travel?.members.includes(c.id) ? 'in its cargo' : 'in the stash';
   if (back.length) {
-    state.log.push({ day: state.day, text: `${c.name} handed back the party's ${back.map(itemName).join(' and ')} (in the stash).` });
+    state.log.push({ day: state.day, text: `${c.name} handed back the party's ${back.map(itemName).join(' and ')} (${where}).` });
     state.log = state.log.slice(-60);
   }
   state.party = state.party.filter((m) => m.id !== c.id);

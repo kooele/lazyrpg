@@ -1,14 +1,16 @@
 // The cargo on the road: what the party carries, and what to leave behind when it can't carry it all (after a battle).
 import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
-import type { LootItem } from '../data/types';
-import { incomeFor } from '../game/campaign';
+import type { Item } from '../data/types';
+import { gainFor, incomeFor } from '../game/campaign';
 import { cargoCapacity, cargoOver, carriedLoot, currentLoad, itemCargo, keepLoad, loadCargo, suggestLoad, type Load } from '../game/cargo';
 import { prisonerWanted } from '../game/city';
-import { itemName, stacks } from '../game/inventory';
+import { itemName, itemValue, stacks } from '../game/inventory';
 import { markDirty, requireState } from '../game/session';
 import { suppliesAhead } from '../game/travel';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, panel, text, toast, type ScrollItem } from './widgets';
+
+const KIND: Record<Item['kind'], string> = { weapon: 'Weapon', armor: 'Armor', material: 'Material', trophy: 'Trophy', crystal: 'Crystal' };
 
 /** One line of the dialog: a thing carried, how many there are and how many to keep. */
 interface Row {
@@ -47,10 +49,12 @@ export function cargoDialog(scene: Phaser.Scene, onClose: () => void): void {
       kept: (l) => (l.prisoners.includes(id) ? 1 : 0), set: (l, n) => ({ ...l, prisoners: [...l.prisoners.filter((x) => x !== id), ...(n ? [id] : [])] }),
     });
   }
-  for (const s of stacks(carriedLoot(state)).sort((a, b) => (b.item as LootItem).value - (a.item as LootItem).value)) {
+  for (const s of stacks(carriedLoot(state)).sort((a, b) => itemValue(b.item) - itemValue(a.item))) {
     const items = carriedLoot(state).filter((i) => s.ids.includes(i.id));
+    const value = itemValue(s.item);
+    const worth = s.item.kind === 'crystal' ? `${gainFor(state, value)} XP` : `${incomeFor(state, value)} Gold`;
     rows.push({
-      name: itemName(s.item), about: `${itemCargo(s.item)} Cargo Each · ${s.item.kind === 'trophy' ? 'Trophy' : 'Material'} · ${incomeFor(state, items[0].value)} Gold Each`, max: s.count,
+      name: itemName(s.item), about: `${itemCargo(s.item)} Cargo Each · ${KIND[s.item.kind]} · ${worth} Each`, max: s.count,
       kept: (l) => l.loot.filter((i) => s.ids.includes(i.id)).length,
       set: (l, n) => ({ ...l, loot: [...l.loot.filter((i) => !s.ids.includes(i.id)), ...items.slice(0, n)] }),
     });
@@ -118,7 +122,7 @@ export function cargoDialog(scene: Phaser.Scene, onClose: () => void): void {
     return { obj: row, height: 42 };
   }), 'top');
   if (!rows.length) layer.add(text(scene, WIDTH / 2, Y + 220, 'The party carries nothing.', { fontSize: '14px', color: COLORS.dim }).setOrigin(0.5));
-  // The best load by gold (with the supplies the road ahead needs), to go back to; Cancel only when nothing has to go.
+  // The best load by worth (with the supplies the road ahead needs), to go back to; Cancel only when nothing has to go.
   layer.add(over
     ? button(scene, X + 24, Y + H - 58, bw, 40, 'Keep the Best', () => {
       load = suggestLoad(state, ahead.needed);

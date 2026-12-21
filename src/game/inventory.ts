@@ -35,6 +35,15 @@ export function addItem(state: GameState, kind: GearKind, g: Gear): GearItem {
   return item;
 }
 
+/**
+ * Items the party comes by: into the stash, or (`carried`, when they turn up on the road) in its cargo until it's back in
+ * the city. They may not fit: see cargoOver in cargo.ts.
+ */
+export function gainItems(state: GameState, items: Item[], carried = !!state.travel): void {
+  if (!carried) state.inventory.push(...items);
+  else if (items.length) state.pack = { supplies: 0, ...state.pack, loot: [...(state.pack?.loot ?? []), ...items] };
+}
+
 const QUALITY_ORDER = Object.keys(QUALITIES);
 const TYPE_ORDER = { weapon: Object.keys(WEAPONS), armor: Object.keys(ARMORS) };
 
@@ -170,7 +179,7 @@ export function unequip(state: GameState, memberId: string, kind: GearKind): str
 /**
  * A member is leaving the party: gear handed out from the stash goes back to it, and they put their own gear (ownGear)
  * back on. `all`: everything they carry goes to the stash, own gear too (slaves sold or seized, members who died).
- * Returns the items returned.
+ * Out on the road, the party carries it home instead. Returns the items returned.
  */
 export function returnGear(state: GameState, c: Character, all = false): GearItem[] {
   const out: GearItem[] = [];
@@ -178,16 +187,17 @@ export function returnGear(state: GameState, c: Character, all = false): GearIte
     const g = c[slotOf(kind)];
     const own = c.ownGear?.[kind];
     if (g && (all || g.issued)) {
-      out.push(addItem(state, kind, { type: g.type, quality: g.quality }));
+      out.push(makeItem(kind, g));
       c[slotOf(kind)] = null;
     }
     if (own) {
-      if (all) out.push(addItem(state, kind, own));
+      if (all) out.push(makeItem(kind, own));
       else if (!c[slotOf(kind)]) c[slotOf(kind)] = { type: own.type, quality: own.quality };
       else continue;
       dropOwn(c, kind);
     }
   }
+  gainItems(state, out, !!state.travel?.members.includes(c.id));
   return out;
 }
 

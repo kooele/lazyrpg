@@ -1,22 +1,22 @@
-// Cargo: what the party can carry on the road (guild.json travel.cargo). Supplies, trophies, materials and prisoners all
-// take room in it; what doesn't fit after a battle is left behind. Trophies and materials go to the stash once the party
-// is back in the city. Pure logic (no Phaser).
+// Cargo: what the party can carry on the road (guild.json travel.cargo). Supplies, loot, gear nobody is wearing and
+// prisoners all take room in it; what doesn't fit after a battle is left behind. Loot and gear go to the stash once the
+// party is back in the city. Pure logic (no Phaser).
 import { MAX_PARTY_SIZE } from '../data/content';
 import { GUILD } from '../data/guild';
 import { TRAITS } from '../data/traits';
-import type { Character, GameState, Item, LootItem, TravelPack } from '../data/types';
-import { itemName, stacks } from './inventory';
+import { isGearItem, type Character, type GameState, type Item, type TravelPack } from '../data/types';
+import { itemName, itemValue, stacks } from './inventory';
 import { asKnown, traitMult } from './traits';
 import { carriageAtHand, carriageBonus } from './workshop';
 
 /** What the party carries (nothing if it hasn't packed yet). */
 export const packOf = (state: GameState): TravelPack => state.pack ?? { supplies: 0 };
 
-/** The trophies and materials the party is carrying home. */
-export const carriedLoot = (state: GameState): LootItem[] => packOf(state).loot ?? [];
+/** The loot and gear the party is carrying home. */
+export const carriedLoot = (state: GameState): Item[] => packOf(state).loot ?? [];
 
-/** The cargo a stash item takes on the road: trophies and materials; crystals and gear take none. */
-export const itemCargo = (i: Pick<Item, 'kind'>): number => (i.kind === 'trophy' || i.kind === 'material' ? GUILD.travel.cargo[i.kind] : 0);
+/** The cargo an item takes on the road. */
+export const itemCargo = (i: Item): number => GUILD.travel.cargo[isGearItem(i) ? 'gear' : i.kind];
 
 /** Who carries the cargo: those on the road, or (in the city) the lineup. */
 function carriers(state: GameState): Character[] {
@@ -41,10 +41,10 @@ export function maxSupplies(): number {
   return Math.floor((MAX_PARTY_SIZE * C.perMember * strongest + carriage) / C.supply);
 }
 
-/** What the party carries, or could: how many supplies, which trophies and materials, and which prisoners (character ids). */
+/** What the party carries, or could: how many supplies, which loot and gear, and which prisoners (character ids). */
 export interface Load {
   supplies: number;
-  loot: LootItem[];
+  loot: Item[];
   prisoners: string[];
 }
 
@@ -68,8 +68,8 @@ export const cargoUsed = (state: GameState) => loadCargo(currentLoad(state));
 export const cargoOver = (state: GameState) => (state.travel ? Math.max(0, cargoUsed(state) - cargoCapacity(state)) : 0);
 
 /**
- * The load worth keeping when it doesn't all fit: the supplies the party will eat (`needed`), then trophies, materials
- * and prisoners, the most gold for the cargo first, then any other supplies.
+ * The load worth keeping when it doesn't all fit: the supplies the party will eat (`needed`), then loot, gear and
+ * prisoners, worth the most for the cargo first (a crystal's XP counts as gold), then any other supplies.
  */
 export function suggestLoad(state: GameState, needed: number): Load {
   const C = GUILD.travel.cargo;
@@ -83,7 +83,7 @@ export function suggestLoad(state: GameState, needed: number): Load {
   };
   takeSupplies(needed);
   const spoils = [
-    ...all.loot.map((item) => ({ worth: item.value / itemCargo(item), cargo: itemCargo(item), take: () => out.loot.push(item) })),
+    ...all.loot.map((item) => ({ worth: itemValue(item) / itemCargo(item), cargo: itemCargo(item), take: () => out.loot.push(item) })),
     ...state.prisoners.map((p) => ({ worth: p.price / C.prisoner, cargo: C.prisoner, take: () => out.prisoners.push(p.character.id) })),
   ].sort((a, b) => b.worth - a.worth);
   for (const s of spoils) {
@@ -115,13 +115,6 @@ export function keepLoad(state: GameState, load: Load): string | null {
   state.log = state.log.slice(-60);
   state.questReport?.lines.push(line);
   return null;
-}
-
-/** What a battle brought: on the road trophies and materials are carried (they may not fit: see cargoOver), the rest goes to the stash. */
-export function takeSpoils(state: GameState, items: Item[]): void {
-  const carried = state.travel ? items.filter((i): i is LootItem => itemCargo(i) > 0) : [];
-  if (carried.length) state.pack = { ...packOf(state), loot: [...carriedLoot(state), ...carried] };
-  state.inventory.push(...items.filter((i) => !(carried as Item[]).includes(i)));
 }
 
 /** Back in the city: what the party carried goes to the stash (supplies stay packed). */

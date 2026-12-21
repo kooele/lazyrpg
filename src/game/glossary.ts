@@ -178,9 +178,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `When two or more camp together and nobody goes hungry, each contract member and slave among them gains ${T.campRelationship} relationship.`);
   add('Quests', 'Cargo',
     `What the party can carry on the road: ${T.cargo.perMember} for each member going, plus the carriage's (see Workshop).\n\n`
-    + `• A supply: ${T.cargo.supply}\n• A trophy: ${T.cargo.trophy}\n• A material: ${T.cargo.material}\n• A prisoner: ${T.cargo.prisoner}\n• Crystals and gear: none\n\n`
-    + `When a battle brings more than fits, you pick what to keep before the party travels on. Supplies, trophies and materials left behind are gone, and prisoners go free.\n\n`
-    + `Press Cargo on the regional map to see what the party carries, or to leave something behind. Trophies and materials reach the stash once the party is back in the city.`);
+    + `• A supply: ${T.cargo.supply}\n• A trophy: ${T.cargo.trophy}\n• A material: ${T.cargo.material}\n• A crystal: ${T.cargo.crystal}\n• A piece of gear nobody is wearing: ${T.cargo.gear}\n• A prisoner: ${T.cargo.prisoner}\n\n`
+    + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free.\n\n`
+    + `Press Cargo on the regional map to see what the party carries, or to leave something behind. Loot and gear reach the stash once the party is back in the city.`);
   add('Quests', 'Settlements',
     `The towns and forts on the regional map have a market and an inn (you don't go in: use the buttons when the party is there).\n\n`
     + `• Market: buy supplies, ${T.supplyPrice} gold each.\n• Inn: end the day there. Each traveller pays for a ${G.inns[T.innTier].name.toLowerCase()} and ${G.food[T.innFood].name.toLowerCase()} food (${G.inns[T.innTier].pricePerPerson + G.food[T.innFood].pricePerPerson} gold), uses no supplies, and gets the Morale of that lodging and food.`);
@@ -222,7 +222,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Wildlife (wolves, spiders, bears...): materials, worth more than trophies. Sell them at the Marketplace.\n`
     + `• Evil (the undead, demons): crystals. Use them on a member in Equipment for XP.\n`
     + `• Humans (bandits): nothing. Take them prisoner instead (see Prisoners).\n\n`
-    + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for. Trophies and materials take room on the way home (see Cargo).`);
+    + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for. Loot takes room on the way home (see Cargo).`);
   add('Rewards', 'Prisoners',
     `Human enemies who surrender are taken prisoner if you win, if the party has room for them (see Cargo). The city gate won't let them in until each one is registered:\n\n`
     + `• Turned in for a bounty (see Bounties), or\n• Registered as your slave (wanted level ${W.slaveFrom}+ only, if the party has room) for a fee. The higher their bounty, the lower the fee. They start at 0 Obedience.\n\n`

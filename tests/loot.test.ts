@@ -90,7 +90,7 @@ describe('enemy loot', () => {
     expect(s.gold).toBe(gold + reward);
     expect(lines).toContain(`Trophies: Goblin Ear. Turn them in at the city gate (${lootValue('trophy', 'goblin')} gold).`);
     expect(lines).toContain(`Materials: Wolf Pelt ×2 (to sell at the Marketplace: ${2 * lootValue('material', 'grey_wolf')} gold).`);
-    expect(lines).toContain(`Crystals: Bone Crystal (in the stash: use them on members in Equipment for ${lootValue('crystal', 'skeleton')} XP in all).`);
+    expect(lines).toContain(`Crystals: Bone Crystal (to use on members in Equipment: ${lootValue('crystal', 'skeleton')} XP in all).`);
     expect(trophies(s)).toHaveLength(1);
   });
 });

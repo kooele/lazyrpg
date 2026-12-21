@@ -1011,8 +1011,8 @@ export interface Progress {
 export interface TravelPack {
   /** Supplies: one feeds a member for a night camped on the road. */
   supplies: number;
-  /** Trophies and materials won on the road: they go to the stash once the party is back in the city. */
-  loot?: LootItem[];
+  /** Loot and gear picked up on the road: they go to the stash once the party is back in the city. */
+  loot?: Item[];
 }
 
 export interface Travel {

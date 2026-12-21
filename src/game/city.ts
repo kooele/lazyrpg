@@ -17,7 +17,7 @@ import {
   type BattleCondition,
 } from './condition';
 import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simulateGuildDay, updateRanks } from './guild';
-import { itemName, itemValue, returnGear, stacks } from './inventory';
+import { gainItems, itemName, itemValue, returnGear, stacks } from './inventory';
 import { battleLoot, bounty, enslavable, rollWanted } from './loot';
 import { smithyDay } from './smithy';
 import { workshopDay } from './workshop';
@@ -30,7 +30,7 @@ import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
 import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
-import { cargoCapacity, cargoOver, cargoUsed, packOf, takeSpoils } from './cargo';
+import { cargoCapacity, cargoOver, cargoUsed, packOf } from './cargo';
 import { eatSupplies, nightlySupplies } from './supplies';
 
 // ---- a new campaign -----------------------------------------------------------------------------
@@ -514,9 +514,9 @@ export function battleInjuries(
     lines.push(`${c.name} is injured: Health ${healthOf(c)}/100 (-${loss}).`);
   }
   for (const c of dead) {
-    // The party brings back what they carried.
     const back = returnGear(state, c, true);
-    if (back.length) lines.push(`${c.name}'s ${back.map(itemName).join(' and ')} went back to the stash.`);
+    const gear = `${c.name}'s ${back.map(itemName).join(' and ')}`;
+    if (back.length) lines.push(state.travel ? `The party carries ${gear} home.` : `${gear} went back to the stash.`);
     state.party = state.party.filter((m) => m !== c);
     state.lineup = state.lineup.filter((id) => id !== c.id);
     delete state.schedule[c.id];
@@ -555,7 +555,7 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
   // marketplace, crystals are used on a member for XP; humans drop nothing.
   const loot = battleLoot(killed, surrendered, outcome === 'victory' ? 'victory' : 'defeat');
   if (loot.length) {
-    takeSpoils(state, loot);
+    gainItems(state, loot);
     const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
     const sum = (k: Item['kind']) => loot.filter((i) => i.kind === k).reduce((t, i) => t + itemValue(i), 0);
     const materials = list((k) => k === 'material');
@@ -563,7 +563,7 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
     const crystals = list((k) => k === 'crystal');
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
     if (materials) lines.push(`Materials: ${materials} (to sell at the Marketplace: ${sum('material')} gold).`);
-    if (crystals) lines.push(`Crystals: ${crystals} (in the stash: use them on members in Equipment for ${sum('crystal')} XP in all).`);
+    if (crystals) lines.push(`Crystals: ${crystals} (to use on members in Equipment: ${sum('crystal')} XP in all).`);
   }
   return lines;
 }
@@ -649,12 +649,12 @@ export function resolveQuest(
   // Treasure Hunt: what the chests held, and the prize.
   const haul = OBJECTIVES[type].haul?.(q, completion, outcome, rng) ?? [];
   if (haul.length) {
-    takeSpoils(state, haul);
+    gainItems(state, haul);
     const list = (xs: Item[]) => stacks(xs).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
     const materials = haul.filter((i) => i.kind === 'material');
     const gear = haul.filter((i) => i.kind !== 'material');
     if (materials.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(materials)}, materials worth ${materials.reduce((sum, i) => sum + itemValue(i), 0)} gold (to sell at the Marketplace).`);
-    if (gear.length) lines.push(`The prize: ${list(gear)} (in the stash).`);
+    if (gear.length) lines.push(`The prize: ${list(gear)}.`);
   }
   // The party's sponsor pays for a completed quest, for kills, or for prisoners.
   lines.push(...sponsorQuestPay(state, { type, success, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
