@@ -76,6 +76,8 @@ export interface WeaponDef extends GearStats {
   skills: string[];
   /** The weapon's range in tiles (the Basic Attack's, and skills with a `weaponRange`). */
   range: number;
+  /** The cargo it takes on the road when nobody has it equipped (see isCargo). */
+  cargo: number;
   /** Unarmed: not an item (what a unit without a weapon fights with). */
   builtIn: boolean;
 }
@@ -86,6 +88,8 @@ export interface ArmorDef extends GearStats {
   description: string;
   /** Outfit drawn on figures (src/art/unitArt.js). */
   outfit: string;
+  /** The cargo it takes on the road when nobody has it equipped (see isCargo). */
+  cargo: number;
   /** No Armor: not an item. */
   builtIn: boolean;
 }
@@ -106,6 +110,15 @@ export type GearKind = (typeof GEAR_KINDS)[number];
  * gate), crystals (used on a member for XP) and junk (sold at the marketplace, for less).
  */
 export const ITEM_KINDS = [...GEAR_KINDS, 'material', 'trophy', 'crystal', 'junk'] as const;
+
+/** An item something leaves behind, and the cargo one takes on the road. */
+export interface DropDef {
+  name: string;
+  cargo: number;
+}
+
+/** A cargo weight: in tenths, at least 0.1. A longsword (about 1.4 kg) weighs 1. */
+export const isCargo = (v: unknown): v is number => typeof v === 'number' && v >= 0.1 && Math.abs(v * 10 - Math.round(v * 10)) < 1e-9;
 
 /** A piece of equipment in the party's stash. */
 export interface GearItem {
@@ -689,7 +702,7 @@ export interface EnemyDef {
    * What it drops, by its AI type: wildlife (beast) a material, tribal a trophy, evil a crystal, humans neither (they
    * pay as prisoners); and its junk item.
    */
-  drops: { material?: string; trophy?: string; crystal?: string; junk: string };
+  drops: { material?: DropDef; trophy?: DropDef; crystal?: DropDef; junk: DropDef };
   /** Its abilities as designed: built ones name a skill; the rest are skills to make or mechanics the engine needs. */
   abilities: EnemyAbility[];
 }
@@ -1002,7 +1015,7 @@ export interface Progress {
   defeats: number;
 }
 
-/** What the party carries on the road (guild.json travel.cargo: the capacity, and what each thing takes of it). See src/game/cargo.ts. */
+/** What the party carries on the road (see src/game/cargo.ts for the room it takes). */
 export interface TravelPack {
   /** Supplies: one feeds a member for a night camped on the road. */
   supplies: number;

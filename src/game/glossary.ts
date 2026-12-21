@@ -5,12 +5,12 @@
 // - Only what the player needs to play: what something does, what it costs, what changes it. No formulas (give a few
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
-import { MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, xpToNext } from '../data/content';
+import { ARMORS, MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, WEAPONS, xpToNext } from '../data/content';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, oddJobsGold, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
 import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_GROUPS, TRAIT_KIND_VALUE } from '../data/traits';
 import { PICKABLE_TRAITS } from './traits';
-import { LOOT } from '../data/enemies';
+import { ENEMIES, LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
 import { RANKS, type Rank } from '../data/types';
 import { skullsAtLevel } from './power';
@@ -50,6 +50,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const K = G.contract;
   const L = G.lodging;
   const food = (q: number) => G.food[foodOfQuality(q)];
+  /** "Wolf Pelt 1, Bear Pelt 7": what things take of the cargo. */
+  const heft = (list: ({ name: string; cargo: number } | undefined)[]) => list.map((d) => (d ? `${d.name} ${d.cargo}` : '')).join(', ');
   const drinks = INN_TIERS.map((t) => G.inns[t].drinksMorale);
   const promoRanks = RANKS.filter((r) => r !== 'D' && RANKS.indexOf(r) >= RANKS.indexOf(G.ranks.highestPromotion)).reverse() as Exclude<Rank, 'D'>[];
   const thresholds = promoRanks.map((r) => `${r} ${n(G.ranks.renown[r])}`).join(', ');
@@ -182,7 +184,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `When two or more camp together and nobody goes hungry, each contract member and slave among them gains ${T.campRelationship} relationship.`);
   add('Quests', 'Cargo',
     `What the party can carry on the road: ${T.cargo.perMember} for each member going, plus the carriage's (see Workshop).\n\n`
-    + `• A supply: ${T.cargo.supply}\n• A trophy: ${T.cargo.trophy}\n• A material: ${T.cargo.material}\n• A crystal: ${T.cargo.crystal}\n• A piece of junk: ${T.cargo.junk}\n• A piece of gear nobody is wearing: ${T.cargo.gear}\n• A prisoner: ${T.cargo.prisoner}\n\n`
+    + `• A supply: ${T.cargo.supply}\n• A prisoner: ${T.cargo.prisoner}\n• Loot: by its weight, e.g. ${heft([ENEMIES.goblin.drops.trophy, ENEMIES.grey_wolf.drops.material, ENEMIES.brown_bear.drops.material, ENEMIES.ancient_dragon.drops.material])}\n`
+    + `• Gear nobody is wearing: by its weight, e.g. ${heft([WEAPONS.twin_daggers, WEAPONS.greatsword, ARMORS.leather, ARMORS.plate])}\n\n`
     + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free. Using crystals or putting gear on first (Manage Party) makes room.\n\n`
     + `Press Cargo on the regional map to see what the party carries, or to leave something behind. Loot and gear reach the stash once the party is back in the city.`);
   add('Quests', 'Settlements',
@@ -226,7 +229,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Wildlife (wolves, spiders, bears...): materials, worth more than trophies. Sell them at the Marketplace.\n`
     + `• Evil (the undead, demons, gargoyles, golems): crystals. Use them on a member in Equipment for XP.\n`
     + `• Humans (bandits): none of these. Take them prisoner instead (see Prisoners).\n\n`
-    + `Every enemy, humans too, also leaves a piece of junk (a fang, a rusted helmet...). Sell it at the Marketplace. It's worth less than what else they leave, so it's the first thing to leave behind when cargo is short.\n\n`
+    + `Every enemy, humans too, also leaves a piece of junk (a fang, a rusted helmet...). Sell it at the Marketplace. It's worth less than what else they leave, but can be lighter to carry (see Cargo).\n\n`
     + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for. Loot takes room on the way home (see Cargo).`);
   add('Rewards', 'Prisoners',
     `Human enemies who surrender are taken prisoner if you win, if the party has room for them (see Cargo). The city gate won't let them in until each one is registered:\n\n`

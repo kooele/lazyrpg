@@ -24,12 +24,12 @@ describe('loot data', () => {
       expect(Object.keys(e.drops), e.id).toEqual(want[e.ai] ? [want[e.ai], 'junk'] : ['junk']);
     }
     // Every drop has a name of its own.
-    const names = Object.values(ENEMIES).flatMap((e) => Object.values(e.drops));
+    const names = Object.values(ENEMIES).flatMap((e) => Object.values(e.drops).map((d) => d.name));
     expect(new Set(names).size).toBe(names.length);
-    expect(ENEMIES.grey_wolf.drops).toEqual({ material: 'Wolf Pelt', junk: 'Wolf Fang' });
-    expect(ENEMIES.goblin.drops).toEqual({ trophy: 'Goblin Ear', junk: 'Stolen Trinkets' });
-    expect(ENEMIES.skeleton.drops).toEqual({ crystal: 'Bone Crystal', junk: 'Rusted Helmet' });
-    expect(ENEMIES.bandit.drops).toEqual({ junk: 'Bandit Mask' });
+    expect(ENEMIES.grey_wolf.drops).toEqual({ material: { name: 'Wolf Pelt', cargo: 1 }, junk: { name: 'Wolf Fang', cargo: 0.1 } });
+    expect(ENEMIES.goblin.drops).toEqual({ trophy: { name: 'Goblin Ear', cargo: 0.1 }, junk: { name: 'Stolen Trinkets', cargo: 0.5 } });
+    expect(ENEMIES.skeleton.drops).toEqual({ crystal: { name: 'Bone Crystal', cargo: 0.2 }, junk: { name: 'Rusted Helmet', cargo: 1 } });
+    expect(ENEMIES.bandit.drops).toEqual({ junk: { name: 'Bandit Mask', cargo: 0.1 } });
   });
 
   it('is validated: the right kind for the AI type, and required where there is one', () => {
@@ -37,14 +37,20 @@ describe('loot data', () => {
     delete bad.enemies.grey_wolf.drops;
     expect(() => parseEnemies(bad)).toThrow(/enemies.grey_wolf.drops/);
     const wrong = JSON.parse(JSON.stringify(enemiesJson));
-    wrong.enemies.grey_wolf.drops = { trophy: 'Wolf Head', junk: 'Wolf Fang' };
+    wrong.enemies.grey_wolf.drops = { trophy: { name: 'Wolf Head', cargo: 1 }, junk: { name: 'Wolf Fang', cargo: 0.1 } };
     expect(() => parseEnemies(wrong)).toThrow(/enemies.grey_wolf.drops.trophy/);
     const human = JSON.parse(JSON.stringify(enemiesJson));
-    human.enemies.bandit.drops = { trophy: 'Bandit Ear', junk: 'Bandit Mask' };
+    human.enemies.bandit.drops = { trophy: { name: 'Bandit Ear', cargo: 0.1 }, junk: { name: 'Bandit Mask', cargo: 0.1 } };
     expect(() => parseEnemies(human)).toThrow(/enemies.bandit.drops.trophy.*they drop junk/);
     const clean = JSON.parse(JSON.stringify(enemiesJson));
-    clean.enemies.grey_wolf.drops = { material: 'Wolf Pelt' };
+    clean.enemies.grey_wolf.drops = { material: { name: 'Wolf Pelt', cargo: 1 } };
     expect(() => parseEnemies(clean)).toThrow(/enemies.grey_wolf.drops.junk/);
+    // Cargo is in tenths, at least 0.1.
+    for (const cargo of [undefined, 0, -1, 0.25, '1']) {
+      const heavy = JSON.parse(JSON.stringify(enemiesJson));
+      heavy.enemies.grey_wolf.drops.junk.cargo = cargo;
+      expect(() => parseEnemies(heavy), String(cargo)).toThrow(/enemies.grey_wolf.drops.junk.cargo.*tenths/);
+    }
   });
 });
 

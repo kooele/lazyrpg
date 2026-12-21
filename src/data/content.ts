@@ -6,7 +6,7 @@ import skillsRaw from './skills.json';
 import equipmentRaw from './equipment.json';
 import { STAT_CONFIG } from './stats';
 import {
-  AP_COSTS, STAT_KEYS, STAT_INFO,
+  AP_COSTS, STAT_KEYS, STAT_INFO, isCargo,
   type ApCost,
   type ConeDef, type DamagePart, type LosRule, type SkillDef, type SkillTab, type SkillTarget, type SkillTreeDef,
   ELEMENTS,
@@ -654,6 +654,11 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     base: W.stats(o.base ?? {}, `${p}.base`),
     modifiers: W.stats(o.modifiers ?? {}, `${p}.modifiers`),
   });
+  // Unarmed and No Armor are no items: they take no cargo.
+  const carried = (o: Record<string, unknown>, p: string) => {
+    const builtIn = W.bool(o.builtIn, `${p}.builtIn`);
+    return { builtIn, cargo: builtIn ? 0 : isCargo(o.cargo) ? o.cargo : fail(F, `${p}.cargo`, 'must be a number in tenths, at least 0.1') };
+  };
   const weapons: Record<string, WeaponDef> = {};
   for (const [id, raw] of entries(W.obj(eroot.weapons, 'weapons'))) {
     const p = `weapons.${id}`;
@@ -673,7 +678,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       ...gearStats(o, p),
       skills: ws,
       range: W.num(o.range, `${p}.range`),
-      builtIn: W.bool(o.builtIn, `${p}.builtIn`),
+      ...carried(o, p),
     };
   }
   const armors: Record<string, ArmorDef> = {};
@@ -686,7 +691,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       description: W.str(o.description, `${p}.description`),
       outfit: W.str(o.outfit, `${p}.outfit`),
       ...gearStats(o, p),
-      builtIn: W.bool(o.builtIn, `${p}.builtIn`),
+      ...carried(o, p),
     };
   }
   const builtIns = (list: { builtIn: boolean }[], what: string) => {

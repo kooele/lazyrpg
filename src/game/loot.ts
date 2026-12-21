@@ -51,8 +51,8 @@ export function enemyLoot(foe: Character): LootItem[] {
   const def = foe.enemyType ? ENEMIES[foe.enemyType] : undefined;
   if (!def) return [];
   return ([DROP_OF[def.ai], 'junk'] as const).flatMap((kind) => {
-    const name = kind && def.drops[kind];
-    return name ? [makeLoot(kind, name, lootValue(kind, def.id), def.id)] : [];
+    const drop = kind && def.drops[kind];
+    return drop ? [makeLoot(kind, drop.name, lootValue(kind, def.id), def.id)] : [];
   });
 }
 

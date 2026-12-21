@@ -9,7 +9,7 @@
   },
   "encounter": {"maxEnemies": 20},
   "loot": {
-    "_comment": "What enemies are worth when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off), by their AI type. Tribal enemies drop a trophy (turned in at the city gate for its gold), worth trophyFactor x strength^exponent, rounded up, at least minTrophy: strength is that of one of the type on its own (board.ts typeStrength), so with a trophyFactor of 1 a trophy is worth the usual gold of a quest to fight that one enemy, before travel. Wildlife drops a material (sold at the marketplace), worth materialFactor x that trophy + materialBonus, rounded up (the extra pays for the trip to the marketplace). Evil enemies drop a crystal, used on a member for crystalTrophies x that trophy in XP. Humans drop none of these (their gear is never looted): what they're worth is a bounty, as prisoners, by their wanted level (see wanted). Every enemy, humans too, also drops a junk item (sold at the marketplace), worth junkFactor x that trophy, rounded up, at least minJunk: less than its other drop, for when there's cargo to spare. Each type's names are in its drops.",
+    "_comment": "What enemies are worth when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off), by their AI type. Tribal enemies drop a trophy (turned in at the city gate for its gold), worth trophyFactor x strength^exponent, rounded up, at least minTrophy: strength is that of one of the type on its own (board.ts typeStrength), so with a trophyFactor of 1 a trophy is worth the usual gold of a quest to fight that one enemy, before travel. Wildlife drops a material (sold at the marketplace), worth materialFactor x that trophy + materialBonus, rounded up (the extra pays for the trip to the marketplace). Evil enemies drop a crystal, used on a member for crystalTrophies x that trophy in XP. Humans drop none of these (their gear is never looted): what they're worth is a bounty, as prisoners, by their wanted level (see wanted). Every enemy, humans too, also drops a junk item (sold at the marketplace), worth junkFactor x that trophy, rounded up, at least minJunk: less than its other drop. Each type's drops give each one's name and the cargo it takes on the road, in tenths: by its weight, a longsword (about 1.4 kg) being 1.",
     "value": {
       "exponent": 0.8,
       "trophyFactor": 1,
@@ -38,7 +38,7 @@
       "shape": {"health": 150, "pAtk": 55, "defense": 10, "resist": 5, "movement": 20, "vision": 6},
       "stats": {"health": 380, "pAtk": 145, "defense": 10, "resist": 5, "movement": 20, "vision": 6},
       "skills": ["gnaw", "filth_fever"],
-      "drops": {"material": "Giant Rat Pelt", "junk": "Rat Tail"},
+      "drops": {"material": {"name": "Giant Rat Pelt", "cargo": 0.3}, "junk": {"name": "Rat Tail", "cargo": 0.1}},
       "abilities": [
         {"name": "Gnaw", "does": "basic bite", "skill": "gnaw"},
         {"name": "Filth Fever", "does": "a bite that Poisons (1 stack, 3 turns)", "skill": "filth_fever"}
@@ -50,7 +50,7 @@
       "shape": {"health": 260, "pAtk": 80, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
       "stats": {"health": 700, "pAtk": 210, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "pack_tactics"],
-      "drops": {"material": "Dog Hide", "junk": "Worn Collar"},
+      "drops": {"material": {"name": "Dog Hide", "cargo": 0.7}, "junk": {"name": "Worn Collar", "cargo": 0.2}},
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "bite"},
         {"name": "Drag Down", "does": "a bite that Staggers (loses 1 AP next turn)", "skill": "drag_down"},
@@ -63,7 +63,7 @@
       "shape": {"health": 340, "pAtk": 100, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
       "stats": {"health": 940, "pAtk": 275, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
       "skills": ["bite", "hamstring_bite", "pounce", "howl"],
-      "drops": {"material": "Wolf Pelt", "junk": "Wolf Fang"},
+      "drops": {"material": {"name": "Wolf Pelt", "cargo": 1}, "junk": {"name": "Wolf Fang", "cargo": 0.1}},
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "bite"},
         {"name": "Hamstring", "does": "a bite at the legs that Slows (2 turns)", "skill": "hamstring_bite"},
@@ -77,7 +77,7 @@
       "shape": {"health": 650, "pAtk": 160, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
       "stats": {"health": 1850, "pAtk": 455, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "pounce", "howl"],
-      "drops": {"material": "Dire Wolf Pelt", "junk": "Dire Wolf Fang"},
+      "drops": {"material": {"name": "Dire Wolf Pelt", "cargo": 2.5}, "junk": {"name": "Dire Wolf Fang", "cargo": 0.1}},
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "bite"},
         {"name": "Drag Down", "does": "a bite that Staggers", "skill": "drag_down"},
@@ -91,7 +91,7 @@
       "shape": {"health": 700, "pAtk": 160, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
       "stats": {"health": 1530, "pAtk": 350, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
       "skills": ["gore", "tusk_charge", "ferocity"],
-      "drops": {"material": "Boar Tusk", "junk": "Boar Bristles"},
+      "drops": {"material": {"name": "Boar Tusk", "cargo": 0.2}, "junk": {"name": "Boar Bristles", "cargo": 0.5}},
       "abilities": [
         {"name": "Gore", "does": "basic tusk strike", "skill": "gore"},
         {"name": "Tusk Charge", "does": "run up to 4 tiles at an enemy, strike and knock it back 1 tile", "skill": "tusk_charge"},
@@ -104,7 +104,7 @@
       "shape": {"health": 450, "pAtk": 160, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
       "stats": {"health": 1030, "pAtk": 365, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
       "skills": ["claw", "pounce", "rake", "ambush"],
-      "drops": {"material": "Mountain Lion Pelt", "junk": "Mountain Lion Claw"},
+      "drops": {"material": {"name": "Mountain Lion Pelt", "cargo": 1.5}, "junk": {"name": "Mountain Lion Claw", "cargo": 0.1}},
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
         {"name": "Ambush", "does": "starts the battle Stealthed", "skill": "ambush"},
@@ -118,7 +118,7 @@
       "shape": {"health": 1500, "pAtk": 280, "defense": 60, "resist": 30, "movement": 20, "vision": 6, "pPenPct": 20},
       "stats": {"health": 2770, "pAtk": 520, "defense": 60, "resist": 30, "movement": 20, "vision": 6, "pPenPct": 20},
       "skills": ["maul", "rend", "roar"],
-      "drops": {"material": "Bear Pelt", "junk": "Bear Claw"},
+      "drops": {"material": {"name": "Bear Pelt", "cargo": 7}, "junk": {"name": "Bear Claw", "cargo": 0.1}},
       "abilities": [
         {"name": "Maul", "does": "basic swipe", "skill": "maul"},
         {"name": "Rend", "does": "both claws, 160% P.Atk", "skill": "rend"},
@@ -131,7 +131,7 @@
       "shape": {"health": 2000, "pAtk": 330, "defense": 70, "resist": 35, "movement": 18, "vision": 6, "pPenPct": 25},
       "stats": {"health": 3720, "pAtk": 615, "defense": 70, "resist": 35, "movement": 18, "vision": 6, "pPenPct": 25},
       "skills": ["maul", "rend", "roar"],
-      "drops": {"material": "Cave Bear Pelt", "junk": "Cave Bear Tooth"},
+      "drops": {"material": {"name": "Cave Bear Pelt", "cargo": 10}, "junk": {"name": "Cave Bear Tooth", "cargo": 0.2}},
       "abilities": [
         {"name": "Maul", "does": "basic swipe", "skill": "maul"},
         {"name": "Rend", "does": "both claws, 160% P.Atk", "skill": "rend"},
@@ -144,7 +144,7 @@
       "shape": {"health": 650, "pAtk": 150, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
       "stats": {"health": 810, "pAtk": 235, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
       "skills": ["pincer", "crushing_grip", "shell_up"],
-      "drops": {"material": "Crab Shell", "junk": "Crab Claw"},
+      "drops": {"material": {"name": "Crab Shell", "cargo": 5}, "junk": {"name": "Crab Claw", "cargo": 2}},
       "abilities": [
         {"name": "Pincer", "does": "basic claw", "skill": "pincer"},
         {"name": "Crushing Grip", "does": "a claw that Staggers", "skill": "crushing_grip"},
@@ -157,7 +157,7 @@
       "shape": {"health": 380, "pAtk": 110, "defense": 30, "resist": 20, "movement": 20, "vision": 6},
       "stats": {"health": 590, "pAtk": 175, "defense": 30, "resist": 20, "movement": 20, "vision": 6},
       "skills": ["poison_bite", "web", "lurk"],
-      "drops": {"material": "Spider Silk", "junk": "Spider Leg"},
+      "drops": {"material": {"name": "Spider Silk", "cargo": 0.2}, "junk": {"name": "Spider Leg", "cargo": 0.7}},
       "abilities": [
         {"name": "Poison Bite", "does": "a bite that Poisons (1 stack, 3 turns)", "skill": "poison_bite"},
         {"name": "Web", "does": "spits a web 3 tiles that Slows", "skill": "web"},
@@ -170,7 +170,7 @@
       "shape": {"health": 1400, "pAtk": 220, "defense": 70, "resist": 40, "movement": 18, "vision": 6},
       "stats": {"health": 1200, "pAtk": 190, "defense": 70, "resist": 40, "movement": 18, "vision": 6},
       "skills": ["venom_bite", "web_spray", "spawn_brood"],
-      "drops": {"material": "Broodmother Silk", "junk": "Spider Egg Sac"},
+      "drops": {"material": {"name": "Broodmother Silk", "cargo": 1}, "junk": {"name": "Spider Egg Sac", "cargo": 5}},
       "abilities": [
         {"name": "Venom Bite", "does": "a bite that Poisons (2 stacks)", "skill": "venom_bite"},
         {"name": "Web Spray", "does": "webs every enemy within 1.5 tiles of a tile 4 away: Slow", "skill": "web_spray"},
@@ -183,7 +183,7 @@
       "shape": {"health": 380, "pAtk": 90, "mAtk": 90, "defense": 0, "resist": 60, "movement": 12, "vision": 4},
       "stats": {"health": 580, "pAtk": 135, "mAtk": 135, "defense": 0, "resist": 60, "movement": 12, "vision": 4},
       "skills": ["slam", "sticky_spit", "split"],
-      "drops": {"material": "Slime Gel", "junk": "Corroded Trinket"},
+      "drops": {"material": {"name": "Slime Gel", "cargo": 1}, "junk": {"name": "Corroded Trinket", "cargo": 0.2}},
       "abilities": [
         {"name": "Slam", "does": "basic engulfing slam", "skill": "slam"},
         {"name": "Acid Spit", "does": "spit 3 tiles: Slow and Corrode (-25% Defense)", "skill": "sticky_spit"},
@@ -196,7 +196,7 @@
       "shape": {"health": 380, "pAtk": 110, "mAtk": 110, "defense": 20, "resist": 30, "movement": 24, "vision": 7},
       "stats": {"health": 560, "pAtk": 160, "mAtk": 160, "defense": 20, "resist": 30, "movement": 24, "vision": 7},
       "skills": ["talons", "dive", "luring_song"],
-      "drops": {"trophy": "Harpy Talon", "junk": "Harpy Plume"},
+      "drops": {"trophy": {"name": "Harpy Talon", "cargo": 0.1}, "junk": {"name": "Harpy Plume", "cargo": 0.1}},
       "abilities": [
         {"name": "Talons", "does": "basic claw", "skill": "talons"},
         {"name": "Swoop", "does": "dive up to 4 tiles onto an enemy and strike", "skill": "dive"},
@@ -209,7 +209,7 @@
       "shape": {"health": 1800, "pAtk": 320, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "stats": {"health": 3950, "pAtk": 700, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["maul", "crushing_hug", "roar"],
-      "drops": {"material": "Owlbear Pelt", "junk": "Owlbear Beak"},
+      "drops": {"material": {"name": "Owlbear Pelt", "cargo": 12}, "junk": {"name": "Owlbear Beak", "cargo": 1}},
       "abilities": [
         {"name": "Maul", "does": "basic swipe", "skill": "maul"},
         {"name": "Crushing Hug", "does": "grabs and squeezes: 130% P.Atk and Staggered", "skill": "crushing_hug"},
@@ -222,7 +222,7 @@
       "shape": {"health": 1500, "pAtk": 290, "defense": 50, "resist": 35, "movement": 28, "vision": 8, "pPenPct": 15},
       "stats": {"health": 3300, "pAtk": 640, "defense": 50, "resist": 35, "movement": 28, "vision": 8, "pPenPct": 15},
       "skills": ["talons", "dive", "wing_buffet", "flight"],
-      "drops": {"material": "Griffon Plumage", "junk": "Griffon Talon"},
+      "drops": {"material": {"name": "Griffon Plumage", "cargo": 2}, "junk": {"name": "Griffon Talon", "cargo": 0.2}},
       "abilities": [
         {"name": "Talons", "does": "basic claw", "skill": "talons"},
         {"name": "Dive", "does": "swoop up to 4 tiles onto an enemy, 110% P.Atk", "skill": "dive"},
@@ -236,7 +236,7 @@
       "shape": {"health": 1800, "pAtk": 260, "mAtk": 240, "defense": 140, "resist": 60, "movement": 12, "vision": 5, "pPenPct": 15, "mPenPct": 15},
       "stats": {"health": 2890, "pAtk": 420, "mAtk": 385, "defense": 140, "resist": 60, "movement": 12, "vision": 5, "pPenPct": 15, "mPenPct": 15},
       "skills": ["venom_bite", "petrifying_gaze", "stony_hide"],
-      "drops": {"material": "Basilisk Eye", "junk": "Basilisk Claw"},
+      "drops": {"material": {"name": "Basilisk Eye", "cargo": 0.5}, "junk": {"name": "Basilisk Claw", "cargo": 0.5}},
       "abilities": [
         {"name": "Venom Bite", "does": "a bite that Poisons (2 stacks)", "skill": "venom_bite"},
         {"name": "Petrifying Gaze", "does": "an enemy in sight within 4 tiles gains a Stone stack (-25% Movement); the 3rd turns it to stone for a turn", "skill": "petrifying_gaze"},
@@ -249,7 +249,7 @@
       "shape": {"health": 2200, "pAtk": 340, "defense": 80, "resist": 50, "movement": 20, "vision": 7, "pPenPct": 20},
       "stats": {"health": 5920, "pAtk": 915, "defense": 80, "resist": 50, "movement": 20, "vision": 7, "pPenPct": 20},
       "skills": ["claw", "tail_spikes", "tail_sting"],
-      "drops": {"material": "Manticore Stinger", "junk": "Manticore Tail Spike"},
+      "drops": {"material": {"name": "Manticore Stinger", "cargo": 1}, "junk": {"name": "Manticore Tail Spike", "cargo": 0.3}},
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
         {"name": "Tail Spikes", "does": "a volley of spikes at up to 2 enemies within 5 tiles, 60% P.Atk each", "skill": "tail_spikes"},
@@ -262,7 +262,7 @@
       "shape": {"health": 3200, "pAtk": 420, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
       "stats": {"health": 7320, "pAtk": 970, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
       "skills": ["wyvern_bite", "dive", "tail_sting", "flight"],
-      "drops": {"material": "Wyvern Scale", "junk": "Wyvern Talon"},
+      "drops": {"material": {"name": "Wyvern Scale", "cargo": 1.5}, "junk": {"name": "Wyvern Talon", "cargo": 1}},
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "wyvern_bite"},
         {"name": "Dive", "does": "swoop up to 4 tiles onto an enemy", "skill": "dive"},
@@ -276,7 +276,7 @@
       "shape": {"health": 3000, "pAtk": 380, "mAtk": 380, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
       "stats": {"health": 6100, "pAtk": 925, "mAtk": 925, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
       "skills": ["wyvern_bite", "fire_breath_3", "infernal_leap"],
-      "drops": {"material": "Drake Scale", "junk": "Drake Tooth"},
+      "drops": {"material": {"name": "Drake Scale", "cargo": 1.5}, "junk": {"name": "Drake Tooth", "cargo": 0.3}},
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "wyvern_bite"},
         {"name": "Fire Breath", "does": "a 3-tile cone of fire, 80% M.Atk and Burn", "skill": "fire_breath_3"},
@@ -289,7 +289,7 @@
       "shape": {"health": 6500, "pAtk": 560, "mAtk": 520, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
       "stats": {"health": 9580, "pAtk": 930, "mAtk": 870, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
       "skills": ["wyvern_bite", "tail_sweep", "fire_breath_4", "frightful_presence_3"],
-      "drops": {"material": "Dragon Scale", "junk": "Dragon Tooth"},
+      "drops": {"material": {"name": "Dragon Scale", "cargo": 4}, "junk": {"name": "Dragon Tooth", "cargo": 1}},
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "wyvern_bite"},
         {"name": "Tail Sweep", "does": "hits every adjacent enemy and knocks it back 1 tile", "skill": "tail_sweep"},
@@ -303,7 +303,7 @@
       "shape": {"health": 16000, "pAtk": 850, "mAtk": 800, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
       "stats": {"health": 17490, "pAtk": 1590, "mAtk": 1500, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
       "skills": ["bite_and_claws", "fire_breath_5", "wing_buffet_great", "frightful_presence_4"],
-      "drops": {"material": "Great Dragon Scale", "junk": "Great Dragon Claw"},
+      "drops": {"material": {"name": "Great Dragon Scale", "cargo": 10}, "junk": {"name": "Great Dragon Claw", "cargo": 6}},
       "abilities": [
         {"name": "Bite and Claws", "does": "basic attack: a bite, then a claw at a second adjacent enemy", "skill": "bite_and_claws"},
         {"name": "Fire Breath", "does": "a 5-tile cone of fire, 120% M.Atk and Burn (2 stacks)", "skill": "fire_breath_5"},
@@ -317,7 +317,7 @@
       "shape": {"health": 16000, "pAtk": 850, "mAtk": 800, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
       "stats": {"health": 23220, "pAtk": 2050, "mAtk": 1940, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
       "skills": ["bite_and_claws", "fire_breath_6", "tail_sweep_great", "frightful_presence_5"],
-      "drops": {"material": "Ancient Dragon Scale", "junk": "Fused Hoard Coins"},
+      "drops": {"material": {"name": "Ancient Dragon Scale", "cargo": 20}, "junk": {"name": "Fused Hoard Coins", "cargo": 15}},
       "abilities": [
         {"name": "Bite and Claws", "does": "basic attack: a bite, then a claw at a second adjacent enemy", "skill": "bite_and_claws"},
         {"name": "Fire Breath", "does": "a 6-tile cone of fire, 130% M.Atk and Burn (2 stacks)", "skill": "fire_breath_6"},
@@ -331,7 +331,7 @@
       "shape": {"health": 7000, "pAtk": 380, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
       "stats": {"health": 6730, "pAtk": 360, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
       "skills": ["many_heads", "venom_spray", "regrow"],
-      "drops": {"material": "Hydra Blood", "junk": "Hydra Fang"},
+      "drops": {"material": {"name": "Hydra Blood", "cargo": 2}, "junk": {"name": "Hydra Fang", "cargo": 0.5}},
       "abilities": [
         {"name": "Many Heads", "does": "basic attack bites up to 3 adjacent enemies", "skill": "many_heads"},
         {"name": "Venom Spray", "does": "Poisons every enemy in a 3-tile cone (2 stacks)", "skill": "venom_spray"},
@@ -344,7 +344,7 @@
       "shape": {"health": 1200, "pAtk": 240, "defense": 60, "resist": 50, "movement": 22, "vision": 8, "pPenPct": 10},
       "stats": {"health": 1960, "pAtk": 390, "defense": 60, "resist": 50, "movement": 22, "vision": 8, "pPenPct": 10},
       "skills": ["claw", "savage_bite", "howl", "unnatural_vigour"],
-      "drops": {"material": "Werewolf Pelt", "junk": "Werewolf Claw"},
+      "drops": {"material": {"name": "Werewolf Pelt", "cargo": 3}, "junk": {"name": "Werewolf Claw", "cargo": 0.1}},
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
         {"name": "Savage Bite", "does": "130% P.Atk and Poisons (the curse, 1 stack)", "skill": "savage_bite"},
@@ -359,7 +359,7 @@
       "shape": {"health": 750, "pAtk": 170, "defense": 35, "resist": 30, "movement": 24, "vision": 7},
       "stats": {"health": 1980, "pAtk": 455, "defense": 35, "resist": 30, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "howl"],
-      "drops": {"material": "Worg Pelt", "junk": "Worg Fang"},
+      "drops": {"material": {"name": "Worg Pelt", "cargo": 4}, "junk": {"name": "Worg Fang", "cargo": 0.1}},
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "bite"},
         {"name": "Drag Down", "does": "a bite that Staggers", "skill": "drag_down"},
@@ -378,7 +378,7 @@
       ],
       "gearQuality": "goblin",
       "weaponSkillUse": "basic",
-      "drops": {"trophy": "Kobold Horn", "junk": "Trap Parts"},
+      "drops": {"trophy": {"name": "Kobold Horn", "cargo": 0.2}, "junk": {"name": "Trap Parts", "cargo": 1}},
       "abilities": [
         {"name": "Weapon Attack", "does": "spear or sling", "skill": "basic_attack"},
         {"name": "Spike Trap", "does": "sets a hidden trap on a tile within 3: 60% P.Atk and Slow to whoever steps on it", "skill": "spike_trap"},
@@ -398,7 +398,7 @@
       ],
       "gearQuality": "goblin",
       "weaponSkillUse": "basic",
-      "drops": {"trophy": "Goblin Ear", "junk": "Stolen Trinkets"},
+      "drops": {"trophy": {"name": "Goblin Ear", "cargo": 0.1}, "junk": {"name": "Stolen Trinkets", "cargo": 0.5}},
       "abilities": [
         {"name": "Weapon Attack", "does": "spear, shortbow or staff", "skill": "basic_attack"},
         {"name": "Nimble Escape", "does": "once it has used up its AP, a free move (Hit and Run)", "skill": "nimble_escape"},
@@ -417,7 +417,7 @@
         {"name": "Hobgoblin Archer", "weapon": "longbow", "skills": ["volley"]}
       ],
       "weaponSkillUse": "basic",
-      "drops": {"trophy": "Hobgoblin Ear", "junk": "Legion Badge"},
+      "drops": {"trophy": {"name": "Hobgoblin Ear", "cargo": 0.1}, "junk": {"name": "Legion Badge", "cargo": 0.1}},
       "abilities": [
         {"name": "Weapon Attack", "does": "sword, spear or bow", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "it and allies around it are Braced (+30% Defense)", "skill": "shield_wall"},
@@ -434,7 +434,7 @@
         {"name": "Hobgoblin Captain", "weapon": "sword_shield", "skills": []}
       ],
       "weaponSkillUse": "basic",
-      "drops": {"trophy": "Hobgoblin Banner", "junk": "Officer's Sash"},
+      "drops": {"trophy": {"name": "Hobgoblin Banner", "cargo": 2}, "junk": {"name": "Officer's Sash", "cargo": 0.2}},
       "abilities": [
         {"name": "Weapon Attack", "does": "sword and shield", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "allies around it are Braced", "skill": "shield_wall"},
@@ -448,7 +448,7 @@
       "shape": {"health": 950, "pAtk": 230, "defense": 50, "resist": 25, "movement": 16, "vision": 7},
       "stats": {"health": 1070, "pAtk": 260, "defense": 50, "resist": 25, "movement": 16, "vision": 7},
       "skills": ["club", "brutal_grab", "ambush_strike"],
-      "drops": {"trophy": "Bugbear Ear", "junk": "Dented Morningstar"},
+      "drops": {"trophy": {"name": "Bugbear Ear", "cargo": 0.1}, "junk": {"name": "Dented Morningstar", "cargo": 1.5}},
       "abilities": [
         {"name": "Morningstar", "does": "basic heavy blow", "skill": "club"},
         {"name": "Ambush", "does": "starts the battle Stealthed; its first blow from Stealth deals +50%", "skill": "ambush_strike"},
@@ -466,7 +466,7 @@
         {"name": "Gnoll Archer", "weapon": "longbow", "skills": []}
       ],
       "weaponSkillUse": "basic",
-      "drops": {"trophy": "Gnoll Fang", "junk": "Bone Necklace"},
+      "drops": {"trophy": {"name": "Gnoll Fang", "cargo": 0.1}, "junk": {"name": "Bone Necklace", "cargo": 0.2}},
       "abilities": [
         {"name": "Weapon Attack", "does": "flail or bow", "skill": "basic_attack"},
         {"name": "Bite", "does": "a free snapping bite at an adjacent enemy, 80% P.Atk", "skill": "gnoll_bite"},
@@ -486,7 +486,7 @@
       ],
       "gearQuality": "orc",
       "weaponSkillUse": "basic",
-      "drops": {"trophy": "Orc Tusk", "junk": "Iron Arm Ring"},
+      "drops": {"trophy": {"name": "Orc Tusk", "cargo": 0.1}, "junk": {"name": "Iron Arm Ring", "cargo": 0.3}},
       "abilities": [
         {"name": "Weapon Attack", "does": "axe, greataxe or spear", "skill": "basic_attack"},
         {"name": "Cleave", "does": "hits every adjacent enemy, 80% P.Atk", "skill": "cleave"},
@@ -504,7 +504,7 @@
       ],
       "gearQuality": "orc",
       "weaponSkillUse": "basic",
-      "drops": {"trophy": "Warchief's Tusk", "junk": "Skull Belt"},
+      "drops": {"trophy": {"name": "Warchief's Tusk", "cargo": 0.2}, "junk": {"name": "Skull Belt", "cargo": 2}},
       "abilities": [
         {"name": "Greataxe", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Cleave", "does": "hits every adjacent enemy", "skill": "cleave"},
@@ -522,7 +522,7 @@
         {"name": "Lizardfolk Hunter", "weapon": "spear", "skills": []}
       ],
       "weaponSkillUse": "basic",
-      "drops": {"trophy": "Lizardfolk Crest", "junk": "Bone Javelin"},
+      "drops": {"trophy": {"name": "Lizardfolk Crest", "cargo": 0.3}, "junk": {"name": "Bone Javelin", "cargo": 0.7}},
       "abilities": [
         {"name": "Weapon Attack", "does": "spear", "skill": "basic_attack"},
         {"name": "Javelin", "does": "a thrown spear at 4 tiles", "skill": "throw_knife"},
@@ -536,7 +536,7 @@
       "shape": {"health": 1800, "pAtk": 320, "defense": 50, "resist": 15, "movement": 16, "vision": 5, "pPenPct": 20},
       "stats": {"health": 3180, "pAtk": 570, "defense": 50, "resist": 15, "movement": 16, "vision": 5, "pPenPct": 20},
       "skills": ["club", "smash", "hurl_rock"],
-      "drops": {"trophy": "Ogre Tusk", "junk": "Ogre's Stewpot"},
+      "drops": {"trophy": {"name": "Ogre Tusk", "cargo": 0.3}, "junk": {"name": "Ogre's Stewpot", "cargo": 8}},
       "abilities": [
         {"name": "Club", "does": "basic blow", "skill": "club"},
         {"name": "Smash", "does": "130% P.Atk and knocks back 1 tile", "skill": "smash"},
@@ -549,7 +549,7 @@
       "shape": {"health": 2100, "pAtk": 340, "mAtk": 150, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "stats": {"health": 4210, "pAtk": 690, "mAtk": 305, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["club", "rend", "regenerate"],
-      "drops": {"trophy": "Troll Tooth", "junk": "Troll Claw"},
+      "drops": {"trophy": {"name": "Troll Tooth", "cargo": 0.2}, "junk": {"name": "Troll Claw", "cargo": 0.4}},
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "club"},
         {"name": "Rend", "does": "both claws, 160% P.Atk", "skill": "rend"},
@@ -562,7 +562,7 @@
       "shape": {"health": 1800, "pAtk": 340, "defense": 80, "resist": 50, "movement": 18, "vision": 7, "pPenPct": 20},
       "stats": {"health": 3920, "pAtk": 740, "defense": 80, "resist": 50, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["greataxe", "ride_down", "cleave"],
-      "drops": {"trophy": "Minotaur Horn", "junk": "Brass Nose Ring"},
+      "drops": {"trophy": {"name": "Minotaur Horn", "cargo": 2}, "junk": {"name": "Brass Nose Ring", "cargo": 0.2}},
       "abilities": [
         {"name": "Greataxe", "does": "basic attack", "skill": "greataxe"},
         {"name": "Gore", "does": "charge up to 4 tiles, 110% P.Atk and knock back 2 tiles", "skill": "ride_down"},
@@ -575,7 +575,7 @@
       "shape": {"health": 5500, "pAtk": 620, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 35},
       "stats": {"health": 8040, "pAtk": 905, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 35},
       "skills": ["great_club", "hurl_boulder", "stomp"],
-      "drops": {"trophy": "Giant's Tooth", "junk": "Giant's Belt"},
+      "drops": {"trophy": {"name": "Giant's Tooth", "cargo": 0.5}, "junk": {"name": "Giant's Belt", "cargo": 7}},
       "abilities": [
         {"name": "Great Club", "does": "basic blow, reach 2 tiles", "skill": "great_club"},
         {"name": "Hurl Boulder", "does": "a boulder at up to 6 tiles: everyone within 1 tile of where it lands takes 70% P.Atk", "skill": "hurl_boulder"},
@@ -588,7 +588,7 @@
       "shape": {"health": 650, "pAtk": 110, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
       "stats": {"health": 750, "pAtk": 130, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
       "skills": ["slam", "grab", "undead_fortitude"],
-      "drops": {"crystal": "Grave Crystal", "junk": "Burial Shroud"},
+      "drops": {"crystal": {"name": "Grave Crystal", "cargo": 0.2}, "junk": {"name": "Burial Shroud", "cargo": 0.7}},
       "abilities": [
         {"name": "Slam", "does": "basic blow", "skill": "slam"},
         {"name": "Grab", "does": "grabs an adjacent enemy: Slow and Staggered", "skill": "grab"},
@@ -609,7 +609,7 @@
       ],
       "gearQuality": "rusted",
       "weaponSkillUse": "basic",
-      "drops": {"crystal": "Bone Crystal", "junk": "Rusted Helmet"},
+      "drops": {"crystal": {"name": "Bone Crystal", "cargo": 0.2}, "junk": {"name": "Rusted Helmet", "cargo": 1}},
       "abilities": [
         {"name": "Weapon Attack", "does": "sword, spear or bow", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "shield bearers: allies around it Braced", "skill": "shield_wall"},
@@ -623,7 +623,7 @@
       "shape": {"health": 600, "pAtk": 160, "defense": 30, "resist": 60, "movement": 20, "vision": 6},
       "stats": {"health": 750, "pAtk": 200, "defense": 30, "resist": 60, "movement": 20, "vision": 6},
       "skills": ["claw", "paralysing_touch", "feast"],
-      "drops": {"crystal": "Ghoul Crystal", "junk": "Gnawed Ring"},
+      "drops": {"crystal": {"name": "Ghoul Crystal", "cargo": 0.2}, "junk": {"name": "Gnawed Ring", "cargo": 0.1}},
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
         {"name": "Paralysing Touch", "does": "a claw that Staggers and Slows", "skill": "paralysing_touch"},
@@ -637,7 +637,7 @@
       "shape": {"health": 1200, "pAtk": 250, "mAtk": 220, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
       "stats": {"health": 2000, "pAtk": 770, "mAtk": 680, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["grim_harvest", "life_drain", "war_cry"],
-      "drops": {"crystal": "Barrow Crystal", "junk": "Tarnished Torc"},
+      "drops": {"crystal": {"name": "Barrow Crystal", "cargo": 0.2}, "junk": {"name": "Tarnished Torc", "cargo": 0.3}},
       "abilities": [
         {"name": "Grave Blade", "does": "harder the more the target has bled", "skill": "grim_harvest"},
         {"name": "Life Drain", "does": "magic at 4 tiles, 100% M.Atk, heals it for half the damage", "skill": "life_drain"},
@@ -651,7 +651,7 @@
       "shape": {"health": 1000, "mAtk": 260, "defense": 20, "resist": 120, "movement": 20, "vision": 6, "mPenPct": 10},
       "stats": {"health": 1490, "pAtk": 0, "mAtk": 385, "defense": 20, "resist": 120, "movement": 20, "vision": 6, "mPenPct": 10},
       "skills": ["spectral_touch", "chill_touch", "incorporeal"],
-      "drops": {"crystal": "Spectral Crystal", "junk": "Ectoplasm"},
+      "drops": {"crystal": {"name": "Spectral Crystal", "cargo": 0.2}, "junk": {"name": "Ectoplasm", "cargo": 0.5}},
       "abilities": [
         {"name": "Spectral Touch", "does": "basic magic touch", "skill": "spectral_touch"},
         {"name": "Chill Touch", "does": "Chills", "skill": "chill_touch"},
@@ -665,7 +665,7 @@
       "shape": {"health": 1100, "mAtk": 340, "defense": 40, "resist": 150, "movement": 20, "vision": 6, "mPenPct": 20},
       "stats": {"health": 2210, "pAtk": 0, "mAtk": 680, "defense": 40, "resist": 150, "movement": 20, "vision": 6, "mPenPct": 20},
       "skills": ["chill_touch", "wail", "keening", "incorporeal"],
-      "drops": {"crystal": "Wailing Crystal", "junk": "Banshee's Comb"},
+      "drops": {"crystal": {"name": "Wailing Crystal", "cargo": 0.2}, "junk": {"name": "Banshee's Comb", "cargo": 0.1}},
       "abilities": [
         {"name": "Chill Touch", "does": "basic attack: Chills", "skill": "chill_touch"},
         {"name": "Wail", "does": "everyone within 2 tiles: 60% M.Atk and Blinded", "skill": "wail"},
@@ -680,7 +680,7 @@
       "shape": {"health": 1100, "pAtk": 250, "defense": 70, "resist": 80, "movement": 20, "vision": 7},
       "stats": {"health": 1290, "pAtk": 350, "defense": 70, "resist": 80, "movement": 20, "vision": 7},
       "skills": ["claw", "drain_bite", "spider_climb"],
-      "drops": {"crystal": "Blood Crystal", "junk": "Bloodstained Livery"},
+      "drops": {"crystal": {"name": "Blood Crystal", "cargo": 0.2}, "junk": {"name": "Bloodstained Livery", "cargo": 1}},
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
         {"name": "Drain Bite", "does": "120% P.Atk, heals it for half the damage", "skill": "drain_bite"},
@@ -694,7 +694,7 @@
       "shape": {"health": 3000, "pAtk": 420, "mAtk": 400, "defense": 150, "resist": 150, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
       "stats": {"health": 5420, "pAtk": 765, "mAtk": 725, "defense": 150, "resist": 150, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
       "skills": ["drain_bite", "mist_form", "dominate", "bat_swarm"],
-      "drops": {"crystal": "Heart Crystal", "junk": "Velvet Cloak"},
+      "drops": {"crystal": {"name": "Heart Crystal", "cargo": 0.3}, "junk": {"name": "Velvet Cloak", "cargo": 1.5}},
       "abilities": [
         {"name": "Drain Bite", "does": "basic attack: 120% P.Atk, heals it for half the damage", "skill": "drain_bite"},
         {"name": "Mist Form", "does": "a free action: Stealthed and +2 tiles of Movement for the turn", "skill": "mist_form"},
@@ -709,7 +709,7 @@
       "shape": {"health": 3400, "pAtk": 80, "mAtk": 720, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
       "stats": {"health": 6360, "pAtk": 255, "mAtk": 2285, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
       "skills": ["necrotic_bolt", "death_wave", "raise_dead_3", "death_mark"],
-      "drops": {"crystal": "Phylactery Shard", "junk": "Crumbling Grimoire"},
+      "drops": {"crystal": {"name": "Phylactery Shard", "cargo": 0.3}, "junk": {"name": "Crumbling Grimoire", "cargo": 2}},
       "abilities": [
         {"name": "Necrotic Bolt", "does": "basic attack: magic at 6 tiles", "skill": "necrotic_bolt"},
         {"name": "Death Wave", "does": "everyone within 2 tiles of a tile 6 away: 80% M.Atk and Chilled", "skill": "death_wave"},
@@ -730,7 +730,7 @@
       ],
       "gearQuality": "fine",
       "weaponSkillUse": "basic",
-      "drops": {"crystal": "Black Crystal", "junk": "Blackened Helm"},
+      "drops": {"crystal": {"name": "Black Crystal", "cargo": 0.3}, "junk": {"name": "Blackened Helm", "cargo": 2}},
       "abilities": [
         {"name": "Grim Harvest", "does": "harder the more the target has bled", "skill": "grim_harvest"},
         {"name": "Reaping Arc", "does": "every adjacent enemy, 80% P.Atk and Chilled", "skill": "reaping_arc"},
@@ -744,7 +744,7 @@
       "shape": {"health": 260, "pAtk": 70, "mAtk": 140, "defense": 25, "resist": 50, "movement": 20, "vision": 7},
       "stats": {"health": 420, "pAtk": 115, "mAtk": 230, "defense": 25, "resist": 50, "movement": 20, "vision": 7},
       "skills": ["firebolt", "poison_bite", "vanish"],
-      "drops": {"crystal": "Ember Crystal", "junk": "Imp Stinger"},
+      "drops": {"crystal": {"name": "Ember Crystal", "cargo": 0.2}, "junk": {"name": "Imp Stinger", "cargo": 0.1}},
       "abilities": [
         {"name": "Firebolt", "does": "basic attack: magic at 4 tiles that Burns (1 stack)", "skill": "firebolt"},
         {"name": "Sting", "does": "Poisons (1 stack)", "skill": "poison_bite"},
@@ -758,7 +758,7 @@
       "shape": {"health": 850, "pAtk": 190, "mAtk": 180, "defense": 60, "resist": 60, "movement": 24, "vision": 7, "mPenPct": 10},
       "stats": {"health": 1130, "pAtk": 360, "mAtk": 350, "defense": 60, "resist": 60, "movement": 24, "vision": 7, "mPenPct": 10},
       "skills": ["burning_bite", "hellfire_breath", "howl"],
-      "drops": {"crystal": "Cinder Crystal", "junk": "Cinder Chain"},
+      "drops": {"crystal": {"name": "Cinder Crystal", "cargo": 0.2}, "junk": {"name": "Cinder Chain", "cargo": 4}},
       "abilities": [
         {"name": "Burning Bite", "does": "a bite that Burns (1 stack)", "skill": "burning_bite"},
         {"name": "Fire Breath", "does": "a 3-tile cone, 70% M.Atk and Burn", "skill": "hellfire_breath"},
@@ -772,7 +772,7 @@
       "shape": {"health": 2600, "pAtk": 400, "mAtk": 340, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
       "stats": {"health": 4310, "pAtk": 850, "mAtk": 725, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
       "skills": ["demon_claw", "hellfire", "infernal_leap"],
-      "drops": {"crystal": "Brimstone Crystal", "junk": "Demon Horn"},
+      "drops": {"crystal": {"name": "Brimstone Crystal", "cargo": 0.3}, "junk": {"name": "Demon Horn", "cargo": 2.5}},
       "abilities": [
         {"name": "Claw", "does": "burning claws, 110% P.Atk", "skill": "demon_claw"},
         {"name": "Hellfire", "does": "fire at 4 tiles that Burns (2 stacks)", "skill": "hellfire"},
@@ -785,7 +785,7 @@
       "shape": {"health": 8000, "pAtk": 720, "mAtk": 720, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
       "stats": {"health": 7850, "pAtk": 1950, "mAtk": 1950, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
       "skills": ["demon_claw", "hellfire", "infernal_leap", "aura_of_dread"],
-      "drops": {"crystal": "Infernal Crystal", "junk": "Hellforged Shackles"},
+      "drops": {"crystal": {"name": "Infernal Crystal", "cargo": 0.5}, "junk": {"name": "Hellforged Shackles", "cargo": 5}},
       "abilities": [
         {"name": "Claw", "does": "burning claws", "skill": "demon_claw"},
         {"name": "Hellfire", "does": "fire at 4 tiles that Burns", "skill": "hellfire"},
@@ -800,7 +800,7 @@
       "shape": {"health": 750, "pAtk": 170, "defense": 220, "resist": 80, "movement": 20, "vision": 7},
       "stats": {"health": 660, "pAtk": 235, "defense": 220, "resist": 80, "movement": 20, "vision": 7},
       "skills": ["demon_claw", "dive", "statue"],
-      "drops": {"crystal": "Stone Crystal", "junk": "Stone Claw"},
+      "drops": {"crystal": {"name": "Stone Crystal", "cargo": 0.5}, "junk": {"name": "Stone Claw", "cargo": 2}},
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "demon_claw"},
         {"name": "Dive", "does": "swoop 4 tiles onto an enemy", "skill": "dive"},
@@ -813,7 +813,7 @@
       "shape": {"health": 4000, "pAtk": 420, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
       "stats": {"health": 3090, "pAtk": 735, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
       "skills": ["slam", "ground_pound", "unstoppable"],
-      "drops": {"crystal": "Golem Core", "junk": "Runed Stone"},
+      "drops": {"crystal": {"name": "Golem Core", "cargo": 7}, "junk": {"name": "Runed Stone", "cargo": 8}},
       "abilities": [
         {"name": "Slam", "does": "basic blow", "skill": "slam"},
         {"name": "Ground Pound", "does": "every enemy within 1.5 tiles: 70% P.Atk and Staggered", "skill": "ground_pound"},
@@ -831,7 +831,7 @@
       ],
       "gearQuality": "crude",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Brass Knuckles"},
+      "drops": {"junk": {"name": "Brass Knuckles", "cargo": 0.2}},
       "abilities": [
         {"name": "Knife", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Dirty Fighting", "does": "a low blow that Blinds", "skill": "dirty_fighting"},
@@ -849,7 +849,7 @@
       ],
       "gearQuality": "crude",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Cult Medallion"},
+      "drops": {"junk": {"name": "Cult Medallion", "cargo": 0.1}},
       "abilities": [
         {"name": "Sacrificial Knife", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Hex", "does": "a curse at 5 tiles that Corrodes", "skill": "hex"},
@@ -871,7 +871,7 @@
       ],
       "gearQuality": "crude",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Bandit Mask"},
+      "drops": {"junk": {"name": "Bandit Mask", "cargo": 0.1}},
       "abilities": [
         {"name": "Weapon Attack", "does": "by loadout", "skill": "basic_attack"},
         {"name": "Shove / Hamstring Shot / Hex", "does": "thugs Shove, archers Hamstring Shot, hexers Hex; cutthroats carry a Hand Bow", "skill": "shove"},
@@ -889,7 +889,7 @@
       ],
       "gearQuality": "crude",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Poacher's Snare"},
+      "drops": {"junk": {"name": "Poacher's Snare", "cargo": 0.5}},
       "abilities": [
         {"name": "Bow", "does": "basic attack", "skill": "bow_attack"},
         {"name": "Hamstring Shot", "does": "Slows", "skill": "hamstring_shot"},
@@ -907,7 +907,7 @@
       ],
       "gearQuality": "common",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Gold Earring"},
+      "drops": {"junk": {"name": "Gold Earring", "cargo": 0.1}},
       "abilities": [
         {"name": "Cutlass", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Hand Crossbow", "does": "a shot at 4 tiles", "skill": "swap_crossbow"},
@@ -925,7 +925,7 @@
       ],
       "gearQuality": "common",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Hex Doll"},
+      "drops": {"junk": {"name": "Hex Doll", "cargo": 0.2}},
       "abilities": [
         {"name": "Witchfire", "does": "fire at 5 tiles that Burns (1 stack), every turn", "skill": "witchfire"},
         {"name": "Hex", "does": "Corrodes", "skill": "hex"},
@@ -946,7 +946,7 @@
       ],
       "gearQuality": "common",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Soldier's Dice"},
+      "drops": {"junk": {"name": "Soldier's Dice", "cargo": 0.1}},
       "abilities": [
         {"name": "Weapon Attack", "does": "by loadout", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "shieldmen: allies around it Braced", "skill": "shield_wall"},
@@ -965,7 +965,7 @@
       ],
       "gearQuality": "common",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Stolen Purse"},
+      "drops": {"junk": {"name": "Stolen Purse", "cargo": 0.5}},
       "abilities": [
         {"name": "Sword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Dirty Fighting", "does": "Blinds", "skill": "dirty_fighting"},
@@ -983,7 +983,7 @@
       ],
       "gearQuality": "fine",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Company Seal"},
+      "drops": {"junk": {"name": "Company Seal", "cargo": 0.2}},
       "abilities": [
         {"name": "Sword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "allies around it Braced", "skill": "shield_wall"},
@@ -1002,7 +1002,7 @@
       ],
       "gearQuality": "fine",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Poison Vial"},
+      "drops": {"junk": {"name": "Poison Vial", "cargo": 0.1}},
       "abilities": [
         {"name": "Twin Daggers", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Poisoned Blade", "does": "Poisons (2 stacks)", "skill": "poisoned_blade"},
@@ -1020,7 +1020,7 @@
       ],
       "gearQuality": "fine",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Necromancer's Notes"},
+      "drops": {"junk": {"name": "Necromancer's Notes", "cargo": 0.3}},
       "abilities": [
         {"name": "Bone Bolt", "does": "magic at 5 tiles, every turn", "skill": "bone_bolt"},
         {"name": "Raise Dead", "does": "raises up to two Skeletons from fallen units, or one from the earth (once every 4 turns)", "skill": "raise_dead"},
@@ -1039,7 +1039,7 @@
       ],
       "gearQuality": "fine",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Silver Spurs"},
+      "drops": {"junk": {"name": "Silver Spurs", "cargo": 0.3}},
       "abilities": [
         {"name": "Sword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "allies around it Braced", "skill": "shield_wall"},
@@ -1058,7 +1058,7 @@
       ],
       "gearQuality": "fine",
       "weaponSkillUse": "basic",
-      "drops": {"junk": "Tourney Medal"},
+      "drops": {"junk": {"name": "Tourney Medal", "cargo": 0.1}},
       "abilities": [
         {"name": "Greatsword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Reaping Arc", "does": "every adjacent enemy", "skill": "reaping_arc"},

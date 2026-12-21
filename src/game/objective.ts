@@ -498,7 +498,7 @@ const TREASURE: Objective = {
     if (outcome === 'defeat') return [];
     const T = GUILD.questTypes.treasure;
     const opened = Math.round(completion * T.chests);
-    const out: Item[] = Array.from({ length: opened }, () => makeLoot('material', T.valuables[Math.floor(rng() * T.valuables.length)], chestValue(q), 'treasure'));
+    const out: Item[] = Array.from({ length: opened }, () => makeLoot('material', T.valuables[Math.floor(rng() * T.valuables.length)].name, chestValue(q), 'treasure'));
     if (completion >= this.fullAt - 1e-9) {
       const quality = T.prize[q.rank];
       const weapon = rng() < 0.5;

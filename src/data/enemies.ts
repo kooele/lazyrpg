@@ -3,7 +3,7 @@
 import raw from './enemies.json';
 import { ARMORS, QUALITIES, SKILLS, UNIT_TAG_NAMES, WEAPONS } from './content';
 import { QUEST_SITES } from './region';
-import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, MONSTER_KINDS, STAT_KEYS, type EnemyAbility, type EnemyAi, type EnemyDef, type EnemyGroup, type EnemyLoadout, type MonsterKind, type QualityId, type Stats, type UnitModel } from './types';
+import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, MONSTER_KINDS, STAT_KEYS, isCargo, type DropDef, type EnemyAbility, type EnemyAi, type EnemyDef, type EnemyGroup, type EnemyLoadout, type MonsterKind, type QualityId, type Stats, type UnitModel } from './types';
 
 export interface EncounterRules {
   maxEnemies: number;
@@ -216,7 +216,12 @@ export function parseEnemies(data: unknown): ParsedEnemies {
         const o = obj(d.drops, `${p}.drops`);
         const want = DROP_OF[ai];
         for (const k of Object.keys(o)) if (k !== want && k !== 'junk') fail(`${p}.drops.${k}`, `isn't dropped by ${ai} enemies (they drop ${want ? `a ${want} and ` : ''}junk)`);
-        return { ...(want ? { [want]: str(o[want], `${p}.drops.${want}`) } : {}), junk: str(o.junk, `${p}.drops.junk`) };
+        const drop = (k: string): DropDef => {
+          const at = `${p}.drops.${k}`;
+          const x = obj(o[k], at);
+          return { name: str(x.name, `${at}.name`), cargo: isCargo(x.cargo) ? x.cargo : fail(`${at}.cargo`, 'must be a number in tenths, at least 0.1') };
+        };
+        return { ...(want ? { [want]: drop(want) } : {}), junk: drop('junk') };
       })(),
       weaponSkillUse: d.weaponSkillUse === undefined ? 'all'
         : d.weaponSkillUse === 'basic' || d.weaponSkillUse === 'all' ? d.weaponSkillUse
