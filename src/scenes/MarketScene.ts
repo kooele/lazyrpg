@@ -9,13 +9,15 @@ import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { MARKET_SORTS, nextSort, sortPeople, type PeopleSort, type SortDir } from '../game/sorting';
 import { cityHeader } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, WIDTH, button, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, type ScrollItem, clearScene } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, traitTag, type ScrollItem, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 
 /** The slave market: buy slaves, and sell your own back. It doesn't take prisoners (they're registered at the city gate). */
 export class MarketScene extends Phaser.Scene {
   /** Order of the slaves for sale (highest level first by default). */
   private sort: { key: PeopleSort; dir: SortDir } = { key: 'level', dir: 'desc' };
+  /** Hover text (traits). */
+  private tip!: Tooltip;
 
   constructor() {
     super('Market');
@@ -33,6 +35,7 @@ export class MarketScene extends Phaser.Scene {
 
   private render(): void {
     clearScene(this);
+    this.tip = new Tooltip(this);
     const state = requireState();
     cityHeader(this, state, 'Slave Market');
     button(this, WIDTH - 176, 74, 160, 34, `Back to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 14 });
@@ -90,7 +93,9 @@ export class MarketScene extends Phaser.Scene {
     row.add(figure(this, 30, compact ? 66 : 74, 60, c.appearance, figureKit(c), { base: false }));
     const name = text(this, 64, 6, c.name, { fontSize: '16px' });
     row.add(name);
-    row.add(talentTag(this, 64 + name.width + 12, 9, c, { fontSize: 12, detail: false }));
+    const tag = talentTag(this, 64 + name.width + 12, 9, c, { fontSize: 12, detail: false });
+    row.add(tag);
+    row.add(traitTag(this, tag.x + tag.width + 6, 9, c, { tip: this.tip, maxWidth: (compact ? w - 20 : w - 160) - tag.x - tag.width - 6 }));
     const obedience = Math.floor(offerObedience(o));
     const unruly = obedience < GUILD.slave.workObedience;
     const level = text(this, 64, 26, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}${compact ? '' : ' · '}`, { fontSize: '13px', color: COLORS.gold });

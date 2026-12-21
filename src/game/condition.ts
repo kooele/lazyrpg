@@ -2,7 +2,7 @@
 // Pure logic (no Phaser).
 import { SKILLS, passiveSlotsForLevel } from '../data/content';
 import { GUILD, LODGING_QUALITY, foodQuality, isResidence, oddJobsGold, type Activity, type CityLodging, type FoodTier, type Lodging } from '../data/guild';
-import { TRAITS, type TraitDef } from '../data/traits';
+import { revealAll, traitMult, traitsWith, traitValueOf } from './traits';
 import type { Character, GameState } from '../data/types';
 
 export const MAX_HEALTH = 100;
@@ -27,25 +27,39 @@ export const moralePenalty = (c: Character) => perStep(moraleOf(c), GUILD.combat
 /** Slaves only: share of every stat lost from low Obedience, 1% per combat.obedienceStep (4) below 100. */
 export const obediencePenalty = (c: Character) => (c.contract?.type === 'slave' ? perStep(c.contract.obedience, GUILD.combat.obedienceStep) : 0);
 
-/** Total share of every battle stat a party member loses: injury, Morale and Obedience, multiplied together. */
+/**
+ * Total share of every battle stat a party member loses: injury, Morale (half for a Professional) and Obedience, multiplied
+ * together. For what the party sees, pass asKnown(c).
+ */
 export function combatPenalty(c: Character): number {
-  return 1 - (1 - injuryPenalty(c)) * (1 - moralePenalty(c)) * (1 - obediencePenalty(c));
+  const morale = moralePenalty(c) * traitMult(c, 'moralePenalty');
+  return 1 - (1 - injuryPenalty(c)) * (1 - morale) * (1 - obediencePenalty(c));
 }
 
-/** A trait effect for a member: every trait's multiplier, multiplied together (1 without traits). */
-export const traitFactor = (c: Character, key: 'healthRecovery' | 'moraleGain') =>
-  (c.traits ?? []).reduce((m, t) => m * (TRAITS[t] as TraitDef)[key], 1);
+/**
+ * A trait effect for a member: every trait's multiplier, multiplied together (1 without traits). For what the party
+ * sees (tooltips), pass asKnown(c) so hidden traits stay hidden.
+ */
+export const traitFactor = (c: Pick<Character, 'traits'>, key: 'healthRecovery' | 'moraleGain') => traitMult(c, key);
 
-/** Change Health. Recovery (a gain) is multiplied by traits (Protagonist: x1.5). */
+/** Change Health. Recovery (a gain) is multiplied by traits (Protagonist, Hardy: x1.5); a hidden one that made a difference is revealed. */
 export function changeHealth(c: Character, delta: number): void {
+  const was = healthOf(c);
   const d = delta > 0 ? delta * traitFactor(c, 'healthRecovery') : delta;
-  c.health = Math.round(clamp(healthOf(c) + d, MAX_HEALTH));
+  c.health = Math.round(clamp(was + d, MAX_HEALTH));
+  if (delta > 0 && c.health !== Math.round(clamp(was + delta, MAX_HEALTH))) revealAll(c, traitsWith(c, 'healthRecovery'));
 }
 
-/** Change Morale. Gains are multiplied by traits (Protagonist: x1.5); losses aren't. */
+/**
+ * Change Morale, after traits: gains x moraleGain (Protagonist x1.5, Apathetic x0.75), losses x moraleLoss (Apathetic
+ * x0.75). A hidden trait that made a difference is revealed.
+ */
 export function changeMorale(c: Character, delta: number): void {
-  const d = delta > 0 ? delta * traitFactor(c, 'moraleGain') : delta;
-  c.morale = Math.round(clamp(moraleOf(c) + d, MAX_MORALE));
+  const was = moraleOf(c);
+  const key = delta > 0 ? 'moraleGain' : 'moraleLoss';
+  const d = delta * traitMult(c, key);
+  c.morale = Math.round(clamp(was + d, MAX_MORALE));
+  if (delta && c.morale !== Math.round(clamp(was + delta, MAX_MORALE))) revealAll(c, traitsWith(c, key));
 }
 
 /** How a member came out of a battle: the lowest HP they were taken down to (0-1 of max) and whether they fell. */
@@ -53,6 +67,8 @@ export interface BattleCondition {
   id: string;
   lowestHp: number;
   fell: boolean;
+  /** Enemies they killed (Glory Hound). Missing = not counted. */
+  kills?: number;
 }
 
 /**
@@ -63,15 +79,23 @@ export function healthLoss(lowestHp: number, fell = false, ratio = 1): number {
   return Math.round(GUILD.condition.maxHealthLoss * (fell ? 1 : 1 - clamp(lowestHp, 1)) * ratio);
 }
 
-/** Share of battle damage that turns into lost Health afterwards: 1, or less with a passive like Iron Will (0.5). */
+/** Share of battle damage that turns into lost Health afterwards: 1, less with a passive like Iron Will (0.5), more for a Frail member (x1.5). */
 export function injuryRatio(c: Character): number {
-  return (c.passiveIds ?? []).slice(0, passiveSlotsForLevel(c.level)).reduce((r, id) => r * (SKILLS[id]?.injuryRatio ?? 1), 1);
+  return (c.passiveIds ?? []).slice(0, passiveSlotsForLevel(c.level)).reduce((r, id) => r * (SKILLS[id]?.injuryRatio ?? 1), 1) * traitMult(c, 'injury');
 }
 
-/** The food and night quality a member expects: slaves lodging.slaveExpectedQuality, everyone else lodging.expectedQuality. */
-export function expectedQuality(c: Pick<Character, 'contract'>): number {
-  return c.contract?.type === 'slave' ? GUILD.lodging.slaveExpectedQuality : GUILD.lodging.expectedQuality;
+/**
+ * The food and night quality a member expects: slaves lodging.slaveExpectedQuality, everyone else
+ * lodging.expectedQuality; an Ascetic only the poorest (0), a Highborn a step more (at most luxury, 3).
+ */
+export function expectedQuality(c: Pick<Character, 'contract' | 'traits'>): number {
+  if (traitValueOf(c, 'expectsNothing')) return 0;
+  const base = c.contract?.type === 'slave' ? GUILD.lodging.slaveExpectedQuality : GUILD.lodging.expectedQuality;
+  return Math.min(3, base + (traitValueOf(c, 'expectsMore')?.value ?? 0));
 }
+
+/** An Ascetic gets no Morale from food or lodging better than they expect. */
+const comfortCounts = (c: Pick<Character, 'traits'>) => !traitValueOf(c, 'expectsNothing');
 
 /** Where a member sleeps when nobody has placed them: lodging.slaveDefault for slaves, lodging.adventurerDefault for everyone else. */
 export function defaultLodging(c: Pick<Character, 'contract'>): CityLodging {
@@ -94,7 +118,7 @@ export function lodgingName(l: Lodging): string {
  */
 export function lodgingMorale(c: Character, where: CityLodging): number {
   const diff = LODGING_QUALITY[where] - expectedQuality(c);
-  if (diff > 0) return GUILD.lodging.moraleAbovePerStep * diff;
+  if (diff > 0) return comfortCounts(c) ? GUILD.lodging.moraleAbovePerStep * diff : 0;
   return diff < 0 ? -GUILD.lodging.moraleBelowPerStep * -diff : 0;
 }
 
@@ -113,10 +137,14 @@ export function lodgingOf(state: GameState, c: Pick<Character, 'id' | 'contract'
 /** The food a member gets each day: as set in Manage Party, else food.default. */
 export const foodOf = (state: GameState, c: Character): FoodTier => state.food[c.id] ?? GUILD.food.default;
 
-/** Morale change for a day's food (better than they expect: up; worse: down, per step), before traits (see lodgingMorale). */
-export function foodMorale(c: Character, tier: FoodTier): number {
-  const diff = foodQuality(tier) - expectedQuality(c);
-  if (diff > 0) return GUILD.food.moraleAbovePerStep * diff;
+/**
+ * Morale change for a day's food (better than they expect: up; worse: down, per step), before Morale gain traits (see
+ * lodgingMorale). An Ascetic gains none. `better`: steps the food counts better than it is,
+ * up to luxury (a Camp Cook on the road).
+ */
+export function foodMorale(c: Character, tier: FoodTier, better = 0): number {
+  const diff = Math.min(3, foodQuality(tier) + better) - expectedQuality(c);
+  if (diff > 0) return comfortCounts(c) ? GUILD.food.moraleAbovePerStep * diff : 0;
   return diff < 0 ? -GUILD.food.moraleBelowPerStep * -diff : 0;
 }
 

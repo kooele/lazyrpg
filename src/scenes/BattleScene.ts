@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { blessingBonus } from '../game/church';
 import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
-import type { ApCost, Quest, SkillDef, StatKey, Stats } from '../data/types';
+import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
@@ -20,6 +20,8 @@ import { applyFoeTraits, collectNeeded, itemsName, objectiveMet, objectiveOf, re
 import { demoMix, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import { resolveShowmatch, rivalOf, showmatchFighters } from '../game/showmatch';
+import { revealText } from '../game/traits';
+import { TRAITS } from '../data/traits';
 import {
   COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
   type StatCell,
@@ -424,9 +426,11 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onBarDragEnd(p));
 
     this.addLog(opening);
+    // Hidden traits in effect from the start (Hulking, Slow to Anger...) show with the first turn.
+    const traitEvents = this.battle.takeOpening();
     // An ambush (an encounter that caught the party): the enemy moves first.
-    if (this.battle.phase === 'enemy') void this.banner('AMBUSH!', COLORS.bad).then(() => this.runEnemyPhase([]));
-    else void this.startPlayerPhase();
+    if (this.battle.phase === 'enemy') void this.banner('AMBUSH!', COLORS.bad).then(() => this.runEnemyPhase(traitEvents));
+    else void this.startPlayerPhase(traitEvents);
   }
 
   // ---- helpers ----------------------------------------------------------------------
@@ -2116,7 +2120,7 @@ export class BattleScene extends Phaser.Scene {
       }
       if (s.cleanse) lines.push(`→ ${who}: Cleanse ${t.statuses.filter((x) => x.debuff).length} Debuff(s)`);
       const debuffs = (s.applyStatus ?? []).filter((a) => STATUSES[a.status]?.debuff).map((a) => STATUSES[a.status].name);
-      if (debuffs.length) lines.push(`   ${debuffs.join(', ')}: ${b.resistChance(t)}% Chance ${t.character.name} Resists`);
+      if (debuffs.length) lines.push(`   ${debuffs.join(', ')}: ${b.resistChance(t, u, true)}% Chance ${t.character.name} Resists`);
       if (s.knockback) lines.push(`   Knocked Back ${s.knockback} Tile${s.knockback > 1 ? 's' : ''}`);
       if (s.push) lines.push(`   Pushed ${s.push} Tiles: Pick the Direction Next`);
       for (const sh of s.shiftStatus ?? []) if (t.statuses.some((x) => x.id === sh.status)) lines.push(`   ${STATUSES[sh.status].name} ${sh.stacks > 0 ? '+' : ''}${sh.stacks}`);
@@ -2437,6 +2441,14 @@ export class BattleScene extends Phaser.Scene {
 
   private showEvent(e: BattleEvent, summary: string[], index: number): void {
     if (e.type === 'move' || e.type === 'overwatch' || e.type === 'escape' || e.type === 'surrender') return;
+    if (e.type === 'trait') {
+      // A hidden trait shows itself: its own line in the log, with what it does.
+      const t = this.battle.unit(e.target);
+      if (!this.seen(t)) return;
+      this.floatText(t, TRAITS[e.trait].name, '#c18cff', index * 120);
+      this.addLog(revealText(t.character, e.trait));
+      return;
+    }
     if (e.type === 'zone') {
       summary.push(`${e.tiles.length}-tile ${e.name} placed`);
       this.drawOverlay();
@@ -2613,6 +2625,19 @@ export class BattleScene extends Phaser.Scene {
     else this.ask(this.demo ? 'Retreat to camp?\nThis counts as a defeat.' : 'Retreat to the city?\nThe quest fails (no reward, no XP).', () => this.endBattle('defeat'), 'Retreat');
   }
 
+  /**
+   * Manhunter: after a won battle, human enemies that escaped may be caught (see Battle.catchEscapees) and taken
+   * prisoner with those who surrendered. Returns them and a line for each.
+   */
+  private manhunt(outcome: string): { caught: Character[]; lines: string[] } {
+    if (outcome !== 'victory') return { caught: [], lines: [] };
+    const { by } = this.battle.catchEscapees(makeRng(Date.now() & 0xffffffff));
+    return {
+      caught: by.map((x) => x.prey.character),
+      lines: by.map((x) => `${x.hunter.character.name} ran down ${x.prey.character.name}, who had fled: taken prisoner.`),
+    };
+  }
+
   private endBattle(outcome: 'victory' | 'left' | 'defeat'): void {
     if (this.mode === 'over') return;
     this.mode = 'over';
@@ -2633,26 +2658,36 @@ export class BattleScene extends Phaser.Scene {
       win = outcome === 'victory';
       const state = requireState();
       const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
       const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
-      const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
+      const hunt = this.manhunt(outcome);
+      const captives = [...enemies.filter((u) => u.surrendered).map((u) => u.character), ...hunt.caught];
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
-      lines = resolveEncounter(state, outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length }, this.battle.round);
+      lines = [...hunt.lines, ...resolveEncounter(state, outcome, makeRng(Date.now() & 0xffffffff), conditions, captives, { killed, total: enemies.length }, this.battle.round)];
       markDirty();
       title = win ? 'Victory!' : outcome === 'left' ? 'Broke Away' : 'Defeat';
     } else if (this.showmatch) {
       win = outcome === 'victory';
       const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
+      // The rival fought with copies of its members: what the party found out about them stays known.
+      const rival = rivalOf(requireState(), this.showmatch);
+      for (const u of this.battle.units.filter((x) => x.team === 'enemy')) {
+        const m = rival?.members.find((x) => x.character.id === u.character.id);
+        if (!m) continue;
+        if (u.character.hiddenTraits?.length) m.character.hiddenTraits = [...u.character.hiddenTraits];
+        else delete m.character.hiddenTraits;
+      }
       lines = resolveShowmatch(requireState(), this.showmatch, win, conditions, this.battle.round);
       markDirty();
       title = win ? 'Showmatch Won!' : 'Showmatch Lost';
     } else {
       const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited }));
+        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
       // Units brought in mid-battle (summons, a slime's split) leave no loot and don't count toward the quest's numbers.
       const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
-      const captives = enemies.filter((u) => u.surrendered).map((u) => u.character);
+      const hunt = this.manhunt(outcome);
+      const captives = [...enemies.filter((u) => u.surrendered).map((u) => u.character), ...hunt.caught];
       // Killed: fell in battle (not fled, not surrendered). They leave loot once the enemy is driven off.
       const killed = enemies.filter((u) => !u.alive && !u.escaped && !u.surrendered).map((u) => u.character);
       const state = requireState();
@@ -2661,11 +2696,13 @@ export class BattleScene extends Phaser.Scene {
       markDirty();
       // The short version here; the full report waits at the city gate.
       const r = state.questReport!;
+      r.lines.unshift(...hunt.lines);
       win = r.success;
       title = r.success ? 'Quest Complete!' : 'Quest Failed';
       const how = outcome === 'victory' ? 'The enemy is driven off.' : outcome === 'left' ? 'The party has left the area.' : 'The party has fallen.';
       lines = [
         how,
+        ...hunt.lines,
         `Completion: ${Math.round(r.completion * 100)}% (${Math.round(this.objective!.fullAt * 100)}% pays in full)`,
         `Reward: ${r.gold} of ${r.fullGold} Gold`,
         `Renown: ${r.renown >= 0 ? '+' : ''}${Math.round(r.renown)}`,

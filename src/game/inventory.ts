@@ -7,6 +7,7 @@ import {
 } from '../data/types';
 import { deriveStats, grantXp, newId } from './character';
 import { gearName } from './gear';
+import { traitXp } from './traits';
 
 /** The character's slot for an item kind. */
 export const slotOf = (kind: GearKind): 'weapon' | 'armor' => kind;
@@ -90,7 +91,7 @@ export function useCrystals(state: GameState, memberId: string, itemIds: string[
   const ids = new Set(itemIds);
   const used = state.inventory.filter((i): i is LootItem => ids.has(i.id) && i.kind === 'crystal');
   if (!used.length) return 'No crystal to use.';
-  const xp = gainFor(state, used.reduce((t, i) => t + i.value, 0));
+  const xp = traitXp(c, gainFor(state, used.reduce((t, i) => t + i.value, 0)));
   const levels = grantXp(c, xp);
   state.inventory = state.inventory.filter((i) => !used.includes(i as LootItem));
   state.log.push({ day: state.day, text: `${c.name} absorbed ${used.length} crystal${used.length > 1 ? 's' : ''}: +${xp} XP${levels ? `, now level ${c.level}` : ''}.` });

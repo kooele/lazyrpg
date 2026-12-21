@@ -153,10 +153,10 @@
   },
   "_inns": "pricePerPerson: a night's lodging for one member assigned to the inn (Manage Party). drinksPerPerson / drinksMorale: a round of drinks (only the day the party is back from a quest, once, for the members who went) costs drinksPerPerson per member who went and raises their Morale by drinksMorale.",
   "travel": {
-    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they go in the travel pack, which holds packBulk bulk (supplyBulk each). Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
+    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they go in the travel pack, which holds packBulkPerMember bulk for each member carrying it (the lineup in the city, those travelling on the road; a Strong Back carries twice as much), supplyBulk each. Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
     "supplyPrice": 3,
     "supplyBulk": 1,
-    "packBulk": 20,
+    "packBulkPerMember": 4,
     "hungryMorale": 5,
     "roadFood": "poor",
     "innTier": "standard",
@@ -276,9 +276,10 @@
     "fighters": 5
   },
   "scouting": {
-    "_comment": "Custom recruits (the Adventurer Guild's Guild Master tab): the guild finds a level-1 adventurer made to your design (name, look, starting gear and skills, and talents). Every talent starts at startGrade; each step up costs renown: the nth step up of all of them together costs n^2 renown (from D: 1, 4, 9, 16...), so 12 steps (SSSDDD) cost 650 and 24 (SSSSSS) 4900. Finding them takes the renown spent / renownPerDay days, rounded up, at least 1. One search at a time. When found they join the party as a Party Member (greed greed, relationship relationship); with no room in the party they wait until there is.",
+    "_comment": "Custom recruits (the Adventurer Guild's Guild Master tab): the guild finds a level-1 adventurer made to your design (name, look, starting gear and skills, and talents). Every talent starts at startGrade; each step up costs renown: the nth step up of all of them together costs n^2 renown (from D: 1, 4, 9, 16...), so 12 steps (SSSDDD) cost 650 and 24 (SSSSSS) 4900. Up to 3 traits can be picked too: each good one costs traitRenown by its rarity (mixed and bad traits are free). Finding them takes the renown spent / renownPerDay days, rounded up, at least 1. One search at a time. When found they join the party as a Party Member (greed greed, relationship relationship); with no room in the party they wait until there is.",
     "startGrade": "D",
     "renownPerDay": 100,
+    "traitRenown": { "common": 25, "uncommon": 50, "rare": 150 },
     "greed": 1,
     "relationship": 50
   },
@@ -339,6 +340,12 @@
     "_comment": "Buying a drink for an adventurer at the guild (in the guild hall or of a rival party): costs price gold and raises their relationship with the party by relationship (up to 100), at most once a day per adventurer.",
     "price": 4,
     "relationship": 1
+  },
+  "gift": {
+    "_comment": "Gifts of gear (Manage Party > Equipment): give a party member (not the main character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own piece of that kind: they wear it, the party's piece they had on goes back to the stash, and they sell their old own piece of that kind for sellShare of its value (the gold goes to their wealth). From then on they save up to upgrade the gift (their target gear is its type). Their relationship rises by relationship for its quality (enemy-made gear: otherRelationship), at most one gift a day each.",
+    "relationship": { "crude": 2, "common": 5, "fine": 10, "masterwork": 20 },
+    "otherRelationship": 1,
+    "sellShare": 0.5
   },
   "wealth": {
     "_comment": "Adventurers' personal wealth: what they're paid (wages, loot cuts, final wages, release payouts) is theirs. The leader has none and takes no cut. The number is hidden: the game shows only its tier (tiers, poorest first: a tier holds wealth below its 'below' gold; the last has no limit). Free adventurers arrive with startingPerLevel x level gold, times a random factor in startingSpread. Adventurers in the guild hall work odd jobs each day (the Odd Jobs activity's gold, see schedule.oddJobsGold) and pay their own food and lodging: their wealth tier's food tier and lodging (an inn, or 'stables' for the stables). A tier's demand multiplies what they ask in a contract negotiation (pay and cut): the poor are desperate for work and settle for less. Every End Day in the city, a party member may upgrade their own weapon or armor one quality, with a chance of (1 - price / wealth) ^ upgradeChanceExponent: likely when it's a small part of their wealth, never when it would take all of it (rival members roll the same each day) (Crude, Common, Fine, Masterwork; same type) at the Smithy's price, cheapest first: Crude and Common on the spot, better gear to order (it takes the Smithy's usual days and workers). The old piece is replaced.",

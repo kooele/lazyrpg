@@ -190,7 +190,7 @@ function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: 
       const def = STATUSES[a.status];
       if (!friendly && def.debuff) {
         // Worth less against targets likely to resist it.
-        const lands = 1 - battle.resistChance(t) / 100;
+        const lands = 1 - battle.resistChance(t, u) / 100;
         // Decaying statuses (Burn, Chilled) last a turn per stack at the same strength; others hit per stack, per turn.
         const n = a.stacks ?? 1;
         const stackTurns = def.decay ? n : n * a.turns;

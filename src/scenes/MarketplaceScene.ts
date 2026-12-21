@@ -9,6 +9,7 @@ import { canSell, listAllIds, listItems, moveGroup, saleGroups, salesPerDay, unl
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, clearScene, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
+import { asKnown } from '../game/traits';
 
 /** Name colour: materials grey, gear by quality. */
 const QUALITY_COLOR = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
@@ -42,7 +43,7 @@ export class MarketplaceScene extends Phaser.Scene {
     // Who minds the stall, and how fast the list goes.
     const sellers = scheduledMembers(state).filter((c) => activityOf(state, c) === 'marketplace');
     const all = state.party.filter((c) => state.schedule[c.id] === 'marketplace' && activityOf(state, c) === 'marketplace');
-    const perDay = salesPerDay(all.length);
+    const perDay = salesPerDay(all.map(asKnown));
     const days = perDay ? Math.ceil(state.marketplace.length / perDay) : 0;
     const who = all.length ? `On Marketplace duty: ${all.map((c) => `${c.name}${sellers.includes(c) ? '' : ' (away)'}`).join(', ')}` : 'Nobody is on Marketplace duty';
     text(this, 20, 78, `${who} · sells ${perDay} item${perDay === 1 ? '' : 's'} a day${state.marketplace.length && perDay ? ` · about ${days} day${days === 1 ? '' : 's'} to sell the list` : ''}`, {

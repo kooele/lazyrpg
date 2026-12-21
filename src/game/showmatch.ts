@@ -4,7 +4,8 @@ import { GUILD, trainingXp } from '../data/guild';
 import { RANKS, type Character, type GameState, type Rank, type RivalParty } from '../data/types';
 import { gainFor } from './campaign';
 import { cloneCharacter, grantXp } from './character';
-import { battleInjuries, lineupMembers, moraleDepartures, note, questMoraleLoss, rankNews, tidyLineup } from './city';
+import { battleInjuries, gloryMorale, lineupMembers, memberMoraleLoss, moraleDepartures, note, questMoraleLoss, rankNews, tidyLineup } from './city';
+import { takeReveals, traitXp } from './traits';
 import { changeMorale, type BattleCondition } from './condition';
 import { changeRelationship } from './contracts';
 import { leaderboard } from './guild';
@@ -112,14 +113,15 @@ export function resolveShowmatch(state: GameState, id: string, won: boolean, con
   state.guild.news.push({ day: state.day, text: `${won ? state.partyName : p.name} beat ${won ? p.name : state.partyName} in a showmatch.` });
 
   // Morale for the battle, then injuries (a share of a quest's).
-  for (const c of went) changeMorale(c, -questMoraleLoss(turns, won ? 0 : 1));
+  for (const c of went) changeMorale(c, -memberMoraleLoss(c, turns, won ? 0 : 1));
+  const glory = gloryMorale(went, conditions);
   const wounds = battleInjuries(state, went, conditions, `in a showmatch against ${p.name}`, S().injuryShare);
   lines.push(...wounds.lines);
   const members = went.filter((c) => !wounds.dead.includes(c));
   if (won) for (const c of members) changeRelationship(c, GUILD.contract.relationshipPerQuest);
   // A day of training's XP.
   if (members.length) {
-    const xp = members.map((c) => gainFor(state, trainingXp(c.level)));
+    const xp = members.map((c) => traitXp(c, gainFor(state, trainingXp(c.level))));
     lines.push(`XP: ${members.map((c, i) => `${c.name} +${xp[i]}`).join(', ')}.`);
     for (const [i, c] of members.entries()) {
       const levels = grantXp(c, xp[i]);
@@ -127,8 +129,10 @@ export function resolveShowmatch(state: GameState, id: string, won: boolean, con
     }
     lines.push(`Morale -${questMoraleLoss(turns, won ? 0 : 1)} (${turns} round${turns === 1 ? '' : 's'} of battle${won ? '' : ', a loss'}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   }
+  lines.push(...glory);
   if (won) lines.push(...sponsorShowmatchPay(state));
   lines.push(...moraleDepartures(state));
+  lines.push(...takeReveals());
   note(state, `${won ? 'Won' : 'Lost'} a showmatch against ${p.name}.`);
   // The day is spent like a quest's: those who fought skip their schedule, and can go for drinks.
   state.lastQuestDay = state.day;

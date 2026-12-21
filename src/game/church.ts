@@ -2,7 +2,8 @@
 import { GUILD, type ChurchId } from '../data/guild';
 import type { Character, GameState } from '../data/types';
 import { note } from './city';
-import { MAX_HEALTH, healthOf } from './condition';
+import { MAX_HEALTH, changeMorale, healthOf } from './condition';
+import { revealTrait, traitValueOf } from './traits';
 
 /** The party's blessing as a share of every battle stat (0.06 = +6%), 0 without one. */
 export const blessingBonus = (state: GameState) => (state.blessing ?? 0) / 100;
@@ -19,6 +20,13 @@ export function donate(state: GameState, church: ChurchId, i: number): string | 
   state.gold -= d.gold;
   state.blessing = d.blessingPct;
   note(state, `Donated ${d.gold} gold at the ${GUILD.churches[church].name}: the party is blessed (+${d.blessingPct}% all stats) for the next quest.`);
+  // The Devout are glad of it.
+  for (const c of state.party) {
+    const t = traitValueOf(c, 'churchMorale');
+    if (!t) continue;
+    changeMorale(c, t.value);
+    revealTrait(c, t.id);
+  }
   return null;
 }
 

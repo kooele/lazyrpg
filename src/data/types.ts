@@ -704,7 +704,17 @@ export interface EnemyLoadout {
 }
 
 /** Traits an adventurer can have (see traits.ts). */
-export const TRAIT_IDS = ['protagonist'] as const;
+export const TRAIT_IDS = [
+  'protagonist',
+  // Battle
+  'professional', 'cowardly', 'hot_headed', 'slow_to_anger', 'loyal', 'loner', 'quick_learner', 'veteran',
+  'devout', 'superstitious', 'northerner', 'manslayer', 'manhunter', 'hulking', 'shieldmate',
+  'brawny', 'duelist', 'bookworm', 'hedge_witch', 'mender', 'nimble', 'predator', 'hunter',
+  // Non-battle
+  'ascetic', 'highborn', 'glutton', 'heavy_drinker', 'restless', 'apathetic', 'glory_hound', 'hardy', 'frail',
+  'friendly', 'stubborn', 'materialistic', 'grumbler', 'life_of_the_party',
+  'wanderlust', 'homesick', 'wayfinder', 'camp_cook', 'forager', 'watchful', 'strong_back', 'handy', 'haggler',
+] as const;
 export type TraitId = (typeof TRAIT_IDS)[number];
 
 /** A party member (Adventurer) or an enemy. Adventurers' stats come from level + weapon. */
@@ -737,6 +747,8 @@ export interface Character {
   relationship?: number;
   /** The last day the player's party bought them a drink at the guild (guildDrink: once a day). */
   drinkDay?: number;
+  /** The last day the party gave them a gift of gear (gift: once a day). */
+  giftDay?: number;
   /** Skills picked from the skill trees, in the order learned (weapon skills are always available). */
   skillIds: string[];
   /** Adventurers: ranks above 1 of learned tree skills (skill id → rank; a learned skill not listed is rank 1). */
@@ -760,6 +772,13 @@ export interface Character {
   morale?: number;
   /** Adventurers: lasting traits (the main character is the Protagonist). */
   traits?: TraitId[];
+  /**
+   * Traits of `traits` the party doesn't know about yet: an adventurer met in the guild, a rival party or the slave
+   * market shows none of theirs until each first takes effect (see game/traits.ts revealTrait). Missing = all known.
+   */
+  hiddenTraits?: TraitId[];
+  /** Party members: nights in a row spent in the city (reset by a night on the road; Wanderlust). Missing = 0. */
+  cityNights?: number;
 }
 
 // ---- management: contracts, the guild, Arch City ----------------------------------------

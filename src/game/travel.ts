@@ -6,6 +6,7 @@ import type { Character, GameState, Quest, Travel } from '../data/types';
 import type { Rng } from './character';
 import { departBlock, endDay, innCost, lineupMembers, note, tidyLineup } from './city';
 import { isSettlement } from './supplies';
+import { asKnown, revealAll, takeReveals, traitMult, traitsWith } from './traits';
 
 /** The hour of the day (dawn if not set). */
 export const hourOf = (state: GameState) => state.hour ?? DAWN;
@@ -31,6 +32,15 @@ export const questSite = (q: Quest): string => q.place;
 export function travellers(state: GameState): Character[] {
   const t = state.travel;
   return t ? t.members.map((id) => state.party.find((c) => c.id === id)).filter((c): c is Character => !!c) : [];
+}
+
+/**
+ * How fast the party travels: 1, or a Wayfinder's speed (x1.15) with one among the travellers (several don't add up).
+ * `known`: only traits the party knows about (for estimates shown to the player).
+ */
+export function travelSpeed(state: GameState, known = false): number {
+  const who = state.travel ? travellers(state) : lineupMembers(state);
+  return Math.max(1, ...who.map((c) => traitMult(known ? asKnown(c) : c, 'travelSpeed')));
 }
 
 /** Whether the party is at a node (not partway along a road). */
@@ -127,7 +137,10 @@ export function setOut(state: GameState): { ok: true; lines: string[] } | { ok: 
   const members = lineupMembers(state);
   state.travel = { at: CITY_NODE, members: members.map((c) => c.id) };
   const site = regionNode(questSite(state.quest));
-  return { ok: true, lines: [note(state, `Set out from ${GUILD.city} at ${clock(hourOf(state))} for "${state.quest.title}" at ${site.name}.`)] };
+  // A Strong Back shows as they shoulder the pack.
+  for (const c of members) revealAll(c, traitsWith(c, 'packBulk'));
+  const lines = [note(state, `Set out from ${GUILD.city} at ${clock(hourOf(state))} for "${state.quest.title}" at ${site.name}.`)];
+  return { ok: true, lines: [...lines, ...takeReveals().map((x) => note(state, x))] };
 }
 
 export interface MoveResult {
@@ -154,14 +167,16 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
   if (!route) return { arrived: false, hours: 0, lines: [`There is no way to ${regionNode(target).name} from here.`] };
   const start = hourOf(state);
   const span = Math.min(DUSK - start, limit);
-  let left = span;
+  // Road lengths are in hours at the usual pace: a Wayfinder covers more of them in an hour.
+  const speed = travelSpeed(state);
+  let left = span * speed;
   let road = 0;
   let path = 0;
-  /** Count `h` hours spent on the road from `t.at` to `t.to` by its kind. */
+  /** Count `h` hours of the road from `t.at` to `t.to` (at the usual pace) by its kind, as hours on the clock. */
   const spend = (h: number) => {
     const e = edgeBetween(t.at, t.to!)!;
-    if (e.path) path += h;
-    else if (!e.sea && !e.streets) road += h;
+    if (e.path) path += h / speed;
+    else if (!e.sea && !e.streets) road += h / speed;
   };
   for (const next of route.nodes) {
     // Partway along a road: carry on to `next` (one of its ends), turning back if it's the end we came from.
@@ -187,15 +202,16 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
     delete t.to;
     delete t.along;
   }
-  const spent = span - left;
+  const spent = span - left / speed;
+  if (speed > 1 && spent > 0) for (const c of travellers(state)) revealAll(c, traitsWith(c, 'travelSpeed'));
   // Dusk exactly, not a hair short of it after many small steps.
   state.hour = start + spent >= DUSK - 1e-6 ? DUSK : start + spent;
   const arrived = t.to === undefined && t.at === target;
-  const lines: string[] = [];
+  const lines: string[] = takeReveals().map((x) => note(state, x));
   if (arrived && target === CITY_NODE) lines.push(...returnHome(state));
   else if (arrived) lines.push(`Reached ${regionNode(target).name} at ${clock(hourOf(state))}${Number.isFinite(limit) ? '' : ` (${duration(spent)} on the way)`}.`);
   else if (hourOf(state) < DUSK) return { arrived, hours: spent, lines, road, path };
-  else lines.push(`Dusk falls ${whereText(t)}: ${duration(routeTo(t, target)!.hours)} still to go. Make camp for the night.`);
+  else lines.push(`Dusk falls ${whereText(t)}: ${duration(routeTo(t, target)!.hours / travelSpeed(state, true))} still to go. Make camp for the night.`);
   return { arrived, hours: spent, lines, road, path };
 }
 

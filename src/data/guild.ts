@@ -1,6 +1,7 @@
 // Loads src/data/guild.json (management and simulation numbers) and checks every field.
 import raw from './guild.json';
 import { ENEMY_AIS, QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, SPONSOR_PAYS, TALENT_GRADES, type EnemyAi, type QuestType, type Rank, type Sex, type SponsorPays, type Talent } from './types';
+import { TRAIT_RARITIES, type TraitRarity } from './traits';
 
 export interface QuestTier {
   /** Enemy level range. */
@@ -182,7 +183,7 @@ export interface GuildConfig {
   /** Showmatches against rival parties (see guild.json showmatch). */
   showmatch: { minRank: Rank; betShare: number; placesApart: number; cooldownDays: number; injuryShare: number; mapWidth: number; mapHeight: number; fighters: number };
   /** Custom recruits (see guild.json scouting). */
-  scouting: { startGrade: Talent; renownPerDay: number; greed: number; relationship: number };
+  scouting: { startGrade: Talent; renownPerDay: number; traitRenown: Record<TraitRarity, number>; greed: number; relationship: number };
   /** The Hunter's Guild's special quests (see guild.json huntersGuild). */
   huntersGuild: { offers: number; startOffers: number; newEveryDays: number; staysDays: number; claimRenownShare: number; weights: Record<QuestType, number> };
   /** Sponsors (see guild.json sponsors). */
@@ -196,7 +197,7 @@ export interface GuildConfig {
   inns: Record<InnTier, InnConfig>;
   /** Out on the regional map: supplies, the travel pack, and nights camped or at a settlement's inn (see guild.json travel). */
   travel: {
-    supplyPrice: number; supplyBulk: number; packBulk: number;
+    supplyPrice: number; supplyBulk: number; packBulkPerMember: number;
     /** Morale lost, on top of the road's poor food, by a member who goes a night without supplies. */
     hungryMorale: number;
     roadFood: FoodTier;
@@ -269,6 +270,8 @@ export interface GuildConfig {
   partyMember: { relationshipBase: number; perDoubling: number; greedWeight: number; minGreed: number; fireRenownShare: number; fireRelationshipShare: number };
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
   guildDrink: { price: number; relationship: number };
+  /** Gifts of gear to party members (see guild.json gift). */
+  gift: { relationship: Record<'crude' | 'common' | 'fine' | 'masterwork', number>; otherRelationship: number; sellShare: number };
   /** Personal wealth (see guild.json wealth). */
   wealth: { startingPerLevel: number; startingSpread: [number, number]; upgradeChanceExponent: number; tiers: WealthTier[] };
   /** Renown contract members want before they'll sign (see guild.json hiring). */
@@ -721,7 +724,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const t = obj(d.travel, 'travel');
       const tier = <T extends string>(v: unknown, p: string, of: readonly T[]): T => (of.includes(v as T) ? (v as T) : fail(p, `must be one of: ${of.join(', ')}`));
       return {
-        ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'supplyBulk' | 'packBulk' | 'hungryMorale'>>(d.travel, 'travel', ['supplyPrice', 'supplyBulk', 'packBulk', 'hungryMorale']),
+        ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'supplyBulk' | 'packBulkPerMember' | 'hungryMorale'>>(d.travel, 'travel', ['supplyPrice', 'supplyBulk', 'packBulkPerMember', 'hungryMorale']),
         roadFood: tier(t.roadFood, 'travel.roadFood', FOOD_TIERS),
         innTier: tier(t.innTier, 'travel.innTier', INN_TIERS),
         innFood: tier(t.innFood, 'travel.innFood', FOOD_TIERS),
@@ -760,6 +763,14 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       return p;
     })(),
     guildDrink: numbers<GuildConfig['guildDrink']>(d.guildDrink, 'guildDrink', ['price', 'relationship']),
+    gift: (() => {
+      const g = obj(d.gift, 'gift');
+      return {
+        relationship: numbers<GuildConfig['gift']['relationship']>(g.relationship, 'gift.relationship', ['crude', 'common', 'fine', 'masterwork'], 100),
+        otherRelationship: num(g.otherRelationship, 'gift.otherRelationship', 0, 100),
+        sellShare: num(g.sellShare, 'gift.sellShare', 0, 1),
+      };
+    })(),
     showmatch: (() => {
       const o = obj(d.showmatch, 'showmatch');
       const m = numbers<Omit<GuildConfig['showmatch'], 'minRank'>>(o, 'showmatch', ['betShare', 'placesApart', 'cooldownDays', 'injuryShare', 'mapWidth', 'mapHeight', 'fighters']);
@@ -775,6 +786,12 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       return {
         startGrade: sc.startGrade as Talent,
         renownPerDay: num(sc.renownPerDay, 'scouting.renownPerDay', 1),
+        traitRenown: (() => {
+          const t = obj(sc.traitRenown, 'scouting.traitRenown');
+          const out = {} as Record<TraitRarity, number>;
+          for (const r of TRAIT_RARITIES) out[r] = Math.round(num(t[r], `scouting.traitRenown.${r}`, 0, 100000));
+          return out;
+        })(),
         greed: num(sc.greed, 'scouting.greed', 0.1, 5),
         relationship: num(sc.relationship, 'scouting.relationship', 0, 100),
       };

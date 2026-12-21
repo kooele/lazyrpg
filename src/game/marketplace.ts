@@ -4,6 +4,7 @@ import { incomeFor } from './campaign';
 import { GUILD } from '../data/guild';
 import { isGearItem, type Character, type GameState, type Item } from '../data/types';
 import { itemName, itemValue } from './inventory';
+import { revealAll, traitMult, traitsWith, traitValueOf } from './traits';
 
 /** Can this item go up for sale? Everything but trophies (those are turned in at the city gate). */
 /** Gear and materials sell; trophies go to the city gate and crystals are used. */
@@ -68,16 +69,35 @@ export function moveGroup(state: GameState, index: number, to: -1 | 1 | 'top' | 
 /** Members minding the stall today (Marketplace on their schedule, not away on a quest). */
 export const sellersOf = (members: Character[], activity: (c: Character) => string) => members.filter((c) => activity(c) === 'marketplace');
 
-/** Items the stall sells a day with this many sellers. */
-export const salesPerDay = (sellers: number) => sellers * GUILD.schedule.marketplaceItemsPerDay;
+/** Items a member on Marketplace duty sells a day: schedule.marketplaceItemsPerDay, or a Haggler's 3. */
+export const itemsPerDay = (c: Pick<Character, 'traits'>) => traitValueOf(c, 'marketItems')?.value ?? GUILD.schedule.marketplaceItemsPerDay;
 
-/** A day at the stall: each seller sells up to marketplaceItemsPerDay items from the top of the list. Returns a message, or null. */
+/** Items the stall sells a day with these sellers (see itemsPerDay). */
+export const salesPerDay = (sellers: Pick<Character, 'traits'>[]) => sellers.reduce((n, c) => n + itemsPerDay(c), 0);
+
+/**
+ * What the sellers sell today: each in turn takes their share (itemsPerDay) from the top of the sale list, at the
+ * items' value (a Haggler gets 10% more). `value` is before the campaign's Strategy Layer cut.
+ */
+export function stallSales(state: GameState, sellers: Character[]): { seller: Character; items: Item[]; value: number }[] {
+  let at = 0;
+  return sellers.map((c) => {
+    const items = state.marketplace.slice(at, at + itemsPerDay(c));
+    at += items.length;
+    return { seller: c, items, value: Math.round(items.reduce((s, i) => s + itemValue(i), 0) * traitMult(c, 'marketPrice')) };
+  });
+}
+
+/** A day at the stall: each seller sells their share (itemsPerDay) from the top of the list. Returns a message, or null. */
 export function marketplaceDay(state: GameState, sellers: Character[]): string | null {
-  const n = Math.min(state.marketplace.length, salesPerDay(sellers.length));
   if (!sellers.length) return null;
-  if (!n) return `Nothing on sale at the Marketplace: ${sellers.map((c) => c.name).join(', ')} minded an empty stall.`;
-  const sold = state.marketplace.splice(0, n);
-  const gold = incomeFor(state, sold.reduce((s, i) => s + itemValue(i), 0));
+  const sales = stallSales(state, sellers);
+  const sold = sales.flatMap((x) => x.items);
+  if (!sold.length) return `Nothing on sale at the Marketplace: ${sellers.map((c) => c.name).join(', ')} minded an empty stall.`;
+  // A Haggler who sold anything has shown what they're worth at the stall.
+  for (const x of sales) if (x.items.length) revealAll(x.seller, traitsWith(x.seller, 'marketPrice'));
+  state.marketplace.splice(0, sold.length);
+  const gold = incomeFor(state, sales.reduce((s, x) => s + x.value, 0));
   state.gold += gold;
   const names = new Map<string, number>();
   for (const i of sold) names.set(itemName(i), (names.get(itemName(i)) ?? 0) + 1);

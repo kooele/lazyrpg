@@ -12,6 +12,7 @@ import { CITY_NODE, edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTi
 import { PLACES, pickEncounter } from './board';
 import { tidyLineup } from './city';
 import { rollSponsors } from './sponsors';
+import { maxPackSupplies } from './supplies';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
 /**
@@ -292,9 +293,20 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
     const traits = arr(r.traits, `${path}.traits`).map((t, i) => oneOf(t, TRAIT_IDS, `${path}.traits[${i}]`));
     if (traits.length) out.traits = [...new Set(traits)];
   }
+  if (r.hiddenTraits !== undefined) {
+    // Only traits the adventurer has can be hidden.
+    const hidden = arr(r.hiddenTraits, `${path}.hiddenTraits`).map((t, i) => oneOf(t, TRAIT_IDS, `${path}.hiddenTraits[${i}]`))
+      .filter((t) => out.traits?.includes(t));
+    if (hidden.length) out.hiddenTraits = [...new Set(hidden)];
+  }
+  if (r.cityNights !== undefined) {
+    const n = int(r.cityNights, `${path}.cityNights`, 0);
+    if (n) out.cityNights = n;
+  }
   if (opts.member) out.contract = validateContract(r.contract, `${path}.contract`);
   if (r.relationship !== undefined) out.relationship = num(r.relationship, `${path}.relationship`, 0, 100);
   if (r.drinkDay !== undefined) out.drinkDay = int(r.drinkDay, `${path}.drinkDay`, 0);
+  if (r.giftDay !== undefined) out.giftDay = int(r.giftDay, `${path}.giftDay`, 0);
   return out;
 }
 
@@ -631,8 +643,8 @@ function validateState(raw: Record<string, unknown>): GameState {
     log: validateNews(raw.log, 'log'),
     ...(raw.hour === undefined ? {} : { hour: num(raw.hour, 'hour', 0, 48) }),
     ...(raw.travel === undefined || raw.travel === null ? {} : { travel: validateTravel(raw.travel, party) }),
-    // The pack holds at most travel.packBulk; supplies past it (a smaller pack in a newer version) are dropped.
-    ...(raw.pack === undefined || raw.pack === null ? {} : { pack: { supplies: Math.min(Math.floor(GUILD.travel.packBulk / GUILD.travel.supplyBulk), int(obj(raw.pack, 'pack').supplies ?? 0, 'pack.supplies', 0, 9999)) } }),
+    // No pack holds more than a full lineup of Strong Backs can carry; supplies past that are dropped.
+    ...(raw.pack === undefined || raw.pack === null ? {} : { pack: { supplies: Math.min(maxPackSupplies(), int(obj(raw.pack, 'pack').supplies ?? 0, 'pack.supplies', 0, 9999)) } }),
     ...(validateQuestReport(raw.questReport) ? { questReport: validateQuestReport(raw.questReport) } : {}),
     ...(raw.scouting === undefined || raw.scouting === null ? {} : { scouting: validateScouting(raw.scouting) }),
     ...(raw.showmatch === undefined ? {} : { showmatch: validateShowmatch(raw.showmatch) }),

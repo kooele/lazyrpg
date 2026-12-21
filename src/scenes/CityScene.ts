@@ -5,14 +5,14 @@ import { OBJECTIVES } from '../game/objective';
 import { GUILD, INN_TIERS, RINGS } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
 import { SPECIAL_QUEST_TYPES, type Character } from '../data/types';
-import { buyDrinks, residents, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
+import { buyDrinks, residents, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, noteReveals, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
 import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
 import { registrationFee, slaveTax } from '../game/contracts';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader, rankBadge } from '../ui/hud';
-import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, usingTouch, toast, clearScene } from '../ui/widgets';
+import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, traitTag, usingTouch, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
 import { clock, hourOf, makeCamp, setOut, travellers } from '../game/travel';
@@ -302,7 +302,9 @@ export class CityScene extends Phaser.Scene {
       row.add(figure(this, 30, 72, 60, c.appearance, figureKit(c), { base: false }));
       const name = text(this, 64, 6, c.name, { fontSize: '16px' });
       row.add(name);
-      row.add(talentTag(this, 64 + name.width + 12, 9, c, { fontSize: 12, detail: false }));
+      const tag = talentTag(this, 64 + name.width + 12, 9, c, { fontSize: 12, detail: false });
+      row.add(tag);
+      row.add(traitTag(this, tag.x + tag.width + 6, 9, c, { maxWidth: 350 - tag.x - tag.width - 6 }));
       row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)} · Wanted Level ${prisonerWanted(o)}`, { fontSize: '13px', color: COLORS.gold }));
       row.add(talentTag(this, 64, 48, c, { fontSize: 11, overall: false, sep: '   ' }));
       row.add(button(this, 360, 22, 120, 36, `Bounty: ${incomeFor(state, o.price)}g`, () => {
@@ -409,7 +411,7 @@ export class CityScene extends Phaser.Scene {
         if (err) return toast(this, err, COLORS.bad);
         markDirty();
         this.render();
-        toast(this, `A round at a ${inn.name.toLowerCase()}: Morale +${inn.drinksMorale} for ${who.map((c) => c.name).join(', ')}.`);
+        toast(this, [`A round at a ${inn.name.toLowerCase()}: Morale +${inn.drinksMorale} for ${who.map((c) => c.name).join(', ')}.`, ...noteReveals(state)].join('\n'));
       }, { fontSize: 12, enabled: state.gold >= cost, fill: COLORS.fillAmber }));
     });
     return t.height + 52;
@@ -553,7 +555,7 @@ export class CityScene extends Phaser.Scene {
     const trip = tripSupplies(requireState(), members);
     const have = packOf(requireState()).supplies;
     const short = have < trip.needed;
-    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} in the pack · the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${members.length})${short ? ' · some will go hungry' : ''}`, {
+    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} in the pack · the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${trip.perNight})${short ? ' · some will go hungry' : ''}`, {
       fontSize: '12px', color: short ? COLORS.bad : COLORS.dim, wordWrap: { width: W - 200 },
     }));
     layer.add(button(this, X + W - 24 - 150, top + SH + 8, 150, 32, 'Buy Supplies', () => {

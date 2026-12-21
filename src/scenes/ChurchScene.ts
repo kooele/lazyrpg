@@ -4,6 +4,7 @@ import { donate, heal, healBlock, healCooldown } from '../game/church';
 import { MAX_HEALTH, healthOf } from '../game/condition';
 import { figureKit } from '../game/gear';
 import { markDirty, requireState, session } from '../game/session';
+import { noteReveals } from '../game/city';
 import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, clearScene, figure, panel, setupCamera, text, toast } from '../ui/widgets';
 
@@ -56,7 +57,7 @@ export class ChurchScene extends Phaser.Scene {
         if (err) return toast(this, err, COLORS.bad);
         markDirty();
         this.render();
-        toast(this, `The party is blessed: +${d.blessingPct}% to every stat on the next quest.`);
+        toast(this, [`The party is blessed: +${d.blessingPct}% to every stat on the next quest.`, ...noteReveals(state)].join('\n'));
       }, { fontSize: 13, enabled: !covered && state.gold >= d.gold, fill: COLORS.fillCool });
     });
     text(this, 30, 216, 'Raises every battle stat of everyone who goes on the next quest, and fades when it ends. A bigger donation replaces a smaller blessing.', {

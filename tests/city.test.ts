@@ -787,7 +787,7 @@ describe('contracts', () => {
     nightsAt(s, 'luxury', 2, makeRng(1));
     expect(s.gold).toBe(1000 - 2 * GUILD.inns.standard.pricePerPerson - 4 * GUILD.inns.luxury.pricePerPerson - 3 * food);
     expect(c.morale).toBe(60 + 2 * 2 * A); // two nights, two tiers above
-    expect(main.morale).toBe(Math.round(60 + 2 * 2 * A * TRAITS.protagonist.moraleGain)); // the Protagonist gains more
+    expect(main.morale).toBe(Math.round(60 + 2 * 2 * A * TRAITS.protagonist.moraleGain!)); // the Protagonist gains more
     expect(s.day).toBe(4);
   });
 
@@ -1027,7 +1027,7 @@ describe('contracts', () => {
     const cBefore = moraleOf(c);
     expect(buyDrinks(s, 'standard')).toBeNull();
     expect(moraleOf(c)).toBe(cBefore + GUILD.inns.standard.drinksMorale);
-    expect(moraleOf(main)).toBe(Math.round(before + TRAITS.protagonist.moraleGain * GUILD.inns.standard.drinksMorale)); // Protagonist: bigger gains
+    expect(moraleOf(main)).toBe(Math.round(before + TRAITS.protagonist.moraleGain! * GUILD.inns.standard.drinksMorale)); // Protagonist: bigger gains
     expect(buyDrinks(s, 'standard')).toMatch(/already/);
     // Day off the next day (the quest day itself doesn't count for those who went).
     nightsAt(s, 'standard', 1, makeRng(1));
@@ -1589,7 +1589,9 @@ describe('contracts', () => {
     const c = contractMember(s);
     if (c.contract?.type !== 'contract') throw new Error('not a contract member');
     c.contract.endDay = 100;
-    expect(c.traits).toBeUndefined();
+    // A member with no traits of their own to compare with.
+    delete c.traits;
+    delete c.hiddenTraits;
     s.gold = 1000;
     for (const m of [main, c]) {
       m.health = 50;

@@ -7,6 +7,9 @@ import { deriveStats } from '../game/character';
 import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, weaponOf } from '../game/gear';
 import { equipBlock, equipItem, equipOwn, itemName, keepsOwnGear, itemValue, sortedInventory, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
+import { noteReveals } from '../game/city';
+import { giftBlock, giftItem, giftRelationship, giftTrade, giftWorn, type GiftResult } from '../game/gifts';
+import { upgradeOf } from '../game/wealth';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, swiped, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 
@@ -88,7 +91,7 @@ export class EquipmentScene extends Phaser.Scene {
     cityHeader(this, state, 'Equipment');
     this.tip = new Tooltip(this, 360);
     button(this, WIDTH - 176, 74, 160, 34, 'Back to Party', () => this.back(), { fontSize: 14 });
-    text(this, 20, 82, `Pick a member, then equip gear or use crystals from the stash · ${usingTouch() ? 'tap' : 'hover'} an item to compare`, { fontSize: '12px', color: COLORS.dim });
+    text(this, 20, 82, `Pick a member, then equip, gift or use items from the stash · ${usingTouch() ? 'tap' : 'hover'} an item to compare`, { fontSize: '12px', color: COLORS.dim });
     const c = this.member();
     this.members();
     this.loadout(c);
@@ -185,6 +188,39 @@ export class EquipmentScene extends Phaser.Scene {
       markDirty();
       this.render();
     }, { fontSize: 12, enabled: canChange });
+    // The party's piece they're wearing can be theirs for keeps.
+    if (g.issued && c.contract?.type !== 'main') {
+      const block = giftBlock(requireState(), c, kind);
+      button(this, x + 216, y + 128, 92, 26, 'Gift It', () => this.afterGift(c, giftWorn(requireState(), c.id, kind)), {
+        fontSize: 12, enabled: !block, onHover: () => this.tip.show(this.giftTip(c, kind, g, block)), onOut: () => this.tip.hide(),
+      });
+    }
+  }
+
+  /** What a gift of `g` would do for `c`: theirs to keep, the old piece sold, the relationship, their next upgrade. */
+  private giftTip(c: Character, kind: GearKind, g: Pick<Gear, 'type' | 'quality'>, block: string | null): string {
+    const trade = giftTrade(c, kind);
+    const next = upgradeOf({ ...c, [kind]: { type: g.type, quality: g.quality }, ownGear: undefined }, kind);
+    return [
+      `Gift: ${gearName(g, kind)}`,
+      `${c.name} keeps it as their own and wears it.`,
+      trade ? `They sell their own ${gearName(trade.piece, kind)} for ${trade.gold} gold.` : '',
+      `Relationship +${giftRelationship(g.quality)} (one gift a day).`,
+      next ? `From now on they save up for a ${gearName(next, kind)} (${next.price} gold).` : 'It can\'t be upgraded further.',
+      block ? `\n${block}` : '',
+    ].filter(Boolean).join('\n');
+  }
+
+  /** Show what a gift did (or why it couldn't be given). */
+  private afterGift(c: Character, r: GiftResult | string): void {
+    if (typeof r === 'string') return toast(this, r, COLORS.bad);
+    markDirty();
+    this.tip.hide();
+    this.render();
+    const lines = [`${c.name} is glad of the ${r.given}: relationship +${r.relationship}.`];
+    if (r.sold) lines.push(`They sold their old ${r.sold.name} for ${r.sold.gold} gold.`);
+    if (r.next) lines.push(`They'll save up for a ${gearName(r.next, r.next.kind)} next.`);
+    toast(this, [...lines, ...noteReveals(requireState())].join('\n'), COLORS.good);
   }
 
   // ---- right: the stash -------------------------------------------------------------------
@@ -238,7 +274,7 @@ export class EquipmentScene extends Phaser.Scene {
         if (typeof r === 'string') return toast(this, r, COLORS.bad);
         markDirty();
         this.tip.hide();
-        toast(this, `${c.name} +${r.xp} XP${r.levels ? `: Level ${c.level}!` : ''}`, COLORS.good);
+        toast(this, [`${c.name} +${r.xp} XP${r.levels ? `: Level ${c.level}!` : ''}`, ...noteReveals(requireState())].join('\n'), COLORS.good);
         this.render();
       };
       const hint = () => this.tip.show(`${tip}\n\nOn ${c.name}: Lv ${c.level}, ${c.xp}/${xpToNext(c.level)} XP`);
@@ -265,13 +301,22 @@ export class EquipmentScene extends Phaser.Scene {
       row.add(t);
       cx += t.width + 8;
     }
-    row.add(button(this, 250, 14, 70, 28, 'Equip', () => {
+    // With a Gift button, the two stack on the right.
+    const gifts = c.contract?.type !== 'main';
+    row.add(button(this, 250, gifts ? 4 : 14, 70, gifts ? 24 : 28, 'Equip', () => {
       const err = equipItem(requireState(), c.id, item.id);
       if (err) return toast(this, err, COLORS.bad);
       markDirty();
       this.tip.hide();
       this.render();
-    }, { fontSize: 13, enabled: canChange, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
+    }, { fontSize: gifts ? 12 : 13, enabled: canChange, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
+    // A gift for keeps (not for your own character).
+    if (gifts) {
+      const block = giftBlock(requireState(), c, item.kind);
+      row.add(button(this, 250, 30, 70, 22, 'Gift', () => this.afterGift(c, giftItem(requireState(), c.id, item.id)), {
+        fontSize: 12, enabled: !block, onHover: () => this.tip.show(this.giftTip(c, item.kind, item, block)), onOut: () => this.tip.hide(),
+      }));
+    }
     return row;
   }
 

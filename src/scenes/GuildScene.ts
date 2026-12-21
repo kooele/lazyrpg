@@ -7,7 +7,7 @@ import { greedWord } from '../game/people';
 import { debugMode } from '../game/debug';
 import { scoutFloor } from '../game/scouting';
 import { showmatchBet, showmatchCheck, showmatchRank, wouldAccept } from '../game/showmatch';
-import { acceptQuest, buyGuildDrink, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, recruitBlock, recruitPartyMember } from '../game/city';
+import { acceptQuest, buyGuildDrink, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, noteReveals, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
 import { contractDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold, refreshHall } from '../game/guild';
@@ -15,7 +15,7 @@ import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { QUEST_CARD_H, QUEST_CARD_W, questCard } from '../ui/questCard';
-import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, swiped, talentTag, text, usingTouch, toast, type ScrollItem, clearScene } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, swiped, talentTag, text, traitTag, usingTouch, toast, type ScrollItem, clearScene } from '../ui/widgets';
 import { armorName, figureKit, weaponName } from '../game/gear';
 
 type Tab = 'board' | 'master' | 'hall' | 'ranks' | 'news';
@@ -151,7 +151,7 @@ export class GuildScene extends Phaser.Scene {
     const h = HEIGHT - y - 16;
     panel(this, x, y, w, h);
     text(this, x + 14, y + 10, 'Custom Recruit', { fontSize: '18px', color: COLORS.gold });
-    text(this, x + 14, y + 42, `Tell the guild master who you're looking for, and the guild will find them: a level-1 adventurer of your own design (name, look, starting gear, skills and talents) who joins your party as a Party Member. Every talent starts at ${scoutFloor()}; each step up costs more renown than the last, and the search takes longer the more you spend. The renown is paid when the search starts. One search at a time.`, {
+    text(this, x + 14, y + 42, `Tell the guild master who you're looking for, and the guild will find them: a level-1 adventurer of your own design (name, look, starting gear, skills, talents and up to three traits) who joins your party as a Party Member. Every talent starts at ${scoutFloor()}; each step up costs more renown than the last, good traits cost renown too, and the search takes longer the more you spend. The renown is paid when the search starts. One search at a time.`, {
       fontSize: '14px', wordWrap: { width: w - 28 }, lineSpacing: 3,
     });
     // The search under way: who the guild is looking for, and when they're expected.
@@ -171,7 +171,7 @@ export class GuildScene extends Phaser.Scene {
     const label = s ? 'Search Under Way' : away ? 'Leader Is Out on the Road' : 'Commission a Search';
     button(this, x + 14, y + h - 58, 300, 44, label, () => this.scene.start('CharacterCreator', { mode: 'scout' }), {
       enabled: !s && !away, fill: COLORS.fillGo, fontSize: 15,
-      onHover: () => this.tip.show(`Design a Custom Recruit\nPick their name, look, starting gear, skills and talents; the cost and the days to find them show as you go.${away ? `\n${away}` : ''}`),
+      onHover: () => this.tip.show(`Design a Custom Recruit\nPick their name, look, starting gear, skills, talents and traits; the cost and the days to find them show as you go.${away ? `\n${away}` : ''}`),
       onOut: () => this.tip.hide(),
     });
     text(this, x + 330, y + h - 44, `You have ${Math.floor(state.renown)} renown.`, { fontSize: '13px', color: COLORS.dim });
@@ -216,8 +216,10 @@ export class GuildScene extends Phaser.Scene {
     row.add(figure(this, 30, 72, 64, c.appearance, figureKit(c), { base: false }));
     const name = text(this, 64, 6, `${c.name}`, { fontSize: '17px' });
     row.add(name);
-    // Talent: a talented adventurer asks more.
-    row.add(talentTag(this, 64 + name.width + 12, 10, c, { fontSize: 12, detail: false }));
+    // Talent: a talented adventurer asks more. Then their traits ("?" until they show).
+    const tag = talentTag(this, 64 + name.width + 12, 10, c, { fontSize: 12, detail: false });
+    row.add(tag);
+    row.add(traitTag(this, tag.x + tag.width + 6, 10, c, { tip: this.tip, maxWidth: 380 - tag.x - tag.width - 6 }));
     row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}`, { fontSize: '13px', color: COLORS.gold }));
     row.add(talentTag(this, 64, 47, c, { fontSize: 11, overall: false, sep: '   ' }));
     row.add(fittedList(this, 64, 64, c.skillIds.map((s) => SKILLS[s].name), 1, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 316 } }, undefined, 'No Tree Skills Yet'));
@@ -308,11 +310,14 @@ export class GuildScene extends Phaser.Scene {
     const block = guildDrinkBlock(state, c.id);
     const had = c.drinkDay === state.day;
     return button(this, x, y, w, h, had ? 'Had a Drink' : `Drink: ${D.price}g`, () => {
+      const before = relationshipOf(c);
       const err = buyGuildDrink(state, c.id);
       if (err) return toast(this, err, COLORS.bad);
       markDirty();
       this.render();
-      toast(this, `You buy ${c.name} a drink. Relationship +${D.relationship}.`);
+      // What it actually moved (a trait can change it), and any trait that showed itself.
+      const gain = Math.round(relationshipOf(c) - before);
+      toast(this, [`You buy ${c.name} a drink. Relationship +${gain}.`, ...noteReveals(state)].join('\n'));
     }, { fontSize: 11, enabled: !block, onHover: () => this.tip.show(`Buy ${c.name} a Drink\n${D.price} gold for +${D.relationship} relationship with your party, once a day.${block && !had ? `\n${block}` : ''}`), onOut: () => this.tip.hide() });
   }
 
@@ -339,7 +344,9 @@ export class GuildScene extends Phaser.Scene {
       const rel = relationshipOf(c);
       row.add(figure(this, 14, 40, 36, c.appearance, figureKit(c), { base: false }));
       row.add(text(this, 34, 4, c.name, { fontSize: '14px' }));
-      row.add(talentTag(this, 34, 24, c, { fontSize: 11, detail: false }));
+      const tag = talentTag(this, 34, 24, c, { fontSize: 11, detail: false });
+      row.add(tag);
+      row.add(traitTag(this, 34 + tag.width + 6, 24, c, { fontSize: 11, tip: this.tip, maxWidth: 196 - tag.width - 6 }));
       row.add(text(this, 236, 4, String(c.level), { fontSize: '14px' }));
       row.add(text(this, 306, 4, adventurerRank(c.level), { fontSize: '14px', color: COLORS.gold }));
       row.add(text(this, 376, 4, weaponName(c), { fontSize: '13px' }));
