@@ -1,7 +1,6 @@
 // What enemies leave behind, by their AI type: tribal enemies a trophy (gold at the city gate), wildlife a material
 // (sold at the marketplace), evil enemies a crystal (XP for a member). Humans leave nothing: their gear is never looted,
 // and they only pay as prisoners (bounty).
-import { WEAPONS } from '../data/content';
 import { DROP_OF, ENEMIES, LOOT } from '../data/enemies';
 import type { Character, LootItem } from '../data/types';
 import { typeStrengthPerUnit } from './board';
@@ -41,16 +40,15 @@ export function rollWanted(rng: Rng): number {
 export const enslavable = (wanted: number) => wanted >= LOOT.wanted.slaveFrom;
 
 /**
- * The loot from one defeated enemy (killed, or taken prisoner): its type's drop for its AI type, worth lootValue
- * ("{weapon}" in the name is its weapon). Humans drop nothing. Gear, enemy-made or not, never drops as gear.
+ * The loot from one defeated enemy (killed, or taken prisoner): its type's drop for its AI type, worth lootValue.
+ * Humans drop nothing. Gear, enemy-made or not, never drops as gear.
  */
 export function enemyLoot(foe: Character): LootItem[] {
   const def = foe.enemyType ? ENEMIES[foe.enemyType] : undefined;
   const kind = def ? DROP_OF[def.ai] : null;
   const name = kind ? def?.drops?.[kind] : undefined;
   if (!def || !kind || !name) return [];
-  const weapon = foe.weapon ? WEAPONS[foe.weapon.type]?.name ?? '' : '';
-  return [makeLoot(kind, name.replace('{weapon}', weapon).trim(), lootValue(kind, def.id), def.id)];
+  return [makeLoot(kind, name, lootValue(kind, def.id), def.id)];
 }
 
 /**

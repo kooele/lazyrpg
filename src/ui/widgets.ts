@@ -12,7 +12,6 @@ import { hiddenTraitCount, knownTraits } from '../game/traits';
 
 export const WIDTH = 960;
 export const HEIGHT = 640;
-export const FONT = BODY_FONT;
 
 /**
  * The game is laid out in a fixed 960x640 coordinate space but rendered at more real pixels so it stays sharp
@@ -981,12 +980,6 @@ interface ListEntry {
   height: number;
 }
 
-/**
- * A vertical list that shows as many whole items as fit in (x, y, w, h) and scrolls
- * one item at a time with the mouse wheel, by dragging the scroll bar on the right, or (touch) by swiping the list.
- * Items are containers laid out at their top-left; the list owns and destroys them.
- * Destroying `root` (e.g. with clearScene) cleans up the whole list, input listeners included.
- */
 /** Where each keyed ScrollList of a scene was scrolled to; forgotten when the scene shuts down. */
 const scrollOffsets = new WeakMap<Phaser.Scene, Map<string, number>>();
 function scrollMemory(scene: Phaser.Scene): Map<string, number> {
@@ -999,6 +992,12 @@ function scrollMemory(scene: Phaser.Scene): Map<string, number> {
   return m;
 }
 
+/**
+ * A vertical list that shows as many whole items as fit in (x, y, w, h) and scrolls
+ * one item at a time with the mouse wheel, by dragging the scroll bar on the right, or (touch) by swiping the list.
+ * Items are containers laid out at their top-left; the list owns and destroys them.
+ * Destroying `root` (e.g. with clearScene) cleans up the whole list, input listeners included.
+ */
 export class ScrollList {
   readonly root: Phaser.GameObjects.Container;
   private items: ListEntry[] = [];
@@ -1201,10 +1200,6 @@ export function monsterFigure(scene: Phaser.Scene, x: number, feetY: number, hei
   return scene.add.container(x, feetY, parts);
 }
 
-/**
- * "Talent B  HP A · P.Atk C · ..." with each grade in its color. (x, y) is the top-left.
- * detail: false = only the overall grade. overall: false = only the per-stat grades. sep: between stats.
- */
 /** A trait's kind as a color: good green, mixed gold, bad red. */
 export const traitKindColor = (k: TraitKind) => (k === 'good' ? COLORS.good : k === 'bad' ? COLORS.bad : COLORS.gold);
 
@@ -1255,6 +1250,10 @@ export function traitTag(
   return box;
 }
 
+/**
+ * "Talent B  HP A · P.Atk C · ..." with each grade in its color. (x, y) is the top-left.
+ * detail: false = only the overall grade. overall: false = only the per-stat grades. sep: between stats.
+ */
 export function talentTag(
   scene: Phaser.Scene, x: number, y: number, c: Pick<Character, 'talents'>, opts: { fontSize?: number; detail?: boolean; overall?: boolean; sep?: string } = {},
 ): Phaser.GameObjects.Container {

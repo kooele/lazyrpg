@@ -6,10 +6,6 @@ import { currentSponsor, endSponsorship, signBlock, signSponsor, sponsorPayout, 
 import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, confirmDialog, panel, setupCamera, text, toast, type ScrollItem } from '../ui/widgets';
 
-/**
- * Patrons' Hall: where the city's wealthy meet, and sponsor a party they think well of on a contract renewed every few
- * weeks. Each campaign has its own sponsors (sponsors.ts); the party has at most one at a time.
- */
 /** A contract's term in words: "4 weeks" (or "30 days"), or as an adjective, "4-week". */
 function termWords(adjective = false): string {
   const d = GUILD.sponsors.termDays;
@@ -17,6 +13,10 @@ function termWords(adjective = false): string {
   return adjective ? `${n}-${unit}` : `${n} ${unit}${n === 1 ? '' : 's'}`;
 }
 
+/**
+ * Patrons' Hall: where the city's wealthy meet, and sponsor a party they think well of on a contract renewed every few
+ * weeks. Each campaign has its own sponsors (sponsors.ts); the party has at most one at a time.
+ */
 export class SponsorsScene extends Phaser.Scene {
   private tip!: Tooltip;
 

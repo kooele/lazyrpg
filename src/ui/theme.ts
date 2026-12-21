@@ -72,7 +72,6 @@ export interface Palette {
   barRelation: number;
   /** Toast and label backgrounds (CSS color with alpha). */
   toastBg: string;
-  /** CSS colors for the HTML inputs and text boxes laid over the canvas. */
   /** How strongly panels and the backdrop are textured (grain, mottling, fibers): 0 is flat. */
   grain: number;
   /** How much a panel darkens toward its edges, like aged parchment. */

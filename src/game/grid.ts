@@ -10,14 +10,14 @@ export type Terrain = 'grass' | 'forest' | 'river' | 'rock' | 'water' | 'floor' 
 
 const COSTS = STAT_CONFIG.movementCosts;
 
+/** A barricade's damage reduction for a unit standing on it: from projectiles, and from every other hit. */
+export const BARRICADE_COVER = { projectile: 0.3, melee: 0.15 };
+
 /**
  * moveCost = Movement points to enter the tile (null = impassable). Costs come from stats.json.
  * projectileCover = damage reduction (0-1) from projectiles for a unit standing there (forest, barricade);
  * meleeCover = the same from every other hit (barricade).
  */
-/** A barricade's damage reduction for a unit standing on it: from projectiles, and from every other hit. */
-export const BARRICADE_COVER = { projectile: 0.3, melee: 0.15 };
-
 export const TERRAIN: Record<Terrain, { name: string; moveCost: number | null; projectileCover: number; meleeCover: number; blocksSight: boolean; color: number }> = {
   grass: { name: 'Grass', moveCost: COSTS.grass, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x4f7a3a },
   forest: { name: 'Forest', moveCost: COSTS.forest, projectileCover: STAT_CONFIG.forestProjectileReduction, meleeCover: 0, blocksSight: false, color: 0x2f5a2c },

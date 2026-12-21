@@ -185,13 +185,6 @@ export function takeReveals(): string[] {
   return revealed.splice(0);
 }
 
-/** Hide all of a new adventurer's traits (someone the party has only just met). */
-export function hideTraits(c: Character): void {
-  const list = pickedTraits(traitsOf(c));
-  if (list.length) c.hiddenTraits = [...list];
-  else delete c.hiddenTraits;
-}
-
 /**
  * `amount` times the member's `key` multipliers (XP, Health recovered...), revealing the traits behind it when it
  * comes to something (`amount` isn't 0).

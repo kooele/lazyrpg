@@ -37,8 +37,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const skullWords = (v: number) => skullText(roundSkulls(v)).toLowerCase();
 const at = (f: { a: number; b: number; c: number }, x: number) => f.a * x * x + f.b * x + f.c;
 
-/** Every Guide entry, grouped by topic in display order. */
-/** The Guide's entries. `touch`: the controls are described for a touch screen (tap, drag, pinch) instead of mouse and keyboard. */
+/** Every Guide entry, grouped by topic in display order. `touch`: the controls are described for a touch screen (tap, drag, pinch) instead of mouse and keyboard. */
 export function glossaryEntries(touch = false): GlossaryEntry[] {
   const Click = touch ? 'Tap' : 'Click';
   const hover = touch ? 'tap' : 'hover';

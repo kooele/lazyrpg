@@ -103,7 +103,7 @@ it('exports the sheet rows', () => {
     const kind = DROP_OF[e.ai];
     if (!kind) continue;
     const name = e.drops?.[kind] ?? '';
-    ed.push([e.name, e.id, cap(e.ai), e.level, kindName[kind], name, r2(typeStrengthPerUnit(e.id)), lootValue(kind, e.id), kind === 'crystal' ? 'XP' : 'Gold', name.includes('{weapon}') ? '{weapon} is the weapon it fought with' : '']);
+    ed.push([e.name, e.id, cap(e.ai), e.level, kindName[kind], name, r2(typeStrengthPerUnit(e.id)), lootValue(kind, e.id), kind === 'crystal' ? 'XP' : 'Gold', '']);
   }
   ed.push([], ['Human Enemy', 'Enemy ID', 'AI', 'Level', 'Drop', '', 'Strength per Unit', ...Array.from({ length: LOOT.wanted.levels }, (_, i) => `Bounty, Wanted ${i + 1}`), 'Notes']);
   for (const e of enemies.filter((x) => !DROP_OF[x.ai])) {

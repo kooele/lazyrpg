@@ -267,12 +267,6 @@ export function enemyFighter(type: string): Fighter {
   return f;
 }
 
-/** Forget cached enemy fighters and quest skulls (after enemy stats change, as the balance tools do). */
-export const clearEnemyCache = () => {
-  enemyCache.clear();
-  skullCache.clear();
-};
-
 /** What a quest's strength needs: its enemies (how many of each type), and its quest type. */
 export interface QuestLike {
   mix: Record<string, number>;
@@ -329,6 +323,3 @@ export function threatOfSkulls(skulls: number): number {
 
 /** A quest's strength, in the old units its skulls stand for: what its gold and renown are measured in. */
 export const questStrength = (q: QuestLike) => strengthOfPower(Math.exp(threatOfSkulls(questSkulls(q))));
-
-/** The expected score of a party against a quest's enemies (the strength model's guess at how it goes). */
-export const questChance = (members: Character[], q: QuestLike, blessing = 0) => winChance(powerRatio(partyFighters(members, blessing), questFighters(q)));

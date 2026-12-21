@@ -21,8 +21,6 @@ export interface FaceSpec {
 }
 export interface HeadShape { w: number; pts: [number, number][]; chin: number }
 export const HEAD_SHAPES: { male: Record<string, HeadShape>; female: Record<string, HeadShape> };
-export const FACE_SHAPES: string[];
-export const FACIAL_HAIR: string[];
 export type ArtModel = Record<string, unknown>;
 export const MODELS: Record<string, ArtModel>;
 export const BANDITS: Record<string, ArtModel>;

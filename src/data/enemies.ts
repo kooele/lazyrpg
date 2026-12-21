@@ -215,9 +215,7 @@ export function parseEnemies(data: unknown): ParsedEnemies {
         const want = DROP_OF[ai];
         for (const k of Object.keys(o)) if (k !== want) fail(`${p}.drops.${k}`, want ? `isn't dropped by ${ai} enemies (they drop a ${want})` : `isn't dropped: ${ai} enemies drop nothing`);
         if (!want) return {};
-        const name = str(o[want], `${p}.drops.${want}`);
-        if (name.includes('{weapon}') && loadouts.length === 0) fail(`${p}.drops.${want}`, 'uses {weapon}, but the type has no loadouts');
-        return { [want]: name };
+        return { [want]: str(o[want], `${p}.drops.${want}`) };
       })() } : {}),
       weaponSkillUse: d.weaponSkillUse === undefined ? 'all'
         : d.weaponSkillUse === 'basic' || d.weaponSkillUse === 'all' ? d.weaponSkillUse

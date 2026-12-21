@@ -5,7 +5,7 @@ import { STAT_INFO, isGearItem, type Character, type Gear, type GearItem, type G
 import { penLine, statText } from '../game/battle';
 import { deriveStats } from '../game/character';
 import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, weaponOf } from '../game/gear';
-import { equipBlock, equipItem, equipOwn, itemName, keepsOwnGear, itemValue, sortedInventory, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
+import { equipItem, equipOwn, itemName, keepsOwnGear, itemValue, sortedInventory, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
 import { noteReveals } from '../game/city';
 import { giftBlock, giftItem, giftRelationship, giftTrade, giftWorn, giftable, type GiftResult } from '../game/gifts';
@@ -143,14 +143,12 @@ export class EquipmentScene extends Phaser.Scene {
       `Def ${statText('defense', st.defense)}   Move ${st.movement}`,
       ...(pen ? [pen] : []),
     ].join('\n'), { fontSize: '13px', lineSpacing: 3 });
-    const block = equipBlock(c);
-    this.slot(c, 'weapon', X + 12, 262, !block);
-    this.slot(c, 'armor', X + 12, 262 + 170, !block);
-    if (block) text(this, X + 170, HEIGHT - 34, block, { fontSize: '11px', color: COLORS.dim, wordWrap: { width: 316 }, align: 'center' }).setOrigin(0.5, 1);
+    this.slot(c, 'weapon', X + 12, 262);
+    this.slot(c, 'armor', X + 12, 262 + 170);
   }
 
   /** One equipment slot: what's in it and what it gives, with an Unequip button. */
-  private slot(c: Character, kind: GearKind, x: number, y: number, canChange: boolean): void {
+  private slot(c: Character, kind: GearKind, x: number, y: number): void {
     const g = c[kind];
     panel(this, x, y, 316, 160, COLORS.panelLight);
     text(this, x + 10, y + 6, kind === 'weapon' ? 'Weapon' : 'Armor', { fontSize: '12px', color: COLORS.dim });
@@ -164,7 +162,7 @@ export class EquipmentScene extends Phaser.Scene {
         markDirty();
         this.tip.hide();
         this.render();
-      }, { fontSize: 12, enabled: canChange, onHover: () => this.tip.show(tip), onOut: () => this.tip.hide() });
+      }, { fontSize: 12, onHover: () => this.tip.show(tip), onOut: () => this.tip.hide() });
       text(this, x + 10, y + 140, `In Their Pack: ${gearName(own, kind)}`, { fontSize: '10px', color: COLORS.dim });
     }
     if (!g) {
@@ -187,7 +185,7 @@ export class EquipmentScene extends Phaser.Scene {
       if (err) return toast(this, err, COLORS.bad);
       markDirty();
       this.render();
-    }, { fontSize: 12, enabled: canChange });
+    }, { fontSize: 12 });
     // The party's piece they're wearing can be theirs for keeps.
     if (g.issued && c.contract?.type !== 'main') {
       const block = giftBlock(requireState(), c, kind, g.quality);
@@ -238,13 +236,12 @@ export class EquipmentScene extends Phaser.Scene {
     });
     const f = this.filter;
     const items = sortedInventory(state).filter((i) => f === 'all' || (f === 'loot' ? !isGearItem(i) : i.kind === f));
-    const canChange = !equipBlock(c);
     const list = new ScrollList(this, X + 6, 148, 340, HEIGHT - 170, 4, `stash/${f}`);
     // Gear one by one (each can be equipped); loot stacked ("Wolf Pelt ×3").
     const gear = items.filter(isGearItem);
     const loot = stacks(items.filter((i): i is LootItem => !isGearItem(i)));
     list.setItems([
-      ...gear.map((item): ScrollItem => ({ height: 56, make: () => this.itemRow(item, c, canChange) })),
+      ...gear.map((item): ScrollItem => ({ height: 56, make: () => this.itemRow(item, c) })),
       ...loot.map((st): ScrollItem => ({ height: 44, make: () => this.lootRow(st.item as LootItem, st.count, st.ids, c) })),
     ], 'keep');
     if (items.length === 0) {
@@ -284,7 +281,7 @@ export class EquipmentScene extends Phaser.Scene {
     return row;
   }
 
-  private itemRow(item: GearItem, c: Character, canChange: boolean): Phaser.GameObjects.Container {
+  private itemRow(item: GearItem, c: Character): Phaser.GameObjects.Container {
     const row = this.add.container(0, 0);
     const bg = this.add.rectangle(0, 0, 330, 56, COLORS.panelLight, 0.5).setOrigin(0).setInteractive();
     bg.on('pointerover', () => this.tip.show(this.itemTip(item, c))).on('pointerout', () => this.tip.hide());
@@ -309,7 +306,7 @@ export class EquipmentScene extends Phaser.Scene {
       markDirty();
       this.tip.hide();
       this.render();
-    }, { fontSize: gifts ? 12 : 13, enabled: canChange, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
+    }, { fontSize: gifts ? 12 : 13, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
     // A gift for keeps (not for your own character).
     if (gifts) {
       const block = giftBlock(requireState(), c, item.kind, item.quality);

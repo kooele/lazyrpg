@@ -128,9 +128,9 @@ export class BattleScene extends Phaser.Scene {
   private action: SkillDef | null = null;
   /**
    * A two-step skill's first pick is made and it waits for the second: Sonic Boom's push direction (a tile next to
-   * the target) or Blitz's second target. `options` are the tiles that can be clicked.
+   * the target) or Blitz's second target. `options` are the tiles that can be clicked. `from`: where the second pick is
+   * aimed from, when that isn't the user's tile (Blitz: where the first dash lands).
    */
-  /** `from`: where the second pick is aimed from, when that isn't the user's tile (Blitz: where the first dash lands). */
   private pending: { tile: Point; kind: 'push' | 'followUp' | 'land'; options: Point[]; from?: Point } | null = null;
   /** Skill whose range is previewed while hovering its button. */
   private previewAction: SkillDef | null = null;

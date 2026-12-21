@@ -49,9 +49,3 @@ export function incomeFor(state: Pick<GameState, 'campaign'>, gold: number): num
 export function enemyBoost(state: Pick<GameState, 'campaign'>): number {
   return TACTICS_OPTIONS.find((o) => o.id === campaignOf(state).tactics)?.boost ?? 0;
 }
-
-/** "Game Speed: Slow · Strategy: Hard · Tactics: Normal". */
-export function campaignSummary(c: CampaignSettings): string {
-  const label = <T>(list: CampaignOption<T>[], id: T) => list.find((o) => o.id === id)?.label ?? '';
-  return `Game Speed: ${label(SPEED_OPTIONS, c.speed)} · Strategy: ${label(STRATEGY_OPTIONS, c.strategy)} · Tactics: ${label(TACTICS_OPTIONS, c.tactics)}`;
-}

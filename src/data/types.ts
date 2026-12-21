@@ -106,7 +106,6 @@ export type GearKind = (typeof GEAR_KINDS)[number];
  * gate) and crystals (used on a member for XP).
  */
 export const ITEM_KINDS = [...GEAR_KINDS, 'material', 'trophy', 'crystal'] as const;
-export type ItemKind = (typeof ITEM_KINDS)[number];
 
 /** A piece of equipment in the party's stash. */
 export interface GearItem {
@@ -688,7 +687,7 @@ export interface EnemyDef {
   tags: string[];
   /**
    * What it drops, by its AI type: wildlife (beast) a material, tribal a trophy, evil a crystal; humans nothing (they
-   * pay only as prisoners). "{weapon}" in a name is its weapon's name.
+   * pay only as prisoners).
    */
   drops?: { material?: string; trophy?: string; crystal?: string };
   /** Its abilities as designed: built ones name a skill; the rest are skills to make or mechanics the engine needs. */
@@ -1003,10 +1002,6 @@ export interface Progress {
   defeats: number;
 }
 
-/**
- * The party out on the regional map (src/data/region.ts): at a node, or partway along the road (or sea lane) from it to
- * a neighbouring node.
- */
 /** What the party carries on the road (guild.json travel.cargo: the capacity, and what each thing takes of it). See src/game/cargo.ts. */
 export interface TravelPack {
   /** Supplies: one feeds a member for a night camped on the road. */
@@ -1015,6 +1010,10 @@ export interface TravelPack {
   loot?: Item[];
 }
 
+/**
+ * The party out on the regional map (src/data/region.ts): at a node, or partway along the road (or sea lane) from it to
+ * a neighbouring node.
+ */
 export interface Travel {
   /** The node the party is at, or the one it is coming from. */
   at: string;

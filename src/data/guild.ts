@@ -80,7 +80,6 @@ export const foodQuality = (t: FoodTier) => FOOD_TIERS.indexOf(t) - 1;
 /** The food tier of a quality (-1 to 3). */
 export const foodOfQuality = (q: number): FoodTier => FOOD_TIERS[Math.max(-1, Math.min(3, q)) + 1];
 
-/** The two churches: the Church in the Outer City and the Central Church (the cathedral) in the Inner City. */
 /** Work the Workshop does: paid up front, its days of work, and the rush order for it (fewer days, for renown on top). */
 export interface WorkshopJob {
   price: number;
@@ -284,7 +283,6 @@ export interface GuildConfig {
   xp: { pool: { a: number; b: number; c: number } };
   /** trainingXp: XP for a day of training, perLevel x level + flat (see trainingXp()). */
   schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; /** Gold a day of Odd Jobs pays, at any level. */ oddJobsGold: number; dayOffMorale: number; marketplaceItemsPerDay: number };
-  /** Price multiplier from talent: max(min, 1 + weight x (average growth rate - 1)). */
   /** Party Members (see guild.json partyMember). */
   partyMember: { relationshipBase: number; perDoubling: number; greedWeight: number; minGreed: number; fireRenownShare: number; fireRelationshipShare: number };
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */

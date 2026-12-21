@@ -25,8 +25,8 @@ import { RANKS } from '../src/data/types';
 import { questSkulls, skullsAtLevel } from '../src/game/power';
 import { bounty, lootValue } from '../src/game/loot';
 import { CITY_NODE, hoursFromCity } from '../src/data/region';
-import { PLACES, dangerRating, isEliteMix, pickEncounter, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls } from '../src/game/board';
-import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rankDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
+import { PLACES, dangerRating, isEliteMix, pickEncounter, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, usualQuest } from '../src/game/board';
+import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
 
 /** Everyone the party houses lodges at `where`, then `n` days end in the city (what stayAtInn and friends used to do). */
 const nightsAt = (s: GameState, where: Parameters<typeof setLodging>[2], n: number, rng = makeRng(1)): string[] => {
@@ -241,9 +241,7 @@ describe('ranks and the leaderboard', () => {
     expect(questDifficulty(q({ grey_wolf: 6 }))).toBeGreaterThan(questDifficulty(q({ grey_wolf: 3 })));
     expect(questDifficulty(q({ troll: 1 }))).toBeGreaterThan(questDifficulty(q({ grey_wolf: 1 })));
     // Ranks get harder in order.
-    expect(rankDifficulty('D')).toBeLessThan(rankDifficulty('C'));
-    expect(rankDifficulty('C')).toBeLessThan(rankDifficulty('B'));
-    expect(rankDifficulty('B')).toBeLessThan(rankDifficulty('A'));
+    for (const [easy, hard] of [['D', 'C'], ['C', 'B'], ['B', 'A']] as const) expect(questDifficulty(usualQuest(easy))).toBeLessThan(questDifficulty(usualQuest(hard)));
     // Posted quests: a mix of a group found where they are, within its ranges (as the quest type sends it), skulls
     // within their rank's range, fair pay x luck.
     for (const r of ['D', 'C', 'B', 'A'] as const) {

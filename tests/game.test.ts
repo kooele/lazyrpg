@@ -20,7 +20,7 @@ import { advanceDays, newCampaign } from '../src/game/city';
 import { demoMix, newDemo, resolveDemoBattle } from '../src/game/demo';
 import { OBJECTIVES, fightsAtRange, hideoutPosts, raidSides } from '../src/game/objective';
 import { GUILD } from '../src/data/guild';
-import { makeQuest, questDifficulty, rankForStage, usualQuest } from '../src/game/board';
+import { makeQuest, questDifficulty, usualQuest } from '../src/game/board';
 
 function openMap(w = 10, h = 7): BattleMap {
   return { width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) };
@@ -1196,15 +1196,10 @@ describe('enemies', () => {
     }
   });
 
-  it('harder ranks bring more dangerous groups; Quick Battle stages use the rank they fall in', () => {
+  it('harder ranks bring more dangerous groups', () => {
     expect(questDifficulty(usualQuest('A'))).toBeGreaterThan(questDifficulty(usualQuest('B')));
     expect(questDifficulty(usualQuest('B'))).toBeGreaterThan(questDifficulty(usualQuest('C')));
     expect(questDifficulty(usualQuest('C'))).toBeGreaterThan(questDifficulty(usualQuest('D')));
-    expect(rankForStage(1)).toBe('D');
-    expect(rankForStage(5)).toBe('D');
-    expect(rankForStage(6)).toBe('C');
-    expect(rankForStage(21)).toBe('S');
-    expect(rankForStage(30)).toBe('S');
   });
 
   it('enemies.json is validated with precise errors', () => {

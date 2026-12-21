@@ -2,7 +2,7 @@
 // the regional map, and carried as cargo (cargo.ts); each night camped, every member travelling eats one.
 // Pure logic (no Phaser).
 import { GUILD } from '../data/guild';
-import { CITY_NODE, REGION_NODES, regionNode } from '../data/region';
+import { CITY_NODE, regionNode } from '../data/region';
 import type { Character, GameState } from '../data/types';
 import { cargoCapacity, cargoUsed, packOf } from './cargo';
 import { asKnown, revealAll, traitMult, traitValueOf, traitsWith } from './traits';
@@ -25,9 +25,6 @@ export function nightlySupplies(members: Character[]): number {
 
 /** A settlement on the regional map with an inn and a market (a town, or Crossroad's fortress). */
 export const isSettlement = (id: string) => ['town', 'fort'].includes(regionNode(id).kind);
-
-/** The settlements on the map. */
-export const SETTLEMENTS = REGION_NODES.filter((n) => n.kind === 'town' || n.kind === 'fort').map((n) => n.id);
 
 /** Why the party can't buy supplies here and now (null if it can): in the city, or at a settlement on the map. */
 export function marketBlock(state: GameState): string | null {

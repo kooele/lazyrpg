@@ -108,12 +108,6 @@ export function useCrystals(state: GameState, memberId: string, itemIds: string[
   return { xp, levels };
 }
 
-/** Why the member can't change gear, or null if they can. */
-export function equipBlock(c: Character | undefined): string | null {
-  if (!c) return 'No such party member.';
-  return null;
-}
-
 /** Contract members own the gear they brought: taken off, it goes into their own pack (ownGear), not the stash. */
 export const keepsOwnGear = (c: Character) => c.contract?.type === 'contract';
 
@@ -136,27 +130,25 @@ function takeOff(state: GameState, c: Character, kind: GearKind): void {
 /** Equip a stash item on a party member; what they had in that slot goes to the stash (or their own pack). Returns an error or null. */
 export function equipItem(state: GameState, memberId: string, itemId: string): string | null {
   const c = state.party.find((m) => m.id === memberId);
-  const block = equipBlock(c);
-  if (block) return block;
+  if (!c) return 'No such party member.';
   const item = state.inventory.find((i) => i.id === itemId);
   if (!item) return 'That item is no longer in the stash.';
   if (!isGearItem(item)) return `${item.name} can't be equipped.`;
   state.inventory = state.inventory.filter((i) => i !== item);
-  takeOff(state, c!, item.kind);
-  c![slotOf(item.kind)] = { type: item.type, quality: item.quality, issued: true };
+  takeOff(state, c, item.kind);
+  c[slotOf(item.kind)] = { type: item.type, quality: item.quality, issued: true };
   return null;
 }
 
 /** A contract member puts their own piece back on (from their pack); a stash piece in that slot goes back to the stash. */
 export function equipOwn(state: GameState, memberId: string, kind: GearKind): string | null {
   const c = state.party.find((m) => m.id === memberId);
-  const block = equipBlock(c);
-  if (block) return block;
-  const own = c!.ownGear?.[kind];
-  if (!own) return `${c!.name} has no ${kind} of their own in their pack.`;
-  takeOff(state, c!, kind);
-  c![slotOf(kind)] = { type: own.type, quality: own.quality };
-  dropOwn(c!, kind);
+  if (!c) return 'No such party member.';
+  const own = c.ownGear?.[kind];
+  if (!own) return `${c.name} has no ${kind} of their own in their pack.`;
+  takeOff(state, c, kind);
+  c[slotOf(kind)] = { type: own.type, quality: own.quality };
+  dropOwn(c, kind);
   return null;
 }
 
@@ -169,10 +161,9 @@ function dropOwn(c: Character, kind: GearKind): void {
 /** Take a member's weapon or armor off: into the stash, or (a contract member's own) into their pack. Returns an error or null. */
 export function unequip(state: GameState, memberId: string, kind: GearKind): string | null {
   const c = state.party.find((m) => m.id === memberId);
-  const block = equipBlock(c);
-  if (block) return block;
-  if (!c![slotOf(kind)]) return `${c!.name} has no ${kind} to take off.`;
-  takeOff(state, c!, kind);
+  if (!c) return 'No such party member.';
+  if (!c[slotOf(kind)]) return `${c.name} has no ${kind} to take off.`;
+  takeOff(state, c, kind);
   return null;
 }
 

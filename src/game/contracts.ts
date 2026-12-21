@@ -349,7 +349,6 @@ export function slaveContract(origin: SlaveContract['origin'], price: number, ob
 /** A new slave's relationship: what they already have with the party (a slave sold back to the market keeps it), or slave.startingRelationship. */
 export const slaveRelationship = (c: Pick<Character, 'relationship'>) => c.relationship ?? GUILD.slave.startingRelationship;
 
-/** A market slave's Obedience: the average of obedienceMarketRolls rolls of 0-100, a bell curve around 50 (whole points). */
 /**
  * A market slave's level: 1 + a geometric roll, each level `decay` times as likely as the one below, `decay` set so
  * that marketAboveTenShare of them are above level 10 (decay^10 = that share); at most `max` (rolled again).
@@ -363,9 +362,7 @@ export function marketSlaveLevel(rng: () => number, max = 25): number {
   }
 }
 
-/** Chance a market slave is at `level` or above (before the level cap). */
-export const marketSlaveChanceAtLeast = (level: number) => Math.pow(GUILD.slave.marketAboveTenShare, (level - 1) / 10);
-
+/** A market slave's Obedience: the average of obedienceMarketRolls rolls of 0-100, a bell curve around 50 (whole points). */
 export function marketObedience(rng: () => number): number {
   const n = GUILD.slave.obedienceMarketRolls;
   let sum = 0;

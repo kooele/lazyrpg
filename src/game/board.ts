@@ -11,7 +11,7 @@ import { QUEST_TYPES, RANKS, type GameState, type Quest, type QuestType, type Ra
 import { newId, type Rng } from './character';
 import { collectNeeded, itemsName, treasureNeeded } from './objective';
 import { randInt, randomName } from './people';
-import { levelOfSkulls, questLevel, questSkulls, questStrength as strengthOfQuest, questUnits as unitsOf, type QuestLike } from './power';
+import { questLevel, questSkulls, questStrength as strengthOfQuest, questUnits as unitsOf, type QuestLike } from './power';
 
 /**
  * Where quests are (the regional map's quest sites), how many days a quest there takes (there and back, including the
@@ -26,12 +26,6 @@ const TRAVEL = GUILD.board.travel;
 const journeyDays = (q: { days?: number }) => Math.max(0, q.days ?? 1);
 /** Days of the journey the percentage travel bonus pays for: counted from 0, so every day of it (none in the city). */
 const extraDays = (q: { days?: number }) => journeyDays(q);
-
-/** Quest rank whose stages contain `stage` (the lowest below them, the highest past them). */
-export function rankForStage(stage: number): Rank {
-  const tiers = RANKS.map((r) => ({ r, t: GUILD.quests[r] })).sort((a, b) => a.t.stages[0] - b.t.stages[0]);
-  return (tiers.find(({ t }) => stage <= t.stages[1]) ?? tiers[tiers.length - 1]).r;
-}
 
 const S = GUILD.strength;
 
@@ -285,16 +279,9 @@ export function usualQuest(rank: Rank): QuestLike & { group: string } {
   return q;
 }
 
-/** The enemies of a usual quest of a rank. */
-export const usualCount = (rank: Rank) => questUnits(usualQuest(rank));
-
 /** The party level a quest's enemies are a typical quest for, as a whole level (its stage, for sorting and show). */
 export const questStage = (q: QuestLike) => Math.max(1, Math.round(questLevel(q)));
 
-/** The level of the quest that `skulls` stand for (for tools and show). */
-export const skullsLevel = levelOfSkulls;
-
-/** What a Collect Resources quest gathers (its title and description). */
 /** A quest type for a rank, by its posting weights (questTypes.weights in guild.json). */
 export function rollQuestType(rank: Rank, rng: Rng): QuestType {
   const w = GUILD.questTypes.weights[rank];

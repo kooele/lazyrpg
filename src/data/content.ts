@@ -24,14 +24,12 @@ export interface GameContent {
   weapons: Record<string, WeaponDef>;
   armors: Record<string, ArmorDef>;
   qualities: Record<string, QualityDef>;
-  /** Enemy gear: chance per level of Common instead of Crude. */
-  /** Chance per level that a piece is at least Common / at least Fine / Masterwork (one roll per piece; gear.ts). */
-  /** Guild hall adventurers' gear: chance per level of Common instead of Crude. */
+  /** Guild hall adventurers' gear: chance per level that a piece is at least Common / at least Fine / Masterwork (one roll per piece; gear.ts). */
   adventurerGear: { chancePerLevel: GearChances };
-  /** The Smithy: the quality it sells on the spot, the days each orderable quality takes, and how many orders it works on at once. */
   /**
-   * buyQualities: the qualities sold on the spot; orderDays: days of work per quality made to order; rush: a rush order
-   * per orderable quality (its days of work instead, for this much renown on top of the price).
+   * The Smithy. buyQualities: the qualities sold on the spot; orderDays: days of work per quality made to order; workers:
+   * how many orders it works on at once; rush: a rush order per orderable quality (its days of work instead, for this
+   * much renown on top of the price).
    */
   smithy: { buyQualities: string[]; orderDays: Record<string, number>; workers: number; rush: Record<string, { days: number; renown: number }> };
   skills: Record<string, SkillDef>;
@@ -720,8 +718,6 @@ export const WEAPON_TYPES = Object.values(WEAPONS).filter((w) => !w.builtIn).map
 export const ARMOR_TYPES = Object.values(ARMORS).filter((a) => !a.builtIn).map((a) => a.id);
 /** The weapon a new Adventurer is offered first. */
 export const DEFAULT_WEAPON = WEAPON_TYPES[0];
-/** Qualities the party can own (not the enemy-only ones). */
-export const PLAYER_QUALITIES = Object.values(QUALITIES).filter((q) => !q.enemyOnly).map((q) => q.id);
 
 /** Every skill that can be picked from a tree. */
 export const TREE_SKILLS: string[] = SKILL_TREES.flatMap((t) => t.skills);
@@ -759,7 +755,6 @@ export function modeWithTag(basic: SkillDef, tag: string): SkillDef | undefined 
   const id = basic.modes?.find((m) => hasTag(CONTENT.skills[m], tag));
   return id ? CONTENT.skills[id] : undefined;
 }
-export const isFree = (s: SkillDef) => s.ap === 0;
 
 /** "Free", "1 AP", "2 AP" or "Ends Turn". */
 export const apLabel = (s: SkillDef) => (s.ap === 0 ? 'Free' : s.ap === 'end' ? 'Ends Turn' : `${s.ap} AP`);
@@ -785,7 +780,6 @@ function damageText(h: DamagePart): string {
   ].filter(Boolean).join(' + ') + (h.ignoreDefense ? ' (ignores Defense)' : '');
 }
 
-/** What a skill does, with its numbers: "100% M.Atk, Burn x1 (2 turns)". Falls back to the description. */
 /**
  * An applied status: "a stack of Burn" / "2 stacks of Burn" for decaying ones (they lose a stack a turn),
  * "Blinded (1 turn)" for the rest.

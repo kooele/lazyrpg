@@ -246,11 +246,6 @@ function rivalShopping(m: RivalMember, rng: Rng): void {
 }
 
 
-/** How hard a usual quest of `rank` is (its par level): what rival parties weigh when picking a rank. */
-export function rankDifficulty(rank: Rank): number {
-  return questDifficulty(usualQuest(rank));
-}
-
 /** A rival party's chance to complete a usual quest of a rank. */
 export const rivalSuccessChance = (p: RivalParty, rank: Rank) => rivalQuestChance(p, usualQuest(rank));
 

@@ -471,19 +471,6 @@ export function gloryMorale(went: Character[], conditions: BattleCondition[]): s
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 /**
- * Settle the accepted quest after its battle: injuries and deaths (from `conditions`, one per member who fought),
- * Morale, rewards. Nights on the road pass for multi-day trips; the party gets back in the evening and still needs
- * to end the day (everyone sleeps where they lodge). Returns report lines, and leaves the report for the city gate
- * (GameState.questReport).
- *
- * `outcome` is how the battle ended: 'victory' (no enemy left on the map), 'left' (the party got out) or 'defeat' (it
- * fell). `completion` (0-1) is the objective's score (objective.ts); missing, it's the share of `foes` killed or
- * captured, or 1 for a victory / 0 otherwise when there's no tally. The quest pays that share of its reward (see
- * payoutShare) and fails below questTypes.failBelow, with every failure penalty scaled by the shortfall. Loot and
- * prisoners (enemies who `surrendered`) come only with a victory. `turns` is how many rounds were fought (from first
- * contact): each costs Morale.
- */
-/**
  * What a battle cost the members who went: each loses Health for how low they fell (healthLoss, times `injuryShare`:
  * half in a showmatch) and Morale with it. Health 0 kills anyone but the main character, who pulls through at 1; the
  * dead leave the party (what they carried goes back to the stash) and everyone left loses Morale over it. `occasion`
@@ -573,6 +560,19 @@ const overloaded = (state: GameState): string[] => (cargoOver(state)
   ? [`That's more than the party can carry (${cargoUsed(state)}/${cargoCapacity(state)} cargo): something has to be left behind.`]
   : []);
 
+/**
+ * Settle the accepted quest after its battle: injuries and deaths (from `conditions`, one per member who fought),
+ * Morale, rewards. Nights on the road pass for multi-day trips; the party gets back in the evening and still needs
+ * to end the day (everyone sleeps where they lodge). Returns report lines, and leaves the report for the city gate
+ * (GameState.questReport).
+ *
+ * `outcome` is how the battle ended: 'victory' (no enemy left on the map), 'left' (the party got out) or 'defeat' (it
+ * fell). `completion` (0-1) is the objective's score (objective.ts); missing, it's the share of `foes` killed or
+ * captured, or 1 for a victory / 0 otherwise when there's no tally. The quest pays that share of its reward (see
+ * payoutShare) and fails below questTypes.failBelow, with every failure penalty scaled by the shortfall. Loot and
+ * prisoners (enemies who `surrendered`) come only with a victory. `turns` is how many rounds were fought (from first
+ * contact): each costs Morale.
+ */
 export function resolveQuest(
   state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
   foes?: FoeTally, turns = 0, completion?: number,

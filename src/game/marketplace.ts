@@ -6,8 +6,7 @@ import { isGearItem, type Character, type GameState, type Item } from '../data/t
 import { itemName, itemValue } from './inventory';
 import { revealAll, traitMult, traitsWith, traitValueOf } from './traits';
 
-/** Can this item go up for sale? Everything but trophies (those are turned in at the city gate). */
-/** Gear and materials sell; trophies go to the city gate and crystals are used. */
+/** Can this item go up for sale? Gear and materials sell; trophies go to the city gate and crystals are used. */
 export const canSell = (item: Item) => item.kind !== 'trophy' && item.kind !== 'crystal';
 
 /** Put the sale list in order of value: the most valuable items first (ties by name, so identical items stay together). */
@@ -65,9 +64,6 @@ export function moveGroup(state: GameState, index: number, to: -1 | 1 | 'top' | 
   const byId = new Map(state.marketplace.map((i) => [i.id, i]));
   state.marketplace = groups.flatMap((x) => x.ids.map((id) => byId.get(id)!));
 }
-
-/** Members minding the stall today (Marketplace on their schedule, not away on a quest). */
-export const sellersOf = (members: Character[], activity: (c: Character) => string) => members.filter((c) => activity(c) === 'marketplace');
 
 /** Items a member on Marketplace duty sells a day: schedule.marketplaceItemsPerDay, or a Haggler's 3. */
 export const itemsPerDay = (c: Pick<Character, 'traits'>) => traitValueOf(c, 'marketItems')?.value ?? GUILD.schedule.marketplaceItemsPerDay;

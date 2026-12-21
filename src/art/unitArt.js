@@ -1812,7 +1812,6 @@ export const HEAD_SHAPES = {
     narrow: { w: 0.85, pts: [[0.94, 0.72], [0.57, 0.875], [0.15, 0.985]], chin: 1.02 },
   },
 };
-export const FACE_SHAPES = ['normal', 'narrow', 'wide'];
 /** Eye shapes: half-width and height (x head height), inner and outer corner drop, and how far a heavy lid covers it. */
 const EYE_SHAPES = {
   // inn / out: inner and outer corner heights; t1 / t2: inner and outer ends of the upper lid; b2 / b1: outer and
@@ -1894,7 +1893,6 @@ export function dressedModel(id, armorOutfit, weapon) {
 }
 /** Men's facial hair options (Look.facial) as model fields: the beard is the trimmed one, joined to a moustache. */
 const FACIAL_ART = { stubble: { facial: 'stubble', stubble: true }, beard: { facial: 'short', stubble: true }, moustache: { facial: 'mustache' } };
-export const FACIAL_HAIR = ['none', 'stubble', 'beard', 'moustache'];
 const EYES_BY_HAIR = { black: '#3a2418', darkBrown: '#4a3020', brown: '#4a3020', auburn: '#4a7a3a', red: '#4a7a3a', blonde: '#3d6fb8', ash: '#4f6a8a' };
 
 /** A body model for figureSvg from a custom look ({ sex, skin, face, hair, hairColor }) and outfit colour. */

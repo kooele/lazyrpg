@@ -404,10 +404,6 @@ export function statText(stat: StatKey, value: number): string {
   return pct === null ? String(value) : `${value} (${pct}%)`;
 }
 
-/**
- * Battle rules with XCOM-style alternating turns: every player unit may move
- * once and act once, in any order, then every enemy unit does the same.
- */
 /** Damage parts multiplied by `m` (Double Strike's weaker second swing). */
 function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
   if (m === 1) return hits;
@@ -415,16 +411,16 @@ function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
 }
 
 /**
- * A weapon's basic-attack ratio: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
- * effects (Arcane Weapon) scale by it, whatever the skill that swings the weapon. Hits without P.Atk count as 100%.
- */
-/**
  * Rules the balance tools can switch off to measure the game as it was tuned (tools/balance/sim.ts):
  * scaledProcMana (an on-hit effect's mana scales with the swing, procCost) and overflowGuard (Steeled after a 3rd
  * stack's effect).
  */
 export const BATTLE_RULES = { scaledProcMana: true, overflowGuard: true };
 
+/**
+ * A weapon's basic-attack ratio: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
+ * effects (Arcane Weapon) scale by it, whatever the skill that swings the weapon. Hits without P.Atk count as 100%.
+ */
 function swingModifier(hits: DamagePart[] | undefined): number {
   const sum = (hits ?? []).reduce((s, h) => s + (h.pAtk ?? 0), 0);
   return sum > 0 ? sum : 1;
@@ -460,6 +456,10 @@ const MAGE_SPELLS = new Set(SKILL_TREES.filter((t) => t.tab === 'mage').flatMap(
 /** Sign of each coordinate of b - a: the 8-way direction from a toward b. */
 const dirTo = (a: Point, b: Point): Point => ({ x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) });
 
+/**
+ * Battle rules with XCOM-style alternating turns: every player unit may move
+ * once and act once, in any order, then every enemy unit does the same.
+ */
 export class Battle {
   readonly units: Unit[];
   /**

@@ -3,9 +3,6 @@
 // map image's pixels.
 import type { QuestType } from './types';
 
-export const REGION_MAP_W = 1254;
-export const REGION_MAP_H = 1040;
-
 /** The party travels from dawn to dusk (hours of the day). */
 export const DAWN = 6;
 export const DUSK = 20;
