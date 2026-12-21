@@ -24,8 +24,11 @@ export const POWER = {
   referenceParty: ['guardian', 'caster', 'archer', 'cleric', 'bruiser'],
   /** How many the reference party has, by level: [from level, members]. 3 to start, 4 by mid C rank, 5 by mid B. */
   referenceSizes: [[-99, 3], [7, 4], [12, 5]] as [number, number][],
-  /** Lowest and highest level the model reports. */
-  range: [-5, 40] as [number, number],
+  /**
+   * Lowest and highest level the model reports. The top is well past any quest's: drops are measured by groups of four
+   * (board.ts typeStrengthPerUnit), and four of the strongest types go far beyond what the board posts.
+   */
+  range: [-5, 60] as [number, number],
 };
 
 /** What the model needs of a fighter: its battle stats and how much of it the value counts. */
@@ -300,6 +303,9 @@ export function questSkulls(q: QuestLike): number {
   }
   return s;
 }
+
+/** Is a quest too strong for the model to tell how strong (at the top of POWER.range)? */
+export const offScale = (q: QuestLike) => questSkulls(q) >= skullsAtLevel(POWER.range[1]);
 
 /** The party level a quest is a typical quest for. */
 export const questLevel = (q: QuestLike) => levelOfSkulls(questSkulls(q));

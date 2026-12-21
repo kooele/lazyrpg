@@ -113,7 +113,7 @@ it('exports the sheet rows', () => {
   const v = LOOT.value;
   ed.push([], ['Loot Formula Inputs'], ['Exponent (on Strength per Unit)', v.exponent], ['Divisor', v.divisor], ['Trophy Factor', v.trophyFactor], ['Material Factor', v.materialFactor], ['Material Bonus (Gold)', v.materialBonus], ['Crystal Trophies (XP per Trophy Gold)', v.crystalTrophies], ['Bounty Exponent (on Wanted Level)', LOOT.wanted.exponent], ['Wanted Levels', LOOT.wanted.levels], ['Slave From (Wanted Level)', LOOT.wanted.slaveFrom], [],
     ['Base = (Strength per Unit)^Exponent / Divisor. Trophy = Trophy Factor x Base, rounded up. Material = Material Factor x Trophy + Material Bonus, rounded up. Crystal = Crystal Trophies x Trophy, in XP. Bounty = Trophy x Wanted^Bounty Exponent. A failed quest brings nothing home.'],
-    ['Strength per Unit: the strength of a group of four of the type over its number of enemies (board.ts typeStrengthPerUnit). Collect Resources extras are priced like the main foe\'s Material.']);
+    ['Strength per Unit: the strength of a group of four of the type over its number of enemies, or of one alone where four are off the scale (board.ts typeStrengthPerUnit). Collect Resources extras are priced like the main foe\'s Material.']);
   out['Enemy Drops'] = ed;
 
   writeFileSync('tools/sheet/out.json', JSON.stringify(out));

@@ -23,7 +23,7 @@ export interface PostingRules {
 export interface LootRules {
   /**
    * What an enemy is worth, by its AI type. The base is (strength per enemy)^exponent / divisor (strength per enemy:
-   * the type's usual group at the enemy's level, board.ts typeStrengthPerUnit). A trophy (tribal) is trophyFactor x
+   * a group of four of the type, board.ts typeStrengthPerUnit). A trophy (tribal) is trophyFactor x
    * the base gold, rounded up; a material (wildlife) materialFactor x that trophy + materialBonus (it takes a trip to
    * the marketplace to sell), rounded up; a crystal (evil) gives crystalTrophies x that trophy in XP. Humans drop
    * nothing: they pay as prisoners (see wanted).

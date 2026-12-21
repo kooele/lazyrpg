@@ -224,7 +224,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Enemies pay no gold themselves. What they leave depends on what they are, and is worth more the stronger they are:\n\n`
     + `• Tribal (goblins, orcs, trolls...): trophies. Turn them in at the city gate for gold.\n`
     + `• Wildlife (wolves, spiders, bears...): materials, worth more than trophies. Sell them at the Marketplace.\n`
-    + `• Evil (the undead, demons): crystals. Use them on a member in Equipment for XP.\n`
+    + `• Evil (the undead, demons, gargoyles, golems): crystals. Use them on a member in Equipment for XP.\n`
     + `• Humans (bandits): nothing. Take them prisoner instead (see Prisoners).\n\n`
     + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for. Loot takes room on the way home (see Cargo).`);
   add('Rewards', 'Prisoners',

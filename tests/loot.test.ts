@@ -11,6 +11,7 @@ import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/gam
 import { equipItem, itemName, itemValue, sortItems, stacks, trophies, turnInTrophies, useCrystals } from '../src/game/inventory';
 import { battleLoot, bounty, enemyLoot, enslavable, lootValue, rollWanted, trophyWorth } from '../src/game/loot';
 import { typeStrengthPerUnit } from '../src/game/board';
+import { offScale } from '../src/game/power';
 import { parseSave, serializeSave } from '../src/game/save';
 
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
@@ -58,6 +59,18 @@ describe('enemy loot', () => {
     expect(trophyWorth('grey_wolf')).toBeGreaterThan(trophyWorth('giant_rat'));
     expect(trophyWorth('demon')).toBeGreaterThan(trophyWorth('dire_wolf'));
     expect(trophyWorth('bandit_chief')).toBeGreaterThan(trophyWorth('bandit'));
+  });
+
+  it('the strongest types are told apart: none is measured off the scale', () => {
+    // Four of an Ancient Dragon are off the scale, so it's measured alone; four of the others are on it.
+    const four = (type: string) => ({ mix: { [type]: 4 } });
+    expect(Object.keys(ENEMIES).filter((t) => offScale(four(t)))).toEqual(['ancient_dragon']);
+    expect(offScale({ mix: { ancient_dragon: 1 } })).toBe(false);
+    const tops = ['young_dragon', 'lich', 'pit_fiend', 'adult_dragon', 'ancient_dragon'];
+    for (let i = 1; i < tops.length; i++) expect(trophyWorth(tops[i]), tops[i]).toBeGreaterThan(trophyWorth(tops[i - 1]));
+    expect(lootValue('crystal', 'pit_fiend')).toBe(559);
+    expect(lootValue('material', 'adult_dragon')).toBe(776);
+    expect(lootValue('material', 'ancient_dragon')).toBe(850);
   });
 
   it('each enemy drops one item of its kind; tribal weapons and human gear stay on the field', () => {
