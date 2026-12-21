@@ -65,18 +65,20 @@ export interface InnConfig {
   drinksMorale: number;
 }
 
-/** Where a member spends a night: an inn, a residence (by ring), the stables, or on the road during a quest. */
-export type Lodging = InnTier | Ring | 'stables' | 'road';
+/** Where a member spends a night: an inn, a residence (by ring), the stables, outside (No Lodging), or on the road during a quest. */
+export type Lodging = InnTier | Ring | 'stables' | 'outside' | 'road';
 /** A night in the city (not on the road). */
 export type CityLodging = Exclude<Lodging, 'road'>;
-/** Night quality (for adventurers' expectations): the stables 0, then each inn or residence 1-3. */
-export const LODGING_QUALITY: Record<CityLodging, number> = { stables: 0, standard: 1, outer: 1, outer2: 1, highEnd: 2, middle: 2, luxury: 3, inner: 3 };
+/** Night quality (for adventurers' expectations): outside -1, the stables 0, then each inn or residence 1-3. */
+export const LODGING_QUALITY: Record<CityLodging, number> = { outside: -1, stables: 0, standard: 1, outer: 1, outer2: 1, highEnd: 2, middle: 2, luxury: 3, inner: 3 };
 export const isResidence = (l: Lodging): l is Ring => (RINGS as readonly string[]).includes(l);
 
-/** Food tiers, worst first: a tier's quality is its index (poor 0 ... luxury 3), compared like lodging quality. */
-export type FoodTier = 'poor' | 'common' | 'fine' | 'luxury';
-export const FOOD_TIERS: readonly FoodTier[] = ['poor', 'common', 'fine', 'luxury'];
-export const foodQuality = (t: FoodTier) => FOOD_TIERS.indexOf(t);
+/** Food tiers, worst first: none (No Food) -1, then poor 0 ... luxury 3, compared like lodging quality. */
+export type FoodTier = 'none' | 'poor' | 'common' | 'fine' | 'luxury';
+export const FOOD_TIERS: readonly FoodTier[] = ['none', 'poor', 'common', 'fine', 'luxury'];
+export const foodQuality = (t: FoodTier) => FOOD_TIERS.indexOf(t) - 1;
+/** The food tier of a quality (-1 to 3). */
+export const foodOfQuality = (q: number): FoodTier => FOOD_TIERS[Math.max(-1, Math.min(3, q)) + 1];
 
 /** The two churches: the Church in the Outer City and the Central Church (the cathedral) in the Inner City. */
 export type ChurchId = 'church' | 'central';
@@ -92,6 +94,9 @@ export interface ChurchConfig {
 /** Gear qualities the party can own (equipment.json qualities without enemyOnly). */
 export const GEAR_QUALITY_IDS = ['crude', 'common', 'fine', 'masterwork'] as const;
 export type GearQualityId = (typeof GEAR_QUALITY_IDS)[number];
+/** Qualities that can be given as gifts (guild.json gift.relationship): Crude gear can't be. */
+export const GIFT_QUALITIES = ['common', 'fine', 'masterwork'] as const;
+export type GiftQuality = (typeof GIFT_QUALITIES)[number];
 
 /** Sponsor terms in the pool a campaign's sponsors are rolled from (guild.json sponsors.effects). */
 export interface SponsorEffect {
@@ -181,7 +186,7 @@ export interface GuildConfig {
     };
   };
   /** Showmatches against rival parties (see guild.json showmatch). */
-  showmatch: { minRank: Rank; betShare: number; placesApart: number; cooldownDays: number; injuryShare: number; mapWidth: number; mapHeight: number; fighters: number };
+  showmatch: { minRank: Rank; betShare: number; placesApart: number; cooldownDays: number; injuryShare: number; mapWidth: number; mapHeight: number; fighters: number; /** Relationship for a win, for the contract members and slaves who fought. */ relationship: number };
   /** Custom recruits (see guild.json scouting). */
   scouting: { startGrade: Talent; renownPerDay: number; traitRenown: Record<TraitRarity, number>; greed: number; relationship: number };
   /** The Hunter's Guild's special quests (see guild.json huntersGuild). */
@@ -200,6 +205,8 @@ export interface GuildConfig {
     supplyPrice: number; supplyBulk: number; packBulkPerMember: number;
     /** Morale lost, on top of the road's poor food, by a member who goes a night without supplies. */
     hungryMorale: number;
+    /** Relationship for each contract member and slave in a camp of two or more where nobody went without supplies. */
+    campRelationship: number;
     roadFood: FoodTier;
     innTier: InnTier;
     innFood: FoodTier;
@@ -241,9 +248,6 @@ export interface GuildConfig {
     healthPerDay: number;
     lowMorale: number;
     lowMoraleRelationshipPerDay: number;
-    /** Above this Morale, contract members and slaves gain highMoraleRelationshipPerDay relationship a day. */
-    highMorale: number;
-    highMoraleRelationshipPerDay: number;
     startingMorale: number;
     moralePerTurn: number;
     moraleFailedQuest: number;
@@ -271,7 +275,7 @@ export interface GuildConfig {
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
   guildDrink: { price: number; relationship: number };
   /** Gifts of gear to party members (see guild.json gift). */
-  gift: { relationship: Record<'crude' | 'common' | 'fine' | 'masterwork', number>; otherRelationship: number; sellShare: number };
+  gift: { relationship: Record<GiftQuality, number>; otherRelationship: number; sellShare: number };
   /** Personal wealth (see guild.json wealth). */
   wealth: { startingPerLevel: number; startingSpread: [number, number]; upgradeChanceExponent: number; tiers: WealthTier[] };
   /** Renown contract members want before they'll sign (see guild.json hiring). */
@@ -296,6 +300,9 @@ export interface GuildConfig {
     patiencePerRelationship: number;
     startingRelationship: number;
     relationshipPerQuest: number;
+    /** A failed quest costs relationshipFailedQuest, plus up to relationshipFailedQuestShortfall more by how far short it fell. */
+    relationshipFailedQuest: number;
+    relationshipFailedQuestShortfall: number;
     relationshipUnpaid: number;
     renewalDiscountAtMax: number;
     graceDays: number;
@@ -724,7 +731,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const t = obj(d.travel, 'travel');
       const tier = <T extends string>(v: unknown, p: string, of: readonly T[]): T => (of.includes(v as T) ? (v as T) : fail(p, `must be one of: ${of.join(', ')}`));
       return {
-        ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'supplyBulk' | 'packBulkPerMember' | 'hungryMorale'>>(d.travel, 'travel', ['supplyPrice', 'supplyBulk', 'packBulkPerMember', 'hungryMorale']),
+        ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'supplyBulk' | 'packBulkPerMember' | 'hungryMorale' | 'campRelationship'>>(d.travel, 'travel', ['supplyPrice', 'supplyBulk', 'packBulkPerMember', 'hungryMorale', 'campRelationship']),
         roadFood: tier(t.roadFood, 'travel.roadFood', FOOD_TIERS),
         innTier: tier(t.innTier, 'travel.innTier', INN_TIERS),
         innFood: tier(t.innFood, 'travel.innFood', FOOD_TIERS),
@@ -748,7 +755,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     residences: parseResidences(d.residences),
     churches: parseChurches(d.churches),
     condition: numbers<GuildConfig['condition']>(d.condition, 'condition', ['maxHealthLoss', 'healthPerDay', 'startingMorale', 'moralePerTurn',
-      'moraleFailedQuest', 'moralePerHealthLost', 'moraleMemberDied', 'lowMorale', 'lowMoraleRelationshipPerDay', 'highMorale', 'highMoraleRelationshipPerDay'], 100),
+      'moraleFailedQuest', 'moralePerHealthLost', 'moraleMemberDied', 'lowMorale', 'lowMoraleRelationshipPerDay'], 100),
     xp: {
       pool: numbers(obj(d.xp, 'xp').pool, 'xp.pool', ['a', 'b', 'c']),
     },
@@ -766,14 +773,14 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     gift: (() => {
       const g = obj(d.gift, 'gift');
       return {
-        relationship: numbers<GuildConfig['gift']['relationship']>(g.relationship, 'gift.relationship', ['crude', 'common', 'fine', 'masterwork'], 100),
+        relationship: numbers<GuildConfig['gift']['relationship']>(g.relationship, 'gift.relationship', [...GIFT_QUALITIES], 100),
         otherRelationship: num(g.otherRelationship, 'gift.otherRelationship', 0, 100),
         sellShare: num(g.sellShare, 'gift.sellShare', 0, 1),
       };
     })(),
     showmatch: (() => {
       const o = obj(d.showmatch, 'showmatch');
-      const m = numbers<Omit<GuildConfig['showmatch'], 'minRank'>>(o, 'showmatch', ['betShare', 'placesApart', 'cooldownDays', 'injuryShare', 'mapWidth', 'mapHeight', 'fighters']);
+      const m = numbers<Omit<GuildConfig['showmatch'], 'minRank'>>(o, 'showmatch', ['betShare', 'placesApart', 'cooldownDays', 'injuryShare', 'mapWidth', 'mapHeight', 'fighters', 'relationship']);
       if (m.betShare > 1) fail('showmatch.betShare', 'must be from 0 to 1');
       if (!(RANKS as readonly unknown[]).includes(o.minRank)) fail('showmatch.minRank', `must be one of ${RANKS.join(', ')}`);
       if (m.mapWidth < 8 || m.mapWidth > 40 || m.mapHeight < 8 || m.mapHeight > 40) fail('showmatch', 'mapWidth and mapHeight must be from 8 to 40');
@@ -824,7 +831,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     })(),
     contract: {
       ...numbers<Omit<GuildConfig['contract'], 'terms' | 'termDemand' | 'expectedWeeklyLoot' | 'relationshipUnpaid'>>(c, 'contract',
-        ['worthPerLevel', 'wageShare', 'cutPct', 'openingCutPct', 'counterMarkupPerGreed', 'counterMarkupSpread', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
+        ['worthPerLevel', 'wageShare', 'cutPct', 'openingCutPct', 'counterMarkupPerGreed', 'counterMarkupSpread', 'patience', 'patiencePerRelationship', 'startingRelationship', 'relationshipPerQuest', 'relationshipFailedQuest', 'relationshipFailedQuestShortfall', 'renewalDiscountAtMax', 'graceDays', 'releaseMinWeeks', 'releaseShareOfRemaining']),
       relationshipUnpaid: num(c.relationshipUnpaid, 'contract.relationshipUnpaid', -100, 0),
       terms,
       termDemand: termDemand as Record<string, number>,

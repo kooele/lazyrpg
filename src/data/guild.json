@@ -1,5 +1,5 @@
 {
-  "_readme": "Management and simulation numbers for Arch City and its Adventurer Guild. Gold amounts are whole numbers. Every day the party pays for food (see food: each fed member eats at the quality set for them in Manage Party) and for each housed member's night where they lodge (set per member in Manage Party): an inn (priced per person by inns), a residence the party owns (free), the stables (see lodging), or on the road during quests (free: only food is paid). Ending the day on the road (Make Camp) is the same End Day as in the city: food, lodging, payday and lapsing contracts are paid on the spot. The party pays contract members' food and lodging; it doesn't count toward what they ask (see contract). Party ranks come from renown (see ranks). Quests: skulls is the danger range a rank posts, stages the party levels it is for, days how long its journeys are (each place has a fixed distance; see board.travel for the pay per day); gold and renown come from the quest's strength (see strength). contract.expectedWeeklyLoot is how much gold a candidate thinks a party of that rank earns per week; they use it to value a loot cut. simulation tunes the rival parties: the chance a party goes on a quest each day, its chance of success (the strength model's AI win chance, strength.winCurve, for its members as they are (talents, skills and gear) against the quest's enemies, clamped to minSuccess-maxSuccess), and what can go wrong. Each member levels up after a success with levelUpChanceOnSuccess x levelUpFalloff^(level - 1), so high levels come slowly (spending the new skill point the way a new adventurer's are spent). Rival members are full adventurers: they're paid their contract expectations (shortest term, see contract) every 7th day and take that cut of each win into their own wealth, and may buy their next gear upgrade each day (see wealth). A party tries its promotion quest once it has the renown and at least a promotionChance chance. Experienced adventurers die less: each member's chance to be lost on a quest is multiplied by deathLevelFalloff^(level - 1) (at least minDeathFactor), and a party's wipe chance by the same factor for its average level. Parties recruit from the guild hall only adventurers within recruitLevelGap levels of their average (or anyone, when down to 2 members). New adventurers arrive at about the rate adventurers are lost, nudged toward targetAdventurers: freshRecruitShare of them fresh recruits, the rest at levels following partyRankWeights, each rank above D weighing arrivalGrowthPerYear more per year.",
+  "_readme": "Management and simulation numbers for Arch City and its Adventurer Guild. Gold amounts are whole numbers. Every day the party pays for food (see food: each fed member eats at the quality set for them in Manage Party) and for each housed member's night where they lodge (set per member in Manage Party): an inn (priced per person by inns), a residence the party owns (free), the stables, outside (No Lodging, free; see lodging), or on the road during quests (free: only food is paid). Ending the day on the road (Make Camp) is the same End Day as in the city: food, lodging, payday and lapsing contracts are paid on the spot. The party pays contract members' food and lodging; it doesn't count toward what they ask (see contract). Party ranks come from renown (see ranks). Quests: skulls is the danger range a rank posts, stages the party levels it is for, days how long its journeys are (each place has a fixed distance; see board.travel for the pay per day); gold and renown come from the quest's strength (see strength). contract.expectedWeeklyLoot is how much gold a candidate thinks a party of that rank earns per week; they use it to value a loot cut. simulation tunes the rival parties: the chance a party goes on a quest each day, its chance of success (the strength model's AI win chance, strength.winCurve, for its members as they are (talents, skills and gear) against the quest's enemies, clamped to minSuccess-maxSuccess), and what can go wrong. Each member levels up after a success with levelUpChanceOnSuccess x levelUpFalloff^(level - 1), so high levels come slowly (spending the new skill point the way a new adventurer's are spent). Rival members are full adventurers: they're paid their contract expectations (shortest term, see contract) every 7th day and take that cut of each win into their own wealth, and may buy their next gear upgrade each day (see wealth). A party tries its promotion quest once it has the renown and at least a promotionChance chance. Experienced adventurers die less: each member's chance to be lost on a quest is multiplied by deathLevelFalloff^(level - 1) (at least minDeathFactor), and a party's wipe chance by the same factor for its average level. Parties recruit from the guild hall only adventurers within recruitLevelGap levels of their average (or anyone, when down to 2 members). New adventurers arrive at about the rate adventurers are lost, nudged toward targetAdventurers: freshRecruitShare of them fresh recruits, the rest at levels following partyRankWeights, each rank above D weighing arrivalGrowthPerYear more per year.",
   "city": "Arch City",
   "startingGold": 500,
   "startingRenown": 0,
@@ -34,7 +34,7 @@
     }
   },
   "questTypes": {
-    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, relationship) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (70% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below; Explore: fullAt.explore, the share of the map seen; Assault: fullAt.assault, the share of the enemies killed or captured; Defense: fullAt.defense, the share of the village left unplundered): the quest cards, battle tracker, report and Guide all read it from here.",
+    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, and relationship past its flat part: contract.relationshipFailedQuest) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (70% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below; Explore: fullAt.explore, the share of the map seen; Assault: fullAt.assault, the share of the enemies killed or captured; Defense: fullAt.defense, the share of the village left unplundered): the quest cards, battle tracker, report and Guide all read it from here.",
     "failBelow": 0.5,
     "fullAt": { "subjugation": 0.7, "collect": 0.8, "explore": 0.8, "assault": 1, "defense": 1, "bounty": 1, "treasure": 0.8 },
     "_weights": "How often each quest type is posted at each rank (relative; types not listed: 0). Promotion quests are always Subjugation. Bounty Hunts and Treasure Hunts are never posted: the Hunter's Guild offers them (see huntersGuild).",
@@ -137,7 +137,8 @@
     "skillGroupCorrection": [[3, 1], [25, 1.07]]
   },
   "food": {
-    "_comment": "Food for every member the party feeds (the main character, slaves, and contract members), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality, or lodging.slaveExpectedQuality for slaves) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",
+    "_comment": "Food for every member the party feeds (the main character, slaves, and contract members), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: none (No Food: they go without) -1, poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality, or lodging.slaveExpectedQuality for slaves) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",
+    "none": { "name": "No Food", "pricePerPerson": 0 },
     "poor": { "name": "Poor", "pricePerPerson": 2 },
     "common": { "name": "Common", "pricePerPerson": 4 },
     "fine": { "name": "Fine", "pricePerPerson": 8 },
@@ -153,11 +154,12 @@
   },
   "_inns": "pricePerPerson: a night's lodging for one member assigned to the inn (Manage Party). drinksPerPerson / drinksMorale: a round of drinks (only the day the party is back from a quest, once, for the members who went) costs drinksPerPerson per member who went and raises their Morale by drinksMorale.",
   "travel": {
-    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they go in the travel pack, which holds packBulkPerMember bulk for each member carrying it (the lineup in the city, those travelling on the road; a Strong Back carries twice as much), supplyBulk each. Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
+    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they go in the travel pack, which holds packBulkPerMember bulk for each member carrying it (the lineup in the city, those travelling on the road; a Strong Back carries twice as much), supplyBulk each. Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); when two or more camp together and nobody goes without, each contract member and slave among them gains campRelationship relationship; a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
     "supplyPrice": 3,
     "supplyBulk": 1,
     "packBulkPerMember": 4,
     "hungryMorale": 5,
+    "campRelationship": 1,
     "roadFood": "poor",
     "innTier": "standard",
     "innFood": "common",
@@ -173,7 +175,7 @@
     }
   },
   "lodging": {
-    "_comment": "Every day ends (End Day on the city screen) with a night for each housed member where they lodge, set per member in Manage Party: an inn, a residence the party owns (free; at most residences.capacity residents each), or the stables (stablesPerPerson). Members nobody has placed lodge at adventurerDefault (slaves: slaveDefault): 'stables' or an inn (standard, highEnd, luxury); so do the residents of a residence that is sold. Night quality: the stables 0; a standard inn, the Harbour Street House or the Riverside House 1; a high-end inn or the Park Lane Townhouse 2; a luxury inn or the Cathedral Square Mansion 3. expectedQuality is the food and night quality adventurers expect (1: common food and an inn); slaves expect slaveExpectedQuality instead (0: poor food, the stables). Each night, every housed member (the main character, slaves, and contract members) gains moraleAbovePerStep Morale for each step better than they expect, and loses moraleBelowPerStep for each step worse. Nights on the road during multi-day quests are free (food is still paid) and don't count.",
+    "_comment": "Every day ends (End Day on the city screen) with a night for each housed member where they lodge, set per member in Manage Party: an inn, a residence the party owns (free; at most residences.capacity residents each), the stables (stablesPerPerson), or No Lodging (outside: they sleep outside, free). Members nobody has placed lodge at adventurerDefault (slaves: slaveDefault): 'stables' or an inn (standard, highEnd, luxury); so do the residents of a residence that is sold. Night quality: outside -1; the stables 0; a standard inn, the Harbour Street House or the Riverside House 1; a high-end inn or the Park Lane Townhouse 2; a luxury inn or the Cathedral Square Mansion 3. expectedQuality is the food and night quality adventurers expect (1: common food and an inn); slaves expect slaveExpectedQuality instead (0: poor food, the stables). Each night, every housed member (the main character, slaves, and contract members) gains moraleAbovePerStep Morale for each step better than they expect, and loses moraleBelowPerStep for each step worse. Nights on the road during multi-day quests are free (food is still paid) and don't count. When the party can't pay a day's food and lodging, nothing is paid: everyone housed in the city gets No Food and sleeps outside that night (a settlement's inn on the road is still paid).",
     "expectedQuality": 1,
     "slaveExpectedQuality": 0,
     "adventurerDefault": "standard",
@@ -206,7 +208,7 @@
     }
   },
   "condition": {
-    "_comment": "Health (0-100, not battle HP) and Morale (0-100) of party members. After a battle, Health drops by maxHealthLoss x the share of HP the unit lost at its lowest point (falling = the full amount). Below 100 Health a member is injured and can't go on quests; everyone recovers healthPerDay each night. A member whose Health reaches 0 dies (the main character is left at 1 instead). Morale changes: moralePerTurn for each battle turn (round) of a quest, for each member who went, moraleFailedQuest more if it fails, moralePerHealthLost per Health point lost to injuries, moraleMemberDied for everyone when a member dies. Food and lodging also move Morale every day (see food and lodging). New members start at startingMorale. Below lowMorale, contract members and slaves lose lowMoraleRelationshipPerDay relationship each day; above highMorale they gain highMoraleRelationshipPerDay; a member at 0 Morale leaves the party (not the main character).",
+    "_comment": "Health (0-100, not battle HP) and Morale (0-100) of party members. After a battle, Health drops by maxHealthLoss x the share of HP the unit lost at its lowest point (falling = the full amount). Below 100 Health a member is injured and can't go on quests; everyone recovers healthPerDay each night. A member whose Health reaches 0 dies (the main character is left at 1 instead). Morale changes: moralePerTurn for each battle turn (round) of a quest, for each member who went, moraleFailedQuest more if it fails, moralePerHealthLost per Health point lost to injuries, moraleMemberDied for everyone when a member dies. Food and lodging also move Morale every day (see food and lodging). New members start at startingMorale. Below lowMorale, contract members and slaves lose lowMoraleRelationshipPerDay relationship each day; a member at 0 Morale leaves the party (not the main character).",
     "maxHealthLoss": 60,
     "healthPerDay": 5,
     "startingMorale": 75,
@@ -215,9 +217,7 @@
     "moralePerHealthLost": 0.2,
     "moraleMemberDied": 15,
     "lowMorale": 50,
-    "lowMoraleRelationshipPerDay": 1,
-    "highMorale": 75,
-    "highMoraleRelationshipPerDay": 1
+    "lowMoraleRelationshipPerDay": 1
   },
   "xp": {
     "_comment": "XP for a won quest. Every member who comes back gets the same as a day of training (schedule.trainingXp) for each day of the journey, plus the quest's pool XP divided by the square root of the party size (so a member of a party of 4 gets half of what a solo adventurer would: smaller parties still learn faster, but not 4x as fast). The pool is pool.a x D^2 + pool.b x D + pool.c, where D is the quest's danger in skulls (from 0.5; S rank goes past 10): 165 at half a skull, 390 at 5, 640 at 10 (tools/balance/xprenown.sim.ts, with stats.json xpPerLevel c 100: a party of 4 promoted to C, B and A at about level 6.2, 10.9 and 15.9). campaign.sim.ts would fit a bigger flat part to hit its end-of-rank targets; it's kept lower so the first levels take a quest or two each. The members' levels don't change it: the level-up cost curve (stats.json xpPerLevel) already makes easy quests worth little to veterans. Failed quests give XP for the share of the enemies defeated.",
@@ -247,8 +247,11 @@
     "_patience": "Offers a candidate hears before walking away: patience, plus 1 for every patiencePerRelationship relationship (renewals: 3 more at 90).",
     "patiencePerRelationship": 30,
     "startingRelationship": 10,
-    "relationshipPerQuest": 6,
-    "relationshipUnpaid": -20,
+    "_relationship": "Relationship (contract members and slaves): relationshipPerQuest for each quest completed together; a failed quest costs relationshipFailedQuest plus up to relationshipFailedQuestShortfall more, scaled by how far short it fell (see questTypes); relationshipUnpaid for a missed payday (contract members).",
+    "relationshipPerQuest": 3,
+    "relationshipFailedQuest": 1,
+    "relationshipFailedQuestShortfall": 2,
+    "relationshipUnpaid": -10,
     "renewalDiscountAtMax": 0.3,
     "graceDays": 3,
     "_comment": "Releasing a contract member before their term ends costs a payout: the smaller of releaseMinWeeks weeks of their compensation and releaseShareOfRemaining of their compensation for the days left. Compensation is base pay + expected loot cut (see offerValue). Free once the term has ended.",
@@ -265,7 +268,7 @@
     "fireRelationshipShare": 0.5
   },
   "showmatch": {
-    "_comment": "Showmatches (the Leaderboard: a rival party's details): challenge a rival party to a fight on a tournament ground (mapWidth x mapHeight tiles: an oval of sand with a gate at each end and the same cover on both halves) between the lineup and up to fighters of the rival's members (its highest levels). Only parties of minRank or higher take part: the party and the rival both. Only rivals within placesApart places of the party on the leaderboard accept, not on a day they went on a quest, and each at most once every cooldownDays days. Each side bets betShare of its renown (rounded), and the winner takes the loser's bet. Injuries afterwards are injuryShare of a quest's. It takes the party's day like a quest: those who fought skip their schedule (a day of training XP instead), and can go for drinks after. No loot, prisoners or deaths among the rivals: their fallen are only knocked out.",
+    "_comment": "Showmatches (the Leaderboard: a rival party's details): challenge a rival party to a fight on a tournament ground (mapWidth x mapHeight tiles: an oval of sand with a gate at each end and the same cover on both halves) between the lineup and up to fighters of the rival's members (its highest levels). Only parties of minRank or higher take part: the party and the rival both. Only rivals within placesApart places of the party on the leaderboard accept, not on a day they went on a quest, and each at most once every cooldownDays days. Each side bets betShare of its renown (rounded), and the winner takes the loser's bet. Injuries afterwards are injuryShare of a quest's. It takes the party's day like a quest: those who fought skip their schedule (a day of training XP instead), and can go for drinks after. A win raises the relationship of the contract members and slaves who fought (and came through) by relationship. No loot, prisoners or deaths among the rivals: their fallen are only knocked out.",
     "minRank": "C",
     "betShare": 0.1,
     "placesApart": 3,
@@ -273,7 +276,8 @@
     "injuryShare": 0.5,
     "mapWidth": 16,
     "mapHeight": 12,
-    "fighters": 5
+    "fighters": 5,
+    "relationship": 2
   },
   "scouting": {
     "_comment": "Custom recruits (the Adventurer Guild's Guild Master tab): the guild finds a level-1 adventurer made to your design (name, look, starting gear and skills, and talents). Every talent starts at startGrade; each step up costs renown: the nth step up of all of them together costs n^2 renown (from D: 1, 4, 9, 16...), so 12 steps (SSSDDD) cost 650 and 24 (SSSSSS) 4900. Up to 3 traits can be picked too: each good one costs traitRenown by its rarity (mixed and bad traits are free). Finding them takes the renown spent / renownPerDay days, rounded up, at least 1. One search at a time. When found they join the party as a Party Member (greed greed, relationship relationship); with no room in the party they wait until there is.",
@@ -337,13 +341,13 @@
     ]
   },
   "guildDrink": {
-    "_comment": "Buying a drink for an adventurer at the guild (in the guild hall or of a rival party): costs price gold and raises their relationship with the party by relationship (up to 100), at most once a day per adventurer.",
+    "_comment": "Buying a drink for an adventurer at the guild (in the guild hall, of a rival party, or a contract member or slave of your own who isn't out on the road): costs price gold and raises their relationship with the party by relationship (up to 100), at most once a day per adventurer.",
     "price": 4,
     "relationship": 1
   },
   "gift": {
-    "_comment": "Gifts of gear (Manage Party > Equipment): give a party member (not the main character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own piece of that kind: they wear it, the party's piece they had on goes back to the stash, and they sell their old own piece of that kind for sellShare of its value (the gold goes to their wealth). From then on they save up to upgrade the gift (their target gear is its type). Their relationship rises by relationship for its quality (enemy-made gear: otherRelationship), at most one gift a day each.",
-    "relationship": { "crude": 2, "common": 5, "fine": 10, "masterwork": 20 },
+    "_comment": "Gifts of gear (Manage Party > Equipment): give a party member (not the main character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own piece of that kind: they wear it, the party's piece they had on goes back to the stash, and they sell their old own piece of that kind for sellShare of its value (the gold goes to their wealth). From then on they save up to upgrade the gift (their target gear is its type). Their relationship rises by relationship for its quality (enemy-made gear: otherRelationship); Crude gear can't be given. At most one gift a day each.",
+    "relationship": { "common": 1, "fine": 5, "masterwork": 25 },
     "otherRelationship": 1,
     "sellShare": 0.5
   },

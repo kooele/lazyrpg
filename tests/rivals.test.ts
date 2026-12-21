@@ -114,13 +114,31 @@ describe('drinks at the guild', () => {
     hall.relationship = 100;
     expect(buyGuildDrink(s, hall.id)).toBeNull();
     expect(hall.relationship).toBe(100);
-    // Not enough gold; someone not at the guild.
+    // Not enough gold; your own character; someone not at the guild.
     s.gold = 3;
     expect(buyGuildDrink(s, rival.id)).toMatch(/Not enough gold/);
-    expect(buyGuildDrink(s, s.mainId)).toMatch(/no longer at the guild/);
+    expect(buyGuildDrink(s, s.mainId)).toMatch(/no relationship/);
+    expect(buyGuildDrink(s, 'nobody')).toMatch(/no longer at the guild/);
     // Saves keep who had a drink today.
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
     expect(r.state.guild.pool[0].character.drinkDay).toBe(s.day);
+  });
+
+  it('your own contract members and slaves can have a drink too, unless they\'re out on the road', async () => {
+    const { buyGuildDrink, guildDrinkBlock } = await import('../src/game/city');
+    const { joinParty, memberContract, openingTerms } = await import('../src/game/contracts');
+    const s = start();
+    s.gold = 100;
+    const c = joinParty(s, s.guild.pool[0], memberContract(openingTerms(2, 1), s.day, 1));
+    c.traits = [];
+    c.relationship = 30;
+    s.travel = { members: [c.id] } as unknown as GameState['travel'];
+    expect(guildDrinkBlock(s, c.id)).toMatch(/out on the road/);
+    delete s.travel;
+    expect(buyGuildDrink(s, c.id)).toBeNull();
+    expect(c.relationship).toBe(30 + GUILD.guildDrink.relationship);
+    expect(s.gold).toBe(100 - GUILD.guildDrink.price);
+    expect(buyGuildDrink(s, c.id)).toMatch(/already/);
   });
 });

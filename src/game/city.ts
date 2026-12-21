@@ -2,7 +2,7 @@
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
 import { BATTLE_HOURS, DAWN, regionNode } from '../data/region';
-import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type InnTier, type Ring } from '../data/guild';
+import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type FoodTier, type InnTier, type Ring } from '../data/guild';
 import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
 import { ENEMY_GROUPS, LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
@@ -265,20 +265,32 @@ export function guildAdventurer(state: GameState, id: string): Character | null 
     ?? state.guild.rivals.flatMap((p) => p.members).find((m) => m.character.id === id)?.character ?? null;
 }
 
-/** Why the party can't buy this adventurer a drink now (null if it can): once a day each, and guildDrink.price gold. */
+/** Someone the party can buy a drink: an adventurer at the guild, or a contract member or slave of its own. */
+const drinkTarget = (state: GameState, id: string): Character | null =>
+  guildAdventurer(state, id) ?? state.party.find((c) => c.id === id && isBonded(c)) ?? null;
+
+/**
+ * Why the party can't buy this adventurer a drink now (null if it can): someone at the guild or a contract member or
+ * slave of its own who isn't out on the road; once a day each, and guildDrink.price gold.
+ */
 export function guildDrinkBlock(state: GameState, id: string): string | null {
-  const c = guildAdventurer(state, id);
+  if (id === state.mainId) return 'Your own character has no relationship with the party to raise.';
+  const c = drinkTarget(state, id);
   if (!c) return 'They are no longer at the guild.';
+  if (state.travel?.members.includes(c.id)) return `${c.name} is out on the road.`;
   if (c.drinkDay === state.day) return `You already bought ${c.name} a drink today.`;
   if (state.gold < GUILD.guildDrink.price) return `Not enough gold (${GUILD.guildDrink.price} needed).`;
   return null;
 }
 
-/** Buy an adventurer at the guild a drink: guildDrink.price gold for guildDrink.relationship relationship (once a day). Returns an error or null. */
+/**
+ * Buy an adventurer at the guild, or a contract member or slave of the party's, a drink: guildDrink.price gold for
+ * guildDrink.relationship relationship (once a day). Returns an error or null.
+ */
 export function buyGuildDrink(state: GameState, id: string): string | null {
   const err = guildDrinkBlock(state, id);
   if (err) return err;
-  const c = guildAdventurer(state, id)!;
+  const c = drinkTarget(state, id)!;
   state.gold -= GUILD.guildDrink.price;
   shiftRelationship(c, GUILD.guildDrink.relationship);
   c.drinkDay = state.day;
@@ -414,6 +426,13 @@ export interface FoeTally {
   killed: Character[];
   total: number;
 }
+
+/**
+ * Relationship a failed quest costs each contract member and slave who went: contract.relationshipFailedQuest, plus up
+ * to relationshipFailedQuestShortfall more by the shortfall (rounded): 1 to 3.
+ */
+export const failedQuestRelationship = (shortfall: number) =>
+  GUILD.contract.relationshipFailedQuest + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.contract.relationshipFailedQuestShortfall);
 
 /**
  * Morale each member who went loses for a quest (before injuries): moralePerTurn per round of the battle, and
@@ -612,8 +631,8 @@ export function resolveQuest(
   } else {
     state.progress.defeats += 1;
     if (outcome === 'defeat') lines.push('The party limps home to recover.');
-    const rel = Math.round(2 * shortfall);
-    if (rel > 0) for (const c of members) changeRelationship(c, -rel);
+    const rel = failedQuestRelationship(shortfall);
+    for (const c of members) changeRelationship(c, -rel);
   }
   // XP: a day of training's worth, and the quest's pool times the share earned.
   lines.push(...questXpLines(state, q, members, share));
@@ -788,8 +807,9 @@ export function boarders(state: GameState): Character[] {
   return state.party.filter((c) => c.contract?.type === 'main' || c.contract?.type === 'slave' || isContractMember(c));
 }
 
-/** A night's lodging for one member at `where`: an inn's price, free in a residence, stablesPerPerson in the stables. */
+/** A night's lodging for one member at `where`: an inn's price, free in a residence or outside, stablesPerPerson in the stables. */
 export function lodgingPrice(where: CityLodging): number {
+  if (where === 'outside') return 0;
   if (where === 'stables') return GUILD.lodging.stablesPerPerson;
   return isResidence(where) ? 0 : GUILD.inns[where].pricePerPerson;
 }
@@ -1070,7 +1090,7 @@ export interface NightForecast {
   /** Everything due, and how much gold is missing (0 if the party can pay it all). */
   total: number;
   shortfall: number;
-  /** The party can't pay for food and lodging: gold goes to 0 and housed members lose relationship. */
+  /** The party can't pay for food and lodging: nothing is paid, and everyone housed in the city goes without food and sleeps outside. */
   unfed: boolean;
   /** Contract members who won't be paid, and whether they're likely to quit over it. */
   unpaid: { id: string; name: string; due: number; quits: boolean; renown: number }[];
@@ -1100,7 +1120,8 @@ export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): N
   const supplies = { eaten: Math.min(needed, packOf(state).supplies), hungry: Math.max(0, needed - packOf(state).supplies) };
   let gold = state.gold + income;
   const unfed = upkeep > gold;
-  gold = unfed ? 0 : gold - upkeep;
+  // Can't pay it all: only a settlement's inn is paid (the travellers are already there).
+  gold = Math.max(0, gold - (unfed ? inn : upkeep));
   const sponsor = isPayday(day) ? paydaySponsorGold(state) : 0;
   gold += sponsor;
   let wages = 0;
@@ -1112,7 +1133,7 @@ export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): N
     wages += due;
     if (gold >= due) gold -= due;
     else {
-      const rel = relationshipOf(c) + (unfed && isHoused(c) ? -5 : 0) + GUILD.contract.relationshipUnpaid;
+      const rel = relationshipOf(c) + GUILD.contract.relationshipUnpaid;
       unpaid.push({ id: c.id, name: c.name, due, quits: rel <= 0, renown: Math.min(state.renown, quitRenown(c)) });
     }
   }
@@ -1263,46 +1284,51 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
         feel(c, camp(c, 0) - T.hungryMorale, 'camped, no supplies');
         revealIfMatters(c, ['ascetic', 'highborn'], (x) => camp(x, 0));
       }
+      // Two or more camped together and nobody went without: the contract members and slaves among them grow closer.
+      const close = road.length > 1 && !hungry.length ? road.filter(isBonded) : [];
+      for (const c of close) changeRelationship(c, T.campRelationship);
       const eaten = before - packOf(state).supplies;
-      say(`Supplies: ${eaten} eaten${foraged ? ` (${foraged} more found by foraging)` : ''}, ${packOf(state).supplies} left${hungry.length ? `; ${hungry.map((c) => c.name).join(', ')} went hungry` : ''}.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}`);
+      say(`Supplies: ${eaten} eaten${foraged ? ` (${foraged} more found by foraging)` : ''}, ${packOf(state).supplies} left${hungry.length ? `; ${hungry.map((c) => c.name).join(', ')} went hungry` : ''}.${moods.length ? ` Morale: ${moods.join(', ')}.` : ''}${close.length ? ` Camped together, everyone fed: ${close.map((c) => c.name).join(', ')} +${T.campRelationship} relationship.` : ''}`);
     }
   }
 
-  // Food and lodging.
+  // Food and lodging. When the party can't pay it all, nothing is paid but a settlement's inn (the travellers are
+  // already there): everyone housed in the city goes without food (No Food) and sleeps outside (No Lodging).
   const owing = dailyUpkeep(state, night, away, opts.inn);
-  if (owing > state.gold) {
-    say(`Not enough gold for food and lodging (${owing} needed). Your contract members and slaves are unhappy.`);
-    state.gold = 0;
-    for (const c of state.party) if (isHoused(c)) changeRelationship(c, -5);
+  const unfed = owing > state.gold;
+  if (unfed) {
+    state.gold = Math.max(0, state.gold - (opts.inn ? innCost(state, away) : 0));
+    say(`Not enough gold for food and lodging (${owing} needed): everyone in the city goes without food and sleeps outside.`);
   } else {
     state.gold -= owing;
     // A Glutton's appetite shows in the food bill.
-    for (const c of boarders(state)) revealAll(c, traitsWith(c, 'foodCost'));
-    // Everyone the party feeds in the city compares the day's food with what they expect: Morale up or down.
-    const meals: string[] = [];
-    const travelling = new Set(road.map((c) => c.id));
-    for (const c of state.party) {
-      if (!isHoused(c) || travelling.has(c.id)) continue;
-      const tier = foodOf(state, c);
-      const d = moraleChange(c, foodMorale(c, tier));
-      revealIfMatters(c, ['ascetic', 'highborn'], (x) => foodMorale(x, tier));
-      goodMeal(c);
-      if (d) meals.push(`${c.name} ${d > 0 ? '+' : ''}${d} (expects ${FOOD_EXPECT_TEXT[expectedQuality(c)]})`);
-    }
-    if (meals.length) say(`Food. Morale: ${meals.join(', ')}.`);
-    // Housed members who slept in the city compare it with what they expect.
-    {
-      const moods: string[] = [];
-      for (const c of cityBoarders(state, night, away)) {
-        const where = lodgingOf(state, c);
-        const d = moraleChange(c, lodgingMorale(c, where));
-        revealIfMatters(c, ['ascetic', 'highborn'], (x) => lodgingMorale(x, where));
-        if (d) moods.push(`${c.name} ${d > 0 ? '+' : ''}${d} (${where === 'stables' ? 'slept in the stables' : `at ${lodgingName(where)}`}; expects ${QUALITY_TEXT[expectedQuality(c)]})`);
-      }
-      if (moods.length) say(`The night. Morale: ${moods.join(', ')}.`);
-    }
+    for (const c of boarders(state)) if (foodOf(state, c) !== 'none') revealAll(c, traitsWith(c, 'foodCost'));
   }
-  for (const t of nightTraits(state, night, away)) say(t);
+  // Everyone the party feeds in the city compares the day's food with what they expect: Morale up or down.
+  const meals: string[] = [];
+  const travelling = new Set(road.map((c) => c.id));
+  for (const c of state.party) {
+    if (!isHoused(c) || travelling.has(c.id)) continue;
+    const tier: FoodTier = unfed ? 'none' : foodOf(state, c);
+    const d = moraleChange(c, foodMorale(c, tier));
+    revealIfMatters(c, ['ascetic', 'highborn'], (x) => foodMorale(x, tier));
+    if (tier !== 'none') goodMeal(c);
+    if (d) meals.push(`${c.name} ${d > 0 ? '+' : ''}${d} (${tier === 'none' ? 'no food; ' : ''}expects ${FOOD_EXPECT_TEXT[expectedQuality(c)]})`);
+  }
+  if (meals.length) say(`Food. Morale: ${meals.join(', ')}.`);
+  // Housed members who slept in the city compare it with what they expect.
+  {
+    const moods: string[] = [];
+    for (const c of cityBoarders(state, night, away)) {
+      const where: CityLodging = unfed ? 'outside' : lodgingOf(state, c);
+      const d = moraleChange(c, lodgingMorale(c, where));
+      revealIfMatters(c, ['ascetic', 'highborn'], (x) => lodgingMorale(x, where));
+      const slept = where === 'stables' ? 'slept in the stables' : where === 'outside' ? 'slept outside' : `at ${lodgingName(where)}`;
+      if (d) moods.push(`${c.name} ${d > 0 ? '+' : ''}${d} (${slept}; expects ${QUALITY_TEXT[expectedQuality(c)]})`);
+    }
+    if (moods.length) say(`The night. Morale: ${moods.join(', ')}.`);
+  }
+  for (const t of nightTraits(state, night, away, unfed)) say(t);
 
   // Low Morale sours contract members and slaves a little more every day; at 0 Morale, members leave.
   const sour: string[] = [];
@@ -1312,14 +1338,6 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
     sour.push(c.name);
   }
   if (sour.length) say(`Low morale (below ${GUILD.condition.lowMorale}): ${sour.join(', ')} -${GUILD.condition.lowMoraleRelationshipPerDay} relationship.`);
-  // High Morale warms them a little every day.
-  const warm: string[] = [];
-  for (const c of state.party) {
-    if (!isBonded(c) || moraleOf(c) <= GUILD.condition.highMorale) continue;
-    changeRelationship(c, GUILD.condition.highMoraleRelationshipPerDay);
-    warm.push(c.name);
-  }
-  if (warm.length) say(`High morale (above ${GUILD.condition.highMorale}): ${warm.join(', ')} +${GUILD.condition.highMoraleRelationshipPerDay} relationship.`);
   out.push(...obedienceDrift(state));
   out.push(...moraleDepartures(state), ...relationshipDepartures(state));
 
@@ -1399,15 +1417,15 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
  * city) and a Grumbler below their Morale line souring everyone who lodges with them (the same inn quality, residence
  * or stables; on the road, the whole camp). Counts each member's nights in a row in the city. Returns the messages.
  */
-function nightTraits(state: GameState, night: 'road' | 'city', away?: string[]): string[] {
+function nightTraits(state: GameState, night: 'road' | 'city', away?: string[], unfed = false): string[] {
   const out: string[] = [];
   const road = onTheRoad(state, night, away);
   const city = state.party.filter((c) => !road.includes(c));
-  // Who sleeps together: the road camp, and in the city everyone lodging at the same kind of place.
+  // Who sleeps together: the road camp, and in the city everyone lodging at the same kind of place (all outside, unfed).
   const groups = new Map<string, Character[]>();
   if (road.length) groups.set('road', road);
   for (const c of city) {
-    const where = isHoused(c) ? lodgingOf(state, c) : 'own';
+    const where = isHoused(c) ? (unfed ? 'outside' : lodgingOf(state, c)) : 'own';
     if (!groups.has(where)) groups.set(where, []);
     groups.get(where)!.push(c);
   }

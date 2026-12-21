@@ -2,11 +2,11 @@ import Phaser from 'phaser';
 import { gainFor, incomeFor } from '../game/campaign';
 import { penLine, statText } from '../game/battle';
 import { MAX_PARTY_SIZE, SKILLS, xpToNext } from '../data/content';
-import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodQuality, isResidence, type Activity, type CityLodging, type FoodTier, oddJobsGold, trainingXp } from '../data/guild';
+import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodOfQuality, foodQuality, isResidence, type Activity, type CityLodging, type FoodTier, oddJobsGold, trainingXp } from '../data/guild';
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { benchMember, firePartyMember, fireRenown, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging } from '../game/city';
+import { benchMember, buyGuildDrink, failedQuestRelationship, firePartyMember, fireRenown, guildDrinkBlock, noteReveals, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging } from '../game/city';
 import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
@@ -347,11 +347,7 @@ export class PartyScene extends Phaser.Scene {
     }
     text(this, X + 16, y0 + 24, lines.join('\n'), { fontSize: '13px', lineSpacing: 5, wordWrap: { width: W - 32 } });
     if (isContractMember(c)) {
-      const rel = relationshipOf(c);
-      text(this, X + 16, y0 + 92, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
-      g.fillStyle(COLORS.barTrack).fillRect(X + 170, y0 + 96, 220, 10);
-      g.fillStyle(COLORS.barRelation).fillRect(X + 170, y0 + 96, 2.2 * rel, 10);
-      this.hoverTip(X + 12, y0 + 88, 382, 22, () => this.relationshipTip(c));
+      this.relationshipLine(g, c, X, y0 + 92);
       if (!c.contract.permanent) {
         const block = promoteBlock(state, c.id);
         const need = partyMemberRequirement(c.level, c.contract.greed, state.renown);
@@ -369,11 +365,7 @@ export class PartyScene extends Phaser.Scene {
         });
       }
     } else if (isSlave(c)) {
-      const rel = relationshipOf(c);
-      text(this, X + 16, y0 + 70, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
-      g.fillStyle(COLORS.barTrack).fillRect(X + 170, y0 + 74, 220, 10);
-      g.fillStyle(COLORS.barRelation).fillRect(X + 170, y0 + 74, 2.2 * rel, 10);
-      this.hoverTip(X + 12, y0 + 66, 382, 22, () => this.relationshipTip(c));
+      this.relationshipLine(g, c, X, y0 + 70);
     }
 
     // ---- schedule: what they do on days they aren't on a quest ----
@@ -401,11 +393,11 @@ export class PartyScene extends Phaser.Scene {
     const fed = isHoused(c);
     const food = foodOf(state, c);
     text(this, X + 16, fy, 'Food', { fontSize: '13px', color: fed ? COLORS.gold : COLORS.dim });
-    text(this, X + 16, fy + 16, fed ? `Expects ${GUILD.food[FOOD_TIERS[expectedQuality(known)]].name}` : 'Finds Their Own', {
+    text(this, X + 16, fy + 16, fed ? `Expects ${GUILD.food[foodOfQuality(expectedQuality(known))].name}` : 'Finds Their Own', {
       fontSize: '10px', color: COLORS.dim,
     });
     const foodOption = (t: FoodTier): MenuOption => ({
-      label: `${GUILD.food[t].name} · ${GUILD.food[t].pricePerPerson}g`,
+      label: `${GUILD.food[t].name} · ${GUILD.food[t].pricePerPerson ? `${GUILD.food[t].pricePerPerson}g` : 'Free'}`,
       ...effectOf(known, foodQuality(t), foodMorale(known, t), 'day'),
       selected: t === food,
       pick: () => {
@@ -437,7 +429,7 @@ export class PartyScene extends Phaser.Scene {
         },
       };
     };
-    const lodgings: CityLodging[] = ['stables', ...INN_TIERS, ...RINGS.filter((r) => state.residences.includes(r))];
+    const lodgings: CityLodging[] = ['outside', 'stables', ...INN_TIERS, ...RINGS.filter((r) => state.residences.includes(r))];
     this.dropdown(X + 110, ly - 2, DROP_W, fed ? lodgingOption(where) : null, () => lodgings.map(lodgingOption));
 
     // ---- actions ----
@@ -561,7 +553,7 @@ export class PartyScene extends Phaser.Scene {
       `Morale ${moraleOf(c)}/100`,
       `Below 100: all battle stats -1% per ${GUILD.combat.moraleStep} missing${moralePenalty(c) ? ` (now -${Math.round(moralePenalty(c) * 100)}%)` : ''}.`,
     ];
-    if (bonded) lines.push(`Above ${C.highMorale}: +${C.highMoraleRelationshipPerDay} relationship a day. Below ${C.lowMorale}: -${C.lowMoraleRelationshipPerDay} a day.`);
+    if (bonded) lines.push(`Below ${C.lowMorale}: -${C.lowMoraleRelationshipPerDay} relationship a day.`);
     lines.push(c.contract?.type === 'main' ? 'At 0: nothing; you never leave.' : `At 0: they leave the party (renown -${quitRenown(c)}).`);
     lines.push(
       `Rises${traitNote(c, k, 'moraleGain')}:`,
@@ -585,7 +577,7 @@ export class PartyScene extends Phaser.Scene {
       lines.push(
         `• -${GUILD.food.moraleBelowPerStep} a day per level of quality below expected food`,
         `• -${GUILD.lodging.moraleBelowPerStep} a night per level of quality below expected lodging`,
-        `Expects ${GUILD.food[FOOD_TIERS[expectedQuality(c)]].name.toLowerCase()} food and ${QUALITY_TEXT[expectedQuality(c)]}.`,
+        `Expects ${GUILD.food[foodOfQuality(expectedQuality(c))].name.toLowerCase()} food and ${QUALITY_TEXT[expectedQuality(c)]}.`,
       );
     } else {
       lines.push('Finds their own food and lodging, so the party\'s choices don\'t affect it.');
@@ -604,6 +596,36 @@ export class PartyScene extends Phaser.Scene {
     return lines.join('\n');
   }
 
+  /**
+   * A contract member's or slave's relationship at `y`: the value (with its tooltip), a bar, and a button to buy them a
+   * drink (guildDrink: a little relationship for a little gold, once a day).
+   */
+  private relationshipLine(g: Phaser.GameObjects.Graphics, c: Character, X: number, y: number): void {
+    const state = requireState();
+    const rel = relationshipOf(c);
+    text(this, X + 16, y, `Relationship ${Math.round(rel)}/100 ⓘ`, { fontSize: '13px' });
+    g.fillStyle(COLORS.barTrack).fillRect(X + 170, y + 4, 150, 10);
+    g.fillStyle(COLORS.barRelation).fillRect(X + 170, y + 4, 1.5 * rel, 10);
+    this.hoverTip(X + 12, y - 4, 312, 22, () => this.relationshipTip(c));
+    const D = GUILD.guildDrink;
+    const block = guildDrinkBlock(state, c.id);
+    const had = c.drinkDay === state.day;
+    button(this, X + 328, y - 3, 68, 22, had ? 'Had a Drink' : `Drink: ${D.price}g`, () => {
+      const before = relationshipOf(c);
+      const err = buyGuildDrink(state, c.id);
+      if (err) return toast(this, err, COLORS.bad);
+      markDirty();
+      this.render();
+      // What it actually moved (a trait can change it), and any trait that showed itself.
+      const gain = Math.round((relationshipOf(c) - before) * 100) / 100;
+      toast(this, [`You buy ${c.name} a drink. Relationship +${gain}.`, ...noteReveals(state)].join('\n'));
+    }, {
+      fontSize: 11, enabled: !block,
+      onHover: () => this.tip.show(`Buy ${c.name} a Drink\n${D.price} gold for +${D.relationship} relationship with your party, once a day.${block && !had ? `\n${block}` : ''}`),
+      onOut: () => this.tip.hide(),
+    });
+  }
+
   private relationshipTip(c: Character): string {
     const k = c.contract;
     if (k?.type !== 'contract' && k?.type !== 'slave') return '';
@@ -618,15 +640,18 @@ export class PartyScene extends Phaser.Scene {
     } else {
       lines.push(`Drives Obedience: each day it moves ${Math.round(S.obedienceDriftShare * 100)}% of the way toward the relationship.`);
     }
+    const GF = GUILD.gift.relationship;
     lines.push(
       'Rises:',
       `• +${GUILD.contract.relationshipPerQuest} per quest completed together`,
-      `• +${C.highMoraleRelationshipPerDay} a day while Morale is above ${C.highMorale} (now ${moraleOf(c)})`,
+      `• +${GUILD.showmatch.relationship} per showmatch won together`,
+      `• +${GUILD.travel.campRelationship} a night camped together on the road with everyone fed`,
+      `• +${GUILD.guildDrink.relationship} for a drink (${GUILD.guildDrink.price} gold, once a day)`,
+      `• +${GF.common} to +${GF.masterwork} for a gift of gear (Common or better, once a day)`,
       'Falls:',
-      '• -2 per failed quest together',
-      `• -${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}`,
+      `• -${failedQuestRelationship(0)} to -${failedQuestRelationship(1)} per failed quest together (more the further short it fell)`,
+      `• -${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale} (now ${moraleOf(c)})`,
     );
-    if (isHoused(c)) lines.push('• -5 a day the party can\'t pay food and lodging');
     if (k.type === 'contract') lines.push(`• ${GUILD.contract.relationshipUnpaid} per missed payday`);
     return lines.join('\n');
   }
@@ -686,8 +711,9 @@ function effectOf(c: Character, quality: number, morale: number, per: 'day' | 'n
   };
 }
 
-/** "High-End Inn · 24g", "Riverside House · 3/6" (residents), "Stables · 6g". */
+/** "High-End Inn · 24g", "Riverside House · 3/6" (residents), "Stables · 6g", "No Lodging · Free". */
 function lodgingLabel(state: GameState, where: CityLodging): string {
+  if (where === 'outside') return 'No Lodging · Free';
   if (where === 'stables') return GUILD.lodging.stablesPerPerson ? `Stables · ${GUILD.lodging.stablesPerPerson}g` : 'Stables · Free';
   if (isResidence(where)) return `${GUILD.residences[where].name} · ${residents(state, where).length}/${GUILD.residences.capacity}`;
   return `${GUILD.inns[where].name} · ${lodgingPrice(where)}g`;

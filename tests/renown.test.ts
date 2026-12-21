@@ -9,9 +9,9 @@ import { rollQuestType } from '../src/game/board';
 import { gainFor, incomeFor } from '../src/game/campaign';
 import { cloneCharacter, createCharacter, makeRng } from '../src/game/character';
 import { deploymentTiles } from '../src/game/battle';
-import { advanceDay, advanceDays, battleInjuries, newCampaign, resolveQuest } from '../src/game/city';
+import { advanceDay, advanceDays, battleInjuries, newCampaign, resolveQuest, toggleLineup } from '../src/game/city';
 import { healthLoss, healthOf } from '../src/game/condition';
-import { isPartyMember } from '../src/game/contracts';
+import { isPartyMember, joinParty, memberContract, openingTerms } from '../src/game/contracts';
 import { OPPOSITE, depthFrom, fromSide, generateArenaMap, generateMap, passable, reachableTiles } from '../src/game/grid';
 import { createGuild, leaderboard } from '../src/game/guild';
 import { claimBlock, claimCost, claimSpecialQuest, huntersGuildDay, makeSpecialQuest } from '../src/game/huntersGuild';
@@ -438,6 +438,18 @@ describe('showmatches', () => {
     expect(s.renown).toBe(mine - showmatchBet(mine));
     expect(near.renown).toBe(before + showmatchBet(mine));
     expect(s.showmatch).toMatchObject({ won: 1, lost: 1 });
+  });
+
+  it('a win raises the relationship of the contract members and slaves who fought by showmatch.relationship', () => {
+    const { s, near } = setup();
+    near.lastDay = 0;
+    const c = joinParty(s, s.guild.pool[0], memberContract(openingTerms(2, 1), s.day, 1));
+    c.traits = [];
+    c.relationship = 50;
+    toggleLineup(s, c.id);
+    expect(GUILD.showmatch.relationship).toBe(2);
+    resolveShowmatch(s, near.id, true, [], 4);
+    expect(c.relationship).toBe(50 + GUILD.showmatch.relationship);
   });
 
   it('are fought on a walled tournament ground, the same on both halves, with room for both sides', () => {

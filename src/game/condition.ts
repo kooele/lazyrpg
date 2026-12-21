@@ -102,12 +102,13 @@ export function defaultLodging(c: Pick<Character, 'contract'>): CityLodging {
   return c.contract?.type === 'slave' ? GUILD.lodging.slaveDefault : GUILD.lodging.adventurerDefault;
 }
 
-/** What a night quality means, for the UI. */
+/** What a night quality means, for the UI (0 to 3: what a member can expect; outside, -1, is below them all). */
 export const QUALITY_TEXT = ['the stables', 'an inn or the Harbour Street or Riverside House', 'a high-end inn or the Park Lane Townhouse', 'a luxury inn or the Cathedral Square Mansion'];
 
 /** Name of a place to spend the night. */
 export function lodgingName(l: Lodging): string {
   if (l === 'stables') return 'the stables';
+  if (l === 'outside') return 'outside';
   if (l === 'road') return 'on the road';
   return isResidence(l) ? `your ${GUILD.residences[l].name}` : `a ${GUILD.inns[l].name.toLowerCase()}`;
 }

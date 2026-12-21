@@ -20,7 +20,7 @@ import { key } from '../src/game/grid';
 import { SKILLS } from '../src/data/content';
 import { CITY_NODE } from '../src/data/region';
 import { getawayChance } from '../src/game/encounters';
-import { giftItem, giftWorn } from '../src/game/gifts';
+import { giftBlock, giftItem, giftWorn } from '../src/game/gifts';
 import { addItem, equipItem, itemValue } from '../src/game/inventory';
 import { eatSupplies, nightlySupplies, packCapacity } from '../src/game/supplies';
 import { upgradeOf } from '../src/game/wealth';
@@ -563,9 +563,23 @@ describe('gifts', () => {
     // Their target gear is now the gift's type.
     expect(upgradeOf(c, 'weapon')).toMatchObject({ type: 'longbow', quality: 'masterwork' });
     expect(r.next).toMatchObject({ type: 'longbow', quality: 'masterwork' });
-    const again = addItem(s, 'armor', { type: 'mail', quality: 'crude' });
+    const again = addItem(s, 'armor', { type: 'mail', quality: 'common' });
     expect(giftItem(s, c.id, again.id)).toMatch(/already had a gift today/);
     expect(giftItem(s, s.mainId, again.id)).toMatch(/gifts are for the others/);
+  });
+
+  it('gifts are worth +1 Common, +5 Fine, +25 Masterwork; Crude gear can\'t be given', () => {
+    expect(GUILD.gift.relationship).toEqual({ common: 1, fine: 5, masterwork: 25 });
+    const s = start();
+    const c = member(s);
+    const crude = addItem(s, 'armor', { type: 'mail', quality: 'crude' });
+    expect(giftBlock(s, c, 'armor', 'crude')).toMatch(/Crude/);
+    expect(giftItem(s, c.id, crude.id)).toMatch(/Crude/);
+    expect(s.inventory.some((i) => i.id === crude.id)).toBe(true);
+    expect(c.relationship).toBe(20);
+    const best = addItem(s, 'armor', { type: 'mail', quality: 'masterwork' });
+    expect(giftItem(s, c.id, best.id)).not.toBeTypeOf('string');
+    expect(c.relationship).toBe(20 + 25);
   });
 
   it('a stash piece they wear can be given for keeps; a stash piece it replaces goes back', () => {

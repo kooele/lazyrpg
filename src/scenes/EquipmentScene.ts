@@ -190,7 +190,7 @@ export class EquipmentScene extends Phaser.Scene {
     }, { fontSize: 12, enabled: canChange });
     // The party's piece they're wearing can be theirs for keeps.
     if (g.issued && c.contract?.type !== 'main') {
-      const block = giftBlock(requireState(), c, kind);
+      const block = giftBlock(requireState(), c, kind, g.quality);
       button(this, x + 216, y + 128, 92, 26, 'Gift It', () => this.afterGift(c, giftWorn(requireState(), c.id, kind)), {
         fontSize: 12, enabled: !block, onHover: () => this.tip.show(this.giftTip(c, kind, g, block)), onOut: () => this.tip.hide(),
       });
@@ -205,7 +205,7 @@ export class EquipmentScene extends Phaser.Scene {
       `Gift: ${gearName(g, kind)}`,
       `${c.name} keeps it as their own and wears it.`,
       trade ? `They sell their own ${gearName(trade.piece, kind)} for ${trade.gold} gold.` : '',
-      `Relationship +${giftRelationship(g.quality)} (one gift a day).`,
+      g.quality === 'crude' ? '' : `Relationship +${giftRelationship(g.quality)} (one gift a day).`,
       next ? `From now on they save up for a ${gearName(next, kind)} (${next.price} gold).` : 'It can\'t be upgraded further.',
       block ? `\n${block}` : '',
     ].filter(Boolean).join('\n');
@@ -312,7 +312,7 @@ export class EquipmentScene extends Phaser.Scene {
     }, { fontSize: gifts ? 12 : 13, enabled: canChange, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
     // A gift for keeps (not for your own character).
     if (gifts) {
-      const block = giftBlock(requireState(), c, item.kind);
+      const block = giftBlock(requireState(), c, item.kind, item.quality);
       row.add(button(this, 250, 30, 70, 22, 'Gift', () => this.afterGift(c, giftItem(requireState(), c.id, item.id)), {
         fontSize: 12, enabled: !block, onHover: () => this.tip.show(this.giftTip(c, item.kind, item, block)), onOut: () => this.tip.hide(),
       }));

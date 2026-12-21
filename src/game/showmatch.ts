@@ -118,7 +118,7 @@ export function resolveShowmatch(state: GameState, id: string, won: boolean, con
   const wounds = battleInjuries(state, went, conditions, `in a showmatch against ${p.name}`, S().injuryShare);
   lines.push(...wounds.lines);
   const members = went.filter((c) => !wounds.dead.includes(c));
-  if (won) for (const c of members) changeRelationship(c, GUILD.contract.relationshipPerQuest);
+  if (won) for (const c of members) changeRelationship(c, S().relationship);
   // A day of training's XP.
   if (members.length) {
     const xp = members.map((c) => traitXp(c, gainFor(state, trainingXp(c.level))));

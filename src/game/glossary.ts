@@ -6,7 +6,7 @@
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
 import { MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, xpToNext } from '../data/content';
-import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, oddJobsGold, trainingXp } from '../data/guild';
+import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, oddJobsGold, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
 import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_GROUPS, TRAIT_KIND_VALUE } from '../data/traits';
 import { PICKABLE_TRAITS } from './traits';
@@ -49,7 +49,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const T = G.travel;
   const K = G.contract;
   const L = G.lodging;
-  const food = (q: number) => G.food[FOOD_TIERS[q]];
+  const food = (q: number) => G.food[foodOfQuality(q)];
   const drinks = INN_TIERS.map((t) => G.inns[t].drinksMorale);
   const promoRanks = RANKS.filter((r) => r !== 'D' && RANKS.indexOf(r) >= RANKS.indexOf(G.ranks.highestPromotion)).reverse() as Exclude<Rank, 'D'>[];
   const thresholds = promoRanks.map((r) => `${r} ${n(G.ranks.renown[r])}`).join(', ');
@@ -66,7 +66,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   // ---- City -------------------------------------------------------------------------------------
   add('City', 'End Day',
     `Days only pass when you press End Day, or Make Camp out on the road: both work the same way. Everyone the party houses eats and sleeps where you lodge them (those on the road camp for free), and members who didn't quest that day follow their schedule.\n\n`
-    + `Food, lodging and anything else due are paid that night, wherever the party is. End Day shows the bill first and warns you when you can't pay it all, and what will happen.`);
+    + `Food, lodging and anything else due are paid that night, wherever the party is. End Day shows the bill first and warns you when you can't pay it all, and what will happen.\n\n`
+    + `If you can't pay for the day's food and lodging, none of it is paid: everyone you house in the city gets ${G.food.none.name} and No Lodging that night (see Food and Lodging).`);
   add('City', 'Payday',
     `Every 7th day is payday: contract members' base pay and the tax on each slave you own are due (see Contracts and Slave Tax).`);
   add('City', 'Health',
@@ -76,7 +77,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Falls:\n• Up to −${C.maxHealthLoss} after each battle, the lower their HP fell (−${C.maxHealthLoss} if they fell)`);
   add('City', 'Morale',
     `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
-    + `Above ${C.highMorale}, contract members and slaves gain relationship each day; below ${C.lowMorale}, they lose it.\n\n`
+    + `Below ${C.lowMorale}, contract members and slaves lose relationship each day.\n\n`
     + `Rises (×${TRAITS.protagonist.moraleGain} for the Protagonist):\n• +${G.schedule.dayOffMorale} for a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went: offered at the city gate, then Go for Drinks in place of End Day until the day ends)\n• Better food or lodging than they expect (see Food and Lodging)\n\n`
     + `Falls:\n• −${C.moralePerTurn} per round of a quest battle\n• Up to −${C.moraleFailedQuest} for failing a quest (less the closer it came to passing)\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• Worse food or lodging than they expect`);
   add('City', 'Battle Penalties',
@@ -90,17 +91,18 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `A schedule stays until you change it, except Recover: once Health is full they go back to Day Off. Unscheduled members take a Day Off, or Recover if they're badly hurt. Benched members follow their schedule too.`);
   add('City', 'Food',
     `Each member you house eats at a food tier you pick in Manage Party, every day. Out on the road, those travelling eat supplies instead (see Supplies):\n`
-    + FOOD_TIERS.map((t, q) => `• ${G.food[t].name}: ${food(q).pricePerPerson} gold a day (quality ${q})`).join('\n') + '\n\n'
+    + FOOD_TIERS.map((t) => `• ${G.food[t].name}: ${G.food[t].pricePerPerson ? `${G.food[t].pricePerPerson} gold a day` : 'free'} (quality ${foodQuality(t)})`).join('\n') + '\n\n'
     + `Adventurers expect ${food(L.expectedQuality).name.toLowerCase()} food; slaves expect ${food(L.slaveExpectedQuality).name.toLowerCase()} food. Each day, a member gains ${G.food.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${G.food.moraleBelowPerStep} per level below.`);
   add('City', 'Lodging',
     `Each member you house sleeps where you pick in Manage Party:\n`
+    + `• No Lodging: free, they sleep outside (quality −1)\n`
     + `• The stables: ${L.stablesPerPerson} gold a night (quality 0)\n`
     + INN_TIERS.map((t, i) => `• ${G.inns[t].name}: ${G.inns[t].pricePerPerson} gold a night (quality ${i + 1})`).join('\n') + '\n'
     + `• A residence you own: free (see Residences)\n\n`
     + `Until you pick, adventurers lodge at ${lodgingName(L.adventurerDefault)} and slaves at ${lodgingName(L.slaveDefault)}. Adventurers, the main character included, expect quality ${L.expectedQuality}; slaves expect quality ${L.slaveExpectedQuality}.\n\n`
     + `Each night in the city, a member gains ${L.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${L.moraleBelowPerStep} per level below. Nights on the road count too: see Supplies and Settlements.`);
   add('City', 'Stables',
-    `The cheapest lodging: ${L.stablesPerPerson} gold a night per person, quality 0. Slaves are content there; adventurers, the main character included, lose ${L.moraleBelowPerStep} Morale for each night in it.`);
+    `The cheapest roof: ${L.stablesPerPerson} gold a night per person, quality 0. Slaves are content there; adventurers, the main character included, lose ${L.moraleBelowPerStep} Morale for each night in it.`);
   add('City', 'Residences',
     `Bought at the Estate Office: the ${G.residences.outer.name} and the ${G.residences.outer2.name} (${n(G.residences.outer.price)} gold each), the ${G.residences.middle.name} (${n(G.residences.middle.price)}) and the ${G.residences.inner.name} (${n(G.residences.inner.price)}).\n\n`
     + `Nights there are free and count as quality 1 (both Outer City houses), 2 and 3, as good as the matching inn. Each houses at most ${G.residences.capacity} residents. Food still costs.\n\n`
@@ -164,7 +166,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Supplies',
     `Each member travelling eats one supply for every night camped on the road. Buy them before setting out (Buy Supplies at the city gate, or the Market on the regional map) for ${T.supplyPrice} gold each; the departure shows how many the trip needs.\n\n`
     + `They go in the travel pack: each member carrying it (the lineup before setting out, those travelling on the road) adds ${T.packBulkPerMember} bulk, and a supply takes ${T.supplyBulk}. A full pack carries ${Math.floor(T.packBulkPerMember / T.supplyBulk)} nights' supplies for everyone.\n\n`
-    + `A night camped counts as the stables and ${G.food[T.roadFood].name.toLowerCase()} food, with Morale as usual against what each member expects (see Food and Lodging). A member with no supply left goes hungry and loses ${T.hungryMorale} more Morale.`);
+    + `A night camped counts as the stables and ${G.food[T.roadFood].name.toLowerCase()} food, with Morale as usual against what each member expects (see Food and Lodging). A member with no supply left goes hungry and loses ${T.hungryMorale} more Morale.\n\n`
+    + `When two or more camp together and nobody goes hungry, each contract member and slave among them gains ${T.campRelationship} relationship.`);
   add('Quests', 'Settlements',
     `The towns and forts on the regional map have a market and an inn (you don't go in: use the buttons when the party is there).\n\n`
     + `• Market: buy supplies, ${T.supplyPrice} gold each.\n• Inn: end the day there. Each traveller pays for a ${G.inns[T.innTier].name.toLowerCase()} and ${G.food[T.innFood].name.toLowerCase()} food (${G.inns[T.innTier].pricePerPerson + G.food[T.innFood].pricePerPerson} gold), uses no supplies, and gets the Morale of that lodging and food.`);
@@ -188,7 +191,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${pct(o.fullAt)}`).join('\n') + '\n\n'
     + `If the whole party falls, enemies still on the map count as escaped. The full report waits at the city gate when the party gets back.`);
   add('Quests', 'Failure',
-    `A quest fails when it earns less than ${pct(G.questTypes.failBelow)} of its reward. It still pays the share it earned, but costs renown, up to ${C.moraleFailedQuest} Morale and 2 relationship: the further short it fell, the more.`);
+    `A quest fails when it earns less than ${pct(G.questTypes.failBelow)} of its reward. It still pays the share it earned, but costs renown, up to ${C.moraleFailedQuest} Morale and ${K.relationshipFailedQuest} to ${K.relationshipFailedQuest + K.relationshipFailedQuestShortfall} relationship: the further short it fell, the more.`);
   add('Quests', 'Losing Members',
     `Each member who dies on a quest costs ${pct(G.ranks.deathRenown)} of the quest's renown, whether it succeeded or not.\n\n`
     + `A member who quits on you (Morale 0, or a contract member's relationship 0) costs ${G.ranks.quitRenownPerLevel} renown per level. Releasing a contract member yourself doesn't; firing a Party Member does (see Party Members).`);
@@ -242,7 +245,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Challenge a rival party from its details on the Leaderboard (⚔ marks those near enough). Showmatches are for ${SM.minRank}-rank parties and up, yours and theirs. Only parties within ${SM.placesApart} places of yours accept, each at most once every ${SM.cooldownDays} days, and not on a day they or you already went out.\n\n`
     + `Each side bets ${pct(SM.betShare)} of its renown, and the winner takes the loser's bet. There's no gold, loot or prisoners.\n\n`
     + `Your lineup fights their ${SM.fighters} best on a ${SM.mapWidth}×${SM.mapHeight} tournament ground: sand inside the stands, a gate at each end, and the same cover on both halves. Beat them all to win; forfeiting counts as a loss.\n\n`
-    + `Injuries are ${SM.injuryShare === 0.5 ? 'half' : pct(SM.injuryShare)} of a quest's. It takes the day like a quest: those who fought skip their schedule (a day of training XP instead) and can go for drinks.`);
+    + `Injuries are ${SM.injuryShare === 0.5 ? 'half' : pct(SM.injuryShare)} of a quest's. It takes the day like a quest: those who fought skip their schedule (a day of training XP instead) and can go for drinks. A win raises the relationship of your contract members and slaves who fought by ${SM.relationship}.`);
   add('Ranks', 'Adventurer Rank',
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`
     + `It's separate from your party's rank. A quest of a rank has enemies of that rank's levels.`);
@@ -331,12 +334,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Party', 'Relationship',
     `Each adventurer's relationship with your party, out of 100. They keep it wherever they go (the guild hall, a rival party, the slave market), and start from it if you sign or buy them again.\n\n`
     + `Contract members: lowers their demands when you renew, and decides when they'll become a Party Member. At 0 they quit. Slaves: their Obedience follows it.\n\n`
-    + `Rises:\n• +${K.relationshipPerQuest} per quest completed together\n• +${C.highMoraleRelationshipPerDay} a day while Morale is above ${C.highMorale}\n• +${G.guildDrink.relationship} for a drink at the guild (${G.guildDrink.price} gold, once a day each, for anyone in the hall or a rival party)\n\n`
-    + `Falls:\n• Up to −2 per failed quest together (less the closer it came to passing)\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −5 a day the party can't pay food and lodging\n• −${-K.relationshipUnpaid} per missed payday (contract members)\n• Halved when you fire a Party Member`);
+    + `Rises:\n• +${K.relationshipPerQuest} per quest completed together\n• +${SM.relationship} per showmatch won together\n• +${T.campRelationship} a night camped together on the road when nobody goes hungry\n• +${G.guildDrink.relationship} for a drink (${G.guildDrink.price} gold; once a day each, at the guild or in Manage Party)\n• +${G.gift.relationship.common} to +${G.gift.relationship.masterwork} for a gift of gear (see Gifts)\n\n`
+    + `Falls:\n• −${K.relationshipFailedQuest} to −${K.relationshipFailedQuest + K.relationshipFailedQuestShortfall} per failed quest together (the further short, the more)\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −${-K.relationshipUnpaid} per missed payday (contract members)\n• Halved when you fire a Party Member`);
   const GF = G.gift;
   add('Party', 'Gifts',
     `In Manage Party > Equipment, give a member (not your own character) a weapon or armor from the stash, or the stash piece they're wearing, for keeps. It becomes their own: they wear it, sell their old piece of that kind (${pct(GF.sellShare)} of its value goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
-    + `Relationship: +${GF.relationship.crude} for Crude, +${GF.relationship.common} Common, +${GF.relationship.fine} Fine, +${GF.relationship.masterwork} Masterwork (+${GF.otherRelationship} for enemy-made gear). One gift a day each.`);
+    + `Relationship: +${GF.relationship.common} for Common, +${GF.relationship.fine} Fine, +${GF.relationship.masterwork} Masterwork (+${GF.otherRelationship} for enemy-made gear). Crude gear can't be given. One gift a day each.`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
     + `In the guild hall, they live on odd jobs and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`

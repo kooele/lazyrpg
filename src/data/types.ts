@@ -741,8 +741,9 @@ export interface Character {
   wealth?: number;
   /**
    * Adventurers: their relationship with the player's party, 0-100 (missing = 0). It moves while they're a contract
-   * member or a slave (quests together, Morale, upkeep, pay), lowers a contract member's demands on renewal and drives
-   * a slave's Obedience, and they keep it wherever they go: the guild hall, a rival party, the slave market.
+   * member or a slave (quests, showmatches and camping together, low Morale, pay, drinks, gifts), lowers a contract
+   * member's demands on renewal and drives a slave's Obedience, and they keep it wherever they go: the guild hall, a
+   * rival party, the slave market.
    */
   relationship?: number;
   /** The last day the player's party bought them a drink at the guild (guildDrink: once a day). */
@@ -1072,10 +1073,10 @@ export interface GameState {
   questMembers: string[];
   /** What each member does on days they aren't on a quest (by character id; see activityOf for the default). */
   schedule: Record<string, 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace'>;
-  /** Food quality for each member the party feeds (by character id; missing = food.default in guild.json). */
-  food: Record<string, 'poor' | 'common' | 'fine' | 'luxury'>;
-  /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): the stables, an inn tier or an owned residence. */
-  lodging: Record<string, 'stables' | 'standard' | 'highEnd' | 'luxury' | 'outer' | 'outer2' | 'middle' | 'inner'>;
+  /** Food quality for each member the party feeds (by character id; missing = food.default in guild.json): 'none' is No Food. */
+  food: Record<string, 'none' | 'poor' | 'common' | 'fine' | 'luxury'>;
+  /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): outside (No Lodging), the stables, an inn tier or an owned residence. */
+  lodging: Record<string, 'outside' | 'stables' | 'standard' | 'highEnd' | 'luxury' | 'outer' | 'outer2' | 'middle' | 'inner'>;
   /** A church blessing on the next quest: +this % to every battle stat of everyone who goes (0 or missing = none). */
   blessing?: number;
   /** Day each member was last healed at a church (by character id): they can't be healed again for churches.healCooldownDays. */

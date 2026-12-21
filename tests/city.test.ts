@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import guildJson from '../src/data/guild.json';
-import { FOOD_TIERS, GUILD, LODGING_QUALITY, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
+import { FOOD_TIERS, GUILD, LODGING_QUALITY, foodOfQuality, foodQuality, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
 import { TRAITS } from '../src/data/traits';
 import type { Character, GameState, Quest } from '../src/data/types';
 import { createCharacter, deriveStats, freePoints, makeRng } from '../src/game/character';
@@ -8,9 +8,9 @@ import { skillPointsForLevel } from '../src/data/content';
 import { makeEnemy, makeUnit } from '../src/game/battle';
 import {
   acceptQuest, tonight, leaderAwayBlock, recruitBlock, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
-  newCampaign, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight,
+  newCampaign, failedQuestRelationship, lodgingPrice, memberFoodCost, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight,
 } from '../src/game/city';
-import { activityOf, canDoActivity, defaultActivity, lodgingOf, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
+import { activityOf, canDoActivity, defaultActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
 import { attackBlock, hourOf, makeCamp, questSite, setOut, travelToward } from '../src/game/travel';
 import { collectNeeded, itemsName, objectiveOf, payoutShare, resourceOf } from '../src/game/objective';
@@ -56,7 +56,7 @@ const goOnQuest = (s: GameState, outcome: 'victory' | 'defeat', rng = makeRng(3)
 const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
 /** Feed everyone exactly what they expect, so food doesn't move Morale (for tests about something else). */
 const neutralFood = (s: GameState) => {
-  for (const c of s.party) s.food[c.id] = FOOD_TIERS[expectedQuality(c)];
+  for (const c of s.party) s.food[c.id] = foodOfQuality(expectedQuality(c));
 };
 
 describe('guild.json', () => {
@@ -688,10 +688,15 @@ describe('contracts', () => {
     expect(s.log.some((n) => n.text.includes(`Payday: ${Math.round((50 * 6) / 7)} gold`))).toBe(true);
     advanceDays(s, 7, makeRng(1)); // a full week
     expect(s.log.some((n) => /Payday: 50 gold/.test(n.text))).toBe(true);
-    c.relationship = 15;
+    // No gold: they go without food and sleep outside (Morale, not relationship), then miss a payday.
+    c.relationship = -GUILD.contract.relationshipUnpaid;
+    c.morale = 100;
     c.contract.endDay = 100;
     s.gold = 0;
-    advanceDays(s, 7, makeRng(1));
+    advanceDays(s, 6, makeRng(1));
+    expect(c.relationship).toBe(-GUILD.contract.relationshipUnpaid);
+    expect(c.morale).toBeLessThan(100);
+    advanceDay(s, makeRng(1));
     expect(s.party.find((m) => m.id === c.id)).toBeUndefined();
     expect(s.log.some((n) => n.text.includes(`${c.name} quits over unpaid wages`))).toBe(true);
     // Where they end up afterwards (the guild hall, a rival party, a rival's fallen) is up to the guild simulation.
@@ -739,7 +744,7 @@ describe('contracts', () => {
     if (c.contract?.type !== 'contract') throw new Error('not a contract member');
     c.contract.endDay = 100;
     c.relationship = 50;
-    // Morale between lowMorale and highMorale, so relationship doesn't move; Training, so Day Off adds nothing.
+    // Morale above lowMorale, so relationship doesn't move; Training, so Day Off adds nothing.
     c.morale = 60;
     main.morale = 60;
     s.schedule[c.id] = 'training';
@@ -860,7 +865,7 @@ describe('contracts', () => {
     const cap = GUILD.residences.capacity;
     expect(cap).toBe(6);
     expect([GUILD.inns.standard.pricePerPerson, GUILD.inns.highEnd.pricePerPerson, GUILD.inns.luxury.pricePerPerson]).toEqual([8, 16, 32]);
-    expect(FOOD_TIERS.map((t) => GUILD.food[t].pricePerPerson)).toEqual([2, 4, 8, 16]);
+    expect(FOOD_TIERS.map((t) => GUILD.food[t].pricePerPerson)).toEqual([0, 2, 4, 8, 16]);
     expect([GUILD.residences.outer.price, GUILD.residences.middle.price, GUILD.residences.inner.price]).toEqual([4000, 10000, 25000]);
     const main = mainCharacter(s);
     const slaves = Array.from({ length: cap }, (_, i) => {
@@ -1098,9 +1103,8 @@ describe('contracts', () => {
     expect(s.party.includes(c)).toBe(GUILD.condition.maxHealthLoss < 100);
   });
 
-  it('above 75 morale contract members and slaves gain relationship daily', () => {
+  it('high Morale doesn\'t raise relationship', () => {
     const s = start();
-    const C = GUILD.condition;
     const c = contractMember(s);
     if (c.contract?.type !== 'contract') throw new Error('not a contract member');
     Object.assign(c.contract, { endDay: 100 });
@@ -1108,12 +1112,9 @@ describe('contracts', () => {
     neutralFood(s);
     s.gold = 1000;
     s.schedule[c.id] = 'training';
-    c.morale = C.highMorale + 1;
+    c.morale = 100;
     nightsAt(s, 'standard', 1, makeRng(1));
-    expect(c.relationship).toBe(50 + C.highMoraleRelationshipPerDay);
-    c.morale = C.highMorale; // not above
-    nightsAt(s, 'standard', 1, makeRng(1));
-    expect(c.relationship).toBe(50 + C.highMoraleRelationshipPerDay);
+    expect(c.relationship).toBe(50);
   });
 
   it('below 50 morale contract members lose relationship daily; at 0 morale members leave (not the main character)', () => {
@@ -1518,14 +1519,14 @@ describe('contracts', () => {
     const s = start();
     s.gold = 10000;
     const a = s.guild.pool[0];
-    a.character.level = 2; // slaves expect to sleep outside, so nights there don't move relationship
+    a.character.level = 2; // slaves expect the stables
     s.market.slaves.push({ character: a.character, price: 10, obedience: 50 });
     expect(buySlave(s, a.character.id)).toBeNull();
     const slave = s.party.at(-1)!;
     if (slave.contract?.type !== 'slave') throw new Error('not a slave');
     neutralFood(s);
     const k = slave.contract;
-    // Morale between lowMorale and highMorale, so it doesn't move relationship; Training, so Day Off doesn't raise it.
+    // Morale above lowMorale, so it doesn't move relationship; Training, so Day Off doesn't raise it.
     slave.morale = 60;
     s.schedule[slave.id] = 'training';
     expect(k.obedience).toBe(50);
@@ -1555,7 +1556,7 @@ describe('contracts', () => {
     expect(canDoActivity(mainCharacter(s), 'oddJobs')).toBe(true);
   });
 
-  it('slaves have a relationship that moves like a contract member\'s (quests, high Morale)', () => {
+  it('slaves have a relationship that moves like a contract member\'s (quests; not high Morale)', () => {
     const s = start();
     s.gold = 10000;
     const a = s.guild.pool[0];
@@ -1570,15 +1571,16 @@ describe('contracts', () => {
     const rel = slave.relationship ?? 0;
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(slave.morale).toBe(60 + GUILD.lodging.moraleAbovePerStep); // an inn is better than the stables they expect
-    expect(slave.relationship).toBe(rel); // Morale 62: not high enough to warm them
+    expect(slave.relationship).toBe(rel);
     slave.morale = 100;
     nightsAt(s, 'standard', 1, makeRng(1));
-    expect(slave.relationship).toBe(rel + GUILD.condition.highMoraleRelationshipPerDay);
+    expect(slave.relationship).toBe(rel); // high Morale doesn't warm them
     toggleLineup(s, slave.id);
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 1;
     resolveQuest(s, 'victory', makeRng(1));
-    expect(slave.relationship).toBe(rel + GUILD.condition.highMoraleRelationshipPerDay + GUILD.contract.relationshipPerQuest);
+    expect(GUILD.contract.relationshipPerQuest).toBe(3);
+    expect(slave.relationship).toBe(rel + GUILD.contract.relationshipPerQuest);
   });
 
   it('the main character is the Protagonist: 1.5x injury recovery and 1.5x Morale gains', () => {
@@ -1699,6 +1701,98 @@ describe('contracts', () => {
     advanceDay(s, makeRng(1), 'road', [s.mainId]);
     expect(s.gold).toBe(1000 - food - GUILD.lodging.stablesPerPerson);
     expect(home.morale).toBe(60 - GUILD.lodging.moraleBelowPerStep);
+  });
+
+  it('camping together with everyone fed raises contract members\' and slaves\' relationship; not alone, hungry or at an inn', () => {
+    const s = start();
+    const c = contractMember(s);
+    if (!isContractMember(c)) throw new Error('not a contract member');
+    Object.assign(c.contract, { endDay: 100 });
+    c.traits = [];
+    c.relationship = 50;
+    c.morale = 100; // stays above lowMorale throughout
+    s.gold = 1000;
+    const R = GUILD.travel.campRelationship;
+    expect(R).toBe(1);
+    const both = [s.mainId, c.id];
+    s.pack = { supplies: 10 };
+    const log = advanceDay(s, makeRng(1), 'road', both);
+    expect(c.relationship).toBe(50 + R);
+    expect(log.some((t) => t.includes(`Camped together, everyone fed: ${c.name} +${R} relationship`))).toBe(true);
+    // Someone goes hungry: nobody gains.
+    s.pack = { supplies: 1 };
+    advanceDay(s, makeRng(1), 'road', both);
+    expect(c.relationship).toBe(50 + R);
+    // Camping alone, or a night at a settlement's inn: none either.
+    s.pack = { supplies: 10 };
+    advanceDay(s, makeRng(1), 'road', [c.id]);
+    expect(c.relationship).toBe(50 + R);
+    advanceDay(s, makeRng(1), 'road', both, { inn: true });
+    expect(c.relationship).toBe(50 + R);
+  });
+
+  it('when the party can\'t pay for food and lodging, nothing is paid: everyone in the city goes without food and sleeps outside', () => {
+    const s = start();
+    const c = contractMember(s);
+    if (!isContractMember(c)) throw new Error('not a contract member');
+    Object.assign(c.contract, { endDay: 100 });
+    c.traits = [];
+    c.relationship = 50;
+    c.morale = 80;
+    s.schedule[c.id] = 'training';
+    s.schedule[s.mainId] = 'training';
+    neutralFood(s);
+    s.gold = 1;
+    expect(forecastNight(s).unfed).toBe(true);
+    const morale = foodMorale(c, 'none') + lodgingMorale(c, 'outside');
+    expect(morale).toBe(-2 * GUILD.food.moraleBelowPerStep - 2 * GUILD.lodging.moraleBelowPerStep);
+    const log = endDay(s, makeRng(1));
+    expect(s.gold).toBe(1);
+    expect(c.morale).toBe(80 + morale);
+    expect(c.relationship).toBe(50); // no longer costs relationship directly
+    expect(log.some((t) => t.includes('everyone in the city goes without food and sleeps outside'))).toBe(true);
+    // What they were set to is kept for the next night.
+    expect(lodgingOf(s, c)).toBe(GUILD.lodging.adventurerDefault);
+    expect(s.food[c.id]).toBe(foodOfQuality(expectedQuality(c)));
+  });
+
+  it('No Food and No Lodging: free, a step below poor food and the stables', () => {
+    const s = start();
+    const main = mainCharacter(s);
+    expect([foodQuality('none'), foodQuality('poor'), LODGING_QUALITY.outside, LODGING_QUALITY.stables]).toEqual([-1, 0, -1, 0]);
+    expect(GUILD.food.none.name).toBe('No Food');
+    s.food[s.mainId] = 'none';
+    expect(setLodging(s, s.mainId, 'outside')).toBeNull();
+    expect(memberFoodCost(s, main)).toBe(0);
+    expect(lodgingPrice('outside')).toBe(0);
+    s.schedule[s.mainId] = 'training';
+    main.morale = 60;
+    s.gold = 1000;
+    const bill = dailyUpkeep(s, 'city');
+    endDay(s, makeRng(1));
+    expect(s.gold).toBe(1000 - bill);
+    expect(main.morale).toBe(60 + foodMorale(main, 'none') + lodgingMorale(main, 'outside'));
+    expect(foodMorale(main, 'none')).toBe(foodMorale(main, 'poor') - GUILD.food.moraleBelowPerStep);
+    expect(lodgingMorale(main, 'outside')).toBe(lodgingMorale(main, 'stables') - GUILD.lodging.moraleBelowPerStep);
+    // Saves keep both.
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error(r.error);
+    expect([r.state.food[s.mainId], r.state.lodging[s.mainId]]).toEqual(['none', 'outside']);
+  });
+
+  it('a failed quest costs relationship: 1, plus up to 2 more the further short it fell', () => {
+    expect([failedQuestRelationship(0.01), failedQuestRelationship(0.5), failedQuestRelationship(1)]).toEqual([1, 2, 3]);
+    const s = start();
+    const c = contractMember(s);
+    if (!isContractMember(c)) throw new Error('not a contract member');
+    Object.assign(c.contract, { endDay: 100 });
+    c.traits = [];
+    c.relationship = 50;
+    toggleLineup(s, c.id);
+    acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
+    s.quest!.days = 1;
+    resolveQuest(s, 'defeat', makeRng(1));
+    expect(c.relationship).toBe(50 - failedQuestRelationship(1));
   });
 
   it('a set schedule stays, except Recover goes back to Day Off once Health is full', () => {
@@ -1957,7 +2051,7 @@ describe('contracts', () => {
     s.renown = 100;
     if (c.contract?.type !== 'contract') throw new Error('expected a contract member');
     c.relationship = 0;
-    c.morale = 60; // no overnight relationship gain from high Morale
+    c.morale = 60; // no overnight relationship loss from low Morale
     expect(s.party.some((m) => m.id === c.id)).toBe(true); // nothing happens until the day ends
     advanceDays(s, 1, makeRng(1));
     expect(s.party.some((m) => m.id === c.id)).toBe(false);

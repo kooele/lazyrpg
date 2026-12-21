@@ -9,15 +9,17 @@ import { addItem, itemValue, personalGear, slotOf } from './inventory';
 import { earn, pendingUpgrade, upgradeOf, type Upgrade } from './wealth';
 import { note } from './city';
 
-/** The relationship a gift of this quality is worth, before traits (gift.relationship; enemy-made gear: otherRelationship). */
+/** The relationship a gift of this quality is worth, before traits (gift.relationship; enemy-made gear: otherRelationship; Crude: none, it can't be given). */
 export function giftRelationship(quality: string): number {
+  if (quality === 'crude') return 0;
   const R = GUILD.gift.relationship as Record<string, number>;
   return R[quality] ?? GUILD.gift.otherRelationship;
 }
 
-/** Why the party can't give `c` a gift of a `kind` now (null if it can). */
-export function giftBlock(state: GameState, c: Character, kind: GearKind): string | null {
+/** Why the party can't give `c` a gift of a `kind` (of `quality`, if given) now (null if it can). Crude gear can't be given. */
+export function giftBlock(state: GameState, c: Character, kind: GearKind, quality?: string): string | null {
   if (c.contract?.type === 'main') return 'Your own character keeps what the party has: gifts are for the others.';
+  if (quality === 'crude') return 'Crude gear makes no gift: give Common or better.';
   if (!state.party.includes(c)) return `${c.name} isn't in the party.`;
   if (c.giftDay === state.day) return `${c.name} already had a gift today.`;
   if (pendingUpgrade(state, c)?.kind === kind) return `${c.name} is waiting on a Smithy order for their own ${kind}: give it once it's done.`;
@@ -77,7 +79,7 @@ export function giftItem(state: GameState, memberId: string, itemId: string): Gi
   const item = state.inventory.find((i) => i.id === itemId);
   if (!item) return 'That item is no longer in the stash.';
   if (!isGearItem(item)) return `${item.name} isn't gear.`;
-  const block = giftBlock(state, c, item.kind);
+  const block = giftBlock(state, c, item.kind, item.quality);
   if (block) return block;
   state.inventory = state.inventory.filter((i) => i !== item);
   const g = { type: item.type, quality: item.quality };
@@ -90,7 +92,7 @@ export function giftWorn(state: GameState, memberId: string, kind: GearKind): Gi
   if (!c) return 'No such party member.';
   const worn = c[slotOf(kind)];
   if (!worn?.issued) return `${c.name} isn't wearing a ${kind} of the party's.`;
-  const block = giftBlock(state, c, kind);
+  const block = giftBlock(state, c, kind, worn.quality);
   if (block) return block;
   const g = { type: worn.type, quality: worn.quality };
   c[slotOf(kind)] = null;

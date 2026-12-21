@@ -557,7 +557,7 @@ function validateHealedDay(raw: unknown, party: Character[]): Record<string, num
 }
 
 const RINGS = ['outer', 'outer2', 'middle', 'inner'] as const;
-const CITY_LODGINGS = ['stables', 'standard', 'highEnd', 'luxury', ...RINGS] as const;
+const CITY_LODGINGS = ['outside', 'stables', 'standard', 'highEnd', 'luxury', ...RINGS] as const;
 
 /** Lodging per member (unknown members and places are dropped; residences the party doesn't own fall back to outside later). */
 function validateLodging(raw: unknown, party: Character[]): GameState['lodging'] {

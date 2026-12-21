@@ -43,7 +43,7 @@ export function endDayFlow(scene: Phaser.Scene, opts: EndDayOptions): void {
   if (f.income) lines.push(`Odd jobs and Marketplace sales bring in ${f.income} gold first.`);
   lines.push(short ? `You have ${f.gold} gold of the ${f.total} needed: ${f.shortfall} short.` : `In all: ${f.total} gold of your ${f.gold}.`);
   const effects: string[] = [];
-  if (f.unfed) effects.push(`• No food or lodging: your gold goes to 0 and everyone you house loses 5 relationship.`);
+  if (f.unfed) effects.push(`• No food or lodging is paid: everyone you house in the city goes without food and sleeps outside, and their Morale falls for it.`);
   for (const u of f.unpaid) {
     effects.push(`• ${u.name} goes unpaid (${u.due} gold): relationship ${GUILD.contract.relationshipUnpaid}${u.quits ? `, and they will quit${u.renown >= 1 ? ` (renown -${Math.round(u.renown)})` : ''}` : ''}.`);
   }
