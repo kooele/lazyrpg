@@ -17,7 +17,7 @@ import {
   type BattleCondition,
 } from './condition';
 import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simulateGuildDay, updateRanks } from './guild';
-import { gainItems, itemName, itemValue, returnGear, stacks } from './inventory';
+import { gainItems, itemName, itemValue, itemXp, returnGear, stacks } from './inventory';
 import { battleLoot, bounty, enslavable, rollWanted } from './loot';
 import { smithyDay } from './smithy';
 import { workshopDay } from './workshop';
@@ -82,7 +82,7 @@ export function newCampaign(main: Character, partyName: string, rng: Rng, campai
 
 /**
  * Hidden traits that just showed themselves (takeReveals), written to the log: for the toast after something the
- * player did in a scene (a round of drinks, a donation, crystals used).
+ * player did in a scene (a round of drinks, a donation, essences used).
  */
 export function noteReveals(state: GameState): string[] {
   return takeReveals().map((t) => note(state, t));
@@ -519,15 +519,15 @@ export function battleInjuries(
 /**
  * What a won battle brings home: enemies who surrendered (only humans do) become prisoners, to be registered at the
  * city gate (a Bounty Hunt's `target` keeps their name and is wanted at the highest level), and every foe killed or
- * captured leaves its type's drops (trophies for the city gate, materials and valuables to sell, crystals for XP).
+ * captured leaves its gear and its type's drops (see enemyLoot in loot.ts).
  * Nothing from a lost battle: the battlefield can only be looted once the enemy is driven off.
  */
 function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, surrendered: Character[], killed: Character[], target?: string): string[] {
   const lines: string[] = [];
   if (outcome === 'victory') {
     for (const foe of surrendered) {
-      // Their gear stays on the battlefield: a prisoner comes with nothing. A Bounty Hunt's target keeps their name
-      // and is wanted at the highest level.
+      // Their gear is loot (below): a prisoner comes with nothing. A Bounty Hunt's target keeps their name and is
+      // wanted at the highest level.
       // An enemy's skills are its own (skills.json _enemies): as a prisoner it has none, every skill point to spend.
       const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true, unskilled: true });
       const isTarget = !!target && foe.name === target;
@@ -537,9 +537,9 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
       lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
   }
-  // Loot (only once the enemy is driven off: the battlefield can't be looted before): every foe's drops, killed or
-  // captured, whether or not the quest needed them. Trophies are turned in at the city gate, materials and valuables sell
-  // at the marketplace, crystals are used on a member for XP.
+  // Loot (only once the enemy is driven off: the battlefield can't be looted before): what every foe leaves,
+  // killed or captured, whether or not the quest needed them. Trophies are turned in at the city gate, the rest sells at
+  // the marketplace; essences can be used on a member for XP instead, and gear worn.
   const loot = battleLoot(killed, surrendered, outcome === 'victory' ? 'victory' : 'defeat');
   if (loot.length) {
     gainItems(state, loot);
@@ -547,12 +547,14 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
     const sum = (k: Item['kind']) => loot.filter((i) => i.kind === k).reduce((t, i) => t + itemValue(i), 0);
     const materials = list((k) => k === 'material');
     const trophyList = list((k) => k === 'trophy');
-    const crystals = list((k) => k === 'crystal');
+    const essences = list((k) => k === 'crystal');
+    const gear = list((k) => k === 'weapon' || k === 'armor');
     const valuables = list((k) => k === 'junk');
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
     if (materials) lines.push(`Materials: ${materials} (to sell at the Marketplace: ${sum('material')} gold).`);
-    if (crystals) lines.push(`Crystals: ${crystals} (to use on members in Equipment: ${sum('crystal')} XP in all).`);
+    if (essences) lines.push(`Essences: ${essences} (to use on members in Equipment for ${loot.reduce((t, i) => t + itemXp(i), 0)} XP in all, or sell for ${sum('crystal')} gold).`);
     if (valuables) lines.push(`Valuables: ${valuables} (to sell at the Marketplace: ${sum('junk')} gold).`);
+    if (gear) lines.push(`Gear: ${gear} (to wear, or sell for ${sum('weapon') + sum('armor')} gold).`);
   }
   return lines;
 }

@@ -10,7 +10,7 @@ import { cargoCapacity, cargoOver, cargoUsed, carriedLoot, currentLoad, itemKg, 
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveQuest } from '../src/game/city';
 import { giftWorn } from '../src/game/gifts';
-import { equipItem, isAway, itemName, itemsFor, itemValue, makeItem, makeLoot, returnGear, unequip, useCrystals } from '../src/game/inventory';
+import { equipItem, isAway, itemName, itemsFor, itemValue, makeItem, makeLoot, returnGear, unequip, useEssences } from '../src/game/inventory';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 import { buySupplies } from '../src/game/supplies';
@@ -42,10 +42,10 @@ describe('cargo', () => {
     s.prisoners = [prisoner(1, 30)];
     expect(cargoUsed(s)).toBe(6.1);
     // What's in the stash at home takes none, nor does the gear being worn.
-    s.inventory.push(makeLoot('crystal', 'Bone Crystal', 9, 'skeleton'), SPEAR());
+    s.inventory.push(makeLoot('crystal', 'Lesser Soul Gem', 9, 'wraith'), SPEAR());
     expect(cargoUsed(s)).toBe(6.1);
-    s.pack.loot!.push(makeLoot('crystal', 'Bone Crystal', 9, 'skeleton'), SPEAR());
-    expect(cargoUsed(s)).toBe(8.3);
+    s.pack.loot!.push(makeLoot('crystal', 'Lesser Soul Gem', 9, 'wraith'), SPEAR());
+    expect(cargoUsed(s)).toBe(8.2);
     s.pack.loot!.splice(2);
     // Loot leaves less room for supplies (whole ones only), and more members carry more.
     s.travel!.at = CITY_NODE;
@@ -63,14 +63,16 @@ describe('cargo', () => {
     s.pack = { supplies: 4 };
     const orcs = [1, 2, 3, 4].map((i) => makeEnemy('orc', 6, makeRng(i)));
     const bandits = [5, 6].map((i) => makeEnemy('bandit', 3, makeRng(i)));
+    bandits.forEach((b, i) => Object.assign(b, { weapon: { type: 'spear', quality: i ? 'shoddy' : 'crude' }, armor: null }));
     const lines = resolveQuest(s, 'victory', makeRng(1), [{ id: s.mainId, lowestHp: 1, fell: false }], bandits, { killed: orcs, total: 6 }, 4);
-    // Four orcs' tusks and arm rings, and two bandits' lockpicks.
+    // Four orcs' tusks and arm rings, and one bandit's spear (the other's isn't worth taking).
     expect(carriedLoot(s).filter((i) => i.kind === 'trophy')).toHaveLength(4);
-    expect(carriedLoot(s).filter((i) => i.kind === 'junk')).toHaveLength(6);
+    expect(carriedLoot(s).filter((i) => i.kind === 'junk')).toHaveLength(4);
+    expect(carriedLoot(s).filter((i) => i.kind === 'weapon').map(itemName)).toEqual(['Crude Spear']);
     expect(s.inventory.some((i) => i.kind === 'trophy' || i.kind === 'junk')).toBe(false);
-    expect(cargoUsed(s)).toBe(10.8); // 4 supplies, 4 x (0.2 + 0.4), 2 x 0.2, 2 prisoners
-    expect(cargoOver(s)).toBe(0.8);
-    expect(lines.join(' ')).toMatch(/more than the party can carry \(10\.8\/10 kg\)/);
+    expect(cargoUsed(s)).toBe(12.4); // 4 supplies, 4 x (0.2 + 0.4), a spear, 2 prisoners
+    expect(cargoOver(s)).toBe(2.4);
+    expect(lines.join(' ')).toMatch(/more than the party can carry \(12\.4\/10 kg\)/);
     // It can't travel or wait until something is left behind.
     const hour = s.hour;
     expect(travelBlock(s)).toMatch(/more with it than it can carry/);
@@ -82,7 +84,7 @@ describe('cargo', () => {
     expect(keepLoad(s, { supplies: 2, loot: carriedLoot(s).filter((i) => i.kind === 'trophy'), prisoners: [kept.id] })).toBeNull();
     expect(cargoUsed(s)).toBe(4.8);
     expect(s.prisoners.map((p) => p.character.id)).toEqual([kept.id]);
-    expect(s.questReport!.lines.at(-1)).toBe(`Left behind on the road: 2 supplies, Iron Arm Ring ×4, Lockpicks ×2, ${freed.name} (set free).`);
+    expect(s.questReport!.lines.at(-1)).toBe(`Left behind on the road: 2 supplies, Iron Arm Ring ×4, Crude Spear, ${freed.name} (set free).`);
     // Home: the trophies reach the stash (to turn in at the gate), and the supplies stay packed.
     s.hour = 6;
     expect(travelBlock(s)).toBeNull();
@@ -183,29 +185,29 @@ describe('cargo', () => {
     home.traits = [];
     s.party.push(home);
     const plate = makeItem('armor', { type: 'plate', quality: 'common' });
-    const bone = makeLoot('crystal', 'Bone Crystal', 30, 'skeleton');
+    const gem = makeLoot('crystal', 'Lesser Soul Gem', 30, 'wraith');
     const spear = SPEAR();
-    const grave = makeLoot('crystal', 'Grave Crystal', 20, 'zombie');
-    s.pack = { supplies: 3, loot: [spear, bone] };
-    s.inventory = [plate, grave];
+    const ember = makeLoot('crystal', 'Hellfire Ember', 20, 'imp');
+    s.pack = { supplies: 3, loot: [spear, gem] };
+    s.inventory = [plate, ember];
     expect([isAway(s, main), isAway(s, home)]).toEqual([true, false]);
-    expect(itemsFor(s, main)).toEqual([spear, bone]);
-    expect(itemsFor(s, home)).toEqual([plate, grave]);
+    expect(itemsFor(s, main)).toEqual([spear, gem]);
+    expect(itemsFor(s, home)).toEqual([plate, ember]);
     // Neither side reaches the other's things.
     expect(equipItem(s, main.id, plate.id)).toMatch(/no longer carries/);
     expect(equipItem(s, home.id, spear.id)).toMatch(/no longer in the stash/);
-    expect(useCrystals(s, main.id, [grave.id])).toMatch(/No crystal/);
-    expect(useCrystals(s, home.id, [bone.id])).toMatch(/No crystal/);
+    expect(useEssences(s, main.id, [ember.id])).toMatch(/No essence/);
+    expect(useEssences(s, home.id, [gem.id])).toMatch(/No essence/);
     // A swap on the road leaves the old piece in the cargo; taking one off adds to it.
     expect(equipItem(s, main.id, spear.id)).toBeNull();
-    expect(carriedLoot(s).map(itemName)).toEqual(['Bone Crystal', 'Crude Sword and Shield']);
-    expect(cargoUsed(s)).toBe(7.7);
+    expect(carriedLoot(s).map(itemName)).toEqual(['Lesser Soul Gem', 'Crude Sword and Shield']);
+    expect(cargoUsed(s)).toBe(7.6);
     expect(unequip(s, main.id, 'armor')).toBeNull();
-    expect(cargoUsed(s)).toBe(12.7);
-    expect(useCrystals(s, main.id, [bone.id])).toMatchObject({ xp: 30 });
+    expect(cargoUsed(s)).toBe(12.6);
+    expect(useEssences(s, main.id, [gem.id])).toMatchObject({ xp: 60 });
     expect(carriedLoot(s).map(itemName)).toEqual(['Crude Sword and Shield', 'Crude Leather']);
     expect(packOf(s).supplies).toBe(3);
-    expect(s.inventory).toEqual([plate, grave]);
+    expect(s.inventory).toEqual([plate, ember]);
     // Gifts wait until they're back.
     const lent = randomAdventurer(3, makeRng(6));
     lent.contract = { type: 'slave', price: 100, origin: 'market', obedience: 50 };
@@ -227,12 +229,12 @@ describe('cargo', () => {
 
   it('is kept in the save, over the limit or not', () => {
     const s = onRoad();
-    s.pack = { supplies: 6, loot: [trophy(5), makeLoot('crystal', 'Bone Crystal', 6, 'skeleton'), SPEAR(), SPEAR()] };
-    expect(cargoOver(s)).toBe(0.3);
+    s.pack = { supplies: 6, loot: [trophy(5), makeLoot('crystal', 'Lesser Soul Gem', 6, 'wraith'), SPEAR(), SPEAR()] };
+    expect(cargoOver(s)).toBe(0.2);
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
     expect(r.state.pack).toEqual(s.pack);
-    expect(cargoOver(r.state)).toBe(0.3);
+    expect(cargoOver(r.state)).toBe(0.2);
     expect(GUILD.travel.cargo).toEqual({ perMember: 10, supply: 1, prisoner: 2, other: 1 });
   });
 });

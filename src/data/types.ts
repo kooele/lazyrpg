@@ -106,9 +106,10 @@ export interface Gear {
 export const GEAR_KINDS = ['weapon', 'armor'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 /**
- * Kinds of loot: materials (parts of a creature, gathered resources: sold at the marketplace), trophies (turned in at the
- * city gate), crystals (used on a member for XP) and valuables (belongings and treasure: sold at the marketplace; their id
- * is still `junk`, what they were called, for older saves: see CLAUDE.md).
+ * Kinds of loot: materials (useful parts of a creature, gathered resources: sold at the marketplace), trophies (proof of a
+ * kill, turned in at the city gate), essences (hold a soul or magical power: used on a member for XP, or sold) and
+ * valuables (belongings and treasure: sold). Essences and valuables still have the ids `crystal` and `junk`, what they
+ * were called, for older saves: see CLAUDE.md.
  */
 export const LOOT_KINDS = ['material', 'trophy', 'crystal', 'junk'] as const;
 /** Kinds of item in the party's stash: equipment and loot. */
@@ -122,7 +123,7 @@ export interface DropDef {
   count: number;
   /** The weight of one, in kg (see isKg). */
   kg: number;
-  /** The gold one is worth (a crystal: the XP it gives). */
+  /** The gold one is worth. */
   value: number;
 }
 
@@ -139,14 +140,14 @@ export interface GearItem {
 
 /**
  * Loot that isn't equipment: a material (a pelt, spider silk, a Collect Resources quest's extra herbs...) to sell, a
- * trophy (an ear, a tusk...) to turn in at the city gate, a crystal to use on a member for XP, or a valuable (a ring, a
- * stolen purse, a chest's goblet...) to sell. Name and value are fixed when it drops.
+ * trophy (an ear, a tusk...) to turn in at the city gate, an essence (a mana core, a soul gem...) to use on a member for XP
+ * or sell, or a valuable (a ring, a stolen purse, a chest's goblet...) to sell. Name and value are fixed when it drops.
  */
 export interface LootItem {
   id: string;
   kind: (typeof LOOT_KINDS)[number];
   name: string;
-  /** Gold it's worth (a crystal: the XP it gives). */
+  /** Gold it's worth. */
   value: number;
   /** Where it came from: the enemy type, `resource:<id>` or `treasure` (a chest). */
   source: string;
@@ -701,15 +702,18 @@ export interface EnemyDef {
   skills: string[];
   /** Humanoid types: the gear they can turn up with (one is picked per enemy). Empty = fights with its body. */
   loadouts: EnemyLoadout[];
-  /** Quality of their gear (for show and what they drop; enemies' stats are their type's alone). */
+  /**
+   * Quality of their gear: for show, and for what they leave (enemies' stats are their type's alone). A human's is rolled
+   * by level instead (enemies.json loot.humanGear).
+   */
   gearQuality: QualityId;
   /** 'basic' = only the weapon's basic attack; 'all' = every weapon skill. */
   weaponSkillUse: 'basic' | 'all';
   /** Unit tags ("evil"): see enemies.json "unitTags". Skills can do more against some (Smite vs Evil). */
   tags: string[];
   /**
-   * What each one leaves behind: the parts and belongings of it that are worth something (humans' gear is never
-   * looted: they pay as prisoners).
+   * What each one leaves behind besides its gear: whatever of it is worth something (none for some of those who carry
+   * weapons; see game/loot.ts).
    */
   drops: DropDef[];
   /** Its abilities as designed: built ones name a skill; the rest are skills to make or mechanics the engine needs. */

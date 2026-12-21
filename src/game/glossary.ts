@@ -52,6 +52,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const food = (q: number) => G.food[foodOfQuality(q)];
   /** "Goblin Ear 0.1 kg, Bear Pelt 10 kg". */
   const heft = (list: { name: string; kg: number }[]) => list.map((d) => `${d.name} ${d.kg} kg`).join(', ');
+  const ESSENCES = [ENEMIES.wraith, ENEMIES.young_dragon].map((e) => e.drops.find((d) => d.kind === 'crystal')!);
   const drinks = INN_TIERS.map((t) => G.inns[t].drinksMorale);
   const promoRanks = RANKS.filter((r) => r !== 'D' && RANKS.indexOf(r) >= RANKS.indexOf(G.ranks.highestPromotion)).reverse() as Exclude<Rank, 'D'>[];
   const thresholds = promoRanks.map((r) => `${r} ${n(G.ranks.renown[r])}`).join(', ');
@@ -130,12 +131,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `It can then be bettered, a step at a time. Each figure is the carriage's new total:\n${steps('speed')}\n${steps('cargo')}\n\n`
     + `Speed and cargo can be worked on at once. An order not yet started can be cancelled for a full refund. The carriage stays in use meanwhile; work finished while it's away goes on once it's back.`);
   add('City', 'Marketplace',
-    `Sell materials, valuables and spare gear here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
+    `Sell materials, valuables, essences and spare gear here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
   // Campaign difficulty: chosen for a new campaign, seen from the city menu's Campaign.
   const opts = (list: { label: string; effect: string }[]) => list.map((o) => `• ${o.label}: ${o.effect}`).join('\n');
   add('City', 'Game Speed',
     `How long the grind is. Set when a campaign begins (see Campaign in the city menu); it can't be changed later.\n${opts(SPEED_OPTIONS)}\n\n`
-    + 'It cuts the XP members gain from quests, Training and crystals, and the renown the party gains. Renown lost is not cut.');
+    + 'It cuts the XP members gain from quests, Training and essences, and the renown the party gains. Renown lost is not cut.');
   add('City', 'Strategy Layer',
     `How hard it is to stay afloat. Set when a campaign begins; it can't be changed later.\n${opts(STRATEGY_OPTIONS)}\n\n`
     + 'Income is the gold from quest rewards, Odd Jobs, Marketplace sales, bounties and trophies. Selling back a residence or a slave, and refunds, are not cut. The amounts shown in the city already include the cut.');
@@ -159,7 +160,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Back at the city gate, those who went can go for drinks (or later that day: Go for Drinks takes End Day's place until they've had a round or skipped it). The party can set out again as soon as it's back.`);
   add('Quests', 'Party on the Road',
     `While the party is out on the road, Manage Party is two separate screens. It opens on the side you come from, and the square button at its top right switches to the other:\n\n`
-    + `• Party on the Road: the travellers. Equipment swaps their gear with what the party carries (see Cargo), and uses the crystals it carries. It also shows what a night camped or at an inn does to their Morale. Contracts can be renewed there, but nobody can be let go.\n`
+    + `• Party on the Road: the travellers. Equipment swaps their gear with what the party carries (see Cargo), and uses the essences it carries. It also shows what a night camped or at an inn does to their Morale. Contracts can be renewed there, but nobody can be let go.\n`
     + `• Party in the City: those at home, with the stash, their schedules, food and lodging, and their contracts.\n\n`
     + `The lineup, and gifts to the travellers, wait until the party is back.`);
   add('Quests', 'World Map',
@@ -186,7 +187,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `What the party can carry on the road: ${T.cargo.perMember} kg for each member going, plus the carriage's (see Workshop).\n\n`
     + `• A supply: ${T.cargo.supply} kg\n• A prisoner: ${T.cargo.prisoner} kg of food and water (they walk)\n• Loot: its weight, e.g. ${heft([ENEMIES.goblin, ENEMIES.grey_wolf, ENEMIES.brown_bear, ENEMIES.ancient_dragon].map((e) => e.drops[0]))}\n`
     + `• Gear nobody is wearing: its weight, e.g. ${heft([WEAPONS.twin_daggers, WEAPONS.greatsword, ARMORS.leather, ARMORS.plate])}\n\n`
-    + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free. Using crystals or putting gear on first (Manage Party) makes room.\n\n`
+    + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free. Using essences or putting gear on first (Manage Party) makes room.\n\n`
     + `Press Cargo on the regional map to see what the party carries, or to leave something behind. Loot and gear reach the stash once the party is back in the city.`);
   add('Quests', 'Settlements',
     `The towns and forts on the regional map have a market and an inn (you don't go in: use the buttons when the party is there).\n\n`
@@ -225,12 +226,15 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Poorly paid quests earn more renown, generous ones less (see Renown). Promotion quests always pay the usual rate.`);
   add('Rewards', 'Loot',
     `Enemies pay no gold themselves, but leave whatever they had that's worth something. A rat has only its hide; a dragon has scales, horns, blood and a mana core.\n\n`
-    + `• Materials (hides, claws, venom, mana cores...): sell them at the Marketplace.\n`
+    + `• Materials (hides, claws, venom...): sell them at the Marketplace.\n`
     + `• Valuables (rings, purses, plunder...): sell them at the Marketplace.\n`
-    + `• Trophies (from goblins, orcs, giants and other tribes): turn them in at the city gate for gold.\n`
-    + `• Crystals (from the undead, demons, gargoyles and golems): use them on a member in Equipment for XP.\n\n`
-    + `Humans carry little: take them prisoner instead (see Prisoners).\n\n`
+    + `• Essences: see their own entry.\n`
+    + `• Trophies: proof of killing something dangerous with little else worth taking, such as a goblin or a giant. Turn them in at the city gate for gold.\n`
+    + `• Weapons and armor: humans and hobgoblins leave the gear they fought with, to wear or to sell. A human's is about one quality below an adventurer's of the same level. ${Object.values(QUALITIES).filter((q) => q.enemyOnly).map((q) => q.name).join(', ').replace(/, ([^,]*)$/, ' and $1')} gear isn't worth taking.\n\n`
     + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for. Loot takes room on the way home (see Cargo).`);
+  add('Rewards', 'Essences',
+    `Some loot holds a soul or magical power: mana cores, soul gems, a demon's heart, a lich's grimoire... Use one on a member in Equipment for XP, or sell it at the Marketplace.\n\n`
+    + `The more it's worth, the more XP it gives: ${ESSENCES.map((d) => `${n(d.value * LOOT.essenceXp)} XP or ${n(d.value)} gold for a ${d.name}`).join(', ')}.`);
   add('Rewards', 'Prisoners',
     `Human enemies who surrender are taken prisoner if you win, if the party has room for them (see Cargo). The city gate won't let them in until each one is registered:\n\n`
     + `• Turned in for a bounty (see Bounties), or\n• Registered as your slave (wanted level ${W.slaveFrom}+ only, if the party has room) for a fee. The higher their bounty, the lower the fee. They start at 0 Obedience.\n\n`

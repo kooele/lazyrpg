@@ -5,7 +5,7 @@ import { STAT_INFO, isGearItem, type Character, type Gear, type GearItem, type G
 import { penLine, statText } from '../game/battle';
 import { deriveStats } from '../game/character';
 import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, weaponOf } from '../game/gear';
-import { equipItem, equipOwn, itemName, isAway, itemsFor, keepsOwnGear, itemValue, sortItems, stacks, statChanges, unequip, useCrystals } from '../game/inventory';
+import { equipItem, equipOwn, itemName, isAway, itemsFor, keepsOwnGear, itemValue, itemXp, sortItems, stacks, statChanges, unequip, useEssences } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
 import { cargoOver, cargoText, itemKg } from '../game/cargo';
 import { noteReveals } from '../game/city';
@@ -17,7 +17,7 @@ import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure,
 /** Name color by quality: Crude grey, Common plain, Fine green, Masterwork gold. */
 const qualityColor = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
 
-/** The stash's tabs: everything, a gear kind, or loot (materials, trophies, crystals and valuables). */
+/** The stash's tabs: everything, a gear kind, or loot (materials, trophies, essences and valuables). */
 type StashFilter = 'all' | 'weapon' | 'armor' | 'loot';
 const FILTERS: { id: StashFilter; name: string }[] = [
   { id: 'all', name: 'All' },
@@ -30,7 +30,7 @@ const FILTERS: { id: StashFilter; name: string }[] = [
 const LOOT_LOOK: Record<LootItem['kind'], { color: () => string; tag: string; what: string }> = {
   material: { color: () => COLORS.grey, tag: 'Material', what: 'Material: sell it at the marketplace.' },
   trophy: { color: () => COLORS.gold, tag: 'Trophy', what: 'Trophy: turn it in at the city gate for its value.' },
-  crystal: { color: () => COLORS.purple, tag: 'Crystal', what: 'Crystal: use it on a member for XP.' },
+  crystal: { color: () => COLORS.purple, tag: 'Essence', what: 'Essence: use it on a member for XP, or sell it at the marketplace.' },
   junk: { color: () => COLORS.text, tag: 'Valuable', what: 'Valuable: sell it at the marketplace.' },
 };
 
@@ -262,23 +262,23 @@ export class EquipmentScene extends Phaser.Scene {
     }
   }
 
-  /** A stack of loot: name, count and value. It can't be equipped; a crystal can be used on the selected member. */
+  /** A stack of loot: name, count and value. It can't be equipped; an essence can be used on the selected member. */
   private lootRow(item: LootItem, count: number, ids: string[], c: Character): Phaser.GameObjects.Container {
     const row = this.add.container(0, 0);
     const look = LOOT_LOOK[item.kind];
-    const crystal = item.kind === 'crystal';
-    const unit = crystal ? 'XP' : 'Gold';
-    // A crystal's XP is what the campaign's Game Speed gives.
-    const amount = crystal ? gainFor(requireState(), item.value) : item.value;
-    const tip = `${item.name}${count > 1 ? ` ×${count}` : ''}\n${look.what}\n${crystal ? 'XP' : 'Value'}: ${amount} ${unit}${count > 1 ? ` Each (${amount * count} in All)` : ''}\nWeight: ${itemKg(item)} kg${count > 1 ? ' Each' : ''}`;
+    // An essence's XP is what the campaign's Game Speed gives.
+    const xp = gainFor(requireState(), itemXp(item));
+    const each = count > 1 ? ' Each' : '';
+    const all = (n: number) => (count > 1 ? ` (${n * count} in All)` : '');
+    const tip = `${item.name}${count > 1 ? ` ×${count}` : ''}\n${look.what}\n${xp ? `XP: ${xp}${each}${all(xp)}\n` : ''}Value: ${item.value} Gold${each}${all(item.value)}\nWeight: ${itemKg(item)} kg${each}`;
     const bg = this.add.rectangle(0, 0, 330, 44, COLORS.panelLight, 0.35).setOrigin(0).setInteractive();
     bg.on('pointerover', () => this.tip.show(tip)).on('pointerout', () => this.tip.hide());
     row.add(bg);
     row.add(text(this, 10, 5, `${item.name}${count > 1 ? `  ×${count}` : ''}`, { fontSize: '14px', color: look.color() }));
-    row.add(text(this, 10, 25, `${look.tag} · ${amount}${crystal ? ' XP' : 'g'}${count > 1 ? ' each' : ''}${this.weightNote(item, c, count)}`, { fontSize: '11px', color: COLORS.dim }));
-    if (crystal) {
+    row.add(text(this, 10, 25, `${look.tag} · ${xp ? `${xp} XP or ` : ''}${item.value}g${count > 1 ? ' each' : ''}${this.weightNote(item, c, count)}`, { fontSize: '11px', color: COLORS.dim }));
+    if (xp) {
       const use = (n: number) => {
-        const r = useCrystals(requireState(), c.id, ids.slice(0, n));
+        const r = useEssences(requireState(), c.id, ids.slice(0, n));
         if (typeof r === 'string') return toast(this, r, COLORS.bad);
         markDirty();
         this.tip.hide();
@@ -286,8 +286,8 @@ export class EquipmentScene extends Phaser.Scene {
         this.render();
       };
       const hint = () => this.tip.show(`${tip}\n\nOn ${c.name}: Lv ${c.level}, ${c.xp}/${xpToNext(c.level)} XP`);
-      if (count > 1) row.add(button(this, 196, 8, 64, 28, 'Use All', () => use(count), { fontSize: 12, onHover: hint, onOut: () => this.tip.hide() }));
-      row.add(button(this, 264, 8, 56, 28, 'Use', () => use(1), { fontSize: 12, onHover: hint, onOut: () => this.tip.hide() }));
+      if (count > 1) row.add(button(this, 228, 8, 54, 28, 'Use All', () => use(count), { fontSize: 12, onHover: hint, onOut: () => this.tip.hide() }));
+      row.add(button(this, 286, 8, 40, 28, 'Use', () => use(1), { fontSize: 12, onHover: hint, onOut: () => this.tip.hide() }));
     }
     return row;
   }

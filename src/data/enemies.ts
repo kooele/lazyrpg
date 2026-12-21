@@ -21,6 +21,13 @@ export interface PostingRules {
 
 /** What enemies drop (enemies.json "loot"). */
 export interface LootRules {
+  /** XP an essence gives when used on a member, for each gold it's worth. */
+  essenceXp: number;
+  /**
+   * A human enemy's weapon and armor: each rolled at tiersBelow quality tiers below the average of an adventurer of its
+   * level (gear.ts humanGearQuality), of quality `worst` (one the party can't own) when that's below the lowest tier.
+   */
+  humanGear: { tiersBelow: number; worst: QualityId };
   /**
    * A prisoner's bounty at wanted level 1: factor x strength^exponent in gold, rounded up, at least min (strength: one of
    * the type on its own, board.ts typeStrength).
@@ -105,6 +112,16 @@ export function parseEnemies(data: unknown): ParsedEnemies {
   };
   const L = obj(root.loot ?? {}, 'loot');
   const loot: LootRules = {
+    essenceXp: (() => {
+      const x = num(L.essenceXp, 'loot.essenceXp');
+      return x > 0 ? x : fail('loot.essenceXp', 'must be positive');
+    })(),
+    humanGear: (() => {
+      const g = obj(L.humanGear, 'loot.humanGear');
+      const worst = str(g.worst, 'loot.humanGear.worst') as QualityId;
+      if (!QUALITIES[worst]?.enemyOnly) fail('loot.humanGear.worst', `"${worst}" must be a quality only enemies use (equipment.json enemyOnly)`);
+      return { tiersBelow: num(g.tiersBelow, 'loot.humanGear.tiersBelow'), worst };
+    })(),
     bounty: (() => {
       const b = obj(L.bounty, 'loot.bounty');
       return { exponent: num(b.exponent, 'loot.bounty.exponent'), factor: num(b.factor, 'loot.bounty.factor'), min: num(b.min, 'loot.bounty.min') };
@@ -156,6 +173,7 @@ export function parseEnemies(data: unknown): ParsedEnemies {
     });
     const gearQuality = d.gearQuality === undefined ? 'crude' : str(d.gearQuality, `${p}.gearQuality`);
     if (!QUALITIES[gearQuality]) fail(`${p}.gearQuality`, `"${gearQuality}" is not a quality in equipment.json`);
+    if (d.gearQuality !== undefined && d.adventurer !== undefined) fail(`${p}.gearQuality`, 'is for other types: a human\'s gear is rolled (loot.humanGear)');
     const skills = skillList(d.skills, `${p}.skills`);
     if (skills.length === 0 && loadouts.length === 0) fail(`${p}.skills`, 'needs at least one skill (or a loadout)');
     const ai = (ENEMY_AIS as readonly unknown[]).includes(d.ai) ? (d.ai as EnemyAi) : fail(`${p}.ai`, `must be one of: ${ENEMY_AIS.join(', ')}`);
@@ -196,6 +214,8 @@ export function parseEnemies(data: unknown): ParsedEnemies {
         return unitTags[tag] ? tag : fail(`${p}.tags[${i}]`, `"${tag}" is not defined in "unitTags"`);
       }),
       drops: (() => {
+        // Only those with a weapon to leave may have nothing else.
+        if (d.drops === undefined && loadouts.length) return [];
         if (!Array.isArray(d.drops) || !d.drops.length) fail(`${p}.drops`, 'must list at least one item');
         return (d.drops as unknown[]).map((v, i): DropDef => {
           const at = `${p}.drops[${i}]`;

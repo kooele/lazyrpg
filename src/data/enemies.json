@@ -9,7 +9,9 @@
   },
   "encounter": {"maxEnemies": 20},
   "loot": {
-    "_comment": "What enemies leave behind when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off). Each type's drops list the parts and belongings of it that are worth something, set by hand to fit the creature: name, kind, count (1 if left out), kg (one item's weight, in tenths) and value (one item's gold, or a crystal's XP). Weak creatures leave one thing, mighty ones many. kind: material (a part, sold at the marketplace), junk (a valuable it carried, sold there too), trophy (proof of a tribal kill, turned in at the city gate for its gold), crystal (used on a member for XP). An item of the same name is the same everywhere. The harder a creature is to beat, the more its loot is worth in all: about 1.3 to 2.1 times what a quest pays to fight one of it, a human's about 0.6 (their gear is never looted: they're worth a bounty as prisoners). No item is worth less than a supply for its weight (3 gold a kg). tests/loot.test.ts checks both. bounty: a prisoner's at wanted level 1 is factor x strength^exponent, rounded up, at least min (strength: one of the type on its own, board.ts typeStrength): the usual gold of a quest to fight that one enemy, before travel.",
+    "_comment": "What enemies leave behind when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off). Everything is set by hand to fit the creature, not worked out from its strength. Each type's drops list what's worth taking: name, kind, count (1 if left out), kg (one item's weight, in tenths) and value (one item's gold). kind: material (a useful part of it), junk (a valuable it carried), crystal (an essence: something holding a soul or magical power), trophy. Materials, valuables and essences sell at the marketplace; an essence can instead be used on a member for essenceXp x its value in XP. A creature with nothing useful on it that's still a threat leaves a trophy, proof of the kill, turned in at the city gate: it makes up for part of the difference, so such a creature still pays less than one full of useful parts. As a guide, against what a quest pays to fight one of the type: about 2 to 3 times that for a creature with many or prized parts, 1.5 to 2 for others, 0.7 to 1.3 with a trophy (tests/loot.test.ts keeps it between 0.6 and 3). An item of the same name is the same everywhere, and none is worth less than a supply for its weight (3 gold a kg). Those who fight with weapons (loadouts) leave them too, and their armor, unless its quality is one only enemies use (gearQuality goblin, orc, rusted, primitive, cursed: nobody would take it). humanGear: a human's weapon and armor are each rolled at tiersBelow quality tiers below the average of an adventurer of that level (equipment.json adventurerGear), up or down to a whole tier; below Crude it's of quality worst. It doesn't change how they fight. bounty: a prisoner's at wanted level 1 is factor x strength^exponent, rounded up, at least min (strength: one of the type on its own, board.ts typeStrength): the usual gold of a quest to fight that one enemy, before travel.",
+    "essenceXp": 2,
+    "humanGear": { "tiersBelow": 1, "worst": "shoddy" },
     "bounty": { "exponent": 0.8, "factor": 1, "min": 5 },
     "_wanted": "Humans who surrender are taken prisoner, each with a wanted level from 1 to levels: their bounty at the city gate is their type's (see bounty) x wanted^exponent. Each wanted level is less likely than the one below by the same factor, worked out so that the average is meanBounty times the bounty at level 1 (for 5 levels, ^1.5 and 2.5: about 57%, 25%, 11%, 5% and 2%). Only prisoners of wanted level slaveFrom and up may be registered as the party's slave; those the party turns in instead are sold at the slave market.",
     "wanted": {
@@ -30,7 +32,7 @@
       "stats": {"health": 380, "pAtk": 145, "defense": 10, "resist": 5, "movement": 20, "vision": 6},
       "skills": ["gnaw", "filth_fever"],
       "drops": [
-        {"name": "Giant Rat Hide", "kind": "material", "kg": 0.5, "value": 9}
+        {"name": "Giant Rat Hide", "kind": "material", "kg": 0.5, "value": 6}
       ],
       "abilities": [
         {"name": "Gnaw", "does": "basic bite", "skill": "gnaw"},
@@ -44,7 +46,7 @@
       "stats": {"health": 700, "pAtk": 210, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "pack_tactics"],
       "drops": [
-        {"name": "Dog Hide", "kind": "material", "kg": 1.5, "value": 16}
+        {"name": "Dog Hide", "kind": "material", "kg": 1.5, "value": 9}
       ],
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "bite"},
@@ -59,7 +61,7 @@
       "stats": {"health": 940, "pAtk": 275, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
       "skills": ["bite", "hamstring_bite", "pounce", "howl"],
       "drops": [
-        {"name": "Wolf Pelt", "kind": "material", "kg": 2, "value": 20},
+        {"name": "Wolf Pelt", "kind": "material", "kg": 2, "value": 24},
         {"name": "Wolf Fangs", "kind": "material", "kg": 0.1, "value": 4}
       ],
       "abilities": [
@@ -76,7 +78,7 @@
       "stats": {"health": 1850, "pAtk": 455, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "pounce", "howl"],
       "drops": [
-        {"name": "Dire Wolf Pelt", "kind": "material", "kg": 4.5, "value": 34},
+        {"name": "Dire Wolf Pelt", "kind": "material", "kg": 4.5, "value": 46},
         {"name": "Dire Wolf Fangs", "kind": "material", "kg": 0.3, "value": 10}
       ],
       "abilities": [
@@ -94,8 +96,8 @@
       "skills": ["gore", "tusk_charge", "ferocity"],
       "drops": [
         {"name": "Boar Hide", "kind": "material", "kg": 5, "value": 18},
-        {"name": "Boar Tusk", "kind": "material", "count": 2, "kg": 0.2, "value": 9},
-        {"name": "Boar Bristles", "kind": "material", "kg": 0.3, "value": 5}
+        {"name": "Boar Tusk", "kind": "material", "count": 2, "kg": 0.2, "value": 7},
+        {"name": "Boar Bristles", "kind": "material", "kg": 0.3, "value": 4}
       ],
       "abilities": [
         {"name": "Gore", "does": "basic tusk strike", "skill": "gore"},
@@ -110,8 +112,8 @@
       "stats": {"health": 1030, "pAtk": 365, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
       "skills": ["claw", "pounce", "rake", "ambush"],
       "drops": [
-        {"name": "Mountain Lion Pelt", "kind": "material", "kg": 3, "value": 24},
-        {"name": "Mountain Lion Claws", "kind": "material", "kg": 0.2, "value": 5}
+        {"name": "Mountain Lion Pelt", "kind": "material", "kg": 3, "value": 36},
+        {"name": "Mountain Lion Claws", "kind": "material", "kg": 0.2, "value": 6}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
@@ -127,8 +129,8 @@
       "stats": {"health": 2770, "pAtk": 520, "defense": 60, "resist": 30, "movement": 20, "vision": 6, "pPenPct": 20},
       "skills": ["maul", "rend", "roar"],
       "drops": [
-        {"name": "Bear Pelt", "kind": "material", "kg": 10, "value": 42},
-        {"name": "Bear Gall", "kind": "material", "kg": 0.3, "value": 18},
+        {"name": "Bear Pelt", "kind": "material", "kg": 10, "value": 52},
+        {"name": "Bear Gall", "kind": "material", "kg": 0.3, "value": 24},
         {"name": "Bear Claws", "kind": "material", "kg": 0.4, "value": 10}
       ],
       "abilities": [
@@ -144,9 +146,9 @@
       "stats": {"health": 3720, "pAtk": 615, "defense": 70, "resist": 35, "movement": 18, "vision": 6, "pPenPct": 25},
       "skills": ["maul", "rend", "roar"],
       "drops": [
-        {"name": "Cave Bear Pelt", "kind": "material", "kg": 14, "value": 58},
-        {"name": "Cave Bear Gall", "kind": "material", "kg": 0.5, "value": 26},
-        {"name": "Cave Bear Claws", "kind": "material", "kg": 0.6, "value": 18}
+        {"name": "Cave Bear Pelt", "kind": "material", "kg": 14, "value": 72},
+        {"name": "Cave Bear Gall", "kind": "material", "kg": 0.5, "value": 34},
+        {"name": "Cave Bear Claws", "kind": "material", "kg": 0.6, "value": 16}
       ],
       "abilities": [
         {"name": "Maul", "does": "basic swipe", "skill": "maul"},
@@ -177,8 +179,8 @@
       "stats": {"health": 590, "pAtk": 175, "defense": 30, "resist": 20, "movement": 20, "vision": 6},
       "skills": ["poison_bite", "web", "lurk"],
       "drops": [
-        {"name": "Spider Silk", "kind": "material", "kg": 0.3, "value": 11},
-        {"name": "Spider Venom", "kind": "material", "kg": 0.1, "value": 7}
+        {"name": "Spider Silk", "kind": "material", "kg": 0.3, "value": 16},
+        {"name": "Spider Venom", "kind": "material", "kg": 0.1, "value": 8}
       ],
       "abilities": [
         {"name": "Poison Bite", "does": "a bite that Poisons (1 stack, 3 turns)", "skill": "poison_bite"},
@@ -193,9 +195,9 @@
       "stats": {"health": 1200, "pAtk": 190, "defense": 70, "resist": 40, "movement": 18, "vision": 6},
       "skills": ["venom_bite", "web_spray", "spawn_brood"],
       "drops": [
-        {"name": "Broodmother Silk", "kind": "material", "kg": 1.5, "value": 36},
-        {"name": "Broodmother Venom", "kind": "material", "kg": 0.3, "value": 20},
-        {"name": "Spider Egg Sac", "kind": "material", "kg": 5, "value": 18}
+        {"name": "Broodmother Silk", "kind": "material", "kg": 1.5, "value": 62},
+        {"name": "Broodmother Venom", "kind": "material", "kg": 0.3, "value": 26},
+        {"name": "Spider Egg Sac", "kind": "material", "kg": 5, "value": 24}
       ],
       "abilities": [
         {"name": "Venom Bite", "does": "a bite that Poisons (2 stacks)", "skill": "venom_bite"},
@@ -210,7 +212,8 @@
       "stats": {"health": 580, "pAtk": 135, "mAtk": 135, "defense": 0, "resist": 60, "movement": 12, "vision": 4},
       "skills": ["slam", "sticky_spit", "split"],
       "drops": [
-        {"name": "Slime Gel", "kind": "material", "kg": 1, "value": 10}
+        {"name": "Slime Gel", "kind": "material", "kg": 1, "value": 5},
+        {"name": "Slime Core", "kind": "crystal", "kg": 0.2, "value": 5}
       ],
       "abilities": [
         {"name": "Slam", "does": "basic engulfing slam", "skill": "slam"},
@@ -225,8 +228,8 @@
       "stats": {"health": 560, "pAtk": 160, "mAtk": 160, "defense": 20, "resist": 30, "movement": 24, "vision": 7},
       "skills": ["talons", "dive", "luring_song"],
       "drops": [
-        {"name": "Harpy Talon", "kind": "trophy", "kg": 0.1, "value": 10},
-        {"name": "Harpy Feathers", "kind": "material", "kg": 0.2, "value": 6}
+        {"name": "Harpy Feathers", "kind": "material", "kg": 0.2, "value": 9},
+        {"name": "Harpy Talons", "kind": "material", "kg": 0.1, "value": 5}
       ],
       "abilities": [
         {"name": "Talons", "does": "basic claw", "skill": "talons"},
@@ -241,9 +244,9 @@
       "stats": {"health": 3950, "pAtk": 700, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["maul", "crushing_hug", "roar"],
       "drops": [
-        {"name": "Owlbear Pelt", "kind": "material", "kg": 14, "value": 56},
-        {"name": "Owlbear Feathers", "kind": "material", "kg": 1, "value": 22},
-        {"name": "Owlbear Beak", "kind": "material", "kg": 1.2, "value": 26}
+        {"name": "Owlbear Pelt", "kind": "material", "kg": 14, "value": 64},
+        {"name": "Owlbear Feathers", "kind": "material", "kg": 1, "value": 24},
+        {"name": "Owlbear Beak", "kind": "material", "kg": 1.2, "value": 22}
       ],
       "abilities": [
         {"name": "Maul", "does": "basic swipe", "skill": "maul"},
@@ -258,9 +261,9 @@
       "stats": {"health": 3300, "pAtk": 640, "defense": 50, "resist": 35, "movement": 28, "vision": 8, "pPenPct": 15},
       "skills": ["talons", "dive", "wing_buffet", "flight"],
       "drops": [
-        {"name": "Griffon Feathers", "kind": "material", "kg": 2, "value": 38},
-        {"name": "Griffon Hide", "kind": "material", "kg": 8, "value": 28},
-        {"name": "Griffon Talons", "kind": "material", "kg": 0.8, "value": 18}
+        {"name": "Griffon Feathers", "kind": "material", "kg": 2, "value": 64},
+        {"name": "Griffon Hide", "kind": "material", "kg": 8, "value": 34},
+        {"name": "Griffon Talons", "kind": "material", "kg": 0.8, "value": 24}
       ],
       "abilities": [
         {"name": "Talons", "does": "basic claw", "skill": "talons"},
@@ -276,9 +279,9 @@
       "stats": {"health": 2890, "pAtk": 420, "mAtk": 385, "defense": 140, "resist": 60, "movement": 12, "vision": 5, "pPenPct": 15, "mPenPct": 15},
       "skills": ["venom_bite", "petrifying_gaze", "stony_hide"],
       "drops": [
-        {"name": "Basilisk Hide", "kind": "material", "kg": 12, "value": 40},
-        {"name": "Basilisk Eye", "kind": "material", "count": 2, "kg": 0.4, "value": 26},
-        {"name": "Basilisk Venom", "kind": "material", "kg": 0.4, "value": 20}
+        {"name": "Basilisk Hide", "kind": "material", "kg": 12, "value": 50},
+        {"name": "Basilisk Eye", "kind": "crystal", "count": 2, "kg": 0.4, "value": 38},
+        {"name": "Basilisk Venom", "kind": "material", "kg": 0.4, "value": 24}
       ],
       "abilities": [
         {"name": "Venom Bite", "does": "a bite that Poisons (2 stacks)", "skill": "venom_bite"},
@@ -293,11 +296,11 @@
       "stats": {"health": 5920, "pAtk": 915, "defense": 80, "resist": 50, "movement": 20, "vision": 7, "pPenPct": 20},
       "skills": ["claw", "tail_spikes", "tail_sting"],
       "drops": [
-        {"name": "Manticore Pelt", "kind": "material", "kg": 9, "value": 40},
-        {"name": "Manticore Stinger", "kind": "material", "kg": 0.5, "value": 20},
+        {"name": "Manticore Pelt", "kind": "material", "kg": 9, "value": 46},
+        {"name": "Manticore Stinger", "kind": "material", "kg": 0.5, "value": 22},
         {"name": "Manticore Tail Spikes", "kind": "material", "kg": 1.5, "value": 24},
-        {"name": "Manticore Venom", "kind": "material", "kg": 0.4, "value": 28},
-        {"name": "Lesser Mana Core", "kind": "material", "kg": 0.2, "value": 45}
+        {"name": "Manticore Venom", "kind": "material", "kg": 0.4, "value": 30},
+        {"name": "Lesser Mana Core", "kind": "crystal", "kg": 0.2, "value": 50}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
@@ -312,12 +315,12 @@
       "stats": {"health": 7320, "pAtk": 970, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
       "skills": ["wyvern_bite", "dive", "tail_sting", "flight"],
       "drops": [
-        {"name": "Wyvern Hide", "kind": "material", "kg": 15, "value": 70},
-        {"name": "Wyvern Wing Membrane", "kind": "material", "kg": 6, "value": 45},
+        {"name": "Wyvern Hide", "kind": "material", "kg": 15, "value": 85},
+        {"name": "Wyvern Wing Membrane", "kind": "material", "kg": 6, "value": 55},
         {"name": "Wyvern Stinger", "kind": "material", "kg": 1, "value": 30},
-        {"name": "Wyvern Venom", "kind": "material", "kg": 0.5, "value": 40},
-        {"name": "Wyvern Talons", "kind": "material", "kg": 1.5, "value": 22},
-        {"name": "Lesser Mana Core", "kind": "material", "kg": 0.2, "value": 45}
+        {"name": "Wyvern Venom", "kind": "material", "kg": 0.5, "value": 45},
+        {"name": "Wyvern Talons", "kind": "material", "kg": 1.5, "value": 25},
+        {"name": "Lesser Mana Core", "kind": "crystal", "kg": 0.2, "value": 50}
       ],
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "wyvern_bite"},
@@ -333,11 +336,11 @@
       "stats": {"health": 6100, "pAtk": 925, "mAtk": 925, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
       "skills": ["wyvern_bite", "fire_breath_3", "infernal_leap"],
       "drops": [
-        {"name": "Drake Scales", "kind": "material", "count": 2, "kg": 6, "value": 40},
+        {"name": "Drake Scales", "kind": "material", "count": 2, "kg": 6, "value": 50},
         {"name": "Drake Teeth", "kind": "material", "kg": 0.6, "value": 20},
-        {"name": "Drake Blood", "kind": "material", "kg": 2, "value": 36},
-        {"name": "Drake Fire Gland", "kind": "material", "kg": 1, "value": 30},
-        {"name": "Lesser Mana Core", "kind": "material", "kg": 0.2, "value": 45}
+        {"name": "Drake Blood", "kind": "material", "kg": 2, "value": 45},
+        {"name": "Drake Fire Gland", "kind": "material", "kg": 1, "value": 45},
+        {"name": "Lesser Mana Core", "kind": "crystal", "kg": 0.2, "value": 50}
       ],
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "wyvern_bite"},
@@ -352,11 +355,11 @@
       "stats": {"health": 9580, "pAtk": 930, "mAtk": 870, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
       "skills": ["wyvern_bite", "tail_sweep", "fire_breath_4", "frightful_presence_3"],
       "drops": [
-        {"name": "Dragon Scales", "kind": "material", "count": 2, "kg": 8, "value": 70},
-        {"name": "Dragon Horn", "kind": "material", "count": 2, "kg": 2, "value": 25},
-        {"name": "Dragon Teeth", "kind": "material", "kg": 1.5, "value": 45},
-        {"name": "Dragon Blood", "kind": "material", "kg": 3, "value": 70},
-        {"name": "Mana Core", "kind": "material", "kg": 0.4, "value": 120}
+        {"name": "Dragon Scales", "kind": "material", "count": 2, "kg": 8, "value": 95},
+        {"name": "Dragon Horn", "kind": "material", "count": 2, "kg": 2, "value": 32},
+        {"name": "Dragon Teeth", "kind": "material", "kg": 1.5, "value": 55},
+        {"name": "Dragon Blood", "kind": "material", "kg": 3, "value": 95},
+        {"name": "Mana Core", "kind": "crystal", "kg": 0.4, "value": 150}
       ],
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "wyvern_bite"},
@@ -372,11 +375,11 @@
       "stats": {"health": 17490, "pAtk": 1590, "mAtk": 1500, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
       "skills": ["bite_and_claws", "fire_breath_5", "wing_buffet_great", "frightful_presence_4"],
       "drops": [
-        {"name": "Great Dragon Scales", "kind": "material", "count": 3, "kg": 12, "value": 100},
-        {"name": "Great Dragon Horn", "kind": "material", "count": 2, "kg": 6, "value": 60},
-        {"name": "Great Dragon Claws", "kind": "material", "kg": 5, "value": 75},
-        {"name": "Great Dragon Blood", "kind": "material", "kg": 5, "value": 130},
-        {"name": "Greater Mana Core", "kind": "material", "kg": 0.8, "value": 250}
+        {"name": "Great Dragon Scales", "kind": "material", "count": 3, "kg": 12, "value": 140},
+        {"name": "Great Dragon Horn", "kind": "material", "count": 2, "kg": 6, "value": 75},
+        {"name": "Great Dragon Claws", "kind": "material", "kg": 5, "value": 90},
+        {"name": "Great Dragon Blood", "kind": "material", "kg": 5, "value": 170},
+        {"name": "Greater Mana Core", "kind": "crystal", "kg": 0.8, "value": 320}
       ],
       "abilities": [
         {"name": "Bite and Claws", "does": "basic attack: a bite, then a claw at a second adjacent enemy", "skill": "bite_and_claws"},
@@ -392,11 +395,11 @@
       "stats": {"health": 23220, "pAtk": 2050, "mAtk": 1940, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
       "skills": ["bite_and_claws", "fire_breath_6", "tail_sweep_great", "frightful_presence_5"],
       "drops": [
-        {"name": "Ancient Dragon Scales", "kind": "material", "count": 4, "kg": 15, "value": 180},
-        {"name": "Ancient Dragon Horn", "kind": "material", "count": 2, "kg": 12, "value": 130},
-        {"name": "Ancient Dragon Blood", "kind": "material", "kg": 6, "value": 260},
-        {"name": "Ancient Mana Core", "kind": "material", "kg": 1.5, "value": 500},
-        {"name": "Fused Hoard Coins", "kind": "junk", "kg": 10, "value": 170}
+        {"name": "Ancient Dragon Scales", "kind": "material", "count": 4, "kg": 15, "value": 230},
+        {"name": "Ancient Dragon Horn", "kind": "material", "count": 2, "kg": 12, "value": 160},
+        {"name": "Ancient Dragon Blood", "kind": "material", "kg": 6, "value": 330},
+        {"name": "Ancient Mana Core", "kind": "crystal", "kg": 1.5, "value": 650},
+        {"name": "Fused Hoard Coins", "kind": "junk", "kg": 10, "value": 220}
       ],
       "abilities": [
         {"name": "Bite and Claws", "does": "basic attack: a bite, then a claw at a second adjacent enemy", "skill": "bite_and_claws"},
@@ -412,11 +415,11 @@
       "stats": {"health": 6730, "pAtk": 360, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
       "skills": ["many_heads", "venom_spray", "regrow"],
       "drops": [
-        {"name": "Hydra Hide", "kind": "material", "kg": 15, "value": 60},
-        {"name": "Hydra Fangs", "kind": "material", "kg": 1.5, "value": 35},
-        {"name": "Hydra Blood", "kind": "material", "count": 2, "kg": 3, "value": 42},
-        {"name": "Hydra Venom", "kind": "material", "kg": 0.6, "value": 45},
-        {"name": "Lesser Mana Core", "kind": "material", "kg": 0.2, "value": 45}
+        {"name": "Hydra Hide", "kind": "material", "kg": 15, "value": 80},
+        {"name": "Hydra Fangs", "kind": "material", "kg": 1.5, "value": 40},
+        {"name": "Hydra Blood", "kind": "material", "count": 2, "kg": 3, "value": 60},
+        {"name": "Hydra Venom", "kind": "material", "kg": 0.6, "value": 50},
+        {"name": "Lesser Mana Core", "kind": "crystal", "kg": 0.2, "value": 50}
       ],
       "abilities": [
         {"name": "Many Heads", "does": "basic attack bites up to 3 adjacent enemies", "skill": "many_heads"},
@@ -431,9 +434,9 @@
       "stats": {"health": 1960, "pAtk": 390, "defense": 60, "resist": 50, "movement": 22, "vision": 8, "pPenPct": 10},
       "skills": ["claw", "savage_bite", "howl", "unnatural_vigour"],
       "drops": [
-        {"name": "Werewolf Pelt", "kind": "material", "kg": 4, "value": 45},
+        {"name": "Werewolf Pelt", "kind": "material", "kg": 4, "value": 48},
         {"name": "Werewolf Claws", "kind": "material", "kg": 0.2, "value": 14},
-        {"name": "Werewolf Blood", "kind": "material", "kg": 0.5, "value": 14}
+        {"name": "Cursed Blood", "kind": "crystal", "kg": 0.5, "value": 22}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
@@ -450,8 +453,8 @@
       "stats": {"health": 1980, "pAtk": 455, "defense": 35, "resist": 30, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "howl"],
       "drops": [
-        {"name": "Worg Pelt", "kind": "material", "kg": 5, "value": 32},
-        {"name": "Worg Fangs", "kind": "material", "kg": 0.3, "value": 12}
+        {"name": "Worg Pelt", "kind": "material", "kg": 5, "value": 34},
+        {"name": "Worg Fangs", "kind": "material", "kg": 0.3, "value": 10}
       ],
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "bite"},
@@ -472,7 +475,7 @@
       "gearQuality": "goblin",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Kobold Horn", "kind": "trophy", "kg": 0.1, "value": 7}
+        {"name": "Kobold Horn", "kind": "trophy", "kg": 0.1, "value": 4}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "spear or sling", "skill": "basic_attack"},
@@ -494,8 +497,8 @@
       "gearQuality": "goblin",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Goblin Ear", "kind": "trophy", "kg": 0.1, "value": 9},
-        {"name": "Stolen Trinkets", "kind": "junk", "kg": 0.3, "value": 5}
+        {"name": "Goblin Ear", "kind": "trophy", "kg": 0.1, "value": 6},
+        {"name": "Stolen Trinkets", "kind": "junk", "kg": 0.3, "value": 3}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "spear, shortbow or staff", "skill": "basic_attack"},
@@ -515,10 +518,7 @@
         {"name": "Hobgoblin Archer", "weapon": "longbow", "skills": ["volley"]}
       ],
       "weaponSkillUse": "basic",
-      "drops": [
-        {"name": "Hobgoblin Ear", "kind": "trophy", "kg": 0.1, "value": 13},
-        {"name": "Legion Badge", "kind": "junk", "kg": 0.1, "value": 7}
-      ],
+      "gearQuality": "crude",
       "abilities": [
         {"name": "Weapon Attack", "does": "sword, spear or bow", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "it and allies around it are Braced (+30% Defense)", "skill": "shield_wall"},
@@ -535,10 +535,10 @@
         {"name": "Hobgoblin Captain", "weapon": "sword_shield", "skills": []}
       ],
       "weaponSkillUse": "basic",
+      "gearQuality": "crude",
       "drops": [
-        {"name": "Hobgoblin Banner", "kind": "trophy", "kg": 2.5, "value": 42},
-        {"name": "Officer's Sash", "kind": "junk", "kg": 0.2, "value": 9},
-        {"name": "Officer's Purse", "kind": "junk", "kg": 0.5, "value": 16}
+        {"name": "Hobgoblin Banner", "kind": "trophy", "kg": 2.5, "value": 34},
+        {"name": "Officer's Purse", "kind": "junk", "kg": 0.5, "value": 14}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "sword and shield", "skill": "basic_attack"},
@@ -554,8 +554,8 @@
       "stats": {"health": 1070, "pAtk": 260, "defense": 50, "resist": 25, "movement": 16, "vision": 7},
       "skills": ["club", "brutal_grab", "ambush_strike"],
       "drops": [
-        {"name": "Bugbear Ear", "kind": "trophy", "kg": 0.1, "value": 22},
-        {"name": "Dented Morningstar", "kind": "junk", "kg": 2, "value": 12}
+        {"name": "Bugbear Ear", "kind": "trophy", "kg": 0.1, "value": 14},
+        {"name": "Dented Morningstar", "kind": "junk", "kg": 2, "value": 9}
       ],
       "abilities": [
         {"name": "Morningstar", "does": "basic heavy blow", "skill": "club"},
@@ -574,9 +574,10 @@
         {"name": "Gnoll Archer", "weapon": "longbow", "skills": []}
       ],
       "weaponSkillUse": "basic",
+      "gearQuality": "primitive",
       "drops": [
-        {"name": "Gnoll Fang", "kind": "trophy", "kg": 0.1, "value": 12},
-        {"name": "Bone Necklace", "kind": "junk", "kg": 0.3, "value": 7}
+        {"name": "Gnoll Fang", "kind": "trophy", "kg": 0.1, "value": 9},
+        {"name": "Bone Necklace", "kind": "junk", "kg": 0.3, "value": 4}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "flail or bow", "skill": "basic_attack"},
@@ -598,8 +599,8 @@
       "gearQuality": "orc",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Orc Tusk", "kind": "trophy", "kg": 0.2, "value": 19},
-        {"name": "Iron Arm Ring", "kind": "junk", "kg": 0.4, "value": 11}
+        {"name": "Orc Tusk", "kind": "trophy", "kg": 0.2, "value": 13},
+        {"name": "Iron Arm Ring", "kind": "junk", "kg": 0.4, "value": 9}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "axe, greataxe or spear", "skill": "basic_attack"},
@@ -619,9 +620,9 @@
       "gearQuality": "orc",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Warchief's Tusk", "kind": "trophy", "kg": 0.3, "value": 52},
-        {"name": "Skull Belt", "kind": "junk", "kg": 3, "value": 13},
-        {"name": "Gold Arm Ring", "kind": "junk", "kg": 0.4, "value": 20}
+        {"name": "Warchief's Tusk", "kind": "trophy", "kg": 0.3, "value": 34},
+        {"name": "Gold Arm Ring", "kind": "junk", "kg": 0.4, "value": 24},
+        {"name": "Skull Belt", "kind": "junk", "kg": 3, "value": 11}
       ],
       "abilities": [
         {"name": "Greataxe", "does": "basic attack", "skill": "basic_attack"},
@@ -640,9 +641,10 @@
         {"name": "Lizardfolk Hunter", "weapon": "spear", "skills": []}
       ],
       "weaponSkillUse": "basic",
+      "gearQuality": "primitive",
       "drops": [
-        {"name": "Lizardfolk Crest", "kind": "trophy", "kg": 0.4, "value": 12},
-        {"name": "Bone Javelin", "kind": "junk", "kg": 1, "value": 7}
+        {"name": "Lizardfolk Crest", "kind": "trophy", "kg": 0.4, "value": 8},
+        {"name": "Bone Javelin", "kind": "junk", "kg": 1, "value": 5}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "spear", "skill": "basic_attack"},
@@ -658,9 +660,9 @@
       "stats": {"health": 3180, "pAtk": 570, "defense": 50, "resist": 15, "movement": 16, "vision": 5, "pPenPct": 20},
       "skills": ["club", "smash", "hurl_rock"],
       "drops": [
-        {"name": "Ogre Tusk", "kind": "trophy", "kg": 0.5, "value": 45},
-        {"name": "Ogre's Stewpot", "kind": "junk", "kg": 8, "value": 24},
-        {"name": "Ogre's Loot Sack", "kind": "junk", "kg": 1.5, "value": 10}
+        {"name": "Ogre Tusk", "kind": "trophy", "kg": 0.5, "value": 28},
+        {"name": "Ogre's Stewpot", "kind": "junk", "kg": 8, "value": 25},
+        {"name": "Ogre's Loot Sack", "kind": "junk", "kg": 1.5, "value": 9}
       ],
       "abilities": [
         {"name": "Club", "does": "basic blow", "skill": "club"},
@@ -675,9 +677,9 @@
       "stats": {"health": 4210, "pAtk": 690, "mAtk": 305, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["club", "rend", "regenerate"],
       "drops": [
-        {"name": "Troll Tooth", "kind": "trophy", "kg": 0.4, "value": 70},
-        {"name": "Troll Hide", "kind": "material", "kg": 10, "value": 32},
-        {"name": "Troll Blood", "kind": "material", "kg": 1, "value": 36}
+        {"name": "Troll Blood", "kind": "material", "kg": 1, "value": 70},
+        {"name": "Troll Hide", "kind": "material", "kg": 10, "value": 42},
+        {"name": "Troll Heart", "kind": "crystal", "kg": 0.8, "value": 45}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "club"},
@@ -692,9 +694,9 @@
       "stats": {"health": 3920, "pAtk": 740, "defense": 80, "resist": 50, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["greataxe", "ride_down", "cleave"],
       "drops": [
-        {"name": "Minotaur Horn", "kind": "trophy", "count": 2, "kg": 2.5, "value": 36},
-        {"name": "Minotaur Hide", "kind": "material", "kg": 12, "value": 40},
-        {"name": "Brass Nose Ring", "kind": "junk", "kg": 0.3, "value": 22}
+        {"name": "Minotaur Horn", "kind": "material", "count": 2, "kg": 2.5, "value": 38},
+        {"name": "Minotaur Hide", "kind": "material", "kg": 12, "value": 44},
+        {"name": "Brass Nose Ring", "kind": "junk", "kg": 0.3, "value": 18}
       ],
       "abilities": [
         {"name": "Greataxe", "does": "basic attack", "skill": "greataxe"},
@@ -709,10 +711,9 @@
       "stats": {"health": 8040, "pAtk": 905, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 35},
       "skills": ["great_club", "hurl_boulder", "stomp"],
       "drops": [
-        {"name": "Giant's Tooth", "kind": "trophy", "kg": 0.8, "value": 150},
-        {"name": "Giant's Blood", "kind": "material", "kg": 3, "value": 45},
-        {"name": "Giant's Belt", "kind": "junk", "kg": 8, "value": 45},
-        {"name": "Giant's Sack of Plunder", "kind": "junk", "kg": 6, "value": 58}
+        {"name": "Giant's Tooth", "kind": "trophy", "kg": 0.8, "value": 90},
+        {"name": "Giant's Sack of Plunder", "kind": "junk", "kg": 6, "value": 60},
+        {"name": "Giant's Belt", "kind": "junk", "kg": 8, "value": 42}
       ],
       "abilities": [
         {"name": "Great Club", "does": "basic blow, reach 2 tiles", "skill": "great_club"},
@@ -727,7 +728,7 @@
       "stats": {"health": 750, "pAtk": 130, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
       "skills": ["slam", "grab", "undead_fortitude"],
       "drops": [
-        {"name": "Grave Crystal", "kind": "crystal", "kg": 0.2, "value": 9}
+        {"name": "Zombie Hand", "kind": "trophy", "kg": 0.4, "value": 5}
       ],
       "abilities": [
         {"name": "Slam", "does": "basic blow", "skill": "slam"},
@@ -750,7 +751,7 @@
       "gearQuality": "rusted",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Bone Crystal", "kind": "crystal", "kg": 0.2, "value": 8}
+        {"name": "Skeleton Jawbone", "kind": "trophy", "kg": 0.2, "value": 4}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "sword, spear or bow", "skill": "basic_attack"},
@@ -766,8 +767,8 @@
       "stats": {"health": 750, "pAtk": 200, "defense": 30, "resist": 60, "movement": 20, "vision": 6},
       "skills": ["claw", "paralysing_touch", "feast"],
       "drops": [
-        {"name": "Ghoul Crystal", "kind": "crystal", "kg": 0.2, "value": 10},
-        {"name": "Gnawed Ring", "kind": "junk", "kg": 0.1, "value": 6}
+        {"name": "Ghoul Claws", "kind": "material", "kg": 0.2, "value": 8},
+        {"name": "Gnawed Ring", "kind": "junk", "kg": 0.1, "value": 5}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
@@ -783,9 +784,9 @@
       "stats": {"health": 2000, "pAtk": 770, "mAtk": 680, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["grim_harvest", "life_drain", "war_cry"],
       "drops": [
-        {"name": "Barrow Crystal", "kind": "crystal", "kg": 0.3, "value": 43},
-        {"name": "Tarnished Torc", "kind": "junk", "kg": 0.4, "value": 15},
-        {"name": "Barrow Blade", "kind": "junk", "kg": 1.5, "value": 11}
+        {"name": "Lesser Soul Gem", "kind": "crystal", "kg": 0.1, "value": 30},
+        {"name": "Tarnished Torc", "kind": "junk", "kg": 0.4, "value": 28},
+        {"name": "Barrow Blade", "kind": "junk", "kg": 1.5, "value": 18}
       ],
       "abilities": [
         {"name": "Grave Blade", "does": "harder the more the target has bled", "skill": "grim_harvest"},
@@ -801,8 +802,8 @@
       "stats": {"health": 1490, "pAtk": 0, "mAtk": 385, "defense": 20, "resist": 120, "movement": 20, "vision": 6, "mPenPct": 10},
       "skills": ["spectral_touch", "chill_touch", "incorporeal"],
       "drops": [
-        {"name": "Spectral Crystal", "kind": "crystal", "kg": 0.3, "value": 34},
-        {"name": "Ectoplasm", "kind": "material", "kg": 0.5, "value": 20}
+        {"name": "Lesser Soul Gem", "kind": "crystal", "kg": 0.1, "value": 30},
+        {"name": "Ectoplasm", "kind": "material", "kg": 0.5, "value": 18}
       ],
       "abilities": [
         {"name": "Spectral Touch", "does": "basic magic touch", "skill": "spectral_touch"},
@@ -818,9 +819,9 @@
       "stats": {"health": 2210, "pAtk": 0, "mAtk": 680, "defense": 40, "resist": 150, "movement": 20, "vision": 6, "mPenPct": 20},
       "skills": ["chill_touch", "wail", "keening", "incorporeal"],
       "drops": [
-        {"name": "Wailing Crystal", "kind": "crystal", "kg": 0.3, "value": 57},
-        {"name": "Ectoplasm", "kind": "material", "kg": 0.5, "value": 20},
-        {"name": "Banshee's Comb", "kind": "junk", "kg": 0.1, "value": 15}
+        {"name": "Lesser Soul Gem", "kind": "crystal", "kg": 0.1, "value": 30},
+        {"name": "Ectoplasm", "kind": "material", "kg": 0.5, "value": 18},
+        {"name": "Banshee's Comb", "kind": "junk", "kg": 0.1, "value": 24}
       ],
       "abilities": [
         {"name": "Chill Touch", "does": "basic attack: Chills", "skill": "chill_touch"},
@@ -837,9 +838,8 @@
       "stats": {"health": 1290, "pAtk": 350, "defense": 70, "resist": 80, "movement": 20, "vision": 7},
       "skills": ["claw", "drain_bite", "spider_climb"],
       "drops": [
-        {"name": "Blood Crystal", "kind": "crystal", "kg": 0.3, "value": 26},
-        {"name": "Vampire Ash", "kind": "material", "kg": 0.3, "value": 10},
-        {"name": "Bloodstained Livery", "kind": "junk", "kg": 1, "value": 6}
+        {"name": "Vampire Spawn Fang", "kind": "trophy", "kg": 0.1, "value": 10},
+        {"name": "Vampire Ash", "kind": "material", "kg": 0.3, "value": 14}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
@@ -855,11 +855,11 @@
       "stats": {"health": 5420, "pAtk": 765, "mAtk": 725, "defense": 150, "resist": 150, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
       "skills": ["drain_bite", "mist_form", "dominate", "bat_swarm"],
       "drops": [
-        {"name": "Heart Crystal", "kind": "crystal", "kg": 0.4, "value": 142},
-        {"name": "Vampire Fangs", "kind": "material", "kg": 0.1, "value": 28},
-        {"name": "Vampire Ash", "kind": "material", "kg": 0.3, "value": 10},
-        {"name": "Velvet Cloak", "kind": "junk", "kg": 2, "value": 20},
-        {"name": "Family Signet", "kind": "junk", "kg": 0.1, "value": 28}
+        {"name": "Vampire Heart", "kind": "crystal", "kg": 0.4, "value": 110},
+        {"name": "Vampire Fangs", "kind": "material", "kg": 0.1, "value": 34},
+        {"name": "Vampire Ash", "kind": "material", "kg": 0.3, "value": 14},
+        {"name": "Family Signet", "kind": "junk", "kg": 0.1, "value": 55},
+        {"name": "Velvet Cloak", "kind": "junk", "kg": 2, "value": 30}
       ],
       "abilities": [
         {"name": "Drain Bite", "does": "basic attack: 120% P.Atk, heals it for half the damage", "skill": "drain_bite"},
@@ -876,10 +876,10 @@
       "stats": {"health": 6360, "pAtk": 255, "mAtk": 2285, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
       "skills": ["necrotic_bolt", "death_wave", "raise_dead_3", "death_mark"],
       "drops": [
-        {"name": "Phylactery Shard", "kind": "crystal", "kg": 0.5, "value": 392},
-        {"name": "Lich Dust", "kind": "material", "kg": 0.3, "value": 45},
-        {"name": "Lich's Crown", "kind": "junk", "kg": 1, "value": 80},
-        {"name": "Crumbling Grimoire", "kind": "junk", "kg": 2.5, "value": 110}
+        {"name": "Phylactery Shard", "kind": "crystal", "kg": 0.5, "value": 280},
+        {"name": "Crumbling Grimoire", "kind": "crystal", "kg": 2.5, "value": 240},
+        {"name": "Lich's Crown", "kind": "junk", "kg": 1, "value": 200},
+        {"name": "Lich Dust", "kind": "material", "kg": 0.3, "value": 60}
       ],
       "abilities": [
         {"name": "Necrotic Bolt", "does": "basic attack: magic at 6 tiles", "skill": "necrotic_bolt"},
@@ -899,13 +899,13 @@
         {"name": "Death Knight", "weapon": "greatsword", "armor": "plate", "weight": 2, "skills": []},
         {"name": "Death Knight", "weapon": "mace_shield", "armor": "plate", "skills": []}
       ],
-      "gearQuality": "fine",
+      "gearQuality": "cursed",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Black Crystal", "kind": "crystal", "kg": 0.4, "value": 141},
-        {"name": "Cursed Steel", "kind": "material", "kg": 8, "value": 45},
-        {"name": "Blackened Helm", "kind": "junk", "kg": 2.5, "value": 22},
-        {"name": "Runed Pommel", "kind": "junk", "kg": 0.4, "value": 18}
+        {"name": "Soul Gem", "kind": "crystal", "kg": 0.2, "value": 90},
+        {"name": "Cursed Steel", "kind": "material", "kg": 8, "value": 60},
+        {"name": "Runed Pommel", "kind": "junk", "kg": 0.4, "value": 38},
+        {"name": "Blackened Helm", "kind": "junk", "kg": 2.5, "value": 26}
       ],
       "abilities": [
         {"name": "Grim Harvest", "does": "harder the more the target has bled", "skill": "grim_harvest"},
@@ -921,8 +921,8 @@
       "stats": {"health": 420, "pAtk": 115, "mAtk": 230, "defense": 25, "resist": 50, "movement": 20, "vision": 7},
       "skills": ["firebolt", "poison_bite", "vanish"],
       "drops": [
-        {"name": "Ember Crystal", "kind": "crystal", "kg": 0.2, "value": 9},
-        {"name": "Imp Stinger", "kind": "material", "kg": 0.1, "value": 5}
+        {"name": "Imp Stinger", "kind": "material", "kg": 0.1, "value": 5},
+        {"name": "Hellfire Ember", "kind": "crystal", "kg": 0.1, "value": 6}
       ],
       "abilities": [
         {"name": "Firebolt", "does": "basic attack: magic at 4 tiles that Burns (1 stack)", "skill": "firebolt"},
@@ -938,8 +938,8 @@
       "stats": {"health": 1130, "pAtk": 360, "mAtk": 350, "defense": 60, "resist": 60, "movement": 24, "vision": 7, "mPenPct": 10},
       "skills": ["burning_bite", "hellfire_breath", "howl"],
       "drops": [
-        {"name": "Cinder Crystal", "kind": "crystal", "kg": 0.3, "value": 24},
-        {"name": "Hellhound Hide", "kind": "material", "kg": 4.5, "value": 16}
+        {"name": "Hellhound Hide", "kind": "material", "kg": 4.5, "value": 20},
+        {"name": "Hellfire Ember", "kind": "crystal", "count": 3, "kg": 0.1, "value": 6}
       ],
       "abilities": [
         {"name": "Burning Bite", "does": "a bite that Burns (1 stack)", "skill": "burning_bite"},
@@ -955,10 +955,10 @@
       "stats": {"health": 4310, "pAtk": 850, "mAtk": 725, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
       "skills": ["demon_claw", "hellfire", "infernal_leap"],
       "drops": [
-        {"name": "Brimstone Crystal", "kind": "crystal", "kg": 0.4, "value": 115},
-        {"name": "Demon Horn", "kind": "material", "count": 2, "kg": 2, "value": 16},
-        {"name": "Demon Claws", "kind": "material", "kg": 0.8, "value": 15},
-        {"name": "Demon Blood", "kind": "material", "kg": 1, "value": 22}
+        {"name": "Demon Heart", "kind": "crystal", "kg": 0.8, "value": 95},
+        {"name": "Demon Horn", "kind": "material", "count": 2, "kg": 2, "value": 24},
+        {"name": "Demon Claws", "kind": "material", "kg": 0.8, "value": 18},
+        {"name": "Demon Blood", "kind": "material", "kg": 1, "value": 36}
       ],
       "abilities": [
         {"name": "Claw", "does": "burning claws, 110% P.Atk", "skill": "demon_claw"},
@@ -973,11 +973,11 @@
       "stats": {"health": 7850, "pAtk": 1950, "mAtk": 1950, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
       "skills": ["demon_claw", "hellfire", "infernal_leap", "aura_of_dread"],
       "drops": [
-        {"name": "Infernal Crystal", "kind": "crystal", "kg": 0.8, "value": 456},
-        {"name": "Pit Fiend Horn", "kind": "material", "count": 2, "kg": 4, "value": 45},
-        {"name": "Pit Fiend Claws", "kind": "material", "kg": 2, "value": 45},
-        {"name": "Pit Fiend Blood", "kind": "material", "kg": 3, "value": 80},
-        {"name": "Hellforged Shackles", "kind": "junk", "kg": 7, "value": 60}
+        {"name": "Infernal Heart", "kind": "crystal", "kg": 1.5, "value": 380},
+        {"name": "Pit Fiend Horn", "kind": "material", "count": 2, "kg": 4, "value": 75},
+        {"name": "Pit Fiend Claws", "kind": "material", "kg": 2, "value": 65},
+        {"name": "Pit Fiend Blood", "kind": "material", "kg": 3, "value": 130},
+        {"name": "Hellforged Shackles", "kind": "junk", "kg": 7, "value": 75}
       ],
       "abilities": [
         {"name": "Claw", "does": "burning claws", "skill": "demon_claw"},
@@ -994,8 +994,8 @@
       "stats": {"health": 660, "pAtk": 235, "defense": 220, "resist": 80, "movement": 20, "vision": 7},
       "skills": ["demon_claw", "dive", "statue"],
       "drops": [
-        {"name": "Stone Crystal", "kind": "crystal", "kg": 0.5, "value": 24},
-        {"name": "Gargoyle Claws", "kind": "material", "kg": 2, "value": 15}
+        {"name": "Gargoyle Heartstone", "kind": "crystal", "kg": 0.5, "value": 26},
+        {"name": "Gargoyle Claws", "kind": "material", "kg": 2, "value": 13}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "demon_claw"},
@@ -1010,8 +1010,8 @@
       "stats": {"health": 3090, "pAtk": 735, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
       "skills": ["slam", "ground_pound", "unstoppable"],
       "drops": [
-        {"name": "Golem Core", "kind": "crystal", "kg": 5, "value": 116},
-        {"name": "Runed Stone", "kind": "material", "count": 2, "kg": 10, "value": 35}
+        {"name": "Golem Core", "kind": "crystal", "kg": 5, "value": 130},
+        {"name": "Runed Stone", "kind": "material", "count": 2, "kg": 10, "value": 36}
       ],
       "abilities": [
         {"name": "Slam", "does": "basic blow", "skill": "slam"},
@@ -1028,11 +1028,7 @@
       "loadouts": [
         {"name": "Thug", "weapon": "dagger", "skills": []}
       ],
-      "gearQuality": "crude",
       "weaponSkillUse": "basic",
-      "drops": [
-        {"name": "Brass Knuckles", "kind": "junk", "kg": 0.3, "value": 4}
-      ],
       "abilities": [
         {"name": "Knife", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Dirty Fighting", "does": "a low blow that Blinds", "skill": "dirty_fighting"},
@@ -1048,7 +1044,6 @@
       "loadouts": [
         {"name": "Cultist", "weapon": "dagger", "skills": []}
       ],
-      "gearQuality": "crude",
       "weaponSkillUse": "basic",
       "drops": [
         {"name": "Cult Medallion", "kind": "junk", "kg": 0.1, "value": 6}
@@ -1072,11 +1067,7 @@
         {"name": "Bandit Hexer", "weapon": "staff", "skills": ["hex"]},
         {"name": "Bandit Cutthroat", "weapon": "dagger", "armor": "leather", "weight": 2, "skills": ["swap_crossbow"]}
       ],
-      "gearQuality": "crude",
       "weaponSkillUse": "basic",
-      "drops": [
-        {"name": "Lockpicks", "kind": "junk", "kg": 0.2, "value": 7}
-      ],
       "abilities": [
         {"name": "Weapon Attack", "does": "by loadout", "skill": "basic_attack"},
         {"name": "Shove / Hamstring Shot / Hex", "does": "thugs Shove, archers Hamstring Shot, hexers Hex; cutthroats carry a Hand Bow", "skill": "shove"},
@@ -1092,7 +1083,6 @@
       "loadouts": [
         {"name": "Poacher", "weapon": "longbow", "armor": "leather", "skills": []}
       ],
-      "gearQuality": "crude",
       "weaponSkillUse": "basic",
       "drops": [
         {"name": "Poached Furs", "kind": "junk", "kg": 1, "value": 9}
@@ -1112,11 +1102,7 @@
       "loadouts": [
         {"name": "Corsair", "weapon": "dagger", "armor": "leather", "skills": ["swap_crossbow"]}
       ],
-      "gearQuality": "common",
       "weaponSkillUse": "basic",
-      "drops": [
-        {"name": "Gold Earring", "kind": "junk", "kg": 0.1, "value": 9}
-      ],
       "abilities": [
         {"name": "Cutlass", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Hand Crossbow", "does": "a shot at 4 tiles", "skill": "swap_crossbow"},
@@ -1132,10 +1118,9 @@
       "loadouts": [
         {"name": "Hedge Witch", "weapon": "staff", "skills": []}
       ],
-      "gearQuality": "common",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Pouch of Rare Herbs", "kind": "junk", "kg": 0.3, "value": 12}
+        {"name": "Pouch of Rare Herbs", "kind": "material", "kg": 0.3, "value": 14}
       ],
       "abilities": [
         {"name": "Witchfire", "does": "fire at 5 tiles that Burns (1 stack), every turn", "skill": "witchfire"},
@@ -1155,11 +1140,7 @@
         {"name": "Mercenary Spearman", "weapon": "spear", "armor": "mail", "weight": 3, "skills": ["set_spear"]},
         {"name": "Mercenary Archer", "weapon": "longbow", "armor": "leather", "weight": 2, "skills": ["hamstring_shot"]}
       ],
-      "gearQuality": "common",
       "weaponSkillUse": "basic",
-      "drops": [
-        {"name": "Silver Flask", "kind": "junk", "kg": 0.3, "value": 15}
-      ],
       "abilities": [
         {"name": "Weapon Attack", "does": "by loadout", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "shieldmen: allies around it Braced", "skill": "shield_wall"},
@@ -1176,10 +1157,9 @@
       "loadouts": [
         {"name": "Bandit Chief", "weapon": "sword_shield", "armor": "mail", "skills": []}
       ],
-      "gearQuality": "common",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Stolen Purse", "kind": "junk", "kg": 0.5, "value": 19}
+        {"name": "Stolen Purse", "kind": "junk", "kg": 0.5, "value": 20}
       ],
       "abilities": [
         {"name": "Sword", "does": "basic attack", "skill": "basic_attack"},
@@ -1196,11 +1176,7 @@
       "loadouts": [
         {"name": "Mercenary Captain", "weapon": "sword_shield", "armor": "mail", "skills": []}
       ],
-      "gearQuality": "fine",
       "weaponSkillUse": "basic",
-      "drops": [
-        {"name": "Company Seal", "kind": "junk", "kg": 0.2, "value": 23}
-      ],
       "abilities": [
         {"name": "Sword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "allies around it Braced", "skill": "shield_wall"},
@@ -1217,10 +1193,9 @@
       "loadouts": [
         {"name": "Assassin", "weapon": "twin_daggers", "armor": "leather", "skills": []}
       ],
-      "gearQuality": "fine",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Poison Vial", "kind": "junk", "kg": 0.1, "value": 23}
+        {"name": "Poison Vial", "kind": "junk", "kg": 0.1, "value": 25}
       ],
       "abilities": [
         {"name": "Twin Daggers", "does": "basic attack", "skill": "basic_attack"},
@@ -1237,10 +1212,9 @@
       "loadouts": [
         {"name": "Necromancer", "weapon": "staff", "skills": []}
       ],
-      "gearQuality": "fine",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Necromancer's Notes", "kind": "junk", "kg": 0.4, "value": 27}
+        {"name": "Lesser Soul Gem", "kind": "crystal", "count": 2, "kg": 0.1, "value": 30}
       ],
       "abilities": [
         {"name": "Bone Bolt", "does": "magic at 5 tiles, every turn", "skill": "bone_bolt"},
@@ -1258,11 +1232,7 @@
       "loadouts": [
         {"name": "Knight", "weapon": "sword_shield", "armor": "plate", "skills": []}
       ],
-      "gearQuality": "fine",
       "weaponSkillUse": "basic",
-      "drops": [
-        {"name": "Silver Spurs", "kind": "junk", "kg": 0.4, "value": 38}
-      ],
       "abilities": [
         {"name": "Sword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "allies around it Braced", "skill": "shield_wall"},
@@ -1279,11 +1249,7 @@
       "loadouts": [
         {"name": "Champion", "weapon": "greatsword", "armor": "plate", "skills": []}
       ],
-      "gearQuality": "fine",
       "weaponSkillUse": "basic",
-      "drops": [
-        {"name": "Tourney Medal", "kind": "junk", "kg": 0.1, "value": 50}
-      ],
       "abilities": [
         {"name": "Greatsword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Reaping Arc", "does": "every adjacent enemy", "skill": "reaping_arc"},

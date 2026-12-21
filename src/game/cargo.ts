@@ -86,7 +86,7 @@ export const cargoOver = (state: GameState) => (state.travel ? Math.max(0, tenth
 
 /**
  * The load worth keeping when it doesn't all fit: the supplies the party will eat (`needed`), then loot, gear and
- * prisoners, worth the most for their weight first (a crystal's XP counts as gold), then any other supplies.
+ * prisoners, worth the most for their weight first, then any other supplies.
  */
 export function suggestLoad(state: GameState, needed: number): Load {
   const C = GUILD.travel.cargo;

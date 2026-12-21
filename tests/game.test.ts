@@ -1148,7 +1148,7 @@ describe('enemies', () => {
       const b = makeEnemy('bandit', 3, makeRng(seed));
       const w = WEAPONS[weaponType(b)];
       expect(w && !w.builtIn).toBe(true);
-      expect(b.weapon?.quality).toBe(ENEMIES.bandit.gearQuality);
+      expect(['shoddy', 'crude']).toContain(b.weapon?.quality);
       // Only the weapon's basic attack (and free toggles: Switch Mode, the Hand Bow) from the weapon.
       expect(allSkills(b)[0]).toBe(w.skills[0]);
       expect(allSkills(b)).toContain('throw_knife');

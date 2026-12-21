@@ -40,7 +40,7 @@ type Side = 'road' | 'city';
 
 /**
  * Manage Party: everyone in the party, the lineup for the next quest, loadouts and contracts. While the party is out on
- * the road it's two separate screens: the travellers (their gear and crystals come from what the party carries; what a
+ * the road it's two separate screens: the travellers (their gear and essences come from what the party carries; what a
  * night out there does to them), and those in the city (the stash; their schedules, food and lodging). The button at the
  * top right switches between them.
  */

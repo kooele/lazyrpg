@@ -2,6 +2,7 @@
 // on the road use what the party carries there (its cargo) instead of the stash.
 import { gainFor, incomeFor } from './campaign';
 import { ARMORS, QUALITIES, WEAPONS } from '../data/content';
+import { LOOT } from '../data/enemies';
 import {
   GEAR_KINDS, ITEM_KINDS, STAT_KEYS, isGearItem,
   type Character, type GameState, type Gear, type GearItem, type GearKind, type Item, type LootItem, type StatKey,
@@ -18,7 +19,7 @@ export function makeItem(kind: GearKind, g: Gear): GearItem {
   return { id: newId('i'), kind, type: g.type, quality: g.quality };
 }
 
-/** A new loot item: a material, trophy, crystal or valuable. */
+/** A new loot item: a material, trophy, essence or valuable. */
 export function makeLoot(kind: LootItem['kind'], name: string, value: number, source: string): LootItem {
   return { id: newId('i'), kind, name, value: Math.max(0, Math.round(value)), source };
 }
@@ -28,6 +29,9 @@ export const itemName = (item: Item) => (isGearItem(item) ? gearName(item, item.
 
 /** What the item is worth in gold: gear by its quality, loot as it dropped. */
 export const itemValue = (item: Item | Pick<GearItem, 'quality'>) => ('value' in item ? item.value : (QUALITIES[item.quality]?.value ?? 0));
+
+/** The XP an item gives when used on a member: an essence's, loot.essenceXp for each gold it's worth (0 = it can't be used). */
+export const itemXp = (item: Item) => (item.kind === 'crystal' ? Math.round(item.value * LOOT.essenceXp) : 0);
 
 /** Put a piece of equipment in the stash. */
 export function addItem(state: GameState, kind: GearKind, g: Gear): GearItem {
@@ -61,7 +65,7 @@ function useItems(state: GameState, c: Character, used: Item[]): void {
 const QUALITY_ORDER = Object.keys(QUALITIES);
 const TYPE_ORDER = { weapon: Object.keys(WEAPONS), armor: Object.keys(ARMORS) };
 
-/** Items in display order: weapons, armor (in equipment.json order, best quality first), then materials, trophies, crystals and valuables (most valuable first). */
+/** Items in display order: weapons, armor (in equipment.json order, best quality first), then materials, trophies, essences and valuables (most valuable first). */
 export function sortItems(items: Item[]): Item[] {
   return [...items].sort((a, b) => {
     const byKind = ITEM_KINDS.indexOf(a.kind) - ITEM_KINDS.indexOf(b.kind);
@@ -103,19 +107,19 @@ export function turnInTrophies(state: GameState): number {
 }
 
 /**
- * Use crystals on a party member, from the stash or (on the road) what the party carries: they gain each one's XP (and any levels it brings), and the crystals
- * are used up. Returns what it gave, or an error message.
+ * Use essences on a party member, from the stash or (on the road) what the party carries: they gain each one's XP (itemXp,
+ * and any levels it brings), and the essences are used up. Returns what it gave, or an error message.
  */
-export function useCrystals(state: GameState, memberId: string, itemIds: string[]): { xp: number; levels: number } | string {
+export function useEssences(state: GameState, memberId: string, itemIds: string[]): { xp: number; levels: number } | string {
   const c = state.party.find((m) => m.id === memberId);
   if (!c) return 'No such party member.';
   const ids = new Set(itemIds);
   const used = itemsFor(state, c).filter((i): i is LootItem => ids.has(i.id) && i.kind === 'crystal');
-  if (!used.length) return 'No crystal to use.';
-  const xp = traitXp(c, gainFor(state, used.reduce((t, i) => t + i.value, 0)));
+  if (!used.length) return 'No essence to use.';
+  const xp = traitXp(c, gainFor(state, used.reduce((t, i) => t + itemXp(i), 0)));
   const levels = grantXp(c, xp);
   useItems(state, c, used);
-  state.log.push({ day: state.day, text: `${c.name} absorbed ${used.length} crystal${used.length > 1 ? 's' : ''}: +${xp} XP${levels ? `, now level ${c.level}` : ''}.` });
+  state.log.push({ day: state.day, text: `${c.name} absorbed ${used.length > 1 ? `${used.length} essences` : `a${/^[AEIOU]/.test(used[0].name) ? 'n' : ''} ${used[0].name}`}: +${xp} XP${levels ? `, now level ${c.level}` : ''}.` });
   state.log = state.log.slice(-60);
   return { xp, levels };
 }

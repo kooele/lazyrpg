@@ -37,33 +37,32 @@ describe('the Marketplace', () => {
     expect(activityOf(s, main)).toBe('marketplace');
   });
 
-  it('List Materials / Valuables / Crude / All pick the matching stash items (never trophies or crystals)', () => {
+  it('List Materials / Valuables / Essences / Crude / All pick the matching stash items (never trophies)', () => {
     const s = start();
     s.inventory = [];
     const pelt = material(s, 'Wolf Pelt', 18);
     const crude = addItem(s, 'weapon', gear('longbow'));
     const common = addItem(s, 'armor', gear('plate', 'common'));
-    s.inventory.push(makeLoot('trophy', 'Goblin Ear', 5, 'test'), makeLoot('crystal', 'Bone Crystal', 9, 'test'));
+    const gem = makeLoot('crystal', 'Soul Gem', 9, 'test');
+    s.inventory.push(makeLoot('trophy', 'Goblin Ear', 5, 'test'), gem);
     const ring = makeLoot('junk', 'Gnawed Ring', 6, 'test');
     s.inventory.push(ring);
     expect(listAllIds(s, 'material')).toEqual([pelt.id]);
     expect(listAllIds(s, 'junk')).toEqual([ring.id]);
+    expect(listAllIds(s, 'crystal')).toEqual([gem.id]);
     expect(listAllIds(s, 'crude')).toEqual([crude.id]);
-    expect(listAllIds(s, 'all').sort()).toEqual([pelt.id, ring.id, crude.id, common.id].sort());
+    expect(listAllIds(s, 'all').sort()).toEqual([pelt.id, ring.id, gem.id, crude.id, common.id].sort());
     expect(listItems(s, listAllIds(s, 'all'))).toBeNull();
-    expect(s.inventory.map(itemName)).toEqual(['Goblin Ear', 'Bone Crystal']);
+    expect(s.inventory.map(itemName)).toEqual(['Goblin Ear']);
   });
 
-  it('items move from the stash to the sale list and back; trophies and crystals stay out', () => {
+  it('items move from the stash to the sale list and back; trophies stay out', () => {
     const s = start();
     const a = material(s, 'Wolf Pelt', 18);
     const bow = addItem(s, 'weapon', gear('longbow', 'common'));
     const trophy = enemyLoot(makeEnemy('goblin', 4, makeRng(1)))[0];
-    const crystal = enemyLoot(makeEnemy('skeleton', 6, makeRng(2)))[0];
-    s.inventory.push(trophy, crystal);
+    s.inventory.push(trophy);
     expect(listItems(s, [trophy.id])).toMatch(/Trophies/);
-    expect(listItems(s, [crystal.id])).toMatch(/Crystals/);
-    s.inventory = s.inventory.filter((i) => i !== crystal);
     expect(listItems(s, [a.id, bow.id])).toBeNull();
     // Sorted by value: the Longbow is worth more.
     expect(s.marketplace.map(itemName)).toEqual(['Common Longbow', 'Wolf Pelt']);

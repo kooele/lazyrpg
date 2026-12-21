@@ -8,7 +8,7 @@ import { combatPenalty, moralePenalty } from './condition';
 import { TRAITS } from '../data/traits';
 import type { TraitId } from '../data/types';
 import { asKnown, revealTrait, traitMult, traitValueOf, traitsOf } from './traits';
-import { combinePenPct, gear, weaponOf } from './gear';
+import { combinePenPct, gear, humanGearQuality, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
   DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, reachableTiles, tilesBetween, withinRange,
@@ -3803,12 +3803,14 @@ export function pickLoadout<T extends { weight: number }>(loadouts: readonly T[]
 
 /**
  * Build one enemy of a type, shown at `level` (its type's level: what one adventurer duels it at). Humanoid types pick
- * a loadout (gear, name and extra skills). Its stats are its type's, whatever the level.
+ * a loadout (gear, name and extra skills); a human's gear is a tier below an adventurer's of that level (humanGearQuality).
+ * Its stats are its type's, whatever the level and gear.
  */
 export function makeEnemy(type: string, level: number, rng: Rng): Character {
   const def = ENEMIES[type];
   const loadout = def.loadouts.length ? pickLoadout(def.loadouts, rng()) : undefined;
   const id = newId('e');
+  const quality = () => (def.adventurer ? humanGearQuality(level, rng()) : def.gearQuality);
   return {
     id,
     name: loadout?.name ?? def.name,
@@ -3816,8 +3818,8 @@ export function makeEnemy(type: string, level: number, rng: Rng): Character {
     xp: 0,
     enemyType: type,
     ...(loadout ? {
-      weapon: gear(loadout.weapon, def.gearQuality),
-      armor: loadout.armor ? gear(loadout.armor, def.gearQuality) : null,
+      weapon: gear(loadout.weapon, quality()),
+      armor: loadout.armor ? gear(loadout.armor, quality()) : null,
     } : {}),
     skillIds: loadout ? [...loadout.skills] : [],
     appearance: { color: ENEMY_COLOR, model: modelFor(id, def.art.models) },

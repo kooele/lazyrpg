@@ -47,7 +47,8 @@ A major version update is one that changes the second number of the version (or 
   loading, are listed here and renamed in the next major update (with every reference: data, code, tests, tools).
   - Region place ids (`src/data/region.ts`): `bastion` → `crossroad` (Crossroad), `kestrelFord` → `willowFord`
     (Willow Ford).
-  - Loot kind (`LOOT_KINDS` in `src/data/types.ts`): `junk` → `valuable` (shown as Valuables).
+  - Loot kinds (`LOOT_KINDS` in `src/data/types.ts`): `junk` → `valuable` (shown as Valuables), `crystal` → `essence`
+    (shown as Essences).
 
 ## Performance
 

@@ -6,8 +6,8 @@ import { isGearItem, type Character, type GameState, type Item } from '../data/t
 import { itemName, itemValue } from './inventory';
 import { revealAll, traitMult, traitsWith, traitValueOf } from './traits';
 
-/** Can this item go up for sale? Gear, materials and valuables sell; trophies go to the city gate and crystals are used. */
-export const canSell = (item: Item) => item.kind !== 'trophy' && item.kind !== 'crystal';
+/** Can this item go up for sale? Everything but trophies, which are turned in at the city gate. */
+export const canSell = (item: Item) => item.kind !== 'trophy';
 
 /** Put the sale list in order of value: the most valuable items first (ties by name, so identical items stay together). */
 export function sortSaleList(state: GameState): void {
@@ -19,15 +19,14 @@ export function listItems(state: GameState, ids: string[]): string | null {
   const items = ids.map((id) => state.inventory.find((i) => i.id === id));
   if (items.some((i) => !i)) return 'That item is no longer in the stash.';
   if (items.some((i) => i!.kind === 'trophy')) return 'Trophies are turned in at the city gate, not sold.';
-  if (items.some((i) => i!.kind === 'crystal')) return 'Crystals are used on members (Equipment), not sold.';
   state.inventory = state.inventory.filter((i) => !ids.includes(i.id));
   state.marketplace.push(...(items as Item[]));
   sortSaleList(state);
   return null;
 }
 
-/** Groups of stash items the Marketplace can list in one go: all materials, all valuables, all Crude gear, or everything that can be sold. */
-export type ListAllGroup = 'material' | 'junk' | 'crude' | 'all';
+/** Groups of stash items the Marketplace can list in one go: all materials, all valuables, all essences, all Crude gear, or everything that can be sold. */
+export type ListAllGroup = 'material' | 'junk' | 'crystal' | 'crude' | 'all';
 export function listAllIds(state: GameState, group: ListAllGroup): string[] {
   return state.inventory
     .filter((i) => canSell(i) && (group === 'all' || (group === 'crude' ? isGearItem(i) && i.quality === 'crude' : i.kind === group)))

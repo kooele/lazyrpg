@@ -8,7 +8,10 @@
     "masterwork": { "name": "Masterwork", "baseMultiplier": 7, "value": 2500 },
     "goblin": { "name": "Goblin-Made", "baseMultiplier": 0.5, "value": 5, "enemyOnly": true },
     "orc": { "name": "Orc-Made", "baseMultiplier": 0.5, "value": 5, "enemyOnly": true },
-    "rusted": { "name": "Rusted", "baseMultiplier": 0.5, "value": 5, "enemyOnly": true }
+    "rusted": { "name": "Rusted", "baseMultiplier": 0.5, "value": 5, "enemyOnly": true },
+    "primitive": { "name": "Primitive", "baseMultiplier": 0.5, "value": 5, "enemyOnly": true },
+    "cursed": { "name": "Cursed", "baseMultiplier": 0.5, "value": 5, "enemyOnly": true },
+    "shoddy": { "name": "Shoddy", "baseMultiplier": 0.5, "value": 5, "enemyOnly": true }
   },
 
   "smithy": {

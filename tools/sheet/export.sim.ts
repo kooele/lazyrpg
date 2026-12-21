@@ -3,11 +3,12 @@
 // Writes tools/sheet/out.json: { [tab]: rows }.
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
+import { QUALITIES, SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
 import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LOCATION_GROUPS, LOOT, POSTING, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
 import type { LootItem, SkillDef, StatusDef } from '../../src/data/types';
 import { enemyStats } from '../../src/game/character';
 import { enemyFighter, questSkulls, worth } from '../../src/game/power';
+import { averageGearTier } from '../../src/game/gear';
 import { bounty } from '../../src/game/loot';
 import { cap, cols, r2, r3, skillDataRows, statusApplied } from './skillData';
 import { groupMixes, mixOf, typeStrength } from '../../src/game/board';
@@ -97,12 +98,14 @@ it('exports the sheet rows', () => {
   out['Enemy Groups'] = eg;
 
   // ---- Enemy Drops ------------------------------------------------------------------------
-  const kindName: Record<LootItem['kind'], string> = { material: 'Material (sold at the Marketplace)', trophy: 'Trophy (gold at the city gate)', crystal: 'Crystal (XP for a member)', junk: 'Valuable (sold at the Marketplace)' };
-  const ed: unknown[][] = [['Enemy', 'Enemy ID', 'AI', 'Level', 'Quest Gold for One', 'Drop', 'Kind', 'Count', 'Weight Each (kg)', 'Value Each', 'Value In', 'Enemy Total Value', 'Enemy Total Weight (kg)']];
+  const kindName: Record<LootItem['kind'], string> = { material: 'Material (sold at the Marketplace)', trophy: 'Trophy (gold at the city gate)', crystal: 'Essence (sold at the Marketplace, or XP for a member)', junk: 'Valuable (sold at the Marketplace)' };
+  const ed: unknown[][] = [['Enemy', 'Enemy ID', 'AI', 'Level', 'Quest Gold for One', 'Drop', 'Kind', 'Count', 'Weight Each (kg)', 'Gold Each', 'XP Each', 'Enemy Total Gold', 'Enemy Total Weight (kg)', 'Total / Quest Gold', 'Gear Left']];
   for (const e of enemies) {
-    e.drops.forEach((d, i) => ed.push([
-      ...(i ? ['', '', '', '', ''] : [e.name, e.id, cap(e.ai), e.level, bounty(e.id, 1)]), d.name, kindName[d.kind], d.count, d.kg, d.value, d.kind === 'crystal' ? 'XP' : 'Gold',
-      ...(i ? ['', ''] : [e.drops.reduce((n, x) => n + x.count * x.value, 0), r2(e.drops.reduce((n, x) => n + x.count * x.kg, 0))]),
+    const total = e.drops.reduce((n, x) => n + x.count * x.value, 0);
+    const gear = !e.loadouts.length ? '' : e.adventurer ? `Weapon and armor, rolled ${LOOT.humanGear.tiersBelow} tier below an adventurer's average of ${r2(averageGearTier(e.level))}` : QUALITIES[e.gearQuality].enemyOnly ? `None (${QUALITIES[e.gearQuality].name})` : `Weapon, ${QUALITIES[e.gearQuality].name}`;
+    (e.drops.length ? e.drops : [undefined]).forEach((d, i) => ed.push([
+      ...(i ? ['', '', '', '', ''] : [e.name, e.id, cap(e.ai), e.level, bounty(e.id, 1)]), ...(d ? [d.name, kindName[d.kind], d.count, d.kg, d.value, d.kind === 'crystal' ? d.value * LOOT.essenceXp : ''] : ['', '', '', '', '', '']),
+      ...(i ? ['', '', '', ''] : [total, r2(e.drops.reduce((n, x) => n + x.count * x.kg, 0)), r2(total / bounty(e.id, 1)), gear]),
     ]));
   }
   ed.push([], ['Human Enemy', 'Enemy ID', 'AI', 'Level', 'Strength', ...Array.from({ length: LOOT.wanted.levels }, (_, i) => `Bounty, Wanted ${i + 1}`), 'Notes']);
@@ -111,7 +114,7 @@ it('exports the sheet rows', () => {
   }
   const v = LOOT.bounty;
   ed.push([], ['Bounty Formula Inputs'], ['Exponent (on Strength)', v.exponent], ['Factor', v.factor], ['Minimum (Gold)', v.min], ['Exponent (on Wanted Level)', LOOT.wanted.exponent], ['Wanted Levels', LOOT.wanted.levels], ['Slave From (Wanted Level)', LOOT.wanted.slaveFrom], [],
-    ['Drops are set by hand (enemies.json). Every enemy leaves all of its drops; a failed quest brings nothing home. Quest Gold for One: what a quest to fight one of them pays before travel, which is also a human\'s bounty at wanted level 1.'],
+    ['Drops are set by hand (enemies.json). Every enemy leaves all of its drops, and its gear if the party could use it; a failed quest brings nothing home. An essence gives essenceXp x its gold in XP. Totals leave out the gear. Quest Gold for One: what a quest to fight one of them pays before travel, which is also a human\'s bounty at wanted level 1.'],
     ['Bounty = Factor x Strength^Exponent, rounded up, at least the minimum, x Wanted^Exponent. Strength: one of the type on its own (board.ts typeStrength).']);
   out['Enemy Drops'] = ed;
 

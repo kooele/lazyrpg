@@ -13,8 +13,8 @@ import { asKnown } from '../game/traits';
 
 /** Name colour: materials grey, valuables plain, gear by quality. */
 const QUALITY_COLOR = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
-const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR(i.quality) : i.kind === 'junk' ? COLORS.text : COLORS.grey);
-const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : i.kind === 'junk' ? 'Valuable' : 'Material');
+const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR(i.quality) : i.kind === 'junk' ? COLORS.text : i.kind === 'crystal' ? COLORS.purple : COLORS.grey);
+const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : i.kind === 'junk' ? 'Valuable' : i.kind === 'crystal' ? 'Essence' : 'Material');
 
 /**
  * The Marketplace: the party's stall. Move materials, valuables and spare gear from the stash onto the sale list and put it in order;
@@ -70,10 +70,10 @@ export class MarketplaceScene extends Phaser.Scene {
       this.render();
     };
     // List a whole group at once.
-    const groups: [ListAllGroup, string][] = [['material', 'List Materials'], ['junk', 'List Valuables'], ['crude', 'List Crude'], ['all', 'List All']];
+    const groups: [ListAllGroup, string][] = [['material', 'List Materials'], ['junk', 'List Valuables'], ['crystal', 'List Essences'], ['crude', 'List Crude'], ['all', 'List All']];
     groups.forEach(([g, label], i) => {
       const ids = listAllIds(state, g);
-      button(this, 28 + i * 109, 150, 104, 28, label, () => sell(ids), { fontSize: 12, enabled: ids.length > 0 });
+      button(this, 28 + i * 87, 150, 84, 28, label, () => sell(ids), { fontSize: 11, enabled: ids.length > 0 });
     });
     const list = new ScrollList(this, 22, 186, 444, HEIGHT - 208, 4, 'stash');
     list.setItems(stacks(sellable).map((st): ScrollItem => ({
@@ -89,7 +89,7 @@ export class MarketplaceScene extends Phaser.Scene {
       },
     })), 'keep');
     if (!sellable.length) {
-      text(this, 244, 320, 'Nothing to sell.\nMaterials, valuables and spare gear from the stash\ncan be put up for sale here.', { color: COLORS.dim, align: 'center', fontSize: '13px' }).setOrigin(0.5);
+      text(this, 244, 320, 'Nothing to sell.\nMaterials, valuables, essences and spare gear\nfrom the stash can be put up for sale here.', { color: COLORS.dim, align: 'center', fontSize: '13px' }).setOrigin(0.5);
     }
   }
 

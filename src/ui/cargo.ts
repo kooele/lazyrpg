@@ -5,12 +5,12 @@ import type { Item } from '../data/types';
 import { gainFor, incomeFor } from '../game/campaign';
 import { cargoCapacity, cargoOver, carriedLoot, currentLoad, itemKg, keepLoad, loadCargo, suggestLoad, type Load } from '../game/cargo';
 import { prisonerWanted } from '../game/city';
-import { itemName, itemValue, stacks } from '../game/inventory';
+import { itemName, itemValue, itemXp, stacks } from '../game/inventory';
 import { markDirty, requireState } from '../game/session';
 import { suppliesAhead } from '../game/travel';
 import { COLORS, HEIGHT, ScrollList, WIDTH, button, panel, text, toast, type ScrollItem } from './widgets';
 
-const KIND: Record<Item['kind'], string> = { weapon: 'Weapon', armor: 'Armor', material: 'Material', trophy: 'Trophy', crystal: 'Crystal', junk: 'Valuable' };
+const KIND: Record<Item['kind'], string> = { weapon: 'Weapon', armor: 'Armor', material: 'Material', trophy: 'Trophy', crystal: 'Essence', junk: 'Valuable' };
 
 /** One line of the dialog: a thing carried, how many there are and how many to keep. */
 interface Row {
@@ -52,7 +52,8 @@ export function cargoDialog(scene: Phaser.Scene, onClose: () => void): void {
   for (const s of stacks(carriedLoot(state)).sort((a, b) => itemValue(b.item) - itemValue(a.item))) {
     const items = carriedLoot(state).filter((i) => s.ids.includes(i.id));
     const value = itemValue(s.item);
-    const worth = s.item.kind === 'crystal' ? `${gainFor(state, value)} XP` : `${incomeFor(state, value)} Gold`;
+    const xp = itemXp(s.item);
+    const worth = `${incomeFor(state, value)} Gold${xp ? ` or ${gainFor(state, xp)} XP` : ''}`;
     rows.push({
       name: itemName(s.item), about: `${itemKg(s.item)} kg${s.count > 1 ? ' Each' : ''} · ${KIND[s.item.kind]} · ${worth}${s.count > 1 ? ' Each' : ''}`, max: s.count,
       kept: (l) => l.loot.filter((i) => s.ids.includes(i.id)).length,
@@ -129,7 +130,7 @@ export function cargoDialog(scene: Phaser.Scene, onClose: () => void): void {
       refresh();
     }, { fontSize: 15 })
     : button(scene, X + 24, Y + H - 58, bw, 40, 'Cancel', close, { fontSize: 15 }));
-  // Crystals can be used and gear put on before anything is left behind.
+  // Essences can be used and gear put on before anything is left behind.
   layer.add(button(scene, X + 24 + bw + 12, Y + H - 58, bw, 40, 'Manage Party', () => scene.scene.start('Party', { side: 'road' }), { fontSize: 15 }));
   refresh();
 }

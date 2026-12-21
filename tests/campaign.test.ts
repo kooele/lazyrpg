@@ -6,7 +6,7 @@ import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDays, newCampaign } from '../src/game/city';
 import { makeUnit } from '../src/game/battle';
 import { parseSave, serializeSave } from '../src/game/save';
-import { useCrystals } from '../src/game/inventory';
+import { useEssences } from '../src/game/inventory';
 
 const start = (campaign = DEFAULT_CAMPAIGN): GameState =>
   newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1), campaign);
@@ -54,10 +54,10 @@ describe('campaign difficulty', () => {
     expect(gold('normal') - gold('veryHard')).toBe(oddJobsGold() - Math.round(oddJobsGold() * 0.6));
   });
 
-  it('crystals give less XP on a slower Game Speed', () => {
+  it('essences give less XP on a slower Game Speed', () => {
     const s = start({ ...DEFAULT_CAMPAIGN, speed: 'verySlow' });
-    s.inventory.push({ id: 'cr1', kind: 'crystal', name: 'Crystal', value: 100 } as GameState['inventory'][number]);
-    const r = useCrystals(s, s.mainId, ['cr1']);
+    s.inventory.push({ id: 'cr1', kind: 'crystal', name: 'Soul Gem', value: 50 } as GameState['inventory'][number]);
+    const r = useEssences(s, s.mainId, ['cr1']);
     expect(typeof r === 'object' && r.xp).toBe(25);
   });
 

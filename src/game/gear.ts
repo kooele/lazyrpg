@@ -1,6 +1,6 @@
 // Equipment on a character: what it's wielding and wearing, the stats it gives, and how it's named.
-import { ARMORS, NO_ARMOR, QUALITIES, SKILLS, UNARMED, WEAPONS, type GearChances } from '../data/content';
-import { ENEMIES } from '../data/enemies';
+import { ADVENTURER_GEAR, ARMORS, NO_ARMOR, QUALITIES, SKILLS, UNARMED, WEAPONS, type GearChances } from '../data/content';
+import { ENEMIES, LOOT } from '../data/enemies';
 import { PEN_PCT_KEYS, STAT_INFO, STAT_KEYS, type ArmorDef, type Character, type Gear, type QualityId, type Stats, type WeaponDef } from '../data/types';
 
 /** Monsters fight with their bodies: no weapon, no armor, no Unarmed or No Armor penalties either. */
@@ -99,6 +99,27 @@ export function gearOdds(c: GearChances, level: number): Record<'crude' | 'commo
 export function rollGearQuality(c: GearChances, level: number, x: number): QualityId {
   const o = gearOdds(c, level);
   return x < o.masterwork ? 'masterwork' : x < o.masterwork + o.fine ? 'fine' : x < o.masterwork + o.fine + o.common ? 'common' : 'crude';
+}
+
+/** Qualities the party can own, worst first: Crude, Common, Fine, Masterwork. */
+const TIERS = Object.values(QUALITIES).filter((q) => !q.enemyOnly).sort((a, b) => a.baseMultiplier - b.baseMultiplier);
+
+/** The average quality tier of an adventurer's gear at a level (Crude 0, Common 1, Fine 2, Masterwork 3): 0.5 at level 3, 1.25 at 8, 2.1 at 20. */
+export function averageGearTier(level: number): number {
+  const odds = gearOdds(ADVENTURER_GEAR.chancePerLevel, level);
+  return TIERS.reduce((t, q, i) => t + i * (odds[q.id as keyof typeof odds] ?? 0), 0);
+}
+
+/**
+ * The quality of a piece of a human enemy's gear, from one roll `x` (0 to 1): loot.humanGear.tiersBelow tiers below the
+ * average of an adventurer of that level, up or down to a whole tier so that it averages out. Below Crude it's Shoddy
+ * (humanGear.worst): nothing the party would take.
+ */
+export function humanGearQuality(level: number, x: number): QualityId {
+  const at = averageGearTier(level) - LOOT.humanGear.tiersBelow;
+  const low = Math.floor(at);
+  const tier = low + (x < at - low ? 1 : 0);
+  return tier < 0 ? LOOT.humanGear.worst : TIERS[Math.min(tier, TIERS.length - 1)].id;
 }
 
 /** What a figure is drawn with: the weapon's pose and the armor's outfit ('' = the body model's own clothes). */

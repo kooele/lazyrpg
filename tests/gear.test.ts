@@ -7,7 +7,7 @@ import type { Character } from '../src/data/types';
 import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate, type Unit } from '../src/game/battle';
 import { createCharacter, deriveStats, makeRng, sanitizeLoadout, skillBarLayout } from '../src/game/character';
 import { newCampaign } from '../src/game/city';
-import { armorName, gear, gearName, gearOdds, rollGearQuality, weaponName } from '../src/game/gear';
+import { armorName, gear, gearName, gearOdds, averageGearTier, humanGearQuality, rollGearQuality, weaponName } from '../src/game/gear';
 import { ADVENTURER_GEAR } from '../src/data/content';
 import type { BattleMap, Terrain } from '../src/game/grid';
 import { randomAdventurer } from '../src/game/people';
@@ -382,7 +382,7 @@ describe('who gets what gear', () => {
     for (const o of state.market.slaves) expect([o.character.weapon, o.character.armor]).toEqual([null, null]);
   });
 
-  it("gear rolls once per piece and takes the best tier it makes: adventurers 10% / 4% / 1.6% a level; an enemy type's gear is its own", () => {
+  it("gear rolls once per piece and takes the best tier it makes: adventurers 10% / 4% / 1.6% a level; an enemy type's gear is its own, a human's a tier lower", () => {
     const adv = ADVENTURER_GEAR.chancePerLevel;
     // Level 10: Masterwork below 16%, Fine below 40%, Common below 100%.
     expect(rollGearQuality(adv, 10, 0.1)).toBe('masterwork');
@@ -390,9 +390,18 @@ describe('who gets what gear', () => {
     expect(rollGearQuality(adv, 10, 0.8)).toBe('common');
     expect(rollGearQuality(adv, 5, 0.6)).toBe('crude'); // 50% at least Common at level 5
     expect(gearOdds(adv, 10)).toEqual({ crude: 0, common: 0.6, fine: expect.closeTo(0.24, 5), masterwork: expect.closeTo(0.16, 5) });
-    // Enemies: each type's own quality, fixed (a bandit's Crude, a knight's Fine, a goblin's Goblin-Made).
-    for (let seed = 0; seed < 5; seed++) expect(makeEnemy('bandit', 3, makeRng(seed)).weapon?.quality).toBe('crude');
-    expect(makeEnemy('knight', 16, makeRng(1)).weapon?.quality).toBe('fine');
+    // Humans: each piece a tier below an adventurer's average at their level, up or down to a whole tier; below Crude, Shoddy.
+    expect([3, 8, 16, 20].map((l) => Math.round(averageGearTier(l) * 100) / 100)).toEqual([0.47, 1.25, 1.9, 2.12]);
+    const tier = { shoddy: -1, crude: 0, common: 1, fine: 2, masterwork: 3 } as Record<string, number>;
+    for (const [type, level, qualities] of [['bandit', 3, ['crude', 'shoddy']], ['mercenary', 8, ['common', 'crude']], ['knight', 16, ['common', 'crude']], ['champion', 20, ['common', 'fine']]] as const) {
+      const foes = Array.from({ length: 2000 }, (_, i) => makeEnemy(type, level, makeRng(i)));
+      const got = foes.flatMap((e) => [e.weapon, e.armor]).filter((g) => g).map((g) => g!.quality);
+      expect([...new Set(got)].sort(), type).toEqual(qualities);
+      expect(got.reduce((t, q) => t + tier[q], 0) / got.length, type).toBeCloseTo(averageGearTier(level) - 1, 1);
+    }
+    expect([humanGearQuality(1, 0.1), humanGearQuality(1, 0.9), humanGearQuality(100, 0)]).toEqual(['crude', 'shoddy', 'fine']);
+    // Every other type's own quality, fixed (a goblin's Goblin-Made, a hobgoblin's Crude).
+    expect(makeEnemy('hobgoblin', 5, makeRng(1)).weapon?.quality).toBe('crude');
     expect(makeEnemy('goblin', 5, makeRng(1)).weapon?.quality).toBe('goblin');
     expect(makeEnemy('orc', 9, makeRng(1)).weapon?.quality).toBe('orc');
     expect(makeEnemy('skeleton', 8, makeRng(1)).weapon?.quality).toBe('rusted');

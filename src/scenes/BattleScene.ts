@@ -1197,9 +1197,11 @@ export class BattleScene extends Phaser.Scene {
     if (u) {
       S.add(this.unitFigure(u, SIDE_X + 28, 64, 46));
       S.add(text(this, SIDE_X + 52, 24, u.character.name, { fontSize: '17px' }));
-      S.add(text(this, SIDE_X + 52, 46, `Lv ${u.character.level} · ${weaponName(u.character) || (u.character.enemyType ? 'Monster' : '')}${u.team === 'enemy' ? ' (enemy)' : ''}`, {
-        color: u.team === 'enemy' ? COLORS.bad : COLORS.dim, fontSize: '12px',
-      }));
+      const about = `Lv ${u.character.level} · ${weaponName(u.character) || (u.character.enemyType ? 'Monster' : '')}`;
+      const line = text(this, SIDE_X + 52, 46, about, { color: u.team === 'enemy' ? COLORS.bad : COLORS.dim, fontSize: '12px' });
+      S.add(line);
+      // Enemies are in red, and say so where there's room beside a long weapon name.
+      if (u.team === 'enemy' && line.setText(`${about} (enemy)`).width > SIDE_W - 60) line.setText(about);
       S.add(statGrid(this, SIDE_X + 10, 66, this.statCells(u, true), STAT_GRID));
       S.add(text(this, SIDE_X + 10, 66 + STAT_GRID_H + 3, this.unitEffects(u), { fontSize: '12px', lineSpacing: 3, wordWrap: { width: SIDE_W - 20 } }));
       if (u.team === 'player' && b.phase === 'player') {

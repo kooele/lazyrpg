@@ -308,7 +308,7 @@ describe('ranks and the leaderboard', () => {
     expect(main.level * 1000 + main.xp).toBeGreaterThan(q.stage * 1000); // gained XP
     // Not driven off the field: nothing to loot, nobody captured.
     expect(s.inventory).toEqual([]);
-    expect(lines.join(' ')).not.toMatch(/Trophies|Materials|Crystals/);
+    expect(lines.join(' ')).not.toMatch(/Trophies|Materials|Essences|Valuables|Gear:/);
     expect(s.prisoners).toHaveLength(0);
     expect(s.questReport).toMatchObject({ success: false, ending: 'defeat', completion: 0.25, gold: Math.round(q.reward * share), fullGold: q.reward });
     const xp = Math.round(trainingXp(q.stage) + questXpPool(q) * 0.75);

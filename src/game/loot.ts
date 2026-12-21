@@ -1,11 +1,12 @@
-// What enemies leave behind: each type's drops (enemies.json), the parts and belongings of it that are worth something.
-// Materials and valuables are sold at the marketplace, trophies turned in at the city gate, crystals used on a member for
-// XP. Humans' gear is never looted: they pay as prisoners (bounty).
+// What enemies leave behind: each type's drops (enemies.json), whatever of it is worth something, and the gear of those who
+// fight with it. Materials, valuables, gear and essences are sold at the marketplace (or an essence is used on a member for
+// XP), trophies turned in at the city gate. Humans who surrender also pay as prisoners (bounty).
+import { QUALITIES } from '../data/content';
 import { ENEMIES, LOOT } from '../data/enemies';
-import type { Character, LootItem } from '../data/types';
+import { GEAR_KINDS, type Character, type Item } from '../data/types';
 import { typeStrength } from './board';
 import type { Rng } from './character';
-import { makeLoot } from './inventory';
+import { makeItem, makeLoot, slotOf } from './inventory';
 
 /**
  * A prisoner's bounty at the city gate: its type's (loot.bounty: factor x the strength of one alone ^exponent, rounded up,
@@ -28,17 +29,25 @@ export function rollWanted(rng: Rng): number {
 /** May a prisoner of this wanted level be registered as the party's slave (loot.wanted.slaveFrom and up)? */
 export const enslavable = (wanted: number) => wanted >= LOOT.wanted.slaveFrom;
 
-/** What one defeated enemy (killed, or taken prisoner) leaves behind: everything in its type's drops. */
-export function enemyLoot(foe: Character): LootItem[] {
+/**
+ * What one defeated enemy (killed, or taken prisoner) leaves behind: the weapon and armor it fought with, unless they're of
+ * a quality only enemies use (nobody would take them), and everything in its type's drops.
+ */
+export function enemyLoot(foe: Character): Item[] {
   const def = foe.enemyType ? ENEMIES[foe.enemyType] : undefined;
-  return (def?.drops ?? []).flatMap((d) => Array.from({ length: d.count }, () => makeLoot(d.kind, d.name, d.value, def!.id)));
+  if (!def) return [];
+  const gear = GEAR_KINDS.flatMap((kind) => {
+    const g = foe[slotOf(kind)];
+    return g && !QUALITIES[g.quality]?.enemyOnly ? [makeItem(kind, g)] : [];
+  });
+  return [...gear, ...def.drops.flatMap((d) => Array.from({ length: d.count }, () => makeLoot(d.kind, d.name, d.value, def.id)))];
 }
 
 /**
- * Everything the party brings home from a battle: from a win, the drops of the enemies killed and taken prisoner.
+ * Everything the party brings home from a battle: from a win, what the enemies killed and taken prisoner leave behind.
  * A defeat brings nothing: the battlefield can only be looted once the enemy is driven off.
  */
-export function battleLoot(killed: Character[], captured: Character[], outcome: 'victory' | 'defeat'): LootItem[] {
+export function battleLoot(killed: Character[], captured: Character[], outcome: 'victory' | 'defeat'): Item[] {
   if (outcome !== 'victory') return [];
   return [...killed, ...captured].flatMap((f) => enemyLoot(f));
 }
