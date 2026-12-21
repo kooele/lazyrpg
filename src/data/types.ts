@@ -150,6 +150,30 @@ export interface SmithyOrder {
   /** A rush order: the renown paid for it (equipment.json smithy.rush). It takes the rush days and goes ahead of other orders. */
   rush?: number;
 }
+/** The party's carriage (guild.json workshop): how many steps its speed and its cargo have been bettered by (0 = as built). */
+export interface Carriage {
+  speed: number;
+  cargo: number;
+}
+
+/** What the Workshop works on: building the carriage, or the next step of its speed or cargo. */
+export const WORKSHOP_PARTS = ['carriage', 'speed', 'cargo'] as const;
+export type WorkshopPart = (typeof WORKSHOP_PARTS)[number];
+
+/** Work ordered from the Workshop (paid up front), at most one order a part. */
+export interface WorkshopOrder {
+  id: string;
+  part: WorkshopPart;
+  /** Days of work done so far. */
+  worked: number;
+  /** Gold paid (refunded if cancelled before work starts). */
+  paid: number;
+  /** Day it was ordered. */
+  day: number;
+  /** A rush order: the renown paid for it. It takes the rush days. */
+  rush?: number;
+}
+
 export const isGearItem = (i: Item): i is GearItem => i.kind === 'weapon' || i.kind === 'armor';
 
 export interface TagDef {
@@ -983,10 +1007,12 @@ export interface Progress {
  * The party out on the regional map (src/data/region.ts): at a node, or partway along the road (or sea lane) from it to
  * a neighbouring node.
  */
-/** What the party carries on the road (guild.json travel: a bulk limit, each item's bulk). */
+/** What the party carries on the road (guild.json travel.cargo: the capacity, and what each thing takes of it). See src/game/cargo.ts. */
 export interface TravelPack {
   /** Supplies: one feeds a member for a night camped on the road. */
   supplies: number;
+  /** Trophies and materials won on the road: they go to the stash once the party is back in the city. */
+  loot?: LootItem[];
 }
 
 export interface Travel {
@@ -998,6 +1024,8 @@ export interface Travel {
   along?: number;
   /** Who is travelling (character ids): the lineup when it set out, less anyone lost on the way. */
   members: string[];
+  /** The carriage they took, as it was when they set out (work finished at the Workshop since waits for it in the city). */
+  carriage?: Carriage;
   /** The quest's battle has been fought (won or lost): the party is heading home. */
   fought?: boolean;
   /** Hours travelled on roads and paths since the last roll for an encounter (see encounters.ts). */
@@ -1064,6 +1092,9 @@ export interface GameState {
   marketplace: Item[];
   /** Gear ordered from the Smithy, in queue order (the first few are being worked on). */
   smithyOrders: SmithyOrder[];
+  /** The party's carriage (missing = none yet), and work ordered on it from the Workshop (src/game/workshop.ts). */
+  carriage?: Carriage;
+  workshopOrders: WorkshopOrder[];
   /** How the last quest went, shown at the city gate when the party gets back (cleared once seen). */
   questReport?: QuestReport;
   /** The quest the party has accepted and not yet fought. */
@@ -1091,7 +1122,7 @@ export interface GameState {
   hour?: number;
   /** The party out on the regional map (missing = in the city). */
   travel?: Travel;
-  /** The travel pack: what the party carries on the road (missing = empty). See src/game/supplies.ts. */
+  /** What the party carries on the road (missing = nothing). See src/game/cargo.ts. */
   pack?: TravelPack;
   /** A custom recruit the guild is looking for (scouting.ts): who, the renown paid, and the day they're found. */
   scouting?: Scouting;

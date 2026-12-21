@@ -20,6 +20,7 @@ import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simul
 import { itemName, itemValue, returnGear, stacks } from './inventory';
 import { battleLoot, bounty, enslavable, rollWanted } from './loot';
 import { smithyDay } from './smithy';
+import { workshopDay } from './workshop';
 import { earn, wealthDay } from './wealth';
 import { marketplaceDay, stallSales } from './marketplace';
 import { revealAll, revealIfMatters, revealTrait, scaleByTraits, takeReveals, traitMult, traitValueOf, traitXp, traitsWith } from './traits';
@@ -29,7 +30,8 @@ import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
 import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
-import { eatSupplies, nightlySupplies, packOf } from './supplies';
+import { cargoCapacity, cargoOver, cargoUsed, packOf, takeSpoils } from './cargo';
+import { eatSupplies, nightlySupplies } from './supplies';
 
 // ---- a new campaign -----------------------------------------------------------------------------
 
@@ -52,6 +54,7 @@ export function newCampaign(main: Character, partyName: string, rng: Rng, campai
     prisoners: [],
     inventory: [],
     smithyOrders: [],
+    workshopOrders: [],
     marketplace: [],
     quest: null,
     lastQuestDay: 0,
@@ -552,18 +555,23 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
   // marketplace, crystals are used on a member for XP; humans drop nothing.
   const loot = battleLoot(killed, surrendered, outcome === 'victory' ? 'victory' : 'defeat');
   if (loot.length) {
-    state.inventory.push(...loot);
+    takeSpoils(state, loot);
     const list = (kind: (k: Item['kind']) => boolean) => stacks(loot.filter((i) => kind(i.kind))).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
     const sum = (k: Item['kind']) => loot.filter((i) => i.kind === k).reduce((t, i) => t + itemValue(i), 0);
     const materials = list((k) => k === 'material');
     const trophyList = list((k) => k === 'trophy');
     const crystals = list((k) => k === 'crystal');
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
-    if (materials) lines.push(`Materials: ${materials} (in the stash, to sell: ${sum('material')} gold).`);
+    if (materials) lines.push(`Materials: ${materials} (to sell at the Marketplace: ${sum('material')} gold).`);
     if (crystals) lines.push(`Crystals: ${crystals} (in the stash: use them on members in Equipment for ${sum('crystal')} XP in all).`);
   }
   return lines;
 }
+
+/** A line for the report when the party can't carry everything it has after a battle (the map asks what to leave behind). */
+const overloaded = (state: GameState): string[] => (cargoOver(state)
+  ? [`That's more than the party can carry (${cargoUsed(state)}/${cargoCapacity(state)} cargo): something has to be left behind.`]
+  : []);
 
 export function resolveQuest(
   state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
@@ -641,11 +649,11 @@ export function resolveQuest(
   // Treasure Hunt: what the chests held, and the prize.
   const haul = OBJECTIVES[type].haul?.(q, completion, outcome, rng) ?? [];
   if (haul.length) {
-    state.inventory.push(...haul);
+    takeSpoils(state, haul);
     const list = (xs: Item[]) => stacks(xs).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
     const materials = haul.filter((i) => i.kind === 'material');
     const gear = haul.filter((i) => i.kind !== 'material');
-    if (materials.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(materials)}, materials worth ${materials.reduce((sum, i) => sum + itemValue(i), 0)} gold (in the stash, to sell).`);
+    if (materials.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(materials)}, materials worth ${materials.reduce((sum, i) => sum + itemValue(i), 0)} gold (to sell at the Marketplace).`);
     if (gear.length) lines.push(`The prize: ${list(gear)} (in the stash).`);
   }
   // The party's sponsor pays for a completed quest, for kills, or for prisoners.
@@ -653,6 +661,7 @@ export function resolveQuest(
   lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...glory);
   lines.push(...moraleDepartures(state));
+  lines.push(...overloaded(state));
   lines.push(...takeReveals());
   state.quest = null;
   // A church blessing lasts one quest.
@@ -721,6 +730,7 @@ export function resolveEncounter(
   if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? `, ${outcome === 'victory' ? 'a win' : 'not a win'}` : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...glory, ...takeReveals());
   lines.push(...moraleDepartures(state));
+  lines.push(...overloaded(state));
   note(state, `${outcome === 'victory' ? 'Beat' : outcome === 'left' ? 'Broke away from' : 'Lost a fight against'} the ${name} on the road near ${regionNode(e.site).name}.`);
   const ids = members.map((c) => c.id).filter((id) => state.party.some((c) => c.id === id));
   t.members = t.members.filter((id) => ids.includes(id));
@@ -1078,7 +1088,7 @@ export interface NightForecast {
   food: number;
   lodging: number;
   inn: number;
-  /** Camped on the road: supplies eaten tonight, and how many short the pack is (some go without). */
+  /** Camped on the road: supplies eaten tonight, and how many short they are (some go without). */
   supplies: { eaten: number; hungry: number };
   /** Does the next day start on a payday, and the wages and slave tax due; a payday sponsor's gold comes first. */
   payday: boolean;
@@ -1248,6 +1258,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   state.day += 1;
   state.hour = DAWN;
   for (const t of smithyDay(state)) say(t);
+  for (const t of workshopDay(state)) say(t);
 
   // Out on the road: a night at a settlement's inn, or camped, each traveller eating one of the supplies (stables and
   // poor food, by travel.roadFood; worse for one who goes without).

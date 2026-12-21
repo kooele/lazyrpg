@@ -154,10 +154,9 @@
   },
   "_inns": "pricePerPerson: a night's lodging for one member assigned to the inn (Manage Party). drinksPerPerson / drinksMorale: a round of drinks (only the day the party is back from a quest, once, for the members who went) costs drinksPerPerson per member who went and raises their Morale by drinksMorale.",
   "travel": {
-    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they go in the travel pack, which holds packBulkPerMember bulk for each member carrying it (the lineup in the city, those travelling on the road; a Strong Back carries twice as much), supplyBulk each. Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); when two or more camp together and nobody goes without, each contract member and slave among them gains campRelationship relationship; a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
+    "_comment": "Out on the regional map. Supplies are bought at the city gate before setting out and at the markets of the settlements on the map (Crowhaven, Kestrel, Arlenn, Crossroad), supplyPrice gold each; they take room in the party's cargo. cargo: the capacity is perMember for each member going (the lineup in the city, those travelling on the road; a Strong Back carries twice as much) plus the carriage's (see workshop); on the road, each supply, trophy, material and prisoner carried takes as much of it as given here (crystals and gear take none). What doesn't fit after a battle has to be left behind. Each night camped on the road, every member travelling eats one; one who goes without loses hungryMorale more Morale. A night camped counts as the stables and roadFood (Morale as usual, against what each expects); when two or more camp together and nobody goes without, each contract member and slave among them gains campRelationship relationship; a night at a settlement's inn as innTier and innFood, paid in gold at their prices, with no supplies eaten.",
     "supplyPrice": 3,
-    "supplyBulk": 1,
-    "packBulkPerMember": 4,
+    "cargo": { "perMember": 8, "supply": 1, "trophy": 1, "material": 1, "prisoner": 2 },
     "hungryMorale": 5,
     "campRelationship": 1,
     "roadFood": "poor",
@@ -183,6 +182,18 @@
     "moraleAbovePerStep": 2,
     "moraleBelowPerStep": 2,
     "stablesPerPerson": 4
+  },
+  "workshop": {
+    "_comment": "The Workshop (Outer City) builds the party a carriage, and then betters it: its speed (the party travels this many % faster) and its cargo (added to the party's cargo capacity), each step in turn (the bonus is the total, not on top of the last step's). Paid up front, at the Smithy's rate of work: a day per 100 gold, or as a rush order in 40% of the days for 8 renown per day of the usual work. One order at a time for each part; all are worked on at once. Work is fitted once the carriage is back in the city.",
+    "carriage": { "price": 1000, "days": 10, "rush": { "days": 4, "renown": 80 }, "speed": 50, "cargo": 40 },
+    "speed": [
+      { "bonus": 100, "price": 500, "days": 5, "rush": { "days": 2, "renown": 40 } },
+      { "bonus": 150, "price": 1500, "days": 15, "rush": { "days": 6, "renown": 120 } }
+    ],
+    "cargo": [
+      { "bonus": 80, "price": 500, "days": 5, "rush": { "days": 2, "renown": 40 } },
+      { "bonus": 120, "price": 1500, "days": 15, "rush": { "days": 6, "renown": 120 } }
+    ]
   },
   "residences": {
     "_comment": "Homes the party can buy and sell at the Estate Office (Inner City): named alike (neighbourhood, then the kind of home): two in the Outer City (key outer near the harbour, key outer2 by the river; alike in all but name and place) and two in the Inner City (middle, the townhouse; inner, the mansion ; the keys are kept for old saves). Nights there are free and count as quality 1, 2 and 3 (see lodging). Each houses at most capacity residents, whatever its tier. The office buys a residence back for sellShare of its price.",

@@ -11,9 +11,9 @@ export const DAWN = 6;
 export const DUSK = 20;
 /** Hours a quest's battle takes. */
 export const BATTLE_HOURS = 2;
-/** Map pixels the party covers in an hour on a road (travelling by carriage). */
+/** Map pixels the party covers in an hour on a road (on foot: a carriage is faster, see travelSpeed in game/travel.ts). */
 export const LAND_PX_PER_HOUR = 48;
-/** Map pixels the party covers in an hour on a path into the wild (rough going, even by carriage). */
+/** Map pixels the party covers in an hour on a path into the wild (rough going). */
 export const PATH_PX_PER_HOUR = 32;
 
 export type RegionNodeKind = 'city' | 'town' | 'site' | 'fort' | 'junction' | 'sea';
@@ -330,11 +330,11 @@ export const hoursFromCity = (id: string) => FROM_CITY.get(id) ?? Infinity;
 /**
  * Days a quest at a place takes, travelling the quickest route at the usual pace: setting out at dawn, walking until
  * dusk each day, fighting on arrival (BATTLE_HOURS, starting before dusk, else at the next dawn), and walking home.
- * Sites inside the city are 0 days: there's no journey.
+ * Sites inside the city are 0 days: there's no journey. `speed`: how much faster than usual the party travels.
  */
-export function tripDays(id: string): number {
+export function tripDays(id: string, speed = 1): number {
   if (regionNode(id).inCity) return 0;
-  const h = hoursFromCity(id);
+  const h = hoursFromCity(id) / speed;
   let day = 1;
   let hour = DAWN;
   const walk = (hours: number) => {

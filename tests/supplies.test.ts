@@ -5,24 +5,25 @@ import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, advanceDay, canTakeQuest, forecastNight, innCost, newCampaign } from '../src/game/city';
 import { foodMorale, lodgingMorale } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
-import { buySupplies, eatSupplies, marketBlock, packOf, suppliesRoom, tripSupplies } from '../src/game/supplies';
-import { innBlock, makeCamp, setOut, travelToward } from '../src/game/travel';
+import { packOf } from '../src/game/cargo';
+import { buySupplies, eatSupplies, marketBlock, suppliesRoom } from '../src/game/supplies';
+import { innBlock, makeCamp, setOut, travelToward, tripSupplies } from '../src/game/travel';
 
 const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
 
-describe('supplies and the travel pack', () => {
-  it('are bought in the city, up to the pack\'s bulk, for gold', () => {
+describe('supplies', () => {
+  it('are bought in the city, up to the party\'s cargo capacity, for gold', () => {
     const s = start();
     s.gold = 1000;
     expect(packOf(s).supplies).toBe(0);
     expect(buySupplies(s, 3)).toBeNull();
     expect(packOf(s).supplies).toBe(3);
     expect(s.gold).toBe(1000 - 3 * GUILD.travel.supplyPrice);
-    // The pack holds packBulkPerMember bulk for each member in the lineup.
+    // Each member in the lineup carries cargo.perMember.
     expect(buySupplies(s, 999)).toBeNull();
-    expect(packOf(s).supplies * GUILD.travel.supplyBulk).toBe(GUILD.travel.packBulkPerMember * s.lineup.length);
+    expect(packOf(s).supplies * GUILD.travel.cargo.supply).toBe(GUILD.travel.cargo.perMember * s.lineup.length);
     expect(suppliesRoom(s)).toBe(0);
-    expect(buySupplies(s, 1)).toMatch(/full/);
+    expect(buySupplies(s, 1)).toMatch(/can't carry any more/);
     // Kept in the save.
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);

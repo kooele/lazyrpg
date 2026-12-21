@@ -20,6 +20,7 @@ import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
 import { OBJECTIVES } from './objective';
 import { SPEED_OPTIONS, STRATEGY_OPTIONS, TACTICS_OPTIONS } from './campaign';
 import { DEFEND_LEASH, WANDER_PACE } from './ai';
+import { bonusText } from './workshop';
 
 export const GLOSSARY_TOPICS = ['City', 'Quests', 'Rewards', 'Ranks', 'Experience', 'Party', 'Slaves', 'Battle'] as const;
 export type GlossaryTopic = (typeof GLOSSARY_TOPICS)[number];
@@ -119,7 +120,14 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Party members with their own gold may also have their gear made there, sharing the Smithy's workers with yours (see Wealth).`);
   add('City', 'Rush Orders',
     `Pay renown on top of the gold and the Smithy rushes an order: ${Object.entries(SMITHY.rush).map(([q, r]) => `${QUALITIES[q].name} in ${r.days} days instead of ${SMITHY.orderDays[q]}, for ${r.renown} renown`).join('; ')}. A rush order goes ahead of every order that isn't rushed.\n\n`
-    + `An order already placed can be rushed from the order list, and the days already worked still count. Cancelling a rushed order refunds its renown along with the gold.`);
+    + `An order already placed can be rushed from the order list, and the days already worked still count. Cancelling a rushed order refunds its renown along with the gold.\n\n`
+    + `The Workshop takes rush orders too, at the same rates.`);
+  const WS = G.workshop;
+  const steps = (part: 'speed' | 'cargo') => WS[part].map((s) => `• ${bonusText(part, s.bonus)}: ${n(s.price)} gold, ${s.days} days (rushed: ${s.rush.days} days, ${s.rush.renown} renown)`).join('\n');
+  add('City', 'Workshop',
+    `The Workshop (Outer City, east of the Smithy) builds the party a carriage for ${n(WS.carriage.price)} gold in ${WS.carriage.days} days (rushed: ${WS.carriage.rush.days} days, ${WS.carriage.rush.renown} renown): ${bonusText('speed', WS.carriage.speed)} and ${bonusText('cargo', WS.carriage.cargo)}.\n\n`
+    + `It can then be bettered, a step at a time. Each figure is the carriage's new total:\n${steps('speed')}\n${steps('cargo')}\n\n`
+    + `Speed and cargo can be worked on at once. An order not yet started can be cancelled for a full refund. The carriage stays in use meanwhile; work finished while it's away goes on once it's back.`);
   add('City', 'Marketplace',
     `Sell materials and other loot here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
   // Campaign difficulty: chosen for a new campaign, seen from the city menu's Campaign.
@@ -152,7 +160,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `The square button at the top right of the city screen opens the regional map at any time, quest or not. Without a journey under way it's just a look: click a place to see how far it is if the party set out now.\n\n`
     + `On the map, the same button switches back to the city screen; the quest report and the city gate wait until the party is back. Everything in the city still works from the road, except:\n• Hiring and buying slaves need the main character in the city\n• Drinks after a quest are for those who went and are in the city\n• The church can't heal members out on the road`);
   add('Quests', 'Journeys',
-    `Every quest site is a set number of days away there and back, and the card says how long the journey is. Longer journeys pay more gold and renown: +10% and 10 gold for a 1-day journey, +30% and 30 gold for 3 days.\n\n`
+    `Every quest site is a set number of days away there and back, and the card says how long the journey is on foot. A carriage makes it shorter, for the same pay (see Workshop). Longer journeys pay more gold and renown: +10% and 10 gold for a 1-day journey, +30% and 30 gold for 3 days.\n\n`
     + `Quests in the city (the slums and the sewers, D rank only) have no journey and no travel bonus.\n\n`
     + `Each member also gets a day of training XP for every day of the journey (at least one). Those travelling eat supplies on the road (see Supplies), and contract members' wages go on.`);
   const EN = G.travel.encounters;
@@ -165,9 +173,14 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `The encounter says whether they came looking for a fight, and how dangerous they are in skulls. Your quest carries on either way.`);
   add('Quests', 'Supplies',
     `Each member travelling eats one supply for every night camped on the road. Buy them before setting out (Buy Supplies at the city gate, or the Market on the regional map) for ${T.supplyPrice} gold each; the departure shows how many the trip needs.\n\n`
-    + `They go in the travel pack: each member carrying it (the lineup before setting out, those travelling on the road) adds ${T.packBulkPerMember} bulk, and a supply takes ${T.supplyBulk}. A full pack carries ${Math.floor(T.packBulkPerMember / T.supplyBulk)} nights' supplies for everyone.\n\n`
+    + `Supplies take room in the party's cargo (see Cargo).\n\n`
     + `A night camped counts as the stables and ${G.food[T.roadFood].name.toLowerCase()} food, with Morale as usual against what each member expects (see Food and Lodging). A member with no supply left goes hungry and loses ${T.hungryMorale} more Morale.\n\n`
     + `When two or more camp together and nobody goes hungry, each contract member and slave among them gains ${T.campRelationship} relationship.`);
+  add('Quests', 'Cargo',
+    `What the party can carry on the road: ${T.cargo.perMember} for each member going, plus the carriage's (see Workshop).\n\n`
+    + `• A supply: ${T.cargo.supply}\n• A trophy: ${T.cargo.trophy}\n• A material: ${T.cargo.material}\n• A prisoner: ${T.cargo.prisoner}\n• Crystals and gear: none\n\n`
+    + `When a battle brings more than fits, you pick what to keep before the party travels on. Supplies, trophies and materials left behind are gone, and prisoners go free.\n\n`
+    + `Press Cargo on the regional map to see what the party carries, or to leave something behind. Trophies and materials reach the stash once the party is back in the city.`);
   add('Quests', 'Settlements',
     `The towns and forts on the regional map have a market and an inn (you don't go in: use the buttons when the party is there).\n\n`
     + `• Market: buy supplies, ${T.supplyPrice} gold each.\n• Inn: end the day there. Each traveller pays for a ${G.inns[T.innTier].name.toLowerCase()} and ${G.food[T.innFood].name.toLowerCase()} food (${G.inns[T.innTier].pricePerPerson + G.food[T.innFood].pricePerPerson} gold), uses no supplies, and gets the Morale of that lodging and food.`);
@@ -209,9 +222,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Wildlife (wolves, spiders, bears...): materials, worth more than trophies. Sell them at the Marketplace.\n`
     + `• Evil (the undead, demons): crystals. Use them on a member in Equipment for XP.\n`
     + `• Humans (bandits): nothing. Take them prisoner instead (see Prisoners).\n\n`
-    + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for.`);
+    + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for. Trophies and materials take room on the way home (see Cargo).`);
   add('Rewards', 'Prisoners',
-    `Human enemies who surrender are taken prisoner if you win. The city gate won't let them in until each one is registered:\n\n`
+    `Human enemies who surrender are taken prisoner if you win, if the party has room for them (see Cargo). The city gate won't let them in until each one is registered:\n\n`
     + `• Turned in for a bounty (see Bounties), or\n• Registered as your slave (wanted level ${W.slaveFrom}+ only, if the party has room) for a fee. The higher their bounty, the lower the fee. They start at 0 Obedience.\n\n`
     + `Wanted level ${W.slaveFrom}+ prisoners you turn in are sold at the slave market.\n\n`
     + `An enemy fights with skills of its own, and a prisoner leaves them behind: it comes with no skills, its skill points all free to spend.`);

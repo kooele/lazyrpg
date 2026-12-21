@@ -13,6 +13,7 @@ import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/charact
 import { SIDES, TERRAIN, generateArenaMap, generateMap, key, type Point } from '../game/grid';
 import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
 import { GUILD, type ResourceLook } from '../data/guild';
+import { cargoOver } from '../game/cargo';
 import { lineupMembers, resolveEncounter, resolveQuest } from '../game/city';
 import { travellers } from '../game/travel';
 import { regionNode } from '../data/region';
@@ -2706,6 +2707,7 @@ export class BattleScene extends Phaser.Scene {
         `Completion: ${Math.round(r.completion * 100)}% (${Math.round(this.objective!.fullAt * 100)}% pays in full)`,
         `Reward: ${r.gold} of ${r.fullGold} Gold`,
         `Renown: ${r.renown >= 0 ? '+' : ''}${Math.round(r.renown)}`,
+        ...(cargoOver(state) ? ['The party can\'t carry everything it has now: pick what to leave behind on the map.'] : []),
         'The full report is waiting at the city gate.',
       ];
     }

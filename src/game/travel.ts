@@ -1,12 +1,14 @@
 // Regional travel: the party walks (or sails) the Grey Coast map to its quest site and back, by the hour.
 // Pure logic (no Phaser). The map and its roads are in src/data/region.ts.
 import { GUILD } from '../data/guild';
-import { CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, edgePoints, pointAlong, regionNode, shortestPaths, type RegionNode } from '../data/region';
+import { BATTLE_HOURS, CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, edgePoints, hoursFromCity, pointAlong, regionNode, shortestPaths, tripDays, type RegionNode } from '../data/region';
 import type { Character, GameState, Quest, Travel } from '../data/types';
+import { cargoOver, unloadCargo } from './cargo';
 import type { Rng } from './character';
 import { departBlock, endDay, innCost, lineupMembers, note, tidyLineup } from './city';
-import { isSettlement } from './supplies';
+import { isSettlement, nightlySupplies } from './supplies';
 import { asKnown, revealAll, takeReveals, traitMult, traitsWith } from './traits';
+import { carriageAtHand, carriageBonus } from './workshop';
 
 /** The hour of the day (dawn if not set). */
 export const hourOf = (state: GameState) => state.hour ?? DAWN;
@@ -35,12 +37,14 @@ export function travellers(state: GameState): Character[] {
 }
 
 /**
- * How fast the party travels: 1, or a Wayfinder's speed (x1.15) with one among the travellers (several don't add up).
+ * How fast the party travels: 1 on foot, faster with its carriage (1.5 as built), times a Wayfinder's speed (x1.15)
+ * with one among the travellers (several don't add up).
  * `known`: only traits the party knows about (for estimates shown to the player).
  */
 export function travelSpeed(state: GameState, known = false): number {
   const who = state.travel ? travellers(state) : lineupMembers(state);
-  return Math.max(1, ...who.map((c) => traitMult(known ? asKnown(c) : c, 'travelSpeed')));
+  const carriage = 1 + carriageBonus(carriageAtHand(state)).speed / 100;
+  return carriage * Math.max(1, ...who.map((c) => traitMult(known ? asKnown(c) : c, 'travelSpeed')));
 }
 
 /** Whether the party is at a node (not partway along a road). */
@@ -127,6 +131,7 @@ export function routeTo(t: Travel, target: string): Route | null {
 export function travelBlock(state: GameState): string | null {
   if (!state.travel) return 'The party is in the city.';
   if (hourOf(state) >= DUSK) return 'Night has fallen. Make camp and travel on at dawn.';
+  if (cargoOver(state)) return 'The party has more with it than it can carry. Leave something behind first.';
   return null;
 }
 
@@ -135,10 +140,10 @@ export function setOut(state: GameState): { ok: true; lines: string[] } | { ok: 
   const block = departBlock(state);
   if (block || !state.quest) return { ok: false, reason: block ?? 'Accept a quest at the Adventurer Guild first.' };
   const members = lineupMembers(state);
-  state.travel = { at: CITY_NODE, members: members.map((c) => c.id) };
+  state.travel = { at: CITY_NODE, members: members.map((c) => c.id), ...(state.carriage ? { carriage: { ...state.carriage } } : {}) };
   const site = regionNode(questSite(state.quest));
-  // A Strong Back shows as they shoulder the pack.
-  for (const c of members) revealAll(c, traitsWith(c, 'packBulk'));
+  // A Strong Back shows as they shoulder the load.
+  for (const c of members) revealAll(c, traitsWith(c, 'cargo'));
   const lines = [note(state, `Set out from ${GUILD.city} at ${clock(hourOf(state))} for "${state.quest.title}" at ${site.name}.`)];
   return { ok: true, lines: [...lines, ...takeReveals().map((x) => note(state, x))] };
 }
@@ -167,7 +172,7 @@ export function travelToward(state: GameState, target: string, limit = Infinity)
   if (!route) return { arrived: false, hours: 0, lines: [`There is no way to ${regionNode(target).name} from here.`] };
   const start = hourOf(state);
   const span = Math.min(DUSK - start, limit);
-  // Road lengths are in hours at the usual pace: a Wayfinder covers more of them in an hour.
+  // Road lengths are in hours at the usual pace: a carriage or a Wayfinder covers more of them in an hour.
   const speed = travelSpeed(state);
   let left = span * speed;
   let road = 0;
@@ -257,6 +262,7 @@ export function returnHome(state: GameState): string[] {
   const t = state.travel;
   if (!t) return [];
   const members = travellers(state).map((c) => c.id);
+  unloadCargo(state);
   delete state.travel;
   if (t.fought) {
     state.lastQuestDay = state.day;
@@ -285,9 +291,9 @@ export function destination(state: GameState): RegionNode {
   return regionNode(t && !t.fought && state.quest ? questSite(state.quest) : CITY_NODE);
 }
 
-/** When the party would arrive after `hours` of travel from now, camping each night at dusk: days from today, and the hour. */
-export function arrival(state: GameState, hours: number): { days: number; hour: number } {
-  let h = hourOf(state);
+/** When the party would arrive after `hours` of travel from now (or from hour `from` of a day), camping each night at dusk: days from today, and the hour. */
+export function arrival(state: GameState, hours: number, from = hourOf(state)): { days: number; hour: number } {
+  let h = from;
   let left = hours;
   let days = 0;
   if (h >= DUSK && left > 0) {
@@ -300,4 +306,39 @@ export function arrival(state: GameState, hours: number): { days: number; hour: 
     h = DAWN;
   }
   return { days, hour: h + left };
+}
+
+/**
+ * Nights the accepted quest's round trip takes at the party's pace, as far as it knows (its days less one), the supplies
+ * the lineup eats a night (nightlySupplies) and on the whole trip: what to buy before setting out.
+ */
+export function tripSupplies(state: GameState, members: Character[]): { nights: number; perNight: number; needed: number } {
+  const q = state.quest;
+  const nights = q ? Math.max(0, tripDays(q.place, travelSpeed(state, true)) - 1) : 0;
+  const perNight = nightlySupplies(members);
+  return { nights, perNight, needed: nights * perNight };
+}
+
+/**
+ * The same for the road still ahead of the party: on to its quest if it isn't fought yet (and the battle), then home,
+ * from where it is now.
+ */
+export function suppliesAhead(state: GameState): { nights: number; perNight: number; needed: number } {
+  const t = state.travel;
+  const perNight = nightlySupplies(travellers(state));
+  if (!t) return { nights: 0, perNight, needed: 0 };
+  const speed = travelSpeed(state, true);
+  const legs = t.fought || !state.quest
+    ? [routeTo(t, CITY_NODE)?.hours ?? 0]
+    : [routeTo(t, questSite(state.quest))?.hours ?? 0, hoursFromCity(questSite(state.quest))];
+  let nights = 0;
+  let hour = hourOf(state);
+  legs.forEach((leg, i) => {
+    // The battle between the way there and the way home.
+    if (i) hour += BATTLE_HOURS;
+    const a = arrival(state, leg / speed, hour);
+    nights += a.days;
+    hour = a.hour;
+  });
+  return { nights, perNight, needed: nights * perNight };
 }

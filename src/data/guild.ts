@@ -81,6 +81,17 @@ export const foodQuality = (t: FoodTier) => FOOD_TIERS.indexOf(t) - 1;
 export const foodOfQuality = (q: number): FoodTier => FOOD_TIERS[Math.max(-1, Math.min(3, q)) + 1];
 
 /** The two churches: the Church in the Outer City and the Central Church (the cathedral) in the Inner City. */
+/** Work the Workshop does: paid up front, its days of work, and the rush order for it (fewer days, for renown on top). */
+export interface WorkshopJob {
+  price: number;
+  days: number;
+  rush: { days: number; renown: number };
+}
+/** A step the carriage's speed or cargo can be bettered to: `bonus` is the total it then gives. */
+export interface CarriageStep extends WorkshopJob {
+  bonus: number;
+}
+
 export type ChurchId = 'church' | 'central';
 export const CHURCHES: readonly ChurchId[] = ['church', 'central'];
 export interface ChurchConfig {
@@ -200,9 +211,11 @@ export interface GuildConfig {
   strength: StrengthConfig;
   food: Record<FoodTier, { name: string; pricePerPerson: number }> & { default: FoodTier; moraleAbovePerStep: number; moraleBelowPerStep: number };
   inns: Record<InnTier, InnConfig>;
-  /** Out on the regional map: supplies, the travel pack, and nights camped or at a settlement's inn (see guild.json travel). */
+  /** Out on the regional map: supplies, cargo, and nights camped or at a settlement's inn (see guild.json travel). */
   travel: {
-    supplyPrice: number; supplyBulk: number; packBulkPerMember: number;
+    supplyPrice: number;
+    /** The cargo capacity each member adds, and what each thing carried takes of it. */
+    cargo: { perMember: number; supply: number; trophy: number; material: number; prisoner: number };
     /** Morale lost, on top of the road's poor food, by a member who goes a night without supplies. */
     hungryMorale: number;
     /** Relationship for each contract member and slave in a camp of two or more where nobody went without supplies. */
@@ -240,6 +253,8 @@ export interface GuildConfig {
     moraleBelowPerStep: number;
     stablesPerPerson: number;
   };
+  /** The Workshop: the carriage it builds (what it gives from the start), and the steps its speed and cargo can be bettered by. */
+  workshop: { carriage: WorkshopJob & { speed: number; cargo: number }; speed: CarriageStep[]; cargo: CarriageStep[] };
   residences: Record<Ring, { name: string; price: number }> & { sellShare: number; capacity: number };
   /** Days before a member can be healed again (at either church). */
   churches: Record<ChurchId, ChurchConfig> & { healCooldownDays: number };
@@ -437,10 +452,10 @@ function points(v: unknown, path: string, rising: boolean): [number, number][] {
   return pts;
 }
 
-function numbers<T>(v: unknown, path: string, keys: string[], max = Number.MAX_SAFE_INTEGER): T {
+function numbers<T>(v: unknown, path: string, keys: string[], max = Number.MAX_SAFE_INTEGER, min = 0): T {
   const o = obj(v, path);
   const out: Record<string, number> = {};
-  for (const k of keys) out[k] = num(o[k], `${path}.${k}`, 0, max);
+  for (const k of keys) out[k] = num(o[k], `${path}.${k}`, min, max);
   return out as T;
 }
 const perRank = (v: unknown, path: string, max?: number) => numbers<Record<Rank, number>>(v, path, [...RANKS], max);
@@ -521,6 +536,34 @@ function parseChurches(v: unknown): GuildConfig['churches'] {
     };
   }
   return out;
+}
+
+function parseWorkshop(v: unknown): GuildConfig['workshop'] {
+  const o = obj(v, 'workshop');
+  const job = (x: Record<string, unknown>, path: string): WorkshopJob => {
+    const out = {
+      ...numbers<Pick<WorkshopJob, 'price' | 'days'>>(x, path, ['price', 'days'], undefined, 1),
+      rush: numbers<WorkshopJob['rush']>(x.rush, `${path}.rush`, ['days', 'renown'], undefined, 1),
+    };
+    if (out.rush.days >= out.days) fail(`${path}.rush.days`, `must be fewer than the ${out.days} days of a usual order`);
+    return out;
+  };
+  const c = obj(o.carriage, 'workshop.carriage');
+  const base = { ...job(c, 'workshop.carriage'), ...numbers<{ speed: number; cargo: number }>(c, 'workshop.carriage', ['speed', 'cargo']) };
+  const steps = (part: 'speed' | 'cargo'): CarriageStep[] => {
+    const list = o[part];
+    if (!Array.isArray(list)) return fail(`workshop.${part}`, 'must be a list of steps');
+    let last = base[part];
+    return (list as unknown[]).map((s, i) => {
+      const path = `workshop.${part}[${i}]`;
+      const x = obj(s, path);
+      const bonus = num(x.bonus, `${path}.bonus`);
+      if (bonus <= last) fail(`${path}.bonus`, 'must be above the step before it');
+      last = bonus;
+      return { ...job(x, path), bonus };
+    });
+  };
+  return { carriage: base, speed: steps('speed'), cargo: steps('cargo') };
 }
 
 function parseResidences(v: unknown): GuildConfig['residences'] {
@@ -731,7 +774,8 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const t = obj(d.travel, 'travel');
       const tier = <T extends string>(v: unknown, p: string, of: readonly T[]): T => (of.includes(v as T) ? (v as T) : fail(p, `must be one of: ${of.join(', ')}`));
       return {
-        ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'supplyBulk' | 'packBulkPerMember' | 'hungryMorale' | 'campRelationship'>>(d.travel, 'travel', ['supplyPrice', 'supplyBulk', 'packBulkPerMember', 'hungryMorale', 'campRelationship']),
+        ...numbers<Pick<GuildConfig['travel'], 'supplyPrice' | 'hungryMorale' | 'campRelationship'>>(d.travel, 'travel', ['supplyPrice', 'hungryMorale', 'campRelationship']),
+        cargo: numbers<GuildConfig['travel']['cargo']>(t.cargo, 'travel.cargo', ['perMember', 'supply', 'trophy', 'material', 'prisoner'], undefined, 1),
         roadFood: tier(t.roadFood, 'travel.roadFood', FOOD_TIERS),
         innTier: tier(t.innTier, 'travel.innTier', INN_TIERS),
         innFood: tier(t.innFood, 'travel.innFood', FOOD_TIERS),
@@ -752,6 +796,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       adventurerDefault: defaultLodging(obj(d.lodging, 'lodging').adventurerDefault, 'lodging.adventurerDefault'),
       slaveDefault: defaultLodging(obj(d.lodging, 'lodging').slaveDefault, 'lodging.slaveDefault'),
     },
+    workshop: parseWorkshop(d.workshop),
     residences: parseResidences(d.residences),
     churches: parseChurches(d.churches),
     condition: numbers<GuildConfig['condition']>(d.condition, 'condition', ['maxHealthLoss', 'healthPerDay', 'startingMorale', 'moralePerTurn',

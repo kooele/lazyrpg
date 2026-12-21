@@ -15,8 +15,8 @@ import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, traitTag, usingTouch, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
-import { clock, hourOf, makeCamp, setOut, travellers } from '../game/travel';
-import { packOf, tripSupplies } from '../game/supplies';
+import { clock, hourOf, makeCamp, setOut, travellers, tripSupplies } from '../game/travel';
+import { cargoCapacity, cargoUsed, packOf } from '../game/cargo';
 import { suppliesDialog } from '../ui/supplies';
 import { endDayFlow } from '../ui/endDay';
 
@@ -49,6 +49,7 @@ const PLACES: Place[] = [
   { name: 'Slave Market', blurb: 'Buy slaves, or sell your own.', at: [1160, 613], scene: 'Market' },
   { name: 'Customs Office', blurb: 'Duties on everything that comes through the harbour.', at: [1335, 525] },
   { name: 'Smithy', blurb: 'Common weapons and armor on the spot; Fine and Masterwork made to order.', at: [690, 120], scene: 'Smithy' },
+  { name: 'Workshop', blurb: 'Commission a carriage to travel faster and carry more, then have it bettered.', at: [880, 125], scene: 'Workshop' },
   { name: 'Church', blurb: `Donate for a blessing on the next quest (up to +${maxBlessing('church')}% all stats), or pay for healing (+${GUILD.churches.church.heal.health} Health).`, at: [438, 287], scene: 'Church', data: { church: 'church' } },
   { name: "Lord's Manor", blurb: 'Seat of the Lord of Arch City.', at: [860, 378], label: 'below' },
   { name: 'Central Church', blurb: `The great cathedral at the heart of the city: stronger blessings (up to +${maxBlessing('central')}% all stats) and healing (+${GUILD.churches.central.heal.health} Health).`, at: [655, 375], scene: 'Church', data: { church: 'central' }, label: 'left' },
@@ -551,11 +552,12 @@ export class CityScene extends Phaser.Scene {
       layer.add(text(this, x + SW / 2, top + SH - 26, c.name, { fontSize: '11px', color: isInjured(c) ? COLORS.bad : COLORS.text, fixedWidth: SW - 4, align: 'center' }).setOrigin(0.5, 0));
       layer.add(text(this, x + SW / 2, top + SH - 13, `Lv ${c.level}`, { fontSize: '10px', color: COLORS.dim }).setOrigin(0.5, 0));
     }
-    // Supplies for the road: what the pack holds against what the trip needs, and the market.
-    const trip = tripSupplies(requireState(), members);
-    const have = packOf(requireState()).supplies;
+    // Supplies for the road: what's packed against what the trip needs, the cargo it leaves room for, and the market.
+    const state = requireState();
+    const trip = tripSupplies(state, members);
+    const have = packOf(state).supplies;
     const short = have < trip.needed;
-    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} in the pack · the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${trip.perNight})${short ? ' · some will go hungry' : ''}`, {
+    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} packed · the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${trip.perNight})${short ? ' · some will go hungry' : ''}\nCargo: ${cargoUsed(state)}/${cargoCapacity(state)} · loot and prisoners need room too`, {
       fontSize: '12px', color: short ? COLORS.bad : COLORS.dim, wordWrap: { width: W - 200 },
     }));
     layer.add(button(this, X + W - 24 - 150, top + SH + 8, 150, 32, 'Buy Supplies', () => {

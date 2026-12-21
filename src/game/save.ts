@@ -3,8 +3,8 @@ import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKI
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
 import { ENEMIES, ENEMY_GROUPS, LOOT } from '../data/enemies';
 import {
-  ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
+  ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS, WORKSHOP_PARTS,
+  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type Carriage, type LootItem, type WorkshopOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
 } from '../data/types';
 import gameVersion from '../../version.json';
 import { bodyStats, makeRng, tidyTreeSkills } from './character';
@@ -12,7 +12,8 @@ import { CITY_NODE, edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTi
 import { PLACES, pickEncounter } from './board';
 import { tidyLineup } from './city';
 import { rollSponsors } from './sponsors';
-import { maxPackSupplies } from './supplies';
+import { maxSupplies } from './cargo';
+import { nextJob } from './workshop';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
 /**
@@ -95,6 +96,34 @@ function validateOrders(raw: unknown): SmithyOrder[] {
       ...(o.rush !== undefined && o.rush !== 0 ? { rush: num(o.rush, `${path}.rush`) } : {}),
     };
   });
+}
+
+/** The party's carriage. Steps past the last one the Workshop now offers count as the last. */
+function validateCarriage(raw: unknown, path: string): Carriage {
+  const o = obj(raw, path);
+  const step = (part: 'speed' | 'cargo') => Math.min(GUILD.workshop[part].length, int(o[part], `${path}.${part}`));
+  return { speed: step('speed'), cargo: step('cargo') };
+}
+
+/** Orders at the Workshop (none in a save from before it opened). */
+function validateWorkshopOrders(raw: unknown): WorkshopOrder[] {
+  return arr(raw ?? [], 'workshopOrders').map((r, i) => {
+    const path = `workshopOrders[${i}]`;
+    const o = obj(r, path);
+    return {
+      id: str(o.id, `${path}.id`, 40), part: oneOf(o.part, WORKSHOP_PARTS, `${path}.part`),
+      worked: int(o.worked, `${path}.worked`), paid: int(o.paid, `${path}.paid`), day: int(o.day, `${path}.day`),
+      ...(o.rush !== undefined && o.rush !== 0 ? { rush: num(o.rush, `${path}.rush`) } : {}),
+    };
+  });
+}
+
+/** What the party carries. Supplies past what any party could carry are dropped; too much for this one is sorted out on the map. */
+function validatePack(raw: unknown): GameState['pack'] {
+  const o = obj(raw, 'pack');
+  const supplies = Math.min(maxSupplies(), int(o.supplies ?? 0, 'pack.supplies', 0, 9999));
+  const loot = o.loot === undefined ? [] : validateInventory(o.loot, 'pack.loot').filter((i): i is LootItem => i.kind === 'trophy' || i.kind === 'material');
+  return { supplies, ...(loot.length ? { loot } : {}) };
 }
 
 /** The party's stash (or the Marketplace sale list). */
@@ -343,6 +372,7 @@ function validateTravel(raw: unknown, party: Character[]): Travel {
   return {
     at,
     ...(to === undefined ? {} : { to, along }),
+    ...(o.carriage === undefined ? {} : { carriage: validateCarriage(o.carriage, 'travel.carriage') }),
     members: arr(o.members, 'travel.members').filter((id): id is string => typeof id === 'string' && ids.has(id)),
     ...(o.fought === true ? { fought: true } : {}),
     ...validateEncounterState(o),
@@ -629,6 +659,8 @@ function validateState(raw: Record<string, unknown>): GameState {
     inventory: validateInventory(raw.inventory),
     marketplace: validateInventory(raw.marketplace, 'marketplace'),
     smithyOrders: validateOrders(raw.smithyOrders),
+    ...(raw.carriage === undefined || raw.carriage === null ? {} : { carriage: validateCarriage(raw.carriage, 'carriage') }),
+    workshopOrders: validateWorkshopOrders(raw.workshopOrders),
     quest: raw.quest === null || raw.quest === undefined ? null : validateQuest(raw.quest, 'quest'),
     lastQuestDay: int(raw.lastQuestDay, 'lastQuestDay'),
     questMembers: arr(raw.questMembers, 'questMembers').filter((id): id is string => typeof id === 'string'),
@@ -643,8 +675,7 @@ function validateState(raw: Record<string, unknown>): GameState {
     log: validateNews(raw.log, 'log'),
     ...(raw.hour === undefined ? {} : { hour: num(raw.hour, 'hour', 0, 48) }),
     ...(raw.travel === undefined || raw.travel === null ? {} : { travel: validateTravel(raw.travel, party) }),
-    // No pack holds more than a full lineup of Strong Backs can carry; supplies past that are dropped.
-    ...(raw.pack === undefined || raw.pack === null ? {} : { pack: { supplies: Math.min(maxPackSupplies(), int(obj(raw.pack, 'pack').supplies ?? 0, 'pack.supplies', 0, 9999)) } }),
+    ...(raw.pack === undefined || raw.pack === null ? {} : { pack: validatePack(raw.pack) }),
     ...(validateQuestReport(raw.questReport) ? { questReport: validateQuestReport(raw.questReport) } : {}),
     ...(raw.scouting === undefined || raw.scouting === null ? {} : { scouting: validateScouting(raw.scouting) }),
     ...(raw.showmatch === undefined ? {} : { showmatch: validateShowmatch(raw.showmatch) }),
@@ -653,6 +684,10 @@ function validateState(raw: Record<string, unknown>): GameState {
     ...(sponsor ? { sponsor } : {}),
     ...(raw.sponsorFreeDay === undefined ? {} : { sponsorFreeDay: int(raw.sponsorFreeDay, 'sponsorFreeDay') }),
   };
+  // Work the Workshop no longer offers (or a second order on a part) is dropped, and the gold paid for it comes back.
+  const orders = state.workshopOrders;
+  state.workshopOrders = orders.filter((o, i) => nextJob(state, o.part) && orders.findIndex((x) => x.part === o.part) === i);
+  state.gold += orders.filter((o) => !state.workshopOrders.includes(o)).reduce((n, o) => n + o.paid, 0);
   tidyLineup(state);
   return state;
 }

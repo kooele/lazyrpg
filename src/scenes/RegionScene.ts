@@ -10,7 +10,9 @@ import {
 } from '../game/travel';
 import { endDayFlow } from '../ui/endDay';
 import { innCost } from '../game/city';
-import { isSettlement, nightlySupplies, packBulk, packCapacity, packOf } from '../game/supplies';
+import { cargoCapacity, cargoOver, cargoUsed, packOf } from '../game/cargo';
+import { isSettlement, nightlySupplies } from '../game/supplies';
+import { cargoDialog } from '../ui/cargo';
 import { suppliesDialog } from '../ui/supplies';
 import { checkEncounters, encounterText, getawayChance, tryGetaway } from '../game/encounters';
 import { dangerRating, skullText } from '../game/board';
@@ -231,7 +233,11 @@ export class RegionScene extends Phaser.Scene {
     panel(this, RX, y, RW, partyH);
     text(this, RX + 12, y + 4, 'On the Road', { fontSize: '12px', color: COLORS.dim });
     const pack = packOf(state).supplies;
-    text(this, RX + RW - 12, y + 4, `Supplies ${pack} (${packBulk(state)}/${packCapacity(state)} Bulk)`, { fontSize: '11px', color: pack < nightlySupplies(members) ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
+    text(this, RX + RW - 114, y + 4, `Supplies: ${pack}`, { fontSize: '11px', color: pack < nightlySupplies(members) ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
+    button(this, RX + RW - 108, y + 2, 102, 18, `Cargo: ${cargoUsed(state)}/${cargoCapacity(state)}`, () => this.leave(() => {
+      this.render();
+      cargoDialog(this, () => this.render());
+    }), { fontSize: 11 });
     members.forEach((c, i) => {
       text(this, RX + 12, y + 20 + i * 17, c.name, { fontSize: '12px' });
       text(this, RX + RW - 12, y + 20 + i * 17, `Health ${healthOf(c)} · Morale ${moraleOf(c)}`, { fontSize: '11px', color: healthOf(c) < 50 ? COLORS.bad : COLORS.dim }).setOrigin(1, 0);
@@ -270,7 +276,7 @@ export class RegionScene extends Phaser.Scene {
     const tx = attack ? RX + half + 6 : RX;
     const tw = attack ? half : RW;
     if (attack) button(this, RX, by, half, BH, 'Attack', () => this.leave(() => this.scene.start('Battle')), { fill: COLORS.fillDanger, fontSize: 15 });
-    const label = this.moving ? 'Stop' : block ? 'Night Has Fallen' : target === null ? 'Wait' : 'Travel';
+    const label = this.moving ? 'Stop' : block ? hourOf(state) >= DUSK ? 'Night Has Fallen' : 'Too Much to Carry' : target === null ? 'Wait' : 'Travel';
     button(this, tx, by, tw, BH, label, () => this.toggleTravel(), {
       enabled: this.moving || !block, fill: this.moving ? undefined : COLORS.fillGo, selected: this.moving, fontSize: label.length > 16 ? 13 : 15,
     });
@@ -287,6 +293,8 @@ export class RegionScene extends Phaser.Scene {
     button(this, RX, by, half, BH, 'Manage Party', () => this.leave(() => this.scene.start('Party')), { fontSize: 13 });
     button(this, RX + half + 6, by, half, BH, atSea(t) ? 'Sleep Aboard: End Day' : 'Make Camp: End Day', () => this.leave(() => this.camp()), { fontSize: 12, fill: COLORS.fillCool });
     if (t.encounter) this.encounterDialog();
+    // More than the party can carry (after a battle, or with someone gone): pick what to leave behind before going on.
+    else if (cargoOver(state)) cargoDialog(this, () => this.render());
   }
 
   /** A group met on the way: who and how dangerous, then Fight (a battle here) or Pass By (travel on). */

@@ -132,7 +132,7 @@ less injury): those stay the skills' own. Battle traits are **minor** next to a 
 | Camp Cook | + | Uncommon | Can make a stew out of anything: on nights camped, supplies count as food one step better for everyone in the camp: more Morale from the same supplies (more than one Camp Cook adds nothing more). |
 | Forager | + | Uncommon | Knows which berries won't kill you: on nights camped, they find food for two: the party eats 2 fewer supplies. |
 | Watchful | + | Uncommon | Sleeps with one eye open: while they're travelling, slipping away from a group looking for a fight works 75% of the time instead of 50%. |
-| Strong Back | + | Common | Hauled sacks at the docks for years: they carry twice as much of the travel pack as anyone else. |
+| Strong Back | + | Common | Hauled sacks at the docks for years: they carry twice as much cargo as anyone else. |
 
 #### Work
 
@@ -253,5 +253,5 @@ How two adventurers with the same build can play differently:
   -2 Movement. New: Manhunter (a 50% roll per Manhunter to catch an escaped human, one a battle each; Hedge Witch's 15% works
   like percentage penetration on Defense). Protective is gone. Highborn stacks and is rare; a Glutton recovers 3 Health a day they
   eat; a Heavy Drinker's share of a round costs double; Stubborn no longer touches Obedience; Materialistic halves
-  losses too; Homesick gains 1 Morale a night in the city. The travel pack holds 4 bulk per member carrying it, 8 for
+  losses too; Homesick gains 1 Morale a night in the city. The party carries 8 cargo per member, 16 for
   a Strong Back.

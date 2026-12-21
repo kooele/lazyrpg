@@ -22,7 +22,8 @@ import { CITY_NODE } from '../src/data/region';
 import { getawayChance } from '../src/game/encounters';
 import { giftBlock, giftItem, giftWorn } from '../src/game/gifts';
 import { addItem, equipItem, itemValue } from '../src/game/inventory';
-import { eatSupplies, nightlySupplies, packCapacity } from '../src/game/supplies';
+import { cargoCapacity } from '../src/game/cargo';
+import { eatSupplies, nightlySupplies } from '../src/game/supplies';
 import { upgradeOf } from '../src/game/wealth';
 
 const hero = (name = 'H', weapon = 'sword_shield'): Character => {
@@ -518,17 +519,17 @@ describe('road traits', () => {
     takeReveals();
   });
 
-  it('Watchful makes getting away likelier; a Strong Back makes the pack bigger, once known', () => {
+  it('Watchful makes getting away likelier; a Strong Back carries more cargo, once known', () => {
     const s = start();
     const w = withHidden(randomAdventurer(3, makeRng(5)), 'watchful', 'strong_back');
     w.contract = partyMemberContract(w, 1, 1);
     s.party.push(w);
     s.lineup.push(w.id);
-    const per = GUILD.travel.packBulkPerMember;
-    expect(packCapacity(s)).toBe(2 * per);
+    const per = GUILD.travel.cargo.perMember;
+    expect(cargoCapacity(s)).toBe(2 * per);
     revealTrait(w, 'strong_back');
     // They carry twice as much as anyone else.
-    expect(packCapacity(s)).toBe(per + 2 * per);
+    expect(cargoCapacity(s)).toBe(per + 2 * per);
     s.travel = { at: CITY_NODE, members: [s.party[0].id, w.id] };
     expect(getawayChance(s)).toBe(0.75);
     expect(getawayChance(s, true)).toBe(GUILD.travel.encounters.getawayChance);

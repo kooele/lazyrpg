@@ -7,6 +7,7 @@ import { ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
 import { CITY_NODE, edgeBetween, edgeHours, regionNode } from '../src/data/region';
 import type { GameState } from '../src/data/types';
 import { Battle, ambushSpots, ambushTiles, deploymentTiles, makeEnemy, makeUnit } from '../src/game/battle';
+import { carriedLoot } from '../src/game/cargo';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveEncounter } from '../src/game/city';
 import { checkEncounters, encounterSite, getawayChance, passEncounter, tryGetaway, wantsFight } from '../src/game/encounters';
@@ -223,7 +224,9 @@ describe('encounters on the regional map', () => {
     const wolves = [1, 2, 3].map((i) => makeEnemy('grey_wolf', 2, makeRng(i)));
     const lines = resolveEncounter(s, 'victory', makeRng(1), [{ id: s.mainId, lowestHp: 0.8, fell: false }], [], { killed: wolves, total: 3 }, 6);
     expect(lines.join(' ')).toMatch(/Wolf Pelt/);
-    expect(s.inventory.filter((i) => i.kind === 'material')).toHaveLength(3);
+    // Carried home as cargo: it reaches the stash once the party is back in the city.
+    expect(carriedLoot(s)).toHaveLength(3);
+    expect(s.inventory).toHaveLength(0);
     expect(s.party[0].xp + s.party[0].level * 1000).toBeGreaterThan(xp + 1000 - 1);
     expect(s.hour).toBe(hour + 2);
     expect(s.travel!.encounter).toBeUndefined();
@@ -232,9 +235,9 @@ describe('encounters on the regional map', () => {
     expect(s.gold).toBeGreaterThanOrEqual(0);
     // Breaking away: no loot.
     s.travel!.encounter = { site: 'millbrook', group: 'wolf_pack', mix: { grey_wolf: 3 }, hostile: false };
-    const before = s.inventory.length;
+    const before = carriedLoot(s).length;
     resolveEncounter(s, 'left', makeRng(2), [], [], { killed: wolves.slice(0, 1), total: 3 }, 3);
-    expect(s.inventory.length).toBe(before);
+    expect(carriedLoot(s).length).toBe(before);
   });
 
   it('a group met survives a save and load (and is dropped if its group is no longer known)', () => {
