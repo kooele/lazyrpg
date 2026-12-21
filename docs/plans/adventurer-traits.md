@@ -59,7 +59,7 @@ less injury): those stay the skills' own. Battle traits are **minor** next to a 
 | Superstitious | ± | Common | Spooked by the dead: -5% damage against Evil enemies (undead and demons), but a church blessing gives them half again the bonus. |
 | Northerner | ± | Uncommon | Grew up in the snow: they resist Chilled 20% more often, but Burn and Explosion deal 10% more damage to them. |
 | Manslayer | + | Uncommon | Has fought men all their life: +10% damage against human foes (bandits, soldiers, rival adventurers), and 10% less damage taken from them. |
-| Manhunter | + | Uncommon | Used to bring in bounties: a human enemy that escapes the battle has a 25% chance to be caught and taken prisoner (each Manhunter in the battle rolls once). |
+| Manhunter | + | Uncommon | Used to bring in bounties: after a won battle, each Manhunter has a 50% chance to catch a human enemy that escaped and take them prisoner, one a battle each. |
 
 #### Tanks
 
@@ -80,7 +80,7 @@ less injury): those stay the skills' own. Battle traits are **minor** next to a 
 | Trait | Type | Rarity | Effect |
 |---|---|---|---|
 | Bookworm | ± | Common | Always had their nose in a book: +5% M.Atk in battle, but -5% P.Atk. |
-| Hedge Witch | + | Uncommon | Learned village curses from an old woman in the woods: the statuses they put on enemies ignore 15% of their Resist. |
+| Hedge Witch | + | Uncommon | Learned village curses from an old woman in the woods: the statuses they put on enemies ignore 15% of their Resist, as penetration ignores Defense. |
 | Mender | + | Uncommon | Grew up tending the sick at a temple: their heals restore 5% more HP. |
 
 #### Assassins and Archers
@@ -250,7 +250,8 @@ How two adventurers with the same build can play differently:
   moving away from or toward the nearest known enemy 25% cheaper; Slow to Anger starts at -5% attack and gains 5% per
   enemy attack, up to 3; Duelist (rare) works while engaged; Hedge Witch ignores 15% of Resist; Nimble takes 30% less
   from opportunity attacks; Northerner resists Chilled 20% more often (Burn and Explosion +10%); Hulking +10% Health,
-  -2 Movement. New: Manhunter. Protective is gone. Highborn stacks and is rare; a Glutton recovers 3 Health a day they
+  -2 Movement. New: Manhunter (a 50% roll per Manhunter to catch an escaped human, one a battle each; Hedge Witch's 15% works
+  like percentage penetration on Defense). Protective is gone. Highborn stacks and is rare; a Glutton recovers 3 Health a day they
   eat; a Heavy Drinker's share of a round costs double; Stubborn no longer touches Obedience; Materialistic halves
   losses too; Homesick gains 1 Morale a night in the city. The travel pack holds 4 bulk per member carrying it, 8 for
   a Strong Back.

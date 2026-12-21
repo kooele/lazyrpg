@@ -440,24 +440,36 @@ describe('build traits', () => {
     expect(Math.abs(hurt(nimble) - hurt(plain) * 0.7)).toBeLessThanOrEqual(1);
   });
 
-  it('Manhunter: an escaped human may be caught, a roll for each Manhunter', () => {
-    const setup = (n: number) => {
-      const hunters = Array.from({ length: n }, (_, i) => at(withTraits('manhunter'), 1, 1 + i));
-      const bandit = at(makeEnemy('bandit', 3, makeRng(1)), 5, 1, 'enemy');
-      const wolf = at(makeEnemy('grey_wolf', 3, makeRng(2)), 6, 1, 'enemy');
-      for (const x of [bandit, wolf]) {
+  it('Manhunter: a 50% roll to catch an escaped human, one a battle each', () => {
+    const setup = (hunters: number, bandits: number) => {
+      const us = Array.from({ length: hunters }, (_, i) => at(withTraits('manhunter'), 1, 1 + i));
+      const prey = Array.from({ length: bandits }, (_, i) => at(makeEnemy('bandit', 3, makeRng(i + 1)), 5, 1 + i, 'enemy'));
+      const wolf = at(makeEnemy('grey_wolf', 3, makeRng(9)), 6, 5, 'enemy');
+      for (const x of [...prey, wolf]) {
         x.alive = false;
         x.escaped = true;
       }
-      return { b: new Battle(openMap(), [...hunters, bandit, wolf], makeRng(1)), bandit };
+      return { b: new Battle(openMap(), [...us, ...prey, wolf], makeRng(1)), prey };
     };
-    const one = setup(1);
-    expect(one.b.catchEscapees(() => 0.5).caught).toEqual([]);
-    expect(one.b.catchEscapees(() => 0.1).caught).toEqual([one.bandit]);
-    const two = setup(2);
-    const rolls = [0.5, 0.1];
-    expect(two.b.catchEscapees(() => rolls.shift()!).caught).toEqual([two.bandit]);
+    const one = setup(1, 2);
+    expect(one.b.catchEscapees(() => 0.6).caught).toEqual([]);
+    // Every roll succeeds, but one Manhunter catches only one; the wolf isn't human.
+    expect(one.b.catchEscapees(() => 0.4).caught).toEqual([one.prey[0]]);
+    // Two Manhunters: the first misses the first bandit and the second catches it; the first then catches the other.
+    const two = setup(2, 2);
+    const rolls = [0.6, 0.4, 0.4];
+    expect(two.b.catchEscapees(() => rolls.shift()!).caught).toEqual(two.prey);
     takeReveals();
+  });
+
+  it('Hedge Witch lowers the Resist stat like penetration, not the chance', () => {
+    const w = at(withTraits('hedge_witch'));
+    const e = at(hero('E'), 2, 1, 'enemy');
+    e.stats.resist = 200;
+    const b = new Battle(openMap(), [w, e], makeRng(1));
+    const cursed = b.resistChance(e, w);
+    e.stats.resist = 170;
+    expect(cursed).toBe(b.resistChance(e));
   });
 
   it('battle traits stay small next to passives', () => {

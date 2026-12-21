@@ -167,8 +167,8 @@ export interface TraitDef {
   /** Damage taken from enemies of this category (human also counts adventurers; Manslayer). */
   fromCategory?: { category: string; pct: number };
   /**
-   * After a battle: each escaped enemy of this category is caught with `chance`, rolled once per adventurer with the
-   * trait who fought in it (Manhunter).
+   * After a won battle: each escaped enemy of this category is caught with `chance`, rolled by each adventurer with the
+   * trait who fought in it and hasn't caught one yet: one a battle each (Manhunter).
    */
   catchEscaped?: { category: string; chance: number };
   /** While engaged: damage dealt to and taken from the foe they're engaged with, and taken from anyone else (Duelist). */
@@ -297,9 +297,9 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   manhunter: {
     name: 'Manhunter',
-    description: 'Used to bring in bounties: a human enemy that escapes the battle has a 25% chance to be caught and taken prisoner (each Manhunter in the battle rolls once).',
+    description: 'Used to bring in bounties: after a won battle, each Manhunter has a 50% chance to catch a human enemy that escaped and take them prisoner, one a battle each.',
     kind: 'good', group: 'foes', rarity: 'uncommon',
-    catchEscaped: { category: 'human', chance: 0.25 },
+    catchEscaped: { category: 'human', chance: 0.5 },
   },
 
   // ---- Tanks ----
@@ -342,7 +342,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   hedge_witch: {
     name: 'Hedge Witch',
-    description: 'Learned village curses from an old woman in the woods: the statuses they put on enemies ignore 15% of their Resist.',
+    description: 'Learned village curses from an old woman in the woods: the statuses they put on enemies ignore 15% of their Resist, as penetration ignores Defense.',
     kind: 'good', group: 'mage', rarity: 'uncommon',
     resistPen: 0.15,
   },

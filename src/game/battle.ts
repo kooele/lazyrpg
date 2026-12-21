@@ -765,19 +765,21 @@ export class Battle {
   }
 
   /**
-   * After the battle: escaped enemies a Manhunter caught. Each escaped enemy of the trait's category gets a roll per
-   * adventurer with it who fought (each one a chance on its own). Returns those caught; the traits that caught one show.
+   * After the battle: escaped enemies a Manhunter caught. Each escaped enemy of the trait's category gets a roll from
+   * each adventurer with it who fought and hasn't caught one yet: each Manhunter catches at most one a battle.
+   * Returns those caught; the traits that caught one show.
    */
   catchEscapees(rng: Rng): { caught: Unit[]; by: { hunter: Unit; prey: Unit }[] } {
-    const hunters = this.units.filter((u) => u.team === 'player' && traitValueOf(u.character, 'catchEscaped'));
+    const free = this.units.filter((u) => u.team === 'player' && traitValueOf(u.character, 'catchEscaped'));
     const caught: Unit[] = [];
     const by: { hunter: Unit; prey: Unit }[] = [];
     for (const prey of this.units.filter((u) => u.team === 'enemy' && u.escaped && !u.spawned)) {
-      for (const h of hunters) {
+      for (const h of free) {
         const t = traitValueOf(h.character, 'catchEscaped')!;
         if (this.foeCategory(prey) !== t.value.category || rng() >= t.value.chance) continue;
         caught.push(prey);
         by.push({ hunter: h, prey });
+        free.splice(free.indexOf(h), 1);
         revealTrait(h.character, t.id);
         break;
       }
@@ -2279,10 +2281,13 @@ export class Battle {
    * part of its Resist; `known`: only if the party knows about the trait, for what the screen shows).
    */
   resistChance(t: Unit, source?: Unit, known = false): number {
-    return Math.round(resistChance(this.stat(t, 'resist') * (1 - this.resistPenOf(source, t, known)), this.rules.defenseScale) * 100);
+    return Math.round(resistChance(penetrate(this.stat(t, 'resist'), this.resistPenOf(source, t, known) * 100, 0), this.rules.defenseScale) * 100);
   }
 
-  /** Hedge Witch: the share of `t`'s Resist that `source`'s statuses ignore (0 without the trait). */
+  /**
+   * Hedge Witch: the share of `t`'s Resist that `source`'s statuses ignore (0 without the trait). It works like
+   * percentage penetration on Defense: it lowers the Resist stat before the curve turns it into a chance.
+   */
   private resistPenOf(source: Unit | undefined, t: Unit, known = false): number {
     if (!source || source.team === t.team) return 0;
     return traitValueOf(known ? asKnown(source.character) : source.character, 'resistPen')?.value ?? 0;
@@ -3409,7 +3414,7 @@ export class Battle {
       // Hedge Witch: their curses ignore part of the Resist. Northerner: the cold is easier to shake off.
       const pen = this.resistPenOf(source, t);
       const witch = pen ? traitValueOf(source.character, 'resistPen') : null;
-      const cursed = resistChance(this.stat(t, 'resist') * (1 - pen), this.rules.defenseScale);
+      const cursed = resistChance(penetrate(this.stat(t, 'resist'), pen * 100, 0), this.rules.defenseScale);
       const tough = traitsOf(t.character).find((x) => TRAITS[x].resistMore?.statuses.includes(id));
       const n = tough ? TRAITS[tough].resistMore!.mult : 1;
       const chance = Math.min(1, cursed * n);
