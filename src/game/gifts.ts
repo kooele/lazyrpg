@@ -19,7 +19,7 @@ export const isGift = (c: Character) => hasWealth(c);
 /** What `c` would sell the piece of `kind` they have for, if given another (null if they have none, or for the main character). */
 export function giftTrade(c: Character, kind: GearKind): { piece: Gear; gold: number } | null {
   const piece = c[slotOf(kind)];
-  return piece && isGift(c) ? { piece, gold: Math.round(itemValue(piece) * GUILD.gift.sellShare) } : null;
+  return piece && isGift(c) ? { piece, gold: itemValue(piece) } : null;
 }
 
 /** What handing over a piece did, for the screen and its message. */

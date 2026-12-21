@@ -101,9 +101,6 @@ export interface ChurchConfig {
   heal: { gold: number; health: number };
 }
 
-/** Gear qualities the party can own (equipment.json qualities without enemyOnly). */
-export const GEAR_QUALITY_IDS = ['crude', 'common', 'fine', 'masterwork'] as const;
-export type GearQualityId = (typeof GEAR_QUALITY_IDS)[number];
 /** Qualities that can be given as gifts (guild.json gift.relationship): not Crude, and not enemy-made gear. */
 export const GIFT_QUALITIES = ['common', 'fine', 'masterwork'] as const;
 export type GiftQuality = (typeof GIFT_QUALITIES)[number];
@@ -195,7 +192,9 @@ export interface GuildConfig {
     /** Treasure Hunt: roaming groups like an Explore's, the chests, what each holds, and the prize per rank. */
     treasure: {
       mapSize: number; groups: { min: number; max: number }; chests: number; chestShare: number;
-      prize: Record<Rank, GearQualityId>; /** What chests can hold, each with its weight in kg. */ valuables: { name: string; kg: number }[];
+      /** The hunt's prize at each rank: one of the relics, an essence worth `value` gold. */
+      prize: Record<Rank, { value: number; relics: { name: string; kg: number }[] }>;
+      /** What chests can hold, each with its weight in kg. */ valuables: { name: string; kg: number }[];
     };
   };
   /** Showmatches against rival parties (see guild.json showmatch). */
@@ -294,7 +293,7 @@ export interface GuildConfig {
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
   guildDrink: { price: number; relationship: number };
   /** Gifts of gear to party members (see guild.json gift). */
-  gift: { relationship: Record<GiftQuality, number>; sellShare: number };
+  gift: { relationship: Record<GiftQuality, number> };
   /** Personal wealth (see guild.json wealth). */
   wealth: { startingPerLevel: number; startingSpread: [number, number]; upgradeChanceExponent: number; tiers: WealthTier[] };
   /** Renown contract members want before they'll sign (see guild.json hiring). */
@@ -399,10 +398,6 @@ function range(v: unknown, path: string, min = 0): [number, number] {
   const a = num(v[0], `${path}[0]`, min);
   const b = num(v[1], `${path}[1]`, a);
   return [a, b];
-}
-/** Check that every key of `shape` exists in `v` as a number (or as a nested shape). */
-function quality(v: unknown, path: string): GearQualityId {
-  return (GEAR_QUALITY_IDS as readonly unknown[]).includes(v) ? v as GearQualityId : fail(path, `must be one of ${GEAR_QUALITY_IDS.join(', ')}`);
 }
 
 function parseSponsors(v: unknown): GuildConfig['sponsors'] {
@@ -716,18 +711,21 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         treasure: (() => {
           const tr = obj(t.treasure, 'questTypes.treasure');
           const prize = obj(tr.prize, 'questTypes.treasure.prize');
-          const list = Array.isArray(tr.valuables) && tr.valuables.length ? tr.valuables as unknown[] : fail('questTypes.treasure.valuables', 'must be a non-empty list');
-          const valuables = list.map((v, i) => {
-            const at = `questTypes.treasure.valuables[${i}]`;
-            const o = obj(v, at);
+          const things = (v: unknown, path: string) => (Array.isArray(v) && v.length ? v as unknown[] : fail(path, 'must be a non-empty list')).map((x, i) => {
+            const at = `${path}[${i}]`;
+            const o = obj(x, at);
             return { name: typeof o.name === 'string' && o.name ? o.name : fail(`${at}.name`, 'must be a name'), kg: kg(o.kg, `${at}.kg`) };
           });
           return {
             ...patrols('treasure'),
             chests: Math.round(num(tr.chests, 'questTypes.treasure.chests', 1, 20)),
             chestShare: num(tr.chestShare, 'questTypes.treasure.chestShare', 0, 10),
-            prize: Object.fromEntries(RANKS.map((r) => [r, quality(prize[r], `questTypes.treasure.prize.${r}`)])) as Record<Rank, GearQualityId>,
-            valuables,
+            prize: Object.fromEntries(RANKS.map((r) => {
+              const at = `questTypes.treasure.prize.${r}`;
+              const o = obj(prize[r], at);
+              return [r, { value: Math.round(num(o.value, `${at}.value`, 1)), relics: things(o.relics, `${at}.relics`) }];
+            })) as GuildConfig['questTypes']['treasure']['prize'],
+            valuables: things(tr.valuables, 'questTypes.treasure.valuables'),
           };
         })(),
         collect: (() => {
@@ -833,7 +831,6 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const g = obj(d.gift, 'gift');
       return {
         relationship: numbers<GuildConfig['gift']['relationship']>(g.relationship, 'gift.relationship', [...GIFT_QUALITIES], 100),
-        sellShare: num(g.sellShare, 'gift.sellShare', 0, 1),
       };
     })(),
     showmatch: (() => {

@@ -3,7 +3,7 @@
 import { MAX_PARTY_SIZE } from '../data/content';
 import { BATTLE_HOURS, DAWN, regionNode } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type FoodTier, type InnTier, type Ring } from '../data/guild';
-import { RANKS, SPECIAL_QUEST_TYPES, isGearItem, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
+import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
 import { ENEMY_GROUPS, LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
@@ -655,10 +655,10 @@ export function resolveQuest(
   if (haul.length) {
     gainItems(state, haul);
     const list = (xs: Item[]) => stacks(xs).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
-    const goods = haul.filter((i) => !isGearItem(i));
-    const gear = haul.filter(isGearItem);
+    const prize = haul.filter((i) => i.kind === 'crystal');
+    const goods = haul.filter((i) => !prize.includes(i));
     if (goods.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(goods)}, ${type === 'treasure' ? 'valuables' : 'materials'} worth ${goods.reduce((sum, i) => sum + itemValue(i), 0)} gold (to sell at the Marketplace).`);
-    if (gear.length) lines.push(`The prize: ${list(gear)} (fits nobody in the party; to sell at the Marketplace: ${gear.reduce((sum, i) => sum + itemValue(i), 0)} gold).`);
+    for (const i of prize) lines.push(`The prize: ${itemName(i)} (an essence: ${itemXp(i)} XP for a member in Equipment, or ${itemValue(i)} gold at the Marketplace).`);
   }
   // The party's sponsor pays for a completed quest, for kills, or for prisoners.
   lines.push(...sponsorQuestPay(state, { type, success, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));

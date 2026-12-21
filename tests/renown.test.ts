@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOOT } from '../src/data/enemies';
 import { GUILD } from '../src/data/guild';
-import { QUEST_TYPES, SPECIAL_QUEST_TYPES, isGearItem, type Character, type GameState, type Sponsor, type Talents } from '../src/data/types';
+import { QUEST_TYPES, SPECIAL_QUEST_TYPES, type Character, type GameState, type Sponsor, type Talents } from '../src/data/types';
 import { Battle, makeEnemy, makeUnit } from '../src/game/battle';
 import { rollQuestType } from '../src/game/board';
 import { gainFor, incomeFor } from '../src/game/campaign';
@@ -15,6 +15,7 @@ import { isPartyMember, joinParty, memberContract, openingTerms } from '../src/g
 import { OPPOSITE, depthFrom, fromSide, generateArenaMap, generateMap, passable, reachableTiles } from '../src/game/grid';
 import { createGuild, leaderboard } from '../src/game/guild';
 import { claimBlock, claimCost, claimSpecialQuest, huntersGuildDay, makeSpecialQuest } from '../src/game/huntersGuild';
+import { itemName, itemValue, itemXp } from '../src/game/inventory';
 import { OBJECTIVES, applyFoeTraits, bountyTarget, chestValue, treasureNeeded } from '../src/game/objective';
 import { parseSave, serializeSave } from '../src/game/save';
 import { commissionBlock, commissionRecruit, scoutCost, scoutDays, scoutingDay, startingTalents, stepsCost } from '../src/game/scouting';
@@ -331,17 +332,20 @@ describe('Bounty Hunts', () => {
 });
 
 describe('Treasure Hunts', () => {
-  it('bring home a valuable per chest opened, and the prize at the full reward', () => {
+  it('bring home a valuable per chest opened, and a relic as the prize at the full reward', () => {
     const q = makeSpecialQuest('B', 1, makeRng(3), 'treasure');
     const T = GUILD.questTypes.treasure;
     const o = OBJECTIVES.treasure;
     expect(treasureNeeded()).toBe(Math.round(T.chests * GUILD.questTypes.fullAt.treasure));
     const full = o.haul!(q, 1, 'victory', makeRng(1));
     expect(full.filter((i) => i.kind === 'junk')).toHaveLength(T.chests);
-    expect(full.every((i) => isGearItem(i) || i.value === chestValue(q))).toBe(true);
-    const prize = full.filter(isGearItem);
-    expect(prize).toHaveLength(1);
-    expect(isGearItem(prize[0]) && prize[0].quality).toBe(T.prize.B);
+    expect(full.filter((i) => i.kind === 'junk').every((i) => itemValue(i) === chestValue(q))).toBe(true);
+    // The prize is an essence: XP for a member, or gold.
+    const prize = full.filter((i) => i.kind !== 'junk');
+    expect(prize.map((i) => [i.kind, itemValue(i), itemXp(i)])).toEqual([['crystal', 500, 1000]]);
+    expect(T.prize.B.relics.map((r) => r.name)).toContain(itemName(prize[0]));
+    // Worth more at each higher rank.
+    expect((['D', 'C', 'B', 'A', 'S'] as const).map((r) => T.prize[r].value)).toEqual([60, 200, 500, 900, 1500]);
     const part = o.haul!(q, 2 / T.chests, 'left', makeRng(1));
     expect(part).toHaveLength(2);
     expect(o.haul!(q, 1, 'defeat', makeRng(1))).toEqual([]);
@@ -352,8 +356,8 @@ describe('Treasure Hunts', () => {
     s.quest = { ...makeSpecialQuest('D', 1, makeRng(5), 'treasure'), days: 1 };
     const lines = resolveQuest(s, 'victory', makeRng(2), [], [], { killed: [], total: 2 }, 4, 1);
     expect(lines.join(' ')).toMatch(/Found: .*valuables worth/);
-    expect(lines.join(' ')).toMatch(/The prize: /);
-    expect(s.inventory.filter(isGearItem)).toHaveLength(1);
+    expect(lines.join(' ')).toMatch(/The prize: .* \(an essence: 120 XP for a member in Equipment, or 60 gold at the Marketplace\)/);
+    expect(s.inventory.filter((i) => i.kind === 'crystal')).toHaveLength(1);
   });
 });
 

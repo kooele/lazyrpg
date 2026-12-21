@@ -21,12 +21,12 @@ const tenths = (n: number) => Math.round(n * 10) / 10;
 
 /**
  * What an item weighs, by what it is: a weapon's or armor's `kg` in equipment.json, an enemy's drop's in enemies.json, a
- * gathered resource's or a chest valuable's in guild.json (loot no longer in the game: travel.cargo.other).
+ * gathered resource's, or a chest valuable's or prize's in guild.json (loot no longer in the game: travel.cargo.other).
  */
 export function itemKg(i: Item): number {
   if (isGearItem(i)) return (i.kind === 'weapon' ? WEAPONS : ARMORS)[i.type]?.kg ?? GUILD.travel.cargo.other;
   const Q = GUILD.questTypes;
-  const known = i.source === 'treasure' ? Q.treasure.valuables.find((v) => v.name === i.name)
+  const known = i.source === 'treasure' ? [...Q.treasure.valuables, ...Object.values(Q.treasure.prize).flatMap((p) => p.relics)].find((v) => v.name === i.name)
     : i.source.startsWith('resource:') ? Q.collect.resources[i.source.slice('resource:'.length)]
       : ENEMIES[i.source]?.drops.find((d) => d.name === i.name);
   return known?.kg ?? GUILD.travel.cargo.other;

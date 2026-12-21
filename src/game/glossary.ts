@@ -132,7 +132,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `It can then be bettered, a step at a time. Each figure is the carriage's new total:\n${steps('speed')}\n${steps('cargo')}\n\n`
     + `Speed and cargo can be worked on at once. An order not yet started can be cancelled for a full refund. The carriage stays in use meanwhile; work finished while it's away goes on once it's back.`);
   add('City', 'Marketplace',
-    `Sell materials, valuables, essences and gear here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at full value.`);
+    `Sell materials, valuables, essences and gear here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at the value shown.`);
   // Campaign difficulty: chosen for a new campaign, seen from the city menu's Campaign.
   const opts = (list: { label: string; effect: string }[]) => list.map((o) => `• ${o.label}: ${o.effect}`).join('\n');
   add('City', 'Game Speed',
@@ -206,8 +206,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const HG = G.huntersGuild;
   add('Quests', 'Special Quests',
     `Bounty Hunts and Treasure Hunts never reach the Quest Board: the Hunter's Guild offers them (a location in ${G.city}), and rivals never get them. Up to ${HG.offers} are on offer at a time, at your party's rank: a new one ${HG.newEveryDays === 1 ? 'every day' : `every ${HG.newEveryDays} days`}, each staying ${HG.staysDays} days.\n\n`
-    + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay more gold than board quests, and a Treasure Hunt also brings home valuables and its prize, a weapon or armor to sell (it fits nobody in your party):\n`
-    + (['D', 'C', 'B', 'A', 'S'] as const).map((r) => `• ${r} rank: ${QUALITIES[G.questTypes.treasure.prize[r]].name}`).join('\n'));
+    + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay more gold than board quests, and a Treasure Hunt also brings home valuables and its prize, a relic holding magical power (see Essences), worth:\n`
+    + (['D', 'C', 'B', 'A', 'S'] as const).map((r) => `• ${r} rank: ${n(G.questTypes.treasure.prize[r].value)} gold or ${n(G.questTypes.treasure.prize[r].value * LOOT.essenceXp)} XP`).join('\n'));
   add('Quests', 'Completion',
     `When a quest's battle ends, however it ends, the quest is scored by how much of its objective was done, and pays that share of the full reward (gold, renown and XP). Each type has a mark that earns the full reward:\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${pct(o.fullAt)}`).join('\n') + '\n\n'
@@ -231,10 +231,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Valuables (rings, purses, plunder...): sell them at the Marketplace.\n`
     + `• Essences: see their own entry.\n`
     + `• Trophies: proof of killing something dangerous with little else worth taking, such as a goblin or a giant. Turn them in at the city gate for gold.\n`
-    + `• Weapons and armor: humans and hobgoblins leave the gear they fought with. It was made for them and fits nobody in your party: sell it at the Marketplace. A human's is about one quality below an adventurer's of the same level. ${Object.values(QUALITIES).filter((q) => q.enemyOnly).map((q) => q.name).join(', ').replace(/, ([^,]*)$/, ' and $1')} gear isn't worth taking.\n\n`
+    + `• Weapons and armor: humans and hobgoblins leave the gear they fought with. It was made for them and fits nobody in your party: sell it at the Marketplace, for half of what the Smithy asks. A human's is about one quality below an adventurer's of the same level. ${Object.values(QUALITIES).filter((q) => q.enemyOnly).map((q) => q.name).join(', ').replace(/, ([^,]*)$/, ' and $1')} gear isn't worth taking.\n\n`
     + `Loot only comes home from a won battle, once no enemy is left on the map, and every enemy defeated counts, including those beyond what the quest asked for. Loot takes room on the way home (see Cargo).`);
   add('Rewards', 'Essences',
-    `Some loot holds a soul or magical power: mana cores, soul gems, a demon's heart, a lich's grimoire... Use one on a member in Equipment for XP, or sell it at the Marketplace.\n\n`
+    `Some loot holds a soul or magical power: mana cores, soul gems, a demon's heart, a lich's grimoire, a Treasure Hunt's prize... Use one on a member in Equipment for XP, or sell it at the Marketplace.\n\n`
     + `The more it's worth, the more XP it gives: ${ESSENCES.map((d) => `${n(d.value * LOOT.essenceXp)} XP or ${n(d.value)} gold for a ${d.name}`).join(', ')}.`);
   add('Rewards', 'Prisoners',
     `Human enemies who surrender are taken prisoner if you win, if the party has room for them (see Cargo). The city gate won't let them in until each one is registered:\n\n`
@@ -327,7 +327,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Party', 'Equipment',
     `Every adventurer has a weapon and a body armor. Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
     + `• Weapons set the Basic Attack's range and add one skill: Magic Bolt (Staff, Crystal), Circle Swing (Greatsword, Spear), Shield Slam (shields), Switch Mode (bows), Quick Attack or Swap to Hand Bow (daggers).\n• Bows hit for less than melee weapons but reach much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: ×0.6 P.Atk. No Armor: ×0.6 Defense.\n\n`
-    + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold.`);
+    + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold. Gear sells for ${pct(SMITHY.resale)} of the Smithy's price.`);
   add('Party', 'Contracts',
     `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week.\n\n`
     + `When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party (see Renewal); if you don't, they leave at the End Day after, paid what they're owed. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.`);
@@ -364,7 +364,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Falls:\n• −${K.relationshipFailedQuest} to −${K.relationshipFailedQuest + K.relationshipFailedQuestShortfall} per failed quest together (the further short, the more)\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −${-K.relationshipUnpaid} per missed payday (contract members)\n• Halved when you fire a Party Member`);
   const GF = G.gift;
   add('Party', 'Gifts',
-    `Any gear the Smithy makes for a member (not your own character) is a gift, theirs to keep even if they leave. They wear it, sell the piece it replaces (${pct(GF.sellShare)} of its value goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
+    `Any gear the Smithy makes for a member (not your own character) is a gift, theirs to keep even if they leave. They wear it, sell the piece it replaces (${pct(SMITHY.resale)} of its price goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
     + `Relationship: +${GF.relationship.common} for Common, +${GF.relationship.fine} Fine, +${GF.relationship.masterwork} Masterwork. Crude gear earns none.`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`

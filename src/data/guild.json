@@ -77,12 +77,18 @@
       "partialShare": 0.4
     },
     "treasure": {
-      "_comment": "Treasure Hunt (from the Hunter's Guild, never on the board): chests treasure chests lie around a mapSize x mapSize map, guarded by enemies roaming in groups like an Explore's; a party member opens one by walking onto it. Completion is chests opened / chests (fullAt.treasure pays in full). Every chest opened holds a valuable (one of valuables, each with its weight in kg) worth chestShare of the quest's gold, to sell at the Marketplace, and opening enough for the full reward also brings home the hunt's prize: a weapon or armor of prize's quality for the quest's rank (it fits nobody in the party, so it's for selling). Nothing comes home if the whole party falls.",
+      "_comment": "Treasure Hunt (from the Hunter's Guild, never on the board): chests treasure chests lie around a mapSize x mapSize map, guarded by enemies roaming in groups like an Explore's; a party member opens one by walking onto it. Completion is chests opened / chests (fullAt.treasure pays in full). Every chest opened holds a valuable (one of valuables, each with its weight in kg) worth chestShare of the quest's gold, to sell at the Marketplace, and opening enough for the full reward also brings home the hunt's prize: one of the relics prize lists for the quest's rank (each with its weight in kg), an essence worth value gold (or enemies.json loot.essenceXp times that in XP: about a level for one member of the rank). Nothing comes home if the whole party falls.",
       "mapSize": 25,
       "groups": { "min": 2, "max": 3 },
       "chests": 5,
       "chestShare": 0.15,
-      "prize": { "S": "masterwork", "A": "masterwork", "B": "fine", "C": "common", "D": "common" },
+      "prize": {
+        "D": { "value": 60, "relics": [{ "name": "Glimmering Charm", "kg": 0.1 }, { "name": "Hedge Wizard's Wand", "kg": 0.3 }, { "name": "Hallowed Candle", "kg": 0.4 }] },
+        "C": { "value": 200, "relics": [{ "name": "Runed Amulet", "kg": 0.2 }, { "name": "Scrying Bowl", "kg": 1.5 }, { "name": "Whispering Idol", "kg": 2 }] },
+        "B": { "value": 500, "relics": [{ "name": "Saint's Fingerbone", "kg": 0.1 }, { "name": "Everburning Lantern", "kg": 1.5 }, { "name": "Tome of Lost Rites", "kg": 2.5 }] },
+        "A": { "value": 900, "relics": [{ "name": "Crown of Stars", "kg": 1 }, { "name": "Archmage's Orb", "kg": 2 }, { "name": "Chained Spirit Urn", "kg": 3 }] },
+        "S": { "value": 1500, "relics": [{ "name": "Sunken King's Sceptre", "kg": 2 }, { "name": "Shard of a Fallen Star", "kg": 3 }, { "name": "Heart of the Mountain", "kg": 4 }] }
+      },
       "valuables": [
         { "name": "Silver Goblet", "kg": 0.4 },
         { "name": "Jewelled Brooch", "kg": 0.1 },
@@ -366,9 +372,8 @@
     "relationship": 1
   },
   "gift": {
-    "_comment": "Gifts of gear: any weapon or armor the Smithy makes for a party member other than the main character. It's theirs for keeps: they wear it, sell the piece it replaces for sellShare of its value (the gold goes to their wealth), and from then on save up to upgrade it (their target gear is its type). Their relationship rises by relationship for its quality once it's handed over (Crude gear earns none).",
-    "relationship": { "common": 1, "fine": 5, "masterwork": 25 },
-    "sellShare": 0.5
+    "_comment": "Gifts of gear: any weapon or armor the Smithy makes for a party member other than the main character. It's theirs for keeps: they wear it, sell the piece it replaces (equipment.json smithy.resale; the gold goes to their wealth), and from then on save up to upgrade it (their target gear is its type). Their relationship rises by relationship for its quality once it's handed over (Crude gear earns none).",
+    "relationship": { "common": 1, "fine": 5, "masterwork": 25 }
   },
   "wealth": {
     "_comment": "Adventurers' personal wealth: what they're paid (wages, loot cuts, final wages, release payouts) is theirs. The leader has none and takes no cut. The number is hidden: the game shows only its tier (tiers, poorest first: a tier holds wealth below its 'below' gold; the last has no limit). Free adventurers arrive with startingPerLevel x level gold, times a random factor in startingSpread. Adventurers in the guild hall work odd jobs each day (the Odd Jobs activity's gold, see schedule.oddJobsGold) and pay their own food and lodging: their wealth tier's food tier and lodging (an inn, or 'stables' for the stables). A tier's demand multiplies what they ask in a contract negotiation (pay and cut): the poor are desperate for work and settle for less. Every End Day in the city, a party member may upgrade their own weapon or armor one quality, with a chance of (1 - price / wealth) ^ upgradeChanceExponent: likely when it's a small part of their wealth, never when it would take all of it (rival members roll the same each day) (Crude, Common, Fine, Masterwork; same type) at the Smithy's price, cheapest first: Crude and Common on the spot, better gear to order (it takes the Smithy's usual days and workers). The old piece is replaced.",

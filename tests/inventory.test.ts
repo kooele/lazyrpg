@@ -29,7 +29,8 @@ describe('the stash', () => {
     addItem(s, 'weapon', gear('staff', 'fine'));
     addItem(s, 'weapon', gear('staff', 'masterwork'));
     expect(sortItems(s.inventory).map(itemName)).toEqual(['Crude Spear', 'Masterwork Staff', 'Fine Staff', 'Common Plate']); // equipment.json order: Spear before Staff
-    expect(itemValue(s.inventory[0])).toBe(100);
+    // Used gear sells for half of what the Smithy asks.
+    expect(s.inventory.map(itemValue)).toEqual([50, 10, 250, 1250]);
     expect(new Set(s.inventory.map((i) => i.id)).size).toBe(4);
   });
 

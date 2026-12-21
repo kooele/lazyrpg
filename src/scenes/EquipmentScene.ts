@@ -43,7 +43,7 @@ function kindLine(kind: GearKind, type: string): string {
 function gearLines(kind: GearKind, g: Pick<Gear, 'type' | 'quality'>): string[] {
   const def = kind === 'weapon' ? WEAPONS[g.type] : ARMORS[g.type];
   if (!def) return [];
-  const lines = [`${kindLine(kind, g.type)} · Value: ${itemValue(g)} Gold`, ...gearStatLines(def, g.quality)];
+  const lines = [`${kindLine(kind, g.type)} · Sells For: ${itemValue(g)} Gold`, ...gearStatLines(def, g.quality)];
   if (kind === 'weapon') lines.push(`Skills: ${WEAPONS[g.type].skills.map((s) => SKILLS[s].name).join(', ')}`);
   return lines;
 }

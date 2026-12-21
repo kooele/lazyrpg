@@ -13,6 +13,7 @@ import { PLACES, pickEncounter } from './board';
 import { tidyLineup } from './city';
 import { rollSponsors } from './sponsors';
 import { maxSupplies } from './cargo';
+import { itemValue } from './inventory';
 import { nextJob } from './workshop';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
@@ -302,7 +303,7 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
     const o = obj(r.ownGear, `${path}.ownGear`);
     for (const kind of GEAR_KINDS) {
       const g = validateGear(o[kind], `${path}.ownGear.${kind}`, kind);
-      if (g && out[kind]) out.wealth = (out.wealth ?? 0) + Math.round(QUALITIES[g.quality].value * GUILD.gift.sellShare);
+      if (g && out[kind]) out.wealth = (out.wealth ?? 0) + itemValue(g);
       else if (g) out[kind] = g;
     }
   }

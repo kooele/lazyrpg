@@ -559,7 +559,7 @@ describe('gifts', () => {
     expect(c.relationship).toBe(20); // only once it's handed over
     let lines: string[] = [];
     for (let i = 0; i < 5; i++) lines = smithyDay(s);
-    const sold = Math.round(itemValue(old) * GUILD.gift.sellShare);
+    const sold = itemValue(old);
     expect(lines).toEqual([`The Smithy finished ${c.name}'s Fine Longbow. ${c.name}'s relationship +5. They sold their old ${gearName(old, 'weapon')} (${sold} gold).`]);
     expect(c.weapon).toEqual({ type: 'longbow', quality: 'fine' });
     expect([s.inventory, c.wealth, c.relationship]).toEqual([[], sold, 20 + GUILD.gift.relationship.fine]);

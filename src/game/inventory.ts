@@ -2,7 +2,7 @@
 // wear it (GearItem.for): gear from battles and chests fits nobody, so it's for selling. Those out on the road use what the
 // party carries there (its cargo) instead of the stash.
 import { gainFor, incomeFor } from './campaign';
-import { ARMORS, QUALITIES, WEAPONS } from '../data/content';
+import { ARMORS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
 import { LOOT } from '../data/enemies';
 import {
   GEAR_KINDS, ITEM_KINDS, STAT_KEYS, isGearItem,
@@ -31,8 +31,8 @@ export function makeLoot(kind: LootItem['kind'], name: string, value: number, so
 /** "Fine Longbow", "Wolf Pelt". */
 export const itemName = (item: Item) => (isGearItem(item) ? gearName(item, item.kind) : item.name);
 
-/** What the item is worth in gold: gear by its quality, loot as it dropped. */
-export const itemValue = (item: Item | Pick<GearItem, 'quality'>) => ('value' in item ? item.value : (QUALITIES[item.quality]?.value ?? 0));
+/** What the item sells for, in gold: loot as it dropped, gear at smithy.resale of what the Smithy asks for one (it doesn't fit the buyer). */
+export const itemValue = (item: Item | Pick<GearItem, 'quality'>) => ('value' in item ? item.value : Math.round((QUALITIES[item.quality]?.value ?? 0) * SMITHY.resale));
 
 /** The XP an item gives when used on a member: an essence's, loot.essenceXp for each gold it's worth (0 = it can't be used). */
 export const itemXp = (item: Item) => (item.kind === 'crystal' ? Math.round(item.value * LOOT.essenceXp) : 0);

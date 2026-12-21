@@ -31,7 +31,7 @@ export interface GameContent {
    * how many orders it works on at once; rush: a rush order per orderable quality (its days of work instead, for this
    * much renown on top of the price).
    */
-  smithy: { buyQualities: string[]; orderDays: Record<string, number>; workers: number; rush: Record<string, { days: number; renown: number }> };
+  smithy: { buyQualities: string[]; orderDays: Record<string, number>; workers: number; /** What gear sells for, as a share of its price here. */ resale: number; rush: Record<string, { days: number; renown: number }> };
   skills: Record<string, SkillDef>;
   tags: Record<string, TagDef>;
   statuses: Record<string, StatusDef>;
@@ -643,6 +643,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     buyQualities,
     orderDays,
     workers: Math.max(1, Math.round(W.num(sm.workers ?? 3, 'smithy.workers'))),
+    resale: Math.max(0, Math.min(1, W.num(sm.resale, 'smithy.resale'))),
     rush,
   };
   const chances = (o: unknown, p: string): GearChances => {

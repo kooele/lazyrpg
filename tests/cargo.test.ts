@@ -1,6 +1,6 @@
 // Cargo: supplies, loot, gear and prisoners share the kg the party can carry on the road.
 import { describe, expect, it } from 'vitest';
-import { ARMORS, ARMOR_TYPES, QUALITIES, WEAPONS, WEAPON_TYPES } from '../src/data/content';
+import { ARMORS, ARMOR_TYPES, WEAPONS, WEAPON_TYPES } from '../src/data/content';
 import { ENEMIES } from '../src/data/enemies';
 import { GUILD } from '../src/data/guild';
 import { CITY_NODE, DUSK } from '../src/data/region';
@@ -131,10 +131,9 @@ describe('cargo', () => {
     expect([ARMORS.leather.kg, ARMORS.mail.kg, ARMORS.plate.kg, WEAPONS.spear.kg]).toEqual([3, 4, 6, 2]);
     // One member can carry a knight's whole kit.
     expect(WEAPONS.sword_shield.kg + ARMORS.plate.kg).toBeLessThanOrEqual(GUILD.travel.cargo.perMember);
-    // Even Crude gear is worth more for its weight than a supply.
-    for (const g of [...WEAPON_TYPES.map((t) => WEAPONS[t]), ...ARMOR_TYPES.map((t) => ARMORS[t])]) expect(QUALITIES.crude.value / g.kg, g.id).toBeGreaterThan(GUILD.travel.supplyPrice);
     const { treasure, collect } = GUILD.questTypes;
     for (const v of treasure.valuables) expect(itemKg(makeLoot('junk', v.name, 50, 'treasure')), v.name).toBe(v.kg);
+    for (const p of Object.values(treasure.prize)) for (const r of p.relics) expect(itemKg(makeLoot('crystal', r.name, p.value, 'treasure')), r.name).toBe(r.kg);
     for (const r of Object.values(collect.resources)) expect(itemKg(makeLoot('material', r.item, 20, `resource:${r.id}`)), r.id).toBe(r.kg);
     expect([0.1, 2, 12.7].every(isKg)).toBe(true);
     expect([0, 0.25, -1, '2', undefined].some(isKg)).toBe(false);

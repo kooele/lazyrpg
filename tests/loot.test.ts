@@ -108,7 +108,7 @@ describe('enemy loot', () => {
       expect(makeEnemy(t, 5, makeRng(1)).weapon, t).toBeTruthy();
       expect(enemyLoot(makeEnemy(t, 5, makeRng(1))).some((i) => i.kind === 'weapon' || i.kind === 'armor'), t).toBe(false);
     }
-    expect(loot('hobgoblin')).toEqual([['weapon', expect.stringMatching(/^Crude /), 20]]);
+    expect(loot('hobgoblin')).toEqual([['weapon', expect.stringMatching(/^Crude /), 10], ['trophy', 'Hobgoblin Ear', 9]]);
     // Humans leave the weapon and armor they have, but nothing Shoddy.
     const bandit = { ...makeEnemy('bandit', 3, makeRng(4)), weapon: { type: 'spear', quality: 'common' }, armor: { type: 'leather', quality: 'shoddy' } };
     expect(enemyLoot(bandit)).toEqual([{ id: expect.any(String), kind: 'weapon', type: 'spear', quality: 'common' }]);
@@ -143,7 +143,7 @@ describe('enemy loot', () => {
     expect(lines).toContain('Materials: Wolf Pelt ×2, Wolf Fangs ×2, Imp Stinger (to sell at the Marketplace: 61 gold).');
     expect(lines).toContain('Essences: Hellfire Ember (to use on members in Equipment for 12 XP in all, or sell for 6 gold).');
     expect(lines).toContain('Valuables: Stolen Trinkets (to sell at the Marketplace: 3 gold).');
-    expect(lines).toContain('Gear: Crude Spear, Common Leather (fits nobody in the party; to sell at the Marketplace: 120 gold).');
+    expect(lines).toContain('Gear: Crude Spear, Common Leather (fits nobody in the party; to sell at the Marketplace: 60 gold).');
     expect(trophies(s)).toHaveLength(1);
     expect(s.inventory.filter((i) => i.kind === 'weapon' || i.kind === 'armor').map(itemName)).toEqual(['Crude Spear', 'Common Leather']);
   });

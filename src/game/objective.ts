@@ -2,12 +2,11 @@
 // type, so the battle, the scene and resolveQuest ask it instead of branching on the type everywhere.
 // The plan for the other types: docs/plans/v0.3-quest-types.md.
 import { GUILD, type ResourceDef, type ResourceLook } from '../data/guild';
-import { ARMOR_TYPES, QUALITIES, SKILLS, WEAPON_TYPES, hasTag } from '../data/content';
+import { SKILLS, hasTag } from '../data/content';
 import type { Character, Item, Quest, QuestType } from '../data/types';
 import { boostUnit, bundleTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
 import { allSkills, type Rng } from './character';
-import { gear } from './gear';
-import { makeItem, makeLoot } from './inventory';
+import { makeLoot } from './inventory';
 import { OPPOSITE, SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
 import { wantsToFlee } from './ai';
 
@@ -450,8 +449,7 @@ const TREASURE: Objective = {
   },
   goal(q) {
     const T = GUILD.questTypes.treasure;
-    const prize = q ? QUALITIES[T.prize[q.rank]]?.name ?? T.prize[q.rank] : null;
-    return `${T.chests} treasure chests lie around the map: open one by walking onto it, then leave by any edge. ${treasureNeeded()} of them earn the full reward and the hunt's prize (${prize ? `${/^[aeiou]/i.test(prize) ? 'an' : 'a'} ${prize.toLowerCase()} weapon or armor to sell` : 'a weapon or armor to sell, better at higher ranks'}). Every chest holds a valuable to sell${q ? ` (${chestValue(q)} gold each)` : ''}. Enemies roam the area in groups; kills add nothing, but their loot comes home if you drive them all off.`;
+    return `${T.chests} treasure chests lie around the map: open one by walking onto it, then leave by any edge. ${treasureNeeded()} of them earn the full reward and the hunt's prize: a relic holding magical power, to use for XP or sell (${q ? `worth ${T.prize[q.rank].value} gold` : 'worth more at higher ranks'}). Every chest holds a valuable to sell${q ? ` (${chestValue(q)} gold each)` : ''}. Enemies roam the area in groups; kills add nothing, but their loot comes home if you drive them all off.`;
   },
   // The party comes in from its side; the chests lie all over the map, away from it; the enemies roam the far
   // two-thirds of it in groups, off the chests, unaware of the party.
@@ -478,18 +476,16 @@ const TREASURE: Objective = {
   pickups() {
     return { look: 'chest', item: 'Treasure Chest', items: 'Treasure Chests', verb: 'opens', needed: treasureNeeded };
   },
-  // Every chest opened holds a valuable to sell; the full reward brings the prize too. Nothing if the
-  // whole party fell.
+  // Every chest opened holds a valuable to sell; the full reward brings the prize too, a relic (an essence). Nothing if
+  // the whole party fell.
   haul(q, completion, outcome, rng = Math.random) {
     if (outcome === 'defeat') return [];
     const T = GUILD.questTypes.treasure;
     const opened = Math.round(completion * T.chests);
     const out: Item[] = Array.from({ length: opened }, () => makeLoot('junk', T.valuables[Math.floor(rng() * T.valuables.length)].name, chestValue(q), 'treasure'));
     if (completion >= this.fullAt - 1e-9) {
-      const quality = T.prize[q.rank];
-      const weapon = rng() < 0.5;
-      const types = weapon ? WEAPON_TYPES : ARMOR_TYPES;
-      out.push(makeItem(weapon ? 'weapon' : 'armor', gear(types[Math.floor(rng() * types.length)], quality)));
+      const { value, relics } = T.prize[q.rank];
+      out.push(makeLoot('crystal', relics[Math.floor(rng() * relics.length)].name, value, 'treasure'));
     }
     return out;
   },

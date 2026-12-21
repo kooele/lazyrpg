@@ -519,6 +519,9 @@
       ],
       "weaponSkillUse": "basic",
       "gearQuality": "crude",
+      "drops": [
+        {"name": "Hobgoblin Ear", "kind": "trophy", "kg": 0.1, "value": 9}
+      ],
       "abilities": [
         {"name": "Weapon Attack", "does": "sword, spear or bow", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "it and allies around it are Braced (+30% Defense)", "skill": "shield_wall"},
