@@ -215,7 +215,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const HB = G.questTypes.bounty.wanted;
   add('Quests', 'Special Quests',
     `Bounty Hunts and Treasure Hunts never reach the Quest Board: the Hunter's Guild offers them (a location in ${G.city}), and rivals never get them. Up to ${HG.offers} are on offer at a time: a new one ${HG.newEveryDays === 1 ? 'every day' : `every ${HG.newEveryDays} days`}, each staying ${HG.staysDays} days. Rank doesn't matter: any party can claim one it has the renown for, and most are ${HG.skulls[0]} to ${HG.skulls[1]} skulls.\n\n`
-    + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn, and half again for a Bounty Hunt' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay no gold of their own (and so no loot cuts): what you bring home is the reward, and the card shows the most it can be: often 2 to 3 times the gold of a board quest like it.\n\n`
+    + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay no gold of their own (and so no loot cuts): what you bring home is the reward, and the card shows the most it can be: often 2 to 3 times the gold of a board quest like it.\n\n`
     + `• Bounty Hunt: the prisoners you take. The target is wanted at level ${HB.target} and the rest of the band at level ${HB.band}, so each is worth a lot (see Bounties). The dead pay nothing.\n• Treasure Hunt: a valuable in every chest, and a relic for opening ${treasureNeeded()} of ${G.questTypes.treasure.chests} (see Relics).`);
   add('Quests', 'Relics',
     `The prize of a Treasure Hunt: a thing holding magical power, worth ${pct(G.questTypes.treasure.relicShare)} of all the treasure, more for more dangerous hunts. Like any essence, it's used for XP or sold (see Essences).`);
@@ -225,7 +225,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `If the whole party falls, enemies still on the map count as not defeated.`);
   add('Quests', 'Reporting Back',
     `A quest is completed once the party is back in the city. The members gain their XP right after the battle, but the gold, the renown (won or lost), any promotion and your sponsor's pay come with the report at the city gate.\n\n`
-    + `Until then it's still your quest, so you can't accept another. If nobody makes it back, the quest fails and pays nothing.`);
+    + `Until then it's still your quest, so you can't accept another. If nobody makes it back, the quest fails and pays nothing, and the party's loot and prisoners are lost.`);
   add('Quests', 'Failure',
     `A quest fails when it earns less than ${pct(G.questTypes.failBelow)} of its reward. It still pays the share it earned, but costs renown, up to ${C.moraleFailedQuest} Morale and ${K.relationshipFailedQuest} to ${K.relationshipFailedQuest + K.relationshipFailedQuestShortfall} relationship: the further short it fell, the more.`);
   add('Quests', 'Losing Members',

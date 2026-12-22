@@ -8,6 +8,7 @@ import { GUILD } from '../src/data/guild';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, questFought, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
 import { randomAdventurer } from '../src/game/people';
+import { makeLoot } from '../src/game/inventory';
 import { parseSave, serializeSave } from '../src/game/save';
 import { arrival, attackBlock, destination, hourOf, makeCamp, questAhead, questSite, returnHome, routeTo, setOut, suppliesAhead, travelBlock, travelPoint, travelToward, travellers, waitFor, whereText } from '../src/game/travel';
 import { pathSite } from '../src/game/encounters';
@@ -334,6 +335,24 @@ describe('travel', () => {
     expect(s.quest).toBeNull();
     expect(s.progress).toMatchObject({ victories: 0, defeats: 1 });
     expect(s.questReport).toMatchObject({ success: false, gold: 0 });
+  });
+
+  it('a wiped-out party loses its loot and prisoners; one with anybody left brings them home', () => {
+    for (const wiped of [true, false]) {
+      const s = start();
+      setOut(s);
+      const pelt = makeLoot('material', 'Wolf Pelt', 21, 'grey_wolf');
+      const kept = makeLoot('material', 'Bear Pelt', 52, 'brown_bear');
+      s.inventory = [kept];
+      s.pack = { supplies: 2, loot: [pelt] };
+      s.prisoners = [{ character: randomAdventurer(3, makeRng(4)), price: 80, wanted: 4 }];
+      if (wiped) s.travel!.members = [];
+      const lines = returnHome(s).join(' ');
+      expect(s.inventory).toEqual(wiped ? [kept] : [kept, pelt]);
+      expect(s.pack).toEqual({ supplies: 2 });
+      expect(s.prisoners).toHaveLength(wiped ? 0 : 1);
+      expect(lines).toMatch(wiped ? /Nobody came back from the road\. Their loot and prisoners are lost/ : /Back in Arch City/);
+    }
   });
 
   it('a save from before quests were completed at the gate: already paid, and a quest accepted since is kept', () => {

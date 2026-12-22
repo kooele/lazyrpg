@@ -427,6 +427,22 @@ describe('what special quests are worth', () => {
     expect(Math.max(...skulls.bounty)).toBeGreaterThan(8);
   });
 
+  it('either kind costs about the same renown at the same danger', () => {
+    const rng = makeRng(3);
+    // On average, by danger in bands of a skull.
+    const cost = (type: 'bounty' | 'treasure') => {
+      const by = new Map<number, number[]>();
+      for (let i = 0; i < 1500; i++) {
+        const q = makeSpecialQuest(1, rng, type);
+        const k = Math.floor(questDifficulty(q));
+        by.set(k, [...(by.get(k) ?? []), claimCost(q)]);
+      }
+      return (k: number) => by.get(k)!.reduce((n, v) => n + v, 0) / by.get(k)!.length;
+    };
+    const [bountyCost, treasureCost] = [cost('bounty'), cost('treasure')];
+    for (const k of [5, 6, 7]) expect(Math.abs(bountyCost(k) / treasureCost(k) - 1), `${k} skulls: ${bountyCost(k)} and ${treasureCost(k)}`).toBeLessThan(0.25);
+  });
+
   it('any party can claim one it has the renown for', () => {
     for (const rank of RANKS) {
       const s = start();

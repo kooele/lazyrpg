@@ -3,7 +3,7 @@
 import { GUILD } from '../data/guild';
 import { BATTLE_HOURS, CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, edgePoints, hoursFromCity, pointAlong, regionNode, shortestPaths, tripDays, type RegionNode } from '../data/region';
 import type { Character, GameState, Quest, Travel, TravelEncounter } from '../data/types';
-import { cargoOver, unloadCargo } from './cargo';
+import { cargoOver, packOf, unloadCargo } from './cargo';
 import { collectGear } from './smithy';
 import type { Rng } from './character';
 import { completeQuest, departBlock, endDay, innCost, lineupMembers, note, tidyLineup } from './city';
@@ -276,13 +276,18 @@ export function returnHome(state: GameState): string[] {
   if (!t) return [];
   const back = travellers(state);
   const members = back.map((c) => c.id);
-  unloadCargo(state);
+  const wiped = !back.length;
+  if (wiped) {
+    // Nobody to bring them home: the party's loot and prisoners are lost.
+    state.pack = { supplies: packOf(state).supplies };
+    state.prisoners = [];
+  } else unloadCargo(state);
   delete state.travel;
   if (t.fought) {
     state.lastQuestDay = state.day;
     state.questMembers = members;
   }
-  const lines = [note(state, `Back in ${GUILD.city} at ${clock(hourOf(state))} on day ${state.day}.`)];
+  const lines = [note(state, wiped ? 'Nobody came back from the road. Their loot and prisoners are lost.' : `Back in ${GUILD.city} at ${clock(hourOf(state))} on day ${state.day}.`)];
   if (t.fought) lines.push(...completeQuest(state, back));
   // What sponsors owe for the journey's kills and prisoners (nothing if nobody came back to claim it).
   const paid = back.length ? settleSponsors(state, t.sponsorOwed) : [];
