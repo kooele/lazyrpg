@@ -46,9 +46,11 @@ describe('the regional map', () => {
     for (const e of REGION_EDGES) expect(!!e.road).toBe(!e.path && e.sea === undefined && e.streets === undefined);
   });
 
-  it('quest sites are 1 to 4 days away, and the quest board uses them', () => {
-    const counts = [1, 2, 3, 4, 5].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
-    expect(counts).toEqual([7, 8, 7, 4, 0]);
+  it('quest sites are 1 to 6 days there and back, Crossroad 3, and the quest board uses them', () => {
+    expect(tripDays('bastion')).toBe(3);
+    expect(hoursFromCity('bastion') / (DUSK - DAWN)).toBeCloseTo(1.4, 1); // about a day and a half each way
+    const counts = [1, 2, 3, 4, 5, 6, 7].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
+    expect(counts).toEqual([2, 5, 5, 5, 3, 6, 0]);
     expect(PLACES.map((p) => p.id).sort()).toEqual(QUEST_SITES.map((n) => n.id).sort());
     const s = start();
     for (const q of s.guild.board) {
@@ -60,14 +62,14 @@ describe('the regional map', () => {
 
   it('shortcuts join neighbouring places: slower going than a road, but far quicker than the long way round', () => {
     const hours = (a: string, b: string) => routeTo({ at: a, members: [] }, b)!.hours;
-    // Down the Cliff Road, not back through the city and Crossroad (it was 27 hours).
+    // Down the Cliff Road, not back through the city and Crossroad (that would be some 50 hours).
     const cove = routeTo({ at: 'cuttersCove', members: [] }, 'merrow')!;
-    expect(cove.hours).toBeLessThan(8);
+    expect(cove.hours).toBeLessThan(14);
     expect(cove.nodes).not.toContain(CITY_NODE);
-    expect(hours('oldWatch', 'redstoneQuarry')).toBeLessThan(6);
-    expect(hours('kestrelFord', 'northToll')).toBeLessThan(4);
-    expect(hours('fallowCross', 'boneFields')).toBeLessThan(5);
-    expect(hours('ashfordMine', 'ravenHollow')).toBeLessThan(4);
+    expect(hours('oldWatch', 'redstoneQuarry')).toBeLessThan(9);
+    expect(hours('kestrelFord', 'northToll')).toBeLessThan(6);
+    expect(hours('fallowCross', 'boneFields')).toBeLessThan(8);
+    expect(hours('ashfordMine', 'ravenHollow')).toBeLessThan(6);
     const tracks = REGION_EDGES.filter((e) => e.shortcut);
     expect(tracks.length).toBeGreaterThan(8);
     for (const e of tracks) expect(e, `${e.a} to ${e.b}`).toMatchObject({ path: true });
@@ -101,27 +103,25 @@ describe('the regional map', () => {
     if (!r.ok) throw new Error('rejected');
     expect(r.state.travel).toMatchObject({ at: 'eastEnd' });
     expect(r.state.travel!.to).toBeUndefined();
-    expect(routeTo(r.state.travel!, 'merrow')!.hours).toBeLessThan(4);
+    expect(routeTo(r.state.travel!, 'merrow')!.hours).toBeLessThan(6);
   });
 
-  it('the slums and the sewers are 0-day quests in the city, for D and C rank, with their own groups', () => {
+  it('the slums and the sewers are 0-day quests in the city, for D rank, with their own groups', () => {
     expect(tripDays('slums')).toBe(0);
     expect(tripDays('sewers')).toBe(0);
-    for (const rank of ['D', 'C'] as const) {
-      const seen = new Set<string>();
-      for (let i = 0; i < 400; i++) {
-        const q = makeQuest(rank, 1, makeRng(i));
-        if (q.days !== 0) continue;
-        seen.add(q.place!);
-        expect(q.type).not.toBe('collect');
-        expect(q.type).not.toBe('defense');
-        expect(Object.keys(LOCATION_GROUPS[q.place!])).toContain(q.group);
-        expect(q.title).toContain(regionNode(q.place!).name);
-      }
-      expect([...seen].sort(), rank).toEqual(['sewers', 'slums']);
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) {
+      const q = makeQuest('D', 1, makeRng(i));
+      if (q.days !== 0) continue;
+      seen.add(q.place!);
+      expect(q.type).not.toBe('collect');
+      expect(q.type).not.toBe('defense');
+      expect(Object.keys(LOCATION_GROUPS[q.place!])).toContain(q.group);
+      expect(q.title).toContain(regionNode(q.place!).name);
     }
+    expect([...seen].sort()).toEqual(['sewers', 'slums']);
     // Other ranks never post them.
-    for (const rank of ['B', 'A', 'S'] as const) for (let i = 0; i < 100; i++) expect(makeQuest(rank, 1, makeRng(i)).days).toBeGreaterThan(0);
+    for (const rank of ['C', 'B', 'A', 'S'] as const) for (let i = 0; i < 100; i++) expect(makeQuest(rank, 1, makeRng(i)).days).toBeGreaterThan(0);
     // A quick trip: an hour through the streets each way and the battle, back the same day.
     const s = withQuest('sewers');
     setOut(s);
@@ -140,44 +140,44 @@ describe('the regional map', () => {
 
 describe('travel', () => {
   it('setting out puts the party at the city gate; travel stops at dusk, partway along the road', () => {
-    const s = withQuest('gallowsGap');
+    const s = withQuest('fallowCross');
     expect(setOut(s).ok).toBe(true);
     expect(departBlock(s)).toMatch(/already out/);
     expect(s.travel!.at).toBe(CITY_NODE);
-    const r = travelToward(s, 'gallowsGap');
+    const r = travelToward(s, 'fallowCross');
     expect(r.arrived).toBe(false);
     expect(hourOf(s)).toBe(DUSK);
     expect(r.hours).toBeCloseTo(DUSK - DAWN);
     // On the road, between two places.
     expect(s.travel!.to).toBeDefined();
-    const left = routeTo(s.travel!, 'gallowsGap')!.hours;
-    expect(left).toBeCloseTo(hoursFromCity('gallowsGap') - (DUSK - DAWN));
-    expect(travelToward(s, 'gallowsGap').arrived).toBe(false);
+    const left = routeTo(s.travel!, 'fallowCross')!.hours;
+    expect(left).toBeCloseTo(hoursFromCity('fallowCross') - (DUSK - DAWN));
+    expect(travelToward(s, 'fallowCross').arrived).toBe(false);
     expect(travelBlock(s)).toMatch(/Night has fallen/);
     // Camp: the next day starts at dawn, and the party carries on.
     const day = s.day;
     makeCamp(s, makeRng(1));
     expect(s.day).toBe(day + 1);
     expect(hourOf(s)).toBe(DAWN);
-    expect(travelToward(s, 'gallowsGap').arrived).toBe(true);
+    expect(travelToward(s, 'fallowCross').arrived).toBe(true);
     expect(hourOf(s)).toBeCloseTo(DAWN + left);
     expect(attackBlock(s)).toBeNull();
   });
 
   it('travels a little at a time, stopping at dusk or on arrival', () => {
-    const s = withQuest('gallowsGap');
+    const s = withQuest('fallowCross');
     setOut(s);
-    const total = hoursFromCity('gallowsGap');
+    const total = hoursFromCity('fallowCross');
     // Small steps, as the map plays them: no messages until dusk.
     let steps = 0;
-    let r = travelToward(s, 'gallowsGap', 0.25);
-    while (!r.lines.length && steps++ < 1000) r = travelToward(s, 'gallowsGap', 0.25);
+    let r = travelToward(s, 'fallowCross', 0.25);
+    while (!r.lines.length && steps++ < 1000) r = travelToward(s, 'fallowCross', 0.25);
     expect(hourOf(s)).toBe(DUSK);
     expect(r.lines[0]).toMatch(/Dusk falls/);
-    expect(routeTo(s.travel!, 'gallowsGap')!.hours).toBeCloseTo(total - (DUSK - DAWN));
+    expect(routeTo(s.travel!, 'fallowCross')!.hours).toBeCloseTo(total - (DUSK - DAWN));
     makeCamp(s, makeRng(1));
-    r = travelToward(s, 'gallowsGap', 0.25);
-    while (!r.arrived && steps++ < 2000) r = travelToward(s, 'gallowsGap', 0.25);
+    r = travelToward(s, 'fallowCross', 0.25);
+    while (!r.arrived && steps++ < 2000) r = travelToward(s, 'fallowCross', 0.25);
     expect(r.arrived).toBe(true);
     expect(hourOf(s)).toBeCloseTo(DAWN + total - (DUSK - DAWN));
   });
@@ -213,9 +213,9 @@ describe('travel', () => {
   });
 
   it('only at the quest site, and once: the battle takes two hours, then the party heads home', () => {
-    const s = withQuest('kestrelFord');
+    const s = withQuest('saltings');
     setOut(s);
-    expect(attackBlock(s)).toMatch(/Willow Ford/);
+    expect(attackBlock(s)).toMatch(/Saltings/);
     travelToward(s, questSite(s.quest!));
     expect(attackBlock(s)).toBeNull();
     const hour = hourOf(s);

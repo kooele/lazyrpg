@@ -23,11 +23,12 @@ written from the plan's draft roster and no longer follow changes.
   path from the nearest road. Roads have their own encounters, a few common enemies about a skull weaker than the
   regions around them; the path to a site has the site's groups (see the README, Regional travel).
 - **Paths into the wild** leave the roads for the forests, hills, mountains, ruins and coast (dashed on the map). They
-  are rough going: 32 map pixels an hour against 48 on a road.
+  are rough going: about 17 map pixels an hour against 26 on a road (32 and 48 until travel was slowed
+  down).
 - **Travel speed.** The new art is drawn at a larger scale (the city is twice as wide), so the party covers more map
-  pixels an hour than before (12). Quest trips stay within today's range: 0 days in the city, 1 to 4 days outside it.
-  The near country (farms, the coast, the near roads) is 1 to 2 days away, the ruins and forests beyond the towns 2
-  to 3, the mountains and the far western hills 3 to 4.
+  pixels an hour than before (12). Quest trips (there and back): 0 days in the city, 1 to 6 days outside it (1 to
+  4 until travel was slowed down). The near country (farms, the coast, the near roads) takes 1 to 3 days, the ruins and
+  forests beyond the towns 3 to 4, the mountains and the far western hills 5 to 6.
 - **Every quest site has a habitat**, the kind of country it is: moor, farmland, forest, hills, mountains, ruin, coast,
   island, graveyard or city.
 
@@ -74,7 +75,7 @@ human above the Bandit Chief) count at a twentieth of their weight outside Bount
 ## Posting a Quest
 
 1. **Roll the skulls** in the rank's range, as today.
-2. **Pick a location** among those whose trip fits the rank's days (D 0 to 2, C 0 to 3, B 1 to 4, A 1 to 5, S 2 to 6)
+2. **Pick a location** among those whose trip fits the rank's days (D 0 to 4, C 1 to 5, B 2 to 6, A 3 to 7, S 4 or more)
    and that have a common group with a mix within a quarter skull of it, each alike. (A Bounty Hunt counts elite
    groups too.)
 3. **Pick a group there** by the location's weights, among those that fit (an elite one at 0.05 of its weight, or 3

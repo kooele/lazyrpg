@@ -9,9 +9,12 @@ export const DUSK = 20;
 /** Hours a quest's battle takes. */
 export const BATTLE_HOURS = 2;
 /** Map pixels the party covers in an hour on a road (on foot: a carriage is faster, see travelSpeed in game/travel.ts). */
-export const LAND_PX_PER_HOUR = 48;
-/** Map pixels the party covers in an hour on a path into the wild (rough going). */
-export const PATH_PX_PER_HOUR = 32;
+export const LAND_PX_PER_HOUR = 26;
+/**
+ * Map pixels the party covers in an hour on a path into the wild or a shortcut: rough going, a third slower than a road.
+ * (Much closer to a road's pace and the shortcuts would beat the roads between the city and the towns.)
+ */
+export const PATH_PX_PER_HOUR = (LAND_PX_PER_HOUR * 2) / 3;
 
 export type RegionNodeKind = 'city' | 'town' | 'site' | 'fort' | 'junction' | 'sea';
 
