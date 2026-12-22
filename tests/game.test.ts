@@ -8,7 +8,7 @@ import { classic } from './classic';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
-import { DEFEND_LEASH, RAID_ENGAGE, WANDER_PACE, bestAction, defenderLeashed, inContact, raidsOn, holdFirmOdds, caution, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
+import { DEFEND_LEASH, RAID_ENGAGE, WANDER_PACE, bestAction, defenderLeashed, inContact, raidsOn, holdFirmOdds, caution, fear, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
 import { Battle, bundleTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, generateMix, makeEnemy, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
@@ -1521,19 +1521,27 @@ describe('progression and enemy behaviour', () => {
     }
   });
 
-  it('beast: runs once hurt (below 40%), a human of the same health doesn\'t', () => {
-    const map = openMap(20, 13);
+  it('beast: once below 40% health it runs if its side is too weak for how hurt it is', () => {
+    const make = (health: number, heroes: number, pack = 0) => {
+      const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(1)), 'enemy', { x: 10, y: 6 });
+      const mates = Array.from({ length: pack }, (_, i) => makeUnit(makeEnemy('grey_wolf', 3, makeRng(i + 2)), 'enemy', { x: 14, y: 2 + i * 2 }));
+      const party = Array.from({ length: heroes }, (_, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', { x: 3, y: 2 + i * 2 }));
+      const battle = new Battle(openMap(20, 13), [wolf, ...mates, ...party], makeRng(1));
+      battle.endPhase();
+      wolf.hp = Math.round(wolf.stats.health * health);
+      return wantsToFlee(battle, wolf);
+    };
+    // Four against one: it runs once it's hurt, not before.
+    expect([0.45, 0.38, 0.1].map((h) => make(h, 4))).toEqual([false, true, true]);
+    // Still a match for one: it fights on until it's nearly dead.
+    expect([0.38, 0.25, 0.05].map((h) => make(h, 1))).toEqual([false, false, true]);
+    // A strong pack keeps it in the fight.
+    expect([make(0.2, 4), make(0.2, 4, 4)]).toEqual([true, false]);
+    // It doesn't see danger coming: only its own wounds frighten it.
     const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(1)), 'enemy', { x: 10, y: 6 });
-    const hero1 = makeUnit(hero('sword_shield'), 'player', { x: 3, y: 6 });
-    const battle = new Battle(map, [wolf, hero1], makeRng(1));
-    battle.endPhase();
-    wolf.hp = Math.round(wolf.stats.health * 0.38);
-    expect(wantsToFlee(battle, wolf)).toBe(true);
-    const bandit = makeUnit(makeEnemy('bandit', 4, makeRng(1)), 'enemy', { x: 10, y: 6 });
-    const b2 = new Battle(map, [bandit, makeUnit(hero('sword_shield'), 'player', { x: 3, y: 6 })], makeRng(1));
-    b2.endPhase();
-    bandit.hp = Math.round(bandit.stats.health * 0.38);
-    expect(wantsToFlee(b2, bandit)).toBe(false);
+    const near = new Battle(openMap(20, 13), [wolf, ...[5, 6, 7].map((y) => makeUnit(hero('sword_shield', [], `N${y}`), 'player', { x: 8, y }))], makeRng(1));
+    wolf.hp = Math.round(wolf.stats.health * 0.3);
+    expect(fear(near, wolf)).toBeCloseTo(0.7, 2);
   });
 
   it('a fleeing wolf doesn\'t Pounce back in when its run ends within reach', () => {
@@ -1546,7 +1554,7 @@ describe('progression and enemy behaviour', () => {
     battle.move(wolf, { x: 20, y: 21 });
     expect(battle.canAim(wolf, SKILLS.pounce, h)).toBe(true);
     expect(bestAction(battle, wolf)?.id).toBe('pounce'); // unhurt, it would
-    wolf.hp = Math.round(wolf.stats.health * 0.38);
+    wolf.hp = Math.round(wolf.stats.health * 0.05);
     expect(wantsToFlee(battle, wolf)).toBe(true);
     expect(bestAction(battle, wolf)?.id).not.toBe('pounce');
   });
@@ -1591,6 +1599,29 @@ describe('progression and enemy behaviour', () => {
     expect(plan.moveTo.x).toBeGreaterThan(goblins[2].x - 1); // away from the heroes on the left, toward the edge
   });
 
+  it('tribal: a depleted group fights on, all of it, while its side is still strong enough', () => {
+    const make = (type: string, count: number, heroes: number, extra: string[] = []) => {
+      const group = Array.from({ length: count }, (_, i) => makeUnit(makeEnemy(type, 4, makeRng(i + 1)), 'enemy', { x: 14, y: 1 + i * 2 }));
+      const others = extra.map((t, i) => makeUnit(makeEnemy(t, 4, makeRng(i + 1)), 'enemy', { x: 17, y: 1 + i * 2 }));
+      const party = Array.from({ length: heroes }, (_, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', { x: 3, y: 1 + i * 2 }));
+      const battle = new Battle(openMap(20, 13), [...group, ...others, ...party], makeRng(1));
+      battle.endPhase();
+      for (const g of group.slice(1)) g.alive = false;
+      return { battle, last: group[0], party };
+    };
+    // One of three left, unhurt: a goblin runs from four heroes, a hill giant is still a match for them.
+    expect(wantsToFlee(make('goblin', 3, 4).battle, make('goblin', 3, 4).last)).toBe(true);
+    const giant = make('hill_giant', 3, 4);
+    expect(tribeRouted(giant.battle, 'enemy')).toBe(false);
+    expect(wantsToFlee(giant.battle, giant.last)).toBe(false);
+    // Strong company counts too: the last goblin stays beside three worgs.
+    expect(tribeRouted(make('goblin', 3, 4, ['worg', 'worg', 'worg']).battle, 'enemy')).toBe(false);
+    // Once broken, a group runs for good, even if its foes fall.
+    const routed = make('goblin', 3, 4);
+    expect(tribeRouted(routed.battle, 'enemy')).toBe(true);
+    for (const p of routed.party.slice(1)) p.alive = false;
+    expect(tribeRouted(routed.battle, 'enemy')).toBe(true);
+  });
   it('tribal: a fighter out ahead of its group waits for the others instead of charging alone', () => {
     const map = openMap(30, 13);
     const lead = makeUnit(makeEnemy('goblin', 4, makeRng(1)), 'enemy', { x: 20, y: 6 });
@@ -1633,9 +1664,9 @@ describe('progression and enemy behaviour', () => {
 
   it('a badly hurt melee unit breaks out of an engagement to flee', () => {
     const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
-    const packMate = makeUnit(makeEnemy('grey_wolf', 3, makeRng(3)), 'enemy', { x: 9, y: 6 });
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
-    const battle = new Battle(openMap(), [a, wolf, packMate], makeRng(1));
+    const friends = [1, 3, 5].map((y) => makeUnit(hero('sword_shield', [], `F${y}`), 'player', { x: 0, y }));
+    const battle = new Battle(openMap(), [a, ...friends, wolf], makeRng(1));
     battle.perform(a, 'basic_attack', { x: 5, y: 3 });
     battle.endPhase();
     expect(shouldDisengage(battle, wolf)).toBe(false); // healthy: holds on
@@ -1644,10 +1675,11 @@ describe('progression and enemy behaviour', () => {
   });
 
   it("doesn't break away when it can't get away (Frozen or boxed in): that only gives a free attack, then it re-engages", () => {
-    // A wolf: enough Health that the free hit for breaking away wouldn't kill it.
+    // A wolf: enough Health that the free hit for breaking away wouldn't kill it, and outnumbered enough to run.
     const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
-    const battle = new Battle(openMap(), [a, wolf], makeRng(1));
+    const friends = [1, 3, 5].map((y) => makeUnit(hero('sword_shield', [], `F${y}`), 'player', { x: 0, y }));
+    const battle = new Battle(openMap(), [a, ...friends, wolf], makeRng(1));
     battle.perform(a, 'basic_attack', { x: 5, y: 3 });
     battle.endPhase();
     wolf.hp = Math.round(wolf.stats.health * 0.3);

@@ -3,9 +3,10 @@
 // advance toward the enemy and set up overwatch if the weapon has it.
 //
 // Enemy types fight one of four ways (enemies.json "ai"):
-//  beast  – acts alone: only goes for the nearest target, ignores danger (overwatch too), flees once hurt.
+//  beast  – acts alone: only goes for the nearest target, ignores danger (overwatch too), flees once hurt if its
+//           side is too weak for how hurt it is.
 //  tribal – fights as a group: keeps a loose formation, piles onto targets its allies are on,
-//           and the whole group runs once it's broken.
+//           and the whole group runs once it's broken: badly depleted, and too weak next to its foes.
 //  human  – fights tactically (cover, danger, regrouping), flees from danger, and surrenders
 //           when it can't escape death.
 //  evil   – no self-preservation: never flees, ignores danger (overwatch too) and its own allies, finishes off the weak.
@@ -65,7 +66,7 @@ function chargeRisk(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: 
   return path ? battle.overwatchDanger(u, path) : 0;
 }
 
-/** Beasts run once they're this hurt. */
+/** Beasts don't think of running until they're this hurt (then it's their side's strength that decides: see holdsFirm). */
 const BEAST_FLEE_AT = 0.4;
 /** Tribal fighters stay within this many tiles of the nearest other member of the group. */
 const TRIBE_SPREAD = 3;
@@ -84,15 +85,16 @@ function tribe(battle: Battle, u: Unit): Unit[] {
 /** Teams whose tribal group has broken and is running (stays broken for the rest of the battle). */
 const routed = new WeakMap<Battle, Set<Team>>();
 
-/** A tribal group breaks once no more than this share of it is still standing (and its foes aren't outnumbered). */
+/** A tribal group may break once no more than this share of it is still standing... */
 export const TRIBE_BREAK_SHARE = 1 / 3;
-/** ...or once its survivors are down to this share of their combined max Health. */
+/** ...or its survivors are down to this share of their combined max Health. Then its side's strength decides (tribeRouted). */
 export const TRIBE_BREAK_HEALTH = 0.3;
 
 /**
- * Has `team`'s tribal group broken? It breaks when only a third of it is left standing (TRIBE_BREAK_SHARE, and
- * the other side isn't outnumbered), or when the survivors are badly hurt overall (TRIBE_BREAK_HEALTH). Then every
- * tribal fighter runs.
+ * Has `team`'s tribal group broken? It can once only a third of it is left standing (TRIBE_BREAK_SHARE), or the
+ * survivors are badly hurt overall (TRIBE_BREAK_HEALTH), and does if its side is too weak for what it has been through:
+ * the group's fear is the share of its combined max Health gone (the dead's included), and its side's strength must match
+ * it (strongEnough). Then every tribal fighter runs, for good.
  */
 export function tribeRouted(battle: Battle, team: Team): boolean {
   if (routed.get(battle)?.has(team)) return true;
@@ -100,8 +102,8 @@ export function tribeRouted(battle: Battle, team: Team): boolean {
   const standing = all.filter((x) => x.alive);
   if (all.length < 2 || standing.length === 0) return false;
   const hp = standing.reduce((a, x) => a + x.hp, 0) / standing.reduce((a, x) => a + x.stats.health, 0);
-  const foes = battle.living().filter((f) => f.team !== team).length;
-  const broken = (standing.length <= all.length * TRIBE_BREAK_SHARE && foes >= standing.length) || hp < TRIBE_BREAK_HEALTH;
+  const lost = 1 - standing.reduce((a, x) => a + x.hp, 0) / all.reduce((a, x) => a + x.stats.health, 0);
+  const broken = (standing.length <= all.length * TRIBE_BREAK_SHARE || hp < TRIBE_BREAK_HEALTH) && !strongEnough(battle, team, oddsNeeded(lost));
   if (broken) {
     if (!routed.has(battle)) routed.set(battle, new Set());
     routed.get(battle)!.add(team);
@@ -449,45 +451,53 @@ export function sideStrength(battle: Battle, team: Unit['team']): number {
  * next turn where it stands. Each known foe in reach counts for the share of its Health it could take, up to 1 (a
  * foe that could finish it off alone counts 1; three that each take a third count 1 between them). Below the
  * floor it doesn't think of leaving; above it, every point of fear raises the odds its side needs to hold firm.
+ * A beast's fear is its missing Health alone: it doesn't see danger coming.
  */
 export const FEAR = { floor: 0.4, oddsPerFear: 1, dangerFear: 0.25 };
 
-export function fear(battle: Battle, u: Unit, threats = foeThreats(battle, u)): number {
+export function fear(battle: Battle, u: Unit, threats = aiTypeOf(u) === 'beast' ? [] : foeThreats(battle, u)): number {
   const danger = u.hp > 0
     ? threats.reduce((sum, t) => (dist(t.at, u) <= t.reach ? sum + Math.min(1, t.damage / u.hp) : sum), 0) : 0;
   return (1 - ratio(u)) + FEAR.dangerFear * danger;
 }
 
 /**
- * The share of its foes' strength a human's side needs to hold firm (see holdsFirm): 0 while unhurt and out of
+ * The share of its foes' strength a human's (or a beast's) side needs to hold firm (see holdsFirm): 0 while unhurt and out of
  * reach, rising the more hurt it is and the more foes could kill it next turn. E.g. at 35% Health out of reach:
  * 0.25; unhurt with four foes in reach that could each kill it: 0.6; at 20% Health with two of them: 0.9.
  */
 export function holdFirmOdds(battle: Battle, u: Unit): number {
-  return FEAR.oddsPerFear * Math.max(0, fear(battle, u) - FEAR.floor);
+  return oddsNeeded(fear(battle, u));
+}
+
+/** The share of its foes' strength a side needs to stand up to this much fear (none up to FEAR.floor). */
+const oddsNeeded = (afraid: number) => FEAR.oddsPerFear * Math.max(0, afraid - FEAR.floor);
+
+/** Is `team` at least `odds` times as strong as the other side? */
+function strongEnough(battle: Battle, team: Team, odds: number): boolean {
+  if (odds <= 0) return true;
+  const foes = sideStrength(battle, team === 'enemy' ? 'player' : 'enemy');
+  return foes <= 0 || sideStrength(battle, team) >= odds * foes;
 }
 
 /**
- * Is this human's side still in the fight? Its side's strength (itself included) is at least holdFirmOdds of
+ * Is this human's (or beast's) side still in the fight? Its side's strength (itself included) is at least holdFirmOdds of
  * the other side's. Then a hurt human falls back to its friends (wantsToRetreat) rather than running for the
- * edge or giving up. A unit that isn't afraid always holds firm.
+ * edge or giving up, and a hurt beast fights on. A unit that isn't afraid always holds firm.
  */
 export function holdsFirm(battle: Battle, u: Unit): boolean {
-  const odds = holdFirmOdds(battle, u);
-  if (odds <= 0) return true;
-  const foes = sideStrength(battle, u.team === 'enemy' ? 'player' : 'enemy');
-  return foes <= 0 || sideStrength(battle, u.team) >= odds * foes;
+  return strongEnough(battle, u.team, holdFirmOdds(battle, u));
 }
 
 /**
- * Does this enemy want out of the fight? Beasts once hurt; a tribal fighter when its group has broken;
- * a human once its side's odds fall short of what its fear asks for (see holdsFirm). Evil never.
+ * Does this enemy want out of the fight? A tribal fighter when its group has broken (tribeRouted); a human, or a beast below
+ * BEAST_FLEE_AT, once its side's odds fall short of what its fear asks for (see holdsFirm). Evil never.
  */
 export function wantsToFlee(battle: Battle, u: Unit): boolean {
   if (u.team !== 'enemy' || battle.passiveFlag(u, 'fanatic')) return false;
   switch (aiTypeOf(u)) {
     case 'evil': return false;
-    case 'beast': return ratio(u) < BEAST_FLEE_AT;
+    case 'beast': return ratio(u) < BEAST_FLEE_AT && !holdsFirm(battle, u);
     case 'tribal': return tribeRouted(battle, u.team);
     default: return !holdsFirm(battle, u);
   }
