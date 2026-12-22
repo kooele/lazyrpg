@@ -2,7 +2,7 @@
 // a group may turn up, one of those found at the nearest quest site. The threat model decides whether it wants a
 // fight: if not, it may slip away unseen; otherwise the party can fight it (a battle of its own, see BattleScene and
 // resolveEncounter in city.ts) or pass it by. Pure logic (no Phaser).
-import { ENEMY_GROUPS, LOCATION_GROUPS, POSTING } from '../data/enemies';
+import { ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS, POSTING } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { QUEST_SITES, edgeBetween, edgeHours, regionNode } from '../data/region';
 import type { GameState, Travel, TravelEncounter } from '../data/types';
@@ -46,11 +46,12 @@ export const wantsFight = (state: GameState, mix: Record<string, number>) => enc
 
 /**
  * A group the party could meet near `site`: one of the groups found there by its weight (elite humans at
- * posting.eliteWeight of theirs, as on the board outside Bounty Hunts), at any of its sizes alike.
+ * posting.eliteWeight of theirs, as on the board outside Bounty Hunts), at any of its sizes alike. Never one that keeps
+ * to its lair.
  */
 export function rollGroup(site: string, rng: Rng): { group: string; mix: Record<string, number> } {
   // Groups led by elite humans are mostly for Bounty Hunts: their weight is cut as on the board.
-  const weighted = Object.entries(LOCATION_GROUPS[site] ?? {}).map(([gid, w]) => ({
+  const weighted = Object.entries(LOCATION_GROUPS[site] ?? {}).filter(([gid]) => !LAIR_GROUPS.has(gid)).map(([gid, w]) => ({
     gid, w: w * (groupMixes(gid).every((c) => isEliteMix(mixOf(gid, c))) ? POSTING.eliteWeight : 1),
   }));
   let x = rng() * weighted.reduce((t, o) => t + o.w, 0);

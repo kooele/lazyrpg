@@ -3,14 +3,14 @@
 // fails), and saving a group met.
 import { afterEach, describe, expect, it } from 'vitest';
 import { GUILD } from '../src/data/guild';
-import { ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
+import { ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
 import { CITY_NODE, edgeBetween, edgeHours, regionNode } from '../src/data/region';
 import type { GameState } from '../src/data/types';
 import { Battle, ambushSpots, ambushTiles, deploymentTiles, makeEnemy, makeUnit } from '../src/game/battle';
 import { carriedLoot } from '../src/game/cargo';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveEncounter } from '../src/game/city';
-import { checkEncounters, encounterSite, getawayChance, passEncounter, tryGetaway, wantsFight } from '../src/game/encounters';
+import { checkEncounters, encounterSite, getawayChance, passEncounter, rollGroup, tryGetaway, wantsFight } from '../src/game/encounters';
 import { generateMap, key, passable, type Point } from '../src/game/grid';
 import { parseSave, serializeSave } from '../src/game/save';
 import { setOut, travelToward } from '../src/game/travel';
@@ -72,6 +72,13 @@ describe('encounters on the regional map', () => {
       expect(Object.keys(LOCATION_GROUPS[met.site])).toContain(met.group);
       expect(Object.keys(met.mix).every((t) => ENEMY_GROUPS[met.group].members.some((m) => m.type === t))).toBe(true);
     }
+  });
+
+  it('the strongest enemies stay in their lairs: never met on the road, even by the Dragon\'s Tooth', () => {
+    expect(Object.keys(LOCATION_GROUPS.dragonsTooth).filter((g) => LAIR_GROUPS.has(g)).length).toBeGreaterThan(3);
+    const rng = makeRng(4);
+    const met = new Set(Object.keys(LOCATION_GROUPS).flatMap((site) => Array.from({ length: 60 }, () => rollGroup(site, rng).group)));
+    expect([...met].filter((g) => LAIR_GROUPS.has(g))).toEqual([]);
   });
 
   it('a group the party would likely beat doesn\'t want a fight, and slips away half the time; a strong one always comes on', () => {

@@ -699,6 +699,8 @@ export interface EnemyDef {
   powerEstimate?: number;
   /** How it fights. */
   ai: EnemyAi;
+  /** The strongest types keep to a lair, called this ("Lair", "Eyrie", "Crypt"): groups led by one are only met in an Assault. */
+  lair?: string;
   /** Monsters: public/art/monsters/<type id>.svg, drawn as `kind` in `color` (tools/generate-art.mjs).
    *  Humans: body models to pick from (default: the adventurer models). */
   art: { kind: MonsterKind; color?: string; models?: UnitModel[] };

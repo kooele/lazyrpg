@@ -175,6 +175,8 @@ export interface GuildConfig {
     enemyScale: Record<QuestType, number>;
     /** Each type's enemies' power next to a Subjugation's (skulls, pay, renown and rival chances follow it). */
     threatScale: Record<QuestType, number>;
+    /** threatScale of an Assault on the lair of one of the strongest enemies (EnemyDef.lair). */
+    lairThreatScale: number;
     /** Each type's gold and renown on top of what its strength pays. */
     rewardScale: Record<QuestType, number>;
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
@@ -678,7 +680,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       };
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
-        threatScale: perType('threatScale'), rewardScale: perType('rewardScale'),
+        threatScale: perType('threatScale'), lairThreatScale: num(t.lairThreatScale, 'questTypes.lairThreatScale', 0.1, 10), rewardScale: perType('rewardScale'),
         defense: (() => {
           const d = obj(t.defense, 'questTypes.defense');
           const mapSize = num(d.mapSize, 'questTypes.defense.mapSize', 12, 40);

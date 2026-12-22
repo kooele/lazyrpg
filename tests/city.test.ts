@@ -20,7 +20,7 @@ import {
   memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, marketSlaveLevel, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoMix, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
-import { ENCOUNTER, ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
+import { ENCOUNTER, ENEMIES, ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { questSkulls, skullsAtLevel } from '../src/game/power';
 import { bounty } from '../src/game/loot';
@@ -480,8 +480,8 @@ describe('ranks and the leaderboard', () => {
   it("a quest type's threatScale picks the group, not the skulls: a harder type gets a weaker group for the same danger", () => {
     const sc = GUILD.questTypes.threatScale;
     expect(sc.subjugation).toBeGreaterThan(sc.assault);
-    let typed = 0, raw = 0;
-    for (let i = 0; i < 40; i++) {
+    let typed = 0, raw = 0, n = 0;
+    for (let i = 0; i < 60; i++) {
       const subj = makeQuest('B', 1, makeRng(900 + i), false, 'subjugation');
       const assault = makeQuest('B', 1, makeRng(900 + i), false, 'assault');
       const defense = makeQuest('B', 1, makeRng(900 + i), false, 'defense');
@@ -490,24 +490,56 @@ describe('ranks and the leaderboard', () => {
         expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.B.skulls[0] - 1);
         expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.B.skulls[1] + 1);
       }
+      // (Lairs of the strongest have a scale of their own.)
+      if (LAIR_GROUPS.has(assault.group)) continue;
+      n++;
       typed += dangerRating(subj) - dangerRating(assault);
       // ...but fought edge to edge (no type), the Subjugation's group is the weaker one.
       raw += dangerRating({ ...subj, type: undefined }) - dangerRating({ ...assault, type: undefined });
     }
     // (Mixes come in steps, so the two land a little apart: within a skull on average.)
-    expect(Math.abs(typed / 40)).toBeLessThan(1);
-    expect(raw / 40).toBeLessThan(-1);
+    expect(Math.abs(typed / n)).toBeLessThan(1);
+    expect(raw / n).toBeLessThan(-1);
   });
 
   it('variety: every half skull up to 10 can draw on at least three groups, at more than one location; S rank goes up to the strongest group', () => {
     for (const r of RANKS) {
       const [lo, hi] = GUILD.quests[r].skulls;
       for (let skulls = lo; skulls <= hi; skulls += 0.5) {
-        const picks = Array.from({ length: 60 }, (_, i) => pickEncounter(skulls, GUILD.quests[r].days, 'subjugation', makeRng(i * 31 + 7)));
+        const picks = Array.from({ length: 60 }, (_, i) => pickEncounter(skulls, GUILD.quests[r].days, 'subjugation', makeRng(i * 31 + 7), undefined, { lairs: true }));
         const groups = new Set(picks.map((e) => e.group)), places = new Set(picks.map((e) => e.place));
         // Past 10 skulls only the greatest foes are left (dragons, giants, the dead of a Death Host).
         if (skulls <= 10) expect({ r, skulls, varied: groups.size >= 3 && places.size >= 2 }).toEqual({ r, skulls, varied: true });
         for (const e of picks) expect(Math.abs(questSkulls({ mix: e.mix, type: 'subjugation' }) - skulls)).toBeLessThanOrEqual(0.25 + 1e-9);
+      }
+    }
+  });
+
+  it('the strongest enemies keep to their lairs: a quest to face one is always an Assault', () => {
+    expect(Object.values(ENEMIES).filter((e) => e.lair).map((e) => e.id).sort())
+      .toEqual(['adult_dragon', 'ancient_dragon', 'fire_drake', 'hydra', 'lich', 'pit_fiend', 'wyvern', 'young_dragon']);
+    expect([...LAIR_GROUPS].sort()).toEqual(['ancient_dragon', 'dragon_lair', 'fire_drakes', 'hydra', 'lich_domain', 'pit_fiend', 'wyverns', 'young_dragon']);
+    const strong = (q: Quest) => Object.keys(q.mix).some((t) => ENEMIES[t].lair);
+    const titles = new Set<string>();
+    let lairs = 0;
+    for (const r of ['B', 'A', 'S'] as const) for (let i = 0; i < 250; i++) {
+      const q = makeQuest(r, 1, makeRng(i));
+      if (!strong(q)) continue;
+      lairs++;
+      expect(q.type).toBe('assault');
+      titles.add(q.title.replace(/ at .*/, ''));
+      const [lo, hi] = GUILD.quests[r].skulls;
+      expect(dangerRating(q)).toBeGreaterThanOrEqual(lo - 1);
+      expect(dangerRating(q)).toBeLessThanOrEqual(hi + 1);
+    }
+    expect(lairs).toBeGreaterThan(40);
+    expect([...titles]).toEqual(expect.arrayContaining(['Clear the Young Dragon Lair', 'Clear the Wyvern Eyrie', 'Cleanse the Lich Crypt']));
+    // Not on promotion quests, nor the Hunter's Guild's.
+    for (let i = 0; i < 80; i++) {
+      expect(strong(makeQuest('S', 1, makeRng(i), true))).toBe(false);
+      for (const type of ['bounty', 'treasure', 'subjugation'] as const) {
+        const q = makeQuest('S', 1, makeRng(i), false, type);
+        expect([q.type, strong(q)]).toEqual([type, false]);
       }
     }
   });

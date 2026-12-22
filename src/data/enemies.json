@@ -1,5 +1,5 @@
 {
-  "_readme": "Enemy types, their groups, and where the groups are found. Every type has fixed stats: no levels, no growth. Humans are written as an adventurer (adventurer: build, weapon, armor, quality; talent C) of their level: they take its stats and fight with its build's skills (their loadout). Every other type has a stat shape and a worth (how many of the unit type, a Mercenary, it is worth in a fight): tools/balance/bestiary.sim.ts solves its stats for it with the strength model (src/game/power.ts) and writes them here, with its level (what one adventurer duels it at). power is its value factor for what its stats don't show: measured in battle (tools/balance/bestiary-battles.sim.ts), times powerEstimate for abilities not built yet. abilities are its design (skill: a skills.json id it fights with; new: a skill to make; mechanic: needs the engine); skills and loadouts are what it fights with now (a basic attack not built yet is stood in by Maul, or Spectral Touch for types that hit harder with magic). groups: members are [type, smallest, largest]; a quest fields one mix within the ranges (at most encounter.maxEnemies). locations: the groups found at each quest site of the regional map (src/data/region.ts), with weights. posting: a group with an elite (a human of a higher level than eliteAbove) is posted at eliteWeight outside Bounty Hunts and eliteBountyWeight in them. ai sets how a type fights: beast (acts alone, goes for the nearest target, flees when hurt), tribal (fights as a group), human (careful, uses cover), evil (relentless, never flees).",
+  "_readme": "Enemy types, their groups, and where the groups are found. Every type has fixed stats: no levels, no growth. Humans are written as an adventurer (adventurer: build, weapon, armor, quality; talent C) of their level: they take its stats and fight with its build's skills (their loadout). Every other type has a stat shape and a worth (how many of the unit type, a Mercenary, it is worth in a fight): tools/balance/bestiary.sim.ts solves its stats for it with the strength model (src/game/power.ts) and writes them here, with its level (what one adventurer duels it at). power is its value factor for what its stats don't show: measured in battle (tools/balance/bestiary-battles.sim.ts), times powerEstimate for abilities not built yet. abilities are its design (skill: a skills.json id it fights with; new: a skill to make; mechanic: needs the engine); skills and loadouts are what it fights with now (a basic attack not built yet is stood in by Maul, or Spectral Touch for types that hit harder with magic). groups: members are [type, smallest, largest]; a quest fields one mix within the ranges (at most encounter.maxEnemies). locations: the groups found at each quest site of the regional map (src/data/region.ts), with weights. posting: a group with an elite (a human of a higher level than eliteAbove) is posted at eliteWeight outside Bounty Hunts and eliteBountyWeight in them. ai sets how a type fights: beast (acts alone, goes for the nearest target, flees when hurt and outmatched), tribal (fights as a group), human (careful, uses cover), evil (relentless, never flees). lair: the strongest types keep to one (its name, for quest titles): a group led by one is only ever met in an Assault (questTypes in guild.json), never roaming, on the road, or in other quests.",
   "unitTags": {
     "_comment": "Tags an enemy type can carry (its \"tags\" list). Some skills do more against a tag (Smite: double damage vs Evil). Shown on the unit in battle.",
     "evil": {
@@ -26,10 +26,10 @@
   "categories": {"wildlife": "Wildlife", "monster": "Monsters", "tribe": "Tribes and Giants", "undead": "Undead", "fiend": "Fiends", "construct": "Constructs", "human": "Humans"},
   "enemies": {
     "giant_rat": {
-      "name": "Giant Rat", "category": "wildlife", "ai": "beast", "level": 1, "size": "dog-sized, 10 kg", "power": 1.15, "worth": 0.15,
+      "name": "Giant Rat", "category": "wildlife", "ai": "beast", "level": 1, "size": "dog-sized, 10 kg", "power": 1.34, "worth": 0.15,
       "art": {"kind": "rat", "color": "#8a7a70"},
-      "shape": {"health": 150, "pAtk": 55, "defense": 10, "resist": 5, "movement": 20, "vision": 6},
-      "stats": {"health": 380, "pAtk": 145, "defense": 10, "resist": 5, "movement": 20, "vision": 6},
+      "shape": {"health": 110, "pAtk": 55, "defense": 10, "resist": 5, "movement": 20, "vision": 6},
+      "stats": {"health": 280, "pAtk": 145, "defense": 10, "resist": 5, "movement": 20, "vision": 6},
       "skills": ["gnaw", "filth_fever"],
       "drops": [
         {"name": "Giant Rat Hide", "kind": "material", "kg": 0.5, "value": 6}
@@ -40,10 +40,10 @@
       ]
     },
     "feral_dog": {
-      "name": "Feral Dog", "category": "wildlife", "ai": "beast", "level": 1, "size": "25 kg", "power": 1.08, "worth": 0.28,
+      "name": "Feral Dog", "category": "wildlife", "ai": "beast", "level": 1, "size": "25 kg", "power": 1.25, "worth": 0.28,
       "art": {"kind": "dog", "color": "#8a6a4a"},
-      "shape": {"health": 260, "pAtk": 80, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
-      "stats": {"health": 700, "pAtk": 210, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
+      "shape": {"health": 195, "pAtk": 80, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
+      "stats": {"health": 520, "pAtk": 210, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "pack_tactics"],
       "drops": [
         {"name": "Dog Hide", "kind": "material", "kg": 1.5, "value": 9}
@@ -55,10 +55,10 @@
       ]
     },
     "grey_wolf": {
-      "name": "Grey Wolf", "category": "wildlife", "ai": "beast", "level": 2, "size": "40 kg", "power": 1.19, "worth": 0.39,
+      "name": "Grey Wolf", "category": "wildlife", "ai": "beast", "level": 2, "size": "40 kg", "power": 1.38, "worth": 0.39,
       "art": {"kind": "wolf", "color": "#7f8ea3"},
-      "shape": {"health": 340, "pAtk": 100, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
-      "stats": {"health": 940, "pAtk": 275, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
+      "shape": {"health": 255, "pAtk": 100, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
+      "stats": {"health": 700, "pAtk": 275, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
       "skills": ["bite", "hamstring_bite", "pounce", "howl"],
       "drops": [
         {"name": "Wolf Pelt", "kind": "material", "kg": 2, "value": 24},
@@ -72,10 +72,10 @@
       ]
     },
     "dire_wolf": {
-      "name": "Dire Wolf", "category": "wildlife", "ai": "beast", "level": 6, "size": "pony-sized, 90 kg", "power": 1.08, "worth": 0.85,
+      "name": "Dire Wolf", "category": "wildlife", "ai": "beast", "level": 6, "size": "pony-sized, 90 kg", "power": 1.25, "worth": 0.85,
       "art": {"kind": "wolf", "color": "#4a4650"},
-      "shape": {"health": 650, "pAtk": 160, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
-      "stats": {"health": 1850, "pAtk": 455, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
+      "shape": {"health": 490, "pAtk": 160, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
+      "stats": {"health": 1390, "pAtk": 455, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "pounce", "howl"],
       "drops": [
         {"name": "Dire Wolf Pelt", "kind": "material", "kg": 4.5, "value": 46},
@@ -89,10 +89,10 @@
       ]
     },
     "wild_boar": {
-      "name": "Wild Boar", "category": "wildlife", "ai": "beast", "level": 6, "size": "130 kg", "power": 1.15, "worth": 0.8,
+      "name": "Wild Boar", "category": "wildlife", "ai": "beast", "level": 6, "size": "130 kg", "power": 1.33, "worth": 0.8,
       "art": {"kind": "boar", "color": "#5a4a3e"},
-      "shape": {"health": 700, "pAtk": 160, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
-      "stats": {"health": 1530, "pAtk": 350, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
+      "shape": {"health": 525, "pAtk": 160, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
+      "stats": {"health": 1150, "pAtk": 350, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
       "skills": ["gore", "tusk_charge", "ferocity"],
       "drops": [
         {"name": "Boar Hide", "kind": "material", "kg": 5, "value": 18},
@@ -106,10 +106,10 @@
       ]
     },
     "mountain_lion": {
-      "name": "Mountain Lion", "category": "wildlife", "ai": "beast", "level": 5, "size": "60 kg", "power": 1.16, "worth": 0.62,
+      "name": "Mountain Lion", "category": "wildlife", "ai": "beast", "level": 5, "size": "60 kg", "power": 1.34, "worth": 0.62,
       "art": {"kind": "cat", "color": "#b08a52"},
-      "shape": {"health": 450, "pAtk": 160, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
-      "stats": {"health": 1030, "pAtk": 365, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
+      "shape": {"health": 340, "pAtk": 160, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
+      "stats": {"health": 770, "pAtk": 365, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
       "skills": ["claw", "pounce", "rake", "ambush"],
       "drops": [
         {"name": "Mountain Lion Pelt", "kind": "material", "kg": 3, "value": 36},
@@ -123,10 +123,10 @@
       ]
     },
     "brown_bear": {
-      "name": "Brown Bear", "category": "wildlife", "ai": "beast", "level": 12, "size": "350 kg", "power": 1.1, "worth": 1.6,
+      "name": "Brown Bear", "category": "wildlife", "ai": "beast", "level": 12, "size": "350 kg", "power": 1.27, "worth": 1.6,
       "art": {"kind": "bear", "color": "#7a5a42"},
-      "shape": {"health": 1500, "pAtk": 280, "defense": 60, "resist": 30, "movement": 20, "vision": 6, "pPenPct": 20},
-      "stats": {"health": 2770, "pAtk": 520, "defense": 60, "resist": 30, "movement": 20, "vision": 6, "pPenPct": 20},
+      "shape": {"health": 1125, "pAtk": 280, "defense": 60, "resist": 30, "movement": 20, "vision": 6, "pPenPct": 20},
+      "stats": {"health": 2080, "pAtk": 520, "defense": 60, "resist": 30, "movement": 20, "vision": 6, "pPenPct": 20},
       "skills": ["maul", "rend", "roar"],
       "drops": [
         {"name": "Bear Pelt", "kind": "material", "kg": 10, "value": 52},
@@ -140,10 +140,10 @@
       ]
     },
     "cave_bear": {
-      "name": "Cave Bear", "category": "wildlife", "ai": "beast", "level": 15, "size": "500 kg", "power": 1.1, "worth": 2.2,
+      "name": "Cave Bear", "category": "wildlife", "ai": "beast", "level": 15, "size": "500 kg", "power": 1.27, "worth": 2.2,
       "art": {"kind": "bear", "color": "#8a8a82"},
-      "shape": {"health": 2000, "pAtk": 330, "defense": 70, "resist": 35, "movement": 18, "vision": 6, "pPenPct": 25},
-      "stats": {"health": 3720, "pAtk": 615, "defense": 70, "resist": 35, "movement": 18, "vision": 6, "pPenPct": 25},
+      "shape": {"health": 1500, "pAtk": 330, "defense": 70, "resist": 35, "movement": 18, "vision": 6, "pPenPct": 25},
+      "stats": {"health": 2790, "pAtk": 615, "defense": 70, "resist": 35, "movement": 18, "vision": 6, "pPenPct": 25},
       "skills": ["maul", "rend", "roar"],
       "drops": [
         {"name": "Cave Bear Pelt", "kind": "material", "kg": 14, "value": 72},
@@ -157,10 +157,10 @@
       ]
     },
     "giant_crab": {
-      "name": "Giant Crab", "category": "wildlife", "ai": "beast", "level": 3, "size": "cart-sized, 150 kg", "power": 0.84, "worth": 0.48,
+      "name": "Giant Crab", "category": "wildlife", "ai": "beast", "level": 3, "size": "cart-sized, 150 kg", "power": 0.97, "worth": 0.48,
       "art": {"kind": "crab", "color": "#b0503a"},
-      "shape": {"health": 650, "pAtk": 150, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
-      "stats": {"health": 810, "pAtk": 235, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
+      "shape": {"health": 490, "pAtk": 150, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
+      "stats": {"health": 610, "pAtk": 235, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
       "skills": ["pincer", "crushing_grip", "shell_up"],
       "drops": [
         {"name": "Crab Shell", "kind": "material", "kg": 4, "value": 13},
@@ -173,10 +173,10 @@
       ]
     },
     "giant_spider": {
-      "name": "Giant Spider", "category": "wildlife", "ai": "beast", "level": 1, "size": "dog-sized, 30 kg", "power": 1.29, "worth": 0.35,
+      "name": "Giant Spider", "category": "wildlife", "ai": "beast", "level": 1, "size": "dog-sized, 30 kg", "power": 1.49, "worth": 0.35,
       "art": {"kind": "spider", "color": "#5a4a6a"},
-      "shape": {"health": 380, "pAtk": 110, "defense": 30, "resist": 20, "movement": 20, "vision": 6},
-      "stats": {"health": 590, "pAtk": 175, "defense": 30, "resist": 20, "movement": 20, "vision": 6},
+      "shape": {"health": 285, "pAtk": 110, "defense": 30, "resist": 20, "movement": 20, "vision": 6},
+      "stats": {"health": 440, "pAtk": 175, "defense": 30, "resist": 20, "movement": 20, "vision": 6},
       "skills": ["poison_bite", "web", "lurk"],
       "drops": [
         {"name": "Spider Silk", "kind": "material", "kg": 0.3, "value": 16},
@@ -189,10 +189,10 @@
       ]
     },
     "spider_broodmother": {
-      "name": "Spider Broodmother", "category": "wildlife", "ai": "beast", "level": 12, "size": "horse-sized, 400 kg", "power": 2.88, "worth": 1.6,
+      "name": "Spider Broodmother", "category": "wildlife", "ai": "beast", "level": 12, "size": "horse-sized, 400 kg", "power": 3.33, "worth": 1.6,
       "art": {"kind": "broodmother", "color": "#3a2a4a"},
-      "shape": {"health": 1400, "pAtk": 220, "defense": 70, "resist": 40, "movement": 18, "vision": 6},
-      "stats": {"health": 1200, "pAtk": 190, "defense": 70, "resist": 40, "movement": 18, "vision": 6},
+      "shape": {"health": 1050, "pAtk": 220, "defense": 70, "resist": 40, "movement": 18, "vision": 6},
+      "stats": {"health": 900, "pAtk": 190, "defense": 70, "resist": 40, "movement": 18, "vision": 6},
       "skills": ["venom_bite", "web_spray", "spawn_brood"],
       "drops": [
         {"name": "Broodmother Silk", "kind": "material", "kg": 1.5, "value": 62},
@@ -206,10 +206,10 @@
       ]
     },
     "green_slime": {
-      "name": "Green Slime", "category": "monster", "ai": "beast", "level": 1, "size": "a barrel of ooze", "power": 1.21, "worth": 0.24,
+      "name": "Green Slime", "category": "monster", "ai": "beast", "level": 1, "size": "a barrel of ooze", "power": 1.39, "worth": 0.24,
       "art": {"kind": "slime", "color": "#5fcf6a"},
-      "shape": {"health": 380, "pAtk": 90, "mAtk": 90, "defense": 0, "resist": 60, "movement": 12, "vision": 4},
-      "stats": {"health": 580, "pAtk": 135, "mAtk": 135, "defense": 0, "resist": 60, "movement": 12, "vision": 4},
+      "shape": {"health": 285, "pAtk": 90, "mAtk": 90, "defense": 0, "resist": 60, "movement": 12, "vision": 4},
+      "stats": {"health": 440, "pAtk": 135, "mAtk": 135, "defense": 0, "resist": 60, "movement": 12, "vision": 4},
       "skills": ["slam", "sticky_spit", "split"],
       "drops": [
         {"name": "Slime Gel", "kind": "material", "kg": 1, "value": 5},
@@ -238,10 +238,10 @@
       ]
     },
     "owlbear": {
-      "name": "Owlbear", "category": "monster", "ai": "beast", "level": 15, "size": "600 kg", "power": 1.05, "worth": 2.2,
+      "name": "Owlbear", "category": "monster", "ai": "beast", "level": 15, "size": "600 kg", "power": 1.21, "worth": 2.2,
       "art": {"kind": "owlbear", "color": "#9a7a5a"},
-      "shape": {"health": 1800, "pAtk": 320, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
-      "stats": {"health": 3950, "pAtk": 700, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
+      "shape": {"health": 1350, "pAtk": 320, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
+      "stats": {"health": 2960, "pAtk": 700, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["maul", "crushing_hug", "roar"],
       "drops": [
         {"name": "Owlbear Pelt", "kind": "material", "kg": 14, "value": 64},
@@ -255,10 +255,10 @@
       ]
     },
     "griffon": {
-      "name": "Griffon", "category": "monster", "ai": "beast", "level": 13, "size": "horse-sized, 500 kg", "power": 1.06, "worth": 1.8,
+      "name": "Griffon", "category": "monster", "ai": "beast", "level": 13, "size": "horse-sized, 500 kg", "power": 1.22, "worth": 1.8,
       "art": {"kind": "griffon", "color": "#c0a050"},
-      "shape": {"health": 1500, "pAtk": 290, "defense": 50, "resist": 35, "movement": 28, "vision": 8, "pPenPct": 15},
-      "stats": {"health": 3300, "pAtk": 640, "defense": 50, "resist": 35, "movement": 28, "vision": 8, "pPenPct": 15},
+      "shape": {"health": 1125, "pAtk": 290, "defense": 50, "resist": 35, "movement": 28, "vision": 8, "pPenPct": 15},
+      "stats": {"health": 2480, "pAtk": 640, "defense": 50, "resist": 35, "movement": 28, "vision": 8, "pPenPct": 15},
       "skills": ["talons", "dive", "wing_buffet", "flight"],
       "drops": [
         {"name": "Griffon Feathers", "kind": "material", "kg": 2, "value": 64},
@@ -273,10 +273,10 @@
       ]
     },
     "basilisk": {
-      "name": "Basilisk", "category": "monster", "ai": "beast", "level": 15, "size": "a 6 m lizard, 1 t", "power": 1.37, "worth": 2.3,
+      "name": "Basilisk", "category": "monster", "ai": "beast", "level": 15, "size": "a 6 m lizard, 1 t", "power": 1.58, "worth": 2.3,
       "art": {"kind": "basilisk", "color": "#4a6a3a"},
-      "shape": {"health": 1800, "pAtk": 260, "mAtk": 240, "defense": 140, "resist": 60, "movement": 12, "vision": 5, "pPenPct": 15, "mPenPct": 15},
-      "stats": {"health": 2890, "pAtk": 420, "mAtk": 385, "defense": 140, "resist": 60, "movement": 12, "vision": 5, "pPenPct": 15, "mPenPct": 15},
+      "shape": {"health": 1350, "pAtk": 260, "mAtk": 240, "defense": 140, "resist": 60, "movement": 12, "vision": 5, "pPenPct": 15, "mPenPct": 15},
+      "stats": {"health": 2170, "pAtk": 420, "mAtk": 385, "defense": 140, "resist": 60, "movement": 12, "vision": 5, "pPenPct": 15, "mPenPct": 15},
       "skills": ["venom_bite", "petrifying_gaze", "stony_hide"],
       "drops": [
         {"name": "Basilisk Hide", "kind": "material", "kg": 12, "value": 50},
@@ -290,10 +290,10 @@
       ]
     },
     "manticore": {
-      "name": "Manticore", "category": "monster", "ai": "beast", "level": 20, "size": "lion-bodied, 700 kg", "power": 0.98, "worth": 3.2,
+      "name": "Manticore", "category": "monster", "ai": "beast", "level": 20, "size": "lion-bodied, 700 kg", "power": 1.13, "worth": 3.2,
       "art": {"kind": "manticore", "color": "#a0583a"},
-      "shape": {"health": 2200, "pAtk": 340, "defense": 80, "resist": 50, "movement": 20, "vision": 7, "pPenPct": 20},
-      "stats": {"health": 5920, "pAtk": 915, "defense": 80, "resist": 50, "movement": 20, "vision": 7, "pPenPct": 20},
+      "shape": {"health": 1650, "pAtk": 340, "defense": 80, "resist": 50, "movement": 20, "vision": 7, "pPenPct": 20},
+      "stats": {"health": 4440, "pAtk": 915, "defense": 80, "resist": 50, "movement": 20, "vision": 7, "pPenPct": 20},
       "skills": ["claw", "tail_spikes", "tail_sting"],
       "drops": [
         {"name": "Manticore Pelt", "kind": "material", "kg": 9, "value": 46},
@@ -309,10 +309,10 @@
       ]
     },
     "wyvern": {
-      "name": "Wyvern", "category": "monster", "ai": "beast", "level": 28, "size": "2 t, 12 m wingspan", "power": 1.14, "worth": 5.1,
+      "name": "Wyvern", "category": "monster", "ai": "beast", "lair": "Eyrie", "level": 28, "size": "2 t, 12 m wingspan", "power": 1.32, "worth": 5.1,
       "art": {"kind": "wyvern", "color": "#4f7a6a"},
-      "shape": {"health": 3200, "pAtk": 420, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
-      "stats": {"health": 7320, "pAtk": 970, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
+      "shape": {"health": 2400, "pAtk": 420, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
+      "stats": {"health": 5490, "pAtk": 970, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
       "skills": ["wyvern_bite", "dive", "tail_sting", "flight"],
       "drops": [
         {"name": "Wyvern Hide", "kind": "material", "kg": 15, "value": 85},
@@ -330,10 +330,10 @@
       ]
     },
     "fire_drake": {
-      "name": "Fire Drake", "category": "monster", "ai": "beast", "level": 26, "size": "1.5 t, wingless", "power": 1.05, "worth": 4.7,
+      "name": "Fire Drake", "category": "monster", "ai": "beast", "lair": "Lair", "level": 26, "size": "1.5 t, wingless", "power": 1.21, "worth": 4.7,
       "art": {"kind": "wyvern", "color": "#9a4030"},
-      "shape": {"health": 3000, "pAtk": 380, "mAtk": 380, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
-      "stats": {"health": 6100, "pAtk": 925, "mAtk": 925, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
+      "shape": {"health": 2250, "pAtk": 380, "mAtk": 380, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
+      "stats": {"health": 4580, "pAtk": 925, "mAtk": 925, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
       "skills": ["wyvern_bite", "fire_breath_3", "infernal_leap"],
       "drops": [
         {"name": "Drake Scales", "kind": "material", "count": 2, "kg": 6, "value": 50},
@@ -349,10 +349,10 @@
       ]
     },
     "young_dragon": {
-      "name": "Young Dragon", "category": "monster", "ai": "beast", "level": 40, "size": "5 t, a few decades old", "power": 1.1, "worth": 7.5,
+      "name": "Young Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "5 t, a few decades old", "power": 1.27, "worth": 7.5,
       "art": {"kind": "dragon", "color": "#b04a2a"},
-      "shape": {"health": 6500, "pAtk": 560, "mAtk": 520, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
-      "stats": {"health": 9580, "pAtk": 930, "mAtk": 870, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
+      "shape": {"health": 4875, "pAtk": 560, "mAtk": 520, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
+      "stats": {"health": 7180, "pAtk": 930, "mAtk": 870, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
       "skills": ["wyvern_bite", "tail_sweep", "fire_breath_4", "frightful_presence_3"],
       "drops": [
         {"name": "Dragon Scales", "kind": "material", "count": 2, "kg": 8, "value": 95},
@@ -369,10 +369,10 @@
       ]
     },
     "adult_dragon": {
-      "name": "Adult Dragon", "category": "monster", "ai": "beast", "level": 40, "size": "20 t, centuries old", "power": 0.94, "worth": 19,
+      "name": "Adult Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "20 t, centuries old", "power": 1.09, "worth": 19,
       "art": {"kind": "dragon", "color": "#8a1a1a"},
-      "shape": {"health": 16000, "pAtk": 850, "mAtk": 800, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
-      "stats": {"health": 17490, "pAtk": 1590, "mAtk": 1500, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
+      "shape": {"health": 12000, "pAtk": 850, "mAtk": 800, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
+      "stats": {"health": 13120, "pAtk": 1590, "mAtk": 1500, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
       "skills": ["bite_and_claws", "fire_breath_5", "wing_buffet_great", "frightful_presence_4"],
       "drops": [
         {"name": "Great Dragon Scales", "kind": "material", "count": 3, "kg": 12, "value": 140},
@@ -389,10 +389,10 @@
       ]
     },
     "ancient_dragon": {
-      "name": "Ancient Dragon", "category": "monster", "ai": "beast", "level": 40, "size": "60 t, a thousand years old", "power": 1.2, "worth": 31,
+      "name": "Ancient Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "60 t, a thousand years old", "power": 1.39, "worth": 31,
       "art": {"kind": "dragon", "color": "#3a1a1a"},
-      "shape": {"health": 16000, "pAtk": 850, "mAtk": 800, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
-      "stats": {"health": 23220, "pAtk": 2050, "mAtk": 1940, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
+      "shape": {"health": 12000, "pAtk": 850, "mAtk": 800, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
+      "stats": {"health": 17420, "pAtk": 2050, "mAtk": 1940, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
       "skills": ["bite_and_claws", "fire_breath_6", "tail_sweep_great", "frightful_presence_5"],
       "drops": [
         {"name": "Ancient Dragon Scales", "kind": "material", "count": 4, "kg": 15, "value": 230},
@@ -409,10 +409,10 @@
       ]
     },
     "hydra": {
-      "name": "Hydra", "category": "monster", "ai": "beast", "level": 28, "size": "five heads, 4 t", "power": 2.04, "worth": 5.2,
+      "name": "Hydra", "category": "monster", "ai": "beast", "lair": "Lair", "level": 28, "size": "five heads, 4 t", "power": 2.36, "worth": 5.2,
       "art": {"kind": "hydra", "color": "#2a7a7a"},
-      "shape": {"health": 7000, "pAtk": 380, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
-      "stats": {"health": 6730, "pAtk": 360, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
+      "shape": {"health": 5250, "pAtk": 380, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
+      "stats": {"health": 5050, "pAtk": 360, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
       "skills": ["many_heads", "venom_spray", "regrow"],
       "drops": [
         {"name": "Hydra Hide", "kind": "material", "kg": 15, "value": 80},
@@ -428,10 +428,10 @@
       ]
     },
     "werewolf": {
-      "name": "Werewolf", "category": "monster", "ai": "beast", "level": 12, "size": "a cursed man, 150 kg", "power": 1.56, "worth": 1.6,
+      "name": "Werewolf", "category": "monster", "ai": "beast", "level": 12, "size": "a cursed man, 150 kg", "power": 1.8, "worth": 1.6,
       "art": {"kind": "werewolf", "color": "#5a5a5a"},
-      "shape": {"health": 1200, "pAtk": 240, "defense": 60, "resist": 50, "movement": 22, "vision": 8, "pPenPct": 10},
-      "stats": {"health": 1960, "pAtk": 390, "defense": 60, "resist": 50, "movement": 22, "vision": 8, "pPenPct": 10},
+      "shape": {"health": 900, "pAtk": 240, "defense": 60, "resist": 50, "movement": 22, "vision": 8, "pPenPct": 10},
+      "stats": {"health": 1470, "pAtk": 390, "defense": 60, "resist": 50, "movement": 22, "vision": 8, "pPenPct": 10},
       "skills": ["claw", "savage_bite", "howl", "unnatural_vigour"],
       "drops": [
         {"name": "Werewolf Pelt", "kind": "material", "kg": 4, "value": 48},
@@ -447,10 +447,10 @@
       "tags": ["evil"]
     },
     "worg": {
-      "name": "Worg", "category": "monster", "ai": "beast", "level": 7, "size": "evil-minded wolf, 150 kg", "power": 1.01, "worth": 0.92,
+      "name": "Worg", "category": "monster", "ai": "beast", "level": 7, "size": "evil-minded wolf, 150 kg", "power": 1.17, "worth": 0.92,
       "art": {"kind": "worg", "color": "#2a2a2e"},
-      "shape": {"health": 750, "pAtk": 170, "defense": 35, "resist": 30, "movement": 24, "vision": 7},
-      "stats": {"health": 1980, "pAtk": 455, "defense": 35, "resist": 30, "movement": 24, "vision": 7},
+      "shape": {"health": 560, "pAtk": 170, "defense": 35, "resist": 30, "movement": 24, "vision": 7},
+      "stats": {"health": 1480, "pAtk": 455, "defense": 35, "resist": 30, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "howl"],
       "drops": [
         {"name": "Worg Pelt", "kind": "material", "kg": 5, "value": 34},
@@ -873,7 +873,7 @@
       "tags": ["evil"]
     },
     "lich": {
-      "name": "Lich", "category": "undead", "ai": "evil", "level": 40, "size": "an undying archmage", "power": 1.5, "worth": 9.6,
+      "name": "Lich", "category": "undead", "ai": "evil", "lair": "Crypt", "level": 40, "size": "an undying archmage", "power": 1.5, "worth": 9.6,
       "art": {"kind": "lich", "color": "#4a2a5a"},
       "shape": {"health": 3400, "pAtk": 80, "mAtk": 720, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
       "stats": {"health": 6360, "pAtk": 255, "mAtk": 2285, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
@@ -970,7 +970,7 @@
       ]
     },
     "pit_fiend": {
-      "name": "Pit Fiend", "category": "fiend", "ai": "evil", "level": 40, "size": "a greater demon, 4 m", "power": 1.31, "worth": 17,
+      "name": "Pit Fiend", "category": "fiend", "ai": "evil", "lair": "Lair", "level": 40, "size": "a greater demon, 4 m", "power": 1.31, "worth": 17,
       "art": {"kind": "demon", "color": "#5a2a3a"},
       "shape": {"health": 8000, "pAtk": 720, "mAtk": 720, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
       "stats": {"health": 7850, "pAtk": 1950, "mAtk": 1950, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},

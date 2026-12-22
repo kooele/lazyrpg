@@ -274,12 +274,13 @@ export interface QuestLike {
   type?: QuestType;
 }
 
-/** How much a quest type makes of its enemies' power (questTypes.threatScale). */
-const typeScale = (type?: QuestType) => GUILD.questTypes.threatScale[type ?? 'subjugation'] ?? 1;
+/** How much a quest's type makes of its enemies' power (questTypes.threatScale, or lairThreatScale for an Assault on a lair). */
+const typeScale = ({ type, mix }: QuestLike) => (type === 'assault' && Object.entries(mix).some(([t, n]) => n > 0 && ENEMIES[t].lair)
+  ? GUILD.questTypes.lairThreatScale : GUILD.questTypes.threatScale[type ?? 'subjugation'] ?? 1);
 
 /** A quest's enemies as fighters: each type in its mix, as many as it sends, its power scaled by the quest type. */
 export function questFighters(q: QuestLike): Fighter[] {
-  const scale = Math.sqrt(typeScale(q.type));
+  const scale = Math.sqrt(typeScale(q));
   return Object.entries(q.mix).filter(([, n]) => n > 0).map(([type, n]) => {
     const f = enemyFighter(type);
     return { ...f, weight: n, factor: (f.factor ?? 1) * scale };
@@ -287,7 +288,7 @@ export function questFighters(q: QuestLike): Fighter[] {
 }
 
 const skullCache = new Map<string, number>();
-const mixKey = (q: QuestLike) => `${Object.entries(q.mix).filter(([, n]) => n > 0).map(([t, n]) => `${t}:${n}`).sort().join(',')}|${typeScale(q.type)}`;
+const mixKey = (q: QuestLike) => `${Object.entries(q.mix).filter(([, n]) => n > 0).map(([t, n]) => `${t}:${n}`).sort().join(',')}|${typeScale(q)}`;
 
 /** A quest's skulls, unrounded (skullsOf its fighters), cached. */
 export function questSkulls(q: QuestLike): number {
