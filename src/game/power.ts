@@ -277,13 +277,16 @@ export function enemyFighter(type: string): Fighter {
 /** What a quest's strength needs: its enemies (how many of each type), and its quest type. */
 export interface QuestLike {
   mix: Record<string, number>;
-  /** Its quest type: questTypes.threatScale in guild.json scales its power (missing: Subjugation's). */
+  /** Its quest type: questTypes.threatScale in guild.json scales its power (missing: a plain fight edge to edge, 1). */
   type?: QuestType;
 }
 
-/** How much a quest's type makes of an enemy's power: questTypes.threatScale, or in an Assault a great beast's own (EnemyDef.lair). */
-const typeScale = (enemy: string, type: QuestType = 'subjugation') =>
-  (type === 'assault' ? ENEMIES[enemy].lair?.threatScale : undefined) ?? GUILD.questTypes.threatScale[type] ?? 1;
+/**
+ * How much a quest's type makes of an enemy's power: questTypes.threatScale, or in an Assault a great beast's own
+ * (EnemyDef.lair). No type is a fight edge to edge, which the model is fitted to: 1.
+ */
+const typeScale = (enemy: string, type?: QuestType) =>
+  (type ? (type === 'assault' ? ENEMIES[enemy].lair?.threatScale : undefined) ?? GUILD.questTypes.threatScale[type] : undefined) ?? 1;
 
 /** A quest's enemies as fighters: each type in its mix, as many as it sends, its power scaled by the quest type. */
 export function questFighters(q: QuestLike): Fighter[] {
@@ -294,7 +297,7 @@ export function questFighters(q: QuestLike): Fighter[] {
 }
 
 const skullCache = new Map<string, number>();
-const mixKey = (q: QuestLike) => `${Object.entries(q.mix).filter(([, n]) => n > 0).map(([t, n]) => `${t}:${n}`).sort().join(',')}|${q.type ?? 'subjugation'}`;
+const mixKey = (q: QuestLike) => `${Object.entries(q.mix).filter(([, n]) => n > 0).map(([t, n]) => `${t}:${n}`).sort().join(',')}|${q.type ?? ''}`;
 
 /** A quest's skulls, unrounded (skullsOf its fighters), cached. */
 export function questSkulls(q: QuestLike): number {

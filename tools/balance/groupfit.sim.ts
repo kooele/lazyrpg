@@ -14,7 +14,8 @@
 //     divided and attacks multiplied by the same t (at most 1.5 either way), which keeps their value (and so their
 //     worth and skulls) and brings their fights back to the nearest length allowed. Casters keep the stats of the
 //     adventurer they're written as.
-//   Reports fought before a change can be used again once remeta.sim.ts has brought their model columns up to date.
+//   Reports fought before a change can be pooled with new ones once remeta.sim.ts has brought their model columns up to
+//   date (TEMPO_REPORTS: the ones to take fight lengths from).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { ENEMIES } from '../../src/data/enemies';
@@ -68,7 +69,9 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
   const names = (process.env.REPORTS ?? 'lv1,lv2,bd1').split(',');
   const { a, b } = GUILD.strength.winCurve;
   const k = GUILD.strength.numbersExponent;
-  type Row = { x: number; shares: [string, number][]; runs: Run[]; L: number };
+  // Several rounds can be pooled for power; fight lengths go by TEMPO_REPORTS (the latest ones: default all).
+  const forTempo = (process.env.TEMPO_REPORTS ?? names.join(',')).split(',');
+  type Row = { x: number; shares: [string, number][]; runs: Run[]; L: number; tempo: boolean };
   const rows: Row[] = [];
   for (const n of names) {
     const r = JSON.parse(readFileSync(`tools/balance/out/${n}.json`, 'utf8')) as { summary: Cell[]; runs: Run[][] };
@@ -79,7 +82,7 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
       const parts = q.map((f) => (f.weight ?? 1) * fighterValue(f, def) ** (2 / k));
       const total = parts.reduce((t, x) => t + x, 0);
       const types = Object.keys(s.quest.mix).filter((t) => s.quest.mix[t] > 0);
-      rows.push({ x: Math.log(s.ratio), shares: types.map((t, j) => [t, parts[j] / total]), runs: r.runs[i], L: s.party.level });
+      rows.push({ x: Math.log(s.ratio), shares: types.map((t, j) => [t, parts[j] / total]), runs: r.runs[i], L: s.party.level, tempo: forTempo.includes(n) });
     });
   }
   const types = [...new Set(rows.flatMap((r) => r.shares.map(([t]) => t)))].sort();
@@ -121,7 +124,7 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
       const sh = r.shares.find(([x]) => x === t)?.[1] ?? 0;
       if (!sh) continue;
       n += r.runs.length * sh;
-      for (const run of r.runs) {
+      if (r.tempo) for (const run of r.runs) {
         w += sh;
         tempo += sh * (run.rounds / targetRounds(r.L));
       }
