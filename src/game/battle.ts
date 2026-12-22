@@ -254,8 +254,8 @@ export type BattleEvent =
   | { type: 'fail'; target: string; name: string; status: string }
   /** A party member is bleeding out, with this many turns and this much Health left. `fell`: just now (else another turn went by). */
   | { type: 'bleeding'; target: string; turns: number; health: number; fell: boolean }
-  /** Someone bleeding out was stabilized, by `source`; without one, by the party with the area clear, or (the main character) on their own. */
-  | { type: 'stabilized'; source?: string; target: string; health: number; why: 'ally' | 'clear' | 'survived' }
+  /** Someone bleeding out was stabilized by an ally (`source`), or the main character pulled through on their own (survived). */
+  | { type: 'stabilized'; source?: string; target: string; health: number; why: 'ally' | 'survived' }
   /** A party member died: they bled out, or the fall left them no Health. */
   | { type: 'died'; target: string };
 
@@ -1319,7 +1319,7 @@ export class Battle {
   }
 
   /** `u` stops bleeding, at `health`. */
-  private stop(u: Unit, health: number, why: 'ally' | 'clear' | 'survived', source?: Unit): BattleEvent {
+  private stop(u: Unit, health: number, why: 'ally' | 'survived', source?: Unit): BattleEvent {
     u.down!.state = 'stable';
     u.down!.health = health;
     return { type: 'stabilized', ...(source ? { source: source.uid } : {}), target: u.uid, health, why };
@@ -1342,19 +1342,20 @@ export class Battle {
     return events;
   }
 
-  /** With no enemy left on the map, the party has time for its fallen: everyone still bleeding is stabilized. */
-  tendFallen(): BattleEvent[] {
-    if (this.living('enemy').length || !this.units.some((u) => u.team === 'player' && (u.alive || u.exited))) return [];
-    return this.bleeding().map((u) => this.stop(u, u.down!.health, 'clear'));
+  /**
+   * Is someone bleeding out while a party member still stands? Then a won battle isn't over yet: they keep bleeding, and
+   * the party has to get to them in time (BattleScene.checkEnd).
+   */
+  fallenToSave(): boolean {
+    return this.bleeding().length > 0 && this.living('player').length > 0;
   }
 
   /**
-   * How each party member came out of the battle, for the campaign (city.ts battleInjuries). Won, the fallen are seen to.
-   * Otherwise the party left without them (it fled, or was wiped out): whoever was still bleeding dies, and each one
-   * stabilized gets away with a chance of condition.leftBehindEscape.
+   * How each party member came out of the battle, for the campaign (city.ts battleInjuries). Whoever is still
+   * bleeding when it ends dies, won or not. Someone stabilized comes home from a won battle; if the party left without
+   * them (it fled, or was wiped out), they get away with a chance of condition.leftBehindEscape.
    */
   conditions(outcome: 'victory' | 'left' | 'defeat', rng: Rng): BattleCondition[] {
-    if (outcome === 'victory') this.tendFallen();
     const fate = (d: Down): BattleCondition['fate'] => {
       if (d.state === 'dead') return 'bledOut';
       if (d.state === 'bleeding') return 'leftBleeding';

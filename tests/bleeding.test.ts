@@ -177,14 +177,29 @@ describe('Stabilize', () => {
     expect(l.down!.state).toBe('stable');
   });
 
-  it('with no enemy left, the party sees to everyone still bleeding', () => {
-    const { b, l, foe, far } = felled();
-    expect(b.tendFallen()).toEqual([]);
-    foe.alive = false;
-    far.alive = false;
-    expect(b.tendFallen()).toHaveLength(1);
-    expect(l.down).toMatchObject({ state: 'stable', health: 40 });
-    expect(b.conditions('victory', () => 0.99)[0].fate).toBeUndefined();
+  it('with no enemy left they still bleed, and have to be stabilized in time', () => {
+    const cleared = () => {
+      const s = felled();
+      s.foe.alive = false;
+      s.far.alive = false;
+      expect(s.b.outcome()).toBe('victory');
+      return s;
+    };
+    const { b, l, t } = cleared();
+    expect(b.fallenToSave()).toBe(true);
+    expect(b.conditions('victory', () => 0)[0].fate).toBe('leftBleeding'); // leaving now
+    round(b);
+    expect(l.down).toMatchObject({ state: 'bleeding', health: 30 });
+    b.perform(t, 'stabilize', l);
+    expect(b.fallenToSave()).toBe(false);
+    expect(b.conditions('victory', () => 0.99)[0]).toMatchObject({ bled: 10, fate: undefined }); // home for sure
+    // Too late, or nobody left standing to do it: there's nothing more to wait for.
+    const late = cleared();
+    for (let i = 0; i < 4; i++) round(late.b);
+    expect([late.l.down!.state, late.b.fallenToSave()]).toEqual(['dead', false]);
+    const nobody = cleared();
+    nobody.t.alive = false;
+    expect(nobody.b.fallenToSave()).toBe(false);
   });
 });
 

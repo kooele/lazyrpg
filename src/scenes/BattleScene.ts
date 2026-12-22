@@ -23,7 +23,7 @@ import { resolveShowmatch, rivalOf, showmatchFighters } from '../game/showmatch'
 import { revealText } from '../game/traits';
 import { TRAITS } from '../data/traits';
 import {
-  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, usingTouch,
+  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, toast, usingTouch,
   type StatCell,
 } from '../ui/widgets';
 import { ENCOUNTER, ENEMIES, UNIT_TAGS, ENEMY_GROUPS } from '../data/enemies';
@@ -92,6 +92,9 @@ interface UnitView {
 /** The buttons under the unit panel: two side by side, or three while someone is bleeding out (Stabilize). */
 const SIDE_BTN_GAP = 8;
 
+/** "Lena", "Lena and Tom", "Lena, Tom and Mira". */
+const nameList = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
+
 /** The unit on `tile` if the party can see it. */
 function shownTarget(b: Battle, tile: Point): Unit | undefined {
   const t = b.unitAt(tile.x, tile.y);
@@ -107,8 +110,13 @@ export class BattleScene extends Phaser.Scene {
   private bundleLayer!: Phaser.GameObjects.Graphics;
   /** The bundles drawn: a picked-up one disappears when its carrier's walk reaches it (animateMove). */
   private shownBundles = new Set<string>();
-  /** No enemy is left, but the objective isn't done: the party may keep going (no enemy turns) or leave now. */
+  /**
+   * No enemy is left, but the objective isn't done or someone is still bleeding out: the party keeps going (no enemy
+   * turns), or leaves now.
+   */
   private allClear = false;
+  /** Told that someone still needs saving, and asked whether to leave with the job unfinished (each once; see checkEnd). */
+  private clearNotes = { bleeding: false, unfinished: false };
   private sidebar!: Phaser.GameObjects.Container;
   private bar!: Phaser.GameObjects.Container;
   /** Skill-bar page shown (0-based). */
@@ -366,6 +374,7 @@ export class BattleScene extends Phaser.Scene {
     this.bundleLayer = this.onMap(this.add.graphics());
     this.shownBundles = new Set(this.battle.bundles);
     this.allClear = false;
+    this.clearNotes = { bleeding: false, unfinished: false };
     this.drawBundles();
     this.rings = this.onMap(this.add.graphics());
     for (const u of units) this.createUnitView(u);
@@ -1225,17 +1234,17 @@ export class BattleScene extends Phaser.Scene {
       // No Tab key on a phone: tapping a portrait picks that unit.
       this.topBar.add(text(this, MAP_X + 176 + (heroes.length + fallen.length) * 52, 30, usingTouch() ? 'Tap to pick' : 'Tab: next', { color: COLORS.dim, fontSize: '12px' }));
     }
-    if (!b.options.partyCanExit) {
-      this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, this.showmatch ? 'Forfeit' : 'Retreat', () => this.retreat(), {
-        fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
-      }));
-      return;
-    }
-    // The area is clear: leave at once (the battle is won), giving up what's left of the job.
+    // The area is clear: leave at once (the battle is won), giving up what's left of the job and whoever is still bleeding.
     if (this.allClear) {
       this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, 'Leave Now', () => this.leaveNow(), {
         fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
-        onHover: () => this.showInfo('No enemy is left: leave the area now. The quest is scored on what was done.'),
+        onHover: () => this.showInfo(`No enemy is left: leave the area now.${this.objective ? ' The quest is scored on what was done.' : ''}${this.fallenWarning()}`),
+      }));
+      return;
+    }
+    if (!b.options.partyCanExit) {
+      this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, this.showmatch ? 'Forfeit' : 'Retreat', () => this.retreat(), {
+        fontSize: 13, enabled: this.mode === 'select' || this.mode === 'target',
       }));
       return;
     }
@@ -1703,27 +1712,33 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /**
-   * End the battle if it's over (see Battle.outcome). With no enemy left but the objective not done (bundles still on
-   * the map), it isn't: the party keeps going with no enemy turns, and can leave now (asked once, then a button).
-   * Returns true if the battle ended.
+   * End the battle if it's over (see Battle.outcome). With no enemy left it still isn't while someone is bleeding out
+   * (they have to be stabilized in time) or the objective isn't done (bundles still on the map): the party keeps going
+   * with no enemy turns, and can leave now with a button. Returns true if the battle ended.
    */
   private checkEnd(): boolean {
-    const outcome = this.battle.outcome();
+    if (this.mode === 'over') return true; // left from a dialog while a turn was starting
+    const b = this.battle;
+    const outcome = b.outcome();
     if (!outcome) return false;
-    // The area is clear: the party sees to its fallen.
-    if (outcome === 'victory') {
-      const summary: string[] = [];
-      this.battle.tendFallen().forEach((e, i) => this.showEvent(e, summary, i));
-      if (summary.length) {
-        this.addLog(`With no enemy left, the party sees to its fallen: ${summary.join(', ')}.`);
-        this.refresh();
-      }
-    }
-    if (outcome === 'victory' && this.objective && !this.objective.done(this.battle)) {
+    // (Nothing is at stake for the fallen of a Quick Battle.)
+    const bleeding = !this.demo && b.fallenToSave();
+    const unfinished = !!this.objective && !this.objective.done(b) && b.living('player').length > 0;
+    if (outcome === 'victory' && (bleeding || unfinished)) {
       if (!this.allClear) {
         this.allClear = true;
-        this.addLog('The area is clear: no enemy is left. Finish the job, or leave now.');
         this.renderTopBar();
+      }
+      if (bleeding) {
+        if (!this.clearNotes.bleeding) {
+          this.clearNotes.bleeding = true;
+          const who = nameList(b.bleeding().map((u) => u.character.name));
+          this.addLog(`The area is clear: no enemy is left. Stabilize ${who} in time before leaving.`);
+          toast(this, `The area is clear. Stabilize ${who} before you leave.`, COLORS.gold);
+        }
+      } else if (!this.clearNotes.unfinished) {
+        this.clearNotes.unfinished = true;
+        this.addLog('The area is clear: no enemy is left. Finish the job, or leave now.');
         this.ask('The area is clear.\nLeave now, or stay and finish the job?\n(No enemy turns while you stay.)', () => this.endBattle('victory'), 'Leave Now', 'Stay');
       }
       return false;
@@ -2749,23 +2764,25 @@ export class BattleScene extends Phaser.Scene {
 
   private leaveNow(): void {
     if ((this.mode !== 'select' && this.mode !== 'target') || this.dialogOpen) return;
-    const o = this.objective!;
-    this.ask(`Leave the area now?\nCompletion: ${Math.round(o.completion(this.battle) * 100)}%.`, () => this.endBattle('victory'), 'Leave Now');
+    const o = this.objective;
+    this.ask(`Leave the area now?${o ? `\nCompletion: ${Math.round(o.completion(this.battle) * 100)}%.` : ''}${this.fallenWarning()}`, () => this.endBattle('victory'), 'Leave Now');
   }
 
-  /** Who the party would leave behind if it left now, for the dialogs that ask ('' with nobody down). */
+  /**
+   * Who the party would lose if it left now, for the dialogs that ask ('' with nobody down). With the area clear, those
+   * already stabilized come home with it.
+   */
   private fallenWarning(): string {
     if (this.demo) return ''; // a Quick Battle's party is back on its feet at camp
     const down = this.battle.units.filter((u) => u.down && u.down.state !== 'dead');
     // (The main character always pulls through.)
     const names = (state: string) => down.filter((u) => u.down!.state === state && u.character.id !== requireState().mainId).map((u) => u.character.name);
-    const list = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
     const bleeding = names('bleeding');
-    const stable = names('stable');
+    const stable = this.allClear ? [] : names('stable');
     const chance = `${Math.round(GUILD.condition.leftBehindEscape * 100)}%`;
     return [
-      bleeding.length ? `\n${list(bleeding)} ${bleeding.length > 1 ? 'are' : 'is'} still bleeding out and will die.` : '',
-      stable.length ? `\n${list(stable)} ${stable.length > 1 ? 'each have' : 'has'} a ${chance} chance to get away.` : '',
+      bleeding.length ? `\n${nameList(bleeding)} ${bleeding.length > 1 ? 'are' : 'is'} still bleeding out and will die.` : '',
+      stable.length ? `\n${nameList(stable)} ${stable.length > 1 ? 'each have' : 'has'} a ${chance} chance to get away.` : '',
     ].join('');
   }
 

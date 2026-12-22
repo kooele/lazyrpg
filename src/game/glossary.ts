@@ -232,7 +232,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `A member who quits on you (Morale 0, or a contract member's relationship 0) costs ${G.ranks.quitRenownPerLevel} renown per level. Releasing a contract member yourself doesn't; firing a Party Member does (see Party Members).`);
   add('Quests', 'Leaving',
     `On a quest, a party member standing on the map edge (marked by a faint rim; in an Assault, only the hideout's entrance) can leave the area with Leave the Area: it takes 1 AP and ends their turn, and can't be done while engaged. They're safe, and the battle goes on without them. When the last one leaves, the battle ends and the quest is scored as it stands.\n\n`
-    + `Once no enemy is left on the map, the battle is won and everyone leaves at once. If the job isn't finished yet (items left to collect, or more to explore), you can stay with no more enemy turns and leave later with the Leave Now button in the top bar.`);
+    + `Once no enemy is left on the map, the battle is won and everyone leaves at once, unless someone is bleeding out (see Bleeding Out). If the job isn't finished yet (items left to collect, or more to explore), you can stay with no more enemy turns and leave later with the Leave Now button in the top bar.`);
 
   // ---- Rewards ----------------------------------------------------------------------------------
   add('Rewards', 'Pay',
@@ -465,7 +465,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana. Enemies have none: they fight with skills of their own, which cost them nothing.`);
   add('Battle', 'Bleeding Out',
     `A party member who falls bleeds out where they fell. They have a turn for every ${C.bleedPerTurn} Health the fall leaves them: 4 turns for a healthy member, 3 for one who went in at 85 Health. Each turn costs them ${C.bleedPerTurn} Health, and at the end of the last one they die (the main character pulls through at 1).\n\n`
-    + `An ally next to them can press Stabilize, which ends that ally's turn. The fallen stay down, but they live. Once no enemy is left, the party sees to everyone still bleeding.\n\n`
+    + `An ally next to them can press Stabilize, which ends that ally's turn. The fallen stay down, but they live. They keep bleeding once no enemy is left: the battle goes on, with no enemy turns, until you've stabilized them. Leave Now ends it early, but anyone still bleeding dies.\n\n`
     + `If the party flees or is wiped out:\n• Anyone still bleeding dies\n• Anyone stabilized has a ${pct(C.leftBehindEscape)} chance to get away`);
   add('Battle', 'Percentages',
     `Percentages on the same stat combine in a set order, whatever they come from:\n\n`

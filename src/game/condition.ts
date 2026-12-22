@@ -72,9 +72,9 @@ export interface BattleCondition {
   /** Health they lost bleeding out, on top of the fall's. */
   bled?: number;
   /**
-   * What became of someone who fell (see Battle.conditions). They die if they bled out in the battle, or the party left
-   * without them while they were still bleeding (leftBleeding) or stabilized but unlucky (leftBehind); gotAway: the party
-   * left without them, stabilized, and they made it home. Missing: they were seen to.
+   * What became of someone who fell (see Battle.conditions). They die if they bled out in the battle, were still
+   * bleeding when it ended (leftBleeding), or were stabilized but left behind by a party that fled, and unlucky
+   * (leftBehind); gotAway: left behind the same way, and they made it home. Missing: stabilized, and brought home.
    */
   fate?: 'bledOut' | 'leftBleeding' | 'leftBehind' | 'gotAway';
 }
