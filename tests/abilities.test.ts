@@ -246,6 +246,14 @@ describe('passives', () => {
     expect(has(g, 'dormant')).toBe(false);
   });
 
+  it('a Gargoyle that comes to raid a village doesn\'t stand waiting as a statue', () => {
+    const { battle, fs } = fight([{ x: 10, y: 4 }], [{ type: 'gargoyle', at: { x: 2, y: 4 } }]);
+    fs[0].posture = 'raid';
+    runAiTurn(battle, fs[0]);
+    expect(has(fs[0], 'dormant')).toBe(false);
+    expect(fs[0].x).toBeGreaterThan(2);
+  });
+
   it('Fanatics never flee; Nimble Escape and Aggressive come at the start of the turn', () => {
     const { battle, fs } = fight([{ x: 10, y: 8 }], [{ type: 'cultist', at: { x: 1, y: 1 } }, { type: 'goblin', at: { x: 1, y: 6 } }, { type: 'orc', at: { x: 3, y: 6 } }]);
     fs[0].hp = 1;

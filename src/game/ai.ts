@@ -1104,10 +1104,11 @@ export function runAiTurn(battle: Battle, u: Unit): void {
     if (u.alive && battle.canAct(u)) battle.wait(u);
     return;
   }
-  // A Statue holds still until an enemy comes within DORMANT_WAKE tiles or it's hurt; then it wakes for good.
+  // A Statue holds still until an enemy comes within DORMANT_WAKE tiles or it's hurt; then it wakes for good. One that
+  // came to raid a village (Defense) is awake: it would never get there.
   if (u.statuses.some((s) => STATUSES[s.id]?.dormant)) {
     const near = battle.living().some((t) => t.team !== u.team && dist(t, u) <= DORMANT_WAKE + EPS);
-    if (!near && u.hp >= u.stats.health) {
+    if (!near && u.hp >= u.stats.health && u.posture !== 'raid') {
       battle.wait(u);
       return;
     }
