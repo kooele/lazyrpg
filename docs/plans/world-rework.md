@@ -15,7 +15,10 @@ written from the plan's draft roster and no longer follow changes.
   Kestrel, the Assembly Road west to the Hill Road just below Kestrel, the Hill Road from Kestrel to Arlenn and on west,
   the Forest Road south-west of Arlenn, the Arlenn road east to the South Road, the South Road to Crossroad, the Pass
   Road over the Southern Range, the West and Moor Tracks either side of Crossroad, and the Cliff Road south of the
-  harbour. Sea lanes run to the Holm and the Black Holms as before.
+  harbour, which runs on down the coast past the end of the Moor Track to Merrow. Sea lanes run to the Holm and the
+  Black Holms as before.
+- **Shortcuts** (added later: `TRACKS` in `src/data/region.ts`): tracks across country between neighbouring places the
+  roads only join the long way round, as slow and as risky as a path.
 - **No quest site is on a road** (changed since the first version of this plan): each one on land is at the end of a
   path from the nearest road. Roads have their own encounters, a few common enemies about a skull weaker than the
   regions around them; the path to a site has the site's groups (see the README, Regional travel).

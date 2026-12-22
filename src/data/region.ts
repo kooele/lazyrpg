@@ -45,8 +45,13 @@ export interface RegionEdge {
   via?: readonly [number, number][];
   /** A road's name ("the Coast Road"). */
   road?: string;
-  /** A path into the wild, from a road (`a`) to the quest site at its end (`b`). Slower: PATH_PX_PER_HOUR. */
+  /**
+   * Off the roads, and slower going (PATH_PX_PER_HOUR): a path into the wild, from a road (`a`) to the quest site at its
+   * end (`b`), or a shortcut.
+   */
   path?: boolean;
+  /** A track across country from one place or road to another (see TRACKS); always a `path`. */
+  shortcut?: boolean;
   /** A sea passage, `hours` long (land edges take their length / LAND_PX_PER_HOUR). */
   sea?: number;
   /** Through the city's streets, `hours` long. */
@@ -64,7 +69,7 @@ const S = (id: string, name: string, x: number, y: number, habitat: Habitat, abo
 });
 
 // Some ids are from older names or places, kept so saves with a party or a quest there still load: bastion (Crossroad),
-// kestrelFord (Willow Ford), se1 (the end of the Cliff Road).
+// kestrelFord (Willow Ford), se1 (the cliff top on the Cliff Road), eastEnd (where the Moor Track meets it).
 const PLACES: RegionNode[] = [
   N(CITY_NODE, 'Arch City', 893, 360, 'city', 'The Commonwealth\'s great trade port on the Grey.', 'above'),
   N('roads', 'the Cold Roads', 1045, 350, 'sea', 'The anchorage off the harbour, where the pilots wait.'),
@@ -81,7 +86,8 @@ const PLACES: RegionNode[] = [
   N('forestEnd', 'the old forest', 199, 630, 'junction'),
   N('passEnd', 'the top of the pass', 648, 905, 'junction'),
   N('westEnd', 'the foot of the mountains', 465, 753, 'junction'),
-  N('eastEnd', 'the sea cliffs', 893, 651, 'junction'),
+  N('eastEnd', 'the sea cliffs', 952, 645, 'junction'),
+  N('cliffEnd', 'the southern cliffs', 990, 684, 'junction'),
   // Quest sites in the city: no journey (0 days). Low-level bandits in the slums; rats and slimes in the sewers.
   {
     ...S('slums', 'the Arch City Slums', 850, 398, 'city', 'Shanties outside the outer wall, where bandits hide among the poor.', 'left'),
@@ -162,8 +168,42 @@ const ROADS: { road: string; a: string; b: string; via: Pt[] }[] = [
   { road: 'the South Road', a: 'marchFork', b: 'bastion', via: [[661, 611], [665, 647], [654, 683], [652, 739]] },
   { road: 'the Pass Road', a: 'bastion', b: 'passEnd', via: [[654, 798], [654, 824], [648, 841]] },
   { road: 'the West Track', a: 'bastion', b: 'westEnd', via: [[611, 761], [580, 764], [562, 760], [537, 761], [511, 755], [485, 752]] },
-  { road: 'the Moor Track', a: 'bastion', b: 'eastEnd', via: [[684, 747], [714, 729], [744, 716], [754, 703], [769, 694], [781, 681], [796, 673], [808, 668], [830, 665], [839, 661], [881, 656]] },
+  { road: 'the Moor Track', a: 'bastion', b: 'eastEnd', via: [[684, 747], [714, 729], [744, 716], [754, 703], [769, 694], [781, 681], [796, 673], [808, 668], [830, 665], [839, 661], [881, 656], [905, 650], [916, 648], [940, 649]] },
+  // The Cliff Road goes on down the coast, past the end of the Moor Track, to the headland Merrow stands on.
   { road: 'the Cliff Road', a: CITY_NODE, b: 'se1', via: [[902, 427], [925, 461], [931, 466], [956, 477], [961, 485], [978, 499]] },
+  { road: 'the Cliff Road', a: 'se1', b: 'eastEnd', via: [[992, 528], [989, 545], [991, 550], [995, 567], [993, 578], [995, 590], [1000, 600], [1000, 614], [998, 621], [985, 634], [962, 644]] },
+  { road: 'the Cliff Road', a: 'eastEnd', b: 'cliffEnd', via: [[962, 649], [983, 659], [991, 675]] },
+];
+
+/** Where a track leaves a road between two places: a turn-off of its own (its name, and about where on the map). */
+interface TurnOff { id: string; name: string; at: Pt }
+
+/**
+ * Shortcuts: tracks across country between places the roads only join the long way round, traced from the fainter
+ * tracks on the map image where it has one. They are paths (rough going), so the roads stay the quicker way between
+ * the city and the towns. Each end is a place, a junction (`<site>Turn`: the turn-off for a site) or a new turn-off.
+ */
+const TRACKS: { a: string | TurnOff; b: string | TurnOff; via?: Pt[] }[] = [
+  // Along the river's south bank, and over the old ford to the country north of it.
+  { a: 'millbrook', b: 'kestrelFord', via: [[790, 318], [775, 311], [759, 303], [746, 300]] },
+  { a: 'kestrelFord', b: 'northToll', via: [[750, 272], [772, 258], [800, 243]] },
+  { a: 'kestrelFord', b: 'hollowCreek', via: [[731, 275], [705, 262], [690, 248], [672, 236], [655, 213], [641, 183]] },
+  // Field lanes from the Assembly Road to the edge of the March.
+  { a: 'thornfield', b: 'kestrelFordTurn', via: [[744, 404], [741, 381]] },
+  {
+    a: { id: 'marchTrack', name: 'the turn-off for the March', at: [510, 460] }, b: { id: 'droversTurn', name: "the drovers' turn-off", at: [684, 351] },
+    via: [[540, 452], [575, 438], [600, 428], [612, 421], [628, 425], [640, 417], [650, 412], [660, 400], [672, 377]],
+  },
+  // The old drovers' tracks across the March, which meet at Fallow Cross, and the one to the signal tower.
+  { a: 'fallowCross', b: 'saintAvel', via: [[572, 618], [560, 585], [552, 558]] },
+  { a: 'fallowCross', b: 'boneFields', via: [[578, 668], [562, 695], [545, 711], [527, 702]] },
+  { a: 'marchFork', b: 'towerSeven', via: [[674, 594], [698, 588], [715, 590], [732, 601]] },
+  // The West Track goes on along the foot of the mountains to the Forest Road.
+  { a: 'westEnd', b: 'forestEnd', via: [[440, 751], [420, 752], [410, 757], [398, 747], [385, 741], [350, 726], [330, 714], [310, 704], [298, 698], [278, 694], [258, 690], [240, 679], [228, 678], [212, 662]] },
+  // The western hills: over the ridge from the mine, and from Kestrel's fields and the hill fort to the quarry.
+  { a: 'ashfordMine', b: 'ravenHollow', via: [[150, 498], [172, 515], [190, 533]] },
+  { a: 'oldWatch', b: 'redstoneQuarry', via: [[140, 150], [118, 181], [104, 187], [107, 200], [116, 213], [128, 224]] },
+  { a: 'oldWatchTurn', b: 'redstoneQuarry', via: [[400, 183], [365, 212], [347, 228], [300, 238], [245, 237], [213, 250], [183, 252], [160, 238]] },
 ];
 
 /** The quest sites by land: each is reached by a path from the nearest point of a road (a turn-off there). */
@@ -180,7 +220,7 @@ function closestOnSegment(p: Pt, a: Pt, b: Pt): { at: Pt; t: number; d: number }
 
 /**
  * The map's places and ways: the places, the roads (split at each turn-off), the paths from the turn-offs to the
- * places off the roads, the sea lanes and the city's streets.
+ * places off the roads, the shortcuts across country, the sea lanes and the city's streets.
  */
 function buildMap(): { nodes: RegionNode[]; edges: RegionEdge[] } {
   const nodes = [...PLACES];
@@ -190,9 +230,8 @@ function buildMap(): { nodes: RegionNode[]; edges: RegionEdge[] } {
     return [n.x, n.y];
   };
   const roads: RegionEdge[] = ROADS.map((r) => ({ a: r.a, b: r.b, via: r.via, road: r.road }));
-  const paths: RegionEdge[] = [];
-  for (const site of WILD) {
-    const p = at(site);
+  /** The junction on the road nearest `p`: the end of a road if it's right there, else a new turn-off, which splits the road in two. */
+  const turnOff = (p: Pt, id: string, name: string): string => {
     // The nearest point on any road: its edge, the segment it's on, and the point.
     let best: { e: RegionEdge; seg: number; at: Pt; d: number } | null = null;
     for (const e of roads) {
@@ -207,19 +246,17 @@ function buildMap(): { nodes: RegionNode[]; edges: RegionEdge[] } {
     const pts = [at(e.a), ...(e.via ?? []), at(e.b)];
     const ends = [pts[0], pts[pts.length - 1]];
     const near = ends.findIndex((q) => Math.hypot(q[0] - best!.at[0], q[1] - best!.at[1]) < 6);
-    let from: string;
-    if (near >= 0) from = near === 0 ? e.a : e.b;
-    else {
-      // A turn-off splits the road in two.
-      const id = `${site}Turn`;
-      const name = nodes.find((x) => x.id === site)!.name;
-      nodes.push({ id, name: `the turn-off for ${name}`, x: Math.round(best.at[0]), y: Math.round(best.at[1]), kind: 'junction' });
-      const before = pts.slice(1, seg), after = pts.slice(seg, pts.length - 1);
-      roads.splice(roads.indexOf(e), 1, { a: e.a, b: id, via: before, road: e.road }, { a: id, b: e.b, via: after, road: e.road });
-      from = id;
-    }
-    paths.push({ a: from, b: site, path: true });
-  }
+    if (near >= 0) return near === 0 ? e.a : e.b;
+    nodes.push({ id, name, x: Math.round(best.at[0]), y: Math.round(best.at[1]), kind: 'junction' });
+    const before = pts.slice(1, seg), after = pts.slice(seg, pts.length - 1);
+    roads.splice(roads.indexOf(e), 1, { a: e.a, b: id, via: before, road: e.road }, { a: id, b: e.b, via: after, road: e.road });
+    return id;
+  };
+  const paths: RegionEdge[] = WILD.map((site) => ({
+    a: turnOff(at(site), `${site}Turn`, `the turn-off for ${nodes.find((x) => x.id === site)!.name}`), b: site, path: true,
+  }));
+  const end = (x: string | TurnOff) => (typeof x === 'string' ? x : turnOff(x.at, x.id, x.name));
+  const tracks: RegionEdge[] = TRACKS.map((t) => ({ a: end(t.a), b: end(t.b), via: t.via, path: true, shortcut: true }));
   const sea: RegionEdge[] = [
     // Sea lanes from the harbour, by way of the Roads.
     { a: CITY_NODE, b: 'roads', sea: 2 },
@@ -230,7 +267,7 @@ function buildMap(): { nodes: RegionNode[]; edges: RegionEdge[] } {
     { a: CITY_NODE, b: 'slums', streets: 1 },
     { a: CITY_NODE, b: 'sewers', streets: 1 },
   ];
-  return { nodes, edges: [...streets, ...roads, ...paths, ...sea] };
+  return { nodes, edges: [...streets, ...roads, ...paths, ...tracks, ...sea] };
 }
 
 const MAP = buildMap();

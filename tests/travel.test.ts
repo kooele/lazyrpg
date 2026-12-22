@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CITY_NODE, DAWN, DUSK, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeHours, hoursFromCity, regionNode, siteFromTitle, tripDays } from '../src/data/region';
+import { CITY_NODE, DAWN, DUSK, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeBetween, edgeHours, hoursFromCity, regionNode, siteFromTitle, tripDays } from '../src/data/region';
 import type { GameState } from '../src/data/types';
 import { PLACES, makeQuest } from '../src/game/board';
 import { LOCATION_GROUPS } from '../src/data/enemies';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
 import { parseSave, serializeSave } from '../src/game/save';
-import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelBlock, travelPoint, travelToward, waitFor } from '../src/game/travel';
+import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelBlock, travelPoint, travelToward, waitFor, whereText } from '../src/game/travel';
+import { pathSite } from '../src/game/encounters';
 
 const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
 const withQuest = (place: string): GameState => {
@@ -26,11 +27,11 @@ describe('the regional map', () => {
     for (const n of REGION_NODES) expect(hoursFromCity(n.id)).toBeLessThan(Infinity);
   });
 
-  it('no quest site is on a road: each one on land is at the end of a path from the nearest road', () => {
+  it('no quest site is on a road: each one on land is at the end of a path from the nearest road (shortcuts aside)', () => {
     const roads = REGION_EDGES.filter((e) => e.road);
     for (const n of QUEST_SITES) {
       expect(roads.some((e) => e.a === n.id || e.b === n.id), n.id).toBe(false);
-      const ways = REGION_EDGES.filter((e) => e.a === n.id || e.b === n.id);
+      const ways = REGION_EDGES.filter((e) => !e.shortcut && (e.a === n.id || e.b === n.id));
       expect(ways, n.id).toHaveLength(1);
       if (n.inCity) expect(ways[0].streets).toBe(1);
       else if (n.habitat === 'island') expect(ways[0].sea).toBeGreaterThan(0);
@@ -47,7 +48,7 @@ describe('the regional map', () => {
 
   it('quest sites are 1 to 4 days away, and the quest board uses them', () => {
     const counts = [1, 2, 3, 4, 5].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
-    expect(counts).toEqual([7, 5, 9, 5, 0]);
+    expect(counts).toEqual([7, 8, 7, 4, 0]);
     expect(PLACES.map((p) => p.id).sort()).toEqual(QUEST_SITES.map((n) => n.id).sort());
     const s = start();
     for (const q of s.guild.board) {
@@ -55,6 +56,52 @@ describe('the regional map', () => {
       expect(tripDays(q.place!)).toBe(q.days);
       expect(q.title).toContain(regionNode(q.place!).name);
     }
+  });
+
+  it('shortcuts join neighbouring places: slower going than a road, but far quicker than the long way round', () => {
+    const hours = (a: string, b: string) => routeTo({ at: a, members: [] }, b)!.hours;
+    // Down the Cliff Road, not back through the city and Crossroad (it was 27 hours).
+    const cove = routeTo({ at: 'cuttersCove', members: [] }, 'merrow')!;
+    expect(cove.hours).toBeLessThan(8);
+    expect(cove.nodes).not.toContain(CITY_NODE);
+    expect(hours('oldWatch', 'redstoneQuarry')).toBeLessThan(6);
+    expect(hours('kestrelFord', 'northToll')).toBeLessThan(4);
+    expect(hours('fallowCross', 'boneFields')).toBeLessThan(5);
+    expect(hours('ashfordMine', 'ravenHollow')).toBeLessThan(4);
+    const tracks = REGION_EDGES.filter((e) => e.shortcut);
+    expect(tracks.length).toBeGreaterThan(8);
+    for (const e of tracks) expect(e, `${e.a} to ${e.b}`).toMatchObject({ path: true });
+    // The way from the city to the towns, and to all but a few sites, keeps to the roads until the last path.
+    const cut = REGION_NODES.filter((n) => {
+      let at = CITY_NODE;
+      return n.id !== CITY_NODE && n.kind !== 'junction' && routeTo({ at, members: [] }, n.id)!.nodes.some((id) => {
+        const e = edgeBetween(at, id)!;
+        at = id;
+        return e.shortcut;
+      });
+    }).map((n) => n.id).sort();
+    expect(cut).toEqual(['boneFields', 'hollowCreek', 'redstoneQuarry', 'towerSeven']);
+  });
+
+  it('on a shortcut the party is on a track to where it leads, in the country of the nearer site', () => {
+    const e = edgeBetween('ashfordMine', 'ravenHollow')!;
+    const t = { at: 'ashfordMine', to: 'ravenHollow', along: 0.2, members: [] };
+    expect(whereText(t)).toBe('on the track to Raven Hollow');
+    expect(pathSite(t)).toBe('ashfordMine');
+    expect(pathSite({ ...t, along: edgeHours(e) - 0.2 })).toBe('ravenHollow');
+    // One that joins two roads goes by the site nearest the party.
+    expect(QUEST_SITES.some((n) => n.id === pathSite({ at: 'westEnd', to: 'forestEnd', along: 1, members: [] }))).toBe(true);
+  });
+
+  it('a save on a road that has changed since still loads: the party is where that road began', () => {
+    const s = withQuest('merrow');
+    setOut(s);
+    s.travel = { at: 'eastEnd', to: 'merrow', along: 2, members: s.travel!.members }; // the old way to Merrow
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error('rejected');
+    expect(r.state.travel).toMatchObject({ at: 'eastEnd' });
+    expect(r.state.travel!.to).toBeUndefined();
+    expect(routeTo(r.state.travel!, 'merrow')!.hours).toBeLessThan(4);
   });
 
   it('the slums and the sewers are 0-day quests in the city, for D rank, with their own groups', () => {
@@ -254,7 +301,7 @@ describe('travel', () => {
     expect(r.state.travel!.to).toBeUndefined();
     // On a road between two quest sites, from when the roads ran through them: at the one it was coming from.
     const moved = JSON.parse(serializeSave(s));
-    Object.assign(moved.travel, { at: 'millbrook', to: 'kestrelFord', along: 1 });
+    Object.assign(moved.travel, { at: 'millbrook', to: 'thornfield', along: 1 });
     const r3 = parseSave(JSON.stringify(moved));
     if (!r3.ok) throw new Error(r3.error);
     expect(r3.state.travel).toMatchObject({ at: 'millbrook' });

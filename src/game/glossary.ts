@@ -163,7 +163,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Every kind of enemy is always as strong: a wolf is a wolf at every rank. Harder quests bring bigger groups and stronger kinds, and the leaders of a group (a Bandit Chief, a Dire Wolf) make it harder. Humans stronger than a Bandit Chief are rarely seen outside Bounty Hunts.\n\n`
     + `The number of enemies comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup.`);
   add('Quests', 'Travel',
-    `Setting out puts the party on the regional map, the land around the city. Click a place to pick where to go, then press Travel: the party moves along the road, an hour of the day passing each second (0.5× and 2× change the speed). Press it again to stop. Click the picked place again to drop it: with no destination, the button is Wait, and passes the time where the party is. Days start at dawn (${DAWN}:00) and travel stops by itself on arrival or at dusk (${DUSK}:00), partway along a road if need be. Paths into the wild (dashed on the map) are slower going than roads.\n\n`
+    `Setting out puts the party on the regional map, the land around the city. Click a place to pick where to go, then press Travel: the party moves along the road, an hour of the day passing each second (0.5× and 2× change the speed). Press it again to stop. Click the picked place again to drop it: with no destination, the button is Wait, and passes the time where the party is. Days start at dawn (${DAWN}:00) and travel stops by itself on arrival or at dusk (${DUSK}:00), partway along a road if need be. Paths into the wild and shortcuts across country (dashed on the map) are slower going than roads.\n\n`
     + `• Make Camp: end the day on the road (see Supplies). Members at home live the day as usual.\n• Inn: at a settlement, end the day at its inn instead (see Settlements).\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
     + `Back at the city gate, those who went can go for drinks (or later that day: Go for Drinks takes End Day's place until they've had a round or skipped it). The party can set out again as soon as it's back.`);
   add('Quests', 'Party on the Road',
@@ -181,7 +181,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const EN = G.travel.encounters;
   const pct1 = (v: number) => `${Math.round(v * 1000) / 10}%`;
   add('Quests', 'Encounters',
-    `Out on the regional map, the party may run into a group of enemies: each hour travelled, ${pct1(EN.roadChancePerHour)} on a road and ${pct1(EN.pathChancePerHour)} on a path into the wild (never at sea).\n\n`
+    `Out on the regional map, the party may run into a group of enemies: each hour travelled, ${pct1(EN.roadChancePerHour)} on a road and ${pct1(EN.pathChancePerHour)} off the roads (never at sea).\n\n`
     + `• On a road: a few common enemies, such as highwaymen, stray dogs or wolves. They are weaker than what lives in the country around, but the far roads are rougher than those near the city.\n`
     + `• On a path: one of the groups found at the quest site it leads to, which can be far more dangerous.\n\n`
     + `A group that sizes the party up as too strong for it slips away unseen ${pct(EN.evadeChance)} of the time. Otherwise you choose:\n`

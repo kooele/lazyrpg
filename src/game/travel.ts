@@ -100,7 +100,7 @@ export function atSea(t: Travel): boolean {
 
 /**
  * A short description of where the party is: "at Millbrook", "on the South Road near Crossroad", "on the path to
- * Thornfield" (or "back from" it), "at sea between the Cold Roads and the Holm".
+ * Thornfield" (or "back from" it), "on the track to Willow Ford" (a shortcut), "at sea between the Cold Roads and the Holm".
  */
 export function whereText(t: Travel): string {
   if (t.to === undefined) return `at ${regionNode(t.at).name}`;
@@ -109,6 +109,7 @@ export function whereText(t: Travel): string {
   const e = edgeBetween(t.at, t.to)!;
   if (e.sea !== undefined) return `at sea between ${from.name} and ${to.name}`;
   if (e.streets !== undefined) return `in the streets of ${GUILD.city}`;
+  if (e.shortcut) return `on the track to ${to.name}`;
   if (e.path) return t.to === e.b ? `on the path to ${to.name}` : `on the path back from ${from.name}`;
   return `on ${e.road ?? 'the road'} near ${((t.along ?? 0) <= edgeHours(e) / 2 ? from : to).name}`;
 }
