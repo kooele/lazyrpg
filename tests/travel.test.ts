@@ -104,22 +104,24 @@ describe('the regional map', () => {
     expect(routeTo(r.state.travel!, 'merrow')!.hours).toBeLessThan(4);
   });
 
-  it('the slums and the sewers are 0-day quests in the city, for D rank, with their own groups', () => {
+  it('the slums and the sewers are 0-day quests in the city, for D and C rank, with their own groups', () => {
     expect(tripDays('slums')).toBe(0);
     expect(tripDays('sewers')).toBe(0);
-    const seen = new Set<string>();
-    for (let i = 0; i < 400; i++) {
-      const q = makeQuest('D', 1, makeRng(i));
-      if (q.days !== 0) continue;
-      seen.add(q.place!);
-      expect(q.type).not.toBe('collect');
-      expect(q.type).not.toBe('defense');
-      expect(Object.keys(LOCATION_GROUPS[q.place!])).toContain(q.group);
-      expect(q.title).toContain(regionNode(q.place!).name);
+    for (const rank of ['D', 'C'] as const) {
+      const seen = new Set<string>();
+      for (let i = 0; i < 400; i++) {
+        const q = makeQuest(rank, 1, makeRng(i));
+        if (q.days !== 0) continue;
+        seen.add(q.place!);
+        expect(q.type).not.toBe('collect');
+        expect(q.type).not.toBe('defense');
+        expect(Object.keys(LOCATION_GROUPS[q.place!])).toContain(q.group);
+        expect(q.title).toContain(regionNode(q.place!).name);
+      }
+      expect([...seen].sort(), rank).toEqual(['sewers', 'slums']);
     }
-    expect([...seen].sort()).toEqual(['sewers', 'slums']);
     // Other ranks never post them.
-    for (let i = 0; i < 100; i++) expect(makeQuest('C', 1, makeRng(i)).days).toBeGreaterThan(0);
+    for (const rank of ['B', 'A', 'S'] as const) for (let i = 0; i < 100; i++) expect(makeQuest(rank, 1, makeRng(i)).days).toBeGreaterThan(0);
     // A quick trip: an hour through the streets each way and the battle, back the same day.
     const s = withQuest('sewers');
     setOut(s);

@@ -74,7 +74,7 @@ human above the Bandit Chief) count at a twentieth of their weight outside Bount
 ## Posting a Quest
 
 1. **Roll the skulls** in the rank's range, as today.
-2. **Pick a location** among those whose trip fits the rank's days (D 0 to 2, C 1 to 3, B 2 to 3, A 2 to 4, S 3 to 5)
+2. **Pick a location** among those whose trip fits the rank's days (D 0 to 2, C 0 to 3, B 1 to 4, A 1 to 5, S 2 to 6)
    and that have a common group with a mix within a quarter skull of it, each alike. (A Bounty Hunt counts elite
    groups too.)
 3. **Pick a group there** by the location's weights, among those that fit (an elite one at 0.05 of its weight, or 3
