@@ -104,46 +104,44 @@ their own enemy skills, then corrected from group battles (`groupfit`; see Last 
 
 ## Last calibration
 
-A full pass under the current rules, after beasts and tribes stopped running as easily as they did.
+A full pass after Injury (units slow down as they lose HP) and with the simulated party playing together (`tactics.ts`),
+under the current rules: fights of 10 to 18 rounds, and enemies' own threat in an Assault and a Defense.
 
-- **Adventurers' skill factors** came out 20-30% lower than before: much of the old ones was hurt beasts running away,
-  which counts as a win. Enemies' `power` fell with them, so little moved between the two.
-- **Enemies:** measured one on one twice (the second moved none by more than 10%), then four rounds of group battles.
-  Beasts' fights were too short, so they have more Health and weaker attacks; golems, knights and vampires the reverse.
-- **Quest types** are rated by enemy only in an Assault. The typical miss in score there falls from 26 points (one scale) to
-  24 (a lone enemy's) to 14 (enemies' own); elsewhere enemies' own scales are worth 2 to 3 points at most, so they aren't
-  used. Defense was rated far too easy (x0.79, now x1.33: it dated from before the enemy rework).
-- **Win curve** a 0.836, b 3.402 (steeper than before).
-- **Skulls:** half a skull a level all the way down (level 1 was 0.71 and level 2 1.54, for the old target of 99%). Lone
-  weak enemies rate far lower than they did. A group pays within about 10% of what it did, a quest of the same rank about the same
-  (D a third more, for tougher groups); the XP pool and the renown thresholds are unchanged.
+- **The smarter party** scores 8 to 10 points more against enemies that heal or shield themselves, and with the upper hand
+  catches most lone enemies it used to lose. With Injury on top, a lone beast or human in a Subjugation now pays half its
+  reward on average, up from an eighth.
+- **Enemies:** beasts and many weaker types have more Health and weaker attacks, for longer fights. A Stone Golem kept its
+  strength: slowed, it never catches an archer one on one, so its duels say nothing (`factors` now leaves such types be).
+  The Ancient Dragon lost 15% of its Health and attacks: at 13.5 skulls it was a quest for level 32, now it's 12, the
+  hardest there is.
+- **Quest types:** enemies' own threat cuts the typical miss in score from 21 points to 12 in an Assault and from 12 to 9
+  in a Defense.
+- **Win curve** a 0.676, b 3.265.
+- **Pay:** a quest of a rank pays about what it did, so parties keep the same pace (C at level 6, B at 10.5, A at 15.6);
+  a given group pays 5 to 20% less than before the target scores changed, as quests send stronger ones.
 
 The expected party against quests at its level's typical skulls, of the types the board posts, in battles no fit has used
-(3,168; rounds include the walk to the enemy, which plain fights don't have):
+(1,584; rounds include the walk to the enemy, which plain fights don't have):
 
-| Level | Score | Target | Wins | Rounds (mean, p90) | Over 20 rounds |
+| Level | Score | Target | Wins | Rounds (mean, p90) | Over 25 rounds |
 |---|---|---|---|---|---|
-| 1 | 68% | 80% | 90% | 12.4, 19 | 3% |
-| 3 | 71% | 75% | 87% | 12.7, 18 | 6% |
-| 5 | 60% | 70% | 68% | 13.3, 19 | 6% |
-| 8 | 63% | 64% | 79% | 15.4, 23 | 15% |
-| 10 | 53% | 60% | 61% | 17.0, 25 | 25% |
-| 13 | 54% | 54% | 61% | 16.9, 24 | 20% |
-| 15 | 53% | 50% | 65% | 18.6, 27 | 33% |
-| 18 | 38% | 44% | 39% | 18.9, 28 | 31% |
-| 20 | 36% | 40% | 34% | 19.4, 30 | 35% |
-| 23 | 48% | 40% | 55% | 20.2, 30 | 38% |
-| 25 | 42% | 40% | 44% | 20.4, 30 | 40% |
+| 1 | 69% | 80% | 85% | 12.6, 19 | 1% |
+| 3 | 73% | 75% | 88% | 12.1, 17 | 1% |
+| 5 | 66% | 70% | 77% | 14.0, 20 | 4% |
+| 8 | 61% | 64% | 75% | 17.7, 25 | 10% |
+| 10 | 56% | 60% | 62% | 18.5, 27 | 12% |
+| 13 | 56% | 54% | 62% | 20.2, 30 | 22% |
+| 15 | 53% | 50% | 65% | 19.5, 31 | 17% |
+| 18 | 43% | 44% | 47% | 20.6, 30 | 23% |
+| 20 | 38% | 40% | 39% | 22.8, 33 | 27% |
+| 23 | 51% | 40% | 57% | 21.6, 29 | 22% |
+| 25 | 46% | 40% | 50% | 19.8, 30 | 18% |
 
-The scores are 5.3 points off their targets on average. Levels 5 and 10 run low: they are the last before another member
-joins, and the quests around them are already partly rated for the bigger party. Known gaps:
+The scores are 4.4 points off their targets on average. Known gaps:
 
-- **A lone beast or human in a Subjugation gets away** once it's hurt, however strong the party, and the quest pays little
-  or nothing (0% for a Wild Boar, a Griffon or a Young Dragon). No rating can say that, so those battles are left out of
-  the fit. The board posts few of them: 4% of D rank's Subjugations, 6% of S's (an Ancient
-  Dragon), 1% or less between.
-- **Late fights are long:** at level 15 and up near the top of the length allowed.
-- **S rank has few kinds of group:** about 6 in 10 of its quests are a Lich's Domain or a Giant War Band.
+- **Fliers still get away:** Griffons and Wyverns pass over whoever is in their way, so they can't be shut in.
+- **Collect quests at level 18 and up** run hard (about 20% where 40% is wanted, from few battles).
+- **S rank has few kinds of group:** over half of its quests are a Lich's Domain or a Giant War Band.
 
 ## Before the target scores of 80% to 40%
 

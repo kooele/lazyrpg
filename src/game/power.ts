@@ -154,9 +154,16 @@ export function skillFactor(build: string, level: number): number {
 
 /** An adventurer's skill factor at a level, whatever their build: the reference builds' (geometric) average. */
 export function adventurerFactor(level: number): number {
-  const fs = POWER.referenceParty.map((b) => skillFactor(b, level));
-  return Math.exp(fs.reduce((t, f) => t + Math.log(f), 0) / fs.length);
+  let f = factorCache.get(level);
+  if (f === undefined) {
+    const fs = POWER.referenceParty.map((b) => skillFactor(b, level));
+    f = Math.exp(fs.reduce((t, x) => t + Math.log(x), 0) / fs.length);
+    factorCache.set(level, f);
+  }
+  return f;
 }
+/** adventurerFactor by level (adventurers' levels are whole and few): rival parties ask for it all the time. */
+const factorCache = new Map<number, number>();
 
 const refCache = new Map<string, Fighter[]>();
 
@@ -285,17 +292,18 @@ export interface QuestLike {
  * How much a quest's type makes of an enemy's power: questTypes.threatScale, times aloneScale if it's the only one, times
  * the enemy type's own (EnemyDef.threat). No quest type is a plain fight edge to edge, which the model is fitted to: 1.
  */
-function typeScale(enemy: string, q: QuestLike): number {
-  if (!q.type) return 1;
+function typeScale(enemy: string, type: QuestType | undefined, alone: boolean): number {
+  if (!type) return 1;
   const { threatScale, aloneScale } = GUILD.questTypes;
-  return threatScale[q.type] * (questUnits(q) === 1 ? aloneScale[q.type] : 1) * (ENEMIES[enemy].threat?.[q.type] ?? 1);
+  return threatScale[type] * (alone ? aloneScale[type] : 1) * (ENEMIES[enemy].threat?.[type] ?? 1);
 }
 
 /** A quest's enemies as fighters: each type in its mix, as many as it sends, its power scaled by the quest type. */
 export function questFighters(q: QuestLike): Fighter[] {
+  const alone = questUnits(q) === 1;
   return Object.entries(q.mix).filter(([, n]) => n > 0).map(([type, n]) => {
     const f = enemyFighter(type);
-    return { ...f, weight: n, factor: (f.factor ?? 1) * Math.sqrt(typeScale(type, q)) };
+    return { ...f, weight: n, factor: (f.factor ?? 1) * Math.sqrt(typeScale(type, q.type, alone)) };
   });
 }
 
