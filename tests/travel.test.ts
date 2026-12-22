@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CITY_NODE, DAWN, DUSK, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeBetween, edgeHours, hoursFromCity, regionNode, siteFromTitle, tripDays } from '../src/data/region';
+import { CITY_NODE, DAWN, DUSK, LAND_PX_PER_HOUR, PATH_PX_PER_HOUR, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeBetween, edgeHours, hoursFromCity, regionNode, siteFromTitle, tripDays } from '../src/data/region';
 import type { GameState } from '../src/data/types';
-import { PLACES, makeQuest } from '../src/game/board';
-import { LOCATION_GROUPS } from '../src/data/enemies';
+import { PLACES, groupMixes, makeQuest, mixOf } from '../src/game/board';
+import { questSkulls } from '../src/game/power';
+import { ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
+import { GUILD } from '../src/data/guild';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -46,11 +48,11 @@ describe('the regional map', () => {
     for (const e of REGION_EDGES) expect(!!e.road).toBe(!e.path && e.sea === undefined && e.streets === undefined);
   });
 
-  it('quest sites are 1 to 6 days there and back, Crossroad 3, and the quest board uses them', () => {
+  it('quest sites are 1 to 7 days there and back, Crossroad 3, and the quest board uses them', () => {
     expect(tripDays('bastion')).toBe(3);
     expect(hoursFromCity('bastion') / (DUSK - DAWN)).toBeCloseTo(1.4, 1); // about a day and a half each way
-    const counts = [1, 2, 3, 4, 5, 6, 7].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
-    expect(counts).toEqual([2, 5, 5, 5, 3, 6, 0]);
+    const counts = [1, 2, 3, 4, 5, 6, 7, 8].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
+    expect(counts).toEqual([1, 6, 2, 7, 2, 5, 3, 0]);
     expect(PLACES.map((p) => p.id).sort()).toEqual(QUEST_SITES.map((n) => n.id).sort());
     const s = start();
     for (const q of s.guild.board) {
@@ -60,16 +62,28 @@ describe('the regional map', () => {
     }
   });
 
+  it('every enemy group can turn up on the quest board: some rank fits both its strength and the trip to a place it lives', () => {
+    const never = Object.keys(ENEMY_GROUPS).filter((g) => {
+      const at = PLACES.filter((p) => g in (LOCATION_GROUPS[p.id] ?? {}));
+      const skulls = groupMixes(g).map((c) => questSkulls({ mix: mixOf(g, c) }));
+      return at.length > 0 && !Object.values(GUILD.quests).some((q) => at.some((p) => p.days >= q.days[0] && p.days <= q.days[1])
+        && skulls.some((s) => s >= q.skulls[0] - 0.25 && s <= q.skulls[1] + 0.25));
+    });
+    expect(never).toEqual([]);
+  });
+
   it('shortcuts join neighbouring places: slower going than a road, but far quicker than the long way round', () => {
     const hours = (a: string, b: string) => routeTo({ at: a, members: [] }, b)!.hours;
     // Down the Cliff Road, not back through the city and Crossroad (that would be some 50 hours).
     const cove = routeTo({ at: 'cuttersCove', members: [] }, 'merrow')!;
-    expect(cove.hours).toBeLessThan(14);
+    expect(cove.hours).toBeLessThan(16);
     expect(cove.nodes).not.toContain(CITY_NODE);
-    expect(hours('oldWatch', 'redstoneQuarry')).toBeLessThan(9);
-    expect(hours('kestrelFord', 'northToll')).toBeLessThan(6);
-    expect(hours('fallowCross', 'boneFields')).toBeLessThan(8);
-    expect(hours('ashfordMine', 'ravenHollow')).toBeLessThan(6);
+    expect(hours('oldWatch', 'redstoneQuarry')).toBeLessThan(12);
+    expect(hours('kestrelFord', 'northToll')).toBeLessThan(8);
+    expect(hours('fallowCross', 'boneFields')).toBeLessThan(11);
+    expect(hours('ashfordMine', 'ravenHollow')).toBeLessThan(8);
+    // Off the roads is half as fast: the same distance takes twice as long.
+    expect(PATH_PX_PER_HOUR).toBe(LAND_PX_PER_HOUR / 2);
     const tracks = REGION_EDGES.filter((e) => e.shortcut);
     expect(tracks.length).toBeGreaterThan(8);
     for (const e of tracks) expect(e, `${e.a} to ${e.b}`).toMatchObject({ path: true });
@@ -82,7 +96,7 @@ describe('the regional map', () => {
         return e.shortcut;
       });
     }).map((n) => n.id).sort();
-    expect(cut).toEqual(['boneFields', 'hollowCreek', 'redstoneQuarry', 'towerSeven']);
+    expect(cut).toEqual(['boneFields', 'redstoneQuarry', 'towerSeven']);
   });
 
   it('on a shortcut the party is on a track to where it leads, in the country of the nearer site', () => {
@@ -103,7 +117,7 @@ describe('the regional map', () => {
     if (!r.ok) throw new Error('rejected');
     expect(r.state.travel).toMatchObject({ at: 'eastEnd' });
     expect(r.state.travel!.to).toBeUndefined();
-    expect(routeTo(r.state.travel!, 'merrow')!.hours).toBeLessThan(6);
+    expect(routeTo(r.state.travel!, 'merrow')!.hours).toBeLessThan(7);
   });
 
   it('the slums and the sewers are 0-day quests in the city, for D rank, with their own groups', () => {
@@ -213,9 +227,9 @@ describe('travel', () => {
   });
 
   it('only at the quest site, and once: the battle takes two hours, then the party heads home', () => {
-    const s = withQuest('saltings');
+    const s = withQuest('holm');
     setOut(s);
-    expect(attackBlock(s)).toMatch(/Saltings/);
+    expect(attackBlock(s)).toMatch(/Holm/);
     travelToward(s, questSite(s.quest!));
     expect(attackBlock(s)).toBeNull();
     const hour = hourOf(s);

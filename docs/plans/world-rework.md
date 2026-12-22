@@ -23,12 +23,12 @@ written from the plan's draft roster and no longer follow changes.
   path from the nearest road. Roads have their own encounters, a few common enemies about a skull weaker than the
   regions around them; the path to a site has the site's groups (see the README, Regional travel).
 - **Paths into the wild** leave the roads for the forests, hills, mountains, ruins and coast (dashed on the map). They
-  are rough going: about 17 map pixels an hour against 26 on a road (32 and 48 until travel was slowed
-  down).
+  are rough going: half as fast as a road, 13 map pixels an hour against 26 (32 and 48 until travel was
+  slowed down).
 - **Travel speed.** The new art is drawn at a larger scale (the city is twice as wide), so the party covers more map
-  pixels an hour than before (12). Quest trips (there and back): 0 days in the city, 1 to 6 days outside it (1 to
-  4 until travel was slowed down). The near country (farms, the coast, the near roads) takes 1 to 3 days, the ruins and
-  forests beyond the towns 3 to 4, the mountains and the far western hills 5 to 6.
+  pixels an hour than before (12). Quest trips (there and back): 0 days in the city, 1 to 7 days outside it (1 to
+  4 until travel was slowed down). The near country (farms, the coast, the near roads) takes 1 to 3 days, the March, the
+  ruins and the forests 4 to 5, the mountains and the far western hills 6 to 7.
 - **Every quest site has a habitat**, the kind of country it is: moor, farmland, forest, hills, mountains, ruin, coast,
   island, graveyard or city.
 

@@ -1047,14 +1047,14 @@ describe('contracts', () => {
     const s = start();
     const q = s.guild.board.find((x) => canTakeQuest(s, x))!;
     acceptQuest(s, q.id);
-    s.quest!.place = 'saltings';
+    s.quest!.place = 'holm';
     const day = s.day;
     goOnQuest(s, 'victory');
-    // The Saltings are a 1-day quest: there in the morning, the battle, and back by dusk the same day.
+    // The Holm is a 1-day quest: there in the morning, the battle, and back by dusk the same day.
     expect(s.day).toBe(day);
     expect(s.travel).toBeUndefined();
     expect(s.lastQuestDay).toBe(s.day);
-    expect(hourOf(s)).toBeCloseTo(6 + hoursFromCity('saltings') * 2 + 2, 1);
+    expect(hourOf(s)).toBeCloseTo(6 + hoursFromCity('holm') * 2 + 2, 1);
     // No rest needed: the next quest can set out at once, even after dusk.
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     expect(departBlock(s)).toBeNull();
@@ -1063,7 +1063,7 @@ describe('contracts', () => {
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(departBlock(s)).toBeNull();
     // A 3-day quest: two nights on the road, back on the third day.
-    s.quest!.place = 'fallowCross';
+    s.quest!.place = 'merrow';
     goOnQuest(s, 'victory');
     expect(s.day).toBe(day + 3);
     expect(s.lastQuestDay).toBe(s.day);
