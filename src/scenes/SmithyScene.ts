@@ -4,7 +4,7 @@ import { GUILD } from '../data/guild';
 import { STAT_INFO, type Character, type GearKind } from '../data/types';
 import { noteReveals } from '../game/city';
 import { armorName, gearName, gearStatLines, gearTooltip, weaponName } from '../game/gear';
-import { giftRelationship, giftTrade, handOverText, isGift } from '../game/gifts';
+import { expectedGift, giftPoints, giftTrade, handOverText, isGift } from '../game/gifts';
 import { isAway, statChanges } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
 import { bestBuyQuality, buyGear, buyOptions, cancelOrder, fitBlock, inProgress, isReady, openOrders, orderDays, orderEtas, orderFor, orderGear, orderOptions, rushBlock, rushOrder } from '../game/smithy';
@@ -176,9 +176,9 @@ export class SmithyScene extends Phaser.Scene {
   private giftNote(c: Character, kind: GearKind, quality: string): string {
     const old = c[kind] ? gearName(c[kind]!, kind) : '';
     if (!isGift(c)) return old ? `Your ${old} goes to the stash.` : '';
-    const by = giftRelationship(quality);
+    const by = giftPoints(expectedGift(c, kind, quality));
     const trade = giftTrade(c, kind);
-    return `It's a gift, theirs to keep${by ? ` (relationship +${by})` : ''}.${trade ? ` They sell their ${old} for ${trade.gold} gold.` : ''}`;
+    return `It's a gift, theirs to keep${Number(by) ? ` (relationship +${by})` : ''}.${trade ? ` They sell their ${old} for ${trade.gold} gold.` : ''}`;
   }
 
   private buy(c: Character, kind: GearKind, type: string, quality: string, price: number, days: number, rushRenown = 0): void {

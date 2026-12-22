@@ -507,18 +507,21 @@ export function confirmDialog(scene: Phaser.Scene, message: string, onYes: () =>
 }
 
 /**
- * A dialog asking for a whole number (debug mode's gold and renown), with `value` filled in. Set (or Enter) calls
- * `onSet` with the number typed, if it is one; Cancel (or Esc in the field) closes it.
+ * A dialog asking for a whole number from `min` to `max` (debug mode's edits), with `value` filled in. Set (or Enter)
+ * calls `onSet` with the number typed (kept within them), if it is one; Cancel (or Esc in the field) closes it.
  */
-export function numberDialog(scene: Phaser.Scene, message: string, value: number, onSet: (n: number) => void, min = 0): void {
+export function numberDialog(scene: Phaser.Scene, message: string, value: number, onSet: (n: number) => void, min = 0, max = Infinity): void {
   const layer = scene.add.container(0, 0).setDepth(1000);
   const shadow = scene.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha).setOrigin(0).setInteractive();
-  const box = panel(scene, WIDTH / 2 - 220, HEIGHT / 2 - 90, 440, 180);
-  const msg = text(scene, WIDTH / 2, HEIGHT / 2 - 66, message, { align: 'center', wordWrap: { width: 400 } }).setOrigin(0.5);
+  // A message of more than one line makes the box taller, upward.
+  const msg = text(scene, WIDTH / 2, HEIGHT / 2 - 54, message, { align: 'center', wordWrap: { width: 400 } }).setOrigin(0.5, 1);
+  const h = msg.height + 156;
+  const box = panel(scene, WIDTH / 2 - 220, HEIGHT / 2 + 90 - h, 440, h);
   const input = document.createElement('input');
   input.className = 'name-input';
   input.type = 'number';
   input.min = String(min);
+  if (Number.isFinite(max)) input.max = String(max);
   input.step = '1';
   input.value = String(Math.round(value));
   const removeInput = overlay(scene, input, WIDTH / 2 - 120, HEIGHT / 2 - 44, 240, 40, (k) => {
@@ -535,7 +538,7 @@ export function numberDialog(scene: Phaser.Scene, message: string, value: number
     const n = Math.round(Number(input.value));
     if (input.value.trim() === '' || !Number.isFinite(n)) return;
     close();
-    onSet(Math.max(min, n));
+    onSet(Math.max(min, Math.min(max, n)));
   };
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();

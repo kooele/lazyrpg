@@ -168,7 +168,7 @@ describe('the Smithy', () => {
     expect(rushBlock(s, s.smithyOrders[0].id)).toMatch(/finished/);
     smithyDay(s);
     expect(s.smithyOrders.find((o) => o.type === 'spear')!.worked).toBe(1);
-    expect(returnHome(s).join(' ')).toContain(`The Smithy finished ${away.name}'s Fine Longbow. ${away.name}'s relationship +5.`);
+    expect(returnHome(s).join(' ')).toContain(`The Smithy finished ${away.name}'s Fine Longbow. ${away.name}'s relationship +25.`);
     expect([away.weapon, away.armor]).toEqual([{ type: 'longbow', quality: 'fine' }, { type: 'mail', quality: 'fine' }]);
     expect(s.smithyOrders).toHaveLength(1);
   });
