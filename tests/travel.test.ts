@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CITY_NODE, DAWN, DUSK, LAND_PX_PER_HOUR, PATH_PX_PER_HOUR, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeBetween, edgeHours, hoursFromCity, regionNode, siteFromTitle, tripDays } from '../src/data/region';
-import type { GameState } from '../src/data/types';
+import { QUEST_TYPES, type GameState } from '../src/data/types';
 import { PLACES, groupMixes, makeQuest, mixOf } from '../src/game/board';
 import { questSkulls } from '../src/game/power';
 import { ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
@@ -66,7 +66,8 @@ describe('the regional map', () => {
   it('every enemy group can turn up on the quest board: some rank fits both its strength and the trip to a place it lives', () => {
     const never = Object.keys(ENEMY_GROUPS).filter((g) => {
       const at = PLACES.filter((p) => g in (LOCATION_GROUPS[p.id] ?? {}));
-      const skulls = groupMixes(g).map((c) => questSkulls({ mix: mixOf(g, c) }));
+      // Rated as the board would post it: as any of the quest types.
+      const skulls = groupMixes(g).flatMap((c) => QUEST_TYPES.map((type) => questSkulls({ mix: mixOf(g, c), type })));
       return at.length > 0 && !Object.values(GUILD.quests).some((q) => at.some((p) => p.days >= q.days[0] && p.days <= q.days[1])
         && skulls.some((s) => s >= q.skulls[0] - 0.25 && s <= q.skulls[1] + 0.25));
     });

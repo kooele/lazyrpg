@@ -5,25 +5,14 @@ import { GUILD } from '../../src/data/guild';
 import type { Quest, Rank } from '../../src/data/types';
 import { dangerRating, makeQuest } from '../../src/game/board';
 import type { Rng } from '../../src/game/character';
-
-/**
- * The typical quest's skulls at a party level: the skull scale's own anchors (skulls.sim.ts: about 0.7 at level 1,
- * 2.5 at 5, 5 at 10, 7.5 at 15, 10 at 20, 11.6 at 25), straight between them.
- */
-const TYPICAL: [number, number][] = [[1, 0.7], [5, 2.5], [10, 5], [15, 7.5], [20, 10], [25, 11.6]];
-export function typicalSkulls(level: number): number {
-  const t = TYPICAL;
-  if (level <= t[0][0]) return t[0][1];
-  for (let i = 1; i < t.length; i++) if (level <= t[i][0]) return t[i - 1][1] + ((t[i][1] - t[i - 1][1]) * (level - t[i - 1][0])) / (t[i][0] - t[i - 1][0]);
-  return t[t.length - 1][1];
-}
+import { skullsAtLevel } from '../../src/game/power';
 
 /** How many quests of its rank the party chooses from (about what the board shows at a rank). */
 export const CHOICES = 6;
 
 /** Of `list`, the one whose skulls (skullsOf) are nearest the typical quest of `level`. */
 export function nearestForLevel<T>(list: T[], level: number, skullsOf: (q: T) => number): T {
-  const want = typicalSkulls(level);
+  const want = skullsAtLevel(level);
   return list.reduce((a, b) => (Math.abs(skullsOf(b) - want) < Math.abs(skullsOf(a) - want) ? b : a));
 }
 

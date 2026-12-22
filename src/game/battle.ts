@@ -467,13 +467,6 @@ function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
 }
 
 /**
- * Rules the balance tools can switch off to measure the game as it was tuned (tools/balance/sim.ts):
- * scaledProcMana (an on-hit effect's mana scales with the swing, procCost) and overflowGuard (Steeled after a 3rd
- * stack's effect).
- */
-export const BATTLE_RULES = { scaledProcMana: true, overflowGuard: true };
-
-/**
  * A weapon's basic-attack ratio: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
  * effects (Arcane Weapon) scale by it, whatever the skill that swings the weapon. Hits without P.Atk count as 100%.
  */
@@ -495,7 +488,7 @@ export function freeAttackScale(falloff: number, used: number): number {
  * basic-attack ratio, like its hit (a Direct Shot at 80% pays 8 of 10), rounded to whole mana.
  */
 export function procCost(manaPerHit: number | undefined, mod: number): number {
-  return BATTLE_RULES.scaledProcMana ? Math.round((manaPerHit ?? 0) * mod) : manaPerHit ?? 0;
+  return Math.round((manaPerHit ?? 0) * mod);
 }
 
 /**
@@ -848,6 +841,11 @@ export class Battle {
     return { caught, by };
   }
 
+  /** Injury: the share of its Movement `u` has lost to the HP it's missing (0 at full HP, up to stats.json injury.movementLoss, most of it near the end). */
+  injury(u: Unit): number {
+    return u.stats.health > 0 ? this.rules.injury.movementLoss * Math.min(1, Math.max(0, 1 - u.hp / u.stats.health)) ** this.rules.injury.exponent : 0;
+  }
+
   /**
    * Current stat including status effects: flat bonuses first, then every percentage together (statuses, zones, passives,
    * traits): the bonuses add up, with the ones already in the unit's stats, then the penalties multiply (see pctFactor).
@@ -869,6 +867,8 @@ export class Battle {
       const pct = STATUSES[s.id]?.statPct?.[stat];
       if (pct) pcts.push(pct * statusStrength(s));
     }
+    // Injury: the more HP it's missing, the slower it gets (a penalty like any other: Slow and Chilled multiply with it).
+    if (stat === 'movement') pcts.push(-this.injury(u));
     // Zones the unit stands in (Rain: -25% P.Atk and M.Atk for the caster's enemies).
     if (this.zones.length) {
       for (const z of this.zonesAt(u)) {
@@ -3680,7 +3680,7 @@ export class Battle {
       t.statuses = t.statuses.filter((s) => s.id !== id);
       const events = this.applyStatus(source, t, def.overflow.status, def.overflow.turns, 1, true);
       // Steeled: more Resist for a while, so the next 3rd stack is harder to land.
-      if (BATTLE_RULES.overflowGuard && t.alive) {
+      if (t.alive) {
         for (const [gid, g] of Object.entries(STATUSES)) if (g.overflowGuard) events.push(...this.applyStatus(t, t, gid, g.overflowGuard.turns, 1, true));
       }
       return events;

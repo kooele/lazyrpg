@@ -9,7 +9,7 @@ import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
 import { DEFEND_LEASH, RAID_ENGAGE, WANDER_PACE, bestAction, defenderLeashed, inContact, raidsOn, holdFirmOdds, caution, fear, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
-import { Battle, bundleTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, generateMix, makeEnemy, makeUnit, statEffectPct, statText, type Team } from '../src/game/battle';
+import { Battle, bundleTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, generateMix, makeEnemy, makeUnit, statEffectPct, statText, type Team, type Unit } from '../src/game/battle';
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
@@ -18,7 +18,7 @@ import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
 import { demoMix, newDemo, resolveDemoBattle } from '../src/game/demo';
-import { OBJECTIVES, fightsAtRange, hideoutPosts, raidSides } from '../src/game/objective';
+import { OBJECTIVES, fightsAtRange, hideoutPosts, payoutShare, raidSides } from '../src/game/objective';
 import { GUILD } from '../src/data/guild';
 import { makeQuest, questDifficulty, usualQuest } from '../src/game/board';
 
@@ -73,6 +73,9 @@ WEAPONS.sword_shield.modifiers = { mAtk: 0.8, defense: 1.25 };
 WEAPONS.staff.modifiers = { pAtk: 0.6, mAtk: 1.2, defense: 0.8 };
 WEAPONS.longbow.modifiers = { mAtk: 0.8, defense: 0.8 };
 WEAPONS.longbow.range = 5;
+
+/** A unit's Movement before Injury slows it (stats.json injury): what statuses and the like make of it. */
+const uninjured = (b: Battle, u: Unit) => Math.round((b.stat(u, 'movement') / (1 - b.injury(u))) * 2) / 2;
 
 describe('stats and content files', () => {
   it('loads the base stats from stats.json', () => {
@@ -340,7 +343,7 @@ describe('ranges, lines and tags', () => {
     battle.endPhase();
     battle.perform(e, 'freeze', { x: 1, y: 1 });
     battle.endPhase();
-    expect(battle.stat(m, 'movement')).toBe(12);
+    expect(uninjured(battle, m)).toBe(12);
     expect(battle.skillRange(m, SKILLS.charge)).toBe(2); // 75% of Movement 12 = 9, / 4 per tile, rounded down
     expect(battle.skillRange(m, SKILLS.arcane_shift)).toBe(3);
   });
@@ -672,7 +675,7 @@ describe('skills', () => {
     const moveOnEnemyTurns: number[] = [];
     for (let i = 0; i < 3; i++) {
       battle.endPhase(); // enemy turn
-      moveOnEnemyTurns.push(battle.stat(e, 'movement'));
+      moveOnEnemyTurns.push(uninjured(battle, e));
       battle.endPhase(); // player turn
     }
     expect(moveOnEnemyTurns).toEqual([12, 12, 16]);
@@ -2515,7 +2518,7 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     battle.endPhase();
     expect(e.ap).toBe(2);
     expect(battle.canMove(e)).toBe(true);
-    expect(battle.stat(e, 'movement')).toBe(12);
+    expect(uninjured(battle, e)).toBe(12);
   });
 
   it('a 3rd Chilled stack from a skill Freezes the target for exactly its next turn', () => {
@@ -2579,13 +2582,13 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     e.x = 6;
     e.y = 3;
     battle.perform(m, 'freeze', { x: 6, y: 3 });
-    expect(battle.stat(e, 'movement')).toBe(base * 0.75);
+    expect(uninjured(battle, e)).toBe(base * 0.75);
     e.statuses.find((st) => st.id === 'chilled')!.stacks = 2;
-    expect(battle.stat(e, 'movement')).toBe(base * 0.75);
+    expect(uninjured(battle, e)).toBe(base * 0.75);
     battle.endPhase(); // enemy turn: still chilled
     battle.endPhase(); // it ends: down to 1 stack, not gone
     expect(e.statuses.find((st) => st.id === 'chilled')?.stacks).toBe(1);
-    expect(battle.stat(e, 'movement')).toBe(base * 0.75);
+    expect(uninjured(battle, e)).toBe(base * 0.75);
     expect(skillEffect(SKILLS.firestorm)).toBe('3x3 zone for 3 turns. When cast: 1 hit on anyone inside. Each tile entered: 50% M.Atk, a stack of Burn. Ending a turn inside: 2 hits');
   });
 
@@ -2607,9 +2610,39 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     expect(h.statuses.map((st) => [st.id, st.stacks, st.turns])).toEqual([['slow', 1, 1]]);
     expect(battle.isFrozen(h)).toBe(false);
     battle.endPhase(); // the player's turn: slowed
-    expect(battle.stat(h, 'movement')).toBe(12);
+    expect(uninjured(battle, h)).toBe(12);
     battle.endPhase(); // worn off as it ended
     expect(h.statuses).toEqual([]);
+  });
+
+  it('Injury: a unit loses up to 50% of its Movement, with the square of the HP it is missing, and healing gives it back', () => {
+    const { battle, units: [u, e] } = setup(openMap(), [
+      { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 1, y: 3 } },
+      { c: makeEnemy('grey_wolf', 2, makeRng(1)), team: 'enemy', at: { x: 9, y: 3 } },
+    ]);
+    const at = (x: Unit, share: number) => {
+      x.hp = Math.round(x.stats.health * share);
+      return battle.stat(x, 'movement') / x.stats.movement;
+    };
+    for (const x of [u, e]) {
+      expect(at(x, 1)).toBe(1);
+      expect(at(x, 0.75)).toBeCloseTo(0.969, 1);
+      expect(at(x, 0.5)).toBeCloseTo(0.875, 1);
+      expect(at(x, 0.25)).toBeCloseTo(0.719, 1);
+      expect(at(x, 0.001)).toBeCloseTo(0.5, 1);
+    }
+    // It walks and charges less far, and is as quick as ever once healed.
+    const tiles = () => battle.reachable(u).size;
+    at(u, 1);
+    const [far, charge] = [tiles(), battle.skillRange(u, SKILLS.charge)];
+    at(u, 0.2);
+    expect(tiles()).toBeLessThan(far);
+    expect(battle.skillRange(u, SKILLS.charge)).toBeLessThan(charge);
+    at(u, 1);
+    expect(tiles()).toBe(far);
+    // Percentages multiply: Slow on a unit at half HP leaves 75% x 87.5%.
+    u.statuses.push({ id: 'slow', name: 'Slow', debuff: true, stacks: 1, amount: 0, turns: 1, tick: 'end' });
+    expect(at(u, 0.5)).toBeCloseTo(0.656, 1);
   });
 
   it('Slow and Chilled are separate and multiply: 75% x 75% of Movement', () => {
@@ -2996,7 +3029,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     battle.perform(u, 'soul_ignition', { x: 1, y: 1 });
     expect(u.hp).toBe(u.stats.health - cost);
     expect(u.mp).toBe(u.stats.mana - 25);
-    expect(battle.stat(u, 'movement')).toBe(Math.round(move * 1.5));
+    expect(uninjured(battle, u)).toBe(Math.round(move * 1.5));
     expect(battle.stat(u, 'mAtk')).toBe(Math.round(mAtk * 1.25));
     expect(u.cooldowns.soul_ignition ?? 0).toBe(0); // no cooldown while it's on
     battle.endPhase();
@@ -3289,6 +3322,26 @@ describe('quest battles: leaving the map and idle camps', () => {
         expect(fromParty(p)).toBeGreaterThanOrEqual(Math.floor(n / 3) - 1);
       }
     }
+  });
+
+  it('a Subjugation: an enemy that escaped counts as half of a defeated one, one still on the map as none', () => {
+    const S = OBJECTIVES.subjugation;
+    const foes = [1, 2, 3, 4].map((i) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(i)), 'enemy', { x: 17, y: 4 + i }));
+    const battle = new Battle(openMap(18, 18), [makeUnit(hero('sword_shield'), 'player', { x: 1, y: 8 }), ...foes], makeRng(1));
+    expect(S.completion(battle)).toBe(0);
+    foes[0].alive = false;
+    expect(S.completion(battle)).toBeCloseTo(0.25);
+    battle.escape(foes[1]);
+    expect(foes[1].escaped).toBe(true);
+    expect(S.completion(battle)).toBeCloseTo((1 + GUILD.questTypes.subjugation.escapedShare) / 4);
+    expect(S.status(battle)).toContain('Defeated 1/4, 1 Escaped');
+    // A lone enemy that gets away: driven off, which is enough to complete the quest but not for its full reward.
+    const lone = makeUnit(makeEnemy('grey_wolf', 1, makeRng(9)), 'enemy', { x: 17, y: 8 });
+    const chase = new Battle(openMap(18, 18), [makeUnit(hero('sword_shield'), 'player', { x: 1, y: 8 }), lone], makeRng(1));
+    chase.escape(lone);
+    const share = payoutShare('subjugation', S.completion(chase));
+    expect(share).toBeGreaterThanOrEqual(GUILD.questTypes.failBelow);
+    expect(share).toBeLessThan(1);
   });
 });
 

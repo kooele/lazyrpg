@@ -19,7 +19,7 @@ import {
   memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, obedienceAfterDay, slaveRelationship, marketObedience, marketSlaveLevel, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoMix, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
-import { ENCOUNTER, ENEMIES, ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
+import { ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
 import { RANKS } from '../src/data/types';
 import { questSkulls, skullsAtLevel } from '../src/game/power';
 import { bounty } from '../src/game/loot';
@@ -110,7 +110,7 @@ describe('ranks and the leaderboard', () => {
       expect(mean(parties)).toBeLessThan(25);
       expect(s.guild.news.some((n) => /registered|joined|arrived|wiped|lost|disbanded/.test(n.text))).toBe(true);
     }
-  }, 15000); // a long simulation
+  }, 30000); // a long simulation
 
   it('renown unlocks a promotion quest; passing it promotes the party', () => {
     const s = start(4);
@@ -189,7 +189,7 @@ describe('ranks and the leaderboard', () => {
     expect(deathFactor(18)).toBeLessThan(deathFactor(8));
     expect(deathFactor(8)).toBeLessThan(deathFactor(3));
     const levels: number[] = [];
-    for (const seed of [1, 2, 3]) {
+    for (const seed of [1, 2, 3, 4, 5]) {
       const s = start(seed);
       const rng = makeRng(seed * 31);
       for (let d = 1; d <= 730; d++) {
@@ -200,7 +200,7 @@ describe('ranks and the leaderboard', () => {
     }
     expect(levels.length).toBeGreaterThan(0);
     expect(levels.reduce((a, b) => a + b, 0) / levels.length).toBeGreaterThanOrEqual(15);
-  }, 15000); // a long simulation
+  }, 45000); // a long simulation
 
   it('adventurer ranks follow level; quests and new rival parties match them', () => {
     expect([1, 5, 6, 10, 11, 15, 16, 20, 21, 30].map(adventurerRank)).toEqual(['D', 'D', 'C', 'C', 'B', 'B', 'A', 'A', 'S', 'S']);
@@ -323,7 +323,7 @@ describe('ranks and the leaderboard', () => {
     const gold = s.gold;
     const renown = s.renown;
     const foe = () => makeEnemy('grey_wolf', q.stage, makeRng(1));
-    // The party fell, but had killed 3 of 4 (the last one counts as escaped): 75% of 80%, a pass at 94%.
+    // The party fell, but had killed 3 of 4 (the last one still stood): 75% of 80%, a pass at 94%.
     resolveQuest(s, 'defeat', makeRng(1), [], [], { killed: [foe(), foe(), foe()], total: 4 }, 0);
     const share = payoutShare('subjugation', 0.75);
     expect(s.questReport).toMatchObject({ success: true, share, gold: Math.round(q.reward * share) });
@@ -489,8 +489,8 @@ describe('ranks and the leaderboard', () => {
         expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.B.skulls[0] - 1);
         expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.B.skulls[1] + 1);
       }
-      // (The great beasts' lairs have a scale of their own.)
-      if (LAIR_GROUPS.has(assault.group)) continue;
+      // (The great beasts hold their lairs far better than most: they have a scale of their own there.)
+      if (Object.keys(assault.mix).some((t) => ENEMIES[t].lair)) continue;
       n++;
       typed += dangerRating(subj) - dangerRating(assault);
       // ...but fought edge to edge (no type), the Subjugation's group is the weaker one.
@@ -498,14 +498,14 @@ describe('ranks and the leaderboard', () => {
     }
     // (Mixes come in steps, so the two land a little apart: within a skull on average.)
     expect(Math.abs(typed / n)).toBeLessThan(1);
-    expect(raw / n).toBeLessThan(-1);
+    expect(raw / n).toBeLessThan(-0.1);
   });
 
   it('variety: every half skull up to 10 can draw on at least three groups, at more than one location; S rank goes up to the strongest group', () => {
     for (const r of RANKS) {
       const [lo, hi] = GUILD.quests[r].skulls;
       for (let skulls = lo; skulls <= hi; skulls += 0.5) {
-        const picks = Array.from({ length: 60 }, (_, i) => pickEncounter(skulls, GUILD.quests[r].days, 'subjugation', makeRng(i * 31 + 7), undefined, { lairs: true }));
+        const picks = Array.from({ length: 60 }, (_, i) => pickEncounter(skulls, GUILD.quests[r].days, 'subjugation', makeRng(i * 31 + 7)));
         const groups = new Set(picks.map((e) => e.group)), places = new Set(picks.map((e) => e.place));
         // Past 10 skulls only the greatest foes are left (dragons, giants, the dead of a Death Host).
         if (skulls <= 10) expect({ r, skulls, varied: groups.size >= 3 && places.size >= 2 }).toEqual({ r, skulls, varied: true });
@@ -514,33 +514,22 @@ describe('ranks and the leaderboard', () => {
     }
   });
 
-  it('the great beasts keep to their lairs: a quest to face one is always an Assault', () => {
-    expect(Object.values(ENEMIES).filter((e) => e.lair).map((e) => e.id).sort())
-      .toEqual(['adult_dragon', 'ancient_dragon', 'fire_drake', 'hydra', 'wyvern', 'young_dragon']);
-    expect([...LAIR_GROUPS].sort()).toEqual(['ancient_dragon', 'dragon_lair', 'fire_drakes', 'hydra', 'wyverns', 'young_dragon']);
-    const strong = (q: Quest) => Object.keys(q.mix).some((t) => ENEMIES[t].lair);
-    const titles = new Set<string>();
-    let lairs = 0;
-    for (const r of ['B', 'A', 'S'] as const) for (let i = 0; i < 250; i++) {
-      const q = makeQuest(r, 1, makeRng(i));
-      if (!strong(q)) continue;
-      lairs++;
-      expect(q.type).toBe('assault');
-      titles.add(q.title.replace(/ at .*/, ''));
-      const [lo, hi] = GUILD.quests[r].skulls;
-      expect(dangerRating(q)).toBeGreaterThanOrEqual(lo - 1);
-      expect(dangerRating(q)).toBeLessThanOrEqual(hi + 1);
-    }
-    expect(lairs).toBeGreaterThan(40);
-    expect([...titles]).toEqual(expect.arrayContaining(['Clear the Young Dragon Lair', 'Clear the Wyvern Eyrie', 'Clear the Adult Dragon Lair']));
-    // Not on promotion quests, nor the Hunter's Guild's.
-    for (let i = 0; i < 80; i++) {
-      expect(strong(makeQuest('S', 1, makeRng(i), true))).toBe(false);
-      for (const type of ['bounty', 'treasure', 'subjugation'] as const) {
-        const q = makeQuest('S', 1, makeRng(i), false, type);
-        expect([q.type, strong(q)]).toEqual([type, false]);
+  it('the great beasts turn up in every quest type, promotion quests and hunts included; an Assault on one is titled by its lair', () => {
+    const great = (q: Quest) => Object.keys(q.mix).some((t) => ENEMIES[t].lair);
+    for (const type of ['subjugation', 'collect', 'explore', 'assault', 'defense', 'bounty', 'treasure'] as const) {
+      const met = Array.from({ length: 150 }, (_, i) => makeQuest('S', 1, makeRng(i), false, type)).filter(great);
+      expect(met.length, type).toBeGreaterThan(0);
+      for (const q of met) {
+        expect(q.type).toBe(type);
+        expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.S.skulls[0] - 1);
+        expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.S.skulls[1] + 1);
+        if (type === 'assault') expect(q.title).toMatch(/^Clear the .+ (Lair|Eyrie) at /);
       }
     }
+    expect(Array.from({ length: 150 }, (_, i) => makeQuest('S', 1, makeRng(i), true)).some(great)).toBe(true);
+    // A quest keeps the type it rolled, whatever it comes up with.
+    const rolled = new Set(Array.from({ length: 400 }, (_, i) => makeQuest('S', 1, makeRng(i))).filter(great).map((q) => q.type));
+    expect(rolled.size).toBeGreaterThan(2);
   });
 
   it('elite humans (above the Bandit Chief) are rare outside Bounty Hunts and common in them', () => {

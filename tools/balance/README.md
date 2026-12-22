@@ -3,6 +3,34 @@
 Headless AI-vs-AI battles for tuning enemies against the strength model (`src/game/power.ts`). Nothing here ships
 with the game. Reports go to `tools/balance/out/` (gitignored).
 
+## The rules of a balance pass
+
+- **What it tunes:** enemies (their `power`, Health and attacks) and how dangerous quests are rated. Never adventurers'
+  skills, gear or talents, an enemy's `worth`, or the targets below.
+- **The expected party** has the members a party of its rank is expected to have (`simulation.rankPartySize` in
+  `guild.json`): 3 at D rank's levels (1–5), 4 at C (6–10), 5 at B and above (11 on).
+- **Target scores** on a level's typical quest (`strength.typicalScores` in `guild.json`): 80% at level 1, 70% at 5,
+  60% at 10, 50% at 15, 40% from 20 up, straight lines between.
+- **Fight length:** 10 rounds at level 1 rising to 18 at level 20 (and on). An enemy type is corrected only when its
+  fights run more than 25% under or 33% over that, and only back to that limit (`groupfit`).
+- **Quest types** each have one danger scale, plus one for a lone enemy. In an Assault and a Defense each enemy type has its
+  own on top (`threat` in `enemies.json`), and in a Collect dangerous groups count for more (`questTypes.dangerScale`).
+- **The game's own rules:** the simulations play by exactly the rules the game does, with nothing switched off.
+- **The simulated party plays together** (`tactics.ts`), as a person would: everyone goes for the enemy worth most to put
+  down soonest; enemies that heal or shield themselves are left for last, then taken down one at a time; and with the upper
+  hand, members close in around an enemy that could run, hold the blow that would send it running until they can shut it
+  in from every side, and save finishing blows for it. Fliers can't be shut in.
+
+**The order of a full pass:**
+
+1. The adventurers' skill factors (`bestiary-battles PART=factors`), if skills, the AI or the battle rules changed.
+2. Every enemy's `power` one on one, stats rescaled to its worth (`factors`), twice.
+3. Rounds of plain group battles and `groupfit`, until power moves by less than about 5% and fight lengths are in range.
+4. Battles as each quest type and `typefit`, twice (the scales move the levels groups are fought at).
+5. The check: `--plan levels` with seeds no fit has used (`--seedStart 100`), and `checkranks.py`.
+6. Rewards: `strength.skulls` moved along if the same group's skulls moved (`campaign` for the pace), each rank's skulls
+   still reaching the strongest group (`questmix`), and the tests.
+
 ## The model
 
 - A fighter's **value** is `sqrt(Health × damage per turn)`, the damage being its best attack stat cut by the other
@@ -16,11 +44,11 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   party's Health lost (each member's share of HP at its lowest, all of it for falling); 0 to 1 (`sim.ts`).
 - The **expected party** (`src/game/reference.ts`, `POWER` in `power.ts`; each build picks its skills and their ranks
   in its own order, as a player would, then puts the points left into Body): Guardian, Caster, Archer, then Cleric
-  (from level 7) and Bruiser (from level 12), talent spreads averaging B, average gear for the level (as hall
+  (from level 6) and Bruiser (from level 11), talent spreads averaging B, average gear for the level (as hall
   adventurers': 10% / 4% / 1.6% a level for at least Common / at least Fine / Masterwork). Skulls are measured
-  against `rulerParty`, which phases the 4th and 5th members in over levels 6–8 and 11–13.
+  against `rulerParty`, which phases the 4th and 5th members in over levels 5–7 and 10–12.
 - A group's **skulls** come from the level it is a typical quest for (where the ruler party's expected score is
-  `strength.typicalScores`: 99% at level 1, 70% at 5, 60% at 10, 50% at 20), read off `strength.typicalSkulls`
+  `strength.typicalScores`), read off `strength.typicalSkulls`
   (the typical quest's skulls by level, kept from before the enemy rework so a skull means the same).
 - **Enemies** have fixed stats (`src/data/enemies.json`); humans are the adventurer they're written as. **Enemy gear**
   is for show and loot.
@@ -37,10 +65,14 @@ Every list flag is a comma list and the job is their cross product (`jobs.ts`): 
 `--count` how many of each. `--workers` defaults to the CPU count; `--random <seeds>` fields random guild-hall
 recruits instead of the reference builds. Plans: `--plan types` (each enemy type alone against the party of its
 duel level, in groups sized for power ratios around that level's typical score), `--plan levels` (the expected party
-of each level against quests at its typical skulls), `--plan ranks` (against quests posted for its rank), `--plan
+of each level against quests at its typical skulls, of the types the board posts, fought as those), `--plan ranks` (against quests posted for its rank), `--plan
 skulls --skulls <s>` (quests at given skulls), `--plan board` (`--levelOffset` moves the party), `--plan
-questtypes` and `--plan foeskulls --skulls <s> --level <L>` (every group that can be posted at those skulls, side
-by side). Each report records the model's prediction per cell (`meta.ts`).
+questtypes`, `--plan foeskulls --skulls <s> --level <L>` (every group that can be posted at those skulls, side by
+side) and `--plan groups` (every group there is, a few of its mixes each at their typical levels: rare groups as often as
+common ones; `--qtype` as a quest type). Each report records the model's prediction per cell (`meta.ts`).
+
+Plans that average many quests (`levels`, `groups`, `ranks`, `board`, `skulls`) fight each quest on maps of its own, so an
+unlucky map can't drag them all down together; the others fight every cell on the same maps, to compare them.
 
 - `python3 tools/balance/checkranks.py <report>`: score against the target, per level or per skulls.
 - `python3 tools/balance/lengths.py <report>`: battle length per enemy type.
@@ -51,10 +83,16 @@ by side). Each report records the model's prediction per cell (`meta.ts`).
 - `factors` measures every enemy type's `power` in battle against the duel builds at its duel level (`PART=measure`,
   shard it with `TYPES=` and `NAME=`), then `PART=apply` writes the factors into `enemies.json` and rescales stats so
   each type keeps its designed strength (humans: duel level = level; monsters: their `worth`). Run both twice.
-- `groupfit` (`REPORTS=lv1,bd1 PART=fit`, then `PART=apply`) corrects each type's `power` from group battles (its share
-  of each quest's power against the scores the battles got; area attacks and swarms play differently in groups than
-  one on one), and shortens types whose fights run long by moving value from Health to attacks (worth and skulls
-  stay the same). Then refit the curve: `node tools/balance/fit.mjs <reports> --score`, into `strength.winCurve`.
+- `groupfit` (`REPORTS=g1,g2 PART=fit`, then `PART=apply`) fits the model to plain battles (`--plan groups --count 2
+  --levelOffset -3,0,3`), all at once: the win curve, the expected party's correction by level, and each type's `power` as
+  it fights in groups (area attacks and swarms play differently there than one on one). It also moves value from Health
+  to attacks for types whose fights run too long, the other way for those too short (worth and skulls stay the same).
+  After changing enemies, `remeta` brings old reports' model columns up to date, so rounds can be pooled.
+- `typefit` (`REPORTS=ty-assault,ty-defense,... PART=fit`, then `PART=apply`) fits what each quest type makes of its
+  enemies to battles fought as that type (`--plan groups --qtype assault`, and posted quests: `--plan levels`): one scale
+  a type (`questTypes.threatScale`), one more for a lone enemy (`aloneScale`), and each enemy type's own (`threat` in
+  `enemies.json`) in the quest types where that cuts the miss enough (it says by how much); then the expected party's
+  correction by level (`strength.skillGroupCorrection`), so that posted quests come out right.
 - `bestiary-battles` with `PART=factors` measures the adventurers' skill factors (into `bestiary-battles.json`; copy
   them into `strength.skillFactors`; `BUILDS=guardian,caster NAME=x` measures only those builds, into
   `out/factors-x.json`, so the builds can run in parallel), and `PART=checks` plays out the enemy rework plan's roleplay fights (from the
@@ -67,11 +105,51 @@ The old loop that rescaled each enemy type's stats until the expected party scor
 onto the skull scale. Every type's `power` is measured with its real abilities (`factors.sim.ts`), human types with
 their own enemy skills, then corrected from group battles (`groupfit`; see Last calibration).
 
-The simulations switch off two rules added after the last full pass was tuned (`BATTLE_RULES` in `battle.ts`): weapon
-on-hit mana scaling with the swing, and Steeled (+100 Resist after a 3rd stack's effect). `BALANCE_NEW_RULES=1` keeps
-them.
-
 ## Last calibration
+
+A full pass after Injury (units slow down as they lose HP) and with the simulated party playing together (`tactics.ts`),
+under the current rules: fights of 10 to 18 rounds, and enemies' own threat in an Assault and a Defense.
+
+- **The smarter party** scores 8 to 10 points more against enemies that heal or shield themselves, and with the upper hand
+  catches most lone enemies it used to lose. With Injury on top, a lone beast or human in a Subjugation paid half its
+  reward on average, up from an eighth. Since an escape counts as half a kill, it always pays at least 63%.
+- **Enemies:** beasts and many weaker types have more Health and weaker attacks, for longer fights. A Stone Golem kept its
+  strength: slowed, it never catches an archer one on one, so its duels say nothing (`factors` now leaves such types be).
+  The Ancient Dragon lost 15% of its Health and attacks: at 13.5 skulls it was a quest for level 32, now it's 12, the
+  hardest there is.
+- **Quest types:** enemies' own threat cuts the typical miss in score from 21 points to 12 in an Assault and from 12 to 9
+  in a Defense. In a Collect the party gathers together, and strong groups count for more: only the items pay, so a lost
+  fight costs far more there (level 18 and up scored about 20-25%, now 45% where 41% is wanted). Subjugation was
+  refitted when escapes came to count as half a kill and full pay moved to 80%: 57% on average, where 56% is wanted.
+- **Win curve** a 0.676, b 3.265.
+- **Pay:** a quest of a rank pays about what it did, so parties keep the same pace (C at level 6, B at 10.3, A at 15.3);
+  a given group pays 5 to 20% less than before the target scores changed, as quests send stronger ones.
+
+The expected party against quests at its level's typical skulls, of the types the board posts, in battles no fit has used
+(792, each on a map of its own; rounds include the walk to the enemy, which plain fights don't have):
+
+| Level | Score | Target | Wins | Rounds (mean, p90) | Over 25 rounds |
+|---|---|---|---|---|---|
+| 1 | 70% | 80% | 85% | 13.8, 20 | 4% |
+| 3 | 78% | 75% | 96% | 12.7, 18 | 0% |
+| 5 | 66% | 70% | 76% | 14.3, 20 | 1% |
+| 8 | 61% | 64% | 74% | 18.0, 27 | 12% |
+| 10 | 62% | 60% | 72% | 18.2, 28 | 15% |
+| 13 | 47% | 54% | 47% | 18.9, 28 | 19% |
+| 15 | 51% | 50% | 60% | 17.8, 28 | 12% |
+| 18 | 47% | 44% | 58% | 19.5, 31 | 19% |
+| 20 | 34% | 40% | 33% | 20.4, 31 | 19% |
+| 23 | 50% | 40% | 60% | 19.2, 29 | 18% |
+| 25 | 46% | 40% | 51% | 19.6, 30 | 18% |
+
+The scores are 5.1 points off their targets on average. Known gaps:
+
+- **Fliers still get away:** Griffons and Wyverns pass over whoever is in their way, so they can't be shut in.
+- **A few groups are off for a quest type:** at high levels a Pit Fiend is too easy in an Assault, and a Lich's Domain
+  still somewhat too hard in a Subjugation.
+- **S rank has few kinds of group:** over half of its quests are a Lich's Domain or a Giant War Band.
+
+## Before the target scores of 80% to 40%
 
 The reference builds rank their skills as a player would (a skill listed again in a build is its next rank; Body
 gets the points left), so they hold 3-8 skill ranks by level 25 and 4-8 fewer Body points. Their one-on-one skill

@@ -4,7 +4,7 @@
 // A quest's enemies are an encounter group (enemies.json groups) found where the quest is (enemies.json locations,
 // with weights): its skulls are rolled in its rank's range, then a location whose trip fits the rank's days and that
 // has a group fitting those skulls, then a group there by weight, then one of the group's mixes that fits.
-import { ELITE_TYPES, ENCOUNTER, ENEMIES, ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS, POSTING } from '../data/enemies';
+import { ELITE_TYPES, ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS, POSTING } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { QUEST_SITES, tripDays } from '../data/region';
 import { QUEST_TYPES, RANKS, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
@@ -189,14 +189,14 @@ interface Option { place: string; group: string; mix: Record<string, number>; el
 /** A group's mix as a quest type fields it, with its skulls. */
 interface Fielded { mix: Record<string, number>; skulls: number; elite: boolean }
 
-/** Every mix of a group as a quest type fields it, by skulls (lowest first), cached: quest picking only looks them up. */
+/** Every mix of a group as a quest type fields it (none: as it is, for a plain fight), by skulls (lowest first), cached: quest picking only looks them up. */
 const fieldedCache = new Map<string, Fielded[]>();
-function fieldedMixes(gid: string, type: QuestType): Fielded[] {
-  const key = `${gid}|${type}`;
+function fieldedMixes(gid: string, type?: QuestType): Fielded[] {
+  const key = `${gid}|${type ?? ''}`;
   let out = fieldedCache.get(key);
   if (!out) {
     out = groupMixes(gid).map((counts) => {
-      const mix = fieldedMix(mixOf(gid, counts), type);
+      const mix = type ? fieldedMix(mixOf(gid, counts), type) : mixOf(gid, counts);
       return { mix, skulls: questSkulls({ mix, type }), elite: isEliteMix(mix) };
     }).sort((a, b) => a.skulls - b.skulls);
     fieldedCache.set(key, out);
@@ -204,8 +204,8 @@ function fieldedMixes(gid: string, type: QuestType): Fielded[] {
   return out;
 }
 
-/** The fielded mixes of a group with skulls from `lo` to `hi`. */
-export function mixesWithin(gid: string, type: QuestType, lo: number, hi: number): Fielded[] {
+/** The mixes of a group, as a quest type fields them (undefined: a plain fight, as on the road), with skulls from `lo` to `hi`. */
+export function mixesWithin(gid: string, type: QuestType | undefined, lo: number, hi: number): Fielded[] {
   const list = fieldedMixes(gid, type);
   let a = 0, b = list.length;
   while (a < b) {
@@ -222,22 +222,17 @@ export function mixesWithin(gid: string, type: QuestType, lo: number, hi: number
  * The enemies for a quest: at `skulls` (within `tol`, widening until something fits), at a location whose trip is
  * within `days` (any, if none is) that takes the quest type, a location with a common group that fits (a Bounty Hunt:
  * any group), each such location alike, then a group there by its weight (elites at posting.eliteWeight of theirs, or
- * eliteBountyWeight in a Bounty Hunt), then one of its fitting mixes. Groups that keep to a lair (LAIR_GROUPS) are only
- * picked for an Assault, unless `lairs` says otherwise. `onlyPlace`, `onlyGroup`: only there, only that group.
+ * eliteBountyWeight in a Bounty Hunt), then one of its fitting mixes. `onlyPlace`: only there.
  */
-export function pickEncounter(
-  skulls: number, days: [number, number], type: QuestType, rng: Rng, onlyPlace?: string,
-  { lairs = type === 'assault', onlyGroup }: { lairs?: boolean; onlyGroup?: string } = {},
-): { place: string; group: string; mix: Record<string, number> } {
+export function pickEncounter(skulls: number, days: [number, number], type: QuestType, rng: Rng, onlyPlace?: string): { place: string; group: string; mix: Record<string, number> } {
   const bounty = type === 'bounty';
   const places = PLACES.filter((p) => (onlyPlace ? p.id === onlyPlace : p.days >= days[0] && p.days <= days[1]) && (!p.types || p.types.includes(type)));
   const pool = places.length ? places : PLACES.filter((p) => !p.types || p.types.includes(type));
-  const groupsAt = (place: string) => Object.entries(LOCATION_GROUPS[place] ?? {}).filter(([gid]) => (onlyGroup ? gid === onlyGroup : lairs || !LAIR_GROUPS.has(gid)));
   for (let tol = 0.25; ; tol *= 2) {
     const byPlace = new Map<string, Option[]>();
     for (const p of pool) {
       const opts: Option[] = [];
-      for (const [gid, w] of groupsAt(p.id)) {
+      for (const [gid, w] of Object.entries(LOCATION_GROUPS[p.id] ?? {})) {
         for (const { mix, elite } of mixesWithin(gid, type, skulls - tol, skulls + tol)) {
           opts.push({ place: p.id, group: gid, mix, elite, weight: w * (elite ? (bounty ? POSTING.eliteBountyWeight : POSTING.eliteWeight) : 1) });
         }
@@ -248,7 +243,7 @@ export function pickEncounter(
     if (!byPlace.size) {
       // Nothing anywhere (shouldn't happen): the place's first group, smallest mix.
       const p = pool[0].id;
-      const gid = groupsAt(p)[0][0];
+      const gid = Object.keys(LOCATION_GROUPS[p])[0];
       return { place: p, group: gid, mix: fieldedMix(mixOf(gid, groupMixes(gid)[0]), type) };
     }
     const placeIds = [...byPlace.keys()];
@@ -309,19 +304,13 @@ export function bountyName(type: string, rng: Rng): string {
 export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, forceType?: QuestType): Quest {
   const tier = GUILD.quests[rank];
   // A promotion quest is always a Subjugation.
-  let type = promotion ? 'subjugation' : forceType ?? rollQuestType(rank, rng);
+  const type = promotion ? 'subjugation' : forceType ?? rollQuestType(rank, rng);
   // Its danger first: anywhere in the rank's skulls; a promotion quest is a fair test, in the easier half, usual pay.
   const [lo, hi] = tier.skulls;
   const skulls = promotion ? lo + rng() * ((hi - lo) / 2) : lo + rng() * (hi - lo);
   // The enemies: a group found at a location the rank sends parties to, as the type fields it (Defense sends more,
   // Collect Resources fewer), fitting the skulls. Skulls, gold and renown follow what it sends.
-  // The great beasts keep to their lairs: if the board's roll comes up with them, the quest is an Assault on it. A
-  // promotion quest, or one of a type asked for (the Hunter's Guild's), has other enemies.
-  let enc = pickEncounter(skulls, tier.days, type, rng, undefined, { lairs: type === 'assault' || (!promotion && !forceType) });
-  if (LAIR_GROUPS.has(enc.group) && type !== 'assault') {
-    type = 'assault';
-    enc = pickEncounter(skulls, tier.days, type, rng, enc.place, { onlyGroup: enc.group });
-  }
+  const enc = pickEncounter(skulls, tier.days, type, rng);
   const { mix, group } = enc;
   const foes = Object.keys(mix);
   const count = questUnits({ mix });
