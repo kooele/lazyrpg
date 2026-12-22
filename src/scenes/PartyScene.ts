@@ -6,12 +6,12 @@ import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodO
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { benchMember, buyGuildDrink, failedQuestRelationship, firePartyMember, fireRenown, guildDrinkBlock, noteReveals, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging } from '../game/city';
+import { benchMember, buyGuildDrink, failedQuestRelationship, firePartyMember, fireRenown, guildDrinkBlock, noteReveals, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, worksToday } from '../game/city';
 import {
   ACTIVITY_INFO, QUALITY_TEXT, activityOf, canDoActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
   isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
 } from '../game/condition';
-import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, driftObedience, isContractMember, isHoused, isSlave, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
+import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, obedienceAfterDay, isContractMember, isHoused, isSlave, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind, memberStatus } from '../ui/hud';
@@ -282,7 +282,7 @@ export class PartyScene extends Phaser.Scene {
     let penY = 144;
     if (isSlave(c)) {
       const ob = c.contract.obedience;
-      const trend = obedienceTrend(ob, relationshipOf(c));
+      const trend = obedienceTrend(state, c);
       const unruly = ob < GUILD.slave.workObedience;
       bar(144, 'Obedience', Math.floor(ob), COLORS.barObedience, ob < 50 || trend.startsWith('-'), unruly ? 'Unruly' : '', () => this.obedienceTip(c), trend);
       penY = 172;
@@ -661,14 +661,19 @@ export class PartyScene extends Phaser.Scene {
     const S = GUILD.slave;
     const ob = c.contract.obedience;
     const rel = Math.round(relationshipOf(c));
-    const trend = obedienceTrend(ob, relationshipOf(c));
+    const works = worksToday(requireState(), c);
+    const trend = obedienceTrend(requireState(), c);
     return [
       `Obedience ${formatObedience(ob)}/100 (slaves only)`,
       `Below 100: all battle stats -1% per ${GUILD.combat.obedienceStep} missing${obediencePenalty(c) ? ` (now -${Math.round(obediencePenalty(c) * 100)}%)` : ''}.`,
       `Price: -${S.priceObedienceShare}% per point below 100 (half price at 0).`,
       `Below ${S.workObedience}: won't do Odd Jobs or mind the Marketplace stall.`,
       `Each day it moves ${Math.round(S.obedienceDriftShare * 100)}% of the way toward the relationship (at least ${S.obedienceDriftMin}).`,
-      trend ? `• Now ${trend} a day, toward relationship ${rel}` : `• Steady: at their relationship (${rel})`,
+      'Falls:',
+      `• -${S.obediencePerFight} per battle fought`,
+      `• -${S.obediencePerWorkDay} per day of Odd Jobs or Marketplace`,
+      trend ? `Today: ${trend}${works ? ' after work' : ''} (relationship ${rel})`
+        : works ? `Steady: work cancels out the pull of their relationship (${rel})` : `Steady: at their relationship (${rel})`,
     ].join('\n');
   }
 }
@@ -697,8 +702,9 @@ function activityEffect(c: Character, a: Activity): string {
   if (a === 'recover') return `+${S.recoverMultiplier * GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery')} Health a Day (instead of +${GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery')})`;
   if (a === 'training') return `+${gainFor(state, trainingXp(c.level))} XP a Day`;
   if (isWork(a) && !obedientEnoughToWork(c)) return `Needs ${GUILD.slave.workObedience} Obedience`;
-  if (a === 'oddJobs') return `+${incomeFor(state, oddJobsGold(c.level))} Gold a Day`;
-  if (a === 'marketplace') return `Sells ${S.marketplaceItemsPerDay} Items a Day`;
+  const toll = isSlave(c) ? ` · -${GUILD.slave.obediencePerWorkDay} Obedience` : '';
+  if (a === 'oddJobs') return `+${incomeFor(state, oddJobsGold(c.level))} Gold a Day${toll}`;
+  if (a === 'marketplace') return `Sells ${S.marketplaceItemsPerDay} Items a Day${toll}`;
   return `+${S.dayOffMorale * traitFactor(c, 'moraleGain')} Morale a Day`;
 }
 
@@ -722,9 +728,10 @@ function lodgingLabel(state: GameState, where: CityLodging): string {
 /** Obedience to at most 2 decimals (it moves in quarter points): "47", "47.25". */
 const formatObedience = (v: number) => String(Math.round(v * 100) / 100);
 
-/** A slave's Obedience change tomorrow (driftObedience), as "+x" / "-x" ('' when steady). */
-function obedienceTrend(obedience: number, rel: number): string {
-  const d = driftObedience(obedience, rel) - obedience;
+/** A slave's Obedience change at the end of today, work included (obedienceAfterDay), as "+x" / "-x" ('' when steady). */
+function obedienceTrend(state: GameState, c: Character): string {
+  if (!isSlave(c)) return '';
+  const d = obedienceAfterDay(c.contract.obedience, relationshipOf(c), worksToday(state, c)) - c.contract.obedience;
   return d > 0 ? `+${formatObedience(d)}` : d < 0 ? `-${formatObedience(-d)}` : '';
 }
 

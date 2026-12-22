@@ -322,11 +322,16 @@ export interface GuildConfig {
     obedienceMarketRolls: number;
     /** Share of market slaves above level 10: each level is less likely than the one below by one factor, set from this. */
     marketAboveTenShare: number;
-    startingRelationship: number;
+    /** A new slave's relationship by personality: the greediest start at the first, the most modest at the second. */
+    startingRelationship: [number, number];
     /** Each day Obedience moves this share of the way toward the relationship... */
     obedienceDriftShare: number;
     /** ...but at least this much (without passing it). */
     obedienceDriftMin: number;
+    /** Obedience a slave loses for each battle fought (a quest's, one on the road, a showmatch). */
+    obediencePerFight: number;
+    /** Obedience a slave loses for a day of Odd Jobs or at the Marketplace stall. */
+    obediencePerWorkDay: number;
     /** Below this, a slave can't do Odd Jobs or mind the Marketplace stall. */
     workObedience: number;
   };
@@ -837,8 +842,10 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       expectedWeeklyLoot: perRank(c.expectedWeeklyLoot, 'contract.expectedWeeklyLoot'),
     },
     slave: (() => {
-      const s = numbers<GuildConfig['slave']>(d.slave, 'slave', ['priceBase', 'pricePerLevel', 'sellBackShare', 'weeklyTaxShare',
-        'priceObedienceShare', 'obedienceMarketRolls', 'marketAboveTenShare', 'startingRelationship', 'obedienceDriftShare', 'obedienceDriftMin', 'workObedience']);
+      const n = numbers<Omit<GuildConfig['slave'], 'startingRelationship'>>(d.slave, 'slave', ['priceBase', 'pricePerLevel', 'sellBackShare', 'weeklyTaxShare',
+        'priceObedienceShare', 'obedienceMarketRolls', 'marketAboveTenShare', 'obedienceDriftShare', 'obedienceDriftMin', 'obediencePerFight', 'obediencePerWorkDay', 'workObedience']);
+      const s: GuildConfig['slave'] = { ...n, startingRelationship: range(obj(d.slave, 'slave').startingRelationship, 'slave.startingRelationship') };
+      if (s.startingRelationship[1] > 100) fail('slave.startingRelationship', 'must be from 0 to 100');
       if (s.priceObedienceShare > 1) fail('slave.priceObedienceShare', 'must be from 0 to 1');
       if (s.obedienceDriftShare > 1) fail('slave.obedienceDriftShare', 'must be from 0 to 1');
       if (s.workObedience > 100) fail('slave.workObedience', 'must be from 0 to 100');

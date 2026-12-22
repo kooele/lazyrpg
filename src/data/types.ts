@@ -824,6 +824,8 @@ export type Contract =
     origin: 'market' | 'prisoner';
     /** 0-100 (in quarter points). Below 100, battle stats and price drop (see combatPenalty, slavePrice). */
     obedience: number;
+    /** Their personality, as a contract member's greed (missing = 1). It set the relationship they started at. */
+    greed?: number;
   };
 
 /** Terms of a contract while negotiating. */
@@ -963,6 +965,8 @@ export interface Offer {
   price: number;
   /** Slaves for sale: their Obedience (0-100), kept when bought. Prisoners have none: they count as 0. */
   obedience?: number;
+  /** Their personality (1 = average; missing = 1): sets the relationship they start at as a slave (slaveRelationship). */
+  greed?: number;
   /** Prisoners: their wanted level (1-5, enemies.json loot.wanted), which sets the bounty and whether they may be enslaved. */
   wanted?: number;
 }

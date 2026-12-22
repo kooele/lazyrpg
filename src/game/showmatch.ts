@@ -4,7 +4,7 @@ import { GUILD, trainingXp } from '../data/guild';
 import { RANKS, type Character, type GameState, type Rank, type RivalParty } from '../data/types';
 import { gainFor } from './campaign';
 import { cloneCharacter, grantXp } from './character';
-import { battleInjuries, gloryMorale, lineupMembers, memberMoraleLoss, moraleDepartures, note, questMoraleLoss, rankNews, tidyLineup } from './city';
+import { battleInjuries, fightObedience, gloryMorale, lineupMembers, memberMoraleLoss, moraleDepartures, note, questMoraleLoss, rankNews, tidyLineup } from './city';
 import { takeReveals, traitXp } from './traits';
 import { changeMorale, type BattleCondition } from './condition';
 import { changeRelationship } from './contracts';
@@ -129,7 +129,7 @@ export function resolveShowmatch(state: GameState, id: string, won: boolean, con
     }
     lines.push(`Morale -${questMoraleLoss(turns, won ? 0 : 1)} (${turns} round${turns === 1 ? '' : 's'} of battle${won ? '' : ', a loss'}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   }
-  lines.push(...glory);
+  lines.push(...glory, ...fightObedience(members));
   if (won) lines.push(...sponsorShowmatchPay(state));
   lines.push(...moraleDepartures(state));
   lines.push(...takeReveals());

@@ -8,7 +8,7 @@ import { skillPointsForLevel } from '../src/data/content';
 import { makeEnemy, makeUnit } from '../src/game/battle';
 import {
   acceptQuest, tonight, leaderAwayBlock, recruitBlock, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
-  newCampaign, failedQuestRelationship, lodgingPrice, memberFoodCost, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight,
+  newCampaign, failedQuestRelationship, lodgingPrice, memberFoodCost, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight, fightObedience, worksToday,
 } from '../src/game/city';
 import { activityOf, canDoActivity, defaultActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -17,7 +17,7 @@ import { collectNeeded, itemsName, objectiveOf, payoutShare, resourceOf } from '
 import { itemValue } from '../src/game/inventory';
 import { blessingBonus, donate, heal, healBlock, healCooldown } from '../src/game/church';
 import {
-  memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, marketObedience, marketSlaveLevel, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
+  memberContract, contractDemand, counterMarkup, contractExpectations, evaluateOffer, joinParty, offerValue, openingTerms, driftObedience, obedienceAfterDay, slaveRelationship, marketObedience, marketSlaveLevel, slaveContract, slavePrice, registrationFee, slaveTax, slaveValue, leaveParty, isContractMember, releaseCost, proratedWages, wagesBetween,
 } from '../src/game/contracts';
 import { DEMO_LEVELS, autoMultiplier, demoMix, newDemo, partyChanged, resolveDemoBattle, setDemoLevel } from '../src/game/demo';
 import { ENCOUNTER, ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
@@ -1372,7 +1372,7 @@ describe('contracts', () => {
     expect(registerPrisoner(s, c.id)).toBeNull();
     const k = s.party.at(-1)!.contract;
     expect(k).toMatchObject({ type: 'slave', price: fee, origin: 'prisoner' });
-    expect(s.party.at(-1)!.relationship).toBe(GUILD.slave.startingRelationship);
+    expect(s.party.at(-1)!.relationship).toBe(slaveRelationship({})); // no personality given: average
     if (k?.type !== 'slave') throw new Error('not a slave');
     expect(k.obedience).toBe(0);
     expect(s.gold).toBe(0);
@@ -1428,6 +1428,7 @@ describe('contracts', () => {
     const k = s.guild.pool[0];
     const comp = joinParty(s, k, memberContract({ basePay: 70, lootPct: 0, termWeeks: 4 }, 0, 1));
     const slave = s.guild.pool[0].character;
+    comp.relationship = 10;
     s.party.push({ ...slave, contract: slaveContract('market', 100, 60) });
     s.guild.pool = s.guild.pool.filter((a) => a.character.id !== slave.id);
     for (const c of s.party) s.schedule[c.id] = 'training';
@@ -1554,6 +1555,89 @@ describe('contracts', () => {
     expect(canDoActivity(slave, 'marketplace')).toBe(true);
     // Not slaves: no Obedience needed.
     expect(canDoActivity(mainCharacter(s), 'oddJobs')).toBe(true);
+  });
+
+  it('new slaves start between 40 and 60 relationship by personality; signing a contract raises it to 25', () => {
+    expect(GUILD.slave.startingRelationship).toEqual([40, 60]);
+    expect(slaveRelationship({}, 0.8)).toBe(60); // the most modest
+    expect(slaveRelationship({}, 1.25)).toBe(40); // the greediest
+    expect(slaveRelationship({}, 1.03)).toBe(50);
+    expect(slaveRelationship({}, 0.1)).toBe(60);
+    expect(slaveRelationship({}, 5)).toBe(40);
+    expect(slaveRelationship({ relationship: 7 }, 0.8)).toBe(7); // one they already have is kept
+    // Market slaves come with a personality, keep it (and so does a save), and take it back to the market.
+    const s = start();
+    s.gold = 100000;
+    const offer = s.market.slaves[0];
+    expect(offer.greed).toBeGreaterThanOrEqual(0.8);
+    expect(offer.greed).toBeLessThanOrEqual(1.25);
+    offer.greed = 0.8;
+    const saved = parseSave(serializeSave(s));
+    if (!saved.ok) throw new Error(saved.error);
+    expect(saved.state.market.slaves[0].greed).toBe(0.8);
+    const id = offer.character.id;
+    expect(buySlave(s, id)).toBeNull();
+    const slave = s.party.at(-1)!;
+    expect(slave.relationship).toBe(60);
+    expect(slave.contract).toMatchObject({ greed: 0.8 });
+    const again = parseSave(serializeSave(s));
+    if (!again.ok) throw new Error(again.error);
+    expect(again.state.party.at(-1)!.contract).toEqual(slave.contract);
+    sellSlave(s, id);
+    expect(s.market.slaves.find((o) => o.character.id === id)!.greed).toBe(0.8);
+    // Contracts: up to 25, never down to it.
+    expect(GUILD.contract.startingRelationship).toBe(25);
+    const [a, b] = s.guild.pool;
+    delete a.character.relationship;
+    b.character.relationship = 40;
+    expect(joinParty(s, a, memberContract(openingTerms(1, 1), s.day, 1)).relationship).toBe(25);
+    expect(joinParty(s, b, memberContract(openingTerms(1, 1), s.day, 1)).relationship).toBe(40);
+  });
+
+  it('work and fighting wear a slave\'s Obedience down, on top of the daily drift', () => {
+    expect(GUILD.slave).toMatchObject({ obediencePerFight: 1, obediencePerWorkDay: 0.5 });
+    expect(obedienceAfterDay(50, 50, false)).toBe(50);
+    expect(obedienceAfterDay(50, 50, true)).toBe(49.75); // -0.5, then +0.25 back toward 50
+    expect(obedienceAfterDay(50, 70, true)).toBe(51.5); // 49.5, then +2.05 in quarter points
+    expect(obedienceAfterDay(0, 0, true)).toBe(0);
+    const s = start();
+    s.gold = 100000;
+    const slave = { ...s.guild.pool[0].character, relationship: 50, morale: 60, traits: [], contract: slaveContract('market', 100, 50) };
+    s.party.push(slave);
+    neutralFood(s);
+    for (const [act, after] of [['oddJobs', 49.75], ['marketplace', 49.75], ['training', 50], ['dayOff', 50]] as const) {
+      slave.contract.obedience = 50;
+      slave.morale = 60;
+      s.schedule[slave.id] = act;
+      expect(worksToday(s, slave)).toBe(act === 'oddJobs' || act === 'marketplace');
+      nightsAt(s, 'stables', 1, makeRng(1));
+      expect(slave.contract.obedience, act).toBe(after);
+    }
+    // A day's work that takes them below 25 says so once, at the end of the day.
+    slave.contract.obedience = 25;
+    slave.relationship = 25;
+    slave.morale = 60;
+    s.schedule[slave.id] = 'oddJobs';
+    const logged = s.log.length;
+    nightsAt(s, 'stables', 1, makeRng(1));
+    expect(slave.contract.obedience).toBe(24.75);
+    expect(s.log.slice(logged).filter((n) => /too unruly/.test(n.text))).toHaveLength(1);
+    // A quest's battle, won or lost: 1 for each slave who went (nobody else), never below 0.
+    slave.relationship = 50;
+    toggleLineup(s, slave.id);
+    for (const [outcome, from, to] of [['victory', 50, 49], ['defeat', 25, 24], ['defeat', 0.5, 0]] as const) {
+      slave.contract.obedience = from;
+      slave.morale = 90;
+      s.quest = { ...s.guild.board[0], days: 1 };
+      const lines = resolveQuest(s, outcome, makeRng(1));
+      expect(slave.contract.obedience).toBe(to);
+      expect(lines.filter((l) => l.startsWith('Obedience -1 for fighting'))).toHaveLength(1);
+      expect(lines.some((l) => /too unruly/.test(l))).toBe(from === 25);
+      // The quest took the day: no work on top.
+      s.schedule[slave.id] = 'oddJobs';
+      expect(worksToday(s, slave)).toBe(false);
+    }
+    expect(fightObedience([mainCharacter(s)])).toEqual([]);
   });
 
   it('slaves have a relationship that moves like a contract member\'s (quests; not high Morale)', () => {

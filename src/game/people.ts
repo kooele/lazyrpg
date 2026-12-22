@@ -278,6 +278,12 @@ export function shuffle<T>(list: readonly T[], rng: Rng): T[] {
   return out;
 }
 
+/** The range of an adventurer's greed (their personality), the most modest to the greediest. */
+export const GREED_RANGE = [0.8, 1.25] as const;
+
+/** A new adventurer's greed, anywhere in GREED_RANGE. */
+export const rollGreed = (rng: Rng) => Math.round((GREED_RANGE[0] + rng() * (GREED_RANGE[1] - GREED_RANGE[0])) * 100) / 100;
+
 /** A word for an adventurer's greed (their personality): Modest, Fair-Minded, Ambitious or Greedy. */
 export const greedWord = (g: number) => (g < 0.9 ? 'Modest' : g < 1.05 ? 'Fair-Minded' : g < 1.15 ? 'Ambitious' : 'Greedy');
 

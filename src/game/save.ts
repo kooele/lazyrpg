@@ -137,6 +137,7 @@ function validateContract(raw: unknown, path: string): Contract {
     return {
       type, price: int(o.price, `${path}.price`), origin: oneOf(o.origin, ['market', 'prisoner'] as const, `${path}.origin`),
       obedience: num(o.obedience, `${path}.obedience`, 0, 100),
+      ...(o.greed !== undefined ? { greed: num(o.greed, `${path}.greed`, 0.1, 5) } : {}),
     };
   }
   const startDay = int(o.startDay, `${path}.startDay`, 0);
@@ -317,6 +318,7 @@ function validateOffer(raw: unknown, path: string): Offer {
     character: validateCharacter(o.character, `${path}.character`),
     price: int(o.price, `${path}.price`),
     ...(o.obedience !== undefined ? { obedience: num(o.obedience, `${path}.obedience`, 0, 100) } : {}),
+    ...(o.greed !== undefined ? { greed: num(o.greed, `${path}.greed`, 0.1, 5) } : {}),
     ...(o.wanted !== undefined ? { wanted: int(o.wanted, `${path}.wanted`, 1, LOOT.wanted.levels) } : {}),
   };
 }

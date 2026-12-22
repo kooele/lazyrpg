@@ -9,6 +9,7 @@ import type { GameState } from '../src/data/types';
 import { Battle, ambushSpots, ambushTiles, deploymentTiles, makeEnemy, makeUnit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveEncounter } from '../src/game/city';
+import { slaveContract } from '../src/game/contracts';
 import { checkEncounters, encounterSite, getawayChance, passEncounter, tryGetaway, wantsFight } from '../src/game/encounters';
 import { generateMap, key, passable, type Point } from '../src/game/grid';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -221,8 +222,13 @@ describe('encounters on the regional map', () => {
     const hour = s.hour ?? 6;
     const xp = s.party[0].xp;
     const wolves = [1, 2, 3].map((i) => makeEnemy('grey_wolf', 2, makeRng(i)));
+    // A slave on the journey fights too: 1 Obedience. One left in the city doesn't.
+    const [slave, home] = s.guild.pool.slice(0, 2).map((a) => ({ ...a.character, contract: slaveContract('market', 100, 60) }));
+    s.party.push(slave, home);
+    s.travel!.members.push(slave.id);
     const lines = resolveEncounter(s, 'victory', makeRng(1), [{ id: s.mainId, lowestHp: 0.8, fell: false }], [], { killed: wolves, total: 3 }, 6);
     expect(lines.join(' ')).toMatch(/Wolf Pelt/);
+    expect([slave.contract.obedience, home.contract.obedience]).toEqual([59, 60]);
     expect(s.inventory.filter((i) => i.kind === 'material')).toHaveLength(3);
     expect(s.party[0].xp + s.party[0].level * 1000).toBeGreaterThan(xp + 1000 - 1);
     expect(s.hour).toBe(hour + 2);

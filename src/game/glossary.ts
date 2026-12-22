@@ -303,7 +303,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Weapons set the Basic Attack's range and add one skill: Magic Bolt (Staff, Crystal), Circle Swing (Greatsword, Spear), Shield Slam (shields), Switch Mode (bows), Quick Attack or Swap to Hand Bow (daggers).\n• Bows hit for less than melee weapons but reach much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: ×0.6 P.Atk. No Armor: ×0.6 Defense.\n\n`
     + `Manage Party > Equipment swaps gear with the party's stash. A contract member keeps the gear they brought: swapped out, it goes into their own pack, and they take it with them when they leave, handing back what the party gave them. A slave who is sold leaves everything with the party.`);
   add('Party', 'Contracts',
-    `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week.\n\n`
+    `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week. Signing one raises their relationship with you to at least ${K.startingRelationship}.\n\n`
     + `When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party (see Renewal); if you don't, they leave at the End Day after, paid what they're owed. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.`);
   add('Party', 'Demands',
     `A contract candidate asks for two things, and both must be met: more of one doesn't make up for less of the other.\n\n`
@@ -324,7 +324,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Either way, you also pay the base pay they've earned since the last payday.`);
   const SC = G.scouting;
   add('Party', 'Custom Recruits',
-    `The guild can find an adventurer of your own design (Adventurer Guild, Guild Master tab): name, look, starting gear, skills, talents and up to ${MAX_TRAITS} traits. They come at level 1 and join as a Party Member.\n\n`
+    `The guild can find an adventurer of your own design (Adventurer Guild, Guild Master tab): name, look, starting gear, skills, talents and up to ${MAX_TRAITS} traits. They come at level 1 and join as a Party Member with ${SC.relationship} relationship.\n\n`
     + `Every talent starts at ${SC.startGrade}. Each step up costs more renown than the last: the 1st step 1 renown, the 2nd 4, the 3rd 9, the 4th 16, and so on. Each good trait costs renown too: ${SC.traitRenown.common} for a common one, ${SC.traitRenown.uncommon} uncommon, ${SC.traitRenown.rare} rare (mixed and bad traits are free). The search takes a day for every ${SC.renownPerDay} renown (at least one).\n\n`
     + `The renown is paid when the search starts, and there's one search at a time. If your party is full when they're found, they wait until there's room.`);
   add('Party', 'Party Members',
@@ -354,7 +354,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Slaves', 'Obedience',
     `Slaves only, out of 100. Below 100: all battle stats −1% per ${G.combat.obedienceStep} missing, and their price drops. Below ${S.workObedience}, they can't do Odd Jobs or mind the Marketplace stall.\n\n`
     + `Slaves at the market have an Obedience around 50, and keep it when bought. Registered prisoners start at 0.\n\n`
-    + `Each day it moves toward their relationship, but never past it: treat them well to make them obedient.`);
+    + `Each day it moves toward their relationship, but never past it: treat them well to make them obedient. A new slave's relationship starts between ${S.startingRelationship[0]} and ${S.startingRelationship[1]} by their personality: Greedy ones lowest, Modest ones highest.\n\n`
+    + `Falls:\n• −${S.obediencePerFight} per battle fought\n• −${S.obediencePerWorkDay} per day of Odd Jobs or Marketplace`);
   add('Slaves', 'Slave Market',
     `Prices follow supply: short stock raises them, a glut lowers them (${pct(G.market.priceIndex[0])}–${pct(G.market.priceIndex[1])} of usual), and they drift from day to day. Shipments arrive twice a week; the screen shows the next one.\n\n`
     + `The market buys your slaves for ${pct(S.sellBackShare)} of the current price. It doesn't buy prisoners.`);

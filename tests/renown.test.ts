@@ -11,7 +11,7 @@ import { cloneCharacter, createCharacter, makeRng } from '../src/game/character'
 import { deploymentTiles } from '../src/game/battle';
 import { advanceDay, advanceDays, battleInjuries, newCampaign, resolveQuest, toggleLineup } from '../src/game/city';
 import { healthLoss, healthOf } from '../src/game/condition';
-import { isPartyMember, joinParty, memberContract, openingTerms } from '../src/game/contracts';
+import { isPartyMember, joinParty, memberContract, openingTerms, slaveContract } from '../src/game/contracts';
 import { OPPOSITE, depthFrom, fromSide, generateArenaMap, generateMap, passable, reachableTiles } from '../src/game/grid';
 import { createGuild, leaderboard } from '../src/game/guild';
 import { claimBlock, claimCost, claimSpecialQuest, huntersGuildDay, makeSpecialQuest } from '../src/game/huntersGuild';
@@ -68,6 +68,7 @@ describe('custom recruits', () => {
     expect(isPartyMember(joined)).toBe(true);
     expect(joined.level).toBe(1);
     expect(joined.talents).toEqual(grades(3));
+    expect(joined.relationship).toBe(25);
     expect(s.lineup).toContain(joined.id);
     expect(s.scouting).toBeUndefined();
   });
@@ -450,6 +451,17 @@ describe('showmatches', () => {
     expect(GUILD.showmatch.relationship).toBe(2);
     resolveShowmatch(s, near.id, true, [], 4);
     expect(c.relationship).toBe(50 + GUILD.showmatch.relationship);
+  });
+
+  it('cost the slaves who fought 1 Obedience, like any battle', () => {
+    const { s, near } = setup();
+    near.lastDay = 0;
+    const c = { ...s.guild.pool[0].character, contract: slaveContract('market', 100, 60) };
+    s.party.push(c);
+    toggleLineup(s, c.id);
+    const lines = resolveShowmatch(s, near.id, false, [], 4);
+    expect(c.contract.obedience).toBe(59);
+    expect(lines).toContain(`Obedience -1 for fighting: ${c.name} 59.`);
   });
 
   it('are fought on a walled tournament ground, the same on both halves, with room for both sides', () => {

@@ -9,10 +9,10 @@ import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
 import {
-  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, driftObedience, shiftRelationship,
+  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, obedienceAfterDay, shiftRelationship,
 } from './contracts';
 import {
-  ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio,
+  ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, changeHealth, changeMorale, defaultLodging, isWork, obedientEnoughToWork, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio,
   lodgingMorale, lodgingName, lodgingOf, moraleOf,
   type BattleCondition,
 } from './condition';
@@ -24,7 +24,7 @@ import { earn, wealthDay } from './wealth';
 import { marketplaceDay, stallSales } from './marketplace';
 import { revealAll, revealIfMatters, revealTrait, scaleByTraits, takeReveals, traitMult, traitValueOf, traitXp, traitsWith } from './traits';
 import { TRAITS } from '../data/traits';
-import { forgetSkills, randInt, randomAdventurer } from './people';
+import { forgetSkills, randInt, randomAdventurer, rollGreed } from './people';
 import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
 import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
@@ -182,7 +182,7 @@ export const quitRenown = (c: Pick<Character, 'level'>) => GUILD.ranks.quitRenow
 function quit(state: GameState, c: Character): number {
   const lost = Math.min(state.renown, quitRenown(c));
   state.renown -= lost;
-  leaveParty(state, c, isContractMember(c) ? c.contract.greed : 1);
+  leaveParty(state, c, isContractMember(c) || isSlave(c) ? c.contract.greed : 1);
   return lost;
 }
 
@@ -543,7 +543,7 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
       const isTarget = !!target && foe.name === target;
       if (isTarget) p.name = target!;
       const wanted = isTarget ? LOOT.wanted.levels : rollWanted(rng);
-      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', wanted), wanted });
+      state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', wanted), greed: rollGreed(rng), wanted });
       lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
   }
@@ -651,7 +651,7 @@ export function resolveQuest(
   // The party's sponsor pays for a completed quest, for kills, or for prisoners.
   lines.push(...sponsorQuestPay(state, { type, success, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
   lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
-  lines.push(...glory);
+  lines.push(...glory, ...fightObedience(members));
   lines.push(...moraleDepartures(state));
   lines.push(...takeReveals());
   state.quest = null;
@@ -719,7 +719,7 @@ export function resolveEncounter(
   lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? []));
   lines.push(...sponsorQuestPay(state, { type: 'subjugation', success: false, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
   if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? `, ${outcome === 'victory' ? 'a win' : 'not a win'}` : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
-  lines.push(...glory, ...takeReveals());
+  lines.push(...glory, ...fightObedience(members), ...takeReveals());
   lines.push(...moraleDepartures(state));
   note(state, `${outcome === 'victory' ? 'Beat' : outcome === 'left' ? 'Broke away from' : 'Lost a fight against'} the ${name} on the road near ${regionNode(e.site).name}.`);
   const ids = members.map((c) => c.id).filter((id) => state.party.some((c) => c.id === id));
@@ -732,17 +732,38 @@ export function resolveEncounter(
 }
 
 /**
- * Slaves' Obedience follows their relationship: each day it moves a share of the way toward it (driftObedience).
- * Returns messages for big moves, and when a slave becomes (un)fit to work.
+ * What a battle costs the slaves among those who fought it (and came through): slave.obediencePerFight Obedience each.
+ * Returns the report line, if any.
  */
-export function obedienceDrift(state: GameState): string[] {
+export function fightObedience(fought: Character[]): string[] {
+  const S = GUILD.slave;
+  const slaves = fought.filter(isSlave).filter((c) => c.contract.obedience > 0);
+  if (!slaves.length || S.obediencePerFight <= 0) return [];
+  const now = slaves.map((c) => {
+    const could = obedientEnoughToWork(c);
+    c.contract.obedience = Math.max(0, c.contract.obedience - S.obediencePerFight);
+    return `${c.name} ${Math.floor(c.contract.obedience)}${could && !obedientEnoughToWork(c) ? ' (too unruly for Odd Jobs or the Marketplace)' : ''}`;
+  });
+  return [`Obedience -${S.obediencePerFight} for fighting: ${now.join(', ')}.`];
+}
+
+/** Does this member spend the day working (Odd Jobs, the Marketplace stall)? `away`: the members out on the road. */
+export const worksToday = (state: GameState, c: Character, away: string[] = state.travel?.members ?? []) =>
+  isWork(activityOf(state, c)) && scheduledMembers(state, away).includes(c);
+
+/**
+ * Slaves' Obedience at the end of the day: a day's work (the `worked` ids) wears it down, then it moves a share of the
+ * way toward their relationship (obedienceAfterDay). Returns messages for big moves, and when a slave becomes (un)fit
+ * to work.
+ */
+export function obedienceDrift(state: GameState, worked: ReadonlySet<string> = new Set()): string[] {
   const out: string[] = [];
   const work = GUILD.slave.workObedience;
   for (const c of state.party) {
     if (!isSlave(c)) continue;
     const k = c.contract;
     const before = k.obedience;
-    k.obedience = driftObedience(before, relationshipOf(c));
+    k.obedience = obedienceAfterDay(before, relationshipOf(c), worked.has(c.id));
     if (before >= work !== k.obedience >= work) {
       out.push(note(state, k.obedience >= work
         ? `${c.name}'s Obedience rose to ${Math.floor(k.obedience)}: obedient enough for Odd Jobs and the Marketplace again.`
@@ -1244,6 +1265,7 @@ export function advanceDays(state: GameState, days: number, rng: Rng): string[] 
 export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 'road', away?: string[], opts: { inn?: boolean } = {}): string[] {
   const out: string[] = [];
   const say = (t: string) => out.push(note(state, t));
+  const worked = new Set(state.party.filter((c) => worksToday(state, c, away ?? [])).map((c) => c.id));
   for (const t of runSchedule(state, away ?? [])) say(t);
   state.day += 1;
   state.hour = DAWN;
@@ -1338,7 +1360,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
     sour.push(c.name);
   }
   if (sour.length) say(`Low morale (below ${GUILD.condition.lowMorale}): ${sour.join(', ')} -${GUILD.condition.lowMoraleRelationshipPerDay} relationship.`);
-  out.push(...obedienceDrift(state));
+  out.push(...obedienceDrift(state, worked));
   out.push(...moraleDepartures(state), ...relationshipDepartures(state));
 
   {
@@ -1467,12 +1489,12 @@ const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 
 /**
  * A slave for sale: a random adventurer, mostly level 1 and rarely high (marketSlaveLevel: whatever the party's rank),
- * valued by level and talent, with a rolled Obedience.
+ * valued by level and talent, with a rolled Obedience and personality.
  */
 function marketSlave(_state: GameState, rng: Rng): Offer {
   const c = randomAdventurer(marketSlaveLevel(rng), rng, { unarmed: true });
   const obedience = marketObedience(rng);
-  return { character: c, price: round5(slavePrice(c, obedience)), obedience };
+  return { character: c, price: round5(slavePrice(c, obedience)), obedience, greed: rollGreed(rng) };
 }
 
 /** A slave's Obedience on the market (an offer without one, as hand-edited into a save: 50). */
@@ -1493,11 +1515,12 @@ export function marketBuyPrice(state: GameState, c: Character): number {
   return Math.round(round5(slavePrice(c, obedience)) * state.market.priceIndex * GUILD.slave.sellBackShare);
 }
 
-/** A party slave going on the market, keeping their Obedience. */
+/** A party slave going on the market, keeping their Obedience and personality. */
 function toOffer(c: Character): Offer {
   const obedience = isSlave(c) ? Math.round(c.contract.obedience) : 50;
+  const greed = isSlave(c) ? c.contract.greed : undefined;
   const { contract: _k, ...character } = c;
-  return { character, price: round5(slavePrice(character, obedience)), obedience };
+  return { character, price: round5(slavePrice(character, obedience)), obedience, ...(greed === undefined ? {} : { greed }) };
 }
 
 /** Is a shipment due on `day` (market.shipmentWeekdays)? And the next shipment day from `day` on. */
@@ -1559,7 +1582,7 @@ export function buySlave(state: GameState, id: string): string | null {
   if (state.gold < price) return `Not enough gold (${price} needed).`;
   state.gold -= price;
   state.market.slaves = state.market.slaves.filter((o) => o !== offer);
-  state.party.push({ ...offer.character, contract: slaveContract('market', price, offerObedience(offer)), relationship: slaveRelationship(offer.character) });
+  state.party.push({ ...offer.character, contract: slaveContract('market', price, offerObedience(offer), offer.greed), relationship: slaveRelationship(offer.character, offer.greed) });
   return null;
 }
 
@@ -1616,7 +1639,7 @@ export function turnInPrisoner(state: GameState, id: string): number {
   state.gold += gold;
   if (canEnslave(p)) {
     forgetSkills(p.character);
-    state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0 });
+    state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0, ...(p.greed === undefined ? {} : { greed: p.greed }) });
   }
   return gold;
 }
@@ -1636,6 +1659,6 @@ export function registerPrisoner(state: GameState, id: string): string | null {
   state.prisoners = state.prisoners.filter((o) => o !== p);
   // Enslaved, they start over: no skills, every skill point to spend.
   forgetSkills(p.character);
-  state.party.push({ ...p.character, contract: slaveContract('prisoner', fee, 0), relationship: slaveRelationship(p.character) });
+  state.party.push({ ...p.character, contract: slaveContract('prisoner', fee, 0, p.greed), relationship: slaveRelationship(p.character, p.greed) });
   return null;
 }

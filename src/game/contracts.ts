@@ -2,6 +2,7 @@
 import { GUILD } from '../data/guild';
 import type { Character, ContractTerms, Contract, FreeAdventurer, GameState, Rank } from '../data/types';
 import { itemName, returnGear } from './inventory';
+import { GREED_RANGE } from './people';
 import { talentScore } from './talent';
 import { revealTrait, traitPriceFactor, traitsWith } from './traits';
 import { TRAITS } from '../data/traits';
@@ -342,12 +343,21 @@ export const registrationFee = (p: { character: Pick<Character, 'level' | 'talen
 export const slaveTax = (c: Pick<Character, 'level' | 'talents'>) => Math.max(1, Math.round(slaveValue(c) * GUILD.slave.weeklyTaxShare));
 
 /** A new slave's contract: bought slaves keep the Obedience they were offered with; registered prisoners start at 0. */
-export function slaveContract(origin: SlaveContract['origin'], price: number, obedience = 0): SlaveContract {
-  return { type: 'slave', price, origin, obedience };
+export function slaveContract(origin: SlaveContract['origin'], price: number, obedience = 0, greed = 1): SlaveContract {
+  return { type: 'slave', price, origin, obedience, greed };
 }
 
-/** A new slave's relationship: what they already have with the party (a slave sold back to the market keeps it), or slave.startingRelationship. */
-export const slaveRelationship = (c: Pick<Character, 'relationship'>) => c.relationship ?? GUILD.slave.startingRelationship;
+/**
+ * A new slave's relationship: what they already have with the party (a slave sold back to the market keeps it), or by
+ * their personality: from slave.startingRelationship[0] for the greediest to [1] for the most modest (whole points).
+ */
+export function slaveRelationship(c: Pick<Character, 'relationship'>, greed = 1): number {
+  if (c.relationship !== undefined) return c.relationship;
+  const [lo, hi] = GUILD.slave.startingRelationship;
+  const [modest, greediest] = GREED_RANGE;
+  const share = Math.max(0, Math.min(1, (greediest - greed) / (greediest - modest)));
+  return Math.round(lo + (hi - lo) * share);
+}
 
 /** A market slave's Obedience: the average of obedienceMarketRolls rolls of 0-100, a bell curve around 50 (whole points). */
 /**
@@ -386,6 +396,10 @@ export function driftObedience(obedience: number, relationship: number): number 
   if (Math.abs(step) >= Math.abs(gap)) return Math.max(0, Math.min(100, relationship));
   return Math.max(0, Math.min(100, Math.round((obedience + step) * 4) / 4));
 }
+
+/** Obedience after a day's end: a day's work (Odd Jobs, the Marketplace) costs obediencePerWorkDay, then it drifts (driftObedience). */
+export const obedienceAfterDay = (obedience: number, relationship: number, worked: boolean) =>
+  driftObedience(Math.max(0, obedience - (worked ? GUILD.slave.obediencePerWorkDay : 0)), relationship);
 
 // ---- the roster -------------------------------------------------------------------------------------
 
