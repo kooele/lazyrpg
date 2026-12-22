@@ -15,6 +15,16 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   fights run more than 25% under or 33% over that, and only back to that limit (`groupfit`).
 - **The game's own rules:** the simulations play by exactly the rules the game does, with nothing switched off.
 
+**The order of a full pass:**
+
+1. The adventurers' skill factors (`bestiary-battles PART=factors`), if skills, the AI or the battle rules changed.
+2. Every enemy's `power` one on one, stats rescaled to its worth (`factors`), twice.
+3. Rounds of plain group battles and `groupfit`, until power moves by less than about 5% and fight lengths are in range.
+4. Battles as each quest type and `typefit`, twice (the scales move the levels groups are fought at).
+5. The check: `--plan levels` with seeds no fit has used (`--seedStart 100`), and `checkranks.py`.
+6. Rewards: `strength.skulls` moved along if the same group's skulls moved (`campaign` for the pace), each rank's skulls
+   still reaching the strongest group (`questmix`), and the tests.
+
 ## The model
 
 - A fighter's **value** is `sqrt(Health × damage per turn)`, the damage being its best attack stat cut by the other
@@ -49,12 +59,11 @@ Every list flag is a comma list and the job is their cross product (`jobs.ts`): 
 `--count` how many of each. `--workers` defaults to the CPU count; `--random <seeds>` fields random guild-hall
 recruits instead of the reference builds. Plans: `--plan types` (each enemy type alone against the party of its
 duel level, in groups sized for power ratios around that level's typical score), `--plan levels` (the expected party
-of each level against quests at its typical skulls), `--plan ranks` (against quests posted for its rank), `--plan
+of each level against quests at its typical skulls, of the types the board posts, fought as those), `--plan ranks` (against quests posted for its rank), `--plan
 skulls --skulls <s>` (quests at given skulls), `--plan board` (`--levelOffset` moves the party), `--plan
 questtypes`, `--plan foeskulls --skulls <s> --level <L>` (every group that can be posted at those skulls, side by
-side), `--plan groups` (every group there is, a few of its mixes each at their typical levels: rare groups as often as
-common ones; `--qtype` as a quest type) and `--plan lairs` (Assaults on the great beasts at their quests' typical levels). Each report records the
-model's prediction per cell (`meta.ts`).
+side) and `--plan groups` (every group there is, a few of its mixes each at their typical levels: rare groups as often as
+common ones; `--qtype` as a quest type). Each report records the model's prediction per cell (`meta.ts`).
 
 - `python3 tools/balance/checkranks.py <report>`: score against the target, per level or per skulls.
 - `python3 tools/balance/lengths.py <report>`: battle length per enemy type.
@@ -65,12 +74,16 @@ model's prediction per cell (`meta.ts`).
 - `factors` measures every enemy type's `power` in battle against the duel builds at its duel level (`PART=measure`,
   shard it with `TYPES=` and `NAME=`), then `PART=apply` writes the factors into `enemies.json` and rescales stats so
   each type keeps its designed strength (humans: duel level = level; monsters: their `worth`). Run both twice.
-- `groupfit` (`REPORTS=lv1,bd1 PART=fit`, then `PART=apply`) corrects each type's `power` from group battles (its share
-  of each quest's power against the scores the battles got; area attacks and swarms play differently in groups than
-  one on one), and moves value from Health to attacks for types whose fights run too long, the other way for those
-  too short (worth and skulls stay the same). Then refit the curve: `node tools/balance/fit.mjs <reports> --score`, into `strength.winCurve`.
-- `lairfit` (`REPORTS=lairs`) fits each great beast's threat in an Assault (`lair.threatScale` in `enemies.json`) to the
-  battles of `--plan lairs`; copy the values in and run both again until they settle.
+- `groupfit` (`REPORTS=g1,g2 PART=fit`, then `PART=apply`) fits the model to plain battles (`--plan groups --count 2
+  --levelOffset -3,0,3`), all at once: the win curve, the expected party's correction by level, and each type's `power` as
+  it fights in groups (area attacks and swarms play differently there than one on one). It also moves value from Health
+  to attacks for types whose fights run too long, the other way for those too short (worth and skulls stay the same).
+  After changing enemies, `remeta` brings old reports' model columns up to date, so rounds can be pooled.
+- `typefit` (`REPORTS=ty-assault,ty-defense,... PART=fit`, then `PART=apply`) fits what each quest type makes of its
+  enemies to battles fought as that type (`--plan groups --qtype assault`, and posted quests: `--plan levels`): one scale
+  a type (`questTypes.threatScale`), one more for a lone enemy (`aloneScale`), and each enemy type's own (`threat` in
+  `enemies.json`) in the quest types where that cuts the miss enough (it says by how much); then the expected party's
+  correction by level (`strength.skillGroupCorrection`), so that posted quests come out right.
 - `bestiary-battles` with `PART=factors` measures the adventurers' skill factors (into `bestiary-battles.json`; copy
   them into `strength.skillFactors`; `BUILDS=guardian,caster NAME=x` measures only those builds, into
   `out/factors-x.json`, so the builds can run in parallel), and `PART=checks` plays out the enemy rework plan's roleplay fights (from the

@@ -72,7 +72,7 @@
       ]
     },
     "dire_wolf": {
-      "name": "Dire Wolf", "category": "wildlife", "ai": "beast", "level": 6, "size": "pony-sized, 90 kg", "power": 1.02, "threat": {"assault": 0.76}, "worth": 0.85,
+      "name": "Dire Wolf", "category": "wildlife", "ai": "beast", "level": 6, "size": "pony-sized, 90 kg", "power": 1.02, "threat": {"assault": 0.77}, "worth": 0.85,
       "art": {"kind": "wolf", "color": "#4a4650"},
       "shape": {"health": 490, "pAtk": 160, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
       "stats": {"health": 1630, "pAtk": 320, "defense": 30, "resist": 20, "movement": 24, "vision": 7},
@@ -89,7 +89,7 @@
       ]
     },
     "wild_boar": {
-      "name": "Wild Boar", "category": "wildlife", "ai": "beast", "level": 6, "size": "130 kg", "power": 1.08, "threat": {"assault": 0.8}, "worth": 0.8,
+      "name": "Wild Boar", "category": "wildlife", "ai": "beast", "level": 6, "size": "130 kg", "power": 1.08, "threat": {"assault": 0.81}, "worth": 0.8,
       "art": {"kind": "boar", "color": "#5a4a3e"},
       "shape": {"health": 525, "pAtk": 160, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
       "stats": {"health": 1300, "pAtk": 265, "defense": 50, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
@@ -109,7 +109,7 @@
       "name": "Mountain Lion", "category": "wildlife", "ai": "beast", "level": 5, "size": "60 kg", "power": 1.17, "worth": 0.62,
       "art": {"kind": "cat", "color": "#b08a52"},
       "shape": {"health": 340, "pAtk": 160, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
-      "stats": {"health": 1180, "pAtk": 210, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
+      "stats": {"health": 1210, "pAtk": 205, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
       "skills": ["claw", "pounce", "rake", "ambush"],
       "drops": [
         {"name": "Mountain Lion Pelt", "kind": "material", "kg": 3, "value": 36},
@@ -160,7 +160,7 @@
       "name": "Giant Crab", "category": "wildlife", "ai": "beast", "level": 3, "size": "cart-sized, 150 kg", "power": 0.78, "threat": {"assault": 0.89}, "worth": 0.48,
       "art": {"kind": "crab", "color": "#b0503a"},
       "shape": {"health": 490, "pAtk": 150, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
-      "stats": {"health": 580, "pAtk": 245, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
+      "stats": {"health": 540, "pAtk": 265, "defense": 160, "resist": 20, "movement": 12, "vision": 5},
       "skills": ["pincer", "crushing_grip", "shell_up"],
       "drops": [
         {"name": "Crab Shell", "kind": "material", "kg": 4, "value": 13},
@@ -189,7 +189,7 @@
       ]
     },
     "spider_broodmother": {
-      "name": "Spider Broodmother", "category": "wildlife", "ai": "beast", "level": 12, "size": "horse-sized, 400 kg", "power": 1.33, "threat": {"assault": 1.42}, "worth": 1.6,
+      "name": "Spider Broodmother", "category": "wildlife", "ai": "beast", "level": 12, "size": "horse-sized, 400 kg", "power": 1.33, "threat": {"assault": 1.41}, "worth": 1.6,
       "art": {"kind": "broodmother", "color": "#3a2a4a"},
       "shape": {"health": 1050, "pAtk": 220, "defense": 70, "resist": 40, "movement": 18, "vision": 6},
       "stats": {"health": 1010, "pAtk": 210, "defense": 70, "resist": 40, "movement": 18, "vision": 6},
@@ -238,7 +238,7 @@
       ]
     },
     "owlbear": {
-      "name": "Owlbear", "category": "monster", "ai": "beast", "level": 15, "size": "600 kg", "power": 0.92, "threat": {"assault": 1.12}, "worth": 2.2,
+      "name": "Owlbear", "category": "monster", "ai": "beast", "level": 15, "size": "600 kg", "power": 0.92, "threat": {"assault": 1.11}, "worth": 2.2,
       "art": {"kind": "owlbear", "color": "#9a7a5a"},
       "shape": {"health": 1350, "pAtk": 320, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "stats": {"health": 2940, "pAtk": 595, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
@@ -309,10 +309,10 @@
       ]
     },
     "wyvern": {
-      "name": "Wyvern", "category": "monster", "ai": "beast", "lair": "Eyrie", "level": 28, "size": "2 t, 12 m wingspan", "power": 0.98, "threat": {"assault": 1.49}, "worth": 5.1,
+      "name": "Wyvern", "category": "monster", "ai": "beast", "lair": "Eyrie", "level": 28, "size": "2 t, 12 m wingspan", "power": 0.98, "threat": {"assault": 1.39}, "worth": 5.1,
       "art": {"kind": "wyvern", "color": "#4f7a6a"},
       "shape": {"health": 2400, "pAtk": 420, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
-      "stats": {"health": 6760, "pAtk": 715, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
+      "stats": {"health": 6770, "pAtk": 715, "defense": 110, "resist": 50, "movement": 24, "vision": 8, "pPenPct": 30},
       "skills": ["wyvern_bite", "dive", "tail_sting", "flight"],
       "drops": [
         {"name": "Wyvern Hide", "kind": "material", "kg": 15, "value": 85},
@@ -330,7 +330,7 @@
       ]
     },
     "fire_drake": {
-      "name": "Fire Drake", "category": "monster", "ai": "beast", "lair": "Lair", "level": 26, "size": "1.5 t, wingless", "power": 1.04, "threat": {"assault": 1.14}, "worth": 4.7,
+      "name": "Fire Drake", "category": "monster", "ai": "beast", "lair": "Lair", "level": 26, "size": "1.5 t, wingless", "power": 1.04, "threat": {"assault": 1.13}, "worth": 4.7,
       "art": {"kind": "wyvern", "color": "#9a4030"},
       "shape": {"health": 2250, "pAtk": 380, "mAtk": 380, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
       "stats": {"health": 4420, "pAtk": 895, "mAtk": 895, "defense": 160, "resist": 60, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
@@ -349,7 +349,7 @@
       ]
     },
     "young_dragon": {
-      "name": "Young Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "5 t, a few decades old", "power": 0.88, "threat": {"assault": 1.92}, "worth": 7.5,
+      "name": "Young Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "5 t, a few decades old", "power": 0.88, "threat": {"assault": 1.9}, "worth": 7.5,
       "art": {"kind": "dragon", "color": "#b04a2a"},
       "shape": {"health": 4875, "pAtk": 560, "mAtk": 520, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
       "stats": {"health": 6740, "pAtk": 875, "mAtk": 820, "defense": 230, "resist": 100, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
@@ -369,7 +369,7 @@
       ]
     },
     "adult_dragon": {
-      "name": "Adult Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "20 t, centuries old", "power": 1.03, "threat": {"assault": 2.12}, "worth": 19,
+      "name": "Adult Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "20 t, centuries old", "power": 1.03, "threat": {"assault": 2.09}, "worth": 19,
       "art": {"kind": "dragon", "color": "#8a1a1a"},
       "shape": {"health": 12000, "pAtk": 850, "mAtk": 800, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
       "stats": {"health": 12940, "pAtk": 1570, "mAtk": 1480, "defense": 330, "resist": 150, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
@@ -389,7 +389,7 @@
       ]
     },
     "ancient_dragon": {
-      "name": "Ancient Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "60 t, a thousand years old", "power": 1.12, "threat": {"assault": 2.21}, "worth": 31,
+      "name": "Ancient Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "60 t, a thousand years old", "power": 1.12, "threat": {"assault": 2.2}, "worth": 31,
       "art": {"kind": "dragon", "color": "#3a1a1a"},
       "shape": {"health": 12000, "pAtk": 850, "mAtk": 800, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
       "stats": {"health": 17000, "pAtk": 2000, "mAtk": 1895, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
@@ -409,7 +409,7 @@
       ]
     },
     "hydra": {
-      "name": "Hydra", "category": "monster", "ai": "beast", "lair": "Lair", "level": 28, "size": "five heads, 4 t", "power": 1.04, "threat": {"assault": 1.75}, "worth": 5.2,
+      "name": "Hydra", "category": "monster", "ai": "beast", "lair": "Lair", "level": 28, "size": "five heads, 4 t", "power": 1.04, "threat": {"assault": 1.73}, "worth": 5.2,
       "art": {"kind": "hydra", "color": "#2a7a7a"},
       "shape": {"health": 5250, "pAtk": 380, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
       "stats": {"health": 6360, "pAtk": 450, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
@@ -484,7 +484,7 @@
       ]
     },
     "goblin": {
-      "name": "Goblin", "category": "tribe", "ai": "tribal", "level": 1, "size": "small, 35 kg", "power": 0.83, "threat": {"assault": 1.2}, "worth": 0.28,
+      "name": "Goblin", "category": "tribe", "ai": "tribal", "level": 1, "size": "small, 35 kg", "power": 0.83, "threat": {"assault": 1.21}, "worth": 0.28,
       "art": {"kind": "human", "models": ["g1", "g2"]},
       "shape": {"health": 280, "pAtk": 95, "mAtk": 85, "defense": 35, "resist": 15, "movement": 18, "vision": 6},
       "stats": {"health": 520, "pAtk": 175, "mAtk": 155, "defense": 35, "resist": 15, "movement": 18, "vision": 6},
@@ -529,7 +529,7 @@
       ]
     },
     "hobgoblin_captain": {
-      "name": "Hobgoblin Captain", "category": "tribe", "ai": "tribal", "level": 12, "size": "a veteran officer", "power": 1.37, "threat": {"assault": 0.59}, "worth": 1.7,
+      "name": "Hobgoblin Captain", "category": "tribe", "ai": "tribal", "level": 12, "size": "a veteran officer", "power": 1.37, "threat": {"assault": 0.6}, "worth": 1.7,
       "art": {"kind": "human", "models": ["g3"]},
       "shape": {"health": 1200, "pAtk": 250, "defense": 190, "resist": 50, "movement": 16, "vision": 6},
       "stats": {"health": 1690, "pAtk": 355, "defense": 190, "resist": 50, "movement": 16, "vision": 6},
@@ -635,7 +635,7 @@
       ]
     },
     "lizardfolk": {
-      "name": "Lizardfolk", "category": "tribe", "ai": "tribal", "level": 3, "size": "scaled, 100 kg", "power": 0.98, "threat": {"assault": 0.74}, "worth": 0.52,
+      "name": "Lizardfolk", "category": "tribe", "ai": "tribal", "level": 3, "size": "scaled, 100 kg", "power": 0.98, "threat": {"assault": 0.75}, "worth": 0.52,
       "art": {"kind": "human", "models": ["l1"]},
       "shape": {"health": 750, "pAtk": 170, "defense": 90, "resist": 30, "movement": 16, "vision": 6},
       "stats": {"health": 860, "pAtk": 235, "defense": 90, "resist": 30, "movement": 16, "vision": 6},
@@ -674,7 +674,7 @@
       ]
     },
     "troll": {
-      "name": "Troll", "category": "tribe", "ai": "tribal", "level": 23, "size": "3 m, 500 kg", "power": 1.07, "worth": 4,
+      "name": "Troll", "category": "tribe", "ai": "tribal", "level": 23, "size": "3 m, 500 kg", "power": 1.07, "threat": {"assault": 0.89}, "worth": 4,
       "art": {"kind": "troll", "color": "#6a8a6a"},
       "shape": {"health": 2100, "pAtk": 340, "mAtk": 150, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "stats": {"health": 4510, "pAtk": 735, "mAtk": 325, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
@@ -725,7 +725,7 @@
       ]
     },
     "zombie": {
-      "name": "Zombie", "category": "undead", "ai": "evil", "level": 1, "size": "a risen corpse", "power": 0.92, "threat": {"assault": 0.73}, "worth": 0.25,
+      "name": "Zombie", "category": "undead", "ai": "evil", "level": 1, "size": "a risen corpse", "power": 0.92, "threat": {"assault": 0.74}, "worth": 0.25,
       "art": {"kind": "human", "models": ["z1"]},
       "shape": {"health": 650, "pAtk": 110, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
       "stats": {"health": 710, "pAtk": 125, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
@@ -764,7 +764,7 @@
       "tags": ["evil"]
     },
     "ghoul": {
-      "name": "Ghoul", "category": "undead", "ai": "evil", "level": 2, "size": "a corpse-eater", "power": 0.93, "threat": {"assault": 0.77}, "worth": 0.39,
+      "name": "Ghoul", "category": "undead", "ai": "evil", "level": 2, "size": "a corpse-eater", "power": 0.93, "threat": {"assault": 0.78}, "worth": 0.39,
       "art": {"kind": "human", "models": ["h1"]},
       "shape": {"health": 600, "pAtk": 160, "defense": 30, "resist": 60, "movement": 20, "vision": 6},
       "stats": {"health": 730, "pAtk": 195, "defense": 30, "resist": 60, "movement": 20, "vision": 6},
@@ -781,7 +781,7 @@
       "tags": ["evil"]
     },
     "wight": {
-      "name": "Wight", "category": "undead", "ai": "evil", "level": 13, "size": "a barrow lord in old mail", "power": 0.77, "threat": {"assault": 0.9}, "worth": 1.9,
+      "name": "Wight", "category": "undead", "ai": "evil", "level": 13, "size": "a barrow lord in old mail", "power": 0.77, "worth": 1.9,
       "art": {"kind": "human", "models": ["w1"]},
       "shape": {"health": 1200, "pAtk": 250, "mAtk": 220, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
       "stats": {"health": 1980, "pAtk": 765, "mAtk": 670, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
@@ -816,7 +816,7 @@
       "tags": ["evil"]
     },
     "banshee": {
-      "name": "Banshee", "category": "undead", "ai": "evil", "level": 15, "size": "a wailing spirit", "power": 1.13, "threat": {"assault": 0.79}, "worth": 2.2,
+      "name": "Banshee", "category": "undead", "ai": "evil", "level": 15, "size": "a wailing spirit", "power": 1.13, "threat": {"assault": 0.78}, "worth": 2.2,
       "art": {"kind": "banshee", "color": "#9aa6b8"},
       "shape": {"health": 1100, "mAtk": 340, "defense": 40, "resist": 150, "movement": 20, "vision": 6, "mPenPct": 20},
       "stats": {"health": 2410, "pAtk": 0, "mAtk": 660, "defense": 40, "resist": 150, "movement": 20, "vision": 6, "mPenPct": 20},
@@ -835,10 +835,10 @@
       "tags": ["evil"]
     },
     "vampire_spawn": {
-      "name": "Vampire Spawn", "category": "undead", "ai": "evil", "level": 9, "size": "a turned servant", "power": 1.21, "threat": {"assault": 0.81}, "worth": 1.2,
+      "name": "Vampire Spawn", "category": "undead", "ai": "evil", "level": 9, "size": "a turned servant", "power": 1.21, "threat": {"assault": 0.82}, "worth": 1.2,
       "art": {"kind": "human", "models": ["v1"]},
       "shape": {"health": 1100, "pAtk": 250, "defense": 70, "resist": 80, "movement": 20, "vision": 7},
-      "stats": {"health": 1290, "pAtk": 350, "defense": 70, "resist": 80, "movement": 20, "vision": 7},
+      "stats": {"health": 1230, "pAtk": 365, "defense": 70, "resist": 80, "movement": 20, "vision": 7},
       "skills": ["claw", "drain_bite", "spider_climb"],
       "drops": [
         {"name": "Vampire Spawn Fang", "kind": "trophy", "kg": 0.1, "value": 20},
@@ -852,10 +852,10 @@
       "tags": ["evil"]
     },
     "vampire": {
-      "name": "Vampire", "category": "undead", "ai": "evil", "level": 28, "size": "an old noble of the night", "power": 0.73, "threat": {"assault": 1.87}, "worth": 5.2,
+      "name": "Vampire", "category": "undead", "ai": "evil", "level": 28, "size": "an old noble of the night", "power": 0.73, "threat": {"assault": 2.12}, "worth": 5.2,
       "art": {"kind": "human", "models": ["v2"]},
       "shape": {"health": 3000, "pAtk": 420, "mAtk": 400, "defense": 150, "resist": 150, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
-      "stats": {"health": 5360, "pAtk": 935, "mAtk": 885, "defense": 150, "resist": 150, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
+      "stats": {"health": 4320, "pAtk": 1160, "mAtk": 1095, "defense": 150, "resist": 150, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
       "skills": ["drain_bite", "mist_form", "dominate", "bat_swarm"],
       "drops": [
         {"name": "Vampire Heart", "kind": "crystal", "kg": 0.4, "value": 110},
@@ -873,7 +873,7 @@
       "tags": ["evil"]
     },
     "lich": {
-      "name": "Lich", "category": "undead", "ai": "evil", "level": 40, "size": "an undying archmage", "power": 1.18, "threat": {"assault": 1.48}, "worth": 9.6,
+      "name": "Lich", "category": "undead", "ai": "evil", "level": 40, "size": "an undying archmage", "power": 1.18, "threat": {"assault": 1.52}, "worth": 9.6,
       "art": {"kind": "lich", "color": "#4a2a5a"},
       "shape": {"health": 3400, "pAtk": 80, "mAtk": 720, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
       "stats": {"health": 7110, "pAtk": 285, "mAtk": 2560, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
@@ -952,7 +952,7 @@
       "tags": ["evil"]
     },
     "demon": {
-      "name": "Demon", "category": "fiend", "ai": "evil", "level": 26, "size": "a lesser demon, 3 m", "tags": ["evil"], "power": 1.01, "threat": {"assault": 2.15}, "worth": 4.7,
+      "name": "Demon", "category": "fiend", "ai": "evil", "level": 26, "size": "a lesser demon, 3 m", "tags": ["evil"], "power": 1.01, "threat": {"assault": 2.23}, "worth": 4.7,
       "art": {"kind": "demon", "color": "#a83a32"},
       "shape": {"health": 2600, "pAtk": 400, "mAtk": 340, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
       "stats": {"health": 4620, "pAtk": 910, "mAtk": 775, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
@@ -970,7 +970,7 @@
       ]
     },
     "pit_fiend": {
-      "name": "Pit Fiend", "category": "fiend", "ai": "evil", "level": 40, "size": "a greater demon, 4 m", "power": 1.04, "threat": {"assault": 1.25}, "worth": 17,
+      "name": "Pit Fiend", "category": "fiend", "ai": "evil", "level": 40, "size": "a greater demon, 4 m", "power": 1.04, "threat": {"assault": 1.12}, "worth": 17,
       "art": {"kind": "demon", "color": "#5a2a3a"},
       "shape": {"health": 8000, "pAtk": 720, "mAtk": 720, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
       "stats": {"health": 8600, "pAtk": 2135, "mAtk": 2135, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
@@ -991,7 +991,7 @@
       "tags": ["evil"]
     },
     "gargoyle": {
-      "name": "Gargoyle", "category": "construct", "ai": "evil", "level": 8, "size": "living stone, 300 kg", "power": 1.07, "threat": {"assault": 0.82}, "worth": 1.1,
+      "name": "Gargoyle", "category": "construct", "ai": "evil", "level": 8, "size": "living stone, 300 kg", "power": 1.07, "threat": {"assault": 0.83}, "worth": 1.1,
       "art": {"kind": "gargoyle", "color": "#7a7a7a"},
       "shape": {"health": 750, "pAtk": 170, "defense": 220, "resist": 80, "movement": 20, "vision": 7},
       "stats": {"health": 760, "pAtk": 305, "defense": 220, "resist": 80, "movement": 20, "vision": 7},
@@ -1010,7 +1010,7 @@
       "name": "Stone Golem", "category": "construct", "ai": "evil", "level": 27, "size": "3 m of carved stone, 4 t", "power": 0.94, "worth": 4.9,
       "art": {"kind": "golem", "color": "#8a8a8a"},
       "shape": {"health": 4000, "pAtk": 420, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
-      "stats": {"health": 2320, "pAtk": 1235, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
+      "stats": {"health": 2310, "pAtk": 1240, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
       "skills": ["slam", "ground_pound", "unstoppable"],
       "drops": [
         {"name": "Golem Core", "kind": "crystal", "kg": 5, "value": 130},
@@ -1039,7 +1039,7 @@
       ]
     },
     "cultist": {
-      "name": "Cultist", "category": "human", "ai": "human", "level": 2, "size": "a fanatic in robes", "power": 0.93, "threat": {"assault": 0.82},
+      "name": "Cultist", "category": "human", "ai": "human", "level": 2, "size": "a fanatic in robes", "power": 0.93, "threat": {"assault": 0.83},
       "art": {"kind": "human", "models": ["b2", "b3"]},
       "adventurer": {"build": "warrior", "weapon": "dagger", "armor": null, "quality": "crude"},
       "stats": {"health": 810, "pAtk": 185, "mAtk": 140, "defense": 18, "resist": 30, "movement": 16, "vision": 6, "pPen": 5},
@@ -1097,7 +1097,7 @@
       ]
     },
     "corsair": {
-      "name": "Corsair", "category": "human", "ai": "human", "level": 5, "size": "a sea raider", "power": 0.95, "threat": {"assault": 0.84},
+      "name": "Corsair", "category": "human", "ai": "human", "level": 5, "size": "a sea raider", "power": 0.95, "threat": {"assault": 0.8},
       "art": {"kind": "human", "models": ["b4"]},
       "adventurer": {"build": "warrior", "weapon": "dagger", "armor": "leather", "quality": "common"},
       "stats": {"health": 820, "pAtk": 230, "mAtk": 175, "defense": 105, "resist": 45, "movement": 16, "vision": 6, "pPen": 10},
@@ -1133,10 +1133,10 @@
       ]
     },
     "mercenary": {
-      "name": "Mercenary", "category": "human", "ai": "human", "level": 8, "size": "a trained soldier for hire", "power": 1.03, "threat": {"assault": 0.7},
+      "name": "Mercenary", "category": "human", "ai": "human", "level": 8, "size": "a trained soldier for hire", "power": 1.03, "threat": {"assault": 0.71},
       "art": {"kind": "human", "models": ["m1", "m2", "m3", "m4"]},
       "adventurer": {"build": "warrior", "weapon": "spear", "armor": "mail", "quality": "common"},
-      "stats": {"health": 1420, "pAtk": 315, "mAtk": 230, "defense": 168, "resist": 60, "movement": 16, "vision": 6},
+      "stats": {"health": 1370, "pAtk": 325, "mAtk": 240, "defense": 168, "resist": 60, "movement": 16, "vision": 6},
       "skills": [],
       "loadouts": [
         {"name": "Mercenary Shieldman", "weapon": "sword_shield", "armor": "mail", "weight": 3, "skills": ["shield_wall"]},
@@ -1207,7 +1207,7 @@
       ]
     },
     "necromancer": {
-      "name": "Necromancer", "category": "human", "ai": "human", "level": 14, "size": "a dabbler in death", "power": 2.6, "threat": {"assault": 1.47},
+      "name": "Necromancer", "category": "human", "ai": "human", "level": 14, "size": "a dabbler in death", "power": 2.6, "threat": {"assault": 1.49},
       "art": {"kind": "human", "models": ["m4", "f4"]},
       "adventurer": {"build": "caster", "weapon": "staff", "armor": null, "quality": "fine"},
       "stats": {"health": 1150, "pAtk": 216, "mAtk": 372, "defense": 54, "resist": 90, "movement": 16, "vision": 6},
@@ -1227,10 +1227,10 @@
       ]
     },
     "knight": {
-      "name": "Knight", "category": "human", "ai": "human", "level": 16, "size": "a lifelong warrior in plate", "power": 1.01, "threat": {"assault": 1.64},
+      "name": "Knight", "category": "human", "ai": "human", "level": 16, "size": "a lifelong warrior in plate", "power": 1.01, "threat": {"assault": 1.65},
       "art": {"kind": "human", "models": ["m1", "m3"]},
       "adventurer": {"build": "guardian", "weapon": "sword_shield", "armor": "plate", "quality": "fine"},
-      "stats": {"health": 1520, "pAtk": 285, "mAtk": 210, "defense": 486, "resist": 100, "movement": 16, "vision": 6},
+      "stats": {"health": 1370, "pAtk": 315, "mAtk": 235, "defense": 486, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "ride_down", "challenge"],
       "loadouts": [
         {"name": "Knight", "weapon": "sword_shield", "armor": "plate", "skills": []}
@@ -1244,7 +1244,7 @@
       ]
     },
     "champion": {
-      "name": "Champion", "category": "human", "ai": "human", "level": 20, "size": "one of the realm's finest blades", "power": 0.89, "threat": {"assault": 1.39},
+      "name": "Champion", "category": "human", "ai": "human", "level": 20, "size": "one of the realm's finest blades", "power": 0.89, "threat": {"assault": 1.38},
       "art": {"kind": "human", "models": ["m2", "f1"]},
       "adventurer": {"build": "bruiser", "weapon": "greatsword", "armor": "plate", "quality": "fine"},
       "stats": {"health": 1900, "pAtk": 625, "mAtk": 270, "defense": 432, "resist": 120, "movement": 16, "vision": 6},
