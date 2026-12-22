@@ -4,7 +4,7 @@
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { QUALITIES, SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
-import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LOCATION_GROUPS, LOOT, POSTING, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
+import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LOCATION_GROUPS, LOOT, POSTING, ROAD_GROUPS, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
 import type { LootItem, SkillDef, StatusDef } from '../../src/data/types';
 import { enemyStats } from '../../src/game/character';
 import { enemyFighter, questSkulls, worth } from '../../src/game/power';
@@ -87,6 +87,7 @@ it('exports the sheet rows', () => {
   // ---- Enemy Groups -----------------------------------------------------------------------
   const where = new Map<string, string[]>();
   for (const [site, weights] of Object.entries(LOCATION_GROUPS)) for (const [gid, w] of Object.entries(weights)) where.set(gid, [...(where.get(gid) ?? []), `${site} ${w}`]);
+  for (const [gid, w] of Object.entries(ROAD_GROUPS)) where.set(gid, [...(where.get(gid) ?? []), `roads ${w}`]);
   const eg: unknown[][] = [['Group', 'Group ID', 'Members', 'Skulls (Smallest)', 'Skulls (Largest)', 'Elite', 'Found At (Site Weight)']];
   for (const g of Object.values(ENEMY_GROUPS)) {
     const counts = groupMixes(g.id);

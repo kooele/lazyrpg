@@ -26,6 +26,25 @@ describe('the regional map', () => {
     for (const n of REGION_NODES) expect(hoursFromCity(n.id)).toBeLessThan(Infinity);
   });
 
+  it('no quest site is on a road: each one on land is at the end of a path from the nearest road', () => {
+    const roads = REGION_EDGES.filter((e) => e.road);
+    for (const n of QUEST_SITES) {
+      expect(roads.some((e) => e.a === n.id || e.b === n.id), n.id).toBe(false);
+      const ways = REGION_EDGES.filter((e) => e.a === n.id || e.b === n.id);
+      expect(ways, n.id).toHaveLength(1);
+      if (n.inCity) expect(ways[0].streets).toBe(1);
+      else if (n.habitat === 'island') expect(ways[0].sea).toBeGreaterThan(0);
+      else {
+        // The path runs from the road to the site: at least an hour of rough going.
+        expect(ways[0], n.id).toMatchObject({ path: true, b: n.id });
+        expect(roads.some((e) => e.a === ways[0].a || e.b === ways[0].a), n.id).toBe(true);
+        expect(edgeHours(ways[0]), n.id).toBeGreaterThan(1);
+      }
+    }
+    // Every road has its name, and nothing else does.
+    for (const e of REGION_EDGES) expect(!!e.road).toBe(!e.path && e.sea === undefined && e.streets === undefined);
+  });
+
   it('quest sites are 1 to 4 days away, and the quest board uses them', () => {
     const counts = [1, 2, 3, 4, 5].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
     expect(counts).toEqual([7, 5, 9, 5, 0]);
@@ -233,6 +252,14 @@ describe('travel', () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.state.travel!.at).toBe(CITY_NODE);
     expect(r.state.travel!.to).toBeUndefined();
+    // On a road between two quest sites, from when the roads ran through them: at the one it was coming from.
+    const moved = JSON.parse(serializeSave(s));
+    Object.assign(moved.travel, { at: 'millbrook', to: 'kestrelFord', along: 1 });
+    const r3 = parseSave(JSON.stringify(moved));
+    if (!r3.ok) throw new Error(r3.error);
+    expect(r3.state.travel).toMatchObject({ at: 'millbrook' });
+    expect(r3.state.travel!.to).toBeUndefined();
+    expect(travelToward(r3.state, 'gallowsGap', 1).hours).toBe(1);
     // Further along a road than it is long (roads change length between versions): at its end.
     const long = JSON.parse(serializeSave(s));
     long.travel.along = 999;

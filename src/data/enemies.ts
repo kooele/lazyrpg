@@ -96,6 +96,8 @@ export interface ParsedEnemies {
   groups: Record<string, EnemyGroup>;
   /** Each quest site's groups, with weights. */
   locations: Record<string, Record<string, number>>;
+  /** The groups met on the regional map's roads, with weights. */
+  roads: Record<string, number>;
 }
 
 export function parseEnemies(data: unknown): ParsedEnemies {
@@ -271,20 +273,23 @@ export function parseEnemies(data: unknown): ParsedEnemies {
     if (members.reduce((t, m) => t + m.max, 0) > encounter.maxEnemies) fail(`${p}.members`, `its largest mix is more than encounter.maxEnemies (${encounter.maxEnemies})`);
     groups[id] = { id, name: str(g.name, `${p}.name`), members };
   }
+  const weights = (w: unknown, path: string): Record<string, number> => Object.fromEntries(Object.entries(obj(w, path)).filter(([gid]) => !gid.startsWith('_')).map(([gid, v]) => {
+    if (!groups[gid]) fail(`${path}.${gid}`, 'is not a group');
+    const x = num(v, `${path}.${gid}`);
+    if (x <= 0) fail(`${path}.${gid}`, 'must be positive');
+    return [gid, x];
+  }));
   const sites = new Set(QUEST_SITES.map((n) => n.id));
   const locations: Record<string, Record<string, number>> = {};
   for (const [site, w] of Object.entries(obj(root.locations, 'locations'))) {
     if (site.startsWith('_')) continue;
     if (!sites.has(site)) fail(`locations.${site}`, 'is not a quest site of the regional map (src/data/region.ts)');
-    locations[site] = Object.fromEntries(Object.entries(obj(w, `locations.${site}`)).map(([gid, v]) => {
-      if (!groups[gid]) fail(`locations.${site}.${gid}`, 'is not a group');
-      const x = num(v, `locations.${site}.${gid}`);
-      if (x <= 0) fail(`locations.${site}.${gid}`, 'must be positive');
-      return [gid, x];
-    }));
+    locations[site] = weights(w, `locations.${site}`);
   }
   for (const site of sites) if (!locations[site] || !Object.keys(locations[site]).length) fail(`locations.${site}`, 'must list the groups found there');
-  for (const gid of Object.keys(groups)) if (!Object.values(locations).some((w) => w[gid])) fail(`groups.${gid}`, 'is found at no location');
+  const roads = weights(root.roads, 'roads');
+  if (!Object.keys(roads).length) fail('roads', 'must list the groups met on the roads');
+  for (const gid of Object.keys(groups)) if (!roads[gid] && !Object.values(locations).some((w) => w[gid])) fail(`groups.${gid}`, 'is found at no location, nor on the roads');
   // What a type's skills bring onto the field (Spawn Brood, Raise Dead, Split) must be enemy types too.
   for (const e of Object.values(enemies)) {
     for (const id of [...e.skills, ...e.loadouts.flatMap((l) => l.skills)]) {
@@ -293,7 +298,7 @@ export function parseEnemies(data: unknown): ParsedEnemies {
       if (brings && !enemies[brings]) fail(`enemies.${e.id}.skills`, `${id} brings in "${brings}", which is not an enemy type`);
     }
   }
-  return { enemies, encounter, loot, unitTags, unit, posting, categories, groups, locations };
+  return { enemies, encounter, loot, unitTags, unit, posting, categories, groups, locations, roads };
 }
 
 const parsed = parseEnemies(raw);
@@ -303,6 +308,8 @@ export const LOOT = parsed.loot;
 export const UNIT_TAGS = parsed.unitTags;
 export const ENEMY_GROUPS = parsed.groups;
 export const LOCATION_GROUPS = parsed.locations;
+/** The groups met on the regional map's roads, with weights (quest sites have their own: LOCATION_GROUPS). */
+export const ROAD_GROUPS = parsed.roads;
 export const POSTING = parsed.posting;
 export const ENEMY_CATEGORIES = parsed.categories;
 /** The unit type worth is counted in (a level-8 Mercenary). */

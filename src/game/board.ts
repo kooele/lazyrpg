@@ -205,7 +205,7 @@ function fieldedMixes(gid: string, type: QuestType): Fielded[] {
 }
 
 /** The fielded mixes of a group with skulls from `lo` to `hi`. */
-function mixesWithin(gid: string, type: QuestType, lo: number, hi: number): Fielded[] {
+export function mixesWithin(gid: string, type: QuestType, lo: number, hi: number): Fielded[] {
   const list = fieldedMixes(gid, type);
   let a = 0, b = list.length;
   while (a < b) {

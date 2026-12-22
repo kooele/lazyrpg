@@ -180,9 +180,12 @@
     "innTier": "standard",
     "innFood": "common",
     "encounters": {
-      "_comment": "Enemy groups met on the way (src/game/encounters.ts). Each hour travelled, a group turns up with roadChancePerHour on a road, pathChancePerHour on a path into the wild (none at sea): one of the groups found at the nearest quest site (by its weight there), at any of its sizes. It wants a fight when the party's expected score against it (strength.winCurve, the travellers as they are) is below engageBelow; one that doesn't slips away unseen evadeChance of the time. A group that wants a fight can be passed by only with a getaway roll, which succeeds getawayChance of the time; failing it, the group catches the party in an ambush: its fastest ambushShare (rounded up, at least one) starts right next to the party, the rest along their own edge, and they act first. One that doesn't want a fight can simply be passed by. A fight brings loot, prisoners and xpShare of the XP pool a quest against the group would give, but no gold or renown, and takes the battle's hours.",
+      "_comment": "Enemy groups met on the way (src/game/encounters.ts). Each hour travelled, a group turns up with roadChancePerHour on a road, pathChancePerHour on a path into the wild (none at sea). On a path it is one of the groups found at the quest site the path leads to (by its weight there), at any of its sizes. On a road it is one of the road groups (enemies.json roads: common enemies, few of them), about as dangerous as the country around less roadBelow skulls: the country is the average encounter of the roadNeighbours quest sites nearest by land, and the group is rolled within roadSpread skulls either side of that. It wants a fight when the party's expected score against it (strength.winCurve, the travellers as they are) is below engageBelow; one that doesn't slips away unseen evadeChance of the time. A group that wants a fight can be passed by only with a getaway roll, which succeeds getawayChance of the time; failing it, the group catches the party in an ambush: its fastest ambushShare (rounded up, at least one) starts right next to the party, the rest along their own edge, and they act first. One that doesn't want a fight can simply be passed by. A fight brings loot, prisoners and xpShare of the XP pool a quest against the group would give, but no gold or renown, and takes the battle's hours.",
       "roadChancePerHour": 0.01,
       "pathChancePerHour": 0.025,
+      "roadNeighbours": 3,
+      "roadBelow": 1,
+      "roadSpread": 1,
       "engageBelow": 0.5,
       "evadeChance": 0.5,
       "xpShare": 1,
@@ -213,13 +216,14 @@
     ]
   },
   "residences": {
-    "_comment": "Homes the party can buy and sell at the Estate Office (Inner City): named alike (neighbourhood, then the kind of home): two in the Outer City (key outer near the harbour, key outer2 by the river; alike in all but name and place) and two in the Inner City (middle, the townhouse; inner, the mansion ; the keys are kept for old saves). Nights there are free and count as quality 1, 2 and 3 (see lodging). Each houses at most capacity residents, whatever its tier. The office buys a residence back for sellShare of its price.",
+    "_comment": "Homes the party can buy and sell at the Estate Office (Inner City): named alike (neighbourhood, then the kind of home): two in the Outer City (key outer near the harbour, key outer2 by the river; alike in all but name and place) and two in the Inner City (middle, the townhouse; inner, the mansion ; the keys are kept for old saves). Nights there are free and count as quality 1, 2 and 3 (see lodging). Each houses at most capacity residents, whatever its tier. The office buys a residence back for sellShare of its price. Any can be bought with a loan instead: loan.downShare of the price up front, the rest is the loan, and loan.repayShare x the loan is paid back over loan.weeks paydays in equal payments (rounded up, the last one what is left). A payment the party can't make loses it the residence: the office takes it back as if sold. Selling one with a loan pays sellShare of its price less what is still owed (never below 0) and settles the loan.",
     "sellShare": 0.7,
+    "loan": { "downShare": 0.2, "repayShare": 1.5, "weeks": 52 },
     "capacity": 6,
-    "outer": { "name": "Harbour Street House", "price": 4000 },
-    "outer2": { "name": "Riverside House", "price": 4000 },
-    "middle": { "name": "Park Lane Townhouse", "price": 10000 },
-    "inner": { "name": "Cathedral Square Mansion", "price": 25000 }
+    "outer": { "name": "Harbour Street House", "price": 10000 },
+    "outer2": { "name": "Riverside House", "price": 10000 },
+    "middle": { "name": "Park Lane Townhouse", "price": 20000 },
+    "inner": { "name": "Cathedral Square Mansion", "price": 40000 }
   },
   "churches": {
     "_comment": "The Church (Outer City) and the Central Church (Inner City). donations: give gold for a blessing on the party's next quest: every battle stat of everyone who goes +blessingPct% (one blessing at a time; a bigger donation replaces a smaller one, and it ends when that quest does). heal: pay gold to restore health Health to one member at once. After a healing, that member can't be healed again at either church for healCooldownDays days.",
@@ -274,8 +278,8 @@
     "patience": 3,
     "_patience": "Offers a candidate hears before walking away: patience, plus 1 for every patiencePerRelationship relationship (renewals: 3 more at 90).",
     "patiencePerRelationship": 30,
-    "startingRelationship": 10,
-    "_relationship": "Relationship (contract members and slaves): relationshipPerQuest for each quest completed together; a failed quest costs relationshipFailedQuest plus up to relationshipFailedQuestShortfall more, scaled by how far short it fell (see questTypes); relationshipUnpaid for a missed payday (contract members).",
+    "startingRelationship": 25,
+    "_relationship": "Relationship (contract members and slaves): signing on raises it to startingRelationship if it is lower; relationshipPerQuest for each quest completed together; a failed quest costs relationshipFailedQuest plus up to relationshipFailedQuestShortfall more, scaled by how far short it fell (see questTypes); relationshipUnpaid for a missed payday (contract members).",
     "relationshipPerQuest": 3,
     "relationshipFailedQuest": 1,
     "relationshipFailedQuestShortfall": 2,
@@ -313,7 +317,7 @@
     "renownPerDay": 100,
     "traitRenown": { "common": 25, "uncommon": 50, "rare": 150 },
     "greed": 1,
-    "relationship": 50
+    "relationship": 25
   },
   "huntersGuild": {
     "_comment": "The Hunter's Guild (a location in the city) offers special quests (Bounty Hunt, Treasure Hunt) to the party: they never go on the Adventurer Guild's board, and rivals never get them. A new campaign starts with startOffers of them (on offer for staysDays / startOffers, 2x that, ... days); then every newEveryDays days (when the day is a multiple of it), one new offer at the party's rank joins the list if it holds fewer than offers; each stays staysDays days. Claiming one costs claimRenownShare of the quest's renown (the renown a board quest like it would earn), in renown (rounded up), and makes it the party's accepted quest; special quests earn no renown. weights: how often each type is offered.",
@@ -405,9 +409,11 @@
     "priceObedienceShare": 0.5,
     "obedienceMarketRolls": 3,
     "marketAboveTenShare": 0.01,
-    "startingRelationship": 40,
+    "startingRelationship": [40, 60],
     "obedienceDriftShare": 0.1,
     "obedienceDriftMin": 0.25,
+    "obediencePerFight": 1,
+    "obediencePerWorkDay": 0.5,
     "workObedience": 25
   },
   "market": {
@@ -420,7 +426,7 @@
     "drift": 0.04,
     "stockReference": 20
   },
-  "_slave": "Prisoners (human foes who surrender) are registered at the city gate when the party comes back: turned in for a bounty by their wanted level (enemies.json loot.wanted: the trophy of their type and level x wanted^1.5; those of wanted level 3 and up are then sold at the slave market; enemies killed pay nothing themselves: they drop loot, see enemies.json loot), or, from wanted level 3 (loot.wanted.slaveFrom), registered as the party's slave for a fee of its price at Obedience 0 (half its normal market value: priceBase + pricePerLevel x level x talent, at price index 1; talent is the slave's average stat growth rate: all C = 1, all S = 1.6, all F = 0.6) minus its bounty, so at a normal market enslaving and turning in come to the same. A slave's price (to buy, and what the market pays for one) loses priceObedienceShare x its missing Obedience share: 0.5% per point below 100, so a slave at Obedience 0 is half price. Every slave the party owns is taxed weeklyTaxShare of its normal market value (whatever its Obedience) each payday, along with contract wages; a slave whose tax can't be paid is seized by the city and goes to the slave market. Slaves have a relationship (like contract members: quests together, nights better or worse than they expect, low Morale and missed upkeep move it) and Obedience (0-100). Market slaves' levels don't follow the party: each level is less likely than the one below by the same factor, set so that marketAboveTenShare of them (1%) are above level 10 (about 37% level 1, 23% level 2, 15% level 3...; at most level 25), so a high-level slave is rare and most have to be trained up. Market slaves come with an Obedience that is the average of obedienceMarketRolls rolls of 0-100 (a bell curve around 50; a slave sold back keeps theirs); registered prisoners start at 0. Both start at startingRelationship unless they already have a relationship (it's kept on the adventurer: a slave sold back to the market keeps it). Each day Obedience moves obedienceDriftShare of the way toward the relationship, at least obedienceDriftMin (without passing it). A slave below workObedience can't do Odd Jobs or mind the Marketplace stall.",
+  "_slave": "Prisoners (human foes who surrender) are registered at the city gate when the party comes back: turned in for a bounty by their wanted level (enemies.json loot.wanted: the trophy of their type and level x wanted^1.5; those of wanted level 3 and up are then sold at the slave market; enemies killed pay nothing themselves: they drop loot, see enemies.json loot), or, from wanted level 3 (loot.wanted.slaveFrom), registered as the party's slave for a fee of its price at Obedience 0 (half its normal market value: priceBase + pricePerLevel x level x talent, at price index 1; talent is the slave's average stat growth rate: all C = 1, all S = 1.6, all F = 0.6) minus its bounty, so at a normal market enslaving and turning in come to the same. A slave's price (to buy, and what the market pays for one) loses priceObedienceShare x its missing Obedience share: 0.5% per point below 100, so a slave at Obedience 0 is half price. Every slave the party owns is taxed weeklyTaxShare of its normal market value (whatever its Obedience) each payday, along with contract wages; a slave whose tax can't be paid is seized by the city and goes to the slave market. Slaves have a relationship (like contract members: quests and showmatches won together, nights camped together, low Morale, drinks and gifts move it) and Obedience (0-100). Market slaves' levels don't follow the party: each level is less likely than the one below by the same factor, set so that marketAboveTenShare of them (1%) are above level 10 (about 37% level 1, 23% level 2, 15% level 3...; at most level 25), so a high-level slave is rare and most have to be trained up. Market slaves come with an Obedience that is the average of obedienceMarketRolls rolls of 0-100 (a bell curve around 50; a slave sold back keeps theirs); registered prisoners start at 0. Both start at a relationship between startingRelationship[0] and [1] by their personality (greed: the greediest at the low end, the most modest at the high end) unless they already have one (it's kept on the adventurer: a slave sold back to the market keeps it). Each battle a slave fights (a quest's, one on the road or a showmatch) costs obediencePerFight Obedience, and each day of Odd Jobs or at the Marketplace stall obediencePerWorkDay. Each day Obedience then moves obedienceDriftShare of the way toward the relationship, at least obedienceDriftMin (without passing it). A slave below workObedience can't do Odd Jobs or mind the Marketplace stall.",
   "combat": {
     "_comment": "Battle stats of party members drop by 1% for every moraleStep points of Morale below 100, and (slaves) for every obedienceStep points of Obedience below 100. These multiply with each other and with the injury penalty (1/3 of missing Health).",
     "moraleStep": 5,

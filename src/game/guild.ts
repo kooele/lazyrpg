@@ -8,7 +8,7 @@ import { contractExpectations, talentPriceFactor } from './contracts';
 
 export { questDifficulty };
 import { newId, type Rng } from './character';
-import { autoSpendPoints, randInt, randomAdventurer, randomPartyName } from './people';
+import { autoSpendPoints, randInt, randomAdventurer, randomPartyName, rollGreed } from './people';
 import { decidesToBuy, earn, hallDay, nextUpgrade, startingWealth, upgradeOwn, wealthOf } from './wealth';
 
 const SIM = GUILD.simulation;
@@ -126,9 +126,6 @@ function rivalMember(level: number, rng: Rng, avoid: Set<string>): RivalMember {
   avoid.add(character.name);
   return { character, greed: rollGreed(rng) };
 }
-
-/** An adventurer's greed (personality): 0.8 to 1.25. */
-const rollGreed = (rng: Rng) => Math.round((0.8 + rng() * 0.45) * 100) / 100;
 
 /**
  * A new party's size at `rank`: most have 4-5 members, and most (simulation.fullPartyShare) at least as many as a

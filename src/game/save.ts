@@ -165,6 +165,7 @@ function validateContract(raw: unknown, path: string): Contract {
     return {
       type, price: int(o.price, `${path}.price`), origin: oneOf(o.origin, ['market', 'prisoner'] as const, `${path}.origin`),
       obedience: num(o.obedience, `${path}.obedience`, 0, 100),
+      ...(o.greed !== undefined ? { greed: num(o.greed, `${path}.greed`, 0.1, 5) } : {}),
     };
   }
   const startDay = int(o.startDay, `${path}.startDay`, 0);
@@ -345,6 +346,7 @@ function validateOffer(raw: unknown, path: string): Offer {
     character: validateCharacter(o.character, `${path}.character`),
     price: int(o.price, `${path}.price`),
     ...(o.obedience !== undefined ? { obedience: num(o.obedience, `${path}.obedience`, 0, 100) } : {}),
+    ...(o.greed !== undefined ? { greed: num(o.greed, `${path}.greed`, 0.1, 5) } : {}),
     ...(o.wanted !== undefined ? { wanted: int(o.wanted, `${path}.wanted`, 1, LOOT.wanted.levels) } : {}),
   };
 }
@@ -598,6 +600,18 @@ function validateLodging(raw: unknown, party: Character[]): GameState['lodging']
   return out;
 }
 
+/** Loans on the residences the party owns (one on a residence it doesn't is dropped). */
+function validateLoans(raw: unknown, owned: GameState['residences']): NonNullable<GameState['loans']> {
+  const o = obj(raw, 'loans');
+  const out: NonNullable<GameState['loans']> = {};
+  for (const r of owned) {
+    if (o[r] === undefined) continue;
+    const l = obj(o[r], `loans.${r}`);
+    out[r] = { owed: int(l.owed, `loans.${r}.owed`, 1), payment: int(l.payment, `loans.${r}.payment`, 1) };
+  }
+  return out;
+}
+
 function validateState(raw: Record<string, unknown>): GameState {
   const progress = obj(raw.progress, 'progress');
   const party = arr(raw.party, 'party').map((c, i) => validateCharacter(c, `party[${i}]`, { member: true }));
@@ -621,6 +635,8 @@ function validateState(raw: Record<string, unknown>): GameState {
   const campaign = obj(raw.campaign, 'campaign');
   const sponsors = validateSponsors(raw.sponsors, str(raw.partyName, 'partyName', PARTY_NAME_MAX_LENGTH), int(raw.day, 'day', 1));
   const sponsor = raw.sponsor === undefined || raw.sponsor === null ? undefined : validateSponsor(raw.sponsor, sponsors);
+  const residences = [...new Set(arr(raw.residences, 'residences').map((r, i) => oneOf(r, RINGS, `residences[${i}]`)))];
+  const loans = raw.loans === undefined ? {} : validateLoans(raw.loans, residences);
   const state: GameState = {
     progress: { victories: int(progress.victories, 'progress.victories'), defeats: int(progress.defeats, 'progress.defeats') },
     campaign: {
@@ -670,7 +686,8 @@ function validateState(raw: Record<string, unknown>): GameState {
     ...(raw.healedDay === undefined ? {} : { healedDay: validateHealedDay(raw.healedDay, party) }),
     drinksDay: int(raw.drinksDay, 'drinksDay'),
     belowRankSince: int(raw.belowRankSince, 'belowRankSince'),
-    residences: [...new Set(arr(raw.residences, 'residences').map((r, i) => oneOf(r, RINGS, `residences[${i}]`)))],
+    residences,
+    ...(Object.keys(loans).length ? { loans } : {}),
     log: validateNews(raw.log, 'log'),
     ...(raw.hour === undefined ? {} : { hour: num(raw.hour, 'hour', 0, 48) }),
     ...(raw.travel === undefined || raw.travel === null ? {} : { travel: validateTravel(raw.travel, party) }),

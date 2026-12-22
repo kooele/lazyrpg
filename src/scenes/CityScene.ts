@@ -14,6 +14,7 @@ import { markDirty, requireState, session } from '../game/session';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, traitTag, usingTouch, toast, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
+import { greedWord } from '../game/people';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
 import { clock, hourOf, makeCamp, setOut, travellers, tripSupplies } from '../game/travel';
 import { cargoText, packOf } from '../game/cargo';
@@ -307,7 +308,9 @@ export class CityScene extends Phaser.Scene {
       row.add(tag);
       row.add(traitTag(this, tag.x + tag.width + 6, 9, c, { maxWidth: 350 - tag.x - tag.width - 6 }));
       row.add(text(this, 64, 28, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)} · Wanted Level ${prisonerWanted(o)}`, { fontSize: '13px', color: COLORS.gold }));
-      row.add(talentTag(this, 64, 48, c, { fontSize: 11, overall: false, sep: '   ' }));
+      row.add(talentTag(this, 64, 45, c, { fontSize: 11, overall: false, sep: '   ' }));
+      // Their personality sets the relationship they'd start at as a slave (slaveRelationship).
+      if (canEnslave(o)) row.add(text(this, 64, 61, greedWord(o.greed ?? 1), { fontSize: '11px', color: COLORS.dim }));
       row.add(button(this, 360, 22, 120, 36, `Bounty: ${incomeFor(state, o.price)}g`, () => {
         const gold = turnInPrisoner(state, c.id);
         markDirty();

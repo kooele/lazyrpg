@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GUILD, LODGING_QUALITY, type Ring } from '../data/guild';
-import { residents } from '../game/city';
+import { loanWeeksLeft, residents } from '../game/city';
 import { QUALITY_TEXT } from '../game/condition';
 import { titleCase } from '../game/titleCase';
 import { requireState, session } from '../game/session';
@@ -73,6 +73,8 @@ export class ResidenceScene extends Phaser.Scene {
     });
     if (!people.length) text(this, 30, 226, 'Nobody lives here yet.', { fontSize: '13px', color: COLORS.dim });
     text(this, 30, 404, 'Choose where each member lodges in Manage Party.', { fontSize: '12px', color: COLORS.dim });
+    const loan = state.loans?.[ring];
+    if (loan) text(this, WIDTH - 30, 142, `Loan: ${loan.owed} Gold Owed · ${loan.payment} Gold Each Payday, ${loanWeeksLeft(loan)} Left`, { fontSize: '13px', color: COLORS.warn }).setOrigin(1, 0);
     button(this, 30, 426, 200, 40, 'Manage Party', () => this.scene.start('Party'), { fontSize: 14 });
   }
 }

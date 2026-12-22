@@ -15,8 +15,7 @@ import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '
 import { GUILD, type ResourceLook } from '../data/guild';
 import { cargoOver } from '../game/cargo';
 import { lineupMembers, resolveEncounter, resolveQuest } from '../game/city';
-import { travellers } from '../game/travel';
-import { regionNode } from '../data/region';
+import { encounterWhere, travellers } from '../game/travel';
 import { applyFoeTraits, collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type Objective, type Pickups } from '../game/objective';
 import { demoMix, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
@@ -312,8 +311,8 @@ export class BattleScene extends Phaser.Scene {
     const name = ENEMY_GROUPS[e.group]?.name ?? 'band of enemies';
     const n = units.length - party.length;
     this.buildBoard(map, units, ambush
-      ? `Ambush! The party can't shake the ${name} near ${regionNode(e.site).name}: ${n} foe${n > 1 ? 's' : ''}, the quickest already on top of the party, and they strike first. Beat them, or Retreat to fall back to the road.`
-      : `The ${name} on the road near ${regionNode(e.site).name}: ${n} foe${n > 1 ? 's' : ''}! Beat them, or Retreat to fall back to the road.`);
+      ? `Ambush! The party can't shake the ${name} ${encounterWhere(e)}: ${n} foe${n > 1 ? 's' : ''}, the quickest already on top of the party, and they strike first. Beat them, or Retreat to fall back to the road.`
+      : `The ${name} ${encounterWhere(e)}: ${n} foe${n > 1 ? 's' : ''}! Beat them, or Retreat to fall back to the road.`);
   }
 
   /** A showmatch: the lineup against the rival's best on the tournament ground (showmatch.mapWidth x mapHeight), each through its gate. */

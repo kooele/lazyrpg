@@ -2,7 +2,7 @@
 // Pure logic (no Phaser). The map and its roads are in src/data/region.ts.
 import { GUILD } from '../data/guild';
 import { BATTLE_HOURS, CITY_NODE, DAWN, DUSK, edgeBetween, edgeHours, edgePoints, hoursFromCity, pointAlong, regionNode, shortestPaths, tripDays, type RegionNode } from '../data/region';
-import type { Character, GameState, Quest, Travel } from '../data/types';
+import type { Character, GameState, Quest, Travel, TravelEncounter } from '../data/types';
 import { cargoOver, unloadCargo } from './cargo';
 import { collectGear } from './smithy';
 import type { Rng } from './character';
@@ -98,13 +98,23 @@ export function atSea(t: Travel): boolean {
   return t.to !== undefined && edgeBetween(t.at, t.to)?.sea !== undefined;
 }
 
-/** A short description of where the party is ("at Millbrook", "on the road to Thornfield", "at sea, bound for the Holm"). */
+/**
+ * A short description of where the party is: "at Millbrook", "on the South Road near Crossroad", "on the path to
+ * Thornfield" (or "back from" it), "at sea between the Cold Roads and the Holm".
+ */
 export function whereText(t: Travel): string {
   if (t.to === undefined) return `at ${regionNode(t.at).name}`;
   const to = regionNode(t.to);
   const from = regionNode(t.at);
-  return atSea(t) ? `at sea between ${from.name} and ${to.name}` : `on the road between ${from.name} and ${to.name}`;
+  const e = edgeBetween(t.at, t.to)!;
+  if (e.sea !== undefined) return `at sea between ${from.name} and ${to.name}`;
+  if (e.streets !== undefined) return `in the streets of ${GUILD.city}`;
+  if (e.path) return t.to === e.b ? `on the path to ${to.name}` : `on the path back from ${from.name}`;
+  return `on ${e.road ?? 'the road'} near ${((t.along ?? 0) <= edgeHours(e) / 2 ? from : to).name}`;
 }
+
+/** Where the party met a group: "on the road near Crossroad", "on the path to Thornfield". */
+export const encounterWhere = (e: Pick<TravelEncounter, 'site' | 'path'>) => `on the ${e.path ? 'path to' : 'road near'} ${regionNode(e.site).name}`;
 
 export interface Route {
   /** Hours to the destination. */

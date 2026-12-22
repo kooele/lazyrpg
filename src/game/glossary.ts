@@ -16,6 +16,7 @@ import { RANKS, type Rank } from '../data/types';
 import { skullsAtLevel } from './power';
 import { pluralName, roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
+import { loanTerms } from './city';
 import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
 import { OBJECTIVES } from './objective';
 import { SPEED_OPTIONS, STRATEGY_OPTIONS, TACTICS_OPTIONS } from './campaign';
@@ -72,7 +73,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Food, lodging and anything else due are paid that night, wherever the party is. End Day shows the bill first and warns you when you can't pay it all, and what will happen.\n\n`
     + `If you can't pay for the day's food and lodging, none of it is paid: everyone you house in the city gets ${G.food.none.name} and No Lodging that night (see Food and Lodging).`);
   add('City', 'Payday',
-    `Every 7th day is payday: contract members' base pay and the tax on each slave you own are due (see Contracts and Slave Tax).`);
+    `Every 7th day is payday: contract members' base pay, the tax on each slave you own and the payment on each residence loan are due (see Contracts, Slave Tax and Loans).`);
   add('City', 'Health',
     `A member's condition between battles, out of 100. It isn't their HP in battle.\n\n`
     + `Below 100: all battle stats −1% per 3 missing (Health 70: −10%). At 0: the member dies (the main character pulls through at 1).\n\n`
@@ -107,9 +108,15 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('City', 'Stables',
     `The cheapest roof: ${L.stablesPerPerson} gold a night per person, quality 0. Slaves are content there; adventurers, the main character included, lose ${L.moraleBelowPerStep} Morale for each night in it.`);
   add('City', 'Residences',
-    `Bought at the Estate Office: the ${G.residences.outer.name} and the ${G.residences.outer2.name} (${n(G.residences.outer.price)} gold each), the ${G.residences.middle.name} (${n(G.residences.middle.price)}) and the ${G.residences.inner.name} (${n(G.residences.inner.price)}).\n\n`
+    `Bought at the Estate Office, outright or with a loan (see Loans): the ${G.residences.outer.name} and the ${G.residences.outer2.name} (${n(G.residences.outer.price)} gold each), the ${G.residences.middle.name} (${n(G.residences.middle.price)}) and the ${G.residences.inner.name} (${n(G.residences.inner.price)}).\n\n`
     + `Nights there are free and count as quality 1 (both Outer City houses), 2 and 3, as good as the matching inn. Each houses at most ${G.residences.capacity} residents. Food still costs.\n\n`
     + `The office buys a residence back for ${pct(G.residences.sellShare)} of its price. Members living there go back to their default lodging until you move them.`);
+  const RL = G.residences.loan;
+  const lt = loanTerms('outer');
+  add('City', 'Loans',
+    `The Estate Office sells any residence with a loan: pay ${pct(RL.downShare)} of its price now and the rest in equal payments over the next ${RL.weeks} paydays (a year). You pay back ${pct(RL.repayShare)} of what you borrow. The ${G.residences.outer.name} takes ${n(lt.down)} gold now and ${n(lt.payment)} each payday, ${n(lt.down + lt.owed)} in all instead of ${n(G.residences.outer.price)}.\n\n`
+    + `If you can't make a payment, the office takes the residence back at once, as if you had sold it.\n\n`
+    + `Selling a residence before its loan is paid off settles the loan: you get the office's price less what you still owe, or nothing if you owe more.`);
   add('City', 'Blessings',
     `Donate at a church for a blessing: every battle stat of everyone on the next quest goes up, and the blessing fades when that quest ends. One blessing at a time: a bigger donation replaces a smaller one.\n`
     + CHURCHES.map((id) => G.churches[id].donations.map((d) => `• ${G.churches[id].name}: ${d.gold} gold for +${d.blessingPct}%`).join('\n')).join('\n'));
@@ -174,7 +181,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const EN = G.travel.encounters;
   const pct1 = (v: number) => `${Math.round(v * 1000) / 10}%`;
   add('Quests', 'Encounters',
-    `Out on the regional map, the party may run into a group of enemies: each hour travelled, ${pct1(EN.roadChancePerHour)} on a road and ${pct1(EN.pathChancePerHour)} on a path into the wild (never at sea). It's one of the groups found at the nearest quest site.\n\n`
+    `Out on the regional map, the party may run into a group of enemies: each hour travelled, ${pct1(EN.roadChancePerHour)} on a road and ${pct1(EN.pathChancePerHour)} on a path into the wild (never at sea).\n\n`
+    + `• On a road: a few common enemies, such as highwaymen, stray dogs or wolves. They are weaker than what lives in the country around, but the far roads are rougher than those near the city.\n`
+    + `• On a path: one of the groups found at the quest site it leads to, which can be far more dangerous.\n\n`
     + `A group that sizes the party up as too strong for it slips away unseen ${pct(EN.evadeChance)} of the time. Otherwise you choose:\n`
     + `• Fight: a battle where you stand (${BATTLE_HOURS} hours). A win brings loot, prisoners and XP, but no gold or renown. Retreat to break away, with no loot.\n`
     + `• Pass By: travel on. A group that came looking for a fight has to be shaken off first: Try to Get Away succeeds ${pct(EN.getawayChance)} of the time. Fail and they ambush you: the fastest ${EN.ambushShare === 0.5 ? 'half' : pct(EN.ambushShare)} of them start right next to the party, the rest come on from their side, and they take the first turn.\n\n`
@@ -333,7 +342,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Weapons set the Basic Attack's range and add one skill: Magic Bolt (Staff, Crystal), Circle Swing (Greatsword, Spear), Shield Slam (shields), Switch Mode (bows), Quick Attack or Swap to Hand Bow (daggers).\n• Bows hit for less than melee weapons but reach much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: ×0.6 P.Atk. No Armor: ×0.6 Defense.\n\n`
     + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold. Gear sells for ${pct(SMITHY.resale)} of the Smithy's price.`);
   add('Party', 'Contracts',
-    `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week.\n\n`
+    `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week. Signing one raises their relationship with you to at least ${K.startingRelationship}.\n\n`
     + `When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party (see Renewal); if you don't, they leave at the End Day after, paid what they're owed. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.`);
   add('Party', 'Demands',
     `A contract candidate asks for two things, and both must be met: more of one doesn't make up for less of the other.\n\n`
@@ -354,7 +363,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Either way, you also pay the base pay they've earned since the last payday.`);
   const SC = G.scouting;
   add('Party', 'Custom Recruits',
-    `The guild can find an adventurer of your own design (Adventurer Guild, Guild Master tab): name, look, starting gear, skills, talents and up to ${MAX_TRAITS} traits. They come at level 1 and join as a Party Member.\n\n`
+    `The guild can find an adventurer of your own design (Adventurer Guild, Guild Master tab): name, look, starting gear, skills, talents and up to ${MAX_TRAITS} traits. They come at level 1 and join as a Party Member with ${SC.relationship} relationship.\n\n`
     + `Every talent starts at ${SC.startGrade}. Each step up costs more renown than the last: the 1st step 1 renown, the 2nd 4, the 3rd 9, the 4th 16, and so on. Each good trait costs renown too: ${SC.traitRenown.common} for a common one, ${SC.traitRenown.uncommon} uncommon, ${SC.traitRenown.rare} rare (mixed and bad traits are free). The search takes a day for every ${SC.renownPerDay} renown (at least one).\n\n`
     + `The renown is paid when the search starts, and there's one search at a time. If your party is full when they're found, they wait until there's room.`);
   add('Party', 'Party Members',
@@ -384,7 +393,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Slaves', 'Obedience',
     `Slaves only, out of 100. Below 100: all battle stats −1% per ${G.combat.obedienceStep} missing, and their price drops. Below ${S.workObedience}, they can't do Odd Jobs or mind the Marketplace stall.\n\n`
     + `Slaves at the market have an Obedience around 50, and keep it when bought. Registered prisoners start at 0.\n\n`
-    + `Each day it moves toward their relationship, but never past it: treat them well to make them obedient.`);
+    + `Each day it moves toward their relationship, but never past it: treat them well to make them obedient. A new slave's relationship starts between ${S.startingRelationship[0]} and ${S.startingRelationship[1]} by their personality: Greedy ones lowest, Modest ones highest.\n\n`
+    + `Falls:\n• −${S.obediencePerFight} per battle fought\n• −${S.obediencePerWorkDay} per day of Odd Jobs or Marketplace`);
   add('Slaves', 'Slave Market',
     `Prices follow supply: short stock raises them, a glut lowers them (${pct(G.market.priceIndex[0])}–${pct(G.market.priceIndex[1])} of usual), and they drift from day to day. Shipments arrive twice a week; the screen shows the next one.\n\n`
     + `The market buys your slaves for ${pct(S.sellBackShare)} of the current price. It doesn't buy prisoners.`);

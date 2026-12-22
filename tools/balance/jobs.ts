@@ -1,6 +1,6 @@
 // Balance jobs: the cross product of party and quest settings, each cell fought over the same seeds
 // (common random numbers, so neighbouring cells compare on the same maps).
-import { ENCOUNTER, ENEMIES, ENEMY_GROUPS } from '../../src/data/enemies';
+import { ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS } from '../../src/data/enemies';
 import { QUALITIES } from '../../src/data/content';
 import { GUILD } from '../../src/data/guild';
 import { partyFighters, powerRatio, questFighters, questSkulls, referenceGearMultiplier, referenceParty, referenceSize, skullsAtLevel, typicalScore, duelLevel, enemyFighter } from '../../src/game/power';
@@ -204,6 +204,7 @@ function foeSkullCells(a: JobArgs): Cell[] {
     const level = levels[Math.min(i, levels.length - 1)];
     const qtype = a.qtype?.[0] as QuestType | undefined;
     for (const gid of Object.keys(ENEMY_GROUPS)) {
+      if (!Object.values(LOCATION_GROUPS).some((w) => w[gid])) continue;
       if (a.foes?.length && !a.foes.includes(gid)) continue;
       let best: Record<string, number> | null = null;
       let gap = Infinity;

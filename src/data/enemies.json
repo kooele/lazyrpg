@@ -1,5 +1,5 @@
 {
-  "_readme": "Enemy types, their groups, and where the groups are found. Every type has fixed stats: no levels, no growth. Humans are written as an adventurer (adventurer: build, weapon, armor, quality; talent C) of their level: they take its stats and fight with its build's skills (their loadout). Every other type has a stat shape and a worth (how many of the unit type, a Mercenary, it is worth in a fight): tools/balance/bestiary.sim.ts solves its stats for it with the strength model (src/game/power.ts) and writes them here, with its level (what one adventurer duels it at). power is its value factor for what its stats don't show: measured in battle (tools/balance/bestiary-battles.sim.ts), times powerEstimate for abilities not built yet. abilities are its design (skill: a skills.json id it fights with; new: a skill to make; mechanic: needs the engine); skills and loadouts are what it fights with now (a basic attack not built yet is stood in by Maul, or Spectral Touch for types that hit harder with magic). groups: members are [type, smallest, largest]; a quest fields one mix within the ranges (at most encounter.maxEnemies). locations: the groups found at each quest site of the regional map (src/data/region.ts), with weights. posting: a group with an elite (a human of a higher level than eliteAbove) is posted at eliteWeight outside Bounty Hunts and eliteBountyWeight in them. ai sets how a type fights: beast (acts alone, goes for the nearest target, flees when hurt and outmatched), tribal (fights as a group), human (careful, uses cover), evil (relentless, never flees). lair: the strongest types keep to one (its name, for quest titles): a group led by one is only ever met in an Assault (questTypes in guild.json), never roaming, on the road, or in other quests.",
+  "_readme": "Enemy types, their groups, and where the groups are found. Every type has fixed stats: no levels, no growth. Humans are written as an adventurer (adventurer: build, weapon, armor, quality; talent C) of their level: they take its stats and fight with its build's skills (their loadout). Every other type has a stat shape and a worth (how many of the unit type, a Mercenary, it is worth in a fight): tools/balance/bestiary.sim.ts solves its stats for it with the strength model (src/game/power.ts) and writes them here, with its level (what one adventurer duels it at). power is its value factor for what its stats don't show: measured in battle (tools/balance/bestiary-battles.sim.ts), times powerEstimate for abilities not built yet. abilities are its design (skill: a skills.json id it fights with; new: a skill to make; mechanic: needs the engine); skills and loadouts are what it fights with now (a basic attack not built yet is stood in by Maul, or Spectral Touch for types that hit harder with magic). groups: members are [type, smallest, largest]; a quest fields one mix within the ranges (at most encounter.maxEnemies). locations: the groups found at each quest site of the regional map (src/data/region.ts), with weights. roads: the groups met on its roads, with weights. posting: a group with an elite (a human of a higher level than eliteAbove) is posted at eliteWeight outside Bounty Hunts and eliteBountyWeight in them. ai sets how a type fights: beast (acts alone, goes for the nearest target, flees when hurt and outmatched), tribal (fights as a group), human (careful, uses cover), evil (relentless, never flees). lair: the strongest types keep to one (its name, for quest titles): a group led by one is only ever met in an Assault (questTypes in guild.json), never roaming, on the road, or in other quests.",
   "unitTags": {
     "_comment": "Tags an enemy type can carry (its \"tags\" list). Some skills do more against a tag (Smite: double damage vs Evil). Shown on the unit in battle.",
     "evil": {
@@ -1335,7 +1335,17 @@
     "assassins": {"name": "Assassins", "members": [["assassin", 1, 4]]},
     "renegade_knights": {"name": "Renegade Knights", "members": [["knight", 1, 4], ["mercenary", 0, 6]]},
     "champion": {"name": "Champion and Retinue", "members": [["champion", 1, 1], ["knight", 0, 3], ["mercenary", 0, 6]]},
-    "ancient_dragon": {"name": "Ancient Dragon", "members": [["ancient_dragon", 1, 1]]}
+    "ancient_dragon": {"name": "Ancient Dragon", "members": [["ancient_dragon", 1, 1]]},
+    "footpads": {"name": "Footpads", "members": [["thug", 2, 6]]},
+    "highwaymen": {"name": "Highwaymen", "members": [["bandit", 2, 7]]},
+    "toll_robbers": {"name": "Toll Robbers", "members": [["bandit_chief", 1, 1], ["bandit", 1, 6]]},
+    "stragglers": {"name": "Army Stragglers", "members": [["mercenary", 1, 6]]},
+    "stray_dogs": {"name": "Stray Dogs", "members": [["feral_dog", 1, 6]]},
+    "roaming_wolves": {"name": "Roaming Wolves", "members": [["grey_wolf", 1, 6]]},
+    "goblin_thieves": {"name": "Goblin Thieves", "members": [["goblin", 1, 6]]},
+    "worg_riders": {"name": "Worg Riders", "members": [["worg", 1, 4], ["goblin", 1, 3]]},
+    "orc_foragers": {"name": "Orc Foragers", "members": [["orc", 2, 6]]},
+    "roadside_ogres": {"name": "Roadside Ogres", "members": [["ogre", 1, 3]]}
   },
   "locations": {
     "_readme": "Weights of the groups found at each quest site of the regional map (src/data/region.ts ids): a quest there picks among the groups that fit its skulls by these weights (elite groups at posting.eliteWeight of them outside Bounty Hunts). See docs/plans/world-rework.md.",
@@ -1367,5 +1377,9 @@
     "ashfordMine": {"kobold_warren": 3, "cave_bear": 2, "slime_pit": 2, "brood_nest": 2, "basilisk": 2, "golem_guardians": 2, "spider_nest": 1, "trolls": 1, "young_dragon": 1},
     "redstoneQuarry": {"hill_giant": 3, "giant_war_band": 3, "ogres": 3, "ogre_slavers": 2, "trolls": 1, "manticore": 1, "orc_raiders": 1},
     "dragonsTooth": {"young_dragon": 3, "dragon_lair": 2, "wyverns": 2, "fire_drakes": 2, "ancient_dragon": 1, "kobold_warren": 1, "giant_war_band": 1}
+  },
+  "roads": {
+    "_readme": "Weights of the groups met on the roads of the regional map, everywhere the same: common enemies in small groups. How dangerous a group is comes from the country around (guild.json travel.encounters: roadNeighbours, roadBelow, roadSpread); one of the groups with a mix that dangerous is picked by these weights, so the far roads see the stronger ones. The paths from the roads to the quest sites use the site's own groups (locations).",
+    "highwaymen": 5, "footpads": 4, "stray_dogs": 3, "roaming_wolves": 3, "goblin_thieves": 3, "stragglers": 3, "toll_robbers": 2, "orc_foragers": 2, "worg_riders": 1, "roadside_ogres": 1
   }
 }

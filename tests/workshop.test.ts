@@ -131,7 +131,9 @@ describe('the Workshop', () => {
     expect(makeCamp(s, makeRng(1)).join(' ')).toMatch(/\+100% Travel Speed, from the next time the party sets out/);
     expect(s.carriage.speed).toBe(1);
     expect(travelSpeed(s)).toBe(1.5);
-    s.travel = { at: CITY_NODE, to: 'millbrook', along: 0, members: s.travel!.members, carriage: s.travel!.carriage };
+    // Just out of the city, on the first stretch of the road to Crowhaven.
+    const to = routeTo({ at: CITY_NODE, members: [] }, 'crowhaven')!.nodes[0];
+    s.travel = { at: CITY_NODE, to, along: 0, members: s.travel!.members, carriage: s.travel!.carriage };
     travelToward(s, CITY_NODE);
     expect(s.travel).toBeUndefined();
     expect(travelSpeed(s)).toBe(2);

@@ -11,6 +11,7 @@ import { MARKET_SORTS, nextSort, sortPeople, type PeopleSort, type SortDir } fro
 import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, traitTag, type ScrollItem, clearScene } from '../ui/widgets';
 import { figureKit, weaponName } from '../game/gear';
+import { greedWord } from '../game/people';
 
 /** The slave market: buy slaves, and sell your own back. It doesn't take prisoners (they're registered at the city gate). */
 export class MarketScene extends Phaser.Scene {
@@ -105,7 +106,12 @@ export class MarketScene extends Phaser.Scene {
     row.add(compact
       ? text(this, 64 + actions.length * 88 + 4, 82, `Obedience ${obedience}${unruly ? ' (won\'t work)' : ''}`, { fontSize: '12px', color: obColor }).setOrigin(0, 0.5)
       : text(this, 64 + level.width, 26, `Obedience ${obedience}${unruly ? ' (won\'t work)' : ''}`, { fontSize: '13px', color: obColor }));
-    if (!compact) row.add(talentTag(this, 64, 45, c, { fontSize: 11, overall: false, sep: '   ' }));
+    if (!compact) {
+      const grades = talentTag(this, 64, 45, c, { fontSize: 11, overall: false, sep: '   ' });
+      row.add(grades);
+      // Their personality sets the relationship they start at (slaveRelationship).
+      row.add(text(this, 64 + grades.width + 12, 45, greedWord(o.greed ?? 1), { fontSize: '11px', color: COLORS.dim }));
+    }
     row.add(fittedList(this, 64, compact ? 46 : 62, c.skillIds.map((s) => SKILLS[s].name), 1, {
       fontSize: '12px', color: COLORS.dim, wordWrap: { width: compact ? 260 : w - 240 },
     }, undefined, 'No Tree Skills Yet'));

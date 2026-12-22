@@ -1,38 +1,76 @@
 // Encounters on the regional map: enemy groups met on the way (travel.encounters in guild.json). Each hour travelled
-// a group may turn up, one of those found at the nearest quest site. The threat model decides whether it wants a
-// fight: if not, it may slip away unseen; otherwise the party can fight it (a battle of its own, see BattleScene and
+// a group may turn up. On a path into the wild it's one of those found at the quest site the path leads to, however
+// strong. The roads are safer: they have groups of their own (enemies.json roads), common enemies and few of them,
+// about a skull less dangerous than the country around. The threat model decides whether a group wants a fight: if
+// not, it may slip away unseen; otherwise the party can fight it (a battle of its own, see BattleScene and
 // resolveEncounter in city.ts) or pass it by. Pure logic (no Phaser).
-import { ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS, POSTING } from '../data/enemies';
+import { ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS, POSTING, ROAD_GROUPS } from '../data/enemies';
 import { GUILD } from '../data/guild';
-import { QUEST_SITES, edgeBetween, edgeHours, regionNode } from '../data/region';
+import { QUEST_SITES, REGION_EDGES, REGION_NODES, edgeBetween, regionNode, type RegionNode } from '../data/region';
 import type { GameState, Travel, TravelEncounter } from '../data/types';
 import type { Rng } from './character';
-import { describeMix, groupMixes, isEliteMix, mixOf } from './board';
-import { partyFighters, powerRatio, questFighters, winChance } from './power';
-import { travelPoint, travellers, whereText } from './travel';
+import { describeMix, groupMixes, isEliteMix, mixOf, mixesWithin } from './board';
+import { partyFighters, powerRatio, questFighters, questSkulls, winChance } from './power';
+import { encounterWhere, travelPoint, travellers, whereText } from './travel';
 import { asKnown, revealAll, takeReveals, traitValueOf, traitsWith } from './traits';
 import { note } from './city';
 
 const E = () => GUILD.travel.encounters;
 
-/** Quest sites whose groups roam the roads: every site on the map but those in the city (the slums and the sewers). */
-const ROAMING = () => QUEST_SITES.filter((n) => !n.inCity && LOCATION_GROUPS[n.id]);
+type Place = { x: number; y: number };
+
+/** The regions of the map: the quest sites by land (not those in the city, nor the islands). */
+export const REGIONS: readonly RegionNode[] = QUEST_SITES.filter((n) => !n.inCity && n.habitat !== 'island');
+
+/** Of some places, the `count` nearest a point on the map, nearest first. */
+const nearest = (places: readonly RegionNode[], p: Place, count = 1) =>
+  [...places].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, count);
+
+/** The groups found at a quest site and how likely each is met: its weight, cut for groups led by elite humans (posting.eliteWeight), which are mostly for Bounty Hunts. Those that keep to a lair (LAIR_GROUPS) aren't met outside it. */
+const siteWeights = (site: string) => Object.entries(LOCATION_GROUPS[site] ?? {}).filter(([gid]) => !LAIR_GROUPS.has(gid)).map(([gid, w]) => ({
+  gid, w: w * (groupMixes(gid).every((c) => isEliteMix(mixOf(gid, c))) ? POSTING.eliteWeight : 1),
+}));
+
+/** One of a list by its weight. */
+function pickWeighted<T extends { w: number }>(list: T[], rng: Rng): T {
+  let x = rng() * list.reduce((t, o) => t + o.w, 0);
+  return list.find((o) => (x -= o.w) < 0) ?? list[list.length - 1];
+}
+
+const threats = new Map<string, number>();
+/** How dangerous a region is, in skulls: the average of the groups met there (as rollGroup rolls them). */
+export function regionThreat(site: string): number {
+  let t = threats.get(site);
+  if (t === undefined) {
+    const groups = siteWeights(site).map(({ gid, w }) => {
+      const mixes = groupMixes(gid);
+      return { w, skulls: mixes.reduce((sum, c) => sum + questSkulls({ mix: mixOf(gid, c) }), 0) / mixes.length };
+    });
+    t = groups.reduce((sum, g) => sum + g.w * g.skulls, 0) / groups.reduce((sum, g) => sum + g.w, 0);
+    threats.set(site, t);
+  }
+  return t;
+}
 
 /**
- * The quest site whose groups the party might meet where it is: an end of the road it is on that is a site (the
- * nearer one), else the site nearest it on the map.
+ * How dangerous the road is at a point of the map, in skulls: the average of the regions around it (the
+ * roadNeighbours nearest), less roadBelow.
  */
-export function encounterSite(t: Travel): string {
-  const roaming = new Set(ROAMING().map((n) => n.id));
-  const ends = [t.at, ...(t.to !== undefined ? [t.to] : [])].filter((id) => roaming.has(id));
-  if (ends.length === 2) {
-    const len = edgeHours(edgeBetween(t.at, t.to!)!);
-    return (t.along ?? 0) <= len / 2 ? t.at : t.to!;
-  }
-  if (ends.length === 1) return ends[0];
-  const p = travelPoint(t);
-  return ROAMING().reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a)).id;
+export function roadThreat(p: Place): number {
+  const around = nearest(REGIONS, p, E().roadNeighbours);
+  return around.reduce((sum, n) => sum + regionThreat(n.id), 0) / around.length - E().roadBelow;
 }
+
+/** The quest site at the end of the path the party is on, or has just come off (the nearest region if neither). */
+export function pathSite(t: Travel): string {
+  const e = t.to === undefined ? undefined : edgeBetween(t.at, t.to);
+  if (e?.path) return e.b;
+  const by = REGION_EDGES.filter((x) => x.path && [x.a, x.b].some((id) => id === t.at || id === t.to)).map((x) => regionNode(x.b));
+  return nearest(by.length ? by : REGIONS, travelPoint(t))[0].id;
+}
+
+/** The place on land nearest a point on the map: what a group met on the road is said to be near. */
+const placeNear = (p: Place) => nearest(REGION_NODES.filter((n) => n.kind !== 'junction' && n.kind !== 'sea' && !n.inCity && n.habitat !== 'island'), p)[0].id;
 
 /** The party's expected score against a group (strength.winCurve), the travellers as they are now (injuries, Morale). */
 export function encounterOdds(state: GameState, mix: Record<string, number>): number {
@@ -45,19 +83,28 @@ export function encounterOdds(state: GameState, mix: Record<string, number>): nu
 export const wantsFight = (state: GameState, mix: Record<string, number>) => encounterOdds(state, mix) < E().engageBelow;
 
 /**
- * A group the party could meet near `site`: one of the groups found there by its weight (elite humans at
- * posting.eliteWeight of theirs, as on the board outside Bounty Hunts), at any of its sizes alike. Never one that keeps
- * to its lair.
+ * A group the party could meet on the path to `site`: one of the groups found there by its weight (elite humans at
+ * posting.eliteWeight of theirs, as on the board outside Bounty Hunts), at any of its sizes alike. Never one
+ * that keeps to its lair.
  */
 export function rollGroup(site: string, rng: Rng): { group: string; mix: Record<string, number> } {
-  // Groups led by elite humans are mostly for Bounty Hunts: their weight is cut as on the board.
-  const weighted = Object.entries(LOCATION_GROUPS[site] ?? {}).filter(([gid]) => !LAIR_GROUPS.has(gid)).map(([gid, w]) => ({
-    gid, w: w * (groupMixes(gid).every((c) => isEliteMix(mixOf(gid, c))) ? POSTING.eliteWeight : 1),
-  }));
-  let x = rng() * weighted.reduce((t, o) => t + o.w, 0);
-  const pick = weighted.find((o) => (x -= o.w) < 0) ?? weighted[weighted.length - 1];
-  const mixes = groupMixes(pick.gid);
-  return { group: pick.gid, mix: mixOf(pick.gid, mixes[Math.floor(rng() * mixes.length)]) };
+  const { gid } = pickWeighted(siteWeights(site), rng);
+  const mixes = groupMixes(gid);
+  return { group: gid, mix: mixOf(gid, mixes[Math.floor(rng() * mixes.length)]) };
+}
+
+/**
+ * A group the party could meet on the road at a point of the map: its skulls first, within roadSpread of the road's
+ * threat there, then one of the road groups with a mix that dangerous by its weight, then one of those mixes.
+ */
+export function rollRoadGroup(p: Place, rng: Rng): { group: string; mix: Record<string, number> } {
+  const skulls = roadThreat(p) + (rng() * 2 - 1) * E().roadSpread;
+  for (let tol = 0.25; ; tol *= 2) {
+    const fits = Object.entries(ROAD_GROUPS).map(([gid, w]) => ({ gid, w, mixes: mixesWithin(gid, 'subjugation', skulls - tol, skulls + tol) })).filter((o) => o.mixes.length);
+    if (!fits.length) continue;
+    const { gid, mixes } = pickWeighted(fits, rng);
+    return { group: gid, mix: { ...mixes[Math.floor(rng() * mixes.length)].mix } };
+  }
 }
 
 /**
@@ -78,8 +125,8 @@ export function checkEncounters(state: GameState, rng: Rng, road = 0, path = 0):
     while (clock[kind] >= 1) {
       clock[kind] -= 1;
       if (rng() >= chance) continue;
-      const site = encounterSite(t);
-      const { group, mix } = rollGroup(site, rng);
+      const site = kind === 'path' ? pathSite(t) : placeNear(travelPoint(t));
+      const { group, mix } = kind === 'path' ? rollGroup(site, rng) : rollRoadGroup(travelPoint(t), rng);
       const hostile = wantsFight(state, mix);
       // Not looking for a fight: half the time it gets away before the party ever sees it.
       if (!hostile && rng() < E().evadeChance) continue;
@@ -98,7 +145,7 @@ export function encounterName(e: TravelEncounter): string {
 /** What the party sees: who it has met, where, and whether they mean to fight. */
 export function encounterText(state: GameState, e: TravelEncounter): string {
   const t = state.travel;
-  const where = !t ? `near ${regionNode(e.site).name}` : e.path && t.to !== undefined ? `on the path between ${regionNode(t.at).name} and ${regionNode(t.to).name}` : whereText(t);
+  const where = t ? whereText(t) : encounterWhere(e);
   const stance = e.hostile ? 'They come on, looking for a fight.' : 'They hang back, wary of the party, but can\'t slip away unseen.';
   return `${where[0].toUpperCase()}${where.slice(1)}, the party runs into ${describeMix(e.mix)}. ${stance}`;
 }

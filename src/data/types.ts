@@ -873,6 +873,8 @@ export type Contract =
     origin: 'market' | 'prisoner';
     /** 0-100 (in quarter points). Below 100, battle stats and price drop (see combatPenalty, slavePrice). */
     obedience: number;
+    /** Their personality, as a contract member's greed (missing = 1). It set the relationship they started at. */
+    greed?: number;
   };
 
 /** Terms of a contract while negotiating. */
@@ -994,6 +996,14 @@ export interface Scouting {
   readyDay: number;
 }
 
+/** What the party still owes the Estate Office on a residence. */
+export interface ResidenceLoan {
+  /** Gold left to pay, all of it (what the loan costs included). */
+  owed: number;
+  /** Paid each payday (the last one: what's left). */
+  payment: number;
+}
+
 export interface NewsItem {
   day: number;
   text: string;
@@ -1012,6 +1022,8 @@ export interface Offer {
   price: number;
   /** Slaves for sale: their Obedience (0-100), kept when bought. Prisoners have none: they count as 0. */
   obedience?: number;
+  /** Their personality (1 = average; missing = 1): sets the relationship they start at as a slave (slaveRelationship). */
+  greed?: number;
   /** Prisoners: their wanted level (1-5, enemies.json loot.wanted), which sets the bounty and whether they may be enslaved. */
   wanted?: number;
 }
@@ -1061,7 +1073,7 @@ export interface Travel {
 
 /** An enemy group met on the regional map (src/game/encounters.ts). */
 export interface TravelEncounter {
-  /** The quest site whose groups it came from (the nearest). */
+  /** The place it was met near: on a path, the quest site it leads to (whose groups it came from); on a road, the nearest. */
   site: string;
   group: string;
   mix: Record<string, number>;
@@ -1143,6 +1155,8 @@ export interface GameState {
   belowRankSince: number;
   /** City rings where the party owns a residence. */
   residences: ('outer' | 'outer2' | 'middle' | 'inner')[];
+  /** Loans on residences bought with one (missing = none): see ResidenceLoan. */
+  loans?: Partial<Record<'outer' | 'outer2' | 'middle' | 'inner', ResidenceLoan>>;
   /** The hour of the day (6 = dawn, when every day starts; 20 = dusk, when travel stops). Missing = dawn. */
   hour?: number;
   /** The party out on the regional map (missing = in the city). */

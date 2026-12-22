@@ -234,6 +234,13 @@ export interface GuildConfig {
       /** Chance of meeting a group, each hour travelled on a road / on a path into the wild (none at sea). */
       roadChancePerHour: number;
       pathChancePerHour: number;
+      /**
+       * How dangerous the groups on a road are, in skulls: the average encounter of the roadNeighbours quest sites
+       * nearest by land, less roadBelow, give or take roadSpread.
+       */
+      roadNeighbours: number;
+      roadBelow: number;
+      roadSpread: number;
       /** A group wants a fight when the party's expected score against it is below this (strength.winCurve). */
       engageBelow: number;
       /** A group that doesn't want one slips away unseen this often. */
@@ -261,7 +268,12 @@ export interface GuildConfig {
   };
   /** The Workshop: the carriage it builds (what it gives from the start), and the steps its speed and cargo can be bettered by. */
   workshop: { carriage: WorkshopJob & { speed: number; cargo: number }; speed: CarriageStep[]; cargo: CarriageStep[] };
-  residences: Record<Ring, { name: string; price: number }> & { sellShare: number; capacity: number };
+  residences: Record<Ring, { name: string; price: number }> & {
+    sellShare: number;
+    capacity: number;
+    /** Buying with a loan: downShare of the price up front, then repayShare x the rest over `weeks` paydays. */
+    loan: { downShare: number; repayShare: number; weeks: number };
+  };
   /** Days before a member can be healed again (at either church). */
   churches: Record<ChurchId, ChurchConfig> & { healCooldownDays: number };
   condition: {
@@ -342,11 +354,16 @@ export interface GuildConfig {
     obedienceMarketRolls: number;
     /** Share of market slaves above level 10: each level is less likely than the one below by one factor, set from this. */
     marketAboveTenShare: number;
-    startingRelationship: number;
+    /** A new slave's relationship by personality: the greediest start at the first, the most modest at the second. */
+    startingRelationship: [number, number];
     /** Each day Obedience moves this share of the way toward the relationship... */
     obedienceDriftShare: number;
     /** ...but at least this much (without passing it). */
     obedienceDriftMin: number;
+    /** Obedience a slave loses for each battle fought (a quest's, one on the road, a showmatch). */
+    obediencePerFight: number;
+    /** Obedience a slave loses for a day of Odd Jobs or at the Marketplace stall. */
+    obediencePerWorkDay: number;
     /** Below this, a slave can't do Odd Jobs or mind the Marketplace stall. */
     workObedience: number;
   };
@@ -571,7 +588,13 @@ function parseWorkshop(v: unknown): GuildConfig['workshop'] {
 
 function parseResidences(v: unknown): GuildConfig['residences'] {
   const o = obj(v, 'residences');
-  const out = { sellShare: num(o.sellShare, 'residences.sellShare', 0, 1), capacity: num(o.capacity ?? 6, 'residences.capacity', 1, 99) } as GuildConfig['residences'];
+  const l = obj(o.loan, 'residences.loan');
+  const loan = {
+    downShare: num(l.downShare, 'residences.loan.downShare', 0, 1),
+    repayShare: num(l.repayShare, 'residences.loan.repayShare', 1, 10),
+    weeks: num(l.weeks, 'residences.loan.weeks', 1, 520),
+  };
+  const out = { sellShare: num(o.sellShare, 'residences.sellShare', 0, 1), capacity: num(o.capacity ?? 6, 'residences.capacity', 1, 99), loan } as GuildConfig['residences'];
   for (const r of RINGS) {
     const h = obj(o[r], `residences.${r}`);
     if (typeof h.name !== 'string' || !h.name) fail(`residences.${r}.name`, 'must be a name');
@@ -797,7 +820,8 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           const e = obj(t.encounters, 'travel.encounters');
           const p = (k: string, hi = 1) => num(e[k], `travel.encounters.${k}`, 0, hi);
           return {
-            roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10),
+            roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'),
+            roadNeighbours: Math.max(1, Math.round(p('roadNeighbours', 20))), roadBelow: p('roadBelow', 20), roadSpread: p('roadSpread', 20), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10),
             getawayChance: p('getawayChance'), ambushShare: p('ambushShare'),
           };
         })(),
@@ -895,8 +919,10 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       expectedWeeklyLoot: perRank(c.expectedWeeklyLoot, 'contract.expectedWeeklyLoot'),
     },
     slave: (() => {
-      const s = numbers<GuildConfig['slave']>(d.slave, 'slave', ['priceBase', 'pricePerLevel', 'sellBackShare', 'weeklyTaxShare',
-        'priceObedienceShare', 'obedienceMarketRolls', 'marketAboveTenShare', 'startingRelationship', 'obedienceDriftShare', 'obedienceDriftMin', 'workObedience']);
+      const n = numbers<Omit<GuildConfig['slave'], 'startingRelationship'>>(d.slave, 'slave', ['priceBase', 'pricePerLevel', 'sellBackShare', 'weeklyTaxShare',
+        'priceObedienceShare', 'obedienceMarketRolls', 'marketAboveTenShare', 'obedienceDriftShare', 'obedienceDriftMin', 'obediencePerFight', 'obediencePerWorkDay', 'workObedience']);
+      const s: GuildConfig['slave'] = { ...n, startingRelationship: range(obj(d.slave, 'slave').startingRelationship, 'slave.startingRelationship') };
+      if (s.startingRelationship[1] > 100) fail('slave.startingRelationship', 'must be from 0 to 100');
       if (s.priceObedienceShare > 1) fail('slave.priceObedienceShare', 'must be from 0 to 1');
       if (s.obedienceDriftShare > 1) fail('slave.obedienceDriftShare', 'must be from 0 to 1');
       if (s.workObedience > 100) fail('slave.workObedience', 'must be from 0 to 100');

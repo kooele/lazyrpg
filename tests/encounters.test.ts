@@ -1,26 +1,28 @@
-// Encounters on the regional map: rolls by the hour on roads and paths, the group from the nearest quest site, the
-// threat check (wants a fight or not), slipping away, fighting, passing by or the getaway roll (and the ambush when it
+// Encounters on the regional map: rolls by the hour on roads and paths, the group (a road's own common enemies, or
+// those of the quest site a path leads to), the threat check (wants a fight or not), slipping away, fighting, passing by or the getaway roll (and the ambush when it
 // fails), and saving a group met.
 import { afterEach, describe, expect, it } from 'vitest';
 import { GUILD } from '../src/data/guild';
-import { ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
-import { CITY_NODE, edgeBetween, edgeHours, regionNode } from '../src/data/region';
+import { ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS, ROAD_GROUPS } from '../src/data/enemies';
+import { CITY_NODE, REGION_EDGES, edgeBetween, edgeHours, pointAlong, regionNode } from '../src/data/region';
 import type { GameState } from '../src/data/types';
 import { Battle, ambushSpots, ambushTiles, deploymentTiles, makeEnemy, makeUnit } from '../src/game/battle';
 import { carriedLoot } from '../src/game/cargo';
 import { createCharacter, makeRng } from '../src/game/character';
 import { acceptQuest, canTakeQuest, newCampaign, resolveEncounter } from '../src/game/city';
-import { checkEncounters, encounterSite, getawayChance, passEncounter, rollGroup, tryGetaway, wantsFight } from '../src/game/encounters';
+import { slaveContract } from '../src/game/contracts';
+import { REGIONS, checkEncounters, encounterText, getawayChance, passEncounter, pathSite, regionThreat, roadThreat, rollGroup, rollRoadGroup, tryGetaway, wantsFight } from '../src/game/encounters';
+import { questSkulls, questUnits } from '../src/game/power';
 import { generateMap, key, passable, type Point } from '../src/game/grid';
 import { parseSave, serializeSave } from '../src/game/save';
-import { setOut, travelToward } from '../src/game/travel';
+import { setOut, travelToward, whereText } from '../src/game/travel';
 
 const E = GUILD.travel.encounters;
 const saved = { ...E };
 afterEach(() => Object.assign(E, saved));
 
 /** A campaign on the road between `a` and `b` (a quest accepted, the party set out), `along` hours from `a`. */
-function onRoad(a = CITY_NODE, b = 'millbrook', along = 1, seed = 1): GameState {
+function onRoad(a = CITY_NODE, b = 'millbrookTurn', along = 1, seed = 1): GameState {
   const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
   acceptQuest(s, s.guild.board.find((q) => canTakeQuest(s, q))!.id);
   setOut(s);
@@ -55,30 +57,77 @@ describe('encounters on the regional map', () => {
     expect(r.path).toBe(0);
   });
 
-  it("the group comes from the nearest quest site's groups, never the city's slums or sewers", () => {
-    const s = onRoad(CITY_NODE, 'millbrook', 0.1);
-    expect(encounterSite(s.travel!)).toBe('millbrook');
-    s.travel!.at = 'millbrook';
-    delete s.travel!.to;
-    expect(encounterSite(s.travel!)).toBe('millbrook');
-    s.travel!.at = CITY_NODE;
-    expect(['slums', 'sewers']).not.toContain(encounterSite(s.travel!));
-    E.roadChancePerHour = 1;
+  it('on a path, the group is one of those found at the quest site it leads to', () => {
+    E.pathChancePerHour = 1;
     E.evadeChance = 0;
-    const r = onRoad(CITY_NODE, 'millbrook', 1.9);
+    // Going there, coming back, and just back on the road at the turn-off.
+    const there = onRoad('fallowCrossTurn', 'fallowCross', 0.5);
+    const back = onRoad('fallowCross', 'fallowCrossTurn', 0.5);
+    const off = onRoad('fallowCrossTurn', 'bastion', 0);
+    expect([there, back, off].map((s) => pathSite(s.travel!))).toEqual(['fallowCross', 'fallowCross', 'fallowCross']);
     for (let i = 0; i < 30; i++) {
-      delete r.travel!.encounter;
-      const met = checkEncounters(r, makeRng(i), 1, 0)!;
-      expect(Object.keys(LOCATION_GROUPS[met.site])).toContain(met.group);
+      delete there.travel!.encounter;
+      const met = checkEncounters(there, makeRng(i), 0, 1)!;
+      expect(met).toMatchObject({ site: 'fallowCross', path: true });
+      expect(Object.keys(LOCATION_GROUPS.fallowCross)).toContain(met.group);
       expect(Object.keys(met.mix).every((t) => ENEMY_GROUPS[met.group].members.some((m) => m.type === t))).toBe(true);
     }
+    expect(encounterText(there, there.travel!.encounter!)).toMatch(/^On the path to Fallow Cross, the party runs into /);
+    expect(whereText(back.travel!)).toBe('on the path back from Fallow Cross');
+  });
+
+  it("on a road, it is one of the roads' own: common enemies, few of them", () => {
+    E.roadChancePerHour = 1;
+    E.evadeChance = 0;
+    const s = onRoad('marchFork', 'fallowCrossTurn', 0.1);
+    for (let i = 0; i < 60; i++) {
+      delete s.travel!.encounter;
+      const met = checkEncounters(s, makeRng(i), 1, 0)!;
+      expect(met.path).toBeUndefined();
+      expect(met.site).toBe('fallowCross'); // the nearest place, to say where it was
+      expect(Object.keys(ROAD_GROUPS)).toContain(met.group);
+    }
+    expect(encounterText(s, s.travel!.encounter!)).toMatch(/^On the South Road near the March fork, the party runs into /);
+    // Every road group is small, and none is posted as a quest.
+    for (const gid of Object.keys(ROAD_GROUPS)) {
+      expect(ENEMY_GROUPS[gid].members.reduce((n, m) => n + m.max, 0), gid).toBeLessThanOrEqual(7);
+      expect(Object.values(LOCATION_GROUPS).some((w) => w[gid]), gid).toBe(false);
+    }
+  });
+
+  it('a road is about a skull safer than the regions around it, all along it', () => {
+    expect([E.roadNeighbours, E.roadBelow, E.roadSpread]).toEqual([3, 1, 1]);
+    // The regions are the quest sites by land; a region's threat is the average of what its path rolls.
+    expect(REGIONS).toHaveLength(24);
+    for (const id of ['slums', 'sewers', 'holm', 'blackHolms']) expect(REGIONS.some((n) => n.id === id)).toBe(false);
+    const rng = makeRng(3);
+    const met = [...Array(4000)].map(() => questSkulls(rollGroup('greymoorKeep', rng)));
+    expect(met.reduce((a, b) => a + b, 0) / met.length).toBeCloseTo(regionThreat('greymoorKeep'), 0);
+    let foes = 0, rolls = 0;
+    for (const e of REGION_EDGES.filter((x) => x.road)) {
+      for (const f of [0.1, 0.5, 0.9]) {
+        const p = pointAlong(e, e.a, f);
+        const around = [...REGIONS].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, 3);
+        const country = around.reduce((t, n) => t + regionThreat(n.id), 0) / 3;
+        expect(roadThreat(p)).toBeCloseTo(country - 1, 9);
+        const groups = [...Array(200)].map(() => rollRoadGroup(p, rng));
+        const skulls = groups.map((g) => questSkulls(g));
+        const at = `${e.road} at ${Math.round(p.x)}, ${Math.round(p.y)}`;
+        expect(Math.abs(skulls.reduce((a, b) => a + b, 0) / skulls.length - (country - 1)), at).toBeLessThan(0.25);
+        // At its worst, no more than about as dangerous as the country around.
+        expect(Math.max(...skulls), at).toBeLessThan(country + 0.6);
+        foes += groups.reduce((t, g) => t + questUnits(g), 0);
+        rolls += groups.length;
+      }
+    }
+    expect(foes / rolls).toBeLessThan(5.5);
   });
 
   it('the strongest enemies stay in their lairs: never met on the road, even by the Dragon\'s Tooth', () => {
     expect(Object.keys(LOCATION_GROUPS.dragonsTooth).filter((g) => LAIR_GROUPS.has(g)).length).toBeGreaterThan(3);
     const rng = makeRng(4);
     const met = new Set(Object.keys(LOCATION_GROUPS).flatMap((site) => Array.from({ length: 60 }, () => rollGroup(site, rng).group)));
-    expect([...met].filter((g) => LAIR_GROUPS.has(g))).toEqual([]);
+    expect([...met, ...Object.keys(ROAD_GROUPS)].filter((g) => LAIR_GROUPS.has(g))).toEqual([]);
   });
 
   it('a group the party would likely beat doesn\'t want a fight, and slips away half the time; a strong one always comes on', () => {
@@ -109,11 +158,12 @@ describe('encounters on the regional map', () => {
     expect(met / 400).toBeGreaterThan(0.4);
     expect(met / 400).toBeLessThan(0.6);
     // A lone level-1 recruit deep in the hills meets groups that want a fight: they never slip away.
-    const weak = onRoad('gallowsGap', 'redstoneQuarry', edgeHours(edgeBetween('gallowsGap', 'redstoneQuarry')!) - 0.1);
+    const weak = onRoad('hillEnd', 'redstoneQuarry', edgeHours(edgeBetween('hillEnd', 'redstoneQuarry')!) - 0.1);
+    E.pathChancePerHour = 1;
     let hostile = 0;
     for (let i = 0; i < 200; i++) {
       delete weak.travel!.encounter;
-      const e = checkEncounters(weak, makeRng(i), 0, 1) ?? checkEncounters(weak, makeRng(i + 5000), 1, 0);
+      const e = checkEncounters(weak, makeRng(i), 0, 1);
       if (e?.hostile) hostile++;
     }
     expect(hostile).toBeGreaterThan(150);
@@ -229,8 +279,13 @@ describe('encounters on the regional map', () => {
     const hour = s.hour ?? 6;
     const xp = s.party[0].xp;
     const wolves = [1, 2, 3].map((i) => makeEnemy('grey_wolf', 2, makeRng(i)));
+    // A slave on the journey fights too: 1 Obedience. One left in the city doesn't.
+    const [slave, home] = s.guild.pool.slice(0, 2).map((a) => ({ ...a.character, contract: slaveContract('market', 100, 60) }));
+    s.party.push(slave, home);
+    s.travel!.members.push(slave.id);
     const lines = resolveEncounter(s, 'victory', makeRng(1), [{ id: s.mainId, lowestHp: 0.8, fell: false }], [], { killed: wolves, total: 3 }, 6);
     expect(lines.join(' ')).toMatch(/Wolf Pelt/);
+    expect([slave.contract.obedience, home.contract.obedience]).toEqual([59, 60]);
     // Carried home as cargo: it reaches the stash once the party is back in the city.
     expect(carriedLoot(s).map((i) => i.kind).sort()).toEqual(Array(6).fill('material'));
     expect(s.inventory).toHaveLength(0);

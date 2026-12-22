@@ -485,19 +485,21 @@ export function sortBar<K extends string>(
   return cx - 4;
 }
 
-/** Modal yes/no dialog drawn on top of the scene, taller for a long message. */
+/** Modal yes/no dialog drawn on top of the scene. The box grows with a long message. */
 export function confirmDialog(scene: Phaser.Scene, message: string, onYes: () => void, yesLabel = 'Yes', onNo?: () => void, noLabel = 'Cancel'): void {
   const layer = scene.add.container(0, 0).setDepth(1000);
   const shadow = scene.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha).setOrigin(0).setInteractive();
-  const msg = text(scene, WIDTH / 2, HEIGHT / 2 - 40, message, { align: 'center', wordWrap: { width: 400 } }).setOrigin(0.5);
-  // The message gets 84 px (from 82 above the middle to 2 below it); a longer one pushes the box's top up and its bottom down.
-  const more = Math.max(0, msg.height - 84) / 2;
-  const box = panel(scene, WIDTH / 2 - 220, HEIGHT / 2 - 90 - more, 440, 180 + more * 2);
-  const yes = button(scene, WIDTH / 2 - 170, HEIGHT / 2 + 20 + more, 150, 44, yesLabel, () => {
+  const msg = text(scene, WIDTH / 2, 0, message, { align: 'center', wordWrap: { width: 400 } }).setOrigin(0.5);
+  // Room for 80 px of message above the buttons; more makes the box taller.
+  const extra = Math.max(0, msg.height - 80);
+  const top = HEIGHT / 2 - 90 - extra / 2;
+  const box = panel(scene, WIDTH / 2 - 220, top, 440, 180 + extra);
+  msg.setY(top + 50 + extra / 2);
+  const yes = button(scene, WIDTH / 2 - 170, top + 110 + extra, 150, 44, yesLabel, () => {
     layer.destroy();
     onYes();
   });
-  const no = button(scene, WIDTH / 2 + 20, HEIGHT / 2 + 20 + more, 150, 44, noLabel, () => {
+  const no = button(scene, WIDTH / 2 + 20, top + 110 + extra, 150, 44, noLabel, () => {
     layer.destroy();
     onNo?.();
   });

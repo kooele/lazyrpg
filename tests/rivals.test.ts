@@ -4,7 +4,7 @@ import { GUILD } from '../src/data/guild';
 import type { GameState } from '../src/data/types';
 import { createCharacter, freePoints, makeRng } from '../src/game/character';
 import { buySlave, newCampaign, sellSlave } from '../src/game/city';
-import { contractExpectations, talentPriceFactor } from '../src/game/contracts';
+import { contractExpectations, slaveRelationship, talentPriceFactor } from '../src/game/contracts';
 import { rivalFighters, simulateGuildDay } from '../src/game/guild';
 import { gear } from '../src/game/gear';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -82,7 +82,7 @@ describe('relationships live on the adventurer', () => {
     const id = offer.character.id;
     expect(buySlave(s, id)).toBeNull();
     const c = s.party.find((m) => m.id === id)!;
-    expect(c.relationship).toBe(GUILD.slave.startingRelationship);
+    expect(c.relationship).toBe(slaveRelationship({}, offer.greed));
     c.relationship = 64;
     sellSlave(s, id);
     const back = s.market.slaves.find((o) => o.character.id === id)!;
