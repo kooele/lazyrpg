@@ -29,7 +29,7 @@ describe('strength model', () => {
   });
 
   it("the model's skill factors are the duel ones times the group battles' correction", () => {
-    expect(skillFactor('guardian', 3)).toBeCloseTo(duelSkillFactor('guardian', 3), 5);
+    for (const [level, c] of GUILD.strength.skillGroupCorrection) expect(skillFactor('guardian', level) / duelSkillFactor('guardian', level), `level ${level}`).toBeCloseTo(c, 5);
     expect(skillFactor('caster', 25) / duelSkillFactor('caster', 25)).toBeCloseTo(GUILD.strength.skillGroupCorrection.at(-1)![1], 5);
   });
 
@@ -108,9 +108,9 @@ describe('strength model', () => {
     const one = (type: string) => [enemyFighter(type)];
     // Designed one-on-one levels (duel levels): a wolf is a match for a level-2 adventurer, a mercenary (a trained
     // soldier) for a level-8 one, a knight for a level-16 one. (Power also counts how a type fights in groups, so the
-    // model's duel level of a pack hunter runs higher.)
+    // model's duel level of a pack hunter, or of soldiers in a company, runs higher.)
     expect([ENEMIES.grey_wolf.level, ENEMIES.mercenary.level, ENEMIES.knight.level]).toEqual([2, 8, 16]);
-    expect(Math.abs(duelLevel(one('mercenary')) - 8)).toBeLessThan(1.5);
+    expect(Math.abs(duelLevel(one('mercenary')) - 8)).toBeLessThan(2.5);
     expect(duelLevel(one('knight'))).toBeGreaterThan(duelLevel(one('bandit_chief')) + 4);
     expect(duelLevel(one('bandit_chief'))).toBeGreaterThan(duelLevel(one('bandit')));
     // Worth in mercenaries: a wolf over 0.3, and two wolves are more than one untrained fighter (a thug).

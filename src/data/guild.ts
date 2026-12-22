@@ -790,7 +790,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           if (!Array.isArray(t.skulls) || t.skulls.length < 2) fail('strength.skulls', 'must be a list of at least 2 [threat, skulls] points');
           const pts = (t.skulls as unknown[]).map((p, i): [number, number] => {
             if (!Array.isArray(p) || p.length !== 2) fail(`strength.skulls[${i}]`, 'must be [threat, skulls]');
-            return [num(p[0], `strength.skulls[${i}][0]`, -1000, 1000), num(p[1], `strength.skulls[${i}][1]`, 0.5, 10)];
+            return [num(p[0], `strength.skulls[${i}][0]`, -1000, 1000), num(p[1], `strength.skulls[${i}][1]`, -20, 30)];
           });
           for (let i = 1; i < pts.length; i++) if (!(pts[i][0] > pts[i - 1][0] && pts[i][1] > pts[i - 1][1])) fail(`strength.skulls[${i}]`, 'must rise in both threat and skulls');
           return pts;

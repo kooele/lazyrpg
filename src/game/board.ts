@@ -189,14 +189,14 @@ interface Option { place: string; group: string; mix: Record<string, number>; el
 /** A group's mix as a quest type fields it, with its skulls. */
 interface Fielded { mix: Record<string, number>; skulls: number; elite: boolean }
 
-/** Every mix of a group as a quest type fields it, by skulls (lowest first), cached: quest picking only looks them up. */
+/** Every mix of a group as a quest type fields it (none: as it is, for a plain fight), by skulls (lowest first), cached: quest picking only looks them up. */
 const fieldedCache = new Map<string, Fielded[]>();
-function fieldedMixes(gid: string, type: QuestType): Fielded[] {
-  const key = `${gid}|${type}`;
+function fieldedMixes(gid: string, type?: QuestType): Fielded[] {
+  const key = `${gid}|${type ?? ''}`;
   let out = fieldedCache.get(key);
   if (!out) {
     out = groupMixes(gid).map((counts) => {
-      const mix = fieldedMix(mixOf(gid, counts), type);
+      const mix = type ? fieldedMix(mixOf(gid, counts), type) : mixOf(gid, counts);
       return { mix, skulls: questSkulls({ mix, type }), elite: isEliteMix(mix) };
     }).sort((a, b) => a.skulls - b.skulls);
     fieldedCache.set(key, out);
@@ -204,8 +204,8 @@ function fieldedMixes(gid: string, type: QuestType): Fielded[] {
   return out;
 }
 
-/** The fielded mixes of a group with skulls from `lo` to `hi`. */
-export function mixesWithin(gid: string, type: QuestType, lo: number, hi: number): Fielded[] {
+/** The mixes of a group, as a quest type fields them (undefined: a plain fight, as on the road), with skulls from `lo` to `hi`. */
+export function mixesWithin(gid: string, type: QuestType | undefined, lo: number, hi: number): Fielded[] {
   const list = fieldedMixes(gid, type);
   let a = 0, b = list.length;
   while (a < b) {

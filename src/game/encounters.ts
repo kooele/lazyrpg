@@ -99,7 +99,7 @@ export function rollGroup(site: string, rng: Rng): { group: string; mix: Record<
 export function rollRoadGroup(p: Place, rng: Rng): { group: string; mix: Record<string, number> } {
   const skulls = roadThreat(p) + (rng() * 2 - 1) * E().roadSpread;
   for (let tol = 0.25; ; tol *= 2) {
-    const fits = Object.entries(ROAD_GROUPS).map(([gid, w]) => ({ gid, w, mixes: mixesWithin(gid, 'subjugation', skulls - tol, skulls + tol) })).filter((o) => o.mixes.length);
+    const fits = Object.entries(ROAD_GROUPS).map(([gid, w]) => ({ gid, w, mixes: mixesWithin(gid, undefined, skulls - tol, skulls + tol) })).filter((o) => o.mixes.length);
     if (!fits.length) continue;
     const { gid, mixes } = pickWeighted(fits, rng);
     return { group: gid, mix: { ...mixes[Math.floor(rng() * mixes.length)].mix } };

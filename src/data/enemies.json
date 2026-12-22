@@ -195,9 +195,9 @@
       "stats": {"health": 1010, "pAtk": 210, "defense": 70, "resist": 40, "movement": 18, "vision": 6},
       "skills": ["venom_bite", "web_spray", "spawn_brood"],
       "drops": [
-        {"name": "Broodmother Silk", "kind": "material", "kg": 1.5, "value": 62},
-        {"name": "Broodmother Venom", "kind": "material", "kg": 0.3, "value": 26},
-        {"name": "Spider Egg Sac", "kind": "material", "kg": 5, "value": 24}
+        {"name": "Broodmother Silk", "kind": "material", "kg": 1.5, "value": 36},
+        {"name": "Broodmother Venom", "kind": "material", "kg": 0.3, "value": 18},
+        {"name": "Spider Egg Sac", "kind": "material", "kg": 5, "value": 16}
       ],
       "abilities": [
         {"name": "Venom Bite", "does": "a bite that Poisons (2 stacks)", "skill": "venom_bite"},
@@ -415,10 +415,10 @@
       "stats": {"health": 6360, "pAtk": 450, "defense": 110, "resist": 60, "movement": 14, "vision": 7, "pPenPct": 25},
       "skills": ["many_heads", "venom_spray", "regrow"],
       "drops": [
-        {"name": "Hydra Hide", "kind": "material", "kg": 15, "value": 80},
-        {"name": "Hydra Fangs", "kind": "material", "kg": 1.5, "value": 40},
-        {"name": "Hydra Blood", "kind": "material", "count": 2, "kg": 3, "value": 60},
-        {"name": "Hydra Venom", "kind": "material", "kg": 0.6, "value": 50},
+        {"name": "Hydra Hide", "kind": "material", "kg": 15, "value": 60},
+        {"name": "Hydra Fangs", "kind": "material", "kg": 1.5, "value": 30},
+        {"name": "Hydra Blood", "kind": "material", "count": 2, "kg": 3, "value": 45},
+        {"name": "Hydra Venom", "kind": "material", "kg": 0.6, "value": 40},
         {"name": "Lesser Mana Core", "kind": "crystal", "kg": 0.2, "value": 50}
       ],
       "abilities": [
