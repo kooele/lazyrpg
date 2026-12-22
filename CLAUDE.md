@@ -46,8 +46,8 @@ A major version update is one that changes the second number of the version (or 
 - **Bring ids in line with the names in the game:** every major update renames each id that no longer matches what the
   game shows: first the pending ones below, then any others found by comparing every id with its name (enemies, groups,
   skills, statuses, gear, traits, places). Shorter forms (`slums`, `sword_shield`), numbered variants
-  (`fire_breath_3`) and ids that tell apart things with the same name (two enemy skills called Life Drain: `soul_drain` is
-  the Necromancer's, `life_drain` the Wight's) are fine. Empty the list below once they're done.
+  (`fire_breath_3`) and ids that tell apart things with the same name (two enemy skills called Vanish: `kill_vanish` is the
+  Assassin's, `vanish` the Imp's) are fine. Empty the list below once they're done.
 - **Pending renames for the next one:** ids kept when their things were renamed within a version line, to keep saves
   loading, are listed here and renamed in the next major update (with every reference: data, code, tests, tools).
   - Region place ids (`src/data/region.ts`): `bastion` → `crossroad` (Crossroad), `kestrelFord` → `willowFord`
