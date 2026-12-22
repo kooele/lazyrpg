@@ -1,7 +1,7 @@
 // Headless quest battles by type (Phase 5 of docs/plans/v0.3-quest-types.md): each quest type's own map, setup and
 // enemy postures, as BattleScene builds them, with the party played by the battle AI plus an objective autopilot:
 //   - Everywhere, the party fights together: focus fire, healers last, no way out for whoever could run (tactics.ts).
-//   - Subjugation and Assault: escapes count against the quest, so anyone who can hit an enemy that's running hits it, and
+//   - Subjugation and Assault: an escape earns less than a kill (half, or nothing), so anyone who can hit an enemy that's running hits it, and
 //     a member not engaged goes to cut the nearest runner off from its way out (chaseRunners).
 //   - Explore: while no foe it knows of is within ENGAGE tiles, each member walks toward the nearest unexplored tile;
 //     otherwise it fights. Collect Resources: the same, but together: all go for one item after another, and a foe near
@@ -207,7 +207,7 @@ function partyTurn(b: Battle, u: Unit, type: QuestType): void {
     act(b, u);
     return;
   }
-  // Whoever gets away counts against these.
+  // Whoever gets away is worth less than a kill in these.
   if ((type === 'subjugation' || type === 'assault') && !goesForRunner(b, u) && chaseRunners(b, u)) return;
   runAiTurn(b, u);
 }

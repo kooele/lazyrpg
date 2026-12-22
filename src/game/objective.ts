@@ -94,7 +94,8 @@ const SUBJUGATION: Objective = {
     return GUILD.questTypes.subjugation.mapSize;
   },
   goal() {
-    return `Kill or capture them: ${pct(this.fullAt)} of them earns the full reward, and any that escape count against it. They patrol the area in groups.`;
+    const half = GUILD.questTypes.subjugation.escapedShare;
+    return `Kill or capture them: ${pct(this.fullAt)} of them earns the full reward, and one that escapes counts as ${half === 0.5 ? 'half' : pct(half)}. They patrol the area in groups.`;
   },
   // The party comes in from its side of the map; the enemies patrol the far two-thirds of it in a few loose groups,
   // unaware of the party until alerted. The party can leave by any edge (Exit), as the enemy can flee by one.
@@ -110,14 +111,15 @@ const SUBJUGATION: Objective = {
     };
   },
   completion(b) {
+    // Driving one off is worth something; one still on the map when the party leaves or falls isn't.
     const t = enemyTally(b);
-    return t.total > 0 ? t.defeated / t.total : 1;
+    return t.total > 0 ? (t.defeated + t.escaped * GUILD.questTypes.subjugation.escapedShare) / t.total : 1;
   },
   // Once no enemy is left, there's nothing more to do.
   done: () => true,
   status(b) {
     const t = enemyTally(b);
-    return `Defeated ${t.defeated}/${t.total} · ${pct(this.fullAt)} needed`;
+    return `Defeated ${t.defeated}/${t.total}${t.escaped ? `, ${t.escaped} Escaped` : ''} · ${pct(this.fullAt)} needed`;
   },
 };
 

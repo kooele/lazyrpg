@@ -219,7 +219,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Completion',
     `When a quest's battle ends, however it ends, the quest is scored by how much of its objective was done, and earns that share of the full reward (gold, renown and XP). Each type has a mark that earns the full reward:\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${pct(o.fullAt)}`).join('\n') + '\n\n'
-    + `If the whole party falls, enemies still on the map count as escaped.`);
+    + `If the whole party falls, enemies still on the map count as not defeated.`);
   add('Quests', 'Reporting Back',
     `A quest is completed once the party is back in the city. The members gain their XP right after the battle, but the gold, the renown (won or lost), any promotion and your sponsor's pay come with the report at the city gate.\n\n`
     + `Until then it's still your quest, so you can't accept another. If nobody makes it back, the quest fails and pays nothing.`);

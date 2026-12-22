@@ -34,9 +34,9 @@
     }
   },
   "questTypes": {
-    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, and relationship past its flat part: contract.relationshipFailedQuest) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (70% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below; Explore: fullAt.explore, the share of the map seen; Assault: fullAt.assault, the share of the enemies killed or captured; Defense: fullAt.defense, the share of the village left unplundered): the quest cards, battle tracker, report and Guide all read it from here.",
+    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, one that escaped counting as subjugation.escapedShare of one) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, and relationship past its flat part: contract.relationshipFailedQuest) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (80% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below; Explore: fullAt.explore, the share of the map seen; Assault: fullAt.assault, the share of the enemies killed or captured; Defense: fullAt.defense, the share of the village left unplundered): the quest cards, battle tracker, report and Guide all read it from here.",
     "failBelow": 0.5,
-    "fullAt": { "subjugation": 0.7, "collect": 0.8, "explore": 0.8, "assault": 1, "defense": 1, "bounty": 1, "treasure": 0.8 },
+    "fullAt": { "subjugation": 0.8, "collect": 0.8, "explore": 0.8, "assault": 1, "defense": 1, "bounty": 1, "treasure": 0.8 },
     "_weights": "How often each quest type is posted at each rank (relative; types not listed: 0). Promotion quests are always Subjugation. Bounty Hunts and Treasure Hunts are never posted: the Hunter's Guild offers them (see huntersGuild).",
     "weights": {
       "D": { "subjugation": 40, "collect": 30, "explore": 30, "assault": 0, "defense": 0 },
@@ -49,9 +49,9 @@
     "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1, "defense": 1.4, "bounty": 0.85, "treasure": 0.85 },
     "_threatScale": "How dangerous each type's enemies are next to the same group fought edge to edge (the strength model's own yardstick): their power (and so the quest's skulls, gold and renown, and rival parties' chances) is multiplied by it, and makeQuest picks a smaller or bigger group to fit the rolled skulls. Fitted by tools/balance (plan groups with --qtype, then typefit.sim.ts). Assault runs well below 1: the hideout's defenders hold their posts and are taken a post at a time (except by those strong enough to hold one alone: enemies.json threat). Defense runs above: if the party falls the village is lost, and every raider plunders.",
     "_threatScaleSpecial": "Bounty Hunt and Treasure Hunt are hand-set, not fitted: a Bounty Hunt is a Subjugation with one much tougher foe (its target, see bounty.targetBoost): about 1.2 times Subjugation's; a Treasure Hunt roams a bigger map like Explore: about the same as Explore's.",
-    "threatScale": { "subjugation": 0.71, "collect": 0.78, "explore": 1.05, "assault": 0.58, "defense": 1.2, "bounty": 0.86, "treasure": 1.01 },
+    "threatScale": { "subjugation": 0.74, "collect": 0.78, "explore": 1.05, "assault": 0.58, "defense": 1.2, "bounty": 0.86, "treasure": 1.01 },
     "_aloneScale": "On top of threatScale when the quest sends a single enemy: nobody shares its part. Types left out: 1. Each enemy type can have a threat of its own in a quest type too (enemies.json threat). Fitted by tools/balance (typefit.sim.ts).",
-    "aloneScale": { "subjugation": 1.14, "collect": 1.09, "explore": 1.1, "assault": 1.4, "defense": 0.81 },
+    "aloneScale": { "subjugation": 1.11, "collect": 1.09, "explore": 1.1, "assault": 1.4, "defense": 0.81 },
     "_dangerScale": "On top of threatScale, by how dangerous the group is: [skulls it would have in a plain fight, multiplier] points, straight lines between, held at the ends. Types left out: 1. Collect Resources: only the items pay, so a lost fight costs far more than in a Subjugation (where the enemies defeated count), and strong groups are the ones a party often loses to. Fitted by tools/balance (typefit.sim.ts).",
     "dangerScale": { "collect": [[5, 1], [7.5, 1.26], [10, 1.4]] },
     "_rewardScale": "Each type's gold and renown on top of what its (scaled) strength pays: for what its strength doesn't show (a long walk to map an area, loot left behind).",
@@ -69,8 +69,8 @@
       "width": 10
     },
     "subjugation": {
-      "_comment": "Subjugation: the map is mapSize x mapSize tiles, and the enemies patrol it in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together, unaware of the party until alerted.",
-      "mapSize": 20,
+      "_comment": "Subjugation: the map is mapSize x mapSize tiles, and the enemies patrol it in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together, unaware of the party until alerted. An enemy that gets off the map (driven off, not defeated) counts as escapedShare of a defeated one; one still on the map when the party leaves or falls, as none.",
+      "mapSize": 20, "escapedShare": 0.5,
       "groups": { "min": 2, "max": 3 }
     },
     "bounty": {

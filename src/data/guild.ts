@@ -188,7 +188,8 @@ export interface GuildConfig {
     /** Assault: the hideout's size, deep from the entrance and across. */
     assault: { length: number; width: number };
     /** Subjugation: the map's size and how many patrols the enemies are split into. */
-    subjugation: { mapSize: number; groups: { min: number; max: number } };
+    /** escapedShare: how much of a defeated enemy one that escaped counts as. */
+    subjugation: { mapSize: number; groups: { min: number; max: number }; escapedShare: number };
     /** Explore: the map's size and how many groups the enemies wander in. */
     explore: { mapSize: number; groups: { min: number; max: number } };
     /** Bounty Hunt: patrols like a Subjugation's; the target's boost, and what's paid if it gets away. */
@@ -734,7 +735,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
             width: Math.round(num(a.width, 'questTypes.assault.width', 6, 30)),
           };
         })(),
-        subjugation: patrols('subjugation'),
+        subjugation: { ...patrols('subjugation'), escapedShare: num(obj(t.subjugation, 'questTypes.subjugation').escapedShare ?? 0, 'questTypes.subjugation.escapedShare', 0, 1) },
         explore: patrols('explore'),
         bounty: (() => {
           const b = obj(t.bounty, 'questTypes.bounty');

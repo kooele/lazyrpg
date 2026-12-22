@@ -18,7 +18,7 @@ import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
 import { demoMix, newDemo, resolveDemoBattle } from '../src/game/demo';
-import { OBJECTIVES, fightsAtRange, hideoutPosts, raidSides } from '../src/game/objective';
+import { OBJECTIVES, fightsAtRange, hideoutPosts, payoutShare, raidSides } from '../src/game/objective';
 import { GUILD } from '../src/data/guild';
 import { makeQuest, questDifficulty, usualQuest } from '../src/game/board';
 
@@ -3322,6 +3322,26 @@ describe('quest battles: leaving the map and idle camps', () => {
         expect(fromParty(p)).toBeGreaterThanOrEqual(Math.floor(n / 3) - 1);
       }
     }
+  });
+
+  it('a Subjugation: an enemy that escaped counts as half of a defeated one, one still on the map as none', () => {
+    const S = OBJECTIVES.subjugation;
+    const foes = [1, 2, 3, 4].map((i) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(i)), 'enemy', { x: 17, y: 4 + i }));
+    const battle = new Battle(openMap(18, 18), [makeUnit(hero('sword_shield'), 'player', { x: 1, y: 8 }), ...foes], makeRng(1));
+    expect(S.completion(battle)).toBe(0);
+    foes[0].alive = false;
+    expect(S.completion(battle)).toBeCloseTo(0.25);
+    battle.escape(foes[1]);
+    expect(foes[1].escaped).toBe(true);
+    expect(S.completion(battle)).toBeCloseTo((1 + GUILD.questTypes.subjugation.escapedShare) / 4);
+    expect(S.status(battle)).toContain('Defeated 1/4, 1 Escaped');
+    // A lone enemy that gets away: driven off, which is enough to complete the quest but not for its full reward.
+    const lone = makeUnit(makeEnemy('grey_wolf', 1, makeRng(9)), 'enemy', { x: 17, y: 8 });
+    const chase = new Battle(openMap(18, 18), [makeUnit(hero('sword_shield'), 'player', { x: 1, y: 8 }), lone], makeRng(1));
+    chase.escape(lone);
+    const share = payoutShare('subjugation', S.completion(chase));
+    expect(share).toBeGreaterThanOrEqual(GUILD.questTypes.failBelow);
+    expect(share).toBeLessThan(1);
   });
 });
 

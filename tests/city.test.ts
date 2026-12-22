@@ -323,7 +323,7 @@ describe('ranks and the leaderboard', () => {
     const gold = s.gold;
     const renown = s.renown;
     const foe = () => makeEnemy('grey_wolf', q.stage, makeRng(1));
-    // The party fell, but had killed 3 of 4 (the last one counts as escaped): 75% of 80%, a pass at 94%.
+    // The party fell, but had killed 3 of 4 (the last one still stood): 75% of 80%, a pass at 94%.
     resolveQuest(s, 'defeat', makeRng(1), [], [], { killed: [foe(), foe(), foe()], total: 4 }, 0);
     const share = payoutShare('subjugation', 0.75);
     expect(s.questReport).toMatchObject({ success: true, share, gold: Math.round(q.reward * share) });
