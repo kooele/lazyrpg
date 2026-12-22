@@ -3,6 +3,18 @@
 Headless AI-vs-AI battles for tuning enemies against the strength model (`src/game/power.ts`). Nothing here ships
 with the game. Reports go to `tools/balance/out/` (gitignored).
 
+## The rules of a balance pass
+
+- **What it tunes:** enemies (their `power`, Health and attacks) and how dangerous quests are rated. Never adventurers'
+  skills, gear or talents, an enemy's `worth`, or the targets below.
+- **The expected party** has the members a party of its rank is expected to have (`simulation.rankPartySize` in
+  `guild.json`): 3 at D rank's levels (1–5), 4 at C (6–10), 5 at B and above (11 on).
+- **Target scores** on a level's typical quest (`strength.typicalScores` in `guild.json`): 80% at level 1, 70% at 5,
+  60% at 10, 50% at 15, 40% from 20 up, straight lines between.
+- **Fight length:** 8 rounds at level 1 rising to 15 at level 20 (and on). An enemy type is corrected only when its
+  fights run more than 25% under or 33% over that, and only back to that limit (`groupfit`).
+- **The game's own rules:** the simulations play by exactly the rules the game does, with nothing switched off.
+
 ## The model
 
 - A fighter's **value** is `sqrt(Health × damage per turn)`, the damage being its best attack stat cut by the other
@@ -16,11 +28,11 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   party's Health lost (each member's share of HP at its lowest, all of it for falling); 0 to 1 (`sim.ts`).
 - The **expected party** (`src/game/reference.ts`, `POWER` in `power.ts`; each build picks its skills and their ranks
   in its own order, as a player would, then puts the points left into Body): Guardian, Caster, Archer, then Cleric
-  (from level 7) and Bruiser (from level 12), talent spreads averaging B, average gear for the level (as hall
+  (from level 6) and Bruiser (from level 11), talent spreads averaging B, average gear for the level (as hall
   adventurers': 10% / 4% / 1.6% a level for at least Common / at least Fine / Masterwork). Skulls are measured
-  against `rulerParty`, which phases the 4th and 5th members in over levels 6–8 and 11–13.
+  against `rulerParty`, which phases the 4th and 5th members in over levels 5–7 and 10–12.
 - A group's **skulls** come from the level it is a typical quest for (where the ruler party's expected score is
-  `strength.typicalScores`: 99% at level 1, 70% at 5, 60% at 10, 50% at 20), read off `strength.typicalSkulls`
+  `strength.typicalScores`), read off `strength.typicalSkulls`
   (the typical quest's skulls by level, kept from before the enemy rework so a skull means the same).
 - **Enemies** have fixed stats (`src/data/enemies.json`); humans are the adventurer they're written as. **Enemy gear**
   is for show and loot.
@@ -39,8 +51,10 @@ recruits instead of the reference builds. Plans: `--plan types` (each enemy type
 duel level, in groups sized for power ratios around that level's typical score), `--plan levels` (the expected party
 of each level against quests at its typical skulls), `--plan ranks` (against quests posted for its rank), `--plan
 skulls --skulls <s>` (quests at given skulls), `--plan board` (`--levelOffset` moves the party), `--plan
-questtypes` and `--plan foeskulls --skulls <s> --level <L>` (every group that can be posted at those skulls, side
-by side). Each report records the model's prediction per cell (`meta.ts`).
+questtypes`, `--plan foeskulls --skulls <s> --level <L>` (every group that can be posted at those skulls, side by
+side), `--plan groups` (every group there is, a few of its mixes each at their typical levels: rare groups as often as
+common ones; `--qtype` as a quest type) and `--plan lairs` (Assaults on the great beasts at their quests' typical levels). Each report records the
+model's prediction per cell (`meta.ts`).
 
 - `python3 tools/balance/checkranks.py <report>`: score against the target, per level or per skulls.
 - `python3 tools/balance/lengths.py <report>`: battle length per enemy type.
@@ -53,8 +67,10 @@ by side). Each report records the model's prediction per cell (`meta.ts`).
   each type keeps its designed strength (humans: duel level = level; monsters: their `worth`). Run both twice.
 - `groupfit` (`REPORTS=lv1,bd1 PART=fit`, then `PART=apply`) corrects each type's `power` from group battles (its share
   of each quest's power against the scores the battles got; area attacks and swarms play differently in groups than
-  one on one), and shortens types whose fights run long by moving value from Health to attacks (worth and skulls
-  stay the same). Then refit the curve: `node tools/balance/fit.mjs <reports> --score`, into `strength.winCurve`.
+  one on one), and moves value from Health to attacks for types whose fights run too long, the other way for those
+  too short (worth and skulls stay the same). Then refit the curve: `node tools/balance/fit.mjs <reports> --score`, into `strength.winCurve`.
+- `lairfit` (`REPORTS=lairs`) fits each great beast's threat in an Assault (`lair.threatScale` in `enemies.json`) to the
+  battles of `--plan lairs`; copy the values in and run both again until they settle.
 - `bestiary-battles` with `PART=factors` measures the adventurers' skill factors (into `bestiary-battles.json`; copy
   them into `strength.skillFactors`; `BUILDS=guardian,caster NAME=x` measures only those builds, into
   `out/factors-x.json`, so the builds can run in parallel), and `PART=checks` plays out the enemy rework plan's roleplay fights (from the
@@ -67,11 +83,11 @@ The old loop that rescaled each enemy type's stats until the expected party scor
 onto the skull scale. Every type's `power` is measured with its real abilities (`factors.sim.ts`), human types with
 their own enemy skills, then corrected from group battles (`groupfit`; see Last calibration).
 
-The simulations switch off two rules added after the last full pass was tuned (`BATTLE_RULES` in `battle.ts`): weapon
-on-hit mana scaling with the swing, and Steeled (+100 Resist after a 3rd stack's effect). `BALANCE_NEW_RULES=1` keeps
-them.
-
 ## Last calibration
+
+*Measured before the current rules: with the 4th and 5th members from levels 7 and 12, target scores of 99% at level 1 to
+50% at 20, and without two of the game's rules (weapon on-hit mana scaling with the swing, and Steeled). No full pass has
+been run under the current rules yet.*
 
 The reference builds rank their skills as a player would (a skill listed again in a build is its next rank; Body
 gets the points left), so they hold 3-8 skill ranks by level 25 and 4-8 fewer Body points. Their one-on-one skill

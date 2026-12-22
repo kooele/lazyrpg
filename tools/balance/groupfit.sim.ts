@@ -5,13 +5,14 @@
 //     log power ratio, less twice each type's share of the quest's power times its log correction; the corrections are
 //     fitted (logistic, ridge-regularised toward none) to every battle's score. One-on-one factors miss what area
 //     attacks do to a party (and what a party's area attacks do to a crowd). Tempo: each type's share-weighted battle
-//     length against the target length for the party's level (8 rounds at level 1 to 13 at 20). Writes
+//     length against the target length for the party's level (8 rounds at level 1 to 15 at 20). Writes
 //     out/groupfit.json.
-//   PART=apply (MIN_BATTLES=60, MAX_STEP=0.35, TEMPO_FROM=1.25, DAMP=1, MIN_TEMPO_BATTLES=MIN_BATTLES)
+//   PART=apply (MIN_BATTLES=60, MAX_STEP=0.35, TEMPO_SHORT=0.75, TEMPO_LONG=1.33, DAMP=1, MIN_TEMPO_BATTLES=MIN_BATTLES)
 //     Folds out/groupfit.json into enemies.json: power times its correction (types seen in enough battles, at most
-//     e^MAX_STEP either way), and for types whose fights run long (tempo above TEMPO_FROM), Health divided and attacks
-//     multiplied by the same t (at most 1.5), which keeps their value (and so their worth and skulls) and shortens
-//     their fights.
+//     e^MAX_STEP either way), and for types whose fights run too long or too short (tempo above TEMPO_LONG or below
+//     TEMPO_SHORT: the lengths in between are left alone), Health divided and attacks multiplied by the same t (at most
+//     1.5 either way), which keeps their value (and so their worth and skulls) and brings their fights back to the
+//     nearest length allowed. Casters keep the stats of the adventurer they're written as.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { ENEMIES } from '../../src/data/enemies';
@@ -23,8 +24,8 @@ interface Cell { quest: { mix: Record<string, number>; type?: string }; party: {
 interface Run { score: number; rounds: number }
 
 const OUT = 'tools/balance/out/groupfit.json';
-/** The battle length aimed at for a party level: 8 rounds at level 1, 13 at 20 (and on). */
-const targetRounds = (L: number) => 8 + (5 * (Math.min(20, L) - 1)) / 19;
+/** The battle length aimed at for a party level: 8 rounds at level 1, 15 at 20 (and on). */
+const targetRounds = (L: number) => 8 + (7 * (Math.min(20, L) - 1)) / 19;
 
 test.skipIf(process.env.PART !== 'fit')('fit', () => {
   const names = (process.env.REPORTS ?? 'lv1,lv2,bd1').split(',');
@@ -96,7 +97,8 @@ test.skipIf(process.env.PART !== 'apply')('apply', () => {
   const fit = JSON.parse(readFileSync(OUT, 'utf8')) as Record<string, { power: number; battles: number; tempo: number }>;
   const minBattles = Number(process.env.MIN_BATTLES ?? 60);
   const maxStep = Number(process.env.MAX_STEP ?? 0.35);
-  const tempoFrom = Number(process.env.TEMPO_FROM ?? 1.25);
+  const tempoShort = Number(process.env.TEMPO_SHORT ?? 0.75);
+  const tempoLong = Number(process.env.TEMPO_LONG ?? 1.33);
   // DAMP < 1 takes part of each correction (half-steps settle a second round that would otherwise swing back).
   const damp = Number(process.env.DAMP ?? 1);
   const minTempo = Number(process.env.MIN_TEMPO_BATTLES ?? minBattles);
@@ -108,9 +110,11 @@ test.skipIf(process.env.PART !== 'apply')('apply', () => {
     if (!def) continue;
     const m = f.battles >= minBattles ? Math.exp(Math.max(-maxStep, Math.min(maxStep, damp * Math.log(f.power)))) : 1;
     const power = Math.round(def.power * m * 100) / 100;
-    const t = f.tempo > tempoFrom && f.battles >= minTempo ? Math.min(1.5, f.tempo / tempoFrom) : 1;
+    // Casters keep the stats of the adventurer they're written as (factors.sim.ts).
+    const caster = !!def.adventurer && ['caster', 'cleric'].includes(def.adventurer.build);
+    const t = f.battles < minTempo || caster ? 1 : f.tempo > tempoLong ? Math.min(1.5, f.tempo / tempoLong) : f.tempo < tempoShort ? Math.max(1 / 1.5, f.tempo / tempoShort) : 1;
     const st: Stats = { ...def.stats };
-    if (t > 1) {
+    if (t !== 1) {
       st.health = Math.round(st.health / t / 10) * 10;
       st.pAtk = Math.round((st.pAtk * t) / 5) * 5;
       st.mAtk = Math.round((st.mAtk * t) / 5) * 5;
@@ -123,7 +127,7 @@ test.skipIf(process.env.PART !== 'apply')('apply', () => {
     const stats = `"stats": {${STAT_KEYS.filter((k) => st[k] || ['health', 'pAtk', 'defense', 'resist', 'movement', 'vision'].includes(k)).map((k) => `"${k}": ${st[k]}`).join(', ')}}`;
     block = block.replace(/"stats": \{[^}]*\}/, stats);
     text = text.slice(0, start) + block + text.slice(end);
-    lines.push(`${id.padEnd(20)} power ${def.power} -> ${power}${t > 1 ? `, tempo x${t.toFixed(2)}: Health ${def.stats.health} -> ${st.health}, P.Atk ${def.stats.pAtk} -> ${st.pAtk}, M.Atk ${def.stats.mAtk} -> ${st.mAtk}` : ''}`);
+    lines.push(`${id.padEnd(20)} power ${def.power} -> ${power}${t !== 1 ? `, tempo x${t.toFixed(2)}: Health ${def.stats.health} -> ${st.health}, P.Atk ${def.stats.pAtk} -> ${st.pAtk}, M.Atk ${def.stats.mAtk} -> ${st.mAtk}` : ''}`);
   }
   JSON.parse(text);
   writeFileSync(path, text);

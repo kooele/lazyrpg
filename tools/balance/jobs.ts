@@ -3,7 +3,7 @@
 import { ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS } from '../../src/data/enemies';
 import { QUALITIES } from '../../src/data/content';
 import { GUILD } from '../../src/data/guild';
-import { partyFighters, powerRatio, questFighters, questSkulls, referenceGearMultiplier, referenceParty, referenceSize, skullsAtLevel, typicalScore, duelLevel, enemyFighter } from '../../src/game/power';
+import { partyFighters, powerRatio, questFighters, questLevel, questSkulls, referenceGearMultiplier, referenceParty, referenceSize, skullsAtLevel, typicalScore, duelLevel, enemyFighter } from '../../src/game/power';
 import { QUEST_TYPES, RANKS, type QuestType } from '../../src/data/types';
 import { fieldedMix, groupMixes, makeQuest, mixOf, pickEncounter } from '../../src/game/board';
 import { adventurerRank } from '../../src/game/guild';
@@ -22,7 +22,7 @@ export interface JobArgs {
   /** First seed index (so a job can be extended with more seeds later). */
   seedStart?: number;
   level?: number[];
-  /** Plan 'board': the party's level relative to the quest's typical level. */
+  /** Plans 'board', 'groups' and 'lairs': the party's level relative to the quest's typical level. */
   levelOffset?: number[];
   talent?: string[];
   quality?: string[];
@@ -34,11 +34,11 @@ export interface JobArgs {
   count?: number[];
   /** The default plan: the enemy types of the quest; 'types': the types to test; 'questtypes': the quest types. */
   foes?: string[];
-  /** A preset in place of the cross product: 'types', 'levels', 'ranks', 'skulls', 'board', 'questtypes', 'foeskulls'. */
+  /** A preset in place of the cross product: 'types', 'levels', 'ranks', 'skulls', 'board', 'questtypes', 'foeskulls', 'groups', 'lairs'. */
   plan?: string;
   /** Random-recruit parties (buildParty's `random` seeds) instead of the reference builds. */
   random?: number[];
-  /** For plan 'foeskulls': fight as this quest type. */
+  /** Plans 'foeskulls' and 'groups': fight as this quest type. */
   qtype?: string[];
   /** For plan 'types': target power ratios (party / quest). */
   ratio?: number[];
@@ -219,7 +219,40 @@ function foeSkullCells(a: JobArgs): Cell[] {
   return out;
 }
 
+/**
+ * Every group that can be posted (`foes` narrows them), each in up to `count[0]` (default 3) of its mixes, spread from
+ * the weakest to the strongest that is a typical quest for a level from 1 to 25, against the expected party of that
+ * level, moved by each `levelOffset` (default 0). `qtype[0]` fights them as that quest type (default: plain
+ * edge-to-edge battles). Posted quests rarely bring the rare groups; this gives each the same share of the battles.
+ */
+function groupCells(a: JobArgs): Cell[] {
+  const out: Cell[] = [];
+  const per = a.count?.[0] ?? 3;
+  const type = a.qtype?.[0] as QuestType | undefined;
+  for (const gid of Object.keys(ENEMY_GROUPS)) {
+    if (!Object.values(LOCATION_GROUPS).some((w) => w[gid]) || (a.foes?.length && !a.foes.includes(gid))) continue;
+    const quests = groupMixes(gid).map((counts) => ({ mix: mixOf(gid, counts), ...(type ? { type } : {}) }))
+      .map((quest) => ({ quest, level: questLevel(quest) })).sort((x, y) => x.level - y.level);
+    const fits = quests.filter((q) => q.level >= 1 && q.level <= 25);
+    const from = fits.length ? fits : [quests[quests[0].level > 25 ? 0 : quests.length - 1]];
+    const picks = new Set(Array.from({ length: per }, (_, i) => Math.round((i * (from.length - 1)) / Math.max(1, per - 1))));
+    for (const { quest, level } of [...picks].map((i) => from[i])) {
+      const levels = new Set(list(a.levelOffset, [0]).map((off) => Math.max(1, Math.min(25, Math.round(level) + off))));
+      for (const L of levels) out.push({ id: `${gid} ${label(quest.mix)}${type ? ` ${type}` : ''} L${L}`, party: expected(L, a), quest });
+    }
+  }
+  return out;
+}
+
+/** Assaults on the great beasts (EnemyDef.lair), for lairfit.sim.ts: their groups (groupCells), at three levels each. */
+const lairCells = (a: JobArgs): Cell[] => groupCells({
+  levelOffset: [-3, 0, 3], ...a, qtype: ['assault'],
+  foes: Object.values(ENEMY_GROUPS).filter((g) => g.members.some((m) => m.min > 0 && ENEMIES[m.type].lair) && (!a.foes?.length || a.foes.includes(g.id))).map((g) => g.id),
+});
+
 export function cells(a: JobArgs): Cell[] {
+  if (a.plan === 'groups') return groupCells(a);
+  if (a.plan === 'lairs') return lairCells(a);
   if (a.plan === 'foeskulls') return foeSkullCells(a);
   if (a.plan === 'questtypes') return questTypeCells(a);
   if (a.plan === 'types') return typeCells(a);

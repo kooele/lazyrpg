@@ -20,7 +20,7 @@ import { GUILD } from '../../src/data/guild';
 import { STAT_KEYS, type Character, type Stats } from '../../src/data/types';
 import { deriveStats } from '../../src/game/character';
 import { gear } from '../../src/game/gear';
-import { POWER, damagePerTurn, groupDefense, referenceParty, skullsAtLevel as gameSkullsAtLevel, type Fighter } from '../../src/game/power';
+import { POWER, damagePerTurn, groupDefense, phasedWeights, referenceParty, skullsAtLevel as gameSkullsAtLevel, type Fighter } from '../../src/game/power';
 import { buildCharacter } from '../../src/game/reference';
 
 export const DATA = 'docs/plans/enemy-rework.json';
@@ -28,7 +28,7 @@ export const DOC = 'docs/plans/enemy-rework.md';
 export const WORLD_DOC = 'docs/plans/world-rework.md';
 export const BATTLES = 'tools/balance/bestiary-battles.json';
 
-/** The score wanted of a party of a level against its typical quest (strength.typicalScores: 99% at level 1 ... 50% at 20). */
+/** The score wanted of a party of a level against its typical quest (strength.typicalScores: 80% at level 1 ... 40% at 20). */
 const TARGET: [number, number][] = GUILD.strength.typicalScores;
 export function target(L: number): number {
   if (L <= TARGET[0][0]) return TARGET[0][1];
@@ -114,12 +114,11 @@ const refs = (L: number, size: number): Fighter[] =>
   referenceParty(L, size).map((f, i) => ({ ...f, factor: buildFactor(POWER.referenceParty[i], L) }));
 
 /**
- * The reference party at a level, its 4th and 5th members phased in (levels 6 to 8 and 11 to 13) so that it grows
- * smoothly where power.ts's jumps from 3 to 4 and 4 to 5 members.
+ * The reference party at a level, its 4th and 5th members phased in (power.ts phasedWeights) so that it grows smoothly
+ * where power.ts's jumps from 3 to 4 and 4 to 5 members.
  */
 export function party(L: number): Fighter[] {
-  const ramp = (a: number, b: number) => Math.max(0, Math.min(1, (L - a) / (b - a)));
-  const w = [1, 1, 1, ramp(6, 8), ramp(11, 13)];
+  const w = phasedWeights(L);
   return refs(L, 5).map((f, i) => ({ ...f, weight: w[i] })).filter((f) => (f.weight ?? 1) > 0);
 }
 

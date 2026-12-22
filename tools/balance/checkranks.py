@@ -3,7 +3,7 @@
 import json, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 d = json.load(open(f'{here}/out/{sys.argv[1]}.json'))
-T = [(1, .99), (5, .70), (10, .60), (20, .50)]
+T = json.load(open(f'{here}/../../src/data/guild.json'))['strength']['typicalScores']
 def target(L):
     if L <= T[0][0]: return T[0][1]
     for (x0, y0), (x1, y1) in zip(T, T[1:]):

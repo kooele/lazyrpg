@@ -175,8 +175,6 @@ export interface GuildConfig {
     enemyScale: Record<QuestType, number>;
     /** Each type's enemies' power next to a Subjugation's (skulls, pay, renown and rival chances follow it). */
     threatScale: Record<QuestType, number>;
-    /** threatScale of an Assault on the lair of a great beast (EnemyDef.lair). */
-    lairThreatScale: number;
     /** Each type's gold and renown on top of what its strength pays. */
     rewardScale: Record<QuestType, number>;
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
@@ -373,8 +371,8 @@ export interface GuildConfig {
     poolTarget: number;
     partySize: [number, number];
     /**
-     * The members a party is expected to have at each rank (the reference party's size at the rank's levels, see
-     * power.ts referenceSizes): a share (fullPartyShare) of new parties start with at least that many.
+     * The members a party is expected to have at each rank (also the reference party's size at the rank's
+     * levels: power.ts referenceSize): a share (fullPartyShare) of new parties start with at least that many.
      */
     rankPartySize: Record<Rank, number>;
     fullPartyShare: number;
@@ -703,7 +701,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       };
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
-        threatScale: perType('threatScale'), lairThreatScale: num(t.lairThreatScale, 'questTypes.lairThreatScale', 0.1, 10), rewardScale: perType('rewardScale'),
+        threatScale: perType('threatScale'), rewardScale: perType('rewardScale'),
         defense: (() => {
           const d = obj(t.defense, 'questTypes.defense');
           const mapSize = num(d.mapSize, 'questTypes.defense.mapSize', 12, 40);

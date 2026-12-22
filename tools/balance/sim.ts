@@ -1,20 +1,13 @@
 // Headless battles for balance work: an AI-played party against a quest's enemies, on random maps, seeded.
 import type { Character, QualityId, QuestType, Talent } from '../../src/data/types';
 import { runAiTurn } from '../../src/game/ai';
-import { BATTLE_RULES, Battle, deploymentTiles, generateMix, makeUnit } from '../../src/game/battle';
+import { Battle, deploymentTiles, generateMix, makeUnit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
 import { generateMap } from '../../src/game/grid';
 import { randomAdventurer } from '../../src/game/people';
 import { PARTY_ORDER, buildCharacter } from '../../src/game/reference';
 import { referenceGearOdds, referenceSize } from '../../src/game/power';
 import type { Rng } from '../../src/game/character';
-
-// This balance pass is tuned without two later rules: an on-hit effect's mana scaling with the swing, and Steeled
-// after a 3rd stack's effect (BATTLE_RULES). BALANCE_NEW_RULES=1 measures with them.
-if (!process.env.BALANCE_NEW_RULES) {
-  BATTLE_RULES.scaledProcMana = false;
-  BATTLE_RULES.overflowGuard = false;
-}
 
 export interface PartySpec {
   level: number;

@@ -12,7 +12,7 @@
 import { ADVENTURER_GEAR, QUALITIES, SKILLS } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import { GUILD } from '../data/guild';
-import type { Character, QuestType, Stats } from '../data/types';
+import { RANKS, type Character, type QuestType, type Stats } from '../data/types';
 import { defenseMultiplier, makeUnit, penetrate } from './battle';
 import { deriveStats } from './character';
 import { gearOdds } from './gear';
@@ -22,8 +22,6 @@ import { BUILDS, buildCharacter } from './reference';
 export const POWER = {
   /** The reference party: build ids (reference.ts), the first referenceSize(level) of them. */
   referenceParty: ['guardian', 'caster', 'archer', 'cleric', 'bruiser'],
-  /** How many the reference party has, by level: [from level, members]. 3 to start, 4 by mid C rank, 5 by mid B. */
-  referenceSizes: [[-99, 3], [7, 4], [12, 5]] as [number, number][],
   /** Lowest and highest level the model reports. */
   range: [-5, 40] as [number, number],
 };
@@ -134,9 +132,10 @@ function buildStats(build: string, level: number, mult: number): Stats {
   return lerpStats(at(lo.id), at(hi.id), (mult - lo.baseMultiplier) / (hi.baseMultiplier - lo.baseMultiplier));
 }
 
-/** How many members the reference party has at a level (POWER.referenceSizes). */
+/** How many members the reference party has at a level: what a party of its adventurer rank is expected to have (simulation.rankPartySize). */
 export function referenceSize(level: number): number {
-  return [...POWER.referenceSizes].reverse().find(([from]) => level >= from)?.[1] ?? 4;
+  const rank = RANKS.find((r) => r !== 'D' && level >= GUILD.adventurerRanks[r]) ?? 'D';
+  return GUILD.simulation.rankPartySize[rank];
 }
 
 /** A reference build's skill factor one on one, as measured (strength.skillFactors, interpolated, held at the ends; 1 if none). */
@@ -181,14 +180,22 @@ export function referenceParty(level: number, size = referenceSize(level)): Figh
   return out;
 }
 
-/**
- * The reference party skulls are measured with: its 4th and 5th members phased in (levels 6 to 8 and 11 to 13), so it
- * grows smoothly where referenceParty's size jumps.
- */
+/** The level each reference build joins the reference party at (referenceSize; -Infinity: there from the start). */
+let joinLevels: number[] | null = null;
+const joins = () => (joinLevels ??= POWER.referenceParty.map((_, i) => {
+  if (referenceSize(1) > i) return -Infinity;
+  let level = 1;
+  while (level < POWER.range[1] && referenceSize(level) <= i) level++;
+  return level;
+}));
+
+/** How much of each reference build counts at a level when the party grows smoothly: a later member is phased in from the level before they join to the one after. */
+export const phasedWeights = (level: number): number[] => joins().map((at) => Math.max(0, Math.min(1, (level - at + 1) / 2)));
+
+/** The reference party skulls are measured with: later members phased in (phasedWeights), so it grows smoothly where referenceParty's size jumps. */
 export function rulerParty(level: number): Fighter[] {
-  const ramp = (a: number, b: number) => Math.max(0, Math.min(1, (level - a) / (b - a)));
-  const w = [1, 1, 1, ramp(6, 8), ramp(11, 13)];
-  return referenceParty(level, 5).map((f, i) => ({ ...f, weight: w[i] })).filter((f) => (f.weight ?? 1) > 0);
+  const w = phasedWeights(level);
+  return referenceParty(level, POWER.referenceParty.length).map((f, i) => ({ ...f, weight: w[i] })).filter((f) => (f.weight ?? 1) > 0);
 }
 
 /** Bisection for the level (POWER.range) where `f` crosses 0, f rising with the level. */
@@ -274,21 +281,20 @@ export interface QuestLike {
   type?: QuestType;
 }
 
-/** How much a quest's type makes of its enemies' power (questTypes.threatScale, or lairThreatScale for an Assault on a lair). */
-const typeScale = ({ type, mix }: QuestLike) => (type === 'assault' && Object.entries(mix).some(([t, n]) => n > 0 && ENEMIES[t].lair)
-  ? GUILD.questTypes.lairThreatScale : GUILD.questTypes.threatScale[type ?? 'subjugation'] ?? 1);
+/** How much a quest's type makes of an enemy's power: questTypes.threatScale, or in an Assault a great beast's own (EnemyDef.lair). */
+const typeScale = (enemy: string, type: QuestType = 'subjugation') =>
+  (type === 'assault' ? ENEMIES[enemy].lair?.threatScale : undefined) ?? GUILD.questTypes.threatScale[type] ?? 1;
 
 /** A quest's enemies as fighters: each type in its mix, as many as it sends, its power scaled by the quest type. */
 export function questFighters(q: QuestLike): Fighter[] {
-  const scale = Math.sqrt(typeScale(q));
   return Object.entries(q.mix).filter(([, n]) => n > 0).map(([type, n]) => {
     const f = enemyFighter(type);
-    return { ...f, weight: n, factor: (f.factor ?? 1) * scale };
+    return { ...f, weight: n, factor: (f.factor ?? 1) * Math.sqrt(typeScale(type, q.type)) };
   });
 }
 
 const skullCache = new Map<string, number>();
-const mixKey = (q: QuestLike) => `${Object.entries(q.mix).filter(([, n]) => n > 0).map(([t, n]) => `${t}:${n}`).sort().join(',')}|${typeScale(q)}`;
+const mixKey = (q: QuestLike) => `${Object.entries(q.mix).filter(([, n]) => n > 0).map(([t, n]) => `${t}:${n}`).sort().join(',')}|${q.type ?? 'subjugation'}`;
 
 /** A quest's skulls, unrounded (skullsOf its fighters), cached. */
 export function questSkulls(q: QuestLike): number {

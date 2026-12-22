@@ -411,13 +411,6 @@ function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
 }
 
 /**
- * Rules the balance tools can switch off to measure the game as it was tuned (tools/balance/sim.ts):
- * scaledProcMana (an on-hit effect's mana scales with the swing, procCost) and overflowGuard (Steeled after a 3rd
- * stack's effect).
- */
-export const BATTLE_RULES = { scaledProcMana: true, overflowGuard: true };
-
-/**
  * A weapon's basic-attack ratio: its P.Atk ratio against a 100% basic attack (Direct Shot 0.8). Weapon on-hit
  * effects (Arcane Weapon) scale by it, whatever the skill that swings the weapon. Hits without P.Atk count as 100%.
  */
@@ -439,7 +432,7 @@ export function freeAttackScale(falloff: number, used: number): number {
  * basic-attack ratio, like its hit (a Direct Shot at 80% pays 8 of 10), rounded to whole mana.
  */
 export function procCost(manaPerHit: number | undefined, mod: number): number {
-  return BATTLE_RULES.scaledProcMana ? Math.round((manaPerHit ?? 0) * mod) : manaPerHit ?? 0;
+  return Math.round((manaPerHit ?? 0) * mod);
 }
 
 /**
@@ -3449,7 +3442,7 @@ export class Battle {
       t.statuses = t.statuses.filter((s) => s.id !== id);
       const events = this.applyStatus(source, t, def.overflow.status, def.overflow.turns, 1, true);
       // Steeled: more Resist for a while, so the next 3rd stack is harder to land.
-      if (BATTLE_RULES.overflowGuard && t.alive) {
+      if (t.alive) {
         for (const [gid, g] of Object.entries(STATUSES)) if (g.overflowGuard) events.push(...this.applyStatus(t, t, gid, g.overflowGuard.turns, 1, true));
       }
       return events;

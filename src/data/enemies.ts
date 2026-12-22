@@ -206,7 +206,7 @@ export function parseEnemies(data: unknown): ParsedEnemies {
       power: num(d.power ?? 1, `${p}.power`),
       ...(d.powerEstimate !== undefined ? { powerEstimate: num(d.powerEstimate, `${p}.powerEstimate`) } : {}),
       ai,
-      ...(d.lair !== undefined ? { lair: str(d.lair, `${p}.lair`) } : {}),
+      ...(d.lair !== undefined ? { lair: { name: str(obj(d.lair, `${p}.lair`).name, `${p}.lair.name`), threatScale: num(obj(d.lair, `${p}.lair`).threatScale, `${p}.lair.threatScale`) } } : {}),
       art: { kind, color: typeof art.color === 'string' ? art.color : undefined, models },
       stats,
       skills,

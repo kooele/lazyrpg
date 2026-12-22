@@ -82,6 +82,14 @@ describe('strength model', () => {
     expect(skullsAtLevel(20)).toBeCloseTo(10.02, 2);
   });
 
+  it("in an Assault a great beast's power is scaled by its own lair threat, its followers' by the Assault's", () => {
+    const mix = { young_dragon: 1, kobold: 6 };
+    const [open, lair] = [questFighters({ mix, type: 'collect' }), questFighters({ mix, type: 'assault' })];
+    const scale = (i: number) => (lair[i].factor! / open[i].factor!) ** 2 * GUILD.questTypes.threatScale.collect;
+    expect(scale(0)).toBeCloseTo(ENEMIES.young_dragon.lair!.threatScale, 9);
+    expect(scale(1)).toBeCloseTo(GUILD.questTypes.threatScale.assault, 9);
+  });
+
   it('a giant rat is weaker than any level-1 Adventurer: enemies come in numbers, not as giants', () => {
     const rat = enemyFighter('giant_rat');
     for (const a of referenceParty(1)) {

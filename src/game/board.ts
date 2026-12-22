@@ -322,7 +322,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const resource = type === 'collect' ? picked : undefined;
   // Assault: the main foe's lair, by name or by kind (beasts keep a den, the dead a crypt, everyone else a hideout).
   const main = ENEMIES[foes[0]];
-  const lair = main.lair ?? (main.ai === 'beast' ? 'Den' : main.ai === 'evil' ? 'Crypt' : 'Hideout');
+  const lair = main.lair?.name ?? (main.ai === 'beast' ? 'Den' : main.ai === 'evil' ? 'Crypt' : 'Hideout');
   const target = type === 'bounty' ? bountyName(foes[0], rng) : undefined;
   const title = resource ? `Gather ${resource.name} at ${place}`
     : type === 'bounty' ? `Bounty: ${target} at ${place}`
