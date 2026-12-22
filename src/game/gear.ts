@@ -112,13 +112,15 @@ export function averageGearTier(level: number): number {
 
 /**
  * The quality of a piece of a human enemy's gear, from one roll `x` (0 to 1): loot.humanGear.tiersBelow tiers below the
- * average of an adventurer of that level, up or down to a whole tier so that it averages out. Below Crude it's Shoddy
+ * average of an adventurer of that level, up or down to a whole tier so that it averages out (but a chance under
+ * humanGear.minChance of a tier above Crude doesn't count). Below Crude it's Shoddy
  * (humanGear.worst): nothing the party would take.
  */
 export function humanGearQuality(level: number, x: number): QualityId {
   const at = averageGearTier(level) - LOOT.humanGear.tiersBelow;
   const low = Math.floor(at);
-  const tier = low + (x < at - low ? 1 : 0);
+  const chance = low >= 0 && at - low < LOOT.humanGear.minChance ? 0 : at - low;
+  const tier = low + (x < chance ? 1 : 0);
   return tier < 0 ? LOOT.humanGear.worst : TIERS[Math.min(tier, TIERS.length - 1)].id;
 }
 

@@ -112,15 +112,15 @@
       "mapSize": 20,
       "onMap": 10,
       "resources": {
-        "herbs": { "name": "Herbs", "item": "Herb Bundle", "look": "herb", "kg": 0.5, "value": 12 },
-        "mushrooms": { "name": "Mushrooms", "item": "Mushroom Basket", "look": "mushroom", "kg": 2, "value": 10 },
-        "ore": { "name": "Iron Ore", "item": "Iron Ore Chunk", "look": "ore", "kg": 4, "value": 14 },
-        "minerals": { "name": "Minerals", "item": "Mineral Sample", "look": "ore", "kg": 1.5, "value": 20 },
-        "timber": { "name": "Timber", "item": "Timber Bundle", "look": "logs", "kg": 8, "value": 24 },
-        "crystals": { "name": "Crystal Shards", "item": "Crystal Shard", "look": "crystal", "kg": 0.4, "value": 35 },
-        "roots": { "name": "Medicinal Roots", "item": "Medicinal Root", "look": "roots", "kg": 0.4, "value": 18 },
-        "supplies": { "name": "Lost Supplies", "item": "Supply Crate", "look": "crate", "kg": 7, "value": 28 },
-        "salt": { "name": "Salt", "item": "Sack of Salt", "look": "sack", "kg": 5, "value": 25 }
+        "herbs": { "name": "Herbs", "item": "Herb Bundle", "look": "herb", "kg": 0.5, "value": 6 },
+        "mushrooms": { "name": "Mushrooms", "item": "Mushroom Basket", "look": "mushroom", "kg": 1.5, "value": 5 },
+        "ore": { "name": "Iron Ore", "item": "Iron Ore Chunk", "look": "ore", "kg": 2, "value": 7 },
+        "minerals": { "name": "Minerals", "item": "Mineral Sample", "look": "ore", "kg": 1.5, "value": 10 },
+        "timber": { "name": "Timber", "item": "Timber Bundle", "look": "logs", "kg": 4, "value": 12 },
+        "crystals": { "name": "Crystal Shards", "item": "Crystal Shard", "look": "crystal", "kg": 0.4, "value": 16 },
+        "roots": { "name": "Medicinal Roots", "item": "Medicinal Root", "look": "roots", "kg": 0.4, "value": 9 },
+        "supplies": { "name": "Lost Supplies", "item": "Supply Crate", "look": "crate", "kg": 4, "value": 14 },
+        "salt": { "name": "Salt", "item": "Sack of Salt", "look": "sack", "kg": 4, "value": 12 }
       }
     }
   },

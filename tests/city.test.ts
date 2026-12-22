@@ -24,7 +24,7 @@ import { RANKS } from '../src/data/types';
 import { questSkulls, skullsAtLevel } from '../src/game/power';
 import { bounty } from '../src/game/loot';
 import { CITY_NODE, hoursFromCity } from '../src/data/region';
-import { PLACES, dangerRating, isEliteMix, pickEncounter, questReward, expectedEnemies, fairReward, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, usualQuest } from '../src/game/board';
+import { PLACES, dangerRating, isEliteMix, pickEncounter, questReward, expectedEnemies, fairReward, mostLoot, payRatio, questRenown, questRewardBase, questStrength, questUnits, roundSkulls, usualQuest } from '../src/game/board';
 import { adventurerCount, adventurerRank, newcomerLevel, deathFactor, leaderboard, promotionReady, questDifficulty, rivalPickQuest, rivalQuestChance, rankCounts, simulateGuildDay } from '../src/game/guild';
 
 /** Everyone the party houses lodges at `where`, then `n` days end in the city (what stayAtInn and friends used to do). */
@@ -266,7 +266,8 @@ describe('ranks and the leaderboard', () => {
         // Rewards are rounded to 5 gold (at least 5), which moves a small quest's pay ratio a little.
         const slack = 2.5 / fairReward(quest) + 0.01;
         if (quest.reward > 5) expect(payRatio(quest)).toBeGreaterThan(GUILD.board.pay[0] - slack);
-        expect(payRatio(quest)).toBeLessThan(Math.max(GUILD.board.pay[1] + slack, 5 / fairReward(quest) + 0.01));
+        // (Unless it pays more to be worth its enemies' loot.)
+        if (quest.reward > Math.ceil(mostLoot(quest) / 5) * 5) expect(payRatio(quest)).toBeLessThan(Math.max(GUILD.board.pay[1] + slack, 5 / fairReward(quest) + 0.01));
       }
       expect(new Set(quests.map((x) => x.count)).size).toBeGreaterThan(1);
       expect(new Set(quests.map((x) => x.group)).size).toBeGreaterThan(3);

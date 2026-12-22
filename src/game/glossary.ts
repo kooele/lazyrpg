@@ -238,7 +238,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
 
   // ---- Rewards ----------------------------------------------------------------------------------
   add('Rewards', 'Pay',
-    `Stronger enemies pay more gold. Each quest's pay varies from ${payLo}× to ${payHi}× the usual: cards flag Generous pay and Poor pay.\n\n`
+    `Stronger enemies pay more gold. Each quest's pay varies from ${payLo}× to ${payHi}× the usual: cards flag Generous pay and Poor pay. A quest always pays at least as much as its enemies' loot could be worth.\n\n`
     + `Poorly paid quests earn more renown, generous ones less (see Renown). Promotion quests always pay the usual rate.`);
   add('Rewards', 'Loot',
     `Enemies pay no gold themselves, but leave whatever they had that's worth something. A rat has only its hide; a dragon has scales, horns, blood and a mana core.\n\n`

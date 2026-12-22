@@ -4,11 +4,13 @@
 // A quest's enemies are an encounter group (enemies.json groups) found where the quest is (enemies.json locations,
 // with weights): its skulls are rolled in its rank's range, then a location whose trip fits the rank's days and that
 // has a group fitting those skulls, then a group there by weight, then one of the group's mixes that fits.
+import { QUALITIES, SMITHY } from '../data/content';
 import { ELITE_TYPES, ENCOUNTER, ENEMIES, ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS, POSTING } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { QUEST_SITES, tripDays } from '../data/region';
 import { QUEST_TYPES, RANKS, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
 import { newId, type Rng } from './character';
+import { humanGearQuality } from './gear';
 import { collectNeeded, itemsName, treasureNeeded } from './objective';
 import { randInt, randomName } from './people';
 import { questLevel, questSkulls, questStrength as strengthOfQuest, questUnits as unitsOf, type QuestLike } from './power';
@@ -93,6 +95,22 @@ export const skullText = (skulls: number) => `${skulls >= 1 ? Math.floor(skulls)
 
 const roll = ([lo, hi]: [number, number], rng: Rng) => lo + rng() * (hi - lo);
 const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
+
+/** The most one enemy of a type could leave: all of its drops, and the best gear it could have that the party would take. */
+function mostFrom(type: string): number {
+  const e = ENEMIES[type];
+  if (!e) return 0;
+  const quality = QUALITIES[e.adventurer ? humanGearQuality(e.level, 0) : e.gearQuality ?? ''];
+  const piece = quality && !quality.enemyOnly ? Math.round(quality.value * SMITHY.resale) : 0;
+  return e.drops.reduce((n, d) => n + d.count * d.value, 0) + piece * Math.max(0, ...e.loadouts.map((l) => (l.armor ? 2 : 1)));
+}
+
+/** The most loot a quest could bring home: everything its enemies could leave, and the items past those a Collect Resources quest needs. */
+export function mostLoot(q: Pick<Quest, 'mix'> & { resource?: string }): number {
+  const C = GUILD.questTypes.collect;
+  return Object.entries(q.mix).reduce((n, [type, count]) => n + count * mostFrom(type), 0)
+    + (q.resource ? (C.onMap - collectNeeded()) * (C.resources[q.resource]?.value ?? 0) : 0);
+}
 
 /** How well a quest pays for its danger: reward / the usual reward for its strength (1 = fair). */
 export function payRatio(q: Quest): number {
@@ -366,7 +384,8 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
     title: promotion ? `Promotion: ${title}` : title,
     rank,
     stage,
-    reward: questReward({ mix, days, type }, pay),
+    // It pays at least the most loot it could bring home, so its gold is always the bigger part of what it's worth.
+    reward: Math.max(questReward({ mix, days, type }, pay), Math.ceil(mostLoot({ mix, resource: resource?.id }) / 5) * 5),
     renown: questRenown({ mix, days, type }, pay),
     days,
     place: placeId,

@@ -25,9 +25,10 @@ export interface LootRules {
   essenceXp: number;
   /**
    * A human enemy's weapon and armor: each rolled at tiersBelow quality tiers below the average of an adventurer of its
-   * level (gear.ts humanGearQuality), of quality `worst` (one the party can't own) when that's below the lowest tier.
+   * level (gear.ts humanGearQuality), of quality `worst` (one the party can't own) when that's below the lowest tier. A chance under minChance of a tier above
+   * the lowest one doesn't count, so nobody has a rare piece worth more than the quest.
    */
-  humanGear: { tiersBelow: number; worst: QualityId };
+  humanGear: { tiersBelow: number; minChance: number; worst: QualityId };
   /**
    * A prisoner's bounty at wanted level 1: factor x strength^exponent in gold, rounded up, at least min (strength: one of
    * the type on its own, board.ts typeStrength).
@@ -122,7 +123,7 @@ export function parseEnemies(data: unknown): ParsedEnemies {
       const g = obj(L.humanGear, 'loot.humanGear');
       const worst = str(g.worst, 'loot.humanGear.worst') as QualityId;
       if (!QUALITIES[worst]?.enemyOnly) fail('loot.humanGear.worst', `"${worst}" must be a quality only enemies use (equipment.json enemyOnly)`);
-      return { tiersBelow: num(g.tiersBelow, 'loot.humanGear.tiersBelow'), worst };
+      return { tiersBelow: num(g.tiersBelow, 'loot.humanGear.tiersBelow'), minChance: num(g.minChance, 'loot.humanGear.minChance'), worst };
     })(),
     bounty: (() => {
       const b = obj(L.bounty, 'loot.bounty');

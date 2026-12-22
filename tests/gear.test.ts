@@ -393,12 +393,14 @@ describe('who gets what gear', () => {
     // Humans: each piece a tier below an adventurer's average at their level, up or down to a whole tier; below Crude, Shoddy.
     expect([3, 8, 16, 20].map((l) => Math.round(averageGearTier(l) * 100) / 100)).toEqual([0.47, 1.25, 1.9, 2.12]);
     const tier = { shoddy: -1, crude: 0, common: 1, fine: 2, masterwork: 3 } as Record<string, number>;
-    for (const [type, level, qualities] of [['bandit', 3, ['crude', 'shoddy']], ['mercenary', 8, ['common', 'crude']], ['knight', 16, ['common', 'crude']], ['champion', 20, ['common', 'fine']]] as const) {
+    for (const [type, level, qualities] of [['bandit', 3, ['crude', 'shoddy']], ['assassin', 12, ['common', 'crude']], ['knight', 16, ['common', 'crude']]] as const) {
       const foes = Array.from({ length: 2000 }, (_, i) => makeEnemy(type, level, makeRng(i)));
       const got = foes.flatMap((e) => [e.weapon, e.armor]).filter((g) => g).map((g) => g!.quality);
       expect([...new Set(got)].sort(), type).toEqual(qualities);
       expect(got.reduce((t, q) => t + tier[q], 0) / got.length, type).toBeCloseTo(averageGearTier(level) - 1, 1);
     }
+    // A chance under a quarter of something better than Crude doesn't count: a mercenary's is Crude, a champion's Common.
+    for (const x of [0, 0.1, 0.9]) expect([humanGearQuality(8, x), humanGearQuality(20, x)]).toEqual(['crude', 'common']);
     expect([humanGearQuality(1, 0.1), humanGearQuality(1, 0.9), humanGearQuality(100, 0)]).toEqual(['crude', 'shoddy', 'fine']);
     // Every other type's own quality, fixed (a goblin's Goblin-Made, a hobgoblin's Crude).
     expect(makeEnemy('hobgoblin', 5, makeRng(1)).weapon?.quality).toBe('crude');
