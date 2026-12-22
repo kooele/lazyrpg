@@ -4,10 +4,11 @@ import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type ZoneDef, type ZoneElement } from '../data/types';
 import { allSkills, deriveStats, modelFor, newId, rankedSkill, type Rng } from './character';
-import { combatPenalty, moralePenalty } from './condition';
+import { combatPenalty, healthLoss, healthOf, injuryRatio, moralePenalty, type BattleCondition } from './condition';
+import { GUILD } from '../data/guild';
 import { TRAITS } from '../data/traits';
 import type { TraitId } from '../data/types';
-import { asKnown, revealTrait, traitMult, traitValueOf, traitsOf } from './traits';
+import { asKnown, revealTrait, traitMult, traitValueOf, traitsOf, traitsWith } from './traits';
 import { combinePenPct, gear, humanGearQuality, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
@@ -50,6 +51,23 @@ export interface Overwatch {
 
 /** Action points every unit gets each turn: one movement AP and one action AP. */
 export const AP_PER_TURN = 2;
+
+/**
+ * A party member who fell (see Battle.fall): out of the fight, lying where they fell. Bleeding out, they lose
+ * condition.bleedPerTurn Health at the end of each of the party's turns and die at 0; an ally can stabilize them first.
+ */
+export interface Down {
+  state: 'bleeding' | 'stable' | 'dead';
+  /** The Health (0-100, the Strategic Layer's) the fall left them, less what they've bled since. */
+  health: number;
+  /** Health lost to bleeding so far, on top of the fall's. */
+  bled: number;
+  /** Fell during the party's own turn: the end of that turn doesn't count. */
+  fresh?: boolean;
+}
+
+/** Turns someone bleeding out has left: one for each condition.bleedPerTurn of their Health, rounded up. */
+export const bleedTurns = (health: number) => Math.ceil(health / GUILD.condition.bleedPerTurn - 1e-9);
 
 /** Moves each side can undo per battle (Undo Move). */
 export const UNDO_LIMIT = 3;
@@ -113,6 +131,13 @@ export interface Unit {
   bonusMove?: boolean;
   /** A party member who left the map by an exit (see Battle.exit): out of the fight, safe, and not fallen. */
   exited?: boolean;
+  /** A party member who fell: bleeding out, stabilized or dead (`alive` is false for all three). */
+  down?: Down;
+  /**
+   * The bonuses (trait, church blessing) already in `stats`, as a share of what they'd be without (0.06 = +6%): bonuses
+   * gained in battle add to them (see Battle.stat).
+   */
+  bonusPct?: Partial<Record<StatKey, number>>;
   /**
    * Enemy stance. 'idle': stays at its post (a camp); 'wander': roams between random waypoints at half speed
    * (ai.ts wanderStep). Either way, until it's alerted: it sees a party member, is hurt, or hears an ally shout. Then
@@ -174,6 +199,8 @@ export interface BattleOptions {
   plunderPerRaider?: number;
   /** The enemy takes the first turn (an ambush); a round then runs from an enemy turn to the end of the party's. */
   enemyFirst?: boolean;
+  /** A friendly fight (a showmatch): the fallen are only knocked out, and nobody bleeds out. */
+  friendly?: boolean;
 }
 
 /** Calm enemies (idle or wandering) haven't been alerted yet. */
@@ -224,7 +251,13 @@ export type BattleEvent =
   /** A passive struck back for free (Fighting Spirit, Tooth for Tooth); its damage events follow. */
   | { type: 'counter'; source: string; target: string; name: string }
   /** A move or skill failed (Shocked: `status`); its AP, mana and cooldown were still spent. `name`: the skill, or "Move". */
-  | { type: 'fail'; target: string; name: string; status: string };
+  | { type: 'fail'; target: string; name: string; status: string }
+  /** A party member is bleeding out, with this many turns and this much Health left. `fell`: just now (else another turn went by). */
+  | { type: 'bleeding'; target: string; turns: number; health: number; fell: boolean }
+  /** Someone bleeding out was stabilized by an ally (`source`). */
+  | { type: 'stabilized'; source: string; target: string; health: number }
+  /** A party member died: they bled out, or the fall left them no Health. */
+  | { type: 'died'; target: string };
 
 /** A lasting ground effect from a 'ground' skill (Firestorm, Blizzard). */
 export interface Zone {
@@ -277,6 +310,20 @@ export interface ReachInfo {
   hazards?: number;
 }
 
+/**
+ * What percentage changes come to together (0.25 = +25%), whatever they come from: the bonuses add to each other and apply
+ * first, then each penalty multiplies what's left. +25% and +25% = 1.5; -25% and -25% = 0.5625; +50% and -25% = 1.125.
+ */
+export function pctFactor(changes: readonly number[]): number {
+  let bonus = 1;
+  let rest = 1;
+  for (const p of changes) {
+    if (p > 0) bonus += p;
+    else rest *= Math.max(0, 1 + p);
+  }
+  return bonus * rest;
+}
+
 /** Stats the campaign's Tactical Layer raises for enemies (see campaign.ts enemyBoost). */
 const BOOSTED: StatKey[] = ['health', 'pAtk', 'mAtk', 'defense'];
 
@@ -297,10 +344,11 @@ export function makeUnit(character: Character, team: Team, pos: Point, blessing 
   if (boost) for (const k of BOOSTED) stats[k] = Math.round(stats[k] * (1 + boost));
   // Traits that change battle stats for the whole fight (Hulking, Veteran, Brawny, Bookworm, Hunter).
   const shown: TraitId[] = [];
+  const changes: Partial<Record<StatKey, number[]>> = {};
   for (const t of traitsOf(character)) {
     const d = TRAITS[t];
     if (!d.statPct && !d.statFlat) continue;
-    for (const [k, v] of Object.entries(d.statPct ?? {}) as [StatKey, number][]) stats[k] = Math.round(stats[k] * (1 + v));
+    for (const [k, v] of Object.entries(d.statPct ?? {}) as [StatKey, number][]) (changes[k] ??= []).push(v);
     for (const [k, v] of Object.entries(d.statFlat ?? {}) as [StatKey, number][]) stats[k] += v;
     shown.push(t);
   }
@@ -314,10 +362,18 @@ export function makeUnit(character: Character, team: Team, pos: Point, blessing 
   if (brave && !character.enemyType && moralePenalty(character) > 0) shown.push(brave.id);
   const blessed = blessing * traitMult(character, 'blessing');
   if (blessing && blessed !== blessing) shown.push(...traitsOf(character).filter((t) => TRAITS[t].blessing));
-  const factor = (1 - penalty) * (1 + blessed);
-  if (factor !== 1) for (const k of Object.keys(stats) as StatKey[]) if (!(PEN_KEYS as readonly string[]).includes(k)) stats[k] = Math.round(stats[k] * factor);
+  // The bonuses (traits, blessing) add up and apply first, then the penalties (see pctFactor).
+  const bonusPct: Partial<Record<StatKey, number>> = {};
+  for (const k of Object.keys(stats) as StatKey[]) {
+    const pcts = [...(changes[k] ?? []), ...((PEN_KEYS as readonly string[]).includes(k) ? [] : [blessed, -penalty])].filter((p) => p !== 0);
+    if (!pcts.length) continue;
+    stats[k] = Math.round(stats[k] * pctFactor(pcts));
+    const bonus = pcts.reduce((a, p) => a + Math.max(0, p), 0);
+    if (bonus) bonusPct[k] = bonus;
+  }
   return {
     ...(shown.length ? { traitsAtStart: shown } : {}),
+    ...(Object.keys(bonusPct).length ? { bonusPct } : {}),
     uid: newId('u'),
     team,
     character,
@@ -551,7 +607,7 @@ export class Battle {
   }
 
   /** Does one of the unit's passives have this flag (Fanatic, Unstoppable...)? */
-  passiveFlag(u: Unit, field: 'fanatic' | 'debuffImmune' | 'surviveLethal'): boolean {
+  passiveFlag(u: Unit, field: 'fanatic' | 'debuffImmune' | 'surviveLethal' | 'rerollStatus' | 'opportunityPin'): boolean {
     return this.passives(u).some((sk) => !!sk[field]);
   }
 
@@ -574,7 +630,7 @@ export class Battle {
   }
 
   /**
-   * Mana `u` pays for something that costs `base` (a skill, a toggle's upkeep, an on-hit effect): Mana Burn adds its
+   * Mana `u` pays for something that costs `base` (a skill, a toggle's upkeep, an on-hit effect): Amplify adds its
    * share, rounded up. Enemies pay none: they have no Mana (a human foe's spells are part of its fixed strength).
    */
   manaCost(u: Unit, base: number): number {
@@ -621,9 +677,9 @@ export class Battle {
     return this.opening.splice(0);
   }
 
-  /** Is the party leader (the main character, the Protagonist) on `u`'s side in this battle, and still standing? */
+  /** Is the party leader (the main character) on `u`'s side in this battle, and still standing? */
   leaderStanding(u: Unit): boolean {
-    return this.units.some((a) => a !== u && a.team === u.team && a.alive && !a.exited && !!a.character.traits?.includes('protagonist'));
+    return this.units.some((a) => a !== u && a.team === u.team && a.alive && !a.exited && a.character.contract?.type === 'main');
   }
 
   /** An ally of `u` (still in the fight) on a tile next to them. */
@@ -661,10 +717,15 @@ export class Battle {
    * What traits do to a hit's damage: the attacker's (see attackTraits) and the target's (see defenseTraits).
    */
   traitDamageMult(attacker: Unit, target: Unit): number {
-    let m = 1;
-    if (attacker.character.traits?.length) for (const t of this.attackTraits(attacker, target)) m *= 1 + t.pct;
-    if (target.character.traits?.length) for (const t of this.defenseTraits(attacker, target)) m *= 1 + t.pct;
-    return m;
+    return pctFactor(this.traitDamagePcts(attacker, target));
+  }
+
+  /** The same, as the percentages they are (they go together with the passives', see hitPortions). */
+  private traitDamagePcts(attacker: Unit, target: Unit): number[] {
+    const out: number[] = [];
+    if (attacker.character.traits?.length) for (const t of this.attackTraits(attacker, target)) out.push(t.pct);
+    if (target.character.traits?.length) for (const t of this.defenseTraits(attacker, target)) out.push(t.pct);
+    return out;
   }
 
   /**
@@ -780,12 +841,15 @@ export class Battle {
     return { caught, by };
   }
 
-  /** Current stat including status effects. */
   /** Injury: the share of its Movement `u` has lost to the HP it's missing (0 at full HP, up to stats.json injury.movementLoss, most of it near the end). */
   injury(u: Unit): number {
     return u.stats.health > 0 ? this.rules.injury.movementLoss * Math.min(1, Math.max(0, 1 - u.hp / u.stats.health)) ** this.rules.injury.exponent : 0;
   }
 
+  /**
+   * Current stat including status effects: flat bonuses first, then every percentage together (statuses, zones, passives,
+   * traits): the bonuses add up, with the ones already in the unit's stats, then the penalties multiply (see pctFactor).
+   */
   stat(u: Unit, stat: StatKey): number {
     let value = u.stats[stat];
     for (const s of u.statuses) {
@@ -798,33 +862,40 @@ export class Battle {
     if (stat === 'defense' && u.stats.health > 0) {
       for (const sk of this.passives(u)) if (sk.defensePerMissingHp) value += u.stats.defense * sk.defensePerMissingHp * (1 - u.hp / u.stats.health);
     }
-    // Percentage changes multiply: Slow and Chilled (-25% Movement each) together leave 75% x 75% = 56%.
+    const pcts: number[] = [];
     for (const s of u.statuses) {
       const pct = STATUSES[s.id]?.statPct?.[stat];
-      if (pct) value *= Math.max(0, 1 + pct * statusStrength(s));
+      if (pct) pcts.push(pct * statusStrength(s));
     }
-    // Injury: the more HP it's missing, the slower it gets.
-    if (stat === 'movement') value *= 1 - this.injury(u);
+    // Injury: the more HP it's missing, the slower it gets (a penalty like any other: Slow and Chilled multiply with it).
+    if (stat === 'movement') pcts.push(-this.injury(u));
     // Zones the unit stands in (Rain: -25% P.Atk and M.Atk for the caster's enemies).
     if (this.zones.length) {
       for (const z of this.zonesAt(u)) {
         const pct = z.def.statPct?.[stat];
-        if (pct && this.zoneAffects(z, u)) value *= Math.max(0, 1 + pct);
+        if (pct && this.zoneAffects(z, u)) pcts.push(pct);
       }
     }
-    // Passives: lasting percentages (Mana Burn: +25% M.Atk).
+    // Passives: lasting percentages (Amplify: +25% M.Atk).
     for (const sk of this.passives(u)) {
       const pct = sk.statPct?.[stat];
-      if (pct) value *= Math.max(0, 1 + pct);
+      if (pct) pcts.push(pct);
     }
     // Traits that depend on how the fight is going (Slow to Anger, Loner, Loyal, Shieldmate).
+    let flat = 0;
     if (u.character.traits?.length) {
       for (const m of this.traitMods(u)) {
         const pct = m.statPct?.[stat];
-        if (pct) value *= Math.max(0, 1 + pct);
-        value += m.statFlat?.[stat] ?? 0;
+        if (pct) pcts.push(pct);
+        flat += m.statFlat?.[stat] ?? 0;
       }
     }
+    if (pcts.length) {
+      // The unit's stats already hold their own bonuses (traits, a blessing): the new ones add to those, not on top.
+      const own = u.bonusPct?.[stat] ?? 0;
+      value *= pctFactor(own ? [own, ...pcts] : pcts) / (1 + own);
+    }
+    value += flat;
     // Scout: sees further and moves further while Stealthed.
     if ((stat === 'vision' || stat === 'movement') && this.isStealthed(u)) {
       for (const sk of this.passives(u)) value += (stat === 'vision' ? sk.stealthVision : sk.stealthMovement) ?? 0;
@@ -1097,8 +1168,8 @@ export class Battle {
       return targets.length ? busy : `Engaged with ${opp.character.name}: disengage before moving.`;
     }
     if (hasTag(skill, 'movement') || hasTag(skill, 'leap')) return `Engaged with ${opp.character.name}: disengage before moving.`;
-    // Heal, Cleanse, shields and buffs only on yourself while engaged.
-    const helps = skill.heal || skill.cleanse || skill.shield || (skill.applyStatus ?? []).some((a) => !STATUSES[a.status]?.debuff);
+    // Heal, Cleanse, shields and buffs only on yourself while engaged (and no kneeling by the fallen).
+    const helps = skill.stabilize || skill.heal || skill.cleanse || skill.shield || (skill.applyStatus ?? []).some((a) => !STATUSES[a.status]?.debuff);
     if (skill.target === 'unit' && helps && targets.some((t) => t !== caster)) return busy;
     if (!this.isAttack(skill)) return null;
     if (skill.cone) return `Engaged with ${opp.character.name}: can't watch other enemies.`;
@@ -1112,10 +1183,32 @@ export class Battle {
 
   /**
    * The opponent's free basic attack when someone breaks away from an engagement (ignores range). It's struck as the
-   * engagement breaks, so a ready Hand Bow doesn't fire (freeBasic).
+   * engagement breaks, so a ready Hand Bow doesn't fire (freeBasic). Lockdown pins the victim down with it (pin).
    */
   private opportunityAttack(attacker: Unit, victim: Unit): BattleEvent[] {
-    return this.freeBasic(attacker, victim, 'opportunity', 1);
+    const events = this.freeBasic(attacker, victim, 'opportunity', 1);
+    if (attacker.alive && victim.alive) events.push(...this.pin(attacker, victim));
+    return events;
+  }
+
+  /**
+   * Lockdown: `attacker`'s opportunity attack hit `victim`. It's Staggered (for its next turn: on its own turn, the rest of
+   * this one doesn't count; Resist can shrug that off), and on its own turn it loses its movement AP if it still has it.
+   */
+  private pin(attacker: Unit, victim: Unit): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    for (const sk of this.passives(attacker)) {
+      const p = sk.opportunityPin;
+      if (!p) continue;
+      const own = victim.team === this.phase;
+      events.push({ type: 'passive', target: attacker.uid, name: sk.name, text: sk.name });
+      events.push(...this.applyStatus(attacker, victim, p.status, p.turns + (own ? 1 : 0), 1));
+      if (own && !victim.moved && victim.ap > 0) {
+        victim.moved = true;
+        victim.ap -= 1;
+      }
+    }
+    return events;
   }
 
   /**
@@ -1181,6 +1274,93 @@ export class Battle {
     u.ap = 0;
     u.acted = true;
     this.updateSightings();
+  }
+
+  // ---- bleeding out -----------------------------------------------------------------
+
+  /** `team`'s fallen who are bleeding out, the most urgent first. */
+  bleeding(team: Team = 'player'): Unit[] {
+    return this.units.filter((u) => u.team === team && u.down?.state === 'bleeding').sort((a, b) => a.down!.health - b.down!.health);
+  }
+
+  /** The fallen lying on a tile, not dead yet: bleeding out (the most urgent first), then stabilized. */
+  fallenAt(p: Point): Unit[] {
+    const order = (u: Unit) => (u.down!.state === 'bleeding' ? 0 : 1000) + u.down!.health;
+    return this.units.filter((u) => u.down && u.down.state !== 'dead' && u.x === p.x && u.y === p.y).sort((a, b) => order(a) - order(b));
+  }
+
+  /** Bleeding allies `u` could stabilize from `from`: next to it, or on its own tile. The most urgent first. */
+  stabilizeTargets(u: Unit, from: Point = u): Unit[] {
+    const id = this.skillIds(u).find((s) => this.def(u, s).stabilize);
+    return id ? this.bleeding(u.team).filter((t) => this.canAim(u, this.def(u, id), t, from)) : [];
+  }
+
+  /**
+   * A party member fell: they bleed out with the Health the fall leaves them (see condition.ts healthLoss). With none left
+   * they die at once. Enemies, and anyone in a friendly fight, just fall.
+   */
+  private fall(u: Unit): BattleEvent[] {
+    if (u.team !== 'player' || u.spawned || u.character.enemyType || this.options.friendly) return [];
+    const events: BattleEvent[] = [];
+    for (const id of traitsWith(u.character, 'injury')) this.reveal(u, id, events);
+    const health = Math.max(0, healthOf(u.character) - healthLoss(0, true, injuryRatio(u.character)));
+    u.down = { state: 'bleeding', health, bled: 0, ...(this.phase === u.team ? { fresh: true } : {}) };
+    if (health > 0) events.push({ type: 'bleeding', target: u.uid, turns: bleedTurns(health), health, fell: true });
+    else events.push(this.bledOut(u));
+    return events;
+  }
+
+  /** Out of Health: they die. */
+  private bledOut(u: Unit): BattleEvent {
+    u.down!.health = 0;
+    u.down!.state = 'dead';
+    return { type: 'died', target: u.uid };
+  }
+
+  /** The end of the party's turn: everyone bleeding out loses Health, and dies at 0. */
+  private bleedOut(): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    for (const u of this.bleeding()) {
+      const d = u.down!;
+      if (d.fresh) {
+        d.fresh = false;
+        continue;
+      }
+      const lost = Math.min(d.health, GUILD.condition.bleedPerTurn);
+      d.health -= lost;
+      d.bled += lost;
+      events.push(d.health > 0 ? { type: 'bleeding', target: u.uid, turns: bleedTurns(d.health), health: d.health, fell: false } : this.bledOut(u));
+    }
+    return events;
+  }
+
+  /**
+   * Is someone bleeding out while a party member still stands? Then a won battle isn't over yet: they keep bleeding, and
+   * the party has to get to them in time (BattleScene.checkEnd).
+   */
+  fallenToSave(): boolean {
+    return this.bleeding().length > 0 && this.living('player').length > 0;
+  }
+
+  /**
+   * How each party member came out of the battle, for the campaign (city.ts battleInjuries). Whoever is still
+   * bleeding when it ends dies, won or not. Someone stabilized comes home from a won battle; if the party left without
+   * them (it fled, or was wiped out), they get away with a chance of condition.leftBehindEscape.
+   */
+  conditions(outcome: 'victory' | 'left' | 'defeat', rng: Rng): BattleCondition[] {
+    const fate = (d: Down): BattleCondition['fate'] => {
+      if (d.state === 'dead') return 'bledOut';
+      if (d.state === 'bleeding') return 'leftBleeding';
+      if (outcome === 'victory') return undefined;
+      return rng() < GUILD.condition.leftBehindEscape ? 'gotAway' : 'leftBehind';
+    };
+    return this.units.filter((u) => u.team === 'player').map((u) => ({
+      id: u.character.id,
+      lowestHp: u.lowestHp / u.stats.health,
+      fell: !u.alive && !u.exited,
+      kills: u.kills ?? 0,
+      ...(u.down ? { bled: u.down.bled, fate: fate(u.down) } : {}),
+    }));
   }
 
   /** An enemy standing on an exit tile (see canExitAt) flees the battle and is removed. Ends its turn. */
@@ -1394,6 +1574,7 @@ export class Battle {
     // Dash: a second move with the action AP, only once the regular move is spent.
     if (skill.target === 'move') return u.moved && !u.engagedWith;
     if (skill.switchMode) return !!this.modesOf(u);
+    if (skill.stabilize) return this.bleeding(u.team).length > 0;
     return true;
   }
 
@@ -1878,6 +2059,7 @@ export class Battle {
   targetError(caster: Unit, skill: SkillDef, tile: Point, from: Point = caster): string | null {
     skill = this.skillFor(caster, skill);
     if (skill.target !== 'unit') return null;
+    if (skill.stabilize) return this.targetsOf(caster, skill, tile, from).length ? null : 'Nobody is bleeding out there.';
     const t = this.occupantFrom(caster, from, tile);
     if (!t || this.hiddenFrom(caster, t)) return `${skill.name} needs a unit to target.`;
     if (skill.affects === 'ally' && t.team !== caster.team) return `${skill.name} only works on your own side.`;
@@ -2184,6 +2366,8 @@ export class Battle {
         return all;
       }
       case 'unit': {
+        // Stabilize: the fallen don't hold their tile, so someone may be standing over them.
+        if (skill.stabilize) return this.fallenAt(tile).filter((x) => x.team === caster.team && x.down!.state === 'bleeding').slice(0, 1);
         const t = this.occupantFrom(caster, from, tile);
         if (t && this.hiddenFrom(caster, t)) return [];
         // Engage (engaging without attacking) does nothing once either side is already engaged, except that it can
@@ -2281,7 +2465,13 @@ export class Battle {
    * part of its Resist; `known`: only if the party knows about the trait, for what the screen shows).
    */
   resistChance(t: Unit, source?: Unit, known = false): number {
-    return Math.round(resistChance(penetrate(this.stat(t, 'resist'), this.resistPenOf(source, t, known) * 100, 0), this.rules.defenseScale) * 100);
+    const chance = resistChance(penetrate(this.stat(t, 'resist'), this.resistPenOf(source, t, known) * 100, 0), this.rules.defenseScale);
+    return Math.round((this.rollsAgain(source, t) ? chance * chance : chance) * 100);
+  }
+
+  /** Afflictor: does a debuff `source` puts on `t`, an enemy, get a second roll when it fails? */
+  private rollsAgain(source: Unit | undefined, t: Unit): boolean {
+    return !!source && source.team !== t.team && this.passiveFlag(source, 'rerollStatus');
   }
 
   /**
@@ -2400,9 +2590,11 @@ export class Battle {
       physical: (part.pAtk ?? 0) * this.stat(attacker, 'pAtk') + (part.def ?? 0) * this.stat(attacker, 'defense') + (part.missingHp ?? 0) * (target.stats.health - target.hp),
       magical: (part.mAtk ?? 0) * this.stat(attacker, 'mAtk') + (part.flatMagical ?? 0),
     };
-    const cover = (1 - this.coverFrom(target, projectile)) * this.traitDamageMult(attacker, target);
+    const cover = 1 - this.coverFrom(target, projectile);
+    const traits = this.traitDamagePcts(attacker, target);
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
-      type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0)) * cover * this.passiveDamageFactor(attacker, target, type, projectile))),
+      type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0)) * cover
+        * pctFactor([...traits, ...this.passiveDamagePcts(attacker, target, type, projectile)]))),
     }));
     return out.length ? out : [{ type: 'physical', amount: 1 }];
   }
@@ -2411,13 +2603,13 @@ export class Battle {
    * Passives that change a hit's damage: the attacker's Pack Tactics (more when an ally of its stands next to the
    * target), the target's Stony Hide (less from projectiles) and Incorporeal (less Physical damage).
    */
-  passiveDamageFactor(attacker: Unit, target: Unit, type: DamageType, projectile: boolean): number {
-    let m = 1;
+  private passiveDamagePcts(attacker: Unit, target: Unit, type: DamageType, projectile: boolean): number[] {
+    const out: number[] = [];
     const flank = this.passiveSum(attacker, 'flankBonus');
-    if (flank && this.living(attacker.team).some((a) => a !== attacker && dist(a, target) <= 1.5 + EPS)) m *= 1 + flank;
-    if (projectile) m *= Math.max(0, 1 - this.passiveSum(target, 'projectileResist'));
-    if (type === 'physical') m *= Math.max(0, 1 - this.passiveSum(target, 'physicalResist'));
-    return m;
+    if (flank && this.living(attacker.team).some((a) => a !== attacker && dist(a, target) <= 1.5 + EPS)) out.push(flank);
+    if (projectile) out.push(-this.passiveSum(target, 'projectileResist'));
+    if (type === 'physical') out.push(-this.passiveSum(target, 'physicalResist'));
+    return out;
   }
 
   /** Damage reduction (0-1) for a unit on its tile: forest shelters it from projectiles, a barricade from everything. */
@@ -2741,9 +2933,30 @@ export class Battle {
 
   /** Shield points `skill` gives `target` when `caster` uses it. */
   shieldAmount(caster: Unit, skill: SkillDef, target: Unit): number {
-    const sh = skill.shield;
-    if (!sh) return 0;
+    return skill.shield ? this.shieldPoints(caster, skill.shield, target) : 0;
+  }
+
+  /** Shield points `sh` comes to for `target` when `caster` gives it. */
+  private shieldPoints(caster: Unit, sh: NonNullable<SkillDef['shield']>, target: Unit): number {
     return Math.round(target.stats.health * (sh.maxHpPct ?? 0) + (target.stats.health - target.hp) * (sh.missingHpPct ?? 0) + this.stat(caster, 'mAtk') * (sh.mAtk ?? 0));
+  }
+
+  /** Shield `t` for `turns` turns. A shield replaces the one of the same `name`; others (Surge's beside a Barrier's) add up. */
+  private giveShield(u: Unit, t: Unit, name: string, amount: number, turns: number): BattleEvent[] {
+    t.statuses = t.statuses.filter((s) => s.id !== 'shield' || s.name !== name);
+    if (amount > 0) t.statuses.push({ id: 'shield', name, debuff: false, stacks: 0, amount, turns, tick: 'start' });
+    return [{ type: 'shield', source: u.uid, target: t.uid, amount }];
+  }
+
+  /**
+   * Surge: what `u` using `skill` (as listed) on `t` also gives it: a status (+4 Movement this turn) and a shield. Only
+   * supporting Mage spells count, on an ally other than the caster. Null when it gives nothing.
+   */
+  surgeOn(u: Unit, skill: SkillDef, t: Unit): { name: string; status?: { status: string; turns: number; stacks?: number }; shield: number; turns: number } | null {
+    if (t === u || t.team !== u.team || skill.affects !== 'ally' || !MAGE_SPELLS.has(skill.id)) return null;
+    const sk = this.passives(u).find((s) => s.allySpellStatus || s.allySpellShield);
+    if (!sk) return null;
+    return { name: sk.name, status: sk.allySpellStatus, shield: sk.allySpellShield ? this.shieldPoints(u, sk.allySpellShield, t) : 0, turns: sk.allySpellShield?.turns ?? 0 };
   }
 
   /** What `skill` heals: its share of the caster's M.Atk, plus (Emergency Heal) a share of `target`'s missing HP. */
@@ -2786,6 +2999,7 @@ export class Battle {
     }
     const hit: BattleEvent = { type: 'damage', source, target: target.uid, amount: taken, absorbed, killed, cause, ...(damageType ? { damageType } : {}) };
     const events: BattleEvent[] = [hit];
+    if (killed) events.push(...this.fall(target));
     if (fortitude) events.push({ type: 'passive', target: target.uid, name: this.passives(target).find((sk) => sk.surviveLethal)!.name, text: '1 HP' });
     const killer = killed && source ? this.units.find((x) => x.uid === source) : undefined;
     if (killer && killer.team !== target.team) killer.kills = (killer.kills ?? 0) + 1;
@@ -3022,6 +3236,10 @@ export class Battle {
     const ambush = stealthBefore.length ? this.passiveSum(u, 'stealthStrikeBonus') : 0;
     const landing = ambush && used.hits ? { ...used, hits: scaleHits(used.hits, 1 + ambush) } : used;
     this.strike(u, skill, landing, targets, events);
+    if (skill.stabilize) for (const t of targets) {
+      t.down!.state = 'stable';
+      events.push({ type: 'stabilized', source: u.uid, target: t.uid, health: t.down!.health });
+    }
     // Many Heads, Tail Spikes: other enemies nearby take a hit too (nearest first, ones the user's side can see).
     if (used.extraTargets && u.alive) {
       const x = used.extraTargets;
@@ -3235,26 +3453,27 @@ export class Battle {
         if (healer) this.reveal(u, healer.id, events);
       }
       if (skill.shield) {
-        const amount = this.shieldAmount(u, skill, t);
-        t.statuses = t.statuses.filter((s) => s.id !== 'shield');
-        t.statuses.push({ id: 'shield', name: 'Shield', debuff: false, stacks: 0, amount, turns: skill.shield.turns, tick: 'start' });
-        events.push({ type: 'shield', source: u.uid, target: t.uid, amount });
+        events.push(...this.giveShield(u, t, 'Shield', this.shieldAmount(u, skill, t), skill.shield.turns));
       }
       if (skill.cleanse) {
         const removed = t.statuses.filter((s) => s.debuff).map((s) => s.name);
         t.statuses = t.statuses.filter((s) => !s.debuff);
         events.push({ type: 'cleanse', source: u.uid, target: t.uid, removed });
       }
+      // Surge: spells on allies also speed them up and shield them.
+      const surge = this.surgeOn(u, skill, t);
+      if (surge?.status) events.push(...this.applyStatus(u, t, surge.status.status, surge.status.turns, surge.status.stacks ?? 1, true));
+      if (surge?.shield) events.push(...this.giveShield(u, t, surge.name, surge.shield, surge.turns));
     }
     this.strikeTags = [];
   }
 
   /**
-   * Bodies `u` could raise (Raise Dead): fallen units (not ones brought in mid-battle, or raised already) within
+   * Bodies `u` could raise (Raise Dead): the dead (not units brought in mid-battle, raised already or bleeding out) within
    * `radius` whose tile is free, nearest first.
    */
   corpsesNear(u: Unit, radius: number): Unit[] {
-    return this.units.filter((c) => !c.alive && !c.escaped && !c.surrendered && !c.exited && !c.spawned && !c.raised
+    return this.units.filter((c) => !c.alive && !c.escaped && !c.surrendered && !c.exited && !c.spawned && !c.raised && (!c.down || c.down.state === 'dead')
       && withinRange(dist(u, c), radius) && passable(this.map, c.x, c.y) && !this.unitAt(c.x, c.y))
       .sort((a, b) => dist(u, a) - dist(u, b));
   }
@@ -3332,7 +3551,8 @@ export class Battle {
   /**
    * Push `t` up to `tiles` tiles in direction `dir` (knockback, Sonic Boom). Walls and units stop it. Each tile it's
    * pushed onto counts as entering it: zones hit and enemy overwatch fires. Being moved breaks Stealth, and pushes it
-   * out of an engagement: the old opponent gets a free basic attack (opportunity attack).
+   * out of an engagement: the old opponent gets a free basic attack (opportunity attack), once the push is over, or with
+   * Lockdown right away: that stops the push there.
    */
   private pushUnit(t: Unit, dir: Point, tiles: number): BattleEvent[] {
     const events: BattleEvent[] = [];
@@ -3352,6 +3572,8 @@ export class Battle {
       const watch = this.triggerOverwatch(t);
       events.push(...watch.events);
       if (watch.interrupted) break;
+      const holder = t.alive ? this.opponentOf(t) : null;
+      if (holder && this.passiveFlag(holder, 'opportunityPin')) break;
     }
     if (!moved) return events;
     const partner = t.alive ? this.opponentOf(t) : null;
@@ -3364,11 +3586,14 @@ export class Battle {
   }
 
   /**
-   * Where a push (Sonic Boom) of `t` toward `dir` would end, tile by tile (for previews). Stops at walls and units.
+   * Where a push (Sonic Boom) of `t` toward `dir` would end, tile by tile (for previews). Stops at walls and units, and
+   * after a tile when it's pushed off an opponent with Lockdown.
    */
   pushPath(t: Unit, dir: Point, tiles: number): Point[] {
     const out: Point[] = [];
     let at = { x: t.x, y: t.y };
+    const holder = this.opponentOf(t);
+    if (holder && this.passiveFlag(holder, 'opportunityPin')) tiles = Math.min(tiles, 1);
     for (let i = 0; i < tiles; i++) {
       const to = { x: at.x + dir.x, y: at.y + dir.y };
       const occ = this.unitAt(to.x, to.y);
@@ -3419,9 +3644,15 @@ export class Battle {
       const n = tough ? TRAITS[tough].resistMore!.mult : 1;
       const chance = Math.min(1, cursed * n);
       if (plain > 0) {
-        const roll = this.rng();
+        let roll = this.rng();
+        // Afflictor: resisted, it rolls once more.
+        const again = roll < chance && this.rollsAgain(source, t);
+        if (again) {
+          roll = this.rng();
+          if (roll >= chance) return [...this.rerolled(source), ...this.applyStatus(source, t, id, turns, stacks, true)];
+        }
         if (roll < chance) {
-          const events: BattleEvent[] = [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: Math.round(chance * 100) }];
+          const events: BattleEvent[] = [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: Math.round((again ? chance * chance : chance) * 100) }];
           // Resisted only thanks to the trait: it shows.
           if (tough && roll >= cursed) this.reveal(t, tough, events);
           return events;
@@ -3474,6 +3705,12 @@ export class Battle {
     if (def.reveals) t.statuses = t.statuses.filter((s) => !STATUSES[s.id]?.stealth);
     const now = t.statuses.filter((s) => s.id === id).pop()!;
     return [{ type: 'status', source: source.uid, target: t.uid, name: def.stacking ? `${def.name} x${now.stacks}` : def.name }];
+  }
+
+  /** Afflictor's second roll came through. */
+  private rerolled(source: Unit): BattleEvent[] {
+    const name = this.passives(source).find((sk) => sk.rerollStatus)!.name;
+    return [{ type: 'passive', target: source.uid, name, text: name }];
   }
 
   /**
@@ -3611,7 +3848,12 @@ export class Battle {
       if (def.weaponOnHit) events.push(...this.dealHit(u, t, scaleHits([def.weaponOnHit], mod)[0], cause, projectile));
       // Fire Weapon / Ice Weapon: a stack of Burn / Chilled with each hit, sure on a full swing (rolled below it).
       for (const a of def.weaponOnHitStatus ?? []) {
-        if (!t.alive || (mod < 1 && this.rng() >= mod)) continue;
+        if (!t.alive) continue;
+        if (mod < 1 && this.rng() >= mod) {
+          // Afflictor: a miss rolls once more too.
+          if (!this.rollsAgain(u, t) || this.rng() >= mod) continue;
+          events.push(...this.rerolled(u));
+        }
         events.push(...this.applyStatus(u, t, a.status, a.turns, a.stacks ?? 1));
       }
     }
@@ -3718,6 +3960,8 @@ export class Battle {
       }
       if (!u.alive) u.acted = true;
     }
+    // Whoever fell as the turn began (Poison) has the whole turn ahead of them: its end counts.
+    for (const u of this.bleeding(team)) u.down!.fresh = false;
     this.updateSightings();
     return events;
   }
@@ -3761,6 +4005,7 @@ export class Battle {
     for (const u of this.living(this.phase)) {
       for (const z of this.zonesAt(u)) events.push(...this.zoneHit(z, u, z.def.endTurnHits));
     }
+    if (this.phase === 'player') events.push(...this.bleedOut());
     const next: Team = this.phase === 'player' ? 'enemy' : 'player';
     if (next === this.firstTeam) {
       events.push(...this.plunder());

@@ -320,7 +320,8 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
   if (r.health !== undefined) out.health = num(r.health, `${path}.health`, 0, 100);
   if (r.morale !== undefined) out.morale = num(r.morale, `${path}.morale`, 0, 100);
   if (r.traits !== undefined) {
-    const traits = arr(r.traits, `${path}.traits`).map((t, i) => oneOf(t, TRAIT_IDS, `${path}.traits[${i}]`));
+    // Saves from before the main character could die gave them a trait of their own: dropped.
+    const traits = arr(r.traits, `${path}.traits`).filter((t) => t !== 'protagonist').map((t, i) => oneOf(t, TRAIT_IDS, `${path}.traits[${i}]`));
     if (traits.length) out.traits = [...new Set(traits)];
   }
   if (r.hiddenTraits !== undefined) {
@@ -376,6 +377,14 @@ function validateTravel(raw: unknown, party: Character[]): Travel {
     ...(o.carriage === undefined ? {} : { carriage: validateCarriage(o.carriage, 'travel.carriage') }),
     members: arr(o.members, 'travel.members').filter((id): id is string => typeof id === 'string' && ids.has(id)),
     ...(o.fought === true ? { fought: true } : {}),
+    ...(o.roaming === true ? { roaming: true } : {}),
+    ...(o.sponsorOwed === undefined ? {} : {
+      sponsorOwed: arr(o.sponsorOwed, 'travel.sponsorOwed').map((x, i) => {
+        const p = `travel.sponsorOwed[${i}]`;
+        const d = obj(x, p);
+        return { id: str(d.id, `${p}.id`), gold: int(d.gold, `${p}.gold`), count: int(d.count, `${p}.count`) };
+      }),
+    }),
     ...validateEncounterState(o),
   };
 }
@@ -520,6 +529,8 @@ function validateQuestReport(raw: unknown): QuestReport | undefined {
     renown: n(raw.renown),
     fullRenown: n(raw.fullRenown, 0),
     lines: Array.isArray(raw.lines) ? raw.lines.filter((l): l is string => typeof l === 'string') : [],
+    ...(raw.deaths === undefined ? {} : { deaths: n(raw.deaths, 0, 99) }),
+    ...(raw.pending === true ? { pending: true } : {}),
   };
 }
 
@@ -615,16 +626,15 @@ function validateLoans(raw: unknown, owned: GameState['residences']): NonNullabl
 function validateState(raw: Record<string, unknown>): GameState {
   const progress = obj(raw.progress, 'progress');
   const party = arr(raw.party, 'party').map((c, i) => validateCharacter(c, `party[${i}]`, { member: true }));
-  if (party.length === 0) bad('party', 'must contain the main character');
+  if (party.length === 0) bad('party', 'must have someone in it');
   if (party.length > GUILD.maxRoster) bad('party', `can have at most ${GUILD.maxRoster} members`);
   uniqueIds(party, 'party');
   const mainId = str(raw.mainId, 'mainId');
-  const main = party.find((c) => c.id === mainId);
-  if (!main) bad('mainId', `"${mainId}" is not in the party`);
-  if (main!.contract?.type !== 'main') bad('mainId', 'must point at the member with contract type "main"');
+  // Nobody has the "main" contract while the party's leader is dead and the player hasn't named another (leader.ts).
   const mains = party.filter((c) => c.contract?.type === 'main');
   if (mains.length > 1) bad('party', 'can only have one member with contract type "main"');
-  if (!main!.traits?.includes('protagonist')) bad('mainId', 'must point at a member with the "protagonist" trait');
+  const main = party.find((c) => c.id === mainId);
+  if (main ? main.contract?.type !== 'main' : mains.length > 0) bad('mainId', main ? 'must point at the member with contract type "main"' : `"${mainId}" is not in the party`);
   const lineup = arr(raw.lineup, 'lineup').map((id, i) => {
     if (typeof id !== 'string' || !party.some((c) => c.id === id)) bad(`lineup[${i}]`, `"${String(id)}" is not in the party`);
     return id as string;

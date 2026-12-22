@@ -61,11 +61,18 @@ export function roadThreat(p: Place): number {
   return around.reduce((sum, n) => sum + regionThreat(n.id), 0) / around.length - E().roadBelow;
 }
 
-/** The quest site at the end of the path the party is on, or has just come off (the nearest region if neither). */
+/**
+ * The quest site at the end of the path the party is on, or has just come off (the nearest region if neither). On a
+ * shortcut, the nearer of the sites it joins; one that joins none goes through the country of the nearest.
+ */
 export function pathSite(t: Travel): string {
   const e = t.to === undefined ? undefined : edgeBetween(t.at, t.to);
+  if (e?.shortcut) {
+    const ends = REGIONS.filter((n) => n.id === e.a || n.id === e.b);
+    return nearest(ends.length ? ends : REGIONS, travelPoint(t))[0].id;
+  }
   if (e?.path) return e.b;
-  const by = REGION_EDGES.filter((x) => x.path && [x.a, x.b].some((id) => id === t.at || id === t.to)).map((x) => regionNode(x.b));
+  const by = REGION_EDGES.filter((x) => x.path && !x.shortcut && [x.a, x.b].some((id) => id === t.at || id === t.to)).map((x) => regionNode(x.b));
   return nearest(by.length ? by : REGIONS, travelPoint(t))[0].id;
 }
 

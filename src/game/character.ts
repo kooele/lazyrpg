@@ -214,7 +214,7 @@ export function skillPoints(c: Character): number {
 }
 
 /**
- * Every skill the unit has. Adventurers: weapon skills, picked tree skills, passives, then the basic abilities (Dash, Overwatch).
+ * Every skill the unit has. Adventurers: weapon skills, picked tree skills, passives, then the basic abilities (Dash, Overwatch, Stabilize).
  * Enemies: weapon skills (if any), the type's skills, then the loadout's skills.
  * The first skill is always the basic attack.
  */
@@ -236,8 +236,8 @@ export function allSkills(c: Character): string[] {
 /** Slots per skill-bar page (hotkeys 1-9, 0). */
 export const BAR_PAGE = 10;
 
-/** Skills that go on the battle skill bar: everything but passives (always in effect). */
-const barSkills = (c: Character) => allSkills(c).filter((id) => SKILLS[id]?.target !== 'passive');
+/** Skills that go on the battle skill bar: everything but passives (always in effect) and Stabilize (it has a button of its own). */
+const barSkills = (c: Character) => allSkills(c).filter((id) => SKILLS[id]?.target !== 'passive' && !SKILLS[id]?.stabilize);
 
 /** Default bar: basic attack, then the basic abilities (Overwatch, Dash), then everything else in order. */
 export function defaultSkillBar(c: Character): string[] {

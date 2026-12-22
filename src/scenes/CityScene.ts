@@ -5,11 +5,12 @@ import { OBJECTIVES } from '../game/objective';
 import { GUILD, INN_TIERS, RINGS } from '../data/guild';
 import { MAX_PARTY_SIZE } from '../data/content';
 import { SPECIAL_QUEST_TYPES, type Character } from '../data/types';
-import { buyDrinks, residents, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, noteReveals, prisonersAtGate, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
+import { buyDrinks, residents, departBlock, drinkers, drinksCost, endDay, forecastNight, lineupMembers, noteReveals, prisonersAtGate, questFought, registerPrisoner, turnInPrisoner, canEnslave, prisonerWanted } from '../game/city';
 import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
 import { registrationFee, slaveTax } from '../game/contracts';
+import { needsLeader } from '../game/leader';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, traitTag, usingTouch, toast, clearScene } from '../ui/widgets';
@@ -31,6 +32,8 @@ interface Place {
   /** Scene to open (and its data); places without one aren't open yet. */
   scene?: string;
   data?: object;
+  /** The city gate: setting out (no scene of its own). */
+  gate?: boolean;
   /** Where its name goes beside its pin (default: above), where pins crowd together. */
   label?: 'left' | 'right' | 'below';
 }
@@ -55,6 +58,7 @@ const PLACES: Place[] = [
   { name: "Lord's Manor", blurb: 'Seat of the Lord of Arch City.', at: [860, 378], label: 'below' },
   { name: 'Central Church', blurb: `The great cathedral at the heart of the city: stronger blessings (up to +${maxBlessing('central')}% all stats) and healing (+${GUILD.churches.central.heal.health} Health).`, at: [655, 375], scene: 'Church', data: { church: 'central' }, label: 'left' },
   { name: 'Estate Office', blurb: 'Buy and sell residences across the city.', at: [990, 330], scene: 'Estate', label: 'right' },
+  { name: 'City Gate', blurb: 'Set out on the road, on your quest or without one, and buy supplies for the trip.', at: [757, 890], gate: true, label: 'right' },
   { name: "Patrons' Hall", blurb: 'Where the wealthy meet: sign a contract with a sponsor who pays the party on their own terms.', at: [815, 515], scene: 'Sponsors', label: 'below' },
 ];
 
@@ -80,6 +84,11 @@ export class CityScene extends Phaser.Scene {
   create(): void {
     if (!session.state) {
       this.scene.start('MainMenu');
+      return;
+    }
+    // The leader is dead: someone else takes over first (or the game is over).
+    if (needsLeader(session.state)) {
+      this.scene.start('Leader', { returnTo: 'City', data: { arrived: this.arrived } });
       return;
     }
     // Out on the regional map: show the map, unless the player switched to the city (the Arch City button there).
@@ -149,7 +158,8 @@ export class CityScene extends Phaser.Scene {
       qy += members.height + 10;
       if (state.travel) {
         // Out on the road: no setting out (the world map, top right, goes back to them).
-        qy += text(this, RX + 12, qy, 'The party is out on the road.', { fontSize: '13px', color: COLORS.dim }).height + 4;
+        qy += text(this, RX + 12, qy, questFought(state) ? 'Fought. The quest is completed, and pays, once the party is back.'
+          : state.travel.fought || state.travel.roaming ? 'The party is out on the road: this quest waits until it is back.' : 'The party is out on the road.', { fontSize: '13px', color: COLORS.dim, wordWrap: { width: TW } }).height + 4;
       } else {
         const block = departBlock(state);
         button(this, RX + 12, qy, TW, 32, !block ? 'Set Out from the City Gate' : 'No Adventurers in the Lineup', () => this.depart(), {
@@ -158,9 +168,10 @@ export class CityScene extends Phaser.Scene {
         qy += 32;
       }
     } else if (state.travel) {
-      // The quest is done, and the party is on its way home.
+      // The quest is done, and the party is on its way home; or it set out without one.
       const who = travellers(state);
-      qy += this.nameList(RX + 12, qy, 'The quest is done: ', who.map((c) => c.name), ` ${who.length === 1 ? 'is' : 'are'} on the way home.`, { fontSize: '14px' }, TW, 4, 'more').height;
+      const out = state.travel.roaming;
+      qy += this.nameList(RX + 12, qy, out ? 'None: ' : 'The quest is done: ', who.map((c) => c.name), ` ${who.length === 1 ? 'is' : 'are'} ${out ? 'out on the road without one' : 'on the way home'}.`, { fontSize: '14px' }, TW, 4, 'more').height;
     } else {
       const done = state.lastQuestDay === state.day;
       qy += text(this, RX + 12, qy, done ? 'Back from a quest today. Accept the next one at the Adventurer Guild and set out whenever you\'re ready.' : 'None. Visit the Adventurer Guild\'s quest board (Outer City).', { fontSize: '14px', wordWrap: { width: TW } }).height + 10;
@@ -472,7 +483,7 @@ export class CityScene extends Phaser.Scene {
 
   /** A map pin: gold for open locations, grey for ones that aren't open yet. */
   private pin(p: Place, x: number, y: number): void {
-    const open = !!p.scene;
+    const open = !!p.scene || !!p.gate;
     // Four looks (open or not, hovered or not), each drawn once into a shared texture.
     const bounds = { x: -10, y: -10, w: 22, h: 23 };
     const look = (hover: boolean) => {
@@ -516,19 +527,21 @@ export class CityScene extends Phaser.Scene {
 
   private visit(p: Place): void {
     if (p.scene) this.scene.start(p.scene, p.data);
+    else if (p.gate) this.depart();
     else toast(this, `${p.name} is not open yet.`, COLORS.dim);
   }
 
+  /** At the city gate: set out, on the accepted quest or without one. */
   private depart(): void {
     const state = requireState();
-    const q = state.quest;
     const block = departBlock(state);
-    if (!q || block) return toast(this, block ?? 'Accept a quest at the Adventurer Guild first.', COLORS.bad);
-    this.departDialog(q.title, lineupMembers(state));
+    if (block) return toast(this, block, COLORS.bad);
+    this.departDialog(lineupMembers(state));
   }
 
   /** Confirm setting out, showing the lineup the way Manage Party's slots do. */
-  private departDialog(title: string, members: Character[]): void {
+  private departDialog(members: Character[]): void {
+    const quest = requireState().quest;
     const SW = 76;
     const SH = 100;
     const GAP = 8;
@@ -539,7 +552,7 @@ export class CityScene extends Phaser.Scene {
     const layer = this.add.container(0, 0).setDepth(1000);
     layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     layer.add(panel(this, X, Y, W, H));
-    layer.add(text(this, WIDTH / 2, Y + 18, `Set Out: ${title}?`, { fontSize: '18px', color: COLORS.gold, align: 'center', wordWrap: { width: W - 40 } }).setOrigin(0.5, 0));
+    layer.add(text(this, WIDTH / 2, Y + 18, quest ? `Set Out: ${quest.title}?` : 'Set Out without a Quest?', { fontSize: '18px', color: COLORS.gold, align: 'center', wordWrap: { width: W - 40 } }).setOrigin(0.5, 0));
     const left = WIDTH / 2 - (MAX_PARTY_SIZE * (SW + GAP) - GAP) / 2;
     const top = Y + 60;
     for (let i = 0; i < MAX_PARTY_SIZE; i++) {
@@ -560,13 +573,14 @@ export class CityScene extends Phaser.Scene {
     const trip = tripSupplies(state, members);
     const have = packOf(state).supplies;
     const short = have < trip.needed;
-    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} packed · the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${trip.perNight})${short ? ' · some will go hungry' : ''}\nCargo: ${cargoText(state)} · loot and prisoners need room too`, {
+    const need = quest ? `the trip needs about ${trip.needed} (${trip.nights} night${trip.nights === 1 ? '' : 's'} × ${trip.perNight})${short ? ' · some will go hungry' : ''}` : `a night camped takes ${trip.perNight}`;
+    layer.add(text(this, X + 24, top + SH + 14, `Supplies: ${have} packed · ${need}\nCargo: ${cargoText(state)} · loot and prisoners need room too`, {
       fontSize: '12px', color: short ? COLORS.bad : COLORS.dim, wordWrap: { width: W - 200 },
     }));
     layer.add(button(this, X + W - 24 - 150, top + SH + 8, 150, 32, 'Buy Supplies', () => {
       suppliesDialog(this, 'Supplies at the City Gate', members, () => {
         layer.destroy();
-        this.departDialog(title, members);
+        this.departDialog(members);
       });
     }, { fontSize: 13 }));
     layer.add(button(this, WIDTH / 2 - 170, Y + H - 64, 150, 44, 'Set Out', () => {

@@ -3,7 +3,7 @@
 // One at a time. Pure logic (no Phaser).
 import { ENEMIES } from '../data/enemies';
 import { GUILD, type SponsorEffect } from '../data/guild';
-import type { Character, GameState, QuestType, Rank, Sponsor } from '../data/types';
+import type { Character, GameState, QuestType, Rank, Sponsor, Travel } from '../data/types';
 import type { Rng } from './character';
 import { incomeFor } from './campaign';
 import { OBJECTIVES } from './objective';
@@ -129,28 +129,46 @@ function pay(state: GameState, d: Sponsor, times: number, why: string): string[]
   return [`${d.name} pays ${gold} gold (${why}).`];
 }
 
-/** What a quest brought a sponsor's way: its type, whether it was completed, the enemies killed and the prisoners taken. */
-export interface QuestDeeds {
-  type: QuestType;
-  success: boolean;
-  killed: readonly Character[];
-  prisoners: number;
+/** A completed quest's sponsor money, from one who pays for its type. Returns report lines. */
+export function sponsorQuestPay(state: GameState, type: QuestType): string[] {
+  const d = currentSponsor(state);
+  return d?.pays === 'quest' && (!d.types || d.types.includes(type)) ? pay(state, d, 1, 'a quest completed') : [];
 }
 
+const deeds = (d: Sponsor, n: number) => `${n} ${d.pays === 'kill' ? 'kill' : 'prisoner'}${n === 1 ? '' : 's'}`;
+
 /**
- * A quest's sponsor money: for a completed quest (of the sponsor's types), for each enemy of the sponsor's kind killed
- * on it, or for each prisoner taken (whether or not it passed). Returns report lines.
+ * What a battle earns from a sponsor who pays for kills (of their kind of enemy) or prisoners. On a journey they owe it, at
+ * the pay of the contract now, until the party is back (Travel.sponsorOwed, settleSponsors); otherwise they pay at once.
+ * Returns report lines.
  */
-export function sponsorQuestPay(state: GameState, q: QuestDeeds): string[] {
+export function sponsorBattlePay(state: GameState, killed: readonly Character[], prisoners: number): string[] {
   const d = currentSponsor(state);
-  if (!d) return [];
-  if (d.pays === 'quest' && q.success && (!d.types || d.types.includes(q.type))) return pay(state, d, 1, 'a quest completed');
-  if (d.pays === 'kill') {
-    const n = q.killed.filter((c) => c.enemyType && ENEMIES[c.enemyType]?.ai === d.ai).length;
-    if (n > 0) return pay(state, d, n, `${n} kill${n === 1 ? '' : 's'}`);
+  const n = d?.pays === 'kill' ? killed.filter((c) => c.enemyType && ENEMIES[c.enemyType]?.ai === d.ai).length : d?.pays === 'capture' ? prisoners : 0;
+  if (!d || n <= 0) return [];
+  if (!state.travel) return pay(state, d, n, deeds(d, n));
+  const gold = sponsorPayout(state, d) * n;
+  const owed = state.travel.sponsorOwed ??= [];
+  const before = owed.find((o) => o.id === d.id);
+  if (before) {
+    before.gold += gold;
+    before.count += n;
+  } else owed.push({ id: d.id, gold, count: n });
+  return [`${d.name} will pay ${gold} gold for ${deeds(d, n)} once the party is back in ${GUILD.city}.`];
+}
+
+/** The party is back: sponsors pay what they owe for its journey, even if their contract has ended since. Returns report lines. */
+export function settleSponsors(state: GameState, owed: Travel['sponsorOwed'] = []): string[] {
+  const lines: string[] = [];
+  for (const o of owed) {
+    const d = sponsorDef(state, o.id);
+    if (!d || o.gold <= 0) continue;
+    state.gold += o.gold;
+    if (state.sponsor?.id === d.id) state.sponsor.paid += o.gold;
+    lines.push(`${d.name} pays ${o.gold} gold (${deeds(d, o.count)}).`);
+    log(state, lines[lines.length - 1]);
   }
-  if (d.pays === 'capture' && q.prisoners > 0) return pay(state, d, q.prisoners, `${q.prisoners} prisoner${q.prisoners === 1 ? '' : 's'}`);
-  return [];
+  return lines;
 }
 
 /** A won showmatch's sponsor money. */

@@ -5,7 +5,7 @@ import type { Travel } from '../data/types';
 import { healthOf, moraleOf } from '../game/condition';
 import { markDirty, requireState, session } from '../game/session';
 import {
-  arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, innBlock, makeCamp, questSite, returnHome, routeLine, routeTo, travelBlock, travelSpeed,
+  arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, innBlock, makeCamp, questAhead, questSite, returnHome, routeLine, routeTo, travelBlock, travelSpeed,
   travelPoint, travelToward, travellers, waitFor, whereText,
 } from '../game/travel';
 import { endDayFlow } from '../ui/endDay';
@@ -15,7 +15,8 @@ import { isSettlement, nightlySupplies } from '../game/supplies';
 import { cargoDialog } from '../ui/cargo';
 import { suppliesDialog } from '../ui/supplies';
 import { checkEncounters, encounterText, getawayChance, tryGetaway } from '../game/encounters';
-import { dangerRating, skullText } from '../game/board';
+import { dangerRating, questFought, skullText } from '../game/board';
+import { needsLeader } from '../game/leader';
 import { ENEMY_GROUPS } from '../data/enemies';
 import { makeRng } from '../game/character';
 import { cityHeader, rankBadge } from '../ui/hud';
@@ -86,6 +87,11 @@ export class RegionScene extends Phaser.Scene {
     // Showing the world map: scenes that go back to the city's screen come back here.
     session.cityView = false;
     setupCamera(this);
+    // The leader is dead: someone else takes over first (or the game is over).
+    if (needsLeader(state)) {
+      this.scene.start('Leader', { returnTo: 'Region' });
+      return;
+    }
     // Everyone who set out fell: whoever is left at home carries on.
     if (state.travel && travellers(state).length === 0) {
       returnHome(state);
@@ -150,18 +156,14 @@ export class RegionScene extends Phaser.Scene {
         .setCrop(VIEW.x, VIEW.y, VIEW.w, MH / K);
     }
     const g = this.add.graphics();
-    // Roads (pale), paths into the wild (dashed, pale) and sea lanes (dashed blue).
+    // Roads (pale), paths into the wild and shortcuts (dashed, pale) and sea lanes (dashed blue).
     for (const e of REGION_EDGES) {
       const pts = edgePoints(e).map(([x, y]) => toMap(x, y));
-      for (let i = 1; i < pts.length; i++) {
-        const [ax, ay] = pts[i - 1];
-        const [bx, by] = pts[i];
-        if (e.sea !== undefined) dashed(g, ax, ay, bx, by, 0x9fd0ff, 0.7);
-        else if (e.path) dashed(g, ax, ay, bx, by, 0xf4ecd8, 0.5);
-        else {
-          g.lineStyle(2, 0xf4ecd8, 0.4);
-          g.lineBetween(ax, ay, bx, by);
-        }
+      if (e.sea !== undefined) dashed(g, pts, 0x9fd0ff, 0.7);
+      else if (e.path) dashed(g, pts, 0xf4ecd8, 0.6);
+      else {
+        g.lineStyle(2, 0xf4ecd8, 0.4);
+        for (let i = 1; i < pts.length; i++) g.lineBetween(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
       }
     }
     // The roads never change while the map is shown: drawn once into a texture (hundreds of sea-lane dashes would
@@ -178,16 +180,17 @@ export class RegionScene extends Phaser.Scene {
       else text(this, mx + 6, MY + MH - 48, `↓ ${x.name}`, style).setOrigin(0, 0.5);
     }
     // Places: the city, Crossroad, the towns and the quest sites (the quest's own is red).
-    const site = state.quest ? questSite(state.quest) : null;
+    const ahead = viewing ? state.quest : questAhead(state);
+    const site = ahead ? questSite(ahead) : null;
     for (const n of REGION_NODES) {
       if (n.kind === 'junction' || n.kind === 'sea') continue;
-      this.pin(n, n.id === site && !t.fought, n.id === target);
+      this.pin(n, n.id === site, n.id === target);
     }
     // The party (placed by refreshLive).
     const marker = this.add.container(0, 0).setDepth(5);
-    marker.add(circle(this, 0, 0, 9, 0x000000, 0.5));
-    marker.add(circle(this, 0, 0, 7, 0x6fdc8c).setStrokeStyle(2, 0x0e1018));
-    marker.add(text(this, 0, -1, '⚑', { fontSize: '10px', color: '#0e1018' }).setOrigin(0.5));
+    marker.add(circle(this, 0, 0, 8, 0x000000, 0.5));
+    marker.add(circle(this, 0, 0, 6, 0x6fdc8c, 0.9).setStrokeStyle(1.5, 0x0e1018));
+    marker.add(text(this, 0, -1, '⚑', { fontSize: '9px', color: '#0e1018' }).setOrigin(0.5));
     this.tweens.add({ targets: marker.list[0], scale: 1.8, alpha: 0, duration: 1200, repeat: -1 });
     this.add.rectangle(LX, MY, MW, MH).setOrigin(0).setStrokeStyle(2, COLORS.border);
     this.tip = text(this, LX + 8, MY + MH - 8, TIP, {
@@ -203,14 +206,14 @@ export class RegionScene extends Phaser.Scene {
     const where = text(this, RX + 12, MY + 34, '', { fontSize: '13px', wordWrap: { width: RW - 24 } });
     if (state.quest) {
       rankBadge(this, RX + 12, MY + 76, state.quest.rank, 20);
-      text(this, RX + 38, MY + 74, state.quest.title, { fontSize: '12px', color: t.fought ? COLORS.dim : COLORS.text, wordWrap: { width: RW - 50 } });
-    } else text(this, RX + 12, MY + 76, t.fought ? 'Quest done: heading home.' : 'No quest.', { fontSize: '12px', color: COLORS.dim });
+      text(this, RX + 38, MY + 74, `${questFought(state) ? 'Fought, Return to Complete: ' : ''}${state.quest.title}`, { fontSize: '12px', color: ahead ? COLORS.text : COLORS.dim, wordWrap: { width: RW - 50 } });
+    } else text(this, RX + 12, MY + 76, t.fought ? 'Quest done: heading home.' : t.roaming ? 'Out without a quest.' : 'No quest.', { fontSize: '12px', color: COLORS.dim });
 
     // Where to: the picked place, how far, and when the party would get there.
     let y = MY + 136;
     panel(this, RX, y, RW, 96);
     const heading = target === null ? 'Destination' : viewing ? (target === dest.id && state.quest ? 'Your Quest' : 'If You Set Out Now')
-      : target === dest.id ? (t.fought || !state.quest ? 'Heading Home' : 'Heading for the Quest') : 'Picked Destination';
+      : target === dest.id ? (ahead ? 'Heading for the Quest' : 'Heading Home') : 'Picked Destination';
     text(this, RX + 12, y + 6, heading, { fontSize: '12px', color: COLORS.dim });
     text(this, RX + 12, y + 24, target === null ? 'None' : cap(regionNode(target).name), { fontSize: '15px', color: target === null ? COLORS.dim : COLORS.text });
     const away = text(this, RX + 12, y + 46, '', { fontSize: '13px', wordWrap: { width: RW - 24 } });
@@ -220,7 +223,7 @@ export class RegionScene extends Phaser.Scene {
 
     if (viewing) {
       // Just looking: setting out happens at the city gate.
-      text(this, RX + 4, y + 106, state.quest ? 'Set out from the city gate to travel.' : 'Accept a quest at the Adventurer Guild, then set out from the city gate to travel.', {
+      text(this, RX + 4, y + 106, `Set out from the City Gate to travel${state.quest ? '' : ', with a quest or without one'}.`, {
         fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 8 },
       });
       return;
@@ -266,7 +269,13 @@ export class RegionScene extends Phaser.Scene {
       const name = regionNode(t.at).name;
       button(this, RX, by, half, BH, 'Market', () => suppliesDialog(this, `The Market at ${name}`, travellers(state), () => this.render()), { fontSize: 13 });
       const inn = innBlock(state);
-      if (t.at !== CITY_NODE) button(this, RX + half + 6, by, half, BH, inn && /gold/.test(inn) ? 'Inn: Not Enough Gold' : `Inn: End Day (${innCost(state, t.members)}g)`, () => this.leave(() => this.camp(true)), {
+      // Still at the gate (or back at it): in again without going anywhere.
+      if (t.at === CITY_NODE) button(this, RX + half + 6, by, half, BH, 'Back into the City', () => this.leave(() => {
+        returnHome(state);
+        markDirty();
+        this.scene.start('City', { arrived: true });
+      }), { fontSize: 12, fill: COLORS.fillCool });
+      else button(this, RX + half + 6, by, half, BH, inn && /gold/.test(inn) ? 'Inn: Not Enough Gold' : `Inn: End Day (${innCost(state, t.members)}g)`, () => this.leave(() => this.camp(true)), {
         fontSize: 12, fill: COLORS.fillCool, enabled: !inn,
       });
       by += BH + 6;
@@ -400,30 +409,38 @@ export class RegionScene extends Phaser.Scene {
     go();
   }
 
-  /** A place on the map: click to pick it as where to go, and again to drop it. */
+  /**
+   * A place on the map: click to pick it as where to go, and again to drop it. The city, the towns and Crossroad are
+   * painted on the map, so they only get a thin ring around them; a quest site gets a small dot.
+   */
   private pin(n: RegionNode, quest: boolean, picked: boolean): void {
     const [x, y] = toMap(n.x, n.y);
-    const r = n.kind === 'city' ? 10 : n.kind === 'fort' || n.kind === 'town' ? 8 : 6;
-    const fill = quest ? 0xff6b6b : n.kind === 'site' ? 0xe0b44c : 0xf4ecd8;
-    const dot = circle(this, x, y, r, fill, 0.95).setStrokeStyle(picked ? 3 : 2, picked ? 0xffffff : 0x0e1018).setDepth(3);
+    const site = n.kind === 'site';
+    const r = n.kind === 'city' ? 10 : n.kind === 'fort' ? 17 : n.kind === 'town' ? 13 : quest || picked ? 5.5 : 4.5;
+    const marks = site
+      ? [circle(this, x, y, r, quest ? 0xff6b6b : 0xe0b44c, 0.85).setStrokeStyle(picked ? 2.5 : 1.5, picked ? 0xffffff : 0x0e1018, picked ? 1 : 0.8)]
+      // Pale on a dark edge, to show on any ground.
+      : [circle(this, x, y, r, 0xf4ecd8, picked ? 0.25 : 0.1).setStrokeStyle(4, 0x0e1018, 0.35), circle(this, x, y, r, 0xf4ecd8, 0).setStrokeStyle(picked ? 2.5 : 1.5, picked ? 0xffffff : 0xf4ecd8, 0.9)];
+    for (const m of marks) m.setDepth(3);
     const side = n.label ?? 'below';
     const [lx, ly, ox, oy] = side === 'left' ? [x - r - 3, y, 1, 0.5] : side === 'right' ? [x + r + 3, y, 0, 0.5] : side === 'above' ? [x, y - r - 2, 0.5, 1] : [x, y + r + 2, 0.5, 0];
     const name = text(this, lx, ly, cap(n.mapName ?? n.name), {
       fontSize: n.kind === 'site' ? '10px' : '12px', color: quest ? '#ffd0d0' : MAP_TEXT, backgroundColor: '#00000080', padding: { x: 3, y: 1 },
     }).setOrigin(ox, oy).setDepth(3);
-    if (!quest && !picked && n.kind === 'site') name.setAlpha(0.8);
-    dot.setInteractive({ useHandCursor: true });
-    dot.on('pointerover', () => {
-      dot.setScale(1.3);
+    if (!quest && !picked && site) name.setAlpha(0.8);
+    // Easier to hit than the mark is big.
+    const hit = this.add.zone(x, y, Math.max(24, r * 2 + 4), Math.max(24, r * 2 + 4)).setInteractive({ useHandCursor: true }).setDepth(4);
+    hit.on('pointerover', () => {
+      for (const m of marks) m.setScale(site ? 1.4 : 1.15);
       const days = n.kind !== 'site' ? '' : n.inCity ? ' (In-City Quests)' : ` (${tripDays(n.id)}-Day Quests)`;
       this.tip.setText(`${cap(n.name)}${days}${n.about ? `: ${n.about}` : ''}`);
     });
-    dot.on('pointerout', () => {
-      dot.setScale(1);
+    hit.on('pointerout', () => {
+      for (const m of marks) m.setScale(1);
       this.tip.setText(TIP);
     });
     // Clicking the picked place again drops it (no destination: Travel waits instead).
-    dot.on('pointerup', () => {
+    hit.on('pointerup', () => {
       this.target = this.goal() === n.id ? null : n.id;
       this.render();
     });
@@ -468,15 +485,26 @@ export class RegionScene extends Phaser.Scene {
 /** A place name at the start of a label ("the Holm" → "The Holm"). */
 const cap = (name: string) => name[0].toUpperCase() + name.slice(1);
 
-/** A dashed line (sea lanes). */
-function dashed(g: Phaser.GameObjects.Graphics, ax: number, ay: number, bx: number, by: number, color: number, alpha: number): void {
-  const len = Math.hypot(bx - ax, by - ay);
-  const n = Math.max(1, Math.floor(len / 8));
+/** A dashed line through `pts` (paths, sea lanes): the dashes carry on around the bends. */
+function dashed(g: Phaser.GameObjects.Graphics, pts: [number, number][], color: number, alpha: number): void {
+  const DASH = 6, GAP = 5;
   g.lineStyle(2, color, alpha);
-  for (let i = 0; i < n; i += 2) {
-    const f0 = i / n;
-    const f1 = Math.min(1, (i + 1) / n);
-    g.lineBetween(ax + (bx - ax) * f0, ay + (by - ay) * f0, ax + (bx - ax) * f1, ay + (by - ay) * f1);
+  let on = true;
+  let left = DASH; // of the dash or gap being drawn
+  for (let i = 1; i < pts.length; i++) {
+    let [x, y] = pts[i - 1];
+    const [bx, by] = pts[i];
+    for (let rest = Math.hypot(bx - x, by - y); rest > 1e-6;) {
+      const step = Math.min(rest, left);
+      const nx = x + ((bx - x) * step) / rest, ny = y + ((by - y) * step) / rest;
+      if (on) g.lineBetween(x, y, nx, ny);
+      [x, y] = [nx, ny];
+      rest -= step;
+      left -= step;
+      if (left <= 1e-6) {
+        on = !on;
+        left = on ? DASH : GAP;
+      }
+    }
   }
 }
-

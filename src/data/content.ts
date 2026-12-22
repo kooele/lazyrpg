@@ -301,6 +301,12 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
 
   const TARGETS: readonly SkillTarget[] = ['unit', 'self', 'line', 'cone', 'emptyTile', 'move', 'ground', 'passive'];
   const LOS: readonly LosRule[] = ['sight', 'fire'];
+  const shieldDef = (v: unknown, path: string): NonNullable<SkillDef['shield']> => {
+    const o = S.obj(v, path);
+    const shield = { maxHpPct: S.optNum(o.maxHpPct, `${path}.maxHpPct`), missingHpPct: S.optNum(o.missingHpPct, `${path}.missingHpPct`), mAtk: S.optNum(o.mAtk, `${path}.mAtk`), turns: S.num(o.turns, `${path}.turns`) };
+    if (!shield.maxHpPct && !shield.missingHpPct && !shield.mAtk) fail('skills.json', path, 'needs maxHpPct, missingHpPct and/or mAtk');
+    return shield;
+  };
   const skills: Record<string, SkillDef> = {};
   // Skills with modes (the bow's basic attack) are filled in from their modes once every skill is read.
   const moded: [string, Record<string, unknown>][] = [];
@@ -378,12 +384,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         const o = S.obj(r.heal, `${p}.heal`);
         return { mAtk: S.num(o.mAtk ?? 0, `${p}.heal.mAtk`), missingHp: S.optNum(o.missingHp, `${p}.heal.missingHp`), maxHpPct: S.optNum(o.maxHpPct, `${p}.heal.maxHpPct`) };
       })(),
-      shield: r.shield === undefined ? undefined : (() => {
-        const o = S.obj(r.shield, `${p}.shield`);
-        const shield = { maxHpPct: S.optNum(o.maxHpPct, `${p}.shield.maxHpPct`), missingHpPct: S.optNum(o.missingHpPct, `${p}.shield.missingHpPct`), mAtk: S.optNum(o.mAtk, `${p}.shield.mAtk`), turns: S.num(o.turns, `${p}.shield.turns`) };
-        if (!shield.maxHpPct && !shield.missingHpPct && !shield.mAtk) fail('skills.json', `${p}.shield`, 'needs maxHpPct, missingHpPct and/or mAtk');
-        return shield;
-      })(),
+      shield: r.shield === undefined ? undefined : shieldDef(r.shield, `${p}.shield`),
       applyStatus: r.applyStatus === undefined ? undefined : statusList(r.applyStatus, `${p}.applyStatus`),
       knockback: S.optNum(r.knockback, `${p}.knockback`),
       cleanse: S.bool(r.cleanse, `${p}.cleanse`) || undefined,
@@ -446,6 +447,11 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       statPct: r.statPct === undefined ? undefined : S.stats(r.statPct, `${p}.statPct`),
       injuryRatio: S.optNum(r.injuryRatio, `${p}.injuryRatio`),
       defensePerMissingHp: S.optNum(r.defensePerMissingHp, `${p}.defensePerMissingHp`),
+      opportunityPin: r.opportunityPin === undefined ? undefined : statusList([r.opportunityPin], `${p}.opportunityPin`)[0],
+      rerollStatus: S.bool(r.rerollStatus, `${p}.rerollStatus`) || undefined,
+      allySpellStatus: r.allySpellStatus === undefined ? undefined : statusList([r.allySpellStatus], `${p}.allySpellStatus`)[0],
+      allySpellShield: r.allySpellShield === undefined ? undefined : shieldDef(r.allySpellShield, `${p}.allySpellShield`),
+      stabilize: S.bool(r.stabilize, `${p}.stabilize`) || undefined,
       lifeSteal: S.optNum(r.lifeSteal, `${p}.lifeSteal`),
       pull: S.optNum(r.pull, `${p}.pull`),
       extraTargets: r.extraTargets === undefined ? undefined : (() => {
@@ -507,7 +513,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       })(),
     };
     const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp',
-      'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'passThrough', 'onDeathSpawn', 'aura'] as const;
+      'opportunityPin', 'rerollStatus', 'allySpellStatus', 'allySpellShield', 'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'passThrough', 'onDeathSpawn', 'aura'] as const;
     for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
     if (skill.basicAttackDamage && skill.basicAttackDamage.length !== skill.basicAttack) fail('skills.json', `${p}.basicAttackDamage`, 'needs one multiplier per basic attack (and "basicAttack")');
@@ -532,6 +538,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.zone?.edgeDamage !== undefined && !skill.zone.hit) fail('skills.json', `${p}.zone.edgeDamage`, 'goes with "hit"');
     if (skill.stealEngagement && !(skillTags as string[]).includes('engage')) fail('skills.json', `${p}.stealEngagement`, 'goes with the "engage" tag');
     if (skill.bounce && (skill.target !== 'unit' || !skill.hits)) fail('skills.json', `${p}.bounce`, 'goes with target "unit" and "hits"');
+    if (skill.stabilize && (skill.target !== 'unit' || skill.affects !== 'ally')) fail('skills.json', `${p}.stabilize`, 'goes with target "unit" and affects "ally"');
     if (skill.zone?.delayed && !skill.zone.hit) fail('skills.json', `${p}.zone.hit`, 'is required for a delayed zone (its strike)');
     return skill;
   }
@@ -887,6 +894,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");
   if (s.engageWithin !== undefined) parts.push(s.engageWithin <= 1.5 ? 'Engages an adjacent target' : `Engages a target within ${tiles(s.engageWithin)}`);
   if (s.cleanse) parts.push('Removes all debuffs');
+  if (s.stabilize) parts.push('Stops the bleeding of an ally who fell next to you: they stay down, but they live');
   if (s.toggleStatus) {
     const st = STATUSES[s.toggleStatus];
     const onHit = [st.weaponOnHit ? `+${damageText(st.weaponOnHit)}` : '', ...(st.weaponOnHitStatus ?? []).map(statusText)].filter(Boolean).join(' and ');

@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CITY_NODE, DAWN, DUSK, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeHours, hoursFromCity, regionNode, siteFromTitle, tripDays } from '../src/data/region';
-import type { GameState } from '../src/data/types';
-import { PLACES, makeQuest } from '../src/game/board';
-import { LOCATION_GROUPS } from '../src/data/enemies';
+import { CITY_NODE, DAWN, DUSK, LAND_PX_PER_HOUR, PATH_PX_PER_HOUR, QUEST_SITES, REGION_EDGES, REGION_NODES, edgeBetween, edgeHours, hoursFromCity, regionNode, siteFromTitle, tripDays } from '../src/data/region';
+import { QUEST_TYPES, type GameState } from '../src/data/types';
+import { PLACES, groupMixes, makeQuest, mixOf } from '../src/game/board';
+import { questSkulls } from '../src/game/power';
+import { ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
+import { GUILD } from '../src/data/guild';
 import { createCharacter, makeRng } from '../src/game/character';
-import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
+import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, questFought, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
+import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
-import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelBlock, travelPoint, travelToward, waitFor } from '../src/game/travel';
+import { arrival, attackBlock, destination, hourOf, makeCamp, questAhead, questSite, returnHome, routeTo, setOut, suppliesAhead, travelBlock, travelPoint, travelToward, travellers, waitFor, whereText } from '../src/game/travel';
+import { pathSite } from '../src/game/encounters';
 
 const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
 const withQuest = (place: string): GameState => {
@@ -26,11 +30,11 @@ describe('the regional map', () => {
     for (const n of REGION_NODES) expect(hoursFromCity(n.id)).toBeLessThan(Infinity);
   });
 
-  it('no quest site is on a road: each one on land is at the end of a path from the nearest road', () => {
+  it('no quest site is on a road: each one on land is at the end of a path from the nearest road (shortcuts aside)', () => {
     const roads = REGION_EDGES.filter((e) => e.road);
     for (const n of QUEST_SITES) {
       expect(roads.some((e) => e.a === n.id || e.b === n.id), n.id).toBe(false);
-      const ways = REGION_EDGES.filter((e) => e.a === n.id || e.b === n.id);
+      const ways = REGION_EDGES.filter((e) => !e.shortcut && (e.a === n.id || e.b === n.id));
       expect(ways, n.id).toHaveLength(1);
       if (n.inCity) expect(ways[0].streets).toBe(1);
       else if (n.habitat === 'island') expect(ways[0].sea).toBeGreaterThan(0);
@@ -45,9 +49,11 @@ describe('the regional map', () => {
     for (const e of REGION_EDGES) expect(!!e.road).toBe(!e.path && e.sea === undefined && e.streets === undefined);
   });
 
-  it('quest sites are 1 to 4 days away, and the quest board uses them', () => {
-    const counts = [1, 2, 3, 4, 5].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
-    expect(counts).toEqual([7, 5, 9, 5, 0]);
+  it('quest sites are 1 to 7 days there and back, Crossroad 3, and the quest board uses them', () => {
+    expect(tripDays('bastion')).toBe(3);
+    expect(hoursFromCity('bastion') / (DUSK - DAWN)).toBeCloseTo(1.4, 1); // about a day and a half each way
+    const counts = [1, 2, 3, 4, 5, 6, 7, 8].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
+    expect(counts).toEqual([1, 6, 2, 7, 2, 5, 3, 0]);
     expect(PLACES.map((p) => p.id).sort()).toEqual(QUEST_SITES.map((n) => n.id).sort());
     const s = start();
     for (const q of s.guild.board) {
@@ -55,6 +61,65 @@ describe('the regional map', () => {
       expect(tripDays(q.place!)).toBe(q.days);
       expect(q.title).toContain(regionNode(q.place!).name);
     }
+  });
+
+  it('every enemy group can turn up on the quest board: some rank fits both its strength and the trip to a place it lives', () => {
+    const never = Object.keys(ENEMY_GROUPS).filter((g) => {
+      const at = PLACES.filter((p) => g in (LOCATION_GROUPS[p.id] ?? {}));
+      // Rated as the board would post it: as any of the quest types.
+      const skulls = groupMixes(g).flatMap((c) => QUEST_TYPES.map((type) => questSkulls({ mix: mixOf(g, c), type })));
+      return at.length > 0 && !Object.values(GUILD.quests).some((q) => at.some((p) => p.days >= q.days[0] && p.days <= q.days[1])
+        && skulls.some((s) => s >= q.skulls[0] - 0.25 && s <= q.skulls[1] + 0.25));
+    });
+    expect(never).toEqual([]);
+  });
+
+  it('shortcuts join neighbouring places: slower going than a road, but far quicker than the long way round', () => {
+    const hours = (a: string, b: string) => routeTo({ at: a, members: [] }, b)!.hours;
+    // Down the Cliff Road, not back through the city and Crossroad (that would be some 50 hours).
+    const cove = routeTo({ at: 'cuttersCove', members: [] }, 'merrow')!;
+    expect(cove.hours).toBeLessThan(16);
+    expect(cove.nodes).not.toContain(CITY_NODE);
+    expect(hours('oldWatch', 'redstoneQuarry')).toBeLessThan(12);
+    expect(hours('kestrelFord', 'northToll')).toBeLessThan(8);
+    expect(hours('fallowCross', 'boneFields')).toBeLessThan(11);
+    expect(hours('ashfordMine', 'ravenHollow')).toBeLessThan(8);
+    // Off the roads is half as fast: the same distance takes twice as long.
+    expect(PATH_PX_PER_HOUR).toBe(LAND_PX_PER_HOUR / 2);
+    const tracks = REGION_EDGES.filter((e) => e.shortcut);
+    expect(tracks.length).toBeGreaterThan(8);
+    for (const e of tracks) expect(e, `${e.a} to ${e.b}`).toMatchObject({ path: true });
+    // The way from the city to the towns, and to all but a few sites, keeps to the roads until the last path.
+    const cut = REGION_NODES.filter((n) => {
+      let at = CITY_NODE;
+      return n.id !== CITY_NODE && n.kind !== 'junction' && routeTo({ at, members: [] }, n.id)!.nodes.some((id) => {
+        const e = edgeBetween(at, id)!;
+        at = id;
+        return e.shortcut;
+      });
+    }).map((n) => n.id).sort();
+    expect(cut).toEqual(['boneFields', 'redstoneQuarry', 'towerSeven']);
+  });
+
+  it('on a shortcut the party is on a track to where it leads, in the country of the nearer site', () => {
+    const e = edgeBetween('ashfordMine', 'ravenHollow')!;
+    const t = { at: 'ashfordMine', to: 'ravenHollow', along: 0.2, members: [] };
+    expect(whereText(t)).toBe('on the track to Raven Hollow');
+    expect(pathSite(t)).toBe('ashfordMine');
+    expect(pathSite({ ...t, along: edgeHours(e) - 0.2 })).toBe('ravenHollow');
+    // One that joins two roads goes by the site nearest the party.
+    expect(QUEST_SITES.some((n) => n.id === pathSite({ at: 'westEnd', to: 'forestEnd', along: 1, members: [] }))).toBe(true);
+  });
+
+  it('a save on a road that has changed since still loads: the party is where that road began', () => {
+    const s = withQuest('merrow');
+    setOut(s);
+    s.travel = { at: 'eastEnd', to: 'merrow', along: 2, members: s.travel!.members }; // the old way to Merrow
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error('rejected');
+    expect(r.state.travel).toMatchObject({ at: 'eastEnd' });
+    expect(r.state.travel!.to).toBeUndefined();
+    expect(routeTo(r.state.travel!, 'merrow')!.hours).toBeLessThan(7);
   });
 
   it('the slums and the sewers are 0-day quests in the city, for D rank, with their own groups', () => {
@@ -72,7 +137,7 @@ describe('the regional map', () => {
     }
     expect([...seen].sort()).toEqual(['sewers', 'slums']);
     // Other ranks never post them.
-    for (let i = 0; i < 100; i++) expect(makeQuest('C', 1, makeRng(i)).days).toBeGreaterThan(0);
+    for (const rank of ['C', 'B', 'A', 'S'] as const) for (let i = 0; i < 100; i++) expect(makeQuest(rank, 1, makeRng(i)).days).toBeGreaterThan(0);
     // A quick trip: an hour through the streets each way and the battle, back the same day.
     const s = withQuest('sewers');
     setOut(s);
@@ -91,44 +156,77 @@ describe('the regional map', () => {
 
 describe('travel', () => {
   it('setting out puts the party at the city gate; travel stops at dusk, partway along the road', () => {
-    const s = withQuest('gallowsGap');
+    const s = withQuest('fallowCross');
     expect(setOut(s).ok).toBe(true);
     expect(departBlock(s)).toMatch(/already out/);
     expect(s.travel!.at).toBe(CITY_NODE);
-    const r = travelToward(s, 'gallowsGap');
+    const r = travelToward(s, 'fallowCross');
     expect(r.arrived).toBe(false);
     expect(hourOf(s)).toBe(DUSK);
     expect(r.hours).toBeCloseTo(DUSK - DAWN);
     // On the road, between two places.
     expect(s.travel!.to).toBeDefined();
-    const left = routeTo(s.travel!, 'gallowsGap')!.hours;
-    expect(left).toBeCloseTo(hoursFromCity('gallowsGap') - (DUSK - DAWN));
-    expect(travelToward(s, 'gallowsGap').arrived).toBe(false);
+    const left = routeTo(s.travel!, 'fallowCross')!.hours;
+    expect(left).toBeCloseTo(hoursFromCity('fallowCross') - (DUSK - DAWN));
+    expect(travelToward(s, 'fallowCross').arrived).toBe(false);
     expect(travelBlock(s)).toMatch(/Night has fallen/);
     // Camp: the next day starts at dawn, and the party carries on.
     const day = s.day;
     makeCamp(s, makeRng(1));
     expect(s.day).toBe(day + 1);
     expect(hourOf(s)).toBe(DAWN);
-    expect(travelToward(s, 'gallowsGap').arrived).toBe(true);
+    expect(travelToward(s, 'fallowCross').arrived).toBe(true);
     expect(hourOf(s)).toBeCloseTo(DAWN + left);
     expect(attackBlock(s)).toBeNull();
   });
 
+  it('sets out without a quest, goes anywhere, and comes back; a quest accepted meanwhile waits for the next journey', () => {
+    const s = start();
+    expect(departBlock(s)).toBeNull();
+    const r = setOut(s);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.lines[0]).toMatch(/without a quest/);
+    expect(s.travel).toMatchObject({ at: CITY_NODE, members: [s.mainId], roaming: true });
+    expect(destination(s).id).toBe(CITY_NODE);
+    expect(travelToward(s, 'holm').arrived).toBe(true);
+    expect(suppliesAhead(s).nights).toBe(0); // home by dusk
+    // A quest accepted now, even one right here, isn't this journey's.
+    acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
+    s.quest!.place = 'holm';
+    expect(questAhead(s)).toBeNull();
+    expect(attackBlock(s)).toMatch(/without a quest/);
+    const saved = parseSave(serializeSave(s));
+    if (!saved.ok) throw new Error(saved.error);
+    expect(saved.state.travel).toMatchObject({ at: 'holm', roaming: true });
+    // Back: no quest was done, so no drinks, and the party can set out on it at once.
+    expect(travelToward(s, CITY_NODE).arrived).toBe(true);
+    expect(s.travel).toBeUndefined();
+    expect(drinkers(s)).toEqual([]);
+    expect(s.quest).not.toBeNull();
+    expect(setOut(s).ok).toBe(true);
+    expect(s.travel!.roaming).toBeUndefined();
+    expect(questAhead(s)).toBe(s.quest);
+    // Changed their mind at the gate: straight back in.
+    returnHome(s);
+    expect(s.travel).toBeUndefined();
+    s.lineup = [];
+    expect(departBlock(s)).toMatch(/No adventurers in the lineup/);
+  });
+
   it('travels a little at a time, stopping at dusk or on arrival', () => {
-    const s = withQuest('gallowsGap');
+    const s = withQuest('fallowCross');
     setOut(s);
-    const total = hoursFromCity('gallowsGap');
+    const total = hoursFromCity('fallowCross');
     // Small steps, as the map plays them: no messages until dusk.
     let steps = 0;
-    let r = travelToward(s, 'gallowsGap', 0.25);
-    while (!r.lines.length && steps++ < 1000) r = travelToward(s, 'gallowsGap', 0.25);
+    let r = travelToward(s, 'fallowCross', 0.25);
+    while (!r.lines.length && steps++ < 1000) r = travelToward(s, 'fallowCross', 0.25);
     expect(hourOf(s)).toBe(DUSK);
     expect(r.lines[0]).toMatch(/Dusk falls/);
-    expect(routeTo(s.travel!, 'gallowsGap')!.hours).toBeCloseTo(total - (DUSK - DAWN));
+    expect(routeTo(s.travel!, 'fallowCross')!.hours).toBeCloseTo(total - (DUSK - DAWN));
     makeCamp(s, makeRng(1));
-    r = travelToward(s, 'gallowsGap', 0.25);
-    while (!r.arrived && steps++ < 2000) r = travelToward(s, 'gallowsGap', 0.25);
+    r = travelToward(s, 'fallowCross', 0.25);
+    while (!r.arrived && steps++ < 2000) r = travelToward(s, 'fallowCross', 0.25);
     expect(r.arrived).toBe(true);
     expect(hourOf(s)).toBeCloseTo(DAWN + total - (DUSK - DAWN));
   });
@@ -164,22 +262,88 @@ describe('travel', () => {
   });
 
   it('only at the quest site, and once: the battle takes two hours, then the party heads home', () => {
-    const s = withQuest('kestrelFord');
+    const s = withQuest('holm');
     setOut(s);
-    expect(attackBlock(s)).toMatch(/Willow Ford/);
+    expect(attackBlock(s)).toMatch(/Holm/);
     travelToward(s, questSite(s.quest!));
     expect(attackBlock(s)).toBeNull();
     const hour = hourOf(s);
     resolveQuest(s, 'victory', makeRng(3));
     expect(hourOf(s)).toBeCloseTo(hour + 2);
     expect(s.travel!.fought).toBe(true);
-    expect(attackBlock(s)).toMatch(/done/);
+    expect(attackBlock(s)).toMatch(/fought/);
     expect(travelToward(s, CITY_NODE).arrived).toBe(true);
     expect(s.lastQuestDay).toBe(s.day);
     // Back through the gate: a round of drinks for those who went.
     expect(drinkers(s).map((c) => c.id)).toEqual([s.mainId]);
     expect(buyDrinks(s, 'standard')).toBeNull();
     expect(drinkers(s)).toEqual([]);
+  });
+
+  it('a quest is completed, and pays, only once the party is back; until then no other can be accepted', () => {
+    const s = withQuest('holm');
+    const q = s.quest!;
+    const other = s.guild.board.find((x) => canTakeQuest(s, x))!;
+    setOut(s);
+    travelToward(s, questSite(q));
+    const { gold, renown } = s;
+    const xp = s.party[0].xp;
+    const level = s.party[0].level;
+    resolveQuest(s, 'victory', makeRng(3), [], [], { killed: [], total: 0 }, 2, 1);
+    // The battle gives its XP; the rest waits.
+    expect(s.party[0].level > level || s.party[0].xp > xp).toBe(true);
+    expect([s.gold, s.renown, s.progress.victories]).toEqual([gold, renown, 0]);
+    expect(s.quest).toBe(q);
+    expect(s.questReport).toMatchObject({ pending: true, success: true, gold: q.reward });
+    expect(questFought(s)).toBe(true);
+    expect(acceptQuest(s, other.id)).toMatch(/isn't completed until the party is back/);
+    expect(resolveQuest(s, 'victory', makeRng(3))).toEqual([]); // not twice
+    // It survives a save.
+    const saved = parseSave(serializeSave(s));
+    if (!saved.ok) throw new Error(saved.error);
+    expect(questFought(saved.state)).toBe(true);
+    for (const x of [saved.state, s]) {
+      const r = travelToward(x, CITY_NODE);
+      expect(r.arrived).toBe(true);
+      expect(r.lines.join(' ')).toMatch(/Reward: /);
+      expect(x.gold).toBe(gold + q.reward);
+      expect(x.renown).toBeGreaterThan(renown);
+      expect(x.progress.victories).toBe(1);
+      expect(x.quest).toBeNull();
+      expect(x.questReport!.pending).toBeUndefined();
+      expect(acceptQuest(x, other.id)).toBeNull();
+    }
+  });
+
+  it('a quest nobody comes back from fails and pays nothing', () => {
+    const s = withQuest('holm');
+    s.renown = 50;
+    const c = randomAdventurer(3, makeRng(5));
+    c.traits = [];
+    s.party.push(c);
+    s.lineup = [c.id];
+    setOut(s);
+    travelToward(s, questSite(s.quest!));
+    const gold = s.gold;
+    resolveQuest(s, 'defeat', makeRng(3), [{ id: c.id, lowestHp: 0, fell: true, fate: 'bledOut' }], [], undefined, 2, 1);
+    expect(travellers(s)).toEqual([]);
+    expect(s.gold).toBe(gold);
+    expect(returnHome(s).join(' ')).toMatch(/Nobody came back/);
+    expect(s.gold).toBe(gold);
+    expect(s.renown).toBeLessThan(50);
+    expect(s.quest).toBeNull();
+    expect(s.progress).toMatchObject({ victories: 0, defeats: 1 });
+    expect(s.questReport).toMatchObject({ success: false, gold: 0 });
+  });
+
+  it('a save from before quests were completed at the gate: already paid, and a quest accepted since is kept', () => {
+    const s = withQuest('holm');
+    s.travel = { at: 'holm', members: [s.mainId], fought: true };
+    const gold = s.gold;
+    returnHome(s);
+    expect(s.gold).toBe(gold);
+    expect(s.quest).not.toBeNull();
+    expect(s.lastQuestDay).toBe(s.day);
   });
 
   it('the lineup is fixed on the road; schedules are not', () => {
@@ -254,7 +418,7 @@ describe('travel', () => {
     expect(r.state.travel!.to).toBeUndefined();
     // On a road between two quest sites, from when the roads ran through them: at the one it was coming from.
     const moved = JSON.parse(serializeSave(s));
-    Object.assign(moved.travel, { at: 'millbrook', to: 'kestrelFord', along: 1 });
+    Object.assign(moved.travel, { at: 'millbrook', to: 'thornfield', along: 1 });
     const r3 = parseSave(JSON.stringify(moved));
     if (!r3.ok) throw new Error(r3.error);
     expect(r3.state.travel).toMatchObject({ at: 'millbrook' });

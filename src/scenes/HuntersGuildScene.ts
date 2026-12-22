@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import { RANKS, type Quest } from '../data/types';
+import { questFought } from '../game/board';
 import { claimBlock, claimCost, claimSpecialQuest, specialOffers } from '../game/huntersGuild';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader } from '../ui/hud';
@@ -40,10 +41,10 @@ export class HuntersGuildScene extends Phaser.Scene {
       fontSize: '13px', wordWrap: { width: WIDTH - 220 },
     });
     const status = state.quest
-      ? `Accepted: ${state.quest.title}. Set out from the city screen.`
+      ? questFought(state) ? `Fought: ${state.quest.title}. It's completed once the party is back in ${GUILD.city}; take the next quest then.` : `Accepted: ${state.quest.title}. ${state.travel ? 'The party is out on the road.' : 'Set out from the city screen.'}`
       : `Your party is ${state.rank} rank and has ${Math.floor(state.renown)} renown.`;
     text(this, 20, 124, status, { fontSize: '14px', color: state.quest ? COLORS.gold : COLORS.text });
-    if (state.quest) button(this, WIDTH - 196, 116, 180, 34, 'Set Out Now', () => this.scene.start('City'), { fill: COLORS.fillDanger, fontSize: 14 });
+    if (state.quest && !state.travel) button(this, WIDTH - 196, 116, 180, 34, 'Set Out Now', () => this.scene.start('City'), { fill: COLORS.fillDanger, fontSize: 14 });
 
     const offers = specialOffers(state);
     const list = new ScrollList(this, 16, 158, WIDTH - 32, HEIGHT - 174, 8, 'hunters');

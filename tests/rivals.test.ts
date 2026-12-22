@@ -101,6 +101,8 @@ describe('drinks at the guild', () => {
     expect([D.price, D.relationship]).toEqual([4, 1]);
     const hall = s.guild.pool[0].character;
     const rival = s.guild.rivals[0].members[0].character;
+    hall.traits = []; // nobody Friendly or Stubborn
+    rival.traits = [];
     expect(buyGuildDrink(s, hall.id)).toBeNull();
     expect(hall.relationship).toBe(1);
     expect(s.gold).toBe(96);

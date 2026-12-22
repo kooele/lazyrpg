@@ -29,14 +29,8 @@ export function asKnown<T extends HasTraits>(c: T): T {
   return { ...rest, traits: knownTraits(c) } as T;
 }
 
-/** Traits that can be rolled or picked (everything but Protagonist). */
-export const PICKABLE_TRAITS: TraitId[] = TRAIT_IDS.filter((t) => !!TRAITS[t].rarity);
-
 /** Do two traits clash (can't be had together)? */
 export const traitsClash = (a: TraitId, b: TraitId) => !!(TRAITS[a].clashes?.includes(b) || TRAITS[b].clashes?.includes(a));
-
-/** Picked or rolled traits in a list (Protagonist doesn't count toward MAX_TRAITS). */
-export const pickedTraits = (list: readonly TraitId[]) => list.filter((t) => PICKABLE_TRAITS.includes(t));
 
 /** "battle" or "non-battle", for messages. */
 export const categoryWord = (c: TraitCategory) => (c === 'battle' ? 'battle' : 'non-battle');
@@ -48,26 +42,22 @@ const otherCategory = (c: TraitCategory): TraitCategory => (c === 'battle' ? 'li
  */
 export function traitAddBlock(list: readonly TraitId[], id: TraitId): string | null {
   if (list.includes(id)) return `Already has ${TRAITS[id].name}.`;
-  if (!PICKABLE_TRAITS.includes(id)) return `${TRAITS[id].name} can't be picked.`;
-  const picked = pickedTraits(list);
-  if (picked.length >= MAX_TRAITS) return `At most ${MAX_TRAITS} traits.`;
+  if (list.length >= MAX_TRAITS) return `At most ${MAX_TRAITS} traits.`;
   const clash = list.find((t) => traitsClash(t, id));
   if (clash) return `Doesn't go with ${TRAITS[clash].name}.`;
   const cat = traitCategory(id);
-  const same = picked.filter((t) => traitCategory(t) === cat).length;
-  if (same >= 2 || (same === 1 && picked.length === 1)) return `The next trait has to be a ${categoryWord(otherCategory(cat))} one: the first two are one of each.`;
+  const same = list.filter((t) => traitCategory(t) === cat).length;
+  if (same >= 2 || (same === 1 && list.length === 1)) return `The next trait has to be a ${categoryWord(otherCategory(cat))} one: the first two are one of each.`;
   return null;
 }
 
 /** Why a set of traits isn't allowed (null if it is): too many, two that clash, or two of one kind without the other. */
 export function traitListBlock(list: readonly TraitId[]): string | null {
-  const picked = pickedTraits(list);
-  if (picked.length !== list.filter((t) => t !== 'protagonist').length) return 'One of the traits can\'t be picked.';
-  if (picked.length > MAX_TRAITS) return `At most ${MAX_TRAITS} traits.`;
-  if (picked.some((a, i) => picked.some((b, j) => j > i && (a === b || traitsClash(a, b))))) return 'Two of the traits don\'t go together.';
+  if (list.length > MAX_TRAITS) return `At most ${MAX_TRAITS} traits.`;
+  if (list.some((a, i) => list.some((b, j) => j > i && (a === b || traitsClash(a, b))))) return 'Two of the traits don\'t go together.';
   for (const cat of ['battle', 'life'] as const) {
-    const same = picked.filter((t) => traitCategory(t) === cat).length;
-    if (same >= 2 && same === picked.length) return `Two ${categoryWord(cat)} traits need a ${categoryWord(otherCategory(cat))} one with them.`;
+    const same = list.filter((t) => traitCategory(t) === cat).length;
+    if (same >= 2 && same === list.length) return `Two ${categoryWord(cat)} traits need a ${categoryWord(otherCategory(cat))} one with them.`;
   }
   return null;
 }
@@ -93,7 +83,7 @@ function rollTraitCount(rng: Rng): number {
  * of `category` if given; null if none does.
  */
 export function rollOneTrait(list: readonly TraitId[], level: number, rng: Rng, category?: TraitCategory): TraitId | null {
-  const pool = PICKABLE_TRAITS.filter((t) => !traitPickBlock(list, t, level) && (!category || traitCategory(t) === category));
+  const pool = TRAIT_IDS.filter((t) => !traitPickBlock(list, t, level) && (!category || traitCategory(t) === category));
   const total = pool.reduce((s, t) => s + TRAIT_RARITY_WEIGHT[TRAITS[t].rarity!], 0);
   let r = rng() * total;
   for (const t of pool) {
@@ -126,10 +116,10 @@ export function traitValue(id: TraitId): number {
 
 /**
  * Traits' price modifier (contract demands, slave prices): each known trait's value multiplied together. Hidden traits
- * don't count: nobody prices in what they don't know. Protagonist never does.
+ * don't count: nobody prices in what they don't know.
  */
 export function traitPriceFactor(c: HasTraits): number {
-  return knownTraits(c).filter((t) => PICKABLE_TRAITS.includes(t)).reduce((m, t) => m * traitValue(t), 1);
+  return knownTraits(c).reduce((m, t) => m * traitValue(t), 1);
 }
 
 // ---- trait effects -------------------------------------------------------------------------------------

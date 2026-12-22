@@ -518,10 +518,19 @@ export interface SkillDef {
   onKillStatus?: { status: string; turns: number; stacks?: number }[];
   /** Passives: share of max Health healed on each kill (Bloodlust). */
   onKillHealPct?: number;
-  /** Passives: extra share added to every mana cost the unit pays (Mana Burn: 0.5 = +50%). */
+  /** Passives: extra share added to every mana cost the unit pays (Amplify: 0.5 = +50%). */
   manaCostPct?: number;
-  /** Passives: lasting stat changes as fractions (Mana Burn: +25% M.Atk). */
+  /** Passives: lasting stat changes as fractions (Amplify: +25% M.Atk). */
   statPct?: Partial<Stats>;
+  /** Passives: opportunity attacks also apply this status, stop the target where it is and take its unspent movement AP (Lockdown). */
+  opportunityPin?: { status: string; turns: number };
+  /** Passives: a debuff put on an enemy that fails (resisted, or its chance to apply missed) is rolled once more (Afflictor). */
+  rerollStatus?: boolean;
+  /** Passives: what a supporting Mage spell also gives each ally it's used on, not the caster (Surge). */
+  allySpellStatus?: { status: string; turns: number; stacks?: number };
+  allySpellShield?: NonNullable<SkillDef['shield']>;
+  /** Stops the bleeding of a fallen ally next to the user (Stabilize): aimed at the body, and never on the skill bar. */
+  stabilize?: boolean;
   /** Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5). */
   injuryRatio?: number;
   /** Passives: +this share of Defense per share of missing HP (Iron Will: 1 = +1% per 1%). */
@@ -766,7 +775,6 @@ export interface EnemyLoadout {
 
 /** Traits an adventurer can have (see traits.ts). */
 export const TRAIT_IDS = [
-  'protagonist',
   // Battle
   'professional', 'cowardly', 'hot_headed', 'slow_to_anger', 'loyal', 'loner', 'quick_learner', 'veteran',
   'devout', 'superstitious', 'northerner', 'manslayer', 'manhunter', 'hulking', 'shieldmate',
@@ -825,7 +833,7 @@ export interface Character {
   health?: number;
   /** Strategic Layer: 0-100. Missing = the starting morale (guild.json condition.startingMorale). */
   morale?: number;
-  /** Adventurers: lasting traits (the main character is the Protagonist). */
+  /** Adventurers: lasting traits. */
   traits?: TraitId[];
   /**
    * Traits of `traits` the party doesn't know about yet: an adventurer met in the guild, a rival party or the slave
@@ -845,7 +853,7 @@ export const RANKS: readonly Rank[] = ['S', 'A', 'B', 'C', 'D'];
 export type AdventurerRank = 'S' | Rank;
 
 /**
- * main      – the player's own character: permanent, can't be dismissed.
+ * main      – the party's leader, the player's character: no contract to run out, can't be dismissed (see leader.ts).
  * contract – permanent member under a negotiated contract (weekly pay, loot cut, term; food & lodging always included).
  *             The UI calls them contract members.
  * slave     – permanent member bought at the market or registered from a prisoner: no pay, but needs food & lodging.
@@ -956,6 +964,10 @@ export interface QuestReport {
   fullRenown: number;
   /** The quest's whole report, line by line (injuries, XP, loot, the way home). */
   lines: string[];
+  /** Members who died in its battle. */
+  deaths?: number;
+  /** Fought, but the party isn't back yet: the gold and renown are what it gets once it is (completeQuest in city.ts). */
+  pending?: boolean;
 }
 
 export interface Quest {
@@ -1070,6 +1082,10 @@ export interface Travel {
   carriage?: Carriage;
   /** The quest's battle has been fought (won or lost): the party is heading home. */
   fought?: boolean;
+  /** Set out without a quest: one accepted meanwhile waits until the party is back and sets out again. */
+  roaming?: boolean;
+  /** What sponsors owe for kills and prisoners on this journey (count of them), paid once the party is back (sponsors.ts). */
+  sponsorOwed?: { id: string; gold: number; count: number }[];
   /** Hours travelled on roads and paths since the last roll for an encounter (see encounters.ts). */
   encounterHours?: { road: number; path: number };
   /** A group the party has met and not yet fought or passed by. */
@@ -1115,7 +1131,7 @@ export interface GameState {
   partyName: string;
   renown: number;
   rank: Rank;
-  /** The player's main character (permanent). */
+  /** The party's leader, the player's main character. If they die, the player names another (leader.ts). */
   mainId: string;
   /** Everyone in the party: main character, contract members and slaves. */
   party: Character[];
@@ -1139,7 +1155,7 @@ export interface GameState {
   workshopOrders: WorkshopOrder[];
   /** How the last quest went, shown at the city gate when the party gets back (cleared once seen). */
   questReport?: QuestReport;
-  /** The quest the party has accepted and not yet fought. */
+  /** The quest the party has accepted and not yet completed (fought, and the party back in the city). */
   quest: Quest | null;
   /** Day the party last came back from a quest, and who went. */
   lastQuestDay: number;

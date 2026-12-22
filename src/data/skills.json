@@ -56,8 +56,14 @@
     "manaRegenMissing": "Passives: at the start of each of the unit's turns it gets back this share of its missing mana (Mana Core: 0.1 = 10%).",
     "onKillStatus": "Passives: list of { status, turns, stacks } the unit gets each time it kills an enemy (Assassin: Stealthed, Serial: an extra basic attack, Soul Reaper: a stack of Soul Harvest). Never resisted. turns 0 = for the rest of the battle.",
     "onKillHealPct": "Passives: each time the unit kills an enemy it heals this share of its max Health (Bloodlust: 0.1).",
-    "manaCostPct": "Passives: every mana cost the unit pays (skills, toggle upkeep, on-hit effects) goes up by this share (Mana Burn: 0.5 = +50%), rounded up.",
-    "statPct (passive)": "Passives: lasting stat changes as fractions, e.g. { \"mAtk\": 0.25 } = +25% M.Atk (Mana Burn).",
+    "manaCostPct": "Passives: every mana cost the unit pays (skills, toggle upkeep, on-hit effects) goes up by this share (Amplify: 0.5 = +50%), rounded up.",
+    "statPct (passive)": "Passives: lasting stat changes as fractions, e.g. { \"mAtk\": 0.25 } = +25% M.Atk (Amplify).",
+    "statPct (order)": "Percentages on a stat, whatever they come from (statuses, zones, passives, traits, a blessing): the bonuses add to each other and apply first, then each penalty multiplies what's left (+25% and +25% = +50%; +50% and -25% = +12.5%).",
+    "opportunityPin": "Passives: { status, turns }: the unit's opportunity attacks also apply this status, stop the target where it is (a push ends there) and take its movement AP if it hasn't spent it (Lockdown: Staggered).",
+    "rerollStatus": "Passives: true = when a debuff the unit puts on an enemy fails (resisted, or a weapon enchantment's chance to apply it missed), it's rolled once more (Afflictor).",
+    "allySpellStatus": "Passives: { status, turns }: allies the unit uses a supporting Mage spell on (not itself) get this status (Surge).",
+    "allySpellShield": "Passives: { mAtk, turns } (or maxHpPct, missingHpPct): the same allies get this shield, on top of any other (Surge: 20% M.Atk).",
+    "stabilize": "true = aimed at an ally who is bleeding out next to the user: they stop bleeding, and live (Stabilize). Never on the skill bar: it has a button in battle.",
     "injuryRatio": "Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5 = half the injury).",
     "defensePerMissingHp": "Passives: + this share of the unit's base Defense (from its stats) per share of missing HP, as a flat bonus before percentage changes (Iron Will: 1 = +1% of base Defense per 1% missing Health).",
     "stealEngagement": "Engage skills: the target may already be engaged with someone else; that engagement breaks and the user takes its place (Engage).",
@@ -135,6 +141,7 @@
     "dormant": {"name": "Dormant", "debuff": false, "stacking": false, "tick": "start", "dormant": true, "description": "Holds still as a statue until an enemy comes within 3 tiles or it's hurt."},
     "nimble": {"name": "Nimble", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "description": "The next time it uses up its last AP this turn, it gets a free move."},
     "rush": {"name": "Rush", "debuff": false, "stacking": false, "tick": "end", "statMods": {"movement": 12}, "description": "+3 tiles of Movement this turn."},
+    "surge": { "name": "Surge", "debuff": false, "stacking": false, "tick": "end", "statMods": { "movement": 4 }, "description": "+4 Movement (one tile of grass) this turn." },
     "mist": {"name": "Mist", "debuff": false, "stacking": false, "tick": "end", "statMods": {"movement": 8}, "description": "+2 tiles of Movement this turn."}
   },
 
@@ -205,6 +212,12 @@
       "name": "Dash", "description": "Basic ability. After your regular move, spend your other AP to move again.",
       "tags": [],
       "target": "move", "affects": "ally", "range": 0, "cooldown": 2, "ap": 1, "mana": 20
+    },
+    "stabilize": {
+      "name": "Stabilize", "description": "Basic ability. Stop the bleeding of an ally who fell next to you. They stay down, but they live.",
+      "tags": [],
+      "target": "unit", "affects": "ally", "range": 1.5, "minRange": 0, "cooldown": 0, "ap": "end",
+      "stabilize": true
     },
     "magic_bolt": {
       "name": "Magic Bolt", "description": "Fire a bolt of physical and magical power at an enemy.",
@@ -1279,7 +1292,7 @@
       "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "soul_harvest", "turns": 0 }]
     },
     "mana_burn": {
-      "name": "Mana Burn", "description": "Everything you spend mana on costs 50% more, but you gain 25% M.Atk.",
+      "name": "Amplify", "description": "Everything you spend mana on costs 50% more, but you gain 25% M.Atk.",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "manaCostPct": 0.5, "statPct": { "mAtk": 0.25 }
     },
@@ -1287,15 +1300,30 @@
       "name": "Iron Will", "description": "Injuries after a battle are halved (50% of the Health loss), and you gain 1% of your base Defense per 1% missing Health.",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "injuryRatio": 0.5, "defensePerMissingHp": 1
+    },
+    "lockdown": {
+      "name": "Lockdown", "description": "Your opportunity attacks Stagger the target, stop it where it stands and take its movement AP if it still has it.",
+      "tags": ["passive"],
+      "target": "passive", "affects": "ally", "range": 0, "opportunityPin": { "status": "staggered", "turns": 1 }
+    },
+    "afflictor": {
+      "name": "Afflictor", "description": "When a debuff you put on an enemy fails to take hold, it rolls a second time.",
+      "tags": ["passive"],
+      "target": "passive", "affects": "ally", "range": 0, "rerollStatus": true
+    },
+    "surge": {
+      "name": "Surge", "description": "Using a spell on an ally also gives them +4 Movement this turn and a shield of 20% of your M.Atk for 1 turn.",
+      "tags": ["passive"],
+      "target": "passive", "affects": "ally", "range": 0, "allySpellStatus": { "status": "surge", "turns": 1 }, "allySpellShield": { "mAtk": 0.2, "turns": 1 }
     }
 
   },
 
-  "basicSkills": ["overwatch", "dash"],
+  "basicSkills": ["overwatch", "dash", "stabilize"],
 
   "passives": {
     "levels": [7, 14, 21],
-    "skills": ["fighting_spirit", "tooth_for_tooth", "iron_will", "scout", "assassin", "bloodlust", "serial", "soul_reaper", "spellblade", "mana_core", "mana_burn"]
+    "skills": ["fighting_spirit", "tooth_for_tooth", "lockdown", "iron_will", "scout", "assassin", "bloodlust", "serial", "soul_reaper", "spellblade", "mana_core", "mana_burn", "afflictor", "surge"]
   },
 
   "skillTabs": [

@@ -26,11 +26,11 @@
     "rankWeights": { "S": 1, "A": 7, "B": 20, "C": 60, "D": 40 },
     "pay": [0.75, 1.35],
     "travel": {
-      "_comment": "Each day of a quest's journey adds gold and renown, and goldShare of its usual-pay gold (before the pay roll's luck, times it) and renownShare of its renown. Quests inside the city (0 days: the slums and the sewers) get none. Members also get a day of training XP per day of the journey, at least one (see xp). Places are a fixed number of days away (board.ts PLACES, from src/data/region.ts).",
-      "goldShare": 0.1,
-      "gold": 10,
-      "renownShare": 0.1,
-      "renown": 1
+      "_comment": "Each day of a quest's journey adds gold and renown, and goldShare of its usual-pay gold (before the pay roll's luck, times it) and renownShare of its renown. Quests inside the city (0 days: the slums and the sewers) get none. Members also get a day of training XP per day of the journey, at least one (see xp). A place's trip is a fixed number of days, there and back (board.ts PLACES, from src/data/region.ts).",
+      "goldShare": 0.15,
+      "gold": 15,
+      "renownShare": 0.15,
+      "renown": 1.5
     }
   },
   "questTypes": {
@@ -127,12 +127,12 @@
     }
   },
   "quests": {
-    "_comment": "Per quest rank: skulls (the range of danger its quests are posted at; above 10 is still shown as 10), stages (the party levels the rank is for, used for promotion trials and Quick Battle), and days. A quest rolls its skulls in its rank's range, then an enemy type and a level of that type whose usual group (enemies.json group) is about that dangerous, then its group size: 75% to 133% of the usual group, whatever fits the skulls. Its gold and renown come from its strength (see strength). Encounter size comes from the quest alone, never from the party that takes it.",
-    "D": { "stages": [1, 5], "skulls": [0.5, 3], "days": [0, 2] },
-    "C": { "stages": [6, 10], "skulls": [2.5, 5.5], "days": [1, 3] },
-    "B": { "stages": [11, 15], "skulls": [5, 8], "days": [2, 3] },
-    "A": { "stages": [16, 20], "skulls": [7.5, 10], "days": [2, 4] },
-    "S": { "stages": [21, 25], "skulls": [9.5, 12], "days": [3, 5] }
+    "_comment": "Per quest rank: skulls (the range of danger its quests are posted at; above 10 is still shown as 10), stages (the party levels the rank is for, used for promotion trials and Quick Battle), and days: the shortest and longest trips it sends parties on, there and back (99: no limit). A quest rolls its skulls in its rank's range, then an enemy type and a level of that type whose usual group (enemies.json group) is about that dangerous, then its group size: 75% to 133% of the usual group, whatever fits the skulls. Its gold and renown come from its strength (see strength). Encounter size comes from the quest alone, never from the party that takes it.",
+    "D": { "stages": [1, 5], "skulls": [0.5, 3], "days": [0, 4] },
+    "C": { "stages": [6, 10], "skulls": [2.5, 5.5], "days": [1, 5] },
+    "B": { "stages": [11, 15], "skulls": [5, 8], "days": [2, 6] },
+    "A": { "stages": [16, 20], "skulls": [7.5, 10], "days": [3, 7] },
+    "S": { "stages": [21, 25], "skulls": [9.5, 12], "days": [4, 99] }
   },
   "strength": {
     "_comment": "The strength model (src/game/power.ts). A fighter's value against a side is sqrt(Health x its damage per turn after that side's Defense) x its factor: an enemy type's power, an adventurer's skill factor (skillFactors: by reference build, [level, factor] points, measured one on one by tools/balance/bestiary-battles.sim.ts, the builds ranking their skills as a player would; times skillGroupCorrection, [level, multiplier] points held at the ends, fitted to the expected party's group battles against its level's typical quests, where ranked skills count for more than one on one; other adventurers take the reference builds' average at their level). A group's power is the sum of its members' worth: (sum of value^(2/numbersExponent))^numbersExponent. winCurve maps a party's power ratio against a group to its expected score: 1 / (1 + e^-(a + b ln ratio)), fitted to the expected party's battles against posted quests (tools/balance fit.mjs --score); a battle's score is 1 for a win or the share of enemies defeated for a loss, less half the share of the party's Health lost. A group's skulls come from the level it is a typical quest for: the level whose reference party (simulation.rankPartySize members at its rank's levels; its 4th and 5th phased in over levels 5 to 7 and 10 to 12) is expected to score typicalScores ([level, score] points) against it. The skulls are typicalSkulls at that level ([level, skulls] points, linear between and past the ends): about half a skull a level, as before the enemy rework, so skulls keep their meaning. Rewards go by a scale of their own: a quest's strength is the power the skulls points ([threat, skulls], threat being the log of power; below half a skull for a weak enemy on its own, whose strength sets its bounty) give its skulls, in readable units. The points were fitted so that a group pays what it did before the target scores were changed in 0.4: when the skulls of the same group move, move them along. A quest's reward base is its number of enemies x (its strength per enemy)^rewardExponent, so it pays for its danger but a crowd of weak enemies pays a little more than a few strong ones of the same strength. The usual gold is the base x goldPerReward, then x the board's pay roll; its renown is the base x renownPerReward, then x (1 + renownPayFactor x (1 - pay roll)). parWinRate is kept for the balance tools.",
@@ -242,8 +242,10 @@
     }
   },
   "condition": {
-    "_comment": "Health (0-100, not battle HP) and Morale (0-100) of party members. After a battle, Health drops by maxHealthLoss x the share of HP the unit lost at its lowest point (falling = the full amount). Below 100 Health a member is injured and can't go on quests; everyone recovers healthPerDay each night. A member whose Health reaches 0 dies (the main character is left at 1 instead). Morale changes: moralePerTurn for each battle turn (round) of a quest, for each member who went, moraleFailedQuest more if it fails, moralePerHealthLost per Health point lost to injuries, moraleMemberDied for everyone when a member dies. Food and lodging also move Morale every day (see food and lodging). New members start at startingMorale. Below lowMorale, contract members and slaves lose lowMoraleRelationshipPerDay relationship each day; a member at 0 Morale leaves the party (not the main character).",
+    "_comment": "Health (0-100, not battle HP) and Morale (0-100) of party members. After a battle, Health drops by maxHealthLoss x the share of HP the unit lost at its lowest point (falling = the full amount). Below 100 Health a member is injured and can't go on quests; everyone recovers healthPerDay each night. A member whose Health reaches 0 dies (the main character is left at 1 instead). A member who falls in battle bleeds out: with the Health the fall leaves them, they have a turn for every bleedPerTurn of it (rounded up), lose that much at the end of each of the party's turns, and die at 0 unless an ally stabilizes them first. When the party flees (or is wiped out), those still bleeding die and those stabilized get away with a chance of leftBehindEscape. Morale changes: moralePerTurn for each battle turn (round) of a quest, for each member who went, moraleFailedQuest more if it fails, moralePerHealthLost per Health point lost to injuries, moraleMemberDied for everyone when a member dies. Food and lodging also move Morale every day (see food and lodging). New members start at startingMorale. Below lowMorale, contract members and slaves lose lowMoraleRelationshipPerDay relationship each day; a member at 0 Morale leaves the party (not the main character).",
     "maxHealthLoss": 60,
+    "bleedPerTurn": 10,
+    "leftBehindEscape": 0.5,
     "healthPerDay": 5,
     "startingMorale": 75,
     "moralePerTurn": 0.5,

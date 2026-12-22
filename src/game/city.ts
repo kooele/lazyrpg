@@ -5,7 +5,7 @@ import { BATTLE_HOURS, DAWN } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type FoodTier, type InnTier, type Ring } from '../data/guild';
 import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest, type ResidenceLoan } from '../data/types';
 import { ENEMY_GROUPS, LOOT } from '../data/enemies';
-import { dangerRating, makeQuest, postQuests } from './board';
+import { dangerRating, makeQuest, postQuests, questBlock, questFought } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
 import {
@@ -27,7 +27,7 @@ import { revealAll, revealIfMatters, revealTrait, scaleByTraits, takeReveals, tr
 import { TRAITS } from '../data/traits';
 import { forgetSkills, randInt, randomAdventurer, rollGreed } from './people';
 import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
-import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
+import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorBattlePay, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
 import { cargoOver, cargoText, packOf } from './cargo';
@@ -38,7 +38,6 @@ import { encounterWhere } from './travel';
 
 export function newCampaign(main: Character, partyName: string, rng: Rng, campaign: CampaignSettings = DEFAULT_CAMPAIGN): GameState {
   main.contract = { type: 'main' };
-  if (!main.traits?.includes('protagonist')) main.traits = [...(main.traits ?? []), 'protagonist'];
   const state: GameState = {
     progress: { victories: 0, defeats: 0 },
     campaign: { ...campaign },
@@ -337,9 +336,8 @@ function adjustPartyMemberPay(state: GameState): string[] {
   return out;
 }
 
-/** Why the party can't set out on its quest right now (null if it can). */
+/** Why the party can't set out right now, on its quest or without one (null if it can). */
 export function departBlock(state: GameState): string | null {
-  if (!state.quest) return 'Accept a quest at the Adventurer Guild first.';
   if (state.travel) return 'The party is already out on the road.';
   if (lineupMembers(state).length === 0) return 'No adventurers in the lineup. Pick who goes in Manage Party.';
   return null;
@@ -347,7 +345,7 @@ export function departBlock(state: GameState): string | null {
 
 // ---- quests --------------------------------------------------------------------------------------------
 
-export { makeQuest } from './board';
+export { makeQuest, questBlock, questFought } from './board';
 
 /**
  * The day's postings on the shared board (see board.ts), plus the player's promotion quest once they have the
@@ -372,7 +370,8 @@ export const canTakeQuest = (state: GameState, q: Quest) => (q.promotion
 export function acceptQuest(state: GameState, questId: string): string | null {
   const q = state.guild.board.find((x) => x.id === questId);
   if (!q) return 'That quest is no longer on the board.';
-  if (state.quest) return 'You already have a quest. Finish it first.';
+  const block = questBlock(state);
+  if (block) return block;
   if (!canTakeQuest(state, q)) {
     return q.promotion ? `The ${q.rank}-rank promotion quest needs ${rankThreshold(q.rank)} renown.` : `Your party must be ${q.rank} rank or higher for this quest.`;
   }
@@ -471,10 +470,14 @@ export function gloryMorale(went: Character[], conditions: BattleCondition[]): s
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
+/** How a report line about someone who died ends. */
+export const DIED = 'They did not survive.';
+
 /**
  * What a battle cost the members who went: each loses Health for how low they fell (healthLoss, times `injuryShare`:
- * half in a showmatch) and Morale with it. Health 0 kills anyone but the main character, who pulls through at 1; the
- * dead leave the party (their gear goes to the stash) and everyone left loses Morale over it. `occasion`
+ * half in a showmatch) and for bleeding out, and Morale with it. Health 0 kills, and so does a fate that spares nobody
+ * (BattleCondition.fate: bled out, or left behind); the dead leave the party (their gear goes to the stash) and everyone
+ * left loses Morale over it. The leader can die too: the player then names another (leader.ts). `occasion`
  * ends the death note ("on \"Quest Title\""). Returns the dead and the report lines.
  */
 export function battleInjuries(
@@ -486,17 +489,15 @@ export function battleInjuries(
   for (const c of went) {
     const r = conditions.find((x) => x.id === c.id);
     if (!r) continue;
-    const loss = Math.round(healthLoss(r.lowestHp, r.fell, injuryRatio(c)) * injuryShare);
+    const fatal = r.fate && r.fate !== 'gotAway';
+    const loss = fatal ? healthOf(c) : Math.round(healthLoss(r.lowestHp, r.fell, injuryRatio(c)) * injuryShare) + (r.bled ?? 0);
+    if (r.fate === 'gotAway') lines.push(`${c.name} was left behind, stabilized, and made it away.`);
     if (loss <= 0) continue;
     revealAll(c, traitsWith(c, 'injury'));
     changeHealth(c, -loss);
     if (healthOf(c) <= 0) {
-      // The main character pulls through at 1 Health; anyone else dies.
-      if (c.id === state.mainId) c.health = 1;
-      else {
-        dead.push(c);
-        continue;
-      }
+      dead.push(c);
+      continue;
     }
     changeMorale(c, -loss * C.moralePerHealthLost);
     lines.push(`${c.name} is injured: Health ${healthOf(c)}/100 (-${loss}).`);
@@ -510,7 +511,9 @@ export function battleInjuries(
     delete state.schedule[c.id];
     delete state.food[c.id];
     delete state.lodging[c.id];
-    lines.push(`${c.name}'s wounds were fatal (Health 0). They did not survive.`);
+    const fate = conditions.find((x) => x.id === c.id)?.fate;
+    lines.push(`${fate === 'bledOut' ? `${c.name} bled out on the field.` : fate === 'leftBleeding' ? `${c.name} was left bleeding on the field.`
+      : fate === 'leftBehind' ? `${c.name} was left behind, stabilized, but never made it away.` : `${c.name}'s wounds were fatal (Health 0).`} ${DIED}`);
     note(state, `${c.name} died ${occasion}.`);
   }
   if (dead.length) for (const c of state.party) changeMorale(c, -C.moraleMemberDied * dead.length);
@@ -566,10 +569,10 @@ const overloaded = (state: GameState): string[] => (cargoOver(state)
   : []);
 
 /**
- * Settle the accepted quest after its battle: injuries and deaths (from `conditions`, one per member who fought),
- * Morale, rewards. Nights on the road pass for multi-day trips; the party gets back in the evening and still needs
- * to end the day (everyone sleeps where they lodge). Returns report lines, and leaves the report for the city gate
- * (GameState.questReport).
+ * Settle the accepted quest's battle: injuries and deaths (from `conditions`, one per member who fought), Morale, XP,
+ * loot and prisoners. The quest isn't completed yet: that, its reward and its renown wait until the party is back in the
+ * city (completeQuest), and until then it stays the party's quest. (With no journey under way it's completed at once.)
+ * Returns report lines, and leaves the report for the city gate (GameState.questReport).
  *
  * `outcome` is how the battle ended: 'victory' (no enemy left on the map), 'left' (the party got out) or 'defeat' (it
  * fell). `completion` (0-1) is the objective's score (objective.ts); missing, it's the share of `foes` killed or
@@ -583,7 +586,7 @@ export function resolveQuest(
   foes?: FoeTally, turns = 0, completion?: number,
 ): string[] {
   const q = state.quest;
-  if (!q) return [];
+  if (!q || questFought(state)) return [];
   const went = lineupMembers(state);
   const lines: string[] = [];
   const type = q.type;
@@ -593,7 +596,7 @@ export function resolveQuest(
   const shortfall = failShortfall(share);
   const success = shortfall === 0;
   const fullAt = OBJECTIVES[type].fullAt;
-  lines.push(`${OBJECTIVES[type].name}: ${pct(completion)} done${completion < fullAt ? ` (${pct(fullAt)} pays in full)` : ''}, so ${pct(share)} of the reward. ${success ? 'Quest complete.' : `Quest failed (below ${pct(GUILD.questTypes.failBelow)} of the reward).`}`);
+  lines.push(`${OBJECTIVES[type].name}: ${pct(completion)} done${completion < fullAt ? ` (${pct(fullAt)} pays in full)` : ''}, so ${pct(share)} of the reward. ${success ? 'Enough to complete the quest.' : `Quest failed (below ${pct(GUILD.questTypes.failBelow)} of the reward).`}`);
 
   // Morale for the battle, then injuries and deaths (Health 0).
   for (const c of went) changeMorale(c, -memberMoraleLoss(c, turns, shortfall));
@@ -601,54 +604,10 @@ export function resolveQuest(
   const wounds = battleInjuries(state, went, conditions, `on "${q.title}"`);
   const dead = wounds.dead;
   lines.push(...wounds.lines);
-  // Renown: lost for a failed quest (scaled by the shortfall) and for every death.
-  const lostRenown = renownLoss(q.renown, shortfall, dead.length);
-  if (lostRenown > 0) {
-    state.renown = Math.max(0, state.renown - lostRenown);
-    const why = [shortfall > 0 ? 'a failed quest' : '', dead.length ? `${dead.length} death${dead.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
-    lines.push(`Renown -${Math.round(lostRenown)} (${why}).`);
-  }
   const members = went.filter((c) => !dead.includes(c));
-
-  // The reward: its share of the gold whether or not the quest passed; renown only if it did, and never for a special
-  // quest (Hunter's Guild). What the campaign's Game Speed and Strategy Layer let the party gain from it.
-  const special = SPECIAL_QUEST_TYPES.includes(type);
-  const fullGold = incomeFor(state, q.reward);
-  // A Highborn in the party: the quest earns more renown (several don't add up).
-  const highborn = went.filter((c) => traitValueOf(c, 'renown'));
-  // Each Highborn adds to it.
-  const renownMult = highborn.reduce((m, c) => m * traitMult(c, 'renown'), 1);
-  const fullRenown = special ? 0 : gainFor(state, q.renown * renownMult);
-  if (success && fullRenown > 0) for (const c of highborn) revealAll(c, traitsWith(c, 'renown'));
-  const gold = Math.round(fullGold * share);
-  const gainedRenown = success ? Math.round(fullRenown * share) : 0;
-  if (gold > 0) {
-    const shares = rewardShares(members, gold);
-    const paid = shares.reduce((sum, x) => sum + x.amount, 0);
-    for (const x of shares) earn(members.find((m) => m.id === x.id)!, x.amount);
-    state.gold += gold - paid;
-    lines.push(`Reward: ${gold}${gold < fullGold ? ` of ${fullGold}` : ''} gold${paid ? ` (${shares.map((x) => `${x.name} takes ${x.amount}`).join(', ')}; you keep ${gold - paid})` : ''}.`);
-  } else lines.push('No reward.');
-  if (success) {
-    state.progress.victories += 1;
-    state.renown += gainedRenown;
-    if (!special) lines.push(`Renown +${gainedRenown}${gainedRenown < fullRenown ? ` of ${fullRenown}` : ''}.`);
-    if (q.promotion && q.rank === nextRank(state.rank)) {
-      if (share >= 1) {
-        state.rank = q.rank;
-        state.belowRankSince = 0;
-        lines.push(note(state, `Your party passed the promotion quest and is now ${q.rank} rank!`));
-      } else lines.push(`The guild wanted the job done in full (${pct(fullAt)}): no promotion this time.`);
-    }
-    for (const c of members) changeRelationship(c, GUILD.contract.relationshipPerQuest);
-  } else {
-    state.progress.defeats += 1;
-    if (outcome === 'defeat') lines.push('The party limps home to recover.');
-    const rel = failedQuestRelationship(shortfall);
-    for (const c of members) changeRelationship(c, -rel);
-  }
+  if (outcome === 'defeat' && !success) lines.push('The party limps home to recover.');
   // XP: a day of training's worth, and the quest's pool times the share earned.
-  lines.push(...questXpLines(state, q, members, share));
+  if (members.length) lines.push(...questXpLines(state, q, members, share));
   lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? [], type === 'bounty' ? q.target : undefined));
   // What the quest's own job brought back beyond what it needed (Collect Resources: extra items, sold as materials).
   // Treasure Hunt: what the chests held, and the prize.
@@ -661,37 +620,106 @@ export function resolveQuest(
     if (goods.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(goods)}, ${type === 'treasure' ? 'valuables' : 'materials'} worth ${goods.reduce((sum, i) => sum + itemValue(i), 0)} gold (to sell at the Marketplace).`);
     for (const i of prize) lines.push(`The prize: ${itemName(i)} (an essence: ${itemXp(i)} XP for a member in Equipment, or ${itemValue(i)} gold at the Marketplace).`);
   }
-  // The party's sponsor pays for a completed quest, for kills, or for prisoners.
-  lines.push(...sponsorQuestPay(state, { type, success, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
-  lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
+  lines.push(...sponsorBattlePay(state, foes?.killed ?? [], outcome === 'victory' ? surrendered.length : 0));
+  if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...glory, ...fightObedience(members));
   lines.push(...moraleDepartures(state));
   lines.push(...overloaded(state));
   lines.push(...takeReveals());
-  state.quest = null;
-  // A church blessing lasts one quest.
+  // A church blessing lasts one quest's battle.
   if (state.blessing) {
     lines.push(`The church's blessing (+${state.blessing}% all stats) has faded.`);
     delete state.blessing;
   }
-  note(state, success ? `Completed "${q.title}" (${q.rank} rank, ${pct(completion)} done): ${gold} gold reward.` : `Failed "${q.title}" (${q.rank} rank, ${pct(completion)} done).`);
+  // What it will pay once the party is back: its share of the gold whether or not it passed; renown only if it did, and
+  // never for a special quest (Hunter's Guild), less what a failure and every death cost. Each Highborn who went adds to
+  // the renown. What the campaign's Game Speed and Strategy Layer let the party gain from it.
+  const fullGold = incomeFor(state, q.reward);
+  const renownMult = went.reduce((m, c) => m * traitMult(c, 'renown'), 1);
+  const fullRenown = SPECIAL_QUEST_TYPES.includes(type) ? 0 : gainFor(state, q.renown * renownMult);
+  const gainedRenown = success ? Math.round(fullRenown * share) : 0;
+  state.questReport = {
+    title: q.title, rank: q.rank, type, ending: outcome, completion, share, success,
+    gold: Math.round(fullGold * share), fullGold, renown: gainedRenown - renownLoss(q.renown, shortfall, dead.length), fullRenown, lines,
+    deaths: dead.length, pending: true,
+  };
   const ids = members.map((c) => c.id).filter((id) => state.party.some((c) => c.id === id));
   tidyLineup(state);
-  lines.push(...rankNews(state));
   if (state.travel) {
     // Out on the regional map: the battle takes a couple of hours, then the party heads home (see travel.ts).
     state.travel.fought = true;
     state.travel.members = state.travel.members.filter((id) => ids.includes(id));
     state.hour = (state.hour ?? DAWN) + BATTLE_HOURS;
     lines.push(`The battle took ${BATTLE_HOURS} hours. Head back to ${GUILD.city} on the regional map.`);
+    note(state, `Fought for "${q.title}" (${pct(completion)} done).`);
   } else {
     state.lastQuestDay = state.day;
     state.questMembers = ids;
+    completeQuest(state, state.party.filter((c) => ids.includes(c.id)));
   }
-  state.questReport = {
-    title: q.title, rank: q.rank, type, ending: outcome, completion, share, success,
-    gold, fullGold, renown: gainedRenown - lostRenown, fullRenown, lines,
-  };
+  return lines;
+}
+
+/**
+ * Complete the quest fought, with the party back in the city (`back`: who made it): its gold and loot cuts, renown,
+ * promotion, relationships and the sponsor's pay. If nobody made it back, it fails and pays nothing. Returns report
+ * lines, added to the quest's report too.
+ */
+export function completeQuest(state: GameState, back: Character[]): string[] {
+  const q = state.quest;
+  const r = state.questReport;
+  if (!q || !r?.pending) return [];
+  delete r.pending;
+  state.quest = null;
+  const lines: string[] = [];
+  if (!back.length) {
+    lines.push('Nobody came back to report on the quest: it failed, and pays nothing.');
+    Object.assign(r, { share: 0, success: false, gold: 0 });
+  }
+  const { share, success, gold, type } = r;
+  const deaths = r.deaths ?? 0;
+  const shortfall = failShortfall(share);
+  // Renown: lost for a failed quest (scaled by the shortfall) and for every death.
+  const lostRenown = renownLoss(q.renown, shortfall, deaths);
+  if (lostRenown > 0) {
+    state.renown = Math.max(0, state.renown - lostRenown);
+    const why = [shortfall > 0 ? 'a failed quest' : '', deaths ? `${deaths} death${deaths > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+    lines.push(`Renown -${Math.round(lostRenown)} (${why}).`);
+  }
+  if (gold > 0) {
+    const shares = rewardShares(back, gold);
+    const paid = shares.reduce((sum, x) => sum + x.amount, 0);
+    for (const x of shares) earn(back.find((m) => m.id === x.id)!, x.amount);
+    state.gold += gold - paid;
+    lines.push(`Reward: ${gold}${gold < r.fullGold ? ` of ${r.fullGold}` : ''} gold${paid ? ` (${shares.map((x) => `${x.name} takes ${x.amount}`).join(', ')}; you keep ${gold - paid})` : ''}.`);
+  } else lines.push('No reward.');
+  const gainedRenown = success ? Math.round(r.fullRenown * share) : 0;
+  r.renown = gainedRenown - lostRenown;
+  if (success) {
+    state.progress.victories += 1;
+    state.renown += gainedRenown;
+    if (!SPECIAL_QUEST_TYPES.includes(type)) {
+      lines.push(`Renown +${gainedRenown}${gainedRenown < r.fullRenown ? ` of ${r.fullRenown}` : ''}.`);
+      for (const c of back.filter((x) => traitValueOf(x, 'renown'))) revealAll(c, traitsWith(c, 'renown'));
+    }
+    if (q.promotion && q.rank === nextRank(state.rank)) {
+      if (share >= 1) {
+        state.rank = q.rank;
+        state.belowRankSince = 0;
+        lines.push(note(state, `Your party passed the promotion quest and is now ${q.rank} rank!`));
+      } else lines.push(`The guild wanted the job done in full (${pct(OBJECTIVES[type].fullAt)}): no promotion this time.`);
+    }
+    for (const c of back) changeRelationship(c, GUILD.contract.relationshipPerQuest);
+  } else {
+    state.progress.defeats += 1;
+    const rel = failedQuestRelationship(shortfall);
+    for (const c of back) changeRelationship(c, -rel);
+  }
+  if (success) lines.push(...sponsorQuestPay(state, type));
+  lines.push(...takeReveals());
+  note(state, success ? `Completed "${q.title}" (${q.rank} rank, ${pct(r.completion)} done): ${gold} gold reward.` : `Failed "${q.title}" (${q.rank} rank, ${pct(r.completion)} done).`);
+  lines.push(...rankNews(state));
+  r.lines.push(...lines);
   return lines;
 }
 
@@ -699,7 +727,7 @@ export function resolveQuest(
  * A fight with a group met on the regional map (src/game/encounters.ts): the travellers' Morale for the battle and its
  * outcome, their injuries and deaths, XP (travel.encounters.xpShare of the XP pool a quest against the group would
  * give, times the share of it defeated), and from a win its prisoners and loot. No gold, no renown; the sponsor pays
- * for kills and prisoners as on a quest. The quest the party is on carries on. The battle takes BATTLE_HOURS.
+ * for kills and prisoners as on a quest, once the party is back. The quest the party is on carries on. The battle takes BATTLE_HOURS.
  */
 export function resolveEncounter(
   state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
@@ -731,7 +759,7 @@ export function resolveEncounter(
     }
   }
   lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? []));
-  lines.push(...sponsorQuestPay(state, { type: 'subjugation', success: false, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
+  lines.push(...sponsorBattlePay(state, foes?.killed ?? [], outcome === 'victory' ? surrendered.length : 0));
   if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? `, ${outcome === 'victory' ? 'a win' : 'not a win'}` : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...glory, ...fightObedience(members), ...takeReveals());
   lines.push(...moraleDepartures(state));

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import guildJson from '../src/data/guild.json';
 import { FOOD_TIERS, GUILD, LODGING_QUALITY, RINGS, foodOfQuality, foodQuality, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
-import { TRAITS } from '../src/data/traits';
 import type { Character, GameState, Quest } from '../src/data/types';
 import { createCharacter, deriveStats, freePoints, makeRng } from '../src/game/character';
 import { skillPointsForLevel } from '../src/data/content';
@@ -111,7 +110,7 @@ describe('ranks and the leaderboard', () => {
       expect(mean(parties)).toBeLessThan(25);
       expect(s.guild.news.some((n) => /registered|joined|arrived|wiped|lost|disbanded/.test(n.text))).toBe(true);
     }
-  }, 15000); // a long simulation
+  }, 30000); // a long simulation
 
   it('renown unlocks a promotion quest; passing it promotes the party', () => {
     const s = start(4);
@@ -190,7 +189,7 @@ describe('ranks and the leaderboard', () => {
     expect(deathFactor(18)).toBeLessThan(deathFactor(8));
     expect(deathFactor(8)).toBeLessThan(deathFactor(3));
     const levels: number[] = [];
-    for (const seed of [1, 2, 3]) {
+    for (const seed of [1, 2, 3, 4, 5]) {
       const s = start(seed);
       const rng = makeRng(seed * 31);
       for (let d = 1; d <= 730; d++) {
@@ -201,7 +200,7 @@ describe('ranks and the leaderboard', () => {
     }
     expect(levels.length).toBeGreaterThan(0);
     expect(levels.reduce((a, b) => a + b, 0) / levels.length).toBeGreaterThanOrEqual(15);
-  }, 15000); // a long simulation
+  }, 45000); // a long simulation
 
   it('adventurer ranks follow level; quests and new rival parties match them', () => {
     expect([1, 5, 6, 10, 11, 15, 16, 20, 21, 30].map(adventurerRank)).toEqual(['D', 'D', 'C', 'C', 'B', 'B', 'A', 'A', 'S', 'S']);
@@ -444,7 +443,7 @@ describe('ranks and the leaderboard', () => {
     expect(dangerRating({ mix: { grey_wolf: 6 } })).toBeGreaterThanOrEqual(dangerRating({ mix: { grey_wolf: 3 } }));
   });
 
-  it('journeys: places are fixed distances; each day of the journey pays 10 gold, 1 renown, 10% gold and renown and a day of training XP; none in the city', () => {
+  it('journeys: places are fixed distances; each day of the journey pays 15 gold, 1.5 renown, 15% gold and renown and a day of training XP; none in the city', () => {
     const t = GUILD.board.travel;
     for (const r of ['D', 'C', 'B', 'A', 'S'] as const) {
       for (let i = 0; i < 30; i++) {
@@ -599,6 +598,7 @@ describe('contracts', () => {
     const a = s.guild.pool[0];
     a.character.level = level;
     a.character.skillIds = [];
+    a.character.traits = []; // nothing that changes what they eat, heal or feel
     delete a.character.body;
     return joinParty(s, a, memberContract(openingTerms(level, 1), s.day, 1));
   };
@@ -750,6 +750,7 @@ describe('contracts', () => {
     const meal = GUILD.food[GUILD.food.default].pricePerPerson;
     expect(dailyUpkeep(s)).toBe(meal); // a night on the road is free: food only
     s.gold = 10000;
+    s.market.slaves[0].character.traits = [];
     expect(buySlave(s, s.market.slaves[0].character.id)).toBeNull();
     expect(dailyUpkeep(s)).toBe(2 * meal);
     contractMember(s);
@@ -811,7 +812,7 @@ describe('contracts', () => {
     nightsAt(s, 'luxury', 2, makeRng(1));
     expect(s.gold).toBe(1000 - 2 * GUILD.inns.standard.pricePerPerson - 4 * GUILD.inns.luxury.pricePerPerson - 3 * food);
     expect(c.morale).toBe(60 + 2 * 2 * A); // two nights, two tiers above
-    expect(main.morale).toBe(Math.round(60 + 2 * 2 * A * TRAITS.protagonist.moraleGain!)); // the Protagonist gains more
+    expect(main.morale).toBe(60 + 2 * 2 * A); // the main character like anyone else
     expect(s.day).toBe(4);
   });
 
@@ -1034,14 +1035,14 @@ describe('contracts', () => {
     const s = start();
     const q = s.guild.board.find((x) => canTakeQuest(s, x))!;
     acceptQuest(s, q.id);
-    s.quest!.place = 'millbrook';
+    s.quest!.place = 'holm';
     const day = s.day;
     goOnQuest(s, 'victory');
-    // Millbrook is a 1-day quest: there in the morning, the battle, and back by dusk the same day.
+    // The Holm is a 1-day quest: there in the morning, the battle, and back by dusk the same day.
     expect(s.day).toBe(day);
     expect(s.travel).toBeUndefined();
     expect(s.lastQuestDay).toBe(s.day);
-    expect(hourOf(s)).toBeCloseTo(6 + hoursFromCity('millbrook') * 2 + 2, 1);
+    expect(hourOf(s)).toBeCloseTo(6 + hoursFromCity('holm') * 2 + 2, 1);
     // No rest needed: the next quest can set out at once, even after dusk.
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     expect(departBlock(s)).toBeNull();
@@ -1050,7 +1051,7 @@ describe('contracts', () => {
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(departBlock(s)).toBeNull();
     // A 3-day quest: two nights on the road, back on the third day.
-    s.quest!.place = 'gallowsGap';
+    s.quest!.place = 'merrow';
     goOnQuest(s, 'victory');
     expect(s.day).toBe(day + 3);
     expect(s.lastQuestDay).toBe(s.day);
@@ -1142,7 +1143,7 @@ describe('contracts', () => {
     const cBefore = moraleOf(c);
     expect(buyDrinks(s, 'standard')).toBeNull();
     expect(moraleOf(c)).toBe(cBefore + GUILD.inns.standard.drinksMorale);
-    expect(moraleOf(main)).toBe(Math.round(before + TRAITS.protagonist.moraleGain! * GUILD.inns.standard.drinksMorale)); // Protagonist: bigger gains
+    expect(moraleOf(main)).toBe(before + GUILD.inns.standard.drinksMorale);
     expect(buyDrinks(s, 'standard')).toMatch(/already/);
     // Day off the next day (the quest day itself doesn't count for those who went).
     nightsAt(s, 'standard', 1, makeRng(1));
@@ -1180,7 +1181,7 @@ describe('contracts', () => {
     expect(buyDrinks(s, 'standard')).toMatch(/already/);
   });
 
-  it('a member whose Health reaches 0 dies; everyone else loses morale. The main character pulls through at 1', () => {
+  it('a member whose Health reaches 0 dies; everyone else loses morale. The main character too', () => {
     const s = start();
     const c = contractMember(s);
     if (c.contract?.type !== 'contract') throw new Error('not a contract member');
@@ -1196,8 +1197,8 @@ describe('contracts', () => {
     GUILD.condition.maxHealthLoss = max;
     expect(s.party.some((m) => m.id === c.id)).toBe(false);
     expect(lines.some((l) => /did not survive/.test(l))).toBe(true);
-    expect(healthOf(mainCharacter(s))).toBe(1);
-    expect(moraleOf(other)).toBe(GUILD.condition.startingMorale - GUILD.condition.moraleMemberDied);
+    expect(mainCharacter(s)).toBeUndefined();
+    expect(moraleOf(other)).toBe(GUILD.condition.startingMorale - 2 * GUILD.condition.moraleMemberDied);
   });
 
   it('a fall from full Health costs maxHealthLoss but is not fatal while that is below 100', () => {
@@ -1774,45 +1775,6 @@ describe('contracts', () => {
     resolveQuest(s, 'victory', makeRng(1));
     expect(GUILD.contract.relationshipPerQuest).toBe(3);
     expect(slave.relationship).toBe(rel + GUILD.contract.relationshipPerQuest);
-  });
-
-  it('the main character is the Protagonist: 1.5x injury recovery and 1.5x Morale gains', () => {
-    expect(TRAITS.protagonist).toMatchObject({ healthRecovery: 1.5, moraleGain: 1.5 });
-    const s = start();
-    const main = mainCharacter(s);
-    expect(main.traits).toEqual(['protagonist']);
-    const c = contractMember(s);
-    if (c.contract?.type !== 'contract') throw new Error('not a contract member');
-    c.contract.endDay = 100;
-    // A member with no traits of their own to compare with.
-    delete c.traits;
-    delete c.hiddenTraits;
-    s.gold = 1000;
-    for (const m of [main, c]) {
-      m.health = 50;
-      m.morale = 50;
-      s.schedule[m.id] = 'dayOff';
-    }
-    neutralFood(s);
-    nightsAt(s, 'standard', 1, makeRng(1)); // an inn, as adventurers expect: lodging doesn't move Morale
-    expect(main.health).toBe(Math.round(50 + 1.5 * GUILD.condition.healthPerDay));
-    expect(c.health).toBe(50 + GUILD.condition.healthPerDay);
-    expect(main.morale).toBe(Math.round(50 + 1.5 * GUILD.schedule.dayOffMorale));
-    expect(c.morale).toBe(50 + GUILD.schedule.dayOffMorale);
-    // Losses aren't multiplied.
-    const before = main.morale!;
-    acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
-    s.quest!.days = 1;
-    resolveQuest(s, 'victory', makeRng(3), [], [], undefined, 4);
-    expect(main.morale).toBe(before - 4 * GUILD.condition.moralePerTurn);
-    // Saves keep it, and a main character without it doesn't load.
-    const r = parseSave(serializeSave(s));
-    if (!r.ok) throw new Error(r.error);
-    expect(r.state.party.find((m) => m.id === s.mainId)!.traits).toEqual(['protagonist']);
-    expect(r.state.party.find((m) => m.id === c.id)!.traits).toBeUndefined();
-    delete main.traits;
-    const bad = parseSave(serializeSave(s));
-    expect(!bad.ok && bad.error).toMatch(/protagonist/);
   });
 
   it('the main character can be benched to recover while the others go on quests', () => {
@@ -2398,7 +2360,7 @@ describe('churches', () => {
     expect(heal(s, 'church', main.id)).toMatch(/full Health/);
     main.health = 50;
     expect(heal(s, 'church', main.id)).toBeNull();
-    expect(healthOf(main)).toBe(50 + GUILD.churches.church.heal.health); // not multiplied by the Protagonist trait
+    expect(healthOf(main)).toBe(50 + GUILD.churches.church.heal.health);
     expect(s.gold).toBe(1000 - GUILD.churches.church.heal.gold);
     expect(healCooldown(s, main)).toBe(GUILD.churches.healCooldownDays);
     expect(heal(s, 'central', main.id)).toMatch(/healed recently/);

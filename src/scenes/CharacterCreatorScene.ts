@@ -6,7 +6,7 @@ import {
 import { STAT_CONFIG, visibleStatKeys } from '../data/stats';
 import {
   FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES, STAT_INFO, TALENT_GRADES, type Character, type Look, type SkillDef, type SkillTab, type StatKey,
-  type CampaignSettings, type TraitId,
+  TRAIT_IDS, type CampaignSettings, type TraitId,
 } from '../data/types';
 import { HAIR_COLORS as HAIR_HEX, SKIN_TONES as SKIN_HEX } from '../art/unitArt';
 import { bodyBonus, bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, learnedUpgrade, levelStats, passiveSlots, pointsUsed, rankOf, rankedSkill, skillPoints, unmetNeeds } from '../game/character';
@@ -20,7 +20,7 @@ import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
 import { debugMode } from '../game/debug';
 import { commissionRecruit, nextStepCost, scoutCost, scoutDays, scoutFloor, scoutSteps, startingTalents, traitsCost } from '../game/scouting';
 import { MAX_TRAITS, TRAITS, TRAIT_CATEGORIES, TRAIT_GROUPS, TRAIT_KIND_NAMES, TRAIT_RARITY_NAMES, traitCategory, type TraitCategory } from '../data/traits';
-import { PICKABLE_TRAITS, pickedTraits, rollTraits, traitListBlock, traitPickBlock } from '../game/traits';
+import { rollTraits, traitListBlock, traitPickBlock } from '../game/traits';
 import { markDirty, requireState, session } from '../game/session';
 import { COLORS, ScrollList, Tooltip, addGlow, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, traitKindColor, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
@@ -228,7 +228,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     this.render();
   }
 
-  /** Only your own character's look can change (in debug mode, anyone's). */
+  /** Only the party leader's look can change (in debug mode, anyone's). */
   private get lookEditable(): boolean {
     return this.mode !== 'edit' || debugMode() || (session.state?.mainId === this.draft.id);
   }
@@ -333,7 +333,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const d = this.draft;
     L.add(text(this, 24, 66, 'Name', { color: COLORS.dim }));
     if (this.lookEditable) this.lookPickers(L);
-    else L.add(text(this, 24, 140, "Only your own character's name and look can be changed.", { color: COLORS.dim, fontSize: '13px', wordWrap: { width: 290 } }));
+    else L.add(text(this, 24, 140, "Only the party leader's name and look can be changed.", { color: COLORS.dim, fontSize: '13px', wordWrap: { width: 290 } }));
 
     // Middle: a big preview.
     L.add(panel(this, 330, 66, 290, 250));
@@ -438,7 +438,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const t = TRAITS[id];
     const cat = TRAIT_CATEGORIES.find((c) => c.id === traitCategory(id))!.name;
     const lines = [`${t.name} (${cat}: ${TRAIT_KIND_NAMES[t.kind]}, ${TRAIT_RARITY_NAMES[t.rarity!]})`, t.description];
-    const clashes = PICKABLE_TRAITS.filter((o) => o !== id && (t.clashes?.includes(o) || TRAITS[o].clashes?.includes(id)));
+    const clashes = TRAIT_IDS.filter((o) => o !== id && (t.clashes?.includes(o) || TRAITS[o].clashes?.includes(id)));
     if (clashes.length) lines.push(`Doesn't go with ${clashes.map((o) => TRAITS[o].name).join(', ')}.`);
     if (this.mode === 'scout') {
       lines.push(t.kind === 'good' ? `The guild asks ${GUILD.scouting.traitRenown[t.rarity!]} renown more for it.` : 'Free: only good traits cost renown.');
@@ -463,15 +463,15 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private traitsPage(L: Phaser.GameObjects.Container): void {
     const d = this.draft;
     const list = d.traits ?? [];
-    const n = pickedTraits(list).length;
+    const n = list.length;
     const head = text(this, 24, 66, `Traits ${n}/${MAX_TRAITS}`, { fontSize: '18px', color: COLORS.gold });
     L.add(head);
     L.add(text(this, 24 + head.width + 10, 70, '· one battle and one non-battle, then a third of either', { fontSize: '13px', color: COLORS.dim }));
-    L.add(button(this, 24, 96, 150, 28, `Battle (${list.filter((t) => t !== 'protagonist' && traitCategory(t) === 'battle').length})`, () => {
+    L.add(button(this, 24, 96, 150, 28, `Battle (${list.filter((t) => traitCategory(t) === 'battle').length})`, () => {
       this.traitTab = 'battle';
       this.render();
     }, { selected: this.traitTab === 'battle', fontSize: 13 }));
-    L.add(button(this, 180, 96, 150, 28, `Non-Battle (${list.filter((t) => t !== 'protagonist' && traitCategory(t) === 'life').length})`, () => {
+    L.add(button(this, 180, 96, 150, 28, `Non-Battle (${list.filter((t) => traitCategory(t) === 'life').length})`, () => {
       this.traitTab = 'life';
       this.render();
     }, { selected: this.traitTab === 'life', fontSize: 13 }));
@@ -491,7 +491,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const bx = 140;
     let y = 136;
     for (const g of TRAIT_GROUPS.filter((x) => x.category === this.traitTab)) {
-      const ids = PICKABLE_TRAITS.filter((t) => TRAITS[t].group === g.id);
+      const ids = TRAIT_IDS.filter((t) => TRAITS[t].group === g.id);
       if (!ids.length) continue;
       L.add(text(this, 24, y + 4, g.name, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: bx - 30 } }));
       ids.forEach((id, i) => {
@@ -538,8 +538,6 @@ export class CharacterCreatorScene extends Phaser.Scene {
       L.add(none);
       ty += none.height + 12;
     }
-    // Your own character is always the Protagonist too (it doesn't count toward the three).
-    if (this.mode === 'main') entry(TRAITS.protagonist.name, traitKindColor('good'), 'Always', TRAITS.protagonist.description);
     if (this.mode === 'scout') {
       L.add(text(this, X + 12, 520, `Good Traits: ${traitsCost(d)} Renown`, { fontSize: '13px', color: COLORS.gold }));
     }
@@ -739,10 +737,10 @@ export class CharacterCreatorScene extends Phaser.Scene {
         L.add(text(this, x + 14, y + 24, open ? 'Open: Pick a Passive' : `Opens at Lv ${lv}`, { fontSize: '11px', color: open ? COLORS.gold : COLORS.faint }));
       }
     });
-    // The passives, four to a row.
-    const cols = 4, gap = 10;
+    // The passives, five to a row: icon and name along the top of each card, what it does under them.
+    const cols = 5, gap = 8;
     const cardW = (B.w - 28 - (cols - 1) * gap) / cols;
-    const cardH = 104;
+    const cardH = 110;
     const canAdd = slots > picked.length && freePoints(d) > 0;
     PASSIVE_SKILLS.forEach((sid, i) => {
       const s = SKILLS[sid];
@@ -754,12 +752,12 @@ export class CharacterCreatorScene extends Phaser.Scene {
       L.add(r);
       if (on) addGlow(r, 2);
       const g = this.add.graphics();
-      g.lineStyle(1.5, COLORS.border, 1).strokeRect(x + 8, y + 10, 32, 32);
+      g.lineStyle(1.5, COLORS.border, 1).strokeRect(x + 7, y + 6, 26, 26);
       L.add(g);
-      const icon = skillIconImage(this, x + 24, y + 26, 26, sid, undefined, usable ? COLORS.text : COLORS.faint);
+      const icon = skillIconImage(this, x + 20, y + 19, 21, sid, undefined, usable ? COLORS.text : COLORS.faint);
       if (icon) L.add(icon);
-      L.add(text(this, x + 48, y + 8, s.name, { fontSize: '13px', fontStyle: 'bold', color: usable ? COLORS.text : COLORS.faint }));
-      const desc = text(this, x + 48, y + 26, s.description, { fontSize: '10px', color: COLORS.dim, wordWrap: { width: cardW - 56 }, lineSpacing: 1 });
+      L.add(text(this, x + 40, y + 19, s.name, { fontSize: '13px', fontStyle: 'bold', color: usable ? COLORS.text : COLORS.faint }).setOrigin(0, 0.5));
+      const desc = text(this, x + 8, y + 35, s.description, { fontSize: '10px', color: COLORS.dim, wordWrap: { width: cardW - 14 }, lineSpacing: 0 });
       // A long description is cut at the card's edge with "…" (the tooltip has all of it).
       const lines = desc.getWrappedText(s.description);
       if (lines.length > 5) desc.setText([...lines.slice(0, 4), `${lines[4].replace(/\s*\S*$/, '')}…`].join('\n'));
