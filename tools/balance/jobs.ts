@@ -1,5 +1,6 @@
 // Balance jobs: the cross product of party and quest settings, each cell fought over the same seeds
-// (common random numbers, so neighbouring cells compare on the same maps).
+// (common random numbers, so neighbouring cells compare on the same maps; plans whose quests are averaged give each quest
+// maps of its own: shard.sim.ts).
 import { ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS } from '../../src/data/enemies';
 import { QUALITIES } from '../../src/data/content';
 import { GUILD } from '../../src/data/guild';

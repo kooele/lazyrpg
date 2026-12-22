@@ -3,8 +3,9 @@
 //   - Everywhere, the party fights together: focus fire, healers last, no way out for whoever could run (tactics.ts).
 //   - Subjugation and Assault: escapes count against the quest, so anyone who can hit an enemy that's running hits it, and
 //     a member not engaged goes to cut the nearest runner off from its way out (chaseRunners).
-//   - Collect Resources and Explore: while no foe it knows of is within ENGAGE tiles, each member walks toward the
-//     nearest item or unexplored tile; otherwise it fights. Once every enemy is gone the rest is free (the game lets
+//   - Explore: while no foe it knows of is within ENGAGE tiles, each member walks toward the nearest unexplored tile;
+//     otherwise it fights. Collect Resources: the same, but together: all go for one item after another, and a foe near
+//     anyone is everyone's fight. Once every enemy is gone the rest is free (the game lets
 //     the party stay and finish), so the quest counts as done.
 //   - Defense: raiders can't plunder while anyone is in the village, so one member stays there (a plan that would leave it
 //     empty moves to the village tile nearest it instead) and the others fight wherever it's best.
@@ -139,11 +140,25 @@ function goesForRunner(b: Battle, u: Unit): boolean {
   return !!plan.action && b.knownFoes(u).some(({ foe }) => foe.alive && foe.x === plan.action!.target.x && foe.y === plan.action!.target.y && wantsToFlee(b, foe));
 }
 
+/** The item (or chest) nearest the middle of the party. */
+function nearestItem(b: Battle): string[] {
+  const party = b.living('player');
+  const mid = { x: party.reduce((s, m) => s + m.x, 0) / party.length, y: party.reduce((s, m) => s + m.y, 0) / party.length };
+  const far = (k: string) => {
+    const [x, y] = k.split(',').map(Number);
+    return dist({ x, y }, mid);
+  };
+  const items = [...b.bundles];
+  return items.length ? [items.reduce((p, q) => (far(q) < far(p) ? q : p))] : [];
+}
+
 /** One party member's turn on a quest of `type`. */
 function partyTurn(b: Battle, u: Unit, type: QuestType): void {
   if (type === 'collect' || type === 'treasure' || type === 'explore') {
-    if (!foeNear(b, u)) {
-      const goals = type === 'explore' ? [...b.explorable].filter((k) => !b.explored.has(k)) : b.bundles;
+    // Gathering, the party stays together: a foe near anyone is everyone's, and all make for the item nearest their middle.
+    const gathers = type !== 'explore';
+    if (gathers ? !b.living('player').some((m) => foeNear(b, m)) : !foeNear(b, u)) {
+      const goals = gathers ? nearestItem(b) : [...b.explorable].filter((k) => !b.explored.has(k));
       const field = fieldTo(b, goals);
       if (field.size) {
         stepToward(b, u, field);

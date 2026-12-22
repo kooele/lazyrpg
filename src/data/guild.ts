@@ -177,6 +177,8 @@ export interface GuildConfig {
     threatScale: Record<QuestType, number>;
     /** On top of threatScale when a quest sends a single enemy. */
     aloneScale: Record<QuestType, number>;
+    /** On top of threatScale, by the skulls the group would have in a plain fight: [skulls, multiplier] points. */
+    dangerScale: Partial<Record<QuestType, [number, number][]>>;
     /** Each type's gold and renown on top of what its strength pays. */
     rewardScale: Record<QuestType, number>;
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
@@ -703,7 +705,12 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       };
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
-        threatScale: perType('threatScale'), aloneScale: perType('aloneScale'), rewardScale: perType('rewardScale'),
+        threatScale: perType('threatScale'), aloneScale: perType('aloneScale'),
+        dangerScale: Object.fromEntries(Object.entries(obj(t.dangerScale ?? {}, 'questTypes.dangerScale')).map(([k, v]) => {
+          if (!(QUEST_TYPES as readonly string[]).includes(k)) fail(`questTypes.dangerScale.${k}`, 'is not a quest type');
+          return [k, points(v, `questTypes.dangerScale.${k}`, false)];
+        })),
+        rewardScale: perType('rewardScale'),
         defense: (() => {
           const d = obj(t.defense, 'questTypes.defense');
           const mapSize = num(d.mapSize, 'questTypes.defense.mapSize', 12, 40);
