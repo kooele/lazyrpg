@@ -11,9 +11,15 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   `guild.json`): 3 at D rank's levels (1–5), 4 at C (6–10), 5 at B and above (11 on).
 - **Target scores** on a level's typical quest (`strength.typicalScores` in `guild.json`): 80% at level 1, 70% at 5,
   60% at 10, 50% at 15, 40% from 20 up, straight lines between.
-- **Fight length:** 8 rounds at level 1 rising to 15 at level 20 (and on). An enemy type is corrected only when its
+- **Fight length:** 10 rounds at level 1 rising to 18 at level 20 (and on). An enemy type is corrected only when its
   fights run more than 25% under or 33% over that, and only back to that limit (`groupfit`).
+- **Quest types** each have one danger scale, plus one for a lone enemy. In an Assault and a Defense each enemy type has its
+  own on top (`threat` in `enemies.json`).
 - **The game's own rules:** the simulations play by exactly the rules the game does, with nothing switched off.
+- **The simulated party plays together** (`tactics.ts`), as a person would: everyone goes for the enemy worth most to put
+  down soonest; enemies that heal or shield themselves are left for last, then taken down one at a time; and with the upper
+  hand, members close in around an enemy that could run, hold the blow that would send it running until they can shut it
+  in from every side, and save finishing blows for it. Fliers can't be shut in.
 
 **The order of a full pass:**
 

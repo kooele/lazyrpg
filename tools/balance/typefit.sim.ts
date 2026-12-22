@@ -8,8 +8,8 @@
 //     (aloneScale), and each enemy type's own (threat in enemies.json), weighted by its share of the quest's power and
 //     held toward 1 by a ridge: the one that predicts best the battles it wasn't fitted to (seeds in 3 folds). The same
 //     test says what each step is worth: how far a quest's score typically lands from the prediction. Enemies get their
-//     own only in quest types where that cuts the miss by OWN_FROM (5) points or more, and only if it's 10% or more from
-//     1. Left out: a lone enemy that would run in a Subjugation (it gets away, however strong the party: no scale says
+//     own in an Assault and a Defense only (OWN: what holds a post or raids a village well differs a lot), and only if it's
+//     10% or more from 1. Left out: a lone enemy that would run in a Subjugation (it gets away, however strong the party: no scale says
 //     that). Then the expected party's correction by level (strength.skillGroupCorrection), so that quests as they're
 //     posted come out right at every level: groupfit fits it to plain battles, but the board's quests are what's played.
 //     Reports of plan levels (posted quests) can be pooled in, and weigh the common groups as the board does. Writes
@@ -32,6 +32,8 @@ const OUT = 'tools/balance/out/typefit.json';
 const { a, b } = GUILD.strength.winCurve;
 const k = GUILD.strength.numbersExponent;
 const FOLDS = 3;
+/** Quest types in which each enemy type has a threat of its own. */
+const OWN: ReadonlySet<QuestType> = new Set<QuestType>(['assault', 'defense']);
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
 
 /** Each enemy's share of a quest's power against the party of a level, and the log power ratio without any quest type's scale. */
@@ -60,7 +62,6 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
   }
   const runs = (r: Row) => r.cell.quest.type === 'subjugation' && r.alone && ['beast', 'human'].includes(ENEMIES[r.shares[0][0]].ai);
   const all = [...byId.values()].filter((r) => !runs(r));
-  const ownFrom = Number(process.env.OWN_FROM ?? 5);
   const scales: Record<string, Scales> = {};
   // The levels' part, in the score's logit: fitted in turn with the types' scales until neither moves.
   let byLevel = LEVELS.map(() => 0);
@@ -98,7 +99,7 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
       };
       const [one, lone] = [miss(false, HELD), miss(true, HELD)];
       const best = [40, 20, 10, 5, 2].map((l) => ({ l, m: miss(true, l) })).reduce((x, y) => (y.m < x.m ? y : x));
-      const own = lone - best.m >= ownFrom;
+      const own = OWN.has(type);
       const w = fit(() => true, true, own ? best.l : HELD);
       const scale = (v: number) => Math.round(Math.exp(v) * 100) / 100;
       scales[type] = { shared: scale(w[0]), alone: scale(w[1]), own: own ? Object.fromEntries(types.map((t, i): [string, number] => [t, scale(w[2 + i])]).filter(([, s]) => Math.abs(Math.log(s)) >= Math.log(1.1))) : {} };

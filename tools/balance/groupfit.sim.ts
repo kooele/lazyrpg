@@ -6,7 +6,7 @@
 //     expected party's correction by level (strength.skillGroupCorrection: what the one-on-one skill factors miss in a
 //     party's battles); and each enemy type's power as it fights in groups (one-on-one factors miss what area attacks
 //     do to a party, and what a party's area attacks do to a crowd). Tempo: each type's share-weighted battle length
-//     against the target length for the party's level (8 rounds at level 1 to 15 at 20), in fights about as hard as the
+//     against the target length for the party's level (10 rounds at level 1 to 18 at 20), in fights about as hard as the
 //     level's typical quest (easy ones are short, hopeless ones too). Writes out/groupfit.json.
 //     LAMBDA (20) pulls the types' corrections toward none, LEVEL_LAMBDA (4) the levels'.
 //   PART=apply (MIN_BATTLES=8, MAX_STEP=0.35, TEMPO_SHORT=0.75, TEMPO_LONG=1.33, DAMP=1, MIN_TEMPO_BATTLES=MIN_BATTLES, TEMPO_ONLY)
@@ -30,8 +30,8 @@ interface Cell { quest: { mix: Record<string, number>; type?: string }; party: {
 interface Run { score: number; rounds: number }
 
 const OUT = 'tools/balance/out/groupfit.json';
-/** The battle length aimed at for a party level: 8 rounds at level 1, 15 at 20 (and on). */
-const targetRounds = (L: number) => 8 + (7 * (Math.min(20, L) - 1)) / 19;
+/** The battle length aimed at for a party level: 10 rounds at level 1, 18 at 20 (and on). */
+const targetRounds = (L: number) => 10 + (8 * (Math.min(20, L) - 1)) / 19;
 
 test.skipIf(process.env.PART !== 'fit')('fit', () => {
   const names = (process.env.REPORTS ?? 'lv1,lv2,bd1').split(',');

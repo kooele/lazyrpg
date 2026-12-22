@@ -8,6 +8,7 @@ import { randomAdventurer } from '../../src/game/people';
 import { PARTY_ORDER, buildCharacter } from '../../src/game/reference';
 import { referenceGearOdds, referenceSize } from '../../src/game/power';
 import type { Rng } from '../../src/game/character';
+import { actingOrder, partyTactics } from './tactics';
 
 export interface PartySpec {
   level: number;
@@ -81,7 +82,7 @@ export function buildParty(p: PartySpec, rng?: Rng): Character[] {
   });
 }
 
-/** One battle, AI on both sides. */
+/** One battle, AI on both sides, the party playing together (tactics.ts). */
 export function runBattle(party: PartySpec, quest: QuestSpec, seed: number): RunResult {
   const rng = makeRng(seed);
   const map = generateMap(rng);
@@ -95,9 +96,11 @@ export function runBattle(party: PartySpec, quest: QuestSpec, seed: number): Run
     ...foes.map((c, i) => makeUnit(c, 'enemy', eSpots[i])),
   ];
   const b = new Battle(map, units, rng);
+  const tactics = partyTactics(b);
   while (!b.outcome() && b.round <= ROUND_CAP) {
-    for (const u of [...b.readyUnits()]) {
+    for (const u of actingOrder(b, b.readyUnits())) {
       if (!u.alive || b.outcome()) continue;
+      if (u.team === 'player') tactics.turn(u);
       runAiTurn(b, u);
     }
     if (b.outcome()) break;

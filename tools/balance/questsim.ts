@@ -1,16 +1,13 @@
 // Headless quest battles by type (Phase 5 of docs/plans/v0.3-quest-types.md): each quest type's own map, setup and
 // enemy postures, as BattleScene builds them, with the party played by the battle AI plus an objective autopilot:
-//   - Subjugation: the battle AI, but trying not to let anyone get away (escapes count against the quest): anyone who
-//     can hit an enemy that's running hits it, a member not engaged goes to cut the nearest runner off from its way
-//     out (chaseRunners), and otherwise the most hurt enemy is hit first, so fewer are wounded enough to run at once
-//     (focusFire).
-//   - Assault: the battle AI as it is (it goes deeper into the hideout; the entrance behind the party is the only
-//     way out anyway).
+//   - Everywhere, the party fights together: focus fire, healers last, no way out for whoever could run (tactics.ts).
+//   - Subjugation and Assault: escapes count against the quest, so anyone who can hit an enemy that's running hits it, and
+//     a member not engaged goes to cut the nearest runner off from its way out (chaseRunners).
 //   - Collect Resources and Explore: while no foe it knows of is within ENGAGE tiles, each member walks toward the
 //     nearest item or unexplored tile; otherwise it fights. Once every enemy is gone the rest is free (the game lets
 //     the party stay and finish), so the quest counts as done.
-//   - Defense: the battle AI's plan, but kept in the village: a member whose plan leaves it moves to the village
-//     tile nearest the plan instead, so raiders find the party in the village and can't plunder.
+//   - Defense: raiders can't plunder while anyone is in the village, so one member stays there (a plan that would leave it
+//     empty moves to the village tile nearest it instead) and the others fight wherever it's best.
 // The battle's score is the quest's payout share (completion against fullAt) less HEALTH_WEIGHT x the Health lost.
 import type { QuestType } from '../../src/data/types';
 import { bestAction, bestActionOn, bestFreeAction, planTurn, preferredMode, preferredSwap, runAiTurn, shouldDisengage, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
@@ -18,6 +15,7 @@ import { Battle, deploymentTiles, generateMix, makeUnit, type Unit } from '../..
 import { makeRng } from '../../src/game/character';
 import { DIRS, SIDES, dist, generateMap, key, passable, type Point } from '../../src/game/grid';
 import { OBJECTIVES, applyFoeTraits, payoutShare } from '../../src/game/objective';
+import { actingOrder, partyTactics } from './tactics';
 import { HEALTH_WEIGHT, ROUND_CAP, buildParty, type PartySpec, type QuestSpec, type RunResult } from './sim';
 
 /** A member with a known foe this close (tiles) fights instead of going for the objective. */
@@ -83,7 +81,7 @@ const foeNear = (b: Battle, u: Unit) => !!u.engagedWith || b.knownFoes(u).some((
 const edgeDist = (b: Battle, p: Point) => Math.min(p.x, p.y, b.map.width - 1 - p.x, b.map.height - 1 - p.y);
 
 /**
- * A Subjugation turn against runaways, or false when no enemy it knows of is running. It hits a runner if it can
+ * A turn against runaways, or false when no enemy it knows of is running. It hits a runner if it can
  * (from where it stands, or from a tile it can reach); otherwise, unless engaged, it heads to cut off the runner
  * nearest it: the tile two steps from it toward its nearest edge.
  */
@@ -135,37 +133,10 @@ function chaseRunners(b: Battle, u: Unit): boolean {
   return true;
 }
 
-/**
- * Focus fire (Subjugation): a hurt enemy is one that may soon run, so finish the wounded before opening up fresh ones.
- * The battle AI's move, then an attack on the most hurt enemy it can hit, if any; false (the plain AI turn) when no
- * enemy it knows of is hurt or it can't hit one after moving.
- */
-function focusFire(b: Battle, u: Unit): boolean {
-  const hurt = b.knownFoes(u).filter((f) => f.foe.alive && f.foe.hp < f.foe.stats.health);
-  if (!hurt.length || u.posture) return false;
-  const order = hurt.sort((x, y) => x.foe.hp / x.foe.stats.health - y.foe.hp / y.foe.stats.health);
-  if (!order.some((f) => dist(f.at, u) <= 12)) return false;
-  if (shouldDisengage(b, u)) b.disengage(u);
-  if (!u.alive) return true;
-  const mode = preferredMode(b, u);
-  if (mode !== null) b.setWeaponMode(u, mode);
-  const swap = preferredSwap(b, u);
-  if (swap) b.perform(u, swap, u);
+/** Does its own plan (with the party's tactics, which weigh closing in on it) already go for an enemy that's running? */
+function goesForRunner(b: Battle, u: Unit): boolean {
   const plan = planTurn(b, u);
-  if (b.canMove(u) && (plan.moveTo.x !== u.x || plan.moveTo.y !== u.y)) b.move(u, plan.moveTo, watchesForOverwatch(u));
-  if (!u.alive || b.outcome() || !b.canAct(u)) return true;
-  const free = bestFreeAction(b, u);
-  if (free) b.perform(u, free.id, free.target);
-  if (!u.alive || b.outcome() || !b.canAct(u)) return true;
-  let action = null;
-  for (const f of order) {
-    action = bestActionOn(b, u, u, new Set([key(f.at.x, f.at.y)]));
-    if (action) break;
-  }
-  action ??= bestAction(b, u);
-  if (action) b.perform(u, action.id, action.target);
-  else b.wait(u);
-  return true;
+  return !!plan.action && b.knownFoes(u).some(({ foe }) => foe.alive && foe.x === plan.action!.target.x && foe.y === plan.action!.target.y && wantsToFlee(b, foe));
 }
 
 /** One party member's turn on a quest of `type`. */
@@ -183,8 +154,10 @@ function partyTurn(b: Battle, u: Unit, type: QuestType): void {
     runAiTurn(b, u);
     return;
   }
-  if (type === 'defense' && b.village.size) {
-    // The battle AI's turn, kept in the village.
+  // One member in the village is enough to keep it from being plundered: the others fight wherever it's best.
+  const guarded = b.living('player').some((m) => m !== u && b.village.has(key(m.x, m.y)));
+  if (type === 'defense' && b.village.size && !guarded) {
+    // The battle AI's turn, kept in the village: no one else is there.
     if (shouldDisengage(b, u) && !b.village.has(key(u.x, u.y))) b.disengage(u);
     if (!u.alive) return;
     const mode = preferredMode(b, u);
@@ -219,7 +192,8 @@ function partyTurn(b: Battle, u: Unit, type: QuestType): void {
     act(b, u);
     return;
   }
-  if (type === 'subjugation' && (chaseRunners(b, u) || focusFire(b, u))) return;
+  // Whoever gets away counts against these.
+  if ((type === 'subjugation' || type === 'assault') && !goesForRunner(b, u) && chaseRunners(b, u)) return;
   runAiTurn(b, u);
 }
 
@@ -253,10 +227,14 @@ export function runQuestBattle(party: PartySpec, quest: QuestSpec & { type: Ques
     applyFoeTraits(u, setup.traits?.[i]);
   });
   const b = new Battle(map, units, rng, undefined, setup.options);
+  const tactics = partyTactics(b);
   while (!b.outcome() && b.round <= ROUND_CAP) {
-    for (const u of [...b.readyUnits()]) {
+    for (const u of actingOrder(b, b.readyUnits())) {
       if (!u.alive || b.outcome()) continue;
-      if (u.team === 'player') partyTurn(b, u, quest.type);
+      if (u.team === 'player') {
+        tactics.turn(u);
+        partyTurn(b, u, quest.type);
+      }
       else runAiTurn(b, u);
     }
     if (b.outcome()) break;

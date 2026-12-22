@@ -157,6 +157,24 @@ function trapTiles(battle: Battle, u: Unit, from: Point): Point[] {
 /** What a trap on `aim` is worth: about what it would hit for, if a foe is likely to walk onto it soon. */
 const TRAP_VALUE = 60;
 
+/**
+ * How a side plays together, on top of what each unit works out for itself. The game's enemies don't use it; the balance
+ * tools' party does (tools/balance/tactics.ts), to play more like a person would.
+ */
+export interface Tactics {
+  /** Extra worth of hitting `t` with a skill, next to the damage dealt. */
+  hit(u: Unit, t: Unit, dealt: number, skill: SkillDef): number;
+  /** Extra worth of putting a debuff on `t` that lands for sure. */
+  debuff(u: Unit, t: Unit, status: string): number;
+  /** Extra worth of ending the turn on `tile`. */
+  tile(u: Unit, tile: Point): number;
+}
+const tactics = new WeakMap<Battle, Partial<Record<Team, Tactics>>>();
+/** Have a side play with these tactics for the rest of the battle. */
+export function playWith(battle: Battle, team: Team, how: Tactics): void {
+  tactics.set(battle, { ...tactics.get(battle), [team]: how });
+}
+
 /** What bringing one unit onto the field is worth, per point of its Health. */
 const SUMMON_VALUE = 0.5;
 
@@ -168,6 +186,7 @@ function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: 
   // A beast only goes for whoever is closest, or its opponent while engaged (it can't attack anyone else).
   const focus = kind === 'beast' ? (battle.opponentOf(u) ?? nearestFoe(battle, u)) : null;
   const pack = kind === 'tribal' ? tribe(battle, u) : [];
+  const how = tactics.get(battle)?.[u.team];
   let score = 0;
   for (const t of battle.targetsOf(u, skill, aim, from)) {
     const friendly = t.team === u.team;
@@ -186,6 +205,7 @@ function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: 
         score += dealt + (total >= pool ? 400 : 0);
         // Tribal fighters pile onto a target their friends are already on.
         if (pack.length) score += dealt * 0.25 * Math.min(2, pack.filter((a) => dist(a, t) <= 2).length);
+        if (how) score += how.hit(u, t, dealt, skill);
       }
     }
     for (const a of skill.applyStatus ?? []) {
@@ -201,6 +221,7 @@ function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: 
         if (def.statMods || def.statPct) score += lands * 15 * lasts;
         // Shocked, Staggered, Taunted, turned to stone: lost actions.
         if (def.failChance || def.apLoss || def.taunt || def.frozen) score += lands * 30 * lasts * (def.failChance ? n : 1);
+        if (how) score += lands * how.debuff(u, t, a.status);
       } else if (friendly && !def.debuff && !t.statuses.some((x) => x.id === a.status)) {
         // Buffs (Howl's and War Cry's Frenzy, Protection): the damage they add or prevent while they last.
         score += buffValue(battle, u, skill, from, t, a.status, a.turns);
@@ -803,7 +824,8 @@ function planMove(battle: Battle, u: Unit): AiPlan {
   const wary = u.hp / u.stats.health < 0.6 && held < MAX_HOLD_TURNS;
   // Zone damage counts as extra distance (5% of max HP ~ one tile), so units walk around Firestorms when they can.
   // Tribal fighters also keep their loose formation: straying from the group counts as extra distance.
-  const zoneTiles = (t: Point) => hazard(t) / (u.stats.health * 0.05) + formation(battle, u, t) / 20;
+  const how = tactics.get(battle)?.[u.team];
+  const zoneTiles = (t: Point) => (hazard(t) - (how?.tile(u, t) ?? 0)) / (u.stats.health * 0.05) + formation(battle, u, t) / 20;
   let moveTo: Point = { x: u.x, y: u.y };
   let bestDist = (field.get(key(u.x, u.y)) ?? Infinity) + zoneTiles(u);
   for (const tile of tiles) {
@@ -826,6 +848,7 @@ function attackPlan(
   battle: Battle, u: Unit, tiles: Point[], reach: Map<string, ReachInfo>, danger: Map<string, number>, care: number,
 ): { plan: AiPlan; score: number } | null {
   const leastDanger = Math.min(...danger.values());
+  const how = tactics.get(battle)?.[u.team];
   let best: { plan: AiPlan; score: number } | null = null;
   for (const tile of tiles) {
     const found = bestFrom(battle, u, tile, false, false);
@@ -838,7 +861,7 @@ function attackPlan(
     const risk = care * (danger.get(key(tile.x, tile.y))! - leastDanger);
     // Zone damage on the way and at the end is certain, so it counts in full.
     const score = found.score + free * 0.5 + terrain - risk - zoneHazard(battle, u, reach, tile) - reach.get(key(tile.x, tile.y))!.cost * 0.1
-      - formation(battle, u, tile) - pinCost(battle, u, tile);
+      - formation(battle, u, tile) - pinCost(battle, u, tile) + (how?.tile(u, tile) ?? 0);
     if (score > (best?.score ?? 0)) best = { plan: { moveTo: tile, action: found.action }, score };
   }
   return best;

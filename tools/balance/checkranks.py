@@ -9,7 +9,7 @@ def target(L):
     for (x0, y0), (x1, y1) in zip(T, T[1:]):
         if L <= x1: return y0 + (y1 - y0) * (L - x0) / (x1 - x0)
     return T[-1][1]
-aim = lambda L: 8 + 7 * (min(20, L) - 1) / 19  # groupfit.sim.ts targetRounds
+aim = lambda L: 10 + 8 * (min(20, L) - 1) / 19  # groupfit.sim.ts targetRounds
 g = {}
 for s, runs in zip(d['summary'], d['runs']):
     tok = s['id'].split()
