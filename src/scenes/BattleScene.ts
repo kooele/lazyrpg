@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { blessingBonus } from '../game/church';
+import { isGameOver, needsLeader } from '../game/leader';
 import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
 import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data/types';
@@ -2581,7 +2582,7 @@ export class BattleScene extends Phaser.Scene {
       const t = this.battle.unit(e.target);
       this.drawDown(t);
       this.floatText(t, 'Stabilized', '#6fdc8c', index * 180);
-      summary.push(e.why === 'survived' ? `${t.character.name} clings to life (Health ${e.health})` : `${t.character.name} stabilized at Health ${e.health}`);
+      summary.push(`${t.character.name} stabilized at Health ${e.health}`);
       return;
     }
     if (e.type === 'died') {
@@ -2775,8 +2776,7 @@ export class BattleScene extends Phaser.Scene {
   private fallenWarning(): string {
     if (this.demo) return ''; // a Quick Battle's party is back on its feet at camp
     const down = this.battle.units.filter((u) => u.down && u.down.state !== 'dead');
-    // (The main character always pulls through.)
-    const names = (state: string) => down.filter((u) => u.down!.state === state && u.character.id !== requireState().mainId).map((u) => u.character.name);
+    const names = (state: string) => down.filter((u) => u.down!.state === state).map((u) => u.character.name);
     const bleeding = names('bleeding');
     const stable = this.allClear ? [] : names('stable');
     const chance = `${Math.round(GUILD.condition.leftBehindEscape * 100)}%`;
@@ -2893,6 +2893,10 @@ export class BattleScene extends Phaser.Scene {
     }), 'top');
     layer.add(this.demo
       ? button(this, WIDTH / 2 - 120, 510, 240, 50, 'Return to Camp', () => this.scene.start('DemoCamp'), { fontSize: 18 })
+      // The leader died: someone else takes over before anything else (or the game is over).
+      : needsLeader(requireState())
+        ? button(this, WIDTH / 2 - 120, 510, 240, 50, isGameOver(requireState()) ? 'Continue' : 'Choose a New Leader', () => this.scene.start('Leader',
+          this.showmatch ? { returnTo: 'Guild', data: { tab: 'ranks' } } : { returnTo: requireState().travel ? 'Region' : 'City' }), { fontSize: 18 })
       : this.showmatch
         ? button(this, WIDTH / 2 - 120, 510, 240, 50, 'Back to the Guild', () => this.scene.start('Guild', { tab: 'ranks' }), { fontSize: 18 })
       : requireState().travel

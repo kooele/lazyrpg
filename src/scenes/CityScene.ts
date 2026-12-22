@@ -10,6 +10,7 @@ import { LOOT } from '../data/enemies';
 import { adventurerRank } from '../game/guild';
 import { isInjured, moraleOf } from '../game/condition';
 import { registrationFee, slaveTax } from '../game/contracts';
+import { needsLeader } from '../game/leader';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { COLORS, hex, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, figure, panel, resizePanel, setupCamera, talentTag, text, traitTag, usingTouch, toast, clearScene } from '../ui/widgets';
@@ -83,6 +84,11 @@ export class CityScene extends Phaser.Scene {
   create(): void {
     if (!session.state) {
       this.scene.start('MainMenu');
+      return;
+    }
+    // The leader is dead: someone else takes over first (or the game is over).
+    if (needsLeader(session.state)) {
+      this.scene.start('Leader', { returnTo: 'City', data: { arrived: this.arrived } });
       return;
     }
     // Out on the regional map: show the map, unless the player switched to the city (the Arch City button there).

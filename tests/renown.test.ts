@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOOT } from '../src/data/enemies';
 import { GUILD } from '../src/data/guild';
-import { QUEST_TYPES, SPECIAL_QUEST_TYPES, type Character, type GameState, type Sponsor, type Talents } from '../src/data/types';
+import { SPECIAL_QUEST_TYPES, type Character, type GameState, type Sponsor, type Talents } from '../src/data/types';
 import { Battle, makeEnemy, makeUnit } from '../src/game/battle';
 import { rollQuestType } from '../src/game/board';
 import { gainFor, incomeFor } from '../src/game/campaign';
@@ -21,9 +21,10 @@ import { parseSave, serializeSave } from '../src/game/save';
 import { commissionBlock, commissionRecruit, scoutCost, scoutDays, scoutingDay, startingTalents, stepsCost } from '../src/game/scouting';
 import { resolveShowmatch, showmatchBet, showmatchBlock, showmatchCheck, showmatchFighters, showmatchRank, wouldAccept } from '../src/game/showmatch';
 import {
-  endSponsorship, rollSponsors, signBlock, signSponsor, sponsorDef, sponsorOffer, sponsorPayout, sponsorQuestPay, sponsorRate, sponsorRenewal, sponsorsOf,
+  endSponsorship, rollSponsors, signBlock, signSponsor, sponsorBattlePay, sponsorDef, sponsorOffer, sponsorPayout, sponsorQuestPay, sponsorRate, sponsorRenewal, sponsorsOf,
 } from '../src/game/sponsors';
 import { talentStats } from '../src/game/talent';
+import { returnHome } from '../src/game/travel';
 
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
 
@@ -180,22 +181,57 @@ describe('sponsors', () => {
     };
     next('b');
     const wolves = [makeEnemy('grey_wolf', 3, makeRng(1)), makeEnemy('grey_wolf', 3, makeRng(2)), makeEnemy('bandit', 3, makeRng(3))];
-    expect(sponsorQuestPay(s, { type: 'subjugation', success: false, killed: wolves, prisoners: 0 })[0]).toMatch(/2 kills/);
+    expect(sponsorBattlePay(s, wolves, 0)[0]).toMatch(/pays .* \(2 kills\)/);
 
     next('c');
-    const deeds = (type: (typeof QUEST_TYPES)[number], success: boolean) => sponsorQuestPay(s, { type, success, killed: [], prisoners: 0 });
-    expect(deeds('explore', true)).toHaveLength(1);
-    expect(deeds('explore', false)).toEqual([]);
-    expect(deeds('assault', true)).toEqual([]);
+    expect(sponsorQuestPay(s, 'explore')).toHaveLength(1);
+    expect(sponsorQuestPay(s, 'assault')).toEqual([]);
+    expect(sponsorBattlePay(s, wolves, 3)).toEqual([]);
 
     next('e');
-    expect(deeds('assault', true)).toHaveLength(1);
+    expect(sponsorQuestPay(s, 'assault')).toHaveLength(1);
 
     next('d');
     const gold = s.gold;
-    expect(sponsorQuestPay(s, { type: 'subjugation', success: false, killed: wolves, prisoners: 3 })[0]).toMatch(/3 prisoners/);
+    expect(sponsorBattlePay(s, wolves, 3)[0]).toMatch(/3 prisoners/);
     expect(s.gold - gold).toBe(sponsorPayout(s, sponsorDef(s, 'd')!) * 3);
-    expect(sponsorQuestPay(s, { type: 'subjugation', success: true, killed: wolves, prisoners: 0 })).toEqual([]);
+    expect(sponsorQuestPay(s, 'subjugation')).toEqual([]);
+    expect(sponsorBattlePay(s, wolves, 0)).toEqual([]);
+  });
+
+  it('kills and prisoners on a journey are paid for once the party is back, at the pay they were earned at', () => {
+    const wolves = [makeEnemy('grey_wolf', 3, makeRng(1)), makeEnemy('grey_wolf', 3, makeRng(2))];
+    const onRoad = () => {
+      const s = start();
+      s.renown = 100;
+      s.sponsors = [patron('b', { pays: 'kill', ai: 'beast', gold: 10, minRenown: 0 })];
+      expect(signSponsor(s, 'b')).toBeNull();
+      s.travel = { at: 'thornfield', members: [s.mainId], roaming: true };
+      return s;
+    };
+    const s = onRoad();
+    const { gold } = s;
+    const each = s.sponsor!.pay;
+    expect(sponsorBattlePay(s, wolves, 0)[0]).toMatch(/will pay .* for 2 kills once the party is back/);
+    sponsorBattlePay(s, wolves.slice(1), 0);
+    expect(s.gold).toBe(gold);
+    expect(s.travel!.sponsorOwed).toEqual([{ id: 'b', gold: 3 * each, count: 3 }]);
+    // Kept in the save, and owed even if the contract has ended since.
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.travel!.sponsorOwed).toEqual(s.travel!.sponsorOwed);
+    endSponsorship(r.state);
+    for (const x of [s, r.state]) {
+      expect(returnHome(x).join(' ')).toMatch(/pays .* gold \(3 kills\)/);
+      expect(x.gold).toBe(gold + 3 * each);
+    }
+    expect(s.sponsor!.paid).toBe(3 * each);
+    // Nobody back to claim it: nothing.
+    const lost = onRoad();
+    sponsorBattlePay(lost, wolves, 0);
+    lost.travel!.members = [];
+    returnHome(lost);
+    expect(lost.gold).toBe(gold);
   });
 
   it('renew the contract at the end of each term at a pay set afresh, or not if the renown is below theirs', () => {

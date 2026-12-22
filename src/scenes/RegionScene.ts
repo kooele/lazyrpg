@@ -16,6 +16,7 @@ import { cargoDialog } from '../ui/cargo';
 import { suppliesDialog } from '../ui/supplies';
 import { checkEncounters, encounterText, getawayChance, tryGetaway } from '../game/encounters';
 import { dangerRating, questFought, skullText } from '../game/board';
+import { needsLeader } from '../game/leader';
 import { ENEMY_GROUPS } from '../data/enemies';
 import { makeRng } from '../game/character';
 import { cityHeader, rankBadge } from '../ui/hud';
@@ -86,6 +87,11 @@ export class RegionScene extends Phaser.Scene {
     // Showing the world map: scenes that go back to the city's screen come back here.
     session.cityView = false;
     setupCamera(this);
+    // The leader is dead: someone else takes over first (or the game is over).
+    if (needsLeader(state)) {
+      this.scene.start('Leader', { returnTo: 'Region' });
+      return;
+    }
     // Everyone who set out fell: whoever is left at home carries on.
     if (state.travel && travellers(state).length === 0) {
       returnHome(state);

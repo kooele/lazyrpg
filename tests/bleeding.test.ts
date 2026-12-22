@@ -108,11 +108,11 @@ describe('bleeding out', () => {
     expect(l.down!.health).toBe(30);
   });
 
-  it('the main character pulls through at 1 Health instead of dying', () => {
-    const { b, l } = felled({ traits: ['protagonist'] });
+  it('the party leader bleeds out like anyone else', () => {
+    const { b, l } = felled({ contract: { type: 'main' } });
     for (let i = 0; i < 4; i++) round(b);
-    expect(l.down).toMatchObject({ state: 'stable', health: 1 });
-    expect(b.conditions('defeat', () => 0.99)[0].fate).toBe('leftBehind');
+    expect(l.down).toMatchObject({ state: 'dead', health: 0 });
+    expect(b.conditions('victory', () => 0)[0].fate).toBe('bledOut');
   });
 
   it('enemies, and anyone in a friendly fight (a showmatch), just fall', () => {
@@ -149,7 +149,7 @@ describe('Stabilize', () => {
     round(b);
     expect(b.stabilizeTargets(t)).toEqual([l]);
     const events = b.perform(t, 'stabilize', l);
-    expect(events).toContainEqual({ type: 'stabilized', source: t.uid, target: l.uid, health: 30, why: 'ally' });
+    expect(events).toContainEqual({ type: 'stabilized', source: t.uid, target: l.uid, health: 30 });
     expect(t.acted).toBe(true);
     expect(b.canAct(t)).toBe(false);
     for (let i = 0; i < 5; i++) round(b);
@@ -242,6 +242,6 @@ describe('the fallen after the battle', () => {
     expect(after({ bled: 40, fate: 'bledOut' }).alive).toBe(false);
     expect(after({ bled: 0, fate: 'leftBleeding' }).lines).toMatch(/left bleeding on the field\. They did not survive/);
     expect(after({ bled: 0, fate: 'leftBehind' }).alive).toBe(false);
-    expect(after({ bled: 0, fate: 'leftBleeding' }, true)).toMatchObject({ alive: true, health: 1 });
+    expect(after({ bled: 0, fate: 'leftBleeding' }, true).alive).toBe(false); // the party leader too
   });
 });

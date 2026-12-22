@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GUILD } from '../src/data/guild';
 import { MAX_TRAITS, TRAITS, traitCategory } from '../src/data/traits';
-import type { Character } from '../src/data/types';
+import { TRAIT_IDS, type Character } from '../src/data/types';
 import type { BattleMap, Terrain } from '../src/game/grid';
 import { Battle, makeEnemy, makeUnit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
@@ -12,7 +12,7 @@ import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 import { commissionBlock, commissionRecruit, scoutCost, startingTalents, traitsCost } from '../src/game/scouting';
 import {
-  PICKABLE_TRAITS, asKnown, hiddenTraitCount, knownTraits, revealTrait, rollTraits, takeReveals, traitAddBlock,
+  asKnown, hiddenTraitCount, knownTraits, revealTrait, rollTraits, takeReveals, traitAddBlock,
   traitListBlock, traitPickBlock, traitPriceFactor, traitXp, traitsClash,
 } from '../src/game/traits';
 import { travelSpeed } from '../src/game/travel';
@@ -36,14 +36,13 @@ const start = () => newCampaign(hero('Main'), 'Testers', makeRng(1));
 const openMap = (w = 10, h = 7): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
 
 describe('rolling traits', () => {
-  it('rolls 1 to 3 traits that fit together, never Protagonist', () => {
+  it('rolls 1 to 3 traits that fit together', () => {
     const counts = [0, 0, 0, 0];
     let firstBattle = 0;
     for (let s = 1; s <= 400; s++) {
       const list = rollTraits(1 + (s % 12), makeRng(s));
       counts[list.length]++;
       expect(new Set(list).size).toBe(list.length);
-      expect(list).not.toContain('protagonist');
       for (const a of list) for (const b of list) if (a !== b) expect(traitsClash(a, b)).toBe(false);
       if (list.includes('veteran')) expect(1 + (s % 12)).toBeGreaterThanOrEqual(8);
       // The first two are one battle and one non-battle trait.
@@ -62,12 +61,11 @@ describe('rolling traits', () => {
   });
 
   it('has 46 traits to roll or pick, half battle and half non-battle, each with a rarity', () => {
-    expect(PICKABLE_TRAITS).toHaveLength(46);
-    expect(PICKABLE_TRAITS).not.toContain('protagonist');
-    for (const t of PICKABLE_TRAITS) expect(TRAITS[t].rarity).toBeDefined();
-    expect(PICKABLE_TRAITS.filter((t) => traitCategory(t) === 'battle')).toHaveLength(23);
+    expect(TRAIT_IDS).toHaveLength(46);
+    for (const t of TRAIT_IDS) expect(TRAITS[t].rarity).toBeDefined();
+    expect(TRAIT_IDS.filter((t) => traitCategory(t) === 'battle')).toHaveLength(23);
     // Battle traits for builds.
-    for (const g of ['tank', 'physical', 'mage', 'assassin']) expect(PICKABLE_TRAITS.filter((t) => TRAITS[t].group === g).length).toBeGreaterThanOrEqual(2);
+    for (const g of ['tank', 'physical', 'mage', 'assassin']) expect(TRAIT_IDS.filter((t) => TRAITS[t].group === g).length).toBeGreaterThanOrEqual(2);
   });
 
   it('a newly met adventurer has every trait hidden', () => {
@@ -87,9 +85,7 @@ describe('picking traits', () => {
     expect(traitAddBlock(['hardy', 'professional', 'haggler'], 'hulking')).toMatch(/At most 3/);
     expect(traitAddBlock(['hardy'], 'frail')).toMatch(/Doesn't go with Hardy/);
     expect(traitAddBlock(['frail'], 'hardy')).toMatch(/Doesn't go with Frail/);
-    expect(traitAddBlock([], 'protagonist')).toMatch(/can't be picked/);
-    // Protagonist doesn't count toward the three.
-    expect(traitAddBlock(['protagonist', 'hardy', 'professional'], 'haggler')).toBeNull();
+    expect(traitAddBlock(['hardy', 'professional'], 'haggler')).toBeNull();
     // The first two are one of each; a third can be either.
     expect(traitAddBlock(['hardy'], 'handy')).toMatch(/has to be a battle one/);
     expect(traitAddBlock(['professional'], 'hulking')).toMatch(/has to be a non-battle one/);
@@ -101,11 +97,11 @@ describe('picking traits', () => {
     expect(traitPickBlock([], 'veteran', 8)).toBeNull();
   });
 
-  it("the main character keeps the picked traits, plus Protagonist, none hidden", () => {
+  it("the main character keeps the picked traits and no others, none hidden", () => {
     const main = hero('Main');
     main.traits = ['professional', 'glutton'];
     const s = newCampaign(main, 'Testers', makeRng(1));
-    expect(s.party[0].traits).toEqual(['professional', 'glutton', 'protagonist']);
+    expect(s.party[0].traits).toEqual(['professional', 'glutton']);
     expect(s.party[0].hiddenTraits).toBeUndefined();
   });
 });
@@ -283,13 +279,13 @@ describe('saves', () => {
   it('keep hidden traits and nights in the city', () => {
     const s = start();
     const a = s.party[0];
-    a.traits = ['wanderlust', 'glutton', 'protagonist'];
+    a.traits = ['wanderlust', 'glutton'];
     a.hiddenTraits = ['glutton'];
     a.cityNights = 2;
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
     const back = r.state.party.find((c) => c.id === a.id)!;
-    expect(back.traits).toEqual(['wanderlust', 'glutton', 'protagonist']);
+    expect(back.traits).toEqual(['wanderlust', 'glutton']);
     expect(back.hiddenTraits).toEqual(['glutton']);
     expect(back.cityNights).toBe(2);
   });
@@ -476,7 +472,7 @@ describe('build traits', () => {
 
   it('battle traits stay small next to passives', () => {
     // Passives give about +20-25% (Pack Tactics, Amplify, Stony Hide) or 4 Movement (Scout).
-    for (const t of PICKABLE_TRAITS.filter((x) => traitCategory(x) === 'battle')) {
+    for (const t of TRAIT_IDS.filter((x) => traitCategory(x) === 'battle')) {
       const d = TRAITS[t];
       const pcts = [
         ...Object.values(d.statPct ?? {}), ...Object.values(d.withLeader ?? {}), ...Object.values(d.withAlly ?? {}),

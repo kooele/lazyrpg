@@ -50,7 +50,7 @@ export const TRAIT_RARITY_WEIGHT: Record<TraitRarity, number> = { common: 6, unc
  */
 export const TRAIT_COUNT_CHANCE = [0.5, 0.4, 0.1];
 
-/** The most traits anyone can have (rolled or picked), not counting Protagonist. */
+/** The most traits anyone can have (rolled or picked). */
 export const MAX_TRAITS = 3;
 
 /** Price multiplier per trait kind (contract demands, slave prices), unless a trait sets its own `value`. */
@@ -64,8 +64,8 @@ export interface TraitDef {
   description: string;
   kind: TraitKind;
   group: TraitGroup;
-  /** How often it's rolled. Missing: never rolled or picked (Protagonist). */
-  rarity?: TraitRarity;
+  /** How often it's rolled. */
+  rarity: TraitRarity;
   /** Traits it can't be combined with (both ways: listing it on one side is enough). */
   clashes?: TraitId[];
   /** Only rolled for adventurers of at least this level. */
@@ -76,7 +76,7 @@ export interface TraitDef {
   // ---- Strategic Layer ----
   /** Multiplies Health recovered (nightly recovery and the Recover schedule). */
   healthRecovery?: number;
-  /** Multiply Morale gained and lost (Protagonist, Apathetic). */
+  /** Multiply Morale gained and lost (Apathetic). */
   moraleGain?: number;
   moraleLoss?: number;
   /** Expects only poor food and the stables, and gets no Morale from anything better (Ascetic). */
@@ -192,15 +192,6 @@ export interface TraitDef {
 }
 
 export const TRAITS: Record<TraitId, TraitDef> = {
-  protagonist: {
-    name: 'Protagonist',
-    description: 'The hero of this story. Recovers from injuries 50% faster and gains 50% more Morale.',
-    kind: 'good',
-    group: 'upkeep',
-    healthRecovery: 1.5,
-    moraleGain: 1.5,
-  },
-
   // ======== Battle ========
   // Who they are in a fight: temperament, upbringing and old grudges. Their effects are their own (none repeats what a
   // passive skill does) and minor next to a passive's: about +5-10% where a passive gives +20-25%.

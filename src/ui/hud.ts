@@ -46,7 +46,7 @@ export function memberStatus(state: GameState, c: Character): string {
     return `Contract · ${left > 0 ? `${left} Day${left === 1 ? '' : 's'} Left` : 'Contract Ended!'}`;
   }
   if (k.type === 'slave') return `Slave · Value ${Math.round(slavePrice(c, k.obedience))}g · Tax ${slaveTax(c)}g/wk`;
-  return 'Leader · Permanent';
+  return 'Party Leader';
 }
 
 /** Where the header's swap button (top right) goes: the world map's side, or the city's. */

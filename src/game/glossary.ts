@@ -9,10 +9,9 @@ import { ARMORS, MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STAT
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, oddJobsGold, trainingXp } from '../data/guild';
 import { STAT_CONFIG } from '../data/stats';
 import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_GROUPS, TRAIT_KIND_VALUE } from '../data/traits';
-import { PICKABLE_TRAITS } from './traits';
 import { ENEMIES, LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
-import { RANKS, type Rank } from '../data/types';
+import { RANKS, TRAIT_IDS, type Rank } from '../data/types';
 import { skullsAtLevel } from './power';
 import { pluralName, roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
@@ -76,13 +75,13 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Every 7th day is payday: contract members' base pay, the tax on each slave you own and the payment on each residence loan are due (see Contracts, Slave Tax and Loans).`);
   add('City', 'Health',
     `A member's condition between battles, out of 100. It isn't their HP in battle.\n\n`
-    + `Below 100: all battle stats −1% per 3 missing (Health 70: −10%). At 0: the member dies (the main character pulls through at 1).\n\n`
-    + `Rises (×${TRAITS.protagonist.healthRecovery} for the Protagonist):\n• +${C.healthPerDay} each night\n• +${C.healthPerDay * G.schedule.recoverMultiplier} for a day on Recover (instead of +${C.healthPerDay})\n• Healing at a church\n\n`
+    + `Below 100: all battle stats −1% per 3 missing (Health 70: −10%). At 0: the member dies (see Party Leader for the main character).\n\n`
+    + `Rises:\n• +${C.healthPerDay} each night\n• +${C.healthPerDay * G.schedule.recoverMultiplier} for a day on Recover (instead of +${C.healthPerDay})\n• Healing at a church\n\n`
     + `Falls:\n• Up to −${C.maxHealthLoss} after each battle, the lower their HP fell (−${C.maxHealthLoss} if they fell)\n• −${C.bleedPerTurn} more for each turn they bled out (see Bleeding Out)`);
   add('City', 'Morale',
     `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
     + `Below ${C.lowMorale}, contract members and slaves lose relationship each day.\n\n`
-    + `Rises (×${TRAITS.protagonist.moraleGain} for the Protagonist):\n• +${G.schedule.dayOffMorale} for a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went: offered at the city gate, then Go for Drinks in place of End Day until the day ends)\n• Better food or lodging than they expect (see Food and Lodging)\n\n`
+    + `Rises:\n• +${G.schedule.dayOffMorale} for a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went: offered at the city gate, then Go for Drinks in place of End Day until the day ends)\n• Better food or lodging than they expect (see Food and Lodging)\n\n`
     + `Falls:\n• −${C.moralePerTurn} per round of a quest battle\n• Up to −${C.moraleFailedQuest} for failing a quest (less the closer it came to passing)\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• Worse food or lodging than they expect`);
   add('City', 'Battle Penalties',
     `Low Health, Morale and Obedience each weaken a member in battle, and together they weaken them further:\n\n`
@@ -226,7 +225,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${pct(o.fullAt)}`).join('\n') + '\n\n'
     + `If the whole party falls, enemies still on the map count as escaped.`);
   add('Quests', 'Reporting Back',
-    `A quest is completed once the party is back in the city. The members gain their XP right after the battle, but the gold, the renown (won or lost) and any promotion come with the report at the city gate.\n\n`
+    `A quest is completed once the party is back in the city. The members gain their XP right after the battle, but the gold, the renown (won or lost), any promotion and your sponsor's pay come with the report at the city gate.\n\n`
     + `Until then it's still your quest, so you can't accept another. If nobody makes it back, the quest fails and pays nothing.`);
   add('Quests', 'Failure',
     `A quest fails when it earns less than ${pct(G.questTypes.failBelow)} of its reward. It still pays the share it earned, but costs renown, up to ${C.moraleFailedQuest} Morale and ${K.relationshipFailedQuest} to ${K.relationshipFailedQuest + K.relationshipFailedQuestShortfall} relationship: the further short it fell, the more.`);
@@ -265,6 +264,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Wealthy patrons at Patrons' Hall pay a party with enough renown, each on their own terms: every payday, for each quest completed (some only for certain types), for each kill of one kind of enemy, for each prisoner taken, or for each showmatch won.\n\n`
     + `Every campaign has its own patrons, with their own names and terms, asking for ${Math.min(...SP.tiers.map((t) => t.minRenown))} renown up to ${Math.max(...SP.tiers.map((t) => t.minRenown))}. Those who ask for more pay more.\n\n`
     + `Signing makes a contract for ${term}. Its pay is set when it starts, by your renown (about ${byRenown}; never less than at the renown the patron asks for) and your rank (${byRank}). When it ends, the patron renews it for another ${term} at a pay set afresh, unless your renown is below what they ask.\n\n`
+    + `For kills and prisoners, the patron pays when the party is back in the city, and for quests when they're completed (see Reporting Back).\n\n`
     + `One sponsor at a time. After you end a contract early, no one signs for ${SP.cooldownDays} days.`);
   add('Rewards', 'Bounties',
     `Each prisoner has a wanted level from 1 to ${W.levels}. The higher it is, the rarer and the bigger the bounty; it also grows with how dangerous the prisoner is (a Bandit Chief is worth more than a Thug):\n`
@@ -328,18 +328,19 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `The party holds up to ${G.maxRoster} members, and up to ${MAX_PARTY_SIZE} go on a quest: the lineup. In Manage Party, drag members into the ${MAX_PARTY_SIZE} lineup slots at the top; the slot order is who deploys first. Drag a member out of the slots to bench them.\n\n`
     + `Anyone can be benched, the main character too, as long as one member goes. Benched members stay in the city and follow their schedule.`);
   const groupList = (ids: string[]) => TRAIT_GROUPS.filter((g) => ids.includes(g.id))
-    .map((g) => `• ${g.name}: ${PICKABLE_TRAITS.filter((t) => TRAITS[t].group === g.id).map((t) => TRAITS[t].name).join(', ')}`).join('\n');
+    .map((g) => `• ${g.name}: ${TRAIT_IDS.filter((t) => TRAITS[t].group === g.id).map((t) => TRAITS[t].name).join(', ')}`).join('\n');
   add('Party', 'Traits',
     `Adventurers have 1 to ${MAX_TRAITS} traits, rolled when they're made. Battle traits change how they fight and grow; non-battle traits touch Morale, Health, relationships, the road and work. The first two are one of each; a third can be either. Most help in one way and cost in another (Hulking: more Health in battle, less Movement); good ones only help, bad ones only hurt. ${Hover} a trait's name for what it does.\n\n`
     + `Some battle traits suit a build:\n${groupList(['tank', 'physical', 'mage', 'assassin'])}\n\n`
-    + `Your main character picks up to ${MAX_TRAITS} when you start (or none), on top of Protagonist; so do custom recruits.\n\n`
+    + `Your main character picks up to ${MAX_TRAITS} when you start (or none); so do custom recruits.\n\n`
     + `Each good trait you know an adventurer has raises what they ask and sell for by ${pct(TRAIT_KIND_VALUE.good - 1)} (a rare one ${pct(RARE_GOOD_VALUE - 1)}); each bad one lowers it by ${pct(1 - TRAIT_KIND_VALUE.bad)}.`);
   add('Party', 'Hidden Traits',
     `The traits of adventurers you meet (in the guild hall, at the slave market, in rival parties, as prisoners) are hidden: each shows as ? until the first time it takes effect, such as a Glutton's first meal or a Hot-Headed member's first charge at the enemy. The log says when one shows itself, and from then on it's known.\n\n`
     + `Hidden traits work all the same; they just don't count toward what an adventurer asks or sells for until they're known.`);
-  add('Party', 'Protagonist',
-    `Your main character's trait: they recover Health ${TRAITS.protagonist.healthRecovery}× as fast and gain ${TRAITS.protagonist.moraleGain}× as much Morale. Morale losses are unchanged.\n\n`
-    + `The main character can't be dismissed or die from 0 Health (they pull through at 1).`);
+  add('Party', 'Party Leader',
+    `Your main character leads the party. They have no contract: they take no pay or cut, can't be dismissed, and stay even at 0 Morale.\n\n`
+    + `They can die like anyone else. You then choose another member to lead, who is your main character from then on:\n• A contract member's contract ends, and their savings join the party's gold\n• A slave goes free\n\n`
+    + `If nobody is left in the party, the game is over.`);
   add('Party', 'Equipment',
     `Every adventurer has a weapon and a body armor. Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
     + `• Weapons set the Basic Attack's range and add one skill: Magic Bolt (Staff, Crystal), Circle Swing (Greatsword, Spear), Shield Slam (shields), Switch Mode (bows), Quick Attack or Swap to Hand Bow (daggers).\n• Bows hit for less than melee weapons but reach much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: ×0.6 P.Atk. No Armor: ×0.6 Defense.\n\n`
@@ -467,7 +468,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Mana',
     `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana. Enemies have none: they fight with skills of their own, which cost them nothing.`);
   add('Battle', 'Bleeding Out',
-    `A party member who falls bleeds out where they fell. They have a turn for every ${C.bleedPerTurn} Health the fall leaves them: 4 turns for a healthy member, 3 for one who went in at 85 Health. Each turn costs them ${C.bleedPerTurn} Health, and at the end of the last one they die (the main character pulls through at 1).\n\n`
+    `A party member who falls bleeds out where they fell. They have a turn for every ${C.bleedPerTurn} Health the fall leaves them: 4 turns for a healthy member, 3 for one who went in at 85 Health. Each turn costs them ${C.bleedPerTurn} Health, and at the end of the last one they die.\n\n`
     + `An ally next to them can press Stabilize, which ends that ally's turn. The fallen stay down, but they live. They keep bleeding once no enemy is left: the battle goes on, with no enemy turns, until you've stabilized them. Leave Now ends it early, but anyone still bleeding dies.\n\n`
     + `If the party flees or is wiped out:\n• Anyone still bleeding dies\n• Anyone stabilized has a ${pct(C.leftBehindEscape)} chance to get away`);
   add('Battle', 'Percentages',

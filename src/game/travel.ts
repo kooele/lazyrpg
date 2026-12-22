@@ -7,6 +7,7 @@ import { cargoOver, unloadCargo } from './cargo';
 import { collectGear } from './smithy';
 import type { Rng } from './character';
 import { completeQuest, departBlock, endDay, innCost, lineupMembers, note, tidyLineup } from './city';
+import { settleSponsors } from './sponsors';
 import { isSettlement, nightlySupplies } from './supplies';
 import { asKnown, revealAll, takeReveals, traitMult, traitsWith } from './traits';
 import { carriageAtHand, carriageBonus } from './workshop';
@@ -283,6 +284,10 @@ export function returnHome(state: GameState): string[] {
   }
   const lines = [note(state, `Back in ${GUILD.city} at ${clock(hourOf(state))} on day ${state.day}.`)];
   if (t.fought) lines.push(...completeQuest(state, back));
+  // What sponsors owe for the journey's kills and prisoners (nothing if nobody came back to claim it).
+  const paid = back.length ? settleSponsors(state, t.sponsorOwed) : [];
+  lines.push(...paid);
+  if (t.fought) state.questReport?.lines.push(...paid);
   tidyLineup(state);
   // What the Smithy finished for them meanwhile.
   for (const t of collectGear(state)) lines.push(note(state, t));

@@ -383,7 +383,7 @@ export class PartyScene extends Phaser.Scene {
     const lines: string[] = [];
     const below = this.road ? '' : ' (set below)';
     if (!k || k.type === 'main') {
-      lines.push(`Your own character: permanent.${state.travel ? '' : ' Drag them off the lineup slots to rest in the city while the others go on quests.'}`, `The party pays your food${below} and lodging.`);
+      lines.push(`The party's leader: no contract, no pay, no cut.${state.travel ? '' : ' Drag them off the lineup slots to rest in the city while the others go on quests.'}`, `The party pays your food${below} and lodging.`);
     } else if (k.type === 'slave') {
       lines.push(`Market value ${Math.round(slavePrice(c, k.obedience))} gold (${Math.round(slaveValue(c))} if fully obedient) · tax ${slaveTax(c)} gold a week. No wages.`, `The party pays their food${below} and lodging.`);
     } else if (isPartyMember(c)) {
@@ -622,7 +622,7 @@ export class PartyScene extends Phaser.Scene {
     return [
       `Health ${healthOf(c)}/100 (not battle HP)`,
       `Below 100: all battle stats -1% per 3 missing${isInjured(c) ? ` (now -${Math.round(injuryPenalty(c) * 100)}%)` : ''}.`,
-      c.contract?.type === 'main' ? 'At 0: you pull through at 1 instead of dying.' : 'At 0: they die.',
+      c.contract?.type === 'main' ? 'At 0: they die, and someone else has to lead the party.' : 'At 0: they die.',
       `Rises${traitNote(c, k, 'healthRecovery')}:`,
       `• +${night} each night`,
       `• +${night * GUILD.schedule.recoverMultiplier} for a day on Recover (instead of +${night})`,
@@ -767,7 +767,7 @@ export class PartyScene extends Phaser.Scene {
   }
 }
 
-/** " (x1.5: Protagonist)" when a member's (known) traits multiply a gain, else "". */
+/** " (x1.5: Hardy)" when a member's (known) traits multiply a gain, else "". */
 function traitNote(c: Character, k: number, key: 'healthRecovery' | 'moraleGain'): string {
   return k !== 1 ? ` (x${k}: ${traitsWith(c, key).map((t) => TRAITS[t].name).join(', ')})` : '';
 }

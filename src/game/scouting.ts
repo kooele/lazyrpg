@@ -9,7 +9,7 @@ import { TALENT_GRADES, type Character, type GameState, type Talent, type Talent
 import type { Rng } from './character';
 import { partyMemberContract, rosterFull, setRelationship } from './contracts';
 import { talentOf, talentStats } from './talent';
-import { pickedTraits, traitListBlock } from './traits';
+import { traitListBlock } from './traits';
 import { startingWealth } from './wealth';
 
 /** The lowest grade a custom recruit's talent can have (scouting.startGrade): every talent starts there. */
@@ -32,7 +32,7 @@ export function scoutSteps(c: Pick<Character, 'talents'>): number {
 export const stepsCost = (steps: number) => (steps * (steps + 1) * (2 * steps + 1)) / 6;
 
 /** Renown for the traits picked: scouting.traitRenown by rarity for each good one (mixed and bad traits are free). */
-export const traitsCost = (c: Pick<Character, 'traits'>) => pickedTraits(c.traits ?? [])
+export const traitsCost = (c: Pick<Character, 'traits'>) => (c.traits ?? [])
   .reduce((n, t) => n + (TRAITS[t].kind === 'good' ? GUILD.scouting.traitRenown[TRAITS[t].rarity!] : 0), 0);
 
 /** Renown the guild asks to find this adventurer: talent steps (see stepsCost) and good traits (traitsCost). */

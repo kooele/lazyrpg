@@ -42,7 +42,7 @@ export function combatPenalty(c: Character): number {
  */
 export const traitFactor = (c: Pick<Character, 'traits'>, key: 'healthRecovery' | 'moraleGain') => traitMult(c, key);
 
-/** Change Health. Recovery (a gain) is multiplied by traits (Protagonist, Hardy: x1.5); a hidden one that made a difference is revealed. */
+/** Change Health. Recovery (a gain) is multiplied by traits (Hardy: x1.5); a hidden one that made a difference is revealed. */
 export function changeHealth(c: Character, delta: number): void {
   const was = healthOf(c);
   const d = delta > 0 ? delta * traitFactor(c, 'healthRecovery') : delta;
@@ -51,7 +51,7 @@ export function changeHealth(c: Character, delta: number): void {
 }
 
 /**
- * Change Morale, after traits: gains x moraleGain (Protagonist x1.5, Apathetic x0.75), losses x moraleLoss (Apathetic
+ * Change Morale, after traits: gains x moraleGain (Apathetic x0.75), losses x moraleLoss (Apathetic
  * x0.75). A hidden trait that made a difference is revealed.
  */
 export function changeMorale(c: Character, delta: number): void {
@@ -123,7 +123,7 @@ export function lodgingName(l: Lodging): string {
 
 /**
  * Morale change for a night spent at `where` (better than expected: up; worse: down, per step), before traits:
- * changeMorale multiplies gains (Protagonist x1.5). See moraleGainOf for what the member actually gets.
+ * changeMorale multiplies gains (Apathetic x0.75). See moraleGainOf for what the member actually gets.
  */
 export function lodgingMorale(c: Character, where: CityLodging): number {
   const diff = LODGING_QUALITY[where] - expectedQuality(c);

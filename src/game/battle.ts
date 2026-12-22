@@ -254,8 +254,8 @@ export type BattleEvent =
   | { type: 'fail'; target: string; name: string; status: string }
   /** A party member is bleeding out, with this many turns and this much Health left. `fell`: just now (else another turn went by). */
   | { type: 'bleeding'; target: string; turns: number; health: number; fell: boolean }
-  /** Someone bleeding out was stabilized by an ally (`source`), or the main character pulled through on their own (survived). */
-  | { type: 'stabilized'; source?: string; target: string; health: number; why: 'ally' | 'survived' }
+  /** Someone bleeding out was stabilized by an ally (`source`). */
+  | { type: 'stabilized'; source: string; target: string; health: number }
   /** A party member died: they bled out, or the fall left them no Health. */
   | { type: 'died'; target: string };
 
@@ -684,9 +684,9 @@ export class Battle {
     return this.opening.splice(0);
   }
 
-  /** Is the party leader (the main character, the Protagonist) on `u`'s side in this battle, and still standing? */
+  /** Is the party leader (the main character) on `u`'s side in this battle, and still standing? */
   leaderStanding(u: Unit): boolean {
-    return this.units.some((a) => a !== u && a.team === u.team && a.alive && !a.exited && !!a.character.traits?.includes('protagonist'));
+    return this.units.some((a) => a !== u && a.team === u.team && a.alive && !a.exited && a.character.contract?.type === 'main');
   }
 
   /** An ally of `u` (still in the fight) on a tile next to them. */
@@ -1310,19 +1310,11 @@ export class Battle {
     return events;
   }
 
-  /** Out of Health: they die. The main character pulls through at 1, as anywhere else. */
+  /** Out of Health: they die. */
   private bledOut(u: Unit): BattleEvent {
-    if (u.character.traits?.includes('protagonist')) return this.stop(u, 1, 'survived');
     u.down!.health = 0;
     u.down!.state = 'dead';
     return { type: 'died', target: u.uid };
-  }
-
-  /** `u` stops bleeding, at `health`. */
-  private stop(u: Unit, health: number, why: 'ally' | 'survived', source?: Unit): BattleEvent {
-    u.down!.state = 'stable';
-    u.down!.health = health;
-    return { type: 'stabilized', ...(source ? { source: source.uid } : {}), target: u.uid, health, why };
   }
 
   /** The end of the party's turn: everyone bleeding out loses Health, and dies at 0. */
@@ -3244,7 +3236,10 @@ export class Battle {
     const ambush = stealthBefore.length ? this.passiveSum(u, 'stealthStrikeBonus') : 0;
     const landing = ambush && used.hits ? { ...used, hits: scaleHits(used.hits, 1 + ambush) } : used;
     this.strike(u, skill, landing, targets, events);
-    if (skill.stabilize) for (const t of targets) events.push(this.stop(t, t.down!.health, 'ally', u));
+    if (skill.stabilize) for (const t of targets) {
+      t.down!.state = 'stable';
+      events.push({ type: 'stabilized', source: u.uid, target: t.uid, health: t.down!.health });
+    }
     // Many Heads, Tail Spikes: other enemies nearby take a hit too (nearest first, ones the user's side can see).
     if (used.extraTargets && u.alive) {
       const x = used.extraTargets;

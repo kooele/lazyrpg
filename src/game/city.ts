@@ -27,7 +27,7 @@ import { revealAll, revealIfMatters, revealTrait, scaleByTraits, takeReveals, tr
 import { TRAITS } from '../data/traits';
 import { forgetSkills, randInt, randomAdventurer, rollGreed } from './people';
 import { DEFAULT_CAMPAIGN, gainFor, incomeFor } from './campaign';
-import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
+import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorBattlePay, sponsorPayday, sponsorQuestPay, sponsorRenewal } from './sponsors';
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
 import { cargoOver, cargoText, packOf } from './cargo';
@@ -38,7 +38,6 @@ import { encounterWhere } from './travel';
 
 export function newCampaign(main: Character, partyName: string, rng: Rng, campaign: CampaignSettings = DEFAULT_CAMPAIGN): GameState {
   main.contract = { type: 'main' };
-  if (!main.traits?.includes('protagonist')) main.traits = [...(main.traits ?? []), 'protagonist'];
   const state: GameState = {
     progress: { victories: 0, defeats: 0 },
     campaign: { ...campaign },
@@ -476,9 +475,9 @@ export const DIED = 'They did not survive.';
 
 /**
  * What a battle cost the members who went: each loses Health for how low they fell (healthLoss, times `injuryShare`:
- * half in a showmatch) and for bleeding out, and Morale with it. Health 0 kills anyone but the main character, who pulls
- * through at 1, and so does a fate that spares nobody else (BattleCondition.fate: bled out, or left behind); the
- * dead leave the party (their gear goes to the stash) and everyone left loses Morale over it. `occasion`
+ * half in a showmatch) and for bleeding out, and Morale with it. Health 0 kills, and so does a fate that spares nobody
+ * (BattleCondition.fate: bled out, or left behind); the dead leave the party (their gear goes to the stash) and everyone
+ * left loses Morale over it. The leader can die too: the player then names another (leader.ts). `occasion`
  * ends the death note ("on \"Quest Title\""). Returns the dead and the report lines.
  */
 export function battleInjuries(
@@ -497,12 +496,8 @@ export function battleInjuries(
     revealAll(c, traitsWith(c, 'injury'));
     changeHealth(c, -loss);
     if (healthOf(c) <= 0) {
-      // The main character pulls through at 1 Health; anyone else dies.
-      if (c.id === state.mainId) c.health = 1;
-      else {
-        dead.push(c);
-        continue;
-      }
+      dead.push(c);
+      continue;
     }
     changeMorale(c, -loss * C.moralePerHealthLost);
     lines.push(`${c.name} is injured: Health ${healthOf(c)}/100 (-${loss}).`);
@@ -625,8 +620,7 @@ export function resolveQuest(
     if (goods.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(goods)}, ${type === 'treasure' ? 'valuables' : 'materials'} worth ${goods.reduce((sum, i) => sum + itemValue(i), 0)} gold (to sell at the Marketplace).`);
     for (const i of prize) lines.push(`The prize: ${itemName(i)} (an essence: ${itemXp(i)} XP for a member in Equipment, or ${itemValue(i)} gold at the Marketplace).`);
   }
-  // A sponsor who pays for kills or prisoners pays now; one who pays for completed quests, once it is.
-  lines.push(...sponsorQuestPay(state, { type, success: false, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
+  lines.push(...sponsorBattlePay(state, foes?.killed ?? [], outcome === 'victory' ? surrendered.length : 0));
   if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...glory, ...fightObedience(members));
   lines.push(...moraleDepartures(state));
@@ -721,7 +715,7 @@ export function completeQuest(state: GameState, back: Character[]): string[] {
     const rel = failedQuestRelationship(shortfall);
     for (const c of back) changeRelationship(c, -rel);
   }
-  lines.push(...sponsorQuestPay(state, { type, success, killed: [], prisoners: 0 }));
+  if (success) lines.push(...sponsorQuestPay(state, type));
   lines.push(...takeReveals());
   note(state, success ? `Completed "${q.title}" (${q.rank} rank, ${pct(r.completion)} done): ${gold} gold reward.` : `Failed "${q.title}" (${q.rank} rank, ${pct(r.completion)} done).`);
   lines.push(...rankNews(state));
@@ -733,7 +727,7 @@ export function completeQuest(state: GameState, back: Character[]): string[] {
  * A fight with a group met on the regional map (src/game/encounters.ts): the travellers' Morale for the battle and its
  * outcome, their injuries and deaths, XP (travel.encounters.xpShare of the XP pool a quest against the group would
  * give, times the share of it defeated), and from a win its prisoners and loot. No gold, no renown; the sponsor pays
- * for kills and prisoners as on a quest. The quest the party is on carries on. The battle takes BATTLE_HOURS.
+ * for kills and prisoners as on a quest, once the party is back. The quest the party is on carries on. The battle takes BATTLE_HOURS.
  */
 export function resolveEncounter(
   state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, conditions: BattleCondition[] = [], surrendered: Character[] = [],
@@ -765,7 +759,7 @@ export function resolveEncounter(
     }
   }
   lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? []));
-  lines.push(...sponsorQuestPay(state, { type: 'subjugation', success: false, killed: foes?.killed ?? [], prisoners: outcome === 'victory' ? surrendered.length : 0 }));
+  lines.push(...sponsorBattlePay(state, foes?.killed ?? [], outcome === 'victory' ? surrendered.length : 0));
   if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? `, ${outcome === 'victory' ? 'a win' : 'not a win'}` : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...glory, ...fightObedience(members), ...takeReveals());
   lines.push(...moraleDepartures(state));

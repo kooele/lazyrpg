@@ -770,7 +770,6 @@ export interface EnemyLoadout {
 
 /** Traits an adventurer can have (see traits.ts). */
 export const TRAIT_IDS = [
-  'protagonist',
   // Battle
   'professional', 'cowardly', 'hot_headed', 'slow_to_anger', 'loyal', 'loner', 'quick_learner', 'veteran',
   'devout', 'superstitious', 'northerner', 'manslayer', 'manhunter', 'hulking', 'shieldmate',
@@ -829,7 +828,7 @@ export interface Character {
   health?: number;
   /** Strategic Layer: 0-100. Missing = the starting morale (guild.json condition.startingMorale). */
   morale?: number;
-  /** Adventurers: lasting traits (the main character is the Protagonist). */
+  /** Adventurers: lasting traits. */
   traits?: TraitId[];
   /**
    * Traits of `traits` the party doesn't know about yet: an adventurer met in the guild, a rival party or the slave
@@ -849,7 +848,7 @@ export const RANKS: readonly Rank[] = ['S', 'A', 'B', 'C', 'D'];
 export type AdventurerRank = 'S' | Rank;
 
 /**
- * main      – the player's own character: permanent, can't be dismissed.
+ * main      – the party's leader, the player's character: no contract to run out, can't be dismissed (see leader.ts).
  * contract – permanent member under a negotiated contract (weekly pay, loot cut, term; food & lodging always included).
  *             The UI calls them contract members.
  * slave     – permanent member bought at the market or registered from a prisoner: no pay, but needs food & lodging.
@@ -1080,6 +1079,8 @@ export interface Travel {
   fought?: boolean;
   /** Set out without a quest: one accepted meanwhile waits until the party is back and sets out again. */
   roaming?: boolean;
+  /** What sponsors owe for kills and prisoners on this journey (count of them), paid once the party is back (sponsors.ts). */
+  sponsorOwed?: { id: string; gold: number; count: number }[];
   /** Hours travelled on roads and paths since the last roll for an encounter (see encounters.ts). */
   encounterHours?: { road: number; path: number };
   /** A group the party has met and not yet fought or passed by. */
@@ -1125,7 +1126,7 @@ export interface GameState {
   partyName: string;
   renown: number;
   rank: Rank;
-  /** The player's main character (permanent). */
+  /** The party's leader, the player's main character. If they die, the player names another (leader.ts). */
   mainId: string;
   /** Everyone in the party: main character, contract members and slaves. */
   party: Character[];
