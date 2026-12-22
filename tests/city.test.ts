@@ -610,6 +610,7 @@ describe('contracts', () => {
     const a = s.guild.pool[0];
     a.character.level = level;
     a.character.skillIds = [];
+    a.character.traits = []; // nothing that changes what they eat, heal or feel
     delete a.character.body;
     return joinParty(s, a, memberContract(openingTerms(level, 1), s.day, 1));
   };
@@ -761,6 +762,7 @@ describe('contracts', () => {
     const meal = GUILD.food[GUILD.food.default].pricePerPerson;
     expect(dailyUpkeep(s)).toBe(meal); // a night on the road is free: food only
     s.gold = 10000;
+    s.market.slaves[0].character.traits = [];
     expect(buySlave(s, s.market.slaves[0].character.id)).toBeNull();
     expect(dailyUpkeep(s)).toBe(2 * meal);
     contractMember(s);

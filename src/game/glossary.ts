@@ -78,7 +78,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `A member's condition between battles, out of 100. It isn't their HP in battle.\n\n`
     + `Below 100: all battle stats −1% per 3 missing (Health 70: −10%). At 0: the member dies (the main character pulls through at 1).\n\n`
     + `Rises (×${TRAITS.protagonist.healthRecovery} for the Protagonist):\n• +${C.healthPerDay} each night\n• +${C.healthPerDay * G.schedule.recoverMultiplier} for a day on Recover (instead of +${C.healthPerDay})\n• Healing at a church\n\n`
-    + `Falls:\n• Up to −${C.maxHealthLoss} after each battle, the lower their HP fell (−${C.maxHealthLoss} if they fell)`);
+    + `Falls:\n• Up to −${C.maxHealthLoss} after each battle, the lower their HP fell (−${C.maxHealthLoss} if they fell)\n• −${C.bleedPerTurn} more for each turn they bled out (see Bleeding Out)`);
   add('City', 'Morale',
     `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
     + `Below ${C.lowMorale}, contract members and slaves lose relationship each day.\n\n`
@@ -284,7 +284,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Challenge a rival party from its details on the Leaderboard (⚔ marks those near enough). Showmatches are for ${SM.minRank}-rank parties and up, yours and theirs. Only parties within ${SM.placesApart} places of yours accept, each at most once every ${SM.cooldownDays} days, and not on a day they or you already went out.\n\n`
     + `Each side bets ${pct(SM.betShare)} of its renown, and the winner takes the loser's bet. There's no gold, loot or prisoners.\n\n`
     + `Your lineup fights their ${SM.fighters} best on a ${SM.mapWidth}×${SM.mapHeight} tournament ground: sand inside the stands, a gate at each end, and the same cover on both halves. Beat them all to win; forfeiting counts as a loss.\n\n`
-    + `Injuries are ${SM.injuryShare === 0.5 ? 'half' : pct(SM.injuryShare)} of a quest's. It takes the day like a quest: those who fought skip their schedule (a day of training XP instead) and can go for drinks. A win raises the relationship of your contract members and slaves who fought by ${SM.relationship}.`);
+    + `Injuries are ${SM.injuryShare === 0.5 ? 'half' : pct(SM.injuryShare)} of a quest's, and nobody bleeds out. It takes the day like a quest: those who fought skip their schedule (a day of training XP instead) and can go for drinks. A win raises the relationship of your contract members and slaves who fought by ${SM.relationship}.`);
   add('Ranks', 'Adventurer Rank',
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`
     + `It's separate from your party's rank. A quest of a rank has enemies of that rank's levels.`);
@@ -463,6 +463,14 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Some skills can only be used a few times in each battle, whatever mana you have left: Heal ${SKILLS.heal.uses} times (${(SKILLS.heal.higherRanks ?? []).map((r) => r.uses).join(' and ')} at higher ranks), Emergency Heal ${SKILLS.emergency_heal.uses} times, Quick Cast ${SKILLS.quick_cast.uses} times. The skill bar shows how many uses are left, and they come back for the next battle.`);
   add('Battle', 'Mana',
     `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana. Enemies have none: they fight with skills of their own, which cost them nothing.`);
+  add('Battle', 'Bleeding Out',
+    `A party member who falls bleeds out where they fell. They have a turn for every ${C.bleedPerTurn} Health the fall leaves them: 4 turns for a healthy member, 3 for one who went in at 85 Health. Each turn costs them ${C.bleedPerTurn} Health, and at the end of the last one they die (the main character pulls through at 1).\n\n`
+    + `An ally next to them can press Stabilize, which ends that ally's turn. The fallen stay down, but they live. Once no enemy is left, the party sees to everyone still bleeding.\n\n`
+    + `If the party flees or is wiped out:\n• Anyone still bleeding dies\n• Anyone stabilized has a ${pct(C.leftBehindEscape)} chance to get away`);
+  add('Battle', 'Percentages',
+    `Percentages on the same stat combine in a set order, whatever they come from:\n\n`
+    + `• Bonuses add up and apply first: +25% and +25% make +50%.\n• Then each penalty takes its share of what's left: −25% and −25% leave 56%.\n\n`
+    + `So +50% and −25% together make +12.5%.`);
   add('Battle', 'Defense Stat',
     `Every attack hits. Defense reduces the damage taken: each point of Defense is +1% effective health.`);
   add('Battle', 'Resist',
@@ -504,18 +512,23 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Hover an enemy to see its abilities. A few change how you fight it:\n• Flight (griffons, wyverns): any ground costs it no more than grass, and it passes over units\n• Incorporeal (wraiths, banshees): half damage from Physical attacks; drifts through units and rock\n• Undead Fortitude (zombies): the first blow that would drop it leaves it at 1 Health, unless it's Holy (Smite)\n• Regeneration: trolls and hydras can't heal while Burning; a werewolf's doesn't work after a Holy hit\n• Pack Tactics (feral dogs, kobolds): 20% more damage to a target one of their side stands next to\n• Stony Hide, Bone Pile (basilisks, skeletons): less damage from projectiles\n• Fanatic (cultists): never runs or surrenders`);
   add('Battle', slow?.name ?? 'Slow', `From webs, goo and other non-ice effects. ${slow?.description ?? ''}\n\nSlow and Chilled are separate, and a unit with both is slowed by each.`);
   add('Battle', 'Passives',
-    `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. Each costs a skill point.\n\n`
+    `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. Each costs a skill point. Those for spellcasters are under Magic Passives.\n\n`
     + `• Fighting Spirit: a free 50% basic attack whenever you become engaged.\n`
     + `• Tooth for Tooth: a free 50% basic attack back when your engaged opponent attacks you.\n`
+    + `• Lockdown: your opportunity attacks Stagger the target, stop it where it stands and take its movement AP if it still has it.\n`
     + `• Scout: Stealthed from the start of each battle until you attack; +2 Vision and +4 Movement while Stealthed.\n`
-    + `• Spellblade: your weapon's M.Atk penalty doesn't apply.\n`
-    + `• Mana Core: +10% of your missing mana at the start of each turn.\n`
     + `• Assassin: Stealthed for a turn after each kill.\n`
     + `• Bloodlust: heal 10% of your max Health after each kill.\n`
     + `• Serial: an extra basic attack after each kill on your turn, each one weaker than the last (80%, 60%, 40%, 20%).\n`
     + `• Soul Reaper: +10% P.Atk and M.Atk per kill for the battle (up to +50%).\n`
-    + `• Mana Burn: mana costs +50%, and +25% M.Atk.\n`
     + `• Iron Will: half the injury after a battle; more Defense the more Health you're missing.`);
+  add('Battle', 'Magic Passives',
+    `Passives for spellcasters (see Passives for how they work):\n\n`
+    + `• Spellblade: your weapon's M.Atk penalty doesn't apply.\n`
+    + `• Mana Core: +10% of your missing mana at the start of each turn.\n`
+    + `• Amplify: mana costs +50%, and +25% M.Atk.\n`
+    + `• Afflictor: a debuff you put on an enemy that fails rolls a second time.\n`
+    + `• Surge: spells on an ally also give them +4 Movement this turn and a shield of 20% of your M.Atk for a turn.`);
 
   return out;
 }

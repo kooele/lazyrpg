@@ -628,6 +628,7 @@ export class PartyScene extends Phaser.Scene {
       `• +${night * GUILD.schedule.recoverMultiplier} for a day on Recover (instead of +${night})`,
       'Falls:',
       `• Up to -${C.maxHealthLoss} after each battle, the lower their HP fell (-${C.maxHealthLoss} if they fell)`,
+      `• -${C.bleedPerTurn} more for each turn they bled out before an ally stabilized them`,
     ].join('\n');
   }
 

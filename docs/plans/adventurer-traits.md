@@ -28,7 +28,7 @@ traits everything else. There are 23 of each, and a rolled adventurer's first tw
 Rolling Traits). Some battle traits suit a build (tanks, physical damage, mages and healers, assassins and archers).
 No trait repeats what a passive skill does (starting Stealthed, a bonus or a heal after a kill, mana regeneration,
 less injury): those stay the skills' own. Battle traits are **minor** next to a passive: passives give about +20-25%
-(Pack Tactics, Mana Burn, Stony Hide) or 4 Movement (Scout); a battle trait about ±5-10% to a stat or to damage, or
+(Pack Tactics, Amplify, Stony Hide) or 4 Movement (Scout); a battle trait about ±5-10% to a stat or to damage, or
 1-2 Movement or Vision.
 
 ### Battle Traits

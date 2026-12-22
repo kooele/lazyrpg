@@ -518,10 +518,19 @@ export interface SkillDef {
   onKillStatus?: { status: string; turns: number; stacks?: number }[];
   /** Passives: share of max Health healed on each kill (Bloodlust). */
   onKillHealPct?: number;
-  /** Passives: extra share added to every mana cost the unit pays (Mana Burn: 0.5 = +50%). */
+  /** Passives: extra share added to every mana cost the unit pays (Amplify: 0.5 = +50%). */
   manaCostPct?: number;
-  /** Passives: lasting stat changes as fractions (Mana Burn: +25% M.Atk). */
+  /** Passives: lasting stat changes as fractions (Amplify: +25% M.Atk). */
   statPct?: Partial<Stats>;
+  /** Passives: opportunity attacks also apply this status, stop the target where it is and take its unspent movement AP (Lockdown). */
+  opportunityPin?: { status: string; turns: number };
+  /** Passives: a debuff put on an enemy that fails (resisted, or its chance to apply missed) is rolled once more (Afflictor). */
+  rerollStatus?: boolean;
+  /** Passives: what a supporting Mage spell also gives each ally it's used on, not the caster (Surge). */
+  allySpellStatus?: { status: string; turns: number; stacks?: number };
+  allySpellShield?: NonNullable<SkillDef['shield']>;
+  /** Stops the bleeding of a fallen ally next to the user (Stabilize): aimed at the body, and never on the skill bar. */
+  stabilize?: boolean;
   /** Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5). */
   injuryRatio?: number;
   /** Passives: +this share of Defense per share of missing HP (Iron Will: 1 = +1% per 1%). */

@@ -69,6 +69,14 @@ export interface BattleCondition {
   fell: boolean;
   /** Enemies they killed (Glory Hound). Missing = not counted. */
   kills?: number;
+  /** Health they lost bleeding out, on top of the fall's. */
+  bled?: number;
+  /**
+   * What became of someone who fell (see Battle.conditions). They die if they bled out in the battle, or the party left
+   * without them while they were still bleeding (leftBleeding) or stabilized but unlucky (leftBehind); gotAway: the party
+   * left without them, stabilized, and they made it home. Missing: they were seen to.
+   */
+  fate?: 'bledOut' | 'leftBleeding' | 'leftBehind' | 'gotAway';
 }
 
 /**

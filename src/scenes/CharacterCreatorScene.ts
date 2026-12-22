@@ -739,10 +739,10 @@ export class CharacterCreatorScene extends Phaser.Scene {
         L.add(text(this, x + 14, y + 24, open ? 'Open: Pick a Passive' : `Opens at Lv ${lv}`, { fontSize: '11px', color: open ? COLORS.gold : COLORS.faint }));
       }
     });
-    // The passives, four to a row.
-    const cols = 4, gap = 10;
+    // The passives, five to a row: icon and name along the top of each card, what it does under them.
+    const cols = 5, gap = 8;
     const cardW = (B.w - 28 - (cols - 1) * gap) / cols;
-    const cardH = 104;
+    const cardH = 110;
     const canAdd = slots > picked.length && freePoints(d) > 0;
     PASSIVE_SKILLS.forEach((sid, i) => {
       const s = SKILLS[sid];
@@ -754,12 +754,12 @@ export class CharacterCreatorScene extends Phaser.Scene {
       L.add(r);
       if (on) addGlow(r, 2);
       const g = this.add.graphics();
-      g.lineStyle(1.5, COLORS.border, 1).strokeRect(x + 8, y + 10, 32, 32);
+      g.lineStyle(1.5, COLORS.border, 1).strokeRect(x + 7, y + 6, 26, 26);
       L.add(g);
-      const icon = skillIconImage(this, x + 24, y + 26, 26, sid, undefined, usable ? COLORS.text : COLORS.faint);
+      const icon = skillIconImage(this, x + 20, y + 19, 21, sid, undefined, usable ? COLORS.text : COLORS.faint);
       if (icon) L.add(icon);
-      L.add(text(this, x + 48, y + 8, s.name, { fontSize: '13px', fontStyle: 'bold', color: usable ? COLORS.text : COLORS.faint }));
-      const desc = text(this, x + 48, y + 26, s.description, { fontSize: '10px', color: COLORS.dim, wordWrap: { width: cardW - 56 }, lineSpacing: 1 });
+      L.add(text(this, x + 40, y + 19, s.name, { fontSize: '13px', fontStyle: 'bold', color: usable ? COLORS.text : COLORS.faint }).setOrigin(0, 0.5));
+      const desc = text(this, x + 8, y + 35, s.description, { fontSize: '10px', color: COLORS.dim, wordWrap: { width: cardW - 14 }, lineSpacing: 0 });
       // A long description is cut at the card's edge with "…" (the tooltip has all of it).
       const lines = desc.getWrappedText(s.description);
       if (lines.length > 5) desc.setText([...lines.slice(0, 4), `${lines[4].replace(/\s*\S*$/, '')}…`].join('\n'));

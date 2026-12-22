@@ -471,9 +471,13 @@ export function gloryMorale(went: Character[], conditions: BattleCondition[]): s
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
+/** How a report line about someone who died ends. */
+export const DIED = 'They did not survive.';
+
 /**
  * What a battle cost the members who went: each loses Health for how low they fell (healthLoss, times `injuryShare`:
- * half in a showmatch) and Morale with it. Health 0 kills anyone but the main character, who pulls through at 1; the
+ * half in a showmatch) and for bleeding out, and Morale with it. Health 0 kills anyone but the main character, who pulls
+ * through at 1, and so does a fate that spares nobody else (BattleCondition.fate: bled out, or left behind); the
  * dead leave the party (their gear goes to the stash) and everyone left loses Morale over it. `occasion`
  * ends the death note ("on \"Quest Title\""). Returns the dead and the report lines.
  */
@@ -486,7 +490,9 @@ export function battleInjuries(
   for (const c of went) {
     const r = conditions.find((x) => x.id === c.id);
     if (!r) continue;
-    const loss = Math.round(healthLoss(r.lowestHp, r.fell, injuryRatio(c)) * injuryShare);
+    const fatal = r.fate && r.fate !== 'gotAway';
+    const loss = fatal ? healthOf(c) : Math.round(healthLoss(r.lowestHp, r.fell, injuryRatio(c)) * injuryShare) + (r.bled ?? 0);
+    if (r.fate === 'gotAway') lines.push(`${c.name} was left behind, stabilized, and made it away.`);
     if (loss <= 0) continue;
     revealAll(c, traitsWith(c, 'injury'));
     changeHealth(c, -loss);
@@ -510,7 +516,9 @@ export function battleInjuries(
     delete state.schedule[c.id];
     delete state.food[c.id];
     delete state.lodging[c.id];
-    lines.push(`${c.name}'s wounds were fatal (Health 0). They did not survive.`);
+    const fate = conditions.find((x) => x.id === c.id)?.fate;
+    lines.push(`${fate === 'bledOut' ? `${c.name} bled out on the field.` : fate === 'leftBleeding' ? `${c.name} was left bleeding on the field.`
+      : fate === 'leftBehind' ? `${c.name} was left behind, stabilized, but never made it away.` : `${c.name}'s wounds were fatal (Health 0).`} ${DIED}`);
     note(state, `${c.name} died ${occasion}.`);
   }
   if (dead.length) for (const c of state.party) changeMorale(c, -C.moraleMemberDied * dead.length);

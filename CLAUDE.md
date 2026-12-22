@@ -49,6 +49,7 @@ A major version update is one that changes the second number of the version (or 
     (Willow Ford).
   - Loot kinds (`LOOT_KINDS` in `src/data/types.ts`): `junk` → `valuable` (shown as Valuables), `crystal` → `essence`
     (shown as Essences).
+  - Passive skill (`src/data/skills.json`, and its icon in `src/art/skillIcons.ts`): `mana_burn` → `amplify` (Amplify).
 
 ## Performance
 

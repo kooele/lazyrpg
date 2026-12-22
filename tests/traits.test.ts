@@ -475,7 +475,7 @@ describe('build traits', () => {
   });
 
   it('battle traits stay small next to passives', () => {
-    // Passives give about +20-25% (Pack Tactics, Mana Burn, Stony Hide) or 4 Movement (Scout).
+    // Passives give about +20-25% (Pack Tactics, Amplify, Stony Hide) or 4 Movement (Scout).
     for (const t of PICKABLE_TRAITS.filter((x) => traitCategory(x) === 'battle')) {
       const d = TRAITS[t];
       const pcts = [

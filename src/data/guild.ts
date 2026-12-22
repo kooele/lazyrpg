@@ -286,6 +286,10 @@ export interface GuildConfig {
     moraleFailedQuest: number;
     moralePerHealthLost: number;
     moraleMemberDied: number;
+    /** Health someone bleeding out loses a turn: they have one turn for each of these left (rounded up). */
+    bleedPerTurn: number;
+    /** When the party leaves without its fallen: the chance a stabilized one gets away. */
+    leftBehindEscape: number;
   };
   /** Battle stats -1% per moraleStep points of missing Morale, and per obedienceStep of missing Obedience (slaves). */
   combat: { moraleStep: number; obedienceStep: number };
@@ -838,7 +842,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     residences: parseResidences(d.residences),
     churches: parseChurches(d.churches),
     condition: numbers<GuildConfig['condition']>(d.condition, 'condition', ['maxHealthLoss', 'healthPerDay', 'startingMorale', 'moralePerTurn',
-      'moraleFailedQuest', 'moralePerHealthLost', 'moraleMemberDied', 'lowMorale', 'lowMoraleRelationshipPerDay'], 100),
+      'moraleFailedQuest', 'moralePerHealthLost', 'moraleMemberDied', 'lowMorale', 'lowMoraleRelationshipPerDay', 'bleedPerTurn', 'leftBehindEscape'], 100),
     xp: {
       pool: numbers(obj(d.xp, 'xp').pool, 'xp.pool', ['a', 'b', 'c']),
     },

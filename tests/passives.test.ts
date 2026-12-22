@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { ARMORS, PASSIVE_LEVELS, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPONS, bounceScales, passiveSlotsForLevel } from '../src/data/content';
 import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
-import { Battle, makeUnit, type Team } from '../src/game/battle';
+import { shouldDisengage } from '../src/game/ai';
+import { Battle, makeUnit, pctFactor, type Team } from '../src/game/battle';
 import { allSkills, createCharacter, freePoints, makeRng, pointsUsed, sanitizeLoadout, skillPoints } from '../src/game/character';
 import { healthLoss, injuryRatio } from '../src/game/condition';
 import { newCampaign } from '../src/game/city';
@@ -42,7 +43,7 @@ describe('passive slots', () => {
       expect(SKILLS[id].level).toBe(1);
       expect(treeSkills).not.toContain(id);
     }
-    expect(PASSIVE_SKILLS).toEqual(expect.arrayContaining(['scout', 'mana_core', 'assassin', 'bloodlust', 'serial', 'soul_reaper', 'mana_burn', 'iron_will']));
+    expect(PASSIVE_SKILLS).toEqual(expect.arrayContaining(['scout', 'mana_core', 'assassin', 'bloodlust', 'serial', 'soul_reaper', 'mana_burn', 'iron_will', 'lockdown', 'afflictor', 'surge']));
   });
 
   it('one slot at each of levels 7, 14 and 21; only that many passives are in effect, and each costs a skill point', () => {
@@ -199,7 +200,7 @@ describe('passive effects', () => {
     expect(battle.stat(r, 'mAtk')).toBe(Math.round(r.stats.mAtk * 1.5));
   });
 
-  it('Mana Burn: mana costs +50% (rounded up), +25% M.Atk', () => {
+  it('Amplify: mana costs +50% (rounded up), +25% M.Atk', () => {
     const { battle, units: [m, e] } = setup([
       { c: hero('staff', ['mana_burn'], 7, ['arcane_bolt']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
@@ -231,6 +232,195 @@ describe('passive effects', () => {
     expect(injuryRatio(hero())).toBe(1);
     expect(healthLoss(0.5, false, 0.5)).toBe(Math.round(healthLoss(0.5) / 2));
     expect(healthLoss(0, true, 0.5)).toBe(Math.round(healthLoss(0, true) / 2));
+  });
+});
+
+/** A Lockdown holder (3,3) engaged with an enemy (4,3), on the enemy's turn. */
+function locked(passives: string[] = ['lockdown'], resist = 0) {
+  const { battle, units: [l, e] } = setup([
+    { c: hero('sword_shield', passives), team: 'player', at: { x: 3, y: 3 } },
+    { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+  ]);
+  e.stats.resist = resist;
+  battle.perform(l, 'basic_attack', e);
+  expect(e.engagedWith).toBe(l.uid);
+  battle.endPhase();
+  return { battle, l, e };
+}
+
+describe('Lockdown', () => {
+  it('an opportunity attack takes the movement AP, stops the unit there and Staggers it for its next turn', () => {
+    const { battle, l, e } = locked();
+    const events = battle.disengage(e);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'passive', target: l.uid, name: 'Lockdown' }));
+    expect(e.engagedWith).toBeNull();
+    expect(e).toMatchObject({ ap: 1, moved: true });
+    expect(battle.canMove(e)).toBe(false);
+    expect(battle.canUseSkill(e, 'basic_attack')).toBe(true); // it still has its action
+    battle.endPhase();
+    battle.endPhase();
+    expect(e).toMatchObject({ ap: 1, moved: true }); // Staggered: another AP gone
+    battle.endPhase();
+    battle.endPhase();
+    expect(e.ap).toBe(2);
+  });
+
+  it('without a movement AP left nothing more is taken, and Resist only stops the Stagger', () => {
+    const { battle, e } = locked(['lockdown'], 1e9);
+    e.moved = true;
+    e.ap = 1;
+    battle.disengage(e);
+    expect(e.ap).toBe(1);
+    expect(e.statuses.some((s) => s.id === 'staggered')).toBe(false);
+    const again = locked(['lockdown'], 1e9);
+    again.battle.disengage(again.e);
+    expect(again.e).toMatchObject({ ap: 1, moved: true });
+  });
+
+  it('without it, a unit that breaks away can still move', () => {
+    const { battle, e } = locked([]);
+    battle.disengage(e);
+    expect(battle.canMove(e)).toBe(true);
+    expect(e.statuses).toEqual([]);
+  });
+
+  it('stops a push at the first tile', () => {
+    for (const [passives, x] of [[['lockdown'], 5], [[], 6]] as const) {
+      const { battle, units: [l, e, m] } = setup([
+        { c: hero('sword_shield', [...passives]), team: 'player', at: { x: 3, y: 3 } },
+        { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
+        { c: hero('staff', [], 7, ['sonic_boom']), team: 'player', at: { x: 4, y: 1 } },
+      ]);
+      battle.perform(l, 'basic_attack', e);
+      expect(battle.pushPath(e, { x: 1, y: 0 }, 2)).toHaveLength(x - 4);
+      battle.perform(m, 'sonic_boom', e, { x: 5, y: 3 });
+      expect(e.x).toBe(x);
+      expect(e.engagedWith).toBeNull();
+      expect(e.statuses.some((s) => s.id === 'staggered')).toBe(passives.length > 0);
+    }
+  });
+
+  it('enemies held by it don\'t break away just to be stopped', () => {
+    for (const passives of [['lockdown'], []]) {
+      const { battle, e } = locked(passives);
+      const bow = hero('longbow');
+      e.character.weapon = bow.weapon;
+      expect(shouldDisengage(battle, e)).toBe(!passives.length);
+    }
+  });
+});
+
+describe('Afflictor', () => {
+  /** Kicks sand at an enemy with 50% Resist, with these rolls. */
+  const blind = (passives: string[], rolls: number[], team: Team = 'enemy') => {
+    const units = [makeUnit(hero('sword_shield', passives, 7, ['pocket_sand']), 'player', { x: 3, y: 3 }), makeUnit(hero(), team, { x: 4, y: 3 }), makeUnit(hero(), 'enemy', { x: 9, y: 6 })];
+    units[1].stats.resist = 100;
+    const battle = new Battle(openMap(), units, () => rolls.shift() ?? 0.99, NO_FOG);
+    return { battle, u: units[0], t: units[1], events: () => battle.perform(units[0], 'pocket_sand', units[1]) };
+  };
+  const blinded = (x: ReturnType<typeof blind>) => {
+    x.events();
+    return x.t.statuses.some((s) => s.id === 'blind');
+  };
+
+  it('a resisted debuff rolls once more', () => {
+    expect(blinded(blind([], [0.1, 0.9]))).toBe(false);
+    expect(blinded(blind(['afflictor'], [0.1, 0.9]))).toBe(true);
+    expect(blinded(blind(['afflictor'], [0.1, 0.1, 0.9]))).toBe(false); // only once
+  });
+
+  it('the shown chance to resist counts both rolls', () => {
+    const { battle, u, t } = blind(['afflictor'], []);
+    expect(battle.resistChance(t)).toBe(50);
+    expect(battle.resistChance(t, u)).toBe(25);
+  });
+
+  it('a weapon enchantment\'s missed chance rolls again too', () => {
+    const shot = (passives: string[]) => {
+      const units = [makeUnit(hero('longbow', passives, 7, ['fire_weapon']), 'player', { x: 1, y: 3 }), makeUnit(hero(), 'enemy', { x: 5, y: 3 })];
+      const rolls = [0.95, 0.5];
+      const battle = new Battle(openMap(), units, () => rolls.shift() ?? 0.99, NO_FOG);
+      battle.perform(units[0], 'fire_weapon', units[0]);
+      battle.perform(units[0], 'bow_attack', units[1]);
+      return units[1].statuses.some((s) => s.id === 'burn');
+    };
+    expect(shot([])).toBe(false);
+    expect(shot(['afflictor'])).toBe(true);
+  });
+});
+
+describe('Surge', () => {
+  const pair = (passives = ['surge'], skills = ['heal', 'barrier']) => setup([
+    { c: hero('staff', passives, 7, skills), team: 'player', at: { x: 3, y: 3 } },
+    { c: hero(), team: 'player', at: { x: 5, y: 3 } },
+    { c: hero(), team: 'enemy', at: { x: 9, y: 6 } },
+  ]);
+
+  it('a spell on an ally gives them +4 Movement this turn and a shield of 20% M.Atk for one', () => {
+    const { battle, units: [m, a] } = pair();
+    const move = battle.stat(a, 'movement');
+    battle.perform(m, 'heal', a);
+    expect(battle.stat(a, 'movement')).toBe(move + 4);
+    expect(battle.shieldOf(a)).toBe(Math.round(battle.stat(m, 'mAtk') * 0.2));
+    battle.endPhase();
+    expect(battle.stat(a, 'movement')).toBe(move);
+    expect(battle.shieldOf(a)).toBeGreaterThan(0); // it covers the enemy's turn
+    battle.endPhase();
+    expect(battle.shieldOf(a)).toBe(0);
+  });
+
+  it('adds to a Barrier, replaces its own shield, and does nothing for the caster', () => {
+    const { battle, units: [m, a] } = pair();
+    const extra = Math.round(battle.stat(m, 'mAtk') * 0.2);
+    const barrier = battle.shieldAmount(m, battle.def(m, 'barrier'), a);
+    battle.perform(m, 'barrier', a);
+    expect(battle.shieldOf(a)).toBe(barrier + extra);
+    m.acted = false;
+    m.ap = 2;
+    battle.perform(m, 'heal', a);
+    expect(battle.shieldOf(a)).toBe(barrier + extra);
+    const self = pair();
+    self.battle.perform(self.units[0], 'heal', self.units[0]);
+    expect(self.units[0].statuses).toEqual([]);
+    const without = pair([]);
+    without.battle.perform(without.units[0], 'heal', without.units[1]);
+    expect(without.units[1].statuses).toEqual([]);
+  });
+});
+
+describe('the order of percentages', () => {
+  it('bonuses add up, then penalties multiply', () => {
+    expect(pctFactor([])).toBe(1);
+    expect(pctFactor([0.25, 0.25])).toBeCloseTo(1.5);
+    expect(pctFactor([-0.25, -0.25])).toBeCloseTo(0.5625);
+    expect(pctFactor([0.5, -0.25, 0.5])).toBeCloseTo(1.5);
+    expect(pctFactor([-0.25, 0.5, 0.5])).toBeCloseTo(1.5); // the same in any order
+    expect(pctFactor([1, -1])).toBe(0);
+  });
+
+  it('Amplify and Soul Ignition: +50% M.Atk; Blinded takes 30% off what that makes', () => {
+    const { battle, units: [m] } = setup([
+      { c: hero('staff', ['mana_burn'], 7), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero(), team: 'enemy', at: { x: 9, y: 6 } },
+    ]);
+    m.stats.mAtk = 1000;
+    const on = (id: string) => m.statuses.push({ id, name: id, debuff: false, stacks: 1, amount: 0, turns: 1, tick: 'start' });
+    on('soul_ignition');
+    expect(battle.stat(m, 'mAtk')).toBe(1500);
+    on('blind');
+    expect(battle.stat(m, 'mAtk')).toBe(1050);
+  });
+
+  it('a blessing and traits add to each other, and to what the battle brings', () => {
+    const c = hero('staff', ['mana_burn'], 7);
+    c.traits = ['bookworm']; // +5% M.Atk, -5% P.Atk
+    const base = makeUnit(hero('staff', [], 7), 'player', { x: 0, y: 0 }).stats;
+    const m = makeUnit(c, 'player', { x: 3, y: 3 }, 0.1);
+    expect(m.stats.mAtk).toBe(Math.round(base.mAtk * 1.15));
+    expect(m.stats.pAtk).toBe(Math.round(base.pAtk * 1.1 * 0.95));
+    const battle = new Battle(openMap(), [m, makeUnit(hero(), 'enemy', { x: 9, y: 6 })], makeRng(1), NO_FOG);
+    m.stats.mAtk = 1150;
+    expect(battle.stat(m, 'mAtk')).toBe(1400); // 1000 x (1 + 0.1 + 0.05 + 0.25)
   });
 });
 

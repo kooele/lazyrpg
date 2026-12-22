@@ -6,7 +6,7 @@ import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data
 import { STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
-  AP_PER_TURN, Battle, UNDO_LIMIT, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
+  AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
 } from '../game/battle';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
@@ -14,7 +14,7 @@ import { SIDES, TERRAIN, generateArenaMap, generateMap, key, type Point } from '
 import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
 import { GUILD, type ResourceLook } from '../data/guild';
 import { cargoOver } from '../game/cargo';
-import { lineupMembers, resolveEncounter, resolveQuest } from '../game/city';
+import { DIED, lineupMembers, resolveEncounter, resolveQuest } from '../game/city';
 import { encounterWhere, travellers } from '../game/travel';
 import { applyFoeTraits, collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type Objective, type Pickups } from '../game/objective';
 import { demoMix, requireDemo, resolveDemoBattle } from '../game/demo';
@@ -85,7 +85,12 @@ interface UnitView {
   /** The figure, and the weapon pose it's drawn with (the Hand Bow ready changes it). */
   fig: Phaser.GameObjects.Container;
   art: string;
+  /** Lying where they fell (Battle.fall): bleeding out or stabilized. */
+  down?: boolean;
 }
+
+/** The buttons under the unit panel: two side by side, or three while someone is bleeding out (Stabilize). */
+const SIDE_BTN_GAP = 8;
 
 /** The unit on `tile` if the party can see it. */
 function shownTarget(b: Battle, tile: Point): Unit | undefined {
@@ -339,7 +344,7 @@ export class BattleScene extends Phaser.Scene {
       ...party.map((c, i) => makeUnit(c, 'player', pSpots[i])),
       ...foes.slice(0, eSpots.length).map((c, i) => makeUnit(c, 'enemy', eSpots[i], 0, enemyBoost(state))),
     ];
-    this.battle = new Battle(map, units, rng, undefined, { partyCanExit: false });
+    this.battle = new Battle(map, units, rng, undefined, { partyCanExit: false, friendly: true });
     const rival = rivalOf(state, id);
     this.buildBoard(map, units, `Showmatch against ${rival?.name ?? 'a rival party'}: ${foes.length} of them step onto the tournament ground. Beat them all to win.`);
   }
@@ -886,7 +891,7 @@ export class BattleScene extends Phaser.Scene {
   /** HP bar (green/yellow/red) with the shield as a light-blue extension, a mana bar under it (units with mana), plus status tags. */
   private drawHp(u: Unit): void {
     const view = this.views.get(u.uid);
-    if (!view) return;
+    if (!view || view.down) return;
     this.refreshFigure(u, view);
     const max = u.stats.health;
     const pct = u.hp / max;
@@ -923,6 +928,8 @@ export class BattleScene extends Phaser.Scene {
   /** Dim units that have already acted this turn. */
   private refreshUnits(): void {
     for (const u of this.battle.units) {
+      // (Whoever has just fallen stays on their feet until the blow is shown: see showEvent.)
+      if (u.down && this.views.get(u.uid)?.down) this.drawDown(u);
       if (!u.alive) continue;
       // Units brought in mid-battle (a summon) get their figure if they don't have one yet.
       if (!this.views.has(u.uid)) this.createUnitView(u);
@@ -931,6 +938,46 @@ export class BattleScene extends Phaser.Scene {
       this.views.get(u.uid)?.container.setAlpha(done ? 0.5 : 1);
       this.drawHp(u);
     }
+  }
+
+  /**
+   * A party member who fell lies where they fell, under whoever walks over them, with how long they have left; the dead
+   * fade away.
+   */
+  private drawDown(u: Unit): void {
+    const view = this.views.get(u.uid);
+    if (!view || !u.down) return;
+    if (!view.down) {
+      view.down = true;
+      view.hpBar.clear();
+      this.tweens.killTweensOf(view.container);
+      const c = this.tileCenter(u);
+      view.container.setPosition(c.x, c.y).setScale(1).setVisible(true);
+      // Laid on their side across the tile, off their base, with the tag under them.
+      view.fig.destroy();
+      view.fig = figure(this, -24 * K, -2 * K, 58 * K, u.character.appearance, this.unitKit(u), { base: false }).setAngle(90);
+      view.container.addAt(view.fig, 0);
+      view.statusText.setOrigin(0.5, 1).setPosition(0, 27 * K);
+      // Just above the ground layers (the rings are the last of them): the living stand over them.
+      this.children.moveAbove(view.container, this.rings);
+    }
+    const d = u.down;
+    if (d.state === 'dead') {
+      if (view.container.visible && view.container.alpha > 0 && !this.tweens.isTweening(view.container)) {
+        this.tweens.add({ targets: view.container, alpha: 0, duration: 600, onComplete: () => view.container.setVisible(false) });
+      }
+      return;
+    }
+    view.container.setAlpha(d.state === 'stable' ? 0.6 : 0.9);
+    view.statusText.setText(d.state === 'stable' ? 'Stable' : `Bleeding ${bleedTurns(d.health)}`).setColor(d.state === 'stable' ? '#6fdc8c' : '#ff6b6b');
+  }
+
+  /** How a fallen party member is doing, for the info box ("Bleeding Out: 3 Turns Left (Health 30)"). */
+  private downText(u: Unit): string {
+    const d = u.down!;
+    if (d.state === 'stable') return `${u.character.name} — Stabilized (Health ${d.health})`;
+    const n = bleedTurns(d.health);
+    return `${u.character.name} — Bleeding Out: ${n} Turn${n === 1 ? '' : 's'} Left (Health ${d.health})`;
   }
 
   /** The resource items still to pick up, each drawn by its look and ringed in gold. */
@@ -1068,6 +1115,8 @@ export class BattleScene extends Phaser.Scene {
         const py = MAP_Y + p.y * TILE;
         g.lineStyle(2, 0x9aa3bd, 0.6).lineBetween(px + 18 * K, py + 18 * K, px + TILE - 18 * K, py + TILE - 18 * K).lineBetween(px + TILE - 18 * K, py + 18 * K, px + 18 * K, py + TILE - 18 * K);
       }
+      // Stabilize: the allies it can be used on.
+      if (shown.stabilize) for (const t of b.stabilizeTargets(caster, from)) outline(t, 0x4aa3ff, 1, 4);
       const h = this.hoverTile;
       if (pend) {
         // The first pick, then the tiles to pick next: push directions (and where the push would end) or second targets.
@@ -1157,9 +1206,24 @@ export class BattleScene extends Phaser.Scene {
       hit.on('pointerup', () => this.selectUnit(u));
       this.topBar.add(hit);
     });
+    // The fallen after them, with the turns they have left; clicking one looks at where they lie.
+    const fallen = b.units.filter((u) => u.down && u.down.state !== 'dead');
+    fallen.forEach((u, i) => {
+      const x = MAP_X + 190 + (heroes.length + i) * 52;
+      const bleeding = u.down!.state === 'bleeding';
+      const n = bleedTurns(u.down!.health);
+      this.topBar.add(figure(this, x, 58, 46, u.character.appearance, this.unitKit(u)).setAlpha(0.3));
+      this.topBar.add(text(this, x, 38, bleeding ? `Bleeding\n${n} Turn${n === 1 ? '' : 's'}` : 'Stable', {
+        fontSize: '11px', fontStyle: 'bold', align: 'center', color: bleeding ? COLORS.bad : COLORS.good, lineSpacing: -3,
+      }).setOrigin(0.5));
+      const hit = this.add.zone(x, 36, 44, 56).setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => void this.lookAt(u));
+      hit.on('pointerover', () => this.showInfo(this.downText(u)));
+      this.topBar.add(hit);
+    });
     if (mine) {
       // No Tab key on a phone: tapping a portrait picks that unit.
-      this.topBar.add(text(this, MAP_X + 176 + heroes.length * 52, 30, usingTouch() ? 'Tap to pick' : 'Tab: next', { color: COLORS.dim, fontSize: '12px' }));
+      this.topBar.add(text(this, MAP_X + 176 + (heroes.length + fallen.length) * 52, 30, usingTouch() ? 'Tap to pick' : 'Tab: next', { color: COLORS.dim, fontSize: '12px' }));
     }
     if (!b.options.partyCanExit) {
       this.topBar.add(button(this, MAP_X + this.viewW - 96, 16, 96, 40, this.showmatch ? 'Forfeit' : 'Retreat', () => this.retreat(), {
@@ -1219,41 +1283,74 @@ export class BattleScene extends Phaser.Scene {
     }
     const interactive = this.mode === 'select' || this.mode === 'target';
     const y = 184;
+    // While someone is bleeding out, a third button: Stabilize.
+    const bleeding = u && u.team === 'player' ? b.bleeding() : [];
+    const cols = bleeding.length ? 3 : 2;
+    const w = (SIDE_W - SIDE_BTN_GAP * (cols - 1)) / cols;
+    const fontSize = cols === 3 ? 11 : 14;
     if (u && u.team === 'player') {
       const canAct = interactive && b.canAct(u);
       const opp = b.opponentOf(u);
       if (opp) {
-        S.add(button(this, SIDE_X, y, 116, 30, 'Disengage', () => void this.disengageUnit(), {
-          enabled: canAct, fontSize: 14, fill: COLORS.fillAmber,
+        S.add(button(this, SIDE_X, y, w, 30, 'Disengage', () => void this.disengageUnit(), {
+          enabled: canAct, fontSize, fill: COLORS.fillAmber,
           onHover: () => {
             const dmg = b.previewHits(opp, b.basicAttack(opp), u).reduce((a, c) => a + c, 0);
-            this.showInfo(`Break away from ${opp.character.name}. They get a free ${b.basicAttack(opp).name} (~${dmg} dmg). You can then move and act normally.`);
+            const pin = b.passives(opp).find((p) => p.opportunityPin);
+            const after = pin ? `${pin.name}: it also Staggers you and takes your movement AP if you haven't moved yet.` : 'You can then move and act normally.';
+            this.showInfo(`Break away from ${opp.character.name}. They get a free ${b.basicAttack(opp).name} (~${dmg} dmg). ${after}`);
           },
         }));
       } else if (this.plan) {
-        S.add(button(this, SIDE_X, y, 116, 30, 'Confirm Move', () => void this.confirmMove(), {
-          enabled: interactive, fontSize: 14, fill: COLORS.fillGo, selected: true,
+        S.add(button(this, SIDE_X, y, w, 30, 'Confirm Move', () => void this.confirmMove(), {
+          enabled: interactive, fontSize, fill: COLORS.fillGo, selected: true,
           onHover: () => this.showInfo(usingTouch()
             ? 'Make the planned move (or tap the tile again). Until then nothing happens and nothing new is revealed. Tapping the unit cancels it.'
             : 'Make the planned move (or click the tile again, or press Enter). Until then nothing happens and nothing new is revealed. Right-click / Esc cancels it.'),
         }));
       } else {
-        S.add(button(this, SIDE_X, y, 116, 30, `Undo Move (${b.undosLeft.player})`, () => this.undoMove(), {
-          enabled: interactive && b.canUndoMove(u), fontSize: 14,
+        S.add(button(this, SIDE_X, y, w, 30, `${cols === 3 ? 'Undo' : 'Undo Move'} (${b.undosLeft.player})`, () => this.undoMove(), {
+          enabled: interactive && b.canUndoMove(u), fontSize,
           onHover: () => {
             const why = b.undoBlockReason(u);
             this.showInfo(`Take back this unit's move (${b.undosLeft.player} of ${UNDO_LIMIT} undos left this battle).${why ? `\nCan't undo: ${why}` : ''}\nA move that spots an enemy or reveals more than ${UNDO_REVEAL_TILES} new tiles can't be undone.`);
           },
         }));
       }
+      if (bleeding.length) {
+        const id = this.stabilizeId(u);
+        const near = id ? b.stabilizeTargets(u, this.aimFrom(u)) : [];
+        S.add(button(this, SIDE_X + w + SIDE_BTN_GAP, y, w, 30, 'Stabilize', () => this.stabilize(), {
+          enabled: interactive && !!id && near.length > 0 && this.canPick(u, id), fontSize, fill: COLORS.fillGo,
+          onHover: () => this.showInfo(`${near.length ? `Stop ${near.length > 1 ? "an ally's" : `${near[0].character.name}'s`} bleeding.${this.plan ? ' The unit makes the planned move first.' : ''} It ends this unit's turn.`
+            : opp ? `Engaged with ${opp.character.name}: break away first.` : 'Stand next to an ally who is bleeding out to stabilize them. It ends the unit\'s turn.'}\n${bleeding.map((t) => this.downText(t)).join('\n')}`),
+        }));
+      }
     }
     // Ends the whole team's turn (there is no per-unit turn order to wait in).
-    const endX = u && u.team === 'player' ? SIDE_X + 124 : SIDE_X;
-    const endW = u && u.team === 'player' ? 116 : SIDE_W;
+    const endW = u && u.team === 'player' ? w : SIDE_W;
+    const endX = SIDE_X + SIDE_W - endW;
     S.add(button(this, endX, y, endW, 30, 'End Turn', () => this.endPlayerPhase(), {
-      enabled: interactive, fill: COLORS.fillDanger, fontSize: 14, selected: interactive && b.readyUnits().length === 0,
+      enabled: interactive, fill: COLORS.fillDanger, fontSize, selected: interactive && b.readyUnits().length === 0,
       onHover: () => this.showInfo('End your turn. Units that have not acted give up their action, and the enemy moves next.'),
     }));
+  }
+
+  /** The unit's Stabilize skill. */
+  private stabilizeId(u: Unit): string | undefined {
+    return this.battle.skillIds(u).find((id) => SKILLS[id].stabilize);
+  }
+
+  /** The Stabilize button: on the one ally in reach at once, or pick between several. */
+  private stabilize(): void {
+    const u = this.selected;
+    const id = u && this.stabilizeId(u);
+    if (!u || !id || this.dialogOpen) return;
+    const near = this.battle.stabilizeTargets(u, this.aimFrom(u));
+    if (!near.length) return;
+    this.selectAction(id);
+    const spots = new Set(near.map((t) => key(t.x, t.y)));
+    if (spots.size === 1 && this.mode === 'target' && this.action) void this.useSkill(u, this.action, { x: near[0].x, y: near[0].y });
   }
 
   // ---- skill bar ----------------------------------------------------------------------
@@ -1370,7 +1467,7 @@ export class BattleScene extends Phaser.Scene {
     const left = b.usesLeft(u, id);
     const uses = left === undefined ? '' : left === 0 ? '\nNo uses left this battle.' : `\n${left} of ${raw.uses} uses left this battle.`;
     const cancel = b.isCancellable(u, raw) ? `\nOn this turn. Use again to cancel: refunds ${b.skillMana(u, raw)} mana and the cooldown.` : '';
-    const burn = s.mana && b.skillMana(u, s) !== s.mana ? `\nMana Burn: Costs ${b.skillMana(u, s)} Mana` : '';
+    const burn = s.mana && b.skillMana(u, s) !== s.mana ? `\nAmplify: Costs ${b.skillMana(u, s)} Mana` : '';
     this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${uses}${why}`);
   }
 
@@ -1613,6 +1710,15 @@ export class BattleScene extends Phaser.Scene {
   private checkEnd(): boolean {
     const outcome = this.battle.outcome();
     if (!outcome) return false;
+    // The area is clear: the party sees to its fallen.
+    if (outcome === 'victory') {
+      const summary: string[] = [];
+      this.battle.tendFallen().forEach((e, i) => this.showEvent(e, summary, i));
+      if (summary.length) {
+        this.addLog(`With no enemy left, the party sees to its fallen: ${summary.join(', ')}.`);
+        this.refresh();
+      }
+    }
     if (outcome === 'victory' && this.objective && !this.objective.done(this.battle)) {
       if (!this.allClear) {
         this.allClear = true;
@@ -2010,6 +2116,8 @@ export class BattleScene extends Phaser.Scene {
     if (b.village.has(key(tile.x, tile.y))) info += '\nThe village: while none of the party stands in it, raiders here plunder it.';
     if (b.options.partyCanExit && b.canExitAt(tile) && terrain.moveCost !== null) info += b.options.exits ? '\nThe way out: party members can leave the area from here.' : '\nMap edge: party members can leave the area from here.';
     if (shown) info = `${shown.character.name} — Lv ${shown.character.level}`;
+    const fallen = b.fallenAt(tile);
+    if (fallen.length) info = `${fallen.map((t) => this.downText(t)).join('\n')}\n${info}`;
     const u = this.selected;
     if (this.mode === 'target' && this.action && u && this.pending) {
       const pick = this.pending.options.some((p) => p.x === tile.x && p.y === tile.y);
@@ -2103,6 +2211,7 @@ export class BattleScene extends Phaser.Scene {
       if (land && (land.x !== from.x || land.y !== from.y)) lines.push(s.teleport ? '→ Teleport In, Then Strike' : hasTag(s, 'leap') ? '→ Leap In, Then Strike' : '→ Dash In, Then Strike');
     }
     const targets = b.targetsOf(u, s, tile, from);
+    if (s.stabilize) return targets.map((t) => `→ Stabilize ${t.character.name} at Health ${t.down!.health}`).join('\n');
     if (targets.length === 0 && lines.length === 0) return '→ Nobody Affected (action will be spent)';
     for (const t of targets) {
       const who = `${t.character.name}${t.team === u.team && s.hits ? ' (ALLY!)' : ''}`;
@@ -2120,6 +2229,8 @@ export class BattleScene extends Phaser.Scene {
         const sc = STATUSES[a.status]?.casterScaled;
         if (sc) lines.push(`→ ${who}: +${b.scaledStatusAmount(u, a.status)} ${STAT_INFO[sc.stat].name} (${a.turns} turns)`);
       }
+      const surge = b.surgeOn(u, s, t);
+      if (surge) lines.push(`→ ${who}: ${[surge.status ? `+${STATUSES[surge.status.status].statMods?.movement ?? 0} Movement` : '', surge.shield ? `+${surge.shield} Shield` : ''].filter(Boolean).join(', ')} (${surge.name})`);
       if (s.cleanse) lines.push(`→ ${who}: Cleanse ${t.statuses.filter((x) => x.debuff).length} Debuff(s)`);
       const debuffs = (s.applyStatus ?? []).filter((a) => STATUSES[a.status]?.debuff).map((a) => STATUSES[a.status].name);
       if (debuffs.length) lines.push(`   ${debuffs.join(', ')}: ${b.resistChance(t, u, true)}% Chance ${t.character.name} Resists`);
@@ -2162,7 +2273,7 @@ export class BattleScene extends Phaser.Scene {
     const b = this.battle;
     // Nobody left to take a turn (the area is clear): straight back to the party.
     if (!b.living('enemy').length) {
-      void this.startPlayerPhase(b.endPhase());
+      void this.startPlayerPhase([...startEvents, ...b.endPhase()]);
       return;
     }
     this.refresh();
@@ -2276,7 +2387,7 @@ export class BattleScene extends Phaser.Scene {
     for (let i = -1; i < result.path.length; i++) {
       if (i >= 0) {
         const c = this.tileCenter(result.path[i]);
-        view.container.setVisible(u.alive && visibleAt(result.path[i]));
+        view.container.setVisible((u.alive || !!u.down) && visibleAt(result.path[i]));
         await this.tween({ targets: view.container, x: c.x, y: c.y, duration: 110 });
       }
       if (i >= 0 && result.pickups?.includes(i)) {
@@ -2443,6 +2554,28 @@ export class BattleScene extends Phaser.Scene {
 
   private showEvent(e: BattleEvent, summary: string[], index: number): void {
     if (e.type === 'move' || e.type === 'overwatch' || e.type === 'escape' || e.type === 'surrender') return;
+    if (e.type === 'bleeding') {
+      const t = this.battle.unit(e.target);
+      const left = `${e.turns} turn${e.turns === 1 ? '' : 's'} left`;
+      this.drawDown(t);
+      this.floatText(t, e.fell ? 'Bleeding Out!' : `${e.turns} Turn${e.turns === 1 ? '' : 's'} Left`, '#ff6b6b', index * 180 + 200);
+      summary.push(e.fell ? `${t.character.name} is bleeding out (${left})` : `${t.character.name} bleeds (Health ${e.health}, ${left})`);
+      return;
+    }
+    if (e.type === 'stabilized') {
+      const t = this.battle.unit(e.target);
+      this.drawDown(t);
+      this.floatText(t, 'Stabilized', '#6fdc8c', index * 180);
+      summary.push(e.why === 'survived' ? `${t.character.name} clings to life (Health ${e.health})` : `${t.character.name} stabilized at Health ${e.health}`);
+      return;
+    }
+    if (e.type === 'died') {
+      const t = this.battle.unit(e.target);
+      this.drawDown(t);
+      this.floatText(t, 'Dead', '#c9ced8', index * 180);
+      summary.push(`${t.character.name} dies ☠`);
+      return;
+    }
     if (e.type === 'trait') {
       // A hidden trait shows itself: its own line in the log, with what it does.
       const t = this.battle.unit(e.target);
@@ -2553,8 +2686,9 @@ export class BattleScene extends Phaser.Scene {
         if (e.absorbed > 0) this.floatText(t, `(${e.absorbed} blocked)`, '#8ecbff', delay + 90);
         this.drawHp(t);
         if (e.cause !== 'status') this.cameras.main.shake(70, 0.002);
-        summary.push(`${name} -${e.amount}${e.absorbed ? ` (${e.absorbed} shielded)` : ''}${e.killed ? ' ☠' : ''}`);
-        if (e.killed) {
+        summary.push(`${name} -${e.amount}${e.absorbed ? ` (${e.absorbed} shielded)` : ''}${e.killed && !t.down ? ' ☠' : ''}`);
+        // A party member who fell stays on the field, bleeding out (their next event).
+        if (e.killed && !t.down) {
           const v = this.views.get(t.uid)!;
           this.tweens.add({ targets: v.container, alpha: 0, scale: 0.5, delay: delay + 200, duration: 500, onComplete: () => v.container.setVisible(false) });
         }
@@ -2609,7 +2743,7 @@ export class BattleScene extends Phaser.Scene {
         this.afterUnitDone();
       } });
     };
-    if (left) this.ask(`${u.character.name} is the last one here.\nLeave and end the battle?`, go, 'Leave');
+    if (left) this.ask(`${u.character.name} is the last one here.\nLeave and end the battle?${this.fallenWarning()}`, go, 'Leave');
     else go();
   }
 
@@ -2619,12 +2753,28 @@ export class BattleScene extends Phaser.Scene {
     this.ask(`Leave the area now?\nCompletion: ${Math.round(o.completion(this.battle) * 100)}%.`, () => this.endBattle('victory'), 'Leave Now');
   }
 
+  /** Who the party would leave behind if it left now, for the dialogs that ask ('' with nobody down). */
+  private fallenWarning(): string {
+    if (this.demo) return ''; // a Quick Battle's party is back on its feet at camp
+    const down = this.battle.units.filter((u) => u.down && u.down.state !== 'dead');
+    // (The main character always pulls through.)
+    const names = (state: string) => down.filter((u) => u.down!.state === state && u.character.id !== requireState().mainId).map((u) => u.character.name);
+    const list = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
+    const bleeding = names('bleeding');
+    const stable = names('stable');
+    const chance = `${Math.round(GUILD.condition.leftBehindEscape * 100)}%`;
+    return [
+      bleeding.length ? `\n${list(bleeding)} ${bleeding.length > 1 ? 'are' : 'is'} still bleeding out and will die.` : '',
+      stable.length ? `\n${list(stable)} ${stable.length > 1 ? 'each have' : 'has'} a ${chance} chance to get away.` : '',
+    ].join('');
+  }
+
   private retreat(): void {
     if (this.mode !== 'select' && this.mode !== 'target') return;
     if (this.dialogOpen) return;
     if (this.showmatch) this.ask('Forfeit the showmatch?\nIt counts as a loss.', () => this.endBattle('defeat'), 'Forfeit');
-    else if (this.encounter) this.ask('Break off the fight?\nThe party falls back to the road, with no loot.', () => this.endBattle('left'), 'Break Off');
-    else this.ask(this.demo ? 'Retreat to camp?\nThis counts as a defeat.' : 'Retreat to the city?\nThe quest fails (no reward, no XP).', () => this.endBattle('defeat'), 'Retreat');
+    else if (this.encounter) this.ask('Break off the fight?\nThe party falls back to the road, with no loot.' + this.fallenWarning(), () => this.endBattle('left'), 'Break Off');
+    else this.ask(this.demo ? 'Retreat to camp?\nThis counts as a defeat.' : 'Retreat to the city?\nThe quest fails (no reward, no XP).' + this.fallenWarning(), () => this.endBattle('defeat'), 'Retreat');
   }
 
   /**
@@ -2659,8 +2809,7 @@ export class BattleScene extends Phaser.Scene {
     } else if (this.encounter) {
       win = outcome === 'victory';
       const state = requireState();
-      const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
+      const conditions = this.battle.conditions(outcome, makeRng(Date.now() & 0xffffffff));
       const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
       const hunt = this.manhunt(outcome);
       const captives = [...enemies.filter((u) => u.surrendered).map((u) => u.character), ...hunt.caught];
@@ -2670,8 +2819,7 @@ export class BattleScene extends Phaser.Scene {
       title = win ? 'Victory!' : outcome === 'left' ? 'Broke Away' : 'Defeat';
     } else if (this.showmatch) {
       win = outcome === 'victory';
-      const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
+      const conditions = this.battle.conditions(outcome, makeRng(Date.now() & 0xffffffff));
       // The rival fought with copies of its members: what the party found out about them stays known.
       const rival = rivalOf(requireState(), this.showmatch);
       for (const u of this.battle.units.filter((x) => x.team === 'enemy')) {
@@ -2684,8 +2832,7 @@ export class BattleScene extends Phaser.Scene {
       markDirty();
       title = win ? 'Showmatch Won!' : 'Showmatch Lost';
     } else {
-      const conditions = this.battle.units.filter((u) => u.team === 'player')
-        .map((u) => ({ id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.exited, kills: u.kills ?? 0 }));
+      const conditions = this.battle.conditions(outcome, makeRng(Date.now() & 0xffffffff));
       // Units brought in mid-battle (summons, a slime's split) leave no loot and don't count toward the quest's numbers.
       const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
       const hunt = this.manhunt(outcome);
@@ -2701,13 +2848,14 @@ export class BattleScene extends Phaser.Scene {
       r.lines.unshift(...hunt.lines);
       win = r.success;
       title = r.success ? 'Quest Complete!' : 'Quest Failed';
-      const how = outcome === 'victory' ? 'The enemy is driven off.' : outcome === 'left' ? 'The party has left the area.' : 'The party has fallen.';
+      const how = outcome === 'victory' ? 'The enemy is driven off.' : outcome === 'left' ? 'The party has left the area.' : this.battle.living('player').length ? 'The party has fled.' : 'The party has fallen.';
       lines = [
         how,
         ...hunt.lines,
         `Completion: ${Math.round(r.completion * 100)}% (${Math.round(this.objective!.fullAt * 100)}% pays in full)`,
         `Reward: ${r.gold} of ${r.fullGold} Gold`,
         `Renown: ${r.renown >= 0 ? '+' : ''}${Math.round(r.renown)}`,
+        ...r.lines.filter((l) => l.endsWith(DIED)),
         ...(cargoOver(state) ? ['The party can\'t carry everything it has now: pick what to leave behind on the map.'] : []),
         'The full report is waiting at the city gate.',
       ];

@@ -20,6 +20,7 @@ function onRoad(): GameState {
   const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
   s.gold = 1000;
   acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
+  s.quest!.type = 'subjugation'; // (a Collect quest's items would weigh too)
   s.quest!.place = 'millbrook';
   setOut(s);
   s.travel = { at: 'millbrook', members: s.travel!.members };
