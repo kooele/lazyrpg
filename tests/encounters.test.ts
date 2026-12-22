@@ -3,7 +3,7 @@
 // fails), and saving a group met.
 import { afterEach, describe, expect, it } from 'vitest';
 import { GUILD } from '../src/data/guild';
-import { ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS, ROAD_GROUPS } from '../src/data/enemies';
+import { ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS, ROAD_GROUPS } from '../src/data/enemies';
 import { CITY_NODE, REGION_EDGES, edgeBetween, edgeHours, pointAlong, regionNode } from '../src/data/region';
 import type { GameState } from '../src/data/types';
 import { Battle, ambushSpots, ambushTiles, deploymentTiles, makeEnemy, makeUnit } from '../src/game/battle';
@@ -123,11 +123,12 @@ describe('encounters on the regional map', () => {
     expect(foes / rolls).toBeLessThan(5.5);
   });
 
-  it('the great beasts stay in their lairs: never met on the road, even by the Dragon\'s Tooth', () => {
-    expect(Object.keys(LOCATION_GROUPS.dragonsTooth).filter((g) => LAIR_GROUPS.has(g)).length).toBeGreaterThan(3);
+  it('the great beasts are met on the paths to where they live, never on the roads', () => {
+    const great = (gid: string) => ENEMY_GROUPS[gid].members.some((m) => ENEMIES[m.type].lair);
     const rng = makeRng(4);
-    const met = new Set(Object.keys(LOCATION_GROUPS).flatMap((site) => Array.from({ length: 60 }, () => rollGroup(site, rng).group)));
-    expect([...met, ...Object.keys(ROAD_GROUPS)].filter((g) => LAIR_GROUPS.has(g))).toEqual([]);
+    const met = new Set(Array.from({ length: 200 }, () => rollGroup('dragonsTooth', rng).group));
+    expect([...met].filter(great).length).toBeGreaterThan(3);
+    expect(Object.keys(ROAD_GROUPS).filter(great)).toEqual([]);
   });
 
   it('a group the party would likely beat doesn\'t want a fight, and slips away half the time; a strong one always comes on', () => {

@@ -13,7 +13,7 @@ import { ENEMIES, LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
 import { RANKS, TRAIT_IDS, type Rank } from '../data/types';
 import { skullsAtLevel } from './power';
-import { pluralName, roundSkulls, skullText } from './board';
+import { roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
 import { loanTerms } from './city';
 import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
@@ -211,10 +211,6 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
   for (const o of Object.values(OBJECTIVES)) add('Quests', o.name, o.goal());
-  const lairs = Object.values(ENEMIES).filter((e) => e.lair).map((e) => pluralName(e.id));
-  add('Quests', 'Lairs',
-    `The great beasts keep to their lairs: ${lairs.slice(0, -1).join(', ')} and ${lairs[lairs.length - 1]}. A quest to face one is always an Assault, with a single way in and out, so they have to get past you to escape.\n\n`
-    + `You won't meet them on the road, or on a promotion quest, a Bounty Hunt or a Treasure Hunt.`);
   const HG = G.huntersGuild;
   add('Quests', 'Special Quests',
     `Bounty Hunts and Treasure Hunts never reach the Quest Board: the Hunter's Guild offers them (a location in ${G.city}), and rivals never get them. Up to ${HG.offers} are on offer at a time, at your party's rank: a new one ${HG.newEveryDays === 1 ? 'every day' : `every ${HG.newEveryDays} days`}, each staying ${HG.staysDays} days.\n\n`
@@ -223,7 +219,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Completion',
     `When a quest's battle ends, however it ends, the quest is scored by how much of its objective was done, and earns that share of the full reward (gold, renown and XP). Each type has a mark that earns the full reward:\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${pct(o.fullAt)}`).join('\n') + '\n\n'
-    + `If the whole party falls, enemies still on the map count as escaped.`);
+    + `If the whole party falls, enemies still on the map count as not defeated.`);
   add('Quests', 'Reporting Back',
     `A quest is completed once the party is back in the city. The members gain their XP right after the battle, but the gold, the renown (won or lost), any promotion and your sponsor's pay come with the report at the city gate.\n\n`
     + `Until then it's still your quest, so you can't accept another. If nobody makes it back, the quest fails and pays nothing.`);
@@ -434,6 +430,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Movement',
     `Movement points are spent on each tile entered: grass ${STAT_CONFIG.movementCosts.grass}, forest ${STAT_CONFIG.movementCosts.forest}, river ${STAT_CONFIG.movementCosts.river}; rock and deep water can't be entered.\n\n`
     + `• Units can't walk through other units, friend or foe; only leaps and teleports get past them.\n• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}× the tile's cost, but not past the corner of rock, deep water or another unit.\n• Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\n${Hover} a tile in a unit's move range to see what getting there costs.`);
+  const slower = (missing: number) => pct(STAT_CONFIG.injury.movementLoss * missing ** STAT_CONFIG.injury.exponent);
+  add('Battle', 'Injury',
+    `The more Health a unit is missing in battle, the slower it moves, friend or foe: ${slower(0.5)} less Movement at half Health, ${slower(0.75)} at a quarter, up to ${slower(1)} when it's about to fall. Healing gives it back.\n\n`
+    + `Charge and other skills that go by Movement reach less far too.`);
   add('Battle', 'Forest',
     `Forest costs ${STAT_CONFIG.movementCosts.forest} Movement to enter. A unit standing in forest takes ${Math.round(STAT_CONFIG.forestProjectileReduction * 100)}% less damage from projectiles: arrows and shots (Direct and Indirect) and thrown spells like Magic Bolt and Fireball. Melee attacks, area spells and zones hit it as usual.`);
   add('Battle', 'Map',

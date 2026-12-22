@@ -29,7 +29,7 @@ describe('strength model', () => {
   });
 
   it("the model's skill factors are the duel ones times the group battles' correction", () => {
-    expect(skillFactor('guardian', 3)).toBeCloseTo(duelSkillFactor('guardian', 3), 5);
+    for (const [level, c] of GUILD.strength.skillGroupCorrection) expect(skillFactor('guardian', level) / duelSkillFactor('guardian', level), `level ${level}`).toBeCloseTo(c, 5);
     expect(skillFactor('caster', 25) / duelSkillFactor('caster', 25)).toBeCloseTo(GUILD.strength.skillGroupCorrection.at(-1)![1], 5);
   });
 
@@ -76,10 +76,37 @@ describe('strength model', () => {
       expect(winChance(powerRatio(rulerParty(L), g))).toBeCloseTo(typicalScore(L), 2);
       expect(questSkulls({ mix })).toBeCloseTo(skullsAtLevel(L), 6);
     }
-    // The typical quest at level 1 is about 0.7 skulls, at level 10 about 5, at level 20 about 10.
-    expect(skullsAtLevel(1)).toBeCloseTo(0.71, 2);
+    // Half a skull a level: the typical quest at level 1 is half a skull, at level 10 about 5, at level 20 about 10.
+    expect(skullsAtLevel(1)).toBeCloseTo(0.5, 2);
     expect(skullsAtLevel(10)).toBeCloseTo(5.05, 2);
     expect(skullsAtLevel(20)).toBeCloseTo(10.02, 2);
+  });
+
+  it("a quest type scales its enemies' power: all of them, a lone one more, and some enemy types by a threat of their own", () => {
+    const { threatScale, aloneScale } = GUILD.questTypes;
+    const scale = (mix: Record<string, number>, type: 'assault' | 'defense', i = 0) => (questFighters({ mix, type })[i].factor! / questFighters({ mix })[i].factor!) ** 2;
+    const own = (id: string, type: 'assault' | 'defense') => ENEMIES[id].threat?.[type] ?? 1;
+    for (const type of ['assault', 'defense'] as const) {
+      expect(scale({ young_dragon: 1, kobold: 6 }, type)).toBeCloseTo(threatScale[type] * own('young_dragon', type), 9);
+      expect(scale({ young_dragon: 1, kobold: 6 }, type, 1)).toBeCloseTo(threatScale[type] * own('kobold', type), 9);
+      expect(scale({ young_dragon: 1 }, type)).toBeCloseTo(threatScale[type] * aloneScale[type] * own('young_dragon', type), 9);
+    }
+    // A dragon holds its lair better than soldiers hold a post.
+    expect(own('adult_dragon', 'assault')).toBeGreaterThan(1.3);
+    expect(own('mercenary', 'assault')).toBeLessThan(1);
+  });
+
+  it('a Collect makes more of dangerous groups than of weak ones: a lost fight leaves the items lying', () => {
+    const { threatScale, dangerScale } = GUILD.questTypes;
+    const points = dangerScale.collect!;
+    const scale = (mix: Record<string, number>, type: 'collect' | 'explore') => (questFighters({ mix, type })[0].factor! / questFighters({ mix })[0].factor!) ** 2 / threatScale[type];
+    // Weak groups (up to the first point) at the type's own scale, the strongest at the last point's, and others between.
+    expect(scale({ goblin: 6 }, 'collect')).toBeCloseTo(1, 9);
+    expect(questSkulls({ mix: { hill_giant: 8 } })).toBeGreaterThan(points.at(-1)![0]);
+    expect(scale({ hill_giant: 8 }, 'collect')).toBeCloseTo(points.at(-1)![1], 9);
+    for (let i = 1; i < points.length; i++) expect(points[i][1]).toBeGreaterThan(points[i - 1][1]);
+    // Only the types that have one.
+    expect(scale({ hill_giant: 8 }, 'explore')).toBeCloseTo(1, 9);
   });
 
   it('a giant rat is weaker than any level-1 Adventurer: enemies come in numbers, not as giants', () => {
@@ -94,9 +121,9 @@ describe('strength model', () => {
     const one = (type: string) => [enemyFighter(type)];
     // Designed one-on-one levels (duel levels): a wolf is a match for a level-2 adventurer, a mercenary (a trained
     // soldier) for a level-8 one, a knight for a level-16 one. (Power also counts how a type fights in groups, so the
-    // model's duel level of a pack hunter runs higher.)
+    // model's duel level of a pack hunter, or of soldiers in a company, runs higher.)
     expect([ENEMIES.grey_wolf.level, ENEMIES.mercenary.level, ENEMIES.knight.level]).toEqual([2, 8, 16]);
-    expect(Math.abs(duelLevel(one('mercenary')) - 8)).toBeLessThan(1.5);
+    expect(Math.abs(duelLevel(one('mercenary')) - 8)).toBeLessThan(2.5);
     expect(duelLevel(one('knight'))).toBeGreaterThan(duelLevel(one('bandit_chief')) + 4);
     expect(duelLevel(one('bandit_chief'))).toBeGreaterThan(duelLevel(one('bandit')));
     // Worth in mercenaries: a wolf over 0.3, and two wolves are more than one untrained fighter (a thug).

@@ -45,6 +45,12 @@
   "defenseScale": 100,
   "_defenseScale": "Damage taken is multiplied by defenseScale / (defenseScale + Defense). With 100: 100 Defense = 2x effective health, 200 = 3x. Negative Defense increases damage taken. Resist uses the same scale: the chance to shrug off a debuff is Resist / (defenseScale + Resist), so 50 Resist = 33%, 100 = 50%.",
 
+  "injury": {
+    "_comment": "Injury: in battle a unit loses up to movementLoss of its Movement as its HP runs out: movementLoss x (the share of its HP it's missing)^exponent. With 0.5 and 2 it's 3% slower at 75% HP, 12.5% at half, 28% at a quarter and 50% with next to none left; an exponent of 1 would be a straight line. Healing gives it back. Movement-scaled skills (Charge) shorten with it. Not to be confused with a member's Health after a battle (guild.json condition).",
+    "movementLoss": 0.5,
+    "exponent": 2
+  },
+
   "forestProjectileReduction": 0.2,
   "_forestProjectileReduction": "A unit standing in forest takes this much less damage from projectiles (skills tagged projectile or indirect: arrows, bolts, spells you shoot). 0.2 = 20% less.",
 

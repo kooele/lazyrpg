@@ -4,7 +4,7 @@
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { QUALITIES, SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
-import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS, LOOT, POSTING, ROAD_GROUPS, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
+import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LOCATION_GROUPS, LOOT, POSTING, ROAD_GROUPS, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
 import { regionNode } from '../../src/data/region';
 import type { LootItem, SkillDef, StatusDef } from '../../src/data/types';
 import { enemyStats } from '../../src/game/character';
@@ -92,12 +92,12 @@ it('exports the sheet rows', () => {
   const where = new Map<string, string[]>();
   for (const [site, weights] of Object.entries(LOCATION_GROUPS)) for (const [gid, w] of Object.entries(weights)) where.set(gid, [...(where.get(gid) ?? []), `${cap(regionNode(site).name)} ${w}`]);
   for (const [gid, w] of Object.entries(ROAD_GROUPS)) where.set(gid, [...(where.get(gid) ?? []), `Roads ${w}`]);
-  const eg: unknown[][] = [['Group', 'Group ID', 'Members', 'Skulls (Smallest)', 'Skulls (Largest)', 'Elite', 'Assault Only', 'Found At (Site Weight)']];
+  const eg: unknown[][] = [['Group', 'Group ID', 'Members', 'Skulls (Smallest)', 'Skulls (Largest)', 'Elite', 'Found At (Site Weight)']];
   for (const g of Object.values(ENEMY_GROUPS)) {
     const counts = groupMixes(g.id);
-    const skulls = counts.map((c) => questSkulls({ mix: mixOf(g.id, c), type: LAIR_GROUPS.has(g.id) ? 'assault' : 'subjugation' }));
+    const skulls = counts.map((c) => questSkulls({ mix: mixOf(g.id, c), type: 'subjugation' }));
     eg.push([g.name, g.id, g.members.map((m) => `${ENEMIES[m.type].name} ${m.min === m.max ? m.min : `${m.min}-${m.max}`}`).join(', '), r2(Math.min(...skulls)), r2(Math.max(...skulls)),
-      g.members.some((m) => ELITE_TYPES.has(m.type)) ? 'Yes' : '', LAIR_GROUPS.has(g.id) ? 'Yes' : '', (where.get(g.id) ?? []).join(', ')]);
+      g.members.some((m) => ELITE_TYPES.has(m.type)) ? 'Yes' : '', (where.get(g.id) ?? []).join(', ')]);
   }
   eg.push([], ['Posting'], ['Elite types: humans above', ENEMIES[POSTING.eliteAbove].name], ['Elite group weight outside Bounty Hunts', POSTING.eliteWeight], ['Elite group weight in Bounty Hunts', POSTING.eliteBountyWeight]);
   out['Enemy Groups'] = eg;

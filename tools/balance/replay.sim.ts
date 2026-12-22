@@ -5,6 +5,7 @@ import { Battle, deploymentTiles, generateMix, makeUnit, type BattleEvent, type 
 import { makeRng } from '../../src/game/character';
 import { generateMap } from '../../src/game/grid';
 import { buildParty } from './sim';
+import { actingOrder, partyTactics } from './tactics';
 
 test('replay', () => {
   const a = JSON.parse(process.env.BALANCE_ARGS ?? '{}');
@@ -47,12 +48,14 @@ test('replay', () => {
     return evs;
   };
   const hp = (team: string) => b.units.filter((u) => u.team === team).map((u) => `${nm(u.uid)} ${u.alive ? u.hp : 'X'}`).join(' | ');
+  const tactics = partyTactics(b);
   while (!b.outcome() && b.round <= 40) {
     out.push(`--- Round ${b.round} ${b.phase} --- party: ${hp('player')}`);
     if (b.phase === 'enemy') out.push(`    enemies: ${hp('enemy')}`);
-    for (const u of [...b.readyUnits()]) {
+    for (const u of actingOrder(b, b.readyUnits())) {
       if (!u.alive || b.outcome()) continue;
       actor = u;
+      if (u.team === 'player') tactics.turn(u);
       runAiTurn(b, u);
     }
     if (b.outcome()) break;

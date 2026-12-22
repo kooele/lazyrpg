@@ -175,8 +175,10 @@ export interface GuildConfig {
     enemyScale: Record<QuestType, number>;
     /** Each type's enemies' power next to a Subjugation's (skulls, pay, renown and rival chances follow it). */
     threatScale: Record<QuestType, number>;
-    /** threatScale of an Assault on the lair of a great beast (EnemyDef.lair). */
-    lairThreatScale: number;
+    /** On top of threatScale when a quest sends a single enemy. */
+    aloneScale: Record<QuestType, number>;
+    /** On top of threatScale, by the skulls the group would have in a plain fight: [skulls, multiplier] points. */
+    dangerScale: Partial<Record<QuestType, [number, number][]>>;
     /** Each type's gold and renown on top of what its strength pays. */
     rewardScale: Record<QuestType, number>;
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
@@ -186,7 +188,8 @@ export interface GuildConfig {
     /** Assault: the hideout's size, deep from the entrance and across. */
     assault: { length: number; width: number };
     /** Subjugation: the map's size and how many patrols the enemies are split into. */
-    subjugation: { mapSize: number; groups: { min: number; max: number } };
+    /** escapedShare: how much of a defeated enemy one that escaped counts as. */
+    subjugation: { mapSize: number; groups: { min: number; max: number }; escapedShare: number };
     /** Explore: the map's size and how many groups the enemies wander in. */
     explore: { mapSize: number; groups: { min: number; max: number } };
     /** Bounty Hunt: patrols like a Subjugation's; the target's boost, and what's paid if it gets away. */
@@ -377,8 +380,8 @@ export interface GuildConfig {
     poolTarget: number;
     partySize: [number, number];
     /**
-     * The members a party is expected to have at each rank (the reference party's size at the rank's levels, see
-     * power.ts referenceSizes): a share (fullPartyShare) of new parties start with at least that many.
+     * The members a party is expected to have at each rank (also the reference party's size at the rank's
+     * levels: power.ts referenceSize): a share (fullPartyShare) of new parties start with at least that many.
      */
     rankPartySize: Record<Rank, number>;
     fullPartyShare: number;
@@ -689,7 +692,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const es = obj(t.enemyScale, 'questTypes.enemyScale');
       const enemyScale = {} as Record<QuestType, number>;
       for (const k of QUEST_TYPES) enemyScale[k] = num(es[k] ?? 1, `questTypes.enemyScale.${k}`, 0.1, 5);
-      const perType = (name: 'threatScale' | 'rewardScale') => {
+      const perType = (name: 'threatScale' | 'aloneScale' | 'rewardScale') => {
         const o = obj(t[name] ?? {}, `questTypes.${name}`);
         const out = {} as Record<QuestType, number>;
         for (const k of QUEST_TYPES) out[k] = num(o[k] ?? 1, `questTypes.${name}.${k}`, 0.1, 10);
@@ -707,7 +710,12 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       };
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
-        threatScale: perType('threatScale'), lairThreatScale: num(t.lairThreatScale, 'questTypes.lairThreatScale', 0.1, 10), rewardScale: perType('rewardScale'),
+        threatScale: perType('threatScale'), aloneScale: perType('aloneScale'),
+        dangerScale: Object.fromEntries(Object.entries(obj(t.dangerScale ?? {}, 'questTypes.dangerScale')).map(([k, v]) => {
+          if (!(QUEST_TYPES as readonly string[]).includes(k)) fail(`questTypes.dangerScale.${k}`, 'is not a quest type');
+          return [k, points(v, `questTypes.dangerScale.${k}`, false)];
+        })),
+        rewardScale: perType('rewardScale'),
         defense: (() => {
           const d = obj(t.defense, 'questTypes.defense');
           const mapSize = num(d.mapSize, 'questTypes.defense.mapSize', 12, 40);
@@ -727,7 +735,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
             width: Math.round(num(a.width, 'questTypes.assault.width', 6, 30)),
           };
         })(),
-        subjugation: patrols('subjugation'),
+        subjugation: { ...patrols('subjugation'), escapedShare: num(obj(t.subjugation, 'questTypes.subjugation').escapedShare ?? 0, 'questTypes.subjugation.escapedShare', 0, 1) },
         explore: patrols('explore'),
         bounty: (() => {
           const b = obj(t.bounty, 'questTypes.bounty');
@@ -794,7 +802,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           if (!Array.isArray(t.skulls) || t.skulls.length < 2) fail('strength.skulls', 'must be a list of at least 2 [threat, skulls] points');
           const pts = (t.skulls as unknown[]).map((p, i): [number, number] => {
             if (!Array.isArray(p) || p.length !== 2) fail(`strength.skulls[${i}]`, 'must be [threat, skulls]');
-            return [num(p[0], `strength.skulls[${i}][0]`, -1000, 1000), num(p[1], `strength.skulls[${i}][1]`, 0.5, 10)];
+            return [num(p[0], `strength.skulls[${i}][0]`, -1000, 1000), num(p[1], `strength.skulls[${i}][1]`, -20, 30)];
           });
           for (let i = 1; i < pts.length; i++) if (!(pts[i][0] > pts[i - 1][0] && pts[i][1] > pts[i - 1][1])) fail(`strength.skulls[${i}]`, 'must rise in both threat and skulls');
           return pts;

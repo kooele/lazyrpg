@@ -28,6 +28,8 @@ import { gear } from '../../src/game/gear';
 import { ROUND_CAP } from './sim';
 
 const DUEL_BUILDS = POWER.referenceParty.slice(0, 4);
+/** The two middle builds' factors this far apart (or more) don't agree on how strong a type is. */
+const SPLIT = 1.6;
 const N = Number(process.env.N ?? 12);
 const STEPS = Number(process.env.STEPS ?? 9);
 
@@ -113,6 +115,13 @@ test.skipIf(process.env.PART !== 'measure')('measure', () => {
       return even / Math.exp((lo + hi) / 2);
     });
     const q = median(qs);
+    const sorted = [...qs].sort((a, b) => a - b);
+    // Half the builds find it far stronger than the other half (a slow Stone Golem never catches an archer, and crushes
+    // a fighter): the middle of that says nothing, so its power and stats stay as they are, for groupfit to correct.
+    if (sorted.length === 4 && sorted[2] / sorted[1] > SPLIT) {
+      process.stdout.write(`${id.padEnd(20)} L${String(L).padEnd(3)} ${qs.map((x) => x.toFixed(2)).join(' ')} -> the builds are split: kept\n`);
+      continue;
+    }
     out[id] = Math.round(def.power * q * 100) / 100;
     process.stdout.write(`${id.padEnd(20)} L${String(L).padEnd(3)} ${qs.map((x) => x.toFixed(2)).join(' ')} -> x${q.toFixed(2)}, power ${def.power} -> ${out[id]}  (${((Date.now() - t0) / 1000).toFixed(0)}s)\n`);
   }
@@ -172,7 +181,8 @@ test.skipIf(process.env.PART !== 'apply')('apply', () => {
   for (const d of Object.values(ENEMIES)) {
     if (d.adventurer || d.id.includes('__')) continue;
     const power = powerOf(d.id);
-    const stats = d.worth === undefined ? d.stats : tidy(scaled(d.stats, solveScale(d, (s) => worth({ stats: s, factor: power }, unit), d.worth)));
+    // Not measured (the builds were split, or it was left out): as it is.
+    const stats = d.worth === undefined || factors[d.id] === undefined ? d.stats : tidy(scaled(d.stats, solveScale(d, (s) => worth({ stats: s, factor: power }, unit), d.worth)));
     next[d.id] = { power, stats };
   }
   const lines: string[] = [];

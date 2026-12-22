@@ -34,9 +34,9 @@
     }
   },
   "questTypes": {
-    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, escaped ones count against it) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, and relationship past its flat part: contract.relationshipFailedQuest) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (70% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below; Explore: fullAt.explore, the share of the map seen; Assault: fullAt.assault, the share of the enemies killed or captured; Defense: fullAt.defense, the share of the village left unplundered): the quest cards, battle tracker, report and Guide all read it from here.",
+    "_comment": "How a quest is scored once its battle ends (src/game/objective.ts). Each type measures its completion (0-1; Subjugation: the share of enemies killed or captured, one that escaped counting as subjugation.escapedShare of one) and pays in full from fullAt: the payout share is completion / fullAt, at most 1, and gold, renown and the quest's XP pool are multiplied by it. Below failBelow the quest fails: it still pays its share of gold and XP, earns no renown, and every failure penalty (renown, Morale, and relationship past its flat part: contract.relationshipFailedQuest) is scaled by the shortfall, 1 - share / failBelow (none at failBelow, all of it at 0). Promotion needs a share of 1. To change how much of a Subjugation pays in full (80% of the enemies killed or captured), change fullAt.subjugation (Collect Resources: fullAt.collect, the share of the items on the map, see collect below; Explore: fullAt.explore, the share of the map seen; Assault: fullAt.assault, the share of the enemies killed or captured; Defense: fullAt.defense, the share of the village left unplundered): the quest cards, battle tracker, report and Guide all read it from here.",
     "failBelow": 0.5,
-    "fullAt": { "subjugation": 0.7, "collect": 0.8, "explore": 0.8, "assault": 1, "defense": 1, "bounty": 1, "treasure": 0.8 },
+    "fullAt": { "subjugation": 0.8, "collect": 0.8, "explore": 0.8, "assault": 1, "defense": 1, "bounty": 1, "treasure": 0.8 },
     "_weights": "How often each quest type is posted at each rank (relative; types not listed: 0). Promotion quests are always Subjugation. Bounty Hunts and Treasure Hunts are never posted: the Hunter's Guild offers them (see huntersGuild).",
     "weights": {
       "D": { "subjugation": 40, "collect": 30, "explore": 30, "assault": 0, "defense": 0 },
@@ -47,11 +47,13 @@
     },
     "_enemyScale": "How many enemies each type sends, relative to the group its skulls would bring: Collect Resources and Explore fewer (but stronger), Defense more (but weaker), a wave of raiders. makeQuest picks the group so that what it really sends (with threatScale) fits the rolled skulls: Defense sends more but weaker raiders, not a stronger wave. Hand-set.",
     "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1, "defense": 1.4, "bounty": 0.85, "treasure": 0.85 },
-    "_threatScale": "How dangerous each type's enemies are next to the same group fought edge to edge (the strength model's own yardstick): their power (and so the quest's skulls, gold and renown, and rival parties' chances) is multiplied by it, and makeQuest picks a smaller or bigger group to fit the rolled skulls. Fitted by tools/balance (plan questtypes with --foes plain for the yardstick, then fittypes.py --relative). Subjugation runs a little above 1: enemies that flee and escape count against it. Assault and Defense run below: the hideout's defenders hold their posts and are taken a post at a time, and raiders stay in the village instead of closing in together.",
-    "_threatScaleSpecial": "Bounty Hunt and Treasure Hunt are hand-set, not fitted: a Bounty Hunt is a Subjugation with one much tougher foe (its target, see bounty.targetBoost), a Treasure Hunt roams a bigger map like Explore.",
-    "threatScale": { "subjugation": 1.07, "collect": 1, "explore": 1.14, "assault": 0.64, "defense": 0.79, "bounty": 1.3, "treasure": 1.1 },
-    "_lairThreatScale": "An Assault on the lair of a great beast (enemies.json lair) uses this instead: a lone dragon isn't taken a post at a time. The average of what each lair group fought like on its lair (AI against AI at its typical level), from 0.36 for a Hydra to 1.6 for an Adult Dragon's lair and nearly 4 for an Ancient Dragon.",
-    "lairThreatScale": 1.2,
+    "_threatScale": "How dangerous each type's enemies are next to the same group fought edge to edge (the strength model's own yardstick): their power (and so the quest's skulls, gold and renown, and rival parties' chances) is multiplied by it, and makeQuest picks a smaller or bigger group to fit the rolled skulls. Fitted by tools/balance (plan groups with --qtype, then typefit.sim.ts). Assault runs well below 1: the hideout's defenders hold their posts and are taken a post at a time (except by those strong enough to hold one alone: enemies.json threat). Defense runs above: if the party falls the village is lost, and every raider plunders.",
+    "_threatScaleSpecial": "Bounty Hunt and Treasure Hunt are hand-set, not fitted: a Bounty Hunt is a Subjugation with one much tougher foe (its target, see bounty.targetBoost): about 1.2 times Subjugation's; a Treasure Hunt roams a bigger map like Explore: about the same as Explore's.",
+    "threatScale": { "subjugation": 0.74, "collect": 0.78, "explore": 1.05, "assault": 0.58, "defense": 1.2, "bounty": 0.86, "treasure": 1.01 },
+    "_aloneScale": "On top of threatScale when the quest sends a single enemy: nobody shares its part. Types left out: 1. Each enemy type can have a threat of its own in a quest type too (enemies.json threat). Fitted by tools/balance (typefit.sim.ts).",
+    "aloneScale": { "subjugation": 1.11, "collect": 1.09, "explore": 1.1, "assault": 1.4, "defense": 0.81 },
+    "_dangerScale": "On top of threatScale, by how dangerous the group is: [skulls it would have in a plain fight, multiplier] points, straight lines between, held at the ends. Types left out: 1. Collect Resources: only the items pay, so a lost fight costs far more than in a Subjugation (where the enemies defeated count), and strong groups are the ones a party often loses to. Fitted by tools/balance (typefit.sim.ts).",
+    "dangerScale": { "collect": [[5, 1], [7.5, 1.26], [10, 1.4]] },
     "_rewardScale": "Each type's gold and renown on top of what its (scaled) strength pays: for what its strength doesn't show (a long walk to map an area, loot left behind).",
     "rewardScale": { "subjugation": 1, "collect": 1, "explore": 1, "assault": 1, "defense": 1, "bounty": 1.5, "treasure": 1 },
     "defense": {
@@ -67,8 +69,8 @@
       "width": 10
     },
     "subjugation": {
-      "_comment": "Subjugation: the map is mapSize x mapSize tiles, and the enemies patrol it in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together, unaware of the party until alerted.",
-      "mapSize": 20,
+      "_comment": "Subjugation: the map is mapSize x mapSize tiles, and the enemies patrol it in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together, unaware of the party until alerted. An enemy that gets off the map (driven off, not defeated) counts as escapedShare of a defeated one; one still on the map when the party leaves or falls, as none.",
+      "mapSize": 20, "escapedShare": 0.5,
       "groups": { "min": 2, "max": 3 }
     },
     "bounty": {
@@ -130,28 +132,28 @@
     "C": { "stages": [6, 10], "skulls": [2.5, 5.5], "days": [1, 5] },
     "B": { "stages": [11, 15], "skulls": [5, 8], "days": [2, 6] },
     "A": { "stages": [16, 20], "skulls": [7.5, 10], "days": [3, 7] },
-    "S": { "stages": [21, 25], "skulls": [9.5, 13], "days": [4, 99] }
+    "S": { "stages": [21, 25], "skulls": [9.5, 12], "days": [4, 99] }
   },
   "strength": {
-    "_comment": "The strength model (src/game/power.ts). A fighter's value against a side is sqrt(Health x its damage per turn after that side's Defense) x its factor: an enemy type's power, an adventurer's skill factor (skillFactors: by reference build, [level, factor] points, measured one on one by tools/balance/bestiary-battles.sim.ts, the builds ranking their skills as a player would; times skillGroupCorrection, [level, multiplier] points held at the ends, fitted to the expected party's group battles against its level's typical quests, where ranked skills count for more than one on one; other adventurers take the reference builds' average at their level). A group's power is the sum of its members' worth: (sum of value^(2/numbersExponent))^numbersExponent. winCurve maps a party's power ratio against a group to its expected score: 1 / (1 + e^-(a + b ln ratio)), fitted to the expected party's battles against posted quests (tools/balance fit.mjs --score); a battle's score is 1 for a win or the share of enemies defeated for a loss, less half the share of the party's Health lost. A group's skulls come from the level it is a typical quest for: the level whose reference party (its 4th and 5th members phased in over levels 6 to 8 and 11 to 13) is expected to score typicalScores ([level, score] points) against it. The skulls are typicalSkulls at that level ([level, skulls] points, linear between and past the ends): the skulls the typical quest of each level showed before the enemy rework, so skulls keep their meaning. Rewards still go by the old scale: a quest's strength is the power the skulls points ([threat, skulls], threat being the log of power) give its skulls, in readable units. A quest's reward base is its number of enemies x (its strength per enemy)^rewardExponent, so it pays for its danger but a crowd of weak enemies pays a little more than a few strong ones of the same strength. The usual gold is the base x goldPerReward, then x the board's pay roll; its renown is the base x renownPerReward, then x (1 + renownPayFactor x (1 - pay roll)). parWinRate is kept for the balance tools.",
+    "_comment": "The strength model (src/game/power.ts). A fighter's value against a side is sqrt(Health x its damage per turn after that side's Defense) x its factor: an enemy type's power, an adventurer's skill factor (skillFactors: by reference build, [level, factor] points, measured one on one by tools/balance/bestiary-battles.sim.ts, the builds ranking their skills as a player would; times skillGroupCorrection, [level, multiplier] points held at the ends, fitted to the expected party's group battles against its level's typical quests, where ranked skills count for more than one on one; other adventurers take the reference builds' average at their level). A group's power is the sum of its members' worth: (sum of value^(2/numbersExponent))^numbersExponent. winCurve maps a party's power ratio against a group to its expected score: 1 / (1 + e^-(a + b ln ratio)), fitted to the expected party's battles against posted quests (tools/balance fit.mjs --score); a battle's score is 1 for a win or the share of enemies defeated for a loss, less half the share of the party's Health lost. A group's skulls come from the level it is a typical quest for: the level whose reference party (simulation.rankPartySize members at its rank's levels; its 4th and 5th phased in over levels 5 to 7 and 10 to 12) is expected to score typicalScores ([level, score] points) against it. The skulls are typicalSkulls at that level ([level, skulls] points, linear between and past the ends): about half a skull a level, as before the enemy rework, so skulls keep their meaning. Rewards go by a scale of their own: a quest's strength is the power the skulls points ([threat, skulls], threat being the log of power; below half a skull for a weak enemy on its own, whose strength sets its bounty) give its skulls, in readable units. The points were fitted so that a group pays what it did before the target scores were changed in 0.4: when the skulls of the same group move, move them along. A quest's reward base is its number of enemies x (its strength per enemy)^rewardExponent, so it pays for its danger but a crowd of weak enemies pays a little more than a few strong ones of the same strength. The usual gold is the base x goldPerReward, then x the board's pay roll; its renown is the base x renownPerReward, then x (1 + renownPayFactor x (1 - pay roll)). parWinRate is kept for the balance tools.",
     "parWinRate": 0.5,
     "numbersExponent": 1.75,
-    "winCurve": {"a": 1.028, "b": 1.965},
+    "winCurve": {"a": 0.676, "b": 3.265},
     "rewardExponent": 0.8,
     "goldPerReward": 1,
     "renownPerReward": 0.25,
     "renownPayFactor": 1,
-    "skulls": [[11.647, 0.5], [14.238, 2.5], [15.727, 5], [16.88, 7.5], [17.492, 10]],
-    "typicalScores": [[1, 0.99], [5, 0.7], [10, 0.6], [20, 0.5]],
-    "typicalSkulls": [[1, 0.71], [2, 1.54], [5, 2.5], [10, 5.05], [15, 7.52], [20, 10.02], [25, 11.66], [30, 12.97]],
+    "skulls": [[8.8, -2.4], [11.2, -1.75], [11.9, -1.55], [12.05, -1.2], [12.2, 0], [12.76, 0.5], [14.37, 2.5], [15.78, 5], [16.78, 7.5], [17.47, 10], [18.3, 12.5]],
+    "typicalScores": [[1, 0.8], [5, 0.7], [10, 0.6], [15, 0.5], [20, 0.4]],
+    "typicalSkulls": [[1, 0.5], [5, 2.5], [10, 5.05], [15, 7.52], [20, 10.02], [25, 11.66], [30, 12.97]],
     "skillFactors": {
-      "guardian": [[1, 1.57], [4, 1.58], [8, 1.63], [12, 1.57], [16, 1.84], [20, 1.85], [25, 2.19]],
-      "caster": [[1, 0.95], [4, 1.16], [8, 1.2], [12, 1.28], [16, 1.37], [20, 1.34], [25, 1.37]],
-      "archer": [[1, 1.28], [4, 1.38], [8, 1.61], [12, 1.67], [16, 1.64], [20, 1.48], [25, 1.51]],
-      "cleric": [[1, 0.98], [4, 0.93], [8, 1.07], [12, 1.2], [16, 1.11], [20, 0.99], [25, 0.95]],
-      "bruiser": [[1, 1.47], [4, 1.51], [8, 1.63], [12, 1.75], [16, 1.96], [20, 1.9], [25, 1.9]]
+      "guardian": [[1, 1.18], [4, 1.18], [8, 1.18], [12, 1.19], [16, 1.41], [20, 1.38], [25, 1.63]],
+      "caster": [[1, 0.77], [4, 0.87], [8, 0.85], [12, 0.96], [16, 1.03], [20, 0.93], [25, 1.03]],
+      "archer": [[1, 0.91], [4, 1.01], [8, 1.21], [12, 1.17], [16, 1.19], [20, 1.21], [25, 1.15]],
+      "cleric": [[1, 0.79], [4, 0.73], [8, 0.87], [12, 0.96], [16, 0.88], [20, 0.85], [25, 0.81]],
+      "bruiser": [[1, 1.13], [4, 1.22], [8, 1.28], [12, 1.39], [16, 1.41], [20, 1.45], [25, 1.45]]
     },
-    "skillGroupCorrection": [[3, 1], [25, 1.07]]
+    "skillGroupCorrection": [[1, 0.91], [4, 0.91], [8, 1.11], [12, 0.98], [16, 1.12], [20, 1.13], [25, 1.13]]
   },
   "food": {
     "_comment": "Food for every member the party feeds (the main character, slaves, and contract members), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: none (No Food: they go without) -1, poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality, or lodging.slaveExpectedQuality for slaves) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",
@@ -439,7 +441,7 @@
     "targetParties": 20,
     "poolTarget": 15,
     "partySize": [3, 6],
-    "_rankPartySize": "The members a party is expected to have at each rank (the reference party's size at the rank's levels: power.ts referenceSizes). fullPartyShare of new rival parties (at the start, and those formed later) have at least that many; the rest roll their size from partySize alone. Members lost on quests can leave them short.",
+    "_rankPartySize": "The members a party is expected to have at each rank. The reference party that skulls and the balance pass go by has as many at the rank's levels (power.ts referenceSize). fullPartyShare of new rival parties (at the start, and those formed later) have at least that many; the rest roll their size from partySize alone. Members lost on quests can leave them short.",
     "rankPartySize": { "S": 5, "A": 5, "B": 5, "C": 4, "D": 3 },
     "fullPartyShare": 0.85,
     "questChancePerDay": 0.25,
