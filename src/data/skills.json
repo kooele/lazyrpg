@@ -705,7 +705,7 @@
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "shield": {"maxHpPct": 0.5, "turns": 2}
     },
     "soul_drain": {
-      "name": "Life Drain", "description": "Tear the life out of an enemy to feed your own.",
+      "name": "Soul Drain", "description": "Tear the soul out of an enemy to feed your own.",
       "tags": ["projectile", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "hits": [{"mAtk": 1.6}], "lifeSteal": 0.6
     },

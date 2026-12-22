@@ -1223,7 +1223,7 @@
         {"name": "Bone Bolt", "does": "magic at 5 tiles, every turn", "skill": "bone_bolt"},
         {"name": "Raise Dead", "does": "raises up to two Skeletons from fallen units, or from the earth when there are too few (once every 4 turns)", "skill": "raise_dead"},
         {"name": "Death Mark", "does": "Exposed", "skill": "death_mark"},
-        {"name": "Life Drain", "does": "magic at 5 tiles; heals it for 60% of the damage", "skill": "soul_drain"}
+        {"name": "Soul Drain", "does": "magic at 5 tiles; heals it for 60% of the damage", "skill": "soul_drain"}
       ]
     },
     "knight": {
