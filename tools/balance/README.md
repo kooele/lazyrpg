@@ -111,39 +111,42 @@ A full pass after Injury (units slow down as they lose HP) and with the simulate
 under the current rules: fights of 10 to 18 rounds, and enemies' own threat in an Assault and a Defense.
 
 - **The smarter party** scores 8 to 10 points more against enemies that heal or shield themselves, and with the upper hand
-  catches most lone enemies it used to lose. With Injury on top, a lone beast or human in a Subjugation now pays half its
-  reward on average, up from an eighth.
+  catches most lone enemies it used to lose. With Injury on top, a lone beast or human in a Subjugation paid half its
+  reward on average, up from an eighth. Since an escape counts as half a kill, it always pays at least 63%.
 - **Enemies:** beasts and many weaker types have more Health and weaker attacks, for longer fights. A Stone Golem kept its
   strength: slowed, it never catches an archer one on one, so its duels say nothing (`factors` now leaves such types be).
   The Ancient Dragon lost 15% of its Health and attacks: at 13.5 skulls it was a quest for level 32, now it's 12, the
   hardest there is.
 - **Quest types:** enemies' own threat cuts the typical miss in score from 21 points to 12 in an Assault and from 12 to 9
   in a Defense. In a Collect the party gathers together, and strong groups count for more: only the items pay, so a lost
-  fight costs far more there (level 18 and up scored about 20-25%, now 45% where 41% is wanted).
+  fight costs far more there (level 18 and up scored about 20-25%, now 45% where 41% is wanted). Subjugation was
+  refitted when escapes came to count as half a kill and full pay moved to 80%: 57% on average, where 56% is wanted.
 - **Win curve** a 0.676, b 3.265.
-- **Pay:** a quest of a rank pays about what it did, so parties keep the same pace (C at level 6, B at 10.5, A at 15.6);
+- **Pay:** a quest of a rank pays about what it did, so parties keep the same pace (C at level 6, B at 10.3, A at 15.3);
   a given group pays 5 to 20% less than before the target scores changed, as quests send stronger ones.
 
 The expected party against quests at its level's typical skulls, of the types the board posts, in battles no fit has used
-(1,056, each on a map of its own; rounds include the walk to the enemy, which plain fights don't have):
+(792, each on a map of its own; rounds include the walk to the enemy, which plain fights don't have):
 
 | Level | Score | Target | Wins | Rounds (mean, p90) | Over 25 rounds |
 |---|---|---|---|---|---|
-| 1 | 68% | 80% | 83% | 13.8, 21 | 3% |
-| 3 | 77% | 75% | 92% | 12.6, 19 | 3% |
-| 5 | 61% | 70% | 70% | 14.6, 21 | 3% |
-| 8 | 58% | 64% | 72% | 18.7, 26 | 10% |
-| 10 | 58% | 60% | 70% | 18.4, 28 | 12% |
-| 13 | 61% | 54% | 73% | 18.6, 28 | 18% |
-| 15 | 53% | 50% | 64% | 18.4, 27 | 15% |
-| 18 | 43% | 44% | 50% | 19.3, 29 | 17% |
-| 20 | 39% | 40% | 43% | 23.1, 33 | 34% |
-| 23 | 48% | 40% | 53% | 19.9, 27 | 17% |
-| 25 | 45% | 40% | 45% | 20.3, 30 | 22% |
+| 1 | 70% | 80% | 85% | 13.8, 20 | 4% |
+| 3 | 78% | 75% | 96% | 12.7, 18 | 0% |
+| 5 | 66% | 70% | 76% | 14.3, 20 | 1% |
+| 8 | 61% | 64% | 74% | 18.0, 27 | 12% |
+| 10 | 62% | 60% | 72% | 18.2, 28 | 15% |
+| 13 | 47% | 54% | 47% | 18.9, 28 | 19% |
+| 15 | 51% | 50% | 60% | 17.8, 28 | 12% |
+| 18 | 47% | 44% | 58% | 19.5, 31 | 19% |
+| 20 | 34% | 40% | 33% | 20.4, 31 | 19% |
+| 23 | 50% | 40% | 60% | 19.2, 29 | 18% |
+| 25 | 46% | 40% | 51% | 19.6, 30 | 18% |
 
 The scores are 5.1 points off their targets on average. Known gaps:
 
 - **Fliers still get away:** Griffons and Wyverns pass over whoever is in their way, so they can't be shut in.
+- **A few groups are off for a quest type:** at high levels a Pit Fiend is too easy in an Assault, and a Lich's Domain
+  still somewhat too hard in a Subjugation.
 - **S rank has few kinds of group:** over half of its quests are a Lich's Domain or a Giant War Band.
 
 ## Before the target scores of 80% to 40%
