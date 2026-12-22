@@ -5,7 +5,7 @@ import { QUALITIES } from '../../src/data/content';
 import { GUILD } from '../../src/data/guild';
 import { partyFighters, powerRatio, questFighters, questLevel, questSkulls, referenceGearMultiplier, referenceParty, referenceSize, skullsAtLevel, typicalScore, duelLevel, enemyFighter } from '../../src/game/power';
 import { QUEST_TYPES, RANKS, type QuestType } from '../../src/data/types';
-import { fieldedMix, groupMixes, makeQuest, mixOf, pickEncounter } from '../../src/game/board';
+import { fieldedMix, groupMixes, makeQuest, mixOf, pickEncounter, rollQuestType } from '../../src/game/board';
 import { adventurerRank } from '../../src/game/guild';
 import { makeRng } from '../../src/game/character';
 import { buildParty, type PartySpec, type QuestSpec } from './sim';
@@ -38,7 +38,7 @@ export interface JobArgs {
   plan?: string;
   /** Random-recruit parties (buildParty's `random` seeds) instead of the reference builds. */
   random?: number[];
-  /** Plans 'foeskulls' and 'groups': fight as this quest type. */
+  /** Plans 'foeskulls', 'groups' and 'levels': fight as this quest type. */
   qtype?: string[];
   /** For plan 'types': target power ratios (party / quest). */
   ratio?: number[];
@@ -150,7 +150,8 @@ function skullCells(a: JobArgs): Cell[] {
 
 /**
  * The score curve check: for each `level`, the expected party against `count[0]` (default 12) quests within a
- * quarter skull of the level's typical skulls, as a player would pick quests that suit the party.
+ * quarter skull of the level's typical skulls, as a player would pick quests that suit the party. Each is of a type
+ * the board posts at the level's rank, as often as it does, and fought as that type (`qtype[0]`: all as this one).
  */
 function levelCells(a: JobArgs): Cell[] {
   const out: Cell[] = [];
@@ -159,8 +160,9 @@ function levelCells(a: JobArgs): Cell[] {
     const s = skullsAtLevel(level);
     for (let i = 0; i < per; i++) {
       const rng = makeRng(5000 + i * 19 + level);
-      const q = pickEncounter(Math.max(0.5, s - 0.25 + rng() * 0.5), [0, 99], 'subjugation', rng);
-      out.push({ id: `L${level} typical ${q.group} ${label(q.mix)}`, party: expected(level, a), quest: { mix: q.mix } });
+      const type = (a.qtype?.[0] as QuestType | undefined) ?? rollQuestType(adventurerRank(level), rng);
+      const q = pickEncounter(Math.max(0.5, s - 0.25 + rng() * 0.5), [0, 99], type, rng);
+      out.push({ id: `L${level} ${type} ${q.group} ${label(q.mix)} #${i}`, party: expected(level, a), quest: { mix: q.mix, type } });
     }
   }
   return out;

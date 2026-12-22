@@ -1,6 +1,7 @@
-// The strength model fitted to group battles, from balance reports (npm run balance; plans groups and levels):
+// The strength model fitted to group battles, from balance reports of plain battles (plan groups):
 //
-//   REPORTS=g1,lv1 PART=fit npx vitest run --config tools/balance/vitest.config.ts tools/balance/groupfit.sim.ts
+//   npm run balance -- --name g1 --plan groups --count 2 --levelOffset -3,0,3 --seeds 3
+//   REPORTS=g1 PART=fit npx vitest run --config tools/balance/vitest.config.ts tools/balance/groupfit.sim.ts
 //     All at once (a ridge-regularised logistic fit to every battle's score): the win curve (strength.winCurve); the
 //     expected party's correction by level (strength.skillGroupCorrection: what the one-on-one skill factors miss in a
 //     party's battles); and each enemy type's power as it fights in groups (one-on-one factors miss what area attacks
@@ -59,6 +60,8 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
   for (const n of names) {
     const r = JSON.parse(readFileSync(`tools/balance/out/${n}.json`, 'utf8')) as { summary: Cell[]; runs: Run[][] };
     r.summary.forEach((s, i) => {
+      // Plain battles only: what a quest type makes of its enemies is typefit.sim.ts's.
+      if (s.quest.type) return;
       const party = referenceParty(s.party.level, s.party.size ?? referenceSize(s.party.level));
       const q = questFighters({ mix: s.quest.mix, type: s.quest.type as never });
       const def = groupDefense(party);
