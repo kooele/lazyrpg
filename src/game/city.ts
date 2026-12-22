@@ -3,7 +3,7 @@
 import { MAX_PARTY_SIZE } from '../data/content';
 import { BATTLE_HOURS, DAWN, regionNode } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type FoodTier, type InnTier, type Ring } from '../data/guild';
-import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest } from '../data/types';
+import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest, type ResidenceLoan } from '../data/types';
 import { ENEMY_GROUPS, LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
@@ -906,29 +906,69 @@ export function setLodging(state: GameState, id: string, where: CityLodging): st
   return null;
 }
 
-/** Buy a residence in a ring. Returns an error message, or null. */
-export function buyResidence(state: GameState, ring: Ring): string | null {
+/**
+ * What buying a residence with a loan costs (residences.loan): `down` gold up front, then `owed` in all, `payment` each
+ * payday (rounded up; the last one is what's left).
+ */
+export function loanTerms(ring: Ring): { down: number; owed: number; payment: number } {
+  const { price } = GUILD.residences[ring];
+  const L = GUILD.residences.loan;
+  const down = Math.round(price * L.downShare);
+  const owed = Math.round((price - down) * L.repayShare);
+  return { down, owed, payment: Math.ceil(owed / L.weeks) };
+}
+
+/** Paydays until a loan is paid off. */
+export const loanWeeksLeft = (loan: ResidenceLoan) => Math.ceil(loan.owed / loan.payment);
+
+/** Buy a residence in a ring, outright or with a loan (loanTerms). Returns an error message, or null. */
+export function buyResidence(state: GameState, ring: Ring, loan = false): string | null {
   const home = GUILD.residences[ring];
   if (state.residences.includes(ring)) return `You already own the ${home.name}.`;
-  if (state.gold < home.price) return `Not enough gold (${home.price} needed).`;
-  state.gold -= home.price;
+  const { down, owed, payment } = loanTerms(ring);
+  const price = loan ? down : home.price;
+  if (state.gold < price) return `Not enough gold (${price} needed).`;
+  state.gold -= price;
   state.residences.push(ring);
-  note(state, `Bought the ${home.name} for ${home.price} gold.`);
+  if (loan && owed > 0) (state.loans ??= {})[ring] = { owed, payment };
+  note(state, loan ? `Bought the ${home.name} with a loan: ${down} gold now, then ${payment} each payday (${down + owed} in all).` : `Bought the ${home.name} for ${home.price} gold.`);
   return null;
 }
 
-/** What the Estate Office pays for a residence. */
+/** What the Estate Office pays for a residence owned outright. */
 export const residenceSellPrice = (ring: Ring) => Math.round(GUILD.residences[ring].price * GUILD.residences.sellShare);
 
-/** Sell a residence back to the Estate Office; its residents go back to their default lodging until moved. Returns the gold received (0 if not owned). */
-export function sellResidence(state: GameState, ring: Ring): number {
-  if (!state.residences.includes(ring)) return 0;
-  const gold = residenceSellPrice(ring);
+/** What the party gets for a residence it sells: residenceSellPrice, less what it still owes on its loan (never below 0). */
+export const residenceSaleGold = (state: GameState, ring: Ring) => Math.max(0, residenceSellPrice(ring) - (state.loans?.[ring]?.owed ?? 0));
+
+/** The loan on a residence is settled (paid off, or the residence is gone). */
+function clearLoan(state: GameState, ring: Ring): void {
+  if (!state.loans?.[ring]) return;
+  delete state.loans[ring];
+  if (!Object.keys(state.loans).length) delete state.loans;
+}
+
+/**
+ * A residence goes back to the Estate Office for residenceSaleGold, which settles its loan. Its residents go back to
+ * their default lodging until moved. Returns the gold received and a sentence about the residents ('' if none).
+ */
+function returnResidence(state: GameState, ring: Ring): { gold: number; moved: string } {
+  const gold = residenceSaleGold(state, ring);
   const moved = residents(state, ring);
   for (const c of moved) delete state.lodging[c.id];
   state.residences = state.residences.filter((r) => r !== ring);
+  clearLoan(state, ring);
   state.gold += gold;
-  note(state, `Sold the ${GUILD.residences[ring].name} to the Estate Office for ${gold} gold.${moved.length ? ` ${moved.map((c) => `${c.name} goes back to ${lodgingName(defaultLodging(c))}`).join(', ')} until you find them somewhere.` : ''}`);
+  return { gold, moved: moved.length ? ` ${moved.map((c) => `${c.name} goes back to ${lodgingName(defaultLodging(c))}`).join(', ')} until you find them somewhere.` : '' };
+}
+
+/** Sell a residence back to the Estate Office (returnResidence). Returns the gold received (0 if not owned, or if its loan takes it all). */
+export function sellResidence(state: GameState, ring: Ring): number {
+  if (!state.residences.includes(ring)) return 0;
+  const owed = state.loans?.[ring]?.owed ?? 0;
+  const { gold, moved } = returnResidence(state, ring);
+  const { name } = GUILD.residences[ring];
+  note(state, `${gold || !owed ? `Sold the ${name} to the Estate Office for ${gold} gold${owed ? `, after the ${owed} still owed on its loan` : ''}.` : `Gave the ${name} back to the Estate Office, which settles its loan.`}${moved}`);
   return gold;
 }
 
@@ -1083,6 +1123,15 @@ function taxesDue(state: GameState, day: number): { c: Character; tax: number }[
     .filter((t) => t.tax > 0);
 }
 
+/** Residence loan payments due as the day `day` begins: on payday, each loan's (the last one: what's left). */
+function loansDue(state: GameState, day: number): { ring: Ring; due: number }[] {
+  if (!isPayday(day)) return [];
+  return state.residences.flatMap((ring) => {
+    const loan = state.loans?.[ring];
+    return loan ? [{ ring, due: Math.min(loan.payment, loan.owed) }] : [];
+  });
+}
+
 /** Contract members whose contract lapses as the day `day` begins: it ended and the grace period is over. */
 const lapsing = (state: GameState, day: number) => state.party.filter(isContractMember).filter((c) => !c.contract.permanent && day > c.contract.endDay + GUILD.contract.graceDays);
 
@@ -1101,11 +1150,12 @@ export interface NightForecast {
   inn: number;
   /** Camped on the road: supplies eaten tonight, and how many short the pack is (some go without). */
   supplies: { eaten: number; hungry: number };
-  /** Does the next day start on a payday, and the wages and slave tax due; a payday sponsor's gold comes first. */
+  /** Does the next day start on a payday, and the wages, slave tax and residence loan payments due; a payday sponsor's gold comes first. */
   payday: boolean;
   sponsor: number;
   wages: number;
   taxes: number;
+  loans: number;
   /** Final wages of contract members whose contract lapses tonight. */
   lapses: { id: string; name: string; owed: number }[];
   /** Everything due, and how much gold is missing (0 if the party can pay it all). */
@@ -1117,13 +1167,15 @@ export interface NightForecast {
   unpaid: { id: string; name: string; due: number; quits: boolean; renown: number }[];
   /** Slaves whose tax can't be paid: the city seizes them. */
   seized: { id: string; name: string; tax: number }[];
+  /** Residences whose loan payment can't be made: the Estate Office takes them back, paying `back` gold (residenceSaleGold). */
+  repossessed: { ring: Ring; name: string; due: number; back: number }[];
   /** Lapsing contract members whose final wages can't be paid: they leave without them, costing renown. */
   unpaidFinal: { id: string; name: string; owed: number; renown: number }[];
 }
 
 /**
  * Forecast the next End Day (in the city, or Make Camp on the road): the day's odd jobs, then food and lodging, then
- * payday's wages and slave tax, then lapsing contracts' final wages, in the order advanceDay charges them.
+ * payday's wages, slave tax and residence loans, then lapsing contracts' final wages, in the order advanceDay charges them.
  * Assumes nobody leaves the party during the day for other reasons.
  */
 export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): NightForecast {
@@ -1149,6 +1201,8 @@ export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): N
   let taxes = 0;
   const unpaid: NightForecast['unpaid'] = [];
   const seized: NightForecast['seized'] = [];
+  const repossessed: NightForecast['repossessed'] = [];
+  let loans = 0;
   const unpaidFinal: NightForecast['unpaidFinal'] = [];
   for (const { c, due } of wagesDue(state, day)) {
     wages += due;
@@ -1163,16 +1217,25 @@ export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): N
     if (gold >= tax) gold -= tax;
     else seized.push({ id: c.id, name: c.name, tax });
   }
+  for (const { ring, due } of loansDue(state, day)) {
+    loans += due;
+    if (gold >= due) gold -= due;
+    else {
+      const back = residenceSaleGold(state, ring);
+      gold += back;
+      repossessed.push({ ring, name: GUILD.residences[ring].name, due, back });
+    }
+  }
   const lapses = lapsing(state, day).filter((c) => !unpaid.some((u) => u.id === c.id && u.quits))
     .map((c) => ({ id: c.id, name: c.name, owed: finalWages(c, day) }));
   for (const l of lapses) {
     if (gold >= l.owed) gold -= l.owed;
     else unpaidFinal.push({ ...l, renown: Math.min(state.renown, quitRenown(state.party.find((m) => m.id === l.id)!)) });
   }
-  const total = upkeep + wages + taxes + lapses.reduce((s, l) => s + l.owed, 0);
+  const total = upkeep + wages + taxes + loans + lapses.reduce((s, l) => s + l.owed, 0);
   return {
-    gold: state.gold, income, upkeep, food, lodging, inn, supplies, payday: isPayday(day), sponsor, wages, taxes, lapses, total,
-    shortfall: Math.max(0, total - state.gold - income - (unfed ? 0 : sponsor)), unfed, unpaid, seized, unpaidFinal,
+    gold: state.gold, income, upkeep, food, lodging, inn, supplies, payday: isPayday(day), sponsor, wages, taxes, loans, lapses, total,
+    shortfall: Math.max(0, total - state.gold - income - (unfed ? 0 : sponsor)), unfed, unpaid, seized, repossessed, unpaidFinal,
   };
 }
 
@@ -1208,7 +1271,7 @@ export interface Finances {
   expenses: FinanceLine[];
   /** Income minus expenses, a day. */
   net: number;
-  /** Payday's wages and slave tax (every 7th day). */
+  /** Payday's wages, slave tax and residence loans (every 7th day). */
   weekly: FinanceLine[];
   /** Days to the next payday (0 = today). */
   paydayIn: number;
@@ -1237,6 +1300,8 @@ export function finances(state: GameState): Finances {
     { label: 'Wages', detail: `${state.party.filter(isContractMember).length} contract member${state.party.filter(isContractMember).length === 1 ? '' : 's'}`, amount: -weeklyWages(state) },
     { label: 'Slave Tax', detail: `${state.party.filter(isSlave).length} slave${state.party.filter(isSlave).length === 1 ? '' : 's'}`, amount: -weeklyTaxes(state) },
   ];
+  const loans = loansDue(state, lastPayday(state.day) + 7);
+  if (loans.length) weekly.push({ label: 'Loans', detail: `${loans.length} residence${loans.length === 1 ? '' : 's'}`, amount: -loans.reduce((s, l) => s + l.due, 0) });
   const sponsor = currentSponsor(state);
   if (sponsor?.pays === 'payday') weekly.unshift({ label: 'Sponsor', detail: sponsor.name, amount: paydaySponsorGold(state) });
   return {
@@ -1364,7 +1429,7 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
   out.push(...moraleDepartures(state), ...relationshipDepartures(state));
 
   {
-    // Payday: a payday sponsor's gold, then wages, then slave property tax.
+    // Payday: a payday sponsor's gold, then wages, then slave property tax, then residence loans.
     if (isPayday(state.day)) for (const t of sponsorPayday(state)) say(t);
     let paid = 0;
     for (const { c, due } of wagesDue(state, state.day)) {
@@ -1395,6 +1460,25 @@ export function advanceDay(state: GameState, rng: Rng, night: 'road' | 'city' = 
       }
     }
     if (taxed) say(`Slave property tax: ${taxed} gold.`);
+    // Loans on residences: miss a payment and the Estate Office takes the residence back, as if sold.
+    let repaid = 0;
+    for (const { ring, due } of loansDue(state, state.day)) {
+      const { name } = GUILD.residences[ring];
+      if (state.gold < due) {
+        const { gold, moved } = returnResidence(state, ring);
+        say(`You couldn't make the loan payment on the ${name} (${due} gold): the Estate Office took it back${gold ? ` and paid you ${gold} gold, its price less what you owed` : ''}.${moved}`);
+        continue;
+      }
+      state.gold -= due;
+      repaid += due;
+      const loan = state.loans![ring]!;
+      loan.owed -= due;
+      if (loan.owed <= 0) {
+        clearLoan(state, ring);
+        say(`The loan on the ${name} is paid off: it's all yours.`);
+      }
+    }
+    if (repaid) say(`Residence loans: ${repaid} gold.`);
   }
 
   // Contracts running out.

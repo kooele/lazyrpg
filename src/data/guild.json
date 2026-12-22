@@ -185,8 +185,9 @@
     "stablesPerPerson": 4
   },
   "residences": {
-    "_comment": "Homes the party can buy and sell at the Estate Office (Inner City): named alike (neighbourhood, then the kind of home): two in the Outer City (key outer near the harbour, key outer2 by the river; alike in all but name and place) and two in the Inner City (middle, the townhouse; inner, the mansion ; the keys are kept for old saves). Nights there are free and count as quality 1, 2 and 3 (see lodging). Each houses at most capacity residents, whatever its tier. The office buys a residence back for sellShare of its price.",
+    "_comment": "Homes the party can buy and sell at the Estate Office (Inner City): named alike (neighbourhood, then the kind of home): two in the Outer City (key outer near the harbour, key outer2 by the river; alike in all but name and place) and two in the Inner City (middle, the townhouse; inner, the mansion ; the keys are kept for old saves). Nights there are free and count as quality 1, 2 and 3 (see lodging). Each houses at most capacity residents, whatever its tier. The office buys a residence back for sellShare of its price. Any can be bought with a loan instead: loan.downShare of the price up front, the rest is the loan, and loan.repayShare x the loan is paid back over loan.weeks paydays in equal payments (rounded up, the last one what is left). A payment the party can't make loses it the residence: the office takes it back as if sold. Selling one with a loan pays sellShare of its price less what is still owed (never below 0) and settles the loan.",
     "sellShare": 0.7,
+    "loan": { "downShare": 0.2, "repayShare": 1.5, "weeks": 52 },
     "capacity": 6,
     "outer": { "name": "Harbour Street House", "price": 4000 },
     "outer2": { "name": "Riverside House", "price": 4000 },

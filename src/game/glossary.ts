@@ -16,6 +16,7 @@ import { RANKS, type Rank } from '../data/types';
 import { skullsAtLevel } from './power';
 import { roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
+import { loanTerms } from './city';
 import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
 import { OBJECTIVES } from './objective';
 import { SPEED_OPTIONS, STRATEGY_OPTIONS, TACTICS_OPTIONS } from './campaign';
@@ -69,7 +70,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Food, lodging and anything else due are paid that night, wherever the party is. End Day shows the bill first and warns you when you can't pay it all, and what will happen.\n\n`
     + `If you can't pay for the day's food and lodging, none of it is paid: everyone you house in the city gets ${G.food.none.name} and No Lodging that night (see Food and Lodging).`);
   add('City', 'Payday',
-    `Every 7th day is payday: contract members' base pay and the tax on each slave you own are due (see Contracts and Slave Tax).`);
+    `Every 7th day is payday: contract members' base pay, the tax on each slave you own and the payment on each residence loan are due (see Contracts, Slave Tax and Loans).`);
   add('City', 'Health',
     `A member's condition between battles, out of 100. It isn't their HP in battle.\n\n`
     + `Below 100: all battle stats −1% per 3 missing (Health 70: −10%). At 0: the member dies (the main character pulls through at 1).\n\n`
@@ -104,9 +105,15 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('City', 'Stables',
     `The cheapest roof: ${L.stablesPerPerson} gold a night per person, quality 0. Slaves are content there; adventurers, the main character included, lose ${L.moraleBelowPerStep} Morale for each night in it.`);
   add('City', 'Residences',
-    `Bought at the Estate Office: the ${G.residences.outer.name} and the ${G.residences.outer2.name} (${n(G.residences.outer.price)} gold each), the ${G.residences.middle.name} (${n(G.residences.middle.price)}) and the ${G.residences.inner.name} (${n(G.residences.inner.price)}).\n\n`
+    `Bought at the Estate Office, outright or with a loan (see Loans): the ${G.residences.outer.name} and the ${G.residences.outer2.name} (${n(G.residences.outer.price)} gold each), the ${G.residences.middle.name} (${n(G.residences.middle.price)}) and the ${G.residences.inner.name} (${n(G.residences.inner.price)}).\n\n`
     + `Nights there are free and count as quality 1 (both Outer City houses), 2 and 3, as good as the matching inn. Each houses at most ${G.residences.capacity} residents. Food still costs.\n\n`
     + `The office buys a residence back for ${pct(G.residences.sellShare)} of its price. Members living there go back to their default lodging until you move them.`);
+  const RL = G.residences.loan;
+  const lt = loanTerms('outer');
+  add('City', 'Loans',
+    `The Estate Office sells any residence with a loan: pay ${pct(RL.downShare)} of its price now and the rest in equal payments over the next ${RL.weeks} paydays (a year). You pay back ${pct(RL.repayShare)} of what you borrow. The ${G.residences.outer.name} takes ${n(lt.down)} gold now and ${n(lt.payment)} each payday, ${n(lt.down + lt.owed)} in all instead of ${n(G.residences.outer.price)}.\n\n`
+    + `If you can't make a payment, the office takes the residence back at once, as if you had sold it.\n\n`
+    + `Selling a residence before its loan is paid off settles the loan: you get the office's price less what you still owe, or nothing if you owe more.`);
   add('City', 'Blessings',
     `Donate at a church for a blessing: every battle stat of everyone on the next quest goes up, and the blessing fades when that quest ends. One blessing at a time: a bigger donation replaces a smaller one.\n`
     + CHURCHES.map((id) => G.churches[id].donations.map((d) => `• ${G.churches[id].name}: ${d.gold} gold for +${d.blessingPct}%`).join('\n')).join('\n'));

@@ -141,7 +141,7 @@ function debugEdit(scene: Phaser.Scene, t: Phaser.GameObjects.Text, message: str
 
 /**
  * The Finances panel (from the header's Finances button): the next End Day's income (odd jobs, Marketplace sales) and
- * expenses (food, lodging), the daily net, and payday's wages and slave tax. Click anywhere to close.
+ * expenses (food, lodging), the daily net, and payday's wages, slave tax and residence loans. Click anywhere to close.
  */
 export function financesPanel(scene: Phaser.Scene, state: GameState): void {
   const f = finances(state);

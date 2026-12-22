@@ -947,6 +947,14 @@ export interface Scouting {
   readyDay: number;
 }
 
+/** What the party still owes the Estate Office on a residence. */
+export interface ResidenceLoan {
+  /** Gold left to pay, all of it (what the loan costs included). */
+  owed: number;
+  /** Paid each payday (the last one: what's left). */
+  payment: number;
+}
+
 export interface NewsItem {
   day: number;
   text: string;
@@ -1091,6 +1099,8 @@ export interface GameState {
   belowRankSince: number;
   /** City rings where the party owns a residence. */
   residences: ('outer' | 'outer2' | 'middle' | 'inner')[];
+  /** Loans on residences bought with one (missing = none): see ResidenceLoan. */
+  loans?: Partial<Record<'outer' | 'outer2' | 'middle' | 'inner', ResidenceLoan>>;
   /** The hour of the day (6 = dawn, when every day starts; 20 = dusk, when travel stops). Missing = dawn. */
   hour?: number;
   /** The party out on the regional map (missing = in the city). */

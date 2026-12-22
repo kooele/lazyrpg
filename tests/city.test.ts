@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import guildJson from '../src/data/guild.json';
-import { FOOD_TIERS, GUILD, LODGING_QUALITY, foodOfQuality, foodQuality, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
+import { FOOD_TIERS, GUILD, LODGING_QUALITY, RINGS, foodOfQuality, foodQuality, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
 import { TRAITS } from '../src/data/traits';
 import type { Character, GameState, Quest } from '../src/data/types';
 import { createCharacter, deriveStats, freePoints, makeRng } from '../src/game/character';
@@ -8,7 +8,7 @@ import { skillPointsForLevel } from '../src/data/content';
 import { makeEnemy, makeUnit } from '../src/game/battle';
 import {
   acceptQuest, tonight, leaderAwayBlock, recruitBlock, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
-  newCampaign, failedQuestRelationship, lodgingPrice, memberFoodCost, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight, fightObedience, worksToday,
+  newCampaign, failedQuestRelationship, lodgingPrice, memberFoodCost, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight, fightObedience, worksToday, loanTerms, loanWeeksLeft, residenceSaleGold, finances,
 } from '../src/game/city';
 import { activityOf, canDoActivity, defaultActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -858,6 +858,97 @@ describe('contracts', () => {
     expect(lodgingOf(s, c)).toBe(GUILD.lodging.adventurerDefault);
     expect(sellResidence(s, 'outer')).toBe(0);
     expect(setLodging(s, c.id, 'outer')).toMatch(/don't own/);
+  });
+
+  it('residences can be bought with a loan: 20% now, then 150% of the rest over 52 paydays', () => {
+    expect(GUILD.residences.loan).toEqual({ downShare: 0.2, repayShare: 1.5, weeks: 52 });
+    expect(loanTerms('outer')).toEqual({ down: 800, owed: 4800, payment: 93 });
+    expect(loanTerms('middle')).toEqual({ down: 2000, owed: 12000, payment: 231 });
+    expect(loanTerms('inner')).toEqual({ down: 5000, owed: 30000, payment: 577 });
+    for (const r of RINGS) expect(loanWeeksLeft(loanTerms(r))).toBe(52);
+    const s = start();
+    s.gold = 799;
+    expect(buyResidence(s, 'outer', true)).toMatch(/Not enough gold \(800/);
+    s.gold = 800;
+    expect(buyResidence(s, 'outer', true)).toBeNull();
+    expect(s.gold).toBe(0);
+    expect(s.residences).toEqual(['outer']);
+    expect(s.loans).toEqual({ outer: { owed: 4800, payment: 93 } });
+    expect(buyResidence(s, 'outer')).toMatch(/already own/);
+    // It's theirs to live in from the first night, and the loan is saved with it.
+    expect(setLodging(s, s.mainId, 'outer')).toBeNull();
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.loans).toEqual(s.loans);
+    // A loan on a residence the party doesn't own is dropped.
+    const odd = parseSave(serializeSave({ ...s, residences: [], loans: { outer: { owed: 10, payment: 5 } } }));
+    expect(odd.ok && odd.state.loans).toBeUndefined();
+    // A payment every payday and on no other day; the last one is what's left.
+    s.day = 5;
+    s.food[s.mainId] = 'none';
+    s.schedule[s.mainId] = 'training';
+    s.gold = 10000;
+    endDay(s, makeRng(1));
+    expect([s.day, s.gold]).toEqual([6, 10000]);
+    expect(forecastNight(s)).toMatchObject({ payday: true, loans: 93, repossessed: [], total: 93, shortfall: 0 });
+    expect(finances(s).weekly.find((l) => l.label === 'Loans')).toEqual({ label: 'Loans', detail: '1 residence', amount: -93 });
+    endDay(s, makeRng(1));
+    expect([s.day, s.gold, s.loans!.outer!.owed]).toEqual([7, 10000 - 93, 4800 - 93]);
+    let paydays = 1;
+    let paid = 93;
+    while (s.loans) {
+      s.day = (paydays + 1) * 7 - 1;
+      s.gold = 10000;
+      mainCharacter(s).morale = 100;
+      endDay(s, makeRng(paydays));
+      paid += 10000 - s.gold;
+      paydays++;
+    }
+    expect([paydays, paid]).toEqual([52, 4800]);
+    expect(s.log.some((n) => /loan on the Harbour Street House is paid off/.test(n.text))).toBe(true);
+    expect(residenceSaleGold(s, 'outer')).toBe(2800); // theirs outright: the full buy-back price
+    expect(forecastNight({ ...s, day: 6 }).loans).toBe(0);
+  });
+
+  it('a missed loan payment, or a sale, gives the residence back for its price less what is still owed', () => {
+    const buy = (owed: number) => {
+      const s = start();
+      s.gold = 800;
+      buyResidence(s, 'outer', true);
+      s.loans!.outer!.owed = owed;
+      setLodging(s, s.mainId, 'outer');
+      s.food[s.mainId] = 'none';
+      s.schedule[s.mainId] = 'training';
+      s.day = 6;
+      return s;
+    };
+    // Owing more than the 2800 the office pays: it goes back for nothing. Owing less: they get the difference.
+    for (const [owed, back] of [[4800, 0], [2800, 0], [1000, 1800]] as const) {
+      const sold = buy(owed);
+      expect(residenceSaleGold(sold, 'outer')).toBe(back);
+      expect(sellResidence(sold, 'outer')).toBe(back);
+      expect([sold.gold, sold.residences, sold.loans]).toEqual([back, [], undefined]);
+
+      const missed = buy(owed);
+      missed.gold = 92;
+      expect(forecastNight(missed)).toMatchObject({ loans: 93, shortfall: 1, repossessed: [{ ring: 'outer', name: 'Harbour Street House', due: 93, back }] });
+      const lines = endDay(missed, makeRng(1));
+      expect([missed.gold, missed.residences, missed.loans]).toEqual([92 + back, [], undefined]);
+      expect(lines.some((l) => /couldn't make the loan payment on the Harbour Street House \(93 gold\)/.test(l))).toBe(true);
+      expect(lodgingOf(missed, mainCharacter(missed))).toBe(GUILD.lodging.adventurerDefault);
+    }
+    // One gold more and the payment is made. Two loans: the first is paid, the second can't be.
+    const s = buy(4800);
+    s.gold = 93;
+    endDay(s, makeRng(1));
+    expect([s.gold, s.residences]).toEqual([0, ['outer']]);
+    const two = buy(4800);
+    two.gold = 800;
+    expect(buyResidence(two, 'outer2', true)).toBeNull();
+    two.gold = 100;
+    expect(forecastNight(two)).toMatchObject({ loans: 186, repossessed: [{ ring: 'outer2' }] });
+    endDay(two, makeRng(1));
+    expect([two.gold, two.residences, Object.keys(two.loans!)]).toEqual([7, ['outer'], ['outer']]);
   });
 
   it('lodging is set per member: each pays their own night, residences hold at most 6', () => {

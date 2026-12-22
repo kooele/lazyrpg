@@ -240,7 +240,12 @@ export interface GuildConfig {
     moraleBelowPerStep: number;
     stablesPerPerson: number;
   };
-  residences: Record<Ring, { name: string; price: number }> & { sellShare: number; capacity: number };
+  residences: Record<Ring, { name: string; price: number }> & {
+    sellShare: number;
+    capacity: number;
+    /** Buying with a loan: downShare of the price up front, then repayShare x the rest over `weeks` paydays. */
+    loan: { downShare: number; repayShare: number; weeks: number };
+  };
   /** Days before a member can be healed again (at either church). */
   churches: Record<ChurchId, ChurchConfig> & { healCooldownDays: number };
   condition: {
@@ -530,7 +535,13 @@ function parseChurches(v: unknown): GuildConfig['churches'] {
 
 function parseResidences(v: unknown): GuildConfig['residences'] {
   const o = obj(v, 'residences');
-  const out = { sellShare: num(o.sellShare, 'residences.sellShare', 0, 1), capacity: num(o.capacity ?? 6, 'residences.capacity', 1, 99) } as GuildConfig['residences'];
+  const l = obj(o.loan, 'residences.loan');
+  const loan = {
+    downShare: num(l.downShare, 'residences.loan.downShare', 0, 1),
+    repayShare: num(l.repayShare, 'residences.loan.repayShare', 1, 10),
+    weeks: num(l.weeks, 'residences.loan.weeks', 1, 520),
+  };
+  const out = { sellShare: num(o.sellShare, 'residences.sellShare', 0, 1), capacity: num(o.capacity ?? 6, 'residences.capacity', 1, 99), loan } as GuildConfig['residences'];
   for (const r of RINGS) {
     const h = obj(o[r], `residences.${r}`);
     if (typeof h.name !== 'string' || !h.name) fail(`residences.${r}.name`, 'must be a name');

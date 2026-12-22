@@ -37,7 +37,7 @@ export function endDayFlow(scene: Phaser.Scene, opts: EndDayOptions): void {
       ? `Those on the road camp and eat ${f.supplies.eaten} supplies; ${f.supplies.hungry} short, so some go hungry (Morale -${GUILD.travel.hungryMorale} more).`
       : `Those on the road camp and eat ${f.supplies.eaten} supplies.`);
   }
-  if (f.payday && f.wages + f.taxes) lines.push(`Tomorrow is payday: wages ${f.wages}${f.taxes ? ` + slave tax ${f.taxes}` : ''} gold${f.sponsor ? `, after your sponsor's ${f.sponsor}` : ''}.`);
+  if (f.payday && f.wages + f.taxes + f.loans) lines.push(`Tomorrow is payday: wages ${f.wages}${f.taxes ? ` + slave tax ${f.taxes}` : ''}${f.loans ? ` + residence loans ${f.loans}` : ''} gold${f.sponsor ? `, after your sponsor's ${f.sponsor}` : ''}.`);
   else if (f.payday && f.sponsor) lines.push(`Tomorrow is payday: your sponsor pays ${f.sponsor} gold.`);
   for (const l of f.lapses) lines.push(`${l.name}'s contract lapses tonight${l.owed ? `: final wages ${l.owed} gold` : ''}.`);
   if (f.income) lines.push(`Odd jobs and Marketplace sales bring in ${f.income} gold first.`);
@@ -48,6 +48,7 @@ export function endDayFlow(scene: Phaser.Scene, opts: EndDayOptions): void {
     effects.push(`• ${u.name} goes unpaid (${u.due} gold): relationship ${GUILD.contract.relationshipUnpaid}${u.quits ? `, and they will quit${u.renown >= 1 ? ` (renown -${Math.round(u.renown)})` : ''}` : ''}.`);
   }
   for (const s of f.seized) effects.push(`• The city seizes ${s.name} for the slave market (tax ${s.tax} gold).`);
+  for (const r of f.repossessed) effects.push(`• The Estate Office takes back the ${r.name} (loan payment ${r.due} gold)${r.back ? ` and pays you ${r.back} gold for it` : ''}.`);
   for (const u of f.unpaidFinal) effects.push(`• ${u.name} leaves without their final wages (${u.owed} gold)${u.renown >= 1 ? `: renown -${Math.round(u.renown)}` : ''}.`);
   const wrap = { wordWrap: { width: W - 48 } };
   const body = text(scene, X + 24, 0, lines.join('\n'), { fontSize: '14px', lineSpacing: 3, ...wrap });
