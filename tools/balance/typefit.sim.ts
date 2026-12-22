@@ -56,7 +56,7 @@ function fit(rows: Row[], use: (i: number) => boolean, lambda: number): { shared
 const predict = (r: Row, f: ReturnType<typeof fit>) => sig(a + b * (r.x - f.shared - r.shares.reduce((s, [t, v]) => s + v * (f.own[t] ?? 0), 0)));
 
 test('typefit', () => {
-  const all: Row[] = (process.env.REPORTS ?? '').split(',').flatMap((n) => {
+  const read: Row[] = (process.env.REPORTS ?? '').split(',').flatMap((n) => {
     const d = JSON.parse(readFileSync(`tools/balance/out/${n}.json`, 'utf8')) as { summary: Cell[]; runs: { score: number }[][] };
     return d.summary.map((cell, i) => {
       const party = referenceParty(cell.party.level, cell.party.size ?? referenceSize(cell.party.level));
@@ -66,6 +66,14 @@ test('typefit', () => {
       return { cell, x: Math.log(powerRatio(party, foes.map(([, f]) => f))), shares: foes.map(([t], j): [string, number] => [t, parts[j] / total]), scores: d.runs[i].map((r) => r.score) };
     });
   });
+  // The same quest in several reports (more seeds of it): one row.
+  const byId = new Map<string, Row>();
+  for (const r of read) {
+    const same = byId.get(r.cell.id);
+    if (same) same.scores.push(...r.scores);
+    else byId.set(r.cell.id, r);
+  }
+  const all = [...byId.values()];
   const out: Record<string, { shared: number; own: Record<string, number> }> = {};
   const FOLDS = 3;
   for (const type of [...new Set(all.map((r) => r.cell.quest.type))]) {
@@ -77,6 +85,7 @@ test('typefit', () => {
         const m = fit(rows, (i) => i % FOLDS !== f, lambda);
         for (const r of rows) {
           const held = r.scores.filter((_, i) => i % FOLDS === f);
+          if (!held.length) continue;
           const v = mean(r.scores.map((s) => (s - mean(r.scores)) ** 2)) * (r.scores.length / Math.max(1, r.scores.length - 1));
           sq += (mean(held) - predict(r, m)) ** 2 - v / held.length;
           n++;
