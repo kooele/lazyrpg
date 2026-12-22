@@ -14,7 +14,7 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
 - **Fight length:** 10 rounds at level 1 rising to 18 at level 20 (and on). An enemy type is corrected only when its
   fights run more than 25% under or 33% over that, and only back to that limit (`groupfit`).
 - **Quest types** each have one danger scale, plus one for a lone enemy. In an Assault and a Defense each enemy type has its
-  own on top (`threat` in `enemies.json`).
+  own on top (`threat` in `enemies.json`), and in a Collect dangerous groups count for more (`questTypes.dangerScale`).
 - **The game's own rules:** the simulations play by exactly the rules the game does, with nothing switched off.
 - **The simulated party plays together** (`tactics.ts`), as a person would: everyone goes for the enemy worth most to put
   down soonest; enemies that heal or shield themselves are left for last, then taken down one at a time; and with the upper
@@ -71,6 +71,9 @@ questtypes`, `--plan foeskulls --skulls <s> --level <L>` (every group that can b
 side) and `--plan groups` (every group there is, a few of its mixes each at their typical levels: rare groups as often as
 common ones; `--qtype` as a quest type). Each report records the model's prediction per cell (`meta.ts`).
 
+Plans that average many quests (`levels`, `groups`, `ranks`, `board`, `skulls`) fight each quest on maps of its own, so an
+unlucky map can't drag them all down together; the others fight every cell on the same maps, to compare them.
+
 - `python3 tools/balance/checkranks.py <report>`: score against the target, per level or per skulls.
 - `python3 tools/balance/lengths.py <report>`: battle length per enemy type.
 - `python3 tools/balance/fitlaws.py <report> [...]`: compare laws of numbers and fit the curve.
@@ -115,32 +118,32 @@ under the current rules: fights of 10 to 18 rounds, and enemies' own threat in a
   The Ancient Dragon lost 15% of its Health and attacks: at 13.5 skulls it was a quest for level 32, now it's 12, the
   hardest there is.
 - **Quest types:** enemies' own threat cuts the typical miss in score from 21 points to 12 in an Assault and from 12 to 9
-  in a Defense.
+  in a Defense. In a Collect the party gathers together, and strong groups count for more: only the items pay, so a lost
+  fight costs far more there (level 18 and up scored about 20-25%, now 45% where 41% is wanted).
 - **Win curve** a 0.676, b 3.265.
 - **Pay:** a quest of a rank pays about what it did, so parties keep the same pace (C at level 6, B at 10.5, A at 15.6);
   a given group pays 5 to 20% less than before the target scores changed, as quests send stronger ones.
 
 The expected party against quests at its level's typical skulls, of the types the board posts, in battles no fit has used
-(1,584; rounds include the walk to the enemy, which plain fights don't have):
+(1,056, each on a map of its own; rounds include the walk to the enemy, which plain fights don't have):
 
 | Level | Score | Target | Wins | Rounds (mean, p90) | Over 25 rounds |
 |---|---|---|---|---|---|
-| 1 | 69% | 80% | 85% | 12.6, 19 | 1% |
-| 3 | 73% | 75% | 88% | 12.1, 17 | 1% |
-| 5 | 66% | 70% | 77% | 14.0, 20 | 4% |
-| 8 | 61% | 64% | 75% | 17.7, 25 | 10% |
-| 10 | 56% | 60% | 62% | 18.5, 27 | 12% |
-| 13 | 56% | 54% | 62% | 20.2, 30 | 22% |
-| 15 | 53% | 50% | 65% | 19.5, 31 | 17% |
-| 18 | 43% | 44% | 47% | 20.6, 30 | 23% |
-| 20 | 38% | 40% | 39% | 22.8, 33 | 27% |
-| 23 | 51% | 40% | 57% | 21.6, 29 | 22% |
-| 25 | 46% | 40% | 50% | 19.8, 30 | 18% |
+| 1 | 68% | 80% | 83% | 13.8, 21 | 3% |
+| 3 | 77% | 75% | 92% | 12.6, 19 | 3% |
+| 5 | 61% | 70% | 70% | 14.6, 21 | 3% |
+| 8 | 58% | 64% | 72% | 18.7, 26 | 10% |
+| 10 | 58% | 60% | 70% | 18.4, 28 | 12% |
+| 13 | 61% | 54% | 73% | 18.6, 28 | 18% |
+| 15 | 53% | 50% | 64% | 18.4, 27 | 15% |
+| 18 | 43% | 44% | 50% | 19.3, 29 | 17% |
+| 20 | 39% | 40% | 43% | 23.1, 33 | 34% |
+| 23 | 48% | 40% | 53% | 19.9, 27 | 17% |
+| 25 | 45% | 40% | 45% | 20.3, 30 | 22% |
 
-The scores are 4.4 points off their targets on average. Known gaps:
+The scores are 5.1 points off their targets on average. Known gaps:
 
 - **Fliers still get away:** Griffons and Wyverns pass over whoever is in their way, so they can't be shut in.
-- **Collect quests at level 18 and up** run hard (about 20% where 40% is wanted, from few battles).
 - **S rank has few kinds of group:** over half of its quests are a Lich's Domain or a Giant War Band.
 
 ## Before the target scores of 80% to 40%

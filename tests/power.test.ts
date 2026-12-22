@@ -96,6 +96,19 @@ describe('strength model', () => {
     expect(own('mercenary', 'assault')).toBeLessThan(1);
   });
 
+  it('a Collect makes more of dangerous groups than of weak ones: a lost fight leaves the items lying', () => {
+    const { threatScale, dangerScale } = GUILD.questTypes;
+    const points = dangerScale.collect!;
+    const scale = (mix: Record<string, number>, type: 'collect' | 'explore') => (questFighters({ mix, type })[0].factor! / questFighters({ mix })[0].factor!) ** 2 / threatScale[type];
+    // Weak groups (up to the first point) at the type's own scale, the strongest at the last point's, and others between.
+    expect(scale({ goblin: 6 }, 'collect')).toBeCloseTo(1, 9);
+    expect(questSkulls({ mix: { hill_giant: 8 } })).toBeGreaterThan(points.at(-1)![0]);
+    expect(scale({ hill_giant: 8 }, 'collect')).toBeCloseTo(points.at(-1)![1], 9);
+    for (let i = 1; i < points.length; i++) expect(points[i][1]).toBeGreaterThan(points[i - 1][1]);
+    // Only the types that have one.
+    expect(scale({ hill_giant: 8 }, 'explore')).toBeCloseTo(1, 9);
+  });
+
   it('a giant rat is weaker than any level-1 Adventurer: enemies come in numbers, not as giants', () => {
     const rat = enemyFighter('giant_rat');
     for (const a of referenceParty(1)) {
