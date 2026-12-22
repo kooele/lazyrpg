@@ -1,107 +1,128 @@
-// How dangerous each quest type makes its enemies (questTypes.threatScale in guild.json), and each enemy type's own
-// part in it, from battles fought as each quest type:
+// How dangerous each quest type makes its enemies, from battles fought as each quest type:
 //
 //   for t in subjugation collect explore assault defense; do
-//     npm run balance -- --name ty-$t --plan groups --qtype $t --count 1 --seeds 6; done
-//   REPORTS=ty-subjugation,ty-collect,... npx vitest run --config tools/balance/vitest.config.ts tools/balance/typefit.sim.ts
-//
-// For each quest type, a ridge-regularised logistic fit on top of the game's model (its curve and power, fitted to
-// plain battles first: groupfit.sim.ts): one scale shared by all, and each enemy type's own on top, weighted by its
-// share of the quest's power. The ridge is the one that predicts best the battles it wasn't fitted to (seeds in 3
-// folds), and the same test says what enemies' own scales are worth: the typical miss in score with the shared scale
-// alone, and with their own. Prints both and writes out/typefit.json.
+//     npm run balance -- --name ty-$t --plan groups --qtype $t --count 2 --seeds 6; done
+//   REPORTS=ty-subjugation,ty-collect,... PART=fit npx vitest run --config tools/balance/vitest.config.ts tools/balance/typefit.sim.ts
+//     On top of the game's model (its curve and power, fitted to plain battles first: groupfit.sim.ts), for each quest
+//     type: one scale for all (questTypes.threatScale in guild.json), a further one when the quest sends a single enemy
+//     (aloneScale), and each enemy type's own (threat in enemies.json), weighted by its share of the quest's power and
+//     held toward 1 by a ridge: the one that predicts best the battles it wasn't fitted to (seeds in 3 folds). The same
+//     test says what each step is worth: how far a quest's score typically lands from the prediction. Enemies get their
+//     own only in quest types where that cuts the miss by OWN_FROM (3) points or more, and only if it's 10% or more from
+//     1. Left out: a lone enemy that would run in a Subjugation (it gets away, however strong the party: no scale says
+//     that). Writes out/typefit.json.
+//   PART=apply ... writes them into guild.json and enemies.json. The scales move the levels groups are fought at, so
+//     run both again until they settle.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { ENEMIES } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
 import type { QuestType } from '../../src/data/types';
 import { enemyFighter, fighterValue, groupDefense, powerRatio, referenceParty, referenceSize, type Fighter } from '../../src/game/power';
+import { predict, ridgeLogit, type FitRow } from './ridge';
 
 interface Cell { id: string; party: { level: number; size?: number }; quest: { mix: Record<string, number>; type: QuestType } }
-interface Row { cell: Cell; x: number; shares: [string, number][]; scores: number[] }
+interface Row { cell: Cell; x: number; alone: boolean; shares: [string, number][]; scores: number[] }
+interface Scales { shared: number; alone: number; own: Record<string, number> }
 
+const OUT = 'tools/balance/out/typefit.json';
 const { a, b } = GUILD.strength.winCurve;
 const k = GUILD.strength.numbersExponent;
-const sig = (z: number) => 1 / (1 + Math.exp(-z));
+const FOLDS = 3;
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
 
-/** The shared log scale and each enemy type's own, for rows and which of their scores to use. */
-function fit(rows: Row[], use: (i: number) => boolean, lambda: number): { shared: number; own: Record<string, number> } {
-  const types = [...new Set(rows.flatMap((r) => r.shares.map(([t]) => t)))];
-  const w = [0, ...types.map(() => 0)];
-  const at = new Map(types.map((t, i) => [t, i + 1]));
-  const data = rows.map((r) => ({ r, n: r.scores.filter((_, i) => use(i)).length, sum: r.scores.reduce((s, v, i) => s + (use(i) ? v : 0), 0) }));
-  // Coordinate-wise Newton: each unknown in turn, until none moves.
-  for (let it = 0; it < 200; it++) {
-    let moved = 0;
-    for (let j = 0; j < w.length; j++) {
-      if (j && !Number.isFinite(lambda)) continue;
-      let g = j ? -lambda * w[j] : 0;
-      let h = j ? lambda : 1e-9;
-      for (const { r, n, sum } of data) {
-        const f = j ? r.shares.find(([t]) => at.get(t) === j)?.[1] ?? 0 : 1;
-        if (!f || !n) continue;
-        const p = sig(a + b * (r.x - w[0] - r.shares.reduce((s, [t, v]) => s + v * w[at.get(t)!], 0)));
-        g -= b * f * (sum - n * p);
-        h += (b * f) ** 2 * n * p * (1 - p);
-      }
-      const step = Math.max(-0.5, Math.min(0.5, g / h));
-      w[j] += step;
-      moved = Math.max(moved, Math.abs(step));
-    }
-    if (moved < 1e-5) break;
-  }
-  return { shared: w[0], own: Object.fromEntries(types.map((t, i) => [t, w[i + 1]])) };
+/** Each enemy's share of a quest's power against the party of a level, and the log power ratio without any quest type's scale. */
+function row(cell: Cell, scores: number[]): Row {
+  const party = referenceParty(cell.party.level, cell.party.size ?? referenceSize(cell.party.level));
+  const foes: [string, Fighter][] = Object.entries(cell.quest.mix).filter(([, c]) => c > 0).map(([t, c]) => [t, { ...enemyFighter(t), weight: c }]);
+  const parts = foes.map(([, f]) => (f.weight ?? 1) * fighterValue(f, groupDefense(party)) ** (2 / k));
+  const total = parts.reduce((s, v) => s + v, 0);
+  return {
+    cell, scores, alone: foes.reduce((s, [, f]) => s + (f.weight ?? 1), 0) === 1,
+    x: Math.log(powerRatio(party, foes.map(([, f]) => f))), shares: foes.map(([t], j) => [t, parts[j] / total]),
+  };
 }
-const predict = (r: Row, f: ReturnType<typeof fit>) => sig(a + b * (r.x - f.shared - r.shares.reduce((s, [t, v]) => s + v * (f.own[t] ?? 0), 0)));
 
-test('typefit', () => {
-  const read: Row[] = (process.env.REPORTS ?? '').split(',').flatMap((n) => {
-    const d = JSON.parse(readFileSync(`tools/balance/out/${n}.json`, 'utf8')) as { summary: Cell[]; runs: { score: number }[][] };
-    return d.summary.map((cell, i) => {
-      const party = referenceParty(cell.party.level, cell.party.size ?? referenceSize(cell.party.level));
-      const foes: [string, Fighter][] = Object.entries(cell.quest.mix).filter(([, c]) => c > 0).map(([t, c]) => [t, { ...enemyFighter(t), weight: c }]);
-      const parts = foes.map(([, f]) => (f.weight ?? 1) * fighterValue(f, groupDefense(party)) ** (2 / k));
-      const total = parts.reduce((s, v) => s + v, 0);
-      return { cell, x: Math.log(powerRatio(party, foes.map(([, f]) => f))), shares: foes.map(([t], j): [string, number] => [t, parts[j] / total]), scores: d.runs[i].map((r) => r.score) };
-    });
-  });
-  // The same quest in several reports (more seeds of it): one row.
+test.skipIf(process.env.PART !== 'fit')('fit', () => {
+  // The same quest in several reports (more seeds of it) is one row.
   const byId = new Map<string, Row>();
-  for (const r of read) {
-    const same = byId.get(r.cell.id);
-    if (same) same.scores.push(...r.scores);
-    else byId.set(r.cell.id, r);
+  for (const n of (process.env.REPORTS ?? '').split(',')) {
+    const d = JSON.parse(readFileSync(`tools/balance/out/${n}.json`, 'utf8')) as { summary: Cell[]; runs: { score: number }[][] };
+    d.summary.forEach((cell, i) => {
+      const scores = d.runs[i].map((r) => r.score);
+      const same = byId.get(cell.id);
+      if (same) same.scores.push(...scores);
+      else byId.set(cell.id, row(cell, scores));
+    });
   }
-  const all = [...byId.values()];
-  const out: Record<string, { shared: number; own: Record<string, number> }> = {};
-  const FOLDS = 3;
+  const runs = (r: Row) => r.cell.quest.type === 'subjugation' && r.alone && ['beast', 'human'].includes(ENEMIES[r.shares[0][0]].ai);
+  const all = [...byId.values()].filter((r) => !runs(r));
+  const ownFrom = Number(process.env.OWN_FROM ?? 3);
+  const out: Record<string, Scales> = {};
   for (const type of [...new Set(all.map((r) => r.cell.quest.type))]) {
     const rows = all.filter((r) => r.cell.quest.type === type);
-    // Out-of-fold: how far the held-out battles' average is from the prediction, cell by cell, less the battles' own noise.
-    const miss = (lambda: number) => {
-      let sq = 0, n = 0;
+    const types = [...new Set(rows.flatMap((r) => r.shares.map(([t]) => t)))].sort();
+    // Unknowns: the shared log scale, the lone enemy's, each enemy type's own; a scale of s takes b ln s off the score's logit.
+    const fitRow = (r: Row, use: (i: number) => boolean): FitRow => ({
+      offset: a + b * r.x,
+      features: [[0, -b], ...(r.alone ? [[1, -b] as [number, number]] : []), ...r.shares.map(([t, s]): [number, number] => [2 + types.indexOf(t), -b * s])],
+      n: r.scores.filter((_, i) => use(i)).length, sum: r.scores.reduce((s, v, i) => s + (use(i) ? v : 0), 0),
+    });
+    const HELD = 1e9;
+    const fit = (use: (i: number) => boolean, alone: boolean, own: number) =>
+      ridgeLogit(rows.map((r) => fitRow(r, use)), [0, 0, ...types.map(() => 0)], [0, alone ? 1 : HELD, ...types.map(() => own)]);
+    /** How far held-out battles' average typically is from the prediction, less the battles' own noise, in points of score. */
+    const miss = (alone: boolean, own: number) => {
+      const sq: number[] = [];
       for (let f = 0; f < FOLDS; f++) {
-        const m = fit(rows, (i) => i % FOLDS !== f, lambda);
+        const w = fit((i) => i % FOLDS !== f, alone, own);
         for (const r of rows) {
           const held = r.scores.filter((_, i) => i % FOLDS === f);
-          if (!held.length) continue;
-          const v = mean(r.scores.map((s) => (s - mean(r.scores)) ** 2)) * (r.scores.length / Math.max(1, r.scores.length - 1));
-          sq += (mean(held) - predict(r, m)) ** 2 - v / held.length;
-          n++;
+          if (!held.length || r.scores.length < 2) continue;
+          const m = mean(r.scores);
+          const noise = r.scores.reduce((s, v) => s + (v - m) ** 2, 0) / (r.scores.length - 1) / held.length;
+          sq.push((mean(held) - predict(w, fitRow(r, () => true))) ** 2 - noise);
         }
       }
-      return Math.sqrt(Math.max(0, sq / n));
+      return 100 * Math.sqrt(Math.max(0, mean(sq)));
     };
-    const tries = [Infinity, 100, 40, 20, 10, 5, 2, 1].map((l) => ({ l, m: miss(l) }));
-    const best = tries.reduce((x, y) => (y.m < x.m ? y : x));
-    const one = fit(rows, () => true, Infinity);
-    const f = fit(rows, () => true, best.l);
-    out[type] = { shared: Math.exp(f.shared), own: Object.fromEntries(Object.entries(f.own).map(([t, v]) => [t, Math.exp(v)])) };
-    const sorted = Object.entries(f.own).sort((x, y) => x[1] - y[1]).map(([t, v]) => `${t}${ENEMIES[t].lair ? '*' : ''} x${Math.exp(v).toFixed(2)}`);
-    process.stdout.write(`${type}: ${rows.reduce((s, r) => s + r.scores.length, 0)} battles, shared scale ${Math.exp(one.shared).toFixed(2)} (now ${GUILD.questTypes.threatScale[type]})\n`
-      + `  typical miss in score: ${(100 * tries[0].m).toFixed(1)} points with one scale, ${(100 * best.m).toFixed(1)} with enemies' own (ridge ${best.l}; ${tries.map((t) => `${t.l}: ${(100 * t.m).toFixed(1)}`).join(', ')})\n`
-      + `  with their own, shared ${Math.exp(f.shared).toFixed(2)}; easiest ${sorted.slice(0, 12).join(', ')}\n  hardest ${sorted.slice(-14).join(', ')}\n`);
+    const [one, lone] = [miss(false, HELD), miss(true, HELD)];
+    const best = [40, 20, 10, 5, 2].map((l) => ({ l, m: miss(true, l) })).reduce((x, y) => (y.m < x.m ? y : x));
+    const own = lone - best.m >= ownFrom;
+    const w = fit(() => true, true, own ? best.l : HELD);
+    const scale = (v: number) => Math.round(Math.exp(v) * 100) / 100;
+    out[type] = { shared: scale(w[0]), alone: scale(w[1]), own: own ? Object.fromEntries(types.map((t, i): [string, number] => [t, scale(w[2 + i])]).filter(([, s]) => Math.abs(Math.log(s)) >= Math.log(1.1))) : {} };
+    const list = Object.entries(out[type].own).sort((x, y) => x[1] - y[1]).map(([t, s]) => `${t} ${s}`);
+    process.stdout.write(`${type}: ${rows.reduce((s, r) => s + r.scores.length, 0)} battles. Typical miss in score: ${one.toFixed(1)} points with one scale, ${lone.toFixed(1)} with a lone enemy's, ${best.m.toFixed(1)} with enemies' own (ridge ${best.l})\n`
+      + `  threatScale ${out[type].shared} (now ${GUILD.questTypes.threatScale[type]}), aloneScale ${out[type].alone} (now ${GUILD.questTypes.aloneScale[type]})${list.length ? `; ${list.join(', ')}` : ''}\n`);
   }
-  writeFileSync('tools/balance/out/typefit.json', JSON.stringify(out, null, 1));
+  writeFileSync(OUT, JSON.stringify(out, null, 1));
+});
+
+test.skipIf(process.env.PART !== 'apply')('apply', () => {
+  const fit = JSON.parse(readFileSync(OUT, 'utf8')) as Record<QuestType, Scales>;
+  let guild = readFileSync('src/data/guild.json', 'utf8');
+  const write = (name: 'threatScale' | 'aloneScale', now: Record<string, number>) => {
+    guild = guild.replace(new RegExp(`"${name}": \\{[^}]*\\}`), `"${name}": { ${Object.entries(now).map(([t, v]) => `"${t}": ${v}`).join(', ')} }`);
+  };
+  const { threatScale, aloneScale } = GUILD.questTypes;
+  write('threatScale', { ...threatScale, ...Object.fromEntries(Object.entries(fit).map(([t, f]) => [t, f.shared])) });
+  write('aloneScale', Object.fromEntries(Object.entries({ ...aloneScale, ...Object.fromEntries(Object.entries(fit).map(([t, f]) => [t, f.alone])) }).filter(([, v]) => v !== 1)));
+  JSON.parse(guild);
+  writeFileSync('src/data/guild.json', guild);
+  let text = readFileSync('src/data/enemies.json', 'utf8');
+  for (const id of Object.keys(ENEMIES)) {
+    const threat = { ...ENEMIES[id].threat };
+    for (const [type, f] of Object.entries(fit) as [QuestType, Scales][]) {
+      if (f.own[id] === undefined) delete threat[type];
+      else threat[type] = f.own[id];
+    }
+    const start = text.indexOf(`\n    "${id}": {\n`);
+    const end = text.indexOf('\n    }', start);
+    let block = text.slice(start, end).replace(/, "threat": \{[^}]*\}/, '');
+    if (Object.keys(threat).length) block = block.replace(/("power": [0-9.]+)/, `$1, "threat": {${Object.entries(threat).map(([t, v]) => `"${t}": ${v}`).join(', ')}}`);
+    text = text.slice(0, start) + block + text.slice(end);
+  }
+  JSON.parse(text);
+  writeFileSync('src/data/enemies.json', text);
 });

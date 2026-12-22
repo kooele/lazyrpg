@@ -282,17 +282,20 @@ export interface QuestLike {
 }
 
 /**
- * How much a quest's type makes of an enemy's power: questTypes.threatScale, or in an Assault a great beast's own
- * (EnemyDef.lair). No type is a fight edge to edge, which the model is fitted to: 1.
+ * How much a quest's type makes of an enemy's power: questTypes.threatScale, times aloneScale if it's the only one, times
+ * the enemy type's own (EnemyDef.threat). No quest type is a plain fight edge to edge, which the model is fitted to: 1.
  */
-const typeScale = (enemy: string, type?: QuestType) =>
-  (type ? (type === 'assault' ? ENEMIES[enemy].lair?.threatScale : undefined) ?? GUILD.questTypes.threatScale[type] : undefined) ?? 1;
+function typeScale(enemy: string, q: QuestLike): number {
+  if (!q.type) return 1;
+  const { threatScale, aloneScale } = GUILD.questTypes;
+  return threatScale[q.type] * (questUnits(q) === 1 ? aloneScale[q.type] : 1) * (ENEMIES[enemy].threat?.[q.type] ?? 1);
+}
 
 /** A quest's enemies as fighters: each type in its mix, as many as it sends, its power scaled by the quest type. */
 export function questFighters(q: QuestLike): Fighter[] {
   return Object.entries(q.mix).filter(([, n]) => n > 0).map(([type, n]) => {
     const f = enemyFighter(type);
-    return { ...f, weight: n, factor: (f.factor ?? 1) * Math.sqrt(typeScale(type, q.type)) };
+    return { ...f, weight: n, factor: (f.factor ?? 1) * Math.sqrt(typeScale(type, q)) };
   });
 }
 

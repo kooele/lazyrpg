@@ -22,7 +22,7 @@ export interface JobArgs {
   /** First seed index (so a job can be extended with more seeds later). */
   seedStart?: number;
   level?: number[];
-  /** Plans 'board', 'groups' and 'lairs': the party's level relative to the quest's typical level. */
+  /** Plans 'board' and 'groups': the party's level relative to the quest's typical level. */
   levelOffset?: number[];
   talent?: string[];
   quality?: string[];
@@ -34,7 +34,7 @@ export interface JobArgs {
   count?: number[];
   /** The default plan: the enemy types of the quest; 'types': the types to test; 'questtypes': the quest types. */
   foes?: string[];
-  /** A preset in place of the cross product: 'types', 'levels', 'ranks', 'skulls', 'board', 'questtypes', 'foeskulls', 'groups', 'lairs'. */
+  /** A preset in place of the cross product: 'types', 'levels', 'ranks', 'skulls', 'board', 'questtypes', 'foeskulls', 'groups'. */
   plan?: string;
   /** Random-recruit parties (buildParty's `random` seeds) instead of the reference builds. */
   random?: number[];
@@ -244,15 +244,8 @@ function groupCells(a: JobArgs): Cell[] {
   return out;
 }
 
-/** Assaults on the great beasts (EnemyDef.lair), for lairfit.sim.ts: their groups (groupCells), at three levels each. */
-const lairCells = (a: JobArgs): Cell[] => groupCells({
-  levelOffset: [-3, 0, 3], ...a, qtype: ['assault'],
-  foes: Object.values(ENEMY_GROUPS).filter((g) => g.members.some((m) => m.min > 0 && ENEMIES[m.type].lair) && (!a.foes?.length || a.foes.includes(g.id))).map((g) => g.id),
-});
-
 export function cells(a: JobArgs): Cell[] {
   if (a.plan === 'groups') return groupCells(a);
-  if (a.plan === 'lairs') return lairCells(a);
   if (a.plan === 'foeskulls') return foeSkullCells(a);
   if (a.plan === 'questtypes') return questTypeCells(a);
   if (a.plan === 'types') return typeCells(a);

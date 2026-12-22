@@ -22,6 +22,7 @@ import { ENEMIES } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
 import { STAT_KEYS, type Stats } from '../../src/data/types';
 import { fighterValue, groupDefense, questFighters, referenceParty, referenceSize } from '../../src/game/power';
+import { ridgeLogit } from './ridge';
 
 interface Cell { quest: { mix: Record<string, number>; type?: string }; party: { level: number; size?: number }; ratio: number }
 interface Run { score: number; rounds: number }
@@ -46,24 +47,6 @@ const between = (pts: [number, number][], x: number) => {
   const [[x0, y0], [x1, y1]] = [pts[j - 1], pts[j]];
   return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
 };
-
-/** Solve M x = y (Gaussian elimination with pivoting). */
-function solve(M: number[][], y: number[]): number[] {
-  const A = M.map((r, i) => [...r, y[i]]);
-  const n = y.length;
-  for (let i = 0; i < n; i++) {
-    let p = i;
-    for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[p][i])) p = k;
-    [A[i], A[p]] = [A[p], A[i]];
-    for (let k = i + 1; k < n; k++) {
-      const f = A[k][i] / A[i][i];
-      if (f) for (let j = i; j <= n; j++) A[k][j] -= f * A[i][j];
-    }
-  }
-  const x = new Array<number>(n).fill(0);
-  for (let i = n - 1; i >= 0; i--) x[i] = (A[i][n] - A[i].slice(i + 1, n).reduce((s, v, k) => s + v * x[i + 1 + k], 0)) / A[i][i];
-  return x;
-}
 
 test.skipIf(process.env.PART !== 'fit')('fit', () => {
   const names = (process.env.REPORTS ?? 'lv1,lv2,bd1').split(',');
@@ -90,29 +73,11 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
   const T0 = 2 + LEVELS.length;
   const lambda = Number(process.env.LAMBDA ?? 20) / (4 * b * b);
   const levelLambda = Number(process.env.LEVEL_LAMBDA ?? 4) / (4 * b * b);
-  const w = [a, b, ...LEVELS.map(() => 0), ...types.map(() => 0)];
-  const features = rows.map((r) => {
-    const f: [number, number][] = [[0, 1], [1, r.x], ...levelShares(r.L).map(([i, s]): [number, number] => [2 + i, s])];
-    for (const [t, s] of r.shares) f.push([T0 + types.indexOf(t), -s]);
-    return f;
-  });
-  const sig = (z: number) => 1 / (1 + Math.exp(-z));
-  for (let it = 0; it < 40; it++) {
-    const g = w.map((v, i) => (i < 2 ? 0 : -(i < T0 ? levelLambda : lambda) * v));
-    const H = w.map((_, i) => w.map((__, j) => (i === j ? (i < 2 ? 1e-9 : i < T0 ? levelLambda : lambda) : 0)));
-    rows.forEach((r, k) => {
-      const p = sig(features[k].reduce((s, [i, v]) => s + w[i] * v, 0));
-      const e = r.runs.reduce((s, run) => s + run.score - p, 0);
-      const q = r.runs.length * p * (1 - p);
-      for (const [i, v] of features[k]) {
-        g[i] += e * v;
-        for (const [j, u] of features[k]) H[i][j] += q * v * u;
-      }
-    });
-    const step = solve(H, g);
-    step.forEach((s, i) => { w[i] += Math.max(-1, Math.min(1, s)); });
-    if (Math.max(...step.map(Math.abs)) < 1e-7) break;
-  }
+  const w = ridgeLogit(rows.map((r) => {
+    const features: [number, number][] = [[0, 1], [1, r.x], ...levelShares(r.L).map(([i, s]): [number, number] => [2 + i, s])];
+    for (const [t, s] of r.shares) features.push([T0 + types.indexOf(t), -s]);
+    return { features, n: r.runs.length, sum: r.runs.reduce((s, run) => s + run.score, 0) };
+  }), [a, b, ...LEVELS.map(() => 0), ...types.map(() => 0)], [0, 0, ...LEVELS.map(() => levelLambda), ...types.map(() => lambda)]);
   const [A, B] = w;
   const d = Object.fromEntries(types.map((t, i) => [t, w[T0 + i] / (2 * B)]));
   const now = GUILD.strength.skillGroupCorrection;

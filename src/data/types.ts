@@ -699,11 +699,13 @@ export interface EnemyDef {
   powerEstimate?: number;
   /** How it fights. */
   ai: EnemyAi;
+  /** The great beasts: what an Assault on one's home calls it ("Lair", "Eyrie"). */
+  lair?: string;
   /**
-   * The great beasts: what an Assault on one's home calls it ("Lair", "Eyrie"), and how dangerous the beast is there
-   * next to a fight in the open (its power is multiplied by threatScale, in place of the Assault's own in guild.json).
+   * How dangerous it is in a quest type next to most enemies (its power is multiplied by this on top of
+   * questTypes.threatScale in guild.json); types left out: 1. Measured by tools/balance/typefit.sim.ts.
    */
-  lair?: { name: string; threatScale: number };
+  threat?: Partial<Record<QuestType, number>>;
   /** Monsters: public/art/monsters/<type id>.svg, drawn as `kind` in `color` (tools/generate-art.mjs).
    *  Humans: body models to pick from (default: the adventurer models). */
   art: { kind: MonsterKind; color?: string; models?: UnitModel[] };

@@ -82,12 +82,18 @@ describe('strength model', () => {
     expect(skullsAtLevel(20)).toBeCloseTo(10.02, 2);
   });
 
-  it("in an Assault a great beast's power is scaled by its own lair threat, its followers' by the Assault's", () => {
-    const mix = { young_dragon: 1, kobold: 6 };
-    const [open, lair] = [questFighters({ mix, type: 'collect' }), questFighters({ mix, type: 'assault' })];
-    const scale = (i: number) => (lair[i].factor! / open[i].factor!) ** 2 * GUILD.questTypes.threatScale.collect;
-    expect(scale(0)).toBeCloseTo(ENEMIES.young_dragon.lair!.threatScale, 9);
-    expect(scale(1)).toBeCloseTo(GUILD.questTypes.threatScale.assault, 9);
+  it("a quest type scales its enemies' power: all of them, a lone one more, and some enemy types by a threat of their own", () => {
+    const { threatScale, aloneScale } = GUILD.questTypes;
+    const scale = (mix: Record<string, number>, type: 'assault' | 'defense', i = 0) => (questFighters({ mix, type })[i].factor! / questFighters({ mix })[i].factor!) ** 2;
+    const own = (id: string, type: 'assault' | 'defense') => ENEMIES[id].threat?.[type] ?? 1;
+    for (const type of ['assault', 'defense'] as const) {
+      expect(scale({ young_dragon: 1, kobold: 6 }, type)).toBeCloseTo(threatScale[type] * own('young_dragon', type), 9);
+      expect(scale({ young_dragon: 1, kobold: 6 }, type, 1)).toBeCloseTo(threatScale[type] * own('kobold', type), 9);
+      expect(scale({ young_dragon: 1 }, type)).toBeCloseTo(threatScale[type] * aloneScale[type] * own('young_dragon', type), 9);
+    }
+    // A dragon holds its lair better than soldiers hold a post.
+    expect(own('adult_dragon', 'assault')).toBeGreaterThan(1.3);
+    expect(own('mercenary', 'assault')).toBeLessThan(1);
   });
 
   it('a giant rat is weaker than any level-1 Adventurer: enemies come in numbers, not as giants', () => {

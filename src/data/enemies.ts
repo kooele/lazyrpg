@@ -3,7 +3,7 @@
 import raw from './enemies.json';
 import { ARMORS, QUALITIES, SKILLS, UNIT_TAG_NAMES, WEAPONS } from './content';
 import { QUEST_SITES } from './region';
-import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, MONSTER_KINDS, LOOT_KINDS, STAT_KEYS, isKg, type DropDef, type EnemyAbility, type EnemyAi, type EnemyDef, type EnemyGroup, type EnemyLoadout, type MonsterKind, type QualityId, type Stats, type UnitModel } from './types';
+import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, MONSTER_KINDS, LOOT_KINDS, QUEST_TYPES, STAT_KEYS, isKg, type DropDef, type EnemyAbility, type EnemyAi, type EnemyDef, type EnemyGroup, type EnemyLoadout, type MonsterKind, type QualityId, type Stats, type UnitModel } from './types';
 
 export interface EncounterRules {
   maxEnemies: number;
@@ -206,7 +206,13 @@ export function parseEnemies(data: unknown): ParsedEnemies {
       power: num(d.power ?? 1, `${p}.power`),
       ...(d.powerEstimate !== undefined ? { powerEstimate: num(d.powerEstimate, `${p}.powerEstimate`) } : {}),
       ai,
-      ...(d.lair !== undefined ? { lair: { name: str(obj(d.lair, `${p}.lair`).name, `${p}.lair.name`), threatScale: num(obj(d.lair, `${p}.lair`).threatScale, `${p}.lair.threatScale`) } } : {}),
+      ...(d.lair !== undefined ? { lair: str(d.lair, `${p}.lair`) } : {}),
+      ...(d.threat !== undefined ? {
+        threat: Object.fromEntries(Object.entries(obj(d.threat, `${p}.threat`)).map(([q, v]) => {
+          if (!(QUEST_TYPES as readonly string[]).includes(q)) fail(`${p}.threat.${q}`, 'is not a quest type');
+          return [q, num(v, `${p}.threat.${q}`)];
+        })),
+      } : {}),
       art: { kind, color: typeof art.color === 'string' ? art.color : undefined, models },
       stats,
       skills,
