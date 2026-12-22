@@ -960,6 +960,10 @@ export interface QuestReport {
   fullRenown: number;
   /** The quest's whole report, line by line (injuries, XP, loot, the way home). */
   lines: string[];
+  /** Members who died in its battle. */
+  deaths?: number;
+  /** Fought, but the party isn't back yet: the gold and renown are what it gets once it is (completeQuest in city.ts). */
+  pending?: boolean;
 }
 
 export interface Quest {
@@ -1074,6 +1078,8 @@ export interface Travel {
   carriage?: Carriage;
   /** The quest's battle has been fought (won or lost): the party is heading home. */
   fought?: boolean;
+  /** Set out without a quest: one accepted meanwhile waits until the party is back and sets out again. */
+  roaming?: boolean;
   /** Hours travelled on roads and paths since the last roll for an encounter (see encounters.ts). */
   encounterHours?: { road: number; path: number };
   /** A group the party has met and not yet fought or passed by. */
@@ -1143,7 +1149,7 @@ export interface GameState {
   workshopOrders: WorkshopOrder[];
   /** How the last quest went, shown at the city gate when the party gets back (cleared once seen). */
   questReport?: QuestReport;
-  /** The quest the party has accepted and not yet fought. */
+  /** The quest the party has accepted and not yet completed (fought, and the party back in the city). */
   quest: Quest | null;
   /** Day the party last came back from a quest, and who went. */
   lastQuestDay: number;

@@ -5,7 +5,7 @@ import type { Travel } from '../data/types';
 import { healthOf, moraleOf } from '../game/condition';
 import { markDirty, requireState, session } from '../game/session';
 import {
-  arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, innBlock, makeCamp, questSite, returnHome, routeLine, routeTo, travelBlock, travelSpeed,
+  arrival, atNode, atSea, attackBlock, clock, destination, duration, hourOf, innBlock, makeCamp, questAhead, questSite, returnHome, routeLine, routeTo, travelBlock, travelSpeed,
   travelPoint, travelToward, travellers, waitFor, whereText,
 } from '../game/travel';
 import { endDayFlow } from '../ui/endDay';
@@ -15,7 +15,7 @@ import { isSettlement, nightlySupplies } from '../game/supplies';
 import { cargoDialog } from '../ui/cargo';
 import { suppliesDialog } from '../ui/supplies';
 import { checkEncounters, encounterText, getawayChance, tryGetaway } from '../game/encounters';
-import { dangerRating, skullText } from '../game/board';
+import { dangerRating, questFought, skullText } from '../game/board';
 import { ENEMY_GROUPS } from '../data/enemies';
 import { makeRng } from '../game/character';
 import { cityHeader, rankBadge } from '../ui/hud';
@@ -174,10 +174,11 @@ export class RegionScene extends Phaser.Scene {
       else text(this, mx + 6, MY + MH - 48, `↓ ${x.name}`, style).setOrigin(0, 0.5);
     }
     // Places: the city, Crossroad, the towns and the quest sites (the quest's own is red).
-    const site = state.quest ? questSite(state.quest) : null;
+    const ahead = viewing ? state.quest : questAhead(state);
+    const site = ahead ? questSite(ahead) : null;
     for (const n of REGION_NODES) {
       if (n.kind === 'junction' || n.kind === 'sea') continue;
-      this.pin(n, n.id === site && !t.fought, n.id === target);
+      this.pin(n, n.id === site, n.id === target);
     }
     // The party (placed by refreshLive).
     const marker = this.add.container(0, 0).setDepth(5);
@@ -199,14 +200,14 @@ export class RegionScene extends Phaser.Scene {
     const where = text(this, RX + 12, MY + 34, '', { fontSize: '13px', wordWrap: { width: RW - 24 } });
     if (state.quest) {
       rankBadge(this, RX + 12, MY + 76, state.quest.rank, 20);
-      text(this, RX + 38, MY + 74, state.quest.title, { fontSize: '12px', color: t.fought ? COLORS.dim : COLORS.text, wordWrap: { width: RW - 50 } });
-    } else text(this, RX + 12, MY + 76, t.fought ? 'Quest done: heading home.' : 'No quest.', { fontSize: '12px', color: COLORS.dim });
+      text(this, RX + 38, MY + 74, `${questFought(state) ? 'Fought, Return to Complete: ' : ''}${state.quest.title}`, { fontSize: '12px', color: ahead ? COLORS.text : COLORS.dim, wordWrap: { width: RW - 50 } });
+    } else text(this, RX + 12, MY + 76, t.fought ? 'Quest done: heading home.' : t.roaming ? 'Out without a quest.' : 'No quest.', { fontSize: '12px', color: COLORS.dim });
 
     // Where to: the picked place, how far, and when the party would get there.
     let y = MY + 136;
     panel(this, RX, y, RW, 96);
     const heading = target === null ? 'Destination' : viewing ? (target === dest.id && state.quest ? 'Your Quest' : 'If You Set Out Now')
-      : target === dest.id ? (t.fought || !state.quest ? 'Heading Home' : 'Heading for the Quest') : 'Picked Destination';
+      : target === dest.id ? (ahead ? 'Heading for the Quest' : 'Heading Home') : 'Picked Destination';
     text(this, RX + 12, y + 6, heading, { fontSize: '12px', color: COLORS.dim });
     text(this, RX + 12, y + 24, target === null ? 'None' : cap(regionNode(target).name), { fontSize: '15px', color: target === null ? COLORS.dim : COLORS.text });
     const away = text(this, RX + 12, y + 46, '', { fontSize: '13px', wordWrap: { width: RW - 24 } });
@@ -216,7 +217,7 @@ export class RegionScene extends Phaser.Scene {
 
     if (viewing) {
       // Just looking: setting out happens at the city gate.
-      text(this, RX + 4, y + 106, state.quest ? 'Set out from the city gate to travel.' : 'Accept a quest at the Adventurer Guild, then set out from the city gate to travel.', {
+      text(this, RX + 4, y + 106, `Set out from the City Gate to travel${state.quest ? '' : ', with a quest or without one'}.`, {
         fontSize: '12px', color: COLORS.dim, wordWrap: { width: RW - 8 },
       });
       return;
@@ -262,7 +263,13 @@ export class RegionScene extends Phaser.Scene {
       const name = regionNode(t.at).name;
       button(this, RX, by, half, BH, 'Market', () => suppliesDialog(this, `The Market at ${name}`, travellers(state), () => this.render()), { fontSize: 13 });
       const inn = innBlock(state);
-      if (t.at !== CITY_NODE) button(this, RX + half + 6, by, half, BH, inn && /gold/.test(inn) ? 'Inn: Not Enough Gold' : `Inn: End Day (${innCost(state, t.members)}g)`, () => this.leave(() => this.camp(true)), {
+      // Still at the gate (or back at it): in again without going anywhere.
+      if (t.at === CITY_NODE) button(this, RX + half + 6, by, half, BH, 'Back into the City', () => this.leave(() => {
+        returnHome(state);
+        markDirty();
+        this.scene.start('City', { arrived: true });
+      }), { fontSize: 12, fill: COLORS.fillCool });
+      else button(this, RX + half + 6, by, half, BH, inn && /gold/.test(inn) ? 'Inn: Not Enough Gold' : `Inn: End Day (${innCost(state, t.members)}g)`, () => this.leave(() => this.camp(true)), {
         fontSize: 12, fill: COLORS.fillCool, enabled: !inn,
       });
       by += BH + 6;

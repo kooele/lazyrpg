@@ -29,8 +29,8 @@
       "_comment": "Each day of a quest's journey adds gold and renown, and goldShare of its usual-pay gold (before the pay roll's luck, times it) and renownShare of its renown. Quests inside the city (0 days: the slums and the sewers) get none. Members also get a day of training XP per day of the journey, at least one (see xp). A place's trip is a fixed number of days, there and back (board.ts PLACES, from src/data/region.ts).",
       "goldShare": 0.15,
       "gold": 15,
-      "renownShare": 0.1,
-      "renown": 1
+      "renownShare": 0.15,
+      "renown": 1.5
     }
   },
   "questTypes": {

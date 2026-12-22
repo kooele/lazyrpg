@@ -404,3 +404,12 @@ export function postQuests(state: GameState, rng: Rng, maxPosts = GUILD.board.ma
   const regular = () => g.board.filter((q) => !q.promotion).length;
   for (let i = 0; i < maxPosts && regular() < GUILD.boardSize; i++) g.board.push(makeQuest(postedRank(rng), state.day, rng));
 }
+
+/** The party's quest has been fought and waits to be completed: the party is on its way home with it. */
+export const questFought = (state: GameState) => !!state.quest && !!state.travel?.fought && !!state.questReport?.pending;
+
+/** Why the party can't take on another quest (null if it can): one at a time, until it's completed. */
+export function questBlock(state: GameState): string | null {
+  if (!state.quest) return null;
+  return questFought(state) ? `Your quest isn't completed until the party is back in ${GUILD.city}.` : 'You already have a quest. Finish it first.';
+}

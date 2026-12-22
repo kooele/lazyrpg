@@ -2864,17 +2864,17 @@ export class BattleScene extends Phaser.Scene {
       const r = state.questReport!;
       r.lines.unshift(...hunt.lines);
       win = r.success;
-      title = r.success ? 'Quest Complete!' : 'Quest Failed';
+      title = r.success ? 'Objective Complete!' : 'Quest Failed';
       const how = outcome === 'victory' ? 'The enemy is driven off.' : outcome === 'left' ? 'The party has left the area.' : this.battle.living('player').length ? 'The party has fled.' : 'The party has fallen.';
       lines = [
         how,
         ...hunt.lines,
         `Completion: ${Math.round(r.completion * 100)}% (${Math.round(this.objective!.fullAt * 100)}% pays in full)`,
-        `Reward: ${r.gold} of ${r.fullGold} Gold`,
-        `Renown: ${r.renown >= 0 ? '+' : ''}${Math.round(r.renown)}`,
+        `${r.pending ? 'Reward on Return' : 'Reward'}: ${r.gold} of ${r.fullGold} Gold`,
+        `${r.pending ? 'Renown on Return' : 'Renown'}: ${r.renown >= 0 ? '+' : ''}${Math.round(r.renown)}`,
         ...r.lines.filter((l) => l.endsWith(DIED)),
         ...(cargoOver(state) ? ['The party can\'t carry everything it has now: pick what to leave behind on the map.'] : []),
-        'The full report is waiting at the city gate.',
+        r.pending ? `The quest is completed, and pays, once the party is back in ${GUILD.city}. The full report waits at the city gate.` : 'The full report is waiting at the city gate.',
       ];
     }
 

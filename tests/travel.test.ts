@@ -6,9 +6,10 @@ import { questSkulls } from '../src/game/power';
 import { ENEMY_GROUPS, LOCATION_GROUPS } from '../src/data/enemies';
 import { GUILD } from '../src/data/guild';
 import { createCharacter, makeRng } from '../src/game/character';
-import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
+import { acceptQuest, benchMember, buyDrinks, canTakeQuest, departBlock, drinkers, newCampaign, questFought, resolveQuest, setLineupSlot, toggleLineup } from '../src/game/city';
+import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
-import { arrival, attackBlock, hourOf, makeCamp, questSite, routeTo, setOut, travelBlock, travelPoint, travelToward, waitFor, whereText } from '../src/game/travel';
+import { arrival, attackBlock, destination, hourOf, makeCamp, questAhead, questSite, returnHome, routeTo, setOut, suppliesAhead, travelBlock, travelPoint, travelToward, travellers, waitFor, whereText } from '../src/game/travel';
 import { pathSite } from '../src/game/encounters';
 
 const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
@@ -178,6 +179,39 @@ describe('travel', () => {
     expect(attackBlock(s)).toBeNull();
   });
 
+  it('sets out without a quest, goes anywhere, and comes back; a quest accepted meanwhile waits for the next journey', () => {
+    const s = start();
+    expect(departBlock(s)).toBeNull();
+    const r = setOut(s);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.lines[0]).toMatch(/without a quest/);
+    expect(s.travel).toMatchObject({ at: CITY_NODE, members: [s.mainId], roaming: true });
+    expect(destination(s).id).toBe(CITY_NODE);
+    expect(travelToward(s, 'holm').arrived).toBe(true);
+    expect(suppliesAhead(s).nights).toBe(0); // home by dusk
+    // A quest accepted now, even one right here, isn't this journey's.
+    acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
+    s.quest!.place = 'holm';
+    expect(questAhead(s)).toBeNull();
+    expect(attackBlock(s)).toMatch(/without a quest/);
+    const saved = parseSave(serializeSave(s));
+    if (!saved.ok) throw new Error(saved.error);
+    expect(saved.state.travel).toMatchObject({ at: 'holm', roaming: true });
+    // Back: no quest was done, so no drinks, and the party can set out on it at once.
+    expect(travelToward(s, CITY_NODE).arrived).toBe(true);
+    expect(s.travel).toBeUndefined();
+    expect(drinkers(s)).toEqual([]);
+    expect(s.quest).not.toBeNull();
+    expect(setOut(s).ok).toBe(true);
+    expect(s.travel!.roaming).toBeUndefined();
+    expect(questAhead(s)).toBe(s.quest);
+    // Changed their mind at the gate: straight back in.
+    returnHome(s);
+    expect(s.travel).toBeUndefined();
+    s.lineup = [];
+    expect(departBlock(s)).toMatch(/No adventurers in the lineup/);
+  });
+
   it('travels a little at a time, stopping at dusk or on arrival', () => {
     const s = withQuest('fallowCross');
     setOut(s);
@@ -236,13 +270,79 @@ describe('travel', () => {
     resolveQuest(s, 'victory', makeRng(3));
     expect(hourOf(s)).toBeCloseTo(hour + 2);
     expect(s.travel!.fought).toBe(true);
-    expect(attackBlock(s)).toMatch(/done/);
+    expect(attackBlock(s)).toMatch(/fought/);
     expect(travelToward(s, CITY_NODE).arrived).toBe(true);
     expect(s.lastQuestDay).toBe(s.day);
     // Back through the gate: a round of drinks for those who went.
     expect(drinkers(s).map((c) => c.id)).toEqual([s.mainId]);
     expect(buyDrinks(s, 'standard')).toBeNull();
     expect(drinkers(s)).toEqual([]);
+  });
+
+  it('a quest is completed, and pays, only once the party is back; until then no other can be accepted', () => {
+    const s = withQuest('holm');
+    const q = s.quest!;
+    const other = s.guild.board.find((x) => canTakeQuest(s, x))!;
+    setOut(s);
+    travelToward(s, questSite(q));
+    const { gold, renown } = s;
+    const xp = s.party[0].xp;
+    const level = s.party[0].level;
+    resolveQuest(s, 'victory', makeRng(3), [], [], { killed: [], total: 0 }, 2, 1);
+    // The battle gives its XP; the rest waits.
+    expect(s.party[0].level > level || s.party[0].xp > xp).toBe(true);
+    expect([s.gold, s.renown, s.progress.victories]).toEqual([gold, renown, 0]);
+    expect(s.quest).toBe(q);
+    expect(s.questReport).toMatchObject({ pending: true, success: true, gold: q.reward });
+    expect(questFought(s)).toBe(true);
+    expect(acceptQuest(s, other.id)).toMatch(/isn't completed until the party is back/);
+    expect(resolveQuest(s, 'victory', makeRng(3))).toEqual([]); // not twice
+    // It survives a save.
+    const saved = parseSave(serializeSave(s));
+    if (!saved.ok) throw new Error(saved.error);
+    expect(questFought(saved.state)).toBe(true);
+    for (const x of [saved.state, s]) {
+      const r = travelToward(x, CITY_NODE);
+      expect(r.arrived).toBe(true);
+      expect(r.lines.join(' ')).toMatch(/Reward: /);
+      expect(x.gold).toBe(gold + q.reward);
+      expect(x.renown).toBeGreaterThan(renown);
+      expect(x.progress.victories).toBe(1);
+      expect(x.quest).toBeNull();
+      expect(x.questReport!.pending).toBeUndefined();
+      expect(acceptQuest(x, other.id)).toBeNull();
+    }
+  });
+
+  it('a quest nobody comes back from fails and pays nothing', () => {
+    const s = withQuest('holm');
+    s.renown = 50;
+    const c = randomAdventurer(3, makeRng(5));
+    c.traits = [];
+    s.party.push(c);
+    s.lineup = [c.id];
+    setOut(s);
+    travelToward(s, questSite(s.quest!));
+    const gold = s.gold;
+    resolveQuest(s, 'defeat', makeRng(3), [{ id: c.id, lowestHp: 0, fell: true, fate: 'bledOut' }], [], undefined, 2, 1);
+    expect(travellers(s)).toEqual([]);
+    expect(s.gold).toBe(gold);
+    expect(returnHome(s).join(' ')).toMatch(/Nobody came back/);
+    expect(s.gold).toBe(gold);
+    expect(s.renown).toBeLessThan(50);
+    expect(s.quest).toBeNull();
+    expect(s.progress).toMatchObject({ victories: 0, defeats: 1 });
+    expect(s.questReport).toMatchObject({ success: false, gold: 0 });
+  });
+
+  it('a save from before quests were completed at the gate: already paid, and a quest accepted since is kept', () => {
+    const s = withQuest('holm');
+    s.travel = { at: 'holm', members: [s.mainId], fought: true };
+    const gold = s.gold;
+    returnHome(s);
+    expect(s.gold).toBe(gold);
+    expect(s.quest).not.toBeNull();
+    expect(s.lastQuestDay).toBe(s.day);
   });
 
   it('the lineup is fixed on the road; schedules are not', () => {

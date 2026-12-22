@@ -6,7 +6,7 @@ import type { Character, GameState, Quest, Travel, TravelEncounter } from '../da
 import { cargoOver, unloadCargo } from './cargo';
 import { collectGear } from './smithy';
 import type { Rng } from './character';
-import { departBlock, endDay, innCost, lineupMembers, note, tidyLineup } from './city';
+import { completeQuest, departBlock, endDay, innCost, lineupMembers, note, tidyLineup } from './city';
 import { isSettlement, nightlySupplies } from './supplies';
 import { asKnown, revealAll, takeReveals, traitMult, traitsWith } from './traits';
 import { carriageAtHand, carriageBonus } from './workshop';
@@ -147,16 +147,16 @@ export function travelBlock(state: GameState): string | null {
   return null;
 }
 
-/** Set out from the city gate on the accepted quest (the lineup goes). Returns messages, or a reason it can't. */
+/** Set out from the city gate (the lineup goes), on the accepted quest or without one. Returns messages, or a reason it can't. */
 export function setOut(state: GameState): { ok: true; lines: string[] } | { ok: false; reason: string } {
   const block = departBlock(state);
-  if (block || !state.quest) return { ok: false, reason: block ?? 'Accept a quest at the Adventurer Guild first.' };
+  if (block) return { ok: false, reason: block };
   const members = lineupMembers(state);
-  state.travel = { at: CITY_NODE, members: members.map((c) => c.id), ...(state.carriage ? { carriage: { ...state.carriage } } : {}) };
-  const site = regionNode(questSite(state.quest));
+  const q = state.quest;
+  state.travel = { at: CITY_NODE, members: members.map((c) => c.id), ...(q ? {} : { roaming: true }), ...(state.carriage ? { carriage: { ...state.carriage } } : {}) };
   // A Strong Back shows as they shoulder the load.
   for (const c of members) revealAll(c, traitsWith(c, 'cargo'));
-  const lines = [note(state, `Set out from ${GUILD.city} at ${clock(hourOf(state))} for "${state.quest.title}" at ${site.name}.`)];
+  const lines = [note(state, `Set out from ${GUILD.city} at ${clock(hourOf(state))} ${q ? `for "${q.title}" at ${regionNode(questSite(q)).name}` : 'without a quest'}.`)];
   return { ok: true, lines: [...lines, ...takeReveals().map((x) => note(state, x))] };
 }
 
@@ -269,29 +269,41 @@ export function innBlock(state: GameState): string | null {
   return null;
 }
 
-/** Back through the city gate: the journey ends. */
+/** Back through the city gate: the journey ends, and the quest fought on it is completed (completeQuest). */
 export function returnHome(state: GameState): string[] {
   const t = state.travel;
   if (!t) return [];
-  const members = travellers(state).map((c) => c.id);
+  const back = travellers(state);
+  const members = back.map((c) => c.id);
   unloadCargo(state);
   delete state.travel;
   if (t.fought) {
     state.lastQuestDay = state.day;
     state.questMembers = members;
   }
-  tidyLineup(state);
   const lines = [note(state, `Back in ${GUILD.city} at ${clock(hourOf(state))} on day ${state.day}.`)];
+  if (t.fought) lines.push(...completeQuest(state, back));
+  tidyLineup(state);
   // What the Smithy finished for them meanwhile.
   for (const t of collectGear(state)) lines.push(note(state, t));
   lines.push(hourOf(state) >= DUSK ? 'Night has fallen. End the day when you\'re ready: everyone sleeps where they lodge.' : 'End the day when you\'re ready: everyone sleeps where they lodge.');
   return lines;
 }
 
+/**
+ * The quest the party out on the road still has to fight: the one it set out on, until it's fought. Not one accepted
+ * since (it waits until the party is back and sets out again). Null in the city.
+ */
+export function questAhead(state: GameState): Quest | null {
+  const t = state.travel;
+  return t && !t.fought && !t.roaming ? state.quest : null;
+}
+
 /** Whether the party can attack its quest now: at the quest site, not yet fought, before dusk. */
 export function attackBlock(state: GameState): string | null {
   const t = state.travel;
-  if (t?.fought) return 'The quest is done. Head back to the city.';
+  if (t?.fought) return 'The quest is fought. Head back to the city to complete it.';
+  if (t?.roaming) return 'The party set out without a quest.';
   if (!t || !state.quest) return 'No quest to attack.';
   if (atNode(t) !== questSite(state.quest)) return `The quest is at ${regionNode(questSite(state.quest)).name}.`;
   if (hourOf(state) >= DUSK) return 'Night has fallen. Make camp and attack at dawn.';
@@ -299,10 +311,10 @@ export function attackBlock(state: GameState): string | null {
   return null;
 }
 
-/** The place the party is heading for: the quest site, or home once it's fought. */
+/** The place the party is heading for: the quest site, or home once it's fought (or without a quest). */
 export function destination(state: GameState): RegionNode {
-  const t = state.travel;
-  return regionNode(t && !t.fought && state.quest ? questSite(state.quest) : CITY_NODE);
+  const q = questAhead(state);
+  return regionNode(q ? questSite(q) : CITY_NODE);
 }
 
 /** When the party would arrive after `hours` of travel from now (or from hour `from` of a day), camping each night at dusk: days from today, and the hour. */
@@ -342,9 +354,8 @@ export function suppliesAhead(state: GameState): { nights: number; perNight: num
   const perNight = nightlySupplies(travellers(state));
   if (!t) return { nights: 0, perNight, needed: 0 };
   const speed = travelSpeed(state, true);
-  const legs = t.fought || !state.quest
-    ? [routeTo(t, CITY_NODE)?.hours ?? 0]
-    : [routeTo(t, questSite(state.quest))?.hours ?? 0, hoursFromCity(questSite(state.quest))];
+  const q = questAhead(state);
+  const legs = q ? [routeTo(t, questSite(q))?.hours ?? 0, hoursFromCity(questSite(q))] : [routeTo(t, CITY_NODE)?.hours ?? 0];
   let nights = 0;
   let hour = hourOf(state);
   legs.forEach((leg, i) => {

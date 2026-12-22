@@ -30,7 +30,7 @@ export function suppliesDialog(scene: Phaser.Scene, title: string, members: Char
     info.setText([
       `Supplies: ${T.supplyPrice} gold each. One feeds a member for a night camped on the road.`,
       `You carry ${have} suppl${have === 1 ? 'y' : 'ies'} (cargo ${cargoText(state)}). Gold: ${state.gold}.`,
-      members.length && (state.quest || state.travel) ? `${state.travel ? 'The road ahead' : 'The quest\'s trip'}: about ${trip.nights} night${trip.nights === 1 ? '' : 's'} on the road at ${trip.perNight} a night: ${trip.needed} supplies.` : '',
+      members.length && (state.quest || state.travel) ? `${state.travel ? 'The road ahead' : 'The quest\'s trip'}: about ${trip.nights} night${trip.nights === 1 ? '' : 's'} on the road at ${trip.perNight} a night: ${trip.needed} supplies.` : members.length ? `A night camped takes ${trip.perNight}.` : '',
     ].filter(Boolean).join('\n'));
   };
   refresh();

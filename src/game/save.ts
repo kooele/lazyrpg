@@ -376,6 +376,7 @@ function validateTravel(raw: unknown, party: Character[]): Travel {
     ...(o.carriage === undefined ? {} : { carriage: validateCarriage(o.carriage, 'travel.carriage') }),
     members: arr(o.members, 'travel.members').filter((id): id is string => typeof id === 'string' && ids.has(id)),
     ...(o.fought === true ? { fought: true } : {}),
+    ...(o.roaming === true ? { roaming: true } : {}),
     ...validateEncounterState(o),
   };
 }
@@ -520,6 +521,8 @@ function validateQuestReport(raw: unknown): QuestReport | undefined {
     renown: n(raw.renown),
     fullRenown: n(raw.fullRenown, 0),
     lines: Array.isArray(raw.lines) ? raw.lines.filter((l): l is string => typeof l === 'string') : [],
+    ...(raw.deaths === undefined ? {} : { deaths: n(raw.deaths, 0, 99) }),
+    ...(raw.pending === true ? { pending: true } : {}),
   };
 }
 

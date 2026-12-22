@@ -2,7 +2,7 @@
 // offered to the party for renown, and they earn none (guild.json huntersGuild). Pure logic (no Phaser).
 import { GUILD } from '../data/guild';
 import { RANKS, SPECIAL_QUEST_TYPES, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
-import { makeQuest } from './board';
+import { makeQuest, questBlock } from './board';
 import type { Rng } from './character';
 
 /** The Hunter's Guild's offers to the party. */
@@ -56,7 +56,8 @@ export function huntersGuildDay(state: GameState, rng: Rng): void {
 export function claimBlock(state: GameState, id: string): string | null {
   const q = specialOffers(state).find((x) => x.id === id);
   if (!q) return "The Hunter's Guild no longer offers that quest.";
-  if (state.quest) return 'You already have a quest. Finish it first.';
+  const block = questBlock(state);
+  if (block) return block;
   if (RANKS.indexOf(q.rank) < RANKS.indexOf(state.rank)) return `Your party must be ${q.rank} rank or higher for this quest.`;
   const cost = claimCost(q);
   if (state.renown < cost) return `Not enough renown (${cost} needed, you have ${Math.floor(state.renown)}).`;

@@ -7,7 +7,7 @@ import { greedWord } from '../game/people';
 import { debugMode } from '../game/debug';
 import { scoutFloor } from '../game/scouting';
 import { showmatchBet, showmatchCheck, showmatchRank, wouldAccept } from '../game/showmatch';
-import { acceptQuest, buyGuildDrink, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, noteReveals, recruitBlock, recruitPartyMember } from '../game/city';
+import { acceptQuest, buyGuildDrink, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, noteReveals, questFought, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
 import { contractDemand, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold, refreshHall } from '../game/guild';
@@ -82,7 +82,7 @@ export class GuildScene extends Phaser.Scene {
     const lineup = lineupMembers(state);
     const up = nextRank(state.rank);
     const status = state.quest
-      ? `Accepted: ${state.quest.title}. Set out from the city screen.`
+      ? questFought(state) ? `Fought: ${state.quest.title}. It's completed once the party is back in ${GUILD.city}; take the next quest then.` : `Accepted: ${state.quest.title}. ${state.travel ? 'The party is out on the road.' : 'Set out from the city screen.'}`
       : `Your party is ${state.rank} rank: it can take ${state.rank}-rank quests and below.${up ? ` ${up}-rank promotion quest at ${rankThreshold(up)} renown (you have ${Math.round(state.renown)}).` : ''}`;
     text(this, 20, 116, status, { fontSize: '14px', color: state.quest ? COLORS.gold : COLORS.text });
     text(this, 20, 136, `Lineup (${lineup.length}/${MAX_PARTY_SIZE}): ${lineup.map((c) => `${c.name} Lv${c.level}`).join(', ')}   (change it in Manage Party)`, {
@@ -116,7 +116,7 @@ export class GuildScene extends Phaser.Scene {
     }
     list.setItems(rows, 'keep');
     if (quests.length === 0) text(this, WIDTH / 2, 320, 'No quests you can take right now. Check back tomorrow.', { color: COLORS.dim }).setOrigin(0.5);
-    if (state.quest) {
+    if (state.quest && !state.travel) {
       button(this, WIDTH - 196, 112, 180, 36, 'Set Out Now', () => this.scene.start('City'), { fill: COLORS.fillDanger, fontSize: 14 });
     }
   }

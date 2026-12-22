@@ -118,7 +118,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `If you can't make a payment, the office takes the residence back at once, as if you had sold it.\n\n`
     + `Selling a residence before its loan is paid off settles the loan: you get the office's price less what you still owe, or nothing if you owe more.`);
   add('City', 'Blessings',
-    `Donate at a church for a blessing: every battle stat of everyone on the next quest goes up, and the blessing fades when that quest ends. One blessing at a time: a bigger donation replaces a smaller one.\n`
+    `Donate at a church for a blessing: every battle stat of everyone on the next quest goes up, and the blessing fades after that quest's battle. One blessing at a time: a bigger donation replaces a smaller one.\n`
     + CHURCHES.map((id) => G.churches[id].donations.map((d) => `• ${G.churches[id].name}: ${d.gold} gold for +${d.blessingPct}%`).join('\n')).join('\n'));
   add('City', 'Healing',
     `Pay a church to restore Health at once:\n`
@@ -163,7 +163,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Every kind of enemy is always as strong: a wolf is a wolf at every rank. Harder quests bring bigger groups and stronger kinds, and the leaders of a group (a Bandit Chief, a Dire Wolf) make it harder. Humans stronger than a Bandit Chief are rarely seen outside Bounty Hunts.\n\n`
     + `The number of enemies comes from the quest, never from your party: a lone adventurer meets as many enemies as a full lineup.`);
   add('Quests', 'Travel',
-    `Setting out puts the party on the regional map, the land around the city. Click a place to pick where to go, then press Travel: the party moves along the road, an hour of the day passing each second (0.5× and 2× change the speed). Press it again to stop. Click the picked place again to drop it: with no destination, the button is Wait, and passes the time where the party is. Days start at dawn (${DAWN}:00) and travel stops by itself on arrival or at dusk (${DUSK}:00), partway along a road if need be. Paths into the wild and shortcuts across country (dashed on the map) are half as fast as roads.\n\n`
+    `Set out at the City Gate (the city's south gate), on your quest or without one: that puts the party on the regional map. Click a place to pick where to go, then press Travel: the party moves along the road, an hour of the day passing each second (0.5× and 2× change the speed). Press it again to stop. Click the picked place again to drop it: with no destination, the button is Wait, and passes the time where the party is. Days start at dawn (${DAWN}:00) and travel stops by itself on arrival or at dusk (${DUSK}:00), partway along a road if need be. Paths into the wild and shortcuts across country (dashed on the map) are half as fast as roads.\n\n`
     + `• Make Camp: end the day on the road (see Supplies). Members at home live the day as usual.\n• Inn: at a settlement, end the day at its inn instead (see Settlements).\n• Attack: at the quest site, start the battle (it takes ${BATTLE_HOURS} hours).\n\n`
     + `Back at the city gate, those who went can go for drinks (or later that day: Go for Drinks takes End Day's place until they've had a round or skipped it). The party can set out again as soon as it's back.`);
   add('Quests', 'Party on the Road',
@@ -175,7 +175,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `The square button at the top right of the city screen opens the regional map at any time, quest or not. Without a journey under way it's just a look: click a place to see how far it is if the party set out now.\n\n`
     + `On the map, the same button switches back to the city screen; the quest report and the city gate wait until the party is back. Everything in the city still works from the road, except:\n• Hiring and buying slaves need the main character in the city\n• Drinks after a quest are for those who went and are in the city\n• The church can't heal members out on the road`);
   add('Quests', 'Journeys',
-    `Every quest site is a set number of days away there and back, and the card says how long the journey is on foot. A carriage makes it shorter, for the same pay (see Workshop). Longer journeys pay more: each day adds ${pct(G.board.travel.goldShare)} and ${G.board.travel.gold} gold, and ${pct(G.board.travel.renownShare)} renown (a 3-day journey: +${pct(3 * G.board.travel.goldShare)} and ${3 * G.board.travel.gold} gold, +${pct(3 * G.board.travel.renownShare)} renown).\n\n`
+    `Every quest site is a set number of days away there and back, and the card says how long the journey is on foot. A carriage makes it shorter, for the same pay (see Workshop). Longer journeys pay more: each day adds ${pct(G.board.travel.goldShare)} gold plus ${G.board.travel.gold}, and ${pct(G.board.travel.renownShare)} renown plus ${G.board.travel.renown} (a 3-day journey: +${pct(3 * G.board.travel.goldShare)} and ${3 * G.board.travel.gold} gold, +${pct(3 * G.board.travel.renownShare)} and ${3 * G.board.travel.renown} renown).\n\n`
     + `Quests in the city (the slums and the sewers, D rank only) have no journey and no travel bonus.\n\n`
     + `Each member also gets a day of training XP for every day of the journey (at least one). Those travelling eat supplies on the road (see Supplies), and contract members' wages go on.`);
   const EN = G.travel.encounters;
@@ -222,9 +222,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay more gold than board quests, and a Treasure Hunt also brings home valuables and its prize, a relic holding magical power (see Essences), worth:\n`
     + (['D', 'C', 'B', 'A', 'S'] as const).map((r) => `• ${r} rank: ${n(G.questTypes.treasure.prize[r].value)} gold or ${n(G.questTypes.treasure.prize[r].value * LOOT.essenceXp)} XP`).join('\n'));
   add('Quests', 'Completion',
-    `When a quest's battle ends, however it ends, the quest is scored by how much of its objective was done, and pays that share of the full reward (gold, renown and XP). Each type has a mark that earns the full reward:\n`
+    `When a quest's battle ends, however it ends, the quest is scored by how much of its objective was done, and earns that share of the full reward (gold, renown and XP). Each type has a mark that earns the full reward:\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${pct(o.fullAt)}`).join('\n') + '\n\n'
-    + `If the whole party falls, enemies still on the map count as escaped. The full report waits at the city gate when the party gets back.`);
+    + `If the whole party falls, enemies still on the map count as escaped.`);
+  add('Quests', 'Reporting Back',
+    `A quest is completed once the party is back in the city. The members gain their XP right after the battle, but the gold, the renown (won or lost) and any promotion come with the report at the city gate.\n\n`
+    + `Until then it's still your quest, so you can't accept another. If nobody makes it back, the quest fails and pays nothing.`);
   add('Quests', 'Failure',
     `A quest fails when it earns less than ${pct(G.questTypes.failBelow)} of its reward. It still pays the share it earned, but costs renown, up to ${C.moraleFailedQuest} Morale and ${K.relationshipFailedQuest} to ${K.relationshipFailedQuest + K.relationshipFailedQuestShortfall} relationship: the further short it fell, the more.`);
   add('Quests', 'Losing Members',
