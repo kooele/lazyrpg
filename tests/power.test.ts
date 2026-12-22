@@ -76,8 +76,8 @@ describe('strength model', () => {
       expect(winChance(powerRatio(rulerParty(L), g))).toBeCloseTo(typicalScore(L), 2);
       expect(questSkulls({ mix })).toBeCloseTo(skullsAtLevel(L), 6);
     }
-    // The typical quest at level 1 is about 0.7 skulls, at level 10 about 5, at level 20 about 10.
-    expect(skullsAtLevel(1)).toBeCloseTo(0.71, 2);
+    // Half a skull a level: the typical quest at level 1 is half a skull, at level 10 about 5, at level 20 about 10.
+    expect(skullsAtLevel(1)).toBeCloseTo(0.5, 2);
     expect(skullsAtLevel(10)).toBeCloseTo(5.05, 2);
     expect(skullsAtLevel(20)).toBeCloseTo(10.02, 2);
   });

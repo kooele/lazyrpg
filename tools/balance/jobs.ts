@@ -235,7 +235,7 @@ function groupCells(a: JobArgs): Cell[] {
       .map((quest) => ({ quest, level: questLevel(quest) })).sort((x, y) => x.level - y.level);
     const fits = quests.filter((q) => q.level >= 1 && q.level <= 25);
     const from = fits.length ? fits : [quests[quests[0].level > 25 ? 0 : quests.length - 1]];
-    const picks = new Set(Array.from({ length: per }, (_, i) => Math.round((i * (from.length - 1)) / Math.max(1, per - 1))));
+    const picks = new Set(Array.from({ length: per }, (_, i) => Math.round((per > 1 ? i / (per - 1) : 0.5) * (from.length - 1))));
     for (const { quest, level } of [...picks].map((i) => from[i])) {
       const levels = new Set(list(a.levelOffset, [0]).map((off) => Math.max(1, Math.min(25, Math.round(level) + off))));
       for (const L of levels) out.push({ id: `${gid} ${label(quest.mix)}${type ? ` ${type}` : ''} L${L}`, party: expected(L, a), quest });
