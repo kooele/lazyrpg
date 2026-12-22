@@ -17,12 +17,12 @@ import { DEFAULT_CAMPAIGN } from '../game/campaign';
 import { PARTY_NAME_MAX_LENGTH } from '../game/save';
 import { FACE_NAMES, FACE_SHAPE_NAMES, FACIAL_HAIR_NAMES, HAIR_COLOR_NAMES, HAIR_NAMES, SEX_NAMES, SKIN_NAMES, fixLook, randomLook, randomName, randomPartyName } from '../game/people';
 import { fitToLevel, partyChanged, requireDemo } from '../game/demo';
-import { debugMode } from '../game/debug';
+import { DEBUG_MAX_LEVEL, debugMode, setLevel, setXp } from '../game/debug';
 import { commissionRecruit, nextStepCost, scoutCost, scoutDays, scoutFloor, scoutSteps, startingTalents, traitsCost } from '../game/scouting';
 import { MAX_TRAITS, TRAITS, TRAIT_CATEGORIES, TRAIT_GROUPS, TRAIT_KIND_NAMES, TRAIT_RARITY_NAMES, traitCategory, type TraitCategory } from '../data/traits';
-import { rollTraits, traitListBlock, traitPickBlock } from '../game/traits';
+import { hiddenTraitCount, isHiddenTrait, knownTraits, rollTraits, setTraits, traitListBlock, traitPickBlock, traitsOf } from '../game/traits';
 import { markDirty, requireState, session } from '../game/session';
-import { COLORS, ScrollList, Tooltip, addGlow, button, figure, hex, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, traitKindColor, usingTouch, toast, type ScrollItem } from '../ui/widgets';
+import { COLORS, HIDDEN_TRAIT_TIP, ScrollList, Tooltip, addGlow, button, figure, hex, numberDialog, overlayInput, panel, reachDiagram, setupCamera, skillIconImage, text, traitKindColor, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 import { GUILD } from '../data/guild';
 import { skillShape, type ReachContext } from '../game/reach';
 import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
@@ -34,7 +34,7 @@ interface CreatorData {
    * scout: design a custom recruit for the guild to find (Adventurer Guild, Guild Master).
    */
   mode: 'main' | 'edit' | 'demo' | 'demoEdit' | 'scout';
-  /** edit: which screen (Customize or Skills); there are no page tabs then. (Traits can't be changed in the campaign.) */
+  /** edit: which screen (Customize or Skills); there are no page tabs then, except in debug mode (which has the Traits page too). */
   page?: Page;
   characterId?: string;
   /** main: the new campaign's difficulty (picked on the Campaign screen). */
@@ -64,8 +64,10 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private tooltip!: Tooltip;
   /** Which page is showing: name, look and stats, or skills. */
   private page: Page = 'customize';
-  /** In the campaign (Manage Party's Customize / Skills buttons), the one page shown, with no tabs. */
+  /** In the campaign (Manage Party's Customize / Skills buttons), the one page shown, with no tabs (null in debug mode). */
   private fixedPage: Page | null = null;
+  /** The page to open on. */
+  private startPage: Page = 'customize';
   /** The skill shown in the Skills page's details panel (the last one hovered). */
   private focus: string | null = null;
   private detail: Phaser.GameObjects.Container | null = null;
@@ -84,7 +86,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
   init(data: CreatorData): void {
     this.mode = data.mode ?? 'main';
     this.campaign = data.campaign ?? DEFAULT_CAMPAIGN;
-    this.fixedPage = this.mode === 'edit' ? (data.page ?? 'skills') : null;
+    this.startPage = data.page ?? (this.mode === 'edit' || this.mode === 'demoEdit' ? 'skills' : 'customize');
+    this.fixedPage = this.mode === 'edit' && !debugMode() ? this.startPage : null;
     if (this.mode === 'edit' || this.mode === 'demoEdit') {
       const list = this.mode === 'edit' ? requireState().party : requireDemo().party;
       const existing = list.find((c) => c.id === data.characterId);
@@ -105,20 +108,25 @@ export class CharacterCreatorScene extends Phaser.Scene {
     }
   }
 
+  /** Debug mode in the campaign: a member's level, XP, traits and talent can be changed too. */
+  private get debugEdit(): boolean {
+    return this.mode === 'edit' && debugMode();
+  }
+
   /**
    * Talent grades can be rerolled or set by hand when creating a character and in Quick Battle; in the campaign's
    * Customize only in debug mode.
    */
   private get canReroll(): boolean {
-    return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit' || this.mode === 'scout' || (this.mode === 'edit' && debugMode());
+    return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit' || this.mode === 'scout' || this.debugEdit;
   }
 
-  /** Traits are picked when a character is made (and in Quick Battle); in the campaign they're what they are. */
+  /** Traits are picked when a character is made (and in Quick Battle); in the campaign they're what they are, except in debug mode. */
   private get canPickTraits(): boolean {
-    return this.mode === 'main' || this.mode === 'demo' || this.mode === 'demoEdit' || this.mode === 'scout';
+    return this.mode !== 'edit' || this.debugEdit;
   }
 
-  /** The page tabs (none in the campaign's Customize / Skills). */
+  /** The page tabs (none in the campaign's Customize / Skills, except in debug mode). */
   private get pages(): Page[] {
     return this.canPickTraits ? ['customize', 'traits', 'skills'] : ['customize', 'skills'];
   }
@@ -237,7 +245,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     setupCamera(this);
     this.skillList = null;
     this.tabList = null;
-    this.page = this.fixedPage ?? (this.mode === 'demoEdit' ? 'skills' : 'customize');
+    this.page = this.startPage;
     this.focus = null;
 
     // Name field is a real HTML input so typing works everywhere (incl. mobile keyboards).
@@ -304,7 +312,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
     // ---- Title and page tabs ------------------------------------------------------------
     const who = d.name.trim() || '(no name)';
-    const title = this.mode === 'main' ? 'Your Character' : this.mode === 'demo' ? 'New Adventurer' : this.mode === 'scout' ? 'Custom Recruit' : this.fixedPage ? `${PAGE_NAMES[this.fixedPage]}: ${who}` : `Loadout: ${who}`;
+    const title = this.mode === 'main' ? 'Your Character' : this.mode === 'demo' ? 'New Adventurer' : this.mode === 'scout' ? 'Custom Recruit' : this.fixedPage ? `${PAGE_NAMES[this.fixedPage]}: ${who}` : `${this.debugEdit ? 'Edit' : 'Loadout'}: ${who}`;
     L.add(text(this, 24, 14, title, { fontSize: '28px', color: COLORS.gold }));
     const free = freePoints(d);
     const pages = this.pages;
@@ -339,7 +347,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(panel(this, 330, 66, 290, 250));
     L.add(figure(this, 475, 300, 200, d.appearance, figureKit(d)));
     L.add(text(this, 342, 74, d.name.trim() || '(no name)', { fontSize: '16px', wordWrap: { width: 266 } }));
-    L.add(text(this, 342, 96, `Level ${d.level}${this.mode === 'edit' ? ` · ${d.xp}/${xpToNext(d.level)} XP` : ''}`, { color: COLORS.dim, fontSize: '12px' }));
+    if (this.debugEdit) this.levelEdit(L, 342, 96);
+    else L.add(text(this, 342, 96, `Level ${d.level}${this.mode === 'edit' ? ` · ${d.xp}/${xpToNext(d.level)} XP` : ''}`, { color: COLORS.dim, fontSize: '12px' }));
     this.traitLine(L, 342, 116);
     // A new character picks a Crude starting weapon and armor; after that, gear is changed in Manage Party > Equipment.
     if (this.mode !== 'edit') {
@@ -353,14 +362,36 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (this.mode === 'main') L.add(text(this, 636, 478, 'Party Name (as registered at the guild)', { color: COLORS.dim, fontSize: '13px' }));
   }
 
-  /** The character's traits, one to a line down the preview's left edge (each with its description on hover). */
+  /** Debug mode: the member's level and XP, each clicked to set it. */
+  private levelEdit(L: Phaser.GameObjects.Container, x: number, y: number): void {
+    const d = this.draft;
+    const field = (fx: number, label: string, message: string, value: number, set: (n: number) => void, min?: number, max?: number) => {
+      const t = text(this, fx, y, `${label} ✎`, { color: COLORS.gold, fontSize: '12px' }).setInteractive({ useHandCursor: true });
+      t.on('pointerup', () => numberDialog(this, message, value, (n) => {
+        set(n);
+        this.render();
+      }, min, max));
+      L.add(t);
+      return t;
+    };
+    const level = field(x, `Level ${d.level}`, `Set the level (1 to ${DEBUG_MAX_LEVEL}). XP starts over at 0.\nSkills a lower level can't have are unlearned.`, d.level, (n) => setLevel(d, n), 1, DEBUG_MAX_LEVEL);
+    field(x + level.width + 12, `${d.xp}/${xpToNext(d.level)} XP`, `Set the XP toward level ${d.level + 1} (${xpToNext(d.level)} needed).\nMore than that levels them up.`, d.xp, (n) => setXp(d, n));
+  }
+
+  /**
+   * The character's traits, one to a line down the preview's left edge (each with its description on hover). A "?" for
+   * each one the party hasn't found out yet (debug mode names them).
+   */
   private traitLine(L: Phaser.GameObjects.Container, x: number, y: number): void {
-    const ids = this.draft.traits ?? [];
+    const d = this.draft;
+    const ids = this.debugEdit ? traitsOf(d) : knownTraits(d);
     ids.forEach((id, i) => {
       const t = TRAITS[id];
-      L.add(this.tip(text(this, x, y + i * 16, t.name, { fontSize: '12px', color: traitKindColor(t.kind) }), () => `${t.name}\n${t.description}`));
+      L.add(this.tip(text(this, x, y + i * 16, `${t.name}${isHiddenTrait(d, id) ? ' (hidden)' : ''}`, { fontSize: '12px', color: traitKindColor(t.kind) }), () => `${t.name}\n${t.description}`));
     });
-    if (!ids.length) L.add(text(this, x, y, 'No Traits', { fontSize: '12px', color: COLORS.dim }));
+    const unknown = this.debugEdit ? 0 : hiddenTraitCount(d);
+    for (let i = 0; i < unknown; i++) L.add(this.tip(text(this, x, y + (ids.length + i) * 16, '?', { fontSize: '12px', color: COLORS.purple }), () => HIDDEN_TRAIT_TIP));
+    if (!ids.length && !unknown) L.add(text(this, x, y, 'No Traits', { fontSize: '12px', color: COLORS.dim }));
   }
 
   /** Starting weapon buttons (new characters only): a Crude weapon of the chosen type. */
@@ -438,6 +469,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     const t = TRAITS[id];
     const cat = TRAIT_CATEGORIES.find((c) => c.id === traitCategory(id))!.name;
     const lines = [`${t.name} (${cat}: ${TRAIT_KIND_NAMES[t.kind]}, ${TRAIT_RARITY_NAMES[t.rarity!]})`, t.description];
+    if (isHiddenTrait(this.draft, id)) lines.push('Hidden: the party hasn\'t found it out yet.');
     const clashes = TRAIT_IDS.filter((o) => o !== id && (t.clashes?.includes(o) || TRAITS[o].clashes?.includes(id)));
     if (clashes.length) lines.push(`Doesn't go with ${clashes.map((o) => TRAITS[o].name).join(', ')}.`);
     if (this.mode === 'scout') {
@@ -451,11 +483,11 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private toggleTrait(id: TraitId): void {
     const d = this.draft;
     const list = d.traits ?? [];
-    if (list.includes(id)) d.traits = list.filter((t) => t !== id);
+    if (list.includes(id)) setTraits(d, list.filter((t) => t !== id));
     else {
       const block = traitPickBlock(list, id, d.level);
       if (block) return toast(this, block, COLORS.bad);
-      d.traits = [...list, id];
+      setTraits(d, [...list, id]);
     }
     this.render();
   }
@@ -476,11 +508,11 @@ export class CharacterCreatorScene extends Phaser.Scene {
       this.render();
     }, { selected: this.traitTab === 'life', fontSize: 13 }));
     L.add(button(this, 412, 96, 100, 28, 'Roll Traits', () => {
-      d.traits = rollTraits(d.level, Math.random);
+      setTraits(d, rollTraits(d.level, Math.random));
       this.render();
     }, { fontSize: 13, ...this.hoverTip(() => 'Roll 1 to 3 traits, the way a new adventurer gets theirs.') }));
     L.add(button(this, 520, 96, 100, 28, 'Clear', () => {
-      d.traits = [];
+      setTraits(d, []);
       this.render();
     }, { fontSize: 13, enabled: n > 0 }));
 
@@ -531,7 +563,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const t = TRAITS[id];
       const cost = this.mode === 'scout' && t.kind === 'good' ? ` · ${GUILD.scouting.traitRenown[t.rarity!]} Renown` : '';
       const cat = TRAIT_CATEGORIES.find((c) => c.id === traitCategory(id))!.name;
-      entry(t.name, traitKindColor(t.kind), `${cat} · ${TRAIT_KIND_NAMES[t.kind]}${t.rarity ? `, ${TRAIT_RARITY_NAMES[t.rarity]}` : ''}${cost}`, t.description);
+      entry(t.name, traitKindColor(t.kind), `${cat} · ${TRAIT_KIND_NAMES[t.kind]}${t.rarity ? `, ${TRAIT_RARITY_NAMES[t.rarity]}` : ''}${cost}${isHiddenTrait(d, id) ? ' · Hidden' : ''}`, t.description);
     }
     if (!n) {
       const none = text(this, X + 12, ty, 'None yet. Most traits help in one way and cost in another; good ones only help, bad ones only hurt.', { fontSize: '12px', color: COLORS.dim, wordWrap: { width: W - 24 } });
@@ -900,13 +932,13 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(button(this, 236, 66, 78, 22, 'Random', () => {
       d.appearance.look = randomLook(Math.random, look.sex);
       d.appearance.color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
-      if (this.canPickTraits) {
+      if (this.mode !== 'edit') {
         d.name = randomName(d.appearance.look.sex, Math.random);
         this.nameInput.value = d.name;
         d.traits = rollTraits(d.level, Math.random);
       }
       this.render();
-    }, { fontSize: 12, ...this.hoverTip(() => this.canPickTraits ? 'A random name, look and traits.' : 'A random look.') }));
+    }, { fontSize: 12, ...this.hoverTip(() => this.mode !== 'edit' ? 'A random name, look and traits.' : 'A random look.') }));
 
   }
 

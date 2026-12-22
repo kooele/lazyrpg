@@ -399,7 +399,7 @@ describe('who gets what gear', () => {
       expect([...new Set(got)].sort(), type).toEqual(qualities);
       expect(got.reduce((t, q) => t + tier[q], 0) / got.length, type).toBeCloseTo(averageGearTier(level) - 1, 1);
     }
-    // A chance under a quarter of something better than Crude doesn't count: a mercenary's is Crude, a champion's Common.
+    // A chance under a quarter of something better than Crude doesn't count: a Renegade's is Crude, a Warlord's Common.
     for (const x of [0, 0.1, 0.9]) expect([humanGearQuality(8, x), humanGearQuality(20, x)]).toEqual(['crude', 'common']);
     expect([humanGearQuality(1, 0.1), humanGearQuality(1, 0.9), humanGearQuality(100, 0)]).toEqual(['crude', 'shoddy', 'fine']);
     // Every other type's own quality, fixed (a goblin's Goblin-Made, a hobgoblin's Crude).

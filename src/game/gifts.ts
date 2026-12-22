@@ -1,17 +1,33 @@
 // Gear made for the party's people. The Smithy makes every piece to fit one person, and it's theirs once it's handed over:
 // they put it on at once. For anyone but the main character that's a gift (guild.json gift): it raises their relationship
 // with the party, they sell the piece it replaces, and it's what they save up to upgrade from then on. Pure logic (no Phaser).
-import { GIFT_QUALITIES, GUILD, type GiftQuality } from '../data/guild';
+import { QUALITIES } from '../data/content';
+import { GUILD } from '../data/guild';
 import type { Character, Gear, GameState, GearKind } from '../data/types';
 import { shiftRelationship } from './contracts';
 import { gearName } from './gear';
 import { addItem, itemValue, slotOf } from './inventory';
+import { asKnown } from './traits';
 import { earn, hasWealth, upgradeOf, type Upgrade } from './wealth';
 
-/** The relationship a gift of this quality is worth, before traits (gift.relationship; 0 for Crude gear). */
-export function giftRelationship(quality: string): number {
-  return (GIFT_QUALITIES as readonly string[]).includes(quality) ? GUILD.gift.relationship[quality as GiftQuality] : 0;
+/** The relationship a gift of this quality is worth, before traits: its price by gift.goldPerRelationship. */
+export function giftRelationship(quality: string, upgrade: boolean): number {
+  const per = GUILD.gift.goldPerRelationship;
+  return (QUALITIES[quality]?.value ?? 0) / (upgrade ? per.upgrade : per.other);
 }
+
+/** Is a piece of this quality better than the one of `kind` that `c` has (or do they have none)? */
+export function isUpgrade(c: Character, kind: GearKind, quality: string): boolean {
+  const old = c[slotOf(kind)];
+  return (QUALITIES[quality]?.value ?? 0) > (old ? QUALITIES[old.quality]?.value ?? 0 : 0);
+}
+
+/** The relationship a piece of this quality would raise `c`'s by now, as far as the party knows (known traits, the 100 limit). */
+export const expectedGift = (c: Character, kind: GearKind, quality: string) =>
+  shiftRelationship({ ...asKnown(c) }, giftRelationship(quality, isUpgrade(c, kind, quality)), true);
+
+/** A gift's relationship as shown: "25", "0.4". */
+export const giftPoints = (n: number) => String(Number(n.toFixed(1)));
 
 /** Is a piece made for `c` a gift (they keep it if they leave)? For everyone but the main character. */
 export const isGift = (c: Character) => hasWealth(c);
@@ -41,6 +57,7 @@ export function handOver(state: GameState, c: Character, kind: GearKind, g: Gear
   const slot = slotOf(kind);
   const old = c[slot];
   const trade = giftTrade(c, kind);
+  const by = giftRelationship(g.quality, isUpgrade(c, kind, g.quality));
   c[slot] = { type: g.type, quality: g.quality };
   const given = gearName(g, kind);
   if (!isGift(c)) {
@@ -48,9 +65,8 @@ export function handOver(state: GameState, c: Character, kind: GearKind, g: Gear
     return { given, relationship: 0, sold: null, kept: old ? gearName(old, kind) : null, next: null };
   }
   if (trade) earn(c, trade.gold);
-  const by = giftRelationship(g.quality);
   return {
-    given, relationship: by ? shiftRelationship(c, by, true) : 0,
+    given, relationship: shiftRelationship(c, by, true),
     sold: trade ? { name: gearName(trade.piece, kind), gold: trade.gold } : null, kept: null, next: upgradeOf(c, kind),
   };
 }
@@ -58,7 +74,7 @@ export function handOver(state: GameState, c: Character, kind: GearKind, g: Gear
 /** What a hand-over did, in words: "Bryn: relationship +5. They sold their old Crude Spear (10 gold)." ('' if nothing to tell). */
 export function handOverText(c: Character, r: HandOver): string {
   return [
-    r.relationship ? `${c.name}'s relationship +${r.relationship}.` : '',
+    Number(giftPoints(r.relationship)) ? `${c.name}'s relationship +${giftPoints(r.relationship)}.` : '',
     r.sold ? `They sold their old ${r.sold.name} (${r.sold.gold} gold).` : '',
     r.kept ? `The ${r.kept} it replaces is in the stash.` : '',
   ].filter(Boolean).join(' ');

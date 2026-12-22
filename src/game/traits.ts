@@ -29,6 +29,15 @@ export function asKnown<T extends HasTraits>(c: T): T {
   return { ...rest, traits: knownTraits(c) } as T;
 }
 
+/** Change someone's traits. Those they no longer have aren't hidden either, and new ones are known. */
+export function setTraits(c: Character, list: TraitId[]): void {
+  const had = traitsOf(c);
+  c.traits = list;
+  const hidden = c.hiddenTraits?.filter((t) => had.includes(t) && list.includes(t));
+  if (hidden?.length) c.hiddenTraits = hidden;
+  else delete c.hiddenTraits;
+}
+
 /** Do two traits clash (can't be had together)? */
 export const traitsClash = (a: TraitId, b: TraitId) => !!(TRAITS[a].clashes?.includes(b) || TRAITS[b].clashes?.includes(a));
 

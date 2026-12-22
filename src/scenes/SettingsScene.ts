@@ -83,7 +83,7 @@ export class SettingsScene extends Phaser.Scene {
     text(this, 180, 17, 'How the game looks, and graphics quality.\nIf the game is slow: a lower Resolution, List Edges Whole Rows and 30 FPS.', {
       fontSize: '13px', color: COLORS.dim, lineSpacing: 1,
     });
-    // Debug mode: refresh the guild hall and slave market, edit any member's look and talent, set gold and renown.
+    // Debug mode: refresh the guild hall and slave market, edit any member (look, talent, level, XP, traits), set gold and renown.
     button(this, WIDTH - 24 - 170, 16, 170, 34, `Debug Mode: ${debugMode() ? 'On' : 'Off'}`, () => {
       setDebugMode(!debugMode());
       this.render();

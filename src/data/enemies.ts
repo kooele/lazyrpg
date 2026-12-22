@@ -90,7 +90,7 @@ export interface ParsedEnemies {
   encounter: EncounterRules;
   loot: LootRules;
   unitTags: Record<string, UnitTagDef>;
-  /** The unit type worth is counted in (a Mercenary). */
+  /** The unit type worth is counted in (a Renegade). */
   unit: string;
   posting: PostingRules;
   categories: Record<string, string>;
@@ -319,7 +319,7 @@ export const LOCATION_GROUPS = parsed.locations;
 export const ROAD_GROUPS = parsed.roads;
 export const POSTING = parsed.posting;
 export const ENEMY_CATEGORIES = parsed.categories;
-/** The unit type worth is counted in (a level-8 Mercenary). */
+/** The unit type worth is counted in (a level-8 Renegade). */
 export const WORTH_UNIT = parsed.unit;
 
 /** Elite types: humans of a higher level than posting.eliteAbove. Groups with one are mostly for Bounty Hunts. */

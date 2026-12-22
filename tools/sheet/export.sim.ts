@@ -79,7 +79,7 @@ it('exports the sheet rows', () => {
   out['Monster Skills'] = ms;
 
   // ---- Enemy Stats Data -------------------------------------------------------------------
-  const es: unknown[][] = [['Enemy', 'Enemy ID', 'Category', 'AI', 'Level', 'Worth (Mercenaries)', 'Power', 'Health', 'Mana', 'P.Atk', 'M.Atk', 'Defense', 'Resist', 'Movement', 'Vision', 'P.Pen %', 'M.Pen %', 'Written As', 'Size', 'Abilities']];
+  const es: unknown[][] = [['Enemy', 'Enemy ID', 'Category', 'AI', 'Level', 'Worth (Renegades)', 'Power', 'Health', 'Mana', 'P.Atk', 'M.Atk', 'Defense', 'Resist', 'Movement', 'Vision', 'P.Pen %', 'M.Pen %', 'Written As', 'Size', 'Abilities']];
   for (const e of enemies) {
     const st = enemyStats(e.id);
     const adv = e.adventurer ? `Level ${e.level} ${cap(e.adventurer.build)}: ${WEAPONS[e.adventurer.weapon]?.name ?? e.adventurer.weapon}, ${e.adventurer.armor ?? 'no armor'}, ${cap(e.adventurer.quality)}` : '';

@@ -43,13 +43,26 @@ A major version update is one that changes the second number of the version (or 
 - **Check the save file's references:** every major update must come with a check that what a save stores still
   points at the game's data as it now is (skill, status, item, enemy and trait ids; skill bar layouts; anything else
   `src/game/save.ts` writes or tidies on load), and that tidying code kept only for older saves is removed.
+- **Bring ids in line with the names in the game:** every major update renames each id that no longer matches what the
+  game shows: first the pending ones below, then any others found by comparing every id with its name (enemies, groups,
+  skills, statuses, gear, traits, places). Shorter forms (`slums`, `sword_shield`), numbered variants
+  (`fire_breath_3`) and ids that tell apart things with the same name (`soul_drain`, the enemies' Life Drain, next to
+  the party's `life_drain`) are fine. Empty the list below once they're done.
 - **Pending renames for the next one:** ids kept when their things were renamed within a version line, to keep saves
   loading, are listed here and renamed in the next major update (with every reference: data, code, tests, tools).
   - Region place ids (`src/data/region.ts`): `bastion` → `crossroad` (Crossroad), `kestrelFord` → `willowFord`
     (Willow Ford).
   - Loot kinds (`LOOT_KINDS` in `src/data/types.ts`): `junk` → `valuable` (shown as Valuables), `crystal` → `essence`
     (shown as Essences).
-  - Passive skill (`src/data/skills.json`, and its icon in `src/art/skillIcons.ts`): `mana_burn` → `amplify` (Amplify).
+  - Enemy ids (`src/data/enemies.json` and what refers to them): `hedge_witch` → `outcast_witch` (Outcast Witch; not the
+    trait of the same id), `mercenary` → `renegade` (Renegade), `mercenary_captain` → `renegade_captain` (Renegade
+    Captain), `knight` → `black_knight` (Black Knight), `champion` → `warlord` (Warlord).
+  - Enemy group ids (same file): `free_company` → `renegade_company` (Renegade Company), `renegade_knights` →
+    `black_knights` (Black Knights), `champion` → `warlord` (Warlord and Retinue), `stragglers` → `marauders`
+    (Marauders).
+  - Skills (`src/data/skills.json`, and their icons in `src/art/skillIcons.ts`): `mana_burn` → `amplify` (Amplify),
+    `swap_crossbow` → `swap_hand_bow` (Swap to Hand Bow).
+  - Status (`src/data/skills.json`): `hand_crossbow` → `hand_bow` (Hand Bow).
 
 ## Performance
 

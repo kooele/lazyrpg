@@ -1161,7 +1161,7 @@ describe('enemies', () => {
       if (w.id === 'staff') expect(allSkills(b)).toContain('hex');
     }
     expect(names.size).toBeGreaterThanOrEqual(4); // thugs, lancers, archers, hexers, cutthroats
-    // Enemy skills cost an enemy no Mana: a Hedge Witch's Witchfire is always ready.
+    // Enemy skills cost an enemy no Mana: an Outcast Witch's Witchfire is always ready.
     const witch = makeUnit(makeEnemy('hedge_witch', 6, makeRng(1)), 'enemy', { x: 6, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 2, y: 3 });
     const battle = new Battle(openMap(), [a, witch], makeRng(1));

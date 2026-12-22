@@ -1,5 +1,5 @@
 {
-  "_readme": "Enemy types, their groups, and where the groups are found. Every type has fixed stats: no levels, no growth. Humans are written as an adventurer (adventurer: build, weapon, armor, quality; talent C) of their level: they take its stats and fight with its build's skills (their loadout). Every other type has a stat shape and a worth (how many of the unit type, a Mercenary, it is worth in a fight): tools/balance/bestiary.sim.ts solves its stats for it with the strength model (src/game/power.ts) and writes them here, with its level (what one adventurer duels it at). power is its value factor for what its stats don't show: measured in battle (tools/balance/bestiary-battles.sim.ts), times powerEstimate for abilities not built yet. abilities are its design (skill: a skills.json id it fights with; new: a skill to make; mechanic: needs the engine); skills and loadouts are what it fights with now (a basic attack not built yet is stood in by Maul, or Spectral Touch for types that hit harder with magic). groups: members are [type, smallest, largest]; a quest fields one mix within the ranges (at most encounter.maxEnemies). locations: the groups found at each quest site of the regional map (src/data/region.ts), with weights. roads: the groups met on its roads, with weights. posting: a group with an elite (a human of a higher level than eliteAbove) is posted at eliteWeight outside Bounty Hunts and eliteBountyWeight in them. ai sets how a type fights: beast (acts alone, goes for the nearest target, flees when hurt and outmatched), tribal (fights as a group), human (careful, uses cover), evil (relentless, never flees). lair: the great beasts: what an Assault on one's home is called in the quest's title. threat: how dangerous a type is in a quest type next to most enemies (its power is multiplied by it, on top of guild.json questTypes.threatScale), where that differs much: measured by tools/balance/typefit.sim.ts.",
+  "_readme": "Enemy types, their groups, and where the groups are found. Every type has fixed stats: no levels, no growth. Humans are written as an adventurer (adventurer: build, weapon, armor, quality; talent C) of their level: they take its stats and fight with its build's skills (their loadout). Every other type has a stat shape and a worth (how many of the unit type, a Renegade, it is worth in a fight): tools/balance/bestiary.sim.ts solves its stats for it with the strength model (src/game/power.ts) and writes them here, with its level (what one adventurer duels it at). power is its value factor for what its stats don't show: measured in battle (tools/balance/bestiary-battles.sim.ts), times powerEstimate for abilities not built yet. abilities are its design (skill: a skills.json id it fights with; new: a skill to make; mechanic: needs the engine); skills and loadouts are what it fights with now (a basic attack not built yet is stood in by Maul, or Spectral Touch for types that hit harder with magic). groups: members are [type, smallest, largest]; a quest fields one mix within the ranges (at most encounter.maxEnemies). locations: the groups found at each quest site of the regional map (src/data/region.ts), with weights. roads: the groups met on its roads, with weights. posting: a group with an elite (a human of a higher level than eliteAbove) is posted at eliteWeight outside Bounty Hunts and eliteBountyWeight in them. ai sets how a type fights: beast (acts alone, goes for the nearest target, flees when hurt and outmatched), tribal (fights as a group), human (careful, uses cover), evil (relentless, never flees). lair: the great beasts: what an Assault on one's home is called in the quest's title. threat: how dangerous a type is in a quest type next to most enemies (its power is multiplied by it, on top of guild.json questTypes.threatScale), where that differs much: measured by tools/balance/typefit.sim.ts.",
   "unitTags": {
     "_comment": "Tags an enemy type can carry (its \"tags\" list). Some skills do more against a tag (Smite: double damage vs Evil). Shown on the unit in battle.",
     "evil": {
@@ -1113,13 +1113,13 @@
       ]
     },
     "hedge_witch": {
-      "name": "Hedge Witch", "category": "human", "ai": "human", "level": 6, "size": "a village wise-woman gone bad", "power": 1.52, "threat": {"assault": 0.86},
+      "name": "Outcast Witch", "category": "human", "ai": "human", "level": 6, "size": "a village wise-woman driven out", "power": 1.52, "threat": {"assault": 0.86},
       "art": {"kind": "human", "models": ["f1", "f2", "f3"]},
       "adventurer": {"build": "caster", "weapon": "staff", "armor": null, "quality": "common"},
       "stats": {"health": 750, "pAtk": 136, "mAtk": 228, "defense": 30, "resist": 50, "movement": 16, "vision": 6},
       "skills": ["witchfire", "hex", "jinx", "hedge_ward"],
       "loadouts": [
-        {"name": "Hedge Witch", "weapon": "staff", "skills": []}
+        {"name": "Outcast Witch", "weapon": "staff", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "drops": [
@@ -1133,15 +1133,15 @@
       ]
     },
     "mercenary": {
-      "name": "Mercenary", "category": "human", "ai": "human", "level": 8, "size": "a trained soldier for hire", "power": 0.97, "threat": {"assault": 0.8, "defense": 0.75},
+      "name": "Renegade", "category": "human", "ai": "human", "level": 8, "size": "a trained soldier turned outlaw", "power": 0.97, "threat": {"assault": 0.8, "defense": 0.75},
       "art": {"kind": "human", "models": ["m1", "m2", "m3", "m4"]},
       "adventurer": {"build": "warrior", "weapon": "spear", "armor": "mail", "quality": "common"},
       "stats": {"health": 1300, "pAtk": 385, "mAtk": 285, "defense": 168, "resist": 60, "movement": 16, "vision": 6},
       "skills": [],
       "loadouts": [
-        {"name": "Mercenary Shieldman", "weapon": "sword_shield", "armor": "mail", "weight": 3, "skills": ["shield_wall"]},
-        {"name": "Mercenary Spearman", "weapon": "spear", "armor": "mail", "weight": 3, "skills": ["set_spear"]},
-        {"name": "Mercenary Archer", "weapon": "longbow", "armor": "leather", "weight": 2, "skills": ["hamstring_shot"]}
+        {"name": "Renegade Shieldman", "weapon": "sword_shield", "armor": "mail", "weight": 3, "skills": ["shield_wall"]},
+        {"name": "Renegade Spearman", "weapon": "spear", "armor": "mail", "weight": 3, "skills": ["set_spear"]},
+        {"name": "Renegade Archer", "weapon": "longbow", "armor": "leather", "weight": 2, "skills": ["hamstring_shot"]}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
@@ -1171,13 +1171,13 @@
       ]
     },
     "mercenary_captain": {
-      "name": "Mercenary Captain", "category": "human", "ai": "human", "level": 12, "size": "a seasoned officer", "power": 1.07, "threat": {"assault": 0.73},
+      "name": "Renegade Captain", "category": "human", "ai": "human", "level": 12, "size": "a seasoned officer turned outlaw", "power": 1.07, "threat": {"assault": 0.73},
       "art": {"kind": "human", "models": ["m2"]},
       "adventurer": {"build": "warrior", "weapon": "sword_shield", "armor": "mail", "quality": "fine"},
       "stats": {"health": 1370, "pAtk": 270, "mAtk": 185, "defense": 336, "resist": 80, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "sunder", "war_cry"],
       "loadouts": [
-        {"name": "Mercenary Captain", "weapon": "sword_shield", "armor": "mail", "skills": []}
+        {"name": "Renegade Captain", "weapon": "sword_shield", "armor": "mail", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
@@ -1227,13 +1227,13 @@
       ]
     },
     "knight": {
-      "name": "Knight", "category": "human", "ai": "human", "level": 16, "size": "a lifelong warrior in plate", "power": 1.15, "threat": {"defense": 0.87},
+      "name": "Black Knight", "category": "human", "ai": "human", "level": 16, "size": "a disgraced knight in black plate", "power": 1.15, "threat": {"defense": 0.87},
       "art": {"kind": "human", "models": ["m1", "m3"]},
       "adventurer": {"build": "guardian", "weapon": "sword_shield", "armor": "plate", "quality": "fine"},
       "stats": {"health": 1570, "pAtk": 360, "mAtk": 270, "defense": 486, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "ride_down", "challenge"],
       "loadouts": [
-        {"name": "Knight", "weapon": "sword_shield", "armor": "plate", "skills": []}
+        {"name": "Black Knight", "weapon": "sword_shield", "armor": "plate", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
@@ -1244,13 +1244,13 @@
       ]
     },
     "champion": {
-      "name": "Champion", "category": "human", "ai": "human", "level": 20, "size": "one of the realm's finest blades", "power": 0.95,
+      "name": "Warlord", "category": "human", "ai": "human", "level": 20, "size": "an outlaw lord, one of the realm's finest blades", "power": 0.95,
       "art": {"kind": "human", "models": ["m2", "f1"]},
       "adventurer": {"build": "bruiser", "weapon": "greatsword", "armor": "plate", "quality": "fine"},
       "stats": {"health": 1910, "pAtk": 630, "mAtk": 270, "defense": 432, "resist": 120, "movement": 16, "vision": 6},
       "skills": ["reaping_arc", "grim_harvest", "war_cry"],
       "loadouts": [
-        {"name": "Champion", "weapon": "greatsword", "armor": "plate", "skills": []}
+        {"name": "Warlord", "weapon": "greatsword", "armor": "plate", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
@@ -1331,15 +1331,15 @@
     "corsairs": {"name": "Corsairs", "members": [["corsair", 4, 16], ["hedge_witch", 0, 1]]},
     "witch_coven": {"name": "Witch Coven", "members": [["hedge_witch", 2, 5]]},
     "deserters": {"name": "Deserters", "members": [["mercenary", 2, 6]]},
-    "free_company": {"name": "Free Company", "members": [["mercenary_captain", 1, 1], ["mercenary", 4, 14]]},
+    "free_company": {"name": "Renegade Company", "members": [["mercenary_captain", 1, 1], ["mercenary", 4, 14]]},
     "assassins": {"name": "Assassins", "members": [["assassin", 1, 4]]},
-    "renegade_knights": {"name": "Renegade Knights", "members": [["knight", 1, 4], ["mercenary", 0, 6]]},
-    "champion": {"name": "Champion and Retinue", "members": [["champion", 1, 1], ["knight", 0, 3], ["mercenary", 0, 6]]},
+    "renegade_knights": {"name": "Black Knights", "members": [["knight", 1, 4], ["mercenary", 0, 6]]},
+    "champion": {"name": "Warlord and Retinue", "members": [["champion", 1, 1], ["knight", 0, 3], ["mercenary", 0, 6]]},
     "ancient_dragon": {"name": "Ancient Dragon", "members": [["ancient_dragon", 1, 1]]},
     "footpads": {"name": "Footpads", "members": [["thug", 2, 6]]},
     "highwaymen": {"name": "Highwaymen", "members": [["bandit", 2, 7]]},
     "toll_robbers": {"name": "Toll Robbers", "members": [["bandit_chief", 1, 1], ["bandit", 1, 6]]},
-    "stragglers": {"name": "Army Stragglers", "members": [["mercenary", 1, 6]]},
+    "stragglers": {"name": "Marauders", "members": [["mercenary", 1, 6]]},
     "stray_dogs": {"name": "Stray Dogs", "members": [["feral_dog", 1, 6]]},
     "roaming_wolves": {"name": "Roaming Wolves", "members": [["grey_wolf", 1, 6]]},
     "goblin_thieves": {"name": "Goblin Thieves", "members": [["goblin", 1, 6]]},

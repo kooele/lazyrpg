@@ -16,6 +16,7 @@ import { skullsAtLevel } from './power';
 import { roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
 import { loanTerms } from './city';
+import { giftPoints, giftRelationship } from './gifts';
 import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
 import { OBJECTIVES, treasureNeeded } from './objective';
 import { SPEED_OPTIONS, STRATEGY_OPTIONS, TACTICS_OPTIONS } from './campaign';
@@ -376,12 +377,14 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Party', 'Relationship',
     `Each adventurer's relationship with your party, out of 100. They keep it wherever they go (the guild hall, a rival party, the slave market), and start from it if you sign or buy them again.\n\n`
     + `Contract members: lowers their demands when you renew, and decides when they'll become a Party Member. At 0 they quit. Slaves: their Obedience follows it.\n\n`
-    + `Rises:\n• +${K.relationshipPerQuest} per quest completed together\n• +${SM.relationship} per showmatch won together\n• +${T.campRelationship} a night camped together on the road when nobody goes hungry\n• +${G.guildDrink.relationship} for a drink (${G.guildDrink.price} gold; once a day each, at the guild or in Manage Party)\n• +${G.gift.relationship.common} to +${G.gift.relationship.masterwork} for a gift of gear (see Gifts)\n\n`
+    + `Rises:\n• +${K.relationshipPerQuest} per quest completed together\n• +${SM.relationship} per showmatch won together\n• +${T.campRelationship} a night camped together on the road when nobody goes hungry\n• +${G.guildDrink.relationship} for a drink (${G.guildDrink.price} gold; once a day each, at the guild or in Manage Party)\n• A gift of gear: the dearer, the more (see Gifts)\n\n`
     + `Falls:\n• −${K.relationshipFailedQuest} to −${K.relationshipFailedQuest + K.relationshipFailedQuestShortfall} per failed quest together (the further short, the more)\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −${-K.relationshipUnpaid} per missed payday (contract members)\n• Halved when you fire a Party Member`);
-  const GF = G.gift;
+  // What a gift of each quality the Smithy makes is worth: "+1 for Crude, +5 for Common...".
+  const gifts = (upgrade: boolean) => [...SMITHY.buyQualities, ...Object.keys(SMITHY.orderDays)]
+    .map((q) => `+${giftPoints(Math.min(100, giftRelationship(q, upgrade)))} for ${QUALITIES[q].name}`).join(', ');
   add('Party', 'Gifts',
     `Any gear the Smithy makes for a member (not your own character) is a gift, theirs to keep even if they leave. They wear it, sell the piece it replaces (${pct(SMITHY.resale)} of its price goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
-    + `Relationship: +${GF.relationship.common} for Common, +${GF.relationship.fine} Fine, +${GF.relationship.masterwork} Masterwork. Crude gear earns none.`);
+    + `It raises their relationship, more for a better piece than the one they had:\n• Better: ${gifts(true)}\n• The same or worse: ${gifts(false)}`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
     + `In the guild hall, they live on odd jobs and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`
@@ -510,7 +513,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', chilled?.name ?? 'Chilled', `From ice skills. ${chilled?.description ?? ''}`);
   add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike, and enemy curses: Jinx, a harpy's Luring Song, a vampire's Dominate. ${shocked?.description ?? ''}`);
   add('Battle', STATUSES.stone?.name ?? 'Stone', `From a basilisk's Petrifying Gaze. ${STATUSES.stone?.description ?? ''}`);
-  add('Battle', STATUSES.taunted?.name ?? 'Taunted', `From a knight's Challenge. ${STATUSES.taunted?.description ?? ''} It lasts until the end of the unit's next turn.`);
+  add('Battle', STATUSES.taunted?.name ?? 'Taunted', `From a Black Knight's Challenge. ${STATUSES.taunted?.description ?? ''} It lasts until the end of the unit's next turn.`);
   add('Battle', 'Traps',
     `Kobolds and poachers hide traps on the ground near them. You don't see a trap until it springs: the first party member to step on it is hurt, slowed or staggered, and the trap is gone. They last ${SKILLS.spike_trap?.zone?.turns ?? 6} turns.`);
   add('Battle', 'Summons',

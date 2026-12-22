@@ -729,14 +729,13 @@ export class PartyScene extends Phaser.Scene {
     } else {
       lines.push(`Drives Obedience: each day it moves ${Math.round(S.obedienceDriftShare * 100)}% of the way toward the relationship.`);
     }
-    const GF = GUILD.gift.relationship;
     lines.push(
       'Rises:',
       `• +${GUILD.contract.relationshipPerQuest} per quest completed together`,
       `• +${GUILD.showmatch.relationship} per showmatch won together`,
       `• +${GUILD.travel.campRelationship} a night camped together on the road with everyone fed`,
       `• +${GUILD.guildDrink.relationship} for a drink (${GUILD.guildDrink.price} gold, once a day)`,
-      `• +${GF.common} to +${GF.masterwork} for a gift: gear made for them at the Smithy (Common or better)`,
+      '• A gift: gear made for them at the Smithy (the dearer, the more; best if it\'s better than what they have)',
       'Falls:',
       `• -${failedQuestRelationship(0)} to -${failedQuestRelationship(1)} per failed quest together (more the further short it fell)`,
       `• -${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale} (now ${moraleOf(c)})`,

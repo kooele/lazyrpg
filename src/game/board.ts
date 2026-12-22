@@ -187,7 +187,7 @@ export function describeMix(mix: Record<string, number>): string {
   return parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts.join(' and ');
 }
 
-/** A type's name in the plural ("Grey Wolves", "Mercenaries", "Lizardfolk"). */
+/** A type's name in the plural ("Grey Wolves", "Renegades", "Lizardfolk"). */
 export function pluralName(type: string): string {
   const n = ENEMIES[type]?.name ?? type;
   if (/folk$/.test(n)) return n;

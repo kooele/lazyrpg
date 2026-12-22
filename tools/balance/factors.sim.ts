@@ -10,7 +10,7 @@
 //   PART=apply npx vitest run ... tools/balance/factors.sim.ts
 //     Folds every out/factors-*.json into enemies.json: each type's `power`, then its stats scaled (Health and attacks
 //     together) so it keeps its designed strength: a human an even match for an adventurer of its level (its duel
-//     level is its level), a monster with a `worth` that many Mercenaries. Casters keep their adventurer's stats instead
+//     level is its level), a monster with a `worth` that many Renegades. Casters keep their adventurer's stats instead
 //     (their skills carry them: apply prints their duel level, to tune their kits by). Run measure and apply twice: a
 //     factor moves a little with the stats it was measured at.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -163,7 +163,7 @@ test.skipIf(process.env.PART !== 'apply')('apply', () => {
   let text = readFileSync(path, 'utf8');
   const next: Record<string, { power: number; stats: Stats }> = {};
   const powerOf = (id: string) => factors[id] ?? ENEMIES[id].power;
-  // Humans first (the Mercenary is the unit monsters' worth is counted in): an even match for an adventurer of their
+  // Humans first (the Renegade is the unit monsters' worth is counted in): an even match for an adventurer of their
   // level. Casters keep the adventurer's stats: their skills carry them (tune their kits until the duel level fits).
   const humans = Object.values(ENEMIES).filter((d) => d.adventurer && !d.id.includes('__'));
   for (const d of humans) {

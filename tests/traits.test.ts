@@ -21,7 +21,8 @@ import { SKILLS } from '../src/data/content';
 import { CITY_NODE } from '../src/data/region';
 import { getawayChance } from '../src/game/encounters';
 import { buyGear, orderGear, smithyDay } from '../src/game/smithy';
-import { gearName } from '../src/game/gear';
+import { expectedGift, giftRelationship, handOverText, type HandOver } from '../src/game/gifts';
+import { gear, gearName } from '../src/game/gear';
 import { itemValue } from '../src/game/inventory';
 import { cargoCapacity } from '../src/game/cargo';
 import { eatSupplies, nightlySupplies } from '../src/game/supplies';
@@ -556,9 +557,9 @@ describe('gifts', () => {
     let lines: string[] = [];
     for (let i = 0; i < 5; i++) lines = smithyDay(s);
     const sold = itemValue(old);
-    expect(lines).toEqual([`The Smithy finished ${c.name}'s Fine Longbow. ${c.name}'s relationship +5. They sold their old ${gearName(old, 'weapon')} (${sold} gold).`]);
+    expect(lines).toEqual([`The Smithy finished ${c.name}'s Fine Longbow. ${c.name}'s relationship +25. They sold their old ${gearName(old, 'weapon')} (${sold} gold).`]);
     expect(c.weapon).toEqual({ type: 'longbow', quality: 'fine' });
-    expect([s.inventory, c.wealth, c.relationship]).toEqual([[], sold, 20 + GUILD.gift.relationship.fine]);
+    expect([s.inventory, c.wealth, c.relationship]).toEqual([[], sold, 20 + 25]);
     // Their target gear is now the gift's type.
     expect(upgradeOf(c, 'weapon')).toMatchObject({ type: 'longbow', quality: 'masterwork' });
     // It goes with them if they leave.
@@ -566,17 +567,32 @@ describe('gifts', () => {
     expect(s.inventory).toEqual([]);
   });
 
-  it('gifts are worth +1 Common, +5 Fine, +25 Masterwork, and nothing for Crude; gear for yourself is no gift', () => {
-    expect(GUILD.gift.relationship).toEqual({ common: 1, fine: 5, masterwork: 25 });
+  it('gifts are worth their price / 20 if better than the piece they had, / 50 if not; gear for yourself is no gift', () => {
+    expect(GUILD.gift.goldPerRelationship).toEqual({ upgrade: 20, other: 50 });
     const s = start();
     s.gold = 5000;
     const c = member(s);
-    expect(buyGear(s, c.id, 'armor', 'mail', 'crude')).toMatchObject({ given: 'Crude Mail', relationship: 0 });
-    expect(c.relationship).toBe(20);
-    expect(buyGear(s, c.id, 'armor', 'mail', 'common')).toMatchObject({ relationship: 1, sold: { name: 'Crude Mail', gold: 10 }, kept: null, next: { type: 'mail', quality: 'fine' } });
+    const armor = (quality: string, type = 'mail') => {
+      const expected = expectedGift(c, 'armor', quality);
+      const r = buyGear(s, c.id, 'armor', type, quality) as HandOver;
+      expect(r.relationship).toBeCloseTo(expected);
+      return r;
+    };
+    // Nothing on before: even Crude is better. Then a better piece, the same again in another type, and a worse one.
+    c.armor = null;
+    expect(armor('crude')).toMatchObject({ given: 'Crude Mail', relationship: 1, sold: null });
+    expect(armor('common')).toMatchObject({ relationship: 5, sold: { name: 'Crude Mail', gold: 10 }, kept: null, next: { type: 'mail', quality: 'fine' } });
+    expect(armor('common', 'plate').relationship).toBeCloseTo(2);
+    const worse = armor('crude');
+    expect(worse.relationship).toBeCloseTo(0.4);
+    expect(handOverText(c, worse)).toContain('relationship +0.4.');
+    expect(c.relationship).toBeCloseTo(20 + 1 + 5 + 2 + 0.4);
+    // Masterwork: 125, up to the limit of 100.
+    expect([giftRelationship('fine', true), giftRelationship('fine', false), giftRelationship('masterwork', true), giftRelationship('masterwork', false)]).toEqual([25, 10, 125, 50]);
+    expect(expectedGift(c, 'armor', 'masterwork')).toBeCloseTo(100 - 28.4);
     expect(orderGear(s, c.id, 'armor', 'mail', 'masterwork')).toBeNull();
     for (let i = 0; i < 25; i++) smithyDay(s);
-    expect(c.relationship).toBe(20 + 1 + 25);
+    expect(c.relationship).toBe(100);
     expect(buyGear(s, s.mainId, 'armor', 'mail', 'common')).toMatchObject({ given: 'Common Mail', relationship: 0, sold: null, next: null });
   });
 
@@ -585,8 +601,12 @@ describe('gifts', () => {
     s.gold = 1000;
     const c = member(s);
     c.traits = ['materialistic'];
+    c.weapon = gear('spear', 'crude');
+    c.hiddenTraits = ['materialistic'];
+    expect(expectedGift(c, 'weapon', 'common')).toBe(5); // the party doesn't know yet
     buyGear(s, c.id, 'weapon', 'spear', 'common');
-    expect(c.relationship).toBe(20 + 2 * GUILD.gift.relationship.common);
+    expect(c.relationship).toBe(20 + 2 * 5);
+    expect(c.hiddenTraits).toBeUndefined();
     const was = c.relationship!;
     shiftRelationship(c, 4);
     expect(c.relationship).toBe(was + 2);

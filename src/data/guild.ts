@@ -101,10 +101,6 @@ export interface ChurchConfig {
   heal: { gold: number; health: number };
 }
 
-/** Qualities that can be given as gifts (guild.json gift.relationship): not Crude, and not enemy-made gear. */
-export const GIFT_QUALITIES = ['common', 'fine', 'masterwork'] as const;
-export type GiftQuality = (typeof GIFT_QUALITIES)[number];
-
 /** Sponsor terms in the pool a campaign's sponsors are rolled from (guild.json sponsors.effects). */
 export interface SponsorEffect {
   pays: SponsorPays;
@@ -314,7 +310,7 @@ export interface GuildConfig {
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
   guildDrink: { price: number; relationship: number };
   /** Gifts of gear to party members (see guild.json gift). */
-  gift: { relationship: Record<GiftQuality, number> };
+  gift: { /** Gold of a gift's price for each point of relationship: for a better piece than they had, and for any other. */ goldPerRelationship: { upgrade: number; other: number } };
   /** Personal wealth (see guild.json wealth). */
   wealth: { startingPerLevel: number; startingSpread: [number, number]; upgradeChanceExponent: number; tiers: WealthTier[] };
   /** Renown contract members want before they'll sign (see guild.json hiring). */
@@ -876,7 +872,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     gift: (() => {
       const g = obj(d.gift, 'gift');
       return {
-        relationship: numbers<GuildConfig['gift']['relationship']>(g.relationship, 'gift.relationship', [...GIFT_QUALITIES], 100),
+        goldPerRelationship: numbers<GuildConfig['gift']['goldPerRelationship']>(g.goldPerRelationship, 'gift.goldPerRelationship', ['upgrade', 'other'], undefined, 1),
       };
     })(),
     showmatch: (() => {
