@@ -214,7 +214,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   for (const o of Object.values(OBJECTIVES)) add('Quests', o.name, o.goal());
   const lairs = Object.values(ENEMIES).filter((e) => e.lair).map((e) => pluralName(e.id));
   add('Quests', 'Lairs',
-    `The strongest enemies keep to their lairs: ${lairs.slice(0, -1).join(', ')} and ${lairs[lairs.length - 1]}. A quest to face one is always an Assault, with a single way in and out, so they have to get past you to escape.\n\n`
+    `The great beasts keep to their lairs: ${lairs.slice(0, -1).join(', ')} and ${lairs[lairs.length - 1]}. A quest to face one is always an Assault, with a single way in and out, so they have to get past you to escape.\n\n`
     + `You won't meet them on the road, or on a promotion quest, a Bounty Hunt or a Treasure Hunt.`);
   const HG = G.huntersGuild;
   add('Quests', 'Special Quests',

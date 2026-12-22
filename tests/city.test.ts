@@ -490,7 +490,7 @@ describe('ranks and the leaderboard', () => {
         expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.B.skulls[0] - 1);
         expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.B.skulls[1] + 1);
       }
-      // (Lairs of the strongest have a scale of their own.)
+      // (The great beasts' lairs have a scale of their own.)
       if (LAIR_GROUPS.has(assault.group)) continue;
       n++;
       typed += dangerRating(subj) - dangerRating(assault);
@@ -515,10 +515,10 @@ describe('ranks and the leaderboard', () => {
     }
   });
 
-  it('the strongest enemies keep to their lairs: a quest to face one is always an Assault', () => {
+  it('the great beasts keep to their lairs: a quest to face one is always an Assault', () => {
     expect(Object.values(ENEMIES).filter((e) => e.lair).map((e) => e.id).sort())
-      .toEqual(['adult_dragon', 'ancient_dragon', 'fire_drake', 'hydra', 'lich', 'pit_fiend', 'wyvern', 'young_dragon']);
-    expect([...LAIR_GROUPS].sort()).toEqual(['ancient_dragon', 'dragon_lair', 'fire_drakes', 'hydra', 'lich_domain', 'pit_fiend', 'wyverns', 'young_dragon']);
+      .toEqual(['adult_dragon', 'ancient_dragon', 'fire_drake', 'hydra', 'wyvern', 'young_dragon']);
+    expect([...LAIR_GROUPS].sort()).toEqual(['ancient_dragon', 'dragon_lair', 'fire_drakes', 'hydra', 'wyverns', 'young_dragon']);
     const strong = (q: Quest) => Object.keys(q.mix).some((t) => ENEMIES[t].lair);
     const titles = new Set<string>();
     let lairs = 0;
@@ -533,7 +533,7 @@ describe('ranks and the leaderboard', () => {
       expect(dangerRating(q)).toBeLessThanOrEqual(hi + 1);
     }
     expect(lairs).toBeGreaterThan(40);
-    expect([...titles]).toEqual(expect.arrayContaining(['Clear the Young Dragon Lair', 'Clear the Wyvern Eyrie', 'Cleanse the Lich Crypt']));
+    expect([...titles]).toEqual(expect.arrayContaining(['Clear the Young Dragon Lair', 'Clear the Wyvern Eyrie', 'Clear the Adult Dragon Lair']));
     // Not on promotion quests, nor the Hunter's Guild's.
     for (let i = 0; i < 80; i++) {
       expect(strong(makeQuest('S', 1, makeRng(i), true))).toBe(false);

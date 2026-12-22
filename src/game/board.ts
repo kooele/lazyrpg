@@ -315,7 +315,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const skulls = promotion ? lo + rng() * ((hi - lo) / 2) : lo + rng() * (hi - lo);
   // The enemies: a group found at a location the rank sends parties to, as the type fields it (Defense sends more,
   // Collect Resources fewer), fitting the skulls. Skulls, gold and renown follow what it sends.
-  // The strongest enemies keep to their lairs: if the board's roll comes up with them, the quest is an Assault on it. A
+  // The great beasts keep to their lairs: if the board's roll comes up with them, the quest is an Assault on it. A
   // promotion quest, or one of a type asked for (the Hunter's Guild's), has other enemies.
   let enc = pickEncounter(skulls, tier.days, type, rng, undefined, { lairs: type === 'assault' || (!promotion && !forceType) });
   if (LAIR_GROUPS.has(enc.group) && type !== 'assault') {

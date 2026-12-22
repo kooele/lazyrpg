@@ -175,7 +175,7 @@ export interface GuildConfig {
     enemyScale: Record<QuestType, number>;
     /** Each type's enemies' power next to a Subjugation's (skulls, pay, renown and rival chances follow it). */
     threatScale: Record<QuestType, number>;
-    /** threatScale of an Assault on the lair of one of the strongest enemies (EnemyDef.lair). */
+    /** threatScale of an Assault on the lair of a great beast (EnemyDef.lair). */
     lairThreatScale: number;
     /** Each type's gold and renown on top of what its strength pays. */
     rewardScale: Record<QuestType, number>;

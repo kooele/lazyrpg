@@ -123,7 +123,7 @@ describe('encounters on the regional map', () => {
     expect(foes / rolls).toBeLessThan(5.5);
   });
 
-  it('the strongest enemies stay in their lairs: never met on the road, even by the Dragon\'s Tooth', () => {
+  it('the great beasts stay in their lairs: never met on the road, even by the Dragon\'s Tooth', () => {
     expect(Object.keys(LOCATION_GROUPS.dragonsTooth).filter((g) => LAIR_GROUPS.has(g)).length).toBeGreaterThan(3);
     const rng = makeRng(4);
     const met = new Set(Object.keys(LOCATION_GROUPS).flatMap((site) => Array.from({ length: 60 }, () => rollGroup(site, rng).group)));

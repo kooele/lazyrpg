@@ -50,8 +50,8 @@
     "_threatScale": "How dangerous each type's enemies are next to the same group fought edge to edge (the strength model's own yardstick): their power (and so the quest's skulls, gold and renown, and rival parties' chances) is multiplied by it, and makeQuest picks a smaller or bigger group to fit the rolled skulls. Fitted by tools/balance (plan questtypes with --foes plain for the yardstick, then fittypes.py --relative). Subjugation runs a little above 1: enemies that flee and escape count against it. Assault and Defense run below: the hideout's defenders hold their posts and are taken a post at a time, and raiders stay in the village instead of closing in together.",
     "_threatScaleSpecial": "Bounty Hunt and Treasure Hunt are hand-set, not fitted: a Bounty Hunt is a Subjugation with one much tougher foe (its target, see bounty.targetBoost), a Treasure Hunt roams a bigger map like Explore.",
     "threatScale": { "subjugation": 1.07, "collect": 1, "explore": 1.14, "assault": 0.64, "defense": 0.79, "bounty": 1.3, "treasure": 1.1 },
-    "_lairThreatScale": "An Assault on the lair of one of the strongest enemies (enemies.json lair) uses this instead: a lone dragon isn't taken a post at a time. The average of what each lair group fought like on its lair (AI against AI at its typical level), from 0.36 for a Hydra to 1.6 for an Adult Dragon's lair and nearly 4 for an Ancient Dragon.",
-    "lairThreatScale": 1.1,
+    "_lairThreatScale": "An Assault on the lair of a great beast (enemies.json lair) uses this instead: a lone dragon isn't taken a post at a time. The average of what each lair group fought like on its lair (AI against AI at its typical level), from 0.36 for a Hydra to 1.6 for an Adult Dragon's lair and nearly 4 for an Ancient Dragon.",
+    "lairThreatScale": 1.2,
     "_rewardScale": "Each type's gold and renown on top of what its (scaled) strength pays: for what its strength doesn't show (a long walk to map an area, loot left behind).",
     "rewardScale": { "subjugation": 1, "collect": 1, "explore": 1, "assault": 1, "defense": 1, "bounty": 1.5, "treasure": 1 },
     "defense": {
