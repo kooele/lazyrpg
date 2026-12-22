@@ -4,7 +4,8 @@
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { QUALITIES, SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
-import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LOCATION_GROUPS, LOOT, POSTING, ROAD_GROUPS, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
+import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS, LOOT, POSTING, ROAD_GROUPS, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
+import { regionNode } from '../../src/data/region';
 import type { LootItem, SkillDef, StatusDef } from '../../src/data/types';
 import { enemyStats } from '../../src/game/character';
 import { enemyFighter, questSkulls, worth } from '../../src/game/power';
@@ -27,12 +28,15 @@ it('exports the sheet rows', () => {
     if (s.toggleStatus) from(s.toggleStatus, s.name);
     if (s.selfStatusPerUnitHit) from(s.selfStatusPerUnitHit.status, s.name);
     for (const a of s.onKillStatus ?? []) from(a.status, `${s.name} (passive, on a kill)`);
+    if (s.startStatus) from(s.startStatus, `${s.name} (passive, from the start of battle)`);
+    if (s.turnStatus) from(s.turnStatus.status, `${s.name} (passive, ${s.turnStatus.every ? `every ${s.turnStatus.every} turns` : 'each turn'})`);
+    if (s.aura) from(s.aura.status, `${s.name} (passive, enemies nearby)`);
     if (s.stealthVision) from('stealth', `${s.name} (passive, from the start of battle)`);
   };
   for (const id of Object.keys(SKILLS)) allSkillUsers(id);
   for (const st of Object.values(STATUSES)) for (const a of st.weaponOnHitStatus ?? []) from(a.status, st.name);
   // Statuses that come from rules rather than a skill's lists.
-  const RULES: Record<string, string> = { explosion: 'a 3rd stack of Burn', frozen: 'a 3rd stack of Chilled', steeled: "a 3rd stack's effect (Explosion, Frozen)", };
+  const RULES: Record<string, string> = { explosion: 'a 3rd stack of Burn', frozen: 'a 3rd stack of Chilled', petrified: 'a 3rd stack of Stone', steeled: "a 3rd stack's effect (Explosion, Frozen)" };
   for (const [id, who] of Object.entries(RULES)) if (STATUSES[id] && !sources.has(id)) from(id, who);
   const tick = (st: StatusDef) => (st.toggle ? (st.thisTurnOnly ? 'End of turn (this turn only)' : 'Until switched off') : `${cap(st.tick)} of turn${st.decay ? ' (drops a stack)' : ''}`);
   const se: unknown[][] = [['Status Effects'], ['Status', 'Type', 'Stacking', 'Ticks', 'Effect', 'Notes']];
@@ -86,14 +90,14 @@ it('exports the sheet rows', () => {
 
   // ---- Enemy Groups -----------------------------------------------------------------------
   const where = new Map<string, string[]>();
-  for (const [site, weights] of Object.entries(LOCATION_GROUPS)) for (const [gid, w] of Object.entries(weights)) where.set(gid, [...(where.get(gid) ?? []), `${site} ${w}`]);
-  for (const [gid, w] of Object.entries(ROAD_GROUPS)) where.set(gid, [...(where.get(gid) ?? []), `roads ${w}`]);
-  const eg: unknown[][] = [['Group', 'Group ID', 'Members', 'Skulls (Smallest)', 'Skulls (Largest)', 'Elite', 'Found At (Site Weight)']];
+  for (const [site, weights] of Object.entries(LOCATION_GROUPS)) for (const [gid, w] of Object.entries(weights)) where.set(gid, [...(where.get(gid) ?? []), `${cap(regionNode(site).name)} ${w}`]);
+  for (const [gid, w] of Object.entries(ROAD_GROUPS)) where.set(gid, [...(where.get(gid) ?? []), `Roads ${w}`]);
+  const eg: unknown[][] = [['Group', 'Group ID', 'Members', 'Skulls (Smallest)', 'Skulls (Largest)', 'Elite', 'Assault Only', 'Found At (Site Weight)']];
   for (const g of Object.values(ENEMY_GROUPS)) {
     const counts = groupMixes(g.id);
-    const skulls = counts.map((c) => questSkulls({ mix: mixOf(g.id, c) }));
+    const skulls = counts.map((c) => questSkulls({ mix: mixOf(g.id, c), type: LAIR_GROUPS.has(g.id) ? 'assault' : 'subjugation' }));
     eg.push([g.name, g.id, g.members.map((m) => `${ENEMIES[m.type].name} ${m.min === m.max ? m.min : `${m.min}-${m.max}`}`).join(', '), r2(Math.min(...skulls)), r2(Math.max(...skulls)),
-      g.members.some((m) => ELITE_TYPES.has(m.type)) ? 'Yes' : '', (where.get(g.id) ?? []).join(', ')]);
+      g.members.some((m) => ELITE_TYPES.has(m.type)) ? 'Yes' : '', LAIR_GROUPS.has(g.id) ? 'Yes' : '', (where.get(g.id) ?? []).join(', ')]);
   }
   eg.push([], ['Posting'], ['Elite types: humans above', ENEMIES[POSTING.eliteAbove].name], ['Elite group weight outside Bounty Hunts', POSTING.eliteWeight], ['Elite group weight in Bounty Hunts', POSTING.eliteBountyWeight]);
   out['Enemy Groups'] = eg;
