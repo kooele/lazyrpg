@@ -165,7 +165,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const EN = G.travel.encounters;
   const pct1 = (v: number) => `${Math.round(v * 1000) / 10}%`;
   add('Quests', 'Encounters',
-    `Out on the regional map, the party may run into a group of enemies: each hour travelled, ${pct1(EN.roadChancePerHour)} on a road and ${pct1(EN.pathChancePerHour)} on a path into the wild (never at sea). It's one of the groups found at the nearest quest site.\n\n`
+    `Out on the regional map, the party may run into a group of enemies: each hour travelled, ${pct1(EN.roadChancePerHour)} on a road and ${pct1(EN.pathChancePerHour)} on a path into the wild (never at sea).\n\n`
+    + `• On a road: a few common enemies, such as highwaymen, stray dogs or wolves. They are weaker than what lives in the country around, but the far roads are rougher than those near the city.\n`
+    + `• On a path: one of the groups found at the quest site it leads to, which can be far more dangerous.\n\n`
     + `A group that sizes the party up as too strong for it slips away unseen ${pct(EN.evadeChance)} of the time. Otherwise you choose:\n`
     + `• Fight: a battle where you stand (${BATTLE_HOURS} hours). A win brings loot, prisoners and XP, but no gold or renown. Retreat to break away, with no loot.\n`
     + `• Pass By: travel on. A group that came looking for a fight has to be shaken off first: Try to Get Away succeeds ${pct(EN.getawayChance)} of the time. Fail and they ambush you: the fastest ${EN.ambushShare === 0.5 ? 'half' : pct(EN.ambushShare)} of them start right next to the party, the rest come on from their side, and they take the first turn.\n\n`

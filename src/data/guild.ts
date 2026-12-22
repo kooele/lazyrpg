@@ -215,6 +215,13 @@ export interface GuildConfig {
       /** Chance of meeting a group, each hour travelled on a road / on a path into the wild (none at sea). */
       roadChancePerHour: number;
       pathChancePerHour: number;
+      /**
+       * How dangerous the groups on a road are, in skulls: the average encounter of the roadNeighbours quest sites
+       * nearest by land, less roadBelow, give or take roadSpread.
+       */
+      roadNeighbours: number;
+      roadBelow: number;
+      roadSpread: number;
       /** A group wants a fight when the party's expected score against it is below this (strength.winCurve). */
       engageBelow: number;
       /** A group that doesn't want one slips away unseen this often. */
@@ -755,7 +762,8 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           const e = obj(t.encounters, 'travel.encounters');
           const p = (k: string, hi = 1) => num(e[k], `travel.encounters.${k}`, 0, hi);
           return {
-            roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10),
+            roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'),
+            roadNeighbours: Math.max(1, Math.round(p('roadNeighbours', 20))), roadBelow: p('roadBelow', 20), roadSpread: p('roadSpread', 20), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10),
             getawayChance: p('getawayChance'), ambushShare: p('ambushShare'),
           };
         })(),

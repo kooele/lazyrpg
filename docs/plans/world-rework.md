@@ -11,17 +11,21 @@ written from the plan's draft roster and no longer follow changes.
   the barren land beyond the mountains is gone. The map panel shows all of it but a sliver of the far west and east.
 - **Settlements.** Arch City; Crowhaven up the coast, Kestrel on the river and Arlenn in the western hills (the three
   small towns, already named); Crossroad, the fortress at the pass.
-- **Roads** join them: the Coast Road north to Crowhaven, the North Road over Lantern Hill to Kestrel, the Assembly
-  Road west by Millbrook and Willow Ford to Kestrel, the Hill Road from Kestrel to Arlenn and on west through Gallow's
-  Gap, the Arlenn road east past Saint Avel's to Fallow Cross, the South Road to Crossroad and over the High Pass, and
-  the Cliff Road south of the harbour. Sea lanes run to the Holm and the Black Holms as before.
+- **Roads** join them, traced from the ones painted on the map: the Coast Road north to Crowhaven, the North Road to
+  Kestrel, the Assembly Road west to the Hill Road just below Kestrel, the Hill Road from Kestrel to Arlenn and on west,
+  the Forest Road south-west of Arlenn, the Arlenn road east to the South Road, the South Road to Crossroad, the Pass
+  Road over the Southern Range, the West and Moor Tracks either side of Crossroad, and the Cliff Road south of the
+  harbour. Sea lanes run to the Holm and the Black Holms as before.
+- **No quest site is on a road** (changed since the first version of this plan): each one on land is at the end of a
+  path from the nearest road. Roads have their own encounters, a few common enemies about a skull weaker than the
+  regions around them; the path to a site has the site's groups (see the README, Regional travel).
 - **Paths into the wild** leave the roads for the forests, hills, mountains, ruins and coast (dashed on the map). They
   are rough going: 32 map pixels an hour against 48 on a road.
 - **Travel speed.** The new art is drawn at a larger scale (the city is twice as wide), so the party covers more map
   pixels an hour than before (12). Quest trips stay within today's range: 0 days in the city, 1 to 4 days outside it.
   The near country (farms, the coast, the near roads) is 1 to 2 days away, the ruins and forests beyond the towns 2
   to 3, the mountains and the far western hills 3 to 4.
-- **Every quest site has a habitat**, the kind of country it is: road, farmland, forest, hills, mountains, ruin, coast,
+- **Every quest site has a habitat**, the kind of country it is: moor, farmland, forest, hills, mountains, ruin, coast,
   island, graveyard or city.
 
 ## Locations (Generated)

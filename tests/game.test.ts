@@ -2666,10 +2666,16 @@ describe('quick battle difficulty', () => {
   it('the enemy count multiplier scales the encounter, and big ones deploy further in', () => {
     const d = newDemo();
     d.level = 5;
-    const base = generateMix(demoMix(d, makeRng(3), 40), makeRng(3));
-    d.mobMultiplier = 5;
-    const five = generateMix(demoMix(d, makeRng(3), 40), makeRng(3));
-    expect(five.length).toBeGreaterThan(base.length);
+    // Over many encounters: some groups are a single beast, which stays one whatever the multiplier.
+    const battles = (multiplier: number) => {
+      d.mobMultiplier = multiplier;
+      return [...Array(30)].map((_, i) => generateMix(demoMix(d, makeRng(i), 40), makeRng(i)));
+    };
+    const base = battles(1), fives = battles(5);
+    const count = (list: unknown[][]) => list.reduce((n, l) => n + l.length, 0);
+    expect(count(fives)).toBeGreaterThan(count(base) * 2);
+    fives.forEach((l, i) => expect(l.length).toBeGreaterThanOrEqual(base[i].length));
+    const five = fives.reduce((x, y) => (y.length > x.length ? y : x));
     expect(five.length).toBeLessThanOrEqual(ENCOUNTER.maxEnemies);
     const map = generateMap(makeRng(3));
     const spots = deploymentTiles(map, 'enemy', five.length);

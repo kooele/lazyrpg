@@ -1020,7 +1020,7 @@ export interface Travel {
 
 /** An enemy group met on the regional map (src/game/encounters.ts). */
 export interface TravelEncounter {
-  /** The quest site whose groups it came from (the nearest). */
+  /** The place it was met near: on a path, the quest site it leads to (whose groups it came from); on a road, the nearest. */
   site: string;
   group: string;
   mix: Record<string, number>;

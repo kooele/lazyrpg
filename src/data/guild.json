@@ -164,9 +164,12 @@
     "innTier": "standard",
     "innFood": "common",
     "encounters": {
-      "_comment": "Enemy groups met on the way (src/game/encounters.ts). Each hour travelled, a group turns up with roadChancePerHour on a road, pathChancePerHour on a path into the wild (none at sea): one of the groups found at the nearest quest site (by its weight there), at any of its sizes. It wants a fight when the party's expected score against it (strength.winCurve, the travellers as they are) is below engageBelow; one that doesn't slips away unseen evadeChance of the time. A group that wants a fight can be passed by only with a getaway roll, which succeeds getawayChance of the time; failing it, the group catches the party in an ambush: its fastest ambushShare (rounded up, at least one) starts right next to the party, the rest along their own edge, and they act first. One that doesn't want a fight can simply be passed by. A fight brings loot, prisoners and xpShare of the XP pool a quest against the group would give, but no gold or renown, and takes the battle's hours.",
+      "_comment": "Enemy groups met on the way (src/game/encounters.ts). Each hour travelled, a group turns up with roadChancePerHour on a road, pathChancePerHour on a path into the wild (none at sea). On a path it is one of the groups found at the quest site the path leads to (by its weight there), at any of its sizes. On a road it is one of the road groups (enemies.json roads: common enemies, few of them), about as dangerous as the country around less roadBelow skulls: the country is the average encounter of the roadNeighbours quest sites nearest by land, and the group is rolled within roadSpread skulls either side of that. It wants a fight when the party's expected score against it (strength.winCurve, the travellers as they are) is below engageBelow; one that doesn't slips away unseen evadeChance of the time. A group that wants a fight can be passed by only with a getaway roll, which succeeds getawayChance of the time; failing it, the group catches the party in an ambush: its fastest ambushShare (rounded up, at least one) starts right next to the party, the rest along their own edge, and they act first. One that doesn't want a fight can simply be passed by. A fight brings loot, prisoners and xpShare of the XP pool a quest against the group would give, but no gold or renown, and takes the battle's hours.",
       "roadChancePerHour": 0.01,
       "pathChancePerHour": 0.025,
+      "roadNeighbours": 3,
+      "roadBelow": 1,
+      "roadSpread": 1,
       "engageBelow": 0.5,
       "evadeChance": 0.5,
       "xpShare": 1,

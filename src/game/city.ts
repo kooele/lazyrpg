@@ -1,7 +1,7 @@
 // Arch City: the calendar, the quest board, food, upkeep and pay, the slave market and prisoners.
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
-import { BATTLE_HOURS, DAWN, regionNode } from '../data/region';
+import { BATTLE_HOURS, DAWN } from '../data/region';
 import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type FoodTier, type InnTier, type Ring } from '../data/guild';
 import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest, type ResidenceLoan } from '../data/types';
 import { ENEMY_GROUPS, LOOT } from '../data/enemies';
@@ -30,6 +30,7 @@ import { currentSponsor, paydaySponsorGold, rollSponsors, sponsorPayday, sponsor
 import { scoutingDay } from './scouting';
 import { huntersGuildDay, startingOffers } from './huntersGuild';
 import { eatSupplies, nightlySupplies, packOf } from './supplies';
+import { encounterWhere } from './travel';
 
 // ---- a new campaign -----------------------------------------------------------------------------
 
@@ -721,7 +722,7 @@ export function resolveEncounter(
   if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? `, ${outcome === 'victory' ? 'a win' : 'not a win'}` : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
   lines.push(...glory, ...fightObedience(members), ...takeReveals());
   lines.push(...moraleDepartures(state));
-  note(state, `${outcome === 'victory' ? 'Beat' : outcome === 'left' ? 'Broke away from' : 'Lost a fight against'} the ${name} on the road near ${regionNode(e.site).name}.`);
+  note(state, `${outcome === 'victory' ? 'Beat' : outcome === 'left' ? 'Broke away from' : 'Lost a fight against'} the ${name} ${encounterWhere(e)}.`);
   const ids = members.map((c) => c.id).filter((id) => state.party.some((c) => c.id === id));
   t.members = t.members.filter((id) => ids.includes(id));
   delete t.encounter;
