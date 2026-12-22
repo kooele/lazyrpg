@@ -8,9 +8,12 @@
 //     (aloneScale), and each enemy type's own (threat in enemies.json), weighted by its share of the quest's power and
 //     held toward 1 by a ridge: the one that predicts best the battles it wasn't fitted to (seeds in 3 folds). The same
 //     test says what each step is worth: how far a quest's score typically lands from the prediction. Enemies get their
-//     own only in quest types where that cuts the miss by OWN_FROM (3) points or more, and only if it's 10% or more from
+//     own only in quest types where that cuts the miss by OWN_FROM (5) points or more, and only if it's 10% or more from
 //     1. Left out: a lone enemy that would run in a Subjugation (it gets away, however strong the party: no scale says
-//     that). Writes out/typefit.json.
+//     that). Then the expected party's correction by level (strength.skillGroupCorrection), so that quests as they're
+//     posted come out right at every level: groupfit fits it to plain battles, but the board's quests are what's played.
+//     Reports of plan levels (posted quests) can be pooled in, and weigh the common groups as the board does. Writes
+//     out/typefit.json.
 //   PART=apply ... writes them into guild.json and enemies.json. The scales move the levels groups are fought at, so
 //     run both again until they settle.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -19,7 +22,7 @@ import { ENEMIES } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
 import type { QuestType } from '../../src/data/types';
 import { enemyFighter, fighterValue, groupDefense, powerRatio, referenceParty, referenceSize, type Fighter } from '../../src/game/power';
-import { predict, ridgeLogit, type FitRow } from './ridge';
+import { LEVELS, between, levelShares, predict, ridgeLogit, type FitRow } from './ridge';
 
 interface Cell { id: string; party: { level: number; size?: number }; quest: { mix: Record<string, number>; type: QuestType } }
 interface Row { cell: Cell; x: number; alone: boolean; shares: [string, number][]; scores: number[] }
@@ -57,50 +60,67 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
   }
   const runs = (r: Row) => r.cell.quest.type === 'subjugation' && r.alone && ['beast', 'human'].includes(ENEMIES[r.shares[0][0]].ai);
   const all = [...byId.values()].filter((r) => !runs(r));
-  const ownFrom = Number(process.env.OWN_FROM ?? 3);
-  const out: Record<string, Scales> = {};
-  for (const type of [...new Set(all.map((r) => r.cell.quest.type))]) {
-    const rows = all.filter((r) => r.cell.quest.type === type);
-    const types = [...new Set(rows.flatMap((r) => r.shares.map(([t]) => t)))].sort();
-    // Unknowns: the shared log scale, the lone enemy's, each enemy type's own; a scale of s takes b ln s off the score's logit.
-    const fitRow = (r: Row, use: (i: number) => boolean): FitRow => ({
-      offset: a + b * r.x,
-      features: [[0, -b], ...(r.alone ? [[1, -b] as [number, number]] : []), ...r.shares.map(([t, s]): [number, number] => [2 + types.indexOf(t), -b * s])],
-      n: r.scores.filter((_, i) => use(i)).length, sum: r.scores.reduce((s, v, i) => s + (use(i) ? v : 0), 0),
-    });
-    const HELD = 1e9;
-    const fit = (use: (i: number) => boolean, alone: boolean, own: number) =>
-      ridgeLogit(rows.map((r) => fitRow(r, use)), [0, 0, ...types.map(() => 0)], [0, alone ? 1 : HELD, ...types.map(() => own)]);
-    /** How far held-out battles' average typically is from the prediction, less the battles' own noise, in points of score. */
-    const miss = (alone: boolean, own: number) => {
-      const sq: number[] = [];
-      for (let f = 0; f < FOLDS; f++) {
-        const w = fit((i) => i % FOLDS !== f, alone, own);
-        for (const r of rows) {
-          const held = r.scores.filter((_, i) => i % FOLDS === f);
-          if (!held.length || r.scores.length < 2) continue;
-          const m = mean(r.scores);
-          const noise = r.scores.reduce((s, v) => s + (v - m) ** 2, 0) / (r.scores.length - 1) / held.length;
-          sq.push((mean(held) - predict(w, fitRow(r, () => true))) ** 2 - noise);
+  const ownFrom = Number(process.env.OWN_FROM ?? 5);
+  const scales: Record<string, Scales> = {};
+  // The levels' part, in the score's logit: fitted in turn with the types' scales until neither moves.
+  let byLevel = LEVELS.map(() => 0);
+  const levelPart = (r: Row) => levelShares(r.cell.party.level).reduce((s, [i, v]) => s + byLevel[i] * v, 0);
+  const report: string[] = [];
+  for (let round = 0; round < 4; round++) {
+    report.length = 0;
+    const left: FitRow[] = [];
+    for (const type of [...new Set(all.map((r) => r.cell.quest.type))]) {
+      const rows = all.filter((r) => r.cell.quest.type === type);
+      const types = [...new Set(rows.flatMap((r) => r.shares.map(([t]) => t)))].sort();
+      // Unknowns: the shared log scale, the lone enemy's, each enemy type's own; a scale of s takes b ln s off the score's logit.
+      const fitRow = (r: Row, use: (i: number) => boolean): FitRow => ({
+        offset: a + b * r.x + levelPart(r),
+        features: [[0, -b], ...(r.alone ? [[1, -b] as [number, number]] : []), ...r.shares.map(([t, s]): [number, number] => [2 + types.indexOf(t), -b * s])],
+        n: r.scores.filter((_, i) => use(i)).length, sum: r.scores.reduce((s, v, i) => s + (use(i) ? v : 0), 0),
+      });
+      const HELD = 1e9;
+      const fit = (use: (i: number) => boolean, alone: boolean, own: number) =>
+        ridgeLogit(rows.map((r) => fitRow(r, use)), [0, 0, ...types.map(() => 0)], [0, alone ? 1 : HELD, ...types.map(() => own)]);
+      /** How far held-out battles' average typically is from the prediction, less the battles' own noise, in points of score. */
+      const miss = (alone: boolean, own: number) => {
+        const sq: number[] = [];
+        for (let f = 0; f < FOLDS; f++) {
+          const w = fit((i) => i % FOLDS !== f, alone, own);
+          for (const r of rows) {
+            const held = r.scores.filter((_, i) => i % FOLDS === f);
+            if (!held.length || r.scores.length < 2) continue;
+            const m = mean(r.scores);
+            const noise = r.scores.reduce((s, v) => s + (v - m) ** 2, 0) / (r.scores.length - 1) / held.length;
+            sq.push((mean(held) - predict(w, fitRow(r, () => true))) ** 2 - noise);
+          }
         }
+        return 100 * Math.sqrt(Math.max(0, mean(sq)));
+      };
+      const [one, lone] = [miss(false, HELD), miss(true, HELD)];
+      const best = [40, 20, 10, 5, 2].map((l) => ({ l, m: miss(true, l) })).reduce((x, y) => (y.m < x.m ? y : x));
+      const own = lone - best.m >= ownFrom;
+      const w = fit(() => true, true, own ? best.l : HELD);
+      const scale = (v: number) => Math.round(Math.exp(v) * 100) / 100;
+      scales[type] = { shared: scale(w[0]), alone: scale(w[1]), own: own ? Object.fromEntries(types.map((t, i): [string, number] => [t, scale(w[2 + i])]).filter(([, s]) => Math.abs(Math.log(s)) >= Math.log(1.1))) : {} };
+      const list = Object.entries(scales[type].own).sort((x, y) => x[1] - y[1]).map(([t, s]) => `${t} ${s}`);
+      for (const r of rows) {
+        const f = fitRow(r, () => true);
+        const z = (f.offset ?? 0) - levelPart(r) + f.features.reduce((s, [i, v]) => s + w[i] * v, 0);
+        left.push({ offset: z, features: levelShares(r.cell.party.level), n: f.n, sum: f.sum });
       }
-      return 100 * Math.sqrt(Math.max(0, mean(sq)));
-    };
-    const [one, lone] = [miss(false, HELD), miss(true, HELD)];
-    const best = [40, 20, 10, 5, 2].map((l) => ({ l, m: miss(true, l) })).reduce((x, y) => (y.m < x.m ? y : x));
-    const own = lone - best.m >= ownFrom;
-    const w = fit(() => true, true, own ? best.l : HELD);
-    const scale = (v: number) => Math.round(Math.exp(v) * 100) / 100;
-    out[type] = { shared: scale(w[0]), alone: scale(w[1]), own: own ? Object.fromEntries(types.map((t, i): [string, number] => [t, scale(w[2 + i])]).filter(([, s]) => Math.abs(Math.log(s)) >= Math.log(1.1))) : {} };
-    const list = Object.entries(out[type].own).sort((x, y) => x[1] - y[1]).map(([t, s]) => `${t} ${s}`);
-    process.stdout.write(`${type}: ${rows.reduce((s, r) => s + r.scores.length, 0)} battles. Typical miss in score: ${one.toFixed(1)} points with one scale, ${lone.toFixed(1)} with a lone enemy's, ${best.m.toFixed(1)} with enemies' own (ridge ${best.l})\n`
-      + `  threatScale ${out[type].shared} (now ${GUILD.questTypes.threatScale[type]}), aloneScale ${out[type].alone} (now ${GUILD.questTypes.aloneScale[type]})${list.length ? `; ${list.join(', ')}` : ''}\n`);
+      report.push(`${type}: ${rows.reduce((s, r) => s + r.scores.length, 0)} battles. Typical miss in score: ${one.toFixed(1)} points with one scale, ${lone.toFixed(1)} with a lone enemy's, ${best.m.toFixed(1)} with enemies' own (ridge ${best.l})\n`
+        + `  threatScale ${scales[type].shared} (now ${GUILD.questTypes.threatScale[type]}), aloneScale ${scales[type].alone} (now ${GUILD.questTypes.aloneScale[type]})${list.length ? `; ${list.join(', ')}` : ''}\n`);
+    }
+    byLevel = ridgeLogit(left, byLevel, LEVELS.map(() => 4 / (4 * b * b)));
   }
-  writeFileSync(OUT, JSON.stringify(out, null, 1));
+  const now = GUILD.strength.skillGroupCorrection;
+  const levels = LEVELS.map((L, i): [number, number] => [L, Math.round(between(now, L) * Math.exp(byLevel[i] / (2 * b)) * 100) / 100]);
+  process.stdout.write(`${report.join('')}correction by level ${levels.map(([L, c], i) => `${L}: ${c} (now ${now[i]?.[1]})`).join(', ')}\n`);
+  writeFileSync(OUT, JSON.stringify({ scales, levels }, null, 1));
 });
 
 test.skipIf(process.env.PART !== 'apply')('apply', () => {
-  const fit = JSON.parse(readFileSync(OUT, 'utf8')) as Record<QuestType, Scales>;
+  const { scales: fit, levels } = JSON.parse(readFileSync(OUT, 'utf8')) as { scales: Record<QuestType, Scales>; levels: [number, number][] };
   let guild = readFileSync('src/data/guild.json', 'utf8');
   const write = (name: 'threatScale' | 'aloneScale', now: Record<string, number>) => {
     guild = guild.replace(new RegExp(`"${name}": \\{[^}]*\\}`), `"${name}": { ${Object.entries(now).map(([t, v]) => `"${t}": ${v}`).join(', ')} }`);
@@ -108,6 +128,7 @@ test.skipIf(process.env.PART !== 'apply')('apply', () => {
   const { threatScale, aloneScale } = GUILD.questTypes;
   write('threatScale', { ...threatScale, ...Object.fromEntries(Object.entries(fit).map(([t, f]) => [t, f.shared])) });
   write('aloneScale', Object.fromEntries(Object.entries({ ...aloneScale, ...Object.fromEntries(Object.entries(fit).map(([t, f]) => [t, f.alone])) }).filter(([, v]) => v !== 1)));
+  guild = guild.replace(/"skillGroupCorrection": \[\[.*?\]\]/, `"skillGroupCorrection": [${levels.map(([L, c]) => `[${L}, ${c}]`).join(', ')}]`);
   JSON.parse(guild);
   writeFileSync('src/data/guild.json', guild);
   let text = readFileSync('src/data/enemies.json', 'utf8');

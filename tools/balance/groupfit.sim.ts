@@ -23,7 +23,7 @@ import { ENEMIES } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
 import { STAT_KEYS, type Stats } from '../../src/data/types';
 import { fighterValue, groupDefense, questFighters, referenceParty, referenceSize } from '../../src/game/power';
-import { ridgeLogit } from './ridge';
+import { LEVELS, between, levelShares, ridgeLogit } from './ridge';
 
 interface Cell { quest: { mix: Record<string, number>; type?: string }; party: { level: number; size?: number }; ratio: number }
 interface Run { score: number; rounds: number }
@@ -31,23 +31,6 @@ interface Run { score: number; rounds: number }
 const OUT = 'tools/balance/out/groupfit.json';
 /** The battle length aimed at for a party level: 8 rounds at level 1, 15 at 20 (and on). */
 const targetRounds = (L: number) => 8 + (7 * (Math.min(20, L) - 1)) / 19;
-
-/** The levels the party's correction is given at (as strength.skillFactors), straight lines between. */
-const LEVELS = [1, 4, 8, 12, 16, 20, 25];
-/** A level's share of each of LEVELS: [index, share]. */
-function levelShares(L: number): [number, number][] {
-  const j = LEVELS.findIndex((x) => x >= L);
-  if (j <= 0) return [[j < 0 ? LEVELS.length - 1 : 0, 1]];
-  const s = (L - LEVELS[j - 1]) / (LEVELS[j] - LEVELS[j - 1]);
-  return [[j - 1, 1 - s], [j, s]];
-}
-/** Linear through [x, y] points, held at the ends. */
-const between = (pts: [number, number][], x: number) => {
-  const j = pts.findIndex((p) => p[0] >= x);
-  if (j <= 0) return pts[j < 0 ? pts.length - 1 : 0][1];
-  const [[x0, y0], [x1, y1]] = [pts[j - 1], pts[j]];
-  return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
-};
 
 test.skipIf(process.env.PART !== 'fit')('fit', () => {
   const names = (process.env.REPORTS ?? 'lv1,lv2,bd1').split(',');

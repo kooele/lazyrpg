@@ -53,3 +53,20 @@ export function ridgeLogit(rows: FitRow[], start: number[], ridge: number[]): nu
   }
   return w;
 }
+
+/** The levels the party's correction is given at (as strength.skillFactors), straight lines between. */
+export const LEVELS = [1, 4, 8, 12, 16, 20, 25];
+/** A level's share of each of LEVELS: [index, share]. */
+export function levelShares(L: number): [number, number][] {
+  const j = LEVELS.findIndex((x) => x >= L);
+  if (j <= 0) return [[j < 0 ? LEVELS.length - 1 : 0, 1]];
+  const s = (L - LEVELS[j - 1]) / (LEVELS[j] - LEVELS[j - 1]);
+  return [[j - 1, 1 - s], [j, s]];
+}
+/** Linear through [x, y] points, held at the ends. */
+export const between = (pts: [number, number][], x: number) => {
+  const j = pts.findIndex((p) => p[0] >= x);
+  if (j <= 0) return pts[j < 0 ? pts.length - 1 : 0][1];
+  const [[x0, y0], [x1, y1]] = [pts[j - 1], pts[j]];
+  return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+};
