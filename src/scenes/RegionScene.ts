@@ -286,7 +286,8 @@ export class RegionScene extends Phaser.Scene {
     const block = travelBlock(state);
     const tx = attack ? RX + half + 6 : RX;
     const tw = attack ? half : RW;
-    if (attack) button(this, RX, by, half, BH, 'Attack', () => this.leave(() => this.scene.start('Battle')), { fill: COLORS.fillDanger, fontSize: 15 });
+    // The {} matters: started without data, a scene keeps its last (an encounter's, a showmatch's).
+    if (attack) button(this, RX, by, half, BH, 'Attack', () => this.leave(() => this.scene.start('Battle', {})), { fill: COLORS.fillDanger, fontSize: 15 });
     const label = this.moving ? 'Stop' : block ? hourOf(state) >= DUSK ? 'Night Has Fallen' : 'Too Much to Carry' : target === null ? 'Wait' : 'Travel';
     button(this, tx, by, tw, BH, label, () => this.toggleTravel(), {
       enabled: this.moving || !block, fill: this.moving ? undefined : COLORS.fillGo, selected: this.moving, fontSize: label.length > 16 ? 13 : 15,
