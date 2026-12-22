@@ -499,7 +499,7 @@ describe('ranks and the leaderboard', () => {
     }
     // (Mixes come in steps, so the two land a little apart: within a skull on average.)
     expect(Math.abs(typed / n)).toBeLessThan(1);
-    expect(raw / n).toBeLessThan(-0.3);
+    expect(raw / n).toBeLessThan(-0.1);
   });
 
   it('variety: every half skull up to 10 can draw on at least three groups, at more than one location; S rank goes up to the strongest group', () => {

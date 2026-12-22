@@ -389,10 +389,10 @@
       ]
     },
     "ancient_dragon": {
-      "name": "Ancient Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "60 t, a thousand years old", "power": 1.4, "threat": {"assault": 1.52, "defense": 1.13}, "worth": 31,
+      "name": "Ancient Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "60 t, a thousand years old", "power": 1.4, "threat": {"assault": 1.52, "defense": 1.13}, "worth": 26,
       "art": {"kind": "dragon", "color": "#3a1a1a"},
       "shape": {"health": 12000, "pAtk": 850, "mAtk": 800, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
-      "stats": {"health": 17830, "pAtk": 2095, "mAtk": 1985, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
+      "stats": {"health": 15160, "pAtk": 1780, "mAtk": 1685, "defense": 420, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
       "skills": ["bite_and_claws", "fire_breath_6", "tail_sweep_great", "frightful_presence_5"],
       "drops": [
         {"name": "Ancient Dragon Scales", "kind": "material", "count": 4, "kg": 15, "value": 230},
