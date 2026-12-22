@@ -862,18 +862,18 @@ describe('contracts', () => {
 
   it('residences can be bought with a loan: 20% now, then 150% of the rest over 52 paydays', () => {
     expect(GUILD.residences.loan).toEqual({ downShare: 0.2, repayShare: 1.5, weeks: 52 });
-    expect(loanTerms('outer')).toEqual({ down: 800, owed: 4800, payment: 93 });
-    expect(loanTerms('middle')).toEqual({ down: 2000, owed: 12000, payment: 231 });
-    expect(loanTerms('inner')).toEqual({ down: 5000, owed: 30000, payment: 577 });
+    expect(loanTerms('outer')).toEqual({ down: 2000, owed: 12000, payment: 231 });
+    expect(loanTerms('middle')).toEqual({ down: 4000, owed: 24000, payment: 462 });
+    expect(loanTerms('inner')).toEqual({ down: 8000, owed: 48000, payment: 924 });
     for (const r of RINGS) expect(loanWeeksLeft(loanTerms(r))).toBe(52);
     const s = start();
-    s.gold = 799;
-    expect(buyResidence(s, 'outer', true)).toMatch(/Not enough gold \(800/);
-    s.gold = 800;
+    s.gold = 1999;
+    expect(buyResidence(s, 'outer', true)).toMatch(/Not enough gold \(2000/);
+    s.gold = 2000;
     expect(buyResidence(s, 'outer', true)).toBeNull();
     expect(s.gold).toBe(0);
     expect(s.residences).toEqual(['outer']);
-    expect(s.loans).toEqual({ outer: { owed: 4800, payment: 93 } });
+    expect(s.loans).toEqual({ outer: { owed: 12000, payment: 231 } });
     expect(buyResidence(s, 'outer')).toMatch(/already own/);
     // It's theirs to live in from the first night, and the loan is saved with it.
     expect(setLodging(s, s.mainId, 'outer')).toBeNull();
@@ -890,12 +890,12 @@ describe('contracts', () => {
     s.gold = 10000;
     endDay(s, makeRng(1));
     expect([s.day, s.gold]).toEqual([6, 10000]);
-    expect(forecastNight(s)).toMatchObject({ payday: true, loans: 93, repossessed: [], total: 93, shortfall: 0 });
-    expect(finances(s).weekly.find((l) => l.label === 'Loans')).toEqual({ label: 'Loans', detail: '1 residence', amount: -93 });
+    expect(forecastNight(s)).toMatchObject({ payday: true, loans: 231, repossessed: [], total: 231, shortfall: 0 });
+    expect(finances(s).weekly.find((l) => l.label === 'Loans')).toEqual({ label: 'Loans', detail: '1 residence', amount: -231 });
     endDay(s, makeRng(1));
-    expect([s.day, s.gold, s.loans!.outer!.owed]).toEqual([7, 10000 - 93, 4800 - 93]);
+    expect([s.day, s.gold, s.loans!.outer!.owed]).toEqual([7, 10000 - 231, 12000 - 231]);
     let paydays = 1;
-    let paid = 93;
+    let paid = 231;
     while (s.loans) {
       s.day = (paydays + 1) * 7 - 1;
       s.gold = 10000;
@@ -904,16 +904,16 @@ describe('contracts', () => {
       paid += 10000 - s.gold;
       paydays++;
     }
-    expect([paydays, paid]).toEqual([52, 4800]);
+    expect([paydays, paid]).toEqual([52, 12000]);
     expect(s.log.some((n) => /loan on the Harbour Street House is paid off/.test(n.text))).toBe(true);
-    expect(residenceSaleGold(s, 'outer')).toBe(2800); // theirs outright: the full buy-back price
+    expect(residenceSaleGold(s, 'outer')).toBe(7000); // theirs outright: the full buy-back price
     expect(forecastNight({ ...s, day: 6 }).loans).toBe(0);
   });
 
   it('a missed loan payment, or a sale, gives the residence back for its price less what is still owed', () => {
     const buy = (owed: number) => {
       const s = start();
-      s.gold = 800;
+      s.gold = 2000;
       buyResidence(s, 'outer', true);
       s.loans!.outer!.owed = owed;
       setLodging(s, s.mainId, 'outer');
@@ -922,33 +922,33 @@ describe('contracts', () => {
       s.day = 6;
       return s;
     };
-    // Owing more than the 2800 the office pays: it goes back for nothing. Owing less: they get the difference.
-    for (const [owed, back] of [[4800, 0], [2800, 0], [1000, 1800]] as const) {
+    // Owing more than the 7000 the office pays: it goes back for nothing. Owing less: they get the difference.
+    for (const [owed, back] of [[12000, 0], [7000, 0], [1000, 6000]] as const) {
       const sold = buy(owed);
       expect(residenceSaleGold(sold, 'outer')).toBe(back);
       expect(sellResidence(sold, 'outer')).toBe(back);
       expect([sold.gold, sold.residences, sold.loans]).toEqual([back, [], undefined]);
 
       const missed = buy(owed);
-      missed.gold = 92;
-      expect(forecastNight(missed)).toMatchObject({ loans: 93, shortfall: 1, repossessed: [{ ring: 'outer', name: 'Harbour Street House', due: 93, back }] });
+      missed.gold = 230;
+      expect(forecastNight(missed)).toMatchObject({ loans: 231, shortfall: 1, repossessed: [{ ring: 'outer', name: 'Harbour Street House', due: 231, back }] });
       const lines = endDay(missed, makeRng(1));
-      expect([missed.gold, missed.residences, missed.loans]).toEqual([92 + back, [], undefined]);
-      expect(lines.some((l) => /couldn't make the loan payment on the Harbour Street House \(93 gold\)/.test(l))).toBe(true);
+      expect([missed.gold, missed.residences, missed.loans]).toEqual([230 + back, [], undefined]);
+      expect(lines.some((l) => /couldn't make the loan payment on the Harbour Street House \(231 gold\)/.test(l))).toBe(true);
       expect(lodgingOf(missed, mainCharacter(missed))).toBe(GUILD.lodging.adventurerDefault);
     }
     // One gold more and the payment is made. Two loans: the first is paid, the second can't be.
-    const s = buy(4800);
-    s.gold = 93;
+    const s = buy(12000);
+    s.gold = 231;
     endDay(s, makeRng(1));
     expect([s.gold, s.residences]).toEqual([0, ['outer']]);
-    const two = buy(4800);
-    two.gold = 800;
+    const two = buy(12000);
+    two.gold = 2000;
     expect(buyResidence(two, 'outer2', true)).toBeNull();
-    two.gold = 100;
-    expect(forecastNight(two)).toMatchObject({ loans: 186, repossessed: [{ ring: 'outer2' }] });
+    two.gold = 240;
+    expect(forecastNight(two)).toMatchObject({ loans: 462, repossessed: [{ ring: 'outer2' }] });
     endDay(two, makeRng(1));
-    expect([two.gold, two.residences, Object.keys(two.loans!)]).toEqual([7, ['outer'], ['outer']]);
+    expect([two.gold, two.residences, Object.keys(two.loans!)]).toEqual([9, ['outer'], ['outer']]);
   });
 
   it('lodging is set per member: each pays their own night, residences hold at most 6', () => {
@@ -957,7 +957,7 @@ describe('contracts', () => {
     expect(cap).toBe(6);
     expect([GUILD.inns.standard.pricePerPerson, GUILD.inns.highEnd.pricePerPerson, GUILD.inns.luxury.pricePerPerson]).toEqual([8, 16, 32]);
     expect(FOOD_TIERS.map((t) => GUILD.food[t].pricePerPerson)).toEqual([0, 2, 4, 8, 16]);
-    expect([GUILD.residences.outer.price, GUILD.residences.middle.price, GUILD.residences.inner.price]).toEqual([4000, 10000, 25000]);
+    expect([GUILD.residences.outer.price, GUILD.residences.middle.price, GUILD.residences.inner.price]).toEqual([10000, 20000, 40000]);
     const main = mainCharacter(s);
     const slaves = Array.from({ length: cap }, (_, i) => {
       const c = createCharacter(`S${i}`);
