@@ -49,9 +49,9 @@
     "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1, "defense": 1.4, "bounty": 0.85, "treasure": 0.85 },
     "_threatScale": "How dangerous each type's enemies are next to the same group fought edge to edge (the strength model's own yardstick): their power (and so the quest's skulls, gold and renown, and rival parties' chances) is multiplied by it, and makeQuest picks a smaller or bigger group to fit the rolled skulls. Fitted by tools/balance (plan groups with --qtype, then typefit.sim.ts). Assault runs well below 1: the hideout's defenders hold their posts and are taken a post at a time (except by those strong enough to hold one alone: enemies.json threat). Defense runs above: if the party falls the village is lost, and every raider plunders.",
     "_threatScaleSpecial": "Bounty Hunt and Treasure Hunt are hand-set, not fitted: a Bounty Hunt is a Subjugation with one much tougher foe (its target, see bounty.targetBoost): about 1.2 times Subjugation's; a Treasure Hunt roams a bigger map like Explore: about the same as Explore's.",
-    "threatScale": { "subjugation": 0.74, "collect": 0.91, "explore": 1.06, "assault": 0.59, "defense": 1.18, "bounty": 1, "treasure": 1.04 },
+    "threatScale": { "subjugation": 0.71, "collect": 0.9, "explore": 1.05, "assault": 0.58, "defense": 1.2, "bounty": 1, "treasure": 1.04 },
     "_aloneScale": "On top of threatScale when the quest sends a single enemy: nobody shares its part. Types left out: 1. Each enemy type can have a threat of its own in a quest type too (enemies.json threat). Fitted by tools/balance (typefit.sim.ts).",
-    "aloneScale": { "subjugation": 1.03, "collect": 1.04, "explore": 1.1, "assault": 1.37, "defense": 0.79 },
+    "aloneScale": { "subjugation": 1.14, "collect": 1.07, "explore": 1.1, "assault": 1.4, "defense": 0.81 },
     "_rewardScale": "Each type's gold and renown on top of what its (scaled) strength pays: for what its strength doesn't show (a long walk to map an area, loot left behind).",
     "rewardScale": { "subjugation": 1, "collect": 1, "explore": 1, "assault": 1, "defense": 1, "bounty": 1.5, "treasure": 1 },
     "defense": {
@@ -151,7 +151,7 @@
       "cleric": [[1, 0.79], [4, 0.73], [8, 0.87], [12, 0.96], [16, 0.88], [20, 0.85], [25, 0.81]],
       "bruiser": [[1, 1.13], [4, 1.22], [8, 1.28], [12, 1.39], [16, 1.41], [20, 1.45], [25, 1.45]]
     },
-    "skillGroupCorrection": [[1, 0.92], [4, 0.9], [8, 1.12], [12, 0.97], [16, 1.12], [20, 1.1], [25, 1.17]]
+    "skillGroupCorrection": [[1, 0.91], [4, 0.91], [8, 1.11], [12, 0.98], [16, 1.12], [20, 1.13], [25, 1.13]]
   },
   "food": {
     "_comment": "Food for every member the party feeds (the main character, slaves, and contract members), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: none (No Food: they go without) -1, poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality, or lodging.slaveExpectedQuality for slaves) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",
