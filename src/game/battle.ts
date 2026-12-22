@@ -781,9 +781,9 @@ export class Battle {
   }
 
   /** Current stat including status effects. */
-  /** Injury: the share of its Movement `u` has lost to the HP it's missing (0 at full HP, up to stats.json injury.movementLoss). */
+  /** Injury: the share of its Movement `u` has lost to the HP it's missing (0 at full HP, up to stats.json injury.movementLoss, most of it near the end). */
   injury(u: Unit): number {
-    return u.stats.health > 0 ? this.rules.injury.movementLoss * Math.min(1, Math.max(0, 1 - u.hp / u.stats.health)) : 0;
+    return u.stats.health > 0 ? this.rules.injury.movementLoss * Math.min(1, Math.max(0, 1 - u.hp / u.stats.health)) ** this.rules.injury.exponent : 0;
   }
 
   stat(u: Unit, stat: StatKey): number {

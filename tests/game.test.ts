@@ -2615,7 +2615,7 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     expect(h.statuses).toEqual([]);
   });
 
-  it('Injury: a unit loses up to 50% of its Movement in proportion to the HP it is missing, and healing gives it back', () => {
+  it('Injury: a unit loses up to 50% of its Movement, with the square of the HP it is missing, and healing gives it back', () => {
     const { battle, units: [u, e] } = setup(openMap(), [
       { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 1, y: 3 } },
       { c: makeEnemy('grey_wolf', 2, makeRng(1)), team: 'enemy', at: { x: 9, y: 3 } },
@@ -2626,7 +2626,9 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     };
     for (const x of [u, e]) {
       expect(at(x, 1)).toBe(1);
-      expect(at(x, 0.5)).toBeCloseTo(0.75, 1);
+      expect(at(x, 0.75)).toBeCloseTo(0.969, 1);
+      expect(at(x, 0.5)).toBeCloseTo(0.875, 1);
+      expect(at(x, 0.25)).toBeCloseTo(0.719, 1);
       expect(at(x, 0.001)).toBeCloseTo(0.5, 1);
     }
     // It walks and charges less far, and is as quick as ever once healed.
@@ -2638,9 +2640,9 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     expect(battle.skillRange(u, SKILLS.charge)).toBeLessThan(charge);
     at(u, 1);
     expect(tiles()).toBe(far);
-    // Percentages multiply: Slow on a unit at half HP leaves 75% x 75%.
+    // Percentages multiply: Slow on a unit at half HP leaves 75% x 87.5%.
     u.statuses.push({ id: 'slow', name: 'Slow', debuff: true, stacks: 1, amount: 0, turns: 1, tick: 'end' });
-    expect(at(u, 0.5)).toBeCloseTo(0.5625, 1);
+    expect(at(u, 0.5)).toBeCloseTo(0.656, 1);
   });
 
   it('Slow and Chilled are separate and multiply: 75% x 75% of Movement', () => {

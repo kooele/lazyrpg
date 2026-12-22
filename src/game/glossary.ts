@@ -426,9 +426,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Movement',
     `Movement points are spent on each tile entered: grass ${STAT_CONFIG.movementCosts.grass}, forest ${STAT_CONFIG.movementCosts.forest}, river ${STAT_CONFIG.movementCosts.river}; rock and deep water can't be entered.\n\n`
     + `• Units can't walk through other units, friend or foe; only leaps and teleports get past them.\n• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}× the tile's cost, but not past the corner of rock, deep water or another unit.\n• Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\n${Hover} a tile in a unit's move range to see what getting there costs.`);
-  const slower = (missing: number) => pct(STAT_CONFIG.injury.movementLoss * missing);
+  const slower = (missing: number) => pct(STAT_CONFIG.injury.movementLoss * missing ** STAT_CONFIG.injury.exponent);
   add('Battle', 'Injury',
-    `The more Health a unit is missing in battle, the slower it moves, friend or foe: ${slower(0.5)} less Movement at half Health, up to ${slower(1)} when it's about to fall. Healing gives it back.\n\n`
+    `The more Health a unit is missing in battle, the slower it moves, friend or foe: ${slower(0.5)} less Movement at half Health, ${slower(0.75)} at a quarter, up to ${slower(1)} when it's about to fall. Healing gives it back.\n\n`
     + `Charge and other skills that go by Movement reach less far too.`);
   add('Battle', 'Forest',
     `Forest costs ${STAT_CONFIG.movementCosts.forest} Movement to enter. A unit standing in forest takes ${Math.round(STAT_CONFIG.forestProjectileReduction * 100)}% less damage from projectiles: arrows and shots (Direct and Indirect) and thrown spells like Magic Bolt and Fireball. Melee attacks, area spells and zones hit it as usual.`);
