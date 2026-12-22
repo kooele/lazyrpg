@@ -14,7 +14,7 @@ import { ENEMIES, LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
 import { RANKS, type Rank } from '../data/types';
 import { skullsAtLevel } from './power';
-import { pluralName, roundSkulls, skullText } from './board';
+import { roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
 import { loanTerms } from './city';
 import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
@@ -212,10 +212,6 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
   for (const o of Object.values(OBJECTIVES)) add('Quests', o.name, o.goal());
-  const lairs = Object.values(ENEMIES).filter((e) => e.lair).map((e) => pluralName(e.id));
-  add('Quests', 'Lairs',
-    `The great beasts keep to their lairs: ${lairs.slice(0, -1).join(', ')} and ${lairs[lairs.length - 1]}. A quest to face one is always an Assault, with a single way in and out, so they have to get past you to escape.\n\n`
-    + `You won't meet them on the road, or on a promotion quest, a Bounty Hunt or a Treasure Hunt.`);
   const HG = G.huntersGuild;
   add('Quests', 'Special Quests',
     `Bounty Hunts and Treasure Hunts never reach the Quest Board: the Hunter's Guild offers them (a location in ${G.city}), and rivals never get them. Up to ${HG.offers} are on offer at a time, at your party's rank: a new one ${HG.newEveryDays === 1 ? 'every day' : `every ${HG.newEveryDays} days`}, each staying ${HG.staysDays} days.\n\n`

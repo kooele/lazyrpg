@@ -318,7 +318,4 @@ export const WORTH_UNIT = parsed.unit;
 /** Elite types: humans of a higher level than posting.eliteAbove. Groups with one are mostly for Bounty Hunts. */
 export const ELITE_TYPES: ReadonlySet<string> = new Set(Object.values(ENEMIES).filter((e) => e.adventurer && e.level > ENEMIES[POSTING.eliteAbove].level).map((e) => e.id));
 
-/** Groups led by a type that keeps to its lair (always in them): only ever met in an Assault. */
-export const LAIR_GROUPS: ReadonlySet<string> = new Set(Object.values(ENEMY_GROUPS).filter((g) => g.members.some((m) => m.min > 0 && ENEMIES[m.type].lair)).map((g) => g.id));
-
 for (const t of Object.values(UNIT_TAGS)) UNIT_TAG_NAMES[t.id] = t.name;

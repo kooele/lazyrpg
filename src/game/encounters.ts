@@ -4,7 +4,7 @@
 // about a skull less dangerous than the country around. The threat model decides whether a group wants a fight: if
 // not, it may slip away unseen; otherwise the party can fight it (a battle of its own, see BattleScene and
 // resolveEncounter in city.ts) or pass it by. Pure logic (no Phaser).
-import { ENEMY_GROUPS, LAIR_GROUPS, LOCATION_GROUPS, POSTING, ROAD_GROUPS } from '../data/enemies';
+import { ENEMY_GROUPS, LOCATION_GROUPS, POSTING, ROAD_GROUPS } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { QUEST_SITES, REGION_EDGES, REGION_NODES, edgeBetween, regionNode, type RegionNode } from '../data/region';
 import type { GameState, Travel, TravelEncounter } from '../data/types';
@@ -26,8 +26,8 @@ export const REGIONS: readonly RegionNode[] = QUEST_SITES.filter((n) => !n.inCit
 const nearest = (places: readonly RegionNode[], p: Place, count = 1) =>
   [...places].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, count);
 
-/** The groups found at a quest site and how likely each is met: its weight, cut for groups led by elite humans (posting.eliteWeight), which are mostly for Bounty Hunts. Those that keep to a lair (LAIR_GROUPS) aren't met outside it. */
-const siteWeights = (site: string) => Object.entries(LOCATION_GROUPS[site] ?? {}).filter(([gid]) => !LAIR_GROUPS.has(gid)).map(([gid, w]) => ({
+/** The groups found at a quest site and how likely each is met: its weight, cut for groups led by elite humans (posting.eliteWeight), which are mostly for Bounty Hunts. */
+const siteWeights = (site: string) => Object.entries(LOCATION_GROUPS[site] ?? {}).map(([gid, w]) => ({
   gid, w: w * (groupMixes(gid).every((c) => isEliteMix(mixOf(gid, c))) ? POSTING.eliteWeight : 1),
 }));
 
@@ -84,8 +84,7 @@ export const wantsFight = (state: GameState, mix: Record<string, number>) => enc
 
 /**
  * A group the party could meet on the path to `site`: one of the groups found there by its weight (elite humans at
- * posting.eliteWeight of theirs, as on the board outside Bounty Hunts), at any of its sizes alike. Never one
- * that keeps to its lair.
+ * posting.eliteWeight of theirs, as on the board outside Bounty Hunts), at any of its sizes alike.
  */
 export function rollGroup(site: string, rng: Rng): { group: string; mix: Record<string, number> } {
   const { gid } = pickWeighted(siteWeights(site), rng);
