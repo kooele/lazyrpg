@@ -205,7 +205,7 @@ Tooltips show a formula line generated from the numbers (e.g. "80% P.Atk, then 4
 | M.Atk | 100 (+10) | Magic power and healing |
 | Defense | 25 (+5) | Reduces damage taken: each point is +1% effective health (damage × 100 / (100 + Defense)) |
 | Resist | 25 (+5) | Shrugs off debuffs: each point is +1% effective resistance to debuffs (chance Resist ÷ (100 + Resist)) |
-| Movement | 16 | Movement points per turn: grass costs 4, forest 6, river 8 (so 16 = 4 grass tiles) |
+| Movement | 16 | Movement points per turn: grass costs 4, forest 6, river 8 (so 16 = 4 grass tiles). **Injury** slows every unit in battle, friend or foe, in proportion to the HP it's missing: 25% at half HP, up to 50% (`injury` in `stats.json`) |
 | P.Pen / M.Pen | 0 | Penetration, from gear: Defense your Physical / Magical damage ignores. Shown as "P.Pen: 50% \| 10" (percent, then flat) |
 
 Every attack hits. **Resist** gives a chance to shrug off debuffs (Burn, Chilled, Slow, Corrode...): Resist ÷ (100 + Resist), the same curve as Defense, so 50 Resist = 33% and 100 = 50%. A resisted debuff shows "Resisted" and doesn't apply; the attack's damage still lands. Targeting shows the chance, and the enemy AI weighs it. Enemies' Resist matches their Defense.

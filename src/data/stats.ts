@@ -43,6 +43,8 @@ export interface StatConfig {
   talent: TalentRules;
   defenseScale: number;
   /** Damage reduction (0-1) from projectiles for a unit in forest. */
+  /** Injury: the share of its Movement a unit with no HP left would have lost (in proportion to the HP it's missing). */
+  injury: { movementLoss: number };
   forestProjectileReduction: number;
   /** XP to go from level L to L + 1: a x L^2 + b x L + c. */
   xpPerLevel: { a: number; b: number; c: number };
@@ -109,6 +111,7 @@ export function parseStatConfig(data: unknown): StatConfig {
       const x = obj(rec.xpPerLevel ?? { a: 5, b: 15, c: 60 }, 'xpPerLevel');
       return { a: num(x.a, 'xpPerLevel.a'), b: num(x.b, 'xpPerLevel.b'), c: num(x.c, 'xpPerLevel.c') };
     })(),
+    injury: { movementLoss: num(obj(rec.injury ?? { movementLoss: 0 }, 'injury').movementLoss, 'injury.movementLoss') },
     forestProjectileReduction: num(rec.forestProjectileReduction ?? 0, 'forestProjectileReduction'),
     map: { width: Math.round(num(map.width, 'map.width')), height: Math.round(num(map.height, 'map.height')) },
     movementCosts: {
@@ -124,6 +127,7 @@ export function parseStatConfig(data: unknown): StatConfig {
   };
   if (!(cfg.defenseScale > 0)) throw new Error('stats.json: "defenseScale" must be a positive number');
   if (cfg.base.health <= 0) throw new Error('stats.json: "base.health" must be positive');
+  if (cfg.injury.movementLoss < 0 || cfg.injury.movementLoss > 1) throw new Error('stats.json: "injury.movementLoss" must be from 0 to 1');
   if (cfg.forestProjectileReduction < 0 || cfg.forestProjectileReduction > 1) throw new Error('stats.json: "forestProjectileReduction" must be from 0 to 1');
   if (cfg.base.movement < 1) throw new Error('stats.json: "base.movement" must be at least 1');
   if (!(cfg.movementCosts.grass > 0)) throw new Error('stats.json: "movementCosts.grass" must be positive');

@@ -781,6 +781,11 @@ export class Battle {
   }
 
   /** Current stat including status effects. */
+  /** Injury: the share of its Movement `u` has lost to the HP it's missing (0 at full HP, up to stats.json injury.movementLoss). */
+  injury(u: Unit): number {
+    return u.stats.health > 0 ? this.rules.injury.movementLoss * Math.min(1, Math.max(0, 1 - u.hp / u.stats.health)) : 0;
+  }
+
   stat(u: Unit, stat: StatKey): number {
     let value = u.stats[stat];
     for (const s of u.statuses) {
@@ -798,6 +803,8 @@ export class Battle {
       const pct = STATUSES[s.id]?.statPct?.[stat];
       if (pct) value *= Math.max(0, 1 + pct * statusStrength(s));
     }
+    // Injury: the more HP it's missing, the slower it gets.
+    if (stat === 'movement') value *= 1 - this.injury(u);
     // Zones the unit stands in (Rain: -25% P.Atk and M.Atk for the caster's enemies).
     if (this.zones.length) {
       for (const z of this.zonesAt(u)) {

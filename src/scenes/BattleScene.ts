@@ -1528,9 +1528,11 @@ export class BattleScene extends Phaser.Scene {
     }
     const v = b.stat(u, k);
     const base = u.stats[k];
-    const fromStatuses = Math.round((v - base) * 10) / 10;
+    // Injury is a percentage of what everything else leaves (Battle.stat).
+    const hurt = k === 'movement' ? b.injury(u) : 0;
+    const fromStatuses = Math.round((v / (1 - hurt) - base) * 10) / 10;
     const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
-    const parts = [`Base ${base}`, fromStatuses ? `Statuses ${signed(fromStatuses)}` : ''].filter(Boolean);
+    const parts = [`Base ${base}`, Math.abs(fromStatuses) > 0.1 ? `Statuses ${signed(fromStatuses)}` : '', hurt >= 0.005 ? `Injury -${Math.round(hurt * 100)}%` : ''].filter(Boolean);
     const pct = statEffectPct(k, v);
     const effect = pct === null ? '' : k === 'defense'
       ? `Takes ${Math.abs(pct)}% ${pct >= 0 ? 'less' : 'more'} damage.` : `${pct}% chance to shrug off each debuff.`;

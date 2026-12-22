@@ -239,7 +239,7 @@ function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: 
     }
     if (skill.shield) {
       // Only worth it if an enemy could walk up and hit us next turn.
-      const threatened = battle.knownFoes(u).some(({ foe, at }) => dist(at, from) <= foe.stats.movement / MOVEMENT_PER_TILE + 1.5);
+      const threatened = battle.knownFoes(u).some(({ foe, at }) => dist(at, from) <= battle.stat(foe, 'movement') / MOVEMENT_PER_TILE + 1.5);
       if (threatened && battle.shieldOf(t) === 0) score += battle.shieldAmount(u, skill, t) * (friendly ? 0.5 : -1);
     }
     if (skill.cleanse) {
@@ -419,7 +419,7 @@ function foeThreats(battle: Battle, u: Unit): { foe: Unit; at: Point; reach: num
       if (sk.hits?.length && sk.affects !== 'ally') range = Math.max(range, battle.skillRange(f, sk));
     }
     const damage = battle.previewHits(f, battle.basicAttack(f), u).reduce((a, b) => a + b, 0);
-    return { foe: f, at, reach: f.stats.movement / MOVEMENT_PER_TILE + range + 0.5, damage };
+    return { foe: f, at, reach: battle.stat(f, 'movement') / MOVEMENT_PER_TILE + range + 0.5, damage };
   });
 }
 
