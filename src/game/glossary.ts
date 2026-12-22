@@ -17,7 +17,7 @@ import { roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
 import { loanTerms } from './city';
 import { SHOUT_RADIUS, UNDO_LIMIT, UNDO_REVEAL_TILES } from './battle';
-import { OBJECTIVES } from './objective';
+import { OBJECTIVES, treasureNeeded } from './objective';
 import { SPEED_OPTIONS, STRATEGY_OPTIONS, TACTICS_OPTIONS } from './campaign';
 import { DEFEND_LEASH, WANDER_PACE } from './ai';
 import { bonusText } from './workshop';
@@ -212,10 +212,13 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
   for (const o of Object.values(OBJECTIVES)) add('Quests', o.name, o.goal());
   const HG = G.huntersGuild;
+  const HB = G.questTypes.bounty.wanted;
   add('Quests', 'Special Quests',
-    `Bounty Hunts and Treasure Hunts never reach the Quest Board: the Hunter's Guild offers them (a location in ${G.city}), and rivals never get them. Up to ${HG.offers} are on offer at a time, at your party's rank: a new one ${HG.newEveryDays === 1 ? 'every day' : `every ${HG.newEveryDays} days`}, each staying ${HG.staysDays} days.\n\n`
-    + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay more gold than board quests, and a Treasure Hunt also brings home valuables and its prize, a relic holding magical power (see Essences), worth:\n`
-    + (['D', 'C', 'B', 'A', 'S'] as const).map((r) => `• ${r} rank: ${n(G.questTypes.treasure.prize[r].value)} gold or ${n(G.questTypes.treasure.prize[r].value * LOOT.essenceXp)} XP`).join('\n'));
+    `Bounty Hunts and Treasure Hunts never reach the Quest Board: the Hunter's Guild offers them (a location in ${G.city}), and rivals never get them. Up to ${HG.offers} are on offer at a time: a new one ${HG.newEveryDays === 1 ? 'every day' : `every ${HG.newEveryDays} days`}, each staying ${HG.staysDays} days. Rank doesn't matter: any party can claim one it has the renown for, and most are ${HG.skulls[0]} to ${HG.skulls[1]} skulls.\n\n`
+    + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn, and half again for a Bounty Hunt' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay no gold of their own (and so no loot cuts): what you bring home is the reward, and the card shows the most it can be: often 2 to 3 times the gold of a board quest like it.\n\n`
+    + `• Bounty Hunt: the prisoners you take. The target is wanted at level ${HB.target} and the rest of the band at level ${HB.band}, so each is worth a lot (see Bounties). The dead pay nothing.\n• Treasure Hunt: a valuable in every chest, and a relic for opening ${treasureNeeded()} of ${G.questTypes.treasure.chests} (see Relics).`);
+  add('Quests', 'Relics',
+    `The prize of a Treasure Hunt: a thing holding magical power, worth ${pct(G.questTypes.treasure.relicShare)} of all the treasure, more for more dangerous hunts. Like any essence, it's used for XP or sold (see Essences).`);
   add('Quests', 'Completion',
     `When a quest's battle ends, however it ends, the quest is scored by how much of its objective was done, and earns that share of the full reward (gold, renown and XP). Each type has a mark that earns the full reward:\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}: ${pct(o.fullAt)}`).join('\n') + '\n\n'
@@ -263,7 +266,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `For kills and prisoners, the patron pays when the party is back in the city, and for quests when they're completed (see Reporting Back).\n\n`
     + `One sponsor at a time. After you end a contract early, no one signs for ${SP.cooldownDays} days.`);
   add('Rewards', 'Bounties',
-    `Each prisoner has a wanted level from 1 to ${W.levels}. The higher it is, the rarer and the bigger the bounty; it also grows with how dangerous the prisoner is (a Bandit Chief is worth more than a Thug):\n`
+    `Each prisoner has a wanted level from 1 to ${W.levels}. The higher it is, the rarer and the bigger the bounty; it also grows with how dangerous the prisoner is (a Bandit Chief is worth more than a Thug). In a Bounty Hunt the target is always level ${G.questTypes.bounty.wanted.target} and the rest of the band level ${G.questTypes.bounty.wanted.band}.\n`
     + W.chances.map((c, i) => `• Level ${i + 1}: ${pct(c)} of prisoners`).join('\n'));
 
   // ---- Ranks ------------------------------------------------------------------------------------

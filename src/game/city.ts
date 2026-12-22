@@ -18,7 +18,7 @@ import {
 } from './condition';
 import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simulateGuildDay, updateRanks } from './guild';
 import { gainItems, itemName, itemValue, itemXp, stacks, takeGear } from './inventory';
-import { battleLoot, bounty, enslavable, rollWanted } from './loot';
+import { battleLoot, bounty, enslavable, huntWanted, rollWanted } from './loot';
 import { smithyDay } from './smithy';
 import { workshopDay } from './workshop';
 import { earn, wealthDay } from './wealth';
@@ -73,7 +73,7 @@ export function newCampaign(main: Character, partyName: string, rng: Rng, campai
   restockMarket(state, rng);
   refillBoard(state, rng, true);
   // The Hunter's Guild starts with a few special quests on offer.
-  state.specialQuests = startingOffers(state.rank, state.day, rng);
+  state.specialQuests = startingOffers(state.day, rng);
   // The campaign's own sponsors: names, titles and terms rolled afresh.
   state.sponsors = rollSponsors(rng);
   note(state, `Welcome to ${GUILD.city}. ${partyName} is registered at the Adventurer Guild as a ${state.rank}-rank party.`);
@@ -522,23 +522,22 @@ export function battleInjuries(
 
 /**
  * What a won battle brings home: enemies who surrendered (only humans do) become prisoners, to be registered at the
- * city gate (a Bounty Hunt's `target` keeps their name and is wanted at the highest level), and every foe killed or
- * captured leaves its gear and its type's drops (see enemyLoot in loot.ts).
- * Nothing from a lost battle: the battlefield can only be looted once the enemy is driven off.
+ * city gate, and every foe killed or captured leaves its gear and its type's drops (see enemyLoot in loot.ts).
+ * Nothing from a lost battle: the battlefield can only be looted once the enemy is driven off. In a Bounty Hunt
+ * (`hunt`) prisoners' wanted levels are set (huntWanted), and its target keeps their name.
  */
-function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, surrendered: Character[], killed: Character[], target?: string): string[] {
+function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, surrendered: Character[], killed: Character[], hunt?: Quest): string[] {
   const lines: string[] = [];
+  const isTarget = (c: Character) => !!hunt?.target && c.name === hunt.target;
   if (outcome === 'victory') {
     for (const foe of surrendered) {
-      // Their gear is loot (below): a prisoner comes with nothing. A Bounty Hunt's target keeps their name and is
-      // wanted at the highest level.
+      // Their gear is loot (below): a prisoner comes with nothing.
       // An enemy's skills are its own (skills.json _enemies): as a prisoner it has none, every skill point to spend.
       const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true, unskilled: true });
-      const isTarget = !!target && foe.name === target;
-      if (isTarget) p.name = target!;
-      const wanted = isTarget ? LOOT.wanted.levels : rollWanted(rng);
+      if (isTarget(foe)) p.name = foe.name;
+      const wanted = hunt ? huntWanted(isTarget(foe)) : rollWanted(rng);
       state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', wanted), greed: rollGreed(rng), wanted });
-      lines.push(`${p.name} (Lv ${p.level}, ${foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
+      lines.push(`${p.name} (Lv ${p.level}, ${isTarget(foe) ? 'the target' : foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
   }
   // Loot (only once the enemy is driven off: the battlefield can't be looted before): what every foe leaves,
@@ -596,7 +595,9 @@ export function resolveQuest(
   const shortfall = failShortfall(share);
   const success = shortfall === 0;
   const fullAt = OBJECTIVES[type].fullAt;
-  lines.push(`${OBJECTIVES[type].name}: ${pct(completion)} done${completion < fullAt ? ` (${pct(fullAt)} pays in full)` : ''}, so ${pct(share)} of the reward. ${success ? 'Enough to complete the quest.' : `Quest failed (below ${pct(GUILD.questTypes.failBelow)} of the reward).`}`);
+  // A hunt pays no gold of its own (Quest.worth).
+  const prizeOnly = q.worth !== undefined;
+  lines.push(`${OBJECTIVES[type].name}: ${pct(completion)} done${completion < fullAt ? ` (${pct(fullAt)} ${prizeOnly ? 'completes it' : 'pays in full'})` : ''}${prizeOnly ? '. ' : ', '}${prizeOnly ? '' : `so ${pct(share)} of the reward. `}${success ? 'Enough to complete the quest.' : prizeOnly ? 'Quest failed.' : `Quest failed (below ${pct(GUILD.questTypes.failBelow)} of the reward).`}`);
 
   // Morale for the battle, then injuries and deaths (Health 0).
   for (const c of went) changeMorale(c, -memberMoraleLoss(c, turns, shortfall));
@@ -608,17 +609,24 @@ export function resolveQuest(
   if (outcome === 'defeat' && !success) lines.push('The party limps home to recover.');
   // XP: a day of training's worth, and the quest's pool times the share earned.
   if (members.length) lines.push(...questXpLines(state, q, members, share));
-  lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? [], type === 'bounty' ? q.target : undefined));
+  const before = state.prisoners.length;
+  lines.push(...battleSpoils(state, outcome, rng, surrendered, foes?.killed ?? [], type === 'bounty' ? q : undefined));
+  const caught = state.prisoners.slice(before);
   // What the quest's own job brought back beyond what it needed (Collect Resources: extra items, sold as materials).
   // Treasure Hunt: what the chests held, and the prize.
   const haul = OBJECTIVES[type].haul?.(q, completion, outcome, rng) ?? [];
+  // What a hunt's prisoners, or its treasure, are worth, of all they could be.
+  const prize = q.worth === undefined ? undefined : {
+    got: incomeFor(state, type === 'bounty' ? caught.reduce((n, p) => n + p.price, 0) : haul.reduce((n, i) => n + itemValue(i), 0)),
+    full: incomeFor(state, q.worth),
+  };
   if (haul.length) {
     gainItems(state, haul);
     const list = (xs: Item[]) => stacks(xs).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
-    const prize = haul.filter((i) => i.kind === 'crystal');
-    const goods = haul.filter((i) => !prize.includes(i));
+    const relics = haul.filter((i) => i.kind === 'crystal');
+    const goods = haul.filter((i) => !relics.includes(i));
     if (goods.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(goods)}, ${type === 'treasure' ? 'valuables' : 'materials'} worth ${goods.reduce((sum, i) => sum + itemValue(i), 0)} gold (to sell at the Marketplace).`);
-    for (const i of prize) lines.push(`The prize: ${itemName(i)} (an essence: ${itemXp(i)} XP for a member in Equipment, or ${itemValue(i)} gold at the Marketplace).`);
+    for (const i of relics) lines.push(`The relic: ${itemName(i)} (an essence: ${itemXp(i)} XP for a member in Equipment, or ${itemValue(i)} gold at the Marketplace).`);
   }
   lines.push(...sponsorBattlePay(state, foes?.killed ?? [], outcome === 'victory' ? surrendered.length : 0));
   if (members.length) lines.push(`Morale -${questMoraleLoss(turns, shortfall)} (${turns} round${turns === 1 ? '' : 's'} of battle${shortfall > 0 ? ', a failed quest' : ''}): ${members.map((c) => `${c.name} ${Math.round(c.morale ?? 0)}`).join(', ')}.`);
@@ -641,7 +649,7 @@ export function resolveQuest(
   state.questReport = {
     title: q.title, rank: q.rank, type, ending: outcome, completion, share, success,
     gold: Math.round(fullGold * share), fullGold, renown: gainedRenown - renownLoss(q.renown, shortfall, dead.length), fullRenown, lines,
-    deaths: dead.length, pending: true,
+    deaths: dead.length, pending: true, ...(prize ? { prize } : {}),
   };
   const ids = members.map((c) => c.id).filter((id) => state.party.some((c) => c.id === id));
   tidyLineup(state);
@@ -674,7 +682,7 @@ export function completeQuest(state: GameState, back: Character[]): string[] {
   const lines: string[] = [];
   if (!back.length) {
     lines.push('Nobody came back to report on the quest: it failed, and pays nothing.');
-    Object.assign(r, { share: 0, success: false, gold: 0 });
+    Object.assign(r, { share: 0, success: false, gold: 0, ...(r.prize ? { prize: { ...r.prize, got: 0 } } : {}) });
   }
   const { share, success, gold, type } = r;
   const deaths = r.deaths ?? 0;
@@ -692,7 +700,7 @@ export function completeQuest(state: GameState, back: Character[]): string[] {
     for (const x of shares) earn(back.find((m) => m.id === x.id)!, x.amount);
     state.gold += gold - paid;
     lines.push(`Reward: ${gold}${gold < r.fullGold ? ` of ${r.fullGold}` : ''} gold${paid ? ` (${shares.map((x) => `${x.name} takes ${x.amount}`).join(', ')}; you keep ${gold - paid})` : ''}.`);
-  } else lines.push('No reward.');
+  } else if (!r.prize) lines.push('No reward.');
   const gainedRenown = success ? Math.round(r.fullRenown * share) : 0;
   r.renown = gainedRenown - lostRenown;
   if (success) {
@@ -717,7 +725,7 @@ export function completeQuest(state: GameState, back: Character[]): string[] {
   }
   if (success) lines.push(...sponsorQuestPay(state, type));
   lines.push(...takeReveals());
-  note(state, success ? `Completed "${q.title}" (${q.rank} rank, ${pct(r.completion)} done): ${gold} gold reward.` : `Failed "${q.title}" (${q.rank} rank, ${pct(r.completion)} done).`);
+  note(state, success ? `Completed "${q.title}" (${SPECIAL_QUEST_TYPES.includes(type) ? '' : `${q.rank} rank, `}${pct(r.completion)} done): ${r.prize ? `${type === 'bounty' ? 'prisoners' : 'treasure'} worth ${r.prize.got} gold` : `${gold} gold reward`}.` : `Failed "${q.title}" (${SPECIAL_QUEST_TYPES.includes(type) ? '' : `${q.rank} rank, `}${pct(r.completion)} done).`);
   lines.push(...rankNews(state));
   r.lines.push(...lines);
   return lines;

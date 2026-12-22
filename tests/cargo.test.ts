@@ -134,7 +134,7 @@ describe('cargo', () => {
     expect(WEAPONS.sword_shield.kg + ARMORS.plate.kg).toBeLessThanOrEqual(GUILD.travel.cargo.perMember);
     const { treasure, collect } = GUILD.questTypes;
     for (const v of treasure.valuables) expect(itemKg(makeLoot('junk', v.name, 50, 'treasure')), v.name).toBe(v.kg);
-    for (const p of Object.values(treasure.prize)) for (const r of p.relics) expect(itemKg(makeLoot('crystal', r.name, p.value, 'treasure')), r.name).toBe(r.kg);
+    for (const p of treasure.relics) for (const r of p.names) expect(itemKg(makeLoot('crystal', r.name, 50, 'treasure')), r.name).toBe(r.kg);
     for (const r of Object.values(collect.resources)) expect(itemKg(makeLoot('material', r.item, 20, `resource:${r.id}`)), r.id).toBe(r.kg);
     expect([0.1, 2, 12.7].every(isKg)).toBe(true);
     expect([0, 0.25, -1, '2', undefined].some(isKg)).toBe(false);

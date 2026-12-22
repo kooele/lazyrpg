@@ -192,13 +192,13 @@ export interface GuildConfig {
     subjugation: { mapSize: number; groups: { min: number; max: number }; escapedShare: number };
     /** Explore: the map's size and how many groups the enemies wander in. */
     explore: { mapSize: number; groups: { min: number; max: number } };
-    /** Bounty Hunt: patrols like a Subjugation's; the target's boost, and what's paid if it gets away. */
-    bounty: { mapSize: number; groups: { min: number; max: number }; targetBoost: number; partialShare: number };
+    /** Bounty Hunt: patrols like a Subjugation's; the target's boost, the score if it gets away, and the wanted levels of the target and the rest as prisoners. */
+    bounty: { mapSize: number; groups: { min: number; max: number }; targetBoost: number; partialShare: number; wanted: { target: number; band: number } };
     /** Treasure Hunt: roaming groups like an Explore's, the chests, what each holds, and the prize per rank. */
     treasure: {
-      mapSize: number; groups: { min: number; max: number }; chests: number; chestShare: number;
-      /** The hunt's prize at each rank: one of the relics, an essence worth `value` gold. */
-      prize: Record<Rank, { value: number; relics: { name: string; kg: number }[] }>;
+      mapSize: number; groups: { min: number; max: number }; chests: number; payoff: [number, number]; relicShare: number;
+      /** The hunt's relic, by its danger: any of the names listed from that many skulls up. */
+      relics: { skulls: number; names: { name: string; kg: number }[] }[];
       /** What chests can hold, each with its weight in kg. */ valuables: { name: string; kg: number }[];
     };
   };
@@ -207,7 +207,7 @@ export interface GuildConfig {
   /** Custom recruits (see guild.json scouting). */
   scouting: { startGrade: Talent; renownPerDay: number; traitRenown: Record<TraitRarity, number>; greed: number; relationship: number };
   /** The Hunter's Guild's special quests (see guild.json huntersGuild). */
-  huntersGuild: { offers: number; startOffers: number; newEveryDays: number; staysDays: number; claimRenownShare: number; weights: Record<QuestType, number> };
+  huntersGuild: { offers: number; startOffers: number; newEveryDays: number; staysDays: number; claimRenownShare: number; skulls: [number, number]; weights: Record<QuestType, number> };
   /** Sponsors (see guild.json sponsors). */
   sponsors: {
     cooldownDays: number; termDays: number; renownUnit: number; rankBonus: Record<Rank, number>; goldSpread: number; tiers: { minRenown: number; scale: number }[];
@@ -743,11 +743,14 @@ export function parseGuildConfig(data: unknown): GuildConfig {
             ...patrols('bounty'),
             targetBoost: num(b.targetBoost, 'questTypes.bounty.targetBoost', 0, 10),
             partialShare: num(b.partialShare, 'questTypes.bounty.partialShare', 0, 1),
+            wanted: (() => {
+              const w = obj(b.wanted, 'questTypes.bounty.wanted');
+              return { target: Math.round(num(w.target, 'questTypes.bounty.wanted.target', 1, 10)), band: Math.round(num(w.band, 'questTypes.bounty.wanted.band', 1, 10)) };
+            })(),
           };
         })(),
         treasure: (() => {
           const tr = obj(t.treasure, 'questTypes.treasure');
-          const prize = obj(tr.prize, 'questTypes.treasure.prize');
           const things = (v: unknown, path: string) => (Array.isArray(v) && v.length ? v as unknown[] : fail(path, 'must be a non-empty list')).map((x, i) => {
             const at = `${path}[${i}]`;
             const o = obj(x, at);
@@ -756,12 +759,17 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           return {
             ...patrols('treasure'),
             chests: Math.round(num(tr.chests, 'questTypes.treasure.chests', 1, 20)),
-            chestShare: num(tr.chestShare, 'questTypes.treasure.chestShare', 0, 10),
-            prize: Object.fromEntries(RANKS.map((r) => {
-              const at = `questTypes.treasure.prize.${r}`;
-              const o = obj(prize[r], at);
-              return [r, { value: Math.round(num(o.value, `${at}.value`, 1)), relics: things(o.relics, `${at}.relics`) }];
-            })) as GuildConfig['questTypes']['treasure']['prize'],
+            payoff: (() => {
+              const r = Array.isArray(tr.payoff) && tr.payoff.length === 2 ? tr.payoff as unknown[] : fail('questTypes.treasure.payoff', 'must be [lowest, highest]');
+              const lo = num(r[0], 'questTypes.treasure.payoff[0]', 0);
+              return [lo, num(r[1], 'questTypes.treasure.payoff[1]', lo)] as [number, number];
+            })(),
+            relicShare: num(tr.relicShare, 'questTypes.treasure.relicShare', 0, 1),
+            relics: (Array.isArray(tr.relics) && tr.relics.length ? tr.relics as unknown[] : fail('questTypes.treasure.relics', 'must be a non-empty list')).map((x, i) => {
+              const at = `questTypes.treasure.relics[${i}]`;
+              const o = obj(x, at);
+              return { skulls: num(o.skulls, `${at}.skulls`, 0), names: things(o.names, `${at}.names`) };
+            }).sort((a, b) => a.skulls - b.skulls),
             valuables: things(tr.valuables, 'questTypes.treasure.valuables'),
           };
         })(),
@@ -909,6 +917,11 @@ export function parseGuildConfig(data: unknown): GuildConfig {
         newEveryDays: Math.round(num(g.newEveryDays, 'huntersGuild.newEveryDays', 1, 365)),
         staysDays: Math.round(num(g.staysDays, 'huntersGuild.staysDays', 1, 365)),
         claimRenownShare: num(g.claimRenownShare, 'huntersGuild.claimRenownShare', 0, 100),
+        skulls: (() => {
+          const r = Array.isArray(g.skulls) && g.skulls.length === 2 ? g.skulls as unknown[] : fail('huntersGuild.skulls', 'must be [lowest, highest]');
+          const lo = num(r[0], 'huntersGuild.skulls[0]', 0.5);
+          return [lo, num(r[1], 'huntersGuild.skulls[1]', lo)] as [number, number];
+        })(),
         weights,
       };
     })(),

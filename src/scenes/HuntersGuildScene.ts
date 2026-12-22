@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
-import { RANKS, type Quest } from '../data/types';
+import type { Quest } from '../data/types';
 import { questFought } from '../game/board';
 import { claimBlock, claimCost, claimSpecialQuest, specialOffers } from '../game/huntersGuild';
 import { markDirty, requireState, session } from '../game/session';
@@ -37,12 +37,12 @@ export class HuntersGuildScene extends Phaser.Scene {
     cityHeader(this, state, "Hunter's Guild");
     button(this, WIDTH - 176, 74, 160, 34, `Back to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 14 });
     const every = H.newEveryDays === 1 ? 'every day' : `every ${H.newEveryDays} days`;
-    text(this, 20, 76, `The hunters hand out the jobs that never reach the Adventurer Guild's board: Bounty Hunts and Treasure Hunts. Claiming one costs renown, and it earns none. Up to ${H.offers} on offer, a new one ${every}, each for ${H.staysDays} days.`, {
+    text(this, 20, 76, `Bounty Hunts and Treasure Hunts never reach the Adventurer Guild's board. Claiming one costs renown, whatever your rank. They earn no renown and pay no gold: what you bring back is yours. Up to ${H.offers} on offer, a new one ${every}, each for ${H.staysDays} days.`, {
       fontSize: '13px', wordWrap: { width: WIDTH - 220 },
     });
     const status = state.quest
       ? questFought(state) ? `Fought: ${state.quest.title}. It's completed once the party is back in ${GUILD.city}; take the next quest then.` : `Accepted: ${state.quest.title}. ${state.travel ? 'The party is out on the road.' : 'Set out from the city screen.'}`
-      : `Your party is ${state.rank} rank and has ${Math.floor(state.renown)} renown.`;
+      : `Your party has ${Math.floor(state.renown)} renown.`;
     text(this, 20, 124, status, { fontSize: '14px', color: state.quest ? COLORS.gold : COLORS.text });
     if (state.quest && !state.travel) button(this, WIDTH - 196, 116, 180, 34, 'Set Out Now', () => this.scene.start('City'), { fill: COLORS.fillDanger, fontSize: 14 });
 
@@ -67,12 +67,11 @@ export class HuntersGuildScene extends Phaser.Scene {
     const state = requireState();
     const block = claimBlock(state, q.id);
     const cost = claimCost(q);
-    // Greyed out for what the party can't change today (its rank, its renown); not for the quest it already has.
-    const rankOk = RANKS.indexOf(q.rank) >= RANKS.indexOf(state.rank);
+    // Greyed out for what the party can't change today (its renown); not for the quest it already has.
     const affordable = state.renown >= cost;
-    const c = questCard(this, this.tip, q, x, y, rankOk && affordable);
+    const c = questCard(this, this.tip, q, x, y, affordable);
     const W = QUEST_CARD_W;
-    const label = !rankOk ? `Requires ${q.rank} Rank` : !affordable ? `Needs ${cost} Renown` : `Claim: ${cost} Renown`;
+    const label = !affordable ? `Needs ${cost} Renown` : `Claim: ${cost} Renown`;
     c.add(button(this, W - 160, 92, 150, 32, label, () => {
       this.tip.hide();
       const err = claimSpecialQuest(state, q.id);

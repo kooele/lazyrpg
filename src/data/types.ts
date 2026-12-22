@@ -966,6 +966,8 @@ export interface QuestReport {
   lines: string[];
   /** Members who died in its battle. */
   deaths?: number;
+  /** Bounty and Treasure Hunts: the gold what came home is worth (the prisoners, or the treasure), and all it could be. */
+  prize?: { got: number; full: number };
   /** Fought, but the party isn't back yet: the gold and renown are what it gets once it is (completeQuest in city.ts). */
   pending?: boolean;
 }
@@ -975,6 +977,7 @@ export interface Quest {
   /** What it asks of the party (objective.ts). */
   type: QuestType;
   title: string;
+  /** Its rank on the Quest Board. A special quest has none of its own: this is the one of board quests as dangerous, and nothing goes by it. */
   rank: Rank;
   /** The party level its enemies are a typical quest for (for sorting and show). */
   stage: number;
@@ -1001,6 +1004,8 @@ export interface Quest {
   resource?: string;
   /** Bounty Hunt: the wanted foe's name (one of its enemies, the main foe's type, made tougher in battle). */
   target?: string;
+  /** Bounty and Treasure Hunts pay no gold (`reward` 0): what the band is worth with everyone who can surrender taken prisoner, or all of the treasure. */
+  worth?: number;
 }
 
 /** A custom recruit the guild is looking for (GameState.scouting). */

@@ -19,6 +19,7 @@ import { greedWord } from '../game/people';
 import { itemName, stacks, trophies, turnInTrophies } from '../game/inventory';
 import { clock, hourOf, makeCamp, setOut, travellers, tripSupplies } from '../game/travel';
 import { cargoText, packOf } from '../game/cargo';
+import { payText, prizeText } from '../ui/questCard';
 import { suppliesDialog } from '../ui/supplies';
 import { endDayFlow } from '../ui/endDay';
 
@@ -141,13 +142,16 @@ export class CityScene extends Phaser.Scene {
     let qy = 106;
     if (state.quest) {
       const q = state.quest;
-      rankBadge(this, RX + 12, qy, q.rank, 24);
+      // (A special quest has no rank.)
+      const special = SPECIAL_QUEST_TYPES.includes(q.type);
+      const TX = special ? 12 : 44;
+      if (!special) rankBadge(this, RX + 12, qy, q.rank, 24);
       // Two lines at most: a longer title drops to a smaller size.
-      const title = text(this, RX + 44, qy, q.title, { fontSize: '15px', wordWrap: { width: RW - 56 } });
+      const title = text(this, RX + TX, qy, q.title, { fontSize: '15px', wordWrap: { width: RW - TX - 12 } });
       if (title.height > 42) title.setFontSize(13);
       qy += Math.max(28, title.height) + 6;
       // Each fact kept whole (non-breaking spaces) when the line wraps.
-      const factList = [`${incomeFor(state, q.reward)} Gold`, q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City', clock(hourOf(state)), skullText(dangerRating(q))];
+      const factList = [payText(state, q), q.days ? `${q.days} Day${q.days > 1 ? 's' : ''}` : 'In the City', clock(hourOf(state)), skullText(dangerRating(q))];
       if (state.blessing) factList.push(`Blessed: +${state.blessing}%`);
       const facts = text(this, RX + 12, qy, factList.map((f) => f.replace(/ /g, '\u00a0')).join(' · '), {
         fontSize: '13px', color: COLORS.gold, wordWrap: { width: TW },
@@ -231,16 +235,19 @@ export class CityScene extends Phaser.Scene {
     layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.shade, COLORS.shadeAlpha + 0.1).setOrigin(0).setInteractive());
     const X = WIDTH / 2 - 330;
     layer.add(panel(this, X, 40, 660, HEIGHT - 80));
-    layer.add(text(this, WIDTH / 2, 54, `Quest Report: ${r.title}`, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: 620 }, align: 'center' }).setOrigin(0.5, 0));
+    // On one line: a long title drops to a smaller size.
+    const title = text(this, WIDTH / 2, 54, `Quest Report: ${r.title}`, { fontSize: '20px', color: COLORS.gold }).setOrigin(0.5, 0);
+    for (let size = 19; title.width > 620 && size > 11; size--) title.setFontSize(size);
+    layer.add(title);
     const pct = (x: number) => `${Math.round(x * 100)}%`;
-    layer.add(text(this, X + 20, 92, `${obj.name} · ${r.rank} Rank`, { fontSize: '13px', color: COLORS.dim }));
+    layer.add(text(this, X + 20, 92, `${obj.name}${SPECIAL_QUEST_TYPES.includes(r.type) ? '' : ` · ${r.rank} Rank`}`, { fontSize: '13px', color: COLORS.dim }));
     layer.add(text(this, X + 640, 92, `Result: ${r.success ? 'Success' : 'Failed'}`, { fontSize: '15px', color: r.success ? COLORS.good : COLORS.bad }).setOrigin(1, 0));
     // Completion bar, with marks at the fail line and where it pays in full.
     const bx = X + 20;
     const by = 140;
     const bw = 620;
     layer.add(text(this, bx, 116, `Completion: ${pct(r.completion)}`, { fontSize: '15px' }));
-    layer.add(text(this, bx + bw, 118, `(${pct(GUILD.questTypes.failBelow * obj.fullAt)} to pass, ${pct(obj.fullAt)} pays in full)`, { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
+    layer.add(text(this, bx + bw, 118, `(${pct(GUILD.questTypes.failBelow * obj.fullAt)} to pass, ${pct(obj.fullAt)} ${r.prize ? 'completes it' : 'pays in full'})`, { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
     const bar = this.add.graphics();
     bar.fillStyle(COLORS.panelLight, 1).fillRect(bx, by, bw, 14);
     bar.fillStyle(hex(r.success ? COLORS.good : COLORS.bad), 1).fillRect(bx, by, bw * r.completion, 14);
@@ -251,7 +258,8 @@ export class CityScene extends Phaser.Scene {
     const renownText = SPECIAL_QUEST_TYPES.includes(r.type)
       ? `${renown ? renown : 'None'} (special quests earn none)`
       : `${renown >= 0 ? '+' : ''}${renown} (of ${Math.round(r.fullRenown)})`;
-    layer.add(text(this, bx, 164, `Reward: ${r.gold} of ${r.fullGold} Gold    Renown: ${renownText}`, { fontSize: '15px', color: COLORS.gold }));
+    const pay = r.prize ? prizeText(r) : `Reward: ${r.gold} of ${r.fullGold} Gold`;
+    layer.add(text(this, bx, 164, `${pay}    Renown: ${renownText}`, { fontSize: '15px', color: COLORS.gold }));
     const list = new ScrollList(this, X + 14, 194, 632, HEIGHT - 306, 4);
     list.root.setDepth(1001);
     list.setItems(r.lines.map((line) => {

@@ -54,7 +54,7 @@
     "aloneScale": { "subjugation": 1.11, "collect": 1.09, "explore": 1.1, "assault": 1.4, "defense": 0.81 },
     "_dangerScale": "On top of threatScale, by how dangerous the group is: [skulls it would have in a plain fight, multiplier] points, straight lines between, held at the ends. Types left out: 1. Collect Resources: only the items pay, so a lost fight costs far more than in a Subjugation (where the enemies defeated count), and strong groups are the ones a party often loses to. Fitted by tools/balance (typefit.sim.ts).",
     "dangerScale": { "collect": [[5, 1], [7.5, 1.26], [10, 1.4]] },
-    "_rewardScale": "Each type's gold and renown on top of what its (scaled) strength pays: for what its strength doesn't show (a long walk to map an area, loot left behind).",
+    "_rewardScale": "Each type's gold and renown on top of what its (scaled) strength pays: for what its strength doesn't show (a long walk to map an area, loot left behind). A Bounty Hunt's and a Treasure Hunt's count for renown only (what claiming them costs): they pay no gold (see bounty and treasure below).",
     "rewardScale": { "subjugation": 1, "collect": 1, "explore": 1, "assault": 1, "defense": 1, "bounty": 1.5, "treasure": 1 },
     "defense": {
       "_comment": "Defense: the village sits near the middle of the map (src/game/grid.ts generateVillageMap), fenced, and the party starts in it. The raiders come in one wave, down the village's road and from the two sides next to it, and head for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). At the end of each round, if no party member stands in the village, every raider in it carries off plunderPerRaider of it. Completion is the share of the village left (fullAt.defense pays in full). The battle is won once every raider is killed, captured or has fled. If the party leaves early or falls, the village is lost (completion 0), unless every raider still on the map was already running: then it's scored as it stands. mapSize: the map's side in tiles; villageSize: the side of the fenced yard inside the fence, in tiles; villageShift: how many tiles the village sits off the map's middle, away from the road (toward the side the raiders don't come from).",
@@ -74,25 +74,27 @@
       "groups": { "min": 2, "max": 3 }
     },
     "bounty": {
-      "_comment": "Bounty Hunt (from the Hunter's Guild, never on the board): one of the enemies is the wanted target, named on the quest, with targetBoost more Health, P.Atk, M.Atk and Defense (0.5 = +50%; on top of the campaign's Tactical Layer). The map is mapSize x mapSize tiles and the enemies patrol it in groups like a Subjugation's. Taking the target down (killed, or captured if it's human) pays in full; if it escapes or is still standing when the battle ends, the quest is scored partialShare x the share of the other enemies defeated (so it fails). A captured target is a prisoner of the highest wanted level (enemies.json loot.wanted.levels).",
+      "_comment": "Bounty Hunt (from the Hunter's Guild, never on the board): one of the enemies is the wanted target, named on the quest, with targetBoost more Health, P.Atk, M.Atk and Defense (0.5 = +50%; on top of the campaign's Tactical Layer). The enemies are always humans, who can surrender. The map is mapSize x mapSize tiles and they patrol it in groups like a Subjugation's. The quest itself pays no gold: the reward is what the prisoners taken are worth at the city gate, by the ordinary rules (enemies.json loot.bounty and loot.wanted; only humans surrender, and only a won battle brings prisoners home), but their wanted levels are set: the target's wanted.target, everyone else's wanted.band. A whole band of humans captured comes to about 3 times the usual gold of a board quest like it. If the target escapes or is still standing when the battle ends, the quest is scored partialShare x the share of the other enemies defeated (so it fails).",
       "mapSize": 20,
       "groups": { "min": 1, "max": 2 },
       "targetBoost": 0.5,
-      "partialShare": 0.4
+      "partialShare": 0.4,
+      "wanted": { "target": 5, "band": 4 }
     },
     "treasure": {
-      "_comment": "Treasure Hunt (from the Hunter's Guild, never on the board): chests treasure chests lie around a mapSize x mapSize map, guarded by enemies roaming in groups like an Explore's; a party member opens one by walking onto it. Completion is chests opened / chests (fullAt.treasure pays in full). Every chest opened holds a valuable (one of valuables, each with its weight in kg) worth chestShare of the quest's gold, to sell at the Marketplace, and opening enough for the full reward also brings home the hunt's prize: one of the relics prize lists for the quest's rank (each with its weight in kg), an essence worth value gold (or enemies.json loot.essenceXp times that in XP: about a level for one member of the rank). Nothing comes home if the whole party falls.",
+      "_comment": "Treasure Hunt (from the Hunter's Guild, never on the board): chests treasure chests lie around a mapSize x mapSize map, guarded by enemies roaming in groups like an Explore's; a party member opens one by walking onto it. Completion is chests opened / chests (fullAt.treasure completes it). The quest itself pays no gold: the treasure is the reward, worth a roll in payoff x the usual gold of a board quest like it with every chest opened. Opening enough to complete it brings home the hunt's relic, an essence worth relicShare of that (or enemies.json loot.essenceXp times it in XP): one of the names listed for the hunt's danger (relics: from that many skulls up, each name with its weight in kg). The chests share the rest evenly: every chest opened holds a valuable (one of valuables, each with its weight in kg) to sell at the Marketplace. Nothing comes home if the whole party falls.",
       "mapSize": 25,
       "groups": { "min": 2, "max": 3 },
       "chests": 5,
-      "chestShare": 0.15,
-      "prize": {
-        "D": { "value": 60, "relics": [{ "name": "Glimmering Charm", "kg": 0.1 }, { "name": "Hedge Wizard's Wand", "kg": 0.3 }, { "name": "Hallowed Candle", "kg": 0.4 }] },
-        "C": { "value": 200, "relics": [{ "name": "Runed Amulet", "kg": 0.2 }, { "name": "Scrying Bowl", "kg": 1.5 }, { "name": "Whispering Idol", "kg": 2 }] },
-        "B": { "value": 500, "relics": [{ "name": "Saint's Fingerbone", "kg": 0.1 }, { "name": "Everburning Lantern", "kg": 1.5 }, { "name": "Tome of Lost Rites", "kg": 2.5 }] },
-        "A": { "value": 900, "relics": [{ "name": "Crown of Stars", "kg": 1 }, { "name": "Archmage's Orb", "kg": 2 }, { "name": "Chained Spirit Urn", "kg": 3 }] },
-        "S": { "value": 1500, "relics": [{ "name": "Sunken King's Sceptre", "kg": 2 }, { "name": "Shard of a Fallen Star", "kg": 3 }, { "name": "Heart of the Mountain", "kg": 4 }] }
-      },
+      "payoff": [2, 2.8],
+      "relicShare": 0.2,
+      "relics": [
+        { "skulls": 5, "names": [{ "name": "Glimmering Charm", "kg": 0.1 }, { "name": "Hedge Wizard's Wand", "kg": 0.3 }, { "name": "Hallowed Candle", "kg": 0.4 }] },
+        { "skulls": 6, "names": [{ "name": "Runed Amulet", "kg": 0.2 }, { "name": "Scrying Bowl", "kg": 1.5 }, { "name": "Whispering Idol", "kg": 2 }] },
+        { "skulls": 7, "names": [{ "name": "Saint's Fingerbone", "kg": 0.1 }, { "name": "Everburning Lantern", "kg": 1.5 }, { "name": "Tome of Lost Rites", "kg": 2.5 }] },
+        { "skulls": 8, "names": [{ "name": "Crown of Stars", "kg": 1 }, { "name": "Archmage's Orb", "kg": 2 }, { "name": "Chained Spirit Urn", "kg": 3 }] },
+        { "skulls": 9, "names": [{ "name": "Sunken King's Sceptre", "kg": 2 }, { "name": "Shard of a Fallen Star", "kg": 3 }, { "name": "Heart of the Mountain", "kg": 4 }] }
+      ],
       "valuables": [
         { "name": "Silver Goblet", "kg": 0.4 },
         { "name": "Jewelled Brooch", "kg": 0.1 },
@@ -324,12 +326,13 @@
     "relationship": 25
   },
   "huntersGuild": {
-    "_comment": "The Hunter's Guild (a location in the city) offers special quests (Bounty Hunt, Treasure Hunt) to the party: they never go on the Adventurer Guild's board, and rivals never get them. A new campaign starts with startOffers of them (on offer for staysDays / startOffers, 2x that, ... days); then every newEveryDays days (when the day is a multiple of it), one new offer at the party's rank joins the list if it holds fewer than offers; each stays staysDays days. Claiming one costs claimRenownShare of the quest's renown (the renown a board quest like it would earn), in renown (rounded up), and makes it the party's accepted quest; special quests earn no renown. weights: how often each type is offered.",
+    "_comment": "The Hunter's Guild (a location in the city) offers special quests (Bounty Hunt, Treasure Hunt) to the party: they never go on the Adventurer Guild's board, and rivals never get them. A new campaign starts with startOffers of them (on offer for staysDays / startOffers, 2x that, ... days); then every newEveryDays days (when the day is a multiple of it), one new offer joins the list if it holds fewer than offers; each stays staysDays days. Claiming one costs claimRenownShare of the quest's renown (the renown a board quest like it would earn), in renown (rounded up), and makes it the party's accepted quest. Rank plays no part: any party can claim one it has the renown for. An offer's danger is anywhere in skulls (a Bounty Hunt's up to the strongest band of humans there is), at any distance; special quests earn no renown, and pay no gold of their own: their reward is the prisoners or the treasure they bring home (questTypes.bounty and questTypes.treasure). weights: how often each type is offered.",
     "offers": 10,
     "startOffers": 5,
     "newEveryDays": 1,
     "staysDays": 10,
     "claimRenownShare": 1,
+    "skulls": [5, 10],
     "weights": { "bounty": 1, "treasure": 1 }
   },
   "sponsors": {

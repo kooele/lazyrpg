@@ -1,21 +1,22 @@
 // The Renown Expansion: custom recruits, sponsors (Patrons' Hall), the Hunter's Guild's special quests (Bounty
 // Hunts and Treasure Hunts) and showmatches against rival parties. (Rush orders are in smithy.test.ts.)
 import { describe, expect, it } from 'vitest';
-import { LOOT } from '../src/data/enemies';
+import { ENEMIES } from '../src/data/enemies';
 import { GUILD } from '../src/data/guild';
-import { SPECIAL_QUEST_TYPES, type Character, type GameState, type Sponsor, type Talents } from '../src/data/types';
+import { RANKS, SPECIAL_QUEST_TYPES, type Character, type GameState, type Sponsor, type Talents } from '../src/data/types';
 import { Battle, makeEnemy, makeUnit } from '../src/game/battle';
-import { rollQuestType } from '../src/game/board';
+import { questDifficulty, rollQuestType, usualGold } from '../src/game/board';
 import { gainFor, incomeFor } from '../src/game/campaign';
 import { cloneCharacter, createCharacter, makeRng } from '../src/game/character';
 import { deploymentTiles } from '../src/game/battle';
-import { advanceDay, advanceDays, battleInjuries, newCampaign, resolveQuest, toggleLineup } from '../src/game/city';
+import { advanceDay, advanceDays, battleInjuries, newCampaign, resolveQuest, toggleLineup, turnInPrisoner } from '../src/game/city';
 import { healthLoss, healthOf } from '../src/game/condition';
 import { isPartyMember, joinParty, memberContract, openingTerms, slaveContract } from '../src/game/contracts';
 import { OPPOSITE, depthFrom, fromSide, generateArenaMap, generateMap, passable, reachableTiles } from '../src/game/grid';
 import { createGuild, leaderboard } from '../src/game/guild';
-import { claimBlock, claimCost, claimSpecialQuest, huntersGuildDay, makeSpecialQuest } from '../src/game/huntersGuild';
-import { itemName, itemValue, itemXp } from '../src/game/inventory';
+import { claimBlock, claimCost, claimSpecialQuest, huntWorth, huntersGuildDay, makeSpecialQuest } from '../src/game/huntersGuild';
+import { bounty } from '../src/game/loot';
+import { itemName, itemValue, itemXp, trophies } from '../src/game/inventory';
 import { OBJECTIVES, applyFoeTraits, bountyTarget, chestValue, treasureNeeded } from '../src/game/objective';
 import { parseSave, serializeSave } from '../src/game/save';
 import { commissionBlock, commissionRecruit, scoutCost, scoutDays, scoutingDay, startingTalents, stepsCost } from '../src/game/scouting';
@@ -307,7 +308,7 @@ describe("the Hunter's Guild", () => {
   it('special quests earn no renown, even in full', () => {
     const s = start();
     s.renown = 50;
-    s.quest = { ...makeSpecialQuest('D', 1, makeRng(5), 'treasure'), days: 1 };
+    s.quest = { ...makeSpecialQuest(1, makeRng(5), 'treasure'), days: 1 };
     const lines = resolveQuest(s, 'victory', makeRng(2), [], [], { killed: [], total: 2 }, 4, 1);
     expect(s.renown).toBe(50);
     expect(s.questReport!.success).toBe(true);
@@ -319,7 +320,7 @@ describe("the Hunter's Guild", () => {
 
 describe('Bounty Hunts', () => {
   const setup = () => {
-    const q = makeSpecialQuest('C', 1, makeRng(4), 'bounty');
+    const q = makeSpecialQuest(1, makeRng(4), 'bounty');
     const rng = makeRng(9);
     const map = generateMap(rng, 20, 20);
     const foes = [makeEnemy('bandit', 5, makeRng(1)), makeEnemy('bandit', 8, makeRng(2)), makeEnemy('bandit', 5, makeRng(3))];
@@ -343,7 +344,7 @@ describe('Bounty Hunts', () => {
     expect(t.stats.health).toBe(Math.round(plain.stats.health * (1 + GUILD.questTypes.bounty.targetBoost)));
   });
 
-  it('pay in full only for the target; the rest of the band is worth a little', () => {
+  it('are completed only by the target; the rest of the band is worth a little', () => {
     const { b } = setup();
     const o = OBJECTIVES.bounty;
     const others = b.units.filter((u) => u.team === 'enemy' && !u.bountyTarget);
@@ -355,22 +356,108 @@ describe('Bounty Hunts', () => {
     expect(o.status(b)).toMatch(/Killed/);
   });
 
-  it('a captured target is a prisoner of the highest wanted level', () => {
+  /** A Bounty Hunt on three bandits, its target and two others, and the campaign it's in. */
+  const hunt = () => {
     const s = start();
-    const q = { ...makeSpecialQuest('D', 1, makeRng(7), 'bounty'), days: 1 };
+    const q = { ...makeSpecialQuest(1, makeRng(7), 'bounty'), days: 1, mix: { bandit: 3 } };
+    q.worth = huntWorth(q, makeRng(1));
     s.quest = q;
-    const target = makeEnemy('bandit', q.stage, makeRng(1));
+    const [target, a, b] = [1, 2, 3].map((i) => makeEnemy('bandit', 3, makeRng(i)));
     target.name = q.target!;
-    resolveQuest(s, 'victory', makeRng(1), [], [target], { killed: [], total: 1 }, 3, 1);
-    expect(s.prisoners).toHaveLength(1);
-    expect(s.prisoners[0].character.name).toBe(q.target);
-    expect(s.prisoners[0].wanted).toBe(LOOT.wanted.levels);
+    return { s, q, target, a, b };
+  };
+  const [five, four] = [bounty('bandit', 5), bounty('bandit', 4)];
+
+  it('pay for prisoners only: the target is wanted at level 5, the rest at 4, at their ordinary bounty', () => {
+    const { s, q, target, a, b } = hunt();
+    expect(q.worth).toBe(five + 2 * four);
+    const { gold } = s;
+    const lines = resolveQuest(s, 'victory', makeRng(1), [], [a, target], { killed: [b], total: 3 }, 3, 1);
+    expect(s.prisoners.map((p) => [p.wanted, p.price])).toEqual([[4, four], [5, five]]);
+    expect(s.prisoners[1].character.name).toBe(q.target);
+    expect(trophies(s)).toEqual([]);
+    expect(lines.join(' ')).not.toMatch(/of the reward|No reward/);
+    expect(s.questReport).toMatchObject({ success: true, gold: 0, fullGold: 0, prize: { got: four + five, full: q.worth } });
+    expect(s.gold).toBe(gold);
+    for (const p of [...s.prisoners]) turnInPrisoner(s, p.character.id);
+    expect(s.gold).toBe(gold + four + five);
+  });
+
+  it('are completed by killing the target, for nothing', () => {
+    const { s, target, a, b } = hunt();
+    resolveQuest(s, 'victory', makeRng(1), [], [], { killed: [target, a, b], total: 3 }, 3, 1);
+    expect(s.prisoners).toEqual([]);
+    expect(s.questReport).toMatchObject({ success: true, prize: { got: 0 } });
+  });
+
+  it('are always on humans, who can surrender', () => {
+    for (let i = 0; i < 300; i++) for (const t of Object.keys(makeSpecialQuest(1, makeRng(i), 'bounty').mix)) expect(ENEMIES[t].ai, t).toBe('human');
+  });
+});
+
+describe('what special quests are worth', () => {
+  it('no gold, but up to 2 to 3 times or so the usual gold of a board quest like them; 5 to 10 skulls, whatever the rank', () => {
+    const T = GUILD.questTypes.treasure;
+    expect([T.payoff, GUILD.questTypes.bounty.wanted, GUILD.huntersGuild.skulls]).toEqual([[2, 2.8], { target: 5, band: 4 }, [5, 10]]);
+    const rng = makeRng(1);
+    const ratio = { bounty: [] as number[], treasure: [] as number[] };
+    const skulls = { bounty: [] as number[], treasure: [] as number[] };
+    for (let i = 0; i < 800; i++) {
+      const b = makeSpecialQuest(1, rng, 'bounty');
+      const t = makeSpecialQuest(1, rng, 'treasure');
+      expect([b.reward, t.reward]).toEqual([0, 0]);
+      const all = OBJECTIVES.treasure.haul!(t, 1, 'victory', rng).reduce((n, x) => n + itemValue(x), 0);
+      expect(Math.abs(all - t.worth!)).toBeLessThanOrEqual(T.chests);
+      ratio.bounty.push(b.worth! / usualGold(b));
+      ratio.treasure.push(all / usualGold(t));
+      skulls.bounty.push(questDifficulty(b));
+      skulls.treasure.push(questDifficulty(t));
+    }
+    const mean = (x: number[]) => x.reduce((n, v) => n + v, 0) / x.length;
+    expect(mean(ratio.bounty)).toBeGreaterThan(2.7);
+    expect(mean(ratio.bounty)).toBeLessThan(3.6);
+    expect(mean(ratio.treasure)).toBeCloseTo(2.4, 1);
+    expect(Math.min(...ratio.treasure)).toBeGreaterThan(1.95);
+    expect(Math.max(...ratio.treasure)).toBeLessThan(2.85);
+    for (const x of Object.values(skulls)) {
+      expect(Math.min(...x)).toBeGreaterThan(4.5);
+      expect(Math.max(...x)).toBeLessThan(10.5);
+    }
+    expect(Math.max(...skulls.treasure)).toBeGreaterThan(9);
+    expect(Math.max(...skulls.bounty)).toBeGreaterThan(8);
+  });
+
+  it('any party can claim one it has the renown for', () => {
+    for (const rank of RANKS) {
+      const s = start();
+      s.rank = rank;
+      const q = s.specialQuests[0];
+      s.renown = claimCost(q);
+      expect(claimSpecialQuest(s, q.id), rank).toBeNull();
+    }
+  });
+
+  it('a hunt posted while they still paid gold keeps its terms', () => {
+    const s = start();
+    const old = JSON.parse(serializeSave(s));
+    old.specialQuests = [{ ...makeSpecialQuest(1, makeRng(2), 'treasure'), reward: 300, worth: undefined }];
+    const r = parseSave(JSON.stringify(old));
+    if (!r.ok) throw new Error(r.error);
+    const [q] = r.state.specialQuests;
+    expect([q.reward, q.worth]).toEqual([300, undefined]);
+    r.state.quest = { ...q, days: 1 };
+    const { gold } = r.state;
+    resolveQuest(r.state, 'victory', makeRng(1), [], [], { killed: [], total: 1 }, 3, 1);
+    expect(r.state.gold).toBe(gold + 300);
+    // And today's come back as they are.
+    const now = parseSave(serializeSave(s));
+    expect(now.ok && now.state.specialQuests).toEqual(s.specialQuests);
   });
 });
 
 describe('Treasure Hunts', () => {
   it('bring home a valuable per chest opened, and a relic as the prize at the full reward', () => {
-    const q = makeSpecialQuest('B', 1, makeRng(3), 'treasure');
+    const q = makeSpecialQuest(1, makeRng(3), 'treasure');
     const T = GUILD.questTypes.treasure;
     const o = OBJECTIVES.treasure;
     expect(treasureNeeded()).toBe(Math.round(T.chests * GUILD.questTypes.fullAt.treasure));
@@ -379,10 +466,12 @@ describe('Treasure Hunts', () => {
     expect(full.filter((i) => i.kind === 'junk').every((i) => itemValue(i) === chestValue(q))).toBe(true);
     // The prize is an essence: XP for a member, or gold.
     const prize = full.filter((i) => i.kind !== 'junk');
-    expect(prize.map((i) => [i.kind, itemValue(i), itemXp(i)])).toEqual([['crystal', 500, 1000]]);
-    expect(T.prize.B.relics.map((r) => r.name)).toContain(itemName(prize[0]));
-    // Worth more at each higher rank.
-    expect((['D', 'C', 'B', 'A', 'S'] as const).map((r) => T.prize[r].value)).toEqual([60, 200, 500, 900, 1500]);
+    const value = Math.round(q.worth! * T.relicShare);
+    expect(prize.map((i) => [i.kind, itemValue(i), itemXp(i)])).toEqual([['crystal', value, 2 * value]]);
+    // Which one goes by the hunt's danger.
+    const tier = T.relics.filter((x) => x.skulls <= questDifficulty(q)).at(-1)!;
+    expect(tier.names.map((x) => x.name)).toContain(itemName(prize[0]));
+    expect(T.relics.map((x) => x.skulls)).toEqual([5, 6, 7, 8, 9]);
     const part = o.haul!(q, 2 / T.chests, 'left', makeRng(1));
     expect(part).toHaveLength(2);
     expect(o.haul!(q, 1, 'defeat', makeRng(1))).toEqual([]);
@@ -390,10 +479,10 @@ describe('Treasure Hunts', () => {
 
   it('resolveQuest stashes the finds', () => {
     const s = start();
-    s.quest = { ...makeSpecialQuest('D', 1, makeRng(5), 'treasure'), days: 1 };
+    s.quest = { ...makeSpecialQuest(1, makeRng(5), 'treasure'), days: 1 };
     const lines = resolveQuest(s, 'victory', makeRng(2), [], [], { killed: [], total: 2 }, 4, 1);
     expect(lines.join(' ')).toMatch(/Found: .*valuables worth/);
-    expect(lines.join(' ')).toMatch(/The prize: .* \(an essence: 120 XP for a member in Equipment, or 60 gold at the Marketplace\)/);
+    expect(lines.join(' ')).toMatch(/The relic: .* \(an essence: \d+ XP for a member in Equipment, or \d+ gold at the Marketplace\)/);
     expect(s.inventory.filter((i) => i.kind === 'crystal')).toHaveLength(1);
   });
 });
@@ -551,7 +640,7 @@ describe('saving', () => {
     signSponsor(s, sponsorsOf(s)[0].id);
     s.showmatch = { last: { [s.guild.rivals[0].id]: 1 }, won: 2, lost: 1 };
     s.sponsorFreeDay = 4;
-    s.specialQuests!.push(makeSpecialQuest('D', 1, makeRng(8), 'bounty'));
+    s.specialQuests!.push(makeSpecialQuest(1, makeRng(8), 'bounty'));
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
     expect(r.state.scouting).toEqual(s.scouting);

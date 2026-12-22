@@ -515,9 +515,9 @@ describe('ranks and the leaderboard', () => {
     }
   });
 
-  it('the great beasts turn up in every quest type, promotion quests and hunts included; an Assault on one is titled by its lair', () => {
+  it('the great beasts turn up in every quest type but Bounty Hunts (always humans), promotion quests included; an Assault on one is titled by its lair', () => {
     const great = (q: Quest) => Object.keys(q.mix).some((t) => ENEMIES[t].lair);
-    for (const type of ['subjugation', 'collect', 'explore', 'assault', 'defense', 'bounty', 'treasure'] as const) {
+    for (const type of ['subjugation', 'collect', 'explore', 'assault', 'defense', 'treasure'] as const) {
       const met = Array.from({ length: 150 }, (_, i) => makeQuest('S', 1, makeRng(i), false, type)).filter(great);
       expect(met.length, type).toBeGreaterThan(0);
       for (const q of met) {
@@ -527,6 +527,7 @@ describe('ranks and the leaderboard', () => {
         if (type === 'assault') expect(q.title).toMatch(/^Clear the .+ (Lair|Eyrie) at /);
       }
     }
+    expect(Array.from({ length: 150 }, (_, i) => makeQuest('S', 1, makeRng(i), false, 'bounty')).some(great)).toBe(false);
     expect(Array.from({ length: 150 }, (_, i) => makeQuest('S', 1, makeRng(i), true)).some(great)).toBe(true);
     // A quest keeps the type it rolled, whatever it comes up with.
     const rolled = new Set(Array.from({ length: 400 }, (_, i) => makeQuest('S', 1, makeRng(i))).filter(great).map((q) => q.type));

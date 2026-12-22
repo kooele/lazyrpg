@@ -3,7 +3,7 @@ import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKI
 import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
 import { ENEMIES, ENEMY_GROUPS, LOOT } from '../data/enemies';
 import {
-  ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS, WORKSHOP_PARTS,
+  ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SPECIAL_QUEST_TYPES, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS, WORKSHOP_PARTS,
   type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type Carriage, type WorkshopOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
 } from '../data/types';
 import gameVersion from '../../version.json';
@@ -437,6 +437,9 @@ function questEnemies(o: Record<string, unknown>, path: string): Pick<Quest, 'gr
 
 function validateQuest(raw: unknown, path: string): Quest {
   const o = obj(raw, path);
+  const type = oneOf(o.type, QUEST_TYPES, `${path}.type`);
+  // A Bounty or Treasure Hunt's worth, in place of gold (one posted while they still paid gold has none, and still does).
+  const hunt = SPECIAL_QUEST_TYPES.includes(type) && o.worth !== undefined ? { worth: int(o.worth, `${path}.worth`) } : {};
   return {
     id: str(o.id, `${path}.id`),
     title: str(o.title, `${path}.title`),
@@ -449,13 +452,14 @@ function validateQuest(raw: unknown, path: string): Quest {
     place: isRegionNode(o.place) && regionNode(o.place).kind === 'site' ? o.place : questSiteFor(str(o.title, `${path}.title`), int(o.days, `${path}.days`, 0, 60)),
     expires: int(o.expires, `${path}.expires`),
     description: typeof o.description === 'string' ? o.description : '',
-    type: oneOf(o.type, QUEST_TYPES, `${path}.type`),
+    type,
     ...(o.promotion === true ? { promotion: true } : {}),
     ...questEnemies(o, path),
     // A resource no longer listed falls back to the first one (see resourceOf).
     ...(typeof o.resource === 'string' && GUILD.questTypes.collect.resources[o.resource] ? { resource: o.resource } : {}),
     // A Bounty Hunt's wanted target.
     ...(typeof o.target === 'string' && o.target ? { target: o.target.slice(0, 60) } : {}),
+    ...hunt,
   };
 }
 
@@ -531,6 +535,7 @@ function validateQuestReport(raw: unknown): QuestReport | undefined {
     lines: Array.isArray(raw.lines) ? raw.lines.filter((l): l is string => typeof l === 'string') : [],
     ...(raw.deaths === undefined ? {} : { deaths: n(raw.deaths, 0, 99) }),
     ...(raw.pending === true ? { pending: true } : {}),
+    ...(isObj(raw.prize) ? { prize: { got: n(raw.prize.got, 0), full: n(raw.prize.full, 0) } } : {}),
   };
 }
 

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import { CITY_NODE, DUSK, REGION_EDGES, REGION_EXITS, REGION_NODES, edgePoints, regionNode, tripDays, type RegionNode } from '../data/region';
-import type { Travel } from '../data/types';
+import { SPECIAL_QUEST_TYPES, type Travel } from '../data/types';
 import { healthOf, moraleOf } from '../game/condition';
 import { markDirty, requireState, session } from '../game/session';
 import {
@@ -205,8 +205,10 @@ export class RegionScene extends Phaser.Scene {
     const daylight = text(this, RX + RW - 12, MY + 12, '', { fontSize: '12px' }).setOrigin(1, 0);
     const where = text(this, RX + 12, MY + 34, '', { fontSize: '13px', wordWrap: { width: RW - 24 } });
     if (state.quest) {
-      rankBadge(this, RX + 12, MY + 76, state.quest.rank, 20);
-      text(this, RX + 38, MY + 74, `${questFought(state) ? 'Fought, Return to Complete: ' : ''}${state.quest.title}`, { fontSize: '12px', color: ahead ? COLORS.text : COLORS.dim, wordWrap: { width: RW - 50 } });
+      // (A special quest has no rank.)
+      const TX = SPECIAL_QUEST_TYPES.includes(state.quest.type) ? 12 : 38;
+      if (TX > 12) rankBadge(this, RX + 12, MY + 76, state.quest.rank, 20);
+      text(this, RX + TX, MY + 74, `${questFought(state) ? 'Fought, Return to Complete: ' : ''}${state.quest.title}`, { fontSize: '12px', color: ahead ? COLORS.text : COLORS.dim, wordWrap: { width: RW - TX - 12 } });
     } else text(this, RX + 12, MY + 76, t.fought ? 'Quest done: heading home.' : t.roaming ? 'Out without a quest.' : 'No quest.', { fontSize: '12px', color: COLORS.dim });
 
     // Where to: the picked place, how far, and when the party would get there.

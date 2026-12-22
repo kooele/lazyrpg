@@ -3,6 +3,7 @@
 // XP), trophies turned in at the city gate. Humans who surrender also pay as prisoners (bounty).
 import { QUALITIES } from '../data/content';
 import { ENEMIES, LOOT } from '../data/enemies';
+import { GUILD } from '../data/guild';
 import { GEAR_KINDS, type Character, type Item } from '../data/types';
 import { typeStrength } from './board';
 import type { Rng } from './character';
@@ -16,6 +17,16 @@ export function bounty(type: string, wanted: number): number {
   const b = LOOT.bounty;
   const base = Math.max(b.min, Math.ceil(typeStrength(type) ** b.exponent * b.factor - 1e-9));
   return Math.round(base * wanted ** LOOT.wanted.exponent);
+}
+
+/** The wanted level of a prisoner from a Bounty Hunt: its target's, or anyone else's of the band. */
+export const huntWanted = (target: boolean) => GUILD.questTypes.bounty.wanted[target ? 'target' : 'band'];
+
+/** What a Bounty Hunt's band is worth with everyone who can surrender (humans) taken prisoner. Its target is the highest level, the first of them. */
+export function bandBounty(mix: Record<string, number>): number {
+  const types = Object.keys(mix).filter((t) => mix[t] > 0 && ENEMIES[t]);
+  const lead = types.length ? types.reduce((a, b) => (ENEMIES[b].level > ENEMIES[a].level ? b : a)) : '';
+  return types.filter((t) => ENEMIES[t].ai === 'human').reduce((n, t) => n + (mix[t] - (t === lead ? 1 : 0)) * bounty(t, huntWanted(false)) + (t === lead ? bounty(t, huntWanted(true)) : 0), 0);
 }
 
 /** A new prisoner's wanted level, 1 to loot.wanted.levels (lower ones likelier: loot.wanted.chances). */

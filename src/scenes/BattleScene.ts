@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
+import { prizeText } from '../ui/questCard';
 import { blessingBonus } from '../game/church';
 import { isGameOver, needsLeader } from '../game/leader';
 import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
 import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data/types';
-import { STAT_INFO } from '../data/types';
+import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
   AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
@@ -289,7 +290,7 @@ export class BattleScene extends Phaser.Scene {
       });
     }
     this.battle = new Battle(map, units, rng, undefined, setup?.options);
-    const what = quest ? `${quest.title} (${quest.rank} rank)` : `Quick Battle at level ${stage}`;
+    const what = quest ? `${quest.title}${SPECIAL_QUEST_TYPES.includes(quest.type) ? '' : ` (${quest.rank} rank)`}` : `Quick Battle at level ${stage}`;
     this.buildBoard(map, units, `${what}: ${foes.length} foe${foes.length > 1 ? 's' : ''} approach!`);
   }
 
@@ -2871,12 +2872,12 @@ export class BattleScene extends Phaser.Scene {
       lines = [
         how,
         ...hunt.lines,
-        `Completion: ${Math.round(r.completion * 100)}% (${Math.round(this.objective!.fullAt * 100)}% pays in full)`,
-        `${r.pending ? 'Reward on Return' : 'Reward'}: ${r.gold} of ${r.fullGold} Gold`,
+        `Completion: ${Math.round(r.completion * 100)}% (${Math.round(this.objective!.fullAt * 100)}% ${r.prize ? 'completes it' : 'pays in full'})`,
+        r.prize ? `${prizeText(r)} (${r.type === 'bounty' ? 'paid at the city gate' : 'once sold, or used for XP'})` : `${r.pending ? 'Reward on Return' : 'Reward'}: ${r.gold} of ${r.fullGold} Gold`,
         `${r.pending ? 'Renown on Return' : 'Renown'}: ${r.renown >= 0 ? '+' : ''}${Math.round(r.renown)}`,
         ...r.lines.filter((l) => l.endsWith(DIED)),
         ...(cargoOver(state) ? ['The party can\'t carry everything it has now: pick what to leave behind on the map.'] : []),
-        r.pending ? `The quest is completed, and pays, once the party is back in ${GUILD.city}. The full report waits at the city gate.` : 'The full report is waiting at the city gate.',
+        r.pending ? `The quest is completed${r.prize ? '' : ', and pays,'} once the party is back in ${GUILD.city}. The full report waits at the city gate.` : 'The full report is waiting at the city gate.',
       ];
     }
 

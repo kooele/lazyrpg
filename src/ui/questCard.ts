@@ -4,7 +4,7 @@ import { objectiveOf } from '../game/objective';
 import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import { HUMANOIDS } from '../art/unitArt';
-import { SPECIAL_QUEST_TYPES, type Quest } from '../data/types';
+import { SPECIAL_QUEST_TYPES, type GameState, type Quest, type QuestReport } from '../data/types';
 import { SKULL_TIER, dangerRating, expectedEnemies, groupLabel, payRating, pluralName } from '../game/board';
 import { titleCase } from '../game/titleCase';
 import { requireState } from '../game/session';
@@ -210,6 +210,15 @@ function questIcons(scene: Phaser.Scene, x: number, y: number, enemies: number, 
   return box;
 }
 
+/** What a quest pays, for show: "540 Gold", or for the hunts "Bounties: Up to 540 Gold" and "Treasure: Up to 540 Gold" (all they can bring home). */
+export function payText(state: GameState, q: Quest): string {
+  if (q.worth === undefined) return `${incomeFor(state, q.reward)} Gold`;
+  return `${q.type === 'bounty' ? 'Bounties' : 'Treasure'}: ${q.worth ? `Up to ${incomeFor(state, q.worth)} Gold` : 'None'}`;
+}
+
+/** What a hunt brought home, for its report: "Bounties: 160 of 540 Gold", "Treasure: 430 of 540 Gold". */
+export const prizeText = (r: Pick<QuestReport, 'prize' | 'type'>) => `${r.type === 'bounty' ? 'Bounties' : 'Treasure'}: ${r.prize!.got} of ${r.prize!.full} Gold`;
+
 /**
  * A quest on a board: rank, type (its tooltip has the full notice), title, foes and danger, journey and expiry, gold
  * and renown. The bottom right is left for the board's own action (Accept, Claim, or why not), which the caller adds
@@ -221,17 +230,20 @@ export function questCard(scene: Phaser.Scene, tip: Tooltip, q: Quest, x: number
   const c = scene.add.container(x, y);
   c.add(panel(scene, 0, 0, W, QUEST_CARD_H, allowed ? COLORS.panel : COLORS.panelLocked));
   if (q.promotion) c.add(scene.add.rectangle(0, 0, W, QUEST_CARD_H).setOrigin(0).setStrokeStyle(2, COLORS.accent));
-  c.add(rankBadge(scene, 10, 10, q.rank, 26));
+  // A special quest (Hunter's Guild) has no rank: its title starts at the edge.
+  const special = SPECIAL_QUEST_TYPES.includes(q.type);
+  const TX = special ? 10 : 44;
+  if (!special) c.add(rankBadge(scene, 10, 10, q.rank, 26));
   // The quest's type, top right; its tooltip has the full notice.
   const obj = objectiveOf(q);
   const tag = text(scene, W - 10, 12, `${obj.name} ⓘ`, { fontSize: '12px', color: allowed ? COLORS.gold : COLORS.dim }).setOrigin(1, 0).setInteractive();
-  const notice = `${q.title}\n\n${q.description}\n\n${obj.name}: ${obj.goal(q)}\n\nBelow ${Math.round(GUILD.questTypes.failBelow * 100)}% of the reward, the quest fails.`;
+  const notice = `${q.title}\n\n${q.description}\n\n${obj.name}: ${obj.goal(q)}\n\n${q.worth === undefined ? `Below ${Math.round(GUILD.questTypes.failBelow * 100)}% of the reward, the quest fails.` : 'Special quests pay no gold and earn no renown.'}`;
   tag.on('pointerover', () => tip.show(notice));
   tag.on('pointerout', () => tip.hide());
   c.add(tag);
   // The title on one line: smaller, then cut short (the tooltip has it whole) when it doesn't fit.
-  const room = W - 44 - tag.width - 18;
-  const title = text(scene, 44, 11, q.title, { fontSize: '16px', color: allowed ? COLORS.text : COLORS.dim });
+  const room = W - TX - tag.width - 18;
+  const title = text(scene, TX, 11, q.title, { fontSize: '16px', color: allowed ? COLORS.text : COLORS.dim });
   if (title.width > room) title.setFontSize(`${Math.round(14 * BODY_FONT_SCALE)}px`).setY(13);
   if (title.width > room) {
     let t = q.title;
@@ -243,7 +255,7 @@ export function questCard(scene: Phaser.Scene, tip: Tooltip, q: Quest, x: number
   const enemies = expectedEnemies(q);
   const danger = dangerRating(q);
   const each = Object.entries(q.mix ?? {}).flatMap(([t, n]) => Array<string>(n).fill(t));
-  c.add(questIcons(scene, 44, 40, enemies, danger, W, allowed, each.length ? each : ['bandit']));
+  c.add(questIcons(scene, special ? 16 : TX, 40, enemies, danger, W, allowed, each.length ? each : ['bandit']));
   // Two short lines: who they'll meet, and how long it takes and stays up.
   const ink = allowed ? COLORS.text : COLORS.dim;
   const group = titleCase(groupLabel(q));
@@ -254,10 +266,11 @@ export function questCard(scene: Phaser.Scene, tip: Tooltip, q: Quest, x: number
   const left = q.expires - state.day;
   const expiry = q.promotion ? 'Open' : left <= 0 ? 'Today' : `${left} Day${left === 1 ? '' : 's'}`;
   c.add(text(scene, 10, 74, `Journey: ${q.days ? `${q.days} Day${q.days === 1 ? '' : 's'}` : 'In the City'} · Expiry: ${expiry}`, { fontSize: '12px', color: COLORS.dim }));
-  c.add(text(scene, 10, 98, `${incomeFor(state, q.reward)} Gold`, { fontSize: '17px', color: COLORS.gold }));
-  const pay = payRating(q);
+  const gold = text(scene, 10, 98, payText(state, q), { fontSize: '17px', color: COLORS.gold });
+  c.add(gold);
+  const pay = q.worth === undefined ? payRating(q) : 'fair';
   if (pay !== 'fair') c.add(text(scene, 100, 104, pay === 'generous' ? 'Generous Pay' : 'Poor Pay', { fontSize: '12px', color: pay === 'generous' ? COLORS.good : COLORS.bad }));
   // Special quests (Hunter's Guild) earn no renown.
-  if (!SPECIAL_QUEST_TYPES.includes(q.type)) c.add(text(scene, 196, 104, `Renown +${gainFor(state, q.renown)}`, { fontSize: '12px', color: COLORS.dim }));
+  if (!special) c.add(text(scene, 196, 104, `Renown +${gainFor(state, q.renown)}`, { fontSize: '12px', color: COLORS.dim }));
   return c;
 }

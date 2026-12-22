@@ -9,6 +9,7 @@ import { allSkills, type Rng } from './character';
 import { makeLoot } from './inventory';
 import { OPPOSITE, SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
 import { wantsToFlee } from './ai';
+import { questSkulls } from './power';
 
 /** What an enemy starts with besides its posture: a wandering group, a post to defend, being a Bounty Hunt's target. */
 export type FoeTraits = Partial<Pick<Unit, 'group' | 'post' | 'fallbackPosts' | 'bountyTarget'>>;
@@ -397,7 +398,7 @@ const BOUNTY: Objective = {
   },
   goal(q) {
     const B = GUILD.questTypes.bounty;
-    return `Take down the wanted ${q?.target ? `${q.target}` : 'foe'}, tougher than the rest (+${pct(B.targetBoost)} Health, attack and Defense): killing them, or capturing them if they're human (a prisoner of the highest wanted level), earns the full reward. If they escape or are still standing when you leave, the rest of the band earns at most ${pct(B.partialShare)}, and the quest fails. The band patrols the area in groups.`;
+    return `Take down the wanted ${q?.target ? `${q.target}` : 'foe'}, tougher than the rest (+${pct(B.targetBoost)} Health, attack and Defense): there's no gold for the quest itself, only the bounties of the prisoners you bring back: ${q?.target ?? 'the target'} is wanted at level ${B.wanted.target}, the rest of the band at level ${B.wanted.band}. Only humans surrender, and the dead pay nothing. If the target escapes or is still standing when you leave, the quest fails. The band patrols the area in groups.`;
   },
   // Patrols like a Subjugation's; the target is the strongest of the band (the highest level, the first of them).
   setup(map, partyCount, foeCount, rng, foes) {
@@ -437,8 +438,12 @@ const BOUNTY: Objective = {
 export const treasureNeeded = (onMap = GUILD.questTypes.treasure.chests) =>
   Math.max(1, Math.min(onMap, Math.round(onMap * GUILD.questTypes.fullAt.treasure - 1e-9)));
 
-/** What each chest's valuable is worth: questTypes.treasure.chestShare of the quest's gold. */
-export const chestValue = (q: Pick<Quest, 'reward'>) => Math.max(1, Math.round(q.reward * GUILD.questTypes.treasure.chestShare));
+/** What a Treasure Hunt's relic is worth: questTypes.treasure.relicShare of all the hunt is (its gold, for one posted while they still paid some). */
+export const relicValue = (q: Pick<Quest, 'reward' | 'worth'>) => Math.max(1, Math.round((q.worth ?? q.reward) * GUILD.questTypes.treasure.relicShare));
+
+/** What each chest's valuable is worth: the rest, split evenly over the chests. */
+export const chestValue = (q: Pick<Quest, 'reward' | 'worth'>) =>
+  Math.max(1, Math.round(((q.worth ?? q.reward) * (1 - GUILD.questTypes.treasure.relicShare)) / GUILD.questTypes.treasure.chests));
 
 const TREASURE: Objective = {
   type: 'treasure',
@@ -451,7 +456,7 @@ const TREASURE: Objective = {
   },
   goal(q) {
     const T = GUILD.questTypes.treasure;
-    return `${T.chests} treasure chests lie around the map: open one by walking onto it, then leave by any edge. ${treasureNeeded()} of them earn the full reward and the hunt's prize: a relic holding magical power, to use for XP or sell (${q ? `worth ${T.prize[q.rank].value} gold` : 'worth more at higher ranks'}). Every chest holds a valuable to sell${q ? ` (${chestValue(q)} gold each)` : ''}. Enemies roam the area in groups; kills add nothing, but their loot comes home if you drive them all off.`;
+    return `${T.chests} treasure chests lie around the map: open one by walking onto it, then leave by any edge. There's no gold for the quest itself, but the treasure is yours. Every chest holds a valuable to sell${q ? ` (worth ${chestValue(q)} gold each)` : ''}, and opening ${treasureNeeded()} completes the quest and brings the hunt's relic, which holds magical power: use it for XP or sell it (${q ? `worth ${relicValue(q)} gold` : `worth ${pct(T.relicShare)} of all the treasure`}). Enemies roam the area in groups; kills add nothing, but their loot comes home if you drive them all off.`;
   },
   // The party comes in from its side; the chests lie all over the map, away from it; the enemies roam the far
   // two-thirds of it in groups, off the chests, unaware of the party.
@@ -478,7 +483,7 @@ const TREASURE: Objective = {
   pickups() {
     return { look: 'chest', item: 'Treasure Chest', items: 'Treasure Chests', verb: 'opens', needed: treasureNeeded };
   },
-  // Every chest opened holds a valuable to sell; the full reward brings the prize too, a relic (an essence). Nothing if
+  // Every chest opened holds a valuable to sell; enough of them bring the prize too, a relic (an essence). Nothing if
   // the whole party fell.
   haul(q, completion, outcome, rng = Math.random) {
     if (outcome === 'defeat') return [];
@@ -486,8 +491,10 @@ const TREASURE: Objective = {
     const opened = Math.round(completion * T.chests);
     const out: Item[] = Array.from({ length: opened }, () => makeLoot('junk', T.valuables[Math.floor(rng() * T.valuables.length)].name, chestValue(q), 'treasure'));
     if (completion >= this.fullAt - 1e-9) {
-      const { value, relics } = T.prize[q.rank];
-      out.push(makeLoot('crystal', relics[Math.floor(rng() * relics.length)].name, value, 'treasure'));
+      // A grander one from a more dangerous hunt.
+      const skulls = questSkulls(q);
+      const { names } = [...T.relics].reverse().find((r) => r.skulls <= skulls) ?? T.relics[0];
+      out.push(makeLoot('crystal', names[Math.floor(rng() * names.length)].name, relicValue(q), 'treasure'));
     }
     return out;
   },

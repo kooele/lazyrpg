@@ -8,7 +8,7 @@ import { QUALITIES, SMITHY } from '../data/content';
 import { ELITE_TYPES, ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS, POSTING } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { QUEST_SITES, tripDays } from '../data/region';
-import { QUEST_TYPES, RANKS, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
+import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
 import { newId, type Rng } from './character';
 import { humanGearQuality } from './gear';
 import { collectNeeded, itemsName, treasureNeeded } from './objective';
@@ -125,6 +125,12 @@ export function questReward(q: QuestLike & { days?: number }, pay = 1): number {
   return round5(fairReward(q) * pay * (1 + TRAVEL.goldShare * extraDays(q)) + TRAVEL.gold * journeyDays(q));
 }
 
+/** The usual gold (no pay roll) of a board quest like this one: the same journey, and enemies as dangerous. */
+export function usualGold(q: QuestLike & { days?: number }): number {
+  const scale = q.type ? GUILD.questTypes.rewardScale[q.type] ?? 1 : 1;
+  return round5((fairReward(q) / scale) * (1 + TRAVEL.goldShare * extraDays(q)) + TRAVEL.gold * journeyDays(q));
+}
+
 /** "generous", "fair" or "poor" pay for the danger. */
 export function payRating(q: Quest): 'generous' | 'fair' | 'poor' {
   const r = payRatio(q);
@@ -216,11 +222,15 @@ function fieldedMixes(gid: string, type?: QuestType): Fielded[] {
     out = groupMixes(gid).map((counts) => {
       const mix = type ? fieldedMix(mixOf(gid, counts), type) : mixOf(gid, counts);
       return { mix, skulls: questSkulls({ mix, type }), elite: isEliteMix(mix) };
-    }).sort((a, b) => a.skulls - b.skulls);
+    }).filter((x) => type !== 'bounty' || Object.entries(x.mix).every(([t, n]) => !n || ENEMIES[t].ai === 'human')).sort((a, b) => a.skulls - b.skulls);
     fieldedCache.set(key, out);
   }
   return out;
 }
+
+/** The most dangerous a quest of a type can be: the skulls of the strongest band it could send. */
+export const mostSkulls = (type: QuestType) =>
+  Math.max(...[...new Set(Object.values(LOCATION_GROUPS).flatMap((g) => Object.keys(g)))].map((gid) => fieldedMixes(gid, type).at(-1)?.skulls ?? 0));
 
 /** The mixes of a group, as a quest type fields them (undefined: a plain fight, as on the road), with skulls from `lo` to `hi`. */
 export function mixesWithin(gid: string, type: QuestType | undefined, lo: number, hi: number): Fielded[] {
@@ -239,7 +249,7 @@ export function mixesWithin(gid: string, type: QuestType | undefined, lo: number
 /**
  * The enemies for a quest: at `skulls` (within `tol`, widening until something fits), at a location whose trip is
  * within `days` (any, if none is) that takes the quest type, a location with a common group that fits (a Bounty Hunt:
- * any group), each such location alike, then a group there by its weight (elites at posting.eliteWeight of theirs, or
+ * any group of humans, who can surrender), each such location alike, then a group there by its weight (elites at posting.eliteWeight of theirs, or
  * eliteBountyWeight in a Bounty Hunt), then one of its fitting mixes. `onlyPlace`: only there.
  */
 export function pickEncounter(skulls: number, days: [number, number], type: QuestType, rng: Rng, onlyPlace?: string): { place: string; group: string; mix: Record<string, number> } {
@@ -319,21 +329,27 @@ export function bountyName(type: string, rng: Rng): string {
   return `${randomName(rng() < 0.5 ? 'male' : 'female', rng)} ${pick(OUTLAW_BYNAMES)}`;
 }
 
-export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, forceType?: QuestType): Quest {
+/**
+ * A quest at `rank`: a promotion trial, or one of the type asked for (`forceType`) or rolled for the rank. `danger` sets
+ * its skulls whatever the rank's (the Hunter's Guild's, at any distance).
+ */
+export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, forceType?: QuestType, danger?: number): Quest {
   const tier = GUILD.quests[rank];
   // A promotion quest is always a Subjugation.
   const type = promotion ? 'subjugation' : forceType ?? rollQuestType(rank, rng);
   // Its danger first: anywhere in the rank's skulls; a promotion quest is a fair test, in the easier half, usual pay.
   const [lo, hi] = tier.skulls;
-  const skulls = promotion ? lo + rng() * ((hi - lo) / 2) : lo + rng() * (hi - lo);
+  const skulls = danger ?? (promotion ? lo + rng() * ((hi - lo) / 2) : lo + rng() * (hi - lo));
   // The enemies: a group found at a location the rank sends parties to, as the type fields it (Defense sends more,
   // Collect Resources fewer), fitting the skulls. Skulls, gold and renown follow what it sends.
-  const enc = pickEncounter(skulls, tier.days, type, rng);
+  const enc = pickEncounter(skulls, danger === undefined ? tier.days : [0, Infinity], type, rng);
   const { mix, group } = enc;
   const foes = Object.keys(mix);
   const count = questUnits({ mix });
   const stage = questStage({ mix, type });
-  const pay = promotion ? 1 : roll(GUILD.board.pay, rng);
+  // A special quest pays no gold: its reward is the prisoners or the treasure (huntersGuild.ts huntWorth).
+  const special = SPECIAL_QUEST_TYPES.includes(type);
+  const pay = promotion || special ? 1 : roll(GUILD.board.pay, rng);
   const { id: placeId, name: place, days } = PLACES.find((p) => p.id === enc.place)!;
   const resources = Object.values(GUILD.questTypes.collect.resources);
   const picked = resources[Math.floor(rng() * resources.length)];
@@ -354,9 +370,9 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const who = describeMix(mix);
   const others = count > 1;
   const what = type === 'bounty'
-    ? `Wanted: ${target}, ${/^[aeiou]/i.test(main.name) ? 'an' : 'a'} ${main.name} (Lv ${main.level}) tougher than the rest${others ? `, with ${describeMix({ ...mix, [foes[0]]: mix[foes[0]] - 1 }) || 'nobody else'}` : ''}. Track them down at ${place} and take them down, dead${main.ai === 'human' ? ' or alive (alive, they go to the city gate as a prisoner)' : ''}. If they get away, the bounty is lost.${size}`
+    ? `Wanted: ${target}, ${/^[aeiou]/i.test(main.name) ? 'an' : 'a'} ${main.name} (Lv ${main.level}) tougher than the rest${others ? `, with ${describeMix({ ...mix, [foes[0]]: mix[foes[0]] - 1 }) || 'nobody else'}` : ''}. Track them down at ${place} and take them down. The city gate pays for every prisoner you bring back.${size}`
     : type === 'treasure'
-      ? `An old map shows ${GUILD.questTypes.treasure.chests} treasure chests hidden at ${place}. ${who} roam the area in groups. Open ${treasureNeeded()} for the full reward and the hunt's prize; every chest holds a valuable to sell.${size}`
+      ? `An old map shows ${GUILD.questTypes.treasure.chests} treasure chests hidden at ${place}. ${who} roam the area in groups. Nobody pays you for it: what's in the chests is yours. Every chest holds a valuable to sell, and ${treasureNeeded()} of them lead to the hunt's relic.${size}`
     : resource
     ? `Bring back ${collectNeeded()} ${itemsName(resource, collectNeeded()).toLowerCase()} from ${place} (${GUILD.questTypes.collect.onMap} are out there; keep any extras). ${who} roam the area.${size}`
     : type === 'defense'
@@ -374,7 +390,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
     rank,
     stage,
     // It pays at least the most loot it could bring home, so its gold is always the bigger part of what it's worth.
-    reward: Math.max(questReward({ mix, days, type }, pay), Math.ceil(mostLoot({ mix, resource: resource?.id }) / 5) * 5),
+    reward: special ? 0 : Math.max(questReward({ mix, days, type }, pay), Math.ceil(mostLoot({ mix, resource: resource?.id }) / 5) * 5),
     renown: questRenown({ mix, days, type }, pay),
     days,
     place: placeId,
