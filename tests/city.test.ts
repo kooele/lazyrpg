@@ -444,7 +444,7 @@ describe('ranks and the leaderboard', () => {
     expect(dangerRating({ mix: { grey_wolf: 6 } })).toBeGreaterThanOrEqual(dangerRating({ mix: { grey_wolf: 3 } }));
   });
 
-  it('journeys: places are fixed distances; each day of the journey pays 10 gold, 1 renown, 10% gold and renown and a day of training XP; none in the city', () => {
+  it('journeys: places are fixed distances; each day of the journey pays 15 gold, 1 renown, 15% gold, 10% renown and a day of training XP; none in the city', () => {
     const t = GUILD.board.travel;
     for (const r of ['D', 'C', 'B', 'A', 'S'] as const) {
       for (let i = 0; i < 30; i++) {
