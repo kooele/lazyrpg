@@ -98,9 +98,48 @@ their own enemy skills, then corrected from group battles (`groupfit`; see Last 
 
 ## Last calibration
 
-*Measured before the current rules: with the 4th and 5th members from levels 7 and 12, target scores of 99% at level 1 to
-50% at 20, and without two of the game's rules (weapon on-hit mana scaling with the swing, and Steeled). No full pass has
-been run under the current rules yet.*
+A full pass under the current rules, after beasts and tribes stopped running as easily as they did.
+
+- **Adventurers' skill factors** came out 20-30% lower than before: much of the old ones was hurt beasts running away,
+  which counts as a win. Enemies' `power` fell with them, so little moved between the two.
+- **Enemies:** measured one on one twice (the second moved none by more than 10%), then four rounds of group battles.
+  Beasts' fights were too short, so they have more Health and weaker attacks; golems, knights and vampires the reverse.
+- **Quest types** are rated by enemy only in an Assault. The typical miss in score there falls from 26 points (one scale) to
+  24 (a lone enemy's) to 14 (enemies' own); elsewhere enemies' own scales are worth 2 to 3 points at most, so they aren't
+  used. Defense was rated far too easy (x0.79, now x1.33: it dated from before the enemy rework).
+- **Win curve** a 0.836, b 3.402 (steeper than before).
+- **Skulls:** half a skull a level all the way down (level 1 was 0.71 and level 2 1.54, for the old target of 99%). Lone
+  weak enemies rate far lower than they did. A group pays within about 10% of what it did, a quest of the same rank about the same
+  (D a third more, for tougher groups); the XP pool and the renown thresholds are unchanged.
+
+The expected party against quests at its level's typical skulls, of the types the board posts, in battles no fit has used
+(3,168; rounds include the walk to the enemy, which plain fights don't have):
+
+| Level | Score | Target | Wins | Rounds (mean, p90) | Over 20 rounds |
+|---|---|---|---|---|---|
+| 1 | 68% | 80% | 90% | 12.4, 19 | 3% |
+| 3 | 71% | 75% | 87% | 12.7, 18 | 6% |
+| 5 | 60% | 70% | 68% | 13.3, 19 | 6% |
+| 8 | 63% | 64% | 79% | 15.4, 23 | 15% |
+| 10 | 53% | 60% | 61% | 17.0, 25 | 25% |
+| 13 | 54% | 54% | 61% | 16.9, 24 | 20% |
+| 15 | 53% | 50% | 65% | 18.6, 27 | 33% |
+| 18 | 38% | 44% | 39% | 18.9, 28 | 31% |
+| 20 | 36% | 40% | 34% | 19.4, 30 | 35% |
+| 23 | 48% | 40% | 55% | 20.2, 30 | 38% |
+| 25 | 42% | 40% | 44% | 20.4, 30 | 40% |
+
+The scores are 5.3 points off their targets on average. Levels 5 and 10 run low: they are the last before another member
+joins, and the quests around them are already partly rated for the bigger party. Known gaps:
+
+- **A lone beast or human in a Subjugation gets away** once it's hurt, however strong the party, and the quest pays little
+  or nothing (0% for a Wild Boar, a Griffon or a Young Dragon). No rating can say that, so those battles are left out of
+  the fit. The board posts few of them: 4% of D rank's Subjugations, 6% of S's (an Ancient
+  Dragon), 1% or less between.
+- **Late fights are long:** at level 15 and up near the top of the length allowed.
+- **S rank has few kinds of group:** about 6 in 10 of its quests are a Lich's Domain or a Giant War Band.
+
+## Before the target scores of 80% to 40%
 
 The reference builds rank their skills as a player would (a skill listed again in a build is its next rank; Body
 gets the points left), so they hold 3-8 skill ranks by level 25 and 4-8 fewer Body points. Their one-on-one skill
