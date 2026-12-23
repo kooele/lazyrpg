@@ -6,7 +6,7 @@ import { GUILD, foodOfQuality } from '../data/guild';
 import type { FreeAdventurer, GameState, RivalMember, RivalParty } from '../data/types';
 import type { Rng } from './character';
 import { changeHealth, changeMorale, combatPenalty, healthLoss, healthOf, injuryRatio, moraleOf, ownActivity, questMoraleLoss, spendDay } from './condition';
-import { contractExpectations, isSlave, obedienceAfterDay, relationshipOf, renownPremium, slaveContract, slaveRelationship, slaveTax, talentPriceFactor } from './contracts';
+import { contractExpectations, hallOf, isSlave, obedienceAfterDay, quitter, relationshipOf, renownPremium, slaveContract, slaveRelationship, slaveTax, talentPriceFactor } from './contracts';
 import { gear } from './gear';
 import { askingPrice, offerObedience, toOffer } from './slaveMarket';
 import { traitMult } from './traits';
@@ -214,11 +214,11 @@ export function rivalDay(state: GameState, p: RivalParty, went: ReadonlySet<stri
 /** A guild hall adventurer joining a rival party: the same adventurer, with their personality. */
 export const rivalOf = (a: FreeAdventurer): RivalMember => ({ character: a.character, greed: a.greed });
 
-/** A member leaves a rival party as they are: an adventurer back to the guild hall, ready to talk; a slave to the slave market, without their gear. */
+/** A member leaves a rival party: an adventurer who quits goes back to the guild hall (quitter); a slave to the slave market, without their gear. */
 export function leaveRival(state: GameState, p: RivalParty, m: RivalMember): void {
   p.members = p.members.filter((x) => x !== m);
   if (isSlave(m.character)) state.market.slaves.push(toOffer({ ...m.character, weapon: null, armor: null }));
-  else state.guild.pool.push({ character: m.character, greed: m.greed, patience: GUILD.contract.patience, refusedUntil: 0 });
+  else state.guild.pool.push(quitter({ character: m.character, greed: m.greed, patience: GUILD.contract.patience, refusedUntil: 0 }));
 }
 
 /**
@@ -274,7 +274,7 @@ export function rivalHiring(state: GameState, p: RivalParty, rng: Rng, news: (te
    * can afford. Nobody at low Morale (condition.lowMorale): they'd soon walk out.
    */
   const sign = (suit: (a: FreeAdventurer) => boolean): boolean => {
-    const a = state.guild.pool
+    const a = hallOf(state)
       .filter((x) => suit(x) && moraleOf(x.character) >= GUILD.condition.lowMorale && renownPremium(x.character.level, p.renown) !== null && canTakeOn(p, paydayCost(rivalOf(x)), 0))
       .sort((x, y) => gap(x) - gap(y))[0];
     if (!a) return false;

@@ -80,7 +80,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Rises:\n• +${C.healthPerDay} each night\n• +${C.healthPerDay * G.schedule.recoverMultiplier} for a day on Recover (instead of +${C.healthPerDay})\n• Healing at a church\n\n`
     + `Falls:\n• Up to −${C.maxHealthLoss} after each battle, the lower their HP fell (−${C.maxHealthLoss} if they fell)\n• −${C.bleedPerTurn} more for each turn they bled out (see Bleeding Out)`);
   add('City', 'Morale',
-    `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
+    `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. At 0: the member leaves the party (the main character stays), and is back in the guild hall once they're at ${C.hallMorale} again. New members start at ${C.startingMorale}.\n\n`
     + `Below ${C.lowMorale}, contract members and slaves lose relationship each day.\n\n`
     + `Rises:\n• +${G.schedule.dayOffMorale} for a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went: offered at the city gate, then Go for Drinks in place of End Day until the day ends)\n• Better food or lodging than they expect (see Food and Lodging)\n\n`
     + `Falls:\n• −${C.moralePerTurn} per round of a quest battle\n• Up to −${C.moraleFailedQuest} for failing a quest (less the closer it came to passing)\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• −${G.schedule.workMorale} for a day of Minor Quests or Marketplace duty\n• Worse food or lodging than they expect`);
@@ -213,7 +213,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);
   add('Quests', 'Rival Parties',
     `Rival parties are made of adventurers like yours: they're paid, take their cut of each win, buy better gear, level up and learn skills. Quests cost them Health and Morale, and they rest until they're fit again. See them on the Leaderboard.\n\n`
-    + `They hire from the guild hall until they have ${MAX_PARTY_SIZE} members, near their own level if they can, and those with the renown and the gold for it keep up to ${G.simulation.maxExtras} more. When most adventurers have a party, or many have died, the hall can be bare. A few parties keep slaves.\n\n`
+    + `They hire from the guild hall until they have ${MAX_PARTY_SIZE} members, near their own level if they can, and those with the renown and the gold for it keep up to ${G.simulation.maxExtras} more. A few keep slaves.\n\n`
     + `Each has a leader, who runs its gold and never leaves. Its party relationship with yours averages its members' (see Relationship), the leader's counting most.\n\n`
     + `A party lasts as long as someone is left to lead it; its slaves then go to the slave market.`);
   add('Quests', 'Quest Types',

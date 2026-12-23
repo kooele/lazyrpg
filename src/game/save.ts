@@ -688,6 +688,7 @@ function validateState(raw: Record<string, unknown>): GameState {
           greed: num(o.greed, `guild.pool[${i}].greed`, 0.1, 5),
           patience: int(o.patience, `guild.pool[${i}].patience`, 0, 99),
           refusedUntil: int(o.refusedUntil, `guild.pool[${i}].refusedUntil`),
+          ...(o.lyingLow === true ? { lyingLow: true as const } : {}),
         };
       }),
       board: arr(guild.board, 'guild.board').map((q, i) => validateQuest(q, `guild.board[${i}]`)),

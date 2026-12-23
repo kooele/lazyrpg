@@ -4,12 +4,12 @@ import { GUILD } from '../data/guild';
 import { RANKS, type AdventurerRank, type FreeAdventurer, type GameState, type GuildState, type Quest, type QuestType, type Rank, type RivalMember, type RivalParty } from '../data/types';
 import { postQuests, questDifficulty, questRenown, questReward, usualQuest } from './board';
 import { partyFighters, powerRatio, questFighters, winChance } from './power';
-import { isSlave, slaveContract, slavePrice, slaveRelationship } from './contracts';
+import { backInHall, hallOf, isSlave, slaveContract, slavePrice, slaveRelationship } from './contracts';
 import { MAX_PARTY_SIZE } from '../data/content';
 
 export { questDifficulty };
 import { newId, type Rng } from './character';
-import { autoSpendPoints, randInt, randomAdventurer, randomPartyName, rollGreed } from './people';
+import { autoSpendPoints, randInt, randomAdventurer, randomPartyName, rollGreed, shuffle } from './people';
 import { breakUp, endow, extrasDrawn, fitToQuest, leaderOf, mourn, rivalDay, rivalHiring, rivalLineup, rivalOf, rollToll, seatLeader, shareReward, takeToll } from './rivals';
 import { hallDay, startingWealth } from './wealth';
 
@@ -422,13 +422,14 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
   }
 
   // Crowded halls form new parties (and there are fewer parties than usual).
+  const hall = hallOf(state);
   const formChance = g.rivals.length < SIM.targetParties - 1 ? 0.5
-    : g.pool.length > SIM.poolTarget * 1.5 && g.rivals.length < SIM.targetParties + 1 ? 0.2 : 0;
-  if (g.pool.length >= SIM.poolTarget * 0.6 + 3 && rng() < formChance) {
-    const size = Math.min(partySizeRoll(rng, 'D'), g.pool.length - 3);
+    : hall.length > SIM.poolTarget * 1.5 && g.rivals.length < SIM.targetParties + 1 ? 0.2 : 0;
+  if (hall.length >= SIM.poolTarget * 0.6 + 3 && rng() < formChance) {
+    const size = Math.min(partySizeRoll(rng, 'D'), hall.length - 3);
     if (size >= SIM.partySize[0]) {
-      g.pool.sort(() => rng() - 0.5);
-      const founders = g.pool.splice(0, size);
+      const founders = shuffle(hall, rng).slice(0, size);
+      g.pool = g.pool.filter((a) => !founders.includes(a));
       const name = randomPartyName(rng, new Set(g.rivals.map((p) => p.name)));
       const p: RivalParty = {
         id: newId('p'), name, rank: 'D', renown: 0, founded: day, wins: 0, losses: 0, lastDay: 0, last: `Day ${day}: formed`,
@@ -441,11 +442,17 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
     }
   }
   // An overfull hall drifts away to other cities.
-  while (g.pool.length > SIM.poolTarget * 1.5) g.pool.splice(Math.floor(rng() * g.pool.length), 1);
+  const crowd = hallOf(state);
+  while (crowd.length > SIM.poolTarget * 1.5) {
+    const [gone] = crowd.splice(Math.floor(rng() * crowd.length), 1);
+    g.pool = g.pool.filter((a) => a !== gone);
+  }
 
-  // Out of work, the hall rests or does Minor Quests, and pays its own food and lodging. Patience recovers overnight.
+  // Out of work, the hall (and whoever is lying low) rests or does Minor Quests, and pays its own food and lodging.
+  // Patience recovers overnight.
   for (const a of g.pool) {
     hallDay(a);
+    backInHall(a);
     a.patience = Math.min(GUILD.contract.patience, a.patience + 1);
   }
   g.news = g.news.slice(-80);

@@ -9,7 +9,7 @@ import { dangerRating, makeQuest, postQuests, questBlock, questFought } from './
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
 import {
-  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, obedienceAfterDay, shiftRelationship,
+  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, hallOf, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, obedienceAfterDay, shiftRelationship,
 } from './contracts';
 import {
   ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, campCook, campMorale, changeHealth, changeMorale, defaultLodging, isWork, obedientEnoughToWork, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio, innMorale,
@@ -186,7 +186,7 @@ export const quitRenown = (c: Pick<Character, 'level'>) => GUILD.ranks.quitRenow
 function quit(state: GameState, c: Character): number {
   const lost = Math.min(state.renown, quitRenown(c));
   state.renown -= lost;
-  leaveParty(state, c, isContractMember(c) || isSlave(c) ? c.contract.greed : 1);
+  leaveParty(state, c, isContractMember(c) || isSlave(c) ? c.contract.greed : 1, true);
   return lost;
 }
 
@@ -237,7 +237,7 @@ export function promoteToPartyMember(state: GameState, id: string): string | nul
 
 /** Why this guild hall adventurer won't join as a Party Member now (null if they will). */
 export function recruitBlock(state: GameState, id: string): string | null {
-  const a = state.guild.pool.find((p) => p.character.id === id);
+  const a = hallOf(state).find((p) => p.character.id === id);
   if (!a) return 'They are no longer in the guild hall.';
   const away = leaderAwayBlock(state);
   if (away) return away;
@@ -265,7 +265,7 @@ export function recruitPartyMember(state: GameState, id: string): string | null 
 
 /** An adventurer at the guild: in the guild hall or a member of a rival party. */
 export function guildAdventurer(state: GameState, id: string): Character | null {
-  return state.guild.pool.find((a) => a.character.id === id)?.character
+  return hallOf(state).find((a) => a.character.id === id)?.character
     ?? state.guild.rivals.flatMap((p) => p.members).find((m) => m.character.id === id)?.character ?? null;
 }
 

@@ -244,7 +244,7 @@
     }
   },
   "condition": {
-    "_comment": "Health (0-100, not battle HP) and Morale (0-100) of party members. After a battle, Health drops by maxHealthLoss x the share of HP the unit lost at its lowest point (falling = the full amount). Below 100 Health a member is injured and can't go on quests; everyone recovers healthPerDay each night. A member whose Health reaches 0 dies (the main character is left at 1 instead). A member who falls in battle bleeds out: with the Health the fall leaves them, they have a turn for every bleedPerTurn of it (rounded up), lose that much at the end of each of the party's turns, and die at 0 unless an ally stabilizes them first. When the party flees (or is wiped out), those still bleeding die and those stabilized get away with a chance of leftBehindEscape. Morale changes: moralePerTurn for each battle turn (round) of a quest, for each member who went, moraleFailedQuest more if it fails, moralePerHealthLost per Health point lost to injuries, moraleMemberDied for everyone when a member dies. Food and lodging also move Morale every day (see food and lodging). New members start at startingMorale. Below lowMorale, contract members and slaves lose lowMoraleRelationshipPerDay relationship each day; a member at 0 Morale leaves the party (not the main character).",
+    "_comment": "Health (0-100, not battle HP) and Morale (0-100) of party members. After a battle, Health drops by maxHealthLoss x the share of HP the unit lost at its lowest point (falling = the full amount). Below 100 Health a member is injured and can't go on quests; everyone recovers healthPerDay each night. A member whose Health reaches 0 dies (the main character is left at 1 instead). A member who falls in battle bleeds out: with the Health the fall leaves them, they have a turn for every bleedPerTurn of it (rounded up), lose that much at the end of each of the party's turns, and die at 0 unless an ally stabilizes them first. When the party flees (or is wiped out), those still bleeding die and those stabilized get away with a chance of leftBehindEscape. Morale changes: moralePerTurn for each battle turn (round) of a quest, for each member who went, moraleFailedQuest more if it fails, moralePerHealthLost per Health point lost to injuries, moraleMemberDied for everyone when a member dies. Food and lodging also move Morale every day (see food and lodging). New members start at startingMorale. Below lowMorale, contract members and slaves lose lowMoraleRelationshipPerDay relationship each day; a member at 0 Morale leaves the party (not the main character), which gives them back quitMorale Morale. Whoever quits a party, the player's or a rival's, stays out of the guild hall until their Morale is at least hallMorale (their days go on like the hall's).",
     "maxHealthLoss": 60,
     "bleedPerTurn": 10,
     "leftBehindEscape": 0.5,
@@ -255,7 +255,9 @@
     "moralePerHealthLost": 0.2,
     "moraleMemberDied": 15,
     "lowMorale": 50,
-    "lowMoraleRelationshipPerDay": 1
+    "lowMoraleRelationshipPerDay": 1,
+    "quitMorale": 25,
+    "hallMorale": 50
   },
   "xp": {
     "_comment": "XP for a won quest. Every member who comes back gets the same as a day of training (schedule.trainingXp) for each day of the journey, plus the quest's pool XP divided by the square root of the party size (so a member of a party of 4 gets half of what a solo adventurer would: smaller parties still learn faster, but not 4x as fast). The pool is pool.a x D^2 + pool.b x D + pool.c, where D is the quest's danger in skulls (from 0.5; S rank goes past 10): 165 at half a skull, 390 at 5, 640 at 10 (tools/balance/xprenown.sim.ts, with stats.json xpPerLevel c 100: a party of 4 promoted to C, B and A at about level 6.2, 10.9 and 15.9). campaign.sim.ts would fit a bigger flat part to hit its end-of-rank targets; it's kept lower so the first levels take a quest or two each. The members' levels don't change it: the level-up cost curve (stats.json xpPerLevel) already makes easy quests worth little to veterans. Failed quests give XP for the share of the enemies defeated.",
@@ -443,7 +445,7 @@
     "obedienceStep": 4
   },
   "simulation": {
-    "targetAdventurers": 115,
+    "targetAdventurers": 135,
     "targetParties": 20,
     "poolTarget": 15,
     "partySize": [3, 5],

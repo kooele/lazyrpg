@@ -283,6 +283,10 @@ export interface GuildConfig {
     healthPerDay: number;
     lowMorale: number;
     lowMoraleRelationshipPerDay: number;
+    /** Morale someone gets back by quitting a party at 0 Morale. */
+    quitMorale: number;
+    /** Whoever quit a party is back in the guild hall from this Morale. */
+    hallMorale: number;
     startingMorale: number;
     moralePerTurn: number;
     moraleFailedQuest: number;
@@ -881,7 +885,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     residences: parseResidences(d.residences),
     churches: parseChurches(d.churches),
     condition: numbers<GuildConfig['condition']>(d.condition, 'condition', ['maxHealthLoss', 'healthPerDay', 'startingMorale', 'moralePerTurn',
-      'moraleFailedQuest', 'moralePerHealthLost', 'moraleMemberDied', 'lowMorale', 'lowMoraleRelationshipPerDay', 'bleedPerTurn', 'leftBehindEscape'], 100),
+      'moraleFailedQuest', 'moralePerHealthLost', 'moraleMemberDied', 'lowMorale', 'lowMoraleRelationshipPerDay', 'quitMorale', 'hallMorale', 'bleedPerTurn', 'leftBehindEscape'], 100),
     xp: {
       pool: numbers(obj(d.xp, 'xp').pool, 'xp.pool', ['a', 'b', 'c']),
     },

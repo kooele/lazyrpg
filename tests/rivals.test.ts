@@ -141,7 +141,10 @@ describe('how rival parties live', () => {
     c.health = 1; // so they Recover, and their Morale stays where it is
     rivalDay(s, p, new Set(), () => 0.99, quiet);
     expect(p.members).toHaveLength(3);
-    expect(s.guild.pool.find((a) => a.character.id === c.id)?.character.contract).toBeUndefined();
+    // Out of the hall until they're back at 50 Morale.
+    const quit = s.guild.pool.find((a) => a.character.id === c.id)!;
+    expect(quit.character.contract).toBeUndefined();
+    expect([moraleOf(quit.character), quit.lyingLow]).toEqual([GUILD.condition.quitMorale, true]);
     expect(p.renown).toBe(100 - 8 * GUILD.ranks.quitRenownPerLevel);
   });
 

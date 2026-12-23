@@ -11,7 +11,7 @@ import { showmatchBet, showmatchCheck, showmatchRank, wouldAccept } from '../gam
 import { acceptQuest, buyGuildDrink, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, noteReveals, questFought, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
 import { healthOf, moraleOf } from '../game/condition';
-import { contractDemand, isSlave, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
+import { contractDemand, hallOf, isSlave, relationshipOf, partyMemberRequirement, partyMemberTerms, renownPremium, renownRequired, rosterFull, talentPriceFactor } from '../game/contracts';
 import { adventurerCount, adventurerRank, leaderboard, nextRank, rankThreshold, refreshHall } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
@@ -185,7 +185,7 @@ export class GuildScene extends Phaser.Scene {
     const state = requireState();
     // Cost: what they're worth a week on the shortest term (before any renown premium).
     const worth = (a: FreeAdventurer) => contractDemand(a.character.level, a.greed, GUILD.contract.terms[0], 0, talentPriceFactor(a.character), 0, wealthDemand(a.character));
-    const pool = sortPeople(state.guild.pool, (a) => a.character, worth, this.hallSort.key, this.hallSort.dir);
+    const pool = sortPeople(hallOf(state), (a) => a.character, worth, this.hallSort.key, this.hallSort.dir);
     text(this, 20, 118, `Free adventurers in the hall: ${pool.length}.  Negotiate a contract to sign one to your party.`, {
       fontSize: '13px', wordWrap: { width: 920 },
     });

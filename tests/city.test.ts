@@ -92,7 +92,7 @@ describe('ranks and the leaderboard', () => {
     expect(lb.filter((e) => e.rank === 'A')).toHaveLength(rankCounts(GUILD.simulation.targetParties + 1).A);
   });
 
-  it('stays near 130 adventurers and 20 parties over two years, with wipes and newcomers', () => {
+  it('stays near 150 adventurers and 20 parties over two years, with wipes and newcomers', () => {
     for (const seed of [1, 2, 3]) {
       const s = start(seed);
       const rng = makeRng(seed * 31);
@@ -105,8 +105,8 @@ describe('ranks and the leaderboard', () => {
         parties.push(s.guild.rivals.length);
       }
       const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-      expect(mean(counts)).toBeGreaterThan(115);
-      expect(mean(counts)).toBeLessThan(145);
+      expect(mean(counts)).toBeGreaterThan(130);
+      expect(mean(counts)).toBeLessThan(170);
       expect(mean(parties)).toBeGreaterThan(16);
       expect(mean(parties)).toBeLessThan(25);
       expect(s.guild.news.some((n) => /registered|joined|arrived|wiped|lost|disbanded/.test(n.text))).toBe(true);

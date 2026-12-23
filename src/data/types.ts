@@ -937,6 +937,8 @@ export interface FreeAdventurer {
   patience: number;
   /** They won't negotiate again before this day. */
   refusedUntil: number;
+  /** They quit a party at low Morale: they live on in the city, but stay out of the guild hall until they feel better (contracts.ts quitter). */
+  lyingLow?: true;
 }
 
 /**

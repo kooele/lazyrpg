@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { GUILD, SCHEDULES, oddJobsGold } from '../src/data/guild';
 import type { Character, FreeAdventurer, GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
-import { advanceDays, dayIncome, endDay, forecastNight, newCampaign } from '../src/game/city';
+import { advanceDays, dayIncome, endDay, forecastNight, guildDrinkBlock, moraleDepartures, newCampaign, recruitBlock } from '../src/game/city';
+import { hallOf, joinParty, leaveParty, memberContract } from '../src/game/contracts';
+import { simulateGuildDay } from '../src/game/guild';
 import { activityOf, healthOf, moraleOf, ownActivity, scheduleOf } from '../src/game/condition';
 import { makeLoot } from '../src/game/inventory';
 import { randomAdventurer } from '../src/game/people';
@@ -199,6 +201,47 @@ describe('days in the guild hall', () => {
     for (let i = 0; i < 25; i++) hallDay(a);
     expect(healthOf(a.character)).toBe(100);
     expect(moraleOf(a.character)).toBeGreaterThanOrEqual(S.autoDayOffMorale - S.workMorale);
+  });
+
+  it('someone who quits at 0 Morale gets 25 back, and stays out of the hall until they\'re at 50', () => {
+    const s = start();
+    s.guild.rivals = [];
+    const c = joinParty(s, s.guild.pool[0], memberContract({ basePay: 10, lootPct: 10, termWeeks: 6 }, s.day, 1));
+    Object.assign(c, { health: 100, morale: 0, traits: undefined, hiddenTraits: undefined, relationship: 50 });
+    moraleDepartures(s);
+    const a = s.guild.pool.find((x) => x.character.id === c.id)!;
+    expect(moraleOf(a.character)).toBe(25);
+    // Nobody can find them: not to hire, for good or not, nor to buy them a drink.
+    const seen = () => hallOf(s).includes(a);
+    expect(seen()).toBe(false);
+    expect(recruitBlock(s, c.id)).toMatch(/no longer/i);
+    expect(guildDrinkBlock(s, c.id)).toMatch(/no longer/i);
+    // Saves keep them out of sight.
+    const r = parseSave(serializeSave(s));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.guild.pool.find((x) => x.character.id === c.id)!.lyingLow).toBe(true);
+    // Their days go on: a Day Off each, 25, 40, then 55.
+    const days: [number, boolean][] = [];
+    for (let i = 0; i < 2; i++) {
+      s.day += 1;
+      simulateGuildDay(s, () => 0.99);
+      days.push([moraleOf(a.character), seen()]);
+    }
+    expect(days).toEqual([[40, false], [55, true]]);
+  });
+
+  it('someone who quits in good spirits, or is released, goes straight to the hall', () => {
+    const s = start();
+    const leave = (morale: number, quits: boolean) => {
+      const c = joinParty(s, s.guild.pool[0], memberContract({ basePay: 10, lootPct: 10, termWeeks: 6 }, s.day, 1));
+      c.morale = morale;
+      leaveParty(s, c, 1, quits);
+      const a = s.guild.pool.at(-1)!;
+      return [moraleOf(a.character), hallOf(s).includes(a)];
+    };
+    expect(leave(60, true)).toEqual([60, true]);
+    expect(leave(30, true)).toEqual([30, false]); // over their pay, say: no Morale back
+    expect(leave(30, false)).toEqual([30, true]);
   });
 
   it('reveals none of their hidden traits', () => {
