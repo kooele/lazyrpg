@@ -333,7 +333,7 @@ Bows always hit for less per attack than a melee weapon's 100% Basic Attack; the
 
 - **Stabilize** (ends turn): stop the bleeding of an ally who fell next to you (see [Bleeding out](#bleeding-out)). It isn't on the skill bar: a button appears beside End Turn while someone is bleeding out.
 - **Dash** (1 AP, 20 MP, cooldown 2): only after the regular move. Spends the action AP to move again, up to your Movement. Overwatch can still fire on the way; it can't be undone.
-- **Overwatch** (ends turn): watch a 60° arc in any direction, as far as your weapon reaches (Longbow 6 in Direct mode, 9 in Indirect, 1.5 in Melee; Spear and Staff 2; the rest 1.5). The first enemy to move into it takes your basic attack and keeps moving. It catches anything that crosses the ground on its own feet, on any tile of the way: walking, Dash, and movement skills that run or leap to their target (Charge; monsters' Pounce, Dive and Infernal Leap). Teleports (Arcane Shift, Shadow Step, Flicker Strike) skip the tiles in between and can't be caught. Bow and Spear no longer have their own Overwatch / Intercept.
+- **Overwatch** (ends turn): watch the **8 tiles around you**, and a 60° arc in any direction as far as your weapon reaches (`cone.around` in `skills.json`; Longbow 6 in Direct mode, 9 in Indirect, 1.5 in Melee; Spear and Staff 2; the rest 1.5). The first enemy to move onto one of those tiles takes your basic attack and keeps moving (one already next to you: by moving to another tile around you). With a weapon that reaches 1.5 tiles there's nothing to aim, so it's set at once. It catches anything that crosses the ground on its own feet, on any tile of the way: walking, Dash, and movement skills that run or leap to their target (Charge; monsters' Pounce, Dive and Infernal Leap). Teleports (Arcane Shift, Shadow Step, Flicker Strike) skip the tiles in between and can't be caught. Bow and Spear no longer have their own Overwatch / Intercept.
 
 ### Skill points, skill trees and the Body tab
 
@@ -386,7 +386,7 @@ Kill effects count enemies only.
   - **Backstab** (ends turn, 1-turn cooldown): 150% / 175% / 200% P.Atk with +20% / +30% / +40% P.Pen for 20 / 30 / 40 mana at ranks 1 / 2 / 3, only on an enemy engaged with someone else, from one of the 3 tiles behind it (the side away from its opponent). **Scout** (passive): Stealthed from the start of every battle until the first attack. **Flicker Strike**: 1 AP, no engaging; range 2 / 3 / 4, 40% / 50% / 60% P.Atk, 20 / 30 / 40 mana at ranks 1 / 2 / 3; after picking the target you click which free tile next to it to appear on (no pick when only one is free; the AI takes the closest). **Life-Risking Strike**: +40% P.Pen.
   - **Power Strike** (Weapon; ends turn, 40 mana, 3-turn cooldown): the Basic Attack at 150% on the target and 100% on whoever stands right behind it (allies too: the game asks first), enchantments included on both. **Execute** (Weapon; 20 / 30 mana at ranks 1 / 2, 3-turn cooldown): the Basic Attack, dealing more the more Health the target has lost, up to 200% / 250% at 25% Health or less. **In the Zone** (ends turn, 60 mana, 3-turn cooldown): on your next turn, two basic attacks cost no AP and ignore their cooldown (the usual one still ends the turn).
 
-Status effects: **Burn** and **Chilled** (from ice skills) don't last a set number of turns: skills apply **stacks**, and the unit loses one stack each turn. Stacks are turns, not strength: 2 stacks affect the unit exactly as much as 1, for one more turn, and the unit panel shows them as "Burn (2)". **Burn** deals 5% of max Health at the end of the burning unit's turn (reduced by Defense and absorbed by shields, like a hit), then drops a stack, so the unit (and its team, e.g. with Cleanse) gets to act first; it holds up to 2 stacks, and a 3rd stack **Explodes**: Burn is removed and the unit takes 15% of its max Health at once (also reduced by Defense and shields). **Chilled** is −25% Movement and drops a stack at the end of each turn; up to 2 stacks, and a 3rd Freezes the unit for one turn (it can't move and loses its movement AP; Frozen wears off at the end of that turn, so if it happens mid-walk, it's that same turn). Chilled and Frozen count down before end-of-turn zone hits, so Chilled stacks picked up by ending a turn in a Blizzard last into the next turn. **Slow** (Web, Sticky Spit) is also −25% Movement, for 1 turn; it has no stacks, never Freezes and has nothing to do with Chilled (being slowed again just renews it). Slow and Chilled are separate penalties, so together they leave 56% Movement (see the order of percentages above). Poison is different: its stacks do add damage. Statuses only exist during a battle, so saves aren't affected. Also Corrode, Frenzy, **Blinded** (Pocket Sand: −30% P.Atk and M.Atk), **Exposed** (Life-Risking Strike: no Defense until your next turn) and **Stealthed** (Shadow Step, Scout: enemies can't target you directly or trigger overwatch on you; area attacks still hit, and attacking ends it). Enemies don't account for Stealthed units when they plan a path: they may walk into one, which stops them in front of it and breaks its Stealth. Knockbacks and pushes break Stealth too.
+Status effects: **Burn** and **Chilled** (from ice skills) don't last a set number of turns: skills apply **stacks**, and the unit loses one stack each turn. Stacks are turns, not strength: 2 stacks affect the unit exactly as much as 1, for one more turn, and the unit panel shows them as "Burn (2)". **Burn** deals 5% of max Health at the end of the burning unit's turn (reduced by Defense and absorbed by shields, like a hit), then drops a stack, so the unit (and its team, e.g. with Cleanse) gets to act first; it holds up to 2 stacks, and a 3rd stack **Explodes**: Burn is removed and the unit takes 15% of its max Health at once (also reduced by Defense and shields). **Chilled** is −25% Movement and drops a stack at the end of each turn; up to 2 stacks, and a 3rd Freezes the unit for one turn (it can't move and loses its movement AP; Frozen wears off at the end of that turn, so if it happens mid-walk, it's that same turn). Chilled and Frozen count down before end-of-turn zone hits, so Chilled stacks picked up by ending a turn in a Blizzard last into the next turn. **Slow** (Web, Sticky Spit) is also −25% Movement, for 1 turn; it has no stacks, never Freezes and has nothing to do with Chilled (being slowed again just renews it). Slow and Chilled are separate penalties, so together they leave 56% Movement (see the order of percentages above). Poison is different: its stacks do add damage. Statuses only exist during a battle, so saves aren't affected. Also Corrode, **Frenzy** (Howl: +10% P.Atk) and **Rallied** (War Cry: +20% P.Atk; the two add up), **Blinded** (Pocket Sand: −30% P.Atk and M.Atk), **Exposed** (Life-Risking Strike: no Defense until your next turn) and **Stealthed** (Shadow Step, Scout: enemies can't target you directly or trigger overwatch on you; area attacks still hit, and attacking ends it). Enemies don't account for Stealthed units when they plan a path: they may walk into one, which stops them in front of it and breaks its Stealth. Knockbacks and pushes break Stealth too.
 
 ### Tags
 
@@ -407,14 +407,16 @@ Enemies are **fixed in strength**, as they would be in a story (`src/data/enemie
 
 **Enemy skills are their own.** Every ability is a skill only enemies have (`_enemies` and `_monsters` in `skills.json`): no mana, only a cooldown, no ranks, and no adventurer skill or passive is ever an enemy's (a test checks it), so tuning one side never changes the other. Human types are written as adventurers of a build with their own gear (`adventurer`), use only their weapon's basic attack (and free toggles such as the Hand Bow) plus their kit, and their stats are scaled so each is an even match for an adventurer of its level; casters (the Outcast Witch, the Necromancer) keep the adventurer's own stats and have four skills strong enough to carry them (an Outcast Witch's Witchfire every turn and her Hedge Ward; a Necromancer's Bone Bolt, Soul Drain, Death Mark and a Raise Dead that draws skeletons from the earth when no bodies lie near). A human taken prisoner leaves its skills behind: it comes with every skill point free to spend.
 
-Abilities use the battle's own mechanics where they can, plus a few made for enemies: **breath cones** (Fire Breath, Venom Spray), **piercing lines** (Keening), **area blasts** on a tile (Volley, Hurl Boulder, Death Wave, Bat Swarm, Web Spray), **life steal** (Life Drain, Soul Drain, Drain Bite), **pulls** (Luring Song), **extra targets** (Many Heads, Bite and Claws, Tail Spikes), **summons** (Spawn Brood; Raise Dead where the dead lie; a slime's Split), **hidden traps** (Spike Trap, Snare: unseen by the party, sprung once), **taunts** (Challenge), **Stone** (Petrifying Gaze: a Chilled-like status whose 3rd stack petrifies), and passives: Flight and Incorporeal movement, terrain costs (Swamp Strider, Spider Climb), projectile and Physical resistance, Pack Tactics, regeneration stopped by Burn or Holy damage (Smite is tagged `holy`), Undead Fortitude, debuff immunity (Unstoppable), auras (Aura of Dread), starting Stealthed (Lurk, Ambush) or Dormant (a Gargoyle's Statue, unless it comes to raid a village), Fanatic (never flees), Nimble Escape and Aggressive.
+**Weak enemies have weak skills.** Up to level 3 they keep to a trick or two a young party can answer: a Slow, a poisoned bite on a 3-turn cooldown, a short leap, a goblin's step back after it strikes (Nimble Escape: a free move each turn with half its Movement). What costs a party its turns or rouses a whole group starts higher up, about where adventurers learn the like: Stagger from level 4 (Sucker Punch), starting a battle Stealthed and group buffs from 5, Shocked from 6 (the Outcast Witch's Jinx), breath from 7 and life drain from 9. A test holds the first three levels to it. The Giant Spider, whose old kit (poison with every bite, starting Stealthed) did a sixth of its work, has stronger stats instead, so every type is still worth as much.
+
+Abilities use the battle's own mechanics where they can, plus a few made for enemies: **breath cones** (Fire Breath, Venom Spray), **piercing lines** (Keening), **area blasts** on a tile (Volley, Hurl Boulder, Death Wave, Bat Swarm, Web Spray), **life steal** (Life Drain, Soul Drain, Drain Bite), **pulls** (Luring Song), **extra targets** (Many Heads, Bite and Claws, Tail Spikes), **summons** (Spawn Brood; Raise Dead where the dead lie; a slime's Split), **hidden traps** (Spike Trap, Snare: unseen by the party, sprung once), **taunts** (Challenge), **Stone** (Petrifying Gaze: a Chilled-like status whose 3rd stack petrifies), and passives: Flight and Incorporeal movement, terrain costs (Swamp Strider, Spider Climb), projectile and Physical resistance, Pack Tactics, regeneration stopped by Burn or Holy damage (Smite is tagged `holy`), Undead Fortitude, debuff immunity (Unstoppable), auras (Aura of Dread), starting Stealthed (Ambush) or Dormant (a Gargoyle's Statue, unless it comes to raid a village), Fanatic (never flees), Nimble Escape and Aggressive.
 
 | Type | Kind | Lv | Fights as | Abilities |
 |---|---|---|---|---|
-| Feral Dog | Wildlife | 1 | Beast | Bite, Drag Down, Pack Tactics |
+| Feral Dog | Wildlife | 1 | Beast | Bite, Pack Tactics |
 | Giant Rat | Wildlife | 1 | Beast | Gnaw, Filth Fever |
-| Giant Spider | Wildlife | 1 | Beast | Poison Bite, Web, Lurk |
-| Grey Wolf | Wildlife | 2 | Beast | Bite, Hamstring, Pounce, Howl |
+| Giant Spider | Wildlife | 1 | Beast | Bite, Poison Bite, Web |
+| Grey Wolf | Wildlife | 2 | Beast | Bite, Hamstring, Pounce |
 | Giant Crab | Wildlife | 3 | Beast | Pincer, Crushing Grip, Shell Up |
 | Mountain Lion | Wildlife | 5 | Beast | Claw, Ambush, Pounce, Rake |
 | Dire Wolf | Wildlife | 6 | Beast | Bite, Drag Down, Pounce, Howl |
@@ -422,7 +424,7 @@ Abilities use the battle's own mechanics where they can, plus a few made for ene
 | Brown Bear | Wildlife | 12 | Beast | Maul, Rend, Roar |
 | Spider Broodmother | Wildlife | 12 | Beast | Venom Bite, Web Spray, Spawn Brood |
 | Cave Bear | Wildlife | 15 | Beast | Maul, Rend, Roar |
-| Green Slime | Monsters | 1 | Beast | Slam, Acid Spit, Split |
+| Green Slime | Monsters | 1 | Beast | Slam, Sticky Spit, Split |
 | Harpy | Monsters | 1 | Tribal | Talons, Swoop, Luring Song |
 | Worg | Monsters | 7 | Beast | Bite, Drag Down, Howl |
 | Werewolf | Monsters | 12 | Beast | Claw, Savage Bite, Unnatural Vigour, Howl |
@@ -436,9 +438,9 @@ Abilities use the battle's own mechanics where they can, plus a few made for ene
 | Adult Dragon | Monsters | 40 | Beast | Bite and Claws, Fire Breath, Wing Buffet, Frightful Presence |
 | Ancient Dragon | Monsters | 40 | Beast | Bite and Claws, Fire Breath, Tail Sweep, Frightful Presence |
 | Young Dragon | Monsters | 40 | Beast | Bite, Tail Sweep, Fire Breath, Frightful Presence |
-| Goblin | Tribes and Giants | 1 | Tribal | Weapon Attack, Nimble Escape, Jinx |
+| Goblin | Tribes and Giants | 1 | Tribal | Weapon Attack, Nimble Escape, Hex |
 | Kobold | Tribes and Giants | 1 | Tribal | Weapon Attack, Spike Trap, Pack Tactics |
-| Gnoll | Tribes and Giants | 3 | Tribal | Weapon Attack, Bite, Rampage |
+| Gnoll | Tribes and Giants | 3 | Tribal | Weapon Attack, Bite |
 | Lizardfolk | Tribes and Giants | 3 | Tribal | Weapon Attack, Javelin, Tail Swipe, Swamp Strider |
 | Hobgoblin | Tribes and Giants | 5 | Tribal | Weapon Attack, Shield Wall, Volley |
 | Bugbear | Tribes and Giants | 6 | Tribal | Morningstar, Ambush, Brutal Grab |
@@ -449,9 +451,9 @@ Abilities use the battle's own mechanics where they can, plus a few made for ene
 | Minotaur | Tribes and Giants | 20 | Tribal | Greataxe, Gore, Cleave |
 | Troll | Tribes and Giants | 23 | Tribal | Claw, Rend, Regenerate |
 | Hill Giant | Tribes and Giants | 27 | Tribal | Great Club, Hurl Boulder, Stomp |
-| Skeleton | Undead | 1 | Evil | Weapon Attack, Shield Wall, Bone Pile |
+| Skeleton | Undead | 1 | Evil | Weapon Attack, Bone Pile |
 | Zombie | Undead | 1 | Evil | Slam, Grab, Undead Fortitude |
-| Ghoul | Undead | 2 | Evil | Claw, Paralysing Touch, Feast |
+| Ghoul | Undead | 2 | Evil | Claw, Numbing Touch, Feast |
 | Vampire Spawn | Undead | 9 | Evil | Claw, Drain Bite, Spider Climb |
 | Wraith | Undead | 10 | Evil | Spectral Touch, Chill Touch, Incorporeal |
 | Wight | Undead | 13 | Evil | Grave Blade, Life Drain, Command Dead |
@@ -465,7 +467,7 @@ Abilities use the battle's own mechanics where they can, plus a few made for ene
 | Pit Fiend | Fiends | 40 | Evil | Claw, Hellfire, Infernal Leap, Aura of Dread |
 | Gargoyle | Constructs | 8 | Evil | Claw, Dive, Statue |
 | Stone Golem | Constructs | 27 | Evil | Slam, Ground Pound, Unstoppable |
-| Thug | Humans | 1 | Human | Knife, Dirty Fighting, Throw Knife |
+| Thug | Humans | 1 | Human | Knife, Throw Knife |
 | Cultist | Humans | 2 | Human | Sacrificial Knife, Hex, Fanatic |
 | Bandit | Humans | 3 | Human | Weapon Attack, Shove / Hamstring Shot / Hex, Throw Knife |
 | Poacher | Humans | 4 | Human | Bow, Hamstring Shot, Snare |
@@ -495,12 +497,19 @@ Encounter size comes from the quest, never from your party: its group's mix. A l
 ### Engagement
 
 Hitting a unit with an **Engage** skill (or the **Basic Attack** on an adjacent target, diagonals included) locks you both together, unless the target is already engaged with someone else (the Engage skill itself steals such an engagement). While engaged:
-- You can't move, you can only attack your opponent, and you can only heal or cleanse yourself.
+- You can only **circle** your opponent (see below), you can only attack your opponent, and you can only heal or cleanse yourself.
 - Your attacks must be **Melee** or your weapon: the Basic Attack (a bow fights in Melee mode) and Weapon skills that swing it (Double Strike, Execute, Power Strike, Quick Attack). Spells and other ranged attacks (Arcane Bolt, Fireball, a ready Hand Bow) wait until you break free; Arcane Pulse and Pocket Sand are Melee. Buffs on yourself, toggles and Disengage skills still work.
   - Attacks are fine as long as they hit your opponent: aimed at them (diagonals included), Circle Swing (even if it also catches others), and Charge on the opponent itself (no dash, just the strike).
 - **Disengage** (button in the battle sidebar) breaks free, but your opponent gets a free basic attack on you (an opportunity attack). You can then move and act normally.
 - **Disengage** skills (Arcane Shift, Shadow Step) slip out of an engagement with no opportunity attack. **Arcane Pulse** isn't one: an engaged caster can only Pulse its own opponent, and pushing it away breaks the engagement and gives the caster the free hit. It can also push someone else's engaged opponent, which breaks that engagement. Other teleports and moves need you to disengage first.
 - Engagement also ends if either unit falls, or if either one is successfully pushed by a knockback (Circle Swing, Arcane Pulse), even if they still end up next to each other. The pushed unit takes a free basic attack from its old opponent, just like disengaging. A push that's blocked doesn't break it.
+- **Circling** (`circling` in `stats.json`): with its movement AP, an engaged unit can step around its opponent, on half its Movement (2 steps on grass at Movement 16), never leaving the 8 tiles around it and with no opportunity attack. Overwatch, traps and zones catch it like any walk, and Undo Move takes it back. It turns both units' backs (Backstab). Dash and Movement skills still need the engagement broken; The free move from Hit and Run or Nimble Escape can circle. Enemies circle too, the engaged ones acting first so the others can use the room they make (`turnOrder` in `src/game/ai.ts`).
+
+### Spacing, collisions and threats
+
+- **Spacing** (`spacing` in `stats.json`): units need room to fight. Every unit next to another, friend or foe, takes **10%** of its P.Atk and M.Atk, **7%** from a diagonal, each its share of what's left (two straight beside it: -19%; surrounded on all 8 sides: about half). Heals and shields go by M.Atk, so they weaken too. The fallen, units that left and Stealthed foes don't count (the lower stat would give those away). A skill keeps the crowd it lands in for all its hits, after a charge or leap that's part of it (`Battle.fixCrowd`), and previews work out a planned move or a landing "as if it stood there" (`Battle.asIfAt`), so what they show is what happens. The unit panel shows it as **Crowded**. The AI attacks from where it's less crowded; humans and tribals also keep out of their friends' way and crowd their foes, evil only the latter, and beasts don't think of it.
+- **Collisions** (`collision` in `stats.json`): a unit thrown (knockback, Sonic Boom's push, Set Spear) into rock, a wall, a building, deep water or another unit takes **5% of its max Health for each tile the throw had left**, as Physical damage: reduced by Defense, absorbed by shields. Only the thrown unit is hurt, the edge of the map just stops it, and a pull (Luring Song) never collides. Skill previews say where the throw ends and what it hits (`Battle.pushEnd`).
+- **Threats** (the button under Retreat, or **T**): shades every tile the enemies in sight could hit on their next turn, redder where more of them can (`Battle.dangerMap`). Hovering a tile in a unit's move range says how many could hit it there, and for how much, each with its strongest attack that will be ready (`Battle.dangerAt`). Unaware and unseen enemies aren't counted, and an engaged one only threatens its opponent.
 
 ### Bleeding out
 

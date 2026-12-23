@@ -262,6 +262,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       manaPerTurn: S.optNum(st.manaPerTurn, `${p}.manaPerTurn`),
       hpPctPerTurn: S.optNum(st.hpPctPerTurn, `${p}.hpPctPerTurn`),
       bonusMove: S.bool(st.bonusMove, `${p}.bonusMove`) || undefined,
+      bonusMoveShare: S.optNum(st.bonusMoveShare, `${p}.bonusMoveShare`),
       refundIfUnused: S.bool(st.refundIfUnused, `${p}.refundIfUnused`) || undefined,
       manaPerHit: S.optNum(st.manaPerHit, `${p}.manaPerHit`),
       weaponOnHit: st.weaponOnHit === undefined ? undefined : (() => {
@@ -359,6 +360,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         interrupt: S.bool(c.interrupt, `${p}.cone.interrupt`),
         los: c.los === undefined ? undefined : S.oneOf(c.los, `${p}.cone.los`, LOS),
         attack: S.bool(c.attack, `${p}.cone.attack`) || undefined,
+        around: S.bool(c.around, `${p}.cone.around`) || undefined,
       };
     }
     const skill: SkillDef = {

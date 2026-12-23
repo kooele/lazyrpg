@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARMORS, QUALITIES, SKILLS, STATUSES, SKILL_TREES, WEAPONS } from '../src/data/content';
 import { ENEMIES } from '../src/data/enemies';
+import { STAT_CONFIG } from '../src/data/stats';
 import { preferredSwap, runAiTurn } from '../src/game/ai';
 import type { Character } from '../src/data/types';
 import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate, type Unit } from '../src/game/battle';
@@ -12,6 +13,9 @@ import { ADVENTURER_GEAR } from '../src/data/content';
 import type { BattleMap, Terrain } from '../src/game/grid';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
+
+// Spacing is off here (neighbours would lower every number below); tactics.test.ts covers it.
+STAT_CONFIG.spacing.attackPenalty = 0;
 
 const openMap = (w = 10, h = 7): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
 

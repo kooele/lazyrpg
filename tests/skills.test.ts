@@ -14,6 +14,8 @@ import { classic } from './classic';
 // As in game.test.ts: no base Defense or Resist (no random resists, round damage numbers) and no gear base stats.
 STAT_CONFIG.base.defense = 0;
 STAT_CONFIG.base.resist = 0;
+// Spacing is off here (neighbours would lower every number below); tactics.test.ts covers it.
+STAT_CONFIG.spacing.attackPenalty = 0;
 for (const w of Object.values(WEAPONS)) w.base = {};
 ARMORS.none.modifiers = {};
 WEAPONS.sword_shield.modifiers = { mAtk: 0.8, defense: 1.25 };

@@ -43,6 +43,7 @@
     "selfStatusPerUnitHit": "{ status, turns }: the user gets one stack of a stacking status per unit the skill hit, allies included (Heroic Leap: Heroic Guard).",
     "delayed": "Zones: harmless to walk through; strikes once, with `hit`, every unit it affects standing on it at the start of the caster's next turn, then it's gone (Brutalize).",
     "bonusMove": "Statuses: the next time the unit spends its last AP (not with Wait or a reaction), it gets one free movement action: walk, or a Movement, Leap or Teleport skill (Hit and Run).",
+    "bonusMoveShare": "Statuses with bonusMove: the share of its Movement the free move has (Nimble Escape 0.5; left out = all of it).",
     "refundIfUnused": "Statuses: if it runs out unused at the end of the turn, the skill that gave it refunds its mana and cooldown (Hit and Run).",
     "allMana": "true = the skill spends all the user's remaining mana; \"mana\" is then the least it needs (Explosion!).",
     "hitPerMana": "Zones: extra Magical damage per hit for each point of mana the skill spent (Explosion!: 1.5 per mana).",
@@ -75,11 +76,11 @@
 
   "tags": {
     "melee": { "name": "Melee", "description": "Close-range attack. While engaged, Melee attacks are the only attacks you can make, besides your basic attack and skills that swing it. A Melee Weapon skill swings a bow in Melee mode." },
-    "engage": { "name": "Engage", "description": "On hit, you and the target become engaged (unless the target is already engaged). Engaged units can't move (but can Charge each other), can only attack each other (area attacks just need to hit the opponent), and can only heal or cleanse themselves. Breaking away (disengaging, or being knocked back) gives the opponent a free basic attack." },
+    "engage": { "name": "Engage", "description": "On hit, you and the target become engaged (unless the target is already engaged). Engaged units can only move around each other, with half their Movement (Circling), can only attack each other (area attacks just need to hit the opponent), and can only heal or cleanse themselves. Breaking away (disengaging, or being knocked back) gives the opponent a free basic attack." },
     "projectile": { "name": "Projectile", "description": "Needs a clear line to the target: line of sight (rocks block) or line of fire (rocks and units block)." },
     "indirect": { "name": "Indirect", "description": "Arcs over obstacles. No line of sight needed." },
     "area": { "name": "Area", "description": "Affects several tiles at once." },
-    "knockback": { "name": "Knockback", "description": "Pushes targets away. Walls and other units stop the push. A unit pushed out of an engagement takes a free basic attack from its opponent." },
+    "knockback": { "name": "Knockback", "description": "Throws targets back. One that hits a wall, rock, deep water or another unit takes 5% of its max Health for each tile left of the throw (reduced by Defense, absorbed by shields). A unit thrown out of an engagement takes a free basic attack from its opponent." },
     "reaction": { "name": "Reaction", "description": "Sets a watch that triggers during the enemy's turn when they move into it. Lasts until your next turn." },
     "disengage": { "name": "Disengage", "description": "Usable while engaged, even on units other than your opponent. Using it ends your engagement with no free attack for your opponent." },
     "physical": { "name": "Physical", "description": "Deals Physical damage (from P.Atk, Def or missing Health)." },
@@ -106,7 +107,8 @@
     "arcane_weapon": { "name": "Arcane Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.5 }, "description": "Weapon attacks deal an extra 50% M.Atk (Magical) each time they hit, for 10 mana each (Double Strike: twice; Circle Swing: once per target). Both scale with your weapon's basic attack, not the skill: a Direct Shot (80%) adds 40% M.Atk for 8 mana, and both swings of Double Strike add the full 50%. No cost while it is on and unused. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
     "fire_weapon": { "name": "Fire Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.2 }, "weaponOnHitStatus": [{ "status": "burn", "stacks": 1 }], "description": "Weapon attacks deal an extra 20% M.Atk (Magical) and may add a stack of Burn each time they hit, for 10 mana each. All three scale with your weapon's basic attack, not the skill: a 100% weapon always tries to Burn, a Direct Shot (80%) 80% of the time (before Resist) for 8 mana. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
     "ice_weapon": { "name": "Ice Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.2 }, "weaponOnHitStatus": [{ "status": "chilled", "stacks": 1 }], "description": "Weapon attacks deal an extra 20% M.Atk (Magical) and may add a stack of Chilled each time they hit, for 10 mana each. All three scale with your weapon's basic attack, not the skill: a 100% weapon always tries to Chill, a Direct Shot (80%) 80% of the time (before Resist) for 8 mana. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
-    "frenzy": { "name": "Frenzy", "debuff": false, "stacking": false, "tick": "end", "statMods": { "pAtk": 20 }, "description": "+20 P.Atk." },
+    "frenzy": { "name": "Frenzy", "debuff": false, "stacking": false, "tick": "end", "statPct": { "pAtk": 0.1 }, "description": "+10% P.Atk." },
+    "rallied": { "name": "Rallied", "debuff": false, "stacking": false, "tick": "end", "statPct": { "pAtk": 0.2 }, "description": "+20% P.Atk." },
     "chilled": { "name": "Chilled", "debuff": true, "stacking": true, "decay": true, "maxStacks": 2, "overflow": { "status": "frozen", "turns": 1 }, "tick": "end", "statPct": { "movement": -0.25 }, "description": "-25% Movement; loses a stack at the end of each turn. Each stack is a turn; more stacks last longer but don't slow more. Up to 2 stacks; a 3rd stack Freezes the unit instead." },
     "shocked": { "name": "Shocked", "debuff": true, "stacking": true, "decay": true, "tick": "end", "failChance": 0.25, "description": "Each move or skill (not toggles) has a 25% chance to fail, still spending its AP, mana and cooldown. Loses a stack at the end of each turn." },
     "slow": { "name": "Slow", "debuff": true, "stacking": false, "tick": "end", "statPct": { "movement": -0.25 }, "description": "-25% Movement. Doesn't stack and can't Freeze; getting slowed again only renews it." },
@@ -129,7 +131,7 @@
     "quick_cast": { "name": "Quick Cast", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "quickCast": true, "description": "Your next Mage spell this turn that costs 2 AP or ends your turn costs 1 AP instead. Using Quick Cast again cancels it, refunding its mana and cooldown; it also switches off (refunded) at the end of your turn if unused." },
     "soul_ignition": { "name": "Soul Ignition", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "manaPerTurn": 25, "hpPctPerTurn": 0.1, "statPct": { "movement": 0.5, "mAtk": 0.25 }, "description": "+50% Movement and +25% M.Atk. Costs 25 mana and 10% of max HP at the start of each turn; switches off when you can't pay either." },
     "heroic_guard": { "name": "Heroic Guard", "debuff": false, "stacking": true, "tick": "start", "statPct": { "defense": 0.2 }, "description": "+20% Defense per stack (one per unit hit by Heroic Leap), until the start of your next turn." },
-    "hit_and_run": { "name": "Hit and Run", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "refundIfUnused": true, "description": "The next time you use up your last AP this turn (a turn-ending attack included), you get a free movement action: walk, or use a Movement, Leap or Teleport skill. Engagement still holds you in place. If the turn ends without it (Wait, Overwatch or End Turn), its mana and cooldown are refunded." },
+    "hit_and_run": { "name": "Hit and Run", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "refundIfUnused": true, "description": "The next time you use up your last AP this turn (a turn-ending attack included), you get a free movement action: walk, or use a Movement, Leap or Teleport skill. While engaged, walking only circles your opponent. If the turn ends without it (Wait, Overwatch or End Turn), its mana and cooldown are refunded." },
     "in_the_zone": { "name": "In the Zone", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "description": "Your basic attacks cost no AP and ignore their cooldown, one stack per attack." },
     "serial": { "name": "Serial", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "freeAttackFalloff": 0.2, "keepsTurn": true, "description": "An extra basic attack this turn (one per stack): it costs no AP, ignores its cooldown and can be used even after a turn-ending skill. Each extra attack deals 20% less than the one before it this turn (80%, 60%, 40%, 20%), and no more are gained once one would deal nothing. Unused stacks are lost at the end of the turn." },
     "soul_harvest": { "name": "Soul Harvest", "debuff": false, "stacking": true, "maxStacks": 5, "tick": "end", "statPct": { "pAtk": 0.1, "mAtk": 0.1 }, "description": "+10% P.Atk and M.Atk per stack (one per kill, up to 5) for the rest of the battle." },
@@ -139,7 +141,7 @@
     "petrified": {"name": "Petrified", "debuff": true, "stacking": false, "frozen": true, "tick": "end", "description": "Stone's 3rd stack: turned to stone, it can't move for one turn. It loses its movement AP, and Petrified wears off at the end of that turn."},
     "taunted": {"name": "Taunted", "debuff": true, "stacking": false, "tick": "end", "taunt": true, "description": "Must aim its attacks at whoever challenged it, while it can reach them."},
     "dormant": {"name": "Dormant", "debuff": false, "stacking": false, "tick": "start", "dormant": true, "description": "Holds still as a statue until an enemy comes within 3 tiles or it's hurt."},
-    "nimble": {"name": "Nimble", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "description": "The next time it uses up its last AP this turn, it gets a free move."},
+    "nimble": {"name": "Nimble", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "bonusMoveShare": 0.5, "description": "The next time it uses up its last AP this turn, it gets a free move with half its Movement. While engaged, it can only walk around its opponent."},
     "rush": {"name": "Rush", "debuff": false, "stacking": false, "tick": "end", "statMods": {"movement": 12}, "description": "+3 tiles of Movement this turn."},
     "surge": { "name": "Surge", "debuff": false, "stacking": false, "tick": "end", "statMods": { "movement": 4 }, "description": "+4 Movement (one tile of grass) this turn." },
     "mist": {"name": "Mist", "debuff": false, "stacking": false, "tick": "end", "statMods": {"movement": 8}, "description": "+2 tiles of Movement this turn."}
@@ -203,10 +205,10 @@
       "switchMode": true
     },
     "overwatch": {
-      "name": "Overwatch", "description": "Basic ability. Watch an arc in any direction. The first enemy to move into it takes your basic attack but keeps moving.",
+      "name": "Overwatch", "description": "Basic ability. Watch the tiles around you, and as far as your weapon reaches in one direction. The first enemy to move onto one takes your basic attack but keeps moving.",
       "tags": ["reaction", "weapon"],
       "target": "cone", "affects": "enemy", "range": 1, "minRange": 1, "cooldown": 1, "ap": "end",
-      "cone": { "angle": 60, "interrupt": false }
+      "cone": { "angle": 60, "interrupt": false, "around": true }
     },
     "dash": {
       "name": "Dash", "description": "Basic ability. After your regular move, spend your other AP to move again.",
@@ -723,11 +725,11 @@
       "hits": [{ "pAtk": 1 }]
     },
     "sticky_spit": {
-      "name": "Sticky Spit", "description": "Spit goo that slows an enemy and eats away its armor.",
+      "name": "Sticky Spit", "description": "Spit goo that sticks an enemy's feet to the ground.",
       "tags": ["monster", "projectile", "debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "los": "sight", "cooldown": 3,
       "hits": [{ "mAtk": 0.6 }],
-      "applyStatus": [{ "status": "slow", "turns": 1 }, { "status": "corrode", "turns": 2 }]
+      "applyStatus": [{ "status": "slow", "turns": 1 }]
     },
     "bite": {
       "name": "Bite", "description": "Bite an enemy and latch on.",
@@ -748,10 +750,10 @@
       "applyStatus": [{ "status": "frenzy", "turns": 2 }]
     },
     "war_cry": {
-      "name": "War Cry", "description": "A battle cry that drives nearby allies into a frenzy.",
+      "name": "War Cry", "description": "A battle cry that spurs on nearby allies.",
       "tags": ["monster", "area", "support"],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "aoeRadius": 3, "cooldown": 4,
-      "applyStatus": [{ "status": "frenzy", "turns": 2 }]
+      "applyStatus": [{ "status": "rallied", "turns": 2 }]
     },
     "cleave": {
       "name": "Cleave", "description": "A wide swing that hits every enemy next to you.",
@@ -762,7 +764,7 @@
     "poison_bite": {
       "name": "Poison Bite", "description": "Sink venomous fangs into an adjacent enemy.",
       "tags": ["monster", "melee", "engage", "physical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3,
       "hits": [{ "pAtk": 1 }], "applyStatus": [{ "status": "poison", "stacks": 1, "turns": 3 }]
     },
     "web": {
@@ -818,6 +820,12 @@
       "tags": ["monster", "leap", "melee", "engage", "physical"],
       "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3,
       "hits": [{ "pAtk": 1.1 }], "charge": true
+    },
+    "swoop": {
+      "name": "Swoop", "description": "Swoop down next to an enemy and claw it in passing.",
+      "tags": ["monster", "leap", "melee", "engage", "physical"],
+      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 0.7, "minRange": 1, "cooldown": 3,
+      "hits": [{ "pAtk": 0.8 }], "charge": true
     },
     "tail_sting": {
       "name": "Tail Sting", "description": "Lash an adjacent enemy with a venomous tail.",
@@ -917,19 +925,14 @@
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "hits": [{"pAtk": 1.0}]
     },
     "crushing_grip": {
-      "name": "Crushing Grip", "description": "Crush an enemy in a claw so it staggers.",
+      "name": "Crushing Grip", "description": "Close a claw on an enemy's leg.",
       "tags": ["monster", "melee", "engage", "physical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.8}], "applyStatus": [{"status": "staggered", "turns": 1}]
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.8}], "applyStatus": [{"status": "slow", "turns": 2}]
     },
     "shell_up": {
       "name": "Shell Up", "description": "Pull in behind its shell and brace for blows.",
       "tags": ["monster", "support"],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 3, "applyStatus": [{"status": "braced", "turns": 1}]
-    },
-    "lurk": {
-      "name": "Lurk", "description": "Starts every battle Stealthed, until it first attacks.",
-      "tags": ["passive"],
-      "target": "passive", "affects": "ally", "range": 0, "startStealth": true
     },
     "venom_bite": {
       "name": "Venom Bite", "description": "A bite that pumps deep venom into an adjacent enemy.",
@@ -957,9 +960,9 @@
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "hits": [{"pAtk": 1.0}]
     },
     "luring_song": {
-      "name": "Luring Song", "description": "A song that draws an enemy in, dazed.",
-      "tags": ["monster", "debuff", "magical"],
-      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 3, "hits": [{"mAtk": 0.3}], "pull": 2, "applyStatus": [{"status": "shocked", "stacks": 1}]
+      "name": "Luring Song", "description": "A song that draws an enemy in.",
+      "tags": ["monster", "magical"],
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 3, "hits": [{"mAtk": 0.3}], "pull": 2
     },
     "crushing_hug": {
       "name": "Crushing Hug", "description": "Grab an adjacent enemy and squeeze.",
@@ -1087,7 +1090,7 @@
       "target": "ground", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "zone": {"radius": 0, "turns": 6, "applyStatus": [{"status": "slow", "turns": 2}], "endTurnHits": 0, "affects": "enemy", "hidden": true, "once": true, "hit": {"pAtk": 0.6}}
     },
     "nimble_escape": {
-      "name": "Nimble Escape", "description": "Each turn, once it uses up its last AP, it gets a free move.",
+      "name": "Nimble Escape", "description": "Each turn, once it uses up its last AP, it gets a free move with half its Movement.",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "turnStatus": {"status": "nimble", "turns": 1}
     },
@@ -1103,8 +1106,8 @@
     },
     "gnoll_bite": {
       "name": "Bite", "description": "Snap at an adjacent enemy.",
-      "tags": ["monster", "melee", "physical", "free"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "ap": 0, "cooldown": 2, "hits": [{"pAtk": 0.8}]
+      "tags": ["monster", "melee", "physical"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "ap": 1, "cooldown": 2, "hits": [{"pAtk": 0.5}]
     },
     "aggressive": {
       "name": "Aggressive", "description": "Every third turn it rushes in: +3 tiles of Movement for the turn.",
@@ -1144,7 +1147,7 @@
     "grab": {
       "name": "Grab", "description": "Grab an adjacent enemy and hold on.",
       "tags": ["monster", "melee", "engage", "physical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.5}], "applyStatus": [{"status": "slow", "turns": 1}, {"status": "staggered", "turns": 1}]
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.5}], "applyStatus": [{"status": "slow", "turns": 1}]
     },
     "undead_fortitude": {
       "name": "Undead Fortitude", "description": "Once a battle, a blow that would drop it leaves it at 1 Health instead (not Holy damage).",
@@ -1152,14 +1155,14 @@
       "target": "passive", "affects": "ally", "range": 0, "surviveLethal": true
     },
     "bone_pile": {
-      "name": "Bone Pile", "description": "Takes 30% less damage from projectiles.",
+      "name": "Bone Pile", "description": "Takes 15% less damage from projectiles.",
       "tags": ["passive"],
-      "target": "passive", "affects": "ally", "range": 0, "projectileResist": 0.3
+      "target": "passive", "affects": "ally", "range": 0, "projectileResist": 0.15
     },
-    "paralysing_touch": {
-      "name": "Paralysing Touch", "description": "A clawed touch that leaves an enemy stiff and slow.",
+    "numbing_touch": {
+      "name": "Numbing Touch", "description": "A clawed touch that leaves an enemy stiff and slow.",
       "tags": ["monster", "melee", "engage", "physical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.7}], "applyStatus": [{"status": "staggered", "turns": 1}, {"status": "slow", "turns": 1}]
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.7}], "applyStatus": [{"status": "slow", "turns": 2}]
     },
     "life_drain": {
       "name": "Life Drain", "description": "Drain the life from an enemy to heal yourself.",
@@ -1217,14 +1220,14 @@
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 4, "summon": {"type": "skeleton", "count": 3, "from": "corpses", "radius": 6, "label": "Skeletons"}
     },
     "firebolt": {
-      "name": "Firebolt", "description": "Spit a bolt of fire that sets an enemy alight.",
-      "tags": ["monster", "projectile", "magical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 0.8}], "applyStatus": [{"status": "burn", "stacks": 1}]
+      "name": "Firebolt", "description": "Spit a bolt of fire.",
+      "tags": ["monster", "projectile", "magical"],
+      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 0.8}]
     },
     "vanish": {
       "name": "Vanish", "description": "Wink out of sight.",
-      "tags": ["monster", "free", "stealth"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 4, "selfStatus": [{"status": "stealth", "turns": 1}]
+      "tags": ["monster", "stealth"],
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 4, "selfStatus": [{"status": "stealth", "turns": 1}]
     },
     "burning_bite": {
       "name": "Burning Bite", "description": "A bite with burning fangs.",
@@ -1260,11 +1263,6 @@
       "name": "Feast", "description": "After a kill, it feeds and heals 10% of its max Health.",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "onKillHealPct": 0.1
-    },
-    "rampage": {
-      "name": "Rampage", "description": "After a kill on its turn, it gets a free basic attack, each one dealing 20% less than the last.",
-      "tags": ["passive"],
-      "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "serial", "turns": 1 }]
     },
     "mana_core": {
       "name": "Mana Core", "description": "At the start of each of your turns, regenerate 10% of your missing mana.",

@@ -63,6 +63,8 @@ STAT_CONFIG.base.defense = 0;
 STAT_CONFIG.base.resist = 0;
 STAT_CONFIG.growthPerLevel.defense = 10;
 STAT_CONFIG.growthPerLevel.resist = 10;
+// Spacing is off here (neighbours would lower every number below); tactics.test.ts covers it.
+STAT_CONFIG.spacing.attackPenalty = 0;
 
 // Gear is pinned the same way: no base stats and no No Armor penalty, and the weapons these tests use keep the
 // multipliers they were written with (Sword and Shield x1.25 Def, Staff x0.6 P.Atk / x1.2 M.Atk / x0.8 Def, Longbow
@@ -548,7 +550,7 @@ describe('skills', () => {
     expect(far.hp).toBe(500); // 3 tiles away: Circle Swing reaches 1.5, whatever the weapon
   });
 
-  it('Overwatch (basic ability): 60° arc to weapon range, fires the basic attack without stopping; ends the turn', () => {
+  it('Overwatch (basic ability): 60° arc to weapon range (and all around: tactics.test.ts), fires the basic attack without stopping; ends the turn', () => {
     const { battle: b2, units: [archer, runner] } = setup(openMap(), [
       { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('sword_shield'), team: 'enemy', at: { x: 8, y: 3 } },
@@ -571,7 +573,7 @@ describe('skills', () => {
       { c: hero('sword_shield'), team: 'enemy', at: { x: 9, y: 3 } },
     ]);
     battle.perform(spear, 'overwatch', { x: 7, y: 3 });
-    expect([...spear.overwatch!.tiles].sort()).toEqual(['6,3', '7,2', '7,3', '7,4']); // range 2 rounds: 2-over-1-up is inside the arc
+    expect([...spear.overwatch!.tiles].filter((k) => k.startsWith('7')).sort()).toEqual(['7,2', '7,3', '7,4']); // range 2 rounds: 2-over-1-up is inside the arc
   });
 
   it('a turn-ending skill ends the turn: no free actions afterwards', () => {
@@ -873,12 +875,12 @@ describe('engagement', () => {
     expect(before - a.hp).toBe(61); // 100 x 100/163, same as unengaged
   });
 
-  it("engaged units can't move or attack anyone else; others can't steal the engagement", () => {
+  it("engaged units can only circle, and can't attack anyone else; others can't steal the engagement", () => {
     const { battle, units: [a, e, archer, b] } = duel();
     battle.perform(a, 'basic_attack', { x: 4, y: 3 });
     battle.endPhase();
     battle.endPhase();
-    expect(battle.canMove(a)).toBe(false);
+    expect([...battle.reachable(a).keys()].every((k) => k === '3,3' || dist(e, { x: Number(k.split(',')[0]), y: Number(k.split(',')[1]) }) < 1.5)).toBe(true); // see tactics.test.ts
     expect(battle.canTarget(a, SKILLS.basic_attack, { x: 4, y: 3 })).toBe(true);
     expect(battle.engagementBlock(a, SKILLS.basic_attack, { x: 3, y: 5 })).toMatch(/can't target anyone else/);
     // b attacks the already-engaged enemy: no new engagement.
@@ -1122,7 +1124,7 @@ describe('enemies', () => {
     expect(() => parseEnemies(bad)).toThrow(/enemies\.bandit\.art\.models\[0\]/);
   });
 
-  it('Slime: Slam engages; Sticky Spit slows and cuts Defense by 25%', () => {
+  it('Slime: Slam engages; Sticky Spit slows', () => {
     const slime = makeUnit(makeEnemy('green_slime', 1, makeRng(1)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero('spear'), 'player', { x: 3, y: 3 });
     const b = makeUnit(hero('spear'), 'player', { x: 4, y: 4 });
@@ -1130,19 +1132,50 @@ describe('enemies', () => {
     const battle = new Battle(openMap(), [a, b, slime], makeRng(1));
     battle.endPhase();
     a.stats.resist = 0; // no chance to shrug it off
-    const def = battle.stat(a, 'defense');
     battle.perform(slime, 'sticky_spit', { x: 3, y: 3 });
-    expect(battle.stat(a, 'defense')).toBe(Math.round(def * 0.75));
-    expect(a.statuses.map((s) => s.id).sort()).toEqual(['corrode', 'slow']);
-    // Separate debuffs: Slow (-25% Movement) for 1 turn, Corrode for 2.
-    expect(a.statuses.find((s) => s.id === 'slow')).toMatchObject({ stacks: 1, turns: 1 });
-    expect(a.statuses.find((s) => s.id === 'corrode')?.turns).toBe(2);
+    expect(a.statuses.map((s) => ({ id: s.id, stacks: s.stacks, turns: s.turns }))).toEqual([{ id: 'slow', stacks: 1, turns: 1 }]); // -25% Movement for a turn
     expect(SKILLS.sticky_spit.cooldown).toBe(3);
     battle.endPhase();
     battle.endPhase();
     battle.perform(slime, 'slam', { x: 4, y: 4 });
     expect(slime.engagedWith).toBe(b.uid);
-    expect(allSkills(makeEnemy('grey_wolf', 2, makeRng(1)))).toEqual(['bite', 'hamstring_bite', 'pounce', 'howl']);
+    expect(allSkills(makeEnemy('grey_wolf', 2, makeRng(1)))).toEqual(['bite', 'hamstring_bite', 'pounce']);
+  });
+
+  it("Howl and War Cry go by each ally's own P.Atk, so they grow with the band; together they add up", () => {
+    const band = setup(openMap(), [
+      { c: makeEnemy('orc_warchief', 15, makeRng(1)), team: 'enemy', at: { x: 5, y: 3 } }, { c: makeEnemy('worg', 7, makeRng(1)), team: 'enemy', at: { x: 7, y: 3 } },
+      { c: makeEnemy('goblin', 1, makeRng(1)), team: 'enemy', at: { x: 5, y: 5 } }, { c: hero(), team: 'player', at: { x: 0, y: 0 } },
+    ]);
+    const [chief, worg, goblin] = band.units;
+    const atk = [chief, worg, goblin].map((u) => u.stats.pAtk);
+    const now = () => [chief, worg, goblin].map((u) => band.battle.stat(u, 'pAtk'));
+    band.battle.endPhase();
+    band.battle.perform(worg, 'howl', worg);
+    expect(now()).toEqual(atk.map((a) => Math.round(a * 1.1)));
+    band.battle.perform(chief, 'war_cry', chief);
+    expect(now()).toEqual(atk.map((a) => Math.round(a * 1.3)));
+  });
+
+  it('enemies of the first three levels keep to weak skills: nothing a party that young has no answer to', () => {
+    for (const e of Object.values(ENEMIES)) {
+      if (e.level > 3) continue;
+      for (const id of new Set([...e.skills, ...e.loadouts.flatMap((l) => l.skills)])) {
+        const s = SKILLS[id];
+        const why = `${e.id}: ${id}`;
+        const puts = (s.applyStatus ?? []).map((a) => a.status);
+        // No lost turns, failing actions or weaker blows; damage over time only every third turn.
+        for (const st of ['staggered', 'shocked', 'blind', 'exposed', 'stone', 'taunted']) expect(puts, why).not.toContain(st);
+        if (puts.includes('poison') || puts.includes('burn')) expect(s.cooldown, why).toBeGreaterThanOrEqual(3);
+        // Nothing that rouses or shields the whole group, no free attacks, and no hiding or slipping away for nothing.
+        expect(s.affects === 'ally' && !!s.aoeRadius, why).toBe(false);
+        expect(!!s.hits?.length && s.ap === 0, why).toBe(false);
+        expect(!!s.startStealth || !!s.onKillStatus, why).toBe(false);
+        if (s.selfStatus?.some((a) => STATUSES[a.status].stealth)) expect(s.ap, why).toBe('end');
+        // A free move every turn is a short one.
+        if (s.turnStatus) expect((s.turnStatus.every ?? 1) >= 3 || (STATUSES[s.turnStatus.status].bonusMoveShare ?? 1) <= 0.5, why).toBe(true);
+      }
+    }
   });
 
   it("human foes fight with their own skills: their weapon's basic attack, then skills no adventurer has", () => {
@@ -1989,13 +2022,14 @@ describe('enemy threat (click an enemy in battle)', () => {
     expect(battle.threat(wolf).skill?.id).toBe('pounce');
   });
 
-  it("an engaged enemy can't move: only its own tile", () => {
+  it('an engaged enemy only circles its opponent', () => {
     const rat = makeUnit(makeEnemy('giant_rat', 1, makeRng(1)), 'enemy', { x: 5, y: 3 });
     const h = makeUnit(hero(), 'player', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [h, rat], makeRng(1));
     rat.engagedWith = h.uid;
     h.engagedWith = rat.uid;
-    expect(battle.threat(rat).move).toEqual([{ x: 5, y: 3 }]);
+    expect(battle.threat(rat).move.every((p) => dist(p, h) < 1.5 && dist(p, h) > 0)).toBe(true);
+    expect(battle.threat(rat).move.length).toBeGreaterThan(1);
   });
 });
 
@@ -3148,15 +3182,16 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     const events = battle.perform(u, 'basic_attack', { x: 2, y: 3 }); // turn-ending basic attack
     expect(events).toContainEqual({ type: 'bonusMove', target: u.uid });
     expect(u).toMatchObject({ acted: false, ap: 1, bonusMove: true });
-    // Engaged by the basic attack: no walking off, but a disengage teleport works; attacks don't.
-    expect(battle.canMove(u)).toBe(false);
+    // Engaged by the basic attack: it can walk around the opponent, not off; a disengage teleport works; attacks don't.
+    expect(battle.canMove(u)).toBe(true);
+    expect([...battle.reachable(u).keys()].every((k) => dist({ x: Number(k.split(',')[0]), y: Number(k.split(',')[1]) }, e) <= 1.5)).toBe(true);
+    expect(() => battle.move(u, { x: 0, y: 3 })).toThrow(/not reachable/);
     expect(battle.canUseSkill(u, 'kick')).toBe(false);
     expect(() => battle.perform(u, 'kick', { x: 2, y: 3 })).toThrow(/moving only/);
     expect(battle.canUseSkill(u, 'shadow_step')).toBe(true);
     battle.perform(u, 'shadow_step', { x: 1, y: 2 });
     expect(u).toMatchObject({ x: 1, y: 2, ap: 0 });
     expect(u.statuses.some((s) => s.id === 'hit_and_run')).toBe(false);
-    void e;
     // Walking: move, then the action AP on a 1-AP skill hits 0 AP and the free move lets it walk again.
     const b2 = setup(openMap(), [
       { c: hero('sword_shield', ['hit_and_run', 'ignite']), team: 'player', at: { x: 1, y: 3 } },

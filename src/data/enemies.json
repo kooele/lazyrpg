@@ -44,13 +44,12 @@
       "art": {"kind": "dog", "color": "#8a6a4a"},
       "shape": {"health": 195, "pAtk": 80, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
       "stats": {"health": 580, "pAtk": 160, "defense": 15, "resist": 10, "movement": 24, "vision": 7},
-      "skills": ["bite", "drag_down", "pack_tactics"],
+      "skills": ["bite", "pack_tactics"],
       "drops": [
         {"name": "Dog Hide", "kind": "material", "kg": 1.5, "value": 10}
       ],
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "bite"},
-        {"name": "Drag Down", "does": "a bite that Staggers (loses 1 AP next turn)", "skill": "drag_down"},
         {"name": "Pack Tactics", "does": "+20% damage against a target another of its pack stands next to", "skill": "pack_tactics"}
       ]
     },
@@ -59,7 +58,7 @@
       "art": {"kind": "wolf", "color": "#7f8ea3"},
       "shape": {"health": 255, "pAtk": 100, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
       "stats": {"health": 940, "pAtk": 170, "defense": 20, "resist": 15, "movement": 24, "vision": 7},
-      "skills": ["bite", "hamstring_bite", "pounce", "howl"],
+      "skills": ["bite", "hamstring_bite", "pounce"],
       "drops": [
         {"name": "Wolf Pelt", "kind": "material", "kg": 2, "value": 21},
         {"name": "Wolf Fangs", "kind": "material", "kg": 0.1, "value": 4}
@@ -67,8 +66,7 @@
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "bite"},
         {"name": "Hamstring", "does": "a bite at the legs that Slows (2 turns)", "skill": "hamstring_bite"},
-        {"name": "Pounce", "does": "leap up to 3 tiles and bite", "skill": "pounce"},
-        {"name": "Howl", "does": "the pack nearby gets Frenzy (+20 P.Atk, 2 turns)", "skill": "howl"}
+        {"name": "Pounce", "does": "leap up to 3 tiles and bite", "skill": "pounce"}
       ]
     },
     "dire_wolf": {
@@ -85,7 +83,7 @@
         {"name": "Bite", "does": "basic bite", "skill": "bite"},
         {"name": "Drag Down", "does": "a bite that Staggers", "skill": "drag_down"},
         {"name": "Pounce", "does": "leap up to 3 tiles and bite", "skill": "pounce"},
-        {"name": "Howl", "does": "the pack nearby gets Frenzy", "skill": "howl"}
+        {"name": "Howl", "does": "the pack nearby gets +10% P.Atk (Frenzy, 2 turns)", "skill": "howl"}
       ]
     },
     "wild_boar": {
@@ -168,24 +166,24 @@
       ],
       "abilities": [
         {"name": "Pincer", "does": "basic claw", "skill": "pincer"},
-        {"name": "Crushing Grip", "does": "a claw that Staggers", "skill": "crushing_grip"},
+        {"name": "Crushing Grip", "does": "a claw that Slows (2 turns)", "skill": "crushing_grip"},
         {"name": "Shell Up", "does": "Braced (+30% Defense) until its next turn", "skill": "shell_up"}
       ]
     },
     "giant_spider": {
-      "name": "Giant Spider", "category": "wildlife", "ai": "beast", "level": 1, "size": "dog-sized, 30 kg", "power": 1.35, "worth": 0.35,
+      "name": "Giant Spider", "category": "wildlife", "ai": "beast", "level": 1, "size": "dog-sized, 30 kg", "power": 1.13, "worth": 0.35,
       "art": {"kind": "spider", "color": "#5a4a6a"},
       "shape": {"health": 285, "pAtk": 110, "defense": 30, "resist": 20, "movement": 20, "vision": 6},
-      "stats": {"health": 770, "pAtk": 100, "defense": 30, "resist": 20, "movement": 20, "vision": 6},
-      "skills": ["poison_bite", "web", "lurk"],
+      "stats": {"health": 920, "pAtk": 120, "defense": 30, "resist": 20, "movement": 20, "vision": 6},
+      "skills": ["bite", "poison_bite", "web"],
       "drops": [
         {"name": "Spider Silk", "kind": "material", "kg": 0.3, "value": 16},
         {"name": "Spider Venom", "kind": "material", "kg": 0.1, "value": 8}
       ],
       "abilities": [
-        {"name": "Poison Bite", "does": "a bite that Poisons (1 stack, 3 turns)", "skill": "poison_bite"},
-        {"name": "Web", "does": "spits a web 3 tiles that Slows", "skill": "web"},
-        {"name": "Lurk", "does": "starts the battle Stealthed", "skill": "lurk"}
+        {"name": "Bite", "does": "basic bite", "skill": "bite"},
+        {"name": "Poison Bite", "does": "a bite that Poisons (1 stack, 3 turns); 3-turn cooldown", "skill": "poison_bite"},
+        {"name": "Web", "does": "spits a web 3 tiles that Slows", "skill": "web"}
       ]
     },
     "spider_broodmother": {
@@ -217,7 +215,7 @@
       ],
       "abilities": [
         {"name": "Slam", "does": "basic engulfing slam", "skill": "slam"},
-        {"name": "Acid Spit", "does": "spit 3 tiles: Slow and Corrode (-25% Defense)", "skill": "sticky_spit"},
+        {"name": "Sticky Spit", "does": "spit 3 tiles that Slows", "skill": "sticky_spit"},
         {"name": "Split", "does": "on death, splits into two small slimes with a quarter of its Health", "skill": "split"}
       ]
     },
@@ -226,15 +224,15 @@
       "art": {"kind": "harpy", "color": "#8a6a52"},
       "shape": {"health": 380, "pAtk": 110, "mAtk": 110, "defense": 20, "resist": 30, "movement": 24, "vision": 7},
       "stats": {"health": 820, "pAtk": 130, "mAtk": 130, "defense": 20, "resist": 30, "movement": 24, "vision": 7},
-      "skills": ["talons", "dive", "luring_song"],
+      "skills": ["talons", "swoop", "luring_song"],
       "drops": [
         {"name": "Harpy Feathers", "kind": "material", "kg": 0.2, "value": 15},
         {"name": "Harpy Talons", "kind": "material", "kg": 0.1, "value": 8}
       ],
       "abilities": [
         {"name": "Talons", "does": "basic claw", "skill": "talons"},
-        {"name": "Swoop", "does": "dive up to 4 tiles onto an enemy and strike", "skill": "dive"},
-        {"name": "Luring Song", "does": "an enemy within 5 tiles is pulled 2 tiles toward the harpy and Shocked", "skill": "luring_song"}
+        {"name": "Swoop", "does": "swoop up to 4 tiles onto an enemy for 80% P.Atk", "skill": "swoop"},
+        {"name": "Luring Song", "does": "an enemy within 5 tiles is pulled 2 tiles toward the harpy", "skill": "luring_song"}
       ]
     },
     "owlbear": {
@@ -442,7 +440,7 @@
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
         {"name": "Savage Bite", "does": "130% P.Atk and Poisons (the curse, 1 stack)", "skill": "savage_bite"},
         {"name": "Unnatural Vigour", "does": "passive: heals 5% of its Health each turn unless Holy damage hit it since its last turn", "skill": "unnatural_vigour"},
-        {"name": "Howl", "does": "wolves nearby get Frenzy", "skill": "howl"}
+        {"name": "Howl", "does": "wolves nearby get +10% P.Atk (Frenzy, 2 turns)", "skill": "howl"}
       ],
       "tags": ["evil"]
     },
@@ -459,7 +457,7 @@
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "bite"},
         {"name": "Drag Down", "does": "a bite that Staggers", "skill": "drag_down"},
-        {"name": "Howl", "does": "allies nearby get Frenzy", "skill": "howl"}
+        {"name": "Howl", "does": "allies nearby get +10% P.Atk (Frenzy, 2 turns)", "skill": "howl"}
       ]
     },
     "kobold": {
@@ -492,7 +490,7 @@
       "loadouts": [
         {"name": "Goblin Spearman", "weapon": "spear", "weight": 5, "skills": []},
         {"name": "Goblin Archer", "weapon": "shortbow", "skills": []},
-        {"name": "Goblin Shaman", "weapon": "staff", "skills": ["jinx"]}
+        {"name": "Goblin Shaman", "weapon": "staff", "skills": ["hex"]}
       ],
       "gearQuality": "goblin",
       "weaponSkillUse": "basic",
@@ -502,8 +500,8 @@
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "spear, shortbow or staff", "skill": "basic_attack"},
-        {"name": "Nimble Escape", "does": "once it has used up its AP, a free move (Hit and Run)", "skill": "nimble_escape"},
-        {"name": "Jinx", "does": "shaman only: magic at 5 tiles that Shocks", "skill": "jinx"}
+        {"name": "Nimble Escape", "does": "each turn, once it has used up its AP, a free move with half its Movement", "skill": "nimble_escape"},
+        {"name": "Hex", "does": "shaman only: magic at 5 tiles that Corrodes (-25% Defense)", "skill": "hex"}
       ]
     },
     "hobgoblin": {
@@ -547,7 +545,7 @@
         {"name": "Weapon Attack", "does": "sword and shield", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "allies around it are Braced", "skill": "shield_wall"},
         {"name": "Sunder", "does": "a blow that Corrodes armor", "skill": "sunder"},
-        {"name": "Battle Orders", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry"}
+        {"name": "Battle Orders", "does": "allies within 3 tiles get +20% P.Atk (Rallied, 2 turns)", "skill": "war_cry"}
       ]
     },
     "bugbear": {
@@ -571,7 +569,7 @@
       "art": {"kind": "human", "models": ["n1"]},
       "shape": {"health": 700, "pAtk": 170, "defense": 45, "resist": 25, "movement": 20, "vision": 7},
       "stats": {"health": 1320, "pAtk": 140, "defense": 45, "resist": 25, "movement": 20, "vision": 7},
-      "skills": ["gnoll_bite", "rampage"],
+      "skills": ["gnoll_bite"],
       "loadouts": [
         {"name": "Gnoll Flailer", "weapon": "mace_shield", "weight": 3, "skills": []},
         {"name": "Gnoll Archer", "weapon": "longbow", "skills": []}
@@ -584,8 +582,7 @@
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "flail or bow", "skill": "basic_attack"},
-        {"name": "Bite", "does": "a free snapping bite at an adjacent enemy, 80% P.Atk", "skill": "gnoll_bite"},
-        {"name": "Rampage", "does": "passive: after a kill, a free basic attack", "skill": "rampage"}
+        {"name": "Bite", "does": "a quick bite at an adjacent enemy (1 AP), 50% P.Atk", "skill": "gnoll_bite"}
       ]
     },
     "orc": {
@@ -630,7 +627,7 @@
       "abilities": [
         {"name": "Greataxe", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Cleave", "does": "hits every adjacent enemy", "skill": "cleave"},
-        {"name": "War Cry", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry"},
+        {"name": "War Cry", "does": "allies within 3 tiles get +20% P.Atk (Rallied, 2 turns)", "skill": "war_cry"},
         {"name": "Bloodlust", "does": "passive: after a kill, heals 10% of its Health", "skill": "warchief_bloodlust"}
       ]
     },
@@ -725,17 +722,17 @@
       ]
     },
     "zombie": {
-      "name": "Zombie", "category": "undead", "ai": "evil", "level": 1, "size": "a risen corpse", "power": 0.89, "threat": {"assault": 0.69}, "worth": 0.25,
+      "name": "Zombie", "category": "undead", "ai": "evil", "level": 1, "size": "a risen corpse", "power": 0.94, "threat": {"assault": 0.69}, "worth": 0.25,
       "art": {"kind": "human", "models": ["z1"]},
       "shape": {"health": 650, "pAtk": 110, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
-      "stats": {"health": 740, "pAtk": 130, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
+      "stats": {"health": 700, "pAtk": 125, "defense": 10, "resist": 100, "movement": 12, "vision": 5},
       "skills": ["slam", "grab", "undead_fortitude"],
       "drops": [
         {"name": "Zombie Hand", "kind": "trophy", "kg": 0.4, "value": 13}
       ],
       "abilities": [
         {"name": "Slam", "does": "basic blow", "skill": "slam"},
-        {"name": "Grab", "does": "grabs an adjacent enemy: Slow and Staggered", "skill": "grab"},
+        {"name": "Grab", "does": "grabs an adjacent enemy, which Slows it", "skill": "grab"},
         {"name": "Undead Fortitude", "does": "passive: the first blow that would drop it leaves it at 1 Health (not Holy damage)", "skill": "undead_fortitude"}
       ],
       "tags": ["evil"]
@@ -745,7 +742,7 @@
       "art": {"kind": "human", "models": ["s1", "s2"]},
       "shape": {"health": 380, "pAtk": 140, "defense": 60, "resist": 100, "movement": 16, "vision": 6},
       "stats": {"health": 410, "pAtk": 175, "defense": 60, "resist": 100, "movement": 16, "vision": 6},
-      "skills": ["shield_wall", "bone_pile"],
+      "skills": ["bone_pile"],
       "loadouts": [
         {"name": "Skeleton Warrior", "weapon": "sword_shield", "weight": 3, "skills": []},
         {"name": "Skeleton Spearman", "weapon": "spear", "weight": 2, "skills": []},
@@ -758,8 +755,7 @@
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "sword, spear or bow", "skill": "basic_attack"},
-        {"name": "Shield Wall", "does": "shield bearers: allies around it Braced", "skill": "shield_wall"},
-        {"name": "Bone Pile", "does": "passive: takes 30% less damage from projectiles", "skill": "bone_pile"}
+        {"name": "Bone Pile", "does": "passive: takes 15% less damage from projectiles", "skill": "bone_pile"}
       ],
       "tags": ["evil"]
     },
@@ -768,14 +764,14 @@
       "art": {"kind": "human", "models": ["h1"]},
       "shape": {"health": 600, "pAtk": 160, "defense": 30, "resist": 60, "movement": 20, "vision": 6},
       "stats": {"health": 770, "pAtk": 205, "defense": 30, "resist": 60, "movement": 20, "vision": 6},
-      "skills": ["claw", "paralysing_touch", "feast"],
+      "skills": ["claw", "numbing_touch", "feast"],
       "drops": [
         {"name": "Ghoul Claws", "kind": "material", "kg": 0.2, "value": 9},
         {"name": "Gnawed Ring", "kind": "junk", "kg": 0.1, "value": 6}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
-        {"name": "Paralysing Touch", "does": "a claw that Staggers and Slows", "skill": "paralysing_touch"},
+        {"name": "Numbing Touch", "does": "a claw that Slows (2 turns)", "skill": "numbing_touch"},
         {"name": "Feast", "does": "passive: after a kill, heals 10% of its Health", "skill": "feast"}
       ],
       "tags": ["evil"]
@@ -794,7 +790,7 @@
       "abilities": [
         {"name": "Grave Blade", "does": "harder the more the target has bled", "skill": "grim_harvest"},
         {"name": "Life Drain", "does": "magic at 4 tiles, 100% M.Atk, heals it for half the damage", "skill": "life_drain"},
-        {"name": "Command Dead", "does": "undead within 3 tiles get Frenzy", "skill": "war_cry"}
+        {"name": "Command Dead", "does": "undead within 3 tiles get +20% P.Atk (Rallied, 2 turns)", "skill": "war_cry"}
       ],
       "tags": ["evil"]
     },
@@ -928,9 +924,9 @@
         {"name": "Hellfire Ember", "kind": "crystal", "kg": 0.1, "value": 6}
       ],
       "abilities": [
-        {"name": "Firebolt", "does": "basic attack: magic at 4 tiles that Burns (1 stack)", "skill": "firebolt"},
-        {"name": "Sting", "does": "Poisons (1 stack)", "skill": "poison_bite"},
-        {"name": "Vanish", "does": "Stealthed for a turn", "skill": "vanish"}
+        {"name": "Firebolt", "does": "basic attack: magic at 4 tiles", "skill": "firebolt"},
+        {"name": "Sting", "does": "a sting that Poisons (1 stack); 3-turn cooldown", "skill": "poison_bite"},
+        {"name": "Vanish", "does": "spends its turn to become Stealthed until the next", "skill": "vanish"}
       ],
       "tags": ["evil"]
     },
@@ -947,7 +943,7 @@
       "abilities": [
         {"name": "Burning Bite", "does": "a bite that Burns (1 stack)", "skill": "burning_bite"},
         {"name": "Fire Breath", "does": "a 3-tile cone, 70% M.Atk and Burn", "skill": "hellfire_breath"},
-        {"name": "Howl", "does": "allies nearby get Frenzy", "skill": "howl"}
+        {"name": "Howl", "does": "allies nearby get +10% P.Atk (Frenzy, 2 turns)", "skill": "howl"}
       ],
       "tags": ["evil"]
     },
@@ -1027,14 +1023,13 @@
       "art": {"kind": "human", "models": ["b1", "b2", "b3", "b4"]},
       "adventurer": {"build": "warrior", "weapon": "dagger", "armor": null, "quality": "crude"},
       "stats": {"health": 670, "pAtk": 100, "mAtk": 70, "defense": 15, "resist": 25, "movement": 16, "vision": 6, "pPen": 5},
-      "skills": ["dirty_fighting", "throw_knife"],
+      "skills": ["throw_knife"],
       "loadouts": [
         {"name": "Thug", "weapon": "dagger", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
         {"name": "Knife", "does": "basic attack", "skill": "basic_attack"},
-        {"name": "Dirty Fighting", "does": "a low blow that Blinds", "skill": "dirty_fighting"},
         {"name": "Throw Knife", "does": "a knife at 4 tiles", "skill": "throw_knife"}
       ]
     },
@@ -1167,7 +1162,7 @@
       "abilities": [
         {"name": "Sword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Dirty Fighting", "does": "Blinds", "skill": "dirty_fighting"},
-        {"name": "Rally", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry"}
+        {"name": "Rally", "does": "allies within 3 tiles get +20% P.Atk (Rallied, 2 turns)", "skill": "war_cry"}
       ]
     },
     "mercenary_captain": {
@@ -1184,7 +1179,7 @@
         {"name": "Sword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "allies around it Braced", "skill": "shield_wall"},
         {"name": "Sunder", "does": "Corrodes", "skill": "sunder"},
-        {"name": "Rally", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry"}
+        {"name": "Rally", "does": "allies within 3 tiles get +20% P.Atk (Rallied, 2 turns)", "skill": "war_cry"}
       ]
     },
     "assassin": {
@@ -1257,7 +1252,7 @@
         {"name": "Greatsword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Reaping Arc", "does": "every adjacent enemy", "skill": "reaping_arc"},
         {"name": "Grim Harvest", "does": "harder the more the target has bled", "skill": "grim_harvest"},
-        {"name": "Rally", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry"}
+        {"name": "Rally", "does": "allies within 3 tiles get +20% P.Atk (Rallied, 2 turns)", "skill": "war_cry"}
       ]
     }
   },

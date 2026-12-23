@@ -267,6 +267,8 @@ export interface StatusDef {
   hpPctPerTurn?: number;
   /** The next time the unit spends its last AP this turn, it gets one free movement action (Hit and Run). */
   bonusMove?: boolean;
+  /** The share of its Movement that free move has (Nimble Escape: half). Missing = all of it. */
+  bonusMoveShare?: number;
   /** Runs out unused at the end of the turn: the skill that gave it refunds its mana and cooldown (Hit and Run). */
   refundIfUnused?: boolean;
   /** Weapon attacks (basic attacks, Overwatch, opportunity attacks, 'weapon' skills) add this hit to each target they hit. */
@@ -406,6 +408,8 @@ export interface ConeDef {
   los?: LosRule;
   /** An attack on everyone in the cone now (Fire Breath), instead of a watch (Overwatch). */
   attack?: boolean;
+  /** It also covers the 8 tiles around the user, whichever way it points (Overwatch). */
+  around?: boolean;
 }
 
 export interface SkillDef {

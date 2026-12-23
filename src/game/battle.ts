@@ -13,7 +13,7 @@ import { combinePenPct, gear, humanGearQuality, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
   DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, reachableTiles, tilesBetween, withinRange,
-  type BattleMap, type Point, type Side,
+  type BattleMap, type Point, type Side, type Terrain,
 } from './grid';
 
 export type Team = 'player' | 'enemy';
@@ -51,6 +51,8 @@ export interface Overwatch {
 
 /** Action points every unit gets each turn: one movement AP and one action AP. */
 export const AP_PER_TURN = 2;
+/** How far apart (tiles, diagonals included) two engaged units can be; any further and the engagement is over. */
+const ENGAGED_REACH = 1.5;
 
 /**
  * A party member who fell (see Battle.fall): out of the fight, lying where they fell. Bleeding out, they lose
@@ -129,6 +131,8 @@ export interface Unit {
   surrendered?: boolean;
   /** Hit and Run fired: the unit has one free movement action left this turn (walk, or a Movement, Leap or Teleport skill). */
   bonusMove?: boolean;
+  /** The share of its Movement that free move has (Nimble Escape: half). Missing = all of it. */
+  bonusMoveShare?: number;
   /** A party member who left the map by an exit (see Battle.exit): out of the fight, safe, and not fallen. */
   exited?: boolean;
   /** A party member who fell: bleeding out, stabilized or dead (`alive` is false for all three). */
@@ -203,14 +207,24 @@ export interface BattleOptions {
   friendly?: boolean;
 }
 
+/** A Dormant unit (a Gargoyle's Statue) wakes once an enemy comes this close (tiles). */
+export const DORMANT_WAKE = 3;
+
+/** An enemy that could hit someone on its next turn: the attack that would hurt most, and for how much. */
+export interface Danger {
+  foe: Unit;
+  skill: SkillDef;
+  damage: number;
+}
+
 /** Calm enemies (idle or wandering) haven't been alerted yet. */
 export const isCalm = (u: Pick<Unit, 'posture'>) => u.posture === 'idle' || u.posture === 'wander';
 
 /**
  * Why damage happened: a skill, a status tick (e.g. Burn), overwatch, an opportunity attack on disengage, a zone, or a
- * passive's free counter attack (Fighting Spirit, Tooth for Tooth).
+ * passive's free counter attack (Fighting Spirit, Tooth for Tooth), or being thrown into something (collision).
  */
-export type DamageCause = 'skill' | 'status' | 'overwatch' | 'opportunity' | 'zone' | 'counter';
+export type DamageCause = 'skill' | 'status' | 'overwatch' | 'opportunity' | 'zone' | 'counter' | 'collision';
 
 export type BattleEvent =
   /** The party found out about a unit's hidden trait: it just took effect (see game/traits.ts). */
@@ -503,7 +517,8 @@ export function statusStrength(s: { id: string; stacks: number }): number {
 const MAGE_SPELLS = new Set(SKILL_TREES.filter((t) => t.tab === 'mage').flatMap((t) => t.skills));
 
 /** Sign of each coordinate of b - a: the 8-way direction from a toward b. */
-const dirTo = (a: Point, b: Point): Point => ({ x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) });
+/** One step from `a` toward `b`, straight or diagonal. */
+export const dirTo = (a: Point, b: Point): Point => ({ x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) });
 
 /**
  * Battle rules with XCOM-style alternating turns: every player unit may move
@@ -846,6 +861,59 @@ export class Battle {
     return u.stats.health > 0 ? this.rules.injury.movementLoss * Math.min(1, Math.max(0, 1 - u.hp / u.stats.health)) ** this.rules.injury.exponent : 0;
   }
 
+  /** Units being worked out as if they stood somewhere else, by uid (see asIfAt). */
+  private readonly supposed = new Map<string, Point>();
+
+  /**
+   * Run `fn` as if `u` stood on `p`, for the stats that go by who stands next to whom (Spacing): what a planned move
+   * would change. Everything else (range, sight, who is in the way) still goes by where it really stands.
+   */
+  asIfAt<T>(u: Unit, p: Point, fn: () => T): T {
+    const before = this.supposed.get(u.uid);
+    this.supposed.set(u.uid, { x: p.x, y: p.y });
+    try {
+      return fn();
+    } finally {
+      if (before) this.supposed.set(u.uid, before);
+      else this.supposed.delete(u.uid);
+    }
+  }
+
+  /** Where the user of a skill aimed at `tile` stands as it lands: after a charge or leap, else where it uses it from. */
+  strikesFrom(u: Unit, skill: SkillDef, tile: Point, from: Point = u): Point {
+    if (skill.charge) return this.chargeDestination(u, tile, from, this.skillFor(u, skill)) ?? from;
+    return skill.target === 'emptyTile' && (skill.teleport || hasTag(skill, 'leap')) ? tile : from;
+  }
+
+  /** The crowd a skill's user stands in as the skill lands: it keeps it for the whole skill (see perform). */
+  private struckIn: { uid: string; pcts: number[] } | null = null;
+
+  /**
+   * Spacing: what each unit next to `u` takes off its P.Atk and M.Atk, friend or foe (diagonal ones less; see
+   * stats.json). A Stealthed foe doesn't count: the lower stat would give it away.
+   */
+  private crowdPcts(u: Unit): number[] {
+    const { attackPenalty, diagonal } = this.rules.spacing;
+    if (!attackPenalty) return [];
+    if (this.struckIn?.uid === u.uid) return this.struckIn.pcts;
+    const at = this.supposed.get(u.uid) ?? u;
+    const out: number[] = [];
+    for (const o of this.units) {
+      if (o === u || !o.alive || o.exited) continue;
+      const p = this.supposed.get(o.uid) ?? o;
+      const dx = Math.abs(p.x - at.x);
+      const dy = Math.abs(p.y - at.y);
+      if (dx > 1 || dy > 1 || (o.team !== u.team && this.isStealthed(o))) continue;
+      out.push(-attackPenalty * (dx && dy ? diagonal : 1));
+    }
+    return out;
+  }
+
+  /** The share of its P.Atk and M.Atk `u` loses to the units next to it (Spacing): 0.19 with two straight beside it. */
+  crowding(u: Unit): number {
+    return 1 - pctFactor(this.crowdPcts(u));
+  }
+
   /**
    * Current stat including status effects: flat bonuses first, then every percentage together (statuses, zones, passives,
    * traits): the bonuses add up, with the ones already in the unit's stats, then the penalties multiply (see pctFactor).
@@ -867,6 +935,8 @@ export class Battle {
       const pct = STATUSES[s.id]?.statPct?.[stat];
       if (pct) pcts.push(pct * statusStrength(s));
     }
+    // Spacing: every unit next to it takes some of its attack.
+    if (stat === 'pAtk' || stat === 'mAtk') pcts.push(...this.crowdPcts(u));
     // Injury: the more HP it's missing, the slower it gets (a penalty like any other: Slow and Chilled multiply with it).
     if (stat === 'movement') pcts.push(-this.injury(u));
     // Zones the unit stands in (Rain: -25% P.Atk and M.Atk for the caster's enemies).
@@ -1130,7 +1200,7 @@ export class Battle {
     const events: BattleEvent[] = [];
     for (const u of this.living()) {
       const o = this.opponentOf(u);
-      if (o && (!o.alive || dist(u, o) > 1.5 + EPS)) {
+      if (o && (!o.alive || dist(u, o) > ENGAGED_REACH + EPS)) {
         this.breakEngagement(u);
         events.push({ type: 'disengage', source: u.uid, target: o.uid, reason: 'separated' });
       }
@@ -1509,9 +1579,18 @@ export class Battle {
     return this.isBasic(u, this.def(u, skillId)) && !!this.statusWith(u, 'freeBasicAttacks');
   }
 
-  /** Regular move: needs the movement AP (and not engaged). */
+  /** Regular move: needs the movement AP. An engaged unit can only circle its opponent with it (see reachable). */
   canMove(u: Unit): boolean {
-    return this.canAct(u) && !u.moved && u.ap >= 1 && !u.engagedWith && !this.isFrozen(u);
+    return this.canAct(u) && !u.moved && u.ap >= 1 && (!u.engagedWith || this.rules.circling.movement > 0) && !this.isFrozen(u);
+  }
+
+  /**
+   * The Movement its move has: all of it, while engaged the share it can circle its opponent with, or the share a free
+   * move comes with (Nimble Escape). The smaller share counts, not one of the other.
+   */
+  moveBudget(u: Unit, loose = false): number {
+    const circling = u.engagedWith && !loose ? this.rules.circling.movement : 1;
+    return this.stat(u, 'movement') * Math.min(circling, (u.bonusMove && u.bonusMoveShare) || 1);
   }
 
   /** Is the unit's turn still going (it may have AP or free actions left)? */
@@ -1622,9 +1701,13 @@ export class Battle {
    * can't pass through anyone, friend or foe (only leaps and teleports get past). Costs are fractional: a step can be
    * taken while the Movement left, rounded up, covers it (3.5 left allows a 4-cost step).
    * `avoid`: tiles it won't step onto, e.g. enemy overwatch arcs (see watchedTiles).
+   * An engaged unit only circles: it never leaves the tiles around its opponent, and has a share of its Movement for it
+   * (circling in stats.json). `loose`: where it could go once it has broken away instead.
    */
-  reachable(u: Unit, avoid?: Set<string>): Map<string, ReachInfo> {
-    const budget = this.stat(u, 'movement');
+  reachable(u: Unit, avoid?: Set<string>, loose = false): Map<string, ReachInfo> {
+    const opponent = loose ? null : this.opponentOf(u);
+    const budget = this.moveBudget(u, loose);
+    const offRing = (x: number, y: number) => !!opponent && Math.max(Math.abs(x - opponent.x), Math.abs(y - opponent.y)) !== 1;
     const result = new Map<string, ReachInfo>([[key(u.x, u.y), { cost: 0, prev: null, hazards: 0 }]]);
     const frontier: { x: number; y: number; cost: number; hazards: number }[] = [{ x: u.x, y: u.y, cost: 0, hazards: 0 }];
     const { costs, through } = this.movementRules(u);
@@ -1650,7 +1733,7 @@ export class Battle {
       for (const d of DIRS8) {
         const nx = cur.x + d.x;
         const ny = cur.y + d.y;
-        if (!enterable(nx, ny)) continue;
+        if (!enterable(nx, ny) || offRing(nx, ny)) continue;
         if (blocked(nx, ny)) continue; // can't pass through units
         const diagonal = d.x !== 0 && d.y !== 0;
         // No cutting corners: both tiles beside a diagonal step must be passable and free of units.
@@ -1705,6 +1788,176 @@ export class Battle {
     return this.skillRange(u, s);
   }
 
+  // ---- the Danger Readout (what the enemies the party can see could do next) -----------
+
+  /**
+   * Enemies whose next turn is a danger to the party as far as it can tell: ones it can see that have been alerted. One
+   * that's engaged only threatens its opponent (`u`, if it's them).
+   */
+  private menaces(u?: Unit): Unit[] {
+    return this.living('enemy').filter((e) => !isCalm(e) && !this.isStealthed(e) && this.canSee('player', e) && (!e.engagedWith || e.engagedWith === u?.uid));
+  }
+
+  /** Where `e` can stand on its next turn: nowhere but its own tile if it will have lost its movement AP, null if it won't act. */
+  private nextSteps(e: Unit): Point[] | null {
+    const lost = (this.isFrozen(e) ? 1 : 0) + e.statuses.reduce((n, s) => n + (STATUSES[s.id]?.apLoss ?? 0), 0);
+    if (lost >= AP_PER_TURN) return null;
+    return lost ? [{ x: e.x, y: e.y }] : [...this.reachable(e).keys()].map((k) => {
+      const [x, y] = k.split(',').map(Number);
+      return { x, y };
+    });
+  }
+
+  /** Would a Dormant enemy (a Gargoyle's Statue) wake for someone on `tile`? One that isn't Dormant is awake anyway. */
+  private awakeFor(e: Unit, tile: Point): boolean {
+    return !e.statuses.some((s) => STATUSES[s.id]?.dormant) || e.hp < e.stats.health || dist(e, tile) <= DORMANT_WAKE + EPS;
+  }
+
+  /** The attacks `e` will have ready on its next turn. */
+  private attacksNextTurn(e: Unit): SkillDef[] {
+    return this.skillIds(e).map((id) => this.def(e, id)).filter((s) => {
+      const used = this.skillFor(e, s);
+      return used.affects !== 'ally' && (!s.cone || !!s.cone.attack) && (!!used.hits?.length || used.basicAttack !== undefined) && this.readyNextTurn(e, s.id) && e.mp >= this.skillMana(e, s);
+    });
+  }
+
+  /**
+   * Run `fn` for each way `e` could fight next turn: as it is now, with its bow in each ranged mode, and with its Hand
+   * Bow readied (all free actions it takes on its turn).
+   */
+  private eachStance(e: Unit, fn: () => void): void {
+    fn();
+    if (e.engagedWith) return;
+    const mode = e.weaponMode;
+    const modes = this.rawBasic(e).modes ?? [];
+    modes.forEach((m, i) => {
+      if (i === mode || hasTag(SKILLS[m], 'melee')) return;
+      e.weaponMode = i;
+      try {
+        fn();
+      } finally {
+        e.weaponMode = mode;
+      }
+    });
+    const swap = this.skillIds(e).find((id) => {
+      const st = this.def(e, id).toggleStatus;
+      return st && STATUSES[st]?.weaponSwap && !this.isToggledOn(e, st) && this.readyNextTurn(e, id);
+    });
+    if (swap) this.withStatus(e, e, this.def(e, swap).toggleStatus!, fn);
+  }
+
+  /**
+   * Who could hit party member `u` next turn if they ended this one on `tile`, as far as the party can tell, each with
+   * the attack that would hurt most (from wherever it's least crowded). Area attacks and statuses aimed at someone else
+   * aren't foreseen, and nobody goes for a Stealthed member.
+   */
+  dangerAt(u: Unit, tile: Point): Danger[] {
+    if (this.isStealthed(u)) return [];
+    const foes = this.menaces(u).filter((e) => this.awakeFor(e, tile)); // as the party sees things now, not from `tile`
+    const out: Danger[] = [];
+    const home = { x: u.x, y: u.y };
+    [u.x, u.y] = [tile.x, tile.y];
+    try {
+      for (const e of foes) {
+        const steps = this.nextSteps(e);
+        if (!steps) continue;
+        let worst: Danger | null = null;
+        this.eachStance(e, () => {
+          for (const s of this.attacksNextTurn(e)) {
+            let from: Point | null = null;
+            let crowd = Infinity;
+            for (const p of steps) {
+              if (!this.inReach(e, s, tile, p)) continue;
+              const land = this.strikesFrom(e, s, tile, p);
+              const c = this.asIfAt(e, land, () => this.crowding(e));
+              if (c < crowd) [from, crowd] = [land, c];
+            }
+            if (!from) continue;
+            const damage = this.asIfAt(e, from, () => this.previewHits(e, s, u).reduce((a, b) => a + b, 0));
+            if (!worst || damage > worst.damage) worst = { foe: e, skill: s, damage };
+          }
+        });
+        if (worst) out.push(worst);
+      }
+    } finally {
+      [u.x, u.y] = [home.x, home.y];
+    }
+    return out;
+  }
+
+  /** dangerMap's result, valid until anything on the field changes. */
+  private dangerCache: { key: string; tiles: Map<string, number> } | null = null;
+
+  /**
+   * How many enemies (as in dangerAt, engaged ones left out) could hit each tile next turn; tiles none can reach are left
+   * out. It asks of a tile only whether an attack gets there, not who stands on it now.
+   */
+  dangerMap(): Map<string, number> {
+    const now = this.units.map((u) => (u.alive ? [u.x, u.y, u.hp, u.engagedWith, u.posture, u.statuses.map((s) => s.id + s.stacks), Object.values(u.cooldowns)].join() : '')).join('|');
+    const cacheKey = `${this.round}${this.phase}|${now}`;
+    if (this.dangerCache?.key === cacheKey) return this.dangerCache.tiles;
+    const tiles = new Map<string, number>();
+    for (const e of this.menaces()) {
+      const steps = this.nextSteps(e);
+      if (!steps) continue;
+      const hit = new Set<string>();
+      this.eachStance(e, () => {
+        for (const s of this.attacksNextTurn(e)) this.coverFromAll(e, s, steps, hit);
+      });
+      for (const k of hit) {
+        const [x, y] = k.split(',').map(Number);
+        if (passable(this.map, x, y) && this.awakeFor(e, { x, y })) tiles.set(k, (tiles.get(k) ?? 0) + 1);
+      }
+    }
+    this.dangerCache = { key: cacheKey, tiles };
+    return tiles;
+  }
+
+  /** Add to `out` every tile `s` reaches from any of `steps`, looking only within its range of each. */
+  private coverFromAll(e: Unit, s: SkillDef, steps: Point[], out: Set<string>): void {
+    const used = this.skillFor(e, s);
+    const range = this.maxReach(e, s);
+    const min = used.target === 'self' ? 0 : this.skillMinRange(e, s);
+    const los = used.target === 'self' || used.target === 'cone' ? undefined : this.skillLos(e, s);
+    const runs = !!used.charge && !used.teleport && !hasTag(used, 'leap');
+    const R = Math.ceil(range);
+    for (const from of steps) {
+      const run = runs ? this.runTiles(e, from, Math.floor(range)) : null;
+      for (let y = Math.max(0, from.y - R); y <= Math.min(this.map.height - 1, from.y + R); y++) {
+        for (let x = Math.max(0, from.x - R); x <= Math.min(this.map.width - 1, from.x + R); x++) {
+          const k = key(x, y);
+          if (out.has(k)) continue;
+          const p = { x, y };
+          const d = dist(from, p);
+          if (d <= 0 || d < min - EPS || !withinRange(d, range)) continue;
+          if (run && !DIRS8.some((n) => run.has(key(x + n.x, y + n.y)))) continue;
+          if (los && !this.clearLine(from, p, los, e)) continue;
+          out.add(k);
+        }
+      }
+    }
+  }
+
+  /** The tiles a charge starting on `from` can run to in `steps` steps, itself included (as in chargePath). */
+  private runTiles(e: Unit, from: Point, steps: number): Set<string> {
+    const seen = new Set([key(from.x, from.y)]);
+    let edge: Point[] = [from];
+    for (let i = 0; i < steps; i++) {
+      const next: Point[] = [];
+      for (const p of edge) {
+        for (const d of DIRS8) {
+          const n = { x: p.x + d.x, y: p.y + d.y };
+          const k = key(n.x, n.y);
+          if (seen.has(k) || !passable(this.map, n.x, n.y) || this.occupantFrom(e, from, n)) continue;
+          seen.add(k);
+          next.push(n);
+        }
+      }
+      edge = next;
+    }
+    return seen;
+  }
+
   /** Skills that can hurt or hinder the other team (damage, a debuff or a push). */
   isHostile(s: SkillDef): boolean {
     return s.affects !== 'ally' && (!!s.hits?.length || !!s.basicAttack || !!s.knockback || (s.applyStatus ?? []).some((a) => STATUSES[a.status]?.debuff));
@@ -1712,10 +1965,10 @@ export class Battle {
 
   /**
    * What `u` threatens on its next turn: the tiles it can move to, and the tiles its longest-ranged
-   * hostile skill (usable next turn) can reach from any of them. Engaged units can't move.
+   * hostile skill (usable next turn) can reach from any of them. Engaged units only circle their opponent.
    */
   threat(u: Unit): { move: Point[]; attack: Point[]; skill: SkillDef | null; range: number } {
-    const move = u.engagedWith ? [{ x: u.x, y: u.y }] : [...this.reachable(u).keys()].map((k) => {
+    const move = [...this.reachable(u).keys()].map((k) => {
       const [x, y] = k.split(',').map(Number);
       return { x, y };
     });
@@ -1889,7 +2142,8 @@ export class Battle {
 
   /**
    * Hit and Run: `u` just spent its last AP (it had `before`). If it has a bonusMove status, that's used up and the
-   * unit gets one free movement action: 1 AP, usable only to walk or for a Movement, Leap or Teleport skill.
+   * unit gets one free movement action: 1 AP, usable only to walk (engaged: only around its opponent, see Circling) or for a
+   * Movement, Leap or Teleport skill.
    */
   private bonusMoveCheck(u: Unit, before: number): BattleEvent[] {
     if (!u.alive || before <= 0 || u.ap > 0 || u.bonusMove) return [];
@@ -1897,6 +2151,7 @@ export class Battle {
     if (!st) return [];
     u.statuses = u.statuses.filter((x) => x !== st);
     u.bonusMove = true;
+    u.bonusMoveShare = STATUSES[st.id].bonusMoveShare;
     u.acted = false;
     u.ap = 1;
     u.moved = false;
@@ -2002,7 +2257,7 @@ export class Battle {
       if (ow.interrupt) interrupted = true;
       // Set Spear: the charge is stopped on the spear and thrown back.
       if (ow.knockback && mover.alive) {
-        events.push(...this.pushUnit(mover, dirTo(w, mover), ow.knockback));
+        events.push(...this.pushUnit(mover, dirTo(w, mover), ow.knockback, w));
         interrupted = true;
       }
     }
@@ -2252,7 +2507,7 @@ export class Battle {
         // The straight path from the user to the aimed tile, nearest first.
         return [...tilesBetween(from, tile), tile].filter((p) => this.inMap(p));
       case 'cone':
-        return coneTiles(this.map, from, tile, skill.cone!.angle, this.coneRadius(caster, skill));
+        return this.watchTiles(caster, skill, tile, from);
       case 'ground':
         return skill.zone ? this.zoneTiles(skill.zone, tile) : skill.aoeRadius ? this.circleTiles(tile, skill.aoeRadius) : this.shapeTiles(tile);
       case 'emptyTile': {
@@ -2282,6 +2537,19 @@ export class Battle {
   /** A 'cross' (Smite, Draft): the tile and its 4 neighbours, inside the map. */
   shapeTiles(center: Point): Point[] {
     return [center, ...DIRS.map((d) => ({ x: center.x + d.x, y: center.y + d.y }))].filter((p) => this.inMap(p));
+  }
+
+  /** The tiles a cone aimed at `tile` covers: the arc as far as it reaches and, for Overwatch, the 8 around its user. */
+  private watchTiles(u: Unit, skill: SkillDef, tile: Point, from: Point = u): Point[] {
+    const arc = coneTiles(this.map, from, tile, skill.cone!.angle, this.coneRadius(u, skill));
+    if (!skill.cone!.around) return arc;
+    const ring = DIRS8.map((d) => ({ x: from.x + d.x, y: from.y + d.y })).filter((p) => this.inMap(p));
+    return [...ring, ...arc.filter((p) => Math.max(Math.abs(p.x - from.x), Math.abs(p.y - from.y)) > 1)];
+  }
+
+  /** A watch that reaches no further than the 8 tiles it covers anyway (Overwatch with a sword): there's nothing to aim. */
+  watchesAllAround(u: Unit, skill: SkillDef): boolean {
+    return !!skill.cone?.around && this.coneRadius(u, skill) < 2;
   }
 
   /** A cone's reach: its own radius, or the skill's range (a 'weapon' cone reaches as far as the weapon). */
@@ -3117,6 +3385,20 @@ export class Battle {
    * (Blitz). Without it a push goes straight away from the user and a follow-up picks the nearest enemy it can reach.
    */
   perform(u: Unit, skillId: string, tile: Point, aim2?: Point): BattleEvent[] {
+    try {
+      return this.carryOut(u, skillId, tile, aim2);
+    } finally {
+      this.struckIn = null;
+    }
+  }
+
+  /** From here on the skill `u` is using hits as it does in the crowd it stands in now, whoever falls or is thrown back. */
+  private fixCrowd(u: Unit): void {
+    this.struckIn = null;
+    this.struckIn = { uid: u.uid, pcts: this.crowdPcts(u) };
+  }
+
+  private carryOut(u: Unit, skillId: string, tile: Point, aim2?: Point): BattleEvent[] {
     this.actionSeq += 1;
     const skill = this.def(u, skillId);
     if (!skill) throw new Error(`Unknown skill ${skillId}`);
@@ -3206,6 +3488,7 @@ export class Battle {
         return events;
       }
     }
+    this.fixCrowd(u);
     if (skill.zone) {
       const placed = this.zoneTiles(skill.zone, tile);
       events.push(this.addZone(skillId, skill.name, u, skill.zone, placed, tile, spent));
@@ -3219,7 +3502,7 @@ export class Battle {
     if (skill.cone && !skill.cone.attack) {
       u.overwatch = {
         skillId,
-        tiles: new Set(coneTiles(this.map, u, tile, skill.cone.angle, this.coneRadius(u, skill)).map((p) => key(p.x, p.y))),
+        tiles: new Set(this.watchTiles(u, skill, tile).map((p) => key(p.x, p.y))),
         interrupt: skill.cone.interrupt,
         los: skill.cone.los ?? this.skillLos(u, skill),
         // Without hits of its own, the watch fires the user's basic attack.
@@ -3273,14 +3556,14 @@ export class Battle {
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
 
     // Knockback: push each surviving target away from the attacker, if there is room. Luring Song pulls it in.
-    if (used.knockback) for (const t of targets) if (t.alive) events.push(...this.pushUnit(t, dirTo(u, t), used.knockback));
+    if (used.knockback) for (const t of targets) if (t.alive) events.push(...this.pushUnit(t, dirTo(u, t), used.knockback, u));
     if (used.pull) for (const t of targets) if (t.alive && t !== u && dist(u, t) > 1.5 + EPS) events.push(...this.pushUnit(t, dirTo(t, u), Math.min(used.pull, Math.ceil(dist(u, t)) - 1)));
     // Sonic Boom: push the target the way the user picked.
     if (used.push) {
       for (const t of targets) {
         if (!t.alive) continue;
         const d = aim2 ? dirTo(t, aim2) : { x: 0, y: 0 };
-        events.push(...this.pushUnit(t, d.x || d.y ? d : dirTo(u, t), used.push));
+        events.push(...this.pushUnit(t, d.x || d.y ? d : dirTo(u, t), used.push, u));
       }
     }
 
@@ -3299,6 +3582,7 @@ export class Battle {
         const short = this.chargeTo(u, skill, next, events);
         const t2 = this.unitAt(next.x, next.y);
         if (!u.alive || !t2 || (short && dist(u, t2) > 1.5 + EPS)) break;
+        this.fixCrowd(u);
         this.strike(u, skill, used, [t2], events);
         struck.push(t2);
       }
@@ -3559,14 +3843,20 @@ export class Battle {
    * Push `t` up to `tiles` tiles in direction `dir` (knockback, Sonic Boom). Walls and units stop it. Each tile it's
    * pushed onto counts as entering it: zones hit and enemy overwatch fires. Being moved breaks Stealth, and pushes it
    * out of an engagement: the old opponent gets a free basic attack (opportunity attack), once the push is over, or with
-   * Lockdown right away: that stops the push there.
+   * Lockdown right away: that stops the push there. Thrown into something by `by` (a pull has none), it's hurt for the
+   * tiles that were left (see collisionDamage).
    */
-  private pushUnit(t: Unit, dir: Point, tiles: number): BattleEvent[] {
+  private pushUnit(t: Unit, dir: Point, tiles: number, by?: Unit): BattleEvent[] {
     const events: BattleEvent[] = [];
+    if (!dir.x && !dir.y) return events;
     let moved = false;
     for (let i = 0; i < tiles && t.alive; i++) {
       const to = { x: t.x + dir.x, y: t.y + dir.y };
-      if (!passable(this.map, to.x, to.y) || this.unitAt(to.x, to.y)) break;
+      if (!passable(this.map, to.x, to.y) || this.unitAt(to.x, to.y)) {
+        const crash = by && this.inMap(to) ? this.collisionDamage(t, tiles - i) : 0;
+        if (by && crash) events.push(...this.dealDamage(t, crash, by.uid, 'collision', false, 'physical'));
+        break;
+      }
       events.push({ type: 'move', target: t.uid, from: { x: t.x, y: t.y }, to, kind: 'knockback' });
       t.x = to.x;
       t.y = to.y;
@@ -3593,22 +3883,35 @@ export class Battle {
   }
 
   /**
-   * Where a push (Sonic Boom) of `t` toward `dir` would end, tile by tile (for previews). Stops at walls and units, and
-   * after a tile when it's pushed off an opponent with Lockdown.
+   * What `t` takes when it's thrown into something with `left` tiles of the throw to go: a share of its max Health for
+   * each (collision in stats.json), reduced by its Defense (and absorbed by shields) like Burn.
    */
-  pushPath(t: Unit, dir: Point, tiles: number): Point[] {
-    const out: Point[] = [];
+  collisionDamage(t: Unit, left: number): number {
+    const raw = t.stats.health * this.rules.collision.maxHealth * left;
+    return raw > 0 ? Math.max(1, Math.round(raw * defenseMultiplier(this.stat(t, 'defense')))) : 0;
+  }
+
+  /**
+   * Where a throw of `t` toward `dir` by `caster` (standing on `from`) would take it, tile by tile, and what it would
+   * crash into, if anything, for how much (for previews and the AI). It stops after a tile when it's pushed off an
+   * opponent with Lockdown. Units the caster's side can't see aren't given away.
+   */
+  pushEnd(t: Unit, dir: Point, tiles: number, caster: Unit, from: Point = caster): { path: Point[]; into?: Unit | Terrain; damage: number } {
+    const path: Point[] = [];
+    if (!dir.x && !dir.y) return { path, damage: 0 };
     let at = { x: t.x, y: t.y };
     const holder = this.opponentOf(t);
-    if (holder && this.passiveFlag(holder, 'opportunityPin')) tiles = Math.min(tiles, 1);
-    for (let i = 0; i < tiles; i++) {
+    const stop = holder && this.passiveFlag(holder, 'opportunityPin') ? Math.min(tiles, 1) : tiles;
+    for (let i = 0; i < stop; i++) {
       const to = { x: at.x + dir.x, y: at.y + dir.y };
-      const occ = this.unitAt(to.x, to.y);
-      if (!passable(this.map, to.x, to.y) || (occ && occ !== t)) break;
-      out.push(to);
+      if (!this.inMap(to)) break;
+      const occ = this.occupantFrom(caster, from, to);
+      const into = !passable(this.map, to.x, to.y) ? this.map.tiles[to.y][to.x] : occ && occ !== t && !this.hiddenFrom(caster, occ) ? occ : undefined;
+      if (into) return { path, into, damage: this.collisionDamage(t, tiles - i) };
+      path.push(to);
       at = to;
     }
-    return out;
+    return { path, damage: 0 };
   }
 
   /**

@@ -16,7 +16,7 @@ import { SKILLS, STATUSES, hasTag } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import type { EnemyAi, SkillDef } from '../data/types';
 import type { Battle, ReachInfo, Team, Unit } from './battle';
-import { isCalm } from './battle';
+import { DORMANT_WAKE, dirTo, isCalm } from './battle';
 import { DIRS, EPS, MOVEMENT_PER_TILE, TERRAIN, dist, hasLineOfSight, key, passable, sideLine, teamSide, withinRange, type Point } from './grid';
 
 export interface AiAction {
@@ -178,7 +178,11 @@ export function playWith(battle: Battle, team: Team, how: Tactics): void {
 /** What bringing one unit onto the field is worth, per point of its Health. */
 const SUMMON_VALUE = 0.5;
 
-function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number {
+/** What using `skill` from `from` at `aim` is worth, in the crowd the user would stand in as it lands (Spacing). */
+const scoreSkill = (battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number =>
+  battle.asIfAt(u, battle.strikesFrom(u, skill, aim, from), () => scoreHits(battle, u, skill, from, aim));
+
+function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number {
   skill = battle.skillFor(u, skill);
   const kind = aiTypeOf(u);
   // Traps: worth setting where a foe is likely to come through (see trapTiles).
@@ -208,6 +212,13 @@ function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: 
         if (how) score += how.hit(u, t, dealt, skill);
       }
     }
+    // Knockback: thrown into a wall or someone else, it takes more (if the hit leaves it standing).
+    const thrown = skill.knockback ?? skill.push;
+    if (thrown && t !== u) {
+      const spare = t.hp + battle.shieldOf(t) - (skill.hits?.length ? battle.previewHits(u, skill, t).reduce((a, b) => a + b, 0) : 0);
+      const crash = Math.min(Math.max(0, spare), battle.pushEnd(t, dirTo(battle.strikesFrom(u, skill, aim, from), t), thrown, u, from).damage);
+      score += friendly ? -crash * (kind === 'evil' ? 0.5 : 1.5) : crash;
+    }
     for (const a of skill.applyStatus ?? []) {
       const def = STATUSES[a.status];
       if (!friendly && def.debuff) {
@@ -223,7 +234,7 @@ function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: 
         if (def.failChance || def.apLoss || def.taunt || def.frozen) score += lands * 30 * lasts * (def.failChance ? n : 1);
         if (how) score += lands * how.debuff(u, t, a.status);
       } else if (friendly && !def.debuff && !t.statuses.some((x) => x.id === a.status)) {
-        // Buffs (Howl's and War Cry's Frenzy, Protection): the damage they add or prevent while they last.
+        // Buffs (Howl's Frenzy, War Cry's Rallied, Protection): the damage they add or prevent while they last.
         score += buffValue(battle, u, skill, from, t, a.status, a.turns);
       }
     }
@@ -622,7 +633,8 @@ export function shouldSurrender(battle: Battle, u: Unit): boolean {
  */
 function canGetAway(battle: Battle, u: Unit, opp: Unit): boolean {
   if (u.moved || u.ap < 1 || battle.isFrozen(u) || battle.passiveFlag(opp, 'opportunityPin')) return false;
-  for (const k of battle.reachable(u).keys()) {
+  // (Where it could go once free: while engaged it can only circle its opponent.)
+  for (const k of battle.reachable(u, undefined, true).keys()) {
     const [x, y] = k.split(',').map(Number);
     if (dist({ x, y }, opp) > 1.5) return true;
   }
@@ -768,6 +780,9 @@ function planMove(battle: Battle, u: Unit): AiPlan {
   const danger = new Map(tiles.map((t) => [key(t.x, t.y), threatAt(battle, u, t, threats)]));
   const hazard = (t: Point) => zoneHazard(battle, u, reach, t);
 
+  // Engaged: it can only circle its opponent, to wherever it fights best from (leaving takes a Disengage first).
+  if (u.engagedWith) return attackPlan(battle, u, tiles, reach, danger, care)?.plan ?? { moveTo: { x: u.x, y: u.y } };
+
   // Fleeing enemies run for the map edge: the safest edge tile if they can reach one this turn, otherwise along
   // the safest way out (see escapeField): toward an edge away from their foes, not just the nearest one.
   if (wantsToFlee(battle, u) && battle.canMove(u)) {
@@ -861,10 +876,32 @@ function attackPlan(
     const risk = care * (danger.get(key(tile.x, tile.y))! - leastDanger);
     // Zone damage on the way and at the end is certain, so it counts in full.
     const score = found.score + free * 0.5 + terrain - risk - zoneHazard(battle, u, reach, tile) - reach.get(key(tile.x, tile.y))!.cost * 0.1
-      - formation(battle, u, tile) - pinCost(battle, u, tile) + (how?.tile(u, tile) ?? 0);
+      - formation(battle, u, tile) - pinCost(battle, u, tile) + crowdValue(battle, u, tile) + (how?.tile(u, tile) ?? 0);
     if (score > (best?.score ?? 0)) best = { plan: { moveTo: tile, action: found.action }, score };
   }
   return best;
+}
+
+/** The share of a neighbour's attack a tile's crowding is worth: it may not attack at all, or may move off first. */
+const CROWDING_COUNTS = 0.6;
+
+/**
+ * Spacing: what standing on `tile` takes from the attacks of the units next to it. Good next to foes, bad next to
+ * friends. Beasts don't think of it, and evil doesn't care about its friends.
+ */
+function crowdValue(battle: Battle, u: Unit, tile: Point): number {
+  const kind = aiTypeOf(u);
+  const { attackPenalty, diagonal } = battle.rules.spacing;
+  if (kind === 'beast' || !attackPenalty) return 0;
+  let value = 0;
+  for (const o of battle.living()) {
+    if (o === u || dist(o, tile) > 1.5 + EPS || battle.hiddenFrom(u, o)) continue;
+    const share = attackPenalty * (o.x !== tile.x && o.y !== tile.y ? diagonal : 1);
+    const loss = share * Math.max(battle.stat(o, 'pAtk'), battle.stat(o, 'mAtk')) * CROWDING_COUNTS;
+    if (o.team !== u.team) value += loss;
+    else if (kind !== 'evil') value -= loss;
+  }
+  return value;
 }
 
 /**
@@ -971,6 +1008,12 @@ const safeReaches = new WeakMap<Map<string, ReachInfo>, Map<string, ReachInfo> |
 /** Turns in a row a unit has held back instead of advancing (so it never waits forever). */
 const holdTurns = new WeakMap<Unit, number>();
 const MAX_HOLD_TURNS = 2;
+
+/**
+ * The order a side's units take their turns in: those already engaged first, so when they circle their opponent the
+ * others can use the room they make.
+ */
+export const turnOrder = (units: readonly Unit[]): Unit[] => [...units.filter((u) => u.engagedWith), ...units.filter((u) => !u.engagedWith)];
 
 /**
  * Play one unit's whole turn (used by the tests and the simulator; the battle
@@ -1091,6 +1134,29 @@ export function raidsOn(battle: Battle, u: Unit): boolean {
   return !known.some((f) => dist(f.at, u) <= RAID_ENGAGE + EPS);
 }
 
+/**
+ * Nimble Escape (Hit and Run): where `u` goes with the free move it got for spending its last AP: the tile in reach
+ * where it's safest (engaged: of those around its opponent). In as much danger everywhere, it at least steps back from
+ * the nearest foe. Null when it has no free move, can't use it (Frozen), or is as well off where it stands.
+ */
+export function bonusMoveTile(battle: Battle, u: Unit): Point | null {
+  if (!u.bonusMove || !battle.canMove(u) || battle.outcome()) return null;
+  const threats = foeThreats(battle, u);
+  // How far off the nearest foe is: it only matters while one could get to it, and not in an engagement.
+  const room = (p: Point) => (u.engagedWith ? 0 : Math.min(...threats.map((t) => dist(t.at, p))));
+  let safest: Point | null = null;
+  let least = threatAt(battle, u, u, threats);
+  let most = room(u);
+  for (const tile of reachableTiles(battle, u).tiles) {
+    const threat = threatAt(battle, u, tile, threats);
+    if (threat > least - EPS && (threat > least + EPS || least < EPS || room(tile) <= most + EPS)) continue;
+    safest = tile;
+    least = threat;
+    most = room(tile);
+  }
+  return safest;
+}
+
 /** Walking distance (tiles, ignoring units; a barricade counts as its Movement cost in tiles) to the village. */
 function villageField(battle: Battle): Map<string, number> {
   const out = new Map<string, number>();
@@ -1165,14 +1231,6 @@ export function runAiTurn(battle: Battle, u: Unit): void {
     const late = bestFreeAction(battle, u);
     if (late) battle.perform(u, late.id, late.target);
   }
-  // Nimble Escape (Hit and Run): the free move after the attack goes where it's safest.
-  if (u.alive && u.bonusMove && battle.canMove(u) && !battle.outcome()) {
-    const threats = foeThreats(battle, u);
-    const { tiles } = reachableTiles(battle, u);
-    const safest = tiles.reduce((a, b) => (threatAt(battle, u, b, threats) < threatAt(battle, u, a, threats) - EPS ? b : a), { x: u.x, y: u.y } as Point);
-    if (safest.x !== u.x || safest.y !== u.y) battle.move(u, safest, watchesForOverwatch(u));
-  }
+  const away = bonusMoveTile(battle, u);
+  if (away) battle.move(u, away, watchesForOverwatch(u));
 }
-
-/** A Dormant unit (a Gargoyle's Statue) wakes once an enemy comes this close (tiles). */
-export const DORMANT_WAKE = 3;

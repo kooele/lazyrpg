@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GUILD } from '../src/data/guild';
+import { STAT_CONFIG } from '../src/data/stats';
 import { MAX_TRAITS, TRAITS, traitCategory } from '../src/data/traits';
 import { TRAIT_IDS, type Character } from '../src/data/types';
 import type { BattleMap, Terrain } from '../src/game/grid';
@@ -27,6 +28,9 @@ import { itemValue } from '../src/game/inventory';
 import { cargoCapacity } from '../src/game/cargo';
 import { eatSupplies, nightlySupplies } from '../src/game/supplies';
 import { upgradeOf } from '../src/game/wealth';
+
+// Spacing is off here (neighbours would lower every number below); tactics.test.ts covers it.
+STAT_CONFIG.spacing.attackPenalty = 0;
 
 const hero = (name = 'H', weapon = 'sword_shield'): Character => {
   const c = createCharacter(name, '#3d7be0', weapon, undefined, undefined, '');

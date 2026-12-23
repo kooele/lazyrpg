@@ -14,6 +14,8 @@ import { parseSave, serializeSave } from '../src/game/save';
 
 STAT_CONFIG.base.defense = 0;
 STAT_CONFIG.base.resist = 0;
+// Spacing is off here (neighbours would lower every number below); tactics.test.ts covers it.
+STAT_CONFIG.spacing.attackPenalty = 0;
 for (const w of Object.values(WEAPONS)) w.base = {};
 ARMORS.none.modifiers = {};
 
@@ -292,7 +294,7 @@ describe('Lockdown', () => {
         { c: hero('staff', [], 7, ['sonic_boom']), team: 'player', at: { x: 4, y: 1 } },
       ]);
       battle.perform(l, 'basic_attack', e);
-      expect(battle.pushPath(e, { x: 1, y: 0 }, 2)).toHaveLength(x - 4);
+      expect(battle.pushEnd(e, { x: 1, y: 0 }, 2, m).path).toHaveLength(x - 4);
       battle.perform(m, 'sonic_boom', e, { x: 5, y: 3 });
       expect(e.x).toBe(x);
       expect(e.engagedWith).toBeNull();

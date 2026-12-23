@@ -498,16 +498,34 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Percents from different sources don't simply add up: each takes its share of the Defense the others left.\n\n`
     + `Penetration never takes Defense below 0.`);
   add('Battle', 'Engagement',
-    `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can't move, and you can only attack your opponent, with Melee attacks, your basic attack or skills that swing it (and heal or cleanse yourself). Spells, other ranged attacks and the Hand Bow wait until you break free.\n\n`
+    `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can only move around your opponent (see Circling), and only attack them, with Melee attacks, your basic attack or skills that swing it (and heal or cleanse yourself). Spells, other ranged attacks and the Hand Bow wait until you break free.\n\n`
     + `Disengage breaks free, but your opponent gets a free basic attack. Disengage skills (like Shadow Step) slip out with no free attack. Knockbacks, pushes (Sonic Boom) and falling also end it.\n\n`
     + `An engaged unit has its back to the 3 tiles on the far side from its opponent: Backstab strikes from there.`);
+  const near = STAT_CONFIG.spacing.attackPenalty;
+  const share = (n: number) => pct(1 - (1 - near) ** n);
+  add('Battle', 'Spacing',
+    `Units need room to fight. Every unit standing next to another, friend or foe, lowers its P.Atk and M.Atk: by ${pct(near)} if it's straight beside it, ${pct(near * STAT_CONFIG.spacing.diagonal)} if it's diagonal.\n\n`
+    + `• Each one takes its share of what's left: 2 straight beside a unit make −${share(2)}, 4 make −${share(4)}.\n• Heals and shields go by M.Atk, so they get weaker too.\n• A Spear or Staff strikes from 2 tiles away, out of the crowd.\n• The fallen don't count, and neither do Stealthed enemies.\n\n`
+    + `The unit panel shows it as Crowded. While you preview a move, it shows what the new tile would make of it.`);
+  add('Battle', 'Circling',
+    `An engaged unit can spend its movement AP to step around its opponent, with ${STAT_CONFIG.circling.movement === 0.5 ? 'half' : pct(STAT_CONFIG.circling.movement)} its Movement: usually ${Math.floor((STAT_CONFIG.base.movement * STAT_CONFIG.circling.movement) / STAT_CONFIG.movementCosts.grass)} steps on grass. It stays next to its opponent the whole way, who gets no free attack.\n\n`
+    + `• It gets a unit out of a crowd, or makes room for a friend (see Spacing).\n• It turns the opponent's back toward your allies, for Backstab.\n• Enemies circle too.\n• The free move from Hit and Run circles too. Dash and Movement skills still need you to break away first.`);
+  const crash = STAT_CONFIG.collision.maxHealth;
+  add('Battle', 'Collisions',
+    `A unit thrown back (Arcane Pulse, Circle Swing, an ogre's Smash) or pushed (Sonic Boom) into something takes ${pct(crash)} of its max Health for each tile the throw had left: ${pct(crash * 2)} if a 2-tile throw is stopped at once. Defense reduces it, and shields absorb it.\n\n`
+    + `• Rock, walls, buildings, deep water and other units all count. Only the thrown unit is hurt.\n• The edge of the map just stops it.\n\n`
+    + `The skill's preview shows how far the unit would go and what it would hit.`);
+  add('Battle', 'Threats',
+    `The Threats button (above the map${touch ? '' : ', or T'}) shades every tile the enemies you can see could hit on their next turn, redder where more of them can. ${touch ? 'Previewing a move' : "Hovering a tile in a unit's move range"} also says how many could hit the unit there, and for how much.\n\n`
+    + `• It counts the strongest attack each of them will have ready.\n• Enemies you can't see, and those still unaware of you, aren't counted.\n• An engaged enemy only threatens its opponent.\n\n`
+    + `${touch ? 'Tap' : 'Click'} an enemy to see the reach of that one alone.`);
   add('Battle', 'Overwatch',
-    `Overwatch ends the turn and watches a 60° arc as far as your weapon reaches. The first enemy to move into it takes your basic attack and keeps moving.\n\n`
-    + `• Walking, Dash and running movement skills (Charge, Blitz) can be caught on any tile of the way, and so can a unit knocked back or pushed through the arc.\n• Leaps (Heroic Leap, Pounce, Dive, Infernal Leap) are shot at as they pass over the arc, but not stopped.\n• Teleports (Arcane Shift, Shadow Step, Flicker Strike) can't be caught.`);
+    `Overwatch ends the turn and watches the 8 tiles around the unit, and a 60° arc beyond them as far as its weapon reaches. The first enemy to move onto one of those tiles takes your basic attack and keeps moving. With a weapon that only reaches the tiles around you, there's no direction to pick.\n\n`
+    + `• An enemy already next to the unit sets it off by moving to another tile around it, not by staying or walking away.\n• Walking, Circling, Dash and running movement skills (Charge, Blitz) can be caught on any tile of the way, and so can a unit knocked back or pushed through.\n• Leaps (Heroic Leap, Pounce, Dive, Infernal Leap) are shot at as they pass over, but not stopped.\n• Teleports (Arcane Shift, Shadow Step, Flicker Strike) can't be caught.`);
   add('Battle', 'Stealth',
     `A Stealthed unit can't be targeted directly or set off overwatch; area attacks still hit it. It stays hidden until it attacks.\n\n`
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`
-    + `Stealth (Assassin) hides you until the start of your turn after next; Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill. Giant spiders, mountain lions and bugbears start battles Stealthed too.`);
+    + `Stealth (Assassin) hides you until the start of your turn after next; Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill. Mountain lions and bugbears start battles Stealthed too.`);
   add('Battle', 'Wind-Ups',
     `Brutalize, Lightning Strike and Explosion! mark tiles in red. At the start of your next turn the blow lands on anyone still standing there, allies included. Walking across is safe; it's where a unit is when the blow comes that counts. Enemies step off, even breaking away from an engagement to do it.\n\n`
     + `Explosion! hits hardest at the center, and spends all your mana: the more, the bigger the blast.`);
@@ -519,7 +537,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Poison (spiders, wyverns) stacks too, but each stack adds to its damage.`);
   add('Battle', burn?.name ?? 'Burn', `From fire skills. ${burn?.description ?? ''}`);
   add('Battle', chilled?.name ?? 'Chilled', `From ice skills. ${chilled?.description ?? ''}`);
-  add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike, and enemy curses: Jinx, a harpy's Luring Song, a vampire's Dominate. ${shocked?.description ?? ''}`);
+  add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike, and enemy curses: an Outcast Witch's Jinx, a vampire's Dominate. ${shocked?.description ?? ''}`);
   add('Battle', STATUSES.stone?.name ?? 'Stone', `From a basilisk's Petrifying Gaze. ${STATUSES.stone?.description ?? ''}`);
   add('Battle', STATUSES.taunted?.name ?? 'Taunted', `From a Black Knight's Challenge. ${STATUSES.taunted?.description ?? ''} It lasts until the end of the unit's next turn.`);
   add('Battle', 'Traps',
