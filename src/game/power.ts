@@ -301,18 +301,22 @@ export function splitUp(g: Fighter[], e: number): number {
   return whole > 0 ? at(e) / whole : 1;
 }
 
+/** How dangerous an enemy type is in a quest type next to a plain fight: its own number (EnemyDef.threat), or the quest type's average. */
+export const threatIn = (enemy: string, quest: QuestType): number => ENEMIES[enemy].threat?.[quest] ?? GUILD.questTypes.threatScale[quest];
+
 /**
- * A quest's enemies as fighters: each type in its mix, as many as it sends, its power times what the quest's type makes of
- * the group, by the one number each quest type has: how dangerous its enemies are (questTypes.threatScale), or in an
- * Assault how much their numbers count (questTypes.numbersExponent). No quest type is a plain fight edge to edge, which the
- * model is fitted to: 1.
+ * A quest's enemies as fighters: each type in its mix, as many as it sends, its power times how dangerous it is in the
+ * quest's type (threatIn). In an Assault the group is met a post at a time as well, so its numbers count for less
+ * (questTypes.numbersExponent). No quest type is a plain fight edge to edge, which the model is fitted to: 1.
  */
 export function questFighters(q: QuestLike): Fighter[] {
-  const foes = Object.entries(q.mix).filter(([, n]) => n > 0).map(([type, n]) => ({ ...enemyFighter(type), weight: n }));
-  if (!q.type) return foes;
-  const numbers = GUILD.questTypes.numbersExponent[q.type];
-  const scale = GUILD.questTypes.threatScale[q.type] * (numbers ? splitUp(foes, numbers) : 1);
-  return foes.map((f) => ({ ...f, factor: (f.factor ?? 1) * Math.sqrt(scale) }));
+  const mix = Object.entries(q.mix).filter(([, n]) => n > 0);
+  const foes = mix.map(([type, n]) => ({ ...enemyFighter(type), weight: n }));
+  const quest = q.type;
+  if (!quest) return foes;
+  const numbers = GUILD.questTypes.numbersExponent[quest];
+  const split = numbers ? splitUp(foes, numbers) : 1;
+  return foes.map((f, i) => ({ ...f, factor: (f.factor ?? 1) * Math.sqrt(threatIn(mix[i][0], quest) * split) }));
 }
 
 const skullCache = new Map<string, number>();

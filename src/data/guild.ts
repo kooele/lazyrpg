@@ -180,7 +180,7 @@ export interface GuildConfig {
     weights: Record<Rank, Record<QuestType, number>>;
     /** Each type's enemy group size, relative to the group its rolled skulls would bring (pay and skulls follow it). */
     enemyScale: Record<QuestType, number>;
-    /** What each type makes of its enemies' power next to a plain fight (skulls, pay, renown and rival chances follow it). */
+    /** Each type's average of what it makes of an enemy's power next to a plain fight, for enemies without a number of their own there (EnemyDef.threat). Skulls, pay, renown and rival chances follow it. */
     threatScale: Record<QuestType, number>;
     /** Quest types whose enemies are met a part at a time (an Assault's posts): how much their numbers count, in place of strength.numbersExponent. */
     numbersExponent: Partial<Record<QuestType, number>>;

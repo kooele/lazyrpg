@@ -714,6 +714,11 @@ export interface EnemyDef {
   ai: EnemyAi;
   /** The great beasts: what an Assault on one's home calls it ("Lair", "Eyrie"). */
   lair?: string;
+  /**
+   * How dangerous it is in each quest type next to a plain fight (its power is multiplied by this). Types left out go by
+   * the quest type's average (questTypes.threatScale in guild.json). Measured by tools/balance/typefit.sim.ts.
+   */
+  threat?: Partial<Record<QuestType, number>>;
   /** Monsters: public/art/monsters/<type id>.svg, drawn as `kind` in `color` (tools/generate-art.mjs).
    *  Humans: body models to pick from (default: the adventurer models). */
   art: { kind: MonsterKind; color?: string; models?: UnitModel[] };
