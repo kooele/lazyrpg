@@ -17,9 +17,14 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   own on top (`threat` in `enemies.json`), and in a Collect dangerous groups count for more (`questTypes.dangerScale`).
 - **The game's own rules:** the simulations play by exactly the rules the game does, with nothing switched off.
 - **The simulated party plays together** (`tactics.ts`), as a person would: everyone goes for the enemy worth most to put
-  down soonest; enemies that heal or shield themselves are left for last, then taken down one at a time; and with the upper
-  hand, members close in around an enemy that could run, hold the blow that would send it running until they can shut it
-  in from every side, and save finishing blows for it. Fliers can't be shut in.
+  down soonest. Enemies that heal or shield themselves go first if the party can burst them down or lock them down (Burn,
+  a Holy hit, engaging one that drains from afar); otherwise they're left for last, then taken down one at a time. With
+  the upper hand, members close in around an enemy that could run, hold the blow that would send it running until they can
+  shut it in from every side, and save finishing blows for it. Fliers can't be shut in.
+- **It knows when to go** (`questsim.ts`): in a Collect, an Explore and a Treasure Hunt, the party pulls out when it's losing
+  or has all the quest pays for, taking what's still easy to get on the way to the edge.
+- **Enemies use their skills:** before a pass, `skilluse` counts how often each enemy skill had a use and was used. A skill
+  that never is means a fault in the AI, or a skill that's worse than the enemy's basic attack.
 
 **The order of a full pass:**
 
@@ -83,6 +88,7 @@ unlucky map can't drag them all down together; the others fight every cell on th
 - `factors` measures every enemy type's `power` in battle against the duel builds at its duel level (`PART=measure`,
   shard it with `TYPES=` and `NAME=`), then `PART=apply` writes the factors into `enemies.json` and rescales stats so
   each type keeps its designed strength (humans: duel level = level; monsters: their `worth`). Run both twice.
+- `skilluse` (`SHARD=0 SHARDS=4 MIXES=1`, one process a shard, then `PART=report`) counts each enemy skill's chances and uses.
 - `groupfit` (`REPORTS=g1,g2 PART=fit`, then `PART=apply`) fits the model to plain battles (`--plan groups --count 2
   --levelOffset -3,0,3`), all at once: the win curve, the expected party's correction by level, and each type's `power` as
   it fights in groups (area attacks and swarms play differently there than one on one). It also moves value from Health
