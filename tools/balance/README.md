@@ -13,8 +13,9 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   60% at 10, 50% at 15, 40% from 20 up, straight lines between.
 - **Fight length:** 10 rounds at level 1 rising to 18 at level 20 (and on). An enemy type is corrected only when its
   fights run more than 25% under or 33% over that, and only back to that limit (`groupfit`).
-- **Quest types** each have one danger scale, plus one for a lone enemy. In an Assault and a Defense each enemy type has its
-  own on top (`threat` in `enemies.json`), and in a Collect dangerous groups count for more (`questTypes.dangerScale`).
+- **Quest types** have one danger number each (`questTypes.threatScale`), hunts included. The only exception: in an Assault
+  and a Defense each enemy type has its own on top (`threat` in `enemies.json`), and only while that cuts the typical miss
+  in score by 3 points or more (`typefit` checks).
 - **The game's own rules:** the simulations play by exactly the rules the game does, with nothing switched off.
 - **The simulated party plays together** (`tactics.ts`), as a person would: everyone goes for the enemy worth most to put
   down soonest. Enemies that heal or shield themselves go first if the party can burst them down or lock them down (Burn,
@@ -31,7 +32,7 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
 1. The adventurers' skill factors (`bestiary-battles PART=factors`), if skills, the AI or the battle rules changed.
 2. Every enemy's `power` one on one, stats rescaled to its worth (`factors`), twice.
 3. Rounds of plain group battles and `groupfit`, until power moves by less than about 5% and fight lengths are in range.
-4. Battles as each quest type and `typefit`, twice (the scales move the levels groups are fought at).
+4. Battles as each of the seven quest types and `typefit`, twice (the numbers move the levels groups are fought at).
 5. The check: `--plan levels` with seeds no fit has used (`--seedStart 100`), and `checkranks.py`.
 6. Rewards: `strength.skulls` moved along if the same group's skulls moved (`campaign` for the pace), each rank's skulls
    still reaching the strongest group (`questmix`), and the tests.
@@ -95,9 +96,9 @@ unlucky map can't drag them all down together; the others fight every cell on th
   to attacks for types whose fights run too long, the other way for those too short (worth and skulls stay the same).
   After changing enemies, `remeta` brings old reports' model columns up to date, so rounds can be pooled.
 - `typefit` (`REPORTS=ty-assault,ty-defense,... PART=fit`, then `PART=apply`) fits what each quest type makes of its
-  enemies to battles fought as that type (`--plan groups --qtype assault`, and posted quests: `--plan levels`): one scale
-  a type (`questTypes.threatScale`), one more for a lone enemy (`aloneScale`), and each enemy type's own (`threat` in
-  `enemies.json`) in the quest types where that cuts the miss enough (it says by how much); then the expected party's
+  enemies to battles fought as that type (`--plan groups --qtype assault`, and posted quests: `--plan levels`): one number
+  a type (`questTypes.threatScale`), and in an Assault and a Defense each enemy type's own (`threat` in `enemies.json`)
+  if that cuts the miss enough (it says by how much); then the expected party's
   correction by level (`strength.skillGroupCorrection`), so that posted quests come out right.
 - `bestiary-battles` with `PART=factors` measures the adventurers' skill factors (into `bestiary-battles.json`; copy
   them into `strength.skillFactors`; `BUILDS=guardian,caster NAME=x` measures only those builds, into
