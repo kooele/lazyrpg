@@ -1093,7 +1093,8 @@ export function raidsOn(battle: Battle, u: Unit): boolean {
 
 /**
  * Nimble Escape (Hit and Run): where `u` goes with the free move it got for spending its last AP: the tile in reach
- * where it's safest. Null when it has no free move, can't use it (engaged), or is no safer anywhere else.
+ * where it's safest (engaged: of those around its opponent). Null when it has no free move, can't use it (Frozen), or
+ * is no safer anywhere else.
  */
 export function bonusMoveTile(battle: Battle, u: Unit): Point | null {
   if (!u.bonusMove || !battle.canMove(u) || battle.outcome()) return null;

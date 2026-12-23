@@ -500,6 +500,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Engagement',
     `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can't move, and you can only attack your opponent, with Melee attacks, your basic attack or skills that swing it (and heal or cleanse yourself). Spells, other ranged attacks and the Hand Bow wait until you break free.\n\n`
     + `Disengage breaks free, but your opponent gets a free basic attack. Disengage skills (like Shadow Step) slip out with no free attack. Knockbacks, pushes (Sonic Boom) and falling also end it.\n\n`
+    + `The free move from Hit and Run or Nimble Escape works while engaged, but only to walk around the opponent, staying next to it.\n\n`
     + `An engaged unit has its back to the 3 tiles on the far side from its opponent: Backstab strikes from there.`);
   add('Battle', 'Overwatch',
     `Overwatch ends the turn and watches a 60° arc as far as your weapon reaches. The first enemy to move into it takes your basic attack and keeps moving.\n\n`

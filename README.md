@@ -495,7 +495,7 @@ Encounter size comes from the quest, never from your party: its group's mix. A l
 ### Engagement
 
 Hitting a unit with an **Engage** skill (or the **Basic Attack** on an adjacent target, diagonals included) locks you both together, unless the target is already engaged with someone else (the Engage skill itself steals such an engagement). While engaged:
-- You can't move, you can only attack your opponent, and you can only heal or cleanse yourself.
+- You can't move, you can only attack your opponent, and you can only heal or cleanse yourself. The free move from Hit and Run or Nimble Escape still works, but only to walk around your opponent, staying next to it all the way.
 - Your attacks must be **Melee** or your weapon: the Basic Attack (a bow fights in Melee mode) and Weapon skills that swing it (Double Strike, Execute, Power Strike, Quick Attack). Spells and other ranged attacks (Arcane Bolt, Fireball, a ready Hand Bow) wait until you break free; Arcane Pulse and Pocket Sand are Melee. Buffs on yourself, toggles and Disengage skills still work.
   - Attacks are fine as long as they hit your opponent: aimed at them (diagonals included), Circle Swing (even if it also catches others), and Charge on the opponent itself (no dash, just the strike).
 - **Disengage** (button in the battle sidebar) breaks free, but your opponent gets a free basic attack on you (an opportunity attack). You can then move and act normally.

@@ -51,6 +51,8 @@ export interface Overwatch {
 
 /** Action points every unit gets each turn: one movement AP and one action AP. */
 export const AP_PER_TURN = 2;
+/** How far apart (tiles, diagonals included) two engaged units can be; any further and the engagement is over. */
+const ENGAGED_REACH = 1.5;
 
 /**
  * A party member who fell (see Battle.fall): out of the fight, lying where they fell. Bleeding out, they lose
@@ -1130,7 +1132,7 @@ export class Battle {
     const events: BattleEvent[] = [];
     for (const u of this.living()) {
       const o = this.opponentOf(u);
-      if (o && (!o.alive || dist(u, o) > 1.5 + EPS)) {
+      if (o && (!o.alive || dist(u, o) > ENGAGED_REACH + EPS)) {
         this.breakEngagement(u);
         events.push({ type: 'disengage', source: u.uid, target: o.uid, reason: 'separated' });
       }
@@ -1509,9 +1511,14 @@ export class Battle {
     return this.isBasic(u, this.def(u, skillId)) && !!this.statusWith(u, 'freeBasicAttacks');
   }
 
-  /** Regular move: needs the movement AP (and not engaged). */
+  /** Regular move: needs the movement AP. Engaged, only Hit and Run's free move works, to circle the opponent (see circles). */
   canMove(u: Unit): boolean {
-    return this.canAct(u) && !u.moved && u.ap >= 1 && !u.engagedWith && !this.isFrozen(u);
+    return this.canAct(u) && !u.moved && u.ap >= 1 && (!u.engagedWith || !!this.circles(u)) && !this.isFrozen(u);
+  }
+
+  /** The opponent `u` can circle: engaged, with Hit and Run's free move to use. It has to stay next to it all the way. */
+  private circles(u: Unit): Unit | null {
+    return u.bonusMove && this.canAct(u) ? this.opponentOf(u) : null;
   }
 
   /** Is the unit's turn still going (it may have AP or free actions left)? */
@@ -1622,12 +1629,14 @@ export class Battle {
    * can't pass through anyone, friend or foe (only leaps and teleports get past). Costs are fractional: a step can be
    * taken while the Movement left, rounded up, covers it (3.5 left allows a 4-cost step).
    * `avoid`: tiles it won't step onto, e.g. enemy overwatch arcs (see watchedTiles).
+   * Hit and Run's free move while engaged only goes around the opponent, on the tiles next to it (see circles).
    */
   reachable(u: Unit, avoid?: Set<string>): Map<string, ReachInfo> {
     const budget = this.stat(u, 'movement');
     const result = new Map<string, ReachInfo>([[key(u.x, u.y), { cost: 0, prev: null, hazards: 0 }]]);
     const frontier: { x: number; y: number; cost: number; hazards: number }[] = [{ x: u.x, y: u.y, cost: 0, hazards: 0 }];
     const { costs, through } = this.movementRules(u);
+    const circled = this.circles(u);
     // Cowardly, Hot-Headed: steps away from (or toward) the enemies it knows of cost less.
     const foes = traitValueOf(u.character, 'moveAway') || traitValueOf(u.character, 'moveToward') ? this.knownFoes(u).map((f) => f.at) : [];
     // Tiles it can cross but not stop on (Flight over units, Incorporeal through rock): kept apart (see pathTo).
@@ -1651,6 +1660,7 @@ export class Battle {
         const nx = cur.x + d.x;
         const ny = cur.y + d.y;
         if (!enterable(nx, ny)) continue;
+        if (circled && dist(circled, { x: nx, y: ny }) > ENGAGED_REACH + EPS) continue;
         if (blocked(nx, ny)) continue; // can't pass through units
         const diagonal = d.x !== 0 && d.y !== 0;
         // No cutting corners: both tiles beside a diagonal step must be passable and free of units.
@@ -1889,7 +1899,8 @@ export class Battle {
 
   /**
    * Hit and Run: `u` just spent its last AP (it had `before`). If it has a bonusMove status, that's used up and the
-   * unit gets one free movement action: 1 AP, usable only to walk or for a Movement, Leap or Teleport skill.
+   * unit gets one free movement action: 1 AP, usable only to walk (engaged: only around its opponent) or for a
+   * Movement, Leap or Teleport skill.
    */
   private bonusMoveCheck(u: Unit, before: number): BattleEvent[] {
     if (!u.alive || before <= 0 || u.ap > 0 || u.bonusMove) return [];
