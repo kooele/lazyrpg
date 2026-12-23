@@ -1,6 +1,6 @@
-# Tactical Battles, First Set: Spacing, Circling, Collisions and the Danger Readout (Plan)
+# Tactical Battles, First Set: Spacing, Circling, Collisions, Overwatch and the Danger Readout (Plan)
 
-Status: proposed, nothing built. The three rules were tried out in a throwaway copy of the game to check the numbers
+Status: proposed, nothing built. The rules were tried out in a throwaway copy of the game to check the numbers
 (see [What the Prototype Showed](#what-the-prototype-showed)).
 
 ## Goals
@@ -17,16 +17,13 @@ The numbers go in `stats.json`, next to `injury` and `forestProjectileReduction`
 
 ### Spacing
 
-Units need room to fight. Every unit standing next to another changes its stats:
+Units need room to fight. Every unit standing next to another, **friend or foe**, takes some of its P.Atk and M.Atk:
+**10%** if it stands straight beside it, **7%** if it stands diagonally.
 
-| Neighbour | Straight | Diagonal |
-|---|---|---|
-| Anyone, friend or foe | -10% P.Atk and M.Atk | -7% P.Atk and M.Atk |
-| An ally, on top of that | +10% Defense | +7% Defense |
-
-- **Each neighbour multiplies**, with no cap. Two straight neighbours make -19% attack, four make -34%, and a unit
-  surrounded on all 8 sides fights at about half strength. Two allies straight beside it make +21% Defense.
-- It multiplies on its own, after everything else on the stat. Other bonuses still add up first (`pctFactor`).
+- **Each neighbour takes its share of what's left**, with no cap, like any other penalty in the game (`pctFactor`). Two
+  straight neighbours make -19%, four make -34%, and a unit surrounded on all 8 sides fights at about half strength.
+- **Allies give no bonus.** What a friend beside you does is take up a tile an enemy can't stand on. That protects you
+  already, so it doesn't add Defense on top.
 - **Doesn't count:** units bleeding out, those that have left, and Stealthed units the other side can't see (or the
   stat would give them away).
 - **A skill uses the count from when it lands**, after any dash or leap that is part of it, for all its hits. So the
@@ -46,7 +43,7 @@ An engaged unit can spend its **movement AP** to step around its opponent, using
 leaving the 8 tiles around it. On grass that is 2 steps, a quarter turn. In forest, or with a Longbow, Chilled or badly
 hurt, it is 1 step or none.
 
-- With Spacing, this is how a fighter in melee gets out of a crowd, moves to an ally's side, or makes room for a friend.
+- With Spacing, this is how a fighter in melee gets out of a crowd or makes room for a friend.
   It also turns the opponent's back toward someone with Backstab.
 - There is no free attack for the opponent. Leaving the ring still takes Disengage.
 - It is a normal walk in every other way: overwatch, traps and ground effects catch it, and Undo Move takes it back.
@@ -69,6 +66,17 @@ of the push that was left, as Physical damage reduced by Defense.
   Tail Sweep, Wing Buffet and Set Spear. Pulls (Luring Song) don't collide.
 - A push that doesn't move the target still doesn't break its engagement.
 
+### All-Round Overwatch
+
+Overwatch always watches the **8 tiles around the unit**, on top of its 60° arc. It is still one shot: the first enemy to
+step onto any watched tile takes the basic attack, and the watch is spent.
+
+- An enemy already next to the watcher sets it off by moving to another tile around it, not by staying or walking away.
+- Weapons that reach 1.5 tiles only reach those 8 tiles, so the direction no longer matters for them. For a bow, a Spear
+  or a Staff, the arc still adds what lies further out.
+- An enemy that leaps in next to the watcher is shot too. Teleports still slip past.
+- Set Spear is a skill of its own and keeps its 90° arc.
+
 ### Danger Readout
 
 It has two parts, and neither changes a rule.
@@ -88,30 +96,33 @@ AI against AI, the expected party against quests at its level, on the same quest
 the share of the party's turns that end on the tile they started on. The score is the balance tools' own
 (`tools/balance/README.md`).
 
-| Level | Battles (now / Spacing / all three) | Stands still now | With Spacing | With all three | Score now | With all three |
+| Level | Battles (now / Spacing / full set) | Stands still now | With Spacing | With the full set | Score now | With the full set |
 |---|---|---|---|---|---|---|
-| Packs, up to 6 | 60 / 60 / 60 | 40% | 34% | 29% | 76% | 75% |
-| 3 | 72 / 72 / 72 | 31% | 32% | 22% | 76% | 77% |
-| 8 | 144 / 72 / 144 | 45% | 46% | 37% | 65% | 60% |
-| 14 | 96 / 48 / 96 | 43% | 43% | 32% | 60% | 57% |
+| Packs, up to 6 | 60 / 60 / 60 | 40% | 35% | 28% | 76% | 74% |
+| 3 | 72 / 72 / 72 | 31% | 32% | 22% | 76% | 78% |
+| 8 | 144 / 72 / 144 | 45% | 45% | 36% | 65% | 59% |
+| 14 | 96 / 48 / 96 | 43% | 41% | 31% | 60% | 57% |
 
 - **Diagonals at 70% work well.** At level 8 the score came out the same as with diagonals in full, within the margin of
-  error. Standing diagonally is slightly better for attacking (-7% instead of -10%), but it didn't take over: 43% to 66%
-  of attacks on a neighbour were diagonal, and half the tiles around a unit are.
+  error (measured while allies still gave Defense). Standing diagonally is slightly better for attacking, but it didn't
+  take over: 44% to 64% of attacks on a neighbour were diagonal, and half the tiles around a unit are.
 - **Spacing alone doesn't get fighters moving, Circling does.** An engaged unit can't act on a crowd it can't step out
   of. The two belong together.
-- **Crowding costs enemies more:** they attack at 6 to 11% less on average, the party at 4 to 6% less.
-- **The Defense bonus is the weak part.** At 63 Defense, +10% means only about 4% less damage taken, for 10% less
-  attack. The simulated party rarely stood together for it, and +25% didn't change that. A player holding a line on
-  purpose may get more from it, so it's worth another look after some real battles.
-- **Collisions are small:** about 1% of the party's damage from level 8. They reward a good push without deciding
+- **Crowding costs enemies more:** they attack at 6 to 12% less on average, the party at 4 to 6% less.
+- **Dropping the Defense bonus changed nothing measurable.** The simulated party had rarely stood together for it.
+- **Overwatch goes from 1 tile to 8 with a 1.5-tile weapon.** Today its arc is so narrow up close that a sword watches a
+  single tile. In the prototype, an enemy coming from behind was shot, and so was one already beside the watcher that
+  stepped to another tile around it. One that walked away wasn't.
+- **These battles can't say how strong the new Overwatch is.** The AI only uses it when it has nothing else to do, so it
+  dealt under 0.5% of the party's damage before and after. A player will get much more out of it.
+- **Collisions are small:** 1 to 2% of the party's damage from level 8. They reward a good push without deciding
   battles.
 - **The score changes are rough.** The margin of error is about 3 points at level 8 and 4 at level 14, so the balance
   pass has to settle them. Battles last about as long as before.
 
 ## Build Order
 
-Each step ends with the tests passing and the game playable. Step 1 can ship alone. Steps 2 to 4 should ship together,
+Each step ends with the tests passing and the game playable. Step 1 can ship alone. Steps 2 to 5 should ship together,
 since each changes the balance.
 
 ### 1. Danger Readout
@@ -126,17 +137,16 @@ since each changes the balance.
 
 ### 2. Spacing
 
-- `Battle.stat` applies it last to P.Atk, M.Atk and Defense, so damage, heals, shields and the stat panel all follow.
+- `Battle.stat` adds a penalty per neighbour to P.Atk and M.Atk, so damage, heals, shields and the stat panel all follow.
   `stat` runs very often, so the neighbour count has to be cheap.
 - **Previews need an "as if it stood there".** `previewHits` works from where the attacker stands now. It needs the tile
   the attack would come from (the landing tile for Charge and leaps), or a planned move would show the wrong damage. The
   healing and shield previews and `dangerAt` need the same.
-- AI: `scoreSkill` passes the tile it is considering, and `planMove` weighs danger with the Defense a unit would have
-  there. A new score for crowding counts what a tile takes from its neighbours' attacks: good next to foes, bad next to
-  friends. **Beasts** only mind their own attack, **evil** ones ignore their friends, **tribal** and **human** ones weigh
-  it all.
+- AI: `scoreSkill` passes the tile it is considering. A new score for crowding counts what a tile takes from its
+  neighbours' attacks: good next to foes, bad next to friends. **Beasts** only mind their own attack, **evil** ones
+  ignore their friends, **tribal** and **human** ones weigh it all.
 - Screen: the stat panel already turns changed stats red or green. While a move is previewed, it shows the stats on the
-  planned tile. The unit's effects gain a line such as "Crowded: -19% Attack, +10% Defense", and `statTip` explains it.
+  planned tile. The unit's effects gain a line such as "Crowded: -19% Attack", and `statTip` explains it.
 
 ### 3. Circling
 
@@ -161,11 +171,23 @@ since each changes the balance.
   already asks before an attack hits an ally, and a collision that would hurt one asks too.
 - AI: `scoreSkill` adds the collision damage to a push, and takes it away for allies.
 
-### 5. Balance Pass
+### 5. All-Round Overwatch
+
+- A setting on the skill (`cone.around` in `skills.json`), so Set Spear stays as it is. One helper works out the watched
+  tiles for the watch itself (`perform`), the aiming preview (`areaTiles`) and the tile diagram (`reach.ts`), so they
+  can't drift apart. The board already shades whatever tiles a watch holds.
+- With a 1.5-tile weapon there is nothing to aim: pressing Overwatch sets it at once, like a toggle.
+- AI: humans and tribal enemies walk around watched tiles where they can, but there is no way around the ring to a
+  watcher they want to fight. The code that sends one of them in to draw the shot already covers a whole group that
+  waits. It needs a test for a single watcher with a melee weapon.
+- Texts: the skill's description, the Guide's Overwatch entry and the README.
+
+### 6. Balance Pass
 
 A full pass in the order given in `tools/balance/README.md`, starting from the skill factors, because the battle rules
-and the AI both changed. Before it, teach the simulated party (`tactics.ts`) to act in the new order, and to weigh the
-crowd when it closes in around an enemy.
+and the AI both changed. Before it, teach the simulated party (`tactics.ts`) to act in the new order, to weigh the
+crowd when it closes in around an enemy, and to use Overwatch on purpose. Otherwise the pass will rate quests as if
+nobody did.
 
 The result to look for: the scores are back on their targets, and at levels 8 and 14 no more than about 35% of the
 party's turns end where they started.
@@ -174,9 +196,10 @@ party's turns end where they started.
 
 - **Tests:** one block per rule, covering each "counts" and "doesn't count" line above, preview against real damage, and
   one AI case for each temperament. In the prototype 34 battle tests failed, nearly all because they expect exact damage
-  between neighbours. `Battle` already takes its rules as an argument, so the shared test setup can switch Spacing off
+  between neighbours. One more lists the exact tiles a Spear watches. `Battle` already takes its rules as an argument, so the shared test setup can switch Spacing off
   where it isn't the subject. The 3 tests that say engaged units can't move change to the new rule.
-- **Guide:** new entries Spacing, Circling, Collisions and Threats. Engagement, Percentages and Move Preview are updated.
+- **Guide:** new entries Spacing, Circling, Collisions and Threats. Engagement, Overwatch and Move
+  Preview are updated.
 - **Saves:** nothing a save stores changes, so this fits the current version line.
 
 ## Decisions
@@ -184,6 +207,8 @@ party's turns end where they started.
 - **Spacing instead of Flanking.** An earlier draft gave attacks from behind +20% damage. It was dropped for a general
   rule about where units stand.
 - **Diagonal neighbours count for 70%.**
+- **No Defense bonus for adjacent allies.** An earlier draft gave +10% each. Blocking a tile is benefit enough.
+- **Overwatch covers all 8 tiles around the unit.**
 
 Still to confirm:
 
