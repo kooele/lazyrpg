@@ -46,6 +46,8 @@ export interface StatConfig {
   /** Injury: a unit loses movementLoss x (the share of its HP it's missing)^exponent of its Movement. */
   injury: { movementLoss: number; exponent: number };
   forestProjectileReduction: number;
+  /** Spacing: what each unit next to another takes off its P.Atk and M.Atk, and the share of that a diagonal one takes. */
+  spacing: { attackPenalty: number; diagonal: number };
   /** XP to go from level L to L + 1: a x L^2 + b x L + c. */
   xpPerLevel: { a: number; b: number; c: number };
   map: MapRules;
@@ -116,6 +118,10 @@ export function parseStatConfig(data: unknown): StatConfig {
       return { movementLoss: num(i.movementLoss, 'injury.movementLoss'), exponent: num(i.exponent ?? 1, 'injury.exponent') };
     })(),
     forestProjectileReduction: num(rec.forestProjectileReduction ?? 0, 'forestProjectileReduction'),
+    spacing: (() => {
+      const s = obj(rec.spacing ?? { attackPenalty: 0 }, 'spacing');
+      return { attackPenalty: num(s.attackPenalty, 'spacing.attackPenalty'), diagonal: num(s.diagonal ?? 1, 'spacing.diagonal') };
+    })(),
     map: { width: Math.round(num(map.width, 'map.width')), height: Math.round(num(map.height, 'map.height')) },
     movementCosts: {
       grass: num(costs.grass, 'movementCosts.grass'),
@@ -133,6 +139,7 @@ export function parseStatConfig(data: unknown): StatConfig {
   if (cfg.injury.movementLoss < 0 || cfg.injury.movementLoss > 1) throw new Error('stats.json: "injury.movementLoss" must be from 0 to 1');
   if (!(cfg.injury.exponent > 0)) throw new Error('stats.json: "injury.exponent" must be positive');
   if (cfg.forestProjectileReduction < 0 || cfg.forestProjectileReduction > 1) throw new Error('stats.json: "forestProjectileReduction" must be from 0 to 1');
+  for (const k of ['attackPenalty', 'diagonal'] as const) if (cfg.spacing[k] < 0 || cfg.spacing[k] > 1) throw new Error(`stats.json: "spacing.${k}" must be from 0 to 1`);
   if (cfg.base.movement < 1) throw new Error('stats.json: "base.movement" must be at least 1');
   if (!(cfg.movementCosts.grass > 0)) throw new Error('stats.json: "movementCosts.grass" must be positive');
   if (cfg.diagonalMoveCost < 1) throw new Error('stats.json: "diagonalMoveCost" must be at least 1');

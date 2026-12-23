@@ -54,6 +54,12 @@
   "forestProjectileReduction": 0.2,
   "_forestProjectileReduction": "A unit standing in forest takes this much less damage from projectiles (skills tagged projectile or indirect: arrows, bolts, spells you shoot). 0.2 = 20% less.",
 
+  "spacing": {
+    "_comment": "Units need room to fight: in battle every unit standing next to another, friend or foe, takes attackPenalty of its P.Atk and M.Atk (0.1 = 10%), or that times diagonal if it stands diagonally (0.7: 7%). Each neighbour takes its share of what's left, like any penalty. 0 switches it off.",
+    "attackPenalty": 0.1,
+    "diagonal": 0.7
+  },
+
   "movementCosts": {
     "_comment": "Movement points to enter one tile (barricade: a village fence or palisade, in Defense; road: the dirt road into a village). Movement 16 = 4 grass tiles. The grass cost also converts Movement into tiles for Movement-scaled skills (Charge).",
     "grass": 4,

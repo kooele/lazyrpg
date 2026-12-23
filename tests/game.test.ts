@@ -63,6 +63,8 @@ STAT_CONFIG.base.defense = 0;
 STAT_CONFIG.base.resist = 0;
 STAT_CONFIG.growthPerLevel.defense = 10;
 STAT_CONFIG.growthPerLevel.resist = 10;
+// Spacing is off here (neighbours would lower every number below); tactics.test.ts covers it.
+STAT_CONFIG.spacing.attackPenalty = 0;
 
 // Gear is pinned the same way: no base stats and no No Armor penalty, and the weapons these tests use keep the
 // multipliers they were written with (Sword and Shield x1.25 Def, Staff x0.6 P.Atk / x1.2 M.Atk / x0.8 Def, Longbow

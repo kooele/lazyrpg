@@ -178,7 +178,11 @@ export function playWith(battle: Battle, team: Team, how: Tactics): void {
 /** What bringing one unit onto the field is worth, per point of its Health. */
 const SUMMON_VALUE = 0.5;
 
-function scoreSkill(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number {
+/** What using `skill` from `from` at `aim` is worth, in the crowd the user would stand in as it lands (Spacing). */
+const scoreSkill = (battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number =>
+  battle.asIfAt(u, battle.strikesFrom(u, skill, aim, from), () => scoreHits(battle, u, skill, from, aim));
+
+function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number {
   skill = battle.skillFor(u, skill);
   const kind = aiTypeOf(u);
   // Traps: worth setting where a foe is likely to come through (see trapTiles).
@@ -861,10 +865,32 @@ function attackPlan(
     const risk = care * (danger.get(key(tile.x, tile.y))! - leastDanger);
     // Zone damage on the way and at the end is certain, so it counts in full.
     const score = found.score + free * 0.5 + terrain - risk - zoneHazard(battle, u, reach, tile) - reach.get(key(tile.x, tile.y))!.cost * 0.1
-      - formation(battle, u, tile) - pinCost(battle, u, tile) + (how?.tile(u, tile) ?? 0);
+      - formation(battle, u, tile) - pinCost(battle, u, tile) + crowdValue(battle, u, tile) + (how?.tile(u, tile) ?? 0);
     if (score > (best?.score ?? 0)) best = { plan: { moveTo: tile, action: found.action }, score };
   }
   return best;
+}
+
+/** The share of a neighbour's attack a tile's crowding is worth: it may not attack at all, or may move off first. */
+const CROWDING_COUNTS = 0.6;
+
+/**
+ * Spacing: what standing on `tile` takes from the attacks of the units next to it. Good next to foes, bad next to
+ * friends. Beasts don't think of it, and evil doesn't care about its friends.
+ */
+function crowdValue(battle: Battle, u: Unit, tile: Point): number {
+  const kind = aiTypeOf(u);
+  const { attackPenalty, diagonal } = battle.rules.spacing;
+  if (kind === 'beast' || !attackPenalty) return 0;
+  let value = 0;
+  for (const o of battle.living()) {
+    if (o === u || dist(o, tile) > 1.5 + EPS || battle.hiddenFrom(u, o)) continue;
+    const share = attackPenalty * (o.x !== tile.x && o.y !== tile.y ? diagonal : 1);
+    const loss = share * Math.max(battle.stat(o, 'pAtk'), battle.stat(o, 'mAtk')) * CROWDING_COUNTS;
+    if (o.team !== u.team) value += loss;
+    else if (kind !== 'evil') value -= loss;
+  }
+  return value;
 }
 
 /**

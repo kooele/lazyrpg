@@ -846,6 +846,59 @@ export class Battle {
     return u.stats.health > 0 ? this.rules.injury.movementLoss * Math.min(1, Math.max(0, 1 - u.hp / u.stats.health)) ** this.rules.injury.exponent : 0;
   }
 
+  /** Units being worked out as if they stood somewhere else, by uid (see asIfAt). */
+  private readonly supposed = new Map<string, Point>();
+
+  /**
+   * Run `fn` as if `u` stood on `p`, for the stats that go by who stands next to whom (Spacing): what a planned move
+   * would change. Everything else (range, sight, who is in the way) still goes by where it really stands.
+   */
+  asIfAt<T>(u: Unit, p: Point, fn: () => T): T {
+    const before = this.supposed.get(u.uid);
+    this.supposed.set(u.uid, { x: p.x, y: p.y });
+    try {
+      return fn();
+    } finally {
+      if (before) this.supposed.set(u.uid, before);
+      else this.supposed.delete(u.uid);
+    }
+  }
+
+  /** Where the user of a skill aimed at `tile` stands as it lands: after a charge or leap, else where it uses it from. */
+  strikesFrom(u: Unit, skill: SkillDef, tile: Point, from: Point = u): Point {
+    if (skill.charge) return this.chargeDestination(u, tile, from, this.skillFor(u, skill)) ?? from;
+    return skill.target === 'emptyTile' && (skill.teleport || hasTag(skill, 'leap')) ? tile : from;
+  }
+
+  /** The crowd a skill's user stands in as the skill lands: it keeps it for the whole skill (see perform). */
+  private struckIn: { uid: string; pcts: number[] } | null = null;
+
+  /**
+   * Spacing: what each unit next to `u` takes off its P.Atk and M.Atk, friend or foe (diagonal ones less; see
+   * stats.json). A Stealthed foe doesn't count: the lower stat would give it away.
+   */
+  private crowdPcts(u: Unit): number[] {
+    const { attackPenalty, diagonal } = this.rules.spacing;
+    if (!attackPenalty) return [];
+    if (this.struckIn?.uid === u.uid) return this.struckIn.pcts;
+    const at = this.supposed.get(u.uid) ?? u;
+    const out: number[] = [];
+    for (const o of this.units) {
+      if (o === u || !o.alive || o.exited) continue;
+      const p = this.supposed.get(o.uid) ?? o;
+      const dx = Math.abs(p.x - at.x);
+      const dy = Math.abs(p.y - at.y);
+      if (dx > 1 || dy > 1 || (o.team !== u.team && this.isStealthed(o))) continue;
+      out.push(-attackPenalty * (dx && dy ? diagonal : 1));
+    }
+    return out;
+  }
+
+  /** The share of its P.Atk and M.Atk `u` loses to the units next to it (Spacing): 0.19 with two straight beside it. */
+  crowding(u: Unit): number {
+    return 1 - pctFactor(this.crowdPcts(u));
+  }
+
   /**
    * Current stat including status effects: flat bonuses first, then every percentage together (statuses, zones, passives,
    * traits): the bonuses add up, with the ones already in the unit's stats, then the penalties multiply (see pctFactor).
@@ -867,6 +920,8 @@ export class Battle {
       const pct = STATUSES[s.id]?.statPct?.[stat];
       if (pct) pcts.push(pct * statusStrength(s));
     }
+    // Spacing: every unit next to it takes some of its attack.
+    if (stat === 'pAtk' || stat === 'mAtk') pcts.push(...this.crowdPcts(u));
     // Injury: the more HP it's missing, the slower it gets (a penalty like any other: Slow and Chilled multiply with it).
     if (stat === 'movement') pcts.push(-this.injury(u));
     // Zones the unit stands in (Rain: -25% P.Atk and M.Atk for the caster's enemies).
@@ -3117,6 +3172,20 @@ export class Battle {
    * (Blitz). Without it a push goes straight away from the user and a follow-up picks the nearest enemy it can reach.
    */
   perform(u: Unit, skillId: string, tile: Point, aim2?: Point): BattleEvent[] {
+    try {
+      return this.carryOut(u, skillId, tile, aim2);
+    } finally {
+      this.struckIn = null;
+    }
+  }
+
+  /** From here on the skill `u` is using hits as it does in the crowd it stands in now, whoever falls or is thrown back. */
+  private fixCrowd(u: Unit): void {
+    this.struckIn = null;
+    this.struckIn = { uid: u.uid, pcts: this.crowdPcts(u) };
+  }
+
+  private carryOut(u: Unit, skillId: string, tile: Point, aim2?: Point): BattleEvent[] {
     this.actionSeq += 1;
     const skill = this.def(u, skillId);
     if (!skill) throw new Error(`Unknown skill ${skillId}`);
@@ -3206,6 +3275,7 @@ export class Battle {
         return events;
       }
     }
+    this.fixCrowd(u);
     if (skill.zone) {
       const placed = this.zoneTiles(skill.zone, tile);
       events.push(this.addZone(skillId, skill.name, u, skill.zone, placed, tile, spent));
@@ -3299,6 +3369,7 @@ export class Battle {
         const short = this.chargeTo(u, skill, next, events);
         const t2 = this.unitAt(next.x, next.y);
         if (!u.alive || !t2 || (short && dist(u, t2) > 1.5 + EPS)) break;
+        this.fixCrowd(u);
         this.strike(u, skill, used, [t2], events);
         struck.push(t2);
       }

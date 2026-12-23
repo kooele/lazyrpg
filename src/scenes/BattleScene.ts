@@ -1576,6 +1576,8 @@ export class BattleScene extends Phaser.Scene {
     if (u.overwatch) effects.push(`Watching: ${SKILLS[u.overwatch.skillId].name}`);
     const opp = b.opponentOf(u);
     if (opp) effects.push(`Engaged with ${opp.character.name}`);
+    const crowd = Math.round(this.asPlanned(() => b.crowding(u)) * 100);
+    if (crowd) effects.push(`Crowded: -${crowd}% Attack`);
     if (wavering(b, u)) effects.push('Wavering (would flee or surrender on its turn)');
     const mode = b.modeName(u);
     if (mode) effects.push(`Bow Mode: ${mode}${b.activeMode(u) !== u.weaponMode ? ` (${b.modeName(u, b.activeMode(u))} while engaged)` : ''}`);
@@ -1587,15 +1589,21 @@ export class BattleScene extends Phaser.Scene {
     return effects.join(', ');
   }
 
+  /** What `fn` works out, with the selected unit on the tile its previewed move would take it to (if there is one). */
+  private asPlanned<T>(fn: () => T): T {
+    const u = this.selected;
+    return u && this.plan ? this.battle.asIfAt(u, this.plan.tile, fn) : fn();
+  }
+
   /**
    * A unit's battle stats for the icon grid, always in the same slots: HP, MP, Move / P.Atk, M.Atk, Vision (with fog
-   * of war) / Def, Res. Stats raised by statuses or terrain are green, lowered ones red. `tips`: hovering a cell
-   * explains the stat in the info box.
+   * of war) / Def, Res. Stats raised by statuses or terrain are green, lowered ones red. While a move is
+   * previewed, they're what it would make of them (Spacing). `tips`: hovering a cell explains the stat in the info box.
    */
   private statCells(u: Unit, tips: boolean): (StatCell | null)[] {
     const b = this.battle;
     const cell = (k: StatKey): StatCell => {
-      const v = b.stat(u, k);
+      const v = this.asPlanned(() => b.stat(u, k));
       const base = u.stats[k];
       return { stat: k, value: statText(k, v), color: v > base ? COLORS.good : v < base ? COLORS.bad : undefined, onHover: tips ? () => this.showInfo(this.statTip(u, k)) : undefined };
     };
@@ -1634,13 +1642,13 @@ export class BattleScene extends Phaser.Scene {
       const shield = k === 'health' ? b.shieldOf(u) : 0;
       return `${info.name}: ${k === 'health' ? u.hp : u.mp}/${u.stats[k]}${shield ? ` +${shield} Shield` : ''}\n${info.description}`;
     }
-    const v = b.stat(u, k);
+    const v = this.asPlanned(() => b.stat(u, k));
     const base = u.stats[k];
-    // Injury is a percentage of what everything else leaves (Battle.stat).
-    const hurt = k === 'movement' ? b.injury(u) : 0;
+    // Injury and the crowd around it (Spacing) take a percentage of what everything else leaves (Battle.stat).
+    const hurt = k === 'movement' ? b.injury(u) : k === 'pAtk' || k === 'mAtk' ? this.asPlanned(() => b.crowding(u)) : 0;
     const fromStatuses = Math.round((v / (1 - hurt) - base) * 10) / 10;
     const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
-    const parts = [`Base ${base}`, Math.abs(fromStatuses) > 0.1 ? `Statuses ${signed(fromStatuses)}` : '', hurt >= 0.005 ? `Injury -${Math.round(hurt * 100)}%` : ''].filter(Boolean);
+    const parts = [`Base ${base}`, Math.abs(fromStatuses) > 0.1 ? `Statuses ${signed(fromStatuses)}` : '', hurt >= 0.005 ? `${k === 'movement' ? 'Injury' : 'Crowded'} -${Math.round(hurt * 100)}%` : ''].filter(Boolean);
     const pct = statEffectPct(k, v);
     const effect = pct === null ? '' : k === 'defense'
       ? `Takes ${Math.abs(pct)}% ${pct >= 0 ? 'less' : 'more'} damage.` : `${pct}% chance to shrug off each debuff.`;
@@ -2182,7 +2190,12 @@ export class BattleScene extends Phaser.Scene {
     this.showInfo(info, shown);
   }
 
+  /** What using `s` from `from` on `tile` would do, line by line, with the user where it would stand as it lands. */
   private preview(u: Unit, s: SkillDef, tile: Point, from: Point = u): string {
+    return this.battle.asIfAt(u, this.battle.strikesFrom(u, s, tile, from), () => this.previewLines(u, s, tile, from));
+  }
+
+  private previewLines(u: Unit, s: SkillDef, tile: Point, from: Point): string {
     const b = this.battle;
     if (s.target === 'move') return `→ Dash Here (${b.skillMana(u, s)} MP, uses your last AP)`;
     if (s.cone) return '→ Watch This Cone until Your Next Turn';

@@ -14,6 +14,8 @@ import { parseSave, serializeSave } from '../src/game/save';
 
 STAT_CONFIG.base.defense = 0;
 STAT_CONFIG.base.resist = 0;
+// Spacing is off here (neighbours would lower every number below); tactics.test.ts covers it.
+STAT_CONFIG.spacing.attackPenalty = 0;
 for (const w of Object.values(WEAPONS)) w.base = {};
 ARMORS.none.modifiers = {};
 
