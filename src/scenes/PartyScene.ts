@@ -9,7 +9,7 @@ import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/charac
 import { benchMember, buyGuildDrink, failedQuestRelationship, firePartyMember, fireRenown, guildDrinkBlock, leaderAwayBlock, noteReveals, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, sellSlave, setLineupSlot, setLodging, worksToday } from '../game/city';
 import {
   ACTIVITY_INFO, QUALITY_TEXT, activityMorale, activityOf, autoActivity, campCook, campMorale, canDoActivity, innMorale, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
-  isWork, obedientEnoughToWork, obediencePenalty, scheduledMembers, traitFactor,
+  isWork, obedientEnoughToWork, obediencePenalty, scheduledMembers, scheduleOf, traitFactor,
 } from '../game/condition';
 import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, obedienceAfterDay, isContractMember, isHoused, isSlave, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
@@ -459,7 +459,7 @@ export class PartyScene extends Phaser.Scene {
     const busy = !scheduledMembers(state).some((m) => m.id === c.id);
     text(this, X + 16, sy, 'Schedule', { fontSize: '13px', color: COLORS.gold });
     text(this, X + 16, sy + 16, busy ? 'Starts Tomorrow' : 'Off-Quest Days', { fontSize: '10px', color: COLORS.dim });
-    const now: Schedule = state.schedule[c.id] === 'auto' ? 'auto' : activityOf(state, c);
+    const now: Schedule = scheduleOf(state, c) === 'auto' ? 'auto' : activityOf(state, c);
     const scheduleOption = (s: Schedule): MenuOption => {
       // Auto shows what it picks for today.
       const a = s === 'auto' ? autoActivity(state, c) : s;

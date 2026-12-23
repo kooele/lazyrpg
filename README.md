@@ -73,12 +73,10 @@ The **schedule** (Manage Party) sets what each member does on days they aren't o
 | Marketplace | Sells 2 items from the sale list, −3 Morale (slaves need 25 Obedience) |
 | Day Off | +15 Morale |
 
-Unscheduled members recover or take a day off, whichever cuts their battle penalty more (`defaultActivity` in `src/game/condition.ts`).
-
-On **Auto**, a member picks each day (`ownActivity` and `autoActivity` in `src/game/condition.ts`):
+Everyone starts on **Auto**, and a schedule stays as it is until you change it. On Auto, a member picks each day (`ownActivity` and `autoActivity` in `src/game/condition.ts`):
 
 1. **Recover**, if a day of it (+15 Health) would leave them with a smaller battle penalty than a Day Off (+5 Health, +15 Morale). Traits count.
-2. **Day Off**, below 85 Morale (`schedule.autoDayOffMorale`).
+2. **Day Off**, at 85 Morale or less (`schedule.autoDayOffMorale`).
 3. **Marketplace**, while the sale list has something left for them once the members ahead of them have taken their share.
 4. **Minor Quests** otherwise.
 

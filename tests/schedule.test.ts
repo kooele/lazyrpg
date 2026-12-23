@@ -4,7 +4,7 @@ import { GUILD, SCHEDULES, oddJobsGold } from '../src/data/guild';
 import type { Character, FreeAdventurer, GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDays, dayIncome, endDay, forecastNight, newCampaign } from '../src/game/city';
-import { activityOf, healthOf, moraleOf, ownActivity } from '../src/game/condition';
+import { activityOf, healthOf, moraleOf, ownActivity, scheduleOf } from '../src/game/condition';
 import { makeLoot } from '../src/game/inventory';
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
@@ -40,20 +40,21 @@ describe('how adventurers spend their days', () => {
     expect(moraleOf(start().party[0])).toBe(100);
   });
 
-  it('Recover when it cuts the battle penalty more than a Day Off, a Day Off below 85 Morale, else work', () => {
+  it('Recover when it cuts the battle penalty more than a Day Off, a Day Off at 85 Morale or less, else work', () => {
     expect(ownActivity(at(100, 100))).toBe('oddJobs');
-    expect(ownActivity(at(100, 85))).toBe('oddJobs');
-    expect(ownActivity(at(100, 84))).toBe('dayOff');
+    expect(ownActivity(at(100, 86))).toBe('oddJobs');
+    expect(ownActivity(at(100, 85))).toBe('dayOff');
     // Hurt: Recover does more for them.
     expect(ownActivity(at(60, 100))).toBe('recover');
     expect(ownActivity(at(80, 80))).toBe('recover');
     expect(ownActivity(at(40, 40))).toBe('recover');
     // A scratch the night heals anyway: nothing to choose between the two, so they work.
     expect(ownActivity(at(95, 100))).toBe('oddJobs');
-    // Lower in spirits than hurt: a Day Off does more, but only below 85 Morale do they take one.
+    // Lower in spirits than hurt: a Day Off does more, but only at 85 Morale or less do they take one.
     expect(ownActivity(at(90, 70))).toBe('dayOff');
     expect(ownActivity(at(90, 40))).toBe('dayOff');
-    expect(ownActivity(at(90, 85))).toBe('oddJobs');
+    expect(ownActivity(at(90, 85))).toBe('dayOff');
+    expect(ownActivity(at(90, 86))).toBe('oddJobs');
     // Traits count: a Restless adventurer gets only 5 Morale from a Day Off.
     expect(ownActivity(at(90, 70, ['restless']))).toBe('recover');
   });
@@ -83,22 +84,22 @@ describe('Auto', () => {
   it('works on Minor Quests with nothing to sell, and stays on Auto as the days pass', () => {
     const s = start();
     const main = s.party[0];
-    s.schedule[main.id] = 'auto';
+    // Everyone starts on Auto.
+    expect(scheduleOf(s, main)).toBe('auto');
     const seen: string[] = [];
     for (let i = 0; i < 8; i++) {
       seen.push(activityOf(s, main));
       endDay(s, makeRng(i));
     }
-    // 100, 97, 94, 91, 88, 85, then 82: a Day Off, and back to work at 97.
-    expect(seen).toEqual(['oddJobs', 'oddJobs', 'oddJobs', 'oddJobs', 'oddJobs', 'oddJobs', 'dayOff', 'oddJobs']);
-    expect(s.schedule[main.id]).toBe('auto');
+    // 100, 97, 94, 91, 88, then 85: a Day Off, and back to work at 100.
+    expect(seen).toEqual(['oddJobs', 'oddJobs', 'oddJobs', 'oddJobs', 'oddJobs', 'dayOff', 'oddJobs', 'oddJobs']);
     main.health = 80;
     main.morale = 100;
     expect(activityOf(s, main)).toBe('recover');
     endDay(s, makeRng(1));
     endDay(s, makeRng(1));
     expect(healthOf(main)).toBe(100);
-    expect(s.schedule[main.id]).toBe('auto');
+    expect(scheduleOf(s, main)).toBe('auto');
   });
 
   it('sends only as many to the Marketplace as there are items to sell; the rest do Minor Quests', () => {

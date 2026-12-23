@@ -587,7 +587,7 @@ function uniqueIds(chars: Character[], path: string): void {
   });
 }
 
-/** Members' daily activities. Unknown activities or members are dropped (they fall back to the default). */
+/** Members' daily activities. Unknown activities or members are dropped (they go back to Auto). */
 function validateSchedule(raw: unknown, party: Character[]): GameState['schedule'] {
   const o = obj(raw, 'schedule');
   const out: GameState['schedule'] = {};

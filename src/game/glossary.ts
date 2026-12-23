@@ -92,11 +92,11 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Members who aren't on a quest follow their schedule when the day ends (set in Manage Party):\n\n`
     + `• Recover: ${G.schedule.recoverMultiplier}× Health recovery.\n• Training: XP (${trainingXp(1)} at level 1, ${trainingXp(20)} at level 20).\n• Minor Quests: gold (${oddJobsGold(1)} at level 1, ${oddJobsGold(20)} at level 20), for −${G.schedule.workMorale} Morale.\n• Marketplace: sells ${G.schedule.marketplaceItemsPerDay} items from the sale list (see Marketplace), for −${G.schedule.workMorale} Morale.\n• Day Off: +${G.schedule.dayOffMorale} Morale.\n• Auto: they pick one of these each day (see Auto Schedule).\n\n`
     + `Slaves below ${S.workObedience} Obedience can't do Minor Quests or mind the Marketplace stall: they take a Day Off or Recover instead until their Obedience is back up.\n\n`
-    + `A schedule stays until you change it, except Recover: once Health is full they go back to Day Off. Unscheduled members Recover or take a Day Off, whichever cuts their battle penalty more. Benched members follow their schedule too.`);
+    + `Everyone starts on Auto, and a schedule stays until you change it. Benched members follow their schedule too.`);
   add('City', 'Auto Schedule',
     `On Auto (Schedule, in Manage Party), a member picks what to do each day:\n\n`
     + `• Recover, when it cuts their battle penalty more than a Day Off would (see Battle Penalties). At 80 Health they Recover with 80 Morale, but take a Day Off with 40 Morale at 90 Health.\n`
-    + `• Day Off, below ${G.schedule.autoDayOffMorale} Morale.\n`
+    + `• Day Off, at ${G.schedule.autoDayOffMorale} Morale or less.\n`
     + `• Marketplace duty, while there is something left on the sale list for them to sell.\n`
     + `• Minor Quests otherwise.`);
   add('City', 'Food',

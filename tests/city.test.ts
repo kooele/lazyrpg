@@ -10,7 +10,7 @@ import {
   newCampaign, failedQuestRelationship, lodgingPrice, memberFoodCost, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight, fightObedience, worksToday, loanTerms, loanWeeksLeft, residenceSaleGold, finances,
 } from '../src/game/city';
 import { askingPrice } from '../src/game/slaveMarket';
-import { questMoraleLoss, activityOf, canDoActivity, defaultActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
+import { questMoraleLoss, activityOf, canDoActivity, restActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
 import { attackBlock, hourOf, makeCamp, questSite, setOut, travelToward } from '../src/game/travel';
 import { collectNeeded, itemsName, objectiveOf, payoutShare, resourceOf } from '../src/game/objective';
@@ -710,7 +710,8 @@ describe('contracts', () => {
     expect(s.log.some((n) => n.text.includes(`Payday: ${Math.round((50 * 6) / 7)} gold`))).toBe(true);
     advanceDays(s, 7, makeRng(1)); // a full week
     expect(s.log.some((n) => /Payday: 50 gold/.test(n.text))).toBe(true);
-    // No gold: they go without food and sleep outside (Morale, not relationship), then miss a payday.
+    // No gold (nor anyone earning any): they go without food and sleep outside (Morale, not relationship), then miss a payday.
+    for (const m of s.party) s.schedule[m.id] = 'training';
     c.relationship = -GUILD.contract.relationshipUnpaid;
     c.morale = 100;
     c.contract.endDay = 100;
@@ -1023,6 +1024,7 @@ describe('contracts', () => {
     expect(lodgingCost(s, 'city')).toBe(0);
     expect(setLodging(s, main.id, 'luxury')).toBeNull();
     // End Day charges each member's night, and saves keep where everyone lodges.
+    for (const c of s.party) s.schedule[c.id] = 'training'; // nobody earns
     s.gold = 1000;
     const before = s.gold;
     const food = foodCost(s);
@@ -1662,7 +1664,7 @@ describe('contracts', () => {
     expect(canDoActivity(slave, 'oddJobs')).toBe(false);
     expect(canDoActivity(slave, 'marketplace')).toBe(false);
     expect(canDoActivity(slave, 'training')).toBe(true);
-    expect(activityOf(s, slave)).toBe(defaultActivity(slave));
+    expect(activityOf(s, slave)).toBe(restActivity(slave));
     expect(s.schedule[slave.id]).toBe('oddJobs');
     slave.contract.obedience = 25;
     expect(activityOf(s, slave)).toBe('oddJobs');
@@ -1820,23 +1822,23 @@ describe('contracts', () => {
     expect(departBlock(s)).toBeNull();
   });
 
-  it('unscheduled members Recover or take a Day Off, whichever cuts their battle penalty more', () => {
+  it('a member on Auto who needs rest Recovers or takes a Day Off, whichever cuts their battle penalty more', () => {
     const s = start();
     const c = contractMember(s);
     const H = GUILD.condition.healthPerDay;
     const M = GUILD.schedule.dayOffMorale;
     c.health = 100;
     c.morale = 50;
-    expect(defaultActivity(c)).toBe('dayOff');
+    expect(restActivity(c)).toBe('dayOff');
     expect(activityOf(s, c)).toBe('dayOff');
     // Recover leaves -6% (Morale), a Day Off -6.2% (Health and Morale): Recover.
     c.health = 100 - 3 * H;
     c.morale = 100 - 2 * M;
-    expect(defaultActivity(c)).toBe('recover');
+    expect(restActivity(c)).toBe('recover');
     // Less hurt and lower in spirits: Day Off, even though they're injured.
     c.health = 100 - 2 * H;
     c.morale = 100 - 4 * M;
-    expect(defaultActivity(c)).toBe('dayOff');
+    expect(restActivity(c)).toBe('dayOff');
     s.schedule[c.id] = 'training';
     expect(activityOf(s, c)).toBe('training');
   });
@@ -1955,7 +1957,7 @@ describe('contracts', () => {
     expect(c.relationship).toBe(50 - failedQuestRelationship(1));
   });
 
-  it('a set schedule stays, except Recover goes back to Day Off once Health is full', () => {
+  it('a set schedule stays until the player changes it, Recover at full Health too', () => {
     const s = start();
     const c = contractMember(s);
     s.gold = 10000;
@@ -1964,8 +1966,9 @@ describe('contracts', () => {
     s.schedule[c.id] = 'recover';
     advanceDay(s, makeRng(1));
     expect(healthOf(c)).toBe(100);
-    expect(s.schedule[c.id]).toBe('dayOff');
-    // Other choices are kept whatever Health and Morale do.
+    advanceDay(s, makeRng(1));
+    expect(s.schedule[c.id]).toBe('recover');
+    expect(activityOf(s, c)).toBe('recover');
     s.schedule[c.id] = 'training';
     c.health = 10;
     advanceDay(s, makeRng(1));
@@ -2144,6 +2147,7 @@ describe('contracts', () => {
     const c = contractMember(s, 4);
     if (!isContractMember(c)) throw new Error('not a contract member');
     Object.assign(c.contract, { basePay: 70, startDay: 0, endDay: 15 });
+    s.schedule[c.id] = 'training'; // earns nothing
     s.day = 18; // grace ends on day 18: the contract lapses as day 19 begins
     // Out on the road too: the term since payday (day 14) ran to day 15, a day of wages.
     s.travel = { at: CITY_NODE, members: [s.mainId] };
@@ -2160,6 +2164,7 @@ describe('contracts', () => {
     const d = contractMember(t, 4);
     if (!isContractMember(d)) throw new Error('not a contract member');
     Object.assign(d.contract, { basePay: 70, startDay: 0, endDay: 15 });
+    for (const m of t.party) t.schedule[m.id] = 'training'; // nobody earns
     t.day = 18;
     t.renown = 100;
     t.gold = dailyUpkeep(t, 'city');

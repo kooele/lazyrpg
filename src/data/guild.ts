@@ -315,7 +315,7 @@ export interface GuildConfig {
     dayOffMorale: number;
     /** Morale a day's work costs (Minor Quests, the Marketplace stall). */
     workMorale: number;
-    /** On Auto, a member below this Morale takes a Day Off instead of working. */
+    /** On Auto, a member at this Morale or less takes a Day Off instead of working. */
     autoDayOffMorale: number;
     marketplaceItemsPerDay: number;
   };

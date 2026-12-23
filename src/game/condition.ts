@@ -1,7 +1,7 @@
 // Strategic Layer condition of party members: Health (0-100, separate from battle HP) and Morale (0-100).
 // Pure logic (no Phaser).
 import { SKILLS, passiveSlotsForLevel } from '../data/content';
-import { GUILD, LODGING_QUALITY, foodQuality, isResidence, oddJobsGold, type Activity, type CityLodging, type FoodTier, type Lodging } from '../data/guild';
+import { GUILD, LODGING_QUALITY, foodQuality, isResidence, oddJobsGold, type Activity, type CityLodging, type FoodTier, type Lodging, type Schedule } from '../data/guild';
 import { itemsPerDay } from './marketplace';
 import { asKnown, revealAll, revealTrait, traitMult, traitsWith, traitValueOf } from './traits';
 import type { Character, GameState, TraitId } from '../data/types';
@@ -206,7 +206,7 @@ export const isWork = (a: Activity) => a === 'oddJobs' || a === 'marketplace';
 export const obedientEnoughToWork = (c: Character) => c.contract?.type !== 'slave' || c.contract.obedience >= GUILD.slave.workObedience;
 
 /**
- * Can this member do this activity? A slave below slave.workObedience can't work (Minor Quests, the Marketplace). A schedule they can't keep falls back to the default.
+ * Can this member do this activity? A slave below slave.workObedience can't work (Minor Quests, the Marketplace). A schedule they can't keep falls back to Auto.
  */
 export function canDoActivity(c: Character, a: Activity): boolean {
   return !isWork(a) || obedientEnoughToWork(c);
@@ -241,18 +241,18 @@ function penaltyAfter(c: Character, a: Activity): number {
   return combatPenalty(next);
 }
 
-/** What an unscheduled member does: Recover if it would cut their battle penalty more than a Day Off, else a Day Off. */
-export const defaultActivity = (c: Character): 'recover' | 'dayOff' =>
+/** The better way to rest: Recover if it would cut their battle penalty more than a Day Off, else a Day Off. */
+export const restActivity = (c: Character): 'recover' | 'dayOff' =>
   (penaltyAfter(c, 'recover') < penaltyAfter(c, 'dayOff') - 1e-9 ? 'recover' : 'dayOff');
 
 /**
  * How an adventurer left to themselves spends a day (the guild hall, rival parties, and Auto in the party): Recover if
- * it does more for them than a Day Off (defaultActivity), a Day Off below schedule.autoDayOffMorale Morale (or if they
+ * it does more for them than a Day Off (restActivity), a Day Off at schedule.autoDayOffMorale Morale or less (or if they
  * can't work), Minor Quests otherwise.
  */
 export function ownActivity(c: Character): 'recover' | 'dayOff' | 'oddJobs' {
-  if (defaultActivity(c) === 'recover') return 'recover';
-  return moraleOf(c) < GUILD.schedule.autoDayOffMorale || !canDoActivity(c, 'oddJobs') ? 'dayOff' : 'oddJobs';
+  if (restActivity(c) === 'recover') return 'recover';
+  return moraleOf(c) <= GUILD.schedule.autoDayOffMorale || !canDoActivity(c, 'oddJobs') ? 'dayOff' : 'oddJobs';
 }
 
 /** Members who follow their schedule today: everyone not out on the road (`away`), or on or just back from a quest. */
@@ -269,7 +269,7 @@ function stallNeeds(state: GameState, c: Character, away?: string[]): boolean {
   const others = scheduledMembers(state, away).filter((m) => m.id !== c.id);
   const at = state.party.findIndex((m) => m.id === c.id);
   const ahead = others.filter((m) => {
-    const s = state.schedule[m.id];
+    const s = scheduleOf(state, m);
     if (s === 'marketplace') return canDoActivity(m, s);
     return s === 'auto' && state.party.indexOf(m) < at && ownActivity(asKnown(m)) === 'oddJobs';
   });
@@ -285,9 +285,11 @@ export function autoActivity(state: GameState, c: Character, away?: string[]): A
   return a === 'oddJobs' && stallNeeds(state, c, away) ? 'marketplace' : a;
 }
 
-/** What a member does on days they aren't on a quest: as scheduled (Auto: autoActivity), else the default (defaultActivity). */
+/** A member's schedule: as the player set it, else Auto. */
+export const scheduleOf = (state: GameState, c: Pick<Character, 'id'>): Schedule => state.schedule[c.id] ?? 'auto';
+
+/** What a member does on days they aren't on a quest: as scheduled, or as they pick on Auto (autoActivity) or when they can't keep their schedule. */
 export function activityOf(state: GameState, c: Character, away?: string[]): Activity {
-  const s = state.schedule[c.id];
-  if (s === 'auto') return autoActivity(state, c, away);
-  return s && canDoActivity(c, s) ? s : defaultActivity(asKnown(c));
+  const s = scheduleOf(state, c);
+  return s !== 'auto' && canDoActivity(c, s) ? s : autoActivity(state, c, away);
 }

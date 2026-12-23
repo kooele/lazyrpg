@@ -1172,7 +1172,7 @@ export interface GameState {
   /** Day the party last came back from a quest, and who went. */
   lastQuestDay: number;
   questMembers: string[];
-  /** What each member does on days they aren't on a quest (by character id; 'auto' picks each day, see activityOf, also for the default). */
+  /** What each member does on days they aren't on a quest (by character id; 'auto', or missing: they pick each day, see scheduleOf and activityOf). */
   schedule: Record<string, 'auto' | 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace'>;
   /** Food quality for each member the party feeds (by character id; missing = food.default in guild.json): 'none' is No Food. */
   food: Record<string, 'none' | 'poor' | 'common' | 'fine' | 'luxury'>;

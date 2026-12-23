@@ -106,6 +106,7 @@ describe('the Marketplace', () => {
 
   it('runs with the day: members on Marketplace duty sell, those away on a quest don\'t', () => {
     const s = start();
+    s.schedule[s.mainId] = 'training';
     const sv = slave(s);
     s.schedule[sv.id] = 'marketplace';
     listItems(s, [material(s, 'A', 10), material(s, 'B', 20), material(s, 'C', 30)].map((i) => i.id));
@@ -130,6 +131,7 @@ describe('the Marketplace', () => {
 describe('Finances', () => {
   it('shows Minor Quests and Marketplace income next to food, lodging, wages and slave tax', () => {
     const s = start();
+    s.schedule[s.mainId] = 'training';
     const sv = slave(s);
     s.schedule[sv.id] = 'marketplace';
     listItems(s, [material(s, 'A', 10), material(s, 'B', 20), material(s, 'C', 30)].map((i) => i.id));
