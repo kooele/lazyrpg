@@ -4,7 +4,7 @@ import { ARMORS, SKILLS, STATUSES, WEAPONS } from '../src/data/content';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character } from '../src/data/types';
-import { planTurn } from '../src/game/ai';
+import { planTurn, shouldDisengage, turnOrder } from '../src/game/ai';
 import { Battle, defenseMultiplier, makeEnemy, makeUnit, type BattleEvent, type Team, type Unit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { dist, type BattleMap, type Point, type Terrain } from '../src/game/grid';
@@ -125,4 +125,87 @@ describe('Spacing', () => {
     expect(dist(moveTo, friend)).toBeGreaterThan(1);
   });
 });
-void STATUSES; void defenseMultiplier; void engage; void (null as unknown as Point);
+
+describe('Circling', () => {
+  const duel = (map = openMap(), c = hero()) => {
+    const s = setup([{ c, team: 'player', at: [4, 4] }, { at: [5, 4] }, { at: [10, 8] }], map);
+    engage(s.units[0], s.units[1]);
+    return s;
+  };
+  const spots = (b: Battle, u: Unit) => [...b.reachable(u).keys()].sort();
+
+  it('an engaged unit steps around its opponent with half its Movement: 2 steps on grass, never off the ring', () => {
+    const { battle, units: [u, foe] } = duel();
+    expect(battle.moveBudget(u)).toBe(8);
+    expect(battle.canMove(u)).toBe(true);
+    expect(spots(battle, u)).toEqual(['4,3', '4,4', '4,5', '5,3', '5,5']);
+    const { path } = battle.move(u, { x: 5, y: 3 });
+    expect(path).toEqual([{ x: 4, y: 3 }, { x: 5, y: 3 }]);
+    expect(u).toMatchObject({ x: 5, y: 3, ap: 1, engagedWith: foe.uid });
+    expect(u.hp).toBe(500); // no free attack for the opponent
+    expect(foe.engagedWith).toBe(u.uid);
+    // It turns both backs: Backstab's tiles are on the far side of the opponent from it.
+    expect(battle.behindTiles(foe)).toEqual(expect.arrayContaining([{ x: 5, y: 5 }, { x: 4, y: 5 }, { x: 6, y: 5 }]));
+    battle.undoMove(u);
+    expect(u).toMatchObject({ x: 4, y: 4, ap: 2 });
+  });
+
+  it('forest and wounds slow it, other units block it, and Frozen holds it', () => {
+    const map = openMap();
+    map.tiles[3][4] = 'forest';
+    const woods = duel(map);
+    expect(spots(woods.battle, woods.units[0])).toEqual(['4,3', '4,4', '4,5', '5,5']); // 6 of 8 spent on the forest
+    const hurt = duel();
+    hurt.units[0].hp = 100;
+    expect(spots(hurt.battle, hurt.units[0])).toEqual(['4,3', '4,4', '4,5']);
+    const shut = duel();
+    Object.assign(shut.units[2], { x: 4, y: 3 });
+    expect(spots(shut.battle, shut.units[0])).toEqual(['4,4', '4,5', '5,5']);
+    const ice = duel();
+    ice.units[0].statuses.push({ id: 'frozen', name: 'Frozen', debuff: true, stacks: 1, amount: 0, turns: 1, tick: 'end' });
+    expect(ice.battle.canMove(ice.units[0])).toBe(false);
+  });
+
+  it('Dash and Movement skills still need the engagement broken; breaking away gives the whole move back', () => {
+    const { battle, units: [u, foe] } = duel(openMap(), hero('sword_shield', ['charge'], 5));
+    expect(battle.engagementBlock(u, SKILLS.charge, { x: 10, y: 8 })).toBeTruthy();
+    battle.move(u, { x: 4, y: 3 });
+    expect(battle.canUseSkill(u, 'dash')).toBe(false);
+    const again = duel();
+    expect(again.battle.reachable(again.units[0], undefined, true).has('1,4')).toBe(true);
+    again.battle.disengage(again.units[0]);
+    expect(again.battle.reachable(again.units[0]).has('1,4')).toBe(true);
+    void foe;
+  });
+
+  it('is a walk like any other: ground effects and overwatch catch it', () => {
+    const { battle, units: [u, , watcher] } = duel();
+    Object.assign(watcher, { x: 4, y: 1 });
+    watcher.overwatch = { skillId: 'overwatch', tiles: new Set(['4,3']), interrupt: false, hits: [{ pAtk: 1 }] };
+    const { triggers } = battle.move(u, { x: 5, y: 3 });
+    expect(triggers.flatMap((t) => t.events)).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'overwatch', target: u.uid }));
+    expect(battle.canUndoMove(u)).toBe(false);
+  });
+
+  it('enemies circle out of a crowd, and one badly hurt still breaks away', () => {
+    // The chief is engaged on the hero's left, with a friend straight above it: below, it has more room.
+    const chief = makeEnemy('bandit_chief', 10, makeRng(1));
+    const { battle, units: [u, foe] } = setup([{ c: chief, at: [4, 4] }, { team: 'player', at: [5, 4] }, { c: makeEnemy('bandit_chief', 10, makeRng(2)), at: [4, 3] }]);
+    engage(u, foe);
+    battle.endPhase();
+    const { moveTo } = planTurn(battle, u);
+    expect(dist(moveTo, foe)).toBeLessThanOrEqual(1.5);
+    expect(battle.asIfAt(u, moveTo, () => battle.crowding(u))).toBeLessThan(battle.crowding(u));
+
+    const wolf = setup([{ c: makeEnemy('poacher', 4, makeRng(1)), at: [4, 4] }, { team: 'player', at: [5, 4] }, { c: makeEnemy('poacher', 4, makeRng(2)), at: [1, 1] }]);
+    engage(wolf.units[0], wolf.units[1]);
+    wolf.battle.endPhase();
+    expect(shouldDisengage(wolf.battle, wolf.units[0])).toBe(true); // an archer wants its distance back
+  });
+
+  it("the engaged take their turns first, so the others can use the room they make", () => {
+    const { units: [a, b, c] } = duel();
+    expect(turnOrder([c, a, b])).toEqual([a, b, c]);
+  });
+});
+void STATUSES; void defenseMultiplier; void (null as unknown as Point);

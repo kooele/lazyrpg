@@ -626,7 +626,8 @@ export function shouldSurrender(battle: Battle, u: Unit): boolean {
  */
 function canGetAway(battle: Battle, u: Unit, opp: Unit): boolean {
   if (u.moved || u.ap < 1 || battle.isFrozen(u) || battle.passiveFlag(opp, 'opportunityPin')) return false;
-  for (const k of battle.reachable(u).keys()) {
+  // (Where it could go once free: while engaged it can only circle its opponent.)
+  for (const k of battle.reachable(u, undefined, true).keys()) {
     const [x, y] = k.split(',').map(Number);
     if (dist({ x, y }, opp) > 1.5) return true;
   }
@@ -771,6 +772,9 @@ function planMove(battle: Battle, u: Unit): AiPlan {
   const care = caution(battle, u);
   const danger = new Map(tiles.map((t) => [key(t.x, t.y), threatAt(battle, u, t, threats)]));
   const hazard = (t: Point) => zoneHazard(battle, u, reach, t);
+
+  // Engaged: it can only circle its opponent, to wherever it fights best from (leaving takes a Disengage first).
+  if (u.engagedWith) return attackPlan(battle, u, tiles, reach, danger, care)?.plan ?? { moveTo: { x: u.x, y: u.y } };
 
   // Fleeing enemies run for the map edge: the safest edge tile if they can reach one this turn, otherwise along
   // the safest way out (see escapeField): toward an edge away from their foes, not just the nearest one.
@@ -997,6 +1001,12 @@ const safeReaches = new WeakMap<Map<string, ReachInfo>, Map<string, ReachInfo> |
 /** Turns in a row a unit has held back instead of advancing (so it never waits forever). */
 const holdTurns = new WeakMap<Unit, number>();
 const MAX_HOLD_TURNS = 2;
+
+/**
+ * The order a side's units take their turns in: those already engaged first, so when they circle their opponent the
+ * others can use the room they make.
+ */
+export const turnOrder = (units: readonly Unit[]): Unit[] => [...units.filter((u) => u.engagedWith), ...units.filter((u) => !u.engagedWith)];
 
 /**
  * Play one unit's whole turn (used by the tests and the simulator; the battle

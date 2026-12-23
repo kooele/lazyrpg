@@ -875,12 +875,12 @@ describe('engagement', () => {
     expect(before - a.hp).toBe(61); // 100 x 100/163, same as unengaged
   });
 
-  it("engaged units can't move or attack anyone else; others can't steal the engagement", () => {
+  it("engaged units can only circle, and can't attack anyone else; others can't steal the engagement", () => {
     const { battle, units: [a, e, archer, b] } = duel();
     battle.perform(a, 'basic_attack', { x: 4, y: 3 });
     battle.endPhase();
     battle.endPhase();
-    expect(battle.canMove(a)).toBe(false);
+    expect([...battle.reachable(a).keys()].every((k) => k === '3,3' || dist(e, { x: Number(k.split(',')[0]), y: Number(k.split(',')[1]) }) < 1.5)).toBe(true); // see tactics.test.ts
     expect(battle.canTarget(a, SKILLS.basic_attack, { x: 4, y: 3 })).toBe(true);
     expect(battle.engagementBlock(a, SKILLS.basic_attack, { x: 3, y: 5 })).toMatch(/can't target anyone else/);
     // b attacks the already-engaged enemy: no new engagement.
@@ -1991,13 +1991,14 @@ describe('enemy threat (click an enemy in battle)', () => {
     expect(battle.threat(wolf).skill?.id).toBe('pounce');
   });
 
-  it("an engaged enemy can't move: only its own tile", () => {
+  it('an engaged enemy only circles its opponent', () => {
     const rat = makeUnit(makeEnemy('giant_rat', 1, makeRng(1)), 'enemy', { x: 5, y: 3 });
     const h = makeUnit(hero(), 'player', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [h, rat], makeRng(1));
     rat.engagedWith = h.uid;
     h.engagedWith = rat.uid;
-    expect(battle.threat(rat).move).toEqual([{ x: 5, y: 3 }]);
+    expect(battle.threat(rat).move.every((p) => dist(p, h) < 1.5 && dist(p, h) > 0)).toBe(true);
+    expect(battle.threat(rat).move.length).toBeGreaterThan(1);
   });
 });
 
@@ -3150,8 +3151,9 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     const events = battle.perform(u, 'basic_attack', { x: 2, y: 3 }); // turn-ending basic attack
     expect(events).toContainEqual({ type: 'bonusMove', target: u.uid });
     expect(u).toMatchObject({ acted: false, ap: 1, bonusMove: true });
-    // Engaged by the basic attack: no walking off, but a disengage teleport works; attacks don't.
-    expect(battle.canMove(u)).toBe(false);
+    // Engaged by the basic attack: no walking off (only around the opponent), but a disengage teleport works; attacks don't.
+    expect(battle.canMove(u)).toBe(true);
+    expect(battle.reachable(u).has('1,3') && !battle.reachable(u).has('0,3')).toBe(true);
     expect(battle.canUseSkill(u, 'kick')).toBe(false);
     expect(() => battle.perform(u, 'kick', { x: 2, y: 3 })).toThrow(/moving only/);
     expect(battle.canUseSkill(u, 'shadow_step')).toBe(true);

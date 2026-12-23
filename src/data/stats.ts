@@ -48,6 +48,8 @@ export interface StatConfig {
   forestProjectileReduction: number;
   /** Spacing: what each unit next to another takes off its P.Atk and M.Atk, and the share of that a diagonal one takes. */
   spacing: { attackPenalty: number; diagonal: number };
+  /** Circling: the share of its Movement an engaged unit can step around its opponent with (0 = it stays put). */
+  circling: { movement: number };
   /** XP to go from level L to L + 1: a x L^2 + b x L + c. */
   xpPerLevel: { a: number; b: number; c: number };
   map: MapRules;
@@ -123,6 +125,7 @@ export function parseStatConfig(data: unknown): StatConfig {
       return { attackPenalty: num(s.attackPenalty, 'spacing.attackPenalty'), diagonal: num(s.diagonal ?? 1, 'spacing.diagonal') };
     })(),
     map: { width: Math.round(num(map.width, 'map.width')), height: Math.round(num(map.height, 'map.height')) },
+    circling: { movement: num(obj(rec.circling ?? { movement: 0 }, 'circling').movement, 'circling.movement') },
     movementCosts: {
       grass: num(costs.grass, 'movementCosts.grass'),
       forest: num(costs.forest, 'movementCosts.forest'),
@@ -140,6 +143,7 @@ export function parseStatConfig(data: unknown): StatConfig {
   if (!(cfg.injury.exponent > 0)) throw new Error('stats.json: "injury.exponent" must be positive');
   if (cfg.forestProjectileReduction < 0 || cfg.forestProjectileReduction > 1) throw new Error('stats.json: "forestProjectileReduction" must be from 0 to 1');
   for (const k of ['attackPenalty', 'diagonal'] as const) if (cfg.spacing[k] < 0 || cfg.spacing[k] > 1) throw new Error(`stats.json: "spacing.${k}" must be from 0 to 1`);
+  if (cfg.circling.movement < 0 || cfg.circling.movement > 1) throw new Error('stats.json: "circling.movement" must be from 0 to 1');
   if (cfg.base.movement < 1) throw new Error('stats.json: "base.movement" must be at least 1');
   if (!(cfg.movementCosts.grass > 0)) throw new Error('stats.json: "movementCosts.grass" must be positive');
   if (cfg.diagonalMoveCost < 1) throw new Error('stats.json: "diagonalMoveCost" must be at least 1');

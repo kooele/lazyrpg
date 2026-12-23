@@ -60,6 +60,11 @@
     "diagonal": 0.7
   },
 
+  "circling": {
+    "_comment": "An engaged unit can spend its movement AP to step around its opponent, never leaving the 8 tiles around it, with this share of its Movement (0.5 = half: 2 steps on grass at Movement 16). 0 holds engaged units in place.",
+    "movement": 0.5
+  },
+
   "movementCosts": {
     "_comment": "Movement points to enter one tile (barricade: a village fence or palisade, in Defense; road: the dirt road into a village). Movement 16 = 4 grass tiles. The grass cost also converts Movement into tiles for Movement-scaled skills (Charge).",
     "grass": 4,

@@ -6,7 +6,7 @@ import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
 import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
-import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
+import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, turnOrder, watchesForOverwatch, wavering } from '../game/ai';
 import {
   AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
@@ -1282,7 +1282,7 @@ export class BattleScene extends Phaser.Scene {
         const freeLeft = !u.acted && u.ap === 0 && b.usableFreeActions(u).length > 0;
         const done = u.acted || (u.ap === 0 && !freeLeft);
         const status = done ? 'Done This Turn' : freeLeft ? 'Out of AP — Free Action Available'
-          : u.moved ? 'Moved — 1 AP Left (act or Dash)' : this.plan ? 'Previewing a Move' : 'Ready: Move + Act';
+          : u.moved ? 'Moved — 1 AP Left (act or Dash)' : this.plan ? 'Previewing a Move' : b.opponentOf(u) ? 'Ready: Circle + Act' : 'Ready: Move + Act';
         const pips = `${'●'.repeat(u.ap)}${'○'.repeat(Math.max(0, AP_PER_TURN - u.ap))}`;
         S.add(text(this, SIDE_X + 10, 156, `AP ${pips}  ${status}`, { fontSize: '12px', color: done ? COLORS.dim : COLORS.good }));
       }
@@ -1294,9 +1294,11 @@ export class BattleScene extends Phaser.Scene {
     }
     const interactive = this.mode === 'select' || this.mode === 'target';
     const y = 184;
-    // While someone is bleeding out, a third button: Stabilize.
-    const bleeding = u && u.team === 'player' ? b.bleeding() : [];
-    const cols = bleeding.length ? 3 : 2;
+    // While someone is bleeding out, a third button: Stabilize. An engaged unit can't kneel by them: it has Disengage
+    // beside Confirm Move or Undo Move instead (it can still circle its opponent).
+    const engaged = !!u && u.team === 'player' && !!b.opponentOf(u);
+    const bleeding = u && u.team === 'player' && !engaged ? b.bleeding() : [];
+    const cols = bleeding.length || engaged ? 3 : 2;
     const w = (SIDE_W - SIDE_BTN_GAP * (cols - 1)) / cols;
     const fontSize = cols === 3 ? 11 : 14;
     if (u && u.team === 'player') {
@@ -1312,15 +1314,17 @@ export class BattleScene extends Phaser.Scene {
             this.showInfo(`Break away from ${opp.character.name}. They get a free ${b.basicAttack(opp).name} (~${dmg} dmg). ${after}`);
           },
         }));
-      } else if (this.plan) {
-        S.add(button(this, SIDE_X, y, w, 30, 'Confirm Move', () => void this.confirmMove(), {
+      }
+      const moveX = opp ? SIDE_X + w + SIDE_BTN_GAP : SIDE_X;
+      if (this.plan) {
+        S.add(button(this, moveX, y, w, 30, 'Confirm Move', () => void this.confirmMove(), {
           enabled: interactive, fontSize, fill: COLORS.fillGo, selected: true,
           onHover: () => this.showInfo(usingTouch()
             ? 'Make the planned move (or tap the tile again). Until then nothing happens and nothing new is revealed. Tapping the unit cancels it.'
             : 'Make the planned move (or click the tile again, or press Enter). Until then nothing happens and nothing new is revealed. Right-click / Esc cancels it.'),
         }));
       } else {
-        S.add(button(this, SIDE_X, y, w, 30, `${cols === 3 ? 'Undo' : 'Undo Move'} (${b.undosLeft.player})`, () => this.undoMove(), {
+        S.add(button(this, moveX, y, w, 30, `${cols === 3 ? 'Undo' : 'Undo Move'} (${b.undosLeft.player})`, () => this.undoMove(), {
           enabled: interactive && b.canUndoMove(u), fontSize,
           onHover: () => {
             const why = b.undoBlockReason(u);
@@ -1334,7 +1338,7 @@ export class BattleScene extends Phaser.Scene {
         S.add(button(this, SIDE_X + w + SIDE_BTN_GAP, y, w, 30, 'Stabilize', () => this.stabilize(), {
           enabled: interactive && !!id && near.length > 0 && this.canPick(u, id), fontSize, fill: COLORS.fillGo,
           onHover: () => this.showInfo(`${near.length ? `Stop ${near.length > 1 ? "an ally's" : `${near[0].character.name}'s`} bleeding.${this.plan ? ' The unit makes the planned move first.' : ''} It ends this unit's turn.`
-            : opp ? `Engaged with ${opp.character.name}: break away first.` : 'Stand next to an ally who is bleeding out to stabilize them. It ends the unit\'s turn.'}\n${bleeding.map((t) => this.downText(t)).join('\n')}`),
+            : 'Stand next to an ally who is bleeding out to stabilize them. It ends the unit\'s turn.'}\n${bleeding.map((t) => this.downText(t)).join('\n')}`),
         }));
       }
     }
@@ -2121,7 +2125,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     const t = this.battle.threat(e);
-    const moves = e.engagedWith ? "can't move (engaged)" : 'moves within orange';
+    const moves = e.engagedWith ? 'circles its opponent within orange' : 'moves within orange';
     const reach = t.skill ? `${t.skill.name} (range ${Number(t.range.toFixed(1))}) reaches red` : 'no attack ready';
     const label = `${e.character.name} next turn: ${moves}; ${reach}. ${usingTouch() ? 'Tap' : 'Click'} again to hide.`;
     this.threat = { uid: e.uid, move: new Set(t.move.map((p) => key(p.x, p.y))), attack: t.attack, label };
@@ -2183,7 +2187,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.mode === 'select' && u && this.reach.has(key(tile.x, tile.y)) && (tile.x !== u.x || tile.y !== u.y)) {
       const path = b.pathTo(this.reach, tile);
       const hits = path.reduce((n, p) => n + b.zonesAt(p).filter((z) => !z.def.delayed).length, 0);
-      info = `Move Cost: ${moveText(this.reach.get(key(tile.x, tile.y))!.cost)} of ${moveText(b.stat(u, 'movement'))} Movement\n${info}`;
+      info = `Move Cost: ${moveText(this.reach.get(key(tile.x, tile.y))!.cost)} of ${moveText(b.moveBudget(u))} Movement${u.engagedWith ? ' (Circling)' : ''}\n${info}`;
       if (hits) info = `⚠ Path Crosses ${hits} Zone Tile${hits === 1 ? '' : 's'} (~${b.zoneDanger(u, path)} dmg incl. ending here)\n${info}`;
     }
     if (this.threat && this.mode === 'select') info = `${this.threat.label}\n${info}`;
@@ -2311,7 +2315,7 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
     await this.banner('ENEMY TURN', COLORS.bad);
     if (await this.showTurnStartEvents(startEvents)) return;
-    for (const u of [...b.readyUnits()]) {
+    for (const u of turnOrder(b.readyUnits())) {
       if (!u.alive || b.outcome()) continue;
       // An idle camp waits until it's alerted (see Battle.wakeEnemies); wanderers roam at half pace.
       if (u.posture === 'idle' || u.posture === 'wander') {

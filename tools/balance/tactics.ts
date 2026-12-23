@@ -9,7 +9,7 @@
 //  - No way out: with the upper hand, against an enemy that could run (or is running), members end their turns where they
 //    shut off its way to the edge, and rather than wound one enough to run, they hit another until they can finish it.
 import { STATUSES } from '../../src/data/content';
-import { aiTypeOf, playWith, sideStrength, wantsToFlee, type Tactics } from '../../src/game/ai';
+import { aiTypeOf, playWith, sideStrength, turnOrder, wantsToFlee, type Tactics } from '../../src/game/ai';
 import type { Battle, Unit } from '../../src/game/battle';
 import { DIRS, DIRS8, MOVEMENT_PER_TILE, dist, key, passable, type Point } from '../../src/game/grid';
 
@@ -119,7 +119,7 @@ export function partyTactics(b: Battle): { turn(u: Unit): void } {
     const field = out;
     const best = () => {
       let d = Infinity;
-      for (const k of b.reachable(t).keys()) d = Math.min(d, field.get(k) ?? Infinity);
+      for (const k of b.reachable(t, undefined, true).keys()) d = Math.min(d, field.get(k) ?? Infinity);
       return d;
     };
     const at = { x: u.x, y: u.y };
@@ -247,8 +247,12 @@ export function partyTactics(b: Battle): { turn(u: Unit): void } {
   };
 }
 
-/** The order a party acts in: those who fight up close first (they pin and block), then the others. */
+/**
+ * The order a side acts in: the enemy's as in the game (turnOrder); the party's, those already engaged first too (they
+ * circle and make room), then those who fight up close (they pin and block), then the others.
+ */
 export const actingOrder = (b: Battle, units: Unit[]): Unit[] => {
+  if (b.phase === 'enemy') return turnOrder(units);
   const far = (u: Unit) => (b.basicAttack(u).range > 1.5 ? 1 : 0);
-  return [...units].sort((x, y) => far(x) - far(y));
+  return turnOrder([...units].sort((x, y) => far(x) - far(y)));
 };

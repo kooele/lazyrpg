@@ -1564,9 +1564,14 @@ export class Battle {
     return this.isBasic(u, this.def(u, skillId)) && !!this.statusWith(u, 'freeBasicAttacks');
   }
 
-  /** Regular move: needs the movement AP (and not engaged). */
+  /** Regular move: needs the movement AP. An engaged unit can only circle its opponent with it (see reachable). */
   canMove(u: Unit): boolean {
-    return this.canAct(u) && !u.moved && u.ap >= 1 && !u.engagedWith && !this.isFrozen(u);
+    return this.canAct(u) && !u.moved && u.ap >= 1 && (!u.engagedWith || this.rules.circling.movement > 0) && !this.isFrozen(u);
+  }
+
+  /** The Movement its regular move has: all of it, or while engaged the share it can circle its opponent with. */
+  moveBudget(u: Unit, loose = false): number {
+    return this.stat(u, 'movement') * (u.engagedWith && !loose ? this.rules.circling.movement : 1);
   }
 
   /** Is the unit's turn still going (it may have AP or free actions left)? */
@@ -1677,9 +1682,13 @@ export class Battle {
    * can't pass through anyone, friend or foe (only leaps and teleports get past). Costs are fractional: a step can be
    * taken while the Movement left, rounded up, covers it (3.5 left allows a 4-cost step).
    * `avoid`: tiles it won't step onto, e.g. enemy overwatch arcs (see watchedTiles).
+   * An engaged unit only circles: it never leaves the tiles around its opponent, and has a share of its Movement for it
+   * (circling in stats.json). `loose`: where it could go once it has broken away instead.
    */
-  reachable(u: Unit, avoid?: Set<string>): Map<string, ReachInfo> {
-    const budget = this.stat(u, 'movement');
+  reachable(u: Unit, avoid?: Set<string>, loose = false): Map<string, ReachInfo> {
+    const opponent = loose ? null : this.opponentOf(u);
+    const budget = this.moveBudget(u, loose);
+    const offRing = (x: number, y: number) => !!opponent && Math.max(Math.abs(x - opponent.x), Math.abs(y - opponent.y)) !== 1;
     const result = new Map<string, ReachInfo>([[key(u.x, u.y), { cost: 0, prev: null, hazards: 0 }]]);
     const frontier: { x: number; y: number; cost: number; hazards: number }[] = [{ x: u.x, y: u.y, cost: 0, hazards: 0 }];
     const { costs, through } = this.movementRules(u);
@@ -1705,7 +1714,7 @@ export class Battle {
       for (const d of DIRS8) {
         const nx = cur.x + d.x;
         const ny = cur.y + d.y;
-        if (!enterable(nx, ny)) continue;
+        if (!enterable(nx, ny) || offRing(nx, ny)) continue;
         if (blocked(nx, ny)) continue; // can't pass through units
         const diagonal = d.x !== 0 && d.y !== 0;
         // No cutting corners: both tiles beside a diagonal step must be passable and free of units.
@@ -1767,10 +1776,10 @@ export class Battle {
 
   /**
    * What `u` threatens on its next turn: the tiles it can move to, and the tiles its longest-ranged
-   * hostile skill (usable next turn) can reach from any of them. Engaged units can't move.
+   * hostile skill (usable next turn) can reach from any of them. Engaged units only circle their opponent.
    */
   threat(u: Unit): { move: Point[]; attack: Point[]; skill: SkillDef | null; range: number } {
-    const move = u.engagedWith ? [{ x: u.x, y: u.y }] : [...this.reachable(u).keys()].map((k) => {
+    const move = [...this.reachable(u).keys()].map((k) => {
       const [x, y] = k.split(',').map(Number);
       return { x, y };
     });
