@@ -196,10 +196,10 @@ party's turns end where they started.
 
 - **Tests:** one block per rule, covering each "counts" and "doesn't count" line above, preview against real damage, and
   one AI case for each temperament. In the prototype 34 battle tests failed, nearly all because they expect exact damage
-  between neighbours. One more lists the exact tiles a Spear watches. `Battle` already takes its rules as an argument, so the shared test setup can switch Spacing off
-  where it isn't the subject. The 3 tests that say engaged units can't move change to the new rule.
-- **Guide:** new entries Spacing, Circling, Collisions and Threats. Engagement, Overwatch and Move
-  Preview are updated.
+  between neighbours. `Battle` already takes its rules as an argument, so the shared test setup can switch Spacing off
+  where it isn't the subject. The 3 tests that say engaged units can't move change to the new rule, and so does the one
+  that lists the exact tiles a Spear watches.
+- **Guide:** new entries Spacing, Circling, Collisions and Threats. Engagement, Overwatch and Move Preview are updated.
 - **Saves:** nothing a save stores changes, so this fits the current version line.
 
 ## Decisions
