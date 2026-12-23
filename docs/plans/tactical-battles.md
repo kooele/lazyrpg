@@ -193,7 +193,8 @@ Spacing and Circling.)
 
 ### 6. Balance Pass
 
-The plan was a full pass. It turned out not to be needed: the finished game was measured against the old one first, on the
+(A full pass followed after all, once walls counted for Spacing and enemies used all their skills: see Last calibration in
+`tools/balance/README.md`.) The plan was a full pass. It turned out not to be needed then: the finished game was measured against the old one first, on the
 same battles.
 
 - **The party does slightly worse:** 1.6 points of score (±0.4) over 1,272 battles, two sizes of every enemy group

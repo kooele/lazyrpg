@@ -13,9 +13,8 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   60% at 10, 50% at 15, 40% from 20 up, straight lines between.
 - **Fight length:** 10 rounds at level 1 rising to 18 at level 20 (and on). An enemy type is corrected only when its
   fights run more than 25% under or 33% over that, and only back to that limit (`groupfit`).
-- **Quest types** have one danger number each (`questTypes.threatScale`), hunts included. The only exception: in an Assault
-  and a Defense each enemy type has its own on top (`threat` in `enemies.json`), and only while that cuts the typical miss
-  in score by 3 points or more (`typefit` checks).
+- **Quest types** have one number each, hunts included: how dangerous their enemies are (`questTypes.threatScale`), or in an
+  Assault how much their numbers count (`questTypes.numbersExponent`), as the defenders are taken a post at a time.
 - **The game's own rules:** the simulations play by exactly the rules the game does, with nothing switched off.
 - **The simulated party plays together** (`tactics.ts`), as a person would: everyone goes for the enemy worth most to put
   down soonest. Enemies that heal or shield themselves go first if the party can burst them down or lock them down (Burn,
@@ -97,8 +96,8 @@ unlucky map can't drag them all down together; the others fight every cell on th
   After changing enemies, `remeta` brings old reports' model columns up to date, so rounds can be pooled.
 - `typefit` (`REPORTS=ty-assault,ty-defense,... PART=fit`, then `PART=apply`) fits what each quest type makes of its
   enemies to battles fought as that type (`--plan groups --qtype assault`, and posted quests: `--plan levels`): one number
-  a type (`questTypes.threatScale`), and in an Assault and a Defense each enemy type's own (`threat` in `enemies.json`)
-  if that cuts the miss enough (it says by how much); then the expected party's
+  a type (`questTypes.threatScale`, an Assault's `numbersExponent`). It also says what a number for each enemy type on top
+  would add, which is not used; then the expected party's
   correction by level (`strength.skillGroupCorrection`), so that posted quests come out right.
 - `bestiary-battles` with `PART=factors` measures the adventurers' skill factors (into `bestiary-battles.json`; copy
   them into `strength.skillFactors`; `BUILDS=guardian,caster NAME=x` measures only those builds, into
@@ -112,17 +111,54 @@ The old loop that rescaled each enemy type's stats until the expected party scor
 onto the skull scale. Every type's `power` is measured with its real abilities (`factors.sim.ts`), human types with
 their own enemy skills, then corrected from group battles (`groupfit`; see Last calibration).
 
-## Since Spacing, Circling and Collisions
-
-The battle rules of `docs/plans/tactical-battles.md` came after the last calibration and needed no new one. The same
-battles under the old rules and the new (`--plan groups --count 2 --levelOffset -3,0,3 --seeds 3`, 1,272 each): the party
-scores 1.6 points less (±0.4), battles last 11.5 rounds instead of 10.8, and each type's fitted power moved by about 5%
-(standard deviation), where a pass would stop anyway. The most were the Hydra (+18%), Griffon (+15%), Young Dragon and
-Basilisk (+12%), and the two big Dragons (-10%), on 3 to 18 battles each. Posted quests (`--plan levels`, 528) land 7.0
-points from their targets on average, 7.4 under the old rules. Overwatch isn't tested by any of this: the simulated party
-only uses it with nothing else to do.
-
 ## Last calibration
+
+A full pass after Spacing (walls, rocks and buildings count too), Circling, Collisions and all-round Overwatch, with enemies
+that use all their skills, a simulated party that knows when to leave, and one number for each quest type.
+
+- **Skills:** the caster gains most (+17% at level 12, +15% at 20 and 25): with its movement AP to spare it casts Ignite or
+  Freeze before its main spell. The others moved by a few percent.
+- **Enemies:** power moved by 10% on average one on one, 1.6% in the second round, and by 2% in the third round of group
+  battles. Those whose skills now count for more lost stats: the Spider Broodmother 28% of its Health and attacks, the Werewolf
+  23%, the Renegade 21% of its Health (its fights ran long). The Stone Golem hits 31% harder, the Hydra, Basilisk,
+  Orc Warchief and Ogre gained about 10% in both.
+- **Quest types:** scores typically land 9 points from the prediction in a Subjugation, 13 in a Collect, 11 in an Explore,
+  15.5 in an Assault, 14 in a Defense, 13 in a Treasure Hunt and next to nothing in a Bounty Hunt. A multiplier for an Assault
+  missed by 25, and by 17 with 52 enemies' own on top: what it needed was numbers counting for less.
+- **Explore, Treasure and Bounty Hunts** were off the most: the party now leaves an Explore when it's done, and a Bounty Hunt's
+  whole band is ordinary enemies.
+- **Win curve** a 0.655, b 3.255.
+- **Pay:** the same group's skulls moved by 0.01 on average (0.2 either way), so nothing had to follow: quests of a rank pay
+  within 3% of what they did, and a party keeps its pace.
+
+The expected party against quests at its level's typical skulls, of the types the board posts, in battles no fit has used
+(792, each on a map of its own; rounds include the walk to the enemy):
+
+| Level | Score | Target | Wins | Rounds (mean, p90) | Over 20 rounds |
+|---|---|---|---|---|---|
+| 1 | 72% | 80% | 61% | 11.7, 17 | 1% |
+| 3 | 79% | 75% | 67% | 12.5, 18 | 0% |
+| 5 | 71% | 70% | 64% | 13.3, 20 | 8% |
+| 8 | 69% | 64% | 65% | 15.8, 22 | 14% |
+| 10 | 58% | 60% | 60% | 17.9, 31 | 24% |
+| 13 | 54% | 54% | 50% | 18.1, 32 | 31% |
+| 15 | 46% | 50% | 47% | 16.2, 22 | 14% |
+| 18 | 40% | 44% | 39% | 18.7, 29 | 32% |
+| 20 | 35% | 40% | 31% | 21.0, 34 | 47% |
+| 23 | 45% | 40% | 46% | 19.5, 27 | 40% |
+| 25 | 36% | 40% | 38% | 18.8, 29 | 38% |
+
+The scores are 3.8 points off their targets on average (5.1 after the last pass, 7.0 just before this one). A win is every enemy
+gone; leaving with a Collect or an Explore done isn't one. The Hunter's Guild's hunts, 144 fresh battles each: Bounty Hunts 58%
+where 55% is wanted, Treasure Hunts 57% where 50% is. Known gaps:
+
+- **Assault and Defense as posted run hard:** 42% where 49% was expected, and 38% where 46% was.
+- **Level 1 runs hard** (72% for 80%), as before.
+- **Fliers still get away,** and S rank still has few kinds of group.
+- **Overwatch, zones and teleports:** the simulated party hardly uses them, so how strong they are in a player's hands isn't
+  measured.
+
+## The calibration before that
 
 A full pass after Injury (units slow down as they lose HP) and with the simulated party playing together (`tactics.ts`),
 under the current rules: fights of 10 to 18 rounds, and enemies' own threat in an Assault and a Defense.
