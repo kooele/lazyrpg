@@ -180,12 +180,8 @@ export interface GuildConfig {
     weights: Record<Rank, Record<QuestType, number>>;
     /** Each type's enemy group size, relative to the group its rolled skulls would bring (pay and skulls follow it). */
     enemyScale: Record<QuestType, number>;
-    /** Each type's enemies' power next to a Subjugation's (skulls, pay, renown and rival chances follow it). */
+    /** What each type makes of its enemies' power next to a plain fight (skulls, pay, renown and rival chances follow it). */
     threatScale: Record<QuestType, number>;
-    /** On top of threatScale when a quest sends a single enemy. */
-    aloneScale: Record<QuestType, number>;
-    /** On top of threatScale, by the skulls the group would have in a plain fight: [skulls, multiplier] points. */
-    dangerScale: Partial<Record<QuestType, [number, number][]>>;
     /** Each type's gold and renown on top of what its strength pays. */
     rewardScale: Record<QuestType, number>;
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
@@ -199,8 +195,8 @@ export interface GuildConfig {
     subjugation: { mapSize: number; groups: { min: number; max: number }; escapedShare: number };
     /** Explore: the map's size and how many groups the enemies wander in. */
     explore: { mapSize: number; groups: { min: number; max: number } };
-    /** Bounty Hunt: patrols like a Subjugation's; the target's boost, the score if it gets away, and the wanted levels of the target and the rest as prisoners. */
-    bounty: { mapSize: number; groups: { min: number; max: number }; targetBoost: number; partialShare: number; wanted: { target: number; band: number } };
+    /** Bounty Hunt: patrols like a Subjugation's, and the wanted levels of the band's ringleader and the rest as prisoners. */
+    bounty: { mapSize: number; groups: { min: number; max: number }; wanted: { leader: number; band: number } };
     /** Treasure Hunt: roaming groups like an Explore's, the chests, what each holds, and the prize per rank. */
     treasure: {
       mapSize: number; groups: { min: number; max: number }; chests: number; payoff: [number, number]; relicShare: number;
@@ -737,7 +733,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       const es = obj(t.enemyScale, 'questTypes.enemyScale');
       const enemyScale = {} as Record<QuestType, number>;
       for (const k of QUEST_TYPES) enemyScale[k] = num(es[k] ?? 1, `questTypes.enemyScale.${k}`, 0.1, 5);
-      const perType = (name: 'threatScale' | 'aloneScale' | 'rewardScale') => {
+      const perType = (name: 'threatScale' | 'rewardScale') => {
         const o = obj(t[name] ?? {}, `questTypes.${name}`);
         const out = {} as Record<QuestType, number>;
         for (const k of QUEST_TYPES) out[k] = num(o[k] ?? 1, `questTypes.${name}.${k}`, 0.1, 10);
@@ -755,12 +751,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       };
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
-        threatScale: perType('threatScale'), aloneScale: perType('aloneScale'),
-        dangerScale: Object.fromEntries(Object.entries(obj(t.dangerScale ?? {}, 'questTypes.dangerScale')).map(([k, v]) => {
-          if (!(QUEST_TYPES as readonly string[]).includes(k)) fail(`questTypes.dangerScale.${k}`, 'is not a quest type');
-          return [k, points(v, `questTypes.dangerScale.${k}`, false)];
-        })),
-        rewardScale: perType('rewardScale'),
+        threatScale: perType('threatScale'), rewardScale: perType('rewardScale'),
         defense: (() => {
           const d = obj(t.defense, 'questTypes.defense');
           const mapSize = num(d.mapSize, 'questTypes.defense.mapSize', 12, 40);
@@ -786,11 +777,9 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           const b = obj(t.bounty, 'questTypes.bounty');
           return {
             ...patrols('bounty'),
-            targetBoost: num(b.targetBoost, 'questTypes.bounty.targetBoost', 0, 10),
-            partialShare: num(b.partialShare, 'questTypes.bounty.partialShare', 0, 1),
             wanted: (() => {
               const w = obj(b.wanted, 'questTypes.bounty.wanted');
-              return { target: Math.round(num(w.target, 'questTypes.bounty.wanted.target', 1, 10)), band: Math.round(num(w.band, 'questTypes.bounty.wanted.band', 1, 10)) };
+              return { leader: Math.round(num(w.leader, 'questTypes.bounty.wanted.leader', 1, 10)), band: Math.round(num(w.band, 'questTypes.bounty.wanted.band', 1, 10)) };
             })(),
           };
         })(),

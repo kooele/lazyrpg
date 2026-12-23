@@ -23,6 +23,8 @@ Units need room to fight. Every unit standing next to another, **friend or foe**
 
 - **Each neighbour takes its share of what's left**, with no cap, like any other penalty in the game (`pctFactor`). Two
   straight neighbours make -19%, four make -34%, and a unit surrounded on all 8 sides fights at about half strength.
+- **Walls count too** (added later): a wall, rock or building next to a unit takes as much as a unit there would. Deep water,
+  fences and the map's edge don't.
 - **Allies give no bonus.** What a friend beside you does is take up a tile an enemy can't stand on. That protects you
   already, so it doesn't add Defense on top.
 - **Doesn't count:** units bleeding out, those that have left, and Stealthed units the other side can't see (or the

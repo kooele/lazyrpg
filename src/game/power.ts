@@ -289,25 +289,15 @@ export interface QuestLike {
 }
 
 /**
- * How much a quest's type makes of an enemy's power: questTypes.threatScale, times aloneScale if it's the only one, times
- * the enemy type's own (EnemyDef.threat); questFighters adds dangerScale. No quest type is a plain fight edge to edge, which the model is fitted to: 1.
+ * A quest's enemies as fighters: each type in its mix, as many as it sends, its power times what the quest's type makes of
+ * it: the type's one number (questTypes.threatScale), and in some the enemy type's own (EnemyDef.threat). No quest type is a
+ * plain fight edge to edge, which the model is fitted to: 1.
  */
-function typeScale(enemy: string, type: QuestType | undefined, alone: boolean): number {
-  if (!type) return 1;
-  const { threatScale, aloneScale } = GUILD.questTypes;
-  return threatScale[type] * (alone ? aloneScale[type] : 1) * (ENEMIES[enemy].threat?.[type] ?? 1);
-}
-
-/** A quest's enemies as fighters: each type in its mix, as many as it sends, its power scaled by the quest type. */
 export function questFighters(q: QuestLike): Fighter[] {
-  const alone = questUnits(q) === 1;
-  // Some quest types make more of dangerous groups than of weak ones (questTypes.dangerScale), by the skulls the group
-  // would have in a plain fight.
-  const byDanger = q.type && GUILD.questTypes.dangerScale[q.type];
-  const danger = byDanger ? between(byDanger, questSkulls({ mix: q.mix })) : 1;
   return Object.entries(q.mix).filter(([, n]) => n > 0).map(([type, n]) => {
     const f = enemyFighter(type);
-    return { ...f, weight: n, factor: (f.factor ?? 1) * Math.sqrt(typeScale(type, q.type, alone) * danger) };
+    const scale = q.type ? GUILD.questTypes.threatScale[q.type] * (ENEMIES[type].threat?.[q.type] ?? 1) : 1;
+    return { ...f, weight: n, factor: (f.factor ?? 1) * Math.sqrt(scale) };
   });
 }
 

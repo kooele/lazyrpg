@@ -5,7 +5,7 @@
 // with weights): its skulls are rolled in its rank's range, then a location whose trip fits the rank's days and that
 // has a group fitting those skulls, then a group there by weight, then one of the group's mixes that fits.
 import { QUALITIES, SMITHY } from '../data/content';
-import { ELITE_TYPES, ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS, POSTING } from '../data/enemies';
+import { ELITE_TYPES, ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS, POSTING, leaderOf } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { QUEST_SITES, tripDays } from '../data/region';
 import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
@@ -316,13 +316,13 @@ export function rollQuestType(rank: Rank, rng: Rng): QuestType {
   return 'subjugation';
 }
 
-/** Names for a wanted monster (a Bounty Hunt's target that isn't human). */
+/** Names for a ringleader that isn't human. */
 const MONSTER_NAMES = ['Grimfang', 'Old One-Eye', 'Bloodmaw', 'Nightclaw', 'Ashjaw', 'Gutripper', 'the Widowmaker', 'Mother Rot', 'Skullsplitter',
   'the Grey Ghost', 'Blackhide', 'Ironjaw', 'the Hollow King', 'Redeye', 'Bonegnaw', 'the Butcher of the Fens'];
-/** Bynames for a wanted outlaw (a human target). */
+/** Bynames for an outlaw. */
 const OUTLAW_BYNAMES = ['the Knife', 'Redhand', 'the Butcher', 'Blackwater', 'One-Eye', 'the Fox', 'Crowfeather', 'the Hangman', 'Silvertongue', 'the Wolf'];
 
-/** A Bounty Hunt target's name: an outlaw's name and byname ("Mara the Fox"), or a monster's ("Grimfang"). */
+/** A Bounty Hunt's ringleader's name: an outlaw's name and byname ("Mara the Fox"), or a monster's ("Grimfang"). */
 export function bountyName(type: string, rng: Rng): string {
   const pick = <T>(xs: readonly T[]) => xs[Math.floor(rng() * xs.length)];
   if (ENEMIES[type]?.ai !== 'human') return pick(MONSTER_NAMES);
@@ -357,9 +357,11 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   // Assault: the main foe's lair, by name or by kind (beasts keep a den, the dead a crypt, everyone else a hideout).
   const main = ENEMIES[foes[0]];
   const lair = main.lair ?? (main.ai === 'beast' ? 'Den' : main.ai === 'evil' ? 'Crypt' : 'Hideout');
-  const target = type === 'bounty' ? bountyName(foes[0], rng) : undefined;
+  // A Bounty Hunt: the band's ringleader has a name (it's the only one when the hunt is for a single outlaw).
+  const leader = leaderOf(mix) ?? foes[0];
+  const target = type === 'bounty' ? bountyName(leader, rng) : undefined;
   const title = resource ? `Gather ${resource.name} at ${place}`
-    : type === 'bounty' ? `Bounty: ${target} at ${place}`
+    : type === 'bounty' ? `Bounty: ${count > 1 ? ENEMY_GROUPS[group].name : target} at ${place}`
     : type === 'treasure' ? `Treasure Hunt at ${place}`
     : type === 'explore' ? `Survey ${place}`
       : type === 'assault' ? `${lair === 'Crypt' ? 'Cleanse' : 'Clear'} the ${main.name} ${lair} at ${place}`
@@ -368,9 +370,8 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const label = groupLabel({ group, mix });
   const size = label === 'Small group' ? ' A small group.' : label === 'Large band' ? ' A large band: expect many of them.' : '';
   const who = describeMix(mix);
-  const others = count > 1;
   const what = type === 'bounty'
-    ? `Wanted: ${target}, ${/^[aeiou]/i.test(main.name) ? 'an' : 'a'} ${main.name} (Lv ${main.level}) tougher than the rest${others ? `, with ${describeMix({ ...mix, [foes[0]]: mix[foes[0]] - 1 }) || 'nobody else'}` : ''}. Track them down at ${place} and take them down. The city gate pays for every prisoner you bring back.${size}`
+    ? `Wanted: ${target}, ${/^[aeiou]/i.test(ENEMIES[leader].name) ? 'an' : 'a'} ${ENEMIES[leader].name} (Lv ${ENEMIES[leader].level})${count > 1 ? `, and ${describeMix({ ...mix, [leader]: mix[leader] - 1 })}` : ''}. Track ${count > 1 ? 'the whole band' : 'the outlaw'} down at ${place}. The city gate pays for every prisoner you bring back.${size}`
     : type === 'treasure'
       ? `An old map shows ${GUILD.questTypes.treasure.chests} treasure chests hidden at ${place}. ${who} roam the area in groups. Nobody pays you for it: what's in the chests is yours. Every chest holds a valuable to sell, and ${treasureNeeded()} of them lead to the hunt's relic.${size}`
     : resource

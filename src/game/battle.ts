@@ -164,8 +164,6 @@ export interface Unit {
   waypoint?: Point;
   /** A wandering enemy's group (Explore): it roams near the rest of its group. */
   group?: number;
-  /** A Bounty Hunt's wanted target (objective.ts): taking it down is the quest. */
-  bountyTarget?: boolean;
   /** Tiles this unit's current move explored for the first time (Explore): forgotten again if the move is undone. */
   exploredByMove?: string[];
   /** Alerted and hasn't passed the word on yet: at the start of its side's next turn it shouts to idle allies nearby. */
@@ -340,14 +338,6 @@ export function pctFactor(changes: readonly number[]): number {
 
 /** Stats the campaign's Tactical Layer raises for enemies (see campaign.ts enemyBoost). */
 const BOOSTED: StatKey[] = ['health', 'pAtk', 'mAtk', 'defense'];
-
-/** Make a unit tougher after it's made (a Bounty Hunt's target): Health, P.Atk, M.Atk and Defense x (1 + boost), at full HP. */
-export function boostUnit(u: Unit, boost: number): void {
-  if (!boost) return;
-  for (const k of BOOSTED) u.stats[k] = Math.round(u.stats[k] * (1 + boost));
-  u.hp = u.stats.health;
-  u.lowestHp = u.stats.health;
-}
 
 /**
  * A unit for battle. `blessing`: a church blessing's share added to every stat (0.06 = +6%), on top of any penalty.
@@ -890,7 +880,7 @@ export class Battle {
 
   /**
    * Spacing: what each unit next to `u` takes off its P.Atk and M.Atk, friend or foe (diagonal ones less; see
-   * stats.json). A Stealthed foe doesn't count: the lower stat would give it away.
+   * stats.json), and each wall, rock or building the same. A Stealthed foe doesn't count: the lower stat would give it away.
    */
   private crowdPcts(u: Unit): number[] {
     const { attackPenalty, diagonal } = this.rules.spacing;
@@ -906,10 +896,15 @@ export class Battle {
       if (dx > 1 || dy > 1 || (o.team !== u.team && this.isStealthed(o))) continue;
       out.push(-attackPenalty * (dx && dy ? diagonal : 1));
     }
+    // No room to swing against something solid either (nobody stands there, so it's never counted twice).
+    for (const d of DIRS8) {
+      const terrain = this.map.tiles[at.y + d.y]?.[at.x + d.x];
+      if (terrain && TERRAIN[terrain].blocksSight) out.push(-attackPenalty * (d.x && d.y ? diagonal : 1));
+    }
     return out;
   }
 
-  /** The share of its P.Atk and M.Atk `u` loses to the units next to it (Spacing): 0.19 with two straight beside it. */
+  /** The share of its P.Atk and M.Atk `u` loses to the units and walls next to it (Spacing): 0.19 with two straight beside it. */
   crowding(u: Unit): number {
     return 1 - pctFactor(this.crowdPcts(u));
   }
@@ -935,7 +930,7 @@ export class Battle {
       const pct = STATUSES[s.id]?.statPct?.[stat];
       if (pct) pcts.push(pct * statusStrength(s));
     }
-    // Spacing: every unit next to it takes some of its attack.
+    // Spacing: every unit and wall next to it takes some of its attack.
     if (stat === 'pAtk' || stat === 'mAtk') pcts.push(...this.crowdPcts(u));
     // Injury: the more HP it's missing, the slower it gets (a penalty like any other: Slow and Chilled multiply with it).
     if (stat === 'movement') pcts.push(-this.injury(u));

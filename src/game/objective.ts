@@ -4,7 +4,7 @@
 import { GUILD, type ResourceDef, type ResourceLook } from '../data/guild';
 import { SKILLS, hasTag } from '../data/content';
 import type { Character, Item, Quest, QuestType } from '../data/types';
-import { boostUnit, bundleTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
+import { bundleTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
 import { allSkills, type Rng } from './character';
 import { makeLoot } from './inventory';
 import { OPPOSITE, SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
@@ -12,7 +12,10 @@ import { wantsToFlee } from './ai';
 import { questSkulls } from './power';
 
 /** What an enemy starts with besides its posture: a wandering group, a post to defend, being a Bounty Hunt's target. */
-export type FoeTraits = Partial<Pick<Unit, 'group' | 'post' | 'fallbackPosts' | 'bountyTarget'>>;
+export type FoeTraits = Partial<Pick<Unit, 'group' | 'post' | 'fallbackPosts'>> & {
+  /** A Bounty Hunt's ringleader: it goes by the name on the quest. */
+  ringleader?: boolean;
+};
 
 /** Where everyone starts, and the battle's rules. */
 export interface QuestSetup {
@@ -85,6 +88,12 @@ export function enemyTally(b: Battle): { defeated: number; escaped: number; tota
   };
 }
 
+/** The tracker's line for quests that count enemies: "Defeated 3/9, 1 Escaped · 80% needed". */
+function tallyText(b: Battle, fullAt: number): string {
+  const t = enemyTally(b);
+  return `Defeated ${t.defeated}/${t.total}${t.escaped ? `, ${t.escaped} Escaped` : ''} · ${pct(fullAt)} needed`;
+}
+
 const SUBJUGATION: Objective = {
   type: 'subjugation',
   name: 'Subjugation',
@@ -119,8 +128,7 @@ const SUBJUGATION: Objective = {
   // Once no enemy is left, there's nothing more to do.
   done: () => true,
   status(b) {
-    const t = enemyTally(b);
-    return `Defeated ${t.defeated}/${t.total}${t.escaped ? `, ${t.escaped} Escaped` : ''} · ${pct(this.fullAt)} needed`;
+    return tallyText(b, this.fullAt);
   },
 };
 
@@ -381,12 +389,7 @@ const DEFENSE: Objective = {
   },
 };
 
-/** A Bounty Hunt's target on the map (null if it has none: an older battle setup). */
-export const bountyTarget = (b: Battle): Unit | null => b.units.find((u) => u.bountyTarget) ?? null;
-
-/** Is the target down: killed or captured, not escaped? */
-const takenDown = (u: Unit) => !u.alive && !u.escaped;
-
+// A Bounty Hunt is on a whole band of outlaws (or a single one): all of them are wanted, and it's scored like a Subjugation.
 const BOUNTY: Objective = {
   type: 'bounty',
   name: 'Bounty Hunt',
@@ -397,40 +400,28 @@ const BOUNTY: Objective = {
     return GUILD.questTypes.bounty.mapSize;
   },
   goal(q) {
-    const B = GUILD.questTypes.bounty;
-    return `Take down the wanted ${q?.target ? `${q.target}` : 'foe'}, tougher than the rest (+${pct(B.targetBoost)} Health, attack and Defense): there's no gold for the quest itself, only the bounties of the prisoners you bring back: ${q?.target ?? 'the target'} is wanted at level ${B.wanted.target}, the rest of the band at level ${B.wanted.band}. Only humans surrender, and the dead pay nothing. If the target escapes or is still standing when you leave, the quest fails. The band patrols the area in groups.`;
+    const W = GUILD.questTypes.bounty.wanted;
+    const half = GUILD.questTypes.subjugation.escapedShare;
+    return `Kill or capture the outlaws, every one of them wanted: ${pct(this.fullAt)} of them completes the hunt, and one that escapes counts as ${half === 0.5 ? 'half' : pct(half)}. There's no gold for the quest itself, only the bounties of the prisoners you bring back: ${q?.target ?? 'the ringleader'} is wanted at level ${W.leader}, the rest of the band at level ${W.band}. Only humans surrender, and the dead pay nothing. They patrol the area in groups.`;
   },
-  // Patrols like a Subjugation's; the target is the strongest of the band (the highest level, the first of them).
+  // Patrols like a Subjugation's; the ringleader is the strongest of the band (the highest level, the first of them).
   setup(map, partyCount, foeCount, rng, foes) {
     const { min, max } = GUILD.questTypes.bounty.groups;
     const placed = groupTiles(map, foeCount, min + Math.floor(rng() * (max - min + 1)), rng);
     const who = (foes ?? []).slice(0, placed.length);
-    const target = who.length ? who.reduce((best, c, i) => (c.level > who[best].level ? i : best), 0) : 0;
+    const leader = who.length ? who.reduce((best, c, i) => (c.level > who[best].level ? i : best), 0) : 0;
     return {
       party: deploymentTiles(map, 'player', partyCount),
       foes: placed.map((p) => p.at),
-      traits: placed.map((p, i) => ({ group: p.group, ...(i === target ? { bountyTarget: true } : {}) })),
+      traits: placed.map((p, i) => ({ group: p.group, ...(i === leader ? { ringleader: true } : {}) })),
       posture: 'wander',
       options: { partyCanExit: true, enemyKnowsDeployment: false },
     };
   },
-  completion(b) {
-    const t = bountyTarget(b);
-    if (!t) return enemyTally(b).total ? enemyTally(b).defeated / enemyTally(b).total : 1;
-    if (takenDown(t)) return 1;
-    const rest = b.units.filter((u) => u.team === 'enemy' && u !== t);
-    const share = rest.length ? rest.filter(takenDown).length / rest.length : 0;
-    return GUILD.questTypes.bounty.partialShare * share;
-  },
+  completion: (b) => SUBJUGATION.completion(b),
   done: () => true,
-  met: (b) => {
-    const t = bountyTarget(b);
-    return !!t && takenDown(t);
-  },
-  // Short, to fit beside the party's portraits: the target is tagged Wanted on the map.
   status(b) {
-    const t = bountyTarget(b);
-    return `Wanted: ${!t ? 'Unknown' : t.surrendered ? 'Captured' : takenDown(t) ? 'Killed' : t.escaped ? 'Escaped' : 'At Large'}`;
+    return tallyText(b, this.fullAt);
   },
 };
 
@@ -505,14 +496,13 @@ export const OBJECTIVES: Record<QuestType, Objective> = {
 };
 
 /**
- * Put a quest's setup traits on an enemy unit as the battle starts: its group, post and so on, and for a Bounty Hunt's
- * target its boost (questTypes.bounty.targetBoost) and the wanted name.
+ * Put a quest's setup traits on an enemy unit as the battle starts: its group, post and so on, and a Bounty Hunt's
+ * ringleader the name on the quest.
  */
 export function applyFoeTraits(u: Unit, traits: FoeTraits | undefined, quest?: Pick<Quest, 'target'> | null): void {
-  Object.assign(u, traits ?? {});
-  if (!u.bountyTarget) return;
-  boostUnit(u, GUILD.questTypes.bounty.targetBoost);
-  if (quest?.target) u.character.name = quest.target;
+  const { ringleader, ...own } = traits ?? {};
+  Object.assign(u, own);
+  if (ringleader && quest?.target) u.character.name = quest.target;
 }
 
 export const objectiveOf = (q: Pick<Quest, 'type'>): Objective => OBJECTIVES[q.type];

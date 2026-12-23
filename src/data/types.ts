@@ -1015,7 +1015,7 @@ export interface Quest {
   mix: Record<string, number>;
   /** Collect Resources: the resource it asks for (questTypes.collect.resources in guild.json). */
   resource?: string;
-  /** Bounty Hunt: the wanted foe's name (one of its enemies, the main foe's type, made tougher in battle). */
+  /** Bounty Hunt: the name of the band's ringleader, the strongest of its enemies (or of the outlaw, if there's only one). */
   target?: string;
   /** Bounty and Treasure Hunts pay no gold (`reward` 0): what the band is worth with everyone who can surrender taken prisoner, or all of the treasure. */
   worth?: number;

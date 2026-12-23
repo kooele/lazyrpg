@@ -1121,7 +1121,7 @@
         {"name": "Pouch of Rare Herbs", "kind": "material", "kg": 0.3, "value": 28}
       ],
       "abilities": [
-        {"name": "Witchfire", "does": "fire at 5 tiles that Burns (1 stack), every turn", "skill": "witchfire"},
+        {"name": "Witchfire", "does": "fire at 5 tiles that Burns (1 stack), every other turn", "skill": "witchfire"},
         {"name": "Hex", "does": "Corrodes", "skill": "hex"},
         {"name": "Jinx", "does": "Shocks", "skill": "jinx"},
         {"name": "Hedge Ward", "does": "a free shield of 50% of her Health for 2 turns", "skill": "hedge_ward"}

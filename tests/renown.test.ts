@@ -3,11 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_PARTY_SIZE } from '../src/data/content';
 import { extrasDrawn } from '../src/game/rivals';
-import { ENEMIES } from '../src/data/enemies';
+import { ENEMIES, ENEMY_GROUPS } from '../src/data/enemies';
 import { GUILD } from '../src/data/guild';
 import { RANKS, SPECIAL_QUEST_TYPES, type Character, type GameState, type Sponsor, type Talents } from '../src/data/types';
 import { Battle, makeEnemy, makeUnit } from '../src/game/battle';
-import { questDifficulty, rollQuestType, usualGold } from '../src/game/board';
+import { questDifficulty, questUnits, rollQuestType, usualGold } from '../src/game/board';
 import { gainFor, incomeFor } from '../src/game/campaign';
 import { cloneCharacter, createCharacter, makeRng } from '../src/game/character';
 import { deploymentTiles } from '../src/game/battle';
@@ -19,7 +19,7 @@ import { createGuild, leaderboard } from '../src/game/guild';
 import { claimBlock, claimCost, claimSpecialQuest, huntWorth, huntersGuildDay, makeSpecialQuest } from '../src/game/huntersGuild';
 import { bounty } from '../src/game/loot';
 import { itemName, itemValue, itemXp, trophies } from '../src/game/inventory';
-import { OBJECTIVES, applyFoeTraits, bountyTarget, chestValue, treasureNeeded } from '../src/game/objective';
+import { OBJECTIVES, applyFoeTraits, chestValue, treasureNeeded } from '../src/game/objective';
 import { parseSave, serializeSave } from '../src/game/save';
 import { commissionBlock, commissionRecruit, scoutCost, scoutDays, scoutingDay, startingTalents, stepsCost } from '../src/game/scouting';
 import { resolveShowmatch, showmatchBet, showmatchBlock, showmatchCheck, showmatchFighters, showmatchRank, wouldAccept } from '../src/game/showmatch';
@@ -335,46 +335,55 @@ describe('Bounty Hunts', () => {
     return { q, b: new Battle(map, units, rng, undefined, s.options), foes };
   };
 
-  it('name a target: the strongest of the band, boosted and named on the quest', () => {
+  it('are on ordinary enemies, a band or a single one; the strongest is the ringleader, by the name on the quest', () => {
     const { q, b, foes } = setup();
     expect(q.target).toBeTruthy();
-    expect(q.title).toContain(q.target!);
-    const t = bountyTarget(b)!;
-    expect(t.character.level).toBe(8);
-    expect(t.character.name).toBe(q.target);
-    const plain = makeUnit(cloneCharacter(foes[1]), 'enemy', { x: 0, y: 0 });
-    expect(t.stats.health).toBe(Math.round(plain.stats.health * (1 + GUILD.questTypes.bounty.targetBoost)));
+    const enemies = b.units.filter((u) => u.team === 'enemy');
+    expect(enemies.map((u) => u.character.name === q.target)).toEqual([false, true, false]);
+    enemies.forEach((u, i) => expect(u.stats).toEqual(makeUnit(cloneCharacter(foes[i]), 'enemy', { x: 0, y: 0 }).stats));
+    // The band gives the hunt its name; a single outlaw gives their own.
+    const hunts = Array.from({ length: 300 }, (_, i) => makeSpecialQuest(1, makeRng(i), 'bounty'));
+    for (const h of hunts) {
+      const one = questUnits(h) === 1;
+      expect(h.title.startsWith(`Bounty: ${one ? h.target : ENEMY_GROUPS[h.group!].name} at `), h.title).toBe(true);
+      expect(h.description).toContain(`Wanted: ${h.target}, a`);
+    }
   });
 
-  it('are completed only by the target; the rest of the band is worth a little', () => {
+  it('are scored on the whole band, like a Subjugation', () => {
     const { b } = setup();
     const o = OBJECTIVES.bounty;
-    const others = b.units.filter((u) => u.team === 'enemy' && !u.bountyTarget);
-    others.forEach((u) => (u.alive = false));
-    expect(o.completion(b)).toBeCloseTo(GUILD.questTypes.bounty.partialShare);
-    expect(o.completion(b)).toBeLessThan(GUILD.questTypes.failBelow * o.fullAt);
-    bountyTarget(b)!.alive = false;
-    expect(o.completion(b)).toBe(1);
-    expect(o.status(b)).toMatch(/Killed/);
+    const [first, leader, last] = b.units.filter((u) => u.team === 'enemy');
+    expect(o.completion(b)).toBe(0);
+    leader.alive = false;
+    expect(o.completion(b)).toBeCloseTo(1 / 3);
+    first.alive = false;
+    first.surrendered = true;
+    expect(o.completion(b)).toBeCloseTo(2 / 3);
+    last.alive = false;
+    last.escaped = true;
+    expect(o.completion(b)).toBeCloseTo((2 + GUILD.questTypes.subjugation.escapedShare) / 3);
+    expect(o.completion(b)).toBe(OBJECTIVES.subjugation.completion(b));
+    expect([o.fullAt, o.status(b)]).toEqual([OBJECTIVES.subjugation.fullAt, OBJECTIVES.subjugation.status(b)]);
   });
 
-  /** A Bounty Hunt on three bandits, its target and two others, and the campaign it's in. */
+  /** A Bounty Hunt on three bandits, the ringleader and two others, and the campaign it's in. */
   const hunt = () => {
     const s = start();
     const q = { ...makeSpecialQuest(1, makeRng(7), 'bounty'), days: 1, mix: { bandit: 3 } };
     q.worth = huntWorth(q, makeRng(1));
     s.quest = q;
-    const [target, a, b] = [1, 2, 3].map((i) => makeEnemy('bandit', 3, makeRng(i)));
-    target.name = q.target!;
-    return { s, q, target, a, b };
+    const [leader, a, b] = [1, 2, 3].map((i) => makeEnemy('bandit', 3, makeRng(i)));
+    leader.name = q.target!;
+    return { s, q, leader, a, b };
   };
   const [five, four] = [bounty('bandit', 5), bounty('bandit', 4)];
 
-  it('pay for prisoners only: the target is wanted at level 5, the rest at 4, at their ordinary bounty', () => {
-    const { s, q, target, a, b } = hunt();
+  it('pay for prisoners only: the ringleader is wanted at level 5, the rest at 4, at their ordinary bounty', () => {
+    const { s, q, leader, a, b } = hunt();
     expect(q.worth).toBe(five + 2 * four);
     const { gold } = s;
-    const lines = resolveQuest(s, 'victory', makeRng(1), [], [a, target], { killed: [b], total: 3 }, 3, 1);
+    const lines = resolveQuest(s, 'victory', makeRng(1), [], [a, leader], { killed: [b], total: 3 }, 3, 1);
     expect(s.prisoners.map((p) => [p.wanted, p.price])).toEqual([[4, four], [5, five]]);
     expect(s.prisoners[1].character.name).toBe(q.target);
     expect(trophies(s)).toEqual([]);
@@ -385,9 +394,9 @@ describe('Bounty Hunts', () => {
     expect(s.gold).toBe(gold + four + five);
   });
 
-  it('are completed by killing the target, for nothing', () => {
-    const { s, target, a, b } = hunt();
-    resolveQuest(s, 'victory', makeRng(1), [], [], { killed: [target, a, b], total: 3 }, 3, 1);
+  it('are completed by killing them all, for nothing', () => {
+    const { s, leader, a, b } = hunt();
+    resolveQuest(s, 'victory', makeRng(1), [], [], { killed: [leader, a, b], total: 3 }, 3, 1);
     expect(s.prisoners).toEqual([]);
     expect(s.questReport).toMatchObject({ success: true, prize: { got: 0 } });
   });
@@ -400,7 +409,7 @@ describe('Bounty Hunts', () => {
 describe('what special quests are worth', () => {
   it('no gold, but up to 2 to 3 times or so the usual gold of a board quest like them; 5 to 10 skulls, whatever the rank', () => {
     const T = GUILD.questTypes.treasure;
-    expect([T.payoff, GUILD.questTypes.bounty.wanted, GUILD.huntersGuild.skulls]).toEqual([[2, 2.8], { target: 5, band: 4 }, [5, 10]]);
+    expect([T.payoff, GUILD.questTypes.bounty.wanted, GUILD.huntersGuild.skulls]).toEqual([[2, 2.8], { leader: 5, band: 4 }, [5, 10]]);
     const rng = makeRng(1);
     const ratio = { bounty: [] as number[], treasure: [] as number[] };
     const skulls = { bounty: [] as number[], treasure: [] as number[] };

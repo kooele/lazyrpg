@@ -225,7 +225,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Special Quests',
     `Bounty Hunts and Treasure Hunts never reach the Quest Board: the Hunter's Guild offers them (a location in ${G.city}), and rivals never get them. Up to ${HG.offers} are on offer at a time: a new one ${HG.newEveryDays === 1 ? 'every day' : `every ${HG.newEveryDays} days`}, each staying ${HG.staysDays} days. Rank doesn't matter: any party can claim one it has the renown for, and most are ${HG.skulls[0]} to ${HG.skulls[1]} skulls.\n\n`
     + `Claiming one costs renown, paid at once: ${HG.claimRenownShare === 1 ? 'as much as a board quest like it would earn' : `${pct(HG.claimRenownShare)} of what a board quest like it would earn`}. Special quests earn no renown, but failing one or losing members on it still costs renown. They pay no gold of their own (and so no loot cuts): what you bring home is the reward, and the card shows the most it can be: often 2 to 3 times the gold of a board quest like it.\n\n`
-    + `• Bounty Hunt: the prisoners you take. The target is wanted at level ${HB.target} and the rest of the band at level ${HB.band}, so each is worth a lot (see Bounties). The dead pay nothing.\n• Treasure Hunt: a valuable in every chest, and a relic for opening ${treasureNeeded()} of ${G.questTypes.treasure.chests} (see Relics).`);
+    + `• Bounty Hunt: the prisoners you take from a band of outlaws (or a single one). The ringleader is wanted at level ${HB.leader} and the rest of the band at level ${HB.band}, so each is worth a lot (see Bounties). The dead pay nothing.\n• Treasure Hunt: a valuable in every chest, and a relic for opening ${treasureNeeded()} of ${G.questTypes.treasure.chests} (see Relics).`);
   add('Quests', 'Relics',
     `The prize of a Treasure Hunt: a thing holding magical power, worth ${pct(G.questTypes.treasure.relicShare)} of all the treasure, more for more dangerous hunts. Like any essence, it's used for XP or sold (see Essences).`);
   add('Quests', 'Completion',
@@ -275,7 +275,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `For kills and prisoners, the patron pays when the party is back in the city, and for quests when they're completed (see Reporting Back).\n\n`
     + `One sponsor at a time. After you end a contract early, no one signs for ${SP.cooldownDays} days.`);
   add('Rewards', 'Bounties',
-    `Each prisoner has a wanted level from 1 to ${W.levels}. The higher it is, the rarer and the bigger the bounty; it also grows with how dangerous the prisoner is (a Bandit Chief is worth more than a Thug). In a Bounty Hunt the target is always level ${G.questTypes.bounty.wanted.target} and the rest of the band level ${G.questTypes.bounty.wanted.band}.\n`
+    `Each prisoner has a wanted level from 1 to ${W.levels}. The higher it is, the rarer and the bigger the bounty; it also grows with how dangerous the prisoner is (a Bandit Chief is worth more than a Thug). In a Bounty Hunt the ringleader is always level ${G.questTypes.bounty.wanted.leader} and the rest of the band level ${G.questTypes.bounty.wanted.band}.\n`
     + W.chances.map((c, i) => `• Level ${i + 1}: ${pct(c)} of prisoners`).join('\n'));
 
   // ---- Ranks ------------------------------------------------------------------------------------
@@ -504,8 +504,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const near = STAT_CONFIG.spacing.attackPenalty;
   const share = (n: number) => pct(1 - (1 - near) ** n);
   add('Battle', 'Spacing',
-    `Units need room to fight. Every unit standing next to another, friend or foe, lowers its P.Atk and M.Atk: by ${pct(near)} if it's straight beside it, ${pct(near * STAT_CONFIG.spacing.diagonal)} if it's diagonal.\n\n`
-    + `• Each one takes its share of what's left: 2 straight beside a unit make −${share(2)}, 4 make −${share(4)}.\n• Heals and shields go by M.Atk, so they get weaker too.\n• A Spear or Staff strikes from 2 tiles away, out of the crowd.\n• The fallen don't count, and neither do Stealthed enemies.\n\n`
+    `Units need room to fight. Everything next to a unit lowers its P.Atk and M.Atk: other units, friend or foe, and walls, rocks and buildings. Each takes ${pct(near)} if it's straight beside it, ${pct(near * STAT_CONFIG.spacing.diagonal)} if it's diagonal.\n\n`
+    + `• Each one takes its share of what's left: 2 straight beside a unit make −${share(2)}, 4 make −${share(4)}.\n• Heals and shields go by M.Atk, so they get weaker too.\n• A Spear or Staff strikes from 2 tiles away, out of the crowd.\n• The fallen don't count, and neither do Stealthed enemies, deep water, fences or the edge of the map.\n\n`
     + `The unit panel shows it as Crowded. While you preview a move, it shows what the new tile would make of it.`);
   add('Battle', 'Circling',
     `An engaged unit can spend its movement AP to step around its opponent, with ${STAT_CONFIG.circling.movement === 0.5 ? 'half' : pct(STAT_CONFIG.circling.movement)} its Movement: usually ${Math.floor((STAT_CONFIG.base.movement * STAT_CONFIG.circling.movement) / STAT_CONFIG.movementCosts.grass)} steps on grass. It stays next to its opponent the whole way, who gets no free attack.\n\n`

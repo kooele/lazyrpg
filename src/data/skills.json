@@ -641,7 +641,7 @@
       "name": "Grim Harvest", "description": "Strike an adjacent enemy, harder the more it has already bled.",
       "tags": ["melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2,
-      "hits": [{ "pAtk": 0.6, "missingHp": 0.1 }]
+      "hits": [{ "pAtk": 1, "missingHp": 0.1 }]
     },
     "reaping_arc": {
       "name": "Reaping Arc", "description": "Sweep a grave-cold blade through every enemy around you.",
@@ -669,7 +669,7 @@
     "witchfire": {
       "name": "Witchfire", "description": "Hurl green witchfire that sets an enemy alight.",
       "tags": ["projectile", "magical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 1.6}], "applyStatus": [{"status": "burn", "stacks": 1}]
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "hits": [{"mAtk": 1.6}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "set_spear": {
       "name": "Set Spear", "description": "Brace a spear against a charge: the first enemy to come at you is struck and thrown back.",

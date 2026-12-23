@@ -928,11 +928,6 @@ export class BattleScene extends Phaser.Scene {
       if (st.id === 'shield') continue;
       tags.push(st.stacks > 1 ? `${st.name[0]}${st.stacks}` : st.name.slice(0, 2).toUpperCase());
     }
-    // A bounty's target, ringed in gold with a Wanted tag.
-    if (u.bountyTarget) {
-      tags.unshift('Wanted');
-      view.hpBar.lineStyle(2, 0xffd166, 0.9).strokeCircle(0, 0, TILE * 0.44);
-    }
     if (u.engagedWith) tags.push('ENG');
     if (u.overwatch) tags.push(SKILLS[u.overwatch.skillId].cone?.interrupt ? 'IC' : 'OW');
     // A human enemy that would run or surrender on its turn, as things stand.

@@ -518,20 +518,20 @@ export function battleInjuries(
  * What a won battle brings home: enemies who surrendered (only humans do) become prisoners, to be registered at the
  * city gate, and every foe killed or captured leaves its gear and its type's drops (see enemyLoot in loot.ts).
  * Nothing from a lost battle: the battlefield can only be looted once the enemy is driven off. In a Bounty Hunt
- * (`hunt`) prisoners' wanted levels are set (huntWanted), and its target keeps their name.
+ * (`hunt`) prisoners' wanted levels are set (huntWanted), and its ringleader keeps their name.
  */
 function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', rng: Rng, surrendered: Character[], killed: Character[], hunt?: Quest): string[] {
   const lines: string[] = [];
-  const isTarget = (c: Character) => !!hunt?.target && c.name === hunt.target;
+  const isLeader = (c: Character) => !!hunt?.target && c.name === hunt.target;
   if (outcome === 'victory') {
     for (const foe of surrendered) {
       // Their gear is loot (below): a prisoner comes with nothing.
       // An enemy's skills are its own (skills.json _enemies): as a prisoner it has none, every skill point to spend.
       const p = randomAdventurer(foe.level, rng, { avoidNames: new Set(state.party.map((m) => m.name)), unarmed: true, unskilled: true });
-      if (isTarget(foe)) p.name = foe.name;
-      const wanted = hunt ? huntWanted(isTarget(foe)) : rollWanted(rng);
+      if (isLeader(foe)) p.name = foe.name;
+      const wanted = hunt ? huntWanted(isLeader(foe)) : rollWanted(rng);
       state.prisoners.push({ character: p, price: bounty(foe.enemyType ?? '', wanted), greed: rollGreed(rng), wanted });
-      lines.push(`${p.name} (Lv ${p.level}, ${isTarget(foe) ? 'the target' : foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
+      lines.push(`${p.name} (Lv ${p.level}, ${isLeader(foe) ? 'the ringleader' : foe.name}, wanted level ${wanted}) surrendered and was taken prisoner. Register them at the city gate.`);
     }
   }
   // Loot (only once the enemy is driven off: the battlefield can't be looted before): what every foe leaves,

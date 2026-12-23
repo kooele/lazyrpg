@@ -457,7 +457,7 @@ function validateQuest(raw: unknown, path: string): Quest {
     ...questEnemies(o, path),
     // A resource no longer listed falls back to the first one (see resourceOf).
     ...(typeof o.resource === 'string' && GUILD.questTypes.collect.resources[o.resource] ? { resource: o.resource } : {}),
-    // A Bounty Hunt's wanted target.
+    // A Bounty Hunt's ringleader.
     ...(typeof o.target === 'string' && o.target ? { target: o.target.slice(0, 60) } : {}),
     ...hunt,
   };
