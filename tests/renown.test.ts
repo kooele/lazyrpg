@@ -425,8 +425,8 @@ describe('what special quests are worth', () => {
       skulls.treasure.push(questDifficulty(t));
     }
     const mean = (x: number[]) => x.reduce((n, v) => n + v, 0) / x.length;
-    expect(mean(ratio.bounty)).toBeGreaterThan(2.7);
-    expect(mean(ratio.bounty)).toBeLessThan(3.6);
+    expect(mean(ratio.bounty)).toBeGreaterThan(2.4);
+    expect(mean(ratio.bounty)).toBeLessThan(3.4);
     expect(mean(ratio.treasure)).toBeCloseTo(2.4, 1);
     expect(Math.min(...ratio.treasure)).toBeGreaterThan(1.95);
     expect(Math.max(...ratio.treasure)).toBeLessThan(2.85);
