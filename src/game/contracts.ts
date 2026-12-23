@@ -1,6 +1,7 @@
 // Contracts: contract negotiations, slaves. Pure logic (no Phaser).
 import { GUILD } from '../data/guild';
 import type { Character, ContractTerms, Contract, FreeAdventurer, GameState, Rank } from '../data/types';
+import { MAX_MORALE, moraleOf } from './condition';
 import { GREED_RANGE } from './people';
 import { talentScore } from './talent';
 import { revealTrait, traitPriceFactor, traitsWith } from './traits';
@@ -393,7 +394,7 @@ export function driftObedience(obedience: number, relationship: number): number 
   return Math.max(0, Math.min(100, Math.round((obedience + step) * 4) / 4));
 }
 
-/** Obedience after a day's end: a day's work (Odd Jobs, the Marketplace) costs obediencePerWorkDay, then it drifts (driftObedience). */
+/** Obedience after a day's end: a day's work (Minor Quests, the Marketplace) costs obediencePerWorkDay, then it drifts (driftObedience). */
 export const obedienceAfterDay = (obedience: number, relationship: number, worked: boolean) =>
   driftObedience(Math.max(0, obedience - (worked ? GUILD.slave.obediencePerWorkDay : 0)), relationship);
 
@@ -418,16 +419,37 @@ export function joinParty(state: GameState, a: FreeAdventurer, contract: Contrac
   return c;
 }
 
+/** The free adventurers in the guild hall, there to be seen and hired: all but those lying low (quitter). */
+export const hallOf = (state: GameState): FreeAdventurer[] => state.guild.pool.filter((a) => !a.lyingLow);
+
 /**
- * A member leaves (released, fired, contract over) and goes back to the guild hall with their
+ * Someone who quit a party, the player's or a rival's. If it was their Morale that drove them out (0), being gone does
+ * them good (condition.quitMorale). They lie low until it's at least condition.hallMorale (see backInHall).
+ */
+export function quitter(a: FreeAdventurer): FreeAdventurer {
+  const c = a.character;
+  if (moraleOf(c) <= 0) c.morale = Math.min(MAX_MORALE, moraleOf(c) + GUILD.condition.quitMorale);
+  a.lyingLow = true;
+  backInHall(a);
+  return a;
+}
+
+/** Someone lying low shows up in the guild hall again once their Morale is good enough. */
+export function backInHall(a: FreeAdventurer): void {
+  if (a.lyingLow && moraleOf(a.character) >= GUILD.condition.hallMorale) delete a.lyingLow;
+}
+
+/**
+ * A member leaves (released, fired, contract over; or `quits`, see quitter) and goes back to the guild hall with their
  * relationship, wealth and gear (what the party had made for them was a gift).
  */
-export function leaveParty(state: GameState, c: Character, greed = 1): void {
+export function leaveParty(state: GameState, c: Character, greed = 1, quits = false): void {
   state.party = state.party.filter((m) => m.id !== c.id);
   state.lineup = state.lineup.filter((id) => id !== c.id);
   delete state.schedule[c.id];
   delete state.food[c.id];
   delete state.lodging[c.id];
   const { contract: _contract, ...character } = c;
-  state.guild.pool.push({ character, greed, patience: GUILD.contract.patience, refusedUntil: state.day + 3 });
+  const a: FreeAdventurer = { character, greed, patience: GUILD.contract.patience, refusedUntil: state.day + 3 };
+  state.guild.pool.push(quits ? quitter(a) : a);
 }

@@ -9,11 +9,11 @@ import { dangerRating, makeQuest, postQuests, questBlock, questFought } from './
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
 import { grantXp, type Rng } from './character';
 import {
-  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, obedienceAfterDay, shiftRelationship,
+  isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, hallOf, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, obedienceAfterDay, shiftRelationship,
 } from './contracts';
 import {
-  ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, campCook, campMorale, changeHealth, changeMorale, defaultLodging, isWork, obedientEnoughToWork, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio, innMorale,
-  lodgingMorale, lodgingName, lodgingOf, moraleOf,
+  ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, campCook, campMorale, changeHealth, changeMorale, isWork, obedientEnoughToWork, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio, innMorale,
+  lodgingMorale, lodgingName, lodgingOf, moraleOf, questMoraleLoss, scheduledMembers, spendDay,
   type BattleCondition,
 } from './condition';
 import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simulateGuildDay, updateRanks } from './guild';
@@ -23,6 +23,7 @@ import { smithyDay } from './smithy';
 import { workshopDay } from './workshop';
 import { earn, wealthDay } from './wealth';
 import { marketplaceDay, stallSales } from './marketplace';
+import { askingPrice, marketRound, offerObedience, toOffer } from './slaveMarket';
 import { revealAll, revealIfMatters, revealTrait, scaleByTraits, takeReveals, traitMult, traitValueOf, traitXp, traitsWith } from './traits';
 import { TRAITS } from '../data/traits';
 import { forgetSkills, randInt, randomAdventurer, rollGreed } from './people';
@@ -185,7 +186,7 @@ export const quitRenown = (c: Pick<Character, 'level'>) => GUILD.ranks.quitRenow
 function quit(state: GameState, c: Character): number {
   const lost = Math.min(state.renown, quitRenown(c));
   state.renown -= lost;
-  leaveParty(state, c, isContractMember(c) || isSlave(c) ? c.contract.greed : 1);
+  leaveParty(state, c, isContractMember(c) || isSlave(c) ? c.contract.greed : 1, true);
   return lost;
 }
 
@@ -236,7 +237,7 @@ export function promoteToPartyMember(state: GameState, id: string): string | nul
 
 /** Why this guild hall adventurer won't join as a Party Member now (null if they will). */
 export function recruitBlock(state: GameState, id: string): string | null {
-  const a = state.guild.pool.find((p) => p.character.id === id);
+  const a = hallOf(state).find((p) => p.character.id === id);
   if (!a) return 'They are no longer in the guild hall.';
   const away = leaderAwayBlock(state);
   if (away) return away;
@@ -264,7 +265,7 @@ export function recruitPartyMember(state: GameState, id: string): string | null 
 
 /** An adventurer at the guild: in the guild hall or a member of a rival party. */
 export function guildAdventurer(state: GameState, id: string): Character | null {
-  return state.guild.pool.find((a) => a.character.id === id)?.character
+  return hallOf(state).find((a) => a.character.id === id)?.character
     ?? state.guild.rivals.flatMap((p) => p.members).find((m) => m.character.id === id)?.character ?? null;
 }
 
@@ -436,13 +437,6 @@ export interface FoeTally {
  */
 export const failedQuestRelationship = (shortfall: number) =>
   GUILD.contract.relationshipFailedQuest + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.contract.relationshipFailedQuestShortfall);
-
-/**
- * Morale each member who went loses for a quest (before injuries): moralePerTurn per round of the battle, and
- * moraleFailedQuest more for a failed quest, scaled by how far it fell short (see failShortfall: 1 = nothing done).
- */
-export const questMoraleLoss = (turns: number, shortfall = 0, roundShare = 1) =>
-  Math.max(0, turns) * GUILD.condition.moralePerTurn * roundShare + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.condition.moraleFailedQuest);
 
 /** Morale `c` loses for a quest's battle (questMoraleLoss): a Veteran's rounds cost half (and that reveals it). */
 export function memberMoraleLoss(c: Character, turns: number, shortfall = 0): number {
@@ -793,14 +787,14 @@ export function fightObedience(fought: Character[]): string[] {
   const now = slaves.map((c) => {
     const could = obedientEnoughToWork(c);
     c.contract.obedience = Math.max(0, c.contract.obedience - S.obediencePerFight);
-    return `${c.name} ${Math.floor(c.contract.obedience)}${could && !obedientEnoughToWork(c) ? ' (too unruly for Odd Jobs or the Marketplace)' : ''}`;
+    return `${c.name} ${Math.floor(c.contract.obedience)}${could && !obedientEnoughToWork(c) ? ' (too unruly for Minor Quests or the Marketplace)' : ''}`;
   });
   return [`Obedience -${S.obediencePerFight} for fighting: ${now.join(', ')}.`];
 }
 
-/** Does this member spend the day working (Odd Jobs, the Marketplace stall)? `away`: the members out on the road. */
+/** Does this member spend the day working (Minor Quests, the Marketplace stall)? `away`: the members out on the road. */
 export const worksToday = (state: GameState, c: Character, away: string[] = state.travel?.members ?? []) =>
-  isWork(activityOf(state, c)) && scheduledMembers(state, away).includes(c);
+  isWork(activityOf(state, c, away)) && scheduledMembers(state, away).includes(c);
 
 /**
  * Slaves' Obedience at the end of the day: a day's work (the `worked` ids) wears it down, then it moves a share of the
@@ -817,8 +811,8 @@ export function obedienceDrift(state: GameState, worked: ReadonlySet<string> = n
     k.obedience = obedienceAfterDay(before, relationshipOf(c), worked.has(c.id));
     if (before >= work !== k.obedience >= work) {
       out.push(note(state, k.obedience >= work
-        ? `${c.name}'s Obedience rose to ${Math.floor(k.obedience)}: obedient enough for Odd Jobs and the Marketplace again.`
-        : `${c.name}'s Obedience fell to ${Math.floor(k.obedience)}: too unruly for Odd Jobs or the Marketplace (needs ${work}).`));
+        ? `${c.name}'s Obedience rose to ${Math.floor(k.obedience)}: obedient enough for Minor Quests and the Marketplace again.`
+        : `${c.name}'s Obedience fell to ${Math.floor(k.obedience)}: too unruly for Minor Quests or the Marketplace (needs ${work}).`));
     } else if (Math.floor(before / 10) !== Math.floor(k.obedience / 10)) {
       // Otherwise only mention it when it crosses a multiple of 10, to keep the log readable.
       out.push(note(state, `${c.name}'s Obedience ${k.obedience > before ? 'rose' : 'fell'} to ${Math.floor(k.obedience)}.`));
@@ -952,7 +946,7 @@ export function setLodging(state: GameState, id: string, where: CityLodging): st
     }
   }
   // Their default (see defaultLodging) isn't stored, so a change of default in guild.json reaches them.
-  if (where === defaultLodging(c)) delete state.lodging[id];
+  if (where === GUILD.lodging.default) delete state.lodging[id];
   else state.lodging[id] = where;
   return null;
 }
@@ -1010,7 +1004,7 @@ function returnResidence(state: GameState, ring: Ring): { gold: number; moved: s
   state.residences = state.residences.filter((r) => r !== ring);
   clearLoan(state, ring);
   state.gold += gold;
-  return { gold, moved: moved.length ? ` ${moved.map((c) => `${c.name} goes back to ${lodgingName(defaultLodging(c))}`).join(', ')} until you find them somewhere.` : '' };
+  return { gold, moved: moved.length ? ` ${moved.map((c) => c.name).join(', ')} ${moved.length > 1 ? 'go' : 'goes'} back to ${lodgingName(GUILD.lodging.default)} until you find them somewhere.` : '' };
 }
 
 /** Sell a residence back to the Estate Office (returnResidence). Returns the gold received (0 if not owned, or if its loan takes it all). */
@@ -1071,50 +1065,27 @@ export function buyDrinks(state: GameState, inn: InnTier): string | null {
 export const drinksCost = (state: GameState, inn: InnTier) =>
   Math.round(drinkers(state).reduce((n, c) => n + traitMult(c, 'drinksCost'), 0) * GUILD.inns[inn].drinksPerPerson);
 
-/** Members who follow their schedule today: everyone not on (or just back from) a quest. */
-export function scheduledMembers(state: GameState, away: string[] = []): Character[] {
-  const busy = new Set([...away, ...(state.lastQuestDay === state.day ? state.questMembers : [])]);
-  return state.party.filter((c) => !busy.has(c.id));
-}
-
 /** The day's work: each member's scheduled activity, and everyone's nightly recovery. */
 function runSchedule(state: GameState, away: string[]): string[] {
-  const S = GUILD.schedule;
   const out: string[] = [];
-  const home = new Set(scheduledMembers(state, away).map((c) => c.id));
+  // Settled before anyone's day begins: what a member on Auto does depends on their condition and on the sale list.
+  const plan = new Map(scheduledMembers(state, away).map((c) => [c.id, activityOf(state, c, away)]));
   const done: Record<string, string[]> = {};
   for (const c of state.party) {
-    const act = home.has(c.id) ? activityOf(state, c) : null;
+    const act = plan.get(c.id) ?? null;
     const was = healthOf(c);
-    changeHealth(c, GUILD.condition.healthPerDay * (act === 'recover' ? S.recoverMultiplier : 1));
+    spendDay(c, act);
     if (was < 100 && healthOf(c) === 100) out.push(`${c.name} has fully recovered.`);
-    // The schedule stays as the player set it, except Recover once Health is full: back to Day Off.
-    if (state.schedule[c.id] === 'recover' && healthOf(c) === 100) {
-      state.schedule[c.id] = 'dayOff';
-      out.push(`${c.name} is at full Health: back to Day Off.`);
-    }
     if (!act) continue;
     if (act === 'training') {
       const levels = grantXp(c, traitXp(c, gainFor(state, trainingXp(c.level))));
       if (levels > 0) out.push(`${c.name} reached level ${c.level} through training! +${levels} skill point${levels > 1 ? 's' : ''}.`);
     } else if (act === 'oddJobs') state.gold += incomeFor(state, Math.round(scaleByTraits(c, 'oddJobs', oddJobsGold(c.level))));
-    else if (act === 'dayOff') {
-      // Restless: a Day Off does less for them.
-      const t = traitValueOf(c, 'dayOffMorale');
-      changeMorale(c, t?.value ?? S.dayOffMorale);
-      if (t && t.value !== S.dayOffMorale) revealTrait(c, t.id);
-    }
-    // Restless: a day's work lifts them.
-    const work = act === 'training' || act === 'oddJobs' || act === 'marketplace' ? traitValueOf(c, 'workMorale') : null;
-    if (work) {
-      changeMorale(c, work.value);
-      revealTrait(c, work.id);
-    }
     (done[act] ??= []).push(c.name);
   }
   const parts = Object.entries(done).map(([a, names]) => `${ACTIVITY_INFO[a as keyof typeof ACTIVITY_INFO].name}: ${names.join(', ')}`);
   if (parts.length) out.unshift(`Today: ${parts.join(' · ')}.`);
-  const sales = marketplaceDay(state, state.party.filter((c) => home.has(c.id) && activityOf(state, c) === 'marketplace'));
+  const sales = marketplaceDay(state, state.party.filter((c) => plan.get(c.id) === 'marketplace'));
   if (sales) out.push(sales);
   return out;
 }
@@ -1191,7 +1162,7 @@ const finalWages = (c: Character & { contract: MemberContract }, day: number) =>
 
 /** What ending the day will cost, in the city or on the road, and what happens if the party can't pay (see forecastNight). */
 export interface NightForecast {
-  /** Gold the party has now, and what the day's odd jobs bring in before the bills. */
+  /** Gold the party has now, and what the day's work brings in before the bills. */
   gold: number;
   income: number;
   /** Tonight's food and lodging (nobody pays to lodge on the road), and a settlement's inn for those on the road. */
@@ -1225,7 +1196,7 @@ export interface NightForecast {
 }
 
 /**
- * Forecast the next End Day (in the city, or Make Camp on the road): the day's odd jobs, then food and lodging, then
+ * Forecast the next End Day (in the city, or Make Camp on the road): the day's income, then food and lodging, then
  * payday's wages, slave tax and residence loans, then lapsing contracts' final wages, in the order advanceDay charges them.
  * Assumes nobody leaves the party during the day for other reasons.
  */
@@ -1291,15 +1262,16 @@ export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): N
 }
 
 /**
- * What the party earns at the next End Day: odd jobs (oddJobsGold each) and the Marketplace (the items at the top of
+ * What the party earns at the next End Day: Minor Quests (oddJobsGold each) and the Marketplace (the items at the top of
  * the sale list that today's sellers will sell), with who earns it.
  */
 export function dayIncome(state: GameState): {
   oddJobs: { names: string[]; gold: number };
   marketplace: { names: string[]; items: number; gold: number };
 } {
-  const home = scheduledMembers(state, tonight(state).away);
-  const doing = (a: string) => home.filter((c) => activityOf(state, c) === a);
+  const { away } = tonight(state);
+  const home = scheduledMembers(state, away);
+  const doing = (a: string) => home.filter((c) => activityOf(state, c, away) === a);
   const jobs = doing('oddJobs');
   const sellers = doing('marketplace');
   const sales = stallSales(state, sellers);
@@ -1336,7 +1308,7 @@ export function finances(state: GameState): Finances {
   const fed = boarders(state).filter((c) => !onTheRoad(state, night, away).includes(c));
   const lodged = cityBoarders(state, night, away);
   const income: FinanceLine[] = [
-    { label: 'Odd Jobs', detail: oddJobs.names.length ? oddJobs.names.join(', ') : 'Nobody', amount: oddJobs.gold },
+    { label: 'Minor Quests', detail: oddJobs.names.length ? oddJobs.names.join(', ') : 'Nobody', amount: oddJobs.gold },
     {
       label: 'Marketplace',
       detail: !marketplace.names.length ? 'Nobody on duty' : !marketplace.items ? `${marketplace.names.join(', ')} · nothing on sale` : `${marketplace.names.join(', ')} · ${marketplace.items} item${marketplace.items === 1 ? '' : 's'}`,
@@ -1619,8 +1591,6 @@ function nightTraits(state: GameState, night: 'road' | 'city', away?: string[], 
 
 // ---- the slave market --------------------------------------------------------------------------------------
 
-const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
-
 /**
  * A slave for sale: a random adventurer, mostly level 1 and rarely high (marketSlaveLevel: whatever the party's rank),
  * valued by level and talent, with a rolled Obedience and personality.
@@ -1628,17 +1598,8 @@ const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 function marketSlave(_state: GameState, rng: Rng): Offer {
   const c = randomAdventurer(marketSlaveLevel(rng), rng, { unarmed: true });
   const obedience = marketObedience(rng);
-  return { character: c, price: round5(slavePrice(c, obedience)), obedience, greed: rollGreed(rng) };
+  return { character: c, price: marketRound(slavePrice(c, obedience)), obedience, greed: rollGreed(rng) };
 }
-
-/** A slave's Obedience on the market (an offer without one, as hand-edited into a save: 50). */
-export const offerObedience = (o: Offer) => o.obedience ?? 50;
-
-/**
- * Asking price of a slave for sale: its price at its Obedience (slavePrice) x the market's price index. Worked out
- * from the slave itself, not the offer's stored price, so it always matches the value shown once they're bought.
- */
-export const askingPrice = (state: GameState, o: Offer) => round5(slavePrice(o.character, offerObedience(o)) * state.market.priceIndex);
 
 /**
  * What the market pays for one of the party's slaves right now: sellBackShare of its current price at its Obedience.
@@ -1646,15 +1607,7 @@ export const askingPrice = (state: GameState, o: Offer) => round5(slavePrice(o.c
  */
 export function marketBuyPrice(state: GameState, c: Character): number {
   const obedience = isSlave(c) ? c.contract.obedience : 0;
-  return Math.round(round5(slavePrice(c, obedience)) * state.market.priceIndex * GUILD.slave.sellBackShare);
-}
-
-/** A party slave going on the market, keeping their Obedience and personality. */
-function toOffer(c: Character): Offer {
-  const obedience = isSlave(c) ? Math.round(c.contract.obedience) : 50;
-  const greed = isSlave(c) ? c.contract.greed : undefined;
-  const { contract: _k, ...character } = c;
-  return { character, price: round5(slavePrice(character, obedience)), obedience, ...(greed === undefined ? {} : { greed }) };
+  return Math.round(marketRound(slavePrice(c, obedience)) * state.market.priceIndex * GUILD.slave.sellBackShare);
 }
 
 /** Is a shipment due on `day` (market.shipmentWeekdays)? And the next shipment day from `day` on. */
@@ -1773,7 +1726,7 @@ export function turnInPrisoner(state: GameState, id: string): number {
   state.gold += gold;
   if (canEnslave(p)) {
     forgetSkills(p.character);
-    state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0, ...(p.greed === undefined ? {} : { greed: p.greed }) });
+    state.market.slaves.push({ character: p.character, price: marketRound(slavePrice(p.character, 0)), obedience: 0, ...(p.greed === undefined ? {} : { greed: p.greed }) });
   }
   return gold;
 }

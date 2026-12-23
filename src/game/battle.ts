@@ -1363,6 +1363,13 @@ export class Battle {
     }));
   }
 
+  /** How each enemy came out of the battle: a rival party's fighters keep the marks of a showmatch (showmatch.ts). */
+  foeConditions(): BattleCondition[] {
+    return this.units.filter((u) => u.team === 'enemy' && !u.spawned).map((u) => ({
+      id: u.character.id, lowestHp: u.lowestHp / u.stats.health, fell: !u.alive && !u.escaped && !u.surrendered,
+    }));
+  }
+
   /** An enemy standing on an exit tile (see canExitAt) flees the battle and is removed. Ends its turn. */
   escape(u: Unit): BattleEvent[] {
     if (u.team !== 'enemy' || !u.alive || !this.canExitAt(u)) throw new Error(`${u.character.name} can't escape from here`);

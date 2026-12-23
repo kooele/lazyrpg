@@ -898,6 +898,7 @@ export interface ContractTerms {
 }
 
 /** A member of a rival party: a full adventurer, simulated day by day (guild.ts). */
+/** A member of a rival party. Slaves have a slave's contract on their character; everyone else none. */
 export interface RivalMember {
   character: Character;
   /** How demanding they are (1 = average): their personality. */
@@ -919,6 +920,12 @@ export interface RivalParty {
   last: string;
   /** First day of the current stretch below its rank's renown threshold (0 = not below). */
   belowSince?: number;
+  /** The party's own gold: its share of rewards, less wages, upkeep and whoever it buys (missing in saves from before rivals had any: see endow). */
+  gold?: number;
+  /** One of the few that keep slaves. */
+  slavers?: true;
+  /** Its leader (a member's character id; missing in saves from before rivals had one: see rivals.ts leaderOf). */
+  leader?: string;
 }
 
 /** An unaffiliated adventurer at the guild: can be signed to a contract. */
@@ -930,6 +937,8 @@ export interface FreeAdventurer {
   patience: number;
   /** They won't negotiate again before this day. */
   refusedUntil: number;
+  /** They quit a party at low Morale: they live on in the city, but stay out of the guild hall until they feel better (contracts.ts quitter). */
+  lyingLow?: true;
 }
 
 /**
@@ -1165,8 +1174,8 @@ export interface GameState {
   /** Day the party last came back from a quest, and who went. */
   lastQuestDay: number;
   questMembers: string[];
-  /** What each member does on days they aren't on a quest (by character id; see activityOf for the default). */
-  schedule: Record<string, 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace'>;
+  /** What each member does on days they aren't on a quest (by character id; 'auto', or missing: they pick each day, see scheduleOf and activityOf). */
+  schedule: Record<string, 'auto' | 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace'>;
   /** Food quality for each member the party feeds (by character id; missing = food.default in guild.json): 'none' is No Food. */
   food: Record<string, 'none' | 'poor' | 'common' | 'fine' | 'luxury'>;
   /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): outside (No Lodging), the stables, an inn tier or an owned residence. */

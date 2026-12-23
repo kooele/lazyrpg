@@ -43,6 +43,14 @@ export interface StrengthConfig {
 export type InnTier = 'standard' | 'highEnd' | 'luxury';
 
 /** A wealth tier (see guild.json wealth): shown instead of the gold, and how they live and bargain in the guild hall. */
+/** A way for a rival party's members to live: see guild.json simulation._living. */
+export interface Living {
+  food: FoodTier;
+  lodging: 'stables' | InnTier;
+  /** Days of it the party must have the gold for. */
+  days: number;
+}
+
 export interface WealthTier {
   name: string;
   /** Wealth below this many gold (the last tier: no limit). */
@@ -118,6 +126,9 @@ export interface SponsorEffect {
 
 export type Activity = 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace';
 export const ACTIVITIES: readonly Activity[] = ['dayOff', 'recover', 'training', 'oddJobs', 'marketplace'];
+/** What a member can be set to: one activity every day, or 'auto', which picks one each day (see autoActivity). */
+export type Schedule = Activity | 'auto';
+export const SCHEDULES: readonly Schedule[] = ['auto', ...ACTIVITIES];
 
 /** How a Collect Resources item (or a Treasure Hunt's chest) is drawn on the map. */
 export const RESOURCE_LOOKS = ['herb', 'mushroom', 'ore', 'logs', 'crystal', 'roots', 'crate', 'sack', 'chest'] as const;
@@ -199,7 +210,7 @@ export interface GuildConfig {
     };
   };
   /** Showmatches against rival parties (see guild.json showmatch). */
-  showmatch: { minRank: Rank; betShare: number; placesApart: number; cooldownDays: number; injuryShare: number; mapWidth: number; mapHeight: number; fighters: number; /** Relationship for a win, for the contract members and slaves who fought. */ relationship: number };
+  showmatch: { minRank: Rank; betShare: number; placesApart: number; cooldownDays: number; injuryShare: number; /** A rival refuses while its lineup's battle penalties average more than this. */ maxPenalty: number; mapWidth: number; mapHeight: number; fighters: number; /** Relationship for a win, for the contract members and slaves who fought. */ relationship: number };
   /** Custom recruits (see guild.json scouting). */
   scouting: { startGrade: Talent; renownPerDay: number; traitRenown: Record<TraitRarity, number>; greed: number; relationship: number };
   /** The Hunter's Guild's special quests (see guild.json huntersGuild). */
@@ -255,12 +266,10 @@ export interface GuildConfig {
     };
   };
   lodging: {
-    /** Food and night quality adventurers expect (slaves: slaveExpectedQuality). */
+    /** Food and night quality everyone expects, slaves included. */
     expectedQuality: number;
-    slaveExpectedQuality: number;
     /** Where members nobody has placed sleep: the stables or an inn. */
-    adventurerDefault: 'stables' | InnTier;
-    slaveDefault: 'stables' | InnTier;
+    default: 'stables' | InnTier;
     moraleAbovePerStep: number;
     moraleBelowPerStep: number;
     stablesPerPerson: number;
@@ -280,6 +289,10 @@ export interface GuildConfig {
     healthPerDay: number;
     lowMorale: number;
     lowMoraleRelationshipPerDay: number;
+    /** Morale someone gets back by quitting a party at 0 Morale. */
+    quitMorale: number;
+    /** Whoever quit a party is back in the guild hall from this Morale. */
+    hallMorale: number;
     startingMorale: number;
     moralePerTurn: number;
     moraleFailedQuest: number;
@@ -303,8 +316,19 @@ export interface GuildConfig {
   };
   /** Quest XP: each member gets a day of training XP plus an equal share of the pool (a x skulls^2 + b x skulls + c). */
   xp: { pool: { a: number; b: number; c: number } };
-  /** trainingXp: XP for a day of training, perLevel x level + flat (see trainingXp()). */
-  schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; /** Gold a day of Odd Jobs pays, at any level. */ oddJobsGold: number; dayOffMorale: number; marketplaceItemsPerDay: number };
+  schedule: {
+    recoverMultiplier: number;
+    /** XP for a day of training, perLevel x level + flat (see trainingXp()). */
+    trainingXp: { perLevel: number; flat: number };
+    /** Gold for a day of Minor Quests, perLevel x level + flat (see oddJobsGold()). */
+    oddJobsGold: { perLevel: number; flat: number };
+    dayOffMorale: number;
+    /** Morale a day's work costs (Minor Quests, the Marketplace stall). */
+    workMorale: number;
+    /** On Auto, a member at this Morale or less takes a Day Off instead of working. */
+    autoDayOffMorale: number;
+    marketplaceItemsPerDay: number;
+  };
   /** Party Members (see guild.json partyMember). */
   partyMember: { relationshipBase: number; perDoubling: number; greedWeight: number; minGreed: number; fireRenownShare: number; fireRelationshipShare: number };
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
@@ -365,9 +389,9 @@ export interface GuildConfig {
     obedienceDriftMin: number;
     /** Obedience a slave loses for each battle fought (a quest's, one on the road, a showmatch). */
     obediencePerFight: number;
-    /** Obedience a slave loses for a day of Odd Jobs or at the Marketplace stall. */
+    /** Obedience a slave loses for a day of Minor Quests or at the Marketplace stall. */
     obediencePerWorkDay: number;
-    /** Below this, a slave can't do Odd Jobs or mind the Marketplace stall. */
+    /** Below this, a slave can't do Minor Quests or mind the Marketplace stall. */
     workObedience: number;
   };
   simulation: {
@@ -399,6 +423,21 @@ export interface GuildConfig {
     deathLevelFalloff: number;
     minDeathFactor: number;
     recruitLevelGap: number;
+    /** Rival members' injuries, as shares of their max HP: see guild.json simulation._condition. */
+    winInjury: number;
+    failInjury: [number, number];
+    battleRounds: [number, number];
+    fitPenalty: number;
+    /** Rival parties' gold, and who they take on: see guild.json simulation._hiring. */
+    lootShare: number;
+    startingWeeks: [number, number];
+    /** Worst first. */
+    living: Living[];
+    hireChance: number;
+    extraHireChance: number;
+    maxExtras: number;
+    reserveWeeks: number;
+    slaverShare: number;
     retireChancePerDay: number;
     maxLevel: number;
   };
@@ -519,6 +558,16 @@ function parseFood(v: unknown): GuildConfig['food'] {
   if (!(FOOD_TIERS as readonly unknown[]).includes(o.default)) fail('food.default', `must be one of: ${FOOD_TIERS.join(', ')}`);
   out.default = o.default as FoodTier;
   return out;
+}
+
+function parseLiving(v: unknown): Living[] {
+  if (!Array.isArray(v) || !v.length) fail('simulation.living', 'must be a non-empty list');
+  return (v as unknown[]).map((t, i) => {
+    const p = `simulation.living[${i}]`;
+    const x = obj(t, p);
+    if (!(FOOD_TIERS as readonly unknown[]).includes(x.food)) fail(`${p}.food`, `must be one of: ${FOOD_TIERS.join(', ')}`);
+    return { food: x.food as FoodTier, lodging: defaultLodging(x.lodging, `${p}.lodging`), days: num(x.days, `${p}.days`, 1) };
+  });
 }
 
 function parseWealth(v: unknown): GuildConfig['wealth'] {
@@ -846,21 +895,20 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     lodging: {
       ...numbers<Pick<GuildConfig['lodging'], 'moraleAbovePerStep' | 'moraleBelowPerStep' | 'stablesPerPerson'>>(d.lodging, 'lodging', ['moraleAbovePerStep', 'moraleBelowPerStep', 'stablesPerPerson']),
       expectedQuality: num(obj(d.lodging, 'lodging').expectedQuality, 'lodging.expectedQuality', 0, 3),
-      slaveExpectedQuality: num(obj(d.lodging, 'lodging').slaveExpectedQuality ?? 0, 'lodging.slaveExpectedQuality', 0, 3),
-      adventurerDefault: defaultLodging(obj(d.lodging, 'lodging').adventurerDefault, 'lodging.adventurerDefault'),
-      slaveDefault: defaultLodging(obj(d.lodging, 'lodging').slaveDefault, 'lodging.slaveDefault'),
+      default: defaultLodging(obj(d.lodging, 'lodging').default, 'lodging.default'),
     },
     workshop: parseWorkshop(d.workshop),
     residences: parseResidences(d.residences),
     churches: parseChurches(d.churches),
     condition: numbers<GuildConfig['condition']>(d.condition, 'condition', ['maxHealthLoss', 'healthPerDay', 'startingMorale', 'moralePerTurn',
-      'moraleFailedQuest', 'moralePerHealthLost', 'moraleMemberDied', 'lowMorale', 'lowMoraleRelationshipPerDay', 'bleedPerTurn', 'leftBehindEscape'], 100),
+      'moraleFailedQuest', 'moralePerHealthLost', 'moraleMemberDied', 'lowMorale', 'lowMoraleRelationshipPerDay', 'quitMorale', 'hallMorale', 'bleedPerTurn', 'leftBehindEscape'], 100),
     xp: {
       pool: numbers(obj(d.xp, 'xp').pool, 'xp.pool', ['a', 'b', 'c']),
     },
     schedule: {
-      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp'>>(d.schedule, 'schedule', ['recoverMultiplier', 'oddJobsGold', 'dayOffMorale', 'marketplaceItemsPerDay']),
+      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp' | 'oddJobsGold'>>(d.schedule, 'schedule', ['recoverMultiplier', 'dayOffMorale', 'workMorale', 'autoDayOffMorale', 'marketplaceItemsPerDay']),
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
+      oddJobsGold: numbers(obj(d.schedule, 'schedule').oddJobsGold, 'schedule.oddJobsGold', ['perLevel', 'flat']),
     },
     partyMember: (() => {
       const p = numbers<GuildConfig['partyMember']>(d.partyMember, 'partyMember', ['relationshipBase', 'perDoubling', 'greedWeight', 'minGreed', 'fireRenownShare', 'fireRelationshipShare']);
@@ -877,7 +925,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     })(),
     showmatch: (() => {
       const o = obj(d.showmatch, 'showmatch');
-      const m = numbers<Omit<GuildConfig['showmatch'], 'minRank'>>(o, 'showmatch', ['betShare', 'placesApart', 'cooldownDays', 'injuryShare', 'mapWidth', 'mapHeight', 'fighters', 'relationship']);
+      const m = numbers<Omit<GuildConfig['showmatch'], 'minRank'>>(o, 'showmatch', ['betShare', 'placesApart', 'cooldownDays', 'injuryShare', 'maxPenalty', 'mapWidth', 'mapHeight', 'fighters', 'relationship']);
       if (m.betShare > 1) fail('showmatch.betShare', 'must be from 0 to 1');
       if (!(RANKS as readonly unknown[]).includes(o.minRank)) fail('showmatch.minRank', `must be one of ${RANKS.join(', ')}`);
       if (m.mapWidth < 8 || m.mapWidth > 40 || m.mapHeight < 8 || m.mapHeight > 40) fail('showmatch', 'mapWidth and mapHeight must be from 8 to 40');
@@ -971,9 +1019,14 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       };
     })(),
     simulation: {
-      ...numbers<Omit<GuildConfig['simulation'], 'partySize' | 'rankPartySize'>>(s, 'simulation',
+      ...numbers<Omit<GuildConfig['simulation'], 'partySize' | 'rankPartySize' | 'failInjury' | 'battleRounds' | 'startingWeeks' | 'living'>>(s, 'simulation',
         ['targetAdventurers', 'targetParties', 'poolTarget', 'fullPartyShare', 'questChancePerDay', 'minSuccess', 'maxSuccess', 'promotionChance', 'freshRecruitShare', 'arrivalGrowthPerYear', 'lossChanceOnSuccess',
-          'lossChanceOnFailure', 'wipeChanceOnFailure', 'levelUpChanceOnSuccess', 'levelUpFalloff', 'deathLevelFalloff', 'minDeathFactor', 'recruitLevelGap', 'retireChancePerDay', 'maxLevel']),
+          'lossChanceOnFailure', 'wipeChanceOnFailure', 'levelUpChanceOnSuccess', 'levelUpFalloff', 'deathLevelFalloff', 'minDeathFactor', 'recruitLevelGap', 'retireChancePerDay', 'maxLevel',
+          'winInjury', 'fitPenalty', 'lootShare', 'hireChance', 'extraHireChance', 'maxExtras', 'reserveWeeks', 'slaverShare']),
+      failInjury: range(s.failInjury, 'simulation.failInjury', 0),
+      battleRounds: range(s.battleRounds, 'simulation.battleRounds', 1),
+      startingWeeks: range(s.startingWeeks, 'simulation.startingWeeks', 0),
+      living: parseLiving(s.living),
       partySize: range(s.partySize, 'simulation.partySize', 1),
       rankPartySize: perRank(s.rankPartySize, 'simulation.rankPartySize', 10),
     },
@@ -988,5 +1041,8 @@ export const trainingXp = (level: number) => {
   return Math.round(perLevel * Math.max(1, level) + flat);
 };
 
-/** Gold for a day of Odd Jobs: schedule.oddJobsGold, the same at any level (`level` is kept for callers). */
-export const oddJobsGold = (_level?: number) => GUILD.schedule.oddJobsGold;
+/** Gold for a day of Minor Quests at `level`: schedule.oddJobsGold perLevel x level + flat (11 at level 1). */
+export const oddJobsGold = (level: number) => {
+  const { perLevel, flat } = GUILD.schedule.oddJobsGold;
+  return Math.round(perLevel * Math.max(1, level) + flat);
+};

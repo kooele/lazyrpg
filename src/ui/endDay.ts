@@ -41,7 +41,7 @@ export function endDayFlow(scene: Phaser.Scene, opts: EndDayOptions): void {
   if (f.payday && f.wages + f.taxes + f.loans) lines.push(`Tomorrow is payday: wages ${f.wages}${f.taxes ? ` + slave tax ${f.taxes}` : ''}${f.loans ? ` + residence loans ${f.loans}` : ''} gold${f.sponsor ? `, after your sponsor's ${f.sponsor}` : ''}.`);
   else if (f.payday && f.sponsor) lines.push(`Tomorrow is payday: your sponsor pays ${f.sponsor} gold.`);
   for (const l of f.lapses) lines.push(`${l.name}'s contract lapses tonight${l.owed ? `: final wages ${l.owed} gold` : ''}.`);
-  if (f.income) lines.push(`Odd jobs and Marketplace sales bring in ${f.income} gold first.`);
+  if (f.income) lines.push(`Minor Quests and Marketplace sales bring in ${f.income} gold first.`);
   lines.push(short ? `You have ${f.gold} gold of the ${f.total} needed: ${f.shortfall} short.` : `In all: ${f.total} gold of your ${f.gold}.`);
   const effects: string[] = [];
   if (f.unfed) effects.push(`• No food or lodging is paid: everyone you house in the city goes without food and sleeps outside, and their Morale falls for it.`);

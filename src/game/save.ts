@@ -1,6 +1,6 @@
 // Save / load. Saves are pretty-printed JSON so players can read (and edit!) them.
 import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
-import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
+import { FOOD_TIERS, GUILD, SCHEDULES, type FoodTier, type Schedule } from '../data/guild';
 import { ENEMIES, ENEMY_GROUPS, LOOT } from '../data/enemies';
 import {
   ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SPECIAL_QUEST_TYPES, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS, WORKSHOP_PARTS,
@@ -539,26 +539,38 @@ function validateQuestReport(raw: unknown): QuestReport | undefined {
   };
 }
 
-/** A rival party member: a full adventurer and their greed. */
+/** A rival party member: a full adventurer (a slave with their contract) and their greed. */
 function validateRivalMember(raw: unknown, path: string): RivalMember {
   const mo = obj(raw, path);
-  return { character: validateCharacter(mo.character, `${path}.character`), greed: num(mo.greed, `${path}.greed`, 0.1, 5) };
+  const character = validateCharacter(mo.character, `${path}.character`);
+  const k = obj(mo.character, `${path}.character`).contract;
+  if (k !== undefined) {
+    const contract = validateContract(k, `${path}.character.contract`);
+    if (contract.type !== 'slave') bad(`${path}.character.contract.type`, 'can only be "slave" in a rival party');
+    character.contract = contract;
+  }
+  return { character, greed: num(mo.greed, `${path}.greed`, 0.1, 5) };
 }
 
 function validateRival(raw: unknown, path: string): RivalParty {
   const o = obj(raw, path);
+  const members = arr(o.members, `${path}.members`).map((m, i) => validateRivalMember(m, `${path}.members[${i}]`));
   return {
     id: str(o.id, `${path}.id`),
     name: str(o.name, `${path}.name`, 60),
     renown: num(o.renown, `${path}.renown`),
     rank: oneOf(o.rank, RANKS, `${path}.rank`),
     ...(typeof o.belowSince === 'number' ? { belowSince: Math.max(0, Math.floor(o.belowSince)) } : {}),
-    members: arr(o.members, `${path}.members`).map((m, i) => validateRivalMember(m, `${path}.members[${i}]`)),
+    members,
     founded: int(o.founded, `${path}.founded`, -100000),
     wins: int(o.wins, `${path}.wins`),
     losses: int(o.losses, `${path}.losses`),
     lastDay: int(o.lastDay, `${path}.lastDay`),
     last: typeof o.last === 'string' ? o.last : '',
+    ...(o.gold === undefined ? {} : { gold: num(o.gold, `${path}.gold`) }),
+    ...(o.slavers === true ? { slavers: true as const } : {}),
+    // Only a free member can lead; without one the party names another (rivals.ts leaderOf).
+    ...(members.some((m) => m.character.id === o.leader && !m.character.contract) ? { leader: o.leader as string } : {}),
   };
 }
 
@@ -575,12 +587,12 @@ function uniqueIds(chars: Character[], path: string): void {
   });
 }
 
-/** Members' daily activities. Unknown activities or members are dropped (they fall back to the default). */
+/** Members' daily activities. Unknown activities or members are dropped (they go back to Auto). */
 function validateSchedule(raw: unknown, party: Character[]): GameState['schedule'] {
   const o = obj(raw, 'schedule');
   const out: GameState['schedule'] = {};
   for (const [id, a] of Object.entries(o)) {
-    if (party.some((c) => c.id === id) && (ACTIVITIES as readonly unknown[]).includes(a)) out[id] = a as Activity;
+    if (party.some((c) => c.id === id) && (SCHEDULES as readonly unknown[]).includes(a)) out[id] = a as Schedule;
   }
   return out;
 }
@@ -676,6 +688,7 @@ function validateState(raw: Record<string, unknown>): GameState {
           greed: num(o.greed, `guild.pool[${i}].greed`, 0.1, 5),
           patience: int(o.patience, `guild.pool[${i}].patience`, 0, 99),
           refusedUntil: int(o.refusedUntil, `guild.pool[${i}].refusedUntil`),
+          ...(o.lyingLow === true ? { lyingLow: true as const } : {}),
         };
       }),
       board: arr(guild.board, 'guild.board').map((q, i) => validateQuest(q, `guild.board[${i}]`)),

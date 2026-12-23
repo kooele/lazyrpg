@@ -1,6 +1,8 @@
 // The Renown Expansion: custom recruits, sponsors (Patrons' Hall), the Hunter's Guild's special quests (Bounty
 // Hunts and Treasure Hunts) and showmatches against rival parties. (Rush orders are in smithy.test.ts.)
 import { describe, expect, it } from 'vitest';
+import { MAX_PARTY_SIZE } from '../src/data/content';
+import { extrasDrawn } from '../src/game/rivals';
 import { ENEMIES } from '../src/data/enemies';
 import { GUILD } from '../src/data/guild';
 import { RANKS, SPECIAL_QUEST_TYPES, type Character, type GameState, type Sponsor, type Talents } from '../src/data/types';
@@ -512,7 +514,7 @@ describe('rival parties', () => {
       for (const p of createGuild(makeRng(seed)).rivals) {
         all += 1;
         if (p.members.length >= S.rankPartySize[p.rank]) full += 1;
-        expect(p.members.length).toBeLessThanOrEqual(Math.max(S.partySize[1], S.rankPartySize[p.rank]));
+        expect(p.members.length).toBeLessThanOrEqual(MAX_PARTY_SIZE + extrasDrawn(p.renown));
       }
     }
     expect(full / all).toBeGreaterThanOrEqual(S.fullPartyShare - 0.05);
@@ -541,8 +543,12 @@ describe('showmatches', () => {
     expect(showmatchBlock(s, near.id)).toBeNull();
     const fighters = showmatchFighters(s, near.id);
     expect(fighters.length).toBe(Math.min(GUILD.showmatch.fighters, near.members.length));
-    expect(fighters.every((c) => c.health === 100 && !c.contract)).toBe(true);
-    expect(fighters[0]).not.toBe(near.members[0].character);
+    // Copies of its members, as they are (the leader leading them there too).
+    for (const c of fighters) {
+      const own = near.members.find((m) => m.character.id === c.id)!.character;
+      expect(c).toEqual(own.id === near.leader ? { ...own, contract: { type: 'main' } } : own);
+      expect(c).not.toBe(own);
+    }
   });
 
   it('are for C-rank parties and up, on both sides', () => {
