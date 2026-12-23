@@ -1,0 +1,192 @@
+# Tactical Battles, First Set: Spacing, Circling, Collisions and the Danger Readout (Plan)
+
+Status: proposed, nothing built. The three rules were tried out in a throwaway copy of the game to check the numbers
+(see [What the Prototype Showed](#what-the-prototype-showed)).
+
+## Goals
+
+- **Where a unit stands decides how well it fights.** Today two engaged units stand still and trade blows, and it hardly
+  matters who is next to them.
+- **The same rules for both sides.** Enemies get in each other's way, circle, and shove the party into walls too.
+- **Nothing random.** Every effect shows in the preview before the player commits to it.
+- **Built on what's there.** Stats that change in battle, pushes, move previews and enemy reach already exist.
+
+## The Rules
+
+The numbers go in `stats.json`, next to `injury` and `forestProjectileReduction`.
+
+### Spacing
+
+Units need room to fight. Every unit standing next to another changes its stats:
+
+| Neighbour | Straight | Diagonal |
+|---|---|---|
+| Anyone, friend or foe | -10% P.Atk and M.Atk | -7% P.Atk and M.Atk |
+| An ally, on top of that | +10% Defense | +7% Defense |
+
+- **Each neighbour multiplies**, with no cap. Two straight neighbours make -19% attack, four make -34%, and a unit
+  surrounded on all 8 sides fights at about half strength. Two allies straight beside it make +21% Defense.
+- It multiplies on its own, after everything else on the stat. Other bonuses still add up first (`pctFactor`).
+- **Doesn't count:** units bleeding out, those that have left, and Stealthed units the other side can't see (or the
+  stat would give them away).
+- **A skill uses the count from when it lands**, after any dash or leap that is part of it, for all its hits. So the
+  preview is exact, even when the first target of a Cleave falls.
+
+What follows from it:
+
+- Reach is worth more. A Spear or Staff strikes from 2 tiles away without crowding anyone, and so do archers and mages.
+- Surrounding a strong monster weakens it: four straight neighbours cost it 34% of its attack.
+- Attackers do best spread around a target. Two on opposite sides don't get in each other's way.
+- Heals and shields scale with M.Atk, so a Cleric in the middle of the fight heals for less.
+- Circle Swing and Cleave hit softer the more they hit: 27% less with three straight neighbours.
+
+### Circling
+
+An engaged unit can spend its **movement AP** to step around its opponent, using **half its Movement** and never
+leaving the 8 tiles around it. On grass that is 2 steps, a quarter turn. In forest, or with a Longbow, Chilled or badly
+hurt, it is 1 step or none.
+
+- With Spacing, this is how a fighter in melee gets out of a crowd, moves to an ally's side, or makes room for a friend.
+  It also turns the opponent's back toward someone with Backstab.
+- There is no free attack for the opponent. Leaving the ring still takes Disengage.
+- It is a normal walk in every other way: overwatch, traps and ground effects catch it, and Undo Move takes it back.
+- Dash and Movement skills still need the engagement broken first. Hit and Run's free move can circle.
+
+### Collisions
+
+A unit pushed into something it can't enter takes **30% of the pusher's P.Atk or M.Atk** (the higher one) for each tile
+of the push that was left, as Physical damage reduced by Defense.
+
+| What it hits | Effect |
+|---|---|
+| Rock, wall, building, deep water | The damage, and it is Staggered (Resist can shrug that off) |
+| Another unit | Both take the damage, allies of the pusher included |
+| The edge of the map | Nothing: the push just stops, as now |
+
+- With 100 P.Atk, a 1-tile Circle Swing push into a rock adds 30 damage before Defense. A 2-tile push stopped at once
+  adds 60.
+- It applies to everything that pushes: Circle Swing, Arcane Pulse, Sonic Boom, Shove, Smash, Tusk Charge, Ride Down,
+  Tail Sweep, Wing Buffet and Set Spear. Pulls (Luring Song) don't collide.
+- A push that doesn't move the target still doesn't break its engagement.
+
+### Danger Readout
+
+It has two parts, and neither changes a rule.
+
+- **On the move preview:** "→ 3 Enemies Can Hit You Here (~210 dmg)" for the hovered or planned tile. It counts
+  every alerted enemy the party can see that has an attack ready next turn which reaches that tile, and adds up the
+  strongest hit of each. An enemy engaged with someone else doesn't count.
+- **A Threats button** by the zoom buttons (key **T**): shades every tile those enemies can hit, darker where more of
+  them reach. It stays on until it is pressed again.
+
+Enemies the party can't see are never counted or hinted at. The line says "Visible Enemies" while fog hides part of the
+map.
+
+## What the Prototype Showed
+
+AI against AI, the expected party against quests at its level, on the same quests for each rule set. "Stands still" is
+the share of the party's turns that end on the tile they started on. The score is the balance tools' own
+(`tools/balance/README.md`).
+
+| Level | Battles (now / Spacing / all three) | Stands still now | With Spacing | With all three | Score now | With all three |
+|---|---|---|---|---|---|---|
+| Packs, up to 6 | 60 / 60 / 60 | 40% | 34% | 29% | 76% | 75% |
+| 3 | 72 / 72 / 72 | 31% | 32% | 22% | 76% | 77% |
+| 8 | 144 / 72 / 144 | 45% | 46% | 37% | 65% | 60% |
+| 14 | 96 / 48 / 96 | 43% | 43% | 32% | 60% | 57% |
+
+- **Diagonals at 70% work well.** At level 8 the score came out the same as with diagonals in full, within the margin of
+  error. Standing diagonally is slightly better for attacking (-7% instead of -10%), but it didn't take over: 43% to 66%
+  of attacks on a neighbour were diagonal, and half the tiles around a unit are.
+- **Spacing alone doesn't get fighters moving, Circling does.** An engaged unit can't act on a crowd it can't step out
+  of. The two belong together.
+- **Crowding costs enemies more:** they attack at 6 to 11% less on average, the party at 4 to 6% less.
+- **The Defense bonus is the weak part.** At 63 Defense, +10% means only about 4% less damage taken, for 10% less
+  attack. The simulated party rarely stood together for it, and +25% didn't change that. A player holding a line on
+  purpose may get more from it, so it's worth another look after some real battles.
+- **Collisions are small:** about 1% of the party's damage from level 8. They reward a good push without deciding
+  battles.
+- **The score changes are rough.** The margin of error is about 3 points at level 8 and 4 at level 14, so the balance
+  pass has to settle them. Battles last about as long as before.
+
+## Build Order
+
+Each step ends with the tests passing and the game playable. Step 1 can ship alone. Steps 2 to 4 should ship together,
+since each changes the balance.
+
+### 1. Danger Readout
+
+- `Battle.dangerAt(u, tile)`: which visible, alerted enemies could hit `u` there, and for how much. It checks every
+  attack that will be ready, not only the longest-ranged one as `threat` does. One tile takes 1-2 ms.
+- `Battle.dangerMap()` for the Threats button. **Calling `threat` for every enemy is too slow** (0.2 to 0.6 seconds for
+  12 to 20 enemies), because it scans the whole map from every tile an enemy could move to. Scan only the box within the
+  attack's range, and keep the result until a unit moves, falls or uses a skill, as `calmSight` does.
+- `BattleScene`: the line in `onHover` and the move preview, the button and key, and the shading in `drawOverlay`. The
+  overlay is a live `Graphics`, so shade each tile once. Measure it as `docs/performance.md` says.
+
+### 2. Spacing
+
+- `Battle.stat` applies it last to P.Atk, M.Atk and Defense, so damage, heals, shields and the stat panel all follow.
+  `stat` runs very often, so the neighbour count has to be cheap.
+- **Previews need an "as if it stood there".** `previewHits` works from where the attacker stands now. It needs the tile
+  the attack would come from (the landing tile for Charge and leaps), or a planned move would show the wrong damage. The
+  healing and shield previews and `dangerAt` need the same.
+- AI: `scoreSkill` passes the tile it is considering, and `planMove` weighs danger with the Defense a unit would have
+  there. A new score for crowding counts what a tile takes from its neighbours' attacks: good next to foes, bad next to
+  friends. **Beasts** only mind their own attack, **evil** ones ignore their friends, **tribal** and **human** ones weigh
+  it all.
+- Screen: the stat panel already turns changed stats red or green. While a move is previewed, it shows the stats on the
+  planned tile. The unit's effects gain a line such as "Crowded: -19% Attack, +10% Defense", and `statTip` explains it.
+
+### 3. Circling
+
+- `canMove` allows engaged units, and `reachable` keeps them to the ring at half Movement. The highlights, move preview,
+  overwatch and undo follow from those two.
+- AI:
+  - **`canGetAway` calls `reachable` while the unit is still engaged.** It has to ask for the free version, or no enemy
+    will ever break away again.
+  - `planMove` needs its own branch for engaged units: circle or stay. Otherwise the branches for fleeing, raiding and
+    advancing would steer them around the ring.
+  - Engaged units act first in the enemy's turn, so the others can use the room they make. This goes in `BattleScene`'s
+    enemy turn and in the balance tools.
+- Screen: **Disengage currently takes the place of Confirm Move and Undo Move.** While engaged, the row becomes
+  Disengage, Confirm Move or Undo, and End Turn. Stabilize gives up its place there, since an engaged unit can't use it.
+- Texts that say engaged units can't move: the Engage tag, Hit and Run, the enemy reach label and the README.
+
+### 4. Collisions
+
+- `pushUnit` takes the pusher, and adds the damage and Stagger where it stops today. A new damage cause, `collision`,
+  keeps enchantments out of it. Kills count for the pusher.
+- `pushPath` also says what the push would hit, for the preview: "→ Into the Rock: ~30 dmg, Staggered". The game
+  already asks before an attack hits an ally, and a collision that would hurt one asks too.
+- AI: `scoreSkill` adds the collision damage to a push, and takes it away for allies.
+
+### 5. Balance Pass
+
+A full pass in the order given in `tools/balance/README.md`, starting from the skill factors, because the battle rules
+and the AI both changed. Before it, teach the simulated party (`tactics.ts`) to act in the new order, and to weigh the
+crowd when it closes in around an enemy.
+
+The result to look for: the scores are back on their targets, and at levels 8 and 14 no more than about 35% of the
+party's turns end where they started.
+
+### Tests, Guide and Saves
+
+- **Tests:** one block per rule, covering each "counts" and "doesn't count" line above, preview against real damage, and
+  one AI case for each temperament. In the prototype 34 battle tests failed, nearly all because they expect exact damage
+  between neighbours. `Battle` already takes its rules as an argument, so the shared test setup can switch Spacing off
+  where it isn't the subject. The 3 tests that say engaged units can't move change to the new rule.
+- **Guide:** new entries Spacing, Circling, Collisions and Threats. Engagement, Percentages and Move Preview are updated.
+- **Saves:** nothing a save stores changes, so this fits the current version line.
+
+## Decisions
+
+- **Spacing instead of Flanking.** An earlier draft gave attacks from behind +20% damage. It was dropped for a general
+  rule about where units stand.
+- **Diagonal neighbours count for 70%.**
+
+Still to confirm:
+
+1. **Heals and shields get weaker in a crowd too.** Recommended: yes. They scale with M.Atk, and it gives healers a
+   reason to keep their distance.
+2. **Collisions hurt allies too.** Recommended: yes, with a warning first, as area attacks already do.
