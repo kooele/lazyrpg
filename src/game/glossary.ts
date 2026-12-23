@@ -102,17 +102,17 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('City', 'Food',
     `Each member you house eats at a food tier you pick in Manage Party, every day. Out on the road, those travelling eat supplies instead (see Supplies):\n`
     + FOOD_TIERS.map((t) => `• ${G.food[t].name}: ${G.food[t].pricePerPerson ? `${G.food[t].pricePerPerson} gold a day` : 'free'} (quality ${foodQuality(t)})`).join('\n') + '\n\n'
-    + `Adventurers expect ${food(L.expectedQuality).name.toLowerCase()} food; slaves expect ${food(L.slaveExpectedQuality).name.toLowerCase()} food. Each day, a member gains ${G.food.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${G.food.moraleBelowPerStep} per level below.`);
+    + `Everyone expects ${food(L.expectedQuality).name.toLowerCase()} food, slaves included. Each day, a member gains ${G.food.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${G.food.moraleBelowPerStep} per level below.`);
   add('City', 'Lodging',
     `Each member you house sleeps where you pick in Manage Party:\n`
     + `• No Lodging: free, they sleep outside (quality −1)\n`
     + `• The stables: ${L.stablesPerPerson} gold a night (quality 0)\n`
     + INN_TIERS.map((t, i) => `• ${G.inns[t].name}: ${G.inns[t].pricePerPerson} gold a night (quality ${i + 1})`).join('\n') + '\n'
     + `• A residence you own: free (see Residences)\n\n`
-    + `Until you pick, adventurers lodge at ${lodgingName(L.adventurerDefault)} and slaves at ${lodgingName(L.slaveDefault)}. Adventurers, the main character included, expect quality ${L.expectedQuality}; slaves expect quality ${L.slaveExpectedQuality}.\n\n`
+    + `Until you pick, members lodge at ${lodgingName(L.default)}. Everyone expects quality ${L.expectedQuality}, slaves included.\n\n`
     + `Each night in the city, a member gains ${L.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${L.moraleBelowPerStep} per level below. Nights on the road count too: see Supplies and Settlements.`);
   add('City', 'Stables',
-    `The cheapest roof: ${L.stablesPerPerson} gold a night per person, quality 0. Slaves are content there; adventurers, the main character included, lose ${L.moraleBelowPerStep} Morale for each night in it.`);
+    `The cheapest roof: ${L.stablesPerPerson} gold a night per person, quality 0. Most members lose ${L.moraleBelowPerStep} Morale for each night in it.`);
   add('City', 'Residences',
     `Bought at the Estate Office, outright or with a loan (see Loans): the ${G.residences.outer.name} and the ${G.residences.outer2.name} (${n(G.residences.outer.price)} gold each), the ${G.residences.middle.name} (${n(G.residences.middle.price)}) and the ${G.residences.inner.name} (${n(G.residences.inner.price)}).\n\n`
     + `Nights there are free and count as quality 1 (both Outer City houses), 2 and 3, as good as the matching inn. Each houses at most ${G.residences.capacity} residents. Food still costs.\n\n`
@@ -401,7 +401,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   // ---- Slaves -----------------------------------------------------------------------------------
   add('Slaves', 'Slave Prices',
     `A slave is worth more the higher their level and talent. Their price, to buy them or what the market pays for them, drops with their Obedience: −${S.priceObedienceShare}% per point below 100, so a slave at 0 Obedience costs ${pct(1 - S.priceObedienceShare)} of their full value.\n\n`
-    + `Slaves have no wage and expect only ${food(L.slaveExpectedQuality).name.toLowerCase()} food and the stables.`);
+    + `Slaves have no wage, but expect the same food and lodging as anyone.`);
   add('Slaves', 'Slave Tax',
     `Every slave you own is taxed ${pct(S.weeklyTaxShare)} of their full value each payday, whatever their Obedience. If you can't pay a slave's tax, the city seizes them and sells them at the slave market.`);
   add('Slaves', 'Obedience',

@@ -92,7 +92,7 @@ describe('ranks and the leaderboard', () => {
     expect(lb.filter((e) => e.rank === 'A')).toHaveLength(rankCounts(GUILD.simulation.targetParties + 1).A);
   });
 
-  it('stays near 150 adventurers and 20 parties over two years, with wipes and newcomers', () => {
+  it('stays near 160 adventurers and 20 parties over two years, with wipes and newcomers', () => {
     for (const seed of [1, 2, 3]) {
       const s = start(seed);
       const rng = makeRng(seed * 31);
@@ -105,8 +105,8 @@ describe('ranks and the leaderboard', () => {
         parties.push(s.guild.rivals.length);
       }
       const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-      expect(mean(counts)).toBeGreaterThan(130);
-      expect(mean(counts)).toBeLessThan(170);
+      expect(mean(counts)).toBeGreaterThan(140);
+      expect(mean(counts)).toBeLessThan(180);
       expect(mean(parties)).toBeGreaterThan(16);
       expect(mean(parties)).toBeLessThan(25);
       expect(s.guild.news.some((n) => /registered|joined|arrived|wiped|lost|disbanded/.test(n.text))).toBe(true);
@@ -821,7 +821,7 @@ describe('contracts', () => {
     expect(s.day).toBe(4);
   });
 
-  it('expectations: adventurers want an inn and common food, whatever their level; slaves poor food and the stables', () => {
+  it('expectations: everyone wants an inn and common food, whatever their level, slaves too', () => {
     const s = start();
     const c = contractMember(s);
     if (c.contract?.type !== 'contract') throw new Error('not a contract member');
@@ -832,7 +832,7 @@ describe('contracts', () => {
     const A = GUILD.lodging.moraleAbovePerStep;
     expect(expectedQuality(c)).toBe(GUILD.lodging.expectedQuality);
     expect(GUILD.lodging.expectedQuality).toBe(1);
-    expect(expectedQuality({ ...c, contract: slaveContract('market', 100, 60) })).toBe(0);
+    expect(expectedQuality({ ...c, contract: slaveContract('market', 100, 60) } as Character)).toBe(1);
     const night = (level: number, go: () => void) => {
       c.level = level;
       neutralFood(s);
@@ -880,7 +880,7 @@ describe('contracts', () => {
     // Its residents go back to their default lodging until they're moved: an inn for adventurers.
     expect(sellResidence(s, 'outer')).toBe(Math.round(outer * GUILD.residences.sellShare));
     expect(s.residences).toEqual(['middle']);
-    expect(lodgingOf(s, c)).toBe(GUILD.lodging.adventurerDefault);
+    expect(lodgingOf(s, c)).toBe(GUILD.lodging.default);
     expect(sellResidence(s, 'outer')).toBe(0);
     expect(setLodging(s, c.id, 'outer')).toMatch(/don't own/);
   });
@@ -960,7 +960,7 @@ describe('contracts', () => {
       const lines = endDay(missed, makeRng(1));
       expect([missed.gold, missed.residences, missed.loans]).toEqual([230 + back, [], undefined]);
       expect(lines.some((l) => /couldn't make the loan payment on the Harbour Street House \(231 gold\)/.test(l))).toBe(true);
-      expect(lodgingOf(missed, mainCharacter(missed))).toBe(GUILD.lodging.adventurerDefault);
+      expect(lodgingOf(missed, mainCharacter(missed))).toBe(GUILD.lodging.default);
     }
     // One gold more and the payment is made. Two loans: the first is paid, the second can't be.
     const s = buy(12000);
@@ -990,23 +990,21 @@ describe('contracts', () => {
       s.party.push(c);
       return c;
     });
-    // Until placed, adventurers lodge at a standard inn and slaves in the stables (defaults aren't stored).
-    expect(GUILD.lodging.adventurerDefault).toBe('standard');
-    expect(GUILD.lodging.slaveDefault).toBe('stables');
+    // Until placed, everyone lodges at a standard inn, slaves too (the default isn't stored).
+    expect(GUILD.lodging.default).toBe('standard');
     expect(lodgingOf(s, main)).toBe('standard');
-    expect(slaves.map((c) => lodgingOf(s, c))).toEqual(Array(cap).fill('stables'));
+    expect(slaves.map((c) => lodgingOf(s, c))).toEqual(Array(cap).fill('standard'));
     expect(s.lodging).toEqual({});
-    const stables = GUILD.lodging.stablesPerPerson;
-    expect(lodgingCost(s, 'city')).toBe(8 + slaves.length * stables);
-    // Choosing someone's default clears it; anything else is stored, the stables included for an adventurer.
+    expect(lodgingCost(s, 'city')).toBe(8 + slaves.length * 8);
+    // Choosing the default clears it; anything else is stored.
     expect(setLodging(s, main.id, 'stables')).toBeNull();
     expect(s.lodging[main.id]).toBe('stables');
     expect(setLodging(s, main.id, 'standard')).toBeNull();
     expect(s.lodging[main.id]).toBeUndefined();
     // Each member pays for their own inn.
     setLodging(s, main.id, 'luxury');
-    setLodging(s, slaves[0].id, 'standard');
-    expect(lodgingCost(s, 'city')).toBe(32 + 8 + (slaves.length - 1) * stables);
+    setLodging(s, slaves[0].id, 'stables');
+    expect(lodgingCost(s, 'city')).toBe(32 + GUILD.lodging.stablesPerPerson + (slaves.length - 1) * 8);
     expect(lodgingCost(s, 'road')).toBe(0);
     // A residence: free, but only 6 residents, whatever its tier.
     s.residences = ['outer'];
@@ -1637,7 +1635,7 @@ describe('contracts', () => {
     const s = start();
     s.gold = 10000;
     const a = s.guild.pool[0];
-    a.character.level = 2; // slaves expect the stables
+    a.character.level = 2;
     s.market.slaves.push({ character: a.character, price: 10, obedience: 50 });
     expect(buySlave(s, a.character.id)).toBeNull();
     const slave = s.party.at(-1)!;
@@ -1649,10 +1647,10 @@ describe('contracts', () => {
     s.schedule[slave.id] = 'training';
     expect(k.obedience).toBe(50);
     slave.relationship = 80;
-    nightsAt(s, 'stables', 1, makeRng(1));
+    nightsAt(s, 'standard', 1, makeRng(1));
     expect(k.obedience).toBe(53);
     // Over time it settles at the relationship.
-    for (let i = 0; i < 60; i++) nightsAt(s, 'stables', 1, makeRng(1));
+    for (let i = 0; i < 60; i++) nightsAt(s, 'standard', 1, makeRng(1));
     expect(k.obedience).toBe(80);
     expect(slave.relationship).toBe(80);
   });
@@ -1761,7 +1759,7 @@ describe('contracts', () => {
     const s = start();
     s.gold = 10000;
     const a = s.guild.pool[0];
-    a.character.level = 8; // slaves expect the stables, whatever their level: an inn pleases them
+    a.character.level = 8;
     s.market.slaves.push({ character: a.character, price: 10 });
     buySlave(s, a.character.id);
     const slave = s.party.at(-1)!;
@@ -1770,8 +1768,8 @@ describe('contracts', () => {
     s.schedule[slave.id] = 'training';
     slave.morale = 60;
     const rel = slave.relationship ?? 0;
-    nightsAt(s, 'standard', 1, makeRng(1));
-    expect(slave.morale).toBe(60 + GUILD.lodging.moraleAbovePerStep); // an inn is better than the stables they expect
+    nightsAt(s, 'highEnd', 1, makeRng(1));
+    expect(slave.morale).toBe(60 + GUILD.lodging.moraleAbovePerStep); // better than the standard inn they expect
     expect(slave.relationship).toBe(rel);
     slave.morale = 100;
     nightsAt(s, 'standard', 1, makeRng(1));
@@ -1915,7 +1913,7 @@ describe('contracts', () => {
     expect(c.relationship).toBe(50); // no longer costs relationship directly
     expect(log.some((t) => t.includes('everyone in the city goes without food and sleeps outside'))).toBe(true);
     // What they were set to is kept for the next night.
-    expect(lodgingOf(s, c)).toBe(GUILD.lodging.adventurerDefault);
+    expect(lodgingOf(s, c)).toBe(GUILD.lodging.default);
     expect(s.food[c.id]).toBe(foodOfQuality(expectedQuality(c)));
   });
 

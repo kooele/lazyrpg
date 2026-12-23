@@ -12,7 +12,7 @@ import {
   isBonded, relationshipOf, setRelationship, slaveRelationship, canFight, isPartyMember, joinParty, partyMemberContract, partyMemberRequirement, partyMemberTerms, rosterFull, talentPriceFactor, willJoinForGood, registrationFee, slaveTax, changeRelationship, isContractMember, isHoused, isSlave, hallOf, leaveParty, releaseTotal, proratedWages, paydayWages, wagesBetween, lastPayday, type MemberContract, slaveContract, slavePrice, marketObedience, marketSlaveLevel, obedienceAfterDay, shiftRelationship,
 } from './contracts';
 import {
-  ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, campCook, campMorale, changeHealth, changeMorale, defaultLodging, isWork, obedientEnoughToWork, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio, innMorale,
+  ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, campCook, campMorale, changeHealth, changeMorale, isWork, obedientEnoughToWork, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio, innMorale,
   lodgingMorale, lodgingName, lodgingOf, moraleOf, questMoraleLoss, scheduledMembers, spendDay,
   type BattleCondition,
 } from './condition';
@@ -946,7 +946,7 @@ export function setLodging(state: GameState, id: string, where: CityLodging): st
     }
   }
   // Their default (see defaultLodging) isn't stored, so a change of default in guild.json reaches them.
-  if (where === defaultLodging(c)) delete state.lodging[id];
+  if (where === GUILD.lodging.default) delete state.lodging[id];
   else state.lodging[id] = where;
   return null;
 }
@@ -1004,7 +1004,7 @@ function returnResidence(state: GameState, ring: Ring): { gold: number; moved: s
   state.residences = state.residences.filter((r) => r !== ring);
   clearLoan(state, ring);
   state.gold += gold;
-  return { gold, moved: moved.length ? ` ${moved.map((c) => `${c.name} goes back to ${lodgingName(defaultLodging(c))}`).join(', ')} until you find them somewhere.` : '' };
+  return { gold, moved: moved.length ? ` ${moved.map((c) => c.name).join(', ')} ${moved.length > 1 ? 'go' : 'goes'} back to ${lodgingName(GUILD.lodging.default)} until you find them somewhere.` : '' };
 }
 
 /** Sell a residence back to the Estate Office (returnResidence). Returns the gold received (0 if not owned, or if its loan takes it all). */

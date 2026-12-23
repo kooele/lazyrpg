@@ -158,7 +158,7 @@
     "skillGroupCorrection": [[1, 0.91], [4, 0.91], [8, 1.11], [12, 0.98], [16, 1.12], [20, 1.13], [25, 1.13]]
   },
   "food": {
-    "_comment": "Food for every member the party feeds (the main character, slaves, and contract members), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: none (No Food: they go without) -1, poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality, or lodging.slaveExpectedQuality for slaves) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",
+    "_comment": "Food for every member the party feeds (the main character, slaves, and contract members), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: none (No Food: they go without) -1, poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",
     "none": { "name": "No Food", "pricePerPerson": 0 },
     "poor": { "name": "Poor", "pricePerPerson": 2 },
     "common": { "name": "Common", "pricePerPerson": 4 },
@@ -198,11 +198,9 @@
     }
   },
   "lodging": {
-    "_comment": "Every day ends (End Day on the city screen) with a night for each housed member where they lodge, set per member in Manage Party: an inn, a residence the party owns (free; at most residences.capacity residents each), the stables (stablesPerPerson), or No Lodging (outside: they sleep outside, free). Members nobody has placed lodge at adventurerDefault (slaves: slaveDefault): 'stables' or an inn (standard, highEnd, luxury); so do the residents of a residence that is sold. Night quality: outside -1; the stables 0; a standard inn, the Harbour Street House or the Riverside House 1; a high-end inn or the Park Lane Townhouse 2; a luxury inn or the Cathedral Square Mansion 3. expectedQuality is the food and night quality adventurers expect (1: common food and an inn); slaves expect slaveExpectedQuality instead (0: poor food, the stables). Each night, every housed member (the main character, slaves, and contract members) gains moraleAbovePerStep Morale for each step better than they expect, and loses moraleBelowPerStep for each step worse. Nights on the road during multi-day quests are free (food is still paid) and don't count. When the party can't pay a day's food and lodging, nothing is paid: everyone housed in the city gets No Food and sleeps outside that night (a settlement's inn on the road is still paid).",
+    "_comment": "Every day ends (End Day on the city screen) with a night for each housed member where they lodge, set per member in Manage Party: an inn, a residence the party owns (free; at most residences.capacity residents each), the stables (stablesPerPerson), or No Lodging (outside: they sleep outside, free). Members nobody has placed lodge at default: 'stables' or an inn (standard, highEnd, luxury); so do the residents of a residence that is sold. Night quality: outside -1; the stables 0; a standard inn, the Harbour Street House or the Riverside House 1; a high-end inn or the Park Lane Townhouse 2; a luxury inn or the Cathedral Square Mansion 3. expectedQuality is the food and night quality everyone expects, slaves included (1: common food and an inn). Each night, every housed member (the main character, slaves, and contract members) gains moraleAbovePerStep Morale for each step better than they expect, and loses moraleBelowPerStep for each step worse. Nights on the road during multi-day quests are free (food is still paid) and don't count. When the party can't pay a day's food and lodging, nothing is paid: everyone housed in the city gets No Food and sleeps outside that night (a settlement's inn on the road is still paid).",
     "expectedQuality": 1,
-    "slaveExpectedQuality": 0,
-    "adventurerDefault": "standard",
-    "slaveDefault": "stables",
+    "default": "standard",
     "moraleAbovePerStep": 2,
     "moraleBelowPerStep": 2,
     "stablesPerPerson": 4
@@ -445,7 +443,7 @@
     "obedienceStep": 4
   },
   "simulation": {
-    "targetAdventurers": 135,
+    "targetAdventurers": 145,
     "targetParties": 20,
     "poolTarget": 15,
     "partySize": [3, 5],
@@ -472,7 +470,7 @@
     "_hiring": "A rival party has gold of its own: what's left of rewards after its members' cuts, the quests' loot (lootShare of the reward) and its members' Minor Quests, less food, lodging, wages and slave tax at the player's prices. New ones start with startingWeeks weeks of those costs. Below a full lineup (5) it tries to take someone on with a chance of hireChance a day. Past that, up to maxExtras more, extraHireChance a day: one for each rank from C up whose renown it has, and only with reserveWeeks paydays' gold in hand. The leader draws no wages or cut, and never leaves. They hire within recruitLevelGap levels of the middle of their lineup; with nobody like that in the guild hall, the slaverShare of parties that keep slaves look at the slave market (never more slaves than free members), and to fill a lineup they settle for someone lower.",
     "lootShare": 0.5,
     "startingWeeks": [1, 5],
-    "_living": "How a rival party's free members live, worst first (its slaves always get what they expect: poor food and the stables). Each day the leader picks the best food and lodging the party has 'days' days' cost of in hand, on top of its reserveWeeks paydays for anything better than its members expect. They pay the city's prices, and it moves Morale as it does the player's party (see food and lodging). With less than a day of the worst, nothing is paid: no food, and they sleep outside.",
+    "_living": "How a rival party's members live, worst first. Each day the leader picks the best food and lodging the party has 'days' days' cost of in hand, on top of its reserveWeeks paydays for anything better than its members expect. They pay the city's prices, and it moves Morale as it does the player's party (see food and lodging). With less than a day of the worst, nothing is paid: no food, and they sleep outside.",
     "living": [
       { "food": "poor", "lodging": "stables", "days": 1 },
       { "food": "common", "lodging": "standard", "days": 7 },

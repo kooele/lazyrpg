@@ -104,22 +104,16 @@ export function injuryRatio(c: Character): number {
 }
 
 /**
- * The food and night quality a member expects: slaves lodging.slaveExpectedQuality, everyone else
- * lodging.expectedQuality; an Ascetic only the poorest (0), a Highborn a step more (at most luxury, 3).
+ * The food and night quality a member expects, slave or not: lodging.expectedQuality; an Ascetic only the poorest (0),
+ * a Highborn a step more (at most luxury, 3).
  */
-export function expectedQuality(c: Pick<Character, 'contract' | 'traits'>): number {
+export function expectedQuality(c: Pick<Character, 'traits'>): number {
   if (traitValueOf(c, 'expectsNothing')) return 0;
-  const base = c.contract?.type === 'slave' ? GUILD.lodging.slaveExpectedQuality : GUILD.lodging.expectedQuality;
-  return Math.min(3, base + (traitValueOf(c, 'expectsMore')?.value ?? 0));
+  return Math.min(3, GUILD.lodging.expectedQuality + (traitValueOf(c, 'expectsMore')?.value ?? 0));
 }
 
 /** An Ascetic gets no Morale from food or lodging better than they expect. */
 const comfortCounts = (c: Pick<Character, 'traits'>) => !traitValueOf(c, 'expectsNothing');
-
-/** Where a member sleeps when nobody has placed them: lodging.slaveDefault for slaves, lodging.adventurerDefault for everyone else. */
-export function defaultLodging(c: Pick<Character, 'contract'>): CityLodging {
-  return c.contract?.type === 'slave' ? GUILD.lodging.slaveDefault : GUILD.lodging.adventurerDefault;
-}
 
 /** What a night quality means, for the UI (0 to 3: what a member can expect; outside, -1, is below them all). */
 export const QUALITY_TEXT = ['the stables', 'an inn or the Harbour Street or Riverside House', 'a high-end inn or the Park Lane Townhouse', 'a luxury inn or the Cathedral Square Mansion'];
@@ -146,12 +140,12 @@ export function lodgingMorale(c: Character, where: CityLodging): number {
 export const moraleGainOf = (c: Character, delta: number) => delta * traitFactor(c, delta > 0 ? 'moraleGain' : 'moraleLoss');
 
 /**
- * Where a member sleeps in the city: as set in Manage Party, else their default lodging (see defaultLodging),
+ * Where a member sleeps in the city: as set in Manage Party, else the default (lodging.default),
  * which is also where they go when the party no longer owns the residence they were placed in.
  */
-export function lodgingOf(state: GameState, c: Pick<Character, 'id' | 'contract'>): CityLodging {
+export function lodgingOf(state: GameState, c: Pick<Character, 'id'>): CityLodging {
   const l = state.lodging?.[c.id];
-  return !l || (isResidence(l) && !state.residences.includes(l)) ? defaultLodging(c) : l;
+  return !l || (isResidence(l) && !state.residences.includes(l)) ? GUILD.lodging.default : l;
 }
 
 /** The food a member gets each day: as set in Manage Party, else food.default. */

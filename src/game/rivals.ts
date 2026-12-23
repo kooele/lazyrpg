@@ -126,13 +126,11 @@ const keepCost = (k: Keep) => GUILD.food[k.food].pricePerPerson
 
 /** Unpaid for: no food, and a night outside. */
 const NOTHING: Keep = { food: 'none', lodging: 'outside' };
-/** What members expect: slaves poor food and the stables, everyone else common food and an inn. */
-const SLAVES_KEEP: Keep = { food: foodOfQuality(GUILD.lodging.slaveExpectedQuality), lodging: 'stables' };
-const USUAL_KEEP: Keep = { food: foodOfQuality(GUILD.lodging.expectedQuality), lodging: 'standard' };
+/** What members expect: common food and an inn. */
+const USUAL: Keep = { food: foodOfQuality(GUILD.lodging.expectedQuality), lodging: 'standard' };
 
-/** A day's food and lodging for the whole party, its free members living at `k` (slaves get theirs, if anyone does). */
-const partyKeep = (p: RivalParty, k: Keep) =>
-  sum(p.members, (m) => keepCost(k !== NOTHING && isSlave(m.character) ? SLAVES_KEEP : k));
+/** A day's food and lodging for the whole party, living at `k`. */
+const partyKeep = (p: RivalParty, k: Keep) => p.members.length * keepCost(k);
 
 /**
  * How well a party lives with `gold` in hand: the best of simulation.living it has that many days' cost of, on top of
@@ -149,7 +147,7 @@ export function livingOf(p: RivalParty, gold = p.gold ?? 0): Keep {
  */
 export function endow(p: RivalParty, rng: Rng): void {
   const [lo, hi] = SIM.startingWeeks;
-  p.gold = Math.round((sum(payroll(p), paydayCost) + 7 * partyKeep(p, USUAL_KEEP)) * (lo + (hi - lo) * rng()));
+  p.gold = Math.round((sum(payroll(p), paydayCost) + 7 * partyKeep(p, USUAL)) * (lo + (hi - lo) * rng()));
   if (rng() < SIM.slaverShare) p.slavers = true;
 }
 
@@ -215,10 +213,7 @@ export function rivalDay(state: GameState, p: RivalParty, went: ReadonlySet<stri
   // Food and lodging, as well as the party can afford, and what everyone makes of it.
   const living = livingOf(p, gold);
   p.gold = gold - partyKeep(p, living);
-  for (const { character: c } of p.members) {
-    const { food, lodging } = living !== NOTHING && isSlave(c) ? SLAVES_KEEP : living;
-    changeMorale(c, foodMorale(c, food) + lodgingMorale(c, lodging), false);
-  }
+  for (const { character: c } of p.members) changeMorale(c, foodMorale(c, living.food) + lodgingMorale(c, living.lodging), false);
   if (state.day % 7 === 0) payday(state, p);
   for (const m of p.members) shopping(p, m, rng);
   const lead = leaderOf(p);

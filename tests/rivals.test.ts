@@ -242,8 +242,7 @@ describe('how rival parties live', () => {
     const p = party(s, 4, 8, 100, 0);
     const slave = enslaved(p.members[3], 60);
     p.leader = p.members[0].character.id;
-    const slaves = GUILD.food.poor.pricePerPerson + GUILD.lodging.stablesPerPerson;
-    const cost = (food: number, night: number) => 3 * (food + night) + slaves;
+    const cost = (food: number, night: number) => 4 * (food + night);
     const F = GUILD.food;
     const I = GUILD.inns;
     const [poor, common, fine, luxury] = [
@@ -262,12 +261,12 @@ describe('how rival parties live', () => {
       rivalDay(s, p, new Set(), () => 0.99, quiet);
       return [Math.ceil(gold) - p.gold, moraleOf(p.members[1].character), moraleOf(slave)];
     };
-    expect(day(28 * luxury + reserve)).toEqual([luxury, 56, 50]);
-    expect(day(28 * fine + reserve)).toEqual([fine, 53, 50]);
+    expect(day(28 * luxury + reserve)).toEqual([luxury, 56, 56]);
+    expect(day(28 * fine + reserve)).toEqual([fine, 53, 53]);
     expect(day(7 * common)).toEqual([common, 50, 50]);
-    expect(day(poor)).toEqual([poor, 47, 50]);
-    // Not a day of the worst: no food and a night outside, slaves too.
-    expect(day(poor - 1)).toEqual([0, 44, 47]);
+    expect(day(poor)).toEqual([poor, 47, 47]);
+    // Not a day of the worst: no food and a night outside.
+    expect(day(poor - 1)).toEqual([0, 44, 44]);
   });
 
   it('those that keep slaves buy them at the market, never more than their free members', () => {
