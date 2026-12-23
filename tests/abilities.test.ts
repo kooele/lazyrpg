@@ -6,10 +6,10 @@ import { STATUSES } from '../src/data/content';
 import { ENEMIES } from '../src/data/enemies';
 import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
-import { runAiTurn, wantsToFlee } from '../src/game/ai';
+import { bonusMoveTile, runAiTurn, threatAt, wantsToFlee } from '../src/game/ai';
 import { Battle, makeEnemy, makeUnit, type BattleEvent, type Unit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
-import { key, type BattleMap, type Point, type Terrain } from '../src/game/grid';
+import { dist, key, type BattleMap, type Point, type Terrain } from '../src/game/grid';
 
 const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
 const openMap = (w = 12, h = 9): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
@@ -294,5 +294,78 @@ describe('passives', () => {
       return;
     }
     throw new Error('no spearman');
+  });
+});
+
+describe('Nimble Escape: the free move after the attack', () => {
+  /** A goblin with `weapon` at `at`, on the enemy's turn, against a hero at (2, 4) (and any at `others`). */
+  const goblinAt = (weapon: string, at: Point, map = openMap(24, 9), others: Point[] = []) => {
+    const c = Array.from({ length: 60 }, (_, i) => makeEnemy('goblin', 1, makeRng(i))).find((g) => g.weapon?.type === weapon)!;
+    const h = makeUnit(hero(), 'player', { x: 2, y: 4 });
+    const g = makeUnit(c, 'enemy', at);
+    h.stats.resist = 0;
+    h.stats.health = h.hp = 5000;
+    const battle = new Battle(map, [h, g, ...others.map((p, i) => makeUnit(hero(`O${i}`), 'player', p))], makeRng(1), NO_FOG);
+    battle.endPhase();
+    return { battle, h, g };
+  };
+
+  it('goes to a tile in reach where it is safest, once its last AP is spent', () => {
+    const { battle, h, g } = goblinAt('spear', { x: 4, y: 4 });
+    expect(bonusMoveTile(battle, g)).toBeNull(); // no free move before the attack
+    battle.perform(g, 'basic_attack', h);
+    expect(g).toMatchObject({ bonusMove: true, engagedWith: null });
+    const tile = bonusMoveTile(battle, g)!;
+    expect(battle.reachable(g).has(key(tile.x, tile.y))).toBe(true);
+    const least = Math.min(...[...battle.reachable(g).keys()].map((k) => {
+      const [x, y] = k.split(',').map(Number);
+      return threatAt(battle, g, { x, y });
+    }));
+    expect(threatAt(battle, g, tile)).toBe(least);
+    expect(least).toBeLessThan(threatAt(battle, g, g));
+    battle.move(g, tile);
+    expect(bonusMoveTile(battle, g)).toBeNull(); // used up
+  });
+
+  it('stays where it is when nowhere in reach is safer', () => {
+    // A small field: the hero threatens every tile of it.
+    const { battle, h, g } = goblinAt('spear', { x: 4, y: 4 }, openMap(6, 6));
+    battle.perform(g, 'basic_attack', h);
+    expect(battle.canMove(g)).toBe(true);
+    expect(bonusMoveTile(battle, g)).toBeNull();
+  });
+
+  it('only circles the opponent while engaged', () => {
+    const { battle, h, g } = goblinAt('spear', { x: 3, y: 4 });
+    expect(battle.canMove(g)).toBe(true);
+    battle.perform(g, 'basic_attack', h);
+    expect(g).toMatchObject({ bonusMove: true, engagedWith: h.uid });
+    // Two steps either way around the hero, on half its Movement like any circling, and nothing further off.
+    expect([...battle.reachable(g).keys()].sort()).toEqual(['2,3', '2,5', '3,3', '3,4', '3,5']);
+    expect(bonusMoveTile(battle, g)).toBeNull(); // the hero reaches it all the way around
+    battle.move(g, { x: 2, y: 3 }); // around to the side
+    expect(g).toMatchObject({ x: 2, y: 3, ap: 0, engagedWith: h.uid });
+    expect(h.engagedWith).toBe(g.uid);
+    expect(battle.canMove(g)).toBe(false); // spent
+  });
+
+  it('circles to the side a second enemy can\'t reach', () => {
+    const { battle, h, g } = goblinAt('spear', { x: 3, y: 4 }, openMap(24, 9), [{ x: 9, y: 4 }]);
+    battle.perform(g, 'basic_attack', h);
+    const before = threatAt(battle, g, g);
+    const tile = bonusMoveTile(battle, g)!;
+    expect(dist(tile, h)).toBeLessThanOrEqual(1.5);
+    expect(threatAt(battle, g, tile)).toBeLessThan(before);
+    battle.move(g, tile);
+    expect(g.engagedWith).toBe(h.uid);
+  });
+
+  it('is part of the turn the AI plays', () => {
+    const { battle, h, g } = goblinAt('shortbow', { x: 6, y: 4 });
+    runAiTurn(battle, g);
+    expect(h.hp).toBeLessThan(5000);
+    expect(g.bonusMove).toBe(true);
+    expect(g.ap).toBe(0); // the free move is spent
+    expect(threatAt(battle, g, g)).toBe(0);
   });
 });

@@ -139,7 +139,7 @@
     "petrified": {"name": "Petrified", "debuff": true, "stacking": false, "frozen": true, "tick": "end", "description": "Stone's 3rd stack: turned to stone, it can't move for one turn. It loses its movement AP, and Petrified wears off at the end of that turn."},
     "taunted": {"name": "Taunted", "debuff": true, "stacking": false, "tick": "end", "taunt": true, "description": "Must aim its attacks at whoever challenged it, while it can reach them."},
     "dormant": {"name": "Dormant", "debuff": false, "stacking": false, "tick": "start", "dormant": true, "description": "Holds still as a statue until an enemy comes within 3 tiles or it's hurt."},
-    "nimble": {"name": "Nimble", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "description": "The next time it uses up its last AP this turn, it gets a free move."},
+    "nimble": {"name": "Nimble", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "description": "The next time it uses up its last AP this turn, it gets a free move. While engaged, it can only walk around its opponent."},
     "rush": {"name": "Rush", "debuff": false, "stacking": false, "tick": "end", "statMods": {"movement": 12}, "description": "+3 tiles of Movement this turn."},
     "surge": { "name": "Surge", "debuff": false, "stacking": false, "tick": "end", "statMods": { "movement": 4 }, "description": "+4 Movement (one tile of grass) this turn." },
     "mist": {"name": "Mist", "debuff": false, "stacking": false, "tick": "end", "statMods": {"movement": 8}, "description": "+2 tiles of Movement this turn."}

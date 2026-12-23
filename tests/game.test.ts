@@ -3151,16 +3151,16 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     const events = battle.perform(u, 'basic_attack', { x: 2, y: 3 }); // turn-ending basic attack
     expect(events).toContainEqual({ type: 'bonusMove', target: u.uid });
     expect(u).toMatchObject({ acted: false, ap: 1, bonusMove: true });
-    // Engaged by the basic attack: no walking off (only around the opponent), but a disengage teleport works; attacks don't.
+    // Engaged by the basic attack: it can walk around the opponent, not off; a disengage teleport works; attacks don't.
     expect(battle.canMove(u)).toBe(true);
-    expect(battle.reachable(u).has('1,3') && !battle.reachable(u).has('0,3')).toBe(true);
+    expect([...battle.reachable(u).keys()].every((k) => dist({ x: Number(k.split(',')[0]), y: Number(k.split(',')[1]) }, e) <= 1.5)).toBe(true);
+    expect(() => battle.move(u, { x: 0, y: 3 })).toThrow(/not reachable/);
     expect(battle.canUseSkill(u, 'kick')).toBe(false);
     expect(() => battle.perform(u, 'kick', { x: 2, y: 3 })).toThrow(/moving only/);
     expect(battle.canUseSkill(u, 'shadow_step')).toBe(true);
     battle.perform(u, 'shadow_step', { x: 1, y: 2 });
     expect(u).toMatchObject({ x: 1, y: 2, ap: 0 });
     expect(u.statuses.some((s) => s.id === 'hit_and_run')).toBe(false);
-    void e;
     // Walking: move, then the action AP on a 1-AP skill hits 0 AP and the free move lets it walk again.
     const b2 = setup(openMap(), [
       { c: hero('sword_shield', ['hit_and_run', 'ignite']), team: 'player', at: { x: 1, y: 3 } },

@@ -51,6 +51,8 @@ export interface Overwatch {
 
 /** Action points every unit gets each turn: one movement AP and one action AP. */
 export const AP_PER_TURN = 2;
+/** How far apart (tiles, diagonals included) two engaged units can be; any further and the engagement is over. */
+const ENGAGED_REACH = 1.5;
 
 /**
  * A party member who fell (see Battle.fall): out of the fight, lying where they fell. Bleeding out, they lose
@@ -1196,7 +1198,7 @@ export class Battle {
     const events: BattleEvent[] = [];
     for (const u of this.living()) {
       const o = this.opponentOf(u);
-      if (o && (!o.alive || dist(u, o) > 1.5 + EPS)) {
+      if (o && (!o.alive || dist(u, o) > ENGAGED_REACH + EPS)) {
         this.breakEngagement(u);
         events.push({ type: 'disengage', source: u.uid, target: o.uid, reason: 'separated' });
       }
@@ -2134,7 +2136,8 @@ export class Battle {
 
   /**
    * Hit and Run: `u` just spent its last AP (it had `before`). If it has a bonusMove status, that's used up and the
-   * unit gets one free movement action: 1 AP, usable only to walk or for a Movement, Leap or Teleport skill.
+   * unit gets one free movement action: 1 AP, usable only to walk (engaged: only around its opponent, see Circling) or for a
+   * Movement, Leap or Teleport skill.
    */
   private bonusMoveCheck(u: Unit, before: number): BattleEvent[] {
     if (!u.alive || before <= 0 || u.ap > 0 || u.bonusMove) return [];

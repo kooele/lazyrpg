@@ -509,7 +509,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `The unit panel shows it as Crowded. While you preview a move, it shows what the new tile would make of it.`);
   add('Battle', 'Circling',
     `An engaged unit can spend its movement AP to step around its opponent, with ${STAT_CONFIG.circling.movement === 0.5 ? 'half' : pct(STAT_CONFIG.circling.movement)} its Movement: usually ${Math.floor((STAT_CONFIG.base.movement * STAT_CONFIG.circling.movement) / STAT_CONFIG.movementCosts.grass)} steps on grass. It stays next to its opponent the whole way, who gets no free attack.\n\n`
-    + `• It gets a unit out of a crowd, or makes room for a friend (see Spacing).\n• It turns the opponent's back toward your allies, for Backstab.\n• Enemies circle too.\n• Dash and Movement skills still need you to break away first.`);
+    + `• It gets a unit out of a crowd, or makes room for a friend (see Spacing).\n• It turns the opponent's back toward your allies, for Backstab.\n• Enemies circle too.\n• The free move from Hit and Run circles too. Dash and Movement skills still need you to break away first.`);
   const crash = STAT_CONFIG.collision.maxHealth;
   add('Battle', 'Collisions',
     `A unit thrown back (Arcane Pulse, Circle Swing, an ogre's Smash) or pushed (Sonic Boom) into something takes ${pct(crash)} of its max Health for each tile the throw had left: ${pct(crash * 2)} if a 2-tile throw is stopped at once. Defense reduces it, and shields absorb it.\n\n`
