@@ -6,7 +6,7 @@ import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
 import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
-import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
+import { bestAction, bestFreeAction, bonusMoveTile, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, watchesForOverwatch, wavering } from '../game/ai';
 import {
   AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
@@ -2375,6 +2375,12 @@ export class BattleScene extends Phaser.Scene {
       if (!free && u.alive && !b.outcome()) {
         const late = bestFreeAction(b, u);
         if (late) await this.enemyUse(u, late.id, late.target);
+      }
+      // Nimble Escape (Hit and Run): the free move after the attack.
+      const away = bonusMoveTile(b, u);
+      if (away) {
+        if (b.visibleTiles('player').has(key(away.x, away.y))) await this.lookAt(away);
+        await this.animateMove(u, b.move(u, away, watchesForOverwatch(u)));
       }
       this.refreshUnits();
     }

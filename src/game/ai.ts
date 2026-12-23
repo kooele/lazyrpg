@@ -1091,6 +1091,24 @@ export function raidsOn(battle: Battle, u: Unit): boolean {
   return !known.some((f) => dist(f.at, u) <= RAID_ENGAGE + EPS);
 }
 
+/**
+ * Nimble Escape (Hit and Run): where `u` goes with the free move it got for spending its last AP: the tile in reach
+ * where it's safest. Null when it has no free move, can't use it (engaged), or is no safer anywhere else.
+ */
+export function bonusMoveTile(battle: Battle, u: Unit): Point | null {
+  if (!u.bonusMove || !battle.canMove(u) || battle.outcome()) return null;
+  const threats = foeThreats(battle, u);
+  let safest: Point | null = null;
+  let least = threatAt(battle, u, u, threats);
+  for (const tile of reachableTiles(battle, u).tiles) {
+    const threat = threatAt(battle, u, tile, threats);
+    if (threat >= least - EPS) continue;
+    safest = tile;
+    least = threat;
+  }
+  return safest;
+}
+
 /** Walking distance (tiles, ignoring units; a barricade counts as its Movement cost in tiles) to the village. */
 function villageField(battle: Battle): Map<string, number> {
   const out = new Map<string, number>();
@@ -1165,13 +1183,8 @@ export function runAiTurn(battle: Battle, u: Unit): void {
     const late = bestFreeAction(battle, u);
     if (late) battle.perform(u, late.id, late.target);
   }
-  // Nimble Escape (Hit and Run): the free move after the attack goes where it's safest.
-  if (u.alive && u.bonusMove && battle.canMove(u) && !battle.outcome()) {
-    const threats = foeThreats(battle, u);
-    const { tiles } = reachableTiles(battle, u);
-    const safest = tiles.reduce((a, b) => (threatAt(battle, u, b, threats) < threatAt(battle, u, a, threats) - EPS ? b : a), { x: u.x, y: u.y } as Point);
-    if (safest.x !== u.x || safest.y !== u.y) battle.move(u, safest, watchesForOverwatch(u));
-  }
+  const away = bonusMoveTile(battle, u);
+  if (away) battle.move(u, away, watchesForOverwatch(u));
 }
 
 /** A Dormant unit (a Gargoyle's Statue) wakes once an enemy comes this close (tiles). */
