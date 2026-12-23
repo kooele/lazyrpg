@@ -1,13 +1,14 @@
 // Where units stand in battle: Spacing, Circling, Collisions, all-round Overwatch and the Danger Readout.
 import { describe, expect, it } from 'vitest';
-import { ARMORS, SKILLS, STATUSES, WEAPONS } from '../src/data/content';
+import { ARMORS, SKILLS, WEAPONS } from '../src/data/content';
 import statsJson from '../src/data/stats.json';
+import { ENEMIES } from '../src/data/enemies';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character } from '../src/data/types';
 import { bestAction, planTurn, runAiTurn, shouldDisengage, turnOrder, watchesForOverwatch } from '../src/game/ai';
-import { Battle, defenseMultiplier, makeEnemy, makeUnit, type BattleEvent, type Team, type Unit } from '../src/game/battle';
+import { Battle, makeEnemy, makeUnit, type BattleEvent, type Team, type Unit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
-import { dist, type BattleMap, type Point, type Terrain } from '../src/game/grid';
+import { dist, type BattleMap, type Terrain } from '../src/game/grid';
 
 // Round numbers: 500 Health, 100 P.Atk and M.Atk, no Defense or Resist, and gear that adds nothing.
 STAT_CONFIG.base.defense = 0;
@@ -346,4 +347,98 @@ describe('All-round Overwatch', () => {
     expect(orc.hp).toBeLessThan(orc.stats.health);
   });
 });
-void STATUSES; void defenseMultiplier; void (null as unknown as Point);
+
+describe('Danger Readout', () => {
+  const total = (d: { damage: number }[]) => d.reduce((n, x) => n + x.damage, 0);
+
+  it('counts who could hit a tile next turn, with the attack that would hurt most', () => {
+    const { battle, units: [u, near, far] } = setup([{ team: 'player', at: [1, 4] }, { at: [7, 4] }, { c: hero('longbow'), at: [11, 0] }]);
+    // The swordsman walks 4 tiles and strikes 1.5; the archer walks 4 and shoots its bow's range, further still in its Indirect mode.
+    expect(battle.dangerAt(u, { x: 1, y: 4 }).map((d) => d.foe)).toEqual([far]);
+    expect(battle.dangerMap().get('1,4')).toBe(1);
+    const close = battle.dangerAt(u, { x: 4, y: 4 });
+    expect(close.map((d) => d.foe)).toEqual(expect.arrayContaining([near]));
+    expect(close.find((d) => d.foe === near)).toMatchObject({ damage: 93 }); // from a diagonal, where its target crowds it least
+    expect(u).toMatchObject({ x: 1, y: 4 }); // nothing moved
+  });
+
+  it('leaves out unaware, unseen, engaged and helpless enemies', () => {
+    const { battle, units: [u, foe, friend] } = setup([{ team: 'player', at: [4, 4] }, { at: [6, 4] }, { team: 'player', at: [7, 4] }]);
+    const here = { x: 4, y: 4 };
+    expect(battle.dangerAt(u, here)).toHaveLength(1);
+    foe.posture = 'wander';
+    expect(battle.dangerAt(u, here)).toHaveLength(0);
+    foe.posture = undefined;
+    foe.statuses.push({ id: 'stealth', name: 'Stealthed', debuff: false, stacks: 1, amount: 0, turns: 2, tick: 'start' });
+    expect(battle.dangerAt(u, here)).toHaveLength(0);
+    foe.statuses = [];
+    engage(foe, friend);
+    expect(battle.dangerAt(u, here)).toHaveLength(0);
+    expect(battle.dangerMap().size).toBe(0);
+    expect(battle.dangerAt(friend, { x: 7, y: 4 })).toHaveLength(1);
+    foe.engagedWith = friend.engagedWith = null;
+    foe.statuses.push({ id: 'staggered', name: 'Staggered', debuff: true, stacks: 1, amount: 0, turns: 2, tick: 'end' });
+    expect(battle.dangerAt(u, here)).toHaveLength(0); // no movement AP: it can't get here
+    expect(battle.dangerAt(u, { x: 5, y: 4 })).toHaveLength(1);
+    u.statuses.push({ id: 'stealth', name: 'Stealthed', debuff: false, stacks: 1, amount: 0, turns: 2, tick: 'start' });
+    expect(battle.dangerAt(u, { x: 5, y: 4 })).toHaveLength(0);
+    const fog = setup([{ team: 'player', at: [0, 0] }, { c: hero('longbow'), at: [11, 8] }], openMap(), { ...STAT_CONFIG, vision: { enabled: true } });
+    expect(fog.battle.dangerAt(fog.units[0], { x: 3, y: 0 })).toHaveLength(0);
+  });
+
+  it('adds up with cover and the crowd on the tile, and every attack that is ready counts', () => {
+    const map = openMap();
+    map.tiles[4][3] = 'forest';
+    const { battle, units: [u] } = setup([{ team: 'player', at: [2, 4] }, { c: hero('longbow'), at: [8, 4] }], map);
+    const open = total(battle.dangerAt(u, { x: 2, y: 4 }));
+    expect(open).toBe(80); // Direct Shot
+    expect(total(battle.dangerAt(u, { x: 3, y: 4 }))).toBe(64); // forest: 20% less
+    // An ogre's Smash on cooldown leaves its club and its rocks.
+    const ogre = setup([{ team: 'player', at: [2, 4] }, { c: makeEnemy('ogre', 14, makeRng(1)), at: [4, 4] }]);
+    const [d] = ogre.battle.dangerAt(ogre.units[0], { x: 2, y: 4 });
+    expect(d.skill.id).toBe('smash');
+    ogre.units[1].cooldowns.smash = 3;
+    expect(ogre.battle.dangerAt(ogre.units[0], { x: 2, y: 4 })[0].damage).toBeLessThan(d.damage);
+  });
+
+  it('the map agrees with the tiles, for every kind of enemy, and foresees what the AI does', () => {
+    const map = openMap(16, 12);
+    for (const [x, y] of [[6, 5], [6, 6], [9, 3], [10, 8], [4, 9]]) map.tiles[y][x] = 'rock';
+    map.tiles[5][8] = map.tiles[6][8] = 'river';
+    let struck = 0;
+    for (const [n, type] of Object.keys(ENEMIES).entries()) {
+      const { battle, units: [u, foe] } = setup([{ team: 'player', at: [3, 6] }, { c: makeEnemy(type, 5, makeRng(3)), at: [8, 7] }], map);
+      u.stats.health = u.hp = 1e6;
+      foe.statuses = foe.statuses.filter((s) => s.id !== 'stealth');
+      [u.x, u.y] = [0, 0]; // out of the way: the map goes by who stands in the way now
+      const tiles = battle.dangerMap();
+      [u.x, u.y] = [3, 6];
+      for (let y = 0; y < 12; y++) for (let x = 0; x < 16; x++) {
+        if ((x * 5 + y * 3) % 7 !== n % 7) continue; // a different seventh of the tiles for each kind
+        if (map.tiles[y][x] === 'rock' || (x === foe.x && y === foe.y)) continue;
+        const one = battle.dangerAt(u, { x, y }).length;
+        // The map can't know a tile would be taken (a charge has to land beside it), so it may show one more at the rim.
+        if (one) expect(tiles.get(`${x},${y}`), `${type} at ${x},${y}`).toBe(one);
+      }
+      const seen = battle.dangerAt(u, u);
+      battle.endPhase();
+      runAiTurn(battle, foe);
+      if (u.hp < 1e6) {
+        struck++;
+        expect(seen, type).toHaveLength(1);
+      }
+    }
+    expect(struck).toBeGreaterThan(5);
+  });
+
+  it('is worked out quickly, and again only when something changes', () => {
+    const foes = Array.from({ length: 20 }, (_, i): Spec => ({ c: makeEnemy(i % 4 ? 'goblin' : 'lich', 5, makeRng(i)), at: [10 + (i % 5) * 2, 4 + Math.floor(i / 5) * 4] }));
+    const { battle, units: [u] } = setup([{ team: 'player', at: [2, 10] }, ...foes], openMap(25, 25));
+    const start = performance.now();
+    const first = battle.dangerMap();
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(battle.dangerMap()).toBe(first);
+    u.x = 3;
+    expect(battle.dangerMap()).not.toBe(first);
+  });
+});

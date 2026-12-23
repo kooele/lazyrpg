@@ -16,7 +16,7 @@ import { SKILLS, STATUSES, hasTag } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import type { EnemyAi, SkillDef } from '../data/types';
 import type { Battle, ReachInfo, Team, Unit } from './battle';
-import { dirTo, isCalm } from './battle';
+import { DORMANT_WAKE, dirTo, isCalm } from './battle';
 import { DIRS, EPS, MOVEMENT_PER_TILE, TERRAIN, dist, hasLineOfSight, key, passable, sideLine, teamSide, withinRange, type Point } from './grid';
 
 export interface AiAction {
@@ -1216,6 +1216,3 @@ export function runAiTurn(battle: Battle, u: Unit): void {
     if (safest.x !== u.x || safest.y !== u.y) battle.move(u, safest, watchesForOverwatch(u));
   }
 }
-
-/** A Dormant unit (a Gargoyle's Statue) wakes once an enemy comes this close (tiles). */
-export const DORMANT_WAKE = 3;

@@ -203,6 +203,16 @@ export interface BattleOptions {
   friendly?: boolean;
 }
 
+/** A Dormant unit (a Gargoyle's Statue) wakes once an enemy comes this close (tiles). */
+export const DORMANT_WAKE = 3;
+
+/** An enemy that could hit someone on its next turn: the attack that would hurt most, and for how much. */
+export interface Danger {
+  foe: Unit;
+  skill: SkillDef;
+  damage: number;
+}
+
 /** Calm enemies (idle or wandering) haven't been alerted yet. */
 export const isCalm = (u: Pick<Unit, 'posture'>) => u.posture === 'idle' || u.posture === 'wander';
 
@@ -1768,6 +1778,176 @@ export class Battle {
     if (s.target === 'self') return s.aoeRadius ?? 0;
     if (s.target === 'cone') return this.coneRadius(u, s);
     return this.skillRange(u, s);
+  }
+
+  // ---- the Danger Readout (what the enemies the party can see could do next) -----------
+
+  /**
+   * Enemies whose next turn is a danger to the party as far as it can tell: ones it can see that have been alerted. One
+   * that's engaged only threatens its opponent (`u`, if it's them).
+   */
+  private menaces(u?: Unit): Unit[] {
+    return this.living('enemy').filter((e) => !isCalm(e) && !this.isStealthed(e) && this.canSee('player', e) && (!e.engagedWith || e.engagedWith === u?.uid));
+  }
+
+  /** Where `e` can stand on its next turn: nowhere but its own tile if it will have lost its movement AP, null if it won't act. */
+  private nextSteps(e: Unit): Point[] | null {
+    const lost = (this.isFrozen(e) ? 1 : 0) + e.statuses.reduce((n, s) => n + (STATUSES[s.id]?.apLoss ?? 0), 0);
+    if (lost >= AP_PER_TURN) return null;
+    return lost ? [{ x: e.x, y: e.y }] : [...this.reachable(e).keys()].map((k) => {
+      const [x, y] = k.split(',').map(Number);
+      return { x, y };
+    });
+  }
+
+  /** Would a Dormant enemy (a Gargoyle's Statue) wake for someone on `tile`? One that isn't Dormant is awake anyway. */
+  private awakeFor(e: Unit, tile: Point): boolean {
+    return !e.statuses.some((s) => STATUSES[s.id]?.dormant) || e.hp < e.stats.health || dist(e, tile) <= DORMANT_WAKE + EPS;
+  }
+
+  /** The attacks `e` will have ready on its next turn. */
+  private attacksNextTurn(e: Unit): SkillDef[] {
+    return this.skillIds(e).map((id) => this.def(e, id)).filter((s) => {
+      const used = this.skillFor(e, s);
+      return used.affects !== 'ally' && (!s.cone || !!s.cone.attack) && (!!used.hits?.length || used.basicAttack !== undefined) && this.readyNextTurn(e, s.id);
+    });
+  }
+
+  /**
+   * Run `fn` for each way `e` could fight next turn: as it is now, with its bow in each ranged mode, and with its Hand
+   * Bow readied (all free actions it takes on its turn).
+   */
+  private eachStance(e: Unit, fn: () => void): void {
+    fn();
+    if (e.engagedWith) return;
+    const mode = e.weaponMode;
+    const modes = this.rawBasic(e).modes ?? [];
+    modes.forEach((m, i) => {
+      if (i === mode || hasTag(SKILLS[m], 'melee')) return;
+      e.weaponMode = i;
+      try {
+        fn();
+      } finally {
+        e.weaponMode = mode;
+      }
+    });
+    const swap = this.skillIds(e).find((id) => {
+      const st = this.def(e, id).toggleStatus;
+      return st && STATUSES[st]?.weaponSwap && !this.isToggledOn(e, st) && this.readyNextTurn(e, id);
+    });
+    if (swap) this.withStatus(e, e, this.def(e, swap).toggleStatus!, fn);
+  }
+
+  /**
+   * Who could hit party member `u` next turn if they ended this one on `tile`, as far as the party can tell, each with
+   * the attack that would hurt most (from wherever it's least crowded). Area attacks and statuses aimed at someone else
+   * aren't foreseen, and nobody goes for a Stealthed member.
+   */
+  dangerAt(u: Unit, tile: Point): Danger[] {
+    if (this.isStealthed(u)) return [];
+    const foes = this.menaces(u).filter((e) => this.awakeFor(e, tile)); // as the party sees things now, not from `tile`
+    const out: Danger[] = [];
+    const home = { x: u.x, y: u.y };
+    [u.x, u.y] = [tile.x, tile.y];
+    try {
+      for (const e of foes) {
+        const steps = this.nextSteps(e);
+        if (!steps) continue;
+        let worst: Danger | null = null;
+        this.eachStance(e, () => {
+          for (const s of this.attacksNextTurn(e)) {
+            let from: Point | null = null;
+            let crowd = Infinity;
+            for (const p of steps) {
+              if (!this.inReach(e, s, tile, p)) continue;
+              const land = this.strikesFrom(e, s, tile, p);
+              const c = this.asIfAt(e, land, () => this.crowding(e));
+              if (c < crowd) [from, crowd] = [land, c];
+            }
+            if (!from) continue;
+            const damage = this.asIfAt(e, from, () => this.previewHits(e, s, u).reduce((a, b) => a + b, 0));
+            if (!worst || damage > worst.damage) worst = { foe: e, skill: s, damage };
+          }
+        });
+        if (worst) out.push(worst);
+      }
+    } finally {
+      [u.x, u.y] = [home.x, home.y];
+    }
+    return out;
+  }
+
+  /** dangerMap's result, valid until anything on the field changes. */
+  private dangerCache: { key: string; tiles: Map<string, number> } | null = null;
+
+  /**
+   * How many enemies (as in dangerAt, engaged ones left out) could hit each tile next turn; tiles none can reach are left
+   * out. It asks of a tile only whether an attack gets there, not who stands on it now.
+   */
+  dangerMap(): Map<string, number> {
+    const now = this.units.map((u) => (u.alive ? [u.x, u.y, u.hp, u.engagedWith, u.posture, u.statuses.map((s) => s.id + s.stacks), Object.values(u.cooldowns)].join() : '')).join('|');
+    const cacheKey = `${this.round}${this.phase}|${now}`;
+    if (this.dangerCache?.key === cacheKey) return this.dangerCache.tiles;
+    const tiles = new Map<string, number>();
+    for (const e of this.menaces()) {
+      const steps = this.nextSteps(e);
+      if (!steps) continue;
+      const hit = new Set<string>();
+      this.eachStance(e, () => {
+        for (const s of this.attacksNextTurn(e)) this.coverFromAll(e, s, steps, hit);
+      });
+      for (const k of hit) {
+        const [x, y] = k.split(',').map(Number);
+        if (passable(this.map, x, y) && this.awakeFor(e, { x, y })) tiles.set(k, (tiles.get(k) ?? 0) + 1);
+      }
+    }
+    this.dangerCache = { key: cacheKey, tiles };
+    return tiles;
+  }
+
+  /** Add to `out` every tile `s` reaches from any of `steps`, looking only within its range of each. */
+  private coverFromAll(e: Unit, s: SkillDef, steps: Point[], out: Set<string>): void {
+    const used = this.skillFor(e, s);
+    const range = this.maxReach(e, s);
+    const min = used.target === 'self' ? 0 : this.skillMinRange(e, s);
+    const los = used.target === 'self' || used.target === 'cone' ? undefined : this.skillLos(e, s);
+    const runs = !!used.charge && !used.teleport && !hasTag(used, 'leap');
+    const R = Math.ceil(range);
+    for (const from of steps) {
+      const run = runs ? this.runTiles(e, from, Math.floor(range)) : null;
+      for (let y = Math.max(0, from.y - R); y <= Math.min(this.map.height - 1, from.y + R); y++) {
+        for (let x = Math.max(0, from.x - R); x <= Math.min(this.map.width - 1, from.x + R); x++) {
+          const k = key(x, y);
+          if (out.has(k)) continue;
+          const p = { x, y };
+          const d = dist(from, p);
+          if (d <= 0 || d < min - EPS || !withinRange(d, range)) continue;
+          if (run && !DIRS8.some((n) => run.has(key(x + n.x, y + n.y)))) continue;
+          if (los && !this.clearLine(from, p, los, e)) continue;
+          out.add(k);
+        }
+      }
+    }
+  }
+
+  /** The tiles a charge starting on `from` can run to in `steps` steps, itself included (as in chargePath). */
+  private runTiles(e: Unit, from: Point, steps: number): Set<string> {
+    const seen = new Set([key(from.x, from.y)]);
+    let edge: Point[] = [from];
+    for (let i = 0; i < steps; i++) {
+      const next: Point[] = [];
+      for (const p of edge) {
+        for (const d of DIRS8) {
+          const n = { x: p.x + d.x, y: p.y + d.y };
+          const k = key(n.x, n.y);
+          if (seen.has(k) || !passable(this.map, n.x, n.y) || this.occupantFrom(e, from, n)) continue;
+          seen.add(k);
+          next.push(n);
+        }
+      }
+      edge = next;
+    }
+    return seen;
   }
 
   /** Skills that can hurt or hinder the other team (damage, a debuff or a push). */
