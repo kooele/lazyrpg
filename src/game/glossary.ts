@@ -214,6 +214,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Rival Parties',
     `Rival parties are made of adventurers like yours: they're paid, take their cut of each win, buy better gear, level up and learn skills. Quests cost them Health and Morale, and they rest until they're fit again. See them on the Leaderboard.\n\n`
     + `They hire from the guild hall until they have ${MAX_PARTY_SIZE} members. Those with the renown and the gold for it keep up to ${G.simulation.maxExtras} more. A few keep slaves.\n\n`
+    + `Each has a leader. Its party relationship with yours averages its members' (see Relationship), the leader's counting most.\n\n`
     + `When a rival party breaks up, its members return to the guild hall, where you can hire them, and its slaves to the slave market.`);
   add('Quests', 'Quest Types',
     `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`

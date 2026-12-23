@@ -6,6 +6,7 @@ import type { Character, FreeAdventurer, Quest, RivalParty } from '../data/types
 import { greedWord } from '../game/people';
 import { debugMode } from '../game/debug';
 import { scoutFloor } from '../game/scouting';
+import { leaderOf, partyRelationship } from '../game/rivals';
 import { showmatchBet, showmatchCheck, showmatchRank, wouldAccept } from '../game/showmatch';
 import { acceptQuest, buyGuildDrink, leaderAwayBlock, canTakeQuest, guildDrinkBlock, lineupMembers, noteReveals, questFought, recruitBlock, recruitPartyMember } from '../game/city';
 import { wealthDemand, wealthWord } from '../game/wealth';
@@ -336,15 +337,19 @@ export class GuildScene extends Phaser.Scene {
     text(this, 76, 192, `#${place} on the Leaderboard · ${p.rank}-Rank · Renown ${Math.round(p.renown)} · Founded Day ${Math.max(1, p.founded)} · Wins ${p.wins} / Losses ${p.losses}`, { fontSize: '13px', color: COLORS.dim });
     if (p.last) text(this, 76, 212, `Latest: ${p.last}`, { fontSize: '13px', color: COLORS.dim });
     this.showmatchButton(p, WIDTH - 28 - 250, 160, 250);
+    text(this, WIDTH - 28, 212, `Party Relationship: ${Math.round(partyRelationship(p))}/100`, { fontSize: '13px', color: COLORS.dim }).setOrigin(1, 0);
+    const leader = leaderOf(p);
     const cols = [[58, 'Member'], [260, 'Level'], [330, 'Rank'], [400, 'Gear and Wealth'], [710, 'Personality'], [840, 'Relationship']] as const;
     for (const [x, h] of cols) text(this, x, 244, h, { fontSize: '12px', color: COLORS.dim });
     const list = new ScrollList(this, 24, 266, WIDTH - 46, HEIGHT - 290, 2, `party/${p.name}`);
-    list.setItems([...p.members].sort((a, b) => b.character.level - a.character.level || a.character.name.localeCompare(b.character.name)).map((m): ScrollItem => ({ height: 44, make: () => {
+    list.setItems([...p.members].sort((a, b) => Number(b === leader) - Number(a === leader) || b.character.level - a.character.level || a.character.name.localeCompare(b.character.name)).map((m): ScrollItem => ({ height: 44, make: () => {
       const row = this.add.container(0, 0);
       const c = m.character;
       const rel = relationshipOf(c);
       row.add(figure(this, 14, 40, 36, c.appearance, figureKit(c), { base: false }));
-      row.add(text(this, 34, 4, c.name, { fontSize: '14px' }));
+      const name = text(this, 34, 4, c.name, { fontSize: '14px' });
+      row.add(name);
+      if (m === leader) row.add(text(this, 34 + name.width + 6, 7, 'Leader', { fontSize: '11px', color: COLORS.gold }));
       const tag = talentTag(this, 34, 24, c, { fontSize: 11, detail: false });
       row.add(tag);
       row.add(traitTag(this, 34 + tag.width + 6, 24, c, { fontSize: 11, tip: this.tip, maxWidth: 196 - tag.width - 6 }));

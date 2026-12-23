@@ -554,13 +554,14 @@ function validateRivalMember(raw: unknown, path: string): RivalMember {
 
 function validateRival(raw: unknown, path: string): RivalParty {
   const o = obj(raw, path);
+  const members = arr(o.members, `${path}.members`).map((m, i) => validateRivalMember(m, `${path}.members[${i}]`));
   return {
     id: str(o.id, `${path}.id`),
     name: str(o.name, `${path}.name`, 60),
     renown: num(o.renown, `${path}.renown`),
     rank: oneOf(o.rank, RANKS, `${path}.rank`),
     ...(typeof o.belowSince === 'number' ? { belowSince: Math.max(0, Math.floor(o.belowSince)) } : {}),
-    members: arr(o.members, `${path}.members`).map((m, i) => validateRivalMember(m, `${path}.members[${i}]`)),
+    members,
     founded: int(o.founded, `${path}.founded`, -100000),
     wins: int(o.wins, `${path}.wins`),
     losses: int(o.losses, `${path}.losses`),
@@ -568,6 +569,8 @@ function validateRival(raw: unknown, path: string): RivalParty {
     last: typeof o.last === 'string' ? o.last : '',
     ...(o.gold === undefined ? {} : { gold: num(o.gold, `${path}.gold`) }),
     ...(o.slavers === true ? { slavers: true as const } : {}),
+    // Only a free member can lead; without one the party names another (rivals.ts leaderOf).
+    ...(members.some((m) => m.character.id === o.leader && !m.character.contract) ? { leader: o.leader as string } : {}),
   };
 }
 

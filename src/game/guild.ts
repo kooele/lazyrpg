@@ -10,7 +10,7 @@ import { MAX_PARTY_SIZE } from '../data/content';
 export { questDifficulty };
 import { newId, type Rng } from './character';
 import { autoSpendPoints, randInt, randomAdventurer, randomPartyName, rollGreed } from './people';
-import { breakUp, endow, extrasDrawn, fitToQuest, mourn, rivalDay, rivalHiring, rivalLineup, rivalOf, rollToll, shareReward, takeToll } from './rivals';
+import { breakUp, endow, extrasDrawn, fitToQuest, mourn, rivalDay, rivalHiring, rivalLineup, rivalOf, rollToll, seatLeader, shareReward, takeToll } from './rivals';
 import { hallDay, startingWealth } from './wealth';
 
 const SIM = GUILD.simulation;
@@ -214,6 +214,7 @@ export function createGuild(rng: Rng, day = 1): GuildState {
       endow(p, rng);
       // In a party that keeps slaves, up to half its members are.
       if (p.slavers) for (let i = 1; i < p.members.length; i += 2) if (rng() < 0.7) enslave(p.members[i]);
+      seatLeader(p);
       rivals.push(p);
     }
   }
@@ -405,7 +406,8 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
     if (breakUp(state, p, news)) continue;
     rivalHiring(state, p, rng, news);
     rivalDay(state, p, new Set(went.map((m) => m.character.id)), rng, news);
-    breakUp(state, p, news);
+    // Whoever led it may have died, retired or left today.
+    if (!breakUp(state, p, news)) seatLeader(p, news);
   }
 
   // Newcomers arrive at about the rate adventurers are lost, nudged toward the target headcount.
@@ -433,6 +435,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
         members: founders.map(rivalOf),
       };
       endow(p, rng);
+      seatLeader(p);
       g.rivals.push(p);
       news(`A new party registered: ${name} (${founders.map((a) => a.character.name).join(', ')}).`);
     }

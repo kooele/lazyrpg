@@ -924,6 +924,8 @@ export interface RivalParty {
   gold?: number;
   /** One of the few that keep slaves. */
   slavers?: true;
+  /** Its leader (a member's character id; missing in saves from before rivals had one: see rivals.ts leaderOf). */
+  leader?: string;
 }
 
 /** An unaffiliated adventurer at the guild: can be signed to a contract. */

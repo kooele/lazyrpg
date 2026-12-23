@@ -6,7 +6,7 @@ import { GUILD, foodOfQuality } from '../data/guild';
 import type { FreeAdventurer, GameState, RivalMember, RivalParty } from '../data/types';
 import type { Rng } from './character';
 import { changeHealth, changeMorale, combatPenalty, healthLoss, healthOf, injuryRatio, moraleOf, ownActivity, questMoraleLoss, spendDay } from './condition';
-import { contractExpectations, isSlave, obedienceAfterDay, renownPremium, slaveContract, slaveRelationship, slaveTax, talentPriceFactor } from './contracts';
+import { contractExpectations, isSlave, obedienceAfterDay, relationshipOf, renownPremium, slaveContract, slaveRelationship, slaveTax, talentPriceFactor } from './contracts';
 import { gear } from './gear';
 import { askingPrice, offerObedience, toOffer } from './slaveMarket';
 import { traitMult } from './traits';
@@ -17,6 +17,32 @@ const sum = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((s, x) => s 
 
 const slavesOf = (p: RivalParty) => p.members.filter((m) => isSlave(m.character));
 const freeMembersOf = (p: RivalParty) => p.members.filter((m) => !isSlave(m.character));
+
+// ---- the leader ----------------------------------------------------------------------------------------
+
+/** Who leads a rival party: the member it has as its leader, or, with none, who would be: the highest-level free one. */
+export function leaderOf(p: RivalParty): RivalMember | undefined {
+  return p.members.find((m) => m.character.id === p.leader)
+    ?? freeMembersOf(p).reduce<RivalMember | undefined>((best, m) => (best && best.character.level >= m.character.level ? best : m), undefined);
+}
+
+/** Give a party without a leader one (leaderOf): a new party, or one whose leader died or left, which makes the news. */
+export function seatLeader(p: RivalParty, news?: (text: string) => void): void {
+  const lead = leaderOf(p);
+  if (!lead || lead.character.id === p.leader) return;
+  if (p.leader !== undefined) news?.(`${lead.character.name} now leads ${p.name}.`);
+  p.leader = lead.character.id;
+}
+
+/**
+ * A rival party's relationship with the player's (0-100): the average of its leader's and of the whole party's, the
+ * leader included (so the leader is 75% of it in a party of two, 60% in one of five). Nothing goes by it yet.
+ */
+export function partyRelationship(p: RivalParty): number {
+  const lead = leaderOf(p);
+  if (!lead) return 0;
+  return (relationshipOf(lead.character) + sum(p.members, (m) => relationshipOf(m.character)) / p.members.length) / 2;
+}
 
 // ---- battles -------------------------------------------------------------------------------------------
 

@@ -11,7 +11,7 @@ import { rivalFighters, simulateGuildDay } from '../src/game/guild';
 import { gear } from '../src/game/gear';
 import { parseSave, serializeSave } from '../src/game/save';
 import { randomAdventurer } from '../src/game/people';
-import { breakUp, extrasDrawn, fitToQuest, rivalDay, rivalHiring, rivalLineup, takeToll } from '../src/game/rivals';
+import { breakUp, extrasDrawn, fitToQuest, leaderOf, partyRelationship, rivalDay, rivalHiring, rivalLineup, seatLeader, takeToll } from '../src/game/rivals';
 import { resolveShowmatch } from '../src/game/showmatch';
 import { takeReveals } from '../src/game/traits';
 import { wealthOf } from '../src/game/wealth';
@@ -249,6 +249,7 @@ describe('how rival parties live', () => {
           if (p.members.some((m) => isSlave(m.character))) withSlaves += 1;
           if (p.members.length >= MAX_PARTY_SIZE) full += 1;
           expect(p.members.length).toBeLessThanOrEqual(MAX_PARTY_SIZE + S.maxExtras);
+          expect(p.members.some((m) => m.character.id === p.leader && !isSlave(m.character))).toBe(true);
           expect(p.members.filter((m) => isSlave(m.character)).length).toBeLessThan(p.members.length);
         }
       }
@@ -267,19 +268,60 @@ describe('how rival parties live', () => {
     expect(full / all).toBeGreaterThan(0.75);
   }, 30000); // a long simulation
 
-  it('rival parties in a save from before they had gold get some', () => {
+  it('the highest-level free member leads, and another takes over when they\'re gone', () => {
+    const s = start();
+    for (const r of s.guild.rivals) {
+      const lead = r.members.find((m) => m.character.id === r.leader)!;
+      expect(isSlave(lead.character)).toBe(false);
+      for (const m of r.members) if (!isSlave(m.character)) expect(m.character.level).toBeLessThanOrEqual(lead.character.level);
+    }
+    const p = party(s, 4, 8, 100, 1000);
+    const [a, b, c, d] = p.members;
+    [a, b, c, d].forEach((m, i) => { m.character.level = [10, 9, 12, 8][i]; });
+    enslaved(c, 50); // the highest level, but a slave can't lead
+    p.leader = a.character.id;
+    const heard: string[] = [];
+    // A member who outgrows them doesn't take their place.
+    b.character.level = 11;
+    seatLeader(p, (t) => heard.push(t));
+    expect([p.leader, heard]).toEqual([a.character.id, []]);
+    p.members = [b, c, d];
+    seatLeader(p, (t) => heard.push(t));
+    expect(leaderOf(p)).toBe(b);
+    expect([p.leader, heard]).toEqual([b.character.id, [`${b.character.name} now leads ${p.name}.`]]);
+  });
+
+  it('party relationship: the average of the leader\'s and the whole party\'s', () => {
+    const s = start();
+    const rel = (leader: number, ...others: number[]) => {
+      const p = party(s, 1 + others.length, 8, 100, 1000);
+      [leader, ...others].forEach((r, i) => { p.members[i].character.relationship = r; });
+      p.leader = p.members[0].character.id;
+      return partyRelationship(p);
+    };
+    // In a party of two the leader is 75% of it; in one of five, 60%.
+    expect(rel(100, 0)).toBe(75);
+    expect(rel(0, 100)).toBe(25);
+    expect(rel(100, 0, 0, 0, 0)).toBe(60);
+    expect(rel(40, 40, 40)).toBe(40);
+    expect(rel(0, 0)).toBe(0);
+  });
+
+  it('rival parties in a save from before they had gold and a leader get them', () => {
     const s = start();
     const raw = JSON.parse(serializeSave(s));
     for (const p of raw.guild.rivals) {
       delete p.gold;
       delete p.slavers;
+      delete p.leader;
     }
     const r = parseSave(JSON.stringify(raw));
     if (!r.ok) throw new Error(r.error);
-    expect(r.state.guild.rivals[0].gold).toBeUndefined();
+    expect(r.state.guild.rivals[0]).not.toHaveProperty('gold');
+    expect(leaderOf(r.state.guild.rivals[0])).toBeDefined();
     r.state.day += 1;
     simulateGuildDay(r.state, makeRng(3));
-    expect(r.state.guild.rivals.every((p) => p.gold !== undefined)).toBe(true);
+    expect(r.state.guild.rivals.every((p) => p.gold !== undefined && p.members.some((m) => m.character.id === p.leader))).toBe(true);
   });
 
   it('a showmatch leaves the rival\'s fighters hurt and lower in spirits', () => {
