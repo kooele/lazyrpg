@@ -4,7 +4,7 @@ import { ARMORS, SKILLS, STATUSES, WEAPONS } from '../src/data/content';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character } from '../src/data/types';
-import { bestAction, planTurn, shouldDisengage, turnOrder } from '../src/game/ai';
+import { bestAction, planTurn, runAiTurn, shouldDisengage, turnOrder, watchesForOverwatch } from '../src/game/ai';
 import { Battle, defenseMultiplier, makeEnemy, makeUnit, type BattleEvent, type Team, type Unit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { dist, type BattleMap, type Point, type Terrain } from '../src/game/grid';
@@ -295,6 +295,55 @@ describe('Collisions', () => {
     for (const u of battle.units) if (u !== ogre) u.stats.health = u.hp = 5000;
     battle.endPhase();
     expect(bestAction(battle, ogre)).toEqual({ id: 'smash', target: { x: 4, y: 4 } });
+  });
+});
+
+describe('All-round Overwatch', () => {
+  const RING = ['4,3', '4,4', '4,5', '5,3', '5,5', '6,3', '6,4', '6,5'];
+  /** A watcher at (5,4) looking right, and an enemy at `from` that walks to `to`: was it shot? */
+  const shot = (weapon: string, from: [number, number], to: [number, number]) => {
+    const { battle, units: [w, e] } = setup([{ c: hero(weapon), team: 'player', at: [5, 4] }, { at: from }]);
+    battle.perform(w, 'overwatch', { x: 6, y: 4 });
+    battle.endPhase();
+    battle.move(e, { x: to[0], y: to[1] });
+    return !w.overwatch && e.hp < e.stats.health;
+  };
+
+  it('watches the 8 tiles around the unit with any weapon, and the arc beyond them', () => {
+    const tiles = (weapon: string) => {
+      const { battle, units: [w] } = setup([{ c: hero(weapon), team: 'player', at: [5, 4] }]);
+      expect(battle.watchesAllAround(w, SKILLS.overwatch)).toBe(WEAPONS[weapon].range < 2);
+      battle.perform(w, 'overwatch', { x: 6, y: 4 });
+      return [...w.overwatch!.tiles].sort();
+    };
+    expect(tiles('sword_shield')).toEqual(RING);
+    expect(tiles('spear')).toEqual([...RING, '7,3', '7,4', '7,5'].sort());
+    expect(tiles('longbow')).toEqual(expect.arrayContaining([...RING, '10,4']));
+  });
+
+  it('catches whoever steps next to the unit, from behind too, but not one who stays or walks away', () => {
+    expect(shot('sword_shield', [2, 4], [4, 4])).toBe(true);
+    expect(shot('longbow', [2, 4], [4, 4])).toBe(true);
+    expect(shot('sword_shield', [4, 4], [4, 5])).toBe(true); // already beside it, to another tile around it
+    expect(shot('sword_shield', [4, 4], [2, 4])).toBe(false);
+    expect(shot('sword_shield', [2, 4], [3, 4])).toBe(false);
+  });
+
+  it('is off the map nowhere, and Set Spear keeps its own arc', () => {
+    const { battle, units: [w] } = setup([{ team: 'player', at: [0, 0] }]);
+    battle.perform(w, 'overwatch', { x: 1, y: 0 });
+    expect([...w.overwatch!.tiles].sort()).toEqual(['0,1', '1,0', '1,1']);
+    expect(SKILLS.set_spear.cone?.around).toBeUndefined();
+  });
+
+  it("a careful enemy that wants to fight a watcher in melee still comes: it can't walk around the ring", () => {
+    const { battle, units: [w, orc] } = setup([{ team: 'player', at: [5, 4] }, { c: makeEnemy('orc', 6, makeRng(1)), at: [8, 4] }]);
+    battle.perform(w, 'overwatch', { x: 6, y: 4 });
+    battle.endPhase();
+    expect(watchesForOverwatch(orc)).toBe(true);
+    runAiTurn(battle, orc);
+    expect(w.hp).toBeLessThan(w.stats.health);
+    expect(orc.hp).toBeLessThan(orc.stats.health);
   });
 });
 void STATUSES; void defenseMultiplier; void (null as unknown as Point);

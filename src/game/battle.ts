@@ -2317,7 +2317,7 @@ export class Battle {
         // The straight path from the user to the aimed tile, nearest first.
         return [...tilesBetween(from, tile), tile].filter((p) => this.inMap(p));
       case 'cone':
-        return coneTiles(this.map, from, tile, skill.cone!.angle, this.coneRadius(caster, skill));
+        return this.watchTiles(caster, skill, tile, from);
       case 'ground':
         return skill.zone ? this.zoneTiles(skill.zone, tile) : skill.aoeRadius ? this.circleTiles(tile, skill.aoeRadius) : this.shapeTiles(tile);
       case 'emptyTile': {
@@ -2347,6 +2347,19 @@ export class Battle {
   /** A 'cross' (Smite, Draft): the tile and its 4 neighbours, inside the map. */
   shapeTiles(center: Point): Point[] {
     return [center, ...DIRS.map((d) => ({ x: center.x + d.x, y: center.y + d.y }))].filter((p) => this.inMap(p));
+  }
+
+  /** The tiles a cone aimed at `tile` covers: the arc as far as it reaches and, for Overwatch, the 8 around its user. */
+  private watchTiles(u: Unit, skill: SkillDef, tile: Point, from: Point = u): Point[] {
+    const arc = coneTiles(this.map, from, tile, skill.cone!.angle, this.coneRadius(u, skill));
+    if (!skill.cone!.around) return arc;
+    const ring = DIRS8.map((d) => ({ x: from.x + d.x, y: from.y + d.y })).filter((p) => this.inMap(p));
+    return [...ring, ...arc.filter((p) => Math.max(Math.abs(p.x - from.x), Math.abs(p.y - from.y)) > 1)];
+  }
+
+  /** A watch that reaches no further than the 8 tiles it covers anyway (Overwatch with a sword): there's nothing to aim. */
+  watchesAllAround(u: Unit, skill: SkillDef): boolean {
+    return !!skill.cone?.around && this.coneRadius(u, skill) < 2;
   }
 
   /** A cone's reach: its own radius, or the skill's range (a 'weapon' cone reaches as far as the weapon). */
@@ -3299,7 +3312,7 @@ export class Battle {
     if (skill.cone && !skill.cone.attack) {
       u.overwatch = {
         skillId,
-        tiles: new Set(coneTiles(this.map, u, tile, skill.cone.angle, this.coneRadius(u, skill)).map((p) => key(p.x, p.y))),
+        tiles: new Set(this.watchTiles(u, skill, tile).map((p) => key(p.x, p.y))),
         interrupt: skill.cone.interrupt,
         los: skill.cone.los ?? this.skillLos(u, skill),
         // Without hits of its own, the watch fires the user's basic attack.

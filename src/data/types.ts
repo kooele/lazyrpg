@@ -406,6 +406,8 @@ export interface ConeDef {
   los?: LosRule;
   /** An attack on everyone in the cone now (Fire Breath), instead of a watch (Overwatch). */
   attack?: boolean;
+  /** It also covers the 8 tiles around the user, whichever way it points (Overwatch). */
+  around?: boolean;
 }
 
 export interface SkillDef {

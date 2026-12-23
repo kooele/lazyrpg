@@ -550,7 +550,7 @@ describe('skills', () => {
     expect(far.hp).toBe(500); // 3 tiles away: Circle Swing reaches 1.5, whatever the weapon
   });
 
-  it('Overwatch (basic ability): 60° arc to weapon range, fires the basic attack without stopping; ends the turn', () => {
+  it('Overwatch (basic ability): 60° arc to weapon range (and all around: tactics.test.ts), fires the basic attack without stopping; ends the turn', () => {
     const { battle: b2, units: [archer, runner] } = setup(openMap(), [
       { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('sword_shield'), team: 'enemy', at: { x: 8, y: 3 } },
@@ -573,7 +573,7 @@ describe('skills', () => {
       { c: hero('sword_shield'), team: 'enemy', at: { x: 9, y: 3 } },
     ]);
     battle.perform(spear, 'overwatch', { x: 7, y: 3 });
-    expect([...spear.overwatch!.tiles].sort()).toEqual(['6,3', '7,2', '7,3', '7,4']); // range 2 rounds: 2-over-1-up is inside the arc
+    expect([...spear.overwatch!.tiles].filter((k) => k.startsWith('7')).sort()).toEqual(['7,2', '7,3', '7,4']); // range 2 rounds: 2-over-1-up is inside the arc
   });
 
   it('a turn-ending skill ends the turn: no free actions afterwards', () => {

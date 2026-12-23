@@ -359,6 +359,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         interrupt: S.bool(c.interrupt, `${p}.cone.interrupt`),
         los: c.los === undefined ? undefined : S.oneOf(c.los, `${p}.cone.los`, LOS),
         attack: S.bool(c.attack, `${p}.cone.attack`) || undefined,
+        around: S.bool(c.around, `${p}.cone.around`) || undefined,
       };
     }
     const skill: SkillDef = {

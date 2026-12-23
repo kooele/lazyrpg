@@ -1805,10 +1805,19 @@ export class BattleScene extends Phaser.Scene {
       void this.useSkill(u, this.action, { x: u.x, y: u.y });
       return;
     }
+    // Overwatch with a weapon that only reaches the tiles around the unit points nowhere in particular: set it at once.
+    if (this.battle.watchesAllAround(u, this.action)) {
+      const from = this.aimFrom(u);
+      const aim = this.battle.rangeTiles(u, this.action, from).find((p) => this.battle.canAim(u, this.action!, p, from));
+      if (aim) {
+        void this.useSkill(u, this.action, aim);
+        return;
+      }
+    }
     this.renderSidebar();
     this.drawOverlay();
     const c = this.clickWord;
-    const how = this.action.target === 'cone' ? `${c} to aim the cone`
+    const how = this.action.target === 'cone' ? `${c} to pick which way to watch`
       : this.action.target === 'move' ? `${c} a tile to dash to`
       : this.action.target === 'line' ? `${c} a tile to thrust toward`
         : this.action.target === 'self' ? `${c} inside the box to use it`
@@ -2205,7 +2214,7 @@ export class BattleScene extends Phaser.Scene {
   private previewLines(u: Unit, s: SkillDef, tile: Point, from: Point): string {
     const b = this.battle;
     if (s.target === 'move') return `→ Dash Here (${b.skillMana(u, s)} MP, uses your last AP)`;
-    if (s.cone) return '→ Watch This Cone until Your Next Turn';
+    if (s.cone) return `→ Watch ${s.cone.around ? 'These Tiles' : 'This Cone'} until Your Next Turn`;
     if (s.zone?.delayed) {
       const z = s.zone;
       const spent = b.manaSpent(u, s);

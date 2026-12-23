@@ -39,7 +39,7 @@ export function losFor(s: SkillDef, ctx: ReachContext): LosRule | undefined {
  * The tiles a skill covers, as offsets from the user (who stands at 0,0).
  *  targets – tiles you can aim at (range band)
  *  area    – tiles hit around you
- *  cone    – an example cone pointing right (aim it any way)
+ *  cone    – an example cone pointing right (aim it any way), with the tiles around you for Overwatch
  *  self    – only you
  */
 export function skillShape(s: SkillDef, ctx: ReachContext): { kind: 'targets' | 'area' | 'cone' | 'self'; tiles: Point[] } {
@@ -70,7 +70,8 @@ export function skillShape(s: SkillDef, ctx: ReachContext): { kind: 'targets' | 
     case 'cone': {
       const half = ((s.cone?.angle ?? 60) / 2) * (Math.PI / 180) + EPS;
       const r = s.cone?.radius ?? rangeFor(s, ctx);
-      scan(r, (p, d) => withinRange(d, r) && Math.abs(Math.atan2(p.y, p.x)) <= half);
+      const beside = (p: Point) => !!s.cone?.around && Math.max(Math.abs(p.x), Math.abs(p.y)) === 1;
+      scan(r, (p, d) => beside(p) || (withinRange(d, r) && Math.abs(Math.atan2(p.y, p.x)) <= half));
       return { kind: 'cone', tiles };
     }
     default: {

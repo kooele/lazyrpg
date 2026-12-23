@@ -203,10 +203,10 @@
       "switchMode": true
     },
     "overwatch": {
-      "name": "Overwatch", "description": "Basic ability. Watch an arc in any direction. The first enemy to move into it takes your basic attack but keeps moving.",
+      "name": "Overwatch", "description": "Basic ability. Watch the tiles around you, and as far as your weapon reaches in one direction. The first enemy to move onto one takes your basic attack but keeps moving.",
       "tags": ["reaction", "weapon"],
       "target": "cone", "affects": "enemy", "range": 1, "minRange": 1, "cooldown": 1, "ap": "end",
-      "cone": { "angle": 60, "interrupt": false }
+      "cone": { "angle": 60, "interrupt": false, "around": true }
     },
     "dash": {
       "name": "Dash", "description": "Basic ability. After your regular move, spend your other AP to move again.",
