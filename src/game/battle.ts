@@ -1809,7 +1809,7 @@ export class Battle {
   private attacksNextTurn(e: Unit): SkillDef[] {
     return this.skillIds(e).map((id) => this.def(e, id)).filter((s) => {
       const used = this.skillFor(e, s);
-      return used.affects !== 'ally' && (!s.cone || !!s.cone.attack) && (!!used.hits?.length || used.basicAttack !== undefined) && this.readyNextTurn(e, s.id);
+      return used.affects !== 'ally' && (!s.cone || !!s.cone.attack) && (!!used.hits?.length || used.basicAttack !== undefined) && this.readyNextTurn(e, s.id) && e.mp >= this.skillMana(e, s);
     });
   }
 
