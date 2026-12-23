@@ -288,17 +288,31 @@ export interface QuestLike {
   type?: QuestType;
 }
 
+/** Against what Defense a mixed band's members are weighed against each other in splitUp (a party's in mid-game). */
+const SPLIT_DEFENSE = 100;
+
+/**
+ * What meeting a group a part at a time makes of its power (an Assault's posts): numbers count by the exponent `e` instead
+ * of the model's own (strength.numbersExponent). 1 for a lone enemy, about 0.57 for four of a kind at 1.35.
+ */
+export function splitUp(g: Fighter[], e: number): number {
+  const at = (x: number) => g.reduce((t, f) => t + (f.weight ?? 1) * fighterValue(f, SPLIT_DEFENSE) ** (2 / x), 0) ** x;
+  const whole = at(GUILD.strength.numbersExponent);
+  return whole > 0 ? at(e) / whole : 1;
+}
+
 /**
  * A quest's enemies as fighters: each type in its mix, as many as it sends, its power times what the quest's type makes of
- * it: the type's one number (questTypes.threatScale), and in some the enemy type's own (EnemyDef.threat). No quest type is a
- * plain fight edge to edge, which the model is fitted to: 1.
+ * the group, by the one number each quest type has: how dangerous its enemies are (questTypes.threatScale), or in an
+ * Assault how much their numbers count (questTypes.numbersExponent). No quest type is a plain fight edge to edge, which the
+ * model is fitted to: 1.
  */
 export function questFighters(q: QuestLike): Fighter[] {
-  return Object.entries(q.mix).filter(([, n]) => n > 0).map(([type, n]) => {
-    const f = enemyFighter(type);
-    const scale = q.type ? GUILD.questTypes.threatScale[q.type] * (ENEMIES[type].threat?.[q.type] ?? 1) : 1;
-    return { ...f, weight: n, factor: (f.factor ?? 1) * Math.sqrt(scale) };
-  });
+  const foes = Object.entries(q.mix).filter(([, n]) => n > 0).map(([type, n]) => ({ ...enemyFighter(type), weight: n }));
+  if (!q.type) return foes;
+  const numbers = GUILD.questTypes.numbersExponent[q.type];
+  const scale = GUILD.questTypes.threatScale[q.type] * (numbers ? splitUp(foes, numbers) : 1);
+  return foes.map((f) => ({ ...f, factor: (f.factor ?? 1) * Math.sqrt(scale) }));
 }
 
 const skullCache = new Map<string, number>();

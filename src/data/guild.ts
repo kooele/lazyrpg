@@ -182,6 +182,8 @@ export interface GuildConfig {
     enemyScale: Record<QuestType, number>;
     /** What each type makes of its enemies' power next to a plain fight (skulls, pay, renown and rival chances follow it). */
     threatScale: Record<QuestType, number>;
+    /** Quest types whose enemies are met a part at a time (an Assault's posts): how much their numbers count, in place of strength.numbersExponent. */
+    numbersExponent: Partial<Record<QuestType, number>>;
     /** Each type's gold and renown on top of what its strength pays. */
     rewardScale: Record<QuestType, number>;
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
@@ -751,7 +753,12 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       };
       return {
         failBelow: num(t.failBelow, 'questTypes.failBelow', 0, 1), fullAt, weights, enemyScale,
-        threatScale: perType('threatScale'), rewardScale: perType('rewardScale'),
+        threatScale: perType('threatScale'),
+        numbersExponent: Object.fromEntries(Object.entries(obj(t.numbersExponent ?? {}, 'questTypes.numbersExponent')).map(([k, v]) => {
+          if (!(QUEST_TYPES as readonly string[]).includes(k)) fail(`questTypes.numbersExponent.${k}`, 'is not a quest type');
+          return [k, num(v, `questTypes.numbersExponent.${k}`, 0.5, 3)];
+        })),
+        rewardScale: perType('rewardScale'),
         defense: (() => {
           const d = obj(t.defense, 'questTypes.defense');
           const mapSize = num(d.mapSize, 'questTypes.defense.mapSize', 12, 40);

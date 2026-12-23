@@ -83,17 +83,28 @@ describe('strength model', () => {
     expect(skullsAtLevel(20)).toBeCloseTo(10.02, 2);
   });
 
-  it("a quest type scales its enemies' power by one number, and in some by a threat of the enemy type's own", () => {
-    const { threatScale } = GUILD.questTypes;
-    for (const type of QUEST_TYPES) {
+  it('each quest type has one number: how dangerous its enemies are, or in an Assault how much their numbers count', () => {
+    const { threatScale, numbersExponent } = GUILD.questTypes;
+    expect(Object.keys(numbersExponent)).toEqual(['assault']);
+    expect(threatScale.assault).toBe(1);
+    const scale = (mix: Record<string, number>, type: (typeof QUEST_TYPES)[number]) => {
+      const [plain, quest] = [questFighters({ mix }), questFighters({ mix, type })];
+      const of = plain.map((f, i) => (quest[i].factor! / f.factor!) ** 2);
+      for (const x of of) expect(x, 'the same for everyone').toBeCloseTo(of[0], 9);
+      expect(quest.map((f) => f.stats)).toEqual(Object.keys(mix).map((t) => ENEMIES[t].stats));
+      return of[0];
+    };
+    for (const type of QUEST_TYPES.filter((t) => t !== 'assault')) {
       for (const mix of [{ bandit_chief: 1 }, { bandit: 6, bandit_chief: 1 }, { hill_giant: 8 }, { young_dragon: 1, kobold: 6 }] as Record<string, number>[]) {
-        const [plain, quest] = [questFighters({ mix }), questFighters({ mix, type })];
-        Object.keys(mix).forEach((t, i) => {
-          expect((quest[i].factor! / plain[i].factor!) ** 2, `${type}: ${t}`).toBeCloseTo(threatScale[type] * (ENEMIES[t].threat?.[type] ?? 1), 9);
-          expect(quest[i].stats).toEqual(ENEMIES[t].stats);
-        });
+        expect(scale(mix, type), type).toBeCloseTo(threatScale[type], 9);
       }
     }
+    // Taken a post at a time, a pack is worth far less than in the open; a lone dragon as much as ever, and nearly so with
+    // a few kobolds around it.
+    expect(scale({ adult_dragon: 1 }, 'assault')).toBeCloseTo(1, 9);
+    expect(scale({ orc: 4 }, 'assault')).toBeCloseTo(4 ** (numbersExponent.assault! - GUILD.strength.numbersExponent), 6);
+    expect(scale({ orc: 12 }, 'assault')).toBeLessThan(scale({ orc: 4 }, 'assault'));
+    expect(scale({ young_dragon: 1, kobold: 6 }, 'assault')).toBeGreaterThan(0.75);
   });
 
   it('a giant rat is weaker than any level-1 Adventurer: enemies come in numbers, not as giants', () => {
