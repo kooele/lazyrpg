@@ -407,14 +407,16 @@ Enemies are **fixed in strength**, as they would be in a story (`src/data/enemie
 
 **Enemy skills are their own.** Every ability is a skill only enemies have (`_enemies` and `_monsters` in `skills.json`): no mana, only a cooldown, no ranks, and no adventurer skill or passive is ever an enemy's (a test checks it), so tuning one side never changes the other. Human types are written as adventurers of a build with their own gear (`adventurer`), use only their weapon's basic attack (and free toggles such as the Hand Bow) plus their kit, and their stats are scaled so each is an even match for an adventurer of its level; casters (the Outcast Witch, the Necromancer) keep the adventurer's own stats and have four skills strong enough to carry them (an Outcast Witch's Witchfire every turn and her Hedge Ward; a Necromancer's Bone Bolt, Soul Drain, Death Mark and a Raise Dead that draws skeletons from the earth when no bodies lie near). A human taken prisoner leaves its skills behind: it comes with every skill point free to spend.
 
-Abilities use the battle's own mechanics where they can, plus a few made for enemies: **breath cones** (Fire Breath, Venom Spray), **piercing lines** (Keening), **area blasts** on a tile (Volley, Hurl Boulder, Death Wave, Bat Swarm, Web Spray), **life steal** (Life Drain, Soul Drain, Drain Bite), **pulls** (Luring Song), **extra targets** (Many Heads, Bite and Claws, Tail Spikes), **summons** (Spawn Brood; Raise Dead where the dead lie; a slime's Split), **hidden traps** (Spike Trap, Snare: unseen by the party, sprung once), **taunts** (Challenge), **Stone** (Petrifying Gaze: a Chilled-like status whose 3rd stack petrifies), and passives: Flight and Incorporeal movement, terrain costs (Swamp Strider, Spider Climb), projectile and Physical resistance, Pack Tactics, regeneration stopped by Burn or Holy damage (Smite is tagged `holy`), Undead Fortitude, debuff immunity (Unstoppable), auras (Aura of Dread), starting Stealthed (Lurk, Ambush) or Dormant (a Gargoyle's Statue, unless it comes to raid a village), Fanatic (never flees), Nimble Escape and Aggressive.
+**Weak enemies have weak skills.** Up to level 3 they keep to a trick or two a young party can answer: a Slow, a poisoned bite every third turn, a short leap. What costs a party its turns or rouses a whole group starts higher up, about where adventurers learn the like: Stagger from level 4 (Sucker Punch), starting a battle Stealthed and group buffs from 5, Shocked from 6 (the Outcast Witch's Jinx), breath from 7 and life drain from 9. A test holds the first three levels to it. The Giant Spider, whose old kit (poison with every bite, starting Stealthed) did a sixth of its work, has stronger stats instead, so every type is still worth as much.
+
+Abilities use the battle's own mechanics where they can, plus a few made for enemies: **breath cones** (Fire Breath, Venom Spray), **piercing lines** (Keening), **area blasts** on a tile (Volley, Hurl Boulder, Death Wave, Bat Swarm, Web Spray), **life steal** (Life Drain, Soul Drain, Drain Bite), **pulls** (Luring Song), **extra targets** (Many Heads, Bite and Claws, Tail Spikes), **summons** (Spawn Brood; Raise Dead where the dead lie; a slime's Split), **hidden traps** (Spike Trap, Snare: unseen by the party, sprung once), **taunts** (Challenge), **Stone** (Petrifying Gaze: a Chilled-like status whose 3rd stack petrifies), and passives: Flight and Incorporeal movement, terrain costs (Swamp Strider, Spider Climb), projectile and Physical resistance, Pack Tactics, regeneration stopped by Burn or Holy damage (Smite is tagged `holy`), Undead Fortitude, debuff immunity (Unstoppable), auras (Aura of Dread), starting Stealthed (Ambush) or Dormant (a Gargoyle's Statue, unless it comes to raid a village), Fanatic (never flees), Nimble Escape and Aggressive.
 
 | Type | Kind | Lv | Fights as | Abilities |
 |---|---|---|---|---|
-| Feral Dog | Wildlife | 1 | Beast | Bite, Drag Down, Pack Tactics |
+| Feral Dog | Wildlife | 1 | Beast | Bite, Pack Tactics |
 | Giant Rat | Wildlife | 1 | Beast | Gnaw, Filth Fever |
-| Giant Spider | Wildlife | 1 | Beast | Poison Bite, Web, Lurk |
-| Grey Wolf | Wildlife | 2 | Beast | Bite, Hamstring, Pounce, Howl |
+| Giant Spider | Wildlife | 1 | Beast | Bite, Poison Bite, Web |
+| Grey Wolf | Wildlife | 2 | Beast | Bite, Hamstring, Pounce |
 | Giant Crab | Wildlife | 3 | Beast | Pincer, Crushing Grip, Shell Up |
 | Mountain Lion | Wildlife | 5 | Beast | Claw, Ambush, Pounce, Rake |
 | Dire Wolf | Wildlife | 6 | Beast | Bite, Drag Down, Pounce, Howl |
@@ -422,7 +424,7 @@ Abilities use the battle's own mechanics where they can, plus a few made for ene
 | Brown Bear | Wildlife | 12 | Beast | Maul, Rend, Roar |
 | Spider Broodmother | Wildlife | 12 | Beast | Venom Bite, Web Spray, Spawn Brood |
 | Cave Bear | Wildlife | 15 | Beast | Maul, Rend, Roar |
-| Green Slime | Monsters | 1 | Beast | Slam, Acid Spit, Split |
+| Green Slime | Monsters | 1 | Beast | Slam, Sticky Spit, Split |
 | Harpy | Monsters | 1 | Tribal | Talons, Swoop, Luring Song |
 | Worg | Monsters | 7 | Beast | Bite, Drag Down, Howl |
 | Werewolf | Monsters | 12 | Beast | Claw, Savage Bite, Unnatural Vigour, Howl |
@@ -436,9 +438,9 @@ Abilities use the battle's own mechanics where they can, plus a few made for ene
 | Adult Dragon | Monsters | 40 | Beast | Bite and Claws, Fire Breath, Wing Buffet, Frightful Presence |
 | Ancient Dragon | Monsters | 40 | Beast | Bite and Claws, Fire Breath, Tail Sweep, Frightful Presence |
 | Young Dragon | Monsters | 40 | Beast | Bite, Tail Sweep, Fire Breath, Frightful Presence |
-| Goblin | Tribes and Giants | 1 | Tribal | Weapon Attack, Nimble Escape, Jinx |
+| Goblin | Tribes and Giants | 1 | Tribal | Weapon Attack, Nimble Escape, Hex |
 | Kobold | Tribes and Giants | 1 | Tribal | Weapon Attack, Spike Trap, Pack Tactics |
-| Gnoll | Tribes and Giants | 3 | Tribal | Weapon Attack, Bite, Rampage |
+| Gnoll | Tribes and Giants | 3 | Tribal | Weapon Attack, Bite |
 | Lizardfolk | Tribes and Giants | 3 | Tribal | Weapon Attack, Javelin, Tail Swipe, Swamp Strider |
 | Hobgoblin | Tribes and Giants | 5 | Tribal | Weapon Attack, Shield Wall, Volley |
 | Bugbear | Tribes and Giants | 6 | Tribal | Morningstar, Ambush, Brutal Grab |
@@ -449,9 +451,9 @@ Abilities use the battle's own mechanics where they can, plus a few made for ene
 | Minotaur | Tribes and Giants | 20 | Tribal | Greataxe, Gore, Cleave |
 | Troll | Tribes and Giants | 23 | Tribal | Claw, Rend, Regenerate |
 | Hill Giant | Tribes and Giants | 27 | Tribal | Great Club, Hurl Boulder, Stomp |
-| Skeleton | Undead | 1 | Evil | Weapon Attack, Shield Wall, Bone Pile |
+| Skeleton | Undead | 1 | Evil | Weapon Attack, Bone Pile |
 | Zombie | Undead | 1 | Evil | Slam, Grab, Undead Fortitude |
-| Ghoul | Undead | 2 | Evil | Claw, Paralysing Touch, Feast |
+| Ghoul | Undead | 2 | Evil | Claw, Numbing Touch, Feast |
 | Vampire Spawn | Undead | 9 | Evil | Claw, Drain Bite, Spider Climb |
 | Wraith | Undead | 10 | Evil | Spectral Touch, Chill Touch, Incorporeal |
 | Wight | Undead | 13 | Evil | Grave Blade, Life Drain, Command Dead |
@@ -465,7 +467,7 @@ Abilities use the battle's own mechanics where they can, plus a few made for ene
 | Pit Fiend | Fiends | 40 | Evil | Claw, Hellfire, Infernal Leap, Aura of Dread |
 | Gargoyle | Constructs | 8 | Evil | Claw, Dive, Statue |
 | Stone Golem | Constructs | 27 | Evil | Slam, Ground Pound, Unstoppable |
-| Thug | Humans | 1 | Human | Knife, Dirty Fighting, Throw Knife |
+| Thug | Humans | 1 | Human | Knife, Throw Knife |
 | Cultist | Humans | 2 | Human | Sacrificial Knife, Hex, Fanatic |
 | Bandit | Humans | 3 | Human | Weapon Attack, Shove / Hamstring Shot / Hex, Throw Knife |
 | Poacher | Humans | 4 | Human | Bow, Hamstring Shot, Snare |

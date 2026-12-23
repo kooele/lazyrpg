@@ -525,7 +525,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Stealth',
     `A Stealthed unit can't be targeted directly or set off overwatch; area attacks still hit it. It stays hidden until it attacks.\n\n`
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`
-    + `Stealth (Assassin) hides you until the start of your turn after next; Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill. Giant spiders, mountain lions and bugbears start battles Stealthed too.`);
+    + `Stealth (Assassin) hides you until the start of your turn after next; Shadow Step stealths you for a turn; Scout (passive) starts every battle Stealthed; Assassin (passive) stealths you for a turn after each kill. Mountain lions and bugbears start battles Stealthed too.`);
   add('Battle', 'Wind-Ups',
     `Brutalize, Lightning Strike and Explosion! mark tiles in red. At the start of your next turn the blow lands on anyone still standing there, allies included. Walking across is safe; it's where a unit is when the blow comes that counts. Enemies step off, even breaking away from an engagement to do it.\n\n`
     + `Explosion! hits hardest at the center, and spends all your mana: the more, the bigger the blast.`);
@@ -537,7 +537,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Poison (spiders, wyverns) stacks too, but each stack adds to its damage.`);
   add('Battle', burn?.name ?? 'Burn', `From fire skills. ${burn?.description ?? ''}`);
   add('Battle', chilled?.name ?? 'Chilled', `From ice skills. ${chilled?.description ?? ''}`);
-  add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike, and enemy curses: Jinx, a harpy's Luring Song, a vampire's Dominate. ${shocked?.description ?? ''}`);
+  add('Battle', shocked?.name ?? 'Shocked', `From Lightning Strike, and enemy curses: an Outcast Witch's Jinx, a vampire's Dominate. ${shocked?.description ?? ''}`);
   add('Battle', STATUSES.stone?.name ?? 'Stone', `From a basilisk's Petrifying Gaze. ${STATUSES.stone?.description ?? ''}`);
   add('Battle', STATUSES.taunted?.name ?? 'Taunted', `From a Black Knight's Challenge. ${STATUSES.taunted?.description ?? ''} It lasts until the end of the unit's next turn.`);
   add('Battle', 'Traps',

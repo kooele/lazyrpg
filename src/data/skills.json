@@ -723,11 +723,11 @@
       "hits": [{ "pAtk": 1 }]
     },
     "sticky_spit": {
-      "name": "Sticky Spit", "description": "Spit goo that slows an enemy and eats away its armor.",
+      "name": "Sticky Spit", "description": "Spit goo that sticks an enemy's feet to the ground.",
       "tags": ["monster", "projectile", "debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 3, "minRange": 1, "los": "sight", "cooldown": 3,
       "hits": [{ "mAtk": 0.6 }],
-      "applyStatus": [{ "status": "slow", "turns": 1 }, { "status": "corrode", "turns": 2 }]
+      "applyStatus": [{ "status": "slow", "turns": 1 }]
     },
     "bite": {
       "name": "Bite", "description": "Bite an enemy and latch on.",
@@ -762,7 +762,7 @@
     "poison_bite": {
       "name": "Poison Bite", "description": "Sink venomous fangs into an adjacent enemy.",
       "tags": ["monster", "melee", "engage", "physical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3,
       "hits": [{ "pAtk": 1 }], "applyStatus": [{ "status": "poison", "stacks": 1, "turns": 3 }]
     },
     "web": {
@@ -818,6 +818,12 @@
       "tags": ["monster", "leap", "melee", "engage", "physical"],
       "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3,
       "hits": [{ "pAtk": 1.1 }], "charge": true
+    },
+    "swoop": {
+      "name": "Swoop", "description": "Swoop down next to an enemy and claw it in passing.",
+      "tags": ["monster", "leap", "melee", "engage", "physical"],
+      "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 0.7, "minRange": 1, "cooldown": 3,
+      "hits": [{ "pAtk": 0.8 }], "charge": true
     },
     "tail_sting": {
       "name": "Tail Sting", "description": "Lash an adjacent enemy with a venomous tail.",
@@ -917,19 +923,14 @@
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "hits": [{"pAtk": 1.0}]
     },
     "crushing_grip": {
-      "name": "Crushing Grip", "description": "Crush an enemy in a claw so it staggers.",
+      "name": "Crushing Grip", "description": "Close a claw on an enemy's leg.",
       "tags": ["monster", "melee", "engage", "physical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.8}], "applyStatus": [{"status": "staggered", "turns": 1}]
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.8}], "applyStatus": [{"status": "slow", "turns": 2}]
     },
     "shell_up": {
       "name": "Shell Up", "description": "Pull in behind its shell and brace for blows.",
       "tags": ["monster", "support"],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 3, "applyStatus": [{"status": "braced", "turns": 1}]
-    },
-    "lurk": {
-      "name": "Lurk", "description": "Starts every battle Stealthed, until it first attacks.",
-      "tags": ["passive"],
-      "target": "passive", "affects": "ally", "range": 0, "startStealth": true
     },
     "venom_bite": {
       "name": "Venom Bite", "description": "A bite that pumps deep venom into an adjacent enemy.",
@@ -957,9 +958,9 @@
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "hits": [{"pAtk": 1.0}]
     },
     "luring_song": {
-      "name": "Luring Song", "description": "A song that draws an enemy in, dazed.",
-      "tags": ["monster", "debuff", "magical"],
-      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 3, "hits": [{"mAtk": 0.3}], "pull": 2, "applyStatus": [{"status": "shocked", "stacks": 1}]
+      "name": "Luring Song", "description": "A song that draws an enemy in.",
+      "tags": ["monster", "magical"],
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 3, "hits": [{"mAtk": 0.3}], "pull": 2
     },
     "crushing_hug": {
       "name": "Crushing Hug", "description": "Grab an adjacent enemy and squeeze.",
@@ -1087,9 +1088,9 @@
       "target": "ground", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "zone": {"radius": 0, "turns": 6, "applyStatus": [{"status": "slow", "turns": 2}], "endTurnHits": 0, "affects": "enemy", "hidden": true, "once": true, "hit": {"pAtk": 0.6}}
     },
     "nimble_escape": {
-      "name": "Nimble Escape", "description": "Each turn, once it uses up its last AP, it gets a free move.",
+      "name": "Nimble Escape", "description": "Every third turn, once it uses up its last AP, it gets a free move.",
       "tags": ["passive"],
-      "target": "passive", "affects": "ally", "range": 0, "turnStatus": {"status": "nimble", "turns": 1}
+      "target": "passive", "affects": "ally", "range": 0, "turnStatus": {"status": "nimble", "turns": 1, "every": 3}
     },
     "volley": {
       "name": "Volley", "description": "Loose a high volley of arrows that comes down on an area.",
@@ -1103,8 +1104,8 @@
     },
     "gnoll_bite": {
       "name": "Bite", "description": "Snap at an adjacent enemy.",
-      "tags": ["monster", "melee", "physical", "free"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "ap": 0, "cooldown": 2, "hits": [{"pAtk": 0.8}]
+      "tags": ["monster", "melee", "physical"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "ap": 1, "cooldown": 2, "hits": [{"pAtk": 0.5}]
     },
     "aggressive": {
       "name": "Aggressive", "description": "Every third turn it rushes in: +3 tiles of Movement for the turn.",
@@ -1144,7 +1145,7 @@
     "grab": {
       "name": "Grab", "description": "Grab an adjacent enemy and hold on.",
       "tags": ["monster", "melee", "engage", "physical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.5}], "applyStatus": [{"status": "slow", "turns": 1}, {"status": "staggered", "turns": 1}]
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.5}], "applyStatus": [{"status": "slow", "turns": 1}]
     },
     "undead_fortitude": {
       "name": "Undead Fortitude", "description": "Once a battle, a blow that would drop it leaves it at 1 Health instead (not Holy damage).",
@@ -1152,14 +1153,14 @@
       "target": "passive", "affects": "ally", "range": 0, "surviveLethal": true
     },
     "bone_pile": {
-      "name": "Bone Pile", "description": "Takes 30% less damage from projectiles.",
+      "name": "Bone Pile", "description": "Takes 15% less damage from projectiles.",
       "tags": ["passive"],
-      "target": "passive", "affects": "ally", "range": 0, "projectileResist": 0.3
+      "target": "passive", "affects": "ally", "range": 0, "projectileResist": 0.15
     },
-    "paralysing_touch": {
-      "name": "Paralysing Touch", "description": "A clawed touch that leaves an enemy stiff and slow.",
+    "numbing_touch": {
+      "name": "Numbing Touch", "description": "A clawed touch that leaves an enemy stiff and slow.",
       "tags": ["monster", "melee", "engage", "physical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.7}], "applyStatus": [{"status": "staggered", "turns": 1}, {"status": "slow", "turns": 1}]
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 0.7}], "applyStatus": [{"status": "slow", "turns": 2}]
     },
     "life_drain": {
       "name": "Life Drain", "description": "Drain the life from an enemy to heal yourself.",
@@ -1217,14 +1218,14 @@
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 4, "summon": {"type": "skeleton", "count": 3, "from": "corpses", "radius": 6, "label": "Skeletons"}
     },
     "firebolt": {
-      "name": "Firebolt", "description": "Spit a bolt of fire that sets an enemy alight.",
-      "tags": ["monster", "projectile", "magical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 0.8}], "applyStatus": [{"status": "burn", "stacks": 1}]
+      "name": "Firebolt", "description": "Spit a bolt of fire.",
+      "tags": ["monster", "projectile", "magical"],
+      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 0.8}]
     },
     "vanish": {
       "name": "Vanish", "description": "Wink out of sight.",
-      "tags": ["monster", "free", "stealth"],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 4, "selfStatus": [{"status": "stealth", "turns": 1}]
+      "tags": ["monster", "stealth"],
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 4, "selfStatus": [{"status": "stealth", "turns": 1}]
     },
     "burning_bite": {
       "name": "Burning Bite", "description": "A bite with burning fangs.",
@@ -1260,11 +1261,6 @@
       "name": "Feast", "description": "After a kill, it feeds and heals 10% of its max Health.",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "onKillHealPct": 0.1
-    },
-    "rampage": {
-      "name": "Rampage", "description": "After a kill on its turn, it gets a free basic attack, each one dealing 20% less than the last.",
-      "tags": ["passive"],
-      "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "serial", "turns": 1 }]
     },
     "mana_core": {
       "name": "Mana Core", "description": "At the start of each of your turns, regenerate 10% of your missing mana.",

@@ -1124,7 +1124,7 @@ describe('enemies', () => {
     expect(() => parseEnemies(bad)).toThrow(/enemies\.bandit\.art\.models\[0\]/);
   });
 
-  it('Slime: Slam engages; Sticky Spit slows and cuts Defense by 25%', () => {
+  it('Slime: Slam engages; Sticky Spit slows', () => {
     const slime = makeUnit(makeEnemy('green_slime', 1, makeRng(1)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero('spear'), 'player', { x: 3, y: 3 });
     const b = makeUnit(hero('spear'), 'player', { x: 4, y: 4 });
@@ -1132,19 +1132,34 @@ describe('enemies', () => {
     const battle = new Battle(openMap(), [a, b, slime], makeRng(1));
     battle.endPhase();
     a.stats.resist = 0; // no chance to shrug it off
-    const def = battle.stat(a, 'defense');
     battle.perform(slime, 'sticky_spit', { x: 3, y: 3 });
-    expect(battle.stat(a, 'defense')).toBe(Math.round(def * 0.75));
-    expect(a.statuses.map((s) => s.id).sort()).toEqual(['corrode', 'slow']);
-    // Separate debuffs: Slow (-25% Movement) for 1 turn, Corrode for 2.
-    expect(a.statuses.find((s) => s.id === 'slow')).toMatchObject({ stacks: 1, turns: 1 });
-    expect(a.statuses.find((s) => s.id === 'corrode')?.turns).toBe(2);
+    expect(a.statuses.map((s) => ({ id: s.id, stacks: s.stacks, turns: s.turns }))).toEqual([{ id: 'slow', stacks: 1, turns: 1 }]); // -25% Movement for a turn
     expect(SKILLS.sticky_spit.cooldown).toBe(3);
     battle.endPhase();
     battle.endPhase();
     battle.perform(slime, 'slam', { x: 4, y: 4 });
     expect(slime.engagedWith).toBe(b.uid);
-    expect(allSkills(makeEnemy('grey_wolf', 2, makeRng(1)))).toEqual(['bite', 'hamstring_bite', 'pounce', 'howl']);
+    expect(allSkills(makeEnemy('grey_wolf', 2, makeRng(1)))).toEqual(['bite', 'hamstring_bite', 'pounce']);
+  });
+
+  it('enemies of the first three levels keep to weak skills: nothing a party that young has no answer to', () => {
+    for (const e of Object.values(ENEMIES)) {
+      if (e.level > 3) continue;
+      for (const id of new Set([...e.skills, ...e.loadouts.flatMap((l) => l.skills)])) {
+        const s = SKILLS[id];
+        const why = `${e.id}: ${id}`;
+        const puts = (s.applyStatus ?? []).map((a) => a.status);
+        // No lost turns, failing actions or weaker blows; damage over time only every third turn.
+        for (const st of ['staggered', 'shocked', 'blind', 'exposed', 'stone', 'taunted']) expect(puts, why).not.toContain(st);
+        if (puts.includes('poison') || puts.includes('burn')) expect(s.cooldown, why).toBeGreaterThanOrEqual(3);
+        // Nothing that rouses or shields the whole group, no free attacks, and no hiding or slipping away for nothing.
+        expect(s.affects === 'ally' && !!s.aoeRadius, why).toBe(false);
+        expect(!!s.hits?.length && s.ap === 0, why).toBe(false);
+        expect(!!s.startStealth || !!s.onKillStatus, why).toBe(false);
+        if (s.selfStatus?.some((a) => STATUSES[a.status].stealth)) expect(s.ap, why).toBe('end');
+        if (s.turnStatus) expect(s.turnStatus.every, why).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
 
   it("human foes fight with their own skills: their weapon's basic attack, then skills no adventurer has", () => {

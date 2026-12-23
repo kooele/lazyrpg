@@ -177,7 +177,7 @@ describe('passives', () => {
   it('Bone Pile and Stony Hide shrug off projectiles; Pack Tactics hits harder beside an ally', () => {
     const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'skeleton', at: { x: 1, y: 1 } }, { type: 'feral_dog', at: { x: 11, y: 0 } }, { type: 'feral_dog', at: { x: 11, y: 8 } }]);
     const part = { pAtk: 1 };
-    expect(battle.hitDamage(hs[0], fs[0], part, true)).toBeCloseTo(battle.hitDamage(hs[0], fs[0], part, false) * 0.7, -1);
+    expect(battle.hitDamage(hs[0], fs[0], part, true)).toBeCloseTo(battle.hitDamage(hs[0], fs[0], part, false) * 0.85, -1);
     const lone = battle.hitDamage(fs[2], hs[0], part);
     fs[1].x = 6;
     fs[1].y = 4;
@@ -254,12 +254,18 @@ describe('passives', () => {
     expect(fs[0].x).toBeGreaterThan(2);
   });
 
-  it('Fanatics never flee; Nimble Escape and Aggressive come at the start of the turn', () => {
+  it('Fanatics never flee; Nimble Escape and Aggressive come at the start of the turn, every third one', () => {
     const { battle, fs } = fight([{ x: 10, y: 8 }], [{ type: 'cultist', at: { x: 1, y: 1 } }, { type: 'goblin', at: { x: 1, y: 6 } }, { type: 'orc', at: { x: 3, y: 6 } }]);
     fs[0].hp = 1;
     expect(wantsToFlee(battle, fs[0])).toBe(false);
-    expect(has(fs[1], 'nimble')).toBe(true);
     expect(battle.stat(fs[2], 'movement')).toBe(fs[2].stats.movement + 12); // round 1: Aggressive's Rush
+    expect(has(fs[1], 'nimble')).toBe(true); // round 1, then every third
+    fs[1].statuses = [];
+    for (const nimble of [false, false, true]) {
+      battle.endPhase();
+      battle.endPhase();
+      expect(has(fs[1], 'nimble'), `round ${battle.round}`).toBe(nimble);
+    }
   });
 
   it('Regenerate and Regrow don\'t work while Burning; Petrifying Gaze turns an enemy to stone on the 3rd stack', () => {

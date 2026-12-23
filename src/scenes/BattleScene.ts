@@ -2781,7 +2781,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (e.type === 'bonusMove') {
       const t = this.battle.unit(e.target);
-      summary.push('gets a free move (Hit and Run)');
+      summary.push(`gets a free move (${t.character.enemyType ? 'Nimble Escape' : 'Hit and Run'})`);
       this.floatText(t, 'Free Move', '#6fdc8c', index * 120);
       return;
     }
