@@ -16,7 +16,7 @@ import { SKILLS, STATUSES, hasTag } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import type { EnemyAi, SkillDef } from '../data/types';
 import type { Battle, ReachInfo, Team, Unit } from './battle';
-import { isCalm } from './battle';
+import { dirTo, isCalm } from './battle';
 import { DIRS, EPS, MOVEMENT_PER_TILE, TERRAIN, dist, hasLineOfSight, key, passable, sideLine, teamSide, withinRange, type Point } from './grid';
 
 export interface AiAction {
@@ -211,6 +211,13 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
         if (pack.length) score += dealt * 0.25 * Math.min(2, pack.filter((a) => dist(a, t) <= 2).length);
         if (how) score += how.hit(u, t, dealt, skill);
       }
+    }
+    // Knockback: thrown into a wall or someone else, it takes more (if the hit leaves it standing).
+    const thrown = skill.knockback ?? skill.push;
+    if (thrown && t !== u) {
+      const spare = t.hp + battle.shieldOf(t) - (skill.hits?.length ? battle.previewHits(u, skill, t).reduce((a, b) => a + b, 0) : 0);
+      const crash = Math.min(Math.max(0, spare), battle.pushEnd(t, dirTo(battle.strikesFrom(u, skill, aim, from), t), thrown, u, from).damage);
+      score += friendly ? -crash * (kind === 'evil' ? 0.5 : 1.5) : crash;
     }
     for (const a of skill.applyStatus ?? []) {
       const def = STATUSES[a.status];

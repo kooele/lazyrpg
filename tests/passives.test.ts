@@ -294,7 +294,7 @@ describe('Lockdown', () => {
         { c: hero('staff', [], 7, ['sonic_boom']), team: 'player', at: { x: 4, y: 1 } },
       ]);
       battle.perform(l, 'basic_attack', e);
-      expect(battle.pushPath(e, { x: 1, y: 0 }, 2)).toHaveLength(x - 4);
+      expect(battle.pushEnd(e, { x: 1, y: 0 }, 2, m).path).toHaveLength(x - 4);
       battle.perform(m, 'sonic_boom', e, { x: 5, y: 3 });
       expect(e.x).toBe(x);
       expect(e.engagedWith).toBeNull();

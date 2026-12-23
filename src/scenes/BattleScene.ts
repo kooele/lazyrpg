@@ -8,7 +8,7 @@ import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data
 import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
 import { bestAction, bestFreeAction, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, turnOrder, watchesForOverwatch, wavering } from '../game/ai';
 import {
-  AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
+  AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, dirTo, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
 } from '../game/battle';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
@@ -1137,7 +1137,10 @@ export class BattleScene extends Phaser.Scene {
         if (pick && pend.kind === 'push') {
           const t = b.unitAt(pend.tile.x, pend.tile.y);
           const sk = b.skillFor(caster, shown);
-          if (t) for (const p of b.pushPath(t, { x: Math.sign(pick.x - pend.tile.x), y: Math.sign(pick.y - pend.tile.y) }, sk.push ?? 0)) fill(p, 0x4aa3ff, 0.45);
+          if (t) {
+            const end = b.pushEnd(t, { x: Math.sign(pick.x - pend.tile.x), y: Math.sign(pick.y - pend.tile.y) }, sk.push ?? 0, caster, from);
+            for (const p of end.path) fill(p, 0x4aa3ff, 0.45);
+          }
         } else if (pick) fill(pick, 0xffd166, 0.5);
       } else if (this.mode === 'target' && h && b.canAim(caster, shown, h, from)) {
         for (const p of b.areaTiles(caster, shown, h, from)) fill(p, 0xffd166, 0.5);
@@ -2154,7 +2157,7 @@ export class BattleScene extends Phaser.Scene {
       const pick = this.pending.options.some((p) => p.x === tile.x && p.y === tile.y);
       const t = b.unitAt(this.pending.tile.x, this.pending.tile.y);
       const what = this.pending.kind === 'push'
-        ? (t ? `→ Push ${t.character.name} ${b.pushPath(t, { x: Math.sign(tile.x - t.x), y: Math.sign(tile.y - t.y) }, b.skillFor(u, this.action).push ?? 0).length} Tile(s) This Way` : '')
+        ? (t ? `→ ${t.character.name}: ${this.throwText(t, { x: Math.sign(tile.x - t.x), y: Math.sign(tile.y - t.y) }, b.skillFor(u, this.action).push ?? 0, u, this.aimFrom(u))}` : '')
         : this.pending.kind === 'land' ? '→ Appear Here, Then Strike'
           : (shownTarget(b, tile) ? `→ Then Dash at ${shownTarget(b, tile)!.character.name}` : '');
       info = pick ? `${what}\n${info}` : `Pick a highlighted tile (${this.backHint('go back')}).\n${info}`;
@@ -2247,14 +2250,17 @@ export class BattleScene extends Phaser.Scene {
       if (land && (land.x !== from.x || land.y !== from.y)) lines.push(s.teleport ? '→ Teleport In, Then Strike' : hasTag(s, 'leap') ? '→ Leap In, Then Strike' : '→ Dash In, Then Strike');
     }
     const targets = b.targetsOf(u, s, tile, from);
+    const at = b.strikesFrom(u, s, tile, from);
     if (s.stabilize) return targets.map((t) => `→ Stabilize ${t.character.name} at Health ${t.down!.health}`).join('\n');
     if (targets.length === 0 && lines.length === 0) return '→ Nobody Affected (action will be spent)';
     for (const t of targets) {
       const who = `${t.character.name}${t.team === u.team && s.hits ? ' (ALLY!)' : ''}`;
+      let left = t.hp + b.shieldOf(t);
       if (s.hits?.length) {
         const hits = b.previewHits(u, s, t);
         const total = hits.reduce((a, c) => a + c, 0);
-        const kills = total >= t.hp + b.shieldOf(t);
+        left -= total;
+        const kills = left <= 0;
         lines.push(`→ ${who}: ${hits.join(' + ')} dmg${kills ? ' (defeats!)' : ''}`);
         if (s.recoilIfSurvives && !kills) lines.push(`   If It Survives, You Take ${b.recoilDamage(u, s)} dmg`);
       }
@@ -2270,7 +2276,7 @@ export class BattleScene extends Phaser.Scene {
       if (s.cleanse) lines.push(`→ ${who}: Cleanse ${t.statuses.filter((x) => x.debuff).length} Debuff(s)`);
       const debuffs = (s.applyStatus ?? []).filter((a) => STATUSES[a.status]?.debuff).map((a) => STATUSES[a.status].name);
       if (debuffs.length) lines.push(`   ${debuffs.join(', ')}: ${b.resistChance(t, u, true)}% Chance ${t.character.name} Resists`);
-      if (s.knockback) lines.push(`   Knocked Back ${s.knockback} Tile${s.knockback > 1 ? 's' : ''}`);
+      if (s.knockback && t !== u && left > 0) lines.push(`   ${this.throwText(t, dirTo(at, t), s.knockback, u, at, left)}`);
       if (s.push) lines.push(`   Pushed ${s.push} Tiles: Pick the Direction Next`);
       for (const sh of s.shiftStatus ?? []) if (t.statuses.some((x) => x.id === sh.status)) lines.push(`   ${STATUSES[sh.status].name} ${sh.stacks > 0 ? '+' : ''}${sh.stacks}`);
     }
@@ -2290,6 +2296,18 @@ export class BattleScene extends Phaser.Scene {
       if (n) lines.push(`→ You: +${pct}% Def (${STATUSES[s.selfStatusPerUnitHit.status].name} x${n}, 1 Turn)`);
     }
     return lines.join('\n');
+  }
+
+  /**
+   * Where a throw takes `t` and what it hits there: "Knocked Back 1 Tile into the Rock (+45 dmg)". `left`: the Health
+   * and shield it has left by then, to say if that defeats it.
+   */
+  private throwText(t: Unit, dir: Point, tiles: number, by: Unit, from: Point, left = Infinity): string {
+    const end = this.battle.pushEnd(t, dir, tiles, by, from);
+    const n = end.path.length;
+    const into = !end.into ? '' : ` into ${typeof end.into === 'string' ? `the ${TERRAIN[end.into].name}` : end.into.character.name}${end.damage ? ` (+${end.damage} dmg${end.damage >= left ? ', defeats!' : ''})` : ''}`;
+    if (!n) return into ? `Thrown${into}` : "Can't Be Pushed off the Map";
+    return `Knocked Back ${n} Tile${n === 1 ? '' : 's'}${into}`;
   }
 
   private endPlayerPhase(): void {
@@ -2718,11 +2736,12 @@ export class BattleScene extends Phaser.Scene {
         const color = e.cause === 'status' || e.cause === 'zone' ? '#ffb35c' : e.damageType === 'magical' ? '#c18cff' : '#ff6b6b';
         if (e.cause === 'opportunity') this.floatText(t, 'Opportunity!', '#ff9f43', delay);
         if (e.cause === 'counter') this.floatText(t, 'Counter!', '#ff9f43', delay);
+        if (e.cause === 'collision') this.floatText(t, 'Crash!', '#ff9f43', delay);
         if (e.amount > 0) this.floatText(t, `-${e.amount}`, color, delay);
         if (e.absorbed > 0) this.floatText(t, `(${e.absorbed} blocked)`, '#8ecbff', delay + 90);
         this.drawHp(t);
         if (e.cause !== 'status') this.cameras.main.shake(70, 0.002);
-        summary.push(`${name} -${e.amount}${e.absorbed ? ` (${e.absorbed} shielded)` : ''}${e.killed && !t.down ? ' ☠' : ''}`);
+        summary.push(`${name}${e.cause === 'collision' ? ' crashes' : ''} -${e.amount}${e.absorbed ? ` (${e.absorbed} shielded)` : ''}${e.killed && !t.down ? ' ☠' : ''}`);
         // A party member who fell stays on the field, bleeding out (their next event).
         if (e.killed && !t.down) {
           const v = this.views.get(t.uid)!;

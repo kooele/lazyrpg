@@ -13,7 +13,7 @@ import { combinePenPct, gear, humanGearQuality, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
   DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, reachableTiles, tilesBetween, withinRange,
-  type BattleMap, type Point, type Side,
+  type BattleMap, type Point, type Side, type Terrain,
 } from './grid';
 
 export type Team = 'player' | 'enemy';
@@ -208,9 +208,9 @@ export const isCalm = (u: Pick<Unit, 'posture'>) => u.posture === 'idle' || u.po
 
 /**
  * Why damage happened: a skill, a status tick (e.g. Burn), overwatch, an opportunity attack on disengage, a zone, or a
- * passive's free counter attack (Fighting Spirit, Tooth for Tooth).
+ * passive's free counter attack (Fighting Spirit, Tooth for Tooth), or being thrown into something (collision).
  */
-export type DamageCause = 'skill' | 'status' | 'overwatch' | 'opportunity' | 'zone' | 'counter';
+export type DamageCause = 'skill' | 'status' | 'overwatch' | 'opportunity' | 'zone' | 'counter' | 'collision';
 
 export type BattleEvent =
   /** The party found out about a unit's hidden trait: it just took effect (see game/traits.ts). */
@@ -503,7 +503,8 @@ export function statusStrength(s: { id: string; stacks: number }): number {
 const MAGE_SPELLS = new Set(SKILL_TREES.filter((t) => t.tab === 'mage').flatMap((t) => t.skills));
 
 /** Sign of each coordinate of b - a: the 8-way direction from a toward b. */
-const dirTo = (a: Point, b: Point): Point => ({ x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) });
+/** One step from `a` toward `b`, straight or diagonal. */
+export const dirTo = (a: Point, b: Point): Point => ({ x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) });
 
 /**
  * Battle rules with XCOM-style alternating turns: every player unit may move
@@ -2066,7 +2067,7 @@ export class Battle {
       if (ow.interrupt) interrupted = true;
       // Set Spear: the charge is stopped on the spear and thrown back.
       if (ow.knockback && mover.alive) {
-        events.push(...this.pushUnit(mover, dirTo(w, mover), ow.knockback));
+        events.push(...this.pushUnit(mover, dirTo(w, mover), ow.knockback, w));
         interrupted = true;
       }
     }
@@ -3352,14 +3353,14 @@ export class Battle {
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
 
     // Knockback: push each surviving target away from the attacker, if there is room. Luring Song pulls it in.
-    if (used.knockback) for (const t of targets) if (t.alive) events.push(...this.pushUnit(t, dirTo(u, t), used.knockback));
+    if (used.knockback) for (const t of targets) if (t.alive) events.push(...this.pushUnit(t, dirTo(u, t), used.knockback, u));
     if (used.pull) for (const t of targets) if (t.alive && t !== u && dist(u, t) > 1.5 + EPS) events.push(...this.pushUnit(t, dirTo(t, u), Math.min(used.pull, Math.ceil(dist(u, t)) - 1)));
     // Sonic Boom: push the target the way the user picked.
     if (used.push) {
       for (const t of targets) {
         if (!t.alive) continue;
         const d = aim2 ? dirTo(t, aim2) : { x: 0, y: 0 };
-        events.push(...this.pushUnit(t, d.x || d.y ? d : dirTo(u, t), used.push));
+        events.push(...this.pushUnit(t, d.x || d.y ? d : dirTo(u, t), used.push, u));
       }
     }
 
@@ -3639,14 +3640,20 @@ export class Battle {
    * Push `t` up to `tiles` tiles in direction `dir` (knockback, Sonic Boom). Walls and units stop it. Each tile it's
    * pushed onto counts as entering it: zones hit and enemy overwatch fires. Being moved breaks Stealth, and pushes it
    * out of an engagement: the old opponent gets a free basic attack (opportunity attack), once the push is over, or with
-   * Lockdown right away: that stops the push there.
+   * Lockdown right away: that stops the push there. Thrown into something by `by` (a pull has none), it's hurt for the
+   * tiles that were left (see collisionDamage).
    */
-  private pushUnit(t: Unit, dir: Point, tiles: number): BattleEvent[] {
+  private pushUnit(t: Unit, dir: Point, tiles: number, by?: Unit): BattleEvent[] {
     const events: BattleEvent[] = [];
+    if (!dir.x && !dir.y) return events;
     let moved = false;
     for (let i = 0; i < tiles && t.alive; i++) {
       const to = { x: t.x + dir.x, y: t.y + dir.y };
-      if (!passable(this.map, to.x, to.y) || this.unitAt(to.x, to.y)) break;
+      if (!passable(this.map, to.x, to.y) || this.unitAt(to.x, to.y)) {
+        const crash = by && this.inMap(to) ? this.collisionDamage(t, tiles - i) : 0;
+        if (by && crash) events.push(...this.dealDamage(t, crash, by.uid, 'collision', false, 'physical'));
+        break;
+      }
       events.push({ type: 'move', target: t.uid, from: { x: t.x, y: t.y }, to, kind: 'knockback' });
       t.x = to.x;
       t.y = to.y;
@@ -3673,22 +3680,35 @@ export class Battle {
   }
 
   /**
-   * Where a push (Sonic Boom) of `t` toward `dir` would end, tile by tile (for previews). Stops at walls and units, and
-   * after a tile when it's pushed off an opponent with Lockdown.
+   * What `t` takes when it's thrown into something with `left` tiles of the throw to go: a share of its max Health for
+   * each (collision in stats.json), reduced by its Defense (and absorbed by shields) like Burn.
    */
-  pushPath(t: Unit, dir: Point, tiles: number): Point[] {
-    const out: Point[] = [];
+  collisionDamage(t: Unit, left: number): number {
+    const raw = t.stats.health * this.rules.collision.maxHealth * left;
+    return raw > 0 ? Math.max(1, Math.round(raw * defenseMultiplier(this.stat(t, 'defense')))) : 0;
+  }
+
+  /**
+   * Where a throw of `t` toward `dir` by `caster` (standing on `from`) would take it, tile by tile, and what it would
+   * crash into, if anything, for how much (for previews and the AI). It stops after a tile when it's pushed off an
+   * opponent with Lockdown. Units the caster's side can't see aren't given away.
+   */
+  pushEnd(t: Unit, dir: Point, tiles: number, caster: Unit, from: Point = caster): { path: Point[]; into?: Unit | Terrain; damage: number } {
+    const path: Point[] = [];
+    if (!dir.x && !dir.y) return { path, damage: 0 };
     let at = { x: t.x, y: t.y };
     const holder = this.opponentOf(t);
-    if (holder && this.passiveFlag(holder, 'opportunityPin')) tiles = Math.min(tiles, 1);
-    for (let i = 0; i < tiles; i++) {
+    const stop = holder && this.passiveFlag(holder, 'opportunityPin') ? Math.min(tiles, 1) : tiles;
+    for (let i = 0; i < stop; i++) {
       const to = { x: at.x + dir.x, y: at.y + dir.y };
-      const occ = this.unitAt(to.x, to.y);
-      if (!passable(this.map, to.x, to.y) || (occ && occ !== t)) break;
-      out.push(to);
+      if (!this.inMap(to)) break;
+      const occ = this.occupantFrom(caster, from, to);
+      const into = !passable(this.map, to.x, to.y) ? this.map.tiles[to.y][to.x] : occ && occ !== t && !this.hiddenFrom(caster, occ) ? occ : undefined;
+      if (into) return { path, into, damage: this.collisionDamage(t, tiles - i) };
+      path.push(to);
       at = to;
     }
-    return out;
+    return { path, damage: 0 };
   }
 
   /**

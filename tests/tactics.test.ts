@@ -4,7 +4,7 @@ import { ARMORS, SKILLS, STATUSES, WEAPONS } from '../src/data/content';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character } from '../src/data/types';
-import { planTurn, shouldDisengage, turnOrder } from '../src/game/ai';
+import { bestAction, planTurn, shouldDisengage, turnOrder } from '../src/game/ai';
 import { Battle, defenseMultiplier, makeEnemy, makeUnit, type BattleEvent, type Team, type Unit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { dist, type BattleMap, type Point, type Terrain } from '../src/game/grid';
@@ -206,6 +206,95 @@ describe('Circling', () => {
   it("the engaged take their turns first, so the others can use the room they make", () => {
     const { units: [a, b, c] } = duel();
     expect(turnOrder([c, a, b])).toEqual([a, b, c]);
+  });
+});
+
+describe('Collisions', () => {
+  const TILE = 25; // 5% of 500 Health, with no Defense
+  /** A mage at (3,4) with Arcane Pulse (thrown 2 tiles) and an enemy beside it at (4,4). */
+  const pulse = (more: Spec[] = [], map = openMap()) => {
+    const s = setup([{ c: hero('staff', ['arcane_pulse'], 5), team: 'player', at: [3, 4] }, { at: [4, 4] }, ...more], map);
+    const [u, foe] = s.units;
+    return { ...s, u, foe, throwIt: () => {
+      const end = s.battle.pushEnd(foe, { x: 1, y: 0 }, 2, u);
+      const events = s.battle.perform(u, 'arcane_pulse', foe);
+      const crash = events.filter((e) => e.type === 'damage' && e.cause === 'collision').reduce((n, e) => n + (e as { amount: number }).amount, 0);
+      return { end, events, crash };
+    } };
+  };
+
+  it('5% of max Health for each tile left, into rock, water, walls or another unit; the preview says so', () => {
+    const at = (x: number, terrain: Terrain) => {
+      const map = openMap();
+      map.tiles[4][x] = terrain;
+      return map;
+    };
+    for (const terrain of ['rock', 'water', 'wall', 'building'] as const) {
+      const near = pulse([], at(5, terrain));
+      const r = near.throwIt();
+      expect([r.crash, near.foe.x]).toEqual([2 * TILE, 4]);
+      expect(r.end).toMatchObject({ path: [], into: terrain, damage: 2 * TILE });
+      const far = pulse([], at(6, terrain));
+      expect([far.throwIt().crash, far.foe.x]).toEqual([TILE, 5]);
+    }
+    const open = pulse();
+    expect(open.throwIt()).toMatchObject({ crash: 0, end: { damage: 0 } });
+    expect(open.foe.x).toBe(6);
+  });
+
+  it('only the thrown unit is hurt, friend or foe of the one it lands on, and the kill is the thrower\'s', () => {
+    for (const team of ['player', 'enemy'] as const) {
+      const s = pulse([{ team, at: [5, 4] }]);
+      const other = s.units[2];
+      const r = s.throwIt();
+      expect(r.crash).toBe(2 * TILE);
+      expect(r.end.into).toBe(other);
+      expect(other.hp).toBe(500);
+    }
+    const last = pulse([{ at: [5, 4] }]);
+    last.foe.hp = last.battle.previewHits(last.u, SKILLS.arcane_pulse, last.foe)[0] + 10;
+    last.throwIt();
+    expect(last.foe.alive).toBe(false);
+    expect(last.u.kills).toBe(1);
+  });
+
+  it('Defense and shields help, the map edge does nothing, and a pull never collides', () => {
+    const armored = pulse([{ at: [5, 4] }]);
+    armored.foe.stats.defense = 100;
+    expect(armored.throwIt().crash).toBe(TILE); // halved
+    const shielded = pulse([{ at: [5, 4] }]);
+    shielded.foe.statuses.push({ id: 'shield', name: 'Shield', debuff: false, stacks: 1, amount: 9999, turns: 2, tick: 'start' });
+    shielded.throwIt();
+    expect(shielded.foe.hp).toBe(500);
+    const edge = pulse([], openMap(5, 9));
+    expect(edge.throwIt()).toMatchObject({ crash: 0, end: { path: [], damage: 0 } });
+    expect(SKILLS.luring_song.pull).toBeGreaterThan(0);
+    const { battle, units: [harpy, hero2] } = setup([{ c: makeEnemy('harpy', 1, makeRng(1)), at: [2, 4] }, { team: 'player', at: [5, 4] }, { at: [4, 4] }]);
+    battle.endPhase();
+    expect(battle.perform(harpy, 'luring_song', hero2).some((e) => e.type === 'damage' && e.cause === 'collision')).toBe(false);
+  });
+
+  it('a throw stopped at once leaves an engagement standing, and Set Spear throws too', () => {
+    const s = pulse([{ at: [5, 4] }]);
+    engage(s.u, s.foe);
+    s.throwIt();
+    expect(s.foe.engagedWith).toBe(s.u.uid);
+    const { battle, units: [runner, spear] } = setup([{ team: 'player', at: [2, 4] }, { at: [6, 4] }, { at: [3, 3] }]);
+    spear.overwatch = { skillId: 'set_spear', tiles: new Set(['4,4']), interrupt: true, hits: [{ pAtk: 0.1 }], knockback: 1 };
+    const map = battle.map;
+    map.tiles[4][3] = 'grass';
+    const { triggers } = battle.move(runner, { x: 4, y: 4 });
+    expect(triggers.flatMap((t) => t.events).some((e) => e.type === 'move' && e.kind === 'knockback')).toBe(true);
+  });
+
+  it('the AI throws someone into a wall rather than into the open', () => {
+    // An ogre between two heroes: Smash sends the left one into rock, the right one across the grass.
+    const map = openMap();
+    map.tiles[4][3] = 'rock';
+    const { battle, units: [ogre] } = setup([{ c: makeEnemy('ogre', 14, makeRng(1)), at: [5, 4] }, { team: 'player', at: [4, 4] }, { team: 'player', at: [6, 4] }], map);
+    for (const u of battle.units) if (u !== ogre) u.stats.health = u.hp = 5000;
+    battle.endPhase();
+    expect(bestAction(battle, ogre)).toEqual({ id: 'smash', target: { x: 4, y: 4 } });
   });
 });
 void STATUSES; void defenseMultiplier; void (null as unknown as Point);

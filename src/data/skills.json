@@ -79,7 +79,7 @@
     "projectile": { "name": "Projectile", "description": "Needs a clear line to the target: line of sight (rocks block) or line of fire (rocks and units block)." },
     "indirect": { "name": "Indirect", "description": "Arcs over obstacles. No line of sight needed." },
     "area": { "name": "Area", "description": "Affects several tiles at once." },
-    "knockback": { "name": "Knockback", "description": "Pushes targets away. Walls and other units stop the push. A unit pushed out of an engagement takes a free basic attack from its opponent." },
+    "knockback": { "name": "Knockback", "description": "Throws targets back. One that hits a wall, rock, deep water or another unit takes 5% of its max Health for each tile left of the throw (reduced by Defense, absorbed by shields). A unit thrown out of an engagement takes a free basic attack from its opponent." },
     "reaction": { "name": "Reaction", "description": "Sets a watch that triggers during the enemy's turn when they move into it. Lasts until your next turn." },
     "disengage": { "name": "Disengage", "description": "Usable while engaged, even on units other than your opponent. Using it ends your engagement with no free attack for your opponent." },
     "physical": { "name": "Physical", "description": "Deals Physical damage (from P.Atk, Def or missing Health)." },

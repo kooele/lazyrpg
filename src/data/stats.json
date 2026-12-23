@@ -65,6 +65,11 @@
     "movement": 0.5
   },
 
+  "collision": {
+    "_comment": "A unit thrown (knockback, a push) into another unit or something it can't enter takes this share of its max Health for each tile of the throw that was left (0.05 = 5%), as Physical damage: reduced by Defense, absorbed by shields. The map's edge just stops it. 0 switches it off.",
+    "maxHealth": 0.05
+  },
+
   "movementCosts": {
     "_comment": "Movement points to enter one tile (barricade: a village fence or palisade, in Defense; road: the dirt road into a village). Movement 16 = 4 grass tiles. The grass cost also converts Movement into tiles for Movement-scaled skills (Charge).",
     "grass": 4,
