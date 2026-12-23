@@ -105,6 +105,16 @@ The old loop that rescaled each enemy type's stats until the expected party scor
 onto the skull scale. Every type's `power` is measured with its real abilities (`factors.sim.ts`), human types with
 their own enemy skills, then corrected from group battles (`groupfit`; see Last calibration).
 
+## Since Spacing, Circling and Collisions
+
+The battle rules of `docs/plans/tactical-battles.md` came after the last calibration and needed no new one. The same
+battles under the old rules and the new (`--plan groups --count 2 --levelOffset -3,0,3 --seeds 3`, 1,272 each): the party
+scores 1.6 points less (±0.4), battles last 11.5 rounds instead of 10.8, and each type's fitted power moved by about 5%
+(standard deviation), where a pass would stop anyway. The most were the Hydra (+18%), Griffon (+15%), Young Dragon and
+Basilisk (+12%), and the two big Dragons (-10%), on 3 to 18 battles each. Posted quests (`--plan levels`, 528) land 7.0
+points from their targets on average, 7.4 under the old rules. Overwatch isn't tested by any of this: the simulated party
+only uses it with nothing else to do.
+
 ## Last calibration
 
 A full pass after Injury (units slow down as they lose HP) and with the simulated party playing together (`tactics.ts`),

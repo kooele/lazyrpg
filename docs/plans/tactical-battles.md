@@ -1,7 +1,8 @@
 # Tactical Battles, First Set: Spacing, Circling, Collisions, Overwatch and the Danger Readout (Plan)
 
-Status: proposed, nothing built. The rules were tried out in a throwaway copy of the game to check the numbers
-(see [What the Prototype Showed](#what-the-prototype-showed)).
+Status: built, all five parts. The rules were first tried out in a throwaway copy of the game (see
+[What the Prototype Showed](#what-the-prototype-showed)); how the finished game compares with the old one is under
+[Balance Pass](#6-balance-pass).
 
 ## Goals
 
@@ -127,8 +128,8 @@ the share of the party's turns that end on the tile they started on. The score i
 
 ## Build Order
 
-Each step ends with the tests passing and the game playable. Step 1 can ship alone. Steps 2 to 5 should ship together,
-since each changes the balance.
+Each step ends with the tests passing and the game playable. (The Danger Readout was built last, since it goes by
+Spacing and Circling.)
 
 ### 1. Danger Readout
 
@@ -190,13 +191,20 @@ since each changes the balance.
 
 ### 6. Balance Pass
 
-A full pass in the order given in `tools/balance/README.md`, starting from the skill factors, because the battle rules
-and the AI both changed. Before it, teach the simulated party (`tactics.ts`) to act in the new order, to weigh the
-crowd when it closes in around an enemy, and to use Overwatch on purpose. Otherwise the pass will rate quests as if
-nobody did.
+The plan was a full pass. It turned out not to be needed: the finished game was measured against the old one first, on the
+same battles.
 
-The result to look for: the scores are back on their targets, and at levels 8 and 14 no more than about 35% of the
-party's turns end where they started.
+- **The party does slightly worse:** 1.6 points of score (±0.4) over 1,272 battles, two sizes of every enemy group
+  against parties below, at and above their level. Battles last 11.5 rounds instead of 10.8.
+- **No kind of enemy got much stronger or weaker.** Fitted anew, each type's power moved by about 5%, the point where a
+  pass counts as settled. So no enemy was changed.
+- **Quests are as close to their targets as before:** 7.0 points off on average, 7.4 with the old rules (528 battles
+  from level 1 to 25). From level 13 up they're about 4 points harder.
+- **Fighters move.** The share of the party's turns that end where they started fell from 30% to 22% at level 3, 45% to
+  35% at 8, 49% to 33% at 13 and 46% to 31% at 18.
+- **Overwatch is still unmeasured.** Teaching the simulated party to hold and watch as melee enemies come closer changed
+  nothing (within a point at levels 3, 8 and 14), so that was left out. How strong it is in a player's hands only play
+  can say.
 
 ### Tests, Guide and Saves
 
