@@ -6,10 +6,11 @@ import { createCharacter, deriveStats, freePoints, makeRng } from '../src/game/c
 import { skillPointsForLevel } from '../src/data/content';
 import { makeEnemy, makeUnit } from '../src/game/battle';
 import {
-  acceptQuest, tonight, leaderAwayBlock, recruitBlock, advanceDay, advanceDays, askingPrice, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
-  newCampaign, failedQuestRelationship, lodgingPrice, memberFoodCost, questMoraleLoss, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight, fightObedience, worksToday, loanTerms, loanWeeksLeft, residenceSaleGold, finances,
+  acceptQuest, tonight, leaderAwayBlock, recruitBlock, advanceDay, advanceDays, buyDrinks, drinkers, drinksCost, drinksSkipped, isShipmentDay, marketBuyPrice, marketDay, sellSlave, turnInPrisoner, buyResidence, buySlave, makeQuest, sellResidence, endDay, setLodging, boarders, lodgingCost, residents, canTakeQuest, dailyUpkeep, foodCost, departBlock, lineupMembers, mainCharacter, moveMember,
+  newCampaign, failedQuestRelationship, lodgingPrice, memberFoodCost, questXpPool, questXpShares, registerPrisoner, canEnslave, prisonerWanted, resolveQuest, rewardShares, toggleLineup, weeklyTaxes, setLineupSlot, benchMember, releaseContractMember, moraleDepartures, relationshipDepartures, quitRenown, renewContract, weeklyWages, forecastNight, fightObedience, worksToday, loanTerms, loanWeeksLeft, residenceSaleGold, finances,
 } from '../src/game/city';
-import { activityOf, canDoActivity, defaultActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
+import { askingPrice } from '../src/game/slaveMarket';
+import { questMoraleLoss, activityOf, canDoActivity, defaultActivity, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodMorale, healthOf, isInjured, moraleOf, moralePenalty, obediencePenalty } from '../src/game/condition';
 import { parseSave, serializeSave } from '../src/game/save';
 import { attackBlock, hourOf, makeCamp, questSite, setOut, travelToward } from '../src/game/travel';
 import { collectNeeded, itemsName, objectiveOf, payoutShare, resourceOf } from '../src/game/objective';
@@ -91,7 +92,7 @@ describe('ranks and the leaderboard', () => {
     expect(lb.filter((e) => e.rank === 'A')).toHaveLength(rankCounts(GUILD.simulation.targetParties + 1).A);
   });
 
-  it('stays near 100 adventurers and 20 parties over two years, with wipes and newcomers', () => {
+  it('stays near 135 adventurers and 20 parties over two years, with wipes and newcomers', () => {
     for (const seed of [1, 2, 3]) {
       const s = start(seed);
       const rng = makeRng(seed * 31);
@@ -104,8 +105,8 @@ describe('ranks and the leaderboard', () => {
         parties.push(s.guild.rivals.length);
       }
       const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-      expect(mean(counts)).toBeGreaterThan(85);
-      expect(mean(counts)).toBeLessThan(120);
+      expect(mean(counts)).toBeGreaterThan(120);
+      expect(mean(counts)).toBeLessThan(155);
       expect(mean(parties)).toBeGreaterThan(16);
       expect(mean(parties)).toBeLessThan(25);
       expect(s.guild.news.some((n) => /registered|joined|arrived|wiped|lost|disbanded/.test(n.text))).toBe(true);
@@ -1819,7 +1820,7 @@ describe('contracts', () => {
     expect(departBlock(s)).toBeNull();
   });
 
-  it('unscheduled members take a Day Off unless Health would take longer to heal than Morale to fill', () => {
+  it('unscheduled members Recover or take a Day Off, whichever cuts their battle penalty more', () => {
     const s = start();
     const c = contractMember(s);
     const H = GUILD.condition.healthPerDay;
@@ -1828,11 +1829,12 @@ describe('contracts', () => {
     c.morale = 50;
     expect(defaultActivity(c)).toBe('dayOff');
     expect(activityOf(s, c)).toBe('dayOff');
-    // Health 3 days from full, Morale 2 days: Recover.
+    // Recover leaves -6% (Morale), a Day Off -6.2% (Health and Morale): Recover.
     c.health = 100 - 3 * H;
     c.morale = 100 - 2 * M;
     expect(defaultActivity(c)).toBe('recover');
-    // Morale further off than Health: Day Off, even though they're injured.
+    // Less hurt and lower in spirits: Day Off, even though they're injured.
+    c.health = 100 - 2 * H;
     c.morale = 100 - 4 * M;
     expect(defaultActivity(c)).toBe('dayOff');
     s.schedule[c.id] = 'training';

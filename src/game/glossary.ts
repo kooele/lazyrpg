@@ -92,10 +92,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Members who aren't on a quest follow their schedule when the day ends (set in Manage Party):\n\n`
     + `• Recover: ${G.schedule.recoverMultiplier}× Health recovery.\n• Training: XP (${trainingXp(1)} at level 1, ${trainingXp(20)} at level 20).\n• Minor Quests: gold (${oddJobsGold(1)} at level 1, ${oddJobsGold(20)} at level 20), for −${G.schedule.workMorale} Morale.\n• Marketplace: sells ${G.schedule.marketplaceItemsPerDay} items from the sale list (see Marketplace), for −${G.schedule.workMorale} Morale.\n• Day Off: +${G.schedule.dayOffMorale} Morale.\n• Auto: they pick one of these each day (see Auto Schedule).\n\n`
     + `Slaves below ${S.workObedience} Obedience can't do Minor Quests or mind the Marketplace stall: they take a Day Off or Recover instead until their Obedience is back up.\n\n`
-    + `A schedule stays until you change it, except Recover: once Health is full they go back to Day Off. Unscheduled members take a Day Off, or Recover if they're badly hurt. Benched members follow their schedule too.`);
+    + `A schedule stays until you change it, except Recover: once Health is full they go back to Day Off. Unscheduled members Recover or take a Day Off, whichever cuts their battle penalty more. Benched members follow their schedule too.`);
   add('City', 'Auto Schedule',
     `On Auto (Schedule, in Manage Party), a member picks what to do each day:\n\n`
-    + `• Recover, when their Health would take longer to fill than their Morale on days off. At 90 Health they Recover with 100 Morale, but take a Day Off with 60.\n`
+    + `• Recover, when it cuts their battle penalty more than a Day Off would (see Battle Penalties). At 80 Health they Recover with 80 Morale, but take a Day Off with 40 Morale at 90 Health.\n`
     + `• Day Off, below ${G.schedule.autoDayOffMorale} Morale.\n`
     + `• Marketplace duty, while there is something left on the sale list for them to sell.\n`
     + `• Minor Quests otherwise.`);
@@ -212,8 +212,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `The Quest Board is shared with every rival party, and they take quests from it every day, the best deals first. In a slow week the rivals may take every quest at your rank.\n\n`
     + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);
   add('Quests', 'Rival Parties',
-    `Rival parties are made of adventurers like yours: they're paid, take their cut of each win, buy better gear, level up and learn skills. See them on the Leaderboard.\n\n`
-    + `When a rival party breaks up, its members return to the guild hall, where you can hire them.`);
+    `Rival parties are made of adventurers like yours: they're paid, take their cut of each win, buy better gear, level up and learn skills. Quests cost them Health and Morale, and they rest until they're fit again. See them on the Leaderboard.\n\n`
+    + `They hire from the guild hall until they have ${MAX_PARTY_SIZE} members. Those with the renown and the gold for it keep up to ${G.simulation.maxExtras} more. A few keep slaves.\n\n`
+    + `When a rival party breaks up, its members return to the guild hall, where you can hire them, and its slaves to the slave market.`);
   add('Quests', 'Quest Types',
     `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
@@ -292,7 +293,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Ranks', 'Showmatches',
     `Challenge a rival party from its details on the Leaderboard (⚔ marks those near enough). Showmatches are for ${SM.minRank}-rank parties and up, yours and theirs. Only parties within ${SM.placesApart} places of yours accept, each at most once every ${SM.cooldownDays} days, and not on a day they or you already went out.\n\n`
     + `Each side bets ${pct(SM.betShare)} of its renown, and the winner takes the loser's bet. There's no gold, loot or prisoners.\n\n`
-    + `Your lineup fights their ${SM.fighters} best on a ${SM.mapWidth}×${SM.mapHeight} tournament ground: sand inside the stands, a gate at each end, and the same cover on both halves. Beat them all to win; forfeiting counts as a loss.\n\n`
+    + `Your lineup fights their ${SM.fighters} best, as hurt or low on Morale as they are that day, on a ${SM.mapWidth}×${SM.mapHeight} tournament ground: sand inside the stands, a gate at each end, and the same cover on both halves. Beat them all to win; forfeiting counts as a loss.\n\n`
     + `Injuries are ${SM.injuryShare === 0.5 ? 'half' : pct(SM.injuryShare)} of a quest's, and nobody bleeds out. It takes the day like a quest: those who fought skip their schedule (a day of training XP instead) and can go for drinks. A win raises the relationship of your contract members and slaves who fought by ${SM.relationship}.`);
   add('Ranks', 'Adventurer Rank',
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`

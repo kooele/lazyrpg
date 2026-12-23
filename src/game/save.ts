@@ -539,10 +539,17 @@ function validateQuestReport(raw: unknown): QuestReport | undefined {
   };
 }
 
-/** A rival party member: a full adventurer and their greed. */
+/** A rival party member: a full adventurer (a slave with their contract) and their greed. */
 function validateRivalMember(raw: unknown, path: string): RivalMember {
   const mo = obj(raw, path);
-  return { character: validateCharacter(mo.character, `${path}.character`), greed: num(mo.greed, `${path}.greed`, 0.1, 5) };
+  const character = validateCharacter(mo.character, `${path}.character`);
+  const k = obj(mo.character, `${path}.character`).contract;
+  if (k !== undefined) {
+    const contract = validateContract(k, `${path}.character.contract`);
+    if (contract.type !== 'slave') bad(`${path}.character.contract.type`, 'can only be "slave" in a rival party');
+    character.contract = contract;
+  }
+  return { character, greed: num(mo.greed, `${path}.greed`, 0.1, 5) };
 }
 
 function validateRival(raw: unknown, path: string): RivalParty {
@@ -559,6 +566,8 @@ function validateRival(raw: unknown, path: string): RivalParty {
     losses: int(o.losses, `${path}.losses`),
     lastDay: int(o.lastDay, `${path}.lastDay`),
     last: typeof o.last === 'string' ? o.last : '',
+    ...(o.gold === undefined ? {} : { gold: num(o.gold, `${path}.gold`) }),
+    ...(o.slavers === true ? { slavers: true as const } : {}),
   };
 }
 

@@ -40,18 +40,22 @@ describe('how adventurers spend their days', () => {
     expect(moraleOf(start().party[0])).toBe(100);
   });
 
-  it('Recover when Health would fill slower than Morale on days off, a Day Off below 85 Morale, else work', () => {
+  it('Recover when it cuts the battle penalty more than a Day Off, a Day Off below 85 Morale, else work', () => {
     expect(ownActivity(at(100, 100))).toBe('oddJobs');
     expect(ownActivity(at(100, 85))).toBe('oddJobs');
     expect(ownActivity(at(100, 84))).toBe('dayOff');
-    // Health +5 a day, Morale +15: 2 days against 1, then 2 against 2 (a tie: Day Off), then 2 against 4.
-    expect(ownActivity(at(90, 85))).toBe('recover');
+    // Hurt: Recover does more for them.
+    expect(ownActivity(at(60, 100))).toBe('recover');
+    expect(ownActivity(at(80, 80))).toBe('recover');
+    expect(ownActivity(at(40, 40))).toBe('recover');
+    // A scratch the night heals anyway: nothing to choose between the two, so they work.
+    expect(ownActivity(at(95, 100))).toBe('oddJobs');
+    // Lower in spirits than hurt: a Day Off does more, but only below 85 Morale do they take one.
     expect(ownActivity(at(90, 70))).toBe('dayOff');
     expect(ownActivity(at(90, 40))).toBe('dayOff');
-    expect(ownActivity(at(40, 40))).toBe('recover');
-    // Traits count: a Restless adventurer gets only 5 Morale from a Day Off, so theirs is the slower one here.
-    expect(ownActivity(at(90, 80))).toBe('recover');
-    expect(ownActivity(at(90, 80, ['restless']))).toBe('dayOff');
+    expect(ownActivity(at(90, 85))).toBe('oddJobs');
+    // Traits count: a Restless adventurer gets only 5 Morale from a Day Off.
+    expect(ownActivity(at(90, 70, ['restless']))).toBe('recover');
   });
 
   it('a day of Minor Quests or at the stall costs 3 Morale; Training doesn\'t; Restless gain from all of them', () => {
@@ -147,10 +151,10 @@ describe('Auto', () => {
   it('doesn\'t give a hidden trait away', () => {
     const s = start();
     const c = member(s);
-    Object.assign(c, { health: 90, morale: 80, traits: ['restless'], hiddenTraits: ['restless'] });
-    expect(activityOf(s, c)).toBe('recover');
-    delete c.hiddenTraits;
+    Object.assign(c, { health: 90, morale: 70, traits: ['restless'], hiddenTraits: ['restless'] });
     expect(activityOf(s, c)).toBe('dayOff');
+    delete c.hiddenTraits;
+    expect(activityOf(s, c)).toBe('recover');
   });
 
   it('survives a save, like every other schedule', () => {

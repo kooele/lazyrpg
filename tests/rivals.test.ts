@@ -1,13 +1,19 @@
 // Rival parties as full adventurers: pay and cuts into their own wealth, gear upgrades, real level-ups, saves.
 import { describe, expect, it } from 'vitest';
-import { GUILD } from '../src/data/guild';
-import type { GameState } from '../src/data/types';
+import { GUILD, oddJobsGold } from '../src/data/guild';
+import type { Character, GameState, RivalMember, RivalParty } from '../src/data/types';
 import { createCharacter, freePoints, makeRng } from '../src/game/character';
-import { buySlave, newCampaign, sellSlave } from '../src/game/city';
-import { contractExpectations, slaveRelationship, talentPriceFactor } from '../src/game/contracts';
+import { buySlave, marketDay, newCampaign, sellSlave } from '../src/game/city';
+import { healthOf, moraleOf } from '../src/game/condition';
+import { MAX_PARTY_SIZE } from '../src/data/content';
+import { contractExpectations, isSlave, slaveContract, slaveRelationship, talentPriceFactor } from '../src/game/contracts';
 import { rivalFighters, simulateGuildDay } from '../src/game/guild';
 import { gear } from '../src/game/gear';
 import { parseSave, serializeSave } from '../src/game/save';
+import { randomAdventurer } from '../src/game/people';
+import { breakUp, extrasDrawn, fitToQuest, rivalDay, rivalHiring, rivalLineup, takeToll } from '../src/game/rivals';
+import { resolveShowmatch } from '../src/game/showmatch';
+import { takeReveals } from '../src/game/traits';
 import { wealthOf } from '../src/game/wealth';
 
 const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
@@ -21,12 +27,14 @@ describe('rival parties', () => {
       expect(m.character.id).toBeTruthy();
       expect(m.character.weapon).toBeTruthy();
       expect(m.character.talents).toBeTruthy();
-      expect(wealthOf(m.character)).toBeGreaterThan(0);
+      // Everyone but a slave has money of their own.
+      if (isSlave(m.character)) expect(wealthOf(m.character)).toBe(0);
+      else expect(wealthOf(m.character)).toBeGreaterThan(0);
       expect(m.greed).toBeGreaterThanOrEqual(0.8);
       expect(freePoints(m.character)).toBe(0);
     }
     // The strength model sees them as they are.
-    expect(rivalFighters(s.guild.rivals[0])).toHaveLength(s.guild.rivals[0].members.length);
+    expect(rivalFighters(s.guild.rivals[0])).toHaveLength(Math.min(MAX_PARTY_SIZE, s.guild.rivals[0].members.length));
   });
 
   it('members are paid every 7th day (what they\'d ask of a party) and spend it on their gear', () => {
@@ -71,6 +79,217 @@ describe('rival parties', () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.state.guild.rivals).toEqual(s.guild.rivals);
     for (const m of r.state.guild.rivals.flatMap((p) => p.members)) expect(freePoints(m.character)).toBe(0);
+  });
+});
+
+describe('how rival parties live', () => {
+  const S = GUILD.simulation;
+  const quiet = () => undefined;
+  /** A rival party of `n` free, traitless members at `level`, in full Health and Morale, with `gold` and `renown`. */
+  const party = (s: GameState, n: number, level: number, renown: number, gold: number): RivalParty => {
+    const p = s.guild.rivals[0];
+    p.members = Array.from({ length: n }, (_, i) => {
+      const character = { ...randomAdventurer(level, makeRng(100 + i)), wealth: 0, health: 100, morale: 100 };
+      delete character.traits;
+      delete character.hiddenTraits;
+      delete character.passiveIds; // no Iron Will
+      return { character, greed: 1 };
+    });
+    Object.assign(p, { renown, gold });
+    delete p.slavers;
+    return p;
+  };
+  const enslaved = (m: RivalMember, obedience: number) => {
+    m.character.contract = slaveContract('market', 500, obedience, m.greed);
+    return m.character as Character & { contract: { obedience: number } };
+  };
+
+  it('a battle costs Health, Morale and Obedience, but never the last of their Health', () => {
+    const s = start();
+    const p = party(s, 3, 8, 100, 1000);
+    takeToll(p.members[0], { lowestHp: 0.5, rounds: 8, shortfall: 0 });
+    expect(healthOf(p.members[0].character)).toBe(70);
+    expect(moraleOf(p.members[0].character)).toBe(90); // 8 rounds: -4, 30 Health: -6
+    const c = enslaved(p.members[1], 50);
+    takeToll(p.members[1], { lowestHp: 0, rounds: 8, shortfall: 1 });
+    expect(c.contract.obedience).toBe(50 - GUILD.slave.obediencePerFight);
+    takeToll(p.members[1], { lowestHp: 0, rounds: 8, shortfall: 1 });
+    expect(healthOf(c)).toBe(1);
+  });
+
+  it('those at home rest or work; those who quested only heal; the party pays its way', () => {
+    const s = start();
+    s.day = 8;
+    const p = party(s, 4, 8, 100, 1000);
+    const [worker, hurt, low, away] = p.members.map((m) => m.character);
+    hurt.health = 60;
+    low.morale = 60;
+    away.health = 60;
+    rivalDay(s, p, new Set([away.id]), () => 0.99, quiet);
+    expect([worker, hurt, low, away].map((c) => [healthOf(c), moraleOf(c)])).toEqual([[100, 97], [75, 100], [100, 75], [65, 100]]);
+    expect(p.gold).toBe(1000 + oddJobsGold(8) - 4 * (GUILD.food.common.pricePerPerson + GUILD.inns.standard.pricePerPerson));
+  });
+
+  it('a slave\'s Obedience moves toward what their personality gives, and one at 0 Morale walks free', () => {
+    const s = start();
+    const p = party(s, 4, 8, 100, 1000);
+    const c = enslaved(p.members[1], 20);
+    rivalDay(s, p, new Set(), () => 0.99, quiet);
+    expect(c.contract.obedience).toBeGreaterThan(20);
+    c.morale = 0;
+    c.health = 1; // so they Recover, and their Morale stays where it is
+    rivalDay(s, p, new Set(), () => 0.99, quiet);
+    expect(p.members).toHaveLength(3);
+    expect(s.guild.pool.find((a) => a.character.id === c.id)?.character.contract).toBeUndefined();
+    expect(p.renown).toBe(100 - 8 * GUILD.ranks.quitRenownPerLevel);
+  });
+
+  it('a battered party rests, and the fittest go first', () => {
+    const s = start();
+    const p = party(s, 6, 8, 100, 1000);
+    expect(fitToQuest(p)).toBe(true);
+    p.members[0].character.health = 40;
+    expect(rivalLineup(p)).toHaveLength(MAX_PARTY_SIZE);
+    expect(rivalLineup(p)).not.toContain(p.members[0]);
+    for (const m of p.members) m.character.health = 60;
+    expect(fitToQuest(p)).toBe(false);
+  });
+
+  it('with a place free they hire from the hall, near their level, leaving some for the player', () => {
+    const s = start();
+    const p = party(s, 4, 3, 10, 0);
+    const before = s.guild.pool.length;
+    const fits = s.guild.pool.filter((a) => a.character.level <= 5).length;
+    expect(fits).toBeGreaterThan(0);
+    rivalHiring(s, p, () => 0, quiet);
+    expect([p.members.length, s.guild.pool.length]).toEqual([5, before - 1]);
+    p.members.pop();
+    s.guild.pool.length = S.hallReserve;
+    rivalHiring(s, p, () => 0, quiet);
+    expect(p.members).toHaveLength(4);
+  });
+
+  it('past a full lineup, renown and gold decide how many more: up to 3', () => {
+    const R = GUILD.ranks.renown;
+    expect([0, R.C, R.B, R.A, R.S].map(extrasDrawn)).toEqual([0, 1, 2, 3, 3]);
+    const hire = (renown: number, gold: number) => {
+      const s = start();
+      const p = party(s, 5, 3, renown, gold);
+      for (let i = 0; i < 10; i++) rivalHiring(s, p, () => 0, quiet);
+      return p.members.length;
+    };
+    expect(hire(R.C - 1, 1e6)).toBe(5);
+    expect(hire(R.C, 1e6)).toBe(6);
+    expect(hire(R.B, 1e6)).toBe(7);
+    expect(hire(R.A, 1e6)).toBe(8);
+    expect(hire(R.S, 1e6)).toBe(8);
+    // No gold in hand, no extras, however renowned.
+    expect(hire(R.S, 0)).toBe(5);
+  });
+
+  it('those that keep slaves buy them at the market, never more than their free members', () => {
+    const s = start();
+    const p = party(s, 2, 3, 100, 1e6);
+    p.slavers = true;
+    const stock = s.market.slaves.length;
+    expect(stock).toBeGreaterThan(GUILD.market.stock[0] + 1);
+    rivalHiring(s, p, () => 0, quiet);
+    expect(p.members.filter((m) => isSlave(m.character))).toHaveLength(1);
+    expect(s.market.slaves).toHaveLength(stock - 1);
+    expect(p.gold).toBeLessThan(1e6);
+    const bought = p.members[2].character;
+    expect([bought.weapon?.quality, bought.armor?.quality]).toEqual(['crude', 'crude']);
+    rivalHiring(s, p, () => 0, quiet);
+    rivalHiring(s, p, () => 0, quiet);
+    // Two free, two slaves: the fifth is from the hall.
+    expect(p.members.map((m) => isSlave(m.character))).toEqual([false, false, true, true, false]);
+  });
+
+  it('on payday, slaves whose tax can\'t be paid are seized and unpaid extras leave; the rest stay on', () => {
+    const s = start();
+    s.day = 7;
+    const p = party(s, 7, 3, 100, 0);
+    const c = enslaved(p.members[6], 50);
+    c.level = 1;
+    p.members[2].character.level = 2; // the lowest free member: the one to go
+    const lowest = p.members[2];
+    const market = s.market.slaves.length;
+    for (const m of p.members) m.character.health = 50; // nobody works, so there's no gold
+    rivalDay(s, p, new Set(), () => 0.99, quiet);
+    expect(p.members.length).toBe(MAX_PARTY_SIZE);
+    expect(p.members).not.toContain(lowest);
+    expect(p.members.some((m) => isSlave(m.character))).toBe(false);
+    expect(s.market.slaves).toHaveLength(market + 1);
+    expect(s.market.slaves.at(-1)!.character).toMatchObject({ id: c.id, weapon: null, armor: null });
+  });
+
+  it('with only slaves left, a party breaks up and they go to the market', () => {
+    const s = start();
+    const p = party(s, 3, 3, 100, 100);
+    for (const m of p.members) enslaved(m, 50);
+    const market = s.market.slaves.length;
+    expect(breakUp(s, p, quiet)).toBe(true);
+    expect(s.guild.rivals).not.toContain(p);
+    expect(s.market.slaves).toHaveLength(market + 3);
+  });
+
+  it('only a minority have slaves, most parties fill their lineup, and none grows past 8', () => {
+    let withSlaves = 0;
+    let full = 0;
+    let all = 0;
+    for (const seed of [1, 2]) {
+      const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
+      const rng = makeRng(seed * 7);
+      for (let d = 0; d < 240; d++) {
+        s.day += 1;
+        simulateGuildDay(s, rng);
+        marketDay(s, rng);
+        for (const p of s.guild.rivals) {
+          all += 1;
+          if (p.members.some((m) => isSlave(m.character))) withSlaves += 1;
+          if (p.members.length >= MAX_PARTY_SIZE) full += 1;
+          expect(p.members.length).toBeLessThanOrEqual(MAX_PARTY_SIZE + S.maxExtras);
+          expect(p.members.filter((m) => isSlave(m.character)).length).toBeLessThan(p.members.length);
+        }
+      }
+      const people = s.guild.rivals.flatMap((p) => p.members.map((m) => m.character));
+      expect(people.some((c) => healthOf(c) < 100)).toBe(true);
+      expect(people.some((c) => moraleOf(c) < 100)).toBe(true);
+      // What they go through isn't the player's to see.
+      expect(takeReveals()).toEqual([]);
+      // Saves keep all of it.
+      const r = parseSave(serializeSave(s));
+      if (!r.ok) throw new Error(r.error);
+      expect(r.state.guild.rivals).toEqual(s.guild.rivals);
+    }
+    expect(withSlaves / all).toBeGreaterThan(0.02);
+    expect(withSlaves / all).toBeLessThan(0.4);
+    expect(full / all).toBeGreaterThan(0.75);
+  }, 30000); // a long simulation
+
+  it('rival parties in a save from before they had gold get some', () => {
+    const s = start();
+    const raw = JSON.parse(serializeSave(s));
+    for (const p of raw.guild.rivals) {
+      delete p.gold;
+      delete p.slavers;
+    }
+    const r = parseSave(JSON.stringify(raw));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.guild.rivals[0].gold).toBeUndefined();
+    r.state.day += 1;
+    simulateGuildDay(r.state, makeRng(3));
+    expect(r.state.guild.rivals.every((p) => p.gold !== undefined)).toBe(true);
+  });
+
+  it('a showmatch leaves the rival\'s fighters hurt and lower in spirits', () => {
+    const s = start();
+    const p = party(s, 5, 8, 100, 1000);
+    const [a, b] = p.members.map((m) => m.character);
+    resolveShowmatch(s, p.id, true, [], 6, [{ id: a.id, lowestHp: 0, fell: true }, { id: b.id, lowestHp: 1, fell: false }]);
+    expect(healthOf(a)).toBe(100 - GUILD.condition.maxHealthLoss * GUILD.showmatch.injuryShare);
+    expect(healthOf(b)).toBe(100);
+    expect(moraleOf(b)).toBe(100 - 3 - GUILD.condition.moraleFailedQuest);
   });
 });
 

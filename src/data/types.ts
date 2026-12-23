@@ -898,6 +898,7 @@ export interface ContractTerms {
 }
 
 /** A member of a rival party: a full adventurer, simulated day by day (guild.ts). */
+/** A member of a rival party. Slaves have a slave's contract on their character; everyone else none. */
 export interface RivalMember {
   character: Character;
   /** How demanding they are (1 = average): their personality. */
@@ -919,6 +920,10 @@ export interface RivalParty {
   last: string;
   /** First day of the current stretch below its rank's renown threshold (0 = not below). */
   belowSince?: number;
+  /** The party's own gold: its share of rewards, less wages, upkeep and whoever it buys (missing in saves from before rivals had any: see endow). */
+  gold?: number;
+  /** One of the few that keep slaves. */
+  slavers?: true;
 }
 
 /** An unaffiliated adventurer at the guild: can be signed to a contract. */

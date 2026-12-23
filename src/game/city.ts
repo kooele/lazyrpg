@@ -13,7 +13,7 @@ import {
 } from './contracts';
 import {
   ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, campCook, campMorale, changeHealth, changeMorale, defaultLodging, isWork, obedientEnoughToWork, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio, innMorale,
-  lodgingMorale, lodgingName, lodgingOf, moraleOf, scheduledMembers, spendDay,
+  lodgingMorale, lodgingName, lodgingOf, moraleOf, questMoraleLoss, scheduledMembers, spendDay,
   type BattleCondition,
 } from './condition';
 import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simulateGuildDay, updateRanks } from './guild';
@@ -23,6 +23,7 @@ import { smithyDay } from './smithy';
 import { workshopDay } from './workshop';
 import { earn, wealthDay } from './wealth';
 import { marketplaceDay, stallSales } from './marketplace';
+import { askingPrice, marketRound, offerObedience, toOffer } from './slaveMarket';
 import { revealAll, revealIfMatters, revealTrait, scaleByTraits, takeReveals, traitMult, traitValueOf, traitXp, traitsWith } from './traits';
 import { TRAITS } from '../data/traits';
 import { forgetSkills, randInt, randomAdventurer, rollGreed } from './people';
@@ -436,13 +437,6 @@ export interface FoeTally {
  */
 export const failedQuestRelationship = (shortfall: number) =>
   GUILD.contract.relationshipFailedQuest + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.contract.relationshipFailedQuestShortfall);
-
-/**
- * Morale each member who went loses for a quest (before injuries): moralePerTurn per round of the battle, and
- * moraleFailedQuest more for a failed quest, scaled by how far it fell short (see failShortfall: 1 = nothing done).
- */
-export const questMoraleLoss = (turns: number, shortfall = 0, roundShare = 1) =>
-  Math.max(0, turns) * GUILD.condition.moralePerTurn * roundShare + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.condition.moraleFailedQuest);
 
 /** Morale `c` loses for a quest's battle (questMoraleLoss): a Veteran's rounds cost half (and that reveals it). */
 export function memberMoraleLoss(c: Character, turns: number, shortfall = 0): number {
@@ -1602,8 +1596,6 @@ function nightTraits(state: GameState, night: 'road' | 'city', away?: string[], 
 
 // ---- the slave market --------------------------------------------------------------------------------------
 
-const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
-
 /**
  * A slave for sale: a random adventurer, mostly level 1 and rarely high (marketSlaveLevel: whatever the party's rank),
  * valued by level and talent, with a rolled Obedience and personality.
@@ -1611,17 +1603,8 @@ const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
 function marketSlave(_state: GameState, rng: Rng): Offer {
   const c = randomAdventurer(marketSlaveLevel(rng), rng, { unarmed: true });
   const obedience = marketObedience(rng);
-  return { character: c, price: round5(slavePrice(c, obedience)), obedience, greed: rollGreed(rng) };
+  return { character: c, price: marketRound(slavePrice(c, obedience)), obedience, greed: rollGreed(rng) };
 }
-
-/** A slave's Obedience on the market (an offer without one, as hand-edited into a save: 50). */
-export const offerObedience = (o: Offer) => o.obedience ?? 50;
-
-/**
- * Asking price of a slave for sale: its price at its Obedience (slavePrice) x the market's price index. Worked out
- * from the slave itself, not the offer's stored price, so it always matches the value shown once they're bought.
- */
-export const askingPrice = (state: GameState, o: Offer) => round5(slavePrice(o.character, offerObedience(o)) * state.market.priceIndex);
 
 /**
  * What the market pays for one of the party's slaves right now: sellBackShare of its current price at its Obedience.
@@ -1629,15 +1612,7 @@ export const askingPrice = (state: GameState, o: Offer) => round5(slavePrice(o.c
  */
 export function marketBuyPrice(state: GameState, c: Character): number {
   const obedience = isSlave(c) ? c.contract.obedience : 0;
-  return Math.round(round5(slavePrice(c, obedience)) * state.market.priceIndex * GUILD.slave.sellBackShare);
-}
-
-/** A party slave going on the market, keeping their Obedience and personality. */
-function toOffer(c: Character): Offer {
-  const obedience = isSlave(c) ? Math.round(c.contract.obedience) : 50;
-  const greed = isSlave(c) ? c.contract.greed : undefined;
-  const { contract: _k, ...character } = c;
-  return { character, price: round5(slavePrice(character, obedience)), obedience, ...(greed === undefined ? {} : { greed }) };
+  return Math.round(marketRound(slavePrice(c, obedience)) * state.market.priceIndex * GUILD.slave.sellBackShare);
 }
 
 /** Is a shipment due on `day` (market.shipmentWeekdays)? And the next shipment day from `day` on. */
@@ -1756,7 +1731,7 @@ export function turnInPrisoner(state: GameState, id: string): number {
   state.gold += gold;
   if (canEnslave(p)) {
     forgetSkills(p.character);
-    state.market.slaves.push({ character: p.character, price: round5(slavePrice(p.character, 0)), obedience: 0, ...(p.greed === undefined ? {} : { greed: p.greed }) });
+    state.market.slaves.push({ character: p.character, price: marketRound(slavePrice(p.character, 0)), obedience: 0, ...(p.greed === undefined ? {} : { greed: p.greed }) });
   }
   return gold;
 }

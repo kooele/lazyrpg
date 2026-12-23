@@ -43,6 +43,9 @@ export const wealthWord = (c: Pick<Character, 'wealth'>) => wealthTier(c).name;
 /** How much an adventurer's wealth scales what they ask for a contract: the poor settle for less. */
 export const wealthDemand = (c: Pick<Character, 'wealth'>) => wealthTier(c).demand;
 
+/** What a day of Minor Quests brings in for `c`, before the campaign's cut (a Handy one earns double). */
+export const minorQuestsGold = (c: Character) => Math.round(oddJobsGold(c.level) * traitMult(c, 'oddJobs'));
+
 /** A day's food and lodging for someone of a wealth tier, at the city's prices. */
 export function livingCost(t: WealthTier): number {
   const night = t.lodging === 'stables' ? GUILD.lodging.stablesPerPerson : GUILD.inns[t.lodging].pricePerPerson;
@@ -58,7 +61,7 @@ export function hallDay(a: FreeAdventurer): void {
   const c = a.character;
   const act = ownActivity(c);
   spendDay(c, act, false);
-  const gold = wealthOf(c) + (act === 'oddJobs' ? Math.round(oddJobsGold(c.level) * traitMult(c, 'oddJobs')) : 0);
+  const gold = wealthOf(c) + (act === 'oddJobs' ? minorQuestsGold(c) : 0);
   c.wealth = Math.max(0, gold - livingCost(tierOfGold(gold)));
 }
 

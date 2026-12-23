@@ -4,11 +4,12 @@ import { GUILD, trainingXp } from '../data/guild';
 import { RANKS, type Character, type GameState, type Rank, type RivalParty } from '../data/types';
 import { gainFor } from './campaign';
 import { cloneCharacter, grantXp } from './character';
-import { battleInjuries, fightObedience, gloryMorale, lineupMembers, memberMoraleLoss, moraleDepartures, note, questMoraleLoss, rankNews, tidyLineup } from './city';
+import { battleInjuries, fightObedience, gloryMorale, lineupMembers, memberMoraleLoss, moraleDepartures, note, rankNews, tidyLineup } from './city';
 import { takeReveals, traitXp } from './traits';
-import { changeMorale, type BattleCondition } from './condition';
+import { changeMorale, questMoraleLoss, type BattleCondition } from './condition';
 import { changeRelationship } from './contracts';
 import { leaderboard } from './guild';
+import { rivalLineup, takeToll } from './rivals';
 import { sponsorShowmatchPay } from './sponsors';
 
 const S = () => GUILD.showmatch;
@@ -66,28 +67,22 @@ export function showmatchCheck(state: GameState, id: string): { why: string; sho
 export const showmatchBlock = (state: GameState, id: string): string | null => showmatchCheck(state, id)?.why ?? null;
 
 /**
- * Who the rival fields: up to showmatch.fighters of its members, the highest levels first, as fresh copies (full Health
- * and Morale, no contract) so nothing the battle does touches the rival's own.
+ * Who the rival fields: up to showmatch.fighters of its members, its best as they are now (rivalLineup), as copies:
+ * what the battle does to them is settled afterwards (resolveShowmatch).
  */
 export function showmatchFighters(state: GameState, id: string): Character[] {
   const p = rivalOf(state, id);
   if (!p) return [];
-  return [...p.members].sort((a, b) => b.character.level - a.character.level).slice(0, S().fighters).map((m) => {
-    const c = cloneCharacter(m.character);
-    delete c.contract;
-    c.health = 100;
-    c.morale = 100;
-    return c;
-  });
+  return rivalLineup(p, S().fighters).map((m) => cloneCharacter(m.character));
 }
 
 /**
  * Settle a showmatch: the bets (each side bets showmatch.betShare of its renown; the winner takes the loser's),
  * injuries (showmatch.injuryShare of a quest's), Morale for the rounds fought, a day of training XP, and the day spent.
  * `won`: the rival's fighters were all beaten (killed, yielded or fled); anything else, retreating included, is a loss.
- * Returns the report lines.
+ * `foes`: how each of the rival's fighters came out of it, for their injuries and Morale. Returns the report lines.
  */
-export function resolveShowmatch(state: GameState, id: string, won: boolean, conditions: BattleCondition[] = [], turns = 0): string[] {
+export function resolveShowmatch(state: GameState, id: string, won: boolean, conditions: BattleCondition[] = [], turns = 0, foes: BattleCondition[] = []): string[] {
   const p = rivalOf(state, id);
   if (!p) return [];
   const went = lineupMembers(state);
@@ -111,6 +106,11 @@ export function resolveShowmatch(state: GameState, id: string, won: boolean, con
   p.lastDay = state.day;
   p.last = `Day ${state.day}: ${won ? 'lost' : 'won'} a showmatch against ${state.partyName}`;
   state.guild.news.push({ day: state.day, text: `${won ? state.partyName : p.name} beat ${won ? p.name : state.partyName} in a showmatch.` });
+
+  for (const f of foes) {
+    const m = p.members.find((x) => x.character.id === f.id);
+    if (m) takeToll(m, { lowestHp: f.lowestHp, fell: f.fell, rounds: turns, shortfall: won ? 1 : 0, injuryShare: S().injuryShare });
+  }
 
   // Morale for the battle, then injuries (a share of a quest's).
   for (const c of went) changeMorale(c, -memberMoraleLoss(c, turns, won ? 0 : 1));

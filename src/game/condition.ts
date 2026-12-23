@@ -66,6 +66,13 @@ export function changeMorale(c: Character, delta: number, seen = true): void {
   if (seen && delta && c.morale !== Math.round(clamp(was + delta, MAX_MORALE))) revealAll(c, traitsWith(c, key));
 }
 
+/**
+ * Morale each member who went loses for a quest (before injuries): moralePerTurn per round of the battle, and
+ * moraleFailedQuest more for a failed quest, scaled by how far it fell short (see failShortfall: 1 = nothing done).
+ */
+export const questMoraleLoss = (turns: number, shortfall = 0, roundShare = 1) =>
+  Math.max(0, turns) * GUILD.condition.moralePerTurn * roundShare + Math.round(Math.max(0, Math.min(1, shortfall)) * GUILD.condition.moraleFailedQuest);
+
 /** How a member came out of a battle: the lowest HP they were taken down to (0-1 of max) and whether they fell. */
 export interface BattleCondition {
   id: string;
@@ -227,20 +234,21 @@ export function spendDay(c: Character, a: Activity | null, seen = true): void {
   if (trait && seen) revealTrait(c, trait);
 }
 
-/**
- * What an unscheduled member does: Day Off, unless their Health would take longer to heal (at the normal rate) than
- * their Morale takes to fill on Day Off; then Recover, since Health is what holds them back.
- */
-export function defaultActivity(c: Character): 'recover' | 'dayOff' {
-  const healthDays = (100 - healthOf(c)) / (GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery'));
-  const moraleDays = (100 - moraleOf(c)) / moraleGainOf(c, activityMorale(c, 'dayOff').morale);
-  return healthDays > moraleDays ? 'recover' : 'dayOff';
+/** The battle penalty (combatPenalty) `c` would be left with after a day of `a`. */
+function penaltyAfter(c: Character, a: Activity): number {
+  const next = { ...c };
+  spendDay(next, a, false);
+  return combatPenalty(next);
 }
 
+/** What an unscheduled member does: Recover if it would cut their battle penalty more than a Day Off, else a Day Off. */
+export const defaultActivity = (c: Character): 'recover' | 'dayOff' =>
+  (penaltyAfter(c, 'recover') < penaltyAfter(c, 'dayOff') - 1e-9 ? 'recover' : 'dayOff');
+
 /**
- * How an adventurer left to themselves spends a day (the guild hall, and Auto in the party): Recover if Health is what
- * holds them back (defaultActivity), a Day Off below schedule.autoDayOffMorale Morale (or if they can't work), Minor
- * Quests otherwise.
+ * How an adventurer left to themselves spends a day (the guild hall, rival parties, and Auto in the party): Recover if
+ * it does more for them than a Day Off (defaultActivity), a Day Off below schedule.autoDayOffMorale Morale (or if they
+ * can't work), Minor Quests otherwise.
  */
 export function ownActivity(c: Character): 'recover' | 'dayOff' | 'oddJobs' {
   if (defaultActivity(c) === 'recover') return 'recover';

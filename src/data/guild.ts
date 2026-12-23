@@ -413,6 +413,20 @@ export interface GuildConfig {
     deathLevelFalloff: number;
     minDeathFactor: number;
     recruitLevelGap: number;
+    /** Rival members' injuries, as shares of their max HP: see guild.json simulation._condition. */
+    winInjury: number;
+    failInjury: [number, number];
+    battleRounds: [number, number];
+    fitPenalty: number;
+    /** Rival parties' gold, and who they take on: see guild.json simulation._hiring. */
+    lootShare: number;
+    startingWeeks: [number, number];
+    hireChance: number;
+    extraHireChance: number;
+    maxExtras: number;
+    reserveWeeks: number;
+    hallReserve: number;
+    slaverShare: number;
     retireChancePerDay: number;
     maxLevel: number;
   };
@@ -986,9 +1000,13 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       };
     })(),
     simulation: {
-      ...numbers<Omit<GuildConfig['simulation'], 'partySize' | 'rankPartySize'>>(s, 'simulation',
+      ...numbers<Omit<GuildConfig['simulation'], 'partySize' | 'rankPartySize' | 'failInjury' | 'battleRounds' | 'startingWeeks'>>(s, 'simulation',
         ['targetAdventurers', 'targetParties', 'poolTarget', 'fullPartyShare', 'questChancePerDay', 'minSuccess', 'maxSuccess', 'promotionChance', 'freshRecruitShare', 'arrivalGrowthPerYear', 'lossChanceOnSuccess',
-          'lossChanceOnFailure', 'wipeChanceOnFailure', 'levelUpChanceOnSuccess', 'levelUpFalloff', 'deathLevelFalloff', 'minDeathFactor', 'recruitLevelGap', 'retireChancePerDay', 'maxLevel']),
+          'lossChanceOnFailure', 'wipeChanceOnFailure', 'levelUpChanceOnSuccess', 'levelUpFalloff', 'deathLevelFalloff', 'minDeathFactor', 'recruitLevelGap', 'retireChancePerDay', 'maxLevel',
+          'winInjury', 'fitPenalty', 'lootShare', 'hireChance', 'extraHireChance', 'maxExtras', 'reserveWeeks', 'hallReserve', 'slaverShare']),
+      failInjury: range(s.failInjury, 'simulation.failInjury', 0),
+      battleRounds: range(s.battleRounds, 'simulation.battleRounds', 1),
+      startingWeeks: range(s.startingWeeks, 'simulation.startingWeeks', 0),
       partySize: range(s.partySize, 'simulation.partySize', 1),
       rankPartySize: perRank(s.rankPartySize, 'simulation.rankPartySize', 10),
     },
