@@ -732,7 +732,7 @@ const ESCAPE_FOE_RADIUS = 8;
  * ESCAPE_FOE_RADIUS), and so does every tile on the way that passes right by a foe (2 per foe within 2 tiles). So it
  * runs for the side away from the party, not straight past an archer to the nearest edge.
  */
-function escapeField(battle: Battle, u: Unit): Map<string, number> {
+export function escapeField(battle: Battle, u: Unit): Map<string, number> {
   const foes = battle.knownFoes(u).map((f) => f.at);
   const { width, height } = battle.map;
   const nearFoe = (p: Point) => foes.reduce((n, f) => n + (dist(f, p) <= 2 + 1e-9 ? 1 : 0), 0);

@@ -7,14 +7,18 @@
 //     otherwise it fights. Collect Resources: the same, but together: all go for one item after another, and a foe near
 //     anyone is everyone's fight. Once every enemy is gone the rest is free (the game lets
 //     the party stay and finish), so the quest counts as done.
+//   - In both, the party pulls out when it's losing the fight (LOSING), or has all the quest pays for and isn't winning one
+//     (withdraw): each member breaks away if it can, takes what's still easy to get on the way (an item within EASY_TURNS
+//     turns, new ground to see from a tile in reach) as long as it won't be cut down for it, and leaves by the edge
+//     furthest from trouble. Nobody left behind: out of the enemy's sight, they go on gathering.
 //   - Defense: raiders can't plunder while anyone is in the village, so one member stays there (a plan that would leave it
 //     empty moves to the village tile nearest it instead) and the others fight wherever it's best.
 // The battle's score is the quest's payout share (completion against fullAt) less HEALTH_WEIGHT x the Health lost.
 import type { QuestType } from '../../src/data/types';
-import { aiActions, bestAction, bestActionOn, bestFreeAction, planTurn, preferredMode, preferredSwap, runAiTurn, shouldDisengage, takeStep, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
-import { Battle, deploymentTiles, generateMix, makeUnit, type Unit } from '../../src/game/battle';
+import { aiActions, bestAction, bestActionOn, bestFreeAction, escapeField, planTurn, preferredMode, preferredSwap, runAiTurn, shouldDisengage, takeStep, threatAt, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
+import { Battle, deploymentTiles, generateMix, isCalm, makeUnit, type Unit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
-import { DIRS, SIDES, dist, generateMap, key, passable, type Point } from '../../src/game/grid';
+import { DIRS, MOVEMENT_PER_TILE, SIDES, dist, generateMap, hasLineOfSight, key, passable, type Point } from '../../src/game/grid';
 import { OBJECTIVES, applyFoeTraits, payoutShare } from '../../src/game/objective';
 import { actingOrder, partyTactics } from './tactics';
 import { HEALTH_WEIGHT, ROUND_CAP, buildParty, type PartySpec, type QuestSpec, type RunResult } from './sim';
@@ -135,6 +139,91 @@ function goesForRunner(b: Battle, u: Unit): boolean {
   return !!plan.action && b.knownFoes(u).some(({ foe }) => foe.alive && foe.x === plan.action!.target.x && foe.y === plan.action!.target.y && wantsToFlee(b, foe));
 }
 
+/** Losing: at the rate the fight has gone, the party would last less than this share of the time it needs to win. */
+const LOSING = 0.75;
+/** With all the quest pays for in hand, it only fights on this far ahead: for the loot. */
+const WINNING = 1.2;
+/** An item this many turns' walk away is still easy to get. */
+const EASY_TURNS = 2;
+/** New ground worth going a little out of the way for: this share of what pays in full. */
+const NEW_GROUND = 0.03;
+
+/**
+ * How the fight is going: how long the party would last at the rate it has lost Health so far, over how long it needs to
+ * put down the enemies on to it at the rate they have (Infinity with none on to it). A little is added to both sides'
+ * losses, so that the first blow doesn't decide it.
+ */
+function odds(b: Battle): number {
+  const party = b.living('player');
+  const foes = party.length ? b.knownFoes(party[0]).map((f) => f.foe).filter((f) => f.alive && !isCalm(f)) : [];
+  if (!foes.length) return Infinity;
+  const left = (units: Unit[]) => units.reduce((s, u) => s + u.hp, 0);
+  const lost = (team: Unit['team']) => {
+    const all = b.units.filter((u) => u.team === team && !u.exited);
+    const total = all.reduce((s, u) => s + u.stats.health, 0);
+    return total * 0.1 + all.reduce((s, u) => s + u.stats.health - (u.alive ? u.hp : 0), 0);
+  };
+  return (left(party) / lost('player')) / (left(foes) / lost('enemy'));
+}
+
+/** Pulling out of a Collect, Treasure Hunt or Explore: does `u` take the turn for that? False if it has to fight on. */
+function withdraw(b: Battle, u: Unit, type: QuestType, done: boolean): boolean {
+  if (u.engagedWith) {
+    // Break away, unless the free attack for it would be the end of them, or they can't walk off after.
+    const opp = b.opponentOf(u);
+    if (!opp || u.moved || u.ap < 1 || b.isFrozen(u) || b.previewHits(opp, b.basicAttack(opp), u).reduce((x, y) => x + y, 0) >= u.hp * 0.6) return false;
+    b.disengage(u);
+    if (!u.alive || b.outcome() || !b.canAct(u)) return true;
+  }
+  const leave = () => {
+    if (!b.canExit(u)) return false;
+    b.exit(u);
+    return true;
+  };
+  if (!b.canMove(u)) {
+    if (!leave()) act(b, u);
+    return true;
+  }
+  const at = (k: string): Point => { const [x, y] = k.split(',').map(Number); return { x, y }; };
+  const tiles = [...b.reachable(u)].filter(([k, info]) => !info.hazards && (!b.unitAt(at(k).x, at(k).y) || b.unitAt(at(k).x, at(k).y) === u)).map(([k]) => at(k));
+  const danger = new Map(tiles.map((t) => [key(t.x, t.y), threatAt(b, u, t)]));
+  const safe = tiles.filter((t) => danger.get(key(t.x, t.y))! < u.hp);
+  const go = (t: Point) => {
+    if (t.x !== u.x || t.y !== u.y) b.move(u, t, true);
+    if (u.alive && !b.outcome() && !(b.canExitAt(u) && !anythingEasy() && leave())) act(b, u);
+    return true;
+  };
+  const anythingEasy = () => !done && type !== 'explore' && easyItem(b, u) !== null;
+  if (!done && type !== 'explore') {
+    const here = safe.filter((t) => b.bundles.has(key(t.x, t.y)));
+    if (here.length) return go(here.reduce((x, y) => (danger.get(key(y.x, y.y))! < danger.get(key(x.x, x.y))! ? y : x)));
+    const field = easyItem(b, u);
+    if (field) {
+      const step = safe.reduce<Point | null>((x, y) => (!x || field.get(key(y.x, y.y))! < field.get(key(x.x, x.y))! ? y : x), null);
+      if (step && (step.x !== u.x || step.y !== u.y)) return go(step);
+    }
+  } else if (!done) {
+    // What it would see for the first time from each tile.
+    const unseen = [...b.explorable].filter((k) => !b.explored.has(k)).map(at);
+    const r = b.stat(u, 'vision');
+    const news = (t: Point) => unseen.filter((p) => dist(p, t) <= r + 1e-9 && hasLineOfSight(b.map, t, p)).length;
+    const best = safe.map((t) => ({ t, n: news(t) })).reduce<{ t: Point; n: number } | null>((x, y) => (!x || y.n > x.n ? y : x), null);
+    if (best && best.n >= NEW_GROUND * b.explorable.size) return go(best.t);
+  }
+  // Nothing easy left: out by the edge furthest from trouble, a hit worth 10% of its Health for a tile of walking.
+  const out = escapeField(b, u);
+  const rank = (t: Point) => (out.get(key(t.x, t.y)) ?? Infinity) + danger.get(key(t.x, t.y))! / (u.stats.health * 0.1);
+  return go(tiles.reduce((x, y) => (rank(y) < rank(x) ? y : x)));
+}
+
+/** Walking distance to the item nearest `u`, if it's within EASY_TURNS of its turns (null if none is). */
+function easyItem(b: Battle, u: Unit): Map<string, number> | null {
+  const from = fieldTo(b, [key(u.x, u.y)]);
+  const walk = (EASY_TURNS * b.stat(u, 'movement')) / MOVEMENT_PER_TILE;
+  const near = [...b.bundles].filter((k) => (from.get(k) ?? Infinity) <= walk);
+  return near.length ? fieldTo(b, [near.reduce((x, y) => (from.get(y)! < from.get(x)! ? y : x))]) : null;
+}
+
 /** The item (or chest) nearest the middle of the party. */
 function nearestItem(b: Battle): string[] {
   const party = b.living('player');
@@ -150,6 +239,14 @@ function nearestItem(b: Battle): string[] {
 /** One party member's turn on a quest of `type`. */
 function partyTurn(b: Battle, u: Unit, type: QuestType): void {
   if (type === 'collect' || type === 'treasure' || type === 'explore') {
+    const done = payoutShare(type, OBJECTIVES[type].completion(b)) >= 1 - 1e-9;
+    const chances = odds(b);
+    const pressed = b.living('player').some((m) => foeNear(b, m));
+    if (done ? chances < WINNING || !pressed : chances < LOSING && pressed) {
+      if (withdraw(b, u, type, done)) return;
+      runAiTurn(b, u);
+      return;
+    }
     // Gathering, the party stays together: a foe near anyone is everyone's, and all make for the item nearest their middle.
     const gathers = type !== 'explore';
     if (gathers ? !b.living('player').some((m) => foeNear(b, m)) : !foeNear(b, u)) {
@@ -258,7 +355,9 @@ export function runQuestBattle(party: PartySpec, quest: QuestSpec & { type: Ques
   const mine = b.units.filter((u) => u.team === 'player');
   const theirs = b.units.filter((u) => u.team === 'enemy');
   const total = mine.reduce((s, u) => s + u.stats.health, 0);
-  const healthLoss = mine.reduce((s, u) => s + (u.alive ? 1 - Math.min(1, Math.max(0, u.lowestHp / u.stats.health)) : 1), 0) / Math.max(1, mine.length);
+  // Whoever left the map got away with what they had.
+  const standing = (u: Unit) => u.alive || !!u.exited;
+  const healthLoss = mine.reduce((s, u) => s + (standing(u) ? 1 - Math.min(1, Math.max(0, u.lowestHp / u.stats.health)) : 1), 0) / Math.max(1, mine.length);
   return {
     type: quest.type,
     completion,
@@ -267,8 +366,8 @@ export function runQuestBattle(party: PartySpec, quest: QuestSpec & { type: Ques
     score: Math.max(0, Math.min(1, share - HEALTH_WEIGHT * healthLoss)),
     win: outcome === 'victory',
     rounds: b.round,
-    hpLeft: mine.reduce((s, u) => s + (u.alive ? u.hp : 0), 0) / Math.max(1, total),
-    survivors: mine.filter((u) => u.alive).length,
+    hpLeft: mine.reduce((s, u) => s + (standing(u) ? u.hp : 0), 0) / Math.max(1, total),
+    survivors: mine.filter(standing).length,
     enemies: theirs.length,
     defeated: theirs.filter((u) => !u.alive).length / Math.max(1, theirs.length),
     timeout: !b.outcome(),

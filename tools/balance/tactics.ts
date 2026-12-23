@@ -3,12 +3,15 @@
 //
 //  - Focus: the party goes for the enemy worth most to put down soonest (its attack over the turns it would take the
 //    members left to act), and most of all for one they can finish this turn.
-//  - Healing and shields: an enemy that heals or shields itself is left for last while there are others in reach, unless
-//    it can be finished this turn: damage it would only heal back, or a shield that's about to fade, is worth little. Once
-//    only such enemies are left, everyone goes for the same one. Setting it alight counts for more if that stops it healing.
+//  - Healing and shields: an enemy that heals or shields itself goes first if the party can burst it down (this turn or by
+//    the end of the next, whatever it heals back) or lock it down: with a status that stops its healing (a troll's or a
+//    hydra's: Burn; a werewolf's: a Holy hit), or by engaging one that drains life from afar, which then can't cast.
+//    Otherwise it's left for last while there are others in reach: damage it would only heal back, or a shield that's about
+//    to fade, is worth little. Once only such enemies are left, everyone goes for the same one.
 //  - No way out: with the upper hand, against an enemy that could run (or is running), members end their turns where they
 //    shut off its way to the edge, and rather than wound one enough to run, they hit another until they can finish it.
-import { STATUSES } from '../../src/data/content';
+import { STATUSES, hasTag } from '../../src/data/content';
+import type { SkillDef } from '../../src/data/types';
 import { aiTypeOf, playWith, sideStrength, turnOrder, wantsToFlee, type Tactics } from '../../src/game/ai';
 import type { Battle, Unit } from '../../src/game/battle';
 import { DIRS, DIRS8, MOVEMENT_PER_TILE, dist, key, passable, type Point } from '../../src/game/grid';
@@ -30,6 +33,8 @@ const NEAR_WORTH = 0.06;
 const NEAR = 3;
 /** What stopping it is worth (the stack that freezes it), next to its Health. */
 const STOP_WORTH = 0.35;
+/** The share of the blows an engaged caster can't strike that engaging it is worth: it may break away (for a free hit). */
+const PIN_SHARE = 0.5;
 /** Execute and the like are kept for a target that has lost this much, if it isn't about to fall anyway. */
 const SAVE_ABOVE = 0.55;
 
@@ -42,6 +47,10 @@ interface Mark {
   round: number;
   /** What it gets back a turn: healing, drained life, shields. */
   sustain: number;
+  /** The party can burst it down, or it's locked down (or the member acting can see to that), so its healing won't save it: it goes first, not last. */
+  prey: boolean;
+  /** What engaging it is worth: the blows from afar it can't strike then (0 if it's engaged, or fights up close anyway). */
+  pin: number;
   /** Could it run for the edge, and is it running now? */
   canRun: boolean;
   running: boolean;
@@ -64,17 +73,60 @@ function bestHit(b: Battle, m: Unit, t: Unit, fresh = false): number {
 /** The skills an enemy stays up with: its own heals, drains and shields, and passive regeneration. */
 const sustainSkills = (b: Battle, t: Unit) => b.skillIds(t).map((id) => b.def(t, id)).filter((s) => (s.heal && s.affects !== 'enemy') || s.shield || s.lifeSteal || s.regenPct);
 
-/** What an enemy gets back a turn from them, on average. */
-function sustainOf(b: Battle, t: Unit): number {
-  let sum = b.passiveSum(t, 'regenPct') * t.stats.health * (t.regenBlocked ? 0 : 1);
+/** What a hit of `t`'s with this skill comes to before anyone's Defense. */
+const rawHit = (s: SkillDef, t: Unit) => (s.hits ?? []).reduce((x, h) => x + (h.pAtk ?? 0) * t.stats.pAtk + (h.mAtk ?? 0) * t.stats.mAtk, 0);
+/** Can an engaged unit still use it on its opponent: Melee, or its basic attack? */
+const upClose = (b: Battle, t: Unit, s: SkillDef) => hasTag(s, 'melee') || s.id === b.skillIds(t)[0];
+
+/** What holds an enemy's healing down: statuses on it (or about to be), an engagement, a Holy hit. */
+interface Held { statuses: (id: string) => boolean; engaged: boolean; holy: boolean }
+const asItIs = (t: Unit): Held => ({ statuses: (id) => t.statuses.some((x) => x.id === id), engaged: !!t.engagedWith, holy: !!t.regenBlocked });
+
+/** What an enemy gets back a turn from them, on average, held down like this. */
+function sustainOf(b: Battle, t: Unit, held = asItIs(t)): number {
+  let sum = b.passiveSum(t, 'regenPct') * t.stats.health * (held.holy ? 0 : 1);
   for (const s of sustainSkills(b, t)) {
-    if (s.blockedBy?.some((id) => t.statuses.some((x) => x.id === id))) continue;
+    if (s.blockedBy?.some(held.statuses)) continue;
     const every = Math.max(1, s.cooldown);
     if (s.heal) sum += Math.min(t.stats.health - t.hp, b.healAmount(t, s, t)) / every;
     if (s.shield) sum += b.shieldAmount(t, s, t) / every;
-    if (s.lifeSteal) sum += (s.lifeSteal * (s.hits ?? []).reduce((x, h) => x + (h.pAtk ?? 0) * t.stats.pAtk + (h.mAtk ?? 0) * t.stats.mAtk, 0) * 0.6) / every;
+    if (s.lifeSteal && (!held.engaged || upClose(b, t, s))) sum += (s.lifeSteal * rawHit(s, t) * 0.6) / every;
   }
   return sum;
+}
+
+/** Locked down, a healer gets back no more than this share of what the party does to it in a round. */
+const HELD_DOWN = 0.2;
+/** Of the damage the party could do to one enemy in two turns, what it can count on: not everyone gets to it both times. */
+const BURST_SURE = 0.7;
+/** A status that's likely enough to land to count on. */
+const LIKELY = 0.5;
+
+/** How far `m` could hold down `t`'s healing this turn: with a status, an engagement or a Holy hit, on top of what holds it already. */
+function couldHold(b: Battle, t: Unit, m: Unit): Held {
+  const now = asItIs(t);
+  const puts = new Set<string>();
+  let [engaged, holy] = [now.engaged, now.holy];
+  const walk = b.canMove(m) ? b.stat(m, 'movement') / MOVEMENT_PER_TILE : 0;
+  if (!m.engagedWith || m.engagedWith === t.uid) for (const id of b.skillIds(m)) {
+    const s = b.skillFor(m, b.def(m, id));
+    if (s.affects === 'ally' || s.zone || !b.isUsable(m, id) || !b.canPay(m, s) || dist(m, t) > walk + b.skillRange(m, s) + 0.5) continue;
+    if (1 - b.resistChance(t, m) / 100 >= LIKELY) for (const a of s.applyStatus ?? []) puts.add(a.status);
+    if (hasTag(s, 'holy')) holy = true;
+    if (hasTag(s, 'engage') || s.engageWithin) engaged = true;
+  }
+  return { statuses: (id) => now.statuses(id) || puts.has(id), engaged, holy };
+}
+
+/** What `t` can't do to the party once engaged: the difference between its best blow and its best one up close. */
+function pinWorth(b: Battle, t: Unit, party: Unit[]): number {
+  if (t.engagedWith) return 0;
+  const [any, close] = b.skillIds(t).map((id) => b.def(t, id)).filter((s) => s.affects !== 'ally' && s.hits?.length && b.readyNextTurn(t, s.id))
+    .reduce(([x, y], s) => {
+      const d = Math.max(...party.map((o) => b.previewHits(t, s, o).reduce((p, q) => p + q, 0)));
+      return [Math.max(x, d), upClose(b, t, s) ? Math.max(y, d) : y];
+    }, [0, 0]);
+  return any - close;
 }
 
 /** Walking distance (tiles) from every tile to the nearest way off the map, ignoring units: the same all battle. */
@@ -158,7 +210,7 @@ export function partyTactics(b: Battle): { turn(u: Unit): void } {
   };
 
   const how: Tactics = {
-    hit(_u, t, dealt, skill) {
+    hit(u, t, dealt, skill) {
       const m = marks.get(t);
       if (!m) return 0;
       const kill = finishes(m);
@@ -169,7 +221,7 @@ export function partyTactics(b: Battle): { turn(u: Unit): void } {
       if (!kill) {
         if (gather?.hold && gather.t === t && t.hp / t.stats.health >= MAY_RUN_AT && (t.hp - dealt) / t.stats.health < MAY_RUN_AT) return -2 * dealt;
         const others = [...marks].some(([o, x]) => o !== t && x.burst > 0 && x.sustain === 0);
-        if (m.sustain > 0 && others) w -= 0.4;
+        if (m.sustain > 0 && !m.prey && others) w -= 0.4;
         const shield = b.shieldOf(t);
         if (shield > 0) w -= (0.6 * Math.min(dealt, shield)) / Math.max(1, dealt);
         // A finishing blow is worth waiting for.
@@ -177,7 +229,9 @@ export function partyTactics(b: Battle): { turn(u: Unit): void } {
         // It would live, hurt enough to run: not while there's someone else to hit.
         if (upper && m.canRun && !m.running && (t.hp - m.burst) / t.stats.health < MAY_RUN_AT && [...marks].some(([o, x]) => o !== t && x.burst > 0)) w -= 0.3;
       }
-      return dealt * w;
+      // Engaging one that strikes from afar takes its spells away.
+      const pins = m.pin > 0 && !u.engagedWith && (hasTag(skill, 'engage') || (!!skill.engageWithin && (b.skillRange(u, skill) <= skill.engageWithin + 1e-9 || dist(u, t) <= skill.engageWithin + 1e-9)));
+      return dealt * w + (pins && !kill ? m.pin * PIN_SHARE : 0);
     },
     debuff(_u, t, status) {
       const def = STATUSES[status];
@@ -216,18 +270,24 @@ export function partyTactics(b: Battle): { turn(u: Unit): void } {
       marks = new Map(b.knownFoes(u).filter(({ foe }) => foe.alive).map(({ foe }) => {
         const kind = aiTypeOf(foe);
         const running = wantsToFlee(b, foe);
+        const burst = ready.reduce((s, m) => s + bestHit(b, m, foe), 0);
+        const round = b.living('player').reduce((s, m) => s + bestHit(b, m, foe, true), 0);
+        const pool = foe.hp + b.shieldOf(foe);
+        const sustain = sustainOf(b, foe);
         return [foe, {
-          burst: ready.reduce((s, m) => s + bestHit(b, m, foe), 0), round: b.living('player').reduce((s, m) => s + bestHit(b, m, foe, true), 0), pool: foe.hp + b.shieldOf(foe), sustain: sustainOf(b, foe),
+          burst, round, pool, sustain, pin: pinWorth(b, foe, b.living('player')),
+          prey: sustain > 0 && burst > 0 && ((burst + round) * BURST_SURE >= pool + sustain || sustainOf(b, foe, couldHold(b, foe, u)) <= HELD_DOWN * round),
           canRun: running || ((kind === 'beast' || kind === 'human') && !b.passiveFlag(foe, 'fanatic')), running,
         }];
       }));
       upper = sideStrength(b, 'player') >= UPPER_HAND * sideStrength(b, 'enemy');
       const worth = ([t, m]: [Unit, Mark]) => {
-        const turns = finishes(m) ? 1 : 1 + m.pool / Math.max(1, m.burst - m.sustain);
-        return Math.max(t.stats.pAtk, t.stats.mAtk) / turns;
+        const turns = finishes(m) ? 1 : 1 + m.pool / Math.max(1, m.burst - (m.prey ? 0 : m.sustain));
+        // Down, it doesn't get back what it would have: as good as damage done.
+        return (Math.max(t.stats.pAtk, t.stats.mAtk) + (m.prey ? m.sustain : 0)) / turns;
       };
       const inReach = [...marks].filter(([, m]) => m.burst > 0);
-      const plain = inReach.filter(([, m]) => m.sustain === 0 || finishes(m));
+      const plain = inReach.filter(([, m]) => m.sustain === 0 || m.prey || finishes(m));
       const from = plain.length ? plain : inReach;
       focus = from.length ? from.reduce((x, y) => (worth(y) > worth(x) ? y : x))[0] : null;
       quarry = upper ? [...marks].filter(([t, m]) => m.canRun && (m.running || (t === focus && (t.hp - m.round * CLOSE_IN_ROUNDS) / t.stats.health < MAY_RUN_AT))).map(([t]) => t) : [];
