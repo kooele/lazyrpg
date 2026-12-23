@@ -1,4 +1,4 @@
-# Tactical Battles, First Set: Spacing, Circling, Collisions, Overwatch and the Danger Readout (Plan)
+# Tactical Battles, First Set: Spacing, Circling, Knockback, Overwatch and the Danger Readout (Plan)
 
 Status: proposed, nothing built. The rules were tried out in a throwaway copy of the game to check the numbers
 (see [What the Prototype Showed](#what-the-prototype-showed)).
@@ -49,22 +49,33 @@ hurt, it is 1 step or none.
 - It is a normal walk in every other way: overwatch, traps and ground effects catch it, and Undo Move takes it back.
 - Dash and Movement skills still need the engagement broken first. Hit and Run's free move can circle.
 
-### Collisions
+### Knockback and Collisions
 
-A unit pushed into something it can't enter takes **30% of the pusher's P.Atk or M.Atk** (the higher one) for each tile
-of the push that was left, as Physical damage reduced by Defense.
+How far a knockback skill throws its target depends on how hard it hit: **1 tile for every full 20% of the target's max
+Health** the hit took off. That replaces the fixed 1 or 2 tiles each skill has now, so strong units are hard to move and
+weak ones fly.
 
-| What it hits | Effect |
-|---|---|
-| Rock, wall, building, deep water | The damage, and it is Staggered (Resist can shrug that off) |
-| Another unit | Both take the damage, allies of the pusher included |
-| The edge of the map | Nothing: the push just stops, as now |
+A unit thrown into another unit, or into something it can't enter (rock, wall, building, deep water), takes **half the
+hit's damage again, times the share of the throw that was left**.
 
-- With 100 P.Atk, a 1-tile Circle Swing push into a rock adds 30 damage before Defense. A 2-tile push stopped at once
-  adds 60.
-- It applies to everything that pushes: Circle Swing, Arcane Pulse, Sonic Boom, Shove, Smash, Tusk Charge, Ride Down,
-  Tail Sweep, Wing Buffet and Set Spear. Pulls (Luring Song) don't collide.
-- A push that doesn't move the target still doesn't break its engagement.
+| Health the hit took | Thrown | Moved before it hit something | Extra damage |
+|---|---|---|---|
+| 15% | 0 tiles | - | - |
+| 20% | 1 tile | 0 | 10% |
+| 60% | 3 tiles | 0 | 30% |
+| 60% | 3 tiles | 1 | 20% |
+| 60% | 3 tiles | 2 | 10% |
+
+- **The damage that counts** is the Health the skill took off, weapon enchantments included, after Defense and shields.
+  So a shield also helps against being thrown.
+- **The extra damage isn't reduced by Defense again**, since the hit already was. Shields still absorb it.
+- **Only the thrown unit is hurt**, not the one it lands on. The edge of the map just stops it, as now.
+- It covers Arcane Pulse, Circle Swing, Sonic Boom (in the direction you pick), Shove, Smash, Tusk Charge, Ride Down,
+  Tail Sweep, Wing Buffet and Set Spear. Luring Song pulls, and keeps its fixed distance.
+- A throw of 0 tiles, or one that is blocked at once, doesn't break an engagement.
+
+**Arcane Pulse** also deals **5% of the target's max Health**, on top of 100% M.Atk. It is Magical damage, reduced by
+Defense like Burn's.
 
 ### All-Round Overwatch
 
@@ -98,10 +109,10 @@ the share of the party's turns that end on the tile they started on. The score i
 
 | Level | Battles (now / Spacing / full set) | Stands still now | With Spacing | With the full set | Score now | With the full set |
 |---|---|---|---|---|---|---|
-| Packs, up to 6 | 60 / 60 / 60 | 40% | 35% | 28% | 76% | 74% |
+| Packs, up to 6 | 60 / 60 / 60 | 40% | 35% | 29% | 76% | 75% |
 | 3 | 72 / 72 / 72 | 31% | 32% | 22% | 76% | 78% |
 | 8 | 144 / 72 / 144 | 45% | 45% | 36% | 65% | 59% |
-| 14 | 96 / 48 / 96 | 43% | 41% | 31% | 60% | 57% |
+| 14 | 96 / 48 / 96 | 43% | 41% | 32% | 60% | 53% |
 
 - **Diagonals at 70% work well.** At level 8 the score came out the same as with diagonals in full, within the margin of
   error (measured while allies still gave Defense). Standing diagonally is slightly better for attacking, but it didn't
@@ -115,8 +126,21 @@ the share of the party's turns that end on the tile they started on. The score i
   stepped to another tile around it. One that walked away wasn't.
 - **These battles can't say how strong the new Overwatch is.** The AI only uses it when it has nothing else to do, so it
   dealt under 0.5% of the party's damage before and after. A player will get much more out of it.
-- **Collisions are small:** 1 to 2% of the party's damage from level 8. They reward a good push without deciding
-  battles.
+- **At 20% a tile, knockback almost never happens in the fights that matter.** Battles are long, so one hit takes about
+  10 to 15% of a target's Health, and Spacing weakens a Circle Swing just when it has the most targets. Pushes at
+  level 14:
+
+  | Skill | Health a hit takes | Pushed at 20% a tile | Pushed at 10% a tile |
+  |---|---|---|---|
+  | Circle Swing | 11% | 0 of 57 | 98 of 127 (0.8 tiles on average) |
+  | Arcane Pulse | 15% | 5 of 19 | 33 of 48 (1 tile) |
+  | An Ogre's Smash | 13% | 0 of 26 | 45 of 58 (0.8 tiles) |
+  | Ride Down | 22 to 31% | 12 of 13 | 35 of 35 (1.8 tiles) |
+
+  At 10% strong units still stand firm: a level 20 Arcane Pulse takes 8% off a Troll, 6% off a Hill Giant and 2% off an
+  Ancient Dragon.
+- **Skills that are all about the push hit too softly for either.** Shove takes about 5% of an even opponent's Health, a
+  Griffon's Wing Buffet 3%, and Sonic Boom 5% at level 8.
 - **The score changes are rough.** The margin of error is about 3 points at level 8 and 4 at level 14, so the balance
   pass has to settle them. Battles last about as long as before.
 
@@ -163,13 +187,19 @@ since each changes the balance.
   Disengage, Confirm Move or Undo, and End Turn. Stabilize gives up its place there, since an engaged unit can't use it.
 - Texts that say engaged units can't move: the Engage tag, Hit and Run, the enemy reach label and the README.
 
-### 4. Collisions
+### 4. Knockback and Collisions
 
-- `pushUnit` takes the pusher, and adds the damage and Stagger where it stops today. A new damage cause, `collision`,
-  keeps enchantments out of it. Kills count for the pusher.
-- `pushPath` also says what the push would hit, for the preview: "→ Into the Rock: ~30 dmg, Staggered". The game
-  already asks before an attack hits an ally, and a collision that would hurt one asks too.
-- AI: `scoreSkill` adds the collision damage to a push, and takes it away for allies.
+- `knockback` in `skills.json` becomes the share of max Health that throws a unit 1 tile, instead of a number of tiles,
+  so a skill can have its own. `perform` adds up what the skill took off each target, and works the distance out from
+  that. Sonic Boom's `push` does the same.
+- `pushUnit` takes the pusher and the damage, and deals the extra damage where it stops today. A new damage cause,
+  `collision`, keeps enchantments out of it. Kills count for the pusher.
+- `DamagePart` gets a share of the target's max Health, for Arcane Pulse.
+- **Preview:** damage is known in advance, so the throw is too: "→ Bandit: 130 dmg, Knocked Back 1 Tile into the Rock
+  (+65 dmg)". When a hit is too weak, it says so: "Too Weak to Knock Back (needs 100 dmg)".
+- AI: `scoreSkill` counts the extra damage, and takes it away when the thrown unit is a friend. Today it gives pushes no
+  worth of their own, so it uses a skill like Sonic Boom only for its damage.
+- Skill texts, the Knockback tag, the README, and the tests that expect a fixed distance.
 
 ### 5. All-Round Overwatch
 
@@ -199,7 +229,7 @@ party's turns end where they started.
   between neighbours. `Battle` already takes its rules as an argument, so the shared test setup can switch Spacing off
   where it isn't the subject. The 3 tests that say engaged units can't move change to the new rule, and so does the one
   that lists the exact tiles a Spear watches.
-- **Guide:** new entries Spacing, Circling, Collisions and Threats. Engagement, Overwatch and Move Preview are updated.
+- **Guide:** new entries Spacing, Circling, Knockback and Threats. Engagement, Overwatch and Move Preview are updated.
 - **Saves:** nothing a save stores changes, so this fits the current version line.
 
 ## Decisions
@@ -209,9 +239,12 @@ party's turns end where they started.
 - **Diagonal neighbours count for 70%.**
 - **No Defense bonus for adjacent allies.** An earlier draft gave +10% each. Blocking a tile is benefit enough.
 - **Overwatch covers all 8 tiles around the unit.**
+- **Heals and shields get weaker in a crowd too**, since they scale with M.Atk.
+- **Knockback goes by the damage dealt**, and only the thrown unit takes collision damage.
 
 Still to confirm:
 
-1. **Heals and shields get weaker in a crowd too.** Recommended: yes. They scale with M.Atk, and it gives healers a
-   reason to keep their distance.
-2. **Collisions hurt allies too.** Recommended: yes, with a warning first, as area attacks already do.
+1. **How much Health a tile of knockback takes.** The plan says 20%. Recommended: 10%, because at 20% most knockback
+   skills stop pushing anyone (see the table above).
+2. **Push skills need a lower step of their own.** Recommended: about 5% a tile for Sonic Boom and Shove, and less for a
+   Griffon's Wing Buffet. At 5%, Sonic Boom moves most enemies up to level 14 by 1 to 2 tiles, close to its 2 tiles today.
