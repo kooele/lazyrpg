@@ -984,7 +984,7 @@ export class Battle {
 
   /** The basic attack as listed (a bow's is its moded Basic Attack, whatever the mode). */
   private rawBasic(u: Unit): SkillDef {
-    return SKILLS[allSkills(u.character)[0] ?? 'basic_attack'];
+    return SKILLS[this.skillIds(u)[0] ?? 'basic_attack'];
   }
 
   /**
@@ -1566,9 +1566,19 @@ export class Battle {
   }
 
   /** Weapon skills followed by skill-tree skills. */
-  skillIds(u: Unit): string[] {
-    return allSkills(u.character);
+  skillIds(u: Unit): readonly string[] {
+    // Asked all the time, and it only changes with the weapon or the skills learned.
+    const { weapon, level, skillIds, passiveIds } = u.character;
+    const known = this.skillLists.get(u.character);
+    if (known && known.weapon === weapon && known.level === level && known.skills === skillIds && known.count === skillIds.length
+      && known.passives === passiveIds && known.passiveCount === passiveIds?.length) return known.ids;
+    const ids = allSkills(u.character);
+    this.skillLists.set(u.character, { weapon, level, skills: skillIds, count: skillIds.length, passives: passiveIds, passiveCount: passiveIds?.length, ids });
+    return ids;
   }
+
+  /** Each character's allSkills, with what it was worked out from (see skillIds). */
+  private skillLists = new WeakMap<Character, { weapon: Character['weapon']; level: number; skills: string[]; count: number; passives?: string[]; passiveCount?: number; ids: readonly string[] }>();
 
   isReady(u: Unit, skillId: string): boolean {
     if ((u.cooldowns[skillId] ?? 0) <= 0) return true;
@@ -2762,6 +2772,28 @@ export class Battle {
 
   /** Tiles `team` can currently see: within some living member's Vision, in line of sight. Everything while vision is off. */
   visibleTiles(team: Team): Set<string> {
+    const steady = this.steadySight?.[team];
+    if (steady) return steady;
+    const tiles = this.lookAround(team);
+    if (this.steadySight) this.steadySight[team] = tiles;
+    return tiles;
+  }
+
+  /** What each team sees while nothing moves, once asked (see whileStill). */
+  private steadySight: Partial<Record<Team, Set<string>>> | null = null;
+
+  /** Run `fn`, in which nobody moves or falls: what each side sees is worked out once (the AI weighing its options). */
+  whileStill<T>(fn: () => T): T {
+    const before = this.steadySight;
+    this.steadySight = {};
+    try {
+      return fn();
+    } finally {
+      this.steadySight = before;
+    }
+  }
+
+  private lookAround(team: Team): Set<string> {
     const viewers = this.living(team);
     const enabled = this.rules.vision.enabled;
     // Worked out again only when the team's units move (or their Vision changes); everything else reads the cache.
@@ -4023,6 +4055,11 @@ export class Battle {
     return [{ type: 'passive', target: source.uid, name, text: name }];
   }
 
+  /** The share of a status's damage (Burn, Poison) that gets through to `u`: less with Defense, if it's reduced by it. */
+  statusDamageShare(u: Unit, mitigated: boolean | undefined): number {
+    return mitigated ? defenseMultiplier(this.stat(u, 'defense')) : 1;
+  }
+
   /**
    * Damage from a status (a Burn tick, an Explosion): `pct` of max Health. Mitigated statuses are reduced by
    * Defense and absorbed by shields like a hit; others ignore both.
@@ -4031,7 +4068,7 @@ export class Battle {
     // Northerner: Burn and Explosion hurt more.
     const weak = status ? traitsOf(u.character).find((t) => TRAITS[t].statusDamage?.statuses.includes(status)) : undefined;
     const raw = u.stats.health * pct * (weak ? TRAITS[weak].statusDamage!.mult : 1);
-    const amount = Math.max(1, Math.round(mitigated ? raw * defenseMultiplier(this.stat(u, 'defense')) : raw));
+    const amount = Math.max(1, Math.round(raw * this.statusDamageShare(u, mitigated)));
     const events: BattleEvent[] = [];
     if (weak) this.reveal(u, weak, events);
     return [...events, ...this.dealDamage(u, amount, source, 'status', !mitigated)];

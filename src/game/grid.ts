@@ -146,20 +146,36 @@ export function tilesBetween(a: Point, b: Point): Point[] {
  * Pass `blocker` to also treat other tiles as blocking (used for line of fire).
  */
 export function hasLineOfSight(map: BattleMap, a: Point, b: Point, blocker?: (p: Point) => boolean): boolean {
-  const blocks = (p: Point) => inBounds(map, p.x, p.y) && (TERRAIN[map.tiles[p.y][p.x]].blocksSight || !!blocker?.(p));
-  const isEnd = (p: Point) => (p.x === a.x && p.y === a.y) || (p.x === b.x && p.y === b.y);
+  const blocks = (x: number, y: number) => inBounds(map, x, y) && (TERRAIN[map.tiles[y][x]].blocksSight || !!blocker?.({ x, y }));
   const n = Math.ceil(dist(a, b) * 8);
+  let lastX = a.x;
+  let lastY = a.y;
   for (let i = 1; i < n; i++) {
     const t = i / n;
     const fx = a.x + (b.x - a.x) * t;
     const fy = a.y + (b.y - a.y) * t;
     // Where the line runs exactly along a tile edge or through a corner, it slips between the tiles on either side:
     // it's blocked only if every one of them blocks (so a single rock at a diagonal corner doesn't cut the view).
-    const xs = onEdge(fx) ? [Math.floor(fx), Math.ceil(fx)] : [Math.round(fx)];
-    const ys = onEdge(fy) ? [Math.floor(fy), Math.ceil(fy)] : [Math.round(fy)];
-    const cells: Point[] = [];
-    for (const x of xs) for (const y of ys) if (!isEnd({ x, y })) cells.push({ x, y });
-    if (cells.length && cells.every(blocks)) return false;
+    const edgeX = onEdge(fx);
+    const edgeY = onEdge(fy);
+    const x0 = edgeX ? Math.floor(fx) : Math.round(fx);
+    const y0 = edgeY ? Math.floor(fy) : Math.round(fy);
+    if (!edgeX && !edgeY) {
+      if (x0 === lastX && y0 === lastY) continue; // still on the tile just looked at
+      lastX = x0;
+      lastY = y0;
+    }
+    // (Called for every tile in sight of everyone, so nothing is allocated here.)
+    let any = false;
+    let open = false;
+    for (let x = x0; x <= (edgeX ? x0 + 1 : x0) && !open; x++) {
+      for (let y = y0; y <= (edgeY ? y0 + 1 : y0) && !open; y++) {
+        if ((x === a.x && y === a.y) || (x === b.x && y === b.y)) continue;
+        any = true;
+        open = !blocks(x, y);
+      }
+    }
+    if (any && !open) return false;
   }
   return true;
 }

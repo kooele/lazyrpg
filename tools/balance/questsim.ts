@@ -11,7 +11,7 @@
 //     empty moves to the village tile nearest it instead) and the others fight wherever it's best.
 // The battle's score is the quest's payout share (completion against fullAt) less HEALTH_WEIGHT x the Health lost.
 import type { QuestType } from '../../src/data/types';
-import { bestAction, bestActionOn, bestFreeAction, planTurn, preferredMode, preferredSwap, runAiTurn, shouldDisengage, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
+import { aiActions, bestAction, bestActionOn, bestFreeAction, planTurn, preferredMode, preferredSwap, runAiTurn, shouldDisengage, takeStep, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
 import { Battle, deploymentTiles, generateMix, makeUnit, type Unit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
 import { DIRS, SIDES, dist, generateMap, key, passable, type Point } from '../../src/game/grid';
@@ -65,15 +65,10 @@ function stepToward(b: Battle, u: Unit, field: Map<string, number>): void {
   if (best) b.move(u, best);
 }
 
-/** Act after an objective move: the best action if there is one, else wait. */
+/** Act after an objective move: whatever is worth doing from there, else wait. */
 function act(b: Battle, u: Unit): void {
   if (!u.alive || !b.canAct(u) || b.outcome()) return;
-  const free = bestFreeAction(b, u);
-  if (free) b.perform(u, free.id, free.target);
-  if (!b.canAct(u) || b.outcome()) return;
-  const action = bestAction(b, u);
-  if (action) b.perform(u, action.id, action.target);
-  else b.wait(u);
+  for (const step of aiActions(b, u)) takeStep(b, u, step);
 }
 
 const foeNear = (b: Battle, u: Unit) => !!u.engagedWith || b.knownFoes(u).some((f) => dist(f.at, u) <= ENGAGE);
