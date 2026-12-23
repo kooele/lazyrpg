@@ -6,12 +6,12 @@ import { createCharacter, freePoints, makeRng } from '../src/game/character';
 import { buySlave, marketDay, newCampaign, sellSlave } from '../src/game/city';
 import { healthOf, moraleOf } from '../src/game/condition';
 import { MAX_PARTY_SIZE } from '../src/data/content';
-import { contractExpectations, isSlave, slaveContract, slaveRelationship, talentPriceFactor } from '../src/game/contracts';
+import { contractExpectations, isSlave, slaveContract, slaveRelationship, slaveTax, talentPriceFactor } from '../src/game/contracts';
 import { rivalFighters, simulateGuildDay } from '../src/game/guild';
 import { gear } from '../src/game/gear';
 import { parseSave, serializeSave } from '../src/game/save';
 import { randomAdventurer } from '../src/game/people';
-import { averagePenalty, breakUp, extrasDrawn, fitToQuest, leaderOf, partyRelationship, rivalDay, rivalHiring, rivalLineup, seatLeader, shareReward, takeToll } from '../src/game/rivals';
+import { averagePenalty, breakUp, extrasDrawn, fitToQuest, leaderOf, livingOf, partyRelationship, rivalDay, rivalHiring, rivalLineup, rivalTerms, seatLeader, shareReward, takeToll } from '../src/game/rivals';
 import { resolveShowmatch, showmatchCheck } from '../src/game/showmatch';
 import { takeReveals } from '../src/game/traits';
 import { wealthOf } from '../src/game/wealth';
@@ -234,6 +234,40 @@ describe('how rival parties live', () => {
     expect(hire(R.S, 1e6)).toBe(8);
     // No gold in hand, no extras, however renowned.
     expect(hire(R.S, 0)).toBe(5);
+  });
+
+  it('they live as well as they can afford, which moves their Morale', () => {
+    const s = start();
+    s.day = 8;
+    const p = party(s, 4, 8, 100, 0);
+    const slave = enslaved(p.members[3], 60);
+    p.leader = p.members[0].character.id;
+    const slaves = GUILD.food.poor.pricePerPerson + GUILD.lodging.stablesPerPerson;
+    const cost = (food: number, night: number) => 3 * (food + night) + slaves;
+    const F = GUILD.food;
+    const I = GUILD.inns;
+    const [poor, common, fine, luxury] = [
+      cost(F.poor.pricePerPerson, GUILD.lodging.stablesPerPerson), cost(F.common.pricePerPerson, I.standard.pricePerPerson),
+      cost(F.fine.pricePerPerson, I.highEnd.pricePerPerson), cost(F.luxury.pricePerPerson, I.luxury.pricePerPerson),
+    ];
+    // Four paydays: two members' wages and the slave's tax.
+    const reserve = 4 * (rivalTerms(p.members[1]).pay + rivalTerms(p.members[2]).pay + slaveTax(slave));
+    const food = (gold: number) => livingOf(p, gold).food;
+    expect([poor - 1, poor, 7 * common - 1, 7 * common].map(food)).toEqual(['none', 'poor', 'poor', 'common']);
+    expect([28 * fine + reserve - 1, 28 * fine + reserve, 28 * luxury + reserve].map((g) => food(Math.ceil(g)))).toEqual(['common', 'fine', 'luxury']);
+    // A day of it, everyone hurt enough to Recover (which leaves Morale alone): what it costs, and what they make of it.
+    const day = (gold: number) => {
+      p.gold = Math.ceil(gold);
+      for (const m of p.members) Object.assign(m.character, { health: 30, morale: 50 });
+      rivalDay(s, p, new Set(), () => 0.99, quiet);
+      return [Math.ceil(gold) - p.gold, moraleOf(p.members[1].character), moraleOf(slave)];
+    };
+    expect(day(28 * luxury + reserve)).toEqual([luxury, 56, 50]);
+    expect(day(28 * fine + reserve)).toEqual([fine, 53, 50]);
+    expect(day(7 * common)).toEqual([common, 50, 50]);
+    expect(day(poor)).toEqual([poor, 47, 50]);
+    // Not a day of the worst: no food and a night outside, slaves too.
+    expect(day(poor - 1)).toEqual([0, 44, 47]);
   });
 
   it('those that keep slaves buy them at the market, never more than their free members', () => {

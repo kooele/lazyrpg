@@ -43,6 +43,14 @@ export interface StrengthConfig {
 export type InnTier = 'standard' | 'highEnd' | 'luxury';
 
 /** A wealth tier (see guild.json wealth): shown instead of the gold, and how they live and bargain in the guild hall. */
+/** A way for a rival party's members to live: see guild.json simulation._living. */
+export interface Living {
+  food: FoodTier;
+  lodging: 'stables' | InnTier;
+  /** Days of it the party must have the gold for. */
+  days: number;
+}
+
 export interface WealthTier {
   name: string;
   /** Wealth below this many gold (the last tier: no limit). */
@@ -425,6 +433,8 @@ export interface GuildConfig {
     /** Rival parties' gold, and who they take on: see guild.json simulation._hiring. */
     lootShare: number;
     startingWeeks: [number, number];
+    /** Worst first. */
+    living: Living[];
     hireChance: number;
     extraHireChance: number;
     maxExtras: number;
@@ -550,6 +560,16 @@ function parseFood(v: unknown): GuildConfig['food'] {
   if (!(FOOD_TIERS as readonly unknown[]).includes(o.default)) fail('food.default', `must be one of: ${FOOD_TIERS.join(', ')}`);
   out.default = o.default as FoodTier;
   return out;
+}
+
+function parseLiving(v: unknown): Living[] {
+  if (!Array.isArray(v) || !v.length) fail('simulation.living', 'must be a non-empty list');
+  return (v as unknown[]).map((t, i) => {
+    const p = `simulation.living[${i}]`;
+    const x = obj(t, p);
+    if (!(FOOD_TIERS as readonly unknown[]).includes(x.food)) fail(`${p}.food`, `must be one of: ${FOOD_TIERS.join(', ')}`);
+    return { food: x.food as FoodTier, lodging: defaultLodging(x.lodging, `${p}.lodging`), days: num(x.days, `${p}.days`, 1) };
+  });
 }
 
 function parseWealth(v: unknown): GuildConfig['wealth'] {
@@ -1003,13 +1023,14 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       };
     })(),
     simulation: {
-      ...numbers<Omit<GuildConfig['simulation'], 'partySize' | 'rankPartySize' | 'failInjury' | 'battleRounds' | 'startingWeeks'>>(s, 'simulation',
+      ...numbers<Omit<GuildConfig['simulation'], 'partySize' | 'rankPartySize' | 'failInjury' | 'battleRounds' | 'startingWeeks' | 'living'>>(s, 'simulation',
         ['targetAdventurers', 'targetParties', 'poolTarget', 'fullPartyShare', 'questChancePerDay', 'minSuccess', 'maxSuccess', 'promotionChance', 'freshRecruitShare', 'arrivalGrowthPerYear', 'lossChanceOnSuccess',
           'lossChanceOnFailure', 'wipeChanceOnFailure', 'levelUpChanceOnSuccess', 'levelUpFalloff', 'deathLevelFalloff', 'minDeathFactor', 'recruitLevelGap', 'retireChancePerDay', 'maxLevel',
           'winInjury', 'fitPenalty', 'lootShare', 'hireChance', 'extraHireChance', 'maxExtras', 'reserveWeeks', 'slaverShare']),
       failInjury: range(s.failInjury, 'simulation.failInjury', 0),
       battleRounds: range(s.battleRounds, 'simulation.battleRounds', 1),
       startingWeeks: range(s.startingWeeks, 'simulation.startingWeeks', 0),
+      living: parseLiving(s.living),
       partySize: range(s.partySize, 'simulation.partySize', 1),
       rankPartySize: perRank(s.rankPartySize, 'simulation.rankPartySize', 10),
     },

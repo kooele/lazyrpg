@@ -472,6 +472,13 @@
     "_hiring": "A rival party has gold of its own: what's left of rewards after its members' cuts, the quests' loot (lootShare of the reward) and its members' Minor Quests, less food, lodging, wages and slave tax at the player's prices. New ones start with startingWeeks weeks of those costs. Below a full lineup (5) it tries to take someone on with a chance of hireChance a day. Past that, up to maxExtras more, extraHireChance a day: one for each rank from C up whose renown it has, and only with reserveWeeks paydays' gold in hand. The leader draws no wages or cut, and never leaves. They hire within recruitLevelGap levels of the middle of their lineup; with nobody like that in the guild hall, the slaverShare of parties that keep slaves look at the slave market (never more slaves than free members), and to fill a lineup they settle for someone lower.",
     "lootShare": 0.5,
     "startingWeeks": [1, 5],
+    "_living": "How a rival party's free members live, worst first (its slaves always get what they expect: poor food and the stables). Each day the leader picks the best food and lodging the party has 'days' days' cost of in hand, on top of its reserveWeeks paydays for anything better than its members expect. They pay the city's prices, and it moves Morale as it does the player's party (see food and lodging). With less than a day of the worst, nothing is paid: no food, and they sleep outside.",
+    "living": [
+      { "food": "poor", "lodging": "stables", "days": 1 },
+      { "food": "common", "lodging": "standard", "days": 7 },
+      { "food": "fine", "lodging": "highEnd", "days": 28 },
+      { "food": "luxury", "lodging": "luxury", "days": 28 }
+    ],
     "hireChance": 0.3,
     "extraHireChance": 0.1,
     "maxExtras": 3,

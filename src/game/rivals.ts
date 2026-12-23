@@ -2,10 +2,10 @@
 // to them, how each member spends the day, the party's gold, and who they take on. By the same rules and prices as the
 // player's party, with nobody there to see it: none of their hidden traits are revealed. Pure logic (no Phaser).
 import { MAX_PARTY_SIZE, QUALITIES, WEAPON_TYPES } from '../data/content';
-import { GUILD, foodOfQuality } from '../data/guild';
+import { GUILD, foodOfQuality, foodQuality, isResidence, type CityLodging, type FoodTier, type Living } from '../data/guild';
 import type { FreeAdventurer, GameState, RivalMember, RivalParty } from '../data/types';
 import type { Rng } from './character';
-import { changeHealth, changeMorale, combatPenalty, healthLoss, healthOf, injuryRatio, moraleOf, ownActivity, questMoraleLoss, spendDay } from './condition';
+import { changeHealth, changeMorale, combatPenalty, foodMorale, healthLoss, healthOf, injuryRatio, lodgingMorale, moraleOf, ownActivity, questMoraleLoss, spendDay } from './condition';
 import { contractExpectations, hallOf, isSlave, obedienceAfterDay, quitter, relationshipOf, renownPremium, slaveContract, slaveRelationship, slaveTax, talentPriceFactor } from './contracts';
 import { gear } from './gear';
 import { askingPrice, offerObedience, toOffer } from './slaveMarket';
@@ -119,12 +119,28 @@ const paydayCost = (m: RivalMember) => (isSlave(m.character) ? slaveTax(m.charac
 /** Those the party owes something each payday: everyone but its leader. */
 const payroll = (p: RivalParty) => p.members.filter((m) => m !== leaderOf(p));
 
-/** A day's food and lodging for a member: what they expect, at the city's prices (slaves: the stables). */
-function keepCost(m: RivalMember): number {
-  const L = GUILD.lodging;
-  return isSlave(m.character)
-    ? GUILD.food[foodOfQuality(L.slaveExpectedQuality)].pricePerPerson + L.stablesPerPerson
-    : GUILD.food[foodOfQuality(L.expectedQuality)].pricePerPerson + GUILD.inns.standard.pricePerPerson;
+/** What someone eats and where they sleep. */
+type Keep = { food: FoodTier; lodging: CityLodging };
+const keepCost = (k: Keep) => GUILD.food[k.food].pricePerPerson
+  + (k.lodging === 'outside' ? 0 : k.lodging === 'stables' ? GUILD.lodging.stablesPerPerson : isResidence(k.lodging) ? 0 : GUILD.inns[k.lodging].pricePerPerson);
+
+/** Unpaid for: no food, and a night outside. */
+const NOTHING: Keep = { food: 'none', lodging: 'outside' };
+/** What members expect: slaves poor food and the stables, everyone else common food and an inn. */
+const SLAVES_KEEP: Keep = { food: foodOfQuality(GUILD.lodging.slaveExpectedQuality), lodging: 'stables' };
+const USUAL_KEEP: Keep = { food: foodOfQuality(GUILD.lodging.expectedQuality), lodging: 'standard' };
+
+/** A day's food and lodging for the whole party, its free members living at `k` (slaves get theirs, if anyone does). */
+const partyKeep = (p: RivalParty, k: Keep) =>
+  sum(p.members, (m) => keepCost(k !== NOTHING && isSlave(m.character) ? SLAVES_KEEP : k));
+
+/**
+ * How well a party lives with `gold` in hand: the best of simulation.living it has that many days' cost of, on top of
+ * its reserve for anything better than its members expect. Not even a day of the worst: nothing.
+ */
+export function livingOf(p: RivalParty, gold = p.gold ?? 0): Keep {
+  const spare = (l: Living) => (foodQuality(l.food) > GUILD.lodging.expectedQuality ? reserve(p) : 0);
+  return [...SIM.living].reverse().find((l) => gold >= l.days * partyKeep(p, l) + spare(l)) ?? NOTHING;
 }
 
 /**
@@ -133,7 +149,7 @@ function keepCost(m: RivalMember): number {
  */
 export function endow(p: RivalParty, rng: Rng): void {
   const [lo, hi] = SIM.startingWeeks;
-  p.gold = Math.round((sum(payroll(p), paydayCost) + 7 * sum(p.members, keepCost)) * (lo + (hi - lo) * rng()));
+  p.gold = Math.round((sum(payroll(p), paydayCost) + 7 * partyKeep(p, USUAL_KEEP)) * (lo + (hi - lo) * rng()));
   if (rng() < SIM.slaverShare) p.slavers = true;
 }
 
@@ -184,8 +200,8 @@ function shopping(p: RivalParty, m: RivalMember, rng: Rng): void {
 
 /**
  * A rival party's day: everyone recovers overnight, and those who didn't go on a quest (`went`) rest or do Minor Quests
- * as an adventurer on Auto would (ownActivity), for the party's gold. The party pays for food and lodging, and on
- * payday wages and slave tax. Slaves' Obedience moves as the player's do. Members at 0 Morale walk out, all but the leader.
+ * as an adventurer on Auto would (ownActivity), for the party's gold. The party pays for food and lodging as well as
+ * it can afford (livingOf), which moves Morale, and on payday wages and slave tax. Slaves' Obedience moves as the player's do. Members at 0 Morale walk out, all but the leader.
  */
 export function rivalDay(state: GameState, p: RivalParty, went: ReadonlySet<string>, rng: Rng, news: (text: string) => void): void {
   let gold = p.gold ?? 0;
@@ -196,7 +212,13 @@ export function rivalDay(state: GameState, p: RivalParty, went: ReadonlySet<stri
     if (act === 'oddJobs') gold += minorQuestsGold(c);
     if (isSlave(c)) c.contract.obedience = obedienceAfterDay(c.contract.obedience, slaveRelationship({}, m.greed), act === 'oddJobs');
   }
-  p.gold = Math.max(0, gold - sum(p.members, keepCost));
+  // Food and lodging, as well as the party can afford, and what everyone makes of it.
+  const living = livingOf(p, gold);
+  p.gold = gold - partyKeep(p, living);
+  for (const { character: c } of p.members) {
+    const { food, lodging } = living !== NOTHING && isSlave(c) ? SLAVES_KEEP : living;
+    changeMorale(c, foodMorale(c, food) + lodgingMorale(c, lodging), false);
+  }
   if (state.day % 7 === 0) payday(state, p);
   for (const m of p.members) shopping(p, m, rng);
   const lead = leaderOf(p);

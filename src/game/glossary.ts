@@ -212,7 +212,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `The Quest Board is shared with every rival party, and they take quests from it every day, the best deals first. In a slow week the rivals may take every quest at your rank.\n\n`
     + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);
   add('Quests', 'Rival Parties',
-    `Rival parties are made of adventurers like yours: they're paid, take their cut of each win, buy better gear, level up and learn skills. Quests cost them Health and Morale, and they rest until they're fit again. See them on the Leaderboard.\n\n`
+    `Rival parties are made of adventurers like yours: they're paid, take their cut of each win, buy better gear, level up and learn skills. Quests cost them Health and Morale, and they rest until they're fit again. Rich parties eat and lodge better, which keeps their Morale up; poor ones make do with worse. See them on the Leaderboard.\n\n`
     + `They hire from the guild hall until they have ${MAX_PARTY_SIZE} members, near their own level if they can, and those with the renown and the gold for it keep up to ${G.simulation.maxExtras} more. A few keep slaves.\n\n`
     + `Each has a leader, who runs its gold and never leaves. Its party relationship with yours averages its members' (see Relationship), the leader's counting most.\n\n`
     + `A party lasts as long as someone is left to lead it; its slaves then go to the slave market.`);
