@@ -234,7 +234,7 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
         if (def.failChance || def.apLoss || def.taunt || def.frozen) score += lands * 30 * lasts * (def.failChance ? n : 1);
         if (how) score += lands * how.debuff(u, t, a.status);
       } else if (friendly && !def.debuff && !t.statuses.some((x) => x.id === a.status)) {
-        // Buffs (Howl's and War Cry's Frenzy, Protection): the damage they add or prevent while they last.
+        // Buffs (Howl's Frenzy, War Cry's Rallied, Protection): the damage they add or prevent while they last.
         score += buffValue(battle, u, skill, from, t, a.status, a.turns);
       }
     }
@@ -1136,19 +1136,23 @@ export function raidsOn(battle: Battle, u: Unit): boolean {
 
 /**
  * Nimble Escape (Hit and Run): where `u` goes with the free move it got for spending its last AP: the tile in reach
- * where it's safest (engaged: of those around its opponent). Null when it has no free move, can't use it (Frozen), or
- * is no safer anywhere else.
+ * where it's safest (engaged: of those around its opponent). In as much danger everywhere, it at least steps back from
+ * the nearest foe. Null when it has no free move, can't use it (Frozen), or is as well off where it stands.
  */
 export function bonusMoveTile(battle: Battle, u: Unit): Point | null {
   if (!u.bonusMove || !battle.canMove(u) || battle.outcome()) return null;
   const threats = foeThreats(battle, u);
+  // How far off the nearest foe is: it only matters while one could get to it, and not in an engagement.
+  const room = (p: Point) => (u.engagedWith ? 0 : Math.min(...threats.map((t) => dist(t.at, p))));
   let safest: Point | null = null;
   let least = threatAt(battle, u, u, threats);
+  let most = room(u);
   for (const tile of reachableTiles(battle, u).tiles) {
     const threat = threatAt(battle, u, tile, threats);
-    if (threat >= least - EPS) continue;
+    if (threat > least - EPS && (threat > least + EPS || least < EPS || room(tile) <= most + EPS)) continue;
     safest = tile;
     least = threat;
+    most = room(tile);
   }
   return safest;
 }

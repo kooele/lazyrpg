@@ -1142,6 +1142,21 @@ describe('enemies', () => {
     expect(allSkills(makeEnemy('grey_wolf', 2, makeRng(1)))).toEqual(['bite', 'hamstring_bite', 'pounce']);
   });
 
+  it("Howl and War Cry go by each ally's own P.Atk, so they grow with the band; together they add up", () => {
+    const band = setup(openMap(), [
+      { c: makeEnemy('orc_warchief', 15, makeRng(1)), team: 'enemy', at: { x: 5, y: 3 } }, { c: makeEnemy('worg', 7, makeRng(1)), team: 'enemy', at: { x: 7, y: 3 } },
+      { c: makeEnemy('goblin', 1, makeRng(1)), team: 'enemy', at: { x: 5, y: 5 } }, { c: hero(), team: 'player', at: { x: 0, y: 0 } },
+    ]);
+    const [chief, worg, goblin] = band.units;
+    const atk = [chief, worg, goblin].map((u) => u.stats.pAtk);
+    const now = () => [chief, worg, goblin].map((u) => band.battle.stat(u, 'pAtk'));
+    band.battle.endPhase();
+    band.battle.perform(worg, 'howl', worg);
+    expect(now()).toEqual(atk.map((a) => Math.round(a * 1.1)));
+    band.battle.perform(chief, 'war_cry', chief);
+    expect(now()).toEqual(atk.map((a) => Math.round(a * 1.3)));
+  });
+
   it('enemies of the first three levels keep to weak skills: nothing a party that young has no answer to', () => {
     for (const e of Object.values(ENEMIES)) {
       if (e.level > 3) continue;
@@ -1157,7 +1172,8 @@ describe('enemies', () => {
         expect(!!s.hits?.length && s.ap === 0, why).toBe(false);
         expect(!!s.startStealth || !!s.onKillStatus, why).toBe(false);
         if (s.selfStatus?.some((a) => STATUSES[a.status].stealth)) expect(s.ap, why).toBe('end');
-        if (s.turnStatus) expect(s.turnStatus.every, why).toBeGreaterThanOrEqual(3);
+        // A free move every turn is a short one.
+        if (s.turnStatus) expect((s.turnStatus.every ?? 1) >= 3 || (STATUSES[s.turnStatus.status].bonusMoveShare ?? 1) <= 0.5, why).toBe(true);
       }
     }
   });

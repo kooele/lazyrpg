@@ -254,17 +254,17 @@ describe('passives', () => {
     expect(fs[0].x).toBeGreaterThan(2);
   });
 
-  it('Fanatics never flee; Nimble Escape and Aggressive come at the start of the turn, every third one', () => {
+  it('Fanatics never flee; Nimble Escape comes at the start of every turn, Aggressive of every third', () => {
     const { battle, fs } = fight([{ x: 10, y: 8 }], [{ type: 'cultist', at: { x: 1, y: 1 } }, { type: 'goblin', at: { x: 1, y: 6 } }, { type: 'orc', at: { x: 3, y: 6 } }]);
     fs[0].hp = 1;
     expect(wantsToFlee(battle, fs[0])).toBe(false);
     expect(battle.stat(fs[2], 'movement')).toBe(fs[2].stats.movement + 12); // round 1: Aggressive's Rush
-    expect(has(fs[1], 'nimble')).toBe(true); // round 1, then every third
-    fs[1].statuses = [];
-    for (const nimble of [false, false, true]) {
+    expect(has(fs[1], 'nimble')).toBe(true);
+    for (const rush of [false, false, true]) {
       battle.endPhase();
       battle.endPhase();
-      expect(has(fs[1], 'nimble'), `round ${battle.round}`).toBe(nimble);
+      expect(has(fs[1], 'nimble'), `round ${battle.round}`).toBe(true);
+      expect(has(fs[2], 'rush'), `round ${battle.round}`).toBe(rush);
     }
   });
 
@@ -328,17 +328,23 @@ describe('Nimble Escape: the free move after the attack', () => {
       return threatAt(battle, g, { x, y });
     }));
     expect(threatAt(battle, g, tile)).toBe(least);
-    expect(least).toBeLessThan(threatAt(battle, g, g));
+    // Half its Movement (18): two tiles straight back. The hero can still get to it, but no longer hits it from where it stands.
+    expect(battle.moveBudget(g)).toBe(g.stats.movement / 2);
+    expect(dist(tile, h)).toBeGreaterThanOrEqual(4);
     battle.move(g, tile);
     expect(bonusMoveTile(battle, g)).toBeNull(); // used up
   });
 
-  it('stays where it is when nowhere in reach is safer', () => {
-    // A small field: the hero threatens every tile of it.
-    const { battle, h, g } = goblinAt('spear', { x: 4, y: 4 }, openMap(6, 6));
+  it('stays where it is with its back to the wall, or when nobody can get to it', () => {
+    // A small field: the hero threatens every tile of it, and the goblin is already as far off as it gets.
+    const { battle, h, g } = goblinAt('spear', { x: 4, y: 5 }, openMap(5, 6));
     battle.perform(g, 'basic_attack', h);
     expect(battle.canMove(g)).toBe(true);
     expect(bonusMoveTile(battle, g)).toBeNull();
+    const far = goblinAt('shortbow', { x: 9, y: 4 });
+    Object.assign(far.g, { bonusMove: true, bonusMoveShare: 0.5 });
+    expect(threatAt(far.battle, far.g, far.g)).toBe(0);
+    expect(bonusMoveTile(far.battle, far.g)).toBeNull();
   });
 
   it('only circles the opponent while engaged', () => {

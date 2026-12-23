@@ -131,6 +131,8 @@ export interface Unit {
   surrendered?: boolean;
   /** Hit and Run fired: the unit has one free movement action left this turn (walk, or a Movement, Leap or Teleport skill). */
   bonusMove?: boolean;
+  /** The share of its Movement that free move has (Nimble Escape: half). Missing = all of it. */
+  bonusMoveShare?: number;
   /** A party member who left the map by an exit (see Battle.exit): out of the fight, safe, and not fallen. */
   exited?: boolean;
   /** A party member who fell: bleeding out, stabilized or dead (`alive` is false for all three). */
@@ -1582,9 +1584,13 @@ export class Battle {
     return this.canAct(u) && !u.moved && u.ap >= 1 && (!u.engagedWith || this.rules.circling.movement > 0) && !this.isFrozen(u);
   }
 
-  /** The Movement its regular move has: all of it, or while engaged the share it can circle its opponent with. */
+  /**
+   * The Movement its move has: all of it, while engaged the share it can circle its opponent with, or the share a free
+   * move comes with (Nimble Escape). The smaller share counts, not one of the other.
+   */
   moveBudget(u: Unit, loose = false): number {
-    return this.stat(u, 'movement') * (u.engagedWith && !loose ? this.rules.circling.movement : 1);
+    const circling = u.engagedWith && !loose ? this.rules.circling.movement : 1;
+    return this.stat(u, 'movement') * Math.min(circling, (u.bonusMove && u.bonusMoveShare) || 1);
   }
 
   /** Is the unit's turn still going (it may have AP or free actions left)? */
@@ -2145,6 +2151,7 @@ export class Battle {
     if (!st) return [];
     u.statuses = u.statuses.filter((x) => x !== st);
     u.bonusMove = true;
+    u.bonusMoveShare = STATUSES[st.id].bonusMoveShare;
     u.acted = false;
     u.ap = 1;
     u.moved = false;
