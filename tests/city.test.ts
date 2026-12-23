@@ -81,18 +81,18 @@ describe('ranks and the leaderboard', () => {
     expect(rankCounts(4)).toMatchObject({ A: 1 });
   });
 
-  it('a new game: about 100 adventurers in 20 parties, and the player starts at D rank', () => {
+  it('a new game: about 130 adventurers in 20 parties, and the player starts at D rank', () => {
     const s = start();
     expect(s.guild.rivals).toHaveLength(20);
-    expect(adventurerCount(s)).toBeGreaterThan(85);
-    expect(adventurerCount(s)).toBeLessThan(120);
+    expect(adventurerCount(s)).toBeGreaterThan(110);
+    expect(adventurerCount(s)).toBeLessThan(145);
     expect(s.rank).toBe('D');
     const lb = leaderboard(s);
     expect(lb.at(-1)!.isPlayer).toBe(true);
     expect(lb.filter((e) => e.rank === 'A')).toHaveLength(rankCounts(GUILD.simulation.targetParties + 1).A);
   });
 
-  it('stays near 135 adventurers and 20 parties over two years, with wipes and newcomers', () => {
+  it('stays near 130 adventurers and 20 parties over two years, with wipes and newcomers', () => {
     for (const seed of [1, 2, 3]) {
       const s = start(seed);
       const rng = makeRng(seed * 31);
@@ -105,8 +105,8 @@ describe('ranks and the leaderboard', () => {
         parties.push(s.guild.rivals.length);
       }
       const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-      expect(mean(counts)).toBeGreaterThan(120);
-      expect(mean(counts)).toBeLessThan(155);
+      expect(mean(counts)).toBeGreaterThan(115);
+      expect(mean(counts)).toBeLessThan(145);
       expect(mean(parties)).toBeGreaterThan(16);
       expect(mean(parties)).toBeLessThan(25);
       expect(s.guild.news.some((n) => /registered|joined|arrived|wiped|lost|disbanded/.test(n.text))).toBe(true);
@@ -556,7 +556,8 @@ describe('ranks and the leaderboard', () => {
       const r = payRatio(q);
       const slack = 2.5 / fairReward(q) + 0.05;
       if (q.reward > 5) expect(r).toBeGreaterThan(GUILD.board.pay[0] - slack);
-      expect(r).toBeLessThan(Math.max(GUILD.board.pay[1] + slack, 5 / fairReward(q) + 0.05));
+      // (Unless it pays more to be worth its enemies' loot.)
+      if (q.reward > Math.ceil(mostLoot(q) / 5) * 5) expect(r).toBeLessThan(Math.max(GUILD.board.pay[1] + slack, 5 / fairReward(q) + 0.05));
     }
     // Rival parties take quests off the board (not just expiry).
     const rng = makeRng(2);

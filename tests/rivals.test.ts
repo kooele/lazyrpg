@@ -11,8 +11,8 @@ import { rivalFighters, simulateGuildDay } from '../src/game/guild';
 import { gear } from '../src/game/gear';
 import { parseSave, serializeSave } from '../src/game/save';
 import { randomAdventurer } from '../src/game/people';
-import { breakUp, extrasDrawn, fitToQuest, leaderOf, partyRelationship, rivalDay, rivalHiring, rivalLineup, seatLeader, takeToll } from '../src/game/rivals';
-import { resolveShowmatch } from '../src/game/showmatch';
+import { averagePenalty, breakUp, extrasDrawn, fitToQuest, leaderOf, partyRelationship, rivalDay, rivalHiring, rivalLineup, seatLeader, shareReward, takeToll } from '../src/game/rivals';
+import { resolveShowmatch, showmatchCheck } from '../src/game/showmatch';
 import { takeReveals } from '../src/game/traits';
 import { wealthOf } from '../src/game/wealth';
 
@@ -23,12 +23,13 @@ describe('rival parties', () => {
     const s = start();
     const members = s.guild.rivals.flatMap((p) => p.members);
     expect(members.length).toBeGreaterThan(20);
+    const leaders = new Set(s.guild.rivals.map((p) => p.leader));
     for (const m of members) {
       expect(m.character.id).toBeTruthy();
       expect(m.character.weapon).toBeTruthy();
       expect(m.character.talents).toBeTruthy();
-      // Everyone but a slave has money of their own.
-      if (isSlave(m.character)) expect(wealthOf(m.character)).toBe(0);
+      // Everyone but slaves and leaders (the party's gold is theirs) has money of their own.
+      if (isSlave(m.character) || leaders.has(m.character.id)) expect(wealthOf(m.character)).toBe(0);
       else expect(wealthOf(m.character)).toBeGreaterThan(0);
       expect(m.greed).toBeGreaterThanOrEqual(0.8);
       expect(freePoints(m.character)).toBe(0);
@@ -40,7 +41,7 @@ describe('rival parties', () => {
   it('members are paid every 7th day (what they\'d ask of a party) and spend it on their gear', () => {
     const s = start();
     const p = s.guild.rivals[0];
-    const m = p.members[0];
+    const m = p.members.find((x) => x.character.id !== p.leader && !isSlave(x.character))!;
     m.character.weapon = gear(m.character.weapon!.type, 'masterwork');
     m.character.armor = gear('leather', 'masterwork');
     m.character.wealth = 0;
@@ -155,18 +156,63 @@ describe('how rival parties live', () => {
     expect(fitToQuest(p)).toBe(false);
   });
 
-  it('with a place free they hire from the hall, near their level, leaving some for the player', () => {
+  it('with a place free they hire from the hall: near their level, or else someone lower, down to the last one', () => {
     const s = start();
-    const p = party(s, 4, 3, 10, 0);
-    const before = s.guild.pool.length;
-    const fits = s.guild.pool.filter((a) => a.character.level <= 5).length;
-    expect(fits).toBeGreaterThan(0);
+    const p = party(s, 4, 12, 600, 0);
+    const [low, near, high] = s.guild.pool.slice(0, 3);
+    [low, near, high].forEach((a, i) => { a.character.level = [2, 9, 17][i]; });
+    s.guild.pool = [low, near, high];
     rivalHiring(s, p, () => 0, quiet);
-    expect([p.members.length, s.guild.pool.length]).toEqual([5, before - 1]);
+    expect(p.members.at(-1)!.character.id).toBe(near.character.id);
+    // Nobody left at their level (4 either way): the lower one will do, never someone far above it.
     p.members.pop();
-    s.guild.pool.length = S.hallReserve;
     rivalHiring(s, p, () => 0, quiet);
-    expect(p.members).toHaveLength(4);
+    expect(p.members.at(-1)!.character.id).toBe(low.character.id);
+    p.members.pop();
+    rivalHiring(s, p, () => 0, quiet);
+    expect([p.members.length, s.guild.pool]).toEqual([4, [high]]);
+    // Nothing is kept back for the player.
+    high.character.level = 12;
+    rivalHiring(s, p, () => 0, quiet);
+    expect([p.members.length, s.guild.pool]).toEqual([5, []]);
+  });
+
+  it('past a full lineup they only take someone near their level', () => {
+    const s = start();
+    const p = party(s, 5, 12, 600, 1e6);
+    s.guild.pool = s.guild.pool.slice(0, 1);
+    s.guild.pool[0].character.level = 2;
+    rivalHiring(s, p, () => 0, quiet);
+    expect(p.members).toHaveLength(5);
+    s.guild.pool[0].character.level = 10;
+    rivalHiring(s, p, () => 0, quiet);
+    expect(p.members).toHaveLength(6);
+  });
+
+  it('leaders run the party\'s gold: no wages or cut, and their savings are part of it; they never leave', () => {
+    const s = start();
+    s.day = 7;
+    const p = party(s, 3, 8, 100, 1000);
+    const [lead, other] = p.members.map((m) => m.character);
+    delete p.leader;
+    lead.level = 9;
+    lead.wealth = 300;
+    seatLeader(p);
+    expect([p.leader, p.gold, wealthOf(lead)]).toEqual([lead.id, 1300, 0]);
+    shareReward(p, p.members, 100);
+    expect(wealthOf(lead)).toBe(0);
+    expect(wealthOf(other)).toBeGreaterThan(0);
+    // Payday: everyone but the leader is paid.
+    const before = wealthOf(other);
+    rivalDay(s, p, new Set(), () => 0.99, quiet);
+    expect(wealthOf(lead)).toBe(0);
+    expect(wealthOf(other)).toBeGreaterThan(before);
+    // At 0 Morale the others walk out; the leader stays, even alone.
+    s.day = 8;
+    for (const m of p.members) Object.assign(m.character, { morale: 0, health: 1 });
+    rivalDay(s, p, new Set(), () => 0.99, quiet);
+    expect(p.members.map((m) => m.character.id)).toEqual([lead.id]);
+    expect(breakUp(s, p, quiet)).toBe(false);
   });
 
   it('past a full lineup, renown and gold decide how many more: up to 3', () => {
@@ -193,6 +239,9 @@ describe('how rival parties live', () => {
     p.slavers = true;
     const stock = s.market.slaves.length;
     expect(stock).toBeGreaterThan(GUILD.market.stock[0] + 1);
+    // Only with nobody at their level in the hall.
+    const hall = s.guild.pool;
+    for (const a of hall) a.character.level = 20;
     rivalHiring(s, p, () => 0, quiet);
     expect(p.members.filter((m) => isSlave(m.character))).toHaveLength(1);
     expect(s.market.slaves).toHaveLength(stock - 1);
@@ -201,7 +250,10 @@ describe('how rival parties live', () => {
     expect([bought.weapon?.quality, bought.armor?.quality]).toEqual(['crude', 'crude']);
     rivalHiring(s, p, () => 0, quiet);
     rivalHiring(s, p, () => 0, quiet);
-    // Two free, two slaves: the fifth is from the hall.
+    expect(p.members).toHaveLength(4);
+    // Two free, two slaves: no more until someone free joins.
+    hall[0].character.level = 1;
+    rivalHiring(s, p, () => 0, quiet);
     expect(p.members.map((m) => isSlave(m.character))).toEqual([false, false, true, true, false]);
   });
 
@@ -322,6 +374,20 @@ describe('how rival parties live', () => {
     r.state.day += 1;
     simulateGuildDay(r.state, makeRng(3));
     expect(r.state.guild.rivals.every((p) => p.gold !== undefined && p.members.some((m) => m.character.id === p.leader))).toBe(true);
+  });
+
+  it('they refuse a showmatch while their lineup averages more than a 10% battle penalty', () => {
+    const s = start();
+    const p = party(s, 5, 8, 1000, 1000);
+    Object.assign(p, { rank: 'C', lastDay: 0 });
+    // Right next to them on the leaderboard.
+    Object.assign(s, { rank: 'C', renown: 1001 });
+    for (const r of s.guild.rivals) if (r !== p) r.renown = 1;
+    for (const m of p.members) m.character.health = 70; // -10% each
+    expect(averagePenalty(p)).toBeCloseTo(GUILD.showmatch.maxPenalty);
+    expect(showmatchCheck(s, p.id)).toBeNull();
+    p.members[0].character.health = 67;
+    expect(showmatchCheck(s, p.id)?.short).toBe('They Need Rest');
   });
 
   it('a showmatch leaves the rival\'s fighters hurt and lower in spirits', () => {

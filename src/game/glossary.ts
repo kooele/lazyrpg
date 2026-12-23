@@ -213,9 +213,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);
   add('Quests', 'Rival Parties',
     `Rival parties are made of adventurers like yours: they're paid, take their cut of each win, buy better gear, level up and learn skills. Quests cost them Health and Morale, and they rest until they're fit again. See them on the Leaderboard.\n\n`
-    + `They hire from the guild hall until they have ${MAX_PARTY_SIZE} members. Those with the renown and the gold for it keep up to ${G.simulation.maxExtras} more. A few keep slaves.\n\n`
-    + `Each has a leader. Its party relationship with yours averages its members' (see Relationship), the leader's counting most.\n\n`
-    + `When a rival party breaks up, its members return to the guild hall, where you can hire them, and its slaves to the slave market.`);
+    + `They hire from the guild hall until they have ${MAX_PARTY_SIZE} members, near their own level if they can, and those with the renown and the gold for it keep up to ${G.simulation.maxExtras} more. When most adventurers have a party, or many have died, the hall can be bare. A few parties keep slaves.\n\n`
+    + `Each has a leader, who runs its gold and never leaves. Its party relationship with yours averages its members' (see Relationship), the leader's counting most.\n\n`
+    + `A party lasts as long as someone is left to lead it; its slaves then go to the slave market.`);
   add('Quests', 'Quest Types',
     `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
@@ -292,7 +292,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Climbing back above it in time resets the clock.`);
   const SM = G.showmatch;
   add('Ranks', 'Showmatches',
-    `Challenge a rival party from its details on the Leaderboard (⚔ marks those near enough). Showmatches are for ${SM.minRank}-rank parties and up, yours and theirs. Only parties within ${SM.placesApart} places of yours accept, each at most once every ${SM.cooldownDays} days, and not on a day they or you already went out.\n\n`
+    `Challenge a rival party from its details on the Leaderboard (⚔ marks those near enough). Showmatches are for ${SM.minRank}-rank parties and up, yours and theirs. Only parties within ${SM.placesApart} places of yours accept, each at most once every ${SM.cooldownDays} days, not on a day they or you already went out, and not while their battle penalties average more than ${pct(SM.maxPenalty)}.\n\n`
     + `Each side bets ${pct(SM.betShare)} of its renown, and the winner takes the loser's bet. There's no gold, loot or prisoners.\n\n`
     + `Your lineup fights their ${SM.fighters} best, as hurt or low on Morale as they are that day, on a ${SM.mapWidth}×${SM.mapHeight} tournament ground: sand inside the stands, a gate at each end, and the same cover on both halves. Beat them all to win; forfeiting counts as a loss.\n\n`
     + `Injuries are ${SM.injuryShare === 0.5 ? 'half' : pct(SM.injuryShare)} of a quest's, and nobody bleeds out. It takes the day like a quest: those who fought skip their schedule (a day of training XP instead) and can go for drinks. A win raises the relationship of your contract members and slaves who fought by ${SM.relationship}.`);

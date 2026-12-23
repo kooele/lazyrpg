@@ -357,7 +357,7 @@ export class GuildScene extends Phaser.Scene {
       row.add(text(this, 306, 4, adventurerRank(c.level), { fontSize: '14px', color: COLORS.gold }));
       row.add(text(this, 376, 4, weaponName(c), { fontSize: '13px' }));
       row.add(text(this, 236, 24, `Health ${healthOf(c)} · Morale ${moraleOf(c)}`, { fontSize: '11px', color: healthOf(c) < 50 ? COLORS.bad : COLORS.dim }));
-      row.add(text(this, 376, 24, `${armorName(c)} · ${isSlave(c) ? `Slave · Obedience ${Math.floor(c.contract.obedience)}` : wealthWord(c)}`, { fontSize: '11px', color: COLORS.dim }));
+      row.add(text(this, 376, 24, `${armorName(c)}${m === leader ? '' : isSlave(c) ? ` · Slave · Obedience ${Math.floor(c.contract.obedience)}` : ` · ${wealthWord(c)}`}`, { fontSize: '11px', color: COLORS.dim }));
       row.add(text(this, 686, 4, greedWord(m.greed), { fontSize: '14px', color: COLORS.dim }));
       row.add(this.drinkButton(c, 816, 22, 84, 18));
       row.add(text(this, 816, 4, rel > 0 ? `${Math.round(rel)}/100` : 'None', { fontSize: '14px', color: rel > 0 ? COLORS.text : COLORS.dim }));

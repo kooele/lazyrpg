@@ -9,7 +9,7 @@ import { takeReveals, traitXp } from './traits';
 import { changeMorale, questMoraleLoss, type BattleCondition } from './condition';
 import { changeRelationship } from './contracts';
 import { leaderboard } from './guild';
-import { rivalLineup, takeToll } from './rivals';
+import { averagePenalty, leaderOf, rivalLineup, takeToll } from './rivals';
 import { sponsorShowmatchPay } from './sponsors';
 
 const S = () => GUILD.showmatch;
@@ -57,6 +57,7 @@ export function showmatchCheck(state: GameState, id: string): { why: string; sho
   if (state.travel) return { why: 'The party is out on the road.', short: 'Party Is on the Road' };
   if (state.lastQuestDay === state.day) return { why: 'Your party already went out today: challenge them tomorrow.', short: 'Already Went Out Today' };
   if (p.lastDay === state.day) return { why: `${p.name} went out on a quest today: challenge them tomorrow.`, short: 'They Went Out Today' };
+  if (averagePenalty(p) > S().maxPenalty + 1e-9) return { why: `${p.name} is in no shape to fight: give them a few days to rest.`, short: 'They Need Rest' };
   const again = showmatchAgainDay(state, id);
   if (again > state.day) return { why: `You fought ${p.name} recently: they'll accept again on Day ${again}.`, short: `Accepts Again on Day ${again}` };
   if (lineupMembers(state).length === 0) return { why: 'No adventurers in the lineup. Pick who goes in Manage Party.', short: 'No Adventurers in the Lineup' };
@@ -68,12 +69,13 @@ export const showmatchBlock = (state: GameState, id: string): string | null => s
 
 /**
  * Who the rival fields: up to showmatch.fighters of its members, its best as they are now (rivalLineup), as copies:
- * what the battle does to them is settled afterwards (resolveShowmatch).
+ * what the battle does to them is settled afterwards (resolveShowmatch). Its leader leads them there too (Loyal).
  */
 export function showmatchFighters(state: GameState, id: string): Character[] {
   const p = rivalOf(state, id);
   if (!p) return [];
-  return rivalLineup(p, S().fighters).map((m) => cloneCharacter(m.character));
+  const lead = leaderOf(p);
+  return rivalLineup(p, S().fighters).map((m) => ({ ...cloneCharacter(m.character), ...(m === lead ? { contract: { type: 'main' as const } } : {}) }));
 }
 
 /**

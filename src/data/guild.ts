@@ -202,7 +202,7 @@ export interface GuildConfig {
     };
   };
   /** Showmatches against rival parties (see guild.json showmatch). */
-  showmatch: { minRank: Rank; betShare: number; placesApart: number; cooldownDays: number; injuryShare: number; mapWidth: number; mapHeight: number; fighters: number; /** Relationship for a win, for the contract members and slaves who fought. */ relationship: number };
+  showmatch: { minRank: Rank; betShare: number; placesApart: number; cooldownDays: number; injuryShare: number; /** A rival refuses while its lineup's battle penalties average more than this. */ maxPenalty: number; mapWidth: number; mapHeight: number; fighters: number; /** Relationship for a win, for the contract members and slaves who fought. */ relationship: number };
   /** Custom recruits (see guild.json scouting). */
   scouting: { startGrade: Talent; renownPerDay: number; traitRenown: Record<TraitRarity, number>; greed: number; relationship: number };
   /** The Hunter's Guild's special quests (see guild.json huntersGuild). */
@@ -425,7 +425,6 @@ export interface GuildConfig {
     extraHireChance: number;
     maxExtras: number;
     reserveWeeks: number;
-    hallReserve: number;
     slaverShare: number;
     retireChancePerDay: number;
     maxLevel: number;
@@ -906,7 +905,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
     })(),
     showmatch: (() => {
       const o = obj(d.showmatch, 'showmatch');
-      const m = numbers<Omit<GuildConfig['showmatch'], 'minRank'>>(o, 'showmatch', ['betShare', 'placesApart', 'cooldownDays', 'injuryShare', 'mapWidth', 'mapHeight', 'fighters', 'relationship']);
+      const m = numbers<Omit<GuildConfig['showmatch'], 'minRank'>>(o, 'showmatch', ['betShare', 'placesApart', 'cooldownDays', 'injuryShare', 'maxPenalty', 'mapWidth', 'mapHeight', 'fighters', 'relationship']);
       if (m.betShare > 1) fail('showmatch.betShare', 'must be from 0 to 1');
       if (!(RANKS as readonly unknown[]).includes(o.minRank)) fail('showmatch.minRank', `must be one of ${RANKS.join(', ')}`);
       if (m.mapWidth < 8 || m.mapWidth > 40 || m.mapHeight < 8 || m.mapHeight > 40) fail('showmatch', 'mapWidth and mapHeight must be from 8 to 40');
@@ -1003,7 +1002,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       ...numbers<Omit<GuildConfig['simulation'], 'partySize' | 'rankPartySize' | 'failInjury' | 'battleRounds' | 'startingWeeks'>>(s, 'simulation',
         ['targetAdventurers', 'targetParties', 'poolTarget', 'fullPartyShare', 'questChancePerDay', 'minSuccess', 'maxSuccess', 'promotionChance', 'freshRecruitShare', 'arrivalGrowthPerYear', 'lossChanceOnSuccess',
           'lossChanceOnFailure', 'wipeChanceOnFailure', 'levelUpChanceOnSuccess', 'levelUpFalloff', 'deathLevelFalloff', 'minDeathFactor', 'recruitLevelGap', 'retireChancePerDay', 'maxLevel',
-          'winInjury', 'fitPenalty', 'lootShare', 'hireChance', 'extraHireChance', 'maxExtras', 'reserveWeeks', 'hallReserve', 'slaverShare']),
+          'winInjury', 'fitPenalty', 'lootShare', 'hireChance', 'extraHireChance', 'maxExtras', 'reserveWeeks', 'slaverShare']),
       failInjury: range(s.failInjury, 'simulation.failInjury', 0),
       battleRounds: range(s.battleRounds, 'simulation.battleRounds', 1),
       startingWeeks: range(s.startingWeeks, 'simulation.startingWeeks', 0),

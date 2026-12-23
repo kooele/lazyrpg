@@ -191,9 +191,10 @@ describe('days in the guild hall', () => {
   it('someone who left the party in a bad way gets back on their feet, and to work', () => {
     const s = start();
     const a = free(at(10, 0));
-    a.character.name = 'Bram';
     s.guild.pool = [a];
     advanceDays(s, 1, makeRng(2));
+    // No rival party signs them at such low Morale: they rest in the hall.
+    expect(s.guild.pool).toContain(a);
     expect(healthOf(a.character)).toBe(25);
     for (let i = 0; i < 25; i++) hallDay(a);
     expect(healthOf(a.character)).toBe(100);

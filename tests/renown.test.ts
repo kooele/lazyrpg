@@ -543,10 +543,10 @@ describe('showmatches', () => {
     expect(showmatchBlock(s, near.id)).toBeNull();
     const fighters = showmatchFighters(s, near.id);
     expect(fighters.length).toBe(Math.min(GUILD.showmatch.fighters, near.members.length));
-    // Copies of its members, as they are.
+    // Copies of its members, as they are (the leader leading them there too).
     for (const c of fighters) {
       const own = near.members.find((m) => m.character.id === c.id)!.character;
-      expect(c).toEqual(own);
+      expect(c).toEqual(own.id === near.leader ? { ...own, contract: { type: 'main' } } : own);
       expect(c).not.toBe(own);
     }
   });

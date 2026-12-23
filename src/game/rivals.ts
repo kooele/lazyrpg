@@ -26,12 +26,20 @@ export function leaderOf(p: RivalParty): RivalMember | undefined {
     ?? freeMembersOf(p).reduce<RivalMember | undefined>((best, m) => (best && best.character.level >= m.character.level ? best : m), undefined);
 }
 
-/** Give a party without a leader one (leaderOf): a new party, or one whose leader died or left, which makes the news. */
+/**
+ * Give a party without a leader one (leaderOf): a new party, or one whose leader died, which makes the news. Like the
+ * player, a leader runs the party's gold as their own: they draw no wages or cut, their savings join it, and they never
+ * leave.
+ */
 export function seatLeader(p: RivalParty, news?: (text: string) => void): void {
   const lead = leaderOf(p);
-  if (!lead || lead.character.id === p.leader) return;
-  if (p.leader !== undefined) news?.(`${lead.character.name} now leads ${p.name}.`);
-  p.leader = lead.character.id;
+  if (!lead) return;
+  const { character: c } = lead;
+  p.gold = (p.gold ?? 0) + wealthOf(c);
+  delete c.wealth;
+  if (c.id === p.leader) return;
+  if (p.leader !== undefined) news?.(`${c.name} now leads ${p.name}.`);
+  p.leader = c.id;
 }
 
 /**
@@ -52,11 +60,14 @@ export function rivalLineup(p: RivalParty, size = MAX_PARTY_SIZE): RivalMember[]
   return [...p.members].sort((a, b) => worth(b) - worth(a)).slice(0, size);
 }
 
-/** Is the party in shape to set out? Its lineup's battle penalties average at most simulation.fitPenalty; otherwise it rests. */
-export function fitToQuest(p: RivalParty): boolean {
+/** The average battle penalty of a rival party's lineup (0-1). */
+export function averagePenalty(p: RivalParty): number {
   const lineup = rivalLineup(p);
-  return lineup.length > 0 && sum(lineup, (m) => combatPenalty(m.character)) / lineup.length <= SIM.fitPenalty;
+  return sum(lineup, (m) => combatPenalty(m.character)) / Math.max(1, lineup.length);
 }
+
+/** Is the party in shape to set out? Its lineup's penalties average at most simulation.fitPenalty; otherwise it rests. */
+export const fitToQuest = (p: RivalParty) => p.members.length > 0 && averagePenalty(p) <= SIM.fitPenalty;
 
 /** How a battle went for one member of a rival party. */
 export interface Toll {
@@ -105,6 +116,9 @@ export const rivalTerms = (m: RivalMember) => contractExpectations(m.character.l
 /** What a member costs their party each payday: wages, or the tax on a slave. */
 const paydayCost = (m: RivalMember) => (isSlave(m.character) ? slaveTax(m.character) : rivalTerms(m).pay);
 
+/** Those the party owes something each payday: everyone but its leader. */
+const payroll = (p: RivalParty) => p.members.filter((m) => m !== leaderOf(p));
+
 /** A day's food and lodging for a member: what they expect, at the city's prices (slaves: the stables). */
 function keepCost(m: RivalMember): number {
   const L = GUILD.lodging;
@@ -119,15 +133,16 @@ function keepCost(m: RivalMember): number {
  */
 export function endow(p: RivalParty, rng: Rng): void {
   const [lo, hi] = SIM.startingWeeks;
-  p.gold = Math.round(sum(p.members, (m) => paydayCost(m) + 7 * keepCost(m)) * (lo + (hi - lo) * rng()));
+  p.gold = Math.round((sum(payroll(p), paydayCost) + 7 * sum(p.members, keepCost)) * (lo + (hi - lo) * rng()));
   if (rng() < SIM.slaverShare) p.slavers = true;
 }
 
-/** A won quest's gold: each member who went takes their cut of the reward (slaves none); the rest and the loot (simulation.lootShare) are the party's. */
+/** A won quest's gold: each member who went takes their cut of the reward (the leader and slaves none); the rest and the loot (simulation.lootShare) are the party's. */
 export function shareReward(p: RivalParty, went: RivalMember[], reward: number): void {
   let left = reward * (1 + SIM.lootShare);
+  const lead = leaderOf(p);
   for (const m of went) {
-    if (isSlave(m.character)) continue;
+    if (m === lead || isSlave(m.character)) continue;
     const cut = (reward * rivalTerms(m).cutPct) / 100;
     earn(m.character, cut);
     left -= cut;
@@ -141,7 +156,7 @@ export function shareReward(p: RivalParty, went: RivalMember[], reward: number):
  */
 function payday(state: GameState, p: RivalParty): void {
   const unpaid: RivalMember[] = [];
-  for (const m of [...p.members].sort((a, b) => b.character.level - a.character.level)) {
+  for (const m of payroll(p).sort((a, b) => b.character.level - a.character.level)) {
     const due = Math.round(paydayCost(m));
     if ((p.gold ?? 0) >= due) {
       p.gold = (p.gold ?? 0) - due;
@@ -152,15 +167,15 @@ function payday(state: GameState, p: RivalParty): void {
   for (const m of unpaid) if (p.members.length > MAX_PARTY_SIZE) leaveRival(state, p, m);
 }
 
-/** A member may buy the next upgrade of their gear with their own money (upgradeChance); a slave's comes out of what the party can spare. */
+/** A member may buy the next upgrade of their gear with their own money (upgradeChance); the leader's and slaves' come out of what the party can spare. */
 function shopping(p: RivalParty, m: RivalMember, rng: Rng): void {
   const c = m.character;
   const u = nextUpgrade(c);
   if (!u) return;
-  const slave = isSlave(c);
-  const purse = slave ? (p.gold ?? 0) - reserve(p) : wealthOf(c);
+  const shared = isSlave(c) || m === leaderOf(p);
+  const purse = shared ? (p.gold ?? 0) - reserve(p) : wealthOf(c);
   if (!decidesToBuy(u, { wealth: purse }, rng)) return;
-  if (slave) p.gold = (p.gold ?? 0) - u.price;
+  if (shared) p.gold = (p.gold ?? 0) - u.price;
   else c.wealth = purse - u.price;
   upgradeOwn(c, u.kind, u.type, u.quality);
 }
@@ -170,7 +185,7 @@ function shopping(p: RivalParty, m: RivalMember, rng: Rng): void {
 /**
  * A rival party's day: everyone recovers overnight, and those who didn't go on a quest (`went`) rest or do Minor Quests
  * as an adventurer on Auto would (ownActivity), for the party's gold. The party pays for food and lodging, and on
- * payday wages and slave tax. Slaves' Obedience moves as the player's do. Members at 0 Morale walk out.
+ * payday wages and slave tax. Slaves' Obedience moves as the player's do. Members at 0 Morale walk out, all but the leader.
  */
 export function rivalDay(state: GameState, p: RivalParty, went: ReadonlySet<string>, rng: Rng, news: (text: string) => void): void {
   let gold = p.gold ?? 0;
@@ -184,7 +199,8 @@ export function rivalDay(state: GameState, p: RivalParty, went: ReadonlySet<stri
   p.gold = Math.max(0, gold - sum(p.members, keepCost));
   if (state.day % 7 === 0) payday(state, p);
   for (const m of p.members) shopping(p, m, rng);
-  for (const m of p.members.filter((x) => moraleOf(x.character) <= 0)) {
+  const lead = leaderOf(p);
+  for (const m of p.members.filter((x) => x !== lead && moraleOf(x.character) <= 0)) {
     // A slave who walks out is free, as when one leaves the player's party.
     delete m.character.contract;
     leaveRival(state, p, m);
@@ -205,13 +221,15 @@ export function leaveRival(state: GameState, p: RivalParty, m: RivalMember): voi
   else state.guild.pool.push({ character: m.character, greed: m.greed, patience: GUILD.contract.patience, refusedUntil: 0 });
 }
 
-/** A party of fewer than two, or with nobody but slaves left, breaks up. Returns whether it did. */
+/**
+ * A party with no free member left to lead it is over, and its slaves go to the market. (A leader on their own keeps
+ * the party going, like the player.) Returns whether it's over.
+ */
 export function breakUp(state: GameState, p: RivalParty, news: (text: string) => void): boolean {
-  if (p.members.length >= 2 && freeMembersOf(p).length) return false;
+  if (freeMembersOf(p).length) return false;
   state.guild.rivals = state.guild.rivals.filter((x) => x !== p);
-  const back = freeMembersOf(p);
   for (const m of [...p.members]) leaveRival(state, p, m);
-  if (back.length) news(`${p.name} disbanded. ${back[0].character.name} is looking for a new party.`);
+  news(`That was the end of ${p.name}.`);
   return true;
 }
 
@@ -220,7 +238,7 @@ export const extrasDrawn = (renown: number) =>
   Math.min(SIM.maxExtras, (['C', 'B', 'A', 'S'] as const).filter((r) => renown >= GUILD.ranks.renown[r]).length);
 
 /** Gold a party keeps back before it spends on more than it needs: simulation.reserveWeeks paydays, `more` a week included. */
-const reserve = (p: RivalParty, more = 0) => SIM.reserveWeeks * (sum(p.members, paydayCost) + more);
+const reserve = (p: RivalParty, more = 0) => SIM.reserveWeeks * (sum(payroll(p), paydayCost) + more);
 
 /**
  * Can a party take on someone who costs `upfront` now and `weekly` each payday? With a place free in its lineup, if it
@@ -233,42 +251,51 @@ function canTakeOn(p: RivalParty, weekly: number, upfront: number): boolean {
   return extra < extrasDrawn(p.renown) && (p.gold ?? 0) >= upfront + reserve(p, weekly);
 }
 
+/** A party's level, for who suits it: the middle of its lineup's, so one weak recruit doesn't lower its sights. */
+function partyLevel(p: RivalParty): number {
+  const levels = rivalLineup(p).map((m) => m.character.level).sort((a, b) => b - a);
+  return levels[Math.floor((levels.length - 1) / 2)] ?? 1;
+}
+
 /**
  * A party with room looks for someone to take on: each day with a chance of simulation.hireChance while its lineup isn't
- * full, extraHireChance past that. One that keeps slaves looks at the slave market first (never more slaves than free
- * members), then everyone looks in the guild hall, which keeps simulation.hallReserve adventurers for the player. They
- * want someone within simulation.recruitLevelGap levels of their average, 2 further for each place free past the first
- * (anyone, down to two members); a slave to train up may be twice as far below it.
+ * full, extraHireChance past that. First someone from the guild hall within simulation.recruitLevelGap levels of its own
+ * (partyLevel); with nobody like that, one that keeps slaves looks at the slave market (never more slaves than free
+ * members); and to fill its lineup, it settles for the best adventurer below its level.
  */
 export function rivalHiring(state: GameState, p: RivalParty, rng: Rng, news: (text: string) => void): void {
   const full = p.members.length >= MAX_PARTY_SIZE;
   if (full && p.members.length - MAX_PARTY_SIZE >= extrasDrawn(p.renown)) return;
   if (rng() >= (full ? SIM.extraHireChance : SIM.hireChance)) return;
-  const avg = sum(p.members, (m) => m.character.level) / Math.max(1, p.members.length);
-  if (p.slavers && slavesOf(p).length < freeMembersOf(p).length && buySlave(state, p, avg, rng, news)) return;
-  const pool = state.guild.pool;
-  if (pool.length <= SIM.hallReserve) return;
-  const range = p.members.length <= 2 ? Infinity : SIM.recruitLevelGap + 2 * Math.max(0, MAX_PARTY_SIZE - p.members.length - 1);
-  // Only someone who'd sign with a party of its renown.
-  const gap = (a: FreeAdventurer) => Math.abs(a.character.level - avg);
-  const a = pool
-    .filter((x) => gap(x) <= range
-      && renownPremium(x.character.level, p.renown) !== null && canTakeOn(p, paydayCost(rivalOf(x)), 0))
-    .sort((x, y) => gap(x) - gap(y))[0];
-  if (!a) return;
-  pool.splice(pool.indexOf(a), 1);
-  p.members.push(rivalOf(a));
-  news(`${a.character.name} joined ${p.name}.`);
+  const level = partyLevel(p);
+  const gap = (a: FreeAdventurer) => Math.abs(a.character.level - level);
+  /**
+   * Sign the one nearest the party's level among those in the hall who `suit` it, would join a party of its renown, and it
+   * can afford. Nobody at low Morale (condition.lowMorale): they'd soon walk out.
+   */
+  const sign = (suit: (a: FreeAdventurer) => boolean): boolean => {
+    const a = state.guild.pool
+      .filter((x) => suit(x) && moraleOf(x.character) >= GUILD.condition.lowMorale && renownPremium(x.character.level, p.renown) !== null && canTakeOn(p, paydayCost(rivalOf(x)), 0))
+      .sort((x, y) => gap(x) - gap(y))[0];
+    if (!a) return false;
+    state.guild.pool.splice(state.guild.pool.indexOf(a), 1);
+    p.members.push(rivalOf(a));
+    news(`${a.character.name} joined ${p.name}.`);
+    return true;
+  };
+  if (sign((a) => gap(a) <= SIM.recruitLevelGap)) return;
+  if (p.slavers && slavesOf(p).length < freeMembersOf(p).length && buySlave(state, p, level, rng, news)) return;
+  if (!full) sign((a) => a.character.level < level);
 }
 
 /** Buy the highest-level slave on the market who suits the party and that it can afford, with Crude gear. Returns whether it did. */
-function buySlave(state: GameState, p: RivalParty, avg: number, rng: Rng, news: (text: string) => void): boolean {
+function buySlave(state: GameState, p: RivalParty, level: number, rng: Rng, news: (text: string) => void): boolean {
   const m = state.market;
   // Like the market's other buyers, rivals leave it its smallest stock.
   if (m.slaves.length <= GUILD.market.stock[0]) return false;
   const kit = 2 * QUALITIES.crude.value;
   const o = m.slaves
-    .filter((x) => x.character.level >= avg - 2 * SIM.recruitLevelGap && canTakeOn(p, slaveTax(x.character), askingPrice(state, x) + kit))
+    .filter((x) => x.character.level >= level - 2 * SIM.recruitLevelGap && canTakeOn(p, slaveTax(x.character), askingPrice(state, x) + kit))
     .sort((x, y) => y.character.level - x.character.level || offerObedience(y) - offerObedience(x))[0];
   if (!o) return false;
   const price = askingPrice(state, o);

@@ -10,7 +10,7 @@ import { MAX_PARTY_SIZE } from '../data/content';
 export { questDifficulty };
 import { newId, type Rng } from './character';
 import { autoSpendPoints, randInt, randomAdventurer, randomPartyName, rollGreed } from './people';
-import { breakUp, endow, extrasDrawn, fitToQuest, mourn, rivalDay, rivalHiring, rivalLineup, rivalOf, rollToll, seatLeader, shareReward, takeToll } from './rivals';
+import { breakUp, endow, extrasDrawn, fitToQuest, leaderOf, mourn, rivalDay, rivalHiring, rivalLineup, rivalOf, rollToll, seatLeader, shareReward, takeToll } from './rivals';
 import { hallDay, startingWealth } from './wealth';
 
 const SIM = GUILD.simulation;
@@ -204,7 +204,7 @@ export function createGuild(rng: Rng, day = 1): GuildState {
       const [r0, r1] = startingRenown(rank);
       const renown = randInt(r0, r1, rng);
       // A full lineup may already have members past it, as many as its renown draws.
-      const base = partySizeRoll(rng, rank);
+      const base = rng() < SIM.fullPartyShare ? MAX_PARTY_SIZE : partySizeRoll(rng, rank);
       const size = base + (base >= MAX_PARTY_SIZE ? randInt(0, extrasDrawn(renown), rng) : 0);
       const p: RivalParty = {
         id: newId('p'), name, rank, renown,
@@ -395,19 +395,19 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
   // A different party gets first pick of the board each day.
   const order = [...g.rivals].map((p) => ({ p, k: rng() })).sort((a, b) => a.k - b.k).map((x) => x.p);
   for (const p of order) {
-    // Retirement (not for slaves).
+    // Retirement (not for slaves, nor the leader).
+    const lead = leaderOf(p);
     p.members = p.members.filter((m) => {
-      if (isSlave(m.character) || rng() >= SIM.retireChancePerDay) return true;
+      if (m === lead || isSlave(m.character) || rng() >= SIM.retireChancePerDay) return true;
       news(`${m.character.name} of ${p.name} retired from adventuring.`);
       return false;
     });
     const went = rng() < SIM.questChancePerDay && fitToQuest(p) ? rivalQuest(state, p, rng, news) : [];
-    // Parties that are too small break up; a lone survivor returns to the guild hall.
+    // Its leader may have fallen: another takes over, or, with nobody left who can, that's the end of it.
     if (breakUp(state, p, news)) continue;
+    seatLeader(p, news);
     rivalHiring(state, p, rng, news);
     rivalDay(state, p, new Set(went.map((m) => m.character.id)), rng, news);
-    // Whoever led it may have died, retired or left today.
-    if (!breakUp(state, p, news)) seatLeader(p, news);
   }
 
   // Newcomers arrive at about the rate adventurers are lost, nudged toward the target headcount.
