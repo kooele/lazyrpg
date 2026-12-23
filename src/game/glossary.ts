@@ -80,33 +80,39 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Rises:\n• +${C.healthPerDay} each night\n• +${C.healthPerDay * G.schedule.recoverMultiplier} for a day on Recover (instead of +${C.healthPerDay})\n• Healing at a church\n\n`
     + `Falls:\n• Up to −${C.maxHealthLoss} after each battle, the lower their HP fell (−${C.maxHealthLoss} if they fell)\n• −${C.bleedPerTurn} more for each turn they bled out (see Bleeding Out)`);
   add('City', 'Morale',
-    `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. At 0: the member leaves the party (the main character stays). New members start at ${C.startingMorale}.\n\n`
+    `A member's spirits, out of 100. Below 100: all battle stats −1% per ${G.combat.moraleStep} missing. At 0: the member leaves the party (the main character stays), and is back in the guild hall once they're at ${C.hallMorale} again. New members start at ${C.startingMorale}.\n\n`
     + `Below ${C.lowMorale}, contract members and slaves lose relationship each day.\n\n`
     + `Rises:\n• +${G.schedule.dayOffMorale} for a Day Off\n• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went: offered at the city gate, then Go for Drinks in place of End Day until the day ends)\n• Better food or lodging than they expect (see Food and Lodging)\n\n`
-    + `Falls:\n• −${C.moralePerTurn} per round of a quest battle\n• Up to −${C.moraleFailedQuest} for failing a quest (less the closer it came to passing)\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• Worse food or lodging than they expect`);
+    + `Falls:\n• −${C.moralePerTurn} per round of a quest battle\n• Up to −${C.moraleFailedQuest} for failing a quest (less the closer it came to passing)\n• −1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost\n• −${C.moraleMemberDied} when a party member dies\n• −${G.schedule.workMorale} for a day of Minor Quests or Marketplace duty\n• Worse food or lodging than they expect`);
   add('City', 'Battle Penalties',
     `Low Health, Morale and Obedience each weaken a member in battle, and together they weaken them further:\n\n`
     + `• Health: −1% per 3 missing.\n• Morale: −1% per ${G.combat.moraleStep} missing.\n• Obedience (slaves): −1% per ${G.combat.obedienceStep} missing.\n\n`
     + `Manage Party shows each member's total.`);
   add('City', 'Schedule',
     `Members who aren't on a quest follow their schedule when the day ends (set in Manage Party):\n\n`
-    + `• Recover: ${G.schedule.recoverMultiplier}× Health recovery.\n• Training: XP (${trainingXp(1)} at level 1, ${trainingXp(20)} at level 20).\n• Odd Jobs: ${oddJobsGold()} gold a day, at any level.\n• Marketplace: sells ${G.schedule.marketplaceItemsPerDay} items from the sale list (see Marketplace).\n• Day Off: +${G.schedule.dayOffMorale} Morale.\n\n`
-    + `Slaves below ${S.workObedience} Obedience can't do Odd Jobs or mind the Marketplace stall: they take a Day Off or Recover instead until their Obedience is back up.\n\n`
-    + `A schedule stays until you change it, except Recover: once Health is full they go back to Day Off. Unscheduled members take a Day Off, or Recover if they're badly hurt. Benched members follow their schedule too.`);
+    + `• Recover: ${G.schedule.recoverMultiplier}× Health recovery.\n• Training: XP (${trainingXp(1)} at level 1, ${trainingXp(20)} at level 20).\n• Minor Quests: gold (${oddJobsGold(1)} at level 1, ${oddJobsGold(20)} at level 20), for −${G.schedule.workMorale} Morale.\n• Marketplace: sells ${G.schedule.marketplaceItemsPerDay} items from the sale list (see Marketplace), for −${G.schedule.workMorale} Morale.\n• Day Off: +${G.schedule.dayOffMorale} Morale.\n• Auto: they pick one of these each day (see Auto Schedule).\n\n`
+    + `Slaves below ${S.workObedience} Obedience can't do Minor Quests or mind the Marketplace stall: they take a Day Off or Recover instead until their Obedience is back up.\n\n`
+    + `Everyone starts on Auto, and a schedule stays until you change it. Benched members follow their schedule too.`);
+  add('City', 'Auto Schedule',
+    `On Auto (Schedule, in Manage Party), a member picks what to do each day:\n\n`
+    + `• Recover, when it cuts their battle penalty more than a Day Off would (see Battle Penalties). At 80 Health they Recover with 80 Morale, but take a Day Off with 40 Morale at 90 Health.\n`
+    + `• Day Off, at ${G.schedule.autoDayOffMorale} Morale or less.\n`
+    + `• Marketplace duty, while there is something left on the sale list for them to sell.\n`
+    + `• Minor Quests otherwise.`);
   add('City', 'Food',
     `Each member you house eats at a food tier you pick in Manage Party, every day. Out on the road, those travelling eat supplies instead (see Supplies):\n`
     + FOOD_TIERS.map((t) => `• ${G.food[t].name}: ${G.food[t].pricePerPerson ? `${G.food[t].pricePerPerson} gold a day` : 'free'} (quality ${foodQuality(t)})`).join('\n') + '\n\n'
-    + `Adventurers expect ${food(L.expectedQuality).name.toLowerCase()} food; slaves expect ${food(L.slaveExpectedQuality).name.toLowerCase()} food. Each day, a member gains ${G.food.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${G.food.moraleBelowPerStep} per level below.`);
+    + `Everyone expects ${food(L.expectedQuality).name.toLowerCase()} food, slaves included. Each day, a member gains ${G.food.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${G.food.moraleBelowPerStep} per level below.`);
   add('City', 'Lodging',
     `Each member you house sleeps where you pick in Manage Party:\n`
     + `• No Lodging: free, they sleep outside (quality −1)\n`
     + `• The stables: ${L.stablesPerPerson} gold a night (quality 0)\n`
     + INN_TIERS.map((t, i) => `• ${G.inns[t].name}: ${G.inns[t].pricePerPerson} gold a night (quality ${i + 1})`).join('\n') + '\n'
     + `• A residence you own: free (see Residences)\n\n`
-    + `Until you pick, adventurers lodge at ${lodgingName(L.adventurerDefault)} and slaves at ${lodgingName(L.slaveDefault)}. Adventurers, the main character included, expect quality ${L.expectedQuality}; slaves expect quality ${L.slaveExpectedQuality}.\n\n`
+    + `Until you pick, members lodge at ${lodgingName(L.default)}. Everyone expects quality ${L.expectedQuality}, slaves included.\n\n`
     + `Each night in the city, a member gains ${L.moraleAbovePerStep} Morale per level of quality above what they expect and loses ${L.moraleBelowPerStep} per level below. Nights on the road count too: see Supplies and Settlements.`);
   add('City', 'Stables',
-    `The cheapest roof: ${L.stablesPerPerson} gold a night per person, quality 0. Slaves are content there; adventurers, the main character included, lose ${L.moraleBelowPerStep} Morale for each night in it.`);
+    `The cheapest roof: ${L.stablesPerPerson} gold a night per person, quality 0. Most members lose ${L.moraleBelowPerStep} Morale for each night in it.`);
   add('City', 'Residences',
     `Bought at the Estate Office, outright or with a loan (see Loans): the ${G.residences.outer.name} and the ${G.residences.outer2.name} (${n(G.residences.outer.price)} gold each), the ${G.residences.middle.name} (${n(G.residences.middle.price)}) and the ${G.residences.inner.name} (${n(G.residences.inner.price)}).\n\n`
     + `Nights there are free and count as quality 1 (both Outer City houses), 2 and 3, as good as the matching inn. Each houses at most ${G.residences.capacity} residents. Food still costs.\n\n`
@@ -139,7 +145,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `It can then be bettered, a step at a time. Each figure is the carriage's new total:\n${steps('speed')}\n${steps('cargo')}\n\n`
     + `Speed and cargo can be worked on at once. An order not yet started can be cancelled for a full refund. The carriage stays in use meanwhile; work finished while it's away goes on once it's back.`);
   add('City', 'Marketplace',
-    `Sell materials, valuables, essences and gear here: put items on the sale list, and each member on Marketplace duty (Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day, at the value shown.`);
+    `Sell materials, valuables, essences and gear here: put items on the sale list, and each member on Marketplace duty (see Schedule) sells ${G.schedule.marketplaceItemsPerDay} of them a day from the top, at the value shown. Adding items sorts the list by value.`);
   // Campaign difficulty: chosen for a new campaign, seen from the city menu's Campaign.
   const opts = (list: { label: string; effect: string }[]) => list.map((o) => `• ${o.label}: ${o.effect}`).join('\n');
   add('City', 'Game Speed',
@@ -147,7 +153,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + 'It cuts the XP members gain from quests, Training and essences, and the renown the party gains. Renown lost is not cut.');
   add('City', 'Strategy Layer',
     `How hard it is to stay afloat. Set when a campaign begins; it can't be changed later.\n${opts(STRATEGY_OPTIONS)}\n\n`
-    + 'Income is the gold from quest rewards, Odd Jobs, Marketplace sales, bounties and trophies. Selling back a residence or a slave, and refunds, are not cut. The amounts shown in the city already include the cut.');
+    + 'Income is the gold from quest rewards, Minor Quests, Marketplace sales, bounties and trophies. Selling back a residence or a slave, and refunds, are not cut. The amounts shown in the city already include the cut.');
   add('City', 'Tactical Layer',
     `How hard battles are. Set when a campaign begins; it can't be changed later.\n${opts(TACTICS_OPTIONS)}\n\n`
     + 'Quest skulls rate the enemies as they are on Normal. Quick Battle always plays on Normal.');
@@ -206,8 +212,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `The Quest Board is shared with every rival party, and they take quests from it every day, the best deals first. In a slow week the rivals may take every quest at your rank.\n\n`
     + `Up to ${G.board.maxPostsPerDay} new quests are posted a day, and each stays up for a few days.`);
   add('Quests', 'Rival Parties',
-    `Rival parties are made of adventurers like yours: they're paid, take their cut of each win, buy better gear, level up and learn skills. See them on the Leaderboard.\n\n`
-    + `When a rival party breaks up, its members return to the guild hall, where you can hire them.`);
+    `Rival parties are made of adventurers like yours: they're paid, take their cut of each win, buy better gear, level up and learn skills. Quests cost them Health and Morale, and they rest until they're fit again. Rich parties eat and lodge better, which keeps their Morale up; poor ones make do with worse. See them on the Leaderboard.\n\n`
+    + `They hire from the guild hall until they have ${MAX_PARTY_SIZE} members, near their own level if they can, and those with the renown and the gold for it keep up to ${G.simulation.maxExtras} more. A few keep slaves.\n\n`
+    + `Each has a leader, who runs its gold and never leaves. Its party relationship with yours averages its members' (see Relationship), the leader's counting most.\n\n`
+    + `A party lasts as long as someone is left to lead it; its slaves then go to the slave market.`);
   add('Quests', 'Quest Types',
     `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
     + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
@@ -284,9 +292,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Climbing back above it in time resets the clock.`);
   const SM = G.showmatch;
   add('Ranks', 'Showmatches',
-    `Challenge a rival party from its details on the Leaderboard (⚔ marks those near enough). Showmatches are for ${SM.minRank}-rank parties and up, yours and theirs. Only parties within ${SM.placesApart} places of yours accept, each at most once every ${SM.cooldownDays} days, and not on a day they or you already went out.\n\n`
+    `Challenge a rival party from its details on the Leaderboard (⚔ marks those near enough). Showmatches are for ${SM.minRank}-rank parties and up, yours and theirs. Only parties within ${SM.placesApart} places of yours accept, each at most once every ${SM.cooldownDays} days, not on a day they or you already went out, and not while their battle penalties average more than ${pct(SM.maxPenalty)}.\n\n`
     + `Each side bets ${pct(SM.betShare)} of its renown, and the winner takes the loser's bet. There's no gold, loot or prisoners.\n\n`
-    + `Your lineup fights their ${SM.fighters} best on a ${SM.mapWidth}×${SM.mapHeight} tournament ground: sand inside the stands, a gate at each end, and the same cover on both halves. Beat them all to win; forfeiting counts as a loss.\n\n`
+    + `Your lineup fights their ${SM.fighters} best, as hurt or low on Morale as they are that day, on a ${SM.mapWidth}×${SM.mapHeight} tournament ground: sand inside the stands, a gate at each end, and the same cover on both halves. Beat them all to win; forfeiting counts as a loss.\n\n`
     + `Injuries are ${SM.injuryShare === 0.5 ? 'half' : pct(SM.injuryShare)} of a quest's, and nobody bleeds out. It takes the day like a quest: those who fought skip their schedule (a day of training XP instead) and can go for drinks. A win raises the relationship of your contract members and slaves who fought by ${SM.relationship}.`);
   add('Ranks', 'Adventurer Rank',
     `An adventurer's own rank comes from their level: D 1–${G.adventurerRanks.C - 1}, C ${G.adventurerRanks.C}–${G.adventurerRanks.B - 1}, B ${G.adventurerRanks.B}–${G.adventurerRanks.A - 1}, A ${G.adventurerRanks.A}–${G.adventurerRanks.S - 1}, S ${G.adventurerRanks.S}+.\n\n`
@@ -387,20 +395,20 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `It raises their relationship, more for a better piece than the one they had:\n• Better: ${gifts(true)}\n• The same or worse: ${gifts(false)}`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
-    + `In the guild hall, they live on odd jobs and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`
+    + `In the guild hall, they do Minor Quests, resting when they need to, and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`
     + `Each End Day in the city, a party member may upgrade their weapon or armor one quality at the Smithy, if they can afford it. ${Hover} Wealth in Manage Party to see what they're saving for.`);
 
   // ---- Slaves -----------------------------------------------------------------------------------
   add('Slaves', 'Slave Prices',
     `A slave is worth more the higher their level and talent. Their price, to buy them or what the market pays for them, drops with their Obedience: −${S.priceObedienceShare}% per point below 100, so a slave at 0 Obedience costs ${pct(1 - S.priceObedienceShare)} of their full value.\n\n`
-    + `Slaves have no wage and expect only ${food(L.slaveExpectedQuality).name.toLowerCase()} food and the stables.`);
+    + `Slaves have no wage, but expect the same food and lodging as anyone.`);
   add('Slaves', 'Slave Tax',
     `Every slave you own is taxed ${pct(S.weeklyTaxShare)} of their full value each payday, whatever their Obedience. If you can't pay a slave's tax, the city seizes them and sells them at the slave market.`);
   add('Slaves', 'Obedience',
-    `Slaves only, out of 100. Below 100: all battle stats −1% per ${G.combat.obedienceStep} missing, and their price drops. Below ${S.workObedience}, they can't do Odd Jobs or mind the Marketplace stall.\n\n`
+    `Slaves only, out of 100. Below 100: all battle stats −1% per ${G.combat.obedienceStep} missing, and their price drops. Below ${S.workObedience}, they can't do Minor Quests or mind the Marketplace stall.\n\n`
     + `Slaves at the market have an Obedience around 50, and keep it when bought. Registered prisoners start at 0.\n\n`
     + `Each day it moves toward their relationship, but never past it: treat them well to make them obedient. A new slave's relationship starts between ${S.startingRelationship[0]} and ${S.startingRelationship[1]} by their personality: Greedy ones lowest, Modest ones highest.\n\n`
-    + `Falls:\n• −${S.obediencePerFight} per battle fought\n• −${S.obediencePerWorkDay} per day of Odd Jobs or Marketplace`);
+    + `Falls:\n• −${S.obediencePerFight} per battle fought\n• −${S.obediencePerWorkDay} per day of Minor Quests or Marketplace`);
   add('Slaves', 'Slave Market',
     `Prices follow supply: short stock raises them, a glut lowers them (${pct(G.market.priceIndex[0])}–${pct(G.market.priceIndex[1])} of usual), and they drift from day to day. Shipments arrive twice a week; the screen shows the next one.\n\n`
     + `The market buys your slaves for ${pct(S.sellBackShare)} of the current price. It doesn't buy prisoners.`);

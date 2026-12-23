@@ -2,14 +2,14 @@ import Phaser from 'phaser';
 import { gainFor, incomeFor } from '../game/campaign';
 import { penLine, statText } from '../game/battle';
 import { MAX_PARTY_SIZE, SKILLS, xpToNext } from '../data/content';
-import { ACTIVITIES, FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, foodOfQuality, foodQuality, isResidence, type Activity, type CityLodging, type FoodTier, oddJobsGold, trainingXp } from '../data/guild';
+import { FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, SCHEDULES, foodOfQuality, foodQuality, isResidence, type Activity, type Schedule, type CityLodging, type FoodTier, oddJobsGold, trainingXp } from '../data/guild';
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { benchMember, buyGuildDrink, failedQuestRelationship, firePartyMember, fireRenown, guildDrinkBlock, leaderAwayBlock, noteReveals, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, scheduledMembers, sellSlave, setLineupSlot, setLodging, worksToday } from '../game/city';
+import { benchMember, buyGuildDrink, failedQuestRelationship, firePartyMember, fireRenown, guildDrinkBlock, leaderAwayBlock, noteReveals, promoteBlock, promoteToPartyMember, quitRenown, lineupMembers, lodgingPrice, marketBuyPrice, moveMember, releaseContractMember, residents, sellSlave, setLineupSlot, setLodging, worksToday } from '../game/city';
 import {
-  ACTIVITY_INFO, QUALITY_TEXT, activityOf, campCook, campMorale, canDoActivity, innMorale, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
-  isWork, obedientEnoughToWork, obediencePenalty, traitFactor,
+  ACTIVITY_INFO, QUALITY_TEXT, activityMorale, activityOf, autoActivity, campCook, campMorale, canDoActivity, innMorale, lodgingOf, lodgingMorale, combatPenalty, expectedQuality, foodOf, foodMorale, healthOf, injuryPenalty, isInjured, moraleGainOf, moraleOf, moralePenalty,
+  isWork, obedientEnoughToWork, obediencePenalty, scheduledMembers, scheduleOf, traitFactor,
 } from '../game/condition';
 import { canFight, relationshipOf, isPartyMember, partyMemberRequirement, partyMemberTerms, talentPriceFactor, daysLeft, obedienceAfterDay, isContractMember, isHoused, isSlave, proratedWages, releaseCost, slavePrice, slaveTax, slaveValue } from '../game/contracts';
 import { adventurerRank } from '../game/guild';
@@ -20,7 +20,7 @@ import { nightlySupplies, supplyNeed } from '../game/supplies';
 import { travellers } from '../game/travel';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind, memberStatus } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, traitTag, clearScene } from '../ui/widgets';
-import { asKnown, traitsWith } from '../game/traits';
+import { asKnown, traitMult, traitsWith } from '../game/traits';
 import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
 import { hasWealth, nextUpgrade, onOrder, pendingUpgrade, wealthWord } from '../game/wealth';
 import { orderEtas } from '../game/smithy';
@@ -459,20 +459,24 @@ export class PartyScene extends Phaser.Scene {
     const busy = !scheduledMembers(state).some((m) => m.id === c.id);
     text(this, X + 16, sy, 'Schedule', { fontSize: '13px', color: COLORS.gold });
     text(this, X + 16, sy + 16, busy ? 'Starts Tomorrow' : 'Off-Quest Days', { fontSize: '10px', color: COLORS.dim });
-    const now = activityOf(state, c);
-    const scheduleOption = (a: Activity): MenuOption => ({
-      label: ACTIVITY_INFO[a].name,
-      effect: activityEffect(known, a),
-      color: COLORS.dim,
-      selected: a === now,
-      enabled: canDoActivity(c, a),
-      pick: () => {
-        state.schedule[c.id] = a;
-        markDirty();
-        this.render();
-      },
-    });
-    this.dropdown(X + 110, sy - 2, DROP_W, scheduleOption(now), () => ACTIVITIES.map(scheduleOption));
+    const now: Schedule = scheduleOf(state, c) === 'auto' ? 'auto' : activityOf(state, c);
+    const scheduleOption = (s: Schedule): MenuOption => {
+      // Auto shows what it picks for today.
+      const a = s === 'auto' ? autoActivity(state, c) : s;
+      return {
+        label: s === 'auto' ? `Auto: ${ACTIVITY_INFO[a].name}` : ACTIVITY_INFO[a].name,
+        effect: activityEffect(known, a),
+        color: COLORS.dim,
+        selected: s === now,
+        enabled: canDoActivity(c, a),
+        pick: () => {
+          state.schedule[c.id] = s;
+          markDirty();
+          this.render();
+        },
+      };
+    };
+    this.dropdown(X + 110, sy - 2, DROP_W, scheduleOption(now), () => SCHEDULES.map(scheduleOption));
 
     // ---- food and lodging: dropdowns for members the party houses; others find their own (greyed out) ----
     const fy = sy + 32;
@@ -642,11 +646,14 @@ export class PartyScene extends Phaser.Scene {
       `Morale ${moraleOf(c)}/100`,
       `Below 100: all battle stats -1% per ${GUILD.combat.moraleStep} missing${moralePenalty(c) ? ` (now -${Math.round(moralePenalty(c) * 100)}%)` : ''}.`,
     ];
+    const dayOff = moraleGainOf(c, activityMorale(c, 'dayOff').morale);
+    const work = moraleGainOf(c, activityMorale(c, 'oddJobs').morale);
     if (bonded) lines.push(`Below ${C.lowMorale}: -${C.lowMoraleRelationshipPerDay} relationship a day.`);
     lines.push(c.contract?.type === 'main' ? 'At 0: nothing; you never leave.' : `At 0: they leave the party (renown -${quitRenown(c)}).`);
     lines.push(
       `Rises${traitNote(c, k, 'moraleGain')}:`,
-      `• +${GUILD.schedule.dayOffMorale * k} for taking a Day Off`,
+      `• +${dayOff} for taking a Day Off`,
+      ...(work > 0 ? [`• +${work} for a day of Training, Minor Quests or Marketplace duty`] : []),
       `• +${Math.min(...drinks)} to +${Math.max(...drinks)} for a round of drinks at an inn (after a quest, for those who went)`,
     );
     if (housed) {
@@ -661,6 +668,7 @@ export class PartyScene extends Phaser.Scene {
       `• -${C.moraleFailedQuest} for failing a quest`,
       `• -1 per ${Math.round(1 / C.moralePerHealthLost)} Health lost`,
       `• -${C.moraleMemberDied} when a party member dies`,
+      ...(work < 0 ? [`• ${work} for a day of Minor Quests or Marketplace duty`] : []),
     );
     if (housed) {
       lines.push(
@@ -755,11 +763,11 @@ export class PartyScene extends Phaser.Scene {
       `Obedience ${formatObedience(ob)}/100 (slaves only)`,
       `Below 100: all battle stats -1% per ${GUILD.combat.obedienceStep} missing${obediencePenalty(c) ? ` (now -${Math.round(obediencePenalty(c) * 100)}%)` : ''}.`,
       `Price: -${S.priceObedienceShare}% per point below 100 (half price at 0).`,
-      `Below ${S.workObedience}: won't do Odd Jobs or mind the Marketplace stall.`,
+      `Below ${S.workObedience}: won't do Minor Quests or mind the Marketplace stall.`,
       `Each day it moves ${Math.round(S.obedienceDriftShare * 100)}% of the way toward the relationship (at least ${S.obedienceDriftMin}).`,
       'Falls:',
       `• -${S.obediencePerFight} per battle fought`,
-      `• -${S.obediencePerWorkDay} per day of Odd Jobs or Marketplace`,
+      `• -${S.obediencePerWorkDay} per day of Minor Quests or Marketplace`,
       trend ? `Today: ${trend}${works ? ' after work' : ''} (relationship ${rel})`
         : works ? `Steady: work cancels out the pull of their relationship (${rel})` : `Steady: at their relationship (${rel})`,
     ].join('\n');
@@ -788,12 +796,14 @@ function activityEffect(c: Character, a: Activity): string {
   const S = GUILD.schedule;
   const state = requireState();
   if (a === 'recover') return `+${S.recoverMultiplier * GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery')} Health a Day (instead of +${GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery')})`;
-  if (a === 'training') return `+${gainFor(state, trainingXp(c.level))} XP a Day`;
+  const m = moraleGainOf(c, activityMorale(c, a).morale);
+  const morale = m ? `${m > 0 ? '+' : ''}${m} Morale` : '';
+  if (a === 'training') return `+${gainFor(state, trainingXp(c.level))} XP a Day${morale && ` · ${morale}`}`;
   if (isWork(a) && !obedientEnoughToWork(c)) return `Needs ${GUILD.slave.workObedience} Obedience`;
-  const toll = isSlave(c) ? ` · -${GUILD.slave.obediencePerWorkDay} Obedience` : '';
-  if (a === 'oddJobs') return `+${incomeFor(state, oddJobsGold(c.level))} Gold a Day${toll}`;
+  const toll = `${morale && ` · ${morale}`}${isSlave(c) ? ` · -${GUILD.slave.obediencePerWorkDay} Obedience` : ''}`;
+  if (a === 'oddJobs') return `+${incomeFor(state, Math.round(oddJobsGold(c.level) * traitMult(c, 'oddJobs')))} Gold a Day${toll}`;
   if (a === 'marketplace') return `Sells ${S.marketplaceItemsPerDay} Items a Day${toll}`;
-  return `+${S.dayOffMorale * traitFactor(c, 'moraleGain')} Morale a Day`;
+  return `${morale} a Day`;
 }
 
 /** What a food or lodging choice means for `c`: its quality and the Morale it moves (after traits). */

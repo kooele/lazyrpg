@@ -63,6 +63,8 @@ A major version update is one that changes the second number of the version (or 
   - Skills (`src/data/skills.json`, and their icons in `src/art/skillIcons.ts`): `mana_burn` → `amplify` (Amplify),
     `swap_crossbow` → `swap_hand_bow` (Swap to Hand Bow).
   - Status (`src/data/skills.json`): `hand_crossbow` → `hand_bow` (Hand Bow).
+  - Schedule activity (`Activity` in `src/data/guild.ts`, `schedule` in `src/data/types.ts`): `oddJobs` → `minorQuests`
+    (Minor Quests), with `schedule.oddJobsGold` in `src/data/guild.json` and the trait effect `oddJobs`.
 
 ## Performance
 

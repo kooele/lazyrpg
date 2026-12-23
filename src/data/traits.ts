@@ -93,7 +93,7 @@ export interface TraitDef {
   drinksCost?: number;
   /** Morale from a Day Off, instead of schedule.dayOffMorale (Restless). */
   dayOffMorale?: number;
-  /** Morale from a day of Training, Odd Jobs or Marketplace duty (Restless). */
+  /** Morale from a day of Training, Minor Quests or Marketplace duty, instead of what the work costs (Restless). */
   workMorale?: number;
   /** Morale for each night on the road (Wanderlust; Homesick, negative). */
   roadMorale?: number;
@@ -135,7 +135,7 @@ export interface TraitDef {
   getaway?: number;
   /** Multiplies the kg they can carry (travel.cargo.perMember; Strong Back). */
   cargo?: number;
-  /** Multiplies what Odd Jobs pay them (Handy). */
+  /** Multiplies what Minor Quests pay them (Handy). */
   oddJobs?: number;
   /** On Marketplace duty: items sold a day instead of schedule.marketplaceItemsPerDay, and the price multiplier (Haggler). */
   marketItems?: number;
@@ -398,7 +398,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   restless: {
     name: 'Restless',
-    description: "Can't sit still: a Day Off gives them only +5 Morale, but a day of Training, Odd Jobs or Marketplace duty gives +3.",
+    description: "Can't sit still: a Day Off gives them only +5 Morale, but a day of Training, Minor Quests or Marketplace duty gives +3.",
     kind: 'mixed', group: 'upkeep', rarity: 'common',
     dayOffMorale: 5,
     workMorale: 3,
@@ -525,7 +525,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   // ---- Work ----
   handy: {
     name: 'Handy',
-    description: 'Can fix anything: Odd Jobs pay them twice as much.',
+    description: 'Can fix anything: Minor Quests pay them twice as much.',
     kind: 'good', group: 'work', rarity: 'common',
     oddJobs: 2,
   },

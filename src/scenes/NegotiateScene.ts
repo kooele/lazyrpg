@@ -5,7 +5,7 @@ import { STAT_INFO, type Character, type ContractTerms, type FreeAdventurer } fr
 import { talentOf, talentStats } from '../game/talent';
 import { leaderAwayBlock, renewContract, toggleLineup } from '../game/city';
 import {
-  memberContract, relationshipOf, evaluateOffer, talentPriceFactor, isContractMember, joinParty, leaveParty, lootValue, maxPatience, openingTerms, patienceCost, rosterFull,
+  hallOf, memberContract, relationshipOf, evaluateOffer, talentPriceFactor, isContractMember, joinParty, leaveParty, lootValue, maxPatience, openingTerms, patienceCost, rosterFull,
   hirePatience, renownPremium, renownRequired, renownWanted,
   type MemberContract,
 } from '../game/contracts';
@@ -69,7 +69,7 @@ export class NegotiateScene extends Phaser.Scene {
   private who(): { character: Character; greed: number; relationship: number; free?: FreeAdventurer; contract?: MemberContract } | null {
     const state = requireState();
     if (this.mode === 'hire') {
-      const free = state.guild.pool.find((a) => a.character.id === this.id);
+      const free = hallOf(state).find((a) => a.character.id === this.id);
       return free ? { character: free.character, greed: free.greed, relationship: 0, free } : null;
     }
     const c = state.party.find((m) => m.id === this.id);

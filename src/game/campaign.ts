@@ -39,7 +39,7 @@ export function gainFor(state: Pick<GameState, 'campaign'>, amount: number): num
   return f === 1 ? amount : Math.round(amount * f);
 }
 
-/** Gold the party earns (quest rewards, odd jobs, sales, bounties, trophies), for the campaign's Strategy Layer. */
+/** Gold the party earns (quest rewards, Minor Quests, sales, bounties, trophies), for the campaign's Strategy Layer. */
 export function incomeFor(state: Pick<GameState, 'campaign'>, gold: number): number {
   const f = STRATEGY_OPTIONS.find((o) => o.id === campaignOf(state).strategy)?.factor ?? 1;
   return f === 1 ? gold : Math.round(gold * f);

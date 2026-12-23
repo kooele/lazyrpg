@@ -82,7 +82,7 @@ export class EstateScene extends Phaser.Scene {
         const ask = giveBack ? `Give the ${home.name} back? The office pays ${residenceSellPrice(ring)} gold, and you owe ${loan.owed} on its loan: that settles it, and you get nothing.`
           : loan ? `Sell the ${home.name}? The office pays ${residenceSellPrice(ring)} gold less the ${loan.owed} you owe on its loan: ${back} gold.` : `Sell the ${home.name} for ${back} gold?`;
         button(this, x + 14, HEIGHT - 72, w - 28, 40, giveBack ? 'Give Back' : `Sell for ${back} Gold`, () => confirmDialog(this,
-          `${ask}${residents(state, ring).length ? `\nIts residents go back to their default lodging (adventurers: ${lodgingName(GUILD.lodging.adventurerDefault)}, slaves: ${lodgingName(GUILD.lodging.slaveDefault)}) until you move them.` : ''}`, () => {
+          `${ask}${residents(state, ring).length ? `\nIts residents go back to ${lodgingName(GUILD.lodging.default)} until you move them.` : ''}`, () => {
             const gold = sellResidence(state, ring);
             markDirty();
             this.render();

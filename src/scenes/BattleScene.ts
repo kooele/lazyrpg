@@ -2848,7 +2848,7 @@ export class BattleScene extends Phaser.Scene {
         if (u.character.hiddenTraits?.length) m.character.hiddenTraits = [...u.character.hiddenTraits];
         else delete m.character.hiddenTraits;
       }
-      lines = resolveShowmatch(requireState(), this.showmatch, win, conditions, this.battle.round);
+      lines = resolveShowmatch(requireState(), this.showmatch, win, conditions, this.battle.round, this.battle.foeConditions());
       markDirty();
       title = win ? 'Showmatch Won!' : 'Showmatch Lost';
     } else {
