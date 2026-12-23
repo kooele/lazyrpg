@@ -446,7 +446,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
   // An overfull hall drifts away to other cities.
   while (g.pool.length > SIM.poolTarget * 1.5) g.pool.splice(Math.floor(rng() * g.pool.length), 1);
 
-  // Out of work, the hall lives on odd jobs and pays its own food and lodging. Patience recovers overnight.
+  // Out of work, the hall rests or does Minor Quests, and pays its own food and lodging. Patience recovers overnight.
   for (const a of g.pool) {
     hallDay(a);
     a.patience = Math.min(GUILD.contract.patience, a.patience + 1);

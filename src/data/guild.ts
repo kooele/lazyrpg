@@ -118,6 +118,9 @@ export interface SponsorEffect {
 
 export type Activity = 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace';
 export const ACTIVITIES: readonly Activity[] = ['dayOff', 'recover', 'training', 'oddJobs', 'marketplace'];
+/** What a member can be set to: one activity every day, or 'auto', which picks one each day (see autoActivity). */
+export type Schedule = Activity | 'auto';
+export const SCHEDULES: readonly Schedule[] = ['auto', ...ACTIVITIES];
 
 /** How a Collect Resources item (or a Treasure Hunt's chest) is drawn on the map. */
 export const RESOURCE_LOOKS = ['herb', 'mushroom', 'ore', 'logs', 'crystal', 'roots', 'crate', 'sack', 'chest'] as const;
@@ -303,8 +306,19 @@ export interface GuildConfig {
   };
   /** Quest XP: each member gets a day of training XP plus an equal share of the pool (a x skulls^2 + b x skulls + c). */
   xp: { pool: { a: number; b: number; c: number } };
-  /** trainingXp: XP for a day of training, perLevel x level + flat (see trainingXp()). */
-  schedule: { recoverMultiplier: number; trainingXp: { perLevel: number; flat: number }; /** Gold a day of Odd Jobs pays, at any level. */ oddJobsGold: number; dayOffMorale: number; marketplaceItemsPerDay: number };
+  schedule: {
+    recoverMultiplier: number;
+    /** XP for a day of training, perLevel x level + flat (see trainingXp()). */
+    trainingXp: { perLevel: number; flat: number };
+    /** Gold for a day of Minor Quests, perLevel x level + flat (see oddJobsGold()). */
+    oddJobsGold: { perLevel: number; flat: number };
+    dayOffMorale: number;
+    /** Morale a day's work costs (Minor Quests, the Marketplace stall). */
+    workMorale: number;
+    /** On Auto, a member below this Morale takes a Day Off instead of working. */
+    autoDayOffMorale: number;
+    marketplaceItemsPerDay: number;
+  };
   /** Party Members (see guild.json partyMember). */
   partyMember: { relationshipBase: number; perDoubling: number; greedWeight: number; minGreed: number; fireRenownShare: number; fireRelationshipShare: number };
   /** A drink for an adventurer at the guild (see guild.json guildDrink). */
@@ -365,9 +379,9 @@ export interface GuildConfig {
     obedienceDriftMin: number;
     /** Obedience a slave loses for each battle fought (a quest's, one on the road, a showmatch). */
     obediencePerFight: number;
-    /** Obedience a slave loses for a day of Odd Jobs or at the Marketplace stall. */
+    /** Obedience a slave loses for a day of Minor Quests or at the Marketplace stall. */
     obediencePerWorkDay: number;
-    /** Below this, a slave can't do Odd Jobs or mind the Marketplace stall. */
+    /** Below this, a slave can't do Minor Quests or mind the Marketplace stall. */
     workObedience: number;
   };
   simulation: {
@@ -859,8 +873,9 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       pool: numbers(obj(d.xp, 'xp').pool, 'xp.pool', ['a', 'b', 'c']),
     },
     schedule: {
-      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp'>>(d.schedule, 'schedule', ['recoverMultiplier', 'oddJobsGold', 'dayOffMorale', 'marketplaceItemsPerDay']),
+      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp' | 'oddJobsGold'>>(d.schedule, 'schedule', ['recoverMultiplier', 'dayOffMorale', 'workMorale', 'autoDayOffMorale', 'marketplaceItemsPerDay']),
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
+      oddJobsGold: numbers(obj(d.schedule, 'schedule').oddJobsGold, 'schedule.oddJobsGold', ['perLevel', 'flat']),
     },
     partyMember: (() => {
       const p = numbers<GuildConfig['partyMember']>(d.partyMember, 'partyMember', ['relationshipBase', 'perDoubling', 'greedWeight', 'minGreed', 'fireRenownShare', 'fireRelationshipShare']);
@@ -988,5 +1003,8 @@ export const trainingXp = (level: number) => {
   return Math.round(perLevel * Math.max(1, level) + flat);
 };
 
-/** Gold for a day of Odd Jobs: schedule.oddJobsGold, the same at any level (`level` is kept for callers). */
-export const oddJobsGold = (_level?: number) => GUILD.schedule.oddJobsGold;
+/** Gold for a day of Minor Quests at `level`: schedule.oddJobsGold perLevel x level + flat (11 at level 1). */
+export const oddJobsGold = (level: number) => {
+  const { perLevel, flat } = GUILD.schedule.oddJobsGold;
+  return Math.round(perLevel * Math.max(1, level) + flat);
+};

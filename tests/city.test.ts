@@ -1150,6 +1150,7 @@ describe('contracts', () => {
     // Day off the next day (the quest day itself doesn't count for those who went).
     nightsAt(s, 'standard', 1, makeRng(1));
     s.schedule[c.id] = 'dayOff';
+    c.morale = 60;
     const m = moraleOf(c);
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(moraleOf(c)).toBe(m + GUILD.schedule.dayOffMorale);
@@ -1255,7 +1256,7 @@ describe('contracts', () => {
     expect(s.party.some((m) => m.id === s.mainId)).toBe(true);
   });
 
-  it('schedule: training gives XP, odd jobs gold; members on the quest skip it that day', () => {
+  it('schedule: training gives XP, Minor Quests gold; members on the quest skip it that day', () => {
     const s = start();
     const c = contractMember(s);
     if (c.contract?.type !== 'contract') throw new Error('not a contract member');
@@ -1267,10 +1268,10 @@ describe('contracts', () => {
     const train = trainingXp(c.level);
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(c.xp).toBe(xp + train);
-    expect(oddJobsGold(mainCharacter(s).level)).toBe(10);
+    expect([1, 10, 25].map(oddJobsGold)).toEqual([11, 20, 35]);
     // The contract member lodges at the inn too (food & lodging is always included).
     expect(s.gold).toBe(1000 + oddJobsGold(mainCharacter(s).level) - 2 * GUILD.inns.standard.pricePerPerson - foodCost(s));
-    // The main character goes on a quest: no odd jobs for them that day, but the contract member still trains.
+    // The main character goes on a quest: no Minor Quests for them that day, but the contract member still trains.
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 1;
     s.quest!.reward = 0;
@@ -1566,7 +1567,7 @@ describe('contracts', () => {
     endDay(s, makeRng(2));
     expect(s.party.some((m) => m.id === comp.id)).toBe(false);
     expect(s.party.some((m) => m.id === slave.id)).toBe(false);
-    // Odd jobs come in before the bills.
+    // Minor Quests come in before the bills.
     const t = start();
     t.schedule[t.mainId] = 'oddJobs';
     t.gold = 0;
@@ -1652,7 +1653,7 @@ describe('contracts', () => {
     expect(slave.relationship).toBe(80);
   });
 
-  it('slaves below 25 Obedience can\'t do Odd Jobs or the Marketplace; their schedule waits for them', () => {
+  it('slaves below 25 Obedience can\'t do Minor Quests or the Marketplace; their schedule waits for them', () => {
     const s = start();
     const slave = { ...s.guild.pool[0].character, contract: slaveContract('market', 100, 24.75) };
     s.party.push(slave);

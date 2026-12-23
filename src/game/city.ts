@@ -13,7 +13,7 @@ import {
 } from './contracts';
 import {
   ACTIVITY_INFO, FOOD_EXPECT_TEXT, QUALITY_TEXT, activityOf, campCook, campMorale, changeHealth, changeMorale, defaultLodging, isWork, obedientEnoughToWork, expectedQuality, foodMorale, foodOf, healthLoss, healthOf, injuryRatio, innMorale,
-  lodgingMorale, lodgingName, lodgingOf, moraleOf,
+  lodgingMorale, lodgingName, lodgingOf, moraleOf, scheduledMembers, spendDay,
   type BattleCondition,
 } from './condition';
 import { createGuild, nextRank, promotionReady, rankThreshold, renownLoss, simulateGuildDay, updateRanks } from './guild';
@@ -793,14 +793,14 @@ export function fightObedience(fought: Character[]): string[] {
   const now = slaves.map((c) => {
     const could = obedientEnoughToWork(c);
     c.contract.obedience = Math.max(0, c.contract.obedience - S.obediencePerFight);
-    return `${c.name} ${Math.floor(c.contract.obedience)}${could && !obedientEnoughToWork(c) ? ' (too unruly for Odd Jobs or the Marketplace)' : ''}`;
+    return `${c.name} ${Math.floor(c.contract.obedience)}${could && !obedientEnoughToWork(c) ? ' (too unruly for Minor Quests or the Marketplace)' : ''}`;
   });
   return [`Obedience -${S.obediencePerFight} for fighting: ${now.join(', ')}.`];
 }
 
-/** Does this member spend the day working (Odd Jobs, the Marketplace stall)? `away`: the members out on the road. */
+/** Does this member spend the day working (Minor Quests, the Marketplace stall)? `away`: the members out on the road. */
 export const worksToday = (state: GameState, c: Character, away: string[] = state.travel?.members ?? []) =>
-  isWork(activityOf(state, c)) && scheduledMembers(state, away).includes(c);
+  isWork(activityOf(state, c, away)) && scheduledMembers(state, away).includes(c);
 
 /**
  * Slaves' Obedience at the end of the day: a day's work (the `worked` ids) wears it down, then it moves a share of the
@@ -817,8 +817,8 @@ export function obedienceDrift(state: GameState, worked: ReadonlySet<string> = n
     k.obedience = obedienceAfterDay(before, relationshipOf(c), worked.has(c.id));
     if (before >= work !== k.obedience >= work) {
       out.push(note(state, k.obedience >= work
-        ? `${c.name}'s Obedience rose to ${Math.floor(k.obedience)}: obedient enough for Odd Jobs and the Marketplace again.`
-        : `${c.name}'s Obedience fell to ${Math.floor(k.obedience)}: too unruly for Odd Jobs or the Marketplace (needs ${work}).`));
+        ? `${c.name}'s Obedience rose to ${Math.floor(k.obedience)}: obedient enough for Minor Quests and the Marketplace again.`
+        : `${c.name}'s Obedience fell to ${Math.floor(k.obedience)}: too unruly for Minor Quests or the Marketplace (needs ${work}).`));
     } else if (Math.floor(before / 10) !== Math.floor(k.obedience / 10)) {
       // Otherwise only mention it when it crosses a multiple of 10, to keep the log readable.
       out.push(note(state, `${c.name}'s Obedience ${k.obedience > before ? 'rose' : 'fell'} to ${Math.floor(k.obedience)}.`));
@@ -1071,22 +1071,16 @@ export function buyDrinks(state: GameState, inn: InnTier): string | null {
 export const drinksCost = (state: GameState, inn: InnTier) =>
   Math.round(drinkers(state).reduce((n, c) => n + traitMult(c, 'drinksCost'), 0) * GUILD.inns[inn].drinksPerPerson);
 
-/** Members who follow their schedule today: everyone not on (or just back from) a quest. */
-export function scheduledMembers(state: GameState, away: string[] = []): Character[] {
-  const busy = new Set([...away, ...(state.lastQuestDay === state.day ? state.questMembers : [])]);
-  return state.party.filter((c) => !busy.has(c.id));
-}
-
 /** The day's work: each member's scheduled activity, and everyone's nightly recovery. */
 function runSchedule(state: GameState, away: string[]): string[] {
-  const S = GUILD.schedule;
   const out: string[] = [];
-  const home = new Set(scheduledMembers(state, away).map((c) => c.id));
+  // Settled before anyone's day begins: what a member on Auto does depends on their condition and on the sale list.
+  const plan = new Map(scheduledMembers(state, away).map((c) => [c.id, activityOf(state, c, away)]));
   const done: Record<string, string[]> = {};
   for (const c of state.party) {
-    const act = home.has(c.id) ? activityOf(state, c) : null;
+    const act = plan.get(c.id) ?? null;
     const was = healthOf(c);
-    changeHealth(c, GUILD.condition.healthPerDay * (act === 'recover' ? S.recoverMultiplier : 1));
+    spendDay(c, act);
     if (was < 100 && healthOf(c) === 100) out.push(`${c.name} has fully recovered.`);
     // The schedule stays as the player set it, except Recover once Health is full: back to Day Off.
     if (state.schedule[c.id] === 'recover' && healthOf(c) === 100) {
@@ -1098,23 +1092,11 @@ function runSchedule(state: GameState, away: string[]): string[] {
       const levels = grantXp(c, traitXp(c, gainFor(state, trainingXp(c.level))));
       if (levels > 0) out.push(`${c.name} reached level ${c.level} through training! +${levels} skill point${levels > 1 ? 's' : ''}.`);
     } else if (act === 'oddJobs') state.gold += incomeFor(state, Math.round(scaleByTraits(c, 'oddJobs', oddJobsGold(c.level))));
-    else if (act === 'dayOff') {
-      // Restless: a Day Off does less for them.
-      const t = traitValueOf(c, 'dayOffMorale');
-      changeMorale(c, t?.value ?? S.dayOffMorale);
-      if (t && t.value !== S.dayOffMorale) revealTrait(c, t.id);
-    }
-    // Restless: a day's work lifts them.
-    const work = act === 'training' || act === 'oddJobs' || act === 'marketplace' ? traitValueOf(c, 'workMorale') : null;
-    if (work) {
-      changeMorale(c, work.value);
-      revealTrait(c, work.id);
-    }
     (done[act] ??= []).push(c.name);
   }
   const parts = Object.entries(done).map(([a, names]) => `${ACTIVITY_INFO[a as keyof typeof ACTIVITY_INFO].name}: ${names.join(', ')}`);
   if (parts.length) out.unshift(`Today: ${parts.join(' · ')}.`);
-  const sales = marketplaceDay(state, state.party.filter((c) => home.has(c.id) && activityOf(state, c) === 'marketplace'));
+  const sales = marketplaceDay(state, state.party.filter((c) => plan.get(c.id) === 'marketplace'));
   if (sales) out.push(sales);
   return out;
 }
@@ -1191,7 +1173,7 @@ const finalWages = (c: Character & { contract: MemberContract }, day: number) =>
 
 /** What ending the day will cost, in the city or on the road, and what happens if the party can't pay (see forecastNight). */
 export interface NightForecast {
-  /** Gold the party has now, and what the day's odd jobs bring in before the bills. */
+  /** Gold the party has now, and what the day's work brings in before the bills. */
   gold: number;
   income: number;
   /** Tonight's food and lodging (nobody pays to lodge on the road), and a settlement's inn for those on the road. */
@@ -1225,7 +1207,7 @@ export interface NightForecast {
 }
 
 /**
- * Forecast the next End Day (in the city, or Make Camp on the road): the day's odd jobs, then food and lodging, then
+ * Forecast the next End Day (in the city, or Make Camp on the road): the day's income, then food and lodging, then
  * payday's wages, slave tax and residence loans, then lapsing contracts' final wages, in the order advanceDay charges them.
  * Assumes nobody leaves the party during the day for other reasons.
  */
@@ -1291,15 +1273,16 @@ export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): N
 }
 
 /**
- * What the party earns at the next End Day: odd jobs (oddJobsGold each) and the Marketplace (the items at the top of
+ * What the party earns at the next End Day: Minor Quests (oddJobsGold each) and the Marketplace (the items at the top of
  * the sale list that today's sellers will sell), with who earns it.
  */
 export function dayIncome(state: GameState): {
   oddJobs: { names: string[]; gold: number };
   marketplace: { names: string[]; items: number; gold: number };
 } {
-  const home = scheduledMembers(state, tonight(state).away);
-  const doing = (a: string) => home.filter((c) => activityOf(state, c) === a);
+  const { away } = tonight(state);
+  const home = scheduledMembers(state, away);
+  const doing = (a: string) => home.filter((c) => activityOf(state, c, away) === a);
   const jobs = doing('oddJobs');
   const sellers = doing('marketplace');
   const sales = stallSales(state, sellers);
@@ -1336,7 +1319,7 @@ export function finances(state: GameState): Finances {
   const fed = boarders(state).filter((c) => !onTheRoad(state, night, away).includes(c));
   const lodged = cityBoarders(state, night, away);
   const income: FinanceLine[] = [
-    { label: 'Odd Jobs', detail: oddJobs.names.length ? oddJobs.names.join(', ') : 'Nobody', amount: oddJobs.gold },
+    { label: 'Minor Quests', detail: oddJobs.names.length ? oddJobs.names.join(', ') : 'Nobody', amount: oddJobs.gold },
     {
       label: 'Marketplace',
       detail: !marketplace.names.length ? 'Nobody on duty' : !marketplace.items ? `${marketplace.names.join(', ')} · nothing on sale` : `${marketplace.names.join(', ')} · ${marketplace.items} item${marketplace.items === 1 ? '' : 's'}`,

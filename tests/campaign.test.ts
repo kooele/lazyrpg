@@ -42,7 +42,7 @@ describe('campaign difficulty', () => {
     for (const k of ['mana', 'resist', 'movement', 'vision'] as const) expect(boosted[k]).toBe(base[k]);
   });
 
-  it('odd jobs pay less on a harder Strategy Layer', () => {
+  it('Minor Quests pay less on a harder Strategy Layer', () => {
     const gold = (strategy: 'normal' | 'veryHard') => {
       const s = start({ ...DEFAULT_CAMPAIGN, strategy });
       s.schedule[s.mainId] = 'oddJobs';
@@ -50,8 +50,8 @@ describe('campaign difficulty', () => {
       advanceDays(s, 1, makeRng(3));
       return s.gold - before;
     };
-    // Food and lodging cost the same both times: the difference is 40% of a day of odd jobs.
-    expect(gold('normal') - gold('veryHard')).toBe(oddJobsGold() - Math.round(oddJobsGold() * 0.6));
+    // Food and lodging cost the same both times: the difference is 40% of a day of Minor Quests.
+    expect(gold('normal') - gold('veryHard')).toBe(oddJobsGold(1) - Math.round(oddJobsGold(1) * 0.6));
   });
 
   it('essences give less XP on a slower Game Speed', () => {

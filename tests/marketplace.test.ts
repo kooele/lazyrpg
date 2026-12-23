@@ -128,14 +128,14 @@ describe('the Marketplace', () => {
 });
 
 describe('Finances', () => {
-  it('shows odd jobs and Marketplace income next to food, lodging, wages and slave tax', () => {
+  it('shows Minor Quests and Marketplace income next to food, lodging, wages and slave tax', () => {
     const s = start();
     const sv = slave(s);
     s.schedule[sv.id] = 'marketplace';
     listItems(s, [material(s, 'A', 10), material(s, 'B', 20), material(s, 'C', 30)].map((i) => i.id));
     const f = finances(s);
     expect(f.income).toEqual([
-      { label: 'Odd Jobs', detail: 'Nobody', amount: 0 },
+      { label: 'Minor Quests', detail: 'Nobody', amount: 0 },
       { label: 'Marketplace', detail: `${sv.name} · 2 items`, amount: 50 },
     ]);
     expect(f.expenses.map((l) => l.label)).toEqual(['Food', 'Lodging']);

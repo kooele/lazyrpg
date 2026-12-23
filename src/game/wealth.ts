@@ -1,12 +1,14 @@
 // Adventurers' personal wealth: the pay they receive is theirs, and each End Day in the city they may spend it on
 // upgrading their own gear at the Smithy, one quality at a time (guild.json wealth). The number is hidden: the game
-// shows only its tier (Destitute to Rich). Out of work in the guild hall, they live on odd jobs and pay their own food
-// and lodging, as their tier affords. Pure logic (no Phaser).
+// shows only its tier (Destitute to Rich). Out of work in the guild hall, they live on Minor Quests and pay their own
+// food and lodging, as their tier affords. Pure logic (no Phaser).
 import { ARMORS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
 import { GUILD, oddJobsGold, type WealthTier } from '../data/guild';
 import { GEAR_KINDS, type Character, type FreeAdventurer, type GameState, type GearKind, type QualityId } from '../data/types';
 import { newId, type Rng } from './character';
+import { ownActivity, spendDay } from './condition';
 import { gearName } from './gear';
+import { traitMult } from './traits';
 
 /** Qualities a member upgrades through, worst first. Enemy-made gear (Goblin-Made and the like) comes before Crude. */
 export const UPGRADE_LADDER: readonly QualityId[] = ['crude', 'common', 'fine', 'masterwork'];
@@ -48,12 +50,15 @@ export function livingCost(t: WealthTier): number {
 }
 
 /**
- * A day out of work in the guild hall: odd jobs around the city (the Odd Jobs activity's gold), then food and lodging
- * paid from their own wealth, as their tier lives (never below 0).
+ * A day out of work in the guild hall: they recover, take a day off or do Minor Quests, as they see fit (ownActivity),
+ * for the same Health, Morale and gold as a party member's day, then pay food and lodging from their own wealth, as
+ * their tier lives (never below 0). The party isn't there to see it, so no hidden trait is revealed.
  */
 export function hallDay(a: FreeAdventurer): void {
   const c = a.character;
-  const gold = wealthOf(c) + oddJobsGold(c.level);
+  const act = ownActivity(c);
+  spendDay(c, act, false);
+  const gold = wealthOf(c) + (act === 'oddJobs' ? Math.round(oddJobsGold(c.level) * traitMult(c, 'oddJobs')) : 0);
   c.wealth = Math.max(0, gold - livingCost(tierOfGold(gold)));
 }
 

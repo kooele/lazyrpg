@@ -1165,8 +1165,8 @@ export interface GameState {
   /** Day the party last came back from a quest, and who went. */
   lastQuestDay: number;
   questMembers: string[];
-  /** What each member does on days they aren't on a quest (by character id; see activityOf for the default). */
-  schedule: Record<string, 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace'>;
+  /** What each member does on days they aren't on a quest (by character id; 'auto' picks each day, see activityOf, also for the default). */
+  schedule: Record<string, 'auto' | 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace'>;
   /** Food quality for each member the party feeds (by character id; missing = food.default in guild.json): 'none' is No Food. */
   food: Record<string, 'none' | 'poor' | 'common' | 'fine' | 'luxury'>;
   /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): outside (No Lodging), the stables, an inn tier or an owned residence. */

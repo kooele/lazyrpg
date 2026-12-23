@@ -13,7 +13,7 @@ an adventurer is created. They make two adventurers with the same talents and bu
   raise Morale).
 - **Built on systems the game already has.** Every trait changes a number or rule that already exists: Morale
   sources, lodging and food quality, injuries, XP, Resist, enemy tags (Evil), statuses (Chilled, Burn), engagement,
-  vision, blessings, odd jobs, the Marketplace stall and regional travel.
+  vision, blessings, Minor Quests, the Marketplace stall and regional travel.
 - **Visible when hiring.** Traits show in the Guild Hall and the Slave Market, so who to hire is a real choice.
   Traits change prices, so an adventurer with a flaw can be a bargain.
 
@@ -101,7 +101,7 @@ less injury): those stay the skills' own. Battle traits are **minor** next to a 
 | Highborn | ± | Rare | Born to a noble house, they expect fine food and a high-end inn, one step better than other adventurers. Quests they go on earn 10% more renown (each Highborn adds another 10%). |
 | Glutton | ± | Common | Eats twice as much as anyone: their food costs double and they eat 2 supplies a night camped, but a good meal does them good: +3 Health each day they eat. |
 | Heavy Drinker | ± | Common | Never says no to another round: drinks twice as much as anyone, so their share of a round costs double and gives them twice the Morale. |
-| Restless | ± | Common | Can't sit still: a Day Off gives them only +5 Morale, but a day of Training, Odd Jobs or Marketplace duty gives +3. |
+| Restless | ± | Common | Can't sit still: a Day Off gives them only +5 Morale, but a day of Training, Minor Quests or Marketplace duty gives +3. |
 | Apathetic | ± | Common | Nothing much moves them, good or bad: every Morale change is 25% smaller. |
 | Glory Hound | ± | Uncommon | Lives for the songs about them: +3 Morale for each enemy they kill in a battle. A battle where they kill no one costs them 5 Morale. |
 
@@ -138,7 +138,7 @@ less injury): those stay the skills' own. Battle traits are **minor** next to a 
 
 | Trait | Type | Rarity | Effect |
 |---|---|---|---|
-| Handy | + | Common | Can fix anything: Odd Jobs pay them twice as much. |
+| Handy | + | Common | Can fix anything: Minor Quests pay them twice as much. |
 | Haggler | + | Uncommon | Grew up behind a market stall: on Marketplace duty, they sell 3 items a day instead of 2, for 10% more than they are worth. |
 
 ## Rolling Traits

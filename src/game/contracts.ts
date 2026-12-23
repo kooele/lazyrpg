@@ -393,7 +393,7 @@ export function driftObedience(obedience: number, relationship: number): number 
   return Math.max(0, Math.min(100, Math.round((obedience + step) * 4) / 4));
 }
 
-/** Obedience after a day's end: a day's work (Odd Jobs, the Marketplace) costs obediencePerWorkDay, then it drifts (driftObedience). */
+/** Obedience after a day's end: a day's work (Minor Quests, the Marketplace) costs obediencePerWorkDay, then it drifts (driftObedience). */
 export const obedienceAfterDay = (obedience: number, relationship: number, worked: boolean) =>
   driftObedience(Math.max(0, obedience - (worked ? GUILD.slave.obediencePerWorkDay : 0)), relationship);
 

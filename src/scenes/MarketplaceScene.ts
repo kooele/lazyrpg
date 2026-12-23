@@ -2,8 +2,7 @@ import Phaser from 'phaser';
 import { incomeFor } from '../game/campaign';
 import { GUILD } from '../data/guild';
 import { isGearItem, type Item } from '../data/types';
-import { activityOf } from '../game/condition';
-import { scheduledMembers } from '../game/city';
+import { activityOf, scheduledMembers } from '../game/condition';
 import { itemName, itemValue, madeFor, sortItems, stacks } from '../game/inventory';
 import { canSell, listAllIds, listItems, moveGroup, saleGroups, salesPerDay, unlistItems, type ListAllGroup } from '../game/marketplace';
 import { markDirty, requireState, session } from '../game/session';
@@ -42,16 +41,13 @@ export class MarketplaceScene extends Phaser.Scene {
     button(this, WIDTH - 176, 74, 160, 34, `Back to ${GUILD.city}`, () => this.scene.start('City'), { fontSize: 14 });
     // Who minds the stall, and how fast the list goes.
     const sellers = scheduledMembers(state).filter((c) => activityOf(state, c) === 'marketplace');
-    const all = state.party.filter((c) => state.schedule[c.id] === 'marketplace' && activityOf(state, c) === 'marketplace');
+    // Those set to it even while they're away; those on Auto only on a day they mind it.
+    const all = state.party.filter((c) => (state.schedule[c.id] === 'marketplace' && activityOf(state, c) === 'marketplace') || sellers.includes(c));
     const perDay = salesPerDay(all.map(asKnown));
     const days = perDay ? Math.ceil(state.marketplace.length / perDay) : 0;
-    const who = all.length ? `On Marketplace duty: ${all.map((c) => `${c.name}${sellers.includes(c) ? '' : ' (away)'}`).join(', ')}` : 'Nobody is on Marketplace duty';
-    text(this, 20, 78, `${who} · sells ${perDay} item${perDay === 1 ? '' : 's'} a day${state.marketplace.length && perDay ? ` · about ${days} day${days === 1 ? '' : 's'} to sell the list` : ''}`, {
-      fontSize: '12px', color: all.length ? COLORS.text : COLORS.bad, wordWrap: { width: WIDTH - 220 },
-    });
-    text(this, 20, 94, `Members can be put on Marketplace duty in Manage Party (Schedule). Each sells ${GUILD.schedule.marketplaceItemsPerDay} items a day, at full value. The list is sorted by value as items go up for sale.`, {
-      fontSize: '11px', color: COLORS.dim, wordWrap: { width: WIDTH - 220 },
-    });
+    const status = !all.length ? 'Nobody is on Marketplace duty · set it in Manage Party'
+      : `On Marketplace duty: ${all.map((c) => `${c.name}${sellers.includes(c) ? '' : ' (away)'}`).join(', ')} · sells ${perDay} item${perDay === 1 ? '' : 's'} a day${state.marketplace.length ? ` · about ${days} day${days === 1 ? '' : 's'} to sell the list` : ''}`;
+    text(this, 20, 82, status, { fontSize: '13px', color: all.length ? COLORS.text : COLORS.bad, wordWrap: { width: WIDTH - 220 } });
     this.stash();
     this.saleList();
   }

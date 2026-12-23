@@ -45,7 +45,7 @@ describe('personal wealth', () => {
     expect(wealthDemand({ wealth: 0 })).toBeLessThan(wealthDemand({ wealth: 1e7 }));
   });
 
-  it('out of work in the guild hall, they live on odd jobs and pay their own food and lodging', () => {
+  it('out of work in the guild hall, they live on Minor Quests and pay their own food and lodging', () => {
     const a = { character: { wealth: 30, level: 1 } as Character, greed: 1, patience: 3, refusedUntil: 0 };
     // Destitute: poor food and the stables.
     hallDay(a);

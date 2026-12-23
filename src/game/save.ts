@@ -1,6 +1,6 @@
 // Save / load. Saves are pretty-printed JSON so players can read (and edit!) them.
 import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
-import { ACTIVITIES, FOOD_TIERS, GUILD, type Activity, type FoodTier } from '../data/guild';
+import { FOOD_TIERS, GUILD, SCHEDULES, type FoodTier, type Schedule } from '../data/guild';
 import { ENEMIES, ENEMY_GROUPS, LOOT } from '../data/enemies';
 import {
   ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SPECIAL_QUEST_TYPES, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS, WORKSHOP_PARTS,
@@ -580,7 +580,7 @@ function validateSchedule(raw: unknown, party: Character[]): GameState['schedule
   const o = obj(raw, 'schedule');
   const out: GameState['schedule'] = {};
   for (const [id, a] of Object.entries(o)) {
-    if (party.some((c) => c.id === id) && (ACTIVITIES as readonly unknown[]).includes(a)) out[id] = a as Activity;
+    if (party.some((c) => c.id === id) && (SCHEDULES as readonly unknown[]).includes(a)) out[id] = a as Schedule;
   }
   return out;
 }

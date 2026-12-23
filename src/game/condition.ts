@@ -2,8 +2,9 @@
 // Pure logic (no Phaser).
 import { SKILLS, passiveSlotsForLevel } from '../data/content';
 import { GUILD, LODGING_QUALITY, foodQuality, isResidence, oddJobsGold, type Activity, type CityLodging, type FoodTier, type Lodging } from '../data/guild';
-import { revealAll, traitMult, traitsWith, traitValueOf } from './traits';
-import type { Character, GameState } from '../data/types';
+import { itemsPerDay } from './marketplace';
+import { asKnown, revealAll, revealTrait, traitMult, traitsWith, traitValueOf } from './traits';
+import type { Character, GameState, TraitId } from '../data/types';
 
 export const MAX_HEALTH = 100;
 export const MAX_MORALE = 100;
@@ -40,26 +41,29 @@ export function combatPenalty(c: Character): number {
  * A trait effect for a member: every trait's multiplier, multiplied together (1 without traits). For what the party
  * sees (tooltips), pass asKnown(c) so hidden traits stay hidden.
  */
-export const traitFactor = (c: Pick<Character, 'traits'>, key: 'healthRecovery' | 'moraleGain') => traitMult(c, key);
+export const traitFactor = (c: Pick<Character, 'traits'>, key: 'healthRecovery' | 'moraleGain' | 'moraleLoss') => traitMult(c, key);
 
-/** Change Health. Recovery (a gain) is multiplied by traits (Hardy: x1.5); a hidden one that made a difference is revealed. */
-export function changeHealth(c: Character, delta: number): void {
+/**
+ * Change Health. Recovery (a gain) is multiplied by traits (Hardy: x1.5); a hidden one that made a difference is
+ * revealed, unless the party isn't there to see it (`seen` false: someone in the guild hall).
+ */
+export function changeHealth(c: Character, delta: number, seen = true): void {
   const was = healthOf(c);
   const d = delta > 0 ? delta * traitFactor(c, 'healthRecovery') : delta;
   c.health = Math.round(clamp(was + d, MAX_HEALTH));
-  if (delta > 0 && c.health !== Math.round(clamp(was + delta, MAX_HEALTH))) revealAll(c, traitsWith(c, 'healthRecovery'));
+  if (seen && delta > 0 && c.health !== Math.round(clamp(was + delta, MAX_HEALTH))) revealAll(c, traitsWith(c, 'healthRecovery'));
 }
 
 /**
  * Change Morale, after traits: gains x moraleGain (Apathetic x0.75), losses x moraleLoss (Apathetic
- * x0.75). A hidden trait that made a difference is revealed.
+ * x0.75). A hidden trait that made a difference is revealed (if `seen`, see changeHealth).
  */
-export function changeMorale(c: Character, delta: number): void {
+export function changeMorale(c: Character, delta: number, seen = true): void {
   const was = moraleOf(c);
   const key = delta > 0 ? 'moraleGain' : 'moraleLoss';
   const d = delta * traitMult(c, key);
   c.morale = Math.round(clamp(was + d, MAX_MORALE));
-  if (delta && c.morale !== Math.round(clamp(was + delta, MAX_MORALE))) revealAll(c, traitsWith(c, key));
+  if (seen && delta && c.morale !== Math.round(clamp(was + delta, MAX_MORALE))) revealAll(c, traitsWith(c, key));
 }
 
 /** How a member came out of a battle: the lowest HP they were taken down to (0-1 of max) and whether they fell. */
@@ -131,8 +135,8 @@ export function lodgingMorale(c: Character, where: CityLodging): number {
   return diff < 0 ? -GUILD.lodging.moraleBelowPerStep * -diff : 0;
 }
 
-/** What a Morale change becomes for `c` once traits apply (gains are multiplied, losses aren't). */
-export const moraleGainOf = (c: Character, delta: number) => (delta > 0 ? delta * traitFactor(c, 'moraleGain') : delta);
+/** What a Morale change becomes for `c` once traits apply (Apathetic: x0.75, gains and losses alike). */
+export const moraleGainOf = (c: Character, delta: number) => delta * traitFactor(c, delta > 0 ? 'moraleGain' : 'moraleLoss');
 
 /**
  * Where a member sleeps in the city: as set in Manage Party, else their default lodging (see defaultLodging),
@@ -178,41 +182,104 @@ export const ACTIVITY_INFO: Record<Activity, { name: string; describe: () => str
   },
   training: { name: 'Training', describe: () => `Drills and sparring: +${GUILD.schedule.trainingXp.perLevel} XP per level +${GUILD.schedule.trainingXp.flat} a day.` },
   oddJobs: {
-    name: 'Odd Jobs',
-    describe: () => `Work around the city: ${oddJobsGold()} gold a day, at any level. Slaves need ${GUILD.slave.workObedience} Obedience.`,
+    name: 'Minor Quests',
+    describe: () => `Small tasks around the city: ${oddJobsGold(1)} gold a day at level 1, and ${GUILD.schedule.oddJobsGold.perLevel} more per level. Costs ${GUILD.schedule.workMorale} Morale. Slaves need ${GUILD.slave.workObedience} Obedience.`,
   },
   dayOff: { name: 'Day Off', describe: () => `Take it easy: +${GUILD.schedule.dayOffMorale} Morale a day.` },
   marketplace: {
     name: 'Marketplace',
-    describe: () => `Mind the party's stall: sells up to ${GUILD.schedule.marketplaceItemsPerDay} items a day from the Marketplace sale list. Slaves need ${GUILD.slave.workObedience} Obedience.`,
+    describe: () => `Mind the party's stall: sells up to ${GUILD.schedule.marketplaceItemsPerDay} items a day from the Marketplace sale list. Costs ${GUILD.schedule.workMorale} Morale. Slaves need ${GUILD.slave.workObedience} Obedience.`,
   },
 };
 
-/** Work that pays (Odd Jobs, the Marketplace stall): slaves need slave.workObedience Obedience for it. */
+/** Work that pays (Minor Quests, the Marketplace stall): slaves need slave.workObedience Obedience for it. */
 export const isWork = (a: Activity) => a === 'oddJobs' || a === 'marketplace';
 
 /** Is this member obedient enough to work (isWork)? Everyone but a slave below slave.workObedience is. */
 export const obedientEnoughToWork = (c: Character) => c.contract?.type !== 'slave' || c.contract.obedience >= GUILD.slave.workObedience;
 
 /**
- * Can this member do this activity? A slave below slave.workObedience can't work (Odd Jobs, the Marketplace). A schedule they can't keep falls back to the default.
+ * Can this member do this activity? A slave below slave.workObedience can't work (Minor Quests, the Marketplace). A schedule they can't keep falls back to the default.
  */
 export function canDoActivity(c: Character, a: Activity): boolean {
   return !isWork(a) || obedientEnoughToWork(c);
 }
 
 /**
+ * Morale a day of `a` gives (Day Off) or costs (work: schedule.workMorale), before the traits on every Morale change
+ * (see moraleGainOf). `trait`: the one that gives it a value of its own (Restless).
+ */
+export function activityMorale(c: Pick<Character, 'traits'>, a: Activity): { morale: number; trait?: TraitId } {
+  const own = a === 'recover' ? null : traitValueOf(c, a === 'dayOff' ? 'dayOffMorale' : 'workMorale');
+  if (own) return { morale: own.value, trait: own.id };
+  return { morale: a === 'dayOff' ? GUILD.schedule.dayOffMorale : isWork(a) ? -GUILD.schedule.workMorale : 0 };
+}
+
+/**
+ * What a day does to someone's Health and Morale: a night's recovery (faster on Recover) and the activity's Morale
+ * (activityMorale). `a` null: out on a quest, so only the night counts. `seen`: see changeHealth.
+ */
+export function spendDay(c: Character, a: Activity | null, seen = true): void {
+  changeHealth(c, GUILD.condition.healthPerDay * (a === 'recover' ? GUILD.schedule.recoverMultiplier : 1), seen);
+  if (!a) return;
+  const { morale, trait } = activityMorale(c, a);
+  if (morale) changeMorale(c, morale, seen);
+  if (trait && seen) revealTrait(c, trait);
+}
+
+/**
  * What an unscheduled member does: Day Off, unless their Health would take longer to heal (at the normal rate) than
  * their Morale takes to fill on Day Off; then Recover, since Health is what holds them back.
  */
-export function defaultActivity(c: Character): Activity {
+export function defaultActivity(c: Character): 'recover' | 'dayOff' {
   const healthDays = (100 - healthOf(c)) / (GUILD.condition.healthPerDay * traitFactor(c, 'healthRecovery'));
-  const moraleDays = (100 - moraleOf(c)) / (GUILD.schedule.dayOffMorale * traitFactor(c, 'moraleGain'));
+  const moraleDays = (100 - moraleOf(c)) / moraleGainOf(c, activityMorale(c, 'dayOff').morale);
   return healthDays > moraleDays ? 'recover' : 'dayOff';
 }
 
-/** What a member does on days they aren't on a quest: as scheduled, else the default (defaultActivity). */
-export function activityOf(state: GameState, c: Character): Activity {
-  const a = state.schedule[c.id];
-  return a && canDoActivity(c, a) ? a : defaultActivity(c);
+/**
+ * How an adventurer left to themselves spends a day (the guild hall, and Auto in the party): Recover if Health is what
+ * holds them back (defaultActivity), a Day Off below schedule.autoDayOffMorale Morale (or if they can't work), Minor
+ * Quests otherwise.
+ */
+export function ownActivity(c: Character): 'recover' | 'dayOff' | 'oddJobs' {
+  if (defaultActivity(c) === 'recover') return 'recover';
+  return moraleOf(c) < GUILD.schedule.autoDayOffMorale || !canDoActivity(c, 'oddJobs') ? 'dayOff' : 'oddJobs';
+}
+
+/** Members who follow their schedule today: everyone not out on the road (`away`), or on or just back from a quest. */
+export function scheduledMembers(state: GameState, away: string[] = state.travel?.members ?? []): Character[] {
+  const busy = new Set([...away, ...(state.lastQuestDay === state.day ? state.questMembers : [])]);
+  return state.party.filter((c) => !busy.has(c.id));
+}
+
+/**
+ * Is there anything left on the sale list for `c` to sell today? Members set to Marketplace duty take their share
+ * first (itemsPerDay), then those on Auto who work today, in the party's order.
+ */
+function stallNeeds(state: GameState, c: Character, away?: string[]): boolean {
+  const others = scheduledMembers(state, away).filter((m) => m.id !== c.id);
+  const at = state.party.findIndex((m) => m.id === c.id);
+  const ahead = others.filter((m) => {
+    const s = state.schedule[m.id];
+    if (s === 'marketplace') return canDoActivity(m, s);
+    return s === 'auto' && state.party.indexOf(m) < at && ownActivity(asKnown(m)) === 'oddJobs';
+  });
+  return state.marketplace.length > ahead.reduce((n, m) => n + itemsPerDay(asKnown(m)), 0);
+}
+
+/**
+ * What a member on Auto does today: as ownActivity, but they mind the Marketplace stall instead of doing Minor Quests
+ * while there's something for them to sell. Goes by the traits the party knows, so a hidden one isn't given away.
+ */
+export function autoActivity(state: GameState, c: Character, away?: string[]): Activity {
+  const a = ownActivity(asKnown(c));
+  return a === 'oddJobs' && stallNeeds(state, c, away) ? 'marketplace' : a;
+}
+
+/** What a member does on days they aren't on a quest: as scheduled (Auto: autoActivity), else the default (defaultActivity). */
+export function activityOf(state: GameState, c: Character, away?: string[]): Activity {
+  const s = state.schedule[c.id];
+  if (s === 'auto') return autoActivity(state, c, away);
+  return s && canDoActivity(c, s) ? s : defaultActivity(asKnown(c));
 }
