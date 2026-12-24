@@ -486,7 +486,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Undergrowth, crops, trees, bridges and wooden things catch fire once fire has lain on their tile long enough: Firestorm or Burning Ground. A direct hit from a fire skill doesn't light them. Snowy trees and what grows underground don't burn.\n\n`
     + `• Fire adds stacks to a tile as to a unit standing there. At ${tileStacks.needed}, by the end of the second round, what's on it catches fire.\n`
     + `• Whoever enters a burning tile, or ends a turn on one, gets a stack of Burn.\n`
-    + `• At the end of each round, it has a ${pct(burning.spread)} chance to spread to each thing that burns on the tiles next to it (not diagonally). A stone wall in between stops it.\n`
+    + `• At the end of each round, it has a ${pct(burning.spread)} chance to spread to each thing that burns on the tiles next to it (not diagonally). A stone wall in between stops it. Draft always spreads it.\n`
     + `• Undergrowth burns for ${burning.undergrowth} rounds, crops ${burning.crops}, trees and bridges ${burning.tree}, other wooden things ${burning.wood}. Then they're gone, and a burnt tree no longer blocks the view. Undergrowth hides nobody once it's alight.\n`
     + `\nRain, Blizzard and Frozen Ground put it out. ${Hover} a tile to see its stacks, or if fire may reach it.`);
   add('Battle', 'Ice',

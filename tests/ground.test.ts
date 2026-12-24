@@ -337,13 +337,13 @@ describe('fire', () => {
     expect([5, 6, 7, 8].map((x) => terrainName(map, here(x, 4)))).toEqual(Array(4).fill('Charred Trunk'));
   });
 
-  it('Draft drives it into what burns around it, by the same chance', () => {
-    for (const [roll, tiles] of [[0, ['5,4', '6,4', '7,4']], [0.7, ['6,4']]] as const) {
-      const { battle, m } = thicket('undergrowth', ['draft'], () => roll);
-      light(battle, m, here(6, 4));
-      battle.perform(m, 'draft', here(6, 4));
-      expect(lit(battle)).toEqual(tiles);
-    }
+  it('Draft always drives it into what burns around it', () => {
+    const { battle, m } = thicket('undergrowth', ['draft'], () => 0.99); // it wouldn't spread on its own
+    light(battle, m, here(6, 4));
+    battle.perform(m, 'draft', here(6, 4));
+    expect(lit(battle)).toEqual(['5,4', '6,4', '7,4']);
+    round(battle);
+    expect(lit(battle)).toEqual(['5,4', '6,4', '7,4']);
   });
 });
 

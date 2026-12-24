@@ -3588,9 +3588,9 @@ export class Battle {
       }
       events.push(...melted);
     }
-    // The wind drives what's burning into what burns around it, by the same chance as it spreads on its own.
+    // The wind drives what's burning into everything around it that burns (no chance in it, unlike spreading on its own).
     const blown = hit.filter((p) => this.isAlight(p)).flatMap((p) => this.circleTiles(p, radius).filter((q) => (p.x !== q.x && p.y !== q.y) || firePasses(this.map, p, q)));
-    if (blown.length) events.push(...this.catchFire(this.takesTo(spotsIn(this.map, blown).filter((s) => this.canCatch(s))), source.uid));
+    if (blown.length) events.push(...this.catchFire(spotsIn(this.map, blown), source.uid));
     return events;
   }
 
