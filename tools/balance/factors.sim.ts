@@ -21,7 +21,7 @@ import { STAT_KEYS, type Character, type EnemyDef, type Stats } from '../../src/
 import { runAiTurn } from '../../src/game/ai';
 import { Battle, deploymentTiles, makeEnemy, makeUnit } from '../../src/game/battle';
 import { deriveStats, makeRng, type Rng } from '../../src/game/character';
-import { generateMap } from '../../src/game/grid';
+import { generateMap } from '../../src/game/maps';
 import { POWER, duelLevel, fighterValue, duelSkillFactor, referenceGearOdds, worth, type Fighter } from '../../src/game/power';
 import { buildCharacter } from '../../src/game/reference';
 import { gear } from '../../src/game/gear';

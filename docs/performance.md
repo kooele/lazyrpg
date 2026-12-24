@@ -64,7 +64,7 @@ costs it 60 times a second on every screen it appears on, and it adds up fastest
 
 | Screen | What was baked | Before → after |
 |---|---|---|
-| Battle | The map (`bakeMap`) | 27k → 17k vertices a frame |
+| Battle | The map (since the terrain update painted on a canvas, see below) | 27k → 17k vertices a frame |
 | Battle | Unit bases, one shared texture per distinct base (`baseImage`) | 17k → 3.4k vertices a frame |
 | Battle | The minimap, into a `DynamicTexture` redrawn when it changes | 7.7k → 4.5k vertices a frame |
 | City | Map pins (four shared looks) | 16k → 1k vertices a frame (with the zone fix below) |
@@ -142,6 +142,18 @@ costs it 60 times a second on every screen it appears on, and it adds up fastest
   (`fieldedMixes` in `board.ts`); picking looks up the ones within the tolerance. About 0.1 ms a quest after a
   one-time 0.6 s for all groups and quest types (at the first board posting); 40 simulated days: 1,170 → 87 ms.
 
+### The Battle Map's Detail
+- **What:** since the terrain update, the map is painted with noise and thousands of small shapes
+  (`src/art/terrainArt.ts`): far too much for Phaser `Graphics`, even baked.
+- **How:** it's painted once per battle on a 2D canvas at the render resolution (`paintMap`) and shown as one texture,
+  so a frame costs the same as before: one image. The ground is worked out pixel by pixel at 36 pixels a tile and
+  drawn up to size, with a grain and the details over it at full sharpness.
+- **Limits:** the picture is at most 3,600 pixels a side (`MAP_TEXTURE` in `BattleScene.ts`), so it fits any graphics
+  chip even at Ultra. The texture is removed with its image, and there's only ever one (`battle-map`).
+- **Cost:** 0.2 to 0.35 s as a battle starts, for the biggest maps (25×25 tiles) at Auto's 2x, in headless Chromium.
+  Per frame a battle costs what it did: about 80 draws, 4,000 to 5,000 vertices and 1.4 ms of JavaScript, before and after
+  (10 to 19 units on the field).
+
 ## Still Open
 
 - **Cut Off list edges:** while a row is cut off, its list costs a canvas-sized offscreen pass every frame. That
@@ -149,7 +161,8 @@ costs it 60 times a second on every screen it appears on, and it adds up fastest
   fix: Phaser then renders the list at 1x (blurry) and misplaced. A real fix needs a different way to clip, such
   as a camera per list (but cameras draw in order, so dialogs and tooltips must stay above it). Alternatively, Auto
   could pick Whole Rows on desktops too.
-- **Battle overlay** (fog, reach, sight): a live `Graphics` redrawn on changes but re-tessellated every frame. A
+- **Battle overlay** (fog, reach, sight): a live `Graphics` redrawn on changes but re-tessellated every frame (the fog
+  as one strip per run of tiles that look the same, not a square per tile). A
   texture for it would be the size of the whole map (about 16 MB for 18×18 tiles), so it was left as is.
 - **Text-heavy screens:** each `Text` is a texture at the render resolution. The City (87 texts) takes about 66 ms
   to open warm; its first opening (335 ms) includes uploading the city map.

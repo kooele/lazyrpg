@@ -15,9 +15,11 @@
 import { SKILLS, STATUSES, hasTag } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import type { EnemyAi, SkillDef } from '../data/types';
-import type { Battle, ReachInfo, Team, Unit } from './battle';
-import { DORMANT_WAKE, dirTo, isCalm } from './battle';
-import { DIRS, EPS, MOVEMENT_PER_TILE, TERRAIN, dist, hasLineOfSight, key, passable, sideLine, teamSide, withinRange, type Point } from './grid';
+import type { Battle, HitKind, ReachInfo, Team, Unit } from './battle';
+import { DORMANT_WAKE, dirTo, hitKind, isCalm, pctFactor } from './battle';
+import {
+  DIRS, EPS, MOVEMENT_PER_TILE, crossingCost, dist, enterCost, hasLineOfSight, key, passable, sideLine, teamSide, tileOf, walkField, withinRange, type Point,
+} from './grid';
 
 export interface AiAction {
   id: string;
@@ -549,58 +551,67 @@ function workBestAction(battle: Battle, u: Unit): AiAction | null {
 }
 
 /**
- * Walking distance (ignoring units) from every tile to the nearest foe `u` knows of (where its side sees it, or last
- * saw it). Knowing of none, it heads for the other side's edge of the map, where they came from.
+ * Walking distance (ignoring units, in tiles of grass: see walkField) from every tile to the nearest foe `u` knows of
+ * (where its side sees it, or last saw it). Knowing of none, it heads for the other side's edge of the map, where they
+ * came from.
  */
 function distanceField(battle: Battle, u: Unit): Map<string, number> {
-  const d = new Map<string, number>();
-  const queue: Point[] = [];
-  let goals = battle.knownFoes(u).map((f) => f.at);
-  if (goals.length === 0) {
-    goals = sideLine(battle.map, teamSide(battle.map, u.team === 'enemy' ? 'player' : 'enemy'), 1);
-  }
-  for (const g of goals) {
-    if (d.has(key(g.x, g.y))) continue;
-    d.set(key(g.x, g.y), 0);
-    queue.push({ x: g.x, y: g.y });
-  }
-  while (queue.length) {
-    const p = queue.shift()!;
-    const cur = d.get(key(p.x, p.y))!;
-    for (const dir of DIRS) {
-      const nx = p.x + dir.x;
-      const ny = p.y + dir.y;
-      if (passable(battle.map, nx, ny) && !d.has(key(nx, ny))) {
-        d.set(key(nx, ny), cur + 1);
-        queue.push({ x: nx, y: ny });
-      }
-    }
-  }
-  return d;
+  const foes = battle.knownFoes(u).map((f) => f.at);
+  const goals = foes.length ? foes : sideLine(battle.map, teamSide(battle.map, u.team === 'enemy' ? 'player' : 'enemy'), 1);
+  return fieldTo(battle, u, goals);
 }
 
+/** How far `u` has to walk from every tile to the nearest of `goals` (see walkField), by ways it can take. */
+const fieldTo = (battle: Battle, u: Unit, goals: Point[]) => walkField(battle.map, goals, battle.movementRules(u).light, Math.ceil(battle.stat(u, 'movement')));
+
 // ---- self-preservation ------------------------------------------------------------
+
+interface FoeThreat {
+  foe: Unit;
+  at: Point;
+  reach: number;
+  /** Its basic attack's damage on `u` on open ground, and how that gets there. */
+  damage: number;
+  how: HitKind;
+}
 
 /**
  * For each foe `u` knows of: where it is (or was last seen), how far it threatens (move + longest attack) and its
  * basic-attack damage on `u`.
  */
-function foeThreats(battle: Battle, u: Unit): { foe: Unit; at: Point; reach: number; damage: number }[] {
+function foeThreats(battle: Battle, u: Unit): FoeThreat[] {
   return battle.knownFoes(u).map(({ foe: f, at }) => {
-    let range = battle.basicAttack(f).range;
+    const basic = battle.basicAttack(f);
+    let range = basic.range;
     for (const id of battle.skillIds(f)) {
       const sk = battle.skillFor(f, battle.def(f, id));
       if (sk.hits?.length && sk.affects !== 'ally') range = Math.max(range, battle.skillRange(f, sk));
     }
-    const damage = battle.previewHits(f, battle.basicAttack(f), u).reduce((a, b) => a + b, 0);
-    return { foe: f, at, reach: battle.stat(f, 'movement') / MOVEMENT_PER_TILE + range + 0.5, damage };
+    const damage = battle.onOpenGround(() => battle.previewHits(f, basic, u).reduce((a, b) => a + b, 0));
+    return { foe: f, at, reach: battle.stat(f, 'movement') / MOVEMENT_PER_TILE + range + 0.5, damage, how: hitKind(basic) };
   });
 }
 
+/**
+ * How much of a threat's damage gets through to someone on `tile`: less where cover, undergrowth or high ground shelters
+ * it from a foe that shoots from where it is. (One that has to come close can come round.)
+ */
+const getsThrough = (battle: Battle, t: FoeThreat, tile: Point) =>
+  (t.how === 'shot' || t.how === 'arc' ? pctFactor(battle.groundPcts(t.at, tile, t.how).map((g) => g.pct)) : 1);
+
 /** Rough damage `u` could take next turn standing on `tile`. */
 export function threatAt(battle: Battle, u: Unit, tile: Point, threats = foeThreats(battle, u)): number {
-  return threats.reduce((sum, t) => (dist(t.at, tile) <= t.reach ? sum + t.damage : sum), 0);
+  return threats.reduce((sum, t) => (dist(t.at, tile) <= t.reach ? sum + t.damage * getsThrough(battle, t, tile) : sum), 0);
 }
+
+/** The damage a tile's cover, undergrowth or height would spare whoever stands there from foes that shoot. Beasts don't think of it. */
+function shelter(battle: Battle, u: Unit, tile: Point, threats: FoeThreat[]): number {
+  if (aiTypeOf(u) === 'beast') return 0;
+  return threats.reduce((sum, t) => (dist(t.at, tile) <= t.reach ? sum + t.damage * (1 - getsThrough(battle, t, tile)) : sum), 0);
+}
+
+/** What a point of damage a tile's shelter would spare is worth next to one dealt (the foe may shoot someone else, or move). */
+const SHELTER_COUNTS = 0.35;
 
 const isLow = (u: Unit) => u.hp / u.stats.health < 0.35;
 
@@ -727,14 +738,15 @@ function reachFor(battle: Battle, u: Unit): Map<string, ReachInfo> {
 const ESCAPE_FOE_RADIUS = 8;
 
 /**
- * How costly it is to get off the map from each tile, for a fleeing unit: walking distance (in tiles, ignoring units)
- * to an edge tile, where an edge tile near a foe it knows of costs extra (2 tiles for every tile closer than
+ * How costly it is to get off the map from each tile, for a fleeing unit: walking distance (in tiles of grass,
+ * ignoring units) to an edge tile, where an edge tile near a foe it knows of costs extra (2 tiles for every tile closer than
  * ESCAPE_FOE_RADIUS), and so does every tile on the way that passes right by a foe (2 per foe within 2 tiles). So it
  * runs for the side away from the party, not straight past an archer to the nearest edge.
  */
 export function escapeField(battle: Battle, u: Unit): Map<string, number> {
   const foes = battle.knownFoes(u).map((f) => f.at);
   const { width, height } = battle.map;
+  const { costs, light } = battle.movementRules(u);
   const nearFoe = (p: Point) => foes.reduce((n, f) => n + (dist(f, p) <= 2 + 1e-9 ? 1 : 0), 0);
   const cost = new Map<string, number>();
   const open: { p: Point; c: number }[] = [];
@@ -756,7 +768,8 @@ export function escapeField(battle: Battle, u: Unit): Map<string, number> {
     for (const d of DIRS) {
       const n = { x: p.x + d.x, y: p.y + d.y };
       if (!passable(battle.map, n.x, n.y)) continue;
-      const nc = c + 1 + nearFoe(n) * 2;
+      // (Walking from n to p: what p costs to enter, and what stands between.)
+      const nc = c + (light ? 1 : (enterCost(battle.map.tiles[p.y][p.x], costs) + crossingCost(battle.map, n, p)) / MOVEMENT_PER_TILE) + nearFoe(n) * 2;
       if (nc < (cost.get(key(n.x, n.y)) ?? Infinity)) {
         cost.set(key(n.x, n.y), nc);
         open.push({ p: n, c: nc });
@@ -946,7 +959,7 @@ function planMove(battle: Battle, u: Unit): AiPlan {
   const hazard = (t: Point) => zoneHazard(battle, u, reach, t);
 
   // Engaged: it can only circle its opponent, to wherever it fights best from (leaving takes a Disengage first).
-  if (u.engagedWith) return attackPlan(battle, u, tiles, reach, danger, care)?.plan ?? { moveTo: { x: u.x, y: u.y } };
+  if (u.engagedWith) return attackPlan(battle, u, tiles, reach, danger, care, threats)?.plan ?? { moveTo: { x: u.x, y: u.y } };
 
   // Fleeing enemies run for the map edge: the safest edge tile if they can reach one this turn, otherwise along
   // the safest way out (see escapeField): toward an edge away from their foes, not just the nearest one.
@@ -963,12 +976,12 @@ function planMove(battle: Battle, u: Unit): AiPlan {
   // A raider with no one near heads for the village (and stays there to plunder), attacking on the way if it can.
   if (raidsOn(battle, u)) {
     if (battle.village.has(key(u.x, u.y))) return { moveTo: { x: u.x, y: u.y } };
-    const field = villageField(battle);
+    const field = fieldTo(battle, u, [...battle.village].map(tileOf));
     const rank = (t: Point) => (field.get(key(t.x, t.y)) ?? Infinity) + hazard(t) / (u.stats.health * 0.05);
     return { moveTo: tiles.reduce((a, b) => (rank(b) < rank(a) ? b : a), { x: u.x, y: u.y } as Point) };
   }
 
-  const best = attackPlan(battle, u, tiles, reach, danger, care);
+  const best = attackPlan(battle, u, tiles, reach, danger, care, threats);
   if (best) return best.plan;
 
   // A defender away from its post (it fell back, or was drawn off) heads back to it.
@@ -1005,7 +1018,9 @@ function planMove(battle: Battle, u: Unit): AiPlan {
   // Zone damage counts as extra distance (5% of max HP ~ one tile), so units walk around Firestorms when they can.
   // Tribal fighters also keep their loose formation: straying from the group counts as extra distance.
   const how = tactics.get(battle)?.[u.team];
-  const zoneTiles = (t: Point) => (hazard(t) - (how?.tile(u, t) ?? 0)) / (u.stats.health * 0.05) + formation(battle, u, t) / 20;
+  // Humans go from cover to cover.
+  const lure = (t: Point) => (aiTypeOf(u) === 'human' ? shelter(battle, u, t, threats) * SHELTER_COUNTS : 0);
+  const zoneTiles = (t: Point) => (hazard(t) - lure(t) - (how?.tile(u, t) ?? 0)) / (u.stats.health * 0.05) + formation(battle, u, t) / 20;
   let moveTo: Point = { x: u.x, y: u.y };
   let bestDist = (field.get(key(u.x, u.y)) ?? Infinity) + zoneTiles(u);
   for (const tile of tiles) {
@@ -1025,7 +1040,7 @@ function planMove(battle: Battle, u: Unit): AiPlan {
  * shouldn't make a unit stand still instead of advancing), with its score. Null if nothing scores.
  */
 function attackPlan(
-  battle: Battle, u: Unit, tiles: Point[], reach: Map<string, ReachInfo>, danger: Map<string, number>, care: number,
+  battle: Battle, u: Unit, tiles: Point[], reach: Map<string, ReachInfo>, danger: Map<string, number>, care: number, threats: FoeThreat[],
 ): { plan: AiPlan; score: number } | null {
   const leastDanger = Math.min(...danger.values());
   const how = tactics.get(battle)?.[u.team];
@@ -1037,8 +1052,8 @@ function attackPlan(
     const found = pair && pair.score > single!.score ? pair : single;
     if (!found) continue;
     const free = bestFrom(battle, u, tile, true)?.score ?? 0;
-    // Forest shelters from projectiles (worth as much as the old +20 Defense was at 20% cover).
-    const terrain = TERRAIN[battle.map.tiles[tile.y][tile.x]].projectileCover * 200;
+    // Somewhere to shelter from foes that shoot.
+    const terrain = shelter(battle, u, tile, threats) * SHELTER_COUNTS;
     // Danger that can't be avoided anyway (even the safest reachable tile has it) costs nothing,
     // so a unit that's already in the thick of it still fights instead of freezing.
     const risk = care * (danger.get(key(tile.x, tile.y))! - leastDanger);
@@ -1099,7 +1114,7 @@ function workPreferredMode(battle: Battle, u: Unit): number | null {
   try {
     for (const i of [bestMode, ...ranged.filter((i) => i !== bestMode)]) {
       u.weaponMode = i;
-      const score = attackPlan(battle, u, tiles, reach, danger, care)?.score ?? 0;
+      const score = attackPlan(battle, u, tiles, reach, danger, care, threats)?.score ?? 0;
       if (score > bestScore) {
         bestScore = score;
         bestMode = i;
@@ -1133,13 +1148,13 @@ function workPreferredSwap(battle: Battle, u: Unit): string | null {
   const threats = foeThreats(battle, u);
   const danger = new Map(tiles.map((t) => [key(t.x, t.y), threatAt(battle, u, t, threats)]));
   const care = caution(battle, u);
-  const without = attackPlan(battle, u, tiles, reach, danger, care)?.score ?? 0;
+  const without = attackPlan(battle, u, tiles, reach, danger, care, threats)?.score ?? 0;
   const st = STATUSES[battle.def(u, id).toggleStatus!];
   const trial = { id: st.id, name: st.name, debuff: false, stacks: 1, amount: 0, turns: Infinity, tick: st.tick };
   u.statuses.push(trial);
   let withSwap = 0;
   try {
-    withSwap = attackPlan(battle, u, tiles, reach, danger, care)?.score ?? 0;
+    withSwap = attackPlan(battle, u, tiles, reach, danger, care, threats)?.score ?? 0;
   } finally {
     u.statuses = u.statuses.filter((s) => s !== trial);
   }
@@ -1323,34 +1338,6 @@ export function bonusMoveTile(battle: Battle, u: Unit): Point | null {
     most = room(tile);
   }
   return safest;
-}
-
-/** Walking distance (tiles, ignoring units; a barricade counts as its Movement cost in tiles) to the village. */
-function villageField(battle: Battle): Map<string, number> {
-  const out = new Map<string, number>();
-  const open: { p: Point; c: number }[] = [];
-  for (const k of battle.village) {
-    out.set(k, 0);
-    const [x, y] = k.split(',').map(Number);
-    open.push({ p: { x, y }, c: 0 });
-  }
-  // Dijkstra outward from the village (the map is small: a sort per step is fine).
-  while (open.length) {
-    open.sort((a, b) => a.c - b.c);
-    const { p, c } = open.shift()!;
-    if (c > (out.get(key(p.x, p.y)) ?? Infinity)) continue;
-    for (const step of DIRS) {
-      const n = { x: p.x + step.x, y: p.y + step.y };
-      if (!passable(battle.map, n.x, n.y)) continue;
-      // Leaving tile p for the village side costs what p does to enter.
-      const nc = c + (TERRAIN[battle.map.tiles[p.y][p.x]].moveCost ?? MOVEMENT_PER_TILE) / MOVEMENT_PER_TILE;
-      if (nc < (out.get(key(n.x, n.y)) ?? Infinity)) {
-        out.set(key(n.x, n.y), nc);
-        open.push({ p: n, c: nc });
-      }
-    }
-  }
-  return out;
 }
 
 /** One thing a unit does on its turn (see aiTurn). */

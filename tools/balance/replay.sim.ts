@@ -3,7 +3,7 @@ import { test } from 'vitest';
 import { runAiTurn } from '../../src/game/ai';
 import { Battle, deploymentTiles, generateMix, makeUnit, type BattleEvent, type Unit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
-import { generateMap } from '../../src/game/grid';
+import { generateMap } from '../../src/game/maps';
 import { buildParty } from './sim';
 import { actingOrder, partyTactics } from './tactics';
 

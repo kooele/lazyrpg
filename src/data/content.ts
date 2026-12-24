@@ -502,6 +502,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         return { status: st, turns: S.num(o.turns, `${p}.turnStatus.turns`), every: S.optNum(o.every, `${p}.turnStatus.every`) };
       })(),
       terrainCosts: r.terrainCosts === undefined ? undefined : Object.fromEntries(entries(S.obj(r.terrainCosts, `${p}.terrainCosts`)).map(([t, v]) => [t, S.num(v, `${p}.terrainCosts.${t}`)])),
+      lightFooted: r.lightFooted === undefined ? undefined : r.lightFooted === true,
       passThrough: r.passThrough === undefined ? undefined : S.oneOf(r.passThrough, `${p}.passThrough`, ['units', 'all'] as const),
       onDeathSpawn: r.onDeathSpawn === undefined ? undefined : (() => {
         const o = S.obj(r.onDeathSpawn, `${p}.onDeathSpawn`);
@@ -515,7 +516,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       })(),
     };
     const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp',
-      'opportunityPin', 'rerollStatus', 'allySpellStatus', 'allySpellShield', 'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'passThrough', 'onDeathSpawn', 'aura'] as const;
+      'opportunityPin', 'rerollStatus', 'allySpellStatus', 'allySpellShield', 'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'lightFooted', 'passThrough', 'onDeathSpawn', 'aura'] as const;
     for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
     if (skill.basicAttackDamage && skill.basicAttackDamage.length !== skill.basicAttack) fail('skills.json', `${p}.basicAttackDamage`, 'needs one multiplier per basic attack (and "basicAttack")');

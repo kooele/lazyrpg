@@ -5,7 +5,7 @@
 // with weights): its skulls are rolled in its rank's range, then a location whose trip fits the rank's days and that
 // has a group fitting those skulls, then a group there by weight, then one of the group's mixes that fits.
 import { QUALITIES, SMITHY } from '../data/content';
-import { ELITE_TYPES, ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS, POSTING, leaderOf } from '../data/enemies';
+import { ELITE_TYPES, ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS, POSTING, lairOf, leaderOf } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { QUEST_SITES, tripDays } from '../data/region';
 import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
@@ -354,9 +354,9 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
   const resources = Object.values(GUILD.questTypes.collect.resources);
   const picked = resources[Math.floor(rng() * resources.length)];
   const resource = type === 'collect' ? picked : undefined;
-  // Assault: the main foe's lair, by name or by kind (beasts keep a den, the dead a crypt, everyone else a hideout).
+  // Assault: the main foe's lair.
   const main = ENEMIES[foes[0]];
-  const lair = main.lair ?? (main.ai === 'beast' ? 'Den' : main.ai === 'evil' ? 'Crypt' : 'Hideout');
+  const lair = lairOf(mix);
   // A Bounty Hunt: the band's ringleader has a name (it's the only one when the hunt is for a single outlaw).
   const leader = leaderOf(mix) ?? foes[0];
   const target = type === 'bounty' ? bountyName(leader, rng) : undefined;

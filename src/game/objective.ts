@@ -3,11 +3,15 @@
 // The plan for the other types: docs/plans/v0.3-quest-types.md.
 import { GUILD, type ResourceDef, type ResourceLook } from '../data/guild';
 import { SKILLS, hasTag } from '../data/content';
+import { lairOf } from '../data/enemies';
+import { LANDS, type LandId, type Look } from '../data/lands';
+import { isRegionNode, landsAround, regionNode } from '../data/region';
 import type { Character, Item, Quest, QuestType } from '../data/types';
 import { bundleTiles, deploymentTiles, groupTiles, wanderTiles, type Battle, type BattleOptions, type Unit } from './battle';
 import { allSkills, type Rng } from './character';
 import { makeLoot } from './inventory';
-import { OPPOSITE, SIDES, depthFrom, depthOf, dist, fromSide, generateHideoutMap, generateVillageMap, key, passable, type BattleMap, type Point, type Side } from './grid';
+import { OPPOSITE, SIDES, depthFrom, depthOf, dist, fromSide, key, passable, type BattleMap, type Point, type Side } from './grid';
+import { generateHideoutMap, generateMap, generateVillageMap, type HideoutLook } from './maps';
 import { wantsToFlee } from './ai';
 import { questSkulls } from './power';
 
@@ -38,8 +42,8 @@ export interface Objective {
   fullAt: number;
   /** A square map of this many tiles a side instead of the usual size (stats.json map). */
   mapSize?: number;
-  /** Its own kind of map instead of a field (Assault: a hideout), with the party coming in from `entry`. */
-  makeMap?(rng: Rng, entry: Side): BattleMap;
+  /** Its own kind of map instead of an open one (Assault: a hideout), at one of the quest's `looks`, with the party coming in from `entry`. */
+  makeMap?(rng: Rng, entry: Side, look?: Look): BattleMap;
   /** Where everyone starts. `foes` (the enemies, as many as foeCount) lets it place them by what they are. */
   setup(map: BattleMap, partyCount: number, foeCount: number, rng: Rng, foes?: Character[]): QuestSetup;
   /** 0-1: how much of the quest is done now (scored this way when the battle ends, unless finalCompletion says else). */
@@ -291,9 +295,9 @@ const ASSAULT: Objective = {
   goal() {
     return `Clear out the hideout: kill or capture them all for the full reward (each one is its share of it). The entrance is the only way in or out, for you and for them. They hold their posts, sentries first and archers at the back, and fall back when hurt.`;
   },
-  makeMap(rng, entry) {
+  makeMap(rng, entry, look = 'cave') {
     const { length, width } = GUILD.questTypes.assault;
-    return generateHideoutMap(rng, length, width, entry).map;
+    return generateHideoutMap(rng, length, width, entry, look as HideoutLook).map;
   },
   // The party comes in at the entrance, the only exit; the enemies hold three posts deeper in. They don't know the
   // party is coming.
@@ -347,9 +351,9 @@ const DEFENSE: Objective = {
   get mapSize() {
     return GUILD.questTypes.defense.mapSize;
   },
-  makeMap(rng) {
+  makeMap(rng, _entry, look = 'meadow') {
     const d = GUILD.questTypes.defense;
-    return generateVillageMap(rng, d.mapSize, d.villageSize, undefined, d.villageShift);
+    return generateVillageMap(rng, d.mapSize, d.villageSize, undefined, d.villageShift, look as LandId);
   },
   // The party starts in the village; the raiders come in one wave, split across the road's side and the two next to it.
   setup(map, partyCount, foeCount, rng) {
@@ -506,6 +510,41 @@ export function applyFoeTraits(u: Unit, traits: FoeTraits | undefined, quest?: P
 }
 
 export const objectiveOf = (q: Pick<Quest, 'type'>): Objective => OBJECTIVES[q.type];
+
+/** What a quest's battlefield goes by: its type, where it is (a quest site) and who's there. */
+export type QuestPlace = Pick<Quest, 'type' | 'mix'> & { place?: string };
+
+/**
+ * What a quest's battlefield can be (one of these at random): the landscapes of the place itself, those of the country
+ * around it for a village (Defense), and for an Assault the kind of hideout its foes keep there: a crypt for the dead, a
+ * cave for beasts, and for everyone else the sewers, an old building, a cave or a camp, whichever the place has.
+ */
+export function questLooks(q: QuestPlace): readonly Look[] {
+  const site = q.place && isRegionNode(q.place) ? regionNode(q.place) : undefined;
+  if (q.type === 'defense') return site ? landsAround(site.id) : ['meadow'];
+  const lands: readonly LandId[] = site?.lands ?? ['meadow'];
+  if (q.type !== 'assault') return lands;
+  const lair = lairOf(q.mix);
+  if (lands[0] === 'sewers') return ['sewers'];
+  if (lair === 'Crypt') return ['crypt'];
+  if (lair !== 'Hideout') return ['cave'];
+  return [HIDEOUT_IN[lands[0]] ?? 'camp'];
+}
+
+/** Where people and tribes hole up in each landscape (elsewhere: a camp). */
+const HIDEOUT_IN: Partial<Record<LandId, HideoutLook>> = {
+  hills: 'cave', mountains: 'cave', peaks: 'cave', valley: 'cave', cave: 'cave', coast: 'cave', ruins: 'keep', slums: 'keep', graveyard: 'crypt',
+};
+
+/** A quest's terrain for show: "Forest", "Farmland or River Crossing". */
+export const terrainText = (q: QuestPlace) => questLooks(q).map((l) => LANDS[l].name).join(' or ');
+
+/** The battlefield of a quest, the party coming in from `entry`: at one of its `looks` (by default those of its place). */
+export function questMap(q: QuestPlace, rng: Rng, entry: Side, looks = questLooks(q)): BattleMap {
+  const o = objectiveOf(q);
+  const look = looks[Math.floor(rng() * looks.length)];
+  return o.makeMap ? o.makeMap(rng, entry, look) : generateMap(rng, o.mapSize, o.mapSize, entry, look as LandId);
+}
 
 /** Is `o`'s goal met in `b` (the full reward reached)? The battle tracker shows it in green then. */
 export function objectiveMet(o: Objective, b: Battle): boolean {

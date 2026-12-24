@@ -1,3 +1,4 @@
+import { LANDS } from '../data/lands';
 import Phaser from 'phaser';
 import { GUILD } from '../data/guild';
 import { CITY_NODE, DUSK, REGION_EDGES, REGION_EXITS, REGION_NODES, edgePoints, regionNode, tripDays, type RegionNode } from '../data/region';
@@ -436,7 +437,7 @@ export class RegionScene extends Phaser.Scene {
     hit.on('pointerover', () => {
       for (const m of marks) m.setScale(site ? 1.4 : 1.15);
       const days = n.kind !== 'site' ? '' : n.inCity ? ' (In-City Quests)' : ` (${tripDays(n.id)}-Day Quests)`;
-      this.tip.setText(`${cap(n.name)}${days}${n.about ? `: ${n.about}` : ''}`);
+      this.tip.setText(`${cap(n.name)}${days}${n.about ? `: ${n.about}` : ''}${n.lands ? ` Terrain: ${n.lands.map((l) => LANDS[l].name).join(' or ')}.` : ''}`);
     });
     hit.on('pointerout', () => {
       for (const m of marks) m.setScale(1);

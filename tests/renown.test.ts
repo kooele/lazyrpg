@@ -14,7 +14,8 @@ import { deploymentTiles } from '../src/game/battle';
 import { advanceDay, advanceDays, battleInjuries, newCampaign, resolveQuest, toggleLineup, turnInPrisoner } from '../src/game/city';
 import { healthLoss, healthOf } from '../src/game/condition';
 import { isPartyMember, joinParty, memberContract, openingTerms, slaveContract } from '../src/game/contracts';
-import { OPPOSITE, depthFrom, fromSide, generateArenaMap, generateMap, passable, reachableTiles } from '../src/game/grid';
+import { DIRS, OPPOSITE, coverBetween, depthFrom, fromSide, inBounds, passable, reachableTiles } from '../src/game/grid';
+import { generateArenaMap, generateMap } from '../src/game/maps';
 import { createGuild, leaderboard } from '../src/game/guild';
 import { claimBlock, claimCost, claimSpecialQuest, huntWorth, huntersGuildDay, makeSpecialQuest } from '../src/game/huntersGuild';
 import { bounty } from '../src/game/loot';
@@ -629,9 +630,9 @@ describe('showmatches', () => {
     for (let seed = 1; seed <= 30; seed++) {
       for (const entry of ['W', 'E', 'N', 'S'] as const) {
         const m = generateArenaMap(makeRng(seed), W, H, entry);
-        expect(m.arena).toBe(true);
+        expect(m.look).toBe('arena');
         expect([m.width, m.height]).toEqual([W, H]);
-        expect(m.tiles.flat().every((t) => t === 'sand' || t === 'wall' || t === 'barricade')).toBe(true);
+        expect(m.tiles.flat().every((t) => t === 'sand' || t === 'wall' || t === 'rock')).toBe(true);
         // Walled corners, mirrored from one end to the other.
         expect(m.tiles[0][0]).toBe('wall');
         const deep = depthFrom(m, entry);
@@ -641,6 +642,11 @@ describe('showmatches', () => {
             const a = fromSide(m, entry, d, l);
             const b = fromSide(m, OPPOSITE[entry], d, across - 1 - l);
             expect(m.tiles[a.y][a.x]).toBe(m.tiles[b.y][b.x]);
+            // The barricades between the tiles too (the opposite way round).
+            for (const s of DIRS) {
+              const [p, q] = [{ x: a.x + s.x, y: a.y + s.y }, { x: b.x - s.x, y: b.y - s.y }];
+              if (inBounds(m, p.x, p.y)) expect(coverBetween(m, a, p)).toBe(coverBetween(m, b, q));
+            }
           }
         }
         const mine = deploymentTiles(m, 'player', fighters);

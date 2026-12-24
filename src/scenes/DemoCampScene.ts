@@ -3,7 +3,8 @@ import { statText } from '../game/battle';
 import { SKILLS } from '../data/content';
 import type { Character } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
-import { DEMO_LEVELS, DEMO_PARTY_SIZE, MOB_MULTIPLIER, autoMultiplier, newDemo, partyChanged, requireDemo, setDemoLevel } from '../game/demo';
+import { LANDS } from '../data/lands';
+import { DEMO_LEVELS, DEMO_PARTY_SIZE, MOB_MULTIPLIER, autoMultiplier, newDemo, partyChanged, requireDemo, setDemoLevel, stepDemoLand } from '../game/demo';
 import { COLORS, hex, HEIGHT, WIDTH, button, circle, confirmDialog, figure, fittedList, panel, talentTag, text, traitTag, setupCamera, clearScene } from '../ui/widgets';
 import { figureKit, weaponName, weaponOf } from '../game/gear';
 
@@ -81,6 +82,19 @@ export class DemoCampScene extends Phaser.Scene {
     text(this, 70 + 10 * 31 + 6, 58, 'adventurers and enemies', { color: COLORS.dim, fontSize: '12px' }).setOrigin(0, 0.5);
   }
 
+  /** The landscape to fight in, in a row with the buttons below the party: ◀ Forest ▶. */
+  private terrainPicker(x: number, y: number, w: number): void {
+    const d = requireDemo();
+    text(this, x + w / 2, y + 2, 'Terrain', { color: COLORS.dim, fontSize: '12px' }).setOrigin(0.5, 0);
+    const step = (by: number) => () => {
+      stepDemoLand(d, by);
+      this.render();
+    };
+    button(this, x, y + 20, 26, 30, '◀', step(-1), { fontSize: 12 });
+    button(this, x + w - 26, y + 20, 26, 30, '▶', step(1), { fontSize: 12 });
+    text(this, x + w / 2, y + 35, d.land ? LANDS[d.land].name : 'Random', { fontSize: '14px', align: 'center' }).setOrigin(0.5);
+  }
+
   private render(): void {
     clearScene(this);
     const d = requireDemo();
@@ -103,11 +117,12 @@ export class DemoCampScene extends Phaser.Scene {
       }
     }
 
-    button(this, 24, HEIGHT - 84, 220, 56, 'Main Menu', () => this.scene.start('MainMenu'));
-    button(this, 260, HEIGHT - 84, 220, 56, 'Restart Demo', () => confirmDialog(this, 'Start the demo over?\nThis party will be lost.', () => {
+    button(this, 24, HEIGHT - 84, 200, 56, 'Main Menu', () => this.scene.start('MainMenu'));
+    button(this, 240, HEIGHT - 84, 200, 56, 'Restart Demo', () => confirmDialog(this, 'Start the demo over?\nThis party will be lost.', () => {
       newDemo();
       this.render();
     }, 'Restart'));
+    this.terrainPicker(458, HEIGHT - 84, 168);
     button(this, WIDTH - 324, HEIGHT - 84, 300, 56, `Start Battle — Level ${d.level}`, () => this.scene.start('Battle', { demo: true }), {
       enabled: party.length > 0, fill: COLORS.fillDanger, fontSize: 18,
     });

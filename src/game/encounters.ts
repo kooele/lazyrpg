@@ -6,9 +6,11 @@
 // resolveEncounter in city.ts) or pass it by. Pure logic (no Phaser).
 import { ENEMY_GROUPS, LOCATION_GROUPS, POSTING, ROAD_GROUPS } from '../data/enemies';
 import { GUILD } from '../data/guild';
-import { QUEST_SITES, REGION_EDGES, REGION_NODES, edgeBetween, regionNode, type RegionNode } from '../data/region';
+import { QUEST_SITES, REGION_EDGES, REGION_NODES, edgeBetween, landsAround, regionNode, type RegionNode } from '../data/region';
 import type { GameState, Travel, TravelEncounter } from '../data/types';
 import type { Rng } from './character';
+import type { BattleMap, Side } from './grid';
+import { generateMap } from './maps';
 import { describeMix, groupMixes, isEliteMix, mixOf, mixesWithin } from './board';
 import { partyFighters, powerRatio, questFighters, questSkulls, winChance } from './power';
 import { encounterWhere, travelPoint, travellers, whereText } from './travel';
@@ -141,6 +143,12 @@ export function checkEncounters(state: GameState, rng: Rng, road = 0, path = 0):
     }
   }
   return null;
+}
+
+/** Where the party fights a group it met: the country thereabouts, with the road running through it if it was on one. */
+export function encounterMap(e: Pick<TravelEncounter, 'site' | 'path'>, rng: Rng, entry: Side): BattleMap {
+  const lands = landsAround(e.site);
+  return generateMap(rng, undefined, undefined, entry, lands[Math.floor(rng() * lands.length)], !e.path);
 }
 
 /** "the Wolf Pack", "the Feral Dogs" (group names are collective nouns or plurals: "the" fits both). */

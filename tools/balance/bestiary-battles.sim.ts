@@ -19,7 +19,7 @@ import { STAT_KEYS, type Character, type EnemyDef, type Stats } from '../../src/
 import { runAiTurn } from '../../src/game/ai';
 import { Battle, deploymentTiles, makeEnemy, makeUnit } from '../../src/game/battle';
 import { deriveStats, makeRng, type Rng } from '../../src/game/character';
-import { generateMap } from '../../src/game/grid';
+import { generateMap } from '../../src/game/maps';
 import { POWER, referenceGearOdds } from '../../src/game/power';
 import { buildCharacter } from '../../src/game/reference';
 import { BATTLES, DOC, FACTORS, adventurerOf, buildFactor, duelLevel, loadRoster, replaceSection, value, type Roster } from './bestiary';

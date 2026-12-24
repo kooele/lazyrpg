@@ -143,9 +143,9 @@ describe('traps and movement', () => {
     expect(battle.zones).toHaveLength(0);
   });
 
-  it('Flight crosses forest at grass cost and passes over units without stopping on them', () => {
+  it('Flight crosses undergrowth at grass cost and passes over units without stopping on them', () => {
     const map = openMap();
-    for (let y = 0; y < map.height; y++) map.tiles[y][4] = 'forest';
+    for (let y = 0; y < map.height; y++) map.tiles[y][4] = 'undergrowth';
     const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'griffon', at: { x: 3, y: 4 } }], map);
     const reach = battle.reachable(fs[0]);
     expect(reach.get(key(4, 3))?.cost).toBeCloseTo(STAT_CONFIG.movementCosts.grass * Math.SQRT2, 1);
@@ -178,7 +178,7 @@ describe('passives', () => {
   it('Bone Pile and Stony Hide shrug off projectiles; Pack Tactics hits harder beside an ally', () => {
     const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'skeleton', at: { x: 1, y: 1 } }, { type: 'feral_dog', at: { x: 11, y: 0 } }, { type: 'feral_dog', at: { x: 11, y: 8 } }]);
     const part = { pAtk: 1 };
-    expect(battle.hitDamage(hs[0], fs[0], part, true)).toBeCloseTo(battle.hitDamage(hs[0], fs[0], part, false) * 0.85, -1);
+    expect(battle.hitDamage(hs[0], fs[0], part, 'shot')).toBeCloseTo(battle.hitDamage(hs[0], fs[0], part) * 0.85, -1);
     const lone = battle.hitDamage(fs[2], hs[0], part);
     fs[1].x = 6;
     fs[1].y = 4;

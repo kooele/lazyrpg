@@ -109,6 +109,9 @@ unlucky map can't drag them all down together; the others fight every cell on th
 - `factors` measures every enemy type's `power` in battle against the duel builds at its duel level (`PART=measure`,
   shard it with `TYPES=` and `NAME=`), then `PART=apply` writes the factors into `enemies.json` and rescales stats so
   each type keeps its designed strength (humans: duel level = level; monsters: their `worth`). Run both twice.
+- `lands` (`SHARD=0 SHARDS=4 QUESTS=48`, one process a shard, then `PART=report`) fights the same quests in every landscape, to
+  see whether one is harder than another (`docs/plans/terrain.md` has the first results). Posted quests (`levels`, `groups` as a
+  quest type) are fought where they are, in that place's landscapes; plain battles in open country.
 - `skilluse` (`SHARD=0 SHARDS=4 MIXES=1`, one process a shard, then `PART=report`) counts each enemy skill's chances and uses.
 - `groupfit` (`REPORTS=g1,g2 PART=fit`, then `PART=apply`) fits the model to plain battles (`--plan groups --count 2
   --levelOffset -3,0,3`), all at once: the win curve, the expected party's correction by level, and each type's `power` as

@@ -1,6 +1,7 @@
 // The Grey Coast: the regional map around Arch City (public/art/region/region.webp, 1254x1040), its places, its roads
 // and the paths from them into the wild. Pure data and graph helpers (no Phaser, no game state). Positions are in the
 // map image's pixels.
+import type { LandId } from './lands';
 import type { QuestType } from './types';
 
 /** The party travels from dawn to dusk (hours of the day). */
@@ -32,6 +33,10 @@ export interface RegionNode {
   mapName?: string;
   /** A quest site's kind of country. */
   habitat?: Habitat;
+  /** The landscapes quests at a quest site are fought in (one of them at random): what the place itself is like. */
+  lands?: readonly LandId[];
+  /** The country around it, where that's different: raids on its village, and what's met on the way there. */
+  around?: readonly LandId[];
   /** A quest site inside Arch City: a 0-day quest (no journey, so no travel bonus). */
   inCity?: boolean;
   /** Only quests of these types are posted here (missing: any). */
@@ -63,10 +68,41 @@ export const CITY_NODE = 'city';
 const N = (id: string, name: string, x: number, y: number, kind: RegionNodeKind, about?: string, label?: RegionNode['label']): RegionNode => ({
   id, name, x, y, kind, ...(about ? { about } : {}), ...(label ? { label } : {}),
 });
+/** The country each kind of quest site stands in. */
+const HABITAT_LANDS: Record<Habitat, readonly LandId[]> = {
+  city: ['meadow'], moor: ['moor'], farmland: ['farmland', 'meadow'], forest: ['forest'], hills: ['hills'], mountains: ['mountains'],
+  ruin: ['meadow'], coast: ['coast'], island: ['coast'], graveyard: ['moor'],
+};
+/** What a quest site itself is like, and the country around it, where its habitat doesn't say it all. */
+const SITE_LANDS: Record<string, { lands: readonly LandId[]; around?: readonly LandId[] }> = {
+  slums: { lands: ['slums'] },
+  sewers: { lands: ['sewers'] },
+  millbrook: { lands: ['farmland', 'river'] },
+  northToll: { lands: ['ruins'] },
+  kestrelFord: { lands: ['river'], around: ['river', 'meadow'] },
+  thornfield: { lands: ['farmland'], around: ['farmland'] },
+  saintAvel: { lands: ['graveyard'] },
+  waystone: { lands: ['forest', 'hills'], around: ['forest', 'hills'] },
+  gallowsGap: { lands: ['valley'], around: ['valley', 'forest'] },
+  ravenHollow: { lands: ['forest', 'valley'], around: ['forest', 'valley'] },
+  highPass: { lands: ['mountains', 'valley'], around: ['mountains', 'valley'] },
+  boneFields: { lands: ['graveyard', 'moor'] },
+  greymoorKeep: { lands: ['ruins'], around: ['moor'] },
+  merrow: { lands: ['ruins', 'coast'], around: ['coast'] },
+  hollowCreek: { lands: ['river', 'forest'], around: ['forest', 'river'] },
+  towerSeven: { lands: ['ruins'], around: ['moor'] },
+  oldWatch: { lands: ['ruins', 'hills'], around: ['hills'] },
+  redstoneQuarry: { lands: ['mountains'], around: ['hills', 'mountains'] },
+  ashfordMine: { lands: ['cave'], around: ['hills'] },
+  highcairn: { lands: ['peaks'], around: ['peaks', 'mountains'] },
+  eagleCrag: { lands: ['mountains', 'peaks'], around: ['mountains'] },
+  dragonsTooth: { lands: ['peaks', 'cave'], around: ['peaks'] },
+};
 /** A quest site: off the roads, at the end of a path into the wild (or by sea, or in the city). */
-const S = (id: string, name: string, x: number, y: number, habitat: Habitat, about: string, label?: RegionNode['label']): RegionNode => ({
-  ...N(id, name, x, y, 'site', about, label), habitat,
-});
+const S = (id: string, name: string, x: number, y: number, habitat: Habitat, about: string, label?: RegionNode['label']): RegionNode => {
+  const around = SITE_LANDS[id]?.around ?? HABITAT_LANDS[habitat];
+  return { ...N(id, name, x, y, 'site', about, label), habitat, lands: SITE_LANDS[id]?.lands ?? HABITAT_LANDS[habitat], around };
+};
 
 // Some ids are from older names or places, kept so saves with a party or a quest there still load: bastion (Crossroad),
 // kestrelFord (Willow Ford), se1 (the cliff top on the Cliff Road), eastEnd (where the Moor Track meets it).
@@ -412,8 +448,16 @@ export function tripDays(id: string, speed = 1): number {
   return day;
 }
 
-/** Quest sites, nearest first. */
+/** Quest sites, nearest first (see hoursFromCity). */
 export const QUEST_SITES: readonly RegionNode[] = REGION_NODES.filter((n) => n.kind === 'site').sort((a, b) => hoursFromCity(a.id) - hoursFromCity(b.id));
+
+/** The country around a place: a quest site's own, or for a town or a stretch of road that of the nearest site by land. */
+export function landsAround(id: string): readonly LandId[] {
+  const n = regionNode(id);
+  if (n.around) return n.around;
+  const sites = QUEST_SITES.filter((s) => !s.inCity && s.habitat !== 'island');
+  return sites.reduce((a, b) => (Math.hypot(b.x - n.x, b.y - n.y) < Math.hypot(a.x - n.x, a.y - n.y) ? b : a)).around!;
+}
 
 /** The quest site a quest title names ("... at <place>", or "Survey <place>"); null if none. */
 export function siteFromTitle(title: string): string | null {

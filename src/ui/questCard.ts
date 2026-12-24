@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { gainFor, incomeFor } from '../game/campaign';
-import { objectiveOf } from '../game/objective';
+import { objectiveOf, terrainText } from '../game/objective';
 import { GUILD } from '../data/guild';
 import { ENEMIES } from '../data/enemies';
 import { HUMANOIDS } from '../art/unitArt';
@@ -237,7 +237,7 @@ export function questCard(scene: Phaser.Scene, tip: Tooltip, q: Quest, x: number
   // The quest's type, top right; its tooltip has the full notice.
   const obj = objectiveOf(q);
   const tag = text(scene, W - 10, 12, `${obj.name} ⓘ`, { fontSize: '12px', color: allowed ? COLORS.gold : COLORS.dim }).setOrigin(1, 0).setInteractive();
-  const notice = `${q.title}\n\n${q.description}\n\n${obj.name}: ${obj.goal(q)}\n\n${q.worth === undefined ? `Below ${Math.round(GUILD.questTypes.failBelow * 100)}% of the reward, the quest fails.` : 'Special quests pay no gold and earn no renown.'}`;
+  const notice = `${q.title}\n\n${q.description}\n\n${obj.name}: ${obj.goal(q)}\n\nTerrain: ${terrainText(q)}\n\n${q.worth === undefined ? `Below ${Math.round(GUILD.questTypes.failBelow * 100)}% of the reward, the quest fails.` : 'Special quests pay no gold and earn no renown.'}`;
   tag.on('pointerover', () => tip.show(notice));
   tag.on('pointerout', () => tip.hide());
   c.add(tag);

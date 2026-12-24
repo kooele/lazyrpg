@@ -18,38 +18,16 @@ import type { QuestType } from '../../src/data/types';
 import { aiActions, bestAction, bestActionOn, bestFreeAction, escapeField, planTurn, preferredMode, preferredSwap, runAiTurn, shouldDisengage, takeStep, threatAt, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
 import { Battle, deploymentTiles, generateMix, isCalm, makeUnit, type Unit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
-import { DIRS, MOVEMENT_PER_TILE, SIDES, dist, generateMap, hasLineOfSight, key, passable, type Point } from '../../src/game/grid';
-import { OBJECTIVES, applyFoeTraits, payoutShare } from '../../src/game/objective';
+import { MOVEMENT_PER_TILE, SIDES, dist, hasLineOfSight, key, passable, tileOf, walkField, type Point } from '../../src/game/grid';
+import { OBJECTIVES, applyFoeTraits, payoutShare, questMap } from '../../src/game/objective';
 import { actingOrder, partyTactics } from './tactics';
 import { HEALTH_WEIGHT, ROUND_CAP, buildParty, type PartySpec, type QuestSpec, type RunResult } from './sim';
 
 /** A member with a known foe this close (tiles) fights instead of going for the objective. */
 const ENGAGE = 7;
 
-/** Walking distance (tiles, ignoring units) from every passable tile to the nearest goal. */
-function fieldTo(b: Battle, goals: Iterable<string>): Map<string, number> {
-  const d = new Map<string, number>();
-  const queue: Point[] = [];
-  for (const g of goals) {
-    const [x, y] = g.split(',').map(Number);
-    if (d.has(g) || !passable(b.map, x, y)) continue;
-    d.set(g, 0);
-    queue.push({ x, y });
-  }
-  for (let i = 0; i < queue.length; i++) {
-    const p = queue[i];
-    const c = d.get(key(p.x, p.y))!;
-    for (const dir of DIRS) {
-      const nx = p.x + dir.x;
-      const ny = p.y + dir.y;
-      if (passable(b.map, nx, ny) && !d.has(key(nx, ny))) {
-        d.set(key(nx, ny), c + 1);
-        queue.push({ x: nx, y: ny });
-      }
-    }
-  }
-  return d;
-}
+/** Walking distance (tiles of grass, ignoring units) from every passable tile to the nearest goal. */
+const fieldTo = (b: Battle, goals: Iterable<string>) => walkField(b.map, [...goals].map(tileOf));
 
 /** Move toward the nearest goal as far as this turn allows (the reachable tile nearest a goal). */
 function stepToward(b: Battle, u: Unit, field: Map<string, number>): void {
@@ -318,7 +296,7 @@ export function runQuestBattle(party: PartySpec, quest: QuestSpec & { type: Ques
   const rng = makeRng(seed);
   const obj = OBJECTIVES[quest.type];
   const entry = SIDES[Math.floor(rng() * SIDES.length)];
-  const map = obj.makeMap ? obj.makeMap(rng, entry) : generateMap(rng, obj.mapSize, obj.mapSize, entry);
+  const map = questMap(quest, rng, entry, quest.look ? [quest.look] : undefined);
   const members = buildParty(party, rng);
   const generated = generateMix(quest.mix, rng);
   const setup = obj.setup(map, members.length, generated.length, rng, generated);
