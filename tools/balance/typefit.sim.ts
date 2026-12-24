@@ -11,19 +11,22 @@
 //         the enemies' numbers count instead (questTypes.numbersExponent), as they hold posts and are taken a post at a time.
 //       - Each enemy type's own, by its share of each quest's power, every battle alike, held toward the average by a ridge
 //         (the one of RIDGES that predicts quests left out of the fit best). Enemies with under MIN_BATTLES battles there
-//         (by their share of them) keep the average.
+//         keep the average. A battle counts by the enemy's share of its group's power, so a boss with a crowd around it needs
+//         many. The fit lists every enemy that's short in a quest type it can be sent in, with the groups to fight more of
+//         (--foes): a pass isn't done while there are any.
 //       - The expected party's correction by level (strength.skillGroupCorrection), so that quests as they're posted come out
 //         right at every level: groupfit fits it to plain battles, but the board's quests are what's played.
 //     It says how far a quest's score typically lands from the prediction, for quests left out of the fit, with the average
-//     alone and with enemies' own. Left out: a lone enemy that would run in a Subjugation or a Bounty Hunt (it gets away,
-//     however strong the party: no number says that). Reports of plan levels (posted quests) can be pooled in. Writes
+//     alone and with enemies' own. Left out: a lone enemy that would run in a Subjugation or a Bounty Hunt, when its
+//     group can also send more (it gets away, however strong the party, which says nothing about the others). One that only
+//     ever comes alone (a Hydra, an Ancient Dragon) goes by just those battles, which don't count toward the averages. Reports of plan levels (posted quests) can be pooled in. Writes
 //     out/typefit.json.
 //     KEEP_LEVELS=1 leaves that correction as it is: for refitting one quest type alone.
 //   PART=apply ... writes them into guild.json and enemies.json. The scales move the levels groups are fought at, so
 //     run both again until they settle.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
-import { ENEMIES, ENEMY_GROUPS } from '../../src/data/enemies';
+import { ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
 import { RANKS, SPECIAL_QUEST_TYPES, type QuestType } from '../../src/data/types';
 import { makeQuest } from '../../src/game/board';
@@ -65,6 +68,19 @@ function postedShares(type: QuestType): Map<string, number> {
   return new Map([...out].map(([g, n]) => [g, n / total]));
 }
 
+/** The enemy types a quest type can send, with the groups that bring them: any group found at a quest site; in a hunt, those the Hunter's Guild sends. */
+function sentIn(type: QuestType): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const add = (group: string, enemies: string[]) => { for (const t of enemies) if (!out.get(t)?.includes(group)) out.set(t, [...(out.get(t) ?? []), group]); };
+  if (SPECIAL_QUEST_TYPES.includes(type)) {
+    for (let i = 0; i < 4000; i++) {
+      const q = makeSpecialQuest(1, makeRng(620_000 + i), type as 'bounty' | 'treasure');
+      add(q.group!, Object.keys(q.mix));
+    }
+  } else for (const g of new Set(Object.values(LOCATION_GROUPS).flatMap((w) => Object.keys(w)))) add(g, ENEMY_GROUPS[g].members.map((m) => m.type));
+  return out;
+}
+
 function row(cell: Cell, scores: number[]): Row {
   const types = Object.keys(cell.quest.mix).filter((t) => cell.quest.mix[t] > 0);
   return {
@@ -96,13 +112,15 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
     });
   }
   const runs = (r: Row) => ['subjugation', 'bounty'].includes(r.cell.quest.type) && r.foes.reduce((n, f) => n + (f.weight ?? 1), 0) === 1 && ['beast', 'human'].includes(ENEMIES[r.types[0]].ai);
-  const all = [...byId.values()].filter((r) => !runs(r));
+  const alwaysAlone = (r: Row) => ENEMY_GROUPS[r.group].members.reduce((n, m) => n + m.max, 0) === 1;
+  const all = [...byId.values()].filter((r) => !runs(r) || alwaysAlone(r));
   // Each group's battles together count for its share of the quests posted, in all as much as there are battles.
   for (const type of new Set(all.map((r) => r.cell.quest.type))) {
-    const rows = all.filter((r) => r.cell.quest.type === type);
+    const rows = all.filter((r) => r.cell.quest.type === type && !runs(r));
     const shares = postedShares(type);
     const battles = (list: Row[]) => list.reduce((n, r) => n + r.scores.length, 0);
     const seen = [...new Set(rows.map((r) => r.group))].reduce((n, g) => n + (shares.get(g) ?? 0), 0);
+    for (const x of all) if (x.cell.quest.type === type) x.weight = 0;
     for (const x of rows) x.weight = ((shares.get(x.group) ?? 0) / seen) * (battles(rows) / battles(rows.filter((y) => y.group === x.group)));
   }
   const fits: Record<string, Fitted> = {};
@@ -118,12 +136,17 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
     const loss = (e: number) => sum(rows.map((r) => { const f = fitRow(r, e); const p = predict([0], f); return -f.sum * Math.log(p) - (f.n - f.sum) * Math.log(1 - p); }));
     return { ln: 0, numbers: NUMBERS.map((e) => ({ e, l: loss(e) })).reduce((x, y) => (y.l < x.l ? y : x)).e };
   };
+  /** How many battles each enemy type has had, each by its share of the quest's power. */
+  const battlesOf = (rows: Row[], avg: { ln: number; numbers?: number }): Map<string, number> => {
+    const out = new Map<string, number>();
+    for (const r of rows) rate(r, () => avg.ln, avg.numbers).shares.forEach((s, i) => out.set(r.types[i], (out.get(r.types[i]) ?? 0) + s * r.scores.length));
+    return out;
+  };
   /** Each enemy type's own log number next to the average (0 with too few battles), by a few rounds: the shares move with them. */
   const own = (rows: Row[], avg: { ln: number; numbers?: number }, ridge: number): Record<string, number> => {
     const types = [...new Set(rows.flatMap((r) => r.types))].sort();
     let d: Record<string, number> = Object.fromEntries(types.map((t) => [t, 0]));
-    const battles = new Map<string, number>();
-    for (const r of rows) rate(r, () => avg.ln, avg.numbers).shares.forEach((s, i) => battles.set(r.types[i], (battles.get(r.types[i]) ?? 0) + s * r.scores.length));
+    const battles = battlesOf(rows, avg);
     for (let i = 0; i < 4; i++) {
       const now = d;
       const w = ridgeLogit(rows.map((r) => {
@@ -151,6 +174,7 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
     return { posted: by((x) => x.w), alike: by((x) => x.n) };
   };
   const report: string[] = [];
+  const shorts: string[] = [];
   const types = [...new Set(all.map((r) => r.cell.quest.type))];
   const ridges: Record<string, number> = {};
   for (let round = 0; round < 3; round++) {
@@ -169,6 +193,9 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
       if (round < 2) continue;
       const [one, each] = [miss(rows, avg), miss(rows, avg, ridges[type])];
       const list = Object.entries(fits[type].own).sort((x, y) => x[1] - y[1]);
+      const battles = battlesOf(rows, avg);
+      const short = [...sentIn(type)].filter(([t]) => (battles.get(t) ?? 0) < MIN_BATTLES);
+      if (short.length) shorts.push(`${type}: ${short.map(([t]) => `${t} ${(battles.get(t) ?? 0).toFixed(1)}`).join(', ')}: --qtype ${type} --foes ${[...new Set(short.flatMap(([, g]) => g))].join(',')}`);
       report.push(`${type}: ${sum(rows.map((r) => r.scores.length))} battles of ${rows.length} quests. Typical miss in score, quests left out of the fit: ${one.posted.toFixed(1)} points with the average alone, ${each.posted.toFixed(1)} with enemies' own (every battle alike: ${one.alike.toFixed(1)}, ${each.alike.toFixed(1)}; ridge ${ridges[type]})\n`
         + `  ${avg.numbers ? `numbersExponent ${avg.numbers} (now ${GUILD.questTypes.numbersExponent[type]})` : `average ${fits[type].scale} (now ${GUILD.questTypes.threatScale[type]})`}; ${list.length} enemies' own: ${list.map(([t, v]) => `${t} ${v}`).join(', ')}\n`);
     }
@@ -176,7 +203,8 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
   }
   const now = GUILD.strength.skillGroupCorrection;
   const levels = LEVELS.map((L, i): [number, number] => [L, Math.round(between(now, L) * Math.exp(byLevel[i] / (2 * b)) * 100) / 100]);
-  process.stdout.write(`${report.join('')}correction by level ${levels.map(([L, c], i) => `${L}: ${c} (now ${now[i]?.[1]})`).join(', ')}\n`);
+  process.stdout.write(`${report.join('')}correction by level ${levels.map(([L, c], i) => `${L}: ${c} (now ${now[i]?.[1]})`).join(', ')}\n`
+    + (shorts.length ? `SHORT of ${MIN_BATTLES} battles, fight more of:\n  ${shorts.join('\n  ')}\n` : `Every enemy has at least ${MIN_BATTLES} battles in every quest type it can be sent in.\n`));
   writeFileSync(OUT, JSON.stringify({ fits, levels }, null, 1));
 });
 

@@ -15,9 +15,13 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   fights run more than 25% under or 33% over that, and only back to that limit (`groupfit`).
 - **Quest difficulty goes by the unit.** An enemy isn't as dangerous in every quest type (a slow golem is far worse when the
   party has to hold a village), so each enemy type has a number of its own in each quest type, hunts included (`threat` in
-  `enemies.json`), and a quest's skulls follow from the enemies it sends. An enemy with fewer than 8 battles in a quest
-  type goes by that type's average (`questTypes.threatScale`), in which each group counts as often as it's posted. In an
+  `enemies.json`), and a quest's skulls follow from the enemies it sends. (Each quest type's average,
+  `questTypes.threatScale`, in which each group counts as often as it's posted, is only what those numbers are held toward.) In an
   Assault the enemies' numbers also count for less (`questTypes.numbersExponent`), as they're taken a post at a time.
+- **Every unit gets enough battles, however rare it is:** at least 8 in every quest type it can be sent in. A battle counts by
+  the unit's share of its group's strength, so a boss with a crowd around it (a Hobgoblin Captain) needs many battles, and so
+  does a unit few quests send (an Ancient Dragon). `typefit` lists every unit that's short and the groups to fight more
+  of; a pass isn't done while there are any.
 - **The game's own rules:** the simulations play by exactly the rules the game does, with nothing switched off.
 - **The simulated party plays together** (`tactics.ts`), as a person would: everyone goes for the enemy worth most to put
   down soonest. Enemies that heal or shield themselves go first if the party can burst them down or lock them down (Burn,
@@ -36,6 +40,7 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
 3. Rounds of plain group battles and `groupfit`, until power moves by less than about 5% and fight lengths are in range.
 4. Battles as each of the seven quest types and `typefit`, twice (the numbers move the levels groups are fought at), the
    second time with other mixes of the groups: what tells the units apart is the variety of quests, more than their seeds.
+   Then more battles of the groups `typefit` lists as short of units (`--foes`), until it lists none.
 5. The check: `--plan levels` with quests and seeds no fit has used (`--questStart`, `--seedStart`), and `checkranks.py`.
 6. Rewards: `strength.skulls` moved along if the same group's skulls moved (`campaign` for the pace), each rank's skulls
    still reaching the strongest group (`questmix`), and the tests.
@@ -126,14 +131,14 @@ that use all their skills, a simulated party that knows when to leave, and quest
   battles. Those whose skills now count for more lost stats: the Spider Broodmother 28% of its Health and attacks, the Werewolf
   23%, the Renegade 21% of its Health (its fights ran long). The Stone Golem hits 31% harder, the Hydra, Basilisk,
   Orc Warchief and Ogre gained about 10% in both.
-- **Quest difficulty by the unit** (three rounds of battles as each quest type, 11,000 battles of over 4,600 quests with the
-  posted ones). How far a quest's score typically lands from the prediction, for quests left out of the fit, with each quest
+- **Quest difficulty by the unit** (four rounds of battles as each quest type, with the posted ones about 15,000 battles of over
+  5,600 quests; the fourth for the units that were short, mostly bosses and lone monsters: every unit has its 8 or more). How far a quest's score typically lands from the prediction, for quests left out of the fit, with each quest
   type's average alone and with each unit's own number:
 
   | | Subjugation | Collect | Explore | Assault | Defense | Treasure | Bounty |
   |---|---|---|---|---|---|---|---|
-  | Average alone | 7.5 | 14.9 | 11.9 | 17.4 | 15.8 | 16.8 | about 0 |
-  | Each unit's own | 6.9 | 11.3 | 8.5 | 13.2 | 12.2 | 15.6 | about 0 |
+  | Average alone | 7.5 | 14.1 | 13.4 | 17.7 | 14.9 | 13.1 | 3.0 |
+  | Each unit's own | 7.2 | 10.7 | 9.8 | 12.7 | 11.0 | 9.4 | 3.0 |
 
   Averages alone (tried first) left whole groups 20 to 40 points off wherever a quest type suits them: a Lich's Domain or
   Golem Guardians in a Defense, a Demonic Incursion in an Assault. An Assault also needed numbers to count for less: a
@@ -149,25 +154,28 @@ seen (704 battles of 352 quests, each on a map of its own; rounds include the wa
 
 | Level | Score | Target | Wins | Rounds (mean, p90) | Over 20 rounds |
 |---|---|---|---|---|---|
-| 1 | 79% | 80% | 78% | 11.6, 16 | 6% |
-| 3 | 81% | 75% | 83% | 13.5, 20 | 9% |
-| 5 | 65% | 70% | 67% | 13.5, 18 | 5% |
-| 8 | 65% | 64% | 66% | 15.8, 24 | 16% |
-| 10 | 60% | 60% | 61% | 17.8, 26 | 30% |
-| 13 | 61% | 54% | 66% | 18.0, 27 | 30% |
-| 15 | 53% | 50% | 55% | 21.1, 40 | 36% |
-| 18 | 50% | 44% | 50% | 21.3, 34 | 52% |
-| 20 | 38% | 40% | 22% | 17.3, 28 | 27% |
-| 23 | 42% | 40% | 45% | 20.1, 28 | 45% |
-| 25 | 38% | 40% | 31% | 21.3, 38 | 47% |
+| 1 | 72% | 80% | 66% | 12.3, 17 | 3% |
+| 3 | 78% | 75% | 75% | 12.8, 19 | 6% |
+| 5 | 69% | 70% | 50% | 14.5, 22 | 16% |
+| 8 | 67% | 64% | 69% | 17.8, 25 | 28% |
+| 10 | 65% | 60% | 72% | 17.7, 25 | 28% |
+| 13 | 55% | 54% | 62% | 21.5, 41 | 42% |
+| 15 | 55% | 50% | 50% | 17.8, 28 | 36% |
+| 18 | 47% | 44% | 56% | 19.9, 28 | 36% |
+| 20 | 43% | 40% | 42% | 17.4, 28 | 23% |
+| 23 | 50% | 40% | 56% | 18.8, 28 | 36% |
+| 25 | 40% | 40% | 38% | 22.3, 32 | 58% |
 
-The scores are 3.2 points off their targets on average (7.0 just before this pass; 3.8 with one number for each quest type).
-By quest type they land within 1.5 points of what was expected, except Explore. A win is every enemy gone; leaving with a
+The scores are 3.8 points off their targets on average, and 3.2 in a check just before the last 34 numbers were filled in
+(7.0 before this pass). By quest type they land within 3 points of what was expected, except Explore (an Assault and a
+Defense were 7 and 8 too hard with one number for each quest type). A win is every enemy gone; leaving with a
 Collect or an Explore done isn't one. The Hunter's Guild's hunts, 144 battles each: Bounty Hunts 59% where 55% is wanted, Treasure Hunts 49% where 50% is. Known gaps:
 
 - **Explore runs easy,** 7 points on average and about 20 from level 11 up: the party leaves once it has seen enough, so how
   strong the enemies are hardly shows in its score, and no number for them puts that right.
 - **Single quests still land about 10 points off** either way (15 with one number for each quest type).
+- **Level 1 runs a little hard:** 72% to 79% in the last three checks, for 80%. Even a quest paid in full costs its party
+  about half its Health, and its quests can't be made weaker.
 - **Fights run long** from level 10 up: a third to a half of them past 20 rounds.
 - **Fliers still get away,** and S rank still has few kinds of group.
 - **Overwatch, zones and teleports:** the simulated party hardly uses them, so how strong they are in a player's hands isn't
