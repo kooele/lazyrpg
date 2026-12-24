@@ -1,6 +1,6 @@
 // The strength model fitted to group battles, from balance reports of plain battles (plan groups):
 //
-//   npm run balance -- --name g1 --plan groups --count 2 --levelOffset -3,0,3 --seeds 3
+//   npm run balance -- --name g1 --plan groups --count 2 --levelOffset -3,0,3 --seeds 6
 //   REPORTS=g1 PART=fit npx vitest run --config tools/balance/vitest.config.ts tools/balance/groupfit.sim.ts
 //     All at once (a ridge-regularised logistic fit to every battle's score): the win curve (strength.winCurve); the
 //     expected party's correction by level (strength.skillGroupCorrection: what the one-on-one skill factors miss in a

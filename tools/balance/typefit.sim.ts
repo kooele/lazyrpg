@@ -1,8 +1,8 @@
 // How dangerous each quest type makes its enemies, from battles fought as each quest type:
 //
 //   for t in subjugation collect explore assault defense treasure; do
-//     npm run balance -- --name ty-$t --plan groups --qtype $t --count 2 --seeds 3; done
-//   npm run balance -- --name ty-bounty --plan groups --qtype bounty --count 5 --seeds 3   (bands of humans only)
+//     npm run balance -- --name ty-$t --plan groups --qtype $t --count 6 --seeds 2; done
+//   npm run balance -- --name ty-bounty --plan groups --qtype bounty --count 12 --seeds 2   (bands of humans only)
 //   REPORTS=ty-subjugation,ty-collect,... PART=fit npx vitest run --config tools/balance/vitest.config.ts tools/balance/typefit.sim.ts
 //     On top of the game's model (its curve and power, fitted to plain battles first: groupfit.sim.ts), a number for each
 //     enemy type in each quest type (threat in enemies.json): how dangerous it is there next to a plain fight. In steps:
@@ -44,7 +44,7 @@ const { a, b } = GUILD.strength.winCurve;
 const k = GUILD.strength.numbersExponent;
 const FOLDS = 3;
 const RIDGES = [40, 20, 10, 5, 2, 1];
-const MIN_BATTLES = 8;
+const MIN_BATTLES = 16;
 /** Quest types whose number is how much the enemies' numbers count, and the values tried. */
 const BY_NUMBERS: ReadonlySet<QuestType> = new Set<QuestType>(['assault']);
 const NUMBERS = Array.from({ length: 33 }, (_, i) => Math.round((0.9 + i * 0.03) * 100) / 100);

@@ -18,10 +18,22 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   `enemies.json`), and a quest's skulls follow from the enemies it sends. (Each quest type's average,
   `questTypes.threatScale`, in which each group counts as often as it's posted, is only what those numbers are held toward.) In an
   Assault the enemies' numbers also count for less (`questTypes.numbersExponent`), as they're taken a post at a time.
-- **Every unit gets enough battles, however rare it is:** at least 8 in every quest type it can be sent in. A battle counts by
+- **Every unit gets enough battles, however rare it is:** at least 16 in every quest type it can be sent in (8 up to the last calibration). A battle counts by
   the unit's share of its group's strength, so a boss with a crowd around it (a Hobgoblin Captain) needs many battles, and so
   does a unit few quests send (an Ancient Dragon). `typefit` lists every unit that's short and the groups to fight more
   of; a pass isn't done while there are any.
+- **Enough battles that luck doesn't show.** Two battles of the same quest differ by about 21 points of score, and two quests
+  of the same level by 13 more, so variety counts for more than repeats: rather another quest than another seed. At least:
+
+  | Step | Battles | Was |
+  |---|---|---|
+  | 1, 2: duels | 24 a step of the search (the default `N`) | 12 |
+  | 3: group battles | `--count 2 --levelOffset -3,0,3 --seeds 6` a round, about 2,500 | 1,270 |
+  | 4: each quest type | `--count 6 --seeds 2` a round, about 800 each | 440 |
+  | 5: the check | 200 quests a level, once each (`--count 200 --seeds 1`), 2,200 in all | 700 to 1,060 |
+
+  With that check, luck alone puts a level's score about 1.4 points off its target; with 32 quests twice each it was 2.8. Say
+  how much of a miss is luck when reporting one, and don't act on a difference that's within it.
 - **The game's own rules:** the simulations play by exactly the rules the game does, with nothing switched off.
 - **The simulated party plays together** (`tactics.ts`), as a person would: everyone goes for the enemy worth most to put
   down soonest. Enemies that heal or shield themselves go first if the party can burst them down or lock them down (Burn,
@@ -166,7 +178,7 @@ seen (704 battles of 352 quests, each on a map of its own; rounds include the wa
 | 23 | 50% | 40% | 56% | 18.8, 28 | 36% |
 | 25 | 40% | 40% | 38% | 22.3, 32 | 58% |
 
-The scores are 3.8 points off their targets on average, and 3.2 in a check just before the last 34 numbers were filled in
+The scores are 3.8 points off their targets on average (about 2.8 of it would be luck alone), and 3.2 in a check just before the last 34 numbers were filled in
 (7.0 before this pass). By quest type they land within 3 points of what was expected, except Explore (an Assault and a
 Defense were 7 and 8 too hard with one number for each quest type). A win is every enemy gone; leaving with a
 Collect or an Explore done isn't one. The Hunter's Guild's hunts, 144 battles each: Bounty Hunts 59% where 55% is wanted, Treasure Hunts 49% where 50% is. Known gaps:
