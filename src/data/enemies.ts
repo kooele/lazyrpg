@@ -163,6 +163,8 @@ export function parseEnemies(data: unknown): ParsedEnemies {
       const id = str(m, `${p}.art.models[${i}]`);
       return allModels.includes(id) ? (id as UnitModel) : fail(`${p}.art.models[${i}]`, `must be one of: ${allModels.join(', ')}`);
     });
+    const scale = art.scale === undefined ? undefined : num(art.scale, `${p}.art.scale`);
+    if (scale !== undefined && scale <= 0) fail(`${p}.art.scale`, 'must be positive');
     const loadouts = list(d.loadouts, `${p}.loadouts`).map((l, i): EnemyLoadout => {
       const lp = `${p}.loadouts[${i}]`;
       const o = obj(l, lp);
@@ -214,7 +216,7 @@ export function parseEnemies(data: unknown): ParsedEnemies {
           return [q, num(v, `${p}.threat.${q}`)];
         })),
       } : {}),
-      art: { kind, color: typeof art.color === 'string' ? art.color : undefined, models },
+      art: { kind, color: typeof art.color === 'string' ? art.color : undefined, models, ...(scale ? { scale } : {}) },
       stats,
       skills,
       loadouts,

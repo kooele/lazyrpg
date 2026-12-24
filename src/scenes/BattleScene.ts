@@ -25,9 +25,10 @@ import { resolveShowmatch, rivalOf, showmatchFighters } from '../game/showmatch'
 import { revealText } from '../game/traits';
 import { TRAITS } from '../data/traits';
 import {
-  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, toast, usingTouch,
+  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, FIGURE_BODY, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, toast, usingTouch,
   type StatCell,
 } from '../ui/widgets';
+import { GAITS, gaitOf, poseOf, type Gait } from '../ui/gait';
 import { ENCOUNTER, ENEMIES, UNIT_TAGS, ENEMY_GROUPS } from '../data/enemies';
 import { figureKit, weaponName, weaponOf, type FigureKit } from '../game/gear';
 
@@ -87,9 +88,23 @@ interface UnitView {
   /** The figure, and the weapon pose it's drawn with (the Hand Bow ready changes it). */
   fig: Phaser.GameObjects.Container;
   art: string;
+  /** Its height beside a person's (art.scale). */
+  size: number;
+  /** How it stands and walks (src/ui/gait.ts): seconds stood, tiles walked, and how far into walking it is (0-1). */
+  gait: Gait;
+  clock: number;
+  strides: number;
+  walk: number;
+  moving?: boolean;
   /** Lying where they fell (Battle.fall): bleeding out or stabilized. */
   down?: boolean;
 }
+
+/** How far above the map the view reaches, in tiles: what the tallest foe in the top row sticks out by. */
+const HEADROOM = 0.7;
+
+/** Units are drawn above the ground layers, those further down the map in front. */
+const unitDepth = (y: number) => 1 + y / 1e5;
 
 /** The buttons under the unit panel: two side by side, or three while someone is bleeding out (Stabilize). */
 const SIDE_BTN_GAP = 8;
@@ -534,14 +549,27 @@ export class BattleScene extends Phaser.Scene {
     return this.viewH / this.zoom;
   }
 
+  /**
+   * The top of what the view can show: a little above the map (HEADROOM), so big foes in its top row keep their heads.
+   * Not on a map that fits the board without scrolling.
+   */
+  private get mapTop(): number {
+    return MAP_Y - (this.battle.map.height * TILE > this.viewH + 0.5 ? HEADROOM * TILE : 0);
+  }
+
+  /** The height the view can show: the map and the room above it. */
+  private get fullH(): number {
+    return MAP_Y + this.battle.map.height * TILE - this.mapTop;
+  }
+
   /** Does the map scroll (is it bigger than the view at this zoom)? */
   private get scrolls(): boolean {
-    return this.battle.map.width * TILE > this.visW + 0.5 || this.battle.map.height * TILE > this.visH + 0.5;
+    return this.battle.map.width * TILE > this.visW + 0.5 || this.fullH > this.visH + 0.5;
   }
 
   /** The furthest the map zooms out: until all of it fits the view (never past 1 on a map that already fits). */
   private get zoomMin(): number {
-    return Math.min(1, this.viewW / (this.battle.map.width * TILE), this.viewH / (this.battle.map.height * TILE));
+    return Math.min(1, this.viewW / (this.battle.map.width * TILE), this.viewH / this.fullH);
   }
 
   /** Zoom the map by a factor, keeping the map point `at` (default: the middle of the view) where it is on screen. */
@@ -573,9 +601,8 @@ export class BattleScene extends Phaser.Scene {
   /** Centre the view on a map point (layout pixels), as far as the map's edges allow. */
   private scrollTo(at: Point): void {
     const mapW = this.battle.map.width * TILE;
-    const mapH = this.battle.map.height * TILE;
     const clamp = (v: number, view: number, size: number, origin: number) => (size <= view ? origin + size / 2 : Math.max(origin + view / 2, Math.min(origin + size - view / 2, v)));
-    this.viewCenter = { x: clamp(at.x, this.visW, mapW, MAP_X), y: clamp(at.y, this.visH, mapH, MAP_Y) };
+    this.viewCenter = { x: clamp(at.x, this.visW, mapW, MAP_X), y: clamp(at.y, this.visH, this.fullH, this.mapTop) };
     this.mapCam.centerOn(this.viewCenter.x, this.viewCenter.y);
     this.drawMinimapView();
   }
@@ -683,6 +710,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** WASD and the arrow keys scroll the map. */
   update(_time: number, delta: number): void {
+    if (this.battle) this.animateUnits(delta);
     if (!this.mapCam || !this.scrolls || this.dialogOpen) return;
     const [up, down, left, right] = this.panKeys.map((ks) => ks.some((k) => k.isDown));
     const step = (PAN_SPEED * delta) / this.zoom;
@@ -783,9 +811,10 @@ export class BattleScene extends Phaser.Scene {
     if (!m) return;
     const k = m.scale / TILE;
     const w = Math.min(this.visW, this.battle.map.width * TILE);
-    const h = Math.min(this.visH, this.battle.map.height * TILE);
     const left = (this.viewCenter.x - w / 2 - MAP_X) * k;
-    const top = (this.viewCenter.y - h / 2 - MAP_Y) * k;
+    // (The view can reach above the map: the outline stops at its edge.)
+    const top = Math.max(0, this.viewCenter.y - this.visH / 2 - MAP_Y) * k;
+    const h = Math.min(this.battle.map.height * TILE, this.viewCenter.y + this.visH / 2 - MAP_Y) - top / k;
     m.view.clear().lineStyle(1, 0xffffff, 0.9).strokeRect(m.x + left, m.y + top, w * k, h * k);
   }
 
@@ -868,9 +897,13 @@ export class BattleScene extends Phaser.Scene {
     return bakeGraphics(this, g, { x: MAP_X, y: MAP_Y, w, h });
   }
 
-  /** Adventurers and human enemies use the body art; monsters use their own figure. */
-  private unitFigure(u: Unit, x: number, feetY: number, height: number): Phaser.GameObjects.Container {
+  /**
+   * Adventurers and humanoid enemies use the body art; monsters use their own figure. Each type is drawn at its own size
+   * beside a person (art.scale), up to `maxScale` where room is short.
+   */
+  private unitFigure(u: Unit, x: number, feetY: number, height: number, maxScale = Infinity): Phaser.GameObjects.Container {
     const def = u.character.enemyType ? ENEMIES[u.character.enemyType] : null;
+    height *= Math.min(maxScale, def?.art.scale ?? 1);
     if (def && def.art.kind !== 'human') return monsterFigure(this, x, feetY, height, def.id);
     // People are slimmer than monsters, so they're drawn a little taller (heads may overlap the tile above).
     return figure(this, x, feetY, height * 1.2, u.character.appearance, this.unitKit(u), { enemy: u.team === 'enemy' });
@@ -889,8 +922,37 @@ export class BattleScene extends Phaser.Scene {
     const statusText = text(this, -27 * K, 4 * K, '', { fontSize: '9px', fontStyle: 'bold', color: '#ffb35c', stroke: '#000000', strokeThickness: 3 }).setOrigin(0, 1);
     const hpBar = this.add.graphics();
     const container = this.onMap(this.add.container(c.x, c.y, [fig, statusText, hpBar]));
-    this.views.set(u.uid, { container, hpBar, statusText, fig, art: this.unitKit(u).art });
+    this.views.set(u.uid, {
+      container, hpBar, statusText, fig, art: this.unitKit(u).art,
+      // Each starts somewhere else in its idle motion, so a group doesn't move as one.
+      size: (u.character.enemyType && ENEMIES[u.character.enemyType]?.art.scale) || 1,
+      gait: GAITS[gaitOf(u.character.enemyType)], clock: Math.random() * 60, strides: 0, walk: 0,
+    });
     this.drawHp(u);
+  }
+
+  /**
+   * Idle and walking motion: pose each standing figure on its base (see gait.ts). Only the picture's position, tilt and
+   * scale change, so it costs nothing more to draw. Units lower on the map stand in front of those behind them, which the
+   * big ones overlap.
+   */
+  private animateUnits(delta: number): void {
+    for (const [uid, view] of this.views) {
+      const c = view.container;
+      if (view.down || !c.visible) continue;
+      const depth = unitDepth(c.y);
+      if (c.depth !== depth) c.setDepth(depth);
+      const body = view.fig.getByName(FIGURE_BODY) as Phaser.GameObjects.Container | null;
+      if (!body) continue;
+      const dt = Math.min(delta, 100);
+      view.clock += dt / 1000;
+      if (view.moving) view.strides += dt / view.gait.stepMs;
+      view.walk = Phaser.Math.Clamp(view.walk + (view.moving ? dt : -dt) / 120, 0, 1);
+      const p = poseOf(view.gait, view.clock, view.strides, view.walk);
+      const facing = this.battle.unit(uid).team === 'enemy' ? -1 : 1;
+      const h = 62 * K * view.size;
+      body.setPosition(p.ahead * h * facing, -p.up * h).setAngle(p.lean * facing).setScale(p.wide, p.tall);
+    }
   }
 
   /** Redraw the figure when its weapon pose changes (the Hand Bow readied or put away). */
@@ -967,7 +1029,7 @@ export class BattleScene extends Phaser.Scene {
       view.hpBar.clear();
       this.tweens.killTweensOf(view.container);
       const c = this.tileCenter(u);
-      view.container.setPosition(c.x, c.y).setScale(1).setVisible(true);
+      view.container.setPosition(c.x, c.y).setScale(1).setVisible(true).setDepth(0);
       // Laid on their side across the tile, off their base, with the tag under them.
       view.fig.destroy();
       view.fig = figure(this, -24 * K, -2 * K, 58 * K, u.character.appearance, this.unitKit(u), { base: false }).setAngle(90);
@@ -1299,7 +1361,7 @@ export class BattleScene extends Phaser.Scene {
     const u = this.selected ?? this.visibleCaster();
     S.add(panel(this, SIDE_X, 16, SIDE_W, 160));
     if (u) {
-      S.add(this.unitFigure(u, SIDE_X + 28, 64, 46));
+      S.add(this.unitFigure(u, SIDE_X + 28, 64, 46, 1));
       S.add(text(this, SIDE_X + 52, 24, u.character.name, { fontSize: '17px' }));
       const about = `Lv ${u.character.level} · ${weaponName(u.character) || (u.character.enemyType ? 'Monster' : '')}`;
       const line = text(this, SIDE_X + 52, 46, about, { color: u.team === 'enemy' ? COLORS.bad : COLORS.dim, fontSize: '12px' });
@@ -2114,7 +2176,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.plan = { tile: { x: tile.x, y: tile.y }, path: this.battle.pathTo(this.reach, tile) };
     const c = this.tileCenter(tile);
-    this.ghost = this.onMap(this.add.container(c.x, c.y, [this.unitFigure(u, 0, FEET_Y, 52 * K)]).setAlpha(0.5));
+    this.ghost = this.onMap(this.add.container(c.x, c.y, [this.unitFigure(u, 0, FEET_Y, 52 * K)]).setAlpha(0.5).setDepth(unitDepth(c.y)));
   }
 
   /** Make the previewed move. */
@@ -2505,6 +2567,7 @@ export class BattleScene extends Phaser.Scene {
 
   private async animateMove(u: Unit, result: MoveResult): Promise<void> {
     const view = this.views.get(u.uid)!;
+    view.strides = Math.round(view.strides);
     // An enemy walking through fog of war shows only on tiles the party can see (the party doesn't move meanwhile).
     const seen = this.battle.visibleTiles('player');
     const visibleAt = (p: Point) => u.team === 'player' || !this.battle.rules.vision.enabled || this.battle.isRevealed(u) || (seen.has(key(p.x, p.y)) && !this.battle.isStealthed(u));
@@ -2512,7 +2575,8 @@ export class BattleScene extends Phaser.Scene {
       if (i >= 0) {
         const c = this.tileCenter(result.path[i]);
         view.container.setVisible((u.alive || !!u.down) && visibleAt(result.path[i]));
-        await this.tween({ targets: view.container, x: c.x, y: c.y, duration: 110 });
+        view.moving = true;
+        await this.tween({ targets: view.container, x: c.x, y: c.y, duration: view.gait.stepMs, ...(view.gait.ease ? { ease: view.gait.ease } : {}) });
       }
       if (i >= 0 && result.pickups?.includes(i)) {
         const b = this.battle;
@@ -2543,9 +2607,11 @@ export class BattleScene extends Phaser.Scene {
           this.addLog(`${shooter} reacts! ${summary.join(', ')}${stopped}`);
         }
         this.refresh();
+        view.moving = false;
         await this.wait(700);
       }
     }
+    view.moving = false;
     this.shownBundles = new Set(this.battle.bundles);
     this.drawBundles();
     this.drawOverlay();
@@ -2661,7 +2727,9 @@ export class BattleScene extends Phaser.Scene {
       view.container.setScale(1);
     } else {
       // A charge comes one tile per event (it runs its path like a walk, so overwatch can catch it on the way).
+      view.moving = e.kind === 'charge';
       await this.tween({ targets: view.container, x: to.x, y: to.y, duration: e.kind === 'charge' ? 80 : 140, ease: e.kind === 'charge' ? 'Linear' : 'Quad.easeOut' });
+      view.moving = false;
     }
   }
 

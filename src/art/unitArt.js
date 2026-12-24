@@ -2,26 +2,17 @@
 // and the game itself (adventurers with a custom look are drawn at runtime).
 //
 // Style: "storybook" - no outlines, simple dot eyes, a muted watercolour palette,
-// soft light from the top-left and a light paper texture. Figures are 5 heads tall,
-// on a 64x80 canvas with the feet at y = 76. Monsters use a 96x80 canvas.
+// soft light from the top-left and a light paper texture. People are 5 heads tall,
+// on a 64x80 canvas with the feet at y = 76. Monsters use a 96x80 canvas, the humanoid
+// foes (goblins, orcs, the dead...: foeArt.js) included.
 
-// ---- colour helpers -------------------------------------------------------------------------
-function mix(hex, to, f) {
-  const a = parseInt(hex.slice(1), 16);
-  const b = parseInt(to.slice(1), 16);
-  const c = [16, 8, 0].map((s) => Math.round(((a >> s) & 255) * (1 - f) + ((b >> s) & 255) * f));
-  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-}
-const dark = (h, f) => mix(h, '#000000', f);
-const light = (h, f) => mix(h, '#ffffff', f);
-function grey(h) {
-  const n = parseInt(h.slice(1), 16);
-  const g = Math.round(((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11);
-  return `#${[g, g, g].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-}
-/** Watercolour look: a little desaturated and warmed toward paper. */
-const paint = (h) => mix(mix(h, grey(h), 0.22), '#f3e6cf', 0.12);
-const n = (v) => +v.toFixed(2);
+import { METAL, WOOD, circle, dark, light, limb, mix, n, paint, path, storybook } from './svgTools.js';
+import { FOE_W, HUMANOIDS, foeSvg } from './foeArt.js';
+import { weaponArt } from './weaponArt.js';
+
+export { HUMANOIDS };
+/** Width of a body model's canvas: 64 for people, 96 for the humanoid foes. */
+export const figureWidth = (model) => (HUMANOIDS[model] ? FOE_W : 64);
 
 // ---- body models ------------------------------------------------------------------------------
 // outfit: armor (tunic + breastplate), tunic (tunic + vest), robe (long dress + cape).
@@ -42,35 +33,11 @@ export const BANDITS = {
   b3: { bandit: true, female: true, skin: '#f0c8a2', hair: '#2b2220', hairStyle: 'ponytail', headscarf: '#9a3a2e', scar: true, eyes: '#4a3020', outfit: 'leather', cloth: '#8a7a5a', leather: '#4a5a36', accent: '#8a6a3a', legs: '#3b3632', boots: '#3e2a1c' },
   b4: { bandit: true, female: true, skin: '#8a5a3c', hair: '#1c1416', hairStyle: 'hood', hood: '#4a5248', mask: '#3a3a3e', eyes: '#3a2418', outfit: 'leather', cloth: '#6a5a6e', leather: '#34303a', accent: '#8a6a3a', legs: '#33302e', boots: '#3e2a1c' },
 };
-// Other humanoid foes: goblins (small, green, pointy ears), orcs (tusks), skeletons (bone and empty sockets).
-export const HUMANOIDS = {
-  g1: { bandit: true, female: false, skin: '#8fae5a', hair: '#2a2a1e', hairStyle: 'bald', pointyEars: true, eyes: '#c8a020', outfit: 'leather', bareArms: true, cloth: '#7a6a4a', leather: '#5a4a30', accent: '#8a6a3a', legs: '#4a4232', boots: '#3e2a1c' },
-  g2: { bandit: true, female: false, skin: '#9ab866', hair: '#2a2a1e', hairStyle: 'hood', hood: '#5a5040', pointyEars: true, eyes: '#c8a020', outfit: 'leather', cloth: '#6a5a3a', leather: '#4a3a28', accent: '#8a6a3a', legs: '#3e3a2e', boots: '#3e2a1c' },
-  g3: { bandit: true, female: false, skin: '#c8743a', hair: '#2a1a14', hairStyle: 'spiky', pointyEars: true, eyes: '#e0a020', outfit: 'armor', cloth: '#7a2a24', accent: '#7a7a80', legs: '#3a2e28', boots: '#2e2218' },
-  o1: { bandit: true, female: false, skin: '#6f8f5f', hair: '#1c1c1a', hairStyle: 'spiky', tusks: true, eyes: '#a02a1a', outfit: 'leather', bareArms: true, cloth: '#6a3a2a', leather: '#3e3428', accent: '#8a6a3a', legs: '#3a3228', boots: '#2e2218' },
-  o2: { bandit: true, female: false, skin: '#7a8a5a', hair: '#1c1c1a', hairStyle: 'bald', tusks: true, scar: true, eyes: '#a02a1a', outfit: 'armor', cloth: '#5a3a2a', accent: '#6a6a6e', legs: '#3a3228', boots: '#2e2218' },
-  s1: { bandit: true, female: false, skin: '#e6dcc4', hair: '#e6dcc4', hairStyle: 'bald', skull: true, eyes: '#ff5a3a', outfit: 'leather', bareArms: true, cloth: '#4a4a4e', leather: '#3a3430', accent: '#6a6a6e', legs: '#e6dcc4', boots: '#4a4038' },
-  s2: { bandit: true, female: false, skin: '#ddd2b8', hair: '#ddd2b8', hairStyle: 'hood', hood: '#34343a', skull: true, eyes: '#7ad0ff', outfit: 'armor', cloth: '#3a3a40', accent: '#7a7a80', legs: '#ddd2b8', boots: '#3a3430' },
-  // Kobolds and lizardfolk (scaly snouts, slit eyes, tails), gnolls and bugbears (furry muzzles, round ears).
-  k1: { bandit: true, female: false, skin: '#b0603a', hair: '#5a2a1a', hairStyle: 'bald', horns: true, horn: '#e8dcc0', snout: 'scaly', eyeStyle: 'slit', eyes: '#f0c020', tail: true, outfit: 'leather', bareArms: true, cloth: '#7a5a3a', leather: '#4a3424', accent: '#8a6a3a', legs: '#4a3a2a', boots: '#3e2a1c' },
-  l1: { bandit: true, female: false, skin: '#5f8a50', hair: '#2a3a20', hairStyle: 'bald', crest: '#c0683a', snout: 'scaly', eyeStyle: 'slit', eyes: '#e8d040', tail: true, outfit: 'leather', bareArms: true, cloth: '#6a5a3a', leather: '#3e4a2a', accent: '#a08a4a', legs: '#4a5a3a', boots: '#3a3a2a' },
-  n1: { bandit: true, female: false, skin: '#b8925a', hair: '#3a2a1e', hairStyle: 'mohawk', roundEars: true, spots: true, snout: 'furry', eyes: '#c08a20', outfit: 'leather', bareArms: true, cloth: '#6a4a2a', leather: '#4a3424', accent: '#8a6a3a', legs: '#4a3a2a', boots: '#3e2a1c' },
-  r1: { bandit: true, female: false, skin: '#8a5a32', hair: '#4a2e1a', hairStyle: 'bald', roundEars: true, snout: 'furry', eyes: '#3a2418', outfit: 'leather', bareArms: true, cloth: '#5a4a3a', leather: '#3e3428', accent: '#8a6a3a', legs: '#3e3428', boots: '#2e2218' },
-  // The walking dead (zombies, ghouls, wights), vampires and death knights.
-  z1: { bandit: true, female: false, skin: '#98a886', hair: '#3a3a30', hairStyle: 'short', eyeStyle: 'dead', eyes: '#e8e4d4', mouth: 'slack', stitches: true, outfit: 'leather', bareArms: true, cloth: '#5a5a4e', leather: '#3e3a32', accent: '#6a6a5a', legs: '#4a4a40', boots: '#3a342c' },
-  h1: { bandit: true, female: false, skin: '#a8aa9a', hair: '#a8aa9a', hairStyle: 'bald', pointyEars: true, eyeStyle: 'glow', eyes: '#f0e060', fangs: true, outfit: 'leather', bareArms: true, cloth: '#4a4440', leather: '#34302c', accent: '#6a6a5a', legs: '#5a5650', boots: '#3a342c' },
-  w1: { bandit: true, female: false, skin: '#7d8798', hair: '#dcdcd4', hairStyle: 'long', circlet: '#c8a040', eyeStyle: 'glow', eyes: '#8ae0ff', outfit: 'armor', cloth: '#3a3e4a', accent: '#6a6e7a', legs: '#3a3e4a', boots: '#2e2e34' },
-  v1: { bandit: true, female: false, skin: '#e2d8dc', hair: '#1c1a1e', hairStyle: 'short', eyeStyle: 'glow', eyes: '#e0302a', fangs: true, outfit: 'leather', cloth: '#5a3a44', leather: '#33282c', accent: '#6a4a4a', legs: '#2e2a2e', boots: '#2a2226' },
-  v2: { bandit: true, female: false, skin: '#e8dfe2', hair: '#141216', hairStyle: 'sidePart', eyeStyle: 'glow', eyes: '#e0302a', fangs: true, cape: '#1e1a22', lining: '#8a1a2a', outfit: 'tunic', cloth: '#6a1a2a', accent: '#c8a040', legs: '#1e1c22', boots: '#1a1618' },
-  d1: { bandit: true, female: false, skin: '#8a8f9a', hair: '#2a2a2e', hairStyle: 'helm', helm: '#4a4e58', eyes: '#7ae0ff', outfit: 'plate', cloth: '#2e2a34', accent: '#5a5e6a', legs: '#2e2e34', boots: '#2a2a30' },
-};
 /**
  * Weapon poses (equipment.json "art"). '' or 'unarmed' = empty fists. 'dagger' wears its hand crossbow tied to the
  * belt; 'dagger_crossbow' is the same weapon with the crossbow out and aimed (Swap to Hand Bow on, in battle).
  */
 export const ART_WEAPONS = ['sword_shield', 'mace_shield', 'greatsword', 'spear', 'bow', 'shortbow', 'staff', 'crystal', 'dagger', 'dagger_crossbow', 'twin_daggers', 'unarmed'];
-const METAL = '#b9c3cf';
-const WOOD = '#8a5a34';
 
 // ---- one figure -------------------------------------------------------------------------------
 /**
@@ -78,15 +45,13 @@ const WOOD = '#8a5a34';
  * `scale` sets the SVG's pixel size (the viewBox stays 64x80) so it rasterizes sharply.
  */
 export function figureSvg(id, model, weapon, scale = 1) {
+  if (model.body) return foeSvg(id, model, weapon, scale);
   const P = {};
-  for (const k of ['skin', 'hair', 'eyes', 'cloth', 'accent', 'legs', 'boots', 'hood', 'mask', 'leather', 'headscarf', 'cape', 'lining', 'helm', 'horn', 'crest', 'circlet']) if (model[k]) P[k] = paint(model[k]);
+  for (const k of ['skin', 'hair', 'eyes', 'cloth', 'accent', 'legs', 'boots', 'hood', 'mask', 'leather', 'headscarf']) if (model[k]) P[k] = paint(model[k]);
   const metal = paint(METAL);
   const wood = paint(WOOD);
   const female = model.female;
 
-  const path = (d, fill, extra = '') => `<path d="${d.replace(/\s+/g, ' ').trim()}" fill="${fill}" ${extra}/>`;
-  const limb = (pts, w, color) => `<path d="M${pts.map((p) => `${n(p[0])} ${n(p[1])}`).join(' L')}" fill="none" stroke="${color}" stroke-width="${n(w)}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const circle = (x, y, r, fill, extra = '') => `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${fill}" ${extra}/>`;
 
   // ---- skeleton: 5 heads tall ----
   const top = 6;
@@ -259,31 +224,6 @@ export function figureSvg(id, model, weapon, scale = 1) {
     back.push(path(`M${n(32 - sW + 1)} ${n(shoulderY)} L${n(32 - sW - 4)} ${n(kneeY + 3)} Q32 ${n(kneeY + 6)} ${n(32 + sW + 4)} ${n(kneeY + 3)} L${n(32 + sW - 1)} ${n(shoulderY)} Z`, dark(P.accent === P.cloth ? P.cloth : mix(P.cloth, '#203040', 0.45), 0.1)));
   }
 
-  if (model.cape) {
-    // A long cape behind the body, its high collar standing up behind the head (vampires).
-    back.push(path(`M${n(32 - sW - 1)} ${n(shoulderY - 1)} L${n(32 - sW - 7)} ${n(ankleY)} Q32 ${n(ankleY + 2.5)} ${n(32 + sW + 7)} ${n(ankleY)} L${n(32 + sW + 1)} ${n(shoulderY - 1)} Z`, P.cape));
-    back.push(path(`M${n(32 - sW + 1)} ${n(shoulderY + 1)} L${n(32 - sW - 4.5)} ${n(ankleY - 1)} Q32 ${n(ankleY + 1)} ${n(32 + sW + 4.5)} ${n(ankleY - 1)} L${n(32 + sW - 1)} ${n(shoulderY + 1)} Z`, P.lining ?? dark(P.cape, 0.3)));
-    for (const s of [-1, 1]) {
-      back.push(path(`M${n(32 + s * hw * 0.35)} ${n(shoulderY + 1)} L${n(32 + s * (hw + H * 0.5))} ${n(top + H * 0.32)} L${n(32 + s * (sW + 1.5))} ${n(shoulderY + 1.5)} Z`, P.cape));
-      back.push(path(`M${n(32 + s * hw * 0.6)} ${n(shoulderY + 0.5)} L${n(32 + s * (hw + H * 0.38))} ${n(top + H * 0.46)} L${n(32 + s * (sW + 0.2))} ${n(shoulderY + 1)} Z`, P.lining ?? dark(P.cape, 0.3)));
-    }
-  }
-  if (model.tail) {
-    // A thick reptile's tail from behind the hips, curling out along the ground (kobolds, lizardfolk).
-    back.push(path(`M${n(32 + hipW * 0.1)} ${n(hipY - 3)} Q${n(32 + sW + 11)} ${n(hipY + 3)} ${n(32 + sW + 15)} ${n(ankleY + 1.5)} Q${n(32 + sW + 5)} ${n(ankleY - 3)} ${n(32 + hipW * 0.2)} ${n(hipY + legW * 1.4)} Z`, dark(P.skin, 0.08)));
-  }
-  if (model.crest) {
-    // A frill of spines along the crown (lizardfolk).
-    back.push(path(`M${at(-0.85, 0.25)} L${at(-0.78, -0.18)} L${at(-0.5, 0.0)} L${at(-0.36, -0.38)} L${at(-0.14, -0.04)} L${at(0, -0.46)} L${at(0.14, -0.04)} L${at(0.36, -0.38)} L${at(0.5, 0.0)} L${at(0.78, -0.18)} L${at(0.85, 0.25)} Z`, P.crest));
-  }
-  if (model.roundEars) {
-    // Round, furry ears high on the head (bugbears, gnolls).
-    for (const s of [-1, 1]) {
-      back.push(circle(32 + s * hw * 0.82, top + H * 0.06, H * 0.21, dark(P.skin, 0.06)));
-      back.push(circle(32 + s * hw * 0.82, top + H * 0.07, H * 0.11, dark(P.skin, 0.3)));
-    }
-  }
-
   // ---- legs & boots ----
   const bootTop = kneeY + (ankleY - kneeY) * 0.35;
   for (const s of [-1, 1]) {
@@ -450,13 +390,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
   // ---- neck & head ----
   const neckW = hw * 0.36;
   parts.push(path(`M${n(32 - neckW)} ${n(chin - 2.5)} L${n(32 - neckW)} ${n(shoulderY + 0.8)} Q32 ${n(shoulderY + 1.8)} ${n(32 + neckW)} ${n(shoulderY + 0.8)} L${n(32 + neckW)} ${n(chin - 2.5)} Z`, dark(P.skin, 0.12)));
-  if (model.pointyEars) {
-    // Long ears sticking out sideways (drawn behind the head).
-    for (const s of [-1, 1]) {
-      parts.push(path(`M${n(32 + s * hw * 0.9)} ${n(top + H * 0.45)} L${n(32 + s * (hw + H * 0.42))} ${n(top + H * 0.32)} L${n(32 + s * hw * 0.9)} ${n(top + H * 0.72)} Z`, P.skin));
-      parts.push(path(`M${n(32 + s * hw * 0.95)} ${n(top + H * 0.5)} L${n(32 + s * (hw + H * 0.28))} ${n(top + H * 0.4)} L${n(32 + s * hw * 0.95)} ${n(top + H * 0.64)} Z`, dark(P.skin, 0.15)));
-    }
-  } else if (!model.helm && (female ? EARS_SHOWN_F.includes(model.hairStyle) : !EARS_HIDDEN_M.includes(model.hairStyle))) {
+  if ((female ? EARS_SHOWN_F.includes(model.hairStyle) : !EARS_HIDDEN_M.includes(model.hairStyle))) {
     for (const s of [-1, 1]) parts.push(`<ellipse cx="${n(32 + s * hw)}" cy="${n(top + H * 0.58)}" rx="${n(H * 0.07)}" ry="${n(H * 0.11)}" fill="${P.skin}"/>`);
   }
   // Head: a round crown, then one smooth curve down through the cheek, jaw and chin points of the head shape.
@@ -482,45 +416,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
   // ---- face (dot eyes) ----
   const eyeY = top + H * 0.57;
   if (model.face) drawFace(model.face);
-  if (model.skull) {
-    // Empty sockets with a faint glow, a nose hole and a row of teeth.
-    for (const s of [-1, 1]) {
-      const x = 32 + s * hw * 0.42;
-      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.11)}" ry="${n(H * 0.1)}" fill="#1a1416"/>`);
-      face.push(circle(x, eyeY + H * 0.01, H * 0.028, P.eyes));
-    }
-    face.push(path(`M32 ${n(eyeY + H * 0.08)} L${n(32 - H * 0.04)} ${n(eyeY + H * 0.17)} L${n(32 + H * 0.04)} ${n(eyeY + H * 0.17)} Z`, '#1a1416'));
-    const ty = top + H * 0.82;
-    face.push(`<path d="M${n(32 - H * 0.13)} ${n(ty)} L${n(32 + H * 0.13)} ${n(ty)}" stroke="#1a1416" stroke-width="${n(H * 0.02)}"/>`);
-    for (const dx of [-0.08, -0.03, 0.02, 0.07]) face.push(`<path d="M${n(32 + H * dx)} ${n(ty - H * 0.04)} L${n(32 + H * dx)} ${n(ty + H * 0.04)}" stroke="#1a1416" stroke-width="${n(H * 0.012)}"/>`);
-  }
-  if (model.tusks) {
-    for (const s of [-1, 1]) face.push(path(`M${n(32 + s * H * 0.12)} ${n(top + H * 0.86)} L${n(32 + s * H * 0.16)} ${n(top + H * 0.68)} L${n(32 + s * H * 0.2)} ${n(top + H * 0.86)} Z`, '#f4ecd8'));
-  }
-  if (model.snout) {
-    // An animal's muzzle over the lower face: broad and scaly with two nostrils (kobolds, lizardfolk), or furry with a
-    // big dark nose (gnolls, bugbears).
-    const sy = top + H * 0.81;
-    const scaly = model.snout === 'scaly';
-    face.push(`<ellipse cx="32" cy="${n(sy)}" rx="${n(hw * (scaly ? 0.6 : 0.52))}" ry="${n(H * (scaly ? 0.17 : 0.19))}" fill="${light(P.skin, scaly ? 0.14 : 0.32)}"/>`);
-    if (scaly) for (const s of [-1, 1]) face.push(circle(32 + s * H * 0.07, sy - H * 0.07, H * 0.02, dark(P.skin, 0.55)));
-    else face.push(`<ellipse cx="32" cy="${n(sy - H * 0.085)}" rx="${n(H * 0.085)}" ry="${n(H * 0.058)}" fill="#2a1e1e"/>`);
-    face.push(`<path d="M${n(32 - H * 0.14)} ${n(sy + H * 0.06)} Q32 ${n(sy + H * 0.1)} ${n(32 + H * 0.14)} ${n(sy + H * 0.06)}" stroke="${dark(P.skin, 0.55)}" stroke-width="${n(H * 0.022)}" fill="none" stroke-linecap="round"/>`);
-    for (const s of [-1, 1]) face.push(path(`M${n(32 + s * H * 0.07)} ${n(sy + H * 0.075)} L${n(32 + s * H * 0.09)} ${n(sy + H * 0.15)} L${n(32 + s * H * 0.11)} ${n(sy + H * 0.07)} Z`, '#f4ecd8'));
-  }
-  if (model.spots) {
-    // Dark spots on the brow and cheeks (gnolls).
-    for (const [u, v, r] of [[-0.62, 0.3, 0.05], [0.55, 0.26, 0.045], [-0.8, 0.62, 0.04], [0.78, 0.66, 0.05], [0.1, 0.18, 0.035]]) face.push(circle(32 + u * hw, top + v * H, H * r, dark(P.skin, 0.35), 'opacity="0.7"'));
-  }
-  if (model.stitches) {
-    // A stitched-up gash across the brow and cheek (zombies).
-    face.push(`<path d="M${at(0.25, 0.22)} L${at(0.8, 0.5)}" stroke="${dark(P.skin, 0.45)}" stroke-width="${n(H * 0.022)}" stroke-linecap="round"/>`);
-    for (const t of [0.2, 0.45, 0.7]) {
-      const [u, v] = [0.25 + 0.55 * t, 0.22 + 0.28 * t];
-      face.push(`<path d="M${at(u - 0.04, v + 0.08)} L${at(u + 0.04, v - 0.08)}" stroke="${dark(P.skin, 0.5)}" stroke-width="${n(H * 0.016)}" stroke-linecap="round"/>`);
-    }
-  }
-  for (const s of model.face || model.skull || model.helm ? [] : [-1, 1]) {
+  for (const s of model.face ? [] : [-1, 1]) {
     const x = 32 + s * hw * 0.42;
     if (model.eyepatch && s === 1) {
       face.push(`<path d="M${at(-1.0, 0.3)} L${at(1.02, 0.72)}" stroke="#1e1a1c" stroke-width="${n(H * 0.035)}"/>`);
@@ -528,22 +424,8 @@ export function figureSvg(id, model, weapon, scale = 1) {
       face.push(`<path d="M${n(x - H * 0.09)} ${n(eyeY - H * 0.16)} L${n(x + H * 0.08)} ${n(eyeY - H * 0.12)}" stroke="${dark(P.hair, 0.25)}" stroke-width="${n(H * 0.035)}" stroke-linecap="round"/>`);
       continue;
     }
-    if (model.eyeStyle === 'slit') {
-      // Reptile eyes: a coloured eye with a slit pupil.
-      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.065)}" ry="${n(H * 0.06)}" fill="${P.eyes}"/>`);
-      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.016)}" ry="${n(H * 0.055)}" fill="#1a1416"/>`);
-    } else if (model.eyeStyle === 'glow') {
-      // Glowing eyes with a soft halo (the risen dead, vampires).
-      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.12)}" ry="${n(H * 0.09)}" fill="${P.eyes}" opacity="0.28"/>`);
-      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.055)}" ry="${n(H * 0.045)}" fill="${P.eyes}"/>`);
-    } else if (model.eyeStyle === 'dead') {
-      // Clouded eyes with a pinprick pupil (zombies).
-      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.06)}" ry="${n(H * 0.06)}" fill="#e8e4d4"/>`);
-      face.push(circle(x + s * H * 0.01, eyeY + H * 0.01, H * 0.016, '#2a2420'));
-    } else {
-      face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.05)}" ry="${n(H * 0.066)}" fill="${dark(P.eyes, 0.6)}"/>`);
-      face.push(circle(x - H * 0.017, eyeY - H * 0.022, H * 0.017, '#ffffff'));
-    }
+    face.push(`<ellipse cx="${n(x)}" cy="${n(eyeY)}" rx="${n(H * 0.05)}" ry="${n(H * 0.066)}" fill="${dark(P.eyes, 0.6)}"/>`);
+    face.push(circle(x - H * 0.017, eyeY - H * 0.022, H * 0.017, '#ffffff'));
     const browY = eyeY - H * (female ? 0.15 : 0.13);
     face.push(`<path d="M${n(x - H * 0.075)} ${n(browY + (female ? 0.2 : 0.1))} Q${n(x)} ${n(browY - H * 0.03)} ${n(x + H * 0.075)} ${n(browY + (female ? 0.2 : 0.1))}" stroke="${dark(P.hair, 0.25)}" stroke-width="${n(H * (female ? 0.022 : 0.032))}" fill="none" stroke-linecap="round"/>`);
     if (female) face.push(`<path d="M${n(x + s * H * 0.04)} ${n(eyeY - H * 0.05)} l${n(s * H * 0.04)} ${n(-H * 0.025)}" stroke="${dark(P.eyes, 0.6)}" stroke-width="${n(H * 0.018)}" stroke-linecap="round"/>`);
@@ -729,14 +611,11 @@ export function figureSvg(id, model, weapon, scale = 1) {
     }
   }
   if (model.scar) face.push(`<path d="M${at(-0.62, 0.42)} L${at(-0.3, 0.8)} M${at(-0.56, 0.58)} L${at(-0.4, 0.55)} M${at(-0.47, 0.7)} L${at(-0.32, 0.66)}" stroke="${dark(P.skin, 0.3)}" stroke-width="${n(H * 0.022)}" stroke-linecap="round" opacity="0.8"/>`);
-  if (!model.mask && !model.face && !model.skull && !model.snout && !model.helm) face.push(circle(32, eyeY + H * 0.12, H * 0.013, dark(P.skin, 0.35)));
-  if (!model.beard && !model.mask && !model.face && !model.skull && !model.tusks && !model.snout && !model.helm) {
+  if (!model.mask && !model.face) face.push(circle(32, eyeY + H * 0.12, H * 0.013, dark(P.skin, 0.35)));
+  if (!model.beard && !model.mask && !model.face) {
     const mw = H * 0.06;
     const my = top + H * 0.8;
-    // A slack, open mouth (zombies), or the usual line; fangs below it (vampires, ghouls).
-    if (model.mouth === 'slack') face.push(`<ellipse cx="32" cy="${n(my + H * 0.02)}" rx="${n(H * 0.05)}" ry="${n(H * 0.04)}" fill="${dark(P.skin, 0.65)}"/>`);
-    else face.push(`<path d="M${n(32 - mw)} ${n(my)} Q32 ${n(my + H * 0.035)} ${n(32 + mw)} ${n(my)}" stroke="${female ? '#b85a64' : dark(P.skin, 0.45)}" stroke-width="${n(H * 0.03)}" fill="none" stroke-linecap="round"/>`);
-    if (model.fangs) for (const s of [-1, 1]) face.push(path(`M${n(32 + s * H * 0.025)} ${n(my + H * 0.012)} L${n(32 + s * H * 0.04)} ${n(my + H * 0.075)} L${n(32 + s * H * 0.055)} ${n(my + H * 0.01)} Z`, '#f8f2e6'));
+    face.push(`<path d="M${n(32 - mw)} ${n(my)} Q32 ${n(my + H * 0.035)} ${n(32 + mw)} ${n(my)}" stroke="${female ? '#b85a64' : dark(P.skin, 0.45)}" stroke-width="${n(H * 0.03)}" fill="none" stroke-linecap="round"/>`);
   }
 
   // ---- hair (front) ----
@@ -773,10 +652,6 @@ export function figureSvg(id, model, weapon, scale = 1) {
       hair.push(shine(`M${at(-0.55, 0.02)} Q${at(-0.2, -0.08)} ${at(0.15, -0.06)}`));
       break;
     }
-    case 'mohawk':
-      // A ridge of stiff hair down the middle of the crown (gnolls).
-      hair.push(path(`M${at(-0.24, 0.3)} L${at(-0.36, 0.02)} L${at(-0.22, -0.24)} L${at(-0.1, -0.08)} L${at(0, -0.4)} L${at(0.1, -0.08)} L${at(0.22, -0.24)} L${at(0.36, 0.02)} L${at(0.24, 0.3)} Q${at(0, 0.18)} ${at(-0.24, 0.3)} Z`, P.hair));
-      break;
     case 'bald':
       hair.push(`<path d="M${at(-0.5, 0.1)} Q${at(0, -0.02)} ${at(0.45, 0.08)}" stroke="${light(P.skin, 0.35)}" stroke-width="${n(H * 0.05)}" fill="none" stroke-linecap="round" opacity="0.7"/>`);
       break;
@@ -965,204 +840,14 @@ export function figureSvg(id, model, weapon, scale = 1) {
     hair.push(path(`M${at(-0.98, 0.68)} Q${at(-1.0, 1.08)} ${at(0, 1.25)} Q${at(1.0, 1.08)} ${at(0.98, 0.68)} Q${at(0.75, 0.88)} ${at(0.3, 0.84)} Q${at(0, 0.79)} ${at(-0.3, 0.84)} Q${at(-0.75, 0.88)} ${at(-0.98, 0.68)} Z`, P.hair));
     hair.push(`<path d="M${at(-0.17, 0.93)} Q${at(0, 0.97)} ${at(0.17, 0.93)}" stroke="${dark(P.skin, 0.45)}" stroke-width="${n(H * 0.03)}" fill="none" stroke-linecap="round"/>`);
   }
-  if (model.horns) {
-    // Small horns curving back from the brow (kobolds).
-    for (const s of [-1, 1]) hair.push(path(`M${at(s * 0.38, 0.12)} Q${at(s * 0.62, -0.24)} ${at(s * 0.98, -0.42)} Q${at(s * 0.72, -0.1)} ${at(s * 0.72, 0.2)} Z`, P.horn));
-  }
-  if (model.circlet) {
-    // A band of old gold across the brow with a dull gem (wights).
-    hair.push(`<path d="M${at(-1.0, 0.36)} Q${at(0, 0.26)} ${at(1.0, 0.36)}" stroke="${P.circlet}" stroke-width="${n(H * 0.07)}" fill="none"/>`);
-    hair.push(circle(32, top + H * 0.3, H * 0.055, paint('#5a8a9a')));
-  }
-  if (model.helm) {
-    // A closed great helm over the whole head: a T-shaped visor slit, a ridge, and swept-back horns (death knights).
-    for (const s of [-1, 1]) hair.push(path(`M${at(s * 0.7, 0.05)} Q${at(s * 1.25, -0.2)} ${at(s * 1.45, -0.62)} Q${at(s * 1.1, -0.1)} ${at(s * 0.95, 0.28)} Z`, paint('#3a3438')));
-    hair.push(path(`M${at(-1.1, 1.0)} L${at(-1.12, 0.35)} Q${at(-1.12, -0.2)} ${at(0, -0.22)} Q${at(1.12, -0.2)} ${at(1.12, 0.35)} L${at(1.1, 1.0)} Q${at(0, 1.14)} ${at(-1.1, 1.0)} Z`, P.helm));
-    hair.push(`<path d="M${at(0, -0.2)} L${at(0, 0.42)}" stroke="${light(P.helm, 0.25)}" stroke-width="${n(H * 0.06)}" stroke-linecap="round"/>`);
-    hair.push(`<path d="M${at(-0.78, 0.56)} L${at(0.78, 0.56)} M${at(0, 0.56)} L${at(0, 0.92)}" stroke="#121016" stroke-width="${n(H * 0.11)}" stroke-linecap="round"/>`);
-    hair.push(`<path d="M${at(-0.75, 0.1)} Q${at(-0.5, -0.1)} ${at(-0.2, -0.12)}" stroke="#ffffff" stroke-width="${n(H * 0.035)}" fill="none" stroke-linecap="round" opacity="0.35"/>`);
-    for (const s of [-1, 1]) {
-      face.push(`<ellipse cx="${n(32 + s * hw * 0.42)}" cy="${n(top + H * 0.56)}" rx="${n(H * 0.12)}" ry="${n(H * 0.07)}" fill="${P.eyes}" opacity="0.3"/>`);
-      face.push(`<ellipse cx="${n(32 + s * hw * 0.42)}" cy="${n(top + H * 0.56)}" rx="${n(H * 0.06)}" ry="${n(H * 0.03)}" fill="${P.eyes}"/>`);
-    }
-  }
-  if (!['bald', 'hood', 'permed', 'mohawk', 'helm'].includes(model.hairStyle) && !model.headscarf) {
+  if (!['bald', 'hood', 'permed'].includes(model.hairStyle) && !model.headscarf) {
     hair.push(`<path d="M${at(-0.55, 0.12)} Q${at(0, -0.02)} ${at(0.5, 0.12)}" stroke="${light(P.hair, 0.4)}" stroke-width="${n(H * 0.04)}" fill="none" stroke-linecap="round" opacity="0.7"/>`);
   }
 
   // ---- weapon ----
-  const [rx, ry] = hands.r;
-  const [lx, ly] = hands.l;
-  const gripOver = (x, y) => front.push(circle(x, y, handR, P.skin));
-  if (weapon === 'mace_shield') {
-    // Mace: a wooden haft with a flanged iron head.
-    const top_ = ry - 22.5; // a 22.5-long haft
-    front.push(limb([[rx + 0.3, ry + 3], [rx - 0.6, top_ + 3]], 1.6, '#5a3a22'));
-    front.push(circle(rx - 0.7, top_ + 1.2, 3.1, paint('#7d838c')));
-    for (const [dx, dy] of [[-3.4, 0], [3.4, 0], [0, -3.4]]) front.push(path(`M${n(rx - 0.7 + dx * 0.6)} ${n(top_ + 1.2 + dy * 0.6)} l${n(dx * 0.5 - dy * 0.25)} ${n(dy * 0.5 - dx * 0.25)} l${n(dy * 0.5)} ${n(dx * 0.5)} Z`, paint('#9aa2ac')));
-    front.push(circle(rx - 1.6, top_ + 0.2, 0.9, '#e8ecf0'));
-    gripOver(rx, ry);
-  }
-  if (weapon === 'sword_shield' || weapon === 'mace_shield') {
-    const ang = -0.12;
-    const dx = Math.sin(ang);
-    const dy = -Math.cos(ang);
-    const blade = 26;
-    const bw = 1.5;
-    const gx = rx + dx * 2.5;
-    const gy = ry + dy * 2.5;
-    const tx = gx + dx * blade;
-    const ty = gy + dy * blade;
-    const nx = -dy;
-    const ny = dx;
-    if (weapon === 'sword_shield') {
-    front.push(path(`M${n(gx + nx * bw)} ${n(gy + ny * bw)} L${n(tx + nx * bw - dx * 3)} ${n(ty + ny * bw - dy * 3)} L${n(tx)} ${n(ty)} L${n(tx - nx * bw - dx * 3)} ${n(ty - ny * bw - dy * 3)} L${n(gx - nx * bw)} ${n(gy - ny * bw)} Z`, '#d6dbe2'));
-    front.push(limb([[gx + nx * 0.3, gy + ny * 0.3], [tx + nx * 0.3 - dx * 3, ty + ny * 0.3 - dy * 3]], 0.7, '#ffffff'));
-    front.push(limb([[rx - dx * 2.5, ry - dy * 2.5], [gx, gy]], 1.5, '#5a3a22'));
-    const guard = model.bandit ? paint('#5a5a5e') : paint('#c9a050');
-    front.push(limb([[gx + nx * 4, gy + ny * 4], [gx - nx * 4, gy - ny * 4]], 1.7, guard));
-    front.push(circle(rx - dx * 3.4, ry - dy * 3.4, 1.2, guard));
-    gripOver(rx, ry);
-    }
-    if (model.bandit) {
-      // Round wooden shield with an iron rim and boss.
-      const r = 8;
-      const cy = ly + 2;
-      front.push(circle(lx, cy, r, paint('#5e5e62')));
-      front.push(circle(lx, cy, r - 1.1, dark(wood, 0.05)));
-      for (const off of [-3.4, 0, 3.4]) front.push(limb([[lx + off, cy - Math.sqrt(Math.max(0, (r - 1.4) ** 2 - off * off))], [lx + off, cy + Math.sqrt(Math.max(0, (r - 1.4) ** 2 - off * off))]], 0.5, dark(wood, 0.35)));
-      front.push(circle(lx, cy, 2.2, paint('#8a8a90')));
-      front.push(circle(lx - 0.6, cy - 0.6, 0.7, '#dcdcdc'));
-    } else {
-      const w = 7.3;
-      const ht = 19;
-      const t = ly - ht * 0.42;
-      const bt = ly + ht * 0.58;
-      const face1 = paint('#7d8aa3');
-      front.push(path(`M${n(lx - w)} ${n(t)} Q${n(lx)} ${n(t - 2)} ${n(lx + w)} ${n(t)} L${n(lx + w)} ${n(t + ht * 0.4)} Q${n(lx + w * 0.8)} ${n(bt - ht * 0.2)} ${n(lx)} ${n(bt)} Q${n(lx - w * 0.8)} ${n(bt - ht * 0.2)} ${n(lx - w)} ${n(t + ht * 0.4)} Z`, face1));
-      front.push(path(`M${n(lx - w + 1.5)} ${n(t + 1.2)} Q${n(lx)} ${n(t - 0.6)} ${n(lx + w - 1.5)} ${n(t + 1.2)} L${n(lx + w - 1.5)} ${n(t + ht * 0.4)} Q${n(lx + w * 0.7)} ${n(bt - ht * 0.25)} ${n(lx)} ${n(bt - 2)} Q${n(lx - w * 0.7)} ${n(bt - ht * 0.25)} ${n(lx - w + 1.5)} ${n(t + ht * 0.4)} Z`, paint('#a33b3b')));
-      front.push(`<path d="M${n(lx)} ${n(t + 2.5)} L${n(lx)} ${n(bt - 3.5)} M${n(lx - w * 0.55)} ${n(t + ht * 0.3)} L${n(lx + w * 0.55)} ${n(t + ht * 0.3)}" stroke="${paint('#e8c45a')}" stroke-width="1.8" stroke-linecap="round"/>`);
-    }
-  } else if (weapon === 'greatsword') {
-    // A long two-handed blade held upright in front of the body.
-    const gx = rx + 0.1;
-    const gy = ry - 2.6;
-    const tipY = top - 4;
-    const bw = 2.7;
-    front.push(limb([[gx, ry + 4.2], [gx, gy]], 1.9, '#5a3a22'));
-    front.push(path(`M${n(gx - bw)} ${n(gy)} L${n(gx - bw)} ${n(tipY + 4)} L${n(gx)} ${n(tipY)} L${n(gx + bw)} ${n(tipY + 4)} L${n(gx + bw)} ${n(gy)} Z`, '#d6dbe2'));
-    front.push(limb([[gx - 0.4, gy - 1], [gx - 0.4, tipY + 4]], 0.7, '#ffffff'));
-    const guard = model.bandit ? paint('#5a5a5e') : paint('#c9a050');
-    front.push(limb([[gx - 5.5, gy], [gx + 5.5, gy]], 2, guard));
-    front.push(circle(gx, ry + 4.6, 1.4, guard));
-    gripOver(rx, ry);
-  } else if (weapon === 'crystal') {
-    // A glowing crystal floating over the raised hand.
-    const cx = rx - 0.4;
-    const cy = ry - 7;
-    const hex = model.bandit ? 'H' : '';
-    front.push(circle(cx, cy, 8, `url(#glow${hex})`));
-    front.push(path(`M${n(cx)} ${n(cy - 6)} L${n(cx + 3.3)} ${n(cy - 0.5)} L${n(cx)} ${n(cy + 4.5)} L${n(cx - 3.3)} ${n(cy - 0.5)} Z`, model.bandit ? paint('#9a6ad0') : paint('#6ab8e8')));
-    front.push(path(`M${n(cx)} ${n(cy - 6)} L${n(cx + 3.3)} ${n(cy - 0.5)} L${n(cx)} ${n(cy + 0.4)} Z`, '#ffffff', 'opacity="0.55"'));
-    gripOver(rx, ry);
-  } else if (weapon === 'dagger' || weapon === 'dagger_crossbow' || weapon === 'twin_daggers') {
-    // Short blades held point-up.
-    const blade = (hx, hy, s) => {
-      const k = 1.8; // dagger size
-      // A straight blade centred on the grip, with its highlight running up the middle.
-      const tx = hx;
-      const ty = hy - 13.5 * k;
-      front.push(path(`M${n(hx - 1.4 * k)} ${n(hy - 2.2 * k)} L${n(tx)} ${n(ty)} L${n(hx + 1.4 * k)} ${n(hy - 2.2 * k)} Z`, '#d6dbe2'));
-      front.push(limb([[hx + 0.35 * k * s, hy - 3 * k], [hx + 0.1 * k * s, ty + 3 * k]], 0.4 * k, '#ffffff'));
-      front.push(limb([[hx - 2.8 * k, hy - 2.2 * k], [hx + 2.8 * k, hy - 2.2 * k]], 1.3 * k, model.bandit ? paint('#5a5a5e') : paint('#c9a050')));
-      front.push(limb([[hx, hy - 2 * k], [hx, hy + 2 * k]], 1.3 * k, '#5a3a22'));
-      gripOver(hx, hy);
-    };
-    blade(rx, ry, -1);
-    if (weapon === 'twin_daggers') blade(lx, ly, 1);
-    const steel = model.bandit ? paint('#6a6a70') : paint('#9aa4b0');
-    const stock = dark(wood, 0.08);
-    if (weapon === 'dagger') {
-      // The hand crossbow hangs from the belt on the left hip, tied by a cord: stock down, prod across.
-      const k = 1.25; // crossbow size
-      const cx = 32 + hipW * 0.62;
-      const top_ = hipY - 1.5;
-      const prodY = top_ + 9.5 * k;
-      front.push(limb([[cx - 1.6, top_ - 0.6], [cx + 0.2, top_ + 2]], 0.8, dark(P.accent, 0.25)));
-      front.push(limb([[cx, top_ + 1], [cx + 0.4, prodY + 1.6 * k]], 2.1 * k, stock));
-      front.push(`<path d="M${n(cx - 4.6 * k)} ${n(prodY - 1.6 * k)} Q${n(cx + 0.2)} ${n(prodY + 2.2 * k)} ${n(cx + 5 * k)} ${n(prodY - 1.6 * k)}" fill="none" stroke="${steel}" stroke-width="${n(1.3 * k)}" stroke-linecap="round"/>`);
-      front.push(limb([[cx - 4.6 * k, prodY - 1.6 * k], [cx + 0.2, prodY - 3.8 * k], [cx + 5 * k, prodY - 1.6 * k]], 0.5, '#efe6d2'));
-      front.push(circle(cx, top_ + 1, 1.1 * k, dark(P.accent, 0.25)));
-    } else if (weapon === 'dagger_crossbow') {
-      // The hand crossbow out in the left hand, aimed sideways: stock out from the grip, the prod across its tip.
-      const tip = lx + 8.5;
-      front.push(limb([[lx - 2.5, ly + 0.8], [tip, ly - 0.6]], 2.3, stock));
-      front.push(`<path d="M${n(tip - 1.2)} ${n(ly - 6.8)} Q${n(tip + 2.6)} ${n(ly - 0.6)} ${n(tip - 1.2)} ${n(ly + 5.6)}" fill="none" stroke="${steel}" stroke-width="1.4" stroke-linecap="round"/>`);
-      front.push(limb([[tip - 1.2, ly - 6.8], [lx + 2.2, ly - 0.2], [tip - 1.2, ly + 5.6]], 0.45, '#efe6d2'));
-      front.push(limb([[lx + 2.2, ly - 1.3], [tip + 2.4, ly - 1.8]], 0.7, '#d6dbe2'));
-      gripOver(lx, ly);
-    }
-  } else if (weapon === 'spear') {
-    const x0 = rx + 0.5;
-    const x1 = rx - 0.8;
-    const tipY = 0.6;
-    front.push(limb([[x0, 76.5], [x1, tipY + 10]], 1.9, wood));
-    front.push(path(`M${n(x1)} ${n(tipY)} L${n(x1 + 2.6)} ${n(tipY + 7.5)} L${n(x1)} ${n(tipY + 10.5)} L${n(x1 - 2.6)} ${n(tipY + 7.5)} Z`, '#d6dbe2'));
-    front.push(limb([[x1, tipY + 1.5], [x1, tipY + 9]], 0.6, '#ffffff'));
-    front.push(`<path d="M${n(x1 - 2)} ${n(tipY + 11)} Q${n(x1)} ${n(tipY + 13.5)} ${n(x1 + 2)} ${n(tipY + 11)}" fill="none" stroke="${paint('#b84a3a')}" stroke-width="1.8"/>`);
-    gripOver(rx, ry);
-  } else if (weapon === 'staff') {
-    const topY = top - 2;
-    const sx = rx - 0.9;
-    front.push(limb([[rx + 0.4, 76.5], [sx, topY + 6]], 1.9, dark(wood, 0.1)));
-    front.push(path(`M${n(sx)} ${n(topY + 6.5)} Q${n(sx - 4.1)} ${n(topY + 4)} ${n(sx - 2.7)} ${n(topY - 0.5)} Q${n(sx - 1.7)} ${n(topY + 3.2)} ${n(sx)} ${n(topY + 4)} Q${n(sx + 1.7)} ${n(topY + 3.2)} ${n(sx + 2.7)} ${n(topY - 0.5)} Q${n(sx + 4.1)} ${n(topY + 4)} ${n(sx)} ${n(topY + 6.5)} Z`, paint('#c9a050')));
-    const hex = model.bandit ? 'H' : '';
-    front.push(circle(sx, topY + 2.2, 6, `url(#glow${hex})`));
-    front.push(circle(sx, topY + 2.2, 2.6, `url(#orb${hex})`));
-    gripOver(rx, ry);
-  } else if (weapon === 'bow' || weapon === 'shortbow') {
-    // Bow held out in the left hand, string toward the body.
-    const bx = lx - 3.2; // the grip (bx + 3.5) sits in the hand
-    const half = (weapon === 'shortbow' ? 12 : 17) * 1.25;
-    const tY = ly - half;
-    const bY = ly + half;
-    front.push(`<path d="M${n(bx - 1.5)} ${n(tY)} Q${n(bx + 9)} ${n(ly)} ${n(bx - 1.5)} ${n(bY)}" fill="none" stroke="${dark(wood, 0.05)}" stroke-width="2" stroke-linecap="round"/>`);
-    front.push(limb([[bx - 1.5, tY], [bx - 1.5, bY]], 0.6, '#efe6d2'));
-    front.push(limb([[bx + 3.5, ly - 2], [bx + 3.7, ly + 2]], 2.4, dark(P.accent, 0.2)));
-    gripOver(lx, ly);
-  }
+  front.push(...weaponArt(weapon, { hands, handR, top, belt: [32 + hipW * 0.62, hipY - 1.5], skin: P.skin, accent: P.accent, crude: model.bandit }));
 
   return storybook(64, `${id} (${weapon})`, back[0], `${back.slice(1).join('')}${parts.join('')}${hair.join('')}${front.join('')}`, face.join(''), 0, scale);
-}
-
-/**
- * Wrap art in the storybook finish: a faint soft edge, soft light from the top-left,
- * a light paper texture, and the face (eyes etc.) drawn crisp on top.
- */
-function storybook(width, label, shadow, body, face, dx = 0, scale = 1) {
-  // XML comments can't hold "--": browsers refuse the whole image (an unarmed figure's key is "model-z1--clothes").
-  const note = String(label).replace(/-{2,}/g, '-');
-  const defs = `
-    <radialGradient id="orb" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#a8e0f5"/><stop offset="1" stop-color="#4a8cc8"/></radialGradient>
-    <radialGradient id="glow"><stop offset="0" stop-color="#a8e0f5" stop-opacity="0.7"/><stop offset="1" stop-color="#a8e0f5" stop-opacity="0"/></radialGradient>
-    <radialGradient id="orbH" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#d0a0f0"/><stop offset="1" stop-color="#6a3a9a"/></radialGradient>
-    <radialGradient id="glowH"><stop offset="0" stop-color="#c890f0" stop-opacity="0.7"/><stop offset="1" stop-color="#c890f0" stop-opacity="0"/></radialGradient>
-    <filter id="dk" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="0.62"/><feFuncG type="linear" slope="0.6"/><feFuncB type="linear" slope="0.72"/></feComponentTransfer></filter>
-    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="0.5"><stop offset="0.35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0.65"/></linearGradient>
-    <mask id="mk" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="80"><rect width="${width}" height="80" fill="url(#lg)"/></mask>
-    <filter id="tx" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 0.35  0 0 0 0 0.28  0 0 0 0 0.2  0 0 0 0.55 -0.1"/><feComposite in2="SourceGraphic" operator="in"/></filter>
-    <filter id="edge" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="0.45"/><feColorMatrix values="0 0 0 0 0.16  0 0 0 0 0.12  0 0 0 0 0.1  0 0 0 0.45 0"/></filter>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${width} 80" width="${n(width * scale)}" height="${n(80 * scale)}">
-<!-- ${note}: generated by tools/generate-art.mjs -->
-<defs>${defs}</defs>
-${shadow}
-<use href="#fig" xlink:href="#fig" filter="url(#edge)"/>
-<g id="fig"><g transform="translate(${dx} 0)">${body}</g></g>
-<use href="#fig" xlink:href="#fig" mask="url(#mk)" filter="url(#dk)" opacity="0.7"/>
-<use href="#fig" xlink:href="#fig" filter="url(#tx)" opacity="0.3"/>
-<g transform="translate(${dx} 0)">${face}</g>
-</svg>
-`;
 }
 
 // ---- monsters (96x80, facing right, feet at y = 76) -------------------------------------------
@@ -1170,9 +855,6 @@ export function monsterSvg(kind, color) {
   const c = paint(color);
   const lt = light(c, 0.35);
   const dk = dark(c, 0.25);
-  const path = (d, fill, extra = '') => `<path d="${d.replace(/\s+/g, ' ').trim()}" fill="${fill}" ${extra}/>`;
-  const limb = (pts, w, col) => `<path d="M${pts.map((p) => `${n(p[0])} ${n(p[1])}`).join(' L')}" fill="none" stroke="${col}" stroke-width="${n(w)}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const circle = (x, y, r, fill, extra = '') => `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${fill}" ${extra}/>`;
   const pink = paint('#e8a0a0');
   const body = [];
   const face = [];
@@ -1625,28 +1307,41 @@ export function monsterSvg(kind, color) {
     face.push(circle(44.6, 17.6, 1.2, '#8a1a1a') + circle(51.4, 17.6, 1.2, '#8a1a1a'));
     face.push(`<path d="M42.6 15.4 L46 16.6 M53.4 15.4 L50 16.6" stroke="#1a1416" stroke-width="0.9" stroke-linecap="round"/>`);
   } else if (kind === 'giant') {
-    // A towering hill giant: a shaggy beard, a hide tunic belted with rope, and a tree-trunk club on his shoulder.
+    // A hill giant, not a big man: a slab of a body with no neck, a small bald head hung forward off its chest under one
+    // long brow, a jaw like a shovel, fists to the shins, and boulders and turf for shoulders.
     const skin = c;
-    const hair = paint('#6a4a2e');
-    const hideC = paint('#8a6a44');
+    const shade = dark(skin, 0.18);
+    const hideC = paint('#6a5236');
     const wood = paint('#7a5232');
-    body.push(limb([[42, 56], [41, 72]], 7.5, dark(skin, 0.15)) + limb([[54, 56], [55, 72]], 7.5, dark(skin, 0.15)));
-    body.push(`<rect x="36.5" y="66.5" width="9" height="9.5" rx="3.4" fill="${dark(hideC, 0.2)}"/><rect x="50.5" y="66.5" width="9" height="9.5" rx="3.4" fill="${dark(hideC, 0.2)}"/>`);
-    body.push(limb([[36, 30], [30, 44], [31, 56]], 6.5, dark(skin, 0.1)) + circle(31, 57, 4, skin));
-    body.push(path('M33 28 Q48 22 63 28 L62 58 L56 56 L52 60 L46 56 L40 60 L34 56 Z', hideC));
-    body.push(circle(40, 36, 1.6, dark(hideC, 0.3)) + circle(55, 40, 2, dark(hideC, 0.3)) + circle(44, 52, 1.4, dark(hideC, 0.3)) + circle(58, 51, 1.2, dark(hideC, 0.3)));
-    body.push(`<ellipse cx="49" cy="42" rx="9" ry="8" fill="${light(hideC, 0.2)}" opacity="0.35"/>`);
-    body.push(path('M34 46 Q48 50 62 46', 'none', `stroke="${paint('#c8a060')}" stroke-width="2"`));
-    body.push(path('M61 33 L79 6 Q85 3 88 9 L68 39 Z', wood));
-    body.push(path('M74 14 Q77 16 80 14 M70 22 Q73 24 76 22 M66 30 Q69 32 72 30', 'none', `stroke="${dark(wood, 0.3)}" stroke-width="0.8"`));
-    body.push(path('M82 13 L89 15 L84 16.5 Z', wood));
-    body.push(limb([[60, 30], [68, 42], [71, 31]], 6.5, skin) + circle(71, 31, 4, skin));
-    body.push(circle(48, 18, 8.5, skin));
-    body.push(path('M39.6 18 Q38 8 48 8 Q58 8 56.4 18 Q55 12 52 13 Q50 10 47 12.5 Q44 10.5 42.5 14 Q40.5 14 39.6 18 Z', hair));
-    body.push(path('M40 19.5 Q39.5 32 48 34.5 Q56.5 32 56 19.5 Q53 25.5 48 25.5 Q43 25.5 40 19.5 Z', hair));
-    body.push(`<ellipse cx="48.5" cy="21.5" rx="2.2" ry="1.8" fill="${dark(skin, 0.12)}"/>`);
-    face.push(circle(45, 18.4, 1.1, '#1a1416') + circle(51.6, 18.4, 1.1, '#1a1416'));
-    face.push(`<path d="M43 16.2 Q48 15 53.6 16.2" stroke="${dark(hair, 0.2)}" stroke-width="1.2" fill="none" stroke-linecap="round"/>`);
+    const stone = paint('#8c8a80');
+    const turf = paint('#5e7a3c');
+    for (const [x, col] of [[39, shade], [57, shade]]) {
+      body.push(limb([[x, 58], [x, 71]], 11, col), `<ellipse cx="${x}" cy="74.4" rx="8" ry="2.6" fill="${dark(skin, 0.3)}"/>`);
+      body.push(path(`M${x - 5} 75.6 v1.2 M${x - 1.6} 76 v1.2 M${x + 1.8} 76 v1.2 M${x + 5} 75.6 v1.2`, 'none', `stroke="${dark(skin, 0.55)}" stroke-width="0.8"`));
+    }
+    body.push(limb([[29, 27], [19, 44], [21, 61]], 10, shade), circle(21.4, 63.4, 6.4, skin));
+    body.push(path('M17.6 65 v3.4 M21.2 66 v3.4 M24.8 65 v3.2', 'none', `stroke="${dark(skin, 0.4)}" stroke-width="0.9" stroke-linecap="round"`));
+    body.push(path('M22 26 Q28 10 48 10 Q69 10 74 26 Q75 40 69 50 Q67 62 48 63 Q29 62 27 50 Q21 40 22 26 Z', skin));
+    body.push(`<ellipse cx="49" cy="47" rx="17" ry="13" fill="${lt}" opacity="0.4"/>`);
+    body.push(path('M34 36.4 Q48 43 63 36.4 M47.6 53 q1.4 1.4 2.8 0', 'none', `stroke="${dark(skin, 0.35)}" stroke-width="1" stroke-linecap="round" opacity="0.7"`));
+    body.push(path('M26 51 Q48 61 70 51 L68 63 L63 59.6 L59.6 69 L54 62.4 L49 71 L43.4 62.4 L38 69 L33.6 60 L28.6 63 Z', hideC));
+    body.push(path('M26 50.6 Q48 60.6 70 50.6', 'none', `stroke="${paint('#c8a060')}" stroke-width="2.6"`));
+    // Boulders grown into its back, with grass on top.
+    body.push(path('M20 27 L22 14 L31 7.6 L41 10 L38 20 L28 27 Z', stone) + path('M58 10 L68 9 L76 17 L77 28 L67 25 Z', dark(stone, 0.12)));
+    body.push(path('M20.6 18 L24 11 L31 5.6 L41 8.4 L40.6 11.8 L36 10.6 L33 13 L29.6 11 L26.6 15.4 L23.4 15 Z M57.4 10.6 L62 6.6 L69 7.4 L75 14 L73 16 L69 12.6 L65.4 14.4 L62.6 11.4 Z', turf));
+    // A whole tree trunk for a club, roots and all.
+    body.push(path('M70 62 L80 14 L77 6 L82 10 L84 2 L87 10 L93 7 L90.4 15 L80 64 Z', wood) + path('M80 26 q3 1.6 6 0.6 M77.4 38 q3 1.6 6 0.6 M75 50 q3 1.6 6 0.6', 'none', `stroke="${dark(wood, 0.35)}" stroke-width="1"`));
+    body.push(limb([[68, 28], [78, 42], [75.6, 54]], 10, skin), circle(75.4, 55, 6.4, skin));
+    body.push(path('M71.6 53 h6.6 M71.4 56.2 h7 M72 59.2 h5.6', 'none', `stroke="${dark(skin, 0.4)}" stroke-width="0.9" stroke-linecap="round"`));
+    // The head: all jaw.
+    body.push(`<ellipse cx="41.4" cy="26" rx="2.6" ry="3.6" fill="${shade}"/><ellipse cx="61.6" cy="26" rx="2.6" ry="3.6" fill="${shade}"/>`);
+    body.push(path('M43.4 24 Q43 14.6 51.4 14.4 Q60 14.6 59.8 24 L64 32 Q63.6 40 51.6 40.4 Q39.6 40 39.2 32 Z', light(skin, 0.08)));
+    body.push(path('M39.4 32 Q51.6 28.8 63.8 32 Q63.6 40 51.6 40.4 Q39.6 40 39.4 32 Z', shade));
+    body.push(path('M41.6 21.4 Q51.6 16.6 61.6 21.4 L61 25 Q51.6 21.4 42.2 25 Z', dark(skin, 0.38)));
+    body.push(`<ellipse cx="51.8" cy="28" rx="3.8" ry="2.8" fill="${mix(skin, '#a04a3a', 0.4)}"/>`);
+    body.push(path('M42.6 33.4 Q51.6 30.8 60.8 33.4 Q51.6 36 42.6 33.4 Z', '#2a1210'));
+    face.push(`<ellipse cx="47" cy="25.2" rx="1.7" ry="1.2" fill="#f0d040"/><ellipse cx="56.4" cy="25.2" rx="1.7" ry="1.2" fill="#f0d040"/>` + circle(47.2, 25.3, 0.7, '#1a1416') + circle(56.2, 25.3, 0.7, '#1a1416'));
+    face.push(path('M44 34 L44.6 29 L47.2 34.4 Z M50 34.8 l1 -3 l1.6 3 Z M56.6 34.4 L58.8 28.4 L59.6 34 Z', '#e8dcb0'));
   } else if (kind === 'ogre') {
     // A pot-bellied brute: a small head sunk on its shoulders, an underbite with tusks, and a studded club.
     const skin = c;
@@ -1878,10 +1573,11 @@ const ROBE_WEAPONS = ['staff', 'crystal'];
 /**
  * The outfit drawn for a body: its armor's outfit (equipment.json; bandits keep their ragged leather for Leather),
  * or with no armor ('clothes' or ''), its own clothes: a robe for mage weapons, else a tunic, unless the body
- * model has clothes of its own (bandits, goblins, robed models).
+ * model has clothes of its own (bandits, robed models, humanoid foes).
  */
 export function outfitFor(model, armorOutfit, weapon) {
   if (armorOutfit && armorOutfit !== 'clothes') return armorOutfit === 'leatherArmor' && model?.outfit === 'leather' ? 'leather' : armorOutfit;
+  if (model?.body) return 'own';
   if (model?.outfit && model.outfit !== 'armor' && model.outfit !== 'tunic') return model.outfit;
   return ROBE_WEAPONS.includes(weapon) ? 'robe' : 'tunic';
 }

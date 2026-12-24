@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { dressedModel, figureSvg, lookModel } from '../art/unitArt';
+import { dressedModel, figureSvg, figureWidth, lookModel } from '../art/unitArt';
 import { skillIconKey } from '../art/skillIcons';
 import { STAT_INFO, type Appearance, type Character, type Look, type StatKey } from '../data/types';
 import type { FigureKit } from '../game/gear';
@@ -639,7 +639,10 @@ export function overlayText(
 
 // ---- unit art -----------------------------------------------------------------
 
-/** Unit art is a 64x80 SVG canvas with the feet at y = 76, drawn at runtime per look (or body model), weapon and armor. */
+/**
+ * Unit art is a 64x80 SVG canvas (96x80 for humanoid foes: figureWidth) with the feet at y = 76, drawn at runtime per
+ * look (or body model), weapon and armor.
+ */
 export const ART_W = 64;
 export const ART_H = 80;
 const FEET = 76;
@@ -648,6 +651,9 @@ export const ART_TEXTURE_SCALE = 1.6;
 
 /** Texture key of a body model (enemies) holding a weapon and wearing an outfit. */
 export const modelKey = (model: string, kit: FigureKit) => `model-${model}-${kit.art}-${kit.outfit}`;
+
+/** The part of a figure (figure, monsterFigure) that moves: everything but the base it stands on. */
+export const FIGURE_BODY = 'body';
 
 export interface FigureOptions {
   /** Enemies stand on a dark-rimmed base and face left. */
@@ -658,7 +664,8 @@ export interface FigureOptions {
 
 /**
  * A unit figure (its look or body model, holding its weapon and wearing its armor: see figureKit) on a coloured base.
- * (x, feetY) is where the feet touch the ground; `height` is the full art height.
+ * (x, feetY) is where the feet touch the ground; `height` is the full art height. The figure itself, without its base,
+ * is the child container named FIGURE_BODY, with its feet at (0, 0): move that one to animate it.
  */
 export function figure(
   scene: Phaser.Scene, x: number, feetY: number, height: number,
@@ -679,19 +686,19 @@ export function figure(
   const key = look ? lookKey(look, appearance.color, kit) : modelKey(model, kit);
   const svg = () => figureSvg(key, look ? lookModel(look, appearance.color, kit.art, kit.outfit) : dressedModel(model, kit.outfit, kit.art), kit.art, ART_TEXTURE_SCALE * UI_SCALE);
   const place = (img: Phaser.GameObjects.Image) => {
-    img.setOrigin(0.5, FEET / ART_H).setDisplaySize(ART_W * scale, height);
+    img.setOrigin(0.5, FEET / ART_H).setDisplaySize((look ? ART_W : figureWidth(model)) * scale, height);
     if (opts.enemy) img.setFlipX(true);
   };
   if (scene.textures.exists(key)) {
     const img = scene.add.image(0, 0, key);
     place(img);
-    parts.push(img);
+    parts.push(figureBody(scene, img));
     holdLook(img, key);
   } else {
     // Figures are drawn on first use; show the figure as soon as its texture is ready.
     const img = scene.add.image(0, 0, '__DEFAULT').setVisible(false);
     holdLook(img, key);
-    parts.push(img);
+    parts.push(figureBody(scene, img));
     void svgTexture(scene, key, svg).then((ok) => {
       if (!ok || !img.active) return;
       img.setTexture(key).setVisible(true);
@@ -700,6 +707,8 @@ export function figure(
   }
   return scene.add.container(x, feetY, parts);
 }
+
+const figureBody = (scene: Phaser.Scene, img: Phaser.GameObjects.Image) => scene.add.container(0, 0, [img]).setName(FIGURE_BODY);
 
 let bakeId = 0;
 
@@ -1202,7 +1211,7 @@ export function monsterFigure(scene: Phaser.Scene, x: number, feetY: number, hei
   if (scene.textures.exists(key)) {
     // Creatures only use the lower part of the canvas, so they're drawn a little larger than people.
     const h = height * 1.25;
-    parts.push(scene.add.image(0, 0, key).setOrigin(0.5, FEET / ART_H).setDisplaySize(MONSTER_W * (h / ART_H), h).setFlipX(true));
+    parts.push(figureBody(scene, scene.add.image(0, 0, key).setOrigin(0.5, FEET / ART_H).setDisplaySize(MONSTER_W * (h / ART_H), h).setFlipX(true)));
   }
   return scene.add.container(x, feetY, parts);
 }
