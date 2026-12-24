@@ -169,12 +169,18 @@ class Draft {
     return tiles;
   }
 
-  /** Cover along a straight line: on the north side of the tiles right of (x, y), or on the west side of those below it. */
-  line(kind: CoverKind, x: number, y: number, down: boolean, length: number, broken = 0): void {
+  /**
+   * Cover along a straight line: on the north side of the tiles right of (x, y), or on the west side of those below it.
+   * `strewn`: lying about, so not across a road or on a bridge.
+   */
+  line(kind: CoverKind, x: number, y: number, down: boolean, length: number, broken = 0, strewn = false): void {
     for (let i = 0; i < length; i++) {
       if (this.rng() < broken) continue;
       const p = down ? { x, y: y + i } : { x: x + i, y };
-      this.cover(kind, p, down ? { x: p.x - 1, y: p.y } : { x: p.x, y: p.y - 1 });
+      const q = down ? { x: p.x - 1, y: p.y } : { x: p.x, y: p.y - 1 };
+      const [a, b] = [this.at(p.x, p.y), this.at(q.x, q.y)];
+      if (strewn && (a === 'bridge' || b === 'bridge' || (a === 'road' && b === 'road'))) continue;
+      this.cover(kind, p, q);
     }
   }
 
@@ -193,7 +199,7 @@ class Draft {
       for (let i = this.count(count), tries = 0; i > 0 && tries < 60; tries++) if (this.prop(this.int(0, this.W - 1), this.int(0, this.H - 1), kind)) i--;
     }
     for (const [kind, count, length] of COVER_SCATTER[this.land]) {
-      for (let i = this.count(count); i > 0; i--) this.line(kind, this.int(1, this.W - 1), this.int(1, this.H - 1), this.rng() < 0.5, this.int(Math.max(1, length - 1), length + 1));
+      for (let i = this.count(count); i > 0; i--) this.line(kind, this.int(1, this.W - 1), this.int(1, this.H - 1), this.rng() < 0.5, this.int(Math.max(1, length - 1), length + 1), 0, true);
     }
   }
 
@@ -221,28 +227,63 @@ class Draft {
     });
   }
 
-  /** A road from the party's side to the enemy's (over a bridge where there's water), passing through lane `via.y` at `via.x`. */
+  /**
+   * A road from the party's side to the enemy's, through `via` (default: somewhere across the middle), the way feet would
+   * have worn it: around what's in the way, and over water where that's shortest, straight across, on a bridge.
+   */
   road(via?: Point): void {
-    const mid = via ?? { x: Math.floor(this.W / 2), y: this.int(Math.floor(this.H * 0.3), Math.floor(this.H * 0.7)) };
-    const lay = (x: number, y: number) => {
-      const t = this.at(x, y);
-      if (t !== undefined && t !== 'bridge') this.put(x, y, t === 'river' || t === 'water' ? 'bridge' : 'road');
+    const wet = (p: Point) => ['river', 'water', 'bridge'].includes(this.at(p.x, p.y) ?? '');
+    // Across the middle: on dry, low ground if there is any there.
+    const x = Math.floor(this.W / 2);
+    const lanes = Array.from({ length: this.H }, (_, y) => ({ x, y })).slice(Math.floor(this.H * 0.25), Math.floor(this.H * 0.75) + 1);
+    const good = lanes.filter((p) => !wet(p) && !wet({ x: x - 1, y: p.y }) && !wet({ x: x + 1, y: p.y }) && walkable(this.at(x, p.y)!) && !heightAt(this.map, p));
+    const from = good.length ? good : lanes;
+    const mid = via ?? from[Math.floor(this.rng() * from.length)];
+    // How each tile suits: a little uneven, so it winds.
+    const rough = Array.from({ length: this.H }, () => Array.from({ length: this.W }, () => 1 + this.rng() * 2.4));
+    const path = [...this.wayFrom(mid, -1, rough, wet).reverse(), ...this.wayFrom(mid, 1, rough, wet).slice(1)];
+    path.forEach((p, i) => {
+      const t = this.at(p.x, p.y);
+      if (t !== 'bridge') this.put(p.x, p.y, wet(p) ? 'bridge' : 'road');
       // The way is clear: nothing stands across it.
-      for (const d of [{ x: 1, y: 0 }, { x: -1, y: 0 }]) if (coverBetween(this.map, { x, y }, { x: x + d.x, y })) setCover(this.map, { x, y }, { x: x + d.x, y }, undefined);
-    };
-    for (const dir of [1, -1]) {
-      let y = mid.y;
-      for (let x = mid.x; x >= 0 && x < this.W; x += dir) {
-        lay(x, y);
-        // (Straight on over water and near the crossing.)
-        const water = (t?: Terrain) => t === 'river' || t === 'water' || t === 'bridge';
-        if (Math.abs(x - mid.x) < 2 || water(this.at(x + dir, y)) || this.rng() > 0.3) continue;
-        const to = y + (this.rng() < 0.5 ? 1 : -1);
-        if (to < 1 || to >= this.H - 1 || water(this.at(x, to))) continue;
-        y = to;
-        lay(x, y);
+      for (const n of [path[i - 1], path[i + 1], { x: p.x + 1, y: p.y }, { x: p.x - 1, y: p.y }]) if (n && coverBetween(this.map, p, n)) setCover(this.map, p, n, undefined);
+    });
+  }
+
+  /** The easiest way from `mid` to the edge of the map on one side (`dir` along x), never back the other way. */
+  private wayFrom(mid: Point, dir: 1 | -1, rough: number[][], wet: (p: Point) => boolean): Point[] {
+    const steps = [{ x: dir, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
+    interface Reached { p: Point; step: number; cost: number; from?: Reached }
+    const best = new Map<string, number>();
+    const open: Reached[] = [{ p: mid, step: 0, cost: 0 }];
+    while (open.length) {
+      open.sort((a, b) => b.cost - a.cost);
+      const at = open.pop()!;
+      if (at.p.x === (dir > 0 ? this.W - 1 : 0)) {
+        const out: Point[] = [];
+        for (let r: Reached | undefined = at; r; r = r.from) out.unshift(r.p);
+        return out;
       }
+      const id = `${key(at.p.x, at.p.y)}:${at.step}`;
+      if ((best.get(id) ?? Infinity) <= at.cost) continue;
+      best.set(id, at.cost);
+      steps.forEach((d, step) => {
+        const p = { x: at.p.x + d.x, y: at.p.y + d.y };
+        if (!inBounds(this.map, p.x, p.y) || (step && (p.y < 1 || p.y >= this.H - 1)) || step + at.step === 3) return;
+        const turns = step !== at.step;
+        let cost = rough[p.y][p.x] + (turns ? 0.5 : 0);
+        // A bridge is work, and one with a bend in it more: it goes straight over, from bank to bank.
+        if (wet(p)) cost += 4;
+        if (turns && (wet(p) || wet(at.p))) cost += 14;
+        if (!walkable(this.at(p.x, p.y)!) && !wet(p)) cost += 3;
+        // Up or down a ledge only if there's no other way.
+        if (Math.abs(heightAt(this.map, p) - heightAt(this.map, at.p)) >= 1) cost += 12;
+        // It runs straight through the middle (a river's bridge is there).
+        if (step && Math.abs(p.x - mid.x) < 2) cost += 14;
+        open.push({ p, step, cost: at.cost + cost, from: at });
+      });
     }
+    return [mid];
   }
 
   // ---- high ground ----
@@ -275,12 +316,14 @@ class Draft {
   slopes(tiles: Point[], count: number): void {
     const h = this.map.heights!;
     const spots: Point[] = [];
+    // (Not in a stream: it would dam it.)
+    const dry = (p: Point) => walkable(this.at(p.x, p.y)!) && this.at(p.x, p.y) !== 'river';
     for (const p of tiles) {
       const top = h[p.y][p.x];
       for (const d of DIRS) {
         const s = { x: p.x + d.x, y: p.y + d.y };
         const foot = { x: s.x + d.x, y: s.y + d.y };
-        if (inBounds(this.map, foot.x, foot.y) && h[s.y][s.x] === top - 1 && h[foot.y][foot.x] === top - 1 && walkable(this.at(s.x, s.y)!) && walkable(this.at(foot.x, foot.y)!)) spots.push(s);
+        if (inBounds(this.map, foot.x, foot.y) && h[s.y][s.x] === top - 1 && h[foot.y][foot.x] === top - 1 && dry(s) && dry(foot)) spots.push(s);
       }
     }
     const made: Point[] = [];
@@ -503,9 +546,12 @@ const LAYOUTS: Record<LandId, (d: Draft) => void> = {
     xs.forEach((x, y) => {
       for (const w of [x, x + 1]) d.put(w, y, 'water');
       if (y) for (const w of [xs[y - 1], xs[y - 1] + 1]) if (d.at(w, y) !== 'water') d.put(w, y, 'river');
-      if (d.rng() < 0.4) d.put(x - 1, y, 'river');
-      if (d.rng() < 0.4) d.put(x + 2, y, 'river');
     });
+    // Shallows along either bank, a few tiles at a time, but not at the bridge: it goes from bank to bank.
+    const atBridge = (y: number) => y >= bridge - 1 && y <= bridge + 2;
+    for (const side of [-1, 2]) {
+      for (let y = d.int(0, 3); y < d.H; y += d.int(2, 4)) for (const end = y + d.int(2, 4); y < end; y++) if (xs[y] !== undefined && !atBridge(y) && d.at(xs[y] + side, y) !== 'water') d.put(xs[y] + side, y, 'river');
+    }
     // Fords, well away from the bridge.
     const fords: number[] = [];
     for (let tries = 0; tries < 40 && fords.length < Math.max(2, Math.round(d.H / 9)); tries++) {
@@ -571,9 +617,12 @@ const LAYOUTS: Record<LandId, (d: Draft) => void> = {
     const lo = Math.floor(d.H * 0.4);
     const stream = d.course(d.W, d.int(lo, d.H - 1 - lo), lo, d.H - 1 - lo, 0.5);
     stream.forEach((y, x) => {
-      d.put(x, y, 'river');
-      if (x && stream[x - 1] !== y) d.put(x, stream[x - 1], 'river');
+      for (const w of x && stream[x - 1] !== y ? [y, stream[x - 1]] : [y]) {
+        d.put(x, w, 'river');
+        h[w][x] = 0; // (it runs along the bottom, whatever the shelves do)
+      }
     });
+    for (const s of [0, 1]) high[s] = high[s].filter((p) => h[p.y][p.x]);
     d.strew();
     for (const tiles of high) d.slopes(tiles, d.int(2, 3) + (d.W > 21 ? 1 : 0));
   },
@@ -675,6 +724,8 @@ const LAYOUTS: Record<LandId, (d: Draft) => void> = {
     const row = (i: number) => (flip ? d.H - 1 - i : i);
     const sea = d.course(d.W, d.int(2, 3), 1, Math.max(3, Math.floor(d.H / 5)), 0.6);
     const surf = d.course(d.W, 2, 1, 2, 0.6);
+    // No teeth: a tile that would stick out of the beach on its own, or into it, falls in line.
+    for (let x = 1; x < d.W - 1; x++) if (sea[x - 1] + surf[x - 1] === sea[x + 1] + surf[x + 1]) surf[x] = Math.max(1, sea[x - 1] + surf[x - 1] - sea[x]);
     const dune = d.course(d.W, Math.floor(d.H * 0.62), Math.floor(d.H * 0.52), Math.floor(d.H * 0.75), 0.6);
     const cliffs = d.rng() < 0.45;
     const high: Point[] = [];
