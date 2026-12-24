@@ -28,6 +28,8 @@ import { ROUND_CAP } from './sim';
 // ---- battles -------------------------------------------------------------------------------------------------------
 
 let serial = 0;
+/** Battles a step when bisecting for an even match (N=12 for a quick look). */
+const DUELS = Number(process.env.N ?? 24);
 /** Register a test enemy type (level 1) and return its id. */
 function addEnemy(st: Partial<Stats>, ai: string, skills: string[], name = 'test', weapon?: string): string {
   const id = `bb${serial++}`;
@@ -113,7 +115,7 @@ const GENERIC: Partial<Stats> = { health: 1000, pAtk: 200, defense: 50, resist: 
 const genericStats = (m: number) => Object.fromEntries(STAT_KEYS.map((k) => [k, k === 'health' || k === 'pAtk' ? Math.round((GENERIC[k] ?? 0) * m) : GENERIC[k] ?? 0])) as Stats;
 
 /**
- * An adventurer's skill factor: bisect for the generic monster it beats half the time (one on one, 12 battles a
+ * An adventurer's skill factor: bisect for the generic monster it beats half the time (one on one, DUELS battles a
  * step), as a multiple of the one the model calls an even match for its stats.
  */
 function skillFactor(make: () => Character): number {
@@ -124,7 +126,7 @@ function skillFactor(make: () => Character): number {
   for (let i = 0; i < 9; i++) {
     const x = (lo + hi) / 2;
     const id = addEnemy(genericStats(even * Math.exp(x)), 'beast', ['maul']);
-    if (winRate([make], [(rng) => makeEnemy(id, 1, rng)], 12, 9000) >= 0.5) lo = x;
+    if (winRate([make], [(rng) => makeEnemy(id, 1, rng)], DUELS, 9000) >= 0.5) lo = x;
     else hi = x;
   }
   return Math.round(Math.exp((lo + hi) / 2) * 100) / 100;
@@ -193,7 +195,7 @@ test.skipIf(process.env.PART !== 'monsters')('monsters', () => {
       for (let i = 0; i < 9; i++) {
         const x = (lo + hi) / 2;
         const tid = monsterDef(R, f.stats, id, Math.exp(x));
-        if (winRate([make], [(rng) => makeEnemy(tid, 1, rng)], 12, 9000) >= 0.5) lo = x;
+        if (winRate([make], [(rng) => makeEnemy(tid, 1, rng)], DUELS, 9000) >= 0.5) lo = x;
         else hi = x;
       }
       return even / Math.exp((lo + hi) / 2);

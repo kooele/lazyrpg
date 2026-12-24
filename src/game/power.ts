@@ -288,27 +288,35 @@ export interface QuestLike {
   type?: QuestType;
 }
 
+/** Against what Defense a mixed band's members are weighed against each other in splitUp (a party's in mid-game). */
+const SPLIT_DEFENSE = 100;
+
 /**
- * How much a quest's type makes of an enemy's power: questTypes.threatScale, times aloneScale if it's the only one, times
- * the enemy type's own (EnemyDef.threat); questFighters adds dangerScale. No quest type is a plain fight edge to edge, which the model is fitted to: 1.
+ * What meeting a group a part at a time makes of its power (an Assault's posts): numbers count by the exponent `e` instead
+ * of the model's own (strength.numbersExponent). 1 for a lone enemy, about 0.57 for four of a kind at 1.35.
  */
-function typeScale(enemy: string, type: QuestType | undefined, alone: boolean): number {
-  if (!type) return 1;
-  const { threatScale, aloneScale } = GUILD.questTypes;
-  return threatScale[type] * (alone ? aloneScale[type] : 1) * (ENEMIES[enemy].threat?.[type] ?? 1);
+export function splitUp(g: Fighter[], e: number): number {
+  const at = (x: number) => g.reduce((t, f) => t + (f.weight ?? 1) * fighterValue(f, SPLIT_DEFENSE) ** (2 / x), 0) ** x;
+  const whole = at(GUILD.strength.numbersExponent);
+  return whole > 0 ? at(e) / whole : 1;
 }
 
-/** A quest's enemies as fighters: each type in its mix, as many as it sends, its power scaled by the quest type. */
+/** How dangerous an enemy type is in a quest type next to a plain fight: its own number (EnemyDef.threat), or the quest type's average. */
+export const threatIn = (enemy: string, quest: QuestType): number => ENEMIES[enemy].threat?.[quest] ?? GUILD.questTypes.threatScale[quest];
+
+/**
+ * A quest's enemies as fighters: each type in its mix, as many as it sends, its power times how dangerous it is in the
+ * quest's type (threatIn). In an Assault the group is met a post at a time as well, so its numbers count for less
+ * (questTypes.numbersExponent). No quest type is a plain fight edge to edge, which the model is fitted to: 1.
+ */
 export function questFighters(q: QuestLike): Fighter[] {
-  const alone = questUnits(q) === 1;
-  // Some quest types make more of dangerous groups than of weak ones (questTypes.dangerScale), by the skulls the group
-  // would have in a plain fight.
-  const byDanger = q.type && GUILD.questTypes.dangerScale[q.type];
-  const danger = byDanger ? between(byDanger, questSkulls({ mix: q.mix })) : 1;
-  return Object.entries(q.mix).filter(([, n]) => n > 0).map(([type, n]) => {
-    const f = enemyFighter(type);
-    return { ...f, weight: n, factor: (f.factor ?? 1) * Math.sqrt(typeScale(type, q.type, alone) * danger) };
-  });
+  const mix = Object.entries(q.mix).filter(([, n]) => n > 0);
+  const foes = mix.map(([type, n]) => ({ ...enemyFighter(type), weight: n }));
+  const quest = q.type;
+  if (!quest) return foes;
+  const numbers = GUILD.questTypes.numbersExponent[quest];
+  const split = numbers ? splitUp(foes, numbers) : 1;
+  return foes.map((f, i) => ({ ...f, factor: (f.factor ?? 1) * Math.sqrt(threatIn(mix[i][0], quest) * split) }));
 }
 
 const skullCache = new Map<string, number>();

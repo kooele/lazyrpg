@@ -2,13 +2,14 @@
 // targets, summons and Raise Dead, Split, traps, flight and incorporeal movement, damage resistances, regeneration,
 // Undead Fortitude, debuff immunity, auras, Challenge, the Statue, Fanatic, Nimble Escape, Aggressive and Set Spear.
 import { describe, expect, it } from 'vitest';
-import { STATUSES } from '../src/data/content';
+import { SKILLS, STATUSES, hasTag } from '../src/data/content';
 import { ENEMIES } from '../src/data/enemies';
 import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
-import { bonusMoveTile, runAiTurn, threatAt, wantsToFlee } from '../src/game/ai';
+import { aiTurn, bonusMoveTile, runAiTurn, takeStep, threatAt, wantsToFlee } from '../src/game/ai';
 import { Battle, makeEnemy, makeUnit, type BattleEvent, type Unit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
+import { gear } from '../src/game/gear';
 import { dist, key, type BattleMap, type Point, type Terrain } from '../src/game/grid';
 
 const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
@@ -379,5 +380,73 @@ describe('Nimble Escape: the free move after the attack', () => {
     expect(g.bonusMove).toBe(true);
     expect(g.ap).toBe(0); // the free move is spent
     expect(threatAt(battle, g, g)).toBe(0);
+  });
+});
+
+describe('enemies use what they have', () => {
+  /** The skills an enemy uses on its turn, in order. */
+  const turnOf = (battle: Battle, u: Unit): string[] => {
+    const used: string[] = [];
+    for (const step of aiTurn(battle, u)) {
+      if (step.do === 'use') used.push(step.id);
+      takeStep(battle, u, step);
+    }
+    return used;
+  };
+
+  it('a 1 AP skill comes before the attack when it needn\'t move: Bite, Shell Up, Regrow', () => {
+    const next = (type: string, hurt = 1) => {
+      const { battle, fs } = fight([{ x: 6, y: 4 }], [{ type, at: { x: 5, y: 4 } }]);
+      fs[0].hp = Math.round(fs[0].stats.health * hurt);
+      return turnOf(battle, fs[0]);
+    };
+    const gnoll = next('gnoll');
+    expect(gnoll[0]).toBe('gnoll_bite');
+    expect(gnoll).toHaveLength(2);
+    expect(next('giant_crab')).toEqual(['shell_up', 'pincer']);
+    const hydra = next('hydra', 0.5);
+    expect(hydra[0]).toBe('regrow');
+    expect(hydra).toHaveLength(2);
+  });
+
+  it('beasts count everyone a sweep catches, engaged or not', () => {
+    const around = [{ x: 4, y: 3 }, { x: 4, y: 4 }, { x: 4, y: 5 }, { x: 6, y: 4 }];
+    const { battle, fs } = fight(around, [{ type: 'griffon', at: { x: 5, y: 4 } }]);
+    fs[0].cooldowns = { dive: 3 };
+    expect(turnOf(battle, fs[0])).toEqual(['wing_buffet']);
+    const one = fight([around[0]], [{ type: 'griffon', at: { x: 5, y: 4 } }]);
+    one.fs[0].cooldowns = { dive: 3 };
+    expect(turnOf(one.battle, one.fs[0])).toEqual(['talons']);
+    // Close-range sweeps, stomps and roars are Melee: they work on the opponent and everyone around it.
+    for (const id of ['wing_buffet', 'tail_sweep', 'stomp', 'ground_pound', 'roar', 'wail']) expect(hasTag(SKILLS[id], 'melee'), id).toBe(true);
+    const locked = fight(around, [{ type: 'griffon', at: { x: 5, y: 4 } }]);
+    [locked.fs[0].engagedWith, locked.hs[1].engagedWith] = [locked.hs[1].uid, locked.fs[0].uid];
+    expect(turnOf(locked.battle, locked.fs[0])).toEqual(['wing_buffet']);
+  });
+
+  it('with nobody in reach yet, a line of hobgoblins raises its shields', () => {
+    const { battle, fs } = fight([{ x: 11, y: 4 }], [{ type: 'hobgoblin', at: { x: 1, y: 4 } }, { type: 'hobgoblin', at: { x: 1, y: 5 } }]);
+    for (const f of fs) f.character.weapon = gear('sword_shield');
+    expect(turnOf(battle, fs[0])).toEqual(['shield_wall']);
+  });
+
+  it('a debuff is worth what it costs the target: Death Mark on someone in armor, with friends ready to strike', () => {
+    const { battle, hs, fs } = fight([{ x: 6, y: 4 }],
+      [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'knight', at: { x: 5, y: 4 } }, { type: 'knight', at: { x: 6, y: 3 } }, { type: 'knight', at: { x: 6, y: 5 } }]);
+    hs[0].stats.defense = 400;
+    fs[0].cooldowns = { raise_dead: 3 };
+    expect(turnOf(battle, fs[0])).toEqual(['death_mark']);
+    // There's little Defense to take off someone without armor: it strikes instead.
+    const bare = fight([{ x: 6, y: 4 }], [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'knight', at: { x: 5, y: 4 } }]);
+    bare.hs[0].stats.defense = 20;
+    bare.fs[0].cooldowns = { raise_dead: 3 };
+    expect(turnOf(bare.battle, bare.fs[0])).toEqual(['bone_bolt']);
+  });
+
+  it('the turn the screen animates is the turn the simulations play, a Statue\'s included', () => {
+    const { battle, hs, fs } = fight([{ x: 11, y: 4 }], [{ type: 'gargoyle', at: { x: 2, y: 4 } }]);
+    expect([...aiTurn(battle, fs[0])]).toEqual([{ do: 'stay' }]);
+    hs[0].x = 4;
+    expect(aiTurn(battle, fs[0]).next().value).toEqual({ do: 'wake' });
   });
 });

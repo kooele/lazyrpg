@@ -1,10 +1,11 @@
 import { GUILD } from '../src/data/guild';
 import { ENEMIES } from '../src/data/enemies';
+import { QUEST_TYPES } from '../src/data/types';
 import { describe, expect, it } from 'vitest';
 import { buildCharacter, BUILDS } from '../src/game/reference';
 import { SKILLS, skillPointsForLevel } from '../src/data/content';
 import { rankOf, treePoints } from '../src/game/character';
-import { duelLevel, duelSkillFactor, enemyFighter, skillFactor, fighterValue, questFighters, worth, partyFighters, partyStrength, powerRatio, questSkulls, questStrength, referenceGearMultiplier, referenceParty, rulerParty, skullsAtLevel, strengthAt, typicalLevel, typicalScore, winChance } from '../src/game/power';
+import { duelLevel, duelSkillFactor, enemyFighter, skillFactor, fighterValue, questFighters, worth, partyFighters, partyStrength, powerRatio, questSkulls, questStrength, referenceGearMultiplier, referenceParty, rulerParty, skullsAtLevel, strengthAt, threatIn, typicalLevel, typicalScore, winChance } from '../src/game/power';
 import { talentScore } from '../src/game/talent';
 
 const party = (level: number, quality = 'crude', talent: Parameters<typeof buildCharacter>[2] = 'profile', size = 4) =>
@@ -82,31 +83,27 @@ describe('strength model', () => {
     expect(skullsAtLevel(20)).toBeCloseTo(10.02, 2);
   });
 
-  it("a quest type scales its enemies' power: all of them, a lone one more, and some enemy types by a threat of their own", () => {
-    const { threatScale, aloneScale } = GUILD.questTypes;
-    const scale = (mix: Record<string, number>, type: 'assault' | 'defense', i = 0) => (questFighters({ mix, type })[i].factor! / questFighters({ mix })[i].factor!) ** 2;
-    const own = (id: string, type: 'assault' | 'defense') => ENEMIES[id].threat?.[type] ?? 1;
-    for (const type of ['assault', 'defense'] as const) {
-      expect(scale({ young_dragon: 1, kobold: 6 }, type)).toBeCloseTo(threatScale[type] * own('young_dragon', type), 9);
-      expect(scale({ young_dragon: 1, kobold: 6 }, type, 1)).toBeCloseTo(threatScale[type] * own('kobold', type), 9);
-      expect(scale({ young_dragon: 1 }, type)).toBeCloseTo(threatScale[type] * aloneScale[type] * own('young_dragon', type), 9);
+  it("each enemy has a number of its own in each quest type, or goes by the quest type's average", () => {
+    const { threatScale, numbersExponent } = GUILD.questTypes;
+    for (const e of Object.values(ENEMIES)) for (const type of QUEST_TYPES) expect(threatIn(e.id, type)).toBe(e.threat?.[type] ?? threatScale[type]);
+    const scales = (mix: Record<string, number>, type: (typeof QUEST_TYPES)[number]) => {
+      const [plain, quest] = [questFighters({ mix }), questFighters({ mix, type })];
+      expect(quest.map((f) => f.stats)).toEqual(Object.keys(mix).map((t) => ENEMIES[t].stats));
+      return plain.map((f, i) => (quest[i].factor! / f.factor!) ** 2);
+    };
+    const mix = { young_dragon: 1, kobold: 6, stone_golem: 1 };
+    for (const type of QUEST_TYPES.filter((t) => t !== 'assault')) {
+      scales(mix, type).forEach((x, i) => expect(x, type).toBeCloseTo(threatIn(Object.keys(mix)[i], type), 9));
     }
-    // A dragon holds its lair better than soldiers hold a post.
-    expect(own('adult_dragon', 'assault')).toBeGreaterThan(1.3);
-    expect(own('mercenary', 'assault')).toBeLessThan(1);
-  });
-
-  it('a Collect makes more of dangerous groups than of weak ones: a lost fight leaves the items lying', () => {
-    const { threatScale, dangerScale } = GUILD.questTypes;
-    const points = dangerScale.collect!;
-    const scale = (mix: Record<string, number>, type: 'collect' | 'explore') => (questFighters({ mix, type })[0].factor! / questFighters({ mix })[0].factor!) ** 2 / threatScale[type];
-    // Weak groups (up to the first point) at the type's own scale, the strongest at the last point's, and others between.
-    expect(scale({ goblin: 6 }, 'collect')).toBeCloseTo(1, 9);
-    expect(questSkulls({ mix: { hill_giant: 8 } })).toBeGreaterThan(points.at(-1)![0]);
-    expect(scale({ hill_giant: 8 }, 'collect')).toBeCloseTo(points.at(-1)![1], 9);
-    for (let i = 1; i < points.length; i++) expect(points[i][1]).toBeGreaterThan(points[i - 1][1]);
-    // Only the types that have one.
-    expect(scale({ hill_giant: 8 }, 'explore')).toBeCloseTo(1, 9);
+    // Slow golems and a lich are worse where the party can't back away from them: holding a village.
+    for (const id of ['stone_golem', 'lich']) expect(threatIn(id, 'defense'), id).toBeGreaterThan(1.2 * threatScale.defense);
+    // In an Assault, taken a post at a time, numbers count for less as well: a pack is worth far less than in the open, a
+    // lone enemy only its own number.
+    expect(Object.keys(numbersExponent)).toEqual(['assault']);
+    expect(threatScale.assault).toBe(1);
+    expect(scales({ adult_dragon: 1 }, 'assault')[0]).toBeCloseTo(threatIn('adult_dragon', 'assault'), 9);
+    expect(scales({ orc: 4 }, 'assault')[0]).toBeCloseTo(threatIn('orc', 'assault') * 4 ** (numbersExponent.assault! - GUILD.strength.numbersExponent), 6);
+    expect(scales({ orc: 12 }, 'assault')[0]).toBeLessThan(scales({ orc: 4 }, 'assault')[0]);
   });
 
   it('a giant rat is weaker than any level-1 Adventurer: enemies come in numbers, not as giants', () => {

@@ -6,7 +6,7 @@ import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
 import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
-import { bestAction, bestFreeAction, bonusMoveTile, planTurn, wanderStep, preferredMode, preferredSwap, shouldDisengage, shouldEscape, shouldSurrender, turnOrder, watchesForOverwatch, wavering } from '../game/ai';
+import { aiTurn, takeStep, turnOrder, watchesForOverwatch, wavering, type AiStep } from '../game/ai';
 import {
   AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, dirTo, isCalm, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
   type BattleEvent, type MoveResult, type Unit,
@@ -989,11 +989,6 @@ export class BattleScene extends Phaser.Scene {
     for (const st of u.statuses) {
       if (st.id === 'shield') continue;
       tags.push(st.stacks > 1 ? `${st.name[0]}${st.stacks}` : st.name.slice(0, 2).toUpperCase());
-    }
-    // A bounty's target, ringed in gold with a Wanted tag.
-    if (u.bountyTarget) {
-      tags.unshift('Wanted');
-      view.hpBar.lineStyle(2, 0xffd166, 0.9).strokeCircle(0, 0, TILE * 0.44);
     }
     if (u.engagedWith) tags.push('ENG');
     if (u.overwatch) tags.push(SKILLS[u.overwatch.skillId].cone?.interrupt ? 'IC' : 'OW');
@@ -2461,93 +2456,84 @@ export class BattleScene extends Phaser.Scene {
     if (await this.showTurnStartEvents(startEvents)) return;
     for (const u of turnOrder(b.readyUnits())) {
       if (!u.alive || b.outcome()) continue;
-      // An idle camp waits until it's alerted (see Battle.wakeEnemies); wanderers roam at half pace.
-      if (u.posture === 'idle' || u.posture === 'wander') {
-        const to = u.posture === 'wander' ? wanderStep(b, u) : null;
-        if (to) {
-          const visible = this.seen(u) || b.visibleTiles('player').has(key(to.x, to.y));
-          if (visible) await this.lookAt(to);
-          await this.animateMove(u, b.move(u, to));
-        }
-        if (u.alive && b.canAct(u)) b.wait(u);
-        this.refreshUnits();
-        continue;
-      }
-      this.casterUid = u.uid;
-      this.refresh();
-      if (this.seen(u)) await this.lookAt(u);
+      const start = { x: u.x, y: u.y };
       // A defender holding its post out of sight (Assault) goes by without a pause or a log line.
       const quiet = u.posture === 'defend' && !this.seen(u);
-      if (!quiet) await this.wait(250);
-      const start = { x: u.x, y: u.y };
-      if (shouldSurrender(b, u)) {
-        b.surrender(u);
-        this.floatText(u, 'Surrenders', '#e0e0e0');
-        const v = this.views.get(u.uid)!;
-        await this.tween({ targets: v.container, alpha: 0.25, duration: 400 });
-        v.container.setVisible(false);
-        this.addLog(`${this.who(u)} throws down their weapons and surrenders!`);
-        this.refreshUnits();
-        continue;
-      }
-      if (shouldDisengage(b, u)) {
-        await this.showDisengage(u, b.disengage(u));
-        if (!u.alive || b.outcome()) continue;
-      }
-      const mode = preferredMode(b, u);
-      if (mode !== null) {
-        b.setWeaponMode(u, mode);
-        this.addLog(`${this.who(u)} switches to ${this.seen(u) ? b.modeName(u) : '???'} mode.`);
-        this.floatText(u, b.modeName(u)!, '#e0b44c');
-      }
-      const swap = preferredSwap(b, u);
-      if (swap) {
-        b.perform(u, swap, u);
-        this.addLog(`${this.who(u)} readies a ${this.seen(u) ? STATUSES[SKILLS[swap].toggleStatus!].name.toLowerCase() : '???'}.`);
-        this.floatText(u, STATUSES[SKILLS[swap].toggleStatus!].name, '#e0b44c');
-      }
-      const plan = planTurn(b, u);
-      if (b.canMove(u) && (plan.moveTo.x !== u.x || plan.moveTo.y !== u.y)) {
-        if (b.visibleTiles('player').has(key(plan.moveTo.x, plan.moveTo.y))) await this.lookAt(plan.moveTo);
-        const result = b.move(u, plan.moveTo, watchesForOverwatch(u));
-        await this.animateMove(u, result);
-      }
-      if (shouldEscape(b, u)) {
-        b.escape(u);
-        const v = this.views.get(u.uid)!;
-        await this.tween({ targets: v.container, alpha: 0, scale: 0.6, duration: 400 });
-        v.container.setVisible(false);
-        this.addLog(`${this.who(u)} flees the battlefield!`);
-        this.refreshUnits();
-        continue;
-      }
-      if (!u.alive || b.outcome()) continue;
-      const free = bestFreeAction(b, u);
-      if (free) await this.enemyUse(u, free.id, free.target);
-      if (!u.alive || b.outcome() || !b.canAct(u)) continue;
-      const action = bestAction(b, u);
-      if (action) await this.enemyUse(u, action.id, action.target);
-      else {
-        b.wait(u);
-        // Out of sight, whether it moved is hidden too.
-        if (!(quiet && !this.seen(u))) this.addLog(`${this.who(u)} ${!this.seen(u) ? 'acts' : u.x !== start.x || u.y !== start.y ? 'advances' : 'waits'}.`);
-      }
-      // Free actions still work if the turn didn't end.
-      if (!free && u.alive && !b.outcome()) {
-        const late = bestFreeAction(b, u);
-        if (late) await this.enemyUse(u, late.id, late.target);
-      }
-      // Nimble Escape (Hit and Run): the free move after the attack.
-      const away = bonusMoveTile(b, u);
-      if (away) {
-        if (b.visibleTiles('player').has(key(away.x, away.y))) await this.lookAt(away);
-        await this.animateMove(u, b.move(u, away, watchesForOverwatch(u)));
+      let begun = false;
+      for (const step of aiTurn(b, u)) {
+        // Camps that haven't been alerted, wanderers and Statues holding still go by without a pause.
+        if (!begun && step.do !== 'stay' && step.do !== 'wander') {
+          begun = true;
+          this.casterUid = u.uid;
+          this.refresh();
+          if (this.seen(u)) await this.lookAt(u);
+          if (!quiet) await this.wait(250);
+        }
+        await this.enemyStep(u, step, start, quiet);
       }
       this.refreshUnits();
     }
     this.casterUid = null;
     if (this.checkEnd()) return;
     void this.startPlayerPhase(b.endPhase());
+  }
+
+  /** Carry out one step of an enemy's turn (ai.ts aiTurn) with its animation. */
+  private async enemyStep(u: Unit, step: AiStep, start: Point, quiet: boolean): Promise<void> {
+    const b = this.battle;
+    switch (step.do) {
+      case 'stay':
+        takeStep(b, u, step);
+        return;
+      case 'wander':
+        if (this.seen(u) || b.visibleTiles('player').has(key(step.to.x, step.to.y))) await this.lookAt(step.to);
+        await this.animateMove(u, b.move(u, step.to));
+        return;
+      case 'wake':
+        takeStep(b, u, step);
+        this.floatText(u, 'Awakens', '#e0b44c');
+        if (this.seen(u)) this.addLog(`${this.who(u)} stirs: it's no statue!`);
+        this.refreshUnits();
+        return;
+      case 'surrender':
+      case 'escape': {
+        takeStep(b, u, step);
+        const v = this.views.get(u.uid)!;
+        if (step.do === 'surrender') {
+          this.floatText(u, 'Surrenders', '#e0e0e0');
+          await this.tween({ targets: v.container, alpha: 0.25, duration: 400 });
+        } else await this.tween({ targets: v.container, alpha: 0, scale: 0.6, duration: 400 });
+        v.container.setVisible(false);
+        this.addLog(`${this.who(u)} ${step.do === 'surrender' ? 'throws down their weapons and surrenders' : 'flees the battlefield'}!`);
+        return;
+      }
+      case 'disengage':
+        await this.showDisengage(u, b.disengage(u));
+        return;
+      case 'mode':
+        takeStep(b, u, step);
+        this.addLog(`${this.who(u)} switches to ${this.seen(u) ? b.modeName(u) : '???'} mode.`);
+        this.floatText(u, b.modeName(u)!, '#e0b44c');
+        return;
+      case 'swap': {
+        takeStep(b, u, step);
+        const { name } = STATUSES[SKILLS[step.id].toggleStatus!];
+        this.addLog(`${this.who(u)} readies a ${this.seen(u) ? name.toLowerCase() : '???'}.`);
+        this.floatText(u, name, '#e0b44c');
+        return;
+      }
+      case 'move':
+        if (b.visibleTiles('player').has(key(step.to.x, step.to.y))) await this.lookAt(step.to);
+        await this.animateMove(u, b.move(u, step.to, watchesForOverwatch(u)));
+        return;
+      case 'use':
+        await this.enemyUse(u, step.id, step.target);
+        return;
+      case 'wait':
+        takeStep(b, u, step);
+        // Out of sight, whether it moved is hidden too.
+        if (!(quiet && !this.seen(u))) this.addLog(`${this.who(u)} ${!this.seen(u) ? 'acts' : u.x !== start.x || u.y !== start.y ? 'advances' : 'waits'}.`);
+    }
   }
 
   private async enemyUse(u: Unit, id: string, target: Point): Promise<void> {

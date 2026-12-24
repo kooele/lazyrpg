@@ -192,15 +192,19 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
   const pack = kind === 'tribal' ? tribe(battle, u) : [];
   const how = tactics.get(battle)?.[u.team];
   let score = 0;
-  for (const t of battle.targetsOf(u, skill, aim, from)) {
+  const targets = battle.targetsOf(u, skill, aim, from);
+  // Whoever else an area attack catches along with the one it's after counts too.
+  if (focus && !targets.includes(focus) && targets.some((t) => t.team !== u.team)) return 0;
+  for (const t of targets) {
     const friendly = t.team === u.team;
+    let falls = false;
     // Area attacks hit hidden enemies too, but the AI can't count on what it can't see.
     if (!friendly && battle.hiddenFrom(u, t)) continue;
-    if (focus && !friendly && t !== focus) continue;
     if (skill.hits?.length) {
       const total = battle.previewHits(u, skill, t).reduce((a, b) => a + b, 0);
       const pool = t.hp + battle.shieldOf(t);
       const dealt = Math.min(total, pool);
+      falls = total >= pool;
       if (friendly) score -= dealt * (kind === 'evil' ? 0.5 : 1.5); // evil barely cares who else gets hurt
       else if (kind === 'evil') {
         // Evil goes for the kill: big reward for finishing someone, more for hitting the already hurt.
@@ -222,16 +226,15 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
     for (const a of skill.applyStatus ?? []) {
       const def = STATUSES[a.status];
       if (!friendly && def.debuff) {
+        if (falls) continue; // the blow itself ends it
         // Worth less against targets likely to resist it.
         const lands = 1 - battle.resistChance(t, u) / 100;
         // Decaying statuses (Burn, Chilled) last a turn per stack at the same strength; others hit per stack, per turn.
         const n = a.stacks ?? 1;
         const stackTurns = def.decay ? n : n * a.turns;
-        const lasts = def.decay ? n : a.turns;
-        score += lands * t.stats.health * (def.damagePctMaxHpPerStack ?? 0) * stackTurns;
-        if (def.statMods || def.statPct) score += lands * 15 * lasts;
-        // Shocked, Staggered, Taunted, turned to stone: lost actions.
-        if (def.failChance || def.apLoss || def.taunt || def.frozen) score += lands * 30 * lasts * (def.failChance ? n : 1);
+        score += lands * t.stats.health * (def.damagePctMaxHpPerStack ?? 0) * battle.statusDamageShare(t, def.mitigated) * stackTurns;
+        // Weaker or fewer blows from it, harder ones on it.
+        score += lands * debuffWorth(battle, u, t, a.status, a.turns, n);
         if (how) score += lands * how.debuff(u, t, a.status);
       } else if (friendly && !def.debuff && !t.statuses.some((x) => x.id === a.status)) {
         // Buffs (Howl's Frenzy, War Cry's Rallied, Protection): the damage they add or prevent while they last.
@@ -280,16 +283,21 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
 /**
  * What a buff on ally `t` is worth: the extra damage it lets `t` deal, plus the damage it saves `t` from,
  * over the turns it really covers, counting only foes that could be in reach on those turns.
- * A status lasting N turns covers N - 1 later turns of each side, plus the rest of this turn for a unit
- * that can still act in it (not the caster of a turn-ending skill such as War Cry).
+ * A status lasting N turns covers N - 1 later turns of its own side, plus the rest of this turn for a unit that can
+ * still act in it (not the caster of a turn-ending skill such as War Cry). It covers as many turns of the foes', or N
+ * of them if it ticks at the start of `t`'s turn (Shield Wall's Braced holds through the foes' next turn). A foe hits
+ * one of those it can reach, so what it would do is shared out between them.
  */
 function buffValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, t: Unit, status: string, turns: number): number {
   const pos = t === u ? from : { x: t.x, y: t.y };
   const actsNow = t.team === battle.phase && battle.canAct(t) && !(t === u && skill.ap === 'end');
   const later = Math.max(0, turns - 1);
+  const foeTurns = STATUSES[status].tick === 'start' ? turns : later;
   const tiles = (x: Unit) => battle.stat(x, 'movement') / MOVEMENT_PER_TILE;
   const damage = (from: Unit, to: Unit) => battle.previewHits(from, battle.basicAttack(from), to).reduce((a, b) => a + b, 0);
   const foes = battle.living().filter((f) => f.team !== t.team && !battle.hiddenFrom(u, f));
+  const friends = battle.living(t.team).filter((a) => a !== t);
+  const inReach = (f: Unit, p: Point, moves: number) => dist(p, f) <= moves * tiles(f) + battle.basicAttack(f).range + 0.5;
   const before = {
     dealt: new Map(foes.map((f) => [f, damage(t, f)])),
     taken: new Map(foes.map((f) => [f, damage(f, t)])),
@@ -307,34 +315,180 @@ function buffValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, t: Uni
       value += best;
     }
     // Defence: each covered foe turn, the damage each foe that could reach t no longer deals.
-    for (let i = 1; i <= later; i++) {
+    for (let i = 1; i <= foeTurns; i++) {
       for (const f of foes) {
-        if (dist(pos, f) > i * tiles(f) + battle.basicAttack(f).range + 0.5) continue;
-        value += Math.max(0, before.taken.get(f)! - damage(f, t));
+        if (!inReach(f, pos, i)) continue;
+        const saved = before.taken.get(f)! - damage(f, t);
+        if (saved > 0) value += saved / (1 + friends.filter((a) => inReach(f, a, i)).length);
       }
     }
     return value;
   });
 }
 
+// ---- what a debuff is worth ----------------------------------------------------------
+
+/** The share of a foe's next attack it loses with its movement AP: most of it if it has to walk up to someone first. */
+const PINNED = { near: 0.25, far: 0.75 };
+/** The share of a foe's attack that losing all its Movement would cost it: most to one that fights at range and wants to step away, least to one that's where it wants to be. */
+const SLOWED = { ranged: 0.5, far: 0.4, near: 0.2 };
+/** Of the friends who could hit a target with its Defense down, the share who will. */
+const JOIN_IN = 0.7;
+
+/**
+ * What debuffs are worth, worked out once for a decision: they don't depend on where the user would stand (see deciding).
+ */
+const debuffWorths = new WeakMap<Battle, Map<string, number>>();
+/** One decision (nothing moves while a unit makes up its mind): `fn` with what holds throughout worked out once. */
+function deciding<T>(battle: Battle, fn: () => T): T {
+  const before = debuffWorths.get(battle);
+  debuffWorths.set(battle, new Map());
+  try {
+    return battle.whileStill(fn);
+  } finally {
+    if (before) debuffWorths.set(battle, before);
+    else debuffWorths.delete(battle);
+  }
+}
+
+/** The most damage one of `x`'s attacks ready on its next turn could do to `o`. */
+function bestBlow(battle: Battle, x: Unit, o: Unit): number {
+  let best = 0;
+  for (const id of battle.skillIds(x)) {
+    const s = battle.def(x, id);
+    if (s.affects === 'ally' || !s.hits?.length && s.basicAttack === undefined || (s.cone && !s.cone.attack) || !battle.readyNextTurn(x, id) || x.mp < battle.skillMana(x, s)) continue;
+    best = Math.max(best, battle.previewHits(x, s, o).reduce((a, b) => a + b, 0));
+  }
+  return best;
+}
+
+/** Could `x` get to `o` within `moves` of its turns (engaged, it only gets to its opponent)? */
+function getsTo(battle: Battle, x: Unit, o: Unit, moves: number): boolean {
+  if (x.engagedWith) return x.engagedWith === o.uid;
+  return dist(x, o) <= (moves * battle.stat(x, 'movement')) / MOVEMENT_PER_TILE + battle.basicAttack(x).range + 0.5;
+}
+
+/**
+ * What a debuff on foe `t` is worth to `u`'s side if it lands, in damage: what `t` won't deal (weaker blows, lost or
+ * failing actions, a slower walk) and what the side deals on top (less Defense), over the turns it lasts.
+ */
+function debuffWorth(battle: Battle, u: Unit, t: Unit, status: string, turns: number, stacks: number): number {
+  const known = debuffWorths.get(battle);
+  const id = `${u.uid}|${t.uid}|${status}|${turns}|${stacks}`;
+  const found = known?.get(id);
+  if (found !== undefined) return found;
+  const value = workOutDebuff(battle, u, t, status, turns, stacks);
+  known?.set(id, value);
+  return value;
+}
+
+function workOutDebuff(battle: Battle, u: Unit, t: Unit, status: string, turns: number, stacks: number): number {
+  const def = STATUSES[status];
+  const has = t.statuses.find((s) => s.id === status);
+  // One stack too many: Burn explodes, Chilled freezes, Stone petrifies.
+  if (def.overflow && def.maxStacks && (has?.stacks ?? 0) + stacks > def.maxStacks) {
+    const over = STATUSES[def.overflow.status];
+    return (over.instantDamagePctMaxHp ?? 0) * t.stats.health * battle.statusDamageShare(t, over.mitigated) + workOutDebuff(battle, u, t, def.overflow.status, def.overflow.turns, 1);
+  }
+  // Renewing one it already has only adds the turns it didn't.
+  const lasts = def.decay ? stacks : Math.max(0, turns - (has && !def.stacking ? has.turns : 0));
+  if (!lasts) return 0;
+  let value = 0;
+  const mine = battle.living(u.team);
+  const mods = { ...def.statMods, ...def.statPct };
+  // What it won't deal. It covers `t`'s next turns: all of them, or one less if it ticks as they start.
+  const foeTurns = def.tick === 'start' ? lasts - 1 : lasts;
+  if (foeTurns > 0 && (mods.pAtk || mods.mAtk || mods.movement || def.failChance || def.apLoss || def.frozen || def.taunt)) {
+    const blow = new Map(mine.map((o) => [o, bestBlow(battle, t, o)]));
+    const weaker = mods.pAtk || mods.mAtk ? battle.withStatus(u, t, status, () => new Map(mine.map((o) => [o, bestBlow(battle, t, o)]))) : blow;
+    const near = !!t.engagedWith || mine.some((o) => dist(o, t) <= battle.basicAttack(t).range + EPS);
+    for (let i = 1; i <= foeTurns; i++) {
+      const victims = mine.filter((o) => getsTo(battle, t, o, i));
+      if (!victims.length) continue;
+      const most = Math.max(...victims.map((o) => blow.get(o)!));
+      value += most - Math.max(...victims.map((o) => weaker.get(o)!));
+      const lost = def.failChance ? 1 - (1 - def.failChance) ** (near ? 1 : 2) : 0;
+      const pinned = def.apLoss || def.frozen ? (near ? PINNED.near : PINNED.far) : 0;
+      const slowed = (isRanged(battle, t) ? SLOWED.ranged : near ? SLOWED.near : SLOWED.far) * Math.max(0, -(def.statPct?.movement ?? 0));
+      value += most * Math.min(1, lost + pinned + slowed);
+      // Taunted: it has to hit `u` instead of whoever it would hurt most.
+      if (def.taunt) value += Math.max(0, most - (blow.get(u) ?? 0));
+    }
+  }
+  // What the side deals on top: whoever has yet to act this turn, and everyone in the turns after.
+  if ((def.statPct?.defense ?? 0) < 0 || (def.statMods?.defense ?? 0) < 0) {
+    const after = Math.max(0, lasts - 1);
+    let extra = 0;
+    for (const a of mine) {
+      const now = a !== u && a.team === battle.phase && battle.canAct(a) && getsTo(battle, a, t, 1) ? 1 : 0;
+      const next = getsTo(battle, a, t, 2) ? after : 0;
+      if (now + next) extra += (now + next) * (battle.withStatus(u, t, status, () => bestBlow(battle, a, t)) - bestBlow(battle, a, t));
+    }
+    value += Math.min(t.hp, extra * JOIN_IN);
+  }
+  return Math.max(0, value);
+}
+
+/** Does this skill only protect its user (and those around it): a shield, Shield Wall, Shell Up? */
+const onlyGuards = (skill: SkillDef): boolean => !!skill.shield || (skill.target === 'self' && skill.affects === 'ally' && !skill.heal && !skill.summon
+  && !!skill.applyStatus?.length && skill.applyStatus.every(({ status }) => {
+  const { statMods, statPct } = STATUSES[status];
+  return !!(statMods?.defense || statPct?.defense) && !statMods?.pAtk && !statPct?.pAtk && !statMods?.mAtk && !statPct?.mAtk;
+}));
+
 /** Does using `skill` move its user (a charge, leap or teleport)? */
 const movesUser = (skill: SkillDef) => !!skill.charge || !!skill.teleport || hasTag(skill, 'leap');
 
-function bestFrom(
-  battle: Battle, u: Unit, from: Point, wantFree: boolean, includeDefensive = true,
-): { action: AiAction; score: number } | null {
-  let best: { action: AiAction; score: number } | null = null;
+/** Something `u` could do from a tile, and what it's worth. */
+interface Option { action: AiAction; score: number; skill: SkillDef }
+
+/** Everything worth doing from `from`: free actions, or those that cost AP. */
+function options(battle: Battle, u: Unit, from: Point, wantFree: boolean): Option[] {
+  const out: Option[] = [];
   let fleeing: boolean | undefined; // worked out only if a skill would need it
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
     if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || (battle.apCost(u, skill) === 0) !== wantFree || (skill.cone && !skill.cone.attack) || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.stabilize) continue;
-    if (!includeDefensive && skill.shield) continue;
     // Running away: nothing that carries it back toward its foes (a Pounce, a charge, a leap).
     if (movesUser(skill) && (fleeing ??= wantsToFlee(battle, u))) continue;
     for (const aim of aimPoints(battle, u, skill, from)) {
       if (!battle.canAim(u, skill, aim, from)) continue;
       const score = scoreSkill(battle, u, skill, from, aim) - chargeRisk(battle, u, skill, from, aim);
-      if (score > 0 && (!best || score > best.score)) best = { action: { id, target: aim }, score };
+      if (score > 0) out.push({ action: { id, target: aim }, score, skill });
+    }
+  }
+  return out;
+}
+
+const bestOf = (list: Option[]): Option | null => list.reduce<Option | null>((x, y) => (!x || y.score > x.score ? y : x), null);
+
+function bestFrom(battle: Battle, u: Unit, from: Point, wantFree: boolean, includeDefensive = true): Option | null {
+  return bestOf(options(battle, u, from, wantFree).filter((o) => includeDefensive || !onlyGuards(o.skill)));
+}
+
+/**
+ * Standing still, a unit has its movement AP to spend as well: a 1 AP skill (Shell Up, Throw Knife, Kick, Ignite), then its
+ * main action. The best such pair from where it stands, as its first half and what both are worth; null if there is
+ * none. The second half is picked again once the first is done (bestAction).
+ */
+function bestPair(battle: Battle, u: Unit, list = options(battle, u, u, false)): Option | null {
+  if (u.moved || u.ap < 2 || u.bonusMove) return null;
+  let best: Option | null = null;
+  for (const first of list) {
+    if (battle.apCost(u, first.skill) !== 1) continue;
+    // What it does to whoever it's aimed at: gone, or thrown out of the way of a second blow.
+    const hit = battle.targetsOf(u, first.skill, first.action.target).filter((t) => t.team !== u.team);
+    const thrown = first.skill.knockback ?? first.skill.push;
+    const moves = !!(thrown || first.skill.pull);
+    const lost = hit.filter((t) => moves || (!!first.skill.hits?.length && battle.previewHits(u, first.skill, t).reduce((a, b) => a + b, 0) >= t.hp + battle.shieldOf(t)));
+    const mana = battle.skillMana(u, first.skill);
+    for (const second of list) {
+      if (second.action.id === first.action.id || second.skill.ap === 2 || onlyGuards(second.skill) || battle.skillMana(u, second.skill) + mana > u.mp) continue;
+      // (Shoved off, it can still be shot at.)
+      const shot = (t: Unit) => !!thrown && t.alive && !u.engagedWith && dist(u, t) + thrown <= battle.skillRange(u, battle.skillFor(u, second.skill));
+      if (lost.length && battle.targetsOf(u, second.skill, second.action.target).some((t) => lost.includes(t) && !shot(t))) continue;
+      const score = first.score + second.score;
+      if (!best || score > best.score) best = { ...first, score };
     }
   }
   return best;
@@ -344,7 +498,9 @@ function bestFrom(
  * The best main action from `from` that aims at one of `aims` (tile keys), if any scores: e.g. a party member going
  * for an enemy that's running away (the balance tools' Subjugation autopilot).
  */
-export function bestActionOn(battle: Battle, u: Unit, from: Point, aims: Set<string>): AiAction | null {
+export const bestActionOn = (battle: Battle, u: Unit, from: Point, aims: Set<string>): AiAction | null => deciding(battle, () => workBestActionOn(battle, u, from, aims));
+
+function workBestActionOn(battle: Battle, u: Unit, from: Point, aims: Set<string>): AiAction | null {
   let best: { action: AiAction; score: number } | null = null;
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
@@ -358,19 +514,26 @@ export function bestActionOn(battle: Battle, u: Unit, from: Point, aims: Set<str
   return best?.action ?? null;
 }
 
-/** Best free action (e.g. Kick) from where the unit stands now. */
-export function bestFreeAction(battle: Battle, u: Unit): AiAction | null {
-  if (!battle.canAct(u)) return null; // a turn-ending skill already ended the turn
+/** Best free action (e.g. Pocket Sand) from where the unit stands now. */
+export const bestFreeAction = (battle: Battle, u: Unit): AiAction | null => deciding(battle, () => workBestFreeAction(battle, u));
+
+function workBestFreeAction(battle: Battle, u: Unit): AiAction | null {
+  if (!battle.canAct(u) || u.bonusMove) return null; // a turn-ending skill already ended the turn
   return bestFrom(battle, u, u, true)?.action ?? null;
 }
 
 /**
- * Best main action from where the unit stands now. Falls back to overwatch
- * (aimed at the nearest enemy) or null to wait.
+ * Best main action from where the unit stands now: the first half of a pair if it still has its movement AP for one
+ * (see bestPair). Falls back to overwatch (aimed at the nearest enemy) or null to wait.
  */
-export function bestAction(battle: Battle, u: Unit): AiAction | null {
-  const best = bestFrom(battle, u, u, false);
-  if (best) return best.action;
+export const bestAction = (battle: Battle, u: Unit): AiAction | null => deciding(battle, () => workBestAction(battle, u));
+
+function workBestAction(battle: Battle, u: Unit): AiAction | null {
+  if (u.ap < 1 || u.bonusMove) return null;
+  const list = options(battle, u, u, false);
+  const best = bestOf(list);
+  const pair = bestPair(battle, u, list);
+  if (best) return (pair && pair.score > best.score ? pair : best).action;
   const foes = battle.knownFoes(u).map((f) => f.at);
   if (foes.length === 0) return null;
   const nearest = foes.reduce((a, b) => (dist(a, u) <= dist(b, u) ? a : b));
@@ -569,7 +732,7 @@ const ESCAPE_FOE_RADIUS = 8;
  * ESCAPE_FOE_RADIUS), and so does every tile on the way that passes right by a foe (2 per foe within 2 tiles). So it
  * runs for the side away from the party, not straight past an archer to the nearest edge.
  */
-function escapeField(battle: Battle, u: Unit): Map<string, number> {
+export function escapeField(battle: Battle, u: Unit): Map<string, number> {
   const foes = battle.knownFoes(u).map((f) => f.at);
   const { width, height } = battle.map;
   const nearFoe = (p: Point) => foes.reduce((n, f) => n + (dist(f, p) <= 2 + 1e-9 ? 1 : 0), 0);
@@ -712,7 +875,9 @@ function leavesOpponent(battle: Battle, u: Unit, opp: Unit, hit: number): boolea
  * it is (more so when hurt). Badly hurt units with nothing worth doing retreat;
  * others advance on the enemy.
  */
-export function planTurn(battle: Battle, u: Unit): AiPlan {
+export const planTurn = (battle: Battle, u: Unit): AiPlan => deciding(battle, () => workPlanTurn(battle, u));
+
+function workPlanTurn(battle: Battle, u: Unit): AiPlan {
   // Back at a post after falling back: it joins the group there, holding the post and fighting with them like any of
   // them, and falls back again in turn if it loses half of what it has left.
   if (u.fellBack && u.post && dist(u, u.post) <= DEFEND_LEASH + EPS) {
@@ -866,7 +1031,10 @@ function attackPlan(
   const how = tactics.get(battle)?.[u.team];
   let best: { plan: AiPlan; score: number } | null = null;
   for (const tile of tiles) {
-    const found = bestFrom(battle, u, tile, false, false);
+    const single = bestFrom(battle, u, tile, false, false);
+    // Staying put leaves it an AP for more.
+    const pair = single && tile.x === u.x && tile.y === u.y ? bestPair(battle, u) : null;
+    const found = pair && pair.score > single!.score ? pair : single;
     if (!found) continue;
     const free = bestFrom(battle, u, tile, true)?.score ?? 0;
     // Forest shelters from projectiles (worth as much as the old +20 Defense was at 20% cover).
@@ -909,7 +1077,9 @@ function crowdValue(battle: Battle, u: Unit, tile: Point): number {
  * at range: they pick whichever ranged mode (Direct or Indirect) gives the best turn, and
  * only fight in Melee when engaged (which happens on its own; see Battle.activeMode).
  */
-export function preferredMode(battle: Battle, u: Unit): number | null {
+export const preferredMode = (battle: Battle, u: Unit): number | null => deciding(battle, () => workPreferredMode(battle, u));
+
+function workPreferredMode(battle: Battle, u: Unit): number | null {
   const modes = battle.modesOf(u);
   if (!modes || battle.opponentOf(u) || !battle.skillIds(u).some((id) => SKILLS[id].switchMode)) return null;
   const ranged = modes.map((m, i) => ({ m, i })).filter(({ m }) => !hasTag(SKILLS[m], 'melee')).map(({ i }) => i);
@@ -946,7 +1116,9 @@ export function preferredMode(battle: Battle, u: Unit): number | null {
  * its best turn with the swapped weapon (a ranged shot) beats its best turn without. A tie (within SWAP_TIE) goes to
  * the melee weapon: the shot is no stronger, and readying it would only spend its cooldown.
  */
-export function preferredSwap(battle: Battle, u: Unit): string | null {
+export const preferredSwap = (battle: Battle, u: Unit): string | null => deciding(battle, () => workPreferredSwap(battle, u));
+
+function workPreferredSwap(battle: Battle, u: Unit): string | null {
   if (battle.weaponSwap(u)) return null;
   const id = battle.skillIds(u).find((sid) => {
     const st = battle.def(u, sid).toggleStatus;
@@ -1015,10 +1187,6 @@ const MAX_HOLD_TURNS = 2;
  */
 export const turnOrder = (units: readonly Unit[]): Unit[] => [...units.filter((u) => u.engagedWith), ...units.filter((u) => !u.engagedWith)];
 
-/**
- * Play one unit's whole turn (used by the tests and the simulator; the battle
- * scene runs the same steps with animations).
- */
 // ---- wandering ----------------------------------------------------------------------
 
 /** A wandering enemy walks this share of its Movement a turn. */
@@ -1185,52 +1353,115 @@ function villageField(battle: Battle): Map<string, number> {
   return out;
 }
 
-export function runAiTurn(battle: Battle, u: Unit): void {
+/** One thing a unit does on its turn (see aiTurn). */
+export type AiStep =
+  /** Ends its turn without a word: a camp that hasn't been alerted, a Statue holding still. */
+  | { do: 'stay' }
+  /** A calm wanderer's stroll. */
+  | { do: 'wander'; to: Point }
+  /** A Statue comes to life. */
+  | { do: 'wake' }
+  | { do: 'surrender' }
+  | { do: 'disengage' }
+  | { do: 'mode'; mode: number }
+  /** Readies the weapon on its belt (the Hand Bow). */
+  | { do: 'swap'; id: string }
+  | { do: 'move'; to: Point }
+  | { do: 'escape' }
+  | { do: 'use'; id: string; target: Point }
+  | { do: 'wait' };
+
+/** Does a Statue (Dormant) hold still this turn? Not one that came to raid a village (Defense): it would never get there. */
+function holdsStill(battle: Battle, u: Unit): boolean {
+  return u.statuses.some((s) => STATUSES[s.id]?.dormant) && u.posture !== 'raid' && u.hp >= u.stats.health
+    && !battle.living().some((t) => t.team !== u.team && dist(t, u) <= DORMANT_WAKE + EPS);
+}
+
+/** More free actions than anyone has: a turn always ends. */
+const MAX_ACTIONS = 8;
+
+/** What `u` does from where it stands: its free actions and its AP, on whatever is worth most, as steps (see aiTurn). */
+export function* aiActions(battle: Battle, u: Unit): Generator<AiStep, void, void> {
+  const on = () => u.alive && !battle.outcome() && battle.canAct(u) && !u.bonusMove;
+  function* frees(): Generator<AiStep, void, void> {
+    for (let i = 0; i < MAX_ACTIONS && on(); i++) {
+      const free = bestFreeAction(battle, u);
+      if (!free) return;
+      yield { do: 'use', ...free };
+    }
+  }
+  yield* frees();
+  for (let i = 0; i < MAX_ACTIONS && on(); i++) {
+    const action = bestAction(battle, u);
+    if (!action) {
+      if (!i) yield { do: 'wait' };
+      break;
+    }
+    yield { do: 'use', ...action };
+  }
+  // Free actions still work after a skill that doesn't end the turn.
+  yield* frees();
+}
+
+/**
+ * One unit's whole turn, a step at a time. Whoever plays it carries out each step before asking for the next: the
+ * battle scene with its animations, the tests and the simulations at once (runAiTurn). So both play the same turn.
+ */
+export function* aiTurn(battle: Battle, u: Unit): Generator<AiStep, void, void> {
   // An idle camp waits until it's alerted (Battle.wakeEnemies); wanderers roam.
   if (u.posture === 'idle' || u.posture === 'wander') {
     const to = u.posture === 'wander' ? wanderStep(battle, u) : null;
-    if (to) battle.move(u, to);
-    if (u.alive && battle.canAct(u)) battle.wait(u);
+    if (to) yield { do: 'wander', to };
+    if (u.alive && battle.canAct(u)) yield { do: 'stay' };
     return;
   }
-  // A Statue holds still until an enemy comes within DORMANT_WAKE tiles or it's hurt; then it wakes for good. One that
-  // came to raid a village (Defense) is awake: it would never get there.
-  if (u.statuses.some((s) => STATUSES[s.id]?.dormant)) {
-    const near = battle.living().some((t) => t.team !== u.team && dist(t, u) <= DORMANT_WAKE + EPS);
-    if (!near && u.hp >= u.stats.health && u.posture !== 'raid') {
-      battle.wait(u);
-      return;
-    }
-    u.statuses = u.statuses.filter((s) => !STATUSES[s.id]?.dormant);
+  // A Statue holds still until an enemy comes within DORMANT_WAKE tiles or it's hurt; then it wakes for good.
+  if (holdsStill(battle, u)) {
+    yield { do: 'stay' };
+    return;
   }
+  if (u.statuses.some((s) => STATUSES[s.id]?.dormant)) yield { do: 'wake' };
   if (shouldSurrender(battle, u)) {
-    battle.surrender(u);
+    yield { do: 'surrender' };
     return;
   }
-  if (shouldDisengage(battle, u)) battle.disengage(u);
-  if (!u.alive) return;
+  if (shouldDisengage(battle, u)) yield { do: 'disengage' };
+  if (!u.alive || battle.outcome()) return;
   const mode = preferredMode(battle, u);
-  if (mode !== null) battle.setWeaponMode(u, mode);
+  if (mode !== null) yield { do: 'mode', mode };
   const swap = preferredSwap(battle, u);
-  if (swap) battle.perform(u, swap, u);
+  if (swap) yield { do: 'swap', id: swap };
   const plan = planTurn(battle, u);
-  if (battle.canMove(u) && (plan.moveTo.x !== u.x || plan.moveTo.y !== u.y)) battle.move(u, plan.moveTo, watchesForOverwatch(u));
+  if (battle.canMove(u) && (plan.moveTo.x !== u.x || plan.moveTo.y !== u.y)) yield { do: 'move', to: plan.moveTo };
   if (shouldEscape(battle, u)) {
-    battle.escape(u);
+    yield { do: 'escape' };
     return;
   }
-  if (!battle.canAct(u)) return;
-  const free = bestFreeAction(battle, u);
-  if (free) battle.perform(u, free.id, free.target);
-  if (!battle.canAct(u) || battle.outcome()) return;
-  const action = bestAction(battle, u);
-  if (action) battle.perform(u, action.id, action.target);
-  else battle.wait(u);
-  // Free actions still work after a move or a skill that doesn't end the turn.
-  if (!free && u.alive && !battle.outcome()) {
-    const late = bestFreeAction(battle, u);
-    if (late) battle.perform(u, late.id, late.target);
-  }
+  if (!u.alive || battle.outcome() || !battle.canAct(u)) return;
+  yield* aiActions(battle, u);
+  // Nimble Escape (Hit and Run): the free move after its last AP.
   const away = bonusMoveTile(battle, u);
-  if (away) battle.move(u, away, watchesForOverwatch(u));
+  if (away) yield { do: 'move', to: away };
+}
+
+/** Carry out a step at once. */
+export function takeStep(battle: Battle, u: Unit, step: AiStep): void {
+  switch (step.do) {
+    case 'stay':
+    case 'wait': battle.wait(u); break;
+    case 'wander': battle.move(u, step.to); break;
+    case 'wake': u.statuses = u.statuses.filter((s) => !STATUSES[s.id]?.dormant); break;
+    case 'surrender': battle.surrender(u); break;
+    case 'disengage': battle.disengage(u); break;
+    case 'mode': battle.setWeaponMode(u, step.mode); break;
+    case 'swap': battle.perform(u, step.id, u); break;
+    case 'move': battle.move(u, step.to, watchesForOverwatch(u)); break;
+    case 'escape': battle.escape(u); break;
+    case 'use': battle.perform(u, step.id, step.target); break;
+  }
+}
+
+/** Play one unit's whole turn at once (the tests and the simulator; the battle scene animates the same steps). */
+export function runAiTurn(battle: Battle, u: Unit): void {
+  for (const step of aiTurn(battle, u)) takeStep(battle, u, step);
 }

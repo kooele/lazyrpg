@@ -6,7 +6,7 @@
 // Every list flag is a comma list; the job is their cross product (see jobs.ts). Flags: name, seeds, seedStart,
 // workers, level, talent (F-S), quality (crude, common, fine, masterwork, expected), size, builds (guardian, caster,
 // archer, cleric, bruiser), foes (enemy types) and count (how many of each), or a plan (see jobs.ts) with its
-// skulls, levelOffset, ratio and qtype. Writes tools/balance/out/<name>.json (every run, plus a summary per cell) and
+// skulls, levelOffset, ratio, qtype and questStart. Writes tools/balance/out/<name>.json (every run, plus a summary per cell) and
 // prints the summary table.
 import { spawn } from 'node:child_process';
 import { cpus } from 'node:os';
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
-const NUMERIC = new Set(['seeds', 'seedStart', 'workers', 'level', 'size', 'skulls', 'levelOffset', 'count', 'ratio']);
+const NUMERIC = new Set(['seeds', 'seedStart', 'workers', 'level', 'size', 'skulls', 'levelOffset', 'count', 'ratio', 'questStart']);
 const SCALAR = new Set(['name', 'seeds', 'seedStart', 'workers', 'plan']);
 
 const args = { name: 'run', seeds: 50 };

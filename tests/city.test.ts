@@ -478,29 +478,29 @@ describe('ranks and the leaderboard', () => {
     expect(high(3650)).toBeGreaterThan(high(1));
   });
 
-  it("a quest type's threatScale picks the group, not the skulls: a harder type gets a weaker group for the same danger", () => {
+  it("a quest type's number picks the group, not the skulls: a harder type gets a weaker group for the same danger", () => {
     const sc = GUILD.questTypes.threatScale;
-    expect(sc.subjugation).toBeGreaterThan(sc.assault);
-    let typed = 0, raw = 0, n = 0;
-    for (let i = 0; i < 60; i++) {
-      const subj = makeQuest('B', 1, makeRng(900 + i), false, 'subjugation');
-      const assault = makeQuest('B', 1, makeRng(900 + i), false, 'assault');
-      const defense = makeQuest('B', 1, makeRng(900 + i), false, 'defense');
+    expect(sc.defense).toBeGreaterThan(sc.subjugation);
+    let typed = 0, raw = 0;
+    const n = 60;
+    for (let i = 0; i < n; i++) {
+      const [subj, assault, defense] = (['subjugation', 'assault', 'defense'] as const).map((t) => makeQuest('B', 1, makeRng(900 + i), false, t));
       // All within the B range (Defense's bigger wave too), give or take a group that can't quite fit...
       for (const q of [subj, assault, defense]) {
         expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.B.skulls[0] - 1);
         expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.B.skulls[1] + 1);
       }
-      // (The great beasts hold their lairs far better than most: they have a scale of their own there.)
-      if (Object.keys(assault.mix).some((t) => ENEMIES[t].lair)) continue;
-      n++;
-      typed += dangerRating(subj) - dangerRating(assault);
-      // ...but fought edge to edge (no type), the Subjugation's group is the weaker one.
-      raw += dangerRating({ ...subj, type: undefined }) - dangerRating({ ...assault, type: undefined });
+      typed += dangerRating(subj) - dangerRating(defense);
+      // ...but fought edge to edge (no type), the Defense's group is the weaker one.
+      raw += dangerRating({ ...subj, type: undefined }) - dangerRating({ ...defense, type: undefined });
     }
     // (Mixes come in steps, so the two land a little apart: within a skull on average.)
     expect(Math.abs(typed / n)).toBeLessThan(1);
-    expect(raw / n).toBeLessThan(-0.1);
+    expect(raw / n).toBeGreaterThan(0.3);
+    // An Assault makes less of numbers: the same pack is worth fewer skulls there, a lone brute as many.
+    const inHideout = (mix: Record<string, number>) => questDifficulty({ mix, type: 'assault' }) - questDifficulty({ mix });
+    expect(inHideout({ orc: 12 })).toBeLessThan(-0.5);
+    expect(Math.abs(inHideout({ troll: 1 }))).toBeLessThan(0.5);
   });
 
   it('variety: every half skull up to 10 can draw on at least three groups, at more than one location; S rank goes up to the strongest group', () => {

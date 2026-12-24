@@ -67,6 +67,34 @@ describe('Spacing', () => {
     expect(attack(ring)).toBe(Math.round(100 * 0.9 ** 4 * 0.93 ** 4)); // about half
   });
 
+  it('walls, rocks and buildings leave no room either; deep water, fences and the edge of the map do', () => {
+    const attack = (tiles: [number, number, Terrain][], at: [number, number] = [5, 4], foe: [number, number] = [9, 7]) => {
+      const map = openMap();
+      for (const [x, y, t] of tiles) map.tiles[y][x] = t;
+      const { battle, units: [u] } = setup([{ team: 'player', at }, { at: foe }], map);
+      expect(battle.stat(u, 'mAtk')).toBe(battle.stat(u, 'pAtk'));
+      return battle.stat(u, 'pAtk');
+    };
+    for (const solid of ['wall', 'rock', 'building'] as const) {
+      expect(attack([[6, 4, solid]]), solid).toBe(90);
+      expect(attack([[6, 5, solid]]), solid).toBe(93);
+    }
+    for (const open of ['water', 'barricade', 'river', 'forest'] as const) expect(attack([[6, 4, open]]), open).toBe(100);
+    expect(attack([], [0, 0], [9, 7])).toBe(100); // the corner of the map
+    expect(attack([[4, 3, 'wall'], [5, 3, 'wall'], [6, 3, 'wall']])).toBe(78); // its back to a straight wall
+    expect(attack([[5, 3, 'wall']], [5, 4], [6, 4])).toBe(81); // a wall and a foe, like two foes
+  });
+
+  it('a unit with a choice of tiles strikes from where the walls leave it room', () => {
+    const map = openMap();
+    for (let x = 3; x <= 7; x++) map.tiles[2][x] = 'wall';
+    const { battle, units: [u, foe] } = setup([{ c: makeEnemy('bandit_chief', 10, makeRng(1)), at: [2, 4] }, { team: 'player', at: [5, 4] }], map);
+    battle.endPhase();
+    const { moveTo } = planTurn(battle, u);
+    expect(dist(moveTo, foe)).toBeLessThanOrEqual(1.5);
+    expect(moveTo.y).toBeGreaterThan(3); // not between the hero and the wall
+  });
+
   it("leaves out the fallen, those who left, and Stealthed foes (it would give them away), but not one's own Stealthed friends", () => {
     const { battle, units: [u, foe, friend] } = setup([{ team: 'player', at: [5, 4] }, { at: [6, 4] }, { team: 'player', at: [4, 4] }]);
     const hide = (x: Unit) => x.statuses.push({ id: 'stealth', name: 'Stealthed', debuff: false, stacks: 1, amount: 0, turns: 2, tick: 'start' });

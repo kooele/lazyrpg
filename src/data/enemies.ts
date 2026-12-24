@@ -328,3 +328,9 @@ export const WORTH_UNIT = parsed.unit;
 export const ELITE_TYPES: ReadonlySet<string> = new Set(Object.values(ENEMIES).filter((e) => e.adventurer && e.level > ENEMIES[POSTING.eliteAbove].level).map((e) => e.id));
 
 for (const t of Object.values(UNIT_TAGS)) UNIT_TAG_NAMES[t.id] = t.name;
+
+/** The strongest type of a mix: the highest level, the first of them (a Bounty Hunt's ringleader is one of these). */
+export function leaderOf(mix: Record<string, number>): string | undefined {
+  const types = Object.keys(mix).filter((t) => mix[t] > 0 && ENEMIES[t]);
+  return types.length ? types.reduce((a, b) => (ENEMIES[b].level > ENEMIES[a].level ? b : a)) : undefined;
+}

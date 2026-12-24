@@ -641,7 +641,7 @@
       "name": "Grim Harvest", "description": "Strike an adjacent enemy, harder the more it has already bled.",
       "tags": ["melee", "physical", "engage"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2,
-      "hits": [{ "pAtk": 0.6, "missingHp": 0.1 }]
+      "hits": [{ "pAtk": 1, "missingHp": 0.1 }]
     },
     "reaping_arc": {
       "name": "Reaping Arc", "description": "Sweep a grave-cold blade through every enemy around you.",
@@ -669,7 +669,7 @@
     "witchfire": {
       "name": "Witchfire", "description": "Hurl green witchfire that sets an enemy alight.",
       "tags": ["projectile", "magical", "debuff"],
-      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 1.6}], "applyStatus": [{"status": "burn", "stacks": 1}]
+      "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "hits": [{"mAtk": 1.6}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "set_spear": {
       "name": "Set Spear", "description": "Brace a spear against a charge: the first enemy to come at you is struck and thrown back.",
@@ -787,7 +787,7 @@
     },
     "roar": {
       "name": "Roar", "description": "A terrifying roar that blinds nearby enemies with fear.",
-      "tags": ["monster", "area", "debuff"],
+      "tags": ["monster", "melee", "area", "debuff"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 2, "cooldown": 4,
       "applyStatus": [{ "status": "blind", "turns": 2 }]
     },
@@ -847,7 +847,7 @@
     },
     "wail": {
       "name": "Wail", "description": "A deathly wail that hurts and blinds every enemy nearby.",
-      "tags": ["monster", "area", "magical", "debuff"],
+      "tags": ["monster", "melee", "area", "magical", "debuff"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 2, "cooldown": 4,
       "hits": [{ "mAtk": 0.6 }], "applyStatus": [{ "status": "blind", "turns": 1 }]
     },
@@ -971,12 +971,12 @@
     },
     "wing_buffet": {
       "name": "Wing Buffet", "description": "Beat its wings to throw back every enemy next to it.",
-      "tags": ["monster", "area", "physical", "knockback"],
+      "tags": ["monster", "melee", "area", "physical", "knockback"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 1.5, "cooldown": 3, "hits": [{"pAtk": 0.4}], "knockback": 1
     },
     "wing_buffet_great": {
       "name": "Wing Buffet", "description": "Beat its great wings to throw back every enemy nearby.",
-      "tags": ["monster", "area", "physical", "knockback"],
+      "tags": ["monster", "melee", "area", "physical", "knockback"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 2, "cooldown": 3, "hits": [{"pAtk": 0.5}], "knockback": 2
     },
     "flight": {
@@ -1031,12 +1031,12 @@
     },
     "tail_sweep": {
       "name": "Tail Sweep", "description": "Sweep its tail through every enemy next to it.",
-      "tags": ["monster", "area", "physical", "knockback"],
+      "tags": ["monster", "melee", "area", "physical", "knockback"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 1.5, "cooldown": 3, "hits": [{"pAtk": 0.7}], "knockback": 1
     },
     "tail_sweep_great": {
       "name": "Tail Sweep", "description": "Sweep its huge tail through every enemy nearby.",
-      "tags": ["monster", "area", "physical", "knockback"],
+      "tags": ["monster", "melee", "area", "physical", "knockback"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 2, "cooldown": 3, "hits": [{"pAtk": 0.8}], "knockback": 2
     },
     "frightful_presence_3": {
@@ -1141,7 +1141,7 @@
     },
     "stomp": {
       "name": "Stomp", "description": "Stamp the ground so every enemy nearby staggers.",
-      "tags": ["monster", "area", "physical", "debuff"],
+      "tags": ["monster", "melee", "area", "physical", "debuff"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 1.5, "cooldown": 3, "hits": [{"pAtk": 0.6}], "applyStatus": [{"status": "staggered", "turns": 1}]
     },
     "grab": {
@@ -1246,7 +1246,7 @@
     },
     "ground_pound": {
       "name": "Ground Pound", "description": "Pound the ground so every enemy nearby staggers.",
-      "tags": ["monster", "area", "physical", "debuff"],
+      "tags": ["monster", "melee", "area", "physical", "debuff"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 1.5, "cooldown": 3, "hits": [{"pAtk": 0.7}], "applyStatus": [{"status": "staggered", "turns": 1}]
     },
     "unstoppable": {

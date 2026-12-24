@@ -715,8 +715,8 @@ export interface EnemyDef {
   /** The great beasts: what an Assault on one's home calls it ("Lair", "Eyrie"). */
   lair?: string;
   /**
-   * How dangerous it is in a quest type next to most enemies (its power is multiplied by this on top of
-   * questTypes.threatScale in guild.json); types left out: 1. Measured by tools/balance/typefit.sim.ts.
+   * How dangerous it is in each quest type next to a plain fight (its power is multiplied by this). Types left out go by
+   * the quest type's average (questTypes.threatScale in guild.json). Measured by tools/balance/typefit.sim.ts.
    */
   threat?: Partial<Record<QuestType, number>>;
   /** Monsters: public/art/monsters/<type id>.svg, drawn as `kind` in `color` (tools/generate-art.mjs).
@@ -1016,7 +1016,7 @@ export interface Quest {
   mix: Record<string, number>;
   /** Collect Resources: the resource it asks for (questTypes.collect.resources in guild.json). */
   resource?: string;
-  /** Bounty Hunt: the wanted foe's name (one of its enemies, the main foe's type, made tougher in battle). */
+  /** Bounty Hunt: the name of the band's ringleader, the strongest of its enemies (or of the outlaw, if there's only one). */
   target?: string;
   /** Bounty and Treasure Hunts pay no gold (`reward` 0): what the band is worth with everyone who can surrender taken prisoner, or all of the treasure. */
   worth?: number;

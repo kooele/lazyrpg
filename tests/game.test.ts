@@ -1477,6 +1477,7 @@ describe('progression and enemy behaviour', () => {
         archer.stats.pAtk = 5000;
       }
       battle.endPhase();
+      [u.ap, u.moved] = [1, true]; // its action alone: with both AP it would throw a knife first
       return bestAction(battle, u)?.id;
     };
     const withCharge = (type: string) => () => {

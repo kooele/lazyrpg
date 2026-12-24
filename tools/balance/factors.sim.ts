@@ -30,7 +30,7 @@ import { ROUND_CAP } from './sim';
 const DUEL_BUILDS = POWER.referenceParty.slice(0, 4);
 /** The two middle builds' factors this far apart (or more) don't agree on how strong a type is. */
 const SPLIT = 1.6;
-const N = Number(process.env.N ?? 12);
+const N = Number(process.env.N ?? 24);
 const STEPS = Number(process.env.STEPS ?? 9);
 
 type Make = (rng: Rng) => Character;

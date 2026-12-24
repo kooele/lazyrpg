@@ -23,6 +23,8 @@ Units need room to fight. Every unit standing next to another, **friend or foe**
 
 - **Each neighbour takes its share of what's left**, with no cap, like any other penalty in the game (`pctFactor`). Two
   straight neighbours make -19%, four make -34%, and a unit surrounded on all 8 sides fights at about half strength.
+- **Walls count too** (added later): a wall, rock or building next to a unit takes as much as a unit there would. Deep water,
+  fences and the map's edge don't.
 - **Allies give no bonus.** What a friend beside you does is take up a tile an enemy can't stand on. That protects you
   already, so it doesn't add Defense on top.
 - **Doesn't count:** units bleeding out, those that have left, and Stealthed units the other side can't see (or the
@@ -191,7 +193,8 @@ Spacing and Circling.)
 
 ### 6. Balance Pass
 
-The plan was a full pass. It turned out not to be needed: the finished game was measured against the old one first, on the
+(A full pass followed after all, once walls counted for Spacing and enemies used all their skills: see Last calibration in
+`tools/balance/README.md`.) The plan was a full pass. It turned out not to be needed then: the finished game was measured against the old one first, on the
 same battles.
 
 - **The party does slightly worse:** 1.6 points of score (±0.4) over 1,272 battles, two sizes of every enemy group

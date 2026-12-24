@@ -41,6 +41,8 @@ export interface JobArgs {
   random?: number[];
   /** Plans 'foeskulls', 'groups' and 'levels': fight as this quest type. */
   qtype?: string[];
+  /** Plan 'levels': the first of its quests to fight (the rest follow), for quests no earlier report has had. */
+  questStart?: number[];
   /** For plan 'types': target power ratios (party / quest). */
   ratio?: number[];
 }
@@ -159,7 +161,8 @@ function levelCells(a: JobArgs): Cell[] {
   const per = a.count?.[0] ?? 12;
   for (const level of list(a.level, [1, 3, 5, 8, 10, 13, 15, 18, 20])) {
     const s = skullsAtLevel(level);
-    for (let i = 0; i < per; i++) {
+    const from = a.questStart?.[0] ?? 0;
+    for (let i = from; i < from + per; i++) {
       const rng = makeRng(5000 + i * 19 + level);
       const type = (a.qtype?.[0] as QuestType | undefined) ?? rollQuestType(adventurerRank(level), rng);
       const q = pickEncounter(Math.max(0.5, s - 0.25 + rng() * 0.5), [0, 99], type, rng);
