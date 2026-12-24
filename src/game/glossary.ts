@@ -5,7 +5,7 @@
 // - Only what the player needs to play: what something does, what it costs, what changes it. No formulas (give a few
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
-import { ARMORS, MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, WEAPONS, hasTag, xpToNext } from '../data/content';
+import { ARMORS, MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SKILL_TREES, SMITHY, STATUSES, WEAPONS, hasTag, xpToNext } from '../data/content';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, oddJobsGold, trainingXp } from '../data/guild';
 import { COVERS, LANDS, PROPS, type Look } from '../data/lands';
 import { STAT_CONFIG } from '../data/stats';
@@ -470,26 +470,28 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Rough Ground',
     `Ground that costs more Movement than grass (undergrowth, crops, rubble, snowdrifts, mud, shallow water) also counts as 2 tiles for charges, so they reach less far across it. Leaps and teleports don't mind.\n\n`
     + `Fliers and spiders move over any ground as if it were grass, cover and ledges included.`);
-  add('Battle', 'Shallow Water', `Wading into shallow water puts out Burn, and a unit standing in it at the end of its turn stops burning before it's hurt. Ice skills freeze it over, and Lightning Strike runs through it to the tiles around. Units thrown into deep water crash as if it were a wall.`);
+  add('Battle', 'Shallow Water', `Wading into shallow water puts out Burn, and a unit standing in it at the end of its turn stops burning before it's hurt. A Blizzard or Frozen Ground can freeze it over, and Lightning Strike runs through it to the tiles around. Units thrown into deep water crash as if it were a wall.`);
   const made = [...Object.values(COVERS), ...Object.values(PROPS)];
   const breaks = (tough: number) => made.filter((m) => m.tough === tough).map((m) => m.name.toLowerCase()).join(', ');
-  const skillsWith = (tag: string) => [...new Set(Object.values(SKILLS).filter((s) => hasTag(s, tag) && !hasTag(s, 'monster')).map((s) => s.name))].join(', ');
+  const learnable = [...new Set([...Object.values(WEAPONS).flatMap((w) => w.skills), ...SKILL_TREES.flatMap((t) => t.skills)])].map((id) => SKILLS[id]);
+  const skillsWith = (tag: string) => learnable.filter((s) => hasTag(s, tag)).map((s) => s.name).join(', ');
   add('Battle', 'Breaking Terrain',
     `Heavy hits break what stands where they land, and the cover they strike over. The hit itself still counts that cover.\n\n`
     + `• Easily broken (${breaks(1)}): a charge runs straight through, and a unit thrown into them is enough.\n`
-    + `• Smashing skills (${skillsWith('smashing')}; ogres, minotaurs, golems) also break: ${breaks(2)}, ice.\n`
+    + `• Smashing skills (${skillsWith('smashing')}; ogres, minotaurs, golems) also break: ${breaks(2)}.\n`
     + `• Shattering skills (${skillsWith('shattering')}; hill giants, great dragons) also break: ${breaks(3)}, ruined walls, palisades, bridges. They fell trees.\n\n`
     + `You can aim these at a thing with nobody there. Boulders, wells, cliffs, buildings and solid walls never break.`);
-  const { burning, freezing } = STAT_CONFIG;
+  const { burning, tileStacks } = STAT_CONFIG;
   add('Battle', 'Wildfire',
-    `Fire skills and Lightning Strike set light to what burns on the tiles they hit: undergrowth, crops, trees, bridges and anything wooden. Damp things don't burn: snowy trees, and what grows underground.\n\n`
+    `Undergrowth, crops, trees, bridges and wooden things catch fire once fire has lain on their tile long enough: Firestorm or Burning Ground. A direct hit from a fire skill doesn't light them. Snowy trees and what grows underground don't burn.\n\n`
+    + `• Fire adds stacks to a tile as to a unit standing there. At ${tileStacks.needed}, by the end of the second round, what's on it catches fire.\n`
     + `• Whoever enters a burning tile, or ends a turn on one, gets a stack of Burn.\n`
-    + `• At the end of each round, fire spreads to whatever burns on the tiles next to it (not diagonally). A stone wall in between stops it.\n`
-    + `• Undergrowth burns for ${burning.undergrowth} rounds, crops ${burning.crops}, trees and bridges ${burning.tree}, other wooden things ${burning.wood}. Then they're gone: burnt ground hides nobody, and a burnt tree no longer blocks the view.\n`
-    + `• Undergrowth on fire hides nobody.\n\nRain, ice skills and Blizzard put it out. ${Hover} a tile to see if it's about to catch fire.`);
+    + `• At the end of each round, it has a ${pct(burning.spread)} chance to spread to each thing that burns on the tiles next to it (not diagonally). A stone wall in between stops it.\n`
+    + `• Undergrowth burns for ${burning.undergrowth} rounds, crops ${burning.crops}, trees and bridges ${burning.tree}, other wooden things ${burning.wood}. Then they're gone, and a burnt tree no longer blocks the view. Undergrowth hides nobody once it's alight.\n`
+    + `\nRain, Blizzard and Frozen Ground put it out. ${Hover} a tile to see its stacks, or if fire may reach it.`);
   add('Battle', 'Ice',
-    `Ice skills freeze shallow water and mud on the tiles they hit for ${freezing.rounds} rounds, and put out fire there. A Blizzard, and the Frozen Ground it leaves, keep them frozen for as long as they last.\n\n`
-    + `• Ice and frozen mud are as quick to walk on as grass.\n• A unit thrown onto ice slides on across it.\n• Fire melts ice, and snowdrifts too.`);
+    `Shallow water and mud freeze once a Blizzard or Frozen Ground has lain on them long enough. It adds stacks to a tile as to a unit standing there, and at ${tileStacks.needed}, by the end of the second round, the tile freezes. A direct hit from an ice skill doesn't freeze it.\n\n`
+    + `• They stay frozen until a Firestorm or Burning Ground melts them. Fire melts snowdrifts too.\n• Ice and frozen mud are as quick to walk on as grass.\n• A unit thrown onto ice slides on across it.`);
   const lands = (list: readonly Look[]) => list.map((l) => `• ${LANDS[l].name}: ${LANDS[l].about}`).join('\n');
   add('Battle', 'Landscapes',
     `Where a quest is decides what you fight on: its details, and the places on the regional map, say which to expect.\n\n`
@@ -581,7 +583,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Firestorm, Blizzard and Rain cover the ground for a few turns.\n\n`
     + `• Firestorm and Blizzard hurt anyone who enters or ends a turn in them, and add a stack of Burn or Chilled per hit. When they run out, they leave ${STATUSES.explosion.zone!.turns} turns of Burning or Frozen Ground.\n`
     + `• Burning Ground and Frozen Ground deal no damage themselves: they add a stack to anyone who enters, and ${STATUSES.explosion.zone!.endTurnHits} to anyone who ends a turn there. An Explosion (Burn's 3rd stack) or Freezing (Chilled's 3rd) leaves a tile of them under its target too.\n`
-    + `• A tile holds one of these at a time: a new one replaces the old there.\n• Rain puts out fires. −25% P.Atk and M.Atk while standing in it, and walking in adds a Chilled stack (if chilled) and removes a Burn stack.\n• Draft spreads fire on the tiles it hits 1.5 tiles around.`);
+    + `• A tile holds one of these at a time: a new one replaces the old there. Burning Ground doesn't replace a Firestorm, though, nor Frozen Ground a Blizzard.\n• Rain puts out fires. −25% P.Atk and M.Atk while standing in it, and walking in adds a Chilled stack (if chilled) and removes a Burn stack.\n• Draft spreads fire on the tiles it hits 1.5 tiles around.`);
   add('Battle', 'Stacks',
     `Burn, Chilled and Shocked come in stacks. Stacks don't last a set number of turns: the unit loses one each turn. A unit with 2 stacks is affected just as much as with 1, for one more turn; a status shows its stacks as Burn (2).\n\n`
     + `Poison (spiders, wyverns) stacks too, but each stack adds to its damage.`);

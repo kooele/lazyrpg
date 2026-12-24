@@ -573,23 +573,25 @@ A battle's map is one of the **landscapes** in `src/data/lands.ts`, laid out by 
 
 **High ground** (`highGround`; `BattleMap.heights`): a unit a level above another deals it 10% more damage and takes 10% less from it, sees 1 tile further a level, and hills block the view between units below them on both sides. A slope is half a level and costs nothing extra; climbing a ledge costs 8 extra Movement, going down one 2. A unit thrown off a ledge falls.
 
-**Breaking terrain** (`src/game/ground.ts`; toughness in `COVERS` and `PROPS`, `src/data/lands.ts`): nothing has Health or is random. A skill breaks everything up to its force where it lands, and the cover it strikes over; its own hit still counts that cover. Skills carry their force as a tag in `skills.json`.
+**Breaking terrain** (`src/game/ground.ts`; toughness in `COVERS` and `PROPS`, `src/data/lands.ts`): things have no Health, and there's no chance in it. A skill breaks everything up to its force where it lands, and the cover it strikes over; its own hit still counts that cover. Skills carry their force as a tag in `skills.json`.
 
 | Breaks to | What | Leaves |
 |---|---|---|
 | A charge, a unit thrown into it | Fence, hedge, railing, haystack, crates | Open ground |
-| **Smashing** (Shield Slam, Power Strike, Heroic Leap; Smash, Ride Down, Stomp...) | Barricade, fallen log, driftwood, gravestones, cart, boat, stalagmites, charred trunk, ice | Open ground (rubble from stone) |
+| **Smashing** (Shield Slam, Power Strike, Heroic Leap; Smash, Ride Down, Stomp...) | Barricade, fallen log, driftwood, gravestones, cart, boat, stalagmites, charred trunk | Open ground (rubble from stone) |
 | **Shattering** (Brutalize, Explosion!; Hurl Boulder, a great dragon's Tail Sweep) | Stone wall, tomb, column, ruined wall, palisade, tree, bridge | Rubble, a tree stump, shallow water under a bridge |
 
-Boulders, wells, stumps, cliffs, buildings and solid walls never break. Smashing charges run through what they break. A single-target skill can be aimed at a thing with nobody there if it would break it, set it on fire, freeze it or put it out.
+Boulders, wells, stumps, cliffs, buildings and solid walls never break. Smashing charges run through what they break. A single-target skill can be aimed at a thing with nobody there if it would break it.
 
-**Fire** (tag `fire`, and `lightning`; `burning` in `stats.json`, what it does to units in `grounds` in `skills.json`): undergrowth, crops, trees, bridges and wooden things catch fire where a fire skill lands. At the end of every round fire spreads to what burns on the 4 tiles beside it, unless a stone wall stands between, and what has burnt for its rounds (crops and wooden things 1, undergrowth 2, trees and bridges 3) is gone: burnt ground, a charred trunk, or shallow water. A burning tile gives a stack of Burn to whoever enters it or ends a turn there. Snowy trees and what grows underground don't burn; Rain, ice and shallow water put fire out.
+**Fire and ice lie on tiles** (Firestorm and Burning Ground, Blizzard and Frozen Ground) and add **stacks** to them, just as to a unit standing there: a storm one as it lands, and each of them two at the end of a round, less the one that runs out. At 3 (`tileStacks` in `stats.json`), which takes until the end of the second round, what burns on the tile and the wooden cover around it catch fire, or shallow water and mud freeze. Direct hits from fire and ice skills, breath attacks and Lightning Strike don't: only their 3rd stack on a unit does, by leaving Burning or Frozen Ground under it.
 
-**Ice** (tag `ice`; `freezing` in `stats.json`): shallow water and mud freeze where an ice skill lands, for 3 rounds or as long as a Blizzard or Frozen Ground lies there. Ice costs 4 Movement like grass, and a thrown unit slides on across it. Fire melts it, and snowdrifts too. Frozen (Chilled's 3rd stack) leaves 2 turns of **Frozen Ground** under the target, as Explosion leaves Burning Ground.
+**Wildfire** (`burning` in `stats.json`, what it does to units in `grounds` in `skills.json`): undergrowth, crops, trees, bridges and wooden things burn. At the end of every round a fire has a 50% chance to spread to each thing that burns on the 4 tiles beside it, unless a stone wall stands between, and what has burnt for its rounds (crops and wooden things 1, undergrowth 2, trees and bridges 3) is gone: burnt ground, a charred trunk, or shallow water. A burning tile gives a stack of Burn to whoever enters it or ends a turn there. Snowy trees and what grows underground don't burn; Rain, Blizzard and Frozen Ground put fire out.
+
+**Ice** stays until a Firestorm or Burning Ground comes to lie on it. It costs 4 Movement like grass, and a thrown unit slides on across it. Burning Ground on ice melts it and goes out; fire melts snowdrifts too.
 
 **Lightning Strike** in shallow water hits everyone in the water up to 2 tiles around, down to half as hard.
 
-The AI knows all this: it walks by what the ground costs, humans go from cover to cover, and everyone but beasts likes a place sheltered from shooters. It stays out of fire and of what is about to burn, prefers to burn foes standing in something that burns, not its own side, and counts breaking a foe's cover for something.
+The AI knows all this: it walks by what the ground costs, humans go from cover to cover, and everyone but beasts likes a place sheltered from shooters. It stays out of fire and of what may be about to burn, and counts breaking a foe's cover for something.
 
 ### Art
 

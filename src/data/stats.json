@@ -64,7 +64,8 @@
   },
 
   "burning": {
-    "_comment": "Fire on the ground. A thing that catches fire (undergrowth, crops, trees, a bridge, anything wooden) burns for this many rounds, then it's gone. wood: fences, barricades, logs, crates and the like. At the end of each round fire passes to everything that burns on the tiles beside it.",
+    "_comment": "Fire on the ground. A thing that catches fire (undergrowth, crops, trees, a bridge, anything wooden) burns for this many rounds, then it's gone. wood: fences, barricades, logs, crates and the like. spread: the chance, at the end of each round, that fire passes to each thing that burns on the tiles beside it.",
+    "spread": 0.5,
     "undergrowth": 2,
     "crops": 1,
     "tree": 3,
@@ -72,9 +73,9 @@
     "wood": 1
   },
 
-  "freezing": {
-    "_comment": "Ice on the ground. Shallow water and mud hit by an Ice skill, or under an ice effect, freeze over and can be walked on like grass for this many rounds. Fire melts them at once.",
-    "rounds": 3
+  "tileStacks": {
+    "_comment": "Fire and ice lying on a tile (Firestorm, Burning Ground, Blizzard, Frozen Ground) add stacks to it as to a unit standing there: its castHits as a storm lands, endTurnHits at the end of each round, less the stack that runs out. At this many, what burns there catches fire, or shallow water and mud freeze (until fire melts them).",
+    "needed": 3
   },
 
   "highGround": {

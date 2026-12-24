@@ -38,7 +38,7 @@ Rough Ground, Shallow Water, Breaking Terrain, Wildfire, Ice, Landscapes, Hideou
 
 The rules are in `src/game/ground.ts` (what each thing does) and in `Battle` under "the ground" (when).
 
-**No Health, nothing random.** A thing breaks at the first hit with enough force, or doesn't, so a preview can say so before
+**No Health, no chance.** A thing breaks at the first hit with enough force, or doesn't, so a preview can say so before
 the player commits. How hard things are (toughness 1 to 3) goes by what they're made of:
 
 | Thing | What makes sense | So |
@@ -52,16 +52,24 @@ the player commits. How hard things are (toughness 1 to 3) goes by what they're 
 - An area hit takes what's inside its tiles, and the cover on lines between two of them. Cover on its rim stays.
 - Ordinary attacks break nothing, or every fence would be gone by the second round.
 
-**Fire** spreads once a round, a tile at a time and never diagonally, at the end of the round. So everyone has a turn to step
-out of what is about to burn, and hovering shows it. It burns out by itself (1 to 3 rounds), and leaves ground that no longer
-burns, so a fire runs through a wood once. It needs something to burn: open grass, roads and snow stop it, so a map never
-burns whole. A burning tile gives one Burn on entering and one at the end of a turn, without a hit of its own.
+**Tiles take stacks like units do.** Fire and ice skills used to light or freeze whatever they hit, so one Ignite (30 mana, 1 AP)
+could start a forest fire or bridge a river. Now it takes an effect lying on the tile (a storm, or the ground a 3rd stack
+leaves) and 3 stacks, counted as on a unit standing there. Both kinds get there at the end of their second round, so there's
+time to see it coming: hovering shows a tile's stacks, and a storm's preview says in how many rounds.
+
+**Fire** spreads once a round, a tile at a time and never diagonally, at the end of the round, by a 50% chance for each thing
+beside it. That's the one bit of chance in the terrain: how a wood burns can't be planned to the tile, only that it might. So
+everyone has a turn to step away from what may burn, and hovering shows the chance. It burns out by itself (1 to 3 rounds), and
+leaves ground that no longer burns, so a fire runs through a wood once. It needs something to burn: open grass, roads and snow
+stop it, so a map never burns whole. A burning tile gives one Burn on entering and one at the end of a turn, without a hit of
+its own.
 
 **Trees** burn for 3 rounds and leave a trunk that can be seen over. Felled, they leave a stump. Both open the view, so the
 archers' forest changes as the battle goes on. **Bridges** always leave shallow water, never deep: no side can be cut off.
 **Villages** don't burn: houses are where a Defense is decided, and a fire skill would decide it.
 
-**Ice** makes a ford as quick as grass for 3 rounds: long enough for a party to cross. Its price: a thrown unit slides on.
+**Ice** makes a ford as quick as grass until fire lies on it, so freezing a river is worth two rounds of a Blizzard. Its price: a
+thrown unit slides on, and the other side can use it too.
 
 **Storms hurt, the ground they leave doesn't.** Firestorm and Blizzard deal the damage (50% M.Atk and a stack per hit) for their
 3 turns, then leave 2 turns of **Burning Ground** or **Frozen Ground**, which only add stacks: one on entering, two at a turn's
@@ -103,10 +111,9 @@ ice, wreckage) is painted by painting the tiles around again, from the same seed
   the Movement for.
 - A tile's danger counts what cover, undergrowth or height takes off the attacks of foes that shoot. Melee fighters can come
   round, so they count in full.
-- It keeps out of fire, and off tiles that fire reaches by the end of the round.
-- Setting fire to what a foe stands in counts as the Burn it takes, and against it if friends stand there. Breaking a foe's
-  cover counts as half of what that cover would take off one basic attack. It doesn't light fires ahead of a foe, or freeze a
-  river to cross it.
+- It keeps out of fire, and rather off tiles that fire may reach by the end of the round.
+- Breaking a foe's cover counts as half of what that cover would take off one basic attack. It doesn't cast storms, so it
+  never lights a wood or freezes a river on purpose.
 - Everyone but beasts likes a sheltered tile a little when choosing where to attack from, and humans advance from cover to
   cover.
 
@@ -136,7 +143,10 @@ Fought by the balance tools (AI on both sides), before and after:
 - **Breaking, fire and ice didn't move it either.** The same 500 quests on the same maps, before and after: 56.7% and 57.3%
   (+0.6 ±0.6). By quest type from −0.6 ±2.4 (Defense) to +1.6 ±1.6 (Assault), and 7 instead of 12 undecided after 40
   rounds. The table above is from before them.
+- **Ground without damage of its own, and fires that take 3 stacks,** make it a little harder for the party: 57.3% and 56.3%
+  on the same quests (−1.0 ±0.6), most at level 8 (−2.3 ±1.0) and in Defense (−2.7 ±2.0). That's back to where it was before
+  any of this (56.7%), so nothing was tuned.
 - **Not measured:** how much a player gains from cover and height. The simulated party likes a sheltered tile, but it doesn't
-  plan for one, so a person will get more out of the ground than these numbers show. The same goes for lighting a wood ahead of the enemy or
-  freezing a ford, which the AI never does on purpose. Nor whether some builds gain more than
+  plan for one, so a person will get more out of the ground than these numbers show. The same goes for lighting a wood or freezing a
+  ford, which the AI never does on purpose, and for Firestorm and Blizzard, which it never casts. Nor whether some builds gain more than
   others (archers have the most to win and lose).

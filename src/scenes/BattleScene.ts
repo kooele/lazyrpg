@@ -129,7 +129,7 @@ const GROUND_PREVIEW: Record<GroundChange, (what: string) => string> = {
   catches: (w) => `Sets the ${w} on Fire`,
   burns: (w) => `Burns Down the ${w}`,
   freezes: (w) => `Freezes the ${w}`,
-  thaws: (w) => `Melts the ${w}`,
+  melts: (w) => `Melts the ${w}`,
   quenched: (w) => `Puts Out the ${w}`,
 };
 
@@ -144,7 +144,7 @@ function groundNews(change: GroundChange, what: string, n: number): { log: strin
     case 'catches': return { log: `the ${thing} catch${many ? '' : 'es'} fire${some}`, float: 'Catches Fire' };
     case 'burns': return { log: `the ${thing} burn${many ? '' : 's'} down${some}` };
     case 'freezes': return { log: `the ${thing} freeze${many ? '' : 's'} over${some}`, float: 'Freezes Over' };
-    case 'thaws': return { log: `the ${thing} thaw${many ? '' : 's'}${some}` };
+    case 'melts': return { log: `the ${thing} melt${many ? '' : 's'}${some}`, float: 'Melts' };
     case 'quenched': return { log: 'the fire goes out', float: 'Put Out' };
   }
 }
@@ -2335,9 +2335,14 @@ export class BattleScene extends Phaser.Scene {
     if (map.tiles[tile.y][tile.x] === 'ice') lines.push('Thrown Units Slide On');
     const made = [burnsFor(map, { at: tile }, rules) && !fire ? 'Can Burn' : '', BREAKS_TO[toughness(map, { at: tile }) ?? 0]].filter(Boolean);
     if (made.length) lines.push(made.join(', '));
-    const left = this.battle.groundTurnsLeft(tile);
-    if (left && !fire) lines.push(`Thaws in ${left} Round${left === 1 ? '' : 's'}`);
-    if (this.battle.nextFires().has(key(tile.x, tile.y))) lines.push('⚠ Catches Fire at the End of the Round');
+    if (map.tiles[tile.y][tile.x] === 'ice' || map.tiles[tile.y][tile.x] === 'frozenMud') lines.push('Melts under Fire');
+    // (Wildfire says how long itself; under a storm or Burning Ground it doesn't show.)
+    const burnsOut = this.battle.zonesAt(tile).some((z) => z.turnsLeft < Infinity) ? this.battle.burnsOutIn(tile) : undefined;
+    if (burnsOut) lines.push(`On Fire: Gone in ${burnsOut} Round${burnsOut === 1 ? '' : 's'}`);
+    const stacks = this.battle.stacksOn(tile);
+    if (stacks) lines.push(`${stacks.element === 'fire' ? 'Fire' : 'Ice'} Stacks: ${stacks.n} of ${rules.tileStacks.needed}${stacks.soon ? ` (${stacks.element === 'fire' ? 'catches fire' : 'freezes'} at the end of the round)` : ''}`);
+    const risk = this.battle.nextFires().get(key(tile.x, tile.y)) ?? 0;
+    if (risk && !stacks?.soon) lines.push(`⚠ ${Math.round(risk * 100)}% Chance to Catch Fire at the End of the Round`);
     if (height >= 1) lines.push(`High Ground: +${Math.round(rules.highGround.damage * 100)}% Damage to Those Below, +${rules.highGround.vision * Math.floor(height)} Vision`);
     return lines.join('\n') + (terrain.moveCost === null ? '' : this.shelterText(tile));
   }
@@ -2409,7 +2414,7 @@ export class BattleScene extends Phaser.Scene {
       const end = z.def.endTurnHits ? `; ${z.def.endTurnHits}x If a Turn Ends Here` : '';
       // Burning and Frozen Ground and Wildfire have no hit of their own, only their stacks.
       const only = !z.def.hit && z.def.endTurnHits ? z.def.applyStatus.map((a) => STATUSES[a.status].name).join(', ') : '';
-      const left = z.turnsLeft === Infinity ? b.groundTurnsLeft(tile) ?? 1 : z.turnsLeft;
+      const left = z.turnsLeft === Infinity ? b.burnsOutIn(tile) ?? 1 : z.turnsLeft;
       const unit = z.turnsLeft === Infinity ? 'round' : 'turn';
       info = `${z.name} (${left} ${unit}${left === 1 ? '' : 's'} left): ${only ? `${only} for Anyone Entering${z.def.endTurnHits > 1 ? `, x${z.def.endTurnHits} If a Turn Ends Here` : ' or Ending a Turn Here'}` : `${who}${inside}${end}`}${z.def.leaves ? `; Then ${z.def.leaves.name}` : ''}\n${info}`;
     }
@@ -2435,7 +2440,7 @@ export class BattleScene extends Phaser.Scene {
   private preview(u: Unit, s: SkillDef, tile: Point, from: Point = u): string {
     const b = this.battle;
     const lines = b.asIfAt(u, b.strikesFrom(u, s, tile, from), () => this.previewLines(u, s, tile, from));
-    const ground = b.groundPreview(u, b.skillFor(u, s), tile, from).map((c) => `→ ${GROUND_PREVIEW[c.change](c.what)}`);
+    const ground = b.groundPreview(u, b.skillFor(u, s), tile, from).map((c) => `→ ${GROUND_PREVIEW[c.change](c.what)}${c.rounds ? ` in ${c.rounds} Round${c.rounds === 1 ? '' : 's'}` : ''}`);
     // (With nobody there, what it does to the ground is all it does.)
     return [...(ground.length && lines.startsWith('→ Nobody Affected') ? [] : [lines]), ...ground].join('\n');
   }

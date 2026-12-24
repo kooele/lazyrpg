@@ -250,7 +250,7 @@ export type BattleEvent =
   | { type: 'toggle'; target: string; name: string; on: boolean; reason?: 'mana' | 'health' | 'turn' }
   /** Hit and Run fired: the unit gets a free movement action. */
   | { type: 'bonusMove'; target: string }
-  /** Something on the map changed: it broke, caught fire, burnt down, froze over, thawed or was put out. `what`: its name; on or beside `tiles`. */
+  /** Something on the map changed: it broke, caught fire, burnt down, froze over, melted or was put out. `what`: its name; on or beside `tiles`. */
   | { type: 'ground'; change: GroundChange; what: string; tiles: Point[] }
   /** A zone (Firestorm) was placed on these tiles, or left there by one that ran out (`after`: its name). */
   | { type: 'zone'; source: string; name: string; tiles: Point[]; after?: string }
@@ -275,7 +275,7 @@ export type BattleEvent =
   /** A party member died: they bled out, or the fall left them no Health. */
   | { type: 'died'; target: string };
 
-export type GroundChange = 'breaks' | 'catches' | 'burns' | 'freezes' | 'thaws' | 'quenched';
+export type GroundChange = 'breaks' | 'catches' | 'burns' | 'freezes' | 'melts' | 'quenched';
 
 /** The skillId of the zones that are fire burning on the ground itself (see Battle.catchFire). */
 const WILDFIRE_ID = 'ground:wildfire';
@@ -3143,8 +3143,10 @@ export class Battle {
   readonly repaint = new Set<string>();
   /** What's on fire, by spotKey: since how many rounds, and who lit it. Tiles on fire are in a Wildfire zone, or under another fire. */
   private readonly alight = new Map<string, { spot: Spot; rounds: number; by: string }>();
-  /** Tiles frozen over: what's under the ice, and the rounds it has left. */
-  private readonly iced = new Map<string, { was: Terrain; rounds: number }>();
+  /** Tiles frozen over, and what's under the ice: it stays until fire lies there. */
+  private readonly iced = new Map<string, Terrain>();
+  /** Stacks of fire or ice on tiles where they'd do something, as on a unit standing there (see stackGround). */
+  private readonly tileStacks = new Map<string, { element: 'fire' | 'ice'; n: number }>();
 
   /** Is the ground at `p` on fire (wildfire or any other)? */
   onFire(p: Point): boolean {
@@ -3161,18 +3163,28 @@ export class Battle {
     return [...this.alight.values()].flatMap(({ spot }) => (spot.to ? [{ at: spot.at, to: spot.to }] : []));
   }
 
-  /** The rounds until what burns on `p` is gone, or the ice on it thaws (undefined: neither). */
-  groundTurnsLeft(p: Point): number | undefined {
-    const k = key(p.x, p.y);
-    const fire = this.alight.get(k);
-    if (fire) return Math.max(1, (burnsFor(this.map, fire.spot, this.rules) ?? 1) - fire.rounds);
-    return this.iced.get(k)?.rounds;
+  /** The rounds until what burns on `p` is gone (undefined: nothing does). */
+  burnsOutIn(p: Point): number | undefined {
+    const fire = this.alight.get(key(p.x, p.y));
+    return fire && Math.max(1, (burnsFor(this.map, fire.spot, this.rules) ?? 1) - fire.rounds);
   }
 
-  /** The tiles that will be on fire once the round is over, though they aren't yet (as keys). */
-  nextFires(): Set<string> {
-    if (!this.zones.some((z) => z.element === 'fire') && !this.alight.size) return new Set();
-    return new Set(this.catchesNext().flatMap((s) => (s.to ? [] : [key(s.at.x, s.at.y)])));
+  /** The stacks of fire or ice on `p`, where they'd set something on fire or freeze it, and whether the end of this round brings enough. */
+  stacksOn(p: Point): { element: 'fire' | 'ice'; n: number; soon: boolean } | undefined {
+    const z = this.grounds().find((o) => o.tiles.has(key(p.x, p.y)));
+    const had = this.tileStacks.get(key(p.x, p.y));
+    const element = z?.element ?? had?.element;
+    if ((element !== 'fire' && element !== 'ice') || !this.turnedBy(p, element).length) return undefined;
+    const n = had?.element === element ? had.n : 0;
+    return { element, n, soon: !!z && Math.max(0, n - 1) + z.def.endTurnHits >= this.rules.tileStacks.needed };
+  }
+
+  /** The tiles that may be on fire once the round is over, though they aren't yet (as keys), and how likely. */
+  nextFires(): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const s of this.spreadsTo()) if (!s.to) out.set(key(s.at.x, s.at.y), this.rules.burning.spread);
+    for (const z of this.grounds()) for (const k of z.element === 'fire' ? z.tiles : []) if (this.canCatch({ at: tileOf(k) }) && this.stacksOn(tileOf(k))?.soon) out.set(k, 1);
+    return out;
   }
 
   private groundChanged(s: Spot): void {
@@ -3223,83 +3235,104 @@ export class Battle {
     }
   }
 
-  /** What a skill would do to the ground, each kind of thing once, for its preview and the AI. */
-  groundPreview(u: Unit, skill: SkillDef, tile: Point, from: Point = u): { change: GroundChange; what: string }[] {
+  /**
+   * What a skill would do to the ground, each kind of thing once, for its preview and the AI: break it at once, or, laying
+   * down fire or ice, melt ice, put out fire, and set something alight or freeze it in so many `rounds`.
+   */
+  groundPreview(u: Unit, skill: SkillDef, tile: Point, from: Point = u): { change: GroundChange; what: string; rounds?: number }[] {
+    const out = new Map<string, { change: GroundChange; what: string; rounds?: number }>();
+    const add = (change: GroundChange, what: string, rounds?: number) => {
+      const had = out.get(change + what);
+      if (!had || (rounds ?? 0) < (had.rounds ?? 0)) out.set(change + what, { change, what, ...(rounds ? { rounds } : {}) });
+    };
     const force = forceOf(skill);
-    const [fire, ice] = [hasTag(skill, 'fire') || hasTag(skill, 'lightning'), hasTag(skill, 'ice')];
-    const rain = skill.zone?.element === 'water';
-    if (!force && !fire && !ice && !rain) return [];
-    // Laying down fire of its own takes the place of rain or a Blizzard there.
-    const clears = skill.zone?.element === 'fire';
-    const out = new Map<string, { change: GroundChange; what: string }>();
-    const add = (change: GroundChange, what: string) => out.set(change + what, { change, what });
-    for (const s of this.groundHit(u, skill, tile, this.strikesFrom(u, skill, tile, from))) {
-      const what = spotName(this.map, s);
-      const tough = toughness(this.map, s);
-      const ground = s.to ? undefined : this.map.tiles[s.at.y][s.at.x];
-      if (tough && tough <= force) add('breaks', what);
-      else if (fire && (clears || !this.soaked(s.at)) && (ground === 'ice' || ground === 'frozenMud' || ground === 'snowdrift')) add('thaws', what);
-      else if (fire && this.canCatch(s, clears)) add('catches', what);
-      if (ice && ground && FREEZES[ground]) add('freezes', what);
-      if ((ice || rain) && !s.to && this.onFire(s.at)) add('quenched', 'Fire');
+    if (force) {
+      for (const s of this.groundHit(u, skill, tile, this.strikesFrom(u, skill, tile, from))) if ((toughness(this.map, s) ?? Infinity) <= force) add('breaks', spotName(this.map, s));
+    }
+    const def = skill.zone;
+    if (def?.element && !def.delayed) {
+      for (const p of this.zoneTiles(def, tile)) {
+        const ground = this.map.tiles[p.y][p.x];
+        if (def.element === 'fire' && (this.iced.has(key(p.x, p.y)) || ground === 'snowdrift')) add('melts', terrainName(this.map, p));
+        if (def.element !== 'fire' && this.onFire(p)) add('quenched', 'Fire');
+        if (def.element === 'water') continue;
+        const rounds = this.ripensIn(p, def, def.element);
+        if (rounds !== undefined) for (const s of this.turnedBy(p, def.element, true)) add(def.element === 'fire' ? 'catches' : 'freezes', spotName(this.map, s), rounds);
+      }
     }
     return [...out.values()];
   }
 
-  /** A skill's blow, fire or ice comes down on `spots`. */
-  private strikeGround(skill: SkillDef, spots: Spot[], by: string): BattleEvent[] {
-    if (!spots.length) return [];
-    const events = this.breakAll(spots, forceOf(skill));
-    if (hasTag(skill, 'fire') || hasTag(skill, 'lightning')) events.push(...this.elementOn('fire', spots, by));
-    if (hasTag(skill, 'ice')) events.push(...this.elementOn('ice', spots, by));
-    return events;
+  /** Rounds until a storm laid on `p` now has added enough stacks to it, with the ground it leaves (0: at once; undefined: it never does). */
+  private ripensIn(p: Point, def: ZoneDef, element: 'fire' | 'ice'): number | undefined {
+    const had = this.tileStacks.get(key(p.x, p.y));
+    let n = (had?.element === element ? had.n : 0) + (def.castHits ?? 0);
+    const { needed } = this.rules.tileStacks;
+    if (n >= needed) return 0;
+    for (let i = 1; i <= def.turns + (def.leaves?.turns ?? 0); i++) {
+      n = Math.max(0, n - 1) + (i <= def.turns ? def : def.leaves!).endTurnHits;
+      if (n >= needed) return i;
+    }
+    return undefined;
   }
 
-  /** Fire or ice on these spots: things catch fire and ice melts, or water freezes and fires go out. */
-  private elementOn(element: ZoneElement | undefined, spots: Spot[], by: string): BattleEvent[] {
-    if (element === 'fire') {
-      const melted = spots.flatMap((spot) => {
-        const what = spot.to ? null : this.melt(spot.at);
-        return what ? [{ spot, what }] : [];
-      });
-      return [...this.groundEvents('thaws', melted), ...this.catchFire(spots, by)];
+  // ---- fire and ice lying on tiles ----
+
+  /** The effects lying on tiles that add stacks to them: storms, and Burning and Frozen Ground (not what already burns). */
+  private grounds(): Zone[] {
+    return this.zones.filter((z) => (z.element === 'fire' || z.element === 'ice') && !z.def.delayed && z.skillId !== WILDFIRE_ID);
+  }
+
+  /** What enough stacks on `p` would change: what burns there and the wooden cover around it, or water and mud. `anew`: whatever lies there now. */
+  private turnedBy(p: Point, element: 'fire' | 'ice', anew = false): Spot[] {
+    if (element === 'ice') return FREEZES[this.map.tiles[p.y][p.x]] ? [{ at: p }] : [];
+    return [{ at: p }, ...DIRS.map((d): Spot => ({ at: p, to: { x: p.x + d.x, y: p.y + d.y } }))].filter((s) => this.canCatch(s, anew));
+  }
+
+  /** `n` more stacks of fire or ice on these tiles. With enough, what's there catches fire or freezes, and they're used up. */
+  private stackGround(tiles: Point[], element: ZoneElement | undefined, n: number, by: string): BattleEvent[] {
+    if (element !== 'fire' && element !== 'ice') return [];
+    const ripe: Spot[] = [];
+    for (const p of tiles) {
+      const k = key(p.x, p.y);
+      const turned = this.turnedBy(p, element);
+      const had = this.tileStacks.get(k);
+      const now = (had?.element === element ? had.n : 0) + n;
+      this.tileStacks.delete(k);
+      if (!turned.length || !now) continue;
+      if (now >= this.rules.tileStacks.needed) ripe.push(...turned);
+      else this.tileStacks.set(k, { element, n: now });
     }
-    if (element !== 'ice') return [];
-    const tiles = spots.flatMap((s) => (s.to ? [] : [s.at]));
-    const doused = tiles.find((p) => this.onFire(p));
-    this.putOut(tiles);
-    const out = doused ? this.groundEvents('quenched', [{ spot: { at: doused }, what: 'Fire' }]) : [];
-    const frozen: { spot: Spot; what: string }[] = [];
+    return element === 'fire' ? this.catchFire(ripe, by) : this.freeze(ripe.map((s) => s.at));
+  }
+
+  /** Shallow water and mud freeze over, until fire lies there. */
+  private freeze(tiles: Point[]): BattleEvent[] {
+    const done: { spot: Spot; what: string }[] = [];
     for (const at of tiles) {
-      const k = key(at.x, at.y);
-      const ground = this.map.tiles[at.y]?.[at.x];
-      const old = this.iced.get(k);
-      if (old) old.rounds = this.rules.freezing.rounds;
-      const into = ground && FREEZES[ground];
+      const ground = this.map.tiles[at.y][at.x];
+      const into = FREEZES[ground];
       if (!into) continue;
-      frozen.push({ spot: { at }, what: terrainName(this.map, at) });
-      this.iced.set(k, { was: ground, rounds: this.rules.freezing.rounds });
+      done.push({ spot: { at }, what: terrainName(this.map, at) });
+      this.iced.set(key(at.x, at.y), ground);
       setGround(this.map, at, into);
       this.groundChanged({ at });
     }
-    return [...out, ...this.groundEvents('freezes', frozen)];
+    return this.groundEvents('freezes', done);
   }
 
-  /** Fire on a tile melts the ice, frozen mud or snowdrift there: its name, or null if there was none. */
-  private melt(p: Point): string | null {
-    const ice = this.iced.get(key(p.x, p.y));
-    const drift = this.map.tiles[p.y]?.[p.x] === 'snowdrift';
-    if ((!ice && !drift) || this.soaked(p)) return null;
-    const what = terrainName(this.map, p);
-    if (ice) this.thaw(p, ice.was);
-    else setGround(this.map, p, 'snow');
-    this.groundChanged({ at: p });
-    return what;
-  }
-
-  private thaw(p: Point, was: Terrain): void {
-    this.iced.delete(key(p.x, p.y));
-    setGround(this.map, p, was);
+  /** Fire comes to lie on these tiles: ice, frozen mud and snowdrifts there melt. */
+  private melt(tiles: Point[]): BattleEvent[] {
+    const done: { spot: Spot; what: string }[] = [];
+    for (const at of tiles) {
+      const under = this.iced.get(key(at.x, at.y)) ?? (this.map.tiles[at.y]?.[at.x] === 'snowdrift' ? 'snow' : undefined);
+      if (!under) continue;
+      done.push({ spot: { at }, what: terrainName(this.map, at) });
+      this.iced.delete(key(at.x, at.y));
+      setGround(this.map, at, under);
+      this.groundChanged({ at });
+    }
+    return this.groundEvents('melts', done);
   }
 
   /** Break everything at `spots` that `force` is enough for. */
@@ -3310,9 +3343,7 @@ export class Battle {
       const tough = toughness(this.map, spot);
       if (!tough || tough > force) continue;
       done.push({ spot, what: spotName(this.map, spot) });
-      const ice = spot.to ? undefined : this.iced.get(key(spot.at.x, spot.at.y));
-      if (ice) this.thaw(spot.at, ice.was);
-      else breakSpot(this.map, spot);
+      breakSpot(this.map, spot);
       this.noLongerAlight(spot);
       this.groundChanged(spot);
     }
@@ -3321,18 +3352,13 @@ export class Battle {
 
   // ---- fire ----
 
-  /** Would what's at `s` catch fire if something set light to it? */
-  catches(s: Spot): boolean {
-    return this.canCatch(s);
-  }
-
   /** Could what's at `s` catch fire: it burns, isn't burning yet, and isn't under ice or rain (`dry`: whatever lies there)? */
   private canCatch(s: Spot, dry = false): boolean {
     if (this.alight.has(spotKey(s)) || burnsFor(this.map, s, this.rules) === undefined) return false;
     return dry || !(s.to ? [s.at, s.to] : [s.at]).some((p) => this.soaked(p));
   }
 
-  /** Is `p` under rain or ice: nothing burns or melts there? */
+  /** Is `p` under rain or ice: nothing burns there? */
   private soaked(p: Point): boolean {
     return this.zonesAt(p).some((z) => z.element === 'ice' || z.element === 'water');
   }
@@ -3371,34 +3397,42 @@ export class Battle {
     this.zones = this.zones.filter((z) => z.tiles.size > 0);
   }
 
-  /** Put out the fires on (and on the cover beside) these tiles. */
+  /** Put out the fires on (and on the cover beside) these tiles, and cool what was about to burn. */
   private putOut(tiles: Point[]): void {
     const under = new Set(tiles.map((p) => key(p.x, p.y)));
+    for (const k of under) if (this.tileStacks.get(k)?.element === 'fire') this.tileStacks.delete(k);
     for (const { spot } of [...this.alight.values()]) if (under.has(key(spot.at.x, spot.at.y)) || (spot.to && under.has(key(spot.to.x, spot.to.y)))) this.noLongerAlight(spot);
     for (const z of this.zones) if (z.element === 'fire' && !z.def.delayed) for (const k of under) z.tiles.delete(k);
     this.zones = this.zones.filter((z) => z.tiles.size > 0);
   }
 
-  /** What catches fire at the end of this round: what burns on the tiles beside a fire, and the wooden cover around it. */
-  private catchesNext(): Spot[] {
-    const burning = new Set(this.zones.filter((z) => z.element === 'fire' && !z.def.delayed).flatMap((z) => [...z.tiles]));
-    for (const { at, to } of this.burningLines()) for (const p of [at, to]) burning.add(key(p.x, p.y));
+  /** What a fire may spread to at the end of this round: what burns on the tiles beside it, and the wooden cover around it. */
+  private spreadsTo(): Spot[] {
+    const burning = new Set<string>();
+    for (const { spot } of this.alight.values()) for (const p of spot.to ? [spot.at, spot.to] : [spot.at]) burning.add(key(p.x, p.y));
     const out = new Map<string, Spot>();
     for (const k of burning) {
       const at = tileOf(k);
-      for (const s of [{ at }, ...DIRS.map((d) => ({ x: at.x + d.x, y: at.y + d.y })).filter((n) => this.inMap(n)).flatMap((n): Spot[] => [{ at, to: n }, ...(firePasses(this.map, at, n) ? [{ at: n }] : [])])]) {
-        if (this.canCatch(s)) out.set(spotKey(s), s);
-      }
+      const beside = DIRS.map((d) => ({ x: at.x + d.x, y: at.y + d.y })).filter((n) => this.inMap(n));
+      for (const s of [{ at }, ...beside.flatMap((n): Spot[] => [{ at, to: n }, ...(firePasses(this.map, at, n) ? [{ at: n }] : [])])]) if (this.canCatch(s)) out.set(spotKey(s), s);
     }
     return [...out.values()];
   }
 
-  /** The end of a round: fire spreads a tile and burns down what it has been at for long enough, and ice thaws. */
+  /** Whichever of these the fire takes to: each by the same chance (burning.spread). */
+  private takesTo(spots: Spot[]): Spot[] {
+    return spots.filter(() => this.rng() < this.rules.burning.spread);
+  }
+
+  /**
+   * The end of a round. Fire may spread a tile, and burns down what it has been at for long enough. Then fire and ice lying
+   * on tiles add stacks to them, as a turn's end does to a unit standing there: one runs out first.
+   */
   private groundTurn(): BattleEvent[] {
     const events: BattleEvent[] = [];
-    if (this.alight.size || this.zones.some((z) => z.element === 'fire')) {
-      const next = this.catchesNext();
+    if (this.alight.size) {
       const lit = [...this.alight.values()];
+      const next = this.takesTo(this.spreadsTo());
       const gone: { spot: Spot; what: string }[] = [];
       for (const f of lit) {
         f.rounds += 1;
@@ -3412,20 +3446,14 @@ export class Battle {
         this.noLongerAlight(f.spot);
       }
       // Whoever lit the fire it spread from has lit this too (all the same if several did).
-      const by = lit[0]?.by ?? this.zones.find((z) => z.element === 'fire')!.casterUid;
-      events.push(...this.groundEvents('burns', gone), ...this.catchFire(next, by));
+      events.push(...this.groundEvents('burns', gone), ...this.catchFire(next, lit[0].by));
     }
-    const thawed: { spot: Spot; what: string }[] = [];
-    for (const [k, ice] of [...this.iced]) {
-      const at = tileOf(k);
-      if (this.zonesAt(at).some((z) => z.element === 'ice')) continue;
-      ice.rounds -= 1;
-      if (ice.rounds > 0) continue;
-      thawed.push({ spot: { at }, what: terrainName(this.map, at) });
-      this.thaw(at, ice.was);
-      this.groundChanged({ at });
+    for (const [k, t] of [...this.tileStacks]) {
+      if (t.n > 1) t.n -= 1;
+      else this.tileStacks.delete(k);
     }
-    return [...events, ...this.groundEvents('thaws', thawed)];
+    for (const z of this.grounds()) events.push(...this.stackGround([...z.tiles].map(tileOf), z.element, z.def.endTurnHits, z.casterUid));
+    return events;
   }
 
   // ---- zones ----------------------------------------------------------------------------
@@ -3551,14 +3579,18 @@ export class Battle {
     }
     const events: BattleEvent[] = [];
     for (const [z, tiles] of growth) {
-      const fresh = [...new Map(tiles.map((q) => [key(q.x, q.y), q])).values()];
-      if (!fresh.length) continue;
-      this.paintZone(z, fresh);
-      events.push({ type: 'zone', source: source.uid, name: z.name, tiles: fresh });
+      const all = [...new Map(tiles.map((q) => [key(q.x, q.y), q])).values()];
+      const melted = this.melt(all);
+      const fresh = z.def.hit ? all : this.takesOn(z.def, all);
+      if (fresh.length) {
+        this.paintZone(z, fresh);
+        events.push({ type: 'zone', source: source.uid, name: z.name, tiles: fresh });
+      }
+      events.push(...melted);
     }
-    // The wind drives the fire into everything around that burns.
-    const blown = hit.filter((p) => this.onFire(p)).flatMap((p) => this.circleTiles(p, radius).filter((q) => (p.x !== q.x && p.y !== q.y) || firePasses(this.map, p, q)));
-    if (blown.length) events.push(...this.catchFire(spotsIn(this.map, blown), source.uid));
+    // The wind drives what's burning into what burns around it, by the same chance as it spreads on its own.
+    const blown = hit.filter((p) => this.isAlight(p)).flatMap((p) => this.circleTiles(p, radius).filter((q) => (p.x !== q.x && p.y !== q.y) || firePasses(this.map, p, q)));
+    if (blown.length) events.push(...this.catchFire(this.takesTo(spotsIn(this.map, blown).filter((s) => this.canCatch(s))), source.uid));
     return events;
   }
 
@@ -3991,6 +4023,8 @@ export class Battle {
       const doused = (def.element === 'ice' || def.element === 'water') && !def.delayed ? placed.find((p) => this.onFire(p)) : undefined;
       events.push(this.addZone(skillId, skill.name, u, def, placed, tile, spent));
       if (doused) events.push(...this.groundEvents('quenched', [{ spot: { at: doused }, what: 'Fire' }]));
+      if (def.element === 'fire') events.push(...this.melt(placed));
+      events.push(...this.stackGround(placed, def.element, def.castHits ?? 0, u.uid));
       // Some zones (Firestorm, Blizzard) hit everyone inside once as they land.
       const castHits = skill.zone.castHits ?? 0;
       if (castHits > 0) {
@@ -4027,7 +4061,7 @@ export class Battle {
     // What's on the ground where it lands, and the cover it strikes over (worked out before anything moves).
     const spots = used.zone?.delayed || (used.target === 'unit' && !this.landsAt(u, used, tile)) ? [] : this.groundHit(u, used, tile);
     this.strike(u, skill, landing, targets, events);
-    events.push(...this.strikeGround(used, spots, u.uid));
+    events.push(...this.breakAll(spots, forceOf(used)));
     if (skill.stabilize) for (const t of targets) {
       t.down!.state = 'stable';
       events.push({ type: 'stabilized', source: u.uid, target: t.uid, health: t.down!.health });
@@ -4568,11 +4602,14 @@ export class Battle {
     const def = STATUSES[id];
     if (!def.zone) return [];
     const { element, name } = def.zone;
-    const tiles = this.takesOn(def.zone, this.zoneTiles(def.zone, t));
+    const under = this.zoneTiles(def.zone, t);
+    const melted = element === 'fire' ? this.melt(under) : [];
+    const doused = element === 'ice' ? under.find((p) => this.onFire(p)) : undefined;
+    const tiles = this.takesOn(def.zone, under);
     // A Firestorm or Blizzard there goes on (and leaves the same ground when it's over).
     const bare = tiles.filter((p) => !this.zonesAt(p).some((z) => z.element === element && z.def.leaves));
     const laid = bare.length ? [this.addZone(`status:${id}`, name ?? def.name, source, def.zone, bare)] : [];
-    return [...laid, ...this.elementOn(element, tiles.map((at) => ({ at })), source.uid)];
+    return [...melted, ...laid, ...(doused ? this.groundEvents('quenched', [{ spot: { at: doused }, what: 'Fire' }]) : [])];
   }
 
   /** The tiles a ground can lie on: where someone could stand, and not on water if it's fire. */
@@ -4800,7 +4837,7 @@ export class Battle {
         for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, 1));
         // The blow lands on what's there too.
         const skill = SKILLS[z.skillId];
-        if (skill && z.center) events.push(...this.strikeGround(skill, this.blowOn(skill, z.center, this.unit(z.casterUid)), z.casterUid));
+        if (skill && z.center) events.push(...this.breakAll(this.blowOn(skill, z.center, this.unit(z.casterUid)), forceOf(skill)));
       }
       z.turnsLeft = 0;
     }

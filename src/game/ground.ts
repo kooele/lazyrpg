@@ -1,6 +1,6 @@
 // What a battle can do to the ground: what breaks, what burns and what freezes, and what's left of it. Pure functions
 // on a map (no Phaser, no units): Battle decides when they happen (see "the ground" there). What each thing is made of
-// is in data/lands.ts, how long fire and ice last in stats.json (burning, freezing).
+// is in data/lands.ts, how fire spreads and how long it burns in stats.json (burning).
 import { hasTag } from '../data/content';
 import { COVERS, PROPS, type Look, type Toughness } from '../data/lands';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
@@ -39,7 +39,6 @@ export function toughness(map: BattleMap, s: Spot): Toughness | undefined {
   if (s.to) return lineAt(map, s)?.tough;
   switch (tileAt(map, s.at)) {
     case 'prop': return propAt(map, s.at)!.tough;
-    case 'ice': return 2;
     case 'tree': case 'bridge': return 3;
     case 'wall': return LOOSE_WALLS.has(map.look) ? 3 : undefined;
     default: return undefined;
@@ -137,7 +136,7 @@ function dropBridge(map: BattleMap, p: Point): void {
   }
 }
 
-/** Break what's at `s` (see toughness; ice is Battle's: it knows what's under it). */
+/** Break what's at `s` (see toughness). */
 export function breakSpot(map: BattleMap, s: Spot): void {
   if (s.to) {
     const kind = coverBetween(map, s.at, s.to);
@@ -189,5 +188,5 @@ export function burnDown(map: BattleMap, s: Spot): void {
 /** What freezes over, and into what. */
 export const FREEZES: Partial<Record<Terrain, Terrain>> = { river: 'ice', mud: 'frozenMud' };
 
-/** Set a tile's ground: freezing, thawing, melting. */
+/** Set a tile's ground: freezing, melting. */
 export const setGround = (map: BattleMap, p: Point, t: Terrain): void => put(map, p, t);

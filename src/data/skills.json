@@ -95,9 +95,7 @@
     "monster": { "name": "Monster", "description": "A natural attack used by monsters." },
     "support": { "name": "Support", "description": "Restores or protects. Works only on your own side (yourself included)." },
     "toggle": { "name": "Toggle", "description": "Switches an effect on, paying its mana cost. It stays on, costing mana every turn, until you use it again (free) or run out of mana." },
-    "fire": { "name": "Fire", "description": "Sets undergrowth, crops, trees and anything wooden on the tiles it hits on fire, cover it strikes over included. The fire spreads (see Wildfire in the Guide). Melts ice." },
-    "ice": { "name": "Ice", "description": "Freezes shallow water and mud on the tiles it hits, so they can be walked on, and puts out fire there." },
-    "lightning": { "name": "Lightning", "description": "Sets what burns on fire. Striking shallow water, it runs through the water up to 2 tiles around, weaker the further it gets." },
+    "lightning": { "name": "Lightning", "description": "Striking shallow water, it runs through the water up to 2 tiles around, weaker the further it gets." },
     "smashing": { "name": "Smashing", "description": "Breaks frail and sturdy things where it lands, and cover it strikes over: fences, hedges, barricades, logs, gravestones, crates, carts. Running, it goes straight through them." },
     "shattering": { "name": "Shattering", "description": "Breaks everything a Smashing skill does, and stone walls, tombs and columns. Fells trees." },
     "holy": { "name": "Holy", "description": "Holy damage: it stops some undead from regenerating and from cheating death." },
@@ -297,7 +295,7 @@
     },
     "ignite": {
       "name": "Ignite", "description": "Set an enemy on fire.",
-      "tags": ["debuff", "magical", "fire"],
+      "tags": ["debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "ap": 1, "cooldown": 1, "mana": 30,
       "hits": [{ "mAtk": 0.2 }],
       "applyStatus": [{ "status": "burn", "stacks": 2 }],
@@ -305,7 +303,7 @@
     },
     "freeze": {
       "name": "Freeze", "description": "Chill an enemy, slowing it down.",
-      "tags": ["debuff", "magical", "ice"],
+      "tags": ["debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "ap": 1, "cooldown": 1, "mana": 30,
       "hits": [{ "mAtk": 0.2 }],
       "applyStatus": [{ "status": "chilled", "stacks": 2 }],
@@ -313,14 +311,14 @@
     },
     "fireball": {
       "name": "Fireball", "description": "Hurl a fireball that sets an enemy alight.",
-      "tags": ["projectile", "debuff", "magical", "fire"],
+      "tags": ["projectile", "debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "mana": 40, "level": 2,
       "hits": [{ "mAtk": 1.2 }],
       "applyStatus": [{ "status": "burn", "stacks": 1 }]
     },
     "iceblast": {
       "name": "Iceblast", "description": "Hurl a shard of ice that chills an enemy.",
-      "tags": ["projectile", "debuff", "magical", "ice"],
+      "tags": ["projectile", "debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "mana": 40, "level": 2,
       "hits": [{ "mAtk": 1.2 }],
       "applyStatus": [{ "status": "chilled", "stacks": 1 }]
@@ -351,19 +349,19 @@
     },
     "firestorm": {
       "name": "Firestorm", "description": "Cover a 3x3 area in a firestorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it burns. It leaves the ground burning for 2 more turns.",
-      "tags": ["area", "debuff", "magical", "fire"],
+      "tags": ["area", "debuff", "magical"],
       "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
       "zone": { "element": "fire", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 2, "castHits": 1, "leaves": "burning_ground" }
     },
     "blizzard": {
       "name": "Blizzard", "description": "Cover a 3x3 area in a snowstorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it is chilled, and can freeze. It leaves the ground frozen for 2 more turns.",
-      "tags": ["area", "debuff", "magical", "ice"],
+      "tags": ["area", "debuff", "magical"],
       "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
       "zone": { "element": "ice", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "chilled", "stacks": 1 }], "endTurnHits": 2, "castHits": 1, "leaves": "frozen_ground" }
     },
     "explosion_spell": {
       "name": "Explosion!", "description": "The ultimate magic, the stuff of dreams! Pour all your mana into a blast that goes off at the start of your next turn, hitting everyone in a wide circle, friend or foe. It hits hardest at the center.",
-      "tags": ["area", "magical", "fire", "shattering"],
+      "tags": ["area", "magical", "shattering"],
       "target": "ground", "affects": "any", "range": 6, "minRange": 0, "cooldown": 5, "mana": 100, "allMana": true, "level": 9,
       "zone": { "radius": 3, "turns": 1, "hit": { "mAtk": 3 }, "hitPerMana": 1.5, "edgeDamage": 0.3333, "endTurnHits": 0, "delayed": true }
     },
@@ -657,7 +655,7 @@
     },
     "reaping_arc": {
       "name": "Reaping Arc", "description": "Sweep a grave-cold blade through every enemy around you.",
-      "tags": ["melee", "area", "physical", "debuff", "ice"],
+      "tags": ["melee", "area", "physical", "debuff"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 1.5, "cooldown": 3,
       "hits": [{ "pAtk": 0.8 }],
       "applyStatus": [{ "status": "chilled", "stacks": 1 }]
@@ -680,7 +678,7 @@
     },
     "witchfire": {
       "name": "Witchfire", "description": "Hurl green witchfire that sets an enemy alight.",
-      "tags": ["projectile", "magical", "debuff", "fire"],
+      "tags": ["projectile", "magical", "debuff"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "hits": [{"mAtk": 1.6}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "set_spear": {
@@ -853,7 +851,7 @@
     },
     "chill_touch": {
       "name": "Chill Touch", "description": "A freezing touch that drains warmth and chills an adjacent enemy.",
-      "tags": ["monster", "melee", "engage", "magical", "debuff", "ice"],
+      "tags": ["monster", "melee", "engage", "magical", "debuff"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2,
       "hits": [{ "mAtk": 1 }], "applyStatus": [{ "status": "chilled", "stacks": 1 }]
     },
@@ -871,7 +869,7 @@
     },
     "hellfire": {
       "name": "Hellfire", "description": "Hurl hellfire that sets an enemy ablaze.",
-      "tags": ["monster", "projectile", "debuff", "magical", "fire"],
+      "tags": ["monster", "projectile", "debuff", "magical"],
       "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 3,
       "hits": [{ "mAtk": 1.1 }], "applyStatus": [{ "status": "burn", "stacks": 2 }]
     },
@@ -1018,27 +1016,27 @@
     },
     "fire_breath_3": {
       "name": "Fire Breath", "description": "Breathe a gout of fire over the enemies in front of it.",
-      "tags": ["monster", "area", "magical", "debuff", "fire"],
+      "tags": ["monster", "area", "magical", "debuff"],
       "target": "cone", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "cone": {"angle": 60, "radius": 3, "interrupt": false, "attack": true}, "hits": [{"mAtk": 0.8}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "fire_breath_4": {
       "name": "Fire Breath", "description": "Breathe a gout of fire over the enemies in front of it.",
-      "tags": ["monster", "area", "magical", "debuff", "fire"],
+      "tags": ["monster", "area", "magical", "debuff"],
       "target": "cone", "affects": "enemy", "range": 4, "minRange": 1, "cooldown": 3, "cone": {"angle": 60, "radius": 4, "interrupt": false, "attack": true}, "hits": [{"mAtk": 1.0}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "fire_breath_5": {
       "name": "Fire Breath", "description": "Breathe a roaring gout of fire over the enemies in front of it.",
-      "tags": ["monster", "area", "magical", "debuff", "fire"],
+      "tags": ["monster", "area", "magical", "debuff"],
       "target": "cone", "affects": "enemy", "range": 5, "minRange": 1, "cooldown": 3, "cone": {"angle": 60, "radius": 5, "interrupt": false, "attack": true}, "hits": [{"mAtk": 1.2}], "applyStatus": [{"status": "burn", "stacks": 2}]
     },
     "fire_breath_6": {
       "name": "Fire Breath", "description": "Breathe a roaring gout of fire over the enemies in front of it.",
-      "tags": ["monster", "area", "magical", "debuff", "fire"],
+      "tags": ["monster", "area", "magical", "debuff"],
       "target": "cone", "affects": "enemy", "range": 6, "minRange": 1, "cooldown": 3, "cone": {"angle": 60, "radius": 6, "interrupt": false, "attack": true}, "hits": [{"mAtk": 1.3}], "applyStatus": [{"status": "burn", "stacks": 2}]
     },
     "hellfire_breath": {
       "name": "Fire Breath", "description": "Breathe hellfire over the enemies in front of it.",
-      "tags": ["monster", "area", "magical", "debuff", "fire"],
+      "tags": ["monster", "area", "magical", "debuff"],
       "target": "cone", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "cone": {"angle": 60, "radius": 3, "interrupt": false, "attack": true}, "hits": [{"mAtk": 0.7}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "tail_sweep": {
@@ -1223,7 +1221,7 @@
     },
     "death_wave": {
       "name": "Death Wave", "description": "A wave of grave-cold death over an area.",
-      "tags": ["monster", "area", "magical", "debuff", "ice"],
+      "tags": ["monster", "area", "magical", "debuff"],
       "target": "ground", "affects": "enemy", "range": 6, "minRange": 1, "cooldown": 3, "aoeRadius": 2, "hits": [{"mAtk": 0.8}], "los": "sight", "applyStatus": [{"status": "chilled", "stacks": 1}]
     },
     "raise_dead_3": {
@@ -1233,7 +1231,7 @@
     },
     "firebolt": {
       "name": "Firebolt", "description": "Spit a bolt of fire.",
-      "tags": ["monster", "projectile", "magical", "fire"],
+      "tags": ["monster", "projectile", "magical"],
       "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 0.8}]
     },
     "vanish": {
@@ -1243,7 +1241,7 @@
     },
     "burning_bite": {
       "name": "Burning Bite", "description": "A bite with burning fangs.",
-      "tags": ["monster", "melee", "engage", "physical", "debuff", "fire"],
+      "tags": ["monster", "melee", "engage", "physical", "debuff"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "hits": [{"pAtk": 1}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "aura_of_dread": {
