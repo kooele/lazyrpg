@@ -13,14 +13,29 @@ export interface RangeRoundingRules {
   fromRange: number;
 }
 
+/** Movement points to enter a tile of each kind (every other open ground costs what grass does). */
 export interface MovementCosts {
   grass: number;
-  forest: number;
-  river: number;
-  /** A fence or palisade (Defense's village). */
-  barricade: number;
-  /** A dirt road (Defense's village): quicker than grass. */
+  /** Roads and bridges: quicker than grass. */
   road: number;
+  crops: number;
+  undergrowth: number;
+  /** Rubble, and the loose stones of a mountainside. */
+  rubble: number;
+  snowdrift: number;
+  mud: number;
+  /** Shallow water. */
+  river: number;
+}
+
+/** What a grade of cover does (see cover in stats.json). */
+export interface CoverRule {
+  /** Damage reduction (0-1) from projectiles. */
+  shots: number;
+  /** ... and from anything struck straight across it. */
+  blows: number;
+  /** Extra Movement to climb over it. */
+  cross: number;
 }
 
 export interface MapRules {
@@ -42,10 +57,18 @@ export interface StatConfig {
   growthPerLevel: Stats;
   talent: TalentRules;
   defenseScale: number;
-  /** Damage reduction (0-1) from projectiles for a unit in forest. */
   /** Injury: a unit loses movementLoss x (the share of its HP it's missing)^exponent of its Movement. */
   injury: { movementLoss: number; exponent: number };
-  forestProjectileReduction: number;
+  /** Cover between tiles: light (a fence) and heavy (a stone wall). */
+  cover: Record<'light' | 'heavy', CoverRule>;
+  /** Damage reduction (0-1) from projectiles for a unit standing in undergrowth or crops. */
+  concealment: { undergrowth: number; crops: number };
+  /** Fire: the rounds each kind of thing burns before it's gone. */
+  burning: { /** The chance that it passes to each thing beside it that burns, each round. */ spread: number; undergrowth: number; crops: number; tree: number; bridge: number; wood: number };
+  /** The stacks of fire or ice a tile needs to catch fire or freeze. */
+  tileStacks: { needed: number };
+  /** High ground: damage dealt to those below (and taken off theirs), Vision per level, extra Movement up and down a ledge. */
+  highGround: { damage: number; vision: number; climb: number; drop: number };
   /** Spacing: what each unit next to another takes off its P.Atk and M.Atk, and the share of that a diagonal one takes. */
   spacing: { attackPenalty: number; diagonal: number };
   /** Circling: the share of its Movement an engaged unit can step around its opponent with (0 = it stays put). */
@@ -106,7 +129,8 @@ export function parseStatConfig(data: unknown): StatConfig {
   const rec = obj(data, '(root)');
   const vision = obj(rec.vision ?? { enabled: false }, 'vision');
   const map = obj(rec.map ?? { width: 18, height: 18 }, 'map');
-  const costs = obj(rec.movementCosts ?? { grass: 4, forest: 6, river: 8 }, 'movementCosts');
+  const costs = obj(rec.movementCosts ?? { grass: 4 }, 'movementCosts');
+  const cost = (k: string, fallback: number) => num(costs[k] ?? fallback, `movementCosts.${k}`);
   const rounding = obj(rec.rangeRounding ?? { fromRange: 2 }, 'rangeRounding');
   const cfg: StatConfig = {
     base: readStats(rec.base, 'base'),
@@ -121,7 +145,28 @@ export function parseStatConfig(data: unknown): StatConfig {
       const i = obj(rec.injury ?? { movementLoss: 0 }, 'injury');
       return { movementLoss: num(i.movementLoss, 'injury.movementLoss'), exponent: num(i.exponent ?? 1, 'injury.exponent') };
     })(),
-    forestProjectileReduction: num(rec.forestProjectileReduction ?? 0, 'forestProjectileReduction'),
+    cover: (() => {
+      const c = obj(rec.cover ?? {}, 'cover');
+      const grade = (id: string): CoverRule => {
+        const g = obj(c[id] ?? { shots: 0, blows: 0, cross: 0 }, `cover.${id}`);
+        return { shots: num(g.shots, `cover.${id}.shots`), blows: num(g.blows, `cover.${id}.blows`), cross: num(g.cross, `cover.${id}.cross`) };
+      };
+      return { light: grade('light'), heavy: grade('heavy') };
+    })(),
+    concealment: (() => {
+      const c = obj(rec.concealment ?? {}, 'concealment');
+      return { undergrowth: num(c.undergrowth ?? 0, 'concealment.undergrowth'), crops: num(c.crops ?? 0, 'concealment.crops') };
+    })(),
+    burning: (() => {
+      const b = obj(rec.burning ?? {}, 'burning');
+      const rounds = (k: string) => num(b[k] ?? 1, `burning.${k}`);
+      return { spread: num(b.spread ?? 0.5, 'burning.spread'), undergrowth: rounds('undergrowth'), crops: rounds('crops'), tree: rounds('tree'), bridge: rounds('bridge'), wood: rounds('wood') };
+    })(),
+    tileStacks: { needed: num(obj(rec.tileStacks ?? {}, 'tileStacks').needed ?? 3, 'tileStacks.needed') },
+    highGround: (() => {
+      const h = obj(rec.highGround ?? {}, 'highGround');
+      return { damage: num(h.damage ?? 0, 'highGround.damage'), vision: num(h.vision ?? 0, 'highGround.vision'), climb: num(h.climb ?? 0, 'highGround.climb'), drop: num(h.drop ?? 0, 'highGround.drop') };
+    })(),
     spacing: (() => {
       const s = obj(rec.spacing ?? { attackPenalty: 0 }, 'spacing');
       return { attackPenalty: num(s.attackPenalty, 'spacing.attackPenalty'), diagonal: num(s.diagonal ?? 1, 'spacing.diagonal') };
@@ -131,10 +176,13 @@ export function parseStatConfig(data: unknown): StatConfig {
     collision: { maxHealth: num(obj(rec.collision ?? { maxHealth: 0 }, 'collision').maxHealth, 'collision.maxHealth') },
     movementCosts: {
       grass: num(costs.grass, 'movementCosts.grass'),
-      forest: num(costs.forest, 'movementCosts.forest'),
-      river: num(costs.river, 'movementCosts.river'),
-      barricade: num(costs.barricade ?? 12, 'movementCosts.barricade'),
-      road: num(costs.road ?? 3, 'movementCosts.road'),
+      road: cost('road', 3),
+      crops: cost('crops', 5),
+      undergrowth: cost('undergrowth', 6),
+      rubble: cost('rubble', 6),
+      snowdrift: cost('snowdrift', 6),
+      mud: cost('mud', 8),
+      river: cost('river', 8),
     },
     diagonalMoveCost: num(rec.diagonalMoveCost ?? 1.414, 'diagonalMoveCost'),
     rangeRounding: { fromRange: num(rounding.fromRange, 'rangeRounding.fromRange') },
@@ -144,12 +192,22 @@ export function parseStatConfig(data: unknown): StatConfig {
   if (cfg.base.health <= 0) throw new Error('stats.json: "base.health" must be positive');
   if (cfg.injury.movementLoss < 0 || cfg.injury.movementLoss > 1) throw new Error('stats.json: "injury.movementLoss" must be from 0 to 1');
   if (!(cfg.injury.exponent > 0)) throw new Error('stats.json: "injury.exponent" must be positive');
-  if (cfg.forestProjectileReduction < 0 || cfg.forestProjectileReduction > 1) throw new Error('stats.json: "forestProjectileReduction" must be from 0 to 1');
+  for (const g of ['light', 'heavy'] as const) {
+    for (const k of ['shots', 'blows'] as const) if (cfg.cover[g][k] < 0 || cfg.cover[g][k] > 1) throw new Error(`stats.json: "cover.${g}.${k}" must be from 0 to 1`);
+    if (cfg.cover[g].cross < 0 || !Number.isInteger(cfg.cover[g].cross)) throw new Error(`stats.json: "cover.${g}.cross" must be a whole number, 0 or more`);
+  }
+  for (const k of ['undergrowth', 'crops'] as const) if (cfg.concealment[k] < 0 || cfg.concealment[k] > 1) throw new Error(`stats.json: "concealment.${k}" must be from 0 to 1`);
+  const { spread, ...rounds } = cfg.burning;
+  if (spread < 0 || spread > 1) throw new Error('stats.json: "burning.spread" must be a chance from 0 to 1');
+  for (const [k, v] of Object.entries(rounds)) if (v < 1 || !Number.isInteger(v)) throw new Error(`stats.json: "burning.${k}" must be a whole number of rounds, 1 or more`);
+  if (cfg.tileStacks.needed < 1 || !Number.isInteger(cfg.tileStacks.needed)) throw new Error('stats.json: "tileStacks.needed" must be a whole number, 1 or more');
+  if (cfg.highGround.damage < 0 || cfg.highGround.damage > 1) throw new Error('stats.json: "highGround.damage" must be from 0 to 1');
+  for (const k of ['vision', 'climb', 'drop'] as const) if (cfg.highGround[k] < 0 || !Number.isInteger(cfg.highGround[k])) throw new Error(`stats.json: "highGround.${k}" must be a whole number, 0 or more`);
+  for (const [k, v] of Object.entries(cfg.movementCosts)) if (!(v > 0) || !Number.isInteger(v)) throw new Error(`stats.json: "movementCosts.${k}" must be a whole number above 0`);
   for (const k of ['attackPenalty', 'diagonal'] as const) if (cfg.spacing[k] < 0 || cfg.spacing[k] > 1) throw new Error(`stats.json: "spacing.${k}" must be from 0 to 1`);
   if (cfg.circling.movement < 0 || cfg.circling.movement > 1) throw new Error('stats.json: "circling.movement" must be from 0 to 1');
   if (cfg.collision.maxHealth < 0 || cfg.collision.maxHealth > 1) throw new Error('stats.json: "collision.maxHealth" must be from 0 to 1');
   if (cfg.base.movement < 1) throw new Error('stats.json: "base.movement" must be at least 1');
-  if (!(cfg.movementCosts.grass > 0)) throw new Error('stats.json: "movementCosts.grass" must be positive');
   if (cfg.diagonalMoveCost < 1) throw new Error('stats.json: "diagonalMoveCost" must be at least 1');
   if (cfg.map.width < 8 || cfg.map.height < 6) throw new Error('stats.json: "map" must be at least 8 x 6 tiles');
   return cfg;

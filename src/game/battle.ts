@@ -1,10 +1,11 @@
 // Pure battle rules (no rendering). BattleScene drives this and animates the events it returns.
-import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
+import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, WILDFIRE, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
-import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type ZoneDef, type ZoneElement } from '../data/types';
+import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type StatusDef, type ZoneDef, type ZoneElement } from '../data/types';
 import { allSkills, deriveStats, modelFor, newId, rankedSkill, type Rng } from './character';
 import { combatPenalty, healthLoss, healthOf, injuryRatio, moralePenalty, type BattleCondition } from './condition';
+import { BODY_FORCE, FREEZES, breakSpot, burnDown, burnsFor, firePasses, forceOf, setGround, spotKey, spotName, spotsIn, struckOver, toughness, type Spot } from './ground';
 import { GUILD } from '../data/guild';
 import { TRAITS } from '../data/traits';
 import type { TraitId } from '../data/types';
@@ -12,8 +13,9 @@ import { asKnown, revealTrait, traitMult, traitValueOf, traitsOf, traitsWith } f
 import { combinePenPct, gear, humanGearQuality, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
-  DIRS, DIRS8, EPS, TERRAIN, coneTiles, depthFrom, depthOf, dist, fromSide, teamSide, hasLineOfSight, inBounds, key, passable, reachableTiles, tilesBetween, withinRange,
-  type BattleMap, type Point, type Side, type Terrain,
+  DIRS, DIRS8, EPS, MOVEMENT_PER_TILE, TERRAIN, coneTiles, cornerInTheWay, coverAgainst, crossingCost, depthFrom, depthOf, dist, enterCost, fromSide, heightAt, teamSide, hasLineOfSight, inBounds, key,
+  ledgeBetween, lineBetween, passable, reachableTiles, terrainName, tilesBetween, withinRange,
+  tileOf, type BattleMap, type Point, type Side, type Terrain,
 } from './grid';
 
 export type Team = 'player' | 'enemy';
@@ -43,8 +45,8 @@ export interface Overwatch {
   hits: DamagePart[];
   /** It fires the weapon's basic attack (so weapon on-hit effects like Arcane Weapon apply). */
   weapon?: boolean;
-  /** Its shots are projectiles (a bow's Direct or Indirect mode): forest shelters the target. */
-  projectile?: boolean;
+  /** How it strikes (a bow's Direct mode shoots, its Indirect mode arcs): what shelters the target from it. */
+  how?: HitKind;
   /** Knocks the unit it fires on back this many tiles (Set Spear). */
   knockback?: number;
 }
@@ -248,8 +250,10 @@ export type BattleEvent =
   | { type: 'toggle'; target: string; name: string; on: boolean; reason?: 'mana' | 'health' | 'turn' }
   /** Hit and Run fired: the unit gets a free movement action. */
   | { type: 'bonusMove'; target: string }
-  /** A zone (Firestorm) was placed on these tiles. */
-  | { type: 'zone'; source: string; name: string; tiles: Point[] }
+  /** Something on the map changed: it broke, caught fire, burnt down, froze over, melted or was put out. `what`: its name; on or beside `tiles`. */
+  | { type: 'ground'; change: GroundChange; what: string; tiles: Point[] }
+  /** A zone (Firestorm) was placed on these tiles, or left there by one that ran out (`after`: its name). */
+  | { type: 'zone'; source: string; name: string; tiles: Point[]; after?: string }
   /** A unit is caught by a zone (followed by its damage and status events). */
   | { type: 'zoneHit'; source: string; target: string; name: string }
   /** A unit walked into an enemy it couldn't see (Stealthed, or in fog of war): it stops, and the hidden unit is found. */
@@ -270,6 +274,11 @@ export type BattleEvent =
   | { type: 'stabilized'; source: string; target: string; health: number }
   /** A party member died: they bled out, or the fall left them no Health. */
   | { type: 'died'; target: string };
+
+export type GroundChange = 'breaks' | 'catches' | 'burns' | 'freezes' | 'melts' | 'quenched';
+
+/** The skillId of the zones that are fire burning on the ground itself (see Battle.catchFire). */
+const WILDFIRE_ID = 'ground:wildfire';
 
 /** A lasting ground effect from a 'ground' skill (Firestorm, Blizzard). */
 export interface Zone {
@@ -430,7 +439,32 @@ export function penetrate(defense: number, pct: number, flat: number): number {
   return Math.max(0, defense * (1 - Math.min(100, Math.max(0, pct)) / 100) - Math.max(0, flat));
 }
 
-/** Does this skill's damage come from a projectile (arrows, bolts, thrown spells)? Forest shelters from those. */
+/**
+ * How a hit gets to its target, which decides what shelters it (see groundPcts):
+ *  shot  – a projectile flying straight (arrows, bolts, thrown spells)
+ *  arc   – one that arcs over what's in the way (Indirect Shot, Volley) and comes down on the target
+ *  blow  – struck or breathed straight at it
+ *  blast – out of the ground or the sky, or all around (ground effects, Smite): nothing shelters from it
+ */
+export type HitKind = 'shot' | 'arc' | 'blow' | 'blast';
+
+export const hitKind = (s: SkillDef): HitKind =>
+  (hasTag(s, 'indirect') ? 'arc' : hasTag(s, 'projectile') ? 'shot' : s.target === 'ground' || s.zone ? 'blast' : 'blow');
+
+/** Lightning in shallow water: how far it runs from where it struck, and the share of its damage left there. */
+const CONDUCTS = { reach: 2, edge: 0.5 };
+
+/** What a charge breaks on its way: at least what a body would. */
+const chargeForce = (s: SkillDef) => Math.max(BODY_FORCE, forceOf(s));
+
+/** Something the ground does to a hit (see groundPcts): cover, somewhere to hide or a difference in height, by name, and its damage percentage. */
+export interface GroundEffect {
+  kind: 'cover' | 'hidden' | 'height';
+  what: string;
+  pct: number;
+}
+
+/** Does this skill's damage come from a projectile, straight or arcing? Undergrowth hides a unit from those. */
 export const isProjectile = (s: SkillDef) => hasTag(s, 'projectile') || hasTag(s, 'indirect');
 
 /** Chance (0-1) to shrug off a debuff: Resist / (defenseScale + Resist), the same curve as Defense. */
@@ -869,6 +903,16 @@ export class Battle {
     }
   }
 
+  /** Where `u` stands, or is supposed to (see asIfAt). */
+  private placeOf(u: Unit): Point {
+    return this.supposed.get(u.uid) ?? u;
+  }
+
+  /** Does `u` stand (or is it supposed to stand) on high ground? */
+  onHighGround(u: Unit): boolean {
+    return heightAt(this.map, this.placeOf(u)) >= 1;
+  }
+
   /** Where the user of a skill aimed at `tile` stands as it lands: after a charge or leap, else where it uses it from. */
   strikesFrom(u: Unit, skill: SkillDef, tile: Point, from: Point = u): Point {
     if (skill.charge) return this.chargeDestination(u, tile, from, this.skillFor(u, skill)) ?? from;
@@ -880,17 +924,17 @@ export class Battle {
 
   /**
    * Spacing: what each unit next to `u` takes off its P.Atk and M.Atk, friend or foe (diagonal ones less; see
-   * stats.json), and each wall, rock or building the same. A Stealthed foe doesn't count: the lower stat would give it away.
+   * stats.json), and each wall, rock, tree or building the same. A Stealthed foe doesn't count: the lower stat would give it away.
    */
   private crowdPcts(u: Unit): number[] {
     const { attackPenalty, diagonal } = this.rules.spacing;
     if (!attackPenalty) return [];
     if (this.struckIn?.uid === u.uid) return this.struckIn.pcts;
-    const at = this.supposed.get(u.uid) ?? u;
+    const at = this.placeOf(u);
     const out: number[] = [];
     for (const o of this.units) {
       if (o === u || !o.alive || o.exited) continue;
-      const p = this.supposed.get(o.uid) ?? o;
+      const p = this.placeOf(o);
       const dx = Math.abs(p.x - at.x);
       const dy = Math.abs(p.y - at.y);
       if (dx > 1 || dy > 1 || (o.team !== u.team && this.isStealthed(o))) continue;
@@ -965,6 +1009,8 @@ export class Battle {
     if ((stat === 'vision' || stat === 'movement') && this.isStealthed(u)) {
       for (const sk of this.passives(u)) value += (stat === 'vision' ? sk.stealthVision : sk.stealthMovement) ?? 0;
     }
+    // From high ground a unit sees further.
+    if (stat === 'vision' && this.map.heights) value += this.rules.highGround.vision * Math.floor(heightAt(this.map, this.placeOf(u)));
     if (stat === 'movement') value = Math.max(0, value);
     // Movement is fractional (diagonal steps cost 1.414x), kept to one decimal; everything else is whole.
     return stat === 'movement' ? Math.round(value * 10) / 10 : Math.round(value);
@@ -1285,13 +1331,13 @@ export class Battle {
     if (!attacker.alive || !victim.alive) return [];
     this.actionSeq += 1;
     const basic = this.basicAttack(attacker, false);
-    const projectile = isProjectile(basic);
+    const how = hitKind(basic);
     const events: BattleEvent[] = [];
     for (const part of scaleHits(basic.hits ?? [], scale)) {
       if (!victim.alive) break;
-      events.push(...this.dealHit(attacker, victim, part, cause, projectile, basic.pPenPct ?? 0));
+      events.push(...this.dealHit(attacker, victim, part, cause, how, basic.pPenPct ?? 0));
     }
-    events.push(...this.weaponProcs(attacker, victim, cause, projectile, swingModifier(basic.hits)));
+    events.push(...this.weaponProcs(attacker, victim, cause, how, swingModifier(basic.hits)));
     return events;
   }
 
@@ -1490,7 +1536,7 @@ export class Battle {
   calmSight(): Set<string> {
     if (!this.rules.vision.enabled) return new Set();
     const watchers = this.living('enemy').filter((e) => isCalm(e) && this.canSee('player', e) && !this.isStealthed(e));
-    const sightKey = watchers.map((e) => `${e.uid}@${e.x},${e.y},${this.stat(e, 'vision')}`).join('|');
+    const sightKey = `${this.groundVersion}/${watchers.map((e) => `${e.uid}@${e.x},${e.y},${this.stat(e, 'vision')}`).join('|')}`;
     if (this.calmSightCache?.key === sightKey) return this.calmSightCache.tiles;
     const tiles = new Set<string>();
     for (const e of watchers) {
@@ -1702,7 +1748,8 @@ export class Battle {
 
   /**
    * Tiles the unit can end its move on (including where it stands). Diagonal steps are allowed and cost
-   * DIAGONAL_COST x the tile's cost; they can't cut the corner of impassable terrain or a unit. Units block: walking
+   * DIAGONAL_COST x the tile's cost; they can't cut the corner of impassable terrain, cover, a ledge or a unit. Stepping
+   * over cover or up and down a ledge costs extra (see crossingCost). Units block: walking
    * can't pass through anyone, friend or foe (only leaps and teleports get past). Costs are fractional: a step can be
    * taken while the Movement left, rounded up, covers it (3.5 left allows a 4-cost step).
    * `avoid`: tiles it won't step onto, e.g. enemy overwatch arcs (see watchedTiles).
@@ -1715,7 +1762,7 @@ export class Battle {
     const offRing = (x: number, y: number) => !!opponent && Math.max(Math.abs(x - opponent.x), Math.abs(y - opponent.y)) !== 1;
     const result = new Map<string, ReachInfo>([[key(u.x, u.y), { cost: 0, prev: null, hazards: 0 }]]);
     const frontier: { x: number; y: number; cost: number; hazards: number }[] = [{ x: u.x, y: u.y, cost: 0, hazards: 0 }];
-    const { costs, through } = this.movementRules(u);
+    const { costs, through, light } = this.movementRules(u);
     // Cowardly, Hot-Headed: steps away from (or toward) the enemies it knows of cost less.
     const foes = traitValueOf(u.character, 'moveAway') || traitValueOf(u.character, 'moveToward') ? this.knownFoes(u).map((f) => f.at) : [];
     // Tiles it can cross but not stop on (Flight over units, Incorporeal through rock): kept apart (see pathTo).
@@ -1744,9 +1791,10 @@ export class Battle {
         // No cutting corners: both tiles beside a diagonal step must be passable and free of units.
         if (diagonal && [{ x: cur.x + d.x, y: cur.y }, { x: cur.x, y: cur.y + d.y }].some((p) => !enterable(p.x, p.y) || blocked(p.x, p.y))) continue;
         if (avoid?.has(key(nx, ny))) continue;
-        const terrain = this.map.tiles[ny][nx];
-        const base = solid(nx, ny) ? STAT_CONFIG.movementCosts.grass : costs[terrain] ?? TERRAIN[terrain].moveCost ?? 99;
-        const step = stepCost(base, diagonal) * (foes.length ? this.leanCost(u, cur, { x: nx, y: ny }, foes).mult : 1);
+        if (diagonal && !light && cornerInTheWay(this.map, cur, { x: nx, y: ny })) continue;
+        const base = solid(nx, ny) || light ? MOVEMENT_PER_TILE : enterCost(this.map.tiles[ny][nx], costs);
+        const crossing = diagonal || light ? 0 : crossingCost(this.map, cur, { x: nx, y: ny }, this.rules);
+        const step = (stepCost(base, diagonal) + crossing) * (foes.length ? this.leanCost(u, cur, { x: nx, y: ny }, foes).mult : 1);
         if (step > left + EPS) continue;
         const cost = cur.cost + step;
         const k = key(nx, ny);
@@ -1765,15 +1813,20 @@ export class Battle {
   /** Tiles a reach map's paths cross without stopping on (see reachable). */
   private transitOf = new WeakMap<Map<string, ReachInfo>, Map<string, ReachInfo>>();
 
-  /** How a unit moves: terrain costs its passives change (Flight, Swamp Strider) and what it can move through. */
-  movementRules(u: Unit): { costs: Partial<Record<string, number>>; through?: 'units' | 'all' } {
+  /**
+   * How a unit moves: terrain costs its passives change (Swamp Strider), whether all ground is alike to it, cover and
+   * ledges included (`light`: Flight, Spider Climb), and what it can move through.
+   */
+  movementRules(u: Unit): { costs: Partial<Record<string, number>>; through?: 'units' | 'all'; light: boolean } {
     let costs: Partial<Record<string, number>> = {};
     let through: 'units' | 'all' | undefined;
+    let light = false;
     for (const sk of this.passives(u)) {
       if (sk.terrainCosts) costs = { ...costs, ...sk.terrainCosts };
       if (sk.passThrough === 'all' || (sk.passThrough && !through)) through = sk.passThrough;
+      if (sk.lightFooted) light = true;
     }
-    return { costs, through };
+    return { costs, through, light };
   }
 
   // ---- threat (what a unit could do on its next turn) -------------------------------
@@ -1899,7 +1952,7 @@ export class Battle {
    */
   dangerMap(): Map<string, number> {
     const now = this.units.map((u) => (u.alive ? [u.x, u.y, u.hp, u.engagedWith, u.posture, u.statuses.map((s) => s.id + s.stacks), Object.values(u.cooldowns)].join() : '')).join('|');
-    const cacheKey = `${this.round}${this.phase}|${now}`;
+    const cacheKey = `${this.round}${this.phase}${this.groundVersion}|${now}`;
     if (this.dangerCache?.key === cacheKey) return this.dangerCache.tiles;
     const tiles = new Map<string, number>();
     for (const e of this.menaces()) {
@@ -1927,7 +1980,7 @@ export class Battle {
     const runs = !!used.charge && !used.teleport && !hasTag(used, 'leap');
     const R = Math.ceil(range);
     for (const from of steps) {
-      const run = runs ? this.runTiles(e, from, Math.floor(range)) : null;
+      const run = runs ? this.runTiles(e, from, Math.floor(range), chargeForce(used)) : null;
       for (let y = Math.max(0, from.y - R); y <= Math.min(this.map.height - 1, from.y + R); y++) {
         for (let x = Math.max(0, from.x - R); x <= Math.min(this.map.width - 1, from.x + R); x++) {
           const k = key(x, y);
@@ -1944,23 +1997,45 @@ export class Battle {
   }
 
   /** The tiles a charge starting on `from` can run to in `steps` steps, itself included (as in chargePath). */
-  private runTiles(e: Unit, from: Point, steps: number): Set<string> {
-    const seen = new Set([key(from.x, from.y)]);
-    let edge: Point[] = [from];
-    for (let i = 0; i < steps; i++) {
-      const next: Point[] = [];
-      for (const p of edge) {
+  private runTiles(e: Unit, from: Point, steps: number, force: number): Set<string> {
+    return new Set(this.runs(e, from, steps, force, (n) => !this.occupantFrom(e, from, n)).keys());
+  }
+
+  /**
+   * How far a charge from `from` gets over open ground in `steps` steps: each tile it can reach, with the steps it takes
+   * and the tile before. Rough ground (dearer than grass) takes 2 steps a tile. It goes straight through cover
+   * no harder than `force`, breaking it (2 steps as well: see chargeForce), but not over tougher cover or a ledge, nor past
+   * the end of any diagonally (nothing holds up a unit that's light on its feet: see movementRules). `free`:
+   * the tiles it can run over; `goals`: stop once the nearest of these is reached.
+   */
+  private runs(u: Unit, from: Point, steps: number, force: number, free: (p: Point) => boolean, goals?: Set<string>): Map<string, { steps: number; prev: Point | null }> {
+    const { costs, light } = this.movementRules(u);
+    const out = new Map<string, { steps: number; prev: Point | null }>([[key(from.x, from.y), { steps: 0, prev: null }]]);
+    // The tiles first reached in each number of steps.
+    const waves: Point[][] = [[{ x: from.x, y: from.y }]];
+    for (let i = 0; i <= steps && i < waves.length; i++) {
+      for (const p of waves[i] ?? []) {
+        if (out.get(key(p.x, p.y))!.steps !== i) continue;
+        if (goals?.has(key(p.x, p.y))) return out;
         for (const d of DIRS8) {
           const n = { x: p.x + d.x, y: p.y + d.y };
+          if (!passable(this.map, n.x, n.y) || !free(n)) continue;
+          let through = false;
+          if (!light && d.x && d.y && cornerInTheWay(this.map, p, n)) continue;
+          if (!light && !(d.x && d.y) && lineBetween(this.map, p, n)) {
+            if (ledgeBetween(this.map, p, n) || (toughness(this.map, { at: p, to: n }) ?? Infinity) > force) continue;
+            through = true;
+          }
+          const at = i + (through ? 2 : light || enterCost(this.map.tiles[n.y][n.x], costs) <= MOVEMENT_PER_TILE ? 1 : 2);
           const k = key(n.x, n.y);
-          if (seen.has(k) || !passable(this.map, n.x, n.y) || this.occupantFrom(e, from, n)) continue;
-          seen.add(k);
-          next.push(n);
+          if (at > steps || (out.get(k)?.steps ?? Infinity) <= at) continue;
+          out.set(k, { steps: at, prev: p });
+          (waves[at] ??= []).push(n);
         }
       }
-      edge = next;
+      waves[i + 1] ??= [];
     }
-    return seen;
+    return out;
   }
 
   /** Skills that can hurt or hinder the other team (damage, a debuff or a push). */
@@ -2256,9 +2331,9 @@ export class Battle {
       w.overwatch = null;
       for (const part of ow.hits) {
         if (!mover.alive) break;
-        events.push(...this.dealHit(w, mover, part, 'overwatch', ow.projectile));
+        events.push(...this.dealHit(w, mover, part, 'overwatch', ow.how));
       }
-      if (ow.weapon) events.push(...this.weaponProcs(w, mover, 'overwatch', ow.projectile, swingModifier(ow.hits)));
+      if (ow.weapon) events.push(...this.weaponProcs(w, mover, 'overwatch', ow.how, swingModifier(ow.hits)));
       if (ow.interrupt) interrupted = true;
       // Set Spear: the charge is stopped on the spear and thrown back.
       if (ow.knockback && mover.alive) {
@@ -2328,7 +2403,8 @@ export class Battle {
     if (skill.target !== 'unit') return null;
     if (skill.stabilize) return this.targetsOf(caster, skill, tile, from).length ? null : 'Nobody is bleeding out there.';
     const t = this.occupantFrom(caster, from, tile);
-    if (!t || this.hiddenFrom(caster, t)) return `${skill.name} needs a unit to target.`;
+    // Nobody there, but maybe something it can set on fire, freeze or break.
+    if (!t || this.hiddenFrom(caster, t)) return !skill.charge && this.groundPreview(caster, skill, tile, from).length ? null : `${skill.name} needs a unit to target.`;
     if (skill.affects === 'ally' && t.team !== caster.team) return `${skill.name} only works on your own side.`;
     // Taunted (Challenge): attacks go to the one who challenged it, while it can be reached with this skill.
     const taunter = this.taunter(caster);
@@ -2514,7 +2590,7 @@ export class Battle {
       case 'cone':
         return this.watchTiles(caster, skill, tile, from);
       case 'ground':
-        return skill.zone ? this.zoneTiles(skill.zone, tile) : skill.aoeRadius ? this.circleTiles(tile, skill.aoeRadius) : this.shapeTiles(tile);
+        return skill.zone ? this.zoneOf(skill, tile)!.tiles : skill.aoeRadius ? this.circleTiles(tile, skill.aoeRadius) : this.shapeTiles(tile);
       case 'emptyTile': {
         if (!skill.aoeRadius) return [tile];
         const out: Point[] = [];
@@ -2660,7 +2736,7 @@ export class Battle {
 
   /**
    * Where a Charge aimed at `tile` ends: next to the target (or on the tile itself
-   * if it is empty), reachable in at most `range` steps (diagonals allowed). Null if impossible.
+   * if it is empty), reachable in at most `range` steps (diagonals allowed; see runs). Null if impossible.
    */
   chargeDestination(caster: Unit, tile: Point, from: Point = caster, skill?: SkillDef): Point | null {
     const path = this.chargePath(caster, tile, from, skill);
@@ -2710,31 +2786,22 @@ export class Battle {
     }
     const goalKeys = new Set(goals.map((p) => key(p.x, p.y)));
     const maxSteps = Math.floor(this.skillRange(caster, chargeSkill));
-    const seen = new Map<string, number>([[key(from.x, from.y), 0]]);
-    const prev = new Map<string, Point>();
-    const queue: Point[] = [{ x: from.x, y: from.y }];
+    // Units block a dash, except those the user doesn't know are there.
+    const run = this.runs(caster, from, maxSteps, chargeForce(chargeSkill), (n) => {
+      const occ = this.occupantFrom(caster, from, n);
+      return !occ || occ === caster || (occ.team !== caster.team && this.hiddenFrom(caster, occ));
+    }, goalKeys);
+    // The goal in the fewest steps (the first of those found that way).
     let best: Point | null = null;
-    while (queue.length) {
-      const p = queue.shift()!;
-      const steps = seen.get(key(p.x, p.y))!;
-      if (goalKeys.has(key(p.x, p.y)) && (p.x !== from.x || p.y !== from.y || target)) {
-        best = p;
-        break;
-      }
-      if (steps >= maxSteps) continue;
-      for (const d of DIRS8) {
-        const n = { x: p.x + d.x, y: p.y + d.y };
-        if (!passable(this.map, n.x, n.y) || seen.has(key(n.x, n.y))) continue;
-        const occ = this.occupantFrom(caster, from, n);
-        if (occ && occ !== caster && !(occ.team !== caster.team && this.hiddenFrom(caster, occ))) continue; // units block a dash
-        seen.set(key(n.x, n.y), steps + 1);
-        prev.set(key(n.x, n.y), p);
-        queue.push(n);
+    for (const [k, info] of run) {
+      if (goalKeys.has(k) && (info.prev || target) && info.steps < (best ? run.get(key(best.x, best.y))!.steps : Infinity)) {
+        const [x, y] = k.split(',').map(Number);
+        best = { x, y };
       }
     }
     if (!best) return null;
     const path: Point[] = [];
-    for (let p: Point | undefined = best; p && (p.x !== from.x || p.y !== from.y); p = prev.get(key(p.x, p.y))) path.unshift(p);
+    for (let p: Point | null = best; p && (p.x !== from.x || p.y !== from.y); p = run.get(key(p.x, p.y))!.prev) path.unshift(p);
     return path;
   }
 
@@ -2797,7 +2864,7 @@ export class Battle {
       .filter((f): f is Unit => !!f && f.alive) : [];
     const sightKey = enabled
       ? viewers.map((v) => `${v.x},${v.y},${this.stat(v, 'vision')}`).join('|') + '/' + engaged.map((f) => `${f.x},${f.y}`).join('|')
-      : 'all';
+      + `/${this.groundVersion}` : 'all';
     const cached = this.sight[team];
     if (cached && cached.key === sightKey) return cached.tiles;
     const seen = new Set<string>();
@@ -2884,19 +2951,19 @@ export class Battle {
   /**
    * One hit split by damage type, after the target's mitigation (before shields):
    * P.Atk, Def and missing Health are Physical, M.Atk is Magical. A hybrid hit
-   * (Magic Bolt) deals one portion of each. `projectile`: the hit comes from a projectile
-   * (a forest tile shelters the target from it).
+   * (Magic Bolt) deals one portion of each. `how` it gets there, and `from` where (missing: where the attacker stands),
+   * decide what the ground makes of it (see groundPcts).
    */
-  hitPortions(attacker: Unit, target: Unit, part: DamagePart, projectile = false, pPenBonus = 0): { type: DamageType; amount: number }[] {
+  hitPortions(attacker: Unit, target: Unit, part: DamagePart, how: HitKind = 'blow', pPenBonus = 0, from?: Point): { type: DamageType; amount: number }[] {
     const raw: Record<DamageType, number> = {
       physical: (part.pAtk ?? 0) * this.stat(attacker, 'pAtk') + (part.def ?? 0) * this.stat(attacker, 'defense') + (part.missingHp ?? 0) * (target.stats.health - target.hp),
       magical: (part.mAtk ?? 0) * this.stat(attacker, 'mAtk') + (part.flatMagical ?? 0),
     };
-    const cover = 1 - this.coverFrom(target, projectile);
-    const traits = this.traitDamagePcts(attacker, target);
+    const shared = [...this.traitDamagePcts(attacker, target), ...this.groundPcts(from ?? this.placeOf(attacker), this.placeOf(target), how).map((g) => g.pct)];
+    const projectile = how === 'shot' || how === 'arc';
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
-      type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0)) * cover
-        * pctFactor([...traits, ...this.passiveDamagePcts(attacker, target, type, projectile)]))),
+      type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0))
+        * pctFactor([...shared, ...this.passiveDamagePcts(attacker, target, type, projectile)]))),
     }));
     return out.length ? out : [{ type: 'physical', amount: 1 }];
   }
@@ -2914,10 +2981,46 @@ export class Battle {
     return out;
   }
 
-  /** Damage reduction (0-1) for a unit on its tile: forest shelters it from projectiles, a barricade from everything. */
-  coverFrom(target: Unit, projectile = true): number {
-    const t = TERRAIN[this.map.tiles[target.y][target.x]];
-    return projectile ? t.projectileCover : t.meleeCover;
+  /**
+   * What the ground does to a hit on a unit standing on `to` that comes from `from`, as damage percentages with what
+   * they're from (they go together with traits and passives, see hitPortions):
+   *  - cover it leans on, on the side the hit comes in over: from a shot fired further off its full worth, from a blow
+   *    struck across it or a shot from right behind it less. Arcing shots drop behind it.
+   *  - undergrowth or crops it stands in, against any projectile;
+   *  - high ground: more from above, less from below.
+   */
+  groundPcts(from: Point, to: Point, how: HitKind): GroundEffect[] {
+    const out: GroundEffect[] = [];
+    if (how === 'blast' || this.inTheOpen || (from.x === to.x && from.y === to.y)) return out;
+    const { cover, highGround } = this.rules;
+    const behind = how === 'arc' ? undefined : coverAgainst(this.map, from, to);
+    if (behind) {
+      const rule = cover[behind.grade];
+      const pct = how === 'shot' && dist(from, to) > 1.5 + EPS ? rule.shots : rule.blows;
+      if (pct) out.push({ kind: 'cover', what: behind.name, pct: -pct });
+    }
+    // (Nothing hides in a bush that's on fire.)
+    const hides = how === 'blow' || this.isAlight(to) ? 0 : TERRAIN[this.map.tiles[to.y][to.x]].conceals;
+    if (hides) out.push({ kind: 'hidden', what: terrainName(this.map, to), pct: -hides });
+    if (this.map.heights && highGround.damage) {
+      const above = heightAt(this.map, from) - heightAt(this.map, to);
+      if (Math.abs(above) >= 1) out.push({ kind: 'height', what: above > 0 ? 'High Ground' : 'Low Ground', pct: Math.sign(above) * highGround.damage });
+    }
+    return out;
+  }
+
+  /** Set while damage is worked out as if on open, level ground (see onOpenGround). */
+  private inTheOpen = false;
+
+  /** Run `fn` as if nothing on the map gave shelter or height: what an attack is worth wherever its target stands. */
+  onOpenGround<T>(fn: () => T): T {
+    const before = this.inTheOpen;
+    this.inTheOpen = true;
+    try {
+      return fn();
+    } finally {
+      this.inTheOpen = before;
+    }
   }
 
   /**
@@ -2936,18 +3039,18 @@ export class Battle {
   }
 
   /** Total damage of one hit (all damage types). */
-  hitDamage(attacker: Unit, target: Unit, part: DamagePart, projectile = false, pPenBonus = 0): number {
-    return this.hitPortions(attacker, target, part, projectile, pPenBonus).reduce((a, p) => a + p.amount, 0);
+  hitDamage(attacker: Unit, target: Unit, part: DamagePart, how: HitKind = 'blow', pPenBonus = 0): number {
+    return this.hitPortions(attacker, target, part, how, pPenBonus).reduce((a, p) => a + p.amount, 0);
   }
 
   /** Deal one hit: a damage event per damage type in it. */
-  private dealHit(attacker: Unit, target: Unit, part: DamagePart, cause: DamageCause, projectile = false, pPenBonus = 0): BattleEvent[] {
+  private dealHit(attacker: Unit, target: Unit, part: DamagePart, cause: DamageCause, how: HitKind = 'blow', pPenBonus = 0, from?: Point): BattleEvent[] {
     const events: BattleEvent[] = [];
     if (attacker.character.traits?.length || target.character.traits?.length) this.hitReveals(attacker, target, events);
     // Nimble: opportunity attacks hurt less.
     const dodge = cause === 'opportunity' ? traitValueOf(target.character, 'opportunityTaken') : null;
     if (dodge) this.reveal(target, dodge.id, events);
-    for (const p of this.hitPortions(attacker, target, part, projectile, pPenBonus)) {
+    for (const p of this.hitPortions(attacker, target, part, how, pPenBonus, from)) {
       if (!target.alive) break;
       events.push(...this.dealDamage(target, dodge ? Math.round(p.amount * dodge.value) : p.amount, attacker.uid, cause, false, p.type));
     }
@@ -2989,7 +3092,7 @@ export class Battle {
     for (const part of skill.hits ?? []) {
       const saved = target.hp;
       target.hp = hp;
-      const amount = this.hitDamage(attacker, target, part, isProjectile(skill), skill.pPenPct ?? 0);
+      const amount = this.hitDamage(attacker, target, part, hitKind(skill), skill.pPenPct ?? 0);
       target.hp = saved;
       out.push(amount);
       const absorbed = Math.min(shield, amount);
@@ -3013,7 +3116,7 @@ export class Battle {
       const reserved = this.skillMana(attacker, skill);
       parts.push(...this.procParts(attacker, [...main, swingModifier(basic.hits)], reserved).slice(this.procParts(attacker, main, reserved).length));
     }
-    return parts.reduce((a, part) => a + this.hitDamage(attacker, behind, part, isProjectile(used), used.pPenPct ?? 0), 0);
+    return parts.reduce((a, part) => a + this.hitDamage(attacker, behind, part, hitKind(used), used.pPenPct ?? 0), 0);
   }
 
   /** What the user would take from the skill's recoil (with its own self statuses, e.g. Exposed, applied). */
@@ -3032,15 +3135,361 @@ export class Battle {
     }
   }
 
+  // ---- the ground: what breaks, burns and freezes -------------------------------------------
+
+  /** Goes up with every change to the map, so what was worked out from it (sight, danger) is worked out again. */
+  groundVersion = 0;
+  /** Tiles whose picture is out of date (BattleScene paints them again and empties it). */
+  readonly repaint = new Set<string>();
+  /** What's on fire, by spotKey: since how many rounds, and who lit it. Tiles on fire are in a Wildfire zone, or under another fire. */
+  private readonly alight = new Map<string, { spot: Spot; rounds: number; by: string }>();
+  /** Tiles frozen over, and what's under the ice: it stays until fire lies there. */
+  private readonly iced = new Map<string, Terrain>();
+  /** Stacks of fire or ice on tiles where they'd do something, as on a unit standing there (see stackGround). */
+  private readonly tileStacks = new Map<string, { element: 'fire' | 'ice'; n: number }>();
+
+  /** Is the ground at `p` on fire (wildfire or any other)? */
+  onFire(p: Point): boolean {
+    return this.zonesAt(p).some((z) => z.element === 'fire' && !z.def.delayed);
+  }
+
+  /** Is what grows or stands at `p` burning (and hiding nobody any more)? */
+  isAlight(p: Point): boolean {
+    return this.alight.has(key(p.x, p.y));
+  }
+
+  /** The cover that's burning, as the lines it stands on. */
+  burningLines(): { at: Point; to: Point }[] {
+    return [...this.alight.values()].flatMap(({ spot }) => (spot.to ? [{ at: spot.at, to: spot.to }] : []));
+  }
+
+  /** The rounds until what burns on `p` is gone (undefined: nothing does). */
+  burnsOutIn(p: Point): number | undefined {
+    const fire = this.alight.get(key(p.x, p.y));
+    return fire && Math.max(1, (burnsFor(this.map, fire.spot, this.rules) ?? 1) - fire.rounds);
+  }
+
+  /** The stacks of fire or ice on `p`, where they'd set something on fire or freeze it, and whether the end of this round brings enough. */
+  stacksOn(p: Point): { element: 'fire' | 'ice'; n: number; soon: boolean } | undefined {
+    const z = this.grounds().find((o) => o.tiles.has(key(p.x, p.y)));
+    const had = this.tileStacks.get(key(p.x, p.y));
+    const element = z?.element ?? had?.element;
+    if ((element !== 'fire' && element !== 'ice') || !this.turnedBy(p, element).length) return undefined;
+    const n = had?.element === element ? had.n : 0;
+    return { element, n, soon: !!z && Math.max(0, n - 1) + z.def.endTurnHits >= this.rules.tileStacks.needed };
+  }
+
+  /** The tiles that may be on fire once the round is over, though they aren't yet (as keys), and how likely. */
+  nextFires(): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const s of this.spreadsTo()) if (!s.to) out.set(key(s.at.x, s.at.y), this.rules.burning.spread);
+    for (const z of this.grounds()) for (const k of z.element === 'fire' ? z.tiles : []) if (this.canCatch({ at: tileOf(k) }) && this.stacksOn(tileOf(k))?.soon) out.set(k, 1);
+    return out;
+  }
+
+  private groundChanged(s: Spot): void {
+    this.groundVersion += 1;
+    for (const p of s.to ? [s.at, s.to] : [s.at]) this.repaint.add(key(p.x, p.y));
+  }
+
+  /** One event for each kind of thing that changed. */
+  private groundEvents(change: GroundChange, done: { spot: Spot; what: string }[]): BattleEvent[] {
+    const by = new Map<string, Point[]>();
+    for (const { spot, what } of done) by.set(what, [...(by.get(what) ?? []), spot.at]);
+    return [...by].map(([what, tiles]) => ({ type: 'ground', change, what, tiles }));
+  }
+
+  /** Has a single-target skill got to `tile`: a charge stopped on the way hasn't. */
+  private landsAt(u: Unit, used: SkillDef, tile: Point): boolean {
+    return !used.charge || dist(u, tile) <= 1.5 + EPS;
+  }
+
+  /**
+   * What the blow of a skill aimed at the ground lands on, whether anyone could stand there or not (Explosion! takes the
+   * trees with it): everything in its area, or for a single tile (Brutalize) what's there and the cover on the way.
+   */
+  private blowOn(skill: SkillDef, center: Point, from: Point): Spot[] {
+    const spots = spotsIn(this.map, this.circleTiles(center, skill.zone!.radius));
+    return skill.zone!.radius < 1 && dist(from, center) <= 1.5 + EPS ? [...spots, ...struckOver(this.map, from, center)] : spots;
+  }
+
+  /**
+   * What a skill aimed at `tile` from `from` lands on: everything on the tiles it covers, the cover on the lines between
+   * them (and the user), and the cover it strikes over to get to a single target.
+   */
+  groundHit(u: Unit, skill: SkillDef, tile: Point, from: Point = u): Spot[] {
+    const here = { x: from.x, y: from.y };
+    switch (skill.target) {
+      case 'unit':
+        return [{ at: { x: tile.x, y: tile.y } }, ...struckOver(this.map, here, tile)];
+      case 'self':
+        return skill.aoeRadius ? spotsIn(this.map, this.circleTiles(here, skill.aoeRadius)) : [];
+      case 'emptyTile':
+        return skill.aoeRadius ? spotsIn(this.map, this.circleTiles(tile, skill.aoeRadius)) : [];
+      case 'ground':
+        return skill.zone ? this.blowOn(skill, tile, here) : spotsIn(this.map, this.areaTiles(u, skill, tile, from));
+      case 'cone':
+        return skill.cone?.attack ? spotsIn(this.map, [here, ...this.areaTiles(u, skill, tile, from)]).filter((s) => s.to || s.at.x !== here.x || s.at.y !== here.y) : [];
+      default:
+        return [];
+    }
+  }
+
+  /**
+   * What a skill would do to the ground, each kind of thing once, for its preview and the AI: break it at once, or, laying
+   * down fire or ice, melt ice, put out fire, and set something alight or freeze it in so many `rounds`.
+   */
+  groundPreview(u: Unit, skill: SkillDef, tile: Point, from: Point = u): { change: GroundChange; what: string; rounds?: number }[] {
+    const out = new Map<string, { change: GroundChange; what: string; rounds?: number }>();
+    const add = (change: GroundChange, what: string, rounds?: number) => {
+      const had = out.get(change + what);
+      if (!had || (rounds ?? 0) < (had.rounds ?? 0)) out.set(change + what, { change, what, ...(rounds ? { rounds } : {}) });
+    };
+    const force = forceOf(skill);
+    if (force) {
+      for (const s of this.groundHit(u, skill, tile, this.strikesFrom(u, skill, tile, from))) if ((toughness(this.map, s) ?? Infinity) <= force) add('breaks', spotName(this.map, s));
+    }
+    const def = skill.zone;
+    if (def?.element && !def.delayed) {
+      for (const p of this.zoneTiles(def, tile)) {
+        const ground = this.map.tiles[p.y][p.x];
+        if (def.element === 'fire' && (this.iced.has(key(p.x, p.y)) || ground === 'snowdrift')) add('melts', terrainName(this.map, p));
+        if (def.element !== 'fire' && this.onFire(p)) add('quenched', 'Fire');
+        if (def.element === 'water') continue;
+        const rounds = this.ripensIn(p, def, def.element);
+        if (rounds !== undefined) for (const s of this.turnedBy(p, def.element, true)) add(def.element === 'fire' ? 'catches' : 'freezes', spotName(this.map, s), rounds);
+      }
+    }
+    return [...out.values()];
+  }
+
+  /** Rounds until a storm laid on `p` now has added enough stacks to it, with the ground it leaves (0: at once; undefined: it never does). */
+  private ripensIn(p: Point, def: ZoneDef, element: 'fire' | 'ice'): number | undefined {
+    const had = this.tileStacks.get(key(p.x, p.y));
+    let n = (had?.element === element ? had.n : 0) + (def.castHits ?? 0);
+    const { needed } = this.rules.tileStacks;
+    if (n >= needed) return 0;
+    for (let i = 1; i <= def.turns + (def.leaves?.turns ?? 0); i++) {
+      n = Math.max(0, n - 1) + (i <= def.turns ? def : def.leaves!).endTurnHits;
+      if (n >= needed) return i;
+    }
+    return undefined;
+  }
+
+  // ---- fire and ice lying on tiles ----
+
+  /** The effects lying on tiles that add stacks to them: storms, and Burning and Frozen Ground (not what already burns). */
+  private grounds(): Zone[] {
+    return this.zones.filter((z) => (z.element === 'fire' || z.element === 'ice') && !z.def.delayed && z.skillId !== WILDFIRE_ID);
+  }
+
+  /** What enough stacks on `p` would change: what burns there and the wooden cover around it, or water and mud. `anew`: whatever lies there now. */
+  private turnedBy(p: Point, element: 'fire' | 'ice', anew = false): Spot[] {
+    if (element === 'ice') return FREEZES[this.map.tiles[p.y][p.x]] ? [{ at: p }] : [];
+    return [{ at: p }, ...DIRS.map((d): Spot => ({ at: p, to: { x: p.x + d.x, y: p.y + d.y } }))].filter((s) => this.canCatch(s, anew));
+  }
+
+  /** `n` more stacks of fire or ice on these tiles. With enough, what's there catches fire or freezes, and they're used up. */
+  private stackGround(tiles: Point[], element: ZoneElement | undefined, n: number, by: string): BattleEvent[] {
+    if (element !== 'fire' && element !== 'ice') return [];
+    const ripe: Spot[] = [];
+    for (const p of tiles) {
+      const k = key(p.x, p.y);
+      const turned = this.turnedBy(p, element);
+      const had = this.tileStacks.get(k);
+      const now = (had?.element === element ? had.n : 0) + n;
+      this.tileStacks.delete(k);
+      if (!turned.length || !now) continue;
+      if (now >= this.rules.tileStacks.needed) ripe.push(...turned);
+      else this.tileStacks.set(k, { element, n: now });
+    }
+    return element === 'fire' ? this.catchFire(ripe, by) : this.freeze(ripe.map((s) => s.at));
+  }
+
+  /** Shallow water and mud freeze over, until fire lies there. */
+  private freeze(tiles: Point[]): BattleEvent[] {
+    const done: { spot: Spot; what: string }[] = [];
+    for (const at of tiles) {
+      const ground = this.map.tiles[at.y][at.x];
+      const into = FREEZES[ground];
+      if (!into) continue;
+      done.push({ spot: { at }, what: terrainName(this.map, at) });
+      this.iced.set(key(at.x, at.y), ground);
+      setGround(this.map, at, into);
+      this.groundChanged({ at });
+    }
+    return this.groundEvents('freezes', done);
+  }
+
+  /** Fire comes to lie on these tiles: ice, frozen mud and snowdrifts there melt. */
+  private melt(tiles: Point[]): BattleEvent[] {
+    const done: { spot: Spot; what: string }[] = [];
+    for (const at of tiles) {
+      const under = this.iced.get(key(at.x, at.y)) ?? (this.map.tiles[at.y]?.[at.x] === 'snowdrift' ? 'snow' : undefined);
+      if (!under) continue;
+      done.push({ spot: { at }, what: terrainName(this.map, at) });
+      this.iced.delete(key(at.x, at.y));
+      setGround(this.map, at, under);
+      this.groundChanged({ at });
+    }
+    return this.groundEvents('melts', done);
+  }
+
+  /** Break everything at `spots` that `force` is enough for. */
+  private breakAll(spots: Spot[], force: number): BattleEvent[] {
+    if (!force) return [];
+    const done: { spot: Spot; what: string }[] = [];
+    for (const spot of spots) {
+      const tough = toughness(this.map, spot);
+      if (!tough || tough > force) continue;
+      done.push({ spot, what: spotName(this.map, spot) });
+      breakSpot(this.map, spot);
+      this.noLongerAlight(spot);
+      this.groundChanged(spot);
+    }
+    return this.groundEvents('breaks', done);
+  }
+
+  // ---- fire ----
+
+  /** Could what's at `s` catch fire: it burns, isn't burning yet, and isn't under ice or rain (`dry`: whatever lies there)? */
+  private canCatch(s: Spot, dry = false): boolean {
+    if (this.alight.has(spotKey(s)) || burnsFor(this.map, s, this.rules) === undefined) return false;
+    return dry || !(s.to ? [s.at, s.to] : [s.at]).some((p) => this.soaked(p));
+  }
+
+  /** Is `p` under rain or ice: nothing burns there? */
+  private soaked(p: Point): boolean {
+    return this.zonesAt(p).some((z) => z.element === 'ice' || z.element === 'water');
+  }
+
+  /** Set everything at `spots` that burns on fire. */
+  private catchFire(spots: Spot[], by: string): BattleEvent[] {
+    const done: { spot: Spot; what: string }[] = [];
+    for (const spot of spots) {
+      if (!this.canCatch(spot)) continue;
+      this.alight.set(spotKey(spot), { spot, rounds: 0, by });
+      done.push({ spot, what: spotName(this.map, spot) });
+    }
+    if (done.length) {
+      this.groundVersion += 1; // (it hides nobody any more)
+      this.keepBurning();
+    }
+    return this.groundEvents('catches', done);
+  }
+
+  /** Every tile on fire is in a Wildfire zone, unless another fire covers it; one that ice or rain covers has gone out. */
+  private keepBurning(): void {
+    for (const [k, f] of [...this.alight]) {
+      const tiles = f.spot.to ? [f.spot.at, f.spot.to] : [f.spot.at];
+      if (tiles.some((p) => this.soaked(p))) this.alight.delete(k);
+      else if (!f.spot.to && !this.onFire(f.spot.at)) {
+        let z = this.zones.find((o) => o.skillId === WILDFIRE_ID && o.casterUid === f.by);
+        z ??= { skillId: WILDFIRE_ID, name: WILDFIRE.name ?? 'Wildfire', element: 'fire', casterUid: f.by, team: this.unit(f.by).team, tiles: new Set(), turnsLeft: Infinity, def: WILDFIRE };
+        this.paintZone(z, tiles);
+      }
+    }
+  }
+
+  private noLongerAlight(spot: Spot): void {
+    if (!this.alight.delete(spotKey(spot)) || spot.to) return;
+    for (const z of this.zones) if (z.skillId === WILDFIRE_ID) z.tiles.delete(key(spot.at.x, spot.at.y));
+    this.zones = this.zones.filter((z) => z.tiles.size > 0);
+  }
+
+  /** Put out the fires on (and on the cover beside) these tiles, and cool what was about to burn. */
+  private putOut(tiles: Point[]): void {
+    const under = new Set(tiles.map((p) => key(p.x, p.y)));
+    for (const k of under) if (this.tileStacks.get(k)?.element === 'fire') this.tileStacks.delete(k);
+    for (const { spot } of [...this.alight.values()]) if (under.has(key(spot.at.x, spot.at.y)) || (spot.to && under.has(key(spot.to.x, spot.to.y)))) this.noLongerAlight(spot);
+    for (const z of this.zones) if (z.element === 'fire' && !z.def.delayed) for (const k of under) z.tiles.delete(k);
+    this.zones = this.zones.filter((z) => z.tiles.size > 0);
+  }
+
+  /** What a fire may spread to at the end of this round: what burns on the tiles beside it, and the wooden cover around it. */
+  private spreadsTo(): Spot[] {
+    const burning = new Set<string>();
+    for (const { spot } of this.alight.values()) for (const p of spot.to ? [spot.at, spot.to] : [spot.at]) burning.add(key(p.x, p.y));
+    const out = new Map<string, Spot>();
+    for (const k of burning) {
+      const at = tileOf(k);
+      const beside = DIRS.map((d) => ({ x: at.x + d.x, y: at.y + d.y })).filter((n) => this.inMap(n));
+      for (const s of [{ at }, ...beside.flatMap((n): Spot[] => [{ at, to: n }, ...(firePasses(this.map, at, n) ? [{ at: n }] : [])])]) if (this.canCatch(s)) out.set(spotKey(s), s);
+    }
+    return [...out.values()];
+  }
+
+  /** Whichever of these the fire takes to: each by the same chance (burning.spread). */
+  private takesTo(spots: Spot[]): Spot[] {
+    return spots.filter(() => this.rng() < this.rules.burning.spread);
+  }
+
+  /**
+   * The end of a round. Fire may spread a tile, and burns down what it has been at for long enough. Then fire and ice lying
+   * on tiles add stacks to them, as a turn's end does to a unit standing there: one runs out first.
+   */
+  private groundTurn(): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    if (this.alight.size) {
+      const lit = [...this.alight.values()];
+      const next = this.takesTo(this.spreadsTo());
+      const gone: { spot: Spot; what: string }[] = [];
+      for (const f of lit) {
+        f.rounds += 1;
+        const lasts = burnsFor(this.map, f.spot, this.rules);
+        if (lasts !== undefined && f.rounds < lasts) continue;
+        if (lasts !== undefined) {
+          gone.push({ spot: f.spot, what: spotName(this.map, f.spot) });
+          burnDown(this.map, f.spot);
+          this.groundChanged(f.spot);
+        }
+        this.noLongerAlight(f.spot);
+      }
+      // Whoever lit the fire it spread from has lit this too (all the same if several did).
+      events.push(...this.groundEvents('burns', gone), ...this.catchFire(next, lit[0].by));
+    }
+    for (const [k, t] of [...this.tileStacks]) {
+      if (t.n > 1) t.n -= 1;
+      else this.tileStacks.delete(k);
+    }
+    for (const z of this.grounds()) events.push(...this.stackGround([...z.tiles].map(tileOf), z.element, z.def.endTurnHits, z.casterUid));
+    return events;
+  }
+
   // ---- zones ----------------------------------------------------------------------------
 
-  /** Tiles a zone aimed at `center` covers (walkable ones only: rocks and water can't burn or freeze anyone). */
+  /**
+   * The zone a skill lays when aimed at `tile`, and its tiles. Lightning striking shallow water runs through the water
+   * up to 2 tiles around, down to half as strong.
+   */
+  zoneOf(skill: SkillDef, tile: Point): { def: ZoneDef; tiles: Point[] } | undefined {
+    const def = skill.zone;
+    if (!def) return undefined;
+    if (!hasTag(skill, 'lightning') || this.map.tiles[tile.y]?.[tile.x] !== 'river') return { def, tiles: this.zoneTiles(def, tile) };
+    const tiles: Point[] = [{ x: tile.x, y: tile.y }];
+    const seen = new Set([key(tile.x, tile.y)]);
+    for (let i = 0; i < tiles.length; i++) {
+      for (const d of DIRS8) {
+        const n = { x: tiles[i].x + d.x, y: tiles[i].y + d.y };
+        if (this.map.tiles[n.y]?.[n.x] !== 'river' || seen.has(key(n.x, n.y)) || !withinRange(dist(tile, n), CONDUCTS.reach)) continue;
+        seen.add(key(n.x, n.y));
+        tiles.push(n);
+      }
+    }
+    return { def: { ...def, radius: CONDUCTS.reach, edgeDamage: CONDUCTS.edge }, tiles };
+  }
+
+  /**
+   * Tiles a zone aimed at `center` covers: the walkable ones (rocks and deep water can't burn or freeze anyone), and for
+   * fire, ice and rain the trees and the like that burn, which it sets alight or puts out.
+   */
   zoneTiles(def: ZoneDef, center: Point): Point[] {
     const out: Point[] = [];
     const R = Math.ceil(def.radius);
     for (let y = center.y - R; y <= center.y + R; y++) {
       for (let x = center.x - R; x <= center.x + R; x++) {
-        if (passable(this.map, x, y) && withinRange(dist(center, { x, y }), def.radius)) out.push({ x, y });
+        if (!withinRange(dist(center, { x, y }), def.radius)) continue;
+        if (passable(this.map, x, y) || (def.element && burnsFor(this.map, { at: { x, y } }, this.rules))) out.push({ x, y });
       }
     }
     return out;
@@ -3076,6 +3525,7 @@ export class Battle {
     if (z.element) {
       for (const o of this.zones) if (o !== z && o.element) for (const k of keys) o.tiles.delete(k);
     }
+    if (z.element === 'ice' || z.element === 'water') this.putOut(tiles);
     for (const k of keys) z.tiles.add(k);
     if (!this.zones.includes(z)) this.zones.push(z);
     this.zones = this.zones.filter((o) => o.tiles.size > 0);
@@ -3120,6 +3570,8 @@ export class Battle {
     for (const p of hit) {
       for (const z of this.zonesAt(p)) {
         if (z.element !== 'fire') continue;
+        // Wildfire only spreads to what burns (see below).
+        if (z.skillId === WILDFIRE_ID) continue;
         const list = growth.get(z) ?? [];
         list.push(...this.zoneTiles({ ...z.def, radius }, p).filter((q) => !z.tiles.has(key(q.x, q.y))));
         growth.set(z, list);
@@ -3127,19 +3579,34 @@ export class Battle {
     }
     const events: BattleEvent[] = [];
     for (const [z, tiles] of growth) {
-      const fresh = [...new Map(tiles.map((q) => [key(q.x, q.y), q])).values()];
-      if (!fresh.length) continue;
-      this.paintZone(z, fresh);
-      events.push({ type: 'zone', source: source.uid, name: z.name, tiles: fresh });
+      const all = [...new Map(tiles.map((q) => [key(q.x, q.y), q])).values()];
+      const melted = this.melt(all);
+      const fresh = z.def.hit ? all : this.takesOn(z.def, all);
+      if (fresh.length) {
+        this.paintZone(z, fresh);
+        events.push({ type: 'zone', source: source.uid, name: z.name, tiles: fresh });
+      }
+      events.push(...melted);
     }
+    // The wind drives what's burning into everything around it that burns (no chance in it, unlike spreading on its own).
+    const blown = hit.filter((p) => this.isAlight(p)).flatMap((p) => this.circleTiles(p, radius).filter((q) => (p.x !== q.x && p.y !== q.y) || firePasses(this.map, p, q)));
+    if (blown.length) events.push(...this.catchFire(spotsIn(this.map, blown), source.uid));
     return events;
   }
 
-  /** Every zone on `tile` that acts on `u` hits it `times` times. */
+  /** Every zone on `tile` that acts on `u`, who just got there, hits it `times` times; shallow water puts out Burn. */
   private zoneHits(u: Unit, tile: Point, times: number): BattleEvent[] {
-    const events: BattleEvent[] = [];
+    const events: BattleEvent[] = this.quench(u, tile);
     for (const z of this.zonesAt(tile)) if (!z.def.delayed) events.push(...this.zoneHit(z, u, times));
     return events;
+  }
+
+  /** Shallow water puts out Burn on whoever stands in it. */
+  private quench(u: Unit, at: Point = u): BattleEvent[] {
+    const burn = u.statuses.find((s) => s.id === 'burn');
+    if (!burn || this.map.tiles[at.y]?.[at.x] !== 'river') return [];
+    u.statuses = u.statuses.filter((s) => s !== burn);
+    return [{ type: 'status', source: u.uid, target: u.uid, name: `${burn.name} Put Out` }];
   }
 
   /** One zone hits `u` `times` times: its damage (from the caster's stats), statuses and status shifts each time. */
@@ -3156,7 +3623,7 @@ export class Battle {
     for (let i = 0; i < times && u.alive; i++) {
       events.push({ type: 'zoneHit', source: caster.uid, target: u.uid, name: z.name });
       const part = this.placedZonePart(z, u);
-      if (part) events.push(...this.dealHit(caster, u, part, 'zone'));
+      if (part) events.push(...this.dealHit(caster, u, part, 'zone', 'blast'));
       if (!u.alive) break;
       for (const a of z.def.applyStatus) events.push(...this.applyStatus(caster, u, a.status, a.turns, a.stacks ?? 1));
       for (const sh of z.def.shiftStatus ?? []) events.push(...this.shiftStatus(caster, u, sh.status, sh.stacks));
@@ -3167,15 +3634,50 @@ export class Battle {
   /** Rough damage `u` takes from zones walking `path` (each tile entered) and standing at its end. */
   zoneDanger(u: Unit, path: Point[]): number {
     let total = 0;
-    const end = path[path.length - 1] ?? u;
-    const hit = (z: Zone, at: Point) => {
-      const part = this.zoneAffects(z, u) && this.zoneKnown(z, u.team) ? this.placedZonePart(z, at) : undefined;
-      return part ? this.hitDamage(this.unit(z.casterUid), u, part) : 0;
-    };
-    for (const p of path) for (const z of this.zonesAt(p)) if (!z.def.delayed) total += hit(z, p);
-    // A wind-up (Brutalize) hits whoever is still on it at the start of its caster's next turn.
-    for (const z of this.zonesAt(end)) total += (z.def.delayed ? 1 : z.def.endTurnHits) * hit(z, end);
+    for (const { zone, at, times } of this.zonesMet(u, path)) {
+      const part = this.placedZonePart(zone, at);
+      if (part) total += times * this.hitDamage(this.unit(zone.casterUid), u, part, 'blast');
+    }
+    // And what the stacks it picks up do: a turn of Burn each, or its Explosion.
+    for (const { id, stacks, over } of this.zoneStacks(u, path)) {
+      const def = STATUSES[id];
+      total += (over ? over.instantDamagePctMaxHp ?? 0 : (def.damagePctMaxHpPerStack ?? 0) * stacks) * u.stats.health * this.statusDamageShare(u, (over ?? def).mitigated);
+    }
     return total;
+  }
+
+  /** The zones `u` knows of that hit it on the way along `path` and at its end, and how many times each does. */
+  private zonesMet(u: Unit, path: Point[]): { zone: Zone; at: Point; times: number; ending: boolean }[] {
+    const met = (p: Point, ending: boolean, times: (z: Zone) => number) => this.zonesAt(p).filter((z) => times(z) && this.zoneAffects(z, u) && this.zoneKnown(z, u.team)).map((zone) => ({ zone, at: p, times: times(zone), ending }));
+    return [
+      ...path.flatMap((p) => met(p, false, (z) => (z.def.delayed ? 0 : 1))),
+      // A wind-up (Brutalize) hits whoever is still on it at the start of its caster's next turn.
+      ...met(path[path.length - 1] ?? u, true, (z) => (z.def.delayed ? 1 : z.def.endTurnHits)),
+    ];
+  }
+
+  /**
+   * The stacks of Burn, Chilled and the like `u` would pick up from zones on `path` and at its end, less what it's likely
+   * to resist, and what they turn into (`over`: Explosion, Frozen) if that's one too many at some point.
+   */
+  zoneStacks(u: Unit, path: Point[]): { id: string; stacks: number; over?: StatusDef }[] {
+    const got = new Map<string, { walking: number; ending: number }>();
+    for (const { zone, times, ending } of this.zonesMet(u, path)) {
+      for (const a of zone.def.applyStatus) {
+        if (!STATUSES[a.status].decay) continue;
+        const n = got.get(a.status) ?? { walking: 0, ending: 0 };
+        n[ending ? 'ending' : 'walking'] += times * (a.stacks ?? 1) * (1 - this.resistChance(u, this.unit(zone.casterUid)) / 100);
+        got.set(a.status, n);
+      }
+    }
+    return [...got].map(([id, { walking, ending }]) => {
+      const def = STATUSES[id];
+      const arriving = (u.statuses.find((s) => s.id === id)?.stacks ?? 0) + walking;
+      // A stack runs out as the turn ends, before the ground adds more.
+      const most = Math.max(arriving, Math.max(0, arriving - (def.tick === 'end' ? 1 : 0)) + ending);
+      const over = def.overflow && def.maxStacks !== undefined && most > def.maxStacks + EPS ? STATUSES[def.overflow.status] : undefined;
+      return { id, stacks: walking + ending, over };
+    });
   }
 
   /**
@@ -3199,7 +3701,7 @@ export class Battle {
           if (fired.has(w) || !ow.tiles.has(key(p.x, p.y)) || this.hiddenFrom(w, u)) continue;
           if (ow.los && !this.clearLine(w, u, ow.los, w)) continue;
           fired.add(w);
-          total += ow.hits.reduce((sum, part) => sum + this.hitDamage(w, u, part, ow.projectile), 0);
+          total += ow.hits.reduce((sum, part) => sum + this.hitDamage(w, u, part, ow.how), 0);
         }
       }
     } finally {
@@ -3517,8 +4019,12 @@ export class Battle {
     }
     this.fixCrowd(u);
     if (skill.zone) {
-      const placed = this.zoneTiles(skill.zone, tile);
-      events.push(this.addZone(skillId, skill.name, u, skill.zone, placed, tile, spent));
+      const { def, tiles: placed } = this.zoneOf(skill, tile)!;
+      const doused = (def.element === 'ice' || def.element === 'water') && !def.delayed ? placed.find((p) => this.onFire(p)) : undefined;
+      events.push(this.addZone(skillId, skill.name, u, def, placed, tile, spent));
+      if (doused) events.push(...this.groundEvents('quenched', [{ spot: { at: doused }, what: 'Fire' }]));
+      if (def.element === 'fire') events.push(...this.melt(placed));
+      events.push(...this.stackGround(placed, def.element, def.castHits ?? 0, u.uid));
       // Some zones (Firestorm, Blizzard) hit everyone inside once as they land.
       const castHits = skill.zone.castHits ?? 0;
       if (castHits > 0) {
@@ -3535,7 +4041,7 @@ export class Battle {
         // Without hits of its own, the watch fires the user's basic attack.
         hits: skill.hits ?? this.basicAttack(u).hits ?? [],
         weapon: !skill.hits,
-        projectile: isProjectile(skill.hits ? skill : this.basicAttack(u)),
+        how: hitKind(skill.hits ? skill : this.basicAttack(u)),
         ...(skill.knockback ? { knockback: skill.knockback } : {}),
       };
       events.push({ type: 'overwatch', source: u.uid, skillId });
@@ -3552,7 +4058,10 @@ export class Battle {
     // Ambush: the first blow from Stealth lands harder.
     const ambush = stealthBefore.length ? this.passiveSum(u, 'stealthStrikeBonus') : 0;
     const landing = ambush && used.hits ? { ...used, hits: scaleHits(used.hits, 1 + ambush) } : used;
+    // What's on the ground where it lands, and the cover it strikes over (worked out before anything moves).
+    const spots = used.zone?.delayed || (used.target === 'unit' && !this.landsAt(u, used, tile)) ? [] : this.groundHit(u, used, tile);
     this.strike(u, skill, landing, targets, events);
+    events.push(...this.breakAll(spots, forceOf(used)));
     if (skill.stabilize) for (const t of targets) {
       t.down!.state = 'stable';
       events.push({ type: 'stabilized', source: u.uid, target: t.uid, health: t.down!.health });
@@ -3574,10 +4083,10 @@ export class Battle {
       const basic = this.basicAttack(u);
       for (const part of scaleHits(basic.hits ?? [], used.pierce)) {
         if (!pierced.alive) break;
-        events.push(...this.dealHit(u, pierced, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
+        events.push(...this.dealHit(u, pierced, part, 'skill', hitKind(used), used.pPenPct ?? 0));
       }
       // Weapon enchantments (Arcane Weapon) carry through too, at the weapon's ratio (not the follow-through's share).
-      if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', isProjectile(used), swingModifier(basic.hits)));
+      if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', hitKind(used), swingModifier(basic.hits)));
     }
     // Arcane Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
@@ -3656,6 +4165,9 @@ export class Battle {
     }
     const walked = this.walk(u, this.chargePath(u, tile, u, skill) ?? []);
     for (const t of walked.triggers) if (t.index < 0) events.push(...t.events);
+    // The cover it ran through.
+    const crossed = this.movementRules(u).light ? [] : walked.path.map((to, i): Spot => ({ at: i ? walked.path[i - 1] : origin, to })).filter((s) => s.at.x === s.to!.x || s.at.y === s.to!.y);
+    events.push(...this.breakAll(crossed, chargeForce(skill)));
     let at = origin;
     walked.path.forEach((step, i) => {
       events.push({ type: 'move', target: u.uid, from: at, to: step, kind: 'charge' });
@@ -3731,7 +4243,7 @@ export class Battle {
       const before = events.length;
       for (const part of hits) {
         if (!t.alive) break;
-        events.push(...this.dealHit(u, t, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
+        events.push(...this.dealHit(u, t, part, 'skill', hitKind(used), used.pPenPct ?? 0));
       }
       // Life Drain: the user heals for a share of the damage its hits dealt.
       if (used.lifeSteal && u.alive) {
@@ -3742,7 +4254,7 @@ export class Battle {
           events.push({ type: 'heal', source: u.uid, target: u.uid, amount });
         }
       }
-      for (const mod of swings) if (t.alive) events.push(...this.weaponProcs(u, t, 'skill', isProjectile(used), mod));
+      for (const mod of swings) if (t.alive) events.push(...this.weaponProcs(u, t, 'skill', hitKind(used), mod));
       // Life-Risking Strike: the user pays if the target is still standing.
       if (skill.recoilIfSurvives && t.alive && u.alive) {
         events.push(...this.dealHit(u, u, skill.recoilIfSurvives, 'skill'));
@@ -3839,7 +4351,7 @@ export class Battle {
       events.push({ type: 'bounce', source: last.uid, target: next.uid, name: used.name });
       for (const part of scaleHits(used.hits ?? [], scale)) {
         if (!next.alive) break;
-        events.push(...this.dealHit(u, next, part, 'skill', isProjectile(used), used.pPenPct ?? 0));
+        events.push(...this.dealHit(u, next, part, 'skill', hitKind(used), used.pPenPct ?? 0, at));
       }
       at = { x: next.x, y: next.y };
       last = next;
@@ -3867,7 +4379,8 @@ export class Battle {
   }
 
   /**
-   * Push `t` up to `tiles` tiles in direction `dir` (knockback, Sonic Boom). Walls and units stop it. Each tile it's
+   * Push `t` up to `tiles` tiles in direction `dir` (knockback, Sonic Boom). Walls, units, cover and ledges above it
+   * stop it; over a ledge down it falls, is hurt as by one more tile, and stays there. Each tile it's
    * pushed onto counts as entering it: zones hit and enemy overwatch fires. Being moved breaks Stealth, and pushes it
    * out of an engagement: the old opponent gets a free basic attack (opportunity attack), once the push is over, or with
    * Lockdown right away: that stops the push there. Thrown into something by `by` (a pull has none), it's hurt for the
@@ -3879,17 +4392,25 @@ export class Battle {
     let moved = false;
     for (let i = 0; i < tiles && t.alive; i++) {
       const to = { x: t.x + dir.x, y: t.y + dir.y };
-      if (!passable(this.map, to.x, to.y) || this.unitAt(to.x, to.y)) {
+      if (this.stopsThrow(t, to) || this.unitAt(to.x, to.y)) {
         const crash = by && this.inMap(to) ? this.collisionDamage(t, tiles - i) : 0;
         if (by && crash) events.push(...this.dealDamage(t, crash, by.uid, 'collision', false, 'physical'));
+        // A body is enough to break what's frail.
+        if (this.stopsThrow(t, to)) events.push(...this.breakAll([...struckOver(this.map, to, t), { at: to }], BODY_FORCE));
         break;
       }
       events.push({ type: 'move', target: t.uid, from: { x: t.x, y: t.y }, to, kind: 'knockback' });
+      const fell = this.fallsTo(t, to);
       t.x = to.x;
       t.y = to.y;
       // Being moved breaks Stealth at once, so the push can be seen by overwatch.
       if (!moved) t.statuses = t.statuses.filter((st) => !STATUSES[st.id]?.stealth);
       moved = true;
+      if (fell) {
+        const hurt = this.collisionDamage(t, 1);
+        if (by && hurt) events.push(...this.dealDamage(t, hurt, by.uid, 'collision', false, 'physical'));
+        if (!t.alive) break;
+      }
       events.push(...this.zoneHits(t, to, 1));
       if (!t.alive) break;
       // Each tile it's pushed onto counts as entering it: enemy overwatch fires (an interrupting watch stops the push).
@@ -3897,7 +4418,9 @@ export class Battle {
       events.push(...watch.events);
       if (watch.interrupted) break;
       const holder = t.alive ? this.opponentOf(t) : null;
-      if (holder && this.passiveFlag(holder, 'opportunityPin')) break;
+      if (fell || (holder && this.passiveFlag(holder, 'opportunityPin'))) break;
+      // On ice it slides on: the tile costs the throw nothing.
+      if (this.map.tiles[to.y][to.x] === 'ice') i--;
     }
     if (!moved) return events;
     const partner = t.alive ? this.opponentOf(t) : null;
@@ -3907,6 +4430,23 @@ export class Battle {
       events.push(...this.opportunityAttack(partner, t));
     }
     return events;
+  }
+
+  /**
+   * Does something on the map stop a throw from `a` to `b` (a neighbour, maybe diagonally): solid ground, cover, a ledge
+   * up? Thrown past a corner, only what's on both ways round it does.
+   */
+  private stopsThrow(a: Point, b: Point): boolean {
+    if (!passable(this.map, b.x, b.y)) return true;
+    const stops = (p: Point, q: Point) => lineBetween(this.map, p, q) && !this.fallsTo(p, q);
+    if (a.x === b.x || a.y === b.y) return stops(a, b);
+    const over = (c: Point) => stops(a, c) || stops(c, b);
+    return over({ x: b.x, y: a.y }) && over({ x: a.x, y: b.y });
+  }
+
+  /** Is `b` a level or more below `a`? */
+  private fallsTo(a: Point, b: Point): boolean {
+    return this.map.heights !== undefined && heightAt(this.map, a) - heightAt(this.map, b) >= 1;
   }
 
   /**
@@ -3920,10 +4460,11 @@ export class Battle {
 
   /**
    * Where a throw of `t` toward `dir` by `caster` (standing on `from`) would take it, tile by tile, and what it would
-   * crash into, if anything, for how much (for previews and the AI). It stops after a tile when it's pushed off an
-   * opponent with Lockdown. Units the caster's side can't see aren't given away.
+   * crash into (a unit, or what's in the way by its name) or whether it'd fall off a ledge, if either, for how much
+   * (for previews and the AI). It stops after a tile when it's pushed off an opponent with Lockdown. Units the caster's
+   * side can't see aren't given away.
    */
-  pushEnd(t: Unit, dir: Point, tiles: number, caster: Unit, from: Point = caster): { path: Point[]; into?: Unit | Terrain; damage: number } {
+  pushEnd(t: Unit, dir: Point, tiles: number, caster: Unit, from: Point = caster): { path: Point[]; into?: Unit | string; falls?: boolean; damage: number } {
     const path: Point[] = [];
     if (!dir.x && !dir.y) return { path, damage: 0 };
     let at = { x: t.x, y: t.y };
@@ -3933,12 +4474,21 @@ export class Battle {
       const to = { x: at.x + dir.x, y: at.y + dir.y };
       if (!this.inMap(to)) break;
       const occ = this.occupantFrom(caster, from, to);
-      const into = !passable(this.map, to.x, to.y) ? this.map.tiles[to.y][to.x] : occ && occ !== t && !this.hiddenFrom(caster, occ) ? occ : undefined;
+      const into = this.stopsThrow(at, to) ? this.inTheWay(at, to) : occ && occ !== t && !this.hiddenFrom(caster, occ) ? occ : undefined;
       if (into) return { path, into, damage: this.collisionDamage(t, tiles - i) };
       path.push(to);
+      if (this.fallsTo(at, to)) return { path, falls: true, damage: this.collisionDamage(t, 1) };
       at = to;
+      if (this.map.tiles[to.y][to.x] === 'ice' && stop === tiles) i--;
     }
     return { path, damage: 0 };
+  }
+
+  /** The name of what stops a throw from `a` to `b` (see stopsThrow): "Rock", "Fence", "Ledge". */
+  private inTheWay(a: Point, b: Point): string {
+    if (!passable(this.map, b.x, b.y)) return terrainName(this.map, b);
+    const cover = coverAgainst(this.map, b, a) ?? coverAgainst(this.map, a, b);
+    return cover?.name ?? 'Ledge';
   }
 
   /**
@@ -4007,7 +4557,7 @@ export class Battle {
     // Instant statuses (Explosion) do their damage now and aren't kept. Explosion also sets the ground on fire.
     if (def.instantDamagePctMaxHp) {
       const events: BattleEvent[] = [{ type: 'status', source: source.uid, target: t.uid, name: def.name }, ...this.statusDamage(t, def.instantDamagePctMaxHp, def.mitigated, source.uid, id)];
-      if (def.zone) events.push(this.addZone(`status:${id}`, def.zone.name ?? def.name, source, def.zone, this.zoneTiles(def.zone, t)));
+      events.push(...this.zoneUnder(source, t, id));
       return events;
     }
     const existing = t.statuses.find((s) => s.id === id);
@@ -4041,7 +4591,40 @@ export class Battle {
     // Revealed: Stealth is gone.
     if (def.reveals) t.statuses = t.statuses.filter((s) => !STATUSES[s.id]?.stealth);
     const now = t.statuses.filter((s) => s.id === id).pop()!;
-    return [{ type: 'status', source: source.uid, target: t.uid, name: def.stacking ? `${def.name} x${now.stacks}` : def.name }];
+    return [
+      { type: 'status', source: source.uid, target: t.uid, name: def.stacking ? `${def.name} x${now.stacks}` : def.name },
+      ...(existing ? [] : this.zoneUnder(source, t, id)),
+    ];
+  }
+
+  /** What a status leaves on the ground under the unit it landed on: an Explosion burns it, Frozen ices it over. */
+  private zoneUnder(source: Unit, t: Unit, id: string): BattleEvent[] {
+    const def = STATUSES[id];
+    if (!def.zone) return [];
+    const { element, name } = def.zone;
+    const under = this.zoneTiles(def.zone, t);
+    const melted = element === 'fire' ? this.melt(under) : [];
+    const doused = element === 'ice' ? under.find((p) => this.onFire(p)) : undefined;
+    const tiles = this.takesOn(def.zone, under);
+    // A Firestorm or Blizzard there goes on (and leaves the same ground when it's over).
+    const bare = tiles.filter((p) => !this.zonesAt(p).some((z) => z.element === element && z.def.leaves));
+    const laid = bare.length ? [this.addZone(`status:${id}`, name ?? def.name, source, def.zone, bare)] : [];
+    return [...melted, ...laid, ...(doused ? this.groundEvents('quenched', [{ spot: { at: doused }, what: 'Fire' }]) : [])];
+  }
+
+  /** The tiles a ground can lie on: where someone could stand, and not on water if it's fire. */
+  private takesOn(ground: ZoneDef, tiles: Point[]): Point[] {
+    return tiles.filter((p) => passable(this.map, p.x, p.y) && (ground.element !== 'fire' || this.map.tiles[p.y][p.x] !== 'river'));
+  }
+
+  /** A storm (Firestorm, Blizzard) ran out: the ground it leaves on the tiles it still covered. */
+  private aftermath(z: Zone): BattleEvent[] {
+    const ground = z.def.leaves;
+    const tiles = ground ? this.takesOn(ground, [...z.tiles].map(tileOf)) : [];
+    if (!ground || !tiles.length) return [];
+    const name = ground.name ?? z.name;
+    this.paintZone({ skillId: `after:${z.skillId}`, name, element: ground.element, casterUid: z.casterUid, team: z.team, tiles: new Set(), turnsLeft: ground.turns, def: ground }, tiles);
+    return [{ type: 'zone', source: z.casterUid, name, tiles, after: z.name }];
   }
 
   /** Afflictor's second roll came through. */
@@ -4176,7 +4759,7 @@ export class Battle {
    * scales the extra hit, its mana (procCost) and the chance to apply the effect's statuses (at most 100%, before
    * Resist).
    */
-  private weaponProcs(u: Unit, t: Unit, cause: DamageCause, projectile = false, mod = 1): BattleEvent[] {
+  private weaponProcs(u: Unit, t: Unit, cause: DamageCause, how: HitKind = 'blow', mod = 1): BattleEvent[] {
     const events: BattleEvent[] = [];
     for (const s of this.weaponOnHits(u)) {
       if (!t.alive || !u.alive) break;
@@ -4187,7 +4770,7 @@ export class Battle {
         continue;
       }
       u.mp -= cost;
-      if (def.weaponOnHit) events.push(...this.dealHit(u, t, scaleHits([def.weaponOnHit], mod)[0], cause, projectile));
+      if (def.weaponOnHit) events.push(...this.dealHit(u, t, scaleHits([def.weaponOnHit], mod)[0], cause, how));
       // Fire Weapon / Ice Weapon: a stack of Burn / Chilled with each hit, sure on a full swing (rolled below it).
       for (const a of def.weaponOnHitStatus ?? []) {
         if (!t.alive) continue;
@@ -4250,11 +4833,19 @@ export class Battle {
     // Wind-ups (Brutalize) land at the start of their caster's next turn, on whoever stands there, then end.
     for (const z of this.zones) {
       if (z.team !== team || !z.def.delayed) continue;
-      if (this.unit(z.casterUid).alive) for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, 1));
+      if (this.unit(z.casterUid).alive) {
+        for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, 1));
+        // The blow lands on what's there too.
+        const skill = SKILLS[z.skillId];
+        if (skill && z.center) events.push(...this.breakAll(this.blowOn(skill, z.center, this.unit(z.casterUid)), forceOf(skill)));
+      }
       z.turnsLeft = 0;
     }
     for (const z of this.zones) if (z.team === team) z.turnsLeft -= 1;
+    const over = this.zones.filter((z) => z.turnsLeft <= 0);
     this.zones = this.zones.filter((z) => z.turnsLeft > 0);
+    for (const z of over) events.push(...this.aftermath(z));
+    this.keepBurning();
     for (const u of this.living(team)) {
       u.ap = AP_PER_TURN;
       u.moved = false;
@@ -4342,7 +4933,7 @@ export class Battle {
     // Effects that last "through" the unit's turn (Slow, Chilled, Frozen) count down first, so the end-of-turn zone hits
     // below (and anything they freeze) carry over into the unit's next turn instead of wearing off at once.
     const events: BattleEvent[] = [];
-    for (const u of this.living(this.phase)) events.push(...this.tickStatuses(u, 'end'));
+    for (const u of this.living(this.phase)) events.push(...this.quench(u), ...this.tickStatuses(u, 'end'));
     // Units ending their turn inside a zone are hit (Firestorm: twice).
     for (const u of this.living(this.phase)) {
       for (const z of this.zonesAt(u)) events.push(...this.zoneHit(z, u, z.def.endTurnHits));
@@ -4350,7 +4941,7 @@ export class Battle {
     if (this.phase === 'player') events.push(...this.bleedOut());
     const next: Team = this.phase === 'player' ? 'enemy' : 'player';
     if (next === this.firstTeam) {
-      events.push(...this.plunder());
+      events.push(...this.plunder(), ...this.groundTurn());
       this.round += 1;
     }
     return [...events, ...this.beginPhase(next)];

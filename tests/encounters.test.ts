@@ -13,7 +13,8 @@ import { acceptQuest, canTakeQuest, newCampaign, resolveEncounter } from '../src
 import { slaveContract } from '../src/game/contracts';
 import { REGIONS, checkEncounters, encounterText, getawayChance, passEncounter, pathSite, regionThreat, roadThreat, rollGroup, rollRoadGroup, tryGetaway, wantsFight } from '../src/game/encounters';
 import { questSkulls, questUnits } from '../src/game/power';
-import { generateMap, key, passable, type Point } from '../src/game/grid';
+import { key, passable, type Point } from '../src/game/grid';
+import { generateMap } from '../src/game/maps';
 import { parseSave, serializeSave } from '../src/game/save';
 import { setOut, travelToward, whereText } from '../src/game/travel';
 

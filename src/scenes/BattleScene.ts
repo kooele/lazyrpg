@@ -8,24 +8,30 @@ import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data
 import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
 import { aiTurn, takeStep, turnOrder, watchesForOverwatch, wavering, type AiStep } from '../game/ai';
 import {
-  AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, dirTo, isCalm, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
-  type BattleEvent, type MoveResult, type Unit,
+  AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, dirTo, hitKind, isCalm, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
+  type BattleEvent, type GroundChange, type MoveResult, type Unit,
 } from '../game/battle';
+import { burnsFor, spotKey, toughness } from '../game/ground';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
-import { SIDES, TERRAIN, generateArenaMap, generateMap, key, type Point } from '../game/grid';
-import { drawBuilding, drawEffectTile, drawTerrainTile, type EffectLook } from '../art/tileArt';
+import { DIRS, SIDES, TERRAIN, coverOn, heightAt, key, terrainName, tileOf, type BattleMap, type Point } from '../game/grid';
+import { generateArenaMap, generateMap } from '../game/maps';
+import { drawEffectRim, type EffectLook } from '../art/effectArt';
+import { EFFECT_FRAMES, EffectTiles, type EffectTile } from '../ui/effectTiles';
+import { paintMap, repaintMap, type MapPainting } from '../art/terrainArt';
+import { LANDS } from '../data/lands';
 import { GUILD, type ResourceLook } from '../data/guild';
 import { cargoOver } from '../game/cargo';
 import { DIED, lineupMembers, resolveEncounter, resolveQuest } from '../game/city';
+import { encounterMap } from '../game/encounters';
 import { encounterWhere, travellers } from '../game/travel';
-import { applyFoeTraits, collectNeeded, itemsName, objectiveMet, objectiveOf, resourceOf, type Objective, type Pickups } from '../game/objective';
-import { demoMix, requireDemo, resolveDemoBattle } from '../game/demo';
+import { applyFoeTraits, collectNeeded, itemsName, objectiveMet, objectiveOf, questMap, resourceOf, type Objective, type Pickups } from '../game/objective';
+import { demoLand, demoMix, requireDemo, resolveDemoBattle } from '../game/demo';
 import { markDirty, requireState } from '../game/session';
 import { resolveShowmatch, rivalOf, showmatchFighters } from '../game/showmatch';
 import { revealText } from '../game/traits';
 import { TRAITS } from '../data/traits';
 import {
-  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, bakeGraphics, button, confirmDialog, hex, figure, FIGURE_BODY, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, toast, usingTouch,
+  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, button, confirmDialog, hex, figure, FIGURE_BODY, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, toast, usingTouch,
   type StatCell,
 } from '../ui/widgets';
 import { GAITS, gaitOf, poseOf, type Gait } from '../ui/gait';
@@ -41,6 +47,8 @@ let TILE = 56;
 const MIN_TILE = 37;
 /** The minimap's longest side (layout pixels), in the top bar beside Retreat on maps that scroll. */
 const MINI_MAX = 66;
+/** The longest side of the map's picture, in pixels (4096 is the most every WebGL chip takes). */
+const MAP_TEXTURE = 3600;
 /** How fast WASD and the arrow keys scroll the map (layout pixels per millisecond). */
 const PAN_SPEED = 0.7;
 /** Map zoom: the closest it goes (2 = tiles twice their size), and the step per wheel notch or +/- press. It zooms out until the whole map fits the board. */
@@ -112,6 +120,35 @@ const SIDE_BTN_GAP = 8;
 /** "Lena", "Lena and Tom", "Lena, Tom and Mira". */
 const nameList = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
 
+/** What it takes to break something, by its toughness (see game/ground.ts). */
+const BREAKS_TO = ['', 'Breaks Easily', 'Breaks to Smashing Skills', 'Breaks to Shattering Skills'] as const;
+
+/** What a skill would do to something on the ground, for its preview. */
+const GROUND_PREVIEW: Record<GroundChange, (what: string) => string> = {
+  breaks: (w) => `Breaks the ${w}`,
+  catches: (w) => `Sets the ${w} on Fire`,
+  burns: (w) => `Burns Down the ${w}`,
+  freezes: (w) => `Freezes the ${w}`,
+  melts: (w) => `Melts the ${w}`,
+  quenched: (w) => `Puts Out the ${w}`,
+};
+
+/** What happened to `n` things of a kind on the ground: for the log, and floating over the first of them. */
+function groundNews(change: GroundChange, what: string, n: number): { log: string; float?: string } {
+  const some = n > 1 ? ` (x${n})` : '';
+  const thing = what.toLowerCase();
+  // (Crates, the shallows)
+  const many = what.endsWith('s');
+  switch (change) {
+    case 'breaks': return { log: `the ${thing} break${many ? '' : 's'}${some}`, float: `${what} Break${many ? '' : 's'}` };
+    case 'catches': return { log: `the ${thing} catch${many ? '' : 'es'} fire${some}`, float: 'Catches Fire' };
+    case 'burns': return { log: `the ${thing} burn${many ? '' : 's'} down${some}` };
+    case 'freezes': return { log: `the ${thing} freeze${many ? '' : 's'} over${some}`, float: 'Freezes Over' };
+    case 'melts': return { log: `the ${thing} melt${many ? '' : 's'}${some}`, float: 'Melts' };
+    case 'quenched': return { log: 'the fire goes out', float: 'Put Out' };
+  }
+}
+
 /** The unit on `tile` if the party can see it. */
 function shownTarget(b: Battle, tile: Point): Unit | undefined {
   const t = b.unitAt(tile.x, tile.y);
@@ -178,9 +215,10 @@ export class BattleScene extends Phaser.Scene {
   /** Put before the info box's text (the touch confirm hint). */
   private infoPrefix = '';
   /** Tile effects layer (see drawZones), what it last drew, and the flicker animation's phase. */
-  private zoneLayer!: Phaser.GameObjects.Graphics;
+  private zoneTiles!: EffectTiles;
+  private zoneRims!: Phaser.GameObjects.Graphics;
   private zoneKey = '';
-  private zonePhase = 0;
+  private zoneFrame = 0;
   /** A confirm dialog is open: ignore clicks on the board behind it. */
   private dialogOpen = false;
   /** The enemy whose next-turn reach is shown (click an enemy to toggle). */
@@ -277,10 +315,9 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     const stage = d ? d.level : quest!.stage;
-    // The party comes in from any side. Some quests have a bigger map (Explore), or their own kind (Assault: a hideout).
-    const obj = quest ? objectiveOf(quest) : null;
+    // The party comes in from any side. The quest's place decides the landscape, its type the size and kind of map.
     const entry = SIDES[Math.floor(rng() * SIDES.length)];
-    const map = obj?.makeMap ? obj.makeMap(rng, entry) : generateMap(rng, obj?.mapSize, obj?.mapSize, entry);
+    const map = quest ? questMap(quest, rng, entry) : generateMap(rng, undefined, undefined, entry, demoLand(d!, rng));
     TILE = Math.max(MIN_TILE, Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height)));
     K = TILE / 56;
     FEET_Y = Math.round(14 * K);
@@ -327,7 +364,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.quest = null;
     this.objective = null;
-    const map = generateMap(rng, undefined, undefined, SIDES[Math.floor(rng() * SIDES.length)]);
+    const map = encounterMap(e, rng, SIDES[Math.floor(rng() * SIDES.length)]);
     TILE = Math.max(MIN_TILE, Math.floor(Math.min(BOARD_W / map.width, BOARD_H / map.height)));
     K = TILE / 56;
     FEET_Y = Math.round(14 * K);
@@ -378,17 +415,17 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Draw the battle and wire up its controls, once this.battle is set. */
-  private buildBoard(map: ReturnType<typeof generateMap>, units: Unit[], opening: string): void {
+  private buildBoard(map: BattleMap, units: Unit[], opening: string): void {
     this.setupMapView();
     this.drawMap();
-    this.zoneLayer = this.onMap(this.add.graphics());
+    this.zoneTiles = new EffectTiles(this, this.onMap(this.add.container()), TILE);
+    this.zoneRims = this.onMap(this.add.graphics());
     this.zoneKey = '';
-    this.zonePhase = 0;
-    // Tile effects flicker a little (flames, falling rain): redraw them a few times a second while there are any.
+    this.zoneFrame = 0;
+    // Tile effects flicker a little (flames, falling rain).
     this.time.addEvent({ delay: 140, loop: true, callback: () => {
-      if (!this.battle.zones.some((z) => this.battle.zoneKnown(z, 'player'))) return;
-      this.zonePhase = (this.zonePhase + 0.125) % 1;
-      this.drawZones(true);
+      this.zoneFrame = (this.zoneFrame + 1) % EFFECT_FRAMES;
+      this.zoneTiles.flicker(this.zoneFrame);
     } });
     this.overlay = this.onMap(this.add.graphics());
     this.bundleLayer = this.onMap(this.add.graphics());
@@ -461,6 +498,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onBarDragEnd(p));
 
     this.addLog(opening);
+    this.addLog(`Terrain: ${LANDS[map.look ?? 'meadow'].name}`);
     // Hidden traits in effect from the start (Hulking, Slow to Anger...) show with the first turn.
     const traitEvents = this.battle.takeOpening();
     // An ambush (an encounter that caught the party): the enemy moves first.
@@ -781,6 +819,9 @@ export class BattleScene extends Phaser.Scene {
     for (let y = 0; y < b.map.height; y++) {
       for (let x = 0; x < b.map.width; x++) {
         g.fillStyle(TERRAIN[b.map.tiles[y][x]].color, 0.9).fillRect(ox + x * s, oy + y * s, s, s);
+        // Higher ground is lighter.
+        const h = heightAt(b.map, { x, y });
+        if (h) g.fillStyle(0xffffff, 0.16 * h).fillRect(ox + x * s, oy + y * s, s, s);
         if (seen && !seen.has(key(x, y))) {
           if (b.explored.has(key(x, y))) g.fillStyle(0x0d1830, 0.4).fillRect(ox + x * s, oy + y * s, s, s);
           else g.fillStyle(0x05060a, b.explorable.size ? 0.82 : 0.55).fillRect(ox + x * s, oy + y * s, s, s);
@@ -828,73 +869,74 @@ export class BattleScene extends Phaser.Scene {
 
   // ---- drawing ------------------------------------------------------------------------
 
-  private drawMap(): void {
-    const { map } = this.battle;
-    const g = this.add.graphics();
-    const wet = (x: number, y: number) => x < 0 || y < 0 || x >= map.width || y >= map.height || map.tiles[y][x] === 'river' || map.tiles[y][x] === 'water';
-    // A road runs on off the map's edge.
-    const roadAt = (x: number, y: number) => x < 0 || y < 0 || x >= map.width || y >= map.height || map.tiles[y][x] === 'road';
-    for (let y = 0; y < map.height; y++) {
-      for (let x = 0; x < map.width; x++) {
-        const px = MAP_X + x * TILE;
-        const py = MAP_Y + y * TILE;
-        // A village's houses are drawn whole below; their tiles get grass underneath.
-        const terrain = map.buildings && map.tiles[y][x] === 'building' ? 'grass' : map.tiles[y][x];
-        const near = terrain === 'road' ? roadAt : wet;
-        drawTerrainTile(g, terrain, px, py, TILE, x, y, { n: near(x, y - 1), s: near(x, y + 1), w: near(x - 1, y), e: near(x + 1, y) }, !!map.arena);
-        if ((x + y) % 2 === 0) g.fillStyle(0xffffff, 0.025).fillRect(px, py, TILE, TILE);
-      }
-    }
-    for (const b of map.buildings ?? []) drawBuilding(g, MAP_X + b.x * TILE, MAP_Y + b.y * TILE, b.w, b.h, TILE, b.x * 31 + b.y);
-    // Defense: the village's tiles, faintly gilded.
-    for (const p of map.village ?? []) g.fillStyle(0xffd166, 0.12).fillRect(MAP_X + p.x * TILE, MAP_Y + p.y * TILE, TILE, TILE);
-    // Where the party can leave the map: a faint light rim on the outer side of each exit tile.
-    if (this.battle.options.partyCanExit) {
-      for (let y = 0; y < map.height; y++) {
-        for (let x = 0; x < map.width; x++) {
-          if (!this.battle.canExitAt({ x, y }) || !TERRAIN[map.tiles[y][x]].moveCost) continue;
-          const px = MAP_X + x * TILE;
-          const py = MAP_Y + y * TILE;
-          const w = Math.max(2, Math.round(3 * K));
-          g.fillStyle(0xf4ecd8, 0.18);
-          if (x === 0) g.fillRect(px, py, w, TILE);
-          if (y === 0) g.fillRect(px, py, TILE, w);
-          if (x === map.width - 1) g.fillRect(px + TILE - w, py, w, TILE);
-          if (y === map.height - 1) g.fillRect(px, py + TILE - w, TILE, w);
-        }
-      }
-    }
-    g.lineStyle(1, 0x000000, 0.22);
-    for (let x = 0; x <= map.width; x++) g.lineBetween(MAP_X + x * TILE, MAP_Y, MAP_X + x * TILE, MAP_Y + map.height * TILE);
-    for (let y = 0; y <= map.height; y++) g.lineBetween(MAP_X, MAP_Y + y * TILE, MAP_X + map.width * TILE, MAP_Y + y * TILE);
-    this.onMap(this.bakeMap(g, map.width * TILE, map.height * TILE));
+  /** How the map is painted: huge maps at the highest resolutions a little smaller, to fit any graphics chip. */
+  private painting(): MapPainting {
+    const b = this.battle;
+    const tile = Math.min(TILE * UI_SCALE, MAP_TEXTURE / Math.max(b.map.width, b.map.height));
+    return { tile, ...(b.options.partyCanExit ? { exit: (x: number, y: number) => b.canExitAt({ x, y }) } : {}) };
   }
 
   /**
-   * Tile effects (Firestorm, Blizzard, Rain, Burning Ground, a Brutalize wind-up), each tile drawn in detail by
-   * its element, with a rim where the effect ends. Redrawn only when the effects change, or `animate` (the flicker timer).
+   * The map is painted on a canvas (terrainArt.ts) at the render resolution as the battle starts, and shown as one image.
+   * Where something breaks, burns down or freezes, only that part is painted again (repaint).
    */
-  private drawZones(animate = false): void {
-    // Enemy traps are hidden from the player.
-    const zones = this.battle.zones.filter((z) => this.battle.zoneKnown(z, 'player'));
-    const sig = zones.map((z) => `${z.element}:${z.def.delayed ? 1 : 0}:${[...z.tiles].join(';')}`).join('|');
-    if (!animate && sig === this.zoneKey) return;
-    this.zoneKey = sig;
-    const g = this.zoneLayer;
-    g.clear();
-    for (const z of zones) {
-      const look: EffectLook = z.def.delayed ? 'delayed' : z.element === 'fire' || z.element === 'ice' || z.element === 'water' ? z.element : 'arcane';
-      const has = (x: number, y: number) => z.tiles.has(key(x, y));
-      for (const k of z.tiles) {
-        const [x, y] = k.split(',').map(Number);
-        drawEffectTile(g, look, MAP_X + x * TILE, MAP_Y + y * TILE, TILE, x, y, { n: has(x, y - 1), s: has(x, y + 1), w: has(x - 1, y), e: has(x + 1, y) }, this.zonePhase);
-      }
-    }
+  private drawMap(): void {
+    const { map } = this.battle;
+    const canvas = paintMap(map, this.painting());
+    const key = 'battle-map';
+    if (this.textures.exists(key)) this.textures.remove(key);
+    this.textures.addCanvas(key, canvas);
+    const img = this.add.image(MAP_X, MAP_Y, key).setOrigin(0).setDisplaySize(map.width * TILE, map.height * TILE);
+    img.once('destroy', () => this.textures.remove(key));
+    this.onMap(img);
   }
 
-  /** The map never changes during a battle: draw it once into a texture (see bakeGraphics). */
-  private bakeMap(g: Phaser.GameObjects.Graphics, w: number, h: number): Phaser.GameObjects.Image | Phaser.GameObjects.Graphics {
-    return bakeGraphics(this, g, { x: MAP_X, y: MAP_Y, w, h });
+  /** Paint the tiles that changed since the last time again (Battle.repaint). */
+  private repaint(): void {
+    const { map, repaint } = this.battle;
+    if (!repaint.size) return;
+    const texture = this.textures.get('battle-map') as Phaser.Textures.CanvasTexture;
+    repaintMap(texture.getCanvas(), map, this.painting(), [...repaint].map(tileOf));
+    texture.refresh();
+    repaint.clear();
+  }
+
+  /**
+   * Tile effects (Firestorm, Blizzard, Rain, Burning Ground, a Brutalize wind-up), each tile shown in detail by its
+   * element, with what comes down on it while a storm lasts, with a rim where the effect ends, and wooden cover on fire. Put up again only when the effects change.
+   */
+  private drawZones(): void {
+    const b = this.battle;
+    // Enemy traps are hidden from the player.
+    const zones = b.zones.filter((z) => b.zoneKnown(z, 'player'));
+    const lines = b.burningLines();
+    const sig = zones.map((z) => `${z.element}:${z.def.delayed ? 1 : 0}:${[...z.tiles].join(';')}`).join('|') + lines.map(spotKey).join(';');
+    if (sig === this.zoneKey) return;
+    this.zoneKey = sig;
+    const g = this.zoneRims.clear();
+    const tiles: EffectTile[] = [];
+    // Fires that touch are one fire, whatever lit them.
+    const alight = new Set(zones.flatMap((z) => (z.element === 'fire' && !z.def.delayed ? [...z.tiles] : [])));
+    for (const z of zones) {
+      for (const k of z.tiles) {
+        const { x, y } = tileOf(k);
+        // What still burns there shows through the flames.
+        const tree = b.map.tiles[y][x] === 'tree';
+        const look: EffectLook = z.def.delayed ? 'delayed' : z.element === 'fire' ? (tree ? 'blaze' : burnsFor(b.map, { at: { x, y } }, b.rules) ? 'wildfire' : 'fire') : z.element ?? 'arcane';
+        const [px, py] = [MAP_X + x * TILE, MAP_Y + y * TILE];
+        const has = (dx: number, dy: number) => (z.element === 'fire' && !z.def.delayed ? alight : z.tiles).has(key(x + dx, y + dy));
+        tiles.push({ look, x, y, px, py });
+        // A storm that will leave its ground burning or frozen: that's what it hurts with.
+        if (z.def.leaves) tiles.push({ look: z.element === 'fire' ? 'cinders' : 'snow', x, y, px, py });
+        drawEffectRim(g, look, px, py, TILE, { n: has(0, -1), s: has(0, 1), w: has(-1, 0), e: has(1, 0) });
+      }
+    }
+    for (const { at, to } of lines) {
+      const [x, y] = [Math.max(at.x, to.x), Math.max(at.y, to.y)];
+      tiles.push({ look: at.x === to.x ? 'lineAcross' : 'lineDown', x, y, px: MAP_X + x * TILE, py: MAP_Y + y * TILE });
+    }
+    // From the back to the front: flames rise over the tile behind.
+    this.zoneTiles.show(tiles.sort((p, q) => p.y - q.y), this.zoneFrame);
   }
 
   /**
@@ -1083,12 +1125,16 @@ export class BattleScene extends Phaser.Scene {
     // Fog of war (only when vision is enabled in stats.json).
     if (b.rules.vision.enabled) {
       const seen = b.visibleTiles('player');
-      // Explore: tiles the party has seen before stay a little lighter (mapped), with a faint blue tint.
+      // Explore: tiles the party has seen before stay a little lighter (mapped), with a faint blue tint. Neighbours in a
+      // row that look the same are drawn as one strip, edge to edge, so no light shows between them.
+      const look = (x: number, y: number) => (seen.has(key(x, y)) ? 0 : b.explored.has(key(x, y)) ? 1 : 2);
       for (let y = 0; y < b.map.height; y++) {
-        for (let x = 0; x < b.map.width; x++) {
-          if (seen.has(key(x, y))) continue;
-          if (b.explored.has(key(x, y))) fill({ x, y }, 0x0d1830, 0.35);
-          else fill({ x, y }, 0x05060a, b.explorable.size ? 0.82 : 0.55);
+        for (let x = 0; x < b.map.width; ) {
+          const kind = look(x, y);
+          let end = x + 1;
+          while (end < b.map.width && look(end, y) === kind) end++;
+          if (kind) g.fillStyle(kind === 1 ? 0x0d1830 : 0x05060a, kind === 1 ? 0.35 : b.explorable.size ? 0.82 : 0.55).fillRect(MAP_X + x * TILE, MAP_Y + y * TILE, (end - x) * TILE, TILE);
+          x = end;
         }
       }
     }
@@ -1128,6 +1174,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Tile effects (Firestorm, Blizzard, Rain...) are drawn on their own layer under this one.
+    this.repaint();
     this.drawZones();
     this.drawMinimap();
 
@@ -1235,6 +1282,11 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
+    // The cover on the hovered tile's sides, and on those of the tile a previewed move goes to.
+    if (this.mode === 'select' || this.mode === 'target') {
+      for (const p of [this.hoverTile, this.plan?.tile]) if (p && TERRAIN[b.map.tiles[p.y][p.x]].moveCost !== null) this.markCover(g, p);
+    }
+
     // (Not an unseen enemy's aim: that would give away that it's there.)
     if (this.hoverTile && !(this.casterUid && !this.visibleCaster())) {
       g.lineStyle(2, 0xffffff, 0.8).strokeRect(MAP_X + this.hoverTile.x * TILE + 1, MAP_Y + this.hoverTile.y * TILE + 1, TILE - 2, TILE - 2);
@@ -1254,6 +1306,26 @@ export class BattleScene extends Phaser.Scene {
         const c = this.tileCenter(acting);
         this.rings.lineStyle(3, 0xff6b6b, 1).strokeEllipse(c.x, c.y + FEET_Y, 46 * K, 18 * K);
       }
+    }
+  }
+
+  /** Mark the sides of a tile that have cover: a bright bar along each, with a shield on it (half full for light cover). */
+  private markCover(g: Phaser.GameObjects.Graphics, p: Point): void {
+    const c = this.tileCenter(p);
+    for (const d of DIRS) {
+      const cover = coverOn(this.battle.map, p, d);
+      if (!cover) continue;
+      const heavy = cover.grade === 'heavy';
+      const reach = TILE / 2 - 3 * K;
+      const at = { x: c.x + d.x * reach, y: c.y + d.y * reach };
+      const half = TILE * 0.38;
+      g.lineStyle(6 * K, 0x0a1420, 0.55).lineBetween(at.x - Math.abs(d.y) * half, at.y - Math.abs(d.x) * half, at.x + Math.abs(d.y) * half, at.y + Math.abs(d.x) * half);
+      g.lineStyle(3 * K, 0x8ecbff, 1).lineBetween(at.x - Math.abs(d.y) * half, at.y - Math.abs(d.x) * half, at.x + Math.abs(d.y) * half, at.y + Math.abs(d.x) * half);
+      const s = 7.5 * K;
+      const shield = (k: number) => [[-1, -1], [1, -1], [1, 0.15], [0, 1.25], [-1, 0.15]].map(([x, y]) => new Phaser.Math.Vector2(at.x + x * s * k, at.y + y * s * k));
+      g.fillStyle(0x0a1420, 0.95).fillPoints(shield(1.3), true);
+      g.fillStyle(heavy ? 0x8ecbff : 0x35506c, 1).fillPoints(shield(1), true);
+      if (!heavy) g.fillStyle(0x8ecbff, 1).fillPoints([[-1, 0.05], [1, 0.05], [1, 0.15], [0, 1.25], [-1, 0.15]].map(([x, y]) => new Phaser.Math.Vector2(at.x + x * s, at.y + y * s)), true);
     }
   }
 
@@ -1739,7 +1811,7 @@ export class BattleScene extends Phaser.Scene {
     const hurt = k === 'movement' ? b.injury(u) : k === 'pAtk' || k === 'mAtk' ? this.asPlanned(() => b.crowding(u)) : 0;
     const fromStatuses = Math.round((v / (1 - hurt) - base) * 10) / 10;
     const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
-    const parts = [`Base ${base}`, Math.abs(fromStatuses) > 0.1 ? `Statuses ${signed(fromStatuses)}` : '', hurt >= 0.005 ? `${k === 'movement' ? 'Injury' : 'Crowded'} -${Math.round(hurt * 100)}%` : ''].filter(Boolean);
+    const parts = [`Base ${base}`, Math.abs(fromStatuses) > 0.1 ? `${k === 'vision' && this.asPlanned(() => b.onHighGround(u)) ? 'High Ground and Statuses' : 'Statuses'} ${signed(fromStatuses)}` : '', hurt >= 0.005 ? `${k === 'movement' ? 'Injury' : 'Crowded'} -${Math.round(hurt * 100)}%` : ''].filter(Boolean);
     const pct = statEffectPct(k, v);
     const effect = pct === null ? '' : k === 'defense'
       ? `Takes ${Math.abs(pct)}% ${pct >= 0 ? 'less' : 'more'} damage.` : `${pct}% chance to shrug off each debuff.`;
@@ -2250,6 +2322,47 @@ export class BattleScene extends Phaser.Scene {
     return `→ ${foes.length} ${seen}Enem${foes.length === 1 ? 'y' : 'ies'} Can Hit You Here (~${dmg} dmg${dmg >= u.hp + b.shieldOf(u) ? ', enough to fall' : ''})\n`;
   }
 
+  /** What a tile is and does: "Undergrowth (move cost 6, 8.5 diagonally)", then what it gives whoever stands there. */
+  private groundText(tile: Point): string {
+    const { map, rules } = this.battle;
+    const terrain = TERRAIN[map.tiles[tile.y][tile.x]];
+    const height = heightAt(map, tile);
+    const cost = terrain.moveCost === null ? ' (impassable)' : ` (move cost ${terrain.moveCost}, ${moveText(stepCost(terrain.moveCost, true))} diagonally)`;
+    const lines = [`${terrainName(map, tile)}${height % 1 ? ', Slope' : ''}${cost}${terrain.blocksSight ? ', Blocks Sight' : ''}`];
+    const fire = this.battle.onFire(tile);
+    if (terrain.conceals && !this.battle.isAlight(tile)) lines.push(`Hides a Unit: -${Math.round(terrain.conceals * 100)}% from Projectiles`);
+    if (map.tiles[tile.y][tile.x] === 'river') lines.push('Puts Out Burn');
+    if (map.tiles[tile.y][tile.x] === 'ice') lines.push('Thrown Units Slide On');
+    const made = [burnsFor(map, { at: tile }, rules) && !fire ? 'Can Burn' : '', BREAKS_TO[toughness(map, { at: tile }) ?? 0]].filter(Boolean);
+    if (made.length) lines.push(made.join(', '));
+    if (map.tiles[tile.y][tile.x] === 'ice' || map.tiles[tile.y][tile.x] === 'frozenMud') lines.push('Melts under Fire');
+    // (Wildfire says how long itself; under a storm or Burning Ground it doesn't show.)
+    const burnsOut = this.battle.zonesAt(tile).some((z) => z.turnsLeft < Infinity) ? this.battle.burnsOutIn(tile) : undefined;
+    if (burnsOut) lines.push(`On Fire: Gone in ${burnsOut} Round${burnsOut === 1 ? '' : 's'}`);
+    const stacks = this.battle.stacksOn(tile);
+    if (stacks) lines.push(`${stacks.element === 'fire' ? 'Fire' : 'Ice'} Stacks: ${stacks.n} of ${rules.tileStacks.needed}${stacks.soon ? ` (${stacks.element === 'fire' ? 'catches fire' : 'freezes'} at the end of the round)` : ''}`);
+    const risk = this.battle.nextFires().get(key(tile.x, tile.y)) ?? 0;
+    if (risk && !stacks?.soon) lines.push(`⚠ ${Math.round(risk * 100)}% Chance to Catch Fire at the End of the Round`);
+    if (height >= 1) lines.push(`High Ground: +${Math.round(rules.highGround.damage * 100)}% Damage to Those Below, +${rules.highGround.vision * Math.floor(height)} Vision`);
+    return lines.join('\n') + (terrain.moveCost === null ? '' : this.shelterText(tile));
+  }
+
+  /** The cover on each side of a tile: "Heavy Cover: Stone Wall to the North (-35% from Shots, -15% from Blows)". `short`: just the names. */
+  private shelterText(tile: Point, short = false): string {
+    const { map, rules } = this.battle;
+    const sides = DIRS.flatMap((d) => {
+      const c = coverOn(map, tile, d);
+      return c ? [{ ...c, side: d.x ? (d.x > 0 ? 'East' : 'West') : d.y > 0 ? 'South' : 'North' }] : [];
+    });
+    if (!sides.length) return '';
+    if (short) return `\nCover to the ${sides.map((c) => c.side).join(', ')}`;
+    return (['heavy', 'light'] as const).map((g) => {
+      const these = sides.filter((c) => c.grade === g);
+      const rule = rules.cover[g];
+      return these.length ? `\n${g === 'heavy' ? 'Heavy' : 'Light'} Cover: ${these.map((c) => `${c.name} to the ${c.side}`).join(', ')} (-${Math.round(rule.shots * 100)}% from shots, -${Math.round(rule.blows * 100)}% from blows)` : '';
+    }).join('');
+  }
+
   private onHover(tile: Point | null): void {
     const changed = tile?.x !== this.hoverTile?.x || tile?.y !== this.hoverTile?.y;
     if (!changed) return;
@@ -2259,11 +2372,12 @@ export class BattleScene extends Phaser.Scene {
     const b = this.battle;
     const target = b.unitAt(tile.x, tile.y);
     const terrain = TERRAIN[b.map.tiles[tile.y][tile.x]];
-    let info = `${terrain.name}${terrain.moveCost === null ? ' (impassable)' : ` (move cost ${terrain.moveCost}, ${moveText(stepCost(terrain.moveCost, true))} diagonally${terrain.meleeCover ? `, -${Math.round(terrain.projectileCover * 100)}% damage from projectiles and -${Math.round(terrain.meleeCover * 100)}% from other hits` : terrain.projectileCover ? `, -${Math.round(terrain.projectileCover * 100)}% damage from projectiles` : ''})`}${terrain.blocksSight ? ', Blocks Sight' : ''}`;
+    let info = this.groundText(tile);
     const shown = target && b.canSee('player', target) ? target : undefined;
     if (b.village.has(key(tile.x, tile.y))) info += '\nThe village: while none of the party stands in it, raiders here plunder it.';
     if (b.options.partyCanExit && b.canExitAt(tile) && terrain.moveCost !== null) info += b.options.exits ? '\nThe way out: party members can leave the area from here.' : '\nMap edge: party members can leave the area from here.';
-    if (shown) info = `${shown.character.name} — Lv ${shown.character.level}`;
+    // (While aiming, the preview says what its cover does.)
+    if (shown) info = `${shown.character.name} — Lv ${shown.character.level}${this.mode === 'target' ? '' : this.shelterText(tile, true)}`;
     const fallen = b.fallenAt(tile);
     if (fallen.length) info = `${fallen.map((t) => this.downText(t)).join('\n')}\n${info}`;
     const u = this.selected;
@@ -2282,7 +2396,7 @@ export class BattleScene extends Phaser.Scene {
       const engaged = b.engagementBlock(u, this.action, tile, from);
       const inReach = b.canTarget(u, this.action, tile, from);
       const why = engaged ?? (blocked
-        ? los === 'fire' ? 'No line of fire: a rock or unit is in the way.' : 'No line of sight: a rock is in the way.'
+        ? los === 'fire' ? 'No line of fire: a unit or something solid is in the way.' : 'No line of sight: something solid is in the way.'
         : inReach ? `${b.targetError(u, this.action, tile, from)} ${usingTouch() ? 'Tap' : 'Click'} to cancel.` : `Can't aim there — ${this.clickWord} to cancel.`);
       const plan = this.plan ? '(Moves to the planned tile first.)\n' : '';
       info = b.canAim(u, this.action, tile, from) ? `${plan}${this.preview(u, this.action, tile, from)}\n${info}` : `${why}\n${info}`;
@@ -2298,7 +2412,11 @@ export class BattleScene extends Phaser.Scene {
       const who = z.def.affects === 'enemy' ? `Affects ${z.team === 'player' ? 'Enemies' : 'Your Side'} Entering` : 'Hits Anyone Entering';
       const inside = z.def.statPct ? `; ${Object.entries(z.def.statPct).map(([k, v]) => `${Math.round((v ?? 0) * 100)}% ${STAT_INFO[k as StatKey].short}`).join(', ')} Inside` : '';
       const end = z.def.endTurnHits ? `; ${z.def.endTurnHits}x If a Turn Ends Here` : '';
-      info = `${z.name} (${z.turnsLeft} turn${z.turnsLeft === 1 ? '' : 's'} left): ${who}${inside}${end}\n${info}`;
+      // Burning and Frozen Ground and Wildfire have no hit of their own, only their stacks.
+      const only = !z.def.hit && z.def.endTurnHits ? z.def.applyStatus.map((a) => STATUSES[a.status].name).join(', ') : '';
+      const left = z.turnsLeft === Infinity ? b.burnsOutIn(tile) ?? 1 : z.turnsLeft;
+      const unit = z.turnsLeft === Infinity ? 'round' : 'turn';
+      info = `${z.name} (${left} ${unit}${left === 1 ? '' : 's'} left): ${only ? `${only} for Anyone Entering${z.def.endTurnHits > 1 ? `, x${z.def.endTurnHits} If a Turn Ends Here` : ' or Ending a Turn Here'}` : `${who}${inside}${end}`}${z.def.leaves ? `; Then ${z.def.leaves.name}` : ''}\n${info}`;
     }
     // Walking through zones: warn before the move.
     if (this.mode === 'select' && u && this.reach.has(key(tile.x, tile.y)) && (tile.x !== u.x || tile.y !== u.y)) {
@@ -2320,7 +2438,11 @@ export class BattleScene extends Phaser.Scene {
 
   /** What using `s` from `from` on `tile` would do, line by line, with the user where it would stand as it lands. */
   private preview(u: Unit, s: SkillDef, tile: Point, from: Point = u): string {
-    return this.battle.asIfAt(u, this.battle.strikesFrom(u, s, tile, from), () => this.previewLines(u, s, tile, from));
+    const b = this.battle;
+    const lines = b.asIfAt(u, b.strikesFrom(u, s, tile, from), () => this.previewLines(u, s, tile, from));
+    const ground = b.groundPreview(u, b.skillFor(u, s), tile, from).map((c) => `→ ${GROUND_PREVIEW[c.change](c.what)}${c.rounds ? ` in ${c.rounds} Round${c.rounds === 1 ? '' : 's'}` : ''}`);
+    // (With nobody there, what it does to the ground is all it does.)
+    return [...(ground.length && lines.startsWith('→ Nobody Affected') ? [] : [lines]), ...ground].join('\n');
   }
 
   private previewLines(u: Unit, s: SkillDef, tile: Point, from: Point): string {
@@ -2342,7 +2464,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (s.zone) {
       const z = s.zone;
-      const lines = [`→ Place a ${s.name} Here for ${z.turns} Turns`];
+      const lines = [`→ Place a ${s.name} Here for ${z.turns} Turns${z.leaves ? `, Then ${z.leaves.name} for ${z.leaves.turns}` : ''}`];
       if (z.castHits) {
         for (const p of b.areaTiles(u, s, tile, from)) {
           const t = shownTarget(b, p);
@@ -2383,6 +2505,8 @@ export class BattleScene extends Phaser.Scene {
         left -= total;
         const kills = left <= 0;
         lines.push(`→ ${who}: ${hits.join(' + ')} dmg${kills ? ' (defeats!)' : ''}`);
+        const ground = t === u ? [] : b.groundPcts(at, t, hitKind(s));
+        if (ground.length) lines.push(`   ${ground.map((g) => `${g.kind === 'cover' ? `Cover (${g.what})` : g.kind === 'hidden' ? `Hidden in ${g.what}` : g.what}: ${g.pct > 0 ? '+' : ''}${Math.round(g.pct * 100)}%`).join(', ')}`);
         if (s.recoilIfSurvives && !kills) lines.push(`   If It Survives, You Take ${b.recoilDamage(u, s)} dmg`);
       }
       if (hasTag(s, 'engage') && t.team !== u.team && !u.engagedWith && !t.engagedWith && !s.hits?.length) lines.push(`→ ${who}: Engaged`);
@@ -2420,13 +2544,14 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /**
-   * Where a throw takes `t` and what it hits there: "Knocked Back 1 Tile into the Rock (+45 dmg)". `left`: the Health
+   * Where a throw takes `t` and what it hits there: "Knocked Back 1 Tile into the Rock (+45 dmg)", or that it falls:
+   * "Knocked Back 1 Tile off the Ledge (+30 dmg)". `left`: the Health
    * and shield it has left by then, to say if that defeats it.
    */
   private throwText(t: Unit, dir: Point, tiles: number, by: Unit, from: Point, left = Infinity): string {
     const end = this.battle.pushEnd(t, dir, tiles, by, from);
     const n = end.path.length;
-    const into = !end.into ? '' : ` into ${typeof end.into === 'string' ? `the ${TERRAIN[end.into].name}` : end.into.character.name}${end.damage ? ` (+${end.damage} dmg${end.damage >= left ? ', defeats!' : ''})` : ''}`;
+    const into = !end.into && !end.falls ? '' : ` ${!end.into ? 'off the Ledge' : `into ${typeof end.into === 'string' ? `the ${end.into}` : end.into.character.name}`}${end.damage ? ` (+${end.damage} dmg${end.damage >= left ? ', defeats!' : ''})` : ''}`;
     if (!n) return into ? `Thrown${into}` : "Can't Be Pushed off the Map";
     return `Knocked Back ${n} Tile${n === 1 ? '' : 's'}${into}`;
   }
@@ -2615,7 +2740,10 @@ export class BattleScene extends Phaser.Scene {
   private floatText(u: Unit, value: string, color: string, delay = 0): void {
     // Nothing floats over units hidden in fog of war (that would give them away).
     if (u.alive && !this.battle.canSee('player', u)) return;
-    const c = this.tileCenter(u);
+    this.floatAt(this.tileCenter(u), value, color, delay);
+  }
+
+  private floatAt(c: Point, value: string, color: string, delay = 0): void {
     const t = this.onMap(text(this, c.x, c.y - 20, value, { fontSize: '18px', fontStyle: 'bold', color, stroke: '#000000', strokeThickness: 4 }))
       .setOrigin(0.5).setDepth(500).setAlpha(delay ? 0 : 1);
     this.tweens.add({ targets: t, y: c.y - 58, alpha: { from: 1, to: 0 }, delay, duration: 1100, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
@@ -2763,8 +2891,18 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     if (e.type === 'zone') {
-      summary.push(`${e.tiles.length}-tile ${e.name} placed`);
+      summary.push(e.after ? `the ${e.after} dies down, leaving ${e.name}` : `${e.tiles.length}-tile ${e.name} placed`);
       this.drawOverlay();
+      return;
+    }
+    if (e.type === 'ground') {
+      this.drawOverlay();
+      const what = groundNews(e.change, e.what, e.tiles.length);
+      const sight = this.battle.rules.vision.enabled ? this.battle.visibleTiles('player') : null;
+      const at = e.tiles.find((p) => !sight || sight.has(key(p.x, p.y)));
+      if (!at) return;
+      summary.push(what.log);
+      if (what.float) this.floatAt(this.tileCenter(at), what.float, e.change === 'freezes' || e.change === 'quenched' ? '#a8dcff' : e.change === 'breaks' ? '#e8dcc0' : '#ffb35c', index * 120);
       return;
     }
     if (e.type === 'fail') {

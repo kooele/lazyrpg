@@ -3,7 +3,7 @@
 // Writes tools/sheet/out.json: { [tab]: rows }.
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { QUALITIES, SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
+import { CONTENT, QUALITIES, SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
 import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LOCATION_GROUPS, LOOT, POSTING, ROAD_GROUPS, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
 import { regionNode } from '../../src/data/region';
 import type { LootItem, SkillDef, StatusDef } from '../../src/data/types';
@@ -50,10 +50,9 @@ it('exports the sheet rows', () => {
     const z = s.zone;
     se.push([s.name, z.element ? cap(z.element) : 'None', z.affects === 'enemy' ? "The caster's enemies" : 'Everyone', z.delayed ? "Until the start of the caster's next turn" : `${z.turns} of the caster's turns`, zoneText(z), `From ${s.name}`]);
   }
-  for (const st of Object.values(STATUSES)) {
-    if (!st.zone) continue;
-    const z = st.zone;
-    se.push([z.name ?? st.name, z.element ? cap(z.element) : 'None', 'Everyone', `${z.turns} of the causer's turns`, zoneText(z), `Left by ${st.name}`]);
+  for (const z of Object.values(CONTENT.grounds)) {
+    const by = [...Object.values(STATUSES).filter((st) => st.zone === z), ...Object.values(SKILLS).filter((s) => s.zone?.leaves === z)].map((x) => x.name);
+    se.push([z.name ?? '', z.element ? cap(z.element) : 'None', 'Everyone', by.length ? `${z.turns} of the causer's turns` : 'Until it burns out', zoneText(z), by.length ? `Left by ${by.join(', ')}` : 'Undergrowth, trees and wooden things on fire']);
   }
   se.push(['One per Tile', '', '', '', 'A tile holds one elemental ground effect at a time: a new one replaces the old on the tiles they share.']);
   out['Status Effects'] = se;

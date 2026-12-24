@@ -13,7 +13,8 @@ import { Battle, bundleTiles, wanderTiles, defenseMultiplier, resistChance, depl
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
 import { gear, weaponType } from '../src/game/gear';
-import { BARRICADE_COVER, BUILDING_SPACE, OPPOSITE, SIDES, depthOf, dist, generateHideoutMap, generateMap, generateVillageMap, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Side, type Terrain } from '../src/game/grid';
+import { DIRS, OPPOSITE, SIDES, coverBetween, depthOf, dist, hasLineOfSight, key, reachableTiles, passable, teamSide, withinRange, type BattleMap, type Point, type Side, type Terrain } from '../src/game/grid';
+import { BUILDING_SPACE, generateHideoutMap, generateMap, generateVillageMap } from '../src/game/maps';
 import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game/save';
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
@@ -226,7 +227,7 @@ describe('stats and content files', () => {
     expect(skillStats(SKILLS.bow_attack)[0].value).toBe("Attacks based on the bow's mode.");
     expect(skillStats(SKILLS.protection)[0].value).toBe('Defense +25% M.Atk (3 turns)');
     expect(skillStats(SKILLS.barrier)[0].value).toBe('Shield 80% M.Atk (1 turn)');
-    expect(skillStatText(SKILLS.shield_slam)).toBe('Effect: 60% P.Atk + 120% Def\nTags: Weapon, Melee, Engage, Physical\nAP: Ends Turn\nMana: 30\nCooldown: 2 Turns');
+    expect(skillStatText(SKILLS.shield_slam)).toBe('Effect: 60% P.Atk + 120% Def\nTags: Weapon, Melee, Engage, Physical, Smashing\nAP: Ends Turn\nMana: 30\nCooldown: 2 Turns');
     expect(skillStatText(SKILLS.quick_attack)).toBe('Effect: Basic attack (80% damage)\nTags: Weapon\nAP: 1 AP\nMana: 20\nCooldown: 2 Turns');
   });
 });
@@ -1538,7 +1539,7 @@ describe('progression and enemy behaviour', () => {
       if (ENEMIES[type].ai === 'human') group.forEach(classic);
       // A shot worth about a third of a member's Health: enough to fear, not enough to stop one from taking it.
       battle.perform(archer, 'overwatch', { x: 5, y: 2 });
-      const hit = archer.overwatch!.hits.reduce((sum, part) => sum + battle.hitDamage(archer, group[0], part, archer.overwatch!.projectile), 0);
+      const hit = archer.overwatch!.hits.reduce((sum, part) => sum + battle.hitDamage(archer, group[0], part, archer.overwatch!.how), 0);
       archer.stats.pAtk *= (group[0].stats.health * 0.35) / hit;
       let fired = false;
       for (let round = 0; round < 4 && !fired; round++) {
@@ -1858,9 +1859,9 @@ describe('battles', () => {
     }
   }, 15000); // a long simulation
 
-  it('movement costs: grass 4, forest 6, river 8 points (Movement 16)', () => {
+  it('movement costs: grass 4, undergrowth 6, shallow water 8 points (Movement 16)', () => {
     const map = openMap(12, 3);
-    map.tiles[1][2] = 'forest';
+    map.tiles[1][2] = 'undergrowth';
     map.tiles[1][3] = 'river';
     const { battle, units: [u] } = setup(map, [
       { c: hero(), team: 'player', at: { x: 0, y: 1 } },
@@ -1868,7 +1869,7 @@ describe('battles', () => {
     ]);
     const reach = battle.reachable(u);
     expect(reach.get('1,1')?.cost).toBe(4);
-    expect(reach.get('2,1')?.cost).toBe(10); // + forest 6
+    expect(reach.get('2,1')?.cost).toBe(10); // + undergrowth 6
     expect(reach.get('1,0')?.cost).toBeCloseTo(4 * 1.414); // a diagonal step: 1.414x
     expect(reach.get('3,0')?.cost).toBeCloseTo(4 * 1.414 + 8); // diagonal, then two grass tiles
     expect(reach.has('3,1')).toBe(false); // river: 4 + 6 + 8 = 18 > 16, and no cheaper way round
@@ -2624,7 +2625,7 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
     battle.endPhase(); // it ends: down to 1 stack, not gone
     expect(e.statuses.find((st) => st.id === 'chilled')?.stacks).toBe(1);
     expect(uninjured(battle, e)).toBe(base * 0.75);
-    expect(skillEffect(SKILLS.firestorm)).toBe('3x3 zone for 3 turns. When cast: 1 hit on anyone inside. Each tile entered: 50% M.Atk, a stack of Burn. Ending a turn inside: 2 hits');
+    expect(skillEffect(SKILLS.firestorm)).toBe('3x3 zone for 3 turns. When cast: 1 hit on anyone inside. Each tile entered: 50% M.Atk, a stack of Burn. Ending a turn inside: 2 hits. Leaves Burning Ground for 2 turns: a stack of Burn per tile entered, 2x that for ending a turn there');
   });
 
   it('Slow (Web, Sticky Spit) is -25% Movement for 1 turn, renews instead of stacking, and never Freezes', () => {
@@ -3742,7 +3743,17 @@ describe('Defense: the village, raiders and plunder', () => {
         expect(Math.abs(p.y - 11.5)).toBeLessThan(5);
       }
       const count = (t: Terrain) => map.tiles.flat().filter((x) => x === t).length;
-      expect(count('barricade')).toBeGreaterThan(20);
+      // The fence stands on the edge of the yard, not on tiles of its own: most of its 40 tiles' length but the gaps.
+      const inYard = (p: Point) => p.x >= 7 && p.x <= 16 && p.y >= 7 && p.y <= 16;
+      let fence = 0;
+      for (const p of village) for (const d of DIRS) {
+        const out = { x: p.x + d.x, y: p.y + d.y };
+        const cover = coverBetween(map, p, out);
+        if (!inYard(out)) fence += cover ? 1 : 0;
+        else expect(cover).toBeUndefined();
+      }
+      expect(fence).toBeGreaterThan(20);
+      expect(fence).toBeLessThanOrEqual(32);
       // Houses: whole rectangles, BUILDING_SPACE tiles of yard from the fence (at 6 and 17) and from each other.
       const houses = map.buildings!;
       expect(houses.length).toBeGreaterThanOrEqual(2);
@@ -3886,7 +3897,7 @@ describe('Defense: the village, raiders and plunder', () => {
     expect(o.finalCompletion!(battle, 'left')).toBeCloseTo(0.7); // nobody left to plunder
   });
 
-  it('setup: the party in the village, the raiders from three sides; barricades give cover', () => {
+  it('setup: the party in the village, the raiders from three sides', () => {
     const o = OBJECTIVES.defense;
     const map = o.makeMap!(makeRng(4), 'W');
     const setup = o.setup(map, 4, 9, makeRng(2));
@@ -3899,14 +3910,6 @@ describe('Defense: the village, raiders and plunder', () => {
     const sideOf = (p: Point) => (p.x <= 2 ? 'W' : p.x >= far ? 'E' : p.y <= 2 ? 'N' : p.y >= far ? 'S' : '?');
     expect(new Set(setup.foes.map(sideOf)).size).toBe(3);
     expect(setup.foes.some((p) => sideOf(p) === '?')).toBe(false);
-    // Cover on a barricade.
-    const m = openMap(6, 3);
-    m.tiles[1][3] = 'barricade';
-    const a = makeUnit(hero('sword_shield'), 'player', { x: 2, y: 1 });
-    const t = makeUnit(hero('sword_shield', [], 'T'), 'enemy', { x: 3, y: 1 });
-    const b = new Battle(m, [a, t], makeRng(1));
-    expect(b.coverFrom(t, true)).toBe(BARRICADE_COVER.projectile);
-    expect(b.coverFrom(t, false)).toBe(BARRICADE_COVER.melee);
     const q = makeQuest('B', 1, makeRng(2), false, 'defense');
     expect(q.title).toMatch(/^Defend the Village at /);
     expect(GUILD.questTypes.weights.D.defense).toBe(0);

@@ -12,7 +12,7 @@ export const STAT_INFO: Record<StatKey, { name: string; short: string; descripti
   mAtk: { name: 'Magic Attack', short: 'M.Atk', description: 'Power of magic skills and healing.' },
   defense: { name: 'Defense', short: 'Def', description: 'Reduces damage taken: each point of Defense is +1% effective health.' },
   resist: { name: 'Resist', short: 'Res', description: 'Shrugs off debuffs: each point of Resist is +1% effective resistance to debuffs.' },
-  movement: { name: 'Movement', short: 'Move', description: 'Movement points per turn: grass costs 4 a tile, forest 6, river 8; diagonal steps cost 1.414x.' },
+  movement: { name: 'Movement', short: 'Move', description: 'Movement points per turn: grass costs 4 a tile, undergrowth 6, shallow water and mud 8; diagonal steps cost 1.414x.' },
   vision: { name: 'Vision', short: 'Vis', description: 'How far the unit can see, in tiles. Enemies outside your units\' vision (or behind rocks) are hidden in fog of war.' },
   pPen: { name: 'Physical Penetration', short: 'P.Pen', description: 'Flat Defense ignored by your Physical damage (after the percent part).' },
   pPenPct: { name: 'Physical Penetration %', short: 'P.Pen%', description: 'Percent of Defense ignored by your Physical damage. Percents from different sources multiply (50% and 25% = 62.5%).' },
@@ -35,7 +35,7 @@ export type BodyInvestment = Partial<Record<StatKey, number>>;
 
 /**
  * What must be clear between attacker and target:
- *  sight – no sight-blocking terrain (rock). Used by spells and arcing projectiles.
+ *  sight – no sight-blocking terrain (rocks, walls, trees, higher ground). Used by spells and arcing projectiles.
  *  fire  – line of FIRE: no blocking terrain AND no unit (friend or foe) in the way.
  */
 export type LosRule = 'sight' | 'fire';
@@ -358,7 +358,7 @@ export interface ZoneDef {
   radius: number;
   /** How many of the caster's team's turns it lasts (it counts down at the start of each). */
   turns: number;
-  /** Damage per hit (none: the zone only applies statuses, e.g. Rain). */
+  /** Damage per hit (none: the zone only applies statuses, e.g. Rain, Burning Ground). */
   hit?: DamagePart;
   applyStatus: { status: string; turns: number; stacks?: number }[];
   /** Status stacks moved per hit, only on units that already have that status (Rain: +1 Chilled, -1 Burn). */
@@ -366,6 +366,8 @@ export interface ZoneDef {
   endTurnHits: number;
   /** Hits on every affected unit standing in it when it's placed (Firestorm, Blizzard: 1). */
   castHits?: number;
+  /** What it leaves on its tiles when it runs out (Firestorm: Burning Ground). */
+  leaves?: ZoneDef;
   /** Who it affects: everyone ('any', the default) or only the caster's enemies (Rain). */
   affects?: 'any' | 'enemy';
   /** Percent stat changes for affected units standing in it (Rain: -25% P.Atk and M.Atk). */
@@ -595,8 +597,10 @@ export interface SkillDef {
   fanatic?: boolean;
   /** At the start of its turn (every `every` turns, from the first), gains this status (Nimble Escape, Aggressive). */
   turnStatus?: { status: string; turns: number; every?: number };
-  /** Movement points to enter these terrains instead of their usual cost (Flight, Swamp Strider). */
+  /** Movement points to enter these terrains instead of their usual cost (Swamp Strider). */
   terrainCosts?: Partial<Record<string, number>>;
+  /** All ground costs it what grass does, and cover and ledges don't hold it up (Flight, Spider Climb). */
+  lightFooted?: boolean;
   /** Moves through tiles with units on them ('units'), or units and rock, walls and buildings too ('all'), without stopping there. */
   passThrough?: 'units' | 'all';
   /** On death, `count` copies of it (or units of `type`) with `healthPct` of its max Health appear around it (Split). Units spawned so don't. */

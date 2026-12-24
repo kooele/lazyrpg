@@ -75,11 +75,11 @@ describe('Spacing', () => {
       expect(battle.stat(u, 'mAtk')).toBe(battle.stat(u, 'pAtk'));
       return battle.stat(u, 'pAtk');
     };
-    for (const solid of ['wall', 'rock', 'building'] as const) {
+    for (const solid of ['wall', 'rock', 'tree', 'building'] as const) {
       expect(attack([[6, 4, solid]]), solid).toBe(90);
       expect(attack([[6, 5, solid]]), solid).toBe(93);
     }
-    for (const open of ['water', 'barricade', 'river', 'forest'] as const) expect(attack([[6, 4, open]]), open).toBe(100);
+    for (const open of ['water', 'prop', 'river', 'undergrowth'] as const) expect(attack([[6, 4, open]]), open).toBe(100);
     expect(attack([], [0, 0], [9, 7])).toBe(100); // the corner of the map
     expect(attack([[4, 3, 'wall'], [5, 3, 'wall'], [6, 3, 'wall']])).toBe(78); // its back to a straight wall
     expect(attack([[5, 3, 'wall']], [5, 4], [6, 4])).toBe(81); // a wall and a foe, like two foes
@@ -179,11 +179,11 @@ describe('Circling', () => {
     expect(u).toMatchObject({ x: 4, y: 4, ap: 2 });
   });
 
-  it('forest and wounds slow it, other units block it, and Frozen holds it', () => {
+  it('rough ground and wounds slow it, other units block it, and Frozen holds it', () => {
     const map = openMap();
-    map.tiles[3][4] = 'forest';
+    map.tiles[3][4] = 'undergrowth';
     const woods = duel(map);
-    expect(spots(woods.battle, woods.units[0])).toEqual(['4,3', '4,4', '4,5', '5,5']); // 6 of 8 spent on the forest
+    expect(spots(woods.battle, woods.units[0])).toEqual(['4,3', '4,4', '4,5', '5,5']); // 6 of 8 spent on the undergrowth
     const hurt = duel();
     hurt.units[0].hp = 100;
     expect(spots(hurt.battle, hurt.units[0])).toEqual(['4,3', '4,4', '4,5']);
@@ -258,11 +258,11 @@ describe('Collisions', () => {
       map.tiles[4][x] = terrain;
       return map;
     };
-    for (const terrain of ['rock', 'water', 'wall', 'building'] as const) {
+    for (const [terrain, name] of [['rock', 'Rock'], ['water', 'Deep Water'], ['wall', 'Wall'], ['building', 'Building'], ['tree', 'Tree']] as const) {
       const near = pulse([], at(5, terrain));
       const r = near.throwIt();
       expect([r.crash, near.foe.x]).toEqual([2 * TILE, 4]);
-      expect(r.end).toMatchObject({ path: [], into: terrain, damage: 2 * TILE });
+      expect(r.end).toMatchObject({ path: [], into: name, damage: 2 * TILE });
       const far = pulse([], at(6, terrain));
       expect([far.throwIt().crash, far.foe.x]).toEqual([TILE, 5]);
     }
@@ -416,11 +416,11 @@ describe('Danger Readout', () => {
 
   it('adds up with cover and the crowd on the tile, and every attack that is ready counts', () => {
     const map = openMap();
-    map.tiles[4][3] = 'forest';
+    map.tiles[4][3] = 'undergrowth';
     const { battle, units: [u] } = setup([{ team: 'player', at: [2, 4] }, { c: hero('longbow'), at: [8, 4] }], map);
     const open = total(battle.dangerAt(u, { x: 2, y: 4 }));
     expect(open).toBe(80); // Direct Shot
-    expect(total(battle.dangerAt(u, { x: 3, y: 4 }))).toBe(64); // forest: 20% less
+    expect(total(battle.dangerAt(u, { x: 3, y: 4 }))).toBe(68); // undergrowth: 15% less
     // An ogre's Smash on cooldown leaves its club and its rocks.
     const ogre = setup([{ team: 'player', at: [2, 4] }, { c: makeEnemy('ogre', 14, makeRng(1)), at: [4, 4] }]);
     const [d] = ogre.battle.dangerAt(ogre.units[0], { x: 2, y: 4 });

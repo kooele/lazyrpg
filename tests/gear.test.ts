@@ -98,7 +98,7 @@ describe('stats from gear', () => {
   });
 });
 
-describe('penetration and forest', () => {
+describe('penetration and undergrowth', () => {
   it('percent applies before flat, and never takes Defense below 0', () => {
     expect(penetrate(100, 50, 10)).toBe(40);
     expect(penetrate(100, 0, 0)).toBe(100);
@@ -122,28 +122,29 @@ describe('penetration and forest', () => {
     expect(battle.hitDamage(mace, target, { pAtk: 1 })).toBe(Math.round(pAtk * 100 / 150));
   });
 
-  it('forest takes 20% off projectiles only', () => {
+  it('undergrowth takes 15% off projectiles only', () => {
     const map = openMap();
-    map.tiles[3][6] = 'forest';
+    map.tiles[3][6] = 'undergrowth';
     const archer = makeUnit(kit('longbow'), 'player', { x: 1, y: 3 });
     const mage = makeUnit(kit('staff'), 'player', { x: 2, y: 4 });
     const fighter = makeUnit(kit('spear'), 'player', { x: 5, y: 3 });
     const target = makeUnit(kit('spear', ''), 'enemy', { x: 6, y: 3 });
     const battle = new Battle(map, [archer, mage, fighter, target], makeRng(1));
-    expect(battle.stat(target, 'defense')).toBe(15); // forest no longer adds Defense
+    expect(battle.stat(target, 'defense')).toBe(15);
     const shot = SKILLS.direct_shot;
     expect(isProjectile(shot)).toBe(true);
     expect(isProjectile(SKILLS.indirect_shot)).toBe(true);
     expect(isProjectile(SKILLS.magic_bolt)).toBe(true);
     expect(isProjectile(SKILLS.basic_attack)).toBe(false);
     const open = battle.hitDamage(archer, target, { pAtk: 1 });
-    const sheltered = battle.hitDamage(archer, target, { pAtk: 1 }, true);
-    // Crude Longbow: 120 P.Atk, no P.Pen; 15 Defense = x100/115; forest x0.8 (rounded once, at the end).
+    const sheltered = battle.hitDamage(archer, target, { pAtk: 1 }, 'shot');
+    // Crude Longbow: 120 P.Atk, no P.Pen; 15 Defense = x100/115; undergrowth x0.85 (rounded once, at the end).
     expect(open).toBe(Math.round((120 * 100) / 115));
-    expect(sheltered).toBe(Math.round(((120 * 100) / 115) * 0.8));
+    expect(sheltered).toBe(Math.round(((120 * 100) / 115) * 0.85));
+    expect(battle.hitDamage(archer, target, { pAtk: 1 }, 'arc')).toBe(sheltered); // an arcing one too
     // Direct Shot is 80% P.Atk.
-    const shotHit = battle.hitDamage(archer, target, { pAtk: 0.8 }, true);
-    expect(shotHit).toBe(Math.round(((0.8 * 120 * 100) / 115) * 0.8));
+    const shotHit = battle.hitDamage(archer, target, { pAtk: 0.8 }, 'shot');
+    expect(shotHit).toBe(Math.round(((0.8 * 120 * 100) / 115) * 0.85));
     expect(battle.previewHits(archer, SKILLS.bow_attack, target)).toEqual([shotHit]);
     expect(battle.previewHits(fighter, SKILLS.basic_attack, target)).toEqual([battle.hitDamage(fighter, target, { pAtk: 1 })]);
     const hp = target.hp;
@@ -247,7 +248,7 @@ describe('weapon skills', () => {
     expect(battle.canAim(u, SKILLS.basic_attack, e)).toBe(true);
     expect(battle.canAim(u, SKILLS.basic_attack, hidden)).toBe(false); // needs line of sight
     // No extra penetration: the dagger's own 5 flat P.Pen, as in melee.
-    const want = battle.hitDamage(u, e, { pAtk: 1 }, true);
+    const want = battle.hitDamage(u, e, { pAtk: 1 }, 'shot');
     expect(want).toBe(battle.hitDamage(u, e, { pAtk: 1 }));
     expect(battle.previewHits(u, SKILLS.basic_attack, e)).toEqual([want]);
     const hp = e.hp;

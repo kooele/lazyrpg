@@ -1,35 +1,62 @@
-import { STAT_CONFIG } from '../data/stats';
-import type { Rng } from './character';
+import { COVERS, LANDS, PROPS, type Look } from '../data/lands';
+import { STAT_CONFIG, type StatConfig } from '../data/stats';
 
 /**
- * Field terrain, a hideout's (Assault: ground to walk on, costing what grass does, and walls), a village's (Defense:
- * buildings, which block like rock, and barricades, fences and palisades that are slow to climb and give cover) and a
- * tournament ground's (showmatches: sand, costing what grass does, inside walls, with barricades and pillars).
+ * What a tile is, for the rules (how it looks and what it's called goes by the map's landscape: LANDS):
+ *  open ground   – grass, floor (inside, and trodden earth), stone (a mountainside), snow, sand; road and bridge are quicker;
+ *                  ash (what a fire leaves), ice (frozen shallows: a thrown unit slides on) and frozenMud only come about in battle
+ *  rough ground  – undergrowth and crops (they hide a unit too), rubble (and scree), snowdrift, mud, river (shallow water)
+ *  in the way    – tree, rock, wall and building block sight as well; water (deep) and prop (a low obstacle, see PROPS) don't
  */
-export type Terrain = 'grass' | 'forest' | 'river' | 'rock' | 'water' | 'floor' | 'wall' | 'building' | 'barricade' | 'road' | 'sand';
+export type Terrain =
+  | 'grass' | 'floor' | 'stone' | 'snow' | 'sand' | 'ash' | 'ice' | 'frozenMud' | 'road' | 'bridge' | 'undergrowth' | 'crops' | 'rubble' | 'snowdrift' | 'mud' | 'river'
+  | 'tree' | 'rock' | 'wall' | 'building' | 'water' | 'prop';
+
+/** What can stand between two tiles for units to shelter behind (see COVERS). */
+export type CoverKind = 'fence' | 'hedge' | 'log' | 'driftwood' | 'graves' | 'railing' | 'stoneWall' | 'boulders' | 'barricade';
+
+/** Low obstacles that take up a whole tile (terrain 'prop'; see PROPS). */
+export type PropKind = 'haystack' | 'cart' | 'well' | 'crates' | 'stump' | 'charredTrunk' | 'boulder' | 'stalagmites' | 'tomb' | 'column' | 'boat';
 
 const COSTS = STAT_CONFIG.movementCosts;
 
-/** A barricade's damage reduction for a unit standing on it: from projectiles, and from every other hit. */
-export const BARRICADE_COVER = { projectile: 0.3, melee: 0.15 };
+interface TerrainDef {
+  name: string;
+  /** Movement points to enter the tile (null = impassable). Costs come from stats.json. */
+  moveCost: number | null;
+  /** Damage reduction (0-1) from projectiles, from any side, for a unit standing there (undergrowth, crops). */
+  conceals: number;
+  blocksSight: boolean;
+  /** Its color on the minimap. */
+  color: number;
+}
 
-/**
- * moveCost = Movement points to enter the tile (null = impassable). Costs come from stats.json.
- * projectileCover = damage reduction (0-1) from projectiles for a unit standing there (forest, barricade);
- * meleeCover = the same from every other hit (barricade).
- */
-export const TERRAIN: Record<Terrain, { name: string; moveCost: number | null; projectileCover: number; meleeCover: number; blocksSight: boolean; color: number }> = {
-  grass: { name: 'Grass', moveCost: COSTS.grass, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x4f7a3a },
-  forest: { name: 'Forest', moveCost: COSTS.forest, projectileCover: STAT_CONFIG.forestProjectileReduction, meleeCover: 0, blocksSight: false, color: 0x2f5a2c },
-  river: { name: 'River', moveCost: COSTS.river, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x3f7fb8 },
-  rock: { name: 'Rock', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: true, color: 0x6b6b72 },
-  water: { name: 'Deep Water', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x24508a },
-  floor: { name: 'Ground', moveCost: COSTS.grass, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x6e5c45 },
-  wall: { name: 'Wall', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: true, color: 0x2e2a26 },
-  building: { name: 'Building', moveCost: null, projectileCover: 0, meleeCover: 0, blocksSight: true, color: 0x8a5a3c },
-  road: { name: 'Road', moveCost: COSTS.road, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0x9a8160 },
-  barricade: { name: 'Barricade', moveCost: COSTS.barricade, projectileCover: BARRICADE_COVER.projectile, meleeCover: BARRICADE_COVER.melee, blocksSight: false, color: 0xa08050 },
-  sand: { name: 'Sand', moveCost: COSTS.grass, projectileCover: 0, meleeCover: 0, blocksSight: false, color: 0xc2a36b },
+const open = (name: string, color: number, moveCost = COSTS.grass, conceals = 0): TerrainDef => ({ name, moveCost, conceals, blocksSight: false, color });
+const solid = (name: string, color: number, blocksSight = true): TerrainDef => ({ name, moveCost: null, conceals: 0, blocksSight, color });
+
+export const TERRAIN: Record<Terrain, TerrainDef> = {
+  grass: open('Grass', 0x4f7a3a),
+  floor: open('Ground', 0x6e5c45),
+  stone: open('Rocky Ground', 0x7d766a),
+  snow: open('Snow', 0xc9d6e2),
+  sand: open('Sand', 0xc2a36b),
+  ash: open('Burnt Ground', 0x3a352e),
+  ice: open('Ice', 0xa9d3e6),
+  frozenMud: open('Frozen Mud', 0x8a8578),
+  road: open('Road', 0x9a8160, COSTS.road),
+  bridge: open('Bridge', 0x9a7444, COSTS.road),
+  undergrowth: open('Undergrowth', 0x37642f, COSTS.undergrowth, STAT_CONFIG.concealment.undergrowth),
+  crops: open('Tall Crops', 0xb59a45, COSTS.crops, STAT_CONFIG.concealment.crops),
+  rubble: open('Rubble', 0x8d857a, COSTS.rubble),
+  snowdrift: open('Snowdrift', 0xe8f0f7, COSTS.snowdrift),
+  mud: open('Mud', 0x5a4a32, COSTS.mud),
+  river: open('Shallows', 0x3f7fb8, COSTS.river),
+  tree: solid('Tree', 0x1f4a1f),
+  rock: solid('Rock', 0x55555c),
+  wall: solid('Wall', 0x2e2a26),
+  building: solid('Building', 0x8a5a3c),
+  water: solid('Deep Water', 0x24508a, false),
+  prop: solid('Obstacle', 0x6a5636, false),
 };
 
 /** Movement points that make one "tile" of reach (the grass cost). */
@@ -45,21 +72,38 @@ export type Side = 'N' | 'S' | 'E' | 'W';
 export const SIDES: readonly Side[] = ['N', 'S', 'E', 'W'];
 export const OPPOSITE: Record<Side, Side> = { N: 'S', S: 'N', E: 'W', W: 'E' };
 
+/**
+ * Cover on the lines between tiles: `north[y][x]` stands between (x, y) and the tile above it, `west[y][x]` between it
+ * and the tile to its left. Use coverBetween and setCover.
+ */
+export interface CoverLines {
+  north: (CoverKind | undefined)[][];
+  west: (CoverKind | undefined)[][];
+}
+
 export interface BattleMap {
   width: number;
   height: number;
   /** tiles[y][x] */
   tiles: Terrain[][];
+  /** Fences, walls and the like between tiles (missing: none). */
+  cover?: CoverLines;
+  /** How high each tile is, in levels: 1 a hill or terrace, 0.5 a slope up to one (missing: all flat). */
+  heights?: number[][];
+  /** What stands on each 'prop' tile, by tile key. */
+  props?: Record<string, PropKind>;
+  /** The landscape or place it is (missing: open country). */
+  look?: Look;
+  /** What broke or burnt during the battle, for the picture: on a tile, or on the line to its north or west. */
+  scars?: { x: number; y: number; on: 'tile' | 'north' | 'west'; kind: 'wood' | 'stone' | 'ash' }[];
   /** The side the party came in from; the enemy starts on the opposite one. Missing = W (the left edge). */
   entry?: Side;
   /** Defense: the village's tiles (its yard and fields, inside the fence), which raiders plunder. */
   village?: Point[];
-  /** Defense: the village's buildings (rectangles of `building` tiles), drawn as whole houses. */
+  /** The buildings of a village, the slums or a graveyard (rectangles of `building` tiles), drawn whole. */
   buildings?: Rect[];
   /** Defense: the side the village's road comes in from (the raiders come down it and from the two sides next to it). */
   road?: Side;
-  /** A showmatch's tournament ground (barricades stand on sand). */
-  arena?: boolean;
 }
 
 /** A rectangle of tiles: its top-left corner and size. */
@@ -109,6 +153,11 @@ export function sideLine(map: BattleMap, side: Side, depth: number): Point[] {
 }
 
 export const key = (x: number, y: number) => `${x},${y}`;
+/** The tile a key stands for. */
+export const tileOf = (k: string): Point => {
+  const [x, y] = k.split(',').map(Number);
+  return { x, y };
+};
 /** Euclidean distance; all skill ranges use this (1.5 reaches diagonal neighbours). */
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const EPS = 1e-6;
@@ -142,11 +191,14 @@ export function tilesBetween(a: Point, b: Point): Point[] {
 }
 
 /**
- * Line of sight: nothing that blocks sight (rock) lies strictly between the two tiles.
- * Pass `blocker` to also treat other tiles as blocking (used for line of fire).
+ * Line of sight: nothing that blocks sight (a rock, a tree, a hill higher than both ends) lies strictly between the two
+ * tiles. Pass `blocker` to also treat other tiles as blocking (used for line of fire).
  */
 export function hasLineOfSight(map: BattleMap, a: Point, b: Point, blocker?: (p: Point) => boolean): boolean {
-  const blocks = (x: number, y: number) => inBounds(map, x, y) && (TERRAIN[map.tiles[y][x]].blocksSight || !!blocker?.({ x, y }));
+  const heights = map.heights;
+  const over = heights ? Math.max(heightAt(map, a), heightAt(map, b)) + 1 - EPS : 0;
+  const blocks = (x: number, y: number) => inBounds(map, x, y)
+    && (TERRAIN[map.tiles[y][x]].blocksSight || (heights !== undefined && heights[y][x] >= over) || !!blocker?.({ x, y }));
   const n = Math.ceil(dist(a, b) * 8);
   let lastX = a.x;
   let lastY = a.y;
@@ -229,284 +281,121 @@ export function reachableTiles(map: BattleMap, from: Point): Set<string> {
   return seen;
 }
 
-/**
- * Random battlefield, with the party coming in from `entry` (W, the left edge, by default) and the enemy from the
- * opposite side. The 3 lines of tiles along both of those edges never contain impassable terrain so both teams always
- * have room to deploy, a river (most of the time) winds across the way between them, and every passable tile is
- * guaranteed to be connected. Laid out as if the party came from the west, then turned to face `entry`.
- */
-export function generateMap(rng: Rng, width = STAT_CONFIG.map.width, height = STAT_CONFIG.map.height, entry: Side = 'W'): BattleMap {
-  const across = entry === 'N' || entry === 'S';
-  const west = generateWestMap(rng, across ? height : width, across ? width : height);
-  if (entry === 'W') return { ...west, entry };
-  // Turn the west-facing layout: its x runs from the party's side to the enemy's, its y along the party's edge.
-  const tiles: Terrain[][] = Array.from({ length: height }, () => Array<Terrain>(width).fill('grass'));
-  for (let d = 0; d < west.width; d++) {
-    for (let l = 0; l < west.height; l++) {
-      const p = fromSide({ width, height }, entry, d, l);
-      tiles[p.y][p.x] = west.tiles[l][d];
-    }
-  }
-  return { width, height, tiles, entry };
+// ---- heights and cover ----------------------------------------------------------------------
+
+/** How high a tile is, in levels (0 on flat maps and off the map). */
+export const heightAt = (map: BattleMap, p: Point): number => map.heights?.[p.y]?.[p.x] ?? 0;
+
+/** The cover standing on the line between two tiles side by side. */
+export function coverBetween(map: BattleMap, a: Point, b: Point): CoverKind | undefined {
+  const c = map.cover;
+  if (!c) return undefined;
+  if (a.x === b.x) return c.north[Math.max(a.y, b.y)]?.[a.x];
+  return c.west[a.y]?.[Math.max(a.x, b.x)];
 }
 
-/** Tiles of open yard a village house keeps from the fence and from other houses. */
-export const BUILDING_SPACE = 1;
+export const noCover = (width: number, height: number): CoverLines => {
+  const lines = () => Array.from({ length: height }, () => Array<CoverKind | undefined>(width).fill(undefined));
+  return { north: lines(), west: lines() };
+};
+
+/** Put cover on the line between two tiles side by side (undefined: take it away). */
+export function setCover(map: BattleMap, a: Point, b: Point, kind: CoverKind | undefined): void {
+  map.cover ??= noCover(map.width, map.height);
+  if (a.x === b.x) map.cover.north[Math.max(a.y, b.y)][a.x] = kind;
+  else map.cover.west[a.y][Math.max(a.x, b.x)] = kind;
+}
+
+/** Is there a ledge between two tiles side by side (a full level or more; a slope is half of one)? */
+export const ledgeBetween = (map: BattleMap, a: Point, b: Point) => map.heights !== undefined && Math.abs(heightAt(map, a) - heightAt(map, b)) >= 1;
+
+/** Extra Movement to step from `a` to `b` (side by side): climbing over the cover between them, up a ledge or down one. */
+export function crossingCost(map: BattleMap, a: Point, b: Point, rules: Pick<StatConfig, 'cover' | 'highGround'> = STAT_CONFIG): number {
+  const kind = map.cover && coverBetween(map, a, b);
+  const rise = map.heights ? heightAt(map, b) - heightAt(map, a) : 0;
+  return (kind ? rules.cover[COVERS[kind].grade].cross : 0) + (rise >= 1 ? rules.highGround.climb : rise <= -1 ? rules.highGround.drop : 0);
+}
+
+/** Does cover or a ledge stand between two tiles side by side? Charges stop there, and thrown units hit it (or fall off it). */
+export const lineBetween = (map: BattleMap, a: Point, b: Point) => (map.cover !== undefined && coverBetween(map, a, b) !== undefined) || ledgeBetween(map, a, b);
 
 /**
- * A village (Defense) on a `size`-square map: a fence ring round a `yard`-square yard, with a 2-tile gap near the
- * middle of each side and the odd broken stretch, and 2-4 houses (2x2, 3x2 or 2x3) standing at least `space` tiles of
- * yard (default `BUILDING_SPACE`) from the fence and from each other. A 2-tile dirt road comes in from one random side,
- * from the map edge through that side's gap to the middle of the yard. The yard sits in the middle of the map, moved
- * `shift` tiles away from the road (toward the side the raiders don't come from). The village is the yard's open
- * tiles (road included). Woods and rocks dot the countryside, kept 2 tiles clear of the fence. Every passable tile is
- * reachable.
+ * Can't a unit step diagonally from `a` to `b` because of cover or a ledge at the corner between them? Any that ends
+ * there is in the way, as the corner of a rock would be.
  */
-export function generateVillageMap(rng: Rng, size: number, yard = 10, space = BUILDING_SPACE, shift = 0): BattleMap {
-  const base = Math.floor((size - yard) / 2) - 1; // the fence, before the shift
-  for (let attempt = 0; attempt < 200; attempt++) {
-    // The road's side first: the yard moves away from it.
-    const road = SIDES[Math.floor(rng() * 4)];
-    const dx = road === 'W' ? shift : road === 'E' ? -shift : 0;
-    const dy = road === 'N' ? shift : road === 'S' ? -shift : 0;
-    const lx = base + dx;
-    const ly = base + dy;
-    const hx = lx + yard + 1;
-    const hy = ly + yard + 1;
-    const inYard = (x: number, y: number) => x > lx && x < hx && y > ly && y < hy;
-    const nearRing = (x: number, y: number) => x >= lx - 2 && x <= hx + 2 && y >= ly - 2 && y <= hy + 2;
-    const tiles: Terrain[][] = Array.from({ length: size }, () => Array<Terrain>(size).fill('grass'));
-    // The countryside: woods and rocks, kept clear of the village and its approaches.
-    const density = (size * size) / (12 * 9);
-    const place = (terrain: Terrain, clusters: number, len: number) => {
-      for (let c = 0; c < clusters; c++) {
-        let x = Math.floor(rng() * size);
-        let y = Math.floor(rng() * size);
-        for (let i = 0; i < len; i++) {
-          if (x >= 0 && y >= 0 && x < size && y < size && !nearRing(x, y)) tiles[y][x] = terrain;
-          const d = DIRS[Math.floor(rng() * 4)];
-          x += d.x;
-          y += d.y;
-        }
-      }
-    };
-    place('forest', Math.max(1, Math.round(4 * density)), 5);
-    place('rock', Math.max(1, Math.round(2 * density)), 3);
-    // The fence, with a gap near the middle of each side (shifted a little) and the odd broken stretch.
-    const gaps = new Set<string>();
-    const gapOn: Record<Side, number> = { N: 0, S: 0, E: 0, W: 0 };
-    for (const side of ['N', 'S', 'W', 'E'] as const) {
-      const along = side === 'N' || side === 'S' ? lx : ly; // the gap runs along x on N/S, along y on W/E
-      const at = along + Math.floor((yard - 2) / 2) + Math.floor(rng() * 3);
-      gapOn[side] = at;
-      for (const t of [at, at + 1]) {
-        const p = side === 'N' ? { x: t, y: ly } : side === 'S' ? { x: t, y: hy } : side === 'W' ? { x: lx, y: t } : { x: hx, y: t };
-        gaps.add(key(p.x, p.y));
-      }
-    }
-    // The road: from the map edge on its side, through its gap, to the middle of the yard.
-    const mid = Math.floor(size / 2) + (road === 'N' || road === 'S' ? dy : dx);
-    const len = road === 'N' || road === 'W' ? mid : size - 1 - mid;
-    for (const lane of [gapOn[road], gapOn[road] + 1]) {
-      for (let d = 0; d <= len; d++) {
-        const p = road === 'N' ? { x: lane, y: d } : road === 'S' ? { x: lane, y: size - 1 - d } : road === 'W' ? { x: d, y: lane } : { x: size - 1 - d, y: lane };
-        tiles[p.y][p.x] = 'road';
-        gaps.add(key(p.x, p.y));
-      }
-    }
-    for (let y = ly; y <= hy; y++) for (let x = lx; x <= hx; x++) {
-      const ring = x === lx || x === hx || y === ly || y === hy;
-      if (ring && !gaps.has(key(x, y)) && rng() > 0.1) tiles[y][x] = 'barricade';
-    }
-    // Houses: 2-4 of them, with BUILDING_SPACE tiles of yard between them and the fence, and between each other.
-    const want = 2 + Math.floor(rng() * 3);
-    const inner = { x: lx + 1 + space, y: ly + 1 + space, span: yard - 2 * space }; // where a house may stand
-    const built: Rect[] = [];
-    for (let tries = 0; tries < 120 && built.length < want; tries++) {
-      const shape = [{ w: 2, h: 2 }, { w: 3, h: 2 }, { w: 2, h: 3 }][Math.floor(rng() * 3)];
-      const { w, h } = shape;
-      const span = inner.span;
-      if (w > span || h > span) continue;
-      const x = inner.x + Math.floor(rng() * (span - w + 1));
-      const y = inner.y + Math.floor(rng() * (span - h + 1));
-      const gap = space;
-      if (built.some((b) => x < b.x + b.w + gap && b.x < x + w + gap && y < b.y + b.h + gap && b.y < y + h + gap)) continue;
-      let onRoad = false; // a house keeps the road clear, with a tile of yard beside it
-      for (let yy = y - 1; yy <= y + h; yy++) for (let xx = x - 1; xx <= x + w; xx++) if (tiles[yy]?.[xx] === 'road') onRoad = true;
-      if (onRoad) continue;
-      built.push({ x, y, w, h });
-    }
-    if (built.length < 2) continue;
-    for (const b of built) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) tiles[y][x] = 'building';
-    const map: BattleMap = { width: size, height: size, tiles };
-    let total = 0;
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (passable(map, x, y)) total++;
-    if (!passable(map, 0, 0) || reachableTiles(map, { x: 0, y: 0 }).size !== total) continue;
-    const village: Point[] = [];
-    for (let y = ly + 1; y < hy; y++) for (let x = lx + 1; x < hx; x++) if (inYard(x, y) && (tiles[y][x] === 'grass' || tiles[y][x] === 'road')) village.push({ x, y });
-    return { ...map, village, buildings: built, road };
-  }
-  // Fallback: an open field with an unfenced yard in the middle.
-  const tiles = Array.from({ length: size }, () => Array<Terrain>(size).fill('grass'));
-  const village: Point[] = [];
-  for (let y = base + 1; y <= base + yard; y++) for (let x = base + 1; x <= base + yard; x++) village.push({ x, y });
-  return { width: size, height: size, tiles, village, buildings: [] };
+export function cornerInTheWay(map: BattleMap, a: Point, b: Point): boolean {
+  if (!map.cover && !map.heights) return false;
+  const s = { x: b.x, y: a.y };
+  const t = { x: a.x, y: b.y };
+  return lineBetween(map, a, s) || lineBetween(map, a, t) || lineBetween(map, s, b) || lineBetween(map, t, b);
+}
+
+/** The cover on one side of a tile (a fence on that edge, or a low obstacle on the tile beyond it), if any. */
+export function coverOn(map: BattleMap, p: Point, dir: Point): { name: string; grade: 'light' | 'heavy' } | undefined {
+  const n = { x: p.x + dir.x, y: p.y + dir.y };
+  const kind = coverBetween(map, p, n);
+  if (kind) return COVERS[kind];
+  const prop = map.tiles[n.y]?.[n.x] === 'prop' ? map.props?.[key(n.x, n.y)] ?? 'boulder' : undefined;
+  return prop && { name: PROPS[prop].name, grade: 'heavy' };
 }
 
 /**
- * A hideout (Assault): long and thin, `length` tiles deep from the entrance on side `entry` and `width` across.
- * Walled all round but for the entrance, a 3-tile gap in the middle of the `entry` end (the only way in or out:
- * `exits`). Inside, 2-3 walls run across with a 2-tile chokepoint each, cutting it into chambers, and the cave walls
- * are ragged, with the odd pillar. Every floor tile is reachable from the entrance.
+ * The cover a unit on `to` has against what comes from `from`: what stands on the side of its tile the straight line
+ * comes in over, or the better of two when it comes in exactly over the corner.
  */
-export function generateHideoutMap(rng: Rng, length: number, width: number, entry: Side): { map: BattleMap; exits: Set<string> } {
-  const across = entry === 'N' || entry === 'S';
-  const W = across ? width : length;
-  const H = across ? length : width;
-  const mid = Math.floor(width / 2);
-  const gate = [mid - 1, mid, mid + 1];
-  for (let attempt = 0; attempt < 200; attempt++) {
-    // Laid out with depth d from the entrance and lane l across, then placed with fromSide.
-    const t: Terrain[][] = Array.from({ length }, () => Array<Terrain>(width).fill('wall'));
-    for (let d = 1; d < length - 1; d++) for (let l = 1; l < width - 1; l++) t[d][l] = 'floor';
-    for (const l of gate) t[0][l] = 'floor';
-    // Ragged cave walls: the odd floor tile along the sides walled in (never near the entrance).
-    for (let d = 4; d < length - 1; d++) {
-      for (const l of [1, width - 2]) if (rng() < 0.3) t[d][l] = 'wall';
-    }
-    // Walls across, each with a 2-tile gap (the chokepoints), spread along the length.
-    const cuts = 2 + Math.floor(rng() * 2);
-    const keep = new Set<string>();
-    for (let c = 0; c < cuts; c++) {
-      const d = Math.round(length * (0.25 + (0.6 * (c + 0.5)) / cuts + (rng() - 0.5) * 0.08));
-      const gap = 1 + Math.floor(rng() * (width - 3));
-      for (let l = 1; l < width - 1; l++) t[d][l] = l === gap || l === gap + 1 ? 'floor' : 'wall';
-      for (const l of [gap, gap + 1]) for (const dd of [d - 1, d, d + 1]) keep.add(key(dd, l));
-    }
-    // Pillars: a few single wall tiles in the chambers, never in front of a chokepoint or near the entrance.
-    const pillars = Math.round((length * width) / 60);
-    for (let i = 0; i < pillars; i++) {
-      const d = 5 + Math.floor(rng() * (length - 7));
-      const l = 2 + Math.floor(rng() * (width - 4));
-      if (!keep.has(key(d, l))) t[d][l] = 'wall';
-    }
-    const map: BattleMap = { width: W, height: H, tiles: Array.from({ length: H }, () => Array<Terrain>(W).fill('wall')), entry };
-    for (let d = 0; d < length; d++) for (let l = 0; l < width; l++) {
-      const p = fromSide(map, entry, d, l);
-      map.tiles[p.y][p.x] = t[d][l];
-    }
-    const exits = new Set(gate.map((l) => fromSide(map, entry, 0, l)).map((p) => key(p.x, p.y)));
-    let floor = 0;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (passable(map, x, y)) floor++;
-    if (reachableTiles(map, fromSide(map, entry, 0, mid)).size === floor) return { map, exits };
-  }
-  // Fallback: one long hall.
-  const map: BattleMap = { width: W, height: H, tiles: Array.from({ length: H }, () => Array<Terrain>(W).fill('floor')), entry };
-  return { map, exits: new Set(gate.map((l) => fromSide(map, entry, 0, l)).map((p) => key(p.x, p.y))) };
+export function coverAgainst(map: BattleMap, from: Point, to: Point): { name: string; grade: 'light' | 'heavy' } | undefined {
+  if (!map.cover && !map.props) return undefined;
+  const dx = from.x - to.x;
+  const dy = from.y - to.y;
+  if (!dx && !dy) return undefined;
+  const across = Math.abs(dx) >= Math.abs(dy) ? coverOn(map, to, { x: Math.sign(dx), y: 0 }) : undefined;
+  const along = Math.abs(dy) >= Math.abs(dx) ? coverOn(map, to, { x: 0, y: Math.sign(dy) }) : undefined;
+  return across?.grade === 'heavy' || !along ? across : along;
 }
 
+/** What a tile's ground is called on this map ("Forest Floor", "Scree", "Haystack"). */
+export function terrainName(map: BattleMap, p: Point): string {
+  const t = map.tiles[p.y][p.x];
+  const prop = t === 'prop' ? map.props?.[key(p.x, p.y)] : undefined;
+  return prop ? PROPS[prop].name : LANDS[map.look ?? 'meadow'].ground?.[t] ?? TERRAIN[t].name;
+}
+
+/** Movement points to enter a tile of this kind for a unit with these costs of its own (99: it can't). */
+export const enterCost = (t: Terrain, costs: Partial<Record<string, number>> = {}) => costs[t] ?? TERRAIN[t].moveCost ?? 99;
+
 /**
- * A showmatch's tournament ground, `width` x `height` tiles: an oval of sand inside the stands (walls), with a gate in
- * the middle of each end, where the party (from `entry`) and its rivals (from the opposite end) come in. The cover is
- * the same on both halves (mirrored), so neither side has the better ground; one of a few layouts, picked at random:
- * stone pillars on the flanks with a stack of barricades in the middle, a plinth in the middle with barricades on the
- * flanks, or barricades only.
+ * Walking distance from every passable tile to the nearest of `goals`, in tiles of grass, ignoring units: rough ground,
+ * cover and ledges count for what they cost (`light`: for one that all ground is alike to, see Flight), and a step that
+ * costs over `most` can't be taken (more than its Movement for a turn). Tiles that can't get there are left out.
  */
-export function generateArenaMap(rng: Rng, width: number, height: number, entry: Side = 'W'): BattleMap {
-  const across = entry === 'N' || entry === 'S';
-  // Laid out with depth d from the party's gate and lane l across, then placed with fromSide.
-  const L = across ? height : width;
-  const A = across ? width : height;
-  const t: Terrain[][] = Array.from({ length: L }, () => Array<Terrain>(A).fill('wall'));
-  const rx = L / 2 - 1;
-  const ry = A / 2 - 1;
-  for (let d = 0; d < L; d++) {
-    for (let l = 0; l < A; l++) {
-      const u = (d + 0.5 - L / 2) / rx;
-      const v = (l + 0.5 - A / 2) / ry;
-      if (u * u + v * v <= 1) t[d][l] = 'sand';
-    }
-  }
-  // The middle lanes (two when the width is even), and the middle depths (two when the length is even).
-  const midLanes = A % 2 ? [(A - 1) / 2] : [A / 2 - 1, A / 2];
-  const midDepths = L % 2 ? [(L - 1) / 2] : [L / 2 - 1, L / 2];
-  // The gates: through the stands at both ends.
-  for (const l of midLanes) {
-    for (let d = 0; d < L / 2 && t[d][l] === 'wall'; d++) t[d][l] = t[L - 1 - d][l] = 'sand';
-  }
-  // Cover on the party's half, mirrored onto the rivals' (only on sand, never in the gates' lanes near the ends).
-  const put = (d: number, l: number, terrain: Terrain) => {
-    for (const dd of [d, L - 1 - d]) if (t[dd]?.[l] === 'sand') t[dd][l] = terrain;
+export function walkField(map: BattleMap, goals: Iterable<Point>, light = false, most = Infinity): Map<string, number> {
+  const { width: W, height: H } = map;
+  const best = new Array<number>(W * H).fill(Infinity);
+  // Whole numbers of points: a list of tiles for each distance, taken in order.
+  const at: number[][] = [];
+  const put = (x: number, y: number, c: number) => {
+    if (c >= best[y * W + x]) return;
+    best[y * W + x] = c;
+    (at[c] ??= []).push(y * W + x);
   };
-  const flankD = Math.max(3, Math.floor(L * 0.3));
-  const flankL = Math.max(1, Math.floor(A * 0.25));
-  const layout = Math.floor(rng() * 3);
-  if (layout === 0) {
-    // Pillars on the flanks, a stack of barricades in the middle.
-    put(flankD, flankL, 'wall');
-    put(flankD, A - 1 - flankL, 'wall');
-    for (const d of midDepths) for (const l of midLanes) put(d, l, 'barricade');
-  } else if (layout === 1) {
-    // A plinth in the middle, barricades on the flanks.
-    for (const d of midDepths) for (const l of midLanes) put(d, l, 'wall');
-    for (const l of [flankL, flankL + 1, A - 2 - flankL, A - 1 - flankL]) put(flankD, l, 'barricade');
-  } else {
-    // Barricades only: lines on the flanks, and a pair across the middle lanes further in.
-    for (const l of [flankL, flankL + 1, A - 2 - flankL, A - 1 - flankL]) put(flankD, l, 'barricade');
-    for (const l of midLanes) put(Math.min(midDepths[0], flankD + 2), l, 'barricade');
-  }
-  const map: BattleMap = { width, height, tiles: Array.from({ length: height }, () => Array<Terrain>(width).fill('wall')), entry, arena: true };
-  for (let d = 0; d < L; d++) {
-    for (let l = 0; l < A; l++) {
-      const p = fromSide(map, entry, d, l);
-      map.tiles[p.y][p.x] = t[d][l];
-    }
-  }
-  return map;
-}
-
-/** generateMap's layout with the party in the west: the 3 leftmost and rightmost columns stay open. */
-function generateWestMap(rng: Rng, width: number, height: number): BattleMap {
-  // Terrain density was tuned on a 12x9 map; scale the number of clusters with the area.
-  const density = (width * height) / (12 * 9);
-  const n = (base: number) => Math.max(1, Math.round(base * density));
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const tiles: Terrain[][] = Array.from({ length: height }, () => Array<Terrain>(width).fill('grass'));
-    const place = (terrain: Terrain, clusters: number, size: number, allowEdges: boolean) => {
-      for (let c = 0; c < clusters; c++) {
-        let x = Math.floor(rng() * width);
-        let y = Math.floor(rng() * height);
-        for (let i = 0; i < size; i++) {
-          const edge = x < 3 || x >= width - 3;
-          if (inBounds({ width, height, tiles }, x, y) && (allowEdges || !edge)) tiles[y][x] = terrain;
-          const d = DIRS[Math.floor(rng() * 4)];
-          x += d.x;
-          y += d.y;
-        }
-      }
-    };
-    place('forest', n(4), 5, true);
-    // A river winding from top to bottom through the middle of the map (most of the time).
-    if (rng() < 0.75) {
-      let x = Math.floor(width * 0.35 + rng() * width * 0.3);
-      for (let y = 0; y < height; y++) {
-        tiles[y][x] = 'river';
-        const r = rng();
-        const nx = r < 0.25 ? x - 1 : r > 0.75 ? x + 1 : x;
-        if (nx !== x && nx >= 4 && nx < width - 4) {
-          x = nx;
-          tiles[y][x] = 'river'; // keep the river connected when it bends
-        }
+  for (const g of goals) if (passable(map, g.x, g.y)) put(g.x, g.y, 0);
+  for (let c = 0; c < at.length; c++) {
+    for (const i of at[c] ?? []) {
+      if (best[i] < c) continue;
+      const p = { x: i % W, y: Math.floor(i / W) };
+      // Coming from a neighbour to here costs what this tile does to enter, and what stands between.
+      const enter = light ? MOVEMENT_PER_TILE : TERRAIN[map.tiles[p.y][p.x]].moveCost!;
+      for (const d of DIRS) {
+        const n = { x: p.x + d.x, y: p.y + d.y };
+        if (!passable(map, n.x, n.y)) continue;
+        const step = enter + (light ? 0 : crossingCost(map, n, p));
+        if (step <= most) put(n.x, n.y, c + step);
       }
     }
-    place('rock', n(3), 3, false);
-    if (rng() < 0.4) place('water', n(1), 5, false);
-
-    const map: BattleMap = { width, height, tiles };
-    let total = 0;
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (passable(map, x, y)) total++;
-    if (reachableTiles(map, { x: 0, y: 0 }).size === total) return map;
   }
-  // Fallback: open field.
-  return { width, height, tiles: Array.from({ length: height }, () => Array<Terrain>(width).fill('grass')) };
+  const out = new Map<string, number>();
+  best.forEach((c, i) => {
+    if (c < Infinity) out.set(key(i % W, Math.floor(i / W)), c / MOVEMENT_PER_TILE);
+  });
+  return out;
 }

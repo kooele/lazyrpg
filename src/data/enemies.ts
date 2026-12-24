@@ -334,3 +334,12 @@ export function leaderOf(mix: Record<string, number>): string | undefined {
   const types = Object.keys(mix).filter((t) => mix[t] > 0 && ENEMIES[t]);
   return types.length ? types.reduce((a, b) => (ENEMIES[b].level > ENEMIES[a].level ? b : a)) : undefined;
 }
+
+/**
+ * What an Assault's hideout is called, by its main foe (the first in the mix): by the type's own name for it ("Eyrie",
+ * "Lair"), else by kind (beasts keep a den, the dead a crypt, everyone else a hideout).
+ */
+export function lairOf(mix: Record<string, number>): string {
+  const main = ENEMIES[Object.keys(mix)[0]];
+  return main?.lair ?? (main?.ai === 'beast' ? 'Den' : main?.ai === 'evil' ? 'Crypt' : 'Hideout');
+}

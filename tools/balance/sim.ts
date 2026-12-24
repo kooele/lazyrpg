@@ -1,9 +1,10 @@
 // Headless battles for balance work: an AI-played party against a quest's enemies, on random maps, seeded.
+import type { Look } from '../../src/data/lands';
 import type { Character, QualityId, QuestType, Talent } from '../../src/data/types';
 import { runAiTurn } from '../../src/game/ai';
 import { Battle, deploymentTiles, generateMix, makeUnit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
-import { generateMap } from '../../src/game/grid';
+import { generateMap } from '../../src/game/maps';
 import { randomAdventurer } from '../../src/game/people';
 import { PARTY_ORDER, buildCharacter } from '../../src/game/reference';
 import { referenceGearOdds, referenceSize } from '../../src/game/power';
@@ -25,6 +26,10 @@ export interface PartySpec {
 export interface QuestSpec {
   /** The enemies: how many of each type (a group's mix, as a quest has it). */
   mix: Record<string, number>;
+  /** Where it is (a quest site), for its landscape. Missing: open country. */
+  place?: string;
+  /** The landscape to fight in, whatever the place has (lands.sim.ts). */
+  look?: Look;
   /** A quest type: fought on its own map and setup with the objective autopilot (questsim.ts). Missing: the old edge-to-edge fight. */
   type?: QuestType;
 }

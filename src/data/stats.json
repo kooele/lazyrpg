@@ -51,11 +51,43 @@
     "exponent": 2
   },
 
-  "forestProjectileReduction": 0.2,
-  "_forestProjectileReduction": "A unit standing in forest takes this much less damage from projectiles (skills tagged projectile or indirect: arrows, bolts, spells you shoot). 0.2 = 20% less.",
+  "cover": {
+    "_comment": "Cover stands between two tiles (a fence, a stone wall) and shelters a unit leaning on it from what comes over it. A low obstacle on a tile of its own (a cart, a tomb) is heavy cover for the units beside it. shots: share of the damage of projectiles from further off it takes away (0.2 = 20% less). blows: the same for melee, breath and anything else struck straight across it, and for shots from right on the other side. Arcing shots (Indirect) drop behind it, and blasts and ground effects go round it: neither is reduced. cross: extra Movement to climb over it (light: a fence on grass is 4 + 4).",
+    "light": { "shots": 0.2, "blows": 0.1, "cross": 4 },
+    "heavy": { "shots": 0.35, "blows": 0.15, "cross": 6 }
+  },
+
+  "concealment": {
+    "_comment": "Ground that hides whoever stands in it: projectiles (arcing ones too), from any side, deal this share less to them (0.15 = 15%).",
+    "undergrowth": 0.15,
+    "crops": 0.1
+  },
+
+  "burning": {
+    "_comment": "Fire on the ground. A thing that catches fire (undergrowth, crops, trees, a bridge, anything wooden) burns for this many rounds, then it's gone. wood: fences, barricades, logs, crates and the like. spread: the chance, at the end of each round, that fire passes to each thing that burns on the tiles beside it.",
+    "spread": 0.5,
+    "undergrowth": 2,
+    "crops": 1,
+    "tree": 3,
+    "bridge": 3,
+    "wood": 1
+  },
+
+  "tileStacks": {
+    "_comment": "Fire and ice lying on a tile (Firestorm, Burning Ground, Blizzard, Frozen Ground) add stacks to it as to a unit standing there: its castHits as a storm lands, endTurnHits at the end of each round, less the stack that runs out. At this many, what burns there catches fire, or shallow water and mud freeze (until fire melts them).",
+    "needed": 3
+  },
+
+  "highGround": {
+    "_comment": "Hills, ledges and terraces. damage: a unit on higher ground (a full level: slopes are half of one) deals this much more to those below it, and they deal this much less to it. vision: extra Vision per level. climb and drop: extra Movement to climb up a ledge, or down one; a slope costs nothing extra.",
+    "damage": 0.1,
+    "vision": 1,
+    "climb": 8,
+    "drop": 2
+  },
 
   "spacing": {
-    "_comment": "Units need room to fight: in battle every unit next to another, friend or foe, and every wall, rock and building next to it takes attackPenalty of its P.Atk and M.Atk (0.1 = 10%), or that times diagonal if it stands diagonally (0.7: 7%). Each neighbour takes its share of what's left, like any penalty. 0 switches it off.",
+    "_comment": "Units need room to fight: in battle every unit next to another, friend or foe, and everything solid next to it (walls, rocks, trees, buildings) takes attackPenalty of its P.Atk and M.Atk (0.1 = 10%), or that times diagonal if it stands diagonally (0.7: 7%). Each neighbour takes its share of what's left, like any penalty. 0 switches it off.",
     "attackPenalty": 0.1,
     "diagonal": 0.7
   },
@@ -71,12 +103,15 @@
   },
 
   "movementCosts": {
-    "_comment": "Movement points to enter one tile (barricade: a village fence or palisade, in Defense; road: the dirt road into a village). Movement 16 = 4 grass tiles. The grass cost also converts Movement into tiles for Movement-scaled skills (Charge).",
+    "_comment": "Movement points to enter one tile. Movement 16 = 4 grass tiles. All other open ground (sand, snow, rocky ground, floors) costs what grass does. Rough ground (anything dearer than grass) counts as 2 tiles for charges. The grass cost also converts Movement into tiles for Movement-scaled skills (Charge). Cover and ledges cost extra (see cover and highGround).",
     "grass": 4,
-    "forest": 6,
-    "river": 8,
-    "barricade": 12,
-    "road": 3
+    "road": 3,
+    "crops": 5,
+    "undergrowth": 6,
+    "rubble": 6,
+    "snowdrift": 6,
+    "mud": 8,
+    "river": 8
   },
 
   "diagonalMoveCost": 1.414,

@@ -166,7 +166,7 @@ function levelCells(a: JobArgs): Cell[] {
       const rng = makeRng(5000 + i * 19 + level);
       const type = (a.qtype?.[0] as QuestType | undefined) ?? rollQuestType(adventurerRank(level), rng);
       const q = pickEncounter(Math.max(0.5, s - 0.25 + rng() * 0.5), [0, 99], type, rng);
-      out.push({ id: `L${level} ${type} ${q.group} ${label(q.mix)} #${i}`, party: expected(level, a), quest: { mix: q.mix, type } });
+      out.push({ id: `L${level} ${type} ${q.group} ${label(q.mix)} #${i}`, party: expected(level, a), quest: { mix: q.mix, type, place: q.place } });
     }
   }
   return out;
@@ -190,13 +190,16 @@ function questTypeCells(a: JobArgs): Cell[] {
         if ((type as string) === 'plain') out.push({ id: `L${level} ${rank} q${i} plain ${label(q.mix)}`, party, quest: { mix: q.mix } });
         else {
           const mix = fieldedMix(q.mix, type);
-          out.push({ id: `L${level} ${rank} q${i} ${type} ${label(mix)}`, party, quest: { mix, type } });
+          out.push({ id: `L${level} ${rank} q${i} ${type} ${label(mix)}`, party, quest: { mix, type, place: q.place } });
         }
       }
     }
   }
   return out;
 }
+
+/** The quest sites a group is found at, the likeliest first: battles against it are fought in their landscapes. */
+const placesOf = (gid: string) => Object.entries(LOCATION_GROUPS).filter(([, w]) => w[gid]).sort(([, a], [, b]) => b[gid] - a[gid]).map(([id]) => id);
 
 /**
  * Every group that can be posted at the same skulls, side by side: `skulls[i]` against the expected party of
@@ -219,7 +222,7 @@ function foeSkullCells(a: JobArgs): Cell[] {
         const d = Math.abs(questSkulls({ mix, type: qtype }) - sk);
         if (d < gap) { gap = d; best = mix; }
       }
-      if (best && gap <= 0.25) out.push({ id: `${sk}sk L${level} ${gid} ${label(best)}`, party: expected(level, a), quest: { mix: best, ...(qtype ? { type: qtype } : {}) } });
+      if (best && gap <= 0.25) out.push({ id: `${sk}sk L${level} ${gid} ${label(best)}`, party: expected(level, a), quest: { mix: best, ...(qtype ? { type: qtype, place: placesOf(gid)[0] } : {}) } });
     }
   });
   return out;
@@ -237,7 +240,8 @@ function groupCells(a: JobArgs): Cell[] {
   const type = a.qtype?.[0] as QuestType | undefined;
   for (const gid of Object.keys(ENEMY_GROUPS)) {
     if (!Object.values(LOCATION_GROUPS).some((w) => w[gid]) || (a.foes?.length && !a.foes.includes(gid))) continue;
-    const quests = groupMixes(gid).map((counts) => ({ mix: mixOf(gid, counts), ...(type ? { type } : {}) }))
+    const places = placesOf(gid);
+    const quests = groupMixes(gid).map((counts, i) => ({ mix: mixOf(gid, counts), ...(type ? { type, place: places[i % places.length] } : {}) }))
       .map((quest) => ({ quest, level: questLevel(quest) })).sort((x, y) => x.level - y.level);
     const fits = quests.filter((q) => q.level >= 1 && q.level <= 25);
     const from = fits.length ? fits : [quests[quests[0].level > 25 ? 0 : quests.length - 1]];

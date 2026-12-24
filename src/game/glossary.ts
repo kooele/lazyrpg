@@ -5,8 +5,9 @@
 // - Only what the player needs to play: what something does, what it costs, what changes it. No formulas (give a few
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
-import { ARMORS, MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, WEAPONS, xpToNext } from '../data/content';
+import { ARMORS, MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SKILL_TREES, SMITHY, STATUSES, WEAPONS, hasTag, xpToNext } from '../data/content';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, oddJobsGold, trainingXp } from '../data/guild';
+import { COVERS, LANDS, PROPS, type Look } from '../data/lands';
 import { STAT_CONFIG } from '../data/stats';
 import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_GROUPS, TRAIT_KIND_VALUE } from '../data/traits';
 import { ENEMIES, LOOT } from '../data/enemies';
@@ -54,6 +55,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   /** "Goblin Ear 0.1 kg, Bear Pelt 10 kg". */
   const heft = (list: { name: string; kg: number }[]) => list.map((d) => `${d.name} ${d.kg} kg`).join(', ');
   const ESSENCES = [ENEMIES.wraith, ENEMIES.young_dragon].map((e) => e.drops.find((d) => d.kind === 'crystal')!);
+  const MOVE = STAT_CONFIG.movementCosts;
   const drinks = INN_TIERS.map((t) => G.inns[t].drinksMorale);
   const promoRanks = RANKS.filter((r) => r !== 'D' && RANKS.indexOf(r) >= RANKS.indexOf(G.ranks.highestPromotion)).reverse() as Exclude<Rank, 'D'>[];
   const thresholds = promoRanks.map((r) => `${r} ${n(G.ranks.renown[r])}`).join(', ');
@@ -442,14 +444,62 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `A move is locked in once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone, bumped into a hidden enemy or was seen by an unaware enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`
     + `Dash and movement skills can never be undone. ${Hover} the button to see why a move is locked.`);
   add('Battle', 'Movement',
-    `Movement points are spent on each tile entered: grass ${STAT_CONFIG.movementCosts.grass}, forest ${STAT_CONFIG.movementCosts.forest}, river ${STAT_CONFIG.movementCosts.river}; rock and deep water can't be entered.\n\n`
-    + `• Units can't walk through other units, friend or foe; only leaps and teleports get past them.\n• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}× the tile's cost, but not past the corner of rock, deep water or another unit.\n• Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\n${Hover} a tile in a unit's move range to see what getting there costs.`);
+    `Movement points are spent on each tile entered:\n• Road, bridge: ${MOVE.road}\n• Grass and other open ground (sand, snow, floors): ${MOVE.grass}\n• Tall crops: ${MOVE.crops}\n• Undergrowth, rubble, scree, snowdrifts: ${MOVE.undergrowth}\n• Shallow water, mud: ${MOVE.river}\n\n`
+    + `Trees, rocks, walls, deep water and low obstacles (a cart, a tomb) can't be entered. Climbing over cover or a ledge costs extra (see Cover and High Ground).\n\n`
+    + `• Units can't walk through other units, friend or foe; only leaps and teleports get past them.\n• Units can step diagonally for ${STAT_CONFIG.diagonalMoveCost}× the tile's cost, but not past the corner of anything solid, the end of a fence or ledge, or another unit.\n• Movement left rounds up for the next step: with 3.5 left, a unit can still take a 4-cost step.\n\n${Hover} a tile in a unit's move range to see what getting there costs.`);
   const slower = (missing: number) => pct(STAT_CONFIG.injury.movementLoss * missing ** STAT_CONFIG.injury.exponent);
   add('Battle', 'Injury',
     `The more Health a unit is missing in battle, the slower it moves, friend or foe: ${slower(0.5)} less Movement at half Health, ${slower(0.75)} at a quarter, up to ${slower(1)} when it's about to fall. Healing gives it back.\n\n`
     + `Charge and other skills that go by Movement reach less far too.`);
-  add('Battle', 'Forest',
-    `Forest costs ${STAT_CONFIG.movementCosts.forest} Movement to enter. A unit standing in forest takes ${Math.round(STAT_CONFIG.forestProjectileReduction * 100)}% less damage from projectiles: arrows and shots (Direct and Indirect) and thrown spells like Magic Bolt and Fireball. Melee attacks, area spells and zones hit it as usual.`);
+  const { light, heavy } = STAT_CONFIG.cover;
+  add('Battle', 'Cover',
+    `Fences, stone walls and the like stand between two tiles. They shelter a unit leaning on them from what comes over them, and only from that side.\n\n`
+    + `• Light Cover (fence, hedge, log, gravestones): −${pct(light.shots)} damage from shots, −${pct(light.blows)} from blows struck across it, ${light.cross} extra Movement to climb over.\n`
+    + `• Heavy Cover (stone wall, boulders, barricade): −${pct(heavy.shots)}, −${pct(heavy.blows)} and ${heavy.cross} extra Movement.\n`
+    + `• A low obstacle that fills a tile (a cart, a tomb) is Heavy Cover for the units beside it.\n\n`
+    + `A shot from right across it loses only as much as a blow. Indirect shots drop behind cover, and spells that come down on the ground go round it. Charges can't cross what they can't break.\n\n`
+    + `${Hover} a tile to see its cover: a full shield for Heavy, half a shield for Light.`);
+  const { highGround } = STAT_CONFIG;
+  add('Battle', 'High Ground',
+    `Hills, terraces and shelves stand a level above the ground around them.\n\n`
+    + `• Attacks on someone below deal ${pct(highGround.damage)} more damage, and attacks from below ${pct(highGround.damage)} less.\n• A unit up there sees ${highGround.vision} tile further for each level.\n• High ground blocks the view between units on both sides of it.\n\n`
+    + `Walk up by a slope, or climb the ledge for ${highGround.climb} extra Movement (${highGround.drop} down). Charges can't take a ledge. A unit thrown off one falls and takes ${pct(STAT_CONFIG.collision.maxHealth)} of its max Health, reduced by Defense.`);
+  add('Battle', 'Undergrowth',
+    `Undergrowth hides a unit from every side: projectiles, Indirect ones too, deal ${pct(STAT_CONFIG.concealment.undergrowth)} less damage to it. Tall crops do the same for ${pct(STAT_CONFIG.concealment.crops)}. Melee attacks, area spells and zones hit as usual.\n\n`
+    + `It counts together with cover.`);
+  add('Battle', 'Rough Ground',
+    `Ground that costs more Movement than grass (undergrowth, crops, rubble, snowdrifts, mud, shallow water) also counts as 2 tiles for charges, so they reach less far across it. Leaps and teleports don't mind.\n\n`
+    + `Fliers and spiders move over any ground as if it were grass, cover and ledges included.`);
+  add('Battle', 'Shallow Water', `Wading into shallow water puts out Burn, and a unit standing in it at the end of its turn stops burning before it's hurt. A Blizzard or Frozen Ground can freeze it over, and Lightning Strike runs through it to the tiles around. Units thrown into deep water crash as if it were a wall.`);
+  const made = [...Object.values(COVERS), ...Object.values(PROPS)];
+  const breaks = (tough: number) => made.filter((m) => m.tough === tough).map((m) => m.name.toLowerCase()).join(', ');
+  const learnable = [...new Set([...Object.values(WEAPONS).flatMap((w) => w.skills), ...SKILL_TREES.flatMap((t) => t.skills)])].map((id) => SKILLS[id]);
+  const skillsWith = (tag: string) => learnable.filter((s) => hasTag(s, tag)).map((s) => s.name).join(', ');
+  add('Battle', 'Breaking Terrain',
+    `Heavy hits break what stands where they land, and the cover they strike over. The hit itself still counts that cover.\n\n`
+    + `• Easily broken (${breaks(1)}): a charge runs straight through, and a unit thrown into them is enough.\n`
+    + `• Smashing skills (${skillsWith('smashing')}; ogres, minotaurs, golems) also break: ${breaks(2)}.\n`
+    + `• Shattering skills (${skillsWith('shattering')}; hill giants, great dragons) also break: ${breaks(3)}, ruined walls, palisades, bridges. They fell trees.\n\n`
+    + `You can aim these at a thing with nobody there. Boulders, wells, cliffs, buildings and solid walls never break.`);
+  const { burning, tileStacks } = STAT_CONFIG;
+  add('Battle', 'Wildfire',
+    `Undergrowth, crops, trees, bridges and wooden things catch fire once fire has lain on their tile long enough: Firestorm or Burning Ground. A direct hit from a fire skill doesn't light them. Snowy trees and what grows underground don't burn.\n\n`
+    + `• Fire adds stacks to a tile as to a unit standing there. At ${tileStacks.needed}, by the end of the second round, what's on it catches fire.\n`
+    + `• Whoever enters a burning tile, or ends a turn on one, gets a stack of Burn.\n`
+    + `• At the end of each round, it has a ${pct(burning.spread)} chance to spread to each thing that burns on the tiles next to it (not diagonally). A stone wall in between stops it. Draft always spreads it.\n`
+    + `• Undergrowth burns for ${burning.undergrowth} rounds, crops ${burning.crops}, trees and bridges ${burning.tree}, other wooden things ${burning.wood}. Then they're gone, and a burnt tree no longer blocks the view. Undergrowth hides nobody once it's alight.\n`
+    + `\nRain, Blizzard and Frozen Ground put it out. ${Hover} a tile to see its stacks, or if fire may reach it.`);
+  add('Battle', 'Ice',
+    `Shallow water and mud freeze once a Blizzard or Frozen Ground has lain on them long enough. It adds stacks to a tile as to a unit standing there, and at ${tileStacks.needed}, by the end of the second round, the tile freezes. A direct hit from an ice skill doesn't freeze it.\n\n`
+    + `• They stay frozen until a Firestorm or Burning Ground melts them. Fire melts snowdrifts too.\n• Ice and frozen mud are as quick to walk on as grass.\n• A unit thrown onto ice slides on across it.`);
+  const lands = (list: readonly Look[]) => list.map((l) => `• ${LANDS[l].name}: ${LANDS[l].about}`).join('\n');
+  add('Battle', 'Landscapes',
+    `Where a quest is decides what you fight on: its details, and the places on the regional map, say which to expect.\n\n`
+    + `${lands(['meadow', 'farmland', 'forest', 'river', 'moor', 'hills', 'mountains', 'peaks', 'valley', 'coast', 'ruins', 'graveyard', 'slums', 'sewers', 'cave'])}`);
+  add('Battle', 'Hideouts',
+    `An Assault is fought in its enemies' hideout: a crypt for the dead, a cave for beasts, and for everyone else whatever the place has.\n\n`
+    + `${lands(['cave', 'crypt', 'keep', 'camp', 'sewers'])}\n\n`
+    + `The defenders have cover behind each narrow place, facing the entrance. From the other side, it's yours.`);
   add('Battle', 'Map',
     `On a quest the map is ${G.questTypes.subjugation.mapSize}×${G.questTypes.subjugation.mapSize} tiles (Collect Resources: ${G.questTypes.collect.mapSize}×${G.questTypes.collect.mapSize}; Explore and Defense: ${G.questTypes.explore.mapSize}×${G.questTypes.explore.mapSize} and ${G.questTypes.defense.mapSize}×${G.questTypes.defense.mapSize}; Bounty Hunt and Treasure Hunt: ${G.questTypes.bounty.mapSize}×${G.questTypes.bounty.mapSize} and ${G.questTypes.treasure.mapSize}×${G.questTypes.treasure.mapSize}; Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout); a showmatch's tournament ground is ${G.showmatch.mapWidth}×${G.showmatch.mapHeight}, a Quick Battle's ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}. The party comes in from a random side.\n\n`
     + (touch
@@ -457,7 +507,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
       : `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• Click or drag on the minimap in the top bar\n\nZoom with the mouse wheel, the + and − keys, or the + and − buttons beside the minimap.\n\n`)
     + `The view follows the unit you select, and the enemies you can see as they act. On the minimap, your party is blue and the enemies you can see are red.`);
   add('Battle', 'Fog of War',
-    `Each side sees only the tiles within its units' Vision (${STAT_CONFIG.base.vision} tiles) that they have line of sight to: rocks block it. Enemies outside that are hidden, and the map shows those tiles darkened.\n\n`
+    `Each side sees only the tiles within its units' Vision (${STAT_CONFIG.base.vision} tiles) that they have line of sight to: rocks, walls, trees, buildings and higher ground block it. Enemies outside that are hidden, and the map shows those tiles darkened.\n\n`
     + `• You can't aim at a unit you can't see, but area attacks and zones still hit it.\n• Overwatch only fires on units its side can see.\n• Walking into an unseen enemy stops you in front of it.\n• The battle log shows units you can't see as ???.\n• Enemies play by the same rules: they go where they last saw you, and each turn they learn where your units stood at the start of your last turn (not Stealthed ones).\n\n`
     + `Revelation (Cleric) reveals every enemy within 15 tiles for a turn.`);
   add('Battle', 'Patrols',
@@ -466,12 +516,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Alarms',
     `An enemy is alerted the moment it sees a party member, even in the middle of your move, or at the start of its turn if it was hurt. It shouts, and every unaware enemy within ${SHOUT_RADIUS} tiles wakes up at the start of the enemy's next turn and shouts in turn, so the alarm spreads through a patrol and on to any patrol nearby.`);
   add('Battle', 'Enemy Sight',
-    `While enemies are unaware of you, the tiles each one you can see is watching are tinted yellow. A party member seen standing on one alerts it (see Alarms), so stay outside the yellow to sneak up. Rocks block an enemy's sight, and Stealthed units aren't seen.`);
+    `While enemies are unaware of you, the tiles each one you can see is watching are tinted yellow. A party member seen standing on one alerts it (see Alarms), so stay outside the yellow to sneak up. Rocks, walls, trees and higher ground block an enemy's sight, and Stealthed units aren't seen.`);
   add('Battle', 'Posts',
     `In an Assault the enemies hold posts in their hideout: each stays within ${DEFEND_LEASH} tiles of its post until it sees a party member itself or is engaged. Then it leaves to fight, and goes back once it loses sight of you.\n\n`
     + `Below half Health it falls back to the next post and fights alongside the group there (and falls back again if it loses half of what it had left).`);
   add('Battle', 'Enemy Behavior',
-    `• Beasts act alone and go for the nearest target. When badly hurt they flee, unless their side is still strong enough next to yours: a dragon holds out longer than a lone wolf.\n• Tribal enemies fight as a group, and the whole group runs, for good, once only a third of it is left (or the survivors are badly hurt), unless its side is still strong enough next to yours.\n• Humans use cover and pick off the weak. When hurt and outmatched they run for the edge, and if cornered they surrender (you take them prisoner if you win). One marked Wavering would run or surrender on its turn as things stand.\n• Evil enemies never flee and go for kills.\n• Humans and tribal enemies steer around your overwatch when they can; beasts and evil run and leap straight through it.\n\n`
+    `• Beasts act alone and go for the nearest target. When badly hurt they flee, unless their side is still strong enough next to yours: a dragon holds out longer than a lone wolf.\n• Tribal enemies fight as a group, and the whole group runs, for good, once only a third of it is left (or the survivors are badly hurt), unless its side is still strong enough next to yours.\n• Humans go from cover to cover and pick off the weak. When hurt and outmatched they run for the edge, and if cornered they surrender (you take them prisoner if you win). One marked Wavering would run or surrender on its turn as things stand.\n• Evil enemies never flee and go for kills.\n• Humans and tribal enemies steer around your overwatch when they can; beasts and evil run and leap straight through it.\n\n`
     + `${Click} an enemy to see where it can move and hit next turn.`);
   add('Battle', 'Ranges',
     `Ranges use straight-line distance. Ranges of 2 or more round to the nearest tile, so shapes are roundish. Range 1 is the 4 neighbours; 1.5 adds the diagonals.`);
@@ -504,8 +554,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const near = STAT_CONFIG.spacing.attackPenalty;
   const share = (n: number) => pct(1 - (1 - near) ** n);
   add('Battle', 'Spacing',
-    `Units need room to fight. Everything next to a unit lowers its P.Atk and M.Atk: other units, friend or foe, and walls, rocks and buildings. Each takes ${pct(near)} if it's straight beside it, ${pct(near * STAT_CONFIG.spacing.diagonal)} if it's diagonal.\n\n`
-    + `• Each one takes its share of what's left: 2 straight beside a unit make −${share(2)}, 4 make −${share(4)}.\n• Heals and shields go by M.Atk, so they get weaker too.\n• A Spear or Staff strikes from 2 tiles away, out of the crowd.\n• The fallen don't count, and neither do Stealthed enemies, deep water, fences or the edge of the map.\n\n`
+    `Units need room to fight. Everything next to a unit lowers its P.Atk and M.Atk: other units, friend or foe, and walls, rocks, trees and buildings. Each takes ${pct(near)} if it's straight beside it, ${pct(near * STAT_CONFIG.spacing.diagonal)} if it's diagonal.\n\n`
+    + `• Each one takes its share of what's left: 2 straight beside a unit make −${share(2)}, 4 make −${share(4)}.\n• Heals and shields go by M.Atk, so they get weaker too.\n• A Spear or Staff strikes from 2 tiles away, out of the crowd.\n• The fallen don't count, and neither do Stealthed enemies, deep water, cover, low obstacles or the edge of the map.\n\n`
     + `The unit panel shows it as Crowded. While you preview a move, it shows what the new tile would make of it.`);
   add('Battle', 'Circling',
     `An engaged unit can spend its movement AP to step around its opponent, with ${STAT_CONFIG.circling.movement === 0.5 ? 'half' : pct(STAT_CONFIG.circling.movement)} its Movement: usually ${Math.floor((STAT_CONFIG.base.movement * STAT_CONFIG.circling.movement) / STAT_CONFIG.movementCosts.grass)} steps on grass. It stays next to its opponent the whole way, who gets no free attack.\n\n`
@@ -513,7 +563,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const crash = STAT_CONFIG.collision.maxHealth;
   add('Battle', 'Collisions',
     `A unit thrown back (Arcane Pulse, Circle Swing, an ogre's Smash) or pushed (Sonic Boom) into something takes ${pct(crash)} of its max Health for each tile the throw had left: ${pct(crash * 2)} if a 2-tile throw is stopped at once. Defense reduces it, and shields absorb it.\n\n`
-    + `• Rock, walls, buildings, deep water and other units all count. Only the thrown unit is hurt.\n• The edge of the map just stops it.\n\n`
+    + `• Anything solid, cover, a ledge above, deep water and other units all count. Only the thrown unit is hurt.\n• Off a ledge it falls: that hurts like one tile left, and it stays where it lands.\n• The edge of the map just stops it.\n\n`
     + `The skill's preview shows how far the unit would go and what it would hit.`);
   add('Battle', 'Threats',
     `The Threats button (above the map${touch ? '' : ', or T'}) shades every tile the enemies you can see could hit on their next turn, redder where more of them can. ${touch ? 'Previewing a move' : "Hovering a tile in a unit's move range"} also says how many could hit the unit there, and for how much.\n\n`
@@ -530,8 +580,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Brutalize, Lightning Strike and Explosion! mark tiles in red. At the start of your next turn the blow lands on anyone still standing there, allies included. Walking across is safe; it's where a unit is when the blow comes that counts. Enemies step off, even breaking away from an engagement to do it.\n\n`
     + `Explosion! hits hardest at the center, and spends all your mana: the more, the bigger the blast.`);
   add('Battle', 'Ground Effects',
-    `Firestorm, Blizzard and Rain cover the ground for a few turns, and an Explosion (Burn's 3rd stack) leaves 2 turns of Burning Ground under its target.\n\n`
-    + `• A tile holds one of these at a time: a new one replaces the old there.\n• Firestorm, Blizzard and Burning Ground hit anyone who enters or ends a turn on them.\n• Rain: −25% P.Atk and M.Atk while standing in it, and walking in adds a Chilled stack (if chilled) and removes a Burn stack.\n• Draft spreads fire on the tiles it hits 1.5 tiles around.`);
+    `Firestorm, Blizzard and Rain cover the ground for a few turns.\n\n`
+    + `• Firestorm and Blizzard hurt anyone who enters or ends a turn in them, and add a stack of Burn or Chilled per hit. When they run out, they leave ${STATUSES.explosion.zone!.turns} turns of Burning or Frozen Ground.\n`
+    + `• Burning Ground and Frozen Ground deal no damage themselves: they add a stack to anyone who enters, and ${STATUSES.explosion.zone!.endTurnHits} to anyone who ends a turn there. An Explosion (Burn's 3rd stack) or Freezing (Chilled's 3rd) leaves a tile of them under its target too.\n`
+    + `• A tile holds one of these at a time: a new one replaces the old there. Burning Ground doesn't replace a Firestorm, though, nor Frozen Ground a Blizzard.\n• Rain puts out fires. −25% P.Atk and M.Atk while standing in it, and walking in adds a Chilled stack (if chilled) and removes a Burn stack.\n• Draft spreads fire on the tiles it hits 1.5 tiles around.`);
   add('Battle', 'Stacks',
     `Burn, Chilled and Shocked come in stacks. Stacks don't last a set number of turns: the unit loses one each turn. A unit with 2 stacks is affected just as much as with 1, for one more turn; a status shows its stacks as Burn (2).\n\n`
     + `Poison (spiders, wyverns) stacks too, but each stack adds to its damage.`);
@@ -545,7 +597,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Summons',
     `Some enemies bring more fighters onto the field:\n• A Spider Broodmother hatches two Giant Spiders next to her, once a battle\n• Liches and necromancers raise skeletons where the fallen lie, each body once\n• A slime that falls splits into two small slimes with a quarter of its Health (they don't split again)\n\nNewcomers act from their side's next turn.`);
   add('Battle', 'Monster Traits',
-    `Hover an enemy to see its abilities. A few change how you fight it:\n• Flight (griffons, wyverns): any ground costs it no more than grass, and it passes over units\n• Incorporeal (wraiths, banshees): half damage from Physical attacks; drifts through units and rock\n• Undead Fortitude (zombies): the first blow that would drop it leaves it at 1 Health, unless it's Holy (Smite)\n• Regeneration: trolls and hydras can't heal while Burning; a werewolf's doesn't work after a Holy hit\n• Pack Tactics (feral dogs, kobolds): 20% more damage to a target one of their side stands next to\n• Stony Hide, Bone Pile (basilisks, skeletons): less damage from projectiles\n• Fanatic (cultists): never runs or surrenders`);
+    `Hover an enemy to see its abilities. A few change how you fight it:\n• Flight (griffons, wyverns): any ground costs it no more than grass, cover and ledges don't slow it, and it passes over units\n• Incorporeal (wraiths, banshees): half damage from Physical attacks; drifts through units and rock\n• Undead Fortitude (zombies): the first blow that would drop it leaves it at 1 Health, unless it's Holy (Smite)\n• Regeneration: trolls and hydras can't heal while Burning; a werewolf's doesn't work after a Holy hit\n• Pack Tactics (feral dogs, kobolds): 20% more damage to a target one of their side stands next to\n• Stony Hide, Bone Pile (basilisks, skeletons): less damage from projectiles\n• Fanatic (cultists): never runs or surrenders`);
   add('Battle', slow?.name ?? 'Slow', `From webs, goo and other non-ice effects. ${slow?.description ?? ''}\n\nSlow and Chilled are separate, and a unit with both is slowed by each.`);
   add('Battle', 'Passives',
     `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. Each costs a skill point. Those for spellcasters are under Magic Passives.\n\n`
