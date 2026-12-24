@@ -408,6 +408,50 @@ describe('landscapes', () => {
   });
 });
 
+describe('roads, bridges and water', () => {
+  const at = (map: BattleMap, x: number, y: number) => map.tiles[y]?.[x];
+  const maps = (land: LandId, count = 24) => Array.from({ length: count }, (_, s) => generateMap(makeRng(s + 100), 20, 20, SIDES[s % 4], land, true));
+
+  it('roads go straight over water, not along it, and reach both sides', () => {
+    for (const land of ['meadow', 'forest', 'valley', 'coast', 'moor'] as const) {
+      let long = 0;
+      for (const map of maps(land)) {
+        const along = map.entry === 'W' || map.entry === 'E';
+        for (const end of [0, 19]) {
+          const edge = Array.from({ length: 20 }, (_, i) => (along ? at(map, end, i) : at(map, i, end)));
+          expect(edge.some((t) => t === 'road' || t === 'bridge'), `${land}: a road at both ends`).toBe(true);
+        }
+        for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) for (const d of [{ x: 1, y: 0 }, { x: 0, y: 1 }]) {
+          let n = 0;
+          while (at(map, x + d.x * n, y + d.y * n) === 'bridge') n++;
+          if (n > 4) long++;
+        }
+      }
+      expect(long, land).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('a river has one bridge from bank to bank, and nothing lies across a bridge', () => {
+    for (const map of maps('river')) {
+      const across = map.entry === 'W' || map.entry === 'E';
+      const deck: Point[] = [];
+      for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) if (at(map, x, y) === 'bridge') deck.push({ x, y });
+      expect(deck).toHaveLength(4);
+      for (const p of deck) for (const d of DIRS) {
+        const n = { x: p.x + d.x, y: p.y + d.y };
+        const over = across ? !!d.x : !!d.y;
+        // Along the way: more bridge, then dry land. To its sides: more bridge or water.
+        if (over) expect(['river', 'water']).not.toContain(at(map, n.x, n.y));
+        expect([undefined, 'railing']).toContain(coverBetween(map, p, n));
+      }
+    }
+  });
+
+  it('streams run along the bottom of a valley, and no slope dams them', () => {
+    for (const map of maps('valley')) for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) if (at(map, x, y) === 'river') expect(heightAt(map, { x, y })).toBe(0);
+  });
+});
+
 describe('which landscape where', () => {
   it('every quest site has its landscapes, and every place some country around it', () => {
     for (const n of QUEST_SITES) {

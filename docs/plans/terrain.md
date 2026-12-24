@@ -88,6 +88,8 @@ hold everywhere (checked in `tests/terrain.test.ts`):
   layout has to be thrown away.
 - The 3 lines of tiles at both ends stay free of anything solid (not under the ground), so both sides have room.
 - Hills always have a slope, and a river a bridge and fords.
+- A road takes the easiest way (`Draft.road`): beside a stream rather than down it, over water straight from bank to bank,
+  and round ledges. Nothing strewn about lies across it.
 - Cover against a rock, where nobody could lean on it, is taken away.
 
 ## The Picture
@@ -96,7 +98,9 @@ hold everywhere (checked in `tests/terrain.test.ts`):
 
 1. **The ground, pixel by pixel.** Each landscape's materials (20 or so: forest floor, heath, scree...) run from dark to light
    by noise a few tiles across with finer noise in it. Between tiles of different materials the border is bent by noise
-   and blended, with damp ground and a pale edge along water. So neighbours always blend, and no two tiles are alike.
+   and blended. So neighbours always blend, and no two tiles are alike. Water is the exception to the bending: what's water,
+   and what's too deep to enter, has to be plain at a glance, so its banks stay within a sixth of a tile or so of the tile's
+   edge and end in a line (bare earth, then a pale edge), and deep water meets shallow in a line too.
 2. **What lies on it:** grass that comes and goes over several tiles, flowers, leaves, furrows, ripples, tracks, stones, and
    flagstones and planks in courses that run on from tile to tile.
 3. **Ledges and solid masses:** walls and cliffs are painted as one body, not a tile at a time.

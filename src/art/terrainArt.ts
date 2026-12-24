@@ -40,13 +40,14 @@ const MATERIALS = {
   ice: { ramp: [0x86b4c8, 0x9cc6d6, 0xb2d6e2, 0xc9e4ec, 0xdff1f6], grain: 0.02 },
   frost: { ramp: [0x5f5a50, 0x716d64, 0x86847c, 0x9d9d98, 0xb7bab8], grain: 0.08 },
   shallows: { ramp: [0x35697f, 0x417a90, 0x4e8a9e, 0x5f9bab, 0x74adb8], grain: 0.03 },
-  sewage: { ramp: [0x3b4726, 0x47542c, 0x546233, 0x61703c, 0x6f7d47], grain: 0.03 },
+  sewage: { ramp: [0x16211f, 0x1d2c29, 0x263933, 0x31473e, 0x3e574a], grain: 0.02 },
   deep: { ramp: [0x15354b, 0x1a4059, 0x204c67, 0x275974, 0x306781], grain: 0.02 },
   bogWater: { ramp: [0x1d2a26, 0x24342d, 0x2c3f35, 0x354a3d, 0x3f5646], grain: 0.02 },
 } as const;
 type Material = keyof typeof MATERIALS;
 const NAMES = Object.keys(MATERIALS) as Material[];
-const WET: ReadonlySet<Material> = new Set<Material>(['shallows', 'sewage', 'deep', 'bogWater']);
+/** Water, and ice on it: it ends in a bank. */
+const WET: ReadonlySet<Material> = new Set<Material>(['shallows', 'sewage', 'deep', 'bogWater', 'ice']);
 /** Materials with edges made by people (they end in straighter lines). */
 const LAID: ReadonlySet<Material> = new Set<Material>(['slab', 'walkway', 'arena', 'sewage']);
 
@@ -151,6 +152,17 @@ function colorTables(): Record<Material, Float32Array> {
   return out;
 }
 
+/** A number given for each tile (`of`, W by H), smoothly in between: `u` and `v` count from the middle of the first tile. */
+function between4(of: readonly number[], W: number, H: number, u: number, v: number): number {
+  const x = Math.max(0, Math.min(W - 1, u));
+  const y = Math.max(0, Math.min(H - 1, v));
+  const [x0, y0] = [Math.floor(x), Math.floor(y)];
+  const [x1, y1] = [Math.min(W - 1, x0 + 1), Math.min(H - 1, y0 + 1) * W];
+  const [fx, fy] = [x - x0, y - y0];
+  const [a, b, c, d] = [of[y0 * W + x0], of[y0 * W + x1], of[y1 + x0], of[y1 + x1]];
+  return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+}
+
 /** The ground of the tiles in `area`. */
 function paintGround(map: BattleMap, st: Style, seed: number, area: Area): HTMLCanvasElement {
   const { width: W, height: H } = map;
@@ -168,6 +180,19 @@ function paintGround(map: BattleMap, st: Style, seed: number, area: Area): HTMLC
   const wet = kinds.map((m) => (WET.has(m) ? 1 : 0));
   const laid = kinds.map((m) => (LAID.has(m) ? 1 : 0));
   const grains = kinds.map((m) => MATERIALS[m].grain * 255);
+  // How far the lines between tiles wander: in nature a good way, but little along water. What's water, and how deep, has
+  // to be plain at a glance: it costs Movement, or can't be crossed at all.
+  const sways = kinds.map((_, i) => {
+    const [x, y] = [i % W, Math.floor(i / W)];
+    let [water, other] = [false, false];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (x + dx < 0 || x + dx >= W || y + dy < 0 || y + dy >= H) continue;
+      const j = i + dy * W + dx;
+      water ||= !!wet[j];
+      other ||= kinds[j] !== kinds[i];
+    }
+    return water && other ? 0.42 : 0.95;
+  });
   const bank = table[map.look === 'peaks' ? 'rock' : map.look === 'coast' ? 'dirt' : 'mud'];
   // Where this map's noise starts, so maps differ.
   const ox = (seed % 97) * 5.3;
@@ -180,7 +205,7 @@ function paintGround(map: BattleMap, st: Style, seed: number, area: Area): HTMLC
       const tx = area.x0 + (px + 0.5) / GROUND;
       // Bend the lines between tiles, more in nature than where someone laid the ground.
       const here = row * W + Math.min(W - 1, Math.floor(tx));
-      const sway = laid[here] ? 0.16 : 0.95;
+      const sway = laid[here] ? 0.16 : between4(sways, W, H, tx - 0.5, ty - 0.5);
       const u = tx - 0.5 + (noiseAt(tx * 44 + ox, ty * 44 + oy) - 0.5) * sway;
       const v = ty - 0.5 + (noiseAt(tx * 44 + ox + 211, ty * 44 + oy + 97) - 0.5) * sway;
       const x0 = Math.floor(u);
@@ -207,30 +232,74 @@ function paintGround(map: BattleMap, st: Style, seed: number, area: Area): HTMLC
         B = t[s + 2];
         grain = grains[q[0]];
       } else {
-        const k = laid[q[0]] || laid[q[3]] || laid[q[1]] || laid[q[2]] ? 6 : 2.7;
+        const straight = laid[q[0]] || laid[q[3]] || laid[q[1]] || laid[q[2]];
+        const wets = wet[q[0]] + wet[q[1]] + wet[q[2]] + wet[q[3]];
+        const k = straight ? 6 : wets ? 1.7 : 2.7;
         const sx = Math.max(0, Math.min(1, (fx - 0.5) * k + 0.5));
         const sy = Math.max(0, Math.min(1, (fy - 0.5) * k + 0.5));
         const w = [(1 - sx) * (1 - sy), sx * (1 - sy), (1 - sx) * sy, sx * sy];
         R = G = B = grain = 0;
-        for (let j = 0; j < 4; j++) {
-          const t = tab[q[j]];
-          R += t[s] * w[j];
-          G += t[s + 1] * w[j];
-          B += t[s + 2] * w[j];
-          grain += grains[q[j]] * w[j];
-        }
-        // Along water: damp ground on the one side of the line, a pale edge on the other.
-        const raw = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
-        const water = raw[0] * wet[q[0]] + raw[1] * wet[q[1]] + raw[2] * wet[q[2]] + raw[3] * wet[q[3]];
-        if (water > 0 && water < 1 && !laid[here]) {
-          const damp = water < 0.5 ? Math.max(0, (water - 0.16) / 0.34) * 0.72 : Math.max(0, (0.62 - water) / 0.12) * 0.4;
-          R += (bank[s] - R) * damp;
-          G += (bank[s + 1] - G) * damp;
-          B += (bank[s + 2] - B) * damp;
-          const foam = Math.max(0, 1 - Math.abs(water - 0.62) / 0.06) * (0.18 + n * 0.35);
-          R += (206 - R) * foam;
-          G += (226 - G) * foam;
-          B += (226 - B) * foam;
+        if (!wets) {
+          for (let j = 0; j < 4; j++) {
+            const t = tab[q[j]];
+            R += t[s] * w[j];
+            G += t[s + 1] * w[j];
+            B += t[s + 2] * w[j];
+            grain += grains[q[j]] * w[j];
+          }
+        } else {
+          // Water and land each by themselves first: they meet in a line, not a haze, and so do deep and shallow water.
+          let water = 0;
+          let [lr, lg, lb, sum] = [0, 0, 0, 0];
+          for (let j = 0; j < 4; j++) {
+            const t = tab[q[j]];
+            grain += grains[q[j]] * w[j];
+            if (!wet[q[j]]) {
+              lr += t[s] * w[j];
+              lg += t[s + 1] * w[j];
+              lb += t[s + 2] * w[j];
+              continue;
+            }
+            water += w[j];
+            // (Each kind of water once, with all the weight it has here.)
+            let same = w[j];
+            let first = true;
+            for (let i = 0; i < 4; i++) if (i !== j && tab[q[i]] === t) {
+              same += w[i];
+              first &&= i > j;
+            }
+            if (!first) continue;
+            const m = same ** 6;
+            sum += m;
+            R += t[s] * m;
+            G += t[s + 1] * m;
+            B += t[s + 2] * m;
+          }
+          if (sum) [R, G, B] = [R / sum, G / sum, B / sum];
+          if (water < 1) {
+            const land = 1 - water;
+            [lr, lg, lb] = [lr / land, lg / land, lb / land];
+            // How far out from the bank this is, in tiles, and whether the bank is on its upper side (it's seen from the
+            // front there, and shades the water).
+            const out = (water - 0.5) / k;
+            const under = straight ? 0 : Math.max(0, (wet[q[2]] - wet[q[0]]) * (1 - sx) + (wet[q[3]] - wet[q[1]]) * sx);
+            if (!straight) {
+              const damp = Math.max(0, Math.min(1, (out + 0.1 + 0.05 * under) / 0.07)) * 0.8;
+              const dark = 1 - 0.3 * under * damp;
+              lr += (bank[s] * dark - lr) * damp;
+              lg += (bank[s + 1] * dark - lg) * damp;
+              lb += (bank[s + 2] * dark - lb) * damp;
+              const shade = 1 - 0.42 * under * Math.max(0, 1 - out / 0.24);
+              const foam = Math.max(0, 1 - Math.abs(out - 0.035) / 0.04) * (0.3 + n * 0.4) * (1 - 0.7 * under);
+              R = (R + (206 - R) * foam) * shade;
+              G = (G + (226 - G) * foam) * shade;
+              B = (B + (226 - B) * foam) * shade;
+            }
+            const over = Math.max(0, Math.min(1, out / 0.03 + 0.5));
+            R = lr + (R - lr) * over;
+            G = lg + (G - lg) * over;
+            B = lb + (B - lb) * over;
+          }
         }
       }
       // Broad light and shade over the whole map, and lighter ground the higher it is.
@@ -303,24 +372,26 @@ const grown = (map: BattleMap, a: Area, by: number): Area => ({ x0: Math.max(0, 
 
 /**
  * What a map's picture goes by for as long as it's shown, from the way it was when it was first painted: its seed (maps of
- * the same landscape differ from each other, by where things stand on them) and the corner of the field each tile of
- * crops belongs to (it decides what grows there).
+ * the same landscape differ from each other, by where things stand on them), the corner of the field each tile of crops
+ * belongs to (it decides what grows there) and which way its bridges run (one that's half broken still does).
  */
-interface Plan { seed: number; fields: Map<string, Point> }
+interface Plan { seed: number; fields: Map<string, Point>; across: Map<string, boolean> }
 const plans = new WeakMap<BattleMap, Plan>();
 function planOf(map: BattleMap): Plan {
   let plan = plans.get(map);
   if (plan) return plan;
   const seed = map.tiles.reduce((n, row, y) => row.reduce((m, t, x) => (m * 31 + t.length * (x + 3) + t.charCodeAt(0) * (y + 7)) >>> 0, n), 17) % 9973;
   const fields = new Map<string, Point>();
+  const across = new Map<string, boolean>();
   map.tiles.forEach((row, y) => row.forEach((t, x) => {
+    if (t === 'bridge') across.set(key(x, y), bridgeRunsAcross(map, x, y));
     if (t !== 'crops') return;
     const corner = { x, y };
     while (row[corner.x - 1] === 'crops') corner.x--;
     while (map.tiles[corner.y - 1]?.[x] === 'crops') corner.y--;
     fields.set(key(x, y), corner);
   }));
-  plan = { seed, fields };
+  plan = { seed, fields, across };
   plans.set(map, plan);
   return plan;
 }
@@ -359,7 +430,7 @@ function paintArea(canvas: HTMLCanvasElement, map: BattleMap, { tile: S, exit }:
   const st = STYLES[look];
   const k = S / 56;
   const c = canvas.getContext('2d')!;
-  const { seed, fields } = planOf(map);
+  const { seed, fields, across } = planOf(map);
   c.save();
   c.beginPath();
   c.rect(area.x0 * S, area.y0 * S, (area.x1 - area.x0 + 1) * S, (area.y1 - area.y0 + 1) * S);
@@ -381,7 +452,7 @@ function paintArea(canvas: HTMLCanvasElement, map: BattleMap, { tile: S, exit }:
   if (st.floor === 'slab' || st.floor === 'walkway') paving(c, map, S, st.floor, seed, near);
   each((t, x, y, r) => lying(c, map, st, look, t, x, y, S, seed, r), 1);
   each((t, x, y, r) => {
-    if (t === 'bridge') planks(c, map, x, y, S, r);
+    if (t === 'bridge') planks(c, map, across.get(key(x, y)) ?? true, x, y, S, r);
   }, 2);
   if (map.heights) ledges(c, map, look, S, seed, near);
   for (const s of map.scars ?? []) if (s.x >= near.x0 && s.x <= near.x1 && s.y >= near.y0 && s.y <= near.y1) scar(c, s, S, tileRand(s.x + seed, s.y, s.on === 'tile' ? 61 : s.on === 'north' ? 62 : 63));
@@ -726,7 +797,21 @@ function lying(c: Ctx, map: BattleMap, st: Style, look: Look, t: Terrain, x: num
     case 'water': {
       const sewage = st.river === 'sewage';
       const deep = t === 'water';
-      const lit = sewage ? 0xb7c280 : look === 'moor' ? 0x9fb3a0 : 0xd6eef0;
+      const lit = sewage ? 0x9fc4a4 : look === 'moor' ? 0x9fb3a0 : 0xd6eef0;
+      const dry = (dx: number, dy: number) => !['river', 'water', 'bridge', 'ice'].includes(at2(map, x + dx, y + dy));
+      if (sewage) {
+        // A channel: its brick side below the walkway, and the lip of the other three.
+        if (dry(0, -1)) {
+          c.fillStyle = css(0x2a2722);
+          c.fillRect(px, py - 1, S, 12 * k);
+          for (let i = 0; i < 4; i++) for (const row of [0, 1]) stone(c, px + ((i + (row ? 0.5 : 0) + 0.25) / 4) * S, py + (2.5 + row * 5.4) * k, 12.5 * k, 4.6 * k, shade(0x5a5347, between(-0.16, 0.08, r)), r, false);
+          shadowBand(c, px, py + 11 * k, S, 16 * k, 'down');
+        }
+        c.fillStyle = css(0x0d1110, 0.6);
+        if (dry(-1, 0)) c.fillRect(px - 0.5, py, 3.5 * k, S);
+        if (dry(1, 0)) c.fillRect(px + S - 3 * k, py, 3.5 * k, S);
+        if (dry(0, 1)) c.fillRect(px, py + S - 2.5 * k, S, 3 * k);
+      }
       const flowDown = [0, 1, 2].filter((i) => ['river', 'water', 'bridge'].includes(at2(map, x, y - 1 + i))).length;
       const flowOver = [0, 1, 2].filter((i) => ['river', 'water', 'bridge'].includes(at2(map, x - 1 + i, y))).length;
       for (let i = 0; i < (deep ? 4 : 6); i++) {
@@ -743,7 +828,11 @@ function lying(c: Ctx, map: BattleMap, st: Style, look: Look, t: Terrain, x: num
         ellipse(c, wx, wy + s * 0.2, s * 0.62, s * 0.36, css(lit, 0.35));
         stone(c, wx, wy, s, s * 0.62, sewage ? 0x5b5a44 : 0x6f7a78, r, false);
       }
-      if (sewage && r() < 0.3) for (let i = 0; i < 4; i++) ellipse(c, ...spot(), between(1, 2.4, r) * k, between(0.8, 1.8, r) * k, css(0xc3cc8c, 0.5));
+      if (sewage) {
+        // Scum and bubbles.
+        if (r() < 0.55) fillShape(c, roughRing(...spot(), between(6, 13, r) * k, between(2.5, 5, r) * k, 0.45, r, 10), css(0x7f9a55, 0.42), true);
+        if (r() < 0.5) for (let i = 0; i < 4; i++) ellipse(c, ...spot(), between(1, 2.2, r) * k, between(0.8, 1.7, r) * k, css(0xc9d6a0, 0.5));
+      }
       if ((look === 'moor' || look === 'forest' || look === 'river') && r() < (deep ? 0.28 : 0.1)) lily(c, ...spot(), k, r);
       if (look === 'coast' && !deep) {
         const [wx, wy] = spot();
@@ -936,22 +1025,36 @@ function bridgeRunsAcross(map: BattleMap, x: number, y: number): boolean {
 }
 
 /** A tile of bridge: planks laid across the way over it, on beams. */
-function planks(c: Ctx, map: BattleMap, x: number, y: number, S: number, r: Rand): void {
+function planks(c: Ctx, map: BattleMap, across: boolean, x: number, y: number, S: number, r: Rand): void {
   const k = S / 56;
   const px = x * S;
   const py = y * S;
-  const across = bridgeRunsAcross(map, x, y);
   const n = 7;
   const wood = 0x8a6a44;
   const side = (dx: number, dy: number) => (map.tiles[y + dy]?.[x + dx] ?? 'water') !== 'bridge';
+  // Where it meets the bank it lies on it, a little way in. (Its ends at the map's edge, or where it broke off, don't.)
+  const lands = (dx: number, dy: number) => !['bridge', 'river', 'water', 'ice'].includes(map.tiles[y + dy]?.[x + dx] ?? 'bridge');
+  const REST = 0.15 * S;
+  const wet = (dx: number, dy: number) => ['river', 'water', 'ice'].includes(map.tiles[y + dy]?.[x + dx] ?? '');
+  const broken = [wet(across ? -1 : 0, across ? 0 : -1), wet(across ? 1 : 0, across ? 0 : 1)];
+  const ends = [lands(across ? -1 : 0, across ? 0 : -1), lands(across ? 1 : 0, across ? 0 : 1)];
+  for (const e of [0, 1]) if (ends[e]) {
+    // Trodden earth under its end, running out into the ground.
+    const at = e ? S : 0;
+    if (across) softSpot(c, px + at + (e ? 1 : -1) * 0.1 * S, py + S * 0.5, S * 0.34, S * 0.56, 0x6d583b, 0.75);
+    else softSpot(c, px + S * 0.5, py + at + (e ? 1 : -1) * 0.1 * S, S * 0.56, S * 0.34, 0x6d583b, 0.75);
+  }
   c.fillStyle = css(0x0a1014, 0.42);
   if (across) c.fillRect(px, py + 5 * k, S, S);
   else c.fillRect(px + 4 * k, py, S, S);
-  for (let i = 0; i < n; i++) {
+  for (let i = ends[0] ? -1 : 0; i < (ends[1] ? n + 1 : n); i++) {
     const w = S / n;
     const col = shade(wood, (r() - 0.5) * 0.26);
-    const a = (side(across ? 0 : -1, across ? -1 : 0) ? between(1, 4, r) : -0.5) * k;
-    const b = (side(across ? 0 : 1, across ? 1 : 0) ? between(1, 4, r) : -0.5) * k;
+    // Where the rest of it broke off, the last boards are splintered.
+    const torn = (broken[0] && i < 2) || (broken[1] && i > n - 3) ? between(0.05, i === 0 || i === n - 1 ? 0.6 : 0.3, r) * S : 0;
+    const low = r() < 0.5;
+    const a = (side(across ? 0 : -1, across ? -1 : 0) ? between(1, 4, r) : -0.5) * k + (low ? torn : 0);
+    const b = (side(across ? 0 : 1, across ? 1 : 0) ? between(1, 4, r) : -0.5) * k + (low ? 0 : torn);
     const box: [number, number, number, number] = across ? [px + i * w, py + a, w, S - a - b] : [px + a, py + i * w, S - a - b, w];
     c.fillStyle = css(shade(col, -0.5));
     c.fillRect(...box);
@@ -967,6 +1070,27 @@ function planks(c: Ctx, map: BattleMap, x: number, y: number, S: number, r: Rand
       else line(c, px + t * S * 0.7, box[1] + w * between(0.25, 0.8, r), px + (t * 0.7 + 0.25) * S, box[1] + w * between(0.25, 0.8, r), css(shade(col, -0.4), 0.5), 0.8 * k);
     }
     for (const t of [0.14, 0.86]) ellipse(c, across ? box[0] + w / 2 : px + t * S, across ? py + t * S : box[1] + w / 2, 0.9 * k, 0.9 * k, css(0x2b2620, 0.9));
+  }
+  for (const e of [0, 1]) if (ends[e]) {
+    // The sill it rests on, pegged down, and stones packed against it.
+    const out = e ? 1 : -1;
+    const edge = (across ? px : py) + (e ? S : 0) + out * REST;
+    const [from, to] = [(across ? py : px) + 1.5 * k, (across ? py : px) + S - 1.5 * k];
+    const beam = (o: number, wide: number, color: string) => (across ? line(c, edge + o, from, edge + o, to, color, wide) : line(c, from, edge + o, to, edge + o, color, wide));
+    beam(1.6 * k * out, 6 * k, css(0x0a0805, 0.4));
+    beam(0, 4.6 * k, css(shade(wood, -0.42)));
+    beam(-1.1 * k, 1.5 * k, css(shade(wood, 0.12)));
+    for (let i = 0; i < 6; i++) {
+      const along = from + ((i + r()) / 6) * (to - from);
+      const off = edge + out * between(4, 8, r) * k;
+      stone(c, across ? off : along, across ? along : off, between(4, 8, r) * k, between(3.5, 6, r) * k, shade(0x8d8270, between(-0.14, 0.1, r)), r);
+    }
+    for (let i = 0; i < 5; i++) {
+      // Earth trodden onto the boards.
+      const along = between(from, to, r);
+      const off = edge - out * between(1, 9, r) * k;
+      ellipse(c, across ? off : along, across ? along : off, between(1.5, 4, r) * k, between(1, 2.4, r) * k, css(0x8b7352, 0.45));
+    }
   }
 }
 
