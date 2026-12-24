@@ -435,7 +435,7 @@ describe('what special quests are worth', () => {
       expect(Math.max(...x)).toBeLessThan(10.5);
     }
     expect(Math.max(...skulls.treasure)).toBeGreaterThan(9);
-    expect(Math.max(...skulls.bounty)).toBeGreaterThan(8);
+    expect(Math.max(...skulls.bounty)).toBeGreaterThan(7.5); // the strongest band of humans there is, about 8
   });
 
   it('either kind costs about the same renown at the same danger', () => {
