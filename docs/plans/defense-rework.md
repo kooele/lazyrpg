@@ -1,10 +1,11 @@
 # Defense Rework: Armor, Monster Defense and Simpler Stats (Plan)
 
-Status: proposed. Nothing here is built yet. Open choices are under [Decisions](#decisions).
+Status: proposed. Nothing here is built yet. The armor numbers are settled; open choices are under
+[Decisions](#decisions).
 
 ## Goals
 
-- An adventurer grows in four stats: Health, Mana, P.Atk and M.Atk. Defense comes from what they wear.
+- An adventurer grows in four stats: Health, Mana, P.Atk and M.Atk. Defense comes from their gear.
 - Mail and Plate are the same step up from Leather at every quality.
 - A monster's Defense says what it is made of, on the same scale as armor: 0 for a rat, 500 for an ancient dragon.
   Balance passes leave it alone.
@@ -29,48 +30,56 @@ Status: proposed. Nothing here is built yet. Open choices are under [Decisions](
 
 | Level | Growth As Now | Growth as Proposed |
 |---|---|---|
-| 5 | 4.3 | 4.7 |
-| 10 | 7.6 | 9.0 |
-| 15 | 12.3 | 13.9 |
-| 20 | 14.7 | 16.8 |
-| 25 | 17.4 | 20.3 |
+| 5 | 4.4 | 4.8 |
+| 10 | 7.6 | 9.1 |
+| 15 | 12.4 | 14.0 |
+| 20 | 14.9 | 17.0 |
+| 25 | 17.7 | 20.7 |
 
 - **Resist** has no gear behind it, so without growth it is one number for everyone. 50 shrugs off 33% of debuffs, about
   what a level-5 adventurer does now (20% at level 1, 55-58% at level 20).
 - **Custom recruits** cost renown for talent steps now. Instead: a flat 100 renown (an all-C design costs 91 today) plus
   the traits picked, as now.
-- **Shield Slam** hits for 60% P.Atk + 120% Defense, so it gets about 30% weaker at level 20 and stays the same at level 1.
-  Left as it is unless it feels bad in play.
+- **Shield Slam** hits for 60% P.Atk + 120% Defense. A Plate wearer has much less Defense than before (228 instead of 612 at
+  level 20), so it would lose 37-47% of its damage. Raising it to 240% Defense keeps it within 6% of today at level 1 and
+  about 20% under at level 20.
 
 ## 2. Armor
 
-**Why Plate starts weak today.** Damage taken is 100 / (100 + Defense). Plate multiplies the Defense part (×1.8) but not
-the 100, and at low quality the 100 is most of the sum. A greatsword wielder in Plate has 1.28 times the effective Health
-of one in Leather at level 1 in Crude, and 1.61 times at level 20 in Masterwork. Taking innate Defense away doesn't fix it
-on its own (1.18 at Crude, 1.54 at Masterwork).
+**Quality gives Defense, and armor type multiplies Health:**
 
-**The fix:** multiply the 100 too. For Plate to be 1.5 times Leather, its Defense must be 1.5 × Leather's + 50. So heavier
-armor gets a flat amount that quality doesn't scale, and the ×1.4 and ×1.8 modifiers go:
+| Armor | Defense (Crude / Common / Fine / Masterwork) | Health | Mana |
+|---|---|---|---|
+| Leather | 40 / 80 / 160 / 280 | ×1 | ×0.9 |
+| Mail | 40 / 80 / 160 / 280 | **×1.2** | ×0.7 |
+| Plate | 40 / 80 / 160 / 280 | **×1.5** | ×0.5 |
+| No Armor | 0 | ×1 | ×1 |
 
-> Defense = flat + per quality × quality (Crude 1, Common 2, Fine 4, Masterwork 7)
+**Why:** today Mail and Plate multiply Defense (×1.4 and ×1.8). Damage taken is 100 / (100 + Defense), and the 100 isn't
+multiplied, so heavy armor is worth less the lower the Defense: Plate is 1.28 times as tough as Leather in Crude at level 1
+and 1.61 times in Masterwork at level 20 (Mail 1.14 and 1.31). Multiplying Health gives the same ratio everywhere: at every
+quality and level, with a shield, and against penetration.
 
-| Armor | Flat | Per Quality | Crude | Common | Fine | Masterwork | Effective Health vs. Leather |
-|---|---|---|---|---|---|---|---|
-| Leather | 0 | 40 | 40 | 80 | 160 | 280 | ×1 |
-| Mail | 25 | 50 | 75 | 125 | 225 | 375 | **×1.25 at every quality** |
-| Plate | 50 | 60 | 110 | 170 | 290 | 470 | **×1.5 at every quality** |
+How tough each makes a member, as a multiple of their Health with no armor:
 
-- **Shields** stay +10 × quality, now simply added. With one, Plate is ×1.47 at Crude and ×1.42 at Masterwork.
-- **No Armor** is 0 Defense; its ×0.6 modifier goes.
-- **Mana costs stay** (×0.9, ×0.7, ×0.5), so the trade between protection and spellcasting is now the same all game too.
-- **Penetration still favors light armor:** against 50% P.Pen, Plate is worth ×1.29 at Crude and ×1.40 at Masterwork.
-- **On the gear cards** a piece shows its total: "Base: +170 Def".
+| Armor | Crude | Common | Fine | Masterwork |
+|---|---|---|---|---|
+| Leather | 1.4 | 1.8 | 2.6 | 3.8 |
+| Mail | 1.68 | 2.16 | 3.12 | 4.56 |
+| Plate | 2.1 | 2.7 | 3.9 | 5.7 |
+
+- **No new rules needed:** every armor gets `"base": { "defense": 40 }`, the Defense modifiers go, and Mail and Plate get
+  `"health": 1.2` and `"health": 1.5`. No Armor loses its ×0.6 Defense modifier.
+- **Shields** stay +10 × quality.
+- **Heavier armor no longer shows more Defense.** Penetration and Corrode work equally well against all three.
+- **Heals cover less of a Plate wearer's bar:** Heal restores a set amount, and their Health is half again as much.
 
 ## 3. Monster Defense
 
 - **By hand, from what it is made of:** 0-10 bare skin, small animals, spirits; 10-80 fur and hide; 80-250 shell and
   scales; 250-400 stone; 300, 400 and 500 for the three dragons.
-- **Humans and humanoids wear the armor players do**, so a Renegade in Common Mail has 125, like a member in Common Mail.
+- **Humans and humanoids wear the armor players do**, so a Renegade in Common Mail has 80, like a member in
+  Common Mail. Their heavier armor shows as more Health.
 - **Health makes up the difference.** Starting Health below keeps each type as hard to kill as today: Health now × (100 +
   Defense now) / (100 + new Defense). The balance pass then moves it from there, since the party changes too.
 
@@ -89,12 +98,13 @@ attacks together. New rules:
   - its fights are still outside the length range after its attacks moved as far as allowed, or
   - the reference builds disagree on its strength by more than 1.6 times.
 
-At the starting values one type is already on that list: the **Stone Golem**. At 400 Defense it has 1,940 Health, 0.36 times
-the usual for its level and less than a Brown Bear's. Today it is right at the edge (0.40, at 320 Defense and 2,310 Health).
+At the starting values three types are already on that list, all for low Health: the **Stone Golem** (0.36 times the usual
+for its level, at 400 Defense and 1,940 Health), the **Spider Broodmother** (0.39, though her brood fights for her) and
+the **Gargoyle** (just under 0.40).
 
 ## Build Order
 
-1. **Armor and stats:** `stats.json`, `equipment.json` (a new `flat` field on armor), `gear.ts`, `character.ts`; talent and
+1. **Armor and stats:** `stats.json`, `equipment.json`, `gear.ts`, `character.ts`, Shield Slam in `skills.json`; talent and
    Body removed from data, screens, NPC builds, prices, recruits and the Guide.
 2. **Saves:** still the 0.4 line, so old saves must load. The loader drops `talents` and `body`, and the Body points are free
    to spend again.
@@ -104,15 +114,17 @@ the usual for its level and less than a Brown Bear's. Today it is right at the e
 6. **A full balance pass** (all six steps in `tools/balance/README.md`), since skill factors, enemy power and quest skulls
    all depend on the party.
 
-New tests: Mail and Plate keep their ratio to Leather at every quality; every enemy's Defense is 0 to 500; a human's Defense
-is what their gear gives.
+New tests: Mail and Plate are 1.2 and 1.5 times as tough as Leather at every quality; every enemy's Defense is 0 to 500; a
+human's Defense is what their gear gives.
 
 ## Decisions
 
 1. **Resist:** 50 for everyone at every level (proposed), or keep today's 25, which lets late enemies' debuffs land 80% of
    the time at level 20 (42-45% now, 67% at 50 Resist).
 2. **Growth:** 75 / 12 / 12 / 12 (proposed), or stay at 50 / 10 / 10 / 10 and let the pass weaken enemies more.
-3. **Plate's edge:** ×1.25 and ×1.5 (proposed, about the middle of today's range), or wider.
+3. **Shield Slam:** 240% Defense (proposed), or leave it at 120% and let it get weaker.
+
+Settled: quality gives Defense and armor type multiplies Health, ×1.2 for Mail and ×1.5 for Plate.
 
 ## Enemy Defense Table
 
@@ -159,15 +171,15 @@ is what their gear gives.
 | Goblin | 1 | 35 | **20** | Goblin-Made Leather | 670 | 750 |
 | Gnoll | 3 | 45 | **30** | Hide and scraps | 1320 | 1470 |
 | Bugbear | 6 | 50 | **30** | Hide | 1200 | 1380 |
+| Hobgoblin | 5 | 130 | **50** | Crude Mail, shield | 950 | 1460 |
 | Orc | 6 | 80 | **60** | Tough hide, scraps | 1300 | 1460 |
 | Ogre | 14 | 50 | **60** | Thick hide | 3360 | 3150 |
 | Lizardfolk | 3 | 90 | **80** | Scales | 990 | 1050 |
+| Orc Warchief | 15 | 170 | **80** | Common Mail | 2440 | 3660 |
 | Minotaur | 20 | 80 | **80** | Thick hide | 6800 | 6800 |
 | Troll | 23 | 60 | **80** | Thick hide | 6480 | 5760 |
-| Hobgoblin | 5 | 130 | **85** | Crude Mail, shield | 950 | 1180 |
+| Hobgoblin Captain | 12 | 190 | **100** | Common Mail, shield | 1800 | 2610 |
 | Hill Giant | 27 | 90 | **120** | Giant's hide | 8840 | 7630 |
-| Orc Warchief | 15 | 170 | **125** | Common Mail | 2440 | 2930 |
-| Hobgoblin Captain | 12 | 190 | **145** | Common Mail, shield | 1800 | 2130 |
 
 ### Undead
 
@@ -177,12 +189,12 @@ is what their gear gives.
 | Wraith | 10 | 20 | **0** | Spirit (half Physical damage) | 2290 | 2750 |
 | Banshee | 15 | 40 | **0** | Spirit (half Physical damage) | 3800 | 5320 |
 | Ghoul | 2 | 30 | **10** | Dead flesh | 770 | 910 |
+| Skeleton | 1 | 60 | **20** | Rusted Mail | 410 | 550 |
 | Vampire Spawn | 9 | 70 | **40** | Undead toughness | 1960 | 2380 |
-| Skeleton | 1 | 60 | **50** | Rusted Mail | 410 | 440 |
+| Wight | 13 | 150 | **80** | Common Mail | 2070 | 2880 |
 | Vampire | 28 | 150 | **120** | Undead toughness | 4570 | 5190 |
-| Wight | 13 | 150 | **125** | Common Mail | 2070 | 2300 |
 | Lich | 40 | 160 | **150** | Wards | 8560 | 8900 |
-| Death Knight | 32 | 420 | **470** | Masterwork Plate | 2900 | 2650 |
+| Death Knight | 32 | 420 | **280** | Masterwork Plate | 2900 | 3970 |
 
 ### Fiends
 
@@ -211,9 +223,9 @@ is what their gear gives.
 | Poacher | 4 | 70 | **40** | Crude Leather | 1090 | 1320 |
 | Bandit | 3 | 75 | **50** | Crude Leather, shield | 790 | 920 |
 | Corsair | 5 | 105 | **80** | Common Leather | 1000 | 1140 |
-| Renegade | 8 | 168 | **125** | Common Mail | 1300 | 1550 |
-| Bandit Chief | 10 | 210 | **145** | Common Mail, shield | 1450 | 1830 |
+| Renegade | 8 | 168 | **80** | Common Mail | 1300 | 1940 |
+| Bandit Chief | 10 | 210 | **100** | Common Mail, shield | 1450 | 2250 |
 | Assassin | 12 | 200 | **160** | Fine Leather | 1430 | 1650 |
-| Renegade Captain | 12 | 336 | **265** | Fine Mail, shield | 1370 | 1640 |
-| Warlord | 20 | 432 | **290** | Fine Plate | 1910 | 2610 |
-| Black Knight | 16 | 486 | **330** | Fine Plate, shield | 1570 | 2140 |
+| Warlord | 20 | 432 | **160** | Fine Plate | 1910 | 3910 |
+| Renegade Captain | 12 | 336 | **200** | Fine Mail, shield | 1370 | 1990 |
+| Black Knight | 16 | 486 | **200** | Fine Plate, shield | 1570 | 3070 |
