@@ -1,5 +1,5 @@
 {
-  "_readme": "Enemy types, their groups, and where the groups are found. Every type has fixed stats: no levels, no growth. Humans are written as an adventurer (adventurer: build, weapon, armor, quality; talent C) of their level: they take its stats and fight with its build's skills (their loadout). Every other type has a stat shape and a worth (how many of the unit type, a Renegade, it is worth in a fight): tools/balance/bestiary.sim.ts solves its stats for it with the strength model (src/game/power.ts) and writes them here, with its level (what one adventurer duels it at). power is its value factor for what its stats don't show: measured in battle (tools/balance/bestiary-battles.sim.ts), times powerEstimate for abilities not built yet. abilities are its design (skill: a skills.json id it fights with; new: a skill to make; mechanic: needs the engine); skills and loadouts are what it fights with now (a basic attack not built yet is stood in by Maul, or Spectral Touch for types that hit harder with magic). groups: members are [type, smallest, largest]; a quest fields one mix within the ranges (at most encounter.maxEnemies). locations: the groups found at each quest site of the regional map (src/data/region.ts), with weights. roads: the groups met on its roads, with weights. posting: a group with an elite (a human of a higher level than eliteAbove) is posted at eliteWeight outside Bounty Hunts and eliteBountyWeight in them. ai sets how a type fights: beast (acts alone, goes for the nearest target, flees when hurt and outmatched), tribal (fights as a group), human (careful, uses cover), evil (relentless, never flees). lair: the great beasts: what an Assault on one's home is called in the quest's title. threat: how dangerous a type is in a quest type next to most enemies (its power is multiplied by it, on top of guild.json questTypes.threatScale), where that differs much: measured by tools/balance/typefit.sim.ts.",
+  "_readme": "Enemy types, their groups, and where the groups are found. Every type has fixed stats: no levels, no growth. Humans are written as an adventurer (adventurer: build, weapon, armor, quality; talent C) of their level: they take its stats and fight with its build's skills (their loadout). Every other type has a stat shape and a worth (how many of the unit type, a Renegade, it is worth in a fight): tools/balance/bestiary.sim.ts solves its stats for it with the strength model (src/game/power.ts) and writes them here, with its level (what one adventurer duels it at). power is its value factor for what its stats don't show: measured in battle (tools/balance/bestiary-battles.sim.ts), times powerEstimate for abilities not built yet. abilities are its design (skill: a skills.json id it fights with; new: a skill to make; mechanic: needs the engine); skills and loadouts are what it fights with now (a basic attack not built yet is stood in by Maul, or Spectral Touch for types that hit harder with magic). groups: members are [type, smallest, largest]; a quest fields one mix within the ranges (at most encounter.maxEnemies). locations: the groups found at each quest site of the regional map (src/data/region.ts), with weights. roads: the groups met on its roads, with weights. posting: a group with an elite (a human of a higher level than eliteAbove) is posted at eliteWeight outside Bounty Hunts and eliteBountyWeight in them. ai sets how a type fights: beast (acts alone, goes for the nearest target, flees when hurt and outmatched), tribal (fights as a group), human (careful, uses cover), evil (relentless, never flees). lair: the great beasts: what an Assault on one's home is called in the quest's title. art.scale: how tall a type stands in battle beside a person (1 if left out); it only changes the picture. threat: how dangerous a type is in each quest type next to a plain fight (its power is multiplied by it; without one it goes by the quest type's average, guild.json questTypes.threatScale): measured by tools/balance/typefit.sim.ts.",
   "unitTags": {
     "_comment": "Tags an enemy type can carry (its \"tags\" list). Some skills do more against a tag (Smite: double damage vs Evil). Shown on the unit in battle.",
     "evil": {
@@ -427,7 +427,7 @@
     },
     "werewolf": {
       "name": "Werewolf", "category": "monster", "ai": "beast", "level": 12, "size": "a cursed man, 150 kg", "power": 1.39, "threat": {"collect": 1, "explore": 0.69, "assault": 1.37, "defense": 1.1, "treasure": 0.65, "subjugation": 0.65}, "worth": 1.6,
-      "art": {"kind": "werewolf", "color": "#5a5a5a"},
+      "art": {"kind": "werewolf", "color": "#5a5a5a", "scale": 1.15},
       "shape": {"health": 900, "pAtk": 240, "defense": 60, "resist": 50, "movement": 22, "vision": 8, "pPenPct": 10},
       "stats": {"health": 2150, "pAtk": 165, "defense": 60, "resist": 50, "movement": 22, "vision": 8, "pPenPct": 10},
       "skills": ["claw", "savage_bite", "howl", "unnatural_vigour"],
@@ -462,7 +462,7 @@
     },
     "kobold": {
       "name": "Kobold", "category": "tribe", "ai": "tribal", "level": 1, "size": "small, 20 kg", "power": 0.79, "threat": {"subjugation": 0.75, "collect": 0.85, "explore": 0.81, "assault": 1.48, "defense": 1.09, "treasure": 0.74}, "worth": 0.21,
-      "art": {"kind": "human", "models": ["k1"]},
+      "art": {"kind": "human", "models": ["k1"], "scale": 0.6},
       "shape": {"health": 200, "pAtk": 75, "defense": 30, "resist": 15, "movement": 16, "vision": 7},
       "stats": {"health": 430, "pAtk": 155, "defense": 30, "resist": 15, "movement": 16, "vision": 7},
       "skills": ["spike_trap", "pack_tactics"],
@@ -483,7 +483,7 @@
     },
     "goblin": {
       "name": "Goblin", "category": "tribe", "ai": "tribal", "level": 1, "size": "small, 35 kg", "power": 0.9, "threat": {"subjugation": 0.68, "collect": 0.71, "explore": 0.75, "assault": 1.18, "defense": 0.94, "treasure": 0.64}, "worth": 0.28,
-      "art": {"kind": "human", "models": ["g1", "g2"]},
+      "art": {"kind": "human", "models": ["g1", "g2"], "scale": 0.7},
       "shape": {"health": 280, "pAtk": 95, "mAtk": 85, "defense": 35, "resist": 15, "movement": 18, "vision": 6},
       "stats": {"health": 670, "pAtk": 170, "mAtk": 145, "defense": 35, "resist": 15, "movement": 18, "vision": 6},
       "skills": ["nimble_escape"],
@@ -506,7 +506,7 @@
     },
     "hobgoblin": {
       "name": "Hobgoblin", "category": "tribe", "ai": "tribal", "level": 5, "size": "man-sized, drilled", "power": 0.97, "threat": {"subjugation": 0.65, "collect": 0.66, "explore": 0.62, "assault": 0.87, "defense": 0.93, "treasure": 0.61}, "worth": 0.69,
-      "art": {"kind": "human", "models": ["g3"]},
+      "art": {"kind": "human", "models": ["g3"], "scale": 1.02},
       "shape": {"health": 800, "pAtk": 190, "defense": 130, "resist": 35, "movement": 16, "vision": 6},
       "stats": {"health": 980, "pAtk": 235, "defense": 130, "resist": 35, "movement": 16, "vision": 6},
       "skills": ["shield_wall"],
@@ -528,7 +528,7 @@
     },
     "hobgoblin_captain": {
       "name": "Hobgoblin Captain", "category": "tribe", "ai": "tribal", "level": 12, "size": "a veteran officer", "power": 1.09, "threat": {"explore": 0.56, "collect": 0.8, "subjugation": 0.68, "assault": 0.94, "defense": 0.97, "treasure": 0.66}, "worth": 1.7,
-      "art": {"kind": "human", "models": ["g3"]},
+      "art": {"kind": "human", "models": ["g3"], "scale": 1.12},
       "shape": {"health": 1200, "pAtk": 250, "defense": 190, "resist": 50, "movement": 16, "vision": 6},
       "stats": {"health": 1870, "pAtk": 395, "defense": 190, "resist": 50, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "sunder", "war_cry"],
@@ -550,7 +550,7 @@
     },
     "bugbear": {
       "name": "Bugbear", "category": "tribe", "ai": "tribal", "level": 6, "size": "hairy, 2 m, 130 kg", "power": 1.16, "threat": {"subjugation": 0.67, "collect": 0.72, "explore": 0.69, "assault": 0.74, "defense": 0.82, "treasure": 0.63}, "worth": 0.8,
-      "art": {"kind": "human", "models": ["r1"]},
+      "art": {"kind": "human", "models": ["r1"], "scale": 1.25},
       "shape": {"health": 950, "pAtk": 230, "defense": 50, "resist": 25, "movement": 16, "vision": 7},
       "stats": {"health": 1230, "pAtk": 290, "defense": 50, "resist": 25, "movement": 16, "vision": 7},
       "skills": ["club", "brutal_grab", "ambush_strike"],
@@ -566,7 +566,7 @@
     },
     "gnoll": {
       "name": "Gnoll", "category": "tribe", "ai": "tribal", "level": 3, "size": "hyena-headed, 2 m", "power": 1.12, "threat": {"subjugation": 0.64, "collect": 0.68, "explore": 0.72, "assault": 0.85, "defense": 0.92, "treasure": 0.64}, "worth": 0.52,
-      "art": {"kind": "human", "models": ["n1"]},
+      "art": {"kind": "human", "models": ["n1"], "scale": 1.2},
       "shape": {"health": 700, "pAtk": 170, "defense": 45, "resist": 25, "movement": 20, "vision": 7},
       "stats": {"health": 1240, "pAtk": 130, "defense": 45, "resist": 25, "movement": 20, "vision": 7},
       "skills": ["gnoll_bite"],
@@ -587,7 +587,7 @@
     },
     "orc": {
       "name": "Orc", "category": "tribe", "ai": "tribal", "level": 6, "size": "man-sized, stronger", "power": 0.94, "threat": {"subjugation": 0.73, "collect": 0.85, "explore": 0.66, "assault": 0.91, "defense": 1.16, "treasure": 0.67}, "worth": 0.8,
-      "art": {"kind": "human", "models": ["o1", "o2"]},
+      "art": {"kind": "human", "models": ["o1", "o2"], "scale": 1.15},
       "shape": {"health": 900, "pAtk": 220, "defense": 80, "resist": 30, "movement": 16, "vision": 6},
       "stats": {"health": 1370, "pAtk": 315, "defense": 80, "resist": 30, "movement": 16, "vision": 6},
       "skills": ["cleave", "aggressive"],
@@ -610,7 +610,7 @@
     },
     "orc_warchief": {
       "name": "Orc Warchief", "category": "tribe", "ai": "tribal", "level": 15, "size": "the biggest orc of the tribe", "power": 0.83, "threat": {"subjugation": 0.72, "explore": 0.54, "collect": 0.84, "assault": 1.21, "defense": 1.07, "treasure": 0.67}, "worth": 2.3,
-      "art": {"kind": "human", "models": ["o2"]},
+      "art": {"kind": "human", "models": ["o2"], "scale": 1.35},
       "shape": {"health": 1700, "pAtk": 330, "defense": 170, "resist": 60, "movement": 16, "vision": 6, "pPenPct": 10},
       "stats": {"health": 2740, "pAtk": 530, "defense": 170, "resist": 60, "movement": 16, "vision": 6, "pPenPct": 10},
       "skills": ["cleave", "war_cry", "warchief_bloodlust"],
@@ -633,7 +633,7 @@
     },
     "lizardfolk": {
       "name": "Lizardfolk", "category": "tribe", "ai": "tribal", "level": 3, "size": "scaled, 100 kg", "power": 1.04, "threat": {"subjugation": 0.6, "collect": 0.64, "explore": 0.69, "assault": 0.78, "defense": 0.81, "treasure": 0.58}, "worth": 0.52,
-      "art": {"kind": "human", "models": ["l1"]},
+      "art": {"kind": "human", "models": ["l1"], "scale": 1.12},
       "shape": {"health": 750, "pAtk": 170, "defense": 90, "resist": 30, "movement": 16, "vision": 6},
       "stats": {"health": 960, "pAtk": 220, "defense": 90, "resist": 30, "movement": 16, "vision": 6},
       "skills": ["throw_knife", "shove", "swamp_strider"],
@@ -655,7 +655,7 @@
     },
     "ogre": {
       "name": "Ogre", "category": "tribe", "ai": "tribal", "level": 14, "size": "3 m, 400 kg", "power": 0.97, "threat": {"subjugation": 0.69, "collect": 0.78, "explore": 0.58, "assault": 0.91, "defense": 0.95, "treasure": 0.58}, "worth": 2,
-      "art": {"kind": "ogre", "color": "#9a7a52"},
+      "art": {"kind": "ogre", "color": "#9a7a52", "scale": 1.25},
       "shape": {"health": 1800, "pAtk": 320, "defense": 50, "resist": 15, "movement": 16, "vision": 5, "pPenPct": 20},
       "stats": {"health": 3710, "pAtk": 600, "defense": 50, "resist": 15, "movement": 16, "vision": 5, "pPenPct": 20},
       "skills": ["club", "smash", "hurl_rock"],
@@ -672,7 +672,7 @@
     },
     "troll": {
       "name": "Troll", "category": "tribe", "ai": "tribal", "level": 23, "size": "3 m, 500 kg", "power": 0.94, "threat": {"subjugation": 0.77, "collect": 0.85, "explore": 0.63, "assault": 0.85, "defense": 1.08, "treasure": 0.65}, "worth": 4,
-      "art": {"kind": "troll", "color": "#6a8a6a"},
+      "art": {"kind": "troll", "color": "#6a8a6a", "scale": 1.3},
       "shape": {"health": 2100, "pAtk": 340, "mAtk": 150, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "stats": {"health": 6760, "pAtk": 625, "mAtk": 280, "defense": 60, "resist": 30, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["club", "rend", "regenerate"],
@@ -689,7 +689,7 @@
     },
     "minotaur": {
       "name": "Minotaur", "category": "tribe", "ai": "tribal", "level": 20, "size": "bull-headed, 2.5 m", "power": 1.11, "threat": {"subjugation": 0.7, "collect": 0.71, "explore": 0.68, "assault": 0.73, "defense": 0.9, "treasure": 0.68}, "worth": 3.2,
-      "art": {"kind": "minotaur", "color": "#7a4a2a"},
+      "art": {"kind": "minotaur", "color": "#7a4a2a", "scale": 1.25},
       "shape": {"health": 1800, "pAtk": 340, "defense": 80, "resist": 50, "movement": 18, "vision": 7, "pPenPct": 20},
       "stats": {"health": 5960, "pAtk": 460, "defense": 80, "resist": 50, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["greataxe", "ride_down", "cleave"],
@@ -706,7 +706,7 @@
     },
     "hill_giant": {
       "name": "Hill Giant", "category": "tribe", "ai": "tribal", "level": 27, "size": "5 m, 5 t", "power": 0.96, "threat": {"subjugation": 0.65, "collect": 0.75, "explore": 0.53, "assault": 0.83, "defense": 0.92, "treasure": 0.58}, "worth": 4.8,
-      "art": {"kind": "giant", "color": "#c99168"},
+      "art": {"kind": "giant", "color": "#a89a78", "scale": 1.35},
       "shape": {"health": 5500, "pAtk": 620, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 35},
       "stats": {"health": 9080, "pAtk": 870, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 35},
       "skills": ["great_club", "hurl_boulder", "stomp"],
@@ -761,7 +761,7 @@
     },
     "ghoul": {
       "name": "Ghoul", "category": "undead", "ai": "evil", "level": 2, "size": "a corpse-eater", "power": 1.01, "threat": {"subjugation": 0.68, "collect": 0.72, "explore": 0.85, "assault": 0.89, "defense": 0.99, "treasure": 0.64}, "worth": 0.39,
-      "art": {"kind": "human", "models": ["h1"]},
+      "art": {"kind": "human", "models": ["h1"], "scale": 1.05},
       "shape": {"health": 600, "pAtk": 160, "defense": 30, "resist": 60, "movement": 20, "vision": 6},
       "stats": {"health": 740, "pAtk": 200, "defense": 30, "resist": 60, "movement": 20, "vision": 6},
       "skills": ["claw", "numbing_touch", "feast"],
@@ -778,7 +778,7 @@
     },
     "wight": {
       "name": "Wight", "category": "undead", "ai": "evil", "level": 13, "size": "a barrow lord in old mail", "power": 0.82, "threat": {"subjugation": 0.71, "collect": 0.94, "explore": 0.69, "assault": 1.54, "defense": 1.48, "treasure": 0.71}, "worth": 1.9,
-      "art": {"kind": "human", "models": ["w1"]},
+      "art": {"kind": "human", "models": ["w1"], "scale": 1.15},
       "shape": {"health": 1200, "pAtk": 250, "mAtk": 220, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
       "stats": {"health": 2080, "pAtk": 805, "mAtk": 700, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["grim_harvest", "life_drain", "war_cry"],
@@ -849,7 +849,7 @@
     },
     "vampire": {
       "name": "Vampire", "category": "undead", "ai": "evil", "level": 28, "size": "an old noble of the night", "power": 0.79, "threat": {"subjugation": 0.74, "collect": 0.93, "explore": 0.63, "assault": 1.53, "defense": 1.25, "treasure": 0.72}, "worth": 5.2,
-      "art": {"kind": "human", "models": ["v2"]},
+      "art": {"kind": "human", "models": ["v2"], "scale": 1.15},
       "shape": {"health": 3000, "pAtk": 420, "mAtk": 400, "defense": 150, "resist": 150, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
       "stats": {"health": 4680, "pAtk": 1260, "mAtk": 1190, "defense": 150, "resist": 150, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
       "skills": ["drain_bite", "mist_form", "dominate", "bat_swarm"],
@@ -870,7 +870,7 @@
     },
     "lich": {
       "name": "Lich", "category": "undead", "ai": "evil", "level": 40, "size": "an undying archmage", "power": 0.88, "threat": {"subjugation": 0.73, "collect": 1.26, "explore": 0.51, "assault": 1.33, "defense": 1.64, "treasure": 0.82}, "worth": 9.6,
-      "art": {"kind": "lich", "color": "#4a2a5a"},
+      "art": {"kind": "lich", "color": "#4a2a5a", "scale": 1.1},
       "shape": {"health": 3400, "pAtk": 80, "mAtk": 720, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
       "stats": {"health": 7940, "pAtk": 230, "mAtk": 2105, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
       "skills": ["necrotic_bolt", "death_wave", "raise_dead_3", "death_mark"],
@@ -890,7 +890,7 @@
     },
     "death_knight": {
       "name": "Death Knight", "category": "undead", "ai": "evil", "level": 32, "size": "a fallen knight, risen", "tags": ["evil"], "power": 0.96, "threat": {"subjugation": 0.74, "collect": 0.96, "explore": 0.56, "assault": 0.87, "defense": 1.02, "treasure": 0.7}, "worth": 5.9,
-      "art": {"kind": "human", "models": ["d1"]},
+      "art": {"kind": "human", "models": ["d1"], "scale": 1.2},
       "shape": {"health": 3400, "pAtk": 560, "mAtk": 320, "defense": 420, "resist": 150, "movement": 16, "vision": 6, "pPenPct": 35},
       "stats": {"health": 2860, "pAtk": 995, "mAtk": 585, "defense": 420, "resist": 150, "movement": 16, "vision": 6, "pPenPct": 35},
       "skills": ["grim_harvest", "reaping_arc", "death_mark", "ride_down"],
@@ -915,7 +915,7 @@
     },
     "imp": {
       "name": "Imp", "category": "fiend", "ai": "evil", "level": 1, "size": "cat-sized", "power": 0.94, "threat": {"subjugation": 0.72, "collect": 0.78, "explore": 0.83, "assault": 1.24, "defense": 1.2, "treasure": 0.68}, "worth": 0.25,
-      "art": {"kind": "imp", "color": "#c04a3a"},
+      "art": {"kind": "imp", "color": "#c04a3a", "scale": 0.85},
       "shape": {"health": 260, "pAtk": 70, "mAtk": 140, "defense": 25, "resist": 50, "movement": 20, "vision": 7},
       "stats": {"health": 660, "pAtk": 90, "mAtk": 175, "defense": 25, "resist": 50, "movement": 20, "vision": 7},
       "skills": ["firebolt", "poison_bite", "vanish"],
@@ -949,7 +949,7 @@
     },
     "demon": {
       "name": "Demon", "category": "fiend", "ai": "evil", "level": 26, "size": "a lesser demon, 3 m", "tags": ["evil"], "power": 1.05, "threat": {"subjugation": 0.68, "collect": 0.9, "explore": 0.6, "assault": 1.32, "defense": 1.13, "treasure": 0.71}, "worth": 4.7,
-      "art": {"kind": "demon", "color": "#a83a32"},
+      "art": {"kind": "demon", "color": "#a83a32", "scale": 1.2},
       "shape": {"health": 2600, "pAtk": 400, "mAtk": 340, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
       "stats": {"health": 4840, "pAtk": 950, "mAtk": 810, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
       "skills": ["demon_claw", "hellfire", "infernal_leap"],
@@ -967,7 +967,7 @@
     },
     "pit_fiend": {
       "name": "Pit Fiend", "category": "fiend", "ai": "evil", "level": 40, "size": "a greater demon, 4 m", "power": 1, "threat": {"subjugation": 0.79, "collect": 0.91, "explore": 0.57, "assault": 1.03, "defense": 0.89, "treasure": 0.76}, "worth": 17,
-      "art": {"kind": "demon", "color": "#5a2a3a"},
+      "art": {"kind": "demon", "color": "#5a2a3a", "scale": 1.4},
       "shape": {"health": 8000, "pAtk": 720, "mAtk": 720, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
       "stats": {"health": 9000, "pAtk": 2235, "mAtk": 2235, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
       "skills": ["demon_claw", "hellfire", "infernal_leap", "aura_of_dread"],
@@ -1004,7 +1004,7 @@
     },
     "stone_golem": {
       "name": "Stone Golem", "category": "construct", "ai": "evil", "level": 27, "size": "3 m of carved stone, 4 t", "power": 0.65, "threat": {"subjugation": 0.75, "collect": 0.79, "explore": 0.59, "assault": 1.33, "defense": 1.55, "treasure": 0.66}, "worth": 4.9,
-      "art": {"kind": "golem", "color": "#8a8a8a"},
+      "art": {"kind": "golem", "color": "#8a8a8a", "scale": 1.3},
       "shape": {"health": 4000, "pAtk": 420, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
       "stats": {"health": 2550, "pAtk": 1625, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
       "skills": ["slam", "ground_pound", "unstoppable"],

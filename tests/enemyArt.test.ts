@@ -1,5 +1,5 @@
 // Enemy art: every monster type's sprite on disk is what the generator draws for its kind and colour, every kind has a
-// body of its own, foes drawn as people have body models of their own, and every figure is an image a browser loads.
+// body of its own, foes drawn as people have bodies and heights of their own, and every figure is an image a browser loads.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ENEMIES } from '../src/data/enemies';
@@ -36,6 +36,30 @@ describe('enemy art', () => {
       expect(models.length, id).toBeGreaterThan(0);
       for (const m of models) expect(shared, `${id}: ${m}`).not.toContain(m);
     }
+  });
+
+  it('no monster is drawn on a person\'s body, and each species has a build of its own', () => {
+    const species: Record<string, string> = {};
+    for (const d of Object.values(ENEMIES)) {
+      if (d.art.kind !== 'human') continue;
+      for (const m of d.art.models ?? []) {
+        const body = HUMANOIDS[m]?.body as string | undefined;
+        expect(!!body, `${d.id}: ${m}`).toBe(d.category !== 'human');
+        if (body) species[d.id] = body;
+      }
+    }
+    // Officers share their soldiers' body.
+    expect(species.hobgoblin_captain).toBe(species.hobgoblin);
+    expect(species.orc_warchief).toBe(species.orc);
+    expect(new Set(Object.values(species)).size).toBe(Object.keys(species).length - 2);
+  });
+
+  it('species stand at their own heights: goblins below people, orcs above them, giants above all', () => {
+    const h = (id: string) => ENEMIES[id].art.scale ?? 1;
+    for (const d of Object.values(ENEMIES)) if (d.category === 'human') expect(h(d.id), d.id).toBe(1);
+    const order = ['kobold', 'goblin', 'bandit', 'orc', 'bugbear', 'orc_warchief'];
+    for (let i = 1; i < order.length; i++) expect(h(order[i]), `${order[i]} over ${order[i - 1]}`).toBeGreaterThan(h(order[i - 1]));
+    expect(h('hill_giant')).toBeGreaterThan(h('ogre'));
   });
 
   it('every foe drawn as a person loads as an image, armed or not', () => {

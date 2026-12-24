@@ -26,6 +26,8 @@ export const MODELS: Record<string, ArtModel>;
 export const BANDITS: Record<string, ArtModel>;
 export const HUMANOIDS: Record<string, ArtModel>;
 export const ART_WEAPONS: string[];
+/** Width of a body model's canvas: 64 for people, 96 for the humanoid foes. */
+export function figureWidth(model: string): number;
 export function figureSvg(id: string, model: ArtModel, weapon: string, scale?: number): string;
 export function monsterSvg(kind: string, color: string): string;
 export const SKIN_TONES: Record<string, string>;

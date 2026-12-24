@@ -721,7 +721,8 @@ export interface EnemyDef {
   threat?: Partial<Record<QuestType, number>>;
   /** Monsters: public/art/monsters/<type id>.svg, drawn as `kind` in `color` (tools/generate-art.mjs).
    *  Humans: body models to pick from (default: the adventurer models). */
-  art: { kind: MonsterKind; color?: string; models?: UnitModel[] };
+  /** How it's drawn; scale: its height in battle beside a person's (1, the default). */
+  art: { kind: MonsterKind; color?: string; models?: UnitModel[]; scale?: number };
   stats: Stats;
   /** First skill = basic attack (for types with a weapon, the weapon's basic attack comes first). */
   skills: string[];
