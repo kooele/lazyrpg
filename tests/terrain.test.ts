@@ -106,11 +106,11 @@ describe('cover between tiles', () => {
     map.tiles[0][2] = 'mud';
     expect(land()).toBeNull(); // 3 tiles away, one of them counting for 2
     map.tiles[0][2] = 'grass';
-    setCover(map, { x: 2, y: 0 }, { x: 3, y: 0 }, 'fence');
+    setCover(map, { x: 2, y: 0 }, { x: 3, y: 0 }, 'stoneWall');
     expect(land()).toBeNull();
-    // With room beside the fence it goes round the end.
+    // With room beside the wall it goes round the end.
     const wide = openMap(8, 5);
-    setCover(wide, { x: 2, y: 2 }, { x: 3, y: 2 }, 'fence');
+    setCover(wide, { x: 2, y: 2 }, { x: 3, y: 2 }, 'stoneWall');
     const w = fight(wide, [{ c: hero('sword_shield', ['charge']), at: [2, 2] }, { at: [4, 2] }]);
     const path = w.battle.chargePath(w.units[0], { x: 4, y: 2 }, w.units[0], SKILLS.charge)!;
     expect(path.length).toBeGreaterThan(1);

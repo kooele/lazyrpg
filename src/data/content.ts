@@ -35,6 +35,8 @@ export interface GameContent {
   skills: Record<string, SkillDef>;
   tags: Record<string, TagDef>;
   statuses: Record<string, StatusDef>;
+  /** What fire on the ground does to whoever is in it. */
+  wildfire?: ZoneDef;
   skillTabs: { id: SkillTab; name: string }[];
   skillTrees: SkillTreeDef[];
   /** Passive skills (the Passives tab) and the levels a passive slot opens at. */
@@ -296,6 +298,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
   }
   for (const [id, z] of statusZones) statuses[id].zone = zoneDef(z, `statuses.${id}.zone`);
   for (const [id, l] of statusOnHit) statuses[id].weaponOnHitStatus = statusList(l, `statuses.${id}.weaponOnHitStatus`);
+  const wildfire = root.wildfire === undefined ? undefined : zoneDef(root.wildfire, 'wildfire');
   for (const st of Object.values(statuses)) {
     if (st.overflow && !statuses[st.overflow.status]) fail('skills.json', `statuses.${st.id}.overflow.status`, `"${st.overflow.status}" is not defined in "statuses"`);
   }
@@ -711,7 +714,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
   builtIns(Object.values(weapons), 'weapons');
   builtIns(Object.values(armors), 'armors');
   if (!Object.values(weapons).some((w) => !w.builtIn)) fail(F, 'weapons', 'must define at least one weapon');
-  return { weapons, armors, qualities, adventurerGear, smithy, skills, tags, statuses, skillTabs, skillTrees, passives, basicSkills };
+  return { weapons, armors, qualities, adventurerGear, smithy, skills, tags, statuses, wildfire, skillTabs, skillTrees, passives, basicSkills };
 }
 
 export const CONTENT: GameContent = parseContent(skillsRaw, equipmentRaw);
@@ -723,6 +726,8 @@ export const SMITHY = CONTENT.smithy;
 export const SKILLS = CONTENT.skills;
 export const TAGS = CONTENT.tags;
 export const STATUSES = CONTENT.statuses;
+/** What fire on the ground does to whoever is in it ("wildfire" in skills.json). */
+export const WILDFIRE: ZoneDef = CONTENT.wildfire ?? { name: 'Wildfire', element: 'fire', radius: 0, turns: 1, applyStatus: [], endTurnHits: 0 };
 export const SKILL_TABS = CONTENT.skillTabs;
 export const SKILL_TREES = CONTENT.skillTrees;
 export const BASIC_SKILLS = CONTENT.basicSkills;

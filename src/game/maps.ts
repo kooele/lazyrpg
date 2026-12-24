@@ -3,7 +3,7 @@
 //
 // Open maps are laid out as if the party came from the west (x runs from its side to the enemy's), then turned to face
 // the side it really comes in from.
-import type { LandId } from '../data/lands';
+import type { LandId, Look } from '../data/lands';
 import { STAT_CONFIG } from '../data/stats';
 import type { Rng } from './character';
 import {
@@ -22,6 +22,9 @@ const GROUND: Record<LandId, Terrain> = {
   meadow: 'grass', farmland: 'grass', forest: 'grass', river: 'grass', moor: 'grass', hills: 'grass', mountains: 'stone', peaks: 'snow', valley: 'grass',
   cave: 'floor', sewers: 'floor', slums: 'floor', ruins: 'grass', graveyard: 'grass', coast: 'sand',
 };
+
+/** Plain ground on a map of this look. */
+export const plainGround = (look: Look = 'meadow'): Terrain => (look === 'arena' ? 'sand' : GROUND[look as LandId] ?? 'floor');
 
 /** What fills a pocket of ground nobody can get to. */
 const FILL: Partial<Record<LandId, Terrain>> = { forest: 'tree', cave: 'wall', sewers: 'wall', slums: 'wall', ruins: 'wall' };

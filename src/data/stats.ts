@@ -63,6 +63,10 @@ export interface StatConfig {
   cover: Record<'light' | 'heavy', CoverRule>;
   /** Damage reduction (0-1) from projectiles for a unit standing in undergrowth or crops. */
   concealment: { undergrowth: number; crops: number };
+  /** Fire: the rounds each kind of thing burns before it's gone. */
+  burning: { undergrowth: number; crops: number; tree: number; bridge: number; wood: number };
+  /** Ice: the rounds shallow water and mud stay frozen. */
+  freezing: { rounds: number };
   /** High ground: damage dealt to those below (and taken off theirs), Vision per level, extra Movement up and down a ledge. */
   highGround: { damage: number; vision: number; climb: number; drop: number };
   /** Spacing: what each unit next to another takes off its P.Atk and M.Atk, and the share of that a diagonal one takes. */
@@ -153,6 +157,12 @@ export function parseStatConfig(data: unknown): StatConfig {
       const c = obj(rec.concealment ?? {}, 'concealment');
       return { undergrowth: num(c.undergrowth ?? 0, 'concealment.undergrowth'), crops: num(c.crops ?? 0, 'concealment.crops') };
     })(),
+    burning: (() => {
+      const b = obj(rec.burning ?? {}, 'burning');
+      const rounds = (k: string) => num(b[k] ?? 1, `burning.${k}`);
+      return { undergrowth: rounds('undergrowth'), crops: rounds('crops'), tree: rounds('tree'), bridge: rounds('bridge'), wood: rounds('wood') };
+    })(),
+    freezing: { rounds: num(obj(rec.freezing ?? {}, 'freezing').rounds ?? 3, 'freezing.rounds') },
     highGround: (() => {
       const h = obj(rec.highGround ?? {}, 'highGround');
       return { damage: num(h.damage ?? 0, 'highGround.damage'), vision: num(h.vision ?? 0, 'highGround.vision'), climb: num(h.climb ?? 0, 'highGround.climb'), drop: num(h.drop ?? 0, 'highGround.drop') };
@@ -187,6 +197,7 @@ export function parseStatConfig(data: unknown): StatConfig {
     if (cfg.cover[g].cross < 0 || !Number.isInteger(cfg.cover[g].cross)) throw new Error(`stats.json: "cover.${g}.cross" must be a whole number, 0 or more`);
   }
   for (const k of ['undergrowth', 'crops'] as const) if (cfg.concealment[k] < 0 || cfg.concealment[k] > 1) throw new Error(`stats.json: "concealment.${k}" must be from 0 to 1`);
+  for (const [k, v] of Object.entries({ ...cfg.burning, freezing: cfg.freezing.rounds })) if (v < 1 || !Number.isInteger(v)) throw new Error(`stats.json: "${k === 'freezing' ? 'freezing.rounds' : `burning.${k}`}" must be a whole number of rounds, 1 or more`);
   if (cfg.highGround.damage < 0 || cfg.highGround.damage > 1) throw new Error('stats.json: "highGround.damage" must be from 0 to 1');
   for (const k of ['vision', 'climb', 'drop'] as const) if (cfg.highGround[k] < 0 || !Number.isInteger(cfg.highGround[k])) throw new Error(`stats.json: "highGround.${k}" must be a whole number, 0 or more`);
   for (const [k, v] of Object.entries(cfg.movementCosts)) if (!(v > 0) || !Number.isInteger(v)) throw new Error(`stats.json: "movementCosts.${k}" must be a whole number above 0`);

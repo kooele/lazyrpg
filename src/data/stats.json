@@ -63,6 +63,20 @@
     "crops": 0.1
   },
 
+  "burning": {
+    "_comment": "Fire on the ground. A thing that catches fire (undergrowth, crops, trees, a bridge, anything wooden) burns for this many rounds, then it's gone. wood: fences, barricades, logs, crates and the like. At the end of each round fire passes to everything that burns on the tiles beside it.",
+    "undergrowth": 2,
+    "crops": 1,
+    "tree": 3,
+    "bridge": 3,
+    "wood": 1
+  },
+
+  "freezing": {
+    "_comment": "Ice on the ground. Shallow water and mud hit by an Ice skill, or under an ice effect, freeze over and can be walked on like grass for this many rounds. Fire melts them at once.",
+    "rounds": 3
+  },
+
   "highGround": {
     "_comment": "Hills, ledges and terraces. damage: a unit on higher ground (a full level: slopes are half of one) deals this much more to those below it, and they deal this much less to it. vision: extra Vision per level. climb and drop: extra Movement to climb up a ledge, or down one; a slope costs nothing extra.",
     "damage": 0.1,

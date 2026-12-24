@@ -533,6 +533,19 @@ export function drawProp(c: Ctx, kind: PropKind, x: number, y: number, S: number
       for (let i = 0; i < 3; i++) ellipse(c, cx + between(-16, -10, r) * k, cy + between(-3, 8, r) * k, 3 * k, 1.6 * k, css(0xb5663a));
       break;
     }
+    case 'charredTrunk': {
+      softSpot(c, cx + 5 * k, cy + 9 * k, 19 * k, 8 * k, 0x050403, 0.55);
+      const bark = 0x26201a;
+      const lean = between(-3, 3, r) * k;
+      const top = cy - between(27, 34, r) * k;
+      fillShape(c, [[cx - 13 * k, cy + 12 * k], [cx - 8 * k, cy + 1 * k], [cx - 7 * k + lean, top + 7 * k], [cx - 3 * k + lean, top - 3 * k], [cx - 0.5 * k + lean, top + 5 * k], [cx + 3 * k + lean, top - 1 * k], [cx + 7 * k + lean, top + 9 * k], [cx + 8 * k, cy + 1 * k], [cx + 14 * k, cy + 11 * k], [cx + 4 * k, cy + 9 * k], [cx - 3 * k, cy + 13 * k]], css(bark));
+      // A stub of a branch, the bark split by the heat, and embers in the cracks.
+      line(c, cx + 5 * k + lean * 0.6, cy - 12 * k, cx + 15 * k + lean, cy - 21 * k, css(shade(bark, -0.2)), 3.6 * k);
+      for (let i = 0; i < 6; i++) line(c, cx + (-6 + i * 2.4) * k + lean * 0.8, top + 9 * k, cx + (-7 + i * 2.9) * k, cy + 6 * k, css(i < 3 ? 0x5a5148 : 0x0c0a08, 0.75), between(0.9, 1.7, r) * k);
+      for (let i = 0; i < 5; i++) ellipse(c, cx + between(-6, 6, r) * k, cy - between(-2, 22, r) * k, 1 * k, 1.7 * k, css(pick([0xd8641f, 0xa8431a], r), 0.8));
+      for (let i = 0; i < 6; i++) ellipse(c, cx + between(-17, 17, r) * k, cy + between(5, 14, r) * k, between(1.5, 3.4, r) * k, between(1, 2, r) * k, css(pick([0x14100d, 0x7b7369], r), 0.8));
+      break;
+    }
     case 'boulder': {
       const col = look === 'mountains' || look === 'peaks' ? 0x7d776c : 0x7e7d78;
       crag(c, cx, cy - 2 * k, 42 * k, 32 * k, k, { color: col, tall: false, moss: look === 'peaks' || look === 'mountains' || look === 'cave' ? undefined : 0x5f7038, snow: look === 'peaks' }, r);

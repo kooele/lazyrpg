@@ -153,6 +153,17 @@ costs it 60 times a second on every screen it appears on, and it adds up fastest
 - **Cost:** 0.2 to 0.35 s as a battle starts, for the biggest maps (25×25 tiles) at Auto's 2x, in headless Chromium.
   Per frame a battle costs what it did: about 80 draws, 4,000 to 5,000 vertices and 1.4 ms of JavaScript, before and after
   (10 to 19 units on the field).
+- **When the map changes** (something breaks, burns down, freezes): `repaintMap` paints the tiles within 2 of the changed
+  ones again, clipped to them, and the texture is uploaded once. The result is the same picture, pixel for pixel, as
+  painting the whole map. Every painter in `terrainArt.ts` therefore draws a tile from its own seeded randomness: one shared
+  along a row would shift with every change.
+
+### Effects on the Ground
+- **What:** Firestorm, Blizzard and Rain were a live `Graphics` redrawn 7 times a second and re-tessellated every frame.
+  That was all right for the 9 tiles of a spell, but a forest fire covers dozens.
+- **Fix:** each look (fire, burning undergrowth, ice...) is drawn once into a texture with 4 versions of the tile in the 8
+  frames of its flicker (`src/ui/effectTiles.ts`), and tiles are images of them, reused as effects come and go. Only the rim
+  around an effect is a live `Graphics`.
 
 ## Still Open
 

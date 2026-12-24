@@ -1,10 +1,11 @@
 // Pure battle rules (no rendering). BattleScene drives this and animates the events it returns.
-import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
+import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, WILDFIRE, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type ZoneDef, type ZoneElement } from '../data/types';
 import { allSkills, deriveStats, modelFor, newId, rankedSkill, type Rng } from './character';
 import { combatPenalty, healthLoss, healthOf, injuryRatio, moralePenalty, type BattleCondition } from './condition';
+import { BODY_FORCE, FREEZES, breakSpot, burnDown, burnsFor, firePasses, forceOf, setGround, spotKey, spotName, spotsIn, struckOver, toughness, type Spot } from './ground';
 import { GUILD } from '../data/guild';
 import { TRAITS } from '../data/traits';
 import type { TraitId } from '../data/types';
@@ -13,8 +14,8 @@ import { combinePenPct, gear, humanGearQuality, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
   DIRS, DIRS8, EPS, MOVEMENT_PER_TILE, TERRAIN, coneTiles, cornerInTheWay, coverAgainst, crossingCost, depthFrom, depthOf, dist, enterCost, fromSide, heightAt, teamSide, hasLineOfSight, inBounds, key,
-  lineBetween, passable, reachableTiles, terrainName, tilesBetween, withinRange,
-  type BattleMap, type Point, type Side,
+  ledgeBetween, lineBetween, passable, reachableTiles, terrainName, tilesBetween, withinRange,
+  tileOf, type BattleMap, type Point, type Side, type Terrain,
 } from './grid';
 
 export type Team = 'player' | 'enemy';
@@ -249,6 +250,8 @@ export type BattleEvent =
   | { type: 'toggle'; target: string; name: string; on: boolean; reason?: 'mana' | 'health' | 'turn' }
   /** Hit and Run fired: the unit gets a free movement action. */
   | { type: 'bonusMove'; target: string }
+  /** Something on the map changed: it broke, caught fire, burnt down, froze over, thawed or was put out. `what`: its name; on or beside `tiles`. */
+  | { type: 'ground'; change: GroundChange; what: string; tiles: Point[] }
   /** A zone (Firestorm) was placed on these tiles. */
   | { type: 'zone'; source: string; name: string; tiles: Point[] }
   /** A unit is caught by a zone (followed by its damage and status events). */
@@ -271,6 +274,11 @@ export type BattleEvent =
   | { type: 'stabilized'; source: string; target: string; health: number }
   /** A party member died: they bled out, or the fall left them no Health. */
   | { type: 'died'; target: string };
+
+export type GroundChange = 'breaks' | 'catches' | 'burns' | 'freezes' | 'thaws' | 'quenched';
+
+/** The skillId of the zones that are fire burning on the ground itself (see Battle.catchFire). */
+const WILDFIRE_ID = 'ground:wildfire';
 
 /** A lasting ground effect from a 'ground' skill (Firestorm, Blizzard). */
 export interface Zone {
@@ -442,6 +450,12 @@ export type HitKind = 'shot' | 'arc' | 'blow' | 'blast';
 
 export const hitKind = (s: SkillDef): HitKind =>
   (hasTag(s, 'indirect') ? 'arc' : hasTag(s, 'projectile') ? 'shot' : s.target === 'ground' || s.zone ? 'blast' : 'blow');
+
+/** Lightning in shallow water: how far it runs from where it struck, and the share of its damage left there. */
+const CONDUCTS = { reach: 2, edge: 0.5 };
+
+/** What a charge breaks on its way: at least what a body would. */
+const chargeForce = (s: SkillDef) => Math.max(BODY_FORCE, forceOf(s));
 
 /** Something the ground does to a hit (see groundPcts): cover, somewhere to hide or a difference in height, by name, and its damage percentage. */
 export interface GroundEffect {
@@ -1522,7 +1536,7 @@ export class Battle {
   calmSight(): Set<string> {
     if (!this.rules.vision.enabled) return new Set();
     const watchers = this.living('enemy').filter((e) => isCalm(e) && this.canSee('player', e) && !this.isStealthed(e));
-    const sightKey = watchers.map((e) => `${e.uid}@${e.x},${e.y},${this.stat(e, 'vision')}`).join('|');
+    const sightKey = `${this.groundVersion}/${watchers.map((e) => `${e.uid}@${e.x},${e.y},${this.stat(e, 'vision')}`).join('|')}`;
     if (this.calmSightCache?.key === sightKey) return this.calmSightCache.tiles;
     const tiles = new Set<string>();
     for (const e of watchers) {
@@ -1938,7 +1952,7 @@ export class Battle {
    */
   dangerMap(): Map<string, number> {
     const now = this.units.map((u) => (u.alive ? [u.x, u.y, u.hp, u.engagedWith, u.posture, u.statuses.map((s) => s.id + s.stacks), Object.values(u.cooldowns)].join() : '')).join('|');
-    const cacheKey = `${this.round}${this.phase}|${now}`;
+    const cacheKey = `${this.round}${this.phase}${this.groundVersion}|${now}`;
     if (this.dangerCache?.key === cacheKey) return this.dangerCache.tiles;
     const tiles = new Map<string, number>();
     for (const e of this.menaces()) {
@@ -1966,7 +1980,7 @@ export class Battle {
     const runs = !!used.charge && !used.teleport && !hasTag(used, 'leap');
     const R = Math.ceil(range);
     for (const from of steps) {
-      const run = runs ? this.runTiles(e, from, Math.floor(range)) : null;
+      const run = runs ? this.runTiles(e, from, Math.floor(range), chargeForce(used)) : null;
       for (let y = Math.max(0, from.y - R); y <= Math.min(this.map.height - 1, from.y + R); y++) {
         for (let x = Math.max(0, from.x - R); x <= Math.min(this.map.width - 1, from.x + R); x++) {
           const k = key(x, y);
@@ -1983,17 +1997,18 @@ export class Battle {
   }
 
   /** The tiles a charge starting on `from` can run to in `steps` steps, itself included (as in chargePath). */
-  private runTiles(e: Unit, from: Point, steps: number): Set<string> {
-    return new Set(this.runs(e, from, steps, (n) => !this.occupantFrom(e, from, n)).keys());
+  private runTiles(e: Unit, from: Point, steps: number, force: number): Set<string> {
+    return new Set(this.runs(e, from, steps, force, (n) => !this.occupantFrom(e, from, n)).keys());
   }
 
   /**
    * How far a charge from `from` gets over open ground in `steps` steps: each tile it can reach, with the steps it takes
-   * and the tile before. Rough ground (dearer than grass) takes 2 steps a tile, and it can't get over cover or a ledge,
-   * nor past the end of one diagonally (nothing holds up a unit that's light on its feet: see movementRules). `free`:
+   * and the tile before. Rough ground (dearer than grass) takes 2 steps a tile. It goes straight through cover
+   * no harder than `force`, breaking it (2 steps as well: see chargeForce), but not over tougher cover or a ledge, nor past
+   * the end of any diagonally (nothing holds up a unit that's light on its feet: see movementRules). `free`:
    * the tiles it can run over; `goals`: stop once the nearest of these is reached.
    */
-  private runs(u: Unit, from: Point, steps: number, free: (p: Point) => boolean, goals?: Set<string>): Map<string, { steps: number; prev: Point | null }> {
+  private runs(u: Unit, from: Point, steps: number, force: number, free: (p: Point) => boolean, goals?: Set<string>): Map<string, { steps: number; prev: Point | null }> {
     const { costs, light } = this.movementRules(u);
     const out = new Map<string, { steps: number; prev: Point | null }>([[key(from.x, from.y), { steps: 0, prev: null }]]);
     // The tiles first reached in each number of steps.
@@ -2005,8 +2020,13 @@ export class Battle {
         for (const d of DIRS8) {
           const n = { x: p.x + d.x, y: p.y + d.y };
           if (!passable(this.map, n.x, n.y) || !free(n)) continue;
-          if (!light && (d.x && d.y ? cornerInTheWay(this.map, p, n) : lineBetween(this.map, p, n))) continue;
-          const at = i + (light || enterCost(this.map.tiles[n.y][n.x], costs) <= MOVEMENT_PER_TILE ? 1 : 2);
+          let through = false;
+          if (!light && d.x && d.y && cornerInTheWay(this.map, p, n)) continue;
+          if (!light && !(d.x && d.y) && lineBetween(this.map, p, n)) {
+            if (ledgeBetween(this.map, p, n) || (toughness(this.map, { at: p, to: n }) ?? Infinity) > force) continue;
+            through = true;
+          }
+          const at = i + (through ? 2 : light || enterCost(this.map.tiles[n.y][n.x], costs) <= MOVEMENT_PER_TILE ? 1 : 2);
           const k = key(n.x, n.y);
           if (at > steps || (out.get(k)?.steps ?? Infinity) <= at) continue;
           out.set(k, { steps: at, prev: p });
@@ -2383,7 +2403,8 @@ export class Battle {
     if (skill.target !== 'unit') return null;
     if (skill.stabilize) return this.targetsOf(caster, skill, tile, from).length ? null : 'Nobody is bleeding out there.';
     const t = this.occupantFrom(caster, from, tile);
-    if (!t || this.hiddenFrom(caster, t)) return `${skill.name} needs a unit to target.`;
+    // Nobody there, but maybe something it can set on fire, freeze or break.
+    if (!t || this.hiddenFrom(caster, t)) return !skill.charge && this.groundPreview(caster, skill, tile, from).length ? null : `${skill.name} needs a unit to target.`;
     if (skill.affects === 'ally' && t.team !== caster.team) return `${skill.name} only works on your own side.`;
     // Taunted (Challenge): attacks go to the one who challenged it, while it can be reached with this skill.
     const taunter = this.taunter(caster);
@@ -2569,7 +2590,7 @@ export class Battle {
       case 'cone':
         return this.watchTiles(caster, skill, tile, from);
       case 'ground':
-        return skill.zone ? this.zoneTiles(skill.zone, tile) : skill.aoeRadius ? this.circleTiles(tile, skill.aoeRadius) : this.shapeTiles(tile);
+        return skill.zone ? this.zoneOf(skill, tile)!.tiles : skill.aoeRadius ? this.circleTiles(tile, skill.aoeRadius) : this.shapeTiles(tile);
       case 'emptyTile': {
         if (!skill.aoeRadius) return [tile];
         const out: Point[] = [];
@@ -2766,7 +2787,7 @@ export class Battle {
     const goalKeys = new Set(goals.map((p) => key(p.x, p.y)));
     const maxSteps = Math.floor(this.skillRange(caster, chargeSkill));
     // Units block a dash, except those the user doesn't know are there.
-    const run = this.runs(caster, from, maxSteps, (n) => {
+    const run = this.runs(caster, from, maxSteps, chargeForce(chargeSkill), (n) => {
       const occ = this.occupantFrom(caster, from, n);
       return !occ || occ === caster || (occ.team !== caster.team && this.hiddenFrom(caster, occ));
     }, goalKeys);
@@ -2843,7 +2864,7 @@ export class Battle {
       .filter((f): f is Unit => !!f && f.alive) : [];
     const sightKey = enabled
       ? viewers.map((v) => `${v.x},${v.y},${this.stat(v, 'vision')}`).join('|') + '/' + engaged.map((f) => `${f.x},${f.y}`).join('|')
-      : 'all';
+      + `/${this.groundVersion}` : 'all';
     const cached = this.sight[team];
     if (cached && cached.key === sightKey) return cached.tiles;
     const seen = new Set<string>();
@@ -2978,7 +2999,8 @@ export class Battle {
       const pct = how === 'shot' && dist(from, to) > 1.5 + EPS ? rule.shots : rule.blows;
       if (pct) out.push({ kind: 'cover', what: behind.name, pct: -pct });
     }
-    const hides = how === 'blow' ? 0 : TERRAIN[this.map.tiles[to.y][to.x]].conceals;
+    // (Nothing hides in a bush that's on fire.)
+    const hides = how === 'blow' || this.isAlight(to) ? 0 : TERRAIN[this.map.tiles[to.y][to.x]].conceals;
     if (hides) out.push({ kind: 'hidden', what: terrainName(this.map, to), pct: -hides });
     if (this.map.heights && highGround.damage) {
       const above = heightAt(this.map, from) - heightAt(this.map, to);
@@ -3113,15 +3135,333 @@ export class Battle {
     }
   }
 
+  // ---- the ground: what breaks, burns and freezes -------------------------------------------
+
+  /** Goes up with every change to the map, so what was worked out from it (sight, danger) is worked out again. */
+  groundVersion = 0;
+  /** Tiles whose picture is out of date (BattleScene paints them again and empties it). */
+  readonly repaint = new Set<string>();
+  /** What's on fire, by spotKey: since how many rounds, and who lit it. Tiles on fire are in a Wildfire zone, or under another fire. */
+  private readonly alight = new Map<string, { spot: Spot; rounds: number; by: string }>();
+  /** Tiles frozen over: what's under the ice, and the rounds it has left. */
+  private readonly iced = new Map<string, { was: Terrain; rounds: number }>();
+
+  /** Is the ground at `p` on fire (wildfire or any other)? */
+  onFire(p: Point): boolean {
+    return this.zonesAt(p).some((z) => z.element === 'fire' && !z.def.delayed);
+  }
+
+  /** Is what grows or stands at `p` burning (and hiding nobody any more)? */
+  isAlight(p: Point): boolean {
+    return this.alight.has(key(p.x, p.y));
+  }
+
+  /** The cover that's burning, as the lines it stands on. */
+  burningLines(): { at: Point; to: Point }[] {
+    return [...this.alight.values()].flatMap(({ spot }) => (spot.to ? [{ at: spot.at, to: spot.to }] : []));
+  }
+
+  /** The rounds until what burns on `p` is gone, or the ice on it thaws (undefined: neither). */
+  groundTurnsLeft(p: Point): number | undefined {
+    const k = key(p.x, p.y);
+    const fire = this.alight.get(k);
+    if (fire) return Math.max(1, (burnsFor(this.map, fire.spot, this.rules) ?? 1) - fire.rounds);
+    return this.iced.get(k)?.rounds;
+  }
+
+  /** The tiles that will be on fire once the round is over, though they aren't yet (as keys). */
+  nextFires(): Set<string> {
+    if (!this.zones.some((z) => z.element === 'fire') && !this.alight.size) return new Set();
+    return new Set(this.catchesNext().flatMap((s) => (s.to ? [] : [key(s.at.x, s.at.y)])));
+  }
+
+  private groundChanged(s: Spot): void {
+    this.groundVersion += 1;
+    for (const p of s.to ? [s.at, s.to] : [s.at]) this.repaint.add(key(p.x, p.y));
+  }
+
+  /** One event for each kind of thing that changed. */
+  private groundEvents(change: GroundChange, done: { spot: Spot; what: string }[]): BattleEvent[] {
+    const by = new Map<string, Point[]>();
+    for (const { spot, what } of done) by.set(what, [...(by.get(what) ?? []), spot.at]);
+    return [...by].map(([what, tiles]) => ({ type: 'ground', change, what, tiles }));
+  }
+
+  /** Has a single-target skill got to `tile`: a charge stopped on the way hasn't. */
+  private landsAt(u: Unit, used: SkillDef, tile: Point): boolean {
+    return !used.charge || dist(u, tile) <= 1.5 + EPS;
+  }
+
+  /**
+   * What the blow of a skill aimed at the ground lands on, whether anyone could stand there or not (Explosion! takes the
+   * trees with it): everything in its area, or for a single tile (Brutalize) what's there and the cover on the way.
+   */
+  private blowOn(skill: SkillDef, center: Point, from: Point): Spot[] {
+    const spots = spotsIn(this.map, this.circleTiles(center, skill.zone!.radius));
+    return skill.zone!.radius < 1 && dist(from, center) <= 1.5 + EPS ? [...spots, ...struckOver(this.map, from, center)] : spots;
+  }
+
+  /**
+   * What a skill aimed at `tile` from `from` lands on: everything on the tiles it covers, the cover on the lines between
+   * them (and the user), and the cover it strikes over to get to a single target.
+   */
+  groundHit(u: Unit, skill: SkillDef, tile: Point, from: Point = u): Spot[] {
+    const here = { x: from.x, y: from.y };
+    switch (skill.target) {
+      case 'unit':
+        return [{ at: { x: tile.x, y: tile.y } }, ...struckOver(this.map, here, tile)];
+      case 'self':
+        return skill.aoeRadius ? spotsIn(this.map, this.circleTiles(here, skill.aoeRadius)) : [];
+      case 'emptyTile':
+        return skill.aoeRadius ? spotsIn(this.map, this.circleTiles(tile, skill.aoeRadius)) : [];
+      case 'ground':
+        return skill.zone ? this.blowOn(skill, tile, here) : spotsIn(this.map, this.areaTiles(u, skill, tile, from));
+      case 'cone':
+        return skill.cone?.attack ? spotsIn(this.map, [here, ...this.areaTiles(u, skill, tile, from)]).filter((s) => s.to || s.at.x !== here.x || s.at.y !== here.y) : [];
+      default:
+        return [];
+    }
+  }
+
+  /** What a skill would do to the ground, each kind of thing once, for its preview and the AI. */
+  groundPreview(u: Unit, skill: SkillDef, tile: Point, from: Point = u): { change: GroundChange; what: string }[] {
+    const force = forceOf(skill);
+    const [fire, ice] = [hasTag(skill, 'fire') || hasTag(skill, 'lightning'), hasTag(skill, 'ice')];
+    const rain = skill.zone?.element === 'water';
+    if (!force && !fire && !ice && !rain) return [];
+    // Laying down fire of its own takes the place of rain or a Blizzard there.
+    const clears = skill.zone?.element === 'fire';
+    const out = new Map<string, { change: GroundChange; what: string }>();
+    const add = (change: GroundChange, what: string) => out.set(change + what, { change, what });
+    for (const s of this.groundHit(u, skill, tile, this.strikesFrom(u, skill, tile, from))) {
+      const what = spotName(this.map, s);
+      const tough = toughness(this.map, s);
+      const ground = s.to ? undefined : this.map.tiles[s.at.y][s.at.x];
+      if (tough && tough <= force) add('breaks', what);
+      else if (fire && (clears || !this.soaked(s.at)) && (ground === 'ice' || ground === 'frozenMud' || ground === 'snowdrift')) add('thaws', what);
+      else if (fire && this.canCatch(s, clears)) add('catches', what);
+      if (ice && ground && FREEZES[ground]) add('freezes', what);
+      if ((ice || rain) && !s.to && this.onFire(s.at)) add('quenched', 'Fire');
+    }
+    return [...out.values()];
+  }
+
+  /** A skill's blow, fire or ice comes down on `spots`. */
+  private strikeGround(skill: SkillDef, spots: Spot[], by: string): BattleEvent[] {
+    if (!spots.length) return [];
+    const events = this.breakAll(spots, forceOf(skill));
+    if (hasTag(skill, 'fire') || hasTag(skill, 'lightning')) events.push(...this.elementOn('fire', spots, by));
+    if (hasTag(skill, 'ice')) events.push(...this.elementOn('ice', spots, by));
+    return events;
+  }
+
+  /** Fire or ice on these spots: things catch fire and ice melts, or water freezes and fires go out. */
+  private elementOn(element: ZoneElement | undefined, spots: Spot[], by: string): BattleEvent[] {
+    if (element === 'fire') {
+      const melted = spots.flatMap((spot) => {
+        const what = spot.to ? null : this.melt(spot.at);
+        return what ? [{ spot, what }] : [];
+      });
+      return [...this.groundEvents('thaws', melted), ...this.catchFire(spots, by)];
+    }
+    if (element !== 'ice') return [];
+    const tiles = spots.flatMap((s) => (s.to ? [] : [s.at]));
+    const doused = tiles.find((p) => this.onFire(p));
+    this.putOut(tiles);
+    const out = doused ? this.groundEvents('quenched', [{ spot: { at: doused }, what: 'Fire' }]) : [];
+    const frozen: { spot: Spot; what: string }[] = [];
+    for (const at of tiles) {
+      const k = key(at.x, at.y);
+      const ground = this.map.tiles[at.y]?.[at.x];
+      const old = this.iced.get(k);
+      if (old) old.rounds = this.rules.freezing.rounds;
+      const into = ground && FREEZES[ground];
+      if (!into) continue;
+      frozen.push({ spot: { at }, what: terrainName(this.map, at) });
+      this.iced.set(k, { was: ground, rounds: this.rules.freezing.rounds });
+      setGround(this.map, at, into);
+      this.groundChanged({ at });
+    }
+    return [...out, ...this.groundEvents('freezes', frozen)];
+  }
+
+  /** Fire on a tile melts the ice, frozen mud or snowdrift there: its name, or null if there was none. */
+  private melt(p: Point): string | null {
+    const ice = this.iced.get(key(p.x, p.y));
+    const drift = this.map.tiles[p.y]?.[p.x] === 'snowdrift';
+    if ((!ice && !drift) || this.soaked(p)) return null;
+    const what = terrainName(this.map, p);
+    if (ice) this.thaw(p, ice.was);
+    else setGround(this.map, p, 'snow');
+    this.groundChanged({ at: p });
+    return what;
+  }
+
+  private thaw(p: Point, was: Terrain): void {
+    this.iced.delete(key(p.x, p.y));
+    setGround(this.map, p, was);
+  }
+
+  /** Break everything at `spots` that `force` is enough for. */
+  private breakAll(spots: Spot[], force: number): BattleEvent[] {
+    if (!force) return [];
+    const done: { spot: Spot; what: string }[] = [];
+    for (const spot of spots) {
+      const tough = toughness(this.map, spot);
+      if (!tough || tough > force) continue;
+      done.push({ spot, what: spotName(this.map, spot) });
+      const ice = spot.to ? undefined : this.iced.get(key(spot.at.x, spot.at.y));
+      if (ice) this.thaw(spot.at, ice.was);
+      else breakSpot(this.map, spot);
+      this.noLongerAlight(spot);
+      this.groundChanged(spot);
+    }
+    return this.groundEvents('breaks', done);
+  }
+
+  // ---- fire ----
+
+  /** Would what's at `s` catch fire if something set light to it? */
+  catches(s: Spot): boolean {
+    return this.canCatch(s);
+  }
+
+  /** Could what's at `s` catch fire: it burns, isn't burning yet, and isn't under ice or rain (`dry`: whatever lies there)? */
+  private canCatch(s: Spot, dry = false): boolean {
+    if (this.alight.has(spotKey(s)) || burnsFor(this.map, s, this.rules) === undefined) return false;
+    return dry || !(s.to ? [s.at, s.to] : [s.at]).some((p) => this.soaked(p));
+  }
+
+  /** Is `p` under rain or ice: nothing burns or melts there? */
+  private soaked(p: Point): boolean {
+    return this.zonesAt(p).some((z) => z.element === 'ice' || z.element === 'water');
+  }
+
+  /** Set everything at `spots` that burns on fire. */
+  private catchFire(spots: Spot[], by: string): BattleEvent[] {
+    const done: { spot: Spot; what: string }[] = [];
+    for (const spot of spots) {
+      if (!this.canCatch(spot)) continue;
+      this.alight.set(spotKey(spot), { spot, rounds: 0, by });
+      done.push({ spot, what: spotName(this.map, spot) });
+    }
+    if (done.length) {
+      this.groundVersion += 1; // (it hides nobody any more)
+      this.keepBurning();
+    }
+    return this.groundEvents('catches', done);
+  }
+
+  /** Every tile on fire is in a Wildfire zone, unless another fire covers it; one that ice or rain covers has gone out. */
+  private keepBurning(): void {
+    for (const [k, f] of [...this.alight]) {
+      const tiles = f.spot.to ? [f.spot.at, f.spot.to] : [f.spot.at];
+      if (tiles.some((p) => this.soaked(p))) this.alight.delete(k);
+      else if (!f.spot.to && !this.onFire(f.spot.at)) {
+        let z = this.zones.find((o) => o.skillId === WILDFIRE_ID && o.casterUid === f.by);
+        z ??= { skillId: WILDFIRE_ID, name: WILDFIRE.name ?? 'Wildfire', element: 'fire', casterUid: f.by, team: this.unit(f.by).team, tiles: new Set(), turnsLeft: Infinity, def: WILDFIRE };
+        this.paintZone(z, tiles);
+      }
+    }
+  }
+
+  private noLongerAlight(spot: Spot): void {
+    if (!this.alight.delete(spotKey(spot)) || spot.to) return;
+    for (const z of this.zones) if (z.skillId === WILDFIRE_ID) z.tiles.delete(key(spot.at.x, spot.at.y));
+    this.zones = this.zones.filter((z) => z.tiles.size > 0);
+  }
+
+  /** Put out the fires on (and on the cover beside) these tiles. */
+  private putOut(tiles: Point[]): void {
+    const under = new Set(tiles.map((p) => key(p.x, p.y)));
+    for (const { spot } of [...this.alight.values()]) if (under.has(key(spot.at.x, spot.at.y)) || (spot.to && under.has(key(spot.to.x, spot.to.y)))) this.noLongerAlight(spot);
+    for (const z of this.zones) if (z.element === 'fire' && !z.def.delayed) for (const k of under) z.tiles.delete(k);
+    this.zones = this.zones.filter((z) => z.tiles.size > 0);
+  }
+
+  /** What catches fire at the end of this round: what burns on the tiles beside a fire, and the wooden cover around it. */
+  private catchesNext(): Spot[] {
+    const burning = new Set(this.zones.filter((z) => z.element === 'fire' && !z.def.delayed).flatMap((z) => [...z.tiles]));
+    for (const { at, to } of this.burningLines()) for (const p of [at, to]) burning.add(key(p.x, p.y));
+    const out = new Map<string, Spot>();
+    for (const k of burning) {
+      const at = tileOf(k);
+      for (const s of [{ at }, ...DIRS.map((d) => ({ x: at.x + d.x, y: at.y + d.y })).filter((n) => this.inMap(n)).flatMap((n): Spot[] => [{ at, to: n }, ...(firePasses(this.map, at, n) ? [{ at: n }] : [])])]) {
+        if (this.canCatch(s)) out.set(spotKey(s), s);
+      }
+    }
+    return [...out.values()];
+  }
+
+  /** The end of a round: fire spreads a tile and burns down what it has been at for long enough, and ice thaws. */
+  private groundTurn(): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    if (this.alight.size || this.zones.some((z) => z.element === 'fire')) {
+      const next = this.catchesNext();
+      const lit = [...this.alight.values()];
+      const gone: { spot: Spot; what: string }[] = [];
+      for (const f of lit) {
+        f.rounds += 1;
+        const lasts = burnsFor(this.map, f.spot, this.rules);
+        if (lasts !== undefined && f.rounds < lasts) continue;
+        if (lasts !== undefined) {
+          gone.push({ spot: f.spot, what: spotName(this.map, f.spot) });
+          burnDown(this.map, f.spot);
+          this.groundChanged(f.spot);
+        }
+        this.noLongerAlight(f.spot);
+      }
+      // Whoever lit the fire it spread from has lit this too (all the same if several did).
+      const by = lit[0]?.by ?? this.zones.find((z) => z.element === 'fire')!.casterUid;
+      events.push(...this.groundEvents('burns', gone), ...this.catchFire(next, by));
+    }
+    const thawed: { spot: Spot; what: string }[] = [];
+    for (const [k, ice] of [...this.iced]) {
+      const at = tileOf(k);
+      if (this.zonesAt(at).some((z) => z.element === 'ice')) continue;
+      ice.rounds -= 1;
+      if (ice.rounds > 0) continue;
+      thawed.push({ spot: { at }, what: terrainName(this.map, at) });
+      this.thaw(at, ice.was);
+      this.groundChanged({ at });
+    }
+    return [...events, ...this.groundEvents('thaws', thawed)];
+  }
+
   // ---- zones ----------------------------------------------------------------------------
 
-  /** Tiles a zone aimed at `center` covers (walkable ones only: rocks and water can't burn or freeze anyone). */
+  /**
+   * The zone a skill lays when aimed at `tile`, and its tiles. Lightning striking shallow water runs through the water
+   * up to 2 tiles around, down to half as strong.
+   */
+  zoneOf(skill: SkillDef, tile: Point): { def: ZoneDef; tiles: Point[] } | undefined {
+    const def = skill.zone;
+    if (!def) return undefined;
+    if (!hasTag(skill, 'lightning') || this.map.tiles[tile.y]?.[tile.x] !== 'river') return { def, tiles: this.zoneTiles(def, tile) };
+    const tiles: Point[] = [{ x: tile.x, y: tile.y }];
+    const seen = new Set([key(tile.x, tile.y)]);
+    for (let i = 0; i < tiles.length; i++) {
+      for (const d of DIRS8) {
+        const n = { x: tiles[i].x + d.x, y: tiles[i].y + d.y };
+        if (this.map.tiles[n.y]?.[n.x] !== 'river' || seen.has(key(n.x, n.y)) || !withinRange(dist(tile, n), CONDUCTS.reach)) continue;
+        seen.add(key(n.x, n.y));
+        tiles.push(n);
+      }
+    }
+    return { def: { ...def, radius: CONDUCTS.reach, edgeDamage: CONDUCTS.edge }, tiles };
+  }
+
+  /**
+   * Tiles a zone aimed at `center` covers: the walkable ones (rocks and deep water can't burn or freeze anyone), and for
+   * fire, ice and rain the trees and the like that burn, which it sets alight or puts out.
+   */
   zoneTiles(def: ZoneDef, center: Point): Point[] {
     const out: Point[] = [];
     const R = Math.ceil(def.radius);
     for (let y = center.y - R; y <= center.y + R; y++) {
       for (let x = center.x - R; x <= center.x + R; x++) {
-        if (passable(this.map, x, y) && withinRange(dist(center, { x, y }), def.radius)) out.push({ x, y });
+        if (!withinRange(dist(center, { x, y }), def.radius)) continue;
+        if (passable(this.map, x, y) || (def.element && burnsFor(this.map, { at: { x, y } }, this.rules))) out.push({ x, y });
       }
     }
     return out;
@@ -3157,6 +3497,7 @@ export class Battle {
     if (z.element) {
       for (const o of this.zones) if (o !== z && o.element) for (const k of keys) o.tiles.delete(k);
     }
+    if (z.element === 'ice' || z.element === 'water') this.putOut(tiles);
     for (const k of keys) z.tiles.add(k);
     if (!this.zones.includes(z)) this.zones.push(z);
     this.zones = this.zones.filter((o) => o.tiles.size > 0);
@@ -3201,6 +3542,8 @@ export class Battle {
     for (const p of hit) {
       for (const z of this.zonesAt(p)) {
         if (z.element !== 'fire') continue;
+        // Wildfire only spreads to what burns (see below).
+        if (z.skillId === WILDFIRE_ID) continue;
         const list = growth.get(z) ?? [];
         list.push(...this.zoneTiles({ ...z.def, radius }, p).filter((q) => !z.tiles.has(key(q.x, q.y))));
         growth.set(z, list);
@@ -3213,6 +3556,9 @@ export class Battle {
       this.paintZone(z, fresh);
       events.push({ type: 'zone', source: source.uid, name: z.name, tiles: fresh });
     }
+    // The wind drives the fire into everything around that burns.
+    const blown = hit.filter((p) => this.onFire(p)).flatMap((p) => this.circleTiles(p, radius).filter((q) => (p.x !== q.x && p.y !== q.y) || firePasses(this.map, p, q)));
+    if (blown.length) events.push(...this.catchFire(spotsIn(this.map, blown), source.uid));
     return events;
   }
 
@@ -3258,8 +3604,11 @@ export class Battle {
     let total = 0;
     const end = path[path.length - 1] ?? u;
     const hit = (z: Zone, at: Point) => {
-      const part = this.zoneAffects(z, u) && this.zoneKnown(z, u.team) ? this.placedZonePart(z, at) : undefined;
-      return part ? this.hitDamage(this.unit(z.casterUid), u, part, 'blast') : 0;
+      if (!this.zoneAffects(z, u) || !this.zoneKnown(z, u.team)) return 0;
+      const part = this.placedZonePart(z, at);
+      // Wildfire has no hit of its own: it's the Burn that hurts.
+      const burn = part ? 0 : z.def.applyStatus.reduce((n, a) => n + (STATUSES[a.status].damagePctMaxHpPerStack ?? 0), 0) * u.stats.health * this.statusDamageShare(u, true);
+      return (part ? this.hitDamage(this.unit(z.casterUid), u, part, 'blast') : 0) + burn;
     };
     for (const p of path) for (const z of this.zonesAt(p)) if (!z.def.delayed) total += hit(z, p);
     // A wind-up (Brutalize) hits whoever is still on it at the start of its caster's next turn.
@@ -3606,8 +3955,10 @@ export class Battle {
     }
     this.fixCrowd(u);
     if (skill.zone) {
-      const placed = this.zoneTiles(skill.zone, tile);
-      events.push(this.addZone(skillId, skill.name, u, skill.zone, placed, tile, spent));
+      const { def, tiles: placed } = this.zoneOf(skill, tile)!;
+      const doused = (def.element === 'ice' || def.element === 'water') && !def.delayed ? placed.find((p) => this.onFire(p)) : undefined;
+      events.push(this.addZone(skillId, skill.name, u, def, placed, tile, spent));
+      if (doused) events.push(...this.groundEvents('quenched', [{ spot: { at: doused }, what: 'Fire' }]));
       // Some zones (Firestorm, Blizzard) hit everyone inside once as they land.
       const castHits = skill.zone.castHits ?? 0;
       if (castHits > 0) {
@@ -3641,7 +3992,10 @@ export class Battle {
     // Ambush: the first blow from Stealth lands harder.
     const ambush = stealthBefore.length ? this.passiveSum(u, 'stealthStrikeBonus') : 0;
     const landing = ambush && used.hits ? { ...used, hits: scaleHits(used.hits, 1 + ambush) } : used;
+    // What's on the ground where it lands, and the cover it strikes over (worked out before anything moves).
+    const spots = used.zone?.delayed || (used.target === 'unit' && !this.landsAt(u, used, tile)) ? [] : this.groundHit(u, used, tile);
     this.strike(u, skill, landing, targets, events);
+    events.push(...this.strikeGround(used, spots, u.uid));
     if (skill.stabilize) for (const t of targets) {
       t.down!.state = 'stable';
       events.push({ type: 'stabilized', source: u.uid, target: t.uid, health: t.down!.health });
@@ -3745,6 +4099,9 @@ export class Battle {
     }
     const walked = this.walk(u, this.chargePath(u, tile, u, skill) ?? []);
     for (const t of walked.triggers) if (t.index < 0) events.push(...t.events);
+    // The cover it ran through.
+    const crossed = this.movementRules(u).light ? [] : walked.path.map((to, i): Spot => ({ at: i ? walked.path[i - 1] : origin, to })).filter((s) => s.at.x === s.to!.x || s.at.y === s.to!.y);
+    events.push(...this.breakAll(crossed, chargeForce(skill)));
     let at = origin;
     walked.path.forEach((step, i) => {
       events.push({ type: 'move', target: u.uid, from: at, to: step, kind: 'charge' });
@@ -3972,6 +4329,8 @@ export class Battle {
       if (this.stopsThrow(t, to) || this.unitAt(to.x, to.y)) {
         const crash = by && this.inMap(to) ? this.collisionDamage(t, tiles - i) : 0;
         if (by && crash) events.push(...this.dealDamage(t, crash, by.uid, 'collision', false, 'physical'));
+        // A body is enough to break what's frail.
+        if (this.stopsThrow(t, to)) events.push(...this.breakAll([...struckOver(this.map, to, t), { at: to }], BODY_FORCE));
         break;
       }
       events.push({ type: 'move', target: t.uid, from: { x: t.x, y: t.y }, to, kind: 'knockback' });
@@ -3994,6 +4353,8 @@ export class Battle {
       if (watch.interrupted) break;
       const holder = t.alive ? this.opponentOf(t) : null;
       if (fell || (holder && this.passiveFlag(holder, 'opportunityPin'))) break;
+      // On ice it slides on: the tile costs the throw nothing.
+      if (this.map.tiles[to.y][to.x] === 'ice') i--;
     }
     if (!moved) return events;
     const partner = t.alive ? this.opponentOf(t) : null;
@@ -4052,6 +4413,7 @@ export class Battle {
       path.push(to);
       if (this.fallsTo(at, to)) return { path, falls: true, damage: this.collisionDamage(t, 1) };
       at = to;
+      if (this.map.tiles[to.y][to.x] === 'ice' && stop === tiles) i--;
     }
     return { path, damage: 0 };
   }
@@ -4129,7 +4491,7 @@ export class Battle {
     // Instant statuses (Explosion) do their damage now and aren't kept. Explosion also sets the ground on fire.
     if (def.instantDamagePctMaxHp) {
       const events: BattleEvent[] = [{ type: 'status', source: source.uid, target: t.uid, name: def.name }, ...this.statusDamage(t, def.instantDamagePctMaxHp, def.mitigated, source.uid, id)];
-      if (def.zone) events.push(this.addZone(`status:${id}`, def.zone.name ?? def.name, source, def.zone, this.zoneTiles(def.zone, t)));
+      events.push(...this.zoneUnder(source, t, id));
       return events;
     }
     const existing = t.statuses.find((s) => s.id === id);
@@ -4163,7 +4525,23 @@ export class Battle {
     // Revealed: Stealth is gone.
     if (def.reveals) t.statuses = t.statuses.filter((s) => !STATUSES[s.id]?.stealth);
     const now = t.statuses.filter((s) => s.id === id).pop()!;
-    return [{ type: 'status', source: source.uid, target: t.uid, name: def.stacking ? `${def.name} x${now.stacks}` : def.name }];
+    return [
+      { type: 'status', source: source.uid, target: t.uid, name: def.stacking ? `${def.name} x${now.stacks}` : def.name },
+      ...(existing ? [] : this.zoneUnder(source, t, id)),
+    ];
+  }
+
+  /** What a status leaves on the ground under the unit it landed on: an Explosion burns it, Frozen ices it over. */
+  private zoneUnder(source: Unit, t: Unit, id: string): BattleEvent[] {
+    const def = STATUSES[id];
+    if (!def.zone) return [];
+    const { element, turns, name } = def.zone;
+    // Fire doesn't take on water.
+    const tiles = this.zoneTiles(def.zone, t).filter((p) => element !== 'fire' || this.map.tiles[p.y][p.x] !== 'river');
+    // A Firestorm or Blizzard with longer to go stays as it is.
+    const bare = tiles.filter((p) => !this.zonesAt(p).some((z) => z.element === element && z.def.hit && !z.def.delayed && z.turnsLeft >= turns));
+    const laid = bare.length ? [this.addZone(`status:${id}`, name ?? def.name, source, def.zone, bare)] : [];
+    return [...laid, ...this.elementOn(element, tiles.map((at) => ({ at })), source.uid)];
   }
 
   /** Afflictor's second roll came through. */
@@ -4372,11 +4750,17 @@ export class Battle {
     // Wind-ups (Brutalize) land at the start of their caster's next turn, on whoever stands there, then end.
     for (const z of this.zones) {
       if (z.team !== team || !z.def.delayed) continue;
-      if (this.unit(z.casterUid).alive) for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, 1));
+      if (this.unit(z.casterUid).alive) {
+        for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, 1));
+        // The blow lands on what's there too.
+        const skill = SKILLS[z.skillId];
+        if (skill && z.center) events.push(...this.strikeGround(skill, this.blowOn(skill, z.center, this.unit(z.casterUid)), z.casterUid));
+      }
       z.turnsLeft = 0;
     }
     for (const z of this.zones) if (z.team === team) z.turnsLeft -= 1;
     this.zones = this.zones.filter((z) => z.turnsLeft > 0);
+    this.keepBurning();
     for (const u of this.living(team)) {
       u.ap = AP_PER_TURN;
       u.moved = false;
@@ -4472,7 +4856,7 @@ export class Battle {
     if (this.phase === 'player') events.push(...this.bleedOut());
     const next: Team = this.phase === 'player' ? 'enemy' : 'player';
     if (next === this.firstTeam) {
-      events.push(...this.plunder());
+      events.push(...this.plunder(), ...this.groundTurn());
       this.round += 1;
     }
     return [...events, ...this.beginPhase(next)];

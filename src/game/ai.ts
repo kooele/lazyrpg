@@ -184,6 +184,36 @@ const SUMMON_VALUE = 0.5;
 const scoreSkill = (battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number =>
   battle.asIfAt(u, battle.strikesFrom(u, skill, aim, from), () => scoreHits(battle, u, skill, from, aim));
 
+/** What it's worth to break the cover a target leans on, next to the damage of a foe's basic attack that it would spare. */
+const BREAKING_COUNTS = 0.5;
+
+/**
+ * What a skill does to the ground on top of its hits: fire under someone burns them (the user's own side, and the user,
+ * count against it), and cover broken off an enemy no longer shelters it from the rest.
+ */
+function groundValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point, evil: boolean): number {
+  const changes = battle.groundPreview(u, skill, aim, from);
+  if (!changes.length) return 0;
+  let value = 0;
+  if (changes.some((c) => c.change === 'catches')) {
+    const lit = new Set(battle.groundHit(u, skill, aim, battle.strikesFrom(u, skill, aim, from)).filter((s) => battle.catches(s)).map((s) => key(s.at.x, s.at.y)));
+    for (const t of battle.living()) {
+      const at = t === u ? from : t;
+      if (!lit.has(key(at.x, at.y)) || (t.team !== u.team && battle.hiddenFrom(u, t))) continue;
+      const burn = t.stats.health * BURN * battle.statusDamageShare(t, true);
+      value += t.team !== u.team ? burn : -burn * (evil ? 0.5 : 1.5);
+    }
+  }
+  if (changes.some((c) => c.change === 'breaks')) {
+    const t = battle.unitAt(aim.x, aim.y);
+    const cover = t && t.team !== u.team ? battle.groundPcts(from, t, 'shot').find((g) => g.kind === 'cover') : undefined;
+    if (cover) value += -cover.pct * battle.onOpenGround(() => battle.previewHits(u, battle.basicAttack(u), t!).reduce((a, b) => a + b, 0)) * BREAKING_COUNTS;
+  }
+  return value;
+}
+/** The share of max Health a turn of Burn takes (before Defense). */
+const BURN = STATUSES.burn?.damagePctMaxHpPerStack ?? 0;
+
 function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number {
   skill = battle.skillFor(u, skill);
   const kind = aiTypeOf(u);
@@ -273,6 +303,7 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
       }
     }
   }
+  if (kind !== 'beast') score += groundValue(battle, u, skill, from, aim, kind === 'evil');
   // Spawn Brood, Raise Dead: more fighters on its side.
   if (skill.summon) score += battle.summonCount(u, skill.summon) * ENEMIES[skill.summon.type].stats.health * (skill.summon.healthPct ?? 1) * SUMMON_VALUE;
   // Vanish, Mist Form: slipping out of sight is worth it when hurt and in danger.
@@ -1177,6 +1208,9 @@ function formation(battle: Battle, u: Unit, tile: Point): number {
   return Math.max(0, nearest - TRIBE_SPREAD) * 20 + Math.max(0, crowd - 1) * 10;
 }
 
+/** What it costs to stand where fire will spread to by the end of the round, as a share of max Health. */
+const FLAMES_COMING = 0.02;
+
 /**
  * Certain damage on the way to `tile`: zones (each zone tile entered, and ending the turn there) and, for units that
  * watch for it (see watchesForOverwatch), enemy overwatch the walk would set off.
@@ -1184,10 +1218,17 @@ function formation(battle: Battle, u: Unit, tile: Point): number {
 function zoneHazard(battle: Battle, u: Unit, reach: Map<string, ReachInfo>, tile: Point): number {
   const watch = wary(u) && battle.living().some((w) => w.team !== u.team && w.overwatch);
   if (battle.zones.length === 0 && !watch) return 0;
+  // Fire about to reach the tile: it would have to move off again.
+  let coming = nextFires.get(reach);
+  if (!coming) nextFires.set(reach, (coming = battle.nextFires()));
+  const flames = coming.has(key(tile.x, tile.y)) ? u.stats.health * FLAMES_COMING : 0;
   // The route the move will really take (around overwatch when the unit watches for it and can).
   const path = battle.routeTo(u, tile, watch, reach, watch ? safeReaches.get(reach) : undefined);
-  return battle.zoneDanger(u, path) + (watch ? battle.overwatchDanger(u, path) : 0);
+  return battle.zoneDanger(u, path) + flames + (watch ? battle.overwatchDanger(u, path) : 0);
 }
+
+/** reachable(u) map → where fire will have spread to by the end of the round, worked out once per planning pass. */
+const nextFires = new WeakMap<Map<string, ReachInfo>, Set<string>>();
 
 /** reachable(u) map → the same unit's safe reach around overwatch, worked out once per planning pass. */
 const safeReaches = new WeakMap<Map<string, ReachInfo>, Map<string, ReachInfo> | undefined>();

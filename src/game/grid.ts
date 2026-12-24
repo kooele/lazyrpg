@@ -3,19 +3,20 @@ import { STAT_CONFIG, type StatConfig } from '../data/stats';
 
 /**
  * What a tile is, for the rules (how it looks and what it's called goes by the map's landscape: LANDS):
- *  open ground   – grass, floor (inside, and trodden earth), stone (a mountainside), snow, sand; road and bridge are quicker
+ *  open ground   – grass, floor (inside, and trodden earth), stone (a mountainside), snow, sand; road and bridge are quicker;
+ *                  ash (what a fire leaves), ice (frozen shallows: a thrown unit slides on) and frozenMud only come about in battle
  *  rough ground  – undergrowth and crops (they hide a unit too), rubble (and scree), snowdrift, mud, river (shallow water)
  *  in the way    – tree, rock, wall and building block sight as well; water (deep) and prop (a low obstacle, see PROPS) don't
  */
 export type Terrain =
-  | 'grass' | 'floor' | 'stone' | 'snow' | 'sand' | 'road' | 'bridge' | 'undergrowth' | 'crops' | 'rubble' | 'snowdrift' | 'mud' | 'river'
+  | 'grass' | 'floor' | 'stone' | 'snow' | 'sand' | 'ash' | 'ice' | 'frozenMud' | 'road' | 'bridge' | 'undergrowth' | 'crops' | 'rubble' | 'snowdrift' | 'mud' | 'river'
   | 'tree' | 'rock' | 'wall' | 'building' | 'water' | 'prop';
 
 /** What can stand between two tiles for units to shelter behind (see COVERS). */
 export type CoverKind = 'fence' | 'hedge' | 'log' | 'driftwood' | 'graves' | 'railing' | 'stoneWall' | 'boulders' | 'barricade';
 
 /** Low obstacles that take up a whole tile (terrain 'prop'; see PROPS). */
-export type PropKind = 'haystack' | 'cart' | 'well' | 'crates' | 'stump' | 'boulder' | 'stalagmites' | 'tomb' | 'column' | 'boat';
+export type PropKind = 'haystack' | 'cart' | 'well' | 'crates' | 'stump' | 'charredTrunk' | 'boulder' | 'stalagmites' | 'tomb' | 'column' | 'boat';
 
 const COSTS = STAT_CONFIG.movementCosts;
 
@@ -39,6 +40,9 @@ export const TERRAIN: Record<Terrain, TerrainDef> = {
   stone: open('Rocky Ground', 0x7d766a),
   snow: open('Snow', 0xc9d6e2),
   sand: open('Sand', 0xc2a36b),
+  ash: open('Burnt Ground', 0x3a352e),
+  ice: open('Ice', 0xa9d3e6),
+  frozenMud: open('Frozen Mud', 0x8a8578),
   road: open('Road', 0x9a8160, COSTS.road),
   bridge: open('Bridge', 0x9a7444, COSTS.road),
   undergrowth: open('Undergrowth', 0x37642f, COSTS.undergrowth, STAT_CONFIG.concealment.undergrowth),
@@ -90,6 +94,8 @@ export interface BattleMap {
   props?: Record<string, PropKind>;
   /** The landscape or place it is (missing: open country). */
   look?: Look;
+  /** What broke or burnt during the battle, for the picture: on a tile, or on the line to its north or west. */
+  scars?: { x: number; y: number; on: 'tile' | 'north' | 'west'; kind: 'wood' | 'stone' | 'ash' }[];
   /** The side the party came in from; the enemy starts on the opposite one. Missing = W (the left edge). */
   entry?: Side;
   /** Defense: the village's tiles (its yard and fields, inside the fence), which raiders plunder. */
@@ -330,7 +336,7 @@ export function coverOn(map: BattleMap, p: Point, dir: Point): { name: string; g
   const kind = coverBetween(map, p, n);
   if (kind) return COVERS[kind];
   const prop = map.tiles[n.y]?.[n.x] === 'prop' ? map.props?.[key(n.x, n.y)] ?? 'boulder' : undefined;
-  return prop && { name: PROPS[prop], grade: 'heavy' };
+  return prop && { name: PROPS[prop].name, grade: 'heavy' };
 }
 
 /**
@@ -351,7 +357,7 @@ export function coverAgainst(map: BattleMap, from: Point, to: Point): { name: st
 export function terrainName(map: BattleMap, p: Point): string {
   const t = map.tiles[p.y][p.x];
   const prop = t === 'prop' ? map.props?.[key(p.x, p.y)] : undefined;
-  return prop ? PROPS[prop] : LANDS[map.look ?? 'meadow'].ground?.[t] ?? TERRAIN[t].name;
+  return prop ? PROPS[prop].name : LANDS[map.look ?? 'meadow'].ground?.[t] ?? TERRAIN[t].name;
 }
 
 /** Movement points to enter a tile of this kind for a unit with these costs of its own (99: it can't). */

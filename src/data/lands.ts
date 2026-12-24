@@ -41,29 +41,43 @@ export const LANDS: Record<Look, Land> = {
   arena: { name: 'Tournament Ground', about: 'sand inside the stands, the same cover on both halves', ground: { wall: 'Stands', rock: 'Stone Pillar' } },
 };
 
-/** Cover between two tiles, by kind: its name and how much shelter it gives (cover in stats.json). */
-export const COVERS: Record<CoverKind, { name: string; grade: 'light' | 'heavy' }> = {
-  fence: { name: 'Fence', grade: 'light' },
-  hedge: { name: 'Hedge', grade: 'light' },
-  log: { name: 'Fallen Log', grade: 'light' },
-  driftwood: { name: 'Driftwood', grade: 'light' },
-  graves: { name: 'Gravestones', grade: 'light' },
-  railing: { name: 'Railing', grade: 'light' },
-  stoneWall: { name: 'Stone Wall', grade: 'heavy' },
+/**
+ * How hard a thing is to break (see src/game/ground.ts): 1 frail (a unit thrown or charging into it is enough), 2 sturdy
+ * (a Smashing skill), 3 stone and standing timber (a Shattering one). Things without a toughness don't break.
+ */
+export type Toughness = 1 | 2 | 3;
+
+interface Made {
+  name: string;
+  tough?: Toughness;
+  /** It burns (how long: burning.wood in stats.json). */
+  burns?: boolean;
+}
+
+/** Cover between two tiles, by kind: its name, how much shelter it gives (cover in stats.json) and what it's made of. */
+export const COVERS: Record<CoverKind, Made & { grade: 'light' | 'heavy' }> = {
+  fence: { name: 'Fence', grade: 'light', tough: 1, burns: true },
+  hedge: { name: 'Hedge', grade: 'light', tough: 1, burns: true },
+  log: { name: 'Fallen Log', grade: 'light', tough: 2, burns: true },
+  driftwood: { name: 'Driftwood', grade: 'light', tough: 2, burns: true },
+  graves: { name: 'Gravestones', grade: 'light', tough: 2 },
+  railing: { name: 'Railing', grade: 'light', tough: 1, burns: true },
+  stoneWall: { name: 'Stone Wall', grade: 'heavy', tough: 3 },
   boulders: { name: 'Boulders', grade: 'heavy' },
-  barricade: { name: 'Barricade', grade: 'heavy' },
+  barricade: { name: 'Barricade', grade: 'heavy', tough: 2, burns: true },
 };
 
 /** Low obstacles that take up a tile: nobody can stand there, but it can be seen and shot over, and leaned on. */
-export const PROPS: Record<PropKind, string> = {
-  haystack: 'Haystack',
-  cart: 'Cart',
-  well: 'Well',
-  crates: 'Crates',
-  stump: 'Tree Stump',
-  boulder: 'Low Boulder',
-  stalagmites: 'Stalagmites',
-  tomb: 'Tomb',
-  column: 'Broken Column',
-  boat: 'Fishing Boat',
+export const PROPS: Record<PropKind, Made> = {
+  haystack: { name: 'Haystack', tough: 1, burns: true },
+  cart: { name: 'Cart', tough: 2, burns: true },
+  well: { name: 'Well' },
+  crates: { name: 'Crates', tough: 1, burns: true },
+  stump: { name: 'Tree Stump' },
+  charredTrunk: { name: 'Charred Trunk', tough: 2 },
+  boulder: { name: 'Low Boulder' },
+  stalagmites: { name: 'Stalagmites', tough: 2 },
+  tomb: { name: 'Tomb', tough: 3 },
+  column: { name: 'Broken Column', tough: 3 },
+  boat: { name: 'Fishing Boat', tough: 2, burns: true },
 };

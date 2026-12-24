@@ -1,7 +1,8 @@
 // The battle map's picture, painted once per battle on a 2D canvas (BattleScene shows it as a texture). First the
 // ground, pixel by pixel, each tile's material running into its neighbours' along ragged edges; then what lies on it
 // (grass, pebbles, ripples), ledges, and what stands on it, from the back to the front. Everything varies by seeded
-// noise and randomness, so no two tiles look alike and a map always looks the same.
+// noise and randomness, so no two tiles look alike and a map always looks the same. When something on it breaks, burns
+// or freezes, just the part around it is painted again (repaintMap).
 //
 // Colors and shapes only: what a tile does is in game/grid.ts, what stands where in game/maps.ts.
 import type { Look } from '../data/lands';
@@ -35,6 +36,9 @@ const MATERIALS = {
   slab: { ramp: [0x46423a, 0x504b42, 0x5a554b, 0x645e54, 0x6e685d], grain: 0.1 },
   walkway: { ramp: [0x40443c, 0x4b4f46, 0x565a50, 0x61655a, 0x6c7064], grain: 0.1 },
   alley: { ramp: [0x4a3f32, 0x574a3a, 0x635543, 0x6f604d, 0x7b6b57], grain: 0.13 },
+  ash: { ramp: [0x1f1c18, 0x2a2621, 0x36312a, 0x443d34, 0x554c41], grain: 0.14 },
+  ice: { ramp: [0x86b4c8, 0x9cc6d6, 0xb2d6e2, 0xc9e4ec, 0xdff1f6], grain: 0.02 },
+  frost: { ramp: [0x5f5a50, 0x716d64, 0x86847c, 0x9d9d98, 0xb7bab8], grain: 0.08 },
   shallows: { ramp: [0x35697f, 0x417a90, 0x4e8a9e, 0x5f9bab, 0x74adb8], grain: 0.03 },
   sewage: { ramp: [0x3b4726, 0x47542c, 0x546233, 0x61703c, 0x6f7d47], grain: 0.03 },
   deep: { ramp: [0x15354b, 0x1a4059, 0x204c67, 0x275974, 0x306781], grain: 0.02 },
@@ -98,16 +102,20 @@ function materialOf(map: BattleMap, st: Style, x: number, y: number): Material {
     case 'sand': return map.look === 'arena' ? 'arena' : 'sand';
     case 'road': return st.road ?? 'road';
     case 'mud': return 'mud';
+    case 'ash': return 'ash';
+    case 'ice': return 'ice';
+    case 'frozenMud': return 'frost';
     case 'river': return st.river ?? 'shallows';
     case 'water': return st.water ?? 'deep';
     case 'bridge': return st.river ?? (nearby(map, x, y, 'water') ? st.water ?? 'deep' : 'shallows');
     default: break;
   }
+  if (t === 'prop' && map.props?.[key(x, y)] === 'charredTrunk') return 'ash';
   // Under what stands on it: whatever ground is most common beside it.
   const count = new Map<Material, number>();
   for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
     const n = map.tiles[y + dy]?.[x + dx];
-    if (n === undefined || !TERRAIN[n].moveCost || n === 'bridge' || n === 'river' || n === 'rubble') continue;
+    if (n === undefined || !TERRAIN[n].moveCost || n === 'bridge' || n === 'river' || n === 'ice' || n === 'ash' || n === 'rubble') continue;
     const m = materialOf(map, st, x + dx, y + dy);
     count.set(m, (count.get(m) ?? 0) + 1);
   }
@@ -143,11 +151,12 @@ function colorTables(): Record<Material, Float32Array> {
   return out;
 }
 
-function paintGround(map: BattleMap, st: Style, seed: number): HTMLCanvasElement {
+/** The ground of the tiles in `area`. */
+function paintGround(map: BattleMap, st: Style, seed: number, area: Area): HTMLCanvasElement {
   const { width: W, height: H } = map;
   const canvas = document.createElement('canvas');
-  canvas.width = W * GROUND;
-  canvas.height = H * GROUND;
+  canvas.width = (area.x1 - area.x0 + 1) * GROUND;
+  canvas.height = (area.y1 - area.y0 + 1) * GROUND;
   const c = canvas.getContext('2d')!;
   const img = c.createImageData(canvas.width, canvas.height);
   const data = img.data;
@@ -165,10 +174,10 @@ function paintGround(map: BattleMap, st: Style, seed: number): HTMLCanvasElement
   const oy = (seed % 89) * 7.7;
   let i = 0;
   for (let py = 0; py < canvas.height; py++) {
-    const ty = (py + 0.5) / GROUND;
+    const ty = area.y0 + (py + 0.5) / GROUND;
     const row = Math.min(H - 1, Math.floor(ty));
     for (let px = 0; px < canvas.width; px++, i += 4) {
-      const tx = (px + 0.5) / GROUND;
+      const tx = area.x0 + (px + 0.5) / GROUND;
       // Bend the lines between tiles, more in nature than where someone laid the ground.
       const here = row * W + Math.min(W - 1, Math.floor(tx));
       const sway = laid[here] ? 0.16 : 0.95;
@@ -287,36 +296,95 @@ export interface MapPainting {
 /** Something that stands on the map, drawn from the back (small `y`) to the front. */
 interface Standing { y: number; draw: () => void }
 
+/** Tiles from (x0, y0) to (x1, y1), both included. */
+interface Area { x0: number; y0: number; x1: number; y1: number }
+
+const grown = (map: BattleMap, a: Area, by: number): Area => ({ x0: Math.max(0, a.x0 - by), y0: Math.max(0, a.y0 - by), x1: Math.min(map.width - 1, a.x1 + by), y1: Math.min(map.height - 1, a.y1 + by) });
+
+/**
+ * What a map's picture goes by for as long as it's shown, from the way it was when it was first painted: its seed (maps of
+ * the same landscape differ from each other, by where things stand on them) and the corner of the field each tile of
+ * crops belongs to (it decides what grows there).
+ */
+interface Plan { seed: number; fields: Map<string, Point> }
+const plans = new WeakMap<BattleMap, Plan>();
+function planOf(map: BattleMap): Plan {
+  let plan = plans.get(map);
+  if (plan) return plan;
+  const seed = map.tiles.reduce((n, row, y) => row.reduce((m, t, x) => (m * 31 + t.length * (x + 3) + t.charCodeAt(0) * (y + 7)) >>> 0, n), 17) % 9973;
+  const fields = new Map<string, Point>();
+  map.tiles.forEach((row, y) => row.forEach((t, x) => {
+    if (t !== 'crops') return;
+    const corner = { x, y };
+    while (row[corner.x - 1] === 'crops') corner.x--;
+    while (map.tiles[corner.y - 1]?.[x] === 'crops') corner.y--;
+    fields.set(key(x, y), corner);
+  }));
+  plan = { seed, fields };
+  plans.set(map, plan);
+  return plan;
+}
+
 /** Paint a battle map. */
-export function paintMap(map: BattleMap, { tile: S, exit }: MapPainting): HTMLCanvasElement {
-  const { width: W, height: H } = map;
+export function paintMap(map: BattleMap, how: MapPainting): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(map.width * how.tile);
+  canvas.height = Math.ceil(map.height * how.tile);
+  paintArea(canvas, map, how, { x0: 0, y0: 0, x1: map.width - 1, y1: map.height - 1 });
+  return canvas;
+}
+
+/** How far around a changed tile its picture reaches: the ground runs on into its neighbours, trees stand over them. */
+const REACH = 2;
+
+/** Paint the parts of a painted map again where `changed` tiles look different now. */
+export function repaintMap(canvas: HTMLCanvasElement, map: BattleMap, how: MapPainting, changed: Point[]): void {
+  const areas = changed.map((p) => grown(map, { x0: p.x, y0: p.y, x1: p.x, y1: p.y }, REACH));
+  // Areas that overlap are painted as one.
+  for (let i = 0; i < areas.length; i++) {
+    for (let j = i + 1; j < areas.length; j++) {
+      const [a, b] = [areas[i], areas[j]];
+      if (a.x1 < b.x0 || b.x1 < a.x0 || a.y1 < b.y0 || b.y1 < a.y0) continue;
+      areas[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+      areas.splice(j, 1);
+      j = i; // (it may reach others now)
+    }
+  }
+  for (const a of areas) paintArea(canvas, map, how, a);
+}
+
+/** Paint the tiles in `area` of the map, with whatever stands around and reaches into it. */
+function paintArea(canvas: HTMLCanvasElement, map: BattleMap, { tile: S, exit }: MapPainting, area: Area): void {
   const look = map.look ?? 'meadow';
   const st = STYLES[look];
   const k = S / 56;
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(W * S);
-  canvas.height = Math.ceil(H * S);
   const c = canvas.getContext('2d')!;
-  // Maps of the same landscape differ from each other: by where things stand on them.
-  const seed = map.tiles.reduce((n, row, y) => row.reduce((m, t, x) => (m * 31 + t.length * (x + 3) + t.charCodeAt(0) * (y + 7)) >>> 0, n), 17) % 9973;
+  const { seed, fields } = planOf(map);
+  c.save();
+  c.beginPath();
+  c.rect(area.x0 * S, area.y0 * S, (area.x1 - area.x0 + 1) * S, (area.y1 - area.y0 + 1) * S);
+  c.clip();
   c.imageSmoothingQuality = 'high';
-  c.drawImage(paintGround(map, st, seed), 0, 0, canvas.width, canvas.height);
+  const under = grown(map, area, 1);
+  c.drawImage(paintGround(map, st, seed, under), under.x0 * S, under.y0 * S, (under.x1 - under.x0 + 1) * S, (under.y1 - under.y0 + 1) * S);
   c.fillStyle = grainPattern(c);
   c.fillRect(0, 0, canvas.width, canvas.height);
 
   const at = (x: number, y: number): Terrain | undefined => map.tiles[y]?.[x];
+  const near = grown(map, area, REACH);
   const each = (fn: (t: Terrain, x: number, y: number, r: Rand) => void, salt: number) => {
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) fn(map.tiles[y][x], x, y, tileRand(x + seed, y, salt));
+    for (let y = near.y0; y <= near.y1; y++) for (let x = near.x0; x <= near.x1; x++) fn(map.tiles[y][x], x, y, tileRand(x + seed, y, salt));
   };
   const standing: Standing[] = [];
   const stand = (y: number, draw: () => void) => standing.push({ y, draw });
 
-  if (st.floor === 'slab' || st.floor === 'walkway') paving(c, map, S, st.floor, seed);
+  if (st.floor === 'slab' || st.floor === 'walkway') paving(c, map, S, st.floor, seed, near);
   each((t, x, y, r) => lying(c, map, st, look, t, x, y, S, seed, r), 1);
   each((t, x, y, r) => {
     if (t === 'bridge') planks(c, map, x, y, S, r);
   }, 2);
-  if (map.heights) ledges(c, map, look, S, seed);
+  if (map.heights) ledges(c, map, look, S, seed, near);
+  for (const s of map.scars ?? []) if (s.x >= near.x0 && s.x <= near.x1 && s.y >= near.y0 && s.y <= near.y1) scar(c, s, S, tileRand(s.x + seed, s.y, s.on === 'tile' ? 61 : s.on === 'north' ? 62 : 63));
 
   // Village ground, faintly gilded.
   c.fillStyle = 'rgba(255,209,102,0.09)';
@@ -325,9 +393,9 @@ export function paintMap(map: BattleMap, { tile: S, exit }: MapPainting): HTMLCa
 
   // Walls and cliffs, each as one mass. (Rocks on their own, or two together, are boulders.)
   const cliffs = st.rock.tall && !st.rock.standing ? clusters(map, 'rock', 3) : new Set<string>();
-  if (st.wall) mass(c, map, S, seed, (x, y) => at(x, y) === 'wall', { style: st.wall });
-  if (cliffs.size) mass(c, map, S, seed, (x, y) => cliffs.has(key(x, y)), { style: 'cliff', color: st.rock.color, moss: st.rock.moss, snow: st.rock.snow });
-  if (look === 'arena') mass(c, map, S, seed, (x, y) => at(x, y) === 'rock', { style: 'masonry', color: 0x9a9080 });
+  if (st.wall) mass(c, map, S, seed, (x, y) => at(x, y) === 'wall', { style: st.wall }, near);
+  if (cliffs.size) mass(c, map, S, seed, (x, y) => cliffs.has(key(x, y)), { style: 'cliff', color: st.rock.color, moss: st.rock.moss, snow: st.rock.snow }, near);
+  if (look === 'arena') mass(c, map, S, seed, (x, y) => at(x, y) === 'rock', { style: 'masonry', color: 0x9a9080 }, near);
   each((t, x, y, r) => {
     const px = x * S;
     const py = y * S;
@@ -343,7 +411,7 @@ export function paintMap(map: BattleMap, { tile: S, exit }: MapPainting): HTMLCa
         stand(py + S * 0.8, () => drawProp(c, map.props?.[key(x, y)] ?? 'boulder', px, py, S, look, r));
         break;
       case 'crops':
-        crops(c, map, x, y, S, seed, stand);
+        crops(c, fields.get(key(x, y)) ?? { x, y }, x, y, S, seed, stand);
         break;
       case 'undergrowth':
         scrub(c, map, st, x, y, S, stand, r);
@@ -364,7 +432,7 @@ export function paintMap(map: BattleMap, { tile: S, exit }: MapPainting): HTMLCa
   for (const s of standing) s.draw();
   // Dusk under the ground, a little haze high up.
   if (look === 'cave' || look === 'sewers' || look === 'crypt') gloom(c, map, S, seed);
-  return canvas;
+  c.restore();
 }
 
 /** The tiles of a terrain that lie together in groups of `least` or more. */
@@ -391,12 +459,12 @@ function clusters(map: BattleMap, t: Terrain, least: number): Set<string> {
 }
 
 /** Solid ground taller than anyone (walls, cliffs): shadows round it, its tops as one surface, darker further in, and its fronts. */
-function mass(c: Ctx, map: BattleMap, S: number, seed: number, is: (x: number, y: number) => boolean, paint: WallPaint): void {
+function mass(c: Ctx, map: BattleMap, S: number, seed: number, is: (x: number, y: number) => boolean, paint: WallPaint, area: Area): void {
   const k = S / 56;
   const { width: W, height: H } = map;
   const inside = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || is(x, y);
   const cells: { x: number; y: number; near: WallNear }[] = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (is(x, y)) cells.push({ x, y, near: { n: inside(x, y - 1), s: inside(x, y + 1), e: inside(x + 1, y), w: inside(x - 1, y) } });
+  for (let y = area.y0; y <= area.y1; y++) for (let x = area.x0; x <= area.x1; x++) if (is(x, y)) cells.push({ x, y, near: { n: inside(x, y - 1), s: inside(x, y + 1), e: inside(x + 1, y), w: inside(x - 1, y) } });
   if (!cells.length) return;
   for (const { x, y, near } of cells) {
     if (!near.s) shadowBand(c, x * S, (y + 1) * S, S, 15 * k, 'down');
@@ -480,7 +548,7 @@ function lying(c: Ctx, map: BattleMap, st: Style, look: Look, t: Terrain, x: num
   const spot = (): [number, number] => [px + between(-0.04, 1.04, r) * S, py + between(-0.02, 1.02, r) * S];
   // How lush the ground is here: it changes over a few tiles, so growth comes and goes across the map.
   const lush = noiseAt(x * 8 + seed, y * 8 + seed * 0.7);
-  const ground = t === 'tree' || t === 'undergrowth' || t === 'prop' || t === 'rock' || t === 'building' ? (map.look === 'coast' ? 'sand' : look === 'mountains' ? 'stone' : look === 'peaks' ? 'snow' : look === 'cave' || look === 'slums' || look === 'crypt' || look === 'keep' || look === 'camp' || look === 'sewers' ? 'floor' : 'grass') : t;
+  const ground = t === 'prop' && map.props?.[key(x, y)] === 'charredTrunk' ? 'ash' : t === 'tree' || t === 'undergrowth' || t === 'prop' || t === 'rock' || t === 'building' ? (map.look === 'coast' ? 'sand' : look === 'mountains' ? 'stone' : look === 'peaks' ? 'snow' : look === 'cave' || look === 'slums' || look === 'crypt' || look === 'keep' || look === 'camp' || look === 'sewers' ? 'floor' : 'grass') : t;
   switch (ground) {
     case 'grass': {
       const mat = MATERIALS[st.grass].ramp;
@@ -620,6 +688,40 @@ function lying(c: Ctx, map: BattleMap, st: Style, look: Look, t: Terrain, x: num
       for (let i = 0; i < 3; i++) if (look === 'moor' || r() < 0.3) tufts(c, ...spot(), 5 * k, k * 1.35, 0x6d7440, 6, r);
       break;
     }
+    case 'ash': {
+      // Black stubble and soot, with a grey dusting of ash.
+      for (let i = 0; i < 4; i++) fillShape(c, roughRing(...spot(), between(7, 15, r) * k, between(4, 8, r) * k, 0.45, r, 10), css(pick([0x120f0c, 0x1a1612, 0x6f675c], r), between(0.22, 0.42, r)), true);
+      for (let i = 0; i < 13; i++) {
+        const [gx, gy] = spot();
+        for (let b = -1; b <= 1; b++) line(c, gx + b * 1.2 * k, gy, gx + b * between(1.4, 3, r) * k, gy - between(2, 5.5, r) * k, css(shade(0x17130f, between(0, 0.14, r)), 0.9), 0.9 * k);
+      }
+      for (let i = 0; i < 12; i++) ellipse(c, ...spot(), between(0.7, 2.2, r) * k, between(0.5, 1.4, r) * k, css(pick([0x9a9186, 0x7d756a, 0x0f0c0a], r), 0.6));
+      for (let i = 0; i < 3; i++) if (r() < 0.4) ellipse(c, ...spot(), 1.1 * k, 0.8 * k, css(0xc8561f, 0.75));
+      break;
+    }
+    case 'ice': {
+      // A sheet with cracks through it and light sliding over it.
+      for (let i = 0; i < 3; i++) {
+        const [sx, sy] = spot();
+        fillShape(c, roughRing(sx, sy, between(10, 19, r) * k, between(4, 8, r) * k, 0.3, r, 10), css(pick([0xf4fbfd, 0x7faabd], r), 0.26), true);
+      }
+      for (let i = 0; i < 3; i++) if (r() < 0.8) {
+        const [cx, cy] = spot();
+        crack(c, cx, cy, k * 1.25, 0xffffff, r);
+        crack(c, cx, cy, k, 0x4f7f96, r);
+      }
+      for (let i = 0; i < 3; i++) {
+        const [sx, sy] = spot();
+        line(c, sx, sy, sx + between(6, 14, r) * k, sy - between(3, 7, r) * k, css(0xffffff, 0.5), between(1, 2.2, r) * k);
+      }
+      break;
+    }
+    case 'frozenMud': {
+      for (let i = 0; i < 4; i++) crack(c, ...spot(), k * 1.1, 0x2a241d, r);
+      for (let i = 0; i < 5; i++) fillShape(c, roughRing(...spot(), between(5, 12, r) * k, between(2.5, 5, r) * k, 0.4, r, 9), css(0xe9f2f6, 0.34), true);
+      for (let i = 0; i < 9; i++) ellipse(c, ...spot(), 0.8 * k, 0.7 * k, css(0xffffff, 0.8));
+      break;
+    }
     case 'river':
     case 'water': {
       const sewage = st.river === 'sewage';
@@ -651,6 +753,30 @@ function lying(c: Ctx, map: BattleMap, st: Style, look: Look, t: Terrain, x: num
     }
     default:
       break;
+  }
+}
+
+/** What's left where something broke or burnt down, on a tile or along the line it stood on. */
+function scar(c: Ctx, s: NonNullable<BattleMap['scars']>[number], S: number, r: Rand): void {
+  const k = S / 56;
+  const [px, py] = [s.x * S, s.y * S];
+  const spot: Spot = () => (s.on === 'tile' ? [px + between(0.14, 0.86, r) * S, py + between(0.2, 0.9, r) * S]
+    : s.on === 'north' ? [px + between(0.04, 0.96, r) * S, py + between(-8, 8, r) * k] : [px + between(-8, 8, r) * k, py + between(0.04, 0.96, r) * S]);
+  if (s.kind === 'stone') {
+    for (let i = 0; i < 9; i++) stone(c, ...spot(), between(4, 10, r) * k, between(3, 7, r) * k, shade(0x8b867a, (r() - 0.5) * 0.24), r);
+    return;
+  }
+  const burnt = s.kind === 'ash';
+  if (burnt) for (let i = 0; i < 6; i++) fillShape(c, roughRing(...spot(), between(5, 11, r) * k, between(3, 6, r) * k, 0.4, r, 9), css(pick([0x15110e, 0x221d18, 0x6b6359], r), 0.4), true);
+  // Splinters and bits of plank, or what the fire left of them.
+  for (let i = 0; i < (burnt ? 5 : 11); i++) {
+    const [x, y] = spot();
+    const a = r() * Math.PI;
+    const len = between(3, 9, r) * k;
+    const w = between(1.2, 3, r) * k;
+    const wood = burnt ? 0x211a14 : pick([0x8a6a44, 0x74583a, 0x9c7a50], r);
+    line(c, x + 1 * k, y + 1.4 * k, x + Math.cos(a) * len + 1 * k, y + Math.sin(a) * len * 0.7 + 1.4 * k, css(0x0d0a07, 0.35), w);
+    line(c, x, y, x + Math.cos(a) * len, y + Math.sin(a) * len * 0.7, css(shade(wood, between(-0.15, 0.15, r))), w);
   }
 }
 
@@ -747,22 +873,27 @@ function lily(c: Ctx, x: number, y: number, k: number, r: Rand): void {
 }
 
 /** Slabs or bricks laid in courses that run on from tile to tile, some worn away or overgrown. */
-function paving(c: Ctx, map: BattleMap, S: number, kind: 'slab' | 'walkway', seed: number): void {
+function paving(c: Ctx, map: BattleMap, S: number, kind: 'slab' | 'walkway', seed: number, area: Area): void {
   const k = S / 56;
   const rowH = (kind === 'slab' ? 0.44 : 0.27) * S;
   const rows = Math.ceil((map.height * S) / rowH);
   const paved = (px: number, py: number) => {
     const t = map.tiles[Math.floor(py / S)]?.[Math.floor(px / S)];
-    return t === 'floor' || t === 'rubble' || t === 'prop' || t === 'wall';
+    return t === 'floor' || t === 'rubble' || (t === 'prop' && map.props?.[key(Math.floor(px / S), Math.floor(py / S))] !== 'charredTrunk') || t === 'wall';
   };
   const base = kind === 'slab' ? (map.look === 'ruins' ? 0x9a927f : 0x7d776b) : 0x666b5e;
   const old = map.look === 'ruins' ? 0.3 : 0.04;
   for (let row = 0; row < rows; row++) {
-    const r = tileRand(seed, row, 41);
-    let x = -r() * S * 0.5;
+    const course = tileRand(seed, row, 41);
+    let next = -course() * S * 0.5;
     const y = row * rowH;
-    while (x < map.width * S) {
-      const w = (kind === 'slab' ? between(0.42, 0.86, r) : between(0.42, 0.6, r)) * S;
+    if (y + rowH < area.y0 * S || y > (area.y1 + 1) * S) continue;
+    for (let i = 0; next < map.width * S; i++) {
+      const x = next;
+      const w = (kind === 'slab' ? between(0.42, 0.86, course) : between(0.42, 0.6, course)) * S;
+      next += w;
+      if (next < area.x0 * S || x > (area.x1 + 1) * S) continue;
+      const r = tileRand(i + seed, row, 42);
       const [mx, my] = [x + w / 2, y + rowH / 2];
       const inside = paved(mx, my) && paved(x + 3 * k, my) && paved(x + w - 3 * k, my) && paved(mx, y + 2 * k) && paved(mx, y + rowH - 2 * k);
       const worn = noiseAt(mx / S * 22 + seed, my / S * 22);
@@ -782,7 +913,6 @@ function paving(c: Ctx, map: BattleMap, S: number, kind: 'slab' | 'walkway', see
         pebbles(c, () => [x + r() * w, y + r() * rowH], 3, k, base, r);
         if (map.look === 'ruins') tufts(c, mx, my + 3 * k, w * 0.3, k, 0x6d7a3c, 6, r);
       }
-      x += w;
     }
   }
 }
@@ -843,13 +973,13 @@ function planks(c: Ctx, map: BattleMap, x: number, y: number, S: number, r: Rand
 // ---- ledges and slopes ------------------------------------------------------------------------------------------
 
 /** The sides of high ground: a face of earth or rock below its edge, and the way its slopes run up. */
-function ledges(c: Ctx, map: BattleMap, look: Look, S: number, seed: number): void {
+function ledges(c: Ctx, map: BattleMap, look: Look, S: number, seed: number, area: Area): void {
   const k = S / 56;
   const rocky = look === 'mountains' || look === 'peaks' || look === 'valley';
   const face = rocky ? 0x7c7264 : look === 'coast' ? 0x9a8058 : 0x7a6346;
   const h = (x: number, y: number) => map.heights![Math.max(0, Math.min(map.height - 1, y))][Math.max(0, Math.min(map.width - 1, x))];
-  for (let y = 0; y < map.height; y++) {
-    for (let x = 0; x < map.width; x++) {
+  for (let y = area.y0; y <= area.y1; y++) {
+    for (let x = area.x0; x <= area.x1; x++) {
       const r = tileRand(x + seed, y, 23);
       const here = h(x, y);
       const px = x * S;
@@ -970,13 +1100,9 @@ function slope(c: Ctx, map: BattleMap, x: number, y: number, S: number, look: Lo
 // ---- what grows ----------------------------------------------------------------------------------------------------
 
 /** A tile of tall crops: rows of wheat, barley or maize, the same over a whole field. */
-function crops(c: Ctx, map: BattleMap, x: number, y: number, S: number, seed: number, stand: (y: number, draw: () => void) => void): void {
+function crops(c: Ctx, field: Point, x: number, y: number, S: number, seed: number, stand: (y: number, draw: () => void) => void): void {
   const k = S / 56;
-  // The field's own corner of the map decides what grows there.
-  let fx = x;
-  let fy = y;
-  while (map.tiles[y]?.[fx - 1] === 'crops') fx--;
-  while (map.tiles[fy - 1]?.[x] === 'crops') fy--;
+  const { x: fx, y: fy } = field;
   const maize = tileRand(Math.floor(fx / 3) + seed, Math.floor(fy / 3), 88)() < 0.28;
   const base = maize ? 0x5d7a30 : noiseAt(fx * 13 + seed, fy * 13) > 0.5 ? 0xc79f45 : 0xb89a50;
   softSpot(c, (x + 0.5) * S, (y + 0.6) * S, S * 0.6, S * 0.5, 0x1a1408, 0.35);

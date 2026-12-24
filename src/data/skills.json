@@ -95,6 +95,11 @@
     "monster": { "name": "Monster", "description": "A natural attack used by monsters." },
     "support": { "name": "Support", "description": "Restores or protects. Works only on your own side (yourself included)." },
     "toggle": { "name": "Toggle", "description": "Switches an effect on, paying its mana cost. It stays on, costing mana every turn, until you use it again (free) or run out of mana." },
+    "fire": { "name": "Fire", "description": "Sets undergrowth, crops, trees and anything wooden on the tiles it hits on fire, cover it strikes over included. The fire spreads (see Wildfire in the Guide). Melts ice." },
+    "ice": { "name": "Ice", "description": "Freezes shallow water and mud on the tiles it hits, so they can be walked on, and puts out fire there." },
+    "lightning": { "name": "Lightning", "description": "Sets what burns on fire. Striking shallow water, it runs through the water up to 2 tiles around, weaker the further it gets." },
+    "smashing": { "name": "Smashing", "description": "Breaks frail and sturdy things where it lands, and cover it strikes over: fences, hedges, barricades, logs, gravestones, crates, carts. Running, it goes straight through them." },
+    "shattering": { "name": "Shattering", "description": "Breaks everything a Smashing skill does, and stone walls, tombs and columns. Fells trees." },
     "holy": { "name": "Holy", "description": "Holy damage: it stops some undead from regenerating and from cheating death." },
     "passive": { "name": "Passive", "description": "Always in effect once learned. It isn't used from the skill bar." }
   },
@@ -113,7 +118,7 @@
     "shocked": { "name": "Shocked", "debuff": true, "stacking": true, "decay": true, "tick": "end", "failChance": 0.25, "description": "Each move or skill (not toggles) has a 25% chance to fail, still spending its AP, mana and cooldown. Loses a stack at the end of each turn." },
     "slow": { "name": "Slow", "debuff": true, "stacking": false, "tick": "end", "statPct": { "movement": -0.25 }, "description": "-25% Movement. Doesn't stack and can't Freeze; getting slowed again only renews it." },
     "steeled": { "name": "Steeled", "debuff": false, "stacking": false, "tick": "end", "separate": true, "overflowGuard": { "turns": 2 }, "statMods": { "resist": 100 }, "description": "+100 Resist for 2 turns, gained each time a 3rd stack sets off its effect on the unit (Burn's Explosion, Chilled's Freeze). Each one counts on its own: two in a turn give +200 Resist, and each runs out on its own time." },
-    "frozen": { "name": "Frozen", "debuff": true, "stacking": false, "frozen": true, "tick": "end", "description": "Chilled's 3rd stack: can't move for one turn. It loses its movement AP, and Frozen wears off at the end of that turn." },
+    "frozen": { "name": "Frozen", "debuff": true, "stacking": false, "frozen": true, "tick": "end", "zone": {"name": "Frozen Ground", "element": "ice", "radius": 0, "turns": 2, "hit": {"mAtk": 0.5}, "applyStatus": [{"status": "chilled", "stacks": 1}], "endTurnHits": 2}, "description": "Chilled's 3rd stack: can't move for one turn. It loses its movement AP, and Frozen wears off at the end of that turn. The ground under it freezes for 2 turns." },
     "blind": { "name": "Blinded", "debuff": true, "stacking": false, "tick": "end", "statPct": { "pAtk": -0.3, "mAtk": -0.3 }, "description": "-30% P.Atk and M.Atk." },
     "exposed": { "name": "Exposed", "debuff": true, "stacking": false, "tick": "start", "statPct": { "defense": -1 }, "description": "No Defense." },
     "stealth": { "name": "Stealthed", "debuff": false, "stacking": false, "tick": "start", "stealth": true, "description": "Enemies can't target you directly or trigger overwatch on you; area attacks still hit. Ends early if you attack." },
@@ -147,6 +152,11 @@
     "mist": {"name": "Mist", "debuff": false, "stacking": false, "tick": "end", "statMods": {"movement": 8}, "description": "+2 tiles of Movement this turn."}
   },
 
+  "wildfire": {
+    "_comment": "Fire on the ground that burns what's there (see burning in stats.json for how long): what it does to whoever enters a burning tile or ends a turn on one.",
+    "name": "Wildfire", "element": "fire", "radius": 0, "turns": 1, "applyStatus": [{"status": "burn", "stacks": 1}], "endTurnHits": 1
+  },
+
   "skills": {
     "basic_attack": {
       "name": "Basic Attack", "description": "Strike an enemy within your weapon's range. An adjacent target becomes engaged.",
@@ -156,7 +166,7 @@
     },
     "shield_slam": {
       "name": "Shield Slam", "description": "Slam an enemy within your weapon's range with your shield.",
-      "tags": ["weapon", "melee", "engage", "physical"],
+      "tags": ["weapon", "melee", "engage", "physical", "smashing"],
       "target": "unit", "affects": "enemy", "range": 1.5, "weaponRange": 1, "minRange": 1, "cooldown": 2, "mana": 30,
       "hits": [{ "pAtk": 0.6, "def": 1.2 }]
     },
@@ -285,7 +295,7 @@
     },
     "ignite": {
       "name": "Ignite", "description": "Set an enemy on fire.",
-      "tags": ["debuff", "magical"],
+      "tags": ["debuff", "magical", "fire"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "ap": 1, "cooldown": 1, "mana": 30,
       "hits": [{ "mAtk": 0.2 }],
       "applyStatus": [{ "status": "burn", "stacks": 2 }],
@@ -293,7 +303,7 @@
     },
     "freeze": {
       "name": "Freeze", "description": "Chill an enemy, slowing it down.",
-      "tags": ["debuff", "magical"],
+      "tags": ["debuff", "magical", "ice"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "ap": 1, "cooldown": 1, "mana": 30,
       "hits": [{ "mAtk": 0.2 }],
       "applyStatus": [{ "status": "chilled", "stacks": 2 }],
@@ -301,14 +311,14 @@
     },
     "fireball": {
       "name": "Fireball", "description": "Hurl a fireball that sets an enemy alight.",
-      "tags": ["projectile", "debuff", "magical"],
+      "tags": ["projectile", "debuff", "magical", "fire"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "mana": 40, "level": 2,
       "hits": [{ "mAtk": 1.2 }],
       "applyStatus": [{ "status": "burn", "stacks": 1 }]
     },
     "iceblast": {
       "name": "Iceblast", "description": "Hurl a shard of ice that chills an enemy.",
-      "tags": ["projectile", "debuff", "magical"],
+      "tags": ["projectile", "debuff", "magical", "ice"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "mana": 40, "level": 2,
       "hits": [{ "mAtk": 1.2 }],
       "applyStatus": [{ "status": "chilled", "stacks": 1 }]
@@ -332,26 +342,26 @@
       "hits": [{ "mAtk": 0.5 }], "push": 2
     },
     "lightning_strike": {
-      "name": "Lightning Strike", "description": "Mark a tile. At the start of your next turn, lightning strikes whoever stands there, friend or foe, and shocks them.",
-      "tags": ["debuff", "magical"],
+      "name": "Lightning Strike", "description": "Mark a tile. At the start of your next turn, lightning strikes whoever stands there, friend or foe, and shocks them. In shallow water it runs on to the tiles around.",
+      "tags": ["debuff", "magical", "lightning"],
       "target": "ground", "affects": "any", "range": 6, "minRange": 0, "cooldown": 3, "mana": 40, "level": 5,
       "zone": { "radius": 0, "turns": 1, "hit": { "mAtk": 2 }, "applyStatus": [{ "status": "shocked", "stacks": 1 }], "endTurnHits": 0, "delayed": true }
     },
     "firestorm": {
       "name": "Firestorm", "description": "Cover a 3x3 area in a firestorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it burns.",
-      "tags": ["area", "debuff", "magical"],
+      "tags": ["area", "debuff", "magical", "fire"],
       "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
       "zone": { "element": "fire", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 2, "castHits": 1 }
     },
     "blizzard": {
       "name": "Blizzard", "description": "Cover a 3x3 area in a snowstorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it is chilled, and can freeze.",
-      "tags": ["area", "debuff", "magical"],
+      "tags": ["area", "debuff", "magical", "ice"],
       "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
       "zone": { "element": "ice", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "chilled", "stacks": 1 }], "endTurnHits": 2, "castHits": 1 }
     },
     "explosion_spell": {
       "name": "Explosion!", "description": "The ultimate magic, the stuff of dreams! Pour all your mana into a blast that goes off at the start of your next turn, hitting everyone in a wide circle, friend or foe. It hits hardest at the center.",
-      "tags": ["area", "magical"],
+      "tags": ["area", "magical", "fire", "shattering"],
       "target": "ground", "affects": "any", "range": 6, "minRange": 0, "cooldown": 5, "mana": 100, "allMana": true, "level": 9,
       "zone": { "radius": 3, "turns": 1, "hit": { "mAtk": 3 }, "hitPerMana": 1.5, "edgeDamage": 0.3333, "endTurnHits": 0, "delayed": true }
     },
@@ -447,7 +457,7 @@
     },
     "heroic_leap": {
       "name": "Heroic Leap", "description": "Leap to a tile and slam down, striking everyone around where you land, with Charge's reach and force. Each unit hit hardens your guard.",
-      "tags": ["leap", "area", "physical"],
+      "tags": ["leap", "area", "physical", "smashing"],
       "target": "emptyTile", "affects": "any", "range": 4, "minRange": 1, "cooldown": 3, "level": 5,
       "aoeRadius": 1.5, "selfStatusPerUnitHit": { "status": "heroic_guard", "turns": 1 },
       "upgradeOf": "charge", "choice": "charge_upgrade",
@@ -479,7 +489,7 @@
     },
     "brutalize": {
       "name": "Brutalize", "description": "Wind up a devastating blow on an adjacent tile. It lands at the start of your next turn on whoever stands there, friend or foe.",
-      "tags": ["physical"],
+      "tags": ["physical", "shattering"],
       "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 40, "level": 6,
       "zone": { "radius": 0, "turns": 1, "hit": { "pAtk": 2.5 }, "endTurnHits": 0, "delayed": true }
     },
@@ -554,7 +564,7 @@
     },
     "power_strike": {
       "name": "Power Strike", "description": "A heavy blow with your weapon that carries through to whoever stands behind the target, allies included.",
-      "tags": ["weapon"],
+      "tags": ["weapon", "smashing"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 40, "level": 4,
       "basicAttack": 1, "basicAttackDamage": [1.5], "pierce": 1
     },
@@ -645,14 +655,14 @@
     },
     "reaping_arc": {
       "name": "Reaping Arc", "description": "Sweep a grave-cold blade through every enemy around you.",
-      "tags": ["melee", "area", "physical", "debuff"],
+      "tags": ["melee", "area", "physical", "debuff", "ice"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 1.5, "cooldown": 3,
       "hits": [{ "pAtk": 0.8 }],
       "applyStatus": [{ "status": "chilled", "stacks": 1 }]
     },
     "ride_down": {
       "name": "Ride Down", "description": "Run at an enemy and bowl it over.",
-      "tags": ["movement", "melee", "physical", "knockback"],
+      "tags": ["movement", "melee", "physical", "knockback", "smashing"],
       "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3,
       "hits": [{ "pAtk": 0.9 }], "charge": true, "knockback": 1
     },
@@ -668,7 +678,7 @@
     },
     "witchfire": {
       "name": "Witchfire", "description": "Hurl green witchfire that sets an enemy alight.",
-      "tags": ["projectile", "magical", "debuff"],
+      "tags": ["projectile", "magical", "debuff", "fire"],
       "target": "unit", "affects": "enemy", "range": 5, "minRange": 1, "los": "sight", "cooldown": 2, "hits": [{"mAtk": 1.6}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "set_spear": {
@@ -799,7 +809,7 @@
     },
     "smash": {
       "name": "Smash", "description": "A crushing overhead blow that sends an enemy flying.",
-      "tags": ["monster", "melee", "knockback", "physical"],
+      "tags": ["monster", "melee", "knockback", "physical", "smashing"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3,
       "hits": [{ "pAtk": 1.3 }], "knockback": 1
     },
@@ -841,7 +851,7 @@
     },
     "chill_touch": {
       "name": "Chill Touch", "description": "A freezing touch that drains warmth and chills an adjacent enemy.",
-      "tags": ["monster", "melee", "engage", "magical", "debuff"],
+      "tags": ["monster", "melee", "engage", "magical", "debuff", "ice"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2,
       "hits": [{ "mAtk": 1 }], "applyStatus": [{ "status": "chilled", "stacks": 1 }]
     },
@@ -859,7 +869,7 @@
     },
     "hellfire": {
       "name": "Hellfire", "description": "Hurl hellfire that sets an enemy ablaze.",
-      "tags": ["monster", "projectile", "debuff", "magical"],
+      "tags": ["monster", "projectile", "debuff", "magical", "fire"],
       "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 3,
       "hits": [{ "mAtk": 1.1 }], "applyStatus": [{ "status": "burn", "stacks": 2 }]
     },
@@ -896,7 +906,7 @@
     },
     "tusk_charge": {
       "name": "Tusk Charge", "description": "Charge at an enemy and toss it aside.",
-      "tags": ["monster", "movement", "melee", "physical", "knockback"],
+      "tags": ["monster", "movement", "melee", "physical", "knockback", "smashing"],
       "target": "unit", "affects": "enemy", "range": 4, "rangeScale": 1, "minRange": 1, "cooldown": 3, "hits": [{"pAtk": 1}], "charge": true, "knockback": 1
     },
     "ferocity": {
@@ -976,7 +986,7 @@
     },
     "wing_buffet_great": {
       "name": "Wing Buffet", "description": "Beat its great wings to throw back every enemy nearby.",
-      "tags": ["monster", "melee", "area", "physical", "knockback"],
+      "tags": ["monster", "melee", "area", "physical", "knockback", "smashing"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 2, "cooldown": 3, "hits": [{"pAtk": 0.5}], "knockback": 2
     },
     "flight": {
@@ -1006,37 +1016,37 @@
     },
     "fire_breath_3": {
       "name": "Fire Breath", "description": "Breathe a gout of fire over the enemies in front of it.",
-      "tags": ["monster", "area", "magical", "debuff"],
+      "tags": ["monster", "area", "magical", "debuff", "fire"],
       "target": "cone", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "cone": {"angle": 60, "radius": 3, "interrupt": false, "attack": true}, "hits": [{"mAtk": 0.8}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "fire_breath_4": {
       "name": "Fire Breath", "description": "Breathe a gout of fire over the enemies in front of it.",
-      "tags": ["monster", "area", "magical", "debuff"],
+      "tags": ["monster", "area", "magical", "debuff", "fire"],
       "target": "cone", "affects": "enemy", "range": 4, "minRange": 1, "cooldown": 3, "cone": {"angle": 60, "radius": 4, "interrupt": false, "attack": true}, "hits": [{"mAtk": 1.0}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "fire_breath_5": {
       "name": "Fire Breath", "description": "Breathe a roaring gout of fire over the enemies in front of it.",
-      "tags": ["monster", "area", "magical", "debuff"],
+      "tags": ["monster", "area", "magical", "debuff", "fire"],
       "target": "cone", "affects": "enemy", "range": 5, "minRange": 1, "cooldown": 3, "cone": {"angle": 60, "radius": 5, "interrupt": false, "attack": true}, "hits": [{"mAtk": 1.2}], "applyStatus": [{"status": "burn", "stacks": 2}]
     },
     "fire_breath_6": {
       "name": "Fire Breath", "description": "Breathe a roaring gout of fire over the enemies in front of it.",
-      "tags": ["monster", "area", "magical", "debuff"],
+      "tags": ["monster", "area", "magical", "debuff", "fire"],
       "target": "cone", "affects": "enemy", "range": 6, "minRange": 1, "cooldown": 3, "cone": {"angle": 60, "radius": 6, "interrupt": false, "attack": true}, "hits": [{"mAtk": 1.3}], "applyStatus": [{"status": "burn", "stacks": 2}]
     },
     "hellfire_breath": {
       "name": "Fire Breath", "description": "Breathe hellfire over the enemies in front of it.",
-      "tags": ["monster", "area", "magical", "debuff"],
+      "tags": ["monster", "area", "magical", "debuff", "fire"],
       "target": "cone", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "cone": {"angle": 60, "radius": 3, "interrupt": false, "attack": true}, "hits": [{"mAtk": 0.7}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "tail_sweep": {
       "name": "Tail Sweep", "description": "Sweep its tail through every enemy next to it.",
-      "tags": ["monster", "melee", "area", "physical", "knockback"],
+      "tags": ["monster", "melee", "area", "physical", "knockback", "smashing"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 1.5, "cooldown": 3, "hits": [{"pAtk": 0.7}], "knockback": 1
     },
     "tail_sweep_great": {
       "name": "Tail Sweep", "description": "Sweep its huge tail through every enemy nearby.",
-      "tags": ["monster", "melee", "area", "physical", "knockback"],
+      "tags": ["monster", "melee", "area", "physical", "knockback", "shattering"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 2, "cooldown": 3, "hits": [{"pAtk": 0.8}], "knockback": 2
     },
     "frightful_presence_3": {
@@ -1121,7 +1131,7 @@
     },
     "hurl_rock": {
       "name": "Hurl Rock", "description": "Throw a rock at an enemy a few tiles away.",
-      "tags": ["monster", "projectile", "physical"],
+      "tags": ["monster", "projectile", "physical", "smashing"],
       "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 2, "hits": [{"pAtk": 0.8}]
     },
     "greataxe": {
@@ -1131,17 +1141,17 @@
     },
     "great_club": {
       "name": "Great Club", "description": "Swing a tree-sized club at an enemy up to two tiles away.",
-      "tags": ["monster", "melee", "physical"],
+      "tags": ["monster", "melee", "physical", "smashing"],
       "target": "unit", "affects": "enemy", "range": 2, "minRange": 1, "cooldown": 1, "hits": [{"pAtk": 1}], "engageWithin": 1.5
     },
     "hurl_boulder": {
       "name": "Hurl Boulder", "description": "Hurl a boulder that crushes everyone where it lands.",
-      "tags": ["monster", "area", "projectile", "physical"],
+      "tags": ["monster", "area", "projectile", "physical", "shattering"],
       "target": "ground", "affects": "enemy", "range": 6, "minRange": 1, "cooldown": 3, "aoeRadius": 1, "hits": [{"pAtk": 0.7}], "los": "sight"
     },
     "stomp": {
       "name": "Stomp", "description": "Stamp the ground so every enemy nearby staggers.",
-      "tags": ["monster", "melee", "area", "physical", "debuff"],
+      "tags": ["monster", "melee", "area", "physical", "debuff", "smashing"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 1.5, "cooldown": 3, "hits": [{"pAtk": 0.6}], "applyStatus": [{"status": "staggered", "turns": 1}]
     },
     "grab": {
@@ -1211,7 +1221,7 @@
     },
     "death_wave": {
       "name": "Death Wave", "description": "A wave of grave-cold death over an area.",
-      "tags": ["monster", "area", "magical", "debuff"],
+      "tags": ["monster", "area", "magical", "debuff", "ice"],
       "target": "ground", "affects": "enemy", "range": 6, "minRange": 1, "cooldown": 3, "aoeRadius": 2, "hits": [{"mAtk": 0.8}], "los": "sight", "applyStatus": [{"status": "chilled", "stacks": 1}]
     },
     "raise_dead_3": {
@@ -1221,7 +1231,7 @@
     },
     "firebolt": {
       "name": "Firebolt", "description": "Spit a bolt of fire.",
-      "tags": ["monster", "projectile", "magical"],
+      "tags": ["monster", "projectile", "magical", "fire"],
       "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 1, "hits": [{"mAtk": 0.8}]
     },
     "vanish": {
@@ -1231,7 +1241,7 @@
     },
     "burning_bite": {
       "name": "Burning Bite", "description": "A bite with burning fangs.",
-      "tags": ["monster", "melee", "engage", "physical", "debuff"],
+      "tags": ["monster", "melee", "engage", "physical", "debuff", "fire"],
       "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 1, "hits": [{"pAtk": 1}], "applyStatus": [{"status": "burn", "stacks": 1}]
     },
     "aura_of_dread": {
@@ -1246,7 +1256,7 @@
     },
     "ground_pound": {
       "name": "Ground Pound", "description": "Pound the ground so every enemy nearby staggers.",
-      "tags": ["monster", "melee", "area", "physical", "debuff"],
+      "tags": ["monster", "melee", "area", "physical", "debuff", "smashing"],
       "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 1.5, "cooldown": 3, "hits": [{"pAtk": 0.7}], "applyStatus": [{"status": "staggered", "turns": 1}]
     },
     "unstoppable": {

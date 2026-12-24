@@ -566,14 +566,30 @@ A battle's map is one of the **landscapes** in `src/data/lands.ts`, laid out by 
 | Heavy: stone wall, boulders, barricade, low obstacles | -35% | -15% | 6 |
 
 - A **shot** is a projectile from further than the next tile. One from right on the other side, melee, breath and Keening count as **blows**. **Arcing** shots (Indirect Shot, Volley) drop behind cover, and **blasts** (Smite, ground effects) go round it (`hitKind` and `groundPcts` in `src/game/battle.ts`).
-- Charges can't cross it, diagonal steps can't pass its end, and a unit thrown against it crashes.
+- Charges can't cross it unless they break it (below), diagonal steps can't pass its end, and a unit thrown against it crashes.
 - Hovering a tile marks its covered sides with a shield (full: heavy, half: light), and an attack's preview says what cover, undergrowth or height does to it.
 
 **Undergrowth** takes 15% and **tall crops** 10% off projectiles from any side, arcing ones too (`concealment`).
 
 **High ground** (`highGround`; `BattleMap.heights`): a unit a level above another deals it 10% more damage and takes 10% less from it, sees 1 tile further a level, and hills block the view between units below them on both sides. A slope is half a level and costs nothing extra; climbing a ledge costs 8 extra Movement, going down one 2. A unit thrown off a ledge falls.
 
-The AI knows all this: it walks by what the ground costs, humans go from cover to cover, and everyone but beasts likes a place sheltered from shooters.
+**Breaking terrain** (`src/game/ground.ts`; toughness in `COVERS` and `PROPS`, `src/data/lands.ts`): nothing has Health or is random. A skill breaks everything up to its force where it lands, and the cover it strikes over; its own hit still counts that cover. Skills carry their force as a tag in `skills.json`.
+
+| Breaks to | What | Leaves |
+|---|---|---|
+| A charge, a unit thrown into it | Fence, hedge, railing, haystack, crates | Open ground |
+| **Smashing** (Shield Slam, Power Strike, Heroic Leap; Smash, Ride Down, Stomp...) | Barricade, fallen log, driftwood, gravestones, cart, boat, stalagmites, charred trunk, ice | Open ground (rubble from stone) |
+| **Shattering** (Brutalize, Explosion!; Hurl Boulder, a great dragon's Tail Sweep) | Stone wall, tomb, column, ruined wall, palisade, tree, bridge | Rubble, a tree stump, shallow water under a bridge |
+
+Boulders, wells, stumps, cliffs, buildings and solid walls never break. Smashing charges run through what they break. A single-target skill can be aimed at a thing with nobody there if it would break it, set it on fire, freeze it or put it out.
+
+**Fire** (tag `fire`, and `lightning`; `burning` in `stats.json`, what it does to units in `wildfire` in `skills.json`): undergrowth, crops, trees, bridges and wooden things catch fire where a fire skill lands. At the end of every round fire spreads to what burns on the 4 tiles beside it, unless a stone wall stands between, and what has burnt for its rounds (crops and wooden things 1, undergrowth 2, trees and bridges 3) is gone: burnt ground, a charred trunk, or shallow water. A burning tile gives a stack of Burn to whoever enters it or ends a turn there. Snowy trees and what grows underground don't burn; Rain, ice and shallow water put fire out.
+
+**Ice** (tag `ice`; `freezing` in `stats.json`): shallow water and mud freeze where an ice skill lands, for 3 rounds or as long as a Blizzard lies there. Ice costs 4 Movement like grass, and a thrown unit slides on across it. Fire melts it, and snowdrifts too. Frozen (Chilled's 3rd stack) leaves 2 turns of **Frozen Ground** under the target, as Explosion leaves Burning Ground.
+
+**Lightning Strike** in shallow water hits everyone in the water up to 2 tiles around, down to half as hard.
+
+The AI knows all this: it walks by what the ground costs, humans go from cover to cover, and everyone but beasts likes a place sheltered from shooters. It stays out of fire and of what is about to burn, prefers to burn foes standing in something that burns, not its own side, and counts breaking a foe's cover for something.
 
 ### Art
 

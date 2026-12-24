@@ -9,13 +9,15 @@ import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
 import { aiTurn, takeStep, turnOrder, watchesForOverwatch, wavering, type AiStep } from '../game/ai';
 import {
   AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, dirTo, hitKind, isCalm, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
-  type BattleEvent, type MoveResult, type Unit,
+  type BattleEvent, type GroundChange, type MoveResult, type Unit,
 } from '../game/battle';
+import { burnsFor, spotKey, toughness } from '../game/ground';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
-import { DIRS, SIDES, TERRAIN, coverOn, heightAt, key, terrainName, type BattleMap, type Point } from '../game/grid';
+import { DIRS, SIDES, TERRAIN, coverOn, heightAt, key, terrainName, tileOf, type BattleMap, type Point } from '../game/grid';
 import { generateArenaMap, generateMap } from '../game/maps';
-import { drawEffectTile, type EffectLook } from '../art/effectArt';
-import { paintMap } from '../art/terrainArt';
+import { drawEffectRim, type EffectLook } from '../art/effectArt';
+import { EFFECT_FRAMES, EffectTiles, type EffectTile } from '../ui/effectTiles';
+import { paintMap, repaintMap, type MapPainting } from '../art/terrainArt';
 import { LANDS } from '../data/lands';
 import { GUILD, type ResourceLook } from '../data/guild';
 import { cargoOver } from '../game/cargo';
@@ -118,6 +120,35 @@ const SIDE_BTN_GAP = 8;
 /** "Lena", "Lena and Tom", "Lena, Tom and Mira". */
 const nameList = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
 
+/** What it takes to break something, by its toughness (see game/ground.ts). */
+const BREAKS_TO = ['', 'Breaks Easily', 'Breaks to Smashing Skills', 'Breaks to Shattering Skills'] as const;
+
+/** What a skill would do to something on the ground, for its preview. */
+const GROUND_PREVIEW: Record<GroundChange, (what: string) => string> = {
+  breaks: (w) => `Breaks the ${w}`,
+  catches: (w) => `Sets the ${w} on Fire`,
+  burns: (w) => `Burns Down the ${w}`,
+  freezes: (w) => `Freezes the ${w}`,
+  thaws: (w) => `Melts the ${w}`,
+  quenched: (w) => `Puts Out the ${w}`,
+};
+
+/** What happened to `n` things of a kind on the ground: for the log, and floating over the first of them. */
+function groundNews(change: GroundChange, what: string, n: number): { log: string; float?: string } {
+  const some = n > 1 ? ` (x${n})` : '';
+  const thing = what.toLowerCase();
+  // (Crates, the shallows)
+  const many = what.endsWith('s');
+  switch (change) {
+    case 'breaks': return { log: `the ${thing} break${many ? '' : 's'}${some}`, float: `${what} Break${many ? '' : 's'}` };
+    case 'catches': return { log: `the ${thing} catch${many ? '' : 'es'} fire${some}`, float: 'Catches Fire' };
+    case 'burns': return { log: `the ${thing} burn${many ? '' : 's'} down${some}` };
+    case 'freezes': return { log: `the ${thing} freeze${many ? '' : 's'} over${some}`, float: 'Freezes Over' };
+    case 'thaws': return { log: `the ${thing} thaw${many ? '' : 's'}${some}` };
+    case 'quenched': return { log: 'the fire goes out', float: 'Put Out' };
+  }
+}
+
 /** The unit on `tile` if the party can see it. */
 function shownTarget(b: Battle, tile: Point): Unit | undefined {
   const t = b.unitAt(tile.x, tile.y);
@@ -184,9 +215,10 @@ export class BattleScene extends Phaser.Scene {
   /** Put before the info box's text (the touch confirm hint). */
   private infoPrefix = '';
   /** Tile effects layer (see drawZones), what it last drew, and the flicker animation's phase. */
-  private zoneLayer!: Phaser.GameObjects.Graphics;
+  private zoneTiles!: EffectTiles;
+  private zoneRims!: Phaser.GameObjects.Graphics;
   private zoneKey = '';
-  private zonePhase = 0;
+  private zoneFrame = 0;
   /** A confirm dialog is open: ignore clicks on the board behind it. */
   private dialogOpen = false;
   /** The enemy whose next-turn reach is shown (click an enemy to toggle). */
@@ -386,14 +418,14 @@ export class BattleScene extends Phaser.Scene {
   private buildBoard(map: BattleMap, units: Unit[], opening: string): void {
     this.setupMapView();
     this.drawMap();
-    this.zoneLayer = this.onMap(this.add.graphics());
+    this.zoneTiles = new EffectTiles(this, this.onMap(this.add.container()), TILE);
+    this.zoneRims = this.onMap(this.add.graphics());
     this.zoneKey = '';
-    this.zonePhase = 0;
-    // Tile effects flicker a little (flames, falling rain): redraw them a few times a second while there are any.
+    this.zoneFrame = 0;
+    // Tile effects flicker a little (flames, falling rain).
     this.time.addEvent({ delay: 140, loop: true, callback: () => {
-      if (!this.battle.zones.some((z) => this.battle.zoneKnown(z, 'player'))) return;
-      this.zonePhase = (this.zonePhase + 0.125) % 1;
-      this.drawZones(true);
+      this.zoneFrame = (this.zoneFrame + 1) % EFFECT_FRAMES;
+      this.zoneTiles.flicker(this.zoneFrame);
     } });
     this.overlay = this.onMap(this.add.graphics());
     this.bundleLayer = this.onMap(this.add.graphics());
@@ -837,15 +869,20 @@ export class BattleScene extends Phaser.Scene {
 
   // ---- drawing ------------------------------------------------------------------------
 
+  /** How the map is painted: huge maps at the highest resolutions a little smaller, to fit any graphics chip. */
+  private painting(): MapPainting {
+    const b = this.battle;
+    const tile = Math.min(TILE * UI_SCALE, MAP_TEXTURE / Math.max(b.map.width, b.map.height));
+    return { tile, ...(b.options.partyCanExit ? { exit: (x: number, y: number) => b.canExitAt({ x, y }) } : {}) };
+  }
+
   /**
-   * The map never changes during a battle: it's painted once on a canvas (terrainArt.ts) at the render resolution, and
-   * shown as one image. Huge maps at the highest resolutions are painted a little smaller, to fit any graphics chip.
+   * The map is painted on a canvas (terrainArt.ts) at the render resolution as the battle starts, and shown as one image.
+   * Where something breaks, burns down or freezes, only that part is painted again (repaint).
    */
   private drawMap(): void {
     const { map } = this.battle;
-    const b = this.battle;
-    const tile = Math.min(TILE * UI_SCALE, MAP_TEXTURE / Math.max(map.width, map.height));
-    const canvas = paintMap(map, { tile, ...(b.options.partyCanExit ? { exit: (x: number, y: number) => b.canExitAt({ x, y }) } : {}) });
+    const canvas = paintMap(map, this.painting());
     const key = 'battle-map';
     if (this.textures.exists(key)) this.textures.remove(key);
     this.textures.addCanvas(key, canvas);
@@ -854,26 +891,50 @@ export class BattleScene extends Phaser.Scene {
     this.onMap(img);
   }
 
+  /** Paint the tiles that changed since the last time again (Battle.repaint). */
+  private repaint(): void {
+    const { map, repaint } = this.battle;
+    if (!repaint.size) return;
+    const texture = this.textures.get('battle-map') as Phaser.Textures.CanvasTexture;
+    repaintMap(texture.getCanvas(), map, this.painting(), [...repaint].map(tileOf));
+    texture.refresh();
+    repaint.clear();
+  }
+
   /**
-   * Tile effects (Firestorm, Blizzard, Rain, Burning Ground, a Brutalize wind-up), each tile drawn in detail by
-   * its element, with a rim where the effect ends. Redrawn only when the effects change, or `animate` (the flicker timer).
+   * Tile effects (Firestorm, Blizzard, Rain, Burning Ground, a Brutalize wind-up), each tile shown in detail by its
+   * element, with a rim where the effect ends, and wooden cover on fire. Put up again only when the effects change.
    */
-  private drawZones(animate = false): void {
+  private drawZones(): void {
+    const b = this.battle;
     // Enemy traps are hidden from the player.
-    const zones = this.battle.zones.filter((z) => this.battle.zoneKnown(z, 'player'));
-    const sig = zones.map((z) => `${z.element}:${z.def.delayed ? 1 : 0}:${[...z.tiles].join(';')}`).join('|');
-    if (!animate && sig === this.zoneKey) return;
+    const zones = b.zones.filter((z) => b.zoneKnown(z, 'player'));
+    const lines = b.burningLines();
+    const sig = zones.map((z) => `${z.element}:${z.def.delayed ? 1 : 0}:${[...z.tiles].join(';')}`).join('|') + lines.map(spotKey).join(';');
+    if (sig === this.zoneKey) return;
     this.zoneKey = sig;
-    const g = this.zoneLayer;
-    g.clear();
+    const g = this.zoneRims.clear();
+    const tiles: EffectTile[] = [];
+    // Fires that touch are one fire, whatever lit them.
+    const alight = new Set(zones.flatMap((z) => (z.element === 'fire' && !z.def.delayed ? [...z.tiles] : [])));
     for (const z of zones) {
-      const look: EffectLook = z.def.delayed ? 'delayed' : z.element === 'fire' || z.element === 'ice' || z.element === 'water' ? z.element : 'arcane';
-      const has = (x: number, y: number) => z.tiles.has(key(x, y));
       for (const k of z.tiles) {
-        const [x, y] = k.split(',').map(Number);
-        drawEffectTile(g, look, MAP_X + x * TILE, MAP_Y + y * TILE, TILE, x, y, { n: has(x, y - 1), s: has(x, y + 1), w: has(x - 1, y), e: has(x + 1, y) }, this.zonePhase);
+        const { x, y } = tileOf(k);
+        // What still burns there shows through the flames.
+        const tree = b.map.tiles[y][x] === 'tree';
+        const look: EffectLook = z.def.delayed ? 'delayed' : z.element === 'fire' ? (tree ? 'blaze' : burnsFor(b.map, { at: { x, y } }, b.rules) ? 'wildfire' : 'fire') : z.element ?? 'arcane';
+        const [px, py] = [MAP_X + x * TILE, MAP_Y + y * TILE];
+        const has = (dx: number, dy: number) => (z.element === 'fire' && !z.def.delayed ? alight : z.tiles).has(key(x + dx, y + dy));
+        tiles.push({ look, x, y, px, py });
+        drawEffectRim(g, look, px, py, TILE, { n: has(0, -1), s: has(0, 1), w: has(-1, 0), e: has(1, 0) });
       }
     }
+    for (const { at, to } of lines) {
+      const [x, y] = [Math.max(at.x, to.x), Math.max(at.y, to.y)];
+      tiles.push({ look: at.x === to.x ? 'lineAcross' : 'lineDown', x, y, px: MAP_X + x * TILE, py: MAP_Y + y * TILE });
+    }
+    // From the back to the front: flames rise over the tile behind.
+    this.zoneTiles.show(tiles.sort((p, q) => p.y - q.y), this.zoneFrame);
   }
 
   /**
@@ -1111,6 +1172,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Tile effects (Firestorm, Blizzard, Rain...) are drawn on their own layer under this one.
+    this.repaint();
     this.drawZones();
     this.drawMinimap();
 
@@ -2265,8 +2327,15 @@ export class BattleScene extends Phaser.Scene {
     const height = heightAt(map, tile);
     const cost = terrain.moveCost === null ? ' (impassable)' : ` (move cost ${terrain.moveCost}, ${moveText(stepCost(terrain.moveCost, true))} diagonally)`;
     const lines = [`${terrainName(map, tile)}${height % 1 ? ', Slope' : ''}${cost}${terrain.blocksSight ? ', Blocks Sight' : ''}`];
-    if (terrain.conceals) lines.push(`Hides a Unit: -${Math.round(terrain.conceals * 100)}% from Projectiles`);
+    const fire = this.battle.onFire(tile);
+    if (terrain.conceals && !this.battle.isAlight(tile)) lines.push(`Hides a Unit: -${Math.round(terrain.conceals * 100)}% from Projectiles`);
     if (map.tiles[tile.y][tile.x] === 'river') lines.push('Puts Out Burn');
+    if (map.tiles[tile.y][tile.x] === 'ice') lines.push('Thrown Units Slide On');
+    const made = [burnsFor(map, { at: tile }, rules) && !fire ? 'Can Burn' : '', BREAKS_TO[toughness(map, { at: tile }) ?? 0]].filter(Boolean);
+    if (made.length) lines.push(made.join(', '));
+    const left = this.battle.groundTurnsLeft(tile);
+    if (left && !fire) lines.push(`Thaws in ${left} Round${left === 1 ? '' : 's'}`);
+    if (this.battle.nextFires().has(key(tile.x, tile.y))) lines.push('⚠ Catches Fire at the End of the Round');
     if (height >= 1) lines.push(`High Ground: +${Math.round(rules.highGround.damage * 100)}% Damage to Those Below, +${rules.highGround.vision * Math.floor(height)} Vision`);
     return lines.join('\n') + (terrain.moveCost === null ? '' : this.shelterText(tile));
   }
@@ -2336,7 +2405,11 @@ export class BattleScene extends Phaser.Scene {
       const who = z.def.affects === 'enemy' ? `Affects ${z.team === 'player' ? 'Enemies' : 'Your Side'} Entering` : 'Hits Anyone Entering';
       const inside = z.def.statPct ? `; ${Object.entries(z.def.statPct).map(([k, v]) => `${Math.round((v ?? 0) * 100)}% ${STAT_INFO[k as StatKey].short}`).join(', ')} Inside` : '';
       const end = z.def.endTurnHits ? `; ${z.def.endTurnHits}x If a Turn Ends Here` : '';
-      info = `${z.name} (${z.turnsLeft} turn${z.turnsLeft === 1 ? '' : 's'} left): ${who}${inside}${end}\n${info}`;
+      // Wildfire has no hit of its own, only its Burn.
+      const only = !z.def.hit && z.def.endTurnHits ? z.def.applyStatus.map((a) => STATUSES[a.status].name).join(', ') : '';
+      const left = z.turnsLeft === Infinity ? b.groundTurnsLeft(tile) ?? 1 : z.turnsLeft;
+      const unit = z.turnsLeft === Infinity ? 'round' : 'turn';
+      info = `${z.name} (${left} ${unit}${left === 1 ? '' : 's'} left): ${only ? `${only} for Anyone Entering or Ending a Turn Here` : `${who}${inside}${end}`}\n${info}`;
     }
     // Walking through zones: warn before the move.
     if (this.mode === 'select' && u && this.reach.has(key(tile.x, tile.y)) && (tile.x !== u.x || tile.y !== u.y)) {
@@ -2358,7 +2431,11 @@ export class BattleScene extends Phaser.Scene {
 
   /** What using `s` from `from` on `tile` would do, line by line, with the user where it would stand as it lands. */
   private preview(u: Unit, s: SkillDef, tile: Point, from: Point = u): string {
-    return this.battle.asIfAt(u, this.battle.strikesFrom(u, s, tile, from), () => this.previewLines(u, s, tile, from));
+    const b = this.battle;
+    const lines = b.asIfAt(u, b.strikesFrom(u, s, tile, from), () => this.previewLines(u, s, tile, from));
+    const ground = b.groundPreview(u, b.skillFor(u, s), tile, from).map((c) => `→ ${GROUND_PREVIEW[c.change](c.what)}`);
+    // (With nobody there, what it does to the ground is all it does.)
+    return [...(ground.length && lines.startsWith('→ Nobody Affected') ? [] : [lines]), ...ground].join('\n');
   }
 
   private previewLines(u: Unit, s: SkillDef, tile: Point, from: Point): string {
@@ -2656,7 +2733,10 @@ export class BattleScene extends Phaser.Scene {
   private floatText(u: Unit, value: string, color: string, delay = 0): void {
     // Nothing floats over units hidden in fog of war (that would give them away).
     if (u.alive && !this.battle.canSee('player', u)) return;
-    const c = this.tileCenter(u);
+    this.floatAt(this.tileCenter(u), value, color, delay);
+  }
+
+  private floatAt(c: Point, value: string, color: string, delay = 0): void {
     const t = this.onMap(text(this, c.x, c.y - 20, value, { fontSize: '18px', fontStyle: 'bold', color, stroke: '#000000', strokeThickness: 4 }))
       .setOrigin(0.5).setDepth(500).setAlpha(delay ? 0 : 1);
     this.tweens.add({ targets: t, y: c.y - 58, alpha: { from: 1, to: 0 }, delay, duration: 1100, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
@@ -2806,6 +2886,16 @@ export class BattleScene extends Phaser.Scene {
     if (e.type === 'zone') {
       summary.push(`${e.tiles.length}-tile ${e.name} placed`);
       this.drawOverlay();
+      return;
+    }
+    if (e.type === 'ground') {
+      this.drawOverlay();
+      const what = groundNews(e.change, e.what, e.tiles.length);
+      const sight = this.battle.rules.vision.enabled ? this.battle.visibleTiles('player') : null;
+      const at = e.tiles.find((p) => !sight || sight.has(key(p.x, p.y)));
+      if (!at) return;
+      summary.push(what.log);
+      if (what.float) this.floatAt(this.tileCenter(at), what.float, e.change === 'freezes' || e.change === 'quenched' ? '#a8dcff' : e.change === 'breaks' ? '#e8dcc0' : '#ffb35c', index * 120);
       return;
     }
     if (e.type === 'fail') {
