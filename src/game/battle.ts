@@ -2,7 +2,7 @@
 import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, WILDFIRE, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
-import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type ZoneDef, type ZoneElement } from '../data/types';
+import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type StatusDef, type ZoneDef, type ZoneElement } from '../data/types';
 import { allSkills, deriveStats, modelFor, newId, rankedSkill, type Rng } from './character';
 import { combatPenalty, healthLoss, healthOf, injuryRatio, moralePenalty, type BattleCondition } from './condition';
 import { BODY_FORCE, FREEZES, breakSpot, burnDown, burnsFor, firePasses, forceOf, setGround, spotKey, spotName, spotsIn, struckOver, toughness, type Spot } from './ground';
@@ -252,8 +252,8 @@ export type BattleEvent =
   | { type: 'bonusMove'; target: string }
   /** Something on the map changed: it broke, caught fire, burnt down, froze over, thawed or was put out. `what`: its name; on or beside `tiles`. */
   | { type: 'ground'; change: GroundChange; what: string; tiles: Point[] }
-  /** A zone (Firestorm) was placed on these tiles. */
-  | { type: 'zone'; source: string; name: string; tiles: Point[] }
+  /** A zone (Firestorm) was placed on these tiles, or left there by one that ran out (`after`: its name). */
+  | { type: 'zone'; source: string; name: string; tiles: Point[]; after?: string }
   /** A unit is caught by a zone (followed by its damage and status events). */
   | { type: 'zoneHit'; source: string; target: string; name: string }
   /** A unit walked into an enemy it couldn't see (Stealthed, or in fog of war): it stops, and the hidden unit is found. */
@@ -3602,18 +3602,50 @@ export class Battle {
   /** Rough damage `u` takes from zones walking `path` (each tile entered) and standing at its end. */
   zoneDanger(u: Unit, path: Point[]): number {
     let total = 0;
-    const end = path[path.length - 1] ?? u;
-    const hit = (z: Zone, at: Point) => {
-      if (!this.zoneAffects(z, u) || !this.zoneKnown(z, u.team)) return 0;
-      const part = this.placedZonePart(z, at);
-      // Wildfire has no hit of its own: it's the Burn that hurts.
-      const burn = part ? 0 : z.def.applyStatus.reduce((n, a) => n + (STATUSES[a.status].damagePctMaxHpPerStack ?? 0), 0) * u.stats.health * this.statusDamageShare(u, true);
-      return (part ? this.hitDamage(this.unit(z.casterUid), u, part, 'blast') : 0) + burn;
-    };
-    for (const p of path) for (const z of this.zonesAt(p)) if (!z.def.delayed) total += hit(z, p);
-    // A wind-up (Brutalize) hits whoever is still on it at the start of its caster's next turn.
-    for (const z of this.zonesAt(end)) total += (z.def.delayed ? 1 : z.def.endTurnHits) * hit(z, end);
+    for (const { zone, at, times } of this.zonesMet(u, path)) {
+      const part = this.placedZonePart(zone, at);
+      if (part) total += times * this.hitDamage(this.unit(zone.casterUid), u, part, 'blast');
+    }
+    // And what the stacks it picks up do: a turn of Burn each, or its Explosion.
+    for (const { id, stacks, over } of this.zoneStacks(u, path)) {
+      const def = STATUSES[id];
+      total += (over ? over.instantDamagePctMaxHp ?? 0 : (def.damagePctMaxHpPerStack ?? 0) * stacks) * u.stats.health * this.statusDamageShare(u, (over ?? def).mitigated);
+    }
     return total;
+  }
+
+  /** The zones `u` knows of that hit it on the way along `path` and at its end, and how many times each does. */
+  private zonesMet(u: Unit, path: Point[]): { zone: Zone; at: Point; times: number; ending: boolean }[] {
+    const met = (p: Point, ending: boolean, times: (z: Zone) => number) => this.zonesAt(p).filter((z) => times(z) && this.zoneAffects(z, u) && this.zoneKnown(z, u.team)).map((zone) => ({ zone, at: p, times: times(zone), ending }));
+    return [
+      ...path.flatMap((p) => met(p, false, (z) => (z.def.delayed ? 0 : 1))),
+      // A wind-up (Brutalize) hits whoever is still on it at the start of its caster's next turn.
+      ...met(path[path.length - 1] ?? u, true, (z) => (z.def.delayed ? 1 : z.def.endTurnHits)),
+    ];
+  }
+
+  /**
+   * The stacks of Burn, Chilled and the like `u` would pick up from zones on `path` and at its end, less what it's likely
+   * to resist, and what they turn into (`over`: Explosion, Frozen) if that's one too many at some point.
+   */
+  zoneStacks(u: Unit, path: Point[]): { id: string; stacks: number; over?: StatusDef }[] {
+    const got = new Map<string, { walking: number; ending: number }>();
+    for (const { zone, times, ending } of this.zonesMet(u, path)) {
+      for (const a of zone.def.applyStatus) {
+        if (!STATUSES[a.status].decay) continue;
+        const n = got.get(a.status) ?? { walking: 0, ending: 0 };
+        n[ending ? 'ending' : 'walking'] += times * (a.stacks ?? 1) * (1 - this.resistChance(u, this.unit(zone.casterUid)) / 100);
+        got.set(a.status, n);
+      }
+    }
+    return [...got].map(([id, { walking, ending }]) => {
+      const def = STATUSES[id];
+      const arriving = (u.statuses.find((s) => s.id === id)?.stacks ?? 0) + walking;
+      // A stack runs out as the turn ends, before the ground adds more.
+      const most = Math.max(arriving, Math.max(0, arriving - (def.tick === 'end' ? 1 : 0)) + ending);
+      const over = def.overflow && def.maxStacks !== undefined && most > def.maxStacks + EPS ? STATUSES[def.overflow.status] : undefined;
+      return { id, stacks: walking + ending, over };
+    });
   }
 
   /**
@@ -4535,13 +4567,27 @@ export class Battle {
   private zoneUnder(source: Unit, t: Unit, id: string): BattleEvent[] {
     const def = STATUSES[id];
     if (!def.zone) return [];
-    const { element, turns, name } = def.zone;
-    // Fire doesn't take on water.
-    const tiles = this.zoneTiles(def.zone, t).filter((p) => element !== 'fire' || this.map.tiles[p.y][p.x] !== 'river');
-    // A Firestorm or Blizzard with longer to go stays as it is.
-    const bare = tiles.filter((p) => !this.zonesAt(p).some((z) => z.element === element && z.def.hit && !z.def.delayed && z.turnsLeft >= turns));
+    const { element, name } = def.zone;
+    const tiles = this.takesOn(def.zone, this.zoneTiles(def.zone, t));
+    // A Firestorm or Blizzard there goes on (and leaves the same ground when it's over).
+    const bare = tiles.filter((p) => !this.zonesAt(p).some((z) => z.element === element && z.def.leaves));
     const laid = bare.length ? [this.addZone(`status:${id}`, name ?? def.name, source, def.zone, bare)] : [];
     return [...laid, ...this.elementOn(element, tiles.map((at) => ({ at })), source.uid)];
+  }
+
+  /** The tiles a ground can lie on: where someone could stand, and not on water if it's fire. */
+  private takesOn(ground: ZoneDef, tiles: Point[]): Point[] {
+    return tiles.filter((p) => passable(this.map, p.x, p.y) && (ground.element !== 'fire' || this.map.tiles[p.y][p.x] !== 'river'));
+  }
+
+  /** A storm (Firestorm, Blizzard) ran out: the ground it leaves on the tiles it still covered. */
+  private aftermath(z: Zone): BattleEvent[] {
+    const ground = z.def.leaves;
+    const tiles = ground ? this.takesOn(ground, [...z.tiles].map(tileOf)) : [];
+    if (!ground || !tiles.length) return [];
+    const name = ground.name ?? z.name;
+    this.paintZone({ skillId: `after:${z.skillId}`, name, element: ground.element, casterUid: z.casterUid, team: z.team, tiles: new Set(), turnsLeft: ground.turns, def: ground }, tiles);
+    return [{ type: 'zone', source: z.casterUid, name, tiles, after: z.name }];
   }
 
   /** Afflictor's second roll came through. */
@@ -4759,7 +4805,9 @@ export class Battle {
       z.turnsLeft = 0;
     }
     for (const z of this.zones) if (z.team === team) z.turnsLeft -= 1;
+    const over = this.zones.filter((z) => z.turnsLeft <= 0);
     this.zones = this.zones.filter((z) => z.turnsLeft > 0);
+    for (const z of over) events.push(...this.aftermath(z));
     this.keepBurning();
     for (const u of this.living(team)) {
       u.ap = AP_PER_TURN;

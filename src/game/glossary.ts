@@ -488,7 +488,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Undergrowth burns for ${burning.undergrowth} rounds, crops ${burning.crops}, trees and bridges ${burning.tree}, other wooden things ${burning.wood}. Then they're gone: burnt ground hides nobody, and a burnt tree no longer blocks the view.\n`
     + `• Undergrowth on fire hides nobody.\n\nRain, ice skills and Blizzard put it out. ${Hover} a tile to see if it's about to catch fire.`);
   add('Battle', 'Ice',
-    `Ice skills freeze shallow water and mud on the tiles they hit for ${freezing.rounds} rounds, and put out fire there. A Blizzard keeps them frozen for as long as it lasts.\n\n`
+    `Ice skills freeze shallow water and mud on the tiles they hit for ${freezing.rounds} rounds, and put out fire there. A Blizzard, and the Frozen Ground it leaves, keep them frozen for as long as they last.\n\n`
     + `• Ice and frozen mud are as quick to walk on as grass.\n• A unit thrown onto ice slides on across it.\n• Fire melts ice, and snowdrifts too.`);
   const lands = (list: readonly Look[]) => list.map((l) => `• ${LANDS[l].name}: ${LANDS[l].about}`).join('\n');
   add('Battle', 'Landscapes',
@@ -578,8 +578,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Brutalize, Lightning Strike and Explosion! mark tiles in red. At the start of your next turn the blow lands on anyone still standing there, allies included. Walking across is safe; it's where a unit is when the blow comes that counts. Enemies step off, even breaking away from an engagement to do it.\n\n`
     + `Explosion! hits hardest at the center, and spends all your mana: the more, the bigger the blast.`);
   add('Battle', 'Ground Effects',
-    `Firestorm, Blizzard and Rain cover the ground for a few turns, an Explosion (Burn's 3rd stack) leaves 2 turns of Burning Ground under its target, and Freezing (Chilled's 3rd) 2 turns of Frozen Ground.\n\n`
-    + `• A tile holds one of these at a time: a new one replaces the old there.\n• Firestorm, Blizzard, Burning Ground and Frozen Ground hit anyone who enters or ends a turn on them.\n• Rain puts out fires. −25% P.Atk and M.Atk while standing in it, and walking in adds a Chilled stack (if chilled) and removes a Burn stack.\n• Draft spreads fire on the tiles it hits 1.5 tiles around.`);
+    `Firestorm, Blizzard and Rain cover the ground for a few turns.\n\n`
+    + `• Firestorm and Blizzard hurt anyone who enters or ends a turn in them, and add a stack of Burn or Chilled per hit. When they run out, they leave ${STATUSES.explosion.zone!.turns} turns of Burning or Frozen Ground.\n`
+    + `• Burning Ground and Frozen Ground deal no damage themselves: they add a stack to anyone who enters, and ${STATUSES.explosion.zone!.endTurnHits} to anyone who ends a turn there. An Explosion (Burn's 3rd stack) or Freezing (Chilled's 3rd) leaves a tile of them under its target too.\n`
+    + `• A tile holds one of these at a time: a new one replaces the old there.\n• Rain puts out fires. −25% P.Atk and M.Atk while standing in it, and walking in adds a Chilled stack (if chilled) and removes a Burn stack.\n• Draft spreads fire on the tiles it hits 1.5 tiles around.`);
   add('Battle', 'Stacks',
     `Burn, Chilled and Shocked come in stacks. Stacks don't last a set number of turns: the unit loses one each turn. A unit with 2 stacks is affected just as much as with 1, for one more turn; a status shows its stacks as Burn (2).\n\n`
     + `Poison (spiders, wyverns) stacks too, but each stack adds to its damage.`);

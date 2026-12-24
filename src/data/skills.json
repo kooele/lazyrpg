@@ -35,7 +35,7 @@
     "instantDamagePctMaxHp": "Statuses: applying it deals this share of max Health at once, ignoring Defense and shields, and it isn't kept (Explosion, Burn's overflow).",
     "recoilIfSurvives": "{ pAtk, mAtk, ... } damage the user takes (after its own Defense) if the target survives the hits",
     "optional": "heal { mAtk }, shield { maxHpPct, missingHpPct and/or mAtk, turns }, knockback (tiles), cleanse, teleport, charge (with teleport: appear next to the target instead of dashing), aoeRadius (a 'weapon' self skill without one uses the weapon's range), cone { angle, radius, interrupt, los } (radius defaults to the skill's range, so 'weapon' cones reach as far as the weapon; a cone skill without hits attacks with the user's basic attack)",
-    "zone": "For target 'ground': { radius (1.5 = 3x3), turns (the caster's team's turns it lasts), hit { pAtk, mAtk } per hit, applyStatus per hit, endTurnHits, castHits (hits on everyone inside when it's placed) }. Each tile a unit enters inside it = 1 hit; ending a turn inside = endTurnHits hits. Hits everyone, allies included.",
+    "zone": "For target 'ground': { radius (1.5 = 3x3), turns (the caster's team's turns it lasts), hit { pAtk, mAtk } per hit, applyStatus per hit, endTurnHits, castHits (hits on everyone inside when it's placed), leaves (the ground it leaves on its tiles when it runs out: an id from \"grounds\") }. Each tile a unit enters inside it = 1 hit; ending a turn inside = endTurnHits hits. Hits everyone, allies included.",
     "heal": "{ mAtk, missingHp }: heals mAtk x the caster's M.Atk plus missingHp x the target's missing HP (Emergency Heal).",
     "cooldownAfterOff": "Toggles: the cooldown starts when the toggle switches off (by hand or because it can't be paid), not when it's switched on (Soul Ignition).",
     "hpPctPerTurn": "Toggle statuses: like manaPerTurn, but a share of max HP (ignores Defense and shields), paid when switched on and at the start of each turn. It can't be switched on, and switches off, when the unit has no more HP than that.",
@@ -107,7 +107,7 @@
   "statuses": {
     "burn": { "name": "Burn", "debuff": true, "stacking": true, "decay": true, "maxStacks": 2, "overflow": { "status": "explosion", "turns": 1 }, "tick": "end", "damagePctMaxHpPerStack": 0.05, "mitigated": true, "description": "At the end of each turn: take 5% of max Health (reduced by Defense, absorbed by shields), then lose a stack. Each stack is a turn; more stacks last longer but don't burn harder. Up to 2 stacks; a 3rd stack Explodes instead." },
     "explosion": { "name": "Explosion", "debuff": true, "stacking": false, "tick": "start", "instantDamagePctMaxHp": 0.15, "mitigated": true,
-      "zone": { "name": "Burning Ground", "element": "fire", "radius": 0, "turns": 2, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 2 },
+      "zone": "burning_ground",
       "description": "Burn's 3rd stack: removes Burn and deals 15% of max Health at once (reduced by Defense, absorbed by shields). The ground under it catches fire for 2 turns." },
     "arcane_weapon": { "name": "Arcane Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.5 }, "description": "Weapon attacks deal an extra 50% M.Atk (Magical) each time they hit, for 10 mana each (Double Strike: twice; Circle Swing: once per target). Both scale with your weapon's basic attack, not the skill: a Direct Shot (80%) adds 40% M.Atk for 8 mana, and both swings of Double Strike add the full 50%. No cost while it is on and unused. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
     "fire_weapon": { "name": "Fire Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.2 }, "weaponOnHitStatus": [{ "status": "burn", "stacks": 1 }], "description": "Weapon attacks deal an extra 20% M.Atk (Magical) and may add a stack of Burn each time they hit, for 10 mana each. All three scale with your weapon's basic attack, not the skill: a 100% weapon always tries to Burn, a Direct Shot (80%) 80% of the time (before Resist) for 8 mana. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
@@ -118,7 +118,7 @@
     "shocked": { "name": "Shocked", "debuff": true, "stacking": true, "decay": true, "tick": "end", "failChance": 0.25, "description": "Each move or skill (not toggles) has a 25% chance to fail, still spending its AP, mana and cooldown. Loses a stack at the end of each turn." },
     "slow": { "name": "Slow", "debuff": true, "stacking": false, "tick": "end", "statPct": { "movement": -0.25 }, "description": "-25% Movement. Doesn't stack and can't Freeze; getting slowed again only renews it." },
     "steeled": { "name": "Steeled", "debuff": false, "stacking": false, "tick": "end", "separate": true, "overflowGuard": { "turns": 2 }, "statMods": { "resist": 100 }, "description": "+100 Resist for 2 turns, gained each time a 3rd stack sets off its effect on the unit (Burn's Explosion, Chilled's Freeze). Each one counts on its own: two in a turn give +200 Resist, and each runs out on its own time." },
-    "frozen": { "name": "Frozen", "debuff": true, "stacking": false, "frozen": true, "tick": "end", "zone": {"name": "Frozen Ground", "element": "ice", "radius": 0, "turns": 2, "hit": {"mAtk": 0.5}, "applyStatus": [{"status": "chilled", "stacks": 1}], "endTurnHits": 2}, "description": "Chilled's 3rd stack: can't move for one turn. It loses its movement AP, and Frozen wears off at the end of that turn. The ground under it freezes for 2 turns." },
+    "frozen": { "name": "Frozen", "debuff": true, "stacking": false, "frozen": true, "tick": "end", "zone": "frozen_ground", "description": "Chilled's 3rd stack: can't move for one turn. It loses its movement AP, and Frozen wears off at the end of that turn. The ground under it freezes for 2 turns." },
     "blind": { "name": "Blinded", "debuff": true, "stacking": false, "tick": "end", "statPct": { "pAtk": -0.3, "mAtk": -0.3 }, "description": "-30% P.Atk and M.Atk." },
     "exposed": { "name": "Exposed", "debuff": true, "stacking": false, "tick": "start", "statPct": { "defense": -1 }, "description": "No Defense." },
     "stealth": { "name": "Stealthed", "debuff": false, "stacking": false, "tick": "start", "stealth": true, "description": "Enemies can't target you directly or trigger overwatch on you; area attacks still hit. Ends early if you attack." },
@@ -152,9 +152,11 @@
     "mist": {"name": "Mist", "debuff": false, "stacking": false, "tick": "end", "statMods": {"movement": 8}, "description": "+2 tiles of Movement this turn."}
   },
 
-  "wildfire": {
-    "_comment": "Fire on the ground that burns what's there (see burning in stats.json for how long): what it does to whoever enters a burning tile or ends a turn on one.",
-    "name": "Wildfire", "element": "fire", "radius": 0, "turns": 1, "applyStatus": [{"status": "burn", "stacks": 1}], "endTurnHits": 1
+  "grounds": {
+    "_comment": "Ground left burning or frozen, by id. It deals no damage of its own: it only adds stacks, one hit per tile entered and endTurnHits for ending a turn there. A status names one as its \"zone\" (Explosion, Frozen), a storm as what it \"leaves\" when it runs out. wildfire: fire burning what's on the map (burning in stats.json says for how long).",
+    "burning_ground": { "name": "Burning Ground", "element": "fire", "radius": 0, "turns": 2, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 2 },
+    "frozen_ground": { "name": "Frozen Ground", "element": "ice", "radius": 0, "turns": 2, "applyStatus": [{ "status": "chilled", "stacks": 1 }], "endTurnHits": 2 },
+    "wildfire": { "name": "Wildfire", "element": "fire", "radius": 0, "turns": 1, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 1 }
   },
 
   "skills": {
@@ -348,16 +350,16 @@
       "zone": { "radius": 0, "turns": 1, "hit": { "mAtk": 2 }, "applyStatus": [{ "status": "shocked", "stacks": 1 }], "endTurnHits": 0, "delayed": true }
     },
     "firestorm": {
-      "name": "Firestorm", "description": "Cover a 3x3 area in a firestorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it burns.",
+      "name": "Firestorm", "description": "Cover a 3x3 area in a firestorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it burns. It leaves the ground burning for 2 more turns.",
       "tags": ["area", "debuff", "magical", "fire"],
       "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
-      "zone": { "element": "fire", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 2, "castHits": 1 }
+      "zone": { "element": "fire", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 2, "castHits": 1, "leaves": "burning_ground" }
     },
     "blizzard": {
-      "name": "Blizzard", "description": "Cover a 3x3 area in a snowstorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it is chilled, and can freeze.",
+      "name": "Blizzard", "description": "Cover a 3x3 area in a snowstorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it is chilled, and can freeze. It leaves the ground frozen for 2 more turns.",
       "tags": ["area", "debuff", "magical", "ice"],
       "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
-      "zone": { "element": "ice", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "chilled", "stacks": 1 }], "endTurnHits": 2, "castHits": 1 }
+      "zone": { "element": "ice", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "chilled", "stacks": 1 }], "endTurnHits": 2, "castHits": 1, "leaves": "frozen_ground" }
     },
     "explosion_spell": {
       "name": "Explosion!", "description": "The ultimate magic, the stuff of dreams! Pour all your mana into a blast that goes off at the start of your next turn, hitting everyone in a wide circle, friend or foe. It hits hardest at the center.",

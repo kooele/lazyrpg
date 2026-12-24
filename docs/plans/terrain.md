@@ -55,8 +55,7 @@ the player commits. How hard things are (toughness 1 to 3) goes by what they're 
 **Fire** spreads once a round, a tile at a time and never diagonally, at the end of the round. So everyone has a turn to step
 out of what is about to burn, and hovering shows it. It burns out by itself (1 to 3 rounds), and leaves ground that no longer
 burns, so a fire runs through a wood once. It needs something to burn: open grass, roads and snow stop it, so a map never
-burns whole. A burning tile gives one Burn on entering and one at the end of a turn, without a hit of its own: less than
-Firestorm, which costs mana.
+burns whole. A burning tile gives one Burn on entering and one at the end of a turn, without a hit of its own.
 
 **Trees** burn for 3 rounds and leave a trunk that can be seen over. Felled, they leave a stump. Both open the view, so the
 archers' forest changes as the battle goes on. **Bridges** always leave shallow water, never deep: no side can be cut off.
@@ -64,8 +63,12 @@ archers' forest changes as the battle goes on. **Bridges** always leave shallow 
 
 **Ice** makes a ford as quick as grass for 3 rounds: long enough for a party to cross. Its price: a thrown unit slides on.
 
-**Frozen Ground** has the same numbers as Burning Ground (50% M.Atk and a stack, on entering and twice at a turn's end, 2
-turns). A Frozen unit can't step off it, so it takes both hits; Steeled (+100 Resist) keeps it from freezing again at once.
+**Storms hurt, the ground they leave doesn't.** Firestorm and Blizzard deal the damage (50% M.Atk and a stack per hit) for their
+3 turns, then leave 2 turns of **Burning Ground** or **Frozen Ground**, which only add stacks: one on entering, two at a turn's
+end. A 3rd stack leaves the same ground under its target. So a storm is worth its mana, a status alone never deals its
+caster's M.Atk again, and ground still says "don't stand here": two turns' ends on it set off an Explosion or a Freeze if
+nothing is resisted. A Frozen unit can't step off, so it gets both stacks; Steeled (+100 Resist) makes freezing again at once
+unlikely.
 
 ## Landscapes
 

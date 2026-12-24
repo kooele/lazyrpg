@@ -291,6 +291,8 @@ describe('ice', () => {
     expect(TERRAIN.ice.moveCost).toBe(TERRAIN.grass.moveCost);
     const storm = SKILLS.blizzard.zone!.turns;
     for (let i = 0; i < storm; i++) round(battle);
+    expect(battle.zones.map((z) => z.name)).toEqual(['Frozen Ground']); // it keeps the water frozen too
+    for (let i = 0; i < STATUSES.frozen.zone!.turns; i++) round(battle);
     expect(battle.zones).toEqual([]);
     expect(map.tiles[4][5]).toBe('ice');
     expect(battle.groundTurnsLeft(here(5, 4))).toBeGreaterThan(0);
@@ -351,6 +353,85 @@ describe('ice', () => {
     battle.endPhase();
     const hit = battle.endPhase().filter((x) => x.type === 'damage' && x.target === e.uid);
     expect(hit).toHaveLength(1);
+  });
+});
+
+describe('storms and the ground they leave', () => {
+  const [fire, ice] = [STATUSES.explosion.zone!, STATUSES.frozen.zone!];
+  const storm = (skill: 'firestorm' | 'blizzard', map = openMap()) => {
+    const f = fight(map, [{ c: hero('staff', [skill, 'ignite']), at: [2, 4] }, { at: [6, 4] }]);
+    return { map, ...f, m: f.units[0], e: f.units[1] };
+  };
+
+  it('the storm does the damage, the ground only adds stacks', () => {
+    expect([SKILLS.firestorm.zone!.leaves, SKILLS.blizzard.zone!.leaves]).toEqual([fire, ice]);
+    expect([fire.hit, ice.hit]).toEqual([undefined, undefined]);
+    const { battle, m, e } = storm('blizzard');
+    battle.perform(m, 'blizzard', here(6, 4));
+    const zoneDamage = (events: BattleEvent[]) => events.filter((x) => x.type === 'damage' && x.cause === 'zone').length;
+    for (let i = 1; i <= SKILLS.blizzard.zone!.turns; i++) {
+      e.statuses = [];
+      expect(zoneDamage(round(battle)), `storm, turn ${i}`).toBe(2);
+    }
+    for (let i = 1; i <= ice.turns; i++) {
+      e.statuses = [];
+      const [hp, over] = [e.hp, round(battle)];
+      expect(over.filter((x) => x.type === 'zoneHit'), `ground, turn ${i}`).toHaveLength(ice.endTurnHits);
+      expect(zoneDamage(over)).toBe(0);
+      expect(e.hp).toBe(hp);
+      expect(e.statuses.find((s) => s.id === 'chilled')?.stacks).toBe(2);
+    }
+    expect(battle.zones).toEqual([]);
+  });
+
+  it("lies where the storm still was as it ran out, for the ground's own turns, and fire not on water", () => {
+    const map = openMap();
+    paint(map, 'river', [5, 3], [5, 4], [5, 5]);
+    paint(map, 'rock', [7, 4]);
+    const { battle, m, e } = storm('firestorm', map);
+    [e.x, e.y] = [11, 8];
+    battle.perform(m, 'firestorm', here(6, 4));
+    for (let i = 1; i < SKILLS.firestorm.zone!.turns; i++) round(battle);
+    expect(battle.zones.map((z) => z.name)).toEqual(['Firestorm']);
+    const over = round(battle);
+    expect(over).toContainEqual(expect.objectContaining({ type: 'zone', name: 'Burning Ground', after: 'Firestorm' }));
+    expect(battle.zones).toHaveLength(1);
+    expect(battle.zones[0]).toMatchObject({ name: 'Burning Ground', turnsLeft: fire.turns, casterUid: m.uid, team: 'player' });
+    expect([...battle.zones[0].tiles].sort()).toEqual(['6,3', '6,4', '6,5', '7,3', '7,5']);
+    for (let i = 0; i < fire.turns; i++) round(battle);
+    expect(battle.zones).toEqual([]);
+  });
+
+  it('an Explosion inside a Firestorm leaves the storm as it is', () => {
+    const { battle, m, e } = storm('firestorm');
+    battle.perform(m, 'firestorm', here(6, 4));
+    e.statuses = [{ id: 'burn', name: 'Burn', debuff: true, stacks: 2, amount: 0, turns: Infinity, tick: 'end' }];
+    m.cooldowns = {};
+    [m.ap, m.acted] = [2, false];
+    expect(battle.perform(m, 'ignite', here(6, 4)).some((x) => x.type === 'status' && x.name === 'Explosion')).toBe(true);
+    expect(battle.zonesAt(here(6, 4)).map((z) => z.name)).toEqual(['Firestorm']);
+  });
+
+  it('counts the stacks it would add into the danger of a path: a turn of Burn each, or the Explosion', () => {
+    const { battle, m, e } = storm('firestorm');
+    (battle as unknown as { paintZone: (z: unknown, tiles: Point[]) => void }).paintZone({ skillId: 'test', name: 'Burning Ground', element: 'fire', casterUid: m.uid, team: 'player', tiles: new Set(), turnsLeft: 2, def: fire }, [here(6, 4), here(6, 5)]);
+    const share = e.stats.health * battle.statusDamageShare(e, true);
+    const [tick, blast] = [STATUSES.burn.damagePctMaxHpPerStack!, STATUSES.explosion.instantDamagePctMaxHp!];
+    expect(battle.resistChance(e, m)).toBe(0);
+    expect(battle.zoneDanger(e, [here(6, 5), here(7, 5)])).toBeCloseTo(tick * share); // through it
+    expect(battle.zoneDanger(e, [here(6, 5)])).toBeCloseTo(3 * tick * share); // in, and the turn's end there
+    const land = () => {
+      [e.x, e.y] = [6, 5];
+      battle.endPhase();
+      return battle.endPhase();
+    };
+    // It's right about that: the first turn's end adds 2 stacks, the second, with one gone, makes it 3.
+    expect(land().some((x) => x.type === 'status' && x.name === 'Explosion')).toBe(false);
+    expect(burn(e)).toBe(2);
+    expect(battle.zoneDanger(e, [])).toBeCloseTo(blast * share);
+    expect(battle.zoneDanger(e, [here(6, 4)])).toBeCloseTo(blast * share);
+    battle.zones[0].turnsLeft = 2;
+    expect(land().some((x) => x.type === 'status' && x.name === 'Explosion')).toBe(true);
   });
 });
 

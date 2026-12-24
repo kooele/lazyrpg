@@ -15,10 +15,10 @@ export interface TileNeighbours {
 }
 
 /**
- * What a tile effect looks like: fire, something burning where it stands (wildfire: it shows through the flames; blaze: it's
- * as tall as a tree), ice, water (Rain), a delayed strike's warning, or anything else (arcane).
+ * What a tile effect looks like: fire (Burning Ground), something burning where it stands (wildfire: it shows through the flames; blaze: it's
+ * as tall as a tree), ice (Frozen Ground), what a storm brings down over either (cinders: Firestorm; snow: Blizzard), water (Rain), a delayed strike's warning, or anything else (arcane).
  */
-export type EffectLook = 'fire' | 'wildfire' | 'blaze' | 'ice' | 'water' | 'delayed' | 'arcane';
+export type EffectLook = 'fire' | 'wildfire' | 'blaze' | 'ice' | 'cinders' | 'snow' | 'water' | 'delayed' | 'arcane';
 
 /** How far an effect may reach past its tile, as a share of the tile (flames up a tree). */
 export const EFFECT_HEADROOM = 0.35;
@@ -42,6 +42,10 @@ export function drawEffectTile(g: G, look: EffectLook, px: number, py: number, s
     case 'ice':
       ice(g, px, py, size, k, r, at);
       break;
+    case 'cinders':
+    case 'snow':
+      storm(g, px, py, size, k, r, phase, look);
+      break;
     case 'water':
       rain(g, px, py, size, k, r, at, phase);
       break;
@@ -56,7 +60,7 @@ export function drawEffectTile(g: G, look: EffectLook, px: number, py: number, s
 /** The rim of a tile effect, on the sides where `edge` says it ends. */
 export function drawEffectRim(g: G, look: EffectLook, px: number, py: number, size: number, edge: TileNeighbours): void {
   const k = size / 56;
-  const rim = { fire: 0xffa040, wildfire: 0xffa040, blaze: 0xffa040, ice: 0xd8f1ff, water: 0x7fa8ff, delayed: 0xff4040, arcane: 0xd0a8ff }[look];
+  const rim = { fire: 0xffa040, wildfire: 0xffa040, blaze: 0xffa040, ice: 0xd8f1ff, cinders: 0xffe08a, snow: 0xffffff, water: 0x7fa8ff, delayed: 0xff4040, arcane: 0xd0a8ff }[look];
   g.lineStyle(Math.max(2, 2.5 * k), rim, 0.85);
   if (!edge.n) g.lineBetween(px + 1, py + 1, px + size - 1, py + 1);
   if (!edge.s) g.lineBetween(px + 1, py + size - 1, px + size - 1, py + size - 1);
@@ -158,6 +162,28 @@ function ice(g: G, px: number, py: number, size: number, k: number, r: () => num
     for (let a = 0; a < 3; a++) {
       const ang = (a / 3) * Math.PI + 0.3;
       g.lineBetween(sx - Math.cos(ang) * s, sy - Math.sin(ang) * s, sx + Math.cos(ang) * s, sy + Math.sin(ang) * s);
+    }
+  }
+}
+
+/** A storm over the ground: burning cinders with fiery tails, or snow and hail, driven down across the tile. */
+function storm(g: G, px: number, py: number, size: number, k: number, r: () => number, phase: number, look: 'cinders' | 'snow'): void {
+  const hot = look === 'cinders';
+  g.fillStyle(hot ? 0xff7a1e : 0xcfeaff, hot ? 0.16 : 0.2).fillRect(px, py, size, size);
+  // Each falls through the tile once a round of the flicker, blown to the left, and fades in and out at its edges.
+  for (let i = 0; i < (hot ? 6 : 11); i++) {
+    const t = (r() + phase) % 1;
+    const len = (hot ? 13 + r() * 7 : 6 + r() * 6) * k;
+    const x = px + (0.16 + r() * 0.8) * size - (t - 0.5) * 12 * k;
+    const y = py - 4 * k + t * (size + 2 * k);
+    const a = Math.min(1, Math.min(t, 1 - t) * 6);
+    if (hot) {
+      g.lineStyle(3.4 * k, 0xff6a1e, 0.55 * a).lineBetween(x + len * 0.34, y - len, x, y);
+      g.lineStyle(1.7 * k, 0xffd76a, 0.95 * a).lineBetween(x + len * 0.2, y - len * 0.6, x, y);
+      g.fillStyle(0xfff3c4, a).fillRect(x - 1.7 * k, y - 1.7 * k, 3.4 * k, 3.4 * k);
+    } else {
+      g.lineStyle(1.5 * k, 0xffffff, 0.75 * a).lineBetween(x + len * 0.5, y - len, x, y);
+      g.fillStyle(0xffffff, a).fillRect(x - 1.3 * k, y - 1.3 * k, 2.6 * k, 2.6 * k);
     }
   }
 }

@@ -358,7 +358,7 @@ export interface ZoneDef {
   radius: number;
   /** How many of the caster's team's turns it lasts (it counts down at the start of each). */
   turns: number;
-  /** Damage per hit (none: the zone only applies statuses, e.g. Rain). */
+  /** Damage per hit (none: the zone only applies statuses, e.g. Rain, Burning Ground). */
   hit?: DamagePart;
   applyStatus: { status: string; turns: number; stacks?: number }[];
   /** Status stacks moved per hit, only on units that already have that status (Rain: +1 Chilled, -1 Burn). */
@@ -366,6 +366,8 @@ export interface ZoneDef {
   endTurnHits: number;
   /** Hits on every affected unit standing in it when it's placed (Firestorm, Blizzard: 1). */
   castHits?: number;
+  /** What it leaves on its tiles when it runs out (Firestorm: Burning Ground). */
+  leaves?: ZoneDef;
   /** Who it affects: everyone ('any', the default) or only the caster's enemies (Rain). */
   affects?: 'any' | 'enemy';
   /** Percent stat changes for affected units standing in it (Rain: -25% P.Atk and M.Atk). */

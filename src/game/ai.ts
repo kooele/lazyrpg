@@ -1210,6 +1210,9 @@ function formation(battle: Battle, u: Unit, tile: Point): number {
 
 /** What it costs to stand where fire will spread to by the end of the round, as a share of max Health. */
 const FLAMES_COMING = 0.02;
+/** The same for a stack of Chilled (or Shocked) picked up on the ground, and for Freezing there. */
+const CHILL = 0.02;
+const FREEZING = 0.08;
 
 /**
  * Certain damage on the way to `tile`: zones (each zone tile entered, and ending the turn there) and, for units that
@@ -1224,7 +1227,9 @@ function zoneHazard(battle: Battle, u: Unit, reach: Map<string, ReachInfo>, tile
   const flames = coming.has(key(tile.x, tile.y)) ? u.stats.health * FLAMES_COMING : 0;
   // The route the move will really take (around overwatch when the unit watches for it and can).
   const path = battle.routeTo(u, tile, watch, reach, watch ? safeReaches.get(reach) : undefined);
-  return battle.zoneDanger(u, path) + flames + (watch ? battle.overwatchDanger(u, path) : 0);
+  // Frozen Ground does no damage, but a slower walk costs it too, and not walking at all more.
+  const chill = battle.zoneStacks(u, path).reduce((sum, { id, stacks, over }) => sum + (STATUSES[id].damagePctMaxHpPerStack ? 0 : over ? FREEZING : CHILL * stacks), 0) * u.stats.health;
+  return battle.zoneDanger(u, path) + flames + chill + (watch ? battle.overwatchDanger(u, path) : 0);
 }
 
 /** reachable(u) map → where fire will have spread to by the end of the round, worked out once per planning pass. */

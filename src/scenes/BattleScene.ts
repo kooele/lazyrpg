@@ -903,7 +903,7 @@ export class BattleScene extends Phaser.Scene {
 
   /**
    * Tile effects (Firestorm, Blizzard, Rain, Burning Ground, a Brutalize wind-up), each tile shown in detail by its
-   * element, with a rim where the effect ends, and wooden cover on fire. Put up again only when the effects change.
+   * element, with what comes down on it while a storm lasts, with a rim where the effect ends, and wooden cover on fire. Put up again only when the effects change.
    */
   private drawZones(): void {
     const b = this.battle;
@@ -926,6 +926,8 @@ export class BattleScene extends Phaser.Scene {
         const [px, py] = [MAP_X + x * TILE, MAP_Y + y * TILE];
         const has = (dx: number, dy: number) => (z.element === 'fire' && !z.def.delayed ? alight : z.tiles).has(key(x + dx, y + dy));
         tiles.push({ look, x, y, px, py });
+        // A storm that will leave its ground burning or frozen: that's what it hurts with.
+        if (z.def.leaves) tiles.push({ look: z.element === 'fire' ? 'cinders' : 'snow', x, y, px, py });
         drawEffectRim(g, look, px, py, TILE, { n: has(0, -1), s: has(0, 1), w: has(-1, 0), e: has(1, 0) });
       }
     }
@@ -2405,11 +2407,11 @@ export class BattleScene extends Phaser.Scene {
       const who = z.def.affects === 'enemy' ? `Affects ${z.team === 'player' ? 'Enemies' : 'Your Side'} Entering` : 'Hits Anyone Entering';
       const inside = z.def.statPct ? `; ${Object.entries(z.def.statPct).map(([k, v]) => `${Math.round((v ?? 0) * 100)}% ${STAT_INFO[k as StatKey].short}`).join(', ')} Inside` : '';
       const end = z.def.endTurnHits ? `; ${z.def.endTurnHits}x If a Turn Ends Here` : '';
-      // Wildfire has no hit of its own, only its Burn.
+      // Burning and Frozen Ground and Wildfire have no hit of their own, only their stacks.
       const only = !z.def.hit && z.def.endTurnHits ? z.def.applyStatus.map((a) => STATUSES[a.status].name).join(', ') : '';
       const left = z.turnsLeft === Infinity ? b.groundTurnsLeft(tile) ?? 1 : z.turnsLeft;
       const unit = z.turnsLeft === Infinity ? 'round' : 'turn';
-      info = `${z.name} (${left} ${unit}${left === 1 ? '' : 's'} left): ${only ? `${only} for Anyone Entering or Ending a Turn Here` : `${who}${inside}${end}`}\n${info}`;
+      info = `${z.name} (${left} ${unit}${left === 1 ? '' : 's'} left): ${only ? `${only} for Anyone Entering${z.def.endTurnHits > 1 ? `, x${z.def.endTurnHits} If a Turn Ends Here` : ' or Ending a Turn Here'}` : `${who}${inside}${end}`}${z.def.leaves ? `; Then ${z.def.leaves.name}` : ''}\n${info}`;
     }
     // Walking through zones: warn before the move.
     if (this.mode === 'select' && u && this.reach.has(key(tile.x, tile.y)) && (tile.x !== u.x || tile.y !== u.y)) {
@@ -2457,7 +2459,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (s.zone) {
       const z = s.zone;
-      const lines = [`→ Place a ${s.name} Here for ${z.turns} Turns`];
+      const lines = [`→ Place a ${s.name} Here for ${z.turns} Turns${z.leaves ? `, Then ${z.leaves.name} for ${z.leaves.turns}` : ''}`];
       if (z.castHits) {
         for (const p of b.areaTiles(u, s, tile, from)) {
           const t = shownTarget(b, p);
@@ -2884,7 +2886,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     if (e.type === 'zone') {
-      summary.push(`${e.tiles.length}-tile ${e.name} placed`);
+      summary.push(e.after ? `the ${e.after} dies down, leaving ${e.name}` : `${e.tiles.length}-tile ${e.name} placed`);
       this.drawOverlay();
       return;
     }

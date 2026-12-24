@@ -35,8 +35,8 @@ export interface GameContent {
   skills: Record<string, SkillDef>;
   tags: Record<string, TagDef>;
   statuses: Record<string, StatusDef>;
-  /** What fire on the ground does to whoever is in it. */
-  wildfire?: ZoneDef;
+  /** Ground left burning or frozen, by id: what statuses and storms leave behind, and wildfire. */
+  grounds: Record<string, ZoneDef>;
   skillTabs: { id: SkillTab; name: string }[];
   skillTrees: SkillTreeDef[];
   /** Passive skills (the Passives tab) and the levels a passive slot opens at. */
@@ -212,6 +212,12 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (!statuses[status]) fail('skills.json', `${path}[${i}].status`, `"${status}" is not defined in "statuses"`);
     return { status, stacks: S.num(o.stacks, `${path}[${i}].stacks`) };
   });
+  const grounds: Record<string, ZoneDef> = {};
+  /** One of "grounds", by id. */
+  const ground = (v: unknown, path: string): ZoneDef => {
+    const id = S.str(v, path);
+    return grounds[id] ?? fail('skills.json', path, `"${id}" is not defined in "grounds"`);
+  };
   const zoneDef = (v: unknown, path: string): ZoneDef => {
     const o = S.obj(v, path);
     return {
@@ -224,6 +230,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       shiftStatus: o.shiftStatus === undefined ? undefined : shiftList(o.shiftStatus, `${path}.shiftStatus`),
       endTurnHits: S.num(o.endTurnHits ?? 1, `${path}.endTurnHits`),
       castHits: S.optNum(o.castHits, `${path}.castHits`),
+      leaves: o.leaves === undefined ? undefined : ground(o.leaves, `${path}.leaves`),
       affects: S.oneOf(o.affects ?? 'any', `${path}.affects`, ['any', 'enemy'] as const),
       statPct: o.statPct === undefined ? undefined : S.stats(o.statPct, `${path}.statPct`),
       delayed: S.bool(o.delayed, `${path}.delayed`) || undefined,
@@ -296,9 +303,9 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (st.zone !== undefined) statusZones.push([id, st.zone]);
     if (st.weaponOnHitStatus !== undefined) statusOnHit.push([id, st.weaponOnHitStatus]);
   }
-  for (const [id, z] of statusZones) statuses[id].zone = zoneDef(z, `statuses.${id}.zone`);
+  for (const [id, z] of entries(S.obj(root.grounds ?? {}, 'grounds'))) grounds[id] = zoneDef(z, `grounds.${id}`);
+  for (const [id, z] of statusZones) statuses[id].zone = ground(z, `statuses.${id}.zone`);
   for (const [id, l] of statusOnHit) statuses[id].weaponOnHitStatus = statusList(l, `statuses.${id}.weaponOnHitStatus`);
-  const wildfire = root.wildfire === undefined ? undefined : zoneDef(root.wildfire, 'wildfire');
   for (const st of Object.values(statuses)) {
     if (st.overflow && !statuses[st.overflow.status]) fail('skills.json', `statuses.${st.id}.overflow.status`, `"${st.overflow.status}" is not defined in "statuses"`);
   }
@@ -714,7 +721,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
   builtIns(Object.values(weapons), 'weapons');
   builtIns(Object.values(armors), 'armors');
   if (!Object.values(weapons).some((w) => !w.builtIn)) fail(F, 'weapons', 'must define at least one weapon');
-  return { weapons, armors, qualities, adventurerGear, smithy, skills, tags, statuses, wildfire, skillTabs, skillTrees, passives, basicSkills };
+  return { weapons, armors, qualities, adventurerGear, smithy, skills, tags, statuses, grounds, skillTabs, skillTrees, passives, basicSkills };
 }
 
 export const CONTENT: GameContent = parseContent(skillsRaw, equipmentRaw);
@@ -726,8 +733,8 @@ export const SMITHY = CONTENT.smithy;
 export const SKILLS = CONTENT.skills;
 export const TAGS = CONTENT.tags;
 export const STATUSES = CONTENT.statuses;
-/** What fire on the ground does to whoever is in it ("wildfire" in skills.json). */
-export const WILDFIRE: ZoneDef = CONTENT.wildfire ?? { name: 'Wildfire', element: 'fire', radius: 0, turns: 1, applyStatus: [], endTurnHits: 0 };
+/** What fire burning things on the map does to whoever is in it ("grounds" in skills.json). */
+export const WILDFIRE: ZoneDef = CONTENT.grounds.wildfire ?? { name: 'Wildfire', element: 'fire', radius: 0, turns: 1, applyStatus: [], endTurnHits: 0 };
 export const SKILL_TABS = CONTENT.skillTabs;
 export const SKILL_TREES = CONTENT.skillTrees;
 export const BASIC_SKILLS = CONTENT.basicSkills;
@@ -834,9 +841,10 @@ export function zoneText(z: ZoneDef): string {
   const hit = [z.hit ? damageText(z.hit) : '', ...z.applyStatus.map(statusText), ...(z.shiftStatus ?? []).map(shiftText)].filter(Boolean).join(', ');
   const who = z.affects === 'enemy' ? ' (enemies only)' : '';
   const inside = z.statPct ? `. Inside: ${Object.entries(z.statPct).map(([k, v]) => `${(v ?? 0) > 0 ? '+' : ''}${pct(v ?? 0)} ${STAT_INFO[k as keyof Stats].short}`).join(', ')}` : '';
-  const end = z.endTurnHits ? `. Ending a turn inside: ${z.endTurnHits} hit${z.endTurnHits === 1 ? '' : 's'}` : '';
+  const end = z.endTurnHits ? `. Ending a turn inside: ${z.hit ? `${z.endTurnHits} hit${z.endTurnHits === 1 ? '' : 's'}` : z.endTurnHits === 1 ? 'the same' : `${z.endTurnHits}x the same`}` : '';
+  const after = z.leaves ? `. Leaves ${z.leaves.name} for ${turns(z.leaves.turns)}: ${z.leaves.applyStatus.map(statusText).join(', ')} per tile entered, ${z.leaves.endTurnHits}x that for ending a turn there` : '';
   const cast = z.castHits ? `. When cast: ${z.castHits} hit${z.castHits === 1 ? '' : 's'} on anyone inside` : '';
-  return `${side}x${side} zone for ${turns(z.turns)}${who}${inside}${cast}. Each tile entered: ${hit}${end}`;
+  return `${side}x${side} zone for ${turns(z.turns)}${who}${inside}${cast}. Each tile entered: ${hit}${end}${after}`;
 }
 
 /** Display names of unit tags (enemies.json "unitTags"), filled in by enemies.ts. */
