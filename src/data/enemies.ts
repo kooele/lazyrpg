@@ -151,10 +151,6 @@ export function parseEnemies(data: unknown): ParsedEnemies {
     const stats = {} as Stats;
     for (const k of STAT_KEYS) stats[k] = num(st[k] ?? 0, `${p}.stats.${k}`);
     if (stats.health <= 0) fail(`${p}.stats.health`, 'must be positive');
-    const shape: Partial<Stats> | undefined = d.shape === undefined ? undefined : Object.fromEntries(Object.entries(obj(d.shape, `${p}.shape`)).map(([k, v]) => {
-      if (!(STAT_KEYS as readonly string[]).includes(k)) fail(`${p}.shape.${k}`, 'is not a stat');
-      return [k, num(v, `${p}.shape.${k}`)];
-    }));
     const art = obj(d.art, `${p}.art`);
     const kind = str(art.kind, `${p}.art.kind`) as MonsterKind;
     if (!KINDS.includes(kind)) fail(`${p}.art.kind`, `must be one of: ${KINDS.join(', ')}`);
@@ -205,7 +201,6 @@ export function parseEnemies(data: unknown): ParsedEnemies {
       category: str(d.category, `${p}.category`),
       level,
       ...(d.worth !== undefined ? { worth: num(d.worth, `${p}.worth`) } : {}),
-      ...(shape ? { shape } : {}),
       ...(adv ? { adventurer: adv } : {}),
       ...(typeof d.size === 'string' ? { size: d.size } : {}),
       power: num(d.power ?? 1, `${p}.power`),

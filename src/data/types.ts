@@ -782,10 +782,8 @@ export interface EnemyDef {
    * a prisoner's level.
    */
   level: number;
-  /** Design (tools/balance/bestiary.sim.ts): how many of the unit type (enemies.json unit) it's worth in a fight. */
+  /** How many of the unit type (enemies.json unit) it's worth in a fight, as the last balance pass left it (tools/balance/health.ts). */
   worth?: number;
-  /** Design: the shape of its stats, before they're scaled to its worth. */
-  shape?: Partial<Stats>;
   /** Humans: the adventurer it's written as (talent C): its stats are that adventurer's, its loadout its gear and skills. */
   adventurer?: { build: string; weapon: string; offhand?: string; armor: string | null; quality: QualityId };
   /** A word on its size or kind ("40 kg", "a trained soldier for hire"). */

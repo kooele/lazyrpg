@@ -1,7 +1,7 @@
 # Weapons, Off Hands and Weapon Skill Trees (Plan)
 
-Status: **steps 1 to 3 are built, in 0.5:** the hands, the weapons' trees, and their skills with the owner's adjustments of
-January 2027. Step 4, the balance pass, is next. Main weapons and off hands are separate pieces, each main weapon gets its own
+Status: **built, in 0.5:** the hands, the weapons' trees, and their skills with the owner's adjustments of January 2027, then
+a full balance pass. Main weapons and off hands are separate pieces, each main weapon gets its own
 tree, off hands bring skills of their own, and Weapon Master is broken up among the weapons. The weapons are there for physical
 fighters: spellcasters all carry a Staff for now, and magic weapons are a design of their own for later. Numbers are starting
 points for the balance pass.
@@ -206,9 +206,5 @@ switching back relearns it if the points are free.
    and the classes.
 2. **Trees with today's skills** (built in 0.5): the Weapon tab, refunds, the skills the game already had in their new places, and the new Double Strike.
 3. **New skills,** a weapon at a time (built, and adjusted by the owner).
-4. **A full balance pass** (`tools/balance/README.md`), which also covers the move to 3 AP and steps 1 to 3. Area skills count
-   for 2 to 3 hits a use there. On hold: the owner is changing armor first. Also for it, since Armor and Resist went from
-   25 + 5 a level to 20 + 2, body armor from 30 to 20 (Cloth added) and mana from +10 to +20 a level: enemies' Armor and
-   Resist (set to match the old 25 + 5), their duel levels (a Renegade comes out at 11, meant to be 8), quest loot (0.53 of
-   the gold, meant to be about 0.6) and what a custom recruit's talents cost now that there are four (all S: 1496 renown, was
-   4900).
+4. **A full balance pass** (done: `tools/balance/README.md`, Last calibration), which also covers the move to 3 AP, steps 1 to 3 and the
+   armor changes. Area skills count for 2 to 3 hits a use there. Enemies' Armor and Resist: `docs/plans/enemy-armor.md`.

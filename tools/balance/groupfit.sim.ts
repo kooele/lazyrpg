@@ -14,22 +14,26 @@
 //     correction (types seen in enough battles, at most e^MAX_STEP either way), and for types whose fights run too
 //     long or too short (tempo above TEMPO_LONG or below TEMPO_SHORT: the lengths in between are left alone), Health
 //     divided and attacks multiplied by the same t (at most 1.5 either way), which keeps their value (and so their
-//     worth and skulls) and brings their fights back to the nearest length allowed. Casters keep the stats of the
-//     adventurer they're written as. TEMPO_ONLY=1 changes only fight lengths.
+//     worth and skulls) and brings their fights back to the nearest length allowed, as far as their Health's range
+//     (design.json) lets it. Casters keep their attacks, and a Stone Golem everything
+//     (parties outwalk it, so its fights are long whatever it does). TEMPO_ONLY=1 changes only fight lengths.
 //   Reports fought before a change can be pooled with new ones once remeta.sim.ts has brought their model columns up to
 //   date (TEMPO_REPORTS: the ones to take fight lengths from).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { ENEMIES } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
-import { STAT_KEYS, type Stats } from '../../src/data/types';
+import type { Stats } from '../../src/data/types';
 import { fighterValue, groupDefense, questFighters, referenceParty, referenceSize, typicalScore, winChance } from '../../src/game/power';
+import { DESIGN, writeEnemies } from './health';
 import { LEVELS, between, levelShares, ridgeLogit } from './ridge';
 
 interface Cell { quest: { mix: Record<string, number>; type?: string }; party: { level: number; size?: number }; ratio: number }
 interface Run { score: number; rounds: number }
 
 const OUT = 'tools/balance/out/groupfit.json';
+/** So slow that parties walk away from them all fight: their battles are long however hard they hit, so lengths don't touch them. */
+const OUTWALKED = new Set(['stone_golem']);
 /** The battle length aimed at for a party level: 10 rounds at level 1, 18 at 20 (and on). */
 const targetRounds = (L: number) => 10 + (8 * (Math.min(20, L) - 1)) / 19;
 
@@ -100,35 +104,27 @@ test.skipIf(process.env.PART !== 'apply')('apply', () => {
   const damp = Number(process.env.DAMP ?? 1);
   const tempoOnly = !!process.env.TEMPO_ONLY;
   const minTempo = Number(process.env.MIN_TEMPO_BATTLES ?? minBattles);
-  const path = 'src/data/enemies.json';
-  let text = readFileSync(path, 'utf8');
-  const lines: string[] = [];
+  const next: Record<string, { power: number; stats: Stats }> = {};
   for (const [id, f] of Object.entries(fit)) {
     const def = ENEMIES[id];
     if (!def) continue;
     const m = !tempoOnly && f.battles >= minBattles ? Math.exp(Math.max(-maxStep, Math.min(maxStep, damp * Math.log(f.power)))) : 1;
     const power = Math.round(def.power * m * 100) / 100;
-    // Casters keep the stats of the adventurer they're written as (factors.sim.ts).
+    // Casters live by their spells, so those stay as strong as they are.
     const caster = !!def.adventurer && ['caster', 'cleric'].includes(def.adventurer.build);
-    const t = f.tempoBattles < minTempo || caster ? 1 : f.tempo > tempoLong ? Math.min(1.5, f.tempo / tempoLong) : f.tempo < tempoShort ? Math.max(1 / 1.5, f.tempo / tempoShort) : 1;
+    const want = f.tempoBattles < minTempo || caster || OUTWALKED.has(id) ? 1 : f.tempo > tempoLong ? Math.min(1.5, f.tempo / tempoLong) : f.tempo < tempoShort ? Math.max(1 / 1.5, f.tempo / tempoShort) : 1;
+    // Its Health stays in its range (design.json): a fight length is never worth leaving it for.
+    const [min, max] = DESIGN[id].health;
+    const t = Math.min(Math.max(want, Math.min(1, def.stats.health / max)), Math.max(1, def.stats.health / min));
     const st: Stats = { ...def.stats };
     if (t !== 1) {
       st.health = Math.round(st.health / t / 10) * 10;
       st.pAtk = Math.round((st.pAtk * t) / 5) * 5;
       st.mAtk = Math.round((st.mAtk * t) / 5) * 5;
     }
-    if (power === def.power && t === 1) continue;
-    const start = text.indexOf(`\n    "${id}": {\n`);
-    const end = text.indexOf('\n    }', start);
-    let block = text.slice(start, end);
-    block = block.replace(/"power": [0-9.]+/, `"power": ${power}`);
-    const stats = `"stats": {${STAT_KEYS.filter((k) => st[k] || ['health', 'pAtk', 'defense', 'resist', 'movement', 'vision'].includes(k)).map((k) => `"${k}": ${st[k]}`).join(', ')}}`;
-    block = block.replace(/"stats": \{[^}]*\}/, stats);
-    text = text.slice(0, start) + block + text.slice(end);
-    lines.push(`${id.padEnd(20)} power ${def.power} -> ${power}${t !== 1 ? `, tempo x${t.toFixed(2)}: Health ${def.stats.health} -> ${st.health}, P.Atk ${def.stats.pAtk} -> ${st.pAtk}, M.Atk ${def.stats.mAtk} -> ${st.mAtk}` : ''}`);
+    next[id] = { power, stats: st };
   }
-  JSON.parse(text);
-  writeFileSync(path, text);
+  const lines = writeEnemies(next);
   if (tempoOnly) {
     process.stdout.write(lines.join('\n') + '\n');
     return;

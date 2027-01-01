@@ -5,8 +5,15 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
 
 ## The rules of a balance pass
 
-- **What it tunes:** enemies (their `power`, Health and attacks) and how dangerous quests are rated. Never adventurers'
-  skills, gear or talents, an enemy's `worth`, or the targets below.
+- **What it tunes:** enemies (their `power` and Health) and how dangerous quests are rated. Never adventurers' skills, gear or
+  talents, or the targets below.
+- **Armor and Resist are roleplay** (`design.json`, explained in `docs/plans/enemy-armor.md`), from 0 to 600 and 0 to 200: a shell
+  or a suit of plate is there for a Mace to break, a soft target for a dagger. A pass makes an enemy stronger or weaker by its
+  **Health**, within the range `design.json` gives it. Only when that isn't enough does its Armor move from the design; the pass
+  then lists it ("FOR A LOOK"), for the owner to settle by hand. Attacks change only with fight lengths (`groupfit`).
+- **How strong an enemy is meant to be:** a human is an even match for one adventurer of its level. Everything else is a typical
+  quest for a party of a given level, so many of them at a time (`quest` in `design.json`). That keeps its skulls when the party
+  changes: when parties get stronger at high levels, high-level monsters get stronger with them.
 - **The expected party** has the members a party of its rank is expected to have (`simulation.rankPartySize` in
   `guild.json`): 3 at D rank's levels (1–5), 4 at C (6–10), 5 at B and above (11 on).
 - **Target scores** on a level's typical quest (`strength.typicalScores` in `guild.json`): 80% at level 1, 70% at 5,
@@ -48,13 +55,16 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
 **The order of a full pass:**
 
 1. The adventurers' skill factors (`bestiary-battles PART=factors`), if skills, the AI or the battle rules changed.
-2. Every enemy's `power` one on one, stats rescaled to its worth (`factors`), twice.
-3. Rounds of plain group battles and `groupfit`, until power moves by less than about 5% and fight lengths are in range.
+2. Every enemy's `power` one on one, its Health set to what its design takes (`factors`), twice (the second time only those the
+   first moved by more than 7%). `KEEP_POWER=1 PART=apply` sets Health alone, after a change to `design.json` or to the party.
+3. Rounds of plain group battles and `groupfit`, each followed by that, until power moves by less than about 5% and fight lengths
+   are in range.
 4. Battles as each of the seven quest types and `typefit`, twice (the numbers move the levels groups are fought at), the
    second time with other mixes of the groups: what tells the units apart is the variety of quests, more than their seeds.
    Then more battles of the groups `typefit` lists as short of units (`--foes`), until it lists none.
 5. The check: `--plan levels` with quests and seeds no fit has used (`--questStart`, `--seedStart`), and `checkranks.py`.
-6. Rewards: `strength.skulls` moved along if the same group's skulls moved (`campaign` for the pace), each rank's skulls
+6. What area skills would catch in a player's hands (`areause`), into `strength.skillGroupCorrection`, and Health once more.
+7. Rewards: `strength.skulls` moved along if the same group's skulls moved (`campaign` for the pace), each rank's skulls
    still reaching the strongest group (`questmix`), and the tests.
 
 ## The model
@@ -107,8 +117,12 @@ unlucky map can't drag them all down together; the others fight every cell on th
   (pace: XP pool, renown thresholds, gold per rank), `questmix` (the board's groups and variety per skull), `burst`,
   `rivals`, `replay` (one battle, turn by turn: `BALANCE_ARGS='{"party":{"level":5},"quest":{"mix":{"bandit":4}}}'`).
 - `factors` measures every enemy type's `power` in battle against the duel builds at its duel level (`PART=measure`,
-  shard it with `TYPES=` and `NAME=`), then `PART=apply` writes the factors into `enemies.json` and rescales stats so
-  each type keeps its designed strength (humans: duel level = level; monsters: their `worth`). Run both twice.
+  shard it with `TYPES=` and `NAME=`), then `PART=apply` writes the factors into `enemies.json` with the Armor and Resist of
+  `design.json` and the Health (`health.ts`) that keeps each type as strong as it's designed to be.
+- `python3 tools/balance/design.py` writes the tables of `docs/plans/enemy-armor.md` from the design and the stats as they are.
+- `probe` tries other stats for one enemy type against the expected party (`TYPE=`, `LEVEL=`, `TRY=`, `QTYPES=`): for lone bosses beyond the
+  levels parties are measured at, where the model only guesses.
+- `areause` (`SHARD=0 SHARDS=4`, one process a shard, then `PART=report SHARDS=4`) counts what the party's area skills catch.
 - `lands` (`SHARD=0 SHARDS=4 QUESTS=48`, one process a shard, then `PART=report`) fights the same quests in every landscape, to
   see whether one is harder than another (`docs/plans/terrain.md` has the first results). Posted quests (`levels`, `groups` as a
   quest type) are fought where they are, in that place's landscapes; plain battles in open country.
@@ -135,9 +149,9 @@ The old loop that rescaled each enemy type's stats until the expected party scor
 onto the skull scale. Every type's `power` is measured with its real abilities (`factors.sim.ts`), human types with
 their own enemy skills, then corrected from group battles (`groupfit`; see Last calibration).
 
-## Since the last calibration: 3 AP a turn
+## Measured before the last calibration: 3 AP a turn, off hands, weapon trees
 
-Not calibrated yet. Units have 3 AP a turn instead of 2 (attacks cost 2), passive slots open at levels 5, 10, 15 and 20,
+Each change on its own, before the pass that took them all in. Units have 3 AP a turn instead of 2 (attacks cost 2), passive slots open at levels 5, 10, 15 and 20,
 Arcane Weapon adds 40% M.Atk, and physical weapons take 25% of M.Atk. Measured with the same quests before and after
 (`--plan levels --count 40 --seeds 1 --questStart 900`, 360 battles each, about 7 points of luck a level): the expected party
 scores 4 points more on average (give or take 1), nearly all of it from level 13 up. Rounds stay the same.
@@ -214,11 +228,61 @@ same, within luck:
 Manaflow, and two at level 7 that were taken out again), the new Sidestep and the enemies' Hand Bow change nothing on top: 65%, 74%, 64% and 62% at
 levels 8, 13, 18 and 20 (give or take 5).
 
-The full pass, step 4 of the plan, hasn't been done. **Count area skills at 2 to 3 enemies a use there** (Circle Swing, Cleave,
-Whirlwind, Earthshaker, Scatter, Piercing Shot, Impale): a player who places people on purpose gets that, and the AI's party, which
-doesn't try, makes them look worse than they are.
+**Area skills count for 2 to 3 enemies a use** in a pass (Circle Swing, Cleave, Whirlwind, Earthshaker, Scatter, Piercing Shot,
+Impale): a player who places people on purpose gets that, and the AI's party, which doesn't try, makes them look worse than they are
+(`areause`).
 
 ## Last calibration
+
+A full pass after the move to 3 AP, off hands, the weapon trees and the armor changes (Cloth; Armor and Resist 20 + 2 a level, no longer
+trained; Mana 200 + 20 a level), with every enemy's Armor and Resist chosen anew (`docs/plans/enemy-armor.md`). Before it, the expected
+party scored 16 points off its targets on average: 12 too low at level 1, 33 too high at level 20.
+
+- **Skills:** the Guardian gains most one on one (+50% from level 12 up: Parry halves the only blow a lone enemy strikes), the Cleric a
+  quarter to a third from level 16; the Caster loses 8 to 18% from level 12. In groups the same model holds with corrections of -10% to +12% by level.
+- **What holds an enemy's strength** is now the party level it's a typical quest for (`quest` in `design.json`), no longer how many Renegades
+  it's worth: parties gain more from levels than they did, which would have left high-level monsters behind. `worth` and the level shown on a
+  monster are worked out from its stats at the end.
+- **Health** takes up the slack: a quarter to a third less where Armor went up the most (Skeleton, Gargoyle, Giant Crab, Wyvern), and more
+  for the strongest, as parties grow faster (Young Dragon 7,250 to 10,530, Death Knight 2,860 to 4,570). 24 types hit a little less hard,
+  for longer fights (the most: Feral Dog and Harpy by a fifth). Four came out with Health that didn't suit them, and their Armor moved instead (Assassin, Spider Broodmother, Orc
+  Warchief, Cave Bear). The two great dragons lost 10 to 20% of their attacks, tuned by hand with `probe`.
+- **Battles:** two rounds of duels, 6,375 group battles in three rounds (power moved by 2.5% on average in the third), 12,900 as each quest
+  type, until every enemy had 16 or more in each. How far a quest's score typically lands from the prediction, for quests left out of the
+  fit, every battle alike: 8.7 points in a Subjugation, 11 in a Collect or an Explore, 10 in a Defense, 9.5 in a Treasure Hunt, 13.4 in an
+  Assault.
+- **Area skills:** Cleave catches 1.4 enemies a use and Blitz 2.0, Scatter 2.8 and Whirlwind 3. Counted at 2.5, the party is worth 2 to 4% more
+  from level 12 up than it shows, which a player who places people well should have over the scores below (3 to 4 points).
+- **Win curve** a 0.762, b 2.966. **Pay** and pace: the same, within 3% at every rank.
+
+The expected party against quests at its level's typical skulls, of the types the board posts, all of them quests no fit has seen (2,200
+battles, 200 a level, each on a map of its own; rounds include the walk to the enemy):
+
+| Level | Before | Score | Target | Wins | Rounds (mean, p90) | Over 20 rounds |
+|---|---|---|---|---|---|---|
+| 1 | 68% | 76% | 80% | 72% | 11.7, 17 | 3% |
+| 3 | 69% | 77% | 75% | 78% | 12.1, 17 | 3% |
+| 5 | 67% | 68% | 70% | 63% | 12.1, 18 | 5% |
+| 8 | 74% | 62% | 64% | 67% | 16.3, 27 | 24% |
+| 10 | 76% | 60% | 60% | 66% | 16.5, 24 | 22% |
+| 13 | 72% | 53% | 54% | 58% | 19.1, 28 | 45% |
+| 15 | 68% | 56% | 50% | 59% | 18.0, 29 | 32% |
+| 18 | 66% | 38% | 44% | 41% | 20.0, 31 | 40% |
+| 20 | 73% | 37% | 40% | 36% | 19.7, 32 | 38% |
+| 23 | 64% | 40% | 40% | 38% | 19.2, 31 | 41% |
+| 25 | 56% | 43% | 40% | 43% | 20.2, 32 | 44% |
+
+The scores are 2.6 points off their targets on average (about 1.4 of it would be luck alone). Known gaps:
+
+- **Explore still runs easy** from level 11 up (63% where 47% is wanted), and a Collect a little hard there (37% for 46%).
+- **Fights still run long** from level 13 up, a third to nearly half of them past 20 rounds.
+- **Smite ignores Armor,** so it is the best answer to everything armored: the Cleric's alone is a fifth to a quarter of the party's damage
+  from level 8 up. The party these numbers are for has no Mace.
+- **Never worth using:** a Zombie's Grab and a Giant Crab's Crushing Grip (a weaker hit that slows someone who is standing still), and a
+  Mountain Lion's Pounce.
+- **Golem Guardians** (38% where 49% is wanted) and Fire Drakes (45% for 54%) run hard, the Dragon's Lair easy (50% for 41%).
+
+## The calibration before that
 
 A full pass after Spacing (walls, rocks and buildings count too), Circling, Collisions and all-round Overwatch, with enemies
 that use all their skills, a simulated party that knows when to leave, and quest difficulty by the unit.
@@ -279,7 +343,7 @@ Collect or an Explore done isn't one. The Hunter's Guild's hunts, 144 battles ea
 - **Overwatch, zones and teleports:** the simulated party hardly uses them, so how strong they are in a player's hands isn't
   measured.
 
-## The calibration before that
+## Two calibrations back
 
 A full pass after Injury (units slow down as they lose HP) and with the simulated party playing together (`tactics.ts`),
 under the current rules: fights of 10 to 18 rounds, and enemies' own threat in an Assault and a Defense.
