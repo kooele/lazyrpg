@@ -1,7 +1,7 @@
 # Weapons, Off Hands and Weapon Skill Trees (Plan)
 
-Status: **steps 1 and 2 are built, in 0.5:** the hands, and the weapons' trees with the skills the game already had. The new
-skills (step 3) aren't. Main weapons and off hands are separate pieces, each main weapon
+Status: **steps 1 and 2 are built, in 0.5:** the hands, and the weapons' trees with the skills the game already had. Of the new
+skills (step 3), the **Mace's and the Greatsword's** are built too. Main weapons and off hands are separate pieces, each main weapon
 gets its own tree, off hands bring a small fixed effect, and Weapon Master is broken up among the weapons. The weapons are
 there for physical fighters: spellcasters all carry a Staff for now, and magic weapons are a design of their own for
 later. Numbers are starting points for a balance pass. ★ needs a new mechanic; ✓ is a skill the game has today.
@@ -95,8 +95,8 @@ Life-Risking Strike and Brutalize all have their condition or risk, and keep the
 
 ### Where today's skills go
 
-Built as the table says, in `weaponTrees` in `skills.json`. Until the new skills come, the Mace and the Greatsword teach nothing
-before level 5, and the Staff nothing at all.
+Built as the table says, in `weaponTrees` in `skills.json`. Until the new skills come, the Staff teaches nothing at
+all.
 
 | Skill | From | To |
 |---|---|---|
@@ -131,7 +131,7 @@ Wins one on one. The plainest weapon, so the off hand matters most here.
 | 8 | Single Combat ★ | Mastery | +15% damage to the enemy you're engaged with while no other enemy is next to you |
 | 12 | Blade Dance | 3 AP, 60 mana, cd 4 | Three hits of 80% |
 
-### Mace: Armor Breaker
+### Mace: Armor Breaker (Built)
 
 Half of the target's Defense already means nothing to it. The tree opens the armor up for everyone else.
 
@@ -157,9 +157,9 @@ Small hits that add up, and big ones from the right place. The best weapon for e
 | 8 | Rhythm ★ | Mastery | Each attack on the same enemy in a turn deals 10% more than the last, up to +30% |
 | 12 | In the Zone ✓ | 2 AP, 60 mana, cd 3 | Next turn, two basic attacks are free |
 
-### Greatsword: Area Damage
+### Greatsword: Area Damage (Built)
 
-The only weapon built around hitting several enemies. Circle Swing comes free.
+The only weapon built around hitting several enemies. Circle Swing comes free. Its area skills, like the Mace's, hit allies too.
 
 | Lv | Skill | Cost | Effect |
 |---|---|---|---|
@@ -221,5 +221,5 @@ switching back relearns it if the points are free.
 1. **Hands** (built in 0.5): the off-hand slot, the split weapons and their art, the Smithy and Equipment screens, enemies' kits
    and the classes.
 2. **Trees with today's skills** (built in 0.5): the Weapon tab, refunds, the eight ✓ skills in their new places, and the new Double Strike.
-3. **New skills,** a weapon at a time, starting with Spear and Bow.
+3. **New skills,** a weapon at a time: Mace and Greatsword (built), then Spear and Bow, Sword and Dagger, and the Staff last.
 4. **A full balance pass** (`tools/balance/README.md`), which also covers the move to 3 AP and steps 1 and 2.

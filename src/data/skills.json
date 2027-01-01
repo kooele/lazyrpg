@@ -51,6 +51,10 @@
     "loaded": "true = has to be loaded: it starts each battle loaded, and after each use needs the skill that \"loads\" it (Hand Bow Shot).",
     "needsOffhand": "Weapon-tree skills: the off hand (equipment.json) it takes to learn and use it (Shield Slam: shield).",
     "loads": "The skill id this one readies again; it can only be used while that skill is empty (Reload).",
+    "ifStatus": "In applyStatus: only on a target that already had this status when the skill landed (Concuss: Staggered if Corroded).",
+    "nextWeaponAttackPct": "Statuses: the user's next weapon attack deals this much more, then the status is gone (Wound Up: 0.3).",
+    "deepens": "Passives: statuses the unit puts on others are this many times as strong, by status id (Deep Dents: corrode 1.6, so -25% becomes -40%).",
+    "roomToSwing": "Passives: enemies next to the unit take nothing off its P.Atk and M.Atk (Spacing). Allies and walls still do.",
     "opponentDamage": "Passives: changes the damage the unit takes from the enemy it's engaged with (-0.15 = 15% less; Guard).",
     "shieldWall": "Passives: { defense, max }: + this share of Defense for each ally next to the unit that has this passive too, up to max (Guard).",
     "uses": "Limited use: how many times a unit can use the skill in one battle (Heal 4 / 7 / 10 by rank). Leave it out for no limit.",
@@ -102,7 +106,8 @@
     "smashing": { "name": "Smashing", "description": "Breaks frail and sturdy things where it lands, and cover it strikes over: fences, hedges, barricades, logs, gravestones, crates, carts. Running, it goes straight through them." },
     "shattering": { "name": "Shattering", "description": "Breaks everything a Smashing skill does, and stone walls, tombs and columns. Fells trees." },
     "holy": { "name": "Holy", "description": "Holy damage: it stops some undead from regenerating and from cheating death." },
-    "passive": { "name": "Passive", "description": "Always in effect once learned. It isn't used from the skill bar." }
+    "passive": { "name": "Passive", "description": "Always in effect once learned. It isn't used from the skill bar." },
+    "mastery": { "name": "Mastery", "description": "A passive that comes with a weapon's tree: always in effect while you know it, and it takes no passive slot." }
   },
 
   "statuses": {
@@ -133,6 +138,7 @@
     "revealed": { "name": "Revealed", "debuff": true, "stacking": false, "tick": "end", "unresisted": true, "reveals": true, "description": "Seen by the other side through fog of war, and can't be Stealthed (Stealth is removed). Can't be resisted." },
     "purified": { "name": "Purified", "debuff": false, "stacking": false, "tick": "start", "statMods": { "resist": 100 }, "description": "+100 Resist until the start of your turn after next (from Deep Cleanse)." },
     "unyielding": { "name": "Unyielding", "debuff": false, "stacking": false, "tick": "start", "debuffImmune": true, "description": "Immune to debuffs (status effects) until the start of your next turn." },
+    "wound_up": { "name": "Wound Up", "debuff": false, "stacking": false, "tick": "end", "nextWeaponAttackPct": 0.3, "description": "The next weapon attack this turn deals 30% more damage." },
     "staggered": { "name": "Staggered", "debuff": true, "stacking": false, "tick": "end", "apLoss": 1, "description": "Loses 1 AP at the start of its next turn: the movement AP if it still has it." },
     "quick_cast": { "name": "Quick Cast", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "quickCast": true, "description": "Your next Mage spell this turn that costs 2 or 3 AP costs 1 AP instead. Using Quick Cast again cancels it, refunding its mana and cooldown; it also switches off (refunded) at the end of your turn if unused." },
     "soul_ignition": { "name": "Soul Ignition", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "manaPerTurn": 25, "hpPctPerTurn": 0.1, "statPct": { "movement": 0.5, "mAtk": 0.25 }, "description": "+50% Movement and +25% M.Atk. Costs 25 mana and 10% of max HP at the start of each turn; switches off when you can't pay either." },
@@ -165,6 +171,60 @@
       "tags": ["melee", "physical"],
       "target": "unit", "affects": "enemy", "range": 1.5, "weaponRange": 1, "minRange": 1, "cooldown": 1,
       "hits": [{ "pAtk": 1 }], "engageWithin": 1.5
+    },
+    "mace_sunder": {
+      "name": "Sunder", "description": "Cave in an enemy's armor, leaving gaps for everyone's next blows.",
+      "tags": ["weapon", "debuff"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 20,
+      "basicAttack": 1,
+      "applyStatus": [{ "status": "corrode", "turns": 2 }],
+      "ranks": [{ "basicAttackDamage": [1.15], "mana": 30 }, { "basicAttackDamage": [1.3], "mana": 40 }]
+    },
+    "concuss": {
+      "name": "Concuss", "description": "A quick knock on the head. An enemy whose armor is already broken reels from it.",
+      "tags": ["weapon", "debuff"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "ap": 1, "cooldown": 3, "mana": 25, "level": 3,
+      "basicAttack": 1, "basicAttackDamage": [0.4],
+      "applyStatus": [{ "status": "staggered", "turns": 1, "ifStatus": "corrode" }]
+    },
+    "deep_dents": {
+      "name": "Deep Dents", "description": "Your Corrode takes 40% Defense instead of 25%.",
+      "tags": ["passive", "mastery"],
+      "target": "passive", "affects": "ally", "range": 0, "level": 8,
+      "deepens": { "corrode": 1.6 }
+    },
+    "earthshaker": {
+      "name": "Earthshaker", "description": "Bring your weapon down so hard that the ground throws everyone around you off balance, allies included.",
+      "tags": ["weapon", "melee", "area", "debuff", "smashing"],
+      "target": "self", "affects": "any", "range": 0, "minRange": 0, "aoeRadius": 2, "ap": 3, "cooldown": 5, "mana": 70, "level": 12,
+      "basicAttack": 1, "basicAttackDamage": [1.3],
+      "applyStatus": [{ "status": "staggered", "turns": 1 }]
+    },
+    "greatsword_cleave": {
+      "name": "Cleave", "description": "A wide swing through the three tiles in front of you, allies included.",
+      "tags": ["weapon", "melee", "area"],
+      "target": "cone", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 20,
+      "cone": { "angle": 90, "radius": 1.5, "interrupt": false, "attack": true },
+      "basicAttack": 1, "basicAttackDamage": [1.1],
+      "ranks": [{ "basicAttackDamage": [1.2], "mana": 30 }, { "basicAttackDamage": [1.3], "mana": 40 }]
+    },
+    "wind_up": {
+      "name": "Wind Up", "description": "Draw your weapon back for a harder blow.",
+      "tags": [],
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 2, "mana": 20, "level": 3,
+      "selfStatus": [{ "status": "wound_up", "turns": 1 }]
+    },
+    "room_to_swing": {
+      "name": "Room to Swing", "description": "Enemies next to you no longer lower your attack. Allies and walls still do.",
+      "tags": ["passive", "mastery"],
+      "target": "passive", "affects": "ally", "range": 0, "level": 8,
+      "roomToSwing": true
+    },
+    "whirlwind": {
+      "name": "Whirlwind", "description": "Spin with your weapon out, striking everyone next to you, allies included.",
+      "tags": ["weapon", "melee", "area"],
+      "target": "self", "affects": "any", "range": 0, "minRange": 0, "ap": 3, "cooldown": 4, "mana": 60, "level": 12,
+      "basicAttack": 1, "basicAttackDamage": [1.7]
     },
     "shield_slam": {
       "name": "Shield Slam", "description": "Slam an enemy within your weapon's range with your shield.",
@@ -1356,9 +1416,9 @@
   "weaponTrees": {
     "_comment": "What each weapon teaches (by its id in equipment.json), for a skill point a rank like the other trees: only while it's in hand. choices: skills of a tree of which only one can be learned. A skill can be in several weapons' trees; a weapon without one here teaches nothing.",
     "sword": { "skills": ["double_strike", "execute", "shield_slam"], "choices": [["execute", "shield_slam"]] },
-    "mace": { "skills": ["brutalize", "shield_slam"], "choices": [["brutalize", "shield_slam"]] },
+    "mace": { "skills": ["mace_sunder", "concuss", "brutalize", "shield_slam", "deep_dents", "earthshaker"], "choices": [["brutalize", "shield_slam"]] },
     "dagger": { "skills": ["backstab", "life_risking_strike", "in_the_zone"] },
-    "greatsword": { "skills": ["execute", "life_risking_strike", "brutalize"], "choices": [["execute", "life_risking_strike", "brutalize"]] },
+    "greatsword": { "skills": ["greatsword_cleave", "wind_up", "execute", "life_risking_strike", "brutalize", "room_to_swing", "whirlwind"], "choices": [["execute", "life_risking_strike", "brutalize"]] },
     "spear": { "skills": ["power_strike"] },
     "bow": { "skills": ["double_strike", "in_the_zone"] }
   }

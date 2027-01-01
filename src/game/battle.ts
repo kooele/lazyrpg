@@ -32,6 +32,8 @@ export interface Status {
   /** Turns left; counts down at the start or end of the unit's own turn (see `tick`). */
   turns: number;
   tick: 'start' | 'end';
+  /** How many times as strong as listed it is (Deep Dents: a Corrode of 1.6). Missing = 1. */
+  strength?: number;
   /** Who applied it, for statuses tied to their source (Taunted: the one it must attack). */
   source?: string;
 }
@@ -530,8 +532,8 @@ export function procCost(manaPerHit: number | undefined, mod: number): number {
  * How many times a status's effect applies. Stacking statuses (Poison) hit harder per stack; decaying ones
  * (Burn, Chilled) don't: their stacks are turns left and progress toward the 3rd stack.
  */
-export function statusStrength(s: { id: string; stacks: number }): number {
-  return STATUSES[s.id]?.decay ? 1 : Math.max(1, s.stacks);
+export function statusStrength(s: { id: string; stacks: number; strength?: number }): number {
+  return (STATUSES[s.id]?.decay ? 1 : Math.max(1, s.stacks)) * (s.strength ?? 1);
 }
 
 /** Skills of the Mage tab's trees (Quick Cast speeds these up). */
@@ -643,7 +645,7 @@ export class Battle {
   }
 
   /** Does one of the unit's passives have this flag (Fanatic, Unstoppable...)? */
-  passiveFlag(u: Unit, field: 'fanatic' | 'debuffImmune' | 'surviveLethal' | 'rerollStatus' | 'opportunityPin'): boolean {
+  passiveFlag(u: Unit, field: 'fanatic' | 'debuffImmune' | 'surviveLethal' | 'rerollStatus' | 'opportunityPin' | 'roomToSwing'): boolean {
     return this.passives(u).some((sk) => !!sk[field]);
   }
 
@@ -922,6 +924,7 @@ export class Battle {
   /**
    * Spacing: what each unit next to `u` takes off its P.Atk and M.Atk, friend or foe (diagonal ones less; see
    * stats.json), and each wall, rock, tree or building the same. A Stealthed foe doesn't count: the lower stat would give it away.
+   * With Room to Swing, no foe does.
    */
   private crowdPcts(u: Unit): number[] {
     const { attackPenalty, diagonal } = this.rules.spacing;
@@ -929,8 +932,9 @@ export class Battle {
     if (this.struckIn?.uid === u.uid) return this.struckIn.pcts;
     const at = this.placeOf(u);
     const out: number[] = [];
+    const swings = this.passiveFlag(u, 'roomToSwing');
     for (const o of this.units) {
-      if (o === u || !o.alive || o.exited) continue;
+      if (o === u || !o.alive || o.exited || (swings && o.team !== u.team)) continue;
       const p = this.placeOf(o);
       const dx = Math.abs(p.x - at.x);
       const dy = Math.abs(p.y - at.y);
@@ -1213,6 +1217,17 @@ export class Battle {
     return events;
   }
 
+  /** How much more `u`'s next weapon attack deals, if it's ready for one (Wind Up). */
+  private woundUp(u: Unit): number {
+    return u.statuses.reduce((n, s) => n + (STATUSES[s.id]?.nextWeaponAttackPct ?? 0), 0);
+  }
+
+  /** How many times as strong as listed a status is when `source` puts it on someone (Deep Dents). */
+  private deepened(source: Unit, id: string): { strength?: number } {
+    const strength = this.passives(source).reduce((n, sk) => n * (sk.deepens?.[id] ?? 1), 1);
+    return strength === 1 ? {} : { strength };
+  }
+
   /** Is this skill an attack on enemies (as opposed to healing/buffing)? */
   private isAttack(s: SkillDef): boolean {
     return s.affects !== 'ally' && (!!s.hits?.length || !!s.basicAttack || !!s.cone || (s.applyStatus ?? []).some((a) => STATUSES[a.status]?.debuff) || hasTag(s, 'engage'));
@@ -1244,11 +1259,11 @@ export class Battle {
     const helps = skill.stabilize || skill.heal || skill.cleanse || skill.shield || (skill.applyStatus ?? []).some((a) => !STATUSES[a.status]?.debuff);
     if (skill.target === 'unit' && helps && targets.some((t) => t !== caster)) return busy;
     if (!this.isAttack(skill)) return null;
-    if (skill.cone) return `Engaged with ${opp.character.name}: can't watch other enemies.`;
+    if (skill.cone && !skill.cone.attack) return `Engaged with ${opp.character.name}: can't watch other enemies.`;
     if (!melee) return `Engaged with ${opp.character.name}: only Melee attacks until you disengage.`;
     // Area attacks (Circle Swing, Smite) are fine as long as they hit the opponent;
     // aimed attacks must hit exactly the opponent.
-    const area = skill.target === 'self' || skill.target === 'ground';
+    const area = skill.target === 'self' || skill.target === 'ground' || skill.target === 'cone';
     const ok = area ? targets.includes(opp) : targets.length === 1 && targets[0] === opp;
     return ok ? null : busy;
   }
@@ -3075,8 +3090,8 @@ export class Battle {
     const weaponAttack = this.isWeaponAttack(attacker, skill);
     skill = this.atFreeAttackScale(attacker, skill, this.skillFor(attacker, skill));
     const swings = weaponAttack ? this.swingDamages(attacker, skill) : [];
-    // Execute: the multiplier comes from Health before the hit, and leaves on-hit effects alone.
-    const mult = this.hitMultiplier(skill, target);
+    // Execute: the multiplier comes from Health before the hit, and leaves on-hit effects alone. So does Wind Up's.
+    const mult = this.hitMultiplier(skill, target) * (weaponAttack ? 1 + this.woundUp(attacker) : 1);
     if (mult !== 1) skill = { ...skill, hits: scaleHits(skill.hits ?? [], mult) };
     // Weapon on-hit effects (Arcane Weapon) the attacker can pay for.
     if (swings.length) skill = { ...skill, hits: [...(skill.hits ?? []), ...this.procParts(attacker, swings, this.skillMana(attacker, skill))] };
@@ -3720,7 +3735,7 @@ export class Battle {
     const def = STATUSES[id];
     const saved = target.statuses;
     target.statuses = [...saved.filter((s) => s.id !== id), {
-      id, name: def.name, debuff: def.debuff, stacks: 1, amount: this.scaledStatusAmount(source, id), turns: 1, tick: def.tick,
+      id, name: def.name, debuff: def.debuff, stacks: 1, amount: this.scaledStatusAmount(source, id), turns: 1, tick: def.tick, ...this.deepened(source, id),
     }];
     try {
       return fn();
@@ -4051,7 +4066,11 @@ export class Battle {
     if (used.spreadFire) events.push(...this.spreadFire(u, this.areaTiles(u, used, tile), used.spreadFire));
     // Ambush: the first blow from Stealth lands harder.
     const ambush = stealthBefore.length ? this.passiveSum(u, 'stealthStrikeBonus') : 0;
-    const landing = ambush && used.hits ? { ...used, hits: scaleHits(used.hits, 1 + ambush) } : used;
+    // Wind Up: so does the first weapon attack after it, which uses it up.
+    const swung = this.isWeaponAttack(u, skill);
+    const windUp = swung ? this.woundUp(u) : 0;
+    const harder = (1 + ambush) * (1 + windUp);
+    const landing = harder !== 1 && used.hits ? { ...used, hits: scaleHits(used.hits, harder) } : used;
     // What's on the ground where it lands, and the cover it strikes over (worked out before anything moves).
     const spots = used.zone?.delayed || (used.target === 'unit' && !this.landsAt(u, used, tile)) ? [] : this.groundHit(u, used, tile);
     this.strike(u, skill, landing, targets, events);
@@ -4121,6 +4140,7 @@ export class Battle {
     events.push(...this.separationEvents());
     // Attacking gives a Stealthed unit away.
     if (this.isAttack(used) && used.affects !== 'ally') u.statuses = u.statuses.filter((st) => !stealthBefore.includes(st));
+    if (windUp) u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextWeaponAttackPct);
     if (!u.alive) u.acted = true;
     // Mana was paid up front (none when switching a toggle off); switching a toggle off doesn't restart its cooldown.
     events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff, switchingOff));
@@ -4228,6 +4248,8 @@ export class Battle {
     for (const t of targets) {
       // Tooth for Tooth answers its opponent only (engaged before this attack).
       const wasEngaged = t !== u && t.engagedWith === u.uid;
+      // What it had before the blow (Concuss: Corrode).
+      const had = new Set(t.statuses.map((s) => s.id));
       // Execute: scaled by the target's Health before the hit. Smite: more against Evil.
       const mult = this.hitMultiplier(used, t);
       const hits = scaleHits(used.hits ?? [], mult);
@@ -4264,7 +4286,7 @@ export class Battle {
       const engages = hasTag(used, 'engage') || (used.engageWithin !== undefined && withinRange(dist(u, t), used.engageWithin));
       if (engages && t.team !== u.team && !u.engagedWith && !t.engagedWith) events.push(...this.engagePair(u, t));
       if (!t.alive) continue;
-      for (const a of skill.applyStatus ?? []) events.push(...this.applyStatus(u, t, a.status, a.turns, a.stacks ?? 1));
+      for (const a of skill.applyStatus ?? []) if (!a.ifStatus || had.has(a.ifStatus)) events.push(...this.applyStatus(u, t, a.status, a.turns, a.stacks ?? 1));
       for (const sh of used.shiftStatus ?? []) events.push(...this.shiftStatus(u, t, sh.status, sh.stacks));
       if (skill.heal) {
         const amount = Math.min(this.healAmount(u, skill, t), t.stats.health - t.hp);
@@ -4565,11 +4587,14 @@ export class Battle {
     }
     // Decaying statuses (Burn, Chilled) last until their stacks run out, not a number of turns; Quick Cast until used.
     const lasts = def.decay ? Infinity : turns;
+    const deep = this.deepened(source, id);
     if (existing && !def.separate) {
       if (def.stacking) existing.stacks += stacks;
       existing.turns = Math.max(existing.turns, lasts);
+      // (The stronger one counts.)
+      if ((deep.strength ?? 1) > (existing.strength ?? 1)) existing.strength = deep.strength;
     } else {
-      t.statuses.push({ id, name: def.name, debuff: def.debuff, stacks: def.stacking ? stacks : 1, amount: 0, turns: lasts, tick: def.tick });
+      t.statuses.push({ id, name: def.name, debuff: def.debuff, stacks: def.stacking ? stacks : 1, amount: 0, turns: lasts, tick: def.tick, ...deep });
     }
     // Taunted: tied to whoever applied it (a new Challenge moves it).
     if (def.taunt) t.statuses.find((s) => s.id === id)!.source = source.uid;
@@ -4695,7 +4720,7 @@ export class Battle {
   /** Is `s` (as listed, not resolved) a weapon attack: the weapon's basic attack (any mode) or a 'weapon' skill? */
   isWeaponAttack(u: Unit, s: SkillDef): boolean {
     const raw = this.rawBasic(u);
-    return s.id === raw.id || !!raw.modes?.includes(s.id) || (hasTag(s, 'weapon') && !s.cone);
+    return s.id === raw.id || !!raw.modes?.includes(s.id) || (hasTag(s, 'weapon') && (!s.cone || !!s.cone.attack));
   }
 
   /** A cancellable toggle (Quick Cast) is off unused: the skill's mana comes back and its cooldown is cleared. */

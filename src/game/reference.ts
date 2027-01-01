@@ -68,10 +68,21 @@ export const BUILDS: Record<string, Build> = {
   },
   bruiser: {
     id: 'bruiser', weapon: 'greatsword', armor: 'mail',
-    skills: ['kick', 'charge', 'kick', 'sucker_punch', 'execute', 'charge', 'blitz', 'tough_it_out', 'execute', 'charge', 'kick',
-      'tough_it_out'],
+    skills: ['greatsword_cleave', 'kick', 'greatsword_cleave', 'wind_up', 'execute', 'charge', 'kick', 'room_to_swing', 'greatsword_cleave', 'execute',
+      'whirlwind', 'sucker_punch', 'charge', 'blitz', 'tough_it_out', 'kick'],
     passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
     body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
+  },
+};
+
+/** Builds off the usual party, to try a weapon out in the simulations (`--builds`). */
+export const TRIAL_BUILDS: Record<string, Build> = {
+  breaker: {
+    id: 'breaker', weapon: 'mace', offhand: 'shield', armor: 'plate',
+    skills: ['mace_sunder', 'charge', 'engage', 'concuss', 'mace_sunder', 'tough_it_out', 'brutalize', 'deep_dents', 'charge', 'mace_sunder', 'earthshaker',
+      'kick', 'blitz', 'charge', 'kick', 'tough_it_out', 'kick'],
+    passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
+    body: ['health', 'defense', 'pAtk'], talents: FRONT,
   },
 };
 
@@ -90,7 +101,7 @@ let serial = 0;
  * build's own spread (average B); a grade gives every stat that grade.
  */
 export function buildCharacter(buildId: string, level: number, talent: Talent | 'profile', quality: QualityId): Character {
-  const b = BUILDS[buildId];
+  const b = BUILDS[buildId] ?? TRIAL_BUILDS[buildId];
   if (!b) throw new Error(`Unknown build ${buildId}`);
   let points = skillPointsForLevel(level);
   // Passives first (a skill point each, one per slot the level has opened).

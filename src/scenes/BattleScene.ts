@@ -9,7 +9,7 @@ import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
 import { aiTurn, takeStep, turnOrder, watchesForOverwatch, wavering, type AiStep } from '../game/ai';
 import {
   AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, dirTo, hitKind, isCalm, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
-  type BattleEvent, type GroundChange, type MoveResult, type Unit,
+  type BattleEvent, type GroundChange, type MoveResult, type Status, type Unit,
 } from '../game/battle';
 import { burnsFor, spotKey, toughness } from '../game/ground';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
@@ -146,6 +146,12 @@ function groundNews(change: GroundChange, what: string, n: number): { log: strin
     case 'melts': return { log: `the ${thing} melt${many ? '' : 's'}${some}`, float: 'Melts' };
     case 'quenched': return { log: 'the fire goes out', float: 'Put Out' };
   }
+}
+
+/** What a status stronger than usual does (Deep Dents' Corrode): " -40% Def". '' for the rest, which do what the Guide says. */
+function deepText(s: Status): string {
+  if (!s.strength || s.strength === 1) return '';
+  return Object.entries(STATUSES[s.id]?.statPct ?? {}).map(([k, v]) => ` ${(v ?? 0) > 0 ? '+' : ''}${Math.round((v ?? 0) * s.strength! * 100)}% ${STAT_INFO[k as StatKey].short}`).join(',');
 }
 
 /** The unit on `tile` if the party can see it. */
@@ -1731,7 +1737,7 @@ export class BattleScene extends Phaser.Scene {
     const b = this.battle;
     const effects = u.statuses.map((s) => (s.id === 'shield' ? `Shield ${s.amount} (${s.turns}t)`
       : STATUSES[s.id]?.decay ? `${s.name} (${s.stacks})` // loses a stack each turn
-        : `${s.name}${s.stacks > 1 ? ` x${s.stacks}` : ''} (${Number.isFinite(s.turns) ? `${s.turns}t` : 'on'})`));
+        : `${s.name}${s.stacks > 1 ? ` x${s.stacks}` : ''}${deepText(s)} (${Number.isFinite(s.turns) ? `${s.turns}t` : 'on'})`));
     if (u.overwatch) effects.push(`Watching: ${SKILLS[u.overwatch.skillId].name}`);
     const opp = b.opponentOf(u);
     if (opp) effects.push(`Engaged with ${opp.character.name}`);
@@ -1969,7 +1975,7 @@ export class BattleScene extends Phaser.Scene {
     this.renderSidebar();
     this.drawOverlay();
     const c = this.clickWord;
-    const how = this.action.target === 'cone' ? `${c} to pick which way to watch`
+    const how = this.action.target === 'cone' ? `${c} to pick which way to ${this.action.cone?.attack ? 'swing' : 'watch'}`
       : this.action.target === 'move' ? `${c} a tile to dash to`
       : this.action.target === 'line' ? `${c} a tile to thrust toward`
         : this.action.target === 'self' ? `${c} inside the box to use it`
@@ -2147,7 +2153,7 @@ export class BattleScene extends Phaser.Scene {
     const occupant = tile.x === from.x && tile.y === from.y ? u : atTile === u ? undefined : atTile;
     s = b.skillFor(u, s);
     const targets = b.targetsOf(u, s, tile, from);
-    const offensive = s.affects !== 'ally' && !s.cone && (!!s.hits?.length || !!s.applyStatus?.length || hasTag(s, 'engage'));
+    const offensive = s.affects !== 'ally' && (!s.cone || !!s.cone.attack) && (!!s.hits?.length || !!s.applyStatus?.length || hasTag(s, 'engage'));
     if (offensive) {
       // Power Strike carries through to whoever stands behind the target.
       const behind = b.pierceVictim(u, s, tile, from);
@@ -2444,7 +2450,7 @@ export class BattleScene extends Phaser.Scene {
   private previewLines(u: Unit, s: SkillDef, tile: Point, from: Point): string {
     const b = this.battle;
     if (s.target === 'move') return `→ Dash Here (${b.skillMana(u, s)} MP, 1 AP)`;
-    if (s.cone) return `→ Watch ${s.cone.around ? 'These Tiles' : 'This Cone'} until Your Next Turn`;
+    if (s.cone && !s.cone.attack) return `→ Watch ${s.cone.around ? 'These Tiles' : 'This Cone'} until Your Next Turn`;
     if (s.zone?.delayed) {
       const z = s.zone;
       const spent = b.manaSpent(u, s);
@@ -2515,7 +2521,7 @@ export class BattleScene extends Phaser.Scene {
       const surge = b.surgeOn(u, s, t);
       if (surge) lines.push(`→ ${who}: ${[surge.status ? `+${STATUSES[surge.status.status].statMods?.movement ?? 0} Movement` : '', surge.shield ? `+${surge.shield} Shield` : ''].filter(Boolean).join(', ')} (${surge.name})`);
       if (s.cleanse) lines.push(`→ ${who}: Cleanse ${t.statuses.filter((x) => x.debuff).length} Debuff(s)`);
-      const debuffs = (s.applyStatus ?? []).filter((a) => STATUSES[a.status]?.debuff).map((a) => STATUSES[a.status].name);
+      const debuffs = (s.applyStatus ?? []).filter((a) => STATUSES[a.status]?.debuff && (!a.ifStatus || t.statuses.some((x) => x.id === a.ifStatus))).map((a) => STATUSES[a.status].name);
       if (debuffs.length) lines.push(`   ${debuffs.join(', ')}: ${b.resistChance(t, u, true)}% Chance ${t.character.name} Resists`);
       if (s.knockback && t !== u && left > 0) lines.push(`   ${this.throwText(t, dirTo(at, t), s.knockback, u, at, left)}`);
       if (s.push) lines.push(`   Pushed ${s.push} Tiles: Pick the Direction Next`);
@@ -2777,7 +2783,7 @@ export class BattleScene extends Phaser.Scene {
     await flushReaction();
     this.flashArea(s, u, target);
     const detail = summary.length ? `: ${summary.join(', ')}`
-      : s.cone ? ' and watches the area.' : s.teleport ? '.' : s.hits?.length ? ' — it hits nothing.' : ' — it has no effect.';
+      : s.cone && !s.cone.attack ? ' and watches the area.' : s.teleport ? '.' : s.hits?.length ? ' — it hits nothing.' : ' — it has no effect.';
     // An unseen caster stays ???; its skill shows only if it lands where the party can see (else its effects on
     // units the party can see still show).
     const skill = this.seen(u) || this.skillInSight(u, s, target, events) ? s.name : null;
@@ -2838,7 +2844,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Brief flash over the tiles the skill covered (also shows when it hits empty ground). */
   private flashArea(s: SkillDef, caster: Unit, target: Point): void {
-    if (s.cone) return;
+    if (s.cone && !s.cone.attack) return;
     s = this.battle.skillFor(caster, s);
     const g = this.onMap(this.add.graphics().setDepth(400));
     const color = isSupport(s) ? 0x6fdc8c : 0xffd166;

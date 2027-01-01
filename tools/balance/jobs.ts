@@ -72,7 +72,7 @@ function targetRatio(level: number): number {
 }
 
 const label = (mix: Record<string, number>) => Object.entries(mix).map(([t, n]) => `${t}x${n}`).join('+');
-const expected = (level: number, a: JobArgs): PartySpec => ({ level, talent: 'profile', quality: 'expected', size: a.size?.[0] ?? referenceSize(level) });
+const expected = (level: number, a: JobArgs): PartySpec => ({ level, talent: 'profile', quality: 'expected', size: a.size?.[0] ?? referenceSize(level), ...(a.builds?.length ? { builds: a.builds } : {}) });
 
 /**
  * Each enemy type alone against the reference builds at its duel level with the reference gear, in groups sized for

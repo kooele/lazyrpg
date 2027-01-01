@@ -18,7 +18,7 @@ import type { EnemyAi, SkillDef } from '../data/types';
 import type { Battle, HitKind, ReachInfo, Team, Unit } from './battle';
 import { DORMANT_WAKE, dirTo, hitKind, isCalm, pctFactor } from './battle';
 import {
-  DIRS, EPS, MOVEMENT_PER_TILE, crossingCost, dist, enterCost, hasLineOfSight, key, passable, sideLine, teamSide, tileOf, walkField, withinRange, type Point,
+  DIRS, DIRS8, EPS, MOVEMENT_PER_TILE, crossingCost, dist, enterCost, hasLineOfSight, key, passable, sideLine, teamSide, tileOf, walkField, withinRange, type Point,
 } from './grid';
 
 export interface AiAction {
@@ -133,7 +133,9 @@ function aimPoints(battle: Battle, u: Unit, skill: SkillDef, from: Point): Point
       if (skill.zone) return skill.zone.hidden ? trapTiles(battle, u, from) : [];
       return battle.living().filter((t) => !battle.hiddenFrom(u, t)).map((t) => ({ x: t.x, y: t.y }));
     case 'cone':
-      // Fire Breath: aimed at a known unit. Overwatch isn't scored here (see bestAction).
+      // Fire Breath: aimed at a known unit. Overwatch isn't scored here (see bestAction). A swing that only reaches the
+      // tiles around the user (Cleave) goes any of the 8 ways: the best one can have an empty tile in the middle.
+      if (skill.cone?.attack && (skill.cone.radius ?? skill.range) < 2) return DIRS8.map((d) => ({ x: from.x + d.x, y: from.y + d.y }));
       return skill.cone?.attack ? battle.living().filter((t) => !battle.hiddenFrom(u, t)).map((t) => ({ x: t.x, y: t.y })) : [];
     default:
       return [];
@@ -246,6 +248,7 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
       score += friendly ? -crash * (kind === 'evil' ? 0.5 : 1.5) : crash;
     }
     for (const a of skill.applyStatus ?? []) {
+      if (a.ifStatus && !t.statuses.some((s) => s.id === a.ifStatus)) continue;
       const def = STATUSES[a.status];
       if (!friendly && def.debuff) {
         if (falls) continue; // the blow itself ends it
@@ -489,6 +492,32 @@ function options(battle: Battle, u: Unit, from: Point, wantFree: boolean): Optio
       if (score > 0) out.push({ action: { id, target: aim }, score, skill });
     }
   }
+  if (!wantFree) out.push(...windUps(battle, u, from, out, ap));
+  return out;
+}
+
+/**
+ * Wind Up: worth what it adds to the best weapon attack in `list` that there's still the AP and mana for after it (nothing
+ * if there's none).
+ */
+function windUps(battle: Battle, u: Unit, from: Point, list: Option[], ap: number): Option[] {
+  const out: Option[] = [];
+  for (const id of battle.skillIds(u)) {
+    const skill = battle.def(u, id);
+    const status = skill.selfStatus?.find((a) => STATUSES[a.status].nextWeaponAttackPct)?.status;
+    if (!status || skill.hits || skill.basicAttack || !battle.isUsable(u, id) || u.statuses.some((s) => s.id === status)) continue;
+    const left = ap - battle.apCost(u, skill);
+    const mana = u.mp - battle.skillMana(u, skill);
+    const then = list.filter((o) => battle.isWeaponAttack(u, o.skill) && battle.apCost(u, o.skill) <= left && battle.skillMana(u, o.skill) <= mana);
+    let best = { total: 0, gain: 0 };
+    battle.withStatus(u, u, status, () => {
+      for (const o of then) {
+        const total = scoreSkill(battle, u, o.skill, from, o.action.target) - chargeRisk(battle, u, o.skill, from, o.action.target);
+        if (total > best.total) best = { total, gain: total - o.score };
+      }
+    });
+    if (best.gain > 0) out.push({ action: { id, target: { x: from.x, y: from.y } }, score: best.gain, skill });
+  }
   return out;
 }
 
@@ -549,6 +578,10 @@ function bestTurn(battle: Battle, u: Unit, from: Point, list: Option[]): Option 
         return foes.some((t) => d.lost.includes(t) && !shot(t)) || (!!d.holds && foes.length > 0 && !foes.includes(d.holds));
       });
       if (blocked) continue;
+      // Concuss: after the blow that gives the status it goes by (Sunder), not before.
+      const given = (d: SkillDef, status: string) => !!d.applyStatus?.some((a) => a.status === status);
+      if (o.skill.applyStatus?.some((a) => a.ifStatus && !done.some((d) => given(battle.def(u, d.id), a.ifStatus!)) && !foes.some((t) => t.statuses.some((s) => s.id === a.ifStatus))
+        && sorted.some((p) => p !== o && given(p.skill, a.ifStatus!) && cost(p) <= left - spent && battle.skillMana(u, p.skill) <= mana - mp && aims.get(p)!.some((t) => foes.includes(t))))) continue;
       // What it does only matters if something else still fits after it.
       const more = left - spent >= cost(sorted[0]);
       add(first ?? o, [...done, more ? afterUsing(battle, u, from, o) : { id: o.action.id, lost: [], thrown: 0, holds: null }], left - spent, mana - mp, score + o.score);
@@ -1144,6 +1177,8 @@ function crowdValue(battle: Battle, u: Unit, tile: Point): number {
   let value = 0;
   for (const o of battle.living()) {
     if (o === u || dist(o, tile) > 1.5 + EPS || battle.hiddenFrom(u, o)) continue;
+    // (Room to Swing: it doesn't mind.)
+    if (o.team !== u.team && battle.passiveFlag(o, 'roomToSwing')) continue;
     const share = attackPenalty * (o.x !== tile.x && o.y !== tile.y ? diagonal : 1);
     const loss = share * Math.max(battle.stat(o, 'pAtk'), battle.stat(o, 'mAtk')) * CROWDING_COUNTS;
     if (o.team !== u.team) value += loss;

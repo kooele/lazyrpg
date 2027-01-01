@@ -338,7 +338,7 @@ No skill ends the turn: a unit can go on while it has AP, or free actions, to us
 
 Moving after a skill isn't possible once the movement AP is gone, except with Dash or a skill that moves you. **Undo Move** takes back a regular move as long as nothing else happened since: once that unit uses a skill, takes an Overwatch shot, or another unit on your team moves or acts, the move is locked in. With fog of war, a move that **spots an enemy** or reveals **more than 10 new tiles** is locked in too (no scouting and stepping back), and each side has **3 undos per battle** (`UNDO_REVEAL_TILES` and `UNDO_LIMIT` in `src/game/battle.ts`). The button shows the undos left; hovering it says why a move can't be undone.
 
-Skills can cost **mana** (`mana` in `skills.json`), which doesn't come back during a battle: Kick 15 / 20 / 25 (by rank), Engage 15, Arcane Weapon 0 (toggle; 10 a hit), Cleanse 20, Dash 20, Double Strike 20 / 30 / 40 (by rank), Execute 20 / 30 (by rank), Pocket Sand 20, Quick Attack 15, Quick Cleanse 30, Deep Cleanse 30, Arcane Bolt 30 / 40 / 50 (by rank), Charge 20 / 30 / 40 (by rank), Freeze 30 / 40 / 50 (by rank), Ignite 30 / 40 / 50 (by rank), Shield Slam 30, Arcane Shift 30 / 50 / 70 (by rank), Barrier 40, Fireball 40, Flicker Strike 20 / 30 / 40 (by rank), Heal 40, Iceblast 40, Life-Risking Strike 40, Protection 40, Shadow Step 40, Draft 40, Rain 40, Sucker Punch 40, Tough It Out 30 / 45 (by rank), In the Zone 60, Brutalize 40, Hit and Run 20, Soul Ignition 25 (toggle), Circle Swing 50, Blitz (Charge's + 20, 40 at Charge rank 1), Heroic Leap (Charge's + 30, 50 at Charge rank 1), Power Strike 20 / 30 / 40 (by rank), Arcane Pulse 40, Arcane Flux 60, Stealth 30, Sonic Boom 60, Smite 60, Revelation 60, Emergency Heal 120, Lightning Strike 40, Firestorm 100, Blizzard 100, Explosion! all (100 at least). Also Fire Weapon and Ice Weapon 0 (toggles; 10 a hit), Backstab 20 / 30 / 40 (by rank), Quick Cast 30. Skill buttons show the cost; without enough mana a skill is greyed out. In battle, units with mana have a blue **mana bar** under their HP bar.
+Skills can cost **mana** (`mana` in `skills.json`), which doesn't come back during a battle: Kick 15 / 20 / 25 (by rank), Engage 15, Arcane Weapon 0 (toggle; 10 a hit), Cleanse 20, Dash 20, Double Strike 20 / 30 / 40 (by rank), Execute 20 / 30 (by rank), Pocket Sand 20, Quick Attack 15, Quick Cleanse 30, Deep Cleanse 30, Arcane Bolt 30 / 40 / 50 (by rank), Charge 20 / 30 / 40 (by rank), Freeze 30 / 40 / 50 (by rank), Ignite 30 / 40 / 50 (by rank), Shield Slam 30, Arcane Shift 30 / 50 / 70 (by rank), Barrier 40, Fireball 40, Flicker Strike 20 / 30 / 40 (by rank), Heal 40, Iceblast 40, Life-Risking Strike 40, Protection 40, Shadow Step 40, Draft 40, Rain 40, Sucker Punch 40, Tough It Out 30 / 45 (by rank), In the Zone 60, Brutalize 40, Hit and Run 20, Soul Ignition 25 (toggle), Circle Swing 50, Blitz (Charge's + 20, 40 at Charge rank 1), Heroic Leap (Charge's + 30, 50 at Charge rank 1), Power Strike, Sunder and Cleave 20 / 30 / 40 (by rank), Wind Up 20, Concuss 25, Whirlwind 60, Earthshaker 70, Arcane Pulse 40, Arcane Flux 60, Stealth 30, Sonic Boom 60, Smite 60, Revelation 60, Emergency Heal 120, Lightning Strike 40, Firestorm 100, Blizzard 100, Explosion! all (100 at least). Also Fire Weapon and Ice Weapon 0 (toggles; 10 a hit), Backstab 20 / 30 / 40 (by rank), Quick Cast 30. Skill buttons show the cost; without enough mana a skill is greyed out. In battle, units with mana have a blue **mana bar** under their HP bar.
 
 **Bow modes**: the bow's basic attack depends on its mode. **Switch Mode** (a free action) cycles Direct → Indirect → Melee → Direct. The bow keeps the selected mode between battles (saved as `weaponMode` on the character). Overwatch, opportunity attacks and Weapon skills (Execute, Double Strike) use the current mode. Circle Swing always swings in Melee mode without changing the selection. Bow Strike (Melee) engages, and a bow user that is engaged always fights in Melee mode; its selected mode comes back once it breaks free. Enemy archers fight at range: each turn they pick Direct or Indirect, whichever gives the better attack (Indirect when cover is in the way), and only fight in Melee when engaged. Modes are set in `skills.json` (`bow_attack.modes`), with ranges relative to the weapon's `range` in `equipment.json`.
 
@@ -378,12 +378,23 @@ Each weapon teaches skills of its own (`weaponTrees` in `skills.json`), learned 
 | Weapon | Skills |
 |---|---|
 | Sword | Double Strike; Execute or Shield Slam (Lv 5) |
-| Mace | Brutalize or Shield Slam (Lv 5) |
+| Mace | Sunder; Concuss (Lv 3); Brutalize or Shield Slam (Lv 5); Deep Dents (Lv 8, mastery); Earthshaker (Lv 12) |
 | Dagger | Backstab; Life-Risking Strike (Lv 5); In the Zone (Lv 12) |
-| Greatsword | Execute, Life-Risking Strike or Brutalize (Lv 5) |
+| Greatsword | Cleave; Wind Up (Lv 3); Execute, Life-Risking Strike or Brutalize (Lv 5); Room to Swing (Lv 8, mastery); Whirlwind (Lv 12) |
 | Spear | Power Strike |
 | Bow | Double Strike; In the Zone (Lv 12) |
 | Staff | None |
+
+The Mace opens armor up for everyone; the Greatsword hits several enemies at once. Percentages are of the weapon's Basic Attack, and the area skills hit allies too (the game asks first):
+
+- **Sunder** (2 AP, 2-turn cooldown): 100% / 115% / 130% for 20 / 30 / 40 mana at ranks 1 / 2 / 3, and Corrode (-25% Defense) for 2 turns.
+- **Concuss** (1 AP, 25 mana, 3-turn cooldown): 40%, and Staggers an enemy that already had Corrode (`ifStatus` in `skills.json`).
+- **Earthshaker** (3 AP, 70 mana, 5-turn cooldown): 130% to everyone within 2 tiles, and Staggers them. Smashing.
+- **Cleave** (2 AP, 2-turn cooldown): 110% / 120% / 130% to the three tiles in front for 20 / 30 / 40 mana at ranks 1 / 2 / 3, aimed any of the 8 ways. Engaged, it has to hit your opponent.
+- **Wind Up** (1 AP, 20 mana, 2-turn cooldown): your next weapon attack this turn deals 30% more (on-hit enchantments stay as they are). Brutalize isn't a weapon attack, and lands next turn.
+- **Whirlwind** (3 AP, 60 mana, 4-turn cooldown): 170% to everyone next to you.
+
+A **mastery** is a passive in a weapon's tree (tag Mastery): a skill point like any other, always in effect, and no passive slot taken. **Deep Dents**: your Corrode takes 40% Defense (`deepens`; the stronger of two counts). **Room to Swing**: enemies next to you take nothing off your attack (Spacing); allies and walls still do.
 
 **Changing weapon** (`wear` and `retree` in `src/game/character.ts`) unlearns what only the old one teaches and gives its points back. A skill both teach stays. What went is remembered (`weaponSkills` in the save) and learned again when that weapon is next taken up, as far as there are points for it. Another quality of the same weapon, or another off hand, changes nothing; Shield Slam (`needsOffhand`) is kept without a shield, but can't be used. The Smithy and the Equipment screen say what a weapon would change before you take it. Slaves come without a weapon, so without what it taught them: give them the same one and they know it again.
 
@@ -620,7 +631,7 @@ A battle's map is one of the **landscapes** in `src/data/lands.ts`, laid out by 
 | Breaks to | What | Leaves |
 |---|---|---|
 | A charge, a unit thrown into it | Fence, hedge, railing, haystack, crates | Open ground |
-| **Smashing** (Shield Slam, Power Strike, Heroic Leap; Smash, Ride Down, Stomp...) | Barricade, fallen log, driftwood, gravestones, cart, boat, stalagmites, charred trunk | Open ground (rubble from stone) |
+| **Smashing** (Shield Slam, Power Strike, Heroic Leap, Earthshaker; Smash, Ride Down, Stomp...) | Barricade, fallen log, driftwood, gravestones, cart, boat, stalagmites, charred trunk | Open ground (rubble from stone) |
 | **Shattering** (Brutalize, Explosion!; Hurl Boulder, a great dragon's Tail Sweep) | Stone wall, tomb, column, ruined wall, palisade, tree, bridge | Rubble, a tree stump, shallow water under a bridge |
 
 Boulders, wells, stumps, cliffs, buildings and solid walls never break. Smashing charges run through what they break. A single-target skill can be aimed at a thing with nobody there if it would break it.

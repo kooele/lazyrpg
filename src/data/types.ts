@@ -309,6 +309,8 @@ export interface StatusDef {
   /** Each free basic attack this status pays for deals this share less than the one before it that turn (Serial: 0.2
    *  = 80%, 60%...); none is gained once it would deal nothing. */
   freeAttackFalloff?: number;
+  /** The unit's next weapon attack deals this much more, and uses the status up (Wound Up: 0.3). */
+  nextWeaponAttackPct?: number;
   /** From onKillStatus: only given for a kill on the unit's own turn (Serial's extra basic attack). */
   ownTurnOnly?: boolean;
   /** Leaves a zone on the unit's tile when applied (Explosion: Burning Ground), from the applier's stats. */
@@ -460,7 +462,8 @@ export interface SkillDef {
   heal?: { mAtk: number; missingHp?: number; maxHpPct?: number };
   /** Shield points: a fraction of the target's max HP, of its missing HP and/or of the caster's M.Atk. */
   shield?: { maxHpPct?: number; missingHpPct?: number; mAtk?: number; turns: number };
-  applyStatus?: { status: string; turns: number; stacks?: number }[];
+  /** `ifStatus`: only on a target that already had this one as the skill landed (Concuss). */
+  applyStatus?: { status: string; turns: number; stacks?: number; ifStatus?: string }[];
   knockback?: number;
   cleanse?: boolean;
   /** For target 'self': affect units within this distance of the caster. For 'emptyTile' (Heroic Leap): of the tile it lands on. */
@@ -558,6 +561,10 @@ export interface SkillDef {
   /** Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5). */
   injuryRatio?: number;
   /** Passives: +this share of Defense per share of missing HP (Iron Will: 1 = +1% per 1%). */
+  /** Statuses the unit puts on others are this many times as strong (Deep Dents: corrode 1.6). */
+  deepens?: Record<string, number>;
+  /** Enemies next to the unit don't lower its attack (Spacing; Room to Swing). */
+  roomToSwing?: boolean;
   opponentDamage?: number; // damage taken from the enemy the unit is engaged with changes by this share (Guard: -0.15)
   shieldWall?: { defense: number; max: number }; // + this share of Defense per ally next to it that has this too, up to max (Guard)
   defensePerMissingHp?: number; // + this share of base Defense (stats) per share of missing HP, flat

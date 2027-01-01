@@ -327,6 +327,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Each weapon teaches skills of its own (the Weapon tab in Skills), for a skill point a rank like the other trees:\n${Object.values(WEAPON_TREES).map((t) => `• ${WEAPONS[t!.weapon].name}: ${taught(t!)}`).join('\n')}\n\n`
     + `Taking up another weapon unlearns what only the old one teaches and gives its points back. Take the old one up again and what you knew is learned again, if there are points for it. A better one of the same weapon, or another off hand, changes nothing.\n\n`
     + `Shield Slam takes a shield, to learn and to use.`);
+  const masteries = Object.values(WEAPON_TREES).flatMap((t) => t!.skills.filter((id) => hasTag(SKILLS[id], 'mastery')).map((id) => `• ${SKILLS[id].name} (${WEAPONS[t!.weapon].name}): ${SKILLS[id].description}`));
+  add('Experience', 'Masteries',
+    `A mastery is a passive in a weapon's tree. It costs a skill point like any skill, but takes no passive slot.\n\n${masteries.join('\n')}`);
   add('Experience', 'Skill Ranks',
     `Many tree skills have ranks, shown by the diamonds under them. Each rank costs a skill point and makes the skill stronger: more damage or healing, less mana, a shorter cooldown. ${Hover} a skill to see what its next rank adds.`);
   add('Experience', 'Upgrades',

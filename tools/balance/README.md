@@ -172,6 +172,15 @@ fell from 200% to 170%, and each weapon has fewer skills to pick from until the 
 | Before | 77% | 71% | 68% | 70% | 66% | 68% | 63% | 67% | 59% |
 | After | 75% | 68% | 61% | 72% | 68% | 60% | 57% | 60% | 55% |
 
+The Mace's and the Greatsword's new skills change little. Same quests, 40 a level:
+
+- The expected party's Bruiser (greatsword) with Cleave, Wind Up, Room to Swing and Whirlwind: 58% to 60% over levels 13 to 20
+  (give or take 3).
+- A Mace and Shield in place of the Guardian's Sword and Shield (`--builds breaker,caster,archer,cleric,bruiser`): 65% and 66%
+  over levels 3 to 18.
+- What the area skills catch when the AI uses them, in enemies: Cleave 1.6, Whirlwind 2.7, Earthshaker 4.1. In plate, mana runs out
+  before Sunder's cooldown matters.
+
 The full pass waits for the trees' new skills, which would undo it.
 
 ## Last calibration

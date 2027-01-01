@@ -544,7 +544,7 @@ describe('previews', () => {
       const map = generateMap(rng, 16, 14, 'W', land, true);
       const open = map.tiles.flatMap((row, y) => row.flatMap((_, x) => (passable(map, x, y) ? [[x, y] as [number, number]] : [])));
       const { battle, units: [u, foe] } = fight(map, [{ c: hero('staff', skills), at: open[0] }, { at: open[open.length - 1] }], makeRng(3));
-      for (let i = 0; i < 160; i++) {
+      for (let i = 0; i < 180; i++) {
         const [at, there] = [open[Math.floor(rng() * open.length)], open[Math.floor(rng() * open.length)]];
         if (at === there) continue;
         [u.x, u.y] = at;

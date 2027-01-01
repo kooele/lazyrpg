@@ -653,7 +653,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
     else if (rivals.length) lines.push(`Pick One: Or ${rivals.join(' · Or ')}`);
     const up = learnedUpgrade(d, id);
     if (up) lines.push(`Replaced by ${SKILLS[up].name} (its points stay spent)`);
-    lines.push('', s.description, '', skillStatText(shown));
+    // (A mastery's effect is its description.)
+    lines.push('', ...(s.target === 'passive' ? [] : [s.description, '']), skillStatText(shown));
     if (rank && rank < s.maxRank) {
       const next = rankedSkill({ skillIds: d.skillIds, skillRanks: { ...(d.skillRanks ?? {}), [id]: rank + 1 } }, id);
       lines.push('', `Rank ${rank + 1}:`, skillStatText(next));

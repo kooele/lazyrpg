@@ -27,9 +27,9 @@ describe('weapon tree data', () => {
   it('each weapon but the Staff teaches skills of its own; Weapon Master is gone', () => {
     expect(Object.fromEntries(Object.entries(WEAPON_TREES).map(([w, t]) => [w, t!.skills]))).toEqual({
       sword: ['double_strike', 'execute', 'shield_slam'],
-      mace: ['brutalize', 'shield_slam'],
+      mace: ['mace_sunder', 'concuss', 'brutalize', 'shield_slam', 'deep_dents', 'earthshaker'],
       dagger: ['backstab', 'life_risking_strike', 'in_the_zone'],
-      greatsword: ['execute', 'life_risking_strike', 'brutalize'],
+      greatsword: ['greatsword_cleave', 'wind_up', 'execute', 'life_risking_strike', 'brutalize', 'room_to_swing', 'whirlwind'],
       spear: ['power_strike'],
       bow: ['double_strike', 'in_the_zone'],
     });

@@ -209,7 +209,9 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (!statuses[status]) fail('skills.json', `${path}[${i}].status`, `"${status}" is not defined in "statuses"`);
     // Decaying statuses (Burn, Chilled) last by stacks, not turns.
     const turns = statuses[status].decay && o.turns === undefined ? 0 : S.num(o.turns, `${path}[${i}].turns`);
-    return { status, turns, stacks: S.optNum(o.stacks, `${path}[${i}].stacks`) };
+    const ifStatus = o.ifStatus === undefined ? undefined : S.str(o.ifStatus, `${path}[${i}].ifStatus`);
+    if (ifStatus && !statuses[ifStatus]) fail('skills.json', `${path}[${i}].ifStatus`, `"${ifStatus}" is not defined in "statuses"`);
+    return { status, turns, stacks: S.optNum(o.stacks, `${path}[${i}].stacks`), ...(ifStatus ? { ifStatus } : {}) };
   });
   const shiftList = (v: unknown, path: string) => S.arr(v, path).map((a, i) => {
     const o = S.obj(a, `${path}[${i}]`);
@@ -294,6 +296,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       quickCast: S.bool(st.quickCast, `${p}.quickCast`) || undefined,
       thisTurnOnly: S.bool(st.thisTurnOnly, `${p}.thisTurnOnly`) || undefined,
       freeBasicAttacks: S.bool(st.freeBasicAttacks, `${p}.freeBasicAttacks`) || undefined,
+      nextWeaponAttackPct: S.optNum(st.nextWeaponAttackPct, `${p}.nextWeaponAttackPct`),
       freeAttackFalloff: S.optNum(st.freeAttackFalloff, `${p}.freeAttackFalloff`),
       ownTurnOnly: S.bool(st.ownTurnOnly, `${p}.ownTurnOnly`) || undefined,
       casterScaled: st.casterScaled === undefined ? undefined : (() => {
@@ -462,6 +465,11 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       statPct: r.statPct === undefined ? undefined : S.stats(r.statPct, `${p}.statPct`),
       injuryRatio: S.optNum(r.injuryRatio, `${p}.injuryRatio`),
       defensePerMissingHp: S.optNum(r.defensePerMissingHp, `${p}.defensePerMissingHp`),
+      roomToSwing: S.bool(r.roomToSwing, `${p}.roomToSwing`) || undefined,
+      deepens: r.deepens === undefined ? undefined : Object.fromEntries(entries(S.obj(r.deepens, `${p}.deepens`)).map(([st, n]) => {
+        if (!statuses[st]) fail('skills.json', `${p}.deepens.${st}`, `"${st}" is not defined in "statuses"`);
+        return [st, S.num(n, `${p}.deepens.${st}`)];
+      })),
       opponentDamage: S.optNum(r.opponentDamage, `${p}.opponentDamage`),
       shieldWall: r.shieldWall === undefined ? undefined : (() => {
         const o = S.obj(r.shieldWall, `${p}.shieldWall`);
@@ -533,7 +541,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         return { status: st, turns: S.num(o.turns, `${p}.aura.turns`), radius: S.num(o.radius, `${p}.aura.radius`) };
       })(),
     };
-    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'opponentDamage', 'shieldWall',
+    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'opponentDamage', 'shieldWall', 'roomToSwing', 'deepens',
       'opportunityPin', 'rerollStatus', 'allySpellStatus', 'allySpellShield', 'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'lightFooted', 'passThrough', 'onDeathSpawn', 'aura'] as const;
     for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
@@ -546,7 +554,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.zone && skill.target !== 'ground') fail('skills.json', `${p}.zone`, 'goes with target "ground"');
     if (skill.target === 'ground' && !skill.zone && !skill.shape && !skill.aoeRadius) fail('skills.json', `${p}.zone`, 'is required for target "ground" (or a "shape" or "aoeRadius" to hit)');
     if (skill.pierceLine && skill.target !== 'line') fail('skills.json', `${p}.pierceLine`, 'goes with target "line"');
-    if (skill.cone?.attack && !skill.hits && !skill.applyStatus) fail('skills.json', `${p}.cone.attack`, 'needs "hits" or "applyStatus" (what the cone does)');
+    if (skill.cone?.attack && !skill.hits && !skill.basicAttack && !skill.applyStatus) fail('skills.json', `${p}.cone.attack`, 'needs "hits" or "applyStatus" (what the cone does)');
     if (skill.extraTargets && skill.target !== 'unit') fail('skills.json', `${p}.extraTargets`, 'goes with target "unit"');
     if (skill.followUp && !skill.charge) fail('skills.json', `${p}.followUp`, 'needs "charge" (the follow-up is a second charge)');
     if ((skillTags.includes('movement') || skillTags.includes('leap')) && skill.rangeScale === undefined && !(Array.isArray(r.inherits) && r.inherits.includes('rangeScale'))) fail('skills.json', `${p}.rangeScale`, 'is required for "movement" and "leap" skills');
@@ -625,7 +633,8 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       const id = S.str(sid, `${lp}[${i}]`);
       return from(id) ? id : fail('skills.json', `${lp}[${i}]`, `"${id}" ${msg}`);
     });
-    const own = list(o.skills, `${p}.skills`, (id) => !!skills[id] && skills[id].target !== 'passive', 'is not an active skill defined in "skills"');
+    // (A passive in a weapon's tree is a mastery: it takes no slot, and isn't on the Passives tab.)
+    const own = list(o.skills, `${p}.skills`, (id) => !!skills[id] && !passives.skills.includes(id) && (skills[id].target !== 'passive' || skills[id].tags.includes('mastery')), 'must be defined in "skills", and a passive only with the "mastery" tag (and not under "passives")');
     const inClass = own.find((id) => skillTrees.some((t) => t.skills.includes(id)));
     if (inClass) fail('skills.json', `${p}.skills`, `"${inClass}" is already in "skillTrees"`);
     const choices = S.arr(o.choices ?? [], `${p}.choices`).map((g, i) => list(g, `${p}.choices[${i}]`, (id) => own.includes(id), "is not in this weapon's skills"));
@@ -873,13 +882,13 @@ function damageText(h: DamagePart): string {
  * An applied status: "a stack of Burn" / "2 stacks of Burn" for decaying ones (they lose a stack a turn),
  * "Blinded (1 turn)" for the rest.
  */
-function statusText(a: { status: string; turns: number; stacks?: number }): string {
+function statusText(a: { status: string; turns: number; stacks?: number; ifStatus?: string }): string {
   const st = STATUSES[a.status];
   if (st.decay) {
     const n = a.stacks ?? 1;
     return n === 1 ? `a stack of ${st.name}` : `${n} stacks of ${st.name}${st.debuff ? ' (each resisted separately)' : ''}`;
   }
-  return `${st.name}${a.stacks && a.stacks > 1 ? ` x${a.stacks}` : ''} (${turns(a.turns)})`;
+  return `${st.name}${a.stacks && a.stacks > 1 ? ` x${a.stacks}` : ''} (${turns(a.turns)}${a.ifStatus ? `, only with ${STATUSES[a.ifStatus].name}` : ''})`;
 }
 
 /** "+1 stack of Chilled if Chilled" / "-1 stack of Burn if burning". */
@@ -913,12 +922,12 @@ export const UNIT_TAG_NAMES: Record<string, string> = {};
 
 export function skillEffect(s: SkillDef): string {
   if (s.modes) return s.description;
-  if (s.target === 'passive') return `Passive: ${s.description}`;
+  if (s.target === 'passive') return `${hasTag(s, 'mastery') ? 'Mastery' : 'Passive'}: ${s.description}`;
   if (s.zone) return zoneText(s.zone);
   const parts: string[] = [];
   if (s.shape === 'cross') parts.push('5-tile cross');
   if (s.target === 'ground' && s.aoeRadius) parts.push(`Every unit within ${tiles(s.aoeRadius)} of the tile${s.affects === 'any' ? ' (allies too)' : ''}`);
-  if (s.cone?.attack) parts.push(`A ${s.cone.angle}° cone ${tiles(s.cone.radius ?? s.range)} long`);
+  if (s.cone?.attack) parts.push((s.cone.radius ?? s.range) < 2 ? `The 3 tiles in front of you${s.affects === 'any' ? ' (allies too)' : ''}` : `A ${s.cone.angle}° cone ${tiles(s.cone.radius ?? s.range)} long`);
   if (s.pierceLine) parts.push('Every unit on the line');
   if (s.hits?.length) parts.push(s.hits.map(damageText).join(', then ') + (s.target === 'emptyTile' && s.aoeRadius ? ` to every unit within ${tiles(s.aoeRadius)} of where you land${s.affects === 'any' ? ' (allies too)' : ''}` : ''));
   if (s.extraTargets) parts.push(`Also ${s.extraTargets.hits ? s.extraTargets.hits.map(damageText).join(', then ') : 'hits'} ${s.extraTargets.count === 1 ? 'one more enemy' : `up to ${s.extraTargets.count} more enemies`} within ${tiles(s.extraTargets.range)}`);
@@ -947,7 +956,10 @@ export function skillEffect(s: SkillDef): string {
       parts.push(`${STAT_INFO[sc.stat].name} +${from} (${turns(a.turns)})`);
     } else parts.push(statusText(a));
   }
-  for (const a of s.selfStatus ?? []) parts.push(`You: ${STATUSES[a.status].name} (${turns(a.turns)})`);
+  for (const a of s.selfStatus ?? []) {
+    const next = STATUSES[a.status].nextWeaponAttackPct;
+    parts.push(next ? `Your next weapon attack this turn: +${pct(next)} damage` : `You: ${STATUSES[a.status].name} (${turns(a.turns)})`);
+  }
   if (s.selfStatusPerUnitHit) {
     const st = STATUSES[s.selfStatusPerUnitHit.status];
     const gives = st.statPct ? Object.entries(st.statPct).map(([k, v]) => `${(v ?? 0) > 0 ? '+' : ''}${pct(v ?? 0)} ${STAT_INFO[k as keyof Stats].short}`).join(', ') : st.name;
