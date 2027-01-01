@@ -554,6 +554,7 @@ describe('gifts', () => {
     const s = start();
     s.gold = 5000;
     const c = member(s);
+    c.offhand = null;
     const old = c.weapon!;
     expect(orderGear(s, c.id, 'weapon', 'bow', 'fine')).toBeNull();
     expect(c.relationship).toBe(20); // only once it's handed over
@@ -599,21 +600,22 @@ describe('gifts', () => {
     expect(buyGear(s, s.mainId, 'armor', 'mail', 'common')).toMatchObject({ given: 'Common Mail', relationship: 0, sold: null, next: null });
   });
 
-  it('one-handed weapons and off hands are smaller gifts, and an off hand nobody can hold is no upgrade', () => {
+  it('one-handed weapons and off hands are smaller gifts, and a two-handed weapon has them sell both they had', () => {
     const s = start();
     s.gold = 5000;
     const c = member(s);
     Object.assign(c, { weapon: gear('sword'), offhand: null });
     expect(expectedGift(c, 'weapon', 'sword', 'fine')).toBe(15); // 300 gold
     expect(expectedGift(c, 'offhand', 'shield', 'fine')).toBe(10); // 200 gold
-    c.weapon = gear('bow');
-    expect(expectedGift(c, 'offhand', 'shield', 'fine')).toBe(4);
-    expect(nextUpgrade({ ...c, armor: null, offhand: gear('shield') })).toMatchObject({ kind: 'weapon', type: 'bow' });
-    expect(upgradeOf({ ...c, offhand: gear('shield') }, 'offhand')).toBeNull();
     c.weapon = gear('sword', 'fine');
     c.offhand = gear('shield');
     c.armor = null;
     expect(nextUpgrade(c)).toMatchObject({ kind: 'offhand', type: 'shield', quality: 'common', price: 40 });
+    const had = c.wealth ?? 0;
+    const r = buyGear(s, c.id, 'weapon', 'spear', 'common') as HandOver;
+    expect(r.sold).toEqual({ name: 'Fine Sword and Crude Shield', gold: 150 + 4 });
+    expect(handOverText(c, r)).toContain('They sold their old Fine Sword and Crude Shield (154 gold).');
+    expect([c.weapon, c.offhand, c.wealth]).toEqual([gear('spear', 'common'), null, had + 154]);
   });
 
   it('Materialistic members value gifts double, and the rest half', () => {

@@ -12,6 +12,8 @@ import { CITY_NODE, edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTi
 import { PLACES, pickEncounter } from './board';
 import { tidyLineup } from './city';
 import { maxSupplies } from './cargo';
+import { bothHands } from './gear';
+import { addItem } from './inventory';
 import { nextJob } from './workshop';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
@@ -715,6 +717,12 @@ function validateState(raw: Record<string, unknown>): GameState {
   const orders = state.workshopOrders;
   state.workshopOrders = orders.filter((o, i) => nextJob(state, o.part) && orders.findIndex((x) => x.part === o.part) === i);
   state.gold += orders.filter((o) => !state.workshopOrders.includes(o)).reduce((n, o) => n + o.paid, 0);
+  // Early 0.5 builds let a member keep an off hand in its slot beside a two-handed weapon: it goes to the stash, still theirs.
+  for (const c of party) {
+    if (!c.offhand || !bothHands(c)) continue;
+    addItem(state, 'offhand', c.offhand, c.id);
+    c.offhand = null;
+  }
   tidyLineup(state);
   return state;
 }

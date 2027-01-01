@@ -9,7 +9,7 @@ import {
   TRAIT_IDS, type CampaignSettings, type TraitId,
 } from '../data/types';
 import { HAIR_COLORS as HAIR_HEX, SKIN_TONES as SKIN_HEX } from '../art/unitArt';
-import { bodyBonus, bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, learnedUpgrade, levelStats, passiveSlots, pointsUsed, rankOf, rankedSkill, skillPoints, unmetNeeds } from '../game/character';
+import { bodyBonus, bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, learnedUpgrade, levelStats, passiveSlots, pointsUsed, rankOf, rankedSkill, skillPoints, unmetNeeds, wear } from '../game/character';
 import { learnBlock, learnSkill, needText, unlearnBlock, unlearnSkill } from '../game/skillTree';
 import { diamond, drawSkillBoard } from '../ui/skillBoard';
 import { newCampaign } from '../game/city';
@@ -26,7 +26,7 @@ import { COLORS, HIDDEN_TRAIT_TIP, ScrollList, Tooltip, addGlow, button, figure,
 import { GUILD } from '../data/guild';
 import { skillShape, type ReachContext } from '../game/reach';
 import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
-import { GEAR_GROUPS, bothHands, figureKit, gear, gearBase, gearModifier, gearSkills, gearTooltip, offhandBlock, shortName, weaponName, weaponOf } from '../game/gear';
+import { GEAR_GROUPS, figureKit, gear, gearBase, gearModifier, gearSkills, gearTooltip, offhandBlock, shortName, weaponName, weaponOf } from '../game/gear';
 
 interface CreatorData {
   /**
@@ -406,7 +406,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const block = kind === 'offhand' ? offhandBlock(d) : null;
       const w = (290 - 4 * (all.length - 1)) / all.length;
       all.forEach((type, i) => L.add(button(this, x + i * (w + 4), y + 18, w, 27, type ? shortName(kind, type) : 'Nothing', () => {
-        d[kind] = type ? gear(type) : null;
+        if (type) wear(d, kind, gear(type));
+        else d[kind] = null;
         this.render();
       }, {
         selected: !block && (d[kind]?.type ?? '') === type, enabled: !block, fontSize: all.length > 3 ? 11 : 12,
@@ -962,8 +963,6 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
   private confirm(): void {
     const d = this.draft;
-    // Nobody starts out with an off hand their weapon leaves no hand for.
-    if (this.mode !== 'edit' && bothHands(d)) d.offhand = null;
     d.name = this.nameInput.value.trim();
     if (!d.name) return toast(this, 'Give your character a name.', COLORS.bad);
     const traitErr = this.canPickTraits ? traitListBlock(d.traits ?? []) : null;

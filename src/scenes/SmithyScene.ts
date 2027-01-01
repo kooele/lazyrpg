@@ -4,7 +4,8 @@ import { GUILD } from '../data/guild';
 import { STAT_INFO, type Character, type GearKind } from '../data/types';
 import { noteReveals } from '../game/city';
 import { GEAR_GROUPS, armorName, gearKindLine, gearName, gearShare, gearSkillLine, gearStatLines, gearTooltip, offhandBlock, shortName, weaponName } from '../game/gear';
-import { expectedGift, giftPoints, giftTrade, handOverText, isGift } from '../game/gifts';
+import { displaced } from '../game/character';
+import { expectedGift, giftPoints, giftTrade, handOverText, isGift, piecesText } from '../game/gifts';
 import { isAway, statChanges } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
 import { bestBuyQuality, buyGear, buyOptions, cancelOrder, fitBlock, inProgress, isReady, openOrders, orderDays, orderEtas, orderFor, orderGear, orderOptions, rushBlock, rushCost, rushOrder } from '../game/smithy';
@@ -120,7 +121,6 @@ export class SmithyScene extends Phaser.Scene {
     const c = this.member();
     const { kind, type } = this.pick;
     const def = GEAR_DEFS[kind][type];
-    const unused = kind === 'offhand' ? offhandBlock(c) : null;
     const X = 314;
     panel(this, X, 110, 320, HEIGHT - 126);
     text(this, X + 12, 118, `${def.name} for ${c.name}`, { fontSize: '18px', color: COLORS.gold, wordWrap: { width: 296 } });
@@ -131,13 +131,15 @@ export class SmithyScene extends Phaser.Scene {
     let y = 144 + info.height + 8;
     const mods = gearStatLines(def)[1];
     if (mods) y += text(this, X + 12, y, mods, { fontSize: '12px', wordWrap: { width: 296 } }).height + 5;
-    if (unused) y += text(this, X + 12, y, `${unused} ${c.name} couldn't use this now.`, { fontSize: '12px', color: COLORS.bad, wordWrap: { width: 296 } }).height + 5;
+    // A weapon that takes both hands leaves no room for an off hand.
+    const full = kind === 'offhand' ? fitBlock(state, c, kind, type, true) && offhandBlock(c) : null;
+    if (full) y += text(this, X + 12, y, `${full} ${isGift(c) ? 'They need' : 'You need'} a one-handed weapon for this.`, { fontSize: '12px', color: COLORS.bad, wordWrap: { width: 296 } }).height + 5;
     const rows: { quality: string; price: number; days: number; rush?: { days: number; renown: number } }[] = [...buyOptions(gearShare(kind, type)).map((o) => ({ ...o, days: 0 })), ...orderOptions(gearShare(kind, type))];
     // As tall as there's room for under a long description.
     const h = Math.min(74, Math.floor((HEIGHT - 20 - y) / rows.length) - 4);
     const half = Math.floor((h - 10) / 2);
     for (const r of rows) {
-      const block = fitBlock(state, c, kind, !!r.days);
+      const block = fitBlock(state, c, kind, type, !!r.days);
       const hover = { onHover: () => this.tip.show(this.offerTip(c, kind, type, r.quality, block)), onOut: () => this.tip.hide() };
       const q = QUALITIES[r.quality];
       const base = gearStatLines(def, r.quality)[0].replace(/^Base: /, '');
@@ -175,11 +177,11 @@ export class SmithyScene extends Phaser.Scene {
 
   /** What becomes of a piece of this quality made for the member, in a sentence or two. */
   private giftNote(c: Character, kind: GearKind, type: string, quality: string): string {
-    const old = c[kind] ? gearName(c[kind]!, kind) : '';
-    if (!isGift(c)) return old ? `Your ${old} goes to the stash.` : '';
+    const off = displaced(c, kind, type);
+    if (!isGift(c)) return off.length ? `Your ${piecesText(off)} ${off.length > 1 ? 'go' : 'goes'} to the stash.` : '';
     const by = giftPoints(expectedGift(c, kind, type, quality));
-    const trade = giftTrade(c, kind);
-    return `It's a gift, theirs to keep${Number(by) ? ` (relationship +${by})` : ''}.${trade ? ` They sell their ${old} for ${trade.gold} gold.` : ''}`;
+    const trade = giftTrade(c, kind, type);
+    return `It's a gift, theirs to keep${Number(by) ? ` (relationship +${by})` : ''}.${trade ? ` They sell their ${trade.name} for ${trade.gold} gold.` : ''}`;
   }
 
   private buy(c: Character, kind: GearKind, type: string, quality: string, price: number, days: number, rushRenown = 0): void {
@@ -228,7 +230,7 @@ export class SmithyScene extends Phaser.Scene {
         row.add(text(this, 8, 4, `${gearName(o, o.kind)}${o.rush ? ' · Rush' : ''}`, { fontSize: '13px', color: o.owner ? COLORS.gold : o.rush ? COLORS.bad : COLORS.good }));
         const eta = etas[o.id];
         row.add(text(this, 8, 23, `For ${orderFor(state, o)}${o.owner ? ' (their own money)' : ''}`, { fontSize: '11px' }));
-        row.add(text(this, 8, 40, isReady(o) ? 'Ready: Waits for Their Return' : `${working ? `${o.worked}/${orderDays(o)} Days Done` : `Queued (#${open.indexOf(o) + 1 - SMITHY.workers} in line)`} · Ready Day ${state.day + eta}`, { fontSize: '11px', color: working ? COLORS.text : COLORS.dim }));
+        row.add(text(this, 8, 40, isReady(o) ? `Ready: Waits for ${state.party.some((m) => m.id === (o.owner ?? o.for) && !isAway(state, m)) ? 'a Free Hand' : 'Their Return'}` : `${working ? `${o.worked}/${orderDays(o)} Days Done` : `Queued (#${open.indexOf(o) + 1 - SMITHY.workers} in line)`} · Ready Day ${state.day + eta}`, { fontSize: '11px', color: working ? COLORS.text : COLORS.dim }));
         const cancel = o.worked === 0 && !o.owner;
         const rush = SMITHY.rush[o.quality] && { days: SMITHY.rush[o.quality].days, renown: rushCost(o) };
         if (!o.owner && !o.rush && rush && !isReady(o)) {

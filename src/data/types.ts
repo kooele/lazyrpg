@@ -825,7 +825,7 @@ export interface Character {
   enemyType?: string;
   /** Equipped weapon (missing / null = Unarmed). Monsters fight with their bodies and never have one. */
   weapon?: Gear | null;
-  /** What's in the other hand (missing / null = nothing). It does nothing while the weapon takes two hands (see offhandOf). */
+  /** What's in the other hand (missing / null = nothing). Always empty while the weapon takes both hands (see `wear`). */
   offhand?: Gear | null;
   /** Equipped armor (missing / null = No Armor). */
   armor?: Gear | null;

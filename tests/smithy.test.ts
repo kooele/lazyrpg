@@ -5,7 +5,8 @@ import { SMITHY } from '../src/data/content';
 import type { GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDays, newCampaign } from '../src/game/city';
-import { itemName, madeFor } from '../src/game/inventory';
+import { handOverText, type HandOver } from '../src/game/gifts';
+import { equipItem, itemName, madeFor, statChanges } from '../src/game/inventory';
 import { randomAdventurer } from '../src/game/people';
 import { CITY_NODE } from '../src/data/region';
 import { returnHome } from '../src/game/travel';
@@ -105,6 +106,52 @@ describe('the Smithy', () => {
     expect(buyGear(s, s.mainId, 'offhand', 'sword', 'crude')).toMatch(/doesn't make/);
   });
 
+  it('a weapon that takes both hands leaves no room for an off hand', () => {
+    const s = start();
+    const main = s.party[0];
+    buyGear(s, main.id, 'offhand', 'shield', 'crude');
+    // Yours: both come off and go to the stash, still yours.
+    const r = buyGear(s, main.id, 'weapon', 'greatsword', 'common') as HandOver;
+    expect(r.kept).toBe('Crude Sword and Crude Shield');
+    expect(handOverText(main, r)).toBe('The Crude Sword and Crude Shield it replaces are in the stash.');
+    expect([main.offhand, s.inventory.map(itemName)]).toEqual([null, ['Crude Sword', 'Crude Shield']]);
+    const [sword, shield] = s.inventory;
+    expect(equipItem(s, main.id, shield.id)).toBe('The Greatsword takes both hands.');
+    expect(statChanges(main, { kind: 'offhand', type: 'shield', quality: 'fine' })).toEqual([]);
+    expect(buyGear(s, main.id, 'offhand', 'dagger', 'crude')).toBe('The Greatsword takes both hands.');
+    expect(orderGear(s, main.id, 'offhand', 'dagger', 'fine')).toBe('The Greatsword takes both hands.');
+    // With a one-handed weapon on order the off hand can be ordered along with it. Finished first, it waits in the stash.
+    expect(orderGear(s, main.id, 'offhand', 'dagger', 'fine')).not.toBeNull();
+    expect(orderGear(s, main.id, 'weapon', 'mace', 'fine')).toBeNull();
+    expect(orderGear(s, main.id, 'offhand', 'dagger', 'fine', false)).toBeNull();
+    s.smithyOrders.reverse();
+    let text = '';
+    for (let i = 0; i < 5; i++) text = smithyDay(s).join(' ');
+    expect(text).toContain("The Smithy finished your Fine Off-Hand Dagger. The Greatsword takes both hands. It's in the stash.");
+    expect([main.weapon, main.offhand]).toEqual([{ type: 'mace', quality: 'fine' }, null]);
+    // Putting the sword and shield back on, then the greatsword again: the shield comes off with the sword.
+    expect(equipItem(s, main.id, sword.id)).toBeNull();
+    expect(equipItem(s, main.id, shield.id)).toBeNull();
+    expect(equipItem(s, main.id, s.inventory.find((i) => itemName(i) === 'Common Greatsword')!.id)).toBeNull();
+    expect(main.offhand).toBeNull();
+    expect(s.inventory.map(itemName).sort()).toEqual(['Crude Shield', 'Crude Sword', 'Fine Mace', 'Fine Off-Hand Dagger']);
+  });
+
+  it("a member's off hand on order waits for a free hand, and keeps them from being given a weapon that takes both", () => {
+    const s = start();
+    const c = randomAdventurer(3, makeRng(3));
+    Object.assign(c, { contract: { type: 'slave', price: 100, origin: 'market', obedience: 50 }, traits: [], relationship: 20, weapon: { type: 'spear', quality: 'crude' }, offhand: null });
+    s.party.push(c);
+    expect(orderGear(s, c.id, 'offhand', 'shield', 'fine')).toBe('The Spear takes both hands.');
+    expect(orderGear(s, c.id, 'weapon', 'sword', 'masterwork')).toBeNull();
+    expect(orderGear(s, c.id, 'offhand', 'shield', 'fine')).toBeNull();
+    expect(buyGear(s, c.id, 'weapon', 'bow', 'common')).toBe(`The Bow takes both hands, and ${c.name} has an off hand on order.`);
+    for (let i = 0; i < 24; i++) smithyDay(s);
+    expect([c.offhand, s.smithyOrders.map((o) => [o.kind, isReady(o)])]).toEqual([null, [['weapon', false], ['offhand', true]]]);
+    smithyDay(s);
+    expect([c.weapon, c.offhand, s.smithyOrders]).toEqual([{ type: 'sword', quality: 'masterwork' }, { type: 'shield', quality: 'fine' }, []]);
+  });
+
   it('orders survive a save and load', () => {
     const s = start();
     orderGear(s, s.mainId, 'armor', 'mail', 'masterwork');
@@ -176,7 +223,7 @@ describe('the Smithy', () => {
     expect(orderGear(s, gone.id, 'weapon', 'staff', 'fine')).toBeNull();
     expect(orderGear(s, s.mainId, 'weapon', 'spear', 'fine')).toBeNull();
     s.travel = { at: CITY_NODE, members: [away.id] };
-    expect(fitBlock(s, away, 'armor', false)).toMatch(/out on the road/);
+    expect(fitBlock(s, away, 'armor', 'mail', false)).toMatch(/out on the road/);
     expect(buyGear(s, away.id, 'weapon', 'spear', 'crude')).toMatch(/out on the road/);
     s.party = s.party.filter((c) => c !== gone);
     let lines: string[] = [];

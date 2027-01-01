@@ -23,25 +23,24 @@ export function armorOf(c: Pick<Character, 'enemyType' | 'armor'>): ArmorDef | u
 /** Weapon type id ('unarmed' without one; '' for monsters). */
 export const weaponType = (c: Pick<Character, 'enemyType' | 'weapon'>) => weaponOf(c)?.id ?? '';
 
-/** Does the weapon take both hands (then an off hand does nothing)? */
+/** Does the weapon take both hands (then there's no room for an off hand)? */
 export const bothHands = (c: Pick<Character, 'weapon'>): boolean => WEAPONS[c.weapon?.type ?? UNARMED]?.hands === 2;
 
 /**
- * The off hand in use beside a one-handed weapon, or undefined (monsters, nothing there, or a weapon that takes both hands:
- * the off hand then waits in its slot).
+ * The off hand beside a one-handed weapon, or undefined (monsters, nothing there, or a weapon that takes both hands).
  */
 export function offhandOf(c: Pick<Character, 'enemyType' | 'weapon' | 'offhand'>): OffhandDef | undefined {
   if (!c.offhand || !usesGear(c) || bothHands(c)) return undefined;
   return OFFHANDS[c.offhand.type];
 }
 
-/** The equipment in use: each piece's definition and quality (the weapon first). */
+/** The equipment worn: each piece's definition and quality (the weapon first). */
 function piecesOf(c: Pick<Character, 'enemyType' | 'weapon' | 'offhand' | 'armor'>): { def: GearDef; quality: QualityId | undefined }[] {
   const slots: [GearDef | undefined, Gear | null | undefined][] = [[weaponOf(c), c.weapon], [offhandOf(c), c.offhand], [armorOf(c), c.armor]];
   return slots.flatMap(([def, g]) => (def ? [{ def, quality: g?.quality }] : []));
 }
 
-/** The skills the weapon and the off hand in use bring: the weapon's first is the basic attack. */
+/** The skills the weapon and the off hand bring: the weapon's first is the basic attack. */
 export const gearSkills = (c: Pick<Character, 'enemyType' | 'weapon' | 'offhand'>): string[] => [...(weaponOf(c)?.skills ?? []), ...(offhandOf(c)?.skills ?? [])];
 
 /** A new piece of equipment (Crude unless said otherwise). */
@@ -66,7 +65,7 @@ export const GEAR_GROUPS: readonly { name: string; kind: GearKind; types: readon
 /** A piece's name under its group's heading ("Dagger" for the Off-Hand Dagger). */
 export const shortName = (kind: GearKind, type: string): string => (kind === 'offhand' ? OFFHANDS[type].pairName : GEAR_DEFS[kind][type].name);
 
-/** Why an off hand does nothing for `c` right now ("The Greatsword takes both hands."), or null. */
+/** Why `c` can't hold an off hand right now ("The Greatsword takes both hands."), or null. */
 export const offhandBlock = (c: Pick<Character, 'weapon'>): string | null => (bothHands(c) ? `The ${WEAPONS[c.weapon!.type].name} takes both hands.` : null);
 
 /** A piece's share of its quality's value: all of it for a two-handed weapon or armor, its part (pairSplit) for a one-handed weapon or an off hand. */
@@ -83,7 +82,7 @@ export const resaleValue = (kind: GearKind, g: Gear): number => Math.round((QUAL
 
 /**
  * What the character holds, by name: "Crude Bow", "Fine Sword and Shield", "Fine Sword, Crude Shield" (each of its own
- * quality), "Common Twin Daggers", or "Unarmed". An off hand that isn't in use is left out. `plain`: without the
+ * quality), "Common Twin Daggers", or "Unarmed". `plain`: without the
  * qualities ("Sword and Shield"), where there's no room for more.
  */
 export function weaponName(c: Pick<Character, 'enemyType' | 'weapon' | 'offhand'>, plain = false): string {

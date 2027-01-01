@@ -3,7 +3,8 @@ import { gainFor } from '../game/campaign';
 import { GEAR_DEFS, xpToNext } from '../data/content';
 import { GEAR_KINDS, STAT_INFO, isGearItem, type Character, type Gear, type GearItem, type GearKind, type LootItem } from '../data/types';
 import { penLine, statText } from '../game/battle';
-import { deriveStats } from '../game/character';
+import { deriveStats, displaced } from '../game/character';
+import { piecesText } from '../game/gifts';
 import { KIND_NAMES, armorName, armorOf, figureKit, gearKindLine, gearName, gearSkillLine, gearStatLines, offhandBlock, resaleValue, slotName, weaponName, weaponOf } from '../game/gear';
 import { equipItem, itemName, isAway, itemsFor, itemValue, itemXp, madeFor, sortItems, stacks, statChanges, useEssences } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
@@ -154,17 +155,17 @@ export class EquipmentScene extends Phaser.Scene {
     const g = c[kind];
     panel(this, x, y, 316, SLOT_H, COLORS.panelLight);
     text(this, x + 10, y + 4, KIND_NAMES[kind], { fontSize: '11px', color: COLORS.dim });
-    // An off hand waits in its slot while the weapon takes both hands.
-    const unused = kind === 'offhand' ? offhandBlock(c) : null;
+    // A weapon that takes both hands takes up this slot too.
+    const full = kind === 'offhand' ? offhandBlock(c) : null;
     const lines = { fontSize: '11px', lineSpacing: 1, wordWrap: { width: 296 } };
     if (g) {
-      text(this, x + 10, y + 16, `${gearName(g, kind)}${unused ? ' (not in use)' : ''}`, { fontSize: '15px', color: unused ? COLORS.dim : qualityColor(g.quality) });
-      text(this, x + 10, y + 35, [...gearLines(kind, g), ...(unused ? [unused] : [])].join('\n'), { ...lines, ...(unused ? { color: COLORS.dim } : {}) });
+      text(this, x + 10, y + 16, gearName(g, kind), { fontSize: '15px', color: qualityColor(g.quality) });
+      text(this, x + 10, y + 35, gearLines(kind, g).join('\n'), lines);
     } else {
       const def = kind === 'weapon' ? weaponOf(c) : armorOf(c);
-      const about = kind === 'offhand' ? [unused ?? 'Your other hand is free for a shield, a second dagger or a hand bow.']
+      const about = kind === 'offhand' ? [full ? `${full} An off hand goes with a one-handed weapon.` : 'This hand is free for a shield, a second dagger or a hand bow.']
         : [...(def ? gearStatLines(def).slice(1) : []), ...(kind === 'weapon' ? ['Skills: Basic Attack'] : [])];
-      text(this, x + 10, y + 16, slotName(c, kind), { fontSize: '15px', color: COLORS.dim });
+      text(this, x + 10, y + 16, full ? slotName(c, 'weapon') : slotName(c, kind), { fontSize: '15px', color: COLORS.dim });
       text(this, x + 10, y + 35, about.join('\n'), { ...lines, color: COLORS.dim });
     }
     // What's being made for them.
@@ -174,7 +175,7 @@ export class EquipmentScene extends Phaser.Scene {
       const eta = orderEtas(state)[order.id];
       text(this, x + 10, y + SLOT_H - 19, `On Order: ${gearName(order, kind)} (${eta ? `in ${eta} day${eta === 1 ? '' : 's'}` : 'ready'})`, { fontSize: '10px', color: COLORS.dim });
     }
-    if (!isAway(state, c)) button(this, x + 216, y + 4, 92, 26, 'Smithy', () => this.scene.start('Smithy', { for: c.id, kind }), { fontSize: 12 });
+    if (!isAway(state, c) && !full) button(this, x + 216, y + 4, 92, 26, 'Smithy', () => this.scene.start('Smithy', { for: c.id, kind }), { fontSize: 12 });
   }
 
   // ---- right: the stash, or what the party carries on the road ------------------------------------
@@ -276,9 +277,10 @@ export class EquipmentScene extends Phaser.Scene {
     row.add(bg);
     row.add(text(this, 10, 6, itemName(item), { fontSize: '14px', color: qualityColor(item.quality) }));
     row.add(text(this, 10, 26, `${gearKindLine(item.kind, item.type)} · ${itemValue(item)}g · Made for ${c.name}`, { fontSize: '11px', color: COLORS.dim }));
+    const full = item.kind === 'offhand' ? offhandBlock(c) : null;
     // The biggest changes, each green (up) or red (down).
     const changes = statChanges(c, item).filter((s) => !['pPenPct', 'mPenPct', 'pPen', 'mPen'].includes(s.key)).slice(0, 4);
-    if (!changes.length) row.add(text(this, 10, 40, 'No Stat Change', { fontSize: '10px', color: COLORS.dim }));
+    if (!changes.length) row.add(text(this, 10, 40, full ? 'No Free Hand' : 'No Stat Change', { fontSize: '10px', color: COLORS.dim }));
     let cx = 10;
     for (const s of changes) {
       const d = s.after - s.before;
@@ -292,20 +294,19 @@ export class EquipmentScene extends Phaser.Scene {
       markDirty();
       this.tip.hide();
       this.render();
-    }, { fontSize: 13, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
+    }, { fontSize: 13, enabled: !full, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
     return row;
   }
 
   /** Tooltip: the item in full, and what it would change for the selected member. */
   private itemTip(item: GearItem, c: Character): string {
     const changes = statChanges(c, item);
-    const current = slotName(c, item.kind);
+    const about = [itemName(item), ...gearLines(item.kind, item), `Weight: ${itemKg(item)} kg`, ''];
+    const full = item.kind === 'offhand' ? offhandBlock(c) : null;
+    if (full) return [...about, full].join('\n');
     return [
-      itemName(item),
-      ...gearLines(item.kind, item),
-      `Weight: ${itemKg(item)} kg`,
-      '',
-      `On ${c.name} (in place of ${current}):`,
+      ...about,
+      `On ${c.name} (in place of ${piecesText(displaced(c, item.kind, item.type)) || slotName(c, item.kind)}):`,
       ...(changes.length ? changes.map((s) => `• ${STAT_INFO[s.key].short} ${s.before} → ${s.after}`) : ['• No stat changes']),
     ].join('\n');
   }

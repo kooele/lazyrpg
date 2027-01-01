@@ -8,8 +8,8 @@ import {
   GEAR_KINDS, ITEM_KINDS, STAT_KEYS, isGearItem,
   type Character, type GameState, type Gear, type GearItem, type GearKind, type Item, type LootItem, type StatKey,
 } from '../data/types';
-import { deriveStats, grantXp, newId } from './character';
-import { gearName, resaleValue } from './gear';
+import { deriveStats, grantXp, newId, wear } from './character';
+import { bothHands, gearName, offhandBlock, resaleValue } from './gear';
 import { traitXp } from './traits';
 
 /** A new stash item: a piece of gear, made to fit `owner` (a character id; without one, nobody in the party). */
@@ -129,8 +129,8 @@ export function useEssences(state: GameState, memberId: string, itemIds: string[
 }
 
 /**
- * Put on another piece made for this member, from the stash; the one they wore goes back there, still theirs to wear. Only
- * in the city. Returns an error or null.
+ * Put on another piece made for this member, from the stash; what comes off for it (see wear) goes back there, still theirs
+ * to wear. Only in the city. Returns an error or null.
  */
 export function equipItem(state: GameState, memberId: string, itemId: string): string | null {
   const c = state.party.find((m) => m.id === memberId);
@@ -140,10 +140,10 @@ export function equipItem(state: GameState, memberId: string, itemId: string): s
   if (!item) return 'That item is no longer in the stash.';
   if (!isGearItem(item)) return `${item.name} can't be equipped.`;
   if (item.for !== c.id) return `The ${itemName(item)} doesn't fit ${c.name}: gear only fits the person it was made for.`;
+  const full = item.kind === 'offhand' ? offhandBlock(c) : null;
+  if (full) return full;
   state.inventory = state.inventory.filter((i) => i !== item);
-  const old = c[item.kind];
-  if (old) addItem(state, item.kind, old, c.id);
-  c[item.kind] = { type: item.type, quality: item.quality };
+  for (const p of wear(c, item.kind, item)) addItem(state, p.kind, p.gear, c.id);
   return null;
 }
 
@@ -169,9 +169,12 @@ export interface StatChange {
   after: number;
 }
 
-/** What equipping `item` would do to the member's stats (only the stats that change). */
+/** What equipping `item` would do to the member's stats (only the stats that change; none for an off hand they've no hand for). */
 export function statChanges(c: Character, item: Pick<GearItem, 'kind' | 'type' | 'quality'>): StatChange[] {
   const before = deriveStats(c);
-  const after = deriveStats({ ...c, [item.kind]: { type: item.type, quality: item.quality } });
+  if (item.kind === 'offhand' && bothHands(c)) return [];
+  const worn = { ...c };
+  wear(worn, item.kind, item);
+  const after = deriveStats(worn);
   return STAT_KEYS.filter((k) => before[k] !== after[k]).map((key) => ({ key, before: before[key], after: after[key] }));
 }

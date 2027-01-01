@@ -17,7 +17,7 @@ later. Numbers are starting points for a balance pass. ★ needs a new mechanic;
   Fine Shield 200, a Fine Greatsword 500), in rush renown, and in base stats (18 points and 12, next to 30).
 - **Each has a quality of its own.** The off hand is a third slot, and can be left empty.
 - **A two-handed weapon** brings a skill of its own instead: Circle Swing (Greatsword, Spear), Switch Mode (Bow), Magic Bolt
-  (Staff). An off hand stays in its slot meanwhile, unused.
+  (Staff). It takes up the off hand: putting one on takes the off hand off, and none can be put on beside it.
 - **One Bow** replaces the Longbow and Shortbow: range 5, no Movement penalty, 80% up close. Its tree splits into the two styles at
   level 8.
 

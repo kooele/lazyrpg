@@ -365,7 +365,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Shield: the enemy you're engaged with deals less damage to you, and shields side by side raise each other's Defense. Shield Slam hits with it.\n`
     + `• Off-Hand Dagger: Quick Attack, a stab for 1 AP.\n`
     + `• Hand Bow: a shot for 1 AP. It starts each battle loaded; Reload (1 AP) readies the next one. It can't be fired while engaged.\n\n`
-    + `An off hand does nothing beside a weapon that takes both hands. It stays with its owner, ready for when they switch back.`);
+    + `A weapon that takes both hands leaves no room for an off hand: putting one on takes the off hand off (yours goes to the stash, anyone else sells theirs).`);
   add('Party', 'Contracts',
     `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week. Signing one raises their relationship with you to at least ${K.startingRelationship}.\n\n`
     + `When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party (see Renewal); if you don't, they leave at the End Day after, paid what they're owed. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.`);

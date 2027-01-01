@@ -2,12 +2,12 @@
 // upgrading their own gear at the Smithy, one quality at a time (guild.json wealth). The number is hidden: the game
 // shows only its tier (Destitute to Rich). Out of work in the guild hall, they live on Minor Quests and pay their own
 // food and lodging, as their tier affords. Pure logic (no Phaser).
-import { GEAR_DEFS, QUALITIES, SMITHY } from '../data/content';
+import { GEAR_DEFS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
 import { GUILD, minorQuestsPay, type WealthTier } from '../data/guild';
 import { GEAR_KINDS, type Character, type FreeAdventurer, type GameState, type GearKind, type QualityId } from '../data/types';
-import { newId, type Rng } from './character';
+import { newId, wear, type Rng } from './character';
 import { ownActivity, spendDay } from './condition';
-import { bothHands, gearName, gearPrice } from './gear';
+import { gearName, gearPrice } from './gear';
 import { traitMult } from './traits';
 
 /** Qualities a member upgrades through, worst first. Enemy-made gear (Goblin-Made and the like) comes before Crude. */
@@ -92,7 +92,7 @@ export const pendingUpgrade = (state: GameState, c: Character) => state.smithyOr
 
 /**
  * The upgrade a member is saving for: the cheapest of their own pieces' next quality (weapon, off hand, then armor on a
- * tie), for gear the Smithy makes and they use. Null if none can go higher (or they have none). `skip`: kinds the party already has
+ * tie), for gear the Smithy makes. Null if none can go higher (or they have none). `skip`: kinds the party already has
  * one on order of for them.
  */
 export function nextUpgrade(c: Character, skip: GearKind[] = []): Upgrade | null {
@@ -104,13 +104,14 @@ export function nextUpgrade(c: Character, skip: GearKind[] = []): Upgrade | null
   return best;
 }
 
-/** Kinds of gear the party has on order for a member. */
-export const onOrder = (state: GameState, c: Character): GearKind[] => state.smithyOrders.filter((o) => o.for === c.id).map((o) => o.kind);
+/** Kinds of gear the party has on order for a member (the off hand counts too if what's coming takes both hands). */
+export const onOrder = (state: GameState, c: Character): GearKind[] => state.smithyOrders.filter((o) => o.for === c.id)
+  .flatMap((o): GearKind[] => (o.kind === 'weapon' && WEAPONS[o.type].hands === 2 ? ['weapon', 'offhand'] : [o.kind]));
 
-/** The next quality up on the member's piece of `kind` (null at Masterwork, for gear the Smithy doesn't make, an off hand they have no hand for, or none). */
+/** The next quality up on the member's piece of `kind` (null at Masterwork, for gear the Smithy doesn't make, or none). */
 export function upgradeOf(c: Character, kind: GearKind): Upgrade | null {
   const g = c[kind];
-  if (!g || !makeable(kind, g.type) || (kind === 'offhand' && bothHands(c))) return null;
+  if (!g || !makeable(kind, g.type)) return null;
   const quality = nextQuality(g.quality);
   if (!quality) return null;
   return { kind, type: g.type, quality, price: gearPrice(kind, g.type, quality), ordered: !SMITHY.buyQualities.includes(quality) };
@@ -160,5 +161,5 @@ export function wealthDay(state: GameState, rng: () => number, away: string[] = 
 
 /** Replace a member's piece of a kind with the upgraded one. */
 export function upgradeOwn(c: Character, kind: GearKind, type: string, quality: QualityId): void {
-  c[kind] = { type, quality };
+  wear(c, kind, { type, quality });
 }

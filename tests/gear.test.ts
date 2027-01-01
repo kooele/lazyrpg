@@ -8,9 +8,9 @@ import { STAT_CONFIG } from '../src/data/stats';
 import { runAiTurn } from '../src/game/ai';
 import type { Character } from '../src/data/types';
 import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate } from '../src/game/battle';
-import { allSkills, createCharacter, deriveStats, makeRng, sanitizeLoadout, skillBarLayout } from '../src/game/character';
+import { allSkills, createCharacter, deriveStats, displaced, makeRng, sanitizeLoadout, skillBarLayout, wear } from '../src/game/character';
 import { newCampaign } from '../src/game/city';
-import { armorName, figureKit, gear, gearName, gearPrice, gearShare, offhandOf, resaleValue, slotName, gearOdds, averageGearTier, humanGearQuality, rollGearQuality, weaponName } from '../src/game/gear';
+import { armorName, figureKit, gear, gearName, gearPrice, gearShare, offhandBlock, offhandOf, resaleValue, gearOdds, averageGearTier, humanGearQuality, rollGearQuality, weaponName } from '../src/game/gear';
 import { ADVENTURER_GEAR } from '../src/data/content';
 import type { BattleMap, Terrain } from '../src/game/grid';
 import { randomAdventurer } from '../src/game/people';
@@ -118,18 +118,25 @@ describe('stats from gear', () => {
     expect(deriveStats(c)).toMatchObject({ pAtk: 112, defense: 103 }); // 25 + 12 x 4 + 30
   });
 
-  it('a two-handed weapon leaves the off hand in its slot, unused', () => {
+  it('a two-handed weapon takes up the off hand: putting it on takes the off hand off, and none goes on beside it', () => {
     const c = kit('sword+shield');
-    const bare = deriveStats(kit('greatsword'));
-    c.weapon = gear('greatsword');
-    expect(offhandOf(c)).toBeUndefined();
-    expect(deriveStats(c)).toEqual(bare);
-    expect(allSkills(c)).not.toContain('shield_slam');
-    expect([weaponName(c), figureKit(c).art, slotName(c, 'offhand')]).toEqual(['Crude Greatsword', 'greatsword', 'Crude Shield']);
-    c.weapon = gear('mace');
+    c.offhand!.quality = 'fine';
+    expect(displaced(c, 'weapon', 'mace')).toEqual([{ kind: 'weapon', gear: gear('sword') }]);
+    expect(wear(c, 'weapon', gear('greatsword'))).toEqual([{ kind: 'weapon', gear: gear('sword') }, { kind: 'offhand', gear: gear('shield', 'fine') }]);
+    expect([c.weapon, c.offhand]).toEqual([gear('greatsword'), null]);
+    expect(deriveStats(c)).toEqual(deriveStats(kit('greatsword')));
+    expect(offhandBlock(c)).toBe('The Greatsword takes both hands.');
+    expect(() => wear(c, 'offhand', gear('shield'))).toThrow(/hands are full/);
+    expect(wear(c, 'weapon', gear('mace'))).toEqual([{ kind: 'weapon', gear: gear('greatsword') }]);
+    expect(offhandBlock(c)).toBeNull();
+    wear(c, 'offhand', gear('shield'));
     expect(offhandOf(c)?.id).toBe('shield');
     expect(allSkills(c)).toEqual(expect.arrayContaining(['guard', 'shield_slam']));
     expect(figureKit(c).art).toBe('mace+shield');
+    // Anything that checks a loadout drops an off hand there's no hand for.
+    c.weapon = gear('bow');
+    sanitizeLoadout(c);
+    expect(c.offhand).toBeNull();
   });
 
   it('names what both hands hold', () => {
@@ -464,5 +471,13 @@ describe('saves', () => {
     swapped.party[0].offhand.type = 'greatsword';
     const r4 = parseSave(JSON.stringify(swapped));
     expect(!r4.ok && r4.error).toMatch(/party\[0\].offhand.type/);
+
+    // An off hand saved beside a two-handed weapon goes to the stash, still theirs.
+    const both = JSON.parse(serializeSave(state));
+    both.party[0].weapon.type = 'greatsword';
+    const r5 = parseSave(JSON.stringify(both));
+    if (!r5.ok) throw new Error(r5.error);
+    expect(r5.state.party[0].offhand).toBeNull();
+    expect(r5.state.inventory).toContainEqual(expect.objectContaining({ kind: 'offhand', type: 'shield', for: state.mainId }));
   });
 });

@@ -1,8 +1,8 @@
-import { BASIC_SKILLS, DEFAULT_WEAPON, GEAR_DEFS, PALETTE, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, xpToNext, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel, inheritFrom, prerequisites } from '../data/content';
+import { BASIC_SKILLS, DEFAULT_WEAPON, GEAR_DEFS, PALETTE, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, xpToNext, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel, inheritFrom, prerequisites } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import { STAT_CONFIG } from '../data/stats';
 import { BODY_MODELS, GEAR_KINDS, STAT_KEYS, type BodyModel, type BodyInvestment, type Character, type Gear, type GearKind, type SkillDef, type Look, type StatKey, type Stats, type Talents, type UnitModel } from '../data/types';
-import { applyGear, gear, gearSkills } from './gear';
+import { applyGear, bothHands, gear, gearSkills } from './gear';
 import { lookFromModel } from './people';
 import { talentGrowth, talentStats } from './talent';
 
@@ -333,9 +333,31 @@ function validGear(g: Gear | null | undefined, kind: GearKind): Gear | null {
   return g && def && !def.builtIn && QUALITIES[g.quality] && !QUALITIES[g.quality].enemyOnly ? g : null;
 }
 
+/** A piece that came off, and the slot it was in. */
+export interface WornPiece {
+  kind: GearKind;
+  gear: Gear;
+}
+
+/** What `c` has to take off to put on a piece: the one in its slot, and the off hand for a weapon that takes both hands. */
+export function displaced(c: Character, kind: GearKind, type: string): WornPiece[] {
+  const slots: GearKind[] = kind === 'weapon' && WEAPONS[type]?.hands === 2 ? ['weapon', 'offhand'] : [kind];
+  return slots.flatMap((k) => (c[k] ? [{ kind: k, gear: c[k] }] : []));
+}
+
+/** Put a piece on (every change of gear goes through here). Returns what came off for it (see displaced). */
+export function wear(c: Character, kind: GearKind, g: Gear): WornPiece[] {
+  if (kind === 'offhand' && bothHands(c)) throw new Error(`${c.name}'s hands are full`);
+  const off = displaced(c, kind, g.type);
+  for (const p of off) c[p.kind] = null;
+  c[kind] = { type: g.type, quality: g.quality };
+  return off;
+}
+
 /** Ensure gear/skills are legal for the character's level. */
 export function sanitizeLoadout(c: Character): void {
   for (const kind of GEAR_KINDS) c[kind] = validGear(c[kind], kind);
+  if (bothHands(c)) c.offhand = null;
   tidyTreeSkills(c);
   trimTreePoints(c, skillPoints(c));
   // Passives: up to the level's slots, and the skill points tree skills leave.
