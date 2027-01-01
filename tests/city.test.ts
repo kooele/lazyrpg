@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import guildJson from '../src/data/guild.json';
-import { FOOD_TIERS, GUILD, LODGING_QUALITY, RINGS, foodOfQuality, foodQuality, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
+import { FOOD_TIERS, GUILD, LODGING_QUALITY, RINGS, foodOfQuality, foodQuality, minorQuestsPay, parseGuildConfig, trainingXp } from '../src/data/guild';
 import type { Character, GameState, Quest } from '../src/data/types';
 import { createCharacter, deriveStats, freePoints, makeRng } from '../src/game/character';
 import { skillPointsForLevel } from '../src/data/content';
@@ -1264,15 +1264,15 @@ describe('contracts', () => {
     if (c.contract?.type !== 'contract') throw new Error('not a contract member');
     c.contract.endDay = 100;
     s.schedule[c.id] = 'training';
-    s.schedule[s.mainId] = 'oddJobs';
+    s.schedule[s.mainId] = 'minorQuests';
     s.gold = 1000;
     const xp = c.xp;
     const train = trainingXp(c.level);
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(c.xp).toBe(xp + train);
-    expect([1, 10, 25].map(oddJobsGold)).toEqual([11, 20, 35]);
+    expect([1, 10, 25].map(minorQuestsPay)).toEqual([11, 20, 35]);
     // The contract member lodges at the inn too (food & lodging is always included).
-    expect(s.gold).toBe(1000 + oddJobsGold(mainCharacter(s).level) - 2 * GUILD.inns.standard.pricePerPerson - foodCost(s));
+    expect(s.gold).toBe(1000 + minorQuestsPay(mainCharacter(s).level) - 2 * GUILD.inns.standard.pricePerPerson - foodCost(s));
     // The main character goes on a quest: no Minor Quests for them that day, but the contract member still trains.
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 1;
@@ -1282,7 +1282,7 @@ describe('contracts', () => {
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(s.gold).toBe(gold - 2 * GUILD.inns.standard.pricePerPerson - foodCost(s));
     expect(c.xp).toBe(xp + 2 * train);
-    expect(activityOf(s, mainCharacter(s))).toBe('oddJobs');
+    expect(activityOf(s, mainCharacter(s))).toBe('minorQuests');
   });
 
   it('quests keep their group size and type through a save', () => {
@@ -1571,10 +1571,10 @@ describe('contracts', () => {
     expect(s.party.some((m) => m.id === slave.id)).toBe(false);
     // Minor Quests come in before the bills.
     const t = start();
-    t.schedule[t.mainId] = 'oddJobs';
+    t.schedule[t.mainId] = 'minorQuests';
     t.gold = 0;
     f = forecastNight(t);
-    const jobs = oddJobsGold(mainCharacter(t).level);
+    const jobs = minorQuestsPay(mainCharacter(t).level);
     expect(f.income).toBe(jobs);
     expect(f.unfed).toBe(f.upkeep > jobs);
     expect(f.shortfall).toBe(Math.max(0, f.upkeep - jobs));
@@ -1659,17 +1659,17 @@ describe('contracts', () => {
     const s = start();
     const slave = { ...s.guild.pool[0].character, contract: slaveContract('market', 100, 24.75) };
     s.party.push(slave);
-    s.schedule[slave.id] = 'oddJobs';
-    expect(canDoActivity(slave, 'oddJobs')).toBe(false);
+    s.schedule[slave.id] = 'minorQuests';
+    expect(canDoActivity(slave, 'minorQuests')).toBe(false);
     expect(canDoActivity(slave, 'marketplace')).toBe(false);
     expect(canDoActivity(slave, 'training')).toBe(true);
     expect(activityOf(s, slave)).toBe(restActivity(slave));
-    expect(s.schedule[slave.id]).toBe('oddJobs');
+    expect(s.schedule[slave.id]).toBe('minorQuests');
     slave.contract.obedience = 25;
-    expect(activityOf(s, slave)).toBe('oddJobs');
+    expect(activityOf(s, slave)).toBe('minorQuests');
     expect(canDoActivity(slave, 'marketplace')).toBe(true);
     // Not slaves: no Obedience needed.
-    expect(canDoActivity(mainCharacter(s), 'oddJobs')).toBe(true);
+    expect(canDoActivity(mainCharacter(s), 'minorQuests')).toBe(true);
   });
 
   it('new slaves start between 40 and 60 relationship by personality; signing a contract raises it to 25', () => {
@@ -1720,11 +1720,11 @@ describe('contracts', () => {
     const slave = { ...s.guild.pool[0].character, relationship: 50, morale: 60, traits: [], contract: slaveContract('market', 100, 50) };
     s.party.push(slave);
     neutralFood(s);
-    for (const [act, after] of [['oddJobs', 49.75], ['marketplace', 49.75], ['training', 50], ['dayOff', 50]] as const) {
+    for (const [act, after] of [['minorQuests', 49.75], ['marketplace', 49.75], ['training', 50], ['dayOff', 50]] as const) {
       slave.contract.obedience = 50;
       slave.morale = 60;
       s.schedule[slave.id] = act;
-      expect(worksToday(s, slave)).toBe(act === 'oddJobs' || act === 'marketplace');
+      expect(worksToday(s, slave)).toBe(act === 'minorQuests' || act === 'marketplace');
       nightsAt(s, 'stables', 1, makeRng(1));
       expect(slave.contract.obedience, act).toBe(after);
     }
@@ -1732,7 +1732,7 @@ describe('contracts', () => {
     slave.contract.obedience = 25;
     slave.relationship = 25;
     slave.morale = 60;
-    s.schedule[slave.id] = 'oddJobs';
+    s.schedule[slave.id] = 'minorQuests';
     const logged = s.log.length;
     nightsAt(s, 'stables', 1, makeRng(1));
     expect(slave.contract.obedience).toBe(24.75);
@@ -1749,7 +1749,7 @@ describe('contracts', () => {
       expect(lines.filter((l) => l.startsWith('Obedience -1 for fighting'))).toHaveLength(1);
       expect(lines.some((l) => /too unruly/.test(l))).toBe(from === 25);
       // The quest took the day: no work on top.
-      s.schedule[slave.id] = 'oddJobs';
+      s.schedule[slave.id] = 'minorQuests';
       expect(worksToday(s, slave)).toBe(false);
     }
     expect(fightObedience([mainCharacter(s)])).toEqual([]);

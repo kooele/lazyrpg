@@ -3,7 +3,7 @@
 // shows only its tier (Destitute to Rich). Out of work in the guild hall, they live on Minor Quests and pay their own
 // food and lodging, as their tier affords. Pure logic (no Phaser).
 import { ARMORS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
-import { GUILD, oddJobsGold, type WealthTier } from '../data/guild';
+import { GUILD, minorQuestsPay, type WealthTier } from '../data/guild';
 import { GEAR_KINDS, type Character, type FreeAdventurer, type GameState, type GearKind, type QualityId } from '../data/types';
 import { newId, type Rng } from './character';
 import { ownActivity, spendDay } from './condition';
@@ -44,7 +44,7 @@ export const wealthWord = (c: Pick<Character, 'wealth'>) => wealthTier(c).name;
 export const wealthDemand = (c: Pick<Character, 'wealth'>) => wealthTier(c).demand;
 
 /** What a day of Minor Quests brings in for `c`, before the campaign's cut (a Handy one earns double). */
-export const minorQuestsGold = (c: Character) => Math.round(oddJobsGold(c.level) * traitMult(c, 'oddJobs'));
+export const minorQuestsGold = (c: Character) => Math.round(minorQuestsPay(c.level) * traitMult(c, 'minorQuests'));
 
 /** A day's food and lodging for someone of a wealth tier, at the city's prices. */
 export function livingCost(t: WealthTier): number {
@@ -61,7 +61,7 @@ export function hallDay(a: FreeAdventurer): void {
   const c = a.character;
   const act = ownActivity(c);
   spendDay(c, act, false);
-  const gold = wealthOf(c) + (act === 'oddJobs' ? minorQuestsGold(c) : 0);
+  const gold = wealthOf(c) + (act === 'minorQuests' ? minorQuestsGold(c) : 0);
   c.wealth = Math.max(0, gold - livingCost(tierOfGold(gold)));
 }
 

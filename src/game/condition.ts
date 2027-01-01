@@ -1,7 +1,7 @@
 // Strategic Layer condition of party members: Health (0-100, separate from battle HP) and Morale (0-100).
 // Pure logic (no Phaser).
 import { SKILLS, passiveSlotsForLevel } from '../data/content';
-import { GUILD, LODGING_QUALITY, foodQuality, isResidence, oddJobsGold, type Activity, type CityLodging, type FoodTier, type Lodging, type Schedule } from '../data/guild';
+import { GUILD, LODGING_QUALITY, foodQuality, isResidence, minorQuestsPay, type Activity, type CityLodging, type FoodTier, type Lodging, type Schedule } from '../data/guild';
 import { itemsPerDay } from './marketplace';
 import { asKnown, revealAll, revealTrait, traitMult, traitsWith, traitValueOf } from './traits';
 import type { Character, GameState, TraitId } from '../data/types';
@@ -182,9 +182,9 @@ export const ACTIVITY_INFO: Record<Activity, { name: string; describe: () => str
     describe: () => `Rest up: recovers ${GUILD.schedule.recoverMultiplier * GUILD.condition.healthPerDay} Health a day instead of ${GUILD.condition.healthPerDay}.`,
   },
   training: { name: 'Training', describe: () => `Drills and sparring: +${GUILD.schedule.trainingXp.perLevel} XP per level +${GUILD.schedule.trainingXp.flat} a day.` },
-  oddJobs: {
+  minorQuests: {
     name: 'Minor Quests',
-    describe: () => `Small tasks around the city: ${oddJobsGold(1)} gold a day at level 1, and ${GUILD.schedule.oddJobsGold.perLevel} more per level. Costs ${GUILD.schedule.workMorale} Morale. Slaves need ${GUILD.slave.workObedience} Obedience.`,
+    describe: () => `Small tasks around the city: ${minorQuestsPay(1)} gold a day at level 1, and ${GUILD.schedule.minorQuestsGold.perLevel} more per level. Costs ${GUILD.schedule.workMorale} Morale. Slaves need ${GUILD.slave.workObedience} Obedience.`,
   },
   dayOff: { name: 'Day Off', describe: () => `Take it easy: +${GUILD.schedule.dayOffMorale} Morale a day.` },
   marketplace: {
@@ -194,7 +194,7 @@ export const ACTIVITY_INFO: Record<Activity, { name: string; describe: () => str
 };
 
 /** Work that pays (Minor Quests, the Marketplace stall): slaves need slave.workObedience Obedience for it. */
-export const isWork = (a: Activity) => a === 'oddJobs' || a === 'marketplace';
+export const isWork = (a: Activity) => a === 'minorQuests' || a === 'marketplace';
 
 /** Is this member obedient enough to work (isWork)? Everyone but a slave below slave.workObedience is. */
 export const obedientEnoughToWork = (c: Character) => c.contract?.type !== 'slave' || c.contract.obedience >= GUILD.slave.workObedience;
@@ -244,9 +244,9 @@ export const restActivity = (c: Character): 'recover' | 'dayOff' =>
  * it does more for them than a Day Off (restActivity), a Day Off at schedule.autoDayOffMorale Morale or less (or if they
  * can't work), Minor Quests otherwise.
  */
-export function ownActivity(c: Character): 'recover' | 'dayOff' | 'oddJobs' {
+export function ownActivity(c: Character): 'recover' | 'dayOff' | 'minorQuests' {
   if (restActivity(c) === 'recover') return 'recover';
-  return moraleOf(c) <= GUILD.schedule.autoDayOffMorale || !canDoActivity(c, 'oddJobs') ? 'dayOff' : 'oddJobs';
+  return moraleOf(c) <= GUILD.schedule.autoDayOffMorale || !canDoActivity(c, 'minorQuests') ? 'dayOff' : 'minorQuests';
 }
 
 /** Members who follow their schedule today: everyone not out on the road (`away`), or on or just back from a quest. */
@@ -265,7 +265,7 @@ function stallNeeds(state: GameState, c: Character, away?: string[]): boolean {
   const ahead = others.filter((m) => {
     const s = scheduleOf(state, m);
     if (s === 'marketplace') return canDoActivity(m, s);
-    return s === 'auto' && state.party.indexOf(m) < at && ownActivity(asKnown(m)) === 'oddJobs';
+    return s === 'auto' && state.party.indexOf(m) < at && ownActivity(asKnown(m)) === 'minorQuests';
   });
   return state.marketplace.length > ahead.reduce((n, m) => n + itemsPerDay(asKnown(m)), 0);
 }
@@ -276,7 +276,7 @@ function stallNeeds(state: GameState, c: Character, away?: string[]): boolean {
  */
 export function autoActivity(state: GameState, c: Character, away?: string[]): Activity {
   const a = ownActivity(asKnown(c));
-  return a === 'oddJobs' && stallNeeds(state, c, away) ? 'marketplace' : a;
+  return a === 'minorQuests' && stallNeeds(state, c, away) ? 'marketplace' : a;
 }
 
 /** A member's schedule: as the player set it, else Auto. */

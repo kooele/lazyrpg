@@ -1,6 +1,6 @@
 // Adventurers' personal wealth: earned from their pay, spent on upgrading their own gear at the Smithy.
 import { describe, expect, it } from 'vitest';
-import { GUILD, oddJobsGold } from '../src/data/guild';
+import { GUILD, minorQuestsPay } from '../src/data/guild';
 import type { Character, GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDay, newCampaign, releaseContractMember, resolveQuest, acceptQuest, canTakeQuest } from '../src/game/city';
@@ -49,7 +49,7 @@ describe('personal wealth', () => {
     const a = { character: { wealth: 30, level: 1 } as Character, greed: 1, patience: 3, refusedUntil: 0 };
     // Destitute: poor food and the stables.
     hallDay(a);
-    expect(a.character.wealth).toBe(30 + oddJobsGold(1) - livingCost(tierOfGold(30 + oddJobsGold(1))));
+    expect(a.character.wealth).toBe(30 + minorQuestsPay(1) - livingCost(tierOfGold(30 + minorQuestsPay(1))));
     expect(livingCost(tierOfGold(0))).toBe(GUILD.food.poor.pricePerPerson + GUILD.lodging.stablesPerPerson);
     // The rich live well, and a low-level one slowly spends it.
     const rich = { ...a, character: { wealth: 100000, level: 1 } as Character };

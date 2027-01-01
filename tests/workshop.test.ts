@@ -139,7 +139,7 @@ describe('the Workshop', () => {
     expect(travelSpeed(s)).toBe(2);
   });
 
-  it('is kept in the save, and a save from before the Workshop loads without one', () => {
+  it('is kept in the save, and work that makes no sense is refunded', () => {
     const s = withQuest(start());
     s.carriage = { speed: 1, cargo: 0 };
     s.renown = 500;
@@ -150,12 +150,6 @@ describe('the Workshop', () => {
     expect(r.state.carriage).toEqual(s.carriage);
     expect(r.state.travel!.carriage).toEqual(s.carriage);
     expect(r.state.workshopOrders).toEqual(s.workshopOrders);
-    const old = JSON.parse(serializeSave(start()));
-    delete old.workshopOrders;
-    const o = parseSave(JSON.stringify(old));
-    if (!o.ok) throw new Error(o.error);
-    expect(o.state.workshopOrders).toEqual([]);
-    expect(o.state.carriage).toBeUndefined();
     // Work that makes no sense (an upgrade with no carriage, a second order on a part) is refunded.
     const odd = start(100);
     const order = (part: WorkshopPart, id: string) => ({ id, part, worked: 0, paid: 500, day: 1 });

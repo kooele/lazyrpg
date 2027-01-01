@@ -35,7 +35,7 @@ export const itemName = (item: Item) => (isGearItem(item) ? gearName(item, item.
 export const itemValue = (item: Item | Pick<GearItem, 'quality'>) => ('value' in item ? item.value : Math.round((QUALITIES[item.quality]?.value ?? 0) * SMITHY.resale));
 
 /** The XP an item gives when used on a member: an essence's, loot.essenceXp for each gold it's worth (0 = it can't be used). */
-export const itemXp = (item: Item) => (item.kind === 'crystal' ? Math.round(item.value * LOOT.essenceXp) : 0);
+export const itemXp = (item: Item) => (item.kind === 'essence' ? Math.round(item.value * LOOT.essenceXp) : 0);
 
 /** Put a piece of equipment in the stash (made to fit `owner`: see makeItem). */
 export function addItem(state: GameState, kind: GearKind, g: Gear, owner?: string): GearItem {
@@ -121,7 +121,7 @@ export function useEssences(state: GameState, memberId: string, itemIds: string[
   const c = state.party.find((m) => m.id === memberId);
   if (!c) return 'No such party member.';
   const ids = new Set(itemIds);
-  const used = itemsFor(state, c).filter((i): i is LootItem => ids.has(i.id) && i.kind === 'crystal');
+  const used = itemsFor(state, c).filter((i): i is LootItem => ids.has(i.id) && i.kind === 'essence');
   if (!used.length) return 'No essence to use.';
   const xp = traitXp(c, gainFor(state, used.reduce((t, i) => t + itemXp(i), 0)));
   const levels = grantXp(c, xp);

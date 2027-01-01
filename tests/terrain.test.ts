@@ -466,7 +466,7 @@ describe('which landscape where', () => {
 
   it('a quest is fought where it is: the place itself, its village\'s country, or its enemies\' kind of hideout', () => {
     const quest = (type: 'subjugation' | 'defense' | 'assault', place: string, foe = 'bandit') => ({ type, place, mix: { [foe]: 3 } });
-    expect(questLooks(quest('subjugation', 'kestrelFord'))).toEqual(['river']);
+    expect(questLooks(quest('subjugation', 'willowFord'))).toEqual(['river']);
     expect(terrainText(quest('subjugation', 'millbrook'))).toBe('Farmland or River Crossing');
     expect(questLooks(quest('defense', 'ashfordMine'))).toEqual(regionNode('ashfordMine').around);
     expect(questLooks(quest('assault', 'sewers'))).toEqual(['sewers']);

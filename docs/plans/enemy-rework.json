@@ -1,6 +1,6 @@
 {
   "_readme": "Draft roster for the enemy rework (docs/plans/enemy-rework.md). Not loaded by the game. Every type has fixed stats: no levels, no growth. Humans are written as an adventurer of a level (adventurer: level, build, weapon, armor, quality, talent C): they take that adventurer's stats and fight with its build's skills. Everything else lists the shape of its stats, and worth (how many of the unit type, a level-8 Mercenary, it is worth in a fight, chosen so that it duels the level of adventurer it should) scales its Health, P.Atk and M.Atk together until it is worth that. Each type's value factor is measured in battle (tools/balance/bestiary-battles.json); power is the roster's estimate for abilities that aren't built yet. abilities: name, what it does, and skill (an existing skills.json id) or new (a new skill on existing mechanics) or mechanic (needs something the engine doesn't do yet). posting: a group with an elite (a human of a higher level than eliteAbove) is posted at eliteWeight outside Bounty Hunts and at eliteBountyWeight in them, where its leader (first member) is the wanted target; every other group at 1. groups: members are [type, smallest, largest]; a group is a template, and any mix within its ranges (at most 24 enemies) can be posted. locations: the groups found at each quest site of the regional map, with weights (docs/plans/world-rework.md). tools/balance/bestiary.sim.ts measures it all and writes the tables in the plan.",
-  "unit": "mercenary",
+  "unit": "renegade",
   "posting": { "eliteAbove": "bandit_chief", "eliteWeight": 0.05, "eliteBountyWeight": 3 },
   "categories": { "wildlife": "Wildlife", "monster": "Monsters", "tribe": "Tribes and Giants", "undead": "Undead", "fiend": "Fiends", "construct": "Constructs", "human": "Humans" },
   "types": {
@@ -550,7 +550,7 @@
         { "name": "Dirty Fighting", "does": "Blinds", "skill": "dirty_fighting" }
       ]
     },
-    "hedge_witch": {
+    "outcast_witch": {
       "name": "Hedge Witch", "cat": "human", "ai": "human", "art": "human", "size": "a village wise-woman gone bad",
       "adventurer": { "level": 6, "build": "caster", "weapon": "staff", "armor": "none", "quality": "common" },
       "abilities": [
@@ -560,7 +560,7 @@
         { "name": "Witchfire", "does": "fire at 5 tiles that Burns (1 stack)", "new": true }
       ]
     },
-    "mercenary": {
+    "renegade": {
       "name": "Mercenary", "cat": "human", "ai": "human", "art": "human", "size": "a trained soldier for hire", "loadouts": "Spearman, Shieldman, Crossbowman",
       "adventurer": { "level": 8, "build": "warrior", "weapon": "spear", "armor": "mail", "quality": "common" },
       "abilities": [
@@ -579,7 +579,7 @@
         { "name": "Rally", "does": "allies within 3 tiles get Frenzy", "skill": "war_cry" }
       ]
     },
-    "mercenary_captain": {
+    "renegade_captain": {
       "name": "Mercenary Captain", "cat": "human", "ai": "human", "art": "human", "size": "a seasoned officer",
       "adventurer": { "level": 12, "build": "warrior", "weapon": "sword_shield", "armor": "mail", "quality": "fine" },
       "abilities": [
@@ -608,7 +608,7 @@
         { "name": "Life Drain", "does": "heals for half the damage", "mechanic": "life steal" }
       ]
     },
-    "knight": {
+    "black_knight": {
       "name": "Knight", "cat": "human", "ai": "human", "art": "human", "size": "a lifelong warrior in plate",
       "adventurer": { "level": 16, "build": "guardian", "weapon": "sword_shield", "armor": "plate", "quality": "fine" },
       "abilities": [
@@ -618,7 +618,7 @@
         { "name": "Challenge", "does": "an enemy within 4 tiles must attack it next turn if it can", "mechanic": "taunt" }
       ]
     },
-    "champion": {
+    "warlord": {
       "name": "Champion", "cat": "human", "ai": "human", "art": "human", "size": "one of the realm's finest blades",
       "adventurer": { "level": 20, "build": "bruiser", "weapon": "greatsword", "armor": "plate", "quality": "fine" },
       "abilities": [
@@ -633,31 +633,31 @@
     "_readme": "Weights of the groups found at each quest site of the regional map (src/data/region.ts ids): a quest there picks among the groups that fit its skulls by these weights (elite groups at posting.eliteWeight of them outside Bounty Hunts). See docs/plans/world-rework.md.",
     "slums": {"street_thugs": 5, "cult_cell": 3, "feral_dogs": 2, "rat_nest": 1, "cult_summoning": 1, "imp_swarm": 1, "assassins": 1},
     "sewers": {"rat_nest": 5, "slime_pit": 4, "cult_cell": 2, "ghoul_pack": 1},
-    "millbrook": {"feral_dogs": 3, "goblin_raiders": 3, "rat_nest": 2, "boar_sounder": 2, "bandit_gang": 2, "wolf_pack": 1, "street_thugs": 1, "restless_dead": 1},
-    "northToll": {"bandit_gang": 4, "street_thugs": 2, "feral_dogs": 2, "deserters": 2, "wolf_pack": 1, "poachers": 1, "goblin_raiders": 1, "assassins": 1, "free_company": 1},
-    "thornfield": {"goblin_raiders": 3, "boar_sounder": 3, "feral_dogs": 2, "bandit_gang": 2, "wolf_pack": 2, "gnoll_pack": 1, "worg_pack": 1, "restless_dead": 1},
-    "saltings": {"crab_shoal": 4, "lizardfolk": 2, "harpy_flock": 2, "slime_pit": 1, "corsairs": 1, "feral_dogs": 1},
-    "cuttersCove": {"corsairs": 4, "crab_shoal": 3, "harpy_flock": 2, "lizardfolk": 1, "bandit_gang": 1, "cult_cell": 1},
-    "kestrelFord": {"bandit_gang": 3, "lizardfolk": 2, "wolf_pack": 2, "goblin_raiders": 2, "trolls": 1, "boar_sounder": 1, "deserters": 1, "poachers": 1},
-    "holm": {"restless_dead": 3, "ghoul_pack": 3, "haunting": 3, "rat_nest": 2, "banshee": 1, "crab_shoal": 1, "cult_cell": 1, "necromancer_coven": 1},
-    "fallowCross": {"bandit_gang": 3, "gnoll_pack": 3, "deserters": 2, "hobgoblin_patrol": 2, "hellhounds": 1, "worg_pack": 1, "orc_raiders": 1, "manticore": 1, "bandit_camp": 1, "free_company": 1, "renegade_knights": 1},
+    "millbrook": {"feral_dogs": 3, "goblin_raiders": 3, "rat_nest": 2, "wild_boars": 2, "bandit_gang": 2, "wolf_pack": 1, "street_thugs": 1, "restless_dead": 1},
+    "northToll": {"bandit_gang": 4, "street_thugs": 2, "feral_dogs": 2, "deserters": 2, "wolf_pack": 1, "poachers": 1, "goblin_raiders": 1, "assassins": 1, "renegade_company": 1},
+    "thornfield": {"goblin_raiders": 3, "wild_boars": 3, "feral_dogs": 2, "bandit_gang": 2, "wolf_pack": 2, "gnoll_pack": 1, "worg_pack": 1, "restless_dead": 1},
+    "saltings": {"giant_crabs": 4, "lizardfolk": 2, "harpy_flock": 2, "slime_pit": 1, "corsairs": 1, "feral_dogs": 1},
+    "cuttersCove": {"corsairs": 4, "giant_crabs": 3, "harpy_flock": 2, "lizardfolk": 1, "bandit_gang": 1, "cult_cell": 1},
+    "kestrelFord": {"bandit_gang": 3, "lizardfolk": 2, "wolf_pack": 2, "goblin_raiders": 2, "trolls": 1, "wild_boars": 1, "deserters": 1, "poachers": 1},
+    "holm": {"restless_dead": 3, "ghoul_pack": 3, "haunting": 3, "rat_nest": 2, "banshee": 1, "giant_crabs": 1, "cult_cell": 1, "necromancer_coven": 1},
+    "fallowCross": {"bandit_gang": 3, "gnoll_pack": 3, "deserters": 2, "hobgoblin_patrol": 2, "hellhounds": 1, "worg_pack": 1, "orc_raiders": 1, "manticore": 1, "bandit_camp": 1, "renegade_company": 1, "black_knights": 1},
     "towerSeven": {"bandit_camp": 3, "gargoyle_roost": 2, "skeleton_patrol": 2, "gnoll_pack": 2, "haunting": 1, "hobgoblin_patrol": 1, "basilisk": 1, "imp_swarm": 1, "hellhounds": 1, "incursion": 1, "manticore": 1},
     "lanternHill": {"bandit_gang": 3, "wolf_pack": 2, "goblin_raiders": 2, "mountain_lion": 1, "poachers": 1, "deserters": 1, "worg_pack": 1, "ogres": 1},
-    "hollowCreek": {"wolf_pack": 3, "boar_sounder": 2, "brown_bear": 2, "spider_nest": 2, "poachers": 2, "goblin_raiders": 2, "bugbears": 1, "witch_coven": 1, "werewolves": 1, "lizardfolk": 1, "owlbear": 1},
-    "merrow": {"corsairs": 2, "crab_shoal": 2, "haunting": 2, "banshee": 2, "ghoul_pack": 2, "vampire_spawn": 2, "vampire_court": 1, "hydra": 1, "harpy_flock": 1, "necromancer_coven": 1},
+    "hollowCreek": {"wolf_pack": 3, "wild_boars": 2, "brown_bear": 2, "spider_nest": 2, "poachers": 2, "goblin_raiders": 2, "bugbears": 1, "witch_coven": 1, "werewolves": 1, "lizardfolk": 1, "owlbear": 1},
+    "merrow": {"corsairs": 2, "giant_crabs": 2, "haunting": 2, "banshee": 2, "ghoul_pack": 2, "vampire_spawn": 2, "vampire_court": 1, "hydra": 1, "harpy_flock": 1, "necromancer_coven": 1},
     "saintAvel": {"restless_dead": 3, "risen_graveyard": 3, "ghoul_pack": 2, "cult_cell": 2, "cult_summoning": 2, "imp_swarm": 1, "witch_coven": 1, "haunting": 1, "bandit_gang": 1, "incursion": 1, "pit_fiend": 0.5, "necromancer_coven": 2},
-    "highPass": {"orc_raiders": 3, "orc_warband": 2, "trolls": 2, "ogres": 2, "orc_horde": 1, "wyverns": 1, "griffon_eyrie": 1, "cave_bear": 1, "dire_wolf_pack": 1, "hill_giant": 1, "giant_war_band": 1, "deserters": 1, "free_company": 1},
+    "highPass": {"orc_raiders": 3, "orc_warband": 2, "trolls": 2, "ogres": 2, "orc_horde": 1, "wyverns": 1, "griffon_eyrie": 1, "cave_bear": 1, "dire_wolf_pack": 1, "hill_giant": 1, "giant_war_band": 1, "deserters": 1, "renegade_company": 1},
     "waystone": {"bandit_gang": 3, "wolf_pack": 2, "worg_pack": 2, "goblin_warband": 2, "ogres": 1, "hobgoblin_patrol": 1, "werewolves": 1, "bandit_camp": 1, "trolls": 1, "deserters": 1},
     "boneFields": {"skeleton_patrol": 3, "risen_graveyard": 3, "restless_dead": 2, "barrow": 2, "death_knights": 2, "death_host": 2, "lich_domain": 1, "haunting": 1, "ghoul_pack": 1, "necromancer_coven": 1},
-    "greymoorKeep": {"bandit_camp": 2, "vampire_spawn": 2, "vampire_court": 2, "gargoyle_roost": 2, "golem_guardians": 1, "minotaur": 1, "haunting": 1, "hobgoblin_legion": 1, "death_knights": 1, "lich_domain": 1, "pit_fiend": 1, "renegade_knights": 2, "champion": 1, "free_company": 1},
-    "gallowsGap": {"bandit_camp": 3, "goblin_warband": 3, "bandit_gang": 2, "worg_pack": 2, "ogre_slavers": 2, "ogres": 2, "orc_raiders": 2, "orc_warband": 2, "hobgoblin_legion": 1, "renegade_knights": 1},
+    "greymoorKeep": {"bandit_camp": 2, "vampire_spawn": 2, "vampire_court": 2, "gargoyle_roost": 2, "golem_guardians": 1, "minotaur": 1, "haunting": 1, "hobgoblin_legion": 1, "death_knights": 1, "lich_domain": 1, "pit_fiend": 1, "black_knights": 2, "warlord": 1, "renegade_company": 1},
+    "gallowsGap": {"bandit_camp": 3, "goblin_warband": 3, "bandit_gang": 2, "worg_pack": 2, "ogre_and_goblin_slaves": 2, "ogres": 2, "orc_raiders": 2, "orc_warband": 2, "hobgoblin_legion": 1, "black_knights": 1},
     "highcairn": {"barrow": 3, "cave_bear": 2, "griffon_eyrie": 2, "trolls": 2, "hill_giant": 2, "mountain_lion": 2, "giant_war_band": 1, "kobold_warren": 1, "dire_wolf_pack": 1, "young_dragon": 1},
     "ravenHollow": {"werewolves": 3, "dire_wolf_pack": 2, "wolf_pack": 2, "owlbear": 2, "brown_bear": 2, "brood_nest": 2, "spider_nest": 2, "bugbears": 2, "witch_coven": 2, "trolls": 2, "goblin_warband": 1, "poachers": 1},
-    "oldWatch": {"hobgoblin_legion": 3, "hobgoblin_patrol": 2, "goblin_warband": 2, "bandit_camp": 2, "orc_warband": 1, "gargoyle_roost": 1, "skeleton_patrol": 1, "death_knights": 1, "minotaur": 1, "worg_pack": 1, "haunting": 1, "free_company": 1},
-    "blackHolms": {"corsairs": 5, "harpy_flock": 2, "crab_shoal": 2, "hydra": 1, "assassins": 1},
+    "oldWatch": {"hobgoblin_legion": 3, "hobgoblin_patrol": 2, "goblin_warband": 2, "bandit_camp": 2, "orc_warband": 1, "gargoyle_roost": 1, "skeleton_patrol": 1, "death_knights": 1, "minotaur": 1, "worg_pack": 1, "haunting": 1, "renegade_company": 1},
+    "blackHolms": {"corsairs": 5, "harpy_flock": 2, "giant_crabs": 2, "hydra": 1, "assassins": 1},
     "eagleCrag": {"wyverns": 3, "griffon_eyrie": 3, "fire_drakes": 2, "harpy_flock": 1, "manticore": 1, "trolls": 1, "young_dragon": 1, "giant_war_band": 1},
     "ashfordMine": {"kobold_warren": 3, "cave_bear": 2, "slime_pit": 2, "brood_nest": 2, "basilisk": 2, "golem_guardians": 2, "spider_nest": 1, "trolls": 1, "young_dragon": 1},
-    "redstoneQuarry": {"hill_giant": 3, "giant_war_band": 3, "ogres": 3, "ogre_slavers": 2, "trolls": 1, "manticore": 1, "orc_raiders": 1},
+    "redstoneQuarry": {"hill_giant": 3, "giant_war_band": 3, "ogres": 3, "ogre_and_goblin_slaves": 2, "trolls": 1, "manticore": 1, "orc_raiders": 1},
     "dragonsTooth": {"young_dragon": 3, "dragon_lair": 2, "wyverns": 2, "fire_drakes": 2, "ancient_dragon": 1, "kobold_warren": 1, "giant_war_band": 1}
   },
   "groups": {
@@ -666,11 +666,11 @@
     "slime_pit": { "name": "Slime Pit", "members": [["green_slime", 1, 12]] },
     "wolf_pack": { "name": "Wolf Pack", "members": [["grey_wolf", 3, 10], ["dire_wolf", 0, 1]] },
     "dire_wolf_pack": { "name": "Dire Wolf Pack", "members": [["dire_wolf", 3, 9]] },
-    "boar_sounder": { "name": "Wild Boars", "members": [["wild_boar", 1, 6]] },
+    "wild_boars": { "name": "Wild Boars", "members": [["wild_boar", 1, 6]] },
     "mountain_lion": { "name": "Mountain Lion", "members": [["mountain_lion", 1, 3]] },
     "brown_bear": { "name": "Brown Bear", "members": [["brown_bear", 1, 2]] },
     "cave_bear": { "name": "Cave Bear", "members": [["cave_bear", 1, 2]] },
-    "crab_shoal": { "name": "Giant Crabs", "members": [["giant_crab", 2, 10]] },
+    "giant_crabs": { "name": "Giant Crabs", "members": [["giant_crab", 2, 10]] },
     "spider_nest": { "name": "Spider Nest", "members": [["giant_spider", 2, 14]] },
     "brood_nest": { "name": "Brood Nest", "members": [["spider_broodmother", 1, 1], ["giant_spider", 2, 14]] },
     "harpy_flock": { "name": "Harpy Flock", "members": [["harpy", 2, 12]] },
@@ -697,7 +697,7 @@
     "orc_horde": { "name": "Orc Horde", "members": [["orc_warchief", 1, 2], ["orc", 10, 18], ["ogre", 1, 4]] },
     "lizardfolk": { "name": "Lizardfolk Hunters", "members": [["lizardfolk", 3, 10]] },
     "ogres": { "name": "Ogres", "members": [["ogre", 1, 4]] },
-    "ogre_slavers": { "name": "Ogre and Goblin Slaves", "members": [["ogre", 1, 3], ["goblin", 4, 12]] },
+    "ogre_and_goblin_slaves": { "name": "Ogre and Goblin Slaves", "members": [["ogre", 1, 3], ["goblin", 4, 12]] },
     "trolls": { "name": "Trolls", "members": [["troll", 1, 4]] },
     "minotaur": { "name": "Minotaur", "members": [["minotaur", 1, 2]] },
     "hill_giant": { "name": "Hill Giant", "members": [["hill_giant", 1, 2]] },
@@ -719,7 +719,7 @@
     "hellhounds": { "name": "Hellhounds", "members": [["hellhound", 2, 6]] },
     "incursion": { "name": "Demonic Incursion", "members": [["demon", 1, 4], ["imp", 2, 10], ["hellhound", 0, 4]] },
     "pit_fiend": { "name": "Pit Fiend", "members": [["pit_fiend", 1, 1], ["demon", 0, 3], ["hellhound", 0, 4]] },
-    "cult_summoning": { "name": "Cult Summoning", "members": [["cultist", 4, 12], ["hedge_witch", 1, 2], ["imp", 0, 6]] },
+    "cult_summoning": { "name": "Cult Summoning", "members": [["cultist", 4, 12], ["outcast_witch", 1, 2], ["imp", 0, 6]] },
     "gargoyle_roost": { "name": "Gargoyle Roost", "members": [["gargoyle", 2, 8]] },
     "golem_guardians": { "name": "Golem Guardians", "members": [["stone_golem", 1, 3], ["gargoyle", 0, 4]] },
     "street_thugs": { "name": "Street Thugs", "members": [["thug", 1, 10]] },
@@ -727,13 +727,13 @@
     "bandit_gang": { "name": "Bandit Gang", "members": [["bandit", 3, 12]] },
     "bandit_camp": { "name": "Bandit Camp", "members": [["bandit_chief", 1, 1], ["bandit", 5, 16]] },
     "poachers": { "name": "Poachers", "members": [["poacher", 2, 6], ["feral_dog", 0, 4]] },
-    "corsairs": { "name": "Corsairs", "members": [["corsair", 4, 16], ["hedge_witch", 0, 1]] },
-    "witch_coven": { "name": "Witch Coven", "members": [["hedge_witch", 2, 5]] },
-    "deserters": { "name": "Deserters", "members": [["mercenary", 2, 6]] },
-    "free_company": { "name": "Free Company", "members": [["mercenary_captain", 1, 1], ["mercenary", 4, 14]] },
+    "corsairs": { "name": "Corsairs", "members": [["corsair", 4, 16], ["outcast_witch", 0, 1]] },
+    "witch_coven": { "name": "Witch Coven", "members": [["outcast_witch", 2, 5]] },
+    "deserters": { "name": "Deserters", "members": [["renegade", 2, 6]] },
+    "renegade_company": { "name": "Free Company", "members": [["renegade_captain", 1, 1], ["renegade", 4, 14]] },
     "assassins": { "name": "Assassins", "members": [["assassin", 1, 4]] },
-    "renegade_knights": { "name": "Renegade Knights", "members": [["knight", 1, 4], ["mercenary", 0, 6]] },
-    "champion": { "name": "Champion and Retinue", "members": [["champion", 1, 1], ["knight", 0, 3], ["mercenary", 0, 6]] },
+    "black_knights": { "name": "Renegade Knights", "members": [["black_knight", 1, 4], ["renegade", 0, 6]] },
+    "warlord": { "name": "Champion and Retinue", "members": [["warlord", 1, 1], ["black_knight", 0, 3], ["renegade", 0, 6]] },
     "ancient_dragon": { "name": "Ancient Dragon", "members": [["ancient_dragon", 1, 1]] }
   }
 }

@@ -106,10 +106,9 @@ export type GearKind = (typeof GEAR_KINDS)[number];
 /**
  * Kinds of loot: materials (useful parts of a creature, gathered resources: sold at the marketplace), trophies (proof of a
  * kill, turned in at the city gate), essences (hold a soul or magical power: used on a member for XP, or sold) and
- * valuables (belongings and treasure: sold). Essences and valuables still have the ids `crystal` and `junk`, what they
- * were called, for older saves: see CLAUDE.md.
+ * valuables (belongings and treasure: sold).
  */
-export const LOOT_KINDS = ['material', 'trophy', 'crystal', 'junk'] as const;
+export const LOOT_KINDS = ['material', 'trophy', 'essence', 'valuable'] as const;
 /** Kinds of item in the party's stash: equipment and loot. */
 export const ITEM_KINDS = [...GEAR_KINDS, ...LOOT_KINDS] as const;
 
@@ -930,11 +929,11 @@ export interface RivalParty {
   last: string;
   /** First day of the current stretch below its rank's renown threshold (0 = not below). */
   belowSince?: number;
-  /** The party's own gold: its share of rewards, less wages, upkeep and whoever it buys (missing in saves from before rivals had any: see endow). */
-  gold?: number;
+  /** The party's own gold: its share of rewards, less wages, upkeep and whoever it buys. */
+  gold: number;
   /** One of the few that keep slaves. */
   slavers?: true;
-  /** Its leader (a member's character id; missing in saves from before rivals had one: see rivals.ts leaderOf). */
+  /** Its leader (a member's character id). */
   leader?: string;
 }
 
@@ -1185,7 +1184,7 @@ export interface GameState {
   lastQuestDay: number;
   questMembers: string[];
   /** What each member does on days they aren't on a quest (by character id; 'auto', or missing: they pick each day, see scheduleOf and activityOf). */
-  schedule: Record<string, 'auto' | 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace'>;
+  schedule: Record<string, 'auto' | 'recover' | 'training' | 'minorQuests' | 'dayOff' | 'marketplace'>;
   /** Food quality for each member the party feeds (by character id; missing = food.default in guild.json): 'none' is No Food. */
   food: Record<string, 'none' | 'poor' | 'common' | 'fine' | 'luxury'>;
   /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): outside (No Lodging), the stables, an inn tier or an owned residence. */

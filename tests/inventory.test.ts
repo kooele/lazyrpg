@@ -108,23 +108,4 @@ describe('the stash', () => {
     const bad = parseSave(JSON.stringify(file));
     expect(!bad.ok && bad.error).toMatch(/inventory\[0\].quality/);
   });
-
-  it('a 0.4 save from before gear was made to fit still loads: members keep what they wear, loose orders are refunded', () => {
-    const s = start();
-    const c = contractMember(s);
-    s.gold = 100;
-    s.renown = 5;
-    const file = JSON.parse(serializeSave(s));
-    const old = file.party.find((m: { id: string }) => m.id === c.id);
-    old.wealth = 10;
-    old.weapon = { type: 'longbow', quality: 'fine', issued: true };
-    old.armor = null;
-    old.ownGear = { weapon: { type: 'spear', quality: 'common' }, armor: { type: 'mail', quality: 'crude' } };
-    file.smithyOrders = [{ id: 'o_old', kind: 'weapon', type: 'staff', quality: 'fine', worked: 1, paid: 500, day: 1, rush: 40 }];
-    const r = parseSave(JSON.stringify(file));
-    if (!r.ok) throw new Error(r.error);
-    const m = r.state.party.find((x) => x.id === c.id)!;
-    expect([m.weapon, m.armor, m.wealth]).toEqual([{ type: 'longbow', quality: 'fine' }, { type: 'mail', quality: 'crude' }, 60]);
-    expect([r.state.smithyOrders, r.state.gold, r.state.renown]).toEqual([[], 600, 45]);
-  });
 });

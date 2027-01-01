@@ -7,7 +7,7 @@
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
 import { ARMORS, MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SKILL_TREES, SMITHY, STATUSES, WEAPONS, hasTag, xpToNext } from '../data/content';
 import { CLASSES, CLASS_IDS } from '../data/classes';
-import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, oddJobsGold, trainingXp } from '../data/guild';
+import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, minorQuestsPay, trainingXp } from '../data/guild';
 import { COVERS, LANDS, PROPS, type Look } from '../data/lands';
 import { STAT_CONFIG } from '../data/stats';
 import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_GROUPS, TRAIT_KIND_VALUE } from '../data/traits';
@@ -55,7 +55,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const food = (q: number) => G.food[foodOfQuality(q)];
   /** "Goblin Ear 0.1 kg, Bear Pelt 10 kg". */
   const heft = (list: { name: string; kg: number }[]) => list.map((d) => `${d.name} ${d.kg} kg`).join(', ');
-  const ESSENCES = [ENEMIES.wraith, ENEMIES.young_dragon].map((e) => e.drops.find((d) => d.kind === 'crystal')!);
+  const ESSENCES = [ENEMIES.wraith, ENEMIES.young_dragon].map((e) => e.drops.find((d) => d.kind === 'essence')!);
   const MOVE = STAT_CONFIG.movementCosts;
   const drinks = INN_TIERS.map((t) => G.inns[t].drinksMorale);
   const promoRanks = RANKS.filter((r) => r !== 'D' && RANKS.indexOf(r) >= RANKS.indexOf(G.ranks.highestPromotion)).reverse() as Exclude<Rank, 'D'>[];
@@ -93,7 +93,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Manage Party shows each member's total.`);
   add('City', 'Schedule',
     `Members who aren't on a quest follow their schedule when the day ends (set in Manage Party):\n\n`
-    + `• Recover: ${G.schedule.recoverMultiplier}× Health recovery.\n• Training: XP (${trainingXp(1)} at level 1, ${trainingXp(20)} at level 20).\n• Minor Quests: gold (${oddJobsGold(1)} at level 1, ${oddJobsGold(20)} at level 20), for −${G.schedule.workMorale} Morale.\n• Marketplace: sells ${G.schedule.marketplaceItemsPerDay} items from the sale list (see Marketplace), for −${G.schedule.workMorale} Morale.\n• Day Off: +${G.schedule.dayOffMorale} Morale.\n• Auto: they pick one of these each day (see Auto Schedule).\n\n`
+    + `• Recover: ${G.schedule.recoverMultiplier}× Health recovery.\n• Training: XP (${trainingXp(1)} at level 1, ${trainingXp(20)} at level 20).\n• Minor Quests: gold (${minorQuestsPay(1)} at level 1, ${minorQuestsPay(20)} at level 20), for −${G.schedule.workMorale} Morale.\n• Marketplace: sells ${G.schedule.marketplaceItemsPerDay} items from the sale list (see Marketplace), for −${G.schedule.workMorale} Morale.\n• Day Off: +${G.schedule.dayOffMorale} Morale.\n• Auto: they pick one of these each day (see Auto Schedule).\n\n`
     + `Slaves below ${S.workObedience} Obedience can't do Minor Quests or mind the Marketplace stall: they take a Day Off or Recover instead until their Obedience is back up.\n\n`
     + `Everyone starts on Auto, and a schedule stays until you change it. Benched members follow their schedule too.`);
   add('City', 'Auto Schedule',

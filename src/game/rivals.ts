@@ -35,7 +35,7 @@ export function seatLeader(p: RivalParty, news?: (text: string) => void): void {
   const lead = leaderOf(p);
   if (!lead) return;
   const { character: c } = lead;
-  p.gold = (p.gold ?? 0) + wealthOf(c);
+  p.gold += wealthOf(c);
   delete c.wealth;
   if (c.id === p.leader) return;
   if (p.leader !== undefined) news?.(`${c.name} now leads ${p.name}.`);
@@ -136,14 +136,14 @@ const partyKeep = (p: RivalParty, k: Keep) => p.members.length * keepCost(k);
  * How well a party lives with `gold` in hand: the best of simulation.living it has that many days' cost of, on top of
  * its reserve for anything better than its members expect. Not even a day of the worst: nothing.
  */
-export function livingOf(p: RivalParty, gold = p.gold ?? 0): Keep {
+export function livingOf(p: RivalParty, gold = p.gold): Keep {
   const spare = (l: Living) => (foodQuality(l.food) > GUILD.lodging.expectedQuality ? reserve(p) : 0);
   return [...SIM.living].reverse().find((l) => gold >= l.days * partyKeep(p, l) + spare(l)) ?? NOTHING;
 }
 
 /**
  * Give a party its purse (simulation.startingWeeks of what it costs to run, at random) and settle whether it keeps
- * slaves (simulation.slaverShare do). For new parties, and those of a 0.4 save from before rivals had either.
+ * slaves (simulation.slaverShare do). For new parties.
  */
 export function endow(p: RivalParty, rng: Rng): void {
   const [lo, hi] = SIM.startingWeeks;
@@ -161,7 +161,7 @@ export function shareReward(p: RivalParty, went: RivalMember[], reward: number):
     earn(m.character, cut);
     left -= cut;
   }
-  p.gold = Math.max(0, Math.round((p.gold ?? 0) + left));
+  p.gold = Math.max(0, Math.round(p.gold + left));
 }
 
 /**
@@ -172,8 +172,8 @@ function payday(state: GameState, p: RivalParty): void {
   const unpaid: RivalMember[] = [];
   for (const m of payroll(p).sort((a, b) => b.character.level - a.character.level)) {
     const due = Math.round(paydayCost(m));
-    if ((p.gold ?? 0) >= due) {
-      p.gold = (p.gold ?? 0) - due;
+    if (p.gold >= due) {
+      p.gold -= due;
       if (!isSlave(m.character)) earn(m.character, due);
     } else if (isSlave(m.character)) leaveRival(state, p, m);
     else unpaid.unshift(m);
@@ -187,9 +187,9 @@ function shopping(p: RivalParty, m: RivalMember, rng: Rng): void {
   const u = nextUpgrade(c);
   if (!u) return;
   const shared = isSlave(c) || m === leaderOf(p);
-  const purse = shared ? (p.gold ?? 0) - reserve(p) : wealthOf(c);
+  const purse = shared ? p.gold - reserve(p) : wealthOf(c);
   if (!decidesToBuy(u, { wealth: purse }, rng)) return;
-  if (shared) p.gold = (p.gold ?? 0) - u.price;
+  if (shared) p.gold = p.gold - u.price;
   else c.wealth = purse - u.price;
   upgradeOwn(c, u.kind, u.type, u.quality);
 }
@@ -202,13 +202,13 @@ function shopping(p: RivalParty, m: RivalMember, rng: Rng): void {
  * it can afford (livingOf), which moves Morale, and on payday wages and slave tax. Slaves' Obedience moves as the player's do. Members at 0 Morale walk out, all but the leader.
  */
 export function rivalDay(state: GameState, p: RivalParty, went: ReadonlySet<string>, rng: Rng, news: (text: string) => void): void {
-  let gold = p.gold ?? 0;
+  let gold = p.gold;
   for (const m of p.members) {
     const c = m.character;
     const act = went.has(c.id) ? null : ownActivity(c);
     spendDay(c, act, false);
-    if (act === 'oddJobs') gold += minorQuestsGold(c);
-    if (isSlave(c)) c.contract.obedience = obedienceAfterDay(c.contract.obedience, slaveRelationship({}, m.greed), act === 'oddJobs');
+    if (act === 'minorQuests') gold += minorQuestsGold(c);
+    if (isSlave(c)) c.contract.obedience = obedienceAfterDay(c.contract.obedience, slaveRelationship({}, m.greed), act === 'minorQuests');
   }
   // Food and lodging, as well as the party can afford, and what everyone makes of it.
   const living = livingOf(p, gold);
@@ -264,8 +264,8 @@ const reserve = (p: RivalParty, more = 0) => SIM.reserveWeeks * (sum(payroll(p),
  */
 function canTakeOn(p: RivalParty, weekly: number, upfront: number): boolean {
   const extra = p.members.length - MAX_PARTY_SIZE;
-  if (extra < 0) return !upfront || (p.gold ?? 0) >= upfront + weekly;
-  return extra < extrasDrawn(p.renown) && (p.gold ?? 0) >= upfront + reserve(p, weekly);
+  if (extra < 0) return !upfront || p.gold >= upfront + weekly;
+  return extra < extrasDrawn(p.renown) && p.gold >= upfront + reserve(p, weekly);
 }
 
 /** A party's level, for who suits it: the middle of its lineup's, so one weak recruit doesn't lower its sights. */
@@ -316,7 +316,7 @@ function buySlave(state: GameState, p: RivalParty, level: number, rng: Rng, news
     .sort((x, y) => y.character.level - x.character.level || offerObedience(y) - offerObedience(x))[0];
   if (!o) return false;
   const price = askingPrice(state, o);
-  p.gold = (p.gold ?? 0) - price - kit;
+  p.gold = p.gold - price - kit;
   m.slaves = m.slaves.filter((x) => x !== o);
   const weapon = WEAPON_TYPES[Math.floor(rng() * WEAPON_TYPES.length)];
   p.members.push({

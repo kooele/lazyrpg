@@ -97,17 +97,8 @@ describe('the party leader', () => {
     expect(s.progress).toMatchObject({ victories: 0, defeats: 1 });
   });
 
-  it('saves from before drop the main character\'s old trait', () => {
-    const s = start();
-    const old = JSON.parse(serializeSave(s));
-    old.party[0].traits = ['hardy', 'protagonist'];
-    const r = parseSave(JSON.stringify(old));
-    if (!r.ok) throw new Error(r.error);
-    expect(r.state.party[0].traits).toEqual(['hardy']);
-    old.party[0].traits = ['protagonist'];
-    const bare = parseSave(JSON.stringify(old));
-    expect(bare.ok && bare.state.party[0].traits).toBeUndefined();
-    // A leader the save doesn't call one doesn't load.
+  it('a save whose leader is not in the party does not load', () => {
+    const old = JSON.parse(serializeSave(start()));
     old.mainId = 'someone';
     expect(parseSave(JSON.stringify(old)).ok).toBe(false);
   });

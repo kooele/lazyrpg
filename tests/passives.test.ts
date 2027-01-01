@@ -45,7 +45,7 @@ describe('passive slots', () => {
       expect(SKILLS[id].level).toBe(1);
       expect(treeSkills).not.toContain(id);
     }
-    expect(PASSIVE_SKILLS).toEqual(expect.arrayContaining(['scout', 'mana_core', 'assassin', 'bloodlust', 'serial', 'soul_reaper', 'mana_burn', 'iron_will', 'lockdown', 'afflictor', 'surge']));
+    expect(PASSIVE_SKILLS).toEqual(expect.arrayContaining(['scout', 'mana_core', 'assassin', 'bloodlust', 'serial', 'soul_reaper', 'amplify', 'iron_will', 'lockdown', 'afflictor', 'surge']));
   });
 
   it('one slot at each of levels 5, 10, 15 and 20; only that many passives are in effect, and each costs a skill point', () => {
@@ -204,7 +204,7 @@ describe('passive effects', () => {
 
   it('Amplify: mana costs +50% (rounded up), +25% M.Atk', () => {
     const { battle, units: [m, e] } = setup([
-      { c: hero('staff', ['mana_burn'], 7, ['arcane_bolt']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('staff', ['amplify'], 7, ['arcane_bolt']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
     ]);
     const cost = SKILLS.arcane_bolt.mana;
@@ -402,7 +402,7 @@ describe('the order of percentages', () => {
 
   it('Amplify and Soul Ignition: +50% M.Atk; Blinded takes 30% off what that makes', () => {
     const { battle, units: [m] } = setup([
-      { c: hero('staff', ['mana_burn'], 7), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('staff', ['amplify'], 7), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 9, y: 6 } },
     ]);
     m.stats.mAtk = 1000;
@@ -414,7 +414,7 @@ describe('the order of percentages', () => {
   });
 
   it('a blessing and traits add to each other, and to what the battle brings', () => {
-    const c = hero('staff', ['mana_burn'], 7);
+    const c = hero('staff', ['amplify'], 7);
     c.traits = ['bookworm']; // +5% M.Atk, -5% P.Atk
     const base = makeUnit(hero('staff', [], 7), 'player', { x: 0, y: 0 }).stats;
     const m = makeUnit(c, 'player', { x: 3, y: 3 }, 0.1);

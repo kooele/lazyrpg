@@ -29,8 +29,8 @@ const FILTERS: { id: StashFilter; name: string }[] = [
 const LOOT_LOOK: Record<LootItem['kind'], { color: () => string; tag: string; what: string }> = {
   material: { color: () => COLORS.grey, tag: 'Material', what: 'Material: sell it at the marketplace.' },
   trophy: { color: () => COLORS.gold, tag: 'Trophy', what: 'Trophy: turn it in at the city gate for its value.' },
-  crystal: { color: () => COLORS.purple, tag: 'Essence', what: 'Essence: use it on a member for XP, or sell it at the marketplace.' },
-  junk: { color: () => COLORS.text, tag: 'Valuable', what: 'Valuable: sell it at the marketplace.' },
+  essence: { color: () => COLORS.purple, tag: 'Essence', what: 'Essence: use it on a member for XP, or sell it at the marketplace.' },
+  valuable: { color: () => COLORS.text, tag: 'Valuable', what: 'Valuable: sell it at the marketplace.' },
 };
 
 /** What a piece is: "Bow · Range 6" for weapons, "Body Armor" for armor. */

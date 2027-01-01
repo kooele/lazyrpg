@@ -66,7 +66,7 @@ describe('strength model', () => {
 
   it('bigger groups and stronger types make stronger quests', () => {
     expect(questStrength({ mix: { bandit: 6 } })).toBeGreaterThan(questStrength({ mix: { bandit: 4 } }));
-    expect(questStrength({ mix: { mercenary: 4 } })).toBeGreaterThan(questStrength({ mix: { bandit: 4 } }));
+    expect(questStrength({ mix: { renegade: 4 } })).toBeGreaterThan(questStrength({ mix: { bandit: 4 } }));
     expect(questSkulls({ mix: { bandit: 4, bandit_chief: 1 } })).toBeGreaterThan(questSkulls({ mix: { bandit: 4 } }));
   });
 
@@ -116,16 +116,16 @@ describe('strength model', () => {
 
   it('the roster is roleplaying: two wolves beat an untrained fighter, a soldier is level 8, a knight far above a bandit chief', () => {
     const one = (type: string) => [enemyFighter(type)];
-    // Designed one-on-one levels (duel levels): a wolf is a match for a level-2 adventurer, a mercenary (a trained
-    // soldier) for a level-8 one, a knight for a level-16 one. (Power also counts how a type fights in groups, so the
+    // Designed one-on-one levels (duel levels): a wolf is a match for a level-2 adventurer, a renegade (a trained
+    // soldier) for a level-8 one, a black knight for a level-16 one. (Power also counts how a type fights in groups, so the
     // model's duel level of a pack hunter, or of soldiers in a company, runs higher.)
-    expect([ENEMIES.grey_wolf.level, ENEMIES.mercenary.level, ENEMIES.knight.level]).toEqual([2, 8, 16]);
-    expect(Math.abs(duelLevel(one('mercenary')) - 8)).toBeLessThan(2.5);
-    expect(duelLevel(one('knight'))).toBeGreaterThan(duelLevel(one('bandit_chief')) + 4);
+    expect([ENEMIES.grey_wolf.level, ENEMIES.renegade.level, ENEMIES.black_knight.level]).toEqual([2, 8, 16]);
+    expect(Math.abs(duelLevel(one('renegade')) - 8)).toBeLessThan(2.5);
+    expect(duelLevel(one('black_knight'))).toBeGreaterThan(duelLevel(one('bandit_chief')) + 4);
     expect(duelLevel(one('bandit_chief'))).toBeGreaterThan(duelLevel(one('bandit')));
-    // Worth in mercenaries: a wolf over 0.3, and two wolves are more than one untrained fighter (a thug).
+    // Worth in renegades: a wolf over 0.3, and two wolves are more than one untrained fighter (a thug).
     expect(ENEMIES.grey_wolf.worth).toBeGreaterThan(0.3);
     expect(powerRatio([{ ...enemyFighter('grey_wolf'), weight: 2 }], one('thug'))).toBeGreaterThan(1);
-    for (const id of ['young_dragon', 'adult_dragon', 'ancient_dragon']) expect(worth(enemyFighter(id), enemyFighter('mercenary'))).toBeGreaterThan(worth(enemyFighter('knight'), enemyFighter('mercenary')));
+    for (const id of ['young_dragon', 'adult_dragon', 'ancient_dragon']) expect(worth(enemyFighter(id), enemyFighter('renegade'))).toBeGreaterThan(worth(enemyFighter('black_knight'), enemyFighter('renegade')));
   });
 });

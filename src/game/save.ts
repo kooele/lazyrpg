@@ -11,9 +11,7 @@ import { bodyStats, makeRng, tidyTreeSkills } from './character';
 import { CITY_NODE, edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
 import { PLACES, pickEncounter } from './board';
 import { tidyLineup } from './city';
-import { rollSponsors } from './sponsors';
 import { maxSupplies } from './cargo';
-import { itemValue } from './inventory';
 import { nextJob } from './workshop';
 
 export const SAVE_FORMAT = 'lazyrpg-save';
@@ -87,6 +85,7 @@ function validateOrders(raw: unknown): SmithyOrder[] {
     const o = obj(r, path);
     const kind = oneOf(o.kind, GEAR_KINDS, `${path}.kind`);
     const g = validateGear(o, path, kind)!;
+    if (o.for === undefined && o.owner === undefined) bad(path, 'must be made for someone ("for" or "owner")');
     return {
       id: str(o.id, `${path}.id`, 40), kind, type: g.type, quality: g.quality,
       worked: int(o.worked, `${path}.worked`), paid: int(o.paid, `${path}.paid`), day: int(o.day, `${path}.day`),
@@ -104,9 +103,9 @@ function validateCarriage(raw: unknown, path: string): Carriage {
   return { speed: step('speed'), cargo: step('cargo') };
 }
 
-/** Orders at the Workshop (none in a save from before it opened). */
+/** Orders at the Workshop. */
 function validateWorkshopOrders(raw: unknown): WorkshopOrder[] {
-  return arr(raw ?? [], 'workshopOrders').map((r, i) => {
+  return arr(raw, 'workshopOrders').map((r, i) => {
     const path = `workshopOrders[${i}]`;
     const o = obj(r, path);
     return {
@@ -298,16 +297,6 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
     const w = int(r.wealth, `${path}.wealth`, 0);
     if (w) out.wealth = w;
   }
-  // A 0.4 save from before gear was made to fit: members keep the party's gear they wear. The piece of their own they had in
-  // their pack is put back on if the slot is empty, and sold (as when a gift replaces it) if not.
-  if (r.ownGear !== undefined) {
-    const o = obj(r.ownGear, `${path}.ownGear`);
-    for (const kind of GEAR_KINDS) {
-      const g = validateGear(o[kind], `${path}.ownGear.${kind}`, kind);
-      if (g && out[kind]) out.wealth = (out.wealth ?? 0) + itemValue(g);
-      else if (g) out[kind] = g;
-    }
-  }
   if (r.skillBar !== undefined) {
     // Unknown skills just become empty slots (skills change between versions; the bar shouldn't break a save).
     const bar = arr(r.skillBar, `${path}.skillBar`);
@@ -320,8 +309,7 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
   if (r.health !== undefined) out.health = num(r.health, `${path}.health`, 0, 100);
   if (r.morale !== undefined) out.morale = num(r.morale, `${path}.morale`, 0, 100);
   if (r.traits !== undefined) {
-    // Saves from before the main character could die gave them a trait of their own: dropped.
-    const traits = arr(r.traits, `${path}.traits`).filter((t) => t !== 'protagonist').map((t, i) => oneOf(t, TRAIT_IDS, `${path}.traits[${i}]`));
+    const traits = arr(r.traits, `${path}.traits`).map((t, i) => oneOf(t, TRAIT_IDS, `${path}.traits[${i}]`));
     if (traits.length) out.traits = [...new Set(traits)];
   }
   if (r.hiddenTraits !== undefined) {
@@ -408,8 +396,8 @@ function validateEncounterState(o: Record<string, unknown>): Pick<Travel, 'encou
 }
 
 /**
- * A saved quest's enemies: its group and mix, and the foes and count that follow from them. A quest from before the
- * enemy rework (no mix, or types or a group no longer known) gets a group found at its place, at its rank's middle
+ * A saved quest's enemies: its group and mix, and the foes and count that follow from them. A quest whose
+ * types or group are no longer known (they change between versions) gets a group found at its place, at its rank's middle
  * skulls, picked the same way every time it loads.
  */
 function questEnemies(o: Record<string, unknown>, path: string): Pick<Quest, 'group' | 'mix' | 'foes' | 'count'> {
@@ -438,8 +426,8 @@ function questEnemies(o: Record<string, unknown>, path: string): Pick<Quest, 'gr
 function validateQuest(raw: unknown, path: string): Quest {
   const o = obj(raw, path);
   const type = oneOf(o.type, QUEST_TYPES, `${path}.type`);
-  // A Bounty or Treasure Hunt's worth, in place of gold (one posted while they still paid gold has none, and still does).
-  const hunt = SPECIAL_QUEST_TYPES.includes(type) && o.worth !== undefined ? { worth: int(o.worth, `${path}.worth`) } : {};
+  // A Bounty or Treasure Hunt's worth, in place of gold.
+  const hunt = SPECIAL_QUEST_TYPES.includes(type) ? { worth: int(o.worth, `${path}.worth`) } : {};
   return {
     id: str(o.id, `${path}.id`),
     title: str(o.title, `${path}.title`),
@@ -478,16 +466,8 @@ function validateShowmatch(raw: unknown): NonNullable<GameState['showmatch']> {
   return { last, won: int(o.won, 'showmatch.won'), lost: int(o.lost, 'showmatch.lost') };
 }
 
-/**
- * The campaign's sponsors. Saves from 0.4.0 have none (every game had the same ones then): they get their own, rolled
- * from the party's name and the day so the same save always gets the same.
- */
-function validateSponsors(raw: unknown, partyName: string, day: number): Sponsor[] {
-  if (raw === undefined) {
-    let seed = day;
-    for (const ch of partyName) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
-    return rollSponsors(makeRng(seed >>> 0));
-  }
+/** The campaign's sponsors. */
+function validateSponsors(raw: unknown): Sponsor[] {
   const ids = new Set<string>();
   return arr(raw, 'sponsors').map((x, i): Sponsor => {
     const p = `sponsors[${i}]`;
@@ -503,11 +483,11 @@ function validateSponsors(raw: unknown, partyName: string, day: number): Sponsor
   });
 }
 
-/** The party's sponsor and its contract; one not among the campaign's sponsors, or with no contract terms, is dropped. */
+/** The party's sponsor and its contract; one not among the campaign's sponsors is dropped. */
 function validateSponsor(raw: unknown, sponsors: readonly Sponsor[]): GameState['sponsor'] {
   const o = obj(raw, 'sponsor');
   const id = str(o.id, 'sponsor.id');
-  if (!sponsors.some((d) => d.id === id) || o.pay === undefined || o.termEnds === undefined) return undefined;
+  if (!sponsors.some((d) => d.id === id)) return undefined;
   return {
     id, since: int(o.since, 'sponsor.since'), paid: int(o.paid, 'sponsor.paid'), pay: int(o.pay, 'sponsor.pay', 1),
     termEnds: int(o.termEnds, 'sponsor.termEnds', 1),
@@ -567,7 +547,7 @@ function validateRival(raw: unknown, path: string): RivalParty {
     losses: int(o.losses, `${path}.losses`),
     lastDay: int(o.lastDay, `${path}.lastDay`),
     last: typeof o.last === 'string' ? o.last : '',
-    ...(o.gold === undefined ? {} : { gold: num(o.gold, `${path}.gold`) }),
+    gold: num(o.gold, `${path}.gold`),
     ...(o.slavers === true ? { slavers: true as const } : {}),
     // Only a free member can lead; without one the party names another (rivals.ts leaderOf).
     ...(members.some((m) => m.character.id === o.leader && !m.character.contract) ? { leader: o.leader as string } : {}),
@@ -660,7 +640,7 @@ function validateState(raw: Record<string, unknown>): GameState {
   const guild = obj(raw.guild, 'guild');
   const market = obj(raw.market, 'market');
   const campaign = obj(raw.campaign, 'campaign');
-  const sponsors = validateSponsors(raw.sponsors, str(raw.partyName, 'partyName', PARTY_NAME_MAX_LENGTH), int(raw.day, 'day', 1));
+  const sponsors = validateSponsors(raw.sponsors);
   const sponsor = raw.sponsor === undefined || raw.sponsor === null ? undefined : validateSponsor(raw.sponsor, sponsors);
   const residences = [...new Set(arr(raw.residences, 'residences').map((r, i) => oneOf(r, RINGS, `residences[${i}]`)))];
   const loans = raw.loans === undefined ? {} : validateLoans(raw.loans, residences);
@@ -732,11 +712,6 @@ function validateState(raw: Record<string, unknown>): GameState {
   const orders = state.workshopOrders;
   state.workshopOrders = orders.filter((o, i) => nextJob(state, o.part) && orders.findIndex((x) => x.part === o.part) === i);
   state.gold += orders.filter((o) => !state.workshopOrders.includes(o)).reduce((n, o) => n + o.paid, 0);
-  // A 0.4 save from before gear was made to fit: Smithy orders for nobody in particular are cancelled and refunded.
-  const loose = state.smithyOrders.filter((o) => !o.owner && !o.for);
-  state.smithyOrders = state.smithyOrders.filter((o) => !loose.includes(o));
-  state.gold += loose.reduce((n, o) => n + o.paid, 0);
-  state.renown += loose.reduce((n, o) => n + (o.rush ?? 0), 0);
   tidyLineup(state);
   return state;
 }

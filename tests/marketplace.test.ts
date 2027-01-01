@@ -43,13 +43,13 @@ describe('the Marketplace', () => {
     const pelt = material(s, 'Wolf Pelt', 18);
     const crude = addItem(s, 'weapon', gear('longbow'));
     const common = addItem(s, 'armor', gear('plate', 'common'));
-    const gem = makeLoot('crystal', 'Soul Gem', 9, 'test');
+    const gem = makeLoot('essence', 'Soul Gem', 9, 'test');
     s.inventory.push(makeLoot('trophy', 'Goblin Ear', 5, 'test'), gem);
-    const ring = makeLoot('junk', 'Gnawed Ring', 6, 'test');
+    const ring = makeLoot('valuable', 'Gnawed Ring', 6, 'test');
     s.inventory.push(ring);
     expect(listAllIds(s, 'material')).toEqual([pelt.id]);
-    expect(listAllIds(s, 'junk')).toEqual([ring.id]);
-    expect(listAllIds(s, 'crystal')).toEqual([gem.id]);
+    expect(listAllIds(s, 'valuable')).toEqual([ring.id]);
+    expect(listAllIds(s, 'essence')).toEqual([gem.id]);
     const mine = addItem(s, 'weapon', gear('spear'), s.mainId);
     expect(listAllIds(s, 'gear')).toEqual([crude.id, common.id]);
     expect(listAllIds(s, 'all').sort()).toEqual([pelt.id, ring.id, gem.id, crude.id, common.id].sort());

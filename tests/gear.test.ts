@@ -398,7 +398,7 @@ describe('who gets what gear', () => {
     // Humans: each piece a tier below an adventurer's average at their level, up or down to a whole tier; below Crude, Shoddy.
     expect([3, 8, 16, 20].map((l) => Math.round(averageGearTier(l) * 100) / 100)).toEqual([0.47, 1.25, 1.9, 2.12]);
     const tier = { shoddy: -1, crude: 0, common: 1, fine: 2, masterwork: 3 } as Record<string, number>;
-    for (const [type, level, qualities] of [['bandit', 3, ['crude', 'shoddy']], ['assassin', 12, ['common', 'crude']], ['knight', 16, ['common', 'crude']]] as const) {
+    for (const [type, level, qualities] of [['bandit', 3, ['crude', 'shoddy']], ['assassin', 12, ['common', 'crude']], ['black_knight', 16, ['common', 'crude']]] as const) {
       const foes = Array.from({ length: 2000 }, (_, i) => makeEnemy(type, level, makeRng(i)));
       const got = foes.flatMap((e) => [e.weapon, e.armor]).filter((g) => g).map((g) => g!.quality);
       expect([...new Set(got)].sort(), type).toEqual(qualities);

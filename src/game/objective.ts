@@ -484,12 +484,12 @@ const TREASURE: Objective = {
     if (outcome === 'defeat') return [];
     const T = GUILD.questTypes.treasure;
     const opened = Math.round(completion * T.chests);
-    const out: Item[] = Array.from({ length: opened }, () => makeLoot('junk', T.valuables[Math.floor(rng() * T.valuables.length)].name, chestValue(q), 'treasure'));
+    const out: Item[] = Array.from({ length: opened }, () => makeLoot('valuable', T.valuables[Math.floor(rng() * T.valuables.length)].name, chestValue(q), 'treasure'));
     if (completion >= this.fullAt - 1e-9) {
       // A grander one from a more dangerous hunt.
       const skulls = questSkulls(q);
       const { names } = [...T.relics].reverse().find((r) => r.skulls <= skulls) ?? T.relics[0];
-      out.push(makeLoot('crystal', names[Math.floor(rng() * names.length)].name, relicValue(q), 'treasure'));
+      out.push(makeLoot('essence', names[Math.floor(rng() * names.length)].name, relicValue(q), 'treasure'));
     }
     return out;
   },

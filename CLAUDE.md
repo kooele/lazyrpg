@@ -45,26 +45,12 @@ A major version update is one that changes the second number of the version (or 
   `src/game/save.ts` writes or tidies on load), and that tidying code kept only for older saves is removed.
 - **Bring ids in line with the names in the game:** every major update renames each id that no longer matches what the
   game shows: first the pending ones below, then any others found by comparing every id with its name (enemies, groups,
-  skills, statuses, gear, traits, places). Shorter forms (`slums`, `sword_shield`), numbered variants
+  skills, statuses, gear, traits, places). Shorter forms (`slums`, `bugbears`), numbered variants
   (`fire_breath_3`) and ids that tell apart things with the same name (two enemy skills called Vanish: `kill_vanish` is the
   Assassin's, `vanish` the Imp's) are fine. Empty the list below once they're done.
 - **Pending renames for the next one:** ids kept when their things were renamed within a version line, to keep saves
   loading, are listed here and renamed in the next major update (with every reference: data, code, tests, tools).
-  - Region place ids (`src/data/region.ts`): `bastion` → `crossroad` (Crossroad), `kestrelFord` → `willowFord`
-    (Willow Ford).
-  - Loot kinds (`LOOT_KINDS` in `src/data/types.ts`): `junk` → `valuable` (shown as Valuables), `crystal` → `essence`
-    (shown as Essences).
-  - Enemy ids (`src/data/enemies.json` and what refers to them): `hedge_witch` → `outcast_witch` (Outcast Witch; not the
-    trait of the same id), `mercenary` → `renegade` (Renegade), `mercenary_captain` → `renegade_captain` (Renegade
-    Captain), `knight` → `black_knight` (Black Knight), `champion` → `warlord` (Warlord).
-  - Enemy group ids (same file): `free_company` → `renegade_company` (Renegade Company), `renegade_knights` →
-    `black_knights` (Black Knights), `champion` → `warlord` (Warlord and Retinue), `stragglers` → `marauders`
-    (Marauders).
-  - Skills (`src/data/skills.json`, and their icons in `src/art/skillIcons.ts`): `mana_burn` → `amplify` (Amplify),
-    `swap_crossbow` → `swap_hand_bow` (Swap to Hand Bow).
-  - Status (`src/data/skills.json`): `hand_crossbow` → `hand_bow` (Hand Bow).
-  - Schedule activity (`Activity` in `src/data/guild.ts`, `schedule` in `src/data/types.ts`): `oddJobs` → `minorQuests`
-    (Minor Quests), with `schedule.oddJobsGold` in `src/data/guild.json` and the trait effect `oddJobs`.
+  None at the moment.
 
 ## Performance
 

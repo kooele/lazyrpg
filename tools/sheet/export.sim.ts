@@ -102,13 +102,13 @@ it('exports the sheet rows', () => {
   out['Enemy Groups'] = eg;
 
   // ---- Enemy Drops ------------------------------------------------------------------------
-  const kindName: Record<LootItem['kind'], string> = { material: 'Material (sold at the Marketplace)', trophy: 'Trophy (gold at the city gate)', crystal: 'Essence (sold at the Marketplace, or XP for a member)', junk: 'Valuable (sold at the Marketplace)' };
+  const kindName: Record<LootItem['kind'], string> = { material: 'Material (sold at the Marketplace)', trophy: 'Trophy (gold at the city gate)', essence: 'Essence (sold at the Marketplace, or XP for a member)', valuable: 'Valuable (sold at the Marketplace)' };
   const ed: unknown[][] = [['Enemy', 'Enemy ID', 'AI', 'Level', 'Quest Gold for One', 'Drop', 'Kind', 'Count', 'Weight Each (kg)', 'Gold Each', 'XP Each', 'Enemy Total Gold', 'Enemy Total Weight (kg)', 'Total / Quest Gold', 'Gear Left']];
   for (const e of enemies) {
     const total = e.drops.reduce((n, x) => n + x.count * x.value, 0);
     const gear = !e.loadouts.length ? '' : e.adventurer ? `Weapon and armor, rolled ${LOOT.humanGear.tiersBelow} tier below an adventurer's average of ${r2(averageGearTier(e.level))}` : QUALITIES[e.gearQuality].enemyOnly ? `None (${QUALITIES[e.gearQuality].name})` : `Weapon, ${QUALITIES[e.gearQuality].name}`;
     (e.drops.length ? e.drops : [undefined]).forEach((d, i) => ed.push([
-      ...(i ? ['', '', '', '', ''] : [e.name, e.id, cap(e.ai), e.level, bounty(e.id, 1)]), ...(d ? [d.name, kindName[d.kind], d.count, d.kg, d.value, d.kind === 'crystal' ? d.value * LOOT.essenceXp : ''] : ['', '', '', '', '', '']),
+      ...(i ? ['', '', '', '', ''] : [e.name, e.id, cap(e.ai), e.level, bounty(e.id, 1)]), ...(d ? [d.name, kindName[d.kind], d.count, d.kg, d.value, d.kind === 'essence' ? d.value * LOOT.essenceXp : ''] : ['', '', '', '', '', '']),
       ...(i ? ['', '', '', ''] : [total, r2(e.drops.reduce((n, x) => n + x.count * x.kg, 0)), r2(total / bounty(e.id, 1)), gear]),
     ]));
   }

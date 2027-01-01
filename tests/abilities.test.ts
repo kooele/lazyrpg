@@ -226,7 +226,7 @@ describe('passives', () => {
   });
 
   it('Challenge: a taunted hero must attack the knight while it can reach it', () => {
-    const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'knight', at: { x: 4, y: 4 } }, { type: 'thug', at: { x: 6, y: 4 } }]);
+    const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'black_knight', at: { x: 4, y: 4 } }, { type: 'thug', at: { x: 6, y: 4 } }]);
     battle.perform(fs[0], 'challenge', { x: 5, y: 4 });
     expect(battle.taunter(hs[0])).toBe(fs[0]);
     battle.endPhase();
@@ -286,7 +286,7 @@ describe('passives', () => {
 
   it('Set Spear strikes the first enemy to come at the spearman and throws it back', () => {
     for (let seed = 0; seed < 30; seed++) {
-      const c = makeEnemy('mercenary', 8, makeRng(seed));
+      const c = makeEnemy('renegade', 8, makeRng(seed));
       if (c.weapon?.type !== 'spear') continue;
       const merc = makeUnit(c, 'enemy', { x: 3, y: 4 });
       const h = makeUnit(hero(), 'player', { x: 8, y: 4 });
@@ -460,12 +460,12 @@ describe('enemies use what they have', () => {
 
   it('a debuff is worth what it costs the target: Death Mark on someone in armor, with friends ready to strike', () => {
     const { battle, hs, fs } = fight([{ x: 6, y: 4 }],
-      [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'knight', at: { x: 5, y: 4 } }, { type: 'knight', at: { x: 6, y: 3 } }, { type: 'knight', at: { x: 6, y: 5 } }]);
+      [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'black_knight', at: { x: 5, y: 4 } }, { type: 'black_knight', at: { x: 6, y: 3 } }, { type: 'black_knight', at: { x: 6, y: 5 } }]);
     hs[0].stats.defense = 400;
     fs[0].cooldowns = { raise_dead: 3 };
     expect(turnOf(battle, fs[0])).toEqual(['death_mark']);
     // There's little Defense to take off someone without armor: it strikes instead.
-    const bare = fight([{ x: 6, y: 4 }], [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'knight', at: { x: 5, y: 4 } }]);
+    const bare = fight([{ x: 6, y: 4 }], [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'black_knight', at: { x: 5, y: 4 } }]);
     bare.hs[0].stats.defense = 20;
     bare.fs[0].cooldowns = { raise_dead: 3 };
     expect(turnOf(bare.battle, bare.fs[0])).toEqual(['bone_bolt']);

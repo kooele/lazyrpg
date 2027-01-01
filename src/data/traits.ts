@@ -136,7 +136,7 @@ export interface TraitDef {
   /** Multiplies the kg they can carry (travel.cargo.perMember; Strong Back). */
   cargo?: number;
   /** Multiplies what Minor Quests pay them (Handy). */
-  oddJobs?: number;
+  minorQuests?: number;
   /** On Marketplace duty: items sold a day instead of schedule.marketplaceItemsPerDay, and the price multiplier (Haggler). */
   marketItems?: number;
   marketPrice?: number;
@@ -527,7 +527,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
     name: 'Handy',
     description: 'Can fix anything: Minor Quests pay them twice as much.',
     kind: 'good', group: 'work', rarity: 'common',
-    oddJobs: 2,
+    minorQuests: 2,
   },
   haggler: {
     name: 'Haggler',

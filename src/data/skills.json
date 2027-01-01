@@ -1299,7 +1299,7 @@
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "soul_harvest", "turns": 0 }]
     },
-    "mana_burn": {
+    "amplify": {
       "name": "Amplify", "description": "Everything you spend mana on costs 50% more, but you gain 25% M.Atk.",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "manaCostPct": 0.5, "statPct": { "mAtk": 0.25 }
@@ -1331,7 +1331,7 @@
 
   "passives": {
     "levels": [5, 10, 15, 20],
-    "skills": ["fighting_spirit", "tooth_for_tooth", "lockdown", "iron_will", "scout", "assassin", "bloodlust", "serial", "soul_reaper", "spellblade", "mana_core", "mana_burn", "afflictor", "surge"]
+    "skills": ["fighting_spirit", "tooth_for_tooth", "lockdown", "iron_will", "scout", "assassin", "bloodlust", "serial", "soul_reaper", "spellblade", "mana_core", "amplify", "afflictor", "surge"]
   },
 
   "skillTabs": [

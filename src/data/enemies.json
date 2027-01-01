@@ -9,7 +9,7 @@
   },
   "encounter": {"maxEnemies": 20},
   "loot": {
-    "_comment": "What enemies leave behind when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off). Everything is set by hand to fit the creature, not worked out from its strength. Each type's drops list what's worth taking: name, kind, count (1 if left out), kg (one item's weight, in tenths) and value (one item's gold). kind: material (a useful part of it), junk (a valuable it carried), crystal (an essence: something holding a soul or magical power), trophy. Materials, valuables and essences sell at the marketplace; an essence can instead be used on a member for essenceXp x its value in XP. A creature with nothing useful on it that's still a threat leaves a trophy, proof of the kill, turned in at the city gate: it makes up for part of the difference, so such a creature still pays less than one full of useful parts. Values are set against what quests pay (tests/loot.test.ts): everything the enemies of a posted quest leave comes to about 0.6 times the quest's gold on average (humans less, as those who surrender bring a bounty too), and never more than the quest's gold: a quest pays at least the most its enemies could leave (board.ts mostLoot). A creature with prized parts leaves a little more for its strength than one with only a trophy, and one mostly met on well-paid, distant quests more than one near the city. An item of the same name is the same everywhere, and none is worth less than a supply for its weight (3 gold a kg). Those who fight with weapons (loadouts) leave them too, and their armor, unless its quality is one only enemies use (gearQuality goblin, orc, rusted, primitive, cursed: nobody would take it). humanGear: a human's weapon and armor are each rolled at tiersBelow quality tiers below the average of an adventurer of that level (equipment.json adventurerGear), up or down to a whole tier (a chance below minChance of a tier above Crude is dropped: no rare piece worth more than the quest); below Crude it's of quality worst. It doesn't change how they fight. bounty: a prisoner's at wanted level 1 is factor x strength^exponent, rounded up, at least min (strength: one of the type on its own, board.ts typeStrength): the usual gold of a quest to fight that one enemy, before travel.",
+    "_comment": "What enemies leave behind when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off). Everything is set by hand to fit the creature, not worked out from its strength. Each type's drops list what's worth taking: name, kind, count (1 if left out), kg (one item's weight, in tenths) and value (one item's gold). kind: material (a useful part of it), valuable (something it carried), essence (something holding a soul or magical power), trophy. Materials, valuables and essences sell at the marketplace; an essence can instead be used on a member for essenceXp x its value in XP. A creature with nothing useful on it that's still a threat leaves a trophy, proof of the kill, turned in at the city gate: it makes up for part of the difference, so such a creature still pays less than one full of useful parts. Values are set against what quests pay (tests/loot.test.ts): everything the enemies of a posted quest leave comes to about 0.6 times the quest's gold on average (humans less, as those who surrender bring a bounty too), and never more than the quest's gold: a quest pays at least the most its enemies could leave (board.ts mostLoot). A creature with prized parts leaves a little more for its strength than one with only a trophy, and one mostly met on well-paid, distant quests more than one near the city. An item of the same name is the same everywhere, and none is worth less than a supply for its weight (3 gold a kg). Those who fight with weapons (loadouts) leave them too, and their armor, unless its quality is one only enemies use (gearQuality goblin, orc, rusted, primitive, cursed: nobody would take it). humanGear: a human's weapon and armor are each rolled at tiersBelow quality tiers below the average of an adventurer of that level (equipment.json adventurerGear), up or down to a whole tier (a chance below minChance of a tier above Crude is dropped: no rare piece worth more than the quest); below Crude it's of quality worst. It doesn't change how they fight. bounty: a prisoner's at wanted level 1 is factor x strength^exponent, rounded up, at least min (strength: one of the type on its own, board.ts typeStrength): the usual gold of a quest to fight that one enemy, before travel.",
     "essenceXp": 2,
     "humanGear": { "tiersBelow": 1, "minChance": 0.25, "worst": "shoddy" },
     "bounty": { "exponent": 0.8, "factor": 1, "min": 5 },
@@ -21,7 +21,7 @@
       "slaveFrom": 3
     }
   },
-  "unit": "mercenary",
+  "unit": "renegade",
   "posting": {"eliteAbove": "bandit_chief", "eliteWeight": 0.05, "eliteBountyWeight": 3},
   "categories": {"wildlife": "Wildlife", "monster": "Monsters", "tribe": "Tribes and Giants", "undead": "Undead", "fiend": "Fiends", "construct": "Constructs", "human": "Humans"},
   "enemies": {
@@ -211,7 +211,7 @@
       "skills": ["slam", "sticky_spit", "split"],
       "drops": [
         {"name": "Slime Gel", "kind": "material", "kg": 1, "value": 3},
-        {"name": "Slime Core", "kind": "crystal", "kg": 0.2, "value": 3}
+        {"name": "Slime Core", "kind": "essence", "kg": 0.2, "value": 3}
       ],
       "abilities": [
         {"name": "Slam", "does": "basic engulfing slam", "skill": "slam"},
@@ -278,7 +278,7 @@
       "skills": ["venom_bite", "petrifying_gaze", "stony_hide"],
       "drops": [
         {"name": "Basilisk Hide", "kind": "material", "kg": 12, "value": 38},
-        {"name": "Basilisk Eye", "kind": "crystal", "count": 2, "kg": 0.4, "value": 29},
+        {"name": "Basilisk Eye", "kind": "essence", "count": 2, "kg": 0.4, "value": 29},
         {"name": "Basilisk Venom", "kind": "material", "kg": 0.4, "value": 18}
       ],
       "abilities": [
@@ -298,7 +298,7 @@
         {"name": "Manticore Stinger", "kind": "material", "kg": 0.5, "value": 19},
         {"name": "Manticore Tail Spikes", "kind": "material", "kg": 1.5, "value": 21},
         {"name": "Manticore Venom", "kind": "material", "kg": 0.4, "value": 26},
-        {"name": "Lesser Mana Core", "kind": "crystal", "kg": 0.2, "value": 50}
+        {"name": "Lesser Mana Core", "kind": "essence", "kg": 0.2, "value": 50}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
@@ -318,7 +318,7 @@
         {"name": "Wyvern Stinger", "kind": "material", "kg": 1, "value": 30},
         {"name": "Wyvern Venom", "kind": "material", "kg": 0.5, "value": 45},
         {"name": "Wyvern Talons", "kind": "material", "kg": 1.5, "value": 25},
-        {"name": "Lesser Mana Core", "kind": "crystal", "kg": 0.2, "value": 50}
+        {"name": "Lesser Mana Core", "kind": "essence", "kg": 0.2, "value": 50}
       ],
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "wyvern_bite"},
@@ -338,7 +338,7 @@
         {"name": "Drake Teeth", "kind": "material", "kg": 0.6, "value": 24},
         {"name": "Drake Blood", "kind": "material", "kg": 2, "value": 54},
         {"name": "Drake Fire Gland", "kind": "material", "kg": 1, "value": 54},
-        {"name": "Lesser Mana Core", "kind": "crystal", "kg": 0.2, "value": 50}
+        {"name": "Lesser Mana Core", "kind": "essence", "kg": 0.2, "value": 50}
       ],
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "wyvern_bite"},
@@ -357,7 +357,7 @@
         {"name": "Dragon Horn", "kind": "material", "count": 2, "kg": 2, "value": 32},
         {"name": "Dragon Teeth", "kind": "material", "kg": 1.5, "value": 55},
         {"name": "Dragon Blood", "kind": "material", "kg": 3, "value": 95},
-        {"name": "Mana Core", "kind": "crystal", "kg": 0.4, "value": 150}
+        {"name": "Mana Core", "kind": "essence", "kg": 0.4, "value": 150}
       ],
       "abilities": [
         {"name": "Bite", "does": "basic bite", "skill": "wyvern_bite"},
@@ -377,7 +377,7 @@
         {"name": "Great Dragon Horn", "kind": "material", "count": 2, "kg": 6, "value": 80},
         {"name": "Great Dragon Claws", "kind": "material", "kg": 5, "value": 95},
         {"name": "Great Dragon Blood", "kind": "material", "kg": 5, "value": 180},
-        {"name": "Greater Mana Core", "kind": "crystal", "kg": 0.8, "value": 340}
+        {"name": "Greater Mana Core", "kind": "essence", "kg": 0.8, "value": 340}
       ],
       "abilities": [
         {"name": "Bite and Claws", "does": "basic attack: a bite, then a claw at a second adjacent enemy", "skill": "bite_and_claws"},
@@ -396,8 +396,8 @@
         {"name": "Ancient Dragon Scales", "kind": "material", "count": 4, "kg": 15, "value": 180},
         {"name": "Ancient Dragon Horn", "kind": "material", "count": 2, "kg": 12, "value": 125},
         {"name": "Ancient Dragon Blood", "kind": "material", "kg": 6, "value": 260},
-        {"name": "Ancient Mana Core", "kind": "crystal", "kg": 1.5, "value": 500},
-        {"name": "Fused Hoard Coins", "kind": "junk", "kg": 10, "value": 175}
+        {"name": "Ancient Mana Core", "kind": "essence", "kg": 1.5, "value": 500},
+        {"name": "Fused Hoard Coins", "kind": "valuable", "kg": 10, "value": 175}
       ],
       "abilities": [
         {"name": "Bite and Claws", "does": "basic attack: a bite, then a claw at a second adjacent enemy", "skill": "bite_and_claws"},
@@ -417,7 +417,7 @@
         {"name": "Hydra Fangs", "kind": "material", "kg": 1.5, "value": 24},
         {"name": "Hydra Blood", "kind": "material", "count": 2, "kg": 3, "value": 35},
         {"name": "Hydra Venom", "kind": "material", "kg": 0.6, "value": 29},
-        {"name": "Lesser Mana Core", "kind": "crystal", "kg": 0.2, "value": 50}
+        {"name": "Lesser Mana Core", "kind": "essence", "kg": 0.2, "value": 50}
       ],
       "abilities": [
         {"name": "Many Heads", "does": "basic attack bites up to 3 adjacent enemies", "skill": "many_heads"},
@@ -434,7 +434,7 @@
       "drops": [
         {"name": "Werewolf Pelt", "kind": "material", "kg": 4, "value": 55},
         {"name": "Werewolf Claws", "kind": "material", "kg": 0.2, "value": 16},
-        {"name": "Cursed Blood", "kind": "crystal", "kg": 0.5, "value": 25}
+        {"name": "Cursed Blood", "kind": "essence", "kg": 0.5, "value": 25}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
@@ -496,7 +496,7 @@
       "weaponSkillUse": "basic",
       "drops": [
         {"name": "Goblin Ear", "kind": "trophy", "kg": 0.1, "value": 15},
-        {"name": "Stolen Trinkets", "kind": "junk", "kg": 0.3, "value": 5}
+        {"name": "Stolen Trinkets", "kind": "valuable", "kg": 0.3, "value": 5}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "spear, shortbow or staff", "skill": "basic_attack"},
@@ -539,7 +539,7 @@
       "gearQuality": "crude",
       "drops": [
         {"name": "Hobgoblin Banner", "kind": "trophy", "kg": 2.5, "value": 66},
-        {"name": "Officer's Purse", "kind": "junk", "kg": 0.5, "value": 23}
+        {"name": "Officer's Purse", "kind": "valuable", "kg": 0.5, "value": 23}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "sword and shield", "skill": "basic_attack"},
@@ -556,7 +556,7 @@
       "skills": ["club", "brutal_grab", "ambush_strike"],
       "drops": [
         {"name": "Bugbear Ear", "kind": "trophy", "kg": 0.1, "value": 36},
-        {"name": "Dented Morningstar", "kind": "junk", "kg": 2, "value": 14}
+        {"name": "Dented Morningstar", "kind": "valuable", "kg": 2, "value": 14}
       ],
       "abilities": [
         {"name": "Morningstar", "does": "basic heavy blow", "skill": "club"},
@@ -578,7 +578,7 @@
       "gearQuality": "primitive",
       "drops": [
         {"name": "Gnoll Fang", "kind": "trophy", "kg": 0.1, "value": 22},
-        {"name": "Bone Necklace", "kind": "junk", "kg": 0.3, "value": 6}
+        {"name": "Bone Necklace", "kind": "valuable", "kg": 0.3, "value": 6}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "flail or bow", "skill": "basic_attack"},
@@ -600,7 +600,7 @@
       "weaponSkillUse": "basic",
       "drops": [
         {"name": "Orc Tusk", "kind": "trophy", "kg": 0.2, "value": 30},
-        {"name": "Iron Arm Ring", "kind": "junk", "kg": 0.4, "value": 14}
+        {"name": "Iron Arm Ring", "kind": "valuable", "kg": 0.4, "value": 14}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "axe, greataxe or spear", "skill": "basic_attack"},
@@ -621,8 +621,8 @@
       "weaponSkillUse": "basic",
       "drops": [
         {"name": "Warchief's Tusk", "kind": "trophy", "kg": 0.3, "value": 72},
-        {"name": "Gold Arm Ring", "kind": "junk", "kg": 0.4, "value": 36},
-        {"name": "Skull Belt", "kind": "junk", "kg": 3, "value": 16}
+        {"name": "Gold Arm Ring", "kind": "valuable", "kg": 0.4, "value": 36},
+        {"name": "Skull Belt", "kind": "valuable", "kg": 3, "value": 16}
       ],
       "abilities": [
         {"name": "Greataxe", "does": "basic attack", "skill": "basic_attack"},
@@ -644,7 +644,7 @@
       "gearQuality": "primitive",
       "drops": [
         {"name": "Lizardfolk Crest", "kind": "trophy", "kg": 0.4, "value": 17},
-        {"name": "Bone Javelin", "kind": "junk", "kg": 1, "value": 6}
+        {"name": "Bone Javelin", "kind": "valuable", "kg": 1, "value": 6}
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "spear", "skill": "basic_attack"},
@@ -661,8 +661,8 @@
       "skills": ["club", "smash", "hurl_rock"],
       "drops": [
         {"name": "Ogre Tusk", "kind": "trophy", "kg": 0.5, "value": 61},
-        {"name": "Ogre's Stewpot", "kind": "junk", "kg": 8, "value": 36},
-        {"name": "Ogre's Loot Sack", "kind": "junk", "kg": 1.5, "value": 13}
+        {"name": "Ogre's Stewpot", "kind": "valuable", "kg": 8, "value": 36},
+        {"name": "Ogre's Loot Sack", "kind": "valuable", "kg": 1.5, "value": 13}
       ],
       "abilities": [
         {"name": "Club", "does": "basic blow", "skill": "club"},
@@ -679,7 +679,7 @@
       "drops": [
         {"name": "Troll Blood", "kind": "material", "kg": 1, "value": 62},
         {"name": "Troll Hide", "kind": "material", "kg": 10, "value": 37},
-        {"name": "Troll Heart", "kind": "crystal", "kg": 0.8, "value": 40}
+        {"name": "Troll Heart", "kind": "essence", "kg": 0.8, "value": 40}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "club"},
@@ -696,7 +696,7 @@
       "drops": [
         {"name": "Minotaur Horn", "kind": "material", "count": 2, "kg": 2.5, "value": 38},
         {"name": "Minotaur Hide", "kind": "material", "kg": 12, "value": 44},
-        {"name": "Brass Nose Ring", "kind": "junk", "kg": 0.3, "value": 18}
+        {"name": "Brass Nose Ring", "kind": "valuable", "kg": 0.3, "value": 18}
       ],
       "abilities": [
         {"name": "Greataxe", "does": "basic attack", "skill": "greataxe"},
@@ -712,8 +712,8 @@
       "skills": ["great_club", "hurl_boulder", "stomp"],
       "drops": [
         {"name": "Giant's Tooth", "kind": "trophy", "kg": 0.8, "value": 205},
-        {"name": "Giant's Sack of Plunder", "kind": "junk", "kg": 6, "value": 80},
-        {"name": "Giant's Belt", "kind": "junk", "kg": 8, "value": 57}
+        {"name": "Giant's Sack of Plunder", "kind": "valuable", "kg": 6, "value": 80},
+        {"name": "Giant's Belt", "kind": "valuable", "kg": 8, "value": 57}
       ],
       "abilities": [
         {"name": "Great Club", "does": "basic blow, reach 2 tiles", "skill": "great_club"},
@@ -767,7 +767,7 @@
       "skills": ["claw", "numbing_touch", "feast"],
       "drops": [
         {"name": "Ghoul Claws", "kind": "material", "kg": 0.2, "value": 9},
-        {"name": "Gnawed Ring", "kind": "junk", "kg": 0.1, "value": 6}
+        {"name": "Gnawed Ring", "kind": "valuable", "kg": 0.1, "value": 6}
       ],
       "abilities": [
         {"name": "Claw", "does": "basic claw", "skill": "claw"},
@@ -783,9 +783,9 @@
       "stats": {"health": 2080, "pAtk": 805, "mAtk": 700, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["grim_harvest", "life_drain", "war_cry"],
       "drops": [
-        {"name": "Lesser Soul Gem", "kind": "crystal", "kg": 0.1, "value": 30},
-        {"name": "Tarnished Torc", "kind": "junk", "kg": 0.4, "value": 51},
-        {"name": "Barrow Blade", "kind": "junk", "kg": 1.5, "value": 33}
+        {"name": "Lesser Soul Gem", "kind": "essence", "kg": 0.1, "value": 30},
+        {"name": "Tarnished Torc", "kind": "valuable", "kg": 0.4, "value": 51},
+        {"name": "Barrow Blade", "kind": "valuable", "kg": 1.5, "value": 33}
       ],
       "abilities": [
         {"name": "Grave Blade", "does": "harder the more the target has bled", "skill": "grim_harvest"},
@@ -801,7 +801,7 @@
       "stats": {"health": 2010, "pAtk": 0, "mAtk": 240, "defense": 20, "resist": 120, "movement": 20, "vision": 6, "mPenPct": 10},
       "skills": ["spectral_touch", "chill_touch", "incorporeal"],
       "drops": [
-        {"name": "Lesser Soul Gem", "kind": "crystal", "kg": 0.1, "value": 30},
+        {"name": "Lesser Soul Gem", "kind": "essence", "kg": 0.1, "value": 30},
         {"name": "Ectoplasm", "kind": "material", "kg": 0.5, "value": 18}
       ],
       "abilities": [
@@ -818,9 +818,9 @@
       "stats": {"health": 3600, "pAtk": 0, "mAtk": 400, "defense": 40, "resist": 150, "movement": 20, "vision": 6, "mPenPct": 20},
       "skills": ["chill_touch", "wail", "keening", "incorporeal"],
       "drops": [
-        {"name": "Lesser Soul Gem", "kind": "crystal", "kg": 0.1, "value": 30},
+        {"name": "Lesser Soul Gem", "kind": "essence", "kg": 0.1, "value": 30},
         {"name": "Ectoplasm", "kind": "material", "kg": 0.5, "value": 18},
-        {"name": "Banshee's Comb", "kind": "junk", "kg": 0.1, "value": 24}
+        {"name": "Banshee's Comb", "kind": "valuable", "kg": 0.1, "value": 24}
       ],
       "abilities": [
         {"name": "Chill Touch", "does": "basic attack: Chills", "skill": "chill_touch"},
@@ -854,11 +854,11 @@
       "stats": {"health": 4680, "pAtk": 1260, "mAtk": 1190, "defense": 150, "resist": 150, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
       "skills": ["drain_bite", "mist_form", "dominate", "bat_swarm"],
       "drops": [
-        {"name": "Vampire Heart", "kind": "crystal", "kg": 0.4, "value": 110},
+        {"name": "Vampire Heart", "kind": "essence", "kg": 0.4, "value": 110},
         {"name": "Vampire Fangs", "kind": "material", "kg": 0.1, "value": 34},
         {"name": "Vampire Ash", "kind": "material", "kg": 0.3, "value": 14},
-        {"name": "Family Signet", "kind": "junk", "kg": 0.1, "value": 55},
-        {"name": "Velvet Cloak", "kind": "junk", "kg": 2, "value": 30}
+        {"name": "Family Signet", "kind": "valuable", "kg": 0.1, "value": 55},
+        {"name": "Velvet Cloak", "kind": "valuable", "kg": 2, "value": 30}
       ],
       "abilities": [
         {"name": "Drain Bite", "does": "basic attack: 120% P.Atk, heals it for half the damage", "skill": "drain_bite"},
@@ -875,9 +875,9 @@
       "stats": {"health": 7940, "pAtk": 230, "mAtk": 2105, "defense": 160, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
       "skills": ["necrotic_bolt", "death_wave", "raise_dead_3", "death_mark"],
       "drops": [
-        {"name": "Phylactery Shard", "kind": "crystal", "kg": 0.5, "value": 280},
-        {"name": "Crumbling Grimoire", "kind": "crystal", "kg": 2.5, "value": 240},
-        {"name": "Lich's Crown", "kind": "junk", "kg": 1, "value": 200},
+        {"name": "Phylactery Shard", "kind": "essence", "kg": 0.5, "value": 280},
+        {"name": "Crumbling Grimoire", "kind": "essence", "kg": 2.5, "value": 240},
+        {"name": "Lich's Crown", "kind": "valuable", "kg": 1, "value": 200},
         {"name": "Lich Dust", "kind": "material", "kg": 0.3, "value": 60}
       ],
       "abilities": [
@@ -901,10 +901,10 @@
       "gearQuality": "cursed",
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Soul Gem", "kind": "crystal", "kg": 0.2, "value": 125},
+        {"name": "Soul Gem", "kind": "essence", "kg": 0.2, "value": 125},
         {"name": "Cursed Steel", "kind": "material", "kg": 8, "value": 84},
-        {"name": "Runed Pommel", "kind": "junk", "kg": 0.4, "value": 53},
-        {"name": "Blackened Helm", "kind": "junk", "kg": 2.5, "value": 36}
+        {"name": "Runed Pommel", "kind": "valuable", "kg": 0.4, "value": 53},
+        {"name": "Blackened Helm", "kind": "valuable", "kg": 2.5, "value": 36}
       ],
       "abilities": [
         {"name": "Grim Harvest", "does": "harder the more the target has bled", "skill": "grim_harvest"},
@@ -921,7 +921,7 @@
       "skills": ["firebolt", "poison_bite", "vanish"],
       "drops": [
         {"name": "Imp Stinger", "kind": "material", "kg": 0.1, "value": 9},
-        {"name": "Hellfire Ember", "kind": "crystal", "kg": 0.1, "value": 6}
+        {"name": "Hellfire Ember", "kind": "essence", "kg": 0.1, "value": 6}
       ],
       "abilities": [
         {"name": "Firebolt", "does": "basic attack: magic at 4 tiles", "skill": "firebolt"},
@@ -938,7 +938,7 @@
       "skills": ["burning_bite", "hellfire_breath", "howl"],
       "drops": [
         {"name": "Hellhound Hide", "kind": "material", "kg": 4.5, "value": 39},
-        {"name": "Hellfire Ember", "kind": "crystal", "count": 3, "kg": 0.1, "value": 6}
+        {"name": "Hellfire Ember", "kind": "essence", "count": 3, "kg": 0.1, "value": 6}
       ],
       "abilities": [
         {"name": "Burning Bite", "does": "a bite that Burns (1 stack)", "skill": "burning_bite"},
@@ -954,7 +954,7 @@
       "stats": {"health": 4840, "pAtk": 950, "mAtk": 810, "defense": 130, "resist": 100, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
       "skills": ["demon_claw", "hellfire", "infernal_leap"],
       "drops": [
-        {"name": "Demon Heart", "kind": "crystal", "kg": 0.8, "value": 125},
+        {"name": "Demon Heart", "kind": "essence", "kg": 0.8, "value": 125},
         {"name": "Demon Horn", "kind": "material", "count": 2, "kg": 2, "value": 31},
         {"name": "Demon Claws", "kind": "material", "kg": 0.8, "value": 24},
         {"name": "Demon Blood", "kind": "material", "kg": 1, "value": 47}
@@ -972,11 +972,11 @@
       "stats": {"health": 9000, "pAtk": 2235, "mAtk": 2235, "defense": 280, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
       "skills": ["demon_claw", "hellfire", "infernal_leap", "aura_of_dread"],
       "drops": [
-        {"name": "Infernal Heart", "kind": "crystal", "kg": 1.5, "value": 260},
+        {"name": "Infernal Heart", "kind": "essence", "kg": 1.5, "value": 260},
         {"name": "Pit Fiend Horn", "kind": "material", "count": 2, "kg": 4, "value": 50},
         {"name": "Pit Fiend Claws", "kind": "material", "kg": 2, "value": 45},
         {"name": "Pit Fiend Blood", "kind": "material", "kg": 3, "value": 90},
-        {"name": "Hellforged Shackles", "kind": "junk", "kg": 7, "value": 50}
+        {"name": "Hellforged Shackles", "kind": "valuable", "kg": 7, "value": 50}
       ],
       "abilities": [
         {"name": "Claw", "does": "burning claws", "skill": "demon_claw"},
@@ -993,7 +993,7 @@
       "stats": {"health": 820, "pAtk": 330, "defense": 220, "resist": 80, "movement": 20, "vision": 7},
       "skills": ["demon_claw", "dive", "statue"],
       "drops": [
-        {"name": "Gargoyle Heartstone", "kind": "crystal", "kg": 0.5, "value": 33},
+        {"name": "Gargoyle Heartstone", "kind": "essence", "kg": 0.5, "value": 33},
         {"name": "Gargoyle Claws", "kind": "material", "kg": 2, "value": 17}
       ],
       "abilities": [
@@ -1009,7 +1009,7 @@
       "stats": {"health": 2550, "pAtk": 1625, "defense": 320, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
       "skills": ["slam", "ground_pound", "unstoppable"],
       "drops": [
-        {"name": "Golem Core", "kind": "crystal", "kg": 5, "value": 160},
+        {"name": "Golem Core", "kind": "essence", "kg": 5, "value": 160},
         {"name": "Runed Stone", "kind": "material", "count": 2, "kg": 10, "value": 44}
       ],
       "abilities": [
@@ -1044,7 +1044,7 @@
       ],
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Cult Medallion", "kind": "junk", "kg": 0.1, "value": 6}
+        {"name": "Cult Medallion", "kind": "valuable", "kg": 0.1, "value": 6}
       ],
       "abilities": [
         {"name": "Sacrificial Knife", "does": "basic attack", "skill": "basic_attack"},
@@ -1083,7 +1083,7 @@
       ],
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Poached Furs", "kind": "junk", "kg": 1, "value": 16}
+        {"name": "Poached Furs", "kind": "valuable", "kg": 1, "value": 16}
       ],
       "abilities": [
         {"name": "Bow", "does": "basic attack", "skill": "bow_attack"},
@@ -1107,7 +1107,7 @@
         {"name": "Dirty Fighting", "does": "Blinds", "skill": "dirty_fighting"}
       ]
     },
-    "hedge_witch": {
+    "outcast_witch": {
       "name": "Outcast Witch", "category": "human", "ai": "human", "level": 6, "size": "a village wise-woman driven out", "power": 1.41, "threat": {"subjugation": 0.67, "collect": 0.81, "explore": 0.72, "assault": 0.94, "defense": 1.07, "treasure": 0.7, "bounty": 0.74},
       "art": {"kind": "human", "models": ["f1", "f2", "f3"]},
       "adventurer": {"build": "caster", "weapon": "staff", "armor": null, "quality": "common"},
@@ -1127,7 +1127,7 @@
         {"name": "Hedge Ward", "does": "a free shield of 50% of her Health for 2 turns", "skill": "hedge_ward"}
       ]
     },
-    "mercenary": {
+    "renegade": {
       "name": "Renegade", "category": "human", "ai": "human", "level": 8, "size": "a trained soldier turned outlaw", "power": 0.94, "threat": {"subjugation": 0.66, "collect": 0.69, "explore": 0.64, "assault": 0.95, "defense": 0.92, "treasure": 0.52, "bounty": 0.7},
       "art": {"kind": "human", "models": ["m1", "m2", "m3", "m4"]},
       "adventurer": {"build": "warrior", "weapon": "spear", "armor": "mail", "quality": "common"},
@@ -1157,7 +1157,7 @@
       ],
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Stolen Purse", "kind": "junk", "kg": 0.5, "value": 24}
+        {"name": "Stolen Purse", "kind": "valuable", "kg": 0.5, "value": 24}
       ],
       "abilities": [
         {"name": "Sword", "does": "basic attack", "skill": "basic_attack"},
@@ -1165,7 +1165,7 @@
         {"name": "Rally", "does": "allies within 3 tiles get +20% P.Atk (Rallied, 2 turns)", "skill": "war_cry"}
       ]
     },
-    "mercenary_captain": {
+    "renegade_captain": {
       "name": "Renegade Captain", "category": "human", "ai": "human", "level": 12, "size": "a seasoned officer turned outlaw", "power": 1.08, "threat": {"explore": 0.6, "collect": 0.77, "subjugation": 0.69, "assault": 0.84, "defense": 1.04, "bounty": 0.7, "treasure": 0.63},
       "art": {"kind": "human", "models": ["m2"]},
       "adventurer": {"build": "warrior", "weapon": "sword_shield", "armor": "mail", "quality": "fine"},
@@ -1193,7 +1193,7 @@
       ],
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Poison Vial", "kind": "junk", "kg": 0.1, "value": 5}
+        {"name": "Poison Vial", "kind": "valuable", "kg": 0.1, "value": 5}
       ],
       "abilities": [
         {"name": "Twin Daggers", "does": "basic attack", "skill": "basic_attack"},
@@ -1212,7 +1212,7 @@
       ],
       "weaponSkillUse": "basic",
       "drops": [
-        {"name": "Lesser Soul Gem", "kind": "crystal", "count": 2, "kg": 0.1, "value": 30}
+        {"name": "Lesser Soul Gem", "kind": "essence", "count": 2, "kg": 0.1, "value": 30}
       ],
       "abilities": [
         {"name": "Bone Bolt", "does": "magic at 5 tiles, every turn", "skill": "bone_bolt"},
@@ -1221,7 +1221,7 @@
         {"name": "Soul Drain", "does": "magic at 5 tiles; heals it for 60% of the damage", "skill": "soul_drain"}
       ]
     },
-    "knight": {
+    "black_knight": {
       "name": "Black Knight", "category": "human", "ai": "human", "level": 16, "size": "a disgraced knight in black plate", "power": 1.06, "threat": {"collect": 0.83, "explore": 0.64, "assault": 0.93, "defense": 0.93, "treasure": 0.74, "bounty": 0.66, "subjugation": 0.7},
       "art": {"kind": "human", "models": ["m1", "m3"]},
       "adventurer": {"build": "guardian", "weapon": "sword_shield", "armor": "plate", "quality": "fine"},
@@ -1238,7 +1238,7 @@
         {"name": "Challenge", "does": "an enemy within 4 tiles must attack it on its next turn, if it can", "skill": "challenge"}
       ]
     },
-    "champion": {
+    "warlord": {
       "name": "Warlord", "category": "human", "ai": "human", "level": 20, "size": "an outlaw lord, one of the realm's finest blades", "power": 0.94, "threat": {"collect": 0.87, "explore": 0.63, "assault": 0.98, "defense": 0.97, "treasure": 0.71, "bounty": 0.7, "subjugation": 0.71},
       "art": {"kind": "human", "models": ["m2", "f1"]},
       "adventurer": {"build": "bruiser", "weapon": "greatsword", "armor": "plate", "quality": "fine"},
@@ -1262,11 +1262,11 @@
     "slime_pit": {"name": "Slime Pit", "members": [["green_slime", 1, 12]]},
     "wolf_pack": {"name": "Wolf Pack", "members": [["grey_wolf", 3, 10], ["dire_wolf", 0, 1]]},
     "dire_wolf_pack": {"name": "Dire Wolf Pack", "members": [["dire_wolf", 3, 9]]},
-    "boar_sounder": {"name": "Wild Boars", "members": [["wild_boar", 1, 6]]},
+    "wild_boars": {"name": "Wild Boars", "members": [["wild_boar", 1, 6]]},
     "mountain_lion": {"name": "Mountain Lion", "members": [["mountain_lion", 1, 3]]},
     "brown_bear": {"name": "Brown Bear", "members": [["brown_bear", 1, 2]]},
     "cave_bear": {"name": "Cave Bear", "members": [["cave_bear", 1, 2]]},
-    "crab_shoal": {"name": "Giant Crabs", "members": [["giant_crab", 2, 10]]},
+    "giant_crabs": {"name": "Giant Crabs", "members": [["giant_crab", 2, 10]]},
     "spider_nest": {"name": "Spider Nest", "members": [["giant_spider", 2, 14]]},
     "brood_nest": {"name": "Brood Nest", "members": [["spider_broodmother", 1, 1], ["giant_spider", 2, 14]]},
     "harpy_flock": {"name": "Harpy Flock", "members": [["harpy", 1, 12]]},
@@ -1293,7 +1293,7 @@
     "orc_horde": {"name": "Orc Horde", "members": [["orc_warchief", 1, 2], ["orc", 10, 14], ["ogre", 1, 4]]},
     "lizardfolk": {"name": "Lizardfolk Hunters", "members": [["lizardfolk", 3, 10]]},
     "ogres": {"name": "Ogres", "members": [["ogre", 1, 4]]},
-    "ogre_slavers": {"name": "Ogre and Goblin Slaves", "members": [["ogre", 1, 3], ["goblin", 4, 12]]},
+    "ogre_and_goblin_slaves": {"name": "Ogre and Goblin Slaves", "members": [["ogre", 1, 3], ["goblin", 4, 12]]},
     "trolls": {"name": "Trolls", "members": [["troll", 1, 4]]},
     "minotaur": {"name": "Minotaur", "members": [["minotaur", 1, 2]]},
     "hill_giant": {"name": "Hill Giant", "members": [["hill_giant", 1, 2]]},
@@ -1315,7 +1315,7 @@
     "hellhounds": {"name": "Hellhounds", "members": [["hellhound", 2, 6]]},
     "incursion": {"name": "Demonic Incursion", "members": [["demon", 1, 4], ["imp", 2, 10], ["hellhound", 0, 4]]},
     "pit_fiend": {"name": "Pit Fiend", "members": [["pit_fiend", 1, 1], ["demon", 0, 3], ["hellhound", 0, 4]]},
-    "cult_summoning": {"name": "Cult Summoning", "members": [["cultist", 4, 12], ["hedge_witch", 1, 2], ["imp", 0, 6]]},
+    "cult_summoning": {"name": "Cult Summoning", "members": [["cultist", 4, 12], ["outcast_witch", 1, 2], ["imp", 0, 6]]},
     "gargoyle_roost": {"name": "Gargoyle Roost", "members": [["gargoyle", 2, 8]]},
     "golem_guardians": {"name": "Golem Guardians", "members": [["stone_golem", 1, 3], ["gargoyle", 0, 4]]},
     "street_thugs": {"name": "Street Thugs", "members": [["thug", 1, 10]]},
@@ -1323,18 +1323,18 @@
     "bandit_gang": {"name": "Bandit Gang", "members": [["bandit", 3, 12]]},
     "bandit_camp": {"name": "Bandit Camp", "members": [["bandit_chief", 1, 1], ["bandit", 5, 16]]},
     "poachers": {"name": "Poachers", "members": [["poacher", 2, 6], ["feral_dog", 0, 4]]},
-    "corsairs": {"name": "Corsairs", "members": [["corsair", 4, 16], ["hedge_witch", 0, 1]]},
-    "witch_coven": {"name": "Witch Coven", "members": [["hedge_witch", 2, 5]]},
-    "deserters": {"name": "Deserters", "members": [["mercenary", 2, 6]]},
-    "free_company": {"name": "Renegade Company", "members": [["mercenary_captain", 1, 1], ["mercenary", 4, 14]]},
+    "corsairs": {"name": "Corsairs", "members": [["corsair", 4, 16], ["outcast_witch", 0, 1]]},
+    "witch_coven": {"name": "Witch Coven", "members": [["outcast_witch", 2, 5]]},
+    "deserters": {"name": "Deserters", "members": [["renegade", 2, 6]]},
+    "renegade_company": {"name": "Renegade Company", "members": [["renegade_captain", 1, 1], ["renegade", 4, 14]]},
     "assassins": {"name": "Assassins", "members": [["assassin", 1, 4]]},
-    "renegade_knights": {"name": "Black Knights", "members": [["knight", 1, 4], ["mercenary", 0, 6]]},
-    "champion": {"name": "Warlord and Retinue", "members": [["champion", 1, 1], ["knight", 0, 3], ["mercenary", 0, 6]]},
+    "black_knights": {"name": "Black Knights", "members": [["black_knight", 1, 4], ["renegade", 0, 6]]},
+    "warlord": {"name": "Warlord and Retinue", "members": [["warlord", 1, 1], ["black_knight", 0, 3], ["renegade", 0, 6]]},
     "ancient_dragon": {"name": "Ancient Dragon", "members": [["ancient_dragon", 1, 1]]},
     "footpads": {"name": "Footpads", "members": [["thug", 2, 6]]},
     "highwaymen": {"name": "Highwaymen", "members": [["bandit", 2, 7]]},
     "toll_robbers": {"name": "Toll Robbers", "members": [["bandit_chief", 1, 1], ["bandit", 1, 6]]},
-    "stragglers": {"name": "Marauders", "members": [["mercenary", 1, 6]]},
+    "marauders": {"name": "Marauders", "members": [["renegade", 1, 6]]},
     "stray_dogs": {"name": "Stray Dogs", "members": [["feral_dog", 1, 6]]},
     "roaming_wolves": {"name": "Roaming Wolves", "members": [["grey_wolf", 1, 6]]},
     "goblin_thieves": {"name": "Goblin Thieves", "members": [["goblin", 1, 6]]},
@@ -1346,35 +1346,35 @@
     "_readme": "Weights of the groups found at each quest site of the regional map (src/data/region.ts ids): a quest there picks among the groups that fit its skulls by these weights (elite groups at posting.eliteWeight of them outside Bounty Hunts). See docs/plans/world-rework.md.",
     "slums": {"street_thugs": 5, "cult_cell": 3, "feral_dogs": 2, "rat_nest": 1, "cult_summoning": 1, "imp_swarm": 1, "assassins": 1},
     "sewers": {"rat_nest": 5, "slime_pit": 4, "cult_cell": 2, "ghoul_pack": 1},
-    "millbrook": {"feral_dogs": 3, "goblin_raiders": 3, "rat_nest": 2, "boar_sounder": 2, "bandit_gang": 2, "wolf_pack": 1, "street_thugs": 1, "restless_dead": 1},
-    "northToll": {"bandit_gang": 4, "street_thugs": 2, "feral_dogs": 2, "deserters": 2, "wolf_pack": 1, "poachers": 1, "goblin_raiders": 1, "assassins": 1, "free_company": 1},
-    "thornfield": {"goblin_raiders": 3, "boar_sounder": 3, "feral_dogs": 2, "bandit_gang": 2, "wolf_pack": 2, "gnoll_pack": 1, "worg_pack": 1, "restless_dead": 1},
-    "saltings": {"crab_shoal": 4, "lizardfolk": 2, "harpy_flock": 2, "slime_pit": 1, "corsairs": 1, "feral_dogs": 1},
-    "cuttersCove": {"corsairs": 4, "crab_shoal": 3, "harpy_flock": 2, "lizardfolk": 1, "bandit_gang": 1, "cult_cell": 1},
-    "kestrelFord": {"bandit_gang": 3, "lizardfolk": 2, "wolf_pack": 2, "goblin_raiders": 2, "trolls": 1, "boar_sounder": 1, "deserters": 1, "poachers": 1},
-    "holm": {"restless_dead": 3, "ghoul_pack": 3, "haunting": 3, "rat_nest": 2, "banshee": 1, "crab_shoal": 1, "cult_cell": 1, "necromancer_coven": 1},
-    "fallowCross": {"bandit_gang": 3, "gnoll_pack": 3, "deserters": 2, "hobgoblin_patrol": 2, "hellhounds": 1, "worg_pack": 1, "orc_raiders": 1, "manticore": 1, "bandit_camp": 1, "free_company": 1, "renegade_knights": 1},
+    "millbrook": {"feral_dogs": 3, "goblin_raiders": 3, "rat_nest": 2, "wild_boars": 2, "bandit_gang": 2, "wolf_pack": 1, "street_thugs": 1, "restless_dead": 1},
+    "northToll": {"bandit_gang": 4, "street_thugs": 2, "feral_dogs": 2, "deserters": 2, "wolf_pack": 1, "poachers": 1, "goblin_raiders": 1, "assassins": 1, "renegade_company": 1},
+    "thornfield": {"goblin_raiders": 3, "wild_boars": 3, "feral_dogs": 2, "bandit_gang": 2, "wolf_pack": 2, "gnoll_pack": 1, "worg_pack": 1, "restless_dead": 1},
+    "saltings": {"giant_crabs": 4, "lizardfolk": 2, "harpy_flock": 2, "slime_pit": 1, "corsairs": 1, "feral_dogs": 1},
+    "cuttersCove": {"corsairs": 4, "giant_crabs": 3, "harpy_flock": 2, "lizardfolk": 1, "bandit_gang": 1, "cult_cell": 1},
+    "willowFord": {"bandit_gang": 3, "lizardfolk": 2, "wolf_pack": 2, "goblin_raiders": 2, "trolls": 1, "wild_boars": 1, "deserters": 1, "poachers": 1},
+    "holm": {"restless_dead": 3, "ghoul_pack": 3, "haunting": 3, "rat_nest": 2, "banshee": 1, "giant_crabs": 1, "cult_cell": 1, "necromancer_coven": 1},
+    "fallowCross": {"bandit_gang": 3, "gnoll_pack": 3, "deserters": 2, "hobgoblin_patrol": 2, "hellhounds": 1, "worg_pack": 1, "orc_raiders": 1, "manticore": 1, "bandit_camp": 1, "renegade_company": 1, "black_knights": 1},
     "towerSeven": {"bandit_camp": 3, "gargoyle_roost": 2, "skeleton_patrol": 2, "gnoll_pack": 2, "haunting": 1, "hobgoblin_patrol": 1, "basilisk": 1, "imp_swarm": 1, "hellhounds": 1, "incursion": 1, "manticore": 1},
     "lanternHill": {"bandit_gang": 3, "wolf_pack": 2, "goblin_raiders": 2, "mountain_lion": 1, "poachers": 1, "deserters": 1, "worg_pack": 1, "ogres": 1},
-    "hollowCreek": {"wolf_pack": 3, "boar_sounder": 2, "brown_bear": 2, "spider_nest": 2, "poachers": 2, "goblin_raiders": 2, "bugbears": 1, "witch_coven": 1, "werewolves": 1, "lizardfolk": 1, "owlbear": 1},
-    "merrow": {"corsairs": 2, "crab_shoal": 2, "haunting": 2, "banshee": 2, "ghoul_pack": 2, "vampire_spawn": 2, "vampire_court": 1, "hydra": 1, "harpy_flock": 1, "necromancer_coven": 1},
+    "hollowCreek": {"wolf_pack": 3, "wild_boars": 2, "brown_bear": 2, "spider_nest": 2, "poachers": 2, "goblin_raiders": 2, "bugbears": 1, "witch_coven": 1, "werewolves": 1, "lizardfolk": 1, "owlbear": 1},
+    "merrow": {"corsairs": 2, "giant_crabs": 2, "haunting": 2, "banshee": 2, "ghoul_pack": 2, "vampire_spawn": 2, "vampire_court": 1, "hydra": 1, "harpy_flock": 1, "necromancer_coven": 1},
     "saintAvel": {"restless_dead": 3, "risen_graveyard": 3, "ghoul_pack": 2, "cult_cell": 2, "cult_summoning": 2, "imp_swarm": 1, "witch_coven": 1, "haunting": 1, "bandit_gang": 1, "incursion": 1, "pit_fiend": 0.5, "necromancer_coven": 2},
-    "highPass": {"orc_raiders": 3, "orc_warband": 2, "trolls": 2, "ogres": 2, "orc_horde": 1, "wyverns": 1, "griffon_eyrie": 1, "cave_bear": 1, "dire_wolf_pack": 1, "hill_giant": 1, "giant_war_band": 1, "deserters": 1, "free_company": 1, "kobold_warren": 1},
+    "highPass": {"orc_raiders": 3, "orc_warband": 2, "trolls": 2, "ogres": 2, "orc_horde": 1, "wyverns": 1, "griffon_eyrie": 1, "cave_bear": 1, "dire_wolf_pack": 1, "hill_giant": 1, "giant_war_band": 1, "deserters": 1, "renegade_company": 1, "kobold_warren": 1},
     "waystone": {"bandit_gang": 3, "wolf_pack": 2, "worg_pack": 2, "goblin_warband": 2, "ogres": 1, "hobgoblin_patrol": 1, "werewolves": 1, "bandit_camp": 1, "trolls": 1, "deserters": 1},
     "boneFields": {"skeleton_patrol": 3, "risen_graveyard": 3, "restless_dead": 2, "barrow": 2, "death_knights": 2, "death_host": 2, "lich_domain": 1, "haunting": 1, "ghoul_pack": 1, "necromancer_coven": 1},
-    "greymoorKeep": {"bandit_camp": 2, "vampire_spawn": 2, "vampire_court": 2, "gargoyle_roost": 2, "golem_guardians": 1, "minotaur": 1, "haunting": 1, "hobgoblin_legion": 1, "death_knights": 1, "lich_domain": 1, "pit_fiend": 1, "renegade_knights": 2, "champion": 1, "free_company": 1},
-    "gallowsGap": {"bandit_camp": 3, "goblin_warband": 3, "bandit_gang": 2, "worg_pack": 2, "ogre_slavers": 2, "ogres": 2, "orc_raiders": 2, "orc_warband": 2, "hobgoblin_legion": 1, "renegade_knights": 1},
+    "greymoorKeep": {"bandit_camp": 2, "vampire_spawn": 2, "vampire_court": 2, "gargoyle_roost": 2, "golem_guardians": 1, "minotaur": 1, "haunting": 1, "hobgoblin_legion": 1, "death_knights": 1, "lich_domain": 1, "pit_fiend": 1, "black_knights": 2, "warlord": 1, "renegade_company": 1},
+    "gallowsGap": {"bandit_camp": 3, "goblin_warband": 3, "bandit_gang": 2, "worg_pack": 2, "ogre_and_goblin_slaves": 2, "ogres": 2, "orc_raiders": 2, "orc_warband": 2, "hobgoblin_legion": 1, "black_knights": 1},
     "highcairn": {"barrow": 3, "cave_bear": 2, "griffon_eyrie": 2, "trolls": 2, "hill_giant": 2, "mountain_lion": 2, "giant_war_band": 1, "kobold_warren": 1, "dire_wolf_pack": 1, "young_dragon": 1},
     "ravenHollow": {"werewolves": 3, "dire_wolf_pack": 2, "wolf_pack": 2, "owlbear": 2, "brown_bear": 2, "brood_nest": 2, "spider_nest": 2, "bugbears": 2, "witch_coven": 2, "trolls": 2, "goblin_warband": 1, "poachers": 1},
-    "oldWatch": {"hobgoblin_legion": 3, "hobgoblin_patrol": 2, "goblin_warband": 2, "bandit_camp": 2, "orc_warband": 1, "gargoyle_roost": 1, "skeleton_patrol": 1, "death_knights": 1, "minotaur": 1, "worg_pack": 1, "haunting": 1, "free_company": 1},
-    "blackHolms": {"corsairs": 5, "harpy_flock": 2, "crab_shoal": 2, "hydra": 1, "assassins": 1},
+    "oldWatch": {"hobgoblin_legion": 3, "hobgoblin_patrol": 2, "goblin_warband": 2, "bandit_camp": 2, "orc_warband": 1, "gargoyle_roost": 1, "skeleton_patrol": 1, "death_knights": 1, "minotaur": 1, "worg_pack": 1, "haunting": 1, "renegade_company": 1},
+    "blackHolms": {"corsairs": 5, "harpy_flock": 2, "giant_crabs": 2, "hydra": 1, "assassins": 1},
     "eagleCrag": {"wyverns": 3, "griffon_eyrie": 3, "fire_drakes": 2, "harpy_flock": 1, "manticore": 1, "trolls": 1, "young_dragon": 1, "giant_war_band": 1},
     "ashfordMine": {"kobold_warren": 3, "cave_bear": 2, "slime_pit": 2, "brood_nest": 2, "basilisk": 2, "golem_guardians": 2, "spider_nest": 1, "trolls": 1, "young_dragon": 1},
-    "redstoneQuarry": {"hill_giant": 3, "giant_war_band": 3, "ogres": 3, "ogre_slavers": 2, "trolls": 1, "manticore": 1, "orc_raiders": 1},
+    "redstoneQuarry": {"hill_giant": 3, "giant_war_band": 3, "ogres": 3, "ogre_and_goblin_slaves": 2, "trolls": 1, "manticore": 1, "orc_raiders": 1},
     "dragonsTooth": {"young_dragon": 3, "dragon_lair": 2, "wyverns": 2, "fire_drakes": 2, "ancient_dragon": 1, "kobold_warren": 1, "giant_war_band": 1}
   },
   "roads": {
     "_readme": "Weights of the groups met on the roads of the regional map, everywhere the same: common enemies in small groups. How dangerous a group is comes from the country around (guild.json travel.encounters: roadNeighbours, roadBelow, roadSpread); one of the groups with a mix that dangerous is picked by these weights, so the far roads see the stronger ones. The paths from the roads to the quest sites use the site's own groups (locations).",
-    "highwaymen": 5, "footpads": 4, "stray_dogs": 3, "roaming_wolves": 3, "goblin_thieves": 3, "stragglers": 3, "toll_robbers": 2, "orc_foragers": 2, "worg_riders": 1, "roadside_ogres": 1
+    "highwaymen": 5, "footpads": 4, "stray_dogs": 3, "roaming_wolves": 3, "goblin_thieves": 3, "marauders": 3, "toll_robbers": 2, "orc_foragers": 2, "worg_riders": 1, "roadside_ogres": 1
   }
 }

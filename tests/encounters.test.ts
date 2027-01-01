@@ -64,7 +64,7 @@ describe('encounters on the regional map', () => {
     // Going there, coming back, and just back on the road at the turn-off.
     const there = onRoad('fallowCrossTurn', 'fallowCross', 0.5);
     const back = onRoad('fallowCross', 'fallowCrossTurn', 0.5);
-    const off = onRoad('fallowCrossTurn', 'bastion', 0);
+    const off = onRoad('fallowCrossTurn', 'crossroad', 0);
     expect([there, back, off].map((s) => pathSite(s.travel!))).toEqual(['fallowCross', 'fallowCross', 'fallowCross']);
     for (let i = 0; i < 30; i++) {
       delete there.travel!.encounter;

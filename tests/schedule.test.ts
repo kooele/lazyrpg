@@ -1,6 +1,6 @@
 // How adventurers spend their days: the rules the guild hall and Auto (Manage Party) share, and what work costs.
 import { describe, expect, it } from 'vitest';
-import { GUILD, SCHEDULES, oddJobsGold } from '../src/data/guild';
+import { GUILD, SCHEDULES, minorQuestsPay } from '../src/data/guild';
 import type { Character, FreeAdventurer, GameState } from '../src/data/types';
 import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDays, dayIncome, endDay, forecastNight, guildDrinkBlock, moraleDepartures, newCampaign, recruitBlock } from '../src/game/city';
@@ -43,26 +43,26 @@ describe('how adventurers spend their days', () => {
   });
 
   it('Recover when it cuts the battle penalty more than a Day Off, a Day Off at 85 Morale or less, else work', () => {
-    expect(ownActivity(at(100, 100))).toBe('oddJobs');
-    expect(ownActivity(at(100, 86))).toBe('oddJobs');
+    expect(ownActivity(at(100, 100))).toBe('minorQuests');
+    expect(ownActivity(at(100, 86))).toBe('minorQuests');
     expect(ownActivity(at(100, 85))).toBe('dayOff');
     // Hurt: Recover does more for them.
     expect(ownActivity(at(60, 100))).toBe('recover');
     expect(ownActivity(at(80, 80))).toBe('recover');
     expect(ownActivity(at(40, 40))).toBe('recover');
     // A scratch the night heals anyway: nothing to choose between the two, so they work.
-    expect(ownActivity(at(95, 100))).toBe('oddJobs');
+    expect(ownActivity(at(95, 100))).toBe('minorQuests');
     // Lower in spirits than hurt: a Day Off does more, but only at 85 Morale or less do they take one.
     expect(ownActivity(at(90, 70))).toBe('dayOff');
     expect(ownActivity(at(90, 40))).toBe('dayOff');
     expect(ownActivity(at(90, 85))).toBe('dayOff');
-    expect(ownActivity(at(90, 86))).toBe('oddJobs');
+    expect(ownActivity(at(90, 86))).toBe('minorQuests');
     // Traits count: a Restless adventurer gets only 5 Morale from a Day Off.
     expect(ownActivity(at(90, 70, ['restless']))).toBe('recover');
   });
 
   it('a day of Minor Quests or at the stall costs 3 Morale; Training doesn\'t; Restless gain from all of them', () => {
-    for (const [act, after] of [['oddJobs', 87], ['marketplace', 87], ['training', 90], ['recover', 90], ['dayOff', 100]] as const) {
+    for (const [act, after] of [['minorQuests', 87], ['marketplace', 87], ['training', 90], ['recover', 90], ['dayOff', 100]] as const) {
       const s = start();
       const main = s.party[0];
       main.morale = 90;
@@ -70,7 +70,7 @@ describe('how adventurers spend their days', () => {
       endDay(s, makeRng(1));
       expect(moraleOf(main), act).toBe(after);
     }
-    for (const act of ['oddJobs', 'marketplace', 'training'] as const) {
+    for (const act of ['minorQuests', 'marketplace', 'training'] as const) {
       const s = start();
       const main = s.party[0];
       main.morale = 90;
@@ -94,7 +94,7 @@ describe('Auto', () => {
       endDay(s, makeRng(i));
     }
     // 100, 97, 94, 91, 88, then 85: a Day Off, and back to work at 100.
-    expect(seen).toEqual(['oddJobs', 'oddJobs', 'oddJobs', 'oddJobs', 'oddJobs', 'dayOff', 'oddJobs', 'oddJobs']);
+    expect(seen).toEqual(['minorQuests', 'minorQuests', 'minorQuests', 'minorQuests', 'minorQuests', 'dayOff', 'minorQuests', 'minorQuests']);
     main.health = 80;
     main.morale = 100;
     expect(activityOf(s, main)).toBe('recover');
@@ -109,14 +109,14 @@ describe('Auto', () => {
     s.schedule[s.mainId] = 'training';
     const [a, b, c] = [member(s), member(s), member(s)];
     const plan = () => [a, b, c].map((m) => activityOf(s, m));
-    expect(plan()).toEqual(['oddJobs', 'oddJobs', 'oddJobs']);
+    expect(plan()).toEqual(['minorQuests', 'minorQuests', 'minorQuests']);
     stock(s, 1);
-    expect(plan()).toEqual(['marketplace', 'oddJobs', 'oddJobs']);
+    expect(plan()).toEqual(['marketplace', 'minorQuests', 'minorQuests']);
     stock(s, 2);
-    expect(plan()).toEqual(['marketplace', 'marketplace', 'oddJobs']);
+    expect(plan()).toEqual(['marketplace', 'marketplace', 'minorQuests']);
     // Someone set to Marketplace duty goes first, wherever they are in the party.
     s.schedule[c.id] = 'marketplace';
-    expect(plan()).toEqual(['marketplace', 'oddJobs', 'marketplace']);
+    expect(plan()).toEqual(['marketplace', 'minorQuests', 'marketplace']);
     // One who rests, or is away on a quest, leaves the stall to the next.
     a.morale = 50;
     expect(plan()).toEqual(['dayOff', 'marketplace', 'marketplace']);
@@ -134,7 +134,7 @@ describe('Auto', () => {
     stock(s, 3);
     const income = dayIncome(s);
     expect(income.marketplace).toMatchObject({ items: 3, gold: 30 });
-    expect(income.oddJobs.gold).toBe(oddJobsGold(3));
+    expect(income.minorQuests.gold).toBe(minorQuestsPay(3));
     const f = forecastNight(s);
     const gold = s.gold;
     endDay(s, makeRng(4));
@@ -184,7 +184,7 @@ describe('days in the guild hall', () => {
     expect(worked).toMatchObject({ health: 100, morale: 100 - S.workMorale });
     expect(off).toMatchObject({ health: 100, morale: 60 + S.dayOffMorale });
     expect(hurt).toMatchObject({ health: 60 + GUILD.condition.healthPerDay * S.recoverMultiplier, morale: 100 });
-    expect(worked.wealth - off.wealth).toBe(oddJobsGold(1));
+    expect(worked.wealth - off.wealth).toBe(minorQuestsPay(1));
     expect(hurt.wealth).toBe(off.wealth);
     // Food and lodging are paid on every one of those days.
     expect(off.wealth).toBeLessThan(100);

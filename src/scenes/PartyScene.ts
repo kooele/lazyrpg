@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { gainFor, incomeFor } from '../game/campaign';
 import { penLine, statText } from '../game/battle';
 import { MAX_PARTY_SIZE, SKILLS, xpToNext } from '../data/content';
-import { FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, SCHEDULES, foodOfQuality, foodQuality, isResidence, type Activity, type Schedule, type CityLodging, type FoodTier, oddJobsGold, trainingXp } from '../data/guild';
+import { FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, SCHEDULES, foodOfQuality, foodQuality, isResidence, type Activity, type Schedule, type CityLodging, type FoodTier, minorQuestsPay, trainingXp } from '../data/guild';
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
@@ -647,7 +647,7 @@ export class PartyScene extends Phaser.Scene {
       `Below 100: all battle stats -1% per ${GUILD.combat.moraleStep} missing${moralePenalty(c) ? ` (now -${Math.round(moralePenalty(c) * 100)}%)` : ''}.`,
     ];
     const dayOff = moraleGainOf(c, activityMorale(c, 'dayOff').morale);
-    const work = moraleGainOf(c, activityMorale(c, 'oddJobs').morale);
+    const work = moraleGainOf(c, activityMorale(c, 'minorQuests').morale);
     if (bonded) lines.push(`Below ${C.lowMorale}: -${C.lowMoraleRelationshipPerDay} relationship a day.`);
     lines.push(c.contract?.type === 'main' ? 'At 0: nothing; you never leave.' : `At 0: they leave the party (renown -${quitRenown(c)}).`);
     lines.push(
@@ -801,7 +801,7 @@ function activityEffect(c: Character, a: Activity): string {
   if (a === 'training') return `+${gainFor(state, trainingXp(c.level))} XP a Day${morale && ` · ${morale}`}`;
   if (isWork(a) && !obedientEnoughToWork(c)) return `Needs ${GUILD.slave.workObedience} Obedience`;
   const toll = `${morale && ` · ${morale}`}${isSlave(c) ? ` · -${GUILD.slave.obediencePerWorkDay} Obedience` : ''}`;
-  if (a === 'oddJobs') return `+${incomeFor(state, Math.round(oddJobsGold(c.level) * traitMult(c, 'oddJobs')))} Gold a Day${toll}`;
+  if (a === 'minorQuests') return `+${incomeFor(state, Math.round(minorQuestsPay(c.level) * traitMult(c, 'minorQuests')))} Gold a Day${toll}`;
   if (a === 'marketplace') return `Sells ${S.marketplaceItemsPerDay} Items a Day${toll}`;
   return `${morale} a Day`;
 }

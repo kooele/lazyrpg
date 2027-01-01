@@ -124,8 +124,8 @@ export interface SponsorEffect {
   titles: string[];
 }
 
-export type Activity = 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace';
-export const ACTIVITIES: readonly Activity[] = ['dayOff', 'recover', 'training', 'oddJobs', 'marketplace'];
+export type Activity = 'recover' | 'training' | 'minorQuests' | 'dayOff' | 'marketplace';
+export const ACTIVITIES: readonly Activity[] = ['dayOff', 'recover', 'training', 'minorQuests', 'marketplace'];
 /** What a member can be set to: one activity every day, or 'auto', which picks one each day (see autoActivity). */
 export type Schedule = Activity | 'auto';
 export const SCHEDULES: readonly Schedule[] = ['auto', ...ACTIVITIES];
@@ -318,8 +318,8 @@ export interface GuildConfig {
     recoverMultiplier: number;
     /** XP for a day of training, perLevel x level + flat (see trainingXp()). */
     trainingXp: { perLevel: number; flat: number };
-    /** Gold for a day of Minor Quests, perLevel x level + flat (see oddJobsGold()). */
-    oddJobsGold: { perLevel: number; flat: number };
+    /** Gold for a day of Minor Quests, perLevel x level + flat (see minorQuestsPay()). */
+    minorQuestsGold: { perLevel: number; flat: number };
     dayOffMorale: number;
     /** Morale a day's work costs (Minor Quests, the Marketplace stall). */
     workMorale: number;
@@ -902,9 +902,9 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       pool: numbers(obj(d.xp, 'xp').pool, 'xp.pool', ['a', 'b', 'c']),
     },
     schedule: {
-      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp' | 'oddJobsGold'>>(d.schedule, 'schedule', ['recoverMultiplier', 'dayOffMorale', 'workMorale', 'autoDayOffMorale', 'marketplaceItemsPerDay']),
+      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp' | 'minorQuestsGold'>>(d.schedule, 'schedule', ['recoverMultiplier', 'dayOffMorale', 'workMorale', 'autoDayOffMorale', 'marketplaceItemsPerDay']),
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
-      oddJobsGold: numbers(obj(d.schedule, 'schedule').oddJobsGold, 'schedule.oddJobsGold', ['perLevel', 'flat']),
+      minorQuestsGold: numbers(obj(d.schedule, 'schedule').minorQuestsGold, 'schedule.minorQuestsGold', ['perLevel', 'flat']),
     },
     partyMember: (() => {
       const p = numbers<GuildConfig['partyMember']>(d.partyMember, 'partyMember', ['relationshipBase', 'perDoubling', 'greedWeight', 'minGreed', 'fireRenownShare', 'fireRelationshipShare']);
@@ -1037,8 +1037,8 @@ export const trainingXp = (level: number) => {
   return Math.round(perLevel * Math.max(1, level) + flat);
 };
 
-/** Gold for a day of Minor Quests at `level`: schedule.oddJobsGold perLevel x level + flat (11 at level 1). */
-export const oddJobsGold = (level: number) => {
-  const { perLevel, flat } = GUILD.schedule.oddJobsGold;
+/** Gold for a day of Minor Quests at `level`: schedule.minorQuestsGold perLevel x level + flat (11 at level 1). */
+export const minorQuestsPay = (level: number) => {
+  const { perLevel, flat } = GUILD.schedule.minorQuestsGold;
   return Math.round(perLevel * Math.max(1, level) + flat);
 };

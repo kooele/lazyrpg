@@ -70,7 +70,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     weapons: ['staff', 'crystal'], armors: ['leather'],
     core: ['ignite', 'freeze', 'fireball', 'iceblast', 'ignite', 'lightning_strike', 'firestorm', 'freeze', 'blizzard', 'sonic_boom'],
     extras: ['draft', 'rain', 'arcane_bolt', 'arcane_shift', 'quick_cast'],
-    passives: ['mana_core', 'afflictor', 'mana_burn', 'soul_reaper'],
+    passives: ['mana_core', 'afflictor', 'amplify', 'soul_reaper'],
     body: ['mAtk', 'mana', 'health'],
   },
   arcanist: {
@@ -78,7 +78,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     weapons: ['crystal', 'staff'], armors: ['leather'],
     core: ['arcane_bolt', 'arcane_shift', 'arcane_bolt', 'arcane_pulse', 'arcane_flux', 'quick_cast', 'arcane_bolt', 'explosion_spell', 'arcane_shift'],
     extras: ['ignite', 'freeze', 'sonic_boom', 'barrier'],
-    passives: ['mana_core', 'mana_burn', 'soul_reaper', 'iron_will'],
+    passives: ['mana_core', 'amplify', 'soul_reaper', 'iron_will'],
     body: ['mAtk', 'mana', 'health'],
   },
   cleric: {

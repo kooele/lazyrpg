@@ -12,8 +12,8 @@ import { asKnown } from '../game/traits';
 
 /** Name colour: materials grey, valuables plain, gear by quality. */
 const QUALITY_COLOR = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
-const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR(i.quality) : i.kind === 'junk' ? COLORS.text : i.kind === 'crystal' ? COLORS.purple : COLORS.grey);
-const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : i.kind === 'junk' ? 'Valuable' : i.kind === 'crystal' ? 'Essence' : 'Material');
+const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR(i.quality) : i.kind === 'valuable' ? COLORS.text : i.kind === 'essence' ? COLORS.purple : COLORS.grey);
+const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : i.kind === 'valuable' ? 'Valuable' : i.kind === 'essence' ? 'Essence' : 'Material');
 
 /**
  * The Marketplace: the party's stall. Move materials, valuables, essences and gear from the stash onto the sale list and put it in order;
@@ -66,7 +66,7 @@ export class MarketplaceScene extends Phaser.Scene {
       this.render();
     };
     // List a whole group at once.
-    const groups: [ListAllGroup, string][] = [['material', 'List Materials'], ['junk', 'List Valuables'], ['crystal', 'List Essences'], ['gear', 'List Gear'], ['all', 'List All']];
+    const groups: [ListAllGroup, string][] = [['material', 'List Materials'], ['valuable', 'List Valuables'], ['essence', 'List Essences'], ['gear', 'List Gear'], ['all', 'List All']];
     groups.forEach(([g, label], i) => {
       const ids = listAllIds(state, g);
       button(this, 28 + i * 87, 150, 84, 28, label, () => sell(ids), { fontSize: 11, enabled: ids.length > 0 });
