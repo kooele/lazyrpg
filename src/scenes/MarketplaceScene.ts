@@ -3,6 +3,7 @@ import { incomeFor } from '../game/campaign';
 import { GUILD } from '../data/guild';
 import { isGearItem, type Item } from '../data/types';
 import { activityOf, scheduledMembers } from '../game/condition';
+import { KIND_NAMES } from '../game/gear';
 import { itemName, itemValue, madeFor, sortItems, stacks } from '../game/inventory';
 import { canSell, listAllIds, listItems, moveGroup, saleGroups, salesPerDay, unlistItems, type ListAllGroup } from '../game/marketplace';
 import { markDirty, requireState, session } from '../game/session';
@@ -13,7 +14,7 @@ import { asKnown } from '../game/traits';
 /** Name colour: materials grey, valuables plain, gear by quality. */
 const QUALITY_COLOR = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
 const colorOf = (i: Item) => (isGearItem(i) ? QUALITY_COLOR(i.quality) : i.kind === 'valuable' ? COLORS.text : i.kind === 'essence' ? COLORS.purple : COLORS.grey);
-const kindName = (i: Item) => (i.kind === 'weapon' ? 'Weapon' : i.kind === 'armor' ? 'Armor' : i.kind === 'valuable' ? 'Valuable' : i.kind === 'essence' ? 'Essence' : 'Material');
+const kindName = (i: Item) => (isGearItem(i) ? KIND_NAMES[i.kind] : i.kind === 'valuable' ? 'Valuable' : i.kind === 'essence' ? 'Essence' : 'Material');
 
 /**
  * The Marketplace: the party's stall. Move materials, valuables, essences and gear from the stash onto the sale list and put it in order;

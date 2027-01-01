@@ -17,7 +17,7 @@ import { markDirty, requireState, session } from '../game/session';
 import { PEOPLE_SORTS, QUEST_SORTS, nextSort, sortPeople, sortQuests, type PeopleSort, type QuestSort, type SortDir } from '../game/sorting';
 import { cityHeader, rankBadge } from '../ui/hud';
 import { QUEST_CARD_H, QUEST_CARD_W, questCard } from '../ui/questCard';
-import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, swiped, talentTag, text, traitTag, usingTouch, toast, type ScrollItem, clearScene } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, fitLine, figure, fittedList, panel, setupCamera, sortBar, swiped, talentTag, text, traitTag, usingTouch, toast, type ScrollItem, clearScene } from '../ui/widgets';
 import { className, levelClass } from '../game/classes';
 import { armorName, figureKit, weaponName } from '../game/gear';
 
@@ -225,8 +225,7 @@ export class GuildScene extends Phaser.Scene {
     row.add(traitTag(this, tag.x + tag.width + 6, 10, c, { tip: this.tip, maxWidth: 380 - tag.x - tag.width - 6 }));
     const about = text(this, 64, 28, `${levelClass(c)} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}`, { fontSize: '13px', color: COLORS.gold });
     // (A long class and weapon stay clear of the contract beside them.)
-    if (about.width > 322) about.setFontSize(12);
-    row.add(about);
+    row.add(fitLine(about, 322, `${levelClass(c)} (${adventurerRank(c.level)}-rank) · ${weaponName(c, true)}`));
     row.add(talentTag(this, 64, 47, c, { fontSize: 11, overall: false, sep: '   ' }));
     row.add(fittedList(this, 64, 64, c.skillIds.map((s) => SKILLS[s].name), 1, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 316 } }, undefined, 'No Tree Skills Yet'));
     row.add(text(this, 392, 8, 'Contract', { fontSize: '12px', color: COLORS.dim }));
@@ -359,7 +358,7 @@ export class GuildScene extends Phaser.Scene {
       row.add(traitTag(this, 34 + tag.width + 6, 24, c, { fontSize: 11, tip: this.tip, maxWidth: 196 - tag.width - 6 }));
       row.add(text(this, 236, 4, String(c.level), { fontSize: '14px' }));
       row.add(text(this, 306, 4, adventurerRank(c.level), { fontSize: '14px', color: COLORS.gold }));
-      row.add(text(this, 376, 4, [className(c), weaponName(c)].filter(Boolean).join(' · '), { fontSize: '13px' }));
+      row.add(fitLine(text(this, 376, 4, [className(c), weaponName(c)].filter(Boolean).join(' · '), { fontSize: '13px' }), 304, [className(c), weaponName(c, true)].filter(Boolean).join(' · ')));
       row.add(text(this, 236, 24, `Health ${healthOf(c)} · Morale ${moraleOf(c)}`, { fontSize: '11px', color: healthOf(c) < 50 ? COLORS.bad : COLORS.dim }));
       row.add(text(this, 376, 24, `${armorName(c)}${m === leader ? '' : isSlave(c) ? ` · Slave · Obedience ${Math.floor(c.contract.obedience)}` : ` · ${wealthWord(c)}`}`, { fontSize: '11px', color: COLORS.dim }));
       row.add(text(this, 686, 4, greedWord(m.greed), { fontSize: '14px', color: COLORS.dim }));

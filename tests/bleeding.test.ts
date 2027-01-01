@@ -19,7 +19,7 @@ const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
 const openMap = (w = 10, h = 7): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
 
 function hero(name = 'H', o: Partial<Character> = {}): Character {
-  const c = createCharacter(name, '#3d7be0', 'sword_shield', undefined, undefined, '');
+  const c = createCharacter(name, '#3d7be0', 'sword', undefined, undefined, '');
   c.morale = 100;
   return Object.assign(c, o);
 }

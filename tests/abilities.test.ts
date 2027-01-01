@@ -16,7 +16,7 @@ const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
 const openMap = (w = 12, h = 9): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
 
 function hero(name = 'H'): Character {
-  const c = createCharacter(name, '#3d7be0', 'sword_shield', undefined, undefined, '');
+  const c = createCharacter(name, '#3d7be0', 'sword', undefined, undefined, '');
   c.morale = 100;
   return c;
 }
@@ -342,7 +342,7 @@ describe('Nimble Escape: the free move after the attack', () => {
     battle.perform(g, 'basic_attack', h);
     expect(battle.canMove(g)).toBe(true);
     expect(bonusMoveTile(battle, g)).toBeNull();
-    const far = goblinAt('shortbow', { x: 9, y: 4 });
+    const far = goblinAt('bow', { x: 9, y: 4 });
     Object.assign(far.g, { bonusMove: true, bonusMoveShare: 0.5 });
     expect(threatAt(far.battle, far.g, far.g)).toBe(0);
     expect(bonusMoveTile(far.battle, far.g)).toBeNull();
@@ -374,7 +374,7 @@ describe('Nimble Escape: the free move after the attack', () => {
   });
 
   it('is part of the turn the AI plays', () => {
-    const { battle, h, g } = goblinAt('shortbow', { x: 6, y: 4 });
+    const { battle, h, g } = goblinAt('bow', { x: 6, y: 4 });
     runAiTurn(battle, g);
     expect(h.hp).toBeLessThan(5000);
     expect(g.bonusMove).toBe(false); // the free move is spent
@@ -454,7 +454,7 @@ describe('enemies use what they have', () => {
 
   it('with nobody in reach yet, a line of hobgoblins raises its shields', () => {
     const { battle, fs } = fight([{ x: 11, y: 4 }], [{ type: 'hobgoblin', at: { x: 1, y: 4 } }, { type: 'hobgoblin', at: { x: 1, y: 5 } }]);
-    for (const f of fs) f.character.weapon = gear('sword_shield');
+    for (const f of fs) f.character.weapon = gear('sword');
     expect(turnOf(battle, fs[0])).toEqual(['shield_wall']);
   });
 

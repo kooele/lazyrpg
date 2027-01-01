@@ -525,7 +525,7 @@
     },
     "bandit": {
       "name": "Bandit", "cat": "human", "ai": "human", "art": "human", "size": "a highway robber", "loadouts": "Thug, Lancer, Archer, Hexer, Cutthroat (as today)",
-      "adventurer": { "level": 3, "build": "warrior", "weapon": "sword_shield", "armor": "leather", "quality": "crude" },
+      "adventurer": { "level": 3, "build": "warrior", "weapon": "sword", "offhand": "shield", "armor": "leather", "quality": "crude" },
       "abilities": [
         { "name": "Weapon Attack", "does": "by loadout", "skill": "basic_attack" },
         { "name": "Shove / Hamstring Shot / Hex", "does": "one per loadout, as today", "skill": "shove" },
@@ -534,7 +534,7 @@
     },
     "poacher": {
       "name": "Poacher", "cat": "human", "ai": "human", "art": "human", "size": "a woodsman with a bow",
-      "adventurer": { "level": 4, "build": "archer", "weapon": "longbow", "armor": "leather", "quality": "crude" },
+      "adventurer": { "level": 4, "build": "archer", "weapon": "bow", "armor": "leather", "quality": "crude" },
       "abilities": [
         { "name": "Bow", "does": "basic attack", "skill": "bow_attack" },
         { "name": "Hamstring Shot", "does": "Slows", "skill": "hamstring_shot" },
@@ -543,7 +543,7 @@
     },
     "corsair": {
       "name": "Corsair", "cat": "human", "ai": "human", "art": "human", "size": "a sea raider",
-      "adventurer": { "level": 5, "build": "warrior", "weapon": "dagger", "armor": "leather", "quality": "common" },
+      "adventurer": { "level": 5, "build": "warrior", "weapon": "sword", "offhand": "hand_bow", "armor": "leather", "quality": "common" },
       "abilities": [
         { "name": "Cutlass", "does": "basic attack", "skill": "basic_attack" },
         { "name": "Hand Crossbow", "does": "a shot at 4 tiles", "skill": "swap_crossbow" },
@@ -572,7 +572,7 @@
     },
     "bandit_chief": {
       "name": "Bandit Chief", "cat": "human", "ai": "human", "art": "human", "size": "a veteran outlaw",
-      "adventurer": { "level": 10, "build": "warrior", "weapon": "sword_shield", "armor": "mail", "quality": "common" },
+      "adventurer": { "level": 10, "build": "warrior", "weapon": "sword", "offhand": "shield", "armor": "mail", "quality": "common" },
       "abilities": [
         { "name": "Sword", "does": "basic attack", "skill": "basic_attack" },
         { "name": "Dirty Fighting", "does": "Blinds", "skill": "dirty_fighting" },
@@ -581,7 +581,7 @@
     },
     "renegade_captain": {
       "name": "Mercenary Captain", "cat": "human", "ai": "human", "art": "human", "size": "a seasoned officer",
-      "adventurer": { "level": 12, "build": "warrior", "weapon": "sword_shield", "armor": "mail", "quality": "fine" },
+      "adventurer": { "level": 12, "build": "warrior", "weapon": "sword", "offhand": "shield", "armor": "mail", "quality": "fine" },
       "abilities": [
         { "name": "Sword", "does": "basic attack", "skill": "basic_attack" },
         { "name": "Shield Wall", "does": "allies around it Braced", "skill": "shield_wall" },
@@ -591,7 +591,7 @@
     },
     "assassin": {
       "name": "Assassin", "cat": "human", "ai": "human", "art": "human", "size": "a killer for hire",
-      "adventurer": { "level": 12, "build": "archer", "weapon": "twin_daggers", "armor": "leather", "quality": "fine" },
+      "adventurer": { "level": 12, "build": "archer", "weapon": "dagger", "offhand": "dagger", "armor": "leather", "quality": "fine" },
       "abilities": [
         { "name": "Twin Daggers", "does": "basic attack", "skill": "basic_attack" },
         { "name": "Poisoned Blade", "does": "Poisons (2 stacks)", "new": true },
@@ -610,7 +610,7 @@
     },
     "black_knight": {
       "name": "Knight", "cat": "human", "ai": "human", "art": "human", "size": "a lifelong warrior in plate",
-      "adventurer": { "level": 16, "build": "guardian", "weapon": "sword_shield", "armor": "plate", "quality": "fine" },
+      "adventurer": { "level": 16, "build": "guardian", "weapon": "sword", "offhand": "shield", "armor": "plate", "quality": "fine" },
       "abilities": [
         { "name": "Sword", "does": "basic attack", "skill": "basic_attack" },
         { "name": "Shield Wall", "does": "allies around it Braced", "skill": "shield_wall" },

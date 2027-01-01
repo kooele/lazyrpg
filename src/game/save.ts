@@ -1,10 +1,10 @@
 // Save / load. Saves are pretty-printed JSON so players can read (and edit!) them.
-import { ARMORS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
+import { GEAR_DEFS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { FOOD_TIERS, GUILD, SCHEDULES, type FoodTier, type Schedule } from '../data/guild';
 import { ENEMIES, ENEMY_GROUPS, LOOT } from '../data/enemies';
 import {
   ENEMY_AIS, GAME_SPEEDS, LAYER_DIFFICULTIES, QUEST_TYPES, SPONSOR_PAYS, FACE_COUNT, FACE_SHAPES, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, GEAR_KINDS, ITEM_KINDS, RANKS, SPECIAL_QUEST_TYPES, SEXES, SKIN_TONES, STAT_KEYS, TALENT_GRADES, TRAIT_IDS, WORKSHOP_PARTS,
-  type BodyInvestment, type Character, type Gear, type Item, type SmithyOrder, type Carriage, type WorkshopOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
+  type BodyInvestment, type Character, type Gear, type GearKind, type Item, type SmithyOrder, type Carriage, type WorkshopOrder, type StatKey, type Talents, type Contract, type GameState, type Look, type NewsItem, type Offer, type Quest, type QuestReport, type QuestType, type Rank, type Travel, type RivalMember, type RivalParty, type Scouting, type Sponsor,
 } from '../data/types';
 import gameVersion from '../../version.json';
 import { bodyStats, makeRng, tidyTreeSkills } from './character';
@@ -68,12 +68,13 @@ function oneOf<T extends string>(v: unknown, list: readonly T[], path: string): 
   return (list as readonly unknown[]).includes(v) ? (v as T) : bad(path, `must be one of: ${list.join(', ')}`);
 }
 
-/** An equipped weapon or armor (null = none). */
-function validateGear(raw: unknown, path: string, kind: 'weapon' | 'armor'): Gear | null {
+const isGearKind = (k: Item['kind']): k is GearKind => (GEAR_KINDS as readonly string[]).includes(k);
+
+/** An equipped piece of gear (null = none). */
+function validateGear(raw: unknown, path: string, kind: GearKind): Gear | null {
   if (raw === undefined || raw === null) return null;
   const o = obj(raw, path);
-  const defs = kind === 'weapon' ? WEAPONS : ARMORS;
-  const types = Object.values(defs).filter((d) => !d.builtIn).map((d) => d.id);
+  const types = Object.values(GEAR_DEFS[kind]).filter((d) => !d.builtIn).map((d) => d.id);
   const qualities = Object.values(QUALITIES).filter((q) => !q.enemyOnly).map((q) => q.id);
   return { type: oneOf(o.type, types, `${path}.type`), quality: oneOf(o.quality, qualities, `${path}.quality`) };
 }
@@ -134,7 +135,7 @@ function validateInventory(raw: unknown, field = 'inventory'): Item[] {
     const id = str(o.id, `${path}.id`, 40);
     if (seen.has(id)) bad(`${path}.id`, `"${id}" is used twice`);
     seen.add(id);
-    if (kind !== 'weapon' && kind !== 'armor') {
+    if (!isGearKind(kind)) {
       return { id, kind, name: str(o.name, `${path}.name`, 80), value: int(o.value, `${path}.value`), source: typeof o.source === 'string' ? o.source : '' };
     }
     const g = validateGear(o, path, kind)!;
@@ -214,6 +215,7 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
   int(level, `${path}.level`, 1, 99);
   int(xp, `${path}.xp`, 0);
   const weapon = validateGear(r.weapon, `${path}.weapon`, 'weapon');
+  const offhand = validateGear(r.offhand, `${path}.offhand`, 'offhand');
   const armor = validateGear(r.armor, `${path}.armor`, 'armor');
   const skills = arr(skillIds, `${path}.skillIds`);
   const passives: string[] = [];
@@ -283,6 +285,7 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
     level: level as number,
     xp: xp as number,
     weapon,
+    offhand,
     armor,
     skillIds: [...(skills as string[])],
     appearance: { color: (a.color as string).toLowerCase(), look },

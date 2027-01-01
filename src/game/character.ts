@@ -1,8 +1,8 @@
-import { ARMORS, BASIC_SKILLS, DEFAULT_WEAPON, PALETTE, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, xpToNext, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel, inheritFrom, prerequisites } from '../data/content';
+import { BASIC_SKILLS, DEFAULT_WEAPON, GEAR_DEFS, PALETTE, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, xpToNext, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel, inheritFrom, prerequisites } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import { STAT_CONFIG } from '../data/stats';
-import { BODY_MODELS, STAT_KEYS, type BodyModel, type BodyInvestment, type Character, type Gear, type SkillDef, type Look, type StatKey, type Stats, type Talents, type UnitModel } from '../data/types';
-import { applyGear, gear, weaponOf } from './gear';
+import { BODY_MODELS, GEAR_KINDS, STAT_KEYS, type BodyModel, type BodyInvestment, type Character, type Gear, type GearKind, type SkillDef, type Look, type StatKey, type Stats, type Talents, type UnitModel } from '../data/types';
+import { applyGear, gear, gearSkills } from './gear';
 import { lookFromModel } from './people';
 import { talentGrowth, talentStats } from './talent';
 
@@ -214,12 +214,12 @@ export function skillPoints(c: Character): number {
 }
 
 /**
- * Every skill the unit has. Adventurers: weapon skills, picked tree skills, passives, then the basic abilities (Dash, Overwatch, Stabilize).
+ * Every skill the unit has. Adventurers: weapon and off-hand skills, picked tree skills, passives, then the basic abilities (Dash, Overwatch, Stabilize).
  * Enemies: weapon skills (if any), the type's skills, then the loadout's skills.
  * The first skill is always the basic attack.
  */
 export function allSkills(c: Character): string[] {
-  const weaponSkills = weaponOf(c)?.skills ?? [];
+  const weaponSkills = gearSkills(c);
   if (c.enemyType) {
     const def = ENEMIES[c.enemyType];
     // 'basic': only the basic attack (and Switch Mode, so archers can pick their bow mode).
@@ -253,7 +253,7 @@ export function defaultSkillBar(c: Character): string[] {
 export function skillBarLayout(c: Character): (string | null)[] {
   const owned = new Set(barSkills(c));
   const seen = new Set<string>();
-  // Another weapon's basic attack (a Longbow's on a Shortbow) keeps its slot for this weapon's.
+  // Another weapon's basic attack (a Bow's has modes) keeps its slot for this weapon's.
   const basic = barSkills(c)[0];
   const isBasic = (id: string) => id === 'basic_attack' || !!SKILLS[id]?.modes;
   const saved = c.skillBar ?? [];
@@ -291,10 +291,11 @@ export function swapBarSlots(c: Character, a: number, b: number): void {
 }
 
 /**
- * A new level-1 Adventurer, with a Crude weapon (`weaponType`, '' = none) and Crude Leather (`armorType`, '' = none).
+ * A new level-1 Adventurer, with a Crude weapon (`weaponType`, '' = none), Crude Leather (`armorType`, '' = none) and
+ * nothing in the other hand unless given (`offhandType`).
  * Without talents every stat grows at 100% (grade C).
  */
-export function createCharacter(name: string, color = PALETTE[0], weaponType = DEFAULT_WEAPON, look?: Look, talents?: Talents, armorType = 'leather'): Character {
+export function createCharacter(name: string, color = PALETTE[0], weaponType = DEFAULT_WEAPON, look?: Look, talents?: Talents, armorType = 'leather', offhandType = ''): Character {
   const id = newId();
   return {
     id,
@@ -302,6 +303,7 @@ export function createCharacter(name: string, color = PALETTE[0], weaponType = D
     level: 1,
     xp: 0,
     weapon: weaponType ? gear(weaponType) : null,
+    offhand: offhandType ? gear(offhandType) : null,
     armor: armorType ? gear(armorType) : null,
     skillIds: [],
     appearance: { color, look: look ?? lookFromModel(modelFor(id)) },
@@ -325,16 +327,15 @@ export function cloneCharacter(c: Character): Character {
   return JSON.parse(JSON.stringify(c)) as Character;
 }
 
-/** A weapon or armor that exists, at a quality the party can own; anything else is dropped (null). */
-function validGear(g: Gear | null | undefined, kind: 'weapon' | 'armor'): Gear | null {
-  const def = g && (kind === 'weapon' ? WEAPONS[g.type] : ARMORS[g.type]);
+/** A piece of gear that exists, at a quality the party can own; anything else is dropped (null). */
+function validGear(g: Gear | null | undefined, kind: GearKind): Gear | null {
+  const def = g && GEAR_DEFS[kind][g.type];
   return g && def && !def.builtIn && QUALITIES[g.quality] && !QUALITIES[g.quality].enemyOnly ? g : null;
 }
 
 /** Ensure gear/skills are legal for the character's level. */
 export function sanitizeLoadout(c: Character): void {
-  c.weapon = validGear(c.weapon, 'weapon');
-  c.armor = validGear(c.armor, 'armor');
+  for (const kind of GEAR_KINDS) c[kind] = validGear(c[kind], kind);
   tidyTreeSkills(c);
   trimTreePoints(c, skillPoints(c));
   // Passives: up to the level's slots, and the skill points tree skills leave.

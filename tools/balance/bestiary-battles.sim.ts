@@ -46,8 +46,8 @@ function addEnemy(st: Partial<Stats>, ai: string, skills: string[], name = 'test
 
 /** The weapon a type that attacks with one fights with here: its first loadout's, or the one it is described with. */
 const WEAPON: Record<string, string> = {
-  kobold: 'spear', goblin: 'spear', hobgoblin: 'sword_shield', gnoll: 'mace_shield', orc: 'sword_shield', lizardfolk: 'spear',
-  skeleton: 'sword_shield', death_knight: 'greatsword', hobgoblin_captain: 'sword_shield', orc_warchief: 'greatsword',
+  kobold: 'spear', goblin: 'spear', hobgoblin: 'sword', gnoll: 'mace', orc: 'sword', lizardfolk: 'spear',
+  skeleton: 'sword', death_knight: 'greatsword', hobgoblin_captain: 'sword', orc_warchief: 'greatsword',
 };
 
 /**

@@ -16,7 +16,7 @@ import { fairReward, makeQuest, mostLoot, typeStrength } from '../src/game/board
 import { OBJECTIVES } from '../src/game/objective';
 import { parseSave, serializeSave } from '../src/game/save';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 /** The one item called `name` in the drops of `type`. */
 const drop = (type: string, name: string) => ENEMIES[type].drops.find((d) => d.name === name)!;
 const total = (drops: DropDef[], of: (d: DropDef) => number) => drops.reduce((n, d) => n + d.count * of(d), 0);
@@ -124,10 +124,11 @@ describe('enemy loot', () => {
     }
     expect(loot('hobgoblin')).toEqual([['weapon', expect.stringMatching(/^Crude /), 10], ['trophy', 'Hobgoblin Ear', 20]]);
     // Humans leave the weapon and armor they have, but nothing Shoddy.
-    const bandit = { ...makeEnemy('bandit', 3, makeRng(4)), weapon: { type: 'spear', quality: 'common' }, armor: { type: 'leather', quality: 'shoddy' } };
+    const bandit = { ...makeEnemy('bandit', 3, makeRng(4)), weapon: { type: 'spear', quality: 'common' }, offhand: null, armor: { type: 'leather', quality: 'shoddy' } };
     expect(enemyLoot(bandit)).toEqual([{ id: expect.any(String), kind: 'weapon', type: 'spear', quality: 'common' }]);
     expect(enemyLoot({ ...bandit, armor: { type: 'leather', quality: 'crude' } }).map(itemName)).toEqual(['Common Spear', 'Crude Leather']);
     expect(enemyLoot({ ...bandit, weapon: { type: 'spear', quality: 'shoddy' } })).toEqual([]);
+    expect(enemyLoot({ ...bandit, weapon: { type: 'sword', quality: 'shoddy' }, offhand: { type: 'shield', quality: 'crude' } }).map(itemName)).toEqual(['Crude Shield']);
   });
 
   it('a win brings the drops of the dead and the captured; a defeat brings nothing', () => {

@@ -9,7 +9,7 @@ import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 import { questSite, returnHome, setOut, travelToward, travellers } from '../src/game/travel';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 function join(s: GameState, slave = false): Character {
   const c = randomAdventurer(4, makeRng(s.party.length + 5));
   c.traits = ['hardy'];

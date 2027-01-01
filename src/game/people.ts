@@ -1,8 +1,8 @@
 // Random people for Arch City: names, looks, and ready-to-fight adventurers.
-import { CLASSES, type ClassId } from '../data/classes';
+import type { ClassId } from '../data/classes';
 import { ADVENTURER_GEAR, PALETTE } from '../data/content';
-import { classOf, rollClass, spendPoints } from './classes';
-import { gear, rollGearQuality } from './gear';
+import { classGear, classOf, rollClass, spendPoints } from './classes';
+import { rollGearQuality } from './gear';
 import {
   FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
   type BodyModel, type Character, type FaceShape, type FacialHair, type HairColor, type HairStyle, type Look, type Sex, type SkinTone, type TraitId,
@@ -192,15 +192,13 @@ export function randomAdventurer(
   const look = randomLook(rng);
   const talents = rollTalents(rng);
   const classId = opts.classId ?? rollClass(rng, talents);
-  // Each piece rolled once: Masterwork, Fine or Common with chances growing per level, else Crude (adventurerGear).
-  const piece = (types: readonly string[]) => gear(pick(types, rng), rollGearQuality(ADVENTURER_GEAR.chancePerLevel, level, rng()));
   const c: Character = {
     id: newId(),
     name: opts.name ?? randomName(look.sex, rng, opts.avoidNames),
     level,
     xp: 0,
-    weapon: opts.unarmed ? null : piece(CLASSES[classId].weapons),
-    armor: opts.unarmed ? null : piece(CLASSES[classId].armors),
+    // Each piece rolled once: Masterwork, Fine or Common with chances growing per level, else Crude (adventurerGear).
+    ...(opts.unarmed ? { weapon: null, offhand: null, armor: null } : classGear(classId, rng, () => rollGearQuality(ADVENTURER_GEAR.chancePerLevel, level, rng()))),
     skillIds: [],
     appearance: { color: pick(PALETTE, rng), look },
     talents,

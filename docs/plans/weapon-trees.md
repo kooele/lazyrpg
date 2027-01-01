@@ -1,57 +1,40 @@
 # Weapons, Off Hands and Weapon Skill Trees (Plan)
 
-Status: **proposal, second draft, nothing built.** Settled: main weapons and off hands are separate pieces, each main
-weapon has its own tree, off hands only give a small fixed effect, and Weapon Master is broken up among the weapons.
-Numbers are starting points for a balance pass. ★ needs a new mechanic; ✓ is a skill the game has today. What's still
-open is under [Decisions](#decisions).
+Status: **step 1 (Hands) is built, in 0.5; the trees aren't.** Main weapons and off hands are separate pieces, each main weapon
+gets its own tree, off hands bring a small fixed effect, and Weapon Master is broken up among the weapons. The weapons are
+there for physical fighters: spellcasters all carry a Staff for now, and magic weapons are a design of their own for
+later. Numbers are starting points for a balance pass. ★ needs a new mechanic; ✓ is a skill the game has today.
 
-## Weapons
+## Weapons (Built)
 
 | Hands | Weapons |
 |---|---|
-| One hand | Sword, Mace, Dagger, **Wand** (suggested) |
-| Off hand | Shield, Dagger, Hand Bow, **Crystal** (suggested) |
+| One hand | Sword, Mace, Dagger |
+| Off hand | Shield, Dagger, Hand Bow |
 | Two hands | Greatsword, Spear, Bow, Staff |
 
-### What was missing
-
-The list left the Crystal without a place, and with the Staff as the only magic weapon every caster would carry the same
-thing. Two additions fix that:
-
-- **Wand**, a one-handed magic weapon. It takes over the Crystal's job: magic damage on one target.
-- **Crystal**, as an off hand.
-
-Nothing else is missing. The gaps the first draft wanted five new weapons for close by themselves:
-
-| Gap | Now covered by |
-|---|---|
-| Caster who can stand in front | Wand + Shield |
-| Using P.Atk and M.Atk together | Sword + Crystal |
-| Ranged damage against armor | Piercing Shot in the Bow's tree |
-| Pulling enemies out of position | Hook in the Spear's tree |
-| Support for physical fighters | Still open. A **Horn** in the off hand could do it later: 1 AP, allies within 3 tiles get +10% P.Atk and M.Atk for a turn |
-
-### One-handed or two-handed
-
-- **One hand:** 15 base P.Atk as now, and an off hand of your choice. The off hand can be left empty.
-- **Two hands:** 20 base P.Atk as now, and a free skill of the weapon's own instead: Circle Swing ✓ (Greatsword, Spear),
-  Switch Mode ✓ (Bow), Magic Bolt ✓ (Staff).
-- **One Bow** replaces the Longbow and Shortbow: range 5, no Movement penalty. Its tree splits into the two styles at level 8.
-- **Wand:** its Basic Attack is a magic shot, 70% M.Atk at range 4. ★
+- **One-handed weapons and off hands share what a two-handed weapon is worth, 60% and 40%:** in price (a Fine Sword 300 gold, a
+  Fine Shield 200, a Fine Greatsword 500), in rush renown, and in base stats (18 points and 12, next to 30).
+- **Each has a quality of its own.** The off hand is a third slot, and can be left empty.
+- **A two-handed weapon** brings a skill of its own instead: Circle Swing (Greatsword, Spear), Switch Mode (Bow), Magic Bolt
+  (Staff). An off hand stays in its slot meanwhile, unused.
+- **One Bow** replaces the Longbow and Shortbow: range 5, no Movement penalty, 80% up close. Its tree splits into the two styles at
+  level 8.
 
 ### Off hands
 
-Small, always the same, and no tree. They have no quality: one price, and the effect never needs upgrading.
-
-| Off hand | Effect |
-|---|---|
-| Shield | **Duel:** the enemy you're engaged with deals 15% less damage to you ★. **Shield Wall:** +10% Defense, and 10% more for each ally with a shield next to you, up to +30% ★ |
-| Dagger | **Quick Attack** ✓: 1 AP, a 60% basic attack, 15 mana, cooldown 2 (80% and 20 mana today) |
-| Hand Bow | **Shot:** 1 AP, 70%, range 4, no mana, not while engaged. It starts each battle loaded. **Reload:** 1 AP ★ |
-| Crystal | 25% M.Pen, and **Magic Bolt** ✓ |
+| Off hand | Base stats (Crude) | Effect |
+|---|---|---|
+| Shield | 12 Def | **Guard:** the enemy you're engaged with deals 15% less damage to you, and each ally with a shield next to you gives you +10% Defense, up to +30%. Shield Slam too, until it moves to the Sword's and Mace's trees |
+| Dagger | 6 P.Atk, 4 M.Atk, 2 P.Pen | **Quick Attack:** 1 AP, a 60% basic attack, 15 mana, cooldown 2 |
+| Hand Bow | 8 P.Atk, 4 M.Atk | **Hand Bow Shot:** 1 AP, 70%, range 4, no mana, not while engaged. It starts each battle loaded. **Reload:** 1 AP |
 
 The Dagger and the Hand Bow give about the same damage a turn. The Dagger costs mana and the Hand Bow an extra AP, which a
 unit that stands still has to spare.
+
+Left for later: pulling enemies out of position (Hook, in the Spear's tree), ranged damage against armor (Piercing Shot, in
+the Bow's), and support for physical fighters. A **Horn** in the off hand could do that one: 1 AP, allies within 3 tiles get
++10% P.Atk and M.Atk for a turn.
 
 ### Who carries what
 
@@ -62,11 +45,9 @@ unit that stands still has to spare.
 | Lancer | Spear |
 | Rogue | Dagger + Dagger or Hand Bow |
 | Archer | Bow |
-| Elementalist | Staff |
-| Arcanist | Wand + Crystal |
-| Cleric | Staff, or Wand + Shield |
-| Paladin | Mace + Shield |
-| Spellblade | Sword + Crystal, or Greatsword |
+| Elementalist, Arcanist, Cleric | Staff |
+| Paladin | Mace or Sword + Shield |
+| Spellblade | Greatsword, Spear, or Sword or Dagger + Dagger or Shield |
 
 ## What a hit is worth
 
@@ -226,50 +207,15 @@ Its ×1.2 M.Atk already makes it strong, so the tree adds options, not damage. M
 | 8 | Gentle Hand ★ | Mastery | Your area spells deal half damage to allies |
 | 12 | Sanctuary | 3 AP, 90 mana, cd 5 | Cleanses allies within 3 tiles and heals them for 60% of your M.Atk |
 
-### Wand: Magic Burst
-
-One enemy at a time. The off hand makes it safer (Shield) or sharper (Crystal).
-
-| Lv | Skill | Cost | Effect |
-|---|---|---|---|
-| 1 | Focused Beam | 3 AP, 40 / 50 / 60 mana, cd 3 | 200 / 220 / 240% M.Atk to one enemy |
-| 3 | Overcharge ★ | Free, 30 mana, cd 2 | Your next spell this turn deals 30% more |
-| 5 | Piercing Ray *or* | 2 AP, 50 mana, cd 3 | 130% M.Atk to everyone in a line of 5 tiles |
-| 5 | Unravel ★ | 1 AP, 25 mana, cd 3 | Strips shields, and −50 Resist for 2 turns |
-| 8 | Resonance ★ | Mastery | A spell on the enemy you last hit deals 15% more |
-| 12 | Feedback ★ | Mastery | A kill gives back the mana the spell cost, once a turn |
-
-## Saves
-
-Most weapon ids change, so old saves would hold weapons that no longer exist:
-
-| Today | Becomes |
-|---|---|
-| Sword and Shield | Sword + Shield |
-| Mace and Shield | Mace + Shield |
-| Dagger and Hand Bow | Dagger + Hand Bow |
-| Twin Daggers | Dagger + Dagger |
-| Longbow, Shortbow | Bow |
-| Crystal | Wand + Crystal |
-
-Suggested: make this the start of **0.5**, a new game, which also does the renames waiting in `CLAUDE.md`. Otherwise a save
-can be converted with this table, with every weapon tree starting unlearned.
-
 ## Decisions
 
-1. **Wand and Crystal:** add them as above? Without the Wand, the Crystal becomes an off hand that only a Sword, Mace or Dagger
-   can use, and every pure caster carries a Staff.
-2. **Off hands without quality:** is one price and one effect for the whole game what "fixed" meant? With quality they'd be a
-   third piece to upgrade.
-3. **Version 0.5** or converting saves?
-
-Carried over from the first draft, and kept unless you say otherwise: masteries take no passive slot, and a weapon's tree is
-remembered, so switching back relearns it if the points are free.
+Kept from the first draft unless you say otherwise: masteries take no passive slot, and a weapon's tree is remembered, so
+switching back relearns it if the points are free.
 
 ## Order of work
 
-1. **Hands:** the off-hand slot, the split weapons and their art (each pair is one drawing today), the Smithy and Equipment
-   screens, enemies' kits and the classes.
+1. **Hands** (built in 0.5): the off-hand slot, the split weapons and their art, the Smithy and Equipment screens, enemies' kits
+   and the classes.
 2. **Trees with today's skills:** the Weapon tab, refunds, the eight ✓ skills in their new places, and the new Double Strike.
 3. **New skills,** a weapon at a time, starting with Spear and Bow.
-4. **A full balance pass** (`tools/balance/README.md`), which also covers the move to 3 AP.
+4. **A full balance pass** (`tools/balance/README.md`), which also covers the move to 3 AP and step 1.

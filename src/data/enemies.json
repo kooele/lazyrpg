@@ -468,7 +468,7 @@
       "skills": ["spike_trap", "pack_tactics"],
       "loadouts": [
         {"name": "Kobold Spearman", "weapon": "spear", "weight": 3, "skills": []},
-        {"name": "Kobold Slinger", "weapon": "shortbow", "skills": []}
+        {"name": "Kobold Slinger", "weapon": "bow", "skills": []}
       ],
       "gearQuality": "goblin",
       "weaponSkillUse": "basic",
@@ -489,7 +489,7 @@
       "skills": ["nimble_escape"],
       "loadouts": [
         {"name": "Goblin Spearman", "weapon": "spear", "weight": 5, "skills": []},
-        {"name": "Goblin Archer", "weapon": "shortbow", "skills": []},
+        {"name": "Goblin Archer", "weapon": "bow", "skills": []},
         {"name": "Goblin Shaman", "weapon": "staff", "skills": ["hex"]}
       ],
       "gearQuality": "goblin",
@@ -499,7 +499,7 @@
         {"name": "Stolen Trinkets", "kind": "valuable", "kg": 0.3, "value": 5}
       ],
       "abilities": [
-        {"name": "Weapon Attack", "does": "spear, shortbow or staff", "skill": "basic_attack"},
+        {"name": "Weapon Attack", "does": "spear, bow or staff", "skill": "basic_attack"},
         {"name": "Nimble Escape", "does": "each turn, once it has used up its AP, a free move with half its Movement", "skill": "nimble_escape"},
         {"name": "Hex", "does": "shaman only: magic at 5 tiles that Corrodes (-25% Defense)", "skill": "hex"}
       ]
@@ -511,9 +511,9 @@
       "stats": {"health": 980, "pAtk": 235, "defense": 130, "resist": 35, "movement": 16, "vision": 6},
       "skills": ["shield_wall"],
       "loadouts": [
-        {"name": "Hobgoblin Soldier", "weapon": "sword_shield", "weight": 3, "skills": []},
+        {"name": "Hobgoblin Soldier", "weapon": "sword", "offhand": "shield", "weight": 3, "skills": []},
         {"name": "Hobgoblin Spearman", "weapon": "spear", "weight": 2, "skills": []},
-        {"name": "Hobgoblin Archer", "weapon": "longbow", "skills": ["volley"]}
+        {"name": "Hobgoblin Archer", "weapon": "bow", "skills": ["volley"]}
       ],
       "weaponSkillUse": "basic",
       "gearQuality": "crude",
@@ -533,7 +533,7 @@
       "stats": {"health": 1870, "pAtk": 395, "defense": 190, "resist": 50, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "sunder", "war_cry"],
       "loadouts": [
-        {"name": "Hobgoblin Captain", "weapon": "sword_shield", "skills": []}
+        {"name": "Hobgoblin Captain", "weapon": "sword", "offhand": "shield", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "gearQuality": "crude",
@@ -571,8 +571,8 @@
       "stats": {"health": 1240, "pAtk": 130, "defense": 45, "resist": 25, "movement": 20, "vision": 7},
       "skills": ["gnoll_bite"],
       "loadouts": [
-        {"name": "Gnoll Flailer", "weapon": "mace_shield", "weight": 3, "skills": []},
-        {"name": "Gnoll Archer", "weapon": "longbow", "skills": []}
+        {"name": "Gnoll Flailer", "weapon": "mace", "offhand": "shield", "weight": 3, "skills": []},
+        {"name": "Gnoll Archer", "weapon": "bow", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "gearQuality": "primitive",
@@ -592,7 +592,7 @@
       "stats": {"health": 1370, "pAtk": 315, "defense": 80, "resist": 30, "movement": 16, "vision": 6},
       "skills": ["cleave", "aggressive"],
       "loadouts": [
-        {"name": "Orc Warrior", "weapon": "sword_shield", "weight": 3, "skills": []},
+        {"name": "Orc Warrior", "weapon": "sword", "offhand": "shield", "weight": 3, "skills": []},
         {"name": "Orc Berserker", "weapon": "greatsword", "weight": 2, "skills": []},
         {"name": "Orc Spearman", "weapon": "spear", "weight": 2, "skills": []}
       ],
@@ -744,9 +744,9 @@
       "stats": {"health": 410, "pAtk": 175, "defense": 60, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["bone_pile"],
       "loadouts": [
-        {"name": "Skeleton Warrior", "weapon": "sword_shield", "weight": 3, "skills": []},
+        {"name": "Skeleton Warrior", "weapon": "sword", "offhand": "shield", "weight": 3, "skills": []},
         {"name": "Skeleton Spearman", "weapon": "spear", "weight": 2, "skills": []},
-        {"name": "Skeleton Archer", "weapon": "longbow", "skills": []}
+        {"name": "Skeleton Archer", "weapon": "bow", "skills": []}
       ],
       "gearQuality": "rusted",
       "weaponSkillUse": "basic",
@@ -896,7 +896,7 @@
       "skills": ["grim_harvest", "reaping_arc", "death_mark", "ride_down"],
       "loadouts": [
         {"name": "Death Knight", "weapon": "greatsword", "armor": "plate", "weight": 2, "skills": []},
-        {"name": "Death Knight", "weapon": "mace_shield", "armor": "plate", "skills": []}
+        {"name": "Death Knight", "weapon": "mace", "offhand": "shield", "armor": "plate", "skills": []}
       ],
       "gearQuality": "cursed",
       "weaponSkillUse": "basic",
@@ -1055,15 +1055,15 @@
     "bandit": {
       "name": "Bandit", "category": "human", "ai": "human", "level": 3, "size": "a highway robber", "power": 0.98, "threat": {"subjugation": 0.69, "collect": 0.74, "explore": 0.66, "assault": 0.93, "defense": 1.11, "treasure": 0.64, "bounty": 0.75},
       "art": {"kind": "human", "models": ["b1", "b2", "b3", "b4"]},
-      "adventurer": {"build": "warrior", "weapon": "sword_shield", "armor": "leather", "quality": "crude"},
+      "adventurer": {"build": "warrior", "weapon": "sword", "offhand": "shield", "armor": "leather", "quality": "crude"},
       "stats": {"health": 760, "pAtk": 170, "mAtk": 130, "defense": 75, "resist": 35, "movement": 16, "vision": 6},
       "skills": ["throw_knife"],
       "loadouts": [
-        {"name": "Bandit Thug", "weapon": "sword_shield", "armor": "leather", "weight": 2, "skills": ["shove"]},
+        {"name": "Bandit Thug", "weapon": "sword", "offhand": "shield", "armor": "leather", "weight": 2, "skills": ["shove"]},
         {"name": "Bandit Lancer", "weapon": "spear", "armor": "leather", "weight": 2, "skills": []},
-        {"name": "Bandit Archer", "weapon": "shortbow", "armor": "leather", "skills": ["hamstring_shot"]},
+        {"name": "Bandit Archer", "weapon": "bow", "armor": "leather", "skills": ["hamstring_shot"]},
         {"name": "Bandit Hexer", "weapon": "staff", "skills": ["hex"]},
-        {"name": "Bandit Cutthroat", "weapon": "dagger", "armor": "leather", "weight": 2, "skills": ["swap_crossbow"]}
+        {"name": "Bandit Cutthroat", "weapon": "dagger", "offhand": "hand_bow", "armor": "leather", "weight": 2, "skills": ["hand_bow_shot", "reload"]}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
@@ -1075,11 +1075,11 @@
     "poacher": {
       "name": "Poacher", "category": "human", "ai": "human", "level": 4, "size": "a woodsman with a bow", "power": 0.94, "threat": {"subjugation": 0.71, "collect": 0.76, "explore": 0.71, "assault": 1.16, "defense": 0.93, "treasure": 0.66},
       "art": {"kind": "human", "models": ["b3"]},
-      "adventurer": {"build": "archer", "weapon": "longbow", "armor": "leather", "quality": "crude"},
+      "adventurer": {"build": "archer", "weapon": "bow", "armor": "leather", "quality": "crude"},
       "stats": {"health": 1010, "pAtk": 235, "mAtk": 170, "defense": 70, "resist": 40, "movement": 13, "vision": 6},
       "skills": ["hamstring_shot", "snare"],
       "loadouts": [
-        {"name": "Poacher", "weapon": "longbow", "armor": "leather", "skills": []}
+        {"name": "Poacher", "weapon": "bow", "armor": "leather", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "drops": [
@@ -1094,16 +1094,16 @@
     "corsair": {
       "name": "Corsair", "category": "human", "ai": "human", "level": 5, "size": "a sea raider", "power": 1.11, "threat": {"subjugation": 0.67, "collect": 0.7, "explore": 0.68, "assault": 0.89, "defense": 0.88, "treasure": 0.61, "bounty": 0.75},
       "art": {"kind": "human", "models": ["b4"]},
-      "adventurer": {"build": "warrior", "weapon": "dagger", "armor": "leather", "quality": "common"},
+      "adventurer": {"build": "warrior", "weapon": "sword", "offhand": "hand_bow", "armor": "leather", "quality": "common"},
       "stats": {"health": 940, "pAtk": 165, "mAtk": 125, "defense": 105, "resist": 45, "movement": 16, "vision": 6, "pPen": 10},
       "skills": ["dirty_fighting"],
       "loadouts": [
-        {"name": "Corsair", "weapon": "dagger", "armor": "leather", "skills": ["swap_crossbow"]}
+        {"name": "Corsair", "weapon": "sword", "offhand": "hand_bow", "armor": "leather", "skills": ["hand_bow_shot", "reload"]}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
         {"name": "Cutlass", "does": "basic attack", "skill": "basic_attack"},
-        {"name": "Hand Crossbow", "does": "a shot at 4 tiles", "skill": "swap_crossbow"},
+        {"name": "Hand Bow", "does": "a shot at 4 tiles, then a Reload", "skill": "hand_bow_shot"},
         {"name": "Dirty Fighting", "does": "Blinds", "skill": "dirty_fighting"}
       ]
     },
@@ -1134,9 +1134,9 @@
       "stats": {"health": 1030, "pAtk": 415, "mAtk": 300, "defense": 168, "resist": 60, "movement": 16, "vision": 6},
       "skills": [],
       "loadouts": [
-        {"name": "Renegade Shieldman", "weapon": "sword_shield", "armor": "mail", "weight": 3, "skills": ["shield_wall"]},
+        {"name": "Renegade Shieldman", "weapon": "sword", "offhand": "shield", "armor": "mail", "weight": 3, "skills": ["shield_wall"]},
         {"name": "Renegade Spearman", "weapon": "spear", "armor": "mail", "weight": 3, "skills": ["set_spear"]},
-        {"name": "Renegade Archer", "weapon": "longbow", "armor": "leather", "weight": 2, "skills": ["hamstring_shot"]}
+        {"name": "Renegade Archer", "weapon": "bow", "armor": "leather", "weight": 2, "skills": ["hamstring_shot"]}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
@@ -1149,11 +1149,11 @@
     "bandit_chief": {
       "name": "Bandit Chief", "category": "human", "ai": "human", "level": 10, "size": "a veteran outlaw", "power": 0.99, "threat": {"explore": 0.57, "collect": 0.8, "subjugation": 0.68, "assault": 1.16, "defense": 0.92, "bounty": 0.69, "treasure": 0.63},
       "art": {"kind": "human", "models": ["b1"]},
-      "adventurer": {"build": "warrior", "weapon": "sword_shield", "armor": "mail", "quality": "common"},
+      "adventurer": {"build": "warrior", "weapon": "sword", "offhand": "shield", "armor": "mail", "quality": "common"},
       "stats": {"health": 1470, "pAtk": 260, "mAtk": 200, "defense": 210, "resist": 70, "movement": 16, "vision": 6},
       "skills": ["dirty_fighting", "war_cry"],
       "loadouts": [
-        {"name": "Bandit Chief", "weapon": "sword_shield", "armor": "mail", "skills": []}
+        {"name": "Bandit Chief", "weapon": "sword", "offhand": "shield", "armor": "mail", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "drops": [
@@ -1168,11 +1168,11 @@
     "renegade_captain": {
       "name": "Renegade Captain", "category": "human", "ai": "human", "level": 12, "size": "a seasoned officer turned outlaw", "power": 1.08, "threat": {"explore": 0.6, "collect": 0.77, "subjugation": 0.69, "assault": 0.84, "defense": 1.04, "bounty": 0.7, "treasure": 0.63},
       "art": {"kind": "human", "models": ["m2"]},
-      "adventurer": {"build": "warrior", "weapon": "sword_shield", "armor": "mail", "quality": "fine"},
+      "adventurer": {"build": "warrior", "weapon": "sword", "offhand": "shield", "armor": "mail", "quality": "fine"},
       "stats": {"health": 1310, "pAtk": 255, "mAtk": 180, "defense": 336, "resist": 80, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "sunder", "war_cry"],
       "loadouts": [
-        {"name": "Renegade Captain", "weapon": "sword_shield", "armor": "mail", "skills": []}
+        {"name": "Renegade Captain", "weapon": "sword", "offhand": "shield", "armor": "mail", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
@@ -1185,11 +1185,11 @@
     "assassin": {
       "name": "Assassin", "category": "human", "ai": "human", "level": 12, "size": "a killer for hire", "power": 1.22, "threat": {"collect": 0.71, "explore": 0.72, "assault": 0.73, "defense": 0.91, "treasure": 0.6, "bounty": 0.72, "subjugation": 0.66},
       "art": {"kind": "human", "models": ["f2", "m3"]},
-      "adventurer": {"build": "archer", "weapon": "twin_daggers", "armor": "leather", "quality": "fine"},
+      "adventurer": {"build": "archer", "weapon": "dagger", "offhand": "dagger", "armor": "leather", "quality": "fine"},
       "stats": {"health": 1270, "pAtk": 270, "mAtk": 155, "defense": 200, "resist": 80, "movement": 16, "vision": 6, "pPen": 20},
       "skills": ["poisoned_blade", "kill_vanish"],
       "loadouts": [
-        {"name": "Assassin", "weapon": "twin_daggers", "armor": "leather", "skills": []}
+        {"name": "Assassin", "weapon": "dagger", "offhand": "dagger", "armor": "leather", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "drops": [
@@ -1224,11 +1224,11 @@
     "black_knight": {
       "name": "Black Knight", "category": "human", "ai": "human", "level": 16, "size": "a disgraced knight in black plate", "power": 1.06, "threat": {"collect": 0.83, "explore": 0.64, "assault": 0.93, "defense": 0.93, "treasure": 0.74, "bounty": 0.66, "subjugation": 0.7},
       "art": {"kind": "human", "models": ["m1", "m3"]},
-      "adventurer": {"build": "guardian", "weapon": "sword_shield", "armor": "plate", "quality": "fine"},
+      "adventurer": {"build": "guardian", "weapon": "sword", "offhand": "shield", "armor": "plate", "quality": "fine"},
       "stats": {"health": 1660, "pAtk": 380, "mAtk": 285, "defense": 486, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "ride_down", "challenge"],
       "loadouts": [
-        {"name": "Black Knight", "weapon": "sword_shield", "armor": "plate", "skills": []}
+        {"name": "Black Knight", "weapon": "sword", "offhand": "shield", "armor": "plate", "skills": []}
       ],
       "weaponSkillUse": "basic",
       "abilities": [

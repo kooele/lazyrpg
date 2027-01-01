@@ -1,6 +1,6 @@
 // Game content loaded from the editable JSON files in this folder:
 //   skills.json  – skills, tags, status effects, skill trees
-//   equipment.json – weapons and armor (base stats, stat modifiers, granted skills) and quality tiers
+//   equipment.json – weapons, off hands and armor (base stats, stat modifiers, granted skills) and quality tiers
 // Everything is validated on load; a mistake fails with a message naming the field.
 import skillsRaw from './skills.json';
 import equipmentRaw from './equipment.json';
@@ -10,7 +10,7 @@ import {
   type ApCost,
   type ConeDef, type DamagePart, type LosRule, type SkillDef, type SkillTab, type SkillTarget, type SkillTreeDef,
   ELEMENTS,
-  type ArmorDef, type QualityDef, type Stats, type StatusDef, type TagDef, type WeaponDef, type ZoneDef,
+  type ArmorDef, type GearDef, type GearKind, type OffhandDef, type QualityDef, type Stats, type StatusDef, type TagDef, type WeaponDef, type ZoneDef,
 } from './types';
 
 /** Chance per level that a piece of gear is at least Common, at least Fine, and Masterwork. */
@@ -22,6 +22,9 @@ export interface GearChances {
 
 export interface GameContent {
   weapons: Record<string, WeaponDef>;
+  offhands: Record<string, OffhandDef>;
+  /** A one-handed weapon's and an off hand's shares of what a two-handed weapon of their quality is worth. */
+  pairSplit: { main: number; off: number };
   armors: Record<string, ArmorDef>;
   qualities: Record<string, QualityDef>;
   /** Guild hall adventurers' gear: chance per level that a piece is at least Common / at least Fine / Masterwork (one roll per piece; gear.ts). */
@@ -286,10 +289,6 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       dormant: S.bool(st.dormant, `${p}.dormant`) || undefined,
       apLoss: S.optNum(st.apLoss, `${p}.apLoss`),
       failChance: S.optNum(st.failChance, `${p}.failChance`),
-      weaponSwap: st.weaponSwap === undefined ? undefined : (() => {
-        const o = S.obj(st.weaponSwap, `${p}.weaponSwap`);
-        return { range: S.num(o.range, `${p}.weaponSwap.range`), pPenPct: S.num(o.pPenPct ?? 0, `${p}.weaponSwap.pPenPct`) };
-      })(),
       quickCast: S.bool(st.quickCast, `${p}.quickCast`) || undefined,
       thisTurnOnly: S.bool(st.thisTurnOnly, `${p}.thisTurnOnly`) || undefined,
       freeBasicAttacks: S.bool(st.freeBasicAttacks, `${p}.freeBasicAttacks`) || undefined,
@@ -441,7 +440,8 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       pierce: S.optNum(r.pierce, `${p}.pierce`),
       weaponRangeBonus: S.optNum(r.weaponRangeBonus, `${p}.weaponRangeBonus`),
       cooldownAfterOff: S.bool(r.cooldownAfterOff, `${p}.cooldownAfterOff`) || undefined,
-      cooldownWhenSpent: S.bool(r.cooldownWhenSpent, `${p}.cooldownWhenSpent`) || undefined,
+      loaded: S.bool(r.loaded, `${p}.loaded`) || undefined,
+      loads: r.loads === undefined ? undefined : S.str(r.loads, `${p}.loads`),
       selfStatusPerUnitHit: r.selfStatusPerUnitHit === undefined ? undefined : statusList([r.selfStatusPerUnitHit], `${p}.selfStatusPerUnitHit`)[0],
       stealthVision: S.optNum(r.stealthVision, `${p}.stealthVision`),
       stealthMovement: S.optNum(r.stealthMovement, `${p}.stealthMovement`),
@@ -459,6 +459,11 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       statPct: r.statPct === undefined ? undefined : S.stats(r.statPct, `${p}.statPct`),
       injuryRatio: S.optNum(r.injuryRatio, `${p}.injuryRatio`),
       defensePerMissingHp: S.optNum(r.defensePerMissingHp, `${p}.defensePerMissingHp`),
+      opponentDamage: S.optNum(r.opponentDamage, `${p}.opponentDamage`),
+      shieldWall: r.shieldWall === undefined ? undefined : (() => {
+        const o = S.obj(r.shieldWall, `${p}.shieldWall`);
+        return { defense: S.num(o.defense, `${p}.shieldWall.defense`), max: S.num(o.max, `${p}.shieldWall.max`) };
+      })(),
       opportunityPin: r.opportunityPin === undefined ? undefined : statusList([r.opportunityPin], `${p}.opportunityPin`)[0],
       rerollStatus: S.bool(r.rerollStatus, `${p}.rerollStatus`) || undefined,
       allySpellStatus: r.allySpellStatus === undefined ? undefined : statusList([r.allySpellStatus], `${p}.allySpellStatus`)[0],
@@ -525,7 +530,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         return { status: st, turns: S.num(o.turns, `${p}.aura.turns`), radius: S.num(o.radius, `${p}.aura.radius`) };
       })(),
     };
-    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp',
+    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'opponentDamage', 'shieldWall',
       'opportunityPin', 'rerollStatus', 'allySpellStatus', 'allySpellShield', 'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'lightFooted', 'passThrough', 'onDeathSpawn', 'aura'] as const;
     for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
@@ -544,7 +549,6 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if ((skillTags.includes('movement') || skillTags.includes('leap')) && skill.rangeScale === undefined && !(Array.isArray(r.inherits) && r.inherits.includes('rangeScale'))) fail('skills.json', `${p}.rangeScale`, 'is required for "movement" and "leap" skills');
     if (skillTags.includes('movement') && skillTags.includes('leap')) fail('skills.json', `${p}.tags`, 'a skill is either "movement" or "leap", not both');
     if (skill.uses !== undefined && (skill.uses < 1 || !Number.isInteger(skill.uses))) fail('skills.json', `${p}.uses`, 'must be a whole number of 1 or more (uses per battle)');
-    if (skill.cooldownWhenSpent && !skill.toggleStatus) fail('skills.json', `${p}.cooldownWhenSpent`, 'goes with "toggleStatus"');
     if (skill.cooldownAfterOff && !skill.toggleStatus) fail('skills.json', `${p}.cooldownAfterOff`, 'goes with "toggleStatus"');
     if (skill.selfStatusPerUnitHit && !statuses[skill.selfStatusPerUnitHit.status].stacking) fail('skills.json', `${p}.selfStatusPerUnitHit`, 'needs a stacking status (a stack per unit hit)');
     if (skill.zone?.hitPerMana && !skill.zone.hit) fail('skills.json', `${p}.zone.hitPerMana`, 'goes with "hit"');
@@ -611,6 +615,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     });
   }
   checkTreeLinks(skills, skillTrees);
+  for (const s of Object.values(skills)) if (s.loads && !skills[s.loads]?.loaded) fail('skills.json', `skills.${s.id}.loads`, 'must be a skill with "loaded"');
   // Upgrades that use fields of the skill they replace (Blitz: Charge's range and damage). The game has no ranks yet,
   // so they take the original's rank 1; inheritFrom gives any other rank.
   for (const s of Object.values(skills)) if (s.inherits) for (const d of [s, ...(s.higherRanks ?? [])]) inheritFrom(d, skills[s.upgradeOf!]);
@@ -680,20 +685,20 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     const builtIn = W.bool(o.builtIn, `${p}.builtIn`);
     return { builtIn, kg: builtIn ? 0 : isKg(o.kg) ? o.kg : fail(F, `${p}.kg`, 'must be a weight in tenths of a kg, at least 0.1') };
   };
+  const gearSkills = (o: Record<string, unknown>, p: string) => W.arr(o.skills, `${p}.skills`).map((sid, j) => {
+    const sk = W.str(sid, `${p}.skills[${j}]`);
+    return skills[sk] ? sk : fail(F, `${p}.skills[${j}]`, `"${sk}" is not defined in skills.json`);
+  });
   const weapons: Record<string, WeaponDef> = {};
   for (const [id, raw] of entries(W.obj(eroot.weapons, 'weapons'))) {
     const p = `weapons.${id}`;
     const o = W.obj(raw, p);
-    const ws = W.arr(o.skills, `${p}.skills`).map((sid, j) => {
-      const sk = W.str(sid, `${p}.skills[${j}]`);
-      return skills[sk] ? sk : fail(F, `${p}.skills[${j}]`, `"${sk}" is not defined in skills.json`);
-    });
+    const ws = gearSkills(o, p);
     if (ws.length === 0) fail(F, `${p}.skills`, 'needs at least one skill (the first is the basic attack)');
     weapons[id] = {
       id,
       name: W.str(o.name, `${p}.name`),
-      class: W.str(o.class, `${p}.class`),
-      tag: W.str(o.tag, `${p}.tag`),
+      hands: o.hands === 1 || o.hands === 2 ? o.hands : fail(F, `${p}.hands`, 'must be 1 or 2'),
       art: W.str(o.art ?? id, `${p}.art`),
       description: W.str(o.description, `${p}.description`),
       ...gearStats(o, p),
@@ -702,6 +707,23 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       ...carried(o, p),
     };
   }
+  const offhands: Record<string, OffhandDef> = {};
+  for (const [id, raw] of entries(W.obj(eroot.offhands, 'offhands'))) {
+    const p = `offhands.${id}`;
+    const o = W.obj(raw, p);
+    const name = W.str(o.name, `${p}.name`);
+    offhands[id] = {
+      id, name,
+      pairName: W.str(o.pairName ?? name, `${p}.pairName`),
+      description: W.str(o.description, `${p}.description`),
+      ...gearStats(o, p),
+      skills: gearSkills(o, p),
+      ...carried(o, p),
+      builtIn: false,
+    };
+  }
+  const split = W.obj(eroot.pairSplit, 'pairSplit');
+  const pairSplit = { main: W.num(split.main, 'pairSplit.main'), off: W.num(split.off, 'pairSplit.off') };
   const armors: Record<string, ArmorDef> = {};
   for (const [id, raw] of entries(W.obj(eroot.armors, 'armors'))) {
     const p = `armors.${id}`;
@@ -721,13 +743,17 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
   builtIns(Object.values(weapons), 'weapons');
   builtIns(Object.values(armors), 'armors');
   if (!Object.values(weapons).some((w) => !w.builtIn)) fail(F, 'weapons', 'must define at least one weapon');
-  return { weapons, armors, qualities, adventurerGear, smithy, skills, tags, statuses, grounds, skillTabs, skillTrees, passives, basicSkills };
+  return { weapons, offhands, pairSplit, armors, qualities, adventurerGear, smithy, skills, tags, statuses, grounds, skillTabs, skillTrees, passives, basicSkills };
 }
 
 export const CONTENT: GameContent = parseContent(skillsRaw, equipmentRaw);
 export const WEAPONS = CONTENT.weapons;
+export const OFFHANDS = CONTENT.offhands;
 export const ARMORS = CONTENT.armors;
+/** The definitions of each kind of equipment, by type id. */
+export const GEAR_DEFS: Record<GearKind, Record<string, GearDef>> = { weapon: WEAPONS, offhand: OFFHANDS, armor: ARMORS };
 export const QUALITIES = CONTENT.qualities;
+export const PAIR_SPLIT = CONTENT.pairSplit;
 export const ADVENTURER_GEAR = CONTENT.adventurerGear;
 export const SMITHY = CONTENT.smithy;
 export const SKILLS = CONTENT.skills;
@@ -743,6 +769,8 @@ export const UNARMED = Object.values(WEAPONS).find((w) => w.builtIn)!.id;
 export const NO_ARMOR = Object.values(ARMORS).find((a) => a.builtIn)!.id;
 /** Weapons and armor that exist as items (everything but Unarmed and No Armor). */
 export const WEAPON_TYPES = Object.values(WEAPONS).filter((w) => !w.builtIn).map((w) => w.id);
+/** Off hands (in equipment.json order). */
+export const OFFHAND_TYPES = Object.keys(OFFHANDS);
 export const ARMOR_TYPES = Object.values(ARMORS).filter((a) => !a.builtIn).map((a) => a.id);
 /** The weapon a new Adventurer is offered first. */
 export const DEFAULT_WEAPON = WEAPON_TYPES[0];
@@ -916,7 +944,6 @@ export function skillEffect(s: SkillDef): string {
     const onHit = [st.weaponOnHit ? `+${damageText(st.weaponOnHit)}` : '', ...(st.weaponOnHitStatus ?? []).map(statusText)].filter(Boolean).join(' and ');
     const hit = onHit ? `Weapon attacks ${onHit} per hit${st.manaPerHit ? ` (${st.manaPerHit} mana each)` : ''}`
       : st.quickCast ? 'your next Mage spell of 2 or 3 AP costs 1 AP'
-        : st.weaponSwap ? `your next weapon attack is a shot: range ${tiles(st.weaponSwap.range)}${st.weaponSwap.pPenPct ? `, +${st.weaponSwap.pPenPct}% P.Pen` : ''}, needs line of sight`
         : st.statPct ? Object.entries(st.statPct).map(([k, v]) => `${(v ?? 0) > 0 ? '+' : ''}${pct(v ?? 0)} ${STAT_INFO[k as keyof Stats].short}`).join(', ') : st.name;
     if (st.thisTurnOnly) {
       parts.push(`Toggle: ${hit}; use again to cancel for a refund of its mana and cooldown (also refunded if the turn ends unused)`);
@@ -925,8 +952,9 @@ export function skillEffect(s: SkillDef): string {
     const upkeep = [st.manaPerTurn ? `${st.manaPerTurn} mana` : '', st.hpPctPerTurn ? `${pct(st.hpPctPerTurn)} of max HP` : ''].filter(Boolean).join(' and ');
     parts.push(`Toggle: ${hit}${upkeep ? `; ${upkeep} a turn while on${st.hpPctPerTurn ? ' (paid on switching on too)' : ''}` : ''}`);
     if (s.cooldownAfterOff) parts.push('Cooldown starts when it switches off');
-    if (s.cooldownWhenSpent) parts.push('Cooldown starts once it is used up');
   }
+  if (s.loaded) parts.push('Starts each battle loaded; empty after a shot');
+  if (s.loads) parts.push(`Readies ${SKILLS[s.loads].name} again`);
   if (s.applyStatus?.some((a) => STATUSES[a.status].bonusMove)) parts.push('The next time you use a skill of 2 AP or more this turn, or your last AP: a free move (walk, or a Movement, Leap or Teleport skill); refunded if the turn ends without it');
   if (s.teleport) parts.push(s.charge ? 'Teleport next to the target' : 'Teleport');
   else if (hasTag(s, 'leap')) parts.push(s.charge ? 'Leap next to the target' : 'Leap to the tile');

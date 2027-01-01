@@ -16,7 +16,7 @@ import { resolveShowmatch, showmatchCheck } from '../src/game/showmatch';
 import { takeReveals } from '../src/game/traits';
 import { wealthOf } from '../src/game/wealth';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 
 describe('rival parties', () => {
   it('are made of full adventurers with talents, skills, gear, wealth and a personality', () => {
@@ -326,7 +326,7 @@ describe('how rival parties live', () => {
     let full = 0;
     let all = 0;
     for (const seed of [1, 2]) {
-      const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
+      const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(seed));
       const rng = makeRng(seed * 7);
       for (let d = 0; d < 240; d++) {
         s.day += 1;

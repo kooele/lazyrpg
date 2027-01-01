@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { penLine, statEffectPct } from '../game/battle';
 import {
-  ARMORS, ARMOR_TYPES, BASIC_SKILLS, NAME_MAX_LENGTH, PALETTE, PASSIVE_LEVELS, PASSIVE_SKILLS, isSupport, prerequisites, SKILLS, SKILL_TABS, TREE_SKILLS, WEAPONS, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
+  BASIC_SKILLS, NAME_MAX_LENGTH, OFFHAND_TYPES, PALETTE, PASSIVE_LEVELS, PASSIVE_SKILLS, isSupport, prerequisites, SKILLS, SKILL_TABS, TREE_SKILLS, WEAPONS, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
 } from '../data/content';
 import { STAT_CONFIG, visibleStatKeys } from '../data/stats';
 import {
@@ -26,7 +26,7 @@ import { COLORS, HIDDEN_TRAIT_TIP, ScrollList, Tooltip, addGlow, button, figure,
 import { GUILD } from '../data/guild';
 import { skillShape, type ReachContext } from '../game/reach';
 import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
-import { figureKit, gear, gearBase, gearModifier, gearTooltip, weaponName, weaponOf } from '../game/gear';
+import { GEAR_GROUPS, bothHands, figureKit, gear, gearBase, gearModifier, gearSkills, gearTooltip, offhandBlock, shortName, weaponName, weaponOf } from '../game/gear';
 
 interface CreatorData {
   /**
@@ -95,9 +95,11 @@ export class CharacterCreatorScene extends Phaser.Scene {
       this.draft = cloneCharacter(existing);
     } else {
       const look = randomLook(Math.random);
-      const weapons = WEAPON_TYPES;
+      // Quick Battle recruits each come with another weapon, and another off hand if it leaves a hand free.
       const n = this.mode === 'demo' ? requireDemo().party.length : 0;
-      this.draft = createCharacter(randomName(look.sex, Math.random), PALETTE[Math.floor(Math.random() * PALETTE.length)], weapons[n % weapons.length], look, rollTalents(Math.random));
+      const weapon = WEAPON_TYPES[n % WEAPON_TYPES.length];
+      const offhand = WEAPONS[weapon].hands === 1 ? OFFHAND_TYPES[n % OFFHAND_TYPES.length] : '';
+      this.draft = createCharacter(randomName(look.sex, Math.random), PALETTE[Math.floor(Math.random() * PALETTE.length)], weapon, look, rollTalents(Math.random), 'leather', offhand);
       // Quick Battle recruits come at the camp's chosen level (with its skill points).
       if (this.mode === 'demo') fitToLevel(this.draft, requireDemo().level);
       // A custom recruit starts with every talent at the lowest grade the guild will look for (D), and no traits (good
@@ -350,10 +352,9 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (this.debugEdit) this.levelEdit(L, 342, 96);
     else L.add(text(this, 342, 96, `Level ${d.level}${this.mode === 'edit' ? ` · ${d.xp}/${xpToNext(d.level)} XP` : ''}`, { color: COLORS.dim, fontSize: '12px' }));
     this.traitLine(L, 342, 116);
-    // A new character picks a Crude starting weapon and armor; after that, gear is changed in Manage Party > Equipment.
+    // A new character picks Crude starting gear; after that, gear is changed in Manage Party > Equipment.
     if (this.mode !== 'edit') {
-      this.weaponPicker(L, 330, 324);
-      this.armorPicker(L, 330, 496);
+      this.gearPicker(L, 330, 322);
     }
 
     // Right: stats and talent.
@@ -394,31 +395,25 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (!ids.length && !unknown) L.add(text(this, x, y, 'No Traits', { fontSize: '12px', color: COLORS.dim }));
   }
 
-  /** Starting weapon buttons (new characters only): a Crude weapon of the chosen type. */
-  private weaponPicker(L: Phaser.GameObjects.Container, x: number, y: number): void {
+  /** Starting gear (new characters only): a Crude weapon, off hand (or nothing) and armor of the chosen types. */
+  private gearPicker(L: Phaser.GameObjects.Container, x: number, y: number): void {
     const d = this.draft;
-    L.add(text(this, x, y, 'Starting Weapon (Crude)', { color: COLORS.dim, fontSize: '13px' }));
-    WEAPON_TYPES.forEach((id, i) => {
-      const w = WEAPONS[id];
-      L.add(button(this, x + (i % 2) * 147, y + 20 + Math.floor(i / 2) * 30, 143, 27, w.name, () => {
-        d.weapon = gear(w.id, d.weapon?.quality);
+    L.add(text(this, x + 290, y, 'Crude Starting Gear', { color: COLORS.dim, fontSize: '11px' }).setOrigin(1, 0));
+    for (const { name, kind, types } of GEAR_GROUPS) {
+      L.add(text(this, x, y, name, { color: COLORS.dim, fontSize: '13px' }));
+      // An off hand is a choice: nothing at all comes first.
+      const all = kind === 'offhand' ? ['', ...types] : types;
+      const block = kind === 'offhand' ? offhandBlock(d) : null;
+      const w = (290 - 4 * (all.length - 1)) / all.length;
+      all.forEach((type, i) => L.add(button(this, x + i * (w + 4), y + 18, w, 27, type ? shortName(kind, type) : 'Nothing', () => {
+        d[kind] = type ? gear(type) : null;
         this.render();
-      }, { selected: d.weapon?.type === w.id, fontSize: 12, ...this.hoverTip(() => gearTooltip('weapon', w.id, 'crude')) }));
-    });
-  }
-
-  /** Starting armor buttons (new characters only): Crude armor of the chosen type. */
-  private armorPicker(L: Phaser.GameObjects.Container, x: number, y: number): void {
-    const d = this.draft;
-    L.add(text(this, x, y, 'Starting Armor (Crude)', { color: COLORS.dim, fontSize: '13px' }));
-    const w = Math.floor((290 - 4 * (ARMOR_TYPES.length - 1)) / ARMOR_TYPES.length);
-    ARMOR_TYPES.forEach((id, i) => {
-      const a = ARMORS[id];
-      L.add(button(this, x + i * (w + 4), y + 20, w, 27, a.name, () => {
-        d.armor = gear(a.id, d.armor?.quality);
-        this.render();
-      }, { selected: d.armor?.type === a.id, fontSize: 12, ...this.hoverTip(() => gearTooltip('armor', a.id, 'crude')) }));
-    });
+      }, {
+        selected: !block && (d[kind]?.type ?? '') === type, enabled: !block, fontSize: all.length > 3 ? 11 : 12,
+        ...this.hoverTip(() => block ?? (type ? gearTooltip(kind, type, 'crude') : 'Nothing in the other hand.')),
+      })));
+      y += 54;
+    }
   }
 
   /** The stat table with talent grades (and, when they can be changed, ‹ › arrows and Reroll Talent). */
@@ -679,7 +674,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(text(this, B.x + 432, B.y + 10, weaponName(d), { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
     const items: ScrollItem[] = [];
     const skillItem = (sid: string) => items.push(this.skillRow(sid));
-    weaponOf(d)!.skills.forEach(skillItem);
+    gearSkills(d).forEach(skillItem);
     items.push({ height: 22, obj: this.add.container(0, 0, [text(this, 0, 4, 'Basic Abilities (everyone)', { fontSize: '13px', color: COLORS.gold })]) });
     BASIC_SKILLS.forEach(skillItem);
     this.skillList = new ScrollList(this, B.x + 8, B.y + 32, 430, B.h - 40, 8, 'weapon');
@@ -967,6 +962,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
   private confirm(): void {
     const d = this.draft;
+    // Nobody starts out with an off hand their weapon leaves no hand for.
+    if (this.mode !== 'edit' && bothHands(d)) d.offhand = null;
     d.name = this.nameInput.value.trim();
     if (!d.name) return toast(this, 'Give your character a name.', COLORS.bad);
     const traitErr = this.canPickTraits ? traitListBlock(d.traits ?? []) : null;

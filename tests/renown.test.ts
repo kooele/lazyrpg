@@ -30,7 +30,7 @@ import {
 import { talentStats } from '../src/game/talent';
 import { returnHome } from '../src/game/travel';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 
 /** Talents with the first `s` growing stats at S and the rest at D. */
 function grades(s: number): Talents {
@@ -56,7 +56,7 @@ describe('custom recruits', () => {
 
   it('the renown is paid up front; the recruit joins as a level-1 Party Member when found', () => {
     const s = start();
-    const c = createCharacter('Wanted Hero', '#aa3333', 'longbow', undefined, grades(3));
+    const c = createCharacter('Wanted Hero', '#aa3333', 'bow', undefined, grades(3));
     c.level = 7;
     expect(commissionBlock(s, c)).toMatch(/Not enough renown/);
     s.renown = 700;
@@ -662,7 +662,7 @@ describe('saving', () => {
   it("keeps the search, the sponsor, the Hunter's Guild's offers and the showmatch record", () => {
     const s = start();
     s.renown = 5000;
-    commissionRecruit(s, createCharacter('Saved', '#123456', 'longbow', undefined, grades(2)) as Character);
+    commissionRecruit(s, createCharacter('Saved', '#123456', 'bow', undefined, grades(2)) as Character);
     signSponsor(s, sponsorsOf(s)[0].id);
     s.showmatch = { last: { [s.guild.rivals[0].id]: 1 }, won: 2, lost: 1 };
     s.sponsorFreeDay = 4;

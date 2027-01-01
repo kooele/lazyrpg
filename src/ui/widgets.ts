@@ -128,6 +128,15 @@ export function text(
   return scene.add.text(x, y, value, { color: COLORS.text, resolution: UI_SCALE, ...style, fontFamily, fontSize, fontStyle });
 }
 
+/** Keep a one-line text within `width`: up to three sizes smaller, then `shorter` in its place, then cut short with "…". Returns it. */
+export function fitLine(t: Phaser.GameObjects.Text, width: number, shorter?: string): Phaser.GameObjects.Text {
+  const size = parseFloat(String(t.style.fontSize));
+  for (let less = 1; less <= 3 && t.width > width; less++) t.setFontSize(size - less);
+  if (shorter && t.width > width) t.setFontSize(size - 1).setText(shorter);
+  for (let value = t.text; t.width > width && value.length > 1;) t.setText(`${(value = value.slice(0, -1)).trimEnd()}…`);
+  return t;
+}
+
 /**
  * Draw glows as layered outlines instead of a soft halo (the Glow setting; auto: on phones and tablets)? Both cost
  * nothing per frame: the soft halo is drawn once into a texture (see glowImage).

@@ -31,12 +31,12 @@ import { resolveShowmatch, rivalOf, showmatchFighters } from '../game/showmatch'
 import { revealText } from '../game/traits';
 import { TRAITS } from '../data/traits';
 import {
-  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, button, confirmDialog, hex, figure, FIGURE_BODY, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, toast, usingTouch,
+  COLORS, HEIGHT, ScrollList, UI_SCALE, WIDTH, button, confirmDialog, hex, fitLine, figure, FIGURE_BODY, monsterFigure, panel, setupCamera, skillIconImage, statGrid, text, toast, usingTouch,
   type StatCell,
 } from '../ui/widgets';
 import { GAITS, gaitOf, poseOf, type Gait } from '../ui/gait';
 import { ENCOUNTER, ENEMIES, UNIT_TAGS, ENEMY_GROUPS } from '../data/enemies';
-import { figureKit, weaponName, weaponOf, type FigureKit } from '../game/gear';
+import { figureKit, weaponName, weaponOf } from '../game/gear';
 
 /**
  * Tile size in layout pixels, set per battle: small maps grow to fill the 672x488 board, and maps that would need
@@ -93,9 +93,8 @@ interface UnitView {
   container: Phaser.GameObjects.Container;
   hpBar: Phaser.GameObjects.Graphics;
   statusText: Phaser.GameObjects.Text;
-  /** The figure, and the weapon pose it's drawn with (the Hand Bow ready changes it). */
+  /** The figure. */
   fig: Phaser.GameObjects.Container;
-  art: string;
   /** Its height beside a person's (art.scale). */
   size: number;
   /** How it stands and walks (src/ui/gait.ts): seconds stood, tiles walked, and how far into walking it is (0-1). */
@@ -948,13 +947,7 @@ export class BattleScene extends Phaser.Scene {
     height *= Math.min(maxScale, def?.art.scale ?? 1);
     if (def && def.art.kind !== 'human') return monsterFigure(this, x, feetY, height, def.id);
     // People are slimmer than monsters, so they're drawn a little taller (heads may overlap the tile above).
-    return figure(this, x, feetY, height * 1.2, u.character.appearance, this.unitKit(u), { enemy: u.team === 'enemy' });
-  }
-
-  /** What the unit's figure holds and wears: with the Hand Bow ready, the crossbow is out of its belt and in hand. */
-  private unitKit(u: Unit): FigureKit {
-    const kit = figureKit(u.character);
-    return kit.art === 'dagger' && this.battle.weaponSwap(u) ? { ...kit, art: 'dagger_crossbow' } : kit;
+    return figure(this, x, feetY, height * 1.2, u.character.appearance, figureKit(u.character), { enemy: u.team === 'enemy' });
   }
 
   private createUnitView(u: Unit): void {
@@ -965,7 +958,7 @@ export class BattleScene extends Phaser.Scene {
     const hpBar = this.add.graphics();
     const container = this.onMap(this.add.container(c.x, c.y, [fig, statusText, hpBar]));
     this.views.set(u.uid, {
-      container, hpBar, statusText, fig, art: this.unitKit(u).art,
+      container, hpBar, statusText, fig,
       // Each starts somewhere else in its idle motion, so a group doesn't move as one.
       size: (u.character.enemyType && ENEMIES[u.character.enemyType]?.art.scale) || 1,
       gait: GAITS[gaitOf(u.character.enemyType)], clock: Math.random() * 60, strides: 0, walk: 0,
@@ -997,21 +990,10 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Redraw the figure when its weapon pose changes (the Hand Bow readied or put away). */
-  private refreshFigure(u: Unit, view: UnitView): void {
-    const art = this.unitKit(u).art;
-    if (art === view.art) return;
-    view.fig.destroy();
-    view.fig = this.unitFigure(u, 0, FEET_Y, 52 * K);
-    view.container.addAt(view.fig, 0);
-    view.art = art;
-  }
-
   /** HP bar (green/yellow/red) with the shield as a light-blue extension, a mana bar under it (units with mana), plus status tags. */
   private drawHp(u: Unit): void {
     const view = this.views.get(u.uid);
     if (!view || view.down) return;
-    this.refreshFigure(u, view);
     const max = u.stats.health;
     const pct = u.hp / max;
     const shield = Math.min(1 - pct, this.battle.shieldOf(u) / max);
@@ -1069,7 +1051,7 @@ export class BattleScene extends Phaser.Scene {
       view.container.setPosition(c.x, c.y).setScale(1).setVisible(true).setDepth(0);
       // Laid on their side across the tile, off their base, with the tag under them.
       view.fig.destroy();
-      view.fig = figure(this, -24 * K, -2 * K, 58 * K, u.character.appearance, this.unitKit(u), { base: false }).setAngle(90);
+      view.fig = figure(this, -24 * K, -2 * K, 58 * K, u.character.appearance, figureKit(u.character), { base: false }).setAngle(90);
       view.container.addAt(view.fig, 0);
       view.statusText.setOrigin(0.5, 1).setPosition(0, 27 * K);
       // Just above the ground layers (the rings are the last of them): the living stand over them.
@@ -1364,7 +1346,7 @@ export class BattleScene extends Phaser.Scene {
       const x = MAP_X + 190 + i * 52;
       const ready = mine && u.ap > 0 && b.canDoMore(u);
       if (u.uid === this.selectedUid) this.topBar.add(this.add.rectangle(x, 36, 44, 56, COLORS.selected, 0.5).setStrokeStyle(2, COLORS.accent));
-      this.topBar.add(figure(this, x, 58, 46, u.character.appearance, this.unitKit(u)).setAlpha(ready ? 1 : 0.35));
+      this.topBar.add(figure(this, x, 58, 46, u.character.appearance, figureKit(u.character)).setAlpha(ready ? 1 : 0.35));
       const hit = this.add.zone(x, 36, 44, 56).setInteractive({ useHandCursor: true });
       hit.on('pointerup', () => this.selectUnit(u));
       this.topBar.add(hit);
@@ -1375,7 +1357,7 @@ export class BattleScene extends Phaser.Scene {
       const x = MAP_X + 190 + (heroes.length + i) * 52;
       const bleeding = u.down!.state === 'bleeding';
       const n = bleedTurns(u.down!.health);
-      this.topBar.add(figure(this, x, 58, 46, u.character.appearance, this.unitKit(u)).setAlpha(0.3));
+      this.topBar.add(figure(this, x, 58, 46, u.character.appearance, figureKit(u.character)).setAlpha(0.3));
       this.topBar.add(text(this, x, 38, bleeding ? `Bleeding\n${n} Turn${n === 1 ? '' : 's'}` : 'Stable', {
         fontSize: '11px', fontStyle: 'bold', align: 'center', color: bleeding ? COLORS.bad : COLORS.good, lineSpacing: -3,
       }).setOrigin(0.5));
@@ -1435,6 +1417,7 @@ export class BattleScene extends Phaser.Scene {
       S.add(line);
       // Enemies are in red, and say so where there's room beside a long weapon name.
       if (u.team === 'enemy' && line.setText(`${about} (enemy)`).width > SIDE_W - 60) line.setText(about);
+      fitLine(line, SIDE_W - 60, `Lv ${u.character.level} · ${weaponName(u.character, true)}`);
       S.add(statGrid(this, SIDE_X + 10, 66, this.statCells(u, true), STAT_GRID));
       // What's in effect on it, above the AP line: smaller when there's a lot, then cut short (hovering the unit shows it all).
       const effects = text(this, SIDE_X + 10, 66 + STAT_GRID_H + 3, this.unitEffects(u), { fontSize: '12px', lineSpacing: 3, wordWrap: { width: SIDE_W - 20 } });
@@ -1591,6 +1574,11 @@ export class BattleScene extends Phaser.Scene {
           B.add(this.add.rectangle(x + SLOT_W / 2, y + 38, 26, 24, 0x000000, 0.55));
           B.add(text(this, x + SLOT_W / 2, y + 38, String(cd), { fontSize: '15px', color: COLORS.bad, fontStyle: 'bold' }).setOrigin(0.5));
         }
+        // Nothing to fire until it's reloaded (Hand Bow Shot).
+        if (u.empty?.includes(id!)) {
+          B.add(this.add.rectangle(x + SLOT_W / 2, y + 38, SLOT_W - 8, 15, 0x000000, 0.8));
+          B.add(text(this, x + SLOT_W / 2, y + 38, 'Empty', { fontSize: '11px', color: '#ffb0a0', fontStyle: 'bold' }).setOrigin(0.5));
+        }
         // AP along the bottom as icons, mana in blue at the bottom right: what it costs this unit now
         // (Quick Cast and In the Zone lower it).
         const cost = b.apCost(u, s);
@@ -1644,12 +1632,13 @@ export class BattleScene extends Phaser.Scene {
     const usable = interactive && this.canPick(u, id);
     const why = !interactive || usable ? '' : u.bonusMove && !b.canPay(u, raw) ? "\nHit and Run's free move: only walking, or a Movement, Leap or Teleport skill." : this.plan && b.canUseSkill(u, id) ? "\nCan't follow the planned move (not enough AP left after it)." : u.mp < b.skillMana(u, s) ? `\nNot enough mana (${u.mp}/${b.skillMana(u, s)}).`
       : s.target === 'move' && !u.moved ? '\nSpend your movement AP first.' : !b.canAct(u) ? '\nThis unit\'s turn is over.' : !b.canPay(u, s) ? '\nNot enough AP.' : '';
+    const load = u.empty?.includes(id) ? '\nEmpty: Reload to shoot again.' : s.loads && !u.empty?.includes(s.loads) ? `\n${SKILLS[s.loads].name} is loaded already.` : '';
     const modeLine = raw.modes ? `\nBow Mode: ${b.modeName(u)} (Switch Mode changes it)` : raw.switchMode && b.modesOf(u) ? `\nNow: ${b.modeName(u)}. Next: ${SKILLS[b.modesOf(u)![(u.weaponMode + 1) % b.modesOf(u)!.length]].modeName}` : '';
     const left = b.usesLeft(u, id);
     const uses = left === undefined ? '' : left === 0 ? '\nNo uses left this battle.' : `\n${left} of ${raw.uses} uses left this battle.`;
     const cancel = b.isCancellable(u, raw) ? `\nOn this turn. Use again to cancel: refunds ${b.skillMana(u, raw)} mana and the cooldown.` : '';
     const burn = s.mana && b.skillMana(u, s) !== s.mana ? `\nAmplify: Costs ${b.skillMana(u, s)} Mana` : '';
-    this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${uses}${why}`);
+    this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${uses}${load}${why}`);
   }
 
   /** Page up/down. While dragging a skill, ▼ past the last page opens an empty one to drop it on. */
@@ -2647,13 +2636,6 @@ export class BattleScene extends Phaser.Scene {
         this.addLog(`${this.who(u)} switches to ${this.seen(u) ? b.modeName(u) : '???'} mode.`);
         this.floatText(u, b.modeName(u)!, '#e0b44c');
         return;
-      case 'swap': {
-        takeStep(b, u, step);
-        const { name } = STATUSES[SKILLS[step.id].toggleStatus!];
-        this.addLog(`${this.who(u)} readies a ${this.seen(u) ? name.toLowerCase() : '???'}.`);
-        this.floatText(u, name, '#e0b44c');
-        return;
-      }
       case 'move':
         if (b.visibleTiles('player').has(key(step.to.x, step.to.y))) await this.lookAt(step.to);
         await this.animateMove(u, b.move(u, step.to, watchesForOverwatch(u)));

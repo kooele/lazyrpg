@@ -1,5 +1,5 @@
 {
-  "_readme": "Weapons and armor (from the Equipment Stats tab of the design sheet). A unit's stats = (level stats + Body + every piece's base stats x its quality's baseMultiplier) x every piece's modifiers. Modifiers multiply (1.2 = 120%; missing = 100%), except pPenPct / mPenPct, which add whole percents of penetration. Weapon skills: the first is the basic attack, the second the class skill; range is the weapon's range in tiles (its Basic Attack's, and the bow's shots). art is the pose and weapon drawn on figures, outfit the armor drawn (src/art/unitArt.js). builtIn entries are what a unit has with nothing equipped (Unarmed, No Armor): they aren't items.",
+  "_readme": "Weapons, off hands and armor. A unit's stats = (level stats + Body + every piece's base stats x its quality's baseMultiplier) x every piece's modifiers. Modifiers multiply (1.2 = 120%; missing = 100%), except pPenPct / mPenPct, which add whole percents of penetration. A weapon takes one hand or two (hands): a one-handed one goes with an off hand, and a two-handed one leaves no hand for it (an off hand still in its slot does nothing). Skills: a weapon's first is the basic attack, and the rest, like an off hand's, come with it; range is the weapon's range in tiles (its Basic Attack's, and the bow's shots). pairName: what an off hand is called beside its weapon, if shorter. art is the pose and weapon drawn on figures, outfit the armor drawn (src/art/unitArt.js). builtIn entries are what a unit has with nothing equipped (Unarmed, No Armor): they aren't items.",
 
   "qualities": {
     "crude": { "name": "Crude", "baseMultiplier": 1, "value": 20 },
@@ -24,87 +24,96 @@
   },
 
   "adventurerGear": {
-    "_comment": "Adventurers at the guild hall roll each piece of their gear (weapon and armor) once: below masterwork x level it is Masterwork, else below fine x level Fine, else below common x level Common, else Crude (at most 100% each). At level 10: 16% Masterwork, 40% at least Fine, 100% at least Common. The balance's expected party has the average of this (src/game/power.ts).",
+    "_comment": "Adventurers at the guild hall roll each piece of their gear (weapon, off hand and armor) once: below masterwork x level it is Masterwork, else below fine x level Fine, else below common x level Common, else Crude (at most 100% each). At level 10: 16% Masterwork, 40% at least Fine, 100% at least Common. The balance's expected party has the average of this (src/game/power.ts).",
     "chancePerLevel": { "common": 0.1, "fine": 0.04, "masterwork": 0.016 }
   },
 
+  "pairSplit": {
+    "_comment": "A one-handed weapon and an off hand share what a two-handed weapon is worth: each one's part of a quality's value (its price, what it sells for, a rush order's renown). Their base stats are split the same way (about 18 points for the main hand and 12 for the off hand, where a two-handed weapon has 30).",
+    "main": 0.6,
+    "off": 0.4
+  },
+
   "weapons": {
+    "sword": {
+      "name": "Sword", "hands": 1, "art": "sword", "range": 1.5, "kg": 1.4,
+      "description": "The plainest of weapons: full physical power in one hand, with the other free for an off hand.",
+      "base": { "pAtk": 12, "mAtk": 6 },
+      "modifiers": { "mAtk": 0.75 },
+      "skills": ["basic_attack"]
+    },
+    "mace": {
+      "name": "Mace", "hands": 1, "art": "mace", "range": 1.5, "kg": 1.4,
+      "description": "Crushes through armor (50% P.Pen) for less raw power, with a hand free for an off hand.",
+      "base": { "pAtk": 12, "mAtk": 6 },
+      "modifiers": { "pAtk": 0.8, "mAtk": 0.75, "pPenPct": 50 },
+      "skills": ["basic_attack"]
+    },
+    "dagger": {
+      "name": "Dagger", "hands": 1, "art": "dagger", "range": 1.5, "kg": 0.4,
+      "description": "A light blade that slips past armor, with a hand free for an off hand.",
+      "base": { "pAtk": 9, "mAtk": 6, "pPen": 3 },
+      "modifiers": { "mAtk": 0.75 },
+      "skills": ["basic_attack"]
+    },
     "greatsword": {
-      "name": "Greatsword", "class": "2 Handed", "tag": "GS", "art": "greatsword", "range": 1.5, "kg": 3,
+      "name": "Greatsword", "hands": 2, "art": "greatsword", "range": 1.5, "kg": 3,
       "description": "A heavy two-handed blade: hits harder than a spear, but only reaches the enemies next to you.",
       "base": { "pAtk": 20, "mAtk": 10 },
       "modifiers": { "pAtk": 1.2, "mAtk": 0.75 },
       "skills": ["basic_attack", "circle_swing"]
     },
     "spear": {
-      "name": "Spear", "class": "2 Handed", "tag": "SP", "art": "spear", "range": 2, "kg": 2,
+      "name": "Spear", "hands": 2, "art": "spear", "range": 2, "kg": 2,
       "description": "Reach weapon: strikes from 2 tiles away, trading some of the greatsword's power for range.",
       "base": { "pAtk": 20, "mAtk": 10 },
       "modifiers": { "mAtk": 0.75 },
       "skills": ["basic_attack", "circle_swing_spear"]
     },
-    "sword_shield": {
-      "name": "Sword and Shield", "class": "1 Handed + Shield", "tag": "SS", "art": "sword_shield", "range": 1.5, "kg": 3,
-      "description": "A balanced frontline weapon: full physical power behind the shield's Defense.",
-      "base": { "pAtk": 15, "mAtk": 10, "defense": 10 },
-      "modifiers": { "mAtk": 0.75 },
-      "skills": ["basic_attack", "shield_slam"]
-    },
-    "mace_shield": {
-      "name": "Mace and Shield", "class": "1 Handed + Shield", "tag": "MS", "art": "mace_shield", "range": 1.5, "kg": 3,
-      "description": "The mace crushes through armor (50% P.Pen) for less raw power; the shield adds Defense.",
-      "base": { "pAtk": 15, "mAtk": 10, "defense": 10 },
-      "modifiers": { "pAtk": 0.8, "mAtk": 0.75, "pPenPct": 50 },
-      "skills": ["basic_attack", "shield_slam"]
-    },
-    "dagger": {
-      "name": "Dagger and Hand Bow", "class": "Dagger", "tag": "DC", "art": "dagger", "range": 1.5, "kg": 1.5,
-      "description": "A quick blade that slips past armor, with a hand crossbow tied to the belt: swap to it for a single shot from range.",
-      "base": { "pAtk": 15, "mAtk": 10, "pPen": 5 },
-      "modifiers": { "mAtk": 0.75 },
-      "skills": ["basic_attack", "swap_crossbow"]
-    },
-    "twin_daggers": {
-      "name": "Twin Daggers", "class": "Dagger", "tag": "TD", "art": "twin_daggers", "range": 1.5, "kg": 0.8,
-      "description": "A blade in each hand that slips past armor: full physical power, but weaker magic.",
-      "base": { "pAtk": 15, "mAtk": 10, "pPen": 5 },
-      "modifiers": { "mAtk": 0.75 },
-      "skills": ["basic_attack", "quick_attack"]
-    },
-    "shortbow": {
-      "name": "Shortbow", "class": "Bow", "tag": "SB", "art": "shortbow", "range": 5, "kg": 1.2,
-      "description": "Light and compact: a little less range than the Longbow, but it doesn't slow you down and it's handier up close. Three modes:\n• Direct: 80% P.Atk, weapon range\n• Indirect: 60% P.Atk, 1.5x range,\n   arcs over cover\n• Melee: 90% P.Atk, 1.5 tiles\nSwitch Mode is a free action.",
+    "bow": {
+      "name": "Bow", "hands": 2, "art": "bow", "range": 5, "kg": 1.5,
+      "description": "Fights from afar. Three modes:\n• Direct: 80% P.Atk, weapon range\n• Indirect: 60% P.Atk, 1.5x range,\n   arcs over cover\n• Melee: 80% P.Atk, 1.5 tiles\nSwitch Mode is a free action.",
       "base": { "pAtk": 20, "mAtk": 10 },
       "modifiers": { "mAtk": 0.75 },
-      "skills": ["shortbow_attack", "switch_mode"]
-    },
-    "longbow": {
-      "name": "Longbow", "class": "Bow", "tag": "LB", "art": "bow", "range": 6, "kg": 2,
-      "description": "The longest reach of any weapon, but it's cumbersome (-20% Movement) and clumsy up close. Three modes:\n• Direct: 80% P.Atk, weapon range\n• Indirect: 60% P.Atk, 1.5x range,\n   arcs over cover\n• Melee: 70% P.Atk, 1.5 tiles\nSwitch Mode is a free action.",
-      "base": { "pAtk": 20, "mAtk": 10 },
-      "modifiers": { "mAtk": 0.75, "movement": 0.8 },
       "skills": ["bow_attack", "switch_mode"]
     },
-    "crystal": {
-      "name": "Crystal", "class": "Mage", "tag": "CR", "art": "crystal", "range": 1.5, "kg": 0.7,
-      "description": "Focuses energy for destructive power: its magic cuts through Defense (50% M.Pen), but it's weak up close.",
-      "base": { "pAtk": 5, "mAtk": 20, "mPen": 5 },
-      "modifiers": { "pAtk": 0.6, "mPenPct": 50 },
-      "skills": ["basic_attack", "magic_bolt"]
-    },
     "staff": {
-      "name": "Staff", "class": "Mage", "tag": "ST", "art": "staff", "range": 2, "kg": 2,
-      "description": "Amplifies magic for both offense and support: the most M.Atk for damage and healing, with a 2-tile reach.",
+      "name": "Staff", "hands": 2, "art": "staff", "range": 2, "kg": 2,
+      "description": "The spellcaster's weapon: the most M.Atk for damage and healing, with a 2-tile reach.",
       "base": { "pAtk": 10, "mAtk": 20 },
       "modifiers": { "pAtk": 0.8, "mAtk": 1.2 },
       "skills": ["basic_attack", "magic_bolt"]
     },
     "unarmed": {
-      "name": "Unarmed", "class": "Unarmed", "tag": "UN", "art": "unarmed", "range": 1.5, "builtIn": true,
+      "name": "Unarmed", "hands": 1, "art": "unarmed", "range": 1.5, "builtIn": true,
       "description": "Fists. What you fight with without a weapon.",
       "base": {},
       "modifiers": { "pAtk": 0.6 },
       "skills": ["basic_attack"]
+    }
+  },
+
+  "offhands": {
+    "shield": {
+      "name": "Shield", "kg": 1.6,
+      "description": "Guards you one on one, and makes a wall beside your allies' shields.",
+      "base": { "defense": 12 },
+      "modifiers": {},
+      "skills": ["guard", "shield_slam"]
+    },
+    "dagger": {
+      "name": "Off-Hand Dagger", "pairName": "Dagger", "kg": 0.4,
+      "description": "A second blade for a quick stab between attacks.",
+      "base": { "pAtk": 6, "mAtk": 4, "pPen": 2 },
+      "modifiers": {},
+      "skills": ["quick_attack"]
+    },
+    "hand_bow": {
+      "name": "Hand Bow", "kg": 1.1,
+      "description": "A small crossbow for one shot from range, whatever your main weapon.",
+      "base": { "pAtk": 8, "mAtk": 4 },
+      "modifiers": {},
+      "skills": ["hand_bow_shot", "reload"]
     }
   },
 

@@ -10,7 +10,7 @@ import { cancelOrder, orderGear, smithyDay } from '../src/game/smithy';
 import { hallDay, livingCost, nextUpgrade, upgradeChance, pendingUpgrade, startingWealth, tierOfGold, wealthDay, wealthDemand, wealthOf, wealthWord } from '../src/game/wealth';
 import { gear } from '../src/game/gear';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 
 /** A contract member at 70 gold a week, in Crude gear, with no wealth. */
 function member(s: GameState): Character {

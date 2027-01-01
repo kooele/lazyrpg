@@ -1,7 +1,7 @@
 // Cargo: what the party can carry on the road, in kg (guild.json travel.cargo). Supplies, loot, gear nobody is wearing and
 // prisoners all take room in it; what doesn't fit after a battle is left behind. Loot and gear go to the stash once the
 // party is back in the city. Pure logic (no Phaser).
-import { ARMORS, MAX_PARTY_SIZE, WEAPONS } from '../data/content';
+import { GEAR_DEFS, MAX_PARTY_SIZE } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { TRAITS } from '../data/traits';
@@ -20,11 +20,11 @@ export const carriedLoot = (state: GameState): Item[] => packOf(state).loot ?? [
 const tenths = (n: number) => Math.round(n * 10) / 10;
 
 /**
- * What an item weighs, by what it is: a weapon's or armor's `kg` in equipment.json, an enemy's drop's in enemies.json, a
+ * What an item weighs, by what it is: a piece of gear's `kg` in equipment.json, an enemy's drop's in enemies.json, a
  * gathered resource's, or a chest valuable's or relic's in guild.json (loot no longer in the game: travel.cargo.other).
  */
 export function itemKg(i: Item): number {
-  if (isGearItem(i)) return (i.kind === 'weapon' ? WEAPONS : ARMORS)[i.type]?.kg ?? GUILD.travel.cargo.other;
+  if (isGearItem(i)) return GEAR_DEFS[i.kind][i.type]?.kg ?? GUILD.travel.cargo.other;
   const Q = GUILD.questTypes;
   const known = i.source === 'treasure' ? [...Q.treasure.valuables, ...Q.treasure.relics.flatMap((r) => r.names)].find((v) => v.name === i.name)
     : i.source.startsWith('resource:') ? Q.collect.resources[i.source.slice('resource:'.length)]

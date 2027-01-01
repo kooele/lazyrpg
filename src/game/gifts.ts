@@ -5,26 +5,30 @@ import { QUALITIES } from '../data/content';
 import { GUILD } from '../data/guild';
 import type { Character, Gear, GameState, GearKind } from '../data/types';
 import { shiftRelationship } from './contracts';
-import { gearName } from './gear';
-import { addItem, itemValue, slotOf } from './inventory';
+import { bothHands, gearName, gearPrice, resaleValue } from './gear';
+import { addItem } from './inventory';
 import { asKnown } from './traits';
 import { earn, hasWealth, upgradeOf, type Upgrade } from './wealth';
 
-/** The relationship a gift of this quality is worth, before traits: its price by gift.goldPerRelationship. */
-export function giftRelationship(quality: string, upgrade: boolean): number {
+/** The relationship a gift of this price is worth, before traits (gift.goldPerRelationship). */
+export function giftRelationship(price: number, upgrade: boolean): number {
   const per = GUILD.gift.goldPerRelationship;
-  return (QUALITIES[quality]?.value ?? 0) / (upgrade ? per.upgrade : per.other);
+  return price / (upgrade ? per.upgrade : per.other);
 }
 
-/** Is a piece of this quality better than the one of `kind` that `c` has (or do they have none)? */
+/**
+ * Is a piece of this quality better than the one of `kind` that `c` has (or do they have none)? An off hand isn't for
+ * someone whose weapon takes both hands: they've no use for it now.
+ */
 export function isUpgrade(c: Character, kind: GearKind, quality: string): boolean {
-  const old = c[slotOf(kind)];
+  if (kind === 'offhand' && bothHands(c)) return false;
+  const old = c[kind];
   return (QUALITIES[quality]?.value ?? 0) > (old ? QUALITIES[old.quality]?.value ?? 0 : 0);
 }
 
-/** The relationship a piece of this quality would raise `c`'s by now, as far as the party knows (known traits, the 100 limit). */
-export const expectedGift = (c: Character, kind: GearKind, quality: string) =>
-  shiftRelationship({ ...asKnown(c) }, giftRelationship(quality, isUpgrade(c, kind, quality)), true);
+/** The relationship a piece would raise `c`'s by now, as far as the party knows (known traits, the 100 limit). */
+export const expectedGift = (c: Character, kind: GearKind, type: string, quality: string) =>
+  shiftRelationship({ ...asKnown(c) }, giftRelationship(gearPrice(kind, type, quality), isUpgrade(c, kind, quality)), true);
 
 /** A gift's relationship as shown: "25", "0.4". */
 export const giftPoints = (n: number) => String(Number(n.toFixed(1)));
@@ -34,8 +38,8 @@ export const isGift = (c: Character) => hasWealth(c);
 
 /** What `c` would sell the piece of `kind` they have for, if given another (null if they have none, or for the main character). */
 export function giftTrade(c: Character, kind: GearKind): { piece: Gear; gold: number } | null {
-  const piece = c[slotOf(kind)];
-  return piece && isGift(c) ? { piece, gold: itemValue(piece) } : null;
+  const piece = c[kind];
+  return piece && isGift(c) ? { piece, gold: resaleValue(kind, piece) } : null;
 }
 
 /** What handing over a piece did, for the screen and its message. */
@@ -54,11 +58,10 @@ export interface HandOver {
 
 /** Hand `c` a piece made for them: they wear it. The piece it replaces is sold by them, or (the main character's) goes to the stash. */
 export function handOver(state: GameState, c: Character, kind: GearKind, g: Gear): HandOver {
-  const slot = slotOf(kind);
-  const old = c[slot];
+  const old = c[kind];
   const trade = giftTrade(c, kind);
-  const by = giftRelationship(g.quality, isUpgrade(c, kind, g.quality));
-  c[slot] = { type: g.type, quality: g.quality };
+  const by = giftRelationship(gearPrice(kind, g.type, g.quality), isUpgrade(c, kind, g.quality));
+  c[kind] = { type: g.type, quality: g.quality };
   const given = gearName(g, kind);
   if (!isGift(c)) {
     if (old) addItem(state, kind, old, c.id);

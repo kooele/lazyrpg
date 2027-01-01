@@ -7,7 +7,7 @@ import { markDirty, session } from '../game/session';
 import { returnHome } from '../game/travel';
 import type { Character, GameState } from '../data/types';
 import { MEMBER_LABEL, memberColor, memberKind } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, WIDTH, button, confirmDialog, figure, panel, resizePanel, setupCamera, talentTag, text, toast, traitTag } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, WIDTH, button, confirmDialog, fitLine, figure, panel, resizePanel, setupCamera, talentTag, text, toast, traitTag } from '../ui/widgets';
 
 /**
  * The party's leader is dead: the player picks another member to lead before anything else goes on, then goes where they
@@ -64,7 +64,7 @@ export class LeaderScene extends Phaser.Scene {
     const kind = memberKind(c);
     const where = !state.travel ? '' : state.travel.members.includes(c.id) ? ' · On the Road' : ' · In the City';
     row.add(text(this, 72 + name.width + 10, 9, `${MEMBER_LABEL[kind]}${where}`, { fontSize: '13px', color: memberColor(kind) }));
-    row.add(text(this, 72, 29, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)} · Health ${healthOf(c)} · Morale ${moraleOf(c)}`, { fontSize: '13px', color: COLORS.gold }));
+    row.add(fitLine(text(this, 72, 29, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)} · Health ${healthOf(c)} · Morale ${moraleOf(c)}`, { fontSize: '13px', color: COLORS.gold }), 448));
     row.add(talentTag(this, 72, 48, c, { fontSize: 12, sep: '   ' }));
     row.add(traitTag(this, 72, 65, c, { maxWidth: 440 }));
     row.add(button(this, 530, 24, 132, 36, 'Make Leader', () => confirmDialog(this, `Make ${c.name} the leader of ${state.partyName}?\n${leaderTerms(c)}`, () => {

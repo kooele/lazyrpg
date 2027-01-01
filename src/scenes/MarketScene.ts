@@ -10,7 +10,7 @@ import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { MARKET_SORTS, nextSort, sortPeople, type PeopleSort, type SortDir } from '../game/sorting';
 import { cityHeader } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, traitTag, type ScrollItem, clearScene } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, fitLine, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, traitTag, type ScrollItem, clearScene } from '../ui/widgets';
 import { levelClass } from '../game/classes';
 import { figureKit, weaponName } from '../game/gear';
 import { greedWord } from '../game/people';
@@ -102,7 +102,8 @@ export class MarketScene extends Phaser.Scene {
     const obedience = Math.floor(offerObedience(o));
     const unruly = obedience < GUILD.slave.workObedience;
     const level = text(this, 64, 26, `${compact ? `Level ${c.level}` : levelClass(c)} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}${compact ? '' : ' · '}`, { fontSize: '13px', color: COLORS.gold });
-    row.add(level);
+    // (Clear of the Obedience after it and the button beside them.)
+    row.add(fitLine(level, compact ? w - 72 : w - 300, `${compact ? `Level ${c.level}` : levelClass(c)} (${adventurerRank(c.level)}-rank) · ${weaponName(c, true)}${compact ? '' : ' · '}`));
     // Obedience: after the level line, or (the narrow Sell list) beside the button.
     const obColor = unruly ? COLORS.bad : obedience >= 75 ? COLORS.good : COLORS.text;
     row.add(compact

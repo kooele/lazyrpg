@@ -100,12 +100,10 @@ export function setDemoLevel(d: DemoState, level: number): void {
 export function fitToLevel(c: Character, level: number): void {
   c.level = level;
   c.xp = 0;
-  const weapon = c.weapon;
-  const armor = c.armor;
+  const { weapon, offhand, armor } = c;
   sanitizeLoadout(c);
   // sanitizeLoadout drops gear the party couldn't own; Quick Battle gear is whatever the recruit was made with.
-  c.weapon = weapon;
-  c.armor = armor;
+  Object.assign(c, { weapon, offhand, armor });
 }
 
 /** Settle a Quick Battle: only counts the result (the level is chosen at camp, not earned). Returns report lines. */

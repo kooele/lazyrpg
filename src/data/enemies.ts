@@ -1,7 +1,7 @@
 // Loads and validates enemies.json: enemy types (fixed stats and skills), their encounter groups, and where the groups
 // are found on the regional map.
 import raw from './enemies.json';
-import { ARMORS, QUALITIES, SKILLS, UNIT_TAG_NAMES, WEAPONS } from './content';
+import { ARMORS, OFFHANDS, QUALITIES, SKILLS, UNIT_TAG_NAMES, WEAPONS } from './content';
 import { QUEST_SITES } from './region';
 import { BODY_MODELS, ENEMY_AIS, ENEMY_MODELS, MONSTER_KINDS, LOOT_KINDS, QUEST_TYPES, STAT_KEYS, isKg, type DropDef, type EnemyAbility, type EnemyAi, type EnemyDef, type EnemyGroup, type EnemyLoadout, type MonsterKind, type QualityId, type Stats, type UnitModel } from './types';
 
@@ -170,11 +170,13 @@ export function parseEnemies(data: unknown): ParsedEnemies {
       const o = obj(l, lp);
       const weapon = str(o.weapon, `${lp}.weapon`);
       if (!WEAPONS[weapon] || WEAPONS[weapon].builtIn) fail(`${lp}.weapon`, `"${weapon}" is not a weapon in equipment.json`);
+      const offhand = o.offhand === undefined ? undefined : str(o.offhand, `${lp}.offhand`);
+      if (offhand !== undefined && (!OFFHANDS[offhand] || WEAPONS[weapon].hands === 2)) fail(`${lp}.offhand`, OFFHANDS[offhand] ? `goes with a one-handed weapon, and "${weapon}" takes both hands` : `"${offhand}" is not an off hand in equipment.json`);
       const armor = o.armor === undefined ? undefined : str(o.armor, `${lp}.armor`);
       if (armor !== undefined && (!ARMORS[armor] || ARMORS[armor].builtIn)) fail(`${lp}.armor`, `"${armor}" is not an armor in equipment.json (leave it out for no armor)`);
       const weight = o.weight === undefined ? 1 : num(o.weight, `${lp}.weight`);
       if (weight <= 0) fail(`${lp}.weight`, 'must be positive');
-      return { name: str(o.name, `${lp}.name`), weapon, ...(armor ? { armor } : {}), skills: skillList(o.skills, `${lp}.skills`), weight };
+      return { name: str(o.name, `${lp}.name`), weapon, ...(offhand ? { offhand } : {}), ...(armor ? { armor } : {}), skills: skillList(o.skills, `${lp}.skills`), weight };
     });
     const gearQuality = d.gearQuality === undefined ? 'crude' : str(d.gearQuality, `${p}.gearQuality`);
     if (!QUALITIES[gearQuality]) fail(`${p}.gearQuality`, `"${gearQuality}" is not a quality in equipment.json`);
@@ -188,7 +190,7 @@ export function parseEnemies(data: unknown): ParsedEnemies {
       const a = obj(d.adventurer, `${p}.adventurer`);
       const quality = str(a.quality, `${p}.adventurer.quality`) as QualityId;
       if (!QUALITIES[quality]) fail(`${p}.adventurer.quality`, `"${quality}" is not a quality`);
-      return { build: str(a.build, `${p}.adventurer.build`), weapon: str(a.weapon, `${p}.adventurer.weapon`), armor: a.armor === null ? null : str(a.armor, `${p}.adventurer.armor`), quality };
+      return { build: str(a.build, `${p}.adventurer.build`), weapon: str(a.weapon, `${p}.adventurer.weapon`), ...(a.offhand === undefined ? {} : { offhand: str(a.offhand, `${p}.adventurer.offhand`) }), armor: a.armor === null ? null : str(a.armor, `${p}.adventurer.armor`), quality };
     })();
     const abilities = list(d.abilities, `${p}.abilities`).map((x, i): EnemyAbility => {
       const ap = `${p}.abilities[${i}]`;

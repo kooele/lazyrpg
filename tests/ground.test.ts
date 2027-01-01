@@ -20,7 +20,7 @@ const prop = (map: BattleMap, kind: PropKind, x: number, y: number) => {
   map.tiles[y][x] = 'prop';
   (map.props ??= {})[key(x, y)] = kind;
 };
-const hero = (weapon = 'sword_shield', skills: string[] = []): Character => {
+const hero = (weapon = 'sword', skills: string[] = []): Character => {
   const c = createCharacter('Hero', '#ffffff', weapon, undefined);
   c.skillIds = [...c.skillIds, ...skills];
   return c;
@@ -84,7 +84,7 @@ describe('what breaks', () => {
     const barricaded = (skill: string, kind: CoverKind) => {
       const map = openMap();
       setCover(map, here(4, 4), here(5, 4), kind);
-      const { battle, units: [u, t] } = fight(map, [{ c: hero('sword_shield', [skill]), at: [4, 4] }, { at: [5, 4] }]);
+      const { battle, units: [u, t] } = fight(map, [{ c: hero('sword', [skill]), at: [4, 4] }, { at: [5, 4] }]);
       const sheltered = battle.previewHits(u, SKILLS[skill], t);
       const events = battle.perform(u, skill, here(5, 4));
       return { map, events, t, sheltered, dealt: events.flatMap((e) => (e.type === 'damage' && e.cause === 'skill' ? [e.amount] : [])) };
@@ -101,7 +101,7 @@ describe('what breaks', () => {
     const map = openMap();
     setCover(map, here(5, 4), here(6, 4), 'barricade'); // behind the target
     setCover(map, here(5, 4), here(5, 5), 'barricade'); // beside it
-    const { battle, units: [u] } = fight(map, [{ c: hero('sword_shield', ['smash']), at: [4, 4] }, { at: [5, 4] }]);
+    const { battle, units: [u] } = fight(map, [{ c: hero('sword', ['smash']), at: [4, 4] }, { at: [5, 4] }]);
     expect(struckOver(map, here(4, 4), here(5, 4))).toEqual([]);
     expect(ground(battle.perform(u, 'smash', here(5, 4)))).toEqual([]);
     expect(struckOver(map, here(5, 7), here(5, 4)).map(spotKey)).toEqual(['5,4|5,5']);
@@ -115,7 +115,7 @@ describe('what breaks', () => {
     prop(map, 'well', 5, 5);
     setCover(map, here(5, 4), here(4, 4), 'stoneWall');
     setCover(map, here(3, 4), here(4, 4), 'stoneWall'); // on the edge of the area: only half of it is hit
-    const { battle, units: [u] } = fight(map, [{ c: hero('sword_shield', ['hurl_boulder']), at: [1, 4] }, { at: [5, 4] }]);
+    const { battle, units: [u] } = fight(map, [{ c: hero('sword', ['hurl_boulder']), at: [1, 4] }, { at: [5, 4] }]);
     expect(battle.groundPreview(u, SKILLS.hurl_boulder, here(5, 4)).map((c) => `${c.what} ${c.change}`).sort()).toEqual(['Stone Wall breaks', 'Tomb breaks', 'Tree breaks']);
     battle.perform(u, 'hurl_boulder', here(5, 4));
     expect(terrainName(map, here(6, 4))).toBe('Tree Stump');
@@ -139,7 +139,7 @@ describe('what breaks', () => {
     const lane = (kind: CoverKind, skill: string) => {
       const m = openMap(8, 1);
       setCover(m, here(1, 0), here(2, 0), kind);
-      const f = fight(m, [{ c: hero('sword_shield', [skill]), at: [0, 0] }, { at: [4, 0] }]);
+      const f = fight(m, [{ c: hero('sword', [skill]), at: [0, 0] }, { at: [4, 0] }]);
       f.units[0].stats.movement = 40;
       return { m, ...f, lands: f.battle.chargeDestination(f.units[0], here(4, 0), f.units[0], SKILLS[skill]) };
     };
@@ -155,7 +155,7 @@ describe('what breaks', () => {
   it('can be aimed at with nobody there, by a skill that would do something to it', () => {
     const map = openMap();
     prop(map, 'crates', 5, 4);
-    const { battle, units: [u] } = fight(map, [{ c: hero('sword_shield', ['smash']), at: [4, 4] }, { at: [9, 4] }]);
+    const { battle, units: [u] } = fight(map, [{ c: hero('sword', ['smash']), at: [4, 4] }, { at: [9, 4] }]);
     expect(battle.canAim(u, SKILLS.smash, here(5, 4))).toBe(true);
     expect(battle.canAim(u, SKILLS.smash, here(3, 4))).toBe(false);
     expect(battle.canAim(u, SKILLS.basic_attack, here(5, 4))).toBe(false);

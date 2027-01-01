@@ -13,7 +13,7 @@ import { parseSave, serializeSave } from '../src/game/save';
 import { arrival, attackBlock, destination, hourOf, makeCamp, questAhead, questSite, returnHome, routeTo, setOut, suppliesAhead, travelBlock, travelPoint, travelToward, travellers, waitFor, whereText } from '../src/game/travel';
 import { pathSite } from '../src/game/encounters';
 
-const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
+const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(seed));
 const withQuest = (place: string): GameState => {
   const s = start();
   acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);

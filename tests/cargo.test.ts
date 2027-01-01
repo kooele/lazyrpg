@@ -17,7 +17,7 @@ import { setOut, suppliesAhead, travelBlock, travelToward, waitFor } from '../sr
 
 /** The main character alone at Millbrook, on a quest there: 10 kg of cargo. */
 function onRoad(): GameState {
-  const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+  const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
   s.gold = 1000;
   acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
   s.quest!.type = 'subjugation'; // (a Collect quest's items would weigh too)
@@ -131,7 +131,7 @@ describe('cargo', () => {
     for (const type of ARMOR_TYPES) expect(itemKg(makeItem('armor', { type, quality: 'crude' })), type).toBe(ARMORS[type].kg);
     expect([ARMORS.leather.kg, ARMORS.mail.kg, ARMORS.plate.kg, WEAPONS.spear.kg]).toEqual([3, 4, 6, 2]);
     // One member can carry a knight's whole kit.
-    expect(WEAPONS.sword_shield.kg + ARMORS.plate.kg).toBeLessThanOrEqual(GUILD.travel.cargo.perMember);
+    expect(WEAPONS.sword.kg + ARMORS.plate.kg).toBeLessThanOrEqual(GUILD.travel.cargo.perMember);
     const { treasure, collect } = GUILD.questTypes;
     for (const v of treasure.valuables) expect(itemKg(makeLoot('valuable', v.name, 50, 'treasure')), v.name).toBe(v.kg);
     for (const p of treasure.relics) for (const r of p.names) expect(itemKg(makeLoot('essence', r.name, 50, 'treasure')), r.name).toBe(r.kg);
@@ -170,14 +170,15 @@ describe('cargo', () => {
     expect(s.inventory.map(itemName)).toEqual(['Common Staff']);
     // A member who dies in battle: the party carries what they had on.
     const c = randomAdventurer(3, makeRng(6));
-    c.weapon = { type: 'longbow', quality: 'common' };
+    c.weapon = { type: 'bow', quality: 'common' };
+    c.offhand = null;
     c.armor = { type: 'leather', quality: 'common' };
     c.health = 1;
     s.party.push(c);
     s.lineup.push(c.id);
     s.travel!.members.push(c.id);
     const lines = resolveQuest(s, 'victory', makeRng(1), [{ id: c.id, lowestHp: 0, fell: true }], [], { killed: [], total: 1 }, 4);
-    expect(lines).toContain(`The party carries ${c.name}'s Common Longbow and Common Leather home.`);
+    expect(lines).toContain(`The party carries ${c.name}'s Common Bow and Common Leather home.`);
     expect(carriedLoot(s)).toHaveLength(3);
     expect(s.inventory).toHaveLength(1);
   });

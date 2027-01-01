@@ -2,9 +2,10 @@
 // skill points, when they're made and as they level. Nothing is stored: a class is read off an adventurer's weapon
 // and skills (classOf), so a member who leaves the party for the hall has one too.
 import { CLASSES, CLASS_IDS, type ClassId } from '../data/classes';
-import { maxBodyRank, passiveSlotsForLevel } from '../data/content';
-import type { Character, StatKey, Talents } from '../data/types';
+import { WEAPONS, maxBodyRank, passiveSlotsForLevel } from '../data/content';
+import type { Character, QualityId, StatKey, Talents } from '../data/types';
 import { bodyStats, freePoints, rankOf, type Rng } from './character';
+import { gear } from './gear';
 import { learnBlock, learnSkill } from './skillTree';
 import { growthRate, talentOf } from './talent';
 
@@ -47,6 +48,14 @@ export const className = (c: Parameters<typeof classOf>[0]): string => {
 
 /** "Level 5 Guardian", or "Level 5" for someone without a class. */
 export const levelClass = (c: Pick<Character, 'level'> & Parameters<typeof classOf>[0]): string => [`Level ${c.level}`, className(c)].filter(Boolean).join(' ');
+
+/** A class's gear: a weapon, an off hand if that leaves a hand free, and armor, each of a quality of its own. */
+export function classGear(id: ClassId, rng: Rng, quality: () => QualityId): Pick<Character, 'weapon' | 'offhand' | 'armor'> {
+  const k = CLASSES[id];
+  const weapon = pick(k.weapons, rng);
+  const offhand = WEAPONS[weapon].hands === 1 && k.offhands ? pick(k.offhands, rng) : null;
+  return { weapon: gear(weapon, quality()), offhand: offhand ? gear(offhand, quality()) : null, armor: gear(pick(k.armors, rng), quality()) };
+}
 
 /** How often a pick is one of the class's extras instead of its next core skill. */
 const EXTRA_CHANCE = 0.25;

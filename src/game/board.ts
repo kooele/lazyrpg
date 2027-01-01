@@ -4,13 +4,13 @@
 // A quest's enemies are an encounter group (enemies.json groups) found where the quest is (enemies.json locations,
 // with weights): its skulls are rolled in its rank's range, then a location whose trip fits the rank's days and that
 // has a group fitting those skulls, then a group there by weight, then one of the group's mixes that fits.
-import { QUALITIES, SMITHY } from '../data/content';
+import { QUALITIES } from '../data/content';
 import { ELITE_TYPES, ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS, POSTING, lairOf, leaderOf } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { QUEST_SITES, tripDays } from '../data/region';
-import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
+import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, type GameState, type GearKind, type Quest, type QuestType, type Rank } from '../data/types';
 import { newId, type Rng } from './character';
-import { humanGearQuality } from './gear';
+import { humanGearQuality, resaleValue } from './gear';
 import { collectNeeded, itemsName, treasureNeeded } from './objective';
 import { randInt, randomName } from './people';
 import { questLevel, questSkulls, questStrength as strengthOfQuest, questUnits as unitsOf, type QuestLike } from './power';
@@ -101,8 +101,9 @@ function mostFrom(type: string): number {
   const e = ENEMIES[type];
   if (!e) return 0;
   const quality = QUALITIES[e.adventurer ? humanGearQuality(e.level, 0) : e.gearQuality ?? ''];
-  const piece = quality && !quality.enemyOnly ? Math.round(quality.value * SMITHY.resale) : 0;
-  return e.drops.reduce((n, d) => n + d.count * d.value, 0) + piece * Math.max(0, ...e.loadouts.map((l) => (l.armor ? 2 : 1)));
+  const worth = (kind: GearKind, type?: string) => (type && quality && !quality.enemyOnly ? resaleValue(kind, { type, quality: quality.id }) : 0);
+  return e.drops.reduce((n, d) => n + d.count * d.value, 0)
+    + Math.max(0, ...e.loadouts.map((l) => worth('weapon', l.weapon) + worth('offhand', l.offhand) + worth('armor', l.armor)));
 }
 
 /** The most loot a quest could bring home: everything its enemies could leave, and the items past those a Collect Resources quest needs. */

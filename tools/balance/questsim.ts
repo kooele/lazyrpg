@@ -15,7 +15,7 @@
 //     empty moves to the village tile nearest it instead) and the others fight wherever it's best.
 // The battle's score is the quest's payout share (completion against fullAt) less HEALTH_WEIGHT x the Health lost.
 import type { QuestType } from '../../src/data/types';
-import { aiActions, bestAction, bestActionOn, bestFreeAction, escapeField, planTurn, preferredMode, preferredSwap, runAiTurn, shouldDisengage, takeStep, threatAt, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
+import { aiActions, bestAction, bestActionOn, bestFreeAction, escapeField, planTurn, preferredMode, runAiTurn, shouldDisengage, takeStep, threatAt, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
 import { Battle, deploymentTiles, generateMix, isCalm, makeUnit, type Unit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
 import { MOVEMENT_PER_TILE, SIDES, dist, hasLineOfSight, key, passable, tileOf, walkField, type Point } from '../../src/game/grid';
@@ -247,8 +247,6 @@ function partyTurn(b: Battle, u: Unit, type: QuestType): void {
     if (!u.alive) return;
     const mode = preferredMode(b, u);
     if (mode !== null) b.setWeaponMode(u, mode);
-    const swap = preferredSwap(b, u);
-    if (swap) b.perform(u, swap, u);
     const plan = planTurn(b, u);
     if (b.canMove(u)) {
       let to: Point = plan.moveTo;

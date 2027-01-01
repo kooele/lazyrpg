@@ -48,13 +48,13 @@ export interface QualityDef {
   name: string;
   /** Multiplier on the equipment's base stats (Crude 1, Common 2, Fine 4, Masterwork 7). */
   baseMultiplier: number;
-  /** Gold value of a weapon or armor of this quality. */
+  /** Gold value of a two-handed weapon or armor of this quality (a one-handed weapon and an off hand share it: pairSplit). */
   value: number;
   /** Only enemies use it (Goblin-Made): can't be equipped by the party. */
   enemyOnly: boolean;
 }
 
-/** What a weapon or armor gives: flat base stats (x quality), then multipliers on the unit's stats. */
+/** What a piece of equipment gives: flat base stats (x quality), then multipliers on the unit's stats. */
 interface GearStats {
   /** Flat stats added before the multipliers, times the quality's baseMultiplier. */
   base: Partial<Stats>;
@@ -65,10 +65,8 @@ interface GearStats {
 export interface WeaponDef extends GearStats {
   id: string;
   name: string;
-  /** Weapon class ("Mage", "2 Handed"...). */
-  class: string;
-  /** Short tag drawn on battle tokens. */
-  tag: string;
+  /** Hands it takes: a one-handed weapon goes with an off hand, a two-handed one leaves no hand for it. */
+  hands: 1 | 2;
   description: string;
   /** Pose and weapon drawn on figures (src/art/unitArt.js). */
   art: string;
@@ -82,6 +80,24 @@ export interface WeaponDef extends GearStats {
   builtIn: boolean;
 }
 
+/** What goes in the other hand beside a one-handed weapon (equipment.json offhands): its stats and the skills it brings. */
+export interface OffhandDef extends GearStats {
+  id: string;
+  name: string;
+  /** What it's called beside its weapon ("Sword and Dagger"). */
+  pairName: string;
+  description: string;
+  /** Skills it gives while it's in use (passives included). */
+  skills: string[];
+  /** Its weight in kg: what it takes of the cargo on the road when nobody has it equipped (see isKg). */
+  kg: number;
+  /** Always false: having none takes no entry. */
+  builtIn: false;
+}
+
+/** Any piece of equipment's definition. */
+export type GearDef = WeaponDef | OffhandDef | ArmorDef;
+
 export interface ArmorDef extends GearStats {
   id: string;
   name: string;
@@ -94,14 +110,14 @@ export interface ArmorDef extends GearStats {
   builtIn: boolean;
 }
 
-/** An equipped weapon or armor: its type (equipment.json id) and quality. */
+/** An equipped weapon, off hand or armor: its type (equipment.json id) and quality. */
 export interface Gear {
   type: string;
   quality: QualityId;
 }
 
 /** Kinds of equipment (and of the slots a character wears them in). */
-export const GEAR_KINDS = ['weapon', 'armor'] as const;
+export const GEAR_KINDS = ['weapon', 'offhand', 'armor'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 /**
  * Kinds of loot: materials (useful parts of a creature, gathered resources: sold at the marketplace), trophies (proof of a
@@ -200,7 +216,7 @@ export interface WorkshopOrder {
   rush?: number;
 }
 
-export const isGearItem = (i: Item): i is GearItem => i.kind === 'weapon' || i.kind === 'armor';
+export const isGearItem = (i: Item): i is GearItem => (GEAR_KINDS as readonly string[]).includes(i.kind);
 
 export interface TagDef {
   id: string;
@@ -299,8 +315,6 @@ export interface StatusDef {
   zone?: ZoneDef;
   /** Mana each weapon attack's extra hit costs; without it the status switches off. */
   manaPerHit?: number;
-  /** Toggles: the next weapon attack becomes a projectile shot with this range and extra P.Pen % (Hand Bow: none). */
-  weaponSwap?: { range: number; pPenPct: number };
   /** Each move (walk, Dash) and skill the unit uses, toggles aside, fails with this chance (0-1); its AP, mana and cooldown are still spent (Shocked). */
   failChance?: number;
 }
@@ -506,8 +520,10 @@ export interface SkillDef {
   toggleStatus?: string;
   /** Toggles: the cooldown starts when it switches off, not when it's switched on (Soul Ignition). */
   cooldownAfterOff?: boolean;
-  /** Toggles: no cooldown for switching on or off; it starts when the toggle's effect is used up (Swap to Hand Bow). */
-  cooldownWhenSpent?: boolean;
+  /** Has to be loaded: it starts each battle loaded, and each use empties it until the skill that `loads` it is used (Hand Bow Shot). */
+  loaded?: boolean;
+  /** The skill this one readies again; usable only while that one is empty (Reload). */
+  loads?: string;
   /** The user gets a stack of this status per unit the skill hit, allies included (Heroic Leap: Heroic Guard). */
   selfStatusPerUnitHit?: { status: string; turns: number };
   /** Passives: extra Vision while Stealthed (Scout). */
@@ -540,6 +556,8 @@ export interface SkillDef {
   /** Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5). */
   injuryRatio?: number;
   /** Passives: +this share of Defense per share of missing HP (Iron Will: 1 = +1% per 1%). */
+  opponentDamage?: number; // damage taken from the enemy the unit is engaged with changes by this share (Guard: -0.15)
+  shieldWall?: { defense: number; max: number }; // + this share of Defense per ally next to it that has this too, up to max (Guard)
   defensePerMissingHp?: number; // + this share of base Defense (stats) per share of missing HP, flat
   /** For target 'ground' without a zone: the tiles it hits around the aimed tile ('cross' = the tile and its 4 neighbours). */
   shape?: 'cross';
@@ -704,7 +722,7 @@ export interface EnemyDef {
   /** Design: the shape of its stats, before they're scaled to its worth. */
   shape?: Partial<Stats>;
   /** Humans: the adventurer it's written as (talent C): its stats are that adventurer's, its loadout its gear and skills. */
-  adventurer?: { build: string; weapon: string; armor: string | null; quality: QualityId };
+  adventurer?: { build: string; weapon: string; offhand?: string; armor: string | null; quality: QualityId };
   /** A word on its size or kind ("40 kg", "a trained soldier for hire"). */
   size?: string;
   /**
@@ -774,6 +792,8 @@ export interface EnemyLoadout {
   /** Display name ("Bandit Thug"). */
   name: string;
   weapon: string;
+  /** What's in its other hand; missing = nothing. */
+  offhand?: string;
   /** Armor type; missing = no armor. */
   armor?: string;
   /** Extra skills this loadout fights with. */
@@ -805,6 +825,8 @@ export interface Character {
   enemyType?: string;
   /** Equipped weapon (missing / null = Unarmed). Monsters fight with their bodies and never have one. */
   weapon?: Gear | null;
+  /** What's in the other hand (missing / null = nothing). It does nothing while the weapon takes two hands (see offhandOf). */
+  offhand?: Gear | null;
   /** Equipped armor (missing / null = No Armor). */
   armor?: Gear | null;
   /**

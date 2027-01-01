@@ -12,7 +12,7 @@ import { makeCamp, routeTo, setOut, travelSpeed, travelToward, tripSupplies } fr
 import { cancelWork, carriageBonus, jobName, orderWork, rushWork, rushWorkBlock, workBlock, workDays, workshopDay } from '../src/game/workshop';
 
 const start = (gold = 10000): GameState => {
-  const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+  const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
   s.gold = gold;
   return s;
 };

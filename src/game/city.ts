@@ -3,7 +3,7 @@
 import { MAX_PARTY_SIZE } from '../data/content';
 import { BATTLE_HOURS, DAWN } from '../data/region';
 import { GUILD, isResidence, minorQuestsPay, trainingXp, type CityLodging, type FoodTier, type InnTier, type Ring } from '../data/guild';
-import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest, type ResidenceLoan } from '../data/types';
+import { GEAR_KINDS, RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest, type ResidenceLoan } from '../data/types';
 import { ENEMY_GROUPS, LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests, questBlock, questFought } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
@@ -545,13 +545,13 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
     const materials = list((k) => k === 'material');
     const trophyList = list((k) => k === 'trophy');
     const essences = list((k) => k === 'essence');
-    const gear = list((k) => k === 'weapon' || k === 'armor');
+    const gear = list((k) => (GEAR_KINDS as readonly string[]).includes(k));
     const valuables = list((k) => k === 'valuable');
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
     if (materials) lines.push(`Materials: ${materials} (to sell at the Marketplace: ${sum('material')} gold).`);
     if (essences) lines.push(`Essences: ${essences} (to use on members in Equipment for ${loot.reduce((t, i) => t + itemXp(i), 0)} XP in all, or sell for ${sum('essence')} gold).`);
     if (valuables) lines.push(`Valuables: ${valuables} (to sell at the Marketplace: ${sum('valuable')} gold).`);
-    if (gear) lines.push(`Gear: ${gear} (fits nobody in the party; to sell at the Marketplace: ${sum('weapon') + sum('armor')} gold).`);
+    if (gear) lines.push(`Gear: ${gear} (fits nobody in the party; to sell at the Marketplace: ${GEAR_KINDS.reduce((n, k) => n + sum(k), 0)} gold).`);
   }
   return lines;
 }

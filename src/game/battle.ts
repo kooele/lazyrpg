@@ -104,6 +104,8 @@ export interface Unit {
   acted: boolean;
   /** Mana left (starts at max; doesn't come back during a battle). */
   mp: number;
+  /** Skills that have to be loaded and aren't (Hand Bow Shot, until a Reload). */
+  empty?: string[];
   /** Something happened that can't be undone (free action, triggered overwatch, or a teammate acted since): no undo move. */
   locked: boolean;
   /** Where the unit stood when its turn began (for undoing a move). */
@@ -416,12 +418,7 @@ export function makeUnit(character: Character, team: Team, pos: Point, blessing 
 /** The character's last selected weapon mode (index), or 0 (the default mode). */
 function initialMode(c: Character): number {
   const modes = SKILLS[allSkills(c)[0]]?.modes;
-  if (!modes || !c.weaponMode) return 0;
-  const exact = modes.indexOf(c.weaponMode);
-  if (exact >= 0) return exact;
-  // Another bow's mode (the Longbow's Bow Strike on a Shortbow): the mode with the same name.
-  const name = SKILLS[c.weaponMode]?.modeName;
-  return Math.max(0, modes.findIndex((m) => name !== undefined && SKILLS[m].modeName === name));
+  return modes && c.weaponMode ? Math.max(0, modes.indexOf(c.weaponMode)) : 0;
 }
 
 /** Damage multiplier from Defense: each `defenseScale` points = +100% effective health. */
@@ -639,7 +636,7 @@ export class Battle {
   }
 
   /** The value of a numeric passive field summed over the unit's passives (0 without any). */
-  passiveSum(u: Unit, field: 'flankBonus' | 'projectileResist' | 'physicalResist' | 'stealthStrikeBonus' | 'regenPct'): number {
+  passiveSum(u: Unit, field: 'flankBonus' | 'projectileResist' | 'physicalResist' | 'stealthStrikeBonus' | 'regenPct' | 'opponentDamage'): number {
     let n = 0;
     for (const sk of this.passives(u)) n += sk[field] ?? 0;
     return n;
@@ -656,15 +653,15 @@ export class Battle {
   }
 
   /** passives() results per unit, kept while its skill picks and level stay the same. */
-  private passiveCache = new WeakMap<Unit, { skillIds: string[]; passiveIds?: string[]; level: number; list: SkillDef[] }>();
+  private passiveCache = new WeakMap<Unit, { skillIds: string[]; passiveIds?: string[]; offhand: Character['offhand']; level: number; list: SkillDef[] }>();
 
   /** The unit's passive skills in effect (Fighting Spirit, Mana Core...). */
   passives(u: Unit): SkillDef[] {
     const c = u.character;
     const hit = this.passiveCache.get(u);
-    if (hit && hit.skillIds === c.skillIds && hit.passiveIds === c.passiveIds && hit.level === c.level) return hit.list;
+    if (hit && hit.skillIds === c.skillIds && hit.passiveIds === c.passiveIds && hit.offhand === c.offhand && hit.level === c.level) return hit.list;
     const list = this.skillIds(u).map((id) => this.def(u, id)).filter((sk) => sk?.target === 'passive');
-    this.passiveCache.set(u, { skillIds: c.skillIds, passiveIds: c.passiveIds, level: c.level, list });
+    this.passiveCache.set(u, { skillIds: c.skillIds, passiveIds: c.passiveIds, offhand: c.offhand, level: c.level, list });
     return list;
   }
 
@@ -970,6 +967,7 @@ export class Battle {
       for (const sk of this.passives(u)) if (sk.defensePerMissingHp) value += u.stats.defense * sk.defensePerMissingHp * (1 - u.hp / u.stats.health);
     }
     const pcts: number[] = [];
+    if (stat === 'defense') pcts.push(this.shieldWall(u));
     for (const s of u.statuses) {
       const pct = STATUSES[s.id]?.statPct?.[stat];
       if (pct) pcts.push(pct * statusStrength(s));
@@ -1016,11 +1014,20 @@ export class Battle {
     return stat === 'movement' ? Math.round(value * 10) / 10 : Math.round(value);
   }
 
+  /** Guard: the Defense the shields of allies next to `u` add to its own shield's (a share; 0 for someone without one). */
+  shieldWall(u: Unit): number {
+    const wall = (x: Unit) => this.passives(x).find((sk) => sk.shieldWall)?.shieldWall;
+    const mine = wall(u);
+    if (!mine) return 0;
+    const beside = this.living(u.team).filter((a) => a !== u && dist(a, u) <= 1.5 + EPS && wall(a)).length;
+    return Math.min(mine.max, beside * mine.defense);
+  }
+
   // ---- skill properties that depend on the user (tags) ----------------------------
 
   /** The weapon's basic attack (first weapon skill). */
-  basicAttack(u: Unit, swap = true): SkillDef {
-    return this.skillFor(u, this.rawBasic(u), swap);
+  basicAttack(u: Unit): SkillDef {
+    return this.skillFor(u, this.rawBasic(u));
   }
 
   /** The basic attack as listed (a bow's is its moded Basic Attack, whatever the mode). */
@@ -1071,7 +1078,7 @@ export class Battle {
    * The skill as `u` uses it: 'basicAttack' skills take their hits from the user's weapon,
    * and a 'weapon' self-centered area without its own radius reaches as far as the weapon.
    */
-  skillFor(u: Unit, s: SkillDef, swap = true): SkillDef {
+  skillFor(u: Unit, s: SkillDef): SkillDef {
     // A skill as listed: at the unit's rank of it.
     if (s === SKILLS[s.id]) s = this.def(u, s.id);
     const areaFromWeapon = s.target === 'self' && hasTag(s, 'weapon') && s.aoeRadius === undefined;
@@ -1103,50 +1110,7 @@ export class Battle {
       }
       perSkill.set(cacheKey, out);
     }
-    return swap ? this.withWeaponSwap(u, s, out) : out;
-  }
-
-  /** The unit's weapon swap (Hand Bow), if it has one ready. It can't be used while engaged: it stays ready. */
-  weaponSwap(u: Unit): { range: number; pPenPct: number } | undefined {
-    if (u.engagedWith) return undefined;
-    for (const st of u.statuses) if (STATUSES[st.id]?.weaponSwap) return STATUSES[st.id].weaponSwap;
-    return undefined;
-  }
-
-  /**
-   * Hand Bow ready: weapon attacks aimed at a unit (the Basic Attack, Weapon skills; `s` as listed) become a shot:
-   * the swap's range, line of sight, a projectile, extra P.Pen %, and no engaging. Overwatch follows through the
-   * basic attack's range and line.
-   */
-  private withWeaponSwap(u: Unit, s: SkillDef, out: SkillDef): SkillDef {
-    const sw = this.weaponSwap(u);
-    if (!sw || out.target !== 'unit' || !this.firesWeaponSwap(u, s)) return out;
-    return {
-      ...out,
-      range: sw.range,
-      minRange: 1,
-      los: 'sight',
-      tags: [...out.tags.filter((t) => t !== 'melee' && t !== 'engage' && t !== 'indirect'), 'projectile'],
-      engageWithin: undefined,
-      pPenPct: combinePenPct(out.pPenPct ?? 0, sw.pPenPct),
-    };
-  }
-
-  /**
-   * Would this attack (as listed) fire a ready weapon swap (Hand Bow)? The basic attack and the Weapon skills that swing
-   * it (Quick Attack, Power Strike) do. Weapon strikes with hits of their own (Charge, Backstab) stay as they are.
-   */
-  private firesWeaponSwap(u: Unit, s: SkillDef): boolean {
-    return this.isBasic(u, s) || (this.isWeaponAttack(u, s) && s.basicAttack !== undefined);
-  }
-
-  /** The weapon swap was fired: it switches off, and its skill's cooldown starts (cooldownWhenSpent). */
-  private spendWeaponSwap(u: Unit): void {
-    const st = u.statuses.find((x) => STATUSES[x.id]?.weaponSwap);
-    if (!st) return;
-    u.statuses = u.statuses.filter((x) => x !== st);
-    const sid = this.skillIds(u).find((x) => this.def(u, x).toggleStatus === st.id);
-    if (sid && this.def(u, sid).cooldownWhenSpent) u.cooldowns[sid] = this.def(u, sid).cooldown;
+    return out;
   }
 
   /** What the unit's tag-dependent skills scale from (Movement, weapon). */
@@ -1177,7 +1141,7 @@ export class Battle {
     return max === undefined ? undefined : Math.max(0, max - (u.used[skillId] ?? 0));
   }
 
-  /** Off cooldown, enough mana, uses left, and not blocked by a disabled weapon (or, for the Hand Bow, an engagement). */
+  /** Off cooldown, loaded (Hand Bow Shot), enough mana, uses left, and not blocked by a disabled weapon. */
   isUsable(u: Unit, skillId: string): boolean {
     const s = this.def(u, skillId);
     // Switching a toggle off is free.
@@ -1185,8 +1149,8 @@ export class Battle {
     const mana = s.toggleStatus && !switchingOn ? 0 : this.skillMana(u, s);
     // Soul Ignition: switching on also costs Health, and needs more than that left.
     if (switchingOn && u.hp <= this.toggleHpCost(u, s.toggleStatus!)) return false;
-    // The Hand Bow can't be readied while engaged.
-    if (switchingOn && u.engagedWith && STATUSES[s.toggleStatus!]?.weaponSwap) return false;
+    // Reload: only once there's something to load.
+    if (s.loads && !u.empty?.includes(s.loads)) return false;
     // Out of uses: it can't be switched on or used again (a toggle that's on can still be switched off).
     if (this.usesLeft(u, skillId) === 0 && (switchingOn || !s.toggleStatus)) return false;
     // Regenerate: not while Burning.
@@ -1265,9 +1229,6 @@ export class Battle {
     if (!opp) return null;
     // Disengage skills (Arcane Shift, Shadow Step) work anyway: they end the engagement for free.
     if (hasTag(skill, 'disengage')) return null;
-    // The Hand Bow can't be readied while engaged (putting it away is fine).
-    const swapStatus = skill.toggleStatus && STATUSES[skill.toggleStatus];
-    if (swapStatus && swapStatus.weaponSwap && !this.isToggledOn(caster, skill.toggleStatus!)) return `Engaged with ${opp.character.name}: the ${swapStatus.name} can't be used until you disengage.`;
     const melee = hasTag(skill, 'melee') || this.isBasic(caster, skill) || skill.basicAttack !== undefined;
     skill = this.skillFor(caster, skill);
     if (skill.teleport && !skill.charge) return `Engaged with ${opp.character.name}: disengage before moving.`;
@@ -1294,7 +1255,7 @@ export class Battle {
 
   /**
    * The opponent's free basic attack when someone breaks away from an engagement (ignores range). It's struck as the
-   * engagement breaks, so a ready Hand Bow doesn't fire (freeBasic). Lockdown pins the victim down with it (pin).
+   * engagement breaks. Lockdown pins the victim down with it (pin).
    */
   private opportunityAttack(attacker: Unit, victim: Unit): BattleEvent[] {
     const events = this.freeBasic(attacker, victim, 'opportunity', 1);
@@ -1325,12 +1286,12 @@ export class Battle {
   /**
    * A free basic attack at `scale` of its damage (opportunity attacks; counters at half). Weapon on-hit effects
    * aren't scaled by it. Each is struck in an engagement (counters only answer the opponent, opportunity attacks the
-   * one breaking away), so a ready Hand Bow never fires: it stays ready.
+   * one breaking away).
    */
   private freeBasic(attacker: Unit, victim: Unit, cause: DamageCause, scale: number): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
     this.actionSeq += 1;
-    const basic = this.basicAttack(attacker, false);
+    const basic = this.basicAttack(attacker);
     const how = hitKind(basic);
     const events: BattleEvent[] = [];
     for (const part of scaleHits(basic.hits ?? [], scale)) {
@@ -1609,19 +1570,20 @@ export class Battle {
   /** Weapon skills followed by skill-tree skills. */
   skillIds(u: Unit): readonly string[] {
     // Asked all the time, and it only changes with the weapon or the skills learned.
-    const { weapon, level, skillIds, passiveIds } = u.character;
+    const { weapon, offhand, level, skillIds, passiveIds } = u.character;
     const known = this.skillLists.get(u.character);
-    if (known && known.weapon === weapon && known.level === level && known.skills === skillIds && known.count === skillIds.length
+    if (known && known.weapon === weapon && known.offhand === offhand && known.level === level && known.skills === skillIds && known.count === skillIds.length
       && known.passives === passiveIds && known.passiveCount === passiveIds?.length) return known.ids;
     const ids = allSkills(u.character);
-    this.skillLists.set(u.character, { weapon, level, skills: skillIds, count: skillIds.length, passives: passiveIds, passiveCount: passiveIds?.length, ids });
+    this.skillLists.set(u.character, { weapon, offhand, level, skills: skillIds, count: skillIds.length, passives: passiveIds, passiveCount: passiveIds?.length, ids });
     return ids;
   }
 
   /** Each character's allSkills, with what it was worked out from (see skillIds). */
-  private skillLists = new WeakMap<Character, { weapon: Character['weapon']; level: number; skills: string[]; count: number; passives?: string[]; passiveCount?: number; ids: readonly string[] }>();
+  private skillLists = new WeakMap<Character, { weapon: Character['weapon']; offhand: Character['offhand']; level: number; skills: string[]; count: number; passives?: string[]; passiveCount?: number; ids: readonly string[] }>();
 
   isReady(u: Unit, skillId: string): boolean {
+    if (u.empty?.includes(skillId)) return false;
     if ((u.cooldowns[skillId] ?? 0) <= 0) return true;
     // A toggle that's on can always be switched off (Quick Cast is on cooldown from the moment it's switched on).
     const toggle = this.def(u, skillId)?.toggleStatus;
@@ -1855,7 +1817,7 @@ export class Battle {
 
   // ---- threat (what a unit could do on its next turn) -------------------------------
 
-  /** Could `u` use this skill on its next turn? Cooldowns tick down at the start of its own turn. */
+  /** Could `u` use this skill on its next turn? Cooldowns tick down at the start of its own turn (and a shot can be reloaded in it). */
   readyNextTurn(u: Unit, skillId: string): boolean {
     const left = u.cooldowns[skillId] ?? 0;
     const ticks = u.team === this.phase ? 0 : 1;
@@ -1927,11 +1889,6 @@ export class Battle {
         e.weaponMode = mode;
       }
     });
-    const swap = this.skillIds(e).find((id) => {
-      const st = this.def(e, id).toggleStatus;
-      return st && STATUSES[st]?.weaponSwap && !this.isToggledOn(e, st) && this.readyNextTurn(e, id);
-    });
-    if (swap) this.withStatus(e, e, this.def(e, swap).toggleStatus!, fn);
   }
 
   /**
@@ -2234,6 +2191,7 @@ export class Battle {
     const before = u.ap;
     this.spendAp(u, skill, ap);
     if (!noMana) u.mp -= this.skillMana(u, skill);
+    if (skill.loaded) u.empty = [...(u.empty ?? []), skillId];
     if (skill.uses !== undefined && !noUse) u.used[skillId] = (u.used[skillId] ?? 0) + 1;
     const free = ap === 0 && skill.ap !== 0 ? this.statusWith(u, 'freeBasicAttacks') : undefined;
     const quick = ap === 1 && skill.ap > 1 ? this.statusWith(u, 'quickCast') : undefined;
@@ -3003,12 +2961,15 @@ export class Battle {
 
   /**
    * Passives that change a hit's damage: the attacker's Pack Tactics (more when an ally of its stands next to the
-   * target), the target's Stony Hide (less from projectiles) and Incorporeal (less Physical damage).
+   * target), the target's Guard (less from its opponent), Stony Hide (less from projectiles) and Incorporeal (less Physical
+   * damage).
    */
   private passiveDamagePcts(attacker: Unit, target: Unit, type: DamageType, projectile: boolean): number[] {
     const out: number[] = [];
     const flank = this.passiveSum(attacker, 'flankBonus');
     if (flank && this.living(attacker.team).some((a) => a !== attacker && dist(a, target) <= 1.5 + EPS)) out.push(flank);
+    // Guard: a shield is at its best against the one enemy its bearer is engaged with.
+    if (target.engagedWith === attacker.uid) out.push(this.passiveSum(target, 'opponentDamage'));
     if (projectile) out.push(-this.passiveSum(target, 'projectileResist'));
     if (type === 'physical') out.push(-this.passiveSum(target, 'physicalResist'));
     return out;
@@ -3996,8 +3957,6 @@ export class Battle {
     const origin = { x: u.x, y: u.y };
     // Stealth the unit has now (an attack gives it away below; Stealth a kill gives it, Assassin, stays).
     const stealthBefore = u.statuses.filter((st) => STATUSES[st.id]?.stealth);
-    // Hand Bow: this weapon attack (or Overwatch) is the shot, and puts it away.
-    const firesSwap = !!this.weaponSwap(u) && (this.firesWeaponSwap(u, skill) || (!!skill.cone && hasTag(skill, 'weapon')));
     // Aim first (Flicker Strike picks its victim before it moves), then resolve.
     const aimed = skill.charge ? this.targetsOf(u, skill, tile) : null;
     // Serial's extra attacks deal less each time (worked out before paying for it counts this one).
@@ -4011,6 +3970,7 @@ export class Battle {
       }
     }
     for (const a of skill.selfStatus ?? []) events.push(...this.applyStatus(u, u, a.status, a.turns, a.stacks ?? 1, true));
+    if (skill.loads) u.empty = u.empty?.filter((id) => id !== skill.loads);
     if (skill.switchMode) events.push(...this.setWeaponMode(u, u.weaponMode + 1));
     // Toggles: switch the status on (paying the mana) or off again (free). A weapon holds one enchantment at a time.
     if (skill.toggleStatus) {
@@ -4159,12 +4119,11 @@ export class Battle {
     }
 
     events.push(...this.separationEvents());
-    if (firesSwap) this.spendWeaponSwap(u);
     // Attacking gives a Stealthed unit away.
     if (this.isAttack(used) && used.affects !== 'ally') u.statuses = u.statuses.filter((st) => !stealthBefore.includes(st));
     if (!u.alive) u.acted = true;
     // Mana was paid up front (none when switching a toggle off); switching a toggle off doesn't restart its cooldown.
-    events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff || !!skill.cooldownWhenSpent, switchingOff));
+    events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff, switchingOff));
     // Landing in sight (Teleport, Leap, a charge) or stepping out of Stealth alerts calm enemies at once.
     if (u.team === 'player') events.push(...this.alertOnSight(this.living('player')));
     this.updateSightings();
@@ -5029,6 +4988,7 @@ export function makeEnemy(type: string, level: number, rng: Rng): Character {
     enemyType: type,
     ...(loadout ? {
       weapon: gear(loadout.weapon, quality()),
+      offhand: loadout.offhand ? gear(loadout.offhand, quality()) : null,
       armor: loadout.armor ? gear(loadout.armor, quality()) : null,
     } : {}),
     skillIds: loadout ? [...loadout.skills] : [],

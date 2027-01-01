@@ -37,10 +37,10 @@ export interface Fighter {
   ranged?: boolean;
 }
 
-/** Weapons whose users fight at range: bows and spellcasting focuses. */
-const RANGED_WEAPONS = new Set(['shortbow', 'longbow', 'staff', 'crystal']);
+/** Weapons whose users fight at range. */
+const RANGED_WEAPONS = new Set(['bow', 'staff']);
 
-/** Does this character fight at range? Its weapon (bows, staves, crystals), or for monsters, its basic attack's reach. */
+/** Does this character fight at range? Its weapon (bows and staves), or for monsters, its basic attack's reach. */
 export function isRanged(c: Character): boolean {
   if (c.weapon && RANGED_WEAPONS.has(c.weapon.type)) return true;
   if (c.enemyType && !ENEMIES[c.enemyType].loadouts.length) return (SKILLS[ENEMIES[c.enemyType].skills[0]]?.range ?? 0) >= 3;

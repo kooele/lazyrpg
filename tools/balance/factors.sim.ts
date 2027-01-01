@@ -148,6 +148,7 @@ function adventurerStats(d: EnemyDef): Stats {
   const a = d.adventurer!;
   const c = buildCharacter(a.build, d.level, 'C', a.quality);
   c.weapon = gear(a.weapon, a.quality);
+  c.offhand = a.offhand ? gear(a.offhand, a.quality) : null;
   c.armor = a.armor && a.armor !== 'none' ? gear(a.armor, a.quality) : null;
   const s = deriveStats(c);
   return Object.fromEntries(STAT_KEYS.map((k) => [k, Math.round(s[k])])) as Stats;

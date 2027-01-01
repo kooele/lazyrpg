@@ -1,13 +1,13 @@
 // The rival parties' own life between quests (their quests and ranks are in guild.ts): who goes out, what a battle does
 // to them, how each member spends the day, the party's gold, and who they take on. By the same rules and prices as the
 // player's party, with nobody there to see it: none of their hidden traits are revealed. Pure logic (no Phaser).
-import { MAX_PARTY_SIZE, QUALITIES, WEAPON_TYPES } from '../data/content';
+import { MAX_PARTY_SIZE, QUALITIES } from '../data/content';
+import { classGear, classOf, rollClass } from './classes';
 import { GUILD, foodOfQuality, foodQuality, isResidence, type CityLodging, type FoodTier, type Living } from '../data/guild';
 import type { FreeAdventurer, GameState, RivalMember, RivalParty } from '../data/types';
 import type { Rng } from './character';
 import { changeHealth, changeMorale, combatPenalty, foodMorale, healthLoss, healthOf, injuryRatio, lodgingMorale, moraleOf, ownActivity, questMoraleLoss, spendDay } from './condition';
 import { contractExpectations, hallOf, isSlave, obedienceAfterDay, quitter, relationshipOf, renownPremium, slaveContract, slaveRelationship, slaveTax, talentPriceFactor } from './contracts';
-import { gear } from './gear';
 import { askingPrice, offerObedience, toOffer } from './slaveMarket';
 import { traitMult } from './traits';
 import { decidesToBuy, earn, minorQuestsGold, nextUpgrade, upgradeOwn, wealthOf } from './wealth';
@@ -318,9 +318,8 @@ function buySlave(state: GameState, p: RivalParty, level: number, rng: Rng, news
   const price = askingPrice(state, o);
   p.gold = p.gold - price - kit;
   m.slaves = m.slaves.filter((x) => x !== o);
-  const weapon = WEAPON_TYPES[Math.floor(rng() * WEAPON_TYPES.length)];
   p.members.push({
-    character: { ...o.character, weapon: gear(weapon), armor: gear('leather'), contract: slaveContract('market', price, offerObedience(o), o.greed) },
+    character: { ...o.character, ...classGear(classOf(o.character) ?? rollClass(rng, o.character.talents ?? {}), rng, () => 'crude'), contract: slaveContract('market', price, offerObedience(o), o.greed) },
     greed: o.greed ?? 1,
   });
   news(`${p.name} bought a slave, ${o.character.name} (level ${o.character.level}).`);

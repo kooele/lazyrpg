@@ -3,7 +3,7 @@
 // Writes tools/sheet/out.json: { [tab]: rows }.
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { CONTENT, QUALITIES, SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
+import { CONTENT, OFFHANDS, QUALITIES, SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
 import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LOCATION_GROUPS, LOOT, POSTING, ROAD_GROUPS, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
 import { regionNode } from '../../src/data/region';
 import type { LootItem, SkillDef, StatusDef } from '../../src/data/types';
@@ -13,6 +13,9 @@ import { averageGearTier } from '../../src/game/gear';
 import { bounty } from '../../src/game/loot';
 import { cap, cols, r2, r3, skillDataRows, statusApplied } from './skillData';
 import { groupMixes, mixOf, typeStrength } from '../../src/game/board';
+
+/** What a loadout has in hand: "Sword and Shield". */
+const held = (l: { weapon: string; offhand?: string }) => [WEAPONS[l.weapon]?.name ?? l.weapon, ...(l.offhand ? [OFFHANDS[l.offhand].pairName] : [])].join(' and ');
 
 it('exports the sheet rows', () => {
   const out: Record<string, unknown[][]> = {};
@@ -68,9 +71,9 @@ it('exports the sheet rows', () => {
     const row = (weapon: string, s: SkillDef) =>
       [e.name, e.level, category(e.id), ai, weapon, s.name, s.description, tagNames(s).join(', '), ...cols(s), statusApplied(s), skillEffect(s), vision, tags];
     if (e.loadouts.length) {
-      const weapons = e.loadouts.map((l) => `${l.name} (${WEAPONS[l.weapon].name}, weight ${l.weight})`).join('; ');
+      const weapons = e.loadouts.map((l) => `${l.name} (${held(l)}, weight ${l.weight})`).join('; ');
       ms.push([e.name, e.level, category(e.id), ai, weapons, 'Weapon skills', e.weaponSkillUse === 'basic' ? "Uses only its weapon's basic attack (bows can also Switch Mode). See Skill Data for the weapon skills." : "Uses all of its weapon's skills. See Skill Data for the weapon skills.", '', '', '', '', '', '', '', '', '', '', '', '', vision, tags]);
-      for (const l of e.loadouts) for (const id of l.skills) ms.push(row(`${l.name} (${WEAPONS[l.weapon].name})`, SKILLS[id]));
+      for (const l of e.loadouts) for (const id of l.skills) ms.push(row(`${l.name} (${held(l)})`, SKILLS[id]));
     }
     for (const id of e.skills) ms.push(row(e.loadouts.length ? 'Any' : 'None', SKILLS[id]));
     ms.push([]);
@@ -81,7 +84,7 @@ it('exports the sheet rows', () => {
   const es: unknown[][] = [['Enemy', 'Enemy ID', 'Category', 'AI', 'Level', 'Worth (Renegades)', 'Power', 'Health', 'Mana', 'P.Atk', 'M.Atk', 'Defense', 'Resist', 'Movement', 'Vision', 'P.Pen %', 'M.Pen %', 'Written As', 'Size', 'Abilities']];
   for (const e of enemies) {
     const st = enemyStats(e.id);
-    const adv = e.adventurer ? `Level ${e.level} ${cap(e.adventurer.build)}: ${WEAPONS[e.adventurer.weapon]?.name ?? e.adventurer.weapon}, ${e.adventurer.armor ?? 'no armor'}, ${cap(e.adventurer.quality)}` : '';
+    const adv = e.adventurer ? `Level ${e.level} ${cap(e.adventurer.build)}: ${held(e.adventurer)}, ${e.adventurer.armor ?? 'no armor'}, ${cap(e.adventurer.quality)}` : '';
     es.push([e.name, e.id, category(e.id), cap(e.ai), e.level, r2(worth(enemyFighter(e.id), enemyFighter(WORTH_UNIT))), r3(e.power), st.health, st.mana, st.pAtk, st.mAtk, st.defense, st.resist, st.movement, st.vision, st.pPenPct, st.mPenPct,
       adv, e.size ?? '', e.abilities.map((x) => `${x.name}: ${x.does}`).join('; ')]);
   }

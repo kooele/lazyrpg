@@ -16,7 +16,7 @@ import { hallDay, wealthOf } from '../src/game/wealth';
 const S = GUILD.schedule;
 
 function start(): GameState {
-  const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+  const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
   s.gold = 10000;
   return s;
 }
@@ -34,7 +34,7 @@ function member(s: GameState, obedience = 60): Character {
 const stock = (s: GameState, n: number) => {
   for (let i = 0; i < n; i++) s.marketplace.push(makeLoot('material', `Pelt ${i}`, 10, 'test'));
 };
-const at = (health: number, morale: number, traits?: Character['traits']) => ({ ...createCharacter('A', '#3d7be0', 'sword_shield'), health, morale, traits });
+const at = (health: number, morale: number, traits?: Character['traits']) => ({ ...createCharacter('A', '#3d7be0', 'sword'), health, morale, traits });
 const free = (character: Character): FreeAdventurer => ({ character, greed: 1, patience: 3, refusedUntil: 0 });
 
 describe('how adventurers spend their days', () => {

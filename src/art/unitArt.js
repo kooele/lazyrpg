@@ -8,7 +8,7 @@
 
 import { METAL, WOOD, circle, dark, light, limb, mix, n, paint, path, storybook } from './svgTools.js';
 import { FOE_W, HUMANOIDS, foeSvg } from './foeArt.js';
-import { weaponArt } from './weaponArt.js';
+import { inHands, weaponArt } from './weaponArt.js';
 
 export { HUMANOIDS };
 /** Width of a body model's canvas: 64 for people, 96 for the humanoid foes. */
@@ -33,11 +33,11 @@ export const BANDITS = {
   b3: { bandit: true, female: true, skin: '#f0c8a2', hair: '#2b2220', hairStyle: 'ponytail', headscarf: '#9a3a2e', scar: true, eyes: '#4a3020', outfit: 'leather', cloth: '#8a7a5a', leather: '#4a5a36', accent: '#8a6a3a', legs: '#3b3632', boots: '#3e2a1c' },
   b4: { bandit: true, female: true, skin: '#8a5a3c', hair: '#1c1416', hairStyle: 'hood', hood: '#4a5248', mask: '#3a3a3e', eyes: '#3a2418', outfit: 'leather', cloth: '#6a5a6e', leather: '#34303a', accent: '#8a6a3a', legs: '#33302e', boots: '#3e2a1c' },
 };
-/**
- * Weapon poses (equipment.json "art"). '' or 'unarmed' = empty fists. 'dagger' wears its hand crossbow tied to the
- * belt; 'dagger_crossbow' is the same weapon with the crossbow out and aimed (Swap to Hand Bow on, in battle).
- */
-export const ART_WEAPONS = ['sword_shield', 'mace_shield', 'greatsword', 'spear', 'bow', 'shortbow', 'staff', 'crystal', 'dagger', 'dagger_crossbow', 'twin_daggers', 'unarmed'];
+/** Every pose: what the right hand holds (equipment.json weapons' "art"; 'unarmed': a fist), and the off hand after a "+". */
+export const ART_WEAPONS = [
+  ...['sword', 'mace', 'dagger', 'unarmed'].flatMap((w) => ['', '+shield', '+dagger', '+hand_bow'].map((off) => w + off)),
+  'greatsword', 'spear', 'bow', 'staff',
+];
 
 // ---- one figure -------------------------------------------------------------------------------
 /**
@@ -75,23 +75,18 @@ export function figureSvg(id, model, weapon, scale = 1) {
   const legX = hipW * 0.5;
   const at = (u, v) => `${n(32 + u * hw)} ${n(top + v * H)}`; // head-space point
 
-  // Hand positions depend on the weapon. "r" = the figure's right hand (viewer's left).
+  // Hand positions depend on what's in them. "r" = the figure's right hand (viewer's left).
   const relaxed = (s) => [32 + s * (sW + 1.2), hipY + 0.5];
-  const shieldHands = { r: [32 - sW - 3.2, hipY - 1], l: [32 + sW + 2.5, waistY + 1] };
-  const bowHands = { r: relaxed(-1), l: [32 + sW + 4.2, waistY - 0.5] };
+  const { main, off } = inHands(weapon);
   const hands = {
-    sword_shield: shieldHands,
-    mace_shield: shieldHands,
-    greatsword: { r: [32 - sW - 2.8, waistY + 2.5], l: relaxed(1) },
-    spear: { r: [32 - sW - 2.6, waistY + 1.5], l: relaxed(1) },
-    staff: { r: [32 - sW - 2.6, waistY + 1.5], l: relaxed(1) },
-    crystal: { r: [32 - sW - 3, waistY - 0.5], l: relaxed(1) },
-    bow: bowHands,
-    shortbow: bowHands,
-    dagger: { r: [32 - sW - 3, hipY - 1], l: relaxed(1) },
-    dagger_crossbow: { r: [32 - sW - 3, hipY - 1], l: [32 + sW + 4.2, waistY - 0.5] },
-    twin_daggers: { r: [32 - sW - 3, hipY - 1], l: [32 + sW + 3, hipY - 1] },
-  }[weapon] ?? { r: relaxed(-1), l: relaxed(1) };
+    r: {
+      sword: [32 - sW - 3.2, hipY - 1], mace: [32 - sW - 3.2, hipY - 1], dagger: [32 - sW - 3, hipY - 1],
+      greatsword: [32 - sW - 2.8, waistY + 2.5], spear: [32 - sW - 2.6, waistY + 1.5], staff: [32 - sW - 2.6, waistY + 1.5],
+    }[main] ?? relaxed(-1),
+    // A bow is held out in the left.
+    l: { shield: [32 + sW + 2.5, waistY + 1], dagger: [32 + sW + 3, hipY - 1], hand_bow: [32 + sW + 4.2, waistY - 0.5] }[off]
+      ?? (main === 'bow' ? [32 + sW + 4.2, waistY - 0.5] : relaxed(1)),
+  };
 
   const back = [];
   const parts = [];
@@ -211,7 +206,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
       back.push(path(`M${at(-1.1, 0.46)} Q${at(-1.25, -0.08)} ${at(0, -0.08)} Q${at(1.25, -0.08)} ${at(1.1, 0.46)} L${at(1.15, 0.78)} L${at(-1.15, 0.78)} Z`, dark(P.hair, 0.15)));
       break;
   }
-  if (weapon === 'bow' || weapon === 'shortbow') {
+  if (main === 'bow') {
     // Quiver across the back, arrows over the right shoulder.
     back.push(`<g transform="rotate(-22 ${n(32 - sW * 0.3)} ${n(shoulderY + 6)})">
       ${limb([[32 - sW * 0.3, shoulderY - 5], [32 - sW * 0.3, shoulderY - 8.5]], 0.8, '#efe6d2')}
@@ -845,7 +840,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
   }
 
   // ---- weapon ----
-  front.push(...weaponArt(weapon, { hands, handR, top, belt: [32 + hipW * 0.62, hipY - 1.5], skin: P.skin, accent: P.accent, crude: model.bandit }));
+  front.push(...weaponArt(weapon, { hands, handR, top, skin: P.skin, accent: P.accent, crude: model.bandit }));
 
   return storybook(64, `${id} (${weapon})`, back[0], `${back.slice(1).join('')}${parts.join('')}${hair.join('')}${front.join('')}`, face.join(''), 0, scale);
 }
@@ -1568,7 +1563,7 @@ export const HAIR_ART = {
   sideShave: 'sideShave', wavyLob: 'lob', pixieCut: 'pixie',
 };
 /** Weapons whose wielders wear a robe when they wear no armor. */
-const ROBE_WEAPONS = ['staff', 'crystal'];
+const ROBE_WEAPONS = ['staff'];
 
 /**
  * The outfit drawn for a body: its armor's outfit (equipment.json; bandits keep their ragged leather for Leather),
@@ -1579,7 +1574,7 @@ export function outfitFor(model, armorOutfit, weapon) {
   if (armorOutfit && armorOutfit !== 'clothes') return armorOutfit === 'leatherArmor' && model?.outfit === 'leather' ? 'leather' : armorOutfit;
   if (model?.body) return 'own';
   if (model?.outfit && model.outfit !== 'armor' && model.outfit !== 'tunic') return model.outfit;
-  return ROBE_WEAPONS.includes(weapon) ? 'robe' : 'tunic';
+  return ROBE_WEAPONS.includes(inHands(weapon).main) ? 'robe' : 'tunic';
 }
 
 /** A body model (MODELS, BANDITS, HUMANOIDS) dressed in an outfit (see outfitFor). */

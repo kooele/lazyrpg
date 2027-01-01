@@ -53,7 +53,7 @@ const goOnQuest = (s: GameState, outcome: 'victory' | 'defeat', rng = makeRng(3)
   go('city');
   return out;
 };
-const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
+const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(seed));
 /** Feed everyone exactly what they expect, so food doesn't move Morale (for tests about something else). */
 const neutralFood = (s: GameState) => {
   for (const c of s.party) s.food[c.id] = foodOfQuality(expectedQuality(c));
@@ -601,7 +601,7 @@ describe('contracts', () => {
   const contractMember = (s: GameState, level = 2): Character => {
     const a = s.guild.pool[0];
     a.character.level = level;
-    a.character.skillIds = [];
+    Object.assign(a.character, { skillIds: [], skillRanks: undefined, passiveIds: undefined });
     a.character.traits = []; // nothing that changes what they eat, heal or feel
     delete a.character.body;
     return joinParty(s, a, memberContract(openingTerms(level, 1), s.day, 1));
@@ -1404,7 +1404,7 @@ describe('contracts', () => {
   });
 
   it('price drops 0.5% per point of missing Obedience: half price at 0', () => {
-    const c = createCharacter('P', '#3d7be0', 'sword_shield');
+    const c = createCharacter('P', '#3d7be0', 'sword');
     expect(slavePrice(c, 100)).toBe(slaveValue(c));
     expect(slavePrice(c, 0)).toBe(slaveValue(c) / 2);
     expect(slavePrice(c, 60)).toBeCloseTo(slaveValue(c) * 0.8);
@@ -1596,7 +1596,7 @@ describe('contracts', () => {
   });
 
   it('battle stats drop 1% per 5 Morale below 100 and, for slaves, 1% per 4 Obedience below 100; all multiply', () => {
-    const c = createCharacter('M', '#3d7be0', 'sword_shield');
+    const c = createCharacter('M', '#3d7be0', 'sword');
     c.morale = 100;
     expect(combatPenalty(c)).toBe(0);
     c.morale = 50;

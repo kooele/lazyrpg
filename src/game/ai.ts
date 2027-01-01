@@ -183,6 +183,9 @@ export function playWith(battle: Battle, team: Team, how: Tactics): void {
   tactics.set(battle, { ...tactics.get(battle), [team]: how });
 }
 
+/** What a shot made ready again (Reload) is worth next to one that hits now; half that in an engagement, where it can't be fired. */
+const RELOAD_COUNTS = 0.5;
+
 /** What bringing one unit onto the field is worth, per point of its Health. */
 const SUMMON_VALUE = 0.5;
 
@@ -291,6 +294,11 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
     }
   }
   if (kind !== 'beast') score += groundValue(battle, u, skill, from, aim);
+  // Reload: a shot for a later turn, at whoever it would hurt most.
+  if (skill.loads) {
+    const shot = battle.def(u, skill.loads);
+    score += RELOAD_COUNTS * (u.engagedWith ? 0.5 : 1) * Math.max(0, ...battle.knownFoes(u).map(({ foe }) => battle.previewHits(u, shot, foe).reduce((a, b) => a + b, 0)));
+  }
   // Spawn Brood, Raise Dead: more fighters on its side.
   if (skill.summon) score += battle.summonCount(u, skill.summon) * ENEMIES[skill.summon.type].stats.health * (skill.summon.healthPct ?? 1) * SUMMON_VALUE;
   // Vanish, Mist Form: slipping out of sight is worth it when hurt and in danger.
@@ -456,6 +464,9 @@ const onlyGuards = (skill: SkillDef): boolean => !!skill.shield || (skill.target
   return !!(statMods?.defense || statPct?.defense) && !statMods?.pAtk && !statPct?.pAtk && !statMods?.mAtk && !statPct?.mAtk;
 }));
 
+/** Nothing to stand still for instead of advancing: it only protects the user, or readies a shot (Reload). */
+const forLater = (skill: SkillDef): boolean => onlyGuards(skill) || !!skill.loads;
+
 /** Does using `skill` move its user (a charge, leap or teleport)? */
 const movesUser = (skill: SkillDef) => !!skill.charge || !!skill.teleport || hasTag(skill, 'leap');
 
@@ -484,7 +495,7 @@ function options(battle: Battle, u: Unit, from: Point, wantFree: boolean): Optio
 const bestOf = (list: Option[]): Option | null => list.reduce<Option | null>((x, y) => (!x || y.score > x.score ? y : x), null);
 
 function bestFrom(battle: Battle, u: Unit, from: Point, wantFree: boolean, includeDefensive = true): Option | null {
-  return bestOf(options(battle, u, from, wantFree).filter((o) => includeDefensive || !onlyGuards(o.skill)));
+  return bestOf(options(battle, u, from, wantFree).filter((o) => includeDefensive || !forLater(o.skill)));
 }
 
 /** A skill already in a turn `bestTurn` is putting together, and what it leaves the ones after it. */
@@ -549,7 +560,7 @@ function bestTurn(battle: Battle, u: Unit, from: Point, list: Option[]): Option 
 
 /** The better of the best single skill in `list` and the best turn of several (see bestTurn). */
 function bestUse(battle: Battle, u: Unit, from: Point, list: Option[], includeDefensive = true): Option | null {
-  const single = bestOf(list.filter((o) => includeDefensive || !onlyGuards(o.skill)));
+  const single = bestOf(list.filter((o) => includeDefensive || !forLater(o.skill)));
   const several = single && bestTurn(battle, u, from, list);
   return several && several.score > single.score ? several : single;
 }
@@ -963,7 +974,7 @@ function workPlanTurn(battle: Battle, u: Unit): AiPlan {
   const plan = planMove(battle, u);
   if (!pinnedDown(battle, u)) return plan;
   // Overwatch is up and the unit has allies who also fear it. If every one of them waits for someone else to go
-  // first, one longbow holds the whole group back forever. So: what would it do if the watch weren't there? If that
+  // first, one bow holds the whole group back forever. So: what would it do if the watch weren't there? If that
   // walk sets off the watch and the unit can take the shots, it goes, and the rest can follow once the watch is spent.
   const afterFirst = holdTurns.get(u);
   if (held === undefined) holdTurns.delete(u);
@@ -1181,44 +1192,6 @@ function workPreferredMode(battle: Battle, u: Unit): number | null {
 }
 
 /**
- * The weapon swap (Swap to Hand Bow) to switch on this turn, or null. A unit that has one ready to use readies it when
- * its best turn with the swapped weapon (a ranged shot) beats its best turn without. A tie (within SWAP_TIE) goes to
- * the melee weapon: the shot is no stronger, and readying it would only spend its cooldown.
- */
-export const preferredSwap = (battle: Battle, u: Unit): string | null => deciding(battle, () => workPreferredSwap(battle, u));
-
-function workPreferredSwap(battle: Battle, u: Unit): string | null {
-  if (battle.weaponSwap(u)) return null;
-  const id = battle.skillIds(u).find((sid) => {
-    const st = battle.def(u, sid).toggleStatus;
-    return st && STATUSES[st]?.weaponSwap && battle.isUsable(u, sid) && battle.canPay(u, battle.def(u, sid));
-  });
-  if (!id) return null;
-  const reach = reachFor(battle, u);
-  const tiles = [...reach.keys()].map((k) => {
-    const [x, y] = k.split(',').map(Number);
-    return { x, y };
-  });
-  const threats = foeThreats(battle, u);
-  const danger = new Map(tiles.map((t) => [key(t.x, t.y), threatAt(battle, u, t, threats)]));
-  const care = caution(battle, u);
-  const without = attackPlan(battle, u, tiles, reach, danger, care, threats)?.score ?? 0;
-  const st = STATUSES[battle.def(u, id).toggleStatus!];
-  const trial = { id: st.id, name: st.name, debuff: false, stacks: 1, amount: 0, turns: Infinity, tick: st.tick };
-  u.statuses.push(trial);
-  let withSwap = 0;
-  try {
-    withSwap = attackPlan(battle, u, tiles, reach, danger, care, threats)?.score ?? 0;
-  } finally {
-    u.statuses = u.statuses.filter((s) => s !== trial);
-  }
-  return withSwap > without + SWAP_TIE * Math.max(1, Math.abs(without)) ? id : null;
-}
-
-/** Scores this close (relative) count as a tie in preferredSwap. */
-const SWAP_TIE = 1e-6;
-
-/**
  * Cost of standing on `tile` for a tribal fighter's loose formation: straying more than TRIBE_SPREAD tiles
  * from the nearest member of its group, or crowding right next to several of them. 0 for everyone else.
  */
@@ -1420,8 +1393,6 @@ export type AiStep =
   | { do: 'surrender' }
   | { do: 'disengage' }
   | { do: 'mode'; mode: number }
-  /** Readies the weapon on its belt (the Hand Bow). */
-  | { do: 'swap'; id: string }
   | { do: 'move'; to: Point }
   | { do: 'escape' }
   | { do: 'use'; id: string; target: Point }
@@ -1484,8 +1455,6 @@ export function* aiTurn(battle: Battle, u: Unit): Generator<AiStep, void, void> 
   if (!u.alive || battle.outcome()) return;
   const mode = preferredMode(battle, u);
   if (mode !== null) yield { do: 'mode', mode };
-  const swap = preferredSwap(battle, u);
-  if (swap) yield { do: 'swap', id: swap };
   const plan = planTurn(battle, u);
   if (battle.canMove(u) && (plan.moveTo.x !== u.x || plan.moveTo.y !== u.y)) yield { do: 'move', to: plan.moveTo };
   if (shouldEscape(battle, u)) {
@@ -1515,7 +1484,6 @@ export function takeStep(battle: Battle, u: Unit, step: AiStep): void {
     case 'surrender': battle.surrender(u); break;
     case 'disengage': battle.disengage(u); break;
     case 'mode': battle.setWeaponMode(u, step.mode); break;
-    case 'swap': battle.perform(u, step.id, u); break;
     case 'move': battle.move(u, step.to, watchesForOverwatch(u)); break;
     case 'escape': battle.escape(u); break;
     case 'use': battle.perform(u, step.id, step.target); break;

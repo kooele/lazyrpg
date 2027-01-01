@@ -22,7 +22,7 @@ ARMORS.none.modifiers = {};
 const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
 const openMap = (w = 10, h = 7): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
 
-function hero(weapon = 'sword_shield', passiveIds: string[] = [], level = 7, skillIds: string[] = []): Character {
+function hero(weapon = 'sword', passiveIds: string[] = [], level = 7, skillIds: string[] = []): Character {
   const c = createCharacter('H', '#3d7be0', weapon, undefined, undefined, '');
   c.level = level;
   c.skillIds = skillIds;
@@ -50,14 +50,14 @@ describe('passive slots', () => {
 
   it('one slot at each of levels 5, 10, 15 and 20; only that many passives are in effect, and each costs a skill point', () => {
     expect([1, 4, 5, 9, 10, 14, 15, 19, 20, 30].map(passiveSlotsForLevel)).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
-    const c = hero('sword_shield', ['bloodlust', 'serial', 'scout', 'iron_will'], 14);
+    const c = hero('sword', ['bloodlust', 'serial', 'scout', 'iron_will'], 14);
     expect(allSkills(c).filter((id) => SKILLS[id].target === 'passive')).toEqual(['bloodlust', 'serial']);
     sanitizeLoadout(c);
     expect(c.passiveIds).toEqual(['bloodlust', 'serial']);
     expect(pointsUsed(c)).toBe(2);
     expect(freePoints(c)).toBe(skillPoints(c) - 2);
     // No points left for a passive: it's dropped (tree skills keep theirs).
-    const full = hero('sword_shield', ['bloodlust'], 7, ['kick', 'engage', 'charge', 'tough_it_out', 'blitz', 'double_strike', 'pocket_sand', 'sucker_punch']);
+    const full = hero('sword', ['bloodlust'], 7, ['kick', 'engage', 'charge', 'tough_it_out', 'blitz', 'double_strike', 'pocket_sand', 'sucker_punch']);
     sanitizeLoadout(full);
     expect(full.skillIds.length).toBe(8);
     expect(full.passiveIds).toBeUndefined();
@@ -118,7 +118,7 @@ describe('passive effects', () => {
 
   it('Bloodlust: a kill heals 10% of max Health (not past full), and no mana', () => {
     const { battle, units: [b, e] } = setup([
-      { c: hero('sword_shield', ['bloodlust']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword', ['bloodlust']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
     ]);
@@ -133,7 +133,7 @@ describe('passive effects', () => {
 
   it('Serial: each kill on your turn gives an extra basic attack, even after a turn-ending one', () => {
     const { battle, units: [s, e1, e2, e3] } = setup([
-      { c: hero('sword_shield', ['serial']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword', ['serial']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 3, y: 4 } },
       { c: hero(), team: 'enemy', at: { x: 2, y: 3 } },
@@ -153,7 +153,7 @@ describe('passive effects', () => {
 
   it('Serial: each extra attack in a turn deals 20% less (80%, 60%, 40%, 20%); none comes once it would deal nothing', () => {
     const { battle, units: [s, ...foes] } = setup([
-      { c: hero('sword_shield', ['serial']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword', ['serial']), team: 'player', at: { x: 3, y: 3 } },
       ...[0, 1, 2, 3, 4, 5].map((i) => ({ c: hero(), team: 'enemy' as Team, at: { x: 9, y: i } })),
     ]);
     const full = battle.previewHits(s, SKILLS.basic_attack, foes[5])[0];
@@ -181,7 +181,7 @@ describe('passive effects', () => {
 
   it('Soul Reaper: +10% P.Atk and M.Atk per kill for the battle, up to +50%', () => {
     const { battle, units: [r, ...foes] } = setup([
-      { c: hero('sword_shield', ['soul_reaper']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword', ['soul_reaper']), team: 'player', at: { x: 3, y: 3 } },
       ...[0, 1, 2, 3, 4, 5].map((i) => ({ c: hero(), team: 'enemy' as Team, at: { x: 9, y: i } })),
     ]);
     const base = battle.stat(r, 'pAtk');
@@ -217,7 +217,7 @@ describe('passive effects', () => {
 
   it('Iron Will: +1% of base Defense per 1% missing Health (flat, before percentages), and half the injury after a battle', () => {
     const { battle, units: [w] } = setup([
-      { c: hero('sword_shield', ['iron_will']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword', ['iron_will']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
     ]);
     w.stats.defense = 100;
@@ -240,7 +240,7 @@ describe('passive effects', () => {
 /** A Lockdown holder (3,3) engaged with an enemy (4,3), on the enemy's turn. */
 function locked(passives: string[] = ['lockdown'], resist = 0) {
   const { battle, units: [l, e] } = setup([
-    { c: hero('sword_shield', passives), team: 'player', at: { x: 3, y: 3 } },
+    { c: hero('sword', passives), team: 'player', at: { x: 3, y: 3 } },
     { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
   ]);
   e.stats.resist = resist;
@@ -289,7 +289,7 @@ describe('Lockdown', () => {
   it('stops a push at the first tile', () => {
     for (const [passives, x] of [[['lockdown'], 5], [[], 6]] as const) {
       const { battle, units: [l, e, m] } = setup([
-        { c: hero('sword_shield', [...passives]), team: 'player', at: { x: 3, y: 3 } },
+        { c: hero('sword', [...passives]), team: 'player', at: { x: 3, y: 3 } },
         { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
         { c: hero('staff', [], 7, ['sonic_boom']), team: 'player', at: { x: 4, y: 1 } },
       ]);
@@ -305,7 +305,7 @@ describe('Lockdown', () => {
   it('enemies held by it don\'t break away just to be stopped', () => {
     for (const passives of [['lockdown'], []]) {
       const { battle, e } = locked(passives);
-      const bow = hero('longbow');
+      const bow = hero('bow');
       e.character.weapon = bow.weapon;
       expect(shouldDisengage(battle, e)).toBe(!passives.length);
     }
@@ -315,7 +315,7 @@ describe('Lockdown', () => {
 describe('Afflictor', () => {
   /** Kicks sand at an enemy with 50% Resist, with these rolls. */
   const blind = (passives: string[], rolls: number[], team: Team = 'enemy') => {
-    const units = [makeUnit(hero('sword_shield', passives, 7, ['pocket_sand']), 'player', { x: 3, y: 3 }), makeUnit(hero(), team, { x: 4, y: 3 }), makeUnit(hero(), 'enemy', { x: 9, y: 6 })];
+    const units = [makeUnit(hero('sword', passives, 7, ['pocket_sand']), 'player', { x: 3, y: 3 }), makeUnit(hero(), team, { x: 4, y: 3 }), makeUnit(hero(), 'enemy', { x: 9, y: 6 })];
     units[1].stats.resist = 100;
     const battle = new Battle(openMap(), units, () => rolls.shift() ?? 0.99, NO_FOG);
     return { battle, u: units[0], t: units[1], events: () => battle.perform(units[0], 'pocket_sand', units[1]) };
@@ -339,7 +339,7 @@ describe('Afflictor', () => {
 
   it('a weapon enchantment\'s missed chance rolls again too', () => {
     const shot = (passives: string[]) => {
-      const units = [makeUnit(hero('longbow', passives, 7, ['fire_weapon']), 'player', { x: 1, y: 3 }), makeUnit(hero(), 'enemy', { x: 5, y: 3 })];
+      const units = [makeUnit(hero('bow', passives, 7, ['fire_weapon']), 'player', { x: 1, y: 3 }), makeUnit(hero(), 'enemy', { x: 5, y: 3 })];
       const rolls = [0.95, 0.5];
       const battle = new Battle(openMap(), units, () => rolls.shift() ?? 0.99, NO_FOG);
       battle.perform(units[0], 'fire_weapon', units[0]);
@@ -468,7 +468,7 @@ describe('skill adjustments', () => {
   });
 
   it('no skill points past level 25: saves over the cap get points back, Body first', () => {
-    const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+    const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
     const main = s.party[0];
     main.level = 30;
     main.skillIds = ['kick'];

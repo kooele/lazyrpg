@@ -7,7 +7,7 @@
 // middle. A body fills the canvas's height whatever the creature's size: how tall each type stands beside a person is
 // its art.scale in enemies.json.
 import { METAL, circle, dark, light, limb, mix, n, paint, path, storybook } from './svgTools.js';
-import { weaponArt } from './weaponArt.js';
+import { inHands, weaponArt } from './weaponArt.js';
 
 // body: a key of BODIES. skin (hide, fur, scales, bone) and eyes also colour the quest cards' badges.
 export const HUMANOIDS = {
@@ -108,20 +108,17 @@ const glowEye = (x, y, rx, ry, color) => ell(x, y, rx * 2.1, ry * 2.1, color, 'o
 
 /**
  * Where the hands go: `rest` with no weapon, else set by the shoulders (r: the figure's right, on the viewer's left)
- * and the weapon.
+ * and what's in them (see inHands).
  */
 function handsFor(weapon, { r, l }, rest) {
   const low = [r[0] - 4.5, r[1] + 18];
   const mid = [r[0] - 5, r[1] + 13];
   const out = [l[0] + 6, l[1] + 11];
-  const shield = { r: low, l: [l[0] + 4, l[1] + 14] };
+  const { main, off } = inHands(weapon);
   return {
-    sword_shield: shield, mace_shield: shield,
-    greatsword: { r: mid, l: rest.l }, spear: { r: mid, l: rest.l }, staff: { r: mid, l: rest.l }, crystal: { r: mid, l: rest.l },
-    bow: { r: rest.r, l: out }, shortbow: { r: rest.r, l: out },
-    dagger: { r: low, l: rest.l }, dagger_crossbow: { r: low, l: out },
-    twin_daggers: { r: low, l: [l[0] + 4.5, l[1] + 18] },
-  }[weapon] ?? rest;
+    r: { sword: low, mace: low, dagger: low, greatsword: mid, spear: mid, staff: mid }[main] ?? rest.r,
+    l: { shield: [l[0] + 4, l[1] + 14], dagger: [l[0] + 4.5, l[1] + 18], hand_bow: out }[off] ?? (main === 'bow' ? out : rest.l),
+  };
 }
 /** Armor from the gear on a foe's chest (`d`: its outline), over its own rags. None of its own: nothing. */
 function armorOver(outfit, d) {
@@ -684,8 +681,8 @@ export function foeSvg(id, model, weapon, scale = 1) {
   const o = { shadow: '<ellipse cx="32" cy="76.2" rx="14" ry="2.8" fill="#2a2018" opacity="0.25"/>', back: [], body: [], head: [], face: [] };
   const held = weapon === 'unarmed' ? '' : weapon;
   const { hands, handR, top, belt, grip } = BODIES[model.body](o, P, model, held);
-  const quiver = held === 'bow' || held === 'shortbow' ? quiverOn([hands.r[0] + 6, belt[1] - 12]) : '';
-  const front = weaponArt(held, { hands, handR, top, belt, skin: grip ?? P.skin, accent: P.accent ?? P.cloth, crude: true });
+  const quiver = held === 'bow' ? quiverOn([hands.r[0] + 6, belt[1] - 12]) : '';
+  const front = weaponArt(held, { hands, handR, top, skin: grip ?? P.skin, accent: P.accent ?? P.cloth, crude: true });
   const dx = FOE_W / 2 - 32;
   return storybook(FOE_W, `${id} (${weapon})`, `<g transform="translate(${dx} 0)">${o.shadow}</g>`, [...o.back, quiver, ...o.body, ...o.head, ...front].join(''), o.face.join(''), dx, scale);
 }

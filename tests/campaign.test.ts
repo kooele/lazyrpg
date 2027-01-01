@@ -9,7 +9,7 @@ import { parseSave, serializeSave } from '../src/game/save';
 import { useEssences } from '../src/game/inventory';
 
 const start = (campaign = DEFAULT_CAMPAIGN): GameState =>
-  newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1), campaign);
+  newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1), campaign);
 
 describe('campaign difficulty', () => {
   it('a new campaign keeps its difficulty, Normal by default', () => {
@@ -34,7 +34,7 @@ describe('campaign difficulty', () => {
     expect(enemyBoost(start())).toBe(0);
     const s = start({ ...DEFAULT_CAMPAIGN, tactics: 'hard' });
     expect(enemyBoost(s)).toBe(0.25);
-    const c = createCharacter('Foe', '#c0392b', 'sword_shield');
+    const c = createCharacter('Foe', '#c0392b', 'sword');
     const base = makeUnit(c, 'enemy', { x: 0, y: 0 }).stats;
     const boosted = makeUnit(c, 'enemy', { x: 0, y: 0 }, 0, enemyBoost(s)).stats;
     // (Within rounding: both are rounded once more for the character's condition.)

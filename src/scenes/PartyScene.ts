@@ -21,7 +21,7 @@ import { travellers } from '../game/travel';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind, memberStatus } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, traitTag, clearScene } from '../ui/widgets';
 import { asKnown, traitMult, traitsWith } from '../game/traits';
-import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
+import { armorName, figureKit, gearName, gearSkills, weaponName } from '../game/gear';
 import { hasWealth, nextUpgrade, onOrder, pendingUpgrade, wealthWord } from '../game/wealth';
 import { orderEtas } from '../game/smithy';
 
@@ -355,9 +355,12 @@ export class PartyScene extends Phaser.Scene {
     const st = deriveStats(c);
     const penStats = penLine(st);
     text(this, X + 150, 166, `HP ${st.health}   MP ${st.mana}   P.Atk ${st.pAtk}   M.Atk ${st.mAtk}\nDef ${statText('defense', st.defense)}   Res ${statText('resist', st.resist)}   Move ${st.movement}${penStats ? `   ${penStats}` : ''}`, { fontSize: '13px', lineSpacing: 4 });
-    const w = weaponOf(c)!;
     talentTag(this, X + 150, 207, c, { fontSize: 11 });
-    text(this, X + 150, 226, `${weaponName(c)} · ${armorName(c)}: ${w.skills.map((s) => SKILLS[s].name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: W - 170 } });
+    // What they fight with, and the skills it brings beside the Basic Attack if they fit on the line.
+    const gearLine = `${weaponName(c)} · ${armorName(c)}`;
+    const extra = gearSkills(c).slice(1).map((s) => SKILLS[s].name).join(', ');
+    const worn = text(this, X + 150, 226, extra ? `${gearLine}: ${extra}` : gearLine, { fontSize: '12px', color: COLORS.dim });
+    if (worn.width > W - 170) worn.setText(gearLine);
     const free = freePoints(c);
     const names = c.skillIds.map((s) => SKILLS[s].name);
     const skillLine = (shown: number) => `Skill Points ${skillPoints(c) - free}/${skillPoints(c)}${free > 0 ? ` (${free} to spend)` : ''}: ${names.slice(0, shown).join(', ') || '—'}${shown < names.length ? ` +${names.length - shown} More` : ''}${bodyPoints(c) ? ` · Body ${bodyPoints(c)}` : ''}`;

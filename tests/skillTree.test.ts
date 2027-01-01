@@ -18,7 +18,7 @@ const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
 const openMap = (w = 10, h = 7): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
 
 function hero(level = 10, skillIds: string[] = []): Character {
-  const c = createCharacter('H', '#3d7be0', 'sword_shield');
+  const c = createCharacter('H', '#3d7be0', 'sword');
   c.level = level;
   c.skillIds = skillIds;
   return c;
@@ -46,7 +46,7 @@ describe('ranks', () => {
     learnSkill(c, 'kick');
     expect(rankedSkill(c, 'kick').hits![0].pAtk).toBe(0.8);
     expect(rankedSkill(c, 'kick').mana).toBe(25);
-    const foe = createCharacter('F', '#aa3333', 'sword_shield');
+    const foe = createCharacter('F', '#aa3333', 'sword');
     const battle = new Battle(openMap(), [makeUnit(c, 'player', { x: 1, y: 1 }), makeUnit(foe, 'enemy', { x: 2, y: 1 })], makeRng(1), NO_FOG);
     const u = battle.units[0];
     expect(battle.skillMana(u, battle.def(u, 'kick'))).toBe(25);

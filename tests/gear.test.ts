@@ -1,14 +1,16 @@
 // Equipment with the real numbers from equipment.json (game.test.ts pins gear for its own damage numbers).
 import { describe, expect, it } from 'vitest';
-import { ARMORS, QUALITIES, SKILLS, STATUSES, SKILL_TREES, WEAPONS } from '../src/data/content';
+import { ARMORS, OFFHANDS, PAIR_SPLIT, QUALITIES, SKILLS, SKILL_TREES, WEAPONS, parseContent } from '../src/data/content';
+import equipmentJson from '../src/data/equipment.json';
+import skillsJson from '../src/data/skills.json';
 import { ENEMIES } from '../src/data/enemies';
 import { STAT_CONFIG } from '../src/data/stats';
-import { preferredSwap, runAiTurn } from '../src/game/ai';
+import { runAiTurn } from '../src/game/ai';
 import type { Character } from '../src/data/types';
-import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate, type Unit } from '../src/game/battle';
-import { createCharacter, deriveStats, makeRng, sanitizeLoadout, skillBarLayout } from '../src/game/character';
+import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate } from '../src/game/battle';
+import { allSkills, createCharacter, deriveStats, makeRng, sanitizeLoadout, skillBarLayout } from '../src/game/character';
 import { newCampaign } from '../src/game/city';
-import { armorName, gear, gearName, gearOdds, averageGearTier, humanGearQuality, rollGearQuality, weaponName } from '../src/game/gear';
+import { armorName, figureKit, gear, gearName, gearPrice, gearShare, offhandOf, resaleValue, slotName, gearOdds, averageGearTier, humanGearQuality, rollGearQuality, weaponName } from '../src/game/gear';
 import { ADVENTURER_GEAR } from '../src/data/content';
 import type { BattleMap, Terrain } from '../src/game/grid';
 import { randomAdventurer } from '../src/game/people';
@@ -19,10 +21,12 @@ STAT_CONFIG.spacing.attackPenalty = 0;
 
 const openMap = (w = 10, h = 7): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
 
-/** A level-1 Adventurer with this weapon and armor ('' = none). */
+/** A level-1 Adventurer with this weapon ("sword+shield": an off hand with it) and armor ('' = none). */
 function kit(weapon: string, armor = 'leather', quality = 'crude'): Character {
-  const c = createCharacter('G', '#3d7be0', weapon, undefined, undefined, armor);
+  const [main, off = ''] = weapon.split('+');
+  const c = createCharacter('G', '#3d7be0', main, undefined, undefined, armor, off);
   if (c.weapon) c.weapon.quality = quality;
+  if (c.offhand) c.offhand.quality = quality;
   if (c.armor) c.armor.quality = quality;
   c.morale = 100;
   return c;
@@ -32,16 +36,46 @@ describe('equipment data (Equipment Stats sheet)', () => {
   it('has every weapon with its range, base stats, modifiers and skills', () => {
     const row = (id: string) => ({ range: WEAPONS[id].range, base: WEAPONS[id].base, modifiers: WEAPONS[id].modifiers, skills: WEAPONS[id].skills });
     expect(row('staff')).toEqual({ range: 2, base: { pAtk: 10, mAtk: 20 }, modifiers: { pAtk: 0.8, mAtk: 1.2 }, skills: ['basic_attack', 'magic_bolt'] });
-    expect(row('crystal')).toEqual({ range: 1.5, base: { pAtk: 5, mAtk: 20, mPen: 5 }, modifiers: { pAtk: 0.6, mPenPct: 50 }, skills: ['basic_attack', 'magic_bolt'] });
     expect(row('greatsword')).toEqual({ range: 1.5, base: { pAtk: 20, mAtk: 10 }, modifiers: { pAtk: 1.2, mAtk: 0.75 }, skills: ['basic_attack', 'circle_swing'] });
     expect(row('spear')).toEqual({ range: 2, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack', 'circle_swing_spear'] });
-    expect(row('sword_shield')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, defense: 10 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack', 'shield_slam'] });
-    expect(row('mace_shield')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, defense: 10 }, modifiers: { pAtk: 0.8, mAtk: 0.75, pPenPct: 50 }, skills: ['basic_attack', 'shield_slam'] });
-    expect(row('longbow')).toEqual({ range: 6, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.75, movement: 0.8 }, skills: ['bow_attack', 'switch_mode'] });
-    expect(row('shortbow')).toEqual({ range: 5, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.75 }, skills: ['shortbow_attack', 'switch_mode'] });
-    expect(row('dagger')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, pPen: 5 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack', 'swap_crossbow'] });
-    expect(row('twin_daggers')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, pPen: 5 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack', 'quick_attack'] });
+    expect(row('sword')).toEqual({ range: 1.5, base: { pAtk: 12, mAtk: 6 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack'] });
+    expect(row('mace')).toEqual({ range: 1.5, base: { pAtk: 12, mAtk: 6 }, modifiers: { pAtk: 0.8, mAtk: 0.75, pPenPct: 50 }, skills: ['basic_attack'] });
+    expect(row('dagger')).toEqual({ range: 1.5, base: { pAtk: 9, mAtk: 6, pPen: 3 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack'] });
+    expect(row('bow')).toEqual({ range: 5, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.75 }, skills: ['bow_attack', 'switch_mode'] });
     expect(row('unarmed')).toEqual({ range: 1.5, base: {}, modifiers: { pAtk: 0.6 }, skills: ['basic_attack'] });
+  });
+
+  it('has three off hands for the one-handed weapons', () => {
+    expect(Object.values(WEAPONS).filter((w) => !w.builtIn && w.hands === 1).map((w) => w.id)).toEqual(['sword', 'mace', 'dagger']);
+    const row = (id: string) => ({ base: OFFHANDS[id].base, modifiers: OFFHANDS[id].modifiers, skills: OFFHANDS[id].skills });
+    expect(Object.keys(OFFHANDS)).toEqual(['shield', 'dagger', 'hand_bow']);
+    expect(row('shield')).toEqual({ base: { defense: 12 }, modifiers: {}, skills: ['guard', 'shield_slam'] });
+    expect(row('dagger')).toEqual({ base: { pAtk: 6, mAtk: 4, pPen: 2 }, modifiers: {}, skills: ['quick_attack'] });
+    expect(row('hand_bow')).toEqual({ base: { pAtk: 8, mAtk: 4 }, modifiers: {}, skills: ['hand_bow_shot', 'reload'] });
+  });
+
+  it('a pair splits what a two-handed weapon is worth 60 / 40, in gold and in base stats', () => {
+    expect(PAIR_SPLIT).toEqual({ main: 0.6, off: 0.4 });
+    expect([gearShare('weapon', 'sword'), gearShare('offhand', 'shield'), gearShare('weapon', 'bow'), gearShare('armor', 'plate')]).toEqual([0.6, 0.4, 1, 1]);
+    for (const [q, main, off, both] of [['crude', 12, 8, 20], ['common', 60, 40, 100], ['fine', 300, 200, 500], ['masterwork', 1500, 1000, 2500]] as const) {
+      expect([gearPrice('weapon', 'mace', q), gearPrice('offhand', 'hand_bow', q), gearPrice('weapon', 'spear', q)]).toEqual([main, off, both]);
+    }
+    expect([resaleValue('weapon', gear('sword', 'fine')), resaleValue('offhand', gear('shield', 'fine')), resaleValue('weapon', gear('bow', 'fine'))]).toEqual([150, 100, 250]);
+    // Attack and Defense points (penetration aside): 18 and 12, next to a two-handed weapon's 30.
+    const points = (d: { base: object }) => Object.entries(d.base).filter(([k]) => !/Pen/.test(k)).reduce((t, [, v]) => t + (v as number), 0);
+    expect(['greatsword', 'spear', 'bow', 'staff', 'sword', 'mace'].map((id) => points(WEAPONS[id]))).toEqual([30, 30, 30, 30, 18, 18]);
+    expect([points(OFFHANDS.shield), points(OFFHANDS.hand_bow)]).toEqual([12, 12]);
+    expect([points(WEAPONS.dagger) + WEAPONS.dagger.base.pPen!, points(OFFHANDS.dagger) + OFFHANDS.dagger.base.pPen!]).toEqual([18, 12]);
+  });
+
+  it('a broken off hand is rejected', () => {
+    const bad = (edit: (d: Record<string, any>) => void) => {
+      const d = JSON.parse(JSON.stringify(equipmentJson));
+      edit(d);
+      return () => parseContent(skillsJson, d);
+    };
+    expect(bad((d) => { d.offhands.shield.base.luck = 2; })).toThrow(/offhands.shield.base.luck/);
+    expect(bad((d) => { d.weapons.sword.hands = 3; })).toThrow(/weapons.sword.hands/);
   });
 
   it('has the body armors and No Armor', () => {
@@ -55,7 +89,8 @@ describe('equipment data (Equipment Stats sheet)', () => {
   it('quality multiplies base stats 1 / 2 / 4 / 7 and sets the value', () => {
     expect(['crude', 'common', 'fine', 'masterwork'].map((q) => [QUALITIES[q].baseMultiplier, QUALITIES[q].value])).toEqual([[1, 20], [2, 100], [4, 500], [7, 2500]]);
     expect(QUALITIES.goblin).toMatchObject({ name: 'Goblin-Made', enemyOnly: true });
-    expect(gearName(gear('mace_shield', 'masterwork'), 'weapon')).toBe('Masterwork Mace and Shield');
+    expect(gearName(gear('mace', 'masterwork'), 'weapon')).toBe('Masterwork Mace');
+    expect(gearName(gear('dagger', 'masterwork'), 'offhand')).toBe('Masterwork Off-Hand Dagger');
     expect(gearName(gear('plate', 'fine'), 'armor')).toBe('Fine Plate');
   });
 });
@@ -64,15 +99,53 @@ describe('stats from gear', () => {
   it('adds base stats (x quality) first, then applies the modifiers', () => {
     // Staff: (100 + 10) x 0.8 P.Atk, (100 + 20) x 1.2 M.Atk. Leather: 25 + 30 Defense, no Health.
     expect(deriveStats(kit('staff'))).toMatchObject({ pAtk: 88, mAtk: 144, health: 500, defense: 55, movement: 16 });
-    // Masterwork: base x7. Sword and Shield 15 x 7 = 105 P.Atk; Plate (25 + 70 shield + 210) x 1.8 Defense, Health untouched; armor costs mana, not Movement.
-    expect(deriveStats(kit('sword_shield', 'plate', 'masterwork'))).toMatchObject({ pAtk: 205, defense: 549, health: 500, movement: 16 });
+    // Masterwork: base x7. Sword 12 x 7 = 84 P.Atk; Plate (25 + 84 shield + 210) x 1.8 Defense, Health untouched; armor costs mana, not Movement.
+    expect(deriveStats(kit('sword+shield', 'plate', 'masterwork'))).toMatchObject({ pAtk: 184, defense: 574, health: 500, movement: 16 });
     expect(['leather', 'mail', 'plate'].map((a) => deriveStats(kit('spear', a)).defense)).toEqual([55, 77, 99]); // 55 x1, x1.4, x1.8
     const mana = deriveStats(kit('staff', '')).mana;
     expect(['leather', 'mail', 'plate'].map((a) => deriveStats(kit('staff', a)).mana)).toEqual([0.9, 0.7, 0.5].map((m) => Math.round(mana * m)));
-    // Shortbow: no Movement bonus any more; Longbow: x0.8 Movement, no penetration.
-    expect(deriveStats(kit('shortbow', 'mail')).movement).toBe(16);
-    expect(deriveStats(kit('shortbow'))).toMatchObject({ pAtk: 120, pPen: 0, pPenPct: 0 });
-    expect(deriveStats(kit('longbow'))).toMatchObject({ movement: 13, pPen: 0, pPenPct: 0 });
+    expect(deriveStats(kit('bow'))).toMatchObject({ pAtk: 120, movement: 16, pPen: 0, pPenPct: 0 });
+  });
+
+  it('an off hand adds its own base stats, and the weapon\'s modifiers apply to those too', () => {
+    // Two daggers: 100 + 9 + 6 P.Atk, (100 + 6 + 4) x 0.75 M.Atk, 3 + 2 P.Pen: together what one dagger pair always gave.
+    expect(deriveStats(kit('dagger+dagger'))).toMatchObject({ pAtk: 115, mAtk: 83, pPen: 5 });
+    expect(deriveStats(kit('dagger'))).toMatchObject({ pAtk: 109, mAtk: 80, pPen: 3 });
+    expect(deriveStats(kit('mace+hand_bow'))).toMatchObject({ pAtk: 96, mAtk: 83, pPenPct: 50 }); // (100 + 12 + 8) x 0.8
+    // Each piece has a quality of its own.
+    const c = kit('sword+shield');
+    c.offhand!.quality = 'fine';
+    expect(deriveStats(c)).toMatchObject({ pAtk: 112, defense: 103 }); // 25 + 12 x 4 + 30
+  });
+
+  it('a two-handed weapon leaves the off hand in its slot, unused', () => {
+    const c = kit('sword+shield');
+    const bare = deriveStats(kit('greatsword'));
+    c.weapon = gear('greatsword');
+    expect(offhandOf(c)).toBeUndefined();
+    expect(deriveStats(c)).toEqual(bare);
+    expect(allSkills(c)).not.toContain('shield_slam');
+    expect([weaponName(c), figureKit(c).art, slotName(c, 'offhand')]).toEqual(['Crude Greatsword', 'greatsword', 'Crude Shield']);
+    c.weapon = gear('mace');
+    expect(offhandOf(c)?.id).toBe('shield');
+    expect(allSkills(c)).toEqual(expect.arrayContaining(['guard', 'shield_slam']));
+    expect(figureKit(c).art).toBe('mace+shield');
+  });
+
+  it('names what both hands hold', () => {
+    const named = (weapon: string, main = 'crude', off = 'crude') => {
+      const c = kit(weapon);
+      if (c.weapon) c.weapon.quality = main;
+      if (c.offhand) c.offhand.quality = off;
+      return weaponName(c);
+    };
+    expect(named('sword', 'fine')).toBe('Fine Sword');
+    expect(named('sword+shield', 'fine', 'fine')).toBe('Fine Sword and Shield');
+    expect(named('sword+shield', 'fine', 'crude')).toBe('Fine Sword, Crude Shield');
+    expect(named('dagger+dagger', 'common', 'common')).toBe('Common Twin Daggers');
+    expect(named('dagger+dagger', 'common', 'crude')).toBe('Common Dagger, Crude Dagger');
+    expect(named('+shield')).toBe('Crude Shield');
+    expect(['sword+shield', 'dagger+dagger', 'bow', '+shield', ''].map((k) => weaponName(kit(k), true))).toEqual(['Sword and Shield', 'Twin Daggers', 'Bow', 'Shield', 'Unarmed']);
   });
 
   it('Unarmed: x0.6 P.Atk, no Movement bonus; No Armor: x0.6 Defense, no Health or mana penalty', () => {
@@ -82,11 +155,10 @@ describe('stats from gear', () => {
   });
 
   it('penetration: flat from base stats (x quality), percent from modifiers', () => {
-    expect(deriveStats(kit('mace_shield'))).toMatchObject({ pPenPct: 50, pPen: 0, mPen: 0, mPenPct: 0 });
-    expect(deriveStats(kit('dagger', 'leather', 'fine'))).toMatchObject({ pPen: 20, pPenPct: 0 });
-    expect(deriveStats(kit('crystal', 'leather', 'masterwork'))).toMatchObject({ mPen: 35, mPenPct: 50 });
-    expect(penLine(deriveStats(kit('mace_shield')))).toBe('P.Pen: 50% | 0');
-    expect(penLine(deriveStats(kit('crystal')))).toBe('M.Pen: 50% | 5');
+    expect(deriveStats(kit('mace'))).toMatchObject({ pPenPct: 50, pPen: 0, mPen: 0, mPenPct: 0 });
+    expect(deriveStats(kit('dagger+dagger', 'leather', 'fine'))).toMatchObject({ pPen: 20, pPenPct: 0 });
+    expect(penLine(deriveStats(kit('mace')))).toBe('P.Pen: 50% | 0');
+    expect(penLine(deriveStats(kit('mace+dagger')))).toBe('P.Pen: 50% | 2');
     expect(penLine(deriveStats(kit('spear')))).toBe('');
   });
 
@@ -108,15 +180,16 @@ describe('penetration and undergrowth', () => {
   });
 
   it('a mace hits through half the Defense; magic damage uses magic penetration', () => {
-    const mace = makeUnit(kit('mace_shield'), 'player', { x: 3, y: 3 });
-    const crystal = makeUnit(kit('crystal'), 'player', { x: 3, y: 4 });
+    const mace = makeUnit(kit('mace'), 'player', { x: 3, y: 3 });
+    const mage = makeUnit(kit('staff'), 'player', { x: 3, y: 4 });
+    Object.assign(mage.stats, { mPenPct: 50, mPen: 5 });
     const target = makeUnit(kit('spear'), 'enemy', { x: 4, y: 3 });
-    const battle = new Battle(openMap(), [mace, crystal, target], makeRng(1));
+    const battle = new Battle(openMap(), [mace, mage, target], makeRng(1));
     target.stats.defense = 100;
     expect(battle.effectiveDefense(mace, target, 'physical')).toBe(50);
     expect(battle.effectiveDefense(mace, target, 'magical')).toBe(100);
-    expect(battle.effectiveDefense(crystal, target, 'magical')).toBe(45); // 100 x 50% - 5
-    expect(battle.effectiveDefense(crystal, target, 'physical')).toBe(100);
+    expect(battle.effectiveDefense(mage, target, 'magical')).toBe(45); // 100 x 50% - 5
+    expect(battle.effectiveDefense(mage, target, 'physical')).toBe(100);
     // 100 Defense = x0.5 damage; 50 Defense = x0.667.
     const pAtk = battle.stat(mace, 'pAtk');
     expect(battle.hitDamage(mace, target, { pAtk: 1 })).toBe(Math.round(pAtk * 100 / 150));
@@ -125,7 +198,7 @@ describe('penetration and undergrowth', () => {
   it('undergrowth takes 15% off projectiles only', () => {
     const map = openMap();
     map.tiles[3][6] = 'undergrowth';
-    const archer = makeUnit(kit('longbow'), 'player', { x: 1, y: 3 });
+    const archer = makeUnit(kit('bow'), 'player', { x: 1, y: 3 });
     const mage = makeUnit(kit('staff'), 'player', { x: 2, y: 4 });
     const fighter = makeUnit(kit('spear'), 'player', { x: 5, y: 3 });
     const target = makeUnit(kit('spear', ''), 'enemy', { x: 6, y: 3 });
@@ -138,7 +211,7 @@ describe('penetration and undergrowth', () => {
     expect(isProjectile(SKILLS.basic_attack)).toBe(false);
     const open = battle.hitDamage(archer, target, { pAtk: 1 });
     const sheltered = battle.hitDamage(archer, target, { pAtk: 1 }, 'shot');
-    // Crude Longbow: 120 P.Atk, no P.Pen; 15 Defense = x100/115; undergrowth x0.85 (rounded once, at the end).
+    // Crude Bow: 120 P.Atk, no P.Pen; 15 Defense = x100/115; undergrowth x0.85 (rounded once, at the end).
     expect(open).toBe(Math.round((120 * 100) / 115));
     expect(sheltered).toBe(Math.round(((120 * 100) / 115) * 0.85));
     expect(battle.hitDamage(archer, target, { pAtk: 1 }, 'arc')).toBe(sheltered); // an arcing one too
@@ -154,37 +227,32 @@ describe('penetration and undergrowth', () => {
 });
 
 describe('bows', () => {
-  it('always hit for less than a melee Basic Attack: Direct 80%, Indirect 60%, Melee 70% (Longbow) or 90% (Shortbow)', () => {
+  it('always hit for less than a melee Basic Attack: Direct 80%, Indirect 60%, Melee 80%', () => {
     const ratio = (id: string) => (SKILLS[id].hits ?? []).reduce((a, h) => a + (h.pAtk ?? 0), 0);
     expect(SKILLS.bow_attack.modes).toEqual(['direct_shot', 'indirect_shot', 'bow_strike']);
-    expect(SKILLS.shortbow_attack.modes).toEqual(['direct_shot', 'indirect_shot', 'shortbow_strike']);
-    expect(['direct_shot', 'indirect_shot', 'bow_strike', 'shortbow_strike'].map(ratio)).toEqual([0.8, 0.6, 0.7, 0.9]);
-    for (const w of ['longbow', 'shortbow']) {
-      for (const m of SKILLS[WEAPONS[w].skills[0]].modes!) expect(ratio(m), `${w} ${m}`).toBeLessThan(ratio('basic_attack'));
-    }
+    expect(['direct_shot', 'indirect_shot', 'bow_strike'].map(ratio)).toEqual([0.8, 0.6, 0.8]);
   });
 
-  it('swapping between bows keeps the Basic Attack slot and the mode', () => {
-    const c = kit('longbow');
+  it('another weapon\'s Basic Attack takes its slot on the bar, and the mode is remembered for the next bow', () => {
+    const c = kit('bow');
     c.skillBar = ['overwatch', 'bow_attack', 'dash'];
     c.weaponMode = 'bow_strike';
-    c.weapon = gear('shortbow');
-    expect(skillBarLayout(c).slice(0, 3)).toEqual(['overwatch', 'shortbow_attack', 'dash']);
+    c.weapon = gear('spear');
+    expect(skillBarLayout(c).slice(0, 3)).toEqual(['overwatch', 'basic_attack', 'dash']);
+    c.weapon = gear('bow', 'fine');
     const u = makeUnit(c, 'player', { x: 1, y: 1 });
-    const battle = new Battle(openMap(), [u], makeRng(1));
-    expect(battle.modeName(u)).toBe('Melee');
-    expect(battle.basicAttack(u).id).toBe('shortbow_strike');
+    expect(new Battle(openMap(), [u], makeRng(1)).modeName(u)).toBe('Melee');
   });
 });
 
 describe('weapon skills', () => {
   it('Shield Slam: 60% P.Atk + 120% Def, 2 AP, 30 mana, 2-turn cooldown', () => {
-    const u = makeUnit(kit('sword_shield'), 'player', { x: 3, y: 3 });
+    const u = makeUnit(kit('sword+shield'), 'player', { x: 3, y: 3 });
     const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], makeRng(1));
     const want = battle.hitDamage(u, e, { pAtk: 0.6, def: 1.2 });
-    // Crude Sword and Shield + Leather: P.Atk 115, Defense 25 + 10 + 30 = 65; the target (No Armor) has 15 Defense.
-    expect(want).toBe(Math.round((0.6 * 115 + 1.2 * 65) * 100 / 115));
+    // Crude Sword and Shield + Leather: P.Atk 112, Defense 25 + 12 + 30 = 67; the target (No Armor) has 15 Defense.
+    expect(want).toBe(Math.round((0.6 * 112 + 1.2 * 67) * 100 / 115));
     const hp = e.hp;
     battle.perform(u, 'shield_slam', { x: 4, y: 3 });
     expect(hp - e.hp).toBe(want);
@@ -194,17 +262,17 @@ describe('weapon skills', () => {
     expect(e.engagedWith).toBe(u.uid);
   });
 
-  it('Quick Attack: 80% of the Basic Attack for 1 AP, leaving 2 for another attack', () => {
-    const u = makeUnit(kit('twin_daggers'), 'player', { x: 3, y: 3 });
+  it('Quick Attack (an off-hand dagger): 60% of the Basic Attack for 1 AP, leaving 2 for another attack', () => {
+    const u = makeUnit(kit('sword+dagger'), 'player', { x: 3, y: 3 });
     const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], makeRng(1));
     const full = battle.previewHits(u, SKILLS.basic_attack, e)[0];
     const quick = battle.previewHits(u, SKILLS.quick_attack, e)[0];
-    expect(quick).toBe(battle.hitDamage(u, e, { pAtk: 0.8 }));
+    expect(quick).toBe(battle.hitDamage(u, e, { pAtk: 0.6 }));
     expect(quick).toBeLessThan(full);
     battle.perform(u, 'quick_attack', { x: 4, y: 3 });
     expect(u).toMatchObject({ ap: 2, acted: false });
-    expect(u.mp).toBe(u.stats.mana - 20);
+    expect(u.mp).toBe(u.stats.mana - 15);
     battle.perform(u, 'basic_attack', { x: 4, y: 3 });
     expect(u.ap).toBe(0);
   });
@@ -226,162 +294,116 @@ describe('weapon skills', () => {
     expect(new Battle(openMap(), [gs], makeRng(1)).skillFor(gs, SKILLS.circle_swing).aoeRadius).toBe(WEAPONS.greatsword.range);
   });
 
-  it('Swap to Hand Bow (Dagger and Hand Bow): free; the next weapon attack shoots 4 tiles with no extra P.Pen, then the 3-turn cooldown starts', () => {
-    expect(WEAPONS.dagger.name).toBe('Dagger and Hand Bow');
-    expect(SKILLS.swap_crossbow.name).toBe('Swap to Hand Bow');
-    expect(STATUSES.hand_crossbow).toMatchObject({ name: 'Hand Bow', weaponSwap: { range: 4, pPenPct: 0 } });
-    expect(SKILLS.swap_crossbow).toMatchObject({ ap: 0, cooldown: 3, mana: 0, toggleStatus: 'hand_crossbow' });
+  it('Hand Bow: starts loaded, shoots 4 tiles for 70% and 1 AP, then needs a Reload (1 AP)', () => {
     const map = openMap();
-    const u = makeUnit(kit('dagger'), 'player', { x: 1, y: 3 });
+    map.tiles[5][1] = 'rock'; // blocks the shot at (1,6)
+    const u = makeUnit(kit('sword+hand_bow'), 'player', { x: 1, y: 3 });
     const e = makeUnit(kit('spear', ''), 'enemy', { x: 5, y: 3 });
     const hidden = makeUnit(kit('spear', ''), 'enemy', { x: 1, y: 6 });
-    map.tiles[5][1] = 'rock'; // blocks the shot at (1,6)
     const battle = new Battle(map, [u, e, hidden], makeRng(1));
-    expect(battle.canAim(u, SKILLS.basic_attack, e)).toBe(false);
-    // Switching it on and off by hand costs nothing and starts no cooldown.
-    battle.perform(u, 'swap_crossbow', u);
-    battle.perform(u, 'swap_crossbow', u);
-    expect(u.cooldowns.swap_crossbow ?? 0).toBe(0);
-    expect(u.ap).toBe(3);
-    battle.perform(u, 'swap_crossbow', u);
-    expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(4);
-    expect(battle.canAim(u, SKILLS.basic_attack, e)).toBe(true);
-    expect(battle.canAim(u, SKILLS.basic_attack, hidden)).toBe(false); // needs line of sight
-    // No extra penetration: the dagger's own 5 flat P.Pen, as in melee.
-    const want = battle.hitDamage(u, e, { pAtk: 1 }, 'shot');
-    expect(want).toBe(battle.hitDamage(u, e, { pAtk: 1 }));
-    expect(battle.previewHits(u, SKILLS.basic_attack, e)).toEqual([want]);
+    const shot = SKILLS.hand_bow_shot;
+    expect(battle.canAim(u, shot, e)).toBe(true);
+    expect(battle.canAim(u, shot, hidden)).toBe(false); // needs line of sight
+    expect(battle.canAim(u, SKILLS.basic_attack, e)).toBe(false); // the sword stays a sword
+    expect(battle.isUsable(u, 'reload')).toBe(false); // nothing to load yet
+    const want = battle.hitDamage(u, e, { pAtk: 0.7 }, 'shot');
     const hp = e.hp;
-    battle.perform(u, 'basic_attack', e);
+    battle.perform(u, 'hand_bow_shot', e);
     expect(hp - e.hp).toBe(want);
     expect(e.engagedWith).toBeFalsy();
-    expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
-    expect(u.cooldowns.swap_crossbow).toBe(3);
-    expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5);
+    expect(u.ap).toBe(2);
+    expect([battle.isUsable(u, 'hand_bow_shot'), battle.isUsable(u, 'reload')]).toEqual([false, true]);
+    expect(() => battle.perform(u, 'hand_bow_shot', e)).toThrow();
+    battle.perform(u, 'reload', u);
+    expect([battle.isUsable(u, 'hand_bow_shot'), battle.isUsable(u, 'reload')]).toEqual([true, false]);
+    battle.perform(u, 'hand_bow_shot', e);
+    expect(u.ap).toBe(0);
+    // It stays empty from turn to turn until it's reloaded.
+    battle.endPhase();
+    battle.endPhase();
+    expect(battle.isUsable(u, 'hand_bow_shot')).toBe(false);
   });
 
-  it('engaged, the Hand Bow can\'t be readied or fired: Fighting Spirit, Tooth for Tooth and opportunity attacks strike with the weapon, and it stays ready', () => {
-    const counterer = (passive: string) => {
-      const c = kit('dagger');
-      c.level = 5;
-      c.skillIds = ['swap_crossbow', passive];
-      return c;
-    };
-    // Engaged: it can't be readied at all.
-    {
-      const u = makeUnit(counterer('fighting_spirit'), 'player', { x: 3, y: 3 });
-      const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
-      const battle = new Battle(openMap(), [u, e], makeRng(1));
-      u.engagedWith = e.uid;
-      e.engagedWith = u.uid;
-      expect(battle.isUsable(u, 'swap_crossbow')).toBe(false);
-      expect(battle.engagementBlock(u, SKILLS.swap_crossbow, u)).toMatch(/Hand Bow can't be used until you disengage/);
-      expect(() => battle.perform(u, 'swap_crossbow', u)).toThrow();
-    }
-    // Fighting Spirit: readied, then engaged: the free hit is the dagger, and the crossbow stays ready (and put away is free).
-    {
-      const u = makeUnit(counterer('fighting_spirit'), 'player', { x: 3, y: 3 });
-      const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
-      const battle = new Battle(openMap(), [u, e], makeRng(1));
-      battle.perform(u, 'swap_crossbow', u);
-      (battle as unknown as { engagePair(a: Unit, b: Unit): unknown }).engagePair(e, u);
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
-      expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5); // engaged: the dagger
-      expect(u.cooldowns.swap_crossbow ?? 0).toBe(0);
-      expect(battle.isUsable(u, 'swap_crossbow')).toBe(true); // switching it off is fine
-    }
-    // Tooth for Tooth, engaged: the answer is the dagger; the crossbow stays ready.
-    {
-      const u = makeUnit(counterer('tooth_for_tooth'), 'player', { x: 3, y: 3 });
-      const e = makeUnit(kit('sword_shield', ''), 'enemy', { x: 4, y: 3 });
-      const battle = new Battle(openMap(), [u, e], makeRng(1));
-      battle.perform(u, 'swap_crossbow', u);
-      u.statuses.find((s) => s.id === 'hand_crossbow')!.turns = Infinity;
-      u.engagedWith = e.uid;
-      e.engagedWith = u.uid;
-      battle.endPhase();
-      const ev = battle.perform(e, 'basic_attack', u);
-      expect(ev).toContainEqual(expect.objectContaining({ type: 'counter', name: 'Tooth for Tooth' }));
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
-    }
-    // Opportunity attack: the foe breaks away and takes the dagger; the crossbow stays ready.
-    {
-      const u = makeUnit(kit('dagger'), 'player', { x: 3, y: 3 });
-      const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
-      const battle = new Battle(openMap(), [u, e], makeRng(1));
-      battle.perform(u, 'swap_crossbow', u);
-      u.statuses.find((s) => s.id === 'hand_crossbow')!.turns = Infinity;
-      u.engagedWith = e.uid;
-      e.engagedWith = u.uid;
-      battle.endPhase();
-      const hp = e.hp;
-      const ev = battle.disengage(e);
-      expect(e.hp).toBeLessThan(hp);
-      expect(ev).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'opportunity' }));
-      expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
-    }
-  });
-
-  it('Hand Bow goes back on the belt at the end of the turn if it wasn\'t fired: no cooldown, and no crossbow counters on the enemy\'s turn', () => {
-    const u = makeUnit(kit('dagger'), 'player', { x: 1, y: 3 });
-    const e = makeUnit(kit('spear', ''), 'enemy', { x: 5, y: 3 });
+  it("engaged, a Hand Bow can be reloaded but not fired, and free hits are struck with the weapon", () => {
+    const u = makeUnit(kit('dagger+hand_bow'), 'player', { x: 3, y: 3 });
+    const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], makeRng(1));
-    battle.perform(u, 'swap_crossbow', u);
-    expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(true);
-    const ev = battle.endPhase();
-    expect(battle.isToggledOn(u, 'hand_crossbow')).toBe(false);
-    expect(ev).toContainEqual(expect.objectContaining({ type: 'toggle', target: u.uid, name: 'Hand Bow', on: false, reason: 'turn' }));
-    expect(u.cooldowns.swap_crossbow ?? 0).toBe(0); // ready again next turn
-    expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(1.5);
+    battle.perform(u, 'hand_bow_shot', e);
+    u.engagedWith = e.uid;
+    e.engagedWith = u.uid;
+    battle.perform(u, 'reload', u);
+    expect(battle.engagementBlock(u, SKILLS.hand_bow_shot, e)).toMatch(/Engaged with/);
+    expect(() => battle.perform(u, 'hand_bow_shot', e)).toThrow();
+    battle.endPhase();
+    const ev = battle.disengage(e);
+    expect(ev).toContainEqual(expect.objectContaining({ type: 'damage', cause: 'opportunity' }));
+    expect(battle.isUsable(u, 'reload')).toBe(false); // still loaded
   });
 
-  it('Corsairs carry Swap to Hand Bow, and the AI readies it only when the shot beats the dagger (a tie stays in melee)', () => {
-    expect(ENEMIES.corsair.loadouts[0].weapon).toBe('dagger');
-    expect(ENEMIES.corsair.loadouts[0].skills).toContain('swap_crossbow');
+  it('Guard: 15% less damage from the one you are engaged with, from nobody else', () => {
+    const u = makeUnit(kit('sword+shield'), 'player', { x: 3, y: 3 });
+    const foe = makeUnit(kit('spear'), 'enemy', { x: 4, y: 3 });
+    const other = makeUnit(kit('spear'), 'enemy', { x: 3, y: 4 });
+    const battle = new Battle(openMap(), [u, foe, other], makeRng(1));
+    const full = battle.hitDamage(foe, u, { pAtk: 1 });
+    u.engagedWith = foe.uid;
+    foe.engagedWith = u.uid;
+    const raw = 120 * (100 / (100 + battle.stat(u, 'defense')));
+    expect(full).toBe(Math.round(raw));
+    expect(battle.hitDamage(foe, u, { pAtk: 1 })).toBe(Math.round(raw * 0.85));
+    expect(battle.hitDamage(other, u, { pAtk: 1 })).toBe(full);
+  });
+
+  it('shield wall: +10% Defense for each ally with a shield beside you, up to +30%', () => {
+    const at = [[3, 3], [4, 3], [3, 4], [4, 4], [2, 3]];
+    const wall = (kits: string[]) => {
+      const units = kits.map((k, i) => makeUnit(kit(k), 'player', { x: at[i][0], y: at[i][1] }));
+      const battle = new Battle(openMap(), units, makeRng(1));
+      return battle.stat(units[0], 'defense') / units[0].stats.defense;
+    };
+    expect(wall(['sword+shield'])).toBe(1);
+    expect(wall(['sword+shield', 'mace+shield'])).toBeCloseTo(1.1, 1);
+    expect(wall(['sword+shield', 'spear', 'greatsword'])).toBe(1);
+    expect(wall(['spear', 'sword+shield', 'sword+shield'])).toBe(1); // no shield of your own
+    expect(wall(Array(5).fill('sword+shield'))).toBeCloseTo(1.3, 1); // four beside it
+    const apart = [makeUnit(kit('sword+shield'), 'player', { x: 1, y: 1 }), makeUnit(kit('sword+shield'), 'player', { x: 3, y: 1 })];
+    expect(new Battle(openMap(), apart, makeRng(1)).stat(apart[0], 'defense')).toBe(apart[0].stats.defense);
+  });
+
+  it('Corsairs and some Cutthroats carry a Hand Bow: they shoot what they cannot reach, then reload', () => {
+    expect(ENEMIES.corsair.loadouts[0]).toMatchObject({ offhand: 'hand_bow', skills: ['hand_bow_shot', 'reload'] });
+    expect(ENEMIES.bandit.loadouts.some((l) => l.offhand === 'hand_bow')).toBe(true);
     const map = openMap(12, 7);
     for (let y = 0; y < 7; y++) map.tiles[y][6] = 'water'; // the foe is across a river: shoot it or nothing
-    const c = makeUnit(kit('dagger'), 'enemy', { x: 9, y: 3 });
-    c.character.skillIds = ['swap_crossbow'];
+    const c = makeUnit(makeEnemy('corsair', 5, makeRng(1)), 'enemy', { x: 9, y: 3 });
+    expect(c.character.offhand?.type).toBe('hand_bow');
     const foe = makeUnit(kit('spear'), 'player', { x: 5, y: 3 });
     const battle = new Battle(map, [foe, c], makeRng(1));
     battle.endPhase(); // the enemy's turn
-    expect(preferredSwap(battle, c)).toBe('swap_crossbow');
     runAiTurn(battle, c);
-    expect(foe.hp).toBeLessThan(foe.stats.health);
-    expect(c.cooldowns.swap_crossbow).toBe(3);
-    // Up close the shot hits exactly as hard as the dagger: a tie, so it keeps the dagger (and the cooldown).
-    const near = makeUnit(kit('dagger'), 'enemy', { x: 6, y: 3 });
-    const foe2 = makeUnit(kit('spear'), 'player', { x: 5, y: 3 });
-    const b2 = new Battle(openMap(), [foe2, near], makeRng(1));
-    b2.endPhase();
-    expect(preferredSwap(b2, near)).toBeNull();
-    runAiTurn(b2, near);
-    expect(b2.isToggledOn(near, 'hand_crossbow')).toBe(false);
-    expect(near.cooldowns.swap_crossbow ?? 0).toBe(0);
-    expect(foe2.hp).toBeLessThan(foe2.stats.health); // it stabbed instead
+    const first = foe.stats.health - foe.hp;
+    expect(first).toBeGreaterThan(0);
+    // 3 AP: a shot, a reload and another shot.
+    expect(first).toBe(2 * battle.hitDamage(c, foe, { pAtk: 0.7 }, 'shot'));
   });
 
-  it('every weapon class has its skill', () => {
+  it('every two-handed weapon has its skill; one-handed ones leave it to the off hand', () => {
     const second = (id: string) => WEAPONS[id].skills[1];
-    expect(['staff', 'crystal'].map(second)).toEqual(['magic_bolt', 'magic_bolt']);
-    expect(['greatsword', 'spear'].map(second)).toEqual(['circle_swing', 'circle_swing_spear']);
-    expect(['sword_shield', 'mace_shield'].map(second)).toEqual(['shield_slam', 'shield_slam']);
-    expect(['longbow', 'shortbow'].map(second)).toEqual(['switch_mode', 'switch_mode']);
-    expect(['dagger', 'twin_daggers'].map(second)).toEqual(['swap_crossbow', 'quick_attack']);
-    for (const removed of ['shield_up', 'empowered_strike', 'sword_slash', 'spear_thrust']) expect(SKILLS[removed]).toBeUndefined();
+    expect(['staff', 'greatsword', 'spear', 'bow'].map(second)).toEqual(['magic_bolt', 'circle_swing', 'circle_swing_spear', 'switch_mode']);
+    expect(['sword', 'mace', 'dagger'].map(second)).toEqual([undefined, undefined, undefined]);
   });
 });
 
 describe('who gets what gear', () => {
   it('new Adventurers start with a Crude weapon and Crude Leather; slaves and prisoners with nothing', () => {
     const c = createCharacter('New', '#3d7be0', 'greatsword');
-    expect([c.weapon, c.armor]).toEqual([gear('greatsword'), gear('leather')]);
+    expect([c.weapon, c.offhand, c.armor]).toEqual([gear('greatsword'), null, gear('leather')]);
     // Gear quality is rolled per piece; plenty of level-5 recruits still have Crude gear (its kinds go by their class).
     const recruits = Array.from({ length: 30 }, (_, i) => randomAdventurer(5, makeRng(i + 1)));
     expect(new Set(recruits.map((r) => r.armor?.type)).size).toBeGreaterThan(1);
     expect(recruits.some((r) => r.weapon?.quality === 'crude' && r.armor?.quality === 'crude')).toBe(true);
     const slave = randomAdventurer(5, makeRng(2), { unarmed: true });
-    expect([slave.weapon, slave.armor]).toEqual([null, null]);
+    expect([slave.weapon, slave.offhand, slave.armor]).toEqual([null, null, null]);
     const state = newCampaign(c, 'Testers', makeRng(4));
     expect(state.market.slaves.length).toBeGreaterThan(0);
     for (const o of state.market.slaves) expect([o.character.weapon, o.character.armor]).toEqual([null, null]);
@@ -412,30 +434,35 @@ describe('who gets what gear', () => {
     expect(makeEnemy('goblin', 5, makeRng(1)).weapon?.quality).toBe('goblin');
     expect(makeEnemy('orc', 9, makeRng(1)).weapon?.quality).toBe('orc');
     expect(makeEnemy('skeleton', 8, makeRng(1)).weapon?.quality).toBe('rusted');
-    const knight = Array.from({ length: 40 }, (_, i) => makeEnemy('death_knight', 20, makeRng(i))).find((e) => e.weapon?.type === 'mace_shield')!;
-    expect(knight).toMatchObject({ name: 'Death Knight', armor: { type: 'plate' } });
+    const knight = Array.from({ length: 40 }, (_, i) => makeEnemy('death_knight', 20, makeRng(i))).find((e) => e.weapon?.type === 'mace')!;
+    expect(knight).toMatchObject({ name: 'Death Knight', offhand: { type: 'shield' }, armor: { type: 'plate' } });
   });
 
   it("party gear can't be an enemy-only quality or a built-in", () => {
     const c = kit('spear');
     c.weapon = { type: 'spear', quality: 'goblin' };
+    c.offhand = { type: 'sword', quality: 'crude' };
     c.armor = { type: 'none', quality: 'crude' };
     sanitizeLoadout(c);
-    expect([c.weapon, c.armor]).toEqual([null, null]);
+    expect([c.weapon, c.offhand, c.armor]).toEqual([null, null, null]);
   });
 });
 
 describe('saves', () => {
   it('keep gear; bad gear is rejected', () => {
-    const main = createCharacter('Main', '#3d7be0', 'crystal', undefined, undefined, 'mail');
+    const main = createCharacter('Main', '#3d7be0', 'mace', undefined, undefined, 'mail', 'shield');
     main.weapon!.quality = 'fine';
     const state = newCampaign(main, 'Testers', makeRng(3));
     const r = parseSave(serializeSave(state));
-    expect(r.ok && r.state.party[0]).toMatchObject({ weapon: { type: 'crystal', quality: 'fine' }, armor: { type: 'mail', quality: 'crude' } });
+    expect(r.ok && r.state.party[0]).toMatchObject({ weapon: { type: 'mace', quality: 'fine' }, offhand: { type: 'shield', quality: 'crude' }, armor: { type: 'mail', quality: 'crude' } });
 
     const bad = JSON.parse(serializeSave(state));
     bad.party[0].weapon.quality = 'goblin';
     const r3 = parseSave(JSON.stringify(bad));
     expect(!r3.ok && r3.error).toMatch(/party\[0\].weapon.quality/);
+    const swapped = JSON.parse(serializeSave(state));
+    swapped.party[0].offhand.type = 'greatsword';
+    const r4 = parseSave(JSON.stringify(swapped));
+    expect(!r4.ok && r4.error).toMatch(/party\[0\].offhand.type/);
   });
 });

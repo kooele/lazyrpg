@@ -9,7 +9,7 @@ import { packOf } from '../src/game/cargo';
 import { buySupplies, eatSupplies, marketBlock, suppliesRoom } from '../src/game/supplies';
 import { innBlock, makeCamp, setOut, travelToward, tripSupplies } from '../src/game/travel';
 
-const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
+const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(seed));
 
 describe('supplies', () => {
   it('are bought in the city, up to the party\'s cargo capacity, for gold', () => {

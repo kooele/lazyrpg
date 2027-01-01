@@ -5,7 +5,7 @@
 // - Only what the player needs to play: what something does, what it costs, what changes it. No formulas (give a few
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
-import { ARMORS, MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SKILL_TREES, SMITHY, STATUSES, WEAPONS, hasTag, xpToNext } from '../data/content';
+import { ARMORS, MAX_PARTY_SIZE, OFFHANDS, PAIR_SPLIT, PASSIVE_LEVELS, QUALITIES, SKILLS, SKILL_TREES, SMITHY, STATUSES, WEAPONS, hasTag, xpToNext } from '../data/content';
 import { CLASSES, CLASS_IDS } from '../data/classes';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, minorQuestsPay, trainingXp } from '../data/guild';
 import { COVERS, LANDS, PROPS, type Look } from '../data/lands';
@@ -138,7 +138,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Pick who each piece is for: it's made to fit them, and they put it on as soon as it's done (or as soon as they're back, if they're out on the road). For anyone but your main character it's a gift (see Gifts).\n\n`
     + `Party members with their own gold may also have their gear made there, sharing the Smithy's workers with yours (see Wealth).`);
   add('City', 'Rush Orders',
-    `Pay renown on top of the gold and the Smithy rushes an order: ${Object.entries(SMITHY.rush).map(([q, r]) => `${QUALITIES[q].name} in ${r.days} days instead of ${SMITHY.orderDays[q]}, for ${r.renown} renown`).join('; ')}. A rush order goes ahead of every order that isn't rushed.\n\n`
+    `Pay renown on top of the gold and the Smithy rushes an order: ${Object.entries(SMITHY.rush).map(([q, r]) => `${QUALITIES[q].name} in ${r.days} days instead of ${SMITHY.orderDays[q]}, for ${r.renown} renown`).join('; ')} (less for a one-handed weapon or an off hand, as for their price). A rush order goes ahead of every order that isn't rushed.\n\n`
     + `An order already placed can be rushed from the order list, and the days already worked still count. Cancelling a rushed order refunds its renown along with the gold.\n\n`
     + `The Workshop takes rush orders too, at the same rates.`);
   const WS = G.workshop;
@@ -205,7 +205,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Cargo',
     `What the party can carry on the road: ${T.cargo.perMember} kg for each member going, plus the carriage's (see Workshop).\n\n`
     + `• A supply: ${T.cargo.supply} kg\n• A prisoner: ${T.cargo.prisoner} kg of food and water (they walk)\n• Loot: its weight, e.g. ${heft([ENEMIES.goblin, ENEMIES.grey_wolf, ENEMIES.brown_bear, ENEMIES.ancient_dragon].map((e) => e.drops[0]))}\n`
-    + `• Weapons and armor from battles: their weight, e.g. ${heft([WEAPONS.twin_daggers, WEAPONS.greatsword, ARMORS.leather, ARMORS.plate])}\n\n`
+    + `• Gear from battles: its weight, e.g. ${heft([WEAPONS.dagger, OFFHANDS.shield, WEAPONS.greatsword, ARMORS.plate])}\n\n`
     + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free. Using essences first (Manage Party) makes room.\n\n`
     + `Press Cargo on the regional map to see what the party carries, or to leave something behind. It all reaches the stash once the party is back in the city.`);
   add('Quests', 'Settlements',
@@ -357,9 +357,15 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `They can die like anyone else. You then choose another member to lead, who is your main character from then on:\n• A contract member's contract ends, and their savings join the party's gold\n• A slave goes free\n\n`
     + `If nobody is left in the party, the game is over.`);
   add('Party', 'Equipment',
-    `Every adventurer has a weapon and a body armor. Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
-    + `• Weapons set the Basic Attack's range and add one skill: Magic Bolt (Staff, Crystal), Circle Swing (Greatsword, Spear), Shield Slam (shields), Switch Mode (bows), Quick Attack or Swap to Hand Bow (daggers).\n• Bows hit for less than melee weapons but reach much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: ×0.6 P.Atk. No Armor: ×0.6 Defense.\n\n`
+    `Every adventurer has a weapon, body armor and, beside a one-handed weapon, an off hand (see Off Hands). Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
+    + `• Weapons set the Basic Attack's range. Two-handed ones add a skill: Circle Swing (Greatsword, Spear), Switch Mode (Bow) or Magic Bolt (Staff). One-handed weapons (Sword, Mace, Dagger) leave that to the off hand.\n• The Bow hits for less than melee weapons but reaches much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: ×0.6 P.Atk. No Armor: ×0.6 Defense.\n\n`
     + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold. Gear sells for ${pct(SMITHY.resale)} of the Smithy's price.`);
+  add('Party', 'Off Hands',
+    `A one-handed weapon leaves a hand free for an off hand. Together they cost and give about what a two-handed weapon does: ${pct(PAIR_SPLIT.main)} from the weapon, ${pct(PAIR_SPLIT.off)} from the off hand.\n\n`
+    + `• Shield: the enemy you're engaged with deals less damage to you, and shields side by side raise each other's Defense. Shield Slam hits with it.\n`
+    + `• Off-Hand Dagger: Quick Attack, a stab for 1 AP.\n`
+    + `• Hand Bow: a shot for 1 AP. It starts each battle loaded; Reload (1 AP) readies the next one. It can't be fired while engaged.\n\n`
+    + `An off hand does nothing beside a weapon that takes both hands. It stays with its owner, ready for when they switch back.`);
   add('Party', 'Contracts',
     `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week. Signing one raises their relationship with you to at least ${K.startingRelationship}.\n\n`
     + `When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party (see Renewal); if you don't, they leave at the End Day after, paid what they're owed. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.`);
@@ -396,10 +402,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Falls:\n• −${K.relationshipFailedQuest} to −${K.relationshipFailedQuest + K.relationshipFailedQuestShortfall} per failed quest together (the further short, the more)\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −${-K.relationshipUnpaid} per missed payday (contract members)\n• Halved when you fire a Party Member`);
   // What a gift of each quality the Smithy makes is worth: "+1 for Crude, +5 for Common...".
   const gifts = (upgrade: boolean) => [...SMITHY.buyQualities, ...Object.keys(SMITHY.orderDays)]
-    .map((q) => `+${giftPoints(Math.min(100, giftRelationship(q, upgrade)))} for ${QUALITIES[q].name}`).join(', ');
+    .map((q) => `+${giftPoints(Math.min(100, giftRelationship(QUALITIES[q].value, upgrade)))} for ${QUALITIES[q].name}`).join(', ');
   add('Party', 'Gifts',
     `Any gear the Smithy makes for a member (not your own character) is a gift, theirs to keep even if they leave. They wear it, sell the piece it replaces (${pct(SMITHY.resale)} of its price goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
-    + `It raises their relationship, more for a better piece than the one they had:\n• Better: ${gifts(true)}\n• The same or worse: ${gifts(false)}`);
+    + `It raises their relationship, more for a better piece than the one they had:\n• Better: ${gifts(true)}\n• The same or worse: ${gifts(false)}\n\nThose are for a two-handed weapon or armor. A one-handed weapon raises it by ${pct(PAIR_SPLIT.main)} of that, an off hand by ${pct(PAIR_SPLIT.off)}, as they cost less.`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
     + `In the guild hall, they do Minor Quests, resting when they need to, and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`

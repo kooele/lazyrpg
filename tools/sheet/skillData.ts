@@ -49,7 +49,7 @@ export function cols(s: SkillDef) {
   if (s.target === 'passive') return ['Passive', cap(s.affects), '—', '—', '—', '—', '—', '—', '—'];
   const ap = String(s.ap);
   const mana = s.allMana ? `All (at least ${s.mana})` : String(s.mana ?? 0);
-  const cd = `${s.cooldown}${s.cooldownAfterOff ? ' (starts when it switches off)' : s.cooldownWhenSpent ? ' (starts when used up)' : ''}`;
+  const cd = `${s.cooldown}${s.cooldownAfterOff ? ' (starts when it switches off)' : ''}`;
   const kb = s.knockback ?? (s.push ? `${s.push} (direction you pick)` : 0);
   const los = s.los ? cap(s.los) : 'None';
   return [target(s), cap(s.affects), range(s), s.minRange ?? 0, ap, mana, cd, kb, los];
@@ -100,10 +100,9 @@ export function skillDataRows(c: GameContent = CONTENT): unknown[][] {
   }
   for (const id of c.passives.skills) sd.push(skillRow(c, 'Passive', 'Any', `Slot (${c.passives.levels.join(', ')})`, SKILLS[id]));
   sd.push([]);
-  // Weapon skills: each with the weapons that give it (moded basic attacks listed per mode).
+  // Weapon skills: each with the weapons and off hands that give it (moded basic attacks listed per mode).
   const byWeapon = new Map<string, string[]>();
-  for (const w of Object.values(c.weapons)) {
-    if (w.builtIn) continue;
+  for (const w of [...Object.values(c.weapons).filter((x) => !x.builtIn), ...Object.values(c.offhands)]) {
     for (const id of w.skills) {
       const ids = SKILLS[id].modes ?? [id];
       for (const m of ids) byWeapon.set(m, [...(byWeapon.get(m) ?? []), w.name]);

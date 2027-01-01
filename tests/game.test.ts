@@ -27,20 +27,22 @@ function openMap(w = 10, h = 7): BattleMap {
   return { width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) };
 }
 
-/** Old weapon names used by these tests ('bow' is the Longbow). */
-const W = (id: string) => (id === 'bow' ? 'longbow' : id);
-
 /** An Adventurer with a Crude weapon and no armor (gear is pinned below: see the note on the battle tests). */
-function hero(weaponId = 'sword_shield', skillIds: string[] = [], name = 'H'): Character {
-  const c = createCharacter(name, '#3d7be0', W(weaponId), undefined, undefined, '');
+function hero(weaponId = 'sword', skillIds: string[] = [], name = 'H'): Character {
+  const c = createCharacter(name, '#3d7be0', weaponId, undefined, undefined, '');
   c.skillIds = skillIds;
   c.morale = 100; // full strength: the Morale penalty has its own tests
   return c;
 }
 
-/** A level-6 Sword & Shield user: Health 750, Defense 63 (x0.613 damage), Resist 50. */
+/** A hero with a Crude Shield beside the sword. */
+function shielded(): Character {
+  return { ...hero('sword'), offhand: gear('shield') };
+}
+
+/** A level-6 Sword user: Health 750, Defense 63 (x0.613 damage), Resist 50. */
 function tank(name = 'T'): Character {
-  const c = hero('sword_shield', [], name);
+  const c = hero('sword', [], name);
   c.level = 6;
   return c;
 }
@@ -57,8 +59,8 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
 // The battle tests below pin base Defense and Resist to 0 so their damage numbers don't move whenever armor is
 // rebalanced in stats.json (the real values are checked in the first test), and their growth to +10 a level. Level-1 numbers used below: base Health
-// 500, P.Atk 100, M.Atk 100, Defense 0 and Resist 0 (both +10 a level), so level-1 Adventurers take full damage. Sword & Shield: P.Atk 100, M.Atk 80. Where a test needs Defense, it uses a level-6
-// Sword & Shield user (tank()): Health 750, Defense 50 x 1.25 = 63 (x0.613 damage), Resist 50.
+// 500, P.Atk 100, M.Atk 100, Defense 0 and Resist 0 (both +10 a level), so level-1 Adventurers take full damage. Sword: P.Atk 100, M.Atk 80. Where a test needs Defense, it uses a level-6
+// Sword user (tank()): Health 750, Defense 50 x 1.25 = 63 (x0.613 damage), Resist 50.
 
 STAT_CONFIG.base.defense = 0;
 STAT_CONFIG.base.resist = 0;
@@ -68,14 +70,14 @@ STAT_CONFIG.growthPerLevel.resist = 10;
 STAT_CONFIG.spacing.attackPenalty = 0;
 
 // Gear is pinned the same way: no base stats and no No Armor penalty, and the weapons these tests use keep the
-// multipliers they were written with (Sword and Shield x1.25 Def, Staff x0.6 P.Atk / x1.2 M.Atk / x0.8 Def, Longbow
+// multipliers they were written with (Sword x1.25 Def, Staff x0.6 P.Atk / x1.2 M.Atk / x0.8 Def, Bow
 // range 5 and x0.8 Def). The real equipment numbers are checked in gear.test.ts.
 for (const w of Object.values(WEAPONS)) w.base = {};
 ARMORS.none.modifiers = {};
-WEAPONS.sword_shield.modifiers = { mAtk: 0.8, defense: 1.25 };
+WEAPONS.sword.modifiers = { mAtk: 0.8, defense: 1.25 };
 WEAPONS.staff.modifiers = { pAtk: 0.6, mAtk: 1.2, defense: 0.8 };
-WEAPONS.longbow.modifiers = { mAtk: 0.8, defense: 0.8 };
-WEAPONS.longbow.range = 5;
+WEAPONS.bow.modifiers = { mAtk: 0.8, defense: 0.8 };
+WEAPONS.bow.range = 5;
 
 /** A unit's Movement before Injury slows it (stats.json injury): what statuses and the like make of it. */
 const uninjured = (b: Battle, u: Unit) => Math.round((b.stat(u, 'movement') / (1 - b.injury(u))) * 2) / 2;
@@ -93,11 +95,11 @@ describe('stats and content files', () => {
   });
 
   it('weapons multiply base stats; level growth is automatic', () => {
-    const c = hero('sword_shield');
+    const c = hero('sword');
     expect(deriveStats(c)).toMatchObject({ health: 500, pAtk: 100, mAtk: 80, defense: 0, movement: 16 }); // 0 x 1.25
-    c.weapon = gear(W('staff'));
+    c.weapon = gear('staff');
     expect(deriveStats(c)).toMatchObject({ pAtk: 60, mAtk: 120, defense: 0 });
-    c.weapon = gear(W('bow'));
+    c.weapon = gear('bow');
     expect(deriveStats(c)).toMatchObject({ pAtk: 100, mAtk: 80, defense: 0 });
     grantXp(c, 270);
     expect(c.level).toBe(3);
@@ -119,8 +121,8 @@ describe('stats and content files', () => {
     bad2.skills.fireball.applyStatus[0].status = 'toxin';
     expect(() => parseContent(bad2, equipmentJson)).toThrow(/fireball.applyStatus\[0\].status/);
     const badW = clone(equipmentJson) as Record<string, any>;
-    badW.weapons.longbow.modifiers.luck = 2;
-    expect(() => parseContent(skillsJson, badW)).toThrow(/weapons.longbow.modifiers.luck/);
+    badW.weapons.bow.modifiers.luck = 2;
+    expect(() => parseContent(skillsJson, badW)).toThrow(/weapons.bow.modifiers.luck/);
     const badA = clone(equipmentJson) as Record<string, any>;
     badA.armors.leather.builtIn = true;
     expect(() => parseContent(skillsJson, badA)).toThrow(/armors.*exactly one "builtIn"/);
@@ -228,7 +230,7 @@ describe('stats and content files', () => {
     expect(skillStats(SKILLS.protection)[0].value).toBe('Defense +25% M.Atk (3 turns)');
     expect(skillStats(SKILLS.barrier)[0].value).toBe('Shield 80% M.Atk (1 turn)');
     expect(skillStatText(SKILLS.shield_slam)).toBe('Effect: 60% P.Atk + 120% Def\nTags: Weapon, Melee, Engage, Physical, Smashing\nAP: 2 AP\nMana: 30\nCooldown: 2 Turns');
-    expect(skillStatText(SKILLS.quick_attack)).toBe('Effect: Basic attack (80% damage)\nTags: Weapon\nAP: 1 AP\nMana: 20\nCooldown: 2 Turns');
+    expect(skillStatText(SKILLS.quick_attack)).toBe('Effect: Basic attack (60% damage)\nTags: Weapon\nAP: 1 AP\nMana: 15\nCooldown: 2 Turns');
   });
 });
 
@@ -274,7 +276,7 @@ describe('save files', () => {
 describe('ranges, lines and tags', () => {
   it('uses Euclidean range: 1.5 reaches diagonals, 1 does not', () => {
     const { battle, units: [a] } = setup(openMap(), [
-      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword'), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 9, y: 6 } },
     ]);
     expect(battle.canTarget(a, SKILLS.basic_attack, { x: 4, y: 4 })).toBe(true);
@@ -354,7 +356,7 @@ describe('ranges, lines and tags', () => {
   it('Weapon tag: Execute uses the weapon range and needs a usable weapon', () => {
     const { battle, units: [archer, fighter] } = setup(openMap(), [
       { c: hero('bow', ['execute']), team: 'player', at: { x: 1, y: 1 } },
-      { c: hero('sword_shield', ['execute']), team: 'player', at: { x: 1, y: 4 } },
+      { c: hero('sword', ['execute']), team: 'player', at: { x: 1, y: 4 } },
       { c: hero(), team: 'enemy', at: { x: 5, y: 1 } },
     ]);
     expect(battle.canTarget(archer, SKILLS.execute, { x: 5, y: 1 })).toBe(true); // bow range 5
@@ -384,7 +386,7 @@ describe('ranges, lines and tags', () => {
   it('cleric skills only work on your own side', () => {
     const { battle, units: [c, ally, e] } = setup(openMap(), [
       { c: hero('staff', ['heal', 'cleanse', 'protection', 'barrier']), team: 'player', at: { x: 1, y: 1 } },
-      { c: hero('sword_shield', [], 'Ally'), team: 'player', at: { x: 2, y: 1 } },
+      { c: hero('sword', [], 'Ally'), team: 'player', at: { x: 2, y: 1 } },
       { c: hero(), team: 'enemy', at: { x: 3, y: 1 } },
     ]);
     for (const id of ['heal', 'cleanse', 'protection', 'barrier']) {
@@ -401,7 +403,7 @@ describe('ranges, lines and tags', () => {
 describe('skills', () => {
   it('sword slash: 100% P.Atk reduced by Defense', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
-      { c: hero('sword_shield'), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero('sword'), team: 'player', at: { x: 1, y: 1 } },
       { c: tank(), team: 'enemy', at: { x: 2, y: 2 } },
     ]);
     battle.perform(a, 'basic_attack', { x: 2, y: 2 });
@@ -410,7 +412,7 @@ describe('skills', () => {
 
   it('double strike hits with the weapon basic attack twice (second at 50%), at the weapon range', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
-      { c: hero('sword_shield', ['double_strike']), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero('sword', ['double_strike']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 1 } },
     ]);
     const events = battle.perform(a, 'double_strike', { x: 2, y: 1 });
@@ -443,7 +445,7 @@ describe('skills', () => {
 
   it('cooldown 1 means the skill cannot be used on the next turn', () => {
     const { battle, units: [a] } = setup(openMap(), [
-      { c: hero('sword_shield'), team: 'player', at: { x: 1, y: 1 } },
+      { c: shielded(), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('bow'), team: 'enemy', at: { x: 8, y: 5 } },
     ]);
     a.x = 7;
@@ -510,14 +512,14 @@ describe('skills', () => {
     for (const w of Object.values(WEAPONS)) {
       const id = w.skills[0];
       expect(SKILLS[id].name, w.id).toBe('Basic Attack');
-      const { battle, units: [u] } = setup(openMap(), [{ c: hero(w.id === 'unarmed' ? 'sword_shield' : w.id), team: 'player', at: { x: 3, y: 3 } }]);
+      const { battle, units: [u] } = setup(openMap(), [{ c: hero(w.id === 'unarmed' ? 'sword' : w.id), team: 'player', at: { x: 3, y: 3 } }]);
       if (w.id === 'unarmed') u.character.weapon = null;
       expect(battle.skillRange(u, SKILLS[allSkills(u.character)[0]]), w.id).toBe(w.range);
     }
   });
 
   it('circle swing on a bow shows the melee reach in the skill diagram', () => {
-    const bow = WEAPONS.longbow;
+    const bow = WEAPONS.bow;
     const raw = SKILLS[bow.skills[0]];
     const ctx = { movement: 16, basic: resolveWeaponSkill(raw, bow), basicMode: (tag: string) => { const m = modeWithTag(raw, tag); return m && resolveWeaponSkill(m, bow); } };
     const shape = skillShape(SKILLS.circle_swing, ctx);
@@ -554,9 +556,9 @@ describe('skills', () => {
   it('Overwatch (basic ability): 60° arc to weapon range (and all around: tactics.test.ts), fires the basic attack without stopping; 2 AP, and it ends if the watcher moves', () => {
     const { battle: b2, units: [archer, runner] } = setup(openMap(), [
       { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 8, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 8, y: 3 } },
     ]);
-    expect(WEAPONS.longbow.skills).not.toContain('overwatch');
+    expect(WEAPONS.bow.skills).not.toContain('overwatch');
     expect(b2.skillIds(archer)).toContain('overwatch');
     b2.perform(archer, 'overwatch', { x: 5, y: 3 });
     expect(archer).toMatchObject({ acted: false, ap: 1 });
@@ -571,7 +573,7 @@ describe('skills', () => {
     // A spear's watch reaches as far as its Basic Attack (2).
     const { battle, units: [spear] } = setup(openMap(), [
       { c: hero('spear'), team: 'player', at: { x: 5, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 9, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 9, y: 3 } },
     ]);
     battle.perform(spear, 'overwatch', { x: 7, y: 3 });
     expect([...spear.overwatch!.tiles].filter((k) => k.startsWith('7')).sort()).toEqual(['7,2', '7,3', '7,4']); // range 2 rounds: 2-over-1-up is inside the arc
@@ -582,7 +584,7 @@ describe('skills', () => {
 
   it('an attack leaves the turn open: free actions and 1 AP skills still work, and a unit with nothing left to do is done', () => {
     const { battle, units: [k] } = setup(openMap(), [
-      { c: hero('sword_shield', ['pocket_sand']), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero('sword', ['pocket_sand']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 1 } },
     ]);
     battle.perform(k, 'basic_attack', { x: 2, y: 1 });
@@ -603,7 +605,7 @@ describe('skills', () => {
     const { battle, units: [h, , a] } = setup(openMap(), [
       { c: hero('staff', ['heal', 'cleanse']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 1 } },
-      { c: hero('sword_shield', [], 'Ally'), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword', [], 'Ally'), team: 'player', at: { x: 1, y: 3 } },
     ]);
     for (const id of ['heal', 'cleanse', 'protection', 'barrier']) {
       expect(SKILLS[id].affects).toBe('ally');
@@ -624,7 +626,7 @@ describe('skills', () => {
   it("Protection adds Defense from the caster's M.Atk; Barrier shields for 80% M.Atk with a 2-turn cooldown; Protection lasts 3 turns", () => {
     const { battle, units: [c, ally] } = setup(openMap(), [
       { c: hero('staff', ['protection', 'barrier']), team: 'player', at: { x: 1, y: 1 } },
-      { c: hero('sword_shield', [], 'Ally'), team: 'player', at: { x: 3, y: 1 } },
+      { c: hero('sword', [], 'Ally'), team: 'player', at: { x: 3, y: 1 } },
     ]);
     const def = battle.stat(ally, 'defense');
     battle.perform(c, 'protection', { x: 3, y: 1 });
@@ -695,7 +697,7 @@ describe('skills', () => {
 
   it('charge dashes next to an enemy within Movement and strikes for 80% P.Atk, 2 AP, 20 mana (cooldown 3)', () => {
     const { battle, units: [v, e] } = setup(openMap(), [
-      { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword', ['charge']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     battle.perform(v, 'charge', { x: 4, y: 3 });
@@ -711,7 +713,7 @@ describe('skills', () => {
     const watched = (charger: Character, skillId: string, startX = 7) => {
       const { battle, units: [archer, target, u] } = setup(openMap(12, 7), [
         { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
-        { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 3 } },
+        { c: hero('sword'), team: 'player', at: { x: 3, y: 3 } },
         { c: charger, team: 'enemy', at: { x: startX, y: 3 } },
       ]);
       battle.perform(archer, 'overwatch', { x: 5, y: 3 });
@@ -735,12 +737,12 @@ describe('skills', () => {
     expect(pounce.events[0]).toMatchObject({ type: 'move', kind: 'leap', from: { x: 7, y: 3 }, to: { x: 4, y: 3 } });
 
     // The player's Charge works the same way.
-    const charge = watched(hero('sword_shield', ['charge']), 'charge', 6); // range 3
+    const charge = watched(hero('sword', ['charge']), 'charge', 6); // range 3
     expect(charge.shot).toBe(80); // Direct Shot: 80% of 100 P.Atk on Def 0
     expect(charge.struck).toBeGreaterThan(0);
 
     // Teleport strikes don't cross the ground in between: no overwatch.
-    const flicker = watched(hero('sword_shield', ['flicker_strike']), 'flicker_strike', 5); // range 2
+    const flicker = watched(hero('sword', ['flicker_strike']), 'flicker_strike', 5); // range 2
     expect(flicker.u).toMatchObject({ x: 4, y: 3 }); // appeared inside the arc
     expect(flicker.shot).toBe(0);
     expect(flicker.archer.overwatch).not.toBeNull();
@@ -748,8 +750,8 @@ describe('skills', () => {
     // An interrupting watch stops the charge short: no strike if it no longer reaches.
     const { battle, units: [archer, target, u] } = setup(openMap(12, 7), [
       { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 3 } },
-      { c: hero('sword_shield', ['charge']), team: 'enemy', at: { x: 6, y: 3 } },
+      { c: hero('sword'), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword', ['charge']), team: 'enemy', at: { x: 6, y: 3 } },
     ]);
     battle.perform(archer, 'overwatch', { x: 5, y: 3 });
     archer.overwatch!.interrupt = true; // no watch interrupts yet; the rules support it
@@ -762,7 +764,7 @@ describe('skills', () => {
 
   it('kick costs 1 AP: the unit can still act afterwards, but not move', () => {
     const { battle, units: [k] } = setup(openMap(), [
-      { c: hero('sword_shield', ['kick']), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero('sword', ['kick']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 1 } },
     ]);
     battle.perform(k, 'kick', { x: 2, y: 1 });
@@ -782,7 +784,7 @@ describe('skills', () => {
     };
     // Sword Slash is 100 P.Atk on a Def 0, 500-Health target.
     for (const [hp, dmg] of [[500, 100], [350, 140], [200, 180], [125, 200], [100, 200]]) {
-      const { battle, a, e } = duelAt('sword_shield', hp);
+      const { battle, a, e } = duelAt('sword', hp);
       expect(battle.missingHpMultiplier(SKILLS.execute, e)).toBeCloseTo(dmg / 100);
       expect(battle.previewHits(a, SKILLS.execute, e), `${hp} HP`).toEqual([dmg]);
       battle.perform(a, 'execute', { x: 2, y: 1 });
@@ -800,7 +802,7 @@ describe('skills', () => {
   });
 
   it("execute doesn't multiply Arcane Weapon's extra hit", () => {
-    const c = hero('sword_shield', ['execute', 'arcane_weapon']);
+    const c = hero('sword', ['execute', 'arcane_weapon']);
     c.level = 3;
     const a = makeUnit(c, 'player', { x: 1, y: 1 });
     const e = makeUnit(hero('bow'), 'enemy', { x: 2, y: 1 });
@@ -833,9 +835,9 @@ describe('engagement', () => {
   function duel() {
     return setup(openMap(), [
       { c: tank('A'), team: 'player', at: { x: 3, y: 3 } }, // Defense 63
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 3, y: 5 } },
-      { c: hero('sword_shield'), team: 'player', at: { x: 2, y: 5 } },
+      { c: hero('sword'), team: 'player', at: { x: 2, y: 5 } },
     ]);
   }
 
@@ -918,7 +920,7 @@ describe('engagement', () => {
 
   it('a successful push breaks the engagement, even if the units stay adjacent', () => {
     const { units: [a, e] } = duel();
-    const spear = makeUnit(hero('sword_shield', ['circle_swing'], 'S'), 'player', { x: 5, y: 4 });
+    const spear = makeUnit(hero('sword', ['circle_swing'], 'S'), 'player', { x: 5, y: 4 });
     const b2 = new Battle(openMap(), [a, e, spear], makeRng(2));
     b2.perform(a, 'basic_attack', { x: 4, y: 3 });
     const events = b2.perform(spear, 'circle_swing', { x: 5, y: 4 }); // pushes the enemy to (3,2)
@@ -974,7 +976,7 @@ describe('engagement', () => {
 
   it('an engaged unit can Charge its opponent but nobody else', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
-      { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword', ['charge']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 4 } },
       { c: hero(), team: 'enemy', at: { x: 6, y: 3 } },
     ]);
@@ -992,7 +994,7 @@ describe('engagement', () => {
 
   it('engaged units can heal and cleanse themselves but no one else', () => {
     const { battle, units: [a, e, , ally] } = duel();
-    a.character.weapon = gear(W('staff'));
+    a.character.weapon = gear('staff');
     a.character.skillIds = ['heal', 'cleanse'];
     battle.perform(a, 'basic_attack', { x: 4, y: 3 });
     battle.endPhase();
@@ -1200,7 +1202,7 @@ describe('enemies', () => {
       expect(allSkills(b)).toContain('throw_knife');
       expect(b.name).toMatch(/^Bandit /);
       names.add(b.name);
-      if (w.id === 'sword_shield') expect(allSkills(b)).toContain('shove');
+      if (w.id === 'sword') expect(allSkills(b)).toContain('shove');
       if (w.id === 'staff') expect(allSkills(b)).toContain('hex');
     }
     expect(names.size).toBeGreaterThanOrEqual(4); // thugs, lancers, archers, hexers, cutthroats
@@ -1333,9 +1335,9 @@ describe('progression and enemy behaviour', () => {
     const map = openMap(16, 7);
     const make = () => {
       const archer = classic(makeUnit(makeEnemy('bandit', 4, makeRng(5)), 'enemy', { x: 9, y: 3 }));
-      archer.character.weapon = gear(W('bow'));
+      archer.character.weapon = gear('bow');
       const friend = classic(makeUnit(makeEnemy('bandit', 4, makeRng(6)), 'enemy', { x: 15, y: 3 })); // a healthy ally to fall back on
-      const knights = [2, 3, 4].map((y) => makeUnit(hero('sword_shield', ['charge'], `K${y}`), 'player', { x: 2, y }));
+      const knights = [2, 3, 4].map((y) => makeUnit(hero('sword', ['charge'], `K${y}`), 'player', { x: 2, y }));
       const battle = new Battle(map, [archer, friend, ...knights], makeRng(1), NO_FOG);
       battle.endPhase(); // enemy turn
       return { battle, archer };
@@ -1354,8 +1356,8 @@ describe('progression and enemy behaviour', () => {
   it('human: a badly hurt enemy that can\'t escape death surrenders', () => {
     const map = openMap(30, 21);
     const archer = classic(makeUnit(makeEnemy('bandit', 4, makeRng(5)), 'enemy', { x: 15, y: 10 }));
-    archer.character.weapon = gear(W('bow'));
-    const knights = [9, 10, 11].map((y) => makeUnit(hero('sword_shield', ['charge'], `K${y}`), 'player', { x: 12, y }));
+    archer.character.weapon = gear('bow');
+    const knights = [9, 10, 11].map((y) => makeUnit(hero('sword', ['charge'], `K${y}`), 'player', { x: 12, y }));
     const battle = new Battle(map, [archer, ...knights], makeRng(1));
     battle.endPhase();
     archer.hp = Math.round(archer.stats.health * 0.2);
@@ -1370,9 +1372,9 @@ describe('progression and enemy behaviour', () => {
     const map = openMap(30, 21);
     const make = (friendsHp: number) => {
       const archer = classic(makeUnit(makeEnemy('bandit', 4, makeRng(5)), 'enemy', { x: 15, y: 10 }));
-      archer.character.weapon = gear(W('bow'));
+      archer.character.weapon = gear('bow');
       const friends = [8, 12, 14].map((y, i) => classic(makeUnit(makeEnemy('bandit', 4, makeRng(10 + i)), 'enemy', { x: 25, y })));
-      const knights = [9, 10, 11].map((y) => makeUnit(hero('sword_shield', ['charge'], `K${y}`), 'player', { x: 12, y }));
+      const knights = [9, 10, 11].map((y) => makeUnit(hero('sword', ['charge'], `K${y}`), 'player', { x: 12, y }));
       const battle = new Battle(map, [archer, ...friends, ...knights], makeRng(1));
       battle.endPhase();
       archer.hp = Math.round(archer.stats.health * 0.2);
@@ -1398,7 +1400,7 @@ describe('progression and enemy behaviour', () => {
     const make = (hpShare: number, knightCount: number, friendsHp: number) => {
       const bandit = classic(makeUnit(makeEnemy('bandit', 4, makeRng(5)), 'enemy', { x: 15, y: 10 }));
       const friends = [8, 12].map((y, i) => classic(makeUnit(makeEnemy('bandit', 4, makeRng(10 + i)), 'enemy', { x: 25, y })));
-      const knights = [9, 10, 11, 12].slice(0, knightCount).map((y) => makeUnit(hero('sword_shield', [], `K${y}`), 'player', { x: 13, y }));
+      const knights = [9, 10, 11, 12].slice(0, knightCount).map((y) => makeUnit(hero('sword', [], `K${y}`), 'player', { x: 13, y }));
       const battle = new Battle(map, [bandit, ...friends, ...knights], makeRng(1));
       battle.endPhase();
       bandit.hp = Math.max(1, Math.round(bandit.stats.health * hpShare));
@@ -1426,7 +1428,7 @@ describe('progression and enemy behaviour', () => {
   it('human: a hurt enemy that isn\'t in mortal danger runs for the edge instead of surrendering', () => {
     const map = openMap(30, 21);
     const bandit = classic(makeUnit(makeEnemy('bandit', 4, makeRng(5)), 'enemy', { x: 15, y: 10 }));
-    const far = makeUnit(hero('sword_shield', [], 'Far'), 'player', { x: 3, y: 10 });
+    const far = makeUnit(hero('sword', [], 'Far'), 'player', { x: 3, y: 10 });
     const battle = new Battle(map, [bandit, far], makeRng(1));
     battle.endPhase();
     bandit.hp = Math.round(bandit.stats.health * 0.2);
@@ -1442,7 +1444,7 @@ describe('progression and enemy behaviour', () => {
     const map = openMap(30, 21);
     for (const type of ['grey_wolf', 'skeleton', 'goblin']) {
       const foe = makeUnit(makeEnemy(type, 6, makeRng(5)), 'enemy', { x: 15, y: 10 });
-      const knights = [9, 10, 11].map((y) => makeUnit(hero('sword_shield', ['charge'], `K${y}`), 'player', { x: 12, y }));
+      const knights = [9, 10, 11].map((y) => makeUnit(hero('sword', ['charge'], `K${y}`), 'player', { x: 12, y }));
       const battle = new Battle(map, [foe, ...knights], makeRng(1));
       battle.endPhase();
       foe.hp = Math.round(foe.stats.health * 0.1);
@@ -1452,7 +1454,7 @@ describe('progression and enemy behaviour', () => {
 
   it('beast: goes for the nearest target, even when a weaker one is in reach', () => {
     const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(1)), 'enemy', { x: 5, y: 3 });
-    const near = makeUnit(hero('sword_shield', [], 'Near'), 'player', { x: 6, y: 3 });
+    const near = makeUnit(hero('sword', [], 'Near'), 'player', { x: 6, y: 3 });
     const weak = makeUnit(hero('staff', [], 'Weak'), 'player', { x: 4, y: 4 });
     const battle = new Battle(openMap(), [wolf, near, weak], makeRng(1));
     battle.endPhase();
@@ -1463,9 +1465,9 @@ describe('progression and enemy behaviour', () => {
     // A bandit in the same spot takes the kill.
     // Level 4: before Kick (whose push could carry the target out of reach first).
     const bandit = makeUnit(makeEnemy('bandit', 4, makeRng(3)), 'enemy', { x: 5, y: 3 });
-    bandit.character.weapon = gear(W('sword_shield'));
+    bandit.character.weapon = gear('sword');
     bandit.character.skillIds = []; // a plain swordsman, whatever loadout it rolled
-    const n2 = makeUnit(hero('sword_shield', [], 'Near'), 'player', { x: 6, y: 3 });
+    const n2 = makeUnit(hero('sword', [], 'Near'), 'player', { x: 6, y: 3 });
     const w2 = makeUnit(hero('staff', [], 'Weak'), 'player', { x: 4, y: 4 });
     const b2 = new Battle(openMap(), [bandit, n2, w2], makeRng(1));
     b2.endPhase();
@@ -1479,7 +1481,7 @@ describe('progression and enemy behaviour', () => {
     const choice = (make: () => Character, watched: boolean) => {
       const { battle, units: [archer, , u] } = setup(openMap(12, 7), [
         { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
-        { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 3 } },
+        { c: hero('sword'), team: 'player', at: { x: 3, y: 3 } },
         { c: make(), team: 'enemy', at: { x: 6, y: 3 } },
       ]);
       if (watched) {
@@ -1510,7 +1512,7 @@ describe('progression and enemy behaviour', () => {
       const map = openMap(12, 7);
       const { battle, units: [archer, , u] } = setup(map, [
         { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
-        { c: hero('sword_shield'), team: 'player', at: { x: 2, y: 0 } },
+        { c: hero('sword'), team: 'player', at: { x: 2, y: 0 } },
         { c: make(), team: 'enemy', at: { x: 7, y: 3 } },
       ]);
       battle.perform(archer, 'overwatch', { x: 5, y: 3 });
@@ -1572,7 +1574,7 @@ describe('progression and enemy behaviour', () => {
     const make = (health: number, heroes: number, pack = 0) => {
       const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(1)), 'enemy', { x: 10, y: 6 });
       const mates = Array.from({ length: pack }, (_, i) => makeUnit(makeEnemy('grey_wolf', 3, makeRng(i + 2)), 'enemy', { x: 14, y: 2 + i * 2 }));
-      const party = Array.from({ length: heroes }, (_, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', { x: 3, y: 2 + i * 2 }));
+      const party = Array.from({ length: heroes }, (_, i) => makeUnit(hero('sword', [], `H${i}`), 'player', { x: 3, y: 2 + i * 2 }));
       const battle = new Battle(openMap(20, 13), [wolf, ...mates, ...party], makeRng(1));
       battle.endPhase();
       wolf.hp = Math.round(wolf.stats.health * health);
@@ -1586,7 +1588,7 @@ describe('progression and enemy behaviour', () => {
     expect([make(0.2, 4), make(0.2, 4, 4)]).toEqual([true, false]);
     // It doesn't see danger coming: only its own wounds frighten it.
     const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(1)), 'enemy', { x: 10, y: 6 });
-    const near = new Battle(openMap(20, 13), [wolf, ...[5, 6, 7].map((y) => makeUnit(hero('sword_shield', [], `N${y}`), 'player', { x: 8, y }))], makeRng(1));
+    const near = new Battle(openMap(20, 13), [wolf, ...[5, 6, 7].map((y) => makeUnit(hero('sword', [], `N${y}`), 'player', { x: 8, y }))], makeRng(1));
     wolf.hp = Math.round(wolf.stats.health * 0.3);
     expect(fear(near, wolf)).toBeCloseTo(0.7, 2);
   });
@@ -1594,7 +1596,7 @@ describe('progression and enemy behaviour', () => {
   it('a fleeing wolf doesn\'t Pounce back in when its run ends within reach', () => {
     const map = openMap(41, 41);
     const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(1)), 'enemy', { x: 20, y: 20 });
-    const h = makeUnit(hero('sword_shield'), 'player', { x: 17, y: 20 });
+    const h = makeUnit(hero('sword'), 'player', { x: 17, y: 20 });
     const battle = new Battle(map, [wolf, h], makeRng(1));
     battle.endPhase();
     // Its run is spent (cut short) with the hero in Pounce's reach.
@@ -1609,9 +1611,9 @@ describe('progression and enemy behaviour', () => {
   it('evil: never flees, ignores danger, and goes for the most hurt target', () => {
     const map = openMap(20, 13);
     const skel = makeUnit(makeEnemy('skeleton', 6, makeRng(1)), 'enemy', { x: 0, y: 6 }); // on the edge
-    skel.character.weapon = gear(W('sword_shield'));
-    const a = makeUnit(hero('sword_shield', [], 'Healthy'), 'player', { x: 1, y: 6 });
-    const b = makeUnit(hero('sword_shield', [], 'Hurt'), 'player', { x: 1, y: 7 });
+    skel.character.weapon = gear('sword');
+    const a = makeUnit(hero('sword', [], 'Healthy'), 'player', { x: 1, y: 6 });
+    const b = makeUnit(hero('sword', [], 'Hurt'), 'player', { x: 1, y: 7 });
     for (const h of [a, b]) h.stats.health = h.hp = 5000; // neither can be killed in one blow
     const battle = new Battle(map, [skel, a, b], makeRng(1));
     battle.endPhase();
@@ -1629,7 +1631,7 @@ describe('progression and enemy behaviour', () => {
   it('tribal: the whole group breaks and runs once only a third of it is left', () => {
     const map = openMap(20, 13);
     const goblins = [4, 5, 6, 7].map((y) => makeUnit(makeEnemy('goblin', 4, makeRng(y)), 'enemy', { x: 14, y }));
-    const heroes = [5, 6, 7].map((y) => makeUnit(hero('sword_shield', [], `H${y}`), 'player', { x: 3, y }));
+    const heroes = [5, 6, 7].map((y) => makeUnit(hero('sword', [], `H${y}`), 'player', { x: 3, y }));
     const battle = new Battle(map, [...goblins, ...heroes], makeRng(1));
     battle.endPhase();
     expect(tribeRouted(battle, 'enemy')).toBe(false);
@@ -1650,7 +1652,7 @@ describe('progression and enemy behaviour', () => {
     const make = (type: string, count: number, heroes: number, extra: string[] = []) => {
       const group = Array.from({ length: count }, (_, i) => makeUnit(makeEnemy(type, 4, makeRng(i + 1)), 'enemy', { x: 14, y: 1 + i * 2 }));
       const others = extra.map((t, i) => makeUnit(makeEnemy(t, 4, makeRng(i + 1)), 'enemy', { x: 17, y: 1 + i * 2 }));
-      const party = Array.from({ length: heroes }, (_, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', { x: 3, y: 1 + i * 2 }));
+      const party = Array.from({ length: heroes }, (_, i) => makeUnit(hero('sword', [], `H${i}`), 'player', { x: 3, y: 1 + i * 2 }));
       const battle = new Battle(openMap(20, 13), [...group, ...others, ...party], makeRng(1));
       battle.endPhase();
       for (const g of group.slice(1)) g.alive = false;
@@ -1673,8 +1675,8 @@ describe('progression and enemy behaviour', () => {
     const map = openMap(30, 13);
     const lead = makeUnit(makeEnemy('goblin', 4, makeRng(1)), 'enemy', { x: 20, y: 6 });
     const rear = makeUnit(makeEnemy('goblin', 4, makeRng(2)), 'enemy', { x: 27, y: 6 });
-    const foe = makeUnit(hero('sword_shield'), 'player', { x: 2, y: 6 });
-    lead.character.weapon = gear(W('spear'));
+    const foe = makeUnit(hero('sword'), 'player', { x: 2, y: 6 });
+    lead.character.weapon = gear('spear');
     const battle = new Battle(map, [lead, rear, foe], makeRng(1));
     battle.endPhase();
     const plan = planTurn(battle, lead);
@@ -1682,7 +1684,7 @@ describe('progression and enemy behaviour', () => {
     // A lone beast just goes.
     const wolf = makeUnit(makeEnemy('grey_wolf', 4, makeRng(1)), 'enemy', { x: 20, y: 6 });
     const wolf2 = makeUnit(makeEnemy('grey_wolf', 4, makeRng(2)), 'enemy', { x: 27, y: 6 });
-    const b2 = new Battle(map, [wolf, wolf2, makeUnit(hero('sword_shield'), 'player', { x: 2, y: 6 })], makeRng(1));
+    const b2 = new Battle(map, [wolf, wolf2, makeUnit(hero('sword'), 'player', { x: 2, y: 6 })], makeRng(1));
     b2.endPhase();
     expect(planTurn(b2, wolf).moveTo.x).toBeLessThan(20);
   });
@@ -1712,7 +1714,7 @@ describe('progression and enemy behaviour', () => {
   it('a badly hurt melee unit breaks out of an engagement to flee', () => {
     const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
-    const friends = [1, 3, 5].map((y) => makeUnit(hero('sword_shield', [], `F${y}`), 'player', { x: 0, y }));
+    const friends = [1, 3, 5].map((y) => makeUnit(hero('sword', [], `F${y}`), 'player', { x: 0, y }));
     const battle = new Battle(openMap(), [a, ...friends, wolf], makeRng(1));
     battle.perform(a, 'basic_attack', { x: 5, y: 3 });
     battle.endPhase();
@@ -1725,7 +1727,7 @@ describe('progression and enemy behaviour', () => {
     // A wolf: enough Health that the free hit for breaking away wouldn't kill it, and outnumbered enough to run.
     const wolf = makeUnit(makeEnemy('grey_wolf', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
-    const friends = [1, 3, 5].map((y) => makeUnit(hero('sword_shield', [], `F${y}`), 'player', { x: 0, y }));
+    const friends = [1, 3, 5].map((y) => makeUnit(hero('sword', [], `F${y}`), 'player', { x: 0, y }));
     const battle = new Battle(openMap(), [a, ...friends, wolf], makeRng(1));
     battle.perform(a, 'basic_attack', { x: 5, y: 3 });
     battle.endPhase();
@@ -1746,7 +1748,7 @@ describe('progression and enemy behaviour', () => {
     // breaking away first would only hand the hero a free attack.
     for (let seed = 1; seed < 60; seed++) {
       const b = classic(makeUnit(makeEnemy('bandit', 6, makeRng(seed)), 'enemy', { x: 5, y: 3 }));
-      if (!['shortbow', 'longbow', 'spear'].includes(weaponType(b.character))) continue;
+      if (!['bow', 'bow', 'spear'].includes(weaponType(b.character))) continue;
       const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
       const battle = new Battle(openMap(), [a, b], makeRng(1));
       battle.perform(a, 'basic_attack', { x: 5, y: 3 });
@@ -1765,7 +1767,7 @@ describe('progression and enemy behaviour', () => {
     // Heroes on every side: the slime can't walk anywhere.
     const slime = makeUnit(makeEnemy('green_slime', 3, makeRng(2)), 'enemy', { x: 5, y: 3 });
     const a = makeUnit(hero(), 'player', { x: 4, y: 3 });
-    const walls = [{ x: 6, y: 3 }, { x: 5, y: 2 }, { x: 5, y: 4 }].map((at, i) => makeUnit(hero('sword_shield', [], `W${i}`), 'player', at));
+    const walls = [{ x: 6, y: 3 }, { x: 5, y: 2 }, { x: 5, y: 4 }].map((at, i) => makeUnit(hero('sword', [], `W${i}`), 'player', at));
     const battle = new Battle(openMap(), [a, ...walls, slime], makeRng(1));
     battle.perform(a, 'basic_attack', { x: 5, y: 3 });
     battle.endPhase();
@@ -1887,7 +1889,7 @@ describe('battles', () => {
 
   it('units block walking and dashes, friend or foe; leaps fly over them', () => {
     const { battle, units: [v, , , wolf] } = setup(openMap(10, 1), [
-      { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 0, y: 0 } },
+      { c: hero('sword', ['charge']), team: 'player', at: { x: 0, y: 0 } },
       { c: hero(), team: 'player', at: { x: 1, y: 0 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 0 } },
       { c: makeEnemy('grey_wolf', 1, makeRng(3)), team: 'enemy', at: { x: 5, y: 0 } },
@@ -2050,7 +2052,7 @@ describe('skill points and the Body tab', () => {
   });
 
   it('each Body point adds 2x the base growth, before weapon multipliers and regardless of talent', () => {
-    const c = createCharacter('B', '#3d7be0', 'sword_shield', undefined, { health: 'S', defense: 'F' }, '');
+    const c = createCharacter('B', '#3d7be0', 'sword', undefined, { health: 'S', defense: 'F' }, '');
     c.body = { health: 2, defense: 1 };
     expect(bodyGain('health')).toBe(100);
     expect(bodyGain('defense')).toBe(20);
@@ -2067,7 +2069,7 @@ describe('skill points and the Body tab', () => {
   });
 
   it('saves keep Body points and reject over-spending', () => {
-    const c = createCharacter('Main', '#3d7be0', 'longbow');
+    const c = createCharacter('Main', '#3d7be0', 'bow');
     c.level = 4;
     c.skillIds = ['fireball'];
     c.body = { pAtk: 2, resist: 1 };
@@ -2085,7 +2087,7 @@ describe('skill points and the Body tab', () => {
 
   it('Body ranks per stat are capped at level / 3, rounded up', () => {
     expect([1, 2, 3, 4, 6, 7, 10].map(maxBodyRank)).toEqual([1, 1, 1, 2, 2, 3, 4]);
-    const c = createCharacter('B', '#3d7be0', 'sword_shield');
+    const c = createCharacter('B', '#3d7be0', 'sword');
     c.level = 4;
     c.body = { health: 4 };
     sanitizeLoadout(c);
@@ -2238,7 +2240,7 @@ describe('skill bar', () => {
   });
 
   it('the layout is saved; unknown skills in a save become empty slots', () => {
-    const c = createCharacter('Main', '#3d7be0', 'longbow');
+    const c = createCharacter('Main', '#3d7be0', 'bow');
     swapBarSlots(c, 0, 4);
     const file = JSON.parse(serializeSave(newCampaign(c, 'Testers', makeRng(2))));
     expect(file.party[0].skillBar[4]).toBe('bow_attack');
@@ -2251,12 +2253,12 @@ describe('skill bar', () => {
 
 describe('skill-sheet systems: level locks, Disengage and the new skills', () => {
   it('tree skills can need a minimum level: locked picks are dropped, NPCs only pick unlocked ones', () => {
-    const c = hero('sword_shield', ['kick', 'engage']);
+    const c = hero('sword', ['kick', 'engage']);
     expect(isUnlocked(c, 'kick')).toBe(true);
     expect(isUnlocked(c, 'engage')).toBe(false); // level 3
     sanitizeLoadout(c);
     expect(c.skillIds).toEqual(['kick']);
-    const c3 = hero('sword_shield', ['kick', 'engage']);
+    const c3 = hero('sword', ['kick', 'engage']);
     c3.level = 3;
     sanitizeLoadout(c3);
     expect(c3.skillIds).toEqual(['kick', 'engage']);
@@ -2274,7 +2276,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
 
   it('Engage locks onto an enemy without hitting it, for 1 AP', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
-      { c: hero('sword_shield', ['engage']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword', ['engage']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 4 } },
     ]);
     const events = battle.perform(a, 'engage', { x: 4, y: 4 });
@@ -2288,7 +2290,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
   it('Disengage skills work while engaged, on anyone, and end the engagement with no free attack', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
       { c: hero('staff', ['arcane_shift']), team: 'player', at: { x: 3, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     a.engagedWith = e.uid;
     e.engagedWith = a.uid;
@@ -2308,8 +2310,8 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
       if (behind === 'rock') map.tiles[4][4] = 'rock';
       if (behind === 'one tile') map.tiles[5][4] = 'rock';
       const a = makeUnit(hero('staff', ['arcane_pulse']), 'player', { x: 4, y: 2 });
-      const k = makeUnit(hero('sword_shield', [], 'K'), 'player', { x: 3, y: 3 });
-      const e = makeUnit(hero('sword_shield'), 'enemy', { x: 4, y: 3 });
+      const k = makeUnit(hero('sword', [], 'K'), 'player', { x: 3, y: 3 });
+      const e = makeUnit(hero('sword'), 'enemy', { x: 4, y: 3 });
       const units = [a, k, e];
       if (behind === 'unit') units.push(makeUnit(hero('bow', [], 'B'), 'enemy', { x: 4, y: 4 }));
       const battle = new Battle(map, units, makeRng(1));
@@ -2335,8 +2337,8 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
 
   it('engaged, only Melee attacks or the weapon: Kick, the basic attack and Double Strike yes; spells and bow shots no; buffs and Disengage skills still work', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
-      { c: hero('longbow', ['kick', 'double_strike', 'arcane_bolt', 'arcane_shift', 'tough_it_out', 'arcane_weapon']), team: 'player', at: { x: 3, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero('bow', ['kick', 'double_strike', 'arcane_bolt', 'arcane_shift', 'tough_it_out', 'arcane_weapon']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     a.engagedWith = e.uid;
     e.engagedWith = a.uid;
@@ -2350,7 +2352,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
   it('Arcane Pulse is Melee, not a disengage: engaged, it only hits the opponent, and the push gives the caster a free hit', () => {
     const { battle, units: [a, e, f] } = setup(openMap(), [
       { c: hero('staff', ['arcane_pulse']), team: 'player', at: { x: 3, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
     ]);
     a.engagedWith = e.uid;
@@ -2372,7 +2374,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
 
   it('Pocket Sand blinds an adjacent enemy (Melee): -30% P.Atk and M.Atk through the enemy turn', () => {
     const map = openMap();
-    const a = makeUnit(hero('sword_shield', ['pocket_sand']), 'player', { x: 3, y: 3 });
+    const a = makeUnit(hero('sword', ['pocket_sand']), 'player', { x: 3, y: 3 });
     const e = makeUnit(hero('bow'), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(map, [a, e], () => 0.99); // never resisted
     const before = battle.stat(e, 'pAtk');
@@ -2389,8 +2391,8 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
 
   it('Shadow Step slips out of an engagement and Stealths you until your next turn', () => {
     const { battle, units: [a, e, archer] } = setup(openMap(), [
-      { c: hero('sword_shield', ['shadow_step']), team: 'player', at: { x: 3, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero('sword', ['shadow_step']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 8, y: 3 } },
     ]);
     a.engagedWith = e.uid;
@@ -2408,7 +2410,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
 
   it('attacking ends Stealth early', () => {
     const { battle, units: [a] } = setup(openMap(), [
-      { c: hero('sword_shield', ['shadow_step']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword', ['shadow_step']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 3 } },
     ]);
     battle.perform(a, 'shadow_step', { x: 4, y: 3 });
@@ -2419,7 +2421,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
 
   it('Flicker Strike teleports next to an enemy up to 2 tiles away and strikes for 40% (1 AP, no engage)', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
-      { c: hero('sword_shield', ['flicker_strike']), team: 'player', at: { x: 2, y: 3 } },
+      { c: hero('sword', ['flicker_strike']), team: 'player', at: { x: 2, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 1 } },
     ]);
@@ -2447,7 +2449,7 @@ describe('skill-sheet systems: level locks, Disengage and the new skills', () =>
     expect(battle.stat(a, 'defense')).toBe(63);
 
     const kill = setup(openMap(), [
-      { c: hero('sword_shield', ['life_risking_strike']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('sword', ['life_risking_strike']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     kill.units[1].hp = 50;
@@ -2462,7 +2464,7 @@ describe('bow modes and damage types', () => {
     const map = openMap(14, 7);
     const { battle, units: [a, e] } = setup(map, [
       { c: hero('bow'), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 7, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 7, y: 3 } },
     ]);
     expect(battle.modeName(a)).toBe('Direct');
     expect(battle.skillRange(a, SKILLS.bow_attack)).toBe(5);
@@ -2479,7 +2481,7 @@ describe('bow modes and damage types', () => {
     battle.perform(a, 'switch_mode', { x: 1, y: 3 });
     expect(battle.modeName(a)).toBe('Melee');
     expect(battle.skillRange(a, SKILLS.bow_attack)).toBe(1.5);
-    expect(battle.previewHits(a, SKILLS.bow_attack, e)).toEqual([70]); // the Longbow's Melee: 70% of 100, Def 0
+    expect(battle.previewHits(a, SKILLS.bow_attack, e)).toEqual([80]); // the Bow's Melee: 80% of 100, Def 0
     battle.perform(a, 'switch_mode', { x: 1, y: 3 });
     expect(battle.modeName(a)).toBe('Direct');
     // Switch Mode never keeps a turn open on its own.
@@ -2489,25 +2491,25 @@ describe('bow modes and damage types', () => {
   it('Overwatch and Weapon skills use the current bow mode; Circle Swing always swings in Melee mode', () => {
     const { battle, units: [a, foe] } = setup(openMap(14, 7), [
       { c: hero('bow', ['execute', 'circle_swing']), team: 'player', at: { x: 3, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 4 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 6, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 4, y: 4 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 6, y: 3 } },
     ]);
     expect(battle.coneRadius(a, SKILLS.overwatch)).toBe(5);
     expect(battle.skillRange(a, SKILLS.execute)).toBe(5);
     battle.perform(a, 'switch_mode', { x: 3, y: 3 }); // Indirect
     expect(battle.coneRadius(a, SKILLS.overwatch)).toBe(7.5);
     expect(battle.skillRange(a, SKILLS.execute)).toBe(7.5);
-    // Circle Swing in Indirect mode still uses Melee: 1.5 tiles, 70% P.Atk (Longbow).
+    // Circle Swing in Indirect mode still uses Melee: 1.5 tiles, 80% P.Atk.
     expect(battle.areaTiles(a, SKILLS.circle_swing, a)).toHaveLength(8);
     const events = battle.perform(a, 'circle_swing', { x: 3, y: 3 });
-    expect(events.filter((ev) => ev.type === 'damage')).toEqual([expect.objectContaining({ target: foe.uid, amount: 70, damageType: 'physical' })]);
+    expect(events.filter((ev) => ev.type === 'damage')).toEqual([expect.objectContaining({ target: foe.uid, amount: 80, damageType: 'physical' })]);
     expect(battle.modeName(a)).toBe('Indirect'); // the selected mode is kept
   });
 
   it('hits are split into Physical (P.Atk, Def, missing HP) and Magical (M.Atk) damage', () => {
     const { battle, units: [m, e] } = setup(openMap(), [
       { c: hero('staff', ['fireball']), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 3, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 3, y: 3 } },
     ]);
     const bolt = battle.perform(m, 'magic_bolt', { x: 3, y: 3 }).filter((ev) => ev.type === 'damage');
     // 50% of 60 P.Atk and 50% of 120 M.Atk (Def 0)
@@ -2668,7 +2670,7 @@ describe('zones (Firestorm, Blizzard), Chilled stacks and Frozen', () => {
 
   it('Injury: a unit loses up to 50% of its Movement, with the square of the HP it is missing, and healing gives it back', () => {
     const { battle, units: [u, e] } = setup(openMap(), [
-      { c: hero('sword_shield', ['charge']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword', ['charge']), team: 'player', at: { x: 1, y: 3 } },
       { c: makeEnemy('grey_wolf', 2, makeRng(1)), team: 'enemy', at: { x: 9, y: 3 } },
     ]);
     const at = (x: Unit, share: number) => {
@@ -2727,8 +2729,8 @@ describe('bow mode memory, engagement and enemy archers', () => {
   it('an engaged bow user fights in Melee mode, keeping its selection for later; Bow Strike engages', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
       { c: hero('bow'), team: 'player', at: { x: 3, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 4, y: 3 } },
-      { c: hero('sword_shield'), team: 'enemy', at: { x: 7, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 4, y: 3 } },
+      { c: hero('sword'), team: 'enemy', at: { x: 7, y: 3 } },
     ]);
     // Melee mode, not engaged: Bow Strike engages.
     battle.setWeaponMode(a, 2);
@@ -2749,14 +2751,14 @@ describe('bow mode memory, engagement and enemy archers', () => {
     const walled = openMap(12, 7);
     for (let y = 0; y < 7; y++) walled.tiles[y][4] = 'rock';
     const covered = setup(walled, [
-      { c: hero('sword_shield'), team: 'player', at: { x: 7, y: 3 } },
+      { c: hero('sword'), team: 'player', at: { x: 7, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 1, y: 3 } },
     ], NO_FOG);
     covered.battle.endPhase();
     expect(preferredMode(covered.battle, covered.units[1])).toBe(1); // Indirect: arcs over the wall
 
     const open = setup(openMap(12, 7), [
-      { c: hero('sword_shield'), team: 'player', at: { x: 6, y: 3 } },
+      { c: hero('sword'), team: 'player', at: { x: 6, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 1, y: 3 } },
     ]);
     open.battle.endPhase();
@@ -2864,7 +2866,7 @@ describe('Elementalist rework: Ignite, Freeze, Fireball, Iceblast and Burn explo
 });
 
 describe('Arcane Weapon (toggle)', () => {
-  const setupAw = (weapon = 'sword_shield', skills: string[] = ['arcane_weapon']) => {
+  const setupAw = (weapon = 'sword', skills: string[] = ['arcane_weapon']) => {
     const c = hero(weapon, skills);
     c.level = 3; // Arcane Weapon is a level-3 skill (and 3 skills need 3 points)
     const a = makeUnit(c, 'player', { x: 3, y: 3 });
@@ -2900,7 +2902,7 @@ describe('Arcane Weapon (toggle)', () => {
   });
 
   it('procs once per swing (Double Strike twice), on opportunity attacks, and not on spells', () => {
-    const { battle, a, e } = setupAw('sword_shield', ['arcane_weapon', 'double_strike', 'arcane_bolt']);
+    const { battle, a, e } = setupAw('sword', ['arcane_weapon', 'double_strike', 'arcane_bolt']);
     battle.perform(a, 'arcane_weapon', { x: 3, y: 3 });
     const ds = battle.perform(a, 'double_strike', { x: 4, y: 3 }).filter((ev) => ev.type === 'damage' && ev.damageType === 'magical');
     expect(ds).toHaveLength(2);
@@ -2920,12 +2922,12 @@ describe('Arcane Weapon (toggle)', () => {
   });
 
   it('costs 10 mana a hit with a 100% weapon, whatever the skill: Double Strike pays 10 + 10, Circle Swing once per target hit', () => {
-    const ds = setupAw('sword_shield', ['arcane_weapon', 'double_strike']);
+    const ds = setupAw('sword', ['arcane_weapon', 'double_strike']);
     ds.battle.perform(ds.a, 'arcane_weapon', { x: 3, y: 3 });
     let mp = ds.a.mp;
     ds.battle.perform(ds.a, 'double_strike', { x: 4, y: 3 });
     expect(ds.a.mp).toBe(mp - SKILLS.double_strike.mana - 10 - 10); // the second swing's half damage doesn't matter
-    const c = hero('sword_shield', ['arcane_weapon', 'circle_swing']);
+    const c = hero('sword', ['arcane_weapon', 'circle_swing']);
     c.level = 5;
     const a = makeUnit(c, 'player', { x: 3, y: 3 });
     const foes = [{ x: 4, y: 3 }, { x: 2, y: 3 }, { x: 3, y: 4 }].map((p) => makeUnit(hero('bow'), 'enemy', p));
@@ -2947,10 +2949,10 @@ describe('Arcane Weapon (toggle)', () => {
   });
 
   it('Power Strike (150%) and a half-strength counter both pay 10 mana and add 40% M.Atk (the weapon\'s ratio, not the skill\'s)', () => {
-    const c = hero('sword_shield', ['arcane_weapon', 'power_strike', 'tooth_for_tooth']);
+    const c = hero('sword', ['arcane_weapon', 'power_strike', 'tooth_for_tooth']);
     c.level = 5;
     const a = makeUnit(c, 'player', { x: 3, y: 3 });
-    const e = makeUnit(hero('sword_shield'), 'enemy', { x: 4, y: 3 });
+    const e = makeUnit(hero('sword'), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [a, e], () => 0.99);
     battle.perform(a, 'arcane_weapon', { x: 3, y: 3 });
     let mp = a.mp;
@@ -3006,7 +3008,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
   it('Emergency Heal is free and heals 80% M.Atk + 20% of the missing HP', () => {
     const { battle, units: [cleric, ally] } = setup(openMap(), [
       { c: hero('staff', ['emergency_heal']), team: 'player', at: { x: 1, y: 1 } },
-      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 1 } },
+      { c: hero('sword'), team: 'player', at: { x: 3, y: 1 } },
     ]);
     ally.hp = 100;
     const expected = Math.round(0.8 * battle.stat(cleric, 'mAtk') + 0.2 * (ally.stats.health - 100));
@@ -3020,7 +3022,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
   it('Heal has 4 / 7 / 10 uses a battle by rank; Emergency Heal has 2 and a 3-turn cooldown', () => {
     const { battle, units: [c, ally] } = setup(openMap(), [
       { c: hero('staff', ['heal', 'emergency_heal']), team: 'player', at: { x: 1, y: 1 } },
-      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 1 } },
+      { c: hero('sword'), team: 'player', at: { x: 3, y: 1 } },
     ]);
     expect(SKILLS.heal.uses).toBe(4);
     expect(SKILLS.heal.higherRanks!.map((r) => r.uses)).toEqual([7, 10]);
@@ -3054,7 +3056,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     expect(SKILLS.deep_cleanse.ap).toBe(2);
     const { battle, units: [c, ally] } = setup(openMap(), [
       { c: hero('staff', ['quick_cleanse', 'deep_cleanse']), team: 'player', at: { x: 1, y: 1 } },
-      { c: hero('sword_shield'), team: 'player', at: { x: 3, y: 1 } },
+      { c: hero('sword'), team: 'player', at: { x: 3, y: 1 } },
     ]);
     const burn = () => ally.statuses.push({ id: 'burn', name: 'Burn', debuff: true, stacks: 1, amount: 0, turns: Infinity, tick: 'end' });
     burn();
@@ -3108,7 +3110,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     const map = openMap();
     for (let y = 0; y < map.height; y++) map.tiles[y][3] = 'rock'; // a wall nobody can walk through
     const { battle, units: [u, ally, e1, e2] } = setup(map, [
-      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 2, y: 3 } },
+      { c: hero('sword', ['heroic_leap']), team: 'player', at: { x: 2, y: 3 } },
       { c: hero('bow'), team: 'player', at: { x: 5, y: 2 } },
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 4 } },
       { c: hero('bow'), team: 'enemy', at: { x: 6, y: 3 } },
@@ -3129,7 +3131,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
   it("Heroic Leap can't be used while engaged, and enemy overwatch fires as it flies past", () => {
     const { battle, units: [archer, u, e] } = setup(openMap(12, 7), [
       { c: hero('bow'), team: 'enemy', at: { x: 5, y: 0 } },
-      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 2, y: 3 } },
+      { c: hero('sword', ['heroic_leap']), team: 'player', at: { x: 2, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 10, y: 6 } },
     ]);
     archer.overwatch = { skillId: 'overwatch', tiles: new Set(['3,3']), interrupt: true, hits: [{ pAtk: 1 }] };
@@ -3138,7 +3140,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     expect(u.hp).toBe(hp - 100); // shot in the air (and an interrupting watch doesn't stop a leap)
     expect(u).toMatchObject({ x: 5, y: 3 });
     const b2 = setup(openMap(), [
-      { c: hero('sword_shield', ['heroic_leap']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword', ['heroic_leap']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
     ]);
     b2.units[0].engagedWith = b2.units[1].uid;
@@ -3149,7 +3151,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
 
   it('Brutalize lands at the start of your next turn on anyone still on the tile; engaged enemies break away from it', () => {
     const { battle, units: [u, e] } = setup(openMap(), [
-      { c: hero('sword_shield', ['brutalize']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword', ['brutalize']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
     ]);
     u.engagedWith = e.uid;
@@ -3167,7 +3169,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     expect(battle.zones).toHaveLength(0);
     // Stepping off in time: nothing.
     const b2 = setup(openMap(), [
-      { c: hero('sword_shield', ['brutalize']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword', ['brutalize']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 3 } },
     ]);
     b2.battle.perform(b2.units[0], 'brutalize', { x: 2, y: 3 });
@@ -3178,7 +3180,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     expect(b2.units[1].hp).toBe(b2.units[1].stats.health);
     // Anyone on the tile gets hit, allies included.
     const b3 = setup(openMap(), [
-      { c: hero('sword_shield', ['brutalize']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword', ['brutalize']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('bow'), team: 'player', at: { x: 2, y: 3 } },
     ]);
     b3.battle.perform(b3.units[0], 'brutalize', { x: 2, y: 3 });
@@ -3188,7 +3190,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
   });
 
   it('Hit and Run: an attack (2 AP or more, or the last AP) gives one free movement action (walk or a movement skill only)', () => {
-    const rogue = hero('sword_shield', ['hit_and_run', 'shadow_step', 'kick']);
+    const rogue = hero('sword', ['hit_and_run', 'shadow_step', 'kick']);
     rogue.level = 5; // enough skill points for all three
     const { battle, units: [u, e] } = setup(openMap(), [
       { c: rogue, team: 'player', at: { x: 1, y: 3 } },
@@ -3215,7 +3217,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     expect(u.statuses.some((s) => s.id === 'hit_and_run')).toBe(false);
     // Walking: move, then two 1 AP skills reach 0 AP, and the free move lets it walk again.
     const b2 = setup(openMap(), [
-      { c: hero('sword_shield', ['hit_and_run', 'ignite', 'freeze']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword', ['hit_and_run', 'ignite', 'freeze']), team: 'player', at: { x: 1, y: 3 } },
       { c: tank(), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     const w = b2.units[0];
@@ -3233,7 +3235,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
     expect(b2.battle.canUndoMove(w)).toBe(false);
     // Wait and Overwatch don't count: the turn ends with it unused, and its mana and cooldown come back.
     for (const end of ['wait', 'overwatch'] as const) {
-      const b3 = setup(openMap(), [{ c: hero('sword_shield', ['hit_and_run']), team: 'player', at: { x: 1, y: 3 } }]);
+      const b3 = setup(openMap(), [{ c: hero('sword', ['hit_and_run']), team: 'player', at: { x: 1, y: 3 } }]);
       const r = b3.units[0];
       b3.battle.perform(r, 'hit_and_run', { x: 1, y: 3 });
       expect(r.mp).toBe(r.stats.mana - 20);
@@ -3251,8 +3253,8 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
 
   it('Scout sees 2 tiles further while Stealthed', () => {
     const { battle, units: [s, other] } = setup(openMap(), [
-      { c: hero('sword_shield', ['scout']), team: 'player', at: { x: 1, y: 3 } },
-      { c: hero('sword_shield'), team: 'player', at: { x: 1, y: 5 } },
+      { c: hero('sword', ['scout']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('sword'), team: 'player', at: { x: 1, y: 5 } },
     ]);
     expect(battle.isStealthed(s)).toBe(true);
     expect(battle.stat(s, 'vision')).toBe(battle.stat(other, 'vision') + 2);
@@ -3264,7 +3266,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
 describe('quest battles: leaving the map and idle camps', () => {
   const camp = (map: BattleMap, partyAt: Point[], foesAt: Point[], options = { partyCanExit: true, enemyKnowsDeployment: false }) => {
     const units = [
-      ...partyAt.map((at, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', at)),
+      ...partyAt.map((at, i) => makeUnit(hero('sword', [], `H${i}`), 'player', at)),
       ...foesAt.map((at) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
     ];
     for (const u of units) if (u.team === 'enemy') u.posture = 'idle';
@@ -3386,7 +3388,7 @@ describe('quest battles: leaving the map and idle camps', () => {
   it('a Subjugation: an enemy that escaped counts as half of a defeated one, one still on the map as none', () => {
     const S = OBJECTIVES.subjugation;
     const foes = [1, 2, 3, 4].map((i) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(i)), 'enemy', { x: 17, y: 4 + i }));
-    const battle = new Battle(openMap(18, 18), [makeUnit(hero('sword_shield'), 'player', { x: 1, y: 8 }), ...foes], makeRng(1));
+    const battle = new Battle(openMap(18, 18), [makeUnit(hero('sword'), 'player', { x: 1, y: 8 }), ...foes], makeRng(1));
     expect(S.completion(battle)).toBe(0);
     foes[0].alive = false;
     expect(S.completion(battle)).toBeCloseTo(0.25);
@@ -3396,7 +3398,7 @@ describe('quest battles: leaving the map and idle camps', () => {
     expect(S.status(battle)).toContain('Defeated 1/4, 1 Escaped');
     // A lone enemy that gets away: driven off, which is enough to complete the quest but not for its full reward.
     const lone = makeUnit(makeEnemy('grey_wolf', 1, makeRng(9)), 'enemy', { x: 17, y: 8 });
-    const chase = new Battle(openMap(18, 18), [makeUnit(hero('sword_shield'), 'player', { x: 1, y: 8 }), lone], makeRng(1));
+    const chase = new Battle(openMap(18, 18), [makeUnit(hero('sword'), 'player', { x: 1, y: 8 }), lone], makeRng(1));
     chase.escape(lone);
     const share = payoutShare('subjugation', S.completion(chase));
     expect(share).toBeGreaterThanOrEqual(GUILD.questTypes.failBelow);
@@ -3407,7 +3409,7 @@ describe('quest battles: leaving the map and idle camps', () => {
 describe('Collect Resources: bundles and wandering enemies', () => {
   const field = (bundles: Point[], foesAt: Point[] = [{ x: 16, y: 16 }], partyAt: Point[] = [{ x: 1, y: 8 }]) => {
     const units = [
-      ...partyAt.map((at, i) => makeUnit(hero('sword_shield', [], `H${i}`), 'player', at)),
+      ...partyAt.map((at, i) => makeUnit(hero('sword', [], `H${i}`), 'player', at)),
       ...foesAt.map((at) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
     ];
     for (const u of units) if (u.team === 'enemy') u.posture = 'wander';
@@ -3485,7 +3487,7 @@ describe('Collect Resources: bundles and wandering enemies', () => {
 describe('Explore: mapping the area, wandering groups', () => {
   const field = (size = 25, foesAt: Point[] = [{ x: 22, y: 22 }]) => {
     const units = [
-      makeUnit(hero('sword_shield', [], 'H'), 'player', { x: 1, y: 12 }),
+      makeUnit(hero('sword', [], 'H'), 'player', { x: 1, y: 12 }),
       ...foesAt.map((at) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(at.x * 31 + at.y)), 'enemy', at)),
     ];
     for (const u of units) if (u.team === 'enemy') u.posture = 'wander';
@@ -3640,16 +3642,16 @@ describe('Assault: the hideout, its posts and defenders', () => {
     }
     expect(new Set(placed.map((p) => key(p.at.x, p.at.y))).size).toBe(10);
     expect(fightsAtRange(hero('bow'))).toBe(true);
-    expect(fightsAtRange(hero('sword_shield'))).toBe(false);
+    expect(fightsAtRange(hero('sword'))).toBe(false);
   });
 
   it('defenders hold their post until contact, chase while in contact, go back when they lose it, and fall back when hurt', () => {
     const map = openMap(30, 10);
     map.entry = 'W';
     const exits = new Set(['0,4', '0,5', '0,6']);
-    const h = makeUnit(hero('sword_shield'), 'player', { x: 1, y: 5 });
+    const h = makeUnit(hero('sword'), 'player', { x: 1, y: 5 });
     // (No leaping skills: an attack that carries it forward, like a wolf's Pounce, may take it past its leash for a turn.)
-    const d = makeUnit(hero('sword_shield', [], 'D'), 'enemy', { x: 16, y: 5 });
+    const d = makeUnit(hero('sword', [], 'D'), 'enemy', { x: 16, y: 5 });
     Object.assign(d, { posture: 'defend', post: { x: 16, y: 5 }, fallbackPosts: [{ x: 26, y: 5 }] });
     const battle = new Battle(map, [h, d], makeRng(1), STAT_CONFIG, { partyCanExit: true, enemyKnowsDeployment: true, exits });
     expect(battle.canExitAt({ x: 0, y: 5 })).toBe(true);
@@ -3707,8 +3709,8 @@ describe('Assault: the hideout, its posts and defenders', () => {
 
   it('a defender falls back post by post: it joins each group, and falls back again after losing half of what it arrived with', () => {
     const map = openMap(30, 10);
-    const h = makeUnit(hero('sword_shield'), 'player', { x: 1, y: 5 });
-    const d = makeUnit(hero('sword_shield', [], 'D'), 'enemy', { x: 10, y: 5 });
+    const h = makeUnit(hero('sword'), 'player', { x: 1, y: 5 });
+    const d = makeUnit(hero('sword', [], 'D'), 'enemy', { x: 10, y: 5 });
     const [main, back] = [{ x: 18, y: 5 }, { x: 26, y: 5 }];
     Object.assign(d, { posture: 'defend', post: { x: 10, y: 5 }, fallbackPosts: [main, back] });
     const battle = new Battle(map, [h, d], makeRng(1), STAT_CONFIG, { enemyKnowsDeployment: false });
@@ -3846,8 +3848,8 @@ describe('Defense: the village, raiders and plunder', () => {
     const map = openMap(18, 18);
     const village: Point[] = [];
     for (let y = 7; y <= 10; y++) for (let x = 7; x <= 10; x++) village.push({ x, y });
-    const h = makeUnit(hero('sword_shield'), 'player', heroAt);
-    const r = makeUnit(hero('sword_shield', [], 'R'), 'enemy', raiderAt);
+    const h = makeUnit(hero('sword'), 'player', heroAt);
+    const r = makeUnit(hero('sword', [], 'R'), 'enemy', raiderAt);
     r.posture = 'raid';
     const battle = new Battle(map, [h, r], makeRng(1), STAT_CONFIG, { partyCanExit: true, village, plunderPerRaider: 0.1 });
     return { battle, h, r };

@@ -11,6 +11,8 @@ import { talentStats } from './talent';
 export interface Build {
   id: string;
   weapon: string;
+  /** What goes with a one-handed weapon. */
+  offhand?: string;
   armor: string;
   /** Skill picks in order: a skill's first appearance learns it, each later one raises its rank (up to its max). */
   skills: string[];
@@ -31,7 +33,7 @@ const MAGICAL: Talents = { mAtk: 'A', mana: 'A', health: 'B', resist: 'B', defen
 
 export const BUILDS: Record<string, Build> = {
   guardian: {
-    id: 'guardian', weapon: 'sword_shield', armor: 'plate',
+    id: 'guardian', weapon: 'sword', offhand: 'shield', armor: 'plate',
     skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'double_strike', 'execute', 'power_strike', 'charge', 'blitz',
       'double_strike', 'charge', 'tough_it_out', 'execute', 'kick', 'kick', 'kick'],
     passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
@@ -45,20 +47,20 @@ export const BUILDS: Record<string, Build> = {
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   archer: {
-    id: 'archer', weapon: 'longbow', armor: 'leather',
+    id: 'archer', weapon: 'bow', armor: 'leather',
     skills: ['double_strike', 'execute', 'double_strike', 'pocket_sand', 'power_strike', 'double_strike', 'in_the_zone', 'execute', 'hit_and_run'],
     passives: ['scout', 'serial', 'soul_reaper', 'bloodlust'],
     body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
   cleric: {
-    id: 'cleric', weapon: 'crystal', armor: 'leather',
+    id: 'cleric', weapon: 'staff', armor: 'leather',
     skills: ['heal', 'cleanse', 'protection', 'heal', 'barrier', 'smite', 'emergency_heal', 'arcane_bolt', 'heal', 'arcane_bolt', 'ignite',
       'arcane_bolt', 'ignite', 'ignite'],
     passives: ['mana_core', 'iron_will', 'bloodlust', 'surge'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   warrior: {
-    id: 'warrior', weapon: 'sword_shield', armor: 'leather', talents: FRONT,
+    id: 'warrior', weapon: 'sword', offhand: 'shield', armor: 'leather', talents: FRONT,
     skills: ['kick', 'double_strike', 'engage', 'charge', 'double_strike', 'tough_it_out', 'execute', 'power_strike', 'charge',
       'double_strike', 'charge', 'kick', 'tough_it_out', 'execute', 'kick'],
     passives: ['fighting_spirit', 'bloodlust', 'iron_will', 'tooth_for_tooth'],
@@ -125,6 +127,7 @@ export function buildCharacter(buildId: string, level: number, talent: Talent | 
     level,
     xp: 0,
     weapon: gear(b.weapon, quality),
+    offhand: b.offhand ? gear(b.offhand, quality) : null,
     armor: gear(b.armor, quality),
     skillIds: c.skillIds,
     ...(c.skillRanks ? { skillRanks: c.skillRanks } : {}),
