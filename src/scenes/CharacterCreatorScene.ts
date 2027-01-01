@@ -749,7 +749,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(head);
     L.add(text(this, head.x + head.width + 12, B.y + 13, `one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')} · each costs a skill point · click a passive to slot it`, { fontSize: '11px', color: COLORS.dim }));
     // The slots.
-    const slotW = (B.w - 28 - 2 * 12) / 3;
+    const n = PASSIVE_LEVELS.length;
+    const slotW = (B.w - 28 - (n - 1) * 12) / n;
     PASSIVE_LEVELS.forEach((lv, i) => {
       const x = B.x + 14 + i * (slotW + 12), y = B.y + 36;
       const id = picked[i];
@@ -791,8 +792,10 @@ export class CharacterCreatorScene extends Phaser.Scene {
       L.add(text(this, x + 40, y + 19, s.name, { fontSize: '13px', fontStyle: 'bold', color: usable ? COLORS.text : COLORS.faint }).setOrigin(0, 0.5));
       const desc = text(this, x + 8, y + 35, s.description, { fontSize: '10px', color: COLORS.dim, wordWrap: { width: cardW - 14 }, lineSpacing: 0 });
       // A long description is cut at the card's edge with "…" (the tooltip has all of it).
-      const lines = desc.getWrappedText(s.description);
-      if (lines.length > 5) desc.setText([...lines.slice(0, 4), `${lines[4].replace(/\s*\S*$/, '')}…`].join('\n'));
+      for (let words = s.description.split(' '); desc.getWrappedText().length > 5 && words.length > 1;) {
+        words = words.slice(0, -1);
+        desc.setText(`${words.join(' ').replace(/[,.:(]+$/, '')}…`);
+      }
       L.add(desc);
       r.setInteractive({ useHandCursor: true });
       r.on('pointerover', () => this.tooltip.show(`${s.name}${on ? ' (Slotted)' : ''}\n\n${s.description}`));

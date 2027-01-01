@@ -6,7 +6,7 @@ import { SKILLS, STATUSES, hasTag } from '../src/data/content';
 import { ENEMIES } from '../src/data/enemies';
 import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
-import { aiTurn, bonusMoveTile, runAiTurn, takeStep, threatAt, wantsToFlee } from '../src/game/ai';
+import { aiActions, aiTurn, bonusMoveTile, runAiTurn, takeStep, threatAt, wantsToFlee } from '../src/game/ai';
 import { Battle, makeEnemy, makeUnit, type BattleEvent, type Unit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { gear } from '../src/game/gear';
@@ -317,7 +317,7 @@ describe('Nimble Escape: the free move after the attack', () => {
     return { battle, h, g };
   };
 
-  it('goes to a tile in reach where it is safest, once its last AP is spent', () => {
+  it('goes to a tile in reach where it is safest, once it has attacked', () => {
     const { battle, h, g } = goblinAt('spear', { x: 4, y: 4 });
     expect(bonusMoveTile(battle, g)).toBeNull(); // no free move before the attack
     battle.perform(g, 'basic_attack', h);
@@ -357,7 +357,7 @@ describe('Nimble Escape: the free move after the attack', () => {
     expect([...battle.reachable(g).keys()].sort()).toEqual(['2,3', '2,5', '3,3', '3,4', '3,5']);
     expect(bonusMoveTile(battle, g)).toBeNull(); // the hero reaches it all the way around
     battle.move(g, { x: 2, y: 3 }); // around to the side
-    expect(g).toMatchObject({ x: 2, y: 3, ap: 0, engagedWith: h.uid });
+    expect(g).toMatchObject({ x: 2, y: 3, ap: 1, engagedWith: h.uid }); // the AP it had left before the free move
     expect(h.engagedWith).toBe(g.uid);
     expect(battle.canMove(g)).toBe(false); // spent
   });
@@ -377,8 +377,8 @@ describe('Nimble Escape: the free move after the attack', () => {
     const { battle, h, g } = goblinAt('shortbow', { x: 6, y: 4 });
     runAiTurn(battle, g);
     expect(h.hp).toBeLessThan(5000);
-    expect(g.bonusMove).toBe(true);
-    expect(g.ap).toBe(0); // the free move is spent
+    expect(g.bonusMove).toBe(false); // the free move is spent
+    expect(g.statuses.some((s) => s.id === 'nimble')).toBe(false);
     expect(threatAt(battle, g, g)).toBe(0);
   });
 });
@@ -407,6 +407,34 @@ describe('enemies use what they have', () => {
     const hydra = next('hydra', 0.5);
     expect(hydra[0]).toBe('regrow');
     expect(hydra).toHaveLength(2);
+  });
+
+  it('a caster spends all its AP: a spell and a 1 AP spell standing still, two 1 AP spells when no bigger one is ready', () => {
+    const cast = (cooldowns: Record<string, number>, moved = false) => {
+      const c = createCharacter('M', '#3d7be0', 'staff', undefined, undefined, '');
+      c.level = 5;
+      c.skillIds = ['ignite', 'freeze', 'fireball'];
+      const m = makeUnit(c, 'player', { x: 1, y: 4 });
+      const e = makeUnit(hero('E'), 'enemy', { x: 5, y: 4 });
+      e.stats.health = e.hp = 5000;
+      e.stats.resist = 0;
+      const battle = new Battle(openMap(), [m, e], makeRng(1), NO_FOG);
+      Object.assign(m, { cooldowns: { ...cooldowns }, ...(moved ? { ap: 2, moved: true } : {}) });
+      const used: string[] = [];
+      for (const step of aiActions(battle, m)) {
+        if (step.do === 'use') used.push(step.id);
+        takeStep(battle, m, step);
+      }
+      return { used: used.sort(), ap: m.ap };
+    };
+    const still = cast({});
+    expect(still.used).toHaveLength(2);
+    expect(still.used.filter((id) => SKILLS[id].ap === 1)).toHaveLength(1);
+    expect(still.ap).toBe(0);
+    const big = { fireball: 2, magic_bolt: 2, basic_attack: 2 };
+    expect(cast(big, true)).toEqual({ used: ['freeze', 'ignite'], ap: 0 });
+    // Nothing for 2 AP once it has moved and used one: it doesn't set up Overwatch it can't pay for.
+    expect(cast({ ...big, freeze: 2 }, true)).toEqual({ used: ['ignite'], ap: 1 });
   });
 
   it('beasts count everyone a sweep catches, engaged or not', () => {

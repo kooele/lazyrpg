@@ -1,4 +1,4 @@
-// Passive skills: their own tab with a slot at levels 7, 14 and 21 (a skill point each), and what each one does.
+// Passive skills: their own tab with a slot at levels 5, 10, 15 and 20 (a skill point each), and what each one does.
 import { describe, expect, it } from 'vitest';
 import { ARMORS, PASSIVE_LEVELS, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPONS, bounceScales, passiveSlotsForLevel } from '../src/data/content';
 import { STAT_CONFIG } from '../src/data/stats';
@@ -38,7 +38,7 @@ function setup(specs: { c: Character; team: Team; at: Point }[], map = openMap()
 
 describe('passive slots', () => {
   it('passives are their own list, not in any skill tree, and have no level requirement', () => {
-    expect(PASSIVE_LEVELS).toEqual([7, 14, 21]);
+    expect(PASSIVE_LEVELS).toEqual([5, 10, 15, 20]);
     const treeSkills = SKILL_TREES.flatMap((t) => t.skills);
     for (const id of PASSIVE_SKILLS) {
       expect(SKILLS[id].target).toBe('passive');
@@ -48,8 +48,8 @@ describe('passive slots', () => {
     expect(PASSIVE_SKILLS).toEqual(expect.arrayContaining(['scout', 'mana_core', 'assassin', 'bloodlust', 'serial', 'soul_reaper', 'mana_burn', 'iron_will', 'lockdown', 'afflictor', 'surge']));
   });
 
-  it('one slot at each of levels 7, 14 and 21; only that many passives are in effect, and each costs a skill point', () => {
-    expect([1, 6, 7, 13, 14, 20, 21, 30].map(passiveSlotsForLevel)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+  it('one slot at each of levels 5, 10, 15 and 20; only that many passives are in effect, and each costs a skill point', () => {
+    expect([1, 4, 5, 9, 10, 14, 15, 19, 20, 30].map(passiveSlotsForLevel)).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
     const c = hero('sword_shield', ['bloodlust', 'serial', 'scout', 'iron_will'], 14);
     expect(allSkills(c).filter((id) => SKILLS[id].target === 'passive')).toEqual(['bloodlust', 'serial']);
     sanitizeLoadout(c);
@@ -61,13 +61,13 @@ describe('passive slots', () => {
     sanitizeLoadout(full);
     expect(full.skillIds.length).toBe(8);
     expect(full.passiveIds).toBeUndefined();
-    c.level = 6;
+    c.level = 4;
     sanitizeLoadout(c);
     expect(c.passiveIds).toBeUndefined();
   });
 
   it('reference builds fill their passive slots by level', () => {
-    expect(buildCharacter('guardian', 6, 'C', 'common').passiveIds).toBeUndefined();
+    expect(buildCharacter('guardian', 4, 'C', 'common').passiveIds).toBeUndefined();
     const g = buildCharacter('guardian', 14, 'C', 'common');
     expect(g.passiveIds).toEqual(['fighting_spirit', 'tooth_for_tooth']);
     expect(pointsUsed(g)).toBe(skillPoints(g));
@@ -256,15 +256,15 @@ describe('Lockdown', () => {
     const events = battle.disengage(e);
     expect(events).toContainEqual(expect.objectContaining({ type: 'passive', target: l.uid, name: 'Lockdown' }));
     expect(e.engagedWith).toBeNull();
-    expect(e).toMatchObject({ ap: 1, moved: true });
+    expect(e).toMatchObject({ ap: 2, moved: true });
     expect(battle.canMove(e)).toBe(false);
     expect(battle.canUseSkill(e, 'basic_attack')).toBe(true); // it still has its action
     battle.endPhase();
     battle.endPhase();
-    expect(e).toMatchObject({ ap: 1, moved: true }); // Staggered: another AP gone
+    expect(e).toMatchObject({ ap: 2, moved: true }); // Staggered: another AP gone
     battle.endPhase();
     battle.endPhase();
-    expect(e.ap).toBe(2);
+    expect(e.ap).toBe(3);
   });
 
   it('without a movement AP left nothing more is taken, and Resist only stops the Stagger', () => {
@@ -276,7 +276,7 @@ describe('Lockdown', () => {
     expect(e.statuses.some((s) => s.id === 'staggered')).toBe(false);
     const again = locked(['lockdown'], 1e9);
     again.battle.disengage(again.e);
-    expect(again.e).toMatchObject({ ap: 1, moved: true });
+    expect(again.e).toMatchObject({ ap: 2, moved: true });
   });
 
   it('without it, a unit that breaks away can still move', () => {
@@ -428,7 +428,7 @@ describe('the order of percentages', () => {
 
 describe('skill adjustments', () => {
   it('Arcane Flux: 100% M.Atk, then bounces to the nearest other enemy within 2 tiles, 20% less of the full hit each time, until none', () => {
-    expect(SKILLS.arcane_flux).toMatchObject({ ap: 'end', mana: 60, cooldown: 3, level: 4, range: 5, hits: [{ mAtk: 1 }] });
+    expect(SKILLS.arcane_flux).toMatchObject({ ap: 2, mana: 60, cooldown: 3, level: 4, range: 5, hits: [{ mAtk: 1 }] });
     expect(bounceScales(0.2)).toEqual([0.8, 0.6, 0.4, 0.2]);
     expect(SKILL_TREES.find((t) => t.id === 'arcanist')!.skills).toEqual(expect.arrayContaining(['arcane_flux', 'explosion_spell']));
     // A line of enemies 2 tiles apart: the first hit and 4 bounces; the 6th is never reached. One off to the side is too far.
@@ -445,18 +445,18 @@ describe('skill adjustments', () => {
     [0.8, 0.6, 0.4, 0.2].forEach((k, i) => expect(Math.abs(dmg(foes[i + 1]) - full * k)).toBeLessThanOrEqual(1));
     expect(dmg(foes[5])).toBe(0);
     expect(dmg(foes[6])).toBe(0);
-    expect(m.acted).toBe(true);
+    expect(m.ap).toBe(1);
   });
 
-  it('Stealth: ends the turn, Stealthed until the start of your turn after next', () => {
-    expect(SKILLS.stealth).toMatchObject({ ap: 'end', mana: 30, cooldown: 4, level: 1 });
+  it('Stealth: 2 AP, Stealthed until the start of your turn after next', () => {
+    expect(SKILLS.stealth).toMatchObject({ ap: 2, mana: 30, cooldown: 4, level: 1 });
     expect(SKILL_TREES.find((t) => t.id === 'assassin')!.skills).toContain('stealth');
     const { battle, units: [a] } = setup([
       { c: hero('dagger', [], 1, ['stealth']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 8, y: 3 } },
     ]);
     battle.perform(a, 'stealth', a);
-    expect(a.acted).toBe(true);
+    expect(a.ap).toBe(1);
     expect(battle.isStealthed(a)).toBe(true);
     battle.endPhase(); // enemy turn
     battle.endPhase(); // your next turn: still hidden

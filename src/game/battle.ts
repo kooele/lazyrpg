@@ -51,8 +51,8 @@ export interface Overwatch {
   knockback?: number;
 }
 
-/** Action points every unit gets each turn: one movement AP and one action AP. */
-export const AP_PER_TURN = 2;
+/** Action points every unit gets each turn: one movement AP (always spent first) and two action AP. */
+export const AP_PER_TURN = 3;
 /** How far apart (tiles, diagonals included) two engaged units can be; any further and the engagement is over. */
 const ENGAGED_REACH = 1.5;
 
@@ -100,7 +100,7 @@ export interface Unit {
   moved: boolean;
   /** Walked with the regular move (the only thing Undo can take back). */
   walked: boolean;
-  /** The unit's turn is over (a turn-ending skill, Wait, or it fell). */
+  /** The unit's turn is over (Wait, it left the map, or it fell). */
   acted: boolean;
   /** Mana left (starts at max; doesn't come back during a battle). */
   mp: number;
@@ -1649,11 +1649,15 @@ export class Battle {
     return u.alive && u.team === this.phase && !u.acted;
   }
 
-  /** Enough AP for the skill's cost? Turn-ending skills need at least 1 AP; 2-AP skills need both. */
+  /**
+   * Enough AP for the skill's cost? One AP of a unit with Hit and Run's free move (see bonusMoveCheck) is for moving only:
+   * it pays for a walk, or any one Movement, Leap or Teleport skill whatever its cost.
+   */
   canPay(u: Unit, skill: SkillDef): boolean {
     const ap = this.apCost(u, skill);
     if (ap === 0) return true;
-    return u.ap >= (ap === 'end' ? 1 : ap);
+    if (u.bonusMove) return this.isMovementSkill(skill) || u.ap - 1 >= ap;
+    return u.ap >= ap;
   }
 
   /** The unit's active status with this flag (Quick Cast, In the Zone), if any. */
@@ -1669,12 +1673,12 @@ export class Battle {
 
   /**
    * What the skill costs `u` right now: its AP, except that In the Zone makes basic attacks free and Quick Cast makes
-   * the next Mage spell of 2 AP or Ends Turn cost 1 AP.
+   * the next Mage spell of 2 or 3 AP cost 1 AP.
    */
   apCost(u: Unit, skill: SkillDef): ApCost {
     if (skill.ap === 0) return 0;
     if (this.isBasic(u, skill) && this.statusWith(u, 'freeBasicAttacks')) return 0;
-    if ((skill.ap === 2 || skill.ap === 'end') && MAGE_SPELLS.has(skill.id) && this.statusWith(u, 'quickCast')) return 1;
+    if (skill.ap > 1 && MAGE_SPELLS.has(skill.id) && this.statusWith(u, 'quickCast')) return 1;
     return skill.ap;
   }
 
@@ -1707,25 +1711,45 @@ export class Battle {
     const skill = this.def(u, skillId);
     if (skill.target === 'passive') return false;
     if (!this.canAct(u) || !this.skillIds(u).includes(skillId) || !this.isUsable(u, skillId) || !this.canPay(u, skill)) return false;
-    if (u.bonusMove && !this.isMovementSkill(skill)) return false;
-    // Dash: a second move with the action AP, only once the regular move is spent.
+    // Dash: a move for an action AP, only once the movement AP is spent.
     if (skill.target === 'move') return u.moved && !u.engagedWith;
     if (skill.switchMode) return !!this.modesOf(u);
     if (skill.stabilize) return this.bleeding(u.team).length > 0;
     return true;
   }
 
-  /** Pay an AP cost (see ApCost). */
-  private spendAp(u: Unit, ap: ApCost): void {
+  /** Pay an AP cost (see ApCost): the movement AP goes first, unless it's Hit and Run's, which only moving spends (see canPay). */
+  private spendAp(u: Unit, skill: SkillDef, ap: ApCost): void {
     if (ap === 0) return;
-    if (ap === 1) {
-      u.moved = true; // uses the movement AP if it was still there
-      u.ap -= 1;
-      return;
+    if (u.bonusMove) {
+      if (!this.isMovementSkill(skill)) {
+        u.ap -= ap;
+        return;
+      }
+      ap = 1;
+      u.bonusMove = false;
     }
-    u.ap = 0;
+    u.ap -= ap;
     u.moved = true;
-    if (ap === 'end') u.acted = true;
+  }
+
+  /**
+   * Can the unit still do something this turn: walk, or use a skill there's something to use on (a free action included)?
+   * One with an AP left over and nothing to spend it on is done.
+   */
+  canDoMore(u: Unit): boolean {
+    if (!this.canAct(u)) return false;
+    return this.canMove(u) || (u.ap > 0 && this.skillIds(u).some((id) => this.worthAp(u, id))) || this.usableFreeActions(u).length > 0;
+  }
+
+  /** Could the unit spend AP on this skill right now, on someone or somewhere in reach? */
+  private worthAp(u: Unit, id: string): boolean {
+    const s = this.def(u, id);
+    if (this.apCost(u, s) === 0 || !this.canUseSkill(u, id)) return false;
+    if (s.target === 'move') return !this.isFrozen(u);
+    if (s.target === 'self') return true;
+    const tiles = this.rangeTiles(u, s);
+    return s.target === 'unit' ? tiles.some((t) => this.targetsOf(u, s, t).length > 0) : tiles.length > 0;
   }
 
   /** Free skills (e.g. Kick) the unit could use right now on at least one unit. */
@@ -1739,9 +1763,9 @@ export class Battle {
     });
   }
 
-  /** Units the player can still do something with this turn (an action, or a usable free action). */
+  /** Units the player can still do something with this turn (see canDoMore). */
   commandableUnits(): Unit[] {
-    return this.living(this.phase).filter((u) => this.canAct(u) || this.usableFreeActions(u).length > 0);
+    return this.living(this.phase).filter((u) => this.canDoMore(u));
   }
 
   // ---- movement -----------------------------------------------------------------
@@ -1856,9 +1880,14 @@ export class Battle {
     return this.living('enemy').filter((e) => !isCalm(e) && !this.isStealthed(e) && this.canSee('player', e) && (!e.engagedWith || e.engagedWith === u?.uid));
   }
 
+  /** AP `e` will lose as its next turn starts: Frozen and Staggered take one each. */
+  private apLostNextTurn(e: Unit): number {
+    return (this.isFrozen(e) ? 1 : 0) + e.statuses.reduce((n, s) => n + (STATUSES[s.id]?.apLoss ?? 0), 0);
+  }
+
   /** Where `e` can stand on its next turn: nowhere but its own tile if it will have lost its movement AP, null if it won't act. */
   private nextSteps(e: Unit): Point[] | null {
-    const lost = (this.isFrozen(e) ? 1 : 0) + e.statuses.reduce((n, s) => n + (STATUSES[s.id]?.apLoss ?? 0), 0);
+    const lost = this.apLostNextTurn(e);
     if (lost >= AP_PER_TURN) return null;
     return lost ? [{ x: e.x, y: e.y }] : [...this.reachable(e).keys()].map((k) => {
       const [x, y] = k.split(',').map(Number);
@@ -1871,11 +1900,12 @@ export class Battle {
     return !e.statuses.some((s) => STATUSES[s.id]?.dormant) || e.hp < e.stats.health || dist(e, tile) <= DORMANT_WAKE + EPS;
   }
 
-  /** The attacks `e` will have ready on its next turn. */
+  /** The attacks `e` will have ready on its next turn, and the AP for. */
   private attacksNextTurn(e: Unit): SkillDef[] {
+    const ap = AP_PER_TURN - this.apLostNextTurn(e);
     return this.skillIds(e).map((id) => this.def(e, id)).filter((s) => {
       const used = this.skillFor(e, s);
-      return used.affects !== 'ally' && (!s.cone || !!s.cone.attack) && (!!used.hits?.length || used.basicAttack !== undefined) && this.readyNextTurn(e, s.id) && e.mp >= this.skillMana(e, s);
+      return used.affects !== 'ally' && (!s.cone || !!s.cone.attack) && (!!used.hits?.length || used.basicAttack !== undefined) && s.ap <= ap && this.readyNextTurn(e, s.id) && e.mp >= this.skillMana(e, s);
     });
   }
 
@@ -2141,10 +2171,12 @@ export class Battle {
     if (fail) {
       u.walked = false;
       u.locked = true;
+      u.bonusMove = false;
       return { path: [], triggers: [{ index: -1, events: [fail, ...this.bonusMoveCheck(u, before)] }], interrupted: false };
     }
     u.exploredByMove = [];
     const route = this.routeTo(u, dest, avoidWatch, reach);
+    u.bonusMove = false; // spent (the route above was worked out with its share of the Movement)
     const lean = this.leanReveals(u, route);
     const result = this.walk(u, route);
     if (lean.length) result.triggers.unshift({ index: 0, events: lean });
@@ -2175,7 +2207,7 @@ export class Battle {
     return this.living().filter((f) => f.team !== team && this.canSee(team, f) && !this.isStealthed(f));
   }
 
-  /** Dash: after the regular move, spend the action AP (and its mana, cooldown) to move again. */
+  /** Dash: once the movement AP is spent, walk for an action AP (and its mana, cooldown). */
   dash(u: Unit, dest: Point): MoveResult {
     const id = this.skillIds(u).find((s) => this.def(u, s).target === 'move');
     if (!id || !this.canUseSkill(u, id)) throw new Error(`${u.character.name} can't dash now`);
@@ -2200,11 +2232,11 @@ export class Battle {
   private payFor(u: Unit, skillId: string, noMana = false, ap: ApCost = this.apCost(u, this.def(u, skillId)), noCooldown = false, noUse = false): BattleEvent[] {
     const skill = this.def(u, skillId);
     const before = u.ap;
-    this.spendAp(u, ap);
+    this.spendAp(u, skill, ap);
     if (!noMana) u.mp -= this.skillMana(u, skill);
     if (skill.uses !== undefined && !noUse) u.used[skillId] = (u.used[skillId] ?? 0) + 1;
     const free = ap === 0 && skill.ap !== 0 ? this.statusWith(u, 'freeBasicAttacks') : undefined;
-    const quick = ap === 1 && skill.ap !== 1 ? this.statusWith(u, 'quickCast') : undefined;
+    const quick = ap === 1 && skill.ap > 1 ? this.statusWith(u, 'quickCast') : undefined;
     if (free) {
       free.stacks -= 1;
       if (STATUSES[free.id]?.freeAttackFalloff) u.freeAttacksUsed = (u.freeAttacksUsed ?? 0) + 1;
@@ -2216,24 +2248,24 @@ export class Battle {
     if (quick && skill.cooldown > 0) u.cooldowns[skillId] = skill.cooldown;
     u.locked = true;
     this.lockTeammates(u);
-    // Hit and Run: spending the last AP (a turn-ending attack included, not a reaction like Overwatch) gives a free move.
+    // Hit and Run: an attack (2 AP or more at once, or the last AP; not a reaction like Overwatch) gives a free move.
     return skill.cone ? [] : this.bonusMoveCheck(u, before);
   }
 
   /**
-   * Hit and Run: `u` just spent its last AP (it had `before`). If it has a bonusMove status, that's used up and the
-   * unit gets one free movement action: 1 AP, usable only to walk (engaged: only around its opponent, see Circling) or for a
-   * Movement, Leap or Teleport skill.
+   * Hit and Run: `u` just spent AP (it had `before`). If that was 2 or more at once, or its last, and it has a bonusMove
+   * status, the status is used up and the unit gets one free movement action: an AP on top of what it has left, usable only to
+   * walk (engaged: only around its opponent, see Circling) or for a Movement, Leap or Teleport skill.
    */
   private bonusMoveCheck(u: Unit, before: number): BattleEvent[] {
-    if (!u.alive || before <= 0 || u.ap > 0 || u.bonusMove) return [];
+    const spent = before - u.ap;
+    if (!u.alive || spent <= 0 || (spent < 2 && u.ap > 0) || u.bonusMove) return [];
     const st = u.statuses.find((x) => STATUSES[x.id]?.bonusMove);
     if (!st) return [];
     u.statuses = u.statuses.filter((x) => x !== st);
     u.bonusMove = true;
     u.bonusMoveShare = STATUSES[st.id].bonusMoveShare;
-    u.acted = false;
-    u.ap = 1;
+    u.ap += 1;
     u.moved = false;
     u.walked = false;
     u.locked = true;
@@ -2250,6 +2282,7 @@ export class Battle {
   }
 
   private walk(u: Unit, full: Point[]): MoveResult {
+    if (full.length) u.overwatch = null; // it was watching from where it stood
     const result: MoveResult = { path: [], triggers: [], interrupted: false };
     for (const step of full) {
       // Walking into an enemy it didn't know about: stop short, and the hidden unit is found (loses Stealth).
@@ -3878,7 +3911,7 @@ export class Battle {
     for (const sk of this.passives(killer)) {
       for (const a of sk.onKillStatus ?? []) {
         const def = STATUSES[a.status];
-        if (!def || (def.keepsTurn && killer.team !== this.phase)) continue;
+        if (!def || (def.ownTurnOnly && killer.team !== this.phase)) continue;
         // Serial: no more extra attacks once the next one would deal nothing.
         if (def.freeAttackFalloff && freeAttackScale(def.freeAttackFalloff, (killer.freeAttacksUsed ?? 0) + (killer.statuses.find((x) => x.id === def.id)?.stacks ?? 0)) <= 0) continue;
         const turns = a.turns || Infinity;
@@ -3894,7 +3927,7 @@ export class Battle {
           had.turns = Math.max(had.turns, turns);
         } else if (had) had.turns = Math.max(had.turns, turns);
         else killer.statuses.push({ id: def.id, name: def.name, debuff: def.debuff, stacks: Math.min(def.maxStacks ?? Infinity, stacks), amount: 0, turns, tick: def.tick });
-        events.push({ type: 'passive', target: killer.uid, name: sk.name, text: def.stealth ? 'Stealthed' : def.keepsTurn ? 'Extra Attack' : def.name });
+        events.push({ type: 'passive', target: killer.uid, name: sk.name, text: def.stealth ? 'Stealthed' : def.ownTurnOnly ? 'Extra Attack' : def.name });
       }
       if (sk.onKillHealPct) {
         const hp = Math.min(killer.stats.health - killer.hp, Math.round(killer.stats.health * sk.onKillHealPct));
@@ -3935,8 +3968,7 @@ export class Battle {
     if (skill.target === 'move') throw new Error('Use dash() to dash');
     if (skill.target === 'passive') throw new Error(`${skill.name} is a passive skill`);
     if (!this.skillIds(u).includes(skillId)) throw new Error(`${u.character.name} doesn't have ${skill.name}`);
-    if (!this.canPay(u, skill)) throw new Error(`${skill.name} needs more AP`);
-    if (u.bonusMove && !this.isMovementSkill(skill)) throw new Error('The free move from Hit and Run is for moving only');
+    if (!this.canPay(u, skill)) throw new Error(u.bonusMove && u.ap >= 1 ? 'The free move from Hit and Run is for moving only' : `${skill.name} needs more AP`);
     if (!this.isReady(u, skillId)) throw new Error(`${skill.name} is on cooldown`);
     const switchingOff = !!skill.toggleStatus && this.isToggledOn(u, skill.toggleStatus);
     if (u.mp < this.skillMana(u, skill) && !switchingOff) throw new Error(`${skill.name} needs ${this.skillMana(u, skill)} mana`);
@@ -4017,6 +4049,8 @@ export class Battle {
         return events;
       }
     }
+    // (A watch is kept from where it was set up.)
+    if (u.x !== origin.x || u.y !== origin.y) u.overwatch = null;
     this.fixCrowd(u);
     if (skill.zone) {
       const { def, tiles: placed } = this.zoneOf(skill, tile)!;
@@ -4131,8 +4165,6 @@ export class Battle {
     if (!u.alive) u.acted = true;
     // Mana was paid up front (none when switching a toggle off); switching a toggle off doesn't restart its cooldown.
     events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff || !!skill.cooldownWhenSpent, switchingOff));
-    // Serial: an extra basic attack from a kill keeps the turn open (for free actions), even after a turn-ending skill.
-    if (u.alive && u.acted && u.statuses.some((st) => STATUSES[st.id]?.keepsTurn && st.stacks > 0)) u.acted = false;
     // Landing in sight (Teleport, Leap, a charge) or stepping out of Stealth alerts calm enemies at once.
     if (u.team === 'player') events.push(...this.alertOnSight(this.living('player')));
     this.updateSightings();

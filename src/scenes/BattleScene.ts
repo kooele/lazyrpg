@@ -514,7 +514,7 @@ export class BattleScene extends Phaser.Scene {
 
   /**
    * Can `u` pick this skill now? While a move is previewed, picking a skill chains the move and then the skill, so
-   * it must still be affordable after the move (not 2 AP skills, not Dash). Toggles and Switch Mode don't move.
+   * it must still be affordable after the move (not 3 AP skills, not Dash). Toggles and Switch Mode don't move.
    */
   private canPick(u: Unit, id: string): boolean {
     const b = this.battle;
@@ -524,7 +524,7 @@ export class BattleScene extends Phaser.Scene {
     if (!this.plan || s.switchMode || s.toggleStatus) return true;
     if (s.target === 'move') return false;
     const cost = b.apCost(u, s);
-    return cost === 0 || u.ap - 1 >= (cost === 'end' ? 1 : cost);
+    return u.ap - 1 >= cost;
   }
 
   /** Where `u` is treated as standing for range previews: the planned tile while its move is being previewed. */
@@ -1048,7 +1048,7 @@ export class BattleScene extends Phaser.Scene {
       // Units brought in mid-battle (a summon) get their figure if they don't have one yet.
       if (!this.views.has(u.uid)) this.createUnitView(u);
       this.views.get(u.uid)?.container.setVisible(this.battle.canSee('player', u));
-      const done = u.team === this.battle.phase && (u.acted || (u.ap === 0 && this.battle.usableFreeActions(u).length === 0));
+      const done = u.team === this.battle.phase && !this.battle.canDoMore(u);
       this.views.get(u.uid)?.container.setAlpha(done ? 0.5 : 1);
       this.drawHp(u);
     }
@@ -1362,7 +1362,7 @@ export class BattleScene extends Phaser.Scene {
     const heroes = b.living('player');
     heroes.forEach((u, i) => {
       const x = MAP_X + 190 + i * 52;
-      const ready = mine && !u.acted && u.ap > 0;
+      const ready = mine && u.ap > 0 && b.canDoMore(u);
       if (u.uid === this.selectedUid) this.topBar.add(this.add.rectangle(x, 36, 44, 56, COLORS.selected, 0.5).setStrokeStyle(2, COLORS.accent));
       this.topBar.add(figure(this, x, 58, 46, u.character.appearance, this.unitKit(u)).setAlpha(ready ? 1 : 0.35));
       const hit = this.add.zone(x, 36, 44, 56).setInteractive({ useHandCursor: true });
@@ -1436,12 +1436,16 @@ export class BattleScene extends Phaser.Scene {
       // Enemies are in red, and say so where there's room beside a long weapon name.
       if (u.team === 'enemy' && line.setText(`${about} (enemy)`).width > SIDE_W - 60) line.setText(about);
       S.add(statGrid(this, SIDE_X + 10, 66, this.statCells(u, true), STAT_GRID));
-      S.add(text(this, SIDE_X + 10, 66 + STAT_GRID_H + 3, this.unitEffects(u), { fontSize: '12px', lineSpacing: 3, wordWrap: { width: SIDE_W - 20 } }));
+      // What's in effect on it, above the AP line: smaller when there's a lot, then cut short (hovering the unit shows it all).
+      const effects = text(this, SIDE_X + 10, 66 + STAT_GRID_H + 3, this.unitEffects(u), { fontSize: '12px', lineSpacing: 3, wordWrap: { width: SIDE_W - 20 } });
+      const room = (u.team === 'player' && b.phase === 'player' ? 155 : 174) - effects.y;
+      for (const size of [11, 10]) if (effects.height > room) effects.setLineSpacing(0).setFontSize(size);
+      for (let lines = effects.getWrappedText(); effects.height > room && lines.length > 1; lines = lines.slice(0, -1)) effects.setText(`${lines.slice(0, -1).join('\n').replace(/,?\s*$/, '')}…`);
+      S.add(effects);
       if (u.team === 'player' && b.phase === 'player') {
-        const freeLeft = !u.acted && u.ap === 0 && b.usableFreeActions(u).length > 0;
-        const done = u.acted || (u.ap === 0 && !freeLeft);
-        const status = done ? 'Done This Turn' : freeLeft ? 'Out of AP — Free Action Available'
-          : u.moved ? 'Moved — 1 AP Left (act or Dash)' : this.plan ? 'Previewing a Move' : b.opponentOf(u) ? 'Ready: Circle + Act' : 'Ready: Move + Act';
+        const done = !b.canDoMore(u);
+        const status = done ? 'Done This Turn' : u.ap === 0 ? 'Out of AP — Free Action Available'
+          : u.bonusMove ? `Free Move${u.ap > 1 ? ` and ${u.ap - 1} AP Left` : ''}` : u.moved ? `${u.ap} AP Left` : this.plan ? 'Previewing a Move' : b.opponentOf(u) ? 'Ready: Circle + Act' : 'Ready: Move + Act';
         const pips = `${'●'.repeat(u.ap)}${'○'.repeat(Math.max(0, AP_PER_TURN - u.ap))}`;
         S.add(text(this, SIDE_X + 10, 156, `AP ${pips}  ${status}`, { fontSize: '12px', color: done ? COLORS.dim : COLORS.good }));
       }
@@ -1505,7 +1509,9 @@ export class BattleScene extends Phaser.Scene {
     const endW = u && u.team === 'player' ? w : SIDE_W;
     const endX = SIDE_X + SIDE_W - endW;
     S.add(button(this, endX, y, endW, 30, 'End Turn', () => this.endPlayerPhase(), {
-      enabled: interactive, fill: COLORS.fillDanger, fontSize, selected: interactive && b.readyUnits().length === 0,
+      enabled: interactive, fill: COLORS.fillDanger, fontSize,
+      // Lit once nobody has the AP for another attack (they may still have one to spare).
+      selected: interactive && b.commandableUnits().every((x) => x.ap < 2),
       onHover: () => this.showInfo('End your turn. Units that have not acted give up their action, and the enemy moves next.'),
     }));
   }
@@ -1588,16 +1594,17 @@ export class BattleScene extends Phaser.Scene {
         // AP along the bottom as icons, mana in blue at the bottom right: what it costs this unit now
         // (Quick Cast and In the Zone lower it).
         const cost = b.apCost(u, s);
+        const mana = b.skillMana(u, s);
         const by = y + SLOT_H - 8;
-        // Quick Cast is on: costs it lowers (2 AP / Ends Turn down to 1 AP) are highlighted green.
-        const quickened = !toggledOn && !cancellable && cost === 1 && s.ap !== 1;
+        // Quick Cast is on: costs it lowers (2 or 3 AP down to 1) are highlighted green.
+        const quickened = !toggledOn && !cancellable && cost === 1 && s.ap > 1;
         if (quickened) B.add(this.add.rectangle(x + SLOT_W / 2, by, 22, 12, 0x6fdc8c, 0.22).setStrokeStyle(1, 0x6fdc8c, 0.8));
         if (cancellable || toggledOn) {
           B.add(text(this, x + SLOT_W / 2, by, cancellable ? 'Cancel' : 'On', { fontSize: '10px', color: toggledOn ? COLORS.good : COLORS.dim, fontStyle: 'bold' }).setOrigin(0.5));
         } else {
-          B.add(apIcon(this, x + SLOT_W / 2, by, cost, quickened ? 0x6fdc8c : hex(usable ? COLORS.text : COLORS.faint)));
+          // (Clear of a three-digit mana cost.)
+          B.add(apIcon(this, x + SLOT_W / 2 - (mana >= 100 && !toggledOn ? 6 : 0), by, cost, quickened ? 0x6fdc8c : hex(usable ? COLORS.text : COLORS.faint)));
         }
-        const mana = b.skillMana(u, s);
         if (mana && !toggledOn) B.add(text(this, x + SLOT_W - 3, y + SLOT_H - 2, String(mana), { fontSize: '11px', color: COLORS.info, fontStyle: 'bold' }).setOrigin(1, 1));
       }
       bg.setInteractive({ useHandCursor: !!s });
@@ -1635,8 +1642,8 @@ export class BattleScene extends Phaser.Scene {
     const cd = u.cooldowns[id] ?? 0;
     const interactive = (this.mode === 'select' || this.mode === 'target') && b.phase === 'player';
     const usable = interactive && this.canPick(u, id);
-    const why = !interactive || usable ? '' : u.bonusMove && !b.isMovementSkill(raw) ? "\nHit and Run's free move: only walking, or a Movement, Leap or Teleport skill." : this.plan && b.canUseSkill(u, id) ? "\nCan't follow the planned move (not enough AP left after it)." : u.mp < b.skillMana(u, s) ? `\nNot enough mana (${u.mp}/${b.skillMana(u, s)}).`
-      : s.target === 'move' && !u.moved ? '\nUse your regular move first.' : !b.canAct(u) ? '\nThis unit\'s turn is over.' : !b.canPay(u, s) ? '\nNot enough AP.' : '';
+    const why = !interactive || usable ? '' : u.bonusMove && !b.canPay(u, raw) ? "\nHit and Run's free move: only walking, or a Movement, Leap or Teleport skill." : this.plan && b.canUseSkill(u, id) ? "\nCan't follow the planned move (not enough AP left after it)." : u.mp < b.skillMana(u, s) ? `\nNot enough mana (${u.mp}/${b.skillMana(u, s)}).`
+      : s.target === 'move' && !u.moved ? '\nSpend your movement AP first.' : !b.canAct(u) ? '\nThis unit\'s turn is over.' : !b.canPay(u, s) ? '\nNot enough AP.' : '';
     const modeLine = raw.modes ? `\nBow Mode: ${b.modeName(u)} (Switch Mode changes it)` : raw.switchMode && b.modesOf(u) ? `\nNow: ${b.modeName(u)}. Next: ${SKILLS[b.modesOf(u)![(u.weaponMode + 1) % b.modesOf(u)!.length]].modeName}` : '';
     const left = b.usesLeft(u, id);
     const uses = left === undefined ? '' : left === 0 ? '\nNo uses left this battle.' : `\n${left} of ${raw.uses} uses left this battle.`;
@@ -2191,7 +2198,7 @@ export class BattleScene extends Phaser.Scene {
     this.casterUid = u.uid;
     this.refresh();
     if (action.target === 'move') {
-      // Dash: a second walk, paid with the action AP.
+      // Dash: a walk paid with an action AP.
       const result = this.battle.dash(u, tile);
       this.addLog(`${u.character.name} dashes (${this.battle.skillMana(u, action)} MP).`);
       this.refresh();
@@ -2447,7 +2454,7 @@ export class BattleScene extends Phaser.Scene {
 
   private previewLines(u: Unit, s: SkillDef, tile: Point, from: Point): string {
     const b = this.battle;
-    if (s.target === 'move') return `→ Dash Here (${b.skillMana(u, s)} MP, uses your last AP)`;
+    if (s.target === 'move') return `→ Dash Here (${b.skillMana(u, s)} MP, 1 AP)`;
     if (s.cone) return `→ Watch ${s.cone.around ? 'These Tiles' : 'This Cone'} until Your Next Turn`;
     if (s.zone?.delayed) {
       const z = s.zone;
@@ -3207,20 +3214,15 @@ export class BattleScene extends Phaser.Scene {
 }
 
 /**
- * A skill's AP cost as an icon, centered on (x, y): a ring for free, a pip per AP (one or two), and a pip with a stop
- * bar for skills that end the turn.
+ * A skill's AP cost as an icon, centered on (x, y): a ring for free, otherwise a pip per AP.
  */
 function apIcon(scene: Phaser.Scene, x: number, y: number, cost: ApCost, color: number): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics({ x, y });
   const R = 3.5;
   if (cost === 0) g.lineStyle(1.5, color, 1).strokeCircle(0, 0, R);
-  else if (cost === 1) g.fillStyle(color, 1).fillCircle(0, 0, R);
-  else if (cost === 2) g.fillStyle(color, 1).fillCircle(-5, 0, R).fillCircle(5, 0, R);
   else {
-    // Ends Turn: a pip running into a bar.
-    g.fillStyle(color, 1).fillCircle(-4, 0, R);
-    g.lineStyle(1.5, color, 1).lineBetween(0, 0, 4, 0);
-    g.fillRect(4.5, -4.5, 2, 9);
+    g.fillStyle(color, 1);
+    for (let i = 0; i < cost; i++) g.fillCircle((i - (cost - 1) / 2) * 8, 0, R);
   }
   return g;
 }

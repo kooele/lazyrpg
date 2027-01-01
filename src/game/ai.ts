@@ -113,6 +113,12 @@ export function tribeRouted(battle: Battle, team: Team): boolean {
   return broken;
 }
 
+/** The AP `u` has for skills on `tile`: getting there takes its movement AP. */
+const apAt = (u: Unit, tile: Point) => u.ap - (tile.x === u.x && tile.y === u.y ? 0 : 1);
+
+/** Does `u` still have the AP for its basic attack this turn? (`ap`: with this much left.) */
+const hasAttackLeft = (battle: Battle, u: Unit, ap = u.ap) => u.team === battle.phase && battle.canAct(u) && ap >= battle.apCost(u, battle.basicAttack(u));
+
 /** Aim points worth trying for a skill used from `from`: the units `u` knows about (fog of war hides the rest). */
 function aimPoints(battle: Battle, u: Unit, skill: SkillDef, from: Point): Point[] {
   switch (skill.target) {
@@ -298,13 +304,13 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
  * What a buff on ally `t` is worth: the extra damage it lets `t` deal, plus the damage it saves `t` from,
  * over the turns it really covers, counting only foes that could be in reach on those turns.
  * A status lasting N turns covers N - 1 later turns of its own side, plus the rest of this turn for a unit that can
- * still act in it (not the caster of a turn-ending skill such as War Cry). It covers as many turns of the foes', or N
+ * still attack in it (not the caster of a 2 AP skill such as War Cry). It covers as many turns of the foes', or N
  * of them if it ticks at the start of `t`'s turn (Shield Wall's Braced holds through the foes' next turn). A foe hits
  * one of those it can reach, so what it would do is shared out between them.
  */
 function buffValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, t: Unit, status: string, turns: number): number {
   const pos = t === u ? from : { x: t.x, y: t.y };
-  const actsNow = t.team === battle.phase && battle.canAct(t) && !(t === u && skill.ap === 'end');
+  const actsNow = hasAttackLeft(battle, t, t === u ? apAt(u, from) - battle.apCost(u, skill) : t.ap);
   const later = Math.max(0, turns - 1);
   const foeTurns = STATUSES[status].tick === 'start' ? turns : later;
   const tiles = (x: Unit) => battle.stat(x, 'movement') / MOVEMENT_PER_TILE;
@@ -434,7 +440,7 @@ function workOutDebuff(battle: Battle, u: Unit, t: Unit, status: string, turns: 
     const after = Math.max(0, lasts - 1);
     let extra = 0;
     for (const a of mine) {
-      const now = a !== u && a.team === battle.phase && battle.canAct(a) && getsTo(battle, a, t, 1) ? 1 : 0;
+      const now = a !== u && hasAttackLeft(battle, a) && getsTo(battle, a, t, 1) ? 1 : 0;
       const next = getsTo(battle, a, t, 2) ? after : 0;
       if (now + next) extra += (now + next) * (battle.withStatus(u, t, status, () => bestBlow(battle, a, t)) - bestBlow(battle, a, t));
     }
@@ -456,13 +462,14 @@ const movesUser = (skill: SkillDef) => !!skill.charge || !!skill.teleport || has
 /** Something `u` could do from a tile, and what it's worth. */
 interface Option { action: AiAction; score: number; skill: SkillDef }
 
-/** Everything worth doing from `from`: free actions, or those that cost AP. */
+/** Everything worth doing from `from`: free actions, or those that cost AP (and that it has the AP for there). */
 function options(battle: Battle, u: Unit, from: Point, wantFree: boolean): Option[] {
   const out: Option[] = [];
+  const ap = apAt(u, from);
   let fleeing: boolean | undefined; // worked out only if a skill would need it
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
-    if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || (battle.apCost(u, skill) === 0) !== wantFree || (skill.cone && !skill.cone.attack) || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.stabilize) continue;
+    if (!battle.isUsable(u, id) || battle.apCost(u, skill) > ap || (battle.apCost(u, skill) === 0) !== wantFree || (skill.cone && !skill.cone.attack) || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.stabilize) continue;
     // Running away: nothing that carries it back toward its foes (a Pounce, a charge, a leap).
     if (movesUser(skill) && (fleeing ??= wantsToFlee(battle, u))) continue;
     for (const aim of aimPoints(battle, u, skill, from)) {
@@ -480,32 +487,71 @@ function bestFrom(battle: Battle, u: Unit, from: Point, wantFree: boolean, inclu
   return bestOf(options(battle, u, from, wantFree).filter((o) => includeDefensive || !onlyGuards(o.skill)));
 }
 
+/** A skill already in a turn `bestTurn` is putting together, and what it leaves the ones after it. */
+interface Done {
+  id: string;
+  /** Foes the next skills can't count on: put down, or thrown out of reach (unless they're shot at where they land). */
+  lost: Unit[];
+  thrown: number;
+  /** Whoever it locks the user into a fight with: the next blows can only go to them. */
+  holds: Unit | null;
+}
+
+/** What using `o` from `from` changes for the skills after it. */
+function afterUsing(battle: Battle, u: Unit, from: Point, o: Option): Done {
+  const hit = battle.targetsOf(u, o.skill, o.action.target, from).filter((t) => t.team !== u.team);
+  const thrown = o.skill.knockback ?? o.skill.push ?? 0;
+  const moves = !!(thrown || o.skill.pull);
+  const falls = (t: Unit) => !!o.skill.hits?.length && battle.previewHits(u, o.skill, t).reduce((a, b) => a + b, 0) >= t.hp + battle.shieldOf(t);
+  const lost = hit.filter((t) => moves || falls(t));
+  const used = battle.skillFor(u, o.skill);
+  const engages = (t: Unit) => hasTag(used, 'engage') || (used.engageWithin !== undefined && dist(from, t) <= used.engageWithin + EPS);
+  return { id: o.action.id, lost, thrown, holds: hit.find((t) => !lost.includes(t) && engages(t)) ?? null };
+}
+
 /**
- * Standing still, a unit has its movement AP to spend as well: a 1 AP skill (Shell Up, Throw Knife, Kick, Ignite), then its
- * main action. The best such pair from where it stands, as its first half and what both are worth; null if there is
- * none. The second half is picked again once the first is done (bestAction).
+ * The best turn `u` could play from `from` with the AP it has there, when more than one skill fits: a 1 AP skill (Shell Up,
+ * Throw Knife, Kick, Ignite) with its main attack if it stays where it is, or two of them after a move. Given as the
+ * first skill to use and what they're all worth; null if nothing fits together. `list`: what it could do from there
+ * (see options). The rest is picked again once the first is done (bestAction). Of equals, the cheaper skill goes first.
  */
-function bestPair(battle: Battle, u: Unit, list = options(battle, u, u, false)): Option | null {
-  if (u.moved || u.ap < 2 || u.bonusMove) return null;
+function bestTurn(battle: Battle, u: Unit, from: Point, list: Option[]): Option | null {
+  const ap = apAt(u, from);
+  const cost = (o: Option) => battle.apCost(u, o.skill);
+  // (With nothing for 1 AP, no two skills fit in a turn.)
+  if (ap < 2 || u.bonusMove || !list.some((o) => cost(o) === 1)) return null;
+  const sorted = [...list].sort((a, b) => cost(a) - cost(b));
+  const aims = new Map(sorted.map((o) => [o, battle.targetsOf(u, o.skill, o.action.target, from)]));
   let best: Option | null = null;
-  for (const first of list) {
-    if (battle.apCost(u, first.skill) !== 1) continue;
-    // What it does to whoever it's aimed at: gone, or thrown out of the way of a second blow.
-    const hit = battle.targetsOf(u, first.skill, first.action.target).filter((t) => t.team !== u.team);
-    const thrown = first.skill.knockback ?? first.skill.push;
-    const moves = !!(thrown || first.skill.pull);
-    const lost = hit.filter((t) => moves || (!!first.skill.hits?.length && battle.previewHits(u, first.skill, t).reduce((a, b) => a + b, 0) >= t.hp + battle.shieldOf(t)));
-    const mana = battle.skillMana(u, first.skill);
-    for (const second of list) {
-      if (second.action.id === first.action.id || second.skill.ap === 2 || onlyGuards(second.skill) || battle.skillMana(u, second.skill) + mana > u.mp) continue;
-      // (Shoved off, it can still be shot at.)
-      const shot = (t: Unit) => !!thrown && t.alive && !u.engagedWith && dist(u, t) + thrown <= battle.skillRange(u, battle.skillFor(u, second.skill));
-      if (lost.length && battle.targetsOf(u, second.skill, second.action.target).some((t) => lost.includes(t) && !shot(t))) continue;
-      const score = first.score + second.score;
-      if (!best || score > best.score) best = { ...first, score };
+  const add = (first: Option | null, done: Done[], left: number, mana: number, score: number): void => {
+    if (first && done.length > 1 && (!best || score > best.score + EPS)) best = { ...first, score };
+    for (const o of sorted) {
+      const spent = cost(o);
+      if (spent > left) break; // the rest cost as much or more
+      const mp = battle.skillMana(u, o.skill);
+      // Guards only ever come first: they aren't worth staying for.
+      if (mp > mana || done.some((d) => d.id === o.action.id) || (done.length && onlyGuards(o.skill))) continue;
+      const foes = aims.get(o)!.filter((t) => t.team !== u.team);
+      const blocked = done.some((d) => {
+        // (Shoved off, it can still be shot at.)
+        const shot = (t: Unit) => d.thrown > 0 && t.alive && !u.engagedWith && dist(from, t) + d.thrown <= battle.skillRange(u, battle.skillFor(u, o.skill));
+        return foes.some((t) => d.lost.includes(t) && !shot(t)) || (!!d.holds && foes.length > 0 && !foes.includes(d.holds));
+      });
+      if (blocked) continue;
+      // What it does only matters if something else still fits after it.
+      const more = left - spent >= cost(sorted[0]);
+      add(first ?? o, [...done, more ? afterUsing(battle, u, from, o) : { id: o.action.id, lost: [], thrown: 0, holds: null }], left - spent, mana - mp, score + o.score);
     }
-  }
+  };
+  add(null, [], ap, u.mp, 0);
   return best;
+}
+
+/** The better of the best single skill in `list` and the best turn of several (see bestTurn). */
+function bestUse(battle: Battle, u: Unit, from: Point, list: Option[], includeDefensive = true): Option | null {
+  const single = bestOf(list.filter((o) => includeDefensive || !onlyGuards(o.skill)));
+  const several = single && bestTurn(battle, u, from, list);
+  return several && several.score > single.score ? several : single;
 }
 
 /**
@@ -532,28 +578,26 @@ function workBestActionOn(battle: Battle, u: Unit, from: Point, aims: Set<string
 export const bestFreeAction = (battle: Battle, u: Unit): AiAction | null => deciding(battle, () => workBestFreeAction(battle, u));
 
 function workBestFreeAction(battle: Battle, u: Unit): AiAction | null {
-  if (!battle.canAct(u) || u.bonusMove) return null; // a turn-ending skill already ended the turn
+  if (!battle.canAct(u) || u.bonusMove) return null;
   return bestFrom(battle, u, u, true)?.action ?? null;
 }
 
 /**
- * Best main action from where the unit stands now: the first half of a pair if it still has its movement AP for one
- * (see bestPair). Falls back to overwatch (aimed at the nearest enemy) or null to wait.
+ * Best main action from where the unit stands now: the first of several if it has the AP for more than one (see
+ * bestTurn). Falls back to overwatch (aimed at the nearest enemy) or null to wait.
  */
 export const bestAction = (battle: Battle, u: Unit): AiAction | null => deciding(battle, () => workBestAction(battle, u));
 
 function workBestAction(battle: Battle, u: Unit): AiAction | null {
   if (u.ap < 1 || u.bonusMove) return null;
-  const list = options(battle, u, u, false);
-  const best = bestOf(list);
-  const pair = bestPair(battle, u, list);
-  if (best) return (pair && pair.score > best.score ? pair : best).action;
+  const best = bestUse(battle, u, u, options(battle, u, u, false));
+  if (best) return best.action;
   const foes = battle.knownFoes(u).map((f) => f.at);
   if (foes.length === 0) return null;
   const nearest = foes.reduce((a, b) => (dist(a, u) <= dist(b, u) ? a : b));
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
-    if (!skill.cone || skill.cone.attack || !battle.isReady(u, id)) continue;
+    if (!skill.cone || skill.cone.attack || !battle.canUseSkill(u, id)) continue;
     const tiles = battle.rangeTiles(u, skill);
     if (tiles.length === 0) continue;
     const aim = tiles.reduce((a, b) => (dist(a, nearest) <= dist(b, nearest) ? a : b));
@@ -1058,10 +1102,8 @@ function attackPlan(
   const how = tactics.get(battle)?.[u.team];
   let best: { plan: AiPlan; score: number } | null = null;
   for (const tile of tiles) {
-    const single = bestFrom(battle, u, tile, false, false);
-    // Staying put leaves it an AP for more.
-    const pair = single && tile.x === u.x && tile.y === u.y ? bestPair(battle, u) : null;
-    const found = pair && pair.score > single!.score ? pair : single;
+    // (Staying put leaves it an AP for more.)
+    const found = bestUse(battle, u, tile, options(battle, u, tile, false), false);
     if (!found) continue;
     const free = bestFrom(battle, u, tile, true)?.score ?? 0;
     // Somewhere to shelter from foes that shoot.
@@ -1345,7 +1387,7 @@ export function raidsOn(battle: Battle, u: Unit): boolean {
 }
 
 /**
- * Nimble Escape (Hit and Run): where `u` goes with the free move it got for spending its last AP: the tile in reach
+ * Nimble Escape (Hit and Run): where `u` goes with the free move its attack got it: the tile in reach
  * where it's safest (engaged: of those around its opponent). In as much danger everywhere, it at least steps back from
  * the nearest foe. Null when it has no free move, can't use it (Frozen), or is as well off where it stands.
  */
@@ -1413,7 +1455,6 @@ export function* aiActions(battle: Battle, u: Unit): Generator<AiStep, void, voi
     }
     yield { do: 'use', ...action };
   }
-  // Free actions still work after a skill that doesn't end the turn.
   yield* frees();
 }
 
@@ -1453,9 +1494,15 @@ export function* aiTurn(battle: Battle, u: Unit): Generator<AiStep, void, void> 
   }
   if (!u.alive || battle.outcome() || !battle.canAct(u)) return;
   yield* aiActions(battle, u);
-  // Nimble Escape (Hit and Run): the free move after its last AP.
+  // Nimble Escape (Hit and Run): the free move after its attack, then whatever it still has the AP for from there.
   const away = bonusMoveTile(battle, u);
-  if (away) yield { do: 'move', to: away };
+  if (!away) return;
+  yield { do: 'move', to: away };
+  for (let i = 0; i < MAX_ACTIONS && u.alive && !battle.outcome() && battle.canAct(u) && u.ap > 0; i++) {
+    const action = bestAction(battle, u);
+    if (!action) return;
+    yield { do: 'use', ...action };
+  }
 }
 
 /** Carry out a step at once. */

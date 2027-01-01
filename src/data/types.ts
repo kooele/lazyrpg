@@ -265,7 +265,7 @@ export interface StatusDef {
    * (Soul Ignition). It can't be switched on, and switches off, when the unit has no more HP than that.
    */
   hpPctPerTurn?: number;
-  /** The next time the unit spends its last AP this turn, it gets one free movement action (Hit and Run). */
+  /** The next time the unit spends 2 or more AP at once this turn, or its last AP, it gets one free movement action (Hit and Run). */
   bonusMove?: boolean;
   /** The share of its Movement that free move has (Nimble Escape: half). Missing = all of it. */
   bonusMoveShare?: number;
@@ -285,7 +285,7 @@ export interface StatusDef {
   debuffImmune?: boolean;
   /** Loses this many AP at the start of its turn, the movement AP first (Staggered from Sucker Punch). */
   apLoss?: number;
-  /** The next Mage spell that costs 2 AP or ends the turn costs 1 AP instead; used up by it (Quick Cast). */
+  /** The next Mage spell that costs more than 1 AP costs 1 AP instead; used up by it (Quick Cast). */
   quickCast?: boolean;
   /** A toggle that only lasts the turn it's switched on: it switches off by itself when the unit's turn ends (Quick Cast). */
   thisTurnOnly?: boolean;
@@ -294,8 +294,8 @@ export interface StatusDef {
   /** Each free basic attack this status pays for deals this share less than the one before it that turn (Serial: 0.2
    *  = 80%, 60%...); none is gained once it would deal nothing. */
   freeAttackFalloff?: number;
-  /** While the unit has it, a turn-ending skill leaves its turn open for free actions (Serial's extra basic attack). */
-  keepsTurn?: boolean;
+  /** From onKillStatus: only given for a kill on the unit's own turn (Serial's extra basic attack). */
+  ownTurnOnly?: boolean;
   /** Leaves a zone on the unit's tile when applied (Explosion: Burning Ground), from the applier's stats. */
   zone?: ZoneDef;
   /** Mana each weapon attack's extra hit costs; without it the status switches off. */
@@ -391,14 +391,15 @@ export const ELEMENTS = ['fire', 'ice', 'water'] as const;
 export type ZoneElement = (typeof ELEMENTS)[number];
 
 /**
- * Action points a skill costs. Units have 2 AP a turn: a movement AP and an action AP.
- *  0     – free action
- *  1     – uses the movement AP if unspent, else the action AP; the turn goes on while AP remain
- *  2     – uses both AP; the turn goes on (free actions still allowed)
- *  'end' – uses all remaining AP and ends the unit's turn
+ * Action points a skill costs. Units have 3 AP a turn: a movement AP, spent first if it's still there, and two action AP.
+ *  0 – free action
+ *  1 – two of them fit after a move, or one on top of a 2 AP skill by a unit that doesn't move
+ *  2 – most attacks and spells: can follow a move, or a 1 AP skill
+ *  3 – the whole turn: can't follow a move
+ * Nothing ends the turn: it goes on while there are AP left or free actions to use.
  */
-export type ApCost = 0 | 1 | 2 | 'end';
-export const AP_COSTS: readonly ApCost[] = [0, 1, 2, 'end'];
+export type ApCost = 0 | 1 | 2 | 3;
+export const AP_COSTS: readonly ApCost[] = [0, 1, 2, 3];
 
 export interface ConeDef {
   /** Full width of the cone in degrees. */

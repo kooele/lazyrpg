@@ -106,7 +106,7 @@ describe('vision and fog of war', () => {
   });
 
   it('Revelation reveals every enemy within 15 tiles through fog and strips their Stealth for a turn', () => {
-    expect(SKILLS.revelation).toMatchObject({ ap: 2, mana: 60, cooldown: 4, level: 6, aoeRadius: 15 });
+    expect(SKILLS.revelation).toMatchObject({ ap: 3, mana: 60, cooldown: 4, level: 6, aoeRadius: 15 });
     const { battle, units: [c, far, sneaky] } = setup([
       { c: hero('staff', ['revelation'], 'C', 7), team: 'player', at: { x: 0, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 12, y: 3 } },
@@ -268,21 +268,22 @@ describe('Arcanist', () => {
     expect(battle.canUseSkill(u, 'spellblade')).toBe(false);
   });
 
-  it('Quick Cast: the next Mage spell of 2 AP or Ends Turn this turn costs 1 AP instead', () => {
+  it('Quick Cast: the next Mage spell of 2 or 3 AP this turn costs 1 AP instead', () => {
     expect(SKILLS.quick_cast).toMatchObject({ ap: 0, mana: 30, cooldown: 2, uses: 3, level: 5, toggleStatus: 'quick_cast' });
     const { battle, units: [m, e] } = setup([
       { c: hero('staff', ['quick_cast', 'fireball', 'arcane_bolt'], 'M', 5), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
-    expect(battle.apCost(m, SKILLS.fireball)).toBe('end');
+    expect(battle.apCost(m, SKILLS.fireball)).toBe(2);
     battle.perform(m, 'quick_cast', m);
     expect(battle.apCost(m, SKILLS.fireball)).toBe(1);
-    expect(battle.apCost(m, SKILLS.basic_attack)).toBe('end'); // not a Mage spell
+    expect(battle.apCost(m, SKILLS.firestorm)).toBe(1);
+    expect(battle.apCost(m, SKILLS.basic_attack)).toBe(2); // not a Mage spell
     battle.perform(m, 'fireball', e);
-    expect(m).toMatchObject({ ap: 1, acted: false }); // the turn goes on
-    expect(battle.apCost(m, SKILLS.arcane_bolt)).toBe('end'); // used up
+    expect(m).toMatchObject({ ap: 2, acted: false }); // enough for another spell
+    expect(battle.apCost(m, SKILLS.arcane_bolt)).toBe(2); // used up
     battle.perform(m, 'arcane_bolt', e);
-    expect(m.acted).toBe(true);
+    expect(m.ap).toBe(0);
   });
 
   it('Quick Cast can be cancelled for a full refund, and wears off unused (refunded) at the end of the turn', () => {
@@ -298,14 +299,14 @@ describe('Arcanist', () => {
     expect(battle.perform(m, 'quick_cast', m)).toContainEqual(expect.objectContaining({ type: 'toggle', on: false }));
     expect(m.mp).toBe(full);
     expect(m.cooldowns.quick_cast ?? 0).toBe(0);
-    expect(battle.apCost(m, SKILLS.fireball)).toBe('end');
+    expect(battle.apCost(m, SKILLS.fireball)).toBe(2);
     // Switched on and left unused: gone (and refunded) when the turn ends.
     battle.perform(m, 'quick_cast', m);
     const end = battle.endPhase();
     expect(end).toContainEqual({ type: 'toggle', target: m.uid, name: 'Quick Cast', on: false, reason: 'turn' });
     expect(m.mp).toBe(full);
     battle.endPhase();
-    expect(battle.apCost(m, SKILLS.fireball)).toBe('end');
+    expect(battle.apCost(m, SKILLS.fireball)).toBe(2);
     expect(battle.canUseSkill(m, 'quick_cast')).toBe(true);
     // Used: no refund, and the cooldown runs.
     battle.perform(m, 'quick_cast', m);
@@ -349,11 +350,11 @@ describe('Elementalist', () => {
 
   const caster = (skills: string[], level = 7) => hero('staff', skills, 'M', level);
 
-  it('levels: Fireball and Iceblast 2 (2-turn cooldown); Sonic Boom 5; Firestorm and Blizzard 6, 2 AP and 3 turns', () => {
+  it('levels: Fireball and Iceblast 2 (2-turn cooldown); Sonic Boom 5; Firestorm and Blizzard 6, 3 AP and 3 turns', () => {
     expect([SKILLS.fireball.level, SKILLS.iceblast.level]).toEqual([2, 2]);
     expect([SKILLS.fireball.cooldown, SKILLS.iceblast.cooldown]).toEqual([2, 2]);
     expect(SKILLS.sonic_boom.level).toBe(5);
-    for (const id of ['firestorm', 'blizzard']) expect(SKILLS[id]).toMatchObject({ level: 6, ap: 2, zone: { turns: 3 } });
+    for (const id of ['firestorm', 'blizzard']) expect(SKILLS[id]).toMatchObject({ level: 6, ap: 3, zone: { turns: 3 } });
   });
 
   it('Explosion sets the ground under its target on fire for 2 turns', () => {
@@ -380,7 +381,7 @@ describe('Elementalist', () => {
   });
 
   it('Draft: a 5-tile cross of wind; burning enemies burn longer and fire spreads, keeping its duration', () => {
-    expect(SKILLS.draft).toMatchObject({ level: 4, mana: 40, cooldown: 2, range: 5, ap: 'end', hits: [{ mAtk: 0.5 }] });
+    expect(SKILLS.draft).toMatchObject({ level: 4, mana: 40, cooldown: 2, range: 5, ap: 2, hits: [{ mAtk: 0.5 }] });
     const { battle, units: [m, e, side] } = setup([
       { c: caster(['draft', 'firestorm']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
@@ -492,7 +493,7 @@ describe('Elementalist', () => {
 
   it("enchantments scale with the weapon's basic-attack ratio, not the skill's: the extra hit, and below 100% the chance to apply", () => {
     const magical = (events: ReturnType<Battle['perform']>) => events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' ? ev.amount : 0);
-    // Arcane Weapon on a Longbow's Direct Shot (80%): 50% x 0.8 = 40% M.Atk.
+    // Arcane Weapon on a Longbow's Direct Shot (80%): 40% x 0.8 = 32% M.Atk.
     const bow = setup([
       { c: hero('longbow', ['arcane_weapon'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
@@ -500,9 +501,9 @@ describe('Elementalist', () => {
     const [archer, target] = bow.units;
     bow.battle.perform(archer, 'arcane_weapon', archer);
     const mAtk = bow.battle.stat(archer, 'mAtk');
-    expect(bow.battle.previewHits(archer, SKILLS.bow_attack, target)[1]).toBe(Math.round(0.4 * mAtk));
-    expect(magical(bow.battle.perform(archer, 'bow_attack', target))).toEqual([Math.round(0.4 * mAtk)]);
-    // Double Strike swings at 100% then 50%: the skill's ratio doesn't count, so 50% M.Atk each time.
+    expect(bow.battle.previewHits(archer, SKILLS.bow_attack, target)[1]).toBe(Math.round(0.32 * mAtk));
+    expect(magical(bow.battle.perform(archer, 'bow_attack', target))).toEqual([Math.round(0.32 * mAtk)]);
+    // Double Strike swings at 100% then 50%: the skill's ratio doesn't count, so 40% M.Atk each time.
     const ds = setup([
       { c: hero('sword_shield', ['arcane_weapon', 'double_strike'], 'D', 3), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
@@ -510,7 +511,7 @@ describe('Elementalist', () => {
     const [d, foe] = ds.units;
     ds.battle.perform(d, 'arcane_weapon', d);
     const dm = ds.battle.stat(d, 'mAtk');
-    expect(magical(ds.battle.perform(d, 'double_strike', foe))).toEqual([Math.round(0.5 * dm), Math.round(0.5 * dm)]);
+    expect(magical(ds.battle.perform(d, 'double_strike', foe))).toEqual([Math.round(0.4 * dm), Math.round(0.4 * dm)]);
     // Fire Weapon on a Longbow's Direct Shot (80%): 16% M.Atk, and Burn only on a roll under 80% (before Resist, which is 0 here).
     for (const [roll, burns] of [[0.79, true], [0.81, false]] as const) {
       const u = makeUnit(hero('longbow', ['fire_weapon'], 'F', 3), 'player', { x: 1, y: 3 });
@@ -560,7 +561,7 @@ describe('Vanguard', () => {
     v.hp = v.stats.health - 200;
     battle.perform(v, 'tough_it_out', v);
     expect(battle.shieldOf(v)).toBe(Math.round(v.stats.health * 0.1 + 200 * 0.1));
-    expect(v.acted).toBe(true);
+    expect(v.ap).toBe(1);
     battle.endPhase();
     const events = battle.perform(e, 'ignite', v);
     expect(events).toContainEqual(expect.objectContaining({ type: 'resist', immune: true }));
@@ -621,9 +622,9 @@ describe('Infighter', () => {
     ]);
     battle.perform(p, 'sucker_punch', e);
     expect(e.hp).toBe(e.stats.health - 80);
-    expect(p).toMatchObject({ ap: 1, acted: false }); // 1 AP
+    expect(p).toMatchObject({ ap: 2, acted: false }); // 1 AP
     battle.endPhase();
-    expect(e).toMatchObject({ ap: 1, moved: true });
+    expect(e).toMatchObject({ ap: 2, moved: true });
   });
 
   it('Tooth for Tooth: the engaged opponent\'s attack is answered with a free 50% basic attack', () => {
@@ -701,7 +702,7 @@ describe('Assassin', () => {
     for (const id of ['flicker_strike', 'fighting_spirit', 'tooth_for_tooth', 'double_strike', 'execute', 'power_strike', 'quick_attack']) expect(SKILLS[id].tags, id).not.toContain('melee');
     for (const id of ['backstab', 'shield_slam', 'circle_swing', 'circle_swing_spear', 'charge', 'blitz', 'life_risking_strike', 'kick']) expect(SKILLS[id].tags, id).toContain('melee');
     expect(SKILLS.sucker_punch.tags).not.toContain('weapon');
-    // A longbow user's Flicker Strike still reaches 2 tiles (not the bow's range), and Arcane Weapon adds 50% x 80% (the bow's Direct Shot ratio, not Flicker Strike's 40%).
+    // A longbow user's Flicker Strike still reaches 2 tiles (not the bow's range), and Arcane Weapon adds 40% x 80% (the bow's Direct Shot ratio, not Flicker Strike's 40%).
     const { battle, units: [a, e] } = setup([
       { c: hero('longbow', ['arcane_weapon', 'flicker_strike'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 3, y: 3 } },
@@ -710,7 +711,7 @@ describe('Assassin', () => {
     battle.perform(a, 'arcane_weapon', a);
     const mAtk = battle.stat(a, 'mAtk');
     const events = battle.perform(a, 'flicker_strike', e);
-    expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.4 * mAtk)]);
+    expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.32 * mAtk)]);
     // Charge with the Hand Bow ready: still a dash and a strike that engages; the crossbow stays ready.
     const d = setup([
       { c: hero('dagger', ['swap_crossbow', 'charge'], 'D', 5), team: 'player', at: { x: 1, y: 3 } },
@@ -724,7 +725,7 @@ describe('Assassin', () => {
     expect(d.battle.isToggledOn(dagger, 'hand_crossbow')).toBe(true);
   });
 
-  it('Melee Weapon skills swing a bow in its Melee mode, whatever mode is selected (Charge with Arcane Weapon: 50% x 70%)', () => {
+  it('Melee Weapon skills swing a bow in its Melee mode, whatever mode is selected (Charge with Arcane Weapon: 40% x 70%)', () => {
     const { battle, units: [a, e] } = setup([
       { c: hero('longbow', ['arcane_weapon', 'charge'], 'A', 3), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 3, y: 3 } },
@@ -734,7 +735,7 @@ describe('Assassin', () => {
     const mAtk = battle.stat(a, 'mAtk');
     const mp = a.mp;
     const events = battle.perform(a, 'charge', e);
-    expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.35 * mAtk)]);
+    expect(events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([Math.round(0.28 * mAtk)]);
     expect(mp - a.mp).toBe(SKILLS.charge.mana + 7); // Bow Strike's 70% of 10 mana
   });
 
@@ -750,8 +751,8 @@ describe('Assassin', () => {
     const mp = a.mp;
     const events = battle.perform(a, 'power_strike', e);
     const magical = (t: Unit) => events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical' && ev.target === t.uid).map((ev) => ev.type === 'damage' && ev.amount);
-    expect(magical(e)).toEqual([Math.round(0.5 * mAtk)]); // Power Strike's 150% doesn't scale it
-    expect(magical(behind)).toEqual([Math.round(0.5 * mAtk)]);
+    expect(magical(e)).toEqual([Math.round(0.4 * mAtk)]); // Power Strike's 150% doesn't scale it
+    expect(magical(behind)).toEqual([Math.round(0.4 * mAtk)]);
     expect(damageTo(events, behind)).toBe(preview);
     expect(mp - a.mp).toBe(40 + 10 + 10); // the skill, then 10 mana for each proc
   });
@@ -811,16 +812,16 @@ describe('Weapon Master', () => {
       { c: hero('sword_shield', [], 'E', 6), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     battle.perform(w, 'in_the_zone', w);
-    expect(w.acted).toBe(true);
+    expect(w.ap).toBe(1);
     battle.endPhase();
     battle.endPhase();
     expect(battle.apCost(w, SKILLS.basic_attack)).toBe(0);
     battle.perform(w, 'basic_attack', e);
     battle.perform(w, 'basic_attack', e);
-    expect(w).toMatchObject({ ap: 2, acted: false });
-    expect(battle.apCost(w, SKILLS.basic_attack)).toBe('end');
-    battle.perform(w, 'basic_attack', e); // the usual one still ends the turn
-    expect(w.acted).toBe(true);
+    expect(w).toMatchObject({ ap: 3, acted: false });
+    expect(battle.apCost(w, SKILLS.basic_attack)).toBe(2);
+    battle.perform(w, 'basic_attack', e); // the usual one still costs its AP
+    expect(w.ap).toBe(1);
   });
 });
 
@@ -891,7 +892,7 @@ describe('skill changes: Lightning Strike, Shocked, Explosion!, Draft and Smite 
   });
 
   it('Lightning Strike: marks a tile; at the start of the next turn it hits whoever is there for 200% M.Atk and Shocks them', () => {
-    expect(SKILLS.lightning_strike).toMatchObject({ level: 5, mana: 40, range: 6, cooldown: 3, ap: 'end' });
+    expect(SKILLS.lightning_strike).toMatchObject({ level: 5, mana: 40, range: 6, cooldown: 3, ap: 2 });
     const { battle, units: [m, e] } = withRng([
       { c: mage(['lightning_strike']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 6, y: 3 } },
@@ -918,7 +919,7 @@ describe('skill changes: Lightning Strike, Shocked, Explosion!, Draft and Smite 
     expect(events).toContainEqual({ type: 'fail', target: m.uid, name: 'Arcane Bolt', status: 'Shocked' });
     expect(e.hp).toBe(e.stats.health);
     expect(m.mp).toBe(mp - 30);
-    expect(m.ap).toBe(0);
+    expect(m.ap).toBe(1);
     expect(m.cooldowns.arcane_bolt).toBe(1);
     battle.endPhase();
     battle.endPhase();
@@ -940,18 +941,18 @@ describe('skill changes: Lightning Strike, Shocked, Explosion!, Draft and Smite 
     const walk = battle.move(m, { x: 2, y: 3 });
     expect(walk.path).toEqual([]);
     expect(walk.triggers[0].events[0]).toEqual({ type: 'fail', target: m.uid, name: 'Move', status: 'Shocked' });
-    expect(m).toMatchObject({ x: 1, y: 3, ap: 1, moved: true, locked: true });
+    expect(m).toMatchObject({ x: 1, y: 3, ap: 2, moved: true, locked: true });
     const mp = m.mp;
     const dash = battle.dash(m, { x: 2, y: 3 });
     expect(dash.path).toEqual([]);
     expect(dash.triggers[0].events[0]).toMatchObject({ type: 'fail', name: 'Dash' });
-    expect(m).toMatchObject({ x: 1, y: 3, ap: 0, mp: mp - SKILLS.dash.mana });
+    expect(m).toMatchObject({ x: 1, y: 3, ap: 1, mp: mp - SKILLS.dash.mana });
     expect(m.cooldowns.dash).toBe(SKILLS.dash.cooldown);
   });
 
   it('Explosion!: spends all mana (100 at least); at the start of the next turn, 300% M.Atk + 150% of the mana spent at the center, down to 1/3 at 3 tiles', () => {
     const s = SKILLS.explosion_spell;
-    expect(s).toMatchObject({ name: 'Explosion!', level: 9, mana: 100, cooldown: 5, allMana: true, ap: 'end', zone: { radius: 3, delayed: true } });
+    expect(s).toMatchObject({ name: 'Explosion!', level: 9, mana: 100, cooldown: 5, allMana: true, ap: 2, zone: { radius: 3, delayed: true } });
     const { battle, units: [m, center, edge, ally, out] } = withRng([
       { c: mage(['explosion_spell']), team: 'player', at: { x: 0, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 6, y: 3 } },

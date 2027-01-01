@@ -417,14 +417,14 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
 
   // ---- Battle -----------------------------------------------------------------------------------
   add('Battle', 'Action Points',
-    `Every unit gets 2 AP a turn: a movement AP and an action AP.\n\n`
-    + `• Free skills cost nothing and work until the turn ends.\n• 1 AP skills use the movement AP if it's unspent, otherwise the action AP.\n• 2 AP skills use both, so they can't follow a move.\n• Ends-turn skills (most attacks) use whatever is left.\n• Quick Cast makes your next 2 AP or Ends-turn Mage spell this turn cost 1 AP (use it again to cancel for a refund); In the Zone makes two basic attacks free.`);
+    `Every unit gets 3 AP a turn: a movement AP and two action AP. Skills use the movement AP first, so move before you act.\n\n`
+    + `• Free skills cost nothing and can be used at any time.\n• 1 AP skills: two fit after a move.\n• 2 AP skills (most attacks): one fits after a move. A unit that stays put has 1 AP to spare for a 1 AP skill, before or after.\n• 3 AP skills take the whole turn, so they can't follow a move.\n• Dash moves a unit for 1 AP once its movement AP is spent, even after an attack.\n• Quick Cast makes your next 2 or 3 AP Mage spell this turn cost 1 AP (use it again to cancel for a refund); In the Zone makes two basic attacks free.`);
   add('Battle', 'Move Preview',
     `${touch ? 'Tapping' : 'Clicking'} a tile in a unit's move range only previews the move: a faded copy of the unit shows where it would stand, and nothing happens yet.\n\n`
     + (touch
       ? `While previewing, pick the unit's skills to see what they would reach from the planned tile. Tap the tile again or press Confirm Move to make the move; tapping the unit cancels it.\n\n`
       : `While previewing, hover or pick the unit's skills to see what they would reach from the planned tile. Click the tile again, press Confirm Move or Enter to make the move; right-click or Esc cancels it.\n\n`)
-    + `Aiming a skill from the planned tile and ${touch ? 'confirming' : 'clicking'} a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). Skills that need both AP (and Dash) can't follow a move. Toggles and Switch Mode are used on the spot without moving.`);
+    + `Aiming a skill from the planned tile and ${touch ? 'confirming' : 'clicking'} a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). 3 AP skills (and Dash) can't follow a previewed move. Toggles and Switch Mode are used on the spot without moving.`);
   if (touch) {
     add('Battle', 'Touch Controls',
       `• Tap a unit to select it, and a tile in its move range to preview the move; tap the tile again to make it.\n`
@@ -435,7 +435,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   }
   add('Battle', 'Skill Bar',
     `The bar under the board holds the selected member's skills, each shown by its name and icon, a red number over the icon while it's on cooldown, and its cost along the bottom: AP as icons and mana as a blue number. ${Hover} a slot to see the skill's details.\n\n`
-    + `• ○ Free\n• ● 1 AP\n• ●● 2 AP\n• ●| Ends the turn\n\n`
+    + `• ○ Free\n• ● 1 AP\n• ●● 2 AP\n• ●●● 3 AP\n\n`
     + (touch
       ? `Drag a slot onto another to swap them, and use ▲ ▼ beside the bar for more pages.`
       : `Keys 1 to 0 pick a slot. Drag a slot onto another to swap them, and use ▲ ▼ beside the bar (or [ and ]) for more pages.`));
@@ -570,8 +570,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• It counts the strongest attack each of them will have ready.\n• Enemies you can't see, and those still unaware of you, aren't counted.\n• An engaged enemy only threatens its opponent.\n\n`
     + `${touch ? 'Tap' : 'Click'} an enemy to see the reach of that one alone.`);
   add('Battle', 'Overwatch',
-    `Overwatch ends the turn and watches the 8 tiles around the unit, and a 60° arc beyond them as far as its weapon reaches. The first enemy to move onto one of those tiles takes your basic attack and keeps moving. With a weapon that only reaches the tiles around you, there's no direction to pick.\n\n`
-    + `• An enemy already next to the unit sets it off by moving to another tile around it, not by staying or walking away.\n• Walking, Circling, Dash and running movement skills (Charge, Blitz) can be caught on any tile of the way, and so can a unit knocked back or pushed through.\n• Leaps (Heroic Leap, Pounce, Dive, Infernal Leap) are shot at as they pass over, but not stopped.\n• Teleports (Arcane Shift, Shadow Step, Flicker Strike) can't be caught.`);
+    `Overwatch watches the 8 tiles around the unit, and a 60° arc beyond them as far as its weapon reaches. The first enemy to move onto one of those tiles takes your basic attack and keeps moving. With a weapon that only reaches the tiles around you, there's no direction to pick.\n\n`
+    + `• Moving ends the watch.\n• An enemy already next to the unit sets it off by moving to another tile around it, not by staying or walking away.\n• Walking, Circling, Dash and running movement skills (Charge, Blitz) can be caught on any tile of the way, and so can a unit knocked back or pushed through.\n• Leaps (Heroic Leap, Pounce, Dive, Infernal Leap) are shot at as they pass over, but not stopped.\n• Teleports (Arcane Shift, Shadow Step, Flicker Strike) can't be caught.`);
   add('Battle', 'Stealth',
     `A Stealthed unit can't be targeted directly or set off overwatch; area attacks still hit it. It stays hidden until it attacks.\n\n`
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`

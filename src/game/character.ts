@@ -198,7 +198,7 @@ export function isUnlocked(c: Character, skillId: string): boolean {
   return (SKILLS[skillId]?.level ?? 1) <= c.level;
 }
 
-/** Passive slots the unit has at its level (one at each of passives.levels: 7, 14, 21). */
+/** Passive slots the unit has at its level (one at each of passives.levels: 5, 10, 15, 20). */
 export function passiveSlots(c: Pick<Character, 'level'>): number {
   return passiveSlotsForLevel(c.level);
 }

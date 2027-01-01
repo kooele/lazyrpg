@@ -47,7 +47,7 @@ function range(s: SkillDef): string | number {
 /** The shared columns from Target to Line of Sight (Skill Data and Monster Skills). */
 export function cols(s: SkillDef) {
   if (s.target === 'passive') return ['Passive', cap(s.affects), '—', '—', '—', '—', '—', '—', '—'];
-  const ap = s.ap === 'end' ? 'End' : String(s.ap);
+  const ap = String(s.ap);
   const mana = s.allMana ? `All (at least ${s.mana})` : String(s.mana ?? 0);
   const cd = `${s.cooldown}${s.cooldownAfterOff ? ' (starts when it switches off)' : s.cooldownWhenSpent ? ' (starts when used up)' : ''}`;
   const kb = s.knockback ?? (s.push ? `${s.push} (direction you pick)` : 0);

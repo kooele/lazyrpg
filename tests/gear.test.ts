@@ -33,14 +33,14 @@ describe('equipment data (Equipment Stats sheet)', () => {
     const row = (id: string) => ({ range: WEAPONS[id].range, base: WEAPONS[id].base, modifiers: WEAPONS[id].modifiers, skills: WEAPONS[id].skills });
     expect(row('staff')).toEqual({ range: 2, base: { pAtk: 10, mAtk: 20 }, modifiers: { pAtk: 0.8, mAtk: 1.2 }, skills: ['basic_attack', 'magic_bolt'] });
     expect(row('crystal')).toEqual({ range: 1.5, base: { pAtk: 5, mAtk: 20, mPen: 5 }, modifiers: { pAtk: 0.6, mPenPct: 50 }, skills: ['basic_attack', 'magic_bolt'] });
-    expect(row('greatsword')).toEqual({ range: 1.5, base: { pAtk: 20, mAtk: 10 }, modifiers: { pAtk: 1.2, mAtk: 0.8 }, skills: ['basic_attack', 'circle_swing'] });
-    expect(row('spear')).toEqual({ range: 2, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.8 }, skills: ['basic_attack', 'circle_swing_spear'] });
-    expect(row('sword_shield')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, defense: 10 }, modifiers: { mAtk: 0.8 }, skills: ['basic_attack', 'shield_slam'] });
-    expect(row('mace_shield')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, defense: 10 }, modifiers: { pAtk: 0.8, mAtk: 0.8, pPenPct: 50 }, skills: ['basic_attack', 'shield_slam'] });
-    expect(row('longbow')).toEqual({ range: 6, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.8, movement: 0.8 }, skills: ['bow_attack', 'switch_mode'] });
-    expect(row('shortbow')).toEqual({ range: 5, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.8 }, skills: ['shortbow_attack', 'switch_mode'] });
-    expect(row('dagger')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, pPen: 5 }, modifiers: { mAtk: 0.8 }, skills: ['basic_attack', 'swap_crossbow'] });
-    expect(row('twin_daggers')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, pPen: 5 }, modifiers: { mAtk: 0.8 }, skills: ['basic_attack', 'quick_attack'] });
+    expect(row('greatsword')).toEqual({ range: 1.5, base: { pAtk: 20, mAtk: 10 }, modifiers: { pAtk: 1.2, mAtk: 0.75 }, skills: ['basic_attack', 'circle_swing'] });
+    expect(row('spear')).toEqual({ range: 2, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack', 'circle_swing_spear'] });
+    expect(row('sword_shield')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, defense: 10 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack', 'shield_slam'] });
+    expect(row('mace_shield')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, defense: 10 }, modifiers: { pAtk: 0.8, mAtk: 0.75, pPenPct: 50 }, skills: ['basic_attack', 'shield_slam'] });
+    expect(row('longbow')).toEqual({ range: 6, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.75, movement: 0.8 }, skills: ['bow_attack', 'switch_mode'] });
+    expect(row('shortbow')).toEqual({ range: 5, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.75 }, skills: ['shortbow_attack', 'switch_mode'] });
+    expect(row('dagger')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, pPen: 5 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack', 'swap_crossbow'] });
+    expect(row('twin_daggers')).toEqual({ range: 1.5, base: { pAtk: 15, mAtk: 10, pPen: 5 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack', 'quick_attack'] });
     expect(row('unarmed')).toEqual({ range: 1.5, base: {}, modifiers: { pAtk: 0.6 }, skills: ['basic_attack'] });
   });
 
@@ -178,7 +178,7 @@ describe('bows', () => {
 });
 
 describe('weapon skills', () => {
-  it('Shield Slam: 60% P.Atk + 120% Def, ends the turn, 30 mana, 2-turn cooldown', () => {
+  it('Shield Slam: 60% P.Atk + 120% Def, 2 AP, 30 mana, 2-turn cooldown', () => {
     const u = makeUnit(kit('sword_shield'), 'player', { x: 3, y: 3 });
     const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], makeRng(1));
@@ -188,13 +188,13 @@ describe('weapon skills', () => {
     const hp = e.hp;
     battle.perform(u, 'shield_slam', { x: 4, y: 3 });
     expect(hp - e.hp).toBe(want);
-    expect(u).toMatchObject({ acted: true, ap: 0 });
+    expect(u).toMatchObject({ acted: false, ap: 1 });
     expect(u.mp).toBe(u.stats.mana - 30);
     expect(SKILLS.shield_slam.cooldown).toBe(2);
     expect(e.engagedWith).toBe(u.uid);
   });
 
-  it('Quick Attack: 80% of the Basic Attack for 1 AP, so the turn goes on', () => {
+  it('Quick Attack: 80% of the Basic Attack for 1 AP, leaving 2 for another attack', () => {
     const u = makeUnit(kit('twin_daggers'), 'player', { x: 3, y: 3 });
     const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], makeRng(1));
@@ -203,10 +203,10 @@ describe('weapon skills', () => {
     expect(quick).toBe(battle.hitDamage(u, e, { pAtk: 0.8 }));
     expect(quick).toBeLessThan(full);
     battle.perform(u, 'quick_attack', { x: 4, y: 3 });
-    expect(u).toMatchObject({ ap: 1, acted: false });
+    expect(u).toMatchObject({ ap: 2, acted: false });
     expect(u.mp).toBe(u.stats.mana - 20);
-    battle.perform(u, 'basic_attack', { x: 4, y: 3 }); // turn-ending: uses whatever AP is left
-    expect(u).toMatchObject({ ap: 0, acted: true });
+    battle.perform(u, 'basic_attack', { x: 4, y: 3 });
+    expect(u.ap).toBe(0);
   });
 
   it('Circle Swing belongs to the 2-handed weapons: weapon range for the greatsword, range - 0.5 at 125% for the spear', () => {
@@ -242,7 +242,7 @@ describe('weapon skills', () => {
     battle.perform(u, 'swap_crossbow', u);
     battle.perform(u, 'swap_crossbow', u);
     expect(u.cooldowns.swap_crossbow ?? 0).toBe(0);
-    expect(u.ap).toBe(2);
+    expect(u.ap).toBe(3);
     battle.perform(u, 'swap_crossbow', u);
     expect(battle.skillRange(u, SKILLS.basic_attack)).toBe(4);
     expect(battle.canAim(u, SKILLS.basic_attack, e)).toBe(true);

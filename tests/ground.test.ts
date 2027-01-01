@@ -47,7 +47,7 @@ const lay = (b: Battle, u: Unit, id: 'burning_ground' | 'frozen_ground', ...at: 
 };
 const again = (u: Unit): void => {
   u.cooldowns = {};
-  [u.ap, u.acted] = [2, false];
+  [u.ap, u.acted] = [3, false];
 };
 const round = (b: Battle): BattleEvent[] => [...b.endPhase(), ...b.endPhase()];
 const ground = (events: BattleEvent[]) => events.flatMap((e) => (e.type === 'ground' ? [`${e.what} ${e.change}`] : []));
@@ -506,7 +506,7 @@ describe('storms and the ground they leave', () => {
     battle.perform(m, 'firestorm', here(6, 4));
     e.statuses = [{ id: 'burn', name: 'Burn', debuff: true, stacks: 2, amount: 0, turns: Infinity, tick: 'end' }];
     m.cooldowns = {};
-    [m.ap, m.acted] = [2, false];
+    [m.ap, m.acted] = [3, false];
     expect(battle.perform(m, 'ignite', here(6, 4)).some((x) => x.type === 'status' && x.name === 'Explosion')).toBe(true);
     expect(battle.zonesAt(here(6, 4)).map((z) => z.name)).toEqual(['Firestorm']);
   });
@@ -551,7 +551,7 @@ describe('previews', () => {
         [foe.x, foe.y] = there;
         u.engagedWith = foe.engagedWith = null;
         u.cooldowns = {};
-        Object.assign(u, { ap: 2, acted: false, moved: false, mp: 500, hp: 5000, statuses: [] });
+        Object.assign(u, { ap: 3, acted: false, moved: false, mp: 500, hp: 5000, statuses: [] });
         Object.assign(foe, { hp: 5000, statuses: [] });
         const skill = SKILLS[skills[Math.floor(rng() * skills.length)]];
         const aim = battle.rangeTiles(u, skill, u).find((p) => battle.canAim(u, skill, p) && battle.groundPreview(u, skill, p).length);

@@ -4,7 +4,7 @@
   "_fields": {
     "description": "One plain sentence on what the skill does. The numbers (damage, range, costs, statuses) are listed under it in game, generated from the data, so leave them out of the text.",
     "target": "unit (aim at a tile, affects the unit there) | ground (aim at a tile, places a zone there; needs \"zone\") | self | line (aim at a tile, hits the first unit on the straight path to it) | cone (overwatch) | emptyTile | move (Dash: walk to a reachable tile)",
-    "ap": "Action points. Every unit has 2 AP a turn: a movement AP and an action AP. 0 = free action | 1 = uses the movement AP if it's still unspent (otherwise the action AP); the turn goes on while AP remain | 2 = uses both AP; the turn goes on (free actions are still allowed) | \"end\" (the default) = uses all remaining AP and ends the unit's turn. Free-tagged skills default to 0.",
+    "ap": "Action points. Every unit has 3 AP a turn: a movement AP and two action AP. 0 = free action | 1, 2 or 3 = that many AP, the movement AP first if it's still unspent, so a 2 AP skill can follow a move but not come before one, and a 3 AP skill takes the whole turn. 2 is the default. Nothing ends the turn: it goes on while there are AP or free actions to use. Free-tagged skills default to 0.",
     "mana": "Mana spent on use (default 0). Mana doesn't come back during a battle.",
     "affects": "enemy | ally | any (friend and foe; for 'unit' skills this includes yourself)",
     "hits": "list of hits, each { pAtk, mAtk, def, missingHp } as fractions; ignoreDefense: true = the hit isn't reduced by the target's Defense (Smite)",
@@ -42,7 +42,7 @@
     "aoeRadius (emptyTile)": "For 'emptyTile' skills (Heroic Leap): the skill's hits land on every unit within this distance of the tile it lands on.",
     "selfStatusPerUnitHit": "{ status, turns }: the user gets one stack of a stacking status per unit the skill hit, allies included (Heroic Leap: Heroic Guard).",
     "delayed": "Zones: harmless to walk through; strikes once, with `hit`, every unit it affects standing on it at the start of the caster's next turn, then it's gone (Brutalize).",
-    "bonusMove": "Statuses: the next time the unit spends its last AP (not with Wait or a reaction), it gets one free movement action: walk, or a Movement, Leap or Teleport skill (Hit and Run).",
+    "bonusMove": "Statuses: the next time the unit spends 2 or more AP at once, or its last AP (not with Wait or a reaction), it gets one free movement action: walk, or a Movement, Leap or Teleport skill of any cost (Hit and Run).",
     "bonusMoveShare": "Statuses with bonusMove: the share of its Movement the free move has (Nimble Escape 0.5; left out = all of it).",
     "refundIfUnused": "Statuses: if it runs out unused at the end of the turn, the skill that gave it refunds its mana and cooldown (Hit and Run).",
     "allMana": "true = the skill spends all the user's remaining mana; \"mana\" is then the least it needs (Explosion!).",
@@ -69,7 +69,7 @@
     "defensePerMissingHp": "Passives: + this share of the unit's base Defense (from its stats) per share of missing HP, as a flat bonus before percentage changes (Iron Will: 1 = +1% of base Defense per 1% missing Health).",
     "stealEngagement": "Engage skills: the target may already be engaged with someone else; that engagement breaks and the user takes its place (Engage).",
     "bounce": "{ range, falloff }: after the hit, the skill jumps to the nearest other enemy within range tiles of the last one hit (not one hit already). Each jump takes falloff of the full damage off (0.2: 80%, 60%, 40%, 20%), and it stops before a jump that would do none (Arcane Flux: 4 bounces).",
-    "keepsTurn": "Statuses: while the unit has it, a turn-ending skill leaves its turn open for free actions (Serial's extra basic attack).",
+    "ownTurnOnly": "Statuses from onKillStatus: given only for a kill on the unit's own turn (Serial's extra basic attack).",
     "passives": "Passive skills: picked on the Passives tab, never on the skill bar. One slot opens at each level in \"levels\"; each costs a skill point.",
     "basicSkills": "abilities every Adventurer has on top of weapon and tree skills"
   },
@@ -107,7 +107,7 @@
     "explosion": { "name": "Explosion", "debuff": true, "stacking": false, "tick": "start", "instantDamagePctMaxHp": 0.15, "mitigated": true,
       "zone": "burning_ground",
       "description": "Burn's 3rd stack: removes Burn and deals 15% of max Health at once (reduced by Defense, absorbed by shields). The ground under it catches fire for 2 turns." },
-    "arcane_weapon": { "name": "Arcane Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.5 }, "description": "Weapon attacks deal an extra 50% M.Atk (Magical) each time they hit, for 10 mana each (Double Strike: twice; Circle Swing: once per target). Both scale with your weapon's basic attack, not the skill: a Direct Shot (80%) adds 40% M.Atk for 8 mana, and both swings of Double Strike add the full 50%. No cost while it is on and unused. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
+    "arcane_weapon": { "name": "Arcane Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.4 }, "description": "Weapon attacks deal an extra 40% M.Atk (Magical) each time they hit, for 10 mana each (Double Strike: twice; Circle Swing: once per target). Both scale with your weapon's basic attack, not the skill: a Direct Shot (80%) adds 32% M.Atk for 8 mana, and both swings of Double Strike add the full 40%. No cost while it is on and unused. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
     "fire_weapon": { "name": "Fire Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.2 }, "weaponOnHitStatus": [{ "status": "burn", "stacks": 1 }], "description": "Weapon attacks deal an extra 20% M.Atk (Magical) and may add a stack of Burn each time they hit, for 10 mana each. All three scale with your weapon's basic attack, not the skill: a 100% weapon always tries to Burn, a Direct Shot (80%) 80% of the time (before Resist) for 8 mana. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
     "ice_weapon": { "name": "Ice Weapon", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "enchantment": true, "manaPerHit": 10, "weaponOnHit": { "mAtk": 0.2 }, "weaponOnHitStatus": [{ "status": "chilled", "stacks": 1 }], "description": "Weapon attacks deal an extra 20% M.Atk (Magical) and may add a stack of Chilled each time they hit, for 10 mana each. All three scale with your weapon's basic attack, not the skill: a 100% weapon always tries to Chill, a Direct Shot (80%) 80% of the time (before Resist) for 8 mana. Switches off when there is no mana left to pay for a hit. A weapon holds one enchantment at a time." },
     "frenzy": { "name": "Frenzy", "debuff": false, "stacking": false, "tick": "end", "statPct": { "pAtk": 0.1 }, "description": "+10% P.Atk." },
@@ -131,12 +131,12 @@
     "purified": { "name": "Purified", "debuff": false, "stacking": false, "tick": "start", "statMods": { "resist": 100 }, "description": "+100 Resist until the start of your turn after next (from Deep Cleanse)." },
     "unyielding": { "name": "Unyielding", "debuff": false, "stacking": false, "tick": "start", "debuffImmune": true, "description": "Immune to debuffs (status effects) until the start of your next turn." },
     "staggered": { "name": "Staggered", "debuff": true, "stacking": false, "tick": "end", "apLoss": 1, "description": "Loses 1 AP at the start of its next turn: the movement AP if it still has it." },
-    "quick_cast": { "name": "Quick Cast", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "quickCast": true, "description": "Your next Mage spell this turn that costs 2 AP or ends your turn costs 1 AP instead. Using Quick Cast again cancels it, refunding its mana and cooldown; it also switches off (refunded) at the end of your turn if unused." },
+    "quick_cast": { "name": "Quick Cast", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "quickCast": true, "description": "Your next Mage spell this turn that costs 2 or 3 AP costs 1 AP instead. Using Quick Cast again cancels it, refunding its mana and cooldown; it also switches off (refunded) at the end of your turn if unused." },
     "soul_ignition": { "name": "Soul Ignition", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "manaPerTurn": 25, "hpPctPerTurn": 0.1, "statPct": { "movement": 0.5, "mAtk": 0.25 }, "description": "+50% Movement and +25% M.Atk. Costs 25 mana and 10% of max HP at the start of each turn; switches off when you can't pay either." },
     "heroic_guard": { "name": "Heroic Guard", "debuff": false, "stacking": true, "tick": "start", "statPct": { "defense": 0.2 }, "description": "+20% Defense per stack (one per unit hit by Heroic Leap), until the start of your next turn." },
-    "hit_and_run": { "name": "Hit and Run", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "refundIfUnused": true, "description": "The next time you use up your last AP this turn (a turn-ending attack included), you get a free movement action: walk, or use a Movement, Leap or Teleport skill. While engaged, walking only circles your opponent. If the turn ends without it (Wait, Overwatch or End Turn), its mana and cooldown are refunded." },
+    "hit_and_run": { "name": "Hit and Run", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "refundIfUnused": true, "description": "The next time you use a skill of 2 AP or more this turn, or your last AP, you get a free movement action: walk, or use a Movement, Leap or Teleport skill. While engaged, walking only circles your opponent. If the turn ends without it (Wait, Overwatch or End Turn), its mana and cooldown are refunded." },
     "in_the_zone": { "name": "In the Zone", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "description": "Your basic attacks cost no AP and ignore their cooldown, one stack per attack." },
-    "serial": { "name": "Serial", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "freeAttackFalloff": 0.2, "keepsTurn": true, "description": "An extra basic attack this turn (one per stack): it costs no AP, ignores its cooldown and can be used even after a turn-ending skill. Each extra attack deals 20% less than the one before it this turn (80%, 60%, 40%, 20%), and no more are gained once one would deal nothing. Unused stacks are lost at the end of the turn." },
+    "serial": { "name": "Serial", "debuff": false, "stacking": true, "tick": "end", "freeBasicAttacks": true, "freeAttackFalloff": 0.2, "ownTurnOnly": true, "description": "An extra basic attack this turn (one per stack): it costs no AP and ignores its cooldown. Each extra attack deals 20% less than the one before it this turn (80%, 60%, 40%, 20%), and no more are gained once one would deal nothing. Unused stacks are lost at the end of the turn." },
     "soul_harvest": { "name": "Soul Harvest", "debuff": false, "stacking": true, "maxStacks": 5, "tick": "end", "statPct": { "pAtk": 0.1, "mAtk": 0.1 }, "description": "+10% P.Atk and M.Atk per stack (one per kill, up to 5) for the rest of the battle." },
     "hand_crossbow": { "name": "Hand Bow", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "weaponSwap": { "range": 4 }, "description": "Your next basic-attack swing (Basic Attack, a Weapon skill that swings it, or Overwatch) is a crossbow shot: 4 tiles of range, needs line of sight. It can't be used while engaged. Firing puts the crossbow back on your belt; so does the end of your turn if you haven't fired it (no cooldown)." },
     "poison": { "name": "Poison", "debuff": true, "stacking": true, "tick": "start", "damagePctMaxHpPerStack": 0.03, "description": "Lose 3% of max Health per stack at the start of each turn. Ignores Defense and shields." },
@@ -144,7 +144,7 @@
     "petrified": {"name": "Petrified", "debuff": true, "stacking": false, "frozen": true, "tick": "end", "description": "Stone's 3rd stack: turned to stone, it can't move for one turn. It loses its movement AP, and Petrified wears off at the end of that turn."},
     "taunted": {"name": "Taunted", "debuff": true, "stacking": false, "tick": "end", "taunt": true, "description": "Must aim its attacks at whoever challenged it, while it can reach them."},
     "dormant": {"name": "Dormant", "debuff": false, "stacking": false, "tick": "start", "dormant": true, "description": "Holds still as a statue until an enemy comes within 3 tiles or it's hurt."},
-    "nimble": {"name": "Nimble", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "bonusMoveShare": 0.5, "description": "The next time it uses up its last AP this turn, it gets a free move with half its Movement. While engaged, it can only walk around its opponent."},
+    "nimble": {"name": "Nimble", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "bonusMoveShare": 0.5, "description": "The next time it uses a skill of 2 AP or more this turn, or its last AP, it gets a free move with half its Movement. While engaged, it can only walk around its opponent."},
     "rush": {"name": "Rush", "debuff": false, "stacking": false, "tick": "end", "statMods": {"movement": 12}, "description": "+3 tiles of Movement this turn."},
     "surge": { "name": "Surge", "debuff": false, "stacking": false, "tick": "end", "statMods": { "movement": 4 }, "description": "+4 Movement (one tile of grass) this turn." },
     "mist": {"name": "Mist", "debuff": false, "stacking": false, "tick": "end", "statMods": {"movement": 8}, "description": "+2 tiles of Movement this turn."}
@@ -217,18 +217,18 @@
     "overwatch": {
       "name": "Overwatch", "description": "Basic ability. Watch the tiles around you, and as far as your weapon reaches in one direction. The first enemy to move onto one takes your basic attack but keeps moving.",
       "tags": ["reaction", "weapon"],
-      "target": "cone", "affects": "enemy", "range": 1, "minRange": 1, "cooldown": 1, "ap": "end",
+      "target": "cone", "affects": "enemy", "range": 1, "minRange": 1, "cooldown": 1, "ap": 2,
       "cone": { "angle": 60, "interrupt": false, "around": true }
     },
     "dash": {
-      "name": "Dash", "description": "Basic ability. After your regular move, spend your other AP to move again.",
+      "name": "Dash", "description": "Basic ability. Once your movement AP is spent, use another AP to move.",
       "tags": [],
       "target": "move", "affects": "ally", "range": 0, "cooldown": 2, "ap": 1, "mana": 20
     },
     "stabilize": {
       "name": "Stabilize", "description": "Basic ability. Stop the bleeding of an ally who fell next to you. They stay down, but they live.",
       "tags": [],
-      "target": "unit", "affects": "ally", "range": 1.5, "minRange": 0, "cooldown": 0, "ap": "end",
+      "target": "unit", "affects": "ally", "range": 1.5, "minRange": 0, "cooldown": 0, "ap": 2,
       "stabilize": true
     },
     "magic_bolt": {
@@ -276,7 +276,7 @@
       "target": "passive", "affects": "ally", "range": 0
     },
     "quick_cast": {
-      "name": "Quick Cast", "description": "Your next Mage spell this turn that would cost 2 AP or end your turn costs 1 AP instead. Use it again to cancel for a refund; it ends with your turn (refunded) if unused.",
+      "name": "Quick Cast", "description": "Your next Mage spell this turn that would cost 2 or 3 AP costs 1 AP instead. Use it again to cancel for a refund; it ends with your turn (refunded) if unused.",
       "tags": ["free", "toggle"],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 2, "mana": 30, "level": 5, "uses": 3,
       "toggleStatus": "quick_cast"
@@ -350,13 +350,13 @@
     "firestorm": {
       "name": "Firestorm", "description": "Cover a 3x3 area in a firestorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it burns. It leaves the ground burning for 2 more turns.",
       "tags": ["area", "debuff", "magical"],
-      "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
+      "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 3,
       "zone": { "element": "fire", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "burn", "stacks": 1 }], "endTurnHits": 2, "castHits": 1, "leaves": "burning_ground" }
     },
     "blizzard": {
       "name": "Blizzard", "description": "Cover a 3x3 area in a snowstorm for 3 turns. Anyone caught in it, moving through it or ending a turn in it is chilled, and can freeze. It leaves the ground frozen for 2 more turns.",
       "tags": ["area", "debuff", "magical"],
-      "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 2,
+      "target": "ground", "affects": "any", "range": 5, "minRange": 0, "cooldown": 4, "mana": 100, "level": 6, "ap": 3,
       "zone": { "element": "ice", "radius": 1.5, "turns": 3, "hit": { "mAtk": 0.5 }, "applyStatus": [{ "status": "chilled", "stacks": 1 }], "endTurnHits": 2, "castHits": 1, "leaves": "frozen_ground" }
     },
     "explosion_spell": {
@@ -425,7 +425,7 @@
     "revelation": {
       "name": "Revelation", "description": "Reveal every enemy within 15 tiles: they show through fog of war and lose Stealth until the end of their next turn.",
       "tags": ["area", "debuff"],
-      "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 15, "ap": 2, "cooldown": 4, "mana": 60, "level": 6,
+      "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "aoeRadius": 15, "ap": 3, "cooldown": 4, "mana": 60, "level": 6,
       "applyStatus": [{ "status": "revealed", "turns": 1 }]
     },
     "engage": {
@@ -530,7 +530,7 @@
       "target": "passive", "affects": "ally", "range": 0, "stealthVision": 2, "stealthMovement": 4
     },
     "hit_and_run": {
-      "name": "Hit and Run", "description": "Strike, then slip away: the next time you use up your last AP this turn, you get a free movement action. Refunded if the turn ends without it (Wait, Overwatch or End Turn).",
+      "name": "Hit and Run", "description": "Strike, then slip away: the next time you use a skill of 2 AP or more this turn, or your last AP, you get a free movement action. Refunded if the turn ends without it (Wait, Overwatch or End Turn).",
       "tags": ["free"],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 3, "mana": 20, "level": 3,
       "applyStatus": [{ "status": "hit_and_run", "turns": 1 }]
@@ -1100,7 +1100,7 @@
       "target": "ground", "affects": "enemy", "range": 3, "minRange": 1, "cooldown": 3, "zone": {"radius": 0, "turns": 6, "applyStatus": [{"status": "slow", "turns": 2}], "endTurnHits": 0, "affects": "enemy", "hidden": true, "once": true, "hit": {"pAtk": 0.6}}
     },
     "nimble_escape": {
-      "name": "Nimble Escape", "description": "Each turn, once it uses up its last AP, it gets a free move with half its Movement.",
+      "name": "Nimble Escape", "description": "Each turn, after a skill of 2 AP or more (or its last AP), it gets a free move with half its Movement.",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "turnStatus": {"status": "nimble", "turns": 1}
     },
@@ -1290,7 +1290,7 @@
       "target": "passive", "affects": "ally", "range": 0, "onKillHealPct": 0.1
     },
     "serial": {
-      "name": "Serial", "description": "After a kill on your turn, gain an extra basic attack: no AP, no cooldown, even after a turn-ending skill. Can trigger multiple times in a turn, each extra attack dealing 20% less than the last (80%, 60%, 40%, 20%).",
+      "name": "Serial", "description": "After a kill on your turn, gain an extra basic attack: no AP, no cooldown. Can trigger multiple times in a turn, each extra attack dealing 20% less than the last (80%, 60%, 40%, 20%).",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0, "onKillStatus": [{ "status": "serial", "turns": 1 }]
     },
@@ -1330,7 +1330,7 @@
   "basicSkills": ["overwatch", "dash", "stabilize"],
 
   "passives": {
-    "levels": [7, 14, 21],
+    "levels": [5, 10, 15, 20],
     "skills": ["fighting_spirit", "tooth_for_tooth", "lockdown", "iron_will", "scout", "assassin", "bloodlust", "serial", "soul_reaper", "spellblade", "mana_core", "mana_burn", "afflictor", "surge"]
   },
 

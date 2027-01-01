@@ -76,7 +76,7 @@ const RANK_FIELDS: RankField[] = [
   plain('Effect', 'description', (c) => c || undefined, (s) => s.description),
   plain('Range', 'range', num, (s) => s.range),
   plain('Min Range', 'minRange', num, (s) => s.minRange),
-  plain('AP Cost', 'ap', (c) => (/^end$/i.test(c) ? 'end' : ['0', '1', '2'].includes(c) ? Number(c) : undefined), (s) => s.ap),
+  plain('AP Cost', 'ap', (c) => (['0', '1', '2', '3'].includes(c) ? Number(c) : undefined), (s) => s.ap),
   plain('Mana Cost', 'mana', num, (s) => (s.allMana ? undefined : s.mana)),
   plain('Cooldown', 'cooldown', leadingNum, (s) => s.cooldown),
   { col: 'Knockback', read: (c) => leadingNum(c), current: (s) => s.push ?? s.knockback ?? 0, write: (t, v, s) => (t[s.push !== undefined ? 'push' : 'knockback'] = v) },

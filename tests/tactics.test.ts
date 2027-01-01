@@ -170,13 +170,13 @@ describe('Circling', () => {
     expect(spots(battle, u)).toEqual(['4,3', '4,4', '4,5', '5,3', '5,5']);
     const { path } = battle.move(u, { x: 5, y: 3 });
     expect(path).toEqual([{ x: 4, y: 3 }, { x: 5, y: 3 }]);
-    expect(u).toMatchObject({ x: 5, y: 3, ap: 1, engagedWith: foe.uid });
+    expect(u).toMatchObject({ x: 5, y: 3, ap: 2, engagedWith: foe.uid });
     expect(u.hp).toBe(500); // no free attack for the opponent
     expect(foe.engagedWith).toBe(u.uid);
     // It turns both backs: Backstab's tiles are on the far side of the opponent from it.
     expect(battle.behindTiles(foe)).toEqual(expect.arrayContaining([{ x: 5, y: 5 }, { x: 4, y: 5 }, { x: 6, y: 5 }]));
     battle.undoMove(u);
-    expect(u).toMatchObject({ x: 4, y: 4, ap: 2 });
+    expect(u).toMatchObject({ x: 4, y: 4, ap: 3 });
   });
 
   it('rough ground and wounds slow it, other units block it, and Frozen holds it', () => {

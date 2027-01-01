@@ -135,6 +135,21 @@ The old loop that rescaled each enemy type's stats until the expected party scor
 onto the skull scale. Every type's `power` is measured with its real abilities (`factors.sim.ts`), human types with
 their own enemy skills, then corrected from group battles (`groupfit`; see Last calibration).
 
+## Since the last calibration: 3 AP a turn
+
+Not calibrated yet. Units have 3 AP a turn instead of 2 (attacks cost 2), passive slots open at levels 5, 10, 15 and 20,
+Arcane Weapon adds 40% M.Atk, and physical weapons take 25% of M.Atk. Measured with the same quests before and after
+(`--plan levels --count 40 --seeds 1 --questStart 900`, 360 battles each, about 7 points of luck a level): the expected party
+scores 4 points more on average (give or take 1), nearly all of it from level 13 up. Rounds stay the same.
+
+| Level | 1 | 5 | 8 | 10 | 13 | 15 | 18 | 20 | 25 |
+|---|---|---|---|---|---|---|---|---|---|
+| Before | 74% | 63% | 73% | 65% | 50% | 57% | 43% | 41% | 35% |
+| After | 75% | 68% | 71% | 65% | 61% | 58% | 54% | 50% | 38% |
+| Target | 80% | 70% | 64% | 60% | 54% | 50% | 44% | 40% | 40% |
+
+The full pass waits for the weapon skill trees (`docs/plans/weapon-trees.md`), which would undo it.
+
 ## Last calibration
 
 A full pass after Spacing (walls, rocks and buildings count too), Circling, Collisions and all-round Overwatch, with enemies

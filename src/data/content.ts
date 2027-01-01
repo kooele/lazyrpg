@@ -294,7 +294,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       thisTurnOnly: S.bool(st.thisTurnOnly, `${p}.thisTurnOnly`) || undefined,
       freeBasicAttacks: S.bool(st.freeBasicAttacks, `${p}.freeBasicAttacks`) || undefined,
       freeAttackFalloff: S.optNum(st.freeAttackFalloff, `${p}.freeAttackFalloff`),
-      keepsTurn: S.bool(st.keepsTurn, `${p}.keepsTurn`) || undefined,
+      ownTurnOnly: S.bool(st.ownTurnOnly, `${p}.ownTurnOnly`) || undefined,
       casterScaled: st.casterScaled === undefined ? undefined : (() => {
         const o = S.obj(st.casterScaled, `${p}.casterScaled`);
         return { stat: S.oneOf(o.stat, `${p}.casterScaled.stat`, STAT_KEYS), pAtk: S.optNum(o.pAtk, `${p}.casterScaled.pAtk`), mAtk: S.optNum(o.mAtk, `${p}.casterScaled.mAtk`) };
@@ -386,9 +386,9 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       los: r.los === undefined ? undefined : S.oneOf(r.los, `${p}.los`, LOS),
       cooldown: S.num(r.cooldown ?? 0, `${p}.cooldown`),
       uses: S.optNum(r.uses, `${p}.uses`),
-      ap: (AP_COSTS as readonly unknown[]).includes(r.ap ?? (skillTags.includes('free') ? 0 : 'end'))
-        ? (r.ap ?? (skillTags.includes('free') ? 0 : 'end')) as ApCost
-        : fail('skills.json', `${p}.ap`, 'must be 0, 1, 2 or "end"'),
+      ap: (AP_COSTS as readonly unknown[]).includes(r.ap ?? (skillTags.includes('free') ? 0 : 2))
+        ? (r.ap ?? (skillTags.includes('free') ? 0 : 2)) as ApCost
+        : fail('skills.json', `${p}.ap`, 'must be 0, 1, 2 or 3'),
       mana: S.num(r.mana ?? 0, `${p}.mana`),
       allMana: S.bool(r.allMana, `${p}.allMana`) || undefined,
       hits,
@@ -751,7 +751,7 @@ export const DEFAULT_WEAPON = WEAPON_TYPES[0];
 export const TREE_SKILLS: string[] = SKILL_TREES.flatMap((t) => t.skills);
 /** Every passive skill (the Passives tab). */
 export const PASSIVE_SKILLS: string[] = CONTENT.passives.skills;
-/** Levels a passive slot opens at (7, 14, 21). */
+/** Levels a passive slot opens at (5, 10, 15, 20). */
 export const PASSIVE_LEVELS: number[] = CONTENT.passives.levels;
 /** Passive slots open at a level. */
 export const passiveSlotsForLevel = (level: number) => PASSIVE_LEVELS.filter((l) => level >= l).length;
@@ -784,8 +784,8 @@ export function modeWithTag(basic: SkillDef, tag: string): SkillDef | undefined 
   return id ? CONTENT.skills[id] : undefined;
 }
 
-/** "Free", "1 AP", "2 AP" or "Ends Turn". */
-export const apLabel = (s: SkillDef) => (s.ap === 0 ? 'Free' : s.ap === 'end' ? 'Ends Turn' : `${s.ap} AP`);
+/** "Free", "1 AP", "2 AP" or "3 AP". */
+export const apLabel = (s: SkillDef) => (s.ap === 0 ? 'Free' : `${s.ap} AP`);
 /** Helpful skills (heals, cleanses, shields, buffs) are drawn green; attacks red. */
 export const isSupport = (s: SkillDef) =>
   s.affects === 'ally' || !!(s.heal || s.cleanse || s.shield) || (s.applyStatus ?? []).some((a) => !STATUSES[a.status]?.debuff);
@@ -915,7 +915,7 @@ export function skillEffect(s: SkillDef): string {
     const st = STATUSES[s.toggleStatus];
     const onHit = [st.weaponOnHit ? `+${damageText(st.weaponOnHit)}` : '', ...(st.weaponOnHitStatus ?? []).map(statusText)].filter(Boolean).join(' and ');
     const hit = onHit ? `Weapon attacks ${onHit} per hit${st.manaPerHit ? ` (${st.manaPerHit} mana each)` : ''}`
-      : st.quickCast ? 'your next Mage spell of 2 AP or Ends Turn costs 1 AP'
+      : st.quickCast ? 'your next Mage spell of 2 or 3 AP costs 1 AP'
         : st.weaponSwap ? `your next weapon attack is a shot: range ${tiles(st.weaponSwap.range)}${st.weaponSwap.pPenPct ? `, +${st.weaponSwap.pPenPct}% P.Pen` : ''}, needs line of sight`
         : st.statPct ? Object.entries(st.statPct).map(([k, v]) => `${(v ?? 0) > 0 ? '+' : ''}${pct(v ?? 0)} ${STAT_INFO[k as keyof Stats].short}`).join(', ') : st.name;
     if (st.thisTurnOnly) {
@@ -927,7 +927,7 @@ export function skillEffect(s: SkillDef): string {
     if (s.cooldownAfterOff) parts.push('Cooldown starts when it switches off');
     if (s.cooldownWhenSpent) parts.push('Cooldown starts once it is used up');
   }
-  if (s.applyStatus?.some((a) => STATUSES[a.status].bonusMove)) parts.push('The next time you use up your last AP this turn: a free move (walk, or a Movement, Leap or Teleport skill); refunded if the turn ends without it');
+  if (s.applyStatus?.some((a) => STATUSES[a.status].bonusMove)) parts.push('The next time you use a skill of 2 AP or more this turn, or your last AP: a free move (walk, or a Movement, Leap or Teleport skill); refunded if the turn ends without it');
   if (s.teleport) parts.push(s.charge ? 'Teleport next to the target' : 'Teleport');
   else if (hasTag(s, 'leap')) parts.push(s.charge ? 'Leap next to the target' : 'Leap to the tile');
   else if (s.charge) parts.push('Dash next to the target');
