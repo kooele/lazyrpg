@@ -3,19 +3,19 @@
 // Writes tools/sheet/out.json: { [tab]: rows }.
 import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { CONTENT, OFFHANDS, QUALITIES, SKILLS, STATUSES, WEAPONS, skillEffect, tagNames, zoneText } from '../../src/data/content';
+import { CONTENT, QUALITIES, SKILLS, STATUSES, skillEffect, tagNames, zoneText } from '../../src/data/content';
 import { ELITE_TYPES, ENEMIES, ENEMY_CATEGORIES, ENEMY_GROUPS, LOCATION_GROUPS, LOOT, POSTING, ROAD_GROUPS, UNIT_TAGS, WORTH_UNIT } from '../../src/data/enemies';
 import { regionNode } from '../../src/data/region';
 import type { LootItem, SkillDef, StatusDef } from '../../src/data/types';
 import { enemyStats } from '../../src/game/character';
 import { enemyFighter, questSkulls, worth } from '../../src/game/power';
-import { averageGearTier } from '../../src/game/gear';
+import { averageGearTier, gear, weaponName } from '../../src/game/gear';
 import { bounty } from '../../src/game/loot';
 import { cap, cols, r2, r3, skillDataRows, statusApplied } from './skillData';
 import { groupMixes, mixOf, typeStrength } from '../../src/game/board';
 
-/** What a loadout has in hand: "Sword and Shield". */
-const held = (l: { weapon: string; offhand?: string }) => [WEAPONS[l.weapon]?.name ?? l.weapon, ...(l.offhand ? [OFFHANDS[l.offhand].pairName] : [])].join(' and ');
+/** What a loadout has in hand, as the game says it: "Sword and Shield", "Twin Daggers". */
+const held = (l: { weapon: string; offhand?: string }) => weaponName({ weapon: gear(l.weapon), offhand: l.offhand ? gear(l.offhand) : null }, true);
 
 it('exports the sheet rows', () => {
   const out: Record<string, unknown[][]> = {};
@@ -109,10 +109,11 @@ it('exports the sheet rows', () => {
   const ed: unknown[][] = [['Enemy', 'Enemy ID', 'AI', 'Level', 'Quest Gold for One', 'Drop', 'Kind', 'Count', 'Weight Each (kg)', 'Gold Each', 'XP Each', 'Enemy Total Gold', 'Enemy Total Weight (kg)', 'Total / Quest Gold', 'Gear Left']];
   for (const e of enemies) {
     const total = e.drops.reduce((n, x) => n + x.count * x.value, 0);
-    const gear = !e.loadouts.length ? '' : e.adventurer ? `Weapon and armor, rolled ${LOOT.humanGear.tiersBelow} tier below an adventurer's average of ${r2(averageGearTier(e.level))}` : QUALITIES[e.gearQuality].enemyOnly ? `None (${QUALITIES[e.gearQuality].name})` : `Weapon, ${QUALITIES[e.gearQuality].name}`;
+    const off = e.loadouts.some((l) => l.offhand);
+    const left = !e.loadouts.length ? '' : e.adventurer ? `Weapon${off ? ', off hand' : ''} and armor, rolled ${LOOT.humanGear.tiersBelow} tier below an adventurer's average of ${r2(averageGearTier(e.level))}` : QUALITIES[e.gearQuality].enemyOnly ? `None (${QUALITIES[e.gearQuality].name})` : `Weapon${off ? ' and off hand' : ''}, ${QUALITIES[e.gearQuality].name}`;
     (e.drops.length ? e.drops : [undefined]).forEach((d, i) => ed.push([
       ...(i ? ['', '', '', '', ''] : [e.name, e.id, cap(e.ai), e.level, bounty(e.id, 1)]), ...(d ? [d.name, kindName[d.kind], d.count, d.kg, d.value, d.kind === 'essence' ? d.value * LOOT.essenceXp : ''] : ['', '', '', '', '', '']),
-      ...(i ? ['', '', '', ''] : [total, r2(e.drops.reduce((n, x) => n + x.count * x.kg, 0)), r2(total / bounty(e.id, 1)), gear]),
+      ...(i ? ['', '', '', ''] : [total, r2(e.drops.reduce((n, x) => n + x.count * x.kg, 0)), r2(total / bounty(e.id, 1)), left]),
     ]));
   }
   ed.push([], ['Human Enemy', 'Enemy ID', 'AI', 'Level', 'Strength', ...Array.from({ length: LOOT.wanted.levels }, (_, i) => `Bounty, Wanted ${i + 1}`), 'Notes']);
