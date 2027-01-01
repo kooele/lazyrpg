@@ -5,7 +5,7 @@ import { QUALITIES } from '../data/content';
 import { GUILD } from '../data/guild';
 import type { Character, Gear, GameState, GearKind } from '../data/types';
 import { shiftRelationship } from './contracts';
-import { displaced, wear, type WornPiece } from './character';
+import { displaced, skillShift, wear, type WornPiece } from './character';
 import { gearName, gearPrice, resaleValue } from './gear';
 import { addItem } from './inventory';
 import { asKnown } from './traits';
@@ -55,6 +55,8 @@ export interface HandOver {
   sold: { name: string; gold: number } | null;
   /** What the main character took off for it, now in the stash (still made for them). */
   kept: string | null;
+  /** What another weapon did to their skills (see skillShift). */
+  skills: string[];
   /** The upgrade of it they'll save up for (null if it can't go higher, or for the main character). */
   next: Upgrade | null;
 }
@@ -63,14 +65,16 @@ export interface HandOver {
 export function handOver(state: GameState, c: Character, kind: GearKind, g: Gear): HandOver {
   const trade = giftTrade(c, kind, g.type);
   const by = giftRelationship(gearPrice(kind, g.type, g.quality), isUpgrade(c, kind, g.quality));
+  const before = { ...c };
   const off = wear(c, kind, g);
+  const skills = skillShift(before, c);
   const given = gearName(g, kind);
   if (!isGift(c)) {
     for (const p of off) addItem(state, p.kind, p.gear, c.id);
-    return { given, relationship: 0, sold: null, kept: piecesText(off) || null, next: null };
+    return { given, relationship: 0, sold: null, kept: piecesText(off) || null, skills, next: null };
   }
   if (trade) earn(c, trade.gold);
-  return { given, relationship: shiftRelationship(c, by, true), sold: trade, kept: null, next: upgradeOf(c, kind) };
+  return { given, relationship: shiftRelationship(c, by, true), sold: trade, kept: null, skills, next: upgradeOf(c, kind) };
 }
 
 /** What a hand-over did, in words: "Bryn: relationship +5. They sold their old Crude Spear (10 gold)." ('' if nothing to tell). */
@@ -79,5 +83,6 @@ export function handOverText(c: Character, r: HandOver): string {
     Number(giftPoints(r.relationship)) ? `${c.name}'s relationship +${giftPoints(r.relationship)}.` : '',
     r.sold ? `They sold their old ${r.sold.name} (${r.sold.gold} gold).` : '',
     r.kept ? `The ${r.kept} it replaces ${r.kept.includes(' and ') ? 'are' : 'is'} in the stash.` : '',
+    ...r.skills.map((s) => `${s}.`),
   ].filter(Boolean).join(' ');
 }

@@ -8,7 +8,7 @@ import { STAT_CONFIG } from './stats';
 import {
   AP_COSTS, STAT_KEYS, STAT_INFO, isKg,
   type ApCost,
-  type ConeDef, type DamagePart, type LosRule, type SkillDef, type SkillTab, type SkillTarget, type SkillTreeDef,
+  type ConeDef, type DamagePart, type LosRule, type SkillDef, type SkillTab, type SkillTarget, type SkillTreeDef, type WeaponTreeDef,
   ELEMENTS,
   type ArmorDef, type GearDef, type GearKind, type OffhandDef, type QualityDef, type Stats, type StatusDef, type TagDef, type WeaponDef, type ZoneDef,
 } from './types';
@@ -42,6 +42,8 @@ export interface GameContent {
   grounds: Record<string, ZoneDef>;
   skillTabs: { id: SkillTab; name: string }[];
   skillTrees: SkillTreeDef[];
+  /** The weapons' own trees, by weapon id (a weapon without one teaches nothing). */
+  weaponTrees: Record<string, WeaponTreeDef>;
   /** Passive skills (the Passives tab) and the levels a passive slot opens at. */
   passives: { skills: string[]; levels: number[] };
   /** Abilities every Adventurer has (Dash, Overwatch). */
@@ -112,8 +114,8 @@ export function prerequisites(skills: Record<string, SkillDef>, s: SkillDef): Re
   return out;
 }
 
-/** Checks requires, upgradeOf and choice once every skill and tree is read. */
-function checkTreeLinks(skills: Record<string, SkillDef>, trees: SkillTreeDef[]): void {
+/** Checks requires, upgradeOf and choice once every skill and tree is read. `ranked`: the weapon trees' skills, which can only have ranks. */
+function checkTreeLinks(skills: Record<string, SkillDef>, trees: SkillTreeDef[], ranked: ReadonlySet<string>): void {
   const treeOf: Record<string, string> = {};
   for (const t of trees) for (const id of t.skills) {
     if (treeOf[id]) fail('skills.json', `skillTrees.${t.id}.skills`, `"${id}" is already in the tree "${treeOf[id]}" (a skill is in one tree)`);
@@ -125,7 +127,7 @@ function checkTreeLinks(skills: Record<string, SkillDef>, trees: SkillTreeDef[])
     const p = `skills.${s.id}`;
     if (!treeOf[s.id]) {
       for (const f of TREE_FIELDS) if (s[f] !== undefined) fail('skills.json', `${p}.${f}`, 'goes with skill-tree skills (list the skill in "skillTrees")');
-      if (s.higherRanks) fail('skills.json', `${p}.ranks`, 'goes with skill-tree skills (list the skill in "skillTrees")');
+      if (s.higherRanks && !ranked.has(s.id)) fail('skills.json', `${p}.ranks`, 'goes with skill-tree skills (list the skill in "skillTrees" or "weaponTrees")');
       continue;
     }
     for (const [id, req] of Object.entries(s.requires ?? {})) {
@@ -441,6 +443,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       weaponRangeBonus: S.optNum(r.weaponRangeBonus, `${p}.weaponRangeBonus`),
       cooldownAfterOff: S.bool(r.cooldownAfterOff, `${p}.cooldownAfterOff`) || undefined,
       loaded: S.bool(r.loaded, `${p}.loaded`) || undefined,
+      needsOffhand: r.needsOffhand === undefined ? undefined : S.str(r.needsOffhand, `${p}.needsOffhand`),
       loads: r.loads === undefined ? undefined : S.str(r.loads, `${p}.loads`),
       selfStatusPerUnitHit: r.selfStatusPerUnitHit === undefined ? undefined : statusList([r.selfStatusPerUnitHit], `${p}.selfStatusPerUnitHit`)[0],
       stealthVision: S.optNum(r.stealthVision, `${p}.stealthVision`),
@@ -614,7 +617,25 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       if (skills[id].target === 'passive') fail('skills.json', `skillTrees.${t.id}.skills[${j}]`, `"${id}" is a passive: list it under "passives" instead`);
     });
   }
-  checkTreeLinks(skills, skillTrees);
+  const weaponTrees: Record<string, WeaponTreeDef> = {};
+  for (const [weapon, raw] of entries(S.obj(root.weaponTrees ?? {}, 'weaponTrees'))) {
+    const p = `weaponTrees.${weapon}`;
+    const o = S.obj(raw, p);
+    const list = (v: unknown, lp: string, from: (id: string) => boolean, msg: string) => S.arr(v, lp).map((sid, i) => {
+      const id = S.str(sid, `${lp}[${i}]`);
+      return from(id) ? id : fail('skills.json', `${lp}[${i}]`, `"${id}" ${msg}`);
+    });
+    const own = list(o.skills, `${p}.skills`, (id) => !!skills[id] && skills[id].target !== 'passive', 'is not an active skill defined in "skills"');
+    const inClass = own.find((id) => skillTrees.some((t) => t.skills.includes(id)));
+    if (inClass) fail('skills.json', `${p}.skills`, `"${inClass}" is already in "skillTrees"`);
+    const choices = S.arr(o.choices ?? [], `${p}.choices`).map((g, i) => list(g, `${p}.choices[${i}]`, (id) => own.includes(id), "is not in this weapon's skills"));
+    choices.forEach((g, i) => {
+      if (g.length < 2) fail('skills.json', `${p}.choices[${i}]`, 'needs at least two skills (it is a pick-one choice)');
+      if (g.some((id) => choices.some((other) => other !== g && other.includes(id)))) fail('skills.json', `${p}.choices[${i}]`, 'has a skill that is in another choice too');
+    });
+    weaponTrees[weapon] = { weapon, skills: own, choices };
+  }
+  checkTreeLinks(skills, skillTrees, new Set(Object.values(weaponTrees).flatMap((t) => t.skills)));
   for (const s of Object.values(skills)) if (s.loads && !skills[s.loads]?.loaded) fail('skills.json', `skills.${s.id}.loads`, 'must be a skill with "loaded"');
   // Upgrades that use fields of the skill they replace (Blitz: Charge's range and damage). The game has no ranks yet,
   // so they take the original's rank 1; inheritFrom gives any other rank.
@@ -743,7 +764,14 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
   builtIns(Object.values(weapons), 'weapons');
   builtIns(Object.values(armors), 'armors');
   if (!Object.values(weapons).some((w) => !w.builtIn)) fail(F, 'weapons', 'must define at least one weapon');
-  return { weapons, offhands, pairSplit, armors, qualities, adventurerGear, smithy, skills, tags, statuses, grounds, skillTabs, skillTrees, passives, basicSkills };
+  // The weapon trees and the off hands their skills need, now that the equipment is read.
+  for (const id of Object.keys(weaponTrees)) if (!weapons[id] || weapons[id].builtIn) fail('skills.json', `weaponTrees.${id}`, `"${id}" is not a weapon in equipment.json`);
+  for (const s of Object.values(skills)) {
+    if (s.needsOffhand !== undefined && !offhands[s.needsOffhand]) fail('skills.json', `skills.${s.id}.needsOffhand`, `"${s.needsOffhand}" is not an off hand in equipment.json`);
+    const free = [...Object.values(weapons), ...Object.values(offhands)].find((w) => w.skills.includes(s.id));
+    if (free && Object.values(weaponTrees).some((t) => t.skills.includes(s.id))) fail('equipment.json', `${free.id}.skills`, `"${s.id}" is learned in a weapon tree, so nothing gives it for free`);
+  }
+  return { weapons, offhands, pairSplit, armors, qualities, adventurerGear, smithy, skills, tags, statuses, grounds, skillTabs, skillTrees, weaponTrees, passives, basicSkills };
 }
 
 export const CONTENT: GameContent = parseContent(skillsRaw, equipmentRaw);
@@ -763,6 +791,8 @@ export const STATUSES = CONTENT.statuses;
 export const WILDFIRE: ZoneDef = CONTENT.grounds.wildfire ?? { name: 'Wildfire', element: 'fire', radius: 0, turns: 1, applyStatus: [], endTurnHits: 0 };
 export const SKILL_TABS = CONTENT.skillTabs;
 export const SKILL_TREES = CONTENT.skillTrees;
+/** What each weapon teaches, by weapon id. A weapon without a tree (the Staff) teaches nothing. */
+export const WEAPON_TREES: Record<string, WeaponTreeDef | undefined> = CONTENT.weaponTrees;
 export const BASIC_SKILLS = CONTENT.basicSkills;
 /** What a unit without a weapon fights with (Unarmed) and wears without armor (No Armor). */
 export const UNARMED = Object.values(WEAPONS).find((w) => w.builtIn)!.id;
@@ -776,7 +806,10 @@ export const ARMOR_TYPES = Object.values(ARMORS).filter((a) => !a.builtIn).map((
 export const DEFAULT_WEAPON = WEAPON_TYPES[0];
 
 /** Every skill that can be picked from a tree. */
-export const TREE_SKILLS: string[] = SKILL_TREES.flatMap((t) => t.skills);
+export const TREE_SKILLS: string[] = [...new Set([...SKILL_TREES, ...Object.values(CONTENT.weaponTrees)].flatMap((t) => t.skills))];
+/** The ones only a weapon teaches, with the weapons that do. */
+export const WEAPON_SKILLS: Record<string, string[]> = {};
+for (const t of Object.values(CONTENT.weaponTrees)) for (const id of t.skills) (WEAPON_SKILLS[id] ??= []).push(t.weapon);
 /** Every passive skill (the Passives tab). */
 export const PASSIVE_SKILLS: string[] = CONTENT.passives.skills;
 /** Levels a passive slot opens at (5, 10, 15, 20). */

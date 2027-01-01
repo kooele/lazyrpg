@@ -15,7 +15,7 @@ export interface ClassDef {
   weapons: readonly string[];
   offhands?: readonly string[];
   armors: readonly string[];
-  /** Tree skills in the order they learn them, as their level unlocks them. A skill listed again is its next rank. */
+  /** Tree skills in the order they learn them, as their level unlocks them. A skill listed again is its next rank. What only another of the class's weapons teaches is passed over. */
   core: readonly string[];
   /** Skills some of them pick up on the side, in no order. */
   extras: readonly string[];
@@ -29,40 +29,40 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   guardian: {
     name: 'Guardian', role: 'holds the line behind a shield', weight: 3,
     weapons: ['sword', 'mace'], offhands: ['shield'], armors: ['plate', 'mail'],
-    core: ['charge', 'engage', 'tough_it_out', 'kick', 'double_strike', 'tough_it_out', 'charge', 'heroic_leap', 'double_strike'],
-    extras: ['pocket_sand', 'sucker_punch', 'execute', 'power_strike'],
+    core: ['charge', 'double_strike', 'engage', 'tough_it_out', 'shield_slam', 'kick', 'tough_it_out', 'charge', 'heroic_leap', 'double_strike'],
+    extras: ['pocket_sand', 'sucker_punch'],
     passives: ['tooth_for_tooth', 'lockdown', 'iron_will', 'fighting_spirit', 'bloodlust'],
     body: ['health', 'defense', 'pAtk'],
   },
   bruiser: {
     name: 'Bruiser', role: 'trades blows up close with a greatsword', weight: 3,
     weapons: ['greatsword'], armors: ['mail', 'plate'],
-    core: ['double_strike', 'kick', 'execute', 'sucker_punch', 'double_strike', 'power_strike', 'brutalize', 'in_the_zone', 'execute', 'double_strike'],
-    extras: ['charge', 'pocket_sand', 'tough_it_out', 'life_risking_strike'],
+    core: ['kick', 'charge', 'sucker_punch', 'execute', 'kick', 'tough_it_out', 'execute', 'charge', 'kick'],
+    extras: ['pocket_sand', 'life_risking_strike', 'brutalize', 'blitz'],
     passives: ['bloodlust', 'serial', 'soul_reaper', 'fighting_spirit', 'iron_will'],
     body: ['pAtk', 'health', 'defense'],
   },
   lancer: {
     name: 'Lancer', role: 'charges in with a spear and strikes from a step away', weight: 2,
     weapons: ['spear'], armors: ['mail', 'leather'],
-    core: ['charge', 'double_strike', 'charge', 'power_strike', 'blitz', 'execute', 'double_strike', 'charge', 'in_the_zone'],
-    extras: ['engage', 'kick', 'tough_it_out', 'hit_and_run'],
+    core: ['charge', 'power_strike', 'charge', 'power_strike', 'blitz', 'hit_and_run', 'power_strike', 'charge'],
+    extras: ['engage', 'kick', 'tough_it_out', 'pocket_sand'],
     passives: ['lockdown', 'serial', 'fighting_spirit', 'bloodlust', 'soul_reaper'],
     body: ['pAtk', 'health', 'defense'],
   },
   rogue: {
     name: 'Rogue', role: 'strikes from behind and slips away', weight: 3,
     weapons: ['dagger'], offhands: ['dagger', 'hand_bow'], armors: ['leather'],
-    core: ['backstab', 'stealth', 'flicker_strike', 'hit_and_run', 'backstab', 'shadow_step', 'life_risking_strike', 'flicker_strike', 'backstab'],
-    extras: ['pocket_sand', 'double_strike', 'execute', 'sucker_punch'],
+    core: ['backstab', 'stealth', 'flicker_strike', 'hit_and_run', 'backstab', 'shadow_step', 'life_risking_strike', 'flicker_strike', 'backstab', 'in_the_zone'],
+    extras: ['pocket_sand', 'kick', 'sucker_punch'],
     passives: ['assassin', 'scout', 'serial', 'bloodlust', 'soul_reaper'],
     body: ['pAtk', 'health', 'mana'],
   },
   archer: {
     name: 'Archer', role: 'shoots from afar', weight: 4,
     weapons: ['bow'], armors: ['leather'],
-    core: ['double_strike', 'execute', 'double_strike', 'hit_and_run', 'power_strike', 'in_the_zone', 'execute', 'double_strike'],
-    extras: ['stealth', 'pocket_sand', 'shadow_step', 'kick'],
+    core: ['double_strike', 'hit_and_run', 'double_strike', 'shadow_step', 'double_strike', 'in_the_zone'],
+    extras: ['stealth', 'pocket_sand', 'kick', 'tough_it_out'],
     passives: ['scout', 'serial', 'soul_reaper', 'assassin', 'bloodlust'],
     body: ['pAtk', 'health', 'mana'],
   },
@@ -94,15 +94,15 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     name: 'Paladin', role: 'fights in front, and heals and shields whoever is beside them', weight: 2,
     weapons: ['mace', 'sword'], offhands: ['shield'], armors: ['mail', 'plate'],
     core: ['heal', 'charge', 'protection', 'engage', 'tough_it_out', 'barrier', 'smite', 'heal', 'emergency_heal'],
-    extras: ['cleanse', 'deep_cleanse', 'kick', 'double_strike'],
+    extras: ['cleanse', 'deep_cleanse', 'kick', 'double_strike', 'shield_slam'],
     passives: ['spellblade', 'surge', 'iron_will', 'tooth_for_tooth', 'fighting_spirit'],
     body: ['health', 'mAtk', 'defense'],
   },
   spellblade: {
     name: 'Spellblade', role: 'puts magic into every swing', weight: 2,
     weapons: ['greatsword', 'sword', 'spear', 'dagger'], offhands: ['dagger', 'shield'], armors: ['leather'],
-    core: ['double_strike', 'flicker_strike', 'arcane_weapon', 'double_strike', 'arcane_shift', 'execute', 'soul_ignition', 'flicker_strike', 'double_strike'],
-    extras: ['fire_weapon', 'ice_weapon', 'arcane_pulse', 'ignite', 'freeze'],
+    core: ['ignite', 'double_strike', 'power_strike', 'backstab', 'flicker_strike', 'arcane_weapon', 'arcane_shift', 'double_strike', 'power_strike', 'execute', 'in_the_zone', 'soul_ignition', 'flicker_strike', 'double_strike', 'power_strike'],
+    extras: ['fire_weapon', 'ice_weapon', 'arcane_pulse', 'freeze'],
     passives: ['spellblade', 'mana_core', 'fighting_spirit', 'tooth_for_tooth', 'soul_reaper'],
     body: ['pAtk', 'mAtk', 'mana'],
   },

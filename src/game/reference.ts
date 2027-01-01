@@ -4,7 +4,7 @@
 // skills it plays properly.
 import { PASSIVE_SKILLS, SKILLS, maxBodyRank, passiveSlotsForLevel, skillPointsForLevel } from '../data/content';
 import type { BodyInvestment, Character, QualityId, StatKey, Talent, Talents } from '../data/types';
-import { rankOf, setRank, unmetNeeds } from './character';
+import { fitsWeapon, rankOf, setRank, unmetNeeds } from './character';
 import { gear } from './gear';
 import { talentStats } from './talent';
 
@@ -34,8 +34,8 @@ const MAGICAL: Talents = { mAtk: 'A', mana: 'A', health: 'B', resist: 'B', defen
 export const BUILDS: Record<string, Build> = {
   guardian: {
     id: 'guardian', weapon: 'sword', offhand: 'shield', armor: 'plate',
-    skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'double_strike', 'execute', 'power_strike', 'charge', 'blitz',
-      'double_strike', 'charge', 'tough_it_out', 'execute', 'kick', 'kick', 'kick'],
+    skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'double_strike', 'shield_slam', 'charge', 'blitz',
+      'double_strike', 'charge', 'tough_it_out', 'kick', 'kick', 'kick', 'sucker_punch'],
     passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
     body: ['health', 'defense', 'pAtk'], talents: FRONT,
   },
@@ -48,7 +48,7 @@ export const BUILDS: Record<string, Build> = {
   },
   archer: {
     id: 'archer', weapon: 'bow', armor: 'leather',
-    skills: ['double_strike', 'execute', 'double_strike', 'pocket_sand', 'power_strike', 'double_strike', 'in_the_zone', 'execute', 'hit_and_run'],
+    skills: ['double_strike', 'pocket_sand', 'double_strike', 'hit_and_run', 'double_strike', 'in_the_zone', 'shadow_step'],
     passives: ['scout', 'serial', 'soul_reaper', 'bloodlust'],
     body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
@@ -61,15 +61,15 @@ export const BUILDS: Record<string, Build> = {
   },
   warrior: {
     id: 'warrior', weapon: 'sword', offhand: 'shield', armor: 'leather', talents: FRONT,
-    skills: ['kick', 'double_strike', 'engage', 'charge', 'double_strike', 'tough_it_out', 'execute', 'power_strike', 'charge',
+    skills: ['kick', 'double_strike', 'engage', 'charge', 'double_strike', 'tough_it_out', 'execute', 'charge',
       'double_strike', 'charge', 'kick', 'tough_it_out', 'execute', 'kick'],
     passives: ['fighting_spirit', 'bloodlust', 'iron_will', 'tooth_for_tooth'],
     body: ['health', 'pAtk', 'defense'],
   },
   bruiser: {
     id: 'bruiser', weapon: 'greatsword', armor: 'mail',
-    skills: ['double_strike', 'kick', 'charge', 'double_strike', 'execute', 'sucker_punch', 'power_strike', 'charge', 'in_the_zone',
-      'brutalize', 'double_strike', 'charge', 'execute', 'kick', 'kick'],
+    skills: ['kick', 'charge', 'kick', 'sucker_punch', 'execute', 'charge', 'blitz', 'tough_it_out', 'execute', 'charge', 'kick',
+      'tough_it_out'],
     passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
     body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
   },
@@ -102,7 +102,7 @@ export function buildCharacter(buildId: string, level: number, talent: Talent | 
   const c: Pick<Character, 'skillIds' | 'skillRanks'> = { skillIds: [] };
   for (const id of b.skills) {
     if (points <= 0) break;
-    if (!SKILLS[id]) throw new Error(`Build ${buildId}: unknown skill ${id}`);
+    if (!SKILLS[id] || !fitsWeapon({ weapon: gear(b.weapon) }, id)) throw new Error(`Build ${buildId}: no skill ${id} with a ${b.weapon}`);
     if (SKILLS[id].level > level) continue;
     const rank = rankOf(c, id);
     if (!rank) {

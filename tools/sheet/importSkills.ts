@@ -119,6 +119,8 @@ export function importSkillData(csv: string, jsonText: string): ImportResult {
   let text = jsonText;
   const treeOf = new Map<string, string>();
   for (const t of content.skillTrees) for (const id of t.skills) treeOf.set(id, t.id);
+  // The weapon trees' skills: ranks and levels like the others, but which weapons teach them is set in skills.json.
+  const byWeapon = new Set(Object.values(content.weaponTrees).flatMap((t) => t.skills));
 
   // Pass 1: names first, so Requires and Upgrade Of can use new names.
   const names = new Map<string, string>(Object.values(content.skills).map((s) => [s.id, s.name]));
@@ -156,7 +158,7 @@ export function importSkillData(csv: string, jsonText: string): ImportResult {
       continue;
     }
     if (g.filter((x) => x.rank === 1).length > 1) warnings.push(`${id}: more than one rank 1 row; using the first`);
-    const isTree = treeOf.has(id);
+    const isTree = treeOf.has(id) || byWeapon.has(id);
     const raw = data.skills[id] as Raw;
 
     // ---- rank 1 and the ranks after it ----
@@ -220,6 +222,7 @@ export function importSkillData(csv: string, jsonText: string): ImportResult {
     if (!isTree) continue;
     const level = num(cell(r1.row, 'Level Unlock'));
     if (level !== undefined && level !== s.level) set(id, 'level', level);
+    if (byWeapon.has(id)) continue;
     const req: Raw = {};
     for (const part of cell(r1.row, 'Requires').split(',').map((x) => x.trim()).filter(Boolean)) {
       const m = /^(.*?)(?:\s+(\d+|max))?$/i.exec(part)!;

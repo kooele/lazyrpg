@@ -3,8 +3,8 @@ import { GEAR_DEFS, QUALITIES, SMITHY, WEAPON_TYPES } from '../data/content';
 import { GUILD } from '../data/guild';
 import { STAT_INFO, type Character, type GearKind } from '../data/types';
 import { noteReveals } from '../game/city';
-import { GEAR_GROUPS, armorName, gearKindLine, gearName, gearShare, gearSkillLine, gearStatLines, gearTooltip, offhandBlock, shortName, weaponName } from '../game/gear';
-import { displaced } from '../game/character';
+import { GEAR_GROUPS, armorName, gear, gearKindLine, gearName, gearShare, gearSkillLine, gearStatLines, gearTooltip, offhandBlock, shortName, weaponName } from '../game/gear';
+import { displaced, skillShift, wear } from '../game/character';
 import { expectedGift, giftPoints, giftTrade, handOverText, isGift, piecesText } from '../game/gifts';
 import { isAway, statChanges } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
@@ -171,8 +171,17 @@ export class SmithyScene extends Phaser.Scene {
       ...(changes.length ? changes.map((s) => `• ${STAT_INFO[s.key].short} ${s.before} → ${s.after}`) : ['• No stat changes']),
       '',
       this.giftNote(c, kind, type, quality),
+      ...this.skillNote(c, kind, type),
       block ? `\n${block}` : '',
     ].filter((l, i) => l || i === changes.length + 1).join('\n');
+  }
+
+  /** What another weapon would do to the member's skills. */
+  private skillNote(c: Character, kind: GearKind, type: string): string[] {
+    if (kind !== 'weapon') return [];
+    const then = { ...c };
+    wear(then, kind, gear(type));
+    return skillShift(c, then);
   }
 
   /** What becomes of a piece of this quality made for the member, in a sentence or two. */
@@ -187,7 +196,7 @@ export class SmithyScene extends Phaser.Scene {
   private buy(c: Character, kind: GearKind, type: string, quality: string, price: number, days: number, rushRenown = 0): void {
     const state = requireState();
     const name = gearName({ type, quality }, kind);
-    const note = this.giftNote(c, kind, type, quality);
+    const note = [this.giftNote(c, kind, type, quality), ...this.skillNote(c, kind, type)].filter(Boolean).join('\n');
     this.tip.hide();
     if (!days) {
       const go = () => {

@@ -3,7 +3,7 @@ import { gainFor } from '../game/campaign';
 import { GEAR_DEFS, xpToNext } from '../data/content';
 import { GEAR_KINDS, STAT_INFO, isGearItem, type Character, type Gear, type GearItem, type GearKind, type LootItem } from '../data/types';
 import { penLine, statText } from '../game/battle';
-import { deriveStats, displaced } from '../game/character';
+import { deriveStats, displaced, skillShift, wear } from '../game/character';
 import { piecesText } from '../game/gifts';
 import { KIND_NAMES, armorName, armorOf, figureKit, gearKindLine, gearName, gearSkillLine, gearStatLines, offhandBlock, resaleValue, slotName, weaponName, weaponOf } from '../game/gear';
 import { equipItem, itemName, isAway, itemsFor, itemValue, itemXp, madeFor, sortItems, stacks, statChanges, useEssences } from '../game/inventory';
@@ -289,11 +289,14 @@ export class EquipmentScene extends Phaser.Scene {
       cx += t.width + 8;
     }
     row.add(button(this, 250, 14, 70, 28, 'Equip', () => {
+      const before = { ...c };
       const err = equipItem(requireState(), c.id, item.id);
       if (err) return toast(this, err, COLORS.bad);
       markDirty();
       this.tip.hide();
       this.render();
+      const skills = skillShift(before, c);
+      if (skills.length) toast(this, skills.join('\n'));
     }, { fontSize: 13, enabled: !full, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
     return row;
   }
@@ -304,10 +307,13 @@ export class EquipmentScene extends Phaser.Scene {
     const about = [itemName(item), ...gearLines(item.kind, item), `Weight: ${itemKg(item)} kg`, ''];
     const full = item.kind === 'offhand' ? offhandBlock(c) : null;
     if (full) return [...about, full].join('\n');
+    const then = { ...c };
+    wear(then, item.kind, item);
     return [
       ...about,
       `On ${c.name} (in place of ${piecesText(displaced(c, item.kind, item.type)) || slotName(c, item.kind)}):`,
       ...(changes.length ? changes.map((s) => `• ${STAT_INFO[s.key].short} ${s.before} → ${s.after}`) : ['• No stat changes']),
+      ...skillShift(c, then).map((s) => `• ${s}`),
     ].join('\n');
   }
 }

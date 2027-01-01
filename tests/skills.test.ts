@@ -750,10 +750,10 @@ describe('Assassin', () => {
     const mp = a.mp;
     const events = battle.perform(a, 'power_strike', e);
     const magical = (t: Unit) => events.filter((ev) => ev.type === 'damage' && ev.damageType === 'magical' && ev.target === t.uid).map((ev) => ev.type === 'damage' && ev.amount);
-    expect(magical(e)).toEqual([Math.round(0.4 * mAtk)]); // Power Strike's 150% doesn't scale it
+    expect(magical(e)).toEqual([Math.round(0.4 * mAtk)]); // Power Strike's 130% doesn't scale it
     expect(magical(behind)).toEqual([Math.round(0.4 * mAtk)]);
     expect(damageTo(events, behind)).toBe(preview);
-    expect(mp - a.mp).toBe(40 + 10 + 10); // the skill, then 10 mana for each proc
+    expect(mp - a.mp).toBe(20 + 10 + 10); // the skill, then 10 mana for each proc
   });
 
   it('Ignite and Freeze put 2 stacks, each rolling Resist on its own', () => {
@@ -768,8 +768,8 @@ describe('Assassin', () => {
   });
 });
 
-describe('Weapon Master', () => {
-  it('Power Strike: 150% on the target and 100% on whoever stands behind it', () => {
+describe('Power Strike and In the Zone', () => {
+  it('Power Strike: 130% on the target and 80% on whoever stands behind it', () => {
     const { battle, units: [w, a, b] } = setup([
       { c: hero('sword', ['power_strike'], 'W'), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
@@ -777,8 +777,8 @@ describe('Weapon Master', () => {
     ]);
     expect(battle.pierceVictim(w, SKILLS.power_strike, a)).toBe(b);
     const events = battle.perform(w, 'power_strike', a);
-    expect(damageTo(events, a)).toBe(150);
-    expect(damageTo(events, b)).toBe(100);
+    expect(damageTo(events, a)).toBe(130);
+    expect(damageTo(events, b)).toBe(80);
   });
 
   it('Power Strike: with no tile straight behind, it carries through to the one nearest the line', () => {
@@ -802,7 +802,7 @@ describe('Weapon Master', () => {
     foe.alive = false;
     expect(battle.pierceVictim(w, SKILLS.power_strike, a)).toBe(ally);
     const events = battle.perform(w, 'power_strike', a);
-    expect(damageTo(events, ally)).toBe(100);
+    expect(damageTo(events, ally)).toBe(80);
   });
 
   it('In the Zone: next turn, two basic attacks cost no AP and ignore the cooldown', () => {

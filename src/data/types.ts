@@ -485,8 +485,10 @@ export interface SkillDef {
   inherits?: string[];
   /** Upgrades: added to an inherited number (Blitz costs Charge's mana + 20). Each key must be in `inherits`. */
   inheritBonus?: Record<string, number>;
-  /** Skills sharing a choice name exclude each other: only one of them can be learned. */
+  /** Skills sharing a choice name exclude each other: only one of them can be learned. (Weapon trees list their own: WeaponTreeDef.choices.) */
   choice?: string;
+  /** Weapon-tree skills: the off hand it takes to learn and use it (Shield Slam: shield). */
+  needsOffhand?: string;
   /** Hit with the user's weapon basic attack this many times (in place of `hits`). */
   basicAttack?: number;
   /** For `basicAttack` skills: damage multiplier for each swing in order (Double Strike: [1, 0.5]). Missing = 1. */
@@ -634,6 +636,14 @@ export interface SkillTreeDef {
   name: string;
   tab: SkillTab;
   skills: string[];
+}
+
+/** What a weapon teaches: tree skills that can only be learned, and kept, with that weapon in hand. */
+export interface WeaponTreeDef {
+  weapon: string;
+  skills: string[];
+  /** Groups of its skills of which only one can be learned. */
+  choices: string[][];
 }
 
 export const BODY_MODELS = ['m1', 'm2', 'm3', 'm4', 'f1', 'f2', 'f3', 'f4'] as const;
@@ -847,6 +857,8 @@ export interface Character {
   skillIds: string[];
   /** Adventurers: ranks above 1 of learned tree skills (skill id → rank; a learned skill not listed is rank 1). */
   skillRanks?: Record<string, number>;
+  /** Adventurers: what they had learned with each weapon they don't hold now (weapon id → skill id → rank): learned again when they take it up (see `wear`). */
+  weaponSkills?: Record<string, Record<string, number>>;
   /** Adventurers: passive skills picked on the Passives tab, one per slot (a slot opens at each of passives.levels). */
   passiveIds?: string[];
   appearance: Appearance;

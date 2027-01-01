@@ -5,7 +5,7 @@
 // - Only what the player needs to play: what something does, what it costs, what changes it. No formulas (give a few
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
-import { ARMORS, MAX_PARTY_SIZE, OFFHANDS, PAIR_SPLIT, PASSIVE_LEVELS, QUALITIES, SKILLS, SKILL_TREES, SMITHY, STATUSES, WEAPONS, hasTag, xpToNext } from '../data/content';
+import { ARMORS, MAX_PARTY_SIZE, OFFHANDS, PAIR_SPLIT, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, TREE_SKILLS, WEAPONS, WEAPON_TREES, hasTag, xpToNext } from '../data/content';
 import { CLASSES, CLASS_IDS } from '../data/classes';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, minorQuestsPay, trainingXp } from '../data/guild';
 import { COVERS, LANDS, PROPS, type Look } from '../data/lands';
@@ -13,7 +13,7 @@ import { STAT_CONFIG } from '../data/stats';
 import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_GROUPS, TRAIT_KIND_VALUE } from '../data/traits';
 import { ENEMIES, LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
-import { RANKS, TRAIT_IDS, type Rank } from '../data/types';
+import { RANKS, TRAIT_IDS, type Rank, type WeaponTreeDef } from '../data/types';
 import { skullsAtLevel } from './power';
 import { roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
@@ -318,15 +318,22 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Adventurers have 2 skill points at level 1 and gain 1 a level up to level 25 (26 in all). Each point learns a skill-tree skill or one more rank of it, or a passive, or goes into the Body tab.\n\n`
     + `Points can be moved freely in Skills (Manage Party): ${touch ? 'tap a skill, then Learn or Unlearn' : 'click a skill to learn it (or its next rank), right-click to unlearn'}.`);
   add('Experience', 'Skill Trees',
-    `The Mage and Warrior trees are split into subclasses, and anyone can learn from any of them. Each skill unlocks at the level of its row, and an upgrade also needs its original skill.\n\n`
+    `The Mage and Warrior trees are split into subclasses, and anyone can learn from any of them. Each weapon has a tree of its own (see Weapon Skills). Each skill unlocks at the level of its row, and an upgrade also needs its original skill.\n\n`
     + `A skill another learned skill needs can't be unlearned until that one is.`);
+  // "Double Strike, Execute or Shield Slam".
+  const taught = (t: WeaponTreeDef) => t.skills.filter((id) => !t.choices.some((g) => g.indexOf(id) > 0))
+    .map((id) => (t.choices.find((g) => g.includes(id)) ?? [id]).map((x) => SKILLS[x].name).join(' or ')).join(', ');
+  add('Experience', 'Weapon Skills',
+    `Each weapon teaches skills of its own (the Weapon tab in Skills), for a skill point a rank like the other trees:\n${Object.values(WEAPON_TREES).map((t) => `• ${WEAPONS[t!.weapon].name}: ${taught(t!)}`).join('\n')}\n\n`
+    + `Taking up another weapon unlearns what only the old one teaches and gives its points back. Take the old one up again and what you knew is learned again, if there are points for it. A better one of the same weapon, or another off hand, changes nothing.\n\n`
+    + `Shield Slam takes a shield, to learn and to use.`);
   add('Experience', 'Skill Ranks',
     `Many tree skills have ranks, shown by the diamonds under them. Each rank costs a skill point and makes the skill stronger: more damage or healing, less mana, a shorter cooldown. ${Hover} a skill to see what its next rank adds.`);
   add('Experience', 'Upgrades',
     `An upgrade (↑) is learned on top of its original skill and replaces it: it takes the original's place on the skill bar, and the original's points stay spent.\n\n`
     + `Some upgrades take numbers from the original's rank: Blitz has Charge's reach and number of hits, and costs Charge's mana + 20.`);
   add('Experience', 'Skill Choices',
-    `Some upgrades are a choice, joined by "Or" on the tree: Blitz or Heroic Leap, Quick Cleanse or Deep Cleanse. Learning one locks the other until you unlearn it.`);
+    `Some skills are a choice, joined by "Or" on the tree: Blitz or Heroic Leap, Quick Cleanse or Deep Cleanse, and one in most weapons' trees. Learning one locks the others until you unlearn it.`);
   add('Experience', 'Body',
     `A skill point in the Body tab raises a stat by twice its base growth per level (talent doesn't change it).\n\n`
     + `Each Body stat takes at most a third of the adventurer's level in points (rounded up).`);
@@ -362,7 +369,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold. Gear sells for ${pct(SMITHY.resale)} of the Smithy's price.`);
   add('Party', 'Off Hands',
     `A one-handed weapon leaves a hand free for an off hand. Together they cost and give about what a two-handed weapon does: ${pct(PAIR_SPLIT.main)} from the weapon, ${pct(PAIR_SPLIT.off)} from the off hand.\n\n`
-    + `• Shield: the enemy you're engaged with deals less damage to you, and shields side by side raise each other's Defense. Shield Slam hits with it.\n`
+    + `• Shield: the enemy you're engaged with deals less damage to you, and shields side by side raise each other's Defense. It's also what Shield Slam takes (see Weapon Skills).\n`
     + `• Off-Hand Dagger: Quick Attack, a stab for 1 AP.\n`
     + `• Hand Bow: a shot for 1 AP. It starts each battle loaded; Reload (1 AP) readies the next one. It can't be fired while engaged.\n\n`
     + `A weapon that takes both hands leaves no room for an off hand: putting one on takes the off hand off (yours goes to the stash, anyone else sells theirs).`);
@@ -484,7 +491,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Shallow Water', `Wading into shallow water puts out Burn, and a unit standing in it at the end of its turn stops burning before it's hurt. A Blizzard or Frozen Ground can freeze it over, and Lightning Strike runs through it to the tiles around. Units thrown into deep water crash as if it were a wall.`);
   const made = [...Object.values(COVERS), ...Object.values(PROPS)];
   const breaks = (tough: number) => made.filter((m) => m.tough === tough).map((m) => m.name.toLowerCase()).join(', ');
-  const learnable = [...new Set([...Object.values(WEAPONS).flatMap((w) => w.skills), ...SKILL_TREES.flatMap((t) => t.skills)])].map((id) => SKILLS[id]);
+  const learnable = [...new Set([...Object.values(WEAPONS).flatMap((w) => w.skills), ...TREE_SKILLS])].map((id) => SKILLS[id]);
   const skillsWith = (tag: string) => learnable.filter((s) => hasTag(s, tag)).map((s) => s.name).join(', ');
   add('Battle', 'Breaking Terrain',
     `Heavy hits break what stands where they land, and the cover they strike over. The hit itself still counts that cover.\n\n`

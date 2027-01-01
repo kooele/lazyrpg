@@ -99,7 +99,7 @@
       "description": "Guards you one on one, and makes a wall beside your allies' shields.",
       "base": { "defense": 12 },
       "modifiers": {},
-      "skills": ["guard", "shield_slam"]
+      "skills": ["guard"]
     },
     "dagger": {
       "name": "Off-Hand Dagger", "pairName": "Dagger", "kg": 0.4,

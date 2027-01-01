@@ -4,10 +4,10 @@ import { ADVENTURER_GEAR, PALETTE } from '../data/content';
 import { classGear, classOf, rollClass, spendPoints } from './classes';
 import { rollGearQuality } from './gear';
 import {
-  FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
+  FACE_COUNT, FACIAL_HAIR, GEAR_KINDS, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
   type BodyModel, type Character, type FaceShape, type FacialHair, type HairColor, type HairStyle, type Look, type Sex, type SkinTone, type TraitId,
 } from '../data/types';
-import { newId, type Rng } from './character';
+import { newId, takeOff, type Rng } from './character';
 import { rollTalents } from './talent';
 import { rollTraits } from './traits';
 
@@ -184,7 +184,7 @@ export function randomPartyName(rng: Rng, avoid: ReadonlySet<string> = new Set()
 /**
  * A complete adventurer: random look and talents, a class that suits them (src/game/classes.ts) with its weapon, armor
  * and skill picks for their level, and gear of a quality rolled for it (adventurerGear).
- * `unarmed`: no weapon or armor (slaves). `classId`: that class instead of a rolled one.
+ * `unarmed`: no weapon or armor (slaves), and the points from what their weapon had taught them free. `classId`: that class instead of a rolled one.
  */
 export function randomAdventurer(
   level: number, rng: Rng, opts: { name?: string; avoidNames?: ReadonlySet<string>; unarmed?: boolean; unskilled?: boolean; classId?: ClassId } = {},
@@ -198,13 +198,14 @@ export function randomAdventurer(
     level,
     xp: 0,
     // Each piece rolled once: Masterwork, Fine or Common with chances growing per level, else Crude (adventurerGear).
-    ...(opts.unarmed ? { weapon: null, offhand: null, armor: null } : classGear(classId, rng, () => rollGearQuality(ADVENTURER_GEAR.chancePerLevel, level, rng()))),
+    ...classGear(classId, rng, () => rollGearQuality(ADVENTURER_GEAR.chancePerLevel, level, rng())),
     skillIds: [],
     appearance: { color: pick(PALETTE, rng), look },
     talents,
   };
   // Unskilled (a prisoner): every skill point left to spend.
   if (!opts.unskilled) spendPoints(c, classId, rng, 2);
+  if (opts.unarmed) for (const kind of GEAR_KINDS) takeOff(c, kind);
   // Traits are hidden from the party until they take effect.
   return { ...c, ...withHiddenTraits(rollTraits(level, rng)) };
 }
@@ -219,6 +220,7 @@ const withHiddenTraits = (traits: TraitId[]) => (traits.length ? { traits, hidde
 export function forgetSkills(c: Character): void {
   c.skillIds = [];
   delete c.skillRanks;
+  delete c.weaponSkills;
   delete c.passiveIds;
   delete c.body;
   delete c.skillBar;

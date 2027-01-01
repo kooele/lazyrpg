@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
-import { SKILLS, SKILL_TREES, prerequisites } from '../data/content';
+import { SKILLS, prerequisites } from '../data/content';
 import type { Character } from '../data/types';
-import { rankOf } from '../game/character';
+import { choiceWith, rankOf } from '../game/character';
 import { nodeState, type NodeState } from '../game/skillTree';
 import { COLORS, bakeChildren, hex, panel, skillIconImage, strokeGlow, text } from './widgets';
 
 /**
- * The whole-class skill board (Skills page, Mage and Warrior tabs): every subclass of the tab side by side in columns,
- * every skill in the row of its level. Ranked skills show a diamond per rank; an upgrade has a double frame and a line
+ * The skill board (Skills page): on the Mage and Warrior tabs every subclass of the tab side by side in columns, on the
+ * Weapon tab the weapon's own tree; every skill in the row of its level. Ranked skills show a diamond per rank; an upgrade has a double frame and a line
  * from the skill it replaces; a pick-one choice is joined by an "Or". Click learns a skill (or its next rank),
  * right-click unlearns a rank.
  */
@@ -27,14 +27,18 @@ export interface BoardBox {
   h: number;
 }
 
+/** A column of the board: a class tree, or a weapon's. */
+export interface BoardTree {
+  name: string;
+  skills: string[];
+}
+
 const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
 export function drawSkillBoard(
-  scene: Phaser.Scene, L: Phaser.GameObjects.Container, c: Character, tab: string, box: BoardBox,
+  scene: Phaser.Scene, L: Phaser.GameObjects.Container, c: Character, trees: BoardTree[], box: BoardBox,
   on: BoardHandlers, opts: { canSpend: boolean; touch: boolean; picked: string | null },
 ): void {
-  const trees = SKILL_TREES.filter((t) => t.tab === tab);
-  if (!trees.length) return;
   // Everything the board adds from here on is baked into one image at the end (see below).
   const from = L.list.length;
   L.add(panel(scene, box.x, box.y, box.w, box.h));
@@ -43,9 +47,11 @@ export function drawSkillBoard(
   const right = box.x + box.w - 8;
   const headY = box.y + 8;
   const top = headY + 26;
-  const bottom = box.y + box.h - 8;
+  /** Rows are at most this tall: a weapon's tree has few of them. */
+  const maxRow = 92;
   const levels = [...new Set(trees.flatMap((t) => t.skills.map((id) => SKILLS[id].level)))].sort((a, b) => a - b);
-  const rowH = (bottom - top) / levels.length;
+  const rowH = Math.min(maxRow, (box.y + box.h - 8 - top) / levels.length);
+  const bottom = top + rowH * levels.length;
   const colW = (right - left) / trees.length;
   const rowTop = (lv: number) => Math.round(top + levels.indexOf(lv) * rowH);
   const size = rowH >= 64 ? 36 : 32;
@@ -145,13 +151,13 @@ export function drawSkillBoard(
       void i;
     });
   }
-  const chosenPairs = new Set<string>();
+  const joined = new Set<string>();
   for (const t of trees) {
     for (const id of t.skills) {
-      const ch = SKILLS[id].choice;
-      if (!ch || chosenPairs.has(ch)) continue;
-      chosenPairs.add(ch);
-      const group = t.skills.filter((s) => SKILLS[s].choice === ch).sort((a, b) => pos[a].x - pos[b].x);
+      const others = choiceWith(c, id);
+      if (!others.length || joined.has(id)) continue;
+      const group = t.skills.filter((s) => s === id || others.includes(s)).sort((a, b) => pos[a].x - pos[b].x);
+      for (const s of group) joined.add(s);
       for (let k = 1; k < group.length; k++) {
         const a = group[k - 1], b = group[k];
         if (SKILLS[a].level !== SKILLS[b].level) continue;

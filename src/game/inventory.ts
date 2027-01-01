@@ -8,7 +8,7 @@ import {
   GEAR_KINDS, ITEM_KINDS, STAT_KEYS, isGearItem,
   type Character, type GameState, type Gear, type GearItem, type GearKind, type Item, type LootItem, type StatKey,
 } from '../data/types';
-import { deriveStats, grantXp, newId, wear } from './character';
+import { deriveStats, grantXp, newId, takeOff, wear } from './character';
 import { bothHands, gearName, offhandBlock, resaleValue } from './gear';
 import { traitXp } from './traits';
 
@@ -154,9 +154,8 @@ export function equipItem(state: GameState, memberId: string, itemId: string): s
 export function takeGear(state: GameState, c: Character): GearItem[] {
   const out: GearItem[] = [];
   for (const kind of GEAR_KINDS) {
-    const g = c[kind];
+    const g = takeOff(c, kind);
     if (g) out.push(makeItem(kind, g));
-    c[kind] = null;
   }
   gainItems(state, out, isAway(state, c));
   return out;

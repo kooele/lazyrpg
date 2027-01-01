@@ -1,6 +1,6 @@
 // Equipment with the real numbers from equipment.json (game.test.ts pins gear for its own damage numbers).
 import { describe, expect, it } from 'vitest';
-import { ARMORS, OFFHANDS, PAIR_SPLIT, QUALITIES, SKILLS, SKILL_TREES, WEAPONS, parseContent } from '../src/data/content';
+import { ARMORS, OFFHANDS, PAIR_SPLIT, QUALITIES, SKILLS, WEAPONS, parseContent } from '../src/data/content';
 import equipmentJson from '../src/data/equipment.json';
 import skillsJson from '../src/data/skills.json';
 import { ENEMIES } from '../src/data/enemies';
@@ -49,7 +49,7 @@ describe('equipment data (Equipment Stats sheet)', () => {
     expect(Object.values(WEAPONS).filter((w) => !w.builtIn && w.hands === 1).map((w) => w.id)).toEqual(['sword', 'mace', 'dagger']);
     const row = (id: string) => ({ base: OFFHANDS[id].base, modifiers: OFFHANDS[id].modifiers, skills: OFFHANDS[id].skills });
     expect(Object.keys(OFFHANDS)).toEqual(['shield', 'dagger', 'hand_bow']);
-    expect(row('shield')).toEqual({ base: { defense: 12 }, modifiers: {}, skills: ['guard', 'shield_slam'] });
+    expect(row('shield')).toEqual({ base: { defense: 12 }, modifiers: {}, skills: ['guard'] });
     expect(row('dagger')).toEqual({ base: { pAtk: 6, mAtk: 4, pPen: 2 }, modifiers: {}, skills: ['quick_attack'] });
     expect(row('hand_bow')).toEqual({ base: { pAtk: 8, mAtk: 4 }, modifiers: {}, skills: ['hand_bow_shot', 'reload'] });
   });
@@ -131,7 +131,7 @@ describe('stats from gear', () => {
     expect(offhandBlock(c)).toBeNull();
     wear(c, 'offhand', gear('shield'));
     expect(offhandOf(c)?.id).toBe('shield');
-    expect(allSkills(c)).toEqual(expect.arrayContaining(['guard', 'shield_slam']));
+    expect(allSkills(c)).toContain('guard');
     expect(figureKit(c).art).toBe('mace+shield');
     // Anything that checks a loadout drops an off hand there's no hand for.
     c.weapon = gear('bow');
@@ -254,7 +254,7 @@ describe('bows', () => {
 
 describe('weapon skills', () => {
   it('Shield Slam: 60% P.Atk + 120% Def, 2 AP, 30 mana, 2-turn cooldown', () => {
-    const u = makeUnit(kit('sword+shield'), 'player', { x: 3, y: 3 });
+    const u = makeUnit({ ...kit('sword+shield'), skillIds: ['shield_slam'] }, 'player', { x: 3, y: 3 });
     const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], makeRng(1));
     const want = battle.hitDamage(u, e, { pAtk: 0.6, def: 1.2 });
@@ -285,7 +285,6 @@ describe('weapon skills', () => {
   });
 
   it('Circle Swing belongs to the 2-handed weapons: weapon range for the greatsword, range - 0.5 at 125% for the spear', () => {
-    expect(SKILL_TREES.find((t) => t.id === 'weapon_master')!.skills).toEqual(['double_strike', 'execute', 'power_strike', 'in_the_zone']);
     const u = makeUnit(kit('spear'), 'player', { x: 4, y: 3 });
     const near = makeUnit(kit('spear', ''), 'enemy', { x: 5, y: 4 });
     const far = makeUnit(kit('spear', ''), 'enemy', { x: 6, y: 3 });

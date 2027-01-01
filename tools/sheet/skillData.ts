@@ -87,7 +87,7 @@ function rankRows(c: GameContent, cls: string, tree: string, s: SkillDef): unkno
 }
 
 
-/** The Skill Data tab: tree skills (with a row per extra rank), passives, weapon skills and basic abilities. */
+/** The Skill Data tab: tree skills (with a row per extra rank; a weapon's with every weapon that teaches it), passives, weapon skills and basic abilities. */
 export function skillDataRows(c: GameContent = CONTENT): unknown[][] {
   const SKILLS = c.skills;
   const sd: unknown[][] = [['Reference only: generated from skills.json, which is the source. Edits here don\'t change the game and are overwritten on the next export. Rank 2+ rows list only what changes from the rank before. Requires: skill names with a rank, e.g. "Charge", "Engage 2", "Double Strike Max". Rows with the same Choice are a pick-one choice.'], [...SKILL_DATA_COLUMNS]];
@@ -98,6 +98,10 @@ export function skillDataRows(c: GameContent = CONTENT): unknown[][] {
     }
     sd.push([]);
   }
+  const taught = new Map<string, string[]>();
+  for (const t of Object.values(c.weaponTrees)) for (const id of t.skills) taught.set(id, [...(taught.get(id) ?? []), c.weapons[t.weapon].name]);
+  for (const [id, ws] of taught) sd.push(skillRow(c, 'Weapon', ws.join(', '), SKILLS[id].level, SKILLS[id], 1), ...rankRows(c, 'Weapon', ws.join(', '), SKILLS[id]));
+  sd.push([]);
   for (const id of c.passives.skills) sd.push(skillRow(c, 'Passive', 'Any', `Slot (${c.passives.levels.join(', ')})`, SKILLS[id]));
   sd.push([]);
   // Weapon skills: each with the weapons and off hands that give it (moded basic attacks listed per mode).

@@ -90,22 +90,35 @@ describe('sheet import', () => {
     expect(c.skills.engage.choice).toBe('opener');
     expect(c.skills.tough_it_out.choice).toBe('opener');
     expect(importSkillData(sheet(undefined, r.text), r.text).changes).toEqual([]);
-    expect(importSkillData(sheet((rows, col) => (rowOf(rows, 'execute')[col('Upgrade Of')] = 'Double Strike')), JSON_TEXT).text).toMatch(/"upgradeOf": "double_strike"/);
+    expect(importSkillData(sheet((rows, col) => (rowOf(rows, 'sucker_punch')[col('Upgrade Of')] = 'Kick')), JSON_TEXT).text).toMatch(/"upgradeOf": "kick"/);
     expect(() => importSkillData(sheet((rows, col) => (rowOf(rows, 'blitz')[col('Requires')] = 'Flying Kick')), JSON_TEXT)).toThrow(/Requires "Flying Kick"/);
   });
 
   it('moves skills between trees, makes new trees and drops emptied ones', () => {
     const r = importSkillData(sheet((rows, col) => {
-      rowOf(rows, 'execute')[col('Tree')] = 'Vanguard';
-      for (const id of ['kick', 'pocket_sand', 'tough_it_out', 'sucker_punch', 'brutalize']) rowOf(rows, id)[col('Tree')] = 'Brawler';
+      rowOf(rows, 'stealth')[col('Tree')] = 'Vanguard';
+      for (const id of ['kick', 'pocket_sand', 'tough_it_out', 'sucker_punch']) rowOf(rows, id)[col('Tree')] = 'Brawler';
     }), JSON_TEXT);
     const c = load(r.text);
     const tree = (id: string) => c.skillTrees.find((t) => t.id === id);
-    expect(tree('vanguard')!.skills).toContain('execute');
-    expect(tree('weapon_master')!.skills).not.toContain('execute');
-    expect(tree('brawler')).toMatchObject({ name: 'Brawler', tab: 'warrior', skills: ['kick', 'pocket_sand', 'tough_it_out', 'sucker_punch', 'brutalize'] });
+    expect(tree('vanguard')!.skills).toContain('stealth');
+    expect(tree('assassin')!.skills).not.toContain('stealth');
+    expect(tree('brawler')).toMatchObject({ name: 'Brawler', tab: 'warrior', skills: ['kick', 'pocket_sand', 'tough_it_out', 'sucker_punch'] });
     expect(tree('infighter')).toBeUndefined();
     expect(() => find(r.text, ['skillTrees'])).not.toThrow();
+  });
+
+  it("a weapon's skills read back their numbers, ranks and level; the weapons that teach them stay as they are", () => {
+    const r = importSkillData(sheet((rows, col) => {
+      rowOf(rows, 'double_strike', 3)[col('Mana Cost')] = '45';
+      rowOf(rows, 'execute')[col('Level Unlock')] = '6';
+      rowOf(rows, 'execute')[col('Tree')] = 'Vanguard'; // not read
+    }), JSON_TEXT);
+    const c = load(r.text);
+    expect(c.skills.double_strike.higherRanks!.map((s) => s.mana)).toEqual([30, 45]);
+    expect(c.skills.execute.level).toBe(6);
+    expect(r.changes).toHaveLength(2);
+    expect(c.weaponTrees).toEqual(load(JSON_TEXT).weaponTrees);
   });
 
   it('skips unknown skills and writes nothing that would not load', () => {

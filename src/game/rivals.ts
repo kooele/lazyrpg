@@ -2,10 +2,10 @@
 // to them, how each member spends the day, the party's gold, and who they take on. By the same rules and prices as the
 // player's party, with nobody there to see it: none of their hidden traits are revealed. Pure logic (no Phaser).
 import { MAX_PARTY_SIZE, QUALITIES } from '../data/content';
-import { classGear, classOf, rollClass } from './classes';
+import { classOf, equipAs, rollClass } from './classes';
 import { GUILD, foodOfQuality, foodQuality, isResidence, type CityLodging, type FoodTier, type Living } from '../data/guild';
-import type { FreeAdventurer, GameState, RivalMember, RivalParty } from '../data/types';
-import type { Rng } from './character';
+import { GEAR_KINDS, type Character, type FreeAdventurer, type GameState, type RivalMember, type RivalParty } from '../data/types';
+import { takeOff, type Rng } from './character';
 import { changeHealth, changeMorale, combatPenalty, foodMorale, healthLoss, healthOf, injuryRatio, lodgingMorale, moraleOf, ownActivity, questMoraleLoss, spendDay } from './condition';
 import { contractExpectations, hallOf, isSlave, obedienceAfterDay, quitter, relationshipOf, renownPremium, slaveContract, slaveRelationship, slaveTax, talentPriceFactor } from './contracts';
 import { askingPrice, offerObedience, toOffer } from './slaveMarket';
@@ -234,7 +234,11 @@ export const rivalOf = (a: FreeAdventurer): RivalMember => ({ character: a.chara
 /** A member leaves a rival party: an adventurer who quits goes back to the guild hall (quitter); a slave to the slave market, without their gear. */
 export function leaveRival(state: GameState, p: RivalParty, m: RivalMember): void {
   p.members = p.members.filter((x) => x !== m);
-  if (isSlave(m.character)) state.market.slaves.push(toOffer({ ...m.character, weapon: null, armor: null }));
+  if (isSlave(m.character)) {
+    const c = { ...m.character };
+    for (const kind of GEAR_KINDS) takeOff(c, kind);
+    state.market.slaves.push(toOffer(c));
+  }
   else state.guild.pool.push(quitter({ character: m.character, greed: m.greed, patience: GUILD.contract.patience, refusedUntil: 0 }));
 }
 
@@ -318,10 +322,9 @@ function buySlave(state: GameState, p: RivalParty, level: number, rng: Rng, news
   const price = askingPrice(state, o);
   p.gold = p.gold - price - kit;
   m.slaves = m.slaves.filter((x) => x !== o);
-  p.members.push({
-    character: { ...o.character, ...classGear(classOf(o.character) ?? rollClass(rng, o.character.talents ?? {}), rng, () => 'crude'), contract: slaveContract('market', price, offerObedience(o), o.greed) },
-    greed: o.greed ?? 1,
-  });
+  const c: Character = { ...o.character, contract: slaveContract('market', price, offerObedience(o), o.greed) };
+  equipAs(c, classOf(c) ?? rollClass(rng, c.talents ?? {}), rng, () => 'crude');
+  p.members.push({ character: c, greed: o.greed ?? 1 });
   news(`${p.name} bought a slave, ${o.character.name} (level ${o.character.level}).`);
   return true;
 }

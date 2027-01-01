@@ -1,5 +1,5 @@
 // Save / load. Saves are pretty-printed JSON so players can read (and edit!) them.
-import { GEAR_DEFS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
+import { GEAR_DEFS, MAX_PARTY_SIZE, NAME_MAX_LENGTH, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPON_TREES, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
 import { FOOD_TIERS, GUILD, SCHEDULES, type FoodTier, type Schedule } from '../data/guild';
 import { ENEMIES, ENEMY_GROUPS, LOOT } from '../data/enemies';
 import {
@@ -294,10 +294,19 @@ function validateCharacter(raw: unknown, path: string, opts: { member?: boolean 
   };
   const kept = Object.fromEntries(Object.entries(ranks).filter(([sid, n]) => skills.includes(sid) && n > 1));
   if (Object.keys(kept).length) out.skillRanks = kept;
-  // Prerequisites and pick-one choices (they can change between versions): what breaks them is unlearned.
+  // The weapon's tree, prerequisites and pick-one choices (they can change between versions): what breaks them is unlearned.
   tidyTreeSkills(out);
   if (body && Object.keys(body).length) out.body = body;
   if (passives.length) out.passiveIds = passives;
+  // What they had learned with other weapons: anything those no longer teach is forgotten.
+  if (r.weaponSkills !== undefined) {
+    const known = Object.entries(obj(r.weaponSkills, `${path}.weaponSkills`)).map(([w, list]) => {
+      const p = `${path}.weaponSkills.${w}`;
+      const learned = Object.entries(obj(list, p)).filter(([sid]) => WEAPON_TREES[w]?.skills.includes(sid));
+      return [w, Object.fromEntries(learned.map(([sid, v]) => [sid, Math.min(SKILLS[sid].maxRank, int(v, `${p}.${sid}`, 1, 99))]))] as const;
+    }).filter(([w, list]) => w !== weapon?.type && Object.keys(list).length);
+    if (known.length) out.weaponSkills = Object.fromEntries(known);
+  }
   if (r.wealth !== undefined) {
     const w = int(r.wealth, `${path}.wealth`, 0);
     if (w) out.wealth = w;

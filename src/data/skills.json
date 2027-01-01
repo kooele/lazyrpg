@@ -49,6 +49,7 @@
     "hitPerMana": "Zones: extra Magical damage per hit for each point of mana the skill spent (Explosion!: 1.5 per mana).",
     "edgeDamage": "Zones: the hit falls off with distance from the aimed tile, down to this share at the zone's edge (Explosion!: 1/3).",
     "loaded": "true = has to be loaded: it starts each battle loaded, and after each use needs the skill that \"loads\" it (Hand Bow Shot).",
+    "needsOffhand": "Weapon-tree skills: the off hand (equipment.json) it takes to learn and use it (Shield Slam: shield).",
     "loads": "The skill id this one readies again; it can only be used while that skill is empty (Reload).",
     "opponentDamage": "Passives: changes the damage the unit takes from the enemy it's engaged with (-0.15 = 15% less; Guard).",
     "shieldWall": "Passives: { defense, max }: + this share of Defense for each ally next to the unit that has this passive too, up to max (Guard).",
@@ -168,7 +169,7 @@
     "shield_slam": {
       "name": "Shield Slam", "description": "Slam an enemy within your weapon's range with your shield.",
       "tags": ["weapon", "melee", "engage", "physical", "smashing"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "weaponRange": 1, "minRange": 1, "cooldown": 2, "mana": 30,
+      "target": "unit", "affects": "enemy", "range": 1.5, "weaponRange": 1, "minRange": 1, "cooldown": 2, "mana": 30, "level": 5, "needsOffhand": "shield",
       "hits": [{ "pAtk": 0.6, "def": 1.2 }]
     },
     "quick_attack": {
@@ -499,7 +500,7 @@
     "brutalize": {
       "name": "Brutalize", "description": "Wind up a devastating blow on an adjacent tile. It lands at the start of your next turn on whoever stands there, friend or foe.",
       "tags": ["physical", "shattering"],
-      "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 40, "level": 6,
+      "target": "ground", "affects": "any", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 40, "level": 5,
       "zone": { "radius": 0, "turns": 1, "hit": { "pAtk": 2.5 }, "endTurnHits": 0, "delayed": true }
     },
     "tooth_for_tooth": {
@@ -552,29 +553,30 @@
       "hits": [{ "pAtk": 2.5 }], "pPenPct": 40, "recoilIfSurvives": { "pAtk": 1 }
     },
     "double_strike": {
-      "name": "Double Strike", "description": "Hit an enemy with your basic attack twice, the second time at half strength.",
+      "name": "Double Strike", "description": "Hit an enemy with your basic attack twice, the second time with less force.",
       "tags": ["weapon"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 20,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 20,
       "basicAttack": 2, "basicAttackDamage": [1, 0.5],
-      "ranks": [{ "basicAttackDamage": [1, 0.75], "cooldown": 2, "mana": 30 }, { "basicAttackDamage": [1, 1], "cooldown": 1, "mana": 40 }]
+      "ranks": [{ "basicAttackDamage": [1, 0.6], "mana": 30 }, { "basicAttackDamage": [1, 0.7], "mana": 40 }]
     },
     "execute": {
       "name": "Execute", "description": "Hit an enemy with your basic attack, dealing more damage the more Health it has lost.",
       "tags": ["weapon"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 20, "level": 3,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 20, "level": 5,
       "basicAttack": 1, "missingHpBonus": { "max": 2, "atHealth": 0.25 },
       "ranks": [{ "missingHpBonus": { "max": 2.5, "atHealth": 0.25 }, "mana": 30 }]
     },
     "power_strike": {
       "name": "Power Strike", "description": "A heavy blow with your weapon that carries through to whoever stands behind the target, allies included.",
       "tags": ["weapon", "smashing"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 40, "level": 4,
-      "basicAttack": 1, "basicAttackDamage": [1.5], "pierce": 1
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 20,
+      "basicAttack": 1, "basicAttackDamage": [1.3], "pierce": 0.8,
+      "ranks": [{ "basicAttackDamage": [1.4], "pierce": 0.9, "mana": 30 }, { "basicAttackDamage": [1.5], "pierce": 1, "mana": 40 }]
     },
     "in_the_zone": {
       "name": "In the Zone", "description": "Focus: next turn, two of your basic attacks are free.",
       "tags": [],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 3, "mana": 60, "level": 6,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 3, "mana": 60, "level": 12,
       "applyStatus": [{ "status": "in_the_zone", "turns": 2, "stacks": 2 }]
     },
     "circle_swing": {
@@ -1347,8 +1349,17 @@
     { "id": "elementalist", "name": "Elementalist", "tab": "mage", "skills": ["ignite", "freeze", "fireball", "iceblast", "fire_weapon", "ice_weapon", "draft", "rain", "sonic_boom", "lightning_strike", "firestorm", "blizzard"] },
     { "id": "cleric", "name": "Cleric", "tab": "mage", "skills": ["heal", "cleanse", "protection", "barrier", "quick_cleanse", "deep_cleanse", "emergency_heal", "smite", "soul_ignition", "revelation"] },
     { "id": "vanguard", "name": "Vanguard", "tab": "warrior", "skills": ["charge", "engage", "blitz", "heroic_leap"] },
-    { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "tough_it_out", "sucker_punch", "brutalize"] },
-    { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["stealth", "backstab", "shadow_step", "flicker_strike", "hit_and_run", "life_risking_strike"] },
-    { "id": "weapon_master", "name": "Weapon Master", "tab": "warrior", "skills": ["double_strike", "execute", "power_strike", "in_the_zone"] }
-  ]
+    { "id": "infighter", "name": "Infighter", "tab": "warrior", "skills": ["kick", "pocket_sand", "tough_it_out", "sucker_punch"] },
+    { "id": "assassin", "name": "Assassin", "tab": "warrior", "skills": ["stealth", "shadow_step", "flicker_strike", "hit_and_run"] }
+  ],
+
+  "weaponTrees": {
+    "_comment": "What each weapon teaches (by its id in equipment.json), for a skill point a rank like the other trees: only while it's in hand. choices: skills of a tree of which only one can be learned. A skill can be in several weapons' trees; a weapon without one here teaches nothing.",
+    "sword": { "skills": ["double_strike", "execute", "shield_slam"], "choices": [["execute", "shield_slam"]] },
+    "mace": { "skills": ["brutalize", "shield_slam"], "choices": [["brutalize", "shield_slam"]] },
+    "dagger": { "skills": ["backstab", "life_risking_strike", "in_the_zone"] },
+    "greatsword": { "skills": ["execute", "life_risking_strike", "brutalize"], "choices": [["execute", "life_risking_strike", "brutalize"]] },
+    "spear": { "skills": ["power_strike"] },
+    "bow": { "skills": ["double_strike", "in_the_zone"] }
+  }
 }

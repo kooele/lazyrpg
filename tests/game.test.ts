@@ -37,7 +37,7 @@ function hero(weaponId = 'sword', skillIds: string[] = [], name = 'H'): Characte
 
 /** A hero with a Crude Shield beside the sword. */
 function shielded(): Character {
-  return { ...hero('sword'), offhand: gear('shield') };
+  return { ...hero('sword', ['shield_slam']), offhand: gear('shield') };
 }
 
 /** A level-6 Sword user: Health 750, Defense 63 (x0.613 damage), Resist 50. */
@@ -140,7 +140,9 @@ describe('stats and content files', () => {
 
     it('Double Strike, Execute, Charge, Kick and Tough It Out ranks; Blitz and Heroic Leap upgrade Charge at any rank, one or the other', () => {
       const ds = [SKILLS.double_strike, ...SKILLS.double_strike.higherRanks!];
-      expect(ds.map((r) => [r.basicAttackDamage, r.cooldown, r.mana])).toEqual([[[1, 0.5], 3, 20], [[1, 0.75], 2, 30], [[1, 1], 1, 40]]);
+      expect(ds.map((r) => [r.basicAttackDamage, r.cooldown, r.mana])).toEqual([[[1, 0.5], 2, 20], [[1, 0.6], 2, 30], [[1, 0.7], 2, 40]]);
+      const ps = [SKILLS.power_strike, ...SKILLS.power_strike.higherRanks!];
+      expect(ps.map((r) => [r.basicAttackDamage, r.pierce, r.cooldown, r.mana])).toEqual([[[1.3], 0.8, 2, 20], [[1.4], 0.9, 2, 30], [[1.5], 1, 2, 40]]);
       const ch = [SKILLS.charge, ...SKILLS.charge.higherRanks!];
       expect(ch.map((r) => [r.rangeScale, r.hits![0].pAtk, r.mana])).toEqual([[0.75, 0.8, 20], [1, 1, 30], [1.25, 1.2, 40]]);
       const ex = [SKILLS.execute, ...SKILLS.execute.higherRanks!];
@@ -180,12 +182,12 @@ describe('stats and content files', () => {
       const ok = parseContent(withSkills({
         charge: { ranks: [{ range: 4 }] },
         blitz: { requires: { engage: 1, charge: 'max' } },
-        double_strike_ii: { ...skillsJson.skills.double_strike, name: 'Double Strike II', level: 10, upgradeOf: 'double_strike' },
-      }, (ts) => tree(ts, 'weapon_master').skills.push('double_strike_ii')), equipmentJson);
+        kick_ii: { ...skillsJson.skills.kick, name: 'Kick II', level: 10, upgradeOf: 'kick' },
+      }, (ts) => tree(ts, 'infighter').skills.push('kick_ii')), equipmentJson);
       expect(prerequisites(ok.skills, ok.skills.blitz)).toEqual({ engage: 1, charge: 2 });
-      expect(prerequisites(ok.skills, ok.skills.double_strike_ii)).toEqual({ double_strike: 1 }); // an upgrade needs any rank
-      const atMax = parseContent(withSkills({ double_strike_ii: { ...skillsJson.skills.double_strike, name: 'Double Strike II', level: 10, upgradeOf: 'double_strike', requires: { double_strike: 'max' } } }, (ts) => tree(ts, 'weapon_master').skills.push('double_strike_ii')), equipmentJson);
-      expect(prerequisites(atMax.skills, atMax.skills.double_strike_ii)).toEqual({ double_strike: 3 }); // unless it asks for more
+      expect(prerequisites(ok.skills, ok.skills.kick_ii)).toEqual({ kick: 1 }); // an upgrade needs any rank
+      const atMax = parseContent(withSkills({ kick_ii: { ...skillsJson.skills.kick, name: 'Kick II', level: 10, upgradeOf: 'kick', requires: { kick: 'max' } } }, (ts) => tree(ts, 'infighter').skills.push('kick_ii')), equipmentJson);
+      expect(prerequisites(atMax.skills, atMax.skills.kick_ii)).toEqual({ kick: 3 }); // unless it asks for more
       expect(() => parseContent(withSkills({ blitz: { requires: { engage: 2 } } }), equipmentJson)).toThrow(/blitz.requires.engage.*asks for rank 2, but "engage" has 1/);
       expect(() => parseContent(withSkills({ blitz: { requires: { fireball: 1 } } }), equipmentJson)).not.toThrow();
       expect(() => parseContent(withSkills({ blitz: { requires: { overwatch: 1 } } }), equipmentJson)).toThrow(/not a skill-tree skill/);
@@ -198,8 +200,8 @@ describe('stats and content files', () => {
       expect(() => parseContent(withSkills({ engage: { choice: 'opener' }, tough_it_out: { choice: 'opener' } }), equipmentJson)).not.toThrow();
       expect(() => parseContent(withSkills({ engage: { choice: 'opener' } }), equipmentJson)).toThrow(/"opener" needs at least two skills/);
       expect(() => parseContent(withSkills({ engage: { choice: 'opener' }, blitz: { choice: 'opener', requires: { engage: 1 } } }), equipmentJson)).toThrow(/same choice/);
-      expect(() => parseContent(withSkills({ execute: { upgradeOf: 'double_strike' }, power_strike: { upgradeOf: 'double_strike' } }), equipmentJson)).toThrow(/several upgrades/);
-      expect(() => parseContent(withSkills({ execute: { upgradeOf: 'double_strike', choice: 'ds' }, power_strike: { upgradeOf: 'double_strike', choice: 'ds' } }), equipmentJson)).not.toThrow();
+      expect(() => parseContent(withSkills({ pocket_sand: { upgradeOf: 'kick' }, sucker_punch: { upgradeOf: 'kick' } }), equipmentJson)).toThrow(/several upgrades/);
+      expect(() => parseContent(withSkills({ pocket_sand: { upgradeOf: 'kick', choice: 'ds' }, sucker_punch: { upgradeOf: 'kick', choice: 'ds' } }), equipmentJson)).not.toThrow();
     });
   });
 

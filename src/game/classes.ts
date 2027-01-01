@@ -3,8 +3,8 @@
 // and skills (classOf), so a member who leaves the party for the hall has one too.
 import { CLASSES, CLASS_IDS, type ClassId } from '../data/classes';
 import { WEAPONS, maxBodyRank, passiveSlotsForLevel } from '../data/content';
-import type { Character, QualityId, StatKey, Talents } from '../data/types';
-import { bodyStats, freePoints, rankOf, type Rng } from './character';
+import { GEAR_KINDS, type Character, type QualityId, type StatKey, type Talents } from '../data/types';
+import { bodyStats, freePoints, rankOf, wear, type Rng } from './character';
 import { gear } from './gear';
 import { learnBlock, learnSkill } from './skillTree';
 import { growthRate, talentOf } from './talent';
@@ -27,15 +27,20 @@ export function rollClass(rng: Rng, talents: Talents): ClassId {
   return fit(b, talents) > fit(a, talents) ? b : a;
 }
 
-/** The class an adventurer is closest to, going by their skills, passives and weapon; null for someone who has learned nothing. */
-export function classOf(c: Pick<Character, 'skillIds' | 'passiveIds' | 'weapon'>): ClassId | null {
-  if (!c.skillIds.length) return null;
+/**
+ * The class an adventurer is closest to, going by their skills, passives and weapon (and, for someone without one, what they
+ * had learned with theirs: a slave's); null for someone who has learned nothing.
+ */
+export function classOf(c: Pick<Character, 'skillIds' | 'passiveIds' | 'weapon' | 'weaponSkills'>): ClassId | null {
+  const weapons = c.weapon ? [c.weapon.type] : Object.keys(c.weaponSkills ?? {});
+  const skillIds = c.weapon ? c.skillIds : [...new Set([...c.skillIds, ...weapons.flatMap((w) => Object.keys(c.weaponSkills![w]))])];
+  if (!skillIds.length) return null;
   const match = (id: ClassId) => {
     const k = CLASSES[id];
-    const skills = c.skillIds.reduce((n, s) => n + (k.core.includes(s) ? 2 : k.extras.includes(s) ? 1 : -1), 0);
+    const skills = skillIds.reduce((n, s) => n + (k.core.includes(s) ? 2 : k.extras.includes(s) ? 1 : -1), 0);
     // The skill a class learns first says the most about someone who has few.
-    return skills + (c.skillIds.includes(k.core[0]) ? 1 : 0) + (c.passiveIds ?? []).reduce((n, p) => n + (p === k.passives[0] ? 2 : k.passives.includes(p) ? 1 : 0), 0)
-      + (c.weapon && k.weapons.includes(c.weapon.type) ? 3 : 0);
+    return skills + (skillIds.includes(k.core[0]) ? 1 : 0) + (c.passiveIds ?? []).reduce((n, p) => n + (p === k.passives[0] ? 2 : k.passives.includes(p) ? 1 : 0), 0)
+      + (weapons.some((w) => k.weapons.includes(w)) ? 3 : 0);
   };
   return CLASS_IDS.reduce((best, id) => (match(id) > match(best) ? id : best));
 }
@@ -48,6 +53,12 @@ export const className = (c: Parameters<typeof classOf>[0]): string => {
 
 /** "Level 5 Guardian", or "Level 5" for someone without a class. */
 export const levelClass = (c: Pick<Character, 'level'> & Parameters<typeof classOf>[0]): string => [`Level ${c.level}`, className(c)].filter(Boolean).join(' ');
+
+/** Put a class's gear on someone without any (classGear). */
+export function equipAs(c: Character, id: ClassId, rng: Rng, quality: () => QualityId): void {
+  const g = classGear(id, rng, quality);
+  for (const kind of GEAR_KINDS) if (g[kind]) wear(c, kind, g[kind]);
+}
 
 /** A class's gear: a weapon, an off hand if that leaves a hand free, and armor, each of a quality of its own. */
 export function classGear(id: ClassId, rng: Rng, quality: () => QualityId): Pick<Character, 'weapon' | 'offhand' | 'armor'> {
@@ -62,7 +73,7 @@ const EXTRA_CHANCE = 0.25;
 /** How often a skill point goes into a skill rather than Body (while there's something to learn). */
 const SKILL_SHARE = 0.6;
 
-/** The next skill (or rank) in the class's order the character can learn now. */
+/** The next skill (or rank) in the class's order the character can learn now (what another weapon of the class teaches is passed over). */
 function nextCore(c: Character, id: ClassId): string | undefined {
   const listed: Record<string, number> = {};
   return CLASSES[id].core.find((s) => {
