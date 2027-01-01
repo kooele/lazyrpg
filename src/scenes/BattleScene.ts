@@ -4,12 +4,12 @@ import { blessingBonus } from '../game/church';
 import { isGameOver, needsLeader } from '../game/leader';
 import { enemyBoost } from '../game/campaign';
 import { SKILLS, STATUSES, hasTag, isSupport, skillStatText, strengthText } from '../data/content';
-import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data/types';
+import type { ApCost, Character, Quest, SkillDef, StatKey, Stats, ZoneDef } from '../data/types';
 import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
 import { aiTurn, takeStep, turnOrder, watchesForOverwatch, wavering, type AiStep } from '../game/ai';
 import {
   AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, dirTo, hitKind, isCalm, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
-  type BattleEvent, type GroundChange, type MoveResult, type Status, type Unit,
+  type BattleEvent, type GroundChange, type MoveResult, type Status, type Unit, shareOf, type Zone,
 } from '../game/battle';
 import { burnsFor, spotKey, toughness } from '../game/ground';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
@@ -102,10 +102,15 @@ interface UnitView {
   clock: number;
   strides: number;
   walk: number;
+  /** Which way it looks: right (1) or left (-1). */
+  facing?: 1 | -1;
   moving?: boolean;
   /** Lying where they fell (Battle.fall): bleeding out or stabilized. */
   down?: boolean;
 }
+
+/** The look of an area a spell is about to strike again (see drawZones). */
+const AGAIN: ZoneDef = { radius: 0, turns: 1, applyStatus: [], endTurnHits: 0, delayed: true };
 
 /** How far above the map the view reaches, in tiles: what the tallest foe in the top row sticks out by. */
 const HEADROOM = 0.7;
@@ -521,7 +526,7 @@ export class BattleScene extends Phaser.Scene {
   private canPick(u: Unit, id: string): boolean {
     const b = this.battle;
     // Cooldowns as the battle sees them: a Quick Cast that's on can still be cancelled.
-    if (!b.canUseSkill(u, id) || !b.isReady(u, id)) return false;
+    if (!this.asPlanned(() => b.canUseSkill(u, id)) || !b.isReady(u, id)) return false;
     const s = b.def(u, id);
     if (!this.plan || s.switchMode || s.toggleStatus) return true;
     if (s.target === 'move') return false;
@@ -910,7 +915,12 @@ export class BattleScene extends Phaser.Scene {
   private drawZones(): void {
     const b = this.battle;
     // Enemy traps are hidden from the player.
-    const zones = b.zones.filter((z) => b.zoneKnown(z, 'player'));
+    const zones: (Pick<Zone, 'def' | 'tiles'> & Partial<Zone>)[] = b.zones.filter((z) => b.zoneKnown(z, 'player'));
+    // Where an area spell strikes again next turn (Double Cast), marked like a Lightning Strike on its way.
+    for (const u of b.living('player')) {
+      const spell = u.echo && SKILLS[u.echo.skillId];
+      if (spell?.target === 'ground') zones.push({ def: AGAIN, tiles: new Set(b.areaTiles(u, spell, u.echo!.tile).map((p) => key(p.x, p.y))) });
+    }
     const lines = b.burningLines();
     const sig = zones.map((z) => `${z.element}:${z.def.delayed ? 1 : 0}:${[...z.tiles].join(';')}`).join('|') + lines.map(spotKey).join(';');
     if (sig === this.zoneKey) return;
@@ -987,10 +997,23 @@ export class BattleScene extends Phaser.Scene {
       if (view.moving) view.strides += dt / view.gait.stepMs;
       view.walk = Phaser.Math.Clamp(view.walk + (view.moving ? dt : -dt) / 120, 0, 1);
       const p = poseOf(view.gait, view.clock, view.strides, view.walk);
-      const facing = this.battle.unit(uid).team === 'enemy' ? -1 : 1;
+      const facing = this.turnFigure(uid, view, body);
       const h = 62 * K * view.size;
       body.setPosition(p.ahead * h * facing, -p.up * h).setAngle(p.lean * facing).setScale(p.wide, p.tall);
     }
+  }
+
+  /**
+   * Which way a figure looks (1: right): the party right and its enemies left, except that an engaged unit turns with its
+   * opponent. Straight above or below it, it keeps looking the way it was.
+   */
+  private turnFigure(uid: string, view: UnitView, body: Phaser.GameObjects.Container): 1 | -1 {
+    const u = this.battle.unit(uid);
+    const opp = this.battle.opponentOf(u);
+    const facing = opp ? (Math.sign(opp.x - u.x) as 1 | -1 | 0) || view.facing || 1 : u.team === 'enemy' ? -1 : 1;
+    if (view.facing !== facing) for (const img of body.list) (img as Phaser.GameObjects.Image).setFlipX(facing < 0);
+    view.facing = facing;
+    return facing;
   }
 
   /** HP bar (green/yellow/red) with the shield as a light-blue extension, a mana bar under it (units with mana), plus status tags. */
@@ -1593,7 +1616,7 @@ export class BattleScene extends Phaser.Scene {
         // AP along the bottom as icons, mana in blue at the bottom right: what it costs this unit now
         // (Quick Cast and In the Zone lower it).
         const cost = b.apCost(u, s);
-        const mana = b.skillMana(u, s);
+        const mana = this.asPlanned(() => b.skillMana(u, s));
         const by = y + SLOT_H - 8;
         // Quick Cast is on: costs it lowers (2 or 3 AP down to 1) are highlighted green.
         const quickened = !toggledOn && !cancellable && cost === 1 && s.ap > 1;
@@ -1648,7 +1671,9 @@ export class BattleScene extends Phaser.Scene {
     const left = b.usesLeft(u, id);
     const uses = left === undefined ? '' : left === 0 ? '\nNo uses left this battle.' : `\n${left} of ${raw.uses} uses left this battle.`;
     const cancel = b.isCancellable(u, raw) ? `\nOn this turn. Use again to cancel: refunds ${b.skillMana(u, raw)} mana and the cooldown.` : '';
-    const burn = s.mana && b.skillMana(u, s) !== s.mana ? `\nAmplify: Costs ${b.skillMana(u, s)} Mana` : '';
+    const cost = this.asPlanned(() => b.skillMana(u, s));
+    const because = [b.manaCost(u, 100) !== 100 ? 'Amplify' : '', this.asPlanned(() => b.manaflow(u, s)) ? 'Manaflow' : ''].filter(Boolean).join(', ');
+    const burn = s.mana && cost !== s.mana ? `\n${because}: Costs ${cost} Mana` : '';
     this.showInfo(`${s.name}\n${skillStatText(s)}${burn}${modeLine}${cancel || (cd > 0 ? `\nReady ${cd === 1 ? 'next turn' : `in ${cd} turns`}.` : '')}${uses}${load}${why}`);
   }
 
@@ -1744,6 +1769,9 @@ export class BattleScene extends Phaser.Scene {
       : STATUSES[s.id]?.decay ? `${s.name} (${s.stacks})` // loses a stack each turn
         : `${s.name}${s.stacks > 1 ? ` x${s.stacks}` : ''}${deepText(s)} (${Number.isFinite(s.turns) ? `${s.turns}t` : 'on'})`));
     if (u.overwatch) effects.push(`Watching: ${SKILLS[u.overwatch.skillId].name}`);
+    if (u.echo) effects.push(`Strikes Again Next Turn: ${SKILLS[u.echo.skillId].name}`);
+    for (const c of b.living('player')) if (c.echo?.target === u.uid && c !== u) effects.push(`${SKILLS[c.echo.skillId].name} Again Next Turn`);
+    if (b.manaflow(u)) effects.push('Manaflow: Next Spell -25% Mana');
     const opp = b.opponentOf(u);
     if (opp) effects.push(`Engaged with ${opp.character.name}`);
     const crowd = Math.round(this.asPlanned(() => b.crowding(u)) * 100);
@@ -1885,7 +1913,11 @@ export class BattleScene extends Phaser.Scene {
   private async showTurnStartEvents(events: BattleEvent[]): Promise<boolean> {
     if (events.length) {
       const summary: string[] = [];
-      for (const e of events) this.showEvent(e, summary, 0);
+      for (const e of events) {
+        // (A spell that strikes again can throw its target back.)
+        if (e.type === 'move') await this.animateDisplacement(e);
+        else this.showEvent(e, summary, 0);
+      }
       if (summary.length) this.addLog(`Turn effects: ${summary.join(', ')}`);
       this.refresh();
       await this.wait(800);
@@ -1984,7 +2016,7 @@ export class BattleScene extends Phaser.Scene {
       : this.action.target === 'move' ? `${c} a tile to dash to`
       : this.action.target === 'line' ? `${c} how far along the line to ${hasTag(this.action, 'projectile') ? 'shoot' : 'thrust'}`
         : this.action.target === 'self' ? `${c} inside the box to use it`
-          : this.action.aroundEnemy ? `${c} a free tile around an enemy next to you`
+          : this.action.step ? `${c} a tile next to you${u.engagedWith ? ', or your own to stay where you are' : ''}`
           : this.action.push ? `${c} a target, then the direction to push it`
             : this.action.followUp ? `${c} a target, then a second one${this.action.followUp > 1 ? ' (later ones go for the nearest)' : ''}` : `${c} a tile in the box`;
     const then = this.plan ? '; the unit makes the planned move first' : '';
@@ -2462,6 +2494,7 @@ export class BattleScene extends Phaser.Scene {
       const spent = b.manaSpent(u, s);
       const lines = [`→ ${s.name} Lands Here at the Start of Your Next Turn`];
       if (s.allMana) lines.push(`→ Spends All Your Mana (${spent} MP)`);
+      if (b.canEcho(u, s)) lines.push('→ Strikes Again the Turn After (Double Cast)');
       for (const p of b.areaTiles(u, s, tile, from)) {
         const t = shownTarget(b, p);
         const part = b.zoneHitPart(z, p, tile, spent, b.nextPen(u));
@@ -2473,6 +2506,7 @@ export class BattleScene extends Phaser.Scene {
     if (s.zone) {
       const z = s.zone;
       const lines = [`→ Place a ${s.name} Here for ${z.turns} Turns${z.leaves ? `, Then ${z.leaves.name} for ${z.leaves.turns}` : ''}`];
+      if (b.canEcho(u, s)) lines.push('→ Strikes Again at the Start of Your Next Turn (Double Cast)');
       if (z.castHits) {
         for (const p of b.areaTiles(u, s, tile, from)) {
           const t = shownTarget(b, p);
@@ -2489,12 +2523,17 @@ export class BattleScene extends Phaser.Scene {
     const lines: string[] = [];
     const ap = b.apCost(u, s);
     const free = b.freeAttack(u, s);
+    if (b.canEcho(u, s)) lines.push('→ Strikes Again at the Start of Your Next Turn (Double Cast)');
     if (ap !== s.ap) lines.push(`→ Costs ${ap === 0 ? 'No AP' : `${ap} AP`} (${free ? free.name : 'Quick Cast'})`);
     if (free && free.scale !== 1) lines.push(`→ Extra Attack: ${Math.round(free.scale * 100)}% Damage`);
     if (hasTag(s, 'disengage') && b.opponentOf(u)) lines.push(`→ Breaks Away from ${b.opponentOf(u)!.character.name} (no free attack)`);
     for (const a of s.selfStatus ?? []) lines.push(`→ You: ${STATUSES[a.status].name} (${STATUSES[a.status].description})`);
     if (s.teleport && !s.charge) return [...lines, '→ Teleport Here'].join('\n');
-    if (s.aroundEnemy) return '→ Step Here';
+    if (s.step) return [...lines, tile.x === from.x && tile.y === from.y ? '→ Stay Here' : '→ Step Here'].join('\n');
+    if (s.setsOff) {
+      const lit = b.living('enemy').filter((t) => b.canSee('player', t)).flatMap((t) => s.setsOff!.filter((id) => t.statuses.some((x) => x.id === id)).map((id) => `→ ${t.character.name}: ${STATUSES[STATUSES[id].overflow!.status].name}`));
+      return [...lines, ...(lit.length ? lit : ['→ No Enemy in Sight Is Burning or Chilled'])].join('\n');
+    }
     if (s.toggleStatus && !b.isToggledOn(u, s.toggleStatus) && b.toggleHpCost(u, s.toggleStatus)) lines.push(`→ You: -${b.toggleHpCost(u, s.toggleStatus)} HP Now and Each Turn It Stays On`);
     if (hasTag(s, 'leap') && s.target === 'emptyTile') lines.push(s.hits?.length ? '→ Leap Here, Then Slam Down' : '→ Leap Here');
     if (s.charge) {
@@ -2504,6 +2543,8 @@ export class BattleScene extends Phaser.Scene {
     const targets = b.targetsOf(u, s, tile, from);
     if (targets.length) targets.push(...b.extraTargets(u, s, targets, from));
     const at = b.strikesFrom(u, s, tile, from);
+    const share = b.supportShare(u, s);
+    const friend = share && targets[0] ? b.sharedWith(targets[0]) : undefined;
     if (s.stabilize) return targets.map((t) => `→ Stabilize ${t.character.name} at Health ${t.down!.health}`).join('\n');
     if (targets.length === 0 && lines.length === 0) return '→ Nobody Affected (action will be spent)';
     for (const t of targets) {
@@ -2541,6 +2582,11 @@ export class BattleScene extends Phaser.Scene {
       }
       if (s.push) lines.push(`   Pushed ${s.push} Tiles: Pick the Direction Next`);
       for (const sh of s.shiftStatus ?? []) if (t.statuses.some((x) => x.id === sh.status)) lines.push(`   ${STATUSES[sh.status].name} ${sh.stacks > 0 ? '+' : ''}${sh.stacks}`);
+    }
+    if (friend) {
+      const part = shareOf(s, share);
+      const amount = s.heal ? `+${Math.min(b.healAmount(u, part, friend), friend.stats.health - friend.hp)} HP` : `+${b.shieldAmount(u, part, friend)} Shield`;
+      lines.push(`→ ${friend.character.name}: ${amount} (Shared Light)`);
     }
     const behind = b.pierceVictim(u, s, tile, from);
     if (behind) {
@@ -2798,7 +2844,7 @@ export class BattleScene extends Phaser.Scene {
     await flushReaction();
     this.flashArea(s, u, target);
     const detail = summary.length ? `: ${summary.join(', ')}`
-      : s.cone && !s.cone.attack ? ' and watches the area.' : s.teleport || s.aroundEnemy ? '.' : s.hits?.length ? ' — it hits nothing.' : ' — it has no effect.';
+      : s.cone && !s.cone.attack ? ' and watches the area.' : s.teleport || s.step ? '.' : s.hits?.length ? ' — it hits nothing.' : ' — it has no effect.';
     // An unseen caster stays ???; its skill shows only if it lands where the party can see (else its effects on
     // units the party can see still show).
     const skill = this.seen(u) || this.skillInSight(u, s, target, events) ? s.name : null;
@@ -2944,6 +2990,13 @@ export class BattleScene extends Phaser.Scene {
       this.views.get(hidden.uid)?.container.setVisible(true);
       this.floatText(hidden, 'Spotted!', '#ffd166', index * 180);
       summary.push(`${this.who(this.battle.unit(e.source))} runs into ${hidden.character.name}`); // the one run into is found
+      return;
+    }
+    if (e.type === 'again') {
+      const caster = this.battle.unit(e.source);
+      if (!this.seen(caster)) return;
+      this.floatText(caster, `${e.name} Strikes Again`, '#c18cff', index * 180);
+      summary.push(`${caster.character.name}'s ${e.name} strikes again`);
       return;
     }
     if (e.type === 'bounce') {

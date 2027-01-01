@@ -1063,7 +1063,7 @@
         {"name": "Bandit Lancer", "weapon": "spear", "armor": "leather", "weight": 2, "skills": []},
         {"name": "Bandit Archer", "weapon": "bow", "armor": "leather", "skills": ["hamstring_shot"]},
         {"name": "Bandit Hexer", "weapon": "staff", "skills": ["hex"]},
-        {"name": "Bandit Cutthroat", "weapon": "dagger", "offhand": "hand_bow", "armor": "leather", "weight": 2, "skills": ["outlaw_hand_bow_shot", "outlaw_reload"]}
+        {"name": "Bandit Cutthroat", "weapon": "dagger", "offhand": "hand_bow", "armor": "leather", "weight": 2, "skills": ["hand_bow_shot", "outlaw_reload"]}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
@@ -1098,12 +1098,12 @@
       "stats": {"health": 940, "pAtk": 165, "mAtk": 125, "defense": 105, "resist": 45, "movement": 16, "vision": 6, "pPen": 10},
       "skills": ["dirty_fighting"],
       "loadouts": [
-        {"name": "Corsair", "weapon": "sword", "offhand": "hand_bow", "armor": "leather", "skills": ["outlaw_hand_bow_shot", "outlaw_reload"]}
+        {"name": "Corsair", "weapon": "sword", "offhand": "hand_bow", "armor": "leather", "skills": ["hand_bow_shot", "outlaw_reload"]}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
         {"name": "Cutlass", "does": "basic attack", "skill": "basic_attack"},
-        {"name": "Hand Bow", "does": "a shot at 4 tiles, then a Reload", "skill": "outlaw_hand_bow_shot"},
+        {"name": "Hand Bow", "does": "a shot at 4 tiles, then a Reload", "skill": "hand_bow_shot"},
         {"name": "Dirty Fighting", "does": "Blinds", "skill": "dirty_fighting"}
       ]
     },

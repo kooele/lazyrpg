@@ -300,7 +300,7 @@ export interface StatusDef {
   debuffImmune?: boolean;
   /** Loses this many AP at the start of its turn, the movement AP first (Staggered from Sucker Punch). */
   apLoss?: number;
-  /** The next Mage spell that costs more than 1 AP costs 1 AP instead; used up by it (Quick Cast). */
+  /** The next spell that costs more than 1 AP costs 1 AP instead; used up by it (Quick Cast). */
   quickCast?: boolean;
   /** A toggle that only lasts the turn it's switched on: it switches off by itself when the unit's turn ends (Quick Cast). */
   thisTurnOnly?: boolean;
@@ -313,6 +313,14 @@ export interface StatusDef {
   nextWeaponAttackPct?: number;
   /** The unit's next attack, spells included, ignores this % more of the target's Armor, and uses the status up (Focused: 50, Aiming: 25). */
   nextAttackPen?: number;
+  /** ...and this % of its Resist, against the debuffs it brings (Focused: 50). */
+  nextResistPen?: number;
+  /** The unit's next heal or shield also goes, at this share, to the friend nearest its target (Shared Light: 0.5). */
+  nextSupportShare?: number;
+  /** The unit's next spell (toggles and teleports aside) strikes again at the start of its next turn, for free (Double Cast). */
+  nextSpellAgain?: boolean;
+  /** It lasts until it's used up, whatever its turns (Double Cast). */
+  untilUsed?: boolean;
   /** The unit's next shot with its weapon reaches this many tiles further (Aiming: 1). */
   nextShotRange?: number;
   /** Does nothing on the turn it's gained: it waits for its last turn (In the Zone). */
@@ -482,8 +490,8 @@ export interface SkillDef {
   cleanse?: boolean;
   /** For target 'self': affect units within this distance of the caster. For 'emptyTile' (Heroic Leap): of the tile it lands on. */
   aoeRadius?: number;
-  /** For target 'emptyTile': the user runs there around an enemy next to it, past whoever is in the way (Sidestep). */
-  aroundEnemy?: boolean;
+  /** For target 'emptyTile': the user steps onto a tile next to it or, while engaged, can stay where it is (Sidestep). */
+  step?: boolean;
   cone?: ConeDef;
   /** For target 'ground': the zone it places. */
   zone?: ZoneDef;
@@ -575,8 +583,8 @@ export interface SkillDef {
   /** Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5). */
   injuryRatio?: number;
   /** Passives: +this share of Armor per share of missing HP (Iron Will: 1 = +1% per 1%). */
-  /** Passives: every attack of the unit's puts the status of `skill` on the enemy it hits, as strong as at the unit's rank of it, for `turns` (Deep Dents: Sunder's). */
-  attackStatus?: { skill: string; turns: number };
+  /** Passives: every attack of the unit's puts the status of `skill` on the enemy it hits, as strong as at the unit's rank of it, for `turns`, and `skill` itself for `ownTurns` (Deep Dents: Sunder's). */
+  attackStatus?: { skill: string; turns: number; ownTurns: number };
   /** Passives: the damage the unit does to its own side changes by this share (Gentle Hand: -0.5). */
   allyDamage?: number;
   /** Enemies next to the unit don't lower its attack (Spacing; Room to Swing). */
@@ -591,7 +599,7 @@ export interface SkillDef {
   shotsKeepMove?: boolean;
   /** While it hasn't moved this turn, the unit's shots reach this many tiles further, and cover doesn't weaken them (Steady: 1). */
   steadyRange?: number;
-  block?: number; // this share less damage from the enemy it's engaged with or, while it isn't engaged, from attacks made 2 or more tiles away (Block: 0.25)
+  block?: number; // this share less damage from the enemy it's engaged with or, while it isn't engaged, from projectiles (Block: 0.25)
   defensePerMissingHp?: number; // + this share of base Armor (stats) per share of missing HP, flat
   /** For target 'ground' without a zone: the tiles it hits around the aimed tile ('cross' = the tile and its 4 neighbours). */
   shape?: 'cross';
@@ -638,6 +646,10 @@ export interface SkillDef {
   throwsOffhand?: boolean;
   /** Gives the user back this share of its max mana (Meditate: 0.2). */
   restoreMana?: number;
+  /** Every enemy on the map with one of these statuses gets what its last stack would turn into, unresisted (Flashpoint: Burn explodes, Chilled freezes). */
+  setsOff?: string[];
+  /** Passives: changes the mana the first spell after moving costs (Manaflow: -0.25). */
+  moveManaPct?: number;
   /** Brings `count` units of enemy type `type` onto the field: next to the user, or where the fallen lie within `radius` (Raise Dead). `label`: what they are, for the text ("Skeletons"). `ground`: with fewer bodies than that near, it raises up to that many from the earth beside it. */
   summon?: { type: string; count: number; from: 'adjacent' | 'corpses'; radius?: number; healthPct?: number; label: string; ground?: number };
   /** Can't be used while the user has one of these statuses (Regenerate: Burn). */

@@ -41,7 +41,7 @@ it('exports the sheet rows', () => {
   // Statuses that come from rules rather than a skill's lists.
   const RULES: Record<string, string> = { explosion: 'a 3rd stack of Burn', frozen: 'a 3rd stack of Chilled', petrified: 'a 3rd stack of Stone', steeled: "a 3rd stack's effect (Explosion, Frozen)" };
   for (const [id, who] of Object.entries(RULES)) if (STATUSES[id] && !sources.has(id)) from(id, who);
-  const tick = (st: StatusDef) => (st.toggle ? (st.thisTurnOnly ? 'End of turn (this turn only)' : 'Until switched off') : `${cap(st.tick)} of turn${st.decay ? ' (drops a stack)' : ''}`);
+  const tick = (st: StatusDef) => (st.toggle ? (st.thisTurnOnly ? 'End of turn (this turn only)' : 'Until switched off') : st.untilUsed ? 'When used' : `${cap(st.tick)} of turn${st.decay ? ' (drops a stack)' : ''}`);
   const se: unknown[][] = [['Status Effects'], ['Status', 'Type', 'Stacking', 'Ticks', 'Effect', 'Notes']];
   for (const st of Object.values(STATUSES)) {
     const src = sources.get(st.id);

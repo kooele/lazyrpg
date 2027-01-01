@@ -81,7 +81,7 @@ describe('Mace', () => {
     expect(e.statuses.filter((s) => s.id === 'sundered')).toHaveLength(1);
   });
 
-  it('Deep Dents: every attack leaves the enemy Sundered for 3 turns, as deep as the rank of Sunder', () => {
+  it('Deep Dents: every attack leaves the enemy Sundered for a turn, and Sunder for 3, as deep as the rank of Sunder', () => {
     const c = (skills: string[], rank?: number) => Object.assign(hero('mace', skills), rank ? { skillRanks: { mace_sunder: rank } } : {});
     for (const [skills, rank, use, share] of [
       [['deep_dents'], undefined, 'basic_attack', 0.7], [['deep_dents', 'mace_sunder'], 3, 'basic_attack', 0.6], [['deep_dents', 'mace_sunder'], 2, 'mace_sunder', 0.65],
@@ -92,7 +92,12 @@ describe('Mace', () => {
       const want = battle.previewHits(u, battle.def(u, use), e)[0];
       battle.perform(u, use, e);
       expect(5000 - e.hp, use).toBe(want); // the blow itself meets the Armor as it was
-      expect([battle.stat(e, 'defense'), has(e, 'sundered')?.turns, e.statuses.length], use).toEqual([Math.round(armor * share), 3, 1]);
+      expect([battle.stat(e, 'defense'), has(e, 'sundered')?.turns, e.statuses.length], use).toEqual([Math.round(armor * share), use === 'mace_sunder' ? 3 : 1, 1]);
+      // The longest of them stays, whichever came last.
+      if (use !== 'mace_sunder') continue;
+      Object.assign(u, { ap: 3, cooldowns: {} });
+      battle.perform(u, 'basic_attack', e);
+      expect(has(e, 'sundered')?.turns).toBe(3);
     }
     // Free attacks too, and not on its own side.
     const { battle, units: [u, e, ally] } = setup([[hero('mace', ['deep_dents', 'earthshaker']), 'player', 3, 3], [hero('spear'), 'enemy', 4, 3], [hero('spear'), 'player', 3, 4]]);
@@ -100,7 +105,7 @@ describe('Mace', () => {
     e.engagedWith = u.uid;
     battle.endPhase();
     battle.disengage(e);
-    expect(has(e, 'sundered')?.turns).toBe(3);
+    expect(has(e, 'sundered')?.turns).toBe(1);
     battle.endPhase();
     battle.perform(u, 'earthshaker', u);
     expect([ally.hp < 5000, !!has(ally, 'sundered')]).toEqual([true, false]);

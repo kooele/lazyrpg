@@ -1,5 +1,5 @@
 // Pure battle rules (no rendering). BattleScene drives this and animates the events it returns.
-import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, WILDFIRE, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill, usesWeaponReach } from '../data/content';
+import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, WEAPON_TREES, WILDFIRE, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill, usesWeaponReach } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type StatusDef, type ZoneDef, type ZoneElement } from '../data/types';
@@ -53,6 +53,19 @@ export interface Overwatch {
   knockback?: number;
   /** It hits this much harder for each tile the unit has moved on its way in (Set Spear: 0.2). */
   perTile?: number;
+}
+
+/** A spell that strikes again (Double Cast): where, at whom (for one aimed at a unit: wherever that is by then) and with what it was cast. */
+export interface Echo {
+  skillId: string;
+  tile: Point;
+  target?: string;
+  /** Which way it pushed (Sonic Boom). */
+  dir?: Point;
+  spent: number;
+  pen: number;
+  resistPen: number;
+  share: number;
 }
 
 /** What a watch hits someone with who has come `tiles` tiles. */
@@ -117,6 +130,11 @@ export interface Unit {
   thrown?: boolean;
   /** The dash its basic attacks have for the rest of this turn, its free ones being used up (In the Zone). */
   basicDash?: StatusDef['basicDash'];
+  /** It has moved since its last spell (Manaflow), and had before the move that Undo would take back. */
+  flow?: boolean;
+  flowBefore?: boolean;
+  /** Its last spell, which strikes again as its next turn starts (Double Cast). */
+  echo?: Echo;
   /** Something happened that can't be undone (free action, triggered overwatch, or a teammate acted since): no undo move. */
   locked: boolean;
   /** Where the unit stood when its turn began (for undoing a move). */
@@ -275,6 +293,8 @@ export type BattleEvent =
   | { type: 'zoneHit'; source: string; target: string; name: string }
   /** A unit walked into an enemy it couldn't see (Stealthed, or in fog of war): it stops, and the hidden unit is found. */
   | { type: 'bump'; source: string; target: string }
+  /** Double Cast: `source`'s spell `name` strikes again; what it does follows. */
+  | { type: 'again'; source: string; name: string }
   /** Arcane Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
   | { type: 'bounce'; source: string; target: string; name: string }
   /** A passive went off on the unit (Mana Core, Bloodlust, Assassin, Serial, Soul Reaper): floating `text`. */
@@ -314,8 +334,9 @@ export interface Zone {
   center?: Point;
   /** Mana the skill spent (Explosion!'s hitPerMana). */
   manaSpent?: number;
-  /** Its hits ignore this % more Armor (cast with Focus). */
+  /** Its hits ignore this % more Armor, and its debuffs this % of Resist (cast with Focus). */
   pen?: number;
+  resistPen?: number;
 }
 
 export interface MoveResult {
@@ -478,9 +499,6 @@ export interface GroundEffect {
   pct: number;
 }
 
-/** The 8 tiles around one, in order going round. */
-const AROUND: readonly Point[] = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].map(([x, y]) => ({ x, y }));
-
 const PROJECTILE_TAGS = ['projectile', 'indirect'];
 /** Does this skill's damage come from a projectile, straight or arcing? Undergrowth hides a unit from those. */
 export const isProjectile = (s: SkillDef) => PROJECTILE_TAGS.some((t) => hasTag(s, t));
@@ -532,6 +550,12 @@ const afterRun = (s: SkillDef, steps: number): SkillDef =>
 /** Is the status in effect yet? (In the Zone waits for the turn after.) */
 const begun = (s: Status) => !STATUSES[s.id]?.nextTurn || s.turns <= 1;
 
+/** The heal or shield of `s` at this share (Shared Light). */
+export function shareOf(s: SkillDef, share: number): SkillDef {
+  const at = <T extends object>(o: T | undefined, keep: string[] = []) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' && !keep.includes(k) ? v * share : v])) as T;
+  return { ...s, heal: at(s.heal), shield: at(s.shield, ['turns']) };
+}
+
 const dashing = new WeakMap<SkillDef, Map<number, SkillDef>>();
 /** The basic attack `s` with a dash of up to `tiles` to its target (In the Zone, with a dagger). */
 function withDash(s: SkillDef, tiles: number): SkillDef {
@@ -577,6 +601,8 @@ export function statusStrength(s: { id: string; stacks: number; strength?: numbe
 
 /** Skills of the Mage tab's trees (Quick Cast speeds these up). */
 const MAGE_SPELLS = new Set(SKILL_TREES.filter((t) => t.tab === 'mage').flatMap((t) => t.skills));
+/** What counts as a spell (Quick Cast, Double Cast, Manaflow): the Mage trees' skills, and the Staff's Magic Bolt. */
+const SPELLS = new Set([...MAGE_SPELLS, ...(WEAPON_TREES.staff?.skills ?? []).filter((id) => hasTag(SKILLS[id], 'magical'))]);
 
 /** Sign of each coordinate of b - a: the 8-way direction from a toward b. */
 /** One step from `a` toward `b`, straight or diagonal. */
@@ -712,13 +738,25 @@ export class Battle {
    */
   manaCost(u: Unit, base: number): number {
     if (!base || u.character.enemyType) return 0;
-    const pct = this.passives(u).reduce((a, sk) => a + (sk.manaCostPct ?? 0), 0);
-    return pct ? Math.ceil(base * (1 + pct) - EPS) : base;
+    return this.costs(u, base, 0);
   }
 
-  /** A skill's mana cost for `u` (see manaCost). */
+  private costs(u: Unit, base: number, less: number): number {
+    const pct = this.passives(u).reduce((a, sk) => a + (sk.manaCostPct ?? 0), 0);
+    return pct || less ? Math.ceil(base * pctFactor([pct, less]) - EPS) : base;
+  }
+
+  /** A skill's mana cost for `u` (see manaCost), less Manaflow's share for the first spell after moving. */
   skillMana(u: Unit, skill: SkillDef): number {
-    return this.manaCost(u, skill.mana);
+    return skill.mana && !u.character.enemyType ? this.costs(u, skill.mana, this.manaflow(u, skill)) : 0;
+  }
+
+  /** What Manaflow takes off `skill` now (-0.25, or 0): `u` has moved since its last spell, or is planning to (see asIfAt). */
+  manaflow(u: Unit, skill?: SkillDef): number {
+    if (skill && !SPELLS.has(skill.id)) return 0;
+    const at = this.placeOf(u);
+    if (!u.flow && at.x === u.x && at.y === u.y) return 0;
+    return this.passives(u).reduce((n, sk) => n + (sk.moveManaPct ?? 0), 0);
   }
 
   /** The unit's tags ("evil"), from its enemy type. */
@@ -1216,7 +1254,7 @@ export class Battle {
 
   /** Movement actions (Hit and Run's free move allows only these): Dash, Sidestep, and Movement, Leap and Teleport skills. */
   isMovementSkill(s: SkillDef): boolean {
-    return s.target === 'move' || hasTag(s, 'movement') || hasTag(s, 'leap') || hasTag(s, 'teleport') || !!s.aroundEnemy;
+    return s.target === 'move' || hasTag(s, 'movement') || hasTag(s, 'leap') || hasTag(s, 'teleport') || !!s.step;
   }
 
   /** Frozen units can't move (see the Frozen status). */
@@ -1226,7 +1264,7 @@ export class Battle {
 
   /** Skills that move the user on its own feet (Dash, Sidestep, Charge, Movement and Leap skills); teleports don't count. */
   private movesUser(s: SkillDef): boolean {
-    return s.target === 'move' || hasTag(s, 'movement') || hasTag(s, 'leap') || !!s.aroundEnemy || (!!s.charge && !s.teleport);
+    return s.target === 'move' || hasTag(s, 'movement') || hasTag(s, 'leap') || !!s.step || (!!s.charge && !s.teleport);
   }
 
   // ---- engagement ------------------------------------------------------------------
@@ -1241,6 +1279,20 @@ export class Battle {
     // Engaged units can't attack anyone else, so standing watches end.
     a.overwatch = null;
     b.overwatch = null;
+  }
+
+  /** Run `fn` as if `u` had slipped out of its engagement (what a Sidestep would let it do). */
+  asIfFree<T>(u: Unit, fn: () => T): T {
+    const o = this.opponentOf(u);
+    if (!o) return fn();
+    u.engagedWith = null;
+    o.engagedWith = null;
+    try {
+      return fn();
+    } finally {
+      u.engagedWith = o.uid;
+      o.engagedWith = u.uid;
+    }
   }
 
   private breakEngagement(u: Unit): Unit | null {
@@ -1268,16 +1320,40 @@ export class Battle {
     return u.statuses.reduce((n, s) => n + (STATUSES[s.id]?.nextWeaponAttackPct ?? 0), 0);
   }
 
+  /** The share of Resist the debuffs landing now ignore, when it isn't `u`'s to say any more (a zone cast with Focus, a spell striking again). */
+  private heldResistPen: number | null = null;
+
+  private withResistPen<T>(pct: number, fn: () => T): T {
+    const before = this.heldResistPen;
+    this.heldResistPen = pct / 100;
+    try {
+      return fn();
+    } finally {
+      this.heldResistPen = before;
+    }
+  }
+
+  /** The share of its targets' Resist that the debuffs of `u`'s next attack ignore (Focus: 0.5). */
+  private focusedPen(u: Unit): number {
+    return this.heldResistPen ?? 1 - u.statuses.reduce((n, s) => n * (1 - (STATUSES[s.id]?.nextResistPen ?? 0) / 100), 1);
+  }
+
+  /** `u` moved by itself: its next spell costs less with Manaflow. */
+  private onTheMove(u: Unit): void {
+    u.flowBefore = u.flow;
+    u.flow = true;
+  }
+
   /** How much more of its target's Armor `u`'s next attack ignores, in % (Focus, Aim). */
   nextPen(u: Unit): number {
     return u.statuses.reduce((n, s) => combinePenPct(n, STATUSES[s.id]?.nextAttackPen ?? 0), 0);
   }
 
   /** What every attack of `u`'s leaves on the enemies it hits (Deep Dents: Sundered, as deep as its Sunder's). */
-  private attackStatus(u: Unit): { status: string; turns: number; stacks?: number; strength?: number } | undefined {
+  private attackStatus(u: Unit): { status: string; turns: number; ownTurns: number; stacks?: number; strength?: number } | undefined {
     const mark = this.passives(u).find((sk) => sk.attackStatus)?.attackStatus;
     const as = mark && this.def(u, mark.skill).applyStatus?.[0];
-    return as && { ...as, turns: mark.turns };
+    return as && { ...as, turns: mark.turns, ownTurns: mark.ownTurns };
   }
 
   /** ...put on `t`, which `u` just hit. */
@@ -1295,7 +1371,7 @@ export class Battle {
 
   /** Is this skill an attack on enemies (as opposed to healing/buffing)? */
   private isAttack(s: SkillDef): boolean {
-    return s.affects !== 'ally' && (!!s.hits?.length || !!s.basicAttack || !!s.cone || (s.applyStatus ?? []).some((a) => STATUSES[a.status]?.debuff) || hasTag(s, 'engage'));
+    return s.affects !== 'ally' && (!!s.hits?.length || !!s.basicAttack || !!s.cone || !!s.setsOff || (s.applyStatus ?? []).some((a) => STATUSES[a.status]?.debuff) || hasTag(s, 'engage'));
   }
 
   /**
@@ -1711,7 +1787,7 @@ export class Battle {
   }
 
   /** The unit's active status with this flag (Quick Cast, In the Zone), if any. */
-  private statusWith(u: Unit, flag: 'quickCast' | 'freeBasicAttacks'): Status | undefined {
+  private statusWith(u: Unit, flag: 'quickCast' | 'freeBasicAttacks' | 'nextSpellAgain' | 'nextSupportShare'): Status | undefined {
     return u.statuses.find((s) => STATUSES[s.id]?.[flag] && s.stacks > 0 && begun(s));
   }
 
@@ -1728,12 +1804,12 @@ export class Battle {
 
   /**
    * What the skill costs `u` right now: its AP, except that In the Zone makes basic attacks free and Quick Cast makes
-   * the next Mage spell of 2 or 3 AP cost 1 AP.
+   * the next spell of 2 or 3 AP cost 1 AP.
    */
   apCost(u: Unit, skill: SkillDef): ApCost {
     if (skill.ap === 0) return 0;
     if (this.countsAsBasic(u, skill) && this.statusWith(u, 'freeBasicAttacks')) return 0;
-    if (skill.ap > 1 && MAGE_SPELLS.has(skill.id) && this.statusWith(u, 'quickCast')) return 1;
+    if (skill.ap > 1 && SPELLS.has(skill.id) && this.statusWith(u, 'quickCast')) return 1;
     return skill.ap;
   }
 
@@ -1964,14 +2040,23 @@ export class Battle {
     const ap = AP_PER_TURN - this.apLostNextTurn(e);
     return this.skillIds(e).map((id) => this.def(e, id)).filter((s) => {
       const used = this.skillFor(e, s);
-      return used.affects !== 'ally' && (!s.cone || !!s.cone.attack) && (!!used.hits?.length || used.basicAttack !== undefined) && s.ap <= ap && this.readyNextTurn(e, s.id) && e.mp >= this.skillMana(e, s);
+      return used.affects !== 'ally' && (!s.cone || !!s.cone.attack) && (!!used.hits?.length || used.basicAttack !== undefined) && s.ap + this.loadAp(e, s) <= ap && this.readyNextTurn(e, s.id) && e.mp >= this.skillMana(e, s);
     });
   }
 
-  /**
-   * Run `fn` for each way `e` could fight next turn: as it is now, with its bow in each ranged mode, and with its Hand
-   * Bow readied (all free actions it takes on its turn).
-   */
+  /** The AP it takes to load `s` first (a Hand Bow Shot with nothing in the bow). */
+  private loadAp(e: Unit, s: SkillDef): number {
+    if (!e.empty?.includes(s.id)) return 0;
+    return Math.min(Infinity, ...this.skillIds(e).map((id) => this.def(e, id)).filter((x) => x.loads === s.id).map((x) => x.ap));
+  }
+
+  /** Where `e` could use `s` from next turn, of the tiles it can get to (`steps`): only where it stands if loading it first leaves no AP to walk. */
+  private standsFor(e: Unit, s: SkillDef, steps: Point[]): Point[] {
+    const load = this.loadAp(e, s);
+    return load && s.ap + load > AP_PER_TURN - 1 ? steps.filter((p) => p.x === e.x && p.y === e.y) : steps;
+  }
+
+  /** Run `fn` for each way `e` could fight next turn: as it is now, and with its bow in each ranged mode (a free action). */
   private eachStance(e: Unit, fn: () => void): void {
     fn();
     if (e.engagedWith) return;
@@ -2008,7 +2093,7 @@ export class Battle {
           for (const s of this.attacksNextTurn(e)) {
             let from: Point | null = null;
             let crowd = Infinity;
-            for (const p of steps) {
+            for (const p of this.standsFor(e, s, steps)) {
               if (!this.inReach(e, s, tile, p)) continue;
               const land = this.strikesFrom(e, s, tile, p);
               const c = this.asIfAt(e, land, () => this.crowding(e));
@@ -2044,7 +2129,7 @@ export class Battle {
       if (!steps) continue;
       const hit = new Set<string>();
       this.eachStance(e, () => {
-        for (const s of this.attacksNextTurn(e)) this.coverFromAll(e, s, steps, hit);
+        for (const s of this.attacksNextTurn(e)) this.coverFromAll(e, s, this.standsFor(e, s, steps), hit);
       });
       for (const k of hit) {
         const [x, y] = k.split(',').map(Number);
@@ -2339,16 +2424,19 @@ export class Battle {
     for (const o of this.units) if (o !== u && o.team === u.team && o.walked) o.locked = true;
   }
 
-  private walk(u: Unit, full: Point[], past = false): MoveResult {
-    if (full.length) u.overwatch = null; // it was watching from where it stood
+  private walk(u: Unit, full: Point[]): MoveResult {
+    if (full.length) {
+      u.overwatch = null; // it was watching from where it stood
+      this.onTheMove(u);
+    }
     const result: MoveResult = { path: [], triggers: [], interrupted: false };
     for (const step of full) {
       const before = { x: u.x, y: u.y };
       // Walking into an enemy it didn't know about: stop short, and the hidden unit is found (loses Stealth).
       const hidden = this.unitAt(step.x, step.y);
       const last = step === full[full.length - 1];
-      // Flying or incorporeal units pass over the units they know are there; a Sidestep (`past`) slips by them.
-      if (hidden && !last && (past || this.movementRules(u).through) && !(hidden.team !== u.team && this.hiddenFrom(u, hidden))) {
+      // Flying or incorporeal units pass over the units they know are there.
+      if (hidden && !last && this.movementRules(u).through && !(hidden.team !== u.team && this.hiddenFrom(u, hidden))) {
         u.x = step.x;
         u.y = step.y;
         result.path.push(step);
@@ -2483,6 +2571,7 @@ export class Battle {
     u.undoBlock = undefined;
     for (const k of u.exploredByMove ?? []) this.explored.delete(k);
     u.exploredByMove = undefined;
+    u.flow = u.flowBefore;
     this.undosLeft[u.team] -= 1;
   }
 
@@ -2559,7 +2648,8 @@ export class Battle {
       case 'emptyTile': {
         if (d < minRange - EPS || !withinRange(d, range)) return false;
         const occupant = this.occupantFrom(caster, from, tile);
-        return passable(this.map, tile.x, tile.y) && !occupant && (!skill.aroundEnemy || !!this.pathAround(caster, tile, from));
+        if (skill.step) return this.canStep(caster, from, tile);
+        return passable(this.map, tile.x, tile.y) && !occupant;
       }
       case 'ground': {
         if (d < minRange - EPS || !withinRange(d, range)) return false;
@@ -2580,38 +2670,20 @@ export class Battle {
   }
 
   /**
-   * Sidestep: the way from `from` to `tile` around an enemy that's next to both (its opponent, for an engaged unit), over
-   * the tiles around that enemy: the way past the fewest others, then the shortest, or null if there's none.
+   * Sidestep: can `u` step from `from` onto `tile`, next to it? On foot, so not round the corner of something solid. Nor
+   * onto anyone it knows is there; where it stands will do too while it has an opponent to slip away from.
    */
-  pathAround(caster: Unit, tile: Point, from: Point = caster): Point[] | null {
-    let best: Point[] | null = null;
-    let fewest = Infinity;
-    const near = (e: Unit, p: Point) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) === 1;
-    for (const e of this.living()) {
-      if (e.team === caster.team || this.hiddenFrom(caster, e) || (caster.engagedWith && caster.engagedWith !== e.uid) || !near(e, from) || !near(e, tile)) continue;
-      const at = (i: number) => ({ x: e.x + AROUND[(i + 8) % 8].x, y: e.y + AROUND[(i + 8) % 8].y });
-      const start = AROUND.findIndex((d) => e.x + d.x === from.x && e.y + d.y === from.y);
-      for (const way of [1, -1]) {
-        const path: Point[] = [];
-        let others = 0;
-        for (let i = start + way; path.length < 7; i += way) {
-          const p = at(i);
-          if (!passable(this.map, p.x, p.y)) break;
-          path.push(p);
-          if (p.x !== tile.x || p.y !== tile.y) {
-            if (this.occupantFrom(caster, from, p)) others++;
-            continue;
-          }
-          if (!best || others < fewest || (others === fewest && path.length < best.length)) [best, fewest] = [path, others];
-          break;
-        }
-      }
-    }
-    return best;
+  private canStep(u: Unit, from: Point, tile: Point): boolean {
+    if (tile.x === from.x && tile.y === from.y) return !!u.engagedWith;
+    if (!passable(this.map, tile.x, tile.y) || Math.max(Math.abs(tile.x - from.x), Math.abs(tile.y - from.y)) !== 1) return false;
+    const t = this.occupantFrom(u, from, tile);
+    if (t && !this.hiddenFrom(u, t)) return false;
+    return this.movementRules(u).light || tile.x === from.x || tile.y === from.y || !cornerInTheWay(this.map, from, tile);
   }
 
   /**
-   * The 3 tiles behind `t`: on the side away from the unit it's engaged with (none if it isn't engaged).
+   * The 3 tiles behind `t`: on the side away from the unit it's engaged with (none if it isn't engaged). It turns with its
+   * opponent, so that one never gets behind it, however it circles.
    * Facing the opponent, these are directly behind it and diagonally behind on each side.
    */
   behindTiles(t: Unit): Point[] {
@@ -2993,7 +3065,8 @@ export class Battle {
    */
   private resistPenOf(source: Unit | undefined, t: Unit, known = false): number {
     if (!source || source.team === t.team) return 0;
-    return traitValueOf(known ? asKnown(source.character) : source.character, 'resistPen')?.value ?? 0;
+    const trait = traitValueOf(known ? asKnown(source.character) : source.character, 'resistPen')?.value ?? 0;
+    return 1 - (1 - trait) * (1 - this.focusedPen(source));
   }
 
   // ---- vision (fog of war; stats.json "vision".enabled) --------------------------------
@@ -3129,7 +3202,7 @@ export class Battle {
     const projectile = how === 'shot' || how === 'arc';
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
       type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, combinePenPct(type === 'physical' ? pPenBonus : 0, part.pen ?? 0)))
-        * pctFactor([...shared, ...this.passiveDamagePcts(attacker, target, type, projectile, from)]))),
+        * pctFactor([...shared, ...this.passiveDamagePcts(attacker, target, type, projectile)]))),
     }));
     return out.length ? out : [{ type: 'physical', amount: 1 }];
   }
@@ -3139,12 +3212,12 @@ export class Battle {
    * target), Single Combat and Rhythm, the target's Guard and Parry (less from its opponent), Stony Hide (less from projectiles) and Incorporeal (less Physical
    * damage).
    */
-  private passiveDamagePcts(attacker: Unit, target: Unit, type: DamageType, projectile: boolean, from: Point = this.placeOf(attacker)): number[] {
+  private passiveDamagePcts(attacker: Unit, target: Unit, type: DamageType, projectile: boolean): number[] {
     const out: number[] = [];
     const flank = this.passiveSum(attacker, 'flankBonus');
     if (flank && this.living(attacker.team).some((a) => a !== attacker && dist(a, target) <= 1.5 + EPS)) out.push(flank);
-    // Block: a shield is held against the enemy its bearer is engaged with or, while it's free, what comes from further off.
-    if (target.engagedWith ? target.engagedWith === attacker.uid : attacker !== target && dist(from, this.placeOf(target)) > 1.5 + EPS) out.push(-this.passiveSum(target, 'block'));
+    // Block: a shield is held against the enemy its bearer is engaged with or, while it's free, what's shot at it.
+    if (target.engagedWith ? target.engagedWith === attacker.uid : projectile) out.push(-this.passiveSum(target, 'block'));
     // Gentle Hand: its own side takes less.
     if (attacker.team === target.team) out.push(this.passiveSum(attacker, 'allyDamage'));
     // Parrying: the first attack from its opponent does half (strike uses it up).
@@ -3732,8 +3805,8 @@ export class Battle {
   }
 
   /** Place a zone from `def` on `tiles` for `caster`'s side, aimed at `center` (spending `manaSpent`: Explosion!). */
-  private addZone(skillId: string, name: string, caster: Unit, def: ZoneDef, tiles: Point[], center?: Point, manaSpent = 0, pen = 0): BattleEvent {
-    this.paintZone({ skillId, ...(pen ? { pen } : {}), name, element: def.element, casterUid: caster.uid, team: caster.team, tiles: new Set(), turnsLeft: def.turns, def, center: center && { x: center.x, y: center.y }, manaSpent }, tiles);
+  private addZone(skillId: string, name: string, caster: Unit, def: ZoneDef, tiles: Point[], center?: Point, manaSpent = 0, pen = 0, resistPen = 0): BattleEvent {
+    this.paintZone({ skillId, ...(pen ? { pen } : {}), ...(resistPen ? { resistPen } : {}), name, element: def.element, casterUid: caster.uid, team: caster.team, tiles: new Set(), turnsLeft: def.turns, def, center: center && { x: center.x, y: center.y }, manaSpent }, tiles);
     return { type: 'zone', source: caster.uid, name, tiles };
   }
 
@@ -3825,8 +3898,10 @@ export class Battle {
       const part = this.placedZonePart(z, u);
       if (part) events.push(...this.dealHit(caster, u, part, 'zone', 'blast'));
       if (!u.alive) break;
-      for (const a of z.def.applyStatus) events.push(...this.applyStatus(caster, u, a.status, a.turns, a.stacks ?? 1));
-      for (const sh of z.def.shiftStatus ?? []) events.push(...this.shiftStatus(caster, u, sh.status, sh.stacks));
+      this.withResistPen(z.resistPen ?? 0, () => {
+        for (const a of z.def.applyStatus) events.push(...this.applyStatus(caster, u, a.status, a.turns, a.stacks ?? 1));
+        for (const sh of z.def.shiftStatus ?? []) events.push(...this.shiftStatus(caster, u, sh.status, sh.stacks));
+      });
     }
     return events;
   }
@@ -4127,10 +4202,43 @@ export class Battle {
     this.struckIn = { uid: u.uid, pcts: this.crowdPcts(u) };
   }
 
-  private carryOut(u: Unit, skillId: string, tile: Point, aim2?: Point): BattleEvent[] {
-    this.actionSeq += 1;
-    const skill = this.def(u, skillId);
-    if (!skill) throw new Error(`Unknown skill ${skillId}`);
+  /**
+   * Does a spell cast now strike again next turn (Double Cast)? Toggles and teleports don't, and leave it for the next one.
+   */
+  canEcho(u: Unit, skill: SkillDef): boolean {
+    return SPELLS.has(skill.id) && !skill.toggleStatus && !skill.teleport && !!this.statusWith(u, 'nextSpellAgain');
+  }
+
+  /** The friend a heal or shield cast on `t` also goes to (Shared Light): the nearest one to it, the caster included, and of equally near ones the worst hurt. */
+  sharedWith(t: Unit): Unit | undefined {
+    return this.living(t.team).filter((a) => a !== t && !a.exited).sort((a, b) => dist(t, a) - dist(t, b) || a.hp / a.stats.health - b.hp / b.stats.health)[0];
+  }
+
+  /** The share of the heal or shield `skill` that also goes to someone else now (Shared Light: 0.5; 0 for none). */
+  supportShare(u: Unit, skill: SkillDef): number {
+    const st = skill.target === 'unit' && (skill.heal || skill.shield) ? this.statusWith(u, 'nextSupportShare') : undefined;
+    return st ? STATUSES[st.id].nextSupportShare! : 0;
+  }
+
+  /** Double Cast: the last spell strikes again as its caster's turn starts, if its target still stands. */
+  private strikeAgain(u: Unit): BattleEvent[] {
+    const e = u.echo;
+    u.echo = undefined;
+    const t = e?.target ? this.units.find((x) => x.uid === e.target) : undefined;
+    if (!e || !u.alive || (e.target && !t?.alive)) return [];
+    const tile = t ? { x: t.x, y: t.y } : e.tile;
+    const events: BattleEvent[] = [{ type: 'again', source: u.uid, name: SKILLS[e.skillId].name }];
+    try {
+      events.push(...this.withResistPen(e.resistPen, () => this.carryOut(u, e.skillId, tile, e.dir && { x: tile.x + e.dir.x, y: tile.y + e.dir.y }, e)));
+    } finally {
+      this.struckIn = null;
+    }
+    return events;
+  }
+
+  /** Throws if `u` can't use `skill` on `tile` now. */
+  private checkUse(u: Unit, skill: SkillDef, tile: Point): void {
+    const skillId = skill.id;
     if (!this.canAct(u)) throw new Error(`${u.character.name}'s turn is over`);
     if (skill.target === 'move') throw new Error('Use dash() to dash');
     if (skill.target === 'passive') throw new Error(`${skill.name} is a passive skill`);
@@ -4146,16 +4254,26 @@ export class Battle {
     if (!this.canTarget(u, skill, tile)) throw new Error('Target out of range');
     const bad = this.targetError(u, skill, tile);
     if (bad) throw new Error(bad);
+  }
 
+  /** What using a skill does (see perform). `again`: a spell striking again (strikeAgain), which costs nothing and can't be stopped. */
+  private carryOut(u: Unit, skillId: string, tile: Point, aim2?: Point, again?: Echo): BattleEvent[] {
+    this.actionSeq += 1;
+    const skill = this.def(u, skillId);
+    if (!skill) throw new Error(`Unknown skill ${skillId}`);
+    if (!again) this.checkUse(u, skill, tile);
+    const switchingOff = !again && !!skill.toggleStatus && this.isToggledOn(u, skill.toggleStatus);
     const events: BattleEvent[] = [];
     // Worked out before anything changes (Quick Cast and In the Zone lower it, and are used up when it's paid).
-    const ap = this.apCost(u, skill);
+    const ap = again ? 0 : this.apCost(u, skill);
     // The skill's own mana comes first, so per-hit costs during it (Arcane Weapon) only spend what's left.
     // Explosion! spends all of it.
-    const spent = switchingOff ? 0 : this.manaSpent(u, skill);
-    u.mp -= spent;
+    const spent = switchingOff ? 0 : again ? again.spent : this.manaSpent(u, skill);
+    if (!again) u.mp -= spent;
+    // (The first spell after moving has been paid for: Manaflow waits for the next move.)
+    if (!again && skill.mana && SPELLS.has(skillId)) u.flow = false;
     // Shocked: the skill may fail, spending its AP, mana and cooldown for nothing. Toggles always work.
-    const fail = skill.toggleStatus ? null : this.shockFail(u, skill.name);
+    const fail = skill.toggleStatus || again ? null : this.shockFail(u, skill.name);
     if (fail) {
       events.push(fail, ...this.payFor(u, skillId, true, ap));
       return events;
@@ -4169,8 +4287,19 @@ export class Battle {
     let used = this.atFreeAttackScale(u, skill, this.skillFor(u, skill));
     // Focus, Aim: the first attack after them ignores some of its targets' Armor, whenever it lands, and uses them up.
     const watches = !!skill.cone && !skill.cone.attack;
-    const pen = used.hits?.length || skill.zone?.hit || watches ? this.nextPen(u) : 0;
+    const hurts = !!used.hits?.length || !!skill.zone?.hit || watches;
+    const pen = again ? again.pen : hurts ? this.nextPen(u) : 0;
     if (pen) used = { ...used, hits: used.hits && withPen(used.hits, pen) };
+    // Focus: nor does all of their Resist count, if it's only debuffs the skill brings.
+    const curses = skill.affects !== 'ally' && [...(skill.applyStatus ?? []), ...(skill.zone?.applyStatus ?? [])].some((a) => STATUSES[a.status]?.debuff);
+    const resistPen = again ? again.resistPen : hurts || curses ? Math.round(this.focusedPen(u) * 100) : 0;
+    // Shared Light, Double Cast: used up by the first heal or shield, and the first spell, after them.
+    const share = again ? again.share : this.supportShare(u, skill);
+    if (!again && this.canEcho(u, skill)) {
+      const t = skill.target === 'unit' ? this.targetsOf(u, skill, tile)[0] : undefined;
+      u.echo = { skillId, tile: { ...tile }, ...(t ? { target: t.uid } : {}), ...(t && aim2 ? { dir: dirTo(t, aim2) } : {}), spent, pen, resistPen, share };
+      u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextSpellAgain);
+    }
     // Disengage skills end the user's engagement first, with no opportunity attack.
     if (hasTag(skill, 'disengage')) {
       const opp = this.opponentOf(u);
@@ -4187,6 +4316,7 @@ export class Battle {
       events.push({ type: 'passive', target: u.uid, name: skill.name, text: `+${back} MP` });
     }
     if (skill.switchMode) events.push(...this.setWeaponMode(u, u.weaponMode + 1));
+    if (skill.setsOff) events.push(...this.setOff(u, skill.setsOff));
     // Toggles: switch the status on (paying the mana) or off again (free). A weapon holds one enchantment at a time.
     if (skill.toggleStatus) {
       if (this.isToggledOn(u, skill.toggleStatus)) {
@@ -4217,10 +4347,11 @@ export class Battle {
     } else if (skill.teleport) {
       u.x = tile.x;
       u.y = tile.y;
+      this.onTheMove(u);
       events.push({ type: 'move', target: u.uid, from: origin, to: { ...tile }, kind: 'teleport' });
       events.push(...this.zoneHits(u, tile, 1));
-    } else if ((skill.aroundEnemy || hasTag(skill, 'leap')) && skill.target === 'emptyTile') {
-      if (skill.aroundEnemy) this.runTo(this.walk(u, this.pathAround(u, tile) ?? [], true), u, origin, events);
+    } else if ((skill.step || hasTag(skill, 'leap')) && skill.target === 'emptyTile') {
+      if (skill.step) this.runTo(this.walk(u, tile.x === u.x && tile.y === u.y ? [] : [tile]), u, origin, events);
       else this.leapTo(u, tile, events);
       if (!u.alive) {
         this.payFor(u, skillId, true, ap);
@@ -4233,7 +4364,7 @@ export class Battle {
     if (skill.zone) {
       const { def, tiles: placed } = this.zoneOf(skill, tile)!;
       const doused = (def.element === 'ice' || def.element === 'water') && !def.delayed ? placed.find((p) => this.onFire(p)) : undefined;
-      events.push(this.addZone(skillId, skill.name, u, def, placed, tile, spent, pen));
+      events.push(this.addZone(skillId, skill.name, u, def, placed, tile, spent, pen, resistPen));
       if (doused) events.push(...this.groundEvents('quenched', [{ spot: { at: doused }, what: 'Fire' }]));
       if (def.element === 'fire') events.push(...this.melt(placed));
       events.push(...this.stackGround(placed, def.element, def.castHits ?? 0, u.uid));
@@ -4260,7 +4391,9 @@ export class Battle {
       events.push({ type: 'overwatch', source: u.uid, skillId });
     }
 
-    let targets = skill.toggleStatus ? [] : aimed ?? this.targetsOf(u, skill, tile);
+    // (A spell that strikes again finds its target, hidden or not.)
+    const same = again?.target ? [this.unit(again.target)] : null;
+    let targets = skill.toggleStatus ? [] : same ?? aimed ?? this.targetsOf(u, skill, tile);
     // Stopped on the way: the strike only lands on targets it still reaches.
     if (stoppedShort) targets = targets.filter((t) => dist(u, t) <= 1.5 + EPS);
     // Power Strike: whoever stands behind the target, picked before anyone is pushed or falls.
@@ -4279,6 +4412,12 @@ export class Battle {
     const spots = used.zone?.delayed || (used.target === 'unit' && !this.landsAt(u, used, tile)) ? [] : this.groundHit(u, used, tile);
     this.strike(u, skill, landing, targets, events);
     events.push(...this.breakAll(spots, forceOf(used)));
+    // Shared Light: some of it goes to the friend nearest whoever it was cast on too.
+    const friend = share && targets[0] && u.alive ? this.sharedWith(targets[0]) : undefined;
+    if (friend) {
+      const part = shareOf(skill, share);
+      this.strike(u, part, part, [friend], events);
+    }
     if (skill.stabilize) for (const t of targets) {
       t.down!.state = 'stable';
       events.push({ type: 'stabilized', source: u.uid, target: t.uid, health: t.down!.health });
@@ -4344,10 +4483,13 @@ export class Battle {
     // Attacking gives a Stealthed unit away.
     if (this.isAttack(used) && used.affects !== 'ally') u.statuses = u.statuses.filter((st) => !stealthBefore.includes(st));
     if (windUp) u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextWeaponAttackPct);
-    if (pen) u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextAttackPen);
+    if (!again) {
+      if (pen || resistPen) u.statuses = u.statuses.filter((st) => !(STATUSES[st.id]?.nextAttackPen && (hurts || STATUSES[st.id]?.nextResistPen)));
+      if (share) u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextSupportShare);
+    }
     if (!u.alive) u.acted = true;
     // Mana was paid up front (none when switching a toggle off); switching a toggle off doesn't restart its cooldown.
-    events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff, switchingOff));
+    if (!again) events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff, switchingOff));
     // Landing in sight (Teleport, Leap, a charge) or stepping out of Stealth alerts calm enemies at once.
     if (u.team === 'player') events.push(...this.alertOnSight(this.living('player')));
     this.updateSightings();
@@ -4373,6 +4515,7 @@ export class Battle {
       if (dest.x !== u.x || dest.y !== u.y) {
         u.x = dest.x;
         u.y = dest.y;
+        this.onTheMove(u);
         events.push({ type: 'move', target: u.uid, from: origin, to: dest, kind: 'teleport' });
         events.push(...this.zoneHits(u, dest, 1));
       }
@@ -4405,6 +4548,7 @@ export class Battle {
   private leapTo(u: Unit, dest: Point, events: BattleEvent[]): void {
     const origin = { x: u.x, y: u.y };
     const shots: BattleEvent[] = [];
+    this.onTheMove(u);
     for (const [i, p] of [...tilesBetween(origin, dest), dest].entries()) {
       if (!u.alive) break;
       if (!this.inMap(p) || !passable(this.map, p.x, p.y) || this.units.some((o) => o !== u && o.alive && o.x === p.x && o.y === p.y)) continue;
@@ -4505,7 +4649,7 @@ export class Battle {
       if (mark && !skill.applyStatus?.some((a) => a.status === mark.status)) events.push(...this.markHit(u, t));
       for (const a of skill.applyStatus ?? []) {
         if (a.ifStatus && !had.has(a.ifStatus)) continue;
-        events.push(...this.applyStatus(u, t, a.status, a.status === mark?.status ? Math.max(a.turns, mark.turns) : a.turns, a.stacks ?? 1, false, a.strength));
+        events.push(...this.applyStatus(u, t, a.status, a.status === mark?.status ? Math.max(a.turns, mark.ownTurns) : a.turns, a.stacks ?? 1, false, a.strength));
       }
       for (const sh of used.shiftStatus ?? []) events.push(...this.shiftStatus(u, t, sh.status, sh.stacks));
       if (skill.heal) {
@@ -4756,7 +4900,7 @@ export class Battle {
       return [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: 100, immune: true }];
     }
     if (def.debuff && !unresisted && !def.unresisted) {
-      const plain = resistChance(this.stat(t, 'resist'), this.rules.defenseScale);
+      const plain = resistChance(penetrate(this.stat(t, 'resist'), source.team === t.team ? 0 : this.focusedPen(source) * 100, 0), this.rules.defenseScale);
       // Hedge Witch: their curses ignore part of the Resist. Northerner: the cold is easier to shake off.
       const pen = this.resistPenOf(source, t);
       const witch = pen ? traitValueOf(source.character, 'resistPen') : null;
@@ -4798,16 +4942,10 @@ export class Battle {
     // Past its stack cap the status turns into its overflow (Chilled x3 -> Frozen, Burn x3 -> Explosion).
     const have = existing?.stacks ?? 0;
     if (def.stacking && def.overflow && def.maxStacks !== undefined && have + stacks > def.maxStacks) {
-      t.statuses = t.statuses.filter((s) => s.id !== id);
-      const events = this.applyStatus(source, t, def.overflow.status, def.overflow.turns, 1, true);
-      // Steeled: more Resist for a while, so the next 3rd stack is harder to land.
-      if (t.alive) {
-        for (const [gid, g] of Object.entries(STATUSES)) if (g.overflowGuard) events.push(...this.applyStatus(t, t, gid, g.overflowGuard.turns, 1, true));
-      }
-      return events;
+      return this.overflow(source, t, id);
     }
     // Decaying statuses (Burn, Chilled) last until their stacks run out, not a number of turns; Quick Cast until used.
-    const lasts = def.decay ? Infinity : turns;
+    const lasts = def.decay || def.untilUsed ? Infinity : turns;
     if (existing && !def.separate) {
       if (def.stacking) existing.stacks += stacks;
       existing.turns = Math.max(existing.turns, lasts);
@@ -4831,6 +4969,25 @@ export class Battle {
       { type: 'status', source: source.uid, target: t.uid, name: def.stacking ? `${def.name} x${now.stacks}` : def.name },
       ...(existing ? [] : this.zoneUnder(source, t, id)),
     ];
+  }
+
+  /** `t`'s status `id` turns into what one stack too many makes of it (Chilled: Frozen, Burn: Explosion). */
+  private overflow(source: Unit, t: Unit, id: string): BattleEvent[] {
+    const { status, turns } = STATUSES[id].overflow!;
+    t.statuses = t.statuses.filter((s) => s.id !== id);
+    const events = this.applyStatus(source, t, status, turns, 1, true);
+    // Steeled: more Resist for a while, so the next 3rd stack is harder to land.
+    if (t.alive) {
+      for (const [gid, g] of Object.entries(STATUSES)) if (g.overflowGuard) events.push(...this.applyStatus(t, t, gid, g.overflowGuard.turns, 1, true));
+    }
+    return events;
+  }
+
+  /** Flashpoint: every enemy of `u`'s with one of these statuses, seen or not, gets what it turns into. */
+  private setOff(u: Unit, ids: string[]): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    for (const t of this.living()) for (const id of t.team === u.team ? [] : ids) if (t.alive && t.statuses.some((s) => s.id === id)) events.push(...this.overflow(u, t, id));
+    return events;
   }
 
   /** What a status leaves on the ground under the unit it landed on: an Explosion burns it, Frozen ices it over. */
@@ -5134,6 +5291,8 @@ export class Battle {
       }
       if (!u.alive) u.acted = true;
     }
+    // Double Cast: last turn's spells strike again.
+    for (const u of this.living(team)) if (u.echo) events.push(...this.strikeAgain(u));
     // Whoever fell as the turn began (Poison) has the whole turn ahead of them: its end counts.
     for (const u of this.bleeding(team)) u.down!.fresh = false;
     this.updateSightings();

@@ -300,6 +300,10 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       nextWeaponAttackPct: S.optNum(st.nextWeaponAttackPct, `${p}.nextWeaponAttackPct`),
       nextAttackPen: S.optNum(st.nextAttackPen, `${p}.nextAttackPen`),
       nextTurn: S.bool(st.nextTurn, `${p}.nextTurn`) || undefined,
+      nextResistPen: S.optNum(st.nextResistPen, `${p}.nextResistPen`),
+      nextSupportShare: S.optNum(st.nextSupportShare, `${p}.nextSupportShare`),
+      nextSpellAgain: S.bool(st.nextSpellAgain, `${p}.nextSpellAgain`) || undefined,
+      untilUsed: S.bool(st.untilUsed, `${p}.untilUsed`) || undefined,
       nextShotRange: S.optNum(st.nextShotRange, `${p}.nextShotRange`),
       basicDash: st.basicDash === undefined ? undefined : (() => {
         const o = S.obj(st.basicDash, `${p}.basicDash`);
@@ -491,12 +495,17 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         const o = S.obj(r.rhythm, `${p}.rhythm`);
         return { step: S.num(o.step, `${p}.rhythm.step`), max: S.num(o.max, `${p}.rhythm.max`) };
       })(),
-      aroundEnemy: S.bool(r.aroundEnemy, `${p}.aroundEnemy`) || undefined,
+      step: S.bool(r.step, `${p}.step`) || undefined,
+      moveManaPct: S.optNum(r.moveManaPct, `${p}.moveManaPct`),
+      setsOff: r.setsOff === undefined ? undefined : S.arr(r.setsOff, `${p}.setsOff`).map((x, i) => {
+        const st = S.str(x, `${p}.setsOff[${i}]`);
+        return statuses[st]?.overflow ? st : fail('skills.json', `${p}.setsOff[${i}]`, `"${st}" is not a status with an "overflow"`);
+      }),
       shotsKeepMove: S.bool(r.shotsKeepMove, `${p}.shotsKeepMove`) || undefined,
       steadyRange: S.optNum(r.steadyRange, `${p}.steadyRange`),
       attackStatus: r.attackStatus === undefined ? undefined : (() => {
         const o = S.obj(r.attackStatus, `${p}.attackStatus`);
-        return { skill: S.str(o.skill, `${p}.attackStatus.skill`), turns: S.num(o.turns, `${p}.attackStatus.turns`) };
+        return { skill: S.str(o.skill, `${p}.attackStatus.skill`), turns: S.num(o.turns, `${p}.attackStatus.turns`), ownTurns: S.num(o.ownTurns, `${p}.attackStatus.ownTurns`) };
       })(),
       allyDamage: S.optNum(r.allyDamage, `${p}.allyDamage`),
       block: S.optNum(r.block, `${p}.block`),
@@ -566,7 +575,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         return { status: st, turns: S.num(o.turns, `${p}.aura.turns`), radius: S.num(o.radius, `${p}.aura.radius`) };
       })(),
     };
-    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'block', 'roomToSwing', 'attackStatus', 'allyDamage', 'stepAttack', 'duelBonus', 'rhythm', 'shotsKeepMove', 'steadyRange',
+    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'block', 'roomToSwing', 'attackStatus', 'allyDamage', 'moveManaPct', 'stepAttack', 'duelBonus', 'rhythm', 'shotsKeepMove', 'steadyRange',
       'opportunityPin', 'rerollStatus', 'allySpellStatus', 'allySpellShield', 'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'lightFooted', 'passThrough', 'onDeathSpawn', 'aura'] as const;
     for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
@@ -583,7 +592,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.dashDamage !== undefined && skill.dash === undefined) fail('skills.json', `${p}.dashDamage`, 'needs "dash"');
     if (skill.dash !== undefined && !skill.charge) fail('skills.json', `${p}.dash`, 'needs "charge"');
     if (skill.cone?.attack && !skill.hits && !skill.basicAttack && !skill.applyStatus) fail('skills.json', `${p}.cone.attack`, 'needs "hits" or "applyStatus" (what the cone does)');
-    if (skill.aroundEnemy && skill.target !== 'emptyTile') fail('skills.json', `${p}.aroundEnemy`, 'goes with target "emptyTile"');
+    if (skill.step && skill.target !== 'emptyTile') fail('skills.json', `${p}.step`, 'goes with target "emptyTile"');
     if (skill.extraTargets && skill.target !== 'unit') fail('skills.json', `${p}.extraTargets`, 'goes with target "unit"');
     if (skill.followUp && !skill.charge) fail('skills.json', `${p}.followUp`, 'needs "charge" (the follow-up is a second charge)');
     if ((skillTags.includes('movement') || skillTags.includes('leap')) && skill.rangeScale === undefined && !(Array.isArray(r.inherits) && r.inherits.includes('rangeScale'))) fail('skills.json', `${p}.rangeScale`, 'is required for "movement" and "leap" skills');
@@ -999,9 +1008,11 @@ export function skillEffect(s: SkillDef): string {
     } else parts.push(statusText(a));
   }
   for (const a of s.selfStatus ?? []) {
-    const { nextWeaponAttackPct: next, nextAttackPen: pen, nextShotRange: further, name } = STATUSES[a.status];
+    const { nextWeaponAttackPct: next, nextAttackPen: pen, nextResistPen: curse, nextSupportShare: share, nextSpellAgain: again, nextShotRange: further, name } = STATUSES[a.status];
     parts.push(next ? `Your next weapon attack this turn: +${pct(next)} damage`
-      : pen ? `Your next attack this turn: ignores ${pen}% of the target's Armor${further ? `, and a shot reaches ${tiles(further)} further` : ''}` : `You: ${name} (${turns(a.turns)})`);
+      : pen ? `Your next attack this turn: ignores ${pen}% of the target's Armor${curse ? ' and Resist' : ''}${further ? `, and a shot reaches ${tiles(further)} further` : ''}`
+        : share ? `Your next heal or shield this turn: ${pct(share)} of it also goes to the friend nearest its target`
+          : again ? 'Your next spell strikes again at the start of your next turn, for free' : `You: ${name} (${turns(a.turns)})`);
   }
   if (s.selfStatusPerUnitHit) {
     const st = STATUSES[s.selfStatusPerUnitHit.status];
@@ -1025,14 +1036,15 @@ export function skillEffect(s: SkillDef): string {
   if (s.bounce) parts.push(`Bounces to the nearest other enemy within ${tiles(s.bounce.range)}, ${pct(s.bounce.falloff)} less damage each bounce (${bounceScales(s.bounce.falloff).map(pct).join(', ')})`);
   if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");
   if (s.engageWithin) parts.push(s.engageWithin <= 1.5 ? 'Engages an adjacent target' : `Engages a target within ${tiles(s.engageWithin)}`);
-  if (s.aroundEnemy) parts.push('Move to a free tile around an enemy next to you');
+  if (s.step) parts.push('Disengage for free and step up to 1 tile');
+  if (s.setsOff) parts.push(`Every enemy on the map: ${s.setsOff.map((id) => `${STATUSES[id].name} turns into ${STATUSES[STATUSES[id].overflow!.status].name}`).join(', ')} (no Resist roll)`);
   if (s.cleanse) parts.push('Removes all debuffs');
   if (s.stabilize) parts.push('Stops the bleeding of an ally who fell next to you: they stay down, but they live');
   if (s.toggleStatus) {
     const st = STATUSES[s.toggleStatus];
     const onHit = [st.weaponOnHit ? `+${damageText(st.weaponOnHit)}` : '', ...(st.weaponOnHitStatus ?? []).map(statusText)].filter(Boolean).join(' and ');
     const hit = onHit ? `Weapon attacks ${onHit} per hit${st.manaPerHit ? ` (${st.manaPerHit} mana each)` : ''}`
-      : st.quickCast ? 'your next Mage spell of 2 or 3 AP costs 1 AP'
+      : st.quickCast ? 'your next spell of 2 or 3 AP costs 1 AP'
         : st.statPct ? Object.entries(st.statPct).map(([k, v]) => `${(v ?? 0) > 0 ? '+' : ''}${pct(v ?? 0)} ${STAT_INFO[k as keyof Stats].short}`).join(', ') : st.name;
     if (st.thisTurnOnly) {
       parts.push(`Toggle: ${hit}; use again to cancel for a refund of its mana and cooldown (also refunded if the turn ends unused)`);

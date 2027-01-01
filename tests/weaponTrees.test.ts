@@ -32,10 +32,10 @@ describe('weapon tree data', () => {
       greatsword: ['greatsword_cleave', 'wind_up', 'execute', 'life_risking_strike', 'brutalize', 'whirlwind', 'room_to_swing'],
       spear: ['power_strike', 'butt_strike', 'spear_set_spear', 'hook', 'circle_swing_spear', 'impale', 'keep_away'],
       bow: ['double_strike', 'snap_shot', 'aim', 'scatter', 'piercing_shot', 'in_the_zone', 'light_feet', 'steady'],
-      staff: ['magic_bolt', 'focus', 'meditate', 'quick_cast', 'gentle_hand'],
+      staff: ['magic_bolt', 'focus', 'shared_light', 'meditate', 'quick_cast', 'flashpoint', 'double_cast', 'gentle_hand', 'manaflow'],
     });
-    // A row each: level 1, 3, 5 (a pick-one), 7 (the finisher) and 9 (the mastery); the Staff's finisher is still to come.
-    for (const [w, t] of Object.entries(WEAPON_TREES)) expect([...new Set(t!.skills.map((id) => SKILLS[id].level))], w).toEqual(w === 'staff' ? [1, 3, 5, 9] : [1, 3, 5, 7, 9]);
+    // A row each: level 1, 3, 5 (a pick-one), 7 (the finisher) and 9 (the mastery).
+    for (const [w, t] of Object.entries(WEAPON_TREES)) expect([...new Set(t!.skills.map((id) => SKILLS[id].level))], w).toEqual([1, 3, 5, 7, 9]);
     for (const t of Object.values(WEAPON_TREES)) for (const id of t!.skills) expect(SKILLS[id].tags.includes('mastery'), id).toBe(SKILLS[id].level === 9);
     expect(SKILL_TREES.filter((t) => t.tab === 'warrior').map((t) => [t.name, t.skills.length])).toEqual([['Vanguard', 4], ['Infighter', 4], ['Assassin', 4]]);
     for (const id of Object.keys(WEAPON_SKILLS)) expect(TREE_SKILLS).toContain(id);

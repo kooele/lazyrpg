@@ -231,7 +231,7 @@ describe('stats and content files', () => {
     expect(skillStats(SKILLS.protection)[0].value).toBe('Armor +25% M.Atk (3 turns)');
     expect(skillStats(SKILLS.barrier)[0].value).toBe('Shield 80% M.Atk (1 turn)');
     expect(skillStatText(SKILLS.shield_slam)).toBe('Effect: 60% P.Atk + 120% Armor\nTags: Weapon, Melee, Engage, Physical, Smashing\nAP: 2 AP\nMana: 30\nCooldown: 2 Turns');
-    expect(skillStatText(SKILLS.quick_attack)).toBe('Effect: Basic attack (50% damage)\nTags: Weapon\nAP: 1 AP\nCooldown: 3 Turns');
+    expect(skillStatText(SKILLS.quick_attack)).toBe('Effect: Basic attack (50% damage)\nTags: Weapon\nAP: 1 AP\nMana: 20\nCooldown: 3 Turns');
   });
 });
 

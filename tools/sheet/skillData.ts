@@ -17,7 +17,7 @@ export const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export function statusApplied(s: SkillDef): string {
   const out: string[] = [];
   for (const a of s.applyStatus ?? []) out.push(`${STATUSES[a.status].name}${a.stacks && a.stacks > 1 ? ` x${a.stacks}` : ''}${STATUSES[a.status].decay ? '' : ` (${strengthText(a)}${turns(a.turns)})`}`);
-  for (const a of s.selfStatus ?? []) out.push(`Self: ${STATUSES[a.status].name} (${turns(a.turns)})`);
+  for (const a of s.selfStatus ?? []) out.push(`Self: ${STATUSES[a.status].name} (${STATUSES[a.status].untilUsed ? 'until used' : turns(a.turns)})`);
   if (s.selfStatusPerUnitHit) out.push(`Self: ${STATUSES[s.selfStatusPerUnitHit.status].name} (1 stack per unit hit, ${turns(s.selfStatusPerUnitHit.turns)})`);
   if (s.toggleStatus) out.push(`Self: ${STATUSES[s.toggleStatus].name} (${STATUSES[s.toggleStatus].thisTurnOnly ? 'this turn' : 'until switched off'})`);
   for (const a of s.zone?.applyStatus ?? []) out.push(`Per hit: ${STATUSES[a.status].name}`);

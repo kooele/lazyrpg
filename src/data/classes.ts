@@ -69,7 +69,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   elementalist: {
     name: 'Elementalist', role: 'burns and freezes enemies, and the ground they stand on', weight: 3,
     weapons: ['staff'], armors: ['leather'],
-    core: ['ignite', 'magic_bolt', 'fireball', 'freeze', 'iceblast', 'ignite', 'lightning_strike', 'firestorm', 'gentle_hand', 'freeze', 'blizzard', 'focus', 'sonic_boom'],
+    core: ['ignite', 'magic_bolt', 'fireball', 'freeze', 'iceblast', 'ignite', 'focus', 'lightning_strike', 'flashpoint', 'firestorm', 'gentle_hand', 'freeze', 'blizzard', 'sonic_boom'],
     extras: ['draft', 'rain', 'arcane_bolt', 'arcane_shift', 'quick_cast', 'meditate'],
     passives: ['mana_core', 'afflictor', 'amplify', 'soul_reaper'],
     body: ['mAtk', 'mana', 'health'],
@@ -77,7 +77,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   arcanist: {
     name: 'Arcanist', role: 'hits hard with arcane bolts and teleports out of trouble', weight: 2,
     weapons: ['staff'], armors: ['leather'],
-    core: ['arcane_bolt', 'arcane_shift', 'arcane_bolt', 'focus', 'arcane_pulse', 'arcane_flux', 'quick_cast', 'arcane_bolt', 'explosion_spell', 'arcane_shift'],
+    core: ['arcane_bolt', 'arcane_shift', 'arcane_bolt', 'focus', 'arcane_pulse', 'arcane_flux', 'quick_cast', 'double_cast', 'arcane_bolt', 'manaflow', 'explosion_spell', 'arcane_shift'],
     extras: ['ignite', 'freeze', 'sonic_boom', 'barrier'],
     passives: ['mana_core', 'amplify', 'soul_reaper', 'iron_will'],
     body: ['mAtk', 'mana', 'health'],
@@ -85,8 +85,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   cleric: {
     name: 'Cleric', role: 'heals and shields the party', weight: 3,
     weapons: ['staff'], armors: ['leather'],
-    core: ['heal', 'magic_bolt', 'cleanse', 'protection', 'barrier', 'heal', 'meditate', 'smite', 'emergency_heal', 'gentle_hand', 'quick_cleanse', 'heal'],
-    extras: ['arcane_bolt', 'deep_cleanse', 'arcane_shift', 'revelation'],
+    core: ['heal', 'magic_bolt', 'cleanse', 'protection', 'shared_light', 'barrier', 'heal', 'meditate', 'smite', 'emergency_heal', 'gentle_hand', 'quick_cleanse', 'heal'],
+    extras: ['arcane_bolt', 'deep_cleanse', 'arcane_shift', 'revelation', 'double_cast'],
     passives: ['surge', 'mana_core', 'iron_will', 'bloodlust'],
     body: ['mAtk', 'mana', 'health'],
   },

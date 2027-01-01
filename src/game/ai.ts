@@ -314,7 +314,7 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
     const shot = battle.def(u, skill.loads);
     score += LATER_COUNTS * (u.engagedWith ? 0.5 : 1) * Math.max(0, ...battle.knownFoes(u).map(({ foe }) => battle.previewHits(u, shot, foe).reduce((a, b) => a + b, 0)));
   }
-  score += parryWorth(battle, u, skill) + manaWorth(battle, u, skill);
+  score += parryWorth(battle, u, skill) + manaWorth(battle, u, skill) + setOffWorth(battle, u, skill);
   // Spawn Brood, Raise Dead: more fighters on its side.
   if (skill.summon) score += battle.summonCount(u, skill.summon) * ENEMIES[skill.summon.type].stats.health * (skill.summon.healthPct ?? 1) * SUMMON_VALUE;
   // Vanish, Mist Form: slipping out of sight is worth it when hurt and in danger.
@@ -337,6 +337,11 @@ function manaWorth(battle: Battle, u: Unit, skill: SkillDef): number {
     return worth * Math.min(1, back / (battle.skillMana(u, s) - u.mp));
   }));
 }
+
+/** Flashpoint: what every enemy it knows of would take from its Burn exploding, and lose to its Chill freezing. */
+const setOffWorth = (battle: Battle, u: Unit, skill: SkillDef): number => (skill.setsOff ?? []).reduce((sum, id) => sum + battle.living()
+  .filter((t) => t.team !== u.team && !battle.hiddenFrom(u, t) && t.statuses.some((s) => s.id === id))
+  .reduce((n, t) => n + debuffWorth(battle, u, t, id, 0, STATUSES[id].maxStacks ?? 1), 0), 0);
 
 /** Does `skill` ready its user to parry (Parry)? */
 const parryOf = (skill: SkillDef) => skill.selfStatus?.map((a) => STATUSES[a.status].parry).find(Boolean);
@@ -536,22 +541,43 @@ function options(battle: Battle, u: Unit, from: Point, wantFree: boolean): Optio
 }
 
 /**
- * Wind Up, Aim, Focus: worth what it adds to the best attack in `list` (a weapon attack, for Wind Up) that there's still the
- * AP and mana for after it (nothing if there's none).
+ * Wind Up, Aim, Focus, Shared Light, Double Cast: worth what it adds to the best skill in `list` it works on that there's still
+ * the AP and mana for after it (nothing if there's none).
  */
+/** Does this status make the next skill better (see windUps)? */
+function readies(status: string): boolean {
+  const st = STATUSES[status];
+  return !!(st.nextWeaponAttackPct || st.nextAttackPen || st.nextSupportShare || st.nextSpellAgain);
+}
+
+/** What a spell's second strike (Double Cast) is worth next to the first: the field will have moved on by then. */
+const ECHO_COUNTS = 0.7;
+
+/** What Shared Light would add to the heal or shield `o`: the share of it that someone else gets too, if they can use it. */
+function sharedWorth(battle: Battle, u: Unit, o: Option): number {
+  const share = battle.supportShare(u, o.skill);
+  const t = share ? battle.unitAt(o.action.target.x, o.action.target.y) : undefined;
+  const friend = t && battle.sharedWith(t);
+  if (!friend) return 0;
+  if (o.skill.heal) return Math.min(friend.stats.health - friend.hp, battle.healAmount(u, o.skill, friend) * share);
+  return battle.shieldOf(friend) ? 0 : battle.shieldAmount(u, o.skill, friend) * share * 0.5;
+}
+
 function windUps(battle: Battle, u: Unit, from: Point, list: Option[], ap: number): Option[] {
   const out: Option[] = [];
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
-    const status = skill.selfStatus?.find((a) => STATUSES[a.status].nextWeaponAttackPct || STATUSES[a.status].nextAttackPen)?.status;
+    const status = skill.selfStatus?.find((a) => readies(a.status))?.status;
     if (!status || skill.hits || skill.basicAttack || !battle.isUsable(u, id) || u.statuses.some((s) => s.id === status)) continue;
     const left = ap - battle.apCost(u, skill);
     const mana = u.mp - battle.skillMana(u, skill);
-    const then = list.filter((o) => (STATUSES[status].nextAttackPen ? !!battle.skillFor(u, o.skill).hits?.length : battle.isWeaponAttack(u, o.skill)) && battle.apCost(u, o.skill) <= left && battle.skillMana(u, o.skill) <= mana);
+    const then = list.filter((o) => battle.apCost(u, o.skill) <= left && battle.apCost(u, o.skill) <= left && battle.skillMana(u, o.skill) <= mana);
     let best = { total: 0, gain: 0 };
     battle.withStatus(u, u, status, () => {
       for (const o of then) {
-        const total = scoreSkill(battle, u, o.skill, from, o.action.target) - chargeRisk(battle, u, o.skill, from, o.action.target);
+        // (Double Cast's second strike comes next turn, and Shared Light's half goes to whoever is near: neither shows in the skill's own score.)
+        const extra = battle.canEcho(u, o.skill) ? o.score * ECHO_COUNTS : sharedWorth(battle, u, o);
+        const total = extra ? o.score + extra : scoreSkill(battle, u, o.skill, from, o.action.target) - chargeRisk(battle, u, o.skill, from, o.action.target);
         if (total > best.total) best = { total, gain: total - o.score };
       }
     });
@@ -1264,11 +1290,11 @@ function workLightStep(battle: Battle, u: Unit): AiStep | null {
 /** What a Sidestep has to gain to be worth its mana, as a share of a basic attack. */
 const SIDESTEP_GAIN = 0.15;
 
-/** Sidestep: the tile around an enemy next to `u` from which it could do more with the AP left after it than it can with all of its AP from here. */
+/** Sidestep: the tile next to `u` (or its own) from which, out of any engagement, it could do more with the AP left after it than it can with all of its AP from here. */
 const sideStep = (battle: Battle, u: Unit): AiStep | null => deciding(battle, () => workSideStep(battle, u));
 
 function workSideStep(battle: Battle, u: Unit): AiStep | null {
-  const id = battle.skillIds(u).find((x) => SKILLS[x].aroundEnemy);
+  const id = battle.skillIds(u).find((x) => SKILLS[x].step);
   const skill = id && battle.def(u, id);
   if (!skill || u.ap <= battle.apCost(u, skill) || !battle.canUseSkill(u, skill.id)) return null;
   const mana = u.mp - battle.skillMana(u, skill);
@@ -1277,8 +1303,10 @@ function workSideStep(battle: Battle, u: Unit): AiStep | null {
   let most = (bestUse(battle, u, u, options(battle, u, u, false))?.score ?? 0) + basic * SIDESTEP_GAIN;
   let to: Point | null = null;
   for (const tile of battle.rangeTiles(u, skill)) {
-    // (Going there takes as much AP as walking would.)
-    const there = bestUse(battle, u, tile, options(battle, u, tile, false).filter((o) => battle.skillMana(u, o.skill) <= mana))?.score ?? 0;
+    // (Going there takes as much AP as walking would; staying put, one less to spend.)
+    const stays = tile.x === u.x && tile.y === u.y;
+    const there = battle.asIfFree(u, () => bestUse(battle, u, tile, options(battle, u, tile, false)
+      .filter((o) => battle.skillMana(u, o.skill) <= mana && (!stays || battle.apCost(u, o.skill) < u.ap))))?.score ?? 0;
     if (there <= most + EPS) continue;
     most = there;
     to = tile;

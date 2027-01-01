@@ -371,7 +371,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold. Gear sells for ${pct(SMITHY.resale)} of the Smithy's price.`);
   add('Party', 'Off Hands',
     `A one-handed weapon leaves a hand free for an off hand. Together they cost and give about what a two-handed weapon does: ${pct(PAIR_SPLIT.main)} from the weapon, ${pct(PAIR_SPLIT.off)} from the off hand.\n\n`
-    + `• Shield: Block takes ${pct(SKILLS.block.block!)} off the damage from the enemy you're engaged with or, while you aren't engaged, off attacks made from 2 or more tiles away. Shield Slam hits harder the more Armor you have.\n`
+    + `• Shield: Block takes ${pct(SKILLS.block.block!)} off the damage from the enemy you're engaged with or, while you aren't engaged, from projectiles. Shield Slam hits harder the more Armor you have.\n`
     + `• Off-Hand Dagger: Quick Attack is a stab for 1 AP. Dagger Throw throws the dagger for a full hit, and then neither can be used again that battle.\n`
     + `• Hand Bow: a shot that counts as a basic attack. It starts each battle loaded; Reload (1 AP) readies the next one. It can't be fired while engaged.\n\n`
     + `A weapon that takes both hands leaves no room for an off hand: putting one on takes the off hand off (yours goes to the stash, anyone else sells theirs).`);
@@ -438,7 +438,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   // ---- Battle -----------------------------------------------------------------------------------
   add('Battle', 'Action Points',
     `Every unit gets 3 AP a turn: a movement AP and two action AP. Skills use the movement AP first, so move before you act.\n\n`
-    + `• Free skills cost nothing and can be used at any time.\n• 1 AP skills: two fit after a move.\n• 2 AP skills (most attacks): one fits after a move. A unit that stays put has 1 AP to spare for a 1 AP skill, before or after.\n• 3 AP skills take the whole turn, so they can't follow a move.\n• Dash moves a unit for 1 AP once its movement AP is spent, even after an attack.\n• Quick Cast makes your next 2 or 3 AP Mage spell this turn cost 1 AP (use it again to cancel for a refund); In the Zone makes two basic attacks free.`);
+    + `• Free skills cost nothing and can be used at any time.\n• 1 AP skills: two fit after a move.\n• 2 AP skills (most attacks): one fits after a move. A unit that stays put has 1 AP to spare for a 1 AP skill, before or after.\n• 3 AP skills take the whole turn, so they can't follow a move.\n• Dash moves a unit for 1 AP once its movement AP is spent, even after an attack.\n• Quick Cast makes your next 2 or 3 AP spell this turn cost 1 AP (use it again to cancel for a refund); In the Zone makes two basic attacks free.`);
   add('Battle', 'Move Preview',
     `${touch ? 'Tapping' : 'Clicking'} a tile in a unit's move range only previews the move: a faded copy of the unit shows where it would stand, and nothing happens yet.\n\n`
     + (touch
@@ -549,6 +549,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Cooldowns count from the turn a skill is used. A cooldown of 1 means the skill can't be used again that turn, but it's ready on your next turn; a cooldown of 2 means it skips your next turn and is ready the turn after.`);
   add('Battle', 'Limited Uses',
     `Some skills can only be used a few times in each battle, whatever mana you have left: Heal ${SKILLS.heal.uses} times (${(SKILLS.heal.higherRanks ?? []).map((r) => r.uses).join(' and ')} at higher ranks), Emergency Heal ${SKILLS.emergency_heal.uses} times, Quick Cast ${SKILLS.quick_cast.uses} times, Meditate ${SKILLS.meditate.uses} times. The skill bar shows how many uses are left, and they come back for the next battle.`);
+  add('Battle', 'Spells',
+    `Spells are the skills of the Mage trees, and the Staff's Magic Bolt. Quick Cast, Double Cast and Manaflow work on them.\n\n`
+    + `Double Cast waits until you cast one. Toggles (Arcane Weapon) and Arcane Shift don't use it up.`);
   add('Battle', 'Mana',
     `Mana is spent by skills and doesn't come back during a battle, except by Meditate (Staff) and the Mana Core passive. Units start each battle with full mana. Enemies have none: they fight with skills of their own, which cost them nothing.`);
   add('Battle', 'Bleeding Out',
@@ -570,7 +573,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Engagement',
     `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can only move around your opponent (see Circling), and only attack them, with Melee attacks, your basic attack or skills that swing it (and heal or cleanse yourself). Spells, other ranged attacks and the Hand Bow wait until you break free.\n\n`
     + `Disengage breaks free, but your opponent gets a free basic attack. Disengage skills (like Shadow Step) slip out with no free attack. Knockbacks, pushes (Sonic Boom) and falling also end it.\n\n`
-    + `An engaged unit has its back to the 3 tiles on the far side from its opponent: Backstab strikes from there.`);
+    + `An engaged unit always faces its opponent, and turns with them: they can circle it, but never get behind it. Its back is to the 3 tiles on the far side, where anyone else can Backstab it from.`);
   const near = STAT_CONFIG.spacing.attackPenalty;
   const share = (n: number) => pct(1 - (1 - near) ** n);
   add('Battle', 'Spacing',

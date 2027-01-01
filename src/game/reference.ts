@@ -41,8 +41,8 @@ export const BUILDS: Record<string, Build> = {
   },
   caster: {
     id: 'caster', weapon: 'staff', armor: 'leather',
-    skills: ['ignite', 'magic_bolt', 'fireball', 'iceblast', 'freeze', 'arcane_bolt', 'ignite', 'focus', 'arcane_bolt', 'lightning_strike', 'meditate',
-      'freeze', 'explosion_spell', 'ignite', 'arcane_bolt', 'freeze'],
+    skills: ['ignite', 'magic_bolt', 'fireball', 'iceblast', 'freeze', 'arcane_bolt', 'ignite', 'focus', 'flashpoint', 'arcane_bolt', 'lightning_strike',
+      'meditate', 'freeze', 'explosion_spell', 'ignite', 'arcane_bolt'],
     passives: ['mana_core', 'soul_reaper', 'amplify', 'afflictor'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
@@ -54,7 +54,7 @@ export const BUILDS: Record<string, Build> = {
   },
   cleric: {
     id: 'cleric', weapon: 'staff', armor: 'leather',
-    skills: ['heal', 'magic_bolt', 'protection', 'heal', 'barrier', 'smite', 'meditate', 'emergency_heal', 'heal', 'gentle_hand', 'cleanse', 'magic_bolt',
+    skills: ['heal', 'magic_bolt', 'protection', 'shared_light', 'barrier', 'heal', 'smite', 'meditate', 'emergency_heal', 'heal', 'gentle_hand', 'cleanse', 'magic_bolt',
       'magic_bolt', 'ignite', 'ignite'],
     passives: ['mana_core', 'iron_will', 'bloodlust', 'surge'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,

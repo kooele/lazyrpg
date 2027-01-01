@@ -53,9 +53,15 @@
     "ifStatus": "In applyStatus: only on a target that already had this status when the skill landed (Concuss: Staggered if Sundered).",
     "nextWeaponAttackPct": "Statuses: the user's next weapon attack deals this much more, then the status is gone (Wound Up: 0.3).",
     "strength": "In applyStatus: how many times as strong as listed the status is (Sunder: 1.2, so -25% Armor becomes -30%; Concussive Slam: a Staggered of 2 takes 2 AP). Of two, the stronger one counts.",
-    "attackStatus": "Passives: { skill, turns }: every attack of the unit's puts that skill's status on the enemy it hits, as strong as at the unit's rank of it, for this many turns (Deep Dents).",
+    "attackStatus": "Passives: { skill, turns, ownTurns }: every attack of the unit's puts that skill's status on the enemy it hits, as strong as at the unit's rank of it, for this many turns, and the skill itself for `ownTurns` (Deep Dents).",
     "allyDamage": "Passives: changes the damage the unit does to its own side (-0.5 = half; Gentle Hand).",
     "nextAttackPen": "Statuses: the user's next attack ignores this % more of the target's Armor, then the status is gone (Focused: 50, Aiming: 25). Attacks that land later (Lightning Strike) leave it be.",
+    "nextResistPen": "Statuses: the same for the target's Resist, against the debuffs that attack brings (Focused: 50).",
+    "nextSupportShare": "Statuses: the user's next heal or shield also goes, at this share, to the friend nearest its target (Shared Light: 0.5).",
+    "nextSpellAgain": "Statuses: the user's next spell strikes again at the start of its next turn, for free (Double Cast). Not toggles or teleports.",
+    "untilUsed": "Statuses: it lasts until it's used up, whatever its turns.",
+    "setsOff": "Every enemy on the map with one of these statuses gets what its last stack would turn into, with no Resist roll (Flashpoint: Burn explodes, Chilled freezes).",
+    "moveManaPct": "Passives: changes the mana the first spell after moving costs (Manaflow: -0.25).",
     "nextShotRange": "Statuses: the user's next shot reaches this many tiles further, then the status is gone (Aiming: 1).",
     "nextTurn": "Statuses given for 2 turns: it does nothing until the second one (In the Zone).",
     "basicDash": "Statuses: { weapon, tiles }: with that weapon, the user's basic attacks can dash this far to the target, until the end of the turn (In the Zone: dagger, 1).",
@@ -71,11 +77,11 @@
     "parry": "Statuses: { damage, counter }: the first attack from the enemy the unit is engaged with changes by this share (-0.5 = half), and the unit hits back with its free basic attack at the counter's share; that uses the status up (Parrying).",
     "duelBonus": "Passives: + this share of damage to the enemy the unit is engaged with, while no other enemy is next to it (Single Combat: 0.15).",
     "rhythm": "Passives: { step, max }: each attack on the same enemy in a turn deals this share more than the last, up to max (Rhythm: 0.1 and 0.3).",
-    "aroundEnemy": "For target emptyTile: the user runs there around an enemy next to it, past whoever stands in the way; while engaged, only around its opponent (Sidestep).",
+    "step": "For target emptyTile: the user steps onto a tile next to it, or stays where it is while engaged (Sidestep).",
     "stepAttack": "Passives: the first enemy to walk, charge or leap next to the unit each turn takes its free basic attack at this share of the damage, while it isn't engaged (Keep Away: 0.5).",
     "shotsKeepMove": "Passives: the unit's shots (a bow's, but not its Melee mode) leave its movement AP for last, so it can still move after one (Light Feet).",
     "steadyRange": "Passives: while the unit hasn't moved this turn, its shots reach this many tiles further and cover doesn't weaken them (Steady: 1).",
-    "block": "Passives: less damage, by this share, from the enemy the unit is engaged with; while it isn't engaged, from attacks struck or shot from 2 or more tiles away (Block: 0.25).",
+    "block": "Passives: less damage, by this share, from the enemy the unit is engaged with; while it isn't engaged, from projectiles (Block: 0.25).",
     "uses": "Limited use: how many times a unit can use the skill in one battle (Heal 4 / 7 / 10 by rank). Leave it out for no limit.",
     "failChance": "Statuses: each move (walk, Dash) and skill the unit uses, toggles aside, fails with this chance; its AP, mana and cooldown are still spent (Shocked).",
     "stealthVision": "Passives: extra Vision (tiles) while the unit is Stealthed (Scout).",
@@ -161,9 +167,11 @@
     "unyielding": { "name": "Unyielding", "debuff": false, "stacking": false, "tick": "start", "debuffImmune": true, "description": "Immune to debuffs (status effects) until the start of your next turn." },
     "wound_up": { "name": "Wound Up", "debuff": false, "stacking": false, "tick": "end", "nextWeaponAttackPct": 0.2, "description": "The next weapon attack this turn deals 20% more damage." },
     "aiming": { "name": "Aiming", "debuff": false, "stacking": false, "tick": "end", "nextAttackPen": 25, "nextShotRange": 1, "description": "The next attack this turn ignores 25% of the target's Armor, and a shot reaches 1 tile further." },
-    "focused": { "name": "Focused", "debuff": false, "stacking": false, "tick": "end", "nextAttackPen": 50, "description": "The next attack this turn, spells included, ignores 50% of the target's Armor." },
+    "focused": { "name": "Focused", "debuff": false, "stacking": false, "tick": "end", "nextAttackPen": 50, "nextResistPen": 50, "description": "The next attack this turn, spells included, ignores 50% of the target's Armor and Resist." },
+    "shared_light": { "name": "Shared Light", "debuff": false, "stacking": false, "tick": "end", "nextSupportShare": 0.5, "description": "The next heal or shield this turn also goes, at half, to the friend nearest its target." },
+    "double_cast": { "name": "Double Cast", "debuff": false, "stacking": false, "tick": "end", "untilUsed": true, "nextSpellAgain": true, "description": "The next spell strikes again at the start of the turn after, for free. It waits until you cast one." },
     "staggered": { "name": "Staggered", "debuff": true, "stacking": false, "tick": "end", "apLoss": 1, "description": "Loses 1 AP at the start of its next turn (2 from a Concussive Slam): the movement AP first. Being Staggered twice doesn't add up." },
-    "quick_cast": { "name": "Quick Cast", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "quickCast": true, "description": "Your next Mage spell this turn that costs 2 or 3 AP costs 1 AP instead. Using Quick Cast again cancels it, refunding its mana and cooldown; it also switches off (refunded) at the end of your turn if unused." },
+    "quick_cast": { "name": "Quick Cast", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "quickCast": true, "description": "Your next spell this turn that costs 2 or 3 AP costs 1 AP instead. Using Quick Cast again cancels it, refunding its mana and cooldown; it also switches off (refunded) at the end of your turn if unused." },
     "soul_ignition": { "name": "Soul Ignition", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "manaPerTurn": 25, "hpPctPerTurn": 0.1, "statPct": { "movement": 0.5, "mAtk": 0.25 }, "description": "+50% Movement and +25% M.Atk. Costs 25 mana and 10% of max HP at the start of each turn; switches off when you can't pay either." },
     "heroic_guard": { "name": "Heroic Guard", "debuff": false, "stacking": true, "tick": "start", "statPct": { "defense": 0.2 }, "description": "+20% Armor per stack (one per unit hit by Heroic Leap), until the start of your next turn." },
     "hit_and_run": { "name": "Hit and Run", "debuff": false, "stacking": false, "tick": "end", "bonusMove": true, "refundIfUnused": true, "description": "The next time you use a skill of 2 AP or more this turn, or your last AP, you get a free movement action: walk, or use a Movement, Leap or Teleport skill. While engaged, walking only circles your opponent. If the turn ends without it (Wait, Overwatch or End Turn), its mana and cooldown are refunded." },
@@ -221,10 +229,10 @@
       "hits": [{ "pAtk": 0.6 }]
     },
     "sidestep": {
-      "name": "Sidestep", "description": "Slip to any free tile around an enemy next to you, such as the one behind it, past whoever is in the way. While engaged, only around your opponent.",
-      "tags": [],
-      "target": "emptyTile", "affects": "ally", "range": 3, "minRange": 1, "ap": 1, "cooldown": 3, "mana": 20, "level": 3,
-      "aroundEnemy": true
+      "name": "Sidestep", "description": "Slip out of an engagement, with no free attack on you, and step up to 1 tile in any direction.",
+      "tags": ["disengage"],
+      "target": "emptyTile", "affects": "ally", "range": 1.5, "minRange": 0, "ap": 1, "cooldown": 3, "mana": 20, "level": 3,
+      "step": true
     },
     "dagger_poisoned_blade": {
       "name": "Poisoned Blade", "description": "Cut an enemy with a poisoned blade.",
@@ -258,10 +266,10 @@
       "applyStatus": [{ "status": "staggered", "turns": 1, "ifStatus": "sundered" }]
     },
     "deep_dents": {
-      "name": "Deep Dents", "description": "Every attack of yours leaves the enemy Sundered, as deep as your Sunder would, and it lasts 3 turns.",
+      "name": "Deep Dents", "description": "Your attacks leave enemies Sundered for 1 turn, as deep as your Sunder would, and Sunder itself for 3.",
       "tags": ["passive", "mastery"],
       "target": "passive", "affects": "ally", "range": 0, "level": 9,
-      "attackStatus": { "skill": "mace_sunder", "turns": 3 }
+      "attackStatus": { "skill": "mace_sunder", "turns": 1, "ownTurns": 3 }
     },
     "earthshaker": {
       "name": "Earthshaker", "description": "Bring your weapon down so hard that the ground throws everyone around you off balance, allies included.",
@@ -382,29 +390,23 @@
     "quick_attack": {
       "name": "Quick Attack", "description": "A quick stab with your off hand, leaving AP for a full attack.",
       "tags": ["weapon"],
-      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "ap": 1,
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 3, "mana": 20, "ap": 1,
       "basicAttack": 1, "basicAttackDamage": [0.5]
     },
     "dagger_throw": {
       "name": "Dagger Throw", "description": "Throw the dagger in your off hand. Neither it nor Quick Attack can be used again this battle.",
       "tags": ["projectile", "weapon", "physical"],
-      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 0, "ap": 1,
+      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 0, "ap": 1, "mana": 20,
       "throwsOffhand": true, "hits": [{ "pAtk": 1 }]
-    },
-    "outlaw_hand_bow_shot": {
-      "name": "Hand Bow Shot", "description": "Shoot the bolt in your hand bow. It starts each battle loaded, and takes a Reload after every shot.",
-      "tags": ["projectile", "weapon", "physical"],
-      "target": "unit", "affects": "enemy", "range": 4, "minRange": 1, "los": "sight", "cooldown": 0, "ap": 1,
-      "loaded": true, "hits": [{ "pAtk": 0.7 }]
     },
     "outlaw_reload": {
       "name": "Reload", "description": "Put the next bolt in your hand bow.",
       "tags": [],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 0, "ap": 1,
-      "loads": "outlaw_hand_bow_shot"
+      "loads": "hand_bow_shot"
     },
     "block": {
-      "name": "Block", "description": "You take 25% less damage from the enemy you're engaged with or, while you aren't engaged, from attacks made from 2 or more tiles away.",
+      "name": "Block", "description": "You take 25% less damage from the enemy you're engaged with or, while you aren't engaged, from projectiles.",
       "tags": ["passive"],
       "target": "passive", "affects": "ally", "range": 0,
       "block": 0.25
@@ -474,10 +476,16 @@
       "ranks": [{ "hits": [{ "pAtk": 0.6, "mAtk": 0.6 }], "mana": 30 }, { "hits": [{ "pAtk": 0.7, "mAtk": 0.7 }], "mana": 40 }]
     },
     "focus": {
-      "name": "Focus", "description": "Gather your will: your next attack this turn, spells included, ignores half of the target's Armor.",
+      "name": "Focus", "description": "Gather your will: your next attack this turn, spells included, ignores half of the target's Armor and Resist.",
       "tags": [],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 2, "level": 3,
       "selfStatus": [{ "status": "focused", "turns": 1 }]
+    },
+    "shared_light": {
+      "name": "Shared Light", "description": "Your next heal or shield this turn also goes, at half, to the friend nearest the one you cast it on, yourself included.",
+      "tags": [],
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 2, "mana": 20, "level": 3,
+      "selfStatus": [{ "status": "shared_light", "turns": 1 }]
     },
     "meditate": {
       "name": "Meditate", "description": "Clear your mind and get some of your mana back.",
@@ -485,11 +493,29 @@
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 0, "level": 5, "uses": 4,
       "restoreMana": 0.2
     },
+    "flashpoint": {
+      "name": "Flashpoint", "description": "Set off the fire and ice you have sown, wherever they are: every Burning enemy Explodes, and every Chilled enemy Freezes. None can resist it.",
+      "tags": [],
+      "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "ap": 3, "cooldown": 5, "mana": 70, "level": 7,
+      "setsOff": ["burn", "chilled"]
+    },
+    "double_cast": {
+      "name": "Double Cast", "description": "Your next spell strikes again at the start of your next turn, for free: the same target, wherever it is by then, or the same tiles.",
+      "tags": [],
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 4, "mana": 50, "level": 7,
+      "selfStatus": [{ "status": "double_cast", "turns": 1 }]
+    },
     "gentle_hand": {
-      "name": "Gentle Hand", "description": "You do half damage to your own side, yourself included.",
+      "name": "Gentle Hand", "description": "You do half damage to your own side.",
       "tags": ["passive", "mastery"],
       "target": "passive", "affects": "ally", "range": 0, "level": 9,
       "allyDamage": -0.5
+    },
+    "manaflow": {
+      "name": "Manaflow", "description": "The first spell you cast after moving costs 25% less mana.",
+      "tags": ["passive", "mastery"],
+      "target": "passive", "affects": "ally", "range": 0, "level": 9,
+      "moveManaPct": -0.25
     },
 
     "arcane_bolt": {
@@ -530,7 +556,7 @@
       "target": "passive", "affects": "ally", "range": 0
     },
     "quick_cast": {
-      "name": "Quick Cast", "description": "Your next Mage spell this turn that would cost 2 or 3 AP costs 1 AP instead. Use it again to cancel for a refund; it ends with your turn (refunded) if unused.",
+      "name": "Quick Cast", "description": "Your next spell this turn that would cost 2 or 3 AP costs 1 AP instead. Use it again to cancel for a refund; it ends with your turn (refunded) if unused.",
       "tags": ["free", "toggle"],
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 0, "cooldown": 2, "mana": 30, "level": 5, "uses": 3,
       "toggleStatus": "quick_cast"
@@ -1604,6 +1630,6 @@
     "greatsword": { "skills": ["greatsword_cleave", "wind_up", "execute", "life_risking_strike", "brutalize", "whirlwind", "room_to_swing"], "choices": [["execute", "life_risking_strike", "brutalize"]] },
     "spear": { "skills": ["power_strike", "butt_strike", "spear_set_spear", "hook", "circle_swing_spear", "impale", "keep_away"], "choices": [["spear_set_spear", "hook", "circle_swing_spear"]] },
     "bow": { "skills": ["double_strike", "snap_shot", "aim", "scatter", "piercing_shot", "in_the_zone", "light_feet", "steady"], "choices": [["snap_shot", "aim"], ["scatter", "piercing_shot"], ["light_feet", "steady"]] },
-    "staff": { "skills": ["magic_bolt", "focus", "meditate", "quick_cast", "gentle_hand"], "choices": [["meditate", "quick_cast"]] }
+    "staff": { "skills": ["magic_bolt", "focus", "shared_light", "meditate", "quick_cast", "flashpoint", "double_cast", "gentle_hand", "manaflow"], "choices": [["focus", "shared_light"], ["meditate", "quick_cast"], ["flashpoint", "double_cast"], ["gentle_hand", "manaflow"]] }
   }
 }

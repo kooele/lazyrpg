@@ -1,11 +1,10 @@
 # Weapons, Off Hands and Weapon Skill Trees (Plan)
 
 Status: **steps 1 to 3 are built, in 0.5:** the hands, the weapons' trees, and their skills with the owner's adjustments of
-January 2027. Open: the Staff's level-7 skill, and options for its 1 AP skill and mastery (see [Staff](#staff-the-mages-weapon)).
-Then step 4, the balance pass. Main weapons and off hands are separate pieces, each main weapon gets its own tree, off hands
-bring skills of their own, and Weapon Master is broken up among the weapons. The weapons are there for physical fighters:
-spellcasters all carry a Staff for now, and magic weapons are a design of their own for later. Numbers are starting points for
-the balance pass.
+January 2027. Step 4, the balance pass, is next. Main weapons and off hands are separate pieces, each main weapon gets its own
+tree, off hands bring skills of their own, and Weapon Master is broken up among the weapons. The weapons are there for physical
+fighters: spellcasters all carry a Staff for now, and magic weapons are a design of their own for later. Numbers are starting
+points for the balance pass.
 
 ## Weapons (Built)
 
@@ -28,8 +27,8 @@ the balance pass.
 
 | Off hand | Base stats (Crude) | Effect |
 |---|---|---|
-| Shield | 12 Armor | **Block:** 25% less damage from the enemy you're engaged with or, while you aren't engaged, from attacks made from 2 or more tiles away. **Shield Slam:** 2 AP, 60% P.Atk + 120% Armor, 30 mana, cooldown 2 |
-| Dagger | 6 P.Atk, 4 M.Atk, 2 P.Pen | **Quick Attack:** 1 AP, a 50% basic attack, no mana, cooldown 3. **Dagger Throw:** 1 AP, 100%, range 4, once a battle: after it the off hand has no skills left |
+| Shield | 12 Armor | **Block:** 25% less damage from the enemy you're engaged with or, while you aren't engaged, from projectiles. **Shield Slam:** 2 AP, 60% P.Atk + 120% Armor, 30 mana, cooldown 2 |
+| Dagger | 6 P.Atk, 4 M.Atk, 2 P.Pen | **Quick Attack:** 1 AP, a 50% basic attack, 20 mana, cooldown 3. **Dagger Throw:** 1 AP, 20 mana, 100%, range 4, once a battle: after it the off hand has no skills left |
 | Hand Bow | 8 P.Atk, 4 M.Atk | **Hand Bow Shot:** 2 AP, 100%, range 4, no mana, no cooldown, counts as a basic attack, not while engaged. It starts each battle loaded. **Reload:** 1 AP, 20 mana |
 
 Left for later: pulling enemies out of position (Hook, in the Spear's tree), ranged damage against armor (Piercing Shot, in
@@ -117,7 +116,7 @@ Half of the target's Armor already means nothing to it. The tree opens the armor
 | 5 | Brutalize *or* | 2 AP, 40 mana, cd 2 | 250% on a tile at the start of your next turn |
 | 5 | Concussive Slam | 2 AP, 30 mana, cd 3 | 50%, and the enemy loses 2 AP on its next turn |
 | 7 | Earthshaker | 3 AP, 70 mana, cd 5 | 130% to everyone within 2 tiles, and Staggers them |
-| 9 | Deep Dents | Mastery | Every attack leaves the enemy Sundered, as deep as your Sunder would, for 3 turns |
+| 9 | Deep Dents | Mastery | Every attack leaves the enemy Sundered for 1 turn, as deep as your Sunder would, and Sunder for 3 |
 
 ### Dagger: Assassin (Built)
 
@@ -126,7 +125,7 @@ Small hits that add up, and big ones from the right place. The best weapon for e
 | Lv | Skill | Cost | Effect |
 |---|---|---|---|
 | 1 | Backstab | 2 AP, 20 / 30 / 40 mana, cd 1 | 150 / 175 / 200% from behind an engaged enemy, with extra P.Pen |
-| 3 | Sidestep | 1 AP, 20 mana, cd 3 | Move to any tile around an adjacent enemy, such as the one behind it |
+| 3 | Sidestep | 1 AP, 20 mana, cd 3 | Disengage for free, and step up to 1 tile in any direction |
 | 5 | Life-Risking Strike *or* | 2 AP, 40 mana, cd 4 | 250%, but it leaves you open, and hurts you if the enemy lives |
 | 5 | Poisoned Blade | 2 AP, 30 mana, cd 2 | 100%, and 2 stacks of Poison |
 | 7 | In the Zone | 2 AP, 60 mana, cd 3 | Next turn, two basic attacks are free, and with the Dagger every basic attack can dash a tile |
@@ -175,35 +174,27 @@ Level 9 decides what kind of archer this is: one who never stands still, or one 
 | 9 | Light Feet *or* | Mastery | Shots use your action AP first, so you can still move after one |
 | 9 | Steady | Mastery | While you haven't moved this turn: +1 range, and cover doesn't weaken your shots |
 
-### Staff: The Mage's Weapon
+### Staff: The Mage's Weapon (Built)
 
-Built, but for the level-7 skill. It doesn't add spells next to the Mage trees': it makes the ones they teach better.
+It doesn't add spells next to the Mage trees': it makes the ones they teach better. Level 3, 7 and 9 each have a pick for a
+mage who wants to hit, and one for another school.
 
 | Lv | Skill | Cost | Effect |
 |---|---|---|---|
 | 1 | Magic Bolt | 2 AP, 20 / 30 / 40 mana, cd 1 | 50 / 60 / 70% of P.Atk and of M.Atk, range 5 |
-| 3 | Focus | 1 AP, no mana, cd 2 | Your next attack this turn, spells included, ignores 50% of the Armor |
+| 3 | Focus *or* | 1 AP, no mana, cd 2 | Your next attack this turn, spells included, ignores 50% of Armor and Resist |
+| 3 | Shared Light | 1 AP, 20 mana, cd 2 | Your next heal or shield this turn also goes, at half, to the friend nearest its target |
 | 5 | Meditate *or* | 2 AP, no mana, no cd, 4 uses | 20% of your max mana back |
-| 5 | Quick Cast | Free, 30 mana, cd 2, 3 uses | Your next Mage spell this turn costs 1 AP |
-| 7 | *To be picked* | | |
-| 9 | Gentle Hand | Mastery | You do half damage to your own side |
+| 5 | Quick Cast | Free, 30 mana, cd 2, 3 uses | Your next spell this turn costs 1 AP |
+| 7 | Flashpoint *or* | 3 AP, 70 mana, cd 5 | Every Burning enemy on the map Explodes, and every Chilled one Freezes |
+| 7 | Double Cast | 1 AP, 50 mana, cd 4 | Your next spell strikes again, for free, at the start of your next turn |
+| 9 | Gentle Hand *or* | Mastery | You do half damage to your own side |
+| 9 | Manaflow | Mastery | The first spell after moving costs 25% less mana |
 
-#### Options to pick from
-
-One for each school in each open row, so that one Staff serves all three (pick-ones, as in the other trees). None is a spell of
-its own: each changes what the mage's other spells do. Nothing here is built.
-
-| Lv | School | Skill | Cost | Effect |
-|---|---|---|---|---|
-| 3 | Arcane | Far Cast | 1 AP, 20 mana, cd 2 | Your next spell this turn reaches 2 tiles further and needs no line of sight |
-| 3 | Elemental | Stoke | 1 AP, 20 mana, cd 2 | Your next spell this turn that burns or chills adds one more stack |
-| 3 | Holy | Shared Light | 1 AP, 20 mana, cd 2 | Your next heal or shield this turn also goes, at half, to the ally nearest the one you cast it on |
-| 7 | Arcane | Twin Cast | 1 AP, 50 mana, cd 4 | Your next single-target spell this turn is cast twice, the second at 60% and for no mana |
-| 7 | Elemental | Flashpoint | 3 AP, 70 mana, cd 5 | Within 5 tiles, every enemy that's Burning Explodes and every enemy that's Chilled Freezes, as if by a third stack |
-| 7 | Holy | Sanctuary | 3 AP, 80 mana, cd 5 | For 2 turns, allies within 2 tiles of where you stood take 25% less damage and heal 15% of your M.Atk at the end of their turns |
-| 9 | Arcane | Clean Kill | Mastery | A spell that defeats an enemy gives its mana back |
-| 9 | Elemental | Gentle Hand (built) | Mastery | You do half damage to your own side |
-| 9 | Holy | Overflowing Grace | Mastery | Healing past full Health becomes a shield for a turn, up to 20% of max Health |
+Ideas left over: **Stoke** (1 AP: your next burning or chilling spell adds a stack), **Far Cast** (1 AP: your next spell reaches 2
+tiles further and needs no line of sight), **Sanctuary** (3 AP: allies near that spot take 25% less damage and heal each turn),
+**Clean Kill** (mastery: a spell that kills gives its mana back), **Overflowing Grace** (mastery: healing past full Health becomes a
+shield).
 
 ## Decisions
 
@@ -215,6 +206,6 @@ switching back relearns it if the points are free.
 1. **Hands** (built in 0.5): the off-hand slot, the split weapons and their art, the Smithy and Equipment screens, enemies' kits
    and the classes.
 2. **Trees with today's skills** (built in 0.5): the Weapon tab, refunds, the skills the game already had in their new places, and the new Double Strike.
-3. **New skills,** a weapon at a time (built, and adjusted once by the owner); only the Staff's open rows are left.
+3. **New skills,** a weapon at a time (built, and adjusted by the owner).
 4. **A full balance pass** (`tools/balance/README.md`), which also covers the move to 3 AP and steps 1 to 3. Area skills count
    for 2 to 3 hits a use there.

@@ -269,7 +269,7 @@ describe('weapon skills', () => {
     expect(e.engagedWith).toBe(u.uid);
   });
 
-  it('Quick Attack (an off-hand dagger): 50% of the Basic Attack for 1 AP and no mana, leaving 2 for another attack', () => {
+  it('Quick Attack (an off-hand dagger): 50% of the Basic Attack for 1 AP and 20 mana, leaving 2 for another attack', () => {
     const u = makeUnit(kit('sword+dagger'), 'player', { x: 3, y: 3 });
     const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], makeRng(1));
@@ -279,7 +279,7 @@ describe('weapon skills', () => {
     expect(quick).toBeLessThan(full);
     battle.perform(u, 'quick_attack', { x: 4, y: 3 });
     expect(u).toMatchObject({ ap: 2, acted: false });
-    expect([u.mp, u.cooldowns.quick_attack]).toEqual([u.stats.mana, 3]);
+    expect([u.mp, u.cooldowns.quick_attack]).toEqual([u.stats.mana - 20, 3]);
     battle.perform(u, 'basic_attack', { x: 4, y: 3 });
     expect(u.ap).toBe(0);
   });
@@ -292,7 +292,7 @@ describe('weapon skills', () => {
     const want = battle.hitDamage(u, e, { pAtk: 1 }, 'shot');
     const hp = e.hp;
     battle.perform(u, 'dagger_throw', e);
-    expect([hp - e.hp, u.ap, u.mp, battle.stat(u, 'pAtk')]).toEqual([want, 2, u.stats.mana, before]);
+    expect([hp - e.hp, u.ap, u.mp, battle.stat(u, 'pAtk')]).toEqual([want, 2, u.stats.mana - 20, before]);
     for (let i = 0; i < 4; i++) battle.endPhase();
     expect(['dagger_throw', 'quick_attack', 'basic_attack'].map((id) => battle.isUsable(u, id))).toEqual([false, false, true]);
     expect(() => battle.perform(u, 'quick_attack', e)).toThrow();
@@ -377,7 +377,7 @@ describe('weapon skills', () => {
     expect(battle.isUsable(u, 'reload')).toBe(false); // still loaded
   });
 
-  it('Block: 25% less from the one you are engaged with or, while free, from 2 or more tiles away', () => {
+  it('Block: 25% less from the one you are engaged with or, while free, from projectiles', () => {
     const u = makeUnit(kit('sword+shield'), 'player', { x: 3, y: 3 });
     const foe = makeUnit(kit('spear'), 'enemy', { x: 4, y: 3 });
     const other = makeUnit(kit('spear'), 'enemy', { x: 3, y: 4 });
@@ -394,19 +394,21 @@ describe('weapon skills', () => {
     // It's what the shield gives, without learning anything; Shield Slam comes with it too.
     expect(allSkills(u.character)).toEqual(expect.arrayContaining(['block', 'shield_slam']));
     expect(allSkills(kit('sword'))).not.toContain('shield_slam');
-    // Spells from afar are held off like arrows, and the free hit of a fight it leaves isn't.
+    // A spell that's a projectile is held off like an arrow, however close; a blow from 2 tiles off isn't.
     const mage = makeUnit({ ...kit('staff'), skillIds: ['magic_bolt'] }, 'enemy', { x: 7, y: 5 });
     battle.units.push(mage);
     u.engagedWith = null;
     foe.engagedWith = null;
-    const spell = battle.previewHits(mage, SKILLS.magic_bolt, u)[0];
-    mage.x = 2;
-    mage.y = 4;
-    expect(spell).toBeCloseTo(battle.previewHits(mage, SKILLS.magic_bolt, u)[0] * 0.75, -0.5);
+    const bolt = battle.hitDamage(mage, u, { mAtk: 1 }, 'shot');
+    expect(bolt).toBe(Math.round(battle.stat(mage, 'mAtk') * (100 / (100 + battle.stat(u, 'defense'))) * 0.75));
+    Object.assign(mage, { x: 2, y: 4 });
+    expect(battle.hitDamage(mage, u, { mAtk: 1 }, 'shot')).toBe(bolt);
+    Object.assign(foe, { x: 5, y: 3 });
+    expect(from(foe)).toBe(Math.round(raw(foe)));
   });
 
   it('Corsairs and some Cutthroats carry a Hand Bow: they shoot what they cannot reach, then reload', () => {
-    expect(ENEMIES.corsair.loadouts[0]).toMatchObject({ offhand: 'hand_bow', skills: ['outlaw_hand_bow_shot', 'outlaw_reload'] });
+    expect(ENEMIES.corsair.loadouts[0]).toMatchObject({ offhand: 'hand_bow', skills: ['hand_bow_shot', 'outlaw_reload'] });
     expect(ENEMIES.bandit.loadouts.some((l) => l.offhand === 'hand_bow')).toBe(true);
     const map = openMap(12, 7);
     for (let y = 0; y < 7; y++) map.tiles[y][6] = 'water'; // the foe is across a river: shoot it or nothing
@@ -418,8 +420,16 @@ describe('weapon skills', () => {
     runAiTurn(battle, c);
     const first = foe.stats.health - foe.hp;
     expect(first).toBeGreaterThan(0);
-    // 3 AP: a shot, a reload and another shot.
-    expect(first).toBe(2 * battle.hitDamage(c, foe, { pAtk: 0.7 }, 'shot'));
+    // 3 AP: a shot (2), and a reload (1, and no mana: it has none) for the next turn.
+    expect(first).toBe(battle.hitDamage(c, foe, { pAtk: 1 }, 'shot'));
+    expect([c.ap, battle.isReady(c, 'hand_bow_shot')]).toEqual([0, true]);
+    // Empty, it takes its whole next turn to load and shoot, so it's no threat from anywhere it would walk to.
+    c.empty = ['hand_bow_shot'];
+    battle.endPhase();
+    const from = (x: number) => battle.dangerAt(foe, { x, y: 3 }).some((d) => d.skill.id === 'hand_bow_shot');
+    expect([from(5), from(4)]).toEqual([true, false]);
+    c.empty = [];
+    expect(from(4)).toBe(true);
   });
 
   it('the Greatsword and the Bow come with a skill; the rest learn theirs, or have those of an off hand', () => {

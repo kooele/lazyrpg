@@ -155,51 +155,50 @@ describe('Dagger', () => {
     expect(learnBlock(c, 'life_risking_strike')).toBeTruthy();
   });
 
-  it('Sidestep: to any free tile around an enemy next to you, past whoever stands there', () => {
-    const { battle, units: [u, e] } = setup([[hero('dagger', ['sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 3], [hero('mace'), 'player', 4, 2], [hero('mace'), 'enemy', 4, 4]]);
-    const tiles = battle.rangeTiles(u, SKILLS.sidestep).map((p) => `${p.x},${p.y}`).sort();
-    // Around the enemy at 4,3 and the one at 4,4, but for the tiles someone stands on and its own.
-    expect(tiles).toEqual(['3,2', '3,4', '3,5', '4,5', '5,2', '5,3', '5,4', '5,5'].sort());
-    const events = battle.perform(u, 'sidestep', { x: 5, y: 3 });
-    expect([at(u), u.ap, u.moved]).toEqual([[5, 3], 2, true]);
-    expect([at(e), e.hp]).toEqual([[4, 3], 5000]);
-    expect(events.some((x) => x.type === 'damage')).toBe(false);
-    // With only the one enemy it runs around it, not through it.
-    const one = setup([[hero('dagger', ['sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 3]]);
-    const steps = one.battle.perform(one.units[0], 'sidestep', { x: 5, y: 3 }).flatMap((x) => (x.type === 'move' ? [x.to] : []));
-    expect(steps).toHaveLength(4);
-    expect(steps).not.toContainEqual({ x: 4, y: 3 });
-  });
-
-  it('Sidestep needs an enemy next to you, and ground to step on', () => {
-    const { battle, units: [u] } = setup([[hero('dagger', ['sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 6, 3], [hero('mace'), 'player', 4, 3]]);
-    expect(battle.rangeTiles(u, SKILLS.sidestep)).toEqual([]);
-    const map = openMap();
-    map.tiles[2][4] = 'rock';
-    map.tiles[4][4] = 'rock';
-    const walled = setup([[hero('dagger', ['sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 3]], map);
-    expect(walled.battle.canAim(walled.units[0], SKILLS.sidestep, { x: 5, y: 3 })).toBe(false);
-    expect(walled.battle.canAim(walled.units[0], SKILLS.sidestep, { x: 3, y: 2 })).toBe(true);
-  });
-
-  it('Sidestep while engaged goes around the opponent only, and the fight goes on', () => {
-    const { battle, units: [u, e] } = setup([[hero('dagger', ['sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 3], [hero('mace'), 'enemy', 2, 3]]);
+  it('Sidestep: out of an engagement with no free attack, and up to a tile in any direction', () => {
+    const { battle, units: [u, e] } = setup([[hero('dagger', ['sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 3], [hero('mace'), 'player', 4, 2], [hero('mace'), 'enemy', 2, 2]]);
     lock(u, e);
-    expect(battle.canAim(u, SKILLS.sidestep, { x: 1, y: 3 })).toBe(false);
-    battle.perform(u, 'sidestep', { x: 5, y: 3 });
-    expect([at(u), u.engagedWith, e.engagedWith]).toEqual([[5, 3], e.uid, u.uid]);
+    const tiles = battle.rangeTiles(u, SKILLS.sidestep).map((p) => `${p.x},${p.y}`).sort();
+    expect(tiles).toEqual(['2,3', '2,4', '3,2', '3,3', '3,4', '4,4'].sort()); // those nobody stands on, and its own
+    const events = battle.perform(u, 'sidestep', { x: 3, y: 2 });
+    expect([at(u), u.ap, u.moved, u.engagedWith, e.engagedWith, u.hp]).toEqual([[3, 2], 2, true, null, null, 5000]);
+    expect(events).toContainEqual({ type: 'disengage', source: u.uid, target: e.uid, reason: 'escaped' });
+    expect(events.some((x) => x.type === 'damage')).toBe(false);
+  });
+
+  it('Sidestep can slip out and stay, but only out of an engagement; anyone else just steps', () => {
+    const { battle, units: [u, e] } = setup([[hero('dagger', ['sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 3]]);
+    lock(u, e);
+    battle.perform(u, 'sidestep', { x: 3, y: 3 });
+    expect([at(u), u.engagedWith, e.engagedWith, u.ap]).toEqual([[3, 3], null, null, 2]);
+    const map = openMap();
+    map.tiles[2][3] = 'rock';
+    const free = setup([[hero('dagger', ['sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 8, 3]], map);
+    const can = (x: number, y: number) => free.battle.canAim(free.units[0], SKILLS.sidestep, { x, y });
+    expect([can(3, 3), can(3, 2), can(4, 3), can(5, 3)]).toEqual([false, false, true, false]);
   });
 
   it('Sidestep is on foot: overwatch sees it, and Frozen units can\'t', () => {
-    const { battle, units: [u, , archer] } = setup([[hero('dagger', ['sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 3], [hero('bow'), 'enemy', 8, 3]]);
+    const { battle, units: [u, , archer] } = setup([[hero('dagger', ['sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 3, 4], [hero('bow'), 'enemy', 8, 3]]);
     battle.endPhase();
     battle.perform(archer, 'overwatch', { x: 7, y: 3 });
     battle.endPhase();
-    battle.perform(u, 'sidestep', { x: 5, y: 3 });
+    battle.perform(u, 'sidestep', { x: 4, y: 3 });
     expect(u.hp).toBeLessThan(5000);
     u.cooldowns = {};
     u.statuses.push({ id: 'frozen', name: 'Frozen', debuff: true, stacks: 1, amount: 0, turns: 1, tick: 'end' });
     expect(battle.canUseSkill(u, 'sidestep')).toBe(false);
+  });
+
+  it('an engaged enemy turns with its opponent: circling never gets you behind it, only your friends', () => {
+    const { battle, units: [u, e, friend] } = setup([[hero('dagger', ['backstab']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 3], [hero('dagger', ['backstab']), 'player', 5, 3]]);
+    lock(u, e);
+    const back = () => battle.behindTiles(e).map((p) => `${p.x},${p.y}`).sort();
+    expect(back()).toEqual(['5,2', '5,3', '5,4']);
+    expect(battle.canAim(friend, SKILLS.backstab, e)).toBe(true);
+    battle.move(u, { x: 4, y: 4 });
+    expect([at(u), back()]).toEqual([[4, 4], ['3,2', '4,2', '5,2']]);
+    expect([battle.canAim(u, SKILLS.backstab, e), battle.canAim(friend, SKILLS.backstab, e)]).toEqual([false, false]);
   });
 
   it('Poisoned Blade: 100%, and 2 stacks of Poison', () => {
@@ -285,17 +284,15 @@ describe('Dagger', () => {
     expect(Math.abs(battle.hitDamage(u, e, { pAtk: 1 }) - plain * 1.1)).toBeLessThan(1.5);
   });
 
-  it('the AI sidesteps behind an enemy busy with someone else, and stabs it in the back', () => {
-    // It can't walk there: it's boxed in, and a friend is in the way.
-    const map = openMap();
-    for (const [x, y] of [[2, 2], [2, 3], [2, 4], [3, 2]]) map.tiles[y][x] = 'rock';
-    const { battle, units: [u, e, ally] } = setup([
-      [hero('dagger', ['backstab', 'sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 3], [hero('mace'), 'player', 4, 2], [hero('mace'), 'player', 3, 4],
-    ], map);
+  it('the AI sidesteps out of its own fight to stab an enemy busy with someone else in the back', () => {
+    const { battle, units: [u, own, e, ally] } = setup([
+      [hero('dagger', ['backstab', 'sidestep']), 'player', 3, 3], [hero('mace'), 'enemy', 2, 3], [hero('mace'), 'enemy', 5, 3], [hero('mace'), 'player', 6, 3],
+    ]);
+    lock(u, own);
     lock(ally, e);
     runAiTurn(battle, u);
     expect(battle.behindTiles(e)).toContainEqual({ x: u.x, y: u.y });
-    expect([u.mp, u.ap]).toEqual([u.stats.mana - 40, 0]);
+    expect([u.mp, u.ap, own.engagedWith]).toEqual([u.stats.mana - 40, 0, null]);
     expect(e.hp).toBeLessThan(5000);
   });
 });
