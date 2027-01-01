@@ -120,6 +120,8 @@ export interface SponsorEffect {
   gold: number;
   /** Only a sponsor asking for at least this much renown has these terms. */
   fromRenown: number;
+  /** ...and only one asking for no more than this. */
+  toRenown: number;
   /** Who might offer these terms ("Royal Cartographer"). */
   titles: string[];
 }
@@ -476,6 +478,7 @@ function parseSponsors(v: unknown): GuildConfig['sponsors'] {
     const pays = d.pays as SponsorPays;
     const out: SponsorEffect = {
       pays, gold: num(d.gold, `${p}.gold`, 1), fromRenown: d.fromRenown === undefined ? 0 : num(d.fromRenown, `${p}.fromRenown`),
+      toRenown: d.toRenown === undefined ? Infinity : num(d.toRenown, `${p}.toRenown`),
       titles: names(d.titles, `${p}.titles`),
     };
     if (pays === 'quest' && d.types !== undefined) {
@@ -488,7 +491,7 @@ function parseSponsors(v: unknown): GuildConfig['sponsors'] {
     }
     return out;
   });
-  for (const t of tiers) if (!effects.some((e) => e.fromRenown <= t.minRenown)) fail('sponsors.effects', `has none for the ${t.minRenown}-renown tier`);
+  for (const t of tiers) if (!effects.some((e) => e.fromRenown <= t.minRenown && t.minRenown <= e.toRenown)) fail('sponsors.effects', `has none for the ${t.minRenown}-renown tier`);
   const h = obj(o.honorifics, 'sponsors.honorifics');
   return {
     cooldownDays: num(o.cooldownDays, 'sponsors.cooldownDays', 0, 365), termDays: num(o.termDays, 'sponsors.termDays', 1, 365),

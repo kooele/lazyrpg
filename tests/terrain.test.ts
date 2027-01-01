@@ -245,6 +245,7 @@ describe('the AI and the ground', () => {
     const bandit = makeEnemy('poacher', 8, makeRng(2));
     const { battle, units: [, foe] } = fight(map, [{ c: hero('bow'), at: [0, 3] }, { c: bandit, at: [6, 2] }]);
     battle.endPhase();
+    foe.cooldowns = { snare: 3 }; // (standing still, it would set a snare and shoot)
     expect(planTurn(battle, foe).moveTo).toEqual({ x: 4, y: 3 });
   });
 

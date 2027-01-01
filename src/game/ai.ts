@@ -120,7 +120,7 @@ const apAt = (u: Unit, tile: Point) => u.ap - (tile.x === u.x && tile.y === u.y 
 const hasAttackLeft = (battle: Battle, u: Unit, ap = u.ap) => u.team === battle.phase && battle.canAct(u) && ap >= battle.apCost(u, battle.basicAttack(u));
 
 /** Aim points worth trying for a skill used from `from`: the units `u` knows about (fog of war hides the rest). */
-function aimPoints(battle: Battle, u: Unit, skill: SkillDef, from: Point): Point[] {
+export function aimPoints(battle: Battle, u: Unit, skill: SkillDef, from: Point): Point[] {
   switch (skill.target) {
     case 'self':
       return [from];
@@ -279,7 +279,7 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
       }
     }
     // Life Drain: what it heals the user counts too, when it's hurt.
-    if (skill.lifeSteal && skill.hits?.length && !friendly) {
+    if (skill.lifeSteal && skill.hits?.length && !friendly && battle.healsLeft(u, skill) > 0) {
       const total = battle.previewHits(u, skill, t).reduce((a, b) => a + b, 0);
       score += Math.min(u.stats.health - u.hp, total * skill.lifeSteal) * 0.5;
     }
@@ -357,7 +357,7 @@ function parryWorth(battle: Battle, u: Unit, skill: SkillDef): number {
  * of them if it ticks at the start of `t`'s turn (Shield Wall's Braced holds through the foes' next turn). A foe hits
  * one of those it can reach, so what it would do is shared out between them.
  */
-function buffValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, t: Unit, status: string, turns: number): number {
+export function buffValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, t: Unit, status: string, turns: number): number {
   const pos = t === u ? from : { x: t.x, y: t.y };
   const actsNow = hasAttackLeft(battle, t, t === u ? apAt(u, from) - battle.apCost(u, skill) : t.ap);
   const later = Math.max(0, turns - 1);
@@ -441,7 +441,7 @@ function getsTo(battle: Battle, x: Unit, o: Unit, moves: number): boolean {
  * What a debuff on foe `t` is worth to `u`'s side if it lands, in damage: what `t` won't deal (weaker blows, lost or
  * failing actions, a slower walk) and what the side deals on top (less Armor), over the turns it lasts.
  */
-function debuffWorth(battle: Battle, u: Unit, t: Unit, status: string, turns: number, stacks: number, strength = 1): number {
+export function debuffWorth(battle: Battle, u: Unit, t: Unit, status: string, turns: number, stacks: number, strength = 1): number {
   const known = debuffWorths.get(battle);
   const id = `${u.uid}|${t.uid}|${status}|${turns}|${stacks}|${strength}`;
   const found = known?.get(id);

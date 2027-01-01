@@ -45,7 +45,8 @@ const { a, b } = GUILD.strength.winCurve;
 const k = GUILD.strength.numbersExponent;
 const FOLDS = 3;
 const RIDGES = [40, 20, 10, 5, 2, 1];
-const MIN_BATTLES = 16;
+/** (MIN_BATTLES=8 for refitting part of the numbers, with KEEP_SHORT, after enemies' skills changed.) */
+const MIN_BATTLES = Number(process.env.MIN_BATTLES ?? 16);
 /** Quest types whose number is how much the enemies' numbers count, and the values tried. */
 const BY_NUMBERS: ReadonlySet<QuestType> = new Set<QuestType>(['assault']);
 const NUMBERS = Array.from({ length: 33 }, (_, i) => Math.round((0.9 + i * 0.03) * 100) / 100);

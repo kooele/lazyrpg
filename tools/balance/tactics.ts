@@ -70,8 +70,8 @@ function bestHit(b: Battle, m: Unit, t: Unit, fresh = false): number {
   return best;
 }
 
-/** The skills an enemy stays up with: its own heals, drains and shields, and passive regeneration. */
-const sustainSkills = (b: Battle, t: Unit) => b.skillIds(t).map((id) => b.def(t, id)).filter((s) => (s.heal && s.affects !== 'enemy') || s.shield || s.lifeSteal || s.regenPct);
+/** The skills an enemy stays up with: its own heals, drains and shields, and passive regeneration, as long as they have uses left. */
+const sustainSkills = (b: Battle, t: Unit) => b.skillIds(t).map((id) => b.def(t, id)).filter((s) => b.usesLeft(t, s.id) !== 0 && b.healsLeft(t, s) > 0 && ((s.heal && s.affects !== 'enemy') || s.shield || s.lifeSteal || s.regenPct));
 
 /** What a hit of `t`'s with this skill comes to before anyone's Defense. */
 const rawHit = (s: SkillDef, t: Unit) => (s.hits ?? []).reduce((x, h) => x + (h.pAtk ?? 0) * t.stats.pAtk + (h.mAtk ?? 0) * t.stats.mAtk, 0);
@@ -84,10 +84,11 @@ const asItIs = (t: Unit): Held => ({ statuses: (id) => t.statuses.some((x) => x.
 
 /** What an enemy gets back a turn from them, on average, held down like this. */
 function sustainOf(b: Battle, t: Unit, held = asItIs(t)): number {
-  let sum = b.passiveSum(t, 'regenPct') * t.stats.health * (held.holy ? 0 : 1);
+  let sum = 0;
   for (const s of sustainSkills(b, t)) {
     if (s.blockedBy?.some(held.statuses)) continue;
     const every = Math.max(1, s.cooldown);
+    if (s.regenPct && !held.holy) sum += s.regenPct * t.stats.health;
     if (s.heal) sum += Math.min(t.stats.health - t.hp, b.healAmount(t, s, t)) / every;
     if (s.shield) sum += b.shieldAmount(t, s, t) / every;
     if (s.lifeSteal && (!held.engaged || upClose(b, t, s))) sum += (s.lifeSteal * rawHit(s, t) * 0.6) / every;

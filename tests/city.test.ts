@@ -351,6 +351,8 @@ describe('ranks and the leaderboard', () => {
       const qs = Array.from({ length: 300 }, (_, i) => makeQuest(r, 1, makeRng(i + 1)));
       return qs.filter((q) => q.type === 'collect').length / qs.length;
     };
+    // Explore is for D and C rank only.
+    expect(RANKS.filter((r) => GUILD.questTypes.weights[r].explore > 0)).toEqual(['C', 'D']);
     const w = (r: 'D' | 'B') => GUILD.questTypes.weights[r].collect / Object.values(GUILD.questTypes.weights[r]).reduce((a, b) => a + b, 0);
     expect(tally('D')).toBeCloseTo(w('D'), 1);
     expect(tally('B')).toBeCloseTo(w('B'), 1);
@@ -497,10 +499,12 @@ describe('ranks and the leaderboard', () => {
     // (Mixes come in steps, so the two land a little apart: within a skull on average.)
     expect(Math.abs(typed / n)).toBeLessThan(1);
     expect(raw / n).toBeGreaterThan(0.3);
-    // An Assault makes less of numbers: the same pack is worth fewer skulls there, a lone brute as many.
+    // An Assault makes less of numbers: the same pack is worth fewer skulls there, a lone brute about as many. (On average: each
+    // type has its own number there as well, and a troll's is low.)
     const inHideout = (mix: Record<string, number>) => questDifficulty({ mix, type: 'assault' }) - questDifficulty({ mix });
     expect(inHideout({ orc: 12 })).toBeLessThan(-0.5);
-    expect(Math.abs(inHideout({ troll: 1 }))).toBeLessThan(0.5);
+    const brutes = ['troll', 'ogre', 'hill_giant', 'minotaur', 'owlbear', 'cave_bear', 'wyvern'];
+    expect(Math.abs(brutes.reduce((a, b) => a + inHideout({ [b]: 1 }), 0) / brutes.length)).toBeLessThan(0.5);
   });
 
   it('variety: every half skull up to 10 can draw on at least three groups, at more than one location; S rank goes up to the strongest group', () => {

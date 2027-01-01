@@ -25,7 +25,7 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   `enemies.json`), and a quest's skulls follow from the enemies it sends. (Each quest type's average,
   `questTypes.threatScale`, in which each group counts as often as it's posted, is only what those numbers are held toward.) In an
   Assault the enemies' numbers also count for less (`questTypes.numbersExponent`), as they're taken a post at a time.
-- **Every unit gets enough battles, however rare it is:** at least 16 in every quest type it can be sent in (8 up to the last calibration). A battle counts by
+- **Every unit gets enough battles, however rare it is:** at least 16 in every quest type it can be sent in (8 when only part of the numbers is refitted, as in the last calibration). A battle counts by
   the unit's share of its group's strength, so a boss with a crowd around it (a Hobgoblin Captain) needs many battles, and so
   does a unit few quests send (an Ancient Dragon). `typefit` lists every unit that's short and the groups to fight more
   of; a pass isn't done while there are any.
@@ -126,6 +126,8 @@ unlucky map can't drag them all down together; the others fight every cell on th
 - `lands` (`SHARD=0 SHARDS=4 QUESTS=48`, one process a shard, then `PART=report`) fights the same quests in every landscape, to
   see whether one is harder than another (`docs/plans/terrain.md` has the first results). Posted quests (`levels`, `groups` as a
   quest type) are fought where they are, in that place's landscapes; plain battles in open country.
+- `skillvalue` measures what each enemy skill is worth next to the plain attack its user could make instead, and how often it's used when
+  it could be (`docs/plans/enemy-skills.md` has the rule and the results).
 - `skilluse` (`SHARD=0 SHARDS=4 MIXES=1`, one process a shard, then `PART=report`) counts each enemy skill's chances and uses.
 - `groupfit` (`REPORTS=g1,g2 PART=fit`, then `PART=apply`) fits the model to plain battles (`--plan groups --count 2
   --levelOffset -3,0,3`), all at once: the win curve, the expected party's correction by level, and each type's `power` as
@@ -149,7 +151,7 @@ The old loop that rescaled each enemy type's stats until the expected party scor
 onto the skull scale. Every type's `power` is measured with its real abilities (`factors.sim.ts`), human types with
 their own enemy skills, then corrected from group battles (`groupfit`; see Last calibration).
 
-## Measured before the last calibration: 3 AP a turn, off hands, weapon trees
+## Before the calibration for 3 AP a turn, off hands and weapon trees
 
 Each change on its own, before the pass that took them all in. Units have 3 AP a turn instead of 2 (attacks cost 2), passive slots open at levels 5, 10, 15 and 20,
 Arcane Weapon adds 40% M.Atk, and physical weapons take 25% of M.Atk. Measured with the same quests before and after
@@ -234,6 +236,47 @@ Impale): a player who places people on purpose gets that, and the AI's party, wh
 
 ## Last calibration
 
+After the review of every enemy skill (`docs/plans/enemy-skills.md`): heals and shields that run out, support for 1 AP, weaker low-level poison
+and harder-hitting high-level skills, with Smite down to ignoring half of Armor and Explore posted at D and C rank only.
+
+- **Duels:** every enemy measured again one on one, and each type's `power` moved by what its new skills changed (its duel before the review
+  against its duel after), so what its group battles had taught before wasn't thrown away. The most: Wight +35%, Vampire +28%, Stone Golem +25%; Giant Rat and
+  Spider Broodmother -17%. The Cleric's skills are worth only
+  about 4% less one on one from level 8 to 16 with Smite halved, and the same otherwise.
+- **Health** follows, 6% lower on average: the strongest lost the most, as their skills hit much harder (Death Knight 4,570 to 2,220, Wight
+  1,980 to 1,060, Demon 5,750 to 3,890), and the Basilisk gained the most (1,880 to 3,040). Every one is in its range and has the Armor it was designed with. The four that didn't before were settled by their attacks or their skills.
+- **Battles:** 4,234 group battles in two rounds, then 8,200 as each quest type, two earlier rounds of the check below among them (fitted
+  with `MIN_BATTLES=8`). After a third round, by hand: a Lich's `threat` up 15% and a Stone Golem's 13%, and the correction by level down 1 to 3%. The Basilisk's attacks are its own now, like the Stone Golem's: parties outwalk it, so a pass would make it hit ever harder to shorten its fights.
+- **A lone Werewolf** is a level-3 Subjugation (its `threat` there set by hand: 1.1, from 0.66). The fit took it for a level-1 quest, and level-1 parties scored 18 to 25%.
+- **Win curve** a 0.473, b 3.137. **Pay** and pace: the same, within 2% at every rank.
+
+The expected party against quests at its level's typical skulls, of the types the board posts, all of them quests no fit has seen (2,200
+battles, as below):
+
+| Level | Before | Score | Target | Wins | Rounds (mean, p90) | Over 20 rounds |
+|---|---|---|---|---|---|---|
+| 1 | 76% | 78% | 80% | 76% | 10.5, 15 | 0% |
+| 3 | 77% | 73% | 75% | 72% | 11.9, 17 | 2% |
+| 5 | 68% | 67% | 70% | 64% | 12.0, 17 | 3% |
+| 8 | 62% | 58% | 64% | 64% | 16.5, 26 | 25% |
+| 10 | 60% | 66% | 60% | 70% | 16.7, 25 | 25% |
+| 13 | 53% | 51% | 54% | 62% | 19.6, 31 | 39% |
+| 15 | 56% | 49% | 50% | 61% | 18.9, 29 | 34% |
+| 18 | 38% | 39% | 44% | 44% | 19.5, 30 | 42% |
+| 20 | 37% | 37% | 40% | 43% | 18.9, 30 | 32% |
+| 23 | 40% | 39% | 40% | 34% | 19.0, 30 | 35% |
+| 25 | 43% | 38% | 40% | 35% | 19.3, 33 | 37% |
+
+The scores are 3.1 points off their targets on average, and run 2 points low over all. By quest type: Explore 68% (71% wanted), Collect 64%
+(64%), Subjugation 55% (57%), Defense 47% (48%), Assault 42% (47%). Known gaps:
+
+- **Fights still run long** from level 8 up, a quarter to two fifths of them past 20 rounds.
+- **Assaults** run hard from level 11 up (38% where 45% is wanted).
+- **Fire Drakes** (45% where 53% is wanted), **Pit Fiends** (32% for 41%) and a **Worg Pack** (53% for 62%) run hard, the **Vampire's Court** easy
+  (61% for 51%), on 26 to 88 battles each. An Incursion (37% for 45%) and a Wolf Pack (59% for 68%) run a little hard too.
+
+## The calibration before that
+
 A full pass after the move to 3 AP, off hands, the weapon trees and the armor changes (Cloth; Armor and Resist 20 + 2 a level, no longer
 trained; Mana 200 + 20 a level), with every enemy's Armor and Resist chosen anew (`docs/plans/enemy-armor.md`). Before it, the expected
 party scored 16 points off its targets on average: 12 too low at level 1, 33 too high at level 20.
@@ -282,7 +325,7 @@ The scores are 2.6 points off their targets on average (about 1.4 of it would be
   Mountain Lion's Pounce.
 - **Golem Guardians** (38% where 49% is wanted) and Fire Drakes (45% for 54%) run hard, the Dragon's Lair easy (50% for 41%).
 
-## The calibration before that
+## Two calibrations back
 
 A full pass after Spacing (walls, rocks and buildings count too), Circling, Collisions and all-round Overwatch, with enemies
 that use all their skills, a simulated party that knows when to leave, and quest difficulty by the unit.
@@ -343,7 +386,7 @@ Collect or an Explore done isn't one. The Hunter's Guild's hunts, 144 battles ea
 - **Overwatch, zones and teleports:** the simulated party hardly uses them, so how strong they are in a player's hands isn't
   measured.
 
-## Two calibrations back
+## Three calibrations back
 
 A full pass after Injury (units slow down as they lose HP) and with the simulated party playing together (`tactics.ts`),
 under the current rules: fights of 10 to 18 rounds, and enemies' own threat in an Assault and a Defense.

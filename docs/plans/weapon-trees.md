@@ -206,5 +206,5 @@ switching back relearns it if the points are free.
    and the classes.
 2. **Trees with today's skills** (built in 0.5): the Weapon tab, refunds, the skills the game already had in their new places, and the new Double Strike.
 3. **New skills,** a weapon at a time (built, and adjusted by the owner).
-4. **A full balance pass** (done: `tools/balance/README.md`, Last calibration), which also covers the move to 3 AP, steps 1 to 3 and the
+4. **A full balance pass** (done: `tools/balance/README.md`, The calibration before that), which also covers the move to 3 AP, steps 1 to 3 and the
    armor changes. Area skills count for 2 to 3 hits a use there. Enemies' Armor and Resist: `docs/plans/enemy-armor.md`.

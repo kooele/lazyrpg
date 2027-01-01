@@ -22,26 +22,19 @@ their Armor instead. To settle one by hand, change its `armor`, or its `health` 
 `tools/balance/design.json`, and run `KEEP_POWER=1 PART=apply` (see `tools/balance/README.md`): the other one follows.
 
 <!-- look -->
-| Enemy | Designed Armor | Health That Needed | Reasonable Health | Armor Now | Health Now |
-|---|---|---|---|---|---|
-| Cave Bear | 110 | about 2,440 | 2,700 to 4,500 | **90** | **2,700** |
-| Spider Broodmother | 140 | about 570 | 800 to 2,500 | **70** | **800** |
-| Orc Warchief | 230 | about 1,730 | 1,900 to 3,500 | **200** | **1,900** |
-| Assassin | 80 | about 1,910 | 700 to 1,600 | **115** | **1,600** |
+None.
 <!-- /look -->
 
-- **Assassin:** dies fast for its strength, so it needs more Health than a light fighter should have. More P.Atk would suit it better.
-- **Spider Broodmother:** most of her strength is the two spiders she hatches, which leaves little for herself. Her Armor is now no
-  better than theirs. Hatching one spider, or weaker ones, would make room for a tougher mother.
-- **Orc Warchief** and **Cave Bear:** hit so hard that they came out with less Health than an Orc and a Brown Bear. Less P.Atk would give
-  them room for both.
+The first pass listed four. They were settled along with their skills (`docs/plans/enemy-skills.md`): the **Assassin** hits harder (270 to 420
+P.Atk) and the **Orc Warchief** (530 to 420) and **Cave Bear** (470 to 400) less hard, and the **Spider Broodmother** poisons less, which left
+room for more Health of her own. All four have the Armor they were designed with.
 
-Three more were set by hand:
+Some attacks are set by hand as well, where a pass would push them somewhere silly:
 
-- **Ancient Dragon** and **Adult Dragon:** P.Atk 1,840 to 1,500 and 1,640 to 1,450 (M.Atk in step). Parties wear less Armor than they used
-  to, and the breaths wiped them out: a level-25 party scored 4% against the Ancient Dragon.
-- **Stone Golem:** keeps its P.Atk of 1,625. Its fights run long because parties outwalk it, and a pass would otherwise make it hit harder
-  than a dragon to shorten them.
+- **Ancient Dragon** (1,400 P.Atk) and **Adult Dragon** (1,200): less than they had, for more Health. Parties wear less Armor than they used to,
+  and the breaths wiped them out.
+- **Stone Golem** (1,625) and **Basilisk** (495): their fights run long because parties outwalk them, and a pass would otherwise make them hit
+  harder than a dragon to shorten them.
 
 ## Every Enemy
 
@@ -52,101 +45,101 @@ Attack is the higher of P.Atk and M.Atk.
 
 | Enemy | Level | Most in a Group | Armor | Resist | Health | Attack | Why |
 |---|---|---|---|---|---|---|---|
-| Giant Rat | 1 | 16 | 5 | 0 | 400 | 70 | Fur and bones |
-| Feral Dog | 1 | 12 | 10 | 5 | 620 | 125 | Thin hide, half starved |
-| Grey Wolf | 4 | 10 | 20 | 10 | 910 | 165 | Fur over lean muscle |
-| Dire Wolf | 8 | 9 | 40 | 20 | 1960 | 285 | Thick pelt |
-| Wild Boar | 8 | 6 | 80 | 25 | 1610 | 230 | Gristle shield over the shoulders |
-| Mountain Lion | 6 | 3 | 20 | 20 | 1380 | 140 | Lithe and soft-bellied: strike it first |
-| Brown Bear | 13 | 2 | 80 | 40 | 2760 | 280 | Fat and heavy fur, always alone or in a pair |
-| Cave Bear | 16 | 2 | 90 (designed 110) | 50 | 2700 | 470 | Fat and heavy fur, the biggest of its kind |
-| Giant Crab | 4 | 10 | 260 | 15 | 410 | 255 | A shell to crack |
-| Giant Spider | 4 | 14 | 70 | 15 | 780 | 115 | Thin chitin |
-| Spider Broodmother | 14 | 1 | 70 (designed 140) | 50 | 800 | 170 | Old, thick chitin; one to a nest |
+| Giant Rat | 1 | 16 | 5 | 0 | 450 | 95 | Fur and bones |
+| Feral Dog | 1 | 12 | 10 | 5 | 630 | 120 | Thin hide, half starved |
+| Grey Wolf | 3 | 10 | 20 | 10 | 940 | 150 | Fur over lean muscle |
+| Dire Wolf | 7 | 9 | 40 | 20 | 1650 | 280 | Thick pelt |
+| Wild Boar | 7 | 6 | 80 | 25 | 1350 | 230 | Gristle shield over the shoulders |
+| Mountain Lion | 6 | 3 | 20 | 20 | 1200 | 135 | Lithe and soft-bellied: strike it first |
+| Brown Bear | 13 | 2 | 80 | 40 | 2750 | 265 | Fat and heavy fur, always alone or in a pair |
+| Cave Bear | 16 | 2 | 110 | 50 | 2860 | 400 | Fat and heavy fur, the biggest of its kind |
+| Giant Crab | 4 | 10 | 260 | 15 | 350 | 255 | A shell to crack |
+| Giant Spider | 3 | 14 | 70 | 15 | 790 | 135 | Thin chitin |
+| Spider Broodmother | 14 | 1 | 140 | 50 | 860 | 170 | Old, thick chitin; one to a nest |
 
 ### Monsters
 
 | Enemy | Level | Most in a Group | Armor | Resist | Health | Attack | Why |
 |---|---|---|---|---|---|---|---|
-| Green Slime | 1 | 12 | 0 | 60 | 420 | 135 | Nothing to cut and nothing to break |
-| Harpy | 2 | 12 | 15 | 40 | 870 | 100 | Feathers and hollow bones |
-| Owlbear | 15 | 2 | 90 | 40 | 2960 | 555 | Feathers over a bear's hide |
-| Griffon | 14 | 3 | 70 | 60 | 4380 | 245 | Feathers and hide |
-| Basilisk | 16 | 2 | 240 | 80 | 1880 | 495 | Stony scales |
-| Manticore | 22 | 2 | 100 | 70 | 7230 | 485 | A lion's hide |
-| Wyvern | 26 | 3 | 180 | 80 | 5240 | 605 | Scales |
-| Fire Drake | 30 | 3 | 230 | 90 | 4780 | 835 | Heavy scales, no wings to keep light for |
-| Young Dragon | 40 | 2 | 300 | 120 | 10530 | 940 | Dragon scales, still growing |
-| Adult Dragon | 40 | 1 | 440 | 160 | 16640 | 1450 | Dragon scales, centuries thick |
-| Ancient Dragon | 40 | 1 | 560 | 200 | 18310 | 1500 | The hardest scales there are |
-| Hydra | 35 | 1 | 140 | 80 | 10390 | 530 | Scaled body, bare necks |
-| Werewolf | 10 | 3 | 60 | 60 | 1810 | 165 | Fur and muscle; it heals instead |
-| Worg | 8 | 8 | 40 | 25 | 2260 | 290 | Thick pelt |
+| Green Slime | 1 | 12 | 0 | 60 | 450 | 135 | Nothing to cut and nothing to break |
+| Harpy | 2 | 12 | 15 | 40 | 790 | 100 | Feathers and hollow bones |
+| Owlbear | 15 | 2 | 90 | 40 | 2430 | 550 | Feathers over a bear's hide |
+| Griffon | 14 | 3 | 70 | 60 | 3910 | 245 | Feathers and hide |
+| Basilisk | 16 | 2 | 240 | 80 | 3040 | 495 | Stony scales |
+| Manticore | 22 | 2 | 100 | 70 | 5880 | 455 | A lion's hide |
+| Wyvern | 26 | 3 | 180 | 80 | 4140 | 605 | Scales |
+| Fire Drake | 29 | 3 | 230 | 90 | 3810 | 835 | Heavy scales, no wings to keep light for |
+| Young Dragon | 40 | 2 | 300 | 120 | 10810 | 940 | Dragon scales, still growing |
+| Adult Dragon | 40 | 1 | 440 | 160 | 13370 | 1200 | Dragon scales, centuries thick |
+| Ancient Dragon | 40 | 1 | 560 | 200 | 14520 | 1400 | The hardest scales there are |
+| Hydra | 35 | 1 | 140 | 80 | 10860 | 530 | Scaled body, bare necks |
+| Werewolf | 10 | 3 | 60 | 60 | 1960 | 200 | Fur and muscle; it heals instead |
+| Worg | 8 | 8 | 40 | 25 | 1980 | 290 | Thick pelt |
 
 ### Tribes and Giants
 
 | Enemy | Level | Most in a Group | Armor | Resist | Health | Attack | Why |
 |---|---|---|---|---|---|---|---|
-| Kobold | 1 | 20 | 20 | 10 | 420 | 155 | Small scales and rags |
-| Goblin | 2 | 14 | 25 | 10 | 720 | 150 | Rags and scraps |
-| Hobgoblin | 7 | 14 | 140 | 40 | 990 | 235 | Drilled, in scale armor behind shields |
-| Hobgoblin Captain | 14 | 1 | 260 | 90 | 1540 | 395 | An officer in the best armor of the legion |
-| Bugbear | 8 | 6 | 60 | 25 | 1210 | 280 | Shaggy hide |
-| Gnoll | 5 | 12 | 35 | 20 | 1220 | 130 | Hide scraps, all attack |
-| Orc | 8 | 15 | 80 | 30 | 1740 | 275 | Tough skin and scrap iron |
-| Orc Warchief | 16 | 2 | 200 (designed 230) | 90 | 1900 | 530 | The tribe's best plates, taken from the dead |
-| Lizardfolk | 6 | 10 | 110 | 30 | 970 | 185 | Natural scales |
-| Ogre | 18 | 4 | 70 | 20 | 3390 | 600 | Fat, hide and no wits |
-| Troll | 22 | 4 | 90 | 50 | 5000 | 625 | Rubbery hide; it heals instead |
-| Minotaur | 23 | 2 | 120 | 80 | 6660 | 460 | Thick hide, bull-headed |
-| Hill Giant | 40 | 4 | 150 | 60 | 7330 | 870 | Skin like a tree |
+| Kobold | 1 | 20 | 20 | 10 | 380 | 155 | Small scales and rags |
+| Goblin | 2 | 14 | 25 | 10 | 660 | 150 | Rags and scraps |
+| Hobgoblin | 6 | 14 | 140 | 40 | 820 | 235 | Drilled, in scale armor behind shields |
+| Hobgoblin Captain | 15 | 1 | 260 | 90 | 1500 | 395 | An officer in the best armor of the legion |
+| Bugbear | 7 | 6 | 60 | 25 | 1240 | 280 | Shaggy hide |
+| Gnoll | 5 | 12 | 35 | 20 | 1290 | 130 | Hide scraps, all attack |
+| Orc | 7 | 15 | 80 | 30 | 1620 | 275 | Tough skin and scrap iron |
+| Orc Warchief | 15 | 2 | 230 | 90 | 2100 | 420 | The tribe's best plates, taken from the dead |
+| Lizardfolk | 6 | 10 | 110 | 30 | 970 | 175 | Natural scales |
+| Ogre | 17 | 4 | 70 | 20 | 2700 | 590 | Fat, hide and no wits |
+| Troll | 22 | 4 | 90 | 50 | 4660 | 625 | Rubbery hide; it heals instead |
+| Minotaur | 23 | 2 | 120 | 80 | 6230 | 460 | Thick hide, bull-headed |
+| Hill Giant | 39 | 4 | 150 | 60 | 6220 | 870 | Skin like a tree |
 
 ### Undead
 
 | Enemy | Level | Most in a Group | Armor | Resist | Health | Attack | Why |
 |---|---|---|---|---|---|---|---|
-| Zombie | 1 | 16 | 5 | 80 | 850 | 120 | Soft, rotten flesh |
-| Skeleton | 2 | 16 | 150 | 100 | 300 | 175 | Bones: blades glance off, hammers shatter them |
-| Ghoul | 4 | 12 | 20 | 60 | 770 | 195 | Gaunt, rotten flesh |
-| Wight | 16 | 4 | 220 | 120 | 1980 | 760 | A barrow lord in old mail |
-| Wraith | 10 | 4 | 0 | 150 | 2040 | 240 | No body to armor |
-| Banshee | 19 | 1 | 20 | 180 | 4420 | 400 | No body to armor |
-| Vampire Spawn | 11 | 6 | 60 | 90 | 2300 | 235 | Pale skin, unnaturally tough |
-| Vampire | 28 | 1 | 200 | 170 | 2820 | 1260 | An elder of the night: steel barely marks it |
-| Lich | 40 | 1 | 300 | 200 | 7940 | 2000 | Bones and wards |
-| Death Knight | 40 | 4 | 500 | 160 | 4570 | 830 | Cursed black plate |
+| Zombie | 1 | 16 | 5 | 80 | 670 | 145 | Soft, rotten flesh |
+| Skeleton | 1 | 16 | 150 | 100 | 260 | 175 | Bones: blades glance off, hammers shatter them |
+| Ghoul | 3 | 12 | 20 | 60 | 760 | 190 | Gaunt, rotten flesh |
+| Wight | 15 | 4 | 220 | 120 | 1060 | 760 | A barrow lord in old mail |
+| Wraith | 10 | 4 | 0 | 150 | 2240 | 220 | No body to armor |
+| Banshee | 19 | 1 | 20 | 180 | 3710 | 400 | No body to armor |
+| Vampire Spawn | 10 | 6 | 60 | 90 | 2370 | 235 | Pale skin, unnaturally tough |
+| Vampire | 28 | 1 | 200 | 170 | 2610 | 710 | An elder of the night: steel barely marks it |
+| Lich | 40 | 1 | 300 | 200 | 6550 | 2000 | Bones and wards |
+| Death Knight | 39 | 4 | 500 | 160 | 2220 | 830 | Cursed black plate |
 
 ### Fiends
 
 | Enemy | Level | Most in a Group | Armor | Resist | Health | Attack | Why |
 |---|---|---|---|---|---|---|---|
-| Imp | 2 | 12 | 15 | 50 | 630 | 170 | Leathery little thing |
-| Hellhound | 9 | 6 | 60 | 60 | 1540 | 260 | Scorched hide |
-| Demon | 33 | 4 | 180 | 110 | 5750 | 950 | Hide like cooled slag |
-| Pit Fiend | 40 | 1 | 400 | 200 | 8820 | 2235 | A lord of hell, plated in horn |
+| Imp | 2 | 12 | 15 | 50 | 610 | 170 | Leathery little thing |
+| Hellhound | 8 | 6 | 60 | 60 | 1230 | 260 | Scorched hide |
+| Demon | 32 | 4 | 180 | 110 | 3890 | 950 | Hide like cooled slag |
+| Pit Fiend | 40 | 1 | 400 | 200 | 7240 | 2235 | A lord of hell, plated in horn |
 
 ### Constructs
 
 | Enemy | Level | Most in a Group | Armor | Resist | Health | Attack | Why |
 |---|---|---|---|---|---|---|---|
-| Gargoyle | 9 | 8 | 360 | 120 | 610 | 330 | Living stone |
-| Stone Golem | 26 | 3 | 600 | 200 | 2020 | 1625 | Carved stone: nothing but a hammer does much to it |
+| Gargoyle | 8 | 8 | 360 | 120 | 510 | 330 | Living stone |
+| Stone Golem | 26 | 3 | 600 | 200 | 1620 | 1625 | Carved stone: nothing but a hammer does much to it |
 
 ### Humans
 
 | Enemy | Level | Most in a Group | Armor | Resist | Health | Attack | Why |
 |---|---|---|---|---|---|---|---|
-| Thug | 1 | 10 | 10 | 20 | 690 | 105 | Street clothes |
-| Cultist | 2 | 12 | 10 | 40 | 640 | 140 | Robes, and no fear |
-| Bandit | 3 | 16 | 60 | 25 | 720 | 135 | Leather and a shield |
-| Poacher | 4 | 6 | 40 | 25 | 730 | 215 | Light leather |
-| Corsair | 5 | 16 | 70 | 30 | 880 | 155 | Leather, easy to swim in |
-| Outcast Witch | 6 | 5 | 15 | 80 | 600 | 228 | Rags; she knows curses from both ends |
-| Renegade | 8 | 14 | 120 | 40 | 1100 | 375 | A soldier's mail |
-| Bandit Chief | 10 | 1 | 170 | 70 | 1770 | 260 | Good mail and a shield |
-| Renegade Captain | 12 | 1 | 270 | 90 | 1590 | 255 | An officer's mail and shield |
-| Assassin | 12 | 4 | 115 (designed 80) | 70 | 1600 | 270 | Light leather, not to be caught |
-| Necromancer | 14 | 1 | 25 | 130 | 970 | 360 | Robes; death is their trade |
-| Black Knight | 16 | 4 | 420 | 120 | 1840 | 380 | Full black plate and a shield |
-| Warlord | 20 | 1 | 380 | 140 | 2290 | 685 | Masterwork plate |
+| Thug | 1 | 10 | 10 | 20 | 660 | 105 | Street clothes |
+| Cultist | 2 | 12 | 10 | 40 | 790 | 140 | Robes, and no fear |
+| Bandit | 3 | 16 | 60 | 25 | 740 | 135 | Leather and a shield |
+| Poacher | 4 | 6 | 40 | 25 | 930 | 215 | Light leather |
+| Corsair | 5 | 16 | 70 | 30 | 1010 | 155 | Leather, easy to swim in |
+| Outcast Witch | 6 | 5 | 15 | 80 | 820 | 228 | Rags; she knows curses from both ends |
+| Renegade | 8 | 14 | 120 | 40 | 1130 | 375 | A soldier's mail |
+| Bandit Chief | 10 | 1 | 170 | 70 | 1920 | 260 | Good mail and a shield |
+| Renegade Captain | 12 | 1 | 270 | 90 | 1550 | 255 | An officer's mail and shield |
+| Assassin | 12 | 4 | 80 | 70 | 1560 | 420 | Light leather, not to be caught |
+| Necromancer | 14 | 1 | 25 | 130 | 700 | 280 | Robes; death is their trade |
+| Black Knight | 16 | 4 | 420 | 120 | 1350 | 380 | Full black plate and a shield |
+| Warlord | 20 | 1 | 380 | 140 | 1910 | 685 | Masterwork plate |
 <!-- /tables -->

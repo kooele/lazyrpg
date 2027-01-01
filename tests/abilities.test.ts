@@ -394,7 +394,7 @@ describe('enemies use what they have', () => {
     return used;
   };
 
-  it('a 1 AP skill comes before the attack when it needn\'t move: Bite, Shell Up, Regrow', () => {
+  it('a 1 AP skill comes before the attack when it needn\'t move: Bite, Shell Up', () => {
     const next = (type: string, hurt = 1) => {
       const { battle, hs, fs } = fight([{ x: 6, y: 4 }], [{ type, at: { x: 5, y: 4 } }]);
       hs[0].stats.pAtk = 200; // (worth shelling up against)
@@ -404,10 +404,40 @@ describe('enemies use what they have', () => {
     const gnoll = next('gnoll');
     expect(gnoll[0]).toBe('gnoll_bite');
     expect(gnoll).toHaveLength(2);
-    expect(next('giant_crab')).toEqual(['shell_up', 'pincer']);
-    const hydra = next('hydra', 0.5);
-    expect(hydra[0]).toBe('regrow');
-    expect(hydra).toHaveLength(2);
+    expect(next('giant_crab')).toEqual(['shell_up', 'crushing_grip']);
+  });
+
+  it('healing and shields run out: no enemy can outlast a party by them', () => {
+    // Every heal, shield, drain and regeneration an enemy has works a few times a battle (or only on a kill).
+    for (const e of Object.values(ENEMIES)) for (const id of new Set([...e.skills, ...e.loadouts.flatMap((l) => l.skills)])) {
+      const s = SKILLS[id];
+      if (s.heal || s.shield) expect(s.uses, `${e.id}: ${id}`).toBeLessThanOrEqual(3);
+      if (s.lifeSteal || s.regenPct) expect(s.healUses, `${e.id}: ${id}`).toBeLessThanOrEqual(5);
+    }
+    // A hurt hydra regrows twice, then bites.
+    const { battle, fs } = fight([{ x: 6, y: 4 }], [{ type: 'hydra', at: { x: 5, y: 4 } }]);
+    const used: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      fs[0].hp = Math.round(fs[0].stats.health * 0.5);
+      fs[0].cooldowns = { venom_spray: 3 };
+      fs[0].ap = 3;
+      fs[0].acted = false;
+      used.push(...turnOf(battle, fs[0]));
+    }
+    expect(used).toEqual(['regrow', 'regrow', 'many_heads', 'many_heads']);
+    expect(battle.usesLeft(fs[0], 'regrow')).toBe(0);
+    // A vampire's bite still hurts once it has drunk its fill.
+    const v = fight([{ x: 6, y: 4 }], [{ type: 'vampire', at: { x: 5, y: 4 } }]);
+    const gained = Array.from({ length: 5 }, () => {
+      v.fs[0].hp = 1000;
+      v.fs[0].cooldowns = {};
+      v.fs[0].ap = 3;
+      v.hs[0].hp = 5000;
+      v.battle.perform(v.fs[0], 'drain_bite_great', { x: 6, y: 4 });
+      expect(v.hs[0].hp).toBeLessThan(5000);
+      return v.fs[0].hp > 1000;
+    });
+    expect(gained).toEqual([true, true, true, false, false]);
   });
 
   it('a caster spends all its AP: a spell and a 1 AP spell standing still, two 1 AP spells when no bigger one is ready', () => {
@@ -442,15 +472,15 @@ describe('enemies use what they have', () => {
     const around = [{ x: 4, y: 3 }, { x: 4, y: 4 }, { x: 4, y: 5 }, { x: 6, y: 4 }];
     const { battle, fs } = fight(around, [{ type: 'griffon', at: { x: 5, y: 4 } }]);
     fs[0].cooldowns = { dive: 3 };
-    expect(turnOf(battle, fs[0])).toEqual(['wing_buffet']);
+    expect(turnOf(battle, fs[0])).toContain('wing_buffet');
     const one = fight([around[0]], [{ type: 'griffon', at: { x: 5, y: 4 } }]);
-    one.fs[0].cooldowns = { dive: 3 };
+    one.fs[0].cooldowns = { dive: 3, wing_buffet: 3 };
     expect(turnOf(one.battle, one.fs[0])).toEqual(['talons']);
     // Close-range sweeps, stomps and roars are Melee: they work on the opponent and everyone around it.
     for (const id of ['wing_buffet', 'tail_sweep', 'stomp', 'ground_pound', 'roar', 'wail']) expect(hasTag(SKILLS[id], 'melee'), id).toBe(true);
     const locked = fight(around, [{ type: 'griffon', at: { x: 5, y: 4 } }]);
     [locked.fs[0].engagedWith, locked.hs[1].engagedWith] = [locked.hs[1].uid, locked.fs[0].uid];
-    expect(turnOf(locked.battle, locked.fs[0])).toEqual(['wing_buffet']);
+    expect(turnOf(locked.battle, locked.fs[0])).toContain('wing_buffet');
   });
 
   it('with nobody in reach yet, a line of hobgoblins raises its shields', () => {
@@ -469,7 +499,7 @@ describe('enemies use what they have', () => {
     const bare = fight([{ x: 6, y: 4 }], [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'black_knight', at: { x: 5, y: 4 } }]);
     bare.hs[0].stats.defense = 20;
     bare.fs[0].cooldowns = { raise_dead: 3 };
-    expect(turnOf(bare.battle, bare.fs[0])).toEqual(['bone_bolt']);
+    expect(turnOf(bare.battle, bare.fs[0])).toEqual(['soul_drain']);
   });
 
   it('the turn the screen animates is the turn the simulations play, a Statue\'s included', () => {

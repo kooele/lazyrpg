@@ -13,7 +13,7 @@ import { STAT_CONFIG } from '../data/stats';
 import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_GROUPS, TRAIT_KIND_VALUE } from '../data/traits';
 import { ENEMIES, LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
-import { RANKS, STAT_INFO, TRAIT_IDS, type Rank, type WeaponTreeDef } from '../data/types';
+import { RANKS, STAT_INFO, TRAIT_IDS, type QuestType, type Rank, type WeaponTreeDef } from '../data/types';
 import { bodyGain, bodyStats } from './character';
 import { skullsAtLevel } from './power';
 import { roundSkulls, skullText } from './board';
@@ -222,7 +222,11 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `A party lasts as long as someone is left to lead it; its slaves then go to the slave market.`);
   add('Quests', 'Quest Types',
     `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
-    + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
+    + Object.entries(OBJECTIVES).map(([type, o]) => {
+      // Board quests that only some ranks post say which.
+      const ranks = [...RANKS].reverse().filter((r) => G.questTypes.weights[r][type as QuestType] > 0);
+      return `• ${o.name}${ranks.length && ranks.length < RANKS.length ? ` (${ranks.length > 2 ? `${ranks[0]} to ${ranks[ranks.length - 1]}` : ranks.join(' and ')} rank)` : ''}`;
+    }).join('\n'));
   for (const o of Object.values(OBJECTIVES)) add('Quests', o.name, o.goal());
   const HG = G.huntersGuild;
   const HB = G.questTypes.bounty.wanted;
@@ -620,7 +624,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Summons',
     `Some enemies bring more fighters onto the field:\n• A Spider Broodmother hatches two Giant Spiders next to her, once a battle\n• Liches and necromancers raise skeletons where the fallen lie, each body once\n• A slime that falls splits into two small slimes with a quarter of its Health (they don't split again)\n\nNewcomers act from their side's next turn.`);
   add('Battle', 'Monster Traits',
-    `Hover an enemy to see its abilities. A few change how you fight it:\n• Flight (griffons, wyverns): any ground costs it no more than grass, cover and ledges don't slow it, and it passes over units\n• Incorporeal (wraiths, banshees): half damage from Physical attacks; drifts through units and rock\n• Undead Fortitude (zombies): the first blow that would drop it leaves it at 1 Health, unless it's Holy (Smite)\n• Regeneration: trolls and hydras can't heal while Burning; a werewolf's doesn't work after a Holy hit\n• Pack Tactics (feral dogs, kobolds): 20% more damage to a target one of their side stands next to\n• Stony Hide, Bone Pile (basilisks, skeletons): less damage from projectiles\n• Fanatic (cultists): never runs or surrenders`);
+    `Hover an enemy to see its abilities. A few change how you fight it:\n• Flight (griffons, wyverns): any ground costs it no more than grass, cover and ledges don't slow it, and it passes over units\n• Incorporeal (wraiths, banshees): half damage from Physical attacks; drifts through units and rock\n• Undead Fortitude (zombies): the first blow that would drop it leaves it at 1 Health, unless it's Holy (Smite)\n• Healing: every heal, shield and life drain of theirs works only a few times a battle. Trolls and hydras can't heal while Burning, nor a werewolf after a Holy hit\n• Pack Tactics (feral dogs, kobolds): 20% more damage to a target one of their side stands next to\n• Stony Hide, Bone Pile (basilisks, skeletons): less damage from projectiles\n• Fanatic (cultists): never runs or surrenders`);
   add('Battle', slow?.name ?? 'Slow', `From webs, goo and other non-ice effects. ${slow?.description ?? ''}\n\nSlow and Chilled are separate, and a unit with both is slowed by each.`);
   add('Battle', 'Passives',
     `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. Each costs a skill point. Those for spellcasters are under Magic Passives.\n\n`

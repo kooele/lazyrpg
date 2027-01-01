@@ -826,6 +826,7 @@ describe('engagement', () => {
     ]);
     b.engagedWith = opp.uid;
     opp.engagedWith = b.uid;
+    b.cooldowns = { roar: 3 }; // (it would roar first)
     battle.endPhase(); // enemy turn
     const action = bestAction(battle, b);
     expect(action).not.toBeNull();
@@ -1165,9 +1166,9 @@ describe('enemies', () => {
     const now = () => [chief, worg, goblin].map((u) => band.battle.stat(u, 'pAtk'));
     band.battle.endPhase();
     band.battle.perform(worg, 'howl', worg);
-    expect(now()).toEqual(atk.map((a) => Math.round(a * 1.1)));
+    expect(now()).toEqual(atk.map((a) => Math.round(a * 1.15)));
     band.battle.perform(chief, 'war_cry', chief);
-    expect(now()).toEqual(atk.map((a) => Math.round(a * 1.3)));
+    expect(now()).toEqual(atk.map((a) => Math.round(a * 1.4)));
   });
 
   it('enemies of the first three levels keep to weak skills: nothing a party that young has no answer to', () => {
@@ -1267,10 +1268,11 @@ describe('enemies', () => {
 
     // Ride Down: dashes next to the target, strikes and knocks it back a tile (no engagement).
     const ride = fight(['ride_down'], { x: 3, y: 3 }, { x: 6, y: 3 });
+    ride.a.stats.health = ride.a.hp = 5000;
     ride.battle.perform(ride.k, 'ride_down', { x: 3, y: 3 });
     expect(ride.k).toMatchObject({ x: 4, y: 3 });
     expect(ride.a).toMatchObject({ x: 2, y: 3 });
-    expect(ride.a.hp).toBeLessThan(750);
+    expect(ride.a.hp).toBeLessThan(5000);
     expect(ride.a.engagedWith).toBeFalsy();
 
     // Shove: 1 AP, pushes the target 2 tiles.
@@ -1295,12 +1297,12 @@ describe('enemies', () => {
     };
     expect(harvest(5000)).toBeGreaterThan(harvest(20000));
 
-    // Shield Wall: the knight and the allies around it are Braced (+30% Defense).
+    // Shield Wall: the knight and the allies around it are Braced (+50% Armor).
     const wall = fight(['shield_wall'], { x: 1, y: 1 }, { x: 5, y: 3 }, [{ c: knight([]), team: 'enemy', at: { x: 6, y: 3 } }, { c: knight([]), team: 'enemy', at: { x: 8, y: 3 } }]);
     const [, , near, far] = wall.units;
     const before = wall.battle.stat(near, 'defense');
     wall.battle.perform(wall.k, 'shield_wall', wall.k);
-    expect(wall.battle.stat(near, 'defense')).toBe(Math.round(before * 1.3));
+    expect(wall.battle.stat(near, 'defense')).toBe(Math.round(before * 1.5));
     expect(wall.battle.stat(far, 'defense')).toBe(before);
   });
 
@@ -1798,6 +1800,7 @@ describe('buffs (War Cry, Howl)', () => {
     const pack = [3, 4, 5, 6].map((y, i) => foe('hobgoblin', { x: 7, y }, i + 1));
     const battle = new Battle(map(), [...heroes, captain, ...pack], makeRng(1));
     battle.endPhase();
+    captain.cooldowns = { shield_wall: 3 }; // (1 AP, so it would come first)
     expect(bestAction(battle, captain)?.id).toBe('war_cry');
   });
 });

@@ -524,6 +524,9 @@ function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
 }
 
 /** `hits` ignoring `pen`% more of the target's Armor (Focus, Aim). */
+/** Where a unit's count of what a skill's healing has done is kept (Unit.used), beside its uses. */
+const healKey = (s: SkillDef) => `${s.id}:heal`;
+
 const withPen = (hits: DamagePart[], pen: number): DamagePart[] => (pen ? hits.map((h) => ({ ...h, pen: combinePenPct(h.pen ?? 0, pen) })) : hits);
 
 /** `s` after a run of `steps` tiles: each hit gains its dashDamage for each (Lunge). */
@@ -1210,6 +1213,11 @@ export class Battle {
   usesLeft(u: Unit, skillId: string): number | undefined {
     const max = this.def(u, skillId)?.uses;
     return max === undefined ? undefined : Math.max(0, max - (u.used[skillId] ?? 0));
+  }
+
+  /** How many more times this battle the healing of a skill works (Drain Bite's, Unnatural Vigour's): Infinity without a limit. */
+  healsLeft(u: Unit, skill: SkillDef): number {
+    return skill.healUses === undefined ? Infinity : Math.max(0, skill.healUses - (u.used[healKey(skill)] ?? 0));
   }
 
   /** Off cooldown, loaded (Hand Bow Shot), enough mana, uses left, and not blocked by a disabled weapon. */
@@ -3184,7 +3192,7 @@ export class Battle {
     const shared = [...this.traitDamagePcts(attacker, target), ...this.groundFor(attacker, target, how, from).map((g) => g.pct)];
     const projectile = how === 'shot' || how === 'arc';
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
-      type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, combinePenPct(type === 'physical' ? pPenBonus : 0, part.pen ?? 0)))
+      type, amount: Math.max(1, Math.round(raw[type] * this.mitigation(attacker, target, type, combinePenPct(type === 'physical' ? pPenBonus : 0, part.pen ?? 0))
         * pctFactor([...shared, ...this.passiveDamagePcts(attacker, target, type, projectile)]))),
     }));
     return out.length ? out : [{ type: 'physical', amount: 1 }];
@@ -4557,11 +4565,12 @@ export class Battle {
         events.push(...this.dealHit(u, t, part, 'skill', hitKind(used), used.pPenPct ?? 0));
       }
       // Life Drain: the user heals for a share of the damage its hits dealt.
-      if (used.lifeSteal && u.alive) {
+      if (used.lifeSteal && u.alive && this.healsLeft(u, used) > 0) {
         const dealt = events.slice(before).reduce((n, e) => n + (e.type === 'damage' && e.target === t.uid && e.source === u.uid ? e.amount : 0), 0);
         const amount = Math.min(u.stats.health - u.hp, Math.round(dealt * used.lifeSteal));
         if (amount > 0) {
           u.hp += amount;
+          if (used.healUses) u.used[healKey(used)] = (u.used[healKey(used)] ?? 0) + 1;
           events.push({ type: 'heal', source: u.uid, target: u.uid, amount });
         }
       }
@@ -5236,10 +5245,11 @@ export class Battle {
     for (const sk of this.passives(u)) {
       if (!u.alive) break;
       if (sk.regenPct) {
-        const blocked = u.regenBlocked;
+        const blocked = u.regenBlocked || this.healsLeft(u, sk) <= 0;
         const amount = blocked ? 0 : Math.min(u.stats.health - u.hp, Math.round(u.stats.health * sk.regenPct));
         if (amount > 0) {
           u.hp += amount;
+          if (sk.healUses) u.used[healKey(sk)] = (u.used[healKey(sk)] ?? 0) + 1;
           events.push({ type: 'passive', target: u.uid, name: sk.name, text: `+${amount} HP` });
         }
       }

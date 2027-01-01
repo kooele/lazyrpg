@@ -15,8 +15,8 @@
 //     long or too short (tempo above TEMPO_LONG or below TEMPO_SHORT: the lengths in between are left alone), Health
 //     divided and attacks multiplied by the same t (at most 1.5 either way), which keeps their value (and so their
 //     worth and skulls) and brings their fights back to the nearest length allowed, as far as their Health's range
-//     (design.json) lets it. Casters keep their attacks, and a Stone Golem everything
-//     (parties outwalk it, so its fights are long whatever it does). TEMPO_ONLY=1 changes only fight lengths.
+//     (design.json) lets it. Casters keep their attacks, and a Stone Golem and a Basilisk everything
+//     (parties outwalk them, so their fights are long whatever they do). TEMPO_ONLY=1 changes only fight lengths.
 //   Reports fought before a change can be pooled with new ones once remeta.sim.ts has brought their model columns up to
 //   date (TEMPO_REPORTS: the ones to take fight lengths from).
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -33,7 +33,7 @@ interface Run { score: number; rounds: number }
 
 const OUT = 'tools/balance/out/groupfit.json';
 /** So slow that parties walk away from them all fight: their battles are long however hard they hit, so lengths don't touch them. */
-const OUTWALKED = new Set(['stone_golem']);
+const OUTWALKED = new Set(['stone_golem', 'basilisk']);
 /** The battle length aimed at for a party level: 10 rounds at level 1, 18 at 20 (and on). */
 const targetRounds = (L: number) => 10 + (8 * (Math.min(20, L) - 1)) / 19;
 

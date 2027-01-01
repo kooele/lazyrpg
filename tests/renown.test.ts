@@ -115,6 +115,7 @@ describe('sponsors', () => {
       const t = S.tiers.find((x) => x.minRenown === d.minRenown)!;
       expect(e.titles).toContain(d.title);
       expect(e.fromRenown).toBeLessThanOrEqual(d.minRenown);
+      expect(e.toRenown).toBeGreaterThanOrEqual(d.minRenown);
       expect(d.gold).toBeGreaterThanOrEqual(Math.floor(e.gold * t.scale * (1 - S.goldSpread)));
       expect(d.gold).toBeLessThanOrEqual(Math.ceil(e.gold * t.scale * (1 + S.goldSpread)));
     }

@@ -198,7 +198,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       def: S.optNum(o.def, `${path}.def`),
       missingHp: S.optNum(o.missingHp, `${path}.missingHp`),
       flatMagical: S.optNum(o.flatMagical, `${path}.flatMagical`),
-      ignoreDefense: S.bool(o.ignoreDefense, `${path}.ignoreDefense`) || undefined,
+      pen: S.optNum(o.pen, `${path}.pen`),
     };
   };
   const statuses: Record<string, StatusDef> = {};
@@ -509,6 +509,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       allySpellShield: r.allySpellShield === undefined ? undefined : shieldDef(r.allySpellShield, `${p}.allySpellShield`),
       stabilize: S.bool(r.stabilize, `${p}.stabilize`) || undefined,
       lifeSteal: S.optNum(r.lifeSteal, `${p}.lifeSteal`),
+      healUses: S.optNum(r.healUses, `${p}.healUses`),
       pull: S.optNum(r.pull, `${p}.pull`),
       extraTargets: r.extraTargets === undefined ? undefined : (() => {
         const o = S.obj(r.extraTargets, `${p}.extraTargets`);
@@ -591,6 +592,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.followUp && !skill.charge) fail('skills.json', `${p}.followUp`, 'needs "charge" (the follow-up is a second charge)');
     if ((skillTags.includes('movement') || skillTags.includes('leap')) && skill.rangeScale === undefined && !(Array.isArray(r.inherits) && r.inherits.includes('rangeScale'))) fail('skills.json', `${p}.rangeScale`, 'is required for "movement" and "leap" skills');
     if (skillTags.includes('movement') && skillTags.includes('leap')) fail('skills.json', `${p}.tags`, 'a skill is either "movement" or "leap", not both');
+    if (skill.healUses !== undefined && (skill.healUses < 1 || !Number.isInteger(skill.healUses) || !(skill.lifeSteal || skill.regenPct))) fail('skills.json', `${p}.healUses`, 'must be a whole number of 1 or more, on a skill with lifeSteal or regenPct');
     if (skill.uses !== undefined && (skill.uses < 1 || !Number.isInteger(skill.uses))) fail('skills.json', `${p}.uses`, 'must be a whole number of 1 or more (uses per battle)');
     if (skill.cooldownAfterOff && !skill.toggleStatus) fail('skills.json', `${p}.cooldownAfterOff`, 'goes with "toggleStatus"');
     if (skill.selfStatusPerUnitHit && !statuses[skill.selfStatusPerUnitHit.status].stacking) fail('skills.json', `${p}.selfStatusPerUnitHit`, 'needs a stacking status (a stack per unit hit)');
@@ -911,7 +913,7 @@ function damageText(h: DamagePart): string {
     h.def ? `${pct(h.def)} ${STAT_INFO.defense.short}` : '',
     h.missingHp ? `${pct(h.missingHp)} of target's missing HP` : '',
     h.flatMagical ? `${Math.round(h.flatMagical)} Magical` : '',
-  ].filter(Boolean).join(' + ') + (h.ignoreDefense ? ' (ignores Armor)' : '');
+  ].filter(Boolean).join(' + ') + (h.pen ? ` (ignores ${h.pen}% of Armor)` : '');
 }
 
 /**
@@ -975,7 +977,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.pierceLine) parts.push(`${s.lineLength ? `The ${s.lineLength} tiles in front of you` : 'Every unit on the line'}${s.affects === 'any' ? ' (allies too)' : ''}`);
   if (s.hits?.length) parts.push(s.hits.map(damageText).join(', then ') + (s.target === 'emptyTile' && s.aoeRadius ? ` to every unit within ${tiles(s.aoeRadius)} of where you land${s.affects === 'any' ? ' (allies too)' : ''}` : ''));
   if (s.dashDamage) parts.push(`+${pct(s.dashDamage)} P.Atk for each tile dashed`);
-  if (s.lifeSteal) parts.push(`Heals you for ${pct(s.lifeSteal)} of the damage`);
+  if (s.lifeSteal) parts.push(`Heals you for ${pct(s.lifeSteal)} of the damage${s.healUses ? ` (${s.healUses} times a battle)` : ''}`);
   if (s.bonusVsTag) parts.push(`x${s.bonusVsTag.mult} vs ${UNIT_TAG_NAMES[s.bonusVsTag.tag] ?? s.bonusVsTag.tag}`);
   if (s.pPenPct) parts.push(`+${s.pPenPct}% P.Pen`);
   if (s.pierce) parts.push(`${pct(s.pierce)} basic attack damage to the unit behind the target`);

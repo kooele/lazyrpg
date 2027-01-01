@@ -353,9 +353,7 @@ export interface DamagePart {
   missingHp?: number;
   /** Flat Magical damage (Explosion!: worked out from the mana it spent). */
   flatMagical?: number;
-  /** The hit isn't reduced by the target's Armor (Smite). */
-  ignoreDefense?: boolean;
-  /** This % more of the target's Armor is ignored, whatever the damage type (set by Focus and Aim: see Battle.nextPen). */
+  /** This % of the target's Armor is ignored, whatever the damage type (Smite; Focus and Aim add theirs: see Battle.nextPen). */
   pen?: number;
 }
 
@@ -619,6 +617,8 @@ export interface SkillDef {
   weaponRangeBonus?: number;
   /** Heals the user for this share of the damage its hits deal (Life Drain). */
   lifeSteal?: number;
+  /** The healing of its lifeSteal or regenPct works this many times a battle (each that heals anything counts). Leave out for no limit. */
+  healUses?: number;
   /** Pulls each target this many tiles toward the user (Luring Song), stopping when something is in the way. */
   pull?: number;
   /**

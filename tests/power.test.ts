@@ -116,10 +116,10 @@ describe('strength model', () => {
 
   it('the roster is roleplaying: two wolves beat an untrained fighter, a soldier is level 8, a knight far above a bandit chief', () => {
     const one = (type: string) => [enemyFighter(type)];
-    // Designed one-on-one levels (duel levels): a wolf is a match for a level-4 adventurer, a renegade (a trained
+    // Designed one-on-one levels (duel levels): a wolf is a match for a level-3 adventurer, a renegade (a trained
     // soldier) for a level-8 one, a black knight for a level-16 one. (Power also counts how a type fights in groups, so the
     // model's duel level of a pack hunter, or of soldiers in a company, runs higher.)
-    expect([ENEMIES.grey_wolf.level, ENEMIES.renegade.level, ENEMIES.black_knight.level]).toEqual([4, 8, 16]);
+    expect([ENEMIES.grey_wolf.level, ENEMIES.renegade.level, ENEMIES.black_knight.level]).toEqual([3, 8, 16]);
     expect(Math.abs(duelLevel(one('renegade')) - 8)).toBeLessThan(2.5);
     // The level shown on an enemy is that of its even match.
     for (const e of Object.values(ENEMIES)) if (!e.adventurer) expect(Math.abs(Math.min(40, Math.max(1, duelLevel(one(e.id)))) - e.level), e.id).toBeLessThan(0.6);

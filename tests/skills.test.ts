@@ -533,17 +533,17 @@ describe('Elementalist', () => {
 });
 
 describe('Cleric', () => {
-  it('Smite: a 5-tile cross of 80% M.Atk that ignores Defense, x1.5 against Evil', () => {
+  it('Smite: a 5-tile cross of 80% M.Atk that ignores half of Armor, x1.5 against Evil', () => {
     const { battle, units: [c, evil, plain] } = setup([
       { c: hero('staff', ['smite'], 'C', 5), team: 'player', at: { x: 1, y: 3 } },
       { c: makeEnemy('skeleton', 6, makeRng(3)), team: 'enemy', at: { x: 4, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
     ]);
     expect(battle.unitTags(evil)).toEqual(['evil']);
-    expect(skillEffect(SKILLS.smite)).toBe('5-tile cross, 80% M.Atk (ignores Armor), x1.5 vs Evil');
+    expect(skillEffect(SKILLS.smite)).toBe('5-tile cross, 80% M.Atk (ignores 50% of Armor), x1.5 vs Evil');
     plain.stats.defense = 200;
     evil.stats.defense = 200;
-    const mAtk = battle.stat(c, 'mAtk');
+    const mAtk = battle.stat(c, 'mAtk') / 2; // 200 Armor counts as 100: half damage
     expect(battle.previewHits(c, SKILLS.smite, plain)).toEqual([Math.round(0.8 * mAtk)]);
     expect(battle.previewHits(c, SKILLS.smite, evil)).toEqual([Math.round(0.8 * 1.5 * mAtk)]);
     const events = battle.perform(c, 'smite', { x: 4, y: 3 });
