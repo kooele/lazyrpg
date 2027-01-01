@@ -40,7 +40,7 @@ function range(s: SkillDef): string | number {
   if (s.target === 'move' || hasTag(s, 'movement') || (s.charge && (hasTag(s, 'leap') || s.rangeScale !== undefined))) {
     return s.rangeScale !== undefined ? `${Math.round(s.rangeScale * 100)}% Movement` : 'Movement';
   }
-  if (s.weaponRange !== undefined || s.basicAttack !== undefined || s.target === 'cone') return 'Weapon';
+  if (s.weaponRange !== undefined || s.basicAttack !== undefined || s.target === 'cone') return `Weapon${s.weaponRangeBonus ? ` ${s.weaponRangeBonus > 0 ? '+' : ''}${s.weaponRangeBonus}` : ''}`;
   return s.range;
 }
 
@@ -59,10 +59,10 @@ export function cols(s: SkillDef) {
 const hitPct = (s: SkillDef, k: 'pAtk' | 'mAtk') => (s.hits?.length === 1 && s.target !== 'passive' ? r2((s.hits[0][k] ?? 0) * 100) : '');
 
 /** A Skill Data row: tree columns (rank 1 rows only), then the skill's own. */
-function skillRow(c: GameContent, cls: string, tree: string, level: string | number, s: SkillDef, rank: number | '' = '') {
+function skillRow(c: GameContent, cls: string, tree: string, level: string | number, s: SkillDef, rank: number | '' = '', choice = s.choice ?? '') {
   const k = cols(s);
   const requires = Object.entries(s.requires ?? {}).map(([id, req]) => requirementText(c.skills, id, req)).join(', ');
-  return [s.id, cls, tree, level, s.name, rank, requires, s.upgradeOf ? c.skills[s.upgradeOf].name : '', s.choice ?? '',
+  return [s.id, cls, tree, level, s.name, rank, requires, s.upgradeOf ? c.skills[s.upgradeOf].name : '', choice,
     s.description, skillEffect(s), tagNames(s).join(', '), statusApplied(s), k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], hitPct(s, 'pAtk'), hitPct(s, 'mAtk'), k[8], s.uses ?? ''];
 }
 
@@ -100,7 +100,9 @@ export function skillDataRows(c: GameContent = CONTENT): unknown[][] {
   }
   const taught = new Map<string, string[]>();
   for (const t of Object.values(c.weaponTrees)) for (const id of t.skills) taught.set(id, [...(taught.get(id) ?? []), c.weapons[t.weapon].name]);
-  for (const [id, ws] of taught) sd.push(skillRow(c, 'Weapon', ws.join(', '), SKILLS[id].level, SKILLS[id], 1), ...rankRows(c, 'Weapon', ws.join(', '), SKILLS[id]));
+  // The pick-ones of the weapons that teach it: "Sword Lv 5, Greatsword Lv 5".
+  const pickOnes = (id: string) => Object.values(c.weaponTrees).filter((t) => t.choices.some((g) => g.includes(id))).map((t) => `${c.weapons[t.weapon].name} Lv ${SKILLS[id].level ?? 1}`).join(', ');
+  for (const [id, ws] of taught) sd.push(skillRow(c, 'Weapon', ws.join(', '), SKILLS[id].level ?? 1, SKILLS[id], 1, pickOnes(id)), ...rankRows(c, 'Weapon', ws.join(', '), SKILLS[id]));
   sd.push([]);
   for (const id of c.passives.skills) sd.push(skillRow(c, 'Passive', 'Any', `Slot (${c.passives.levels.join(', ')})`, SKILLS[id]));
   sd.push([]);
