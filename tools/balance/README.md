@@ -210,7 +210,9 @@ same, within luck:
 | Before | 75% | 68% | 61% | 68% | 69% | 66% | 67% |
 | After | 73% | 70% | 68% | 66% | 70% | 64% | 64% |
 
-(Levels 1 to 5 are compared with the trees as they first came, without their new skills.)
+(Levels 1 to 5 are compared with the trees as they first came, without their new skills.) The Staff's last skills (Shared Light,
+Flashpoint, Double Cast, Manaflow), the new Sidestep and the enemies' Hand Bow change nothing on top: 65%, 74%, 64% and 62% at
+levels 8, 13, 18 and 20 (give or take 5).
 
 The full pass, step 4 of the plan, hasn't been done. **Count area skills at 2 to 3 enemies a use there** (Circle Swing, Cleave,
 Whirlwind, Earthshaker, Scatter, Piercing Shot, Impale): a player who places people on purpose gets that, and the AI's party, which
