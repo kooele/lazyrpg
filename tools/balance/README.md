@@ -163,7 +163,16 @@ Off hands (0.5) were measured the same way, with 40 quests a level on the code b
 Most of it looks to be the expected party's Cleric, who carried a Crystal and now carries a Staff (x1.2 M.Atk, so stronger
 heals and shields): with the Crystal put back, levels 13 and 18 score 59% and 53%. The shield's Guard is worth about 2 points.
 
-The full pass waits for the weapon skill trees (`docs/plans/weapon-trees.md`), which would undo it.
+The weapon trees with the skills the game already had (step 2 of `docs/plans/weapon-trees.md`), measured the same way: the
+expected party scores about 3 points less (give or take 1.5 over all levels), and battles take a round longer. Double Strike
+fell from 200% to 170%, and each weapon has fewer skills to pick from until the new ones come.
+
+| Level | 1 | 3 | 5 | 8 | 10 | 13 | 15 | 18 | 20 |
+|---|---|---|---|---|---|---|---|---|---|
+| Before | 77% | 71% | 68% | 70% | 66% | 68% | 63% | 67% | 59% |
+| After | 75% | 68% | 61% | 72% | 68% | 60% | 57% | 60% | 55% |
+
+The full pass waits for the trees' new skills, which would undo it.
 
 ## Last calibration
 
