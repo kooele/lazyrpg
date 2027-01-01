@@ -578,7 +578,7 @@ function windUps(battle: Battle, u: Unit, from: Point, list: Option[], ap: numbe
   return out;
 }
 
-/** The option worth most; of equals, the one that costs less mana (a Cleave before a Circle Swing that catches the same foes). */
+/** The option worth most; of equals, the one that costs less mana (a Cleave before a Whirlwind that does the same). */
 const bestOf = (list: Option[]): Option | null => list.reduce<Option | null>((x, y) => (!x || y.score > x.score + EPS || (y.score > x.score - EPS && y.skill.mana < x.skill.mana) ? y : x), null);
 
 function bestFrom(battle: Battle, u: Unit, from: Point, wantFree: boolean, includeDefensive = true): Option | null {

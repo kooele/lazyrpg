@@ -30,7 +30,7 @@ describe('weapon tree data', () => {
       mace: ['mace_sunder', 'concuss', 'brutalize', 'concussive_slam', 'earthshaker', 'deep_dents'],
       dagger: ['backstab', 'sidestep', 'life_risking_strike', 'dagger_poisoned_blade', 'in_the_zone', 'rhythm'],
       greatsword: ['greatsword_cleave', 'wind_up', 'execute', 'life_risking_strike', 'brutalize', 'whirlwind', 'room_to_swing'],
-      spear: ['power_strike', 'butt_strike', 'spear_set_spear', 'hook', 'circle_swing_spear', 'impale', 'keep_away'],
+      spear: ['power_strike', 'butt_strike', 'spear_set_spear', 'hook', 'circle_swing', 'impale', 'keep_away'],
       bow: ['double_strike', 'snap_shot', 'aim', 'scatter', 'piercing_shot', 'in_the_zone', 'light_feet', 'steady'],
       staff: ['magic_bolt', 'focus', 'shared_light', 'magic_shield', 'meditate', 'quick_cast', 'gentle_hand', 'manaflow'],
     });
@@ -72,7 +72,7 @@ describe('learning from a weapon', () => {
 
   it('each weapon has pick-ones of its own', () => {
     expect(choiceWith(hero('sword'), 'execute')).toEqual(['lunge']);
-    expect(choiceWith(hero('spear'), 'circle_swing_spear')).toEqual(['spear_set_spear', 'hook']);
+    expect(choiceWith(hero('spear'), 'circle_swing')).toEqual(['spear_set_spear', 'hook']);
     expect(choiceWith(hero('bow'), 'aim')).toEqual(['snap_shot']);
     expect(choiceWith(hero('staff'), 'meditate')).toEqual(['quick_cast']);
     expect(choiceWith(hero('greatsword'), 'execute')).toEqual(['life_risking_strike', 'brutalize']);

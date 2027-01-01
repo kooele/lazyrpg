@@ -132,13 +132,13 @@ describe('Spacing', () => {
   });
 
   it('a skill keeps the crowd it landed in for every hit, whoever falls', () => {
-    const { battle, units: [u, a, b, c] } = setup([{ c: hero('greatsword'), team: 'player', at: [5, 4] }, { at: [6, 4] }, { at: [4, 4] }, { at: [5, 5] }]);
+    const { battle, units: [u, a, b, c] } = setup([{ c: hero('spear', ['circle_swing']), team: 'player', at: [5, 4] }, { at: [6, 4] }, { at: [4, 4] }, { at: [5, 5] }]);
     a.hp = 1;
     const shown = [b, c].map((t) => battle.previewHits(u, SKILLS.circle_swing, t)[0]);
     const events = battle.perform(u, 'circle_swing', { x: 5, y: 4 });
     expect(a.alive).toBe(false);
     expect([b, c].map((t) => lost(events, t))).toEqual(shown);
-    expect(shown).toEqual([73, 73]); // 100 x 0.9^3
+    expect(shown).toEqual([91, 91]); // 125 x 0.9^3
     // Afterwards it goes by who is still there: the others were knocked back.
     expect(battle.stat(u, 'pAtk')).toBe(100);
   });

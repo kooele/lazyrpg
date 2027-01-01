@@ -17,9 +17,8 @@ points for the balance pass.
 - **One-handed weapons and off hands share what a two-handed weapon is worth, 60% and 40%:** in price (a Fine Sword 300 gold, a
   Fine Shield 200, a Fine Greatsword 500), in rush renown, and in base stats (18 points and 12, next to 30).
 - **Each has a quality of its own.** The off hand is a third slot, and can be left empty.
-- **A two-handed weapon** takes up the off hand: putting one on takes the off hand off, and none can be put on beside it. The
-  Greatsword (Circle Swing) and the Bow (Switch Mode) come with a skill; the Spear's Circle Swing and the Staff's Magic Bolt
-  are learned in their trees.
+- **A two-handed weapon** takes up the off hand: putting one on takes the off hand off, and none can be put on beside it. Only
+  the Bow comes with more than its Basic Attack (Switch Mode); the rest is learned in the trees.
 - **One Bow** replaces the Longbow and Shortbow: range 5, no Movement penalty, 80% up close. Its tree splits into the two styles at
   level 9.
 
@@ -84,7 +83,7 @@ Built as the table says, in `weaponTrees` in `skills.json`.
 | Brutalize | Infighter | Mace, Greatsword |
 | Quick Cast | Arcane | Staff |
 | Magic Bolt | The Staff itself | Staff |
-| Circle Swing (Spear) | The Spear itself | Spear |
+| Circle Swing | The Spear itself (the Greatsword's own is gone) | Spear |
 
 The Warrior tab keeps three trees of four skills that work with any weapon: **Vanguard** (Charge, Engage, Blitz, Heroic Leap),
 **Infighter** (Kick, Pocket Sand, Tough It Out, Sucker Punch) and **Assassin** (Stealth, Shadow Step, Flicker Strike, Hit
@@ -133,7 +132,7 @@ Small hits that add up, and big ones from the right place. The best weapon for e
 
 ### Greatsword: Area Damage (Built)
 
-The only weapon built around hitting several enemies. Circle Swing comes free. Its area skills, like the Mace's, hit allies too.
+The only weapon built around hitting several enemies. Its area skills, like the Mace's, hit allies too.
 
 | Lv | Skill | Cost | Effect |
 |---|---|---|---|

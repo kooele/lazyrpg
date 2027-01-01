@@ -45,7 +45,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   lancer: {
     name: 'Lancer', role: 'charges in with a spear and strikes from a step away', weight: 2,
     weapons: ['spear'], armors: ['mail', 'leather'],
-    core: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'circle_swing_spear', 'charge', 'impale', 'power_strike', 'keep_away', 'blitz', 'hit_and_run', 'charge'],
+    core: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'circle_swing', 'charge', 'impale', 'power_strike', 'keep_away', 'blitz', 'hit_and_run', 'charge'],
     extras: ['spear_set_spear', 'hook', 'engage', 'kick', 'tough_it_out', 'pocket_sand'],
     passives: ['lockdown', 'serial', 'fighting_spirit', 'bloodlust', 'soul_reaper'],
     body: ['pAtk', 'health', 'defense'],

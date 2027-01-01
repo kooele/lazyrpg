@@ -272,7 +272,7 @@ Every Adventurer has a **weapon**, a **body armor** and, beside a one-handed wea
 | Sword | One | 1.5 | 12 P.Atk, 6 M.Atk | ×0.75 M.Atk | Basic Attack |
 | Mace | One | 1.5 | 12 P.Atk, 6 M.Atk | ×0.8 P.Atk, ×0.75 M.Atk, 50% P.Pen | Basic Attack |
 | Dagger | One | 1.5 | 9 P.Atk, 6 M.Atk, 3 P.Pen | ×0.75 M.Atk | Basic Attack |
-| Greatsword | Two | 1.5 | 20 P.Atk, 10 M.Atk | ×1.2 P.Atk, ×0.75 M.Atk | Basic Attack, Circle Swing |
+| Greatsword | Two | 1.5 | 20 P.Atk, 10 M.Atk | ×1.2 P.Atk, ×0.75 M.Atk | Basic Attack |
 | Spear | Two | 2 | 20 P.Atk, 10 M.Atk | ×0.75 M.Atk | Basic Attack |
 | Bow | Two | 5 | 20 P.Atk, 10 M.Atk | ×0.75 M.Atk | Basic Attack (by mode), Switch Mode |
 | Staff | Two | 2 | 10 P.Atk, 20 M.Atk | ×0.8 P.Atk, ×1.2 M.Atk | Basic Attack |
@@ -292,7 +292,6 @@ Every Adventurer has a **weapon**, a **body armor** and, beside a one-handed wea
 | No Armor | — | ×0.6 Armor |
 
 - **Basic Attack** (every weapon but the Bow): 100% P.Atk at the weapon's range, 2 AP, engages an adjacent target. It needs no line, so a Staff or Spear reaches 2 tiles past anyone in the way. The Bow's Basic Attack follows its mode (below).
-- **Circle Swing** (Greatsword; Weapon, Melee; 50 mana, 4-turn cooldown): the Basic Attack on every unit within the weapon's range (1.5 tiles), allies included, with a 1-tile knockback. (The Spear's own is a skill to learn: see [Weapon trees](#weapon-trees).)
 - **Block** (Shield; always on): the enemy you're engaged with deals 25% less damage to you; while you aren't engaged, projectiles do instead (`block` in `skills.json`).
 - **Shield Slam** (Shield; Weapon, Melee; 30 mana, 2 AP, 2-turn cooldown): 60% P.Atk + 120% Armor at the weapon's range; engages. Enchantments use the weapon's ratio.
 - **Quick Attack** (Off-Hand Dagger; 20 mana, 3-turn cooldown, **1 AP**): the Basic Attack at 50% damage, leaving AP for a full attack.
@@ -408,7 +407,7 @@ The Spear strikes from 2 tiles, which doesn't engage, and its tree keeps enemies
 - **Butt Strike** (1 AP, 20 mana, 3-turn cooldown): 40% on an adjacent enemy, pushed back a tile. It never engages. Your own opponent, pushed away, takes your free basic attack too, like in any push out of an engagement.
 - **Set Spear** (2 AP, 30 mana, 2-turn cooldown): a watch over a 90° arc as far as the spear reaches. The first enemy to step in takes your basic attack, stops and is thrown back a tile; the attack deals 20% more for each tile the enemy has moved on its way in (`cone.perTile`). (`spear_set_spear`; the Renegades have one of their own, `set_spear`, that costs no mana.)
 - **Hook** (1 AP, 25 mana, 3-turn cooldown): 40% on an enemy in sight up to 3 tiles away, pulled until it's next to you.
-- **Circle Swing** (`circle_swing_spear`; 2 AP, 50 mana, 4-turn cooldown): 125% on every unit within 1.5 tiles (the weapon's range − 0.5), allies included, with a 1-tile knockback.
+- **Circle Swing** (2 AP, 50 mana, 4-turn cooldown): 125% on every unit within 1.5 tiles (the weapon's range − 0.5), allies included, with a 1-tile knockback.
 - **Impale** (3 AP, 60 mana, 4-turn cooldown): 200% to whoever stands on the 2 tiles in front of you, whichever of them you aim at (`lineLength`), allies included. They're **Pinned**: they lose their movement AP and can't move on their next turn (Resist can shrug it off).
 - **Snap Shot** (1 AP, 20 mana, 2-turn cooldown): 60% at up to 3 tiles, whatever else would lengthen the shot (`maxRange`).
 - **Aim** (1 AP, 20 mana, 2-turn cooldown): your next attack this turn ignores 25% of the target's Armor, and a shot reaches 1 tile further. Overwatch takes it along too.

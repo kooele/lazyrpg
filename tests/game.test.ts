@@ -519,11 +519,11 @@ describe('skills', () => {
     }
   });
 
-  it('circle swing on a bow shows the melee reach in the skill diagram', () => {
+  it('a melee swing (Whirlwind) with a bow shows the melee reach in the skill diagram', () => {
     const bow = WEAPONS.bow;
     const raw = SKILLS[bow.skills[0]];
     const ctx = { movement: 16, basic: resolveWeaponSkill(raw, bow), basicMode: (tag: string) => { const m = modeWithTag(raw, tag); return m && resolveWeaponSkill(m, bow); } };
-    const shape = skillShape(SKILLS.circle_swing, ctx);
+    const shape = skillShape(SKILLS.whirlwind, ctx);
     expect(shape.kind).toBe('area');
     expect(shape.tiles).toHaveLength(8); // the 8 tiles around you, not the bow's long range
   });
@@ -539,7 +539,7 @@ describe('skills', () => {
     expect(e.hp).toBe(500 - 120); // 100% of the staff's 120 M.Atk, Def 0
   });
 
-  it('circle swing hits every unit within weapon range (allies too) with the basic attack and pushes them', () => {
+  it('circle swing hits every unit within 1.5 tiles (allies too) and pushes them', () => {
     const { battle, units: [s, ally, foe, far] } = setup(openMap(), [
       { c: hero('spear', ['circle_swing']), team: 'player', at: { x: 4, y: 3 } },
       { c: hero('bow'), team: 'player', at: { x: 5, y: 4 } },
@@ -549,7 +549,7 @@ describe('skills', () => {
     battle.perform(s, 'circle_swing', { x: 4, y: 3 });
     expect(ally.hp).toBeLessThan(500); // allies included
     expect(ally).toMatchObject({ x: 6, y: 5 });
-    expect(foe.hp).toBe(500 - 100); // the Basic Attack's 100% P.Atk on Def 0
+    expect(foe.hp).toBe(500 - 125); // 125% of the Basic Attack's 100% P.Atk, no Armor
     expect(foe).toMatchObject({ x: 2, y: 3 });
     expect(far.hp).toBe(500); // 3 tiles away: Circle Swing reaches 1.5, whatever the weapon
   });
@@ -921,7 +921,7 @@ describe('engagement', () => {
 
   it('a successful push breaks the engagement, even if the units stay adjacent', () => {
     const { units: [a, e] } = duel();
-    const spear = makeUnit(hero('sword', ['circle_swing'], 'S'), 'player', { x: 5, y: 4 });
+    const spear = makeUnit(hero('spear', ['circle_swing'], 'S'), 'player', { x: 5, y: 4 });
     const b2 = new Battle(openMap(), [a, e, spear], makeRng(2));
     b2.perform(a, 'basic_attack', { x: 4, y: 3 });
     const events = b2.perform(spear, 'circle_swing', { x: 5, y: 4 }); // pushes the enemy to (3,2)
@@ -2489,9 +2489,9 @@ describe('bow modes and damage types', () => {
     expect(battle.usableFreeActions(a)).toEqual([]);
   });
 
-  it('Overwatch and Weapon skills use the current bow mode; Circle Swing always swings in Melee mode', () => {
+  it('Overwatch and Weapon skills use the current bow mode; Melee ones (Whirlwind) always swing in Melee mode', () => {
     const { battle, units: [a, foe] } = setup(openMap(14, 7), [
-      { c: hero('bow', ['execute', 'circle_swing']), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('bow', ['execute', 'whirlwind']), team: 'player', at: { x: 3, y: 3 } },
       { c: hero('sword'), team: 'enemy', at: { x: 4, y: 4 } },
       { c: hero('sword'), team: 'enemy', at: { x: 6, y: 3 } },
     ]);
@@ -2500,10 +2500,10 @@ describe('bow modes and damage types', () => {
     battle.perform(a, 'switch_mode', { x: 3, y: 3 }); // Indirect
     expect(battle.coneRadius(a, SKILLS.overwatch)).toBe(7.5);
     expect(battle.skillRange(a, SKILLS.execute)).toBe(7.5);
-    // Circle Swing in Indirect mode still uses Melee: 1.5 tiles, 80% P.Atk.
-    expect(battle.areaTiles(a, SKILLS.circle_swing, a)).toHaveLength(8);
-    const events = battle.perform(a, 'circle_swing', { x: 3, y: 3 });
-    expect(events.filter((ev) => ev.type === 'damage')).toEqual([expect.objectContaining({ target: foe.uid, amount: 80, damageType: 'physical' })]);
+    // Whirlwind in Indirect mode still uses Melee: 1.5 tiles, 140% of 80% P.Atk.
+    expect(battle.areaTiles(a, SKILLS.whirlwind, a)).toHaveLength(8);
+    const events = battle.perform(a, 'whirlwind', { x: 3, y: 3 });
+    expect(events.filter((ev) => ev.type === 'damage')).toEqual([expect.objectContaining({ target: foe.uid, amount: 112, damageType: 'physical' })]);
     expect(battle.modeName(a)).toBe('Indirect'); // the selected mode is kept
   });
 

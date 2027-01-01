@@ -36,7 +36,7 @@ describe('equipment data (Equipment Stats sheet)', () => {
   it('has every weapon with its range, base stats, modifiers and skills', () => {
     const row = (id: string) => ({ range: WEAPONS[id].range, base: WEAPONS[id].base, modifiers: WEAPONS[id].modifiers, skills: WEAPONS[id].skills });
     expect(row('staff')).toEqual({ range: 2, base: { pAtk: 10, mAtk: 20 }, modifiers: { pAtk: 0.8, mAtk: 1.2 }, skills: ['basic_attack'] });
-    expect(row('greatsword')).toEqual({ range: 1.5, base: { pAtk: 20, mAtk: 10 }, modifiers: { pAtk: 1.2, mAtk: 0.75 }, skills: ['basic_attack', 'circle_swing'] });
+    expect(row('greatsword')).toEqual({ range: 1.5, base: { pAtk: 20, mAtk: 10 }, modifiers: { pAtk: 1.2, mAtk: 0.75 }, skills: ['basic_attack'] });
     expect(row('spear')).toEqual({ range: 2, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack'] });
     expect(row('sword')).toEqual({ range: 1.5, base: { pAtk: 12, mAtk: 6 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack'] });
     expect(row('mace')).toEqual({ range: 1.5, base: { pAtk: 12, mAtk: 6 }, modifiers: { pAtk: 0.8, mAtk: 0.75, pPenPct: 50 }, skills: ['basic_attack'] });
@@ -300,20 +300,18 @@ describe('weapon skills', () => {
     expect(new Battle(openMap(), [makeUnit(u.character, 'player', { x: 1, y: 3 })], makeRng(1)).isUsable(makeUnit(u.character, 'player', { x: 1, y: 3 }), 'dagger_throw')).toBe(true);
   });
 
-  it('Circle Swing: weapon range for the greatsword, range - 0.5 at 125% for the spear, which learns it', () => {
-    const u = makeUnit({ ...kit('spear'), skillIds: ['circle_swing_spear'] }, 'player', { x: 4, y: 3 });
+  it('Circle Swing: 125% to everyone within 1.5 tiles, half a tile less than the spear reaches', () => {
+    const u = makeUnit({ ...kit('spear'), skillIds: ['circle_swing'] }, 'player', { x: 4, y: 3 });
     const near = makeUnit(kit('spear', ''), 'enemy', { x: 5, y: 4 });
     const far = makeUnit(kit('spear', ''), 'enemy', { x: 6, y: 3 });
     const battle = new Battle(openMap(), [u, near, far], makeRng(1));
-    expect(battle.skillIds(u)).toContain('circle_swing_spear');
-    expect(battle.skillFor(u, SKILLS.circle_swing_spear).aoeRadius).toBe(1.5);
-    const dmg = battle.previewHits(u, SKILLS.circle_swing_spear, near)[0];
+    expect(battle.skillIds(u)).toContain('circle_swing');
+    expect(battle.skillFor(u, SKILLS.circle_swing).aoeRadius).toBe(1.5);
+    const dmg = battle.previewHits(u, SKILLS.circle_swing, near)[0];
     expect(dmg).toBeCloseTo(battle.previewHits(u, battle.basicAttack(u), near)[0] * 1.25, -0.5);
-    battle.perform(u, 'circle_swing_spear', { x: 4, y: 3 });
+    battle.perform(u, 'circle_swing', { x: 4, y: 3 });
     expect(near.hp).toBeLessThan(near.stats.health);
     expect(far.hp).toBe(far.stats.health); // 2 tiles: in the spear's reach, outside Circle Swing's
-    const gs = makeUnit(kit('greatsword'), 'player', { x: 4, y: 3 });
-    expect(new Battle(openMap(), [gs], makeRng(1)).skillFor(gs, SKILLS.circle_swing).aoeRadius).toBe(WEAPONS.greatsword.range);
   });
 
   it('Hand Bow: starts loaded, shoots 4 tiles for 100% and 2 AP, then needs a Reload (1 AP, 20 mana)', () => {
@@ -432,10 +430,10 @@ describe('weapon skills', () => {
     expect(from(4)).toBe(true);
   });
 
-  it('the Greatsword and the Bow come with a skill; the rest learn theirs, or have those of an off hand', () => {
+  it('only the Bow comes with a skill (Switch Mode); the rest learn theirs, or have those of an off hand', () => {
     const second = (id: string) => WEAPONS[id].skills[1];
-    expect(['greatsword', 'bow'].map(second)).toEqual(['circle_swing', 'switch_mode']);
-    expect(['staff', 'spear', 'sword', 'mace', 'dagger'].map(second)).toEqual(Array(5).fill(undefined));
+    expect(second('bow')).toBe('switch_mode');
+    expect(['greatsword', 'staff', 'spear', 'sword', 'mace', 'dagger'].map(second)).toEqual(Array(6).fill(undefined));
   });
 });
 

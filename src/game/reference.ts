@@ -86,7 +86,7 @@ export const TRIAL_BUILDS: Record<string, Build> = {
   },
   lancer: {
     id: 'lancer', weapon: 'spear', armor: 'mail',
-    skills: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'circle_swing_spear', 'charge', 'impale', 'power_strike', 'keep_away', 'blitz', 'tough_it_out',
+    skills: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'circle_swing', 'charge', 'impale', 'power_strike', 'keep_away', 'blitz', 'tough_it_out',
       'kick', 'charge', 'kick', 'tough_it_out', 'kick'],
     passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
     body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,

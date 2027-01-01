@@ -615,7 +615,7 @@ export interface SkillDef {
   pPenPct?: number;
   /** The unit right behind the target (away from the user) takes this share of the user's basic attack (Power Strike: 1 = 100%). */
   pierce?: number;
-  /** 'weapon' skills that reach as far as the weapon: added to its range (Circle Swing (Spear), Butt Strike: -0.5; Hook: 1). */
+  /** 'weapon' skills that reach as far as the weapon: added to its range (Circle Swing, Butt Strike: -0.5; Hook: 1). */
   weaponRangeBonus?: number;
   /** Heals the user for this share of the damage its hits deal (Life Drain). */
   lifeSteal?: number;

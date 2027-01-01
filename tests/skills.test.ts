@@ -227,7 +227,7 @@ describe('Stealth rules', () => {
 
   it('being knocked back breaks Stealth', () => {
     const swing = setup([
-      { c: hero('greatsword', [], 'G'), team: 'player', at: { x: 3, y: 3 } },
+      { c: hero('spear', ['circle_swing'], 'G'), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
     ]);
     const [g, foe] = swing.units;
@@ -700,7 +700,7 @@ describe('Assassin', () => {
       expect(SKILLS[id].tags, id).toContain('weapon');
     }
     for (const id of ['flicker_strike', 'fighting_spirit', 'tooth_for_tooth', 'double_strike', 'execute', 'power_strike', 'quick_attack']) expect(SKILLS[id].tags, id).not.toContain('melee');
-    for (const id of ['backstab', 'shield_slam', 'circle_swing', 'circle_swing_spear', 'charge', 'blitz', 'life_risking_strike', 'kick']) expect(SKILLS[id].tags, id).toContain('melee');
+    for (const id of ['backstab', 'shield_slam', 'circle_swing', 'charge', 'blitz', 'life_risking_strike', 'kick']) expect(SKILLS[id].tags, id).toContain('melee');
     expect(SKILLS.sucker_punch.tags).not.toContain('weapon');
     // A bow user's Flicker Strike still reaches 2 tiles (not the bow's range), and Arcane Weapon adds 40% x 80% (the bow's Direct Shot ratio, not Flicker Strike's 40%).
     const { battle, units: [a, e] } = setup([

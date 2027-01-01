@@ -61,7 +61,7 @@
       "description": "A heavy two-handed blade: hits harder than a spear, but only reaches the enemies next to you.",
       "base": { "pAtk": 20, "mAtk": 10 },
       "modifiers": { "pAtk": 1.2, "mAtk": 0.75 },
-      "skills": ["basic_attack", "circle_swing"]
+      "skills": ["basic_attack"]
     },
     "spear": {
       "name": "Spear", "hands": 2, "art": "spear", "range": 2, "kg": 2,

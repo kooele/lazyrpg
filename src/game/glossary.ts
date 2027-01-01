@@ -367,7 +367,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `If nobody is left in the party, the game is over.`);
   add('Party', 'Equipment',
     `Every adventurer has a weapon, body armor and, beside a one-handed weapon, an off hand (see Off Hands). Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
-    + `• Weapons set the Basic Attack's range. The Greatsword adds Circle Swing and the Bow Switch Mode; one-handed weapons (Sword, Mace, Dagger) leave room for an off hand and its skills.\n• The Bow hits for less than melee weapons but reaches much farther.\n• Body armor gives Armor: the heavier, the more, but it cuts max mana.\n• Unarmed: ×0.6 P.Atk. No body armor: ×0.6 Armor.\n\n`
+    + `• Weapons set the Basic Attack's range. The Bow also has Switch Mode; one-handed weapons (Sword, Mace, Dagger) leave room for an off hand and its skills.\n• The Bow hits for less than melee weapons but reaches much farther.\n• Body armor gives Armor: the heavier, the more, but it cuts max mana.\n• Unarmed: ×0.6 P.Atk. No body armor: ×0.6 Armor.\n\n`
     + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold. Gear sells for ${pct(SMITHY.resale)} of the Smithy's price.`);
   add('Party', 'Off Hands',
     `A one-handed weapon leaves a hand free for an off hand. Together they cost and give about what a two-handed weapon does: ${pct(PAIR_SPLIT.main)} from the weapon, ${pct(PAIR_SPLIT.off)} from the off hand.\n\n`

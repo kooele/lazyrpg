@@ -238,7 +238,7 @@ export function gearKindLine(kind: GearKind, type: string): string {
   return w ? `${w.hands === 2 ? 'Two-Handed' : 'One-Handed'} · Range ${w.range}` : kind === 'offhand' ? 'Off Hand' : 'Body Armor';
 }
 
-/** "Skills: Basic Attack, Circle Swing" for a weapon or an off hand (nothing for armor). */
+/** "Skills: Basic Attack, Switch Mode" for a weapon or an off hand (nothing for armor). */
 export function gearSkillLine(kind: GearKind, type: string): string[] {
   const def = GEAR_DEFS[kind][type];
   return def && 'skills' in def ? [`Skills: ${def.skills.map((s) => SKILLS[s]?.name ?? s).join(', ')}`] : [];

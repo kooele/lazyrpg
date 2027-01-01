@@ -41,11 +41,11 @@ const costs = (id: string) => [SKILLS[id].ap, SKILLS[id].mana, SKILLS[id].cooldo
 describe('Spear', () => {
   it('costs and choices', () => {
     expect(['butt_strike', 'spear_set_spear', 'hook', 'impale'].map(costs)).toEqual([[1, 20, 3, 3], [2, 30, 2, 5], [1, 25, 3, 5], [3, 60, 4, 7]]);
-    expect(costs('circle_swing_spear')).toEqual([2, 50, 4, 5]);
+    expect(costs('circle_swing')).toEqual([2, 50, 4, 5]);
     const c = hero('spear');
-    expect(allSkills(c)).not.toContain('circle_swing_spear'); // no longer the spear's own
+    expect(allSkills(c)).not.toContain('circle_swing'); // no longer the spear's own
     expect(learnSkill(c, 'hook')).toBe(true);
-    expect([learnBlock(c, 'spear_set_spear'), learnBlock(c, 'circle_swing_spear')].every(Boolean)).toBe(true);
+    expect([learnBlock(c, 'spear_set_spear'), learnBlock(c, 'circle_swing')].every(Boolean)).toBe(true);
   });
 
   it('Butt Strike: 40% on an adjacent enemy only, pushed a tile, and never engaged', () => {
