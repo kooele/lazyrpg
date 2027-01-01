@@ -55,19 +55,6 @@ export interface Overwatch {
   perTile?: number;
 }
 
-/** A spell that strikes again (Double Cast): where, at whom (for one aimed at a unit: wherever that is by then) and with what it was cast. */
-export interface Echo {
-  skillId: string;
-  tile: Point;
-  target?: string;
-  /** Which way it pushed (Sonic Boom). */
-  dir?: Point;
-  spent: number;
-  pen: number;
-  resistPen: number;
-  share: number;
-}
-
 /** What a watch hits someone with who has come `tiles` tiles. */
 const watchHits = (ow: Overwatch, tiles: number): DamagePart[] => scaleHits(ow.hits, 1 + (ow.perTile ?? 0) * tiles);
 
@@ -133,8 +120,6 @@ export interface Unit {
   /** It has moved since its last spell (Manaflow), and had before the move that Undo would take back. */
   flow?: boolean;
   flowBefore?: boolean;
-  /** Its last spell, which strikes again as its next turn starts (Double Cast). */
-  echo?: Echo;
   /** Something happened that can't be undone (free action, triggered overwatch, or a teammate acted since): no undo move. */
   locked: boolean;
   /** Where the unit stood when its turn began (for undoing a move). */
@@ -293,8 +278,6 @@ export type BattleEvent =
   | { type: 'zoneHit'; source: string; target: string; name: string }
   /** A unit walked into an enemy it couldn't see (Stealthed, or in fog of war): it stops, and the hidden unit is found. */
   | { type: 'bump'; source: string; target: string }
-  /** Double Cast: `source`'s spell `name` strikes again; what it does follows. */
-  | { type: 'again'; source: string; name: string }
   /** Arcane Flux bounced from `source` (a unit it hit) to `target`; the hit's damage events follow. */
   | { type: 'bounce'; source: string; target: string; name: string }
   /** A passive went off on the unit (Mana Core, Bloodlust, Assassin, Serial, Soul Reaper): floating `text`. */
@@ -601,7 +584,7 @@ export function statusStrength(s: { id: string; stacks: number; strength?: numbe
 
 /** Skills of the Mage tab's trees (Quick Cast speeds these up). */
 const MAGE_SPELLS = new Set(SKILL_TREES.filter((t) => t.tab === 'mage').flatMap((t) => t.skills));
-/** What counts as a spell (Quick Cast, Double Cast, Manaflow): the Mage trees' skills, and the Staff's Magic Bolt. */
+/** What counts as a spell (Quick Cast, Manaflow): the Mage trees' skills, and the Staff's Magic Bolt. */
 const SPELLS = new Set([...MAGE_SPELLS, ...(WEAPON_TREES.staff?.skills ?? []).filter((id) => hasTag(SKILLS[id], 'magical'))]);
 
 /** Sign of each coordinate of b - a: the 8-way direction from a toward b. */
@@ -1320,7 +1303,7 @@ export class Battle {
     return u.statuses.reduce((n, s) => n + (STATUSES[s.id]?.nextWeaponAttackPct ?? 0), 0);
   }
 
-  /** The share of Resist the debuffs landing now ignore, when it isn't `u`'s to say any more (a zone cast with Focus, a spell striking again). */
+  /** The share of Resist the debuffs landing now ignore, when it isn't `u`'s to say any more (a zone cast with Focus). */
   private heldResistPen: number | null = null;
 
   private withResistPen<T>(pct: number, fn: () => T): T {
@@ -1371,7 +1354,7 @@ export class Battle {
 
   /** Is this skill an attack on enemies (as opposed to healing/buffing)? */
   private isAttack(s: SkillDef): boolean {
-    return s.affects !== 'ally' && (!!s.hits?.length || !!s.basicAttack || !!s.cone || !!s.setsOff || (s.applyStatus ?? []).some((a) => STATUSES[a.status]?.debuff) || hasTag(s, 'engage'));
+    return s.affects !== 'ally' && (!!s.hits?.length || !!s.basicAttack || !!s.cone || (s.applyStatus ?? []).some((a) => STATUSES[a.status]?.debuff) || hasTag(s, 'engage'));
   }
 
   /**
@@ -1787,7 +1770,7 @@ export class Battle {
   }
 
   /** The unit's active status with this flag (Quick Cast, In the Zone), if any. */
-  private statusWith(u: Unit, flag: 'quickCast' | 'freeBasicAttacks' | 'nextSpellAgain' | 'nextSupportShare'): Status | undefined {
+  private statusWith(u: Unit, flag: 'quickCast' | 'freeBasicAttacks' | 'nextSupportShare'): Status | undefined {
     return u.statuses.find((s) => STATUSES[s.id]?.[flag] && s.stacks > 0 && begun(s));
   }
 
@@ -4202,13 +4185,6 @@ export class Battle {
     this.struckIn = { uid: u.uid, pcts: this.crowdPcts(u) };
   }
 
-  /**
-   * Does a spell cast now strike again next turn (Double Cast)? Toggles and teleports don't, and leave it for the next one.
-   */
-  canEcho(u: Unit, skill: SkillDef): boolean {
-    return SPELLS.has(skill.id) && !skill.toggleStatus && !skill.teleport && !!this.statusWith(u, 'nextSpellAgain');
-  }
-
   /** The friend a heal or shield cast on `t` also goes to (Shared Light): the nearest one to it, the caster included, and of equally near ones the worst hurt. */
   sharedWith(t: Unit): Unit | undefined {
     return this.living(t.team).filter((a) => a !== t && !a.exited).sort((a, b) => dist(t, a) - dist(t, b) || a.hp / a.stats.health - b.hp / b.stats.health)[0];
@@ -4220,25 +4196,10 @@ export class Battle {
     return st ? STATUSES[st.id].nextSupportShare! : 0;
   }
 
-  /** Double Cast: the last spell strikes again as its caster's turn starts, if its target still stands. */
-  private strikeAgain(u: Unit): BattleEvent[] {
-    const e = u.echo;
-    u.echo = undefined;
-    const t = e?.target ? this.units.find((x) => x.uid === e.target) : undefined;
-    if (!e || !u.alive || (e.target && !t?.alive)) return [];
-    const tile = t ? { x: t.x, y: t.y } : e.tile;
-    const events: BattleEvent[] = [{ type: 'again', source: u.uid, name: SKILLS[e.skillId].name }];
-    try {
-      events.push(...this.withResistPen(e.resistPen, () => this.carryOut(u, e.skillId, tile, e.dir && { x: tile.x + e.dir.x, y: tile.y + e.dir.y }, e)));
-    } finally {
-      this.struckIn = null;
-    }
-    return events;
-  }
-
-  /** Throws if `u` can't use `skill` on `tile` now. */
-  private checkUse(u: Unit, skill: SkillDef, tile: Point): void {
-    const skillId = skill.id;
+  private carryOut(u: Unit, skillId: string, tile: Point, aim2?: Point): BattleEvent[] {
+    this.actionSeq += 1;
+    const skill = this.def(u, skillId);
+    if (!skill) throw new Error(`Unknown skill ${skillId}`);
     if (!this.canAct(u)) throw new Error(`${u.character.name}'s turn is over`);
     if (skill.target === 'move') throw new Error('Use dash() to dash');
     if (skill.target === 'passive') throw new Error(`${skill.name} is a passive skill`);
@@ -4254,26 +4215,18 @@ export class Battle {
     if (!this.canTarget(u, skill, tile)) throw new Error('Target out of range');
     const bad = this.targetError(u, skill, tile);
     if (bad) throw new Error(bad);
-  }
 
-  /** What using a skill does (see perform). `again`: a spell striking again (strikeAgain), which costs nothing and can't be stopped. */
-  private carryOut(u: Unit, skillId: string, tile: Point, aim2?: Point, again?: Echo): BattleEvent[] {
-    this.actionSeq += 1;
-    const skill = this.def(u, skillId);
-    if (!skill) throw new Error(`Unknown skill ${skillId}`);
-    if (!again) this.checkUse(u, skill, tile);
-    const switchingOff = !again && !!skill.toggleStatus && this.isToggledOn(u, skill.toggleStatus);
     const events: BattleEvent[] = [];
     // Worked out before anything changes (Quick Cast and In the Zone lower it, and are used up when it's paid).
-    const ap = again ? 0 : this.apCost(u, skill);
+    const ap = this.apCost(u, skill);
     // The skill's own mana comes first, so per-hit costs during it (Arcane Weapon) only spend what's left.
     // Explosion! spends all of it.
-    const spent = switchingOff ? 0 : again ? again.spent : this.manaSpent(u, skill);
-    if (!again) u.mp -= spent;
+    const spent = switchingOff ? 0 : this.manaSpent(u, skill);
+    u.mp -= spent;
     // (The first spell after moving has been paid for: Manaflow waits for the next move.)
-    if (!again && skill.mana && SPELLS.has(skillId)) u.flow = false;
+    if (skill.mana && SPELLS.has(skillId)) u.flow = false;
     // Shocked: the skill may fail, spending its AP, mana and cooldown for nothing. Toggles always work.
-    const fail = skill.toggleStatus || again ? null : this.shockFail(u, skill.name);
+    const fail = skill.toggleStatus ? null : this.shockFail(u, skill.name);
     if (fail) {
       events.push(fail, ...this.payFor(u, skillId, true, ap));
       return events;
@@ -4288,18 +4241,13 @@ export class Battle {
     // Focus, Aim: the first attack after them ignores some of its targets' Armor, whenever it lands, and uses them up.
     const watches = !!skill.cone && !skill.cone.attack;
     const hurts = !!used.hits?.length || !!skill.zone?.hit || watches;
-    const pen = again ? again.pen : hurts ? this.nextPen(u) : 0;
+    const pen = hurts ? this.nextPen(u) : 0;
     if (pen) used = { ...used, hits: used.hits && withPen(used.hits, pen) };
     // Focus: nor does all of their Resist count, if it's only debuffs the skill brings.
     const curses = skill.affects !== 'ally' && [...(skill.applyStatus ?? []), ...(skill.zone?.applyStatus ?? [])].some((a) => STATUSES[a.status]?.debuff);
-    const resistPen = again ? again.resistPen : hurts || curses ? Math.round(this.focusedPen(u) * 100) : 0;
-    // Shared Light, Double Cast: used up by the first heal or shield, and the first spell, after them.
-    const share = again ? again.share : this.supportShare(u, skill);
-    if (!again && this.canEcho(u, skill)) {
-      const t = skill.target === 'unit' ? this.targetsOf(u, skill, tile)[0] : undefined;
-      u.echo = { skillId, tile: { ...tile }, ...(t ? { target: t.uid } : {}), ...(t && aim2 ? { dir: dirTo(t, aim2) } : {}), spent, pen, resistPen, share };
-      u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextSpellAgain);
-    }
+    const resistPen = hurts || curses ? Math.round(this.focusedPen(u) * 100) : 0;
+    // Shared Light: used up by the first heal or shield after it.
+    const share = this.supportShare(u, skill);
     // Disengage skills end the user's engagement first, with no opportunity attack.
     if (hasTag(skill, 'disengage')) {
       const opp = this.opponentOf(u);
@@ -4316,7 +4264,6 @@ export class Battle {
       events.push({ type: 'passive', target: u.uid, name: skill.name, text: `+${back} MP` });
     }
     if (skill.switchMode) events.push(...this.setWeaponMode(u, u.weaponMode + 1));
-    if (skill.setsOff) events.push(...this.setOff(u, skill.setsOff));
     // Toggles: switch the status on (paying the mana) or off again (free). A weapon holds one enchantment at a time.
     if (skill.toggleStatus) {
       if (this.isToggledOn(u, skill.toggleStatus)) {
@@ -4391,9 +4338,7 @@ export class Battle {
       events.push({ type: 'overwatch', source: u.uid, skillId });
     }
 
-    // (A spell that strikes again finds its target, hidden or not.)
-    const same = again?.target ? [this.unit(again.target)] : null;
-    let targets = skill.toggleStatus ? [] : same ?? aimed ?? this.targetsOf(u, skill, tile);
+    let targets = skill.toggleStatus ? [] : aimed ?? this.targetsOf(u, skill, tile);
     // Stopped on the way: the strike only lands on targets it still reaches.
     if (stoppedShort) targets = targets.filter((t) => dist(u, t) <= 1.5 + EPS);
     // Power Strike: whoever stands behind the target, picked before anyone is pushed or falls.
@@ -4483,13 +4428,11 @@ export class Battle {
     // Attacking gives a Stealthed unit away.
     if (this.isAttack(used) && used.affects !== 'ally') u.statuses = u.statuses.filter((st) => !stealthBefore.includes(st));
     if (windUp) u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextWeaponAttackPct);
-    if (!again) {
-      if (pen || resistPen) u.statuses = u.statuses.filter((st) => !(STATUSES[st.id]?.nextAttackPen && (hurts || STATUSES[st.id]?.nextResistPen)));
-      if (share) u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextSupportShare);
-    }
+    if (pen || resistPen) u.statuses = u.statuses.filter((st) => !(STATUSES[st.id]?.nextAttackPen && (hurts || STATUSES[st.id]?.nextResistPen)));
+    if (share) u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextSupportShare);
     if (!u.alive) u.acted = true;
     // Mana was paid up front (none when switching a toggle off); switching a toggle off doesn't restart its cooldown.
-    if (!again) events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff, switchingOff));
+    events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff, switchingOff));
     // Landing in sight (Teleport, Leap, a charge) or stepping out of Stealth alerts calm enemies at once.
     if (u.team === 'player') events.push(...this.alertOnSight(this.living('player')));
     this.updateSightings();
@@ -4942,10 +4885,16 @@ export class Battle {
     // Past its stack cap the status turns into its overflow (Chilled x3 -> Frozen, Burn x3 -> Explosion).
     const have = existing?.stacks ?? 0;
     if (def.stacking && def.overflow && def.maxStacks !== undefined && have + stacks > def.maxStacks) {
-      return this.overflow(source, t, id);
+      t.statuses = t.statuses.filter((s) => s.id !== id);
+      const events = this.applyStatus(source, t, def.overflow.status, def.overflow.turns, 1, true);
+      // Steeled: more Resist for a while, so the next 3rd stack is harder to land.
+      if (t.alive) {
+        for (const [gid, g] of Object.entries(STATUSES)) if (g.overflowGuard) events.push(...this.applyStatus(t, t, gid, g.overflowGuard.turns, 1, true));
+      }
+      return events;
     }
     // Decaying statuses (Burn, Chilled) last until their stacks run out, not a number of turns; Quick Cast until used.
-    const lasts = def.decay || def.untilUsed ? Infinity : turns;
+    const lasts = def.decay ? Infinity : turns;
     if (existing && !def.separate) {
       if (def.stacking) existing.stacks += stacks;
       existing.turns = Math.max(existing.turns, lasts);
@@ -4969,25 +4918,6 @@ export class Battle {
       { type: 'status', source: source.uid, target: t.uid, name: def.stacking ? `${def.name} x${now.stacks}` : def.name },
       ...(existing ? [] : this.zoneUnder(source, t, id)),
     ];
-  }
-
-  /** `t`'s status `id` turns into what one stack too many makes of it (Chilled: Frozen, Burn: Explosion). */
-  private overflow(source: Unit, t: Unit, id: string): BattleEvent[] {
-    const { status, turns } = STATUSES[id].overflow!;
-    t.statuses = t.statuses.filter((s) => s.id !== id);
-    const events = this.applyStatus(source, t, status, turns, 1, true);
-    // Steeled: more Resist for a while, so the next 3rd stack is harder to land.
-    if (t.alive) {
-      for (const [gid, g] of Object.entries(STATUSES)) if (g.overflowGuard) events.push(...this.applyStatus(t, t, gid, g.overflowGuard.turns, 1, true));
-    }
-    return events;
-  }
-
-  /** Flashpoint: every enemy of `u`'s with one of these statuses, seen or not, gets what it turns into. */
-  private setOff(u: Unit, ids: string[]): BattleEvent[] {
-    const events: BattleEvent[] = [];
-    for (const t of this.living()) for (const id of t.team === u.team ? [] : ids) if (t.alive && t.statuses.some((s) => s.id === id)) events.push(...this.overflow(u, t, id));
-    return events;
   }
 
   /** What a status leaves on the ground under the unit it landed on: an Explosion burns it, Frozen ices it over. */
@@ -5291,8 +5221,6 @@ export class Battle {
       }
       if (!u.alive) u.acted = true;
     }
-    // Double Cast: last turn's spells strike again.
-    for (const u of this.living(team)) if (u.echo) events.push(...this.strikeAgain(u));
     // Whoever fell as the turn began (Poison) has the whole turn ahead of them: its end counts.
     for (const u of this.bleeding(team)) u.down!.fresh = false;
     this.updateSightings();

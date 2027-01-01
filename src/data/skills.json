@@ -58,9 +58,6 @@
     "nextAttackPen": "Statuses: the user's next attack ignores this % more of the target's Armor, then the status is gone (Focused: 50, Aiming: 25). Attacks that land later (Lightning Strike) leave it be.",
     "nextResistPen": "Statuses: the same for the target's Resist, against the debuffs that attack brings (Focused: 50).",
     "nextSupportShare": "Statuses: the user's next heal or shield also goes, at this share, to the friend nearest its target (Shared Light: 0.5).",
-    "nextSpellAgain": "Statuses: the user's next spell strikes again at the start of its next turn, for free (Double Cast). Not toggles or teleports.",
-    "untilUsed": "Statuses: it lasts until it's used up, whatever its turns.",
-    "setsOff": "Every enemy on the map with one of these statuses gets what its last stack would turn into, with no Resist roll (Flashpoint: Burn explodes, Chilled freezes).",
     "moveManaPct": "Passives: changes the mana the first spell after moving costs (Manaflow: -0.25).",
     "nextShotRange": "Statuses: the user's next shot reaches this many tiles further, then the status is gone (Aiming: 1).",
     "nextTurn": "Statuses given for 2 turns: it does nothing until the second one (In the Zone).",
@@ -169,7 +166,6 @@
     "aiming": { "name": "Aiming", "debuff": false, "stacking": false, "tick": "end", "nextAttackPen": 25, "nextShotRange": 1, "description": "The next attack this turn ignores 25% of the target's Armor, and a shot reaches 1 tile further." },
     "focused": { "name": "Focused", "debuff": false, "stacking": false, "tick": "end", "nextAttackPen": 50, "nextResistPen": 50, "description": "The next attack this turn, spells included, ignores 50% of the target's Armor and Resist." },
     "shared_light": { "name": "Shared Light", "debuff": false, "stacking": false, "tick": "end", "nextSupportShare": 0.5, "description": "The next heal or shield this turn also goes, at half, to the friend nearest its target." },
-    "double_cast": { "name": "Double Cast", "debuff": false, "stacking": false, "tick": "end", "untilUsed": true, "nextSpellAgain": true, "description": "The next spell strikes again at the start of the turn after, for free. It waits until you cast one." },
     "staggered": { "name": "Staggered", "debuff": true, "stacking": false, "tick": "end", "apLoss": 1, "description": "Loses 1 AP at the start of its next turn (2 from a Concussive Slam): the movement AP first. Being Staggered twice doesn't add up." },
     "quick_cast": { "name": "Quick Cast", "debuff": false, "stacking": false, "tick": "end", "toggle": true, "thisTurnOnly": true, "quickCast": true, "description": "Your next spell this turn that costs 2 or 3 AP costs 1 AP instead. Using Quick Cast again cancels it, refunding its mana and cooldown; it also switches off (refunded) at the end of your turn if unused." },
     "soul_ignition": { "name": "Soul Ignition", "debuff": false, "stacking": false, "tick": "start", "toggle": true, "manaPerTurn": 25, "hpPctPerTurn": 0.1, "statPct": { "movement": 0.5, "mAtk": 0.25 }, "description": "+50% Movement and +25% M.Atk. Costs 25 mana and 10% of max HP at the start of each turn; switches off when you can't pay either." },
@@ -478,7 +474,7 @@
     "focus": {
       "name": "Focus", "description": "Gather your will: your next attack this turn, spells included, ignores half of the target's Armor and Resist.",
       "tags": [],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 2, "level": 3,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 2, "mana": 20, "level": 3,
       "selfStatus": [{ "status": "focused", "turns": 1 }]
     },
     "shared_light": {
@@ -487,23 +483,17 @@
       "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 2, "mana": 20, "level": 3,
       "selfStatus": [{ "status": "shared_light", "turns": 1 }]
     },
+    "magic_shield": {
+      "name": "Magic Shield", "description": "Wrap yourself in a shield equal to 40% of your M.Atk for 1 turn.",
+      "tags": ["support"],
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 2, "mana": 20, "level": 3,
+      "shield": { "mAtk": 0.4, "turns": 1 }
+    },
     "meditate": {
       "name": "Meditate", "description": "Clear your mind and get some of your mana back.",
       "tags": [],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 0, "level": 5, "uses": 4,
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "cooldown": 1, "level": 5, "uses": 4,
       "restoreMana": 0.2
-    },
-    "flashpoint": {
-      "name": "Flashpoint", "description": "Set off the fire and ice you have sown, wherever they are: every Burning enemy Explodes, and every Chilled enemy Freezes. None can resist it.",
-      "tags": [],
-      "target": "self", "affects": "enemy", "range": 0, "minRange": 0, "ap": 3, "cooldown": 5, "mana": 70, "level": 7,
-      "setsOff": ["burn", "chilled"]
-    },
-    "double_cast": {
-      "name": "Double Cast", "description": "Your next spell strikes again at the start of your next turn, for free: the same target, wherever it is by then, or the same tiles.",
-      "tags": [],
-      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 4, "mana": 50, "level": 7,
-      "selfStatus": [{ "status": "double_cast", "turns": 1 }]
     },
     "gentle_hand": {
       "name": "Gentle Hand", "description": "You do half damage to your own side.",
@@ -1630,6 +1620,6 @@
     "greatsword": { "skills": ["greatsword_cleave", "wind_up", "execute", "life_risking_strike", "brutalize", "whirlwind", "room_to_swing"], "choices": [["execute", "life_risking_strike", "brutalize"]] },
     "spear": { "skills": ["power_strike", "butt_strike", "spear_set_spear", "hook", "circle_swing_spear", "impale", "keep_away"], "choices": [["spear_set_spear", "hook", "circle_swing_spear"]] },
     "bow": { "skills": ["double_strike", "snap_shot", "aim", "scatter", "piercing_shot", "in_the_zone", "light_feet", "steady"], "choices": [["snap_shot", "aim"], ["scatter", "piercing_shot"], ["light_feet", "steady"]] },
-    "staff": { "skills": ["magic_bolt", "focus", "shared_light", "meditate", "quick_cast", "flashpoint", "double_cast", "gentle_hand", "manaflow"], "choices": [["focus", "shared_light"], ["meditate", "quick_cast"], ["flashpoint", "double_cast"], ["gentle_hand", "manaflow"]] }
+    "staff": { "skills": ["magic_bolt", "focus", "shared_light", "magic_shield", "meditate", "quick_cast", "gentle_hand", "manaflow"], "choices": [["focus", "shared_light", "magic_shield"], ["meditate", "quick_cast"], ["gentle_hand", "manaflow"]] }
   }
 }

@@ -176,22 +176,22 @@ Level 9 decides what kind of archer this is: one who never stands still, or one 
 
 ### Staff: The Mage's Weapon (Built)
 
-It doesn't add spells next to the Mage trees': it makes the ones they teach better. Level 3, 7 and 9 each have a pick for a
-mage who wants to hit, and one for another school.
+It doesn't add spells next to the Mage trees': it makes the ones they teach better. So it has nothing strong of its own, and no
+level-7 skill (the owner's decision).
 
 | Lv | Skill | Cost | Effect |
 |---|---|---|---|
 | 1 | Magic Bolt | 2 AP, 20 / 30 / 40 mana, cd 1 | 50 / 60 / 70% of P.Atk and of M.Atk, range 5 |
-| 3 | Focus *or* | 1 AP, no mana, cd 2 | Your next attack this turn, spells included, ignores 50% of Armor and Resist |
-| 3 | Shared Light | 1 AP, 20 mana, cd 2 | Your next heal or shield this turn also goes, at half, to the friend nearest its target |
-| 5 | Meditate *or* | 2 AP, no mana, no cd, 4 uses | 20% of your max mana back |
+| 3 | Focus *or* | 1 AP, 20 mana, cd 2 | Your next attack this turn, spells included, ignores 50% of Armor and Resist |
+| 3 | Shared Light *or* | 1 AP, 20 mana, cd 2 | Your next heal or shield this turn also goes, at half, to the friend nearest its target |
+| 3 | Magic Shield | 1 AP, 20 mana, cd 2 | A shield of 40% of your M.Atk on yourself for 1 turn |
+| 5 | Meditate *or* | 2 AP, no mana, cd 1, 4 uses | 20% of your max mana back |
 | 5 | Quick Cast | Free, 30 mana, cd 2, 3 uses | Your next spell this turn costs 1 AP |
-| 7 | Flashpoint *or* | 3 AP, 70 mana, cd 5 | Every Burning enemy on the map Explodes, and every Chilled one Freezes |
-| 7 | Double Cast | 1 AP, 50 mana, cd 4 | Your next spell strikes again, for free, at the start of your next turn |
 | 9 | Gentle Hand *or* | Mastery | You do half damage to your own side |
 | 9 | Manaflow | Mastery | The first spell after moving costs 25% less mana |
 
-Ideas left over: **Stoke** (1 AP: your next burning or chilling spell adds a stack), **Far Cast** (1 AP: your next spell reaches 2
+Tried at level 7 and taken out again: **Flashpoint** (every Burning enemy Explodes, every Chilled one Freezes) and **Double Cast**
+(the next spell strikes again the turn after). Ideas left over: **Stoke** (1 AP: your next burning or chilling spell adds a stack), **Far Cast** (1 AP: your next spell reaches 2
 tiles further and needs no line of sight), **Sanctuary** (3 AP: allies near that spot take 25% less damage and heal each turn),
 **Clean Kill** (mastery: a spell that kills gives its mana back), **Overflowing Grace** (mastery: healing past full Health becomes a
 shield).

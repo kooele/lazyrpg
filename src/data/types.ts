@@ -317,10 +317,6 @@ export interface StatusDef {
   nextResistPen?: number;
   /** The unit's next heal or shield also goes, at this share, to the friend nearest its target (Shared Light: 0.5). */
   nextSupportShare?: number;
-  /** The unit's next spell (toggles and teleports aside) strikes again at the start of its next turn, for free (Double Cast). */
-  nextSpellAgain?: boolean;
-  /** It lasts until it's used up, whatever its turns (Double Cast). */
-  untilUsed?: boolean;
   /** The unit's next shot with its weapon reaches this many tiles further (Aiming: 1). */
   nextShotRange?: number;
   /** Does nothing on the turn it's gained: it waits for its last turn (In the Zone). */
@@ -646,8 +642,6 @@ export interface SkillDef {
   throwsOffhand?: boolean;
   /** Gives the user back this share of its max mana (Meditate: 0.2). */
   restoreMana?: number;
-  /** Every enemy on the map with one of these statuses gets what its last stack would turn into, unresisted (Flashpoint: Burn explodes, Chilled freezes). */
-  setsOff?: string[];
   /** Passives: changes the mana the first spell after moving costs (Manaflow: -0.25). */
   moveManaPct?: number;
   /** Brings `count` units of enemy type `type` onto the field: next to the user, or where the fallen lie within `radius` (Raise Dead). `label`: what they are, for the text ("Skeletons"). `ground`: with fewer bodies than that near, it raises up to that many from the earth beside it. */

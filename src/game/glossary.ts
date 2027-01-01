@@ -550,8 +550,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Limited Uses',
     `Some skills can only be used a few times in each battle, whatever mana you have left: Heal ${SKILLS.heal.uses} times (${(SKILLS.heal.higherRanks ?? []).map((r) => r.uses).join(' and ')} at higher ranks), Emergency Heal ${SKILLS.emergency_heal.uses} times, Quick Cast ${SKILLS.quick_cast.uses} times, Meditate ${SKILLS.meditate.uses} times. The skill bar shows how many uses are left, and they come back for the next battle.`);
   add('Battle', 'Spells',
-    `Spells are the skills of the Mage trees, and the Staff's Magic Bolt. Quick Cast, Double Cast and Manaflow work on them.\n\n`
-    + `Double Cast waits until you cast one. Toggles (Arcane Weapon) and Arcane Shift don't use it up.`);
+    `Spells are the skills of the Mage trees, and the Staff's Magic Bolt. Quick Cast and Manaflow work on them.`);
   add('Battle', 'Mana',
     `Mana is spent by skills and doesn't come back during a battle, except by Meditate (Staff) and the Mana Core passive. Units start each battle with full mana. Enemies have none: they fight with skills of their own, which cost them nothing.`);
   add('Battle', 'Bleeding Out',

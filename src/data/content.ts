@@ -302,8 +302,6 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       nextTurn: S.bool(st.nextTurn, `${p}.nextTurn`) || undefined,
       nextResistPen: S.optNum(st.nextResistPen, `${p}.nextResistPen`),
       nextSupportShare: S.optNum(st.nextSupportShare, `${p}.nextSupportShare`),
-      nextSpellAgain: S.bool(st.nextSpellAgain, `${p}.nextSpellAgain`) || undefined,
-      untilUsed: S.bool(st.untilUsed, `${p}.untilUsed`) || undefined,
       nextShotRange: S.optNum(st.nextShotRange, `${p}.nextShotRange`),
       basicDash: st.basicDash === undefined ? undefined : (() => {
         const o = S.obj(st.basicDash, `${p}.basicDash`);
@@ -497,10 +495,6 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       })(),
       step: S.bool(r.step, `${p}.step`) || undefined,
       moveManaPct: S.optNum(r.moveManaPct, `${p}.moveManaPct`),
-      setsOff: r.setsOff === undefined ? undefined : S.arr(r.setsOff, `${p}.setsOff`).map((x, i) => {
-        const st = S.str(x, `${p}.setsOff[${i}]`);
-        return statuses[st]?.overflow ? st : fail('skills.json', `${p}.setsOff[${i}]`, `"${st}" is not a status with an "overflow"`);
-      }),
       shotsKeepMove: S.bool(r.shotsKeepMove, `${p}.shotsKeepMove`) || undefined,
       steadyRange: S.optNum(r.steadyRange, `${p}.steadyRange`),
       attackStatus: r.attackStatus === undefined ? undefined : (() => {
@@ -1008,11 +1002,10 @@ export function skillEffect(s: SkillDef): string {
     } else parts.push(statusText(a));
   }
   for (const a of s.selfStatus ?? []) {
-    const { nextWeaponAttackPct: next, nextAttackPen: pen, nextResistPen: curse, nextSupportShare: share, nextSpellAgain: again, nextShotRange: further, name } = STATUSES[a.status];
+    const { nextWeaponAttackPct: next, nextAttackPen: pen, nextResistPen: curse, nextSupportShare: share, nextShotRange: further, name } = STATUSES[a.status];
     parts.push(next ? `Your next weapon attack this turn: +${pct(next)} damage`
       : pen ? `Your next attack this turn: ignores ${pen}% of the target's Armor${curse ? ' and Resist' : ''}${further ? `, and a shot reaches ${tiles(further)} further` : ''}`
-        : share ? `Your next heal or shield this turn: ${pct(share)} of it also goes to the friend nearest its target`
-          : again ? 'Your next spell strikes again at the start of your next turn, for free' : `You: ${name} (${turns(a.turns)})`);
+        : share ? `Your next heal or shield this turn: ${pct(share)} of it also goes to the friend nearest its target` : `You: ${name} (${turns(a.turns)})`);
   }
   if (s.selfStatusPerUnitHit) {
     const st = STATUSES[s.selfStatusPerUnitHit.status];
@@ -1037,7 +1030,6 @@ export function skillEffect(s: SkillDef): string {
   if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");
   if (s.engageWithin) parts.push(s.engageWithin <= 1.5 ? 'Engages an adjacent target' : `Engages a target within ${tiles(s.engageWithin)}`);
   if (s.step) parts.push('Disengage for free and step up to 1 tile');
-  if (s.setsOff) parts.push(`Every enemy on the map: ${s.setsOff.map((id) => `${STATUSES[id].name} turns into ${STATUSES[STATUSES[id].overflow!.status].name}`).join(', ')} (no Resist roll)`);
   if (s.cleanse) parts.push('Removes all debuffs');
   if (s.stabilize) parts.push('Stops the bleeding of an ally who fell next to you: they stay down, but they live');
   if (s.toggleStatus) {

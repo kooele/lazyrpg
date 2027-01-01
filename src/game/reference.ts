@@ -41,8 +41,8 @@ export const BUILDS: Record<string, Build> = {
   },
   caster: {
     id: 'caster', weapon: 'staff', armor: 'leather',
-    skills: ['ignite', 'magic_bolt', 'fireball', 'iceblast', 'freeze', 'arcane_bolt', 'ignite', 'focus', 'flashpoint', 'arcane_bolt', 'lightning_strike',
-      'meditate', 'freeze', 'explosion_spell', 'ignite', 'arcane_bolt'],
+    skills: ['ignite', 'magic_bolt', 'fireball', 'iceblast', 'freeze', 'arcane_bolt', 'ignite', 'focus', 'arcane_bolt', 'lightning_strike', 'meditate',
+      'freeze', 'explosion_spell', 'ignite', 'arcane_bolt', 'freeze'],
     passives: ['mana_core', 'soul_reaper', 'amplify', 'afflictor'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
