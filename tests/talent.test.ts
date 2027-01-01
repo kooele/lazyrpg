@@ -16,7 +16,8 @@ describe('talent', () => {
     expect(STAT_CONFIG.talent.growthRate).toEqual({ S: 1.6, A: 1.4, B: 1.2, C: 1, D: 0.8, F: 0.6 });
     expect(STAT_CONFIG.talent.weight).toEqual({ S: 5, A: 10, B: 20, C: 40, D: 20, F: 5 });
     expect(STAT_CONFIG.talent.chance).toEqual({ S: 0.05, A: 0.1, B: 0.2, C: 0.4, D: 0.2, F: 0.05 });
-    expect(talentStats()).toEqual(['health', 'mana', 'pAtk', 'mAtk', 'defense', 'resist']);
+    expect(talentStats()).toEqual(['health', 'mana', 'pAtk', 'mAtk']);
+    expect(talentStats()).toEqual(STAT_CONFIG.talent.stats);
   });
 
   it('weights become chances (any total); a grade left out never comes up', () => {
@@ -27,15 +28,21 @@ describe('talent', () => {
     expect(rollTalent(makeRng(1), onlyS)).toBe('S');
     expect(() => cfg({ S: 0 })).toThrow(/talent.weight/);
     expect(() => cfg({ S: -1, C: 5 })).toThrow(/talent.weight.S/);
+    const withStats = (stats: unknown) => parseStatConfig({ ...JSON.parse(JSON.stringify(STAT_CONFIG)), talent: { ...STAT_CONFIG.talent, stats } });
+    expect(withStats(['mAtk', 'health']).talent.stats).toEqual(['health', 'mAtk']);
+    expect(() => withStats(['luck'])).toThrow(/unknown stat/);
+    expect(() => withStats(['movement'])).toThrow(/doesn't grow/);
   });
 
   it('scales level growth by grade (C = 100%, S = 160%, F = 60%)', () => {
     const def = STAT_CONFIG.base.defense;
     const res = STAT_CONFIG.base.resist;
-    expect(levelStats(5)).toMatchObject({ health: 700, mana: 240, pAtk: 140, defense: def + 20, resist: res + 20 });
+    expect(levelStats(5)).toMatchObject({ health: 700, mana: 280, pAtk: 140, defense: def + 8, resist: res + 8 });
     expect(levelStats(5, all('C'))).toEqual(levelStats(5));
-    expect(levelStats(5, all('S'))).toMatchObject({ health: 820, mana: 264, pAtk: 164, mAtk: 164, defense: def + 32, resist: res + 32, movement: 16 });
-    expect(levelStats(5, all('F'))).toMatchObject({ health: 620, pAtk: 124, defense: def + 12 });
+    expect(levelStats(5, all('S'))).toMatchObject({ health: 820, mana: 328, pAtk: 164, mAtk: 164, movement: 16 });
+    // Armor and Resist have no talent: they grow the same for everyone.
+    for (const g of TALENT_GRADES) expect(levelStats(5, { ...all(g), defense: g, resist: g })).toMatchObject({ defense: def + 8, resist: res + 8 });
+    expect(levelStats(5, all('F'))).toMatchObject({ health: 620, mana: 248, pAtk: 124 });
     expect(levelStats(1, all('S'))).toEqual(levelStats(1)); // talent only affects growth
     const c = createCharacter('T', '#3d7be0', 'sword', undefined, { health: 'A', pAtk: 'D' });
     c.level = 3;
@@ -56,26 +63,25 @@ describe('talent', () => {
   it('overall talent is the grade nearest the average growth rate', () => {
     expect(overallTalent({})).toBe('C');
     expect(overallTalent({ talents: all('S') })).toBe('S');
-    expect(overallTalent({ talents: { health: 'S', mana: 'C', pAtk: 'S', mAtk: 'C', defense: 'C', resist: 'C' } })).toBe('B'); // 1.2
+    expect(overallTalent({ talents: { health: 'S', mana: 'C', pAtk: 'B', mAtk: 'C' } })).toBe('B'); // 1.2
   });
 
   it('the overall label adds + or - in the outer quarters of a grade\'s band', () => {
-    const t = (...g: Talent[]) => ({ talents: { health: g[0], mana: g[1], pAtk: g[2], mAtk: g[3], defense: g[4], resist: g[5] } });
+    const t = (...g: Talent[]) => ({ talents: { health: g[0], mana: g[1], pAtk: g[2], mAtk: g[3] } });
     expect(overallTalentLabel({})).toBe('C');
     expect(overallTalentLabel({ talents: all('S') })).toBe('S'); // nothing above S
     expect(overallTalentLabel({ talents: all('F') })).toBe('F'); // nothing below F
     // The plain grade is the middle half of its band (within 5% of its rate); + and - the outer quarters.
-    expect(overallTalentLabel(t('S', 'S', 'S', 'S', 'S', 'A'))).toBe('S'); // 1.567
-    expect(overallTalentLabel(t('S', 'S', 'S', 'S', 'A', 'A'))).toBe('S-'); // 1.533
-    expect(overallTalentLabel(t('A', 'A', 'A', 'A', 'S', 'S'))).toBe('A+'); // 1.467
-    expect(overallTalentLabel(t('B', 'C', 'C', 'C', 'C', 'C'))).toBe('C'); // 1.033
-    expect(overallTalentLabel(t('D', 'C', 'C', 'C', 'C', 'C'))).toBe('C'); // 0.967
-    expect(overallTalentLabel(t('A', 'C', 'C', 'C', 'C', 'D'))).toBe('C'); // 1.033
-    expect(overallTalentLabel(t('B', 'B', 'C', 'C', 'C', 'C'))).toBe('C+'); // 1.067
-    expect(overallTalentLabel(t('D', 'D', 'C', 'C', 'C', 'C'))).toBe('C-'); // 0.933
-    expect(overallTalentLabel(t('B', 'B', 'B', 'C', 'C', 'C'))).toBe('C+'); // 1.1: halfway, rounds to C
-    expect(overallTalentLabel(t('B', 'B', 'B', 'B', 'C', 'C'))).toBe('B-'); // 1.133
-    expect(overallTalentLabel(t('B', 'B', 'B', 'B', 'B', 'B'))).toBe('B');
+    expect(overallTalentLabel(t('S', 'S', 'S', 'A'))).toBe('S'); // 1.55
+    expect(overallTalentLabel(t('S', 'S', 'S', 'B'))).toBe('A+'); // 1.5: halfway, rounds to A
+    expect(overallTalentLabel(t('A', 'A', 'A', 'S'))).toBe('A'); // 1.45
+    expect(overallTalentLabel(t('B', 'C', 'C', 'C'))).toBe('C'); // 1.05
+    expect(overallTalentLabel(t('D', 'C', 'C', 'C'))).toBe('C'); // 0.95
+    expect(overallTalentLabel(t('A', 'C', 'C', 'D'))).toBe('C'); // 1.05
+    expect(overallTalentLabel(t('D', 'D', 'C', 'C'))).toBe('C-'); // 0.9: halfway, rounds to C
+    expect(overallTalentLabel(t('B', 'B', 'C', 'C'))).toBe('C+'); // 1.1: halfway, rounds to C
+    expect(overallTalentLabel(t('B', 'B', 'B', 'C'))).toBe('B'); // 1.15
+    expect(overallTalentLabel(t('B', 'B', 'B', 'B'))).toBe('B');
   });
 
   it('talented adventurers cost more', () => {
@@ -96,7 +102,7 @@ describe('talent', () => {
   });
 
   it('talents survive a save and load; bad grades are rejected; no talents are all C', () => {
-    const main = createCharacter('Main', '#3d7be0', 'bow', undefined, { health: 'S', mana: 'A', pAtk: 'F', mAtk: 'B', defense: 'D', resist: 'B' });
+    const main = createCharacter('Main', '#3d7be0', 'bow', undefined, { health: 'S', mana: 'A', pAtk: 'F', mAtk: 'B' });
     const state = newCampaign(main, 'Testers', makeRng(3));
     const r = parseSave(serializeSave(state));
     expect(r.ok && r.state.party[0].talents).toEqual(main.talents);

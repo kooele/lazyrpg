@@ -555,6 +555,7 @@ describe('gifts', () => {
     s.gold = 5000;
     const c = member(s);
     c.offhand = null;
+    c.skillIds = []; // (no weapon skills to unlearn)
     const old = c.weapon!;
     expect(orderGear(s, c.id, 'weapon', 'bow', 'fine')).toBeNull();
     expect(c.relationship).toBe(20); // only once it's handed over

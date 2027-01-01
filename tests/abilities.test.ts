@@ -396,7 +396,8 @@ describe('enemies use what they have', () => {
 
   it('a 1 AP skill comes before the attack when it needn\'t move: Bite, Shell Up, Regrow', () => {
     const next = (type: string, hurt = 1) => {
-      const { battle, fs } = fight([{ x: 6, y: 4 }], [{ type, at: { x: 5, y: 4 } }]);
+      const { battle, hs, fs } = fight([{ x: 6, y: 4 }], [{ type, at: { x: 5, y: 4 } }]);
+      hs[0].stats.pAtk = 200; // (worth shelling up against)
       fs[0].hp = Math.round(fs[0].stats.health * hurt);
       return turnOf(battle, fs[0]);
     };

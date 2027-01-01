@@ -161,6 +161,7 @@ describe('high ground', () => {
   it('hits harder downhill and softer uphill; a slope is neither', () => {
     const map = plateau();
     const { battle, units: [a, t] } = fight(map, [{ at: [6, 0] }, { at: [5, 0] }]);
+    a.stats.defense = t.stats.defense = 0; // (nothing rounded off first)
     const down = battle.hitDamage(a, t, { pAtk: 1 });
     const up = battle.hitDamage(t, a, { pAtk: 1 });
     const open = battle.onOpenGround(() => battle.hitDamage(a, t, { pAtk: 1 }));

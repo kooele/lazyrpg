@@ -32,7 +32,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     core: ['charge', 'double_strike', 'mace_sunder', 'engage', 'parry', 'concuss', 'tough_it_out', 'lunge', 'concussive_slam', 'double_strike', 'mace_sunder', 'blade_dance', 'earthshaker', 'single_combat', 'deep_dents', 'kick', 'tough_it_out', 'charge', 'heroic_leap', 'double_strike', 'mace_sunder'],
     extras: ['pocket_sand', 'sucker_punch'],
     passives: ['tooth_for_tooth', 'lockdown', 'iron_will', 'fighting_spirit', 'bloodlust'],
-    body: ['health', 'defense', 'pAtk'],
+    body: ['health', 'pAtk', 'mana'],
   },
   bruiser: {
     name: 'Bruiser', role: 'trades blows up close with a greatsword', weight: 3,
@@ -40,7 +40,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     core: ['greatsword_cleave', 'kick', 'wind_up', 'greatsword_cleave', 'execute', 'charge', 'whirlwind', 'greatsword_cleave', 'room_to_swing', 'sucker_punch', 'tough_it_out', 'kick'],
     extras: ['pocket_sand', 'life_risking_strike', 'brutalize', 'blitz'],
     passives: ['bloodlust', 'serial', 'soul_reaper', 'fighting_spirit', 'iron_will'],
-    body: ['pAtk', 'health', 'defense'],
+    body: ['pAtk', 'health', 'mana'],
   },
   lancer: {
     name: 'Lancer', role: 'charges in with a spear and strikes from a step away', weight: 2,
@@ -48,7 +48,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     core: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'circle_swing', 'charge', 'impale', 'power_strike', 'keep_away', 'blitz', 'hit_and_run', 'charge'],
     extras: ['spear_set_spear', 'hook', 'engage', 'kick', 'tough_it_out', 'pocket_sand'],
     passives: ['lockdown', 'serial', 'fighting_spirit', 'bloodlust', 'soul_reaper'],
-    body: ['pAtk', 'health', 'defense'],
+    body: ['pAtk', 'health', 'mana'],
   },
   rogue: {
     name: 'Rogue', role: 'strikes from behind and slips away', weight: 3,
@@ -68,7 +68,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
   elementalist: {
     name: 'Elementalist', role: 'burns and freezes enemies, and the ground they stand on', weight: 3,
-    weapons: ['staff'], armors: ['leather'],
+    weapons: ['staff'], armors: ['cloth'],
     core: ['ignite', 'magic_bolt', 'fireball', 'freeze', 'iceblast', 'ignite', 'focus', 'lightning_strike', 'firestorm', 'gentle_hand', 'freeze', 'blizzard', 'sonic_boom'],
     extras: ['draft', 'rain', 'arcane_bolt', 'arcane_shift', 'quick_cast', 'meditate', 'magic_shield'],
     passives: ['mana_core', 'afflictor', 'amplify', 'soul_reaper'],
@@ -76,7 +76,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
   arcanist: {
     name: 'Arcanist', role: 'hits hard with arcane bolts and teleports out of trouble', weight: 2,
-    weapons: ['staff'], armors: ['leather'],
+    weapons: ['staff'], armors: ['cloth'],
     core: ['arcane_bolt', 'arcane_shift', 'arcane_bolt', 'focus', 'arcane_pulse', 'arcane_flux', 'quick_cast', 'arcane_bolt', 'manaflow', 'explosion_spell', 'arcane_shift'],
     extras: ['ignite', 'freeze', 'sonic_boom', 'barrier', 'magic_shield'],
     passives: ['mana_core', 'amplify', 'soul_reaper', 'iron_will'],
@@ -84,7 +84,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
   cleric: {
     name: 'Cleric', role: 'heals and shields the party', weight: 3,
-    weapons: ['staff'], armors: ['leather'],
+    weapons: ['staff'], armors: ['cloth'],
     core: ['heal', 'magic_bolt', 'cleanse', 'protection', 'shared_light', 'barrier', 'heal', 'meditate', 'smite', 'emergency_heal', 'gentle_hand', 'quick_cleanse', 'heal'],
     extras: ['arcane_bolt', 'deep_cleanse', 'arcane_shift', 'revelation', 'magic_shield'],
     passives: ['surge', 'mana_core', 'iron_will', 'bloodlust'],
@@ -96,11 +96,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     core: ['heal', 'charge', 'protection', 'engage', 'tough_it_out', 'barrier', 'smite', 'heal', 'emergency_heal'],
     extras: ['cleanse', 'deep_cleanse', 'kick', 'double_strike', 'parry', 'mace_sunder', 'concuss'],
     passives: ['spellblade', 'surge', 'iron_will', 'tooth_for_tooth', 'fighting_spirit'],
-    body: ['health', 'mAtk', 'defense'],
+    body: ['health', 'mAtk', 'mana'],
   },
   spellblade: {
     name: 'Spellblade', role: 'puts magic into every swing', weight: 2,
-    weapons: ['greatsword', 'sword', 'spear', 'dagger'], offhands: ['dagger', 'shield'], armors: ['leather'],
+    weapons: ['greatsword', 'sword', 'spear', 'dagger'], offhands: ['dagger', 'shield'], armors: ['leather', 'cloth'],
     core: ['ignite', 'double_strike', 'power_strike', 'greatsword_cleave', 'backstab', 'flicker_strike', 'arcane_weapon', 'arcane_shift', 'double_strike', 'power_strike', 'greatsword_cleave', 'execute', 'in_the_zone', 'whirlwind', 'impale', 'blade_dance', 'room_to_swing', 'keep_away', 'rhythm', 'single_combat', 'soul_ignition', 'flicker_strike', 'double_strike', 'power_strike', 'greatsword_cleave'],
     extras: ['fire_weapon', 'ice_weapon', 'arcane_pulse', 'freeze'],
     passives: ['spellblade', 'mana_core', 'fighting_spirit', 'tooth_for_tooth', 'soul_reaper'],

@@ -40,18 +40,19 @@ function grades(s: number): Talents {
 }
 
 describe('custom recruits', () => {
-  it('cost n^2 renown for the nth step up from D: SSSDDD 650, SSSSSS 4900; a day of searching per 100 renown', () => {
-    expect(talentStats()).toHaveLength(6);
-    expect(Object.values(startingTalents())).toEqual(['D', 'D', 'D', 'D', 'D', 'D']);
+  it('cost n^2 renown for the nth step up from D: SSDD 204, SSSD 650, SSSS 1496; a day of searching per 100 renown', () => {
+    expect(talentStats()).toHaveLength(4);
+    expect(Object.values(startingTalents())).toEqual(['D', 'D', 'D', 'D']);
     expect(stepsCost(1)).toBe(1);
     expect(stepsCost(2)).toBe(5);
     expect(scoutCost({ talents: startingTalents() })).toBe(0);
+    expect(scoutCost({ talents: grades(2) })).toBe(204);
     expect(scoutCost({ talents: grades(3) })).toBe(650);
-    expect(scoutCost({ talents: grades(6) })).toBe(4900);
+    expect(scoutCost({ talents: grades(4) })).toBe(1496);
     expect(scoutCost({ talents: { ...startingTalents(), health: 'C' } })).toBe(1);
     expect(scoutDays(0)).toBe(1);
     expect(scoutDays(650)).toBe(7);
-    expect(scoutDays(4900)).toBe(49);
+    expect(scoutDays(1496)).toBe(15);
   });
 
   it('the renown is paid up front; the recruit joins as a level-1 Party Member when found', () => {

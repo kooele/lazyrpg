@@ -472,7 +472,7 @@ describe('skill adjustments', () => {
     const main = s.party[0];
     main.level = 30;
     main.skillIds = ['kick'];
-    main.body = { health: 10, pAtk: 10, defense: 10 }; // 31 points: 5 over the cap's 26
+    main.body = { health: 10, pAtk: 10, mana: 10 }; // 31 points: 5 over the cap's 26
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);
     const loaded = r.state.party[0];

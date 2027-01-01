@@ -354,7 +354,7 @@ export class PartyScene extends Phaser.Scene {
 
     const st = deriveStats(c);
     const penStats = penLine(st);
-    text(this, X + 150, 166, `HP ${st.health}   MP ${st.mana}   P.Atk ${st.pAtk}   M.Atk ${st.mAtk}\nDef ${statText('defense', st.defense)}   Res ${statText('resist', st.resist)}   Move ${st.movement}${penStats ? `   ${penStats}` : ''}`, { fontSize: '13px', lineSpacing: 4 });
+    text(this, X + 150, 166, `HP ${st.health}   MP ${st.mana}   P.Atk ${st.pAtk}   M.Atk ${st.mAtk}\nArmor ${statText('defense', st.defense)}   Res ${statText('resist', st.resist)}   Move ${st.movement}${penStats ? `   ${penStats}` : ''}`, { fontSize: '13px', lineSpacing: 4 });
     talentTag(this, X + 150, 207, c, { fontSize: 11 });
     // What they fight with, and the skills it brings beside the Basic Attack if they fit on the line.
     const gearLine = `${weaponName(c)} · ${armorName(c)}`;

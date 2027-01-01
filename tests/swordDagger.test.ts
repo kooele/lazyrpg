@@ -50,6 +50,7 @@ describe('Sword', () => {
   it('Parry: the first attack from your opponent does half, and you hit back at 50%', () => {
     const { battle, units: [u, e] } = setup([[hero('sword', ['parry']), 'player', 3, 3], [hero('greatsword'), 'enemy', 4, 3]]);
     lock(u, e);
+    u.stats.defense = 0; // (nothing rounded off first)
     const full = battle.hitDamage(e, u, { pAtk: 1 });
     battle.perform(u, 'parry', u);
     expect([u.ap, has(u, 'parrying')?.turns]).toEqual([2, 1]);

@@ -21,15 +21,15 @@ export interface Build {
   /** Body tab investment, in order of preference (each stat up to its cap). */
   body: StatKey[];
   /**
-   * The talent spread a player would train for this role, averaging B (growth 1.2): front liners high in Health and
-   * Armor, damage dealers high in their attack stat and Mana.
+   * The talent spread a player would train for this role, averaging B (growth 1.2): front liners high in Health,
+   * damage dealers in their attack stat.
    */
   talents: Talents;
 }
 
-const FRONT: Talents = { health: 'A', defense: 'A', pAtk: 'B', resist: 'B', mana: 'C', mAtk: 'C' };
-const PHYSICAL: Talents = { pAtk: 'A', mana: 'A', health: 'B', defense: 'B', resist: 'C', mAtk: 'C' };
-const MAGICAL: Talents = { mAtk: 'A', mana: 'A', health: 'B', resist: 'B', defense: 'C', pAtk: 'C' };
+const FRONT: Talents = { health: 'A', pAtk: 'B', mana: 'B', mAtk: 'C' };
+const PHYSICAL: Talents = { pAtk: 'A', health: 'B', mana: 'B', mAtk: 'C' };
+const MAGICAL: Talents = { mAtk: 'A', mana: 'B', health: 'B', pAtk: 'C' };
 
 export const BUILDS: Record<string, Build> = {
   guardian: {
@@ -37,10 +37,10 @@ export const BUILDS: Record<string, Build> = {
     skills: ['engage', 'double_strike', 'charge', 'parry', 'tough_it_out', 'double_strike', 'execute', 'blade_dance', 'charge', 'single_combat', 'blitz',
       'double_strike', 'charge', 'tough_it_out', 'kick', 'kick', 'kick'],
     passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
-    body: ['health', 'defense', 'pAtk'], talents: FRONT,
+    body: ['health', 'pAtk', 'mana'], talents: FRONT,
   },
   caster: {
-    id: 'caster', weapon: 'staff', armor: 'leather',
+    id: 'caster', weapon: 'staff', armor: 'cloth',
     skills: ['ignite', 'magic_bolt', 'fireball', 'iceblast', 'freeze', 'arcane_bolt', 'ignite', 'focus', 'arcane_bolt', 'lightning_strike', 'meditate',
       'freeze', 'explosion_spell', 'ignite', 'arcane_bolt', 'freeze'],
     passives: ['mana_core', 'soul_reaper', 'amplify', 'afflictor'],
@@ -53,7 +53,7 @@ export const BUILDS: Record<string, Build> = {
     body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
   cleric: {
-    id: 'cleric', weapon: 'staff', armor: 'leather',
+    id: 'cleric', weapon: 'staff', armor: 'cloth',
     skills: ['heal', 'magic_bolt', 'protection', 'shared_light', 'barrier', 'heal', 'smite', 'meditate', 'emergency_heal', 'heal', 'gentle_hand', 'cleanse', 'magic_bolt',
       'magic_bolt', 'ignite', 'ignite'],
     passives: ['mana_core', 'iron_will', 'bloodlust', 'surge'],
@@ -64,14 +64,14 @@ export const BUILDS: Record<string, Build> = {
     skills: ['kick', 'double_strike', 'engage', 'charge', 'double_strike', 'tough_it_out', 'execute', 'charge',
       'double_strike', 'charge', 'kick', 'tough_it_out', 'parry', 'kick'],
     passives: ['fighting_spirit', 'bloodlust', 'iron_will', 'tooth_for_tooth'],
-    body: ['health', 'pAtk', 'defense'],
+    body: ['health', 'pAtk', 'mana'],
   },
   bruiser: {
     id: 'bruiser', weapon: 'greatsword', armor: 'mail',
     skills: ['greatsword_cleave', 'kick', 'greatsword_cleave', 'wind_up', 'execute', 'charge', 'kick', 'whirlwind', 'greatsword_cleave', 'room_to_swing',
       'sucker_punch', 'charge', 'blitz', 'tough_it_out', 'kick', 'tough_it_out'],
     passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
-    body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
+    body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
 };
 
@@ -82,14 +82,14 @@ export const TRIAL_BUILDS: Record<string, Build> = {
     skills: ['mace_sunder', 'charge', 'engage', 'concuss', 'mace_sunder', 'tough_it_out', 'concussive_slam', 'earthshaker', 'charge', 'deep_dents', 'mace_sunder',
       'kick', 'blitz', 'charge', 'kick', 'tough_it_out', 'kick'],
     passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
-    body: ['health', 'defense', 'pAtk'], talents: FRONT,
+    body: ['health', 'pAtk', 'mana'], talents: FRONT,
   },
   lancer: {
     id: 'lancer', weapon: 'spear', armor: 'mail',
     skills: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'circle_swing', 'charge', 'impale', 'power_strike', 'keep_away', 'blitz', 'tough_it_out',
       'kick', 'charge', 'kick', 'tough_it_out', 'kick'],
     passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
-    body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
+    body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
   rogue: {
     id: 'rogue', weapon: 'dagger', offhand: 'dagger', armor: 'leather',

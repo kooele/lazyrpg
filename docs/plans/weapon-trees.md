@@ -207,4 +207,8 @@ switching back relearns it if the points are free.
 2. **Trees with today's skills** (built in 0.5): the Weapon tab, refunds, the skills the game already had in their new places, and the new Double Strike.
 3. **New skills,** a weapon at a time (built, and adjusted by the owner).
 4. **A full balance pass** (`tools/balance/README.md`), which also covers the move to 3 AP and steps 1 to 3. Area skills count
-   for 2 to 3 hits a use there.
+   for 2 to 3 hits a use there. On hold: the owner is changing armor first. Also for it, since Armor and Resist went from
+   25 + 5 a level to 20 + 2, body armor from 30 to 20 (Cloth added) and mana from +10 to +20 a level: enemies' Armor and
+   Resist (set to match the old 25 + 5), their duel levels (a Renegade comes out at 11, meant to be 8), quest loot (0.53 of
+   the gold, meant to be about 0.6) and what a custom recruit's talents cost now that there are four (all S: 1496 renown, was
+   4900).

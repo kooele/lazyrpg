@@ -80,9 +80,10 @@ describe('equipment data (Equipment Stats sheet)', () => {
 
   it('has the body armors and No Armor', () => {
     const row = (id: string) => ({ base: ARMORS[id].base, modifiers: ARMORS[id].modifiers });
-    expect(row('leather')).toEqual({ base: { defense: 30 }, modifiers: { mana: 0.9 } });
-    expect(row('mail')).toEqual({ base: { defense: 30 }, modifiers: { mana: 0.7, defense: 1.4 } });
-    expect(row('plate')).toEqual({ base: { defense: 30 }, modifiers: { mana: 0.5, defense: 1.8 } });
+    expect(row('cloth')).toEqual({ base: { defense: 20 }, modifiers: {} });
+    expect(row('leather')).toEqual({ base: { defense: 20 }, modifiers: { mana: 0.8, defense: 1.2 } });
+    expect(row('mail')).toEqual({ base: { defense: 20 }, modifiers: { mana: 0.6, defense: 1.5 } });
+    expect(row('plate')).toEqual({ base: { defense: 20 }, modifiers: { mana: 0.4, defense: 2 } });
     expect(row('none')).toEqual({ base: {}, modifiers: { defense: 0.6 } });
   });
 
@@ -97,13 +98,13 @@ describe('equipment data (Equipment Stats sheet)', () => {
 
 describe('stats from gear', () => {
   it('adds base stats (x quality) first, then applies the modifiers', () => {
-    // Staff: (100 + 10) x 0.8 P.Atk, (100 + 20) x 1.2 M.Atk. Leather: 25 + 30 Defense, no Health.
-    expect(deriveStats(kit('staff'))).toMatchObject({ pAtk: 88, mAtk: 144, health: 500, defense: 55, movement: 16 });
-    // Masterwork: base x7. Sword 12 x 7 = 84 P.Atk; Plate (25 + 84 shield + 210) x 1.8 Defense, Health untouched; armor costs mana, not Movement.
-    expect(deriveStats(kit('sword+shield', 'plate', 'masterwork'))).toMatchObject({ pAtk: 184, defense: 574, health: 500, movement: 16 });
-    expect(['leather', 'mail', 'plate'].map((a) => deriveStats(kit('spear', a)).defense)).toEqual([55, 77, 99]); // 55 x1, x1.4, x1.8
+    // Staff: (100 + 10) x 0.8 P.Atk, (100 + 20) x 1.2 M.Atk. Leather: (20 + 20) x 1.2 Armor, no Health.
+    expect(deriveStats(kit('staff'))).toMatchObject({ pAtk: 88, mAtk: 144, health: 500, defense: 48, movement: 16 });
+    // Masterwork: base x7. Sword 12 x 7 = 84 P.Atk; Plate (20 + 84 shield + 140) x 2 Armor, Health untouched; armor costs mana, not Movement.
+    expect(deriveStats(kit('sword+shield', 'plate', 'masterwork'))).toMatchObject({ pAtk: 184, defense: 488, health: 500, movement: 16 });
+    expect(['cloth', 'leather', 'mail', 'plate'].map((a) => deriveStats(kit('spear', a)).defense)).toEqual([40, 48, 60, 80]); // 40 x1, x1.2, x1.5, x2
     const mana = deriveStats(kit('staff', '')).mana;
-    expect(['leather', 'mail', 'plate'].map((a) => deriveStats(kit('staff', a)).mana)).toEqual([0.9, 0.7, 0.5].map((m) => Math.round(mana * m)));
+    expect(['cloth', 'leather', 'mail', 'plate'].map((a) => deriveStats(kit('staff', a)).mana)).toEqual([1, 0.8, 0.6, 0.4].map((m) => Math.round(mana * m)));
     expect(deriveStats(kit('bow'))).toMatchObject({ pAtk: 120, movement: 16, pPen: 0, pPenPct: 0 });
   });
 
@@ -115,7 +116,7 @@ describe('stats from gear', () => {
     // Each piece has a quality of its own.
     const c = kit('sword+shield');
     c.offhand!.quality = 'fine';
-    expect(deriveStats(c)).toMatchObject({ pAtk: 112, defense: 103 }); // 25 + 12 x 4 + 30
+    expect(deriveStats(c)).toMatchObject({ pAtk: 112, defense: 106 }); // (20 + 12 x 4 + 20) x 1.2
   });
 
   it('a two-handed weapon takes up the off hand: putting it on takes the off hand off, and none goes on beside it', () => {
@@ -156,7 +157,7 @@ describe('stats from gear', () => {
   });
 
   it('Unarmed: x0.6 P.Atk, no Movement bonus; No Armor: x0.6 Defense, no Health or mana penalty', () => {
-    expect(deriveStats(kit('', ''))).toMatchObject({ pAtk: 60, mAtk: 100, defense: 15, health: 500, movement: 16 });
+    expect(deriveStats(kit('', ''))).toMatchObject({ pAtk: 60, mAtk: 100, defense: 12, health: 500, movement: 16 });
     expect(weaponName(kit('', ''))).toBe('Unarmed');
     expect(armorName(kit('', ''))).toBe('No Armor');
   });
@@ -210,7 +211,7 @@ describe('penetration and undergrowth', () => {
     const fighter = makeUnit(kit('spear'), 'player', { x: 5, y: 3 });
     const target = makeUnit(kit('spear', ''), 'enemy', { x: 6, y: 3 });
     const battle = new Battle(map, [archer, mage, fighter, target], makeRng(1));
-    expect(battle.stat(target, 'defense')).toBe(15);
+    expect(battle.stat(target, 'defense')).toBe(12);
     const shot = SKILLS.direct_shot;
     expect(isProjectile(shot)).toBe(true);
     expect(isProjectile(SKILLS.indirect_shot)).toBe(true);
@@ -218,13 +219,13 @@ describe('penetration and undergrowth', () => {
     expect(isProjectile(SKILLS.basic_attack)).toBe(false);
     const open = battle.hitDamage(archer, target, { pAtk: 1 });
     const sheltered = battle.hitDamage(archer, target, { pAtk: 1 }, 'shot');
-    // Crude Bow: 120 P.Atk, no P.Pen; 15 Defense = x100/115; undergrowth x0.85 (rounded once, at the end).
-    expect(open).toBe(Math.round((120 * 100) / 115));
-    expect(sheltered).toBe(Math.round(((120 * 100) / 115) * 0.85));
+    // Crude Bow: 120 P.Atk, no P.Pen; 12 Armor = x100/112; undergrowth x0.85 (rounded once, at the end).
+    expect(open).toBe(Math.round((120 * 100) / 112));
+    expect(sheltered).toBe(Math.round(((120 * 100) / 112) * 0.85));
     expect(battle.hitDamage(archer, target, { pAtk: 1 }, 'arc')).toBe(sheltered); // an arcing one too
     // Direct Shot is 80% P.Atk.
     const shotHit = battle.hitDamage(archer, target, { pAtk: 0.8 }, 'shot');
-    expect(shotHit).toBe(Math.round(((0.8 * 120 * 100) / 115) * 0.85));
+    expect(shotHit).toBe(Math.round(((0.8 * 120 * 100) / 112) * 0.85));
     expect(battle.previewHits(archer, SKILLS.bow_attack, target)).toEqual([shotHit]);
     expect(battle.previewHits(fighter, SKILLS.basic_attack, target)).toEqual([battle.hitDamage(fighter, target, { pAtk: 1 })]);
     const hp = target.hp;
@@ -258,8 +259,8 @@ describe('weapon skills', () => {
     const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], makeRng(1));
     const want = battle.hitDamage(u, e, { pAtk: 0.6, def: 1.2 });
-    // Crude Sword and Shield + Leather: P.Atk 112, Defense 25 + 12 + 30 = 67; the target (No Armor) has 15 Defense.
-    expect(want).toBe(Math.round((0.6 * 112 + 1.2 * 67) * 100 / 115));
+    // Crude Sword and Shield + Leather: P.Atk 112, Armor (20 + 12 + 20) x 1.2 = 62; the target (No Armor) has 12 Armor.
+    expect(want).toBe(Math.round((0.6 * 112 + 1.2 * 62) * 100 / 112));
     const hp = e.hp;
     battle.perform(u, 'shield_slam', { x: 4, y: 3 });
     expect(hp - e.hp).toBe(want);

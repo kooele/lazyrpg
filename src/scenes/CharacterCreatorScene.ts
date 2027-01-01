@@ -96,7 +96,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const n = this.mode === 'demo' ? requireDemo().party.length : 0;
       const weapon = WEAPON_TYPES[n % WEAPON_TYPES.length];
       const offhand = WEAPONS[weapon].hands === 1 ? OFFHAND_TYPES[n % OFFHAND_TYPES.length] : '';
-      this.draft = createCharacter(randomName(look.sex, Math.random), PALETTE[Math.floor(Math.random() * PALETTE.length)], weapon, look, rollTalents(Math.random), 'leather', offhand);
+      this.draft = createCharacter(randomName(look.sex, Math.random), PALETTE[Math.floor(Math.random() * PALETTE.length)], weapon, look, rollTalents(Math.random), weapon === 'staff' ? 'cloth' : 'leather', offhand);
       // Quick Battle recruits come at the camp's chosen level (with its skill points).
       if (this.mode === 'demo') fitToLevel(this.draft, requireDemo().level);
       // A custom recruit starts with every talent at the lowest grade the guild will look for (D), and no traits (good
@@ -178,7 +178,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const per = talentGrowth(d, k);
       lines.push(`Talent ${g}: ${Math.round(growthRate(g) * 100)}% growth = +${Number(per.toFixed(1))} per level`);
     } else {
-      lines.push("Doesn't grow with level.");
+      const per = STAT_CONFIG.growthPerLevel[k];
+      lines.push(per ? `+${per} per level, the same for everyone` : "Doesn't grow with level.");
     }
     return lines.join('\n');
   }
@@ -828,7 +829,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     });
     // The stats they make (before gear), with what Body adds.
     const sx = B.x + 14 + rowsW + 14, sw = B.x + B.w - 14 - sx;
-    L.add(panel(this, sx, B.y + 38, sw, 6 * (rowH + 6) - 6));
+    L.add(panel(this, sx, B.y + 38, sw, bodyStats().length * (rowH + 6) - 6));
     L.add(text(this, sx + 12, B.y + 48, `Stats at Lv ${d.level}`, { fontSize: '14px', fontStyle: 'bold' }));
     L.add(text(this, sx + 12, B.y + 66, '(before gear)', { fontSize: '11px', color: COLORS.dim }));
     const base = levelStats(d.level, d.talents);

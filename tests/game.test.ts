@@ -84,8 +84,8 @@ const uninjured = (b: Battle, u: Unit) => Math.round((b.stat(u, 'movement') / (1
 
 describe('stats and content files', () => {
   it('loads the base stats from stats.json', () => {
-    expect(parseStatConfig(statsJson).base).toMatchObject({ health: 500, pAtk: 100, mAtk: 100, defense: 25, resist: 25, movement: 16 });
-    expect(parseStatConfig(statsJson).growthPerLevel).toMatchObject({ health: 50, defense: 5, resist: 5 });
+    expect(parseStatConfig(statsJson).base).toMatchObject({ health: 500, pAtk: 100, mAtk: 100, mana: 200, defense: 20, resist: 20, movement: 16 });
+    expect(parseStatConfig(statsJson).growthPerLevel).toMatchObject({ health: 50, mana: 20, pAtk: 10, mAtk: 10, defense: 2, resist: 2 });
     expect(STAT_CONFIG.base).toMatchObject({ health: 500, pAtk: 100, mAtk: 100, defense: 0, resist: 0, movement: 16 }); // pinned above
     expect(STAT_CONFIG.growthPerLevel).toMatchObject({ health: 50, defense: 10, resist: 10 }); // pinned above
   });
@@ -2053,15 +2053,13 @@ describe('skill points and the Body tab', () => {
   });
 
   it('each Body point adds 2x the base growth, before weapon multipliers and regardless of talent', () => {
-    const c = createCharacter('B', '#3d7be0', 'sword', undefined, { health: 'S', defense: 'F' }, '');
-    c.body = { health: 2, defense: 1 };
+    const c = createCharacter('B', '#3d7be0', 'sword', undefined, { health: 'S', mana: 'F' }, '');
+    c.body = { health: 2, mana: 1 };
     expect(bodyGain('health')).toBe(100);
-    expect(bodyGain('defense')).toBe(20);
-    expect(bodyGain('resist')).toBe(20);
-    expect(bodyGain('movement')).toBe(0);
-    expect(bodyStats()).not.toContain('movement');
-    // Level 1: 500 + 2 x 100; Defense (0 + 20) x 1.25 for the shield.
-    expect(deriveStats(c)).toMatchObject({ health: 700, defense: 25 });
+    expect([bodyGain('mana'), bodyGain('pAtk'), bodyGain('mAtk')]).toEqual([40, 20, 20]);
+    expect(bodyStats()).toEqual(['health', 'mana', 'pAtk', 'mAtk']); // Armor and Resist can't be trained
+    // Level 1: 500 + 2 x 100, 200 + 40.
+    expect(deriveStats(c)).toMatchObject({ health: 700, mana: 240 });
     expect(pointsUsed(c)).toBe(3);
     expect(freePoints(c)).toBe(-1); // level 1 has 2 points
     sanitizeLoadout(c);
@@ -2073,17 +2071,22 @@ describe('skill points and the Body tab', () => {
     const c = createCharacter('Main', '#3d7be0', 'bow');
     c.level = 4;
     c.skillIds = ['fireball'];
-    c.body = { pAtk: 2, resist: 1 };
+    c.body = { pAtk: 2, mana: 1 };
     const state = newCampaign(c, 'Testers', makeRng(2));
     const r = parseSave(serializeSave(state));
-    expect(r.ok && r.state.party[0].body).toEqual({ pAtk: 2, resist: 1 });
+    expect(r.ok && r.state.party[0].body).toEqual({ pAtk: 2, mana: 1 });
     const file = JSON.parse(serializeSave(state));
     file.party[0].body.pAtk = 5;
     const bad = parseSave(JSON.stringify(file));
     expect(!bad.ok && bad.error).toMatch(/skill points/);
-    file.party[0].body = { movement: 1 };
+    file.party[0].body = { luck: 1 };
     const bad2 = parseSave(JSON.stringify(file));
-    expect(!bad2.ok && bad2.error).toMatch(/body.movement/);
+    expect(!bad2.ok && bad2.error).toMatch(/body.luck/);
+    // Points and talents in stats that have none are dropped (the points are free again).
+    file.party[0].body = { pAtk: 1, defense: 1 };
+    file.party[0].talents = { health: 'A', resist: 'S' };
+    const old = parseSave(JSON.stringify(file));
+    expect(old.ok && [old.state.party[0].body, old.state.party[0].talents]).toEqual([{ pAtk: 1 }, { health: 'A' }]);
   });
 
   it('Body ranks per stat are capped at level / 3, rounded up', () => {

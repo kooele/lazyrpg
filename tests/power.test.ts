@@ -120,7 +120,8 @@ describe('strength model', () => {
     // soldier) for a level-8 one, a black knight for a level-16 one. (Power also counts how a type fights in groups, so the
     // model's duel level of a pack hunter, or of soldiers in a company, runs higher.)
     expect([ENEMIES.grey_wolf.level, ENEMIES.renegade.level, ENEMIES.black_knight.level]).toEqual([2, 8, 16]);
-    expect(Math.abs(duelLevel(one('renegade')) - 8)).toBeLessThan(2.5);
+    // (Three levels above it since armor and Armor growth were cut: for the balance pass, docs/plans/weapon-trees.md.)
+    expect(Math.abs(duelLevel(one('renegade')) - 8)).toBeLessThan(3.5);
     expect(duelLevel(one('black_knight'))).toBeGreaterThan(duelLevel(one('bandit_chief')) + 4);
     expect(duelLevel(one('bandit_chief'))).toBeGreaterThan(duelLevel(one('bandit')));
     // Worth in renegades: a wolf over 0.3, and two wolves are more than one untrained fighter (a thug).

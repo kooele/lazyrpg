@@ -118,23 +118,29 @@
   },
 
   "armors": {
+    "cloth": {
+      "name": "Cloth", "outfit": "clothArmor", "kg": 2,
+      "description": "Padded cloth. The lightest armor, and the only one that leaves all of your mana.",
+      "base": { "defense": 20 },
+      "modifiers": {}
+    },
     "leather": {
       "name": "Leather", "outfit": "leatherArmor", "kg": 3,
-      "description": "Light armor. Provides protection with little compromise to spellcasting.",
-      "base": { "defense": 30 },
-      "modifiers": { "mana": 0.9 }
+      "description": "Light armor. More protection than cloth, for a little of your mana.",
+      "base": { "defense": 20 },
+      "modifiers": { "mana": 0.8, "defense": 1.2 }
     },
     "mail": {
       "name": "Mail", "outfit": "mail", "kg": 4,
       "description": "Medium armor. Better protection, but it gets in the way of spellcasting.",
-      "base": { "defense": 30 },
-      "modifiers": { "mana": 0.7, "defense": 1.4 }
+      "base": { "defense": 20 },
+      "modifiers": { "mana": 0.6, "defense": 1.5 }
     },
     "plate": {
       "name": "Plate", "outfit": "plate", "kg": 6,
       "description": "Heavy armor. The most protective, and the hardest to cast in.",
-      "base": { "defense": 30 },
-      "modifiers": { "mana": 0.5, "defense": 1.8 }
+      "base": { "defense": 20 },
+      "modifiers": { "mana": 0.4, "defense": 2 }
     },
     "none": {
       "name": "No Armor", "outfit": "clothes", "builtIn": true,

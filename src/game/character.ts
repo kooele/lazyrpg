@@ -25,7 +25,7 @@ export function enemyStats(type: string): Stats {
 
 // ---- skill points and the Body tab ---------------------------------------------------------
 
-/** Stats skill points can be invested in: the ones that grow with level. */
+/** Stats skill points can be invested in: the ones that have a talent. */
 export const bodyStats = (): StatKey[] => talentStats();
 
 /** What one Body investment adds to a stat: twice its base growth per level (talent doesn't change it). */

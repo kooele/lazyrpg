@@ -13,7 +13,8 @@ import { STAT_CONFIG } from '../data/stats';
 import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_GROUPS, TRAIT_KIND_VALUE } from '../data/traits';
 import { ENEMIES, LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
-import { RANKS, TRAIT_IDS, type Rank, type WeaponTreeDef } from '../data/types';
+import { RANKS, STAT_INFO, TRAIT_IDS, type Rank, type WeaponTreeDef } from '../data/types';
+import { bodyGain, bodyStats } from './character';
 import { skullsAtLevel } from './power';
 import { roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
@@ -337,10 +338,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Experience', 'Skill Choices',
     `Some skills are a choice, joined by "Or" on the tree: Blitz or Heroic Leap, Quick Cleanse or Deep Cleanse, and one in most weapons' trees. Learning one locks the others until you unlearn it.`);
   add('Experience', 'Body',
-    `A skill point in the Body tab raises a stat by twice its base growth per level (talent doesn't change it).\n\n`
+    `A skill point in the Body tab raises Health, Mana, P.Atk or M.Atk by twice its base growth per level: ${bodyStats().map((k) => `+${bodyGain(k)} ${STAT_INFO[k].name}`).join(', ')}. Talent doesn't change it.\n\n`
     + `Each Body stat takes at most a third of the adventurer's level in points (rounded up).`);
   add('Experience', 'Talent',
-    `Each growing stat has a talent grade that sets how fast it grows per level: ${(['S', 'A', 'B', 'C', 'D', 'F'] as const).map((g) => `${g} ${pct(growth[g])}`).join(', ')}. Talent doesn't change level-1 stats, so it shows more the higher an adventurer levels.\n\n`
+    `Health, Mana, P.Atk and M.Atk each have a talent grade that sets how fast they grow per level: ${(['S', 'A', 'B', 'C', 'D', 'F'] as const).map((g) => `${g} ${pct(growth[g])}`).join(', ')}. Talent doesn't change level-1 stats, so it shows more the higher an adventurer levels. Armor and Resist have none: they grow the same for everyone.\n\n`
     + `An adventurer's overall talent is about the average of their grades, with + or − when it leans toward the next one. Talented adventurers cost more to hire and to buy.`);
 
   // ---- Party ------------------------------------------------------------------------------------
@@ -367,7 +368,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `If nobody is left in the party, the game is over.`);
   add('Party', 'Equipment',
     `Every adventurer has a weapon, body armor and, beside a one-handed weapon, an off hand (see Off Hands). Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
-    + `• Weapons set the Basic Attack's range. The Bow also has Switch Mode; one-handed weapons (Sword, Mace, Dagger) leave room for an off hand and its skills.\n• The Bow hits for less than melee weapons but reaches much farther.\n• Body armor gives Armor: the heavier, the more, but it cuts max mana.\n• Unarmed: ×0.6 P.Atk. No body armor: ×0.6 Armor.\n\n`
+    + `• Weapons set the Basic Attack's range. The Bow also has Switch Mode; one-handed weapons (Sword, Mace, Dagger) leave room for an off hand and its skills.\n• The Bow hits for less than melee weapons but reaches much farther.\n• Body armor gives Armor: Cloth the least, then Leather, Mail and Plate. Cloth leaves all of your max mana; each of the others cuts more of it than the last.\n• Unarmed: ×0.6 P.Atk. No body armor: ×0.6 Armor.\n\n`
     + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold. Gear sells for ${pct(SMITHY.resale)} of the Smithy's price.`);
   add('Party', 'Off Hands',
     `A one-handed weapon leaves a hand free for an off hand. Together they cost and give about what a two-handed weapon does: ${pct(PAIR_SPLIT.main)} from the weapon, ${pct(PAIR_SPLIT.off)} from the off hand.\n\n`

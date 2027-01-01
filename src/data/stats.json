@@ -7,8 +7,8 @@
     "mana": 200,
     "pAtk": 100,
     "mAtk": 100,
-    "defense": 25,
-    "resist": 25,
+    "defense": 20,
+    "resist": 20,
     "movement": 16,
     "vision": 6,
     "pPen": 0,
@@ -18,13 +18,13 @@
   },
 
   "growthPerLevel": {
-    "_comment": "Added automatically for every level above 1, times the Adventurer's talent growth rate for that stat (see talent).",
+    "_comment": "Added automatically for every level above 1, times the Adventurer's talent growth rate for that stat if it has a talent (see talent).",
     "health": 50,
-    "mana": 10,
+    "mana": 20,
     "pAtk": 10,
     "mAtk": 10,
-    "defense": 5,
-    "resist": 5,
+    "defense": 2,
+    "resist": 2,
     "movement": 0,
     "vision": 0,
     "pPen": 0,
@@ -34,7 +34,8 @@
   },
 
   "talent": {
-    "_comment": "Every Adventurer has a talent grade (F to S) for each stat that grows with level (growthPerLevel above 0). The grade multiplies that stat's growthPerLevel: C grows at 100%. Grades are rolled when the Adventurer is created. weight sets how common each grade is: a grade's chance is its weight divided by the sum of all weights (so they don't need to add up to anything; 0 = never). Enemies always grow at 100%.",
+    "_comment": "Every Adventurer has a talent grade (F to S) for each of stats, which are also the ones skill points can train in the Body tab. Other stats that grow (Armor, Resist) grow the same for everyone. The grade multiplies that stat's growthPerLevel: C grows at 100%. Grades are rolled when the Adventurer is created. weight sets how common each grade is: a grade's chance is its weight divided by the sum of all weights (so they don't need to add up to anything; 0 = never). Enemies always grow at 100%.",
+    "stats": ["health", "mana", "pAtk", "mAtk"],
     "growthRate": { "S": 1.6, "A": 1.4, "B": 1.2, "C": 1.0, "D": 0.8, "F": 0.6 },
     "weight": { "S": 5, "A": 10, "B": 20, "C": 40, "D": 20, "F": 5 }
   },

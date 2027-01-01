@@ -8,6 +8,7 @@ import {
 } from '../data/types';
 import gameVersion from '../../version.json';
 import { bodyStats, makeRng, tidyTreeSkills } from './character';
+import { talentStats } from './talent';
 import { CITY_NODE, edgeBetween, edgeHours, isRegionNode, regionNode, siteFromTitle } from '../data/region';
 import { PLACES, pickEncounter } from './board';
 import { tidyLineup } from './city';
@@ -190,19 +191,20 @@ function validateTalents(raw: unknown, path: string): Talents {
   const out: Talents = {};
   for (const [k, v] of Object.entries(o)) {
     if (!(STAT_KEYS as readonly string[]).includes(k)) bad(`${path}.${k}`, `is not a stat (allowed: ${STAT_KEYS.join(', ')})`);
-    out[k as keyof Talents] = oneOf(v, TALENT_GRADES, `${path}.${k}`);
+    const grade = oneOf(v, TALENT_GRADES, `${path}.${k}`);
+    if (talentStats().includes(k as StatKey)) out[k as StatKey] = grade;
   }
   return out;
 }
 
-/** Skill points invested per stat (Body tab). */
+/** Skill points invested per stat (Body tab). Any in a stat that can't be trained are given back, like those in a skill that's gone. */
 function validateBody(raw: unknown, path: string): BodyInvestment {
   const o = obj(raw, path);
   const out: BodyInvestment = {};
   for (const [k, v] of Object.entries(o)) {
-    if (!bodyStats().includes(k as StatKey)) bad(`${path}.${k}`, `can't be trained (allowed: ${bodyStats().join(', ')})`);
+    if (!(STAT_KEYS as readonly string[]).includes(k)) bad(`${path}.${k}`, `is not a stat (allowed: ${STAT_KEYS.join(', ')})`);
     const n = int(v, `${path}.${k}`);
-    if (n > 0) out[k as StatKey] = n;
+    if (n > 0 && bodyStats().includes(k as StatKey)) out[k as StatKey] = n;
   }
   return out;
 }

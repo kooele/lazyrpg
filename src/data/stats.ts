@@ -1,7 +1,7 @@
 // Loads and validates the stat tuning file (stats.json). Validation runs at
 // startup and in the tests, so a typo in the file fails loudly with a clear message.
 import raw from './stats.json';
-import { PEN_KEYS, STAT_KEYS, TALENT_GRADES, type Stats, type Talent } from './types';
+import { PEN_KEYS, STAT_KEYS, TALENT_GRADES, type Stats, type Talent, type StatKey } from './types';
 
 export interface VisionRules {
   /** Off = the whole map is visible (no fog of war). */
@@ -44,6 +44,8 @@ export interface MapRules {
 }
 
 export interface TalentRules {
+  /** The stats that have a talent, which Body points can train too. The rest grow the same for everyone. */
+  stats: StatKey[];
   /** Growth multiplier per grade (1 = 100%). */
   growthRate: Record<Talent, number>;
   /** Relative weight of each grade when a stat's talent is rolled. */
@@ -103,6 +105,7 @@ function readStats(v: unknown, path: string): Stats {
 }
 
 const DEFAULT_TALENT = {
+  stats: ['health', 'mana', 'pAtk', 'mAtk'],
   growthRate: { S: 1.6, A: 1.4, B: 1.2, C: 1, D: 0.8, F: 0.6 },
   weight: { S: 5, A: 10, B: 20, C: 40, D: 20, F: 5 },
 };
@@ -111,7 +114,9 @@ function readTalent(v: unknown): TalentRules {
   const t = obj(v ?? DEFAULT_TALENT, 'talent');
   const rate = obj(t.growthRate, 'talent.growthRate');
   const weight = obj(t.weight, 'talent.weight');
-  const out: TalentRules = { growthRate: {} as Record<Talent, number>, weight: {} as Record<Talent, number>, chance: {} as Record<Talent, number> };
+  const stats = (Array.isArray(t.stats) ? t.stats : DEFAULT_TALENT.stats) as StatKey[];
+  for (const k of stats) if (!STAT_KEYS.includes(k)) throw new Error(`stats.json: "talent.stats" has an unknown stat "${k}"`);
+  const out: TalentRules = { stats: STAT_KEYS.filter((k) => stats.includes(k)), growthRate: {} as Record<Talent, number>, weight: {} as Record<Talent, number>, chance: {} as Record<Talent, number> };
   for (const g of TALENT_GRADES) {
     out.growthRate[g] = num(rate[g], `talent.growthRate.${g}`);
     // A grade left out of weight never comes up.
@@ -189,6 +194,7 @@ export function parseStatConfig(data: unknown): StatConfig {
     vision: { enabled: vision.enabled === true },
   };
   if (!(cfg.defenseScale > 0)) throw new Error('stats.json: "defenseScale" must be a positive number');
+  for (const k of cfg.talent.stats) if (!(cfg.growthPerLevel[k] > 0)) throw new Error(`stats.json: "talent.stats" has "${k}", which doesn't grow with level`);
   if (cfg.base.health <= 0) throw new Error('stats.json: "base.health" must be positive');
   if (cfg.injury.movementLoss < 0 || cfg.injury.movementLoss > 1) throw new Error('stats.json: "injury.movementLoss" must be from 0 to 1');
   if (!(cfg.injury.exponent > 0)) throw new Error('stats.json: "injury.exponent" must be positive');
