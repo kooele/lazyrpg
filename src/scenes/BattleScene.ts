@@ -1267,6 +1267,9 @@ export class BattleScene extends Phaser.Scene {
           outline(pierce, 0xffd166, 0.8, 4);
           if (b.pierceVictim(caster, b.skillFor(caster, shown), h, from)) fill(pierce, 0xffd166, 0.35);
         }
+        // Scatter: the others it goes on to.
+        const first = shown.extraTargets ? b.targetsOf(caster, shown, h, from) : [];
+        if (first.length) for (const t of b.extraTargets(caster, shown, first, from)) fill(t, 0xffd166, 0.35);
       }
     }
 
@@ -1434,7 +1437,7 @@ export class BattleScene extends Phaser.Scene {
       if (u.team === 'player' && b.phase === 'player') {
         const done = !b.canDoMore(u);
         const status = done ? 'Done This Turn' : u.ap === 0 ? 'Out of AP — Free Action Available'
-          : u.bonusMove ? `Free Move${u.ap > 1 ? ` and ${u.ap - 1} AP Left` : ''}` : u.moved ? `${u.ap} AP Left` : this.plan ? 'Previewing a Move' : b.opponentOf(u) ? 'Ready: Circle + Act' : 'Ready: Move + Act';
+          : u.bonusMove ? `Free Move${u.ap > 1 ? ` and ${u.ap - 1} AP Left` : ''}` : u.moved ? `${u.ap} AP Left` : u.ap < AP_PER_TURN ? `${u.ap} AP Left: Move or Act` : this.plan ? 'Previewing a Move' : b.opponentOf(u) ? 'Ready: Circle + Act' : 'Ready: Move + Act';
         const pips = `${'●'.repeat(u.ap)}${'○'.repeat(Math.max(0, AP_PER_TURN - u.ap))}`;
         S.add(text(this, SIDE_X + 10, 156, `AP ${pips}  ${status}`, { fontSize: '12px', color: done ? COLORS.dim : COLORS.good }));
       }
@@ -1977,7 +1980,7 @@ export class BattleScene extends Phaser.Scene {
     const c = this.clickWord;
     const how = this.action.target === 'cone' ? `${c} to pick which way to ${this.action.cone?.attack ? 'swing' : 'watch'}`
       : this.action.target === 'move' ? `${c} a tile to dash to`
-      : this.action.target === 'line' ? `${c} a tile to thrust toward`
+      : this.action.target === 'line' ? `${c} how far along the line to ${hasTag(this.action, 'projectile') ? 'shoot' : 'thrust'}`
         : this.action.target === 'self' ? `${c} inside the box to use it`
           : this.action.push ? `${c} a target, then the direction to push it`
             : this.action.followUp ? `${c} a target, then a second one${this.action.followUp > 1 ? ' (later ones go for the nearest)' : ''}` : `${c} a tile in the box`;
@@ -2495,6 +2498,7 @@ export class BattleScene extends Phaser.Scene {
       if (land && (land.x !== from.x || land.y !== from.y)) lines.push(s.teleport ? '→ Teleport In, Then Strike' : hasTag(s, 'leap') ? '→ Leap In, Then Strike' : '→ Dash In, Then Strike');
     }
     const targets = b.targetsOf(u, s, tile, from);
+    if (targets.length) targets.push(...b.extraTargets(u, s, targets, from));
     const at = b.strikesFrom(u, s, tile, from);
     if (s.stabilize) return targets.map((t) => `→ Stabilize ${t.character.name} at Health ${t.down!.health}`).join('\n');
     if (targets.length === 0 && lines.length === 0) return '→ Nobody Affected (action will be spent)';
@@ -2507,7 +2511,7 @@ export class BattleScene extends Phaser.Scene {
         left -= total;
         const kills = left <= 0;
         lines.push(`→ ${who}: ${hits.join(' + ')} dmg${kills ? ' (defeats!)' : ''}`);
-        const ground = t === u ? [] : b.groundPcts(at, t, hitKind(s));
+        const ground = t === u ? [] : b.groundFor(u, t, hitKind(s), at);
         if (ground.length) lines.push(`   ${ground.map((g) => `${g.kind === 'cover' ? `Cover (${g.what})` : g.kind === 'hidden' ? `Hidden in ${g.what}` : g.what}: ${g.pct > 0 ? '+' : ''}${Math.round(g.pct * 100)}%`).join(', ')}`);
         if (s.recoilIfSurvives && !kills) lines.push(`   If It Survives, You Take ${b.recoilDamage(u, s)} dmg`);
       }
@@ -2524,6 +2528,13 @@ export class BattleScene extends Phaser.Scene {
       const debuffs = (s.applyStatus ?? []).filter((a) => STATUSES[a.status]?.debuff && (!a.ifStatus || t.statuses.some((x) => x.id === a.ifStatus))).map((a) => STATUSES[a.status].name);
       if (debuffs.length) lines.push(`   ${debuffs.join(', ')}: ${b.resistChance(t, u, true)}% Chance ${t.character.name} Resists`);
       if (s.knockback && t !== u && left > 0) lines.push(`   ${this.throwText(t, dirTo(at, t), s.knockback, u, at, left)}`);
+      if (s.knockback && t.uid === u.engagedWith && left > 0 && b.pushEnd(t, dirTo(at, t), s.knockback, u, at).path.length) {
+        lines.push(`   Your Free Attack as It's Pushed Off: +${b.previewHits(u, b.basicAttack(u), t).reduce((a, c) => a + c, 0)} dmg`);
+      }
+      if (s.pull && t !== u && left > 0) {
+        const n = b.pushEnd(t, dirTo(t, at), b.pullTiles(at, t, s.pull), u, at).path.length;
+        if (n) lines.push(`   Pulled ${n} Tile${n === 1 ? '' : 's'} toward You`);
+      }
       if (s.push) lines.push(`   Pushed ${s.push} Tiles: Pick the Direction Next`);
       for (const sh of s.shiftStatus ?? []) if (t.statuses.some((x) => x.id === sh.status)) lines.push(`   ${STATUSES[sh.status].name} ${sh.stacks > 0 ? '+' : ''}${sh.stacks}`);
     }
@@ -2709,7 +2720,7 @@ export class BattleScene extends Phaser.Scene {
         else if (first?.type === 'bump') this.addLog(`${summary.join(', ')} — movement stopped`);
         else if (first?.type === 'fail') this.addLog(`${this.who(u)}: ${summary.join(', ')}`);
         else {
-          const shooter = first && first.type === 'damage' && first.source ? this.who(this.battle.unit(first.source)) : 'Overwatch';
+          const shooter = first && (first.type === 'damage' || first.type === 'counter') && first.source ? this.who(this.battle.unit(first.source)) : 'Overwatch';
           this.addLog(`${shooter} reacts! ${summary.join(', ')}${stopped}`);
         }
         this.refresh();

@@ -45,8 +45,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   lancer: {
     name: 'Lancer', role: 'charges in with a spear and strikes from a step away', weight: 2,
     weapons: ['spear'], armors: ['mail', 'leather'],
-    core: ['charge', 'power_strike', 'charge', 'power_strike', 'blitz', 'hit_and_run', 'power_strike', 'charge'],
-    extras: ['engage', 'kick', 'tough_it_out', 'pocket_sand'],
+    core: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'spear_set_spear', 'charge', 'keep_away', 'power_strike', 'blitz', 'impale', 'hit_and_run', 'charge'],
+    extras: ['hook', 'engage', 'kick', 'tough_it_out', 'pocket_sand'],
     passives: ['lockdown', 'serial', 'fighting_spirit', 'bloodlust', 'soul_reaper'],
     body: ['pAtk', 'health', 'defense'],
   },
@@ -61,8 +61,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   archer: {
     name: 'Archer', role: 'shoots from afar', weight: 4,
     weapons: ['bow'], armors: ['leather'],
-    core: ['double_strike', 'hit_and_run', 'double_strike', 'shadow_step', 'double_strike', 'in_the_zone'],
-    extras: ['stealth', 'pocket_sand', 'kick', 'tough_it_out'],
+    core: ['double_strike', 'snap_shot', 'double_strike', 'scatter', 'hit_and_run', 'light_feet', 'double_strike', 'in_the_zone', 'shadow_step'],
+    extras: ['piercing_shot', 'steady', 'stealth', 'pocket_sand', 'kick', 'tough_it_out'],
     passives: ['scout', 'serial', 'soul_reaper', 'assassin', 'bloodlust'],
     body: ['pAtk', 'health', 'mana'],
   },
@@ -101,7 +101,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   spellblade: {
     name: 'Spellblade', role: 'puts magic into every swing', weight: 2,
     weapons: ['greatsword', 'sword', 'spear', 'dagger'], offhands: ['dagger', 'shield'], armors: ['leather'],
-    core: ['ignite', 'double_strike', 'power_strike', 'greatsword_cleave', 'backstab', 'flicker_strike', 'arcane_weapon', 'arcane_shift', 'double_strike', 'power_strike', 'greatsword_cleave', 'execute', 'room_to_swing', 'in_the_zone', 'whirlwind', 'soul_ignition', 'flicker_strike', 'double_strike', 'power_strike', 'greatsword_cleave'],
+    core: ['ignite', 'double_strike', 'power_strike', 'greatsword_cleave', 'backstab', 'flicker_strike', 'arcane_weapon', 'arcane_shift', 'double_strike', 'power_strike', 'greatsword_cleave', 'execute', 'room_to_swing', 'keep_away', 'in_the_zone', 'whirlwind', 'impale', 'soul_ignition', 'flicker_strike', 'double_strike', 'power_strike', 'greatsword_cleave'],
     extras: ['fire_weapon', 'ice_weapon', 'arcane_pulse', 'freeze'],
     passives: ['spellblade', 'mana_core', 'fighting_spirit', 'tooth_for_tooth', 'soul_reaper'],
     body: ['pAtk', 'mAtk', 'mana'],

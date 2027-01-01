@@ -466,6 +466,9 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       injuryRatio: S.optNum(r.injuryRatio, `${p}.injuryRatio`),
       defensePerMissingHp: S.optNum(r.defensePerMissingHp, `${p}.defensePerMissingHp`),
       roomToSwing: S.bool(r.roomToSwing, `${p}.roomToSwing`) || undefined,
+      stepAttack: S.optNum(r.stepAttack, `${p}.stepAttack`),
+      shotsKeepMove: S.bool(r.shotsKeepMove, `${p}.shotsKeepMove`) || undefined,
+      steadyRange: S.optNum(r.steadyRange, `${p}.steadyRange`),
       deepens: r.deepens === undefined ? undefined : Object.fromEntries(entries(S.obj(r.deepens, `${p}.deepens`)).map(([st, n]) => {
         if (!statuses[st]) fail('skills.json', `${p}.deepens.${st}`, `"${st}" is not defined in "statuses"`);
         return [st, S.num(n, `${p}.deepens.${st}`)];
@@ -486,7 +489,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         const o = S.obj(r.extraTargets, `${p}.extraTargets`);
         return {
           count: S.num(o.count, `${p}.extraTargets.count`),
-          range: S.num(o.range, `${p}.extraTargets.range`),
+          range: S.optNum(o.range, `${p}.extraTargets.range`),
           hits: o.hits === undefined ? undefined : S.arr(o.hits, `${p}.extraTargets.hits`).map((h, i) => part(h, `${p}.extraTargets.hits[${i}]`)),
         };
       })(),
@@ -541,7 +544,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         return { status: st, turns: S.num(o.turns, `${p}.aura.turns`), radius: S.num(o.radius, `${p}.aura.radius`) };
       })(),
     };
-    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'opponentDamage', 'shieldWall', 'roomToSwing', 'deepens',
+    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'opponentDamage', 'shieldWall', 'roomToSwing', 'deepens', 'stepAttack', 'shotsKeepMove', 'steadyRange',
       'opportunityPin', 'rerollStatus', 'allySpellStatus', 'allySpellShield', 'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'lightFooted', 'passThrough', 'onDeathSpawn', 'aura'] as const;
     for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
@@ -845,8 +848,12 @@ export function resolveWeaponSkill(s: SkillDef, weapon: WeaponDef | undefined, m
   return out;
 }
 
-/** A Melee Weapon skill (Circle Swing, Backstab, Charge) always swings a bow in its Melee mode: that mode's tag. */
-export const forcedMode = (s: SkillDef): string | undefined => (hasTag(s, 'weapon') && hasTag(s, 'melee') ? 'melee' : undefined);
+/**
+ * The tag of the mode a skill always uses a bow in, whichever is selected: Melee for a Melee Weapon skill (Circle Swing,
+ * Backstab, Charge), Direct for one that shoots straight with it (Piercing Shot).
+ */
+export const forcedMode = (s: SkillDef): string | undefined =>
+  (!hasTag(s, 'weapon') ? undefined : hasTag(s, 'melee') ? 'melee' : hasTag(s, 'projectile') && s.basicAttack !== undefined ? 'projectile' : undefined);
 
 /** The weapon mode skill with `tag` (e.g. Circle Swing's 'melee'), if the basic attack has modes. */
 export function modeWithTag(basic: SkillDef, tag: string): SkillDef | undefined {
@@ -928,9 +935,8 @@ export function skillEffect(s: SkillDef): string {
   if (s.shape === 'cross') parts.push('5-tile cross');
   if (s.target === 'ground' && s.aoeRadius) parts.push(`Every unit within ${tiles(s.aoeRadius)} of the tile${s.affects === 'any' ? ' (allies too)' : ''}`);
   if (s.cone?.attack) parts.push((s.cone.radius ?? s.range) < 2 ? `The 3 tiles in front of you${s.affects === 'any' ? ' (allies too)' : ''}` : `A ${s.cone.angle}° cone ${tiles(s.cone.radius ?? s.range)} long`);
-  if (s.pierceLine) parts.push('Every unit on the line');
+  if (s.pierceLine) parts.push(`Every unit on the line${s.affects === 'any' ? ' (allies too)' : ''}`);
   if (s.hits?.length) parts.push(s.hits.map(damageText).join(', then ') + (s.target === 'emptyTile' && s.aoeRadius ? ` to every unit within ${tiles(s.aoeRadius)} of where you land${s.affects === 'any' ? ' (allies too)' : ''}` : ''));
-  if (s.extraTargets) parts.push(`Also ${s.extraTargets.hits ? s.extraTargets.hits.map(damageText).join(', then ') : 'hits'} ${s.extraTargets.count === 1 ? 'one more enemy' : `up to ${s.extraTargets.count} more enemies`} within ${tiles(s.extraTargets.range)}`);
   if (s.lifeSteal) parts.push(`Heals you for ${pct(s.lifeSteal)} of the damage`);
   if (s.bonusVsTag) parts.push(`x${s.bonusVsTag.mult} vs ${UNIT_TAG_NAMES[s.bonusVsTag.tag] ?? s.bonusVsTag.tag}`);
   if (s.pPenPct) parts.push(`+${s.pPenPct}% P.Pen`);
@@ -940,6 +946,7 @@ export function skillEffect(s: SkillDef): string {
     if (dmg && dmg.some((m) => m !== 1)) parts.push(`Basic attack${s.basicAttack > 1 ? ` x${s.basicAttack}` : ''} (${dmg.map(pct).join(', then ')} damage)`);
     else parts.push(s.basicAttack > 1 ? `Basic attack x${s.basicAttack}` : 'Basic attack');
   }
+  if (s.extraTargets) parts.push(`Also ${s.extraTargets.hits ? s.extraTargets.hits.map(damageText).join(', then ') : 'hits'} ${s.extraTargets.count === 1 ? 'one more enemy' : `up to ${s.extraTargets.count} more enemies`} ${s.extraTargets.range === undefined ? 'in range' : `within ${tiles(s.extraTargets.range)}`}`);
   if (s.missingHpBonus) parts.push(`x1 to x${s.missingHpBonus.max} damage by the target's missing Health (x${s.missingHpBonus.max} at ${pct(s.missingHpBonus.atHealth)} Health or less)`);
   if (s.heal) parts.push(`Heal ${[s.heal.mAtk ? `${pct(s.heal.mAtk)} ${STAT_INFO.mAtk.short}` : '', s.heal.missingHp ? `${pct(s.heal.missingHp)} of target's missing HP` : '', s.heal.maxHpPct ? `${pct(s.heal.maxHpPct)} of max HP` : ''].filter(Boolean).join(' + ')}`);
   if (s.shield) {
@@ -981,7 +988,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.backstab) parts.push('Only on an engaged enemy, from one of the 3 tiles behind it');
   if (s.bounce) parts.push(`Bounces to the nearest other enemy within ${tiles(s.bounce.range)}, ${pct(s.bounce.falloff)} less damage each bounce (${bounceScales(s.bounce.falloff).map(pct).join(', ')})`);
   if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");
-  if (s.engageWithin !== undefined) parts.push(s.engageWithin <= 1.5 ? 'Engages an adjacent target' : `Engages a target within ${tiles(s.engageWithin)}`);
+  if (s.engageWithin) parts.push(s.engageWithin <= 1.5 ? 'Engages an adjacent target' : `Engages a target within ${tiles(s.engageWithin)}`);
   if (s.cleanse) parts.push('Removes all debuffs');
   if (s.stabilize) parts.push('Stops the bleeding of an ally who fell next to you: they stay down, but they live');
   if (s.toggleStatus) {

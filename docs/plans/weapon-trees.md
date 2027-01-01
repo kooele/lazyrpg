@@ -1,7 +1,7 @@
 # Weapons, Off Hands and Weapon Skill Trees (Plan)
 
 Status: **steps 1 and 2 are built, in 0.5:** the hands, and the weapons' trees with the skills the game already had. Of the new
-skills (step 3), the **Mace's and the Greatsword's** are built too. Main weapons and off hands are separate pieces, each main weapon
+skills (step 3), the **Mace's, the Greatsword's, the Spear's and the Bow's** are built too. Main weapons and off hands are separate pieces, each main weapon
 gets its own tree, off hands bring a small fixed effect, and Weapon Master is broken up among the weapons. The weapons are
 there for physical fighters: spellcasters all carry a Staff for now, and magic weapons are a design of their own for
 later. Numbers are starting points for a balance pass. ★ needs a new mechanic; ✓ is a skill the game has today.
@@ -171,7 +171,7 @@ The only weapon built around hitting several enemies. Circle Swing comes free. I
 | 8 | Room to Swing ★ | Mastery | Enemies next to you no longer lower your attack (Spacing) |
 | 12 | Whirlwind | 3 AP, 60 mana, cd 4 | 170% to everyone around you |
 
-### Spear: Reach
+### Spear: Reach (Built)
 
 Strikes from 2 tiles away, which doesn't engage. The tree keeps enemies there. Circle Swing comes free.
 
@@ -184,7 +184,7 @@ Strikes from 2 tiles away, which doesn't engage. The tree keeps enemies there. C
 | 8 | Keep Away ★ | Mastery | The first enemy to step next to you each turn takes a free 50% basic attack |
 | 12 | Impale | 3 AP, 60 mana, cd 4 | 220%, and the target can't move on its next turn |
 
-### Bow: Ranged
+### Bow: Ranged (Built)
 
 Level 8 decides what kind of archer this is: one who never stands still, or one who never moves.
 
@@ -221,5 +221,5 @@ switching back relearns it if the points are free.
 1. **Hands** (built in 0.5): the off-hand slot, the split weapons and their art, the Smithy and Equipment screens, enemies' kits
    and the classes.
 2. **Trees with today's skills** (built in 0.5): the Weapon tab, refunds, the eight ✓ skills in their new places, and the new Double Strike.
-3. **New skills,** a weapon at a time: Mace and Greatsword (built), then Spear and Bow, Sword and Dagger, and the Staff last.
+3. **New skills,** a weapon at a time: Mace, Greatsword, Spear and Bow (built), then Sword and Dagger, and the Staff last.
 4. **A full balance pass** (`tools/balance/README.md`), which also covers the move to 3 AP and steps 1 and 2.

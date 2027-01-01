@@ -16,7 +16,7 @@ import { SKILLS, STATUSES, hasTag } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import type { EnemyAi, SkillDef } from '../data/types';
 import type { Battle, HitKind, ReachInfo, Team, Unit } from './battle';
-import { DORMANT_WAKE, dirTo, hitKind, isCalm, pctFactor } from './battle';
+import { AP_PER_TURN, DORMANT_WAKE, dirTo, hitKind, isCalm, pctFactor } from './battle';
 import {
   DIRS, DIRS8, EPS, MOVEMENT_PER_TILE, crossingCost, dist, enterCost, hasLineOfSight, key, passable, sideLine, teamSide, tileOf, walkField, withinRange, type Point,
 } from './grid';
@@ -206,6 +206,16 @@ function groundValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim:
   return cover ? -cover.pct * battle.onOpenGround(() => battle.previewHits(u, battle.basicAttack(u), t!).reduce((a, b) => a + b, 0)) * BREAKING_COUNTS : 0;
 }
 
+/** Who a skill used from `from` at `aim` hits, with the others Scatter goes on to. (Monsters' second targets aren't counted on: their power was measured that way.) */
+function hitBy(battle: Battle, u: Unit, skill: SkillDef, aim: Point, from: Point): Unit[] {
+  const targets = battle.targetsOf(u, skill, aim, from);
+  return skill.extraTargets && skill.extraTargets.range === undefined && targets.length ? [...targets, ...battle.extraTargets(u, skill, targets, from)] : targets;
+}
+
+/** Does `skill`, used from `from`, push `t` off `u`'s own engagement with it (Butt Strike, Circle Swing)? */
+const pushesOff = (battle: Battle, u: Unit, skill: SkillDef, t: Unit, from: Point) =>
+  skill.basicAttack !== undefined && !!skill.knockback && u.engagedWith === t.uid && battle.pushEnd(t, dirTo(from, t), skill.knockback, u, from).path.length > 0;
+
 function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number {
   skill = battle.skillFor(u, skill);
   const kind = aiTypeOf(u);
@@ -216,7 +226,7 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
   const pack = kind === 'tribal' ? tribe(battle, u) : [];
   const how = tactics.get(battle)?.[u.team];
   let score = 0;
-  const targets = battle.targetsOf(u, skill, aim, from);
+  const targets = hitBy(battle, u, skill, aim, from);
   // Whoever else an area attack catches along with the one it's after counts too.
   if (focus && !targets.includes(focus) && targets.some((t) => t.team !== u.team)) return 0;
   for (const t of targets) {
@@ -246,6 +256,8 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
       const spare = t.hp + battle.shieldOf(t) - (skill.hits?.length ? battle.previewHits(u, skill, t).reduce((a, b) => a + b, 0) : 0);
       const crash = Math.min(Math.max(0, spare), battle.pushEnd(t, dirTo(battle.strikesFrom(u, skill, aim, from), t), thrown, u, from).damage);
       score += friendly ? -crash * (kind === 'evil' ? 0.5 : 1.5) : crash;
+      // Its own opponent, pushed away, takes its free basic attack on top.
+      if (!friendly && pushesOff(battle, u, skill, t, from)) score += Math.min(Math.max(0, spare - crash), battle.previewHits(u, battle.basicAttack(u), t).reduce((a, b) => a + b, 0));
     }
     for (const a of skill.applyStatus ?? []) {
       if (a.ifStatus && !t.statuses.some((s) => s.id === a.ifStatus)) continue;
@@ -533,20 +545,22 @@ interface Done {
   /** Foes the next skills can't count on: put down, or thrown out of reach (unless they're shot at where they land). */
   lost: Unit[];
   thrown: number;
+  /** It pushed its own opponent off: it's free to strike from where it stands. */
+  freed: boolean;
   /** Whoever it locks the user into a fight with: the next blows can only go to them. */
   holds: Unit | null;
 }
 
 /** What using `o` from `from` changes for the skills after it. */
 function afterUsing(battle: Battle, u: Unit, from: Point, o: Option): Done {
-  const hit = battle.targetsOf(u, o.skill, o.action.target, from).filter((t) => t.team !== u.team);
+  const hit = hitBy(battle, u, o.skill, o.action.target, from).filter((t) => t.team !== u.team);
   const thrown = o.skill.knockback ?? o.skill.push ?? 0;
   const moves = !!(thrown || o.skill.pull);
   const falls = (t: Unit) => !!o.skill.hits?.length && battle.previewHits(u, o.skill, t).reduce((a, b) => a + b, 0) >= t.hp + battle.shieldOf(t);
   const lost = hit.filter((t) => moves || falls(t));
   const used = battle.skillFor(u, o.skill);
   const engages = (t: Unit) => hasTag(used, 'engage') || (used.engageWithin !== undefined && dist(from, t) <= used.engageWithin + EPS);
-  return { id: o.action.id, lost, thrown, holds: hit.find((t) => !lost.includes(t) && engages(t)) ?? null };
+  return { id: o.action.id, lost, thrown, freed: hit.some((t) => pushesOff(battle, u, o.skill, t, from)), holds: hit.find((t) => !lost.includes(t) && engages(t)) ?? null };
 }
 
 /**
@@ -574,7 +588,7 @@ function bestTurn(battle: Battle, u: Unit, from: Point, list: Option[]): Option 
       const foes = aims.get(o)!.filter((t) => t.team !== u.team);
       const blocked = done.some((d) => {
         // (Shoved off, it can still be shot at.)
-        const shot = (t: Unit) => d.thrown > 0 && t.alive && !u.engagedWith && dist(from, t) + d.thrown <= battle.skillRange(u, battle.skillFor(u, o.skill));
+        const shot = (t: Unit) => d.thrown > 0 && t.alive && (!u.engagedWith || d.freed) && dist(from, t) + d.thrown <= battle.skillRange(u, battle.skillFor(u, o.skill));
         return foes.some((t) => d.lost.includes(t) && !shot(t)) || (!!d.holds && foes.length > 0 && !foes.includes(d.holds));
       });
       if (blocked) continue;
@@ -584,7 +598,7 @@ function bestTurn(battle: Battle, u: Unit, from: Point, list: Option[]): Option 
         && sorted.some((p) => p !== o && given(p.skill, a.ifStatus!) && cost(p) <= left - spent && battle.skillMana(u, p.skill) <= mana - mp && aims.get(p)!.some((t) => foes.includes(t))))) continue;
       // What it does only matters if something else still fits after it.
       const more = left - spent >= cost(sorted[0]);
-      add(first ?? o, [...done, more ? afterUsing(battle, u, from, o) : { id: o.action.id, lost: [], thrown: 0, holds: null }], left - spent, mana - mp, score + o.score);
+      add(first ?? o, [...done, more ? afterUsing(battle, u, from, o) : { id: o.action.id, lost: [], thrown: 0, freed: false, holds: null }], left - spent, mana - mp, score + o.score);
     }
   };
   add(null, [], ap, u.mp, 0);
@@ -1145,9 +1159,13 @@ function attackPlan(
   const leastDanger = Math.min(...danger.values());
   const how = tactics.get(battle)?.[u.team];
   let best: { plan: AiPlan; score: number } | null = null;
+  const back = stepBack(battle, u, reach, danger, care, tiles);
   for (const tile of tiles) {
     // (Staying put leaves it an AP for more.)
-    const found = bestUse(battle, u, tile, options(battle, u, tile, false), false);
+    const list = options(battle, u, tile, false);
+    let found = bestUse(battle, u, tile, list, false);
+    // Light Feet: shoot from here, then step back.
+    if (back && tile.x === u.x && tile.y === u.y) found = shotThenStep(battle, u, list, back.worth, found?.score ?? 0) ?? found;
     if (!found) continue;
     const free = bestFrom(battle, u, tile, true)?.score ?? 0;
     // Somewhere to shelter from foes that shoot.
@@ -1161,6 +1179,55 @@ function attackPlan(
     if (score > (best?.score ?? 0)) best = { plan: { moveTo: tile, action: found.action }, score };
   }
   return best;
+}
+
+/** What a tile with no foe in range costs someone stepping back after a shot, as a share of a basic attack: it has to walk up again to shoot. */
+const OUT_OF_RANGE = 0.25;
+
+/** How much a unit minds danger, at least, when it has shot and only has to choose where to stand: getting away costs it little then. */
+const STEP_BACK_CARE = 0.5;
+
+/**
+ * Light Feet: where `u` would go with the movement AP its shots leave it, and how much better off it would be there than
+ * where it stands. Null if it doesn't have the passive, can't move, or has nowhere better to go.
+ */
+function stepBack(battle: Battle, u: Unit, reach: Map<string, ReachInfo>, danger: Map<string, number>, care: number, tiles: Point[]): { to: Point; worth: number } | null {
+  if (u.engagedWith || !battle.passiveFlag(u, 'shotsKeepMove') || !battle.canMove(u)) return null;
+  const basic = battle.basicAttack(u);
+  const foes = battle.knownFoes(u);
+  const shot = foes.length ? Math.max(...foes.map(({ foe }) => battle.previewHits(u, basic, foe).reduce((a, b) => a + b, 0))) : 0;
+  const cost = (t: Point) => care * danger.get(key(t.x, t.y))! + pinCost(battle, u, t) + zoneHazard(battle, u, reach, t) + reach.get(key(t.x, t.y))!.cost * 0.1
+    + (foes.some(({ at }) => withinRange(dist(t, at), basic.range)) ? 0 : shot * OUT_OF_RANGE);
+  const here = cost(u);
+  let best: { to: Point; worth: number } | null = null;
+  for (const t of tiles) {
+    const worth = here - cost(t);
+    if (worth > (best?.worth ?? EPS)) best = { to: t, worth };
+  }
+  return best;
+}
+
+/** The best shot in `list` that leaves `u` the AP to step back after it, if the two are worth more than `than`. */
+function shotThenStep(battle: Battle, u: Unit, list: Option[], worth: number, than: number): Option | null {
+  const shot = bestOf(list.filter((o) => battle.isShot(u, o.skill) && battle.apCost(u, o.skill) < u.ap));
+  return shot && shot.score + worth > than ? { ...shot, score: shot.score + worth } : null;
+}
+
+/** Light Feet: the next step of a turn of shooting and stepping back, if that's worth more than all `u` could do from where it stands. */
+const lightStep = (battle: Battle, u: Unit): AiStep | null => (battle.passiveFlag(u, 'shotsKeepMove') ? deciding(battle, () => workLightStep(battle, u)) : null);
+
+function workLightStep(battle: Battle, u: Unit): AiStep | null {
+  if (u.engagedWith || !battle.canMove(u)) return null;
+  const { reach, tiles } = reachableTiles(battle, u);
+  const threats = foeThreats(battle, u);
+  const back = stepBack(battle, u, reach, new Map(tiles.map((t) => [key(t.x, t.y), threatAt(battle, u, t, threats)])), Math.max(STEP_BACK_CARE, caution(battle, u)), tiles);
+  if (!back) return null;
+  const list = options(battle, u, u, false);
+  const stay = bestUse(battle, u, u, list)?.score ?? 0;
+  const shot = shotThenStep(battle, u, list, back.worth, stay);
+  if (shot) return { do: 'use', ...shot.action };
+  // (Before its first shot, where to stand was for planTurn to say.)
+  return u.ap < AP_PER_TURN && back.worth > stay ? { do: 'move', to: back.to } : null;
 }
 
 /** The share of a neighbour's attack a tile's crowding is worth: it may not attack at all, or may move off first. */
@@ -1454,6 +1521,11 @@ export function* aiActions(battle: Battle, u: Unit): Generator<AiStep, void, voi
   }
   yield* frees();
   for (let i = 0; i < MAX_ACTIONS && on(); i++) {
+    const light = lightStep(battle, u);
+    if (light) {
+      yield light;
+      continue;
+    }
     const action = bestAction(battle, u);
     if (!action) {
       if (!i) yield { do: 'wait' };

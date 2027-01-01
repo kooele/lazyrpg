@@ -13,7 +13,7 @@ export interface ReachContext {
   basicMode?: (tag: string) => SkillDef | undefined;
 }
 
-/** The basic attack a 'weapon' skill uses: a bow's Melee mode for a Melee skill (forcedMode), else the current one. */
+/** The basic attack a 'weapon' skill uses: the bow mode it always uses (forcedMode), else the current one. */
 function basicFor(s: SkillDef, ctx: ReachContext): SkillDef {
   const mode = forcedMode(s);
   return (mode && ctx.basicMode?.(mode)) || ctx.basic;
@@ -23,7 +23,7 @@ export function rangeFor(s: SkillDef, ctx: ReachContext): number {
   // Movement is in points (grass = 4 per tile); convert to tiles.
   // Charges with a rangeScale (Blitz) run as far as the user's Movement allows, like movement skills.
   if (hasTag(s, 'movement') || hasTag(s, 'leap') || (s.charge && s.rangeScale !== undefined)) return Math.floor(((s.rangeScale ?? 1) * ctx.movement) / MOVEMENT_PER_TILE);
-  if (usesWeaponReach(s)) return basicFor(s, ctx).range;
+  if (usesWeaponReach(s)) return basicFor(s, ctx).range + (s.weaponRangeBonus ?? 0);
   return s.range;
 }
 
@@ -32,7 +32,7 @@ export function minRangeFor(s: SkillDef, ctx: ReachContext): number {
 }
 
 export function losFor(s: SkillDef, ctx: ReachContext): LosRule | undefined {
-  return usesWeaponReach(s) ? basicFor(s, ctx).los : s.los;
+  return s.los ?? (usesWeaponReach(s) ? basicFor(s, ctx).los : undefined);
 }
 
 /**

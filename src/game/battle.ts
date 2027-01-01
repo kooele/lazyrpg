@@ -1,5 +1,5 @@
 // Pure battle rules (no rendering). BattleScene drives this and animates the events it returns.
-import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, WILDFIRE, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill } from '../data/content';
+import { ENEMY_COLOR, SKILLS, SKILL_TREES, STATUSES, WILDFIRE, bounceScales, forcedMode, hasTag, modeWithTag, resolveWeaponSkill, usesWeaponReach } from '../data/content';
 import { ENCOUNTER, ENEMIES } from '../data/enemies';
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
 import { DAMAGE_TYPES, PEN_KEYS, type ApCost, type Character, type DamagePart, type DamageType, type LosRule, type SkillDef, type StatKey, type Stats, type StatusDef, type ZoneDef, type ZoneElement } from '../data/types';
@@ -120,6 +120,8 @@ export interface Unit {
   weaponDisabled: boolean;
   /** Selected mode of a weapon with modes (the Bow): index into its basic attack's modes. Kept on the character between battles. */
   weaponMode: number;
+  /** Struck the first enemy to step next to it this turn (Keep Away). */
+  keptAway?: boolean;
   /** Free basic attacks paid this turn by a status with a falloff (Serial): each one deals less than the last. */
   freeAttacksUsed?: number;
   /** Why this turn's move can't be undone because of what it revealed (fog of war), if it can't. */
@@ -464,7 +466,8 @@ export interface GroundEffect {
 }
 
 /** Does this skill's damage come from a projectile, straight or arcing? Undergrowth hides a unit from those. */
-export const isProjectile = (s: SkillDef) => hasTag(s, 'projectile') || hasTag(s, 'indirect');
+const PROJECTILE_TAGS = ['projectile', 'indirect'];
+export const isProjectile = (s: SkillDef) => PROJECTILE_TAGS.some((t) => hasTag(s, t));
 
 /** Chance (0-1) to shrug off a debuff: Resist / (defenseScale + Resist), the same curve as Defense. */
 export function resistChance(resist: number, scale = STAT_CONFIG.defenseScale): number {
@@ -638,14 +641,14 @@ export class Battle {
   }
 
   /** The value of a numeric passive field summed over the unit's passives (0 without any). */
-  passiveSum(u: Unit, field: 'flankBonus' | 'projectileResist' | 'physicalResist' | 'stealthStrikeBonus' | 'regenPct' | 'opponentDamage'): number {
+  passiveSum(u: Unit, field: 'flankBonus' | 'projectileResist' | 'physicalResist' | 'stealthStrikeBonus' | 'regenPct' | 'opponentDamage' | 'steadyRange'): number {
     let n = 0;
     for (const sk of this.passives(u)) n += sk[field] ?? 0;
     return n;
   }
 
   /** Does one of the unit's passives have this flag (Fanatic, Unstoppable...)? */
-  passiveFlag(u: Unit, field: 'fanatic' | 'debuffImmune' | 'surviveLethal' | 'rerollStatus' | 'opportunityPin' | 'roomToSwing'): boolean {
+  passiveFlag(u: Unit, field: 'fanatic' | 'debuffImmune' | 'surviveLethal' | 'rerollStatus' | 'opportunityPin' | 'roomToSwing' | 'shotsKeepMove'): boolean {
     return this.passives(u).some((sk) => !!sk[field]);
   }
 
@@ -1096,11 +1099,13 @@ export class Battle {
       const weapon = weaponOf(u.character);
       out = resolveWeaponSkill(s, weapon, mode);
       if (out.basicAttack || areaFromWeapon) {
-        // Melee Weapon skills (Circle Swing) always swing a bow in Melee mode.
+        // (Some always use a bow in one mode: see forcedMode.)
         const basic = this.weaponBasic(u, out);
         const swing = swingModifier(basic.hits);
         out = {
           ...out,
+          // Swung with a bow it's a shot, straight or arcing, like the basic attack (cover and undergrowth shelter from it).
+          tags: out.basicAttack ? [...new Set([...out.tags, ...basic.tags.filter((t) => PROJECTILE_TAGS.includes(t))])] : out.tags,
           hits: out.basicAttack ? Array.from({ length: out.basicAttack }, (_, i) => scaleHits(basic.hits ?? [], out!.basicAttackDamage?.[i] ?? 1)).flat() : out.hits,
           swingDamage: out.basicAttack ? Array.from({ length: out.basicAttack }, () => swing) : undefined,
           aoeRadius: areaFromWeapon ? basic.range + (out.weaponRangeBonus ?? 0) : out.aoeRadius,
@@ -1126,9 +1131,24 @@ export class Battle {
     return { movement: this.stat(u, 'movement'), basic: this.basicAttack(u), basicMode };
   }
 
-  /** Effective range: 'movement' skills scale with Movement, 'weapon' skills use the weapon's range. */
-  skillRange(u: Unit, s: SkillDef): number {
-    return rangeFor(this.skillFor(u, s), this.reachContext(u));
+  /** Effective range, used from `from`: 'movement' skills scale with Movement, 'weapon' skills use the weapon's range (Steady: and a little more). */
+  skillRange(u: Unit, s: SkillDef, from: Point = u): number {
+    const used = this.skillFor(u, s);
+    const steady = this.steadyFrom(u, from);
+    const further = steady && (usesWeaponReach(used) || this.isBasic(u, used)) && isProjectile(used.cone ? this.basicAttack(u) : used) ? steady : 0;
+    return rangeFor(used, this.reachContext(u)) + further;
+  }
+
+  /** Steady: how much further `u`'s shots reach from `at`, if it has the passive and that's where it has stood all turn (0 if not). */
+  private steadyFrom(u: Unit, at: Point): number {
+    const { startPos: start } = u;
+    if (u.walked || u.x !== start.x || u.y !== start.y || at.x !== start.x || at.y !== start.y) return 0;
+    return this.passiveSum(u, 'steadyRange');
+  }
+
+  /** Is `s` (as listed) a shot with the unit's weapon as it uses it now: a bow's, but not in Melee mode (Light Feet)? */
+  isShot(u: Unit, s: SkillDef): boolean {
+    return this.isWeaponAttack(u, s) && isProjectile(this.skillFor(u, s));
   }
 
   skillMinRange(u: Unit, s: SkillDef): number {
@@ -1244,7 +1264,8 @@ export class Battle {
     if (!opp) return null;
     // Disengage skills (Arcane Shift, Shadow Step) work anyway: they end the engagement for free.
     if (hasTag(skill, 'disengage')) return null;
-    const melee = hasTag(skill, 'melee') || this.isBasic(caster, skill) || skill.basicAttack !== undefined;
+    // (A skill that swings the weapon uses a bow in Melee mode then, unless it only ever shoots: Piercing Shot.)
+    const melee = hasTag(skill, 'melee') || this.isBasic(caster, skill) || (skill.basicAttack !== undefined && forcedMode(skill) !== 'projectile');
     skill = this.skillFor(caster, skill);
     if (skill.teleport && !skill.charge) return `Engaged with ${opp.character.name}: disengage before moving.`;
     const busy = `Engaged with ${opp.character.name}: you can't target anyone else until you disengage.`;
@@ -1695,7 +1716,10 @@ export class Battle {
     return true;
   }
 
-  /** Pay an AP cost (see ApCost): the movement AP goes first, unless it's Hit and Run's, which only moving spends (see canPay). */
+  /**
+   * Pay an AP cost (see ApCost): the movement AP goes first, unless it's Hit and Run's, which only moving spends (see
+   * canPay). With Light Feet a shot takes it last.
+   */
   private spendAp(u: Unit, skill: SkillDef, ap: ApCost): void {
     if (ap === 0) return;
     if (u.bonusMove) {
@@ -1707,6 +1731,7 @@ export class Battle {
       u.bonusMove = false;
     }
     u.ap -= ap;
+    if (u.ap > 0 && this.passiveFlag(u, 'shotsKeepMove') && this.isShot(u, skill)) return;
     u.moved = true;
   }
 
@@ -2258,6 +2283,7 @@ export class Battle {
     if (full.length) u.overwatch = null; // it was watching from where it stood
     const result: MoveResult = { path: [], triggers: [], interrupted: false };
     for (const step of full) {
+      const before = { x: u.x, y: u.y };
       // Walking into an enemy it didn't know about: stop short, and the hidden unit is found (loses Stealth).
       const hidden = this.unitAt(step.x, step.y);
       const last = step === full[full.length - 1];
@@ -2307,6 +2333,7 @@ export class Battle {
         }
       }
       const { events, interrupted } = this.triggerOverwatch(u);
+      events.push(...this.keepAway(u, before));
       if (events.length) {
         const same = result.triggers.find((t) => t.index === result.path.length - 1);
         if (same) same.events.push(...events);
@@ -2323,6 +2350,23 @@ export class Battle {
       }
     }
     return result;
+  }
+
+  /**
+   * Keep Away: `mover` came from `from` by itself, and each enemy with the passive that it's next to now but wasn't then
+   * takes a free swing at it: once a turn, at whoever comes first, and not while engaged with someone.
+   */
+  private keepAway(mover: Unit, from: Point): BattleEvent[] {
+    const events: BattleEvent[] = [];
+    for (const w of this.living()) {
+      if (!mover.alive) break;
+      if (w.team === mover.team || w.keptAway || w.engagedWith || w.weaponDisabled || dist(w, from) <= 1.5 + EPS || dist(w, mover) > 1.5 + EPS) continue;
+      const sk = this.passives(w).find((x) => x.stepAttack);
+      if (!sk || this.hiddenFrom(w, mover)) continue;
+      w.keptAway = true;
+      events.push({ type: 'counter', source: w.uid, target: mover.uid, name: sk.name }, ...this.freeBasic(w, mover, 'counter', sk.stepAttack!));
+    }
+    return events;
   }
 
   private triggerOverwatch(mover: Unit): { events: BattleEvent[]; interrupted: boolean } {
@@ -2438,7 +2482,7 @@ export class Battle {
     if (!this.inMap(tile)) return false;
     skill = this.skillFor(caster, skill);
     const d = dist(from, tile);
-    const range = this.skillRange(caster, skill);
+    const range = this.skillRange(caster, skill, from);
     const minRange = this.skillMinRange(caster, skill);
     switch (skill.target) {
       case 'self':
@@ -2542,7 +2586,7 @@ export class Battle {
   blockedTiles(caster: Unit, skill: SkillDef, from: Point = caster): Point[] {
     const los = this.skillLos(caster, skill);
     if (!los || skill.target !== 'unit') return [];
-    const range = this.skillRange(caster, skill);
+    const range = this.skillRange(caster, skill, from);
     const minRange = this.skillMinRange(caster, skill);
     const out: Point[] = [];
     for (let y = 0; y < this.map.height; y++) {
@@ -2628,7 +2672,7 @@ export class Battle {
 
   /** The tiles a cone aimed at `tile` covers: the arc as far as it reaches and, for Overwatch, the 8 around its user. */
   private watchTiles(u: Unit, skill: SkillDef, tile: Point, from: Point = u): Point[] {
-    const arc = coneTiles(this.map, from, tile, skill.cone!.angle, this.coneRadius(u, skill));
+    const arc = coneTiles(this.map, from, tile, skill.cone!.angle, this.coneRadius(u, skill, from));
     if (!skill.cone!.around) return arc;
     const ring = DIRS8.map((d) => ({ x: from.x + d.x, y: from.y + d.y })).filter((p) => this.inMap(p));
     return [...ring, ...arc.filter((p) => Math.max(Math.abs(p.x - from.x), Math.abs(p.y - from.y)) > 1)];
@@ -2640,8 +2684,8 @@ export class Battle {
   }
 
   /** A cone's reach: its own radius, or the skill's range (a 'weapon' cone reaches as far as the weapon). */
-  coneRadius(u: Unit, skill: SkillDef): number {
-    return skill.cone?.radius ?? this.skillRange(u, skill);
+  coneRadius(u: Unit, skill: SkillDef, from: Point = u): number {
+    return skill.cone?.radius ?? this.skillRange(u, skill, from);
   }
 
   /** Who stands on `p` if `caster` were standing on `from` instead of its real tile. */
@@ -2738,6 +2782,26 @@ export class Battle {
         return t && (this.matches(caster, skill, t) || this.aimedHit(caster, skill, t)) ? [t] : [];
       }
     }
+  }
+
+  /**
+   * The other enemies `skill` hits along with `targets` (Many Heads, Tail Spikes, Scatter): the nearest ones the user's
+   * side can see, within its own range for them, or else ones it could be aimed at from `from` too.
+   */
+  extraTargets(caster: Unit, skill: SkillDef, targets: Unit[], from: Point = caster): Unit[] {
+    const x = skill.extraTargets;
+    if (!x) return [];
+    const inRange = (t: Unit) => (x.range === undefined ? this.canTarget(caster, skill, t, from) : withinRange(dist(from, t), x.range));
+    return this.living().filter((t) => t.team !== caster.team && !targets.includes(t) && !this.hiddenFrom(caster, t) && inRange(t))
+      .sort((a, b) => dist(from, a) - dist(from, b)).slice(0, x.count);
+  }
+
+  /** How far a pull of up to `max` tiles takes whoever stands on `t`: until it's next to `u` (Hook, Luring Song). */
+  pullTiles(u: Point, t: Point, max: number): number {
+    const dir = dirTo(t, u);
+    let n = 0;
+    while (n < max && dist(u, { x: t.x + dir.x * n, y: t.y + dir.y * n }) > 1.5 + EPS) n++;
+    return n;
   }
 
   /**
@@ -2965,7 +3029,7 @@ export class Battle {
       physical: (part.pAtk ?? 0) * this.stat(attacker, 'pAtk') + (part.def ?? 0) * this.stat(attacker, 'defense') + (part.missingHp ?? 0) * (target.stats.health - target.hp),
       magical: (part.mAtk ?? 0) * this.stat(attacker, 'mAtk') + (part.flatMagical ?? 0),
     };
-    const shared = [...this.traitDamagePcts(attacker, target), ...this.groundPcts(from ?? this.placeOf(attacker), this.placeOf(target), how).map((g) => g.pct)];
+    const shared = [...this.traitDamagePcts(attacker, target), ...this.groundFor(attacker, target, how, from).map((g) => g.pct)];
     const projectile = how === 'shot' || how === 'arc';
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
       type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0))
@@ -2988,6 +3052,15 @@ export class Battle {
     if (projectile) out.push(-this.passiveSum(target, 'projectileResist'));
     if (type === 'physical') out.push(-this.passiveSum(target, 'physicalResist'));
     return out;
+  }
+
+  /**
+   * What the ground does to `attacker`'s hit on `target` from `from` (missing: where it stands), see groundPcts. Cover
+   * doesn't weaken the shots of someone Steady.
+   */
+  groundFor(attacker: Unit, target: Unit, how: HitKind, from: Point = this.placeOf(attacker)): GroundEffect[] {
+    const all = this.groundPcts(from, this.placeOf(target), how);
+    return how === 'shot' && all.some((g) => g.kind === 'cover') && this.steadyFrom(attacker, from) ? all.filter((g) => g.kind !== 'cover') : all;
   }
 
   /**
@@ -4079,12 +4152,10 @@ export class Battle {
       t.down!.state = 'stable';
       events.push({ type: 'stabilized', source: u.uid, target: t.uid, health: t.down!.health });
     }
-    // Many Heads, Tail Spikes: other enemies nearby take a hit too (nearest first, ones the user's side can see).
+    // Many Heads, Tail Spikes, Scatter: other enemies nearby take a hit too.
     if (used.extraTargets && u.alive) {
-      const x = used.extraTargets;
-      const more = this.living().filter((t) => t.team !== u.team && !targets.includes(t) && !this.hiddenFrom(u, t) && withinRange(dist(u, t), x.range))
-        .sort((a, b) => dist(u, a) - dist(u, b)).slice(0, x.count);
-      if (more.length) this.strike(u, skill, { ...landing, hits: x.hits ?? landing.hits }, more, events);
+      const more = this.extraTargets(u, skill, targets);
+      if (more.length) this.strike(u, skill, { ...landing, hits: used.extraTargets.hits ?? landing.hits }, more, events);
     }
     // Spawn Brood, Raise Dead.
     if (used.summon && u.alive) events.push(...this.summonFor(u, used.summon));
@@ -4104,9 +4175,9 @@ export class Battle {
     // Arcane Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
 
-    // Knockback: push each surviving target away from the attacker, if there is room. Luring Song pulls it in.
+    // Knockback: push each surviving target away from the attacker, if there is room. Luring Song and Hook pull it in.
     if (used.knockback) for (const t of targets) if (t.alive) events.push(...this.pushUnit(t, dirTo(u, t), used.knockback, u));
-    if (used.pull) for (const t of targets) if (t.alive && t !== u && dist(u, t) > 1.5 + EPS) events.push(...this.pushUnit(t, dirTo(t, u), Math.min(used.pull, Math.ceil(dist(u, t)) - 1)));
+    if (used.pull) for (const t of targets) if (t.alive && t !== u) events.push(...this.pushUnit(t, dirTo(t, u), this.pullTiles(u, t, used.pull)));
     // Sonic Boom: push the target the way the user picked.
     if (used.push) {
       for (const t of targets) {
@@ -4206,6 +4277,7 @@ export class Battle {
     if (u.alive) {
       u.x = dest.x;
       u.y = dest.y;
+      shots.push(...this.keepAway(u, origin));
     }
     events.push({ type: 'move', target: u.uid, from: origin, to: { x: u.x, y: u.y }, kind: 'leap' }, ...shots);
     if (shots.length) u.locked = true;
@@ -4862,6 +4934,7 @@ export class Battle {
     this.zones = this.zones.filter((z) => z.turnsLeft > 0);
     for (const z of over) events.push(...this.aftermath(z));
     this.keepBurning();
+    for (const u of this.units) u.keptAway = false;
     for (const u of this.living(team)) {
       u.ap = AP_PER_TURN;
       u.moved = false;

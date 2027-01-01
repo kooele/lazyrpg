@@ -181,6 +181,16 @@ The Mace's and the Greatsword's new skills change little. Same quests, 40 a leve
 - What the area skills catch when the AI uses them, in enemies: Cleave 1.6, Whirlwind 2.7, Earthshaker 4.1. In plate, mana runs out
   before Sunder's cooldown matters.
 
+The Spear's and the Bow's new skills, the same way:
+
+- The expected party's Archer with Snap Shot, Scatter and Light Feet: 60% to 65% over levels 13 to 20 (give or take 3), and no
+  change at levels 5 and 8.
+- Piercing Shot and Steady in place of Scatter and Light Feet (`--builds guardian,caster,marksman,cleric,bruiser`): the same, 67%
+  each over levels 8 to 20.
+- A Lancer in the Bruiser's place (`--builds guardian,caster,archer,cleric,lancer`): 65% to 59% over levels 13 to 20 (give or take 3).
+- What the AI does with them at levels 12 to 18: Scatter hits 2.9 enemies a use and Piercing Shot 2.0. Butt Strike deals 190 damage
+  for its 1 AP with the free attack it brings (Snap Shot 100), and Impale 380 for 3 AP, less an AP than Power Strike.
+
 The full pass waits for the trees' new skills, which would undo it.
 
 ## Last calibration

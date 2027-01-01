@@ -565,6 +565,12 @@ export interface SkillDef {
   deepens?: Record<string, number>;
   /** Enemies next to the unit don't lower its attack (Spacing; Room to Swing). */
   roomToSwing?: boolean;
+  /** The first enemy to walk, charge or leap next to the unit each turn takes its basic attack at this share, for free, while it isn't engaged (Keep Away: 0.5). */
+  stepAttack?: number;
+  /** Shots (see Battle.isShot) spend the unit's movement AP last, so it can still move after one (Light Feet). */
+  shotsKeepMove?: boolean;
+  /** While it hasn't moved this turn, the unit's shots reach this many tiles further, and cover doesn't weaken them (Steady: 1). */
+  steadyRange?: number;
   opponentDamage?: number; // damage taken from the enemy the unit is engaged with changes by this share (Guard: -0.15)
   shieldWall?: { defense: number; max: number }; // + this share of Defense per ally next to it that has this too, up to max (Guard)
   defensePerMissingHp?: number; // + this share of base Defense (stats) per share of missing HP, flat
@@ -586,14 +592,17 @@ export interface SkillDef {
   pPenPct?: number;
   /** The unit right behind the target (away from the user) takes this share of the user's basic attack (Power Strike: 1 = 100%). */
   pierce?: number;
-  /** For 'weapon' self areas without a radius: added to the weapon's range (Circle Swing (Spear): -0.5). */
+  /** 'weapon' skills that reach as far as the weapon: added to its range (Circle Swing (Spear), Butt Strike: -0.5; Hook: 1). */
   weaponRangeBonus?: number;
   /** Heals the user for this share of the damage its hits deal (Life Drain). */
   lifeSteal?: number;
   /** Pulls each target this many tiles toward the user (Luring Song), stopping when something is in the way. */
   pull?: number;
-  /** Also hits up to `count` other enemies within `range` of the user, nearest first (Many Heads, Tail Spikes), with `hits` (default: the skill's). */
-  extraTargets?: { count: number; range: number; hits?: DamagePart[] };
+  /**
+   * Also hits up to `count` other enemies within `range` of the user, nearest first (Many Heads, Tail Spikes), with `hits`
+   * (default: the skill's). Without a range: ones it could be aimed at itself (Scatter).
+   */
+  extraTargets?: { count: number; range?: number; hits?: DamagePart[] };
   /** Line skills: hits every unit on the line instead of the first (Keening). */
   pierceLine?: boolean;
   /** Brings `count` units of enemy type `type` onto the field: next to the user, or where the fallen lie within `radius` (Raise Dead). `label`: what they are, for the text ("Skeletons"). `ground`: with fewer bodies than that near, it raises up to that many from the earth beside it. */

@@ -287,7 +287,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
   /** Tile diagram for a skill (user in gold, covered tiles in red/green). */
   private diagram(s: SkillDef, maxSize = 96) {
-    return reachDiagram(this, skillShape(s, this.reachContext()), isSupport(s), maxSize);
+    return reachDiagram(this, skillShape(resolveWeaponSkill(s, weaponOf(this.draft)), this.reachContext()), isSupport(s), maxSize);
   }
 
   /** Make an object show a tooltip while hovered. */

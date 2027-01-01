@@ -30,8 +30,8 @@ describe('weapon tree data', () => {
       mace: ['mace_sunder', 'concuss', 'brutalize', 'shield_slam', 'deep_dents', 'earthshaker'],
       dagger: ['backstab', 'life_risking_strike', 'in_the_zone'],
       greatsword: ['greatsword_cleave', 'wind_up', 'execute', 'life_risking_strike', 'brutalize', 'room_to_swing', 'whirlwind'],
-      spear: ['power_strike'],
-      bow: ['double_strike', 'in_the_zone'],
+      spear: ['power_strike', 'butt_strike', 'spear_set_spear', 'hook', 'keep_away', 'impale'],
+      bow: ['double_strike', 'snap_shot', 'scatter', 'piercing_shot', 'light_feet', 'steady', 'in_the_zone'],
     });
     expect(SKILL_TREES.filter((t) => t.tab === 'warrior').map((t) => [t.name, t.skills.length])).toEqual([['Vanguard', 4], ['Infighter', 4], ['Assassin', 4]]);
     for (const id of Object.keys(WEAPON_SKILLS)) expect(TREE_SKILLS).toContain(id);
@@ -45,7 +45,7 @@ describe('weapon tree data', () => {
       return () => parseContent(d, eq);
     };
     expect(bad((d) => { d.weaponTrees.halberd = { skills: ['execute'] }; })).toThrow(/weaponTrees.halberd.*not a weapon/);
-    expect(bad((d) => { d.weaponTrees.spear.skills.push('flying_kick'); })).toThrow(/weaponTrees.spear.skills\[1\]/);
+    expect(bad((d) => { d.weaponTrees.spear.skills.push('flying_kick'); })).toThrow(/weaponTrees.spear.skills\[6\]/);
     expect(bad((d) => { d.weaponTrees.spear.skills.push('charge'); })).toThrow(/"charge" is already in "skillTrees"/);
     expect(bad((d) => { d.weaponTrees.sword.choices = [['execute']]; })).toThrow(/needs at least two/);
     expect(bad((d) => { d.weaponTrees.sword.choices = [['execute', 'brutalize']]; })).toThrow(/not in this weapon's skills/);

@@ -48,7 +48,7 @@ export const BUILDS: Record<string, Build> = {
   },
   archer: {
     id: 'archer', weapon: 'bow', armor: 'leather',
-    skills: ['double_strike', 'pocket_sand', 'double_strike', 'hit_and_run', 'double_strike', 'in_the_zone', 'shadow_step'],
+    skills: ['double_strike', 'pocket_sand', 'double_strike', 'snap_shot', 'scatter', 'hit_and_run', 'light_feet', 'double_strike', 'in_the_zone', 'shadow_step'],
     passives: ['scout', 'serial', 'soul_reaper', 'bloodlust'],
     body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
@@ -83,6 +83,19 @@ export const TRIAL_BUILDS: Record<string, Build> = {
       'kick', 'blitz', 'charge', 'kick', 'tough_it_out', 'kick'],
     passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
     body: ['health', 'defense', 'pAtk'], talents: FRONT,
+  },
+  lancer: {
+    id: 'lancer', weapon: 'spear', armor: 'mail',
+    skills: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'spear_set_spear', 'charge', 'keep_away', 'power_strike', 'blitz', 'impale', 'tough_it_out',
+      'kick', 'charge', 'kick', 'tough_it_out', 'kick'],
+    passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
+    body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
+  },
+  marksman: {
+    id: 'marksman', weapon: 'bow', armor: 'leather',
+    skills: ['double_strike', 'pocket_sand', 'double_strike', 'snap_shot', 'piercing_shot', 'hit_and_run', 'steady', 'double_strike', 'in_the_zone', 'shadow_step'],
+    passives: ['scout', 'serial', 'soul_reaper', 'bloodlust'],
+    body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
 };
 
