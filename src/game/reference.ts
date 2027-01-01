@@ -34,8 +34,8 @@ const MAGICAL: Talents = { mAtk: 'A', mana: 'A', health: 'B', resist: 'B', defen
 export const BUILDS: Record<string, Build> = {
   guardian: {
     id: 'guardian', weapon: 'sword', offhand: 'shield', armor: 'plate',
-    skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'double_strike', 'shield_slam', 'charge', 'blitz',
-      'double_strike', 'charge', 'tough_it_out', 'kick', 'kick', 'kick', 'sucker_punch'],
+    skills: ['engage', 'double_strike', 'charge', 'parry', 'tough_it_out', 'double_strike', 'shield_slam', 'single_combat', 'charge', 'blitz',
+      'double_strike', 'blade_dance', 'charge', 'tough_it_out', 'kick', 'kick', 'kick'],
     passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
     body: ['health', 'defense', 'pAtk'], talents: FRONT,
   },
@@ -90,6 +90,13 @@ export const TRIAL_BUILDS: Record<string, Build> = {
       'kick', 'charge', 'kick', 'tough_it_out', 'kick'],
     passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
     body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
+  },
+  rogue: {
+    id: 'rogue', weapon: 'dagger', offhand: 'dagger', armor: 'leather',
+    skills: ['backstab', 'sidestep', 'flicker_strike', 'backstab', 'dagger_poisoned_blade', 'hit_and_run', 'rhythm', 'flicker_strike', 'backstab', 'in_the_zone',
+      'kick', 'sucker_punch', 'pocket_sand', 'kick', 'kick'],
+    passives: ['bloodlust', 'soul_reaper', 'serial', 'fighting_spirit'],
+    body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
   marksman: {
     id: 'marksman', weapon: 'bow', armor: 'leather',

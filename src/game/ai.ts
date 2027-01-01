@@ -314,6 +314,7 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
     const shot = battle.def(u, skill.loads);
     score += RELOAD_COUNTS * (u.engagedWith ? 0.5 : 1) * Math.max(0, ...battle.knownFoes(u).map(({ foe }) => battle.previewHits(u, shot, foe).reduce((a, b) => a + b, 0)));
   }
+  score += parryWorth(battle, u, skill);
   // Spawn Brood, Raise Dead: more fighters on its side.
   if (skill.summon) score += battle.summonCount(u, skill.summon) * ENEMIES[skill.summon.type].stats.health * (skill.summon.healthPct ?? 1) * SUMMON_VALUE;
   // Vanish, Mist Form: slipping out of sight is worth it when hurt and in danger.
@@ -321,6 +322,17 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
     if (ratio(u) < 0.6) score += Math.min(u.hp, threatAt(battle, u, from)) * 0.6;
   }
   return score;
+}
+
+/** Does `skill` ready its user to parry (Parry)? */
+const parryOf = (skill: SkillDef) => skill.selfStatus?.map((a) => STATUSES[a.status].parry).find(Boolean);
+
+/** Parry: what it takes off its opponent's best blow, and the blow back. Nothing without an opponent, or if it's parrying already. */
+function parryWorth(battle: Battle, u: Unit, skill: SkillDef): number {
+  const parry = parryOf(skill);
+  const opp = battle.opponentOf(u);
+  if (!parry || !opp || u.statuses.some((s) => STATUSES[s.id]?.parry)) return 0;
+  return -parry.damage * bestBlow(battle, opp, u) + parry.counter * battle.previewHits(u, battle.basicAttack(u), opp).reduce((a, b) => a + b, 0);
 }
 
 /**
@@ -592,6 +604,9 @@ function bestTurn(battle: Battle, u: Unit, from: Point, list: Option[]): Option 
         return foes.some((t) => d.lost.includes(t) && !shot(t)) || (!!d.holds && foes.length > 0 && !foes.includes(d.holds));
       });
       if (blocked) continue;
+      // Parry: once the blow that fits with it has landed (that may finish the opponent).
+      if (parryOf(o.skill) && (done.length ? done.some((d) => d.freed || d.lost.some((t) => t.uid === u.engagedWith))
+        : sorted.some((p) => p !== o && cost(p) <= left - spent && battle.skillMana(u, p.skill) <= mana - mp && aims.get(p)!.some((t) => t.uid === u.engagedWith)))) continue;
       // Concuss: after the blow that gives the status it goes by (Sunder), not before.
       const given = (d: SkillDef, status: string) => !!d.applyStatus?.some((a) => a.status === status);
       if (o.skill.applyStatus?.some((a) => a.ifStatus && !done.some((d) => given(battle.def(u, d.id), a.ifStatus!)) && !foes.some((t) => t.statuses.some((s) => s.id === a.ifStatus))
@@ -1230,6 +1245,31 @@ function workLightStep(battle: Battle, u: Unit): AiStep | null {
   return u.ap < AP_PER_TURN && back.worth > stay ? { do: 'move', to: back.to } : null;
 }
 
+/** What a Sidestep has to gain to be worth its mana, as a share of a basic attack. */
+const SIDESTEP_GAIN = 0.15;
+
+/** Sidestep: the tile around an enemy next to `u` from which it could do more with the AP left after it than it can with all of its AP from here. */
+const sideStep = (battle: Battle, u: Unit): AiStep | null => deciding(battle, () => workSideStep(battle, u));
+
+function workSideStep(battle: Battle, u: Unit): AiStep | null {
+  const id = battle.skillIds(u).find((x) => SKILLS[x].aroundEnemy);
+  const skill = id && battle.def(u, id);
+  if (!skill || u.ap <= battle.apCost(u, skill) || !battle.canUseSkill(u, skill.id)) return null;
+  const mana = u.mp - battle.skillMana(u, skill);
+  const foes = battle.knownFoes(u);
+  const basic = Math.max(0, ...foes.map(({ foe }) => battle.previewHits(u, battle.basicAttack(u), foe).reduce((a, b) => a + b, 0)));
+  let most = (bestUse(battle, u, u, options(battle, u, u, false))?.score ?? 0) + basic * SIDESTEP_GAIN;
+  let to: Point | null = null;
+  for (const tile of battle.rangeTiles(u, skill)) {
+    // (Going there takes as much AP as walking would.)
+    const there = bestUse(battle, u, tile, options(battle, u, tile, false).filter((o) => battle.skillMana(u, o.skill) <= mana))?.score ?? 0;
+    if (there <= most + EPS) continue;
+    most = there;
+    to = tile;
+  }
+  return to && { do: 'use', id: skill.id, target: to };
+}
+
 /** The share of a neighbour's attack a tile's crowding is worth: it may not attack at all, or may move off first. */
 const CROWDING_COUNTS = 0.6;
 
@@ -1521,9 +1561,9 @@ export function* aiActions(battle: Battle, u: Unit): Generator<AiStep, void, voi
   }
   yield* frees();
   for (let i = 0; i < MAX_ACTIONS && on(); i++) {
-    const light = lightStep(battle, u);
-    if (light) {
-      yield light;
+    const step = lightStep(battle, u) ?? sideStep(battle, u);
+    if (step) {
+      yield step;
       continue;
     }
     const action = bestAction(battle, u);

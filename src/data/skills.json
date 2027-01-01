@@ -55,6 +55,10 @@
     "nextWeaponAttackPct": "Statuses: the user's next weapon attack deals this much more, then the status is gone (Wound Up: 0.3).",
     "deepens": "Passives: statuses the unit puts on others are this many times as strong, by status id (Deep Dents: corrode 1.6, so -25% becomes -40%).",
     "roomToSwing": "Passives: enemies next to the unit take nothing off its P.Atk and M.Atk (Spacing). Allies and walls still do.",
+    "parry": "Statuses: { damage, counter }: the first attack from the enemy the unit is engaged with changes by this share (-0.5 = half), and the unit hits back with its free basic attack at the counter's share; that uses the status up (Parrying).",
+    "duelBonus": "Passives: + this share of damage to the enemy the unit is engaged with, while no other enemy is next to it (Single Combat: 0.15).",
+    "rhythm": "Passives: { step, max }: each attack on the same enemy in a turn deals this share more than the last, up to max (Rhythm: 0.1 and 0.3).",
+    "aroundEnemy": "For target emptyTile: the user runs there around an enemy next to it, past whoever stands in the way; while engaged, only around its opponent (Sidestep).",
     "stepAttack": "Passives: the first enemy to walk, charge or leap next to the unit each turn takes its free basic attack at this share of the damage, while it isn't engaged (Keep Away: 0.5).",
     "shotsKeepMove": "Passives: the unit's shots (a bow's, but not its Melee mode) leave its movement AP for last, so it can still move after one (Light Feet).",
     "steadyRange": "Passives: while the unit hasn't moved this turn, its shots reach this many tiles further and cover doesn't weaken them (Steady: 1).",
@@ -140,6 +144,7 @@
     "corrode": { "name": "Corrode", "debuff": true, "stacking": false, "tick": "end", "statPct": { "defense": -0.25 }, "description": "-25% Defense." },
     "revealed": { "name": "Revealed", "debuff": true, "stacking": false, "tick": "end", "unresisted": true, "reveals": true, "description": "Seen by the other side through fog of war, and can't be Stealthed (Stealth is removed). Can't be resisted." },
     "purified": { "name": "Purified", "debuff": false, "stacking": false, "tick": "start", "statMods": { "resist": 100 }, "description": "+100 Resist until the start of your turn after next (from Deep Cleanse)." },
+    "parrying": { "name": "Parrying", "debuff": false, "stacking": false, "tick": "start", "parry": { "damage": -0.5, "counter": 0.5 }, "description": "Until the start of your next turn, the first attack from the enemy you're engaged with deals half damage, and you hit back with a free basic attack at 50% damage." },
     "pinned": { "name": "Pinned", "debuff": true, "stacking": false, "frozen": true, "tick": "end", "description": "Can't move for one turn. It loses its movement AP, and Pinned wears off at the end of that turn." },
     "unyielding": { "name": "Unyielding", "debuff": false, "stacking": false, "tick": "start", "debuffImmune": true, "description": "Immune to debuffs (status effects) until the start of your next turn." },
     "wound_up": { "name": "Wound Up", "debuff": false, "stacking": false, "tick": "end", "nextWeaponAttackPct": 0.3, "description": "The next weapon attack this turn deals 30% more damage." },
@@ -175,6 +180,43 @@
       "tags": ["melee", "physical"],
       "target": "unit", "affects": "enemy", "range": 1.5, "weaponRange": 1, "minRange": 1, "cooldown": 1,
       "hits": [{ "pAtk": 1 }], "engageWithin": 1.5
+    },
+    "parry": {
+      "name": "Parry", "description": "Ready your blade: until your next turn, the first attack from the enemy you're engaged with deals half damage, and you hit back at 50%.",
+      "tags": [],
+      "target": "self", "affects": "ally", "range": 0, "minRange": 0, "ap": 1, "cooldown": 2, "mana": 20, "level": 3,
+      "selfStatus": [{ "status": "parrying", "turns": 1 }]
+    },
+    "single_combat": {
+      "name": "Single Combat", "description": "You deal 15% more damage to the enemy you're engaged with while no other enemy is next to you.",
+      "tags": ["passive", "mastery"],
+      "target": "passive", "affects": "ally", "range": 0, "level": 8,
+      "duelBonus": 0.15
+    },
+    "blade_dance": {
+      "name": "Blade Dance", "description": "Three quick cuts at one enemy.",
+      "tags": ["weapon"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "ap": 3, "cooldown": 4, "mana": 60, "level": 12,
+      "basicAttack": 3, "basicAttackDamage": [0.8, 0.8, 0.8]
+    },
+    "sidestep": {
+      "name": "Sidestep", "description": "Slip to any free tile around an enemy next to you, such as the one behind it, past whoever is in the way. While engaged, only around your opponent.",
+      "tags": [],
+      "target": "emptyTile", "affects": "ally", "range": 3, "minRange": 1, "ap": 1, "cooldown": 3, "mana": 20, "level": 3,
+      "aroundEnemy": true
+    },
+    "dagger_poisoned_blade": {
+      "name": "Poisoned Blade", "description": "Cut an enemy with a poisoned blade.",
+      "tags": ["weapon", "debuff"],
+      "target": "unit", "affects": "enemy", "range": 1.5, "minRange": 1, "cooldown": 2, "mana": 30, "level": 5,
+      "basicAttack": 1,
+      "applyStatus": [{ "status": "poison", "stacks": 2, "turns": 3 }]
+    },
+    "rhythm": {
+      "name": "Rhythm", "description": "Each attack on the same enemy in a turn deals 10% more than the last, up to +30%.",
+      "tags": ["passive", "mastery"],
+      "target": "passive", "affects": "ally", "range": 0, "level": 8,
+      "rhythm": { "step": 0.1, "max": 0.3 }
     },
     "mace_sunder": {
       "name": "Sunder", "description": "Cave in an enemy's armor, leaving gaps for everyone's next blows.",
@@ -1483,9 +1525,9 @@
 
   "weaponTrees": {
     "_comment": "What each weapon teaches (by its id in equipment.json), for a skill point a rank like the other trees: only while it's in hand. choices: skills of a tree of which only one can be learned. A skill can be in several weapons' trees; a weapon without one here teaches nothing.",
-    "sword": { "skills": ["double_strike", "execute", "shield_slam"], "choices": [["execute", "shield_slam"]] },
+    "sword": { "skills": ["double_strike", "parry", "execute", "shield_slam", "single_combat", "blade_dance"], "choices": [["execute", "shield_slam"]] },
     "mace": { "skills": ["mace_sunder", "concuss", "brutalize", "shield_slam", "deep_dents", "earthshaker"], "choices": [["brutalize", "shield_slam"]] },
-    "dagger": { "skills": ["backstab", "life_risking_strike", "in_the_zone"] },
+    "dagger": { "skills": ["backstab", "sidestep", "life_risking_strike", "dagger_poisoned_blade", "rhythm", "in_the_zone"], "choices": [["life_risking_strike", "dagger_poisoned_blade"]] },
     "greatsword": { "skills": ["greatsword_cleave", "wind_up", "execute", "life_risking_strike", "brutalize", "room_to_swing", "whirlwind"], "choices": [["execute", "life_risking_strike", "brutalize"]] },
     "spear": { "skills": ["power_strike", "butt_strike", "spear_set_spear", "hook", "keep_away", "impale"], "choices": [["spear_set_spear", "hook"]] },
     "bow": { "skills": ["double_strike", "snap_shot", "scatter", "piercing_shot", "light_feet", "steady", "in_the_zone"], "choices": [["scatter", "piercing_shot"], ["light_feet", "steady"]] }

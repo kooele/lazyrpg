@@ -77,7 +77,8 @@ export function skillShape(s: SkillDef, ctx: ReachContext): { kind: 'targets' | 
     default: {
       const r = rangeFor(s, ctx);
       const min = minRangeFor(s, ctx);
-      scan(r, (_p, d) => d >= min - EPS && withinRange(d, r));
+      // (Sidestep: the tiles around an enemy on any of those around you.)
+      scan(r, (p, d) => d >= min - EPS && withinRange(d, r) && (!s.aroundEnemy || Math.max(Math.abs(p.x), Math.abs(p.y)) <= 2));
       return { kind: 'targets', tiles };
     }
   }

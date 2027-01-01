@@ -26,9 +26,9 @@ const learn = (c: Character, ...ids: string[]) => ids.forEach((id) => expect(lea
 describe('weapon tree data', () => {
   it('each weapon but the Staff teaches skills of its own; Weapon Master is gone', () => {
     expect(Object.fromEntries(Object.entries(WEAPON_TREES).map(([w, t]) => [w, t!.skills]))).toEqual({
-      sword: ['double_strike', 'execute', 'shield_slam'],
+      sword: ['double_strike', 'parry', 'execute', 'shield_slam', 'single_combat', 'blade_dance'],
       mace: ['mace_sunder', 'concuss', 'brutalize', 'shield_slam', 'deep_dents', 'earthshaker'],
-      dagger: ['backstab', 'life_risking_strike', 'in_the_zone'],
+      dagger: ['backstab', 'sidestep', 'life_risking_strike', 'dagger_poisoned_blade', 'rhythm', 'in_the_zone'],
       greatsword: ['greatsword_cleave', 'wind_up', 'execute', 'life_risking_strike', 'brutalize', 'room_to_swing', 'whirlwind'],
       spear: ['power_strike', 'butt_strike', 'spear_set_spear', 'hook', 'keep_away', 'impale'],
       bow: ['double_strike', 'snap_shot', 'scatter', 'piercing_shot', 'light_feet', 'steady', 'in_the_zone'],
@@ -71,7 +71,7 @@ describe('learning from a weapon', () => {
   it('each weapon has pick-ones of its own', () => {
     expect(choiceWith(hero('sword'), 'execute')).toEqual(['shield_slam']);
     expect(choiceWith(hero('greatsword'), 'execute')).toEqual(['life_risking_strike', 'brutalize']);
-    expect(choiceWith(hero('dagger'), 'life_risking_strike')).toEqual([]);
+    expect(choiceWith(hero('dagger'), 'life_risking_strike')).toEqual(['dagger_poisoned_blade']);
     const c = hero('greatsword');
     learn(c, 'execute');
     expect(nodeState(c, 'brutalize')).toBe('notChosen');

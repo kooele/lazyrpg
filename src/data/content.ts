@@ -297,6 +297,10 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       thisTurnOnly: S.bool(st.thisTurnOnly, `${p}.thisTurnOnly`) || undefined,
       freeBasicAttacks: S.bool(st.freeBasicAttacks, `${p}.freeBasicAttacks`) || undefined,
       nextWeaponAttackPct: S.optNum(st.nextWeaponAttackPct, `${p}.nextWeaponAttackPct`),
+      parry: st.parry === undefined ? undefined : (() => {
+        const o = S.obj(st.parry, `${p}.parry`);
+        return { damage: S.num(o.damage, `${p}.parry.damage`), counter: S.num(o.counter, `${p}.parry.counter`) };
+      })(),
       freeAttackFalloff: S.optNum(st.freeAttackFalloff, `${p}.freeAttackFalloff`),
       ownTurnOnly: S.bool(st.ownTurnOnly, `${p}.ownTurnOnly`) || undefined,
       casterScaled: st.casterScaled === undefined ? undefined : (() => {
@@ -467,6 +471,12 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       defensePerMissingHp: S.optNum(r.defensePerMissingHp, `${p}.defensePerMissingHp`),
       roomToSwing: S.bool(r.roomToSwing, `${p}.roomToSwing`) || undefined,
       stepAttack: S.optNum(r.stepAttack, `${p}.stepAttack`),
+      duelBonus: S.optNum(r.duelBonus, `${p}.duelBonus`),
+      rhythm: r.rhythm === undefined ? undefined : (() => {
+        const o = S.obj(r.rhythm, `${p}.rhythm`);
+        return { step: S.num(o.step, `${p}.rhythm.step`), max: S.num(o.max, `${p}.rhythm.max`) };
+      })(),
+      aroundEnemy: S.bool(r.aroundEnemy, `${p}.aroundEnemy`) || undefined,
       shotsKeepMove: S.bool(r.shotsKeepMove, `${p}.shotsKeepMove`) || undefined,
       steadyRange: S.optNum(r.steadyRange, `${p}.steadyRange`),
       deepens: r.deepens === undefined ? undefined : Object.fromEntries(entries(S.obj(r.deepens, `${p}.deepens`)).map(([st, n]) => {
@@ -544,7 +554,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         return { status: st, turns: S.num(o.turns, `${p}.aura.turns`), radius: S.num(o.radius, `${p}.aura.radius`) };
       })(),
     };
-    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'opponentDamage', 'shieldWall', 'roomToSwing', 'deepens', 'stepAttack', 'shotsKeepMove', 'steadyRange',
+    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'opponentDamage', 'shieldWall', 'roomToSwing', 'deepens', 'stepAttack', 'duelBonus', 'rhythm', 'shotsKeepMove', 'steadyRange',
       'opportunityPin', 'rerollStatus', 'allySpellStatus', 'allySpellShield', 'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'lightFooted', 'passThrough', 'onDeathSpawn', 'aura'] as const;
     for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
@@ -558,6 +568,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.target === 'ground' && !skill.zone && !skill.shape && !skill.aoeRadius) fail('skills.json', `${p}.zone`, 'is required for target "ground" (or a "shape" or "aoeRadius" to hit)');
     if (skill.pierceLine && skill.target !== 'line') fail('skills.json', `${p}.pierceLine`, 'goes with target "line"');
     if (skill.cone?.attack && !skill.hits && !skill.basicAttack && !skill.applyStatus) fail('skills.json', `${p}.cone.attack`, 'needs "hits" or "applyStatus" (what the cone does)');
+    if (skill.aroundEnemy && skill.target !== 'emptyTile') fail('skills.json', `${p}.aroundEnemy`, 'goes with target "emptyTile"');
     if (skill.extraTargets && skill.target !== 'unit') fail('skills.json', `${p}.extraTargets`, 'goes with target "unit"');
     if (skill.followUp && !skill.charge) fail('skills.json', `${p}.followUp`, 'needs "charge" (the follow-up is a second charge)');
     if ((skillTags.includes('movement') || skillTags.includes('leap')) && skill.rangeScale === undefined && !(Array.isArray(r.inherits) && r.inherits.includes('rangeScale'))) fail('skills.json', `${p}.rangeScale`, 'is required for "movement" and "leap" skills');
@@ -943,7 +954,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.pierce) parts.push(`${pct(s.pierce)} basic attack damage to the unit behind the target`);
   if (s.basicAttack) {
     const dmg = s.basicAttackDamage;
-    if (dmg && dmg.some((m) => m !== 1)) parts.push(`Basic attack${s.basicAttack > 1 ? ` x${s.basicAttack}` : ''} (${dmg.map(pct).join(', then ')} damage)`);
+    if (dmg && dmg.some((m) => m !== 1)) parts.push(`Basic attack${s.basicAttack > 1 ? ` x${s.basicAttack}` : ''} (${dmg.length > 1 && dmg.every((m) => m === dmg[0]) ? `${pct(dmg[0])} damage each` : `${dmg.map(pct).join(', then ')} damage`})`);
     else parts.push(s.basicAttack > 1 ? `Basic attack x${s.basicAttack}` : 'Basic attack');
   }
   if (s.extraTargets) parts.push(`Also ${s.extraTargets.hits ? s.extraTargets.hits.map(damageText).join(', then ') : 'hits'} ${s.extraTargets.count === 1 ? 'one more enemy' : `up to ${s.extraTargets.count} more enemies`} ${s.extraTargets.range === undefined ? 'in range' : `within ${tiles(s.extraTargets.range)}`}`);
@@ -989,6 +1000,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.bounce) parts.push(`Bounces to the nearest other enemy within ${tiles(s.bounce.range)}, ${pct(s.bounce.falloff)} less damage each bounce (${bounceScales(s.bounce.falloff).map(pct).join(', ')})`);
   if (s.stealEngagement) parts.push("Steals the target's engagement with someone else");
   if (s.engageWithin) parts.push(s.engageWithin <= 1.5 ? 'Engages an adjacent target' : `Engages a target within ${tiles(s.engageWithin)}`);
+  if (s.aroundEnemy) parts.push('Move to a free tile around an enemy next to you');
   if (s.cleanse) parts.push('Removes all debuffs');
   if (s.stabilize) parts.push('Stops the bleeding of an ally who fell next to you: they stay down, but they live');
   if (s.toggleStatus) {

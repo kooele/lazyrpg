@@ -1,7 +1,7 @@
 # Weapons, Off Hands and Weapon Skill Trees (Plan)
 
-Status: **steps 1 and 2 are built, in 0.5:** the hands, and the weapons' trees with the skills the game already had. Of the new
-skills (step 3), the **Mace's, the Greatsword's, the Spear's and the Bow's** are built too. Main weapons and off hands are separate pieces, each main weapon
+Status: **steps 1 and 2 are built, in 0.5:** the hands, and the weapons' trees with the skills the game already had. The new
+skills (step 3) are built for **every weapon but the Staff**. Main weapons and off hands are separate pieces, each main weapon
 gets its own tree, off hands bring a small fixed effect, and Weapon Master is broken up among the weapons. The weapons are
 there for physical fighters: spellcasters all carry a Staff for now, and magic weapons are a design of their own for
 later. Numbers are starting points for a balance pass. ★ needs a new mechanic; ✓ is a skill the game has today.
@@ -118,7 +118,7 @@ and Run).
 
 ## The trees
 
-### Sword: Duelist
+### Sword: Duelist (Built)
 
 Wins one on one. The plainest weapon, so the off hand matters most here.
 
@@ -144,7 +144,7 @@ Half of the target's Defense already means nothing to it. The tree opens the arm
 | 8 | Deep Dents ★ | Mastery | Your Corrode takes 40% Defense instead of 25% |
 | 12 | Earthshaker | 3 AP, 70 mana, cd 5 | 130% to everyone within 2 tiles, and Staggers them |
 
-### Dagger: Assassin
+### Dagger: Assassin (Built)
 
 Small hits that add up, and big ones from the right place. The best weapon for enchantments.
 
@@ -221,5 +221,5 @@ switching back relearns it if the points are free.
 1. **Hands** (built in 0.5): the off-hand slot, the split weapons and their art, the Smithy and Equipment screens, enemies' kits
    and the classes.
 2. **Trees with today's skills** (built in 0.5): the Weapon tab, refunds, the eight ✓ skills in their new places, and the new Double Strike.
-3. **New skills,** a weapon at a time: Mace, Greatsword, Spear and Bow (built), then Sword and Dagger, and the Staff last.
+3. **New skills,** a weapon at a time: Mace, Greatsword, Spear, Bow, Sword and Dagger (built); the Staff is left.
 4. **A full balance pass** (`tools/balance/README.md`), which also covers the move to 3 AP and steps 1 and 2.

@@ -1982,6 +1982,7 @@ export class BattleScene extends Phaser.Scene {
       : this.action.target === 'move' ? `${c} a tile to dash to`
       : this.action.target === 'line' ? `${c} how far along the line to ${hasTag(this.action, 'projectile') ? 'shoot' : 'thrust'}`
         : this.action.target === 'self' ? `${c} inside the box to use it`
+          : this.action.aroundEnemy ? `${c} a free tile around an enemy next to you`
           : this.action.push ? `${c} a target, then the direction to push it`
             : this.action.followUp ? `${c} a target, then a second one${this.action.followUp > 1 ? ' (later ones go for the nearest)' : ''}` : `${c} a tile in the box`;
     const then = this.plan ? '; the unit makes the planned move first' : '';
@@ -2491,6 +2492,7 @@ export class BattleScene extends Phaser.Scene {
     if (hasTag(s, 'disengage') && b.opponentOf(u)) lines.push(`→ Breaks Away from ${b.opponentOf(u)!.character.name} (no free attack)`);
     for (const a of s.selfStatus ?? []) lines.push(`→ You: ${STATUSES[a.status].name} (${STATUSES[a.status].description})`);
     if (s.teleport && !s.charge) return [...lines, '→ Teleport Here'].join('\n');
+    if (s.aroundEnemy) return '→ Step Here';
     if (s.toggleStatus && !b.isToggledOn(u, s.toggleStatus) && b.toggleHpCost(u, s.toggleStatus)) lines.push(`→ You: -${b.toggleHpCost(u, s.toggleStatus)} HP Now and Each Turn It Stays On`);
     if (hasTag(s, 'leap') && s.target === 'emptyTile') lines.push(s.hits?.length ? '→ Leap Here, Then Slam Down' : '→ Leap Here');
     if (s.charge) {
@@ -2794,7 +2796,7 @@ export class BattleScene extends Phaser.Scene {
     await flushReaction();
     this.flashArea(s, u, target);
     const detail = summary.length ? `: ${summary.join(', ')}`
-      : s.cone && !s.cone.attack ? ' and watches the area.' : s.teleport ? '.' : s.hits?.length ? ' — it hits nothing.' : ' — it has no effect.';
+      : s.cone && !s.cone.attack ? ' and watches the area.' : s.teleport || s.aroundEnemy ? '.' : s.hits?.length ? ' — it hits nothing.' : ' — it has no effect.';
     // An unseen caster stays ???; its skill shows only if it lands where the party can see (else its effects on
     // units the party can see still show).
     const skill = this.seen(u) || this.skillInSight(u, s, target, events) ? s.name : null;

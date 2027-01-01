@@ -311,6 +311,8 @@ export interface StatusDef {
   freeAttackFalloff?: number;
   /** The unit's next weapon attack deals this much more, and uses the status up (Wound Up: 0.3). */
   nextWeaponAttackPct?: number;
+  /** The first attack from the unit's opponent changes by `damage` (-0.5 = half), and it hits back at `counter` of its basic attack; that uses the status up (Parrying). */
+  parry?: { damage: number; counter: number };
   /** From onKillStatus: only given for a kill on the unit's own turn (Serial's extra basic attack). */
   ownTurnOnly?: boolean;
   /** Leaves a zone on the unit's tile when applied (Explosion: Burning Ground), from the applier's stats. */
@@ -468,6 +470,8 @@ export interface SkillDef {
   cleanse?: boolean;
   /** For target 'self': affect units within this distance of the caster. For 'emptyTile' (Heroic Leap): of the tile it lands on. */
   aoeRadius?: number;
+  /** For target 'emptyTile': the user runs there around an enemy next to it, past whoever is in the way (Sidestep). */
+  aroundEnemy?: boolean;
   cone?: ConeDef;
   /** For target 'ground': the zone it places. */
   zone?: ZoneDef;
@@ -565,6 +569,10 @@ export interface SkillDef {
   deepens?: Record<string, number>;
   /** Enemies next to the unit don't lower its attack (Spacing; Room to Swing). */
   roomToSwing?: boolean;
+  /** More damage to the enemy the unit is engaged with, by this share, while no other enemy is next to it (Single Combat: 0.15). */
+  duelBonus?: number;
+  /** Each attack on the same enemy in a turn deals `step` more than the last, up to `max` (Rhythm). */
+  rhythm?: { step: number; max: number };
   /** The first enemy to walk, charge or leap next to the unit each turn takes its basic attack at this share, for free, while it isn't engaged (Keep Away: 0.5). */
   stepAttack?: number;
   /** Shots (see Battle.isShot) spend the unit's movement AP last, so it can still move after one (Light Feet). */

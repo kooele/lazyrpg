@@ -120,6 +120,8 @@ export interface Unit {
   weaponDisabled: boolean;
   /** Selected mode of a weapon with modes (the Bow): index into its basic attack's modes. Kept on the character between battles. */
   weaponMode: number;
+  /** How many attacks it has made on each enemy this turn, by uid (Rhythm). */
+  struck?: Record<string, number>;
   /** Struck the first enemy to step next to it this turn (Keep Away). */
   keptAway?: boolean;
   /** Free basic attacks paid this turn by a status with a falloff (Serial): each one deals less than the last. */
@@ -465,8 +467,11 @@ export interface GroundEffect {
   pct: number;
 }
 
-/** Does this skill's damage come from a projectile, straight or arcing? Undergrowth hides a unit from those. */
+/** The 8 tiles around one, in order going round. */
+const AROUND: readonly Point[] = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].map(([x, y]) => ({ x, y }));
+
 const PROJECTILE_TAGS = ['projectile', 'indirect'];
+/** Does this skill's damage come from a projectile, straight or arcing? Undergrowth hides a unit from those. */
 export const isProjectile = (s: SkillDef) => PROJECTILE_TAGS.some((t) => hasTag(s, t));
 
 /** Chance (0-1) to shrug off a debuff: Resist / (defenseScale + Resist), the same curve as Defense. */
@@ -641,7 +646,7 @@ export class Battle {
   }
 
   /** The value of a numeric passive field summed over the unit's passives (0 without any). */
-  passiveSum(u: Unit, field: 'flankBonus' | 'projectileResist' | 'physicalResist' | 'stealthStrikeBonus' | 'regenPct' | 'opponentDamage' | 'steadyRange'): number {
+  passiveSum(u: Unit, field: 'flankBonus' | 'projectileResist' | 'physicalResist' | 'stealthStrikeBonus' | 'regenPct' | 'opponentDamage' | 'steadyRange' | 'duelBonus'): number {
     let n = 0;
     for (const sk of this.passives(u)) n += sk[field] ?? 0;
     return n;
@@ -1188,9 +1193,9 @@ export class Battle {
     return pct ? Math.max(1, Math.round(u.stats.health * pct)) : 0;
   }
 
-  /** Movement actions (Hit and Run's free move allows only these): Dash, and Movement, Leap and Teleport skills. */
+  /** Movement actions (Hit and Run's free move allows only these): Dash, Sidestep, and Movement, Leap and Teleport skills. */
   isMovementSkill(s: SkillDef): boolean {
-    return s.target === 'move' || hasTag(s, 'movement') || hasTag(s, 'leap') || hasTag(s, 'teleport');
+    return s.target === 'move' || hasTag(s, 'movement') || hasTag(s, 'leap') || hasTag(s, 'teleport') || !!s.aroundEnemy;
   }
 
   /** Frozen units can't move (see the Frozen status). */
@@ -1198,9 +1203,9 @@ export class Battle {
     return u.statuses.some((s) => STATUSES[s.id]?.frozen);
   }
 
-  /** Skills that move the user on its own feet (Dash, Charge, Movement and Leap skills); teleports don't count. */
+  /** Skills that move the user on its own feet (Dash, Sidestep, Charge, Movement and Leap skills); teleports don't count. */
   private movesUser(s: SkillDef): boolean {
-    return s.target === 'move' || hasTag(s, 'movement') || hasTag(s, 'leap') || (!!s.charge && !s.teleport);
+    return s.target === 'move' || hasTag(s, 'movement') || hasTag(s, 'leap') || !!s.aroundEnemy || (!!s.charge && !s.teleport);
   }
 
   // ---- engagement ------------------------------------------------------------------
@@ -2279,7 +2284,7 @@ export class Battle {
     for (const o of this.units) if (o !== u && o.team === u.team && o.walked) o.locked = true;
   }
 
-  private walk(u: Unit, full: Point[]): MoveResult {
+  private walk(u: Unit, full: Point[], past = false): MoveResult {
     if (full.length) u.overwatch = null; // it was watching from where it stood
     const result: MoveResult = { path: [], triggers: [], interrupted: false };
     for (const step of full) {
@@ -2287,8 +2292,8 @@ export class Battle {
       // Walking into an enemy it didn't know about: stop short, and the hidden unit is found (loses Stealth).
       const hidden = this.unitAt(step.x, step.y);
       const last = step === full[full.length - 1];
-      // Flying or incorporeal units pass over the units they know are there.
-      if (hidden && !last && this.movementRules(u).through && !(hidden.team !== u.team && this.hiddenFrom(u, hidden))) {
+      // Flying or incorporeal units pass over the units they know are there; a Sidestep (`past`) slips by them.
+      if (hidden && !last && (past || this.movementRules(u).through) && !(hidden.team !== u.team && this.hiddenFrom(u, hidden))) {
         u.x = step.x;
         u.y = step.y;
         result.path.push(step);
@@ -2498,7 +2503,7 @@ export class Battle {
       case 'emptyTile': {
         if (d < minRange - EPS || !withinRange(d, range)) return false;
         const occupant = this.occupantFrom(caster, from, tile);
-        return passable(this.map, tile.x, tile.y) && !occupant;
+        return passable(this.map, tile.x, tile.y) && !occupant && (!skill.aroundEnemy || !!this.pathAround(caster, tile, from));
       }
       case 'ground': {
         if (d < minRange - EPS || !withinRange(d, range)) return false;
@@ -2516,6 +2521,37 @@ export class Battle {
       case 'passive':
         return false;
     }
+  }
+
+  /**
+   * Sidestep: the way from `from` to `tile` around an enemy that's next to both (its opponent, for an engaged unit), over
+   * the tiles around that enemy: the way past the fewest others, then the shortest, or null if there's none.
+   */
+  pathAround(caster: Unit, tile: Point, from: Point = caster): Point[] | null {
+    let best: Point[] | null = null;
+    let fewest = Infinity;
+    const near = (e: Unit, p: Point) => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) === 1;
+    for (const e of this.living()) {
+      if (e.team === caster.team || this.hiddenFrom(caster, e) || (caster.engagedWith && caster.engagedWith !== e.uid) || !near(e, from) || !near(e, tile)) continue;
+      const at = (i: number) => ({ x: e.x + AROUND[(i + 8) % 8].x, y: e.y + AROUND[(i + 8) % 8].y });
+      const start = AROUND.findIndex((d) => e.x + d.x === from.x && e.y + d.y === from.y);
+      for (const way of [1, -1]) {
+        const path: Point[] = [];
+        let others = 0;
+        for (let i = start + way; path.length < 7; i += way) {
+          const p = at(i);
+          if (!passable(this.map, p.x, p.y)) break;
+          path.push(p);
+          if (p.x !== tile.x || p.y !== tile.y) {
+            if (this.occupantFrom(caster, from, p)) others++;
+            continue;
+          }
+          if (!best || others < fewest || (others === fewest && path.length < best.length)) [best, fewest] = [path, others];
+          break;
+        }
+      }
+    }
+    return best;
   }
 
   /**
@@ -3040,7 +3076,7 @@ export class Battle {
 
   /**
    * Passives that change a hit's damage: the attacker's Pack Tactics (more when an ally of its stands next to the
-   * target), the target's Guard (less from its opponent), Stony Hide (less from projectiles) and Incorporeal (less Physical
+   * target), Single Combat and Rhythm, the target's Guard and Parry (less from its opponent), Stony Hide (less from projectiles) and Incorporeal (less Physical
    * damage).
    */
   private passiveDamagePcts(attacker: Unit, target: Unit, type: DamageType, projectile: boolean): number[] {
@@ -3049,6 +3085,17 @@ export class Battle {
     if (flank && this.living(attacker.team).some((a) => a !== attacker && dist(a, target) <= 1.5 + EPS)) out.push(flank);
     // Guard: a shield is at its best against the one enemy its bearer is engaged with.
     if (target.engagedWith === attacker.uid) out.push(this.passiveSum(target, 'opponentDamage'));
+    // Parrying: the first attack from its opponent does half (strike uses it up).
+    if (target.engagedWith === attacker.uid) for (const s of target.statuses) out.push(STATUSES[s.id]?.parry?.damage ?? 0);
+    // Single Combat: more against its opponent, with no other enemy it can see beside it.
+    const duel = attacker.engagedWith === target.uid ? this.passiveSum(attacker, 'duelBonus') : 0;
+    if (duel) {
+      const at = this.placeOf(attacker);
+      if (!this.living().some((o) => o !== target && o.team !== attacker.team && !this.hiddenFrom(attacker, o) && dist(at, o) <= 1.5 + EPS)) out.push(duel);
+    }
+    // Rhythm: more with each attack on the same enemy this turn.
+    const times = attacker.struck?.[target.uid];
+    if (times) for (const { rhythm } of this.passives(attacker)) if (rhythm) out.push(Math.min(rhythm.max, rhythm.step * times));
     if (projectile) out.push(-this.passiveSum(target, 'projectileResist'));
     if (type === 'physical') out.push(-this.passiveSum(target, 'physicalResist'));
     return out;
@@ -4090,8 +4137,9 @@ export class Battle {
       u.y = tile.y;
       events.push({ type: 'move', target: u.uid, from: origin, to: { ...tile }, kind: 'teleport' });
       events.push(...this.zoneHits(u, tile, 1));
-    } else if (hasTag(skill, 'leap') && skill.target === 'emptyTile') {
-      this.leapTo(u, tile, events);
+    } else if ((skill.aroundEnemy || hasTag(skill, 'leap')) && skill.target === 'emptyTile') {
+      if (skill.aroundEnemy) this.runTo(this.walk(u, this.pathAround(u, tile) ?? [], true), u, origin, events);
+      else this.leapTo(u, tile, events);
       if (!u.alive) {
         this.payFor(u, skillId, true, ap);
         return events;
@@ -4246,17 +4294,22 @@ export class Battle {
       return false;
     }
     const walked = this.walk(u, this.chargePath(u, tile, u, skill) ?? []);
-    for (const t of walked.triggers) if (t.index < 0) events.push(...t.events);
     // The cover it ran through.
     const crossed = this.movementRules(u).light ? [] : walked.path.map((to, i): Spot => ({ at: i ? walked.path[i - 1] : origin, to })).filter((s) => s.at.x === s.to!.x || s.at.y === s.to!.y);
     events.push(...this.breakAll(crossed, chargeForce(skill)));
+    this.runTo(walked, u, origin, events);
+    return walked.interrupted;
+  }
+
+  /** The events of a run `u` made with a skill (a charge, Sidestep): each step, and what it set off. */
+  private runTo(walked: MoveResult, u: Unit, origin: Point, events: BattleEvent[]): void {
+    for (const t of walked.triggers) if (t.index < 0) events.push(...t.events);
     let at = origin;
     walked.path.forEach((step, i) => {
       events.push({ type: 'move', target: u.uid, from: at, to: step, kind: 'charge' });
       at = step;
       for (const t of walked.triggers) if (t.index === i) events.push(...t.events);
     });
-    return walked.interrupted;
   }
 
   /**
@@ -4310,7 +4363,7 @@ export class Battle {
 
   /**
    * The skill lands on each target: its hits (and weapon on-hit effects), recoil, engagement, statuses, heals,
-   * shields and cleanses, and the target striking back (Tooth for Tooth).
+   * shields and cleanses, and the target striking back (Parry, Tooth for Tooth).
    */
   private strike(u: Unit, skill: SkillDef, used: SkillDef, targets: Unit[], events: BattleEvent[]): void {
     // Weapon attacks carry on-hit effects (Arcane Weapon): one per swing (Double Strike swings twice), each at the
@@ -4320,6 +4373,7 @@ export class Battle {
     for (const t of targets) {
       // Tooth for Tooth answers its opponent only (engaged before this attack).
       const wasEngaged = t !== u && t.engagedWith === u.uid;
+      const parry = wasEngaged && used.hits?.length ? t.statuses.find((s) => STATUSES[s.id]?.parry) : undefined;
       // What it had before the blow (Concuss: Corrode).
       const had = new Set(t.statuses.map((s) => s.id));
       // Execute: scaled by the target's Health before the hit. Smite: more against Evil.
@@ -4340,12 +4394,15 @@ export class Battle {
         }
       }
       for (const mod of swings) if (t.alive) events.push(...this.weaponProcs(u, t, 'skill', hitKind(used), mod));
+      if (hits.length && t.team !== u.team) u.struck = { ...u.struck, [t.uid]: (u.struck?.[t.uid] ?? 0) + 1 };
+      if (parry) t.statuses = t.statuses.filter((s) => s !== parry);
       // Life-Risking Strike: the user pays if the target is still standing.
       if (skill.recoilIfSurvives && t.alive && u.alive) {
         events.push(...this.dealHit(u, u, skill.recoilIfSurvives, 'skill'));
         if (!u.alive) u.acted = true;
       }
       if (!t.alive) continue;
+      if (parry && u.alive) events.push(...this.counter(t, u, 'Parry', STATUSES[parry.id].parry!.counter));
       if (wasEngaged && hits.length && u.alive && this.hasPassive(t, 'tooth_for_tooth')) events.push(...this.counter(t, u, 'Tooth for Tooth'));
       if (!t.alive || !u.alive) continue;
       // Engage (stealEngagement): an enemy engaged with someone else is pulled out of that engagement (no opportunity
@@ -4458,9 +4515,9 @@ export class Battle {
    * A passive's free basic attack at half damage (Fighting Spirit, Tooth for Tooth), with weapon on-hit effects. It
    * ignores range, and never sets off another counter.
    */
-  private counter(attacker: Unit, victim: Unit, name: string): BattleEvent[] {
+  private counter(attacker: Unit, victim: Unit, name: string, scale = 0.5): BattleEvent[] {
     if (!attacker.alive || !victim.alive) return [];
-    return [{ type: 'counter', source: attacker.uid, target: victim.uid, name }, ...this.freeBasic(attacker, victim, 'counter', 0.5)];
+    return [{ type: 'counter', source: attacker.uid, target: victim.uid, name }, ...this.freeBasic(attacker, victim, 'counter', scale)];
   }
 
   /**
@@ -4934,7 +4991,10 @@ export class Battle {
     this.zones = this.zones.filter((z) => z.turnsLeft > 0);
     for (const z of over) events.push(...this.aftermath(z));
     this.keepBurning();
-    for (const u of this.units) u.keptAway = false;
+    for (const u of this.units) {
+      u.keptAway = false;
+      u.struck = undefined;
+    }
     for (const u of this.living(team)) {
       u.ap = AP_PER_TURN;
       u.moved = false;

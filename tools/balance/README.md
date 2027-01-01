@@ -191,7 +191,17 @@ The Spear's and the Bow's new skills, the same way:
 - What the AI does with them at levels 12 to 18: Scatter hits 2.9 enemies a use and Piercing Shot 2.0. Butt Strike deals 190 damage
   for its 1 AP with the free attack it brings (Snap Shot 100), and Impale 380 for 3 AP, less an AP than Power Strike.
 
-The full pass waits for the trees' new skills, which would undo it.
+The Sword's and the Dagger's new skills, the same way:
+
+- The expected party's Guardian (sword and shield) with Parry, Single Combat and Blade Dance: no change, 67% before and after over
+  levels 8 to 20 (give or take 2).
+- A Rogue with two daggers in the Bruiser's place (`--builds guardian,caster,archer,cleric,rogue`): 67% to 60% over levels 13 to 20
+  (give or take 3), about like the Lancer.
+- What the AI does with them at levels 12 to 18: Blade Dance deals 310 for 3 AP, less an AP than Double Strike (280 for 2). The
+  Guardian parries in 1 turn of 20, as plate leaves little mana for it, and two parries in three are struck at. Sidestep is rare (3
+  uses in 340 turns): walking mostly gets to the same tile.
+
+The full pass, step 4 of the plan, hasn't been done. It was waiting for the trees' new skills, which would have undone it.
 
 ## Last calibration
 
