@@ -148,6 +148,10 @@ scores 4 points more on average (give or take 1), nearly all of it from level 13
 | After | 75% | 68% | 71% | 65% | 61% | 58% | 54% | 50% | 38% |
 | Target | 80% | 70% | 64% | 60% | 54% | 50% | 44% | 40% | 40% |
 
+Hall recruits and rivals now follow a class (`src/data/classes.ts`): their gear, skills and Body training agree, so random
+parties are worth more. In levels of the expected party, 150 parties each: 2.5 → 2.8 at level 3, 7.5 → 8.3 at 8,
+11.3 → 12.2 at 13, 15.0 → 16.6 at 18 and 18.6 → 20.6 at 23.
+
 The full pass waits for the weapon skill trees (`docs/plans/weapon-trees.md`), which would undo it.
 
 ## Last calibration

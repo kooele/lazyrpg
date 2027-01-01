@@ -6,6 +6,7 @@
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
 import { ARMORS, MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SKILL_TREES, SMITHY, STATUSES, WEAPONS, hasTag, xpToNext } from '../data/content';
+import { CLASSES, CLASS_IDS } from '../data/classes';
 import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, oddJobsGold, trainingXp } from '../data/guild';
 import { COVERS, LANDS, PROPS, type Look } from '../data/lands';
 import { STAT_CONFIG } from '../data/stats';
@@ -337,6 +338,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Party', 'Lineup',
     `The party holds up to ${G.maxRoster} members, and up to ${MAX_PARTY_SIZE} go on a quest: the lineup. In Manage Party, drag members into the ${MAX_PARTY_SIZE} lineup slots at the top; the slot order is who deploys first. Drag a member out of the slots to bench them.\n\n`
     + `Anyone can be benched, the main character too, as long as one member goes. Benched members stay in the city and follow their schedule.`);
+  add('Party', 'Classes',
+    `The adventurers you meet follow a class: their weapon, armor, skills and training all suit it, and it usually suits their talents. The guild hall shows each one's.\n\n`
+    + CLASS_IDS.map((id) => `• ${CLASSES[id].name}: ${CLASSES[id].role}`).join('\n')
+    + `\n\nIt's only how they've trained so far: once they're in your party, you choose what they learn, and can change all of it with Reset All.`);
   const groupList = (ids: string[]) => TRAIT_GROUPS.filter((g) => ids.includes(g.id))
     .map((g) => `• ${g.name}: ${TRAIT_IDS.filter((t) => TRAITS[t].group === g.id).map((t) => TRAITS[t].name).join(', ')}`).join('\n');
   add('Party', 'Traits',

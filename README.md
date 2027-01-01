@@ -244,9 +244,28 @@ An S-talent P.Atk grows +16 a level instead of +10. Talent doesn't change level-
 
 Adventurers earn XP from quests (a share of the quest's XP pool, by its skulls, plus training XP for each day of the journey; see **XP** under [Arch City and the guild](#arch-city-and-the-adventurer-guild)), from Training, and from essences.
 
+### Classes
+
+The city's adventurers (guild hall, rival parties, slave market) each follow a **class** (`src/data/classes.ts`): a weapon and armor, tree skills in the order they learn them, a few extras some of them pick up, passives, and the Body stats they train. Two of a class still differ: a quarter of their skills are extras, 40% of their points go into Body, and only the first passive is fixed.
+
+| Class | Weapon | Armor | Role |
+|---|---|---|---|
+| Guardian | Sword and Shield, Mace and Shield | Plate, Mail | Holds the line behind a shield |
+| Bruiser | Greatsword | Mail, Plate | Trades blows up close |
+| Lancer | Spear | Mail, Leather | Charges in, strikes from 2 tiles |
+| Rogue | Twin Daggers, Dagger and Hand Bow | Leather | Backstabs and slips away |
+| Archer | Longbow, Shortbow | Leather | Shoots from afar |
+| Elementalist | Staff, Crystal | Leather | Burns, freezes, storms |
+| Arcanist | Crystal, Staff | Leather | Arcane bolts and teleports |
+| Cleric | Staff, Crystal | Leather | Heals and shields |
+| Paladin | Mace and Shield, Sword and Shield | Mail, Plate | Fights in front, heals and shields |
+| Spellblade | Greatsword, Sword and Shield, Spear, Twin Daggers | Leather | Enchants every swing |
+
+Each adventurer draws two classes by weight and takes the one their talents suit better. The class isn't saved: it's read off their weapon and skills (`classOf` in `src/game/classes.ts`), so old saves and members who leave for the hall have one too, and rivals who level up keep to theirs. Party members are built by the player, any way at all.
+
 ### Equipment
 
-Every Adventurer has a **weapon** and a **body armor** (`src/data/equipment.json`, from the Equipment Stats tab of the design sheet). Each piece gives **base stats**, added to the level stats (and Body points), and **modifiers**, which multiply the total afterwards: a Crude Staff is (100 + 10) × 0.8 = 88 P.Atk. Penetration % from different sources multiplies (50% and 25% make 62.5%: each ignores its share of the Defense the others leave). Gear comes in four **qualities**: base stats ×1 at **Crude** (20 gold), ×2 at **Common** (100), ×4 at **Fine** (500) and ×7 at **Masterwork** (2500); modifiers don't change with quality. New Adventurers start with a weapon and Leather armor rolled for their level: each piece is Masterwork below 1.6% × level, else Fine below 4% × level, else Common below 10% × level, else Crude (a level-10 recruit: 16% Masterwork, 40% at least Fine, always at least Common; `adventurerGear` in `equipment.json`; your main character starts with a Crude weapon and armor of your choice); slaves (bought or captured) start with nothing: **Unarmed** (×0.6 P.Atk) and **No Armor** (×0.6 Defense). Armor costs **mana**, not Movement: the heavier it is, the less max mana.
+Every Adventurer has a **weapon** and a **body armor** (`src/data/equipment.json`, from the Equipment Stats tab of the design sheet). Each piece gives **base stats**, added to the level stats (and Body points), and **modifiers**, which multiply the total afterwards: a Crude Staff is (100 + 10) × 0.8 = 88 P.Atk. Penetration % from different sources multiplies (50% and 25% make 62.5%: each ignores its share of the Defense the others leave). Gear comes in four **qualities**: base stats ×1 at **Crude** (20 gold), ×2 at **Common** (100), ×4 at **Fine** (500) and ×7 at **Masterwork** (2500); modifiers don't change with quality. New Adventurers start with the weapon and armor of their [class](#classes), its quality rolled for their level: each piece is Masterwork below 1.6% × level, else Fine below 4% × level, else Common below 10% × level, else Crude (a level-10 recruit: 16% Masterwork, 40% at least Fine, always at least Common; `adventurerGear` in `equipment.json`; your main character starts with a Crude weapon and armor of your choice); slaves (bought or captured) start with nothing: **Unarmed** (×0.6 P.Atk) and **No Armor** (×0.6 Defense). Armor costs **mana**, not Movement: the heavier it is, the less max mana.
 
 | Weapon | Range | Base Stats (Crude) | Modifiers | Skills |
 |---|---|---|---|---|

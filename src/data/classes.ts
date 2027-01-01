@@ -1,0 +1,108 @@
+// Classes: the builds adventurers in the city follow (the guild hall, rival parties, the slave market), so a recruit's
+// gear, skills, passives and Body training pull the same way. A player's own members can be built any way at all.
+import type { StatKey } from './types';
+
+export const CLASS_IDS = ['guardian', 'bruiser', 'lancer', 'rogue', 'archer', 'elementalist', 'arcanist', 'cleric', 'paladin', 'spellblade'] as const;
+export type ClassId = (typeof CLASS_IDS)[number];
+
+export interface ClassDef {
+  name: string;
+  /** What they're for, for the Guide (reads on from the name). */
+  role: string;
+  /** How common they are: their share of every class's weight. */
+  weight: number;
+  /** One of these at random. */
+  weapons: readonly string[];
+  armors: readonly string[];
+  /** Tree skills in the order they learn them, as their level unlocks them. A skill listed again is its next rank. */
+  core: readonly string[];
+  /** Skills some of them pick up on the side, in no order. */
+  extras: readonly string[];
+  /** The first passive they take, then the others in any order. */
+  passives: readonly string[];
+  /** Body training that suits them, the most important first (talent in these makes the class more likely too). */
+  body: readonly StatKey[];
+}
+
+export const CLASSES: Record<ClassId, ClassDef> = {
+  guardian: {
+    name: 'Guardian', role: 'holds the line behind a shield', weight: 3,
+    weapons: ['sword_shield', 'mace_shield'], armors: ['plate', 'mail'],
+    core: ['charge', 'engage', 'tough_it_out', 'kick', 'double_strike', 'tough_it_out', 'charge', 'heroic_leap', 'double_strike'],
+    extras: ['pocket_sand', 'sucker_punch', 'execute', 'power_strike'],
+    passives: ['tooth_for_tooth', 'lockdown', 'iron_will', 'fighting_spirit', 'bloodlust'],
+    body: ['health', 'defense', 'pAtk'],
+  },
+  bruiser: {
+    name: 'Bruiser', role: 'trades blows up close with a greatsword', weight: 3,
+    weapons: ['greatsword'], armors: ['mail', 'plate'],
+    core: ['double_strike', 'kick', 'execute', 'sucker_punch', 'double_strike', 'power_strike', 'brutalize', 'in_the_zone', 'execute', 'double_strike'],
+    extras: ['charge', 'pocket_sand', 'tough_it_out', 'life_risking_strike'],
+    passives: ['bloodlust', 'serial', 'soul_reaper', 'fighting_spirit', 'iron_will'],
+    body: ['pAtk', 'health', 'defense'],
+  },
+  lancer: {
+    name: 'Lancer', role: 'charges in with a spear and strikes from a step away', weight: 2,
+    weapons: ['spear'], armors: ['mail', 'leather'],
+    core: ['charge', 'double_strike', 'charge', 'power_strike', 'blitz', 'execute', 'double_strike', 'charge', 'in_the_zone'],
+    extras: ['engage', 'kick', 'tough_it_out', 'hit_and_run'],
+    passives: ['lockdown', 'serial', 'fighting_spirit', 'bloodlust', 'soul_reaper'],
+    body: ['pAtk', 'health', 'defense'],
+  },
+  rogue: {
+    name: 'Rogue', role: 'strikes from behind and slips away', weight: 3,
+    weapons: ['twin_daggers', 'dagger'], armors: ['leather'],
+    core: ['backstab', 'stealth', 'flicker_strike', 'hit_and_run', 'backstab', 'shadow_step', 'life_risking_strike', 'flicker_strike', 'backstab'],
+    extras: ['pocket_sand', 'double_strike', 'execute', 'sucker_punch'],
+    passives: ['assassin', 'scout', 'serial', 'bloodlust', 'soul_reaper'],
+    body: ['pAtk', 'health', 'mana'],
+  },
+  archer: {
+    name: 'Archer', role: 'shoots from afar', weight: 4,
+    weapons: ['longbow', 'shortbow'], armors: ['leather'],
+    core: ['double_strike', 'execute', 'double_strike', 'hit_and_run', 'power_strike', 'in_the_zone', 'execute', 'double_strike'],
+    extras: ['stealth', 'pocket_sand', 'shadow_step', 'kick'],
+    passives: ['scout', 'serial', 'soul_reaper', 'assassin', 'bloodlust'],
+    body: ['pAtk', 'health', 'mana'],
+  },
+  elementalist: {
+    name: 'Elementalist', role: 'burns and freezes enemies, and the ground they stand on', weight: 3,
+    weapons: ['staff', 'crystal'], armors: ['leather'],
+    core: ['ignite', 'freeze', 'fireball', 'iceblast', 'ignite', 'lightning_strike', 'firestorm', 'freeze', 'blizzard', 'sonic_boom'],
+    extras: ['draft', 'rain', 'arcane_bolt', 'arcane_shift', 'quick_cast'],
+    passives: ['mana_core', 'afflictor', 'mana_burn', 'soul_reaper'],
+    body: ['mAtk', 'mana', 'health'],
+  },
+  arcanist: {
+    name: 'Arcanist', role: 'hits hard with arcane bolts and teleports out of trouble', weight: 2,
+    weapons: ['crystal', 'staff'], armors: ['leather'],
+    core: ['arcane_bolt', 'arcane_shift', 'arcane_bolt', 'arcane_pulse', 'arcane_flux', 'quick_cast', 'arcane_bolt', 'explosion_spell', 'arcane_shift'],
+    extras: ['ignite', 'freeze', 'sonic_boom', 'barrier'],
+    passives: ['mana_core', 'mana_burn', 'soul_reaper', 'iron_will'],
+    body: ['mAtk', 'mana', 'health'],
+  },
+  cleric: {
+    name: 'Cleric', role: 'heals and shields the party', weight: 3,
+    weapons: ['staff', 'crystal'], armors: ['leather'],
+    core: ['heal', 'cleanse', 'protection', 'barrier', 'heal', 'smite', 'emergency_heal', 'quick_cleanse', 'heal'],
+    extras: ['arcane_bolt', 'deep_cleanse', 'arcane_shift', 'revelation'],
+    passives: ['surge', 'mana_core', 'iron_will', 'bloodlust'],
+    body: ['mAtk', 'mana', 'health'],
+  },
+  paladin: {
+    name: 'Paladin', role: 'fights in front, and heals and shields whoever is beside them', weight: 2,
+    weapons: ['mace_shield', 'sword_shield'], armors: ['mail', 'plate'],
+    core: ['heal', 'charge', 'protection', 'engage', 'tough_it_out', 'barrier', 'smite', 'heal', 'emergency_heal'],
+    extras: ['cleanse', 'deep_cleanse', 'kick', 'double_strike'],
+    passives: ['spellblade', 'surge', 'iron_will', 'tooth_for_tooth', 'fighting_spirit'],
+    body: ['health', 'mAtk', 'defense'],
+  },
+  spellblade: {
+    name: 'Spellblade', role: 'puts magic into every swing', weight: 2,
+    weapons: ['greatsword', 'sword_shield', 'spear', 'twin_daggers'], armors: ['leather'],
+    core: ['double_strike', 'flicker_strike', 'arcane_weapon', 'double_strike', 'arcane_shift', 'execute', 'soul_ignition', 'flicker_strike', 'double_strike'],
+    extras: ['fire_weapon', 'ice_weapon', 'arcane_pulse', 'ignite', 'freeze'],
+    passives: ['spellblade', 'mana_core', 'fighting_spirit', 'tooth_for_tooth', 'soul_reaper'],
+    body: ['pAtk', 'mAtk', 'mana'],
+  },
+};

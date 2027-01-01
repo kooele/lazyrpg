@@ -11,6 +11,7 @@ import { markDirty, requireState, session } from '../game/session';
 import { MARKET_SORTS, nextSort, sortPeople, type PeopleSort, type SortDir } from '../game/sorting';
 import { cityHeader } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, fittedList, panel, setupCamera, sortBar, talentTag, text, toast, traitTag, type ScrollItem, clearScene } from '../ui/widgets';
+import { levelClass } from '../game/classes';
 import { figureKit, weaponName } from '../game/gear';
 import { greedWord } from '../game/people';
 
@@ -100,7 +101,7 @@ export class MarketScene extends Phaser.Scene {
     row.add(traitTag(this, tag.x + tag.width + 6, 9, c, { tip: this.tip, maxWidth: (compact ? w - 20 : w - 160) - tag.x - tag.width - 6 }));
     const obedience = Math.floor(offerObedience(o));
     const unruly = obedience < GUILD.slave.workObedience;
-    const level = text(this, 64, 26, `Level ${c.level} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}${compact ? '' : ' · '}`, { fontSize: '13px', color: COLORS.gold });
+    const level = text(this, 64, 26, `${compact ? `Level ${c.level}` : levelClass(c)} (${adventurerRank(c.level)}-rank) · ${weaponName(c)}${compact ? '' : ' · '}`, { fontSize: '13px', color: COLORS.gold });
     row.add(level);
     // Obedience: after the level line, or (the narrow Sell list) beside the button.
     const obColor = unruly ? COLORS.bad : obedience >= 75 ? COLORS.good : COLORS.text;
